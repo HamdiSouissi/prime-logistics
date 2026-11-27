@@ -16,6 +16,9 @@ return [
             'http://0.0.0.0:8000',
             'http://192.168.0.33:8000',
         ],
+        // Dev uniquement : accepte l'URL HTTPS temporaire affichée par cloudflared.
+        // À passer à false en production.
+        'allow_test_tunnels' => true,
         'max_stops'       => 25,
         'timezone'        => 'Europe/Paris',
     ],

@@ -10,7 +10,7 @@ final class TextSanitizer
     private const PHONE_FR = '/(?:\+33[\s.\-]?)?(?:0[1-9](?:[\s.\-]?\d{2}){4})\b/u';
     private const PHONE_IT = '/(?:\+39[\s.\-]?)?(?:3\d{2}[\s.\-]?\d{6,7}|0\d{1,4}[\s.\-]?\d{5,8})\b/u';
     private const ACCESS_CODE = '/\b(?:code|digicode|interphone)\b[^,;]*/iu';
-    private const PERSON = '/\b(?:Mme|M\.?|Mlle|Monsieur|Madame|Dr|Prof)\s+[A-ZÀ-Ÿ][\p{L}\'-]*(?:\s+[A-ZÀ-Ÿ][\p{L}\'-]*)?/u';
+    private const PERSON = '/\b(?:Mme|M\.?|Mlle|Monsieur|Madame|chez)\s+[A-ZÀ-Ÿ][\p{L}\'-]*(?:\s+[A-ZÀ-Ÿ][\p{L}\'-]*)?/u';
     private const LABEL = '/\b(?:livraisons?|destinataire|client|pour)\s*[:\-]?/iu';
     private const STREET = '/\b(rues?|avenues?|av|crs|cours?|boulevard|bd|places?|route|chemin|impasse|all[ée]es?|quai|voie|square|gare|halle|mus[ée]e|parc|port|dock|zone|cit[ée])\b/iu';
     private const POSTAL_CODE = '/\b\d{5}\b/u';

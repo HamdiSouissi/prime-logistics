@@ -31,7 +31,9 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#FFFFFF">
     <meta name="description" content="Calculez la tournée de livraison la plus rapide, directement sur votre téléphone.">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23FF4F00'/%3E%3C/svg%3E">
+    <link rel="icon" type="image/svg+xml" href="assets/icons/prime-logistics.svg">
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
     <title>Prime Logistics — Tournées de livraison</title>
     <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="assets/css/tokens.css">
@@ -48,6 +50,8 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
     <div id="map" role="application" aria-label="Carte des livraisons"></div>
 
     <header id="app-header" class="app-header"></header>
+
+    <div id="install-root" class="install-root" aria-live="polite"></div>
 
     <div id="offline-banner" class="offline-banner" role="status" hidden>
         <span>Vous êtes hors ligne</span>

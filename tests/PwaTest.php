@@ -1,0 +1,98 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/../src/bootstrap.php';
+
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Security\OriginGuard;
+
+$root = dirname(__DIR__);
+$failures = [];
+$assertions = 0;
+
+$check = static function (string $name, bool $passed, string $detail = '') use (&$failures, &$assertions): void {
+    $assertions++;
+    if ($passed) {
+        printf("OK   %s%s\n", $name, $detail !== '' ? ' — ' . $detail : '');
+        return;
+    }
+    $failures[] = $name . ($detail !== '' ? ' — ' . $detail : '');
+    printf("ÉCHEC %s%s\n", $name, $detail !== '' ? ' — ' . $detail : '');
+};
+
+// 1. Manifest installable et cohérent avec les icônes versionnées.
+$manifestPath = $root . '/public/manifest.json';
+$manifest = json_decode((string) file_get_contents($manifestPath), true);
+$check('manifest JSON valide', is_array($manifest));
+$check(
+    'champs installables présents',
+    is_array($manifest)
+        && ($manifest['name'] ?? '') !== ''
+        && ($manifest['short_name'] ?? '') !== ''
+        && ($manifest['start_url'] ?? '') === '/'
+        && ($manifest['display'] ?? '') === 'standalone'
+);
+$iconSizes = [];
+foreach (is_array($manifest) ? ($manifest['icons'] ?? []) : [] as $icon) {
+    $iconSizes[] = ($icon['sizes'] ?? '') . ':' . ($icon['purpose'] ?? 'any');
+}
+$check(
+    'icônes 192, 512 et maskable déclarées',
+    in_array('192x192:any', $iconSizes, true)
+        && in_array('512x512:any', $iconSizes, true)
+        && in_array('512x512:maskable', $iconSizes, true)
+);
+
+foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' => 512, 'apple-touch-icon.png' => 180] as $file => $expected) {
+    $path = $root . '/public/assets/icons/' . $file;
+    $size = is_file($path) ? getimagesize($path) : false;
+    $check('icône ' . $file, is_array($size) && $size[0] === $expected && $size[1] === $expected);
+}
+
+// 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
+$sw = (string) file_get_contents($root . '/public/sw.js');
+$check('version prime-v1', str_contains($sw, "const VERSION = 'prime-v1'"));
+$check('secours hors ligne', str_contains($sw, '/offline.html'));
+$check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
+$check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
+$installStart = strpos($sw, "addEventListener('install'");
+$activateStart = strpos($sw, "addEventListener('activate'");
+$installBlock = $installStart !== false && $activateStart !== false
+    ? substr($sw, $installStart, $activateStart - $installStart)
+    : '';
+$check('mise à jour non forcée à l’installation', !str_contains($installBlock, 'self.skipWaiting()'));
+
+preg_match('/const SHELL_ASSETS = \[(.*?)\];/s', $sw, $assetBlock);
+preg_match_all("/'([^']+)'/", $assetBlock[1] ?? '', $matches);
+$precached = array_values(array_unique($matches[1] ?? []));
+$missing = [];
+foreach ($precached as $pathPart) {
+    $path = $root . '/public' . $pathPart;
+    if ($pathPart === '/') {
+        continue;
+    }
+    if (!is_file($path)) {
+        $missing[] = $pathPart;
+    }
+}
+$check('toutes les ressources précachées existent', $missing === [], implode(', ', $missing));
+
+$html = (string) file_get_contents($root . '/public/index.php');
+$check(
+    'balises d’installation présentes',
+    str_contains($html, 'rel="manifest"') && str_contains($html, 'rel="apple-touch-icon"')
+);
+
+// 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.
+$_SERVER['CONTENT_TYPE'] = 'application/json';
+$_SERVER['HTTP_X_REQUESTED_WITH'] = 'PrimeLogistics';
+$_SERVER['HTTP_ORIGIN'] = 'https://prime-test-123.trycloudflare.com';
+$request = new Request();
+$check('tunnel de test accepté en dev', (new OriginGuard([], true))->passes($request));
+$check('tunnel refusé hors dev', !(new OriginGuard([], false))->passes($request));
+
+$_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
+$check('origine hostile refusée', !(new OriginGuard([], true))->passes(new Request()));
+
+printf("\n%d assertions, %d échec(s)\n", $assertions, count($failures));
+exit($failures === [] ? 0 : 1);

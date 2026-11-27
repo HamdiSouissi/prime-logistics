@@ -7,6 +7,7 @@ import { loadLocalState, saveLocalState } from './storage.js';
 import { renderHome } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
+import { initPwa } from './pwa.js';
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -40,6 +41,15 @@ function renderHeader(state) {
       el('span', { className: 'logo-mark' }, [icon('route', 20)]),
       el('span', { text: 'Prime Logistics' }),
     ]));
+
+    if (state.tour) {
+      roots.header.append(el('button', {
+        type: 'button',
+        className: 'icon-button',
+        attrs: { 'aria-label': 'Voir la dernière tournée' },
+        on: { click: () => setState({ screen: SCREENS.TOUR, highlightedStopId: null }) },
+      }, [icon('clock', 20)]));
+    }
   }
 
   roots.header.append(el('button', {
@@ -116,7 +126,7 @@ const environment = dataset.env === 'prod' ? 'prod' : 'dev';
 
 subscribe(() => {
   const state = getState();
-  saveLocalState(environment, state.depot, state.stops);
+  saveLocalState(environment, state.depot, state.stops, state.tour);
   render();
 });
 
@@ -124,14 +134,18 @@ window.addEventListener('online', () => setState({ offline: false }));
 window.addEventListener('offline', () => setState({ offline: true }));
 
 function boot(stored) {
+  const initial = { offline: !navigator.onLine, tour: stored.tour ?? null };
   if (stored.depot || stored.stops.length > 0) {
-    setState({ depot: stored.depot, stops: stored.stops });
+    setState({ ...initial, depot: stored.depot, stops: stored.stops });
   } else if (environment === 'dev') {
+    setState(initial);
     applyDemoScenario('default');
   } else {
-    render();
+    setState(initial);
   }
 }
+
+initPwa();
 
 // Le module de démonstration n'est même pas téléchargé en production.
 if (environment === 'dev') {

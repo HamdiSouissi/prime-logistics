@@ -18,6 +18,7 @@ const ICON_PATHS = {
   offline: ['M2 8.5a15 15 0 0 1 4-2.4', 'M2 3l20 18', 'M8.5 12.5a7 7 0 0 1 7 0.5', 'M5 9.5a11 11 0 0 1 3-1.4', 'M12 19h.01'],
   info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 11v6', 'M12 7.5h.01'],
   truck: ['M3 6h11v10H3V6Z', 'M14 10h4l3 3v3h-7v-6Z', 'M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
+  download: ['M12 3v12', 'M7.5 10.5 12 15l4.5-4.5', 'M4 20h16'],
 };
 
 /** Crée un élément HTML avec texte, attributs, dataset, écouteurs et enfants. */

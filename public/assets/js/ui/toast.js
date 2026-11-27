@@ -11,6 +11,7 @@ export function showToast(message, options = {}) {
   if (activeTimer !== null) clearTimeout(activeTimer);
 
   const actionLabel = options.actionLabel ?? null;
+  const separator = options.separator ?? '';
   const onAction = options.onAction ?? null;
   const duration = options.duration ?? 5000;
 
@@ -19,6 +20,7 @@ export function showToast(message, options = {}) {
   ]);
 
   if (actionLabel && typeof onAction === 'function') {
+    if (separator !== '') toast.append(document.createTextNode(' ' + separator + ' '));
     toast.append(el('button', {
       type: 'button',
       text: actionLabel,

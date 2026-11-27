@@ -6,7 +6,7 @@ namespace PrimeLogistics\Support;
 use RuntimeException;
 
 /** Client cURL minimal pour les services externes, sans journalisation d'URL (clés API). */
-final class HttpClient
+final class HttpClient implements HttpClientInterface
 {
     /** @return array{status: int, body: string, headers: array<string, string>} */
     public function get(string $url, array $headers = [], int $timeout = 10): array

@@ -82,3 +82,41 @@ Statut : accepté (2026-11-27)
 **Décision.** Nettoyage dans `ai-sanitize.js` avant l'appel à notre API, puis dans `TextSanitizer.php` avant tout appel externe. Chaîne Groq (`openai/gpt-oss-120b`, `json_object`, température 0,1, `reasoning_effort: low`, 800 jetons) → Gemini (`responseMimeType: application/json`) → découpage local. `AddressGuard` refuse toute adresse dont les nombres ou les mots (après normalisation des abréviations) sont absents du texte source ; la ligne locale prend le relais. Le résumé ne reçoit que les libellés et les totaux formatés, et reste silencieux en cas d'échec. `ai.enabled = false` court-circuite tous les appels.
 
 **Conséquences.** Journal `storage/logs/ai-outgoing.log` en `dev` uniquement, sans clé ni en-tête d'autorisation ; clés exclusivement dans `config/config.php`. L'ordre de passage reste calculé par le TSP. Source affichée discrètement : « Analysé par IA » ou « Analyse simple ». Tests : `tests/AiServiceTest.php` (18 assertions) et preuves réseau dans `docs/TESTS.md`.
+
+## ADR-006 : Reconnaissance des arrondissements et secours de requête
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** Le texte de test de la Phase 6 ne géocodait que 2 lignes sur 5 : `Lyon 2` et `Lyon 7` étaient introuvables, et une recherche renvoyait plusieurs résultats. Le filtre de noms supprimait par ailleurs « Martin » dans « 30 rue Saint-Martin ».
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Laisser Nominatim interpréter « Lyon 2 » | Aucun code ajouté | Résultats vides ou ambigus, critère non atteint |
+| Demander à l'IA de corriger les arrondissements | Simple en apparence | L'IA deviendrait source de données ; risque d'invention |
+| Convertir localement les arrondissements connus | Code postal certain, aucune invention | Liste limitée à Lyon (9), Paris (20), Marseille (16) |
+| Relancer automatiquement toutes les recherches | Peut aider | Double le trafic, contraire à la limite 1 req/s et à la politique Nominatim |
+
+**Décision.** `ArrondissementNormalizer` Convertit `Lyon 1…9`, `Paris 1…20` et `Marseille 1…16` (formes `2`, `2e`, `2ème`, `lyon2`) en `69002 Lyon`, `75004 Paris`, `13016 Marseille`. Le code postal dérivé est une donnée certaine : `AddressGuard` l'ajoute aux nombres autorisés. `AddressQuerySimplifier` ne sert qu'en secours, une seule fois, si la recherche normalisée ne donne rien : rue + code postal, sinon rue + ville, sans mots parasites (`Livraison chez Mme X …` → `14 rue Martin Luther King 69003`). Chaque appel passe par `GlobalThrottle` (1 req/s) et le cache est rangé sous la requête normalisée. Le filtre de noms ne retire plus que les formes explicites `Mme/M./Mlle/Monsieur/Madame/chez X`, côté téléphone et côté serveur.
+
+**Conséquences.** `tests/AddressRecognitionTest.php` : 25 assertions vertes. En réel, les 5 lignes du texte Phase 6 donnent maintenant 5 adresses trouvées ou à choisir, aucune introuvable. Aucun appel IA supplémentaire, aucune donnée personnelle ajoutée au géocodage.
+
+## ADR-007 : Service worker `prime-v1` et mises à jour non forcées
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** La PWA doit rester utilisable sans réseau pour la coquille et la dernière tournée, sans exposer les réponses API au cache, sans imposer un rechargement pendant une tournée, et sans dépendance à un outil de tunnel en production.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Cache réseau d'abord pour toute l'application | Toujours à jour | API et données personnelles risquent d'être stockées indéfiniment |
+| Précache de la coquille + API jamais en cache | Hors ligne fiable, aucune donnée API stockée | La mise à jour doit être proposée explicitement |
+| `skipWaiting()` automatique à l'installation | Mise à jour immédiate | Coupe une tournée en cours, inacceptable |
+| HTTPS via un tunnel permanent | Installation sur téléphone sans flag | Dépendance externe contraire au cahier des charges |
+
+**Décision.** `public/sw.js` précache la coquille dans `prime-v1-shell`, exclut explicitement `/api` du cache, sert les tuiles réseau d'abord avec `prime-v1-tiles` plafonné à 200 entrées, et secourt la navigation par `offline.html`. `skipWaiting()` n'est envoyé que quand l'utilisateur clique sur « Recharger » du toast exact « Nouvelle version disponible · Recharger ». La dernière tournée est persistée dans `localStorage` avec `depot` et `stops`, clé séparée `:dev`/`:prod`. Sur téléphone, `chrome://flags/#unsafely-treat-insecure-origin-as-secure` avec `http://192.168.0.33:8000` (Android) ou `cloudflared tunnel --url http://localhost:8000` (iPhone/Android) sont des méthodes de test documentées ; `app.allow_test_tunnels = true` n'accepte en dev que `https://*.trycloudflare.com`, jamais en prod.
+
+**Conséquences.** `tests/PwaTest.php` (17 assertions), `Page.getInstallabilityErrors` vide, Lighthouse sans erreur de manifest, Cache Storage sans aucune entrée `/api/`, tournée consultable hors ligne et actions réseau désactivées. Le service worker n'est pas une dépendance de l'application : sans lui (HTTP non sécurisé), l'application reste utilisable en ligne.

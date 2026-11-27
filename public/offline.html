@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>Prime Logistics — Hors ligne</title>
+  <style>
+    :root {
+      --ink: #0A0A0A;
+      --muted: #6B6B6B;
+      --surface: #FFFFFF;
+      --subtle: #F6F6F5;
+      --accent: #FF4F00;
+      --border: #EFEFEF;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100dvh;
+      margin: 0;
+      padding: calc(env(safe-area-inset-top, 0px) + 24px) calc(env(safe-area-inset-right, 0px) + 20px) calc(env(safe-area-inset-bottom, 0px) + 24px) calc(env(safe-area-inset-left, 0px) + 20px);
+      display: grid;
+      place-content: center;
+      gap: 20px;
+      background: var(--subtle);
+      color: var(--ink);
+      font-family: 'Geist', system-ui, sans-serif;
+      line-height: 1.5;
+    }
+
+    main {
+      width: min(100%, 420px);
+      padding: 28px 24px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--surface);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, .08);
+    }
+
+    .mark {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      margin-bottom: 20px;
+      border-radius: 13px;
+      background: var(--ink);
+      color: #FFFFFF;
+    }
+
+    .mark svg { width: 26px; height: 26px; }
+
+    h1 { margin: 0 0 8px; font-size: 21px; letter-spacing: -.02em; }
+    p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+    ul { margin: 0 0 24px; padding-left: 20px; color: var(--muted); font-size: 14px; }
+    li + li { margin-top: 4px; }
+
+    button {
+      min-height: 44px;
+      width: 100%;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--ink);
+      color: #FFFFFF;
+      font: inherit;
+      font-weight: 700;
+    }
+
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
+        <path d="M18 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
+        <path d="M8.7 16.2c2.6-1.4 3.1-3.9 3.3-6.2"/>
+        <path d="M6 10V7h9V4"/>
+      </svg>
+    </div>
+    <h1>Vous êtes hors ligne</h1>
+    <p>La carte et les nouvelles recherches nécessitent une connexion. Vos adresses enregistrées restent sur ce téléphone.</p>
+    <ul>
+      <li>Rouvrez l’application pour retrouver votre dernière tournée.</li>
+      <li>La recherche et la planification redeviennent actives au retour du réseau.</li>
+    </ul>
+    <button type="button" onclick="location.reload()">Réessayer</button>
+  </main>
+</body>
+</html>

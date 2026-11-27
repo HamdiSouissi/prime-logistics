@@ -6,9 +6,9 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, s
 
 ## Avancement
 
-Étape actuelle : 6 — IA facultative (100 %, en attente du feu vert client et du commit).
-Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, puis nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant après la tournée.
-Prochaine action : feu vert client pour la Phase 7 (PWA : manifest, icônes, service worker `prime-v1`, `offline.html`).
+Étape actuelle : 7 — PWA (100 %, en attente du feu vert client et du commit).
+Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, puis PWA installable (manifest, icônes GD, service worker `prime-v1`, hors ligne, mise à jour proposée, installation Android/iOS).
+Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7` créé, sans push ni remote.
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 
@@ -31,6 +31,11 @@ Prochaine action : feu vert client pour la Phase 7 (PWA : manifest, icônes, ser
 - Phase 6 : nettoyage **sur le téléphone puis côté serveur** avant tout appel IA ; aucun téléphone, e-mail, code d'accès ou nom ne quitte le téléphone. Journal `storage/logs/ai-outgoing.log` en `dev` uniquement, sans clé. Voir ADR-005.
 - Phase 6 : Groq (`openai/gpt-oss-120b`, `json_object`, 0,1, `reasoning_effort: low`, 800 jetons) → Gemini (`responseMimeType: application/json`) → découpage local ; `AddressGuard` refuse tout nombre ou mot absent de la source nettoyée. L'IA ne décide jamais de l'ordre de passage, toujours calculé par le TSP.
 - Phase 6 : `ai.enabled = false` supprime tout appel externe ; résumé demandé après l'affichage de la tournée, emplacement laissé masqué sans message en cas d'échec ; quota `rate_limit.ai = 10/min/IP` et OriginGuard sur les deux actions IA.
+- Reconnaissance d'adresses : `Lyon 1…9`, `Paris 1…20` et `Marseille 1…16` sont convertis localement en code postal avant géocodage ; le code dérivé est accepté par `AddressGuard`. Un seul essai de secours avec requête simplifiée, espacé par le verrou global ; cache sous la requête normalisée. Voir ADR-006.
+- Filtre de noms : seules les formes explicites `Mme/M./Mlle/Monsieur/Madame/chez X` sont retirées ; « Saint-Martin » et « Martin Luther King » passent intactes, côté téléphone et côté serveur.
+- Phase 7 : service worker `prime-v1`, coquille précachée, `/api` jamais en cache, tuiles réseau d'abord plafonnées à 200, `offline.html` en secours ; toast « Nouvelle version disponible · Recharger », jamais de rechargement forcé pendant une tournée. Voir ADR-007.
+- Phase 7 : dernière tournée persistée avec `depot`/`stops` dans `localStorage` (clés `:dev`/`:prod`) ; boutons Rechercher / Analyser / Planifier désactivés hors ligne avec explication ; aide d'installation iPhone unique et mémorisée.
+- Phase 7 : `app.allow_test_tunnels` n'autorise en dev que `https://*.trycloudflare.com` ; Android peut utiliser `chrome://flags/#unsafely-treat-insecure-origin-as-secure` avec `http://192.168.0.33:8000`. Outils de test uniquement, jamais dépendance de l'appli.
 
 ## Conventions du projet
 
@@ -47,7 +52,10 @@ Prochaine action : feu vert client pour la Phase 7 (PWA : manifest, icônes, ser
 - `src/Http/Response.php` — format JSON + CSP.
 - `src/Security/` — OriginGuard, RateLimiter, Validator.
 - `src/Support/` — FileCache, HttpClient, Logger, ErrorHandler, GlobalThrottle.
-- `src/Services/NominatimClient.php` — géocodage réel, libellé propre, biais dépôt, cache.
+- `src/Services/NominatimClient.php` — géocodage réel, normalisation arrondissements, secours simplifié unique, biais dépôt, cache.
+- `src/Services/ArrondissementNormalizer.php` — conversion certaine Lyon/Paris/Marseille et codes postaux dérivés.
+- `src/Services/AddressQuerySimplifier.php` — requête de secours rue + code postal ou rue + ville.
+- `src/Support/HttpClientInterface.php` — transport HTTP injectable pour tester le géocodage sans réseau.
 - `src/Services/OsrmClient.php` — matrice et tracé, throttle global, validation des réponses.
 - `src/Services/TspSolver.php` — Held-Karp (≤ 14) et heuristique multi-départs avec 2-opt / Or-opt.
 - `src/Services/OptimizationService.php` — orchestration, séquence dépôt en premier/dernier et tronçons.
@@ -56,9 +64,13 @@ Prochaine action : feu vert client pour la Phase 7 (PWA : manifest, icônes, ser
 - `public/assets/js/ai-sanitize.js` — nettoyage sur le téléphone avant l'appel à notre API.
 - `tests/TspSolverTest.php` — cas limites, matrice nulle, mesures temps/mémoire et écart qualité.
 - `tests/AiServiceTest.php` — 18 assertions : confidentialité, secours Groq/Gemini/local, anti-invention, résumé.
+- `tests/AddressRecognitionTest.php` — 25 assertions : arrondissements, secours, filtre de noms, garde anti-invention.
+- `tests/PwaTest.php` — 17 assertions : manifest, icônes, service worker, origines tunnel.
 - `public/assets/js/tour-model.js` — adaptation du contrat API au modèle de l'écran de tournée.
 - `public/assets/js/screens/tour.js` — résumé, étapes, formats français, confirmation et états.
-- `public/index.php` — coquille des trois écrans, config du fond de carte injectée par `data-*`, démo conditionnelle.
+- `public/index.php` — coquille des trois écrans, manifest et apple-touch-icon, racine d'installation PWA, config du fond de carte injectée par `data-*`, démo conditionnelle.
+- `public/manifest.json`, `public/offline.html`, `public/sw.js`, `public/assets/js/pwa.js` — installation, secours hors ligne, cache et mises à jour proposées.
+- `public/assets/icons/prime-logistics.svg`, `scripts/generate-icons.php` — icône maître et déclinaisons PNG versionnées (GD).
 - `public/assets/js/app.js` — orchestration, carte et import conditionnel de la démo.
 - `public/assets/js/state-demo.js` — jeux de données factices, chargés uniquement en `dev`.
 - `public/assets/js/screens/add.js` — recherche réelle, choix des résultats, collage séquentiel.
@@ -71,8 +83,9 @@ Prochaine action : feu vert client pour la Phase 7 (PWA : manifest, icônes, ser
 - CARTO raster exige une clé depuis le 25/09/2026 ; sans clé, `map.api_key` vide active automatiquement les tuiles OSM, sans filigrane.
 - Nominatim : interdiction du suivi de véhicules et des données personnelles ; rester sur de la planification.
 - `storage/cache/` doit rester accessible en écriture (cache géocode, quota, verrou global) ; les fichiers générés sont ignorés par Git.
+- La coquille est servie en `cache-first` : toute modification de CSS/JS doit être accompagnée d'une modification de `public/sw.js` pour renouveler le précache ; en production, le toast propose alors la mise à jour.
 
 ## En attente (client ou utilisateur)
 
 - Clé CARTO (gratuite) si le fond Positron est souhaité ; sinon fond OSM de repli.
-- Feu vert pour la Phase 7 (PWA).
+- Feu vert pour la Phase 8 (finitions) après le commit `Phase 7`.

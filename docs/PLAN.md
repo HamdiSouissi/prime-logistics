@@ -9,7 +9,7 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 - [x] **Phase 4 — Moteur d'optimisation** : `RoutingProvider`, `OsrmClient` (throttle global), `TspSolver` (exact ≤ 12, heuristique au-delà), `OptimizationService`, action `optimize`, `tests/TspSolverTest.php`, bouton branché en console seulement.
 - [x] **Phase 5 — Écran de tournée** : Or-opt et multi-départs, exact ≤ 14, tronçons dans la réponse, tracé halo + orange, renumérotation, totaux, étapes, mention sans trafic, ajustement de vue, chargement/erreurs, invalidation et confirmation.
 - [x] **Phase 6 — IA** : nettoyage local et serveur, `AiService`, Groq → Gemini → local, contrôle anti-invention, actions protégées `parse-addresses` et `summary`, source affichée, résumé non bloquant après la tournée.
-- [ ] **Phase 7 — PWA** : manifest, icônes, service worker (version `prime-v1`), `offline.html`, installation, zones sûres iOS.
+- [x] **Phase 7 — PWA** : manifest, icônes GD, service worker (version `prime-v1`), `offline.html`, installation Android/iOS, mise à jour proposée, dernière tournée hors ligne, zones sûres iOS.
 - [ ] **Phase 8 — Finitions** : animations, accessibilité, limitation de débit, messages d'erreur, relecture, README final.
 
 ## Détail des tests par phase
@@ -21,6 +21,6 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 | 3 | Dépôt + 5 adresses réelles, persistance après rechargement, cache, 1 req/s, 403/429/503, annulation 5 s, démo absente en `prod`. |
 | 4 | `php tests/TspSolverTest.php` vert ; mesures 8/10/12 exact et 15/25 heuristique ; tournée réelle de 8 arrêts < 5 s ; 403/429/503 ; commit Git. |
 | 5 | Parcours complet de 8 adresses réelles ; 19 assertions vertes ; temps/mémoire à 13/14 arrêts ; écart heuristique sur 20 instances ; vue 390 × 844 console vide ; commit `Phase 5`. |
-| 6 | 5 adresses propres sans donnée personnelle ; clé Groq invalide → Gemini ; deux clés invalides → local ; aucune invention ; résumé après tournée puis masqué si IA coupée ; temps mesurés ; 18 assertions ; commit `Phase 6`. |
-| 7 | Installation Android/iOS, coquille accessible hors ligne. |
+| 6 | 5 adresses propres sans donnée personnelle ; clé Groq invalide → Gemini ; deux clés invalides → local ; aucune invention ; résumé après tournée puis masqué si IA coupée ; temps mesurés ; 18 assertions ; commit `Phase 6`. Complément : 25 assertions de reconnaissance d'adresses, 5 lignes du texte de test toutes trouvées ou à choisir. |
+| 7 | 17 assertions PWA ; `Page.getInstallabilityErrors` vide ; Lighthouse sans erreur de manifest ; Cache Storage sans `/api/` ; coquille + dernière tournée hors ligne et actions réseau désactivées ; toast exact « Nouvelle version disponible · Recharger » sans rechargement forcé ; 390 × 844 sans débordement ; commit `Phase 7`. |
 | 8 | Console navigateur et logs PHP propres ; Lighthouse PWA et accessibilité ≥ 90. |

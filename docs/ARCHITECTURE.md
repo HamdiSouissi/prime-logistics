@@ -77,7 +77,11 @@ flowchart LR
 | `home.js` | Appel API et transformation en modèle d'écran | Logique de calcul |
 | `TextSanitizer` | Retrait local des données personnelles avant tout appel IA | Fournisseurs externes |
 | `AiService` | Chaîne Groq → Gemini → local, contrôle anti-invention, résumé | Ordre de passage (TSP) |
-| `AddressGuard` | Refus des nombres et mots absents du texte source | Réseau et HTTP |
+| `AddressGuard` | Refus des nombres et mots absents du texte source, codes postaux dérivés autorisés | Réseau et HTTP |
+| `ArrondissementNormalizer` | Conversion certaine des arrondissements connus avant géocodage | Fournisseurs externes |
+| `AddressQuerySimplifier` | Requête de secours unique (rue + code postal ou rue + ville) | Réseau |
+| `NominatimClient` | Normalisation, secours, throttle global, cache 30 jours, biais dépôt | Interface HTTP |
+| `pwa.js` / `sw.js` | Installation, mise à jour proposée, coquille hors ligne, API exclue du cache | Données de tournée (localStorage) |
 | `AiRequestJournal` | Trace du texte sortant en `dev`, sans clé | Réponse HTTP |
 | `ai-sanitize.js` | Nettoyage sur le téléphone avant l'appel à notre API | Réseau |
 
@@ -135,8 +139,27 @@ Exemple minimal pour un arrêt :
 
 Les tronçons sont donc fournis pour chaque déplacement : l'écran de tournée peut afficher `+ 9 min` par arrêt sans second appel réseau. `duration_s` et `distance_m` proviennent de la matrice OSRM utilisée pour l'optimisation ; `duration` et `distance` proviennent du tracé OSRM retourné.
 
+## Flux PWA (Phase 7)
+
+```
+index.php → manifest.json + icônes versionnées
+          → app.js → pwa.js → register('/sw.js')
+                           ├─ updatefound → toast « Nouvelle version disponible · Recharger »
+                           ├─ beforeinstallprompt → bouton discret (Android)
+                           └─ iPhone → aide unique « Partager → Sur l’écran d’accueil »
+
+sw.js prime-v1
+  ├─ install  → cache `prime-v1-shell` (HTML, CSS, JS, polices, Leaflet, icônes, offline.html)
+  ├─ activate → suppression des anciens caches `prime-*`, `clients.claim()`
+  ├─ /api/*   → `fetch(request)` direct, jamais de cache
+  ├─ tuiles   → réseau d'abord, cache `prime-v1-tiles` plafonné à 200
+  └─ navigation → réseau d'abord, secours coquille puis offline.html
+```
+
+`app.js` persiste `depot`, `stops` et `tour` dans `localStorage` (`prime-logistics-v0:dev` ou `:prod`). Au démarrage hors ligne, `state.offline = true` : la dernière tournée reste accessible depuis le bouton d'en-tête « Voir la dernière tournée », et les actions qui appellent l'API sont désactivées dans l'interface. Le service worker n'est pas nécessaire au fonctionnement en ligne : sans HTTPS ou sur un navigateur qui ne le supporte pas, l'application reste utilisable.
+
 ## Points d'extension prévus
 
-- Phase 5 : consommer `sequence`, `geometry`, `distance` et `duration` dans l'écran de tournée.
-- Phase 6 : éventuel résumé IA sans influence sur l'ordre de passage.
+- Phase 8 : finitions (animations, accessibilité, messages d'erreur, relecture finale).
 - Montée en charge : remplacer OSRM public par une instance dédiée via `osrm.base_url`, sans toucher au solveur.
+- Remplacer le résumé IA par un modèle local embarqué sans changer le contrat `summary`.

@@ -74,6 +74,13 @@ php -S 0.0.0.0:8000 -t public
 
 Exemple ici : `http://192.168.0.33:8000` (IP obtenue via `Get-NetIPAddress -AddressFamily IPv4`). Si le réseau change, remplacer l'IP dans `app.allowed_origins` des deux fichiers de configuration. Les origines dev autorisées sont `http://prime-logistics.test`, `http://localhost:8000`, `http://127.0.0.1:8000`, `http://0.0.0.0:8000` et l'IP locale. Le pare-feu Windows peut demander une autorisation pour PHP. `0.0.0.0` est l'adresse d'écoute du serveur ; le navigateur utilise l'IP locale.
 
+### HTTPS sur téléphone (nécessaire pour installer la PWA)
+
+Deux méthodes de **test uniquement** ; aucune n'est une dépendance de l'application.
+
+- **Android** : dans Chrome, ouvrir `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, ajouter `http://192.168.0.33:8000` puis redémarrer le navigateur. Le service worker et l'installation deviennent disponibles sur ce domaine. À désactiver après les tests.
+- **iPhone et Android** : depuis la machine qui héberge le serveur, lancer `cloudflared tunnel --url http://localhost:8000`, puis ouvrir sur le téléphone l'URL `https://<nom-aléatoire>.trycloudflare.com` affichée dans le terminal. L'URL change à chaque lancement. En `dev`, `app.allow_test_tunnels = true` autorise ces origines ; en production, passer cette clé à `false` et servir l'application en HTTPS normal.
+
 ## 3. Configuration
 
 Éditer `config/config.php` (fichier ignoré par Git, jamais de clé dans le dépôt) :
@@ -82,6 +89,7 @@ Exemple ici : `http://192.168.0.33:8000` (IP obtenue via `Get-NetIPAddress -Addr
 |---|---|---|
 | `app.env` | `dev` ou `prod` | oui |
 | `app.allowed_origins` | Origines autorisées à appeler l'API | oui |
+| `app.allow_test_tunnels` | Dev uniquement : accepte `https://*.trycloudflare.com` pour les tests HTTPS sur téléphone ; `false` en prod | non |
 | `nominatim.user_agent` | Nom de l'application + contact | oui |
 | `nominatim.base_url` | Serveur de géocodage, remplaçable | oui |
 | `nominatim.global_min_interval_s` | Espacement global minimal des requêtes (1 s) | oui |
@@ -145,14 +153,24 @@ Get-ChildItem -Recurse -Filter *.php | ForEach-Object { php -l $_.FullName }
 Get-ChildItem -Recurse -Filter *.js -File public\assets\js | ForEach-Object { node --check $_.FullName }  # si Node est présent
 php tests/TspSolverTest.php   # 19 assertions + tableau de mesures 8/10/12/13/14/15/25 arrêts
 php tests/AiServiceTest.php   # 18 assertions : confidentialité, secours, anti-invention, résumé
+php tests/AddressRecognitionTest.php  # 25 assertions : arrondissements, secours simplifié, filtre de noms
+php tests/PwaTest.php         # 17 assertions : manifest, icônes, service worker, origines tunnel
 ```
 
 Le rapport détaillé est dans `docs/TESTS.md`. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.
 
-## 6. État d'avancement
+## 6. PWA et fonctionnement hors ligne
 
-Phases 1 à 6 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/TESTS.md`, `docs/ARCHITECTURE.md` et `docs/DECISIONS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
+Le manifest `public/manifest.json` rend l'application installable. L'icône maître est `public/assets/icons/prime-logistics.svg` ; `php scripts/generate-icons.php` régénère les PNG 192, 512, maskable 512 et apple-touch 180 (extension GD requise). Les PNG sont versionnés dans le dépôt.
 
-## 7. Production
+Le service worker `prime-v1` précache la coquille (HTML, CSS, JS, Geist, Leaflet, icônes, `offline.html`), ne met **jamais** `/api/` en cache, et sert les tuiles réseau d'abord avec un cache plafonné à 200 entrées. Les nouvelles versions ne sont pas imposées : un toast « Nouvelle version disponible · Recharger » apparaît, sans rechargement automatique pendant une tournée.
+
+Hors ligne, un bandeau discret s'affiche ; la dernière tournée et les adresses enregistrées restent consultables ; « Rechercher », « Analyser » et « Planifier ma tournée » sont désactivés avec une explication. Sur Android, le bouton discret « Installer l'application » apparaît sur `beforeinstallprompt`. Sur iPhone, l'aide « Partager → Sur l'écran d'accueil » s'affiche une seule fois et peut être masquée. Les zones sûres iOS sont prises en compte (`env(safe-area-inset-*)`).
+
+## 7. État d'avancement
+
+Phases 1 à 7 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/TESTS.md`, `docs/ARCHITECTURE.md` et `docs/DECISIONS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
+
+## 8. Production
 
 HTTPS obligatoire, `app.env = 'prod'`, racine du serveur sur `public/`, droits d'écriture sur `storage/`, clés API exclusivement dans `config/config.php` hors dépôt.

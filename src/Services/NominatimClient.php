@@ -5,7 +5,7 @@ namespace PrimeLogistics\Services;
 
 use PrimeLogistics\Support\FileCache;
 use PrimeLogistics\Support\GlobalThrottle;
-use PrimeLogistics\Support\HttpClient;
+use PrimeLogistics\Support\HttpClientInterface;
 use RuntimeException;
 
 /** Recherche d'adresses via Nominatim, avec cache et respect strict de la politique d'usage. */
@@ -16,13 +16,20 @@ final class NominatimClient
     private const DEFAULT_LIMIT = 3;
     private const DEFAULT_RADIUS_KM = 50.0;
 
+    private readonly ArrondissementNormalizer $normalizer;
+    private readonly AddressQuerySimplifier $simplifier;
+
     /** @param array<string, mixed> $config Section `nominatim` de la configuration. */
     public function __construct(
-        private readonly HttpClient $http,
+        private readonly HttpClientInterface $http,
         private readonly FileCache $cache,
         private readonly GlobalThrottle $throttle,
-        private readonly array $config
+        private readonly array $config,
+        ?ArrondissementNormalizer $normalizer = null,
+        ?AddressQuerySimplifier $simplifier = null
     ) {
+        $this->normalizer = $normalizer ?? new ArrondissementNormalizer();
+        $this->simplifier = $simplifier ?? new AddressQuerySimplifier();
     }
 
     /**
@@ -31,13 +38,28 @@ final class NominatimClient
      */
     public function search(string $query, ?array $depot): array
     {
-        $query = trim($query);
+        $query = trim($this->normalizer->normalize(trim($query)));
         $cacheKey = $this->cacheKey($query, $depot);
         $cached = $this->cache->get($cacheKey);
         if (is_array($cached)) {
             return ['results' => $cached, 'cached' => true];
         }
 
+        $results = $this->request($query, $depot);
+        $simplified = $this->simplifier->simplify($query);
+        if ($results === [] && $simplified !== $query) {
+            // Un seul essai supplémentaire, lui aussi espacé par le verrou global.
+            $results = $this->request($simplified, $depot);
+        }
+
+        $this->cache->set($cacheKey, $results, (int) ($this->config['cache_ttl'] ?? 2592000));
+
+        return ['results' => $results, 'cached' => false];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function request(string $query, ?array $depot): array
+    {
         $this->throttle->wait('nominatim', (float) ($this->config['global_min_interval_s'] ?? 1.0));
 
         $response = $this->http->get(
@@ -78,9 +100,7 @@ final class NominatimClient
             ];
         }
 
-        $this->cache->set($cacheKey, $results, (int) ($this->config['cache_ttl'] ?? 2592000));
-
-        return ['results' => $results, 'cached' => false];
+        return $results;
     }
 
     /** Construit l'URL avec les paramètres imposés par la politique Nominatim. */
@@ -186,7 +206,7 @@ final class NominatimClient
             : round($depot['lat'], 2) . ':' . round($depot['lng'], 2);
 
         return implode('|', [
-            'geocode-v1',
+            'geocode-v2',
             $normalized,
             $this->countries(),
             $this->language(),

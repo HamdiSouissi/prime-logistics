@@ -89,6 +89,10 @@ button:disabled {
   z-index: 0;
 }
 
+.leaflet-bottom.leaflet-right {
+  bottom: var(--safe-bottom);
+}
+
 .leaflet-control-attribution {
   background: rgba(255, 255, 255, .86) !important;
   color: var(--color-muted) !important;

@@ -11,6 +11,13 @@ final class AddressGuard
         'rte' => 'route', 'st' => 'saint', 'ste' => 'sainte',
     ];
 
+    private readonly ArrondissementNormalizer $normalizer;
+
+    public function __construct(?ArrondissementNormalizer $normalizer = null)
+    {
+        $this->normalizer = $normalizer ?? new ArrondissementNormalizer();
+    }
+
     /** Une adresse est acceptée si ses nombres et ses mots sont déjà présents dans la source. */
     public function isValid(string $address, string $source): bool
     {
@@ -21,7 +28,10 @@ final class AddressGuard
 
         preg_match_all('/\d+/u', $address, $addressNumbers);
         preg_match_all('/\d+/u', $source, $sourceNumbers);
-        $available = array_flip($sourceNumbers[0]);
+        $available = array_flip(array_merge(
+            $sourceNumbers[0],
+            $this->normalizer->derivedPostalCodes($source)
+        ));
 
         foreach (array_unique($addressNumbers[0]) as $number) {
             if (!isset($available[$number])) {

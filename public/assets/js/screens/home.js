@@ -106,7 +106,6 @@ function stopList(state) {
       const row = el('button', {
         type: 'button',
         className: `stop-row${highlighted ? ' stop-row--highlighted' : ''}`,
-        attrs: { 'aria-label': `Centrer sur ${stop.label}` },
         on: {
           click: () => setState({
             highlightedStopId: stop.id,
@@ -114,6 +113,7 @@ function stopList(state) {
           }),
         },
       }, [
+        el('span', { className: 'sr-only', text: 'Centrer sur ' }),
         el('span', {
           className: `chip${highlighted ? ' chip--accent' : ''}`,
           text: String(index + 1),

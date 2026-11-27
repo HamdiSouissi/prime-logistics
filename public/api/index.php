@@ -222,7 +222,10 @@ if (!is_string($action) || !$router->has($action)) {
 }
 
 if ($action !== 'ping') {
-    $originGuard = new OriginGuard((array) Config::get('app.allowed_origins', []));
+    $originGuard = new OriginGuard(
+        (array) Config::get('app.allowed_origins', []),
+        (bool) Config::get('app.allow_test_tunnels', false)
+    );
     if (!$originGuard->passes($request)) {
         Response::error('FORBIDDEN', 'Requête refusée.', 403);
     }

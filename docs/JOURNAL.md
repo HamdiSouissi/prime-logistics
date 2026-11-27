@@ -121,3 +121,35 @@
 **Problèmes rencontrés et solutions :** faites readonly sur le tableau de réponses du fournisseur factice dans le test → propriété rendue mutable ; l'IA ajoutait une ville absente de la source → `AddressGuard` vérifie désormais les mots après normalisation des abréviations ; résumé affichant des mètres → totaux formatés en français dans le prompt.
 
 **Reste à faire :** Phase 7 (PWA) après feu vert client et commit `Phase 6`.
+
+## Complément — Reconnaissance d'adresses (2026-11-27)
+
+**Objectif :** faire passer le texte de test de la Phase 6 de 2 adresses géocodées à 5 adresses trouvées ou à choisir, sans supprimer les noms de voie.
+
+**Réalisé :** conversion locale des arrondissements de Lyon, Paris et Marseille en codes postaux certains avant géocodage ; un seul essai de secours avec requête simplifiée (rue + code postal ou rue + ville), toujours sous `GlobalThrottle` et cache sous requête normalisée ; `AddressGuard` accepte les codes dérivés ; filtre de noms limité aux formes explicites « Mme/M./Madame/Monsieur/chez X » côté téléphone et côté serveur.
+
+**Fichiers créés :** `src/Services/ArrondissementNormalizer.php`, `src/Services/AddressQuerySimplifier.php`, `src/Support/HttpClientInterface.php`, `tests/AddressRecognitionTest.php`.
+
+**Fichiers modifiés :** `src/Services/{NominatimClient,AddressGuard,TextSanitizer}.php`, `src/Support/HttpClient.php`, `public/assets/js/ai-sanitize.js`, `docs/{PLAN,TESTS,ETAT_PROJET,JOURNAL,DECISIONS}.md`.
+
+**Tests :** 25 assertions vertes ; en réel, les 5 lignes du texte Phase 6 donnent 5 géocodages aboutis et 0 introuvable. Détail dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** le premier test de filtre cherchait « Martin » isolé, présent légitimement dans « Saint-Martin » et « Martin Luther King » ; le test vérifie désormais la disparition des formes explicites et la conservation des noms de voie.
+
+**Reste à faire :** Phase 7 (PWA).
+
+## Phase 7 — PWA (2026-11-27)
+
+**Objectif :** rendre l'application installable et utilisable hors ligne pour la coquille et la dernière tournée, sans jamais mettre l'API en cache ni imposer une mise à jour pendant une tournée.
+
+**Réalisé :** manifest installable et icône maître SVG déclinée en PNG par script GD ; service worker `prime-v1` (coquille précachée, API exclue, tuiles réseau d'abord plafonnées à 200, `offline.html` en secours) ; toast « Nouvelle version disponible · Recharger » non forcé ; bandeau hors ligne, dernière tournée persistée dans `localStorage`, actions réseau désactivées avec explication ; bouton d'installation Android et aide iPhone unique ; zones sûres iOS ; origines tunnel Cloudflare autorisées uniquement en dev.
+
+**Fichiers créés :** `public/manifest.json`, `public/offline.html`, `public/sw.js`, `public/assets/js/pwa.js`, `public/assets/icons/{prime-logistics.svg,icon-192.png,icon-512.png,icon-maskable-512.png,apple-touch-icon.png}`, `scripts/generate-icons.php`, `tests/PwaTest.php`, ADR-006 et ADR-007.
+
+**Fichiers modifiés :** `public/index.php`, `public/api/index.php`, `src/Security/OriginGuard.php`, `config/config.{example,}.php`, `public/assets/js/{app,storage}.js`, `public/assets/js/screens/{add,home}.js`, `public/assets/js/ui/{dom,toast}.js`, `public/assets/css/{base,components}.css`, `README.md`, `docs/{PLAN,TESTS,ETAT_PROJET,JOURNAL,DECISIONS}.md`.
+
+**Tests :** 17 assertions PWA vertes, `Page.getInstallabilityErrors` vide, Lighthouse 100/100/100 sans erreur de manifest, Cache Storage sans `/api/`, coquille et dernière tournée hors ligne vérifiées en CDP, toast exact sans rechargement forcé, vue 390 × 844 sans débordement. Détail dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** l'icône GD dessinait d'abord un carré plein avant d'arrondir les coins → `roundedSquare()` dessine directement les deux bandes et les quatre quarts de cercle ; le toast collait « ·Recharger » → séparateur dédié dans `showToast()` ; Lighthouse signalait un nom accessible qui n'incluait pas le texte visible → `.sr-only` « Centrer sur » à la place de `aria-label` ; la coquille en cache SERVait l'ancien JS pendant les essais → modification du script SW pour renouveler le précache.
+
+**Reste à faire :** Phase 8 (finitions) après feu vert client ; commit `Phase 7` créé, sans push ni remote.

@@ -116,6 +116,17 @@ function confirmSingle(state) {
 
 /** Nettoyage local, analyse IA facultative puis géocodage séquentiel. */
 async function analyze(state) {
+  if (state.offline || !navigator.onLine) {
+    setState({
+      loading: null,
+      error: {
+        code: 'NETWORK_ERROR',
+        message: 'Vous êtes hors ligne. Les adresses déjà enregistrées restent consultables.',
+      },
+    });
+    return;
+  }
+
   const cleaned = sanitizePastedText(state.pastedText);
   const lines = cleaned.split('\n').filter(Boolean);
 
@@ -277,10 +288,17 @@ function singleTab(state) {
   const searchButton = el('button', {
     type: 'button',
     className: 'btn btn--secondary btn--block',
-    attrs: { disabled: searching },
+    attrs: { disabled: searching || state.offline },
     on: { click: () => search(currentState) },
   }, [icon('search', 16), document.createTextNode(searching ? 'Recherche en cours…' : 'Rechercher')]);
   content.append(el('div', { className: 'add-action' }, [searchButton]));
+
+  if (state.offline) {
+    content.append(el('p', {
+      className: 'field-error',
+      text: 'Hors ligne : la recherche est désactivée. Les adresses enregistrées restent consultables.',
+    }));
+  }
 
   if (state.singleStatus === 'none' || state.singleStatus === 'error') {
     content.append(el('p', {
@@ -350,8 +368,10 @@ function pasteTab(state) {
     el('button', {
       type: 'button',
       className: 'btn btn--secondary btn--block add-action',
-      attrs: { disabled: state.loading === 'parse' },
-      text: state.loading === 'parse' ? 'Géocodage en cours…' : 'Analyser',
+      attrs: { disabled: state.loading === 'parse' || state.offline },
+      text: state.offline
+        ? 'Analyse indisponible hors ligne'
+        : state.loading === 'parse' ? 'Géocodage en cours…' : 'Analyser',
       on: { click: () => analyze(currentState) },
     }),
   ]);

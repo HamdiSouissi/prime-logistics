@@ -227,3 +227,39 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Bugs corrigés pendant la phase :** l'IA ajoutait une ville absente du texte (« Lyon ») sur une ligne sans numéro de rue ; `AddressGuard` vérifie désormais aussi les mots (avec normalisation des abréviations `crs`/`av`/`pl`/`bd`) et renvoie la ligne locale. Le résumé affichait des mètres/bruts ; le prompt reçoit désormais des totaux formatés en français.
 
 **Bugs ouverts :** 0.
+
+## Complément — Reconnaissance d'adresses (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| `php tests/AddressRecognitionTest.php` | Unitaire | OK | **25 assertions, 0 échec** : arrondissements, codes dérivés, garde anti-invention, secours simplifié, filtre de noms |
+| Formes `Lyon 2`, `Lyon 2e`, `Lyon 2ème`, `lyon2` | Unitaire | OK | Toutes → `69002 Lyon` ; idem `Paris 1` → `75001 Paris`, `Paris 20e` → `75020 Paris`, `Marseille 16ème` → `13016 Marseille` |
+| Codes postaux déjà présents | Limite | OK | `12 rue 69002 Lyon` et `Lyon 69002` inchangés ; `Lyon 21` non converti |
+| Codes dérivés dans `AddressGuard` | Sécurité | OK | `69002`, `75004`, `13016` acceptés comme données certaines ; un code non dérivé (`69003`) reste refusé |
+| Géocodage en deux temps | Intégration | OK | Transport factice : exactement 2 requêtes, la 2ᵉ en `12 rue de la republique 69002` ; 36,4 ms avec `global_min_interval_s = 0,02` ; cache sous la requête normalisée ; aucun secours inutile quand la 1ʳᵉ trouve |
+| Cinq noms de voie | Régression | OK | `12 rue Victor Hugo 69002 Lyon`, `5 avenue Jean Jaurès 69007 Lyon`, `30 rue Saint-Martin 75004 Paris`, `8 place du Maréchal Lyautey 69006 Lyon`, `14 rue Martin Luther King` ressortent intactes |
+| Noms explicite retirés | Confidentialité | OK | Seules les formes `Mme X`, `M. X`, `Madame X`, `Monsieur X`, `chez X` sont supprimées ; `Saint-Martin` et `Martin Luther King` conservés |
+| Texte de test Phase 6 en réel | Fonctionnel | OK | `parse-addresses` renvoie 5 lignes ; **5 géocodages aboutis** (3 résultats, 2, 1, 1, 1), **0 introuvable** ; `Lyon 2` → `12 Rue de la République, 69002 Lyon`, `Lyon 7` → `3 Avenue Berthelot, 69007 Lyon` |
+
+## Phase 7 — PWA (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Syntaxe PHP et JS | Unitaire | OK | 0 erreur sur tous les `.php` et tous les `.js`, y compris `public/sw.js` |
+| `php tests/PwaTest.php` | Unitaire | OK | **17 assertions, 0 échec** : manifest, icônes, service worker, origines tunnel |
+| Génération des icônes | Qualité | OK | `php scripts/generate-icons.php` : 192, 512, maskable 512, apple-touch 180 ; dimensions vérifiées par `getimagesize` ; SVG maître noir/orange `#FF4F00` |
+| `Page.getInstallabilityErrors` (CDP) | PWA | OK | `installabilityErrors: []` ; manifest servi en `200 application/json` avec `display: standalone` |
+| Lighthouse | Qualité | OK | Accessibilité 100, bonnes pratiques 100, SEO 100 ; **0 erreur de manifest** ; audit `label-content-name-mismatch` corrigé (texte visible inclus dans le nom accessible des lignes d'adresses) |
+| Cache Storage | Sécurité | OK | `prime-v1-shell` : 38 ressources ; **0 entrée `/api/`**, en ligne comme hors ligne |
+| Tuiles | Performance | OK | Stratégie réseau d'abord, cache plafonné à 200 entrées (`MAX_TILES`) |
+| Coquille hors ligne | Fonctionnel | OK | CDP `Network.emulateNetworkConditions({offline:true})` + rechargement : `Planifier ma tournée` visible, `navigator.onLine = false`, bandeau « Vous êtes hors ligne » |
+| Dernière tournée hors ligne | Fonctionnel | OK | Bouton « Voir la dernière tournée » présent ; écran « Votre tournée », arrêt et mention « Estimation sans trafic en temps réel » affichés ; `localStorage` `:dev` conservé |
+| Actions réseau hors ligne | Fonctionnel | OK | « Planifier ma tournée » désactivé ; « Rechercher » désactivé avec explication ; « Analyser indisponible hors ligne » désactivé dans l'onglet « Coller une liste » |
+| Toast de mise à jour | Fonctionnel | OK | Texte exact **« Nouvelle version disponible · Recharger »** ; marqueur `window` encore présent avant action → **aucun rechargement forcé** ; après clic sur « Recharger », tournée et contrôleur actifs |
+| Installation Android/iOS | Fonctionnel | OK | `beforeinstallprompt` → bouton discret « Installer l'application » ; aide iPhone « Partager → Sur l'écran d'accueil » affichée une fois, mémorisée dans `localStorage` |
+| Vue 390 × 844 | Responsive | OK | `scrollWidth = 390`, `scrollHeight = 844`, aucun débordement, coquille et racine d'installation présentes |
+| Console navigateur | Qualité | OK | 0 erreur après enregistrement du service worker, parcours hors ligne et mise à jour |
+
+**Bugs corrigés pendant la phase :** le filtre de noms supprimait « Martin » dans « 30 rue Saint-Martin » → filtre limité aux formes explicites ; `Lyon 2` restait introuvable → normalisation locale avant géocodage, avec un seul essai simplifié espacé par le verrou global ; le toast affichait « Nouvelle version disponible ·Recharger » → séparateur explicite ; Lighthouse signalait un nom accessible sans le texte visible → ajout d'un texte `.sr-only` « Centrer sur ».
+
+**Bugs ouverts :** 0.

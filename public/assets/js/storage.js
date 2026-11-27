@@ -31,11 +31,12 @@ export function loadLocalState(environment) {
   return {
     depot: data.depot && typeof data.depot === 'object' ? data.depot : null,
     stops: Array.isArray(data.stops) ? data.stops : [],
+    tour: data.tour && typeof data.tour === 'object' ? data.tour : null,
   };
 }
 
-export function saveLocalState(environment, depot, stops) {
-  write(environment, { depot, stops });
+export function saveLocalState(environment, depot, stops, tour) {
+  write(environment, { depot, stops, tour });
 }
 
 export function clearLocalState(environment) {

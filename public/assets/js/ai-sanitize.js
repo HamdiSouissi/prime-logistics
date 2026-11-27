@@ -5,7 +5,7 @@ const SANITIZERS = [
   /(?:\+33[\s.\-]?)?(?:0[1-9](?:[\s.\-]?\d{2}){4})\b/gu,
   /(?:\+39[\s.\-]?)?(?:3\d{2}[\s.\-]?\d{6,7}|0\d{1,4}[\s.\-]?\d{5,8})\b/gu,
   /\b(?:code|digicode|interphone)\b[^,;]*/giu,
-  /\b(?:Mme|M\.?|Mlle|Monsieur|Madame|Dr|Prof)\s+[A-ZÀ-Ÿ][\p{L}'-]*(?:\s+[A-ZÀ-Ÿ][\p{L}'-]*)?/gu,
+  /\b(?:Mme|M\.?|Mlle|Monsieur|Madame|chez)\s+[A-ZÀ-Ÿ][\p{L}'-]*(?:\s+[A-ZÀ-Ÿ][\p{L}'-]*)?/gu,
   /\b(?:livraisons?|destinataire|client|pour)\s*[:\-]?/giu,
 ];
 

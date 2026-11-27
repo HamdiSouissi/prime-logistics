@@ -8,9 +8,14 @@ use PrimeLogistics\Http\Request;
 /** Refuse les appels API qui ne viennent pas d'une origine autorisée. */
 final class OriginGuard
 {
-    /** @param list<string> $allowedOrigins */
-    public function __construct(private readonly array $allowedOrigins)
-    {
+    /**
+     * @param list<string> $allowedOrigins
+     * @param bool $allowTestTunnels Réservé au dev : origines `*.trycloudflare.com` en HTTPS.
+     */
+    public function __construct(
+        private readonly array $allowedOrigins,
+        private readonly bool $allowTestTunnels = false
+    ) {
     }
 
     /** Vérifie le type de contenu, l'en-tête applicatif et l'origine. */
@@ -39,6 +44,12 @@ final class OriginGuard
             if ($origin === $this->normalize((string) $allowed)) {
                 return true;
             }
+        }
+
+        if ($this->allowTestTunnels
+            && preg_match('/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i', $origin) === 1
+        ) {
+            return true;
         }
 
         return false;
