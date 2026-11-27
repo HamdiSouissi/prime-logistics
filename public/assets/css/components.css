@@ -175,6 +175,7 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-float);
   transition: transform var(--duration-base) var(--ease-out);
+  max-height: calc(100vh - var(--safe-top) - 88px);
   max-height: calc(100dvh - var(--safe-top) - 88px);
   display: flex;
   flex-direction: column;
@@ -193,6 +194,7 @@
 .sheet-scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   min-height: 0;
 }
 
@@ -343,7 +345,8 @@
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-button);
   background: var(--color-surface);
-  font-size: var(--text-body);
+  font-size: 16px;
+  font-size: max(16px, var(--text-body));
   transition: border-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
 

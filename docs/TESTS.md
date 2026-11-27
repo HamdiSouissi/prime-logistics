@@ -380,3 +380,17 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 | API et console | Navigateur / Unitaire | OK | `/api/?action=ping` 200, 0 échec réseau, 0 erreur console ; 104 assertions PHP (42 PWA), 0 erreur de lint |
 
 **Bugs ouverts :** 0.
+
+## Recette n°2 — point 1 : défilement mobile (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Viewport | Unitaire / Navigateur | OK | `interactive-widget=resizes-content`, aucun `user-scalable=no` ni `maximum-scale=1` |
+| Hauteurs | Unitaire / Navigateur | OK | `100vh` puis `100dvh` sur carte, écrans, feuilles et formulaire ; `html`/`body` en `overflow: hidden` et `overscroll-behavior: none` |
+| Zoom iOS | Unitaire / Navigateur | OK | Tous les champs calculés à 16 px, y compris `.field` et `.textarea` |
+| 360 / 393 / 430 px | Navigateur | OK | Accueil et formulaire ouvert : `scrollHeight = innerHeight`, `scrollWidth = largeur`, `scrollX = scrollY = 0` |
+| Clavier | Navigateur | OK | Hauteur ramenée à 520 px : page immobile, champ visible dans le panneau |
+| Champ masqué | Navigateur | OK | Panneau de 1381 px : défilement interne de 834 px, champ visible, défilement du document à 0 |
+| Suites et console | Unitaire / Navigateur | OK | 47 assertions PHP, 0 erreur de lint PHP et JS, 0 erreur console |
+
+**Bugs ouverts :** 0.

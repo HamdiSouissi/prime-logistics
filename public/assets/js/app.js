@@ -13,6 +13,7 @@ import { openRefreshSheet } from './refresh.js';
 import { openShareSheet } from './share.js';
 import { initInstall, openGuideFromQr } from './install.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
+import { initKeyboardViewport } from './ui/keyboard.js';
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -28,6 +29,7 @@ const dataset = document.body.dataset;
 
 startLoader();
 installButtonFeedback();
+initKeyboardViewport();
 
 initMap({
   tilesUrl: dataset.tilesUrl,

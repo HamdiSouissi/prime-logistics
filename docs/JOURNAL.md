@@ -235,3 +235,13 @@
 **Tests :** 104 assertions PHP vertes (42 PWA, dont 5 nouvelles sur l'IP derrière proxy), 0 erreur de lint PHP et JS. Via l'URL du tunnel en 393 × 852 : chargeur effacé, `data-env="prod"`, pas de panneau Démo, géocodage réel (3 résultats pour une adresse lyonnaise), trois livraisons ajoutées, tournée optimisée (7,0 km / 19 min) avec résumé IA, QR code et guide d'installation pointant sur l'URL du tunnel, service worker actif sur l'origine HTTPS, `/api/?action=ping` et `/api/?action=geocode` en 200, 0 échec réseau et 0 erreur console. Aucune boucle de redirection (`200` direct sur `/`).
 
 **Reste à faire :** tests client sur téléphones, puis arrêt du tunnel (public tant qu'il tourne).
+
+## Recette n°2 — point 1 : défilement mobile et clavier (2026-11-28, branche `recette-v0`)
+
+**Objectif :** supprimer tout mouvement de page sur téléphone, y compris au focus d'un champ et à l'ouverture du clavier, sans sacrifer le zoom natif ni l'accessibilité.
+
+**Réalisé :** `html` et `body` en `height: 100%`, `overflow: hidden` et `overscroll-behavior: none` ; carte, écrans, feuilles, formulaire et feuilles d'action en `100dvh` avec repli `100vh` ; champs à 16 px minimum via `max(16px, …)` et `interactive-widget=resizes-content` dans le viewport. Nouveau module `public/assets/js/ui/keyboard.js` : au focus et au redimensionnement de `visualViewport`, le champ actif est ramené dans son panneau (`scrollFieldIntoPanel`) sans toucher au document. Aucun `user-scalable=no`.
+
+**Tests :** 47 assertions PHP vertes (dont 5 nouvelles), 0 erreur de lint PHP et JS. Via le tunnel en 360, 393 et 430 px, chargeur terminé puis formulaire ouvert : `scrollHeight = innerHeight`, `scrollWidth` égal à la largeur, `scrollX = scrollY = 0`, `overscroll-behavior: none`, police des champs à 16 px. Hauteur réduite à 520 px pour simuler le clavier : page toujours immobile. Test complémentaire avec un champ placé en bas d'un panneau de 1381 px : le panneau défile de 834 px, le champ devient visible et `document.scrollingElement.scrollTop` reste à 0. 0 erreur console.
+
+**Reste à faire :** point 2 (géolocalisation et reverse-geocode).

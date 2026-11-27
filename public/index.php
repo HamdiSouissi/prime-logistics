@@ -29,7 +29,7 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 <html lang="fr">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#0A0A0A" id="theme-color">
     <meta name="description" content="Calculez la tournée de livraison la plus rapide, directement sur votre téléphone.">
     <link rel="icon" type="image/svg+xml" href="assets/brand/prime-icon.svg">

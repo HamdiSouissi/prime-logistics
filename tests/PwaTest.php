@@ -240,6 +240,50 @@ $check(
         && str_contains($mapJs, 'prefers-reduced-motion: reduce')
 );
 
+// 2 quarter. Hauteur dynamique, clavier mobile et aucun défilement de la page.
+$baseCss = (string) file_get_contents($root . '/public/assets/css/base.css');
+$screensCss = (string) file_get_contents($root . '/public/assets/css/screens.css');
+$keyboardJs = (string) file_get_contents($root . '/public/assets/js/ui/keyboard.js');
+$check(
+    'viewport mobile sans blocage du zoom',
+    str_contains($html, 'interactive-widget=resizes-content')
+        && !str_contains($html, 'user-scalable=no')
+        && !str_contains($html, 'maximum-scale=1')
+);
+$check(
+    'page et carte sans défilement ni effet élastique',
+    preg_match('/html,\s*body\s*\{[^}]*height:\s*100%[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
+        && str_contains($baseCss, 'height: 100dvh')
+        && str_contains($screensCss, 'height: 100dvh')
+);
+$dynamicHeights = $baseCss . $componentsCss . $screensCss . $phaseCss;
+$check(
+    'toutes les hauteurs de panneaux ont un repli 100vh',
+    str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
+        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 88px)')
+        && str_contains($dynamicHeights, 'max-height: min(58vh, 560px)')
+        && str_contains($dynamicHeights, 'max-height: min(58dvh, 560px)')
+        && str_contains($dynamicHeights, 'height: calc(100vh - var(--safe-top) - 56px)')
+        && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
+        && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
+        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 48px)')
+);
+$check(
+    'aucun zoom iOS au focus des champs',
+    preg_match('/input,\s*textarea,\s*select\s*\{[^}]*font-size:\s*16px[^}]*font-size:\s*max\(16px/s', $baseCss) === 1
+        && str_contains($componentsCss, 'font-size: max(16px, var(--text-body))')
+);
+$check(
+    'champ actif maintenu visible dans le panneau seulement',
+    str_contains($keyboardJs, 'scrollFieldIntoPanel')
+        && str_contains($keyboardJs, "addEventListener('focusin'")
+        && str_contains($keyboardJs, 'window.visualViewport?.addEventListener(\'resize\'')
+        && str_contains($keyboardJs, 'SCROLL_CONTAINERS')
+        && !str_contains($keyboardJs, 'document.scrollingElement')
+        && str_contains($appJs, "from './ui/keyboard.js'")
+        && str_contains($appJs, 'initKeyboardViewport()')
+);
+
 // 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.
 $_SERVER['CONTENT_TYPE'] = 'application/json';
 $_SERVER['HTTP_X_REQUESTED_WITH'] = 'PrimeLogistics';

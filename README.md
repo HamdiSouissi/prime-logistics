@@ -154,7 +154,7 @@ Get-ChildItem -Recurse -Filter *.js -File public\assets\js | ForEach-Object { no
 php tests/TspSolverTest.php   # 19 assertions + tableau de mesures 8/10/12/13/14/15/25 arrêts
 php tests/AiServiceTest.php   # 18 assertions : confidentialité, secours, anti-invention, résumé
 php tests/AddressRecognitionTest.php  # 25 assertions : arrondissements, secours simplifié, filtre de noms
-php tests/PwaTest.php         # 42 assertions : manifest, marque, logo d'accueil, chargeur noir, QR différé, prime-v4, panneaux, micro-animations et IP derrière tunnel
+php tests/PwaTest.php         # 47 assertions : manifest, marque, chargeur, QR différé, prime-v4, panneaux, micro-animations, IP derrière tunnel et clavier mobile
 ```
 
 Le rapport détaillé est dans `docs/TESTS.md`. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.

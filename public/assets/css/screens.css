@@ -3,8 +3,11 @@
 .screen {
   position: fixed;
   inset: 0;
+  height: 100vh;
+  height: 100dvh;
   z-index: 300;
   pointer-events: none;
+  overscroll-behavior: none;
 }
 
 .screen > * {
@@ -13,10 +16,12 @@
 
 /* Écran 1 — Accueil */
 .home-sheet {
+  max-height: min(58vh, 560px);
   max-height: min(58dvh, 560px);
 }
 
 .home-sheet.sheet--expanded {
+  max-height: calc(100vh - var(--safe-top) - 88px);
   max-height: calc(100dvh - var(--safe-top) - 88px);
 }
 
@@ -86,6 +91,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  height: calc(100vh - var(--safe-top) - 56px);
   height: calc(100dvh - var(--safe-top) - 56px);
   padding: var(--space-4) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
@@ -113,6 +119,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .add-sheet__footer {
@@ -192,6 +199,7 @@
 
 /* Écran 3 — Tournée */
 .tour-sheet {
+  max-height: min(72vh, 660px);
   max-height: min(72dvh, 660px);
 }
 
