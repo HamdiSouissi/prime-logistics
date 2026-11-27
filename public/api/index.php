@@ -84,6 +84,41 @@ $router->register('geocode', static function (Request $request): void {
     ]);
 });
 
+// Géocodage inverse : transforme la position du téléphone en adresse de dépôt.
+$router->register('reverse-geocode', static function (Request $request): void {
+    $payload = $request->json();
+
+    try {
+        $lat = Validator::latitude($payload['lat'] ?? null, 'Latitude');
+        $lng = Validator::longitude($payload['lng'] ?? null, 'Longitude');
+    } catch (InvalidArgumentException) {
+        Response::error('INVALID_POSITION', 'La position transmise est invalide.', 400);
+    }
+
+    $client = new NominatimClient(
+        new HttpClient(),
+        new FileCache(__DIR__ . '/../../storage/cache/geocode'),
+        new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle'),
+        (array) Config::get('nominatim', [])
+    );
+
+    try {
+        $place = $client->reverse($lat, $lng);
+    } catch (RuntimeException) {
+        Response::error(
+            'REVERSE_UNAVAILABLE',
+            'Le service de géocodage est momentanément indisponible. Réessayez dans un instant.',
+            503
+        );
+    }
+
+    if ($place === null) {
+        Response::error('ADDRESS_NOT_FOUND', 'Aucune adresse ne correspond à cette position.', 404);
+    }
+
+    Response::success($place);
+});
+
 // Optimisation côté serveur : matrice OSRM + tournée ordonnée par le solveur.
 $router->register('optimize', static function (Request $request): void {
     $payload = $request->json();

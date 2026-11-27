@@ -232,7 +232,7 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 
 | Cas testé | Type | Résultat | Remarque |
 |---|---|---|---|
-| `php tests/AddressRecognitionTest.php` | Unitaire | OK | **25 assertions, 0 échec** : arrondissements, codes dérivés, garde anti-invention, secours simplifié, filtre de noms |
+| `php tests/AddressRecognitionTest.php` | Unitaire | OK | **32 assertions, 0 échec** : arrondissements, codes dérivés, garde anti-invention, secours simplifié, filtre de noms, géocodage inverse |
 | Formes `Lyon 2`, `Lyon 2e`, `Lyon 2ème`, `lyon2` | Unitaire | OK | Toutes → `69002 Lyon` ; idem `Paris 1` → `75001 Paris`, `Paris 20e` → `75020 Paris`, `Marseille 16ème` → `13016 Marseille` |
 | Codes postaux déjà présents | Limite | OK | `12 rue 69002 Lyon` et `Lyon 69002` inchangés ; `Lyon 21` non converti |
 | Codes dérivés dans `AddressGuard` | Sécurité | OK | `69002`, `75004`, `13016` acceptés comme données certaines ; un code non dérivé (`69003`) reste refusé |
@@ -392,5 +392,22 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 | Clavier | Navigateur | OK | Hauteur ramenée à 520 px : page immobile, champ visible dans le panneau |
 | Champ masqué | Navigateur | OK | Panneau de 1381 px : défilement interne de 834 px, champ visible, défilement du document à 0 |
 | Suites et console | Unitaire / Navigateur | OK | 47 assertions PHP, 0 erreur de lint PHP et JS, 0 erreur console |
+
+## Recette n°2 — point 2 : géolocalisation et géocodage inverse (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Options GPS | Unitaire / Navigateur | OK | Première demande après le chargeur, HTTPS seulement, `enableHighAccuracy`, `timeout: 10000`, `maximumAge: 60000` |
+| Visibilité | Navigateur | OK | `watchPosition` démarré après la 1re position, `clearWatch` sur `hidden`, reprise au retour |
+| Marqueur et précision | Navigateur | OK | Point bleu `#2563EB` cerclé de blanc, décalage 0 px après recentrage, cercle `fill-opacity: 0.12` sur calque dédié |
+| Refus et toast | Navigateur | OK | `denied: true` et `noticeShown: true` en mémoire locale ; aucune nouvelle demande au lancement suivant |
+| Aucune donnée persistée | Unitaire / Navigateur | OK | Clé `:geo:` ne contient que deux drapeaux, jamais de latitude ni longitude ; aucune position envoyée sans geste explicite |
+| `reverse-geocode` | Unitaire / Navigateur | OK | 32 assertions reconnaissance, URL `/reverse?`, cache et throttle partagés ; API 200 avec libellé réel, 400 sur coords invalides, 403 sans origine |
+| Bouton dépôt | Navigateur | OK | « Utiliser ma position » présents, dépôt enregistré avec libellé inverse et toast de confirmation |
+| Biais géographique | Navigateur | OK | Position sans dépôt, dépôt prioritaire dès qu'il existe |
+| Recentrer | Navigateur | OK | 1er appui centre sur la position (zoom 14), 2e appui cadre dépôt + adresses |
+| Permissions et SW | Unitaire / Navigateur | OK | `geolocation=(self)` dans PHP et `.htaccess`, `prime-v5` avec `geo.js` et `keyboard.js` précachés |
+| Accessibilité | Navigateur | OK | Lighthouse accessibilité / bonnes pratiques / SEO à 100 |
+| Suites et console | Unitaire / Navigateur | OK | 129 assertions PHP au total, 0 erreur de lint PHP et JS, 0 erreur console |
 
 **Bugs ouverts :** 0.

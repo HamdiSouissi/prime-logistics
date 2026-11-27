@@ -15,6 +15,8 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 - [x] **Recette n°1 — point 1** : panneaux pleins largeur sans centrage par `transform`, animations verticales seulement, `prime-v4`, contrôle des 360 / 393 / 430 px.
 - [x] **Recette n°1 — point 2** : logo complet dans la pastille d'accueil (52 px, logo 38 px, marges 8 × 14 px), sans texte doublé, boutons centrés.
 - [x] **Recette n°1 — point 3** : micro-animations de toutes les interactions, haptique facultatif, mouvement réduit sans transformation.
+- [x] **Recette n°2 — point 1** : défilement mobile et clavier sans mouvement de page, champs à 16 px, `100dvh` avec repli, `prime-v4`.
+- [x] **Recette n°2 — point 2** : géolocalisation au premier affichage, marqueur bleu et cercle de précision, recentrage à deux appuis, dépôt par position et `reverse-geocode`, biais `viewbox`, `prime-v5`.
 
 ## Détail des tests par phase
 
@@ -34,3 +36,4 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 | Recette 1.3 | 99 assertions PHP vertes, animations et couleurs vérifiées au navigateur, mouvement réduit sans transformation, 0 erreur console. |
 | Recette tunnel | 104 assertions PHP vertes, 0 erreur de lint, HTTPS sans boucle, quota par IP client derrière le proxy, service worker actif sur l'URL HTTPS, géocodage/tournée/IA/QR/guide vérifiés, 0 erreur console. |
 | Recette 2.1 | 47 assertions PHP vertes, 0 erreur de lint, page immobile à 360 / 393 / 430 px avec clavier simulé, champs à 16 px, `100dvh` avec repli, focus maintenu dans le panneau seulement, 0 erreur console. |
+| Recette 2.2 | 129 assertions PHP vertes, 0 erreur de lint, options GPS exactes et permission HTTPS, marqueur centré et cercle de précision, visibilité et refus mémorisé, `reverse-geocode` 200/400/403, biais position sans dépôt, recentrage à deux appuis, Lighthouse 100/100/100, 0 erreur console. |

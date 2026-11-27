@@ -2,7 +2,8 @@ import { clear, el, icon } from '../ui/dom.js';
 import { statusIcon, showToast } from '../ui/toast.js';
 import { apiRequest } from '../api.js';
 import { sanitizePastedText } from '../ai-sanitize.js';
-import { SCREENS, getState, setState, updateQuietly } from '../state.js';
+import { SCREENS, setState, updateQuietly } from '../state.js';
+import { canUsePosition, getGeocodeBias, requestCurrentPosition } from '../geo.js';
 import { wait } from '../ui/motion.js';
 
 let currentState = null;
@@ -12,12 +13,48 @@ function makeId() {
     ?? `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-/** Le dépôt biaise la recherche vers ses environs, mais jamais pour lui-même. */
-function geocodePayload(query, state) {
-  const depot = state.addMode === 'addresses' && state.depot
-    ? { lat: state.depot.lat, lng: state.depot.lng }
-    : null;
-  return { query, depot };
+/** Le dépôt biaise la recherche ; à défaut, la position courante sert de repère. */
+function geocodePayload(query) {
+  return { query, depot: getGeocodeBias() };
+}
+
+/** Gestes explicites : une seule position est envoyée pour obtenir le libellé du dépôt. */
+async function useMyPosition(state) {
+  if (state.addMode !== 'depot') return;
+  setState({ singleStatus: 'idle', error: null, loading: 'geocode' });
+
+  try {
+    const position = await requestCurrentPosition();
+    let label = 'Ma position';
+    try {
+      const place = await apiRequest('reverse-geocode', {
+        lat: position.lat,
+        lng: position.lng,
+      });
+      if (typeof place.label === 'string' && place.label.trim() !== '') label = place.label;
+    } catch {
+      // Reverse indisponible : la position brute reste utilisable comme dépôt.
+    }
+
+    setState({
+      depot: { label, lat: position.lat, lng: position.lng },
+      tour: null,
+      screen: SCREENS.HOME,
+      singleQuery: '',
+      singleStatus: 'idle',
+      singleResults: [],
+      selectedResult: null,
+      loading: null,
+      error: null,
+    });
+    showToast('Dépôt enregistré à ma position');
+  } catch (error) {
+    setState({
+      singleStatus: 'error',
+      loading: null,
+      error: { code: error.code, message: error.message },
+    });
+  }
 }
 
 function closeAdd() {
@@ -58,7 +95,7 @@ async function search(state) {
   });
 
   try {
-    const data = await apiRequest('geocode', geocodePayload(query, getState()));
+    const data = await apiRequest('geocode', geocodePayload(query));
     const results = data.results.slice(0, 3);
     setState({
       loading: null,
@@ -162,7 +199,7 @@ async function analyze(state) {
     setState({ parsedRows: [...rows] });
 
     try {
-      const data = await apiRequest('geocode', geocodePayload(rows[index].text, getState()));
+      const data = await apiRequest('geocode', geocodePayload(rows[index].text));
       const candidates = data.results.slice(0, 3);
       rows[index] = {
         ...rows[index],
@@ -291,6 +328,15 @@ function singleTab(state) {
     on: { click: () => search(currentState) },
   }, [icon('search', 16), document.createTextNode(searching ? 'Recherche en cours…' : 'Rechercher')]);
   content.append(el('div', { className: 'add-action' }, [searchButton]));
+
+  if (state.addMode === 'depot' && canUsePosition()) {
+    content.append(el('button', {
+      type: 'button',
+      className: 'btn btn--quiet btn--block add-location',
+      attrs: { disabled: searching },
+      on: { click: () => useMyPosition(currentState) },
+    }, [icon('recenter', 16), document.createTextNode('Utiliser ma position')]));
+  }
 
   if (state.offline) {
     content.append(el('p', {

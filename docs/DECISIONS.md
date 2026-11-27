@@ -212,3 +212,21 @@ Statut : accepté (2026-11-27)
 **Décision.** `motion.js` expose le haptique tolérant, le retour d'appui et le ripple ; les écrans ajoutent des classes courtes pilotées par CSS. Les animations ne touchent que `transform`, `opacity` et couleurs ; le recentrage utilise `fitBounds` avec `duration: 0.6`. Sous `prefers-reduced-motion`, les transitions perdent `transform`, les animations sont remplacées par de simples fondus d'opacité ou désactivées, l'indicateur d'onglets et le ripple disparaissent.
 
 **Conséquences.** 99 assertions PHP vertes (37 PWA), 0 erreur de lint et 0 erreur console, durées comprises entre 150 et 600 ms, affichage conforme en 393 × 852 et aucun déplacement sous mouvement réduit.
+
+## ADR-013 : Géolocalisation locale et géocodage inverse (recette n°2)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** Le client veut que la carte s'ouvre sur la position du livreur, avec un repère visuellement distinct du dépôt noir et des arrêts orange, et la possibilité de définir le dépôt depuis sa position. Aucune position ne doit être suivie en arrière-plan ni enregistrée automatiquement.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Suivi continu avec envoi périodique au serveur | Position toujours à jour | Vie privée, batterie et données personnelles hors du téléphone : refusé |
+| `getCurrentPosition` unique au lancement, puis `watchPosition` seulement à l'écran | Position fraîche sans suivi caché | Gestion de la visibilité et du refus à écrire |
+| Aucune géolocalisation, saisie manuelle seule | Zéro permission | Ne répond pas à la demande |
+
+**Décision.** `geo.js` demande la permission après le chargeur, uniquement en HTTPS, avec `enableHighAccuracy`, `timeout: 10s` et `maximumAge: 60s`. La position reste en mémoire ; seuls `denied` et `noticeShown` sont persistés dans une clé dédiée. `watchPosition` s'arrête sur `visibilitychange → hidden` et reprend au retour ; un refus est mémorisé. Le marqueur bleu cerclé de blanc vit sur un calque Leaflet séparé. Le geste explicite « Utiliser ma position » appelle `reverse-geocode`, action protégée et limitée à 20 requêtes/min/IP, avec le cache et le verrou global de Nominatim. Sans dépôt, la position sert de `viewbox` à la recherche. `Permissions-Policy` passe à `geolocation=(self)` ; le service worker passe en `prime-v5`.
+
+**Conséquences.** 129 assertions PHP vertes (60 PWA), 0 erreur de lint et 0 erreur console, Lighthouse 100/100/100, permission refusée sans nouvelle demande au relancement, aucune coordonnée dans `localStorage`, API 200/400/403 selon les cas.

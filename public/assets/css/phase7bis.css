@@ -458,6 +458,10 @@
     stroke-dashoffset: 0;
   }
 
+  .marker-location::after {
+    animation: none !important;
+  }
+
   .skeleton-row,
   .btn.is-loading {
     animation: none !important;

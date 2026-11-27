@@ -57,6 +57,87 @@ final class NominatimClient
         return ['results' => $results, 'cached' => false];
     }
 
+    /**
+     * Géocodage inverse d'une position, avec le même cache et le même verrou global que la recherche.
+     *
+     * @return array{label: string, lat: float, lng: float, type: string, place_id: string}|null
+     */
+    public function reverse(float $lat, float $lng): ?array
+    {
+        $cacheKey = $this->reverseCacheKey($lat, $lng);
+        $cached = $this->cache->get($cacheKey);
+        if (is_array($cached)) {
+            return $cached === [] ? null : $cached;
+        }
+
+        $place = $this->reverseRequest($lat, $lng);
+        // Un résultat négatif est aussi mis en cache pour éviter d'interroger Nominatim en boucle.
+        $this->cache->set($cacheKey, $place ?? [], (int) ($this->config['cache_ttl'] ?? 2592000));
+
+        return $place;
+    }
+
+    /** @return array{label: string, lat: float, lng: float, type: string, place_id: string}|null */
+    private function reverseRequest(float $lat, float $lng): ?array
+    {
+        $this->throttle->wait('nominatim', (float) ($this->config['global_min_interval_s'] ?? 1.0));
+
+        $response = $this->http->get(
+            $this->buildReverseUrl($lat, $lng),
+            [
+                'User-Agent: ' . (string) ($this->config['user_agent'] ?? 'PrimeLogistics/0.1'),
+                'Accept-Language: ' . $this->language(),
+            ],
+            (int) ($this->config['timeout'] ?? 10)
+        );
+
+        if ($response['status'] !== 200) {
+            throw new RuntimeException('Le service de géocodage est momentanément indisponible.');
+        }
+
+        $item = json_decode($response['body'], true);
+        if (!is_array($item)) {
+            throw new RuntimeException('Le service de géocodage a renvoyé une réponse inattendue.');
+        }
+        if (!isset($item['lat'], $item['lon'])) {
+            return null;
+        }
+
+        $resultLat = filter_var($item['lat'], FILTER_VALIDATE_FLOAT);
+        $resultLng = filter_var($item['lon'], FILTER_VALIDATE_FLOAT);
+        if ($resultLat === false || $resultLng === false) {
+            return null;
+        }
+
+        return [
+            'label' => self::formatLabel($item),
+            'lat' => (float) $resultLat,
+            'lng' => (float) $resultLng,
+            'type' => (string) ($item['type'] ?? ''),
+            'place_id' => (string) ($item['place_id'] ?? ''),
+        ];
+    }
+
+    /** Construit l'URL de géocodage inverse imposée par la politique Nominatim. */
+    private function buildReverseUrl(float $lat, float $lng): string
+    {
+        $base = rtrim((string) ($this->config['base_url'] ?? ''), '/');
+        if ($base === '') {
+            throw new RuntimeException('Le service de géocodage est momentanément indisponible.');
+        }
+
+        $parameters = [
+            'format' => 'jsonv2',
+            'lat' => (string) round($lat, 6),
+            'lon' => (string) round($lng, 6),
+            'zoom' => '18',
+            'addressdetails' => '1',
+            'accept-language' => $this->language(),
+        ];
+
+        return $base . '/reverse?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
+    }
+
     /** @return list<array<string, mixed>> */
     private function request(string $query, ?array $depot): array
     {
@@ -212,6 +293,17 @@ final class NominatimClient
             $this->language(),
             (string) $this->limit(),
             $bias,
+        ]);
+    }
+
+    /** Précision volontairement limitée : deux positions très proches partagent le même libellé. */
+    private function reverseCacheKey(float $lat, float $lng): string
+    {
+        return implode('|', [
+            'geocode-reverse-v1',
+            (string) round($lat, 5),
+            (string) round($lng, 5),
+            $this->language(),
         ]);
     }
 }

@@ -737,6 +737,10 @@
   margin-top: var(--space-3);
 }
 
+.add-location {
+  margin-top: var(--space-2);
+}
+
 .add-confirm {
   margin-top: var(--space-4);
 }
@@ -916,6 +920,33 @@
 
 .marker-stop--active {
   transform: scale(1.18);
+}
+
+/* Position GPS : bleu franc, anneau blanc et pulsation douce, sans confusion avec les dépôts. */
+.marker-location {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--color-surface);
+  border-radius: var(--radius-pill);
+  background: #2563EB;
+  box-shadow: 0 2px 8px rgba(10, 10, 10, 0.28);
+}
+
+.marker-location::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  border: 2px solid rgba(37, 99, 235, 0.45);
+  border-radius: var(--radius-pill);
+  animation: location-pulse 2400ms var(--ease-out) infinite;
+}
+
+@keyframes location-pulse {
+  from { opacity: 0.85; transform: scale(0.65); }
+  to { opacity: 0; transform: scale(1.45); }
 }
 
 .route-line--draw {

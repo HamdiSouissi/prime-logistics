@@ -3,6 +3,9 @@ import { el, icon } from './ui/dom.js';
 let map = null;
 let markersLayer = null;
 let routeLayer = null;
+let userLayer = null;
+let userMarker = null;
+let accuracyCircle = null;
 let lastBounds = null;
 let lastFitKey = '';
 const stopMarkers = new Map();
@@ -46,6 +49,8 @@ export function initMap(dataset) {
 
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
+  // Couche séparée : le marqueur GPS survit aux redessins liés aux adresses.
+  userLayer = L.layerGroup().addTo(map);
 
   window.addEventListener('resize', () => map?.invalidateSize());
   return map;
@@ -73,6 +78,61 @@ function stopIcon(number, active, delay = 0) {
     iconSize: [30, 30],
     iconAnchor: [15, 15],
   });
+}
+
+/** Point bleu cerclé de blanc, distinct du dépôt noir et des arrêts orange. */
+function locationIcon() {
+  const node = el('div', { className: 'marker-location', attrs: { 'aria-hidden': 'true' } });
+  return L.divIcon({
+    html: node.outerHTML,
+    className: '',
+    iconSize: [20, 20],
+    iconAnchor: [10, 10],
+  });
+}
+
+/** Place ou déplace la position courante ; aucun appel réseau ni écriture locale ici. */
+export function setUserLocation(position) {
+  if (!map || !userLayer) return;
+  if (!position || !Number.isFinite(position.lat) || !Number.isFinite(position.lng)) return;
+
+  const point = [position.lat, position.lng];
+  const radius = Number.isFinite(position.accuracy) ? position.accuracy : 10;
+
+  if (!accuracyCircle) {
+    accuracyCircle = L.circle(point, {
+      radius,
+      color: '#2563EB',
+      weight: 1,
+      opacity: 0.5,
+      fillColor: '#2563EB',
+      fillOpacity: 0.12,
+      interactive: false,
+    }).addTo(userLayer);
+  } else {
+    accuracyCircle.setLatLng(point).setRadius(radius);
+  }
+
+  if (!userMarker) {
+    userMarker = L.marker(point, {
+      icon: locationIcon(),
+      keyboard: false,
+      zIndexOffset: 400,
+    }).addTo(userLayer);
+  } else {
+    userMarker.setLatLng(point);
+  }
+}
+
+/** Recentrage sur la position courante ; renvoie false si elle n'est pas connue. */
+export function centerOnUser() {
+  if (!map || !userMarker) return false;
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  map.setView(userMarker.getLatLng(), 14, {
+    animate: smooth,
+    duration: smooth ? 0.6 : 0,
+  });
+  return true;
 }
 
 function drawRoute(geometry) {

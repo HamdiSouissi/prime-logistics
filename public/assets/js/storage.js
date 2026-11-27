@@ -46,3 +46,32 @@ export function clearLocalState(environment) {
     // Voir write().
   }
 }
+
+// Préférences GPS : uniquement deux drapeaux, jamais de coordonnées ni d'historique.
+function geoStorageKey(environment) {
+  return `${STORAGE_PREFIX}:geo:${environment === 'prod' ? 'prod' : 'dev'}`;
+}
+
+export function loadGeoPrefs(environment) {
+  try {
+    const raw = localStorage.getItem(geoStorageKey(environment));
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      denied: parsed?.denied === true,
+      noticeShown: parsed?.noticeShown === true,
+    };
+  } catch {
+    return { denied: false, noticeShown: false };
+  }
+}
+
+export function saveGeoPrefs(environment, prefs) {
+  try {
+    localStorage.setItem(geoStorageKey(environment), JSON.stringify({
+      denied: prefs.denied === true,
+      noticeShown: prefs.noticeShown === true,
+    }));
+  } catch {
+    // Voir write().
+  }
+}

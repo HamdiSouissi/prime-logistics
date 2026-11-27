@@ -1,4 +1,4 @@
-# État du projet — Prime Logistics (mis à jour : 2026-11-27)
+# État du projet — Prime Logistics (mis à jour : 2026-11-28)
 
 ## En bref
 
@@ -6,9 +6,9 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, s
 
 ## Avancement
 
-Étape actuelle : recette n°2, point 1 (défilement mobile) terminé, point 2 (géolocalisation) à venir, branche `recette-v0`. Tunnel de recette : `https://plugin-employees-sean-blocked.trycloudflare.com` (change à chaque relance).
-Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v4`, hors ligne, mise à jour proposée), marque Prime Logistics en quatre SVG avec rouge `#FC1723`, chargeur noir 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes, relecture de code, accessibilité des dialogues, allègement de la première visite, configuration de production et `.htaccess`. Recette n°1 : centrage des panneaux corrigé sans `translateX(-50 %)`, logo complet dans l'en-tête, micro-animations et retour haptique avec respect de `prefers-reduced-motion`.
-Prochaine action : recette n°2 point 2 — géolocalisation, marqueur « vous êtes ici », reverse-geocode, biais de recherche et service worker `prime-v5` ; aucun push ni remote.
+Étape actuelle : recette n°2 entièrement terminée (points 1 et 2), branche `recette-v0`, deux commits séparés. Tunnel de recette : `https://plugin-employees-sean-blocked.trycloudflare.com` (change à chaque relance).
+Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v5`, hors ligne, mise à jour proposée), marque Prime Logistics en quatre SVG avec rouge `#FC1723`, chargeur noir 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes, relecture de code, accessibilité des dialogues, allègement de la première visite, configuration de production et `.htaccess`. Recette n°1 : centrage des panneaux corrigé sans `translateX(-50 %)`, logo complet dans l'en-tête, micro-animations et retour haptique avec respect de `prefers-reduced-motion`.
+Prochaine action : compte rendu final de la recette n°2 puis arrêt du tunnel ; aucun push ni remote.
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 
@@ -33,13 +33,13 @@ Prochaine action : recette n°2 point 2 — géolocalisation, marqueur « vous �
 - Phase 6 : `ai.enabled = false` supprime tout appel externe ; résumé demandé après l'affichage de la tournée, emplacement laissé masqué sans message en cas d'échec ; quota `rate_limit.ai = 10/min/IP` et OriginGuard sur les deux actions IA.
 - Reconnaissance d'adresses : `Lyon 1…9`, `Paris 1…20` et `Marseille 1…16` sont convertis localement en code postal avant géocodage ; le code dérivé est accepté par `AddressGuard`. Un seul essai de secours avec requête simplifiée, espacé par le verrou global ; cache sous la requête normalisée. Voir ADR-006.
 - Filtre de noms : seules les formes explicites `Mme/M./Mlle/Monsieur/Madame/chez X` sont retirées ; « Saint-Martin » et « Martin Luther King » passent intactes, côté téléphone et côté serveur.
-- Phase 7 : service worker (désormais `prime-v4`), coquille précachée, `/api` jamais en cache, tuiles réseau d'abord plafonnées à 200, `offline.html` en secours ; toast « Nouvelle version disponible · Recharger », jamais de rechargement forcé pendant une tournée. Voir ADR-007.
+- Phase 7 : service worker (désormais `prime-v5`), coquille précachée, `/api` jamais en cache, tuiles réseau d'abord plafonnées à 200, `offline.html` en secours ; toast « Nouvelle version disponible · Recharger », jamais de rechargement forcé pendant une tournée. Voir ADR-007.
 - Phase 7 : dernière tournée persistée avec `depot`/`stops` dans `localStorage` (clés `:dev`/`:prod`) ; boutons Rechercher / Analyser / Planifier désactivés hors ligne avec explication.
 - Marque définitive : quatre fichiers SVG dans `public/assets/brand/` (`prime-logo.svg` et `prime-logo-white.svg` avec « Logistics » intégré, `prime-icon.svg` et `prime-icon-maskable.svg`) ; anciens lockups supprimés et non référencés ; rouge `#FC1723` réservé au logo, orange `#FF4F00` aux actions ; icônes PNG 16/32/180/192/512 et masquable régénérées. Aucun service d'images externe.
 - Chargeur définitif : HTML/CSS immédiat (fond `#0A0A0A`, logo blanc 260 px max 80 % écran, ligne de même largeur, camionnette blanche dans les bords, pourcentage fixe centré en Geist 13 px tabulaire, crédit `#8A8A8A`), 2 s minimum, progression réelle, fondu de sortie 300 ms ; `prefers-reduced-motion` laisse la camionnette immobile au départ, seule la ligne avance et le pourcentage s'actualise ; `theme-color` noir pendant le chargeur puis blanc. Animations 150–350 ms en `transform`/`opacity`.
 - Phase 7 bis : bouton « Actualiser l'application » : recharge conservant les données ou effacement total après confirmation, avec toasts « Application à jour » / « Données effacées » ; `/api` reste hors cache et la mise à jour reste non forcée.
 - Phase 7 bis : partage QR généré localement par `qrcode-generator` (MIT, licence fournie), `app.public_url` vide en dev avec avertissement de lien local, ouverture `?src=qr` affichant le guide ; bandeau d'installation « Plus tard » 3 jours, masquage définitif en standalone, sans notifications push.
-- Exception de dépendance unique `qrcode-generator` (un fichier, licence MIT, aucun appel réseau externe) ; `manifest.json` (fond noir) et `sw.js` `prime-v4` référencent la nouvelle marque et tous les modules, y compris `focus-trap.js` ; la démo n'est plus précachée.
+- Exception de dépendance unique `qrcode-generator` (un fichier, licence MIT, aucun appel réseau externe) ; `manifest.json` (fond noir) et `sw.js` `prime-v5` référencent la nouvelle marque et tous les modules, y compris `focus-trap.js` ; la démo n'est plus précachée.
 - Phase 8 : piège de focus partagé pour les feuilles d'actions et les confirmations (Tab maintenu dans le dialogue, Échap, focus restitué), `:focus-visible` global et `aria-live="polite"` des toasts ; Lighthouse accessibilité / bonnes pratiques / SEO à 100.
 - Phase 8 : première visite allégée (bibliothèque QR chargée à la demande), budget mesuré à environ 378 Ko hors tuiles et sous 500 Ko ; relecture du code mort, des doublons et des messages utilisateur (français utiles, codes techniques jamais affichés) ; Correction de l'effacement « Tout effacer » qui utilisait la clé `dev` en production.
 - Phase 8 : production documentée (`config/config.example.php` commenté, `display_errors = Off`, origines exactes, `app.public_url`, User-Agent Nominatim avec contact réel, clé CARTO restreinte au domaine) et `public/.htaccess` (HTTPS, en-têtes, cache long, assets versionnés, `/api` en `no-store`, aucun accès aux dossiers internes).
@@ -49,6 +49,9 @@ Prochaine action : recette n°2 point 2 — géolocalisation, marqueur « vous �
 - Phase 7 : `app.allow_test_tunnels` n'autorise en dev que `https://*.trycloudflare.com` ; Android peut utiliser `chrome://flags/#unsafely-treat-insecure-origin-as-secure` avec `http://192.168.0.33:8000`. Outils de test uniquement, jamais dépendance de l'appli.
 - Recette sur tunnel : `cloudflared` installé hors projet via winget ; `tools\tunnel.bat` relance le tunnel vers Apache avec `--http-host-header prime-logistics.test` (argument `fallback` pour `php -S`). L'URL `*.trycloudflare.com` change à chaque lancement : remettre la nouvelle valeur dans `app.allowed_origins` **et** `app.public_url` de `config/config.php` (fichier ignoré par Git) avant de rendre le lien au client. `app.env = 'prod'`, `allow_test_tunnels = false`, `display_errors = Off` (`public/.user.ini` et gestionnaire d'erreurs). Le tunnel est public : l'arrêter après la recette.
 - Recette n°2 point 1 : `html`/`body` en `overflow: hidden` et `overscroll-behavior: none`, hauteurs `100dvh` avec repli `100vh`, champs à 16 px minimum sans `user-scalable=no`, `interactive-widget=resizes-content`. Le module `ui/keyboard.js` fait défiler le panneau qui contient le champ actif, jamais la page.
+- Recette n°2 point 2 : géolocalisation demandée une seule fois après le chargeur, uniquement en HTTPS ; `enableHighAccuracy`, `timeout` 10 s, `maximumAge` 60 s. Position gardée en mémoire, jamais enregistrée ni envoyée seule au serveur ; `watchPosition` arrêté sur `visibilitychange → hidden` et repris au retour ; refus mémorisé et toast discret une seule fois.
+- Recette n°2 point 2 : marqueur bleu `#2563EB` cerclé de blanc avec pulsation douce et cercle de précision transparent sur un calque Leaflet dédié ; bouton « Recentrer » : 1er appui sur la position (zoom 14), 2e appui rapide sur dépôt + adresses.
+- Recette n°2 point 2 : bouton « Utiliser ma position » dans le dépôt, géocodage inverse via action `reverse-geocode` (même cache, même verrou global 1 req/s, OriginGuard + RateLimiter 20/min/IP). Sans dépôt, la position sert de biais `viewbox` à Nominatim. `Permissions-Policy` autorise `geolocation=(self)` ; service worker `prime-v5`. Voir ADR-013.
 
 ## Conventions du projet
 
@@ -61,11 +64,12 @@ Prochaine action : recette n°2 point 2 — géolocalisation, marqueur « vous �
 
 - `src/bootstrap.php` — autoload, config, gestion d'erreurs.
 - `src/Config.php` — accès dot-notation à `config/config.php` (ignoré par Git).
-- `public/api/index.php` — routeur JSON unique ; actions `geocode`, `optimize`, `parse-addresses` et `summary` protégées.
+- `public/api/index.php` — routeur JSON unique ; actions `geocode`, `reverse-geocode`, `optimize`, `parse-addresses` et `summary` protégées.
 - `src/Http/Response.php` — format JSON + CSP.
 - `src/Security/` — OriginGuard, RateLimiter, Validator.
 - `src/Support/` — FileCache, HttpClient, Logger, ErrorHandler, GlobalThrottle.
-- `src/Services/NominatimClient.php` — géocodage réel, normalisation arrondissements, secours simplifié unique, biais dépôt, cache.
+- `src/Services/NominatimClient.php` — géocodage réel, normalisation arrondissements, secours simplifié unique, biais dépôt/position, géocodage inverse, cache.
+- `public/assets/js/geo.js` — cycle de vie GPS, visibilité, refus mémorisé, position en mémoire et biais de recherche.
 - `src/Services/ArrondissementNormalizer.php` — conversion certaine Lyon/Paris/Marseille et codes postaux dérivés.
 - `src/Services/AddressQuerySimplifier.php` — requête de secours rue + code postal ou rue + ville.
 - `src/Support/HttpClientInterface.php` — transport HTTP injectable pour tester le géocodage sans réseau.
@@ -77,12 +81,12 @@ Prochaine action : recette n°2 point 2 — géolocalisation, marqueur « vous �
 - `public/assets/js/ai-sanitize.js` — nettoyage sur le téléphone avant l'appel à notre API.
 - `tests/TspSolverTest.php` — cas limites, matrice nulle, mesures temps/mémoire et écart qualité.
 - `tests/AiServiceTest.php` — 18 assertions : confidentialité, secours Groq/Gemini/local, anti-invention, résumé.
-- `tests/AddressRecognitionTest.php` — 25 assertions : arrondissements, secours, filtre de noms, garde anti-invention.
-- `tests/PwaTest.php` — 37 assertions : manifest, icônes, marque, chargeur noir, logo d'en-tête, modules précachés, QR différé, service worker `prime-v4`, absence de centrage par `transform`, panneaux pleine largeur, haptique, animations, mouvement réduit, origines tunnel.
+- `tests/AddressRecognitionTest.php` — 32 assertions : arrondissements, secours, filtre de noms, garde anti-invention, géocodage inverse.
+- `tests/PwaTest.php` — 60 assertions : manifest, icônes, marque, chargeur noir, logo d'en-tête, modules précachés, QR différé, service worker `prime-v5`, absence de centrage par `transform`, panneaux pleine largeur, haptique, animations, mouvement réduit, origines tunnel, géolocalisation, reverse-geocode.
 - `public/assets/js/tour-model.js` — adaptation du contrat API au modèle de l'écran de tournée.
 - `public/assets/js/screens/tour.js` — résumé, étapes, formats français, confirmation et états.
 - `public/index.php` — coquille des trois écrans, chargeur immédiat, marque, apple-touch-icon, manifest, `data-public-url`, config du fond de carte injectée par `data-*`, démo conditionnelle.
-- `public/manifest.json`, `public/offline.html`, `public/sw.js`, `public/assets/js/pwa.js` — installation, secours hors ligne, cache `prime-v4`, mises à jour et nettoyage contrôlés.
+- `public/manifest.json`, `public/offline.html`, `public/sw.js`, `public/assets/js/pwa.js` — installation, secours hors ligne, cache `prime-v5`, mises à jour et nettoyage contrôlés.
 - `public/assets/brand/` — quatre fichiers SVG de marque officielle ; `scripts/generate-icons.php` — déclinaisons PNG versionnées (GD).
 - `public/assets/js/ui/focus-trap.js` — piège de focus et restitution pour `action-sheet.js` et `dialog.js`.
 - `public/.htaccess`, `config/config.example.php` — durcissement et configuration de production.

@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v4', str_contains($sw, "const VERSION = 'prime-v4'"));
+$check('version prime-v5', str_contains($sw, "const VERSION = 'prime-v5'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -282,6 +282,101 @@ $check(
         && !str_contains($keyboardJs, 'document.scrollingElement')
         && str_contains($appJs, "from './ui/keyboard.js'")
         && str_contains($appJs, 'initKeyboardViewport()')
+);
+
+// 2 quinquies. Géolocalisation locale, géocodage inverse et service worker actualisé.
+$geoJs = (string) file_get_contents($root . '/public/assets/js/geo.js');
+$loaderJs = (string) file_get_contents($root . '/public/assets/js/loader.js');
+$storageJs = (string) file_get_contents($root . '/public/assets/js/storage.js');
+$apiPhp = (string) file_get_contents($root . '/public/api/index.php');
+$responsePhp = (string) file_get_contents($root . '/src/Http/Response.php');
+$nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClient.php');
+$htaccess = (string) file_get_contents($root . '/public/.htaccess');
+
+$check(
+    'service worker prime-v5 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v5'")
+        && str_contains($sw, "'/assets/js/geo.js'")
+        && str_contains($sw, "'/assets/js/ui/keyboard.js'")
+);
+$check(
+    'géolocalisation autorisée uniquement pour cette origine',
+    str_contains($responsePhp, 'geolocation=(self)') && str_contains($htaccess, 'geolocation=(self)')
+);
+$check(
+    'action reverse-geocode validée et protégée',
+    str_contains($apiPhp, "register('reverse-geocode'")
+        && str_contains($apiPhp, 'Validator::latitude')
+        && str_contains($apiPhp, 'Validator::longitude')
+        && str_contains($apiPhp, '->reverse($lat, $lng)')
+        && str_contains($apiPhp, "if (\$action !== 'ping')")
+);
+$check(
+    'quota du géocodage inverse dans la configuration',
+    str_contains((string) file_get_contents($root . '/config/config.example.php'), "'reverse-geocode' => 20")
+);
+$check(
+    'géocodage inverse avec même cache et même verrou',
+    str_contains($nominatimPhp, 'public function reverse(float $lat, float $lng): ?array')
+        && str_contains($nominatimPhp, "'/reverse?'")
+        && str_contains($nominatimPhp, "throttle->wait('nominatim'")
+        && str_contains($nominatimPhp, 'geocode-reverse-v1')
+);
+$check(
+    'permission demandée seulement en HTTPS avec les options imposées',
+    str_contains($geoJs, "location.protocol === 'https:'")
+        && str_contains($geoJs, 'enableHighAccuracy: true')
+        && str_contains($geoJs, 'timeout: 10000')
+        && str_contains($geoJs, 'maximumAge: 60000')
+);
+$check(
+    'aucune position automatiquement enregistrée ni envoyée',
+    str_contains($geoJs, 'current = position')
+        && !str_contains($geoJs, 'localStorage')
+        && str_contains($storageJs, "STORAGE_PREFIX}:geo:")
+        && !preg_match('/geoStorageKey\([^)]*\).{0,200}(lat|lng)/s', $storageJs)
+);
+$check(
+    'watchPosition arrêté quand l’onglet est caché et repris au retour',
+    str_contains($geoJs, "addEventListener('visibilitychange'")
+        && str_contains($geoJs, "=== 'hidden'")
+        && str_contains($geoJs, 'stopWatch()')
+        && str_contains($geoJs, 'startWatch()')
+);
+$check(
+    'refus mémorisé et message affiché une seule fois',
+    str_contains($geoJs, 'prefs.denied = true')
+        && str_contains($geoJs, 'notifyOnce(')
+        && str_contains($storageJs, 'export function loadGeoPrefs')
+        && str_contains($storageJs, 'export function saveGeoPrefs')
+);
+$check(
+    'position utilisée comme viewbox seulement sans dépôt',
+    str_contains($geoJs, 'export function getGeocodeBias')
+        && str_contains($geoJs, "state.addMode !== 'addresses'")
+        && str_contains($addJs, 'getGeocodeBias()')
+        && str_contains($nominatimPhp, "'viewbox'")
+);
+$check(
+    'bouton Utiliser ma position dans le formulaire de dépôt',
+    str_contains($addJs, 'Utiliser ma position')
+        && str_contains($addJs, "apiRequest('reverse-geocode'")
+        && str_contains($addJs, 'canUsePosition()')
+);
+$check(
+    'marqueur GPS bleu cerclé de blanc avec cercle de précision',
+    str_contains($mapJs, 'marker-location')
+        && str_contains($mapJs, "color: '#2563EB'")
+        && str_contains($mapJs, 'fillOpacity: 0.12')
+        && str_contains($componentsCss, '.marker-location::after')
+        && str_contains($phaseCss, '.marker-location::after')
+);
+$check(
+    'premier recentrage sur la position, second sur les adresses',
+    str_contains($appJs, 'centerOnUser()')
+        && str_contains($appJs, 'now - lastRecenterAt < 1500')
+        && str_contains($appJs, 'initGeolocation(environment')
+        && str_contains($loaderJs, 'onLoaderDone')
 );
 
 // 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.

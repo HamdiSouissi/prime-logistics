@@ -1,10 +1,9 @@
-/* Service worker prime-v4 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v5 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
-   Le contenu de la coquille est renouvelé à chaque modification du script ;
-   les mises à jour restent toujours proposées avant activation. */
+   La géolocalisation n'est jamais mise en cache ni interceptée : elle reste locale au téléphone. */
 'use strict';
 
-const VERSION = 'prime-v4';
+const VERSION = 'prime-v5';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -42,6 +41,7 @@ const SHELL_ASSETS = [
   '/assets/js/api.js',
   '/assets/js/app.js',
   '/assets/js/ai-sanitize.js',
+  '/assets/js/geo.js',
   '/assets/js/install.js',
   '/assets/js/loader.js',
   '/assets/js/map.js',
@@ -59,6 +59,7 @@ const SHELL_ASSETS = [
   '/assets/js/ui/dom.js',
   '/assets/js/ui/focus-trap.js',
   '/assets/js/ui/format.js',
+  '/assets/js/ui/keyboard.js',
   '/assets/js/ui/motion.js',
   '/assets/js/ui/sheet.js',
   '/assets/js/ui/toast.js',

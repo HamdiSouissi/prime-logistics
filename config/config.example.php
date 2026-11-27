@@ -78,8 +78,9 @@ return [
         'gemini' => ['api_key' => '', 'model' => 'gemini-3.5-flash-lite'],
     ],
     'rate_limit' => [
-        'geocode'  => 30,                      // requêtes par minute et par IP
-        'optimize' => 10,
-        'ai'       => 10,
+        'geocode'         => 30,               // requêtes par minute et par IP
+        'reverse-geocode' => 20,               // géocodage inverse depuis le dépôt
+        'optimize'        => 10,
+        'ai'              => 10,
     ],
 ];

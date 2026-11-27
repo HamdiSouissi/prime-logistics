@@ -244,4 +244,14 @@
 
 **Tests :** 47 assertions PHP vertes (dont 5 nouvelles), 0 erreur de lint PHP et JS. Via le tunnel en 360, 393 et 430 px, chargeur terminé puis formulaire ouvert : `scrollHeight = innerHeight`, `scrollWidth` égal à la largeur, `scrollX = scrollY = 0`, `overscroll-behavior: none`, police des champs à 16 px. Hauteur réduite à 520 px pour simuler le clavier : page toujours immobile. Test complémentaire avec un champ placé en bas d'un panneau de 1381 px : le panneau défile de 834 px, le champ devient visible et `document.scrollingElement.scrollTop` reste à 0. 0 erreur console.
 
-**Reste à faire :** point 2 (géolocalisation et reverse-geocode).
+**Commit :** `03bec9e` — « Recette 2 point 1 - defilement mobile et clavier ».
+
+## Recette n°2 — point 2 : géolocalisation et géocodage inverse (2026-11-28, branche `recette-v0`)
+
+**Objectif :** centrer la carte sur l'utilisateur au premier affichage, lui proposer un marqueur distinct et permettre de définir le dépôt depuis sa position, sans suivi permanent ni enregistrement automatique.
+
+**Réalisé :** `public/assets/js/geo.js` demande la position après le chargeur uniquement en HTTPS, avec `enableHighAccuracy`, `timeout: 10s`, `maximumAge: 60s`. La position reste en mémoire ; seuls deux drapeaux (`denied`, `noticeShown`) sont persistés dans une clé `localStorage` dédiée. `watchPosition` démarre après la première position, s'arrête sur `visibilitychange → hidden` et reprend au retour. Refus, indisponibilité et timeout laissent la carte sur le dépôt ou la France, avec un toast discret affiché une seule fois ; un refus est mémorisé pour ne plus redemander. `map.js` affiche un marqueur bleu `#2563EB` cerclé de blanc avec pulsation douce et un cercle de précision transparent sur un calque séparé, non vidé par les redessins d'adresses. Le bouton « Recentrer » centre d'abord sur la position (zoom 14), puis, au second appui dans les 1,5 s, cadre dépôt + adresses. Le bouton « Utiliser ma position » du dépôt appelle la nouvelle action API `reverse-geocode`, protégée par `OriginGuard` et `RateLimiter` (20/min/IP) ; `NominatimClient::reverse()` réutilise le cache et le verrou global 1 req/s. Sans dépôt, la position fournit le `viewbox` Nominatim. `Permissions-Policy` passe à `geolocation=(self)` dans `Response.php` et `public/.htaccess` ; le service worker passe en `prime-v5` et précache `geo.js` et `ui/keyboard.js`.
+
+**Tests :** 129 assertions PHP vertes au total (19 TSP, 18 IA, 32 reconnaissance d'adresses, 60 PWA), 0 erreur de lint PHP et JS. Via le tunnel HTTPS : options GPS exactes, marqueur centré (décalage 0 px), cercle bleu `fill-opacity: 0.12`, `clearWatch` sur onglet caché puis reprise, refus mémorisé sans nouvelle demande au lancement suivant, `reverse-geocode` en 200 avec libellé réel, coordonnées invalides en 400 et appel sans origine en 403, bouton de dépôt opérationnel, biais position sans dépôt puis biais dépôt prioritaire, premier appui sur la position et second sur les adresses. Lighthouse : accessibilité / bonnes pratiques / SEO à 100, 0 erreur console.
+
+**Reste à faire :** compte rendu final et arrêt du tunnel ; aucun push ni remote.

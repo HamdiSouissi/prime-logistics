@@ -1,5 +1,5 @@
 import { clear, el, icon } from './ui/dom.js';
-import { initMap, renderMap, fitCurrentBounds } from './map.js';
+import { initMap, renderMap, fitCurrentBounds, setUserLocation, centerOnUser } from './map.js';
 import {
   SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
 } from './state.js';
@@ -8,12 +8,13 @@ import { renderHome } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
-import { markLoaderTask, startLoader } from './loader.js';
+import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { openRefreshSheet } from './refresh.js';
 import { openShareSheet } from './share.js';
 import { initInstall, openGuideFromQr } from './install.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
+import { initGeolocation } from './geo.js';
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -26,6 +27,7 @@ const roots = {
 };
 
 const dataset = document.body.dataset;
+let lastRecenterAt = 0;
 
 startLoader();
 installButtonFeedback();
@@ -104,7 +106,19 @@ function renderHeader(state) {
     on: {
       click: (event) => {
         playIconFeedback(event.currentTarget, 'icon-button--recentering', 420);
-        fitCurrentBounds();
+        const current = getState();
+        const hasAddresses = Boolean(current.depot || current.stops.length > 0);
+        const now = Date.now();
+
+        // Second appui rapide : on cadre le dépôt et les arrêts au lieu de la position.
+        if (hasAddresses && now - lastRecenterAt < 1500) {
+          fitCurrentBounds();
+          lastRecenterAt = 0;
+          return;
+        }
+
+        lastRecenterAt = centerOnUser() ? now : 0;
+        if (lastRecenterAt === 0) fitCurrentBounds();
       },
     },
   }, [icon('recenter', 20)]));
@@ -209,4 +223,13 @@ const ready = environment === 'dev'
 ready.then(() => {
   consumeReloadNotice();
   openGuideFromQr();
+
+  onLoaderDone(() => {
+    let centered = false;
+    initGeolocation(environment, (position) => {
+      setUserLocation(position);
+      // Un seul recentrage : les mises à jour suivantes ne déplacent pas la carte sous le doigt.
+      if (!centered) centered = centerOnUser();
+    });
+  });
 });

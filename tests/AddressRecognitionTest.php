@@ -55,6 +55,50 @@ final class FakeGeocodeHttpClient implements HttpClientInterface
     }
 }
 
+/** Transport factice pour le géocodage inverse : aucune requête réseau, trace des URL. */
+final class FakeReverseHttpClient implements HttpClientInterface
+{
+    /** @var list<string> */
+    public array $urls = [];
+
+    /** @var list<array<string, string>> */
+    public array $headers = [];
+
+    public function __construct(private readonly bool $withResult = true)
+    {
+    }
+
+    public function get(string $url, array $headers = [], int $timeout = 10): array
+    {
+        $this->urls[] = $url;
+        $this->headers[] = $headers;
+
+        if (!$this->withResult) {
+            return ['status' => 200, 'body' => '{}', 'headers' => []];
+        }
+
+        $result = [
+            'lat' => '45.7640',
+            'lon' => '4.8357',
+            'type' => 'house',
+            'place_id' => 987,
+            'address' => [
+                'house_number' => '12',
+                'road' => 'Rue de la République',
+                'postcode' => '69002',
+                'city' => 'Lyon',
+            ],
+        ];
+
+        return ['status' => 200, 'body' => json_encode($result), 'headers' => []];
+    }
+
+    public function post(string $url, string $body, array $headers = [], int $timeout = 10): array
+    {
+        throw new RuntimeException('Appel POST inattendu pendant le géocodage inverse.');
+    }
+}
+
 $failures = [];
 $assertions = 0;
 
@@ -176,6 +220,61 @@ $directClient = new NominatimClient(
 );
 $directClient->search('20 place bellecour', null);
 $check('aucun secours inutile quand la rue suffit', count($directHttp->queries) === 1, (string) count($directHttp->queries));
+
+// 5. Géocodage inverse : URL Nominatim, libellé, throttle et cache partagé.
+$reverseHttp = new FakeReverseHttpClient();
+$reverseClient = new NominatimClient(
+    $reverseHttp,
+    new FileCache($temporary . DIRECTORY_SEPARATOR . 'cache-reverse'),
+    new GlobalThrottle($temporary . DIRECTORY_SEPARATOR . 'throttle-reverse'),
+    [
+        'base_url' => 'https://geocode.test',
+        'user_agent' => 'PrimeLogistics/0.1 (test@example.com)',
+        'language' => 'fr',
+        'global_min_interval_s' => 0.0,
+        'cache_ttl' => 60,
+    ]
+);
+$place = $reverseClient->reverse(45.764, 4.8357);
+$parameters = [];
+parse_str((string) parse_url($reverseHttp->urls[0] ?? '', PHP_URL_QUERY), $parameters);
+$check('URL de géocodage inverse', str_contains((string) ($reverseHttp->urls[0] ?? ''), '/reverse?'));
+$check(
+    'paramètres imposés par Nominatim',
+    ($parameters['lat'] ?? '') === '45.764'
+        && ($parameters['lon'] ?? '') === '4.8357'
+        && ($parameters['zoom'] ?? '') === '18'
+        && ($parameters['format'] ?? '') === 'jsonv2'
+        && ($parameters['accept-language'] ?? '') === 'fr'
+);
+$check(
+    'User-Agent transmis au géocodage inverse',
+    str_contains(implode(' ', $reverseHttp->headers[0] ?? []), 'PrimeLogistics/0.1 (test@example.com)')
+);
+$check(
+    'libellé et coordonnées du lieu',
+    $place === [
+        'label' => '12 Rue de la République, 69002 Lyon',
+        'lat' => 45.764,
+        'lng' => 4.8357,
+        'type' => 'house',
+        'place_id' => '987',
+    ],
+    $place['label'] ?? ''
+);
+
+$reverseClient->reverse(45.764, 4.8357);
+$check('résultat inverse mis en cache', count($reverseHttp->urls) === 1, (string) count($reverseHttp->urls));
+
+$emptyHttp = new FakeReverseHttpClient(false);
+$emptyClient = new NominatimClient(
+    $emptyHttp,
+    new FileCache($temporary . DIRECTORY_SEPARATOR . 'cache-empty'),
+    new GlobalThrottle($temporary . DIRECTORY_SEPARATOR . 'throttle-empty'),
+    ['base_url' => 'https://geocode.test', 'global_min_interval_s' => 0.0, 'cache_ttl' => 60]
+);
+$check('position sans adresse renvoie null', $emptyClient->reverse(0.0, 0.0) === null);
+$check('réponse négative mise en cache', $emptyClient->reverse(0.0, 0.0) === null && count($emptyHttp->urls) === 1);
 
 $deleteDirectory = static function (string $directory) use (&$deleteDirectory): void {
     if (!is_dir($directory)) {

@@ -153,8 +153,8 @@ Get-ChildItem -Recurse -Filter *.php | ForEach-Object { php -l $_.FullName }
 Get-ChildItem -Recurse -Filter *.js -File public\assets\js | ForEach-Object { node --check $_.FullName }  # si Node est présent
 php tests/TspSolverTest.php   # 19 assertions + tableau de mesures 8/10/12/13/14/15/25 arrêts
 php tests/AiServiceTest.php   # 18 assertions : confidentialité, secours, anti-invention, résumé
-php tests/AddressRecognitionTest.php  # 25 assertions : arrondissements, secours simplifié, filtre de noms
-php tests/PwaTest.php         # 47 assertions : manifest, marque, chargeur, QR différé, prime-v4, panneaux, micro-animations, IP derrière tunnel et clavier mobile
+php tests/AddressRecognitionTest.php  # 32 assertions : arrondissements, secours simplifié, filtre de noms, géocodage inverse
+php tests/PwaTest.php         # 60 assertions : manifest, marque, chargeur, QR différé, prime-v5, panneaux, micro-animations, tunnel, clavier mobile et géolocalisation
 ```
 
 Le rapport détaillé est dans `docs/TESTS.md`. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.
@@ -190,7 +190,7 @@ Phases 1 à 8 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOUR
 3. Vérifier `nominatim.user_agent` avec une adresse de contact réelle ; restreindre la clé CARTO au domaine dans l'espace CARTO (ou laisser `map.api_key` vide pour le fond OSM).
 4. Remplacer `osrm.base_url` par une instance dédiée ou un fournisseur acceptable pour l'usage prévu ; revoir les quotas Nominatim/OSRM pour la montée en charge.
 5. Vérifier que `public/.htaccess` est actif (`AllowOverride All`) : HTTPS forcé, en-têtes de sécurité, cache long des assets versionnés, `no-cache` pour `index.php`, `sw.js` et `offline.html`, `no-store` pour `/api/`.
-6. Jouer la checklist : `php -l` sur tous les `.php`, `node --check` sur les `.js`, les quatre suites de tests, puis Lighthouse (accessibilité / bonnes pratiques / SEO à 100) sur `https://votre-domaine.example/` et une installation sur téléphone réel (logo, chargeur noir, hors ligne, partage QR).
+6. Jouer la checklist : `php -l` sur tous les `.php`, `node --check` sur les `.js`, les quatre suites de tests, puis Lighthouse (accessibilité / bonnes pratiques / SEO à 100) sur `https://votre-domaine.example/` et une installation sur téléphone réel (logo, chargeur noir, hors ligne, partage QR, géolocalisation). La `Permissions-Policy` autorise `geolocation=(self)` : la position n'est demandée qu'en HTTPS, gardée en mémoire et jamais envoyée sans geste explicite.
 7. Après chaque modification de la coquille, changer la version du service worker pour renouveler le précache ; la mise à jour reste proposée à l'utilisateur, jamais imposée pendant une tournée.
 
 Aucune donnée de tournée n'est envoyée ni conservée côté serveur : seul le téléphone stocke le dépôt, les adresses et la dernière tournée dans `localStorage`.
