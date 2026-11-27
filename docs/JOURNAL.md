@@ -223,3 +223,13 @@
 **Tests :** 99 assertions PHP vertes (37 PWA, 8 nouvelles sur le point 3), 0 erreur de lint PHP et JS ; navigateur en 393 × 852 : animations `icon-spin-720` / `icon-share-bounce` / `icon-recenter-pulse` avec couleurs conformes après transition, feuilles ouvertes à la fin des animations, ripple actif puis retiré, indicateur d'onglets à 0 puis 1, focus orange `rgb(255, 79, 0)` et libellé décalé de 1 px, erreur `field-shake` 0,3 s en `rgb(194, 49, 43)`, succès `check-draw` + `success-line`, 0 erreur console. Sous `prefers-reduced-motion: reduce` : transitions sans `transform`, animations `none`, pas de ripple, indicateur masqué, erreur sans oscillation, seules des opacités `fade-only` restent actives.
 
 **Reste à faire :** vérification finale complète et compte rendu.
+
+## Recette n°1 — validation, fusion et tag (2026-11-27)
+
+**Objectif :** intégrer les trois correctifs validés par le client sur téléphone à la branche principale, sans écraser l'historique de la recette, et repérer la version livrable.
+
+**Réalisé :** merge de `recette-v0` dans `master` avec `--no-ff` et le message « Recette n°1 » (commit `c399db3`) ; création du tag `v0.1.1` sur ce commit de fusion ; conservation de la branche `recette-v0` pour les prochains retours. Aucun push ni remote créé.
+
+**Contrôles avant fusion :** 99 assertions PHP vertes (dont 37 PWA), 0 erreur de lint PHP et JS, Lighthouse accessibilité / bonnes pratiques / SEO à 100 sans audit en échec, 0 erreur console, largeurs 360 / 393 / 430 px conformes, mouvement réduit sans transformation.
+
+**Reste à faire :** mise en ligne de `v0.1.1` ou nouvelle itération depuis `recette-v0` selon le client.
