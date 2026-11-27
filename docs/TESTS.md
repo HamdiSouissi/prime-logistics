@@ -141,3 +141,52 @@ Configuration restaurée après les tests : `osrm.base_url = https://router.proj
 **Couverture :** moteur TSP, cas limites, matrice nulle, sécurité, mesure de cache et parcours réel validés. Écran de tournée, IA et PWA volontairement hors périmètre.
 
 **Bugs ouverts :** 0.
+
+## Phase 5 — Écran de tournée (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| `php tests/TspSolverTest.php` | Unitaire | OK | **19 assertions, 0 échec** |
+| Contrat `optimize` : tronçons | Unitaire | OK | 9 tronçons pour 8 arrêts, chacun avec `duration_s > 0` et `distance_m > 0`, premier `from=depot`, dernier `to=depot` |
+| Adresses en double dans la requête | Limite | OK | Identifiants suffixes `_2`, `_3` : plus de collision d'identifiants |
+| `php -l` / `node --check` | Unitaire | OK | Services PHP, API, configuration, tous les modules JS modifiés |
+| Parcours réel de 8 adresses lyonnaises | Fonctionnel | OK | `21,2 km`, `44 min`, 8 arrêts, 8 marqueurs numérotés de 1 à 8, mention « Estimation sans trafic en temps réel », emplacement IA masqué |
+| Vue 390 × 844 (Chrome headless CDP) | Responsive | OK | `documentScrollWidth = 390` ; tracé bas à 429 px, feuille haute à 559 px → tracé entièrement au-dessus du panneau |
+| Console navigateur | Qualité | OK | Aucune erreur, aucun avertissement ; favicon SVG en ligne ajouté pour supprimer le 404 |
+| Overlay de calcul | Fonctionnel | OK | « Calcul de la meilleure tournée… », bouton `Calcul en cours…` désactivé pendant l'appel, aucun double envoi |
+| Erreur `UNREACHABLE_ADDRESS` simulée (422) | Fonctionnel | OK | Retour à l'accueil, ligne surlignée, marqueur actif `1`, message « Adresse injoignable en voiture : « Place Bellecour 69002 Lyon » (arrêt 1). » |
+| Invalidation de la tournée | Fonctionnel | OK | Suppression d'une adresse → `tour = null` immédiatement |
+| Confirmation « Nouvelle tournée » | Fonctionnel | OK | Annulation : tournée conservée ; confirmation : retour à l'accueil, tournée effacée, dépôt et 2 adresses conservés |
+
+### 1. Heuristique multi-départs et Or-opt
+
+Le solveur essaie 10 départs (dépôt + 9 arrêts répartis), enchaîne 2-opt et Or-opt (segments de 1 à 3 arrêts) jusqu'à stabilisation, puis conserve la meilleure tournée. Budget mesuré à 25 arrêts : **234,77 ms**, sous la limite de 2 s.
+
+### 2. Held-Karp à 13 et 14 arrêts (temps + mémoire)
+
+Mesures avec `memory_get_peak_usage(true)` après remise à zéro du pic, sur matrices synthétiques reproductibles. Les chiffres ci-dessous proviennent d'une exécution de référence ; les temps varient légèrement selon la charge (107 à 112 ms à 13 arrêts, 230 à 284 ms à 14 arrêts, 235 à 249 ms à 25 arrêts), toujours sous les seuils :
+
+| Arrêts | Méthode | Temps | Seuil | Mémoire pic | Limite |
+|---:|---|---:|---:|---:|---:|
+| 13 | exact | 112,24 ms | 500 ms | 4 Mo | 128 Mo |
+| 14 | exact | 229,82 ms | 500 ms | 8 Mo | 128 Mo |
+
+Décision : `optimizer.exact_max` passe de 12 à **14** dans `config/config.php` et `config/config.example.php` ; au-delà, l'heuristique multi-départs prend le relais.
+
+### 3. Qualité heuristique / optimum
+
+Sur **20 instances aléatoires de 12 arrêts** (heuristique multi-départs forcée contre Held-Karp) : **écart moyen 0,072 %**, **écart maximal 1,434 %**. Objectif écart moyen < 1 % : atteint.
+
+### Tableau de mesures complet
+
+| Arrêts | Méthode | Temps | Seuil | Mémoire pic | Limite |
+|---:|---|---:|---:|---:|---:|
+| 8 | exact | 0,74 ms | 500 ms | < 1 Mo | 128 Mo |
+| 10 | exact | 8,19 ms | 500 ms | < 1 Mo | 128 Mo |
+| 12 | exact | 49,50 ms | 500 ms | 4 Mo | 128 Mo |
+| 13 | exact | 112,24 ms | 500 ms | 4 Mo | 128 Mo |
+| 14 | exact | 229,82 ms | 500 ms | 8 Mo | 128 Mo |
+| 15 | heuristique | 39,75 ms | 2 000 ms | < 1 Mo | 128 Mo |
+| 25 | heuristique | 234,77 ms | 2 000 ms | < 1 Mo | 128 Mo |
+
+**Bugs ouverts :** 0.

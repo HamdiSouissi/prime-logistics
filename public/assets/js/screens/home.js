@@ -3,6 +3,7 @@ import { sheetHandle, attachSheetDrag } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { apiRequest } from '../api.js';
+import { toTourModel } from '../tour-model.js';
 import { SCREENS, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
 
@@ -29,13 +30,29 @@ async function planTour() {
         lng: stop.lng,
       })),
     });
-    // Phase 4 : résultat brut uniquement ; l'écran de tournée arrive en Phase 5.
-    console.log('[optimize]', result);
-    setState({ loading: null, error: null });
-  } catch (error) {
     setState({
       loading: null,
+      error: null,
+      tour: toTourModel(result, state.stops),
+      screen: SCREENS.TOUR,
+      sheetExpanded: false,
+      highlightedStopId: null,
+      fitToken: state.fitToken + 1,
+    });
+  } catch (error) {
+    const details = error.details ?? null;
+    const stopId = error.code === 'UNREACHABLE_ADDRESS'
+      ? details?.stop_id
+        ?? state.stops.find((stop) => stop.label === details?.stop_label)?.id
+        ?? null
+      : null;
+
+    setState({
+      screen: SCREENS.HOME,
+      loading: null,
       error: { code: error.code, message: error.message },
+      highlightedStopId: stopId,
+      fitToken: stopId ? state.fitToken + 1 : state.fitToken,
     });
   }
 }
@@ -85,9 +102,10 @@ function stopList(state) {
 
   return el('ul', { className: 'stop-list' },
     state.stops.map((stop, index) => {
+      const highlighted = state.highlightedStopId === stop.id;
       const row = el('button', {
         type: 'button',
-        className: 'stop-row',
+        className: `stop-row${highlighted ? ' stop-row--highlighted' : ''}`,
         attrs: { 'aria-label': `Centrer sur ${stop.label}` },
         on: {
           click: () => setState({
@@ -96,7 +114,10 @@ function stopList(state) {
           }),
         },
       }, [
-        el('span', { className: 'chip', text: String(index + 1) }),
+        el('span', {
+          className: `chip${highlighted ? ' chip--accent' : ''}`,
+          text: String(index + 1),
+        }),
         el('span', { className: 'stop-row__label truncate', text: stop.label }),
       ]);
 

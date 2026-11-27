@@ -66,24 +66,24 @@ export function renderTour(root, state) {
     ]),
   ]);
 
-  if (tour.traffic === false) {
-    content.append(el('div', { className: 'notice tour-sheet__notice' }, [
-      icon('clock', 16),
-      el('span', { text: 'Estimation sans trafic en temps réel' }),
-    ]));
-  }
+  content.append(el('div', { className: 'notice tour-sheet__notice' }, [
+    icon('clock', 16),
+    el('span', { text: 'Estimation sans trafic en temps réel' }),
+  ]));
 
   content.append(el('div', { className: 'tour-sheet__steps' }, [
     el('h3', { className: 'add-section__title', text: 'Ordre de passage' }),
     buildSteps(state),
   ]));
 
-  if (tour.summary) {
-    content.append(el('div', { className: 'summary' }, [
-      icon('sparkle', 16),
-      el('span', { text: tour.summary }),
-    ]));
-  }
+  // Emplacement réservé au résumé IA de la Phase 6 : présent dans le DOM mais masqué.
+  content.append(el('div', {
+    className: 'summary',
+    attrs: { hidden: '', 'data-ai-slot': '' },
+  }, [
+    icon('sparkle', 16),
+    el('span', { text: 'Résumé IA' }),
+  ]));
 
   const newTourButton = el('button', {
     type: 'button',
@@ -97,7 +97,13 @@ export function renderTour(root, state) {
           confirmLabel: 'Nouvelle tournée',
         });
         if (!confirmed) return;
-        setState({ screen: SCREENS.HOME, tour: null, highlightedStopId: null });
+        setState({
+          screen: SCREENS.HOME,
+          tour: null,
+          highlightedStopId: null,
+          sheetExpanded: false,
+          fitToken: state.fitToken + 1,
+        });
       },
     },
   });

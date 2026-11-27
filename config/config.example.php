@@ -38,9 +38,10 @@ return [
         'global_min_interval_s' => 1.0,
     ],
     'optimizer' => [
-        'exact_max'     => 12,             // Held-Karp jusqu'à ce nombre d'arrêts, puis heuristique
+        'exact_max'     => 14,             // Held-Karp jusqu'à ce nombre d'arrêts, puis heuristique
         'max_stops'     => 50,             // garde-fou contre les charges abusives
-        'two_opt_passes' => 12,            // passes maximales de l'amélioration 2-opt
+        'two_opt_passes' => 12,            // passes maximales de l'alternance 2-opt / Or-opt
+        'multi_starts'  => 10,             // départs plus proche voisin : dépôt + arrêts répartis
     ],
     'map' => [
         'tiles_url'    => 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',

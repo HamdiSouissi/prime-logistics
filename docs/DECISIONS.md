@@ -45,3 +45,21 @@ Statut : accepté (2026-11-27)
 **Décision.** Confirmation par le code et par mesure que `GlobalThrottle::wait()` est appelé uniquement après un échec de `FileCache::get()`, pour Nominatim comme pour OSRM. Aucune modification fonctionnelle nécessaire.
 
 **Conséquences.** 0,17 ms en lecture directe, 13,8 ms de bout en bout dans le navigateur. Les 238 ms venaient du démarrage de `curl.exe` sous Windows (215 ms mesurés aussi sur `ping`).
+
+## ADR-004 : Seuil exact porté à 14 arrêts et heuristique améliorée
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** L'utilisateur a demandé de mesurer Held-Karp à 13 et 14 arrêts en temps **et** mémoire, et d'améliorer l'heuristique avec Or-opt et plusieurs départs, avec un objectif d'écart moyen inférieur à 1 % sur 20 instances de 12 arrêts.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Rester à 12 | Déjà validé en Phase 4 | Optimalité perdue dès 13 arrêts |
+| Passer à 14 | Optimalité jusqu'à 14, temps et mémoire mesurés | Croissance exponentielle, à re mesurer au-delà |
+| Passer à 16 | Optimalité plus large | Risque de dépasser 500 ms et 128 Mo |
+
+**Décision.** Mesures dans `tests/TspSolverTest.php` : 112,24 ms / 4 Mo à 13 arrêts, 229,82 ms / 8 Mo à 14 arrêts. Les deux seuils (500 ms, 128 Mo) sont respectés : `optimizer.exact_max = 14`. Au-delà, l'heuristique essaie 10 départs et alterne 2-opt et Or-opt (segments de 1 à 3 arrêts), en conservant la meilleure tournée ; 25 arrêts sont résolus en 234,77 ms.
+
+**Conséquences.** Sur 20 instances aléatoires de 12 arrêts, écart moyen **0,072 %** et écart maximal **1,434 %** par rapport à Held-Karp. Le solveur borne la configuration à 16 arrêts ; le budget de 2 s est respecté avec large marge. Le contrat `optimize` expose désormais `legs` avec `duration_s` et `distance_m` par tronçon, sans appel réseau supplémentaire depuis l'interface.

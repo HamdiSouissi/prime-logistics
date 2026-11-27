@@ -9,13 +9,18 @@ use InvalidArgumentException;
 final class TspSolver
 {
     private const MAX_EXACT_STOPS = 16;
+    private const MAX_OR_OPT_SEGMENT = 3;
 
     public function __construct(
-        private readonly int $exactMax = 10,
-        private readonly int $twoOptPasses = 12
+        private readonly int $exactMax = 14,
+        private readonly int $twoOptPasses = 12,
+        private readonly int $multiStarts = 10
     ) {
         if ($this->exactMax < 1 || $this->exactMax > self::MAX_EXACT_STOPS) {
             throw new InvalidArgumentException('Le seuil exact doit être compris entre 1 et 16.');
+        }
+        if ($this->twoOptPasses < 1 || $this->multiStarts < 1) {
+            throw new InvalidArgumentException('Les passes et les départs doivent être positifs.');
         }
     }
 
@@ -129,36 +134,96 @@ final class TspSolver
         return array_reverse($reversed);
     }
 
-    /** Plus proche voisin puis 2-opt, avec un nombre de passes borné. */
+    /** Plus proche voisin multi-départs, affiné par 2-opt et Or-opt alternés. */
     private function heuristic(array $durations, int $stopCount): array
+    {
+        $starts = $this->startPoints($stopCount);
+        $bestTour = null;
+        $bestCost = INF;
+
+        foreach ($starts as $start) {
+            $order = $this->nearestNeighbor($durations, $stopCount, $start);
+            $tour = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $order));
+            $tour = $this->localSearch($tour, $durations);
+            $cost = $this->tourCostByPoints($durations, $tour);
+            if ($cost < $bestCost) {
+                $bestCost = $cost;
+                $bestTour = $tour;
+            }
+        }
+
+        return array_map(
+            static fn (int $point): int => $point - 1,
+            array_slice($bestTour ?? [0], 1)
+        );
+    }
+
+    /**
+     * Départs essayés : le dépôt puis des arrêts répartis sur la tournée.
+     *
+     * @return list<int|null> Index d'arrêt, ou null pour le dépôt.
+     */
+    private function startPoints(int $stopCount): array
+    {
+        $extraStarts = max(0, $this->multiStarts - 1);
+        if ($extraStarts >= $stopCount) {
+            return array_merge([null], range(0, $stopCount - 1));
+        }
+
+        $starts = [];
+        for ($index = 0; $index < $extraStarts; $index++) {
+            $starts[] = intdiv($index * $stopCount, $extraStarts);
+        }
+
+        return array_merge([null], array_values(array_unique($starts)));
+    }
+
+    /** Plus proche voisin à partir du dépôt ou d'un arrêt imposé. */
+    private function nearestNeighbor(array $durations, int $stopCount, ?int $start): array
     {
         $unvisited = range(0, $stopCount - 1);
         $order = [];
         $current = 0;
 
+        if ($start !== null) {
+            $position = array_search($start, $unvisited, true);
+            if ($position !== false) {
+                $order[] = $start;
+                $current = $start + 1;
+                array_splice($unvisited, $position, 1);
+            }
+        }
+
         while ($unvisited !== []) {
-            $bestIndex = 0;
+            $bestPosition = 0;
             $bestCost = INF;
-            foreach ($unvisited as $key => $stop) {
+            foreach ($unvisited as $position => $stop) {
                 $cost = (float) $durations[$current][$stop + 1];
                 if ($cost < $bestCost) {
                     $bestCost = $cost;
-                    $bestIndex = $key;
+                    $bestPosition = $position;
                 }
             }
-            $current = $unvisited[$bestIndex] + 1;
-            $order[] = $unvisited[$bestIndex];
-            array_splice($unvisited, $bestIndex, 1);
+            $current = $unvisited[$bestPosition] + 1;
+            $order[] = $unvisited[$bestPosition];
+            array_splice($unvisited, $bestPosition, 1);
         }
 
-        $tour = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $order));
+        return $order;
+    }
+
+    /** Alterne 2-opt et Or-opt tant qu'une amélioration est trouvée. */
+    private function localSearch(array $tour, array $durations): array
+    {
         for ($pass = 0; $pass < $this->twoOptPasses; $pass++) {
-            if (!$this->improveTwoOpt($tour, $durations)) {
+            $twoOpt = $this->improveTwoOpt($tour, $durations);
+            $orOpt = $this->improveOrOpt($tour, $durations);
+            if (!$twoOpt && !$orOpt) {
                 break;
             }
         }
 
-        return array_map(static fn (int $point): int => $point - 1, array_slice($tour, 1));
+        return $tour;
     }
 
     /** Applique la première amélioration 2-opt trouvée ; retourne false si la tournée est stable. */
@@ -176,6 +241,36 @@ final class TspSolver
                 if ($candidateCost < $bestCost - 1e-9) {
                     $tour = $candidate;
                     return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** Déplace un segment de 1 à 3 arrêts vers une meilleure position. */
+    private function improveOrOpt(array &$tour, array $durations): bool
+    {
+        $count = count($tour);
+        $bestCost = $this->tourCostByPoints($durations, $tour);
+        $maxLength = min(self::MAX_OR_OPT_SEGMENT, $count - 2);
+
+        for ($length = 1; $length <= $maxLength; $length++) {
+            for ($from = 1; $from <= $count - $length; $from++) {
+                $remaining = $tour;
+                $segment = array_splice($remaining, $from, $length);
+
+                for ($to = 1; $to <= count($remaining); $to++) {
+                    if ($to === $from || $to === $from + $length) {
+                        continue;
+                    }
+                    $candidate = $remaining;
+                    array_splice($candidate, $to, 0, $segment);
+                    $cost = $this->tourCostByPoints($durations, $candidate);
+                    if ($cost < $bestCost - 1e-9) {
+                        $tour = $candidate;
+                        return true;
+                    }
                 }
             }
         }

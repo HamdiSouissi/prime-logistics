@@ -89,3 +89,19 @@
 **Problèmes rencontrés et solutions :** décalage d'indice dans la fonction de référence du test brute-force corrigé ; quota saturé par les tests volontaires, restauré à 10/min en configuration.
 
 **Reste à faire :** Phase 5 (écran de tournée), feu vert client attendu et commit `Phase 4`.
+
+## Phase 5 — Écran de tournée (2026-11-27)
+
+**Objectif :** consommer réellement l'optimisation dans l'interface mobile, avec tracé lisible, formats français, états de calcul et d'erreur, et invalidation de la tournée.
+
+**Réalisé :** solveur multi-départs (10 départs) et Or-opt 1 à 3 arrêts alterné avec 2-opt ; seuil exact porté à 14 après mesure temps/mémoire à 13 et 14 arrêts ; tronçons `duration_s`/`distance_m` ajoutés au contrat `optimize` et documentés ; adaptation front via `tour-model.js` (indices → identifiants, géométrie GeoJSON) ; marqueurs renumérotés dans l'ordre de passage ; halo blanc 11 px et ligne orange 5 px ; cadrage tenant compte de la hauteur de la feuille ; animation désactivée en mouvement réduit ; formats français et mention trafic permanente ; emplacement IA masqué ; overlay de calcul et anti-double-envoi ; erreur 422 ciblée avec retour à l'accueil et surlignage de l'adresse ; invalidation automatique de la tournée ; confirmation « Nouvelle tournée ».
+
+**Fichiers créés :** `public/assets/js/tour-model.js`, `docs/DECISIONS.md` (ADR-004).
+
+**Fichiers modifiés :** `src/Services/{TspSolver,OptimizationService}.php`, `src/Http/Response.php`, `public/api/index.php`, `config/config.{example,}.php`, `public/index.php`, `public/assets/css/components.css`, `public/assets/js/{api,state,map}.js`, `public/assets/js/screens/{home,tour}.js`, `tests/TspSolverTest.php`, `README.md`, `docs/{ARCHITECTURE,PLAN,TESTS,ETAT_PROJET,JOURNAL,DECISIONS}.md`.
+
+**Tests :** 19 assertions vertes, écart heuristique moyen 0,072 % / maximal 1,434 % sur 20 instances de 12 arrêts, 14 arrêts en 229,82 ms et 8 Mo, 25 arrêts en 234,77 ms ; parcours réel de 8 adresses (21,2 km / 44 min) ; vue 390 × 844 sans coupure ni débordement, tracé au-dessus de la feuille, console vide ; cas d'erreur, invalidation et confirmation vérifiés. Détail dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** l'iframe de test était bloquée par `frame-ancestors 'none'` → vérification responsive par Chrome headless piloté via CDP avec `Emulation.setDeviceMetricsOverride` ; 404 `favicon.ico` en console → icône SVG en ligne dans `index.php` ; identifiants d'arrêts dupliqués → suffixe `_2`, `_3` côté API.
+
+**Reste à faire :** Phase 6 (IA facultative), feu vert client attendu et commit `Phase 5`.

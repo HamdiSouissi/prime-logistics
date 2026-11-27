@@ -7,7 +7,7 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 - [x] **Phase 2 — Design system et coquille** : `tokens.css`, `base.css`, `components.css`, `screens.css`, `index.php`, navigation factice, Leaflet local, fond CARTO ou repli OSM, états vide/chargement/erreur/hors ligne.
 - [x] **Phase 3 — Géocodage et adresses** : `NominatimClient`, `GlobalThrottle`, action `geocode` (cache 30 jours + 1 req/s global), recherche réelle et choisie, collage séquentiel, dépôt biaisé, ajout/suppression avec annulation, marqueurs, `localStorage`, démo isolée en `dev`.
 - [x] **Phase 4 — Moteur d'optimisation** : `RoutingProvider`, `OsrmClient` (throttle global), `TspSolver` (exact ≤ 12, heuristique au-delà), `OptimizationService`, action `optimize`, `tests/TspSolverTest.php`, bouton branché en console seulement.
-- [ ] **Phase 5 — Écran de tournée** : tracé halo + orange, renumérotation, totaux, étapes, mention sans trafic, ajustement de vue, chargement/erreurs.
+- [x] **Phase 5 — Écran de tournée** : Or-opt et multi-départs, exact ≤ 14, tronçons dans la réponse, tracé halo + orange, renumérotation, totaux, étapes, mention sans trafic, ajustement de vue, chargement/erreurs, invalidation et confirmation.
 - [ ] **Phase 6 — IA** : `AiService`, Groq, Gemini, repli local, actions `parse-addresses` et `summary`, onglet collage, résumé.
 - [ ] **Phase 7 — PWA** : manifest, icônes, service worker (version `prime-v1`), `offline.html`, installation, zones sûres iOS.
 - [ ] **Phase 8 — Finitions** : animations, accessibilité, limitation de débit, messages d'erreur, relecture, README final.
@@ -20,7 +20,7 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 | 2 | Vue mobile 390 × 844 : 3 écrans et 3 états obligatoires. |
 | 3 | Dépôt + 5 adresses réelles, persistance après rechargement, cache, 1 req/s, 403/429/503, annulation 5 s, démo absente en `prod`. |
 | 4 | `php tests/TspSolverTest.php` vert ; mesures 8/10/12 exact et 15/25 heuristique ; tournée réelle de 8 arrêts < 5 s ; 403/429/503 ; commit Git. |
-| 5 | Parcours complet de bout en bout. |
+| 5 | Parcours complet de 8 adresses réelles ; 19 assertions vertes ; temps/mémoire à 13/14 arrêts ; écart heuristique sur 20 instances ; vue 390 × 844 console vide ; commit `Phase 5`. |
 | 6 | Liste collée découpée ; bascule Groq → Gemini → local. |
 | 7 | Installation Android/iOS, coquille accessible hors ligne. |
 | 8 | Console navigateur et logs PHP propres ; Lighthouse PWA et accessibilité ≥ 90. |

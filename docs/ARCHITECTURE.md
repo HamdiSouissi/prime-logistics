@@ -17,10 +17,10 @@ flowchart LR
   E -->|résolution| H[TspSolver]
   H --> I{arrêts <= exact_max}
   I -->|oui| J[Held-Karp]
-  I -->|non| K[Plus proche voisin + 2-opt]
+  I -->|non| K[Plus proche voisin multi-départs + 2-opt / Or-opt]
   E -->|tracé| F
   F -->|GlobalThrottle osrm| L[(OSRM route)]
-  E --> M[Réponse JSON : ordre, distance, durée, géométrie]
+  E --> M[Réponse JSON : ordre, séquence, tronçons, distance, durée, géométrie]
 ```
 
 ## Modules
@@ -31,9 +31,9 @@ flowchart LR
 | `OptimizationService` | Orchestration, contrôle des cellules nulles, séquence dépôt en premier/dernier | HTTP et configuration |
 | `RoutingProvider` | Interface `matrix()` / `route()` | Implémentation concrète |
 | `OsrmClient` | Appels OSRM, throttle global, validation des réponses | TSP |
-| `TspSolver` | Held-Karp et heuristique, mesure du temps | Réseau et HTTP |
+| `TspSolver` | Held-Karp (≤ 14), heuristique multi-départs avec 2-opt / Or-opt, mesure du temps | Réseau et HTTP |
 | `GlobalThrottle` | Verrou fichier partagé, 1 requête/seconde par service | Fournisseur de routage |
-| `home.js` | Appel API et journal console en Phase 4 | Écran de tournée (Phase 5) |
+| `home.js` | Appel API et transformation en modèle d'écran | Logique de calcul |
 
 ## Cas de panne
 
@@ -41,6 +41,53 @@ flowchart LR
 - Cellule nulle dans la matrice → 422 `UNREACHABLE_ADDRESS` avec le libellé de l'arrêt.
 - Entrées invalides → 400 `INVALID_TOUR`.
 - Origine refusée → 403 ; quota dépassé → 429 ; ces contrôles s'appliquent avant tout appel sortant.
+- Adresse inaccessible → 422 `UNREACHABLE_ADDRESS` avec `error.details.stop_id` et `error.details.stop_label` pour la mise en évidence dans l'interface.
+
+## Contrat de réponse `optimize`
+
+Succès (`200`) : `{"ok": true, "data": {...}}`. Les champs sont exactement :
+
+| Champ | Type | Description |
+|---|---|---|
+| `order` | `number[]` | Indices des arrêts dans l'ordre de passage, relatifs au tableau `stops` envoyé. |
+| `sequence` | `string[]` | Identifiants ordonnés ; commence et finit toujours par `"depot"`. |
+| `stops` | `object[]` | Arrêts réordonnés : `id`, `label`, `lat`, `lng`. |
+| `legs` | `object[]` | Un tronçon par déplacement, y compris le retour au dépôt. **Chaque tronçon contient `duration_s` et `distance_m`**, ainsi que `from` et `to`. |
+| `distance` | `number` | Distance totale du tracé OSRM, en mètres. |
+| `duration` | `number` | Durée totale du tracé OSRM, en secondes, sans trafic en temps réel. |
+| `geometry` | `number[][]` | Points du tracé `[lng, lat]`, dépôt inclus aux deux extrémités. |
+| `method` | `string` | `single`, `exact` ou `heuristic`. |
+| `computation_ms` | `number` | Temps de résolution TSP côté serveur. |
+| `estimated_duration` | `number` | Durée totale calculée depuis la matrice, en secondes. |
+| `estimated_distance` | `number` | Distance totale calculée depuis la matrice, en mètres. |
+| `osrm_calls` | `number` | Toujours 2 : `table` puis `route`. |
+
+Exemple minimal pour un arrêt :
+
+```json
+{
+  "ok": true,
+  "data": {
+    "order": [0],
+    "sequence": ["depot", "s1", "depot"],
+    "stops": [{"id": "s1", "label": "Place Bellecour", "lat": 45.7577, "lng": 4.8324}],
+    "legs": [
+      {"from": "depot", "to": "s1", "duration_s": 540, "distance_m": 3100},
+      {"from": "s1", "to": "depot", "duration_s": 552, "distance_m": 3100}
+    ],
+    "distance": 6200,
+    "duration": 1092,
+    "geometry": [[4.8358, 45.7651], [4.8324, 45.7577], [4.8358, 45.7651]],
+    "method": "single",
+    "computation_ms": 0,
+    "estimated_duration": 1092,
+    "estimated_distance": 6200,
+    "osrm_calls": 2
+  }
+}
+```
+
+Les tronçons sont donc fournis pour chaque déplacement : l'écran de tournée peut afficher `+ 9 min` par arrêt sans second appel réseau. `duration_s` et `distance_m` proviennent de la matrice OSRM utilisée pour l'optimisation ; `duration` et `distance` proviennent du tracé OSRM retourné.
 
 ## Points d'extension prévus
 

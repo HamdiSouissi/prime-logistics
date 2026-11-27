@@ -1,4 +1,4 @@
-// Client de l'API interne. Les actions métier arrivent en Phase 3 à 6.
+// Client de l'API interne. Les erreurs métier conservent leurs détails structurés.
 const BASE_URL = 'api/?action=';
 
 /** Appelle une action JSON et normalise les erreurs en messages français. */
@@ -30,7 +30,8 @@ export async function apiRequest(action, payload = {}) {
     throw new ApiError(
       detail.code ?? 'REQUEST_FAILED',
       detail.message ?? 'Une erreur est survenue. Réessayez.',
-      response.status
+      response.status,
+      detail.details ?? null
     );
   }
 
@@ -38,10 +39,11 @@ export async function apiRequest(action, payload = {}) {
 }
 
 export class ApiError extends Error {
-  constructor(code, message, status = 0) {
+  constructor(code, message, status = 0, details = null) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }

@@ -109,16 +109,24 @@ $router->register('optimize', static function (Request $request): void {
         $rawStops = array_values($rawStops);
 
         $stops = [];
+        $usedIds = [];
         foreach ($rawStops as $index => $raw) {
             $number = $index + 1;
             if (!is_array($raw)) {
                 throw new InvalidArgumentException('L’arrêt ' . $number . ' est invalide.');
             }
             $identifier = $raw['id'] ?? null;
+            $baseId = is_string($identifier) && $identifier !== '' && mb_strlen($identifier) <= 64
+                ? $identifier
+                : 's' . $number;
+            $id = $baseId;
+            $suffix = 2;
+            while (isset($usedIds[$id])) {
+                $id = $baseId . '_' . $suffix++;
+            }
+            $usedIds[$id] = true;
             $stops[] = [
-                'id' => is_string($identifier) && $identifier !== '' && mb_strlen($identifier) <= 64
-                    ? $identifier
-                    : 's' . $number,
+                'id' => $id,
                 'label' => Validator::text($raw['label'] ?? null, 'Adresse ' . $number, 200),
                 'lat' => Validator::latitude($raw['lat'] ?? null, 'Latitude de l’arrêt ' . $number),
                 'lng' => Validator::longitude($raw['lng'] ?? null, 'Longitude de l’arrêt ' . $number),
@@ -135,15 +143,24 @@ $router->register('optimize', static function (Request $request): void {
             (array) Config::get('osrm', [])
         ),
         new TspSolver(
-            (int) Config::get('optimizer.exact_max', 12),
-            (int) Config::get('optimizer.two_opt_passes', 12)
+            (int) Config::get('optimizer.exact_max', 14),
+            (int) Config::get('optimizer.two_opt_passes', 12),
+            (int) Config::get('optimizer.multi_starts', 10)
         )
     );
 
     try {
         $result = $service->optimize($depot, $stops);
     } catch (UnreachableStopException $error) {
-        Response::error('UNREACHABLE_ADDRESS', $error->getMessage(), 422);
+        Response::error(
+            'UNREACHABLE_ADDRESS',
+            $error->getMessage(),
+            422,
+            [
+                'stop_id' => $stops[$error->stopIndex()]['id'],
+                'stop_label' => $error->stopLabel(),
+            ]
+        );
     } catch (RuntimeException) {
         Response::error(
             'ROUTING_UNAVAILABLE',

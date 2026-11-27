@@ -75,9 +75,10 @@ Exemple ici : `http://192.168.0.33:8000` (IP obtenue via `Get-NetIPAddress -Addr
 | `osrm.profile` | Profil OSRM, défaut `driving` | non |
 | `osrm.global_min_interval_s` | Espacement global minimal des requêtes (1 s) | oui |
 | `osrm.timeout` | Délai d'attente d'un appel OSRM en secondes | non |
-| `optimizer.exact_max` | Nombre maximal d'arrêts traités par Held-Karp (12) | non |
+| `optimizer.exact_max` | Nombre maximal d'arrêts traités par Held-Karp (14) | non |
 | `optimizer.max_stops` | Nombre maximal d'arrêts acceptés par l'API (50) | non |
-| `optimizer.two_opt_passes` | Passes maximales de l'amélioration 2-opt (12) | non |
+| `optimizer.two_opt_passes` | Passes maximales de l'alternance 2-opt / Or-opt (12) | non |
+| `optimizer.multi_starts` | Départs plus proche voisin essayés, dépôt inclus (10) | non |
 | `rate_limit.optimize` | Requêtes d'optimisation par minute et par IP (10) | non |
 | `map.api_key` | Clé gratuite CARTO ; vide = fond OSM | non |
 | `ai.groq.api_key` | Clé Groq | non |
@@ -92,7 +93,7 @@ Toutes les réponses suivent `{"ok": true, "data": ...}` ou `{"ok": false, "erro
 
 - `GET /api/?action=ping` → health-check, aucune donnée sensible.
 - `POST /api/?action=geocode` — géocodage réel (Phase 3). Corps : `{"query": "12 rue de la République 69002 Lyon", "depot": {"lat": 45.76, "lng": 4.83}}` ; `depot` est facultatif et biaise la recherche d'environ 50 km (`bounded=0`). Réponse : `data.results` (3 max : `label`, `lat`, `lng`, `type`, `place_id`), `data.cached`, `data.count`. Erreurs : `INVALID_QUERY`, `INVALID_DEPOT`, `ADDRESS_NOT_FOUND`, `GEOCODE_UNAVAILABLE`, `FORBIDDEN`, `RATE_LIMITED`. Aucune autocomplétion : la recherche n'est lancée que sur action explicite.
-- `POST /api/?action=optimize` — Phase 4. Corps : `{"depot": {"lat": 45.76, "lng": 4.83}, "stops": [{"id": "s1", "label": "Adresse", "lat": 45.75, "lng": 4.84}]}`. Réponse : `data.order` (indices), `data.sequence` (dépôt en premier et en dernier), `data.stops` (arrêts ordonnés), `data.distance`, `data.duration`, `data.geometry` (polygone `[lng, lat]`), `data.method`, `data.computation_ms`, `data.osrm_calls` (2 : table puis route). Les durées sont calculées sans trafic en temps réel. Erreurs : `INVALID_TOUR`, `UNREACHABLE_ADDRESS` (422, avec l'adresse concernée), `ROUTING_UNAVAILABLE`, `FORBIDDEN`, `RATE_LIMITED`. En Phase 4, le bouton d'accueil journalise seulement le résultat dans la console ; l'écran de tournée arrive en Phase 5.
+- `POST /api/?action=optimize` — Corps : `{"depot": {"lat": 45.76, "lng": 4.83}, "stops": [{"id": "s1", "label": "Adresse", "lat": 45.75, "lng": 4.84}]}`. Réponse : `data.order` (indices d'entrée), `data.sequence` (identifiants, dépôt en premier et en dernier), `data.stops` (arrêts ordonnés), `data.legs` (un tronçon par déplacement avec `from`, `to`, `duration_s`, `distance_m`), `data.distance`, `data.duration`, `data.geometry` (tableau `[lng, lat]`), `data.method`, `data.computation_ms`, `data.osrm_calls` (2 : table puis route). Format exact et exemple dans `docs/ARCHITECTURE.md`. Les durées sont calculées sans trafic en temps réel. Erreurs : `INVALID_TOUR`, `UNREACHABLE_ADDRESS` (422, avec `details.stop_id` et `details.stop_label`), `ROUTING_UNAVAILABLE`, `FORBIDDEN`, `RATE_LIMITED`. Le bouton d'accueil ouvre l'écran de tournée ; voir `docs/TESTS.md` pour les preuves de la Phase 5.
 - `POST /api/?action=parse-addresses` et `summary` — Phase 6.
 
 Les actions métier exigent `Content-Type: application/json`, `X-Requested-With: PrimeLogistics` et une origine autorisée. Limitation par IP et par minute.

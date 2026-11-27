@@ -73,12 +73,17 @@ final class Response
         self::json(['ok' => true, 'data' => $data], $status);
     }
 
-    /** Réponse d'erreur : {"ok": false, "error": {...}}. */
-    public static function error(string $code, string $message, int $status = 400): void
-    {
-        self::json(
-            ['ok' => false, 'error' => ['code' => $code, 'message' => $message]],
-            $status
-        );
+    /** Réponse d'erreur : {"ok": false, "error": {code, message, details?}}. */
+    public static function error(
+        string $code,
+        string $message,
+        int $status = 400,
+        array $details = []
+    ): void {
+        $error = ['code' => $code, 'message' => $message];
+        if ($details !== []) {
+            $error['details'] = $details;
+        }
+        self::json(['ok' => false, 'error' => $error], $status);
     }
 }

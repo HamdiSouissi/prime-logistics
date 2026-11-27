@@ -48,6 +48,7 @@ final class OptimizationService
         }
         $routePoints[] = $depot;
         $sequence[] = 'depot';
+        $legs = $this->buildLegs($matrix, $sequence, $solution['order']);
 
         $route = $this->provider->route($routePoints);
 
@@ -55,6 +56,7 @@ final class OptimizationService
             'order' => $solution['order'],
             'sequence' => $sequence,
             'stops' => $orderedStops,
+            'legs' => $legs,
             'distance' => $route['distance'],
             'duration' => $route['duration'],
             'geometry' => $route['geometry'],
@@ -64,6 +66,32 @@ final class OptimizationService
             'estimated_distance' => $solution['distance'],
             'osrm_calls' => 2,
         ];
+    }
+
+    /**
+     * Durée et distance de chaque tronçon, dans l'ordre de la séquence.
+     *
+     * @param list<string> $sequence
+     * @param list<int> $order
+     * @return list<array{from: string, to: string, duration_s: float, distance_m: float}>
+     */
+    private function buildLegs(array $matrix, array $sequence, array $order): array
+    {
+        $pointIndexes = array_merge([0], array_map(static fn (int $index): int => $index + 1, $order), [0]);
+        $legs = [];
+
+        for ($position = 0; $position < count($sequence) - 1; $position++) {
+            $from = $pointIndexes[$position];
+            $to = $pointIndexes[$position + 1];
+            $legs[] = [
+                'from' => $sequence[$position],
+                'to' => $sequence[$position + 1],
+                'duration_s' => (float) $matrix['durations'][$from][$to],
+                'distance_m' => (float) $matrix['distances'][$from][$to],
+            ];
+        }
+
+        return $legs;
     }
 
     /** Une cellule nulle signale un point inaccessible : on nomme l'adresse responsable. */

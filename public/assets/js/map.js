@@ -13,6 +13,18 @@ function accentColor() {
     .trim() || '#FF4F00';
 }
 
+/** Marge de cadrage : en-tête en haut, feuille visible en bas. */
+function mapInsets() {
+  const sheet = Array.from(document.querySelectorAll('.sheet'))
+    .find((node) => !node.closest('[hidden]'));
+  const sheetHeight = sheet ? sheet.getBoundingClientRect().height : 0;
+
+  return {
+    paddingTopLeft: [48, 96],
+    paddingBottomRight: [48, Math.round(sheetHeight + 24)],
+  };
+}
+
 /** Initialise la carte avec le fond configuré par PHP (CARTO avec clé, sinon OSM). */
 export function initMap(dataset) {
   const tilesUrl = dataset.tilesUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -88,6 +100,8 @@ function drawRoute(geometry) {
     interactive: false,
   }).addTo(routeLayer);
 
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
   requestAnimationFrame(() => {
     const path = line.getElement();
     if (!path || typeof path.getTotalLength !== 'function') return;
@@ -136,10 +150,11 @@ export function renderMap(state) {
     }
   }
 
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}`;
+  const insets = mapInsets();
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.sheetExpanded}:${insets.paddingBottomRight[1]}`;
   if (lastBounds && fitKey !== lastFitKey) {
     lastFitKey = fitKey;
-    map.fitBounds(lastBounds, { padding: [48, 48], maxZoom: 15, animate: true });
+    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: true });
   }
 
   if (state.highlightedStopId) {
@@ -150,5 +165,5 @@ export function renderMap(state) {
 
 /** Recentrage manuel demandé par le bouton flottant. */
 export function fitCurrentBounds() {
-  if (lastBounds && map) map.fitBounds(lastBounds, { padding: [48, 48], maxZoom: 15 });
+  if (lastBounds && map) map.fitBounds(lastBounds, { ...mapInsets(), maxZoom: 15 });
 }

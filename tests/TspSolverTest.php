@@ -217,32 +217,80 @@ $check(
     count($tour['order']) === 8 && count(array_unique($tour['order'])) === 8
 );
 $check('Tournée : géométrie et totaux présents', $tour['geometry'] !== [] && $tour['distance'] > 0 && $tour['duration'] > 0);
+$legsValid = count($tour['legs']) === 9;
+foreach ($tour['legs'] as $leg) {
+    $legsValid = $legsValid
+        && isset($leg['from'], $leg['to'], $leg['duration_s'], $leg['distance_m'])
+        && $leg['duration_s'] > 0
+        && $leg['distance_m'] > 0;
+}
+$check(
+    'Contrat : un tronçon avec durée et distance par déplacement',
+    $legsValid
+        && $tour['legs'][0]['from'] === 'depot'
+        && $tour['legs'][count($tour['legs']) - 1]['to'] === 'depot',
+    count($tour['legs']) . ' tronçons'
+);
 
-// 6. Tableau de mesures et seuils de performance.
-printf("\n%-10s %-12s %-14s %-14s\n", 'Arrêts', 'Méthode', 'Temps (ms)', 'Seuil (ms)');
+// 6. Tableau de mesures : temps, mémoire et method attendue.
+printf(
+    "\n%-8s %-11s %-12s %-11s %-13s %-11s\n",
+    'Arrêts', 'Méthode', 'Temps (ms)', 'Seuil (ms)', 'Mémoire (Mo)', 'Limite (Mo)'
+);
 $benchmarks = [
-    [8, 12, 'exact', 500.0],
-    [10, 12, 'exact', 500.0],
-    [12, 12, 'exact', 500.0],
-    [15, 12, 'heuristic', 2000.0],
-    [25, 12, 'heuristic', 2000.0],
+    [8, 'exact', 500.0, 128.0],
+    [10, 'exact', 500.0, 128.0],
+    [12, 'exact', 500.0, 128.0],
+    [13, 'exact', 500.0, 128.0],
+    [14, 'exact', 500.0, 128.0],
+    [15, 'heuristic', 2000.0, 128.0],
+    [25, 'heuristic', 2000.0, 128.0],
 ];
-foreach ($benchmarks as [$count, $exactMax, $expectedMethod, $limitMs]) {
+foreach ($benchmarks as [$count, $expectedMethod, $limitMs, $limitMemory]) {
     [$matrixDurations, $matrixDistances] = $buildMatrices($count, 2026 + $count);
-    $result = (new TspSolver($exactMax, 12))->solve($matrixDurations, $matrixDistances);
+    gc_collect_cycles();
+    $before = memory_get_usage(true);
+    memory_reset_peak_usage();
+    $result = (new TspSolver(14, 12, 10))->solve($matrixDurations, $matrixDistances);
+    $peakMemory = (memory_get_peak_usage(true) - $before) / 1_048_576;
     printf(
-        "%-10d %-12s %-14.2f %-14.0f\n",
+        "%-8d %-11s %-12.2f %-11.0f %-13.2f %-11.0f\n",
         $count,
         $result['method'],
         $result['computation_ms'],
-        $limitMs
+        $limitMs,
+        $peakMemory,
+        $limitMemory
     );
     $check(
-        sprintf('%d arrêts : %s sous le seuil', $count, $expectedMethod),
-        $result['method'] === $expectedMethod && $result['computation_ms'] < $limitMs,
-        sprintf('%.2f ms', $result['computation_ms'])
+        sprintf('%d arrêts : %s sous les seuils', $count, $expectedMethod),
+        $result['method'] === $expectedMethod
+            && $result['computation_ms'] < $limitMs
+            && $peakMemory < $limitMemory,
+        sprintf('%.2f ms / %.2f Mo', $result['computation_ms'], $peakMemory)
     );
 }
+
+// 7. Qualité de l'heuristique face à l'optimum sur 20 instances de 12 arrêts.
+$gaps = [];
+for ($instance = 0; $instance < 20; $instance++) {
+    [$matrixDurations, $matrixDistances] = $buildMatrices(12, 9000 + $instance);
+    $exact = (new TspSolver(14))->solve($matrixDurations, $matrixDistances);
+    $heuristic = (new TspSolver(1, 12, 10))->solve($matrixDurations, $matrixDistances);
+    $gaps[] = ($heuristic['cost'] - $exact['cost']) / $exact['cost'] * 100;
+}
+$meanGap = array_sum($gaps) / count($gaps);
+$maxGap = max($gaps);
+printf(
+    "\n20 instances de 12 arrêts : écart moyen %.3f %%, écart maximal %.3f %%\n",
+    $meanGap,
+    $maxGap
+);
+$check(
+    'Écart moyen heuristique / exact < 1 %',
+    count($gaps) === 20 && $meanGap < 1.0,
+    sprintf('moyenne %.3f %%, maximum %.3f %%', $meanGap, $maxGap)
+);
 
 printf("\n%d assertions, %d échec(s)\n", $assertions, count($failures));
 if ($failures !== []) {

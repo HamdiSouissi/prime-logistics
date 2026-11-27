@@ -51,9 +51,26 @@ export function getState() {
   return state;
 }
 
+/** Vrai si le dépôt ou la liste des arrêts a réellement changé. */
+function inputChanged(patch) {
+  const depotChanged = 'depot' in patch
+    && JSON.stringify(patch.depot) !== JSON.stringify(state.depot);
+  const stopsChanged = 'stops' in patch
+    && JSON.stringify(patch.stops) !== JSON.stringify(state.stops);
+  return depotChanged || stopsChanged;
+}
+
 /** Met à jour l'état et notifie les vues. */
 export function setState(patch) {
-  state = { ...state, ...patch };
+  const nextPatch = { ...patch };
+
+  // Une tournée calculée n'est plus valable dès que ses données d'entrée changent.
+  if (inputChanged(nextPatch)) {
+    if (!('tour' in nextPatch)) nextPatch.tour = null;
+    if (!('highlightedStopId' in nextPatch)) nextPatch.highlightedStopId = null;
+  }
+
+  state = { ...state, ...nextPatch };
   for (const listener of listeners) listener(state);
 }
 

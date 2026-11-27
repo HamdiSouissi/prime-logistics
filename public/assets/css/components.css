@@ -363,6 +363,16 @@
   border-bottom: 0;
 }
 
+.stop-row--highlighted .chip {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.stop-row--highlighted .stop-row__label {
+  color: var(--color-accent-text);
+  font-weight: 700;
+}
+
 .chip {
   display: grid;
   place-items: center;
@@ -756,6 +766,13 @@
 .route-line--draw {
   stroke-dasharray: var(--route-length, 1200);
   animation: route-draw 400ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-line--draw {
+    stroke-dasharray: none;
+    animation: none;
+  }
 }
 
 /* Panneau de démonstration (développement uniquement) */
