@@ -1,0 +1,63 @@
+# Production — document root = public/
+# HTTPS forcé, en-têtes de sécurité et cache longue durée des ressources versionnées.
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
+# Aucun listing de dossier, aucune négociation de contenu.
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+# En-têtes de sécurité (redondants avec Response.php pour les fichiers statiques).
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+</IfModule>
+
+# Fichiers sensibles et dossiers internes jamais servis.
+<FilesMatch "^(config|composer\.json|\.env|\.htaccess)">
+    Require all denied
+</FilesMatch>
+RewriteRule ^(?:config|src|storage|docs|scripts|tests|vendor)(?:/|$) - [R=404,L]
+
+# API : jamais de cache (Response.php pose aussi l'en-tête, ceci couvre les erreurs serveur).
+RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
+<IfModule mod_headers.c>
+    Header set Cache-Control "no-store" env=API_REQUEST
+</IfModule>
+
+# Assets versionnés : cache long, sans must-revalidate inutile.
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 1 year"
+    ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType font/woff2 "access plus 1 year"
+    ExpiresByType image/png "access plus 1 year"
+    ExpiresByType image/svg+xml "access plus 1 year"
+    ExpiresByType application/manifest+json "access plus 1 hour"
+</IfModule>
+<IfModule mod_headers.c>
+    <FilesMatch "\.(css|js|woff2|png|svg|ico)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+    <FilesMatch "manifest\.json$">
+        Header set Cache-Control "public, max-age=3600"
+    </FilesMatch>
+</IfModule>
+
+# Coquille et service worker : toujours frais.
+<FilesMatch "^(index\.php|sw\.js|offline\.html)$">
+    <IfModule mod_headers.c>
+        Header set Cache-Control "no-cache"
+    </IfModule>
+</FilesMatch>
+
+AddType application/manifest+json .json
+AddType application/javascript .js

@@ -264,7 +264,9 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 
 **Bugs ouverts :** 0.
 
-## Phase 7 bis — Marque, chargeur et partage (2026-11-27)
+## Phase 7 bis — Marque, chargeur et partage (2026-11-27, historique)
+
+*Les choix de marque et de chargeur de cette section ont été remplacés en Phase 8 (logos avec « Logistics », rouge `#FC1723`, chargeur noir, `prime-v3`). Les résultats ci-dessous sont conservés à titre historique.*
 
 | Cas testé | Type | Résultat | Remarque |
 |---|---|---|---|
@@ -287,3 +289,28 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Bugs corrigés pendant la phase :** licence MIT absente du chemin CDN du paquet QR (récupérée depuis le dépôt officiel) ; émulation `prefers-reduced-motion` inaccessible avec un identifiant CDP long dans le navigateur intégré (outil `browse.emulate` dédié utilisé) ; ancienne icône `prime-logistics.svg` encore référencée dans le manifest (remplacée par les nouveaux SVG et favicons).
 
 **Bugs ouverts :** 0.
+
+## Phase 8 — Finitions et préparation mise en ligne (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Syntaxe PHP et JS | Unitaire | OK | 0 erreur de lint sur tous les `.php`, les `.js` de `public/assets/js` et `public/sw.js` |
+| Suites PHP | Unitaire | OK | 87 assertions, 0 échec : PWA 25 (dont anciens lockups absents, rouge `#FC1723`, chargeur noir, version `prime-v3`, QR différé), Adresse 25, IA 18, TSP 19 |
+| SVG et PNG de marque | Qualité | OK | Quatre SVG valides ; `#FC1723` présent dans les icônes et tokens ; PNG 16/32/180/192/512 et masquable 512 régénérés aux dimensions exactes |
+| Chargeur noir | Visuel | OK | Fond `rgb(10,10,10)`, logo blanc 260 px, rail 260 px, même conteneur, écart 32 px, pourcentage 13 px tabulaire centré, crédit `#8A8A8A`, thème noir puis blanc, fin ≥ 2 s et `hidden = true` à 100 % |
+| Géométrie du véhicule | Visuel | OK | À 0 %, 39 % et 89 % : bords du véhicule toujours entre les bords du rail ; course `calc((100% - 32px) * progression / 100)`, oscillation `loader-bob` 1–2 px sur le SVG |
+| Reduced motion | Accessibilité | OK | Onglet dédié avec `prefers-reduced-motion: reduce` : animation `none`, véhicule `left: 0`, rail et pourcentage qui avancent (0 % → 14 % mesurés) |
+| Thème et flash blanc | Visuel | OK | `theme-color` `#0A0A0A` au premier rendu, `#FFFFFF` après sortie du chargeur ; manifest `background_color` `#0A0A0A` |
+| Logo complet | Fonctionnel | OK | `prime-logo.svg` présent dans le guide d'installation (URL `?src=qr`), la feuille de partage et `offline.html` (image chargée, alt `Prime Logistics`) |
+| Piège de focus | Accessibilité | OK | Ouverture de la feuille : focus sur « Recharger l'application », Tab successifs maintenus dans le dialogue, Échap ferme et restitue le focus |
+| Toasts | Accessibilité | OK | `#toast-root` en `aria-live="polite"`, contenu `role="status"`, messages en français ; `:focus-visible` global présent |
+| Lighthouse | Qualité | OK | Accessibilité 100, bonnes pratiques 100, SEO 100, 0 échec |
+| QR différé | Performance | OK | Avant ouverture de la feuille : `window.qrcode` absent et aucune balise script QR ; après ouverture : SVG 220 px et logo affichés, 0 erreur console |
+| Budget première visite | Performance | OK | ≈ 378 Ko hors tuiles (CSS 35,4 ; JS 86,2 ; Leaflet 158,6 ; polices 44,8 ; marque 22,4 ; icônes 30,2), sous le seuil de 500 Ko ; QR 55,4 Ko chargé à la demande |
+| Temps de chargement | Performance | OK | `DOMContentLoaded` ≈ 2,26 s, `load` ≈ 2,33 s, chargeur terminé ≈ 4,4 s en local sans cache ; aucun score Lighthouse performance disponible dans cet environnement (outil sans benchmark) |
+| Slow 4G | Robustesse | Partiel | Aucune émulation de débit dans les outils disponibles : stabilité du chargeur et états d'attente (« Recherche en cours… », « Calcul en cours… », « Préparation du QR code… ») vérifiés en local, pas de mesure chiffrée sous 4G lente |
+| Production | Configuration | OK | `config/config.example.php` commenté (prod, `display_errors`, origines exactes, `public_url`, User-Agent Nominatim, clé CARTO restreinte) ; `.htaccess` avec HTTPS, en-têtes, cache long, `no-store` sur `/api`, refus des dossiers internes |
+
+**Bugs corrigés pendant la phase :** véhicule du chargeur débordant à gauche du rail (translation remplacée par une course en `left`) ; assertion PWA obsolète sur la balise QR (chargement différé) ; effacement « Tout effacer » depuis l'écran tournée ciblant la clé `dev` en production ; module `focus-trap.js` absent du précache ; `state-demo.js` précaché en production ; ancienne icône `prime-logistics.svg` supprimée ; messages de validation techniques remplacés par des formulations françaises utiles.
+
+**Bugs ouverts :** 0. Score de performance Lighthouse mobile non mesuré avec les outils de cet environnement ; à relever lors de la recette sur téléphone réel.

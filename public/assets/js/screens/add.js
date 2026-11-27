@@ -3,16 +3,13 @@ import { statusIcon, showToast } from '../ui/toast.js';
 import { apiRequest } from '../api.js';
 import { sanitizePastedText } from '../ai-sanitize.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
+import { wait } from '../ui/motion.js';
 
 let currentState = null;
 
 function makeId() {
   return globalThis.crypto?.randomUUID?.()
     ?? `s-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
-
-function wait(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 /** Le dépôt biaise la recherche vers ses environs, mais jamais pour lui-même. */

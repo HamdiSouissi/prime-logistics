@@ -1,7 +1,7 @@
 // Bandeau et guide d'installation : Android, iPhone/Safari, autres navigateurs iOS et ordinateur.
 import { el, icon } from './ui/dom.js';
 import { openActionSheet } from './ui/action-sheet.js';
-import { showToast } from './ui/toast.js';
+import { copyText } from './ui/toast.js';
 import { appendShareBlock } from './share.js';
 import { getInstallPrompt, isStandalone, triggerInstallPrompt } from './pwa.js';
 
@@ -112,22 +112,13 @@ function iosOtherGuide(body) {
     type: 'button',
     className: 'btn btn--primary btn--block',
     text: 'Copier le lien',
-    on: {
-      click: async () => {
-        try {
-          await navigator.clipboard.writeText(window.location.href);
-          showToast('Lien copié');
-        } catch {
-          showToast('Copie du lien impossible');
-        }
-      },
-    },
+    on: { click: () => copyText(window.location.href) },
   }));
 }
 
 function desktopGuide(body) {
   body.append(el('p', { className: 'action-sheet__description', text: DESKTOP_TEXT }));
-  appendShareBlock(body);
+  void appendShareBlock(body);
 }
 
 /** Ouvre le guide adapté, sauf si l'application est déjà installée. */
@@ -137,6 +128,11 @@ export function openInstallGuide() {
   openActionSheet({
     title: 'Installer Prime Logistics',
     build: (body, close) => {
+      const logo = el('img', {
+        className: 'action-sheet__logo',
+        attrs: { src: 'assets/brand/prime-logo.svg', alt: 'Prime Logistics', width: '180' },
+      });
+      body.append(logo);
       if (isIos()) {
         if (iosUsesOtherBrowser()) iosOtherGuide(body);
         else iosGuide(body);

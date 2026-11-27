@@ -1,5 +1,5 @@
 // Stockage local du téléphone. Aucune donnée n'est envoyée ni conservée côté serveur.
-const STORAGE_PREFIX = 'prime-logistics-v0';
+export const STORAGE_PREFIX = 'prime-logistics-v0';
 
 // Les environnements ont des clés distinctes : la démo dev ne peut pas apparaître en prod.
 function storageKey(environment) {

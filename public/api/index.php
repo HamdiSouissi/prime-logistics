@@ -84,7 +84,7 @@ $router->register('geocode', static function (Request $request): void {
     ]);
 });
 
-// Optimisation côté serveur : l'écran de tournée ne sera branché qu'en Phase 5.
+// Optimisation côté serveur : matrice OSRM + tournée ordonnée par le solveur.
 $router->register('optimize', static function (Request $request): void {
     $payload = $request->json();
 

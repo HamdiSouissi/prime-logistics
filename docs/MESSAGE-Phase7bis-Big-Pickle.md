@@ -2,6 +2,8 @@
 
 Mode d'emploi : dépose ce fichier dans le dossier `docs/` du projet, puis écris à Big Pickle : « Lis docs/MESSAGE-Phase7bis-Big-Pickle.md en entier et réalise la Phase 7 bis. » (après son compte rendu de la Phase 7).
 
+> **Document historique.** Les logos, le rouge `#E5202E` et le chargeur blanc décrits ci-dessous ont été remplacés en Phase 8 par `prime-logo.svg` / `prime-logo-white.svg`, le rouge `#FC1723` et un chargeur noir. Les anciens lockups n'existent plus. Ce message est conservé pour mémoire des demandes initiales.
+
 ---
 
 ```

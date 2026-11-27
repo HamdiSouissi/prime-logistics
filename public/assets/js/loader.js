@@ -17,16 +17,22 @@ const startedAt = performance.now();
 
 function paint(value) {
   const rounded = Math.min(100, Math.max(0, Math.round(value)));
-  fill?.style.setProperty('width', value.toFixed(2) + '%');
-  if (vehicle) vehicle.style.left = value.toFixed(2) + '%';
+  const clamped = Math.min(100, Math.max(0, value));
+  fill?.style.setProperty('width', clamped.toFixed(2) + '%');
+  vehicle?.style.setProperty('--progress', clamped.toFixed(2));
   if (percent) percent.textContent = rounded + ' %';
   track?.setAttribute('aria-valuenow', String(rounded));
+}
+
+function applyTheme(color) {
+  document.getElementById('theme-color')?.setAttribute('content', color);
 }
 
 function finish() {
   if (finished) return;
   finished = true;
   paint(100);
+  applyTheme('#FFFFFF');
   loader?.classList.add('is-exiting');
   window.__loaderFinishedAt = performance.now();
   window.__loaderFinished = true;

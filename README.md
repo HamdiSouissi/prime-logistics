@@ -154,16 +154,18 @@ Get-ChildItem -Recurse -Filter *.js -File public\assets\js | ForEach-Object { no
 php tests/TspSolverTest.php   # 19 assertions + tableau de mesures 8/10/12/13/14/15/25 arrêts
 php tests/AiServiceTest.php   # 18 assertions : confidentialité, secours, anti-invention, résumé
 php tests/AddressRecognitionTest.php  # 25 assertions : arrondissements, secours simplifié, filtre de noms
-php tests/PwaTest.php         # 23 assertions : manifest, marque, chargeur, QR local, service worker prime-v2
+php tests/PwaTest.php         # 25 assertions : manifest, marque, chargeur noir, QR différé, service worker prime-v3
 ```
 
 Le rapport détaillé est dans `docs/TESTS.md`. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.
 
 ## 6. PWA et fonctionnement hors ligne
 
-Le manifest `public/manifest.json` rend l'application installable. Les six fichiers de marque sont dans `public/assets/brand/` ; `php scripts/generate-icons.php` régénère les PNG 16, 32, 180, 192, 512 et masquable 512 (extension GD requise). Les PNG sont versionnés dans le dépôt. Le rouge `#E5202E` est réservé au logo, l'orange `#FF4F00` aux actions.
+Le manifest `public/manifest.json` rend l'application installable (fond noir `#0A0A0A` au lancement, thème blanc ensuite, sans flash blanc Android). Quatre fichiers de marque sont dans `public/assets/brand/` : `prime-logo.svg` et `prime-logo-white.svg` (mot « Logistics » intégré), `prime-icon.svg` et `prime-icon-maskable.svg`. `php scripts/generate-icons.php` régénère les PNG 16, 32, 180, 192, 512 et masquable 512 (extension GD requise). Les PNG sont versionnés dans le dépôt. Le rouge `#FC1723` est réservé au logo, l'orange `#FF4F00` aux actions.
 
-Le service worker `prime-v2` précache la coquille (HTML, CSS, JS, Geist, Leaflet, marque, icônes, QR local, `offline.html`), ne met **jamais** `/api/` en cache, et sert les tuiles réseau d'abord avec un cache plafonné à 200 entrées. Les nouvelles versions ne sont pas imposées : un toast « Nouvelle version disponible · Recharger » apparaît, sans rechargement automatique pendant une tournée. Le bouton d'en-tête « Actualiser l'application » permet soit de recharger en conservant les données, soit de tout effacer après une seconde confirmation.
+Le chargeur s'affiche avant tout module JS : fond noir, logo blanc de 260 px (80 % de l'écran au maximum), ligne alignée sur le logo, camionnette blanche qui ne franchit jamais les bords et pourcentage fixe centré. Il dure au moins 2 s, progresse selon les ressources réelles, s'efface en fondu et respecte `prefers-reduced-motion` (camionnette immobile, ligne et pourcentage actifs). Le logo complet apparaît aussi dans le guide d'installation, la feuille de partage et `offline.html`.
+
+Le service worker `prime-v3` précache la coquille (HTML, CSS, JS, Geist, Leaflet, marque, icônes et `offline.html`), ne met **jamais** `/api/` en cache, et sert les tuiles réseau d'abord avec un cache plafonné à 200 entrées. La bibliothèque QR n'est chargée qu'à l'ouverture de la feuille de partage. Les nouvelles versions ne sont pas imposées : un toast « Nouvelle version disponible · Recharger » apparaît, sans rechargement automatique pendant une tournée. Le bouton d'en-tête « Actualiser l'application » permet soit de recharger en conservant les données, soit de tout effacer après une seconde confirmation.
 
 Hors ligne, un bandeau discret s'affiche ; la dernière tournée et les adresses enregistrées restent consultables ; « Rechercher », « Analyser » et « Planifier ma tournée » sont désactivés avec une explication. Sur Android, le bouton discret « Installer l'application » apparaît sur `beforeinstallprompt`. Sur iPhone/Safari, un guide « Partager → Sur l'écran d'accueil → Ajouter » est proposé ; le bandeau peut être reporté de 3 jours et disparaît définitivement une fois l'application installée. Les zones sûres iOS sont prises en compte (`env(safe-area-inset-*)`). Aucune notification push n'est utilisée.
 
@@ -171,8 +173,24 @@ Le partage affiche un QR code généré localement par `qrcode-generator` (MIT, 
 
 ## 7. État d'avancement
 
-Phases 1 à 7 bis terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/TESTS.md`, `docs/ARCHITECTURE.md` et `docs/DECISIONS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
+Phases 1 à 8 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/TESTS.md`, `docs/ARCHITECTURE.md` et `docs/DECISIONS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
 
 ## 8. Production
 
-HTTPS obligatoire, `app.env = 'prod'`, racine du serveur sur `public/`, droits d'écriture sur `storage/`, clés API exclusivement dans `config/config.php` hors dépôt.
+### Prérequis serveur
+
+- PHP 8.1+ avec `curl`, `mbstring`, `json` et `gd` (uniquement pour régénérer les icônes) ; `display_errors = Off`, erreurs journalisées dans `storage/logs/`.
+- Apache avec `mod_rewrite`, `mod_headers` et `mod_expires` ; **document root = `public/`**. HTTPS obligatoire (certificat valide, pas de tunnel de test).
+- Droits d'écriture sur `storage/cache/` et `storage/logs/` ; `src/`, `config/`, `docs/`, `scripts/`, `tests/` et `vendor/` restent hors de la racine web et refusés par `public/.htaccess`.
+
+### Déploiement
+
+1. Copier le projet, puis `Copy-Item config\config.example.php config\config.php` et renseigner les valeurs de production (jamais de clé dans le dépôt).
+2. `app.env = 'prod'`, `app.allowed_origins = ['https://votre-domaine.example']`, `app.allow_test_tunnels = false`, `app.public_url = 'https://votre-domaine.example'`.
+3. Vérifier `nominatim.user_agent` avec une adresse de contact réelle ; restreindre la clé CARTO au domaine dans l'espace CARTO (ou laisser `map.api_key` vide pour le fond OSM).
+4. Remplacer `osrm.base_url` par une instance dédiée ou un fournisseur acceptable pour l'usage prévu ; revoir les quotas Nominatim/OSRM pour la montée en charge.
+5. Vérifier que `public/.htaccess` est actif (`AllowOverride All`) : HTTPS forcé, en-têtes de sécurité, cache long des assets versionnés, `no-cache` pour `index.php`, `sw.js` et `offline.html`, `no-store` pour `/api/`.
+6. Jouer la checklist : `php -l` sur tous les `.php`, `node --check` sur les `.js`, les quatre suites de tests, puis Lighthouse (accessibilité / bonnes pratiques / SEO à 100) sur `https://votre-domaine.example/` et une installation sur téléphone réel (logo, chargeur noir, hors ligne, partage QR).
+7. Après chaque modification de la coquille, changer la version du service worker pour renouveler le précache ; la mise à jour reste proposée à l'utilisateur, jamais imposée pendant une tournée.
+
+Aucune donnée de tournée n'est envoyée ni conservée côté serveur : seul le téléphone stocke le dépôt, les adresses et la dernière tournée dans `localStorage`.

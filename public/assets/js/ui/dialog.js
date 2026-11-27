@@ -1,4 +1,5 @@
 import { el } from './dom.js';
+import { trapFocus } from './focus-trap.js';
 
 /** Dialogue de confirmation centré, fermable par Échap et par clic extérieur. */
 export function confirmDialog({ title, message, confirmLabel = 'Confirmer', cancelLabel = 'Annuler' }) {
@@ -10,16 +11,15 @@ export function confirmDialog({ title, message, confirmLabel = 'Confirmer', canc
     }
 
     let settled = false;
+    let releaseFocus = null;
+    const onDialogClose = () => finish(false);
     const finish = (answer) => {
       if (settled) return;
       settled = true;
-      document.removeEventListener('keydown', onKeyDown);
+      dialog.removeEventListener('dialogclose', onDialogClose);
+      releaseFocus?.();
       root.replaceChildren();
       resolve(answer);
-    };
-
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') finish(false);
     };
 
     const dialog = el('div', {
@@ -50,7 +50,7 @@ export function confirmDialog({ title, message, confirmLabel = 'Confirmer', canc
     }, [dialog]);
 
     root.append(backdrop);
-    document.addEventListener('keydown', onKeyDown);
-    dialog.querySelector('button')?.focus();
+    dialog.addEventListener('dialogclose', onDialogClose);
+    releaseFocus = trapFocus(dialog);
   });
 }

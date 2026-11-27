@@ -1,4 +1,5 @@
 import { clear, el } from './dom.js';
+import { trapFocus } from './focus-trap.js';
 
 let openId = 0;
 
@@ -13,14 +14,13 @@ export function openActionSheet({ title, description = '', build, onClose = null
   const close = () => {
     if (closed) return;
     closed = true;
-    document.removeEventListener('keydown', onKeyDown);
+    sheet.removeEventListener('dialogclose', onDialogClose);
+    releaseFocus?.();
     root.replaceChildren();
     if (typeof onClose === 'function') onClose();
   };
 
-  const onKeyDown = (event) => {
-    if (event.key === 'Escape') close();
-  };
+  const onDialogClose = () => close();
 
   const sheet = el('section', {
     className: 'action-sheet',
@@ -46,8 +46,8 @@ export function openActionSheet({ title, description = '', build, onClose = null
 
   clear(root);
   root.append(backdrop, sheet);
-  document.addEventListener('keydown', onKeyDown);
-  sheet.querySelector('button')?.focus({ preventScroll: true });
+  sheet.addEventListener('dialogclose', onDialogClose);
+  const releaseFocus = trapFocus(sheet);
 
   return close;
 }

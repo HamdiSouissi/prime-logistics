@@ -1,5 +1,6 @@
 // PWA : mises à jour proposées, recharge contrôlé, nettoyage total et prompt d'installation.
 import { showToast } from './ui/toast.js';
+import { STORAGE_PREFIX } from './storage.js';
 
 const RELOAD_NOTICE_KEY = 'prime-logistics-v0:reload-notice';
 
@@ -66,7 +67,7 @@ export async function clearAllAndReload() {
   }
 
   try {
-    sessionStorage.removeItem('prime-logistics-v0:install-later');
+    sessionStorage.removeItem(STORAGE_PREFIX + ':install-later');
   } catch {
     // Voir activateUpdateAndReload().
   }

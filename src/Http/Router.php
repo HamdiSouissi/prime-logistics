@@ -13,7 +13,7 @@ final class Router
     {
     }
 
-    /** Enregistre une action ; les phases suivantes ajoutent les leurs ici. */
+    /** Enregistre une action JSON sous son nom public. */
     public function register(string $action, callable $handler): void
     {
         $this->actions[$action] = $handler;

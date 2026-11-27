@@ -12,7 +12,7 @@ final class Validator
     public static function text(mixed $value, string $field, int $maxLength, int $minLength = 1): string
     {
         if (!is_string($value)) {
-            throw new InvalidArgumentException(sprintf('%s doit être du texte.', $field));
+            throw new InvalidArgumentException(sprintf('%s est invalide.', $field));
         }
 
         $value = trim($value);
@@ -45,13 +45,13 @@ final class Validator
     private static function numberInRange(mixed $value, string $field, float $min, float $max): float
     {
         if (!is_int($value) && !is_float($value)) {
-            throw new InvalidArgumentException(sprintf('%s doit être un nombre.', $field));
+            throw new InvalidArgumentException(sprintf('%s est invalide.', $field));
         }
 
         $number = (float) $value;
         if (!is_finite($number) || $number < $min || $number > $max) {
             throw new InvalidArgumentException(sprintf(
-                '%s doit être comprise entre %s et %s.',
+                '%s est invalide.',
                 $field,
                 (string) $min,
                 (string) $max

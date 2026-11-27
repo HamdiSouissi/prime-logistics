@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v2', str_contains($sw, "const VERSION = 'prime-v2'"));
+$check('version prime-v3', str_contains($sw, "const VERSION = 'prime-v3'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -84,15 +84,33 @@ $check(
 );
 
 $brandFiles = [
-    'prime-logo.svg', 'prime-logo-white.svg',
-    'prime-logistics-lockup.svg', 'prime-logistics-lockup-white.svg',
-    'prime-icon.svg', 'prime-icon-maskable.svg',
+    'prime-logo.svg', 'prime-logo-white.svg', 'prime-icon.svg', 'prime-icon-maskable.svg',
 ];
 $missingBrand = array_values(array_filter(
     $brandFiles,
     static fn (string $file): bool => !is_file($root . '/public/assets/brand/' . $file)
 ));
-$check('six fichiers de marque présents', $missingBrand === [], implode(', ', $missingBrand));
+$check('quatre fichiers de marque présents', $missingBrand === [], implode(', ', $missingBrand));
+
+$obsolete = [];
+foreach (['prime-logistics-lockup.svg', 'prime-logistics-lockup-white.svg'] as $oldFile) {
+    if (is_file($root . '/public/assets/brand/' . $oldFile)) $obsolete[] = $oldFile;
+    foreach ([$html, $sw, (string) file_get_contents($root . '/public/manifest.json')] as $content) {
+        if (str_contains($content, $oldFile)) $obsolete[] = $oldFile . ' (référencé)';
+    }
+}
+$check('anciens lockups supprimés et non référencés', $obsolete === [], implode(', ', array_unique($obsolete)));
+
+$check(
+    'nouveau rouge et chargeur noir',
+    str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon.svg'), '#FC1723')
+        && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon-maskable.svg'), '#FC1723')
+        && str_contains((string) file_get_contents($root . '/public/assets/css/tokens.css'), '--color-logo-red: #FC1723')
+        && str_contains($html, 'assets/brand/prime-logo-white.svg')
+        && str_contains($html, 'content="#0A0A0A" id="theme-color"')
+        && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"background_color": "#0A0A0A"')
+        && !str_contains($html, 'app-loader__end')
+);
 
 $check(
     'chargeur et nouveaux modules précachés',
@@ -109,10 +127,12 @@ $check(
         && is_file($root . '/public/assets/vendor/qrcode/LICENSE')
         && str_contains((string) file_get_contents($root . '/public/assets/vendor/qrcode/LICENSE'), 'MIT License')
 );
+$shareJs = (string) file_get_contents($root . '/public/assets/js/share.js');
 $check(
-    'URL publique injectée et chargeur immédiat',
+    'URL publique injectée, chargeur immédiat et QR chargé à la demande',
     str_contains($html, 'data-public-url') && str_contains($html, 'id="app-loader"')
-        && str_contains($html, 'assets/vendor/qrcode/qrcode.js')
+        && !str_contains($html, 'vendor/qrcode/qrcode.js')
+        && str_contains($shareJs, "script.src = 'assets/vendor/qrcode/qrcode.js'")
 );
 
 // 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.

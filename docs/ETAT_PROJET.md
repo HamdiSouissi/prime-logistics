@@ -6,9 +6,9 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, s
 
 ## Avancement
 
-Étape actuelle : 7 bis — marque officielle, chargeur, animations, actualisation, partage QR et guide d'installation (100 %, commit créé).
-Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v2`, hors ligne, mise à jour proposée), puis marque Prime Logistics six SVG, loader 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes.
-Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7 bis` créé, sans push ni remote.
+Étape actuelle : 8 — finitions et préparation à la mise en ligne (100 %, en attente du commit final).
+Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v3`, hors ligne, mise à jour proposée), marque Prime Logistics en quatre SVG avec rouge `#FC1723`, chargeur noir 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes, puis relecture de code, accessibilité des dialogues, allègement de la première visite, configuration de production et `.htaccess`.
+Prochaine action : commit `Phase 8`, puis arrêt et compte rendu final à l'utilisateur ; aucun push ni remote.
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 
@@ -33,13 +33,16 @@ Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7
 - Phase 6 : `ai.enabled = false` supprime tout appel externe ; résumé demandé après l'affichage de la tournée, emplacement laissé masqué sans message en cas d'échec ; quota `rate_limit.ai = 10/min/IP` et OriginGuard sur les deux actions IA.
 - Reconnaissance d'adresses : `Lyon 1…9`, `Paris 1…20` et `Marseille 1…16` sont convertis localement en code postal avant géocodage ; le code dérivé est accepté par `AddressGuard`. Un seul essai de secours avec requête simplifiée, espacé par le verrou global ; cache sous la requête normalisée. Voir ADR-006.
 - Filtre de noms : seules les formes explicites `Mme/M./Mlle/Monsieur/Madame/chez X` sont retirées ; « Saint-Martin » et « Martin Luther King » passent intactes, côté téléphone et côté serveur.
-- Phase 7 : service worker `prime-v2`, coquille précachée, `/api` jamais en cache, tuiles réseau d'abord plafonnées à 200, `offline.html` en secours ; toast « Nouvelle version disponible · Recharger », jamais de rechargement forcé pendant une tournée. Voir ADR-007.
+- Phase 7 : service worker (désormais `prime-v3`), coquille précachée, `/api` jamais en cache, tuiles réseau d'abord plafonnées à 200, `offline.html` en secours ; toast « Nouvelle version disponible · Recharger », jamais de rechargement forcé pendant une tournée. Voir ADR-007.
 - Phase 7 : dernière tournée persistée avec `depot`/`stops` dans `localStorage` (clés `:dev`/`:prod`) ; boutons Rechercher / Analyser / Planifier désactivés hors ligne avec explication.
-- Phase 7 bis : six fichiers SVG dans `public/assets/brand/`； rouge `#E5202E` réservé au logo, orange `#FF4F00` aux actions ; icônes PNG 16/32/180/192/512 et masquable régénérées. Aucun service d'images externe.
-- Phase 7 bis : chargeur html/css immédiat (fond blanc, lockup 220 px, camionnette A→B 2 s minimum, progression réelle plafonnée au temps écoulé, sortie fondu/zoom 300 ms, respect de `prefers-reduced-motion`) ; animations 150–350 ms en `transform`/`opacity`.
+- Marque définitive : quatre fichiers SVG dans `public/assets/brand/` (`prime-logo.svg` et `prime-logo-white.svg` avec « Logistics » intégré, `prime-icon.svg` et `prime-icon-maskable.svg`) ; anciens lockups supprimés et non référencés ; rouge `#FC1723` réservé au logo, orange `#FF4F00` aux actions ; icônes PNG 16/32/180/192/512 et masquable régénérées. Aucun service d'images externe.
+- Chargeur définitif : HTML/CSS immédiat (fond `#0A0A0A`, logo blanc 260 px max 80 % écran, ligne de même largeur, camionnette blanche dans les bords, pourcentage fixe centré en Geist 13 px tabulaire, crédit `#8A8A8A`), 2 s minimum, progression réelle, fondu de sortie 300 ms ; `prefers-reduced-motion` laisse la camionnette immobile au départ, seule la ligne avance et le pourcentage s'actualise ; `theme-color` noir pendant le chargeur puis blanc. Animations 150–350 ms en `transform`/`opacity`.
 - Phase 7 bis : bouton « Actualiser l'application » : recharge conservant les données ou effacement total après confirmation, avec toasts « Application à jour » / « Données effacées » ; `/api` reste hors cache et la mise à jour reste non forcée.
 - Phase 7 bis : partage QR généré localement par `qrcode-generator` (MIT, licence fournie), `app.public_url` vide en dev avec avertissement de lien local, ouverture `?src=qr` affichant le guide ; bandeau d'installation « Plus tard » 3 jours, masquage définitif en standalone, sans notifications push.
-- Phase 7 bis : exception de dépendance unique `qrcode-generator` (un fichier, aucun appel réseau externe) ; `manifest.json` et `sw.js` `prime-v2` référencent la nouvelle marque et les nouveaux modules.
+- Exception de dépendance unique `qrcode-generator` (un fichier, licence MIT, aucun appel réseau externe) ; `manifest.json` (fond noir) et `sw.js` `prime-v3` référencent la nouvelle marque et tous les modules, y compris `focus-trap.js` ; la démo n'est plus précachée.
+- Phase 8 : piège de focus partagé pour les feuilles d'actions et les confirmations (Tab maintenu dans le dialogue, Échap, focus restitué), `:focus-visible` global et `aria-live="polite"` des toasts ; Lighthouse accessibilité / bonnes pratiques / SEO à 100.
+- Phase 8 : première visite allégée (bibliothèque QR chargée à la demande), budget mesuré à environ 378 Ko hors tuiles et sous 500 Ko ; relecture du code mort, des doublons et des messages utilisateur (français utiles, codes techniques jamais affichés) ; Correction de l'effacement « Tout effacer » qui utilisait la clé `dev` en production.
+- Phase 8 : production documentée (`config/config.example.php` commenté, `display_errors = Off`, origines exactes, `app.public_url`, User-Agent Nominatim avec contact réel, clé CARTO restreinte au domaine) et `public/.htaccess` (HTTPS, en-têtes, cache long, assets versionnés, `/api` en `no-store`, aucun accès aux dossiers internes).
 - Phase 7 : `app.allow_test_tunnels` n'autorise en dev que `https://*.trycloudflare.com` ; Android peut utiliser `chrome://flags/#unsafely-treat-insecure-origin-as-secure` avec `http://192.168.0.33:8000`. Outils de test uniquement, jamais dépendance de l'appli.
 
 ## Conventions du projet
@@ -70,12 +73,14 @@ Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7
 - `tests/TspSolverTest.php` — cas limites, matrice nulle, mesures temps/mémoire et écart qualité.
 - `tests/AiServiceTest.php` — 18 assertions : confidentialité, secours Groq/Gemini/local, anti-invention, résumé.
 - `tests/AddressRecognitionTest.php` — 25 assertions : arrondissements, secours, filtre de noms, garde anti-invention.
-- `tests/PwaTest.php` — 23 assertions : manifest, icônes, marque, chargeur, modules précachés, QR local, service worker `prime-v2`, origines tunnel.
+- `tests/PwaTest.php` — 25 assertions : manifest, icônes, marque, chargeur noir, modules précachés, QR différé, service worker `prime-v3`, origines tunnel.
 - `public/assets/js/tour-model.js` — adaptation du contrat API au modèle de l'écran de tournée.
 - `public/assets/js/screens/tour.js` — résumé, étapes, formats français, confirmation et états.
 - `public/index.php` — coquille des trois écrans, chargeur immédiat, marque, apple-touch-icon, manifest, `data-public-url`, config du fond de carte injectée par `data-*`, démo conditionnelle.
-- `public/manifest.json`, `public/offline.html`, `public/sw.js`, `public/assets/js/pwa.js` — installation, secours hors ligne, cache `prime-v2`, mises à jour et nettoyage contrôlés.
-- `public/assets/brand/` — six fichiers SVG de marque officielle ; `scripts/generate-icons.php` — déclinaisons PNG versionnées (GD).
+- `public/manifest.json`, `public/offline.html`, `public/sw.js`, `public/assets/js/pwa.js` — installation, secours hors ligne, cache `prime-v3`, mises à jour et nettoyage contrôlés.
+- `public/assets/brand/` — quatre fichiers SVG de marque officielle ; `scripts/generate-icons.php` — déclinaisons PNG versionnées (GD).
+- `public/assets/js/ui/focus-trap.js` — piège de focus et restitution pour `action-sheet.js` et `dialog.js`.
+- `public/.htaccess`, `config/config.example.php` — durcissement et configuration de production.
 - `public/assets/js/app.js` — orchestration, carte et import conditionnel de la démo.
 - `public/assets/js/state-demo.js` — jeux de données factices, chargés uniquement en `dev`.
 - `public/assets/js/screens/add.js` — recherche réelle, choix des résultats, collage séquentiel.
@@ -90,8 +95,26 @@ Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7
 - `storage/cache/` doit rester accessible en écriture (cache géocode, quota, verrou global) ; les fichiers générés sont ignorés par Git.
 - La coquille est servie en `cache-first` : toute modification de CSS/JS doit être accompagnée d'une modification de `public/sw.js` pour renouveler le précache ; en production, le toast propose alors la mise à jour.
 
+## Limites assumées de la V0
+
+- PHP natif et JS natif, aucune base de données, aucune session serveur ni tournée côté serveur : tout vit dans le `localStorage` du téléphone. Une tournée n'est donc ni partageable entre appareils ni restaurable après effacement du stockage local.
+- Géocodage et routage dépendent de services publics (Nominatim, OSRM) à 1 req/s global ; CARTO nécessite une clé publique restreinte au domaine, sinon repli OSM. Aucune garantie de disponibilité, ni trafic en temps réel dans les durées annoncées.
+- Le solveur est exact jusqu'à 14 arrêts, heuristique au-delà : la longueur maximale de 25 arrêts est un choix de V0, pas une garantie d'optimalité.
+- L'IA est facultative et non bloquante ; elle ne décide jamais de l'ordre de passage et ses réponses sont filtrées contre l'invention. Sans clé, le découpage local reste fonctionnel.
+- Le partage par QR code diffuse l'URL installable : en l'absence de `app.public_url`, un avertissement signale un lien utilisable uniquement sur le réseau local. Aucune donnée de tournée n'est incluse dans le QR code.
+- L'installation PWA nécessite HTTPS (sauf `localhost` en dev). Le score de performance mobile n'a pas pu être mesuré avec Lighthouse dans cet environnement : seul le budget de transfert (≈ 378 Ko hors tuiles, sous 500 Ko) et les temps de chargement ont été relevés.
+
+## Idées pour la V1 (non implémentées)
+
+- Comptes et synchronisation serveur des tournées, avec base de données et authentification, pour retrouver une tournée sur un autre téléphone.
+- Fournisseur de routage dédié ou autohébergé avec créneaux et trafic en temps réel.
+- Gestion de flotte, suivi de véhicules et affectation de tournées à plusieurs livreurs (hors périmètre de la politique Nominatim actuelle).
+- Historique des tournées, modèles réutilisables et export PDF/CSV.
+- Traduction et second pays, avec géocodage et fuseaux horaires adaptés.
+
 ## En attente (client ou utilisateur)
 
 - Restreindre la clé CARTO au domaine de production dans l'espace CARTO (jamais affichée dans le code) ; sans clé, fond OSM de repli vérifié.
 - Renseigner `app.public_url` en production pour que le QR code donne une URL HTTPS installable.
-- Feu vert pour la Phase 8 (finitions) après le commit `Phase 7 bis`.
+- Renseigner un User-Agent Nominatim avec une adresse de contact réelle et remplacer l'instance OSRM publique pour un usage soutenu.
+- Recette client sur téléphone réel (Android et iOS) puis mise en ligne ; aucun push ni remote Git n'a été créé.

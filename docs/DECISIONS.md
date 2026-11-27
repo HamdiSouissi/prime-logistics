@@ -121,7 +121,7 @@ Statut : accepté (2026-11-27)
 
 **Conséquences.** `tests/PwaTest.php` (17 assertions), `Page.getInstallabilityErrors` vide, Lighthouse sans erreur de manifest, Cache Storage sans aucune entrée `/api/`, tournée consultable hors ligne et actions réseau désactivées. Le service worker n'est pas une dépendance de l'application : sans lui (HTTP non sécurisé), l'application reste utilisable en ligne.
 
-## ADR-008 : Marque officielle, service worker `prime-v2` et QR local
+## ADR-008 : Marque officielle, service worker `prime-v3` et QR local
 
 Statut : accepté (2026-11-27)
 
@@ -136,6 +136,25 @@ Statut : accepté (2026-11-27)
 | Emballer une bibliothèque QR complète | API riche | Plusieurs fichiers et poids inutile |
 | `qrcode-generator` de Kazuhiko Arase (MIT), un seul fichier, rendu SVG sur le téléphone | Local, léger, licence claire | API minimale, rendu à cadrer manuellement |
 
-**Décision.** Le service worker passe en `prime-v2` avec un nouveau précache : les six SVG officiels, les PNG 16/32/180/192/512, le chargeur, `phase7bis.css`, les modules `loader`, `refresh`, `share`, `install`, `motion`, `action-sheet` et la bibliothèque QR locale ; `/api` reste exclu, la mise à jour reste proposée sans rechargement forcé. Le rouge `#E5202E` est réservé au logo, l’orange `#FF4F00` aux actions. Le partage utilise `qrcode-generator` (fichier unique + licence MIT fournie), avec `app.public_url` vide en dev et avertissement « Lien local : ne fonctionne que sur ce réseau ». Le lien contient `?src=qr` et ouvre le guide d’installation ; le bandeau est reporter à 3 jours avec « Plus tard » et retiré définitivement en mode standalone, sans notifications push.
+**Décision.** Le service worker passe en `prime-v3` avec un nouveau précache : les quatre SVG officiels, les PNG 16/32/180/192/512, le chargeur, `phase7bis.css`, les modules `loader`, `refresh`, `share`, `install`, `motion`, `action-sheet`, `dialog`, `focus-trap` et `offline.html` ; la démo et la bibliothèque QR ne sont plus précachées, `/api` reste exclu, la mise à jour reste proposée sans rechargement forcé. Le rouge `#FC1723` est réservé au logo, l'orange `#FF4F00` aux actions ; le logo complet intègre « Logistics » et remplace les anciens lockups supprimés. Le partage utilise `qrcode-generator` (fichier unique + licence MIT fournie), chargé à la demande, avec `app.public_url` vide en dev et avertissement « Lien local : ne fonctionne que sur ce réseau ». Le lien contient `?src=qr` et ouvre le guide d'installation ; le bandeau est reporté à 3 jours avec « Plus tard » et retiré définitivement en mode standalone, sans notifications push.
 
-**Conséquences.** 23 assertions PWA, 85 assertions au total, Lighthouse 100/100/100, loader ≥ 2 s mesuré, CARTO et repli OSM vérifiés, toasts d’actualisation constatés. Le QR code ne transmet aucune donnée de tournée et ne dépend d’aucun service tiers. Le rafraîchissement conserve `localStorage` ; l’effacement total demande une seconde confirmation, vide `localStorage`, Cache Storage et le service worker.
+**Conséquences.** 25 assertions PWA, 87 assertions au total, Lighthouse 100/100/100, loader ≥ 2 s mesuré, CARTO et repli OSM vérifiés, toasts d’actualisation constatés. Le QR code ne transmet aucune donnée de tournée et ne dépend d’aucun service tiers. Le rafraîchissement conserve `localStorage` ; l’effacement total demande une seconde confirmation, vide `localStorage`, Cache Storage et le service worker.
+
+## ADR-009 : Finitions, chargeur noir et préparation à la production
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** L'utilisateur a validé la Phase 7 bis puis demandé un nouveau logo (mot « Logistics » intégré), un rouge `#FC1723`, un chargeur noir sans duplication du mot, puis la Phase 8 : relecture de code, accessibilité, robustesse, budget de première visite et configuration de production. Les téléphones installés doivent récupérer la nouvelle marque.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Conserver `prime-v2` et le logo existant | Aucun changement de version | Anciens SVG et ancien rouge restent visibles sur les appareils installés |
+| Garder la bibliothèque QR dans le HTML initial | Code plus simple | ~55 Ko transférés à chaque première visite pour une feuille rarement ouverte |
+| Laisser chaque dialogue gérer son propre clavier | Aucun module partagé | Piège de focus et restitution du focus dupliqués, comportements divergents |
+| Serveur Apache sans `.htaccess` de production | Configuration minimale | HTTPS, en-têtes et cache laissés à l'appréciation de l'hébergeur |
+
+**Décision.** Nouveaux `prime-logo.svg` / `prime-logo-white.svg`, suppression des lockups et de toutes leurs références, rouge `#FC1723` dans les icônes et tokens, PNG régénérés. Le chargeur passe en fond `#0A0A0A` avec `theme-color` noir puis blanc, logo blanc 260 px, ligne de même largeur, camionnette maintenue dans les bords, pourcentage fixe centré, crédit bas et respect de `prefers-reduced-motion`. Le service worker passe en `prime-v3`, le QR est chargé à la demande, `focus-trap.js` est partagé par les deux dialogues, et `public/.htaccess` durcit la production. L'effacement « Tout effacer » utilise désormais l'environnement courant, y compris en `prod`.
+
+**Conséquences.** 87 assertions PHP vertes, 0 erreur de lint, Lighthouse 100/100/100 (accessibilité, bonnes pratiques, SEO), première visite ≈ 378 Ko hors tuiles, 0 erreur console, dialogues navigables au clavier avec Échap et focus restitué. Le score de performance Lighthouse n'est pas mesurable avec les outils disponibles ici ; le budget de transfert et les timings sont documentés à la place.

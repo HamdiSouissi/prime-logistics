@@ -184,6 +184,14 @@
   font-size: var(--text-small);
 }
 
+.action-sheet__logo {
+  display: block;
+  width: 180px;
+  max-width: 70vw;
+  height: auto;
+  margin: 0 auto;
+}
+
 .action-sheet__body {
   display: grid;
   gap: var(--space-3);
@@ -233,6 +241,12 @@
   display: block;
   width: min(220px, 62vw);
   height: auto;
+}
+
+.share-qr__status {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-caption);
 }
 
 .share-qr__fallback {

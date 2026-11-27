@@ -2,6 +2,18 @@ import { el, icon } from './dom.js';
 
 let activeTimer = null;
 
+/** Copie un texte avec un retour utilisateur, quel que soit le navigateur. */
+export async function copyText(value) {
+  try {
+    await navigator.clipboard.writeText(value);
+    showToast('Lien copié');
+    return true;
+  } catch {
+    showToast('Copie du lien impossible');
+    return false;
+  }
+}
+
 /** Affiche un message discret avec une action facultative « Annuler ». */
 export function showToast(message, options = {}) {
   const root = document.getElementById('toast-root');

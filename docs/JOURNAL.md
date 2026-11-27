@@ -168,4 +168,20 @@
 
 **Problèmes rencontrés et solutions :** le chargeur pouvaitTerminer avant l’affichage du premier cadre ; la boucle `requestAnimationFrame` et la capture CDP immédiate ont permis de mesurer la progression réelle ; la licence MIT n’existe pas au chemin CDN du paquet ; elle a été récupérée depuis le dépôt officiel ; l’émulation de média du navigateur intégré n’accepte pas les identifiants CDP longs ; l’outil `browse.emulate` dédié a servi au contrôle reduced motion.
 
-**Reste à faire :** Phase 8 (finitions) après feu vert client ; commit `Phase 7 bis` créé, sans push ni remote.
+**Reste à faire :** Phase 8 (finitions) après feu vert client ; marque remplacée depuis par la Phase 8, voir section suivante.
+
+## Phase 8 — Finitions et préparation mise en ligne (2026-11-27)
+
+**Objectif :** remplacer la marque par les logos validés, adopter le rouge `#FC1723`, refaire le chargeur en noir, puis finaliser accessibilité, robustesse, performance, configuration de production et documentation avant livraison.
+
+**Réalisé :** nouveaux `prime-logo.svg` et `prime-logo-white.svg` (mot « Logistics » intégré), anciens lockups supprimés et non référencés, rouge `#FC1723` dans les icônes SVG, les tokens et le générateur GD, six PNG régénérés ; chargeur noir `#0A0A0A` avec logo blanc 260 px, ligne alignée, camionnette dans les bords, pourcentage fixe tabulaire, crédit `#8A8A8A`, `theme-color` noir puis blanc, fondu de sortie et `prefers-reduced-motion` ; manifest au fond noir, logo complet dans guide, partage et `offline.html`, service worker `prime-v3`. Relecture du code : ancienne icône supprimée, commentaires périmés corrigés, effacement en production réparé, démo retirée du précache, `focus-trap.js` ajouté au précache, duplication de la copie de lien et de l'attente supprimée. Accessibilité : piège de focus et restitution sur les feuilles et confirmations, Échap, `:focus-visible`, toasts `aria-live`. Performance : QR chargé à la demande, première visite ≈ 378 Ko hors tuiles. Production : `.htaccess` (HTTPS, en-têtes, cache long, `/api` en `no-store`), modèle de config commenté, README avec prérequis, déploiement et checklist.
+
+**Fichiers créés :** `public/.htaccess`, `public/assets/js/ui/focus-trap.js`.
+
+**Fichiers modifiés :** marque et icônes, `public/index.php`, `public/assets/css/{loader,phase7bis,tokens}.css`, `public/assets/js/{loader,pwa,share,install,storage}.js`, `public/assets/js/screens/{add,tour}.js`, `public/assets/js/ui/{action-sheet,dialog,toast}.js`, `public/manifest.json`, `public/offline.html`, `public/sw.js`, `scripts/generate-icons.php`, `public/api/index.php`, `src/Http/Router.php`, `src/Security/Validator.php`, `config/config.example.php`, `tests/PwaTest.php`, `README.md` et tous les `docs/*.md`.
+
+**Tests :** 87 assertions PHP vertes (PWA 25, Adresse 25, IA 18, TSP 19), 0 erreur de lint PHP/JS ; Lighthouse accessibilité / bonnes pratiques / SEO à 100 sans échec ; géométrie du chargeur mesurée dans le navigateur (rail 260 px, logo 260 px, véhicule toujours dans les bords, animation 1–2 px), reduced motion vérifié (animation nulle, ligne et pourcentage actifs), piège de focus et Échap vérifiés, QR différé vérifié (absent au chargement, présent après ouverture de la feuille), logo présent dans guide, partage et hors ligne, thème noir puis blanc, 0 erreur console.
+
+**Problèmes rencontrés et solutions :** la translation initiale du véhicule le faisait déborder à gauche du rail → course calculée en `left: calc((100% - 32px) * progression / 100)` sans `transform` ; le test PWA attendait encore la balise QR dans le HTML → assertion mise à jour pour le chargement différé ; l'outil d'émulation de média n'accepte que des identifiants de tab courts → onglet dédié `reduce-check` utilisé ; l'effacement depuis l'écran tournée ciblait la clé `dev` en production → environnement transmis explicitement.
+
+**Reste à faire :** commit `Phase 8`, recette client sur téléphone réel et mise en ligne ; aucun push ni remote Git.

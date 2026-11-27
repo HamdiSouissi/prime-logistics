@@ -150,14 +150,14 @@ index.php → manifest.json + icônes versionnées
                            └─ QR local (`qrcode-generator`) → `?src=qr` → guide d'installation
 
 index.php (avant modules)
-  └─ #app-loader → lockup 220 px, barre 2 px A→B, camionnette, pourcentage, 2 s min → fondu/zoom 300 ms
-       └─ loader.js → tâches fonts/map/state/worker, progression réelle plafonnée au temps écoulé
+  └─ #app-loader → fond #0A0A0A, logo blanc 260 px, rail aligné, camionnette dans les bords, pourcentage fixe, 2 s min → fondu 300 ms
+       └─ loader.js → tâches fonts/map/state/worker, progression réelle plafonnée au temps écoulé, theme-color noir puis blanc
 
-sw.js prime-v2
-  ├─ install  → cache `prime-v2-shell` (HTML, CSS, JS, polices, Leaflet, marque, icônes, QR local, offline.html)
+sw.js prime-v3
+  ├─ install  → cache `prime-v3-shell` (HTML, CSS, JS, polices, Leaflet, marque, icônes, offline.html)
   ├─ activate → suppression des anciens caches `prime-*`, `clients.claim()`
   ├─ /api/*   → `fetch(request)` direct, jamais de cache
-  ├─ tuiles   → réseau d'abord, cache `prime-v2-tiles` plafonné à 200
+  ├─ tuiles   → réseau d'abord, cache `prime-v3-tiles` plafonné à 200
   └─ navigation → réseau d'abord, secours coquille puis offline.html
 ```
 
@@ -165,6 +165,6 @@ sw.js prime-v2
 
 ## Points d'extension prévus
 
-- Phase 8 : finitions (messages d'erreur, relecture finale, recette client).
+- Recette client sur téléphone réel et mise en ligne (Phase 8 prête, configuration de production à renseigner).
 - Montée en charge : remplacer OSRM public par une instance dédiée via `osrm.base_url`, sans toucher au solveur.
 - Remplacer le résumé IA par un modèle local embarqué sans changer le contrat `summary`.

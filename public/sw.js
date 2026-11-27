@@ -1,10 +1,10 @@
-/* Service worker prime-v2 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v3 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
    Le contenu de la coquille est renouvelé à chaque modification du script ;
    les mises à jour restent toujours proposées avant activation. */
 'use strict';
 
-const VERSION = 'prime-v2';
+const VERSION = 'prime-v3';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -32,8 +32,6 @@ const SHELL_ASSETS = [
   '/assets/brand/prime-icon-maskable.svg',
   '/assets/brand/prime-logo.svg',
   '/assets/brand/prime-logo-white.svg',
-  '/assets/brand/prime-logistics-lockup.svg',
-  '/assets/brand/prime-logistics-lockup-white.svg',
   '/assets/icons/icon-192.png',
   '/assets/icons/icon-512.png',
   '/assets/icons/icon-maskable-512.png',
@@ -51,7 +49,6 @@ const SHELL_ASSETS = [
   '/assets/js/refresh.js',
   '/assets/js/share.js',
   '/assets/js/state.js',
-  '/assets/js/state-demo.js',
   '/assets/js/storage.js',
   '/assets/js/tour-model.js',
   '/assets/js/screens/add.js',
@@ -60,6 +57,7 @@ const SHELL_ASSETS = [
   '/assets/js/ui/action-sheet.js',
   '/assets/js/ui/dialog.js',
   '/assets/js/ui/dom.js',
+  '/assets/js/ui/focus-trap.js',
   '/assets/js/ui/format.js',
   '/assets/js/ui/motion.js',
   '/assets/js/ui/sheet.js',

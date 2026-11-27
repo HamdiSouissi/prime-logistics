@@ -157,7 +157,7 @@ export function renderTour(root, state) {
           confirmLabel: 'Tout effacer',
         });
         if (!confirmed) return;
-        clearLocalState();
+        clearLocalState(document.body.dataset.env === 'prod' ? 'prod' : 'dev');
         setState({ screen: SCREENS.HOME, depot: null, stops: [], tour: null });
       },
     },

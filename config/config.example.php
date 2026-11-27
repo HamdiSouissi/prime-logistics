@@ -4,11 +4,19 @@ declare(strict_types=1);
 /**
  * Modèle de configuration, sans secret.
  * Copier vers config/config.php puis renseigner les clés côté serveur uniquement.
+ *
+ * PRODUCTION :
+ *  - 'env' => 'prod' et display_errors = Off dans le php.ini (les erreurs vont dans storage/logs/).
+ *  - 'allowed_origins' => ['https://votre-domaine.example'] (origine exacte, sans slash final).
+ *  - 'allow_test_tunnels' => false et 'public_url' => 'https://votre-domaine.example' (QR code).
+ *  - Restreindre la clé CARTO au domaine dans l'espace CARTO ; laisser vide pour le fond OSM.
+ *  - Renseigner un User-Agent Nominatim avec une adresse de contact réelle et surveillance.
  */
 return [
     'app' => [
         'env'             => 'dev',            // 'prod' en production
-        // En dev, la téléphone utilise l'IP Wi-Fi de la machine ; adapter si le réseau change.
+        // En dev, le téléphone utilise l'IP Wi-Fi de la machine ; adapter si le réseau change.
+        // En production, une seule origine HTTPS, exacte.
         'allowed_origins' => [
             'http://prime-logistics.test',
             'http://localhost:8000',
@@ -21,11 +29,13 @@ return [
         'allow_test_tunnels' => true,
         'max_stops'       => 25,
         // URL publique utilisée par le QR code ; vide en dev, on prend l'origine courante.
+        // Production : l'URL HTTPS installable, sans slash final.
         'public_url'      => '',
         'timezone'        => 'Europe/Paris',
     ],
     'nominatim' => [
         'base_url'   => 'https://nominatim.openstreetmap.org',
+        // Remplacer par une adresse de contact réelle : condition d'utilisation de Nominatim.
         'user_agent' => 'PrimeLogistics/0.1 (contact@exemple.com)',
         'language'   => 'fr',                  // accept-language
         'countrycodes' => 'fr,it',             // liste blanche de pays
