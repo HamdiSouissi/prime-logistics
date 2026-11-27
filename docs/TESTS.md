@@ -343,3 +343,24 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 | Suites PHP | Unitaire | OK | 29 assertions PWA, 0 échec ; lint JS sans erreur |
 
 **Bugs ouverts :** 0.
+
+## Recette n°1 — point 3 : micro-animations (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Haptique | Unitaire | OK | `navigator.vibrate?.(10)` protégé par `try`, branché sur Planifier / Ajouter / Supprimer / Actualiser |
+| Actualiser | Navigateur | OK | Classe `icon-button--refreshing`, `icon-spin-720` 0,6 s, fond `rgb(252, 23, 35)` et icône blanche après transition, feuille ouverte à la fin |
+| Partager | Navigateur | OK | Classe `icon-button--sharing`, `icon-share-bounce` 0,42 s, fond noir et icône blanche, feuille avec QR ouverte ensuite |
+| Recentrer | Navigateur | OK | Classe `icon-button--recentering`, `icon-recenter-pulse` 0,42 s, `fitBounds` avec `duration: 0.6` |
+| Boutons et ripple | Navigateur | OK | `scale(.96)` au appui, transition `transform 0.22 s`, ripple `30px / 20px` puis classe retirée après 450 ms |
+| Ajouter et Supprimer | Unitaire | OK | Rotation du `+` à 90°, croix pivotée 180 ms avant `animateRemoval` |
+| Planifier | Unitaire | OK | `is-planning` pendant l'appui, `is-loading` sans changement de largeur (bouton pleine largeur) |
+| Champs | Navigateur | OK | Focus : bordure `rgb(255, 79, 0)`, libellé `rgb(10, 10, 10)` et `translateY(1px)` |
+| Rechercher | Unitaire | OK | `.add-action .btn--secondary` passe de 0,45 à 1 en fondu dès 3 caractères |
+| Erreur | Navigateur | OK | `field-shake` 0,3 s, bordure `rgb(194, 49, 43)`, message affiché |
+| Succès | Navigateur | OK | `check-draw` sur le tracé et `success-line` vert `rgb(18, 128, 92)` |
+| Onglets | Navigateur | OK | Indicateur `--tab-index` 0 puis 1, translation 174,5 px en 0,24 s |
+| Mouvement réduit | Navigateur | OK | Transitions sans `transform`, animations `none`, pas de ripple, indicateur masqué, erreur sans oscillation, seules des opacités `fade-only` |
+| Suites et console | Unitaire / Navigateur | OK | 99 assertions PHP au total (37 PWA), 0 erreur de lint PHP et JS, 0 erreur console |
+
+**Bugs ouverts :** 0.

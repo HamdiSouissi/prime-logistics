@@ -273,9 +273,11 @@ function singleTab(state) {
     const body = input.closest('.add-sheet__body');
     body?.querySelectorAll('.add-section, .field-error, .add-confirm').forEach((node) => node.remove());
     input.classList.remove('field--error');
+    body?.querySelector('.add-action .btn--secondary')
+      ?.classList.toggle('is-ready', event.target.value.trim().length >= 3);
   });
 
-  const content = el('div', {}, [
+  const content = el('div', { className: 'field-group' }, [
     el('label', { className: 'field-label', attrs: { for: 'address-input' }, text: 'Adresse à rechercher' }),
     input,
     el('p', { className: 'field-hint', attrs: { id: 'address-hint' }, text: 'Ajoutez le code postal ou la ville pour affiner.' }),
@@ -284,7 +286,7 @@ function singleTab(state) {
   const searching = state.singleStatus === 'loading';
   const searchButton = el('button', {
     type: 'button',
-    className: `btn btn--secondary btn--block${searching ? ' is-loading' : ''}`,
+    className: `btn btn--secondary btn--block${searching ? ' is-loading' : ''}${state.singleQuery.trim().length >= 3 ? ' is-ready' : ''}`,
     attrs: { disabled: searching || state.offline },
     on: { click: () => search(currentState) },
   }, [icon('search', 16), document.createTextNode(searching ? 'Recherche en cours…' : 'Rechercher')]);
@@ -351,7 +353,7 @@ function pasteTab(state) {
   textarea.value = state.pastedText;
   textarea.addEventListener('input', (event) => updateQuietly({ pastedText: event.target.value }));
 
-  const content = el('div', {}, [
+  const content = el('div', { className: 'field-group' }, [
     el('label', { className: 'field-label', attrs: { for: 'paste-input' }, text: 'Liste d’adresses' }),
     textarea,
     el('p', {
@@ -478,6 +480,7 @@ export function renderAdd(root, state) {
         on: { click: () => setState({ addTab: 'paste' }) },
       }),
     ]);
+    tabs.style.setProperty('--tab-index', state.addTab === 'single' ? '0' : '1');
     body.append(tabs);
   }
 

@@ -194,3 +194,21 @@ Statut : accepté (2026-11-27)
 **Décision.** L'en-tête insère `prime-logo.svg` dans une pastille blanche de 52 px, avec 8 × 14 px de marges internes et l'ombre existante ; l'image mesure 38 px de haut (110 px de large environ) et porte `alt="Prime Logistics"`. Les styles de l'ancienne pastille à pastille noire sont supprimés.
 
 **Conséquences.** 29 assertions PWA vertes, 0 erreur console, image chargée, aucun texte parasite, trois boutons de 44 px centrés sur la pastille en 393 × 852.
+
+## ADR-012 : Micro-animations centralisées et mouvement réduit (recette n°1)
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** Le client demande un retour visuel immédiat sur douze interactions, entre 150 et 600 ms, en n'animant que `transform`, `opacity` ou la couleur de fond, avec un comportement spécifique sous `prefers-reduced-motion` et une vibration de 10 ms sur quatre actions seulement.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Une animation par écran, au fil du code | Correction rapide | Règles divergentes, mouvement réduit impossible à garantir |
+| Helpers partagés dans `motion.js` + classes CSS dédiées | Durées et garde-fous centralisés, testable | Léger fichier supplémentaire déjà précaché |
+| Bibliothèque d'animation externe | Effets nombreux | Dépendance inutile, budget et V0 native écartés |
+
+**Décision.** `motion.js` expose le haptique tolérant, le retour d'appui et le ripple ; les écrans ajoutent des classes courtes pilotées par CSS. Les animations ne touchent que `transform`, `opacity` et couleurs ; le recentrage utilise `fitBounds` avec `duration: 0.6`. Sous `prefers-reduced-motion`, les transitions perdent `transform`, les animations sont remplacées par de simples fondus d'opacité ou désactivées, l'indicateur d'onglets et le ripple disparaissent.
+
+**Conséquences.** 99 assertions PHP vertes (37 PWA), 0 erreur de lint et 0 erreur console, durées comprises entre 150 et 600 ms, affichage conforme en 393 × 852 et aucun déplacement sous mouvement réduit.

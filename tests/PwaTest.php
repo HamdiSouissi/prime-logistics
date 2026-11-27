@@ -173,6 +173,73 @@ foreach (['components.css' => '.sheet', 'screens.css' => '.add-sheet', 'phase7bi
 }
 $check('panneaux pleine largeur sans centrage', $panelsFullWidth);
 
+// 2 ter. Retours visuels immédiats, haptique et mouvement réduit.
+$motionJs = (string) file_get_contents($root . '/public/assets/js/ui/motion.js');
+$homeJs = (string) file_get_contents($root . '/public/assets/js/screens/home.js');
+$addJs = (string) file_get_contents($root . '/public/assets/js/screens/add.js');
+$mapJs = (string) file_get_contents($root . '/public/assets/js/map.js');
+$phaseCss = (string) file_get_contents($root . '/public/assets/css/phase7bis.css');
+
+$check(
+    'retour haptique 10 ms tolérant l’absence d’API',
+    str_contains($motionJs, 'navigator.vibrate?.(10)')
+        && str_contains($motionJs, 'installButtonFeedback()')
+        && str_contains($appJs, 'installButtonFeedback()')
+);
+$check(
+    'vibration sur planifier, ajouter, supprimer et actualiser',
+    str_contains($motionJs, '/planifier|ajouter|supprimer|actualiser/i')
+);
+$check(
+    'animations des boutons de l’en-tête',
+    str_contains($appJs, "'icon-button--refreshing', 600")
+        && str_contains($appJs, "'icon-button--sharing', 420")
+        && str_contains($appJs, "'icon-button--recentering', 420")
+        && str_contains($phaseCss, '@keyframes icon-spin-720')
+        && str_contains($phaseCss, '@keyframes icon-share-bounce')
+        && str_contains($phaseCss, '@keyframes icon-recenter-pulse')
+);
+$check(
+    'appui à 0,96 et ripple sur les boutons principaux',
+    preg_match('/\.btn:active:not\(:disabled\)\s*\{[^}]*scale\(\.96\)/s', $componentsCss) === 1
+        && str_contains($componentsCss, '@keyframes ripple')
+        && str_contains($motionJs, 'btn--rippling')
+);
+$check(
+    'rotation du plus, de la croix et étincelle du CTA',
+    str_contains($phaseCss, '@keyframes icon-plus-rotate')
+        && str_contains($phaseCss, '@keyframes icon-cross-rotate')
+        && str_contains($phaseCss, '@keyframes sparkle-spin')
+        && str_contains($homeJs, 'btn--plus-spinning')
+        && str_contains($homeJs, 'row-button--removing')
+        && str_contains($homeJs, 'is-planning')
+);
+$check(
+    'champs, onglets, erreur et succès animés',
+    str_contains($componentsCss, '.field-group:focus-within .field-label')
+        && str_contains($componentsCss, 'transform: translateY(1px)')
+        && preg_match('/\.field:focus,\s*\.textarea:focus\s*\{[^}]*border-color:\s*var\(--color-accent\)/s', $componentsCss) === 1
+        && str_contains($addJs, '--tab-index')
+        && str_contains($componentsCss, 'var(--tab-index')
+        && str_contains($phaseCss, '@keyframes field-shake')
+        && str_contains($componentsCss, 'animation: field-shake 300ms')
+        && str_contains($phaseCss, '@keyframes success-line')
+);
+$reducedStart = strpos($phaseCss, '@media (prefers-reduced-motion: reduce)');
+$reducedCss = $reducedStart === false ? '' : substr($phaseCss, $reducedStart);
+$check(
+    'mouvement réduit : couleurs conservées, transformations coupées',
+    str_contains($reducedCss, 'transition-property: background-color, border-color, color, opacity, box-shadow')
+        && str_contains($reducedCss, '@keyframes fade-only')
+        && str_contains($reducedCss, 'animation: none !important')
+        && str_contains($reducedCss, '.tabs::before')
+);
+$check(
+    'recentrage avec glissement doux de la carte',
+    str_contains($mapJs, 'duration: smooth ? 0.6 : 0')
+        && str_contains($mapJs, 'prefers-reduced-motion: reduce')
+);
+
 // 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.
 $_SERVER['CONTENT_TYPE'] = 'application/json';
 $_SERVER['HTTP_X_REQUESTED_WITH'] = 'PrimeLogistics';

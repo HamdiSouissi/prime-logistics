@@ -7,8 +7,8 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, s
 ## Avancement
 
 Étape actuelle : recette n°1 — correctifs signalés par le client (en cours, branche `recette-v0`).
-Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v4`, hors ligne, mise à jour proposée), marque Prime Logistics en quatre SVG avec rouge `#FC1723`, chargeur noir 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes, relecture de code, accessibilité des dialogues, allègement de la première visite, configuration de production et `.htaccess`. Recette n°1 : centrage des panneaux corrigé sans `translateX(-50 %)`.
-Prochaine action : point 3 de la recette (micro-animations et retour haptique), puis compte rendu final ; aucun push ni remote.
+Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v4`, hors ligne, mise à jour proposée), marque Prime Logistics en quatre SVG avec rouge `#FC1723`, chargeur noir 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes, relecture de code, accessibilité des dialogues, allègement de la première visite, configuration de production et `.htaccess`. Recette n°1 : centrage des panneaux corrigé sans `translateX(-50 %)`, logo complet dans l'en-tête, micro-animations et retour haptique avec respect de `prefers-reduced-motion`.
+Prochaine action : vérification finale complète (lints, suites, Lighthouse, console) puis compte rendu final ; aucun push ni remote.
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 
@@ -45,6 +45,7 @@ Prochaine action : point 3 de la recette (micro-animations et retour haptique), 
 - Phase 8 : production documentée (`config/config.example.php` commenté, `display_errors = Off`, origines exactes, `app.public_url`, User-Agent Nominatim avec contact réel, clé CARTO restreinte au domaine) et `public/.htaccess` (HTTPS, en-têtes, cache long, assets versionnés, `/api` en `no-store`, aucun accès aux dossiers internes).
 - Recette n°1 : panneaux, feuilles, toasts, bandeaux et guide en `left: 0 / right: 0` avec animations verticales ou opacité seulement ; plus aucun `translateX(-50 %)` concurrent ; service worker `prime-v4`. Vérifié à 360, 393 et 430 px, après ouverture, fermeture et glissement.
 - Recette n°1 : en-tête d'accueil réduit au logo complet `prime-logo.svg` dans une pastille blanche de 52 px (logo 38 px, marges 8 × 14 px, ombre conservée), `alt="Prime Logistics"`, sans texte doublé ; les trois boutons restent centrés sur la pastille.
+- Recette n°1 : micro-animations centralisées dans `motion.js` (haptique 10 ms tolérant, ripple, classes d'appui), retours sur Actualiser (720° / 600 ms, fond rouge, feuille à la fin), Partager (rebond 4 px, fond noir), Recentrer (pulsation + glissement de carte), boutons (appui 0,96), `+` et croix (rotation 90°), Planifier (étincelle puis chargement), champs (bordure orange et libellé décalé), Rechercher (fondu), erreur (3 oscillations / 300 ms, bordure `#C2312B`), succès (coche + ligne) et onglets (indicateur glissant). `prefers-reduced-motion` ne garde que couleurs et opacités.
 - Phase 7 : `app.allow_test_tunnels` n'autorise en dev que `https://*.trycloudflare.com` ; Android peut utiliser `chrome://flags/#unsafely-treat-insecure-origin-as-secure` avec `http://192.168.0.33:8000`. Outils de test uniquement, jamais dépendance de l'appli.
 
 ## Conventions du projet
@@ -75,7 +76,7 @@ Prochaine action : point 3 de la recette (micro-animations et retour haptique), 
 - `tests/TspSolverTest.php` — cas limites, matrice nulle, mesures temps/mémoire et écart qualité.
 - `tests/AiServiceTest.php` — 18 assertions : confidentialité, secours Groq/Gemini/local, anti-invention, résumé.
 - `tests/AddressRecognitionTest.php` — 25 assertions : arrondissements, secours, filtre de noms, garde anti-invention.
-- `tests/PwaTest.php` — 29 assertions : manifest, icônes, marque, chargeur noir, logo d'en-tête, modules précachés, QR différé, service worker `prime-v4`, absence de centrage par `transform`, panneaux pleine largeur, origines tunnel.
+- `tests/PwaTest.php` — 37 assertions : manifest, icônes, marque, chargeur noir, logo d'en-tête, modules précachés, QR différé, service worker `prime-v4`, absence de centrage par `transform`, panneaux pleine largeur, haptique, animations, mouvement réduit, origines tunnel.
 - `public/assets/js/tour-model.js` — adaptation du contrat API au modèle de l'écran de tournée.
 - `public/assets/js/screens/tour.js` — résumé, étapes, formats français, confirmation et états.
 - `public/index.php` — coquille des trois écrans, chargeur immédiat, marque, apple-touch-icon, manifest, `data-public-url`, config du fond de carte injectée par `data-*`, démo conditionnelle.

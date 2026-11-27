@@ -2,7 +2,9 @@ import { clear, el, icon } from '../ui/dom.js';
 import { sheetHandle, attachSheetDrag } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
-import { animateRemoval, markCascade } from '../ui/motion.js';
+import {
+  animateRemoval, markCascade, playIconFeedback, prefersReducedMotion, wait,
+} from '../ui/motion.js';
 import { buildInstallBanner } from '../install.js';
 import { apiRequest } from '../api.js';
 import { toTourModel } from '../tour-model.js';
@@ -59,7 +61,12 @@ async function planTour() {
   }
 }
 
-async function deleteStop(stop, index, rowNode) {
+async function deleteStop(stop, index, rowNode, removeButton) {
+  // La croix pivote d'abord, puis la ligne glisse et disparaît.
+  if (!prefersReducedMotion()) {
+    removeButton?.classList.add('row-button--removing');
+    await wait(180);
+  }
   await animateRemoval(rowNode);
   setState({
     stops: currentState.stops.filter((item) => item.id !== stop.id),
@@ -129,7 +136,12 @@ function stopList(state) {
         className: 'row-button row-button--danger',
         attrs: { 'aria-label': `Supprimer ${stop.label}` },
         on: {
-          click: (event) => deleteStop(stop, index, event.currentTarget.closest('.stop-row-wrap')),
+          click: (event) => deleteStop(
+            stop,
+            index,
+            event.currentTarget.closest('.stop-row-wrap'),
+            event.currentTarget,
+          ),
         },
       }, [icon('cross', 18)]);
 
@@ -181,7 +193,12 @@ export function renderHome(root, state) {
     const addButton = el('button', {
       type: 'button',
       className: 'btn btn--secondary',
-      on: { click: () => openAdd('addresses') },
+      on: {
+        click: (event) => {
+          playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
+          openAdd('addresses');
+        },
+      },
     }, [icon('plus', 16), document.createTextNode('Ajouter')]);
 
     content.append(el('div', { className: 'section-title' }, [
@@ -235,11 +252,16 @@ export function renderHome(root, state) {
 
   const planButton = el('button', {
     type: 'button',
-    className: 'btn btn--primary btn--plan',
+    className: `btn btn--primary btn--plan${state.loading === 'optimize' ? ' is-loading' : ''}`,
     attrs: {
       disabled: !state.depot || state.stops.length === 0 || state.offline || Boolean(state.loading),
     },
-    on: { click: () => planTour() },
+    on: {
+      pointerdown: (event) => event.currentTarget.classList.add('is-planning'),
+      pointerup: (event) => event.currentTarget.classList.remove('is-planning'),
+      pointercancel: (event) => event.currentTarget.classList.remove('is-planning'),
+      click: () => planTour(),
+    },
   }, [
     document.createTextNode(state.loading ? 'Calcul en cours…' : 'Planifier ma tournée'),
     el('span', { className: 'cta-sparkle' }, [icon('sparkle', 14)]),

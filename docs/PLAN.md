@@ -14,6 +14,7 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 - [x] **Phase 8 — Finitions** : nouveaux logos et rouge `#FC1723`, chargeur noir, `prime-v3`, relecture du code, accessibilité des dialogues, budget < 500 Ko, configuration et `.htaccess` de production, README final.
 - [x] **Recette n°1 — point 1** : panneaux pleins largeur sans centrage par `transform`, animations verticales seulement, `prime-v4`, contrôle des 360 / 393 / 430 px.
 - [x] **Recette n°1 — point 2** : logo complet dans la pastille d'accueil (52 px, logo 38 px, marges 8 × 14 px), sans texte doublé, boutons centrés.
+- [x] **Recette n°1 — point 3** : micro-animations de toutes les interactions, haptique facultatif, mouvement réduit sans transformation.
 
 ## Détail des tests par phase
 
@@ -30,3 +31,4 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 | 8 | 87 assertions PHP vertes, 0 erreur de lint, Lighthouse 100/100/100, piège de focus et Échap vérifiés, QR différé, chargeur noir géométriquement aligné, reduced motion, budget ≈ 378 Ko hors tuiles, `.htaccess` et config prod documentés ; commit `Phase 8`. |
 | Recette 1.1 | 89 assertions PHP vertes, 0 erreur de lint, panneaux à `left: 0` et pleine largeur à 360 / 393 / 430 px après ouverture, fermeture et glissement, `scrollWidth = innerWidth`, 0 erreur console, `prime-v4`. |
 | Recette 1.2 | 91 assertions PHP vertes, logo chargé et sans texte doublé, pastille 52 px / logo 38 px, trois boutons centrés en 393 × 852, 0 erreur console. |
+| Recette 1.3 | 99 assertions PHP vertes, animations et couleurs vérifiées au navigateur, mouvement réduit sans transformation, 0 erreur console. |

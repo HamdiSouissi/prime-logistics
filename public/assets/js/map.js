@@ -164,7 +164,14 @@ export function renderMap(state) {
   }
 }
 
-/** Recentrage manuel demandé par le bouton flottant. */
+/** Recentrage manuel demandé par le bouton flottant, avec un glissement doux. */
 export function fitCurrentBounds() {
-  if (lastBounds && map) map.fitBounds(lastBounds, { ...mapInsets(), maxZoom: 15 });
+  if (!lastBounds || !map) return;
+  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  map.fitBounds(lastBounds, {
+    ...mapInsets(),
+    maxZoom: 15,
+    animate: smooth,
+    duration: smooth ? 0.6 : 0,
+  });
 }

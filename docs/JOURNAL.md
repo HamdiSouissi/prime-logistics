@@ -211,3 +211,15 @@
 **Tests :** 29 assertions PWA vertes (2 nouvelles : logo complet sans texte doublé, dimensions de la pastille), lint JS sans erreur ; contrôle navigateur en 393 × 852 : image chargée, `alt` correct, `textContent` vide, pastille 52 px / image 38 px, trois boutons à 44 px centrés à 42 px comme la pastille, `scrollWidth = innerWidth`, 0 erreur console.
 
 **Reste à faire :** point 3 de la recette, puis compte rendu final.
+
+## Recette n°1 — point 3 : micro-animations (2026-11-27, branche `recette-v0`)
+
+**Objectif :** retour visuel immédiat sur toutes les interactions signalées, avec mouvement réduit respecté et vibration facultative sur quatre actions.
+
+**Réalisé :** `motion.js` centralise `haptic()`, `playIconFeedback()` et `installButtonFeedback()` ; `app.js` anime Actualiser (rotation 720° / 600 ms, fond `#FC1723`, icône blanche, feuille à la fin), Partager (rebond 4 px, fond noir, icône blanche) et Recentrer (pulsation + `fitCurrentBounds()` avec `duration: 0.6`, sans `prefers-reduced-motion`) ; `map.js` glisse doucement la carte ; les boutons passent à `scale(.96)` au appui avec ressort et ripple discret sur les primaires ; `home.js` fait pivoter le `+` à 90°, pivote la croix avant le glissement de la ligne et garde l'étincelle du CTA pendant l'appui puis le chargement sans saut ; `add.js` colore la bordure au focus en 200 ms, décale le libellé de 1 px, active Rechercher en fondu, retient l'index d'onglet pour l'indicateur glissant, secoue l'erreur en 3 oscillations / 300 ms avec bordure `#C2312B` et trace la coche verte avec une ligne glissante.
+
+**Fichiers modifiés :** `public/assets/js/ui/motion.js`, `public/assets/js/app.js`, `public/assets/js/map.js`, `public/assets/js/screens/home.js`, `public/assets/js/screens/add.js`, `public/assets/css/components.css`, `public/assets/css/phase7bis.css`, `tests/PwaTest.php` et les documents de suivi.
+
+**Tests :** 99 assertions PHP vertes (37 PWA, 8 nouvelles sur le point 3), 0 erreur de lint PHP et JS ; navigateur en 393 × 852 : animations `icon-spin-720` / `icon-share-bounce` / `icon-recenter-pulse` avec couleurs conformes après transition, feuilles ouvertes à la fin des animations, ripple actif puis retiré, indicateur d'onglets à 0 puis 1, focus orange `rgb(255, 79, 0)` et libellé décalé de 1 px, erreur `field-shake` 0,3 s en `rgb(194, 49, 43)`, succès `check-draw` + `success-line`, 0 erreur console. Sous `prefers-reduced-motion: reduce` : transitions sans `transform`, animations `none`, pas de ripple, indicateur masqué, erreur sans oscillation, seules des opacités `fade-only` restent actives.
+
+**Reste à faire :** vérification finale complète et compte rendu.

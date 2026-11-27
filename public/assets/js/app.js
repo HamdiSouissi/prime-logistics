@@ -12,6 +12,7 @@ import { markLoaderTask, startLoader } from './loader.js';
 import { openRefreshSheet } from './refresh.js';
 import { openShareSheet } from './share.js';
 import { initInstall, openGuideFromQr } from './install.js';
+import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -26,6 +27,7 @@ const roots = {
 const dataset = document.body.dataset;
 
 startLoader();
+installButtonFeedback();
 
 initMap({
   tilesUrl: dataset.tilesUrl,
@@ -72,14 +74,24 @@ function renderHeader(state) {
       type: 'button',
       className: 'icon-button',
       attrs: { 'aria-label': "Actualiser l'application" },
-      on: { click: openRefreshSheet },
+      on: {
+        click: async (event) => {
+          await playIconFeedback(event.currentTarget, 'icon-button--refreshing', 600);
+          openRefreshSheet();
+        },
+      },
     }, [icon('refresh', 20)]));
 
     actions.append(el('button', {
       type: 'button',
       className: 'icon-button',
       attrs: { 'aria-label': "Partager l'application" },
-      on: { click: openShareSheet },
+      on: {
+        click: async (event) => {
+          await playIconFeedback(event.currentTarget, 'icon-button--sharing', 420);
+          openShareSheet();
+        },
+      },
     }, [icon('share', 20)]));
   }
 
@@ -87,7 +99,12 @@ function renderHeader(state) {
     type: 'button',
     className: 'icon-button',
     attrs: { 'aria-label': 'Recentrer la carte' },
-    on: { click: () => { fitCurrentBounds(); setState({ fitToken: getState().fitToken + 1 }); } },
+    on: {
+      click: (event) => {
+        playIconFeedback(event.currentTarget, 'icon-button--recentering', 420);
+        fitCurrentBounds();
+      },
+    },
   }, [icon('recenter', 20)]));
 
   roots.header.append(actions);
