@@ -153,11 +153,11 @@ index.php (avant modules)
   └─ #app-loader → fond #0A0A0A, logo blanc 260 px, rail aligné, camionnette dans les bords, pourcentage fixe, 2 s min → fondu 300 ms
        └─ loader.js → tâches fonts/map/state/worker, progression réelle plafonnée au temps écoulé, theme-color noir puis blanc
 
-sw.js prime-v3
-  ├─ install  → cache `prime-v3-shell` (HTML, CSS, JS, polices, Leaflet, marque, icônes, offline.html)
+sw.js prime-v4
+  ├─ install  → cache `prime-v4-shell` (HTML, CSS, JS, polices, Leaflet, marque, icônes, offline.html)
   ├─ activate → suppression des anciens caches `prime-*`, `clients.claim()`
   ├─ /api/*   → `fetch(request)` direct, jamais de cache
-  ├─ tuiles   → réseau d'abord, cache `prime-v3-tiles` plafonné à 200
+  ├─ tuiles   → réseau d'abord, cache `prime-v4-tiles` plafonné à 200
   └─ navigation → réseau d'abord, secours coquille puis offline.html
 ```
 

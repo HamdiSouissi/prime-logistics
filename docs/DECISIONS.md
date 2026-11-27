@@ -158,3 +158,57 @@ Statut : accepté (2026-11-27)
 **Décision.** Nouveaux `prime-logo.svg` / `prime-logo-white.svg`, suppression des lockups et de toutes leurs références, rouge `#FC1723` dans les icônes et tokens, PNG régénérés. Le chargeur passe en fond `#0A0A0A` avec `theme-color` noir puis blanc, logo blanc 260 px, ligne de même largeur, camionnette maintenue dans les bords, pourcentage fixe centré, crédit bas et respect de `prefers-reduced-motion`. Le service worker passe en `prime-v3`, le QR est chargé à la demande, `focus-trap.js` est partagé par les deux dialogues, et `public/.htaccess` durcit la production. L'effacement « Tout effacer » utilise désormais l'environnement courant, y compris en `prod`.
 
 **Conséquences.** 87 assertions PHP vertes, 0 erreur de lint, Lighthouse 100/100/100 (accessibilité, bonnes pratiques, SEO), première visite ≈ 378 Ko hors tuiles, 0 erreur console, dialogues navigables au clavier avec Échap et focus restitué. Le score de performance Lighthouse n'est pas mesurable avec les outils disponibles ici ; le budget de transfert et les timings sont documentés à la place.
+
+## ADR-010 : Centrage des panneaux sans `transform` (recette n°1)
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** En 393 × 852, le panneau bas commençait à 50 % de la largeur : `left: 50 %` plus `translateX(-50 %)` était remplacé par le `translateY` des animations, lesquelles écrasaient le centrage. Le même motif existait sur les autres panneaux, toasts et bandeaux.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Ajouter `translateX(-50 %)` à chaque image clé | Correction ponctuelle rapide | Fragile : toute nouvelle animation casse le centrage à nouveau |
+| Laisser le centrage par `transform` et animer un enfant | Préserve le `translateX` | Double enveloppe inutile et comportements divergents selon les panneaux |
+| Supprimer le centrage par `transform` | Géométrie indépendante des animations | Aucun, les panneaux mobiles sont déjà pleine largeur |
+
+**Décision.** Les panneaux utilisent `left: 0 / right: 0 / width: 100 %` ; les éléments étroits utilisent `margin-inline: auto` ; toutes les animations concernées passent en `translateY` ou opacité. Le service worker passe en `prime-v4` pour que les téléphones installés récupèrent le CSS corrigé.
+
+**Conséquences.** 27 assertions PWA vertes, 0 erreur console, mesures conformes à 360, 393 et 430 px après ouverture, fermeture et glissement, sans débordement horizontal.
+
+## ADR-011 : Logo complet dans l'en-tête (recette n°1)
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** Le client a signalé que la pastille « P + Prime Logistics » n'était pas le logo validé. Le logo officiel complet existe déjà en SVG pour le chargeur, le guide et le partage, mais pas dans l'en-tête de l'accueil.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Agrandir l'icône P et conserver le texte séparé | Réutilise les styles existants | Double représentation de la marque et rendu non conforme au logo validé |
+| Insérer le logo complet en `img` | Fidèle à la charte, un seul élément, `alt` accessible | Hauteur à ajuster pour ne pas écraser les boutons |
+| Dessiner le logo en SVG inline | Aucune requête supplémentaire | Duplique un SVG long et complexe dans le DOM |
+
+**Décision.** L'en-tête insère `prime-logo.svg` dans une pastille blanche de 52 px, avec 8 × 14 px de marges internes et l'ombre existante ; l'image mesure 38 px de haut (110 px de large environ) et porte `alt="Prime Logistics"`. Les styles de l'ancienne pastille à pastille noire sont supprimés.
+
+**Conséquences.** 29 assertions PWA vertes, 0 erreur console, image chargée, aucun texte parasite, trois boutons de 44 px centrés sur la pastille en 393 × 852.
+
+## ADR-012 : Micro-animations centralisées et mouvement réduit (recette n°1)
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** Le client demande un retour visuel immédiat sur douze interactions, entre 150 et 600 ms, en n'animant que `transform`, `opacity` ou la couleur de fond, avec un comportement spécifique sous `prefers-reduced-motion` et une vibration de 10 ms sur quatre actions seulement.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Une animation par écran, au fil du code | Correction rapide | Règles divergentes, mouvement réduit impossible à garantir |
+| Helpers partagés dans `motion.js` + classes CSS dédiées | Durées et garde-fous centralisés, testable | Léger fichier supplémentaire déjà précaché |
+| Bibliothèque d'animation externe | Effets nombreux | Dépendance inutile, budget et V0 native écartés |
+
+**Décision.** `motion.js` expose le haptique tolérant, le retour d'appui et le ripple ; les écrans ajoutent des classes courtes pilotées par CSS. Les animations ne touchent que `transform`, `opacity` et couleurs ; le recentrage utilise `fitBounds` avec `duration: 0.6`. Sous `prefers-reduced-motion`, les transitions perdent `transform`, les animations sont remplacées par de simples fondus d'opacité ou désactivées, l'indicateur d'onglets et le ripple disparaissent.
+
+**Conséquences.** 99 assertions PHP vertes (37 PWA), 0 erreur de lint et 0 erreur console, durées comprises entre 150 et 600 ms, affichage conforme en 393 × 852 et aucun déplacement sous mouvement réduit.

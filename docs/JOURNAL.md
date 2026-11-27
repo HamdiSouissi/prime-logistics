@@ -185,3 +185,41 @@
 **Problèmes rencontrés et solutions :** la translation initiale du véhicule le faisait déborder à gauche du rail → course calculée en `left: calc((100% - 32px) * progression / 100)` sans `transform` ; le test PWA attendait encore la balise QR dans le HTML → assertion mise à jour pour le chargement différé ; l'outil d'émulation de média n'accepte que des identifiants de tab courts → onglet dédié `reduce-check` utilisé ; l'effacement depuis l'écran tournée ciblait la clé `dev` en production → environnement transmis explicitement.
 
 **Reste à faire :** commit `Phase 8`, recette client sur téléphone réel et mise en ligne ; aucun push ni remote Git.
+
+## Recette n°1 — point 1 : panneau décalé (2026-11-27, branche `recette-v0`)
+
+**Objectif :** corriger le panneau qui commençait à 50 % de l'écran en 393 × 852 (iPhone 16), le centrage par `translateX(-50 %)` étant écrasé par les animations `transform`, puis vérifier tous les éléments combinant centrage et animation.
+
+**Réalisé :** `.sheet`, `.add-sheet` et `.action-sheet` passent en `left: 0 / right: 0 / width: 100 %` ; `.toast`, `.offline-banner` et `.install-root` sont centrés par `margin-inline: auto` ; les animations `sheet-spring`, `sheet-in`, `action-in`, `toast-in` et `screen-in` n'utilisent plus que `translateY` ou l'opacité, sans `translate(-50 %, …)` ; service worker `prime-v4` pour renouveler le précache sur les téléphones installés.
+
+**Fichiers modifiés :** `public/assets/css/components.css`, `public/assets/css/screens.css`, `public/assets/css/phase7bis.css`, `public/sw.js`, `tests/PwaTest.php` et les documents de suivi.
+
+**Tests :** 27 assertions PWA vertes (2 nouvelles : absence de centrage par `transform`, panneaux pleine largeur), lint PHP sans erreur ; navigateur à 360, 393 et 430 px : panneau d'accueil, panneau d'ajout, feuille d'actions et toast tous à `left: 0` et largeur égale à `innerWidth`, avant et après ouverture, fermeture et glissement, avec `scrollWidth = innerWidth` et 0 erreur console.
+
+**Problème rencontré et solution :** le premier contrôle navigateur lisait l'ancien CSS depuis le cache du service worker `prime-v3` ; purge du cache de test puis rechargement sans cache avant mesure.
+
+**Reste à faire :** points 2 et 3 de la recette, puis compte rendu final.
+
+## Recette n°1 — point 2 : logo de l'accueil (2026-11-27, branche `recette-v0`)
+
+**Objectif :** remplacer la pastille « icône P + texte Prime Logistics » par le logo complet `prime-logo.svg`, sans autre texte, avec les dimensions demandées et les boutons ronds alignés sur le centre.
+
+**Réalisé :** `renderHeader()` insère uniquement une image `prime-logo.svg` avec `alt="Prime Logistics"` ; la pastille mesure 52 px de haut, avec des marges internes de 8 × 14 px et l'ombre existante ; l'image mesure 38 px de haut et 110,48 px de large ; l'ancienne pastille à pastille noire et ses styles morts sont supprimés.
+
+**Fichiers modifiés :** `public/assets/js/app.js`, `public/assets/css/components.css`, `public/assets/css/phase7bis.css`, `tests/PwaTest.php` et les documents de suivi.
+
+**Tests :** 29 assertions PWA vertes (2 nouvelles : logo complet sans texte doublé, dimensions de la pastille), lint JS sans erreur ; contrôle navigateur en 393 × 852 : image chargée, `alt` correct, `textContent` vide, pastille 52 px / image 38 px, trois boutons à 44 px centrés à 42 px comme la pastille, `scrollWidth = innerWidth`, 0 erreur console.
+
+**Reste à faire :** point 3 de la recette, puis compte rendu final.
+
+## Recette n°1 — point 3 : micro-animations (2026-11-27, branche `recette-v0`)
+
+**Objectif :** retour visuel immédiat sur toutes les interactions signalées, avec mouvement réduit respecté et vibration facultative sur quatre actions.
+
+**Réalisé :** `motion.js` centralise `haptic()`, `playIconFeedback()` et `installButtonFeedback()` ; `app.js` anime Actualiser (rotation 720° / 600 ms, fond `#FC1723`, icône blanche, feuille à la fin), Partager (rebond 4 px, fond noir, icône blanche) et Recentrer (pulsation + `fitCurrentBounds()` avec `duration: 0.6`, sans `prefers-reduced-motion`) ; `map.js` glisse doucement la carte ; les boutons passent à `scale(.96)` au appui avec ressort et ripple discret sur les primaires ; `home.js` fait pivoter le `+` à 90°, pivote la croix avant le glissement de la ligne et garde l'étincelle du CTA pendant l'appui puis le chargement sans saut ; `add.js` colore la bordure au focus en 200 ms, décale le libellé de 1 px, active Rechercher en fondu, retient l'index d'onglet pour l'indicateur glissant, secoue l'erreur en 3 oscillations / 300 ms avec bordure `#C2312B` et trace la coche verte avec une ligne glissante.
+
+**Fichiers modifiés :** `public/assets/js/ui/motion.js`, `public/assets/js/app.js`, `public/assets/js/map.js`, `public/assets/js/screens/home.js`, `public/assets/js/screens/add.js`, `public/assets/css/components.css`, `public/assets/css/phase7bis.css`, `tests/PwaTest.php` et les documents de suivi.
+
+**Tests :** 99 assertions PHP vertes (37 PWA, 8 nouvelles sur le point 3), 0 erreur de lint PHP et JS ; navigateur en 393 × 852 : animations `icon-spin-720` / `icon-share-bounce` / `icon-recenter-pulse` avec couleurs conformes après transition, feuilles ouvertes à la fin des animations, ripple actif puis retiré, indicateur d'onglets à 0 puis 1, focus orange `rgb(255, 79, 0)` et libellé décalé de 1 px, erreur `field-shake` 0,3 s en `rgb(194, 49, 43)`, succès `check-draw` + `success-line`, 0 erreur console. Sous `prefers-reduced-motion: reduce` : transitions sans `transform`, animations `none`, pas de ripple, indicateur masqué, erreur sans oscillation, seules des opacités `fade-only` restent actives.
+
+**Reste à faire :** vérification finale complète et compte rendu.

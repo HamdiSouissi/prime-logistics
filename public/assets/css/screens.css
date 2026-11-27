@@ -79,14 +79,14 @@
 
 .add-sheet {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 0;
   z-index: 560;
   display: flex;
   flex-direction: column;
-  width: min(100%, 480px);
+  width: 100%;
   height: calc(100dvh - var(--safe-top) - 56px);
-  transform: translateX(-50%);
   padding: var(--space-4) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--color-surface);
@@ -223,6 +223,6 @@
 }
 
 @keyframes sheet-in {
-  from { transform: translate(-50%, 24px); opacity: 0; }
-  to { transform: translate(-50%, 0); opacity: 1; }
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }

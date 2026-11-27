@@ -1,11 +1,43 @@
 /* Phase 7 bis — marque, mouvements sobres et nouvelles feuilles. */
 
-/* Pastille de marque dans l'en-tête. */
-.logo-mark img {
-  display: block;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
+/* Retour visuel immédiat des boutons ronds de l'en-tête. */
+.icon-button--refreshing {
+  background: var(--color-logo-red);
+  color: var(--color-surface);
+}
+
+.icon-button--refreshing svg {
+  animation: icon-spin-720 600ms ease-in-out;
+}
+
+@keyframes icon-spin-720 {
+  to { transform: rotate(720deg); }
+}
+
+.icon-button--sharing {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.icon-button--sharing svg {
+  animation: icon-share-bounce 420ms var(--ease-out);
+}
+
+@keyframes icon-share-bounce {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-4px); }
+  70% { transform: translateY(0); }
+  85% { transform: translateY(-2px); }
+}
+
+.icon-button--recentering svg {
+  animation: icon-recenter-pulse 420ms var(--ease-spring);
+}
+
+@keyframes icon-recenter-pulse {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(.78); }
+  70% { transform: scale(1.12); }
 }
 
 /* Transitions d'écran et ressort de la feuille du bas. */
@@ -20,8 +52,8 @@
 }
 
 @keyframes screen-in {
-  from { opacity: 0; transform: translateX(10px); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes sheet-spring {
@@ -69,10 +101,6 @@
 }
 
 /* Boutons : retour tactile franc et étincelle discrète sur le CTA. */
-.btn:active:not(:disabled) {
-  transform: scale(.97);
-}
-
 .btn--plan {
   position: relative;
   overflow: hidden;
@@ -87,15 +115,53 @@
     transform var(--duration-fast) var(--ease-out);
 }
 
-.btn--plan:not(:disabled):hover .cta-sparkle,
-.btn--plan:not(:disabled):active .cta-sparkle {
+.btn--plan:not(:disabled):hover .cta-sparkle {
   opacity: 1;
   transform: scale(1);
-  animation: sparkle-pulse 320ms var(--ease-out);
 }
 
-@keyframes sparkle-pulse {
-  50% { transform: scale(1.18) rotate(12deg); }
+.btn--plan:not(:disabled):active .cta-sparkle,
+.btn--plan.is-planning .cta-sparkle {
+  opacity: 1;
+  transform: scale(1);
+  animation: sparkle-spin 320ms linear infinite;
+}
+
+.btn--plan.is-loading .cta-sparkle {
+  opacity: 1;
+  transform: scale(1);
+  animation: none;
+}
+
+@keyframes sparkle-spin {
+  to { transform: scale(1) rotate(360deg); }
+}
+
+.btn--plus-spinning > svg:first-child {
+  animation: icon-plus-rotate 260ms var(--ease-out);
+}
+
+@keyframes icon-plus-rotate {
+  to { transform: rotate(90deg); }
+}
+
+.row-button--removing svg {
+  animation: icon-cross-rotate 180ms var(--ease-out) forwards;
+}
+
+@keyframes icon-cross-rotate {
+  to { transform: rotate(90deg); }
+}
+
+/* Erreur de saisie : trois oscillations courtes, bordure rouge conservée. */
+.field--error {
+  animation: field-shake 300ms ease-in-out;
+}
+
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  16%, 50%, 84% { transform: translateX(4px); }
+  33%, 67% { transform: translateX(-4px); }
 }
 
 /* Squelettes de chargement et coche tracée. */
@@ -125,14 +191,32 @@
   animation: shimmer 1200ms linear infinite;
 }
 
+.status-icon--ok {
+  position: relative;
+}
+
 .status-icon--ok svg path {
   stroke-dasharray: 24;
   stroke-dashoffset: 24;
   animation: check-draw 320ms var(--ease-out) forwards;
 }
 
-@keyframes check-draw {
-  to { stroke-dashoffset: 0; }
+.status-icon--ok::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 4px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-success);
+  transform: scaleX(0);
+  transform-origin: left;
+  animation: success-line 320ms var(--ease-out) 80ms forwards;
+}
+
+@keyframes success-line {
+  to { transform: scaleX(1); }
 }
 
 /* Feuilles d'actions, partage et installation. */
@@ -146,19 +230,19 @@
 
 .action-sheet {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 0;
   z-index: 820;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  width: min(100%, 480px);
+  width: 100%;
   max-height: calc(100dvh - var(--safe-top) - 48px);
   padding: var(--space-3) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--color-surface);
   box-shadow: var(--shadow-float);
-  transform: translateX(-50%);
   animation: action-in 320ms var(--ease-spring) both;
 }
 
@@ -223,8 +307,8 @@
 }
 
 @keyframes action-in {
-  from { opacity: 0; transform: translate(-50%, 26px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .share-qr {
@@ -365,11 +449,6 @@
     transform: none !important;
   }
 
-  .action-sheet {
-    left: 0;
-    width: 100%;
-  }
-
   .route-line--draw,
   .status-icon--ok svg path {
     animation: none !important;
@@ -380,6 +459,49 @@
   .skeleton-row,
   .btn.is-loading {
     animation: none !important;
+  }
+
+  /* Mouvement réduit : seuls les changements de couleur et d'opacité subsistent. */
+  .btn,
+  .icon-button,
+  .tab,
+  .field,
+  .textarea,
+  .field-label,
+  .add-action .btn--secondary,
+  .tabs::before {
+    transition-property: background-color, border-color, color, opacity, box-shadow !important;
+  }
+
+  .btn:active:not(:disabled),
+  .icon-button:active:not(:disabled),
+  .tab:active,
+  .field--error,
+  .notice--error,
+  .btn--plus-spinning > svg:first-child,
+  .row-button--removing svg,
+  .icon-button--refreshing svg,
+  .icon-button--sharing svg,
+  .icon-button--recentering svg {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .btn::after {
+    animation: none !important;
+  }
+
+  .tabs::before {
+    display: none;
+  }
+
+  .tab[aria-selected='true'] {
+    background: var(--color-surface);
+  }
+
+  .status-icon--ok::after {
+    animation: none !important;
+    transform: scaleX(1) !important;
   }
 }
 

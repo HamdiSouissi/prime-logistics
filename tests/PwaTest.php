@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v3', str_contains($sw, "const VERSION = 'prime-v3'"));
+$check('version prime-v4', str_contains($sw, "const VERSION = 'prime-v4'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -91,6 +91,22 @@ $missingBrand = array_values(array_filter(
     static fn (string $file): bool => !is_file($root . '/public/assets/brand/' . $file)
 ));
 $check('quatre fichiers de marque présents', $missingBrand === [], implode(', ', $missingBrand));
+
+$appJs = (string) file_get_contents($root . '/public/assets/js/app.js');
+$componentsCss = (string) file_get_contents($root . '/public/assets/css/components.css');
+$check(
+    'logo complet dans l’en-tête sans texte doublé',
+    str_contains($appJs, "src: 'assets/brand/prime-logo.svg'")
+        && str_contains($appJs, "alt: 'Prime Logistics'")
+        && !str_contains($appJs, 'logo-mark')
+        && !str_contains($appJs, "text: 'Prime Logistics'")
+);
+$check(
+    'pastille du logo aux dimensions demandées',
+    str_contains($componentsCss, '.logo-pill {')
+        && preg_match('/\.logo-pill\s*\{[^}]*height:\s*52px[^}]*padding:\s*8px 14px/s', $componentsCss) === 1
+        && preg_match('/\.logo-pill img\s*\{[^}]*height:\s*38px/s', $componentsCss) === 1
+);
 
 $obsolete = [];
 foreach (['prime-logistics-lockup.svg', 'prime-logistics-lockup-white.svg'] as $oldFile) {
@@ -133,6 +149,95 @@ $check(
     str_contains($html, 'data-public-url') && str_contains($html, 'id="app-loader"')
         && !str_contains($html, 'vendor/qrcode/qrcode.js')
         && str_contains($shareJs, "script.src = 'assets/vendor/qrcode/qrcode.js'")
+);
+
+// 2 bis. Aucun élément ne doit centrer son cabinet par transform : les animations écraseraient translateX.
+$badCentering = [];
+foreach (['components.css', 'screens.css', 'phase7bis.css', 'loader.css', 'base.css'] as $cssFile) {
+    $css = (string) file_get_contents($root . '/public/assets/css/' . $cssFile);
+    if (preg_match('/(?:left|right):\s*50%|translateX\(-50%\)|translate\(-50%,/', $css) === 1) {
+        $badCentering[] = $cssFile;
+    }
+}
+$check('aucun centrage par transform dans les feuilles', $badCentering === [], implode(', ', $badCentering));
+
+$panelsFullWidth = true;
+foreach (['components.css' => '.sheet', 'screens.css' => '.add-sheet', 'phase7bis.css' => '.action-sheet'] as $cssFile => $selector) {
+    $css = (string) file_get_contents($root . '/public/assets/css/' . $cssFile);
+    $start = strpos($css, $selector . ' {');
+    $block = $start === false ? '' : substr($css, $start, strpos($css, '}', $start) - $start);
+    $panelsFullWidth = $panelsFullWidth
+        && str_contains($block, 'left: 0')
+        && str_contains($block, 'right: 0')
+        && str_contains($block, 'width: 100%');
+}
+$check('panneaux pleine largeur sans centrage', $panelsFullWidth);
+
+// 2 ter. Retours visuels immédiats, haptique et mouvement réduit.
+$motionJs = (string) file_get_contents($root . '/public/assets/js/ui/motion.js');
+$homeJs = (string) file_get_contents($root . '/public/assets/js/screens/home.js');
+$addJs = (string) file_get_contents($root . '/public/assets/js/screens/add.js');
+$mapJs = (string) file_get_contents($root . '/public/assets/js/map.js');
+$phaseCss = (string) file_get_contents($root . '/public/assets/css/phase7bis.css');
+
+$check(
+    'retour haptique 10 ms tolérant l’absence d’API',
+    str_contains($motionJs, 'navigator.vibrate?.(10)')
+        && str_contains($motionJs, 'installButtonFeedback()')
+        && str_contains($appJs, 'installButtonFeedback()')
+);
+$check(
+    'vibration sur planifier, ajouter, supprimer et actualiser',
+    str_contains($motionJs, '/planifier|ajouter|supprimer|actualiser/i')
+);
+$check(
+    'animations des boutons de l’en-tête',
+    str_contains($appJs, "'icon-button--refreshing', 600")
+        && str_contains($appJs, "'icon-button--sharing', 420")
+        && str_contains($appJs, "'icon-button--recentering', 420")
+        && str_contains($phaseCss, '@keyframes icon-spin-720')
+        && str_contains($phaseCss, '@keyframes icon-share-bounce')
+        && str_contains($phaseCss, '@keyframes icon-recenter-pulse')
+);
+$check(
+    'appui à 0,96 et ripple sur les boutons principaux',
+    preg_match('/\.btn:active:not\(:disabled\)\s*\{[^}]*scale\(\.96\)/s', $componentsCss) === 1
+        && str_contains($componentsCss, '@keyframes ripple')
+        && str_contains($motionJs, 'btn--rippling')
+);
+$check(
+    'rotation du plus, de la croix et étincelle du CTA',
+    str_contains($phaseCss, '@keyframes icon-plus-rotate')
+        && str_contains($phaseCss, '@keyframes icon-cross-rotate')
+        && str_contains($phaseCss, '@keyframes sparkle-spin')
+        && str_contains($homeJs, 'btn--plus-spinning')
+        && str_contains($homeJs, 'row-button--removing')
+        && str_contains($homeJs, 'is-planning')
+);
+$check(
+    'champs, onglets, erreur et succès animés',
+    str_contains($componentsCss, '.field-group:focus-within .field-label')
+        && str_contains($componentsCss, 'transform: translateY(1px)')
+        && preg_match('/\.field:focus,\s*\.textarea:focus\s*\{[^}]*border-color:\s*var\(--color-accent\)/s', $componentsCss) === 1
+        && str_contains($addJs, '--tab-index')
+        && str_contains($componentsCss, 'var(--tab-index')
+        && str_contains($phaseCss, '@keyframes field-shake')
+        && str_contains($componentsCss, 'animation: field-shake 300ms')
+        && str_contains($phaseCss, '@keyframes success-line')
+);
+$reducedStart = strpos($phaseCss, '@media (prefers-reduced-motion: reduce)');
+$reducedCss = $reducedStart === false ? '' : substr($phaseCss, $reducedStart);
+$check(
+    'mouvement réduit : couleurs conservées, transformations coupées',
+    str_contains($reducedCss, 'transition-property: background-color, border-color, color, opacity, box-shadow')
+        && str_contains($reducedCss, '@keyframes fade-only')
+        && str_contains($reducedCss, 'animation: none !important')
+        && str_contains($reducedCss, '.tabs::before')
+);
+$check(
+    'recentrage avec glissement doux de la carte',
+    str_contains($mapJs, 'duration: smooth ? 0.6 : 0')
+        && str_contains($mapJs, 'prefers-reduced-motion: reduce')
 );
 
 // 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.
