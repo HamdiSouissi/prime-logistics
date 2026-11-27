@@ -12,6 +12,23 @@ Les fonds **CARTO** raster exigent depuis le 25/09/2026 une clé API gratuite (h
 
 **Exception assumée à la règle « clés côté serveur » :** la clé CARTO est nécessaire dans l'URL des tuiles chargées par le navigateur. Elle est donc publique par conception. Dans l'espace CARTO, **restreignez cette clé au domaine de l'application** (`prime-logistics.test` en local, puis le domaine de production) et à l'usage « basemaps ». Ne réutilisez jamais une clé serveur (Groq, Gemini, Nominatim) côté navigateur.
 
+## Confidentialité — quelles données partent vers quel service
+
+Le nettoyage d'une liste collée est fait **deux fois** : sur le téléphone (`public/assets/js/ai-sanitize.js`) avant même l'appel à notre API, puis côté serveur (`TextSanitizer.php`) avant tout appel à un fournisseur d'IA. Seul le texte nettoyé est transmis.
+
+| Donnée | Traitement | Service externe | Ce qui est envoyé |
+|---|---|---|---|
+| Liste d'adresses collée | Nettoyage local puis serveur | Groq puis Gemini (secours) | **Uniquement les lignes d'adresses nettoyées** : numéros de téléphone, e-mails, codes d'accès/digicodes/interphones, noms de personnes et lignes sans adresse sont retirés avant l'envoi. |
+| Résumé de tournée | Nettoyage des libellés côté serveur | Groq puis Gemini (secours) | **Uniquement les libellés d'adresses (rue, ville) et les totaux** (distance en km, durée en min/h). Aucun autre champ de la tournée. |
+| Recherche d'une adresse | Aucun nettoyage IA | Nominatim | La requête saisie et un éventuel point de dépôt pour biaiser la recherche. |
+| Calcul d'itinéraire | Aucune donnée personnelle | OSRM | Coordonnées du dépôt et des arrêts uniquement. |
+| État de l'application | Aucun envoi | Aucun | `localStorage` du téléphone uniquement. |
+
+- `ai.enabled = false` : aucun appel externe, ni vers Groq/Gemini ni vers les actions IA ; le découpage local est utilisé directement.
+- Les clés Groq et Gemini restent dans `config/config.php`, côté serveur, et ne figurent jamais dans une réponse ni dans un journal.
+- En `dev` uniquement, `storage/logs/ai-outgoing.log` trace le **contenu nettoyé effectivement envoyé** (fournisseur, modèle, nombre de caractères, texte), sans clé ni en-tête d'autorisation. Ce journal n'est pas créé en `prod`.
+- Contrôle anti-invention côté serveur : chaque adresse renvoyée par l'IA doit avoir ses nombres et ses mots présents dans le texte source nettoyé ; sinon la ligne locale correspondante est reprise et l'analyse est signalée comme « Analyse simple ».
+
 ## 1. Prérequis (Windows 10)
 
 - PHP 8.1 ou supérieur (testé en 8.3), extensions `curl`, `mbstring`, `json`.
@@ -81,8 +98,16 @@ Exemple ici : `http://192.168.0.33:8000` (IP obtenue via `Get-NetIPAddress -Addr
 | `optimizer.multi_starts` | Départs plus proche voisin essayés, dépôt inclus (10) | non |
 | `rate_limit.optimize` | Requêtes d'optimisation par minute et par IP (10) | non |
 | `map.api_key` | Clé gratuite CARTO ; vide = fond OSM | non |
-| `ai.groq.api_key` | Clé Groq | non |
-| `ai.gemini.api_key` | Clé Gemini | non |
+| `rate_limit.ai` | Requêtes IA par minute et par IP (10) | non |
+| `ai.enabled` | `false` = découpage local direct, aucun appel externe | non |
+| `ai.providers` | Ordre d'essai des fournisseurs, `['groq', 'gemini']` | non |
+| `ai.timeout` | Délai d'attente d'un appel IA en secondes (15) | non |
+| `ai.temperature` | Température bornée entre 0 et 0,2 (0,1) | non |
+| `ai.max_tokens` | Borne des jetons de sortie (800) | non |
+| `ai.reasoning_effort` | `low` si le modèle le supporte (Groq) | non |
+| `ai.groq.api_key` | Clé Groq, serveur uniquement | non |
+| `ai.groq.model` | `openai/gpt-oss-120b` | non |
+| `ai.gemini.api_key` | Clé Gemini, serveur uniquement | non |
 | `ai.gemini.model` | `gemini-3.5-flash-lite` (2.5 Flash déprécié) | oui |
 
 Si le fichier `config/config.php` est absent, l'exemple sans clé est utilisé automatiquement.
@@ -94,7 +119,8 @@ Toutes les réponses suivent `{"ok": true, "data": ...}` ou `{"ok": false, "erro
 - `GET /api/?action=ping` → health-check, aucune donnée sensible.
 - `POST /api/?action=geocode` — géocodage réel (Phase 3). Corps : `{"query": "12 rue de la République 69002 Lyon", "depot": {"lat": 45.76, "lng": 4.83}}` ; `depot` est facultatif et biaise la recherche d'environ 50 km (`bounded=0`). Réponse : `data.results` (3 max : `label`, `lat`, `lng`, `type`, `place_id`), `data.cached`, `data.count`. Erreurs : `INVALID_QUERY`, `INVALID_DEPOT`, `ADDRESS_NOT_FOUND`, `GEOCODE_UNAVAILABLE`, `FORBIDDEN`, `RATE_LIMITED`. Aucune autocomplétion : la recherche n'est lancée que sur action explicite.
 - `POST /api/?action=optimize` — Corps : `{"depot": {"lat": 45.76, "lng": 4.83}, "stops": [{"id": "s1", "label": "Adresse", "lat": 45.75, "lng": 4.84}]}`. Réponse : `data.order` (indices d'entrée), `data.sequence` (identifiants, dépôt en premier et en dernier), `data.stops` (arrêts ordonnés), `data.legs` (un tronçon par déplacement avec `from`, `to`, `duration_s`, `distance_m`), `data.distance`, `data.duration`, `data.geometry` (tableau `[lng, lat]`), `data.method`, `data.computation_ms`, `data.osrm_calls` (2 : table puis route). Format exact et exemple dans `docs/ARCHITECTURE.md`. Les durées sont calculées sans trafic en temps réel. Erreurs : `INVALID_TOUR`, `UNREACHABLE_ADDRESS` (422, avec `details.stop_id` et `details.stop_label`), `ROUTING_UNAVAILABLE`, `FORBIDDEN`, `RATE_LIMITED`. Le bouton d'accueil ouvre l'écran de tournée ; voir `docs/TESTS.md` pour les preuves de la Phase 5.
-- `POST /api/?action=parse-addresses` et `summary` — Phase 6.
+- `POST /api/?action=parse-addresses` — Corps : `{"text": "..."}`. Le texte est nettoyé sur le téléphone puis à nouveau côté serveur avant tout appel IA. Réponse : `data.addresses` (liste de chaînes), `data.source` (`ai` ou `local`), `data.provider` (`groq`, `gemini` ou `local`). Chaîne : Groq → Gemini → découpage local, sans erreur bloquante pour l'utilisateur. Erreurs : `INVALID_TEXT`, `FORBIDDEN`, `RATE_LIMITED`.
+- `POST /api/?action=summary` — Corps : `{"labels": ["12 rue …", "20 place …"], "distance_m": 12300, "duration_s": 1500}`. Seuls les libellés et les totaux sont envoyés à l'IA. Réponse : `data.summary` (une phrase), `data.source`, `data.provider`. Échec : 503 `SUMMARY_UNAVAILABLE`, emplacement laissé masqué sans message. Appelé **après** l'affichage de la tournée, jamais avant.
 
 Les actions métier exigent `Content-Type: application/json`, `X-Requested-With: PrimeLogistics` et une origine autorisée. Limitation par IP et par minute.
 
@@ -117,14 +143,15 @@ Invoke-RestMethod -Uri 'http://localhost:8000/api/?action=geocode' -Method Post 
 ```powershell
 Get-ChildItem -Recurse -Filter *.php | ForEach-Object { php -l $_.FullName }
 Get-ChildItem -Recurse -Filter *.js -File public\assets\js | ForEach-Object { node --check $_.FullName }  # si Node est présent
-php tests/TspSolverTest.php   # 15 assertions + tableau de mesures 8/10/12/15/25 arrêts
+php tests/TspSolverTest.php   # 19 assertions + tableau de mesures 8/10/12/13/14/15/25 arrêts
+php tests/AiServiceTest.php   # 18 assertions : confidentialité, secours, anti-invention, résumé
 ```
 
 Le rapport détaillé est dans `docs/TESTS.md`. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.
 
 ## 6. État d'avancement
 
-Phases 1 à 4 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/TESTS.md`, `docs/ARCHITECTURE.md` et `docs/DECISIONS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
+Phases 1 à 6 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/TESTS.md`, `docs/ARCHITECTURE.md` et `docs/DECISIONS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
 
 ## 7. Production
 

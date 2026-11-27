@@ -6,9 +6,9 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, s
 
 ## Avancement
 
-Étape actuelle : 5 — Écran de tournée (100 %, en attente du feu vert client et du commit).
-Terminé : fondations, vhost Apache, design « Épure », trois écrans, Leaflet/Geist locaux, repli OSM, états obligatoires, géocodage Nominatim réel avec cache et 1 req/s global, collage séquentiel, dépôt biaisé, suppression annulable, démo isolée en `dev`, optimisation OSRM + TSP, heuristique multi-départs avec Or-opt, tronçons par déplacement, écran de tournée réel et cas d'erreur ciblés.
-Prochaine action : Phase 6 — IA facultative (résumé et découpage de liste), sans jamais décider de l'ordre de passage.
+Étape actuelle : 6 — IA facultative (100 %, en attente du feu vert client et du commit).
+Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, puis nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant après la tournée.
+Prochaine action : feu vert client pour la Phase 7 (PWA : manifest, icônes, service worker `prime-v1`, `offline.html`).
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 
@@ -28,6 +28,9 @@ Prochaine action : Phase 6 — IA facultative (résumé et découpage de liste),
 - Deux appels OSRM espacés par le throttle global (table puis route) ; cellule `null` de la matrice → 422 `UNREACHABLE_ADDRESS` avec `details.stop_id` et `details.stop_label` pour surligner l'adresse.
 - Contrat `optimize` : `order` = indices d'entrée, `sequence` = identifiants avec dépôt aux deux extrémités, `geometry` = tableau `[lng, lat]`, `legs` = un tronçon par déplacement avec `duration_s` et `distance_m`. Format exact dans `docs/ARCHITECTURE.md`.
 - Toute modification du dépôt ou des adresses invalide immédiatement `state.tour` ; « Nouvelle tournée » efface la tournée après confirmation et conserve les adresses ; « Tout effacer » demande une confirmation distincte.
+- Phase 6 : nettoyage **sur le téléphone puis côté serveur** avant tout appel IA ; aucun téléphone, e-mail, code d'accès ou nom ne quitte le téléphone. Journal `storage/logs/ai-outgoing.log` en `dev` uniquement, sans clé. Voir ADR-005.
+- Phase 6 : Groq (`openai/gpt-oss-120b`, `json_object`, 0,1, `reasoning_effort: low`, 800 jetons) → Gemini (`responseMimeType: application/json`) → découpage local ; `AddressGuard` refuse tout nombre ou mot absent de la source nettoyée. L'IA ne décide jamais de l'ordre de passage, toujours calculé par le TSP.
+- Phase 6 : `ai.enabled = false` supprime tout appel externe ; résumé demandé après l'affichage de la tournée, emplacement laissé masqué sans message en cas d'échec ; quota `rate_limit.ai = 10/min/IP` et OriginGuard sur les deux actions IA.
 
 ## Conventions du projet
 
@@ -40,7 +43,7 @@ Prochaine action : Phase 6 — IA facultative (résumé et découpage de liste),
 
 - `src/bootstrap.php` — autoload, config, gestion d'erreurs.
 - `src/Config.php` — accès dot-notation à `config/config.php` (ignoré par Git).
-- `public/api/index.php` — routeur JSON unique ; actions `geocode` et `optimize` protégées.
+- `public/api/index.php` — routeur JSON unique ; actions `geocode`, `optimize`, `parse-addresses` et `summary` protégées.
 - `src/Http/Response.php` — format JSON + CSP.
 - `src/Security/` — OriginGuard, RateLimiter, Validator.
 - `src/Support/` — FileCache, HttpClient, Logger, ErrorHandler, GlobalThrottle.
@@ -48,7 +51,11 @@ Prochaine action : Phase 6 — IA facultative (résumé et découpage de liste),
 - `src/Services/OsrmClient.php` — matrice et tracé, throttle global, validation des réponses.
 - `src/Services/TspSolver.php` — Held-Karp (≤ 14) et heuristique multi-départs avec 2-opt / Or-opt.
 - `src/Services/OptimizationService.php` — orchestration, séquence dépôt en premier/dernier et tronçons.
+- `src/Services/{TextSanitizer,LocalAddressSplitter,AddressGuard,AiProvider,GroqClient,GeminiClient,AiService,AiServiceFactory}.php` — IA facultative, confidentialité et anti-invention.
+- `src/Support/AiRequestJournal.php` — trace du texte sortant en `dev`, sans clé.
+- `public/assets/js/ai-sanitize.js` — nettoyage sur le téléphone avant l'appel à notre API.
 - `tests/TspSolverTest.php` — cas limites, matrice nulle, mesures temps/mémoire et écart qualité.
+- `tests/AiServiceTest.php` — 18 assertions : confidentialité, secours Groq/Gemini/local, anti-invention, résumé.
 - `public/assets/js/tour-model.js` — adaptation du contrat API au modèle de l'écran de tournée.
 - `public/assets/js/screens/tour.js` — résumé, étapes, formats français, confirmation et états.
 - `public/index.php` — coquille des trois écrans, config du fond de carte injectée par `data-*`, démo conditionnelle.
@@ -68,5 +75,4 @@ Prochaine action : Phase 6 — IA facultative (résumé et découpage de liste),
 ## En attente (client ou utilisateur)
 
 - Clé CARTO (gratuite) si le fond Positron est souhaité ; sinon fond OSM de repli.
-- Clés Groq/Gemini pour tester l'IA en Phase 6 (facultatif).
-- Feu vert pour la Phase 6 (IA facultative : découpage de liste et résumé).
+- Feu vert pour la Phase 7 (PWA).

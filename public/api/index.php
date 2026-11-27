@@ -8,6 +8,7 @@ use PrimeLogistics\Http\Router;
 use PrimeLogistics\Security\OriginGuard;
 use PrimeLogistics\Security\RateLimiter;
 use PrimeLogistics\Security\Validator;
+use PrimeLogistics\Services\AiServiceFactory;
 use PrimeLogistics\Services\NominatimClient;
 use PrimeLogistics\Services\OsrmClient;
 use PrimeLogistics\Services\OptimizationService;
@@ -169,6 +170,49 @@ $router->register('optimize', static function (Request $request): void {
         );
     }
 
+    Response::success($result);
+});
+
+// Analyse de liste : le texte est nettoyé localement avant tout appel externe.
+$router->register('parse-addresses', static function (Request $request): void {
+    $payload = $request->json();
+
+    try {
+        $text = Validator::text($payload['text'] ?? null, 'Texte à analyser', 4000, 1);
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_TEXT', $error->getMessage(), 400);
+    }
+
+    $result = AiServiceFactory::create(__DIR__ . '/../../storage/logs')->parse($text);
+    Response::success($result);
+});
+
+// Résumé non bloquant : seuls les libellés et les totaux sont transmis à l'IA.
+$router->register('summary', static function (Request $request): void {
+    $payload = $request->json();
+
+    try {
+        $rawLabels = $payload['labels'] ?? null;
+        if (!is_array($rawLabels) || count($rawLabels) < 1 || count($rawLabels) > 25) {
+            throw new InvalidArgumentException('La liste d’adresses est invalide.');
+        }
+        $labels = [];
+        foreach (array_values($rawLabels) as $label) {
+            $labels[] = Validator::text($label, 'Libellé d’adresse', 200, 1);
+        }
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_SUMMARY', $error->getMessage(), 400);
+    }
+
+    $distance = is_numeric($payload['distance_m'] ?? null) ? max(0.0, (float) $payload['distance_m']) : 0.0;
+    $duration = is_numeric($payload['duration_s'] ?? null) ? max(0.0, (float) $payload['duration_s']) : 0.0;
+
+    $result = AiServiceFactory::create(__DIR__ . '/../../storage/logs')
+        ->summary($labels, $distance, $duration);
+
+    if ($result === null) {
+        Response::error('SUMMARY_UNAVAILABLE', 'Le résumé est momentanément indisponible.', 503);
+    }
     Response::success($result);
 });
 

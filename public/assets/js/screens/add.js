@@ -1,6 +1,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { statusIcon, showToast } from '../ui/toast.js';
 import { apiRequest } from '../api.js';
+import { sanitizePastedText } from '../ai-sanitize.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 
 let currentState = null;
@@ -113,20 +114,40 @@ function confirmSingle(state) {
   showToast('Adresse ajoutée');
 }
 
-/** Découpage local uniquement, puis géocodage séquentiel avec progression ligne par ligne. */
+/** Nettoyage local, analyse IA facultative puis géocodage séquentiel. */
 async function analyze(state) {
-  const lines = state.pastedText
-    .split(/[\n;]+|\s\/\s/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const cleaned = sanitizePastedText(state.pastedText);
+  const lines = cleaned.split('\n').filter(Boolean);
 
   if (lines.length === 0) {
-    setState({ error: { code: 'EMPTY_TEXT', message: 'Collez une liste d’adresses pour l’analyser.' } });
+    setState({
+      parseSource: null,
+      error: { code: 'EMPTY_TEXT', message: 'Collez une liste d’adresses pour l’analyser.' },
+    });
     return;
   }
 
   const rows = lines.map((text) => ({ text, status: 'pending' }));
-  setState({ parsedRows: rows, loading: 'parse', error: null });
+  setState({ parsedRows: rows, parseSource: null, loading: 'parse', error: null });
+
+  let addresses = lines;
+  if (document.body.dataset.aiEnabled === 'false') {
+    // Aucun appel, même interne : le découpage local suffit quand l'IA est coupée.
+    setState({ parseSource: 'local' });
+  } else {
+    try {
+      // Le texte envoyé est déjà nettoyé sur le téléphone ; le serveur le nettoie à nouveau.
+      const data = await apiRequest('parse-addresses', { text: cleaned });
+      addresses = data.addresses.length > 0 ? data.addresses : lines;
+      setState({ parseSource: data.source });
+    } catch {
+      // IA indisponible : le découpage local reste utilisable sans message d'erreur.
+      setState({ parseSource: 'local' });
+    }
+  }
+
+  rows.splice(0, rows.length, ...addresses.map((text) => ({ text, status: 'pending' })));
+  setState({ parsedRows: [...rows] });
 
   for (let index = 0; index < rows.length; index += 1) {
     rows[index] = { ...rows[index], status: 'searching' };
@@ -322,6 +343,10 @@ function pasteTab(state) {
       className: 'field-hint',
       text: 'Découpage local : une adresse par ligne ou séparées par « ; ». Chaque adresse est géocodée à son tour, sans autocomplétion.',
     }),
+    el('p', {
+      className: 'field-hint field-hint--privacy',
+      text: 'Les numéros de téléphone et e-mails sont retirés avant l’analyse.',
+    }),
     el('button', {
       type: 'button',
       className: 'btn btn--secondary btn--block add-action',
@@ -367,13 +392,20 @@ function pasteTab(state) {
 
       list.append(el('div', { className: 'parsed-row' }, [statusIcon(kind), copy, action]));
     });
-    content.append(el('div', { className: 'add-section' }, [
+    const sourceNote = state.parseSource === 'ai'
+      ? 'Analysé par IA'
+      : state.parseSource === 'local' ? 'Analyse simple' : null;
+    const sectionChildren = [
       el('h3', {
         className: 'add-section__title',
         text: `${state.parsedRows.filter(rowIsValid).length}/${state.parsedRows.length} adresses prêtes`,
       }),
-      list,
-    ]));
+    ];
+    if (sourceNote) {
+      sectionChildren.push(el('p', { className: 'field-hint field-hint--source', text: sourceNote }));
+    }
+    sectionChildren.push(list);
+    content.append(el('div', { className: 'add-section' }, sectionChildren));
   }
 
   return content;

@@ -105,3 +105,19 @@
 **Problèmes rencontrés et solutions :** l'iframe de test était bloquée par `frame-ancestors 'none'` → vérification responsive par Chrome headless piloté via CDP avec `Emulation.setDeviceMetricsOverride` ; 404 `favicon.ico` en console → icône SVG en ligne dans `index.php` ; identifiants d'arrêts dupliqués → suffixe `_2`, `_3` côté API.
 
 **Reste à faire :** Phase 6 (IA facultative), feu vert client attendu et commit `Phase 5`.
+
+## Phase 6 — IA facultative (2026-11-27)
+
+**Objectif :** analyser une liste collée et produire un résumé de tournée, avec confidentialité prioritaire, sans jamais laisser l'IA décider de l'ordre de passage.
+
+**Réalisé :** nettoyage local sur le téléphone puis côté serveur (téléphones FR/IT, e-mails, codes d'accès, noms, lignes sans adresse) ; chaîne Groq → Gemini → découpage local avec prompt strict JSON et garde-fou anti-invention ; `ai.enabled = false` court-circuitant tout appel ; actions `parse-addresses` et `summary` protégées par OriginGuard et quota `ai` ; source affichée « Analysé par IA » / « Analyse simple » ; résumé demandé après l'affichage de la tournée, silencieux et masqué en cas d'échec ; journal du texte sortant en `dev` sans clé ; réglages IA documentés.
+
+**Fichiers créés :** `src/Services/{TextSanitizer,LocalAddressSplitter,AddressGuard,AiProvider,GroqClient,GeminiClient,AiService,AiServiceFactory}.php`, `src/Support/AiRequestJournal.php`, `public/assets/js/ai-sanitize.js`, `tests/AiServiceTest.php`, ADR-005.
+
+**Fichiers modifiés :** `config/config.example.php`, `config/config.php`, `public/api/index.php`, `public/index.php`, `public/assets/css/components.css`, `public/assets/js/{state.js,screens/add.js,screens/tour.js}`, `README.md`, `docs/{ARCHITECTURE,DECISIONS,JOURNAL,PLAN,TESTS,ETAT_PROJET}.md`.
+
+**Tests :** 18 assertions vertes ; 5 adresses propres sans donnée personnelle (preuve sur le corps de requête réseau et le journal sortant) ; clé Groq invalide → Gemini en 1 488 ms ; deux clés invalides → local en 935 ms ; invention d'une ville refusée ; résumé visible après la tournée puis masqué sans alerte quand l'IA est coupée ; 403 et 429 vérifiés ; vue 390 × 844 sans débordement, console vide. Temps détaillés dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** faites readonly sur le tableau de réponses du fournisseur factice dans le test → propriété rendue mutable ; l'IA ajoutait une ville absente de la source → `AddressGuard` vérifie désormais les mots après normalisation des abréviations ; résumé affichant des mètres → totaux formatés en français dans le prompt.
+
+**Reste à faire :** Phase 7 (PWA) après feu vert client et commit `Phase 6`.

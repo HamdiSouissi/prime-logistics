@@ -22,6 +22,7 @@ if ($mapKey !== '') {
     $attribution = '© OpenStreetMap contributors';
 }
 $environment = (string) Config::get('app.env', 'dev');
+$aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 ?>
 <!doctype html>
 <html lang="fr">
@@ -40,6 +41,7 @@ $environment = (string) Config::get('app.env', 'dev');
 </head>
 <body
     data-env="<?= $e($environment) ?>"
+    data-ai-enabled="<?= $e($aiEnabled) ?>"
     data-tiles-url="<?= $e($tilesUrl) ?>"
     data-attribution="<?= $e($attribution) ?>"
 >

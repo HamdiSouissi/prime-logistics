@@ -4,6 +4,47 @@
 
 API JSON sans état côté serveur ; tout l'état utilisateur reste dans `localStorage`. Le serveur ne conserve ni tournée ni donnée personnelle. Les dépendances vont toujours du handler HTTP vers les services, jamais l'inverse.
 
+## Flux IA (Phase 6)
+
+```mermaid
+flowchart LR
+  A[Texte collé] --> B[ai-sanitize.js sur le téléphone]
+  B -->| texte nettoyé | C[POST parse-addresses]
+  C --> D[OriginGuard + RateLimiter ai]
+  D --> E[TextSanitizer côté serveur]
+  E --> F{AiService.enabled ?}
+  F -->|non| L[local]
+  F -->|oui| G[Groq]
+  G -->|échec| H[Gemini]
+  H -->|échec| L
+  G -->|réponse| I[AddressGuard : nombres et mots présents dans la source]
+  H -->|réponse| I
+  I -->|invention| L
+  I -->|valide| J[Adresses normalisées + source]
+  L --> K[Réponse : addresses, source, provider]
+  J --> K
+```
+
+Le résumé suit un chemin séparé, déclenché **après** l'affichage de la tournée : `screens/tour.js` → `POST summary` → `AiService::summary()` → Groq → Gemini → `null` si indisponible. En cas d'échec, le slot `data-ai-slot` reste masqué et aucun message n'est affiché. L'ordre de passage est toujours calculé par le TSP ; l'IA ne participe jamais à la décision.
+
+### Contrat `parse-addresses`
+
+| Champ | Type | Description |
+|---|---|---|
+| `data.addresses` | `string[]` | Adresses propres, une par ligne. |
+| `data.source` | `string` | `ai` si tout vient du fournisseur, `local` si le découpage local a pris le relais. |
+| `data.provider` | `string` | `groq`, `gemini` ou `local`. |
+
+### Contrat `summary`
+
+| Champ | Type | Description |
+|---|---|---|
+| `data.summary` | `string` | Une phrase courte en français, au maximum 200 caractères. |
+| `data.source` | `string` | Toujours `ai` quand la réponse existe. |
+| `data.provider` | `string` | `groq` ou `gemini`. |
+
+Échec : `503 SUMMARY_UNAVAILABLE`. Les entrées sont validées serveur (`text` ≤ 4 000 caractères ; 1 à 25 libellés de ≤ 200 caractères). Les actions sont protégées par `OriginGuard` et par le quota `rate_limit.ai` (10/min/IP), comme les autres actions métier.
+
 ## Flux de l'optimisation (Phase 4)
 
 ```mermaid
@@ -34,6 +75,11 @@ flowchart LR
 | `TspSolver` | Held-Karp (≤ 14), heuristique multi-départs avec 2-opt / Or-opt, mesure du temps | Réseau et HTTP |
 | `GlobalThrottle` | Verrou fichier partagé, 1 requête/seconde par service | Fournisseur de routage |
 | `home.js` | Appel API et transformation en modèle d'écran | Logique de calcul |
+| `TextSanitizer` | Retrait local des données personnelles avant tout appel IA | Fournisseurs externes |
+| `AiService` | Chaîne Groq → Gemini → local, contrôle anti-invention, résumé | Ordre de passage (TSP) |
+| `AddressGuard` | Refus des nombres et mots absents du texte source | Réseau et HTTP |
+| `AiRequestJournal` | Trace du texte sortant en `dev`, sans clé | Réponse HTTP |
+| `ai-sanitize.js` | Nettoyage sur le téléphone avant l'appel à notre API | Réseau |
 
 ## Cas de panne
 

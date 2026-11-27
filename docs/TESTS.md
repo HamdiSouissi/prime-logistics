@@ -190,3 +190,40 @@ Sur **20 instances aléatoires de 12 arrêts** (heuristique multi-départs forc�
 | 25 | heuristique | 234,77 ms | 2 000 ms | < 1 Mo | 128 Mo |
 
 **Bugs ouverts :** 0.
+
+## Phase 6 — IA facultative (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Syntaxe PHP et JS | Unitaire | OK | `php -l` sur les 9 nouveaux fichiers PHP et `public/index.php` ; `node --check` sur `ai-sanitize.js`, `add.js`, `tour.js`, `state.js` |
+| `php tests/AiServiceTest.php` | Unitaire | OK | **18 assertions, 0 échec** : confidentialité, secours, anti-invention, résumé, découpage local 0,05 ms |
+| Texte de référence collé dans l'interface | Fonctionnel | OK | **5 lignes propres** affichées, source « Analysé par IA » ; mention « Les numéros de téléphone et e-mails sont retirés avant l’analyse. » visible |
+| Requête sortante `parse-addresses` | Sécurité | OK | Corps observé dans le réseau : `{"text":"12 rue de la republique lyon 2\n45 crs lafayette 69006\n3 av berthelot lyon7\n20 place bellecour\n8 rue paul bert 69003"}` — aucun nom, téléphone, e-mail ni code |
+| Journal des requêtes IA | Sécurité | OK | `storage/logs/ai-outgoing.log` : fournisseur, modèle, nombre de caractères et texte nettoyé uniquement ; **0 clé API, 0 en-tête d'autorisation**, 0 donnée personnelle |
+| Résumé envoyé à l'IA | Confidentialité | OK | Test unitaire : le prompt contient les libellés nettoyés et `21,2 km` / `44 min`, sans « 06 12 34 56 78 » ni « dupont@mail.fr » |
+| Groq échoue, Gemini répond | Intégration | OK | `source=ai`, `provider=gemini`, 5 adresses, **1 488 ms** |
+| Groq et Gemini invalides | Intégration | OK | `source=local`, `provider=local`, 5 adresses, application utilisable, **935 ms** |
+| Réponses invalides (null, champ manquant, liste vide) | Unitaire | OK | Trois fournisseurs appelés puis repli local, sans erreur bloquante |
+| Test d'invention « rue Victor Hugo 69003 » | Sécurité | OK | L'IA a répondu « Rue Victor Hugo, 69003 Lyon » (ville absente) : refusée par `AddressGuard`, repli local « rue Victor Hugo 69003 » ; aucun numéro de rue inventé |
+| Résumé après la tournée | Fonctionnel | OK | `optimize` terminé avant l'appel `summary` (1 204 ms) ; phrase visible dans `data-ai-slot` : « … total 12,3 km en 25 min. » |
+| IA coupée | Fonctionnel | OK | `data-ai-enabled="false"` : 0 appel `summary` supplémentaire, slot `hidden=true`, texte « Résumé IA », aucune alerte |
+| `ai.enabled = false` (serveur) | Unitaire | OK | 0 appel fournisseur ; découpage local direct |
+| OriginGuard et quota `ai` | Sécurité | OK | Origine hostile → 403 ; en-tête applicatif absent → 403 ; 11 appels rapides → 400 ×10 puis 429 |
+| Vue 390 × 844 | Responsive | OK | CDP `Emulation.setDeviceMetricsOverride` : `scrollWidth = 390`, `innerWidth = 390`, feuille à 559 px, pied à 767 px, contenu défilable dans la feuille, résumé accessible, console vide |
+| Console navigateur (parcours propre) | Qualité | OK | 0 erreur après recalcul d'une tournée à 4 arrêts et affichage du résumé |
+
+### Temps de réponse mesurés (aller-retour complet, serveur PHP local)
+
+| Chemin | Temps | Détail |
+|---|---:|---|
+| Groq seul (`parse-addresses`, 5 adresses) | 1 116 ms puis 1 307 ms | `openai/gpt-oss-120b`, `reasoning_effort: low` |
+| Groq + Gemini (clé Groq invalide) | 1 488 ms | Gemini prend le relais, 5 adresses |
+| Groq + Gemini (deux clés invalides) | 935 ms | Repli local, 5 adresses |
+| Résumé Groq (`summary`) | 1 010 ms puis 1 204 ms | Libellés + totaux uniquement |
+| Découpage local | 0,05 ms | Moyenne sur 100 analyses, aucun appel réseau |
+
+Les temps varient selon la charge réseau ; aucun seuil de latence n'était fixé pour l'IA, qui reste facultative et non bloquante.
+
+**Bugs corrigés pendant la phase :** l'IA ajoutait une ville absente du texte (« Lyon ») sur une ligne sans numéro de rue ; `AddressGuard` vérifie désormais aussi les mots (avec normalisation des abréviations `crs`/`av`/`pl`/`bd`) et renvoie la ligne locale. Le résumé affichait des mètres/bruts ; le prompt reçoit désormais des totaux formatés en français.
+
+**Bugs ouverts :** 0.

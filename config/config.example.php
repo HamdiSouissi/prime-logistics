@@ -55,6 +55,9 @@ return [
         'enabled'   => true,
         'providers' => ['groq', 'gemini'],     // ordre d'essai
         'timeout'   => 15,
+        'temperature'      => 0.1,             // sortie déterministe (0 à 0,2)
+        'max_tokens'       => 800,             // borne des réponses
+        'reasoning_effort' => 'low',           // latence et quota réduits si le modèle le supporte
         'groq'   => ['api_key' => '', 'model' => 'openai/gpt-oss-120b'],
         // gemini-2.5-flash est déprécié pour les nouveaux projets depuis le 01/12/2026.
         'gemini' => ['api_key' => '', 'model' => 'gemini-3.5-flash-lite'],

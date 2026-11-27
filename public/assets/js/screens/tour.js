@@ -1,9 +1,44 @@
+import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { attachSheetDrag, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatLeg } from '../ui/format.js';
 import { confirmDialog } from '../ui/dialog.js';
-import { SCREENS, setState } from '../state.js';
+import { SCREENS, getState, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
+
+// Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
+const tourSummaries = new WeakMap();
+
+/** Remplit l'emplacement réservé, sans jamais bloquer l'affichage de la tournée. */
+function showSummary(slot, text) {
+  if (!slot) return;
+  clear(slot);
+  slot.append(icon('sparkle', 16), el('span', { text }));
+  slot.hidden = false;
+}
+
+/** Résumé facultatif : échec silencieux, emplacement laissé masqué. */
+async function loadSummary(tour, state, slot) {
+  try {
+    const labels = tour.order
+      .map((id) => state.stops.find((stop) => stop.id === id)?.label)
+      .filter((label) => typeof label === 'string' && label !== '');
+    const data = await apiRequest('summary', {
+      labels,
+      distance_m: tour.total_distance_m,
+      duration_s: tour.total_duration_s,
+    });
+    const text = typeof data?.summary === 'string' ? data.summary.trim() : '';
+    if (text !== '') {
+      tourSummaries.set(tour, text);
+      showSummary(slot, text);
+      return;
+    }
+  } catch {
+    // Aucune alerte : le résumé n'est pas indispensable à la tournée.
+  }
+  tourSummaries.set(tour, null);
+}
 
 function stat(value, label) {
   return el('div', { className: 'stat' }, [
@@ -76,14 +111,15 @@ export function renderTour(root, state) {
     buildSteps(state),
   ]));
 
-  // Emplacement réservé au résumé IA de la Phase 6 : présent dans le DOM mais masqué.
-  content.append(el('div', {
+  // Emplacement réservé au résumé IA : masqué tant que le service n'a pas répondu.
+  const summarySlot = el('div', {
     className: 'summary',
     attrs: { hidden: '', 'data-ai-slot': '' },
   }, [
     icon('sparkle', 16),
     el('span', { text: 'Résumé IA' }),
-  ]));
+  ]);
+  content.append(summarySlot);
 
   const newTourButton = el('button', {
     type: 'button',
@@ -141,4 +177,13 @@ export function renderTour(root, state) {
 
   attachSheetDrag(sheet, toggleSheet);
   root.append(sheet);
+
+  // Le résumé est demandé après l'affichage : la tournée reste immédiatement visible.
+  const cachedSummary = tourSummaries.get(tour);
+  if (typeof cachedSummary === 'string' && cachedSummary !== '') {
+    showSummary(summarySlot, cachedSummary);
+  } else if (document.body.dataset.aiEnabled !== 'false' && !tourSummaries.has(tour)) {
+    tourSummaries.set(tour, null);
+    void loadSummary(tour, state, summarySlot);
+  }
 }

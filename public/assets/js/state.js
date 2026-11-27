@@ -34,6 +34,7 @@ function initialState() {
     selectedResult: null,
     pastedText: '',
     parsedRows: [],
+    parseSource: null,
     highlightedStopId: null,
     sheetExpanded: false,
     loading: null,

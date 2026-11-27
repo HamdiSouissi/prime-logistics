@@ -63,3 +63,22 @@ Statut : accepté (2026-11-27)
 **Décision.** Mesures dans `tests/TspSolverTest.php` : 112,24 ms / 4 Mo à 13 arrêts, 229,82 ms / 8 Mo à 14 arrêts. Les deux seuils (500 ms, 128 Mo) sont respectés : `optimizer.exact_max = 14`. Au-delà, l'heuristique essaie 10 départs et alterne 2-opt et Or-opt (segments de 1 à 3 arrêts), en conservant la meilleure tournée ; 25 arrêts sont résolus en 234,77 ms.
 
 **Conséquences.** Sur 20 instances aléatoires de 12 arrêts, écart moyen **0,072 %** et écart maximal **1,434 %** par rapport à Held-Karp. Le solveur borne la configuration à 16 arrêts ; le budget de 2 s est respecté avec large marge. Le contrat `optimize` expose désormais `legs` avec `duration_s` et `distance_m` par tronçon, sans appel réseau supplémentaire depuis l'interface.
+
+## ADR-005 : IA facultative, nettoyage local et anti-invention
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** La Phase 6 ajoute une analyse de liste collée et un résumé de tournée. Les listes contiennent souvent téléphones, e-mails, digicodes et noms de clients. L'IA est facultative et ne doit jamais décider de l'ordre de passage.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Envoyer la liste brute au fournisseur | Prompt plus riche | Données personnelles externes, contraire à la confidentialité demandée |
+| Nettoyer côté serveur uniquement | Une seule implémentation | Les données quittent déjà le téléphone avant nettoyage |
+| Nettoyer sur le téléphone **et** côté serveur | Aucune donnée personnelle ne quitte le téléphone ; double garde-fou serveur | Deux implémentations à maintenir |
+| IA seule, sans contrôle de sortie | Réponses plus « propres » | Risque d'adresses ou de numéros inventés |
+
+**Décision.** Nettoyage dans `ai-sanitize.js` avant l'appel à notre API, puis dans `TextSanitizer.php` avant tout appel externe. Chaîne Groq (`openai/gpt-oss-120b`, `json_object`, température 0,1, `reasoning_effort: low`, 800 jetons) → Gemini (`responseMimeType: application/json`) → découpage local. `AddressGuard` refuse toute adresse dont les nombres ou les mots (après normalisation des abréviations) sont absents du texte source ; la ligne locale prend le relais. Le résumé ne reçoit que les libellés et les totaux formatés, et reste silencieux en cas d'échec. `ai.enabled = false` court-circuite tous les appels.
+
+**Conséquences.** Journal `storage/logs/ai-outgoing.log` en `dev` uniquement, sans clé ni en-tête d'autorisation ; clés exclusivement dans `config/config.php`. L'ordre de passage reste calculé par le TSP. Source affichée discrètement : « Analysé par IA » ou « Analyse simple ». Tests : `tests/AiServiceTest.php` (18 assertions) et preuves réseau dans `docs/TESTS.md`.

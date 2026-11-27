@@ -265,6 +265,14 @@
   color: var(--color-muted);
 }
 
+.field-hint--privacy {
+  opacity: 0.82;
+}
+
+.field-hint--source {
+  margin-top: 0;
+}
+
 /* Onglets */
 .tabs {
   display: flex;
