@@ -1,10 +1,10 @@
-/* Service worker prime-v3 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v4 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
    Le contenu de la coquille est renouvelé à chaque modification du script ;
    les mises à jour restent toujours proposées avant activation. */
 'use strict';
 
-const VERSION = 'prime-v3';
+const VERSION = 'prime-v4';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;

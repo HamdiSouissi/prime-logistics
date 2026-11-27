@@ -12,6 +12,7 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 - [x] **Phase 7 — PWA** : manifest, icônes GD, service worker (version `prime-v1`), `offline.html`, installation Android/iOS, mise à jour proposée, dernière tournée hors ligne, zones sûres iOS.
 - [x] **Phase 7 bis — Marque et partage** : six SVG officiels, PNG régénérés, loader 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation, service worker `prime-v2`, commit `Phase 7 bis` (marque ensuite remplacée en Phase 8).
 - [x] **Phase 8 — Finitions** : nouveaux logos et rouge `#FC1723`, chargeur noir, `prime-v3`, relecture du code, accessibilité des dialogues, budget < 500 Ko, configuration et `.htaccess` de production, README final.
+- [x] **Recette n°1 — point 1** : panneaux pleins largeur sans centrage par `transform`, animations verticales seulement, `prime-v4`, contrôle des 360 / 393 / 430 px.
 
 ## Détail des tests par phase
 
@@ -26,3 +27,4 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 | 7 | 17 assertions PWA ; `Page.getInstallabilityErrors` vide ; Lighthouse sans erreur de manifest ; Cache Storage sans `/api/` ; coquille + dernière tournée hors ligne et actions réseau désactivées ; toast exact « Nouvelle version disponible · Recharger » sans rechargement forcé ; 390 × 844 sans débordement ; commit `Phase 7`. |
 | 7 bis | 23 assertions PWA, 85 au total ; SVG valides et six PNG dimensions exactes ; loader ≥ 2 s et sortie 300 ms ; reduced motion sans déplacement ; CARTO 36 tuiles 200 puis OSM avec clé vide ; QR 220 px et `?src=qr` ; toasts exacts ; Lighthouse 100/100/100 ; commit `Phase 7 bis`. |
 | 8 | 87 assertions PHP vertes, 0 erreur de lint, Lighthouse 100/100/100, piège de focus et Échap vérifiés, QR différé, chargeur noir géométriquement aligné, reduced motion, budget ≈ 378 Ko hors tuiles, `.htaccess` et config prod documentés ; commit `Phase 8`. |
+| Recette 1.1 | 89 assertions PHP vertes, 0 erreur de lint, panneaux à `left: 0` et pleine largeur à 360 / 393 / 430 px après ouverture, fermeture et glissement, `scrollWidth = innerWidth`, 0 erreur console, `prime-v4`. |

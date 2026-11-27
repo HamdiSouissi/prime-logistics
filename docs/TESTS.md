@@ -314,3 +314,19 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Bugs corrigés pendant la phase :** véhicule du chargeur débordant à gauche du rail (translation remplacée par une course en `left`) ; assertion PWA obsolète sur la balise QR (chargement différé) ; effacement « Tout effacer » depuis l'écran tournée ciblant la clé `dev` en production ; module `focus-trap.js` absent du précache ; `state-demo.js` précaché en production ; ancienne icône `prime-logistics.svg` supprimée ; messages de validation techniques remplacés par des formulations françaises utiles.
 
 **Bugs ouverts :** 0. Score de performance Lighthouse mobile non mesuré avec les outils de cet environnement ; à relever lors de la recette sur téléphone réel.
+
+## Recette n°1 — point 1 : centrage des panneaux (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Centrage statique | Unitaire | OK | Aucun `left: 50 %`, `translateX(-50 %)` ni `translate(-50 %, …)` dans `components.css`, `screens.css`, `phase7bis.css`, `loader.css` et `base.css` |
+| Panneaux pleine largeur | Unitaire | OK | `.sheet`, `.add-sheet` et `.action-sheet` déclarent `left: 0`, `right: 0` et `width: 100 %` |
+| Service worker | Unitaire | OK | `prime-v4`, précache renouvelé ; 27 assertions PWA au total, 0 échec |
+| Largeur 360 px | Navigateur | OK | Panneau d'accueil, panneau d'ajout, feuille d'actions et toast à `left: 0`, largeur 360, `scrollWidth = 360` après ouverture, fermeture et glissement |
+| Largeur 393 px | Navigateur | OK | Mêmes mesures à `left: 0`, largeur 393, `scrollWidth = 393` (iPhone 16 signalé par le client) |
+| Largeur 430 px | Navigateur | OK | Mêmes mesures à `left: 0`, largeur 430, `scrollWidth = 430` |
+| Console | Navigateur | OK | 0 erreur pendant les trois séries d'interactions |
+
+**Bugs corrigés :** centrage du panneau écrasé par les animations `transform` ; cache du service worker qui servait encore l'ancien CSS lors du premier contrôle.
+
+**Bugs ouverts :** 0.

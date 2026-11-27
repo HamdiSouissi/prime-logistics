@@ -80,8 +80,9 @@
 .offline-banner {
   position: fixed;
   top: calc(var(--safe-top) + 72px);
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
   z-index: 510;
   display: flex;
   align-items: center;
@@ -106,8 +107,9 @@
 .install-root {
   position: fixed;
   top: calc(var(--safe-top) + 120px);
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  margin-inline: auto;
   z-index: 505;
   display: grid;
   gap: var(--space-2);
@@ -166,11 +168,11 @@
 /* Feuille basse */
 .sheet {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: 0;
   z-index: 400;
-  width: min(100%, 480px);
-  transform: translateX(-50%);
+  width: 100%;
   padding: var(--space-2) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--color-surface);
@@ -698,7 +700,8 @@
 /* Toast, dialogue, chargement */
 .toast {
   position: fixed;
-  left: 50%;
+  left: 0;
+  right: 0;
   bottom: calc(var(--safe-bottom) + var(--space-5));
   z-index: 700;
   display: flex;
@@ -706,13 +709,13 @@
   gap: var(--space-3);
   width: max-content;
   max-width: calc(100% - 2 * var(--space-5));
+  margin-inline: auto;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-button);
   background: var(--color-ink);
   color: var(--color-surface);
   font-size: var(--text-small);
   box-shadow: var(--shadow-float);
-  transform: translateX(-50%);
   animation: toast-in var(--duration-base) var(--ease-out);
 }
 
@@ -892,8 +895,8 @@
 }
 
 @keyframes toast-in {
-  from { opacity: 0; transform: translate(-50%, 12px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes route-draw {

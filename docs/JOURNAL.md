@@ -185,3 +185,17 @@
 **Problèmes rencontrés et solutions :** la translation initiale du véhicule le faisait déborder à gauche du rail → course calculée en `left: calc((100% - 32px) * progression / 100)` sans `transform` ; le test PWA attendait encore la balise QR dans le HTML → assertion mise à jour pour le chargement différé ; l'outil d'émulation de média n'accepte que des identifiants de tab courts → onglet dédié `reduce-check` utilisé ; l'effacement depuis l'écran tournée ciblait la clé `dev` en production → environnement transmis explicitement.
 
 **Reste à faire :** commit `Phase 8`, recette client sur téléphone réel et mise en ligne ; aucun push ni remote Git.
+
+## Recette n°1 — point 1 : panneau décalé (2026-11-27, branche `recette-v0`)
+
+**Objectif :** corriger le panneau qui commençait à 50 % de l'écran en 393 × 852 (iPhone 16), le centrage par `translateX(-50 %)` étant écrasé par les animations `transform`, puis vérifier tous les éléments combinant centrage et animation.
+
+**Réalisé :** `.sheet`, `.add-sheet` et `.action-sheet` passent en `left: 0 / right: 0 / width: 100 %` ; `.toast`, `.offline-banner` et `.install-root` sont centrés par `margin-inline: auto` ; les animations `sheet-spring`, `sheet-in`, `action-in`, `toast-in` et `screen-in` n'utilisent plus que `translateY` ou l'opacité, sans `translate(-50 %, …)` ; service worker `prime-v4` pour renouveler le précache sur les téléphones installés.
+
+**Fichiers modifiés :** `public/assets/css/components.css`, `public/assets/css/screens.css`, `public/assets/css/phase7bis.css`, `public/sw.js`, `tests/PwaTest.php` et les documents de suivi.
+
+**Tests :** 27 assertions PWA vertes (2 nouvelles : absence de centrage par `transform`, panneaux pleine largeur), lint PHP sans erreur ; navigateur à 360, 393 et 430 px : panneau d'accueil, panneau d'ajout, feuille d'actions et toast tous à `left: 0` et largeur égale à `innerWidth`, avant et après ouverture, fermeture et glissement, avec `scrollWidth = innerWidth` et 0 erreur console.
+
+**Problème rencontré et solution :** le premier contrôle navigateur lisait l'ancien CSS depuis le cache du service worker `prime-v3` ; purge du cache de test puis rechargement sans cache avant mesure.
+
+**Reste à faire :** points 2 et 3 de la recette, puis compte rendu final.

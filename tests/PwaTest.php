@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v3', str_contains($sw, "const VERSION = 'prime-v3'"));
+$check('version prime-v4', str_contains($sw, "const VERSION = 'prime-v4'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -134,6 +134,28 @@ $check(
         && !str_contains($html, 'vendor/qrcode/qrcode.js')
         && str_contains($shareJs, "script.src = 'assets/vendor/qrcode/qrcode.js'")
 );
+
+// 2 bis. Aucun élément ne doit centrer son cabinet par transform : les animations écraseraient translateX.
+$badCentering = [];
+foreach (['components.css', 'screens.css', 'phase7bis.css', 'loader.css', 'base.css'] as $cssFile) {
+    $css = (string) file_get_contents($root . '/public/assets/css/' . $cssFile);
+    if (preg_match('/(?:left|right):\s*50%|translateX\(-50%\)|translate\(-50%,/', $css) === 1) {
+        $badCentering[] = $cssFile;
+    }
+}
+$check('aucun centrage par transform dans les feuilles', $badCentering === [], implode(', ', $badCentering));
+
+$panelsFullWidth = true;
+foreach (['components.css' => '.sheet', 'screens.css' => '.add-sheet', 'phase7bis.css' => '.action-sheet'] as $cssFile => $selector) {
+    $css = (string) file_get_contents($root . '/public/assets/css/' . $cssFile);
+    $start = strpos($css, $selector . ' {');
+    $block = $start === false ? '' : substr($css, $start, strpos($css, '}', $start) - $start);
+    $panelsFullWidth = $panelsFullWidth
+        && str_contains($block, 'left: 0')
+        && str_contains($block, 'right: 0')
+        && str_contains($block, 'width: 100%');
+}
+$check('panneaux pleine largeur sans centrage', $panelsFullWidth);
 
 // 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.
 $_SERVER['CONTENT_TYPE'] = 'application/json';
