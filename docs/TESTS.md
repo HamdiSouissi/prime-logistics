@@ -364,3 +364,19 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 | Suites et console | Unitaire / Navigateur | OK | 99 assertions PHP au total (37 PWA), 0 erreur de lint PHP et JS, 0 erreur console |
 
 **Bugs ouverts :** 0.
+
+## Recette sur téléphone via tunnel Cloudflare (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Redirection HTTPS | Serveur | OK | `200` direct sur l'URL HTTPS ; `301` conservé en HTTP nu ; `X-Forwarded-Proto` et `CF-Visitor` acceptés sans boucle |
+| IP derrière proxy | Unitaire | OK | `CF-Connecting-IP` accepté depuis `127.0.0.1` / `::1`, ignoré depuis une IP client directe, valeur composée rejetée |
+| Mode production | Navigateur | OK | `data-env="prod"`, pas de panneau Démo, `display_errors = Off`, origine du tunnel explicitement autorisée et joker désactivé |
+| Chargeur et coquille | Navigateur | OK | Chargeur masqué après chargement, 393 × 852 sans débordement (`scrollWidth = innerWidth`) |
+| Géocodage réel | Navigateur / API | OK | 3 résultats pour « 12 rue de la République 69002 Lyon », `/api/?action=geocode` en 200 |
+| Tournée et IA | Navigateur | OK | 3 arrêts, ordre optimisé, 7,0 km / 19 min, `/api/?action=optimize` et `/api/?action=summary` appelés sans erreur |
+| QR code et guide | Navigateur | OK | Image QR et lien `https://plugin-employees-sean-blocked.trycloudflare.com/?src=qr`, guide d'installation ouvert depuis le bandeau |
+| Service worker | Navigateur | OK | `getRegistration('/')` actif sur l'origine HTTPS du tunnel, `scope` = URL du tunnel |
+| API et console | Navigateur / Unitaire | OK | `/api/?action=ping` 200, 0 échec réseau, 0 erreur console ; 104 assertions PHP (42 PWA), 0 erreur de lint |
+
+**Bugs ouverts :** 0.

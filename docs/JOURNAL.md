@@ -223,3 +223,15 @@
 **Tests :** 99 assertions PHP vertes (37 PWA, 8 nouvelles sur le point 3), 0 erreur de lint PHP et JS ; navigateur en 393 × 852 : animations `icon-spin-720` / `icon-share-bounce` / `icon-recenter-pulse` avec couleurs conformes après transition, feuilles ouvertes à la fin des animations, ripple actif puis retiré, indicateur d'onglets à 0 puis 1, focus orange `rgb(255, 79, 0)` et libellé décalé de 1 px, erreur `field-shake` 0,3 s en `rgb(194, 49, 43)`, succès `check-draw` + `success-line`, 0 erreur console. Sous `prefers-reduced-motion: reduce` : transitions sans `transform`, animations `none`, pas de ripple, indicateur masqué, erreur sans oscillation, seules des opacités `fade-only` restent actives.
 
 **Reste à faire :** vérification finale complète et compte rendu.
+
+## Recette sur iPhone/Android via tunnel Cloudflare (2026-11-27, branche `recette-v0`)
+
+**Objectif :** rendre l'application installable sur de vrais téléphones sans déploiement, avec un lien HTTPS public temporaire, tout en conservant le mode production et la sécurité des API.
+
+**Réalisé :** `cloudflared` installé avec winget hors du projet ; script `tools\tunnel.bat` créé pour relancer `cloudflared tunnel --url http://localhost:80 --http-host-header prime-logistics.test` (mode `fallback` vers `php -S localhost:8000`). `.htaccess` ne redirige plus vers HTTPS quand `X-Forwarded-Proto: https` **ou** `CF-Visitor` annonce HTTPS : aucune boucle derrière le tunnel. `Request::ip()` n'utilise `CF-Connecting-IP` que lorsque `REMOTE_ADDR` vaut `127.0.0.1` ou `::1`, avec validation IP et rejet des valeurs composées. `config/config.php` (ignoré par Git) passe en `app.env = prod`, `allow_test_tunnels = false`, ajoute l'URL du tunnel à `allowed_origins` et la reporte dans `app.public_url` pour le QR code. `public/.user.ini` désactive `display_errors` avant même le chargement de la configuration.
+
+**URL de cette session :** `https://plugin-employees-sean-blocked.trycloudflare.com`. Elle change à chaque lancement du tunnel : les deux réglages ci-dessus doivent être remis à jour à chaque relance.
+
+**Tests :** 104 assertions PHP vertes (42 PWA, dont 5 nouvelles sur l'IP derrière proxy), 0 erreur de lint PHP et JS. Via l'URL du tunnel en 393 × 852 : chargeur effacé, `data-env="prod"`, pas de panneau Démo, géocodage réel (3 résultats pour une adresse lyonnaise), trois livraisons ajoutées, tournée optimisée (7,0 km / 19 min) avec résumé IA, QR code et guide d'installation pointant sur l'URL du tunnel, service worker actif sur l'origine HTTPS, `/api/?action=ping` et `/api/?action=geocode` en 200, 0 échec réseau et 0 erreur console. Aucune boucle de redirection (`200` direct sur `/`).
+
+**Reste à faire :** tests client sur téléphones, puis arrêt du tunnel (public tant qu'il tourne).

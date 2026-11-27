@@ -251,5 +251,24 @@ $check('tunnel refusé hors dev', !(new OriginGuard([], false))->passes($request
 $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
 $check('origine hostile refusée', !(new OriginGuard([], true))->passes(new Request()));
 
+// 4. IP client derrière le tunnel : CF-Connecting-IP uniquement depuis le proxy local.
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42';
+$check('IP CF acceptée depuis le proxy local', (new Request())->ip() === '203.0.113.42');
+
+$_SERVER['REMOTE_ADDR'] = '::1';
+$check('IP CF acceptée depuis le proxy local IPv6', (new Request())->ip() === '203.0.113.42');
+
+unset($_SERVER['HTTP_CF_CONNECTING_IP']);
+$check('IP locale conservée sans en-tête CF', (new Request())->ip() === '::1');
+
+$_SERVER['REMOTE_ADDR'] = '198.51.100.7';
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42';
+$check('en-tête CF ignoré hors proxy', (new Request())->ip() === '198.51.100.7');
+
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42, 198.51.100.7';
+$check('en-tête CF invalide rejeté', (new Request())->ip() === '127.0.0.1');
+
 printf("\n%d assertions, %d échec(s)\n", $assertions, count($failures));
 exit($failures === [] ? 0 : 1);

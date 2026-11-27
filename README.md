@@ -79,7 +79,7 @@ Exemple ici : `http://192.168.0.33:8000` (IP obtenue via `Get-NetIPAddress -Addr
 Deux méthodes de **test uniquement** ; aucune n'est une dépendance de l'application.
 
 - **Android** : dans Chrome, ouvrir `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, ajouter `http://192.168.0.33:8000` puis redémarrer le navigateur. Le service worker et l'installation deviennent disponibles sur ce domaine. À désactiver après les tests.
-- **iPhone et Android** : depuis la machine qui héberge le serveur, lancer `cloudflared tunnel --url http://localhost:8000`, puis ouvrir sur le téléphone l'URL `https://<nom-aléatoire>.trycloudflare.com` affichée dans le terminal. L'URL change à chaque lancement. En `dev`, `app.allow_test_tunnels = true` autorise ces origines ; en production, passer cette clé à `false` et servir l'application en HTTPS normal.
+- **iPhone et Android** : `tools\tunnel.bat` lance `cloudflared tunnel --url http://localhost:80 --http-host-header prime-logistics.test` vers Apache (argument `fallback` pour `php -S localhost:8000`). Ouvrir sur le téléphone l'URL `https://<nom-aléatoire>.trycloudflare.com` affichée dans le terminal. **L'URL change à chaque lancement** : remettre la nouvelle valeur dans `app.allowed_origins` **et** `app.public_url` de `config/config.php` avant de partager le lien. Pendant la recette, `app.env = prod`, `app.allow_test_tunnels = false`, `display_errors = Off` ; le tunnel est public, l'arrêter avec `Ctrl+C` après les tests.
 
 ## 3. Configuration
 
@@ -154,7 +154,7 @@ Get-ChildItem -Recurse -Filter *.js -File public\assets\js | ForEach-Object { no
 php tests/TspSolverTest.php   # 19 assertions + tableau de mesures 8/10/12/13/14/15/25 arrêts
 php tests/AiServiceTest.php   # 18 assertions : confidentialité, secours, anti-invention, résumé
 php tests/AddressRecognitionTest.php  # 25 assertions : arrondissements, secours simplifié, filtre de noms
-php tests/PwaTest.php         # 37 assertions : manifest, marque, logo d'accueil, chargeur noir, QR différé, prime-v4, panneaux et micro-animations
+php tests/PwaTest.php         # 42 assertions : manifest, marque, logo d'accueil, chargeur noir, QR différé, prime-v4, panneaux, micro-animations et IP derrière tunnel
 ```
 
 Le rapport détaillé est dans `docs/TESTS.md`. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.

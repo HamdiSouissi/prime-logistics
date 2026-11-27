@@ -32,3 +32,4 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 | Recette 1.1 | 89 assertions PHP vertes, 0 erreur de lint, panneaux à `left: 0` et pleine largeur à 360 / 393 / 430 px après ouverture, fermeture et glissement, `scrollWidth = innerWidth`, 0 erreur console, `prime-v4`. |
 | Recette 1.2 | 91 assertions PHP vertes, logo chargé et sans texte doublé, pastille 52 px / logo 38 px, trois boutons centrés en 393 × 852, 0 erreur console. |
 | Recette 1.3 | 99 assertions PHP vertes, animations et couleurs vérifiées au navigateur, mouvement réduit sans transformation, 0 erreur console. |
+| Recette tunnel | 104 assertions PHP vertes, 0 erreur de lint, HTTPS sans boucle, quota par IP client derrière le proxy, service worker actif sur l'URL HTTPS, géocodage/tournée/IA/QR/guide vérifiés, 0 erreur console. |

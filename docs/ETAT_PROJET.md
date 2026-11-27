@@ -6,9 +6,9 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, s
 
 ## Avancement
 
-Étape actuelle : recette n°1 — correctifs signalés par le client (en cours, branche `recette-v0`).
+Étape actuelle : recette n°1 — application exposée sur iPhone/Android via un tunnel Cloudflare quick, branche `recette-v0`. URL en cours : `https://plugin-employees-sean-blocked.trycloudflare.com` (change à chaque relance).
 Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v4`, hors ligne, mise à jour proposée), marque Prime Logistics en quatre SVG avec rouge `#FC1723`, chargeur noir 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes, relecture de code, accessibilité des dialogues, allègement de la première visite, configuration de production et `.htaccess`. Recette n°1 : centrage des panneaux corrigé sans `translateX(-50 %)`, logo complet dans l'en-tête, micro-animations et retour haptique avec respect de `prefers-reduced-motion`.
-Prochaine action : vérification finale complète (lints, suites, Lighthouse, console) puis compte rendu final ; aucun push ni remote.
+Prochaine action : tests sur les téléphones du client via l'URL du tunnel, puis arrêt du tunnel (`Ctrl+C` si relancé via `tools\tunnel.bat`, sinon `Stop-Process -Id 6260`) ; aucun push ni remote.
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 
@@ -47,6 +47,7 @@ Prochaine action : vérification finale complète (lints, suites, Lighthouse, co
 - Recette n°1 : en-tête d'accueil réduit au logo complet `prime-logo.svg` dans une pastille blanche de 52 px (logo 38 px, marges 8 × 14 px, ombre conservée), `alt="Prime Logistics"`, sans texte doublé ; les trois boutons restent centrés sur la pastille.
 - Recette n°1 : micro-animations centralisées dans `motion.js` (haptique 10 ms tolérant, ripple, classes d'appui), retours sur Actualiser (720° / 600 ms, fond rouge, feuille à la fin), Partager (rebond 4 px, fond noir), Recentrer (pulsation + glissement de carte), boutons (appui 0,96), `+` et croix (rotation 90°), Planifier (étincelle puis chargement), champs (bordure orange et libellé décalé), Rechercher (fondu), erreur (3 oscillations / 300 ms, bordure `#C2312B`), succès (coche + ligne) et onglets (indicateur glissant). `prefers-reduced-motion` ne garde que couleurs et opacités.
 - Phase 7 : `app.allow_test_tunnels` n'autorise en dev que `https://*.trycloudflare.com` ; Android peut utiliser `chrome://flags/#unsafely-treat-insecure-origin-as-secure` avec `http://192.168.0.33:8000`. Outils de test uniquement, jamais dépendance de l'appli.
+- Recette sur tunnel : `cloudflared` installé hors projet via winget ; `tools\tunnel.bat` relance le tunnel vers Apache avec `--http-host-header prime-logistics.test` (argument `fallback` pour `php -S`). L'URL `*.trycloudflare.com` change à chaque lancement : remettre la nouvelle valeur dans `app.allowed_origins` **et** `app.public_url` de `config/config.php` (fichier ignoré par Git) avant de rendre le lien au client. `app.env = 'prod'`, `allow_test_tunnels = false`, `display_errors = Off` (`public/.user.ini` et gestionnaire d'erreurs). Le tunnel est public : l'arrêter après la recette.
 
 ## Conventions du projet
 
