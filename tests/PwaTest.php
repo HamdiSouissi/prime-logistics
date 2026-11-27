@@ -43,7 +43,7 @@ $check(
         && in_array('512x512:maskable', $iconSizes, true)
 );
 
-foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' => 512, 'apple-touch-icon.png' => 180] as $file => $expected) {
+foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' => 512, 'apple-touch-icon.png' => 180, 'favicon-32.png' => 32, 'favicon-16.png' => 16] as $file => $expected) {
     $path = $root . '/public/assets/icons/' . $file;
     $size = is_file($path) ? getimagesize($path) : false;
     $check('icône ' . $file, is_array($size) && $size[0] === $expected && $size[1] === $expected);
@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v1', str_contains($sw, "const VERSION = 'prime-v1'"));
+$check('version prime-v2', str_contains($sw, "const VERSION = 'prime-v2'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -81,6 +81,38 @@ $html = (string) file_get_contents($root . '/public/index.php');
 $check(
     'balises d’installation présentes',
     str_contains($html, 'rel="manifest"') && str_contains($html, 'rel="apple-touch-icon"')
+);
+
+$brandFiles = [
+    'prime-logo.svg', 'prime-logo-white.svg',
+    'prime-logistics-lockup.svg', 'prime-logistics-lockup-white.svg',
+    'prime-icon.svg', 'prime-icon-maskable.svg',
+];
+$missingBrand = array_values(array_filter(
+    $brandFiles,
+    static fn (string $file): bool => !is_file($root . '/public/assets/brand/' . $file)
+));
+$check('six fichiers de marque présents', $missingBrand === [], implode(', ', $missingBrand));
+
+$check(
+    'chargeur et nouveaux modules précachés',
+    str_contains($sw, '/assets/css/loader.css')
+        && str_contains($sw, '/assets/css/phase7bis.css')
+        && str_contains($sw, '/assets/js/loader.js')
+        && str_contains($sw, '/assets/js/refresh.js')
+        && str_contains($sw, '/assets/js/share.js')
+        && str_contains($sw, '/assets/js/install.js')
+);
+$check(
+    'QR code local avec licence MIT',
+    is_file($root . '/public/assets/vendor/qrcode/qrcode.js')
+        && is_file($root . '/public/assets/vendor/qrcode/LICENSE')
+        && str_contains((string) file_get_contents($root . '/public/assets/vendor/qrcode/LICENSE'), 'MIT License')
+);
+$check(
+    'URL publique injectée et chargeur immédiat',
+    str_contains($html, 'data-public-url') && str_contains($html, 'id="app-loader"')
+        && str_contains($html, 'assets/vendor/qrcode/qrcode.js')
 );
 
 // 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.

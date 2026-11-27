@@ -2,6 +2,8 @@ import { clear, el, icon } from '../ui/dom.js';
 import { sheetHandle, attachSheetDrag } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
+import { animateRemoval, markCascade } from '../ui/motion.js';
+import { buildInstallBanner } from '../install.js';
 import { apiRequest } from '../api.js';
 import { toTourModel } from '../tour-model.js';
 import { SCREENS, setState } from '../state.js';
@@ -57,7 +59,8 @@ async function planTour() {
   }
 }
 
-function deleteStop(stop, index) {
+async function deleteStop(stop, index, rowNode) {
+  await animateRemoval(rowNode);
   setState({
     stops: currentState.stops.filter((item) => item.id !== stop.id),
     highlightedStopId: null,
@@ -100,7 +103,7 @@ function stopList(state) {
     });
   }
 
-  return el('ul', { className: 'stop-list' },
+  const list = el('ul', { className: 'stop-list' },
     state.stops.map((stop, index) => {
       const highlighted = state.highlightedStopId === stop.id;
       const row = el('button', {
@@ -125,7 +128,9 @@ function stopList(state) {
         type: 'button',
         className: 'row-button row-button--danger',
         attrs: { 'aria-label': `Supprimer ${stop.label}` },
-        on: { click: () => deleteStop(stop, index) },
+        on: {
+          click: (event) => deleteStop(stop, index, event.currentTarget.closest('.stop-row-wrap')),
+        },
       }, [icon('cross', 18)]);
 
       return el('li', {}, [
@@ -133,6 +138,9 @@ function stopList(state) {
       ]);
     })
   );
+
+  markCascade(list);
+  return list;
 }
 
 function emptyState() {
@@ -161,6 +169,9 @@ export function renderHome(root, state) {
   };
 
   const content = el('div', { className: 'sheet-scroll' });
+
+  const installBanner = buildInstallBanner();
+  if (installBanner) content.append(installBanner);
 
   if (!state.depot) {
     content.append(emptyState());
@@ -224,13 +235,15 @@ export function renderHome(root, state) {
 
   const planButton = el('button', {
     type: 'button',
-    className: 'btn btn--primary',
-    text: state.loading ? 'Calcul en cours…' : 'Planifier ma tournée',
+    className: 'btn btn--primary btn--plan',
     attrs: {
       disabled: !state.depot || state.stops.length === 0 || state.offline || Boolean(state.loading),
     },
     on: { click: () => planTour() },
-  });
+  }, [
+    document.createTextNode(state.loading ? 'Calcul en cours…' : 'Planifier ma tournée'),
+    el('span', { className: 'cta-sparkle' }, [icon('sparkle', 14)]),
+  ]);
 
   const note = !state.depot
     ? 'Définissez d’abord le dépôt.'

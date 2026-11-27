@@ -1,0 +1,126 @@
+/* Écran de chargement : visible avant tout module JS, puis fondu vers l'accueil. */
+
+.app-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  padding: calc(var(--safe-top) + var(--space-6)) var(--space-6)
+    calc(var(--safe-bottom) + var(--space-8));
+  background: var(--color-surface);
+  transition: opacity var(--duration-exit) var(--ease-out),
+    transform var(--duration-exit) var(--ease-out);
+}
+
+.app-loader.is-exiting {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.app-loader__logo {
+  display: block;
+  width: 220px;
+  max-width: 78vw;
+  height: auto;
+}
+
+.app-loader__journey {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(100%, 360px);
+}
+
+.app-loader__end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+  font-weight: 700;
+}
+
+.app-loader__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+}
+
+.app-loader__end--b .app-loader__dot {
+  background: var(--color-accent);
+}
+
+.app-loader__track {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  background: var(--color-border-strong);
+}
+
+.app-loader__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: var(--color-ink);
+}
+
+.app-loader__vehicle {
+  position: absolute;
+  top: -24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transform: translateX(-50%);
+  transition: left var(--duration-fast) linear;
+}
+
+.app-loader__vehicle svg {
+  width: 32px;
+  height: 20px;
+  animation: loader-bob 240ms ease-in-out infinite alternate;
+}
+
+.app-loader__percent {
+  color: var(--color-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-loader__credit {
+  position: absolute;
+  bottom: calc(var(--safe-bottom) + var(--space-4));
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+  text-align: center;
+}
+
+@keyframes loader-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loader {
+    transition: opacity var(--duration-exit) linear;
+  }
+
+  .app-loader__vehicle {
+    display: none;
+  }
+
+  .app-loader__percent {
+    position: absolute;
+    top: var(--space-3);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}

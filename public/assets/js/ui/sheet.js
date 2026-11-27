@@ -13,10 +13,17 @@ export function attachSheetDrag(sheet, onToggle) {
     handle.setPointerCapture(event.pointerId);
   });
 
+  handle.addEventListener('pointermove', (event) => {
+    if (startY === null) return;
+    const delta = Math.max(-140, Math.min(140, event.clientY - startY));
+    sheet.style.transform = `translateY(${delta}px)`;
+  });
+
   handle.addEventListener('pointerup', (event) => {
     if (startY === null) return;
     const delta = event.clientY - startY;
     startY = null;
+    sheet.style.transform = '';
     // Les appuis simples sont gérés par le bouton ; ici seulement le glissement.
     if (Math.abs(delta) >= 24) {
       handle.dataset.suppressClick = '1';
@@ -24,7 +31,10 @@ export function attachSheetDrag(sheet, onToggle) {
     }
   });
 
-  handle.addEventListener('pointercancel', () => { startY = null; });
+  handle.addEventListener('pointercancel', () => {
+    startY = null;
+    sheet.style.transform = '';
+  });
 }
 
 /** Construit la poignée accessible de la feuille. */

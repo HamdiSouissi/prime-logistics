@@ -263,3 +263,27 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Bugs corrigés pendant la phase :** le filtre de noms supprimait « Martin » dans « 30 rue Saint-Martin » → filtre limité aux formes explicites ; `Lyon 2` restait introuvable → normalisation locale avant géocodage, avec un seul essai simplifié espacé par le verrou global ; le toast affichait « Nouvelle version disponible ·Recharger » → séparateur explicite ; Lighthouse signalait un nom accessible sans le texte visible → ajout d'un texte `.sr-only` « Centrer sur ».
 
 **Bugs ouverts :** 0.
+
+## Phase 7 bis — Marque, chargeur et partage (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Syntaxe PHP et JS | Unitaire | OK | 0 erreur sur tous les `.php` et tous les `.js`, y compris `public/sw.js` et la bibliothèque QR locale |
+| Suites PHP | Unitaire | OK | 85 assertions, 0 échec : Pwa 23 (dont six fichiers de marque, chargeur, modules précachés, licence MIT), Address 25, Ai 18, Tsp 19 |
+| SVG et dimensions PNG | Qualité | OK | 6 SVG analysés sans erreur XML ; 192, 512, masquable 512, apple-touch 180, favicon 32 et 16 générés et mesurés |
+| Chargeur immédiat | Visuel | OK | Capture avant module : fond blanc, lockup 220 px, crédits exacts, barre A→B et pourcentage ; fin mesurée à 4,17 s (> 2 s), `hidden = true`, `100 %` |
+| Progression et sortie | Fonctionnel | OK | Progression réelle plafonnée au temps écoulé, ralentissement vers 90 %, fondu+zoom 300 ms, une seule exécution par lancement |
+| Reduced motion | Accessibilité | OK | `prefers-reduced-motion: reduce` : camionnette `display: none`, transition quasi nulle, feuille sans translation ni mouvement |
+| CARTO Positron | Réseau | OK | 36 requêtes de tuiles `200`, 16 tuiles chargées, 0 cassée, attribution « © OpenStreetMap contributors © CARTO », aucune clé affichée |
+| Repli OSM | Réseau | OK | Clé temporairement vidée puis restaurée : `tile.openstreetmap.org`, 6 tuiles `200`, attribution OSM seule |
+| Lighthouse | Qualité | OK | Accessibilité 100, bonnes pratiques 100, SEO 100, 0 échec |
+| Partage QR | Fonctionnel | OK | SVG local 220×220, marge 4 modules, URL `http://localhost:8000/?src=qr`, avertissement « Lien local : ne fonctionne que sur ce réseau », texte exact, « Copier le lien » et « Partager » via Web Share API |
+| `?src=qr` | Fonctionnel | OK | Ouverture directe du guide d’installation avec le QR code et le bandeau « Installez Prime Logistics sur votre téléphone » |
+| Actualisation | Fonctionnel | OK | Feuille avec trois actions exactes ; second texte « Supprime le dépôt, les adresses et la tournée enregistrés sur ce téléphone. » et confirmation « Cette action est définitive » |
+| Toasts | Fonctionnel | OK | « Application à jour » après recharge sans perte de données ; « Données effacées » après effacement total, `localStorage` données vidé, service worker déchargé puis réenregistré |
+| Service worker `prime-v2` | PWA | OK | Nouvelle marque, chargeur, modules et QR précachés ; `/api` toujours hors cache ; contrôleur actif après rechargement |
+| Console navigateur | Qualité | OK | 0 erreur pendant loader, marqueurs, guide, actualisation, effacement et QR |
+
+**Bugs corrigés pendant la phase :** licence MIT absente du chemin CDN du paquet QR (récupérée depuis le dépôt officiel) ; émulation `prefers-reduced-motion` inaccessible avec un identifiant CDP long dans le navigateur intégré (outil `browse.emulate` dédié utilisé) ; ancienne icône `prime-logistics.svg` encore référencée dans le manifest (remplacée par les nouveaux SVG et favicons).
+
+**Bugs ouverts :** 0.

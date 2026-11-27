@@ -154,22 +154,24 @@ Get-ChildItem -Recurse -Filter *.js -File public\assets\js | ForEach-Object { no
 php tests/TspSolverTest.php   # 19 assertions + tableau de mesures 8/10/12/13/14/15/25 arrêts
 php tests/AiServiceTest.php   # 18 assertions : confidentialité, secours, anti-invention, résumé
 php tests/AddressRecognitionTest.php  # 25 assertions : arrondissements, secours simplifié, filtre de noms
-php tests/PwaTest.php         # 17 assertions : manifest, icônes, service worker, origines tunnel
+php tests/PwaTest.php         # 23 assertions : manifest, marque, chargeur, QR local, service worker prime-v2
 ```
 
 Le rapport détaillé est dans `docs/TESTS.md`. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.
 
 ## 6. PWA et fonctionnement hors ligne
 
-Le manifest `public/manifest.json` rend l'application installable. L'icône maître est `public/assets/icons/prime-logistics.svg` ; `php scripts/generate-icons.php` régénère les PNG 192, 512, maskable 512 et apple-touch 180 (extension GD requise). Les PNG sont versionnés dans le dépôt.
+Le manifest `public/manifest.json` rend l'application installable. Les six fichiers de marque sont dans `public/assets/brand/` ; `php scripts/generate-icons.php` régénère les PNG 16, 32, 180, 192, 512 et masquable 512 (extension GD requise). Les PNG sont versionnés dans le dépôt. Le rouge `#E5202E` est réservé au logo, l'orange `#FF4F00` aux actions.
 
-Le service worker `prime-v1` précache la coquille (HTML, CSS, JS, Geist, Leaflet, icônes, `offline.html`), ne met **jamais** `/api/` en cache, et sert les tuiles réseau d'abord avec un cache plafonné à 200 entrées. Les nouvelles versions ne sont pas imposées : un toast « Nouvelle version disponible · Recharger » apparaît, sans rechargement automatique pendant une tournée.
+Le service worker `prime-v2` précache la coquille (HTML, CSS, JS, Geist, Leaflet, marque, icônes, QR local, `offline.html`), ne met **jamais** `/api/` en cache, et sert les tuiles réseau d'abord avec un cache plafonné à 200 entrées. Les nouvelles versions ne sont pas imposées : un toast « Nouvelle version disponible · Recharger » apparaît, sans rechargement automatique pendant une tournée. Le bouton d'en-tête « Actualiser l'application » permet soit de recharger en conservant les données, soit de tout effacer après une seconde confirmation.
 
-Hors ligne, un bandeau discret s'affiche ; la dernière tournée et les adresses enregistrées restent consultables ; « Rechercher », « Analyser » et « Planifier ma tournée » sont désactivés avec une explication. Sur Android, le bouton discret « Installer l'application » apparaît sur `beforeinstallprompt`. Sur iPhone, l'aide « Partager → Sur l'écran d'accueil » s'affiche une seule fois et peut être masquée. Les zones sûres iOS sont prises en compte (`env(safe-area-inset-*)`).
+Hors ligne, un bandeau discret s'affiche ; la dernière tournée et les adresses enregistrées restent consultables ; « Rechercher », « Analyser » et « Planifier ma tournée » sont désactivés avec une explication. Sur Android, le bouton discret « Installer l'application » apparaît sur `beforeinstallprompt`. Sur iPhone/Safari, un guide « Partager → Sur l'écran d'accueil → Ajouter » est proposé ; le bandeau peut être reporté de 3 jours et disparaît définitivement une fois l'application installée. Les zones sûres iOS sont prises en compte (`env(safe-area-inset-*)`). Aucune notification push n'est utilisée.
+
+Le partage affiche un QR code généré localement par `qrcode-generator` (MIT, licence fournie) : aucune URL n'est envoyée à un service tiers. Renseigner `app.public_url` en production pour une URL HTTPS installable ; en dev, l'origine courante est utilisée avec un avertissement « Lien local : ne fonctionne que sur ce réseau ». L'ouverture via `?src=qr` présente directement le guide d'installation.
 
 ## 7. État d'avancement
 
-Phases 1 à 7 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/TESTS.md`, `docs/ARCHITECTURE.md` et `docs/DECISIONS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
+Phases 1 à 7 bis terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/TESTS.md`, `docs/ARCHITECTURE.md` et `docs/DECISIONS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
 
 ## 8. Production
 

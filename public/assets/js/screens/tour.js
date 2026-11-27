@@ -3,6 +3,7 @@ import { clear, el, icon } from '../ui/dom.js';
 import { attachSheetDrag, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatLeg } from '../ui/format.js';
 import { confirmDialog } from '../ui/dialog.js';
+import { animateCounters } from '../ui/motion.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
 
@@ -177,6 +178,7 @@ export function renderTour(root, state) {
 
   attachSheetDrag(sheet, toggleSheet);
   root.append(sheet);
+  animateCounters(sheet);
 
   // Le résumé est demandé après l'affichage : la tournée reste immédiatement visible.
   const cachedSummary = tourSummaries.get(tour);

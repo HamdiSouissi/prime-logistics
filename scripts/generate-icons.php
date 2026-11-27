@@ -6,11 +6,12 @@ declare(strict_types=1);
  * Le dessin est suréchantillonné puis réduit pour obtenir des bords nets.
  */
 
-const MASTER = 512;
-const OVERSAMPLE = 4;
+const MASTER = 100;
+const OVERSAMPLE = 8;
 const INK = '#0A0A0A';
 const PAPER = '#FFFFFF';
-const ACCENT = '#FF4F00';
+const RED = '#E5202E';
+const CORNER_RADIUS = 23;
 
 /** @return array{0: int, 1: int, 2: int} */
 function rgb(string $hex): array
@@ -52,12 +53,25 @@ function roundedSquare(\GdImage $image, float $side, float $radius, int $fill): 
     imagefilledellipse($image, $intSide, $intSide, $diameter, $diameter, $fill);
 }
 
-function ring(\GdImage $image, float $x, float $y, float $radius, float $stroke, int $ink, int $background): void
+/** Arrondit les extrémités et les joints du trait, comme stroke-linecap/linejoin="round". */
+function roundJoin(\GdImage $image, float $x, float $y, float $stroke, int $color): void
 {
-    $outer = (int) round(($radius + $stroke / 2) * 2);
-    $inner = (int) round(($radius - $stroke / 2) * 2);
-    imagefilledellipse($image, (int) round($x), (int) round($y), $outer, $outer, $ink);
-    imagefilledellipse($image, (int) round($x), (int) round($y), $inner, $inner, $background);
+    $diameter = max(1, (int) round($stroke));
+    imagefilledellipse($image, (int) round($x), (int) round($y), $diameter, $diameter, $color);
+}
+
+/** Demi-cercle droit du « P » : centre (52, 38), rayon 14 dans le repère du SVG. */
+function pBowl(\GdImage $image, callable $map, float $stroke, int $color): void
+{
+    $points = [];
+    for ($angle = -90; $angle <= 90; $angle += 3) {
+        $radians = deg2rad((float) $angle);
+        $points[] = [
+            $map(52 + 14 * cos($radians)),
+            $map(38 + 14 * sin($radians)),
+        ];
+    }
+    polyline($image, $points, (int) round($stroke), $color);
 }
 
 /** @param list<array{0: float, 1: float}> $points */
@@ -85,36 +99,38 @@ function generateIcon(int $size, string $path, float $contentScale = 1.0, bool $
 
     $black = color($image, INK);
     $white = color($image, PAPER);
-    $orange = color($image, ACCENT);
+    $red = color($image, RED);
 
     if ($maskable) {
         imagefilledrectangle($image, 0, 0, $side, $side, $black);
     } else {
         imagefilledrectangle($image, 0, 0, $side, $side, transparent($image));
         imagealphablending($image, true);
-        roundedSquare($image, $side, 112 * ($side / MASTER), $black);
+        roundedSquare($image, $side, CORNER_RADIUS * ($side / MASTER), $black);
     }
 
     $scale = ($side / MASTER) * $contentScale;
     $offset = ($side - MASTER * $scale) / 2;
     $map = static fn (float $coordinate): float => $offset + $coordinate * $scale;
-    $stroke = max(1, (int) round(30 * $scale));
-
-    ring($image, $map(150), $map(352), 54 * $scale, $stroke, $white, $black);
-    ring($image, $map(362), $map(176), 54 * $scale, $stroke, $white, $black);
+    $stroke = max(1, 10 * $scale);
 
     polyline($image, [
-        [$map(205), $map(296)], [$map(230), $map(280)], [$map(255), $map(246)], [$map(263), $map(200)],
-    ], $stroke, $white);
+        [$map(36), $map(78)], [$map(36), $map(24)], [$map(52), $map(24)],
+    ], (int) round($stroke), $white);
+    pBowl($image, $map, $stroke, $white);
     polyline($image, [
-        [$map(150), $map(196)], [$map(150), $map(154)], [$map(310), $map(154)], [$map(310), $map(116)],
-    ], $stroke, $white);
+        [$map(52), $map(52)], [$map(36), $map(52)],
+    ], (int) round($stroke), $white);
+
+    foreach ([[36, 78], [36, 24], [52, 24], [52, 52], [36, 52]] as [$x, $y]) {
+        roundJoin($image, $map($x), $map($y), $stroke, $white);
+    }
 
     imagefilledellipse(
         $image,
-        (int) round($map(362)), (int) round($map(176)),
-        (int) round(36 * $scale), (int) round(36 * $scale),
-        $orange
+        (int) round($map(74)), (int) round($map(72)),
+        (int) round(15 * $scale), (int) round(15 * $scale),
+        $red
     );
 
     $reduced = imagescale($image, $size, $size, IMG_BICUBIC);
@@ -141,3 +157,5 @@ generateIcon(192, $directory . DIRECTORY_SEPARATOR . 'icon-192.png');
 generateIcon(512, $directory . DIRECTORY_SEPARATOR . 'icon-512.png');
 generateIcon(512, $directory . DIRECTORY_SEPARATOR . 'icon-maskable-512.png', 0.8, true);
 generateIcon(180, $directory . DIRECTORY_SEPARATOR . 'apple-touch-icon.png');
+generateIcon(32, $directory . DIRECTORY_SEPARATOR . 'favicon-32.png');
+generateIcon(16, $directory . DIRECTORY_SEPARATOR . 'favicon-16.png');

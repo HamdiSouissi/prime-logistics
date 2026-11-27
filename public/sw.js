@@ -1,10 +1,10 @@
-/* Service worker prime-v1 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v2 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
    Le contenu de la coquille est renouvelé à chaque modification du script ;
    les mises à jour restent toujours proposées avant activation. */
 'use strict';
 
-const VERSION = 'prime-v1';
+const VERSION = 'prime-v2';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -24,18 +24,32 @@ const SHELL_ASSETS = [
   '/assets/css/base.css',
   '/assets/css/components.css',
   '/assets/css/screens.css',
+  '/assets/css/loader.css',
+  '/assets/css/phase7bis.css',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
-  '/assets/icons/prime-logistics.svg',
+  '/assets/brand/prime-icon.svg',
+  '/assets/brand/prime-icon-maskable.svg',
+  '/assets/brand/prime-logo.svg',
+  '/assets/brand/prime-logo-white.svg',
+  '/assets/brand/prime-logistics-lockup.svg',
+  '/assets/brand/prime-logistics-lockup-white.svg',
   '/assets/icons/icon-192.png',
   '/assets/icons/icon-512.png',
   '/assets/icons/icon-maskable-512.png',
   '/assets/icons/apple-touch-icon.png',
+  '/assets/icons/favicon-32.png',
+  '/assets/icons/favicon-16.png',
+  '/assets/vendor/qrcode/qrcode.js',
   '/assets/js/api.js',
   '/assets/js/app.js',
   '/assets/js/ai-sanitize.js',
+  '/assets/js/install.js',
+  '/assets/js/loader.js',
   '/assets/js/map.js',
   '/assets/js/pwa.js',
+  '/assets/js/refresh.js',
+  '/assets/js/share.js',
   '/assets/js/state.js',
   '/assets/js/state-demo.js',
   '/assets/js/storage.js',
@@ -43,9 +57,11 @@ const SHELL_ASSETS = [
   '/assets/js/screens/add.js',
   '/assets/js/screens/home.js',
   '/assets/js/screens/tour.js',
+  '/assets/js/ui/action-sheet.js',
   '/assets/js/ui/dialog.js',
   '/assets/js/ui/dom.js',
   '/assets/js/ui/format.js',
+  '/assets/js/ui/motion.js',
   '/assets/js/ui/sheet.js',
   '/assets/js/ui/toast.js',
 ];

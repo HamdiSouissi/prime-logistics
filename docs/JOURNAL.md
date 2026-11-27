@@ -153,3 +153,19 @@
 **Problèmes rencontrés et solutions :** l'icône GD dessinait d'abord un carré plein avant d'arrondir les coins → `roundedSquare()` dessine directement les deux bandes et les quatre quarts de cercle ; le toast collait « ·Recharger » → séparateur dédié dans `showToast()` ; Lighthouse signalait un nom accessible qui n'incluait pas le texte visible → `.sr-only` « Centrer sur » à la place de `aria-label` ; la coquille en cache SERVait l'ancien JS pendant les essais → modification du script SW pour renouveler le précache.
 
 **Reste à faire :** Phase 8 (finitions) après feu vert client ; commit `Phase 7` créé, sans push ni remote.
+
+## Phase 7 bis — Marque, chargeur et partage (2026-11-27)
+
+**Objectif :** officialiser la marque Prime Logistics, ajouter un chargeur immédiat, animer sobrement l’interface, permettre l’actualisation contrôlée et le partage par QR code, avec un guide d’installation multi-plateformes.
+
+**Réalisé :** six SVG de marque livrés à l’identique ; nouveaux « P » blanc et point rouge `#E5202E` régénérés en PNG 16/32/180/192/512 et masquable ; pastille et favicons SVG/PNG mis à jour ; chargeur HTML/CSS visible avant tout module JS (lockup 220 px, A→B, pourcentage, mention Prime Vision Solutions · 2026, 2 s minimum, progression réelle plafonnée, sortie 300 ms) ; animations transform/opacity 150–350 ms, feuille ressort, cascade et suppression de lignes, marqueurs, tracé 1 s, compteurs 600 ms, étincelle du CTA, squelettes, coche tracée ; feuille « Actualiser l’application » avec recharge conservant les données ou effacement total après confirmation ; partage QR local avec `qrcode-generator` (MIT), URL publique configurable et avertissement de lien local ; guide Android/iOS-Safari/autre navigateur iOS/ordinateur, bandeau « Plus tard » 3 jours et masquage définitif en standalone ; service worker `prime-v2` et précache renouvelé.
+
+**Fichiers créés :** `public/assets/brand/*.svg` (6), `public/assets/css/{loader,phase7bis}.css`, `public/assets/js/{loader,refresh,share,install}.js`, `public/assets/js/ui/{motion,action-sheet}.js`, `public/assets/vendor/qrcode/{qrcode.js,LICENSE}`, `public/assets/icons/{favicon-32,favicon-16}.png`.
+
+**Fichiers modifiés :** `public/index.php`, `public/manifest.json`, `public/sw.js`, `scripts/generate-icons.php`, `config/config{.example,}.php`, `public/assets/js/{app,pwa,map}.js`, `public/assets/js/screens/{home,add,tour}.js`, `public/assets/js/ui/{dom,sheet}.js`, `public/assets/css/tokens.css`, `tests/PwaTest.php`, `docs/{PLAN,TESTS,ETAT_PROJET,JOURNAL,DECISIONS,ARCHITECTURE}.md`, `README.md`.
+
+**Tests :** 85 assertions PHP vertes (dont 23 PWA), 0 erreur de lint PHP/JS, Lighthouse 100/100/100 sans échec, loader mesuré à 4,17 s sans erreur console, CARTO Positron 36 tuiles 200 sans filigrane puis repli OSM 6 tuiles 200 avec clé vidée temporairement, QR 220 px et `?src=qr` affichant le guide, feuille d’actualisation et double confirmation vérifiées, toasts « Application à jour » / « Données effacées » constatés, reduced motion sans déplacement de camionnette ni transformation de feuille. Détail dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** le chargeur pouvaitTerminer avant l’affichage du premier cadre ; la boucle `requestAnimationFrame` et la capture CDP immédiate ont permis de mesurer la progression réelle ; la licence MIT n’existe pas au chemin CDN du paquet ; elle a été récupérée depuis le dépôt officiel ; l’émulation de média du navigateur intégré n’accepte pas les identifiants CDP longs ; l’outil `browse.emulate` dédié a servi au contrôle reduced motion.
+
+**Reste à faire :** Phase 8 (finitions) après feu vert client ; commit `Phase 7 bis` créé, sans push ni remote.

@@ -12,6 +12,24 @@
   "theme_color": "#FFFFFF",
   "icons": [
     {
+      "src": "assets/brand/prime-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/favicon-32.png",
+      "sizes": "32x32",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/favicon-16.png",
+      "sizes": "16x16",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "assets/icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",

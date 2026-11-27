@@ -1,0 +1,375 @@
+/* Phase 7 bis — marque, mouvements sobres et nouvelles feuilles. */
+
+/* Pastille de marque dans l'en-tête. */
+.logo-mark img {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+/* Transitions d'écran et ressort de la feuille du bas. */
+.screen:not([hidden]) {
+  animation: screen-in var(--duration-base) var(--ease-out) both;
+}
+
+.home-sheet,
+.tour-sheet {
+  animation: sheet-spring 320ms var(--ease-spring) both;
+  transition: transform 320ms var(--ease-spring);
+}
+
+@keyframes screen-in {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes sheet-spring {
+  from { opacity: 0; transform: translateY(18px); }
+  70% { opacity: 1; transform: translateY(-3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Liste d'adresses : apparition en cascade et sortie vers la gauche. */
+.row-enter {
+  animation: row-enter 240ms var(--ease-out) both;
+}
+
+.row-leave {
+  overflow: hidden;
+  animation: row-leave 220ms var(--ease-out) both;
+}
+
+@keyframes row-enter {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes row-leave {
+  to { opacity: 0; transform: translateX(-24px); max-height: 0; padding-top: 0; padding-bottom: 0; }
+}
+
+/* Marqueurs : petite chute, puis numéros qui apparaissent dans l'ordre. */
+.marker-depot,
+.marker-stop {
+  animation: marker-drop 280ms var(--ease-spring) both;
+}
+
+@keyframes marker-drop {
+  from { opacity: 0; transform: translateY(-14px) scale(.9); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.marker-stop--active {
+  animation: none;
+}
+
+.route-line--draw {
+  animation-duration: 1000ms;
+}
+
+/* Boutons : retour tactile franc et étincelle discrète sur le CTA. */
+.btn:active:not(:disabled) {
+  transform: scale(.97);
+}
+
+.btn--plan {
+  position: relative;
+  overflow: hidden;
+}
+
+.cta-sparkle {
+  display: inline-flex;
+  margin-left: var(--space-1);
+  opacity: 0;
+  transform: scale(.7);
+  transition: opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.btn--plan:not(:disabled):hover .cta-sparkle,
+.btn--plan:not(:disabled):active .cta-sparkle {
+  opacity: 1;
+  transform: scale(1);
+  animation: sparkle-pulse 320ms var(--ease-out);
+}
+
+@keyframes sparkle-pulse {
+  50% { transform: scale(1.18) rotate(12deg); }
+}
+
+/* Squelettes de chargement et coche tracée. */
+.skeleton-list {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.skeleton-row {
+  display: block;
+  height: 14px;
+  border-radius: var(--radius-button);
+  background: linear-gradient(90deg, var(--color-subtle) 0%, var(--color-border-strong) 50%, var(--color-subtle) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1200ms linear infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.btn.is-loading {
+  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1200ms linear infinite;
+}
+
+.status-icon--ok svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: check-draw 320ms var(--ease-out) forwards;
+}
+
+@keyframes check-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* Feuilles d'actions, partage et installation. */
+.action-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 810;
+  background: rgba(10, 10, 10, .42);
+  animation: backdrop-in var(--duration-base) var(--ease-out) both;
+}
+
+.action-sheet {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 820;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(100%, 480px);
+  max-height: calc(100dvh - var(--safe-top) - 48px);
+  padding: var(--space-3) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
+  transform: translateX(-50%);
+  animation: action-in 320ms var(--ease-spring) both;
+}
+
+.action-sheet__grip {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+}
+
+.action-sheet__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-title);
+}
+
+.action-sheet__description {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.action-sheet__body {
+  display: grid;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.action-sheet__body .btn + .field-hint {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.btn--danger {
+  background: var(--color-danger);
+  color: var(--color-surface);
+}
+
+.btn--danger:not(:disabled):hover {
+  background: #A82823;
+}
+
+.field-hint--danger {
+  color: var(--color-danger);
+}
+
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes action-in {
+  from { opacity: 0; transform: translate(-50%, 26px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.share-qr {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.share-qr__svg {
+  display: block;
+  width: min(220px, 62vw);
+  height: auto;
+}
+
+.share-qr__fallback {
+  margin: 0;
+  font-size: var(--text-caption);
+  word-break: break-all;
+}
+
+.share-url {
+  margin: 0;
+  font-size: var(--text-caption);
+  color: var(--color-muted);
+  word-break: break-all;
+}
+
+.share-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.install-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-button);
+  background: var(--color-subtle);
+  font-size: var(--text-small);
+}
+
+.install-banner__text {
+  flex: 1;
+  min-width: 170px;
+  font-weight: 600;
+}
+
+.install-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.install-banner__install,
+.install-banner__later {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-caption);
+  font-weight: 700;
+}
+
+.install-banner__install {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.install-banner__later {
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.install-steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.install-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-small);
+}
+
+.install-step__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-button);
+  background: var(--color-subtle);
+}
+
+.install-step__number {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-surface);
+  font-size: var(--text-caption);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen:not([hidden]),
+  .home-sheet,
+  .tour-sheet,
+  .row-enter,
+  .row-leave,
+  .marker-depot,
+  .marker-stop,
+  .cta-sparkle,
+  .action-sheet {
+    animation: fade-only 200ms linear both !important;
+    transform: none !important;
+  }
+
+  .action-sheet {
+    left: 0;
+    width: 100%;
+  }
+
+  .route-line--draw,
+  .status-icon--ok svg path {
+    animation: none !important;
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+
+  .skeleton-row,
+  .btn.is-loading {
+    animation: none !important;
+  }
+}
+
+@keyframes fade-only {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

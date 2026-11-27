@@ -6,9 +6,9 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, s
 
 ## Avancement
 
-Étape actuelle : 7 — PWA (100 %, en attente du feu vert client et du commit).
-Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, puis PWA installable (manifest, icônes GD, service worker `prime-v1`, hors ligne, mise à jour proposée, installation Android/iOS).
-Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7` créé, sans push ni remote.
+Étape actuelle : 7 bis — marque officielle, chargeur, animations, actualisation, partage QR et guide d'installation (100 %, commit créé).
+Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v2`, hors ligne, mise à jour proposée), puis marque Prime Logistics six SVG, loader 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes.
+Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7 bis` créé, sans push ni remote.
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 
@@ -33,8 +33,13 @@ Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7
 - Phase 6 : `ai.enabled = false` supprime tout appel externe ; résumé demandé après l'affichage de la tournée, emplacement laissé masqué sans message en cas d'échec ; quota `rate_limit.ai = 10/min/IP` et OriginGuard sur les deux actions IA.
 - Reconnaissance d'adresses : `Lyon 1…9`, `Paris 1…20` et `Marseille 1…16` sont convertis localement en code postal avant géocodage ; le code dérivé est accepté par `AddressGuard`. Un seul essai de secours avec requête simplifiée, espacé par le verrou global ; cache sous la requête normalisée. Voir ADR-006.
 - Filtre de noms : seules les formes explicites `Mme/M./Mlle/Monsieur/Madame/chez X` sont retirées ; « Saint-Martin » et « Martin Luther King » passent intactes, côté téléphone et côté serveur.
-- Phase 7 : service worker `prime-v1`, coquille précachée, `/api` jamais en cache, tuiles réseau d'abord plafonnées à 200, `offline.html` en secours ; toast « Nouvelle version disponible · Recharger », jamais de rechargement forcé pendant une tournée. Voir ADR-007.
-- Phase 7 : dernière tournée persistée avec `depot`/`stops` dans `localStorage` (clés `:dev`/`:prod`) ; boutons Rechercher / Analyser / Planifier désactivés hors ligne avec explication ; aide d'installation iPhone unique et mémorisée.
+- Phase 7 : service worker `prime-v2`, coquille précachée, `/api` jamais en cache, tuiles réseau d'abord plafonnées à 200, `offline.html` en secours ; toast « Nouvelle version disponible · Recharger », jamais de rechargement forcé pendant une tournée. Voir ADR-007.
+- Phase 7 : dernière tournée persistée avec `depot`/`stops` dans `localStorage` (clés `:dev`/`:prod`) ; boutons Rechercher / Analyser / Planifier désactivés hors ligne avec explication.
+- Phase 7 bis : six fichiers SVG dans `public/assets/brand/`； rouge `#E5202E` réservé au logo, orange `#FF4F00` aux actions ; icônes PNG 16/32/180/192/512 et masquable régénérées. Aucun service d'images externe.
+- Phase 7 bis : chargeur html/css immédiat (fond blanc, lockup 220 px, camionnette A→B 2 s minimum, progression réelle plafonnée au temps écoulé, sortie fondu/zoom 300 ms, respect de `prefers-reduced-motion`) ; animations 150–350 ms en `transform`/`opacity`.
+- Phase 7 bis : bouton « Actualiser l'application » : recharge conservant les données ou effacement total après confirmation, avec toasts « Application à jour » / « Données effacées » ; `/api` reste hors cache et la mise à jour reste non forcée.
+- Phase 7 bis : partage QR généré localement par `qrcode-generator` (MIT, licence fournie), `app.public_url` vide en dev avec avertissement de lien local, ouverture `?src=qr` affichant le guide ; bandeau d'installation « Plus tard » 3 jours, masquage définitif en standalone, sans notifications push.
+- Phase 7 bis : exception de dépendance unique `qrcode-generator` (un fichier, aucun appel réseau externe) ; `manifest.json` et `sw.js` `prime-v2` référencent la nouvelle marque et les nouveaux modules.
 - Phase 7 : `app.allow_test_tunnels` n'autorise en dev que `https://*.trycloudflare.com` ; Android peut utiliser `chrome://flags/#unsafely-treat-insecure-origin-as-secure` avec `http://192.168.0.33:8000`. Outils de test uniquement, jamais dépendance de l'appli.
 
 ## Conventions du projet
@@ -65,12 +70,12 @@ Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7
 - `tests/TspSolverTest.php` — cas limites, matrice nulle, mesures temps/mémoire et écart qualité.
 - `tests/AiServiceTest.php` — 18 assertions : confidentialité, secours Groq/Gemini/local, anti-invention, résumé.
 - `tests/AddressRecognitionTest.php` — 25 assertions : arrondissements, secours, filtre de noms, garde anti-invention.
-- `tests/PwaTest.php` — 17 assertions : manifest, icônes, service worker, origines tunnel.
+- `tests/PwaTest.php` — 23 assertions : manifest, icônes, marque, chargeur, modules précachés, QR local, service worker `prime-v2`, origines tunnel.
 - `public/assets/js/tour-model.js` — adaptation du contrat API au modèle de l'écran de tournée.
 - `public/assets/js/screens/tour.js` — résumé, étapes, formats français, confirmation et états.
-- `public/index.php` — coquille des trois écrans, manifest et apple-touch-icon, racine d'installation PWA, config du fond de carte injectée par `data-*`, démo conditionnelle.
-- `public/manifest.json`, `public/offline.html`, `public/sw.js`, `public/assets/js/pwa.js` — installation, secours hors ligne, cache et mises à jour proposées.
-- `public/assets/icons/prime-logistics.svg`, `scripts/generate-icons.php` — icône maître et déclinaisons PNG versionnées (GD).
+- `public/index.php` — coquille des trois écrans, chargeur immédiat, marque, apple-touch-icon, manifest, `data-public-url`, config du fond de carte injectée par `data-*`, démo conditionnelle.
+- `public/manifest.json`, `public/offline.html`, `public/sw.js`, `public/assets/js/pwa.js` — installation, secours hors ligne, cache `prime-v2`, mises à jour et nettoyage contrôlés.
+- `public/assets/brand/` — six fichiers SVG de marque officielle ; `scripts/generate-icons.php` — déclinaisons PNG versionnées (GD).
 - `public/assets/js/app.js` — orchestration, carte et import conditionnel de la démo.
 - `public/assets/js/state-demo.js` — jeux de données factices, chargés uniquement en `dev`.
 - `public/assets/js/screens/add.js` — recherche réelle, choix des résultats, collage séquentiel.
@@ -87,5 +92,6 @@ Prochaine action : feu vert client pour la Phase 8 (finitions) ; commit `Phase 7
 
 ## En attente (client ou utilisateur)
 
-- Clé CARTO (gratuite) si le fond Positron est souhaité ; sinon fond OSM de repli.
-- Feu vert pour la Phase 8 (finitions) après le commit `Phase 7`.
+- Restreindre la clé CARTO au domaine de production dans l'espace CARTO (jamais affichée dans le code) ; sans clé, fond OSM de repli vérifié.
+- Renseigner `app.public_url` en production pour que le QR code donne une URL HTTPS installable.
+- Feu vert pour la Phase 8 (finitions) après le commit `Phase 7 bis`.

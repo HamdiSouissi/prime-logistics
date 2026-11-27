@@ -7,7 +7,11 @@ import { loadLocalState, saveLocalState } from './storage.js';
 import { renderHome } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
-import { initPwa } from './pwa.js';
+import { consumeReloadNotice, initPwa } from './pwa.js';
+import { markLoaderTask, startLoader } from './loader.js';
+import { openRefreshSheet } from './refresh.js';
+import { openShareSheet } from './share.js';
+import { initInstall, openGuideFromQr } from './install.js';
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -21,10 +25,13 @@ const roots = {
 
 const dataset = document.body.dataset;
 
+startLoader();
+
 initMap({
   tilesUrl: dataset.tilesUrl,
   attribution: dataset.attribution,
 });
+markLoaderTask('map');
 
 function renderHeader(state) {
   clear(roots.header);
@@ -38,7 +45,11 @@ function renderHeader(state) {
     }, [icon('back', 20)]));
   } else {
     roots.header.append(el('div', { className: 'logo-pill' }, [
-      el('span', { className: 'logo-mark' }, [icon('route', 20)]),
+      el('span', { className: 'logo-mark' }, [
+        el('img', {
+          attrs: { src: 'assets/brand/prime-icon.svg', alt: '', width: '24', height: '24' },
+        }),
+      ]),
       el('span', { text: 'Prime Logistics' }),
     ]));
 
@@ -52,12 +63,32 @@ function renderHeader(state) {
     }
   }
 
-  roots.header.append(el('button', {
+  const actions = el('div', { className: 'header-actions' });
+
+  if (state.screen !== SCREENS.TOUR) {
+    actions.append(el('button', {
+      type: 'button',
+      className: 'icon-button',
+      attrs: { 'aria-label': "Actualiser l'application" },
+      on: { click: openRefreshSheet },
+    }, [icon('refresh', 20)]));
+
+    actions.append(el('button', {
+      type: 'button',
+      className: 'icon-button',
+      attrs: { 'aria-label': "Partager l'application" },
+      on: { click: openShareSheet },
+    }, [icon('share', 20)]));
+  }
+
+  actions.append(el('button', {
     type: 'button',
     className: 'icon-button',
     attrs: { 'aria-label': 'Recentrer la carte' },
     on: { click: () => { fitCurrentBounds(); setState({ fitToken: getState().fitToken + 1 }); } },
   }, [icon('recenter', 20)]));
+
+  roots.header.append(actions);
 }
 
 function renderDemoPanel(state) {
@@ -143,13 +174,18 @@ function boot(stored) {
   } else {
     setState(initial);
   }
+  markLoaderTask('state');
 }
 
-initPwa();
+initInstall();
+initPwa().then(() => markLoaderTask('worker'));
 
 // Le module de démonstration n'est même pas téléchargé en production.
-if (environment === 'dev') {
-  import('./state-demo.js').then(() => boot(loadLocalState(environment)));
-} else {
-  boot(loadLocalState(environment));
-}
+const ready = environment === 'dev'
+  ? import('./state-demo.js').then(() => boot(loadLocalState(environment)))
+  : Promise.resolve(boot(loadLocalState(environment)));
+
+ready.then(() => {
+  consumeReloadNotice();
+  openGuideFromQr();
+});

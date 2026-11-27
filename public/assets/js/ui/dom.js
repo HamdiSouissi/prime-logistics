@@ -19,6 +19,9 @@ const ICON_PATHS = {
   info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 11v6', 'M12 7.5h.01'],
   truck: ['M3 6h11v10H3V6Z', 'M14 10h4l3 3v3h-7v-6Z', 'M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
   download: ['M12 3v12', 'M7.5 10.5 12 15l4.5-4.5', 'M4 20h16'],
+  refresh: ['M20 11a8 8 0 0 0-14.3-4.9L4 8', 'M4 4v4h4', 'M4 13a8 8 0 0 0 14.3 4.9L20 16', 'M20 20v-4h-4'],
+  share: ['M12 15V3', 'M8 7l4-4 4 4', 'M5 13v7h14v-7'],
+  copy: ['M9 9h10v10H9z', 'M5 15V5h10'],
 };
 
 /** Crée un élément HTML avec texte, attributs, dataset, écouteurs et enfants. */

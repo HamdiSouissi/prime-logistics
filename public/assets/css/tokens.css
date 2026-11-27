@@ -17,6 +17,7 @@
   --color-warning-bg: #FFF3D6;
   --color-warning-text: #8A5300;
   --color-danger: #C2312B;
+  --color-logo-red: #E5202E;   /* réservé au logo, jamais aux actions */
 
   /* Typographie */
   --font-sans: 'Geist', system-ui, sans-serif;
@@ -55,6 +56,9 @@
   --duration-base: 200ms;
   --duration-slow: 250ms;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.2, 1.35, .35, 1);
+  --duration-exit: 300ms;
+  --duration-loader: 2000ms;
 
   /* Zones sûres iOS */
   --safe-top: env(safe-area-inset-top, 0px);

@@ -20,6 +20,8 @@ return [
         // À passer à false en production.
         'allow_test_tunnels' => true,
         'max_stops'       => 25,
+        // URL publique utilisée par le QR code ; vide en dev, on prend l'origine courante.
+        'public_url'      => '',
         'timezone'        => 'Europe/Paris',
     ],
     'nominatim' => [

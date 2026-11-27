@@ -120,3 +120,22 @@ Statut : accepté (2026-11-27)
 **Décision.** `public/sw.js` précache la coquille dans `prime-v1-shell`, exclut explicitement `/api` du cache, sert les tuiles réseau d'abord avec `prime-v1-tiles` plafonné à 200 entrées, et secourt la navigation par `offline.html`. `skipWaiting()` n'est envoyé que quand l'utilisateur clique sur « Recharger » du toast exact « Nouvelle version disponible · Recharger ». La dernière tournée est persistée dans `localStorage` avec `depot` et `stops`, clé séparée `:dev`/`:prod`. Sur téléphone, `chrome://flags/#unsafely-treat-insecure-origin-as-secure` avec `http://192.168.0.33:8000` (Android) ou `cloudflared tunnel --url http://localhost:8000` (iPhone/Android) sont des méthodes de test documentées ; `app.allow_test_tunnels = true` n'accepte en dev que `https://*.trycloudflare.com`, jamais en prod.
 
 **Conséquences.** `tests/PwaTest.php` (17 assertions), `Page.getInstallabilityErrors` vide, Lighthouse sans erreur de manifest, Cache Storage sans aucune entrée `/api/`, tournée consultable hors ligne et actions réseau désactivées. Le service worker n'est pas une dépendance de l'application : sans lui (HTTP non sécurisé), l'application reste utilisable en ligne.
+
+## ADR-008 : Marque officielle, service worker `prime-v2` et QR local
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** Les appareils ayant installé la Phase 7 conservent les anciennes icônes et le ancien code ; la Phase 7 bis change la marque, ajoute un chargeur et plusieurs modules, et doit permettre le partage de l’application sans service externe ni nouvelle dépendance côté serveur.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Garder `prime-v1` et espérer le rafraîchissement navigateur | Aucun changement | Icônes et modules restent périmés sur les téléphones installés |
+| Générer le QR code via une API tierce | Aucun fichier local | Fuite de l’URL, dépendance réseau, contraire au cahier des charges |
+| Emballer une bibliothèque QR complète | API riche | Plusieurs fichiers et poids inutile |
+| `qrcode-generator` de Kazuhiko Arase (MIT), un seul fichier, rendu SVG sur le téléphone | Local, léger, licence claire | API minimale, rendu à cadrer manuellement |
+
+**Décision.** Le service worker passe en `prime-v2` avec un nouveau précache : les six SVG officiels, les PNG 16/32/180/192/512, le chargeur, `phase7bis.css`, les modules `loader`, `refresh`, `share`, `install`, `motion`, `action-sheet` et la bibliothèque QR locale ; `/api` reste exclu, la mise à jour reste proposée sans rechargement forcé. Le rouge `#E5202E` est réservé au logo, l’orange `#FF4F00` aux actions. Le partage utilise `qrcode-generator` (fichier unique + licence MIT fournie), avec `app.public_url` vide en dev et avertissement « Lien local : ne fonctionne que sur ce réseau ». Le lien contient `?src=qr` et ouvre le guide d’installation ; le bandeau est reporter à 3 jours avec « Plus tard » et retiré définitivement en mode standalone, sans notifications push.
+
+**Conséquences.** 23 assertions PWA, 85 assertions au total, Lighthouse 100/100/100, loader ≥ 2 s mesuré, CARTO et repli OSM vérifiés, toasts d’actualisation constatés. Le QR code ne transmet aucune donnée de tournée et ne dépend d’aucun service tiers. Le rafraîchissement conserve `localStorage` ; l’effacement total demande une seconde confirmation, vide `localStorage`, Cache Storage et le service worker.

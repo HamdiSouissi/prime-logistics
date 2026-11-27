@@ -287,7 +287,7 @@ function singleTab(state) {
   const searching = state.singleStatus === 'loading';
   const searchButton = el('button', {
     type: 'button',
-    className: 'btn btn--secondary btn--block',
+    className: `btn btn--secondary btn--block${searching ? ' is-loading' : ''}`,
     attrs: { disabled: searching || state.offline },
     on: { click: () => search(currentState) },
   }, [icon('search', 16), document.createTextNode(searching ? 'Recherche en cours…' : 'Rechercher')]);
@@ -375,6 +375,14 @@ function pasteTab(state) {
       on: { click: () => analyze(currentState) },
     }),
   ]);
+
+  if (state.loading === 'parse' && state.parsedRows.length === 0) {
+    const skeleton = el('div', { className: 'skeleton-list', attrs: { 'aria-hidden': 'true' } });
+    for (let index = 0; index < 3; index += 1) {
+      skeleton.append(el('span', { className: 'skeleton-row' }));
+    }
+    content.append(skeleton);
+  }
 
   if (state.parsedRows.length > 0) {
     const list = el('div', { className: 'result-list' });

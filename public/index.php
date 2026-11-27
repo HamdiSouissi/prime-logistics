@@ -22,6 +22,7 @@ if ($mapKey !== '') {
     $attribution = '© OpenStreetMap contributors';
 }
 $environment = (string) Config::get('app.env', 'dev');
+$publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 ?>
 <!doctype html>
@@ -31,22 +32,46 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#FFFFFF">
     <meta name="description" content="Calculez la tournée de livraison la plus rapide, directement sur votre téléphone.">
-    <link rel="icon" type="image/svg+xml" href="assets/icons/prime-logistics.svg">
+    <link rel="icon" type="image/svg+xml" href="assets/brand/prime-icon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png">
     <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
     <link rel="manifest" href="manifest.json">
     <title>Prime Logistics — Tournées de livraison</title>
-    <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="assets/css/tokens.css">
+    <link rel="stylesheet" href="assets/css/loader.css">
+    <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="assets/css/base.css">
     <link rel="stylesheet" href="assets/css/components.css">
     <link rel="stylesheet" href="assets/css/screens.css">
+    <link rel="stylesheet" href="assets/css/phase7bis.css">
 </head>
 <body
     data-env="<?= $e($environment) ?>"
     data-ai-enabled="<?= $e($aiEnabled) ?>"
     data-tiles-url="<?= $e($tilesUrl) ?>"
     data-attribution="<?= $e($attribution) ?>"
+    data-public-url="<?= $e($publicUrl) ?>"
 >
+    <div id="app-loader" class="app-loader" role="status" aria-live="polite">
+        <img class="app-loader__logo" src="assets/brand/prime-logistics-lockup.svg" alt="Prime Logistics" width="220">
+        <div class="app-loader__journey">
+            <span class="app-loader__end app-loader__end--a"><span class="app-loader__dot"></span>A</span>
+            <div class="app-loader__track" role="progressbar" aria-label="Chargement de l'application" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <span class="app-loader__fill"></span>
+                <span class="app-loader__vehicle" style="left: 0%">
+                    <svg viewBox="0 0 32 20" aria-hidden="true" fill="none" stroke="#0A0A0A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 5h16v10H2z M18 9h5l4 4v2H18z"/>
+                        <circle cx="8" cy="16" r="2.4"/><circle cx="24" cy="16" r="2.4"/>
+                    </svg>
+                    <span class="app-loader__percent">0 %</span>
+                </span>
+            </div>
+            <span class="app-loader__end app-loader__end--b"><span class="app-loader__dot"></span>B</span>
+        </div>
+        <p class="app-loader__credit">Développé par Prime Vision Solutions · 2026</p>
+    </div>
+
     <div id="map" role="application" aria-label="Carte des livraisons"></div>
 
     <header id="app-header" class="app-header"></header>
@@ -75,6 +100,7 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
     </noscript>
 
     <script src="assets/vendor/leaflet/leaflet.js"></script>
+    <script src="assets/vendor/qrcode/qrcode.js"></script>
     <script type="module" src="assets/js/app.js"></script>
 </body>
 </html>

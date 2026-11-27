@@ -1,72 +1,99 @@
-// PWA : mise à jour proposée sans rechargement forcé, installation discrète et aide iOS unique.
-import { el, icon } from './ui/dom.js';
+// PWA : mises à jour proposées, recharge contrôlé, nettoyage total et prompt d'installation.
 import { showToast } from './ui/toast.js';
 
-const IOS_HELP_KEY = 'prime-logistics-v0:pwa-ios-help-dismissed';
-const root = document.getElementById('install-root');
+const RELOAD_NOTICE_KEY = 'prime-logistics-v0:reload-notice';
 
 let deferredPrompt = null;
 let waitingWorker = null;
 let reloadRequested = false;
+let reloadScheduled = false;
 
-function isStandalone() {
+export function isStandalone() {
   return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 }
 
-function isIos() {
-  const agent = window.navigator.userAgent;
-  return /iPad|iPhone|iPod/.test(agent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export function getInstallPrompt() {
+  return deferredPrompt;
 }
 
-function dismissIosHelp() {
+/** Déclenche le prompt natif quand le navigateur l'a fourni. */
+export async function triggerInstallPrompt() {
+  const prompt = deferredPrompt;
+  if (!prompt) return false;
+  deferredPrompt = null;
+  await prompt.prompt();
+  const choice = await prompt.userChoice.catch(() => null);
+  return choice?.outcome === 'accepted';
+}
+
+function reloadOnce() {
+  if (reloadScheduled) return;
+  reloadScheduled = true;
+  window.location.reload();
+}
+
+/** Active une version en attente, recharge, puis affiche « Application à jour ». */
+export async function activateUpdateAndReload() {
+  reloadRequested = true;
   try {
-    localStorage.setItem(IOS_HELP_KEY, '1');
+    sessionStorage.setItem(RELOAD_NOTICE_KEY, 'Application à jour');
   } catch {
-    // Stockage indisponible : l'aide sera simplement revue au prochain lancement.
+    // Stockage indisponible : le rechargement reste utile sans message.
   }
-  if (root) root.replaceChildren();
-}
 
-function renderIosHelp() {
-  if (!root || !isIos() || isStandalone()) return;
   try {
-    if (localStorage.getItem(IOS_HELP_KEY) === '1') return;
+    const registration = await navigator.serviceWorker?.getRegistration?.();
+    if (registration?.waiting) {
+      registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } else if (registration) {
+      await registration.update();
+      if (registration.waiting) registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    }
   } catch {
-    // On affiche l'aide même si la lecture du stockage échoue.
+    // HTTP ou navigateur sans service worker : on recharge quand même.
   }
 
-  root.replaceChildren(el('div', { className: 'install-help', attrs: { role: 'status' } }, [
-    el('span', { text: 'Installer : Partager → Sur l’écran d’accueil' }),
-    el('button', {
-      type: 'button',
-      className: 'install-help__close',
-      attrs: { 'aria-label': 'Masquer cette aide' },
-      text: 'Compris',
-      on: { click: dismissIosHelp },
-    }),
-  ]));
+  window.setTimeout(reloadOnce, 250);
 }
 
-function renderInstallButton() {
-  if (!root || isStandalone() || isIos() || deferredPrompt === null) return;
+/** Efface données, caches et service worker, puis recharge avec un état vierge. */
+export async function clearAllAndReload() {
+  reloadRequested = false;
+  try {
+    sessionStorage.setItem(RELOAD_NOTICE_KEY, 'Données effacées');
+  } catch {
+    // Voir activateUpdateAndReload().
+  }
 
-  root.replaceChildren(el('button', {
-    type: 'button',
-    className: 'install-button',
-    attrs: { 'aria-label': 'Installer l’application' },
-    on: {
-      click: async () => {
-        const prompt = deferredPrompt;
-        deferredPrompt = null;
-        root.replaceChildren();
-        if (!prompt) return;
-        await prompt.prompt();
-        const choice = prompt.userChoice;
-        if (choice && typeof choice.catch === 'function') await choice.catch(() => undefined);
-      },
-    },
-  }, [icon('download', 16), document.createTextNode('Installer l’application')]));
+  try {
+    sessionStorage.removeItem('prime-logistics-v0:install-later');
+  } catch {
+    // Voir activateUpdateAndReload().
+  }
+
+  try { localStorage.clear(); } catch { /* stockage indisponible */ }
+  try {
+    const names = await caches.keys();
+    await Promise.all(names.map((name) => caches.delete(name)));
+  } catch { /* Cache Storage indisponible */ }
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration?.();
+    await registration?.unregister();
+  } catch { /* service worker indisponible */ }
+
+  reloadOnce();
+}
+
+/** Affiche le message laissé avant le rechargement, une seule fois. */
+export function consumeReloadNotice() {
+  try {
+    const message = sessionStorage.getItem(RELOAD_NOTICE_KEY);
+    if (!message) return;
+    sessionStorage.removeItem(RELOAD_NOTICE_KEY);
+    showToast(message);
+  } catch {
+    // Rien à afficher si le stockage est indisponible.
+  }
 }
 
 function offerUpdate(worker) {
@@ -77,11 +104,7 @@ function offerUpdate(worker) {
     separator: '·',
     actionLabel: 'Recharger',
     duration: 15000,
-    onAction: () => {
-      reloadRequested = true;
-      waitingWorker?.postMessage({ type: 'SKIP_WAITING' });
-      if (!navigator.serviceWorker.controller) window.location.reload();
-    },
+    onAction: () => { void activateUpdateAndReload(); },
   });
 }
 
@@ -101,28 +124,23 @@ function watchUpdates(registration) {
 
 /** Initialise la PWA sans jamais bloquer le démarrage de l'application. */
 export function initPwa() {
-  renderIosHelp();
-
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     deferredPrompt = event;
-    renderInstallButton();
   });
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
-    if (root) root.replaceChildren();
   });
 
   navigator.serviceWorker?.addEventListener('controllerchange', () => {
-    if (reloadRequested) window.location.reload();
+    if (reloadRequested) reloadOnce();
   });
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    return navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then(watchUpdates)
-      .catch(() => {
-        // HTTP sur un autre appareil ou navigateur sans PWA : l'application reste utilisable.
-      });
+      .catch(() => undefined);
   }
+  return Promise.resolve();
 }

@@ -61,11 +61,12 @@ function depotIcon() {
   });
 }
 
-function stopIcon(number, active) {
+function stopIcon(number, active, delay = 0) {
   const node = el('div', {
     className: `marker-stop${active ? ' marker-stop--active' : ''}`,
     text: String(number),
   });
+  node.style.animationDelay = `${delay}ms`;
   return L.divIcon({
     html: node.outerHTML,
     className: '',
@@ -132,7 +133,7 @@ export function renderMap(state) {
   orderedStops.forEach((stop, index) => {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
     const marker = L.marker([stop.lat, stop.lng], {
-      icon: stopIcon(index + 1, state.highlightedStopId === stop.id),
+      icon: stopIcon(index + 1, state.highlightedStopId === stop.id, index * 40),
       keyboard: false,
     }).addTo(markersLayer);
     stopMarkers.set(stop.id, marker);
