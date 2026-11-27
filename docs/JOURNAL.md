@@ -63,3 +63,29 @@
 **Problèmes rencontrés et solutions :** la saisie après un résultat redessinait le champ et perdait le focus → `updateQuietly()` et suppression ciblée des anciens résultats ; la tournée restait affichée après suppression → `tour: null` ; quota saturé par les tests curl → assoupli temporairement puis restauré à 30/min ; corps JSON avec BOM rejeté par le serveur de test → fichiers de requête réécrits sans BOM (aucun impact applicatif).
 
 **Reste à faire :** Phase 4 (moteur d'optimisation), feu vert client attendu.
+
+## Versionnage et cache (2026-11-27)
+
+**Objectif :** mettre le projet sous Git sans exposer les clés, puis vérifier le chemin cache du géocodage.
+
+**Réalisé :** `git init` à la racine, identité locale générique, contrôle de l'index (aucune clé, aucun cache ni journal), commit `Phases 1 à 3`. Vérification que `GlobalThrottle::wait()` est appelé après `FileCache::get()` : l'horodatage du verrou reste inchangé sur cinq recherches en cache.
+
+**Problème rencontré et solution :** les 238 ms relevés en Phase 3 venaient du démarrage de `curl.exe` sous Windows (215 ms également sur `ping`). La lecture directe du cache prend 0,17 ms et l'appel navigateur 13,8 ms ; aucun changement de code n'était nécessaire.
+
+**Reste à faire :** Phase 4, puis un commit à chaque fin de phase.
+
+## Phase 4 — Moteur d'optimisation (2026-11-27)
+
+**Objectif :** calculer une tournée optimale côté serveur avec OSRM et TSP, sans écran de tournée pour l'instant.
+
+**Réalisé :** `RoutingProvider`, `OsrmClient` (table puis route, throttle global), `TspSolver` (Held-Karp et NN + 2-opt avec chronomètre), `OptimizationService` (dépôt aux deux extrémités, erreur ciblée sur les cellules nulles), action `optimize` protégée, branchement du bouton d'accueil vers la console. `optimizer.exact_max = 12` après mesure (26,20 ms à 12 arrêts).
+
+**Fichiers créés :** `src/Services/{RoutingProvider,OsrmClient,TspSolver,OptimizationService,UnreachableStopException}.php`, `tests/TspSolverTest.php`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`.
+
+**Fichiers modifiés :** `public/api/index.php`, `public/assets/js/screens/home.js`, `config/config.php`, `config/config.example.php`, `README.md`, `docs/{PLAN,JOURNAL,TESTS,ETAT_PROJET}.md`.
+
+**Tests :** 15 assertions vertes dans `tests/TspSolverTest.php` ; tournée lyonnaise réelle de 8 adresses en 1,508 s (21 227,1 m, 2 666,2 s, 916 points de géométrie, dépôt premier et dernier) ; 403, 429 et 503 vérifiés. Détail dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** décalage d'indice dans la fonction de référence du test brute-force corrigé ; quota saturé par les tests volontaires, restauré à 10/min en configuration.
+
+**Reste à faire :** Phase 5 (écran de tournée), feu vert client attendu et commit `Phase 4`.

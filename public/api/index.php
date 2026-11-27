@@ -9,6 +9,10 @@ use PrimeLogistics\Security\OriginGuard;
 use PrimeLogistics\Security\RateLimiter;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Services\NominatimClient;
+use PrimeLogistics\Services\OsrmClient;
+use PrimeLogistics\Services\OptimizationService;
+use PrimeLogistics\Services\TspSolver;
+use PrimeLogistics\Services\UnreachableStopException;
 use PrimeLogistics\Support\FileCache;
 use PrimeLogistics\Support\GlobalThrottle;
 use PrimeLogistics\Support\HttpClient;
@@ -77,6 +81,78 @@ $router->register('geocode', static function (Request $request): void {
         'cached' => $result['cached'],
         'count' => count($result['results']),
     ]);
+});
+
+// Optimisation côté serveur : l'écran de tournée ne sera branché qu'en Phase 5.
+$router->register('optimize', static function (Request $request): void {
+    $payload = $request->json();
+
+    try {
+        $rawDepot = $payload['depot'] ?? null;
+        if (!is_array($rawDepot)) {
+            throw new InvalidArgumentException('Le dépôt est requis.');
+        }
+        $depot = [
+            'label' => 'Dépôt',
+            'lat' => Validator::latitude($rawDepot['lat'] ?? null, 'Latitude du dépôt'),
+            'lng' => Validator::longitude($rawDepot['lng'] ?? null, 'Longitude du dépôt'),
+        ];
+
+        $rawStops = $payload['stops'] ?? null;
+        if (!is_array($rawStops) || count($rawStops) < 1) {
+            throw new InvalidArgumentException('Ajoutez au moins une adresse à livrer.');
+        }
+        $maxStops = max(1, (int) Config::get('optimizer.max_stops', 50));
+        if (count($rawStops) > $maxStops) {
+            throw new InvalidArgumentException('Le nombre d’arrêts est limité à ' . $maxStops . '.');
+        }
+        $rawStops = array_values($rawStops);
+
+        $stops = [];
+        foreach ($rawStops as $index => $raw) {
+            $number = $index + 1;
+            if (!is_array($raw)) {
+                throw new InvalidArgumentException('L’arrêt ' . $number . ' est invalide.');
+            }
+            $identifier = $raw['id'] ?? null;
+            $stops[] = [
+                'id' => is_string($identifier) && $identifier !== '' && mb_strlen($identifier) <= 64
+                    ? $identifier
+                    : 's' . $number,
+                'label' => Validator::text($raw['label'] ?? null, 'Adresse ' . $number, 200),
+                'lat' => Validator::latitude($raw['lat'] ?? null, 'Latitude de l’arrêt ' . $number),
+                'lng' => Validator::longitude($raw['lng'] ?? null, 'Longitude de l’arrêt ' . $number),
+            ];
+        }
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_TOUR', $error->getMessage(), 400);
+    }
+
+    $service = new OptimizationService(
+        new OsrmClient(
+            new HttpClient(),
+            new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle'),
+            (array) Config::get('osrm', [])
+        ),
+        new TspSolver(
+            (int) Config::get('optimizer.exact_max', 12),
+            (int) Config::get('optimizer.two_opt_passes', 12)
+        )
+    );
+
+    try {
+        $result = $service->optimize($depot, $stops);
+    } catch (UnreachableStopException $error) {
+        Response::error('UNREACHABLE_ADDRESS', $error->getMessage(), 422);
+    } catch (RuntimeException) {
+        Response::error(
+            'ROUTING_UNAVAILABLE',
+            'Le service de calcul d’itinéraire est momentanément indisponible. Réessayez dans un instant.',
+            503
+        );
+    }
+
+    Response::success($result);
 });
 
 $action = $request->query('action');

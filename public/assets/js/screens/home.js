@@ -2,7 +2,8 @@ import { clear, el, icon } from '../ui/dom.js';
 import { sheetHandle, attachSheetDrag } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
-import { SCREENS, getDemoTour, setState } from '../state.js';
+import { apiRequest } from '../api.js';
+import { SCREENS, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
@@ -12,31 +13,31 @@ function openAdd(mode) {
   setState({ screen: SCREENS.ADD, addMode: mode, addTab: 'single', error: null });
 }
 
-function planTour() {
+async function planTour() {
   const state = currentState;
   if (!state || state.loading || state.offline || !state.depot || state.stops.length === 0) return;
 
-  const tour = getDemoTour();
-  if (!tour) {
-    setState({
-      error: {
-        code: 'ROUTING_PENDING',
-        message: 'Le calcul de tournée sera disponible à la prochaine étape.',
-      },
-    });
-    return;
-  }
+  setState({ loading: 'optimize', error: null, tour: null });
 
-  setState({ loading: 'optimize', error: null });
-  // Simulation de démonstration : l'API réelle branchera ici en Phase 4.
-  setTimeout(() => {
+  try {
+    const result = await apiRequest('optimize', {
+      depot: { lat: state.depot.lat, lng: state.depot.lng },
+      stops: state.stops.map((stop) => ({
+        id: stop.id,
+        label: stop.label,
+        lat: stop.lat,
+        lng: stop.lng,
+      })),
+    });
+    // Phase 4 : résultat brut uniquement ; l'écran de tournée arrive en Phase 5.
+    console.log('[optimize]', result);
+    setState({ loading: null, error: null });
+  } catch (error) {
     setState({
       loading: null,
-      screen: SCREENS.TOUR,
-      tour,
-      fitToken: state.fitToken + 1,
+      error: { code: error.code, message: error.message },
     });
-  }, 900);
+  }
 }
 
 function deleteStop(stop, index) {

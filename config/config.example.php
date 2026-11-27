@@ -37,6 +37,11 @@ return [
         // Le serveur de démonstration demande aussi de ne pas dépasser une requête par seconde.
         'global_min_interval_s' => 1.0,
     ],
+    'optimizer' => [
+        'exact_max'     => 12,             // Held-Karp jusqu'à ce nombre d'arrêts, puis heuristique
+        'max_stops'     => 50,             // garde-fou contre les charges abusives
+        'two_opt_passes' => 12,            // passes maximales de l'amélioration 2-opt
+    ],
     'map' => [
         'tiles_url'    => 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
         'attribution'  => '© OpenStreetMap contributors © CARTO',

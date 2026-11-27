@@ -80,3 +80,64 @@ Configuration locale restaurée après les tests : `app.env = dev`, `rate_limit.
 **Bugs ouverts :** 0.
 
 **Non couvert volontairement en Phase 3 :** routage OSRM, optimisation TSP, IA, service worker — prévus aux phases 4, 5, 6 et 7.
+
+## Versionnage et correctif de cache (2026-11-27)
+
+| Vérification | Résultat | Preuve |
+|---|---|---|
+| `git init` à la racine | OK | Dépôt créé, identité locale générique `Prime Logistics <dev@localhost>` |
+| Aucun secret dans l'index | OK | `git status --short` vide après commit ; `config/config.php`, `storage/cache/*` et `storage/logs/*` apparaissent uniquement comme ignorés |
+| Commit initial | OK | `1dddd42 Phases 1 à 3` — 62 fichiers |
+| `GlobalThrottle` après le cache | OK | `NominatimClient::search()` consulte `FileCache::get()` puis retourne immédiatement ; 5 recherches en cache laissent le fichier `throttle/nominatim.json` et son horodatage inchangés |
+| Latence d'une recherche en cache | OK | 10 lectures directes : 0,11 à 0,65 ms (moyenne 0,17 ms) ; mesure navigateur de bout en bout : **13,8 ms** avec `cached=true` |
+| Origine des 238 ms mesurés en Phase 3 | OK | `ping` et géocodage en cache prennent tous deux ~215 ms via `curl.exe` sur Windows : coût de démarrage du processus, pas du serveur ni du cache |
+
+## Phase 4 — Moteur d'optimisation (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| `php tests/TspSolverTest.php` | Unitaire | OK | 15 assertions, 0 échec |
+| Held-Karp vs énumération complète (6 arrêts) | Unitaire | OK | Coût identique à 1e-6 près |
+| Un seul arrêt | Limite | OK | `method=single`, ordre `[0]`, séquence `depot → s1 → depot` |
+| Coordonnées en double et égales au dépôt | Limite | OK | 3 arrêts distincts conservés, coût fini, aucune boucle |
+| Matrice avec `null` | Limite | OK | `UnreachableStopException` : « Adresse injoignable en voiture : « Rue inaccessible » (arrêt 2) » |
+| Dépôt aux deux extrémités | Fonctionnel | OK | `sequence` commence et finit par `depot` (8 arrêts et 1 arrêt) |
+| Syntaxe PHP et JS | Unitaire | OK | `php -l` sur les nouveaux services et l'API ; `node --check` sur `home.js` |
+| Bouton « Planifier ma tournée » | Fonctionnel | OK | Appel réel à `optimize`, résultat brut dans la console (`[optimize] Object`), aucun changement d'écran, aucune erreur affichée |
+
+### Tableau de mesures (matrices synthétiques, `tests/TspSolverTest.php`)
+
+| Arrêts | Méthode | Temps de calcul | Seuil |
+|---:|---|---:|---:|
+| 8 | exact (Held-Karp) | 0,90 ms | 500 ms |
+| 10 | exact (Held-Karp) | 5,08 ms | 500 ms |
+| 12 | exact (Held-Karp) | 26,20 ms | 500 ms |
+| 15 | heuristique (NN + 2-opt) | 0,79 ms | 2 000 ms |
+| 25 | heuristique (NN + 2-opt) | 5,56 ms | 2 000 ms |
+
+Le seuil `optimizer.exact_max` passe donc de 10 à **12** dans les deux configurations.
+
+### Tournée réelle de bout en bout
+
+Huit adresses lyonnaises géocodées puis optimisées via l'API, en **1,508 s** (objectif < 5 s) :
+
+- Ordre : Allée du Lac (69006) → 34 Cours Lafayette (69003) → 8 Avenue Jean Jaurès (69007) → Place Bellecour (69002) → 15 Quai Rambaud (69002) → Cours de Verdun Perrache (69002) → Autoroute du Soleil (69002) → 20 Place des Docteurs Charles et Christophe Mérieux (69007).
+- Séquence : `depot → s6 → s1 → s2 → s4 → s3 → s7 → s8 → s5 → depot` — dépôt bien en premier et en dernier ; géométrie de 916 points, premier et dernier points identiques après raccordement OSRM.
+- Distance totale : **21 227,1 m** ; durée totale : **2 666,2 s** (44 min), sans trafic en temps réel.
+- Méthode `exact`, calcul TSP 0,84 ms, **2 appels OSRM** (table puis route), espacés par le `GlobalThrottle`.
+
+### Sécurité
+
+| Cas testé | Résultat | Preuve |
+|---|---|---|
+| Mauvaise `Origin` sur `optimize` | OK | 403 `FORBIDDEN`, « Requête refusée. » |
+| Quota dépassé | OK | 429 `RATE_LIMITED`, « Trop de requêtes. Veuillez patienter une minute avant de réessayer. » après 10 requêtes/min/IP |
+| OSRM injoignable | OK | URL temporairement remplacée par `http://127.0.0.1:9` : 503 `ROUTING_UNAVAILABLE`, message français, aucune trace PHP |
+
+Configuration restaurée après les tests : `osrm.base_url = https://router.project-osrm.org`, `optimizer.exact_max = 12`, `rate_limit.optimize = 10`.
+
+**Bugs corrigés pendant la phase :** la référence brute utilisée par le test énumérait les points avec un décalage d'indice (`Undefined array key 7`) ; corrigée en indexant les arrêts de 0 à n-1. Aucun bug applicatif ouvert.
+
+**Couverture :** moteur TSP, cas limites, matrice nulle, sécurité, mesure de cache et parcours réel validés. Écran de tournée, IA et PWA volontairement hors périmètre.
+
+**Bugs ouverts :** 0.

@@ -1,0 +1,87 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Services;
+
+use RuntimeException;
+
+/** Orchestre une optimisation : matrice, résolution TSP, puis géométrie aller-retour. */
+final class OptimizationService
+{
+    public function __construct(
+        private readonly RoutingProvider $provider,
+        private readonly TspSolver $solver
+    ) {
+    }
+
+    /**
+     * @param array{label: string, lat: float, lng: float} $depot
+     * @param list<array{id: string, label: string, lat: float, lng: float}> $stops
+     * @return array<string, mixed>
+     */
+    public function optimize(array $depot, array $stops): array
+    {
+        $points = array_merge([$depot], $stops);
+        $matrix = $this->provider->matrix($points);
+        $this->assertReachable($matrix, $stops);
+
+        if (count($stops) === 1) {
+            // Un seul arrêt : pas d'optimisation, simple aller-retour.
+            $solution = [
+                'order' => [0],
+                'cost' => 2 * (float) $matrix['durations'][0][1],
+                'distance' => 2 * (float) $matrix['distances'][0][1],
+                'method' => 'single',
+                'computation_ms' => 0.0,
+            ];
+        } else {
+            $solution = $this->solver->solve($matrix['durations'], $matrix['distances']);
+        }
+
+        $orderedStops = [];
+        $routePoints = [$depot];
+        $sequence = ['depot'];
+        foreach ($solution['order'] as $index) {
+            $orderedStops[] = $stops[$index];
+            $routePoints[] = $stops[$index];
+            $sequence[] = $stops[$index]['id'];
+        }
+        $routePoints[] = $depot;
+        $sequence[] = 'depot';
+
+        $route = $this->provider->route($routePoints);
+
+        return [
+            'order' => $solution['order'],
+            'sequence' => $sequence,
+            'stops' => $orderedStops,
+            'distance' => $route['distance'],
+            'duration' => $route['duration'],
+            'geometry' => $route['geometry'],
+            'method' => $solution['method'],
+            'computation_ms' => $solution['computation_ms'],
+            'estimated_duration' => $solution['cost'],
+            'estimated_distance' => $solution['distance'],
+            'osrm_calls' => 2,
+        ];
+    }
+
+    /** Une cellule nulle signale un point inaccessible : on nomme l'adresse responsable. */
+    private function assertReachable(array $matrix, array $stops): void
+    {
+        foreach (['durations', 'distances'] as $kind) {
+            foreach ($matrix[$kind] as $from => $row) {
+                foreach ($row as $to => $value) {
+                    if ($value !== null) {
+                        continue;
+                    }
+                    $index = $from > 0 ? $from - 1 : ($to > 0 ? $to - 1 : -1);
+                    if ($index >= 0 && isset($stops[$index])) {
+                        throw new UnreachableStopException($index, $stops[$index]['label']);
+                    }
+                    throw new RuntimeException('Le service de routage est momentanément indisponible.');
+                }
+            }
+        }
+    }
+}
