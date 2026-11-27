@@ -1,0 +1,82 @@
+// État applicatif en mémoire. Aucune donnée factice n'est chargée ici : le module de démo reste optionnel.
+export const SCREENS = { HOME: 'home', ADD: 'add', TOUR: 'tour' };
+
+let demoTour = null;
+let demoScenarios = [];
+let demoApplier = null;
+
+/** Installe les éléments de démonstration uniquement depuis l'environnement dev. */
+export function installDemo({ tour, scenarios, apply }) {
+  demoTour = tour ?? null;
+  demoScenarios = Array.isArray(scenarios) ? scenarios : [];
+  demoApplier = typeof apply === 'function' ? apply : null;
+}
+
+export function getDemoTour() {
+  return demoTour;
+}
+
+export function getDemoScenarios() {
+  return demoScenarios;
+}
+
+function initialState() {
+  return {
+    screen: SCREENS.HOME,
+    depot: null,
+    stops: [],
+    tour: null,
+    addMode: 'addresses',
+    addTab: 'single',
+    singleQuery: '',
+    singleStatus: 'idle',
+    singleResults: [],
+    selectedResult: null,
+    pastedText: '',
+    parsedRows: [],
+    highlightedStopId: null,
+    sheetExpanded: false,
+    loading: null,
+    error: null,
+    offline: false,
+    fitToken: 0,
+    demoMenuOpen: false,
+  };
+}
+
+let state = initialState();
+const listeners = new Set();
+
+export function getState() {
+  return state;
+}
+
+/** Met à jour l'état et notifie les vues. */
+export function setState(patch) {
+  state = { ...state, ...patch };
+  for (const listener of listeners) listener(state);
+}
+
+/** Met à jour l'état sans redessiner (saisie de texte en cours).
+ *  La mutation en place est indispensable : les écrans conservent une référence à l'état courant. */
+export function updateQuietly(patch) {
+  Object.assign(state, patch);
+}
+
+/** Réinitialise l'état, utile pour les scénarios de démonstration. */
+export function resetState() {
+  const nextFitToken = state.fitToken + 1;
+  state = initialState();
+  state.fitToken = nextFitToken;
+  for (const listener of listeners) listener(state);
+}
+
+export function subscribe(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Exécute un scénario uniquement si le module de démonstration dev a été chargé. */
+export function applyDemoScenario(name) {
+  if (demoApplier) demoApplier(name);
+}

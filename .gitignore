@@ -1,0 +1,12 @@
+# Configuration locale : contient les clés API, jamais versionnée
+/config/config.php
+
+# Cache et journaux générés
+/storage/cache/*
+!/storage/cache/.gitkeep
+/storage/logs/*
+!/storage/logs/.gitkeep
+
+# Fichiers système
+.DS_Store
+Thumbs.db

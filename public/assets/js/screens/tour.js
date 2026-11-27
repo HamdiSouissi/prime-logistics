@@ -1,0 +1,138 @@
+import { clear, el, icon } from '../ui/dom.js';
+import { attachSheetDrag, sheetHandle } from '../ui/sheet.js';
+import { formatDistance, formatDuration, formatLeg } from '../ui/format.js';
+import { confirmDialog } from '../ui/dialog.js';
+import { SCREENS, setState } from '../state.js';
+import { clearLocalState } from '../storage.js';
+
+function stat(value, label) {
+  return el('div', { className: 'stat' }, [
+    el('span', { className: 'stat-value', text: value }),
+    el('span', { className: 'stat-label', text: label }),
+  ]);
+}
+
+function step(kind, label, time) {
+  const copy = el('div', { className: 'step-copy' }, [
+    el('span', { className: 'truncate', text: label }),
+  ]);
+
+  return el('li', { className: 'step' }, [
+    el('span', { className: `step-dot step-dot--${kind}` }),
+    copy,
+    time ? el('span', { className: 'step-time', text: time }) : null,
+  ]);
+}
+
+function buildSteps(state) {
+  const tour = state.tour;
+  const list = el('ol', { className: 'steps' });
+  list.append(step('depot', 'Départ du dépôt', null));
+
+  tour.order.forEach((id, index) => {
+    const stop = state.stops.find((item) => item.id === id);
+    if (!stop) return;
+    const leg = tour.legs[index];
+    list.append(step('stop', `${index + 1}. ${stop.label}`, leg ? formatLeg(leg.duration_s) : null));
+  });
+
+  const lastLeg = tour.legs[tour.legs.length - 1];
+  list.append(step('depot', 'Retour au dépôt', lastLeg ? formatLeg(lastLeg.duration_s) : null));
+  return list;
+}
+
+/** Construit l'écran de tournée optimisée. */
+export function renderTour(root, state) {
+  clear(root);
+  const tour = state.tour;
+  if (!tour) {
+    root.append(el('div', { className: 'sheet tour-sheet' }, [
+      el('p', { className: 'home-sheet__intro', text: 'Aucune tournée calculée pour le moment.' }),
+    ]));
+    return;
+  }
+
+  const content = el('div', { className: 'sheet-scroll' }, [
+    el('div', { className: 'tour-sheet__head' }, [
+      el('h2', { text: 'Votre tournée' }),
+      el('span', { className: 'badge badge--optimized' }, [
+        icon('check', 13), document.createTextNode('Optimisée'),
+      ]),
+    ]),
+    el('div', { className: 'stats' }, [
+      stat(formatDistance(tour.total_distance_m), 'Distance'),
+      stat(formatDuration(tour.total_duration_s), 'Durée'),
+      stat(String(tour.order.length), 'Arrêts'),
+    ]),
+  ]);
+
+  if (tour.traffic === false) {
+    content.append(el('div', { className: 'notice tour-sheet__notice' }, [
+      icon('clock', 16),
+      el('span', { text: 'Estimation sans trafic en temps réel' }),
+    ]));
+  }
+
+  content.append(el('div', { className: 'tour-sheet__steps' }, [
+    el('h3', { className: 'add-section__title', text: 'Ordre de passage' }),
+    buildSteps(state),
+  ]));
+
+  if (tour.summary) {
+    content.append(el('div', { className: 'summary' }, [
+      icon('sparkle', 16),
+      el('span', { text: tour.summary }),
+    ]));
+  }
+
+  const newTourButton = el('button', {
+    type: 'button',
+    className: 'btn btn--secondary',
+    text: 'Nouvelle tournée',
+    on: {
+      click: async () => {
+        const confirmed = await confirmDialog({
+          title: 'Nouvelle tournée ?',
+          message: 'La tournée affichée sera effacée. Votre dépôt et vos adresses sont conservés.',
+          confirmLabel: 'Nouvelle tournée',
+        });
+        if (!confirmed) return;
+        setState({ screen: SCREENS.HOME, tour: null, highlightedStopId: null });
+      },
+    },
+  });
+
+  const clearButton = el('button', {
+    type: 'button',
+    className: 'btn btn--quiet btn--danger-text',
+    text: 'Tout effacer',
+    on: {
+      click: async () => {
+        const confirmed = await confirmDialog({
+          title: 'Tout effacer ?',
+          message: 'Le dépôt et toutes les adresses seront supprimés de ce téléphone.',
+          confirmLabel: 'Tout effacer',
+        });
+        if (!confirmed) return;
+        clearLocalState();
+        setState({ screen: SCREENS.HOME, depot: null, stops: [], tour: null });
+      },
+    },
+  });
+
+  const toggleSheet = (force) => {
+    setState({ sheetExpanded: typeof force === 'boolean' ? force : !state.sheetExpanded });
+  };
+
+  const sheet = el('section', {
+    className: `sheet tour-sheet ${state.sheetExpanded ? 'sheet--expanded' : 'sheet--collapsed'}`,
+    attrs: { 'aria-label': 'Résultat de la tournée' },
+  }, [
+    sheetHandle(state.sheetExpanded, toggleSheet),
+    content,
+    el('div', { className: 'sheet-footer tour-sheet__footer' }, [newTourButton, clearButton]),
+  ]);
+
+  attachSheetDrag(sheet, toggleSheet);
+  root.append(sheet);
+}

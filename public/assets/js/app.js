@@ -1,0 +1,141 @@
+import { clear, el, icon } from './ui/dom.js';
+import { initMap, renderMap, fitCurrentBounds } from './map.js';
+import {
+  SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
+} from './state.js';
+import { loadLocalState, saveLocalState } from './storage.js';
+import { renderHome } from './screens/home.js';
+import { renderAdd } from './screens/add.js';
+import { renderTour } from './screens/tour.js';
+
+const roots = {
+  header: document.getElementById('app-header'),
+  home: document.getElementById('home-screen'),
+  add: document.getElementById('add-screen'),
+  tour: document.getElementById('tour-screen'),
+  offline: document.getElementById('offline-banner'),
+  loading: document.getElementById('loading-root'),
+  demo: document.getElementById('demo-root'),
+};
+
+const dataset = document.body.dataset;
+
+initMap({
+  tilesUrl: dataset.tilesUrl,
+  attribution: dataset.attribution,
+});
+
+function renderHeader(state) {
+  clear(roots.header);
+
+  if (state.screen === SCREENS.TOUR) {
+    roots.header.append(el('button', {
+      type: 'button',
+      className: 'icon-button',
+      attrs: { 'aria-label': 'Retour à l’accueil' },
+      on: { click: () => setState({ screen: SCREENS.HOME, highlightedStopId: null }) },
+    }, [icon('back', 20)]));
+  } else {
+    roots.header.append(el('div', { className: 'logo-pill' }, [
+      el('span', { className: 'logo-mark' }, [icon('route', 20)]),
+      el('span', { text: 'Prime Logistics' }),
+    ]));
+  }
+
+  roots.header.append(el('button', {
+    type: 'button',
+    className: 'icon-button',
+    attrs: { 'aria-label': 'Recentrer la carte' },
+    on: { click: () => { fitCurrentBounds(); setState({ fitToken: getState().fitToken + 1 }); } },
+  }, [icon('recenter', 20)]));
+}
+
+function renderDemoPanel(state) {
+  if (!roots.demo) return;
+  clear(roots.demo);
+  if (dataset.env !== 'dev') return;
+
+  const panel = el('div', { className: 'demo-panel' });
+  panel.append(el('button', {
+    type: 'button',
+    text: 'Démo ▾',
+    attrs: { 'aria-expanded': String(state.demoMenuOpen) },
+    on: { click: () => setState({ demoMenuOpen: !state.demoMenuOpen }) },
+  }));
+
+  if (state.demoMenuOpen) {
+    const menu = el('div', { className: 'demo-panel__menu' });
+    for (const [label, name] of getDemoScenarios()) {
+      menu.append(el('button', {
+        type: 'button',
+        text: label,
+        on: {
+          click: () => {
+            applyDemoScenario(name);
+            setState({ demoMenuOpen: false });
+          },
+        },
+      }));
+    }
+    panel.append(menu);
+  }
+
+  roots.demo.append(panel);
+}
+
+function render() {
+  const state = getState();
+  document.body.dataset.screen = state.screen;
+
+  roots.home.hidden = state.screen !== SCREENS.HOME;
+  roots.add.hidden = state.screen !== SCREENS.ADD;
+  roots.tour.hidden = state.screen !== SCREENS.TOUR;
+  roots.offline.hidden = !state.offline;
+
+  clear(roots.loading);
+  if (state.loading === 'optimize') {
+    roots.loading.append(el('div', { className: 'loading-overlay' }, [
+      el('div', { className: 'loading-overlay__card' }, [
+        el('span', { className: 'spinner' }),
+        el('span', { text: 'Calcul de la meilleure tournée…' }),
+      ]),
+    ]));
+  }
+
+  renderHeader(state);
+  renderDemoPanel(state);
+
+  if (state.screen === SCREENS.HOME) renderHome(roots.home, state);
+  if (state.screen === SCREENS.ADD) renderAdd(roots.add, state);
+  if (state.screen === SCREENS.TOUR) renderTour(roots.tour, state);
+
+  renderMap(state);
+}
+
+const environment = dataset.env === 'prod' ? 'prod' : 'dev';
+
+subscribe(() => {
+  const state = getState();
+  saveLocalState(environment, state.depot, state.stops);
+  render();
+});
+
+window.addEventListener('online', () => setState({ offline: false }));
+window.addEventListener('offline', () => setState({ offline: true }));
+
+function boot(stored) {
+  if (stored.depot || stored.stops.length > 0) {
+    setState({ depot: stored.depot, stops: stored.stops });
+  } else if (environment === 'dev') {
+    applyDemoScenario('default');
+  } else {
+    render();
+  }
+}
+
+// Le module de démonstration n'est même pas téléchargé en production.
+if (environment === 'dev') {
+  import('./state-demo.js').then(() => boot(loadLocalState(environment)));
+} else {
+  boot(loadLocalState(environment));
+}

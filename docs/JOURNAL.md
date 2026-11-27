@@ -1,0 +1,65 @@
+# Journal de bord
+
+## Phase 1 — Fondations (2026-11-27)
+
+**Objectif :** poser les bases exécutables sans framework : configuration, autoload, API JSON, sécurité, documentation.
+
+**Réalisé :** arborescence complète, configuration d'exemple et configuration locale, autoload `PrimeLogistics\`, gestion centralisée des erreurs avec journalisation, en-têtes de sécurité et CSP, routeur d'action avec `ping`, validation et limitation de débit, README d'installation.
+
+**Fichiers créés :** `.gitignore`, `README.md`, `config/config.example.php`, `config/config.php`, `src/bootstrap.php`, `src/Config.php`, `src/Http/{Request,Response,Router}.php`, `src/Security/{OriginGuard,RateLimiter,Validator}.php`, `src/Support/{FileCache,HttpClient,Logger,ErrorHandler}.php`, `public/index.php`, `public/api/index.php`, `docs/{CAHIER_DES_CHARGES,PLAN,ETAT_PROJET,JOURNAL}.md`.
+
+**Tests :** `php -l` vert sur 16 fichiers PHP. Serveur intégré démarré ; `GET /api/?action=ping` → 200 `{"ok":true,"data":{"pong":true}}` ; action inconnue → 400 `UNKNOWN_ACTION` sans trace PHP ; `GET /` → 200. Contrôles unitaires : validation, cache TTL, quota par IP, origine autorisée/refusée, Content-Type refusé — tous verts. Journaux PHP vides après les tests.
+
+**Problèmes rencontrés et solutions :** `gemini-2.5-flash` déprécié → `gemini-3.5-flash-lite` ; tuiles CARTO désormais soumises à clé → `map.api_key` et repli OSM ; limite Nominatim de 1 req/s globale → verrou fichier prévu dans `NominatimClient`.
+
+**Reste à faire :** Phase 2 (design system et coquille), feu vert client attendu.
+
+## Corrections demandées après validation (2026-11-27)
+
+**Objectif :** renommer le dossier, passer à Apache comme environnement de référence, documenter la clé CARTO restreinte au domaine.
+
+**Réalisé :** dossier renommé en `prime-logistics`, références mises à jour, `auto.prime-logistics.test.conf` créé (DocumentRoot `public/`), Apache redémarré et vhost vérifié par en-tête `Host`, origines `prime-logistics.test` et `localhost:8000` autorisées, README complété.
+
+**Problème rencontré :** l'entrée DNS `hosts` nécessite des droits administrateur ; la procédure manuelle est documentée dans le README. Le serveur PHP intégré reste disponible en dépannage.
+
+## Phase 2 — Design system et coquille (2026-11-27)
+
+**Objectif :** livrer les trois écrans factices avec la direction « Épure », les jetons exacts, Leaflet et Geist en local, le repli OSM sans clé et les quatre états obligatoires.
+
+**Réalisé :** design system complet, coquille HTML unique, modules JS natifs, carte Leaflet avec marqueurs dépôt/arrêts et tracé animé, données factices lyonnaises, panneau de démonstration des scénarios, persistance `localStorage` tolérante aux pannes, origine Apache validée.
+
+**Fichiers créés :** `docs/DESIGN.md`, `docs/TESTS.md`, `public/assets/css/{tokens,base,components,screens}.css`, `public/assets/js/{app,state,storage,api,map}.js`, `public/assets/js/ui/{dom,dialog,toast,sheet,format}.js`, `public/assets/js/screens/{home,add,tour}.js`, `public/assets/fonts/{geist-latin-400-800.woff2,geist-latin-ext-400-800.woff2,OFL.txt}`, `public/assets/vendor/leaflet/*`.
+
+**Fichiers modifiés :** `public/index.php`, `src/Http/Response.php`, `README.md`, `config/config.example.php`, `config/config.php`, `docs/{ETAT_PROJET,PLAN,JOURNAL}.md`, plus `C:\laragon\etc\apache2\sites-enabled\auto.prime-logistics.test.conf`.
+
+**Tests :** 16 fichiers PHP et 13 modules JS valides, vhost Apache 200, ressources locales 200, console navigateur vide, rendu vérifié en 390 × 844 via CDP (aucun débordement), trois écrans et cinq scénarios validés. Détail dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** CSP mal formée corrigée par séparation des directives ; `style-src 'unsafe-inline'` ajouté uniquement pour Leaflet ; styles en ligne de l'interface remplacés par des classes ; `updateQuietly()` muté en place pour éviter la lecture d'un état obsolète ; glissement de poignée sans double basculement ; `stroke-dasharray` ajouté à l'animation du tracé ; jeton de recadrage conservé après réinitialisation.
+
+**Reste à faire :** Phase 3 (géocodage et adresses), feu vert client attendu.
+
+## Préchecks avant la Phase 3 (2026-11-27)
+
+**Objectif :** isoler la démo en développement, confirmer la CSP et permettre le test depuis le téléphone en Wi-Fi.
+
+**Réalisé :** données factices déplacées dans `state-demo.js`, importé dynamiquement uniquement si `data-env="dev"` ; clés `localStorage` séparées `prime-logistics-v0:dev` / `:prod` ; `#demo-root` rendu conditionnellement ; CSP vérifiée (`script-src 'self'`, aucun `unsafe-inline`/`unsafe-eval` pour les scripts) ; origines dev enrichies (`0.0.0.0:8000`, `127.0.0.1:8000`, IP locale `192.168.0.33`) et procédure téléphone documentée dans le README.
+
+**Tests :** bascule temporaire en `prod` : aucun « Démo », aucun module `state-demo.js` chargé, aucun marqueur factice, stockage prod vide. Configuration restaurée en `dev` après vérification.
+
+**Problème rencontré :** le fichier `hosts` de Windows n'est pas modifiable sans droits administrateur ; la procédure manuelle reste documentée et le test par en-tête `Host` fonctionne.
+
+## Phase 3 — Géocodage et adresses réelles (2026-11-27)
+
+**Objectif :** remplacer les adresses factices par un géocodage réel conforme à la politique Nominatim, sans autocomplétion ni serveur d'État.
+
+**Réalisé :** `GlobalThrottle` (verrou `flock` global 1 req/s), `NominatimClient` (cache 30 jours, `countrycodes=fr,it`, `accept-language=fr`, `limit=3`, `viewbox` ~50 km avec `bounded=0`, libellé numéro/rue/code postal/ville), action `geocode` protégée par `OriginGuard` et `RateLimiter`, messages d'erreur français. Écran d'ajout réécrit : recherche explicite avec choix parmi 3 résultats, collage découpé localement puis géocodé séquentiellement avec progression ligne par ligne. Dépôt réel persistant, suppression avec toast « Annuler » 5 s, invalidation de la tournée à chaque modification.
+
+**Fichiers créés :** `src/Support/GlobalThrottle.php`, `src/Services/NominatimClient.php`, `public/assets/js/state-demo.js`.
+
+**Fichiers modifiés :** `public/api/index.php`, `public/assets/js/{api,state,storage,app}.js`, `public/assets/js/screens/{add,home}.js`, `public/assets/js/ui/toast.js`, `public/assets/css/components.css`, `public/index.php`, `config/config.php`, `config/config.example.php`, `README.md`, `docs/{PLAN,TESTS,ETAT_PROJET,JOURNAL}.md`.
+
+**Tests :** dépôt réel + 5 adresses réelles persistantes après rechargement, ambiguïté avec choix, adresse inexistante avec conseil, 2ᵉ recherche servie depuis le cache, 5 requêtes espacées d'environ 1 s, 403 sur mauvaise origine, 429 au-delà du quota, 503 propre si Nominatim est injoignable, suppression restaurée par « Annuler ». Détail et preuves dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** la saisie après un résultat redessinait le champ et perdait le focus → `updateQuietly()` et suppression ciblée des anciens résultats ; la tournée restait affichée après suppression → `tour: null` ; quota saturé par les tests curl → assoupli temporairement puis restauré à 30/min ; corps JSON avec BOM rejeté par le serveur de test → fichiers de requête réécrits sans BOM (aucun impact applicatif).
+
+**Reste à faire :** Phase 4 (moteur d'optimisation), feu vert client attendu.

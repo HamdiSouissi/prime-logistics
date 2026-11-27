@@ -1,0 +1,26 @@
+# Plan de développement — Prime Logistics V0
+
+Chaque phase se termine par un compte rendu et une attente de feu vert.
+
+- [x] **Phase 1 — Fondations** : arborescence, `bootstrap.php`, `Config`, API `ping`, réponses JSON, erreurs centralisées, en-têtes de sécurité, `.gitignore`, README.
+  - Test : `php -S localhost:8000 -t public`, `/api/?action=ping`, action inconnue.
+- [x] **Phase 2 — Design system et coquille** : `tokens.css`, `base.css`, `components.css`, `screens.css`, `index.php`, navigation factice, Leaflet local, fond CARTO ou repli OSM, états vide/chargement/erreur/hors ligne.
+- [x] **Phase 3 — Géocodage et adresses** : `NominatimClient`, `GlobalThrottle`, action `geocode` (cache 30 jours + 1 req/s global), recherche réelle et choisie, collage séquentiel, dépôt biaisé, ajout/suppression avec annulation, marqueurs, `localStorage`, démo isolée en `dev`.
+- [ ] **Phase 4 — Moteur d'optimisation** : interface `RoutingProvider`, `OsrmClient`, `TspSolver` (exact ≤ 10, heuristique au-delà), action `optimize`, `tests/TspSolverTest.php`.
+- [ ] **Phase 5 — Écran de tournée** : tracé halo + orange, renumérotation, totaux, étapes, mention sans trafic, ajustement de vue, chargement/erreurs.
+- [ ] **Phase 6 — IA** : `AiService`, Groq, Gemini, repli local, actions `parse-addresses` et `summary`, onglet collage, résumé.
+- [ ] **Phase 7 — PWA** : manifest, icônes, service worker (version `prime-v1`), `offline.html`, installation, zones sûres iOS.
+- [ ] **Phase 8 — Finitions** : animations, accessibilité, limitation de débit, messages d'erreur, relecture, README final.
+
+## Détail des tests par phase
+
+| Phase | Vérification |
+|---|---|
+| 1 | `php -l` sur tous les fichiers, `ping` en JSON, 400 propre sur action inconnue, 403 sur en-têtes absents (à brancher en phase 3). |
+| 2 | Vue mobile 390 × 844 : 3 écrans et 3 états obligatoires. |
+| 3 | Dépôt + 5 adresses réelles, persistance après rechargement, cache, 1 req/s, 403/429/503, annulation 5 s, démo absente en `prod`. |
+| 4 | `php tests/TspSolverTest.php` vert ; tournée réelle de 8 arrêts < 5 s. |
+| 5 | Parcours complet de bout en bout. |
+| 6 | Liste collée découpée ; bascule Groq → Gemini → local. |
+| 7 | Installation Android/iOS, coquille accessible hors ligne. |
+| 8 | Console navigateur et logs PHP propres ; Lighthouse PWA et accessibilité ≥ 90. |

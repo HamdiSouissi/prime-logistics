@@ -1,0 +1,84 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Http;
+
+use PrimeLogistics\Config;
+
+/** Réponses JSON homogènes et en-têtes de sécurité applicables à toute requête. */
+final class Response
+{
+    /** Pose les en-têtes de sécurité ; les domaines de tuiles viennent de la configuration. */
+    public static function applySecurityHeaders(): void
+    {
+        header('X-Content-Type-Options: nosniff');
+        header('X-Frame-Options: DENY');
+        header('Referrer-Policy: same-origin');
+        header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+        header_remove('X-Powered-By');
+
+        // Le service worker et les modules ES sont servis depuis la même origine.
+        // Les tuiles sont des images : elles ne nécessitent pas connect-src.
+        $imageSources = ["'self'", 'data:', 'blob:'];
+        foreach (['map.tiles_url', 'map.fallback_url'] as $configKey) {
+            $url = (string) Config::get($configKey, '');
+            $host = parse_url($url, PHP_URL_HOST);
+            if (!is_string($host) || $host === '') {
+                continue;
+            }
+            // {s} est remplacé par a, b, c ou d par Leaflet.
+            $host = str_replace('{s}.', '*.', $host);
+            $imageSources[] = 'https://' . $host;
+        }
+
+        // Leaflet positionne ses tuiles et marqueurs avec des styles en ligne : style-src doit les autoriser.
+        $policy = implode('; ', [
+            "default-src 'self'",
+            "base-uri 'self'",
+            "object-src 'none'",
+            "frame-ancestors 'none'",
+            "form-action 'self'",
+            "script-src 'self'",
+            "worker-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "font-src 'self' data:",
+            'img-src ' . implode(' ', array_unique($imageSources)),
+            "connect-src 'self'",
+        ]);
+        header('Content-Security-Policy: ' . $policy);
+
+        if (Config::get('app.env') === 'prod'
+            && isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
+        ) {
+            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+        }
+    }
+
+    /** Envoie une réponse JSON et termine la requête. */
+    public static function json(array $payload, int $status = 200): void
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode(
+            $payload,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
+        );
+        exit;
+    }
+
+    /** Réponse de succès : {"ok": true, "data": ...}. */
+    public static function success(mixed $data, int $status = 200): void
+    {
+        self::json(['ok' => true, 'data' => $data], $status);
+    }
+
+    /** Réponse d'erreur : {"ok": false, "error": {...}}. */
+    public static function error(string $code, string $message, int $status = 400): void
+    {
+        self::json(
+            ['ok' => false, 'error' => ['code' => $code, 'message' => $message]],
+            $status
+        );
+    }
+}

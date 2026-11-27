@@ -1,0 +1,64 @@
+/* Jetons de design — direction « Épure ». Toute valeur visuelle passe par ici. */
+:root {
+  /* Couleurs */
+  --color-ink: #0A0A0A;
+  --color-muted: #6B6B6B;
+  --color-bg-map: #F1F1EF;
+  --color-surface: #FFFFFF;
+  --color-subtle: #F6F6F5;
+  --color-chip: #F4F4F3;
+  --color-border: #EFEFEF;
+  --color-border-strong: #E2E2E2;
+  --color-accent: #FF4F00;
+  --color-on-accent: #0A0A0A;
+  --color-accent-soft: #FFF0E8;
+  --color-accent-text: #B33800;
+  --color-success: #12805C;
+  --color-warning-bg: #FFF3D6;
+  --color-warning-text: #8A5300;
+  --color-danger: #C2312B;
+
+  /* Typographie */
+  --font-sans: 'Geist', system-ui, sans-serif;
+  --text-caption: 12px;
+  --text-small: 13px;
+  --text-body: 15px;
+  --text-title: 21px;
+  --text-stat: 22px;
+
+  /* Espacements (grille 4/8 px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Rayons */
+  --radius-sheet: 28px;
+  --radius-card: 18px;
+  --radius-info: 16px;
+  --radius-button: 12px;
+  --radius-pill: 999px;
+  --radius-depot: 13px;
+
+  /* Cibles et hauteurs */
+  --touch-min: 44px;
+  --cta-height: 58px;
+  --sheet-gutter: 20px;
+
+  /* Ombres et animations */
+  --shadow-float: 0 4px 16px rgba(0, 0, 0, .12);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+
+  /* Zones sûres iOS */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}

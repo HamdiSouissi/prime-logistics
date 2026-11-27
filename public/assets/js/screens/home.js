@@ -1,0 +1,235 @@
+import { clear, el, icon } from '../ui/dom.js';
+import { sheetHandle, attachSheetDrag } from '../ui/sheet.js';
+import { showToast } from '../ui/toast.js';
+import { confirmDialog } from '../ui/dialog.js';
+import { SCREENS, getDemoTour, setState } from '../state.js';
+import { clearLocalState } from '../storage.js';
+
+const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
+let currentState = null;
+
+function openAdd(mode) {
+  setState({ screen: SCREENS.ADD, addMode: mode, addTab: 'single', error: null });
+}
+
+function planTour() {
+  const state = currentState;
+  if (!state || state.loading || state.offline || !state.depot || state.stops.length === 0) return;
+
+  const tour = getDemoTour();
+  if (!tour) {
+    setState({
+      error: {
+        code: 'ROUTING_PENDING',
+        message: 'Le calcul de tournée sera disponible à la prochaine étape.',
+      },
+    });
+    return;
+  }
+
+  setState({ loading: 'optimize', error: null });
+  // Simulation de démonstration : l'API réelle branchera ici en Phase 4.
+  setTimeout(() => {
+    setState({
+      loading: null,
+      screen: SCREENS.TOUR,
+      tour,
+      fitToken: state.fitToken + 1,
+    });
+  }, 900);
+}
+
+function deleteStop(stop, index) {
+  setState({
+    stops: currentState.stops.filter((item) => item.id !== stop.id),
+    highlightedStopId: null,
+    tour: null,
+  });
+
+  showToast('Adresse supprimée', {
+    actionLabel: 'Annuler',
+    onAction: () => {
+      const restored = [...currentState.stops];
+      restored.splice(Math.min(index, restored.length), 0, stop);
+      setState({ stops: restored });
+    },
+  });
+}
+
+function depotBlock(state) {
+  const modifier = el('button', {
+    type: 'button',
+    className: 'btn btn--quiet',
+    attrs: { 'aria-label': 'Modifier le dépôt' },
+  }, [icon('pencil', 16), document.createTextNode('Modifier')]);
+  modifier.addEventListener('click', () => openAdd('depot'));
+
+  return el('div', { className: 'depot-card' }, [
+    el('span', { className: 'depot-icon' }, [icon('home', 20)]),
+    el('div', { className: 'depot-copy' }, [
+      el('span', { className: 'eyebrow', text: 'Dépôt · départ et retour' }),
+      el('span', { className: 'truncate', text: state.depot.label }),
+    ]),
+    modifier,
+  ]);
+}
+
+function stopList(state) {
+  if (state.stops.length === 0) {
+    return el('p', {
+      className: 'home-sheet__intro',
+      text: 'Aucune livraison pour le moment. Ajoutez une adresse pour commencer.',
+    });
+  }
+
+  return el('ul', { className: 'stop-list' },
+    state.stops.map((stop, index) => {
+      const row = el('button', {
+        type: 'button',
+        className: 'stop-row',
+        attrs: { 'aria-label': `Centrer sur ${stop.label}` },
+        on: {
+          click: () => setState({
+            highlightedStopId: stop.id,
+            fitToken: currentState.fitToken + 1,
+          }),
+        },
+      }, [
+        el('span', { className: 'chip', text: String(index + 1) }),
+        el('span', { className: 'stop-row__label truncate', text: stop.label }),
+      ]);
+
+      const remove = el('button', {
+        type: 'button',
+        className: 'row-button row-button--danger',
+        attrs: { 'aria-label': `Supprimer ${stop.label}` },
+        on: { click: () => deleteStop(stop, index) },
+      }, [icon('cross', 18)]);
+
+      return el('li', {}, [
+        el('div', { className: 'stop-row-wrap' }, [row, remove]),
+      ]);
+    })
+  );
+}
+
+function emptyState() {
+  return el('div', { className: 'home-empty' }, [
+    el('span', { className: 'home-empty__mark' }, [icon('route', 28)]),
+    el('h2', { text: 'Votre tournée commence ici' }),
+    el('p', {
+      text: 'Renseignez le dépôt, ajoutez vos livraisons, puis laissez l’algorithme tracer le chemin le plus rapide.',
+    }),
+    el('button', {
+      type: 'button',
+      className: 'btn btn--primary',
+      text: 'Définir mon dépôt',
+      on: { click: () => openAdd('depot') },
+    }),
+  ]);
+}
+
+/** Construit l'écran d'accueil à partir de l'état courant. */
+export function renderHome(root, state) {
+  currentState = state;
+  clear(root);
+
+  const toggleSheet = (force) => {
+    setState({ sheetExpanded: typeof force === 'boolean' ? force : !state.sheetExpanded });
+  };
+
+  const content = el('div', { className: 'sheet-scroll' });
+
+  if (!state.depot) {
+    content.append(emptyState());
+  } else {
+    content.append(depotBlock(state));
+
+    const addButton = el('button', {
+      type: 'button',
+      className: 'btn btn--secondary',
+      on: { click: () => openAdd('addresses') },
+    }, [icon('plus', 16), document.createTextNode('Ajouter')]);
+
+    content.append(el('div', { className: 'section-title' }, [
+      el('h2', { text: `Livraisons · ${state.stops.length}` }),
+      addButton,
+    ]));
+    content.append(stopList(state));
+
+    content.append(el('button', {
+      type: 'button',
+      className: 'btn btn--quiet btn--danger-text',
+      text: 'Tout effacer',
+      on: {
+        click: async () => {
+          const confirmed = await confirmDialog({
+            title: 'Tout effacer ?',
+            message: 'Le dépôt et toutes les adresses seront supprimés de ce téléphone.',
+            confirmLabel: 'Tout effacer',
+          });
+          if (!confirmed) return;
+          clearLocalState(environment);
+          setState({ depot: null, stops: [], tour: null, highlightedStopId: null });
+        },
+      },
+    }));
+  }
+
+  if (state.error) {
+    const retry = el('button', {
+      type: 'button',
+      className: 'notice__action',
+      text: 'Réessayer',
+      on: {
+        click: () => {
+          setState({ error: null });
+          planTour();
+        },
+      },
+    });
+    content.append(el('div', { className: 'notice notice--error' }, [
+      icon('warning', 16), el('span', { text: state.error.message }), retry,
+    ]));
+  }
+
+  if (state.offline) {
+    content.append(el('div', { className: 'notice notice--warning' }, [
+      icon('offline', 16),
+      el('span', { text: 'Hors ligne : la liste reste consultable, la planification est désactivée.' }),
+    ]));
+  }
+
+  const planButton = el('button', {
+    type: 'button',
+    className: 'btn btn--primary',
+    text: state.loading ? 'Calcul en cours…' : 'Planifier ma tournée',
+    attrs: {
+      disabled: !state.depot || state.stops.length === 0 || state.offline || Boolean(state.loading),
+    },
+    on: { click: () => planTour() },
+  });
+
+  const note = !state.depot
+    ? 'Définissez d’abord le dépôt.'
+    : state.stops.length === 0
+      ? 'Ajoutez au moins une adresse.'
+      : state.offline
+        ? 'Reconnectez-vous pour planifier.'
+        : 'Le calcul utilise les routes sans trafic en temps réel.';
+
+  const sheet = el('section', {
+    className: `sheet home-sheet ${state.sheetExpanded ? 'sheet--expanded' : 'sheet--collapsed'}`,
+    attrs: { 'aria-label': 'Détails de la tournée' },
+  }, [
+    sheetHandle(state.sheetExpanded, toggleSheet),
+    content,
+    el('div', { className: 'sheet-footer' }, [
+      planButton,
+      el('p', { className: 'cta-note', text: note }),
+    ]),
+  ]);
+
+  attachSheetDrag(sheet, toggleSheet);
+  root.append(sheet);
+}

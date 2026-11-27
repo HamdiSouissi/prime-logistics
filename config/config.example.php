@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Modèle de configuration, sans secret.
+ * Copier vers config/config.php puis renseigner les clés côté serveur uniquement.
+ */
+return [
+    'app' => [
+        'env'             => 'dev',            // 'prod' en production
+        // En dev, la téléphone utilise l'IP Wi-Fi de la machine ; adapter si le réseau change.
+        'allowed_origins' => [
+            'http://prime-logistics.test',
+            'http://localhost:8000',
+            'http://127.0.0.1:8000',
+            'http://0.0.0.0:8000',
+            'http://192.168.0.33:8000',
+        ],
+        'max_stops'       => 25,
+        'timezone'        => 'Europe/Paris',
+    ],
+    'nominatim' => [
+        'base_url'   => 'https://nominatim.openstreetmap.org',
+        'user_agent' => 'PrimeLogistics/0.1 (contact@exemple.com)',
+        'language'   => 'fr',                  // accept-language
+        'countrycodes' => 'fr,it',             // liste blanche de pays
+        'limit'      => 3,                     // jamais d'autocomplétion : recherche explicite
+        'cache_ttl'  => 2592000,               // 30 jours
+        // La règle d'une requête par seconde s'applique à l'application entière, pas par utilisateur.
+        'global_min_interval_s' => 1.0,
+        'timeout'    => 10,
+    ],
+    'osrm' => [
+        'base_url' => 'https://router.project-osrm.org',
+        'profile'  => 'driving',
+        'timeout'  => 10,
+        // Le serveur de démonstration demande aussi de ne pas dépasser une requête par seconde.
+        'global_min_interval_s' => 1.0,
+    ],
+    'map' => [
+        'tiles_url'    => 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+        'attribution'  => '© OpenStreetMap contributors © CARTO',
+        // Depuis le 25/09/2026, les tuiles raster CARTO exigent une clé gratuite.
+        // Si elle est vide, le front utilise automatiquement fallback_url.
+        'api_key'      => '',
+        'fallback_url' => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    ],
+    'ai' => [
+        'enabled'   => true,
+        'providers' => ['groq', 'gemini'],     // ordre d'essai
+        'timeout'   => 15,
+        'groq'   => ['api_key' => '', 'model' => 'openai/gpt-oss-120b'],
+        // gemini-2.5-flash est déprécié pour les nouveaux projets depuis le 01/12/2026.
+        'gemini' => ['api_key' => '', 'model' => 'gemini-3.5-flash-lite'],
+    ],
+    'rate_limit' => [
+        'geocode'  => 30,                      // requêtes par minute et par IP
+        'optimize' => 10,
+        'ai'       => 10,
+    ],
+];

@@ -1,0 +1,154 @@
+import { el, icon } from './ui/dom.js';
+
+let map = null;
+let markersLayer = null;
+let routeLayer = null;
+let lastBounds = null;
+let lastFitKey = '';
+const stopMarkers = new Map();
+
+function accentColor() {
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue('--color-accent')
+    .trim() || '#FF4F00';
+}
+
+/** Initialise la carte avec le fond configuré par PHP (CARTO avec clé, sinon OSM). */
+export function initMap(dataset) {
+  const tilesUrl = dataset.tilesUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const attribution = dataset.attribution || '© OpenStreetMap contributors';
+
+  map = L.map('map', {
+    zoomControl: false,
+    attributionControl: true,
+    minZoom: 3,
+    maxZoom: 19,
+  }).setView([46.6, 2.4], 5);
+
+  L.tileLayer(tilesUrl, {
+    attribution,
+    maxZoom: 19,
+    subdomains: tilesUrl.includes('{s}') ? 'abcd' : '',
+    crossOrigin: true,
+  }).addTo(map);
+
+  markersLayer = L.layerGroup().addTo(map);
+  routeLayer = L.layerGroup().addTo(map);
+
+  window.addEventListener('resize', () => map?.invalidateSize());
+  return map;
+}
+
+function depotIcon() {
+  const node = el('div', { className: 'marker-depot' }, [icon('home', 20)]);
+  return L.divIcon({
+    html: node.outerHTML,
+    className: '',
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+  });
+}
+
+function stopIcon(number, active) {
+  const node = el('div', {
+    className: `marker-stop${active ? ' marker-stop--active' : ''}`,
+    text: String(number),
+  });
+  return L.divIcon({
+    html: node.outerHTML,
+    className: '',
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+}
+
+function drawRoute(geometry) {
+  if (!geometry?.coordinates?.length) return;
+
+  const points = geometry.coordinates
+    .filter((pair) => Array.isArray(pair) && pair.length === 2)
+    .map(([lng, lat]) => [lat, lng]);
+  if (points.length < 2) return;
+
+  L.polyline(points, {
+    color: '#FFFFFF',
+    weight: 11,
+    opacity: 1,
+    lineCap: 'round',
+    lineJoin: 'round',
+    interactive: false,
+  }).addTo(routeLayer);
+
+  const line = L.polyline(points, {
+    color: accentColor(),
+    weight: 5,
+    opacity: 1,
+    lineCap: 'round',
+    lineJoin: 'round',
+    interactive: false,
+  }).addTo(routeLayer);
+
+  requestAnimationFrame(() => {
+    const path = line.getElement();
+    if (!path || typeof path.getTotalLength !== 'function') return;
+    path.style.setProperty('--route-length', String(Math.ceil(path.getTotalLength())));
+    path.classList.add('route-line--draw');
+  });
+}
+
+/** Redessine marqueurs et tracé selon l'écran courant. */
+export function renderMap(state) {
+  if (!map) return;
+
+  markersLayer.clearLayers();
+  routeLayer.clearLayers();
+  stopMarkers.clear();
+  lastBounds = null;
+
+  if (state.depot && Number.isFinite(state.depot.lat) && Number.isFinite(state.depot.lng)) {
+    const depotPoint = [state.depot.lat, state.depot.lng];
+    L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
+    lastBounds = L.latLngBounds([depotPoint]);
+  }
+
+  const orderedStops = state.screen === 'tour' && state.tour?.order?.length
+    ? state.tour.order.map((id) => state.stops.find((stop) => stop.id === id)).filter(Boolean)
+    : state.stops;
+
+  orderedStops.forEach((stop, index) => {
+    if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
+    const marker = L.marker([stop.lat, stop.lng], {
+      icon: stopIcon(index + 1, state.highlightedStopId === stop.id),
+      keyboard: false,
+    }).addTo(markersLayer);
+    stopMarkers.set(stop.id, marker);
+    if (lastBounds) lastBounds.extend([stop.lat, stop.lng]);
+    else lastBounds = L.latLngBounds([[stop.lat, stop.lng]]);
+  });
+
+  if (state.screen === 'tour' && state.tour) {
+    drawRoute(state.tour.geometry);
+    if (state.tour.geometry?.coordinates?.length) {
+      const points = state.tour.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      const routeBounds = L.latLngBounds(points);
+      if (!lastBounds) lastBounds = routeBounds;
+      else lastBounds.extend(routeBounds);
+    }
+  }
+
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}`;
+  if (lastBounds && fitKey !== lastFitKey) {
+    lastFitKey = fitKey;
+    map.fitBounds(lastBounds, { padding: [48, 48], maxZoom: 15, animate: true });
+  }
+
+  if (state.highlightedStopId) {
+    const marker = stopMarkers.get(state.highlightedStopId);
+    if (marker) map.panTo(marker.getLatLng(), { animate: true });
+  }
+}
+
+/** Recentrage manuel demandé par le bouton flottant. */
+export function fitCurrentBounds() {
+  if (lastBounds && map) map.fitBounds(lastBounds, { padding: [48, 48], maxZoom: 15 });
+}

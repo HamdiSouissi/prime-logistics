@@ -1,0 +1,123 @@
+# Prime Logistics — V0
+
+PWA mobile de planification de tournées de livraison. PHP natif, JavaScript natif, Leaflet. Aucun framework, Composer, npm ni base de données.
+
+## Conditions d'usage des services externes (à lire avant déploiement)
+
+Cette application utilise l'API publique **Nominatim** du OpenStreetMap Foundation. Sa [politique d'utilisation](https://operations.osmfoundation.org/policies/nominatim/) impose : **au maximum 1 requête par seconde pour l'application entière**, un User-Agent identifiant l'application, une attribution visible, la mise en cache des résultats, et **l'interdiction de l'autocomplétion**. Les données personnelles ou confidentielles ne doivent pas être envoyées à ce service. La politique interdit également les services dont la fonction principale est le géocodage ou le suivi de véhicules : Prime Logistics doit rester un outil de planification. Le serveur peut changer ; son URL est configurable dans `config/config.php` (`nominatim.base_url`). En cas d'usage commercial ou de montée en charge, prévoir une instance Nominatim propre ou un fournisseur payant.
+
+Le serveur de démonstration **OSRM** est réservé à un usage non commercial modéré (≤ 1 req/s, aucune garantie de disponibilité). Remplacer `osrm.base_url` par un serveur auto-hébergé en production.
+
+Les fonds **CARTO** raster exigent depuis le 25/09/2026 une clé API gratuite (https://carto.com/basemaps/apikey/). Sans clé, l'application utilise automatiquement les tuiles OpenStreetMap, sans erreur ni filigrane. L'attribution « © OpenStreetMap contributors © CARTO » doit rester visible si CARTO est utilisé. Aucune mise en cache serveur des tuiles ; cache navigateur limité à 30 jours.
+
+**Exception assumée à la règle « clés côté serveur » :** la clé CARTO est nécessaire dans l'URL des tuiles chargées par le navigateur. Elle est donc publique par conception. Dans l'espace CARTO, **restreignez cette clé au domaine de l'application** (`prime-logistics.test` en local, puis le domaine de production) et à l'usage « basemaps ». Ne réutilisez jamais une clé serveur (Groq, Gemini, Nominatim) côté navigateur.
+
+## 1. Prérequis (Windows 10)
+
+- PHP 8.1 ou supérieur (testé en 8.3), extensions `curl`, `mbstring`, `json`.
+- Aucun Composer, npm ou Node requis.
+- Navigateur Chrome ou Safari sur mobile pour la PWA.
+
+## 2. Installation locale (environnement de référence : Apache/Laragon)
+
+1. Le projet se trouve dans `C:\laragon\www\prime-logistics`.
+2. Copier la configuration : `Copy-Item config\config.example.php config\config.php`.
+3. Un hôte virtuel est fourni dans `C:\laragon\etc\apache2\sites-enabled\auto.prime-logistics.test.conf` :
+   `ServerName prime-logistics.test`, `DocumentRoot C:/laragon/www/prime-logistics/public`.
+4. Ajouter une entrée DNS locale (droits administrateur requis) dans `C:\Windows\System32\drivers\etc\hosts` :
+
+   ```
+   127.0.0.1      prime-logistics.test #laragon magic!
+   ```
+
+   Équivalent Laravel Laragon : redémarrer Laragon en administrateur pour qu'il régénère ses entrées `.test`. Sans cette étape, le domaine ne se résout pas.
+5. Redémarrer Apache depuis Laragon (Menu → Apache → Restart) ou lancer `httpd.exe -f "C:\laragon\bin\apache\<version>\conf\httpd.conf"`.
+6. Ouvrir http://prime-logistics.test . La racine web est bien `public/` : `src/`, `config/` et `storage/` ne sont pas exposés.
+
+Vérification rapide du hôte virtuel sans DNS :
+
+```powershell
+curl.exe -s -i -H "Host: prime-logistics.test" "http://127.0.0.1/api/?action=ping"
+```
+
+**Dépannage uniquement** (serveur monofil, bloque pendant les appels IA) :
+
+```powershell
+cd "C:\laragon\www\prime-logistics"
+php -S localhost:8000 -t public
+```
+
+`localhost` est considéré comme sécurisé par les navigateurs : le service worker fonctionne sans HTTPS en développement.
+
+**Test depuis le téléphone sur le même Wi-Fi :** écouter sur toutes les interfaces, puis ouvrir l'IP locale de la machine depuis le téléphone.
+
+```powershell
+php -S 0.0.0.0:8000 -t public
+```
+
+Exemple ici : `http://192.168.0.33:8000` (IP obtenue via `Get-NetIPAddress -AddressFamily IPv4`). Si le réseau change, remplacer l'IP dans `app.allowed_origins` des deux fichiers de configuration. Les origines dev autorisées sont `http://prime-logistics.test`, `http://localhost:8000`, `http://127.0.0.1:8000`, `http://0.0.0.0:8000` et l'IP locale. Le pare-feu Windows peut demander une autorisation pour PHP. `0.0.0.0` est l'adresse d'écoute du serveur ; le navigateur utilise l'IP locale.
+
+## 3. Configuration
+
+Éditer `config/config.php` (fichier ignoré par Git, jamais de clé dans le dépôt) :
+
+| Clé | Rôle | Obligatoire |
+|---|---|---|
+| `app.env` | `dev` ou `prod` | oui |
+| `app.allowed_origins` | Origines autorisées à appeler l'API | oui |
+| `nominatim.user_agent` | Nom de l'application + contact | oui |
+| `nominatim.base_url` | Serveur de géocodage, remplaçable | oui |
+| `nominatim.global_min_interval_s` | Espacement global minimal des requêtes (1 s) | oui |
+| `nominatim.countrycodes` | Pays autorisés, défaut `fr,it` | non |
+| `nominatim.limit` | Résultats max par recherche, défaut 3 | non |
+| `nominatim.cache_ttl` | Durée du cache en secondes, défaut 2 592 000 (30 jours) | non |
+| `osrm.base_url` | Serveur de routage | oui |
+| `map.api_key` | Clé gratuite CARTO ; vide = fond OSM | non |
+| `ai.groq.api_key` | Clé Groq | non |
+| `ai.gemini.api_key` | Clé Gemini | non |
+| `ai.gemini.model` | `gemini-3.5-flash-lite` (2.5 Flash déprécié) | oui |
+
+Si le fichier `config/config.php` est absent, l'exemple sans clé est utilisé automatiquement.
+
+## 4. API interne
+
+Toutes les réponses suivent `{"ok": true, "data": ...}` ou `{"ok": false, "error": {"code": "...", "message": "..."}}`.
+
+- `GET /api/?action=ping` → health-check, aucune donnée sensible.
+- `POST /api/?action=geocode` — géocodage réel (Phase 3). Corps : `{"query": "12 rue de la République 69002 Lyon", "depot": {"lat": 45.76, "lng": 4.83}}` ; `depot` est facultatif et biaise la recherche d'environ 50 km (`bounded=0`). Réponse : `data.results` (3 max : `label`, `lat`, `lng`, `type`, `place_id`), `data.cached`, `data.count`. Erreurs : `INVALID_QUERY`, `INVALID_DEPOT`, `ADDRESS_NOT_FOUND`, `GEOCODE_UNAVAILABLE`, `FORBIDDEN`, `RATE_LIMITED`. Aucune autocomplétion : la recherche n'est lancée que sur action explicite.
+- `POST /api/?action=optimize` — Phase 4.
+- `POST /api/?action=parse-addresses` et `summary` — Phase 6.
+
+Les actions métier exigent `Content-Type: application/json`, `X-Requested-With: PrimeLogistics` et une origine autorisée. Limitation par IP et par minute.
+
+Test rapide en Phase 1 :
+
+```powershell
+Invoke-RestMethod "http://prime-logistics.test/api/?action=ping"
+Invoke-RestMethod "http://prime-logistics.test/api/?action=inconnu"
+```
+
+Test du géocodage (Phase 3) :
+
+```powershell
+$body = @{ query = '12 rue de la République 69002 Lyon' } | ConvertTo-Json -Compress
+Invoke-RestMethod -Uri 'http://localhost:8000/api/?action=geocode' -Method Post -ContentType 'application/json' -Headers @{ 'X-Requested-With' = 'PrimeLogistics' } -Body $body
+```
+
+## 5. Tests et vérifications
+
+```powershell
+Get-ChildItem -Recurse -Filter *.php | ForEach-Object { php -l $_.FullName }
+Get-ChildItem -Recurse -Filter *.js -File public\assets\js | ForEach-Object { node --check $_.FullName }  # si Node est présent
+php tests/TspSolverTest.php   # disponible en Phase 4
+```
+
+Le rapport détaillé est dans `docs/TESTS.md`. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.
+
+## 6. État d'avancement
+
+Phases 1, 2 et 3 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md` et `docs/TESTS.md`. Le développement avance phase par phase, avec arrêt et compte rendu entre chaque phase.
+
+## 7. Production
+
+HTTPS obligatoire, `app.env = 'prod'`, racine du serveur sur `public/`, droits d'écriture sur `storage/`, clés API exclusivement dans `config/config.php` hors dépôt.

@@ -1,0 +1,228 @@
+/* Mise en page propre à chaque écran. */
+
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  pointer-events: none;
+}
+
+.screen > * {
+  pointer-events: auto;
+}
+
+/* Écran 1 — Accueil */
+.home-sheet {
+  max-height: min(58dvh, 560px);
+}
+
+.home-sheet.sheet--expanded {
+  max-height: calc(100dvh - var(--safe-top) - 88px);
+}
+
+.home-sheet.sheet--collapsed .sheet-scroll {
+  max-height: 132px;
+}
+
+.home-sheet__intro {
+  margin: 0 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.home-empty {
+  padding: var(--space-6) var(--space-2) var(--space-4);
+  text-align: center;
+}
+
+.home-empty h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-title);
+}
+
+.home-empty p {
+  margin: 0 auto var(--space-5);
+  max-width: 280px;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.home-empty__mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-subtle);
+}
+
+.home-empty__mark svg {
+  width: 28px;
+  height: 28px;
+}
+
+.cta-note {
+  margin: var(--space-2) 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+  text-align: center;
+}
+
+/* Écran 2 — Ajouter des adresses */
+.add-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 550;
+  background: rgba(10, 10, 10, .42);
+}
+
+.add-sheet {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 560;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 480px);
+  height: calc(100dvh - var(--safe-top) - 56px);
+  transform: translateX(-50%);
+  padding: var(--space-4) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
+  animation: sheet-in var(--duration-slow) var(--ease-out);
+}
+
+.add-sheet__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.add-sheet__header h2 {
+  margin: 0;
+  font-size: var(--text-title);
+  line-height: 1.2;
+}
+
+.add-sheet__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.add-sheet__footer {
+  flex: none;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.add-sheet__tabs {
+  margin-bottom: var(--space-5);
+}
+
+.add-section {
+  margin-top: var(--space-5);
+}
+
+.add-section__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.result-list {
+  margin-top: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.result-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  text-align: left;
+}
+
+.result-choice[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.result-choice__label {
+  flex: 1;
+  min-width: 0;
+}
+
+.parsed-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.parsed-row__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.parsed-row__status {
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+}
+
+.preview-map {
+  height: 132px;
+  margin-top: var(--space-3);
+  border-radius: var(--radius-info);
+  background: var(--color-bg-map);
+  overflow: hidden;
+}
+
+/* Écran 3 — Tournée */
+.tour-sheet {
+  max-height: min(72dvh, 660px);
+}
+
+.tour-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.tour-sheet__head h2 {
+  margin: 0;
+  font-size: var(--text-title);
+}
+
+.tour-sheet__notice {
+  margin-top: var(--space-3);
+}
+
+.tour-sheet__steps {
+  margin-top: var(--space-5);
+}
+
+.tour-sheet__footer {
+  margin-top: var(--space-4);
+  display: flex;
+  gap: var(--space-2);
+}
+
+@keyframes sheet-in {
+  from { transform: translate(-50%, 24px); opacity: 0; }
+  to { transform: translate(-50%, 0); opacity: 1; }
+}
