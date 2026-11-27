@@ -92,6 +92,22 @@ $missingBrand = array_values(array_filter(
 ));
 $check('quatre fichiers de marque présents', $missingBrand === [], implode(', ', $missingBrand));
 
+$appJs = (string) file_get_contents($root . '/public/assets/js/app.js');
+$componentsCss = (string) file_get_contents($root . '/public/assets/css/components.css');
+$check(
+    'logo complet dans l’en-tête sans texte doublé',
+    str_contains($appJs, "src: 'assets/brand/prime-logo.svg'")
+        && str_contains($appJs, "alt: 'Prime Logistics'")
+        && !str_contains($appJs, 'logo-mark')
+        && !str_contains($appJs, "text: 'Prime Logistics'")
+);
+$check(
+    'pastille du logo aux dimensions demandées',
+    str_contains($componentsCss, '.logo-pill {')
+        && preg_match('/\.logo-pill\s*\{[^}]*height:\s*52px[^}]*padding:\s*8px 14px/s', $componentsCss) === 1
+        && preg_match('/\.logo-pill img\s*\{[^}]*height:\s*38px/s', $componentsCss) === 1
+);
+
 $obsolete = [];
 foreach (['prime-logistics-lockup.svg', 'prime-logistics-lockup-white.svg'] as $oldFile) {
     if (is_file($root . '/public/assets/brand/' . $oldFile)) $obsolete[] = $oldFile;

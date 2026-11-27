@@ -1,13 +1,5 @@
 /* Phase 7 bis — marque, mouvements sobres et nouvelles feuilles. */
 
-/* Pastille de marque dans l'en-tête. */
-.logo-mark img {
-  display: block;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-}
-
 /* Transitions d'écran et ressort de la feuille du bas. */
 .screen:not([hidden]) {
   animation: screen-in var(--duration-base) var(--ease-out) both;

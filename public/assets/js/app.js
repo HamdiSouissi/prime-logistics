@@ -45,12 +45,14 @@ function renderHeader(state) {
     }, [icon('back', 20)]));
   } else {
     roots.header.append(el('div', { className: 'logo-pill' }, [
-      el('span', { className: 'logo-mark' }, [
-        el('img', {
-          attrs: { src: 'assets/brand/prime-icon.svg', alt: '', width: '24', height: '24' },
-        }),
-      ]),
-      el('span', { text: 'Prime Logistics' }),
+      el('img', {
+        attrs: {
+          src: 'assets/brand/prime-logo.svg',
+          alt: 'Prime Logistics',
+          width: '110',
+          height: '38',
+        },
+      }),
     ]));
 
     if (state.tour) {

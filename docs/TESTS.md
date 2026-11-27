@@ -330,3 +330,16 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Bugs corrigés :** centrage du panneau écrasé par les animations `transform` ; cache du service worker qui servait encore l'ancien CSS lors du premier contrôle.
 
 **Bugs ouverts :** 0.
+
+## Recette n°1 — point 2 : logo de l'accueil (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Logo complet | Unitaire | OK | `app.js` insère `prime-logo.svg` avec `alt="Prime Logistics"`, sans `logo-mark` ni texte « Prime Logistics » |
+| Dimensions | Unitaire | OK | Pastille 52 px, marges 8 × 14 px, image 38 px de haut |
+| Rendu 393 × 852 | Navigateur | OK | Image chargée (300 × 103 naturelle), rendu 110,48 × 38 px, pastille 138,48 × 52 px, `textContent` vide |
+| Alignement des boutons | Navigateur | OK | Trois boutons ronds de 44 px, centre Y 42 px, identique au centre de la pastille |
+| Débordement et console | Navigateur | OK | `scrollWidth = 393 = innerWidth`, 0 erreur console |
+| Suites PHP | Unitaire | OK | 29 assertions PWA, 0 échec ; lint JS sans erreur |
+
+**Bugs ouverts :** 0.

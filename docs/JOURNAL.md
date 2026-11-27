@@ -199,3 +199,15 @@
 **Problème rencontré et solution :** le premier contrôle navigateur lisait l'ancien CSS depuis le cache du service worker `prime-v3` ; purge du cache de test puis rechargement sans cache avant mesure.
 
 **Reste à faire :** points 2 et 3 de la recette, puis compte rendu final.
+
+## Recette n°1 — point 2 : logo de l'accueil (2026-11-27, branche `recette-v0`)
+
+**Objectif :** remplacer la pastille « icône P + texte Prime Logistics » par le logo complet `prime-logo.svg`, sans autre texte, avec les dimensions demandées et les boutons ronds alignés sur le centre.
+
+**Réalisé :** `renderHeader()` insère uniquement une image `prime-logo.svg` avec `alt="Prime Logistics"` ; la pastille mesure 52 px de haut, avec des marges internes de 8 × 14 px et l'ombre existante ; l'image mesure 38 px de haut et 110,48 px de large ; l'ancienne pastille à pastille noire et ses styles morts sont supprimés.
+
+**Fichiers modifiés :** `public/assets/js/app.js`, `public/assets/css/components.css`, `public/assets/css/phase7bis.css`, `tests/PwaTest.php` et les documents de suivi.
+
+**Tests :** 29 assertions PWA vertes (2 nouvelles : logo complet sans texte doublé, dimensions de la pastille), lint JS sans erreur ; contrôle navigateur en 393 × 852 : image chargée, `alt` correct, `textContent` vide, pastille 52 px / image 38 px, trois boutons à 44 px centrés à 42 px comme la pastille, `scrollWidth = innerWidth`, 0 erreur console.
+
+**Reste à faire :** point 3 de la recette, puis compte rendu final.

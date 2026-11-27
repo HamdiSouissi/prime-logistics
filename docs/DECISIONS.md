@@ -176,3 +176,21 @@ Statut : accepté (2026-11-27)
 **Décision.** Les panneaux utilisent `left: 0 / right: 0 / width: 100 %` ; les éléments étroits utilisent `margin-inline: auto` ; toutes les animations concernées passent en `translateY` ou opacité. Le service worker passe en `prime-v4` pour que les téléphones installés récupèrent le CSS corrigé.
 
 **Conséquences.** 27 assertions PWA vertes, 0 erreur console, mesures conformes à 360, 393 et 430 px après ouverture, fermeture et glissement, sans débordement horizontal.
+
+## ADR-011 : Logo complet dans l'en-tête (recette n°1)
+
+Statut : accepté (2026-11-27)
+
+**Contexte.** Le client a signalé que la pastille « P + Prime Logistics » n'était pas le logo validé. Le logo officiel complet existe déjà en SVG pour le chargeur, le guide et le partage, mais pas dans l'en-tête de l'accueil.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Agrandir l'icône P et conserver le texte séparé | Réutilise les styles existants | Double représentation de la marque et rendu non conforme au logo validé |
+| Insérer le logo complet en `img` | Fidèle à la charte, un seul élément, `alt` accessible | Hauteur à ajuster pour ne pas écraser les boutons |
+| Dessiner le logo en SVG inline | Aucune requête supplémentaire | Duplique un SVG long et complexe dans le DOM |
+
+**Décision.** L'en-tête insère `prime-logo.svg` dans une pastille blanche de 52 px, avec 8 × 14 px de marges internes et l'ombre existante ; l'image mesure 38 px de haut (110 px de large environ) et porte `alt="Prime Logistics"`. Les styles de l'ancienne pastille à pastille noire sont supprimés.
+
+**Conséquences.** 29 assertions PWA vertes, 0 erreur console, image chargée, aucun texte parasite, trois boutons de 44 px centrés sur la pastille en 393 × 852.
