@@ -509,3 +509,21 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v10` ; à faire lors de la recette globale V1.
 
 **Bugs ouverts :** 0.
+
+## Phase 11 — Historique et calendrier (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Calendrier | Unitaire PHP / Node | OK | 42 cases, lundi en première colonne, libellé français, clé locale `AAAA-MM-JJ` |
+| Pastilles et liste du jour | Unitaire PHP / Node | OK | Intensité 1 / 2 / 3+, tri du plus récent au plus ancien, liste filtrée par jour |
+| Détail et carte | Unitaire PHP | OK | Carte ordonnée repliée sur les arrêts archivés, chronologie, totaux et écart OSRM |
+| Suppression | Unitaire | OK | Confirmation obligatoire, rafraîchissement de la liste, toast de succès |
+| Export / import | Unitaire Node | OK | JSON versionné, 201 tournées refusées, contrat `Tour` vérifié, insertion groupée |
+| Migration legacy | Unitaire Node | OK | Marqueur unique, clé `localStorage` source intacte, aucun import sans IndexedDB |
+| État vide et erreurs | Unitaire | OK | Texte d'accueil importable, Étapes « Chargement… » et « Historique indisponible » avec réessai |
+| Service worker | Unitaire | OK | `prime-v11`, `history-actions.js` et `screens/history.js` précachés |
+| Suites et syntaxe | Qualité | OK | 14 tests Node, 19 + 18 + 32 + 15 + 78 assertions PHP, `php -l` et `node --check` sans erreur |
+
+**Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v11` ; à faire lors de la recette globale V1.
+
+**Bugs ouverts :** 0.

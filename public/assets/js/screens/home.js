@@ -10,6 +10,7 @@ import { apiRequest } from '../api.js';
 import { toTourModel } from '../tour-model.js';
 import { SCREENS, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
+import { openHistory } from '../history-actions.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let currentState = null;
@@ -241,6 +242,12 @@ export function renderHome(root, state) {
       el('span', { text: 'Hors ligne : la liste reste consultable, la planification est désactivée.' }),
     ]));
   }
+
+  content.append(el('button', {
+    type: 'button',
+    className: 'btn btn--quiet btn--block',
+    on: { click: openHistory },
+  }, [icon('clock', 16), document.createTextNode('Historique des tournées')]));
 
   const planButton = el('button', {
     type: 'button',

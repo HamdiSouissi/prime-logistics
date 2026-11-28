@@ -341,3 +341,17 @@
 **Problèmes rencontrés et solutions :** deux assertions statiques étaient trop littérales (`indexedDB.open` alors que le code passe par `globalThis.indexedDB`, et `export function` pour une fonction `async`) ; elles ont été alignées sur le code réel, sans modifier le comportement. Le tri de l'historique utilise désormais `endedAt` pour départager deux tournées commencées le même jour.
 
 **Reste à faire :** Phase 11 (historique et calendrier), puis recette finale V1.
+
+## Phase 11 — Historique et calendrier (2026-11-28, branche `recette-v0`)
+
+**Objectif :** retrouver les tournées terminées sur le téléphone, sans serveur ni suivi GPS, avec un parcours lisible et des données exportables.
+
+**Réalisé :** nouvel écran `#history-screen` accessible depuis l'accueil et le récapitulatif. Le calendrier affiche six semaines commençant un lundi, un libellé de mois en français, des pastilles d'intensité (1, 2, 3+ tournées), la sélection d'un jour et la liste des tournées de ce jour. Le détail montre la carte ordonnée (dépôt et arrêts repris du modèle `Tour`, y compris après rechargement), la chronologie horodatée, les totaux réel / sur place / conduite / livrées / échecs / écart OSRM et une suppression définitive confirmée. L'export JSON télécharge ou copie une charge utile versionnée ; l'import valide le contrat et insère en une seule transaction sans rien supprimer. Une migration unique reprend la dernière tournée `completed` de `localStorage` vers IndexedDB avec un marqueur, sans effacer la clé source. `navigator.storage.persist()` est demandé une fois au lancement, sans blocage. Service worker bumpé en `prime-v11`.
+
+**Fichiers créés ou modifiés :** `public/assets/js/history-actions.js`, `public/assets/js/screens/history.js`, `public/assets/js/{history-store,app,map,state}.js`, `public/assets/js/screens/{home,summary}.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/history.test.mjs`, `tests/PwaTest.php`, `README.md`, `docs/{PLAN,ETAT_PROJET,JOURNAL,TESTS}.md`.
+
+**Tests :** `node --test tests/history.test.mjs` : 6 tests verts, dont la migration sans suppression de la clé source. `php tests/PwaTest.php` : 78 assertions vertes (calendrier, export/import, suppression confirmée, migration, modules précachés). Suites Node 14/14, suites PHP sans échec, `php -l` et `node --check` sans erreur.
+
+**Problèmes rencontrés et solutions :** deux assertions statiques devaient suivre l'évolution du code : la migration lit volontairement `localStorage` (le test vérifie désormais l'absence de `removeItem`) et le conteneur `.history-grid` n'avait pas de règle CSS dédiée. La carte ignorait `lon` sur les dépôts et arrêts archivés : les coordonnées sont maintenant normalisées, avec repli sur les arrêts de la tournée pour un écran non vide après rechargement.
+
+**Reste à faire :** recette finale V1 sur HTTPS (iPhone PWA et Android Chrome), Lighthouse 100/100/100 et 0 erreur console.

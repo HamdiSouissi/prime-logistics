@@ -1,9 +1,9 @@
-/* Service worker prime-v10 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v11 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
    La géolocalisation et l'autocomplétion ne sont jamais mises en cache : elles restent en ligne. */
 'use strict';
 
-const VERSION = 'prime-v10';
+const VERSION = 'prime-v11';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -43,6 +43,7 @@ const SHELL_ASSETS = [
   '/assets/js/app.js',
   '/assets/js/ai-sanitize.js',
   '/assets/js/geo.js',
+  '/assets/js/history-actions.js',
   '/assets/js/history-store.js',
   '/assets/js/install.js',
   '/assets/js/loader.js',
@@ -56,6 +57,7 @@ const SHELL_ASSETS = [
   '/assets/js/storage.js',
   '/assets/js/tour-model.js',
   '/assets/js/screens/add.js',
+  '/assets/js/screens/history.js',
   '/assets/js/screens/home.js',
   '/assets/js/screens/live.js',
   '/assets/js/screens/summary.js',

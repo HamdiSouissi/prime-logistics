@@ -43,7 +43,10 @@ Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Pha
   - Fichiers : `public/assets/js/screens/summary.js`, `public/assets/js/history-store.js`, `public/assets/js/live-actions.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/history.test.mjs`, `tests/PwaTest.php`.
   - Test : confirmation, calculs à partir des horodatages, comparaison avec `plan.durationS`, écran vide et écran rempli, import JSON valide/invalide, grille lundi → dimanche.
   - Validation : récapitulatif archivé et tournée retirée de « en cours ».
-- [ ] **Phase 11 — Historique et calendrier** : module IndexedDB natif, `navigator.storage.persist()`, vue mois lundi → dimanche en français, pastilles d'intensité, liste du jour, détail carte ordonnée + chronologie + totaux, suppression confirmée, export/import JSON dans les réglages, état vide.
+- [x] **Phase 11 — Historique et calendrier** (2026-11-28) : module IndexedDB natif, `navigator.storage.persist()`, vue mois lundi → dimanche en français, pastilles d'intensité, liste du jour, détail carte ordonnée + chronologie + totaux, suppression confirmée, export/import JSON, état vide et migration unique depuis `localStorage` sans supprimer la clé source.
+  - Fichiers : `public/assets/js/history-actions.js`, `public/assets/js/screens/history.js`, `public/assets/js/history-store.js`, `public/assets/js/map.js`, `public/assets/js/app.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/history.test.mjs`, `tests/PwaTest.php`.
+  - Test : grille 42 cases lundi en premier, pastilles 1/2/3+, détail avec carte et chronologie, suppression confirmée, export/import JSON, migration marquée non destructive, service worker `prime-v11`.
+  - Validation : accès depuis l'accueil et le récapitulatif, aucune donnée envoyée au serveur.
   - Fichiers : `public/assets/js/history-store.js`, `public/assets/js/screens/history.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/HistoryTest.php`, `public/sw.js`.
   - Test : CRUD IndexedDB sans réseau, import d'un JSON valide et invalide, suppression confirmée, calendrier français, détail d'une tournée, 0 erreur console.
   - Validation : tournée clôturée retrouvée dans le mois, détail correct, export puis import sur un stockage vierge.

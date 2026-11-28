@@ -3,6 +3,7 @@ import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration } from '../ui/format.js';
 import { recomputeTotals } from '../live-tour.js';
 import { leaveSummary, retrySummaryArchive } from '../live-actions.js';
+import { openHistory } from '../history-actions.js';
 
 function stat(value, label) {
   return el('div', { className: 'stat' }, [
@@ -118,11 +119,22 @@ export function renderSummary(root, state) {
     el('ol', { className: 'steps' }, tour.stops.map(timeline)),
   ]));
 
-  const footer = el('div', { className: 'sheet-footer' }, [
+  const footer = el('div', { className: 'sheet-footer history-footer' }, [
     el('button', {
       type: 'button',
-      className: 'btn btn--primary btn--block',
-      text: 'Retour à l’accueil',
+      className: 'btn btn--primary',
+      text: 'Voir l’historique',
+      on: {
+        click: () => {
+          leaveSummary();
+          openHistory();
+        },
+      },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'btn btn--quiet',
+      text: 'Accueil',
       on: { click: leaveSummary },
     }),
   ]);

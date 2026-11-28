@@ -203,18 +203,27 @@ export function renderMap(state) {
   stopMarkers.clear();
   lastBounds = null;
 
-  if (state.depot && Number.isFinite(state.depot.lat) && Number.isFinite(state.depot.lng)) {
-    const depotPoint = [state.depot.lat, state.depot.lng];
+  const historyTour = state.screen === 'history' ? state.historyDetail : null;
+  const archiveTour = historyTour ?? state.summaryTour;
+  const depot = archiveTour?.depot ?? state.depot;
+  const depotLng = depot?.lng ?? depot?.lon;
+  if (depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng)) {
+    const depotPoint = [depot.lat, depotLng];
     L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
     lastBounds = L.latLngBounds([depotPoint]);
   }
 
-  const activePlan = state.screen === 'live' ? state.liveTour?.plan
-    : state.screen === 'summary' ? state.summaryTour?.plan
-      : state.tour;
-  const showPlan = ['tour', 'live', 'summary'].includes(state.screen) && activePlan?.order?.length;
+  const activePlan = historyTour?.plan
+    ?? (state.screen === 'live' ? state.liveTour?.plan
+      : state.screen === 'summary' ? state.summaryTour?.plan
+        : state.tour);
+  const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen) && activePlan?.order?.length;
   const orderedStops = showPlan
-    ? activePlan.order.map((id) => state.stops.find((stop) => stop.id === id)).filter(Boolean)
+    ? activePlan.order
+      .map((id) => state.stops.find((stop) => stop.id === id)
+        ?? archiveTour?.stops.find((stop) => stop.id === id))
+      .filter(Boolean)
+      .map((stop) => (Number.isFinite(stop.lng) ? stop : { ...stop, lng: stop.lon }))
     : state.stops;
 
   orderedStops.forEach((stop, index) => {
@@ -239,7 +248,7 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${insets.paddingBottomRight[1]}`;
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${archiveTour?.id ?? ''}:${insets.paddingBottomRight[1]}`;
   if (lastBounds && fitKey !== lastFitKey) {
     lastFitKey = fitKey;
     map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: true });

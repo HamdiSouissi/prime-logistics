@@ -2,6 +2,7 @@
 // Les fonctions pures en fin de fichier sont testables sans navigateur ni réseau.
 
 import { restoreTour } from './live-tour.js';
+import { loadLiveTour, STORAGE_PREFIX } from './storage.js';
 
 const DB_NAME = 'prime-logistics-history';
 const DB_VERSION = 1;
@@ -58,6 +59,51 @@ export async function saveTour(rawTour) {
   if (!tour || tour.status !== 'completed') throw new Error('Tournée terminée invalide');
   await withStore('readwrite', (store) => store.put(tour));
   return tour;
+}
+
+/** Import groupé : une seule transaction, même si le fichier contient plusieurs tournées. */
+export async function saveTours(tours) {
+  const valid = tours.map(restoreTour);
+  if (valid.some((tour) => tour === null || tour.status !== 'completed')) {
+    throw new Error('Tournée invalide dans le fichier');
+  }
+  await withStore('readwrite', (store) => {
+    valid.forEach((tour) => store.put(tour));
+    return null;
+  });
+  return valid.length;
+}
+
+/**
+ * Migration unique d'une tournée terminée restée dans `localStorage`.
+ * La clé source n'est jamais supprimée ; le marqueur évite les doublons.
+ */
+export async function migrateLegacyTour(environment) {
+  const suffix = environment === 'prod' ? 'prod' : 'dev';
+  const marker = `${STORAGE_PREFIX}:history-import:${suffix}`;
+  try {
+    if (globalThis.localStorage?.getItem(marker) === '1') return false;
+  } catch {
+    return false;
+  }
+
+  const tour = restoreTour(loadLiveTour(environment));
+  if (tour?.status !== 'completed') {
+    try {
+      globalThis.localStorage.setItem(marker, '1');
+    } catch {
+      // Stockage indisponible : on réessaiera au prochain lancement.
+    }
+    return false;
+  }
+
+  try {
+    await saveTour(tour);
+    globalThis.localStorage.setItem(marker, '1');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Toutes les tournées archivées, de la plus récente à la plus ancienne. */

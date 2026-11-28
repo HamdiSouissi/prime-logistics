@@ -12,7 +12,9 @@ import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
 import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
+import { renderHistory } from './screens/history.js';
 import { leaveSummary } from './live-actions.js';
+import { closeHistoryDetail, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { openRefreshSheet } from './refresh.js';
@@ -30,6 +32,7 @@ const roots = {
   tour: document.getElementById('tour-screen'),
   live: document.getElementById('live-screen'),
   summary: document.getElementById('summary-screen'),
+  history: document.getElementById('history-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -60,6 +63,7 @@ function renderHeader(state) {
       on: {
         click: () => {
           if (state.screen === SCREENS.SUMMARY) leaveSummary();
+          else if (state.screen === SCREENS.HISTORY && state.historyDetail) closeHistoryDetail();
           else setState({ screen: SCREENS.HOME, highlightedStopId: null });
         },
       },
@@ -190,6 +194,7 @@ function render() {
   roots.tour.hidden = state.screen !== SCREENS.TOUR;
   roots.live.hidden = state.screen !== SCREENS.LIVE;
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
+  roots.history.hidden = state.screen !== SCREENS.HISTORY;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -210,6 +215,7 @@ function render() {
   if (state.screen === SCREENS.TOUR) renderTour(roots.tour, state);
   if (state.screen === SCREENS.LIVE) renderLive(roots.live, state);
   if (state.screen === SCREENS.SUMMARY) renderSummary(roots.summary, state);
+  if (state.screen === SCREENS.HISTORY) renderHistory(roots.history, state);
 
   renderMap(state);
 }
@@ -273,6 +279,7 @@ const ready = environment === 'dev'
   : Promise.resolve(boot(loadLocalState(environment)));
 
 ready.then(() => {
+  prepareHistory();
   consumeReloadNotice();
   openGuideFromQr();
 
