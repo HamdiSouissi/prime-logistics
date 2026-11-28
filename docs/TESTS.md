@@ -571,3 +571,34 @@ Cadre : Chrome vue mobile 386 × 678 via tunnel HTTPS, dépôt et quatre adresse
 **Limite du banc d'essai :** l'ouverture externe vers Google Maps a bien eu lieu et a été tracée ; les tests suivants ont été menés après retour à l'application. La feuille « Plans » reste absente sur Chrome Android, conformément au filtre iPhone/iPad du point 5.
 
 **Bugs ouverts :** 0.
+
+## Recette n°3 — point 2 : panneau bas 60/20 sur 360 / 393 / 430 px (2026-11-28)
+
+**Pourquoi le 50 % demandé n'était pas appliqué sur téléphone :** l'ancien réglage ne modifiait qu'une valeur JavaScript (`medium: 0.4` dans `sheet.js`) tandis que le CSS continuait d'imposer `height: 90dvh` avec `transform: translateY(40dvh)`. Le cran « 50 % » n'était donc jamais une hauteur réelle recalculée : la feuille gardait 90 % de hauteur et seule sa translation changeait. Sur mobile, avec les unités `dvh` et la barre d'adresse, le résultat visuel dépendait de la hauteur du panneau, pas du pourcentage annoncé. La correction supprime les trois crans et pilote directement `--sheet-height` / `--sheet-height-dvh` : `full` = 60 %, `reduced` = 20 %, par défaut `full`.
+
+**Méthode :** Chrome en vue mobile via tunnel HTTPS, DPR 2, données de recette injectées (dépôt, quatre arrêts, tournée planifiée, tournée en cours, une tournée terminée en IndexedDB). La poignée `button[aria-expanded]` est actionnée jusqu'à l'état voulu (`true` = 60 %, `false` = 20 %). 33 captures JPEG archivées dans `docs/preuves/recette3-point2/`.
+
+| Largeur | Écran | Captures | Hauteur mesurée 60 % | Hauteur mesurée 20 % | `scrollHeight = innerHeight` |
+|---|---|---|---|---|---|
+| 360 px | Accueil | `360-accueil-60.jpg`, `360-accueil-20.jpg` | 468 / 780 px (60 %) | 156 / 780 px (20 %) | 780 = 780 |
+| 360 px | Ajout d'adresses | `360-ajout-60.jpg`, `360-ajout-20.jpg` | feuille modale, état d'accueil `true` | feuille modale, état d'accueil `false` | 780 = 780 |
+| 360 px | Tournée planifiée | `360-planifiee-60.jpg`, `360-planifiee-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 360 px | Tournée en cours | `360-en-cours-60.jpg`, `360-en-cours-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 360 px | Historique | `360-historique-60.jpg`, `360-historique-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 393 px | Accueil | `393-accueil-60.jpg`, `393-accueil-20.jpg` | 468 / 780 px | 156 / 780 px | 780 = 780 |
+| 393 px | Ajout d'adresses | `393-ajout-60.jpg`, `393-ajout-20.jpg` | feuille modale, état d'accueil `true` | feuille modale, état d'accueil `false` | 780 = 780 |
+| 393 px | Tournée planifiée | `393-planifiee-60.jpg`, `393-planifiee-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 393 px | Tournée en cours | `393-en-cours-60.jpg`, `393-en-cours-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 393 px | Historique | `393-historique-60.jpg`, `393-historique-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 430 px | Accueil | `430-accueil-60.jpg`, `430-accueil-20.jpg` | 468 / 780 px | 156 / 780 px | 780 = 780 |
+| 430 px | Ajout d'adresses | `430-ajout-60.jpg`, `430-ajout-20.jpg` | feuille modale, état d'accueil `true` | feuille modale, état d'accueil `false` | 780 = 780 |
+| 430 px | Tournée planifiée | `430-planifiee-60.jpg`, `430-planifiee-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 430 px | Tournée en cours | `430-en-cours-60.jpg`, `430-en-cours-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 430 px | Historique | `430-historique-60.jpg`, `430-historique-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 360 / 393 / 430 px | Clavier | `360-clavier.jpg`, `393-clavier.jpg`, `430-clavier.jpg` | champ actif, hauteur de viewport réduite à 500 px | — | 500 = 500 |
+
+**Limite assumée :** l'écran « Ajout d'adresses » est une feuille modale distincte (`.add-sheet`, hauteur quasi pleine) et ne possède pas de poignée à deux crans. Les deux captures par largeur attestent de l'état conservé du panneau d'accueil sous-jacent avant l'ouverture ; aucun débordement ni déplacement de page n'est observé.
+
+**Confirmation globale :** `scrollHeight = innerHeight` dans les 33 cas relevés (780 px pour les 30 captures standards, 500 px pour les 3 captures clavier). `scrollWidth` reste strictement égal à la largeur émulée (360 / 393 / 430), sans défilement horizontal.
+
+**Bugs ouverts :** 0.

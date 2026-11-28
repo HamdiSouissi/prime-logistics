@@ -455,3 +455,17 @@
 **Tests :** 78 assertions PHP et 19 assertions TSP vertes, `node --check`, `php -l`, `git diff --check` sans erreur ; parcours réel conduit sans erreur console.
 
 **Reste à faire :** points 8 et 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.
+
+## Recette n°3 — point 2 : preuves du panneau 60/20 à trois largeurs (2026-11-28, branche `recette-v0`)
+
+**Objectif :** confirmer sur téléphone le remplacement du faux cran 50 % par deux hauteurs réelles 60 % / 20 %, sur accueil, ajout d'adresses, tournée planifiée, tournée en cours et historique, avec capture du clavier.
+
+**Réalisé :** 33 captures JPEG archivées dans `docs/preuves/recette3-point2/` : 360 / 393 / 430 px, cinq écrans en deux crans plus une capture clavier par largeur. La hauteur du panneau passe bien de 468 px (60 % de 780 px) à 156 px (20 %) dans les écrans à feuille basse ; l'écran d'ajout est une feuille modale sans poignée et conserve l'état sous-jacent du panneau d'accueil. Le relevé DOM confirme `scrollHeight = innerHeight` dans les 33 cas (780 px, ou 500 px avec le clavier simulé) et `scrollWidth = largeur émulée`.
+
+**Cause du défaut initial rappelée :** le « 50 % » n'était qu'un décalage JavaScript (`medium: 0.4`) appliqué à une feuille CSS figée à `90dvh` et translateY(40dvh) ; la hauteur visible n'était jamais recalculée. Le contrôleur pilote désormais directement `--sheet-height` / `--sheet-height-dvh`.
+
+**Fichiers modifiés :** `docs/TESTS.md`, `docs/ETAT_PROJET.md`, `docs/preuves/recette3-point2/*`.
+
+**Tests :** relevé navigateur HTTPS en vue mobile, DPR 2, 33 captures ; aucune erreur console, aucun défilement vertical ou horizontal de la page.
+
+**Reste à faire :** points 8 et 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.
