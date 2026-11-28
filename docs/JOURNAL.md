@@ -270,4 +270,20 @@
 
 **Commit :** cf. historique de `recette-v0` (un commit dédié, aucun push).
 
-**Reste à faire :** compte rendu final avec l'URL du tunnel, puis arrêt du tunnel ; aucun push ni remote.
+**Reste à faire :** compte rendu final fait, tunnel arrêté ; aucun push ni remote.
+
+## Extension V1 — cadrage des phases 9 à 11 (2026-11-28, branche `recette-v0`)
+
+**Objectif :** préparer l'autocomplétion, le suivi d'exécution d'une tournée et l'historique local, sans base de données ni framework, en respectant la numérotation corrigée du client.
+
+**Réalisé :** demande traitée comme un cadrage, aucune ligne de code écrite. La numérotation est fixée : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Phase 11 = Historique et calendrier. Le choix retenu est Photon pendant la frappe avec Nominatim pour le géocodage final, Geoapify écarté. Le cahier des charges est étendu avec personas, user stories Must/Should/Could, arborescence ≤ 3 clics, modèle `Tour`, contraintes de sécurité, accessibilité et résilience iOS, critères d'acceptation et quatre décisions à valider. Le plan est découpé en six jalons testables avec fichiers, tests et critères ; estimation probable 10 j, marge 25 %, chemin critique sur le format `Tour`.
+
+**Fichiers modifiés :** `docs/CAHIER_DES_CHARGES.md`, `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`.
+
+**Tests :** aucun test d'exécution, aucun code produit ; les tests prévus sont détaillés dans `docs/PLAN.md`.
+
+**Problèmes rencontrés et solutions :** deux contradictions sont identifiées et explicitement soumises à validation : la demande de permission GPS déplacée du chargement vers le premier « Démarrer », et l'ancienne règle « aucune autocomplétion » qui devient « aucune autocomplétion via Nominatim, Photon autorisé ». L'ancienne tournée en `localStorage` doit être importée une seule fois dans IndexedDB sans suppression de la source.
+
+**Commit :** cf. historique de `recette-v0` (cadrage documentaire, aucun push).
+
+**Reste à faire :** Phase 9 validée à implémenter, puis Phase 10 et Phase 11.

@@ -6,9 +6,9 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, s
 
 ## Avancement
 
-Étape actuelle : recette n°2 entièrement terminée (points 1, 2 et 3), branche `recette-v0`, trois commits séparés. Tunnel de recette arrêté après validation : `https://plugin-employees-sean-blocked.trycloudflare.com` (change à chaque relance).
-Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v6`, hors ligne, mise à jour proposée), marque Prime Logistics en quatre SVG avec rouge `#FC1723`, chargeur noir 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes, relecture de code, accessibilité des dialogues, allègement de la première visite, configuration de production et `.htaccess`. Recette n°1 : centrage des panneaux corrigé sans `translateX(-50 %)`, logo complet dans l'en-tête, micro-animations et retour haptique avec respect de `prefers-reduced-motion`. Recette n°2 : page immobile et clavier isolé, géolocalisation sans persistance, panneau à trois crans.
-Prochaine action : aucune. Pour une nouvelle recette, relancer `tools\tunnel.bat` puis remettre la nouvelle URL dans `app.allowed_origins` **et** `app.public_url` ; aucun push ni remote.
+Étape actuelle : extension V1 cadrée et décisions validées (phases 9 à 11), branche `recette-v0`. Tunnel de recette arrêté après validation : `https://plugin-employees-sean-blocked.trycloudflare.com` (change à chaque relance).
+Terminé : fondations, design « Épure », trois écrans, géocodage Nominatim réel avec normalisation des arrondissements et secours simplifié, collage séquentiel, démo isolée en `dev`, optimisation OSRM + TSP, écran de tournée réel, nettoyage local des listes collées, IA Groq → Gemini → local avec contrôle anti-invention, actions `parse-addresses` et `summary` protégées, résumé non bloquant, PWA installable (manifest, icônes GD, service worker `prime-v6`, hors ligne, mise à jour proposée), marque Prime Logistics en quatre SVG avec rouge `#FC1723`, chargeur noir 2 s minimum, animations sobres, actualisation/effacement contrôlés, QR local et guide d'installation multi-plateformes, relecture de code, accessibilité des dialogues, allègement de la première visite, configuration de production et `.htaccess`. Recette n°1 : centrage des panneaux corrigé sans `translateX(-50 %)`, logo complet dans l'en-tête, micro-animations et retour haptique avec respect de `prefers-reduced-motion`. Recette n°2 : page immobile et clavier isolé, géolocalisation sans persistance, panneau à trois crans. Extension V1 : cahier des charges et plan écrits, aucun code.
+Prochaine action : implémenter la Phase 9 (autocomplétion Photon), puis la Phase 10 et la Phase 11 ; décisions validées : GPS au Démarrer, import IndexedDB sans suppression, échec avec note, navigation Waze si choisi sinon OS. Pour une nouvelle recette, relancer `tools\tunnel.bat` puis remettre la nouvelle URL dans `app.allowed_origins` **et** `app.public_url` ; aucun push ni remote.
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 
@@ -56,6 +56,13 @@ Prochaine action : aucune. Pour une nouvelle recette, relancer `tools\tunnel.bat
 - Recette n°2 point 3 : `ui/sheet.js` gère Pointer Events depuis la poignée et l'en-tête, aimantation au cran le plus proche, geste rapide, flèches haut/bas, `aria-expanded` et `prefers-reduced-motion`. La capture de pointeur n'est posée qu'après 6 px de mouvement pour ne pas voler le `click` de la poignée.
 - Recette n°2 point 3 : le pied du panneau est ancré au viewport par une transform compensée, donc « Planifier ma tournée » reste visible dans les trois crans ; la liste défile seule, sauf si elle est déjà en haut et qu'on tire vers le bas.
 - Recette n°2 point 3 : `mapInsets()` mesure le chevauchement réel carte/panneau et `refreshMapInsets()` recadre à chaque changement de cran. Le focus dans un champ agrandit le panneau puis restaure le cran précédent. Service worker `prime-v6`.
+- Extension V1 : numérotation corrigée, Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Phase 11 = Historique et calendrier ; la Phase 8 « Finitions » reste livrée sous `ad530c6`.
+- Extension V1 : Photon pendant la frappe derrière un proxy PHP avec cache et throttle, Nominatim conservé pour le géocodage final ; Geoapify écarté, pas de clé supplémentaire.
+- Extension V1 : historique en IndexedDB avec `navigator.storage.persist()`, `localStorage` réservé aux réglages et à la saisie en cours ; export/import JSON comme seule sauvegarde hors téléphone.
+- Extension V1 (validé) : la permission GPS est demandée au premier « Démarrer », plus au chargement ; la capture au clic reste non bloquante si refus.
+- Extension V1 (validé) : migration unique de la dernière tournée `localStorage` vers IndexedDB sans supprimer la clé source ; marqueur d'import pour éviter les doublons.
+- Extension V1 (validé) : « Échec / Absent » fait partie du MVP Phase 10, avec note courte obligatoire et annulation possible dans le toast 5 s.
+- Extension V1 (validé) : navigation par défaut Waze si choisi explicitement, sinon Plans sur iPhone et Google Maps sur Android ; réglage mémorisé localement.
 
 ## Conventions du projet
 
@@ -123,7 +130,7 @@ Prochaine action : aucune. Pour une nouvelle recette, relancer `tools\tunnel.bat
 - Comptes et synchronisation serveur des tournées, avec base de données et authentification, pour retrouver une tournée sur un autre téléphone.
 - Fournisseur de routage dédié ou autohébergé avec créneaux et trafic en temps réel.
 - Gestion de flotte, suivi de véhicules et affectation de tournées à plusieurs livreurs (hors périmètre de la politique Nominatim actuelle).
-- Historique des tournées, modèles réutilisables et export PDF/CSV.
+- Modèles réutilisables et export PDF/CSV (l'historique JSON local est cadré en extension V1, pas encore implémenté).
 - Traduction et second pays, avec géocodage et fuseaux horaires adaptés.
 
 ## En attente (client ou utilisateur)
