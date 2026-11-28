@@ -1,6 +1,7 @@
 import { clear, el, icon } from './ui/dom.js';
 import {
   initMap, renderMap, fitCurrentBounds, setUserLocation, centerOnUser, refreshMapInsets,
+  latLngFromPointer,
 } from './map.js';
 import {
   SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
@@ -24,6 +25,7 @@ import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange } from './ui/sheet.js';
 import { initGeolocation } from './geo.js';
+import { show } from './ui/island.js';
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -47,7 +49,7 @@ startLoader();
 // Diagnostic tactile : jamais chargé en production, même si le paramètre est présent.
 if (dataset.debug === '1' && dataset.env === 'dev') {
   const debugUrl = new URL('./ui/debug.js', import.meta.url);
-  debugUrl.searchParams.set('v', dataset.assetVersion || 'v18');
+  debugUrl.searchParams.set('v', dataset.assetVersion || 'v19');
   import(debugUrl.href).then(({ initDebug }) => initDebug()).catch(() => undefined);
 }
 
@@ -60,6 +62,65 @@ initMap({
   attribution: dataset.attribution,
 });
 markLoaderTask('map');
+
+// Appui long sur la carte : pose un point sans géocodage réseau (Phase 9).
+const mapElement = document.getElementById('map');
+let longPressTimer = 0;
+let longPressOrigin = null;
+let longPressFired = false;
+
+function cancelLongPress() {
+  if (longPressTimer) window.clearTimeout(longPressTimer);
+  longPressTimer = 0;
+  longPressOrigin = null;
+}
+
+if (mapElement) {
+  mapElement.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    cancelLongPress();
+    longPressFired = false;
+    longPressOrigin = { x: event.clientX, y: event.clientY };
+    longPressTimer = window.setTimeout(() => {
+      longPressTimer = 0;
+      const point = latLngFromPointer(event);
+      if (!point) return;
+      longPressFired = true;
+      setState({
+        screen: SCREENS.ADD,
+        addTab: 'single',
+        addMode: getState().addMode === 'depot' ? 'depot' : 'stop',
+        pinnedPoint: point,
+        singleQuery: '',
+        singleStatus: 'idle',
+        singleResults: [],
+        selectedResult: null,
+        error: null,
+      });
+      show({
+        icon: 'pin',
+        title: 'Point posé sur la carte',
+        detail: 'Nommez-le puis ajoutez-le à la tournée',
+        duration: 4000,
+      });
+    }, 550);
+  });
+
+  mapElement.addEventListener('pointermove', (event) => {
+    if (longPressOrigin
+      && Math.hypot(event.clientX - longPressOrigin.x, event.clientY - longPressOrigin.y) > 8) {
+      cancelLongPress();
+    }
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => {
+    mapElement.addEventListener(type, cancelLongPress);
+  });
+  // WebKit affiche le menu natif après un appui long : on garde le nôtre.
+  mapElement.addEventListener('contextmenu', (event) => {
+    if (longPressFired) event.preventDefault();
+    longPressFired = false;
+  });
+}
 
 /** Bouton flottant au-dessus du panneau : sa position suit la hauteur visible écrite par sheet.js. */
 function recenterButton() {

@@ -76,6 +76,19 @@ return [
         'api_key'      => '',
         'fallback_url' => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     ],
+    'ign' => [
+        // Géoplateforme : index address + poi. Aucune clé n'est nécessaire pour le quota V0.
+        'base_url'  => 'https://data.geopf.fr/geocodage/search',
+        'index'     => 'address,poi',
+        'api_key'   => '',
+        'timeout'   => 10,
+    ],
+    'search' => [
+        'user_agent'            => 'PrimeLogistics/0.1 (address search)',
+        'limit'                 => 5,
+        'cache_ttl'             => 86400,
+        'global_min_interval_s' => 0.2,
+    ],
     'ai' => [
         'enabled'   => true,
         'providers' => ['groq', 'gemini'],     // ordre d'essai
@@ -90,7 +103,9 @@ return [
     'rate_limit' => [
         'geocode'         => 30,               // requêtes par minute et par IP
         'reverse-geocode' => 20,               // géocodage inverse depuis le dépôt
-        'autocomplete'    => 30,               // suggestions pendant la frappe
+        'autocomplete'    => 30,               // suggestions pendant la frappe (Photon seul)
+        'search_addresses'=> 30,               // recherche fusionnée IGN + Photon
+        'scan_address'    => 10,               // lectures d'étiquette par minute et par IP
         'optimize'        => 10,
         'ai'              => 10,
     ],

@@ -1498,3 +1498,111 @@ body.has-island .app-header {
   color: var(--color-muted);
   font-size: var(--text-caption);
 }
+
+.autocomplete__copy {
+  min-width: 0;
+}
+
+.autocomplete__meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-secondary);
+  font-size: var(--text-caption);
+}
+
+.autocomplete__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+  font-weight: 600;
+}
+
+.autocomplete__badge--net {
+  background: var(--color-fill);
+  color: var(--color-secondary);
+}
+
+.autocomplete__distance {
+  font-variant-numeric: tabular-nums;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.field-row .field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.field-camera {
+  flex: none;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+}
+
+.scan-card {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-stop-soft);
+}
+
+.scan-card__title {
+  margin: 0 0 var(--space-2);
+  color: var(--color-stop);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.scan-card__raw,
+.scan-card__warning,
+.scan-card__label {
+  margin: 0 0 var(--space-2);
+  color: var(--color-label);
+  font-size: var(--text-small);
+}
+
+.scan-card__warning {
+  color: var(--color-danger-deep);
+  font-weight: 600;
+}
+
+.scan-card__choices {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.scan-card__choice {
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-label);
+  font-size: var(--text-small);
+  text-align: left;
+}
+
+.scan-card__choice.is-selected {
+  border-color: var(--color-stop);
+  box-shadow: 0 0 0 2px var(--color-stop-halo);
+}
+
+.scan-actions {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}

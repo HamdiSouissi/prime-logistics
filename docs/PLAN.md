@@ -119,3 +119,16 @@ Source validée : `docs/MESSAGE-Phases-8bis-11-Big-Pickle.md` (arbitrages A1–A
 9. **Critères d'acceptation** : `grep '#FF4F00'` vide dans les sources ; panneau 70 %/réduit au toucher et au glisser ; toutes les notifications en capsule haute ; cartes de chiffres sur une ligne à 360 et 390 px ; points non masqués par le panneau ; contrastes ≥ 4,5:1 ; mouvement réduit sans déplacement ; parcours actuel intact ; commit unique « Phase 8 bis — Design Clarté iOS » ; arrêt immédiat, sans phase 9 ni fusion ni tag.
 
 Critère d'arrêt : compte rendu listant fichiers créés/modifiés, tests et résultats, écarts éventuels justifiés, points à valider sur iPhone ; puis pause. Aucune fusion ni tag.
+
+## Cahier des charges — Phase 9 « Recherche, carnet, scan »
+
+Source faisant foi : `docs/MESSAGE-Phases-8bis-11-Big-Pickle.md` §Phase 9 et arbitrages A3, A9, A10, A12 ; `docs/ROADMAP-Phases-8-10.md` §8/8.1 ; `docs/SCAN-Adresse-Camera.md` ; `docs/DESIGN-D-Clarte-iOS.md` §5.5/5.6. L'autocomplétion Photon déjà livrée devient le socle de cette phase ; la numérotation plus ancienne de `PLAN.md` et `CAHIER_DES_CHARGES.md` est historique.
+
+1. **Stockage** : ajouter à `storage.js` une couche IndexedDB avec les stores `places`, `tours` et `learning`, un repli mémoire propre et `navigator.storage.persist()` au premier ajout. Le `Place` contient `serviceSamples: []` dès maintenant ; `localStorage` garde les réglages et la saisie en cours.
+2. **Recherche** : table d'abréviations partagée (`config/abbreviations.php` + module JS généré), proxy `search_addresses` interrogeant IGN Géoplateforme (`index=address,poi`) et Photon en parallèle via `curl_multi`, fusion, dédoublonnage < 50 m, priorité IGN en France, cache fichier, User-Agent identifié, limite de débit, Nominatim réservé à la saisie libre.
+3. **Écran Ajouter** : combobox accessible (3 lieux connus puis 5 résultats réseau, A3), recherche locale instantanée dès 2 caractères, réseau dès 3 caractères avec debounce 300 ms et `AbortController`, partie tapée en gras, distance au dépôt, aperçu sur carte assombrie, segmenté « Une adresse / Coller une liste », bouton caméra 40 px (A9), choix sans second géocodage.
+4. **Secours** : appui long sur la carte avec libellé modifiable, collage de coordonnées GPS ou de lien Google Maps.
+5. **Carnet** : enregistrement automatique de chaque point, mise à jour à moins de 50 m, classement favoris > score, limite 500 sans toucher aux favoris, glisser pour supprimer/épingler, ligne « Lieux connus » active dans Réglages avec nombre, gestion et « Tout effacer ».
+6. **Scan** : `ui/scan.js`, action `scan_address`, `GeminiProvider::readAddressFromImage()` (1600 px, JPEG 0,8, adresse du destinataire, jamais d'invention, pas de nom ni téléphone, JSON validé, 15 s, photo jamais stockée ni journalisée, 10 scans/min/IP), capsules de lecture/erreur et carte « ✦ Corrigé par l'IA », choix si plusieurs adresses, ajout manuel confirmé.
+7. **Versionnage et tests** : bump coordonné vers `prime-v19` / `v19` partout ; tests PHP de fusion/validation/quotas, tests Node du carnet et des formats de scan, suites WebKit/CDP existantes et captures 360/390 px du nouvel écran Ajouter, `node --check`, `php -l`, `git diff --check`.
+8. **Livraison** : un seul commit « Phase 9 — Recherche, carnet, scan », puis compte rendu ; aucune phase 10/11, aucune fusion ni tag.

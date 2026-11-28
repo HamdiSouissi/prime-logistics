@@ -1,12 +1,12 @@
-/* Service worker prime-v18 : une seule version de fichiers par lot, HTML réseau d'abord.
-   Les CSS/JS sont appelés avec ?v=v18 côté HTML ; le cache les range sous une clé
+/* Service worker prime-v19 : une seule version de fichiers par lot, HTML réseau d'abord.
+   Les CSS/JS sont appelés avec ?v=v19 côté HTML ; le cache les range sous une clé
    canonique sans paramètre, donc même un import sans paramètre sert la bonne version.
    AUCUNE recherche n'est faite dans les autres caches : un ancien prime-v*-shell
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v18';
-const ASSET_VERSION = 'v18';
+const VERSION = 'prime-v19';
+const ASSET_VERSION = 'v19';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -43,6 +43,7 @@ const SHELL_ASSETS = [
   '/assets/icons/favicon-32.png',
   '/assets/icons/favicon-16.png',
   '/assets/vendor/qrcode/qrcode.js',
+  '/assets/js/abbreviations.js',
   '/assets/js/api.js',
   '/assets/js/app.js',
   '/assets/js/ai-sanitize.js',
@@ -79,6 +80,7 @@ const SHELL_ASSETS = [
   '/assets/js/ui/keyboard.js',
   '/assets/js/ui/motion.js',
   '/assets/js/ui/overlay.js',
+  '/assets/js/ui/scan.js',
   '/assets/js/ui/sheet.js',
   '/assets/js/ui/stats.js',
   '/assets/js/ui/toast.js',

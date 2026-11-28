@@ -837,3 +837,24 @@ Chaque libellé est limité à deux lignes puis ellipse (`-webkit-line-clamp: 2`
 **Accessibilité et mouvement réduit :** `role="status"` / `alert` de la capsule, `aria-live="polite"`, focus conservé dans les feuilles, contrastes mesurés sur 50 états, transition du panneau supprimée sous `prefers-reduced-motion` et aucun déplacement horizontal (contrôles statiques PHP et suites WebKit).
 
 **Total : 423 assertions, 21 tests Node, 0 échec.** Parcours dépôt + adresses → planifier → tournée couvert par les suites unitaires et WebKit, sans changement métier. Validation physique sur iPhone réservée au client.
+
+## Phase 9 — Recherche, carnet, scan (2026-11-28)
+
+| Suite | Résultat | Preuve |
+|---|---|---|
+| `php tests/SearchScanTest.php` | 24 assertions, 0 échec | Lot `curl_multi` unique, IGN prioritaire, repli Photon, cache par zone, déduplication < 50 m, abréviations, MIME réel, 2 Mo, OCR nettoyé sans nom ni téléphone, clé absente sans appel |
+| `node --test tests/place-book.test.mjs` | 8 tests, 0 échec | Normalisation `CDG`, recherche dès 2 lettres, favoris > score, déduplication, `serviceSamples`, limite 500, collage GPS et repli mémoire IndexedDB absent |
+| `php tests/PwaTest.php` | 106 assertions, 0 échec | Anciens verrous + proxy fusionné, carnet, persistance, scan sans stockage de photo, quota 10/min, `camera=(self)`, module généré, service worker `prime-v19` / `v19` |
+| `php tests/{AddressRecognition,AiService,Autocomplete,TspSolver}Test.php` | 84 assertions, 0 échec | Aucune régression géocodage, IA, autocomplétion existante et TSP |
+| `node --test` (fichiers unitaires hors sondes de recette) | 33 tests, 0 échec | Contrat Tour, historique, tracé, mise en page, contrastes, carnet ; aucun résultat en échec |
+| `node tests/touch-sheet.test.mjs` (CDP tactile) | 40 assertions, 0 échec | 360 / 393 / 430 px, poignée et boutons cliquables, mise à jour `v18` → `v19` sans lot mixte |
+| `node tests/webkit-sheet.test.mjs` (WebKit) | 45 assertions, 0 échec | 10 cycles de panneau 70 % / 200–236 px, aucun débordement |
+| `npm run test:visual` (WebKit 360 / 390 px) | 23 assertions, 0 échec | Réglages désormais trois actions actives, le reste « Bientôt »; captures inchangées sinon |
+| `npm run test:phase9` (WebKit 360 / 390 px) | 13 contrôles, 0 échec | Combobox et caméra 44 px, carnet local sans réseau, déduplication réseau < 50 m, choix sans géocodage, scan vérifiable en capsule, aucune erreur JS ; captures dans `docs/preuves/phase9/` |
+| Appel réel `search_addresses` | HTTP 200 | `orly terminal 3` avec dépôt renvoie un résultat IGN, sans clé IGN configurée |
+| Appel réel `scan_address` | HTTP 200 | Image 1×1 → `found: false, reason: no_address` ; aucune ligne ajoutée dans `storage/logs/ai-outgoing.log` ni `app-*.log` |
+| `node --check`, `php -l`, `git diff --check` | verts | Aucune erreur de syntaxe ni espace en fin de ligne |
+
+**Total : 214 assertions PHP, 33 tests Node, 121 assertions navigateur (CDP + WebKit), 0 échec.** Le parcours dépôt + adresses → planifier → tournée reste couvert par les suites antérieures. Les captures des phases précédentes régénérées pendant les tests ont été remises à leur version commitée ; seules les preuves `docs/preuves/phase9/` sont nouvelles.
+
+**Points laissés à la validation client sur iPhone :** recherche « orly terminal 3 », « cdg terminal 1 », « CDG » et une adresse à Parme ; carnet retrouvé en mode avion ; scan d'une étiquette réelle et correction manuelle ; appui long sur la carte et collage d'un lien Google Maps. Aucune fusion ni nouveau tag.

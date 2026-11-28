@@ -42,6 +42,14 @@ function mapInsets() {
 }
 
 /** Recalcule les marges après un changement de cran et recadre si une zone est connue. */
+/** Coordonnées d'un appui long sur la carte, pour poser un point sans géocodage. */
+export function latLngFromPointer(event) {
+  if (!map) return null;
+  const point = map.mouseEventToContainerPoint(event);
+  const latLng = map.containerPointToLatLng(point);
+  return { lat: latLng.lat, lng: latLng.lng };
+}
+
 export function refreshMapInsets() {
   if (!map) return;
   map.invalidateSize({ animate: false, pan: false });

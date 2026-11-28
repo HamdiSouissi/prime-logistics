@@ -7,7 +7,8 @@
   "scripts": {
     "test:touch": "node tests/touch-sheet.test.mjs",
     "test:webkit": "node tests/webkit-sheet.test.mjs",
-    "test:visual": "node tests/visual-phase8bis.test.mjs"
+    "test:visual": "node tests/visual-phase8bis.test.mjs",
+    "test:phase9": "node tests/add-phase9.test.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.1"

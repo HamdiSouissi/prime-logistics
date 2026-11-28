@@ -157,8 +157,9 @@ for (const width of WIDTHS) {
       overflowX: document.documentElement.scrollWidth - window.innerWidth,
     };
   });
-  check(`${width}px réglages : deux actions actives, le reste « Bientôt »`,
-    settings.active.join(' · ') === "Actualiser l'application · À propos" && settings.soon >= 6,
+  // La Phase 9 active « Lieux connus » en plus des deux actions de la Phase 8 bis.
+  check(`${width}px réglages : trois actions actives, le reste « Bientôt »`,
+    settings.active.join(' · ') === "Lieux connus · Actualiser l'application · À propos" && settings.soon >= 6,
     `${settings.active.join(' · ')} / ${settings.soon} lignes désactivées`);
   check(`${width}px réglages : pastilles carrées de 30 px sans débordement`,
     settings.tiles >= 8 && Math.round(settings.tileSize) === 30 && settings.overflowX <= 0,

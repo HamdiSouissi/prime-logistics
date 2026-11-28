@@ -1,4 +1,6 @@
 // Stockage local du téléphone. Aucune donnée n'est envoyée ni conservée côté serveur.
+import { ABBREVIATIONS } from './abbreviations.js';
+
 export const STORAGE_PREFIX = 'prime-logistics-v0';
 
 // Les environnements ont des clés distinctes : la démo dev ne peut pas apparaître en prod.
@@ -130,5 +132,261 @@ export function saveGeoPrefs(environment, prefs) {
     }));
   } catch {
     // Voir write().
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Carnet de lieux connus (Phase 9). IndexedDB natif, repli mémoire complet.
+// ---------------------------------------------------------------------------
+
+const PLACES_DB = 'prime-logistics-places';
+const PLACES_DB_VERSION = 1;
+const PLACES_STORES = ['places', 'tours', 'learning'];
+const MAX_PLACES = 500;
+const DEDUPE_RADIUS_M = 50;
+
+const memoryStores = Object.fromEntries(PLACES_STORES.map((name) => [name, new Map()]));
+let placesDbPromise = null;
+let usingMemory = false;
+
+/** Vrai si IndexedDB a échoué : l'interface doit alors le signaler une fois. */
+export function isMemoryFallback() {
+  return usingMemory;
+}
+
+function normalizeText(text) {
+  const folded = String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return folded.split(' ').filter(Boolean).map((word) => ABBREVIATIONS[word] ?? word).join(' ');
+}
+
+export function normalizeSearchKey(text) {
+  return normalizeText(text);
+}
+
+export function searchWords(text) {
+  const key = normalizeSearchKey(text);
+  return key ? [...new Set(key.split(' '))] : [];
+}
+
+export function distanceMeters(a, b) {
+  const radius = 6371000;
+  const phi1 = (a.lat * Math.PI) / 180;
+  const phi2 = (b.lat * Math.PI) / 180;
+  const deltaPhi = phi2 - phi1;
+  const deltaLambda = ((b.lng - a.lng) * Math.PI) / 180;
+  const h = Math.sin(deltaPhi / 2) ** 2
+    + Math.cos(phi1) * Math.cos(phi2) * Math.sin(deltaLambda / 2) ** 2;
+  return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function makeId() {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `p-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** Un lieu créé à l'ajout, déjà prêt pour l'apprentissage des durées (Phase 10). */
+export function makePlace(input) {
+  const label = String(input.label ?? '').trim();
+  return {
+    id: input.id || makeId(),
+    label,
+    secondary: String(input.secondary ?? '').trim(),
+    searchKey: normalizeSearchKey(`${label} ${input.secondary ?? ''}`),
+    lat: Number(input.lat),
+    lng: Number(input.lng),
+    source: input.source || 'pin',
+    useCount: Number.isFinite(input.useCount) ? input.useCount : 1,
+    lastUsedAt: input.lastUsedAt || new Date().toISOString(),
+    pinned: input.pinned === true,
+    serviceSamples: Array.isArray(input.serviceSamples) ? input.serviceSamples : [],
+  };
+}
+
+/** Correspondance par début de mot, dans n'importe quel ordre. */
+export function matchPlaces(places, query, limit = 3) {
+  const words = searchWords(query);
+  if (words.length === 0) return [];
+
+  return places
+    .map((place) => {
+      const key = place.searchKey || normalizeSearchKey(`${place.label} ${place.secondary}`);
+      const candidates = key.split(' ').filter(Boolean);
+      const matched = words.filter((word) => candidates.some((candidate) => candidate.startsWith(word))).length;
+      if (matched === 0) return null;
+      const age = Date.now() - Date.parse(place.lastUsedAt || '1970-01-01');
+      const recency = Number.isFinite(age) ? Math.max(0, 1 - age / 90 * 86400000) : 0;
+      return { place, score: matched * 100 + (place.useCount || 0) * 2 + recency };
+    })
+    .filter(Boolean)
+    .sort((a, b) => Number(b.place.pinned === true) - Number(a.place.pinned === true)
+      || b.score - a.score
+      || a.place.label.localeCompare(b.place.label, 'fr'))
+    .slice(0, limit)
+    .map((entry) => entry.place);
+}
+
+/** Un résultat réseau trop proche d'un lieu connu n'est pas affiché une seconde fois. */
+export function dedupeNetwork(results, places) {
+  return results.filter((result) => !places.some(
+    (place) => distanceMeters(place, result) < DEDUPE_RADIUS_M
+  ));
+}
+
+/** Mise à jour au lieu de doublon : l'historique et les favoris sont conservés. */
+export function mergePlace(existing, incoming) {
+  const place = makePlace(incoming);
+  return makePlace({
+    ...existing,
+    label: place.label || existing.label,
+    secondary: place.secondary || existing.secondary,
+    lat: place.lat,
+    lng: place.lng,
+    source: place.source,
+    useCount: (existing.useCount || 0) + 1,
+    lastUsedAt: place.lastUsedAt,
+    pinned: existing.pinned === true || place.pinned === true,
+    serviceSamples: existing.serviceSamples ?? [],
+  });
+}
+
+/** Limite 500 : les favoris ne sont jamais supprimés automatiquement. */
+export function prunePlaces(places, max = MAX_PLACES) {
+  if (places.length <= max) return places;
+  const kept = places.filter((place) => place.pinned === true);
+  const others = places
+    .filter((place) => place.pinned !== true)
+    .sort((a, b) => (b.useCount || 0) - (a.useCount || 0)
+      || Date.parse(b.lastUsedAt || '1970-01-01') - Date.parse(a.lastUsedAt || '1970-01-01'));
+  return [...kept, ...others.slice(0, Math.max(0, max - kept.length))];
+}
+
+/** Coordonnées « 48.7262, 2.3652 » ou lien Google Maps, sans géocodage réseau. */
+export function parsePastedLocation(text) {
+  const raw = String(text ?? '').trim();
+  const pair = raw.match(/(-?\d{1,2}\.\d{3,})\s*[,; ]\s*(-?\d{1,3}\.\d{3,})/);
+  const maps = raw.match(/[!?&]3d(-?\d{1,2}\.\d+)[!?&]4d(-?\d{1,3}\.\d+)/)
+    || raw.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/)
+    || raw.match(/[?&]ll=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)/);
+  const found = maps ?? pair;
+  if (!found) return null;
+  const lat = Number(found[1]);
+  const lng = Number(found[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return null;
+  }
+  return { lat, lng, label: raw.length <= 120 ? raw : 'Point collé', source: 'paste' };
+}
+
+function openPlacesDb() {
+  if (placesDbPromise) return placesDbPromise;
+  placesDbPromise = new Promise((resolve, reject) => {
+    const factory = globalThis.indexedDB;
+    if (!factory) {
+      reject(new Error('IndexedDB indisponible'));
+      return;
+    }
+    const request = factory.open(PLACES_DB, PLACES_DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      for (const name of PLACES_STORES) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Carnet indisponible'));
+  }).catch((error) => {
+    placesDbPromise = null;
+    usingMemory = true;
+    throw error;
+  });
+  return placesDbPromise;
+}
+
+async function withPlacesStore(name, mode, action) {
+  try {
+    const db = await openPlacesDb();
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction(name, mode);
+      const store = transaction.objectStore(name);
+      let result = null;
+      const request = action(store);
+      if (request) request.onsuccess = () => { result = request.result; };
+      transaction.oncomplete = () => { db.close(); resolve(result); };
+      transaction.onerror = () => { db.close(); reject(transaction.error ?? new Error('Écriture impossible')); };
+      transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error('Écriture interrompue')); };
+    });
+  } catch {
+    usingMemory = true;
+    const request = action(memoryAdapter(name));
+    return request?.result ?? null;
+  }
+}
+
+function memoryAdapter(name) {
+  const map = memoryStores[name];
+  return {
+    getAll() { return { onsuccess: null, result: [...map.values()] }; },
+    get(key) { return { onsuccess: null, result: map.get(key) }; },
+    put(value) { map.set(value.id, value); return { onsuccess: null, result: value.id }; },
+    delete(key) { map.delete(key); return { onsuccess: null, result: undefined }; },
+    clear() { map.clear(); return { onsuccess: null, result: undefined }; },
+  };
+}
+
+export async function getPlaces() {
+  const result = await withPlacesStore('places', 'readonly', (store) => store.getAll());
+  return Array.isArray(result) ? result : [];
+}
+
+export async function putPlace(place) {
+  await withPlacesStore('places', 'readwrite', (store) => store.put(place));
+  return place;
+}
+
+export async function deletePlace(id) {
+  await withPlacesStore('places', 'readwrite', (store) => store.delete(id));
+}
+
+export async function clearPlaces() {
+  await withPlacesStore('places', 'readwrite', (store) => store.clear());
+}
+
+/** Enregistre ou met à jour un point ; retourne le lieu retenu et son caractère nouveau. */
+export async function rememberPlace(input) {
+  const place = makePlace(input);
+  const places = await getPlaces();
+  const nearby = places.find((known) => distanceMeters(known, place) < DEDUPE_RADIUS_M);
+  const saved = nearby ? mergePlace(nearby, place) : place;
+  const pruned = prunePlaces(nearby
+    ? places.map((known) => (known.id === saved.id ? saved : known))
+    : [...places, saved]);
+  await clearPlaces();
+  for (const item of pruned) await putPlace(item);
+  return { place: saved, isNew: !nearby, fallback: usingMemory };
+}
+
+export async function getRecord(store, id) {
+  return PLACES_STORES.includes(store)
+    ? withPlacesStore(store, 'readonly', (objectStore) => objectStore.get(id)) : null;
+}
+
+export async function putRecord(store, record) {
+  if (!PLACES_STORES.includes(store)) return null;
+  await withPlacesStore(store, 'readwrite', (objectStore) => objectStore.put(record));
+  return record;
+}
+
+/** Persistance durable : demande sans blocage, refusée silencieusement. */
+export async function requestPlacePersistence() {
+  try {
+    return await globalThis.navigator?.storage?.persist?.() ?? false;
+  } catch {
+    return false;
   }
 }

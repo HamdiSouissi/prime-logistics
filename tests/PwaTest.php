@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v18', str_contains($sw, "const VERSION = 'prime-v18'"));
+$check('version prime-v19', str_contains($sw, "const VERSION = 'prime-v19'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -650,14 +650,15 @@ $check(
         && str_contains($homeJs, "label: 'Fin prévue'")
 );
 $check(
-    'réglages : deux actions actives et lignes futures désactivées',
+    'réglages : trois actions actives et lignes futures désactivées',
     str_contains($html, 'id="settings-screen"')
         && str_contains($settingsJs, "label: \"Actualiser l'application\"")
         && str_contains($settingsJs, "label: 'À propos'")
         && str_contains($settingsJs, 'active: true')
         && str_contains($settingsJs, 'settings-row--soon')
         && str_contains($settingsJs, "badge ?? 'Bientôt'")
-        && substr_count($settingsJs, 'active: true') === 2
+        && substr_count($settingsJs, 'active: true') === 3
+        && str_contains($settingsJs, 'Tout effacer')
         && str_contains($screensCss, '.settings-tile')
         && str_contains($appJs, "glassButton('Réglages', 'gear'")
 );
@@ -712,14 +713,16 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v18 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v18'")
+    'service worker prime-v19 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v19'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
         && str_contains($sw, "'/assets/js/screens/settings.js'")
         && str_contains($sw, "'/assets/js/ui/island.js'")
         && str_contains($sw, "'/assets/js/ui/stats.js'")
+        && str_contains($sw, "'/assets/js/abbreviations.js'")
+        && str_contains($sw, "'/assets/js/ui/scan.js'")
 );
 // 2 octies. Lots versionnés, isolation des caches, superpositions et diagnostic tactile.
 $overlayJs = (string) file_get_contents($root . '/public/assets/js/ui/overlay.js');
@@ -732,7 +735,7 @@ $readme = (string) file_get_contents($root . '/README.md');
 
 $check(
     'version des fichiers alignée entre HTML et service worker',
-    str_contains($html, '$assetVersion = \'v18\'') && str_contains($sw, "const ASSET_VERSION = 'v18'")
+    str_contains($html, '$assetVersion = \'v19\'') && str_contains($sw, "const ASSET_VERSION = 'v19'")
 );
 $assetTags = [];
 preg_match_all('/<(?:link rel="stylesheet"|script)[^>]*>/', $html, $tagMatches);
@@ -901,6 +904,73 @@ $check('en-tête CF ignoré hors proxy', (new Request())->ip() === '198.51.100.7
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42, 198.51.100.7';
 $check('en-tête CF invalide rejeté', (new Request())->ip() === '127.0.0.1');
+
+// Phase 9 : recherche fusionnée, carnet local, scan caméra et secours hors ligne.
+$searchServicePhp = (string) file_get_contents($root . '/src/Services/AddressSearchService.php');
+$scanServicePhp = (string) file_get_contents($root . '/src/Services/AddressScanService.php');
+$visionPhp = (string) file_get_contents($root . '/src/Services/GeminiVisionClient.php');
+$addJs = (string) file_get_contents($root . '/public/assets/js/screens/add.js');
+$scanJs = (string) file_get_contents($root . '/public/assets/js/ui/scan.js');
+$abbreviationsJs = (string) file_get_contents($root . '/public/assets/js/abbreviations.js');
+$configExample = (string) file_get_contents($root . '/config/config.example.php');
+
+$check(
+    'phase 9 : proxy de recherche IGN + Photon fusionnés',
+    str_contains($apiPhp, "register('search_addresses'")
+        && str_contains($apiPhp, 'new HttpMultiClient()')
+        && str_contains($searchServicePhp, "'ign'")
+        && str_contains($searchServicePhp, "'photon'")
+        && str_contains($searchServicePhp, 'address,poi')
+        && str_contains($searchServicePhp, 'MERGE_RADIUS_M = 50.0')
+        && str_contains($searchServicePhp, 'api_key')
+        && str_contains($configExample, "'search_addresses'=> 30")
+        && !str_contains($configExample, "api_key'   => 'AIza")
+);
+$check(
+    'phase 9 : carnet IndexedDB, favoris, repli mémoire et persistance',
+    str_contains($storageJs, 'factory.open(PLACES_DB')
+        && str_contains($storageJs, "'places', 'tours', 'learning'")
+        && str_contains($storageJs, 'memoryStores')
+        && str_contains($storageJs, 'navigator?.storage?.persist')
+        && str_contains($storageJs, 'export function prunePlaces')
+        && str_contains($storageJs, 'export function matchPlaces')
+        && str_contains($storageJs, 'export function parsePastedLocation')
+        && str_contains($abbreviationsJs, 'charles de gaulle')
+        && str_contains($settingsJs, 'managePlaces')
+        && str_contains($settingsJs, 'deletePlace')
+        && str_contains($appJs, 'latLngFromPointer')
+        && str_contains($appJs, 'pinnedPoint')
+);
+$check(
+    'phase 9 : scan caméra sans photo stockée ni journalisée',
+    str_contains($apiPhp, "register('scan_address'")
+        && str_contains($configExample, "'scan_address'    => 10")
+        && str_contains($apiPhp, "'scan_address' => 10")
+        && str_contains($responsePhp, 'camera=(self)')
+        && str_contains($scanServicePhp, 'MAX_IMAGE_BYTES = 2_000_000')
+        && str_contains($scanJs, "capture = 'environment'")
+        && str_contains($scanJs, 'MAX_SIDE = 1600')
+        && str_contains($scanJs, "toDataURL('image/jpeg', JPEG_QUALITY)")
+        && str_contains($visionPhp, 'inline_data')
+        && str_contains($visionPhp, 'x-goog-api-key')
+        && str_contains($addJs, 'scanCard')
+        && str_contains($addJs, 'show({')
+        && str_contains($componentsCss, '.scan-card {')
+        && !str_contains($visionPhp, 'file_put_contents')
+);
+$check(
+    'phase 9 : recherche sans second géocodage et accès clavier',
+    str_contains($addJs, 'currentAutocomplete?.handleInput')
+        && str_contains($addJs, 'parsePastedLocation')
+        && str_contains($addJs, 'suggestion.lat')
+        && str_contains($addJs, 'suggestion.lng')
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'new AbortController()')
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'DEBOUNCE_MS = 300')
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), "kind: 'known'")
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), "kind: 'network'")
+        && str_contains($componentsCss, '.autocomplete__badge')
+        && str_contains($componentsCss, '.field-camera')
+);
 
 printf("\n%d assertions, %d échec(s)\n", $assertions, count($failures));
 exit($failures === [] ? 0 : 1);

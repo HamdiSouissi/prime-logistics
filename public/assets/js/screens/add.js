@@ -1,14 +1,34 @@
 import { clear, el, icon } from '../ui/dom.js';
-import { statusIcon, showToast } from '../ui/toast.js';
+import { showToast, statusIcon } from '../ui/toast.js';
+import { clearIsland, show } from '../ui/island.js';
 import { apiRequest } from '../api.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { sanitizePastedText } from '../ai-sanitize.js';
-import { SCREENS, setState, updateQuietly } from '../state.js';
+import { getState, SCREENS, setState, updateQuietly } from '../state.js';
+import {
+  getPlaces,
+  parsePastedLocation,
+  rememberPlace,
+  requestPlacePersistence,
+} from '../storage.js';
+import { pickAddressPhoto, readAddressFromFile, readAddressFromCamera } from '../ui/scan.js';
 import { canUsePosition, getGeocodeBias, requestCurrentPosition } from '../geo.js';
 import { wait } from '../ui/motion.js';
 
 let currentState = null;
 let currentAutocomplete = null;
+let scanController = null;
+let cachedPlaces = null;
+
+/** Le carnet est chargé une fois par écran, puis rafraîchi après chaque ajout. */
+async function placesProvider() {
+  if (!cachedPlaces) cachedPlaces = await getPlaces();
+  return cachedPlaces;
+}
+
+function invalidatePlaces() {
+  cachedPlaces = null;
+}
 
 function makeId() {
   return globalThis.crypto?.randomUUID?.()
@@ -38,6 +58,9 @@ async function useMyPosition(state) {
       // Reverse indisponible : la position brute reste utilisable comme dépôt.
     }
 
+    await rememberPlace({ label, lat: position.lat, lng: position.lng, source: 'pin' });
+    void requestPlacePersistence();
+    invalidatePlaces();
     setState({
       depot: { label, lat: position.lat, lng: position.lng },
       tour: null,
@@ -63,7 +86,7 @@ function closeAdd() {
   setState({ screen: SCREENS.HOME, error: null });
 }
 
-async function search(state) {
+async function search(state, { preselectFirst = false } = {}) {
   const query = state.singleQuery.trim();
   if (query.length < 3) {
     setState({
@@ -103,7 +126,7 @@ async function search(state) {
       loading: null,
       singleStatus: results.length === 1 ? 'found' : 'multiple',
       singleResults: results,
-      selectedResult: results.length === 1 ? 0 : null,
+      selectedResult: results.length === 1 || preselectFirst ? 0 : null,
       error: null,
     });
   } catch (error) {
@@ -117,11 +140,21 @@ async function search(state) {
   }
 }
 
-function confirmSingle(state) {
+async function confirmSingle(state) {
   const chosen = state.singleResults[state.selectedResult ?? -1];
   if (!chosen) return;
 
   const point = { label: chosen.label, lat: chosen.lat, lng: chosen.lng };
+  await rememberPlace({
+    label: point.label,
+    secondary: chosen.secondary,
+    lat: point.lat,
+    lng: point.lng,
+    source: chosen.source || 'pin',
+  });
+  void requestPlacePersistence();
+  invalidatePlaces();
+
   if (state.addMode === 'depot') {
     setState({
       depot: point,
@@ -131,6 +164,7 @@ function confirmSingle(state) {
       singleResults: [],
       singleStatus: 'idle',
       selectedResult: null,
+      scan: null,
       error: null,
     });
     showToast('Dépôt enregistré');
@@ -145,6 +179,7 @@ function confirmSingle(state) {
     singleResults: [],
     singleStatus: 'idle',
     selectedResult: null,
+    scan: null,
     error: null,
   });
   showToast('Adresse ajoutée');
@@ -251,7 +286,7 @@ function rowIsValid(row) {
   return row.status === 'found' || (row.status === 'multiple' && row.chosen !== null);
 }
 
-function confirmPasted(state) {
+async function confirmPasted(state) {
   const kept = state.parsedRows
     .filter(rowIsValid)
     .map((row) => ({
@@ -259,10 +294,14 @@ function confirmPasted(state) {
       label: row.candidates[row.chosen ?? 0].label,
       lat: row.candidates[row.chosen ?? 0].lat,
       lng: row.candidates[row.chosen ?? 0].lng,
+      source: row.candidates[row.chosen ?? 0].source || 'geocode',
     }));
 
   if (kept.length === 0) return;
 
+  for (const point of kept) await rememberPlace(point);
+  void requestPlacePersistence();
+  invalidatePlaces();
   setState({
     stops: [...state.stops, ...kept],
     tour: null,
@@ -271,6 +310,135 @@ function confirmPasted(state) {
     pastedText: '',
   });
   showToast(`${kept.length} adresse${kept.length > 1 ? 's' : ''} ajoutée${kept.length > 1 ? 's' : ''}`);
+}
+
+/** Lecture d'étiquette : retour systématique en capsule haute (A2). */
+async function startScan(state, file = null) {
+  scanController?.abort();
+  scanController = new AbortController();
+  const signal = scanController.signal;
+  setState({ scan: { status: 'reading' }, loading: 'scan', error: null });
+  show({
+    icon: 'camera',
+    title: 'Lecture de l’adresse…',
+    detail: 'Ne quittez pas cet écran',
+    spinner: true,
+    duration: 0,
+    role: 'status',
+    action: { label: 'Annuler', onClick: () => scanController?.abort() },
+  });
+
+  try {
+    const data = file
+      ? await readAddressFromFile(file, signal)
+      : await readAddressFromCamera(signal);
+    if (!data) {
+      clearIsland();
+      setState({ scan: null, loading: null });
+      return;
+    }
+    clearIsland();
+    if (!data.found) {
+      setState({ scan: { status: 'unreadable', reason: data.reason }, loading: null });
+      show({
+        icon: 'warning',
+        title: 'Adresse illisible',
+        detail: 'Reprenez la photo',
+        role: 'alert',
+        action: {
+          label: 'Reprendre',
+          onClick: async () => {
+            const next = await pickAddressPhoto();
+            if (next) void startScan(currentState, next);
+          },
+        },
+      });
+      return;
+    }
+
+    setState({
+      scan: { ...data, status: 'done', selectedAlternative: 0 },
+      singleQuery: data.address,
+      singleStatus: 'idle',
+      singleResults: [],
+      selectedResult: null,
+      loading: null,
+      error: null,
+    });
+    show({
+      icon: 'sparkle',
+      title: 'Adresse lue sur l’étiquette',
+      detail: 'Vérifiez-la avant de l’ajouter',
+      duration: 5000,
+      role: 'status',
+    });
+    currentAutocomplete?.handleInput(data.address);
+  } catch (error) {
+    clearIsland();
+    if (error?.name === 'AbortError') {
+      setState({ scan: null, loading: null });
+      return;
+    }
+    setState({ scan: { status: 'error' }, loading: null });
+    show({
+      icon: 'warning',
+      title: 'Lecture impossible',
+      detail: 'Saisissez l’adresse',
+      role: 'alert',
+      action: { label: 'Réessayer', onClick: () => void startScan(currentState) },
+    });
+  } finally {
+    scanController = null;
+  }
+}
+
+/** Le meilleur résultat est présélectionné ; l'ajout reste un geste explicite. */
+async function addScannedAddress(state) {
+  await search(state, { preselectFirst: true });
+  const next = getState();
+  if (next.singleResults.length === 0) {
+    show({
+      icon: 'warning',
+      title: 'Adresse introuvable',
+      detail: 'Vérifiez le texte puis réessayez',
+      role: 'alert',
+    });
+    return;
+  }
+  await confirmSingle({ ...next, selectedResult: 0 });
+}
+
+function scanCard(state) {
+  const scan = state.scan;
+  if (!scan || scan.status !== 'done') return null;
+  const children = [
+    el('h3', { className: 'scan-card__title', text: '✦ Corrigé par l’IA' }),
+    el('p', {
+      className: 'scan-card__raw',
+      text: scan.rawText ? `Lu sur l’étiquette : « ${scan.rawText} »` : 'Adresse lue sur l’étiquette',
+    }),
+  ];
+  if (scan.confidence < 0.6) {
+    children.push(el('p', {
+      className: 'scan-card__warning',
+      text: 'Vérifiez l’adresse avant d’ajouter',
+    }));
+  }
+  if (Array.isArray(scan.alternatives) && scan.alternatives.length > 0) {
+    children.push(el('p', { className: 'scan-card__label', text: 'Plusieurs adresses sur l’étiquette' }));
+    const choices = el('div', { className: 'scan-card__choices', attrs: { role: 'radiogroup' } });
+    [scan.address, ...scan.alternatives].forEach((address, index) => {
+      choices.append(el('button', {
+        type: 'button',
+        className: `scan-card__choice${scan.selectedAlternative === index ? ' is-selected' : ''}`,
+        attrs: { role: 'radio', 'aria-checked': String(scan.selectedAlternative === index) },
+        text: address,
+        on: { click: () => setState({ scan: { ...scan, selectedAlternative: index }, singleQuery: address }) },
+      }));
+    });
+    children.push(choices);
+  }
+  return el('section', { className: 'scan-card', attrs: { 'aria-label': 'Résultat de la lecture' } }, children);
 }
 
 function statusLabel(row) {
@@ -287,6 +455,18 @@ function statusLabel(row) {
 }
 
 function singleTab(state) {
+  if (state.pinnedPoint && state.singleResults.length === 0) {
+    const point = state.pinnedPoint;
+    updateQuietly({
+      singleQuery: 'Point sur la carte',
+      singleStatus: 'found',
+      singleResults: [{ label: 'Point sur la carte', lat: point.lat, lng: point.lng, source: 'pin' }],
+      selectedResult: 0,
+      pinnedPoint: null,
+      error: null,
+    });
+  }
+
   const input = el('input', {
     type: 'text',
     className: `field${state.singleStatus === 'none' || state.singleStatus === 'error' ? ' field--error' : ''}`,
@@ -304,48 +484,89 @@ function singleTab(state) {
     input,
     suggestions,
     (suggestion) => {
-      // Coordonnées directes de Photon : aucun second géocodage.
+      if (suggestion.free) {
+        setState({ singleStatus: 'idle', singleResults: [], selectedResult: null, error: null });
+        return;
+      }
+      // Coordonnées directes du carnet, IGN ou Photon : aucun second géocodage.
       setState({
         singleQuery: input.value,
         singleStatus: 'found',
         singleResults: [{
           label: suggestion.full_label || suggestion.label,
+          secondary: suggestion.secondary,
           lat: suggestion.lat,
           lng: suggestion.lng,
-          source: 'photon',
+          source: suggestion.kind === 'known' ? 'places' : (suggestion.source || 'network'),
+          placeId: suggestion.placeId,
         }],
         selectedResult: 0,
         error: null,
       });
     },
-    getGeocodeBias
+    getGeocodeBias,
+    { getPlaces: placesProvider }
   );
 
   input.addEventListener('input', (event) => {
     // Aucun redessin ici : le champ doit conserver le focus pendant la saisie.
+    const value = event.target.value;
+    const pin = state.singleResults[0]?.source === 'pin' ? state.singleResults[0] : null;
     updateQuietly({
-      singleQuery: event.target.value,
-      singleStatus: 'idle',
-      singleResults: [],
-      selectedResult: null,
+      singleQuery: value,
+      singleStatus: pin ? 'found' : 'idle',
+      singleResults: pin ? [{ ...pin, label: value || 'Point sur la carte' }] : [],
+      selectedResult: pin ? 0 : null,
       error: null,
     });
 
     // Retire seulement les anciens résultats, sans remplacer le champ sous le doigt.
     const body = input.closest('.add-sheet__body');
-    body?.querySelectorAll('.add-section, .field-error, .add-confirm').forEach((node) => node.remove());
+    body?.querySelectorAll('.add-section, .field-error, .add-confirm, .scan-card, .scan-actions').forEach((node) => node.remove());
     input.classList.remove('field--error');
     body?.querySelector('.add-action .btn--secondary')
       ?.classList.toggle('is-ready', event.target.value.trim().length >= 3);
     currentAutocomplete?.handleInput(event.target.value);
   });
 
+  // Collage de coordonnées ou de lien Google Maps : point direct, sans géocodage.
+  input.addEventListener('paste', (event) => {
+    const text = event.clipboardData?.getData('text') ?? '';
+    const point = parsePastedLocation(text);
+    if (!point) return;
+    event.preventDefault();
+    input.value = point.label;
+    currentAutocomplete?.destroy();
+    setState({
+      singleQuery: point.label,
+      singleStatus: 'found',
+      singleResults: [{ ...point, source: 'paste' }],
+      selectedResult: 0,
+      error: null,
+    });
+  });
+
+  const cameraButton = el('button', {
+    type: 'button',
+    className: 'icon-button field-camera',
+    attrs: { 'aria-label': 'Scanner une adresse', title: 'Scanner une adresse' },
+    on: { click: () => void startScan(currentState) },
+  }, [icon('camera', 20)]);
+  const fieldRow = el('div', { className: 'field-row' }, [input, cameraButton]);
+
   const content = el('div', { className: 'field-group' }, [
-    el('label', { className: 'field-label', attrs: { for: 'address-input' }, text: 'Adresse à rechercher' }),
-    input,
+    el('label', { className: 'field-label', attrs: { for: 'address-input' }, text: 'Adresse de livraison' }),
+    fieldRow,
     suggestions,
-    el('p', { className: 'field-hint', attrs: { id: 'address-hint' }, text: 'Ajoutez le code postal ou la ville pour affiner.' }),
+    el('p', {
+      className: 'field-hint',
+      attrs: { id: 'address-hint' },
+      text: 'Lieux connus d’abord, puis IGN et Photon autour du dépôt.',
+    }),
   ]);
+
+  const card = scanCard(state);
+  if (card) content.append(card);
 
   const searching = state.singleStatus === 'loading';
   const searchButton = el('button', {
@@ -410,6 +631,23 @@ function singleTab(state) {
       text: state.addMode === 'depot' ? 'Utiliser comme dépôt' : 'Ajouter cette adresse',
       on: { click: () => confirmSingle(currentState) },
     }));
+  }
+
+  if (state.scan?.status === 'done' && state.addMode !== 'depot') {
+    content.append(el('div', { className: 'scan-actions' }, [
+      el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Ajouter à la tournée',
+        on: { click: () => void addScannedAddress(currentState) },
+      }),
+      el('button', {
+        type: 'button',
+        className: 'btn btn--secondary btn--block',
+        text: 'Scanner le suivant',
+        on: { click: () => void startScan(currentState) },
+      }),
+    ]));
   }
 
   return content;

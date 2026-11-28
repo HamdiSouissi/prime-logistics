@@ -1,11 +1,14 @@
-// Écran Réglages (DESIGN §5.9). Seules « Actualiser » et « À propos » sont actives
-// dans cette phase ; les autres lignes sont en place et explicitement désactivées.
+// Écran Réglages (DESIGN §5.9). « Actualiser », « À propos » et « Lieux connus »
+// sont actifs ; les autres lignes restent en place et explicitement désactivées.
 import { clear, el, icon } from '../ui/dom.js';
 import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { openActionSheet } from '../ui/action-sheet.js';
+import { confirmDialog } from '../ui/dialog.js';
 import { playIconFeedback } from '../ui/motion.js';
+import { show } from '../ui/island.js';
 import { openRefreshSheet } from '../refresh.js';
 import { SCREENS, setState } from '../state.js';
+import { clearPlaces, deletePlace, getPlaces, isMemoryFallback, putPlace } from '../storage.js';
 
 const VERSION = '0.11';
 
@@ -60,9 +63,129 @@ function openAbout() {
   });
 }
 
+/** Gestion du carnet : épinglage, suppression unitaire, tout effacer. */
+function managePlaces() {
+  const renderList = async (body, close) => {
+    const places = await getPlaces();
+    const fallback = isMemoryFallback();
+    clear(body);
+    body.append(el('p', {
+      className: 'settings-places__hint',
+      text: fallback
+        ? 'Stockage temporaire indisponible : ce carnet sera perdu au rechargement.'
+        : `${places.length} lieu${places.length > 1 ? 'x' : ''} conservé${places.length > 1 ? 's' : ''} sur ce téléphone.`,
+    }));
+
+    if (places.length === 0) {
+      body.append(el('p', {
+        className: 'settings-places__empty',
+        text: 'Ajoutez une adresse pour la retrouver ici hors ligne.',
+      }));
+      return;
+    }
+
+    const list = el('ul', { className: 'settings-places__list' });
+    const sorted = [...places].sort((a, b) => Number(b.pinned === true) - Number(a.pinned === true)
+      || (b.useCount || 0) - (a.useCount || 0));
+    for (const place of sorted) {
+      const pinButton = el('button', {
+        type: 'button',
+        className: `icon-button settings-places__pin${place.pinned ? ' is-pinned' : ''}`,
+        attrs: {
+          'aria-label': place.pinned ? `Retirer ${place.label} des favoris` : `Épingler ${place.label}`,
+          'aria-pressed': String(place.pinned === true),
+        },
+        on: {
+          click: async () => {
+            await putPlace({ ...place, pinned: place.pinned !== true });
+            await renderList(body, close);
+          },
+        },
+      }, [icon('star', 18)]);
+      const removeButton = el('button', {
+        type: 'button',
+        className: 'icon-button settings-places__remove',
+        attrs: { 'aria-label': `Supprimer ${place.label}` },
+        on: {
+          click: async () => {
+            const ok = await confirmDialog({
+              title: 'Supprimer ce lieu ?',
+              message: place.label,
+              confirmLabel: 'Supprimer',
+              danger: true,
+            });
+            if (!ok) return;
+            await deletePlace(place.id);
+            await renderList(body, close);
+            show({ icon: 'check', title: 'Lieu supprimé', duration: 3000 });
+          },
+        },
+      }, [icon('close', 18)]);
+      list.append(el('li', { className: 'settings-places__item' }, [
+        el('span', { className: 'settings-places__copy' }, [
+          el('span', { className: 'settings-places__label', text: place.label }),
+          el('span', {
+            className: 'settings-places__detail',
+            text: [place.secondary, place.pinned ? 'Favori' : `${place.useCount || 1} utilisation${place.useCount > 1 ? 's' : ''}`]
+              .filter(Boolean).join(' · '),
+          }),
+        ]),
+        pinButton,
+        removeButton,
+      ]));
+    }
+    body.append(list);
+
+    body.append(el('button', {
+      type: 'button',
+      className: 'btn btn--secondary btn--block settings-places__clear',
+      text: 'Tout effacer',
+      on: {
+        click: async () => {
+          const ok = await confirmDialog({
+            title: 'Effacer tous les lieux connus ?',
+            message: 'Les favoris et l’historique d’utilisation seront supprimés de ce téléphone.',
+            confirmLabel: 'Tout effacer',
+            danger: true,
+          });
+          if (!ok) return;
+          await clearPlaces();
+          await renderList(body, close);
+          show({ icon: 'check', title: 'Carnet effacé', duration: 3000 });
+        },
+      },
+    }));
+  };
+
+  openActionSheet({
+    title: 'Lieux connus',
+    description: 'Retrouvez vos adresses même sans réseau.',
+    build: (body, close) => { void renderList(body, close); },
+  });
+}
+
 /** Construit l'écran Réglages à partir de l'état courant. */
 export function renderSettings(root) {
   clear(root);
+  const placesDetail = el('span', {
+    className: 'settings-row__detail',
+    attrs: { id: 'places-count' },
+    text: 'Carnet local',
+  });
+  const placesRow = row({
+    label: 'Lieux connus',
+    detail: 'Carnet local',
+    glyph: 'search',
+    tone: 'green',
+    active: true,
+    onActivate: managePlaces,
+  });
+  placesRow.querySelector('.settings-row__detail')?.replaceWith(placesDetail);
+  void getPlaces().then((places) => {
+    if (!placesDetail.isConnected) return;
+    placesDetail.textContent = `${places.length} lieu${places.length > 1 ? 'x' : ''} · hors ligne`;
+  }).catch(() => undefined);
+
   const content = el('div', { className: 'sheet-scroll settings-scroll' }, [
     group('APPLICATION DE NAVIGATION', [
       row({ label: 'Application de navigation', detail: 'Waze · Plans · Google Maps', glyph: 'route' }),
@@ -79,7 +202,7 @@ export function renderSettings(root) {
       }),
     ]),
     group('DONNÉES SUR CE TÉLÉPHONE', [
-      row({ label: 'Lieux connus', detail: 'Carnet local', glyph: 'search', tone: 'green' }),
+      placesRow,
       row({ label: 'Exporter la sauvegarde', glyph: 'download', tone: 'green' }),
       row({ label: 'Importer une sauvegarde', glyph: 'doc', tone: 'grey' }),
     ]),
