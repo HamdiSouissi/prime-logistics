@@ -233,3 +233,281 @@
 **Contrôles avant fusion :** 99 assertions PHP vertes (dont 37 PWA), 0 erreur de lint PHP et JS, Lighthouse accessibilité / bonnes pratiques / SEO à 100 sans audit en échec, 0 erreur console, largeurs 360 / 393 / 430 px conformes, mouvement réduit sans transformation.
 
 **Reste à faire :** mise en ligne de `v0.1.1` ou nouvelle itération depuis `recette-v0` selon le client.
+
+## Recette sur iPhone/Android via tunnel Cloudflare (2026-11-27, branche `recette-v0`)
+
+**Objectif :** rendre l'application installable sur de vrais téléphones sans déploiement, avec un lien HTTPS public temporaire, tout en conservant le mode production et la sécurité des API.
+
+**Réalisé :** `cloudflared` installé avec winget hors du projet ; script `tools\tunnel.bat` créé pour relancer `cloudflared tunnel --url http://localhost:80 --http-host-header prime-logistics.test` (mode `fallback` vers `php -S localhost:8000`). `.htaccess` ne redirige plus vers HTTPS quand `X-Forwarded-Proto: https` **ou** `CF-Visitor` annonce HTTPS : aucune boucle derrière le tunnel. `Request::ip()` n'utilise `CF-Connecting-IP` que lorsque `REMOTE_ADDR` vaut `127.0.0.1` ou `::1`, avec validation IP et rejet des valeurs composées. `config/config.php` (ignoré par Git) passe en `app.env = prod`, `allow_test_tunnels = false`, ajoute l'URL du tunnel à `allowed_origins` et la reporte dans `app.public_url` pour le QR code. `public/.user.ini` désactive `display_errors` avant même le chargement de la configuration.
+
+**URL de cette session :** `https://plugin-employees-sean-blocked.trycloudflare.com`. Elle change à chaque lancement du tunnel : les deux réglages ci-dessus doivent être remis à jour à chaque relance.
+
+**Tests :** 104 assertions PHP vertes (42 PWA, dont 5 nouvelles sur l'IP derrière proxy), 0 erreur de lint PHP et JS. Via l'URL du tunnel en 393 × 852 : chargeur effacé, `data-env="prod"`, pas de panneau Démo, géocodage réel (3 résultats pour une adresse lyonnaise), trois livraisons ajoutées, tournée optimisée (7,0 km / 19 min) avec résumé IA, QR code et guide d'installation pointant sur l'URL du tunnel, service worker actif sur l'origine HTTPS, `/api/?action=ping` et `/api/?action=geocode` en 200, 0 échec réseau et 0 erreur console. Aucune boucle de redirection (`200` direct sur `/`).
+
+**Reste à faire :** tests client sur téléphones, puis arrêt du tunnel (public tant qu'il tourne).
+
+## Recette n°2 — point 1 : défilement mobile et clavier (2026-11-28, branche `recette-v0`)
+
+**Objectif :** supprimer tout mouvement de page sur téléphone, y compris au focus d'un champ et à l'ouverture du clavier, sans sacrifer le zoom natif ni l'accessibilité.
+
+**Réalisé :** `html` et `body` en `height: 100%`, `overflow: hidden` et `overscroll-behavior: none` ; carte, écrans, feuilles, formulaire et feuilles d'action en `100dvh` avec repli `100vh` ; champs à 16 px minimum via `max(16px, …)` et `interactive-widget=resizes-content` dans le viewport. Nouveau module `public/assets/js/ui/keyboard.js` : au focus et au redimensionnement de `visualViewport`, le champ actif est ramené dans son panneau (`scrollFieldIntoPanel`) sans toucher au document. Aucun `user-scalable=no`.
+
+**Tests :** 47 assertions PHP vertes (dont 5 nouvelles), 0 erreur de lint PHP et JS. Via le tunnel en 360, 393 et 430 px, chargeur terminé puis formulaire ouvert : `scrollHeight = innerHeight`, `scrollWidth` égal à la largeur, `scrollX = scrollY = 0`, `overscroll-behavior: none`, police des champs à 16 px. Hauteur réduite à 520 px pour simuler le clavier : page toujours immobile. Test complémentaire avec un champ placé en bas d'un panneau de 1381 px : le panneau défile de 834 px, le champ devient visible et `document.scrollingElement.scrollTop` reste à 0. 0 erreur console.
+
+**Commit :** `03bec9e` — « Recette 2 point 1 - defilement mobile et clavier ».
+
+## Recette n°2 — point 2 : géolocalisation et géocodage inverse (2026-11-28, branche `recette-v0`)
+
+**Objectif :** centrer la carte sur l'utilisateur au premier affichage, lui proposer un marqueur distinct et permettre de définir le dépôt depuis sa position, sans suivi permanent ni enregistrement automatique.
+
+**Réalisé :** `public/assets/js/geo.js` demande la position après le chargeur uniquement en HTTPS, avec `enableHighAccuracy`, `timeout: 10s`, `maximumAge: 60s`. La position reste en mémoire ; seuls deux drapeaux (`denied`, `noticeShown`) sont persistés dans une clé `localStorage` dédiée. `watchPosition` démarre après la première position, s'arrête sur `visibilitychange → hidden` et reprend au retour. Refus, indisponibilité et timeout laissent la carte sur le dépôt ou la France, avec un toast discret affiché une seule fois ; un refus est mémorisé pour ne plus redemander. `map.js` affiche un marqueur bleu `#2563EB` cerclé de blanc avec pulsation douce et un cercle de précision transparent sur un calque séparé, non vidé par les redessins d'adresses. Le bouton « Recentrer » centre d'abord sur la position (zoom 14), puis, au second appui dans les 1,5 s, cadre dépôt + adresses. Le bouton « Utiliser ma position » du dépôt appelle la nouvelle action API `reverse-geocode`, protégée par `OriginGuard` et `RateLimiter` (20/min/IP) ; `NominatimClient::reverse()` réutilise le cache et le verrou global 1 req/s. Sans dépôt, la position fournit le `viewbox` Nominatim. `Permissions-Policy` passe à `geolocation=(self)` dans `Response.php` et `public/.htaccess` ; le service worker passe en `prime-v5` et précache `geo.js` et `ui/keyboard.js`.
+
+**Tests :** 129 assertions PHP vertes au total (19 TSP, 18 IA, 32 reconnaissance d'adresses, 60 PWA), 0 erreur de lint PHP et JS. Via le tunnel HTTPS : options GPS exactes, marqueur centré (décalage 0 px), cercle bleu `fill-opacity: 0.12`, `clearWatch` sur onglet caché puis reprise, refus mémorisé sans nouvelle demande au lancement suivant, `reverse-geocode` en 200 avec libellé réel, coordonnées invalides en 400 et appel sans origine en 403, bouton de dépôt opérationnel, biais position sans dépôt puis biais dépôt prioritaire, premier appui sur la position et second sur les adresses. Lighthouse : accessibilité / bonnes pratiques / SEO à 100, 0 erreur console.
+
+**Reste à faire :** point 3 du panneau à trois positions, puis compte rendu final ; aucun push ni remote.
+
+## Recette n°2 — point 3 : panneau à trois positions (2026-11-28, branche `recette-v0`)
+
+**Objectif :** rendre le panneau bas aimanté sur trois crans, utilisable au doigt et au clavier, avec le bouton principal toujours accessible et la carte recadrée sur la zone réellement visible.
+
+**Réalisé :** `ui/sheet.js` devient un contrôleur à trois positions (`reduced`, `medium`, `expanded`) avec `translateY` pendant le geste, aimantation au cran le plus proche, ressort, geste rapide, flèches haut/bas, `aria-expanded` et retour du clavier. `home.js` et `tour.js` passent au nouveau contrôleur avec un en-tête saisissable ; l'ancien état booléen `sheetExpanded` disparaît de `state.js`, des écrans et de `map.js`. `screens.css` fixe la hauteur du panneau à 90 % et ancre le pied au bas du viewport par une transform compensée ; `components.css` agrandit la cible tactile de la poignée et laisse la liste défileable seule. `mapInsets()` mesure le chevauchement réel entre carte et panneau ; `refreshMapInsets()` recadre à chaque changement de cran. Le service worker passe en `prime-v6`.
+
+**Fichiers modifiés :** `public/assets/js/ui/sheet.js`, `public/assets/js/screens/home.js`, `public/assets/js/screens/tour.js`, `public/assets/js/state.js`, `public/assets/js/map.js`, `public/assets/js/app.js`, `public/assets/css/components.css`, `public/assets/css/screens.css`, `public/assets/css/phase7bis.css`, `public/sw.js`, `tests/PwaTest.php` et les documents de suivi.
+
+**Tests :** 139 assertions PHP vertes au total (19 TSP, 18 IA, 32 reconnaissance, 70 PWA), 0 erreur de lint PHP et JS. Via le tunnel HTTPS à 360 × 640, 393 × 852 et 430 × 932 : 50 % au lancement, `scrollHeight = innerHeight`, `scrollX = scrollY = 0`. À 430 × 932, crans mesurés à 25 / 50 / 90 %, bande de carte de 93 px au cran agrandi, bouton « Planifier ma tournée » visible dans les trois crans ; glissement lent depuis l'en-tête, geste rapide vers le cran suivant, liste défilée sans déplacement du panneau puis liste en haut qui descend le panneau, focus clavier → 90 % puis retour à 50 %, mouvement réduit sans transition, mêmes crans sur Tournée et retour accueil à 50 %. Lighthouse accessibilité / bonnes pratiques / SEO à 100, 0 erreur console.
+
+**Problèmes rencontrés et solutions :** la capture de pointeur posée dès `pointerdown` sur l'en-tête empêchait le `click` de la poignée ; capture désormais posée seulement après 6 px de déplacement. Les transitions lues dans un onglet de fond paraissaient décalées d'un cran → vérification sur onglet visible avec attente des frames. Un toast de mise à jour masquait brièvement le CTA pendant l'automatisation → activation forcée pour le test, sans impact utilisateur.
+
+**Commit :** cf. historique de `recette-v0` (un commit dédié, aucun push).
+
+**Reste à faire :** compte rendu final fait, tunnel arrêté ; aucun push ni remote.
+
+## Extension V1 — cadrage des phases 9 à 11 (2026-11-28, branche `recette-v0`)
+
+**Objectif :** préparer l'autocomplétion, le suivi d'exécution d'une tournée et l'historique local, sans base de données ni framework, en respectant la numérotation corrigée du client.
+
+**Réalisé :** demande traitée comme un cadrage, aucune ligne de code écrite. La numérotation est fixée : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Phase 11 = Historique et calendrier. Le choix retenu est Photon pendant la frappe avec Nominatim pour le géocodage final, Geoapify écarté. Le cahier des charges est étendu avec personas, user stories Must/Should/Could, arborescence ≤ 3 clics, modèle `Tour`, contraintes de sécurité, accessibilité et résilience iOS, critères d'acceptation et quatre décisions à valider. Le plan est découpé en six jalons testables avec fichiers, tests et critères ; estimation probable 10 j, marge 25 %, chemin critique sur le format `Tour`.
+
+**Fichiers modifiés :** `docs/CAHIER_DES_CHARGES.md`, `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`.
+
+**Tests :** aucun test d'exécution, aucun code produit ; les tests prévus sont détaillés dans `docs/PLAN.md`.
+
+**Problèmes rencontrés et solutions :** deux contradictions sont identifiées et explicitement soumises à validation : la demande de permission GPS déplacée du chargement vers le premier « Démarrer », et l'ancienne règle « aucune autocomplétion » qui devient « aucune autocomplétion via Nominatim, Photon autorisé ». L'ancienne tournée en `localStorage` doit être importée une seule fois dans IndexedDB sans suppression de la source.
+
+**Commit :** cf. historique de `recette-v0` (cadrage documentaire, aucun push).
+
+**Reste à faire :** Phase 9 validée à implémenter, puis Phase 10 et Phase 11.
+
+## Phase 9 — Autocomplétion Photon (2026-11-28, branche `recette-v0`)
+
+**Objectif :** accélérer la saisie d'une adresse sans violer la politique Nominatim ni exposer Photon au navigateur.
+
+**Réalisé :** quatre décisions validées et consignées (GPS au Démarrer, import IndexedDB sans suppression, échec avec note, navigation Waze si choisi sinon OS). Nouveau `PhotonClient` avec cache fichier 24 h, clé normalisée + zone, verrou `photon` distinct et limite serveur à 5 résultats. Nouvelle action `autocomplete` protégée par `OriginGuard` et `RateLimiter` (30/min/IP), biais `lat`/`lon` du dépôt, User-Agent identifié et erreurs 400/503 explicites. Côté client, module `autocomplete.js` : 3 caractères, debounce 300 ms, `AbortController`, `listbox` avec flèches/Entrée/Échap, états « Recherche… », « Aucun résultat », « Service indisponible — saisie libre possible ». La sélection injecte directement les coordonnées dans la confirmation ; la saisie libre garde Nominatim. `api.js` accepte désormais un signal d'annulation. Service worker bumpé en `prime-v7`, avec le nouveau module précaché et toujours aucun `/api` en cache.
+
+**Fichiers créés ou modifiés :** `src/Services/PhotonClient.php`, `public/api/index.php`, `config/config.example.php`, `config/config.php` (local, non commité), `public/assets/js/autocomplete.js`, `public/assets/js/api.js`, `public/assets/js/screens/add.js`, `public/assets/css/components.css`, `public/sw.js`, `tests/AutocompleteTest.php`, `tests/PwaTest.php`, `docs/CAHIER_DES_CHARGES.md`, `docs/DECISIONS.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/PLAN.md`.
+
+**Tests :** `php tests/AutocompleteTest.php` : 15 assertions vertes (URL, biais, langue, limite, cache, zone, réponses vides et erreurs). `php tests/PwaTest.php` : 71 assertions vertes. Suite complète : 19 TSP, 18 IA, 32 reconnaissance, 15 autocomplétion, 71 PWA, 0 échec. `php -l` et `node --check` sans erreur. Appel réel au serveur de développement : 5 suggestions avec libellé court, code postal/ville et coordonnées, 200 OK. Détail dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** le premier essai `curl` avec corps échappé dans PowerShell envoyait un JSON invalide (400) ; le corps est passé par un fichier temporaire, sans modifier le code. Le test de normalisation attendait `+` alors que `http_build_query` en RFC 3986 encode les espaces en `%20` ; assertion corrigée.
+
+**Reste à faire :** Phase 10.0 (modèle `Tour` et persistance), puis écran terrain, actions et clôture.
+
+## Phase 10.0 — Modèle `Tour` et persistance (2026-11-28, branche `recette-v0`)
+
+**Objectif :** poser le contrat de données avant l'interface, pour que la reprise iOS et l'historique ne dépendent pas d'un compteur temps réel.
+
+**Réalisé :** module `live-tour.js` avec `Tour`, `Pos`, statuts `planned / in_progress / completed` et statuts d'arrêt `pending / en_route / arrived / done / failed`. Les transitions sont immuables et horodatées ; `failed` exige une note courte ; `serviceS` est déduit de `arrivedAt` → `doneAt` ; les totaux réel, sur place, conduite, écart vs OSRM, livrées et échecs sont recalculés à chaque lecture. Une tournée commencée est restaurée au lancement avec `restoreTour()` avec validation du contrat et plafond à 25 arrêts. Clé `localStorage` dédiée, distincte de la saisie en cours ; aucune coordonnée GPS n'est ajoutée aux préférences. L'invalidation de l'état efface aussi la tournée en cours quand dépôt ou arrêts changent. Service worker bumpé en `prime-v8`.
+
+**Fichiers créés ou modifiés :** `public/assets/js/live-tour.js`, `public/assets/js/storage.js`, `public/assets/js/state.js`, `public/assets/js/app.js`, `public/sw.js`, `tests/live-tour.test.mjs`, `tests/PwaTest.php`, `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`.
+
+**Tests :** `node --test tests/live-tour.test.mjs` : 8 tests verts (contrat, ISO, démarrage, transitions, note obligatoire, totaux, clôture, restauration, distance). `php tests/PwaTest.php` : 72 assertions vertes. `node --check` sans erreur. Aucun `setInterval` dans le modèle.
+
+**Reste à faire :** Phase 10.1 (écran « Tournée en cours ») et Phase 10.2 (actions terrain et navigation).
+
+## Phases 10.1 et 10.2 — Écran terrain et actions (2026-11-28, branche `recette-v0`)
+
+**Objectif :** exécuter la tournée d'une seule main, même après suspension par une application de navigation, sans suivi GPS continu.
+
+**Réalisé :** nouvel écran `#live-screen` avec panneau à trois crans, carte de la prochaine livraison, compteur « livrées / total », durée écoulée recalculée à chaque rendu et liste compacte des étapes. Boutons « Y aller », « Arrivé », « Terminé » et « Échec / Absent » avec annulation 5 s. Navigation par coordonnées vers Waze, Plans ou Google Maps, réglage mémorisé dans `localStorage` (`auto` = Plans sur iPhone, Google Maps ailleurs) ; `navLaunchedAt` est sauvegardé avant `window.location.assign`. Captures GPS ponctuelles au clic uniquement, non bloquantes en cas de refus, avec alerte douce au-delà de 300 m ; Wake Lock facultatif et repris au retour d'onglet. La permission GPS n'est plus demandée au chargement : `geo.js` ne contient aucun `watchPosition` et la capture est déclenchée par le premier « Démarrer » ou un geste explicite. Reprise automatique d'une tournée `in_progress` au lancement, sans redémarrage du chronomètre. Service worker bumpé en `prime-v9`.
+
+**Fichiers créés ou modifiés :** `public/assets/js/live-actions.js`, `public/assets/js/screens/live.js`, `public/assets/js/{app,geo,map,storage}.js`, `public/assets/js/screens/tour.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/PwaTest.php`, `README.md`, `docs/{PLAN,ETAT_PROJET,JOURNAL}.md`.
+
+**Tests :** `php tests/PwaTest.php` : 74 assertions vertes, dont la permission au Démarrer, l'absence de `watchPosition`, l'écran terrain et les trois URL de navigation. `node --test tests/live-tour.test.mjs` : 8/8 ; suites PHP 19 + 18 + 32 + 15 + 74 assertions, 0 échec ; `php -l` et `node --check` sans erreur.
+
+**Problèmes rencontrés et solutions :** le test de non-régression de la recette n°2 point 2 attendait encore le suivi continu ; il a été remplacé par une assertion sur l'absence de `watchPosition` et sur la demande au Démarrer, conformément à la décision validée.
+
+**Reste à faire :** Phase 10.3 (clôture et récapitulatif), puis Phase 11 (historique et calendrier).
+
+## Phase 10.3 — Clôture et récapitulatif (2026-11-28, branche `recette-v0`)
+
+**Objectif :** clôturer à tout moment, archiver la tournée et afficher un récapitulatif cohérent avec les horodatages, sans compteur temps réel.
+
+**Réalisé :** module `history-store.js` avec IndexedDB natif (création du magasin `tours`, index `startedAt`, `saveTour` / `listTours` / `getTour` / `deleteTour`, `navigator.storage.persist()` non bloquant). La clôture confirme si des arrêts restent `pending`, capture `endedAt` / `endPos`, valide le contrat via `restoreTour()` puis archive dans IndexedDB avant d'ouvrir le nouvel écran `#summary-screen`. Si l'archivage échoue (quota, navigation privée), le récapitulatif reste conservé dans `localStorage` et un bouton permet de réessayer ; la tournée n'est jamais perdue. Le récapitulatif affiche réel, sur place, conduite, livrées, échecs, estimation OSRM et écart signé, plus une chronologie horodatée avec les notes d'échec. Service worker bumpé en `prime-v10`.
+
+**Fichiers créés ou modifiés :** `public/assets/js/history-store.js`, `public/assets/js/screens/summary.js`, `public/assets/js/live-actions.js`, `public/assets/js/{app,map,state}.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/history.test.mjs`, `tests/PwaTest.php`, `README.md`, `docs/{PLAN,ETAT_PROJET,JOURNAL}.md`.
+
+**Tests :** `node --test tests/history.test.mjs` : 5 tests verts (export/import, jour local, grille du lundi au dimanche, libellé français, tri). `php tests/PwaTest.php` : 76 assertions vertes, dont l'archivage avant récapitulatif et les appels IndexedDB. Suites Node 13/13, suites PHP sans échec, `php -l` et `node --check` sans erreur.
+
+**Problèmes rencontrés et solutions :** deux assertions statiques étaient trop littérales (`indexedDB.open` alors que le code passe par `globalThis.indexedDB`, et `export function` pour une fonction `async`) ; elles ont été alignées sur le code réel, sans modifier le comportement. Le tri de l'historique utilise désormais `endedAt` pour départager deux tournées commencées le même jour.
+
+**Reste à faire :** Phase 11 (historique et calendrier), puis recette finale V1.
+
+## Phase 11 — Historique et calendrier (2026-11-28, branche `recette-v0`)
+
+**Objectif :** retrouver les tournées terminées sur le téléphone, sans serveur ni suivi GPS, avec un parcours lisible et des données exportables.
+
+**Réalisé :** nouvel écran `#history-screen` accessible depuis l'accueil et le récapitulatif. Le calendrier affiche six semaines commençant un lundi, un libellé de mois en français, des pastilles d'intensité (1, 2, 3+ tournées), la sélection d'un jour et la liste des tournées de ce jour. Le détail montre la carte ordonnée (dépôt et arrêts repris du modèle `Tour`, y compris après rechargement), la chronologie horodatée, les totaux réel / sur place / conduite / livrées / échecs / écart OSRM et une suppression définitive confirmée. L'export JSON télécharge ou copie une charge utile versionnée ; l'import valide le contrat et insère en une seule transaction sans rien supprimer. Une migration unique reprend la dernière tournée `completed` de `localStorage` vers IndexedDB avec un marqueur, sans effacer la clé source. `navigator.storage.persist()` est demandé une fois au lancement, sans blocage. Service worker bumpé en `prime-v11`.
+
+**Fichiers créés ou modifiés :** `public/assets/js/history-actions.js`, `public/assets/js/screens/history.js`, `public/assets/js/{history-store,app,map,state}.js`, `public/assets/js/screens/{home,summary}.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/history.test.mjs`, `tests/PwaTest.php`, `README.md`, `docs/{PLAN,ETAT_PROJET,JOURNAL,TESTS}.md`.
+
+**Tests :** `node --test tests/history.test.mjs` : 6 tests verts, dont la migration sans suppression de la clé source. `php tests/PwaTest.php` : 78 assertions vertes (calendrier, export/import, suppression confirmée, migration, modules précachés). Suites Node 14/14, suites PHP sans échec, `php -l` et `node --check` sans erreur.
+
+**Problèmes rencontrés et solutions :** deux assertions statiques devaient suivre l'évolution du code : la migration lit volontairement `localStorage` (le test vérifie désormais l'absence de `removeItem`) et le conteneur `.history-grid` n'avait pas de règle CSS dédiée. La carte ignorait `lon` sur les dépôts et arrêts archivés : les coordonnées sont maintenant normalisées, avec repli sur les arrêts de la tournée pour un écran non vide après rechargement.
+
+**Reste à faire :** recette finale V1 sur HTTPS (iPhone PWA et Android Chrome), Lighthouse 100/100/100 et 0 erreur console.
+
+## Recette finale V1 — navigateur et correctif de panneau (2026-11-28, branche `recette-v0`)
+
+**Objectif :** valider l'extension V1 sur une origine HTTPS, corriger les défauts visibles et figer la version.
+
+**Réalisé :** tunnel Cloudflare relancé, `allowed_origins` et `app.public_url` alignés sur la nouvelle URL, HTTPS confirmé (HTTP 200). Parcours complet dans le navigateur intégré : ouverture de l'historique, import d'un JSON de tournée, calendrier de novembre 2026, liste du 28, détail avec 3 marqueurs (dépôt + 2 arrêts), chronologie, totaux et note d'échec, suppression confirmée puis état vide. Lighthouse renvoie 100 en accessibilité, bonnes pratiques et SEO ; la console ne contient aucune erreur. Une trace de chargement ne montre qu'une tâche longue de 160 ms. Défaut trouvé et corrigé : le bouton « Historique des tournées » était masqué par le pied ancré du panneau à 25 % ; une marge basse de 48 px a été ajoutée à la zone défilante et le clic physique a été revérifié après correction. Service worker bumpé en `prime-v12`.
+
+**Fichiers modifiés :** `public/assets/css/screens.css`, `public/sw.js`, `tests/PwaTest.php`, `README.md`, `docs/{ETAT_PROJET,JOURNAL,PLAN,TESTS}.md`.
+
+**Tests :** suites PHP et Node inchangées et vertes (19 + 18 + 32 + 15 + 78 assertions PHP, 14 tests Node), `php -l` et `node --check` sans erreur.
+
+**Problèmes rencontrés et solutions :** le tunnel lancé avec un délai de 120 s a expiré pendant l'analyse ; il a été relancé avec une durée suffisante, puis arrêté après la recette. Le navigateur refusait les origines HTTP locales (HTTPS-first) : toute la vérification a donc été faite sur l'URL HTTPS du tunnel. Le score de performance Lighthouse n'est pas produit par l'outil de navigateur disponible ; seule une trace de chargement a été analysée.
+
+**Reste à faire :** validation physique sur iPhone (PWA installée) et Android Chrome avec une nouvelle URL de tunnel, puis signature de la recette client. Aucun push effectué, aucun remote configuré.
+
+## Recette n°3 — point 1 : sauvegarde GitHub (2026-11-28)
+
+**Objectif :** figer l'état validé sur téléphone avant les corrections.
+
+**Réalisé :** tag annoté `v1.0.0-rc1` sur `02a6b06` sans réécriture d'historique, remote `origin` ajouté vers le dépôt privé `HamdiSouissi/prime-logistics`, branches `master` et `recette-v0` ainsi que les tags `v0.1.1` et `v1.0.0-rc1` poussés. Vérification avant push : `config/config.php` ignoré, `storage/` ne contient que des `.gitkeep`, les exemples de configuration ont des clés vides, aucun secret détecté dans les fichiers suivis.
+
+**Tests :** `git status` propre, `git ls-remote` conforme.
+
+**Reste à faire :** points 2 à 9 de la recette n°3.
+
+## Recette n°3 — point 2 : panneau bas à deux crans 60/20 (2026-11-28)
+
+**Objectif :** position par défaut à 60 % de la hauteur visible, position réduite à 20 %, geste et poignée, clavier au-dessus, même comportement sur tous les écrans.
+
+**Cause du défaut précédent :** la demande « 50 % » avait été codée uniquement comme une valeur de décalage JavaScript (`medium: 0.4` dans un panneau haut de 90dvh) ; le CSS continuait à imposer `height: 90dvh` et `transform: translateY(40dvh)`. Le résultat visible dépendait donc de la hauteur du panneau, pas du pourcentage demandé, et le cran n'était jamais recalculé en hauteur réelle. La nouvelle implémentation supprime les trois crans et pilote directement `--sheet-height` / `--sheet-height-dvh`.
+
+**Réalisé :** deux crans seulement (`full` 60 %, `reduced` 20 %), 60 % au lancement, bascule par poignée, suivi du doigt en `translateY`, aimantation ressort 300 ms, geste rapide vers le haut pour passer à 60 %, geste vers le bas pour réduire, contenu qui défile à l'intérieur et panneau qui descend seulement quand la liste est en haut, calage au-dessus du clavier via `visualViewport` puis retour au cran précédent. La carte recalcule ses marges via `onSheetPositionChange`. Le service worker passe en `prime-v13`.
+
+**Fichiers modifiés :** `public/assets/js/ui/sheet.js`, `public/assets/css/screens.css`, `public/sw.js`, `tests/PwaTest.php`, `README.md`, `docs/ETAT_PROJET.md`.
+
+**Tests :** 78 assertions PHP vertes, `node --check` sans erreur. Vérification navigateur HTTPS à 320 px de large : hauteur initiale 60 % (407/678 px), réduction à 20 % (136/678 px), retour à 60 %, pied ancré à l'intérieur de la zone visible, 0 erreur console.
+
+**Reste à faire :** points 3 à 9 de la recette n°3.
+
+## Recette n°3 — point 3 : liste complète et statuts du mode tournée (2026-11-28)
+
+**Objectif :** afficher départ, tous les arrêts et retour dans l'ordre, avec un cercle d'état et les heures locales.
+
+**Réalisé :** l'écran « Tournée en cours » ne masque plus les points traités. La liste complète contient le dépôt au départ, les arrêts numérotés et le dépôt au retour. Chaque ligne porte un marqueur : bleu pulsant pour le point en cours avec fond `#EFF4FF`, vert avec coche et adresse barrée pour « Livré à hh:mm », rouge avec croix, adresse barrée, heure et note pour l'échec, orange numéroté pour les points à venir. Le point suivant est mis en avant et la liste défile en douceur pour le garder visible. Les boutons d'action sont intégrés à la ligne active. Les durées restent dérivées des horodatages, sans compteur temps réel.
+
+**Fichiers modifiés :** `public/assets/js/screens/live.js`, `public/assets/css/screens.css`, `tests/PwaTest.php`.
+
+**Tests :** 78 assertions PHP vertes, 14 tests Node verts, `node --check` sans erreur, rechargement HTTPS sans erreur console.
+
+**Reste à faire :** points 4 à 9 de la recette n°3.
+
+## Recette n°3 — point 4 : enchaînement des boutons terrain (2026-11-28)
+
+**Objectif :** rendre les actions cohérentes avec l'état d'arrivée et préserver une annulation exacte.
+
+**Réalisé :** avant « Arrivé », « Y aller » et « Arrivé » sont actifs, tandis que « Terminé » et « Échec / Absent » restent visibles, grisés, `aria-disabled="true"` avec l'aide « Disponible après Arrivé ». Après arrivée, « Terminé » devient vert et « Échec / Absent » rouge avec une animation courte d'activation, « Arrivé » affiche « Arrivé à hh:mm » et « Y aller » se grippe. Les boutons désactivés ne déclenchent aucune action. L'annulation du toast restaure toujours l'objet `liveTour` exact d'avant l'action, donc les statuts et les boutons reviennent à leur état précédent.
+
+**Fichiers modifiés :** `public/assets/js/screens/live.js`, `tests/PwaTest.php`.
+
+**Tests :** 78 assertions PHP vertes, `node --check` sans erreur.
+
+**Reste à faire :** points 5 à 9 de la recette n°3.
+
+## Recette n°3 — point 5 : feuille de choix de navigation (2026-11-28)
+
+**Objectif :** au premier « Y aller », proposer Waze, Plans et Google Maps dans une feuille Épure, puis mémoriser le choix.
+
+**Réalisé :** la feuille « Ouvrir l’itinéraire avec » affiche trois lignes de 64 px avec pastille d'initiale aux couleurs des marques, nom et description demandée, sélection entourée avec coche et case « Mémoriser mon choix » cochée par défaut. Plans n'apparaît que sur iPhone/iPad. Le bouton « Y aller » ouvre directement l'application retenue ; les appuis suivants utilisent le choix mémorisé et un lien « Changer d’application » sous le bouton rouvre la feuille. Le réglage reste accessible depuis « Navigation ». Aucun logo tiers n'a été introduit : les pastilles d'initiale servent de solution de repli conforme à la demande.
+
+**Fichiers modifiés :** `public/assets/js/live-actions.js`, `public/assets/js/screens/live.js`, `public/assets/css/phase7bis.css`, `tests/PwaTest.php`.
+
+**Tests :** 78 assertions PHP vertes, `node --check` sans erreur, rechargement HTTPS sans erreur console.
+
+**Reste à faire :** points 6 à 9 de la recette n°3.
+
+## Recette n°3 — point 6 : couleurs de la carte selon la progression (2026-11-28)
+
+**Objectif :** faire correspondre marqueurs et tracés aux statuts de la liste, y compris après rechargement et hors ligne.
+
+**Réalisé :** les marqueurs reprennent les couleurs de la liste : vert + coche, rouge + croix, bleu agrandi avec pulsation, orange numéroté, dépôt noir. Le tracé est découpé par tronçon : vert fin et translucide pour le parcouru, bleu épais pour le tronçon en cours, orange pour le restant, retour au dépôt inclus. La couleur des segments a une transition de 300 ms et la carte effectue un `panTo` animé vers le point actif. Chaque `plan.legs[].geometry` est enregistrée à la planification et conservée dans le modèle `Tour`, donc les couleurs survivent à la reprise et au mode hors ligne. Le service worker passe en `prime-v14`.
+
+**Fichiers modifiés :** `src/Services/OptimizationService.php`, `public/assets/js/map.js`, `public/assets/css/components.css`, `public/sw.js`, `tests/{PwaTest,TspSolverTest}.php`, `docs/DECISIONS.md`, `README.md`, `docs/ETAT_PROJET.md`.
+
+**Tests :** 78 assertions PHP et 19 assertions TspSolver vertes, `node --check` et `php -l` sans erreur. ADR-018 documente le choix de géométrie sans appel OSRM supplémentaire (deux appels conservés).
+
+**Reste à faire :** points 7 à 9 de la recette n°3.
+
+## Recette n°3 — point 7 : preuves de recette terrain (2026-11-28, branche `recette-v0`)
+
+**Objectif :** parcourir une tournée de quatre adresses dans Chrome en vue mobile avec position simulée, horodater chaque action et produire les captures demandées, du démarrage au récapitulatif et à l'historique.
+
+**Réalisé :** dix-neuf événements horodatés et quatorze captures sont archivés dans `docs/preuves/recette3-point7/`. Le parcours couvre le démarrage au dépôt, la feuille de navigation, l'ouverture de Google Maps, l'arrivée et la livraison du premier arrêt, l'annulation depuis le toast puis la reprise, l'échec avec note « Client absent sur place », le rechargement sans cache en pleine tournée, le refus de position (action conservée sans coordonnée), la clôture, le récapitulatif 10:37 → 10:40 et le détail dans le calendrier du 28 novembre. La timeline conserve les couleurs vert, rouge, orange et bleu pulsé demandées.
+
+**Anomalie corrigée :** le premier « Y aller » court-circuitait la feuille de choix du point 5 via `chooserShown: true`. L'appel dans `public/assets/js/screens/live.js` est simplifié et une assertion anti-régression est ajoutée à `tests/PwaTest.php`.
+
+**Fichiers modifiés :** `public/assets/js/screens/live.js`, `tests/PwaTest.php`, `docs/TESTS.md`, `docs/ETAT_PROJET.md`, `docs/preuves/recette3-point7/*`.
+
+**Tests :** 78 assertions PHP et 19 assertions TSP vertes, `node --check`, `php -l`, `git diff --check` sans erreur ; parcours réel conduit sans erreur console.
+
+**Reste à faire :** points 8 et 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.
+
+## Recette n°3 — point 2 : preuves du panneau 60/20 à trois largeurs (2026-11-28, branche `recette-v0`)
+
+**Objectif :** confirmer sur téléphone le remplacement du faux cran 50 % par deux hauteurs réelles 60 % / 20 %, sur accueil, ajout d'adresses, tournée planifiée, tournée en cours et historique, avec capture du clavier.
+
+**Réalisé :** 33 captures JPEG archivées dans `docs/preuves/recette3-point2/` : 360 / 393 / 430 px, cinq écrans en deux crans plus une capture clavier par largeur. La hauteur du panneau passe bien de 468 px (60 % de 780 px) à 156 px (20 %) dans les écrans à feuille basse ; l'écran d'ajout est une feuille modale sans poignée et conserve l'état sous-jacent du panneau d'accueil. Le relevé DOM confirme `scrollHeight = innerHeight` dans les 33 cas (780 px, ou 500 px avec le clavier simulé) et `scrollWidth = largeur émulée`.
+
+**Cause du défaut initial rappelée :** le « 50 % » n'était qu'un décalage JavaScript (`medium: 0.4`) appliqué à une feuille CSS figée à `90dvh` et translateY(40dvh) ; la hauteur visible n'était jamais recalculée. Le contrôleur pilote désormais directement `--sheet-height` / `--sheet-height-dvh`.
+
+**Fichiers modifiés :** `docs/TESTS.md`, `docs/ETAT_PROJET.md`, `docs/preuves/recette3-point2/*`.
+
+**Tests :** relevé navigateur HTTPS en vue mobile, DPR 2, 33 captures ; aucune erreur console, aucun défilement vertical ou horizontal de la page.
+
+**Reste à faire :** points 8 et 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.
+
+## Recette n°3 — point 8 : Lighthouse Mobile Performance (2026-11-28, branche `recette-v0`)
+
+**Objectif :** mesurer Performance en mode Mobile et, si le score est inférieur à 90, identifier trois causes et appliquer le correctif simple.
+
+**Réalisé :** score 86/100 avant correction (LCP 3,73 s, TBT 70 ms, CLS 0, Speed Index 4,5 s), 87/100 après (LCP 3,66 s, TBT 40 ms, CLS 0, Speed Index 4,3 s). Les trois causes relevées sont la tuile de carte `@2x` découverte tardivement, les sept feuilles CSS bloquantes et l'absence d'en-tête de cache sur le serveur PHP du tunnel. Le relevé est archivé dans `docs/preuves/recette3-point8/lighthouse-mobile.md`.
+
+**Correctif appliqué :** préconnexion aux hôtes de tuiles dans `public/index.php`, calculée depuis la configuration sans exposer la clé. Le score reste sous 90 : les deux autres causes sont structurelles ou propres au serveur de recette, et sont documentées plutôt que appliquées pendant la validation.
+
+**Tests :** `php -l public/index.php` OK, 78 assertions PHP vertes, `git diff --check` sans erreur de contenu.
+
+**Reste à faire :** point 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.
+
+## Recette n°3 — point 9 : service worker prime-v15 (2026-11-28, branche `recette-v0`)
+
+**Objectif :** renouveler le précache après la modification de la coquille faite au point 8 et garder la documentation et les tests synchronisés.
+
+**Réalisé :** `public/sw.js` passe en `prime-v15` (constante `VERSION` et commentaire), `tests/PwaTest.php` vérifie la nouvelle version dans ses deux assertions dédiées, `README.md` annonce `prime-v15` dans la commande de test et la description du précache, `docs/ETAT_PROJET.md` est aligné. L'historique du journal conserve la mention `prime-v14` au point 6 car c'était la version en vigueur à ce moment-là.
+
+**Tests :** 78 assertions PHP vertes, `node --check public/sw.js` OK, `git diff --check` sans erreur de contenu.
+
+**Reste à faire :** validation physique par le client avant fusion de `recette-v0` dans `master` et création du tag `v1.0.0`.
+
+## Recette n°3 — compte rendu final (2026-11-28, branche `recette-v0`)
+
+**Objectif :** livrer les neuf points de la recette, pousser les commits et tags, puis s'arrêter avant toute fusion ou tag définitif.
+
+**Réalisé :** points 1 à 9 terminés. Le tableau détaillé (état, commit ou tag, preuve) est archivé dans `docs/TESTS.md`, section « Recette n°3 — compte rendu final des points 1 à 9 ». Les preuves matérielles sont rangées dans `docs/preuves/recette3-point2/` (33 captures), `docs/preuves/recette3-point7/` (14 captures et trace) et `docs/preuves/recette3-point8/` (relevé Lighthouse). Les commits locaux sont poussés sur `origin` après ce compte rendu.
+
+**Tests :** 78 assertions PHP vertes, `node --check public/sw.js` OK, `git diff --check` sans erreur de contenu.
+
+**Reste à faire :** uniquement au client — validation physique sur iPhone et Android Chrome, puis fusion de `recette-v0` dans `master` et création du tag `v1.0.0`. Aucune action supplémentaire côté développement.

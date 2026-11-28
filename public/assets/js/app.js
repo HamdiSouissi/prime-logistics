@@ -1,33 +1,50 @@
 import { clear, el, icon } from './ui/dom.js';
-import { initMap, renderMap, fitCurrentBounds } from './map.js';
+import {
+  initMap, renderMap, fitCurrentBounds, setUserLocation, centerOnUser, refreshMapInsets,
+} from './map.js';
 import {
   SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
 } from './state.js';
-import { loadLocalState, saveLocalState } from './storage.js';
+import { loadLocalState, saveLocalState, loadLiveTour, saveLiveTour } from './storage.js';
+import { recomputeTotals, restoreTour } from './live-tour.js';
 import { renderHome } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
+import { renderLive } from './screens/live.js';
+import { renderSummary } from './screens/summary.js';
+import { renderHistory } from './screens/history.js';
+import { leaveSummary } from './live-actions.js';
+import { closeHistoryDetail, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
-import { markLoaderTask, startLoader } from './loader.js';
+import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { openRefreshSheet } from './refresh.js';
 import { openShareSheet } from './share.js';
 import { initInstall, openGuideFromQr } from './install.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
+import { initKeyboardViewport } from './ui/keyboard.js';
+import { onSheetPositionChange } from './ui/sheet.js';
+import { initGeolocation } from './geo.js';
 
 const roots = {
   header: document.getElementById('app-header'),
   home: document.getElementById('home-screen'),
   add: document.getElementById('add-screen'),
   tour: document.getElementById('tour-screen'),
+  live: document.getElementById('live-screen'),
+  summary: document.getElementById('summary-screen'),
+  history: document.getElementById('history-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
 };
 
 const dataset = document.body.dataset;
+let lastRecenterAt = 0;
 
 startLoader();
 installButtonFeedback();
+initKeyboardViewport();
+onSheetPositionChange(() => refreshMapInsets());
 
 initMap({
   tilesUrl: dataset.tilesUrl,
@@ -38,12 +55,18 @@ markLoaderTask('map');
 function renderHeader(state) {
   clear(roots.header);
 
-  if (state.screen === SCREENS.TOUR) {
+  if ([SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY].includes(state.screen)) {
     roots.header.append(el('button', {
       type: 'button',
       className: 'icon-button',
       attrs: { 'aria-label': 'Retour à l’accueil' },
-      on: { click: () => setState({ screen: SCREENS.HOME, highlightedStopId: null }) },
+      on: {
+        click: () => {
+          if (state.screen === SCREENS.SUMMARY) leaveSummary();
+          else if (state.screen === SCREENS.HISTORY && state.historyDetail) closeHistoryDetail();
+          else setState({ screen: SCREENS.HOME, highlightedStopId: null });
+        },
+      },
     }, [icon('back', 20)]));
   } else {
     roots.header.append(el('div', { className: 'logo-pill' }, [
@@ -57,7 +80,14 @@ function renderHeader(state) {
       }),
     ]));
 
-    if (state.tour) {
+    if (state.liveTour?.status === 'in_progress') {
+      roots.header.append(el('button', {
+        type: 'button',
+        className: 'icon-button',
+        attrs: { 'aria-label': 'Reprendre la tournée' },
+        on: { click: () => setState({ screen: SCREENS.LIVE, highlightedStopId: null }) },
+      }, [icon('route', 20)]));
+    } else if (state.tour) {
       roots.header.append(el('button', {
         type: 'button',
         className: 'icon-button',
@@ -69,7 +99,7 @@ function renderHeader(state) {
 
   const actions = el('div', { className: 'header-actions' });
 
-  if (state.screen !== SCREENS.TOUR) {
+  if (![SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY].includes(state.screen)) {
     actions.append(el('button', {
       type: 'button',
       className: 'icon-button',
@@ -102,7 +132,19 @@ function renderHeader(state) {
     on: {
       click: (event) => {
         playIconFeedback(event.currentTarget, 'icon-button--recentering', 420);
-        fitCurrentBounds();
+        const current = getState();
+        const hasAddresses = Boolean(current.depot || current.stops.length > 0);
+        const now = Date.now();
+
+        // Second appui rapide : on cadre le dépôt et les arrêts au lieu de la position.
+        if (hasAddresses && now - lastRecenterAt < 1500) {
+          fitCurrentBounds();
+          lastRecenterAt = 0;
+          return;
+        }
+
+        lastRecenterAt = centerOnUser() ? now : 0;
+        if (lastRecenterAt === 0) fitCurrentBounds();
       },
     },
   }, [icon('recenter', 20)]));
@@ -150,6 +192,9 @@ function render() {
   roots.home.hidden = state.screen !== SCREENS.HOME;
   roots.add.hidden = state.screen !== SCREENS.ADD;
   roots.tour.hidden = state.screen !== SCREENS.TOUR;
+  roots.live.hidden = state.screen !== SCREENS.LIVE;
+  roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
+  roots.history.hidden = state.screen !== SCREENS.HISTORY;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -168,6 +213,9 @@ function render() {
   if (state.screen === SCREENS.HOME) renderHome(roots.home, state);
   if (state.screen === SCREENS.ADD) renderAdd(roots.add, state);
   if (state.screen === SCREENS.TOUR) renderTour(roots.tour, state);
+  if (state.screen === SCREENS.LIVE) renderLive(roots.live, state);
+  if (state.screen === SCREENS.SUMMARY) renderSummary(roots.summary, state);
+  if (state.screen === SCREENS.HISTORY) renderHistory(roots.history, state);
 
   renderMap(state);
 }
@@ -177,21 +225,47 @@ const environment = dataset.env === 'prod' ? 'prod' : 'dev';
 subscribe(() => {
   const state = getState();
   saveLocalState(environment, state.depot, state.stops, state.tour);
+  saveLiveTour(environment, state.liveTour);
   render();
 });
 
 window.addEventListener('online', () => setState({ offline: false }));
 window.addEventListener('offline', () => setState({ offline: true }));
 
+// Aucun compteur : les durées affichées sont recalculées au retour dans l'application.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  const state = getState();
+  if (state.liveTour?.status === 'in_progress') {
+    setState({ liveTour: recomputeTotals(state.liveTour) });
+  }
+});
+
 function boot(stored) {
-  const initial = { offline: !navigator.onLine, tour: stored.tour ?? null };
+  const liveTour = restoreTour(loadLiveTour(environment));
+  const initial = {
+    offline: !navigator.onLine,
+    tour: stored.tour ?? liveTour?.plan ?? null,
+    liveTour,
+  };
+  const resume = liveTour?.status === 'in_progress'
+    ? { screen: SCREENS.LIVE, highlightedStopId: null }
+    : liveTour?.status === 'completed'
+      ? {
+        screen: SCREENS.SUMMARY,
+        summaryTour: liveTour,
+        summaryArchived: false,
+        highlightedStopId: null,
+      }
+      : {};
+
   if (stored.depot || stored.stops.length > 0) {
-    setState({ ...initial, depot: stored.depot, stops: stored.stops });
-  } else if (environment === 'dev') {
+    setState({ ...initial, ...resume, depot: stored.depot, stops: stored.stops });
+  } else if (environment === 'dev' && !liveTour) {
     setState(initial);
     applyDemoScenario('default');
   } else {
-    setState(initial);
+    setState({ ...initial, ...resume });
   }
   markLoaderTask('state');
 }
@@ -205,6 +279,16 @@ const ready = environment === 'dev'
   : Promise.resolve(boot(loadLocalState(environment)));
 
 ready.then(() => {
+  prepareHistory();
   consumeReloadNotice();
   openGuideFromQr();
+
+  onLoaderDone(() => {
+    let centered = false;
+    initGeolocation(environment, (position) => {
+      setUserLocation(position);
+      // Un seul recentrage : les mises à jour suivantes ne déplacent pas la carte sous le doigt.
+      if (!centered) centered = centerOnUser();
+    });
+  });
 });

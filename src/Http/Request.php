@@ -37,9 +37,21 @@ final class Request
         return is_string($value) ? $value : null;
     }
 
+    /**
+     * IP du client. Derrière le proxy local (tunnel Cloudflare), toutes les requêtes
+     * arrivent de 127.0.0.1 : on utilise alors CF-Connecting-IP, jamais ailleurs.
+     */
     public function ip(): string
     {
-        return (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+        $remote = trim((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+        if ($remote !== '127.0.0.1' && $remote !== '::1') {
+            return $remote;
+        }
+
+        $forwarded = $this->header('CF-Connecting-IP');
+        $forwarded = is_string($forwarded) ? trim($forwarded) : '';
+
+        return filter_var($forwarded, FILTER_VALIDATE_IP) !== false ? $forwarded : $remote;
     }
 
     /** Décode le corps JSON ; un corps invalide est traité comme vide puis validé en aval. */

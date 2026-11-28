@@ -14,7 +14,8 @@ final class Response
         header('X-Content-Type-Options: nosniff');
         header('X-Frame-Options: DENY');
         header('Referrer-Policy: same-origin');
-        header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+        // La géolocalisation reste limitée à cette origine : aucun tiers ne peut la demander.
+        header('Permissions-Policy: camera=(), microphone=(), geolocation=(self)');
         header_remove('X-Powered-By');
 
         // Le service worker et les modules ES sont servis depuis la même origine.

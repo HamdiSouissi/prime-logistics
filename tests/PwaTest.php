@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v4', str_contains($sw, "const VERSION = 'prime-v4'"));
+$check('version prime-v15', str_contains($sw, "const VERSION = 'prime-v15'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -240,6 +240,353 @@ $check(
         && str_contains($mapJs, 'prefers-reduced-motion: reduce')
 );
 
+// 2 quinquies. Autocomplétion : debounce, annulation et liste imbriquée dans le champ.
+$autocompleteJs = (string) file_get_contents($root . '/public/assets/js/autocomplete.js');
+$check(
+    'autocomplétion sans redessin ni géocodage à la frappe',
+    str_contains($addJs, 'createAutocomplete(')
+        && str_contains($addJs, 'getGeocodeBias')
+        && str_contains($autocompleteJs, 'const DEBOUNCE_MS = 300')
+        && str_contains($autocompleteJs, 'const MIN_LENGTH = 3')
+        && str_contains($autocompleteJs, 'new AbortController()')
+        && str_contains($autocompleteJs, "role: 'listbox'")
+        && str_contains($autocompleteJs, 'aria-activedescendant')
+        && str_contains($componentsCss, '.autocomplete__option.is-active')
+);
+
+// 2 sexies. Modèle Tour : horodatages, reprise et aucune donnée GPS persistée ailleurs.
+$liveTourJs = (string) file_get_contents($root . '/public/assets/js/live-tour.js');
+$storageJsForTour = (string) file_get_contents($root . '/public/assets/js/storage.js');
+$stateJsForTour = (string) file_get_contents($root . '/public/assets/js/state.js');
+$appJsForTour = (string) file_get_contents($root . '/public/assets/js/app.js');
+$check(
+    'modèle Tour persistant et recalculé depuis les horodatages',
+    str_contains($liveTourJs, "status: 'planned'")
+        && str_contains($liveTourJs, "status: 'in_progress'")
+        && str_contains($liveTourJs, "status: 'completed'")
+        && str_contains($liveTourJs, 'export function recomputeTotals')
+        && !str_contains($liveTourJs, 'setInterval')
+        && str_contains($storageJsForTour, 'live-tour:')
+        && str_contains($stateJsForTour, 'LIVE')
+        && str_contains($appJsForTour, 'restoreTour(loadLiveTour')
+);
+
+// 2 septies. Écran terrain, navigation par coordonnées et service worker aligné.
+$liveScreenJs = (string) file_get_contents($root . '/public/assets/js/screens/live.js');
+$liveActionsJs = (string) file_get_contents($root . '/public/assets/js/live-actions.js');
+$mapJs = (string) file_get_contents($root . '/public/assets/js/map.js');
+$check(
+    'écran tournée en cours avec actions au pouce',
+    str_contains($html, 'id="live-screen"')
+        && str_contains($liveScreenJs, "'Y aller'")
+        && str_contains($liveScreenJs, "'Arrivé'")
+        && str_contains($liveScreenJs, 'stop.label')
+        && str_contains($liveScreenJs, "actionButton('Terminé'")
+        && str_contains($liveScreenJs, "actionButton('Échec / Absent'")
+        && str_contains($liveScreenJs, "'aria-disabled': 'true'")
+        && str_contains($liveScreenJs, "Disponible après Arrivé")
+        && str_contains($liveScreenJs, "Disponible avant Arrivé")
+        && str_contains($liveScreenJs, 'Arrivé à ${clock(stop.arrivedAt)}')
+        && str_contains($liveScreenJs, 'Changer d’application')
+        && str_contains($liveScreenJs, 'launchNavigation(stop.id)')
+        && !str_contains($liveScreenJs, 'chooserShown: true')
+        && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
+        && !str_contains($liveScreenJs, 'setInterval')
+);
+$check(
+    'navigation par coordonnées avec choix mémorisé',
+    str_contains($liveActionsJs, 'https://waze.com/ul?ll=')
+        && str_contains($liveActionsJs, 'https://maps.apple.com/?daddr=')
+        && str_contains($liveActionsJs, 'https://www.google.com/maps/dir/?api=1&destination=')
+        && str_contains($storageJsForTour, 'export function saveNavProvider')
+        && str_contains($liveActionsJs, 'window.location.assign')
+        && str_contains($liveActionsJs, "title: 'Ouvrir l’itinéraire avec'")
+        && str_contains($liveActionsJs, 'Trafic en temps réel et alertes')
+        && str_contains($liveActionsJs, 'Intégré à l’iPhone')
+        && str_contains($liveActionsJs, 'Itinéraires Google')
+        && str_contains($liveActionsJs, 'Mémoriser mon choix')
+        && str_contains($phaseCss, '.nav-provider')
+        && str_contains($mapJs, 'drawSegments(activePlan, orderedStops)')
+        && str_contains($mapJs, "'#12805C'")
+        && str_contains($mapJs, "'#2563EB'")
+        && str_contains($mapJs, "'#FF4F00'")
+);
+
+// 2 octies. Clôture, récapitulatif et persistance IndexedDB de l'historique.
+$summaryJs = (string) file_get_contents($root . '/public/assets/js/screens/summary.js');
+$historyStoreJs = (string) file_get_contents($root . '/public/assets/js/history-store.js');
+$check(
+    'clôture archivée puis récapitulatif horodaté',
+    str_contains($html, 'id="summary-screen"')
+        && str_contains($stateJsForTour, 'SUMMARY')
+        && str_contains($summaryJs, "'Réel'")
+        && str_contains($summaryJs, "'Sur place'")
+        && str_contains($summaryJs, "'Conduite'")
+        && str_contains($summaryJs, 'Estimation OSRM')
+        && str_contains($summaryJs, 'Chronologie')
+        && str_contains($liveActionsJs, 'await saveTour(restoreTour(completed))')
+        && str_contains($liveActionsJs, 'screen: SCREENS.SUMMARY')
+        && str_contains($liveActionsJs, 'async function retrySummaryArchive')
+        && !str_contains($summaryJs, 'setInterval')
+);
+$check(
+    'historique IndexedDB natif et non bloquant',
+    str_contains($historyStoreJs, 'globalThis.indexedDB')
+        && str_contains($historyStoreJs, 'factory.open')
+        && str_contains($historyStoreJs, 'createObjectStore')
+        && str_contains($historyStoreJs, 'storage?.persist')
+        && str_contains($historyStoreJs, 'store.put')
+        && str_contains($historyStoreJs, 'store.delete')
+        && str_contains($historyStoreJs, 'getAll')
+        && str_contains($historyStoreJs, 'export function parseImportPayload')
+        && str_contains($historyStoreJs, 'loadLiveTour')
+        && !str_contains($historyStoreJs, 'localStorage.removeItem')
+);
+
+// 2 nondies. Historique et calendrier : écran français, export/import et migration.
+$historyScreenJs = (string) file_get_contents($root . '/public/assets/js/screens/history.js');
+$historyActionsJs = (string) file_get_contents($root . '/public/assets/js/history-actions.js');
+$check(
+    'calendrier lundi au dimanche avec pastilles et détail',
+    str_contains($html, 'id="history-screen"')
+        && str_contains($historyScreenJs, "const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']")
+        && str_contains($historyScreenJs, 'history-day--high')
+        && str_contains($historyScreenJs, 'monthGrid(')
+        && str_contains($historyScreenJs, 'Chronologie')
+        && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.history-grid')
+        && !str_contains($historyScreenJs, 'setInterval')
+);
+$check(
+    'export import suppression confirmée et migration sans suppression',
+    str_contains($historyActionsJs, 'confirmDialog')
+        && str_contains($historyActionsJs, 'toExportPayload')
+        && str_contains($historyActionsJs, 'parseImportPayload')
+        && str_contains($historyActionsJs, 'saveTours')
+        && str_contains($historyActionsJs, 'prepareHistory')
+        && str_contains($historyStoreJs, 'history-import:')
+        && str_contains($historyStoreJs, 'export async function migrateLegacyTour')
+        && str_contains($historyStoreJs, 'export async function saveTours')
+        && str_contains($historyStoreJs, 'requestPersistentStorage')
+);
+
+// 2 quarter. Hauteur dynamique, clavier mobile et aucun défilement de la page.
+$baseCss = (string) file_get_contents($root . '/public/assets/css/base.css');
+$screensCss = (string) file_get_contents($root . '/public/assets/css/screens.css');
+$keyboardJs = (string) file_get_contents($root . '/public/assets/js/ui/keyboard.js');
+$check(
+    'viewport mobile sans blocage du zoom',
+    str_contains($html, 'interactive-widget=resizes-content')
+        && !str_contains($html, 'user-scalable=no')
+        && !str_contains($html, 'maximum-scale=1')
+);
+$check(
+    'page et carte sans défilement ni effet élastique',
+    preg_match('/html,\s*body\s*\{[^}]*height:\s*100%[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
+        && str_contains($baseCss, 'height: 100dvh')
+        && str_contains($screensCss, 'height: 100dvh')
+);
+$dynamicHeights = $baseCss . $componentsCss . $screensCss . $phaseCss;
+$check(
+    'toutes les hauteurs de panneaux ont un repli 100vh',
+    str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
+        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 88px)')
+        && str_contains($dynamicHeights, 'height: var(--sheet-height, 60vh)')
+        && str_contains($dynamicHeights, 'height: var(--sheet-height-dvh, var(--sheet-height, 60dvh))')
+        && str_contains($dynamicHeights, 'height: calc(100vh - var(--safe-top) - 56px)')
+        && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
+        && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
+        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 48px)')
+);
+$check(
+    'aucun zoom iOS au focus des champs',
+    preg_match('/input,\s*textarea,\s*select\s*\{[^}]*font-size:\s*16px[^}]*font-size:\s*max\(16px/s', $baseCss) === 1
+        && str_contains($componentsCss, 'font-size: max(16px, var(--text-body))')
+);
+$check(
+    'champ actif maintenu visible dans le panneau seulement',
+    str_contains($keyboardJs, 'scrollFieldIntoPanel')
+        && str_contains($keyboardJs, "addEventListener('focusin'")
+        && str_contains($keyboardJs, 'window.visualViewport?.addEventListener(\'resize\'')
+        && str_contains($keyboardJs, 'SCROLL_CONTAINERS')
+        && !str_contains($keyboardJs, 'document.scrollingElement')
+        && str_contains($appJs, "from './ui/keyboard.js'")
+        && str_contains($appJs, 'initKeyboardViewport()')
+);
+
+// 2 sexies. Panneau bas à deux crans 60/20, glissement au doigt et carte recadrée.
+$sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
+$tourJs = (string) file_get_contents($root . '/public/assets/js/screens/tour.js');
+$stateJs = (string) file_get_contents($root . '/public/assets/js/state.js');
+$check(
+    'panneau à deux crans 60/20 avec 60 par défaut et repli vh',
+    str_contains($sheetJs, "POSITIONS = ['reduced', 'full']")
+        && str_contains($sheetJs, 'reduced: 0.2, full: 0.6')
+        && str_contains($sheetJs, "DEFAULT_POSITION = 'full'")
+        && str_contains($screensCss, 'height: var(--sheet-height, 60vh)')
+        && str_contains($screensCss, 'height: var(--sheet-height-dvh, var(--sheet-height, 60dvh))')
+);
+$check(
+    'glissement au doigt sans changement de hauteur',
+    str_contains($sheetJs, "addEventListener('pointerdown'")
+        && str_contains($sheetJs, "addEventListener('pointermove'")
+        && str_contains($sheetJs, 'setPointerCapture(event.pointerId)')
+        && str_contains($sheetJs, "entry.sheet.style.setProperty('--sheet-height-dvh'")
+        && !str_contains($sheetJs, 'style.height')
+        && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset-dvh')
+);
+$check(
+    'aimantation au plus proche et geste rapide',
+    str_contains($sheetJs, 'FLICK_SPEED')
+        && str_contains($sheetJs, 'velocityOf(drag.samples)')
+        && str_contains($sheetJs, 'dragTarget(entry, drag, delta)')
+);
+$check(
+    'liste en haut seulement : le panneau descend, sinon la liste défile',
+    str_contains($sheetJs, 'drag.startScrollTop > 0')
+        && str_contains($sheetJs, 'rawDelta < 0')
+        && str_contains($componentsCss, 'overscroll-behavior: contain')
+);
+$check(
+    'bouton principal ancré au bas visible dans tous les crans',
+    str_contains($screensCss, '.home-sheet .sheet-footer')
+        && str_contains($screensCss, 'position: absolute')
+        && str_contains($screensCss, 'translateY(calc(-1 * var(--sheet-hidden-offset')
+        && str_contains($screensCss, 'padding-bottom: calc(var(--space-6) * 2)')
+        && str_contains($homeJs, 'sheet-footer')
+        && str_contains($tourJs, 'sheet-footer')
+);
+$check(
+    'poignée bouton accessible avec flèches et état full',
+    str_contains($sheetJs, "'aria-label': 'Agrandir ou réduire le panneau'")
+        && str_contains($sheetJs, "'aria-expanded': 'false'")
+        && str_contains($sheetJs, "event.key === 'ArrowUp'")
+        && str_contains($sheetJs, "event.key === 'ArrowDown'")
+        && str_contains($sheetJs, "String(position === 'full')")
+);
+$check(
+    'clavier cale le panneau au-dessus puis restaure le cran précédent',
+    str_contains($sheetJs, 'baselineViewport')
+        && str_contains($sheetJs, 'keyboardOpen')
+        && str_contains($sheetJs, 'visualViewport.offsetTop')
+        && str_contains($sheetJs, 'entry.previous')
+);
+$check(
+    'mouvement réduit sans ressort',
+    str_contains($sheetJs, "matchMedia('(prefers-reduced-motion: reduce)')")
+        && preg_match('/\.home-sheet,\s*\.tour-sheet \{\s*transition: none !important;/', $phaseCss) === 1
+        && !str_contains($phaseCss, 'sheet-spring')
+);
+$check(
+    'carte cadrée sur la zone visible au-dessus du panneau',
+    str_contains($mapJs, 'Math.min(mapRect.bottom, sheetRect.bottom)')
+        && str_contains($mapJs, 'shiftY')
+        && str_contains($mapJs, 'export function refreshMapInsets')
+        && str_contains($appJs, 'onSheetPositionChange(() => refreshMapInsets())')
+);
+$check(
+    'même panneau sur accueil et tournée, sans ancien état booléen',
+    str_contains($homeJs, 'initSheet(sheet, { header, scroller: content })')
+        && str_contains($tourJs, 'initSheet(sheet, { header, scroller: content })')
+        && !str_contains($homeJs . $tourJs . $stateJs . $mapJs, 'sheetExpanded')
+);
+
+// 2 septies. Géolocalisation locale, géocodage inverse et service worker actualisé.
+$geoJs = (string) file_get_contents($root . '/public/assets/js/geo.js');
+$loaderJs = (string) file_get_contents($root . '/public/assets/js/loader.js');
+$storageJs = (string) file_get_contents($root . '/public/assets/js/storage.js');
+$apiPhp = (string) file_get_contents($root . '/public/api/index.php');
+$responsePhp = (string) file_get_contents($root . '/src/Http/Response.php');
+$nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClient.php');
+$htaccess = (string) file_get_contents($root . '/public/.htaccess');
+
+$check(
+    'service worker prime-v15 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v15'")
+        && str_contains($sw, "'/assets/js/geo.js'")
+        && str_contains($sw, "'/assets/js/autocomplete.js'")
+        && str_contains($sw, "'/assets/js/ui/keyboard.js'")
+);
+$check(
+    'géolocalisation autorisée uniquement pour cette origine',
+    str_contains($responsePhp, 'geolocation=(self)') && str_contains($htaccess, 'geolocation=(self)')
+);
+$check(
+    'action reverse-geocode validée et protégée',
+    str_contains($apiPhp, "register('reverse-geocode'")
+        && str_contains($apiPhp, 'Validator::latitude')
+        && str_contains($apiPhp, 'Validator::longitude')
+        && str_contains($apiPhp, '->reverse($lat, $lng)')
+        && str_contains($apiPhp, "if (\$action !== 'ping')")
+);
+$check(
+    'quota du géocodage inverse dans la configuration',
+    str_contains((string) file_get_contents($root . '/config/config.example.php'), "'reverse-geocode' => 20")
+);
+$check(
+    'géocodage inverse avec même cache et même verrou',
+    str_contains($nominatimPhp, 'public function reverse(float $lat, float $lng): ?array')
+        && str_contains($nominatimPhp, "'/reverse?'")
+        && str_contains($nominatimPhp, "throttle->wait('nominatim'")
+        && str_contains($nominatimPhp, 'geocode-reverse-v1')
+);
+$check(
+    'permission demandée seulement en HTTPS avec les options imposées',
+    str_contains($geoJs, "location.protocol === 'https:'")
+        && str_contains($geoJs, 'enableHighAccuracy: true')
+        && str_contains($geoJs, 'timeout: 10000')
+        && str_contains($geoJs, 'maximumAge: 60000')
+);
+$check(
+    'aucune position automatiquement enregistrée ni envoyée',
+    str_contains($geoJs, 'let current = null')
+        && !str_contains($geoJs, 'localStorage')
+        && str_contains($storageJs, "STORAGE_PREFIX}:geo:")
+        && !preg_match('/geoStorageKey\([^)]*\).{0,200}(lat|lng)/s', $storageJs)
+);
+$check(
+    'permission demandée au premier Démarrer, sans suivi continu',
+    str_contains($geoJs, 'Prépare la géolocalisation sans rien demander')
+        && str_contains($geoJs, 'export function requestCurrentPosition')
+        && !str_contains($geoJs, 'watchPosition')
+        && !str_contains($geoJs, 'addEventListener(\'visibilitychange\'')
+        && !str_contains($geoJs, 'requestInitial')
+);
+$check(
+    'refus mémorisé et message affiché une seule fois',
+    str_contains($geoJs, 'prefs.denied = true')
+        && str_contains($geoJs, 'notifyOnce(')
+        && str_contains($storageJs, 'export function loadGeoPrefs')
+        && str_contains($storageJs, 'export function saveGeoPrefs')
+);
+$check(
+    'position utilisée comme viewbox seulement sans dépôt',
+    str_contains($geoJs, 'export function getGeocodeBias')
+        && str_contains($geoJs, "state.addMode !== 'addresses'")
+        && str_contains($addJs, 'getGeocodeBias()')
+        && str_contains($nominatimPhp, "'viewbox'")
+);
+$check(
+    'bouton Utiliser ma position dans le formulaire de dépôt',
+    str_contains($addJs, 'Utiliser ma position')
+        && str_contains($addJs, "apiRequest('reverse-geocode'")
+        && str_contains($addJs, 'canUsePosition()')
+);
+$check(
+    'marqueur GPS bleu cerclé de blanc avec cercle de précision',
+    str_contains($mapJs, 'marker-location')
+        && str_contains($mapJs, "color: '#2563EB'")
+        && str_contains($mapJs, 'fillOpacity: 0.12')
+        && str_contains($componentsCss, '.marker-location::after')
+        && str_contains($phaseCss, '.marker-location::after')
+);
+$check(
+    'premier recentrage sur la position, second sur les adresses',
+    str_contains($appJs, 'centerOnUser()')
+        && str_contains($appJs, 'now - lastRecenterAt < 1500')
+        && str_contains($appJs, 'initGeolocation(environment')
+        && str_contains($loaderJs, 'onLoaderDone')
+);
+
 // 3. Origines : tunnel Cloudflare accepté seulement en dev, puis jamais en production.
 $_SERVER['CONTENT_TYPE'] = 'application/json';
 $_SERVER['HTTP_X_REQUESTED_WITH'] = 'PrimeLogistics';
@@ -250,6 +597,25 @@ $check('tunnel refusé hors dev', !(new OriginGuard([], false))->passes($request
 
 $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
 $check('origine hostile refusée', !(new OriginGuard([], true))->passes(new Request()));
+
+// 4. IP client derrière le tunnel : CF-Connecting-IP uniquement depuis le proxy local.
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42';
+$check('IP CF acceptée depuis le proxy local', (new Request())->ip() === '203.0.113.42');
+
+$_SERVER['REMOTE_ADDR'] = '::1';
+$check('IP CF acceptée depuis le proxy local IPv6', (new Request())->ip() === '203.0.113.42');
+
+unset($_SERVER['HTTP_CF_CONNECTING_IP']);
+$check('IP locale conservée sans en-tête CF', (new Request())->ip() === '::1');
+
+$_SERVER['REMOTE_ADDR'] = '198.51.100.7';
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42';
+$check('en-tête CF ignoré hors proxy', (new Request())->ip() === '198.51.100.7');
+
+$_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42, 198.51.100.7';
+$check('en-tête CF invalide rejeté', (new Request())->ip() === '127.0.0.1');
 
 printf("\n%d assertions, %d échec(s)\n", $assertions, count($failures));
 exit($failures === [] ? 0 : 1);

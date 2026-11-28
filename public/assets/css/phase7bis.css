@@ -40,25 +40,18 @@
   70% { transform: scale(1.12); }
 }
 
-/* Transitions d'écran et ressort de la feuille du bas. */
+/* Transitions d'écran et ressort des panneaux bas. */
 .screen:not([hidden]) {
   animation: screen-in var(--duration-base) var(--ease-out) both;
 }
 
 .home-sheet,
 .tour-sheet {
-  animation: sheet-spring 320ms var(--ease-spring) both;
   transition: transform 320ms var(--ease-spring);
 }
 
 @keyframes screen-in {
   from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes sheet-spring {
-  from { opacity: 0; transform: translateY(18px); }
-  70% { opacity: 1; transform: translateY(-3px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -238,6 +231,7 @@
   flex-direction: column;
   gap: var(--space-3);
   width: 100%;
+  max-height: calc(100vh - var(--safe-top) - 48px);
   max-height: calc(100dvh - var(--safe-top) - 48px);
   padding: var(--space-3) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
@@ -282,10 +276,88 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .action-sheet__body .btn + .field-hint {
   margin-top: calc(-1 * var(--space-2));
+}
+
+.nav-provider-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.nav-provider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--color-border);
+  border-radius: 18px;
+  background: #fff;
+  color: var(--color-ink);
+  text-align: left;
+  transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+.nav-provider--selected {
+  border-color: #2563EB;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+}
+
+.nav-provider__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.nav-provider__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-provider__label {
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.nav-provider__description {
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+}
+
+.nav-provider__memory {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-small);
+}
+
+.nav-provider__memory input {
+  width: 18px;
+  height: 18px;
+  accent-color: #2563EB;
+}
+
+.live-stop__change-app {
+  flex: 1 1 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #2563EB;
+  font-size: var(--text-caption);
+  text-decoration: underline;
 }
 
 .btn--danger {
@@ -437,8 +509,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .screen:not([hidden]),
-  .home-sheet,
-  .tour-sheet,
   .row-enter,
   .row-leave,
   .marker-depot,
@@ -454,6 +524,16 @@
     animation: none !important;
     stroke-dasharray: none;
     stroke-dashoffset: 0;
+  }
+
+  .marker-location::after {
+    animation: none !important;
+  }
+
+  /* Les panneaux gardent leur translation : seul le ressort est supprimé. */
+  .home-sheet,
+  .tour-sheet {
+    transition: none !important;
   }
 
   .skeleton-row,

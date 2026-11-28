@@ -81,9 +81,15 @@ flowchart LR
 | `ArrondissementNormalizer` | Conversion certaine des arrondissements connus avant géocodage | Fournisseurs externes |
 | `AddressQuerySimplifier` | Requête de secours unique (rue + code postal ou rue + ville) | Réseau |
 | `NominatimClient` | Normalisation, secours, throttle global, cache 30 jours, biais dépôt | Interface HTTP |
-| `pwa.js` / `sw.js` | Installation, mise à jour proposée, coquille hors ligne, API exclue du cache | Données de tournée (localStorage) |
+| `PhotonClient` | Suggestions pendant la frappe, cache 24 h, verrou distinct, 5 résultats maximum | Interface HTTP, configuration |
+| `autocomplete.js` | Debounce 300 ms, annulation réseau, `listbox`, coordonnées directes à la sélection | `api.js`, `geo.js`, écran Ajouter |
+| `pwa.js` / `sw.js` | Installation, mise à jour proposée, coquille hors ligne, API et autocomplétion exclues du cache | Données de tournée (localStorage) |
 | `AiRequestJournal` | Trace du texte sortant en `dev`, sans clé | Réponse HTTP |
 | `ai-sanitize.js` | Nettoyage sur le téléphone avant l'appel à notre API | Réseau |
+| `geo.js` | Position en mémoire, visibilité, refus mémorisé, biais de recherche | État applicatif et serveur |
+| `ui/keyboard.js` | Maintien du champ actif dans son panneau, page immobile | Carte et géolocalisation |
+| `ui/sheet.js` | Panneau bas à trois crans, Pointer Events, aimantation, clavier | État applicatif (position locale au module) |
+| `map.js` | Marqueurs, tracé, marges de cadrage mesurées sur la zone visible | Crans du panneau (abonnement via `onSheetPositionChange`) |
 
 ## Cas de panne
 
@@ -153,11 +159,11 @@ index.php (avant modules)
   └─ #app-loader → fond #0A0A0A, logo blanc 260 px, rail aligné, camionnette dans les bords, pourcentage fixe, 2 s min → fondu 300 ms
        └─ loader.js → tâches fonts/map/state/worker, progression réelle plafonnée au temps écoulé, theme-color noir puis blanc
 
-sw.js prime-v4
-  ├─ install  → cache `prime-v4-shell` (HTML, CSS, JS, polices, Leaflet, marque, icônes, offline.html)
+sw.js prime-v5
+  ├─ install  → cache `prime-v5-shell` (HTML, CSS, JS dont geo.js et keyboard.js, polices, Leaflet, marque, icônes, offline.html)
   ├─ activate → suppression des anciens caches `prime-*`, `clients.claim()`
   ├─ /api/*   → `fetch(request)` direct, jamais de cache
-  ├─ tuiles   → réseau d'abord, cache `prime-v4-tiles` plafonné à 200
+  ├─ tuiles   → réseau d'abord, cache `prime-v5-tiles` plafonné à 200
   └─ navigation → réseau d'abord, secours coquille puis offline.html
 ```
 

@@ -1,0 +1,173 @@
+[
+  {
+    "at": "2026-11-28T09:37:08.684Z",
+    "label": "installe",
+    "viewport": "386x678",
+    "code": "v15"
+  },
+  {
+    "at": "2026-11-28T09:37:22.957Z",
+    "label": "clic",
+    "texte": "Voir la dernière tournée",
+    "statuts": "—"
+  },
+  {
+    "at": "2026-11-28T09:37:29.374Z",
+    "label": "clic",
+    "texte": "Démarrer la tournée",
+    "statuts": "—"
+  },
+  {
+    "at": "2026-11-28T09:37:45.230Z",
+    "label": "clic",
+    "texte": "Y aller",
+    "statuts": "pending,pending,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:37:50.470Z",
+    "label": "clic",
+    "texte": "Y aller",
+    "statuts": "pending,pending,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:38:12.930Z",
+    "label": "reinstalle",
+    "url": "https://translated-drain-accurate-organisms.trycloudflare.com/",
+    "viewport": "386x678"
+  },
+  {
+    "at": "2026-11-28T09:38:12.946Z",
+    "label": "position-simulee",
+    "lat": 45.7597,
+    "lon": 4.8519
+  },
+  {
+    "at": "2026-11-28T09:38:22.689Z",
+    "label": "clic",
+    "texte": "Arrivé",
+    "statuts": "en_route,pending,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:38:28.115Z",
+    "label": "clic",
+    "texte": "Terminé",
+    "statuts": "arrived,pending,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:38:54.283Z",
+    "label": "clic",
+    "texte": "Y aller",
+    "statuts": "done,pending,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:38:54.930Z",
+    "label": "reinstalle",
+    "viewport": "386x678"
+  },
+  {
+    "at": "2026-11-28T09:38:55.066Z",
+    "label": "position-simulee",
+    "lat": 45.7468,
+    "lon": 4.8482
+  },
+  {
+    "at": "2026-11-28T09:38:55.119Z",
+    "label": "clic",
+    "texte": "Arrivé",
+    "statuts": "done,en_route,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:38:55.310Z",
+    "label": "clic",
+    "texte": "Terminé",
+    "statuts": "done,arrived,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:38:55.451Z",
+    "label": "clic",
+    "texte": "Annuler",
+    "statuts": "done,done,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:39:01.466Z",
+    "label": "clic",
+    "texte": "Terminé",
+    "statuts": "done,arrived,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:39:06.858Z",
+    "label": "position-simulee",
+    "lat": 45.7438,
+    "lon": 4.8224
+  },
+  {
+    "at": "2026-11-28T09:39:06.883Z",
+    "label": "clic",
+    "texte": "Arrivé",
+    "statuts": "done,done,pending,pending"
+  },
+  {
+    "at": "2026-11-28T09:39:06.934Z",
+    "label": "clic",
+    "texte": "Échec / Absent",
+    "statuts": "done,done,arrived,pending"
+  },
+  {
+    "at": "2026-11-28T09:39:21.711Z",
+    "label": "clic",
+    "texte": "Enregistrer l’échec",
+    "statuts": "done,done,arrived,pending"
+  },
+  {
+    "at": "2026-11-28T09:39:43.503Z",
+    "label": "position-refusee-activee",
+    "viewport": "386x678"
+  },
+  {
+    "at": "2026-11-28T09:39:43.527Z",
+    "label": "clic",
+    "texte": "Y aller",
+    "statuts": "done,done,failed,pending"
+  },
+  {
+    "at": "2026-11-28T09:39:55.297Z",
+    "label": "position-refusee-installee",
+    "url": "https://translated-drain-accurate-organisms.trycloudflare.co"
+  },
+  {
+    "at": "2026-11-28T09:39:55.358Z",
+    "label": "clic",
+    "texte": "Arrivé",
+    "statuts": "done,done,failed,en_route"
+  },
+  {
+    "at": "2026-11-28T09:40:00.090Z",
+    "label": "clic",
+    "texte": "Terminé",
+    "statuts": "done,done,failed,arrived"
+  },
+  {
+    "at": "2026-11-28T09:40:00.178Z",
+    "label": "clic",
+    "texte": "Terminer la tournée",
+    "statuts": "done,done,failed,done"
+  },
+  {
+    "at": "2026-11-28T09:40:20.512Z",
+    "label": "clic",
+    "texte": "Voir l’historique",
+    "statuts": "—"
+  },
+  {
+    "at": "2026-11-28T09:40:55.476Z",
+    "label": "clic",
+    "texte": "28",
+    "statuts": "—"
+  },
+  {
+    "at": "2026-11-28T09:40:55.597Z",
+    "label": "clic",
+    "texte": "10:37\n34 cours Lafayette, 69003 Lyon\n3 livrées · 1 échec",
+    "statuts": "—"
+  }
+]

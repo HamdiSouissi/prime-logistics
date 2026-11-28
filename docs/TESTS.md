@@ -232,7 +232,7 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 
 | Cas testé | Type | Résultat | Remarque |
 |---|---|---|---|
-| `php tests/AddressRecognitionTest.php` | Unitaire | OK | **25 assertions, 0 échec** : arrondissements, codes dérivés, garde anti-invention, secours simplifié, filtre de noms |
+| `php tests/AddressRecognitionTest.php` | Unitaire | OK | **32 assertions, 0 échec** : arrondissements, codes dérivés, garde anti-invention, secours simplifié, filtre de noms, géocodage inverse |
 | Formes `Lyon 2`, `Lyon 2e`, `Lyon 2ème`, `lyon2` | Unitaire | OK | Toutes → `69002 Lyon` ; idem `Paris 1` → `75001 Paris`, `Paris 20e` → `75020 Paris`, `Marseille 16ème` → `13016 Marseille` |
 | Codes postaux déjà présents | Limite | OK | `12 rue 69002 Lyon` et `Lyon 69002` inchangés ; `Lyon 21` non converti |
 | Codes dérivés dans `AddressGuard` | Sécurité | OK | `69002`, `75004`, `13016` acceptés comme données certaines ; un code non dérivé (`69003`) reste refusé |
@@ -364,3 +364,291 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 | Suites et console | Unitaire / Navigateur | OK | 99 assertions PHP au total (37 PWA), 0 erreur de lint PHP et JS, 0 erreur console |
 
 **Bugs ouverts :** 0.
+
+## Recette sur téléphone via tunnel Cloudflare (2026-11-27)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Redirection HTTPS | Serveur | OK | `200` direct sur l'URL HTTPS ; `301` conservé en HTTP nu ; `X-Forwarded-Proto` et `CF-Visitor` acceptés sans boucle |
+| IP derrière proxy | Unitaire | OK | `CF-Connecting-IP` accepté depuis `127.0.0.1` / `::1`, ignoré depuis une IP client directe, valeur composée rejetée |
+| Mode production | Navigateur | OK | `data-env="prod"`, pas de panneau Démo, `display_errors = Off`, origine du tunnel explicitement autorisée et joker désactivé |
+| Chargeur et coquille | Navigateur | OK | Chargeur masqué après chargement, 393 × 852 sans débordement (`scrollWidth = innerWidth`) |
+| Géocodage réel | Navigateur / API | OK | 3 résultats pour « 12 rue de la République 69002 Lyon », `/api/?action=geocode` en 200 |
+| Tournée et IA | Navigateur | OK | 3 arrêts, ordre optimisé, 7,0 km / 19 min, `/api/?action=optimize` et `/api/?action=summary` appelés sans erreur |
+| QR code et guide | Navigateur | OK | Image QR et lien `https://plugin-employees-sean-blocked.trycloudflare.com/?src=qr`, guide d'installation ouvert depuis le bandeau |
+| Service worker | Navigateur | OK | `getRegistration('/')` actif sur l'origine HTTPS du tunnel, `scope` = URL du tunnel |
+| API et console | Navigateur / Unitaire | OK | `/api/?action=ping` 200, 0 échec réseau, 0 erreur console ; 104 assertions PHP (42 PWA), 0 erreur de lint |
+
+**Bugs ouverts :** 0.
+
+## Recette n°2 — point 1 : défilement mobile (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Viewport | Unitaire / Navigateur | OK | `interactive-widget=resizes-content`, aucun `user-scalable=no` ni `maximum-scale=1` |
+| Hauteurs | Unitaire / Navigateur | OK | `100vh` puis `100dvh` sur carte, écrans, feuilles et formulaire ; `html`/`body` en `overflow: hidden` et `overscroll-behavior: none` |
+| Zoom iOS | Unitaire / Navigateur | OK | Tous les champs calculés à 16 px, y compris `.field` et `.textarea` |
+| 360 / 393 / 430 px | Navigateur | OK | Accueil et formulaire ouvert : `scrollHeight = innerHeight`, `scrollWidth = largeur`, `scrollX = scrollY = 0` |
+| Clavier | Navigateur | OK | Hauteur ramenée à 520 px : page immobile, champ visible dans le panneau |
+| Champ masqué | Navigateur | OK | Panneau de 1381 px : défilement interne de 834 px, champ visible, défilement du document à 0 |
+| Suites et console | Unitaire / Navigateur | OK | 47 assertions PHP, 0 erreur de lint PHP et JS, 0 erreur console |
+
+## Recette n°2 — point 2 : géolocalisation et géocodage inverse (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Options GPS | Unitaire / Navigateur | OK | Première demande après le chargeur, HTTPS seulement, `enableHighAccuracy`, `timeout: 10000`, `maximumAge: 60000` |
+| Visibilité | Navigateur | OK | `watchPosition` démarré après la 1re position, `clearWatch` sur `hidden`, reprise au retour |
+| Marqueur et précision | Navigateur | OK | Point bleu `#2563EB` cerclé de blanc, décalage 0 px après recentrage, cercle `fill-opacity: 0.12` sur calque dédié |
+| Refus et toast | Navigateur | OK | `denied: true` et `noticeShown: true` en mémoire locale ; aucune nouvelle demande au lancement suivant |
+| Aucune donnée persistée | Unitaire / Navigateur | OK | Clé `:geo:` ne contient que deux drapeaux, jamais de latitude ni longitude ; aucune position envoyée sans geste explicite |
+| `reverse-geocode` | Unitaire / Navigateur | OK | 32 assertions reconnaissance, URL `/reverse?`, cache et throttle partagés ; API 200 avec libellé réel, 400 sur coords invalides, 403 sans origine |
+| Bouton dépôt | Navigateur | OK | « Utiliser ma position » présents, dépôt enregistré avec libellé inverse et toast de confirmation |
+| Biais géographique | Navigateur | OK | Position sans dépôt, dépôt prioritaire dès qu'il existe |
+| Recentrer | Navigateur | OK | 1er appui centre sur la position (zoom 14), 2e appui cadre dépôt + adresses |
+| Permissions et SW | Unitaire / Navigateur | OK | `geolocation=(self)` dans PHP et `.htaccess`, `prime-v5` avec `geo.js` et `keyboard.js` précachés |
+| Accessibilité | Navigateur | OK | Lighthouse accessibilité / bonnes pratiques / SEO à 100 |
+| Suites et console | Unitaire / Navigateur | OK | 129 assertions PHP au total, 0 erreur de lint PHP et JS, 0 erreur console |
+
+**Bugs ouverts :** 0.
+
+## Recette n°2 — point 3 : panneau à trois positions (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Positions au lancement | Navigateur | OK | 50 % mesurés à 360 × 640, 393 × 852 et 430 × 932 ; `scrollHeight = innerHeight`, `scrollX = scrollY = 0` |
+| Trois crans | Navigateur | OK | 25 / 50 / 90 % mesurés à 430 × 932 ; bande de carte de 93 px visible en haut au cran agrandi |
+| Bouton principal | Navigateur | OK | « Planifier ma tournée » visible et ancré au bas du viewport dans les trois positions, `top = 849 px` à 932 px de haut |
+| Poignée accessible | Navigateur | OK | `aria-label` exact, `aria-expanded` à `true` seulement au cran agrandi, appui → cran suivant, flèches haut/bas |
+| Glissement lent | Navigateur | OK | Depuis l'en-tête : bas → 25 %, haut → cran le plus proche ; `translateY` seul, `scrollY` reste 0, aucune saccade |
+| Geste rapide | Navigateur | OK | Glissement de 300 px en deux temps → cran suivant (expanded) |
+| Conflit avec la liste | Navigateur | OK | Liste déjà défilée → le panneau reste à 50 % ; liste en haut + glissement vers le bas → panneau à 25 % |
+| Clavier virtuel | Navigateur | OK | Focus dans un champ du panneau → 90 %, retrait du focus → retour à 50 % |
+| Mouvement réduit | Navigateur | OK | `transition-duration: 0s`, changement immédiat sans ressort |
+| Accueil et Tournée | Navigateur | OK | Mêmes crans sur Tournée, boutons de pied visibles ; retour accueil → 50 % |
+| Recentrage carte | Unitaire / Navigateur | OK | Marges calculées sur la partie réellement visible du panneau, `fitKey` sans ancien booléen, `refreshMapInsets()` branché |
+| Service worker | Unitaire / Navigateur | OK | `prime-v6` servi et actif sur l'URL HTTPS |
+| Accessibilité | Navigateur | OK | Lighthouse accessibilité / bonnes pratiques / SEO à 100 |
+| Suites et console | Unitaire / Navigateur | OK | 139 assertions PHP au total, 0 erreur de lint PHP et JS, 0 erreur console |
+
+**Bugs corrigés pendant la recette :** la capture de pointeur posée dès `pointerdown` sur l'en-tête empêchait l'activation `click` de la poignée ; elle est désormais posée seulement après le seuil de déplacement (6 px). Les transitions CSS paraissaient décalées d'un cran dans un onglet de fond ; vérification refaite sur onglet visible avec attente des frames.
+
+**Bugs ouverts :** 0.
+
+## Phase 9 — Autocomplétion Photon (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| `PhotonClient` sans réseau | Unitaire | OK | 15 assertions : URL `/api/?`, `lang=fr`, `limit=5`, biais `lat`/`lon`, User-Agent, libellé court + `69002 Lyon`, coordonnées |
+| Normalisation de la requête | Unitaire | OK | Espaces réduits, encodage RFC 3986 en `%20` |
+| Cache et zone | Unitaire | OK | Deuxième recherche servie sans appel ; zone différente invalide la clé ; réponse vide mise en cache |
+| Erreurs distantes | Unitaire | OK | Statut 503 et JSON malformé → `RuntimeException` → 503 côté API |
+| Configuration absente | Unitaire | OK | Valeurs par défaut, base Photon publique |
+| Action `autocomplete` protégée | Unitaire | OK | `OriginGuard`, `RateLimiter` 30/min/IP, validation 3–200 caractères, réponses 400/503 |
+| Appel HTTP réel local | Intégration | OK | 200, 5 suggestions pour « 12 rue de la republique lyon » avec coordonnées directes, `cached: false` |
+| Front sans redessin | Unitaire | OK | `updateQuietly` pendant la frappe, `setState` seulement à la sélection |
+| Clavier et accessibilité | Unitaire | OK | `combobox`, `listbox`, `aria-activedescendant`, flèches/Entrée/Échap, `role="status"` |
+| Debounce et annulation | Unitaire | OK | 300 ms, 3 caractères minimum, `AbortController` propagé à `apiRequest` |
+| Service worker | Unitaire | OK | `prime-v7`, module `autocomplete.js` précaché, aucun `/api` en cache |
+| Suites et syntaxe | Qualité | OK | 155 assertions PHP au total (19 TSP, 18 IA, 32 reconnaissance, 15 autocomplétion, 71 PWA), `php -l` et `node --check` sans erreur |
+
+**Bugs corrigés pendant la phase :** corps `curl` échappé dans PowerShell produisant un JSON invalide (essai local uniquement) ; assertion de test attendant `+` au lieu de `%20` pour les espaces encodés en RFC 3986.
+
+**Non couvert en Phase 9 :** recette sur iPhone/Android et Lighthouse après la modification du service worker ; à faire lors de la recette globale V1, comme pour les phases 10 et 11.
+
+**Bugs ouverts :** 0.
+
+## Phase 10.0 — Modèle `Tour` et persistance (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Contrat `Tour` / `Pos` | Unitaire Node | OK | 8 tests verts, statuts et champs conformes au cahier des charges |
+| Horodatages ISO | Unitaire Node | OK | `createdAt`, `startedAt`, `navLaunchedAt`, `arrivedAt`, `doneAt`, `endedAt` |
+| Transitions immuables | Unitaire Node | OK | Objet d'entrée non modifié, annulation possible par restauration du snapshot |
+| `failed` sans note | Unitaire Node | OK | Transition refusée, note courte conservée après trim |
+| Totaux sans compteur | Unitaire Node | OK | `realS`, `onSiteS`, `drivingS`, `deltaS`, `delivered`, `failed` recalculés ; aucun `setInterval` |
+| Reprise après rechargement | Unitaire Node | OK | `restoreTour()` accepte un JSON valide et refuse statuts inconnus, 26 arrêts et positions invalides |
+| Persistance séparée | Unitaire / PHP | OK | Clé `live-tour:`, préférences GPS inchangées, appels `restoreTour(loadLiveTour(...))` au démarrage |
+| Service worker | Unitaire | OK | `prime-v8`, module `live-tour.js` précaché |
+| Syntaxe et suite | Qualité | OK | `node --test` 8/8, `php tests/PwaTest.php` 72 assertions, `node --check` sans erreur |
+
+**Bugs ouverts :** 0.
+
+## Phases 10.1 et 10.2 — Écran terrain et actions (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Écran « Tournée en cours » | Unitaire / PHP | OK | `id="live-screen"`, panneau `live-sheet`, quatre actions présentes, aucun `setInterval` |
+| Progression et carte | Unitaire / PHP | OK | Carte alignée sur `liveTour.plan`, rayons tracés, recadrage sur le prochain arrêt |
+| Navigation par coordonnées | Unitaire / PHP | OK | Waze `ll=`, Plans `daddr=`, Google `destination=`, `window.location.assign` après sauvegarde |
+| Réglage mémorisé | Unitaire / PHP | OK | `saveNavProvider` / `loadNavProvider`, `auto` = Plans sur iPhone et Google Maps sinon |
+| Permission GPS déplacée | Unitaire / PHP | OK | Aucun `watchPosition` ni `visibilitychange` dans `geo.js`, capture au `Démarrer` |
+| Annulation et échec | Unitaire Node | OK | Snapshot restauré par le toast 5 s ; `failed` refuse une note vide |
+| Wake Lock | Revue de code | OK | Pris au démarrage et au retour d'onglet, libéré à la clôture, silencieux si refusé |
+| Service worker | Unitaire | OK | `prime-v9`, modules `live-actions.js` et `screens/live.js` précachés |
+| Suites et syntaxe | Qualité | OK | 19 TSP, 18 IA, 32 reconnaissance, 15 autocomplétion, 74 PWA, 8 tests Node ; `php -l` et `node --check` sans erreur |
+
+**Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v9` ; à faire lors de la recette globale V1.
+
+**Bugs ouverts :** 0.
+
+## Phase 10.3 — Clôture et récapitulatif (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Confirmation de clôture | Unitaire / PHP | OK | Confirmation uniquement si des arrêts restent `pending` ; `endedAt` / `endPos` capturés |
+| Archivage avant affichage | Unitaire / PHP | OK | `saveTour(restoreTour(completed))` puis `screen: SCREENS.SUMMARY` ; repli sans IndexedDB conservé |
+| Totaux affichés | Unitaire / PHP | OK | Réel, sur place, conduite, livrées, échecs, OSRM et écart signé ; aucun `setInterval` |
+| Chronologie | Unitaire / PHP | OK | Heures locales, durée sur place et note courte par arrêt |
+| Export / import JSON | Unitaire Node | OK | Charge utile versionnée, JSON invalide / format invalide / 201 tournées / tournée non terminée refusés |
+| Jour et grille | Unitaire Node | OK | Clé locale `AAAA-MM-JJ`, 42 cases commençant un lundi, pastilles comptées par jour |
+| Libellé et tri | Unitaire Node | OK | « Novembre 2026 », tournées les plus récentes d'abord |
+| Service worker | Unitaire | OK | `prime-v10`, modules `history-store.js` et `screens/summary.js` précachés |
+| Suites et syntaxe | Qualité | OK | 13 tests Node, 19 + 18 + 32 + 15 + 76 assertions PHP, `php -l` et `node --check` sans erreur |
+
+**Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v10` ; à faire lors de la recette globale V1.
+
+**Bugs ouverts :** 0.
+
+## Phase 11 — Historique et calendrier (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Calendrier | Unitaire PHP / Node | OK | 42 cases, lundi en première colonne, libellé français, clé locale `AAAA-MM-JJ` |
+| Pastilles et liste du jour | Unitaire PHP / Node | OK | Intensité 1 / 2 / 3+, tri du plus récent au plus ancien, liste filtrée par jour |
+| Détail et carte | Unitaire PHP | OK | Carte ordonnée repliée sur les arrêts archivés, chronologie, totaux et écart OSRM |
+| Suppression | Unitaire | OK | Confirmation obligatoire, rafraîchissement de la liste, toast de succès |
+| Export / import | Unitaire Node | OK | JSON versionné, 201 tournées refusées, contrat `Tour` vérifié, insertion groupée |
+| Migration legacy | Unitaire Node | OK | Marqueur unique, clé `localStorage` source intacte, aucun import sans IndexedDB |
+| État vide et erreurs | Unitaire | OK | Texte d'accueil importable, Étapes « Chargement… » et « Historique indisponible » avec réessai |
+| Service worker | Unitaire | OK | `prime-v11`, `history-actions.js` et `screens/history.js` précachés |
+| Suites et syntaxe | Qualité | OK | 14 tests Node, 19 + 18 + 32 + 15 + 78 assertions PHP, `php -l` et `node --check` sans erreur |
+
+**Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v11` ; à faire lors de la recette globale V1.
+
+**Bugs ouverts :** 0.
+
+## Recette finale V1 — navigateur (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Origine HTTPS | Réel | OK | Tunnel Cloudflare, HTTP 200, `allowed_origins` et `public_url` alignés |
+| Accès à l'historique | Réel | OK | Bouton de l'accueil cliquable après correction de la marge basse du panneau |
+| Import JSON | Réel | OK | Tournée importée, badge « 1 tournée », calendrier de novembre 2026 |
+| Calendrier et liste du jour | Réel | OK | Jour 28 actif, liste « 09:00 · 12 rue de Rivoli · 1 livrée · 1 échec » |
+| Détail et carte | Réel | OK | 3 marqueurs Leaflet, chronologie horodatée, totaux, note « Absent » |
+| Suppression confirmée | Réel | OK | Dialogue de confirmation, retour à l'état vide, 0 erreur console |
+| Lighthouse | Réel | OK | 100 accessibilité, 100 bonnes pratiques, 100 SEO ; 0 échec |
+| Chargeur et tâches longues | Réel | OK | Trace de chargement : 1 tâche longue de 160 ms |
+| Non-régression | Qualité | OK | 14 tests Node, 19 + 18 + 32 + 15 + 78 assertions PHP, `php -l` et `node --check` sans erreur |
+
+**Non couvert :** validation physique iPhone PWA et Android Chrome ; score de performance Lighthouse non fourni par l'outil de navigateur utilisé. À confirmer par le client avec une nouvelle URL de tunnel.
+
+**Bugs ouverts :** 0 (bouton d'historique masqué par le pied ancré corrigé en recette).
+
+## Recette n°3 — point 7 : parcours terrain complet en Chrome mobile (2026-11-28)
+
+Cadre : Chrome vue mobile 386 × 678 via tunnel HTTPS, dépôt et quatre adresses injectés dans `localStorage`, position simulée avec `Emulation.setGeoLocation` complétée par un repli de test dans la page (la permission navigateur ne peut pas être acceptée par l'outil). Trace complète : `docs/preuves/recette3-point7/trace.json`. Les heures indiquées sont locales (Europe/Paris, UTC+1).
+
+| Cas testé | Type | Résultat | Horodatage / preuve |
+|---|---|---|---|
+| Démarrage avec position au dépôt | Réel | OK | 10:37:29, `startPos` 45.7574/4.8352 enregistré — `02-demarrage.jpg` |
+| Premier « Y aller » → feuille « Ouvrir l'itinéraire avec » | Réel | OK après correction | 10:37:45 échec détecté (court-circuit), 10:37:50 feuille affichée — `03-choix-navigation.jpg` |
+| Validation du choix mémorisé | Réel | OK | 10:37:50, ouverture de Google Maps sur la destination — `04-navigation-externe.jpg` |
+| Arrivée au 1ᵉʳ arrêt | Réel | OK | 10:38:22, « Arrivé à 10:38 », position 45.7597/4.8519 — `05-arrive.jpg` |
+| « Terminé » puis annulation depuis le toast 5 s | Réel | OK | 10:38:28 terminé, 10:38:55 annulé (retour exact à `arrived`, `doneAt: null`) — `06-termine-toast.jpg` |
+| Refaire l'action après annulation | Réel | OK | 10:39:01, 2ᵉ arrêt `done`, reprise du 3ᵉ arrêt — `07-annuler-refaire.jpg` |
+| Échec avec note obligatoire | Réel | OK | 10:39:06 arrivée, 10:39:21 « Échec à 10:39 · Client absent sur place », `note` persistée — `08-echec-note.jpg` |
+| Statuts et couleurs de la timeline | Réel | OK | vert `#12805C` livré ×3, rouge `#C2312B` échec ×1, orange `#FF4F00` en attente ×1, bleu `#2563EB` pulsé sur l'arrêt actif |
+| Rechargement en pleine tournée | Réel | OK | après 10:39:21, `reload(ignoreCache: true)` : `status: in_progress`, statuts `done,done,failed,pending`, mêmes libellés horodatés — `09-rechargement.jpg` |
+| Position refusée | Réel | OK | 10:39:55, toast « Position indisponible : l'action est enregistrée sans coordonnée. », `arrivedPos: null`, tournée poursuivie — `10-position-refusee.jpg` |
+| Fin de tournée | Réel | OK | 10:40:00, `Terminer la tournée` puis récapitulatif 10:37 → 10:40, 3 min réel, 3/4 livrées, 1 échec, écart − 35 min — `11-fin-tournee.jpg`, `12-recapitulatif.jpg` |
+| Calendrier et détail archivé | Réel | OK | 10:40:55, jour 28 actif, « 1 tournée ce jour · 3 livrées · 1 échec », détail avec chronologie et note — `13-calendrier.jpg`, `14-detail-historique.jpg` |
+| Non-régression | Qualité | OK | 78 assertions PHP, 19 assertions TSP, `node --check`, `php -l`, `git diff --check` sans erreur |
+
+**Anomalie détectée et corrigée pendant la recette :** le premier « Y aller » passait `chooserShown: true` à `launchNavigation`, ce qui court-circuitait la feuille de choix exigée au point 5. `public/assets/js/screens/live.js` appelle désormais `launchNavigation(stop.id)` sans ce drapeau ; `tests/PwaTest.php` interdit la réapparition de `chooserShown: true`.
+
+**Limite du banc d'essai :** l'ouverture externe vers Google Maps a bien eu lieu et a été tracée ; les tests suivants ont été menés après retour à l'application. La feuille « Plans » reste absente sur Chrome Android, conformément au filtre iPhone/iPad du point 5.
+
+**Bugs ouverts :** 0.
+
+## Recette n°3 — point 2 : panneau bas 60/20 sur 360 / 393 / 430 px (2026-11-28)
+
+**Pourquoi le 50 % demandé n'était pas appliqué sur téléphone :** l'ancien réglage ne modifiait qu'une valeur JavaScript (`medium: 0.4` dans `sheet.js`) tandis que le CSS continuait d'imposer `height: 90dvh` avec `transform: translateY(40dvh)`. Le cran « 50 % » n'était donc jamais une hauteur réelle recalculée : la feuille gardait 90 % de hauteur et seule sa translation changeait. Sur mobile, avec les unités `dvh` et la barre d'adresse, le résultat visuel dépendait de la hauteur du panneau, pas du pourcentage annoncé. La correction supprime les trois crans et pilote directement `--sheet-height` / `--sheet-height-dvh` : `full` = 60 %, `reduced` = 20 %, par défaut `full`.
+
+**Méthode :** Chrome en vue mobile via tunnel HTTPS, DPR 2, données de recette injectées (dépôt, quatre arrêts, tournée planifiée, tournée en cours, une tournée terminée en IndexedDB). La poignée `button[aria-expanded]` est actionnée jusqu'à l'état voulu (`true` = 60 %, `false` = 20 %). 33 captures JPEG archivées dans `docs/preuves/recette3-point2/`.
+
+| Largeur | Écran | Captures | Hauteur mesurée 60 % | Hauteur mesurée 20 % | `scrollHeight = innerHeight` |
+|---|---|---|---|---|---|
+| 360 px | Accueil | `360-accueil-60.jpg`, `360-accueil-20.jpg` | 468 / 780 px (60 %) | 156 / 780 px (20 %) | 780 = 780 |
+| 360 px | Ajout d'adresses | `360-ajout-60.jpg`, `360-ajout-20.jpg` | feuille modale, état d'accueil `true` | feuille modale, état d'accueil `false` | 780 = 780 |
+| 360 px | Tournée planifiée | `360-planifiee-60.jpg`, `360-planifiee-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 360 px | Tournée en cours | `360-en-cours-60.jpg`, `360-en-cours-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 360 px | Historique | `360-historique-60.jpg`, `360-historique-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 393 px | Accueil | `393-accueil-60.jpg`, `393-accueil-20.jpg` | 468 / 780 px | 156 / 780 px | 780 = 780 |
+| 393 px | Ajout d'adresses | `393-ajout-60.jpg`, `393-ajout-20.jpg` | feuille modale, état d'accueil `true` | feuille modale, état d'accueil `false` | 780 = 780 |
+| 393 px | Tournée planifiée | `393-planifiee-60.jpg`, `393-planifiee-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 393 px | Tournée en cours | `393-en-cours-60.jpg`, `393-en-cours-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 393 px | Historique | `393-historique-60.jpg`, `393-historique-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 430 px | Accueil | `430-accueil-60.jpg`, `430-accueil-20.jpg` | 468 / 780 px | 156 / 780 px | 780 = 780 |
+| 430 px | Ajout d'adresses | `430-ajout-60.jpg`, `430-ajout-20.jpg` | feuille modale, état d'accueil `true` | feuille modale, état d'accueil `false` | 780 = 780 |
+| 430 px | Tournée planifiée | `430-planifiee-60.jpg`, `430-planifiee-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 430 px | Tournée en cours | `430-en-cours-60.jpg`, `430-en-cours-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 430 px | Historique | `430-historique-60.jpg`, `430-historique-20.jpg` | 468 px | 156 px | 780 = 780 |
+| 360 / 393 / 430 px | Clavier | `360-clavier.jpg`, `393-clavier.jpg`, `430-clavier.jpg` | champ actif, hauteur de viewport réduite à 500 px | — | 500 = 500 |
+
+**Limite assumée :** l'écran « Ajout d'adresses » est une feuille modale distincte (`.add-sheet`, hauteur quasi pleine) et ne possède pas de poignée à deux crans. Les deux captures par largeur attestent de l'état conservé du panneau d'accueil sous-jacent avant l'ouverture ; aucun débordement ni déplacement de page n'est observé.
+
+**Confirmation globale :** `scrollHeight = innerHeight` dans les 33 cas relevés (780 px pour les 30 captures standards, 500 px pour les 3 captures clavier). `scrollWidth` reste strictement égal à la largeur émulée (360 / 393 / 430), sans défilement horizontal.
+
+**Bugs ouverts :** 0.
+
+## Recette n°3 — point 8 : Lighthouse Mobile Performance (2026-11-28)
+
+Outil : Lighthouse CLI 13.6.0, catégorie Performance seule, facteur de forme Mobile, Chrome headless sur l'URL HTTPS du tunnel. Relevé archivé dans `docs/preuves/recette3-point8/lighthouse-mobile.md` (métriques seules ; les rapports JSON bruts contiennent des URL de tuiles avec clé et ne sont pas versionnés).
+
+| Mesure | Avant correctif | Après correctif |
+|---|---|---|
+| Score Performance | 86 / 100 | 87 / 100 |
+| LCP | 3,73 s | 3,66 s |
+| TBT | 70 ms | 40 ms |
+| CLS | 0 | 0 |
+| Speed Index | 4,5 s | 4,3 s |
+
+**Trois causes principales :** (1) l'élément LCP est une tuile `@2x` générée par Leaflet après le JavaScript, non découvrable dans le document initial (569 ms de délai de découverte, aucun `fetchpriority=high`) ; (2) sept feuilles CSS bloquent le rendu dans le `<head>` (150 ms imputées à `screens.css` seul) ; (3) les fichiers statiques servis par le serveur PHP du tunnel n'ont pas de `Cache-Control` longue durée (159 Kio), alors que `public/.htaccess` en production pose déjà `public, max-age=31536000, immutable`.
+
+**Correctif simple appliqué :** `public/index.php` ajoute des liens `rel="preconnect"` vers les hôtes de tuiles calculés depuis `map.tiles_url` (sous-domaines `a` à `d` si `{s}` est présent), sans inclure la clé API. Effet : 86 → 87, LCP 3 728 → 3 661 ms, TBT 70 → 40 ms, CLS inchangé. Les 78 assertions PHP restent vertes.
+
+**Limite :** le score reste inférieur à 90. Les causes 2 et 3 nécessitent respectivement un regroupement/inlining du CSS critique et des en-têtes du serveur de production (déjà configurés dans `.htaccess`) ; elles ne sont pas appliquées pendant la recette pour ne pas modifier le rendu validé.
+
+**Bugs ouverts :** 0 (perf ouverte, non bloquante : score 87 < 90).
+
+## Recette n°3 — point 9 : service worker `prime-v15` (2026-11-28)
+
+La coquille ayant été modifiée au point 8 (`public/index.php`), la version du service worker passe de `prime-v14` à `prime-v15` pour renouveler le précache. La constante est alignée dans `public/sw.js` (ligne 6 et commentaire d'en-tête), `tests/PwaTest.php` (deux assertions) et `README.md` (commandes de test et description du précache). Le cache des tuiles reste plafonné à 200 entrées et la mise à jour reste proposée sans rechargement forcé pendant une tournée.
+
+| Contrôle | Commande | Résultat |
+|---|---|---|
+| Assertions PHP | `php tests/PwaTest.php` | 78 assertions, 0 échec |
+| Syntaxe service worker | `node --check public/sw.js` | OK |
+| Cohérence des documents | recherche `prime-v14` hors journal historique | aucune occurrence dans `README.md`, `tests/`, `public/`, `docs/ETAT_PROJET.md` |
+
+**Bugs ouverts :** 0.
+
+## Recette n°3 — compte rendu final des points 1 à 9 (2026-11-28)
+
+Tous les points demandés sont traités sur la branche `recette-v0`. Le tableau récapitule l'état, le commit ou tag, et la preuve associée.
+
+| Point | État | Commit / tag | Preuve |
+|---|---|---|---|
+| 1. Push GitHub de tous les commits et tags | Fait | tag `v1.0.0-rc1` sur `02a6b06` ; pushes `--all` et `--tags` | `git log origin/recette-v0 -1`, listing des tags distaux (`v0.1.1`, `v1.0.0-rc1`), `git status` propre |
+| 2. Pourquoi le 50 % n'était pas appliqué + captures 360/393/430 en 60 % et 20 % + clavier | Fait | `bb1301d` (correctif), `98666ba` (preuves) | 33 JPEG dans `docs/preuves/recette3-point2/`, tableau et explication dans la section point 2 ci-dessus |
+| 3. Liste complète et statuts de la tournée | Fait | `09666d9` | `docs/JOURNAL.md` point 3, assertions `tests/PwaTest.php` |
+| 4. Enchaînement des boutons terrain | Fait | `6d0adda` | `docs/JOURNAL.md` point 4, assertions `tests/PwaTest.php` |
+| 5. Feuille de choix de navigation | Fait | `eb59b7a` | `docs/JOURNAL.md` point 5, assertions `tests/PwaTest.php` |
+| 6. Couleurs de la carte selon la progression | Fait | `5abf8c9` | `docs/JOURNAL.md` point 6, assertions `tests/PwaTest.php` |
+| 7. Parcours terrain complet | Fait et validé par le client | `7ca9aca` | 14 JPEG et `trace.json` dans `docs/preuves/recette3-point7/`, `docs/TESTS.md` point 7 |
+| 8. Lighthouse Mobile Performance | Fait, avec limite assumée (87 < 90) | `d2d18a6` | `docs/preuves/recette3-point8/lighthouse-mobile.md`, section point 8 ci-dessus |
+| 9. Service worker `prime-v15` et synchronisation README/tests | Fait | `e101364` | `public/sw.js`, `README.md`, `tests/PwaTest.php`, section point 9 ci-dessus |
+
+**Non faits, expressément réservés au client :** validation physique sur iPhone et Android Chrome, fusion de `recette-v0` dans `master`, création du tag `v1.0.0`. Le tag `v1.0.0` n'existe pas à ce stade ; seul `v1.0.0-rc1` est poussé.

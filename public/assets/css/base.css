@@ -31,10 +31,11 @@ html,
 body {
   height: 100%;
   margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {
-  overflow: hidden;
   background: var(--color-bg-map);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -47,9 +48,18 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
   color: inherit;
+}
+
+/* iOS zoome au focus sous 16 px : jamais de user-scalable=no, seulement une taille lisible. */
+input,
+textarea,
+select {
+  font-size: 16px;
+  font-size: max(16px, 1rem);
 }
 
 button {
@@ -85,8 +95,11 @@ button:disabled {
 #map {
   position: fixed;
   inset: 0;
+  height: 100vh;
+  height: 100dvh;
   background: var(--color-bg-map);
   z-index: 0;
+  overscroll-behavior: none;
 }
 
 .leaflet-bottom.leaflet-right {

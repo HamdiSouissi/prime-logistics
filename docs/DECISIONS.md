@@ -212,3 +212,105 @@ Statut : accepté (2026-11-27)
 **Décision.** `motion.js` expose le haptique tolérant, le retour d'appui et le ripple ; les écrans ajoutent des classes courtes pilotées par CSS. Les animations ne touchent que `transform`, `opacity` et couleurs ; le recentrage utilise `fitBounds` avec `duration: 0.6`. Sous `prefers-reduced-motion`, les transitions perdent `transform`, les animations sont remplacées par de simples fondus d'opacité ou désactivées, l'indicateur d'onglets et le ripple disparaissent.
 
 **Conséquences.** 99 assertions PHP vertes (37 PWA), 0 erreur de lint et 0 erreur console, durées comprises entre 150 et 600 ms, affichage conforme en 393 × 852 et aucun déplacement sous mouvement réduit.
+
+## ADR-013 : Géolocalisation locale et géocodage inverse (recette n°2)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** Le client veut que la carte s'ouvre sur la position du livreur, avec un repère visuellement distinct du dépôt noir et des arrêts orange, et la possibilité de définir le dépôt depuis sa position. Aucune position ne doit être suivie en arrière-plan ni enregistrée automatiquement.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Suivi continu avec envoi périodique au serveur | Position toujours à jour | Vie privée, batterie et données personnelles hors du téléphone : refusé |
+| `getCurrentPosition` unique au lancement, puis `watchPosition` seulement à l'écran | Position fraîche sans suivi caché | Gestion de la visibilité et du refus à écrire |
+| Aucune géolocalisation, saisie manuelle seule | Zéro permission | Ne répond pas à la demande |
+
+**Décision.** `geo.js` demande la permission après le chargeur, uniquement en HTTPS, avec `enableHighAccuracy`, `timeout: 10s` et `maximumAge: 60s`. La position reste en mémoire ; seuls `denied` et `noticeShown` sont persistés dans une clé dédiée. `watchPosition` s'arrête sur `visibilitychange → hidden` et reprend au retour ; un refus est mémorisé. Le marqueur bleu cerclé de blanc vit sur un calque Leaflet séparé. Le geste explicite « Utiliser ma position » appelle `reverse-geocode`, action protégée et limitée à 20 requêtes/min/IP, avec le cache et le verrou global de Nominatim. Sans dépôt, la position sert de `viewbox` à la recherche. `Permissions-Policy` passe à `geolocation=(self)` ; le service worker passe en `prime-v5`.
+
+**Conséquences.** 129 assertions PHP vertes (60 PWA), 0 erreur de lint et 0 erreur console, Lighthouse 100/100/100, permission refusée sans nouvelle demande au relancement, aucune coordonnée dans `localStorage`, API 200/400/403 selon les cas.
+
+## ADR-014 : Panneau bas à trois crans par translation (recette n°2, point 3)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** Le client veut trois positions aimantées (25 / 50 / 90 %), un glissement au doigt depuis la poignée et l'en-tête, un bouton principal toujours visible, une liste qui défile sans conflit, un recadrage de carte sur la zone dégagée et le même comportement sur l'écran Tournée. Le panneau existant n'avait qu'un booléen `sheetExpanded` et changeait de `max-height`.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Animer `height` entre les crans | Lecture simple du DOM | Reflow à chaque frame, saccades et footer qui saute |
+| Hauteur fixe 90 % + `translateY` | Geste fluide, une seule propriété animée | Pied à compenser par une transform inverse |
+| Bibliothèque de bottom sheet | Gestes et inertie prêts | Dépendance lourde, styles hors design system, budget V0 dépassé |
+
+**Décision.** `ui/sheet.js` maintient le panneau à 90 % de la hauteur et déplace uniquement `translateY` via `--sheet-offset` (avec `--sheet-offset-dvh` et repli `vh`). Les crans sont 65 / 40 / 0 ; l'état reste local au module pour ne pas déclencher `render()` pendant le geste. Pointer Events gèrent seuil 6 px, capture après le seuil, vitesse sur 120 ms, aimantation au plus proche et ressort ; la poignée est un bouton avec `aria-label` et `aria-expanded`, les flèches haut/bas changent de cran et `prefers-reduced-motion` supprime la transition. Le pied est `position: absolute` avec une translation inverse de celle du panneau. La liste ne cède le geste au panneau que si elle est déjà en haut et qu'on tire vers le bas. `mapInsets()` mesure l'intersection réelle carte/panneau et `refreshMapInsets()` recadre après chaque cran. Le service worker passe en `prime-v6`.
+
+**Conséquences.** 139 assertions PHP vertes (70 PWA), 0 erreur de lint et 0 erreur console, Lighthouse 100/100/100. À 430 × 932, crans mesurés à 25 / 50 / 90 %, bouton visible dans les trois, bande de carte de 93 px en haut au cran agrandi, page immobile, geste lent et rapide vérifiés, clavier puis retour au cran précédent, mouvement réduit immédiat, retour accueil à 50 %.
+
+## ADR-015 : Autocomplétion Photon derrière le proxy PHP (Phase 9)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** La saisie d'adresse est lente. Nominatim interdit l'autocomplétion côté client ; la CSP `connect-src 'self'` interdit de toute façon un appel direct du navigateur vers un tiers. Le client a retenu Photon pendant la frappe et Nominatim pour le géocodage final.
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Appel navigateur → Photon | Zéro code serveur | CSP, User-Agent absent, quotas impossibles à maîtriser |
+| Proxy PHP vers Photon avec cache et throttle | UA identifié, quota, cache, erreurs contrôlées | Une action API et un client de plus |
+| Geoapify Autocomplete | Qualité et SLA | Clé à gérer, dépendance payante au-delà du quota gratuit |
+
+**Décision.** Nouveau `PhotonClient` et nouvelle action `autocomplete` protégée par `OriginGuard` et `RateLimiter`. Requête minimale `q`, `lat`, `lon`, `limit`, `lang=fr` ; clé de cache sur texte normalisé + zone + limite, TTL court, verrou `photon` distinct de `nominatim`. Le front démarre à 3 caractères, applique un debounce de 300 ms et annule la requête précédente avec `AbortController`. Le choix d'une suggestion fournit directement les coordonnées ; aucun second géocodage. La saisie libre conserve Nominatim et sa confirmation sur carte.
+
+**Conséquences.** Pas de clé supplémentaire, pas de cache côté service worker, respect de la politique Nominatim. Le client doit gérer trois états explicites et le clavier `listbox`. Le quota par IP est fixé dans `rate_limit.autocomplete`.
+
+## ADR-016 : Tournée exécutable avec reprise et durées issues des horodatages (Phase 10)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** Ouvrir Waze ou Plans peut suspendre ou fermer la PWA sur iOS. Un compteur `setInterval` perd le temps réel et ne survit pas à la reprise. Le client veut « Y aller », « Arrivé », « Terminé », « Échec / Absent », une annulation et un récapitulatif réel vs estimé.
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| État en mémoire, sauvegarde à la clôture | Simple | Perte totale si iOS ferme l'application |
+| Compteur temps réel + sauvegarde périodique | Progression visible continue | Durées fausses après suspension, écriture excessive |
+| Sauvegarde à chaque action, durées recalculées | Reprise exacte, historique fiable | Plus d'écritures, modèle à versionner |
+
+**Décision.** Le format `Tour` est posé avant l'interface. Chaque transition (`pending` → `en_route` → `arrived` → `done` ou `failed`) est horodatée en ISO et sauvegardée immédiatement ; `serviceS` et les totaux sont calculés à partir des horodatages. « Y aller » sauvegarde avant d'ouvrir un lien par coordonnées ; le fournisseur est mémorisé (Waze si choisi, sinon Plans sur iPhone et Google Maps sur Android). La permission GPS est demandée au premier « Démarrer », validé comme changement de la recette n°2, avec échec non bloquant. Wake Lock est demandé quand supporté. « Échec / Absent » avec note courte et annulation 5 s font partie du MVP.
+
+**Conséquences.** Reprise exacte après rechargement ou suspension. Aucun suivi GPS continu : seules les captures aux clics sont conservées. La clôture calcule conduite = total − temps sur place et compare avec la durée OSRM.
+
+## ADR-017 : Historique en IndexedDB et sauvegarde JSON (Phase 11)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** `localStorage` plafonne vers 5 Mo et bloque l'interface ; il contient déjà la saisie en cours et la dernière tournée. L'historique doit survivre au temps sans serveur et être exportable lors d'un changement de téléphone.
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| `localStorage` pour l'historique | Aucun nouveau module | Quota, blocage, pas de requêtes indexées |
+| IndexedDB natif | Quota élevé, transactions, recherche par date | API asynchrone plus verbeuse |
+| Cache API du service worker | Déjà présent | Stockage de réponse HTTP, pas de modèle métier, nettoyage imprévisible |
+
+**Décision.** Un module maison `history-store.js` isole IndexedDB ; `navigator.storage.persist()` est demandé sans être bloquant. Les réglages et la saisie en cours restent dans `localStorage`. La dernière tournée existante est importée une seule fois, sans suppression de la clé source, avec un marqueur d'import. Export/import JSON dans les réglages constitue la seule sauvegarde hors téléphone. Le calendrier natif affiche les mois en français avec semaine commençant le lundi.
+
+**Conséquences.** Aucune dépendance ni serveur. Migration non destructive, mais deux emplacements temporaires coexistent pour la dernière tournée. L'import JSON doit être validé avant écriture pour ne pas corrompre l'historique.
+
+## ADR-018 : Géométrie des tronçons pour la carte de progression
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** La carte devait colorer chaque tronçon selon la progression (parcouru, en cours, restant), y compris hors ligne et après rechargement. La réponse OSRM globale ne fournit qu'une géométrie continue.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Appel OSRM par tronçon avec `steps=true` | Géométrie fidèle aux rues | Jusqu'à 25 appels supplémentaires, quota du service public, délai de planification |
+| Découper la géométrie globale aux points de passage | Un seul appel OSRM | Découpage approximatif, les sommets ne tombent pas exactement sur les arrêts |
+| Segment droites entre points (`plan.legs[].geometry`) | Zéro appel supplémentaire, reproductible hors ligne et après reprise | Tracé moins détaillé que les rues, mais les couleurs restent correctes |
+
+**Décision.** Chaque `plan.legs[].geometry` est stockée avec les deux extrémités du tronçon lors de la planification ; le solveur reste à deux appels OSRM. La carte utilise ces géométries pour appliquer vert, bleu et orange sans dépendre du réseau.
+
+**Conséquences.** Aucun quota supplémentaire consommé et reprise fiable. Le tracé suit des droites entre arrêts plutôt que les rues ; une amélioration future pourra remplacer ces segments par une géométrie détaillée sans changer le modèle ni les couleurs.

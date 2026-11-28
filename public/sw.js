@@ -1,10 +1,9 @@
-/* Service worker prime-v4 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v15 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
-   Le contenu de la coquille est renouvelé à chaque modification du script ;
-   les mises à jour restent toujours proposées avant activation. */
+   La géolocalisation et l'autocomplétion ne sont jamais mises en cache : elles restent en ligne. */
 'use strict';
 
-const VERSION = 'prime-v4';
+const VERSION = 'prime-v15';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -40,10 +39,16 @@ const SHELL_ASSETS = [
   '/assets/icons/favicon-16.png',
   '/assets/vendor/qrcode/qrcode.js',
   '/assets/js/api.js',
+  '/assets/js/autocomplete.js',
   '/assets/js/app.js',
   '/assets/js/ai-sanitize.js',
+  '/assets/js/geo.js',
+  '/assets/js/history-actions.js',
+  '/assets/js/history-store.js',
   '/assets/js/install.js',
   '/assets/js/loader.js',
+  '/assets/js/live-actions.js',
+  '/assets/js/live-tour.js',
   '/assets/js/map.js',
   '/assets/js/pwa.js',
   '/assets/js/refresh.js',
@@ -52,13 +57,17 @@ const SHELL_ASSETS = [
   '/assets/js/storage.js',
   '/assets/js/tour-model.js',
   '/assets/js/screens/add.js',
+  '/assets/js/screens/history.js',
   '/assets/js/screens/home.js',
+  '/assets/js/screens/live.js',
+  '/assets/js/screens/summary.js',
   '/assets/js/screens/tour.js',
   '/assets/js/ui/action-sheet.js',
   '/assets/js/ui/dialog.js',
   '/assets/js/ui/dom.js',
   '/assets/js/ui/focus-trap.js',
   '/assets/js/ui/format.js',
+  '/assets/js/ui/keyboard.js',
   '/assets/js/ui/motion.js',
   '/assets/js/ui/sheet.js',
   '/assets/js/ui/toast.js',

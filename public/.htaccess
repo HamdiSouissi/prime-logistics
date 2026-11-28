@@ -3,8 +3,12 @@
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # Derrière un tunnel Cloudflare, Apache voit du HTTP alors que le visiteur est en HTTPS.
+    # Ne pas rediriger si l'un des deux en-têtes annonce HTTPS (sinon boucle infinie).
     RewriteCond %{HTTPS} !=on
-    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+    # CF-Visitor est un JSON ({"scheme":"https"}) ; sa présence de https suffit ici.
+    RewriteCond %{HTTP:CF-Visitor} !https [NC]
     RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 </IfModule>
 
@@ -17,7 +21,7 @@ DirectoryIndex index.php
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "DENY"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
-    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
 </IfModule>
 

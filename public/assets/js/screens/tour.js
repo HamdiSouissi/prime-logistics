@@ -1,11 +1,12 @@
 import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
-import { attachSheetDrag, sheetHandle } from '../ui/sheet.js';
+import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatLeg } from '../ui/format.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
+import { startLiveTour } from '../live-actions.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
@@ -88,13 +89,17 @@ export function renderTour(root, state) {
     return;
   }
 
-  const content = el('div', { className: 'sheet-scroll' }, [
+  const header = el('div', { className: 'sheet-drag-header' }, [
+    sheetHandle(),
     el('div', { className: 'tour-sheet__head' }, [
       el('h2', { text: 'Votre tournée' }),
       el('span', { className: 'badge badge--optimized' }, [
         icon('check', 13), document.createTextNode('Optimisée'),
       ]),
     ]),
+  ]);
+
+  const content = el('div', { className: 'sheet-scroll' }, [
     el('div', { className: 'stats' }, [
       stat(formatDistance(tour.total_distance_m), 'Distance'),
       stat(formatDuration(tour.total_duration_s), 'Durée'),
@@ -122,6 +127,13 @@ export function renderTour(root, state) {
   ]);
   content.append(summarySlot);
 
+  const startButton = el('button', {
+    type: 'button',
+    className: 'btn btn--primary btn--block',
+    text: state.liveTour?.status === 'in_progress' ? 'Reprendre la tournée' : 'Démarrer la tournée',
+    on: { click: () => void startLiveTour() },
+  });
+
   const newTourButton = el('button', {
     type: 'button',
     className: 'btn btn--secondary',
@@ -138,7 +150,6 @@ export function renderTour(root, state) {
           screen: SCREENS.HOME,
           tour: null,
           highlightedStopId: null,
-          sheetExpanded: false,
           fitToken: state.fitToken + 1,
         });
       },
@@ -163,20 +174,16 @@ export function renderTour(root, state) {
     },
   });
 
-  const toggleSheet = (force) => {
-    setState({ sheetExpanded: typeof force === 'boolean' ? force : !state.sheetExpanded });
-  };
-
   const sheet = el('section', {
-    className: `sheet tour-sheet ${state.sheetExpanded ? 'sheet--expanded' : 'sheet--collapsed'}`,
+    className: 'sheet tour-sheet',
     attrs: { 'aria-label': 'Résultat de la tournée' },
   }, [
-    sheetHandle(state.sheetExpanded, toggleSheet),
+    header,
     content,
-    el('div', { className: 'sheet-footer tour-sheet__footer' }, [newTourButton, clearButton]),
+    el('div', { className: 'sheet-footer tour-sheet__footer' }, [startButton, newTourButton, clearButton]),
   ]);
 
-  attachSheetDrag(sheet, toggleSheet);
+  initSheet(sheet, { header, scroller: content });
   root.append(sheet);
   animateCounters(sheet);
 

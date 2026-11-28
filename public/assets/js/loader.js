@@ -13,6 +13,7 @@ const percent = loader?.querySelector('.app-loader__percent');
 let pending = new Set(TASKS);
 let displayed = 0;
 let finished = false;
+const doneCallbacks = new Set();
 const startedAt = performance.now();
 
 function paint(value) {
@@ -37,8 +38,9 @@ function finish() {
   window.__loaderFinishedAt = performance.now();
   window.__loaderFinished = true;
   window.setTimeout(() => {
-    if (!loader) return;
-    loader.hidden = true;
+    if (loader) loader.hidden = true;
+    for (const callback of doneCallbacks) callback();
+    doneCallbacks.clear();
   }, EXIT_DURATION);
 }
 
@@ -73,6 +75,13 @@ export function markLoaderTask(name) {
   if (finished || !pending.has(name)) return;
   pending.delete(name);
   if (pending.size === 0 && performance.now() - startedAt >= MIN_DURATION) finish();
+}
+
+/** Exécute une action une fois le chargeur réellement masqué. */
+export function onLoaderDone(callback) {
+  if (typeof callback !== 'function') return;
+  if (loader?.hidden) callback();
+  else doneCallbacks.add(callback);
 }
 
 /** Lance la boucle d'animation dès l'exécution du module. */

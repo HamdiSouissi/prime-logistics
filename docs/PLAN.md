@@ -15,6 +15,56 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 - [x] **Recette n°1 — point 1** : panneaux pleins largeur sans centrage par `transform`, animations verticales seulement, `prime-v4`, contrôle des 360 / 393 / 430 px.
 - [x] **Recette n°1 — point 2** : logo complet dans la pastille d'accueil (52 px, logo 38 px, marges 8 × 14 px), sans texte doublé, boutons centrés.
 - [x] **Recette n°1 — point 3** : micro-animations de toutes les interactions, haptique facultatif, mouvement réduit sans transformation.
+- [x] **Recette n°2 — point 1** : défilement mobile et clavier sans mouvement de page, champs à 16 px, `100dvh` avec repli, `prime-v4`.
+- [x] **Recette n°2 — point 2** : géolocalisation au premier affichage, marqueur bleu et cercle de précision, recentrage à deux appuis, dépôt par position et `reverse-geocode`, biais `viewbox`, `prime-v5`.
+- [x] **Recette n°2 — point 3** : panneau bas à trois crans (25 / 50 / 90 %), glissement au doigt et aimantation, bouton principal toujours ancré, carte recadrée, clavier et mouvement réduit, accueil et tournée, `prime-v6`.
+- [x] **Recette finale V1** (2026-11-28) : HTTPS par tunnel, parcours historique complet au navigateur, bouton d'accueil rendu cliquable sous le pied ancré, marge basse des panneaux, `prime-v12`, Lighthouse 100/100/100 (accessibilité, bonnes pratiques, SEO), 0 erreur console. Validation physique iPhone PWA / Android Chrome à confirmer par le client.
+
+## Extension V1 — cadrage validé et implémentée
+
+Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Phase 11 = Historique et calendrier. Le cahier des charges détaillé est dans `docs/CAHIER_DES_CHARGES.md`, section « Extension V1 ».
+
+- [x] **Phase 9 — Autocomplétion Photon** (2026-11-28) : action `autocomplete` derrière le proxy PHP, User-Agent identifié, cache fichier normalisé + zone, throttle, `OriginGuard`, limite 5 résultats, biais `lat`/`lon` du dépôt. Côté JS : 3 caractères, debounce 300 ms, `AbortController`, `listbox` flèches/Entrée/Échap, états recherche / aucun résultat / indisponible. Choix d'une suggestion sans second géocodage ; saisie libre conservée avec Nominatim final.
+  - Fichiers : `src/Services/PhotonClient.php`, `public/api/index.php`, `src/Security/*`, `public/assets/js/autocomplete.js`, `public/assets/js/screens/add.js`, `public/assets/css/*`, `tests/AutocompleteTest.php`, `public/sw.js`.
+  - Test : cache et throttle sans réseau, 400/403/429, annulation de requête, accessibilité clavier, états vides et erreur, 0 erreur console.
+  - Validation : 5 suggestions max, bon libellé + code postal/ville, biais dépôt, pas de géocodage après choix.
+- [x] **Phase 10.0 — Modèle `Tour` et persistance** (2026-11-28) : format complet `Tour` / `Pos`, horodatages ISO, durées recalculées depuis les horodatages, sauvegarde après chaque action, reprise d'une tournée `in_progress` au lancement.
+  - Fichiers : `public/assets/js/tour-execution.js`, `public/assets/js/tour-store.js`, `public/assets/js/state.js`, `public/assets/js/app.js`, `tests/TourStoreTest.php`.
+  - Test : sérialisation/désérialisation, reprise après rechargement, aucune durée issue d'un `setInterval`, migration de l'ancienne dernière tournée sans suppression.
+  - Validation : tournée interrompue puis reprise au bon stop, données intactes.
+- [x] **Phase 10.1 — Écran « Tournée en cours »** (2026-11-28) : en-tête progression `x / n` et temps écoulé, carte « Prochaine livraison », gros boutons au pouce, liste compacte des suivantes, livrées repliées, retour dépôt en dernière étape.
+  - Fichiers : `public/assets/js/screens/live.js`, `public/assets/js/{app,map,state}.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/PwaTest.php`.
+  - Test : écran présent, panneau `live-sheet`, ordre des étapes, cibles ≥ 44 px, 0 erreur console ; rendu à 360 / 393 / 430 px à valider en recette mobile.
+  - Validation : parcours lisible d'une seule main, page immobile, fonctionne avec le panneau à trois crans.
+- [x] **Phase 10.2 — Actions terrain et navigation** (2026-11-28) : réglage Waze / Plans / Google Maps mémorisé, liens par coordonnées, `en_route` + `navLaunchedAt` sauvegardés avant ouverture, capture `arrivedAt`/`arrivedPos` avec alerte douce > 300 m, `doneAt` et `serviceS`, `failed` + note, annulation 5 s, Wake Lock facultatif.
+  - Fichiers : `public/assets/js/live-actions.js`, `public/assets/js/geo.js`, `public/assets/js/storage.js`, `public/assets/js/ui/{action-sheet,toast}.js`, `tests/live-tour.test.mjs`, `tests/PwaTest.php`.
+  - Test : URL des trois fournisseurs, ordre sauvegarde → ouverture, horodatages cohérents, annulation, refus GPS non bloquant, reduced motion.
+  - Validation : « Arrivé » puis « Terminé » donne un `serviceS` exact ; « Échec » conserve la note ; annulation restaure l'état précédent.
+- [x] **Phase 10.3 — Clôture et récapitulatif** (2026-11-28) : « Terminer la tournée » disponible à tout moment avec confirmation si des points restent `pending`, capture `endedAt`/`endPos`, totaux réel / sur place / conduite / livrées / échecs / réel vs OSRM, archivage IndexedDB puis écran récapitulatif avec `status = 'completed'`.
+  - Fichiers : `public/assets/js/screens/summary.js`, `public/assets/js/history-store.js`, `public/assets/js/live-actions.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/history.test.mjs`, `tests/PwaTest.php`.
+  - Test : confirmation, calculs à partir des horodatages, comparaison avec `plan.durationS`, écran vide et écran rempli, import JSON valide/invalide, grille lundi → dimanche.
+  - Validation : récapitulatif archivé et tournée retirée de « en cours ».
+- [x] **Phase 11 — Historique et calendrier** (2026-11-28) : module IndexedDB natif, `navigator.storage.persist()`, vue mois lundi → dimanche en français, pastilles d'intensité, liste du jour, détail carte ordonnée + chronologie + totaux, suppression confirmée, export/import JSON, état vide et migration unique depuis `localStorage` sans supprimer la clé source.
+  - Fichiers : `public/assets/js/history-actions.js`, `public/assets/js/screens/history.js`, `public/assets/js/history-store.js`, `public/assets/js/map.js`, `public/assets/js/app.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/history.test.mjs`, `tests/PwaTest.php`.
+  - Test : grille 42 cases lundi en premier, pastilles 1/2/3+, détail avec carte et chronologie, suppression confirmée, export/import JSON, migration marquée non destructive, service worker `prime-v12`.
+  - Validation : accès depuis l'accueil et le récapitulatif, aucune donnée envoyée au serveur.
+  - Fichiers : `public/assets/js/history-store.js`, `public/assets/js/screens/history.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/HistoryTest.php`, `public/sw.js`.
+  - Test : CRUD IndexedDB sans réseau, import d'un JSON valide et invalide, suppression confirmée, calendrier français, détail d'une tournée, 0 erreur console.
+  - Validation : tournée clôturée retrouvée dans le mois, détail correct, export puis import sur un stockage vierge.
+
+**Estimation chef de projet :** Phase 9 : 2–3 j ; Phase 10 : 4–6 j ; Phase 11 : 3–4 j. Total probable 10 j, avec marge 25 % ≈ 12,5 j. Chemin critique : Phase 10.0, car le format `Tour` conditionne la reprise et l'historique. Risques principaux : disponibilité Photon, suspension iOS par la navigation, quota IndexedDB, demande de permission GPS à repositionner.
+
+**Feu vert donné le 2026-11-28 sur les quatre décisions de `docs/CAHIER_DES_CHARGES.md`.**
+
+## Cahier des charges — Recette n°2, point 3
+
+- Au lancement et à chaque retour sur l'accueil, le panneau s'ouvre à 50 % avec dépôt, début de liste et bouton « Planifier ma tournée » visibles.
+- Trois positions aimantées : réduit ≈ 25 % (poignée, « Livraisons · N », bouton Planifier), moyen 50 % (défaut), agrandi ≈ 90 % (bande de carte visible en haut).
+- Glissement au doigt par Pointer Events depuis la poignée **et** l'en-tête ; `transform: translateY` pendant le geste, jamais de changement de `height` ; aimantation à la position la plus proche avec léger ressort, geste rapide vers la position suivante.
+- « Planifier ma tournée » reste visible et fixé en bas dans les trois positions ; la liste défile à l'intérieur du panneau ; si elle est en haut, un glissement vers le bas descend le panneau, sinon la liste défile.
+- Ouverture du clavier → position agrandie, fermeture → position précédente ; la carte est recadrée sur la zone visible au-dessus du panneau.
+- Poignée = vrai bouton `aria-label="Agrandir ou réduire le panneau"` avec `aria-expanded`, appui → position suivante, flèches haut/bas au clavier ; `prefers-reduced-motion` supprime le ressort ; même comportement sur Tournée.
+- Critères : 50 % au lancement à 360, 393 et 430 px, bouton visible dans les trois positions, glissement fluide sans défilement de page ni conflit avec la liste.
 
 ## Détail des tests par phase
 
@@ -32,3 +82,11 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 | Recette 1.1 | 89 assertions PHP vertes, 0 erreur de lint, panneaux à `left: 0` et pleine largeur à 360 / 393 / 430 px après ouverture, fermeture et glissement, `scrollWidth = innerWidth`, 0 erreur console, `prime-v4`. |
 | Recette 1.2 | 91 assertions PHP vertes, logo chargé et sans texte doublé, pastille 52 px / logo 38 px, trois boutons centrés en 393 × 852, 0 erreur console. |
 | Recette 1.3 | 99 assertions PHP vertes, animations et couleurs vérifiées au navigateur, mouvement réduit sans transformation, 0 erreur console. |
+| Recette tunnel | 104 assertions PHP vertes, 0 erreur de lint, HTTPS sans boucle, quota par IP client derrière le proxy, service worker actif sur l'URL HTTPS, géocodage/tournée/IA/QR/guide vérifiés, 0 erreur console. |
+| Recette 2.1 | 47 assertions PHP vertes, 0 erreur de lint, page immobile à 360 / 393 / 430 px avec clavier simulé, champs à 16 px, `100dvh` avec repli, focus maintenu dans le panneau seulement, 0 erreur console. |
+| Recette 2.2 | 129 assertions PHP vertes, 0 erreur de lint, options GPS exactes et permission HTTPS, marqueur centré et cercle de précision, visibilité et refus mémorisé, `reverse-geocode` 200/400/403, biais position sans dépôt, recentrage à deux appuis, Lighthouse 100/100/100, 0 erreur console. |
+| Recette 2.3 | 139 assertions PHP vertes, 0 erreur de lint, 50 % au lancement à 360 / 393 / 430 px, crans 25 / 50 / 90 mesurés, bouton Planifier visible dans les trois positions, geste lent et rapide, liste sans conflit, clavier et mouvement réduit, retour accueil à 50 %, Lighthouse 100/100/100, 0 erreur console, `prime-v6`. |
+| 9 | `AutocompleteTest.php` : requête normalisée, cache, throttle, 400/403/429, 5 résultats max, biais zone, aucun géocodage secondaire ; navigateur : debounce 300 ms, annulation, flèches/Entrée/Échap, trois états. |
+| 10.0–10.2 | `TourStoreTest.php` et `TourExecutionTest.php` : schéma `Tour`, ISO, durées recalculées, reprise après rechargement, URL Waze/Plans/Google, sauvegarde avant ouverture, `serviceS`, échec + note, annulation 5 s, GPS refusé non bloquant. |
+| 10.3 | Récapitulatif : confirmation si `pending`, totaux cohérents avec les horodatages, réel vs OSRM, statut `completed`, 0 erreur console. |
+| 11 | `HistoryTest.php` : IndexedDB sans réseau, persistance demandée, mois lundi → dimanche, pastilles, détail ordonné, suppression confirmée, export/import JSON valide et invalide, état vide. |
