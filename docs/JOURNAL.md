@@ -224,6 +224,16 @@
 
 **Reste à faire :** vérification finale complète et compte rendu.
 
+## Recette n°1 — validation, fusion et tag (2026-11-27)
+
+**Objectif :** intégrer les trois correctifs validés par le client sur téléphone à la branche principale, sans écraser l'historique de la recette, et repérer la version livrable.
+
+**Réalisé :** merge de `recette-v0` dans `master` avec `--no-ff` et le message « Recette n°1 » (commit `c399db3`) ; création du tag `v0.1.1` sur ce commit de fusion ; conservation de la branche `recette-v0` pour les prochains retours. Aucun push ni remote créé.
+
+**Contrôles avant fusion :** 99 assertions PHP vertes (dont 37 PWA), 0 erreur de lint PHP et JS, Lighthouse accessibilité / bonnes pratiques / SEO à 100 sans audit en échec, 0 erreur console, largeurs 360 / 393 / 430 px conformes, mouvement réduit sans transformation.
+
+**Reste à faire :** mise en ligne de `v0.1.1` ou nouvelle itération depuis `recette-v0` selon le client.
+
 ## Recette sur iPhone/Android via tunnel Cloudflare (2026-11-27, branche `recette-v0`)
 
 **Objectif :** rendre l'application installable sur de vrais téléphones sans déploiement, avec un lien HTTPS public temporaire, tout en conservant le mode production et la sécurité des API.
@@ -501,6 +511,18 @@
 **Tests :** 78 assertions PHP vertes, `node --check public/sw.js` OK, `git diff --check` sans erreur de contenu.
 
 **Reste à faire :** uniquement au client — validation physique sur iPhone et Android Chrome, puis fusion de `recette-v0` dans `master` et création du tag `v1.0.0`. Aucune action supplémentaire côté développement.
+
+## V1.0.0 — validation physique, fusion et livraison (2026-11-28)
+
+**Objectif :** clore la recette n°3 après la validation physique sur téléphone, intégrer `recette-v0` dans `master` et repérer la version livrée.
+
+**Réalisé :** validation physique confirmée par le client. Fusion de `recette-v0` dans `master` avec `--no-ff` et le message « V1.0.0 » (commit `073c80d`, parents `ae0cf3e` et `745a4c9`). Deux conflits de documentation (`docs/ETAT_PROJET.md`, `docs/JOURNAL.md`) résolus en conservant l'historique des deux branches. Tag annoté `v1.0.0` créé sur le commit de fusion. `master` et le tag poussés sur `origin`. La branche `recette-v0` est conservée.
+
+**Contrôles avant fusion :** 78 assertions PHP vertes, `git diff --check` sans erreur, aucun marqueur de conflit résiduel, arbre de travail propre.
+
+**Fichiers modifiés après livraison :** `docs/ETAT_PROJET.md` (statut « V1.0.0 livrée ») et `docs/JOURNAL.md` (présente entrée).
+
+**Reste à faire :** mise en ligne de `v1.0.0` selon le calendrier du client ; aucune action de développement en attente.
 
 ## Livraison V1.0.0 (2026-11-28)
 
