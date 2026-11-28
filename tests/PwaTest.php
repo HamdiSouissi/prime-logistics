@@ -334,6 +334,8 @@ $check(
         && str_contains($screensCss, 'from { transform: scale(.9); }')
         && str_contains($baseCss, 'opacity: 1;')
         && str_contains($historyJs, "className: 'btn btn--danger btn--block'")
+        && str_contains((string) file_get_contents($root . '/public/assets/js/ui/dialog.js'), "btn btn--\${danger ? 'danger' : 'primary'}")
+        && str_contains((string) file_get_contents($root . '/public/assets/js/history-actions.js'), 'danger: true,')
         && str_contains((string) file_get_contents($root . '/public/assets/css/phase7bis.css'), 'rgba(255, 255, 255, .08)')
 );
 

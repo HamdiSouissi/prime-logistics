@@ -97,6 +97,7 @@ export async function removeHistoryTour(tour) {
     title: 'Supprimer cette tournée ?',
     message: 'Elle disparaîtra de l’historique de ce téléphone. Cette action est définitive.',
     confirmLabel: 'Supprimer',
+    danger: true,
   });
   if (!confirmed) return false;
   try {

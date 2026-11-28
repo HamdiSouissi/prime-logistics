@@ -1,8 +1,8 @@
 {
-  "date": "2026-11-28T11:55:43.230Z",
+  "date": "2026-11-28T12:20:31.852Z",
   "navigateur": "WebKit 27.2, 393x852",
   "seuil": 4.5,
-  "assertions": 48,
+  "assertions": 50,
   "failures": 0,
   "rows": [
     {
@@ -129,8 +129,8 @@
       "bouton": "btn--danger",
       "état": "survol",
       "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(178, 43, 38)",
-      "ratio": 6.43,
+      "fond": "rgb(177, 43, 38)",
+      "ratio": 6.48,
       "conforme": true
     },
     {
@@ -387,6 +387,22 @@
       "texte": "rgb(10, 10, 10)",
       "fond": "rgb(192, 192, 192)",
       "ratio": 10.88,
+      "conforme": true
+    },
+    {
+      "bouton": "dialog",
+      "état": "annuler",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "dialog",
+      "état": "supprimer",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(194, 49, 43)",
+      "ratio": 5.57,
       "conforme": true
     }
   ]

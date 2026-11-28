@@ -56,6 +56,8 @@ const FIXTURES = [
   ['install', 'bandeau installer', '.install-banner__install', 'Installer'],
   ['install', 'bandeau plus tard', '.install-banner__later', 'Plus tard'],
   ['offline', 'réessayer', '.offline-retry', 'Réessayer'],
+  ['dialog', 'annuler', '.btn.btn--secondary', 'Annuler'],
+  ['dialog', 'supprimer', '.btn.btn--danger', 'Supprimer'],
 ];
 
 function channels(color) {
