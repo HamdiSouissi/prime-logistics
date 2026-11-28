@@ -7,6 +7,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import './support/app-server.mjs';
+
 const APP_URL = process.env.PRIME_APP_URL || 'http://localhost:8000/';
 const CHROME = process.env.PRIME_CHROME || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const OUTPUT_DIR = new URL('../docs/preuves/recette4/', import.meta.url);
@@ -46,9 +48,19 @@ async function launchChrome() {
   for (let attempt = 0; attempt < 120 && !existsSync(portFile); attempt += 1) await sleep(100);
   if (!existsSync(portFile)) throw new Error('Chrome n’a pas ouvert son port de débogage');
 
-  const port = Number(readFileSync(portFile, 'utf8').split('\n')[0]);
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-  const page = targets.find((target) => target.type === 'page');
+  // Le fichier de port peut précéder l'ouverture réelle du socket : on attend la cible.
+  let page = null;
+  for (let attempt = 0; attempt < 60 && !page; attempt += 1) {
+    if (processHandle.exitCode !== null) break;
+    const port = Number(readFileSync(portFile, 'utf8').split('\n')[0]);
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+      page = targets.find((target) => target.type === 'page');
+    } catch {
+      // Chrome n'a pas encore ouvert son socket.
+    }
+    if (!page) await sleep(250);
+  }
   if (!page) throw new Error('Aucune cible de page CDP');
 
   const socket = new WebSocket(page.webSocketDebuggerUrl);
@@ -274,7 +286,7 @@ async function run() {
     progress('Toucher et CPU x4 configurés');
 
     // Le cache v4 est injecté avant la toute première installation du SW :
-    // l'activate de prime-v21 doit donc le supprimer, comme sur un téléphone qui met à jour.
+    // l'activate de prime-v22 doit donc le supprimer, comme sur un téléphone qui met à jour.
     await send('Emulation.setDeviceMetricsOverride', {
       width: 393, height: HEIGHT, deviceScaleFactor: 2, mobile: true,
     });
@@ -369,7 +381,7 @@ async function run() {
     }
     const update = await evaluate(send, `(async () => {
       const names = await caches.keys();
-      const response = await fetch('/assets/css/screens.css?v=v21');
+      const response = await fetch('/assets/css/screens.css?v=v22');
       const css = await response.text();
       return { names, hasPixelRule: css.includes('var(--sheet-height'), staleRule: css.includes('max-height: 132px') };
     })()`);

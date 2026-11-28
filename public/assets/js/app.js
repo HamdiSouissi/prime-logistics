@@ -6,7 +6,10 @@ import {
 import {
   SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
 } from './state.js';
-import { loadLocalState, saveLocalState, loadLiveTour, saveLiveTour } from './storage.js';
+import {
+  loadLocalState, saveLocalState, loadLiveTour, saveLiveTour, loadSettings,
+} from './storage.js';
+import { plannedDeparture } from './core/prediction.js';
 import { recomputeTotals, restoreTour } from './live-tour.js';
 import { renderHome } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
@@ -49,7 +52,7 @@ startLoader();
 // Diagnostic tactile : jamais chargé en production, même si le paramètre est présent.
 if (dataset.debug === '1' && dataset.env === 'dev') {
   const debugUrl = new URL('./ui/debug.js', import.meta.url);
-  debugUrl.searchParams.set('v', dataset.assetVersion || 'v21');
+  debugUrl.searchParams.set('v', dataset.assetVersion || 'v22');
   import(debugUrl.href).then(({ initDebug }) => initDebug()).catch(() => undefined);
 }
 
@@ -313,10 +316,13 @@ document.addEventListener('visibilitychange', () => {
 
 function boot(stored) {
   const liveTour = restoreTour(loadLiveTour(environment));
+  const settings = loadSettings(environment);
   const initial = {
     offline: !navigator.onLine,
     tour: stored.tour ?? liveTour?.plan ?? null,
     liveTour,
+    settings,
+    departAt: plannedDeparture(new Date(), settings.departTime),
   };
   const resume = liveTour?.status === 'in_progress'
     ? { screen: SCREENS.LIVE, highlightedStopId: null }

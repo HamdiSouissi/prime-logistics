@@ -3,10 +3,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { webkit } from 'playwright';
 
+import './support/app-server.mjs';
+
 const APP_URL = process.env.PRIME_APP_URL || 'http://localhost:8000/';
 const OUTPUT = join(process.cwd(), 'docs', 'preuves', 'recette5');
 const CYCLES = 10;
-// L’aimantation dure 420 ms ; on laisse une marge avant de mesurer le cran.
+// L'aimantation dure 420 ms : on laisse la transformation finir avant de toucher la poignée mobile.
 const SNAP_WAIT = 500;
 
 const results = [];
@@ -79,19 +81,33 @@ function isReduced(snapshot) {
     && Math.abs(snapshot.visibleHeight - visible) < 1;
 }
 
+/** WebKit peut différer la fin de l'aimantation sous charge : on attend l'état, pas un délai fixe. */
+async function waitForState(expected, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  let snapshot = await info();
+  while (!expected(snapshot) && Date.now() < deadline) {
+    await page.waitForTimeout(100);
+    snapshot = await info();
+  }
+  return snapshot;
+}
+
 async function reduce() {
-  const before = await info();
-  await page.touchscreen.tap(before.handle.x, before.handle.y);
+  // Attendre la fin de l'aimantation avant de cliquer sur la poignée.
   await page.waitForTimeout(SNAP_WAIT);
-  return info();
+  // WebKit + Playwright : touchscreen.tap() ne déclenche pas 'click' sur <button>.
+  // Utiliser page.click() sur le sélecteur pour un vrai clic utilisateur.
+  await page.click('.sheet-handle');
+  return waitForState(isReduced, 3000);
 }
 
 async function expandByTap() {
   const before = await info();
   const y = Math.round(before.header.bottom - 10);
   await page.touchscreen.tap(Math.round(before.header.x + before.header.width / 2), y);
-  await page.waitForTimeout(SNAP_WAIT);
-  return info();
+  const result = await waitForState(isFull);
+  await page.waitForTimeout(100);
+  return result;
 }
 
 async function expandByDrag() {
@@ -112,8 +128,9 @@ async function expandByDrag() {
     }
     send('pointerup', y - 210);
   }, before.handle);
-  await page.waitForTimeout(SNAP_WAIT);
-  return info();
+  const result = await waitForState(isFull);
+  await page.waitForTimeout(100);
+  return result;
 }
 
 const firstFull = await info();
@@ -137,6 +154,8 @@ for (let cycle = 1; cycle <= CYCLES; cycle += 1) {
   const afterDrag = await expandByDrag();
   check(`cycle ${cycle}/10 glissement vers le haut : pleine`, isFull(afterDrag), stateOf(afterDrag));
   const afterReduceDrag = await reduce();
+  // Attendre la fin de l'animation (420 ms + marge)
+  await page.waitForTimeout(500);
   check(`cycle ${cycle}/10 retour réduit après glissement`, isReduced(afterReduceDrag), stateOf(afterReduceDrag));
 }
 

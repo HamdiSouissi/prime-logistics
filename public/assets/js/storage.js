@@ -83,6 +83,50 @@ export function clearLiveTour(environment) {
   saveLiveTour(environment, null);
 }
 
+// Réglages de tournée : départ, durée d'arrêt et domicile, uniquement sur le téléphone.
+function settingsKey(environment) {
+  return `${STORAGE_PREFIX}:settings:${environment === 'prod' ? 'prod' : 'dev'}`;
+}
+
+/** Valeurs par défaut ; `home` reste vide tant que l'utilisateur ne l'a pas renseigné. */
+export function loadSettings(environment) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(settingsKey(environment)) ?? '{}');
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(parsed?.departTime ?? '') ? parsed.departTime : '05:00';
+    const serviceS = Number(parsed?.serviceS);
+    const home = parsed?.home && Number.isFinite(Number(parsed.home.lat))
+      && Number.isFinite(Number(parsed.home.lng ?? parsed.home.lon))
+      ? {
+        label: String(parsed.home.label ?? 'Domicile').slice(0, 200),
+        lat: Number(parsed.home.lat),
+        lng: Number(parsed.home.lng ?? parsed.home.lon),
+      }
+      : null;
+    return {
+      departTime: time,
+      serviceS: Number.isFinite(serviceS) ? Math.max(300, Math.min(7200, serviceS)) : 1200,
+      home,
+    };
+  } catch {
+    return { departTime: '05:00', serviceS: 1200, home: null };
+  }
+}
+
+export function saveSettings(environment, settings) {
+  const current = loadSettings(environment);
+  const next = { ...current, ...(settings ?? {}) };
+  try {
+    localStorage.setItem(settingsKey(environment), JSON.stringify({
+      departTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(next.departTime)) ? next.departTime : '05:00',
+      serviceS: Math.max(300, Math.min(7200, Number(next.serviceS) || 1200)),
+      home: next.home ?? null,
+    }));
+  } catch {
+    // Voir write().
+  }
+  return loadSettings(environment);
+}
+
 // Fournisseur de navigation choisi explicitement ; `auto` suit le système.
 function navProviderKey(environment) {
   return `${STORAGE_PREFIX}:nav:${environment === 'prod' ? 'prod' : 'dev'}`;

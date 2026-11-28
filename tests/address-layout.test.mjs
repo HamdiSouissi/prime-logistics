@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { webkit } from 'playwright';
 
+import './support/app-server.mjs';
 import { createTour, startTour } from '../public/assets/js/live-tour.js';
 import { toTourModel } from '../public/assets/js/tour-model.js';
 

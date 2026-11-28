@@ -2,6 +2,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { webkit } from 'playwright';
 
+import './support/app-server.mjs';
+
 const APP_URL = process.env.PRIME_APP_URL || 'http://localhost:8000/';
 const OUTPUT = join(process.cwd(), 'docs', 'preuves', 'phase8bis');
 const WIDTHS = [360, 390];
@@ -157,9 +159,18 @@ for (const width of WIDTHS) {
       overflowX: document.documentElement.scrollWidth - window.innerWidth,
     };
   });
-  // La Phase 9 active « Lieux connus » en plus des deux actions de la Phase 8 bis.
-  check(`${width}px réglages : trois actions actives, le reste « Bientôt »`,
-    settings.active.join(' · ') === "Lieux connus · Actualiser l'application · À propos" && settings.soon >= 6,
+  // La Phase 10 active 7 réglages dans l'ordre DOM, 2 restent « Bientôt » (Export/Import).
+  const expectedActive = [
+    'Application de navigation',
+    settings.home ? 'Mon domicile' : 'Ajouter mon domicile',
+    "Heure de départ habituelle",
+    "Durée moyenne d'un arrêt",
+    'Lieux connus',
+    "Actualiser l'application",
+    'À propos',
+  ];
+  check(`${width}px réglages : sept actions actives, le reste « Bientôt »`,
+    settings.active.join(' · ') === expectedActive.join(' · ') && settings.soon === 2,
     `${settings.active.join(' · ')} / ${settings.soon} lignes désactivées`);
   check(`${width}px réglages : pastilles carrées de 30 px sans débordement`,
     settings.tiles >= 8 && Math.round(settings.tileSize) === 30 && settings.overflowX <= 0,

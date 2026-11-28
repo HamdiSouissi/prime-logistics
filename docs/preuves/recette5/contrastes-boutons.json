@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-28T12:21:25.480Z",
+  "date": "2026-11-28T19:22:42.620Z",
   "navigateur": "WebKit 27.2, 393x852",
   "seuil": 4.5,
   "assertions": 50,
@@ -88,9 +88,9 @@
     {
       "bouton": "btn--quiet",
       "état": "normal",
-      "texte": "rgb(107, 107, 107)",
+      "texte": "rgb(108, 108, 112)",
       "fond": "rgba(0, 0, 0, 0)",
-      "ratio": 5.33,
+      "ratio": 5.23,
       "conforme": true
     },
     {
@@ -129,16 +129,16 @@
       "bouton": "btn--danger",
       "état": "survol",
       "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(186, 46, 41)",
-      "ratio": 5.98,
+      "fond": "rgb(194, 49, 43)",
+      "ratio": 5.57,
       "conforme": true
     },
     {
       "bouton": "btn--danger",
       "état": "appui",
       "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(194, 49, 43)",
-      "ratio": 5.57,
+      "fond": "rgb(191, 48, 42)",
+      "ratio": 5.72,
       "conforme": true
     },
     {
@@ -240,17 +240,17 @@
     {
       "bouton": "tab",
       "état": "inactif",
-      "texte": "rgb(107, 107, 107)",
+      "texte": "rgb(108, 108, 112)",
       "fond": "rgba(0, 0, 0, 0)",
-      "ratio": 4.93,
+      "ratio": 4.83,
       "conforme": true
     },
     {
       "bouton": "tab",
       "état": "appui",
-      "texte": "rgb(107, 107, 107)",
+      "texte": "rgb(108, 108, 112)",
       "fond": "rgba(0, 0, 0, 0)",
-      "ratio": 4.93,
+      "ratio": 4.83,
       "conforme": true
     },
     {
@@ -264,9 +264,9 @@
     {
       "bouton": "row-button",
       "état": "normal",
-      "texte": "rgb(107, 107, 107)",
+      "texte": "rgb(108, 108, 112)",
       "fond": "rgba(0, 0, 0, 0)",
-      "ratio": 5.33,
+      "ratio": 5.23,
       "conforme": true
     },
     {
@@ -288,9 +288,9 @@
     {
       "bouton": "toast",
       "état": "action",
-      "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(10, 10, 10)",
-      "ratio": 19.8,
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(192, 192, 192)",
+      "ratio": 10.88,
       "conforme": true
     },
     {
@@ -313,16 +313,16 @@
       "bouton": "result-choice",
       "état": "sélectionné",
       "texte": "rgb(10, 10, 10)",
-      "fond": "rgb(255, 240, 232)",
-      "ratio": 17.8,
+      "fond": "rgb(255, 244, 244)",
+      "ratio": 18.38,
       "conforme": true
     },
     {
       "bouton": "autocomplete",
       "état": "sélection",
       "texte": "rgb(10, 10, 10)",
-      "fond": "rgb(255, 240, 232)",
-      "ratio": 17.8,
+      "fond": "rgb(255, 244, 244)",
+      "ratio": 18.38,
       "conforme": true
     },
     {
@@ -345,8 +345,8 @@
       "bouton": "history-day",
       "état": "sélectionné",
       "texte": "rgb(10, 10, 10)",
-      "fond": "rgb(255, 240, 232)",
-      "ratio": 17.8,
+      "fond": "rgb(255, 244, 244)",
+      "ratio": 18.38,
       "conforme": true
     },
     {
@@ -361,24 +361,24 @@
       "bouton": "install",
       "état": "plus tard",
       "texte": "rgb(10, 10, 10)",
-      "fond": "rgb(244, 244, 243)",
-      "ratio": 17.99,
+      "fond": "rgb(242, 242, 247)",
+      "ratio": 17.74,
       "conforme": true
     },
     {
       "bouton": "install",
       "état": "bandeau installer",
-      "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(10, 10, 10)",
-      "ratio": 19.8,
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(192, 192, 192)",
+      "ratio": 10.88,
       "conforme": true
     },
     {
       "bouton": "install",
       "état": "bandeau plus tard",
-      "texte": "rgb(107, 107, 107)",
-      "fond": "rgba(0, 0, 0, 0)",
-      "ratio": 5.33,
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(192, 192, 192)",
+      "ratio": 10.88,
       "conforme": true
     },
     {

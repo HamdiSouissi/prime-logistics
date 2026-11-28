@@ -111,7 +111,7 @@ function stopIcon(number, active, delay = 0, state = 'pending') {
 }
 
 function stopVisualState(stop, upcoming = false) {
-  if (stop?.status === 'done') return 'done';
+  if (stop?.status === 'done' || stop?.status === 'skipped') return 'done';
   if (stop?.status === 'failed') return 'failed';
   if (stop?.needsCheck || stop?.status === 'to_verify'
     || (Array.isArray(stop?.candidates) && stop.candidates.length > 1)) return 'verify';

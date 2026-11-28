@@ -80,6 +80,14 @@ test('Terminé puis échec : parcouru gris, en cours noir, reste pointillé', ()
   assert.equal(styles[4].dashArray, '1 10');
 });
 
+test('un arrêt sauté est parcouru comme un échec', () => {
+  const styles = segmentStyles(plan(), stops, statusTour(['done', 'skipped', 'en_route', 'pending']), depot);
+  assert.deepEqual(styles.map((item) => item.kind), ['done', 'done', 'current', 'pending', 'pending']);
+  assert.equal(styles[1].color, '#B9B9BE');
+  assert.equal(styles[1].weight, 4);
+  assert.equal(styles[1].halo, null);
+});
+
 test('tournée terminée : tous les tronçons sont gris, y compris le retour', () => {
   const styles = segmentStyles(plan(), stops, statusTour(['done', 'done', 'failed', 'done'], 'completed'), depot);
   assert.deepEqual(styles.map((item) => item.color), Array(5).fill('#B9B9BE'));

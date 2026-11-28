@@ -17,7 +17,12 @@ use PrimeLogistics\Services\NominatimClient;
 use PrimeLogistics\Services\PhotonClient;
 use PrimeLogistics\Services\OsrmClient;
 use PrimeLogistics\Services\OptimizationService;
+use PrimeLogistics\Services\Prediction\LegTimer;
+use PrimeLogistics\Services\Prediction\PredictionService;
 use PrimeLogistics\Services\TextSanitizer;
+use PrimeLogistics\Services\TomTomClient;
+use PrimeLogistics\Services\TrafficQuota;
+use PrimeLogistics\Services\TrafficUnavailableException;
 use PrimeLogistics\Services\TspSolver;
 use PrimeLogistics\Services\UnreachableStopException;
 use PrimeLogistics\Support\AiRequestJournal;
@@ -32,6 +37,38 @@ Response::applySecurityHeaders();
 
 $request = new Request();
 $router = new Router($request);
+
+/**
+ * Services de trafic et de prévision. La clé TomTom reste dans la configuration
+ * serveur : aucun de ces objets ne la renvoie dans une réponse API.
+ */
+$buildRouting = static function (): array {
+    $traffic = (array) Config::get('traffic', []);
+    $prediction = (array) Config::get('prediction', []);
+    $throttle = new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle');
+    $http = new HttpClient();
+    $osrm = new OsrmClient($http, $throttle, (array) Config::get('osrm', []));
+    $quota = new TrafficQuota(
+        __DIR__ . '/../../storage/cache/traffic',
+        (string) Config::get('app.timezone', 'Europe/Paris')
+    );
+    $tomtom = new TomTomClient(
+        $http,
+        $throttle,
+        $quota,
+        $traffic,
+        (int) Config::get('traffic.monthly_quota', 18000)
+    );
+    $prediction['provider'] = (string) ($traffic['provider'] ?? 'none');
+    $timer = new LegTimer(
+        $tomtom,
+        $osrm,
+        new FileCache(__DIR__ . '/../../storage/cache/prediction'),
+        $prediction
+    );
+
+    return ['osrm' => $osrm, 'quota' => $quota, 'tomtom' => $tomtom, 'prediction' => new PredictionService($timer)];
+};
 
 // Health-check sans secret : les vérifications d'en-têtes s'appliquent aux actions métier.
 $router->register('ping', static function (Request $request): void {
@@ -356,25 +393,49 @@ $router->register('optimize', static function (Request $request): void {
                 'lng' => Validator::longitude($raw['lng'] ?? null, 'Longitude de l’arrêt ' . $number),
             ];
         }
-    } catch (InvalidArgumentException $error) {
+        $departAt = null;
+        if (isset($payload['depart_at']) && is_string($payload['depart_at']) && trim($payload['depart_at']) !== '') {
+            try {
+                $departAt = (new DateTimeImmutable($payload['depart_at']))->format(DATE_ATOM);
+            } catch (Exception) {
+                throw new InvalidArgumentException('Heure de départ invalide.');
+            }
+        }
+        $serviceS = [];
+        foreach (is_array($payload['service_s'] ?? null) ? array_values($payload['service_s']) : [] as $value) {
+            $serviceS[] = max(0, min(7200, (int) $value));
+        }
+        if ($serviceS === []) {
+            $serviceS = array_fill(0, count($stops), (int) Config::get('prediction.service_s', 1200));
+        }
+        $factors = [];
+        foreach (is_array($payload['leg_factors'] ?? null) ? $payload['leg_factors'] : [] as $key => $value) {
+            if (is_string($key) && preg_match('/^(?:weekday|weekend)-\d{2}:00$/', $key) === 1 && is_numeric($value)) {
+                $factors[$key] = (float) $value;
+            }
+        }
+    } catch (Exception $error) {
         Response::error('INVALID_TOUR', $error->getMessage(), 400);
     }
 
+    $routing = $buildRouting();
     $service = new OptimizationService(
-        new OsrmClient(
-            new HttpClient(),
-            new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle'),
-            (array) Config::get('osrm', [])
-        ),
+        $routing['osrm'],
         new TspSolver(
             (int) Config::get('optimizer.exact_max', 14),
             (int) Config::get('optimizer.two_opt_passes', 12),
             (int) Config::get('optimizer.multi_starts', 10)
-        )
+        ),
+        $routing['prediction']
+    );
+
+    $useLiveTraffic = $routing['quota']->shouldUseLive(
+        (int) Config::get('traffic.monthly_quota', 18000),
+        count($stops)
     );
 
     try {
-        $result = $service->optimize($depot, $stops);
+        $result = $service->optimize($depot, $stops, $departAt, $serviceS, $factors, $useLiveTraffic);
     } catch (UnreachableStopException $error) {
         Response::error(
             'UNREACHABLE_ADDRESS',
@@ -394,6 +455,127 @@ $router->register('optimize', static function (Request $request): void {
     }
 
     Response::success($result);
+});
+
+// Prévision étape par étape : seules des coordonnées, des heures et des durées sont transmises.
+$router->register('predict', static function (Request $request): void {
+    $payload = $request->json();
+
+    try {
+        $rawPoints = $payload['points'] ?? null;
+        if (!is_array($rawPoints) || count($rawPoints) < 2 || count($rawPoints) > 60) {
+            throw new InvalidArgumentException('La liste des points est invalide.');
+        }
+        $points = [];
+        foreach (array_values($rawPoints) as $index => $raw) {
+            if (!is_array($raw)) {
+                throw new InvalidArgumentException('Point ' . ($index + 1) . ' invalide.');
+            }
+            $points[] = [
+                'lat' => Validator::latitude($raw['lat'] ?? null, 'Latitude du point ' . ($index + 1)),
+                'lng' => Validator::longitude($raw['lng'] ?? null, 'Longitude du point ' . ($index + 1)),
+            ];
+        }
+        $departAt = Validator::text($payload['depart_at'] ?? null, 'Heure de départ', 40);
+        try {
+            $departAt = (new DateTimeImmutable($departAt))->format(DATE_ATOM);
+        } catch (Exception) {
+            throw new InvalidArgumentException('Heure de départ invalide.');
+        }
+        $serviceS = [];
+        foreach (is_array($payload['service_s'] ?? null) ? array_values($payload['service_s']) : [] as $value) {
+            $serviceS[] = max(0, min(7200, (int) $value));
+        }
+        $factors = [];
+        foreach (is_array($payload['leg_factors'] ?? null) ? $payload['leg_factors'] : [] as $key => $value) {
+            if (is_string($key) && preg_match('/^(?:weekday|weekend)-\d{2}:00$/', $key) === 1 && is_numeric($value)) {
+                $factors[$key] = (float) $value;
+            }
+        }
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_PREDICTION', $error->getMessage(), 400);
+    }
+
+    $routing = $buildRouting();
+    try {
+        $result = $routing['prediction']->predict($points, $departAt, $serviceS, $factors);
+    } catch (RuntimeException) {
+        Response::error('PREDICTION_UNAVAILABLE', 'La prévision est momentanément indisponible.', 503);
+    }
+
+    Response::success($result);
+});
+
+// Itinéraire simple pour le retour domicile : coordonnées seules, jamais de libellé.
+$router->register('route', static function (Request $request): void {
+    $payload = $request->json();
+
+    try {
+        $points = [];
+        foreach (['from', 'to'] as $field) {
+            $raw = $payload[$field] ?? null;
+            if (!is_array($raw)) {
+                throw new InvalidArgumentException('Les deux points sont requis.');
+            }
+            $points[] = [
+                'lat' => Validator::latitude($raw['lat'] ?? null, 'Latitude ' . $field),
+                'lng' => Validator::longitude($raw['lng'] ?? null, 'Longitude ' . $field),
+            ];
+        }
+        $departAt = isset($payload['depart_at']) && is_string($payload['depart_at'])
+            ? (new DateTimeImmutable($payload['depart_at']))->format(DATE_ATOM)
+            : (new DateTimeImmutable('now'))->format(DATE_ATOM);
+    } catch (Exception) {
+        Response::error('INVALID_ROUTE', 'Les points de l’itinéraire sont invalides.', 400);
+    }
+
+    $routing = $buildRouting();
+    $trafficUsed = false;
+    $trafficReason = null;
+    $delayS = 0;
+    $durationS = null;
+    $distanceM = null;
+    try {
+        $traffic = $routing['tomtom']->route($points, $departAt);
+        $trafficUsed = true;
+        $durationS = $traffic['durationS'];
+        $distanceM = $traffic['distanceM'];
+        $delayS = (int) round($traffic['delayS']);
+    } catch (TrafficUnavailableException $error) {
+        // Motif technique renvoyé au front ; le libellé utilisateur reste inchangé.
+        $trafficReason = $error->reason();
+    }
+
+    try {
+        $osrmRoute = $routing['osrm']->route($points);
+    } catch (RuntimeException) {
+        if ($durationS === null) {
+            Response::error('ROUTE_UNAVAILABLE', 'L’itinéraire est momentanément indisponible.', 503);
+        }
+        $osrmRoute = null;
+    }
+
+    if ($durationS === null) {
+        $durationS = (float) $osrmRoute['duration'];
+        $distanceM = (float) $osrmRoute['distance'];
+    }
+    if (is_array($osrmRoute)) {
+        $geometry = $osrmRoute['geometry'];
+    } else {
+        $geometry = [
+            [$points[0]['lng'], $points[0]['lat']],
+            [$points[1]['lng'], $points[1]['lat']],
+        ];
+    }
+    $arrival = (new DateTimeImmutable($departAt))->add(new DateInterval('PT' . (int) round($durationS) . 'S'));
+
+    Response::success([
+        'distanceM' => (float) $distanceM,
+        'durationS' => (float) $durationS,
+        'etaAt' => $arrival->format(DATE_ATOM),
+        'geometry' => $geometry,
+        'traffic' => ['used' => $trafficUsed, 'delayS' => $delayS, 'reason' => $trafficReason],
+    ]);
 });
 
 // Analyse de liste : le texte est nettoyé localement avant tout appel externe.
@@ -455,7 +637,10 @@ if ($action !== 'ping') {
 
     $rateLimiter = new RateLimiter(__DIR__ . '/../../storage/cache/rate-limit');
     // Valeurs par défaut alignées sur config.example.php, même si la configuration locale est ancienne.
-    $defaultLimits = ['autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20, 'scan_address' => 10];
+    $defaultLimits = [
+        'autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20,
+        'scan_address' => 10, 'predict' => 10, 'route' => 20,
+    ];
     $limit = (int) Config::get('rate_limit.' . $action, $defaultLimits[$action] ?? 10);
     if (!$rateLimiter->allows($action, $request->ip(), $limit)) {
         Response::error(

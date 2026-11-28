@@ -8,9 +8,11 @@ import {
 import { createStats } from '../ui/stats.js';
 import { apiRequest } from '../api.js';
 import { toTourModel } from '../tour-model.js';
-import { SCREENS, setState } from '../state.js';
+import { SCREENS, setState, updateQuietly } from '../state.js';
 import { clearLocalState } from '../storage.js';
 import { formatDistance } from '../ui/format.js';
+import { clockLabel, plannedDeparture } from '../core/prediction.js';
+import { predictionInputs } from '../core/learning.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let currentState = null;
@@ -19,21 +21,32 @@ function openAdd(mode) {
   setState({ screen: SCREENS.ADD, addMode: mode, addTab: 'single', error: null });
 }
 
-async function planTour() {
+export async function planTour() {
   const state = currentState;
   if (!state || state.loading || state.offline || !state.depot || state.stops.length === 0) return;
 
   setState({ loading: 'optimize', error: null, tour: null });
 
   try {
+    const settings = state.settings ?? {};
+    const learned = await predictionInputs(settings, state.stops).catch(() => ({
+      serviceS: state.stops.map(() => Number(settings.serviceS) || 1200),
+      legFactors: {},
+      learnedTours: 0,
+    }));
     const result = await apiRequest('optimize', {
       depot: { lat: state.depot.lat, lng: state.depot.lng },
-      stops: state.stops.map((stop) => ({
+      stops: state.stops.map((stop, index) => ({
         id: stop.id,
         label: stop.label,
         lat: stop.lat,
         lng: stop.lng,
+        placeId: stop.placeId,
+        serviceS: learned.serviceS[index],
       })),
+      depart_at: state.departAt ?? plannedDeparture(new Date(), settings.departTime),
+      service_s: learned.serviceS,
+      leg_factors: learned.legFactors,
     });
     setState({
       loading: null,
@@ -194,15 +207,43 @@ function todayLabel() {
 function homeStats(state) {
   return createStats([
     { label: 'Arrêts', value: String(state.stops.length) },
-    { label: 'Départ', value: '05:00' },
+    { label: 'Départ', value: clockLabel(state.departAt) },
     { label: 'Distance', value: state.tour ? formatDistance(state.tour.total_distance_m) : '—' },
-    { label: 'Fin prévue', value: '—' },
+    { label: 'Fin prévue', value: clockLabel(state.tour?.endAtPredicted) },
+  ]);
+}
+
+/** Heure de départ modifiable, préremplie selon PREDICTION §2. */
+function departureField(state) {
+  const input = el('input', {
+    attrs: {
+      type: 'time',
+      id: 'depart-time',
+      value: clockLabel(state.departAt),
+      'aria-label': 'Heure de départ',
+    },
+    on: {
+      change: (event) => {
+        const value = event.target.value;
+        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return;
+        const date = (state.departAt ?? new Date().toISOString()).slice(0, 10);
+        updateQuietly({ departAt: `${date}T${value}:00` });
+        setState({ tour: null, liveTour: null });
+      },
+    },
+  });
+  return el('div', { className: 'depart-field' }, [
+    el('label', { className: 'field-label', attrs: { for: 'depart-time' }, text: 'Départ' }),
+    input,
   ]);
 }
 
 /** Construit l'écran d'accueil à partir de l'état courant. */
 export function renderHome(root, state) {
   currentState = state;
+  if (!state.departAt) {
+    updateQuietly({ departAt: plannedDeparture(new Date(), state.settings?.departTime ?? '05:00') });
+  }
   clear(root);
 
   const content = el('div', { className: 'sheet-scroll' });
@@ -222,7 +263,7 @@ export function renderHome(root, state) {
     el('span', { text: 'Rechercher une adresse' }),
     icon('chevron', 18),
   ]);
-  content.append(search, homeStats(state));
+  content.append(search, homeStats(state), departureField(state));
 
   if (!state.depot) {
     content.append(emptyState());

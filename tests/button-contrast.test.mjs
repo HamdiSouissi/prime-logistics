@@ -3,6 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { webkit } from 'playwright';
 
+import './support/app-server.mjs';
+
 const APP_URL = process.env.PRIME_APP_URL || 'http://localhost:8000/';
 const OUTPUT = join(process.cwd(), 'docs', 'preuves', 'recette5');
 

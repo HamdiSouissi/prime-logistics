@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services;
 
 use PrimeLogistics\Support\GlobalThrottle;
-use PrimeLogistics\Support\HttpClient;
+use PrimeLogistics\Support\HttpClientInterface;
 use RuntimeException;
 
 /** Accès au service OSRM public : matrice de coûts puis géométrie du trajet. */
@@ -12,7 +12,7 @@ final class OsrmClient implements RoutingProvider
 {
     /** @param array<string, mixed> $config Section `osrm` de la configuration. */
     public function __construct(
-        private readonly HttpClient $http,
+        private readonly HttpClientInterface $http,
         private readonly GlobalThrottle $throttle,
         private readonly array $config
     ) {

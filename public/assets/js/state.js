@@ -28,6 +28,8 @@ function initialState() {
     depot: null,
     stops: [],
     tour: null,
+    settings: null,
+    departAt: null,
     liveTour: null,
     summaryTour: null,
     summaryArchived: false,

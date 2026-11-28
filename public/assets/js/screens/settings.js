@@ -6,9 +6,18 @@ import { openActionSheet } from '../ui/action-sheet.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { playIconFeedback } from '../ui/motion.js';
 import { show } from '../ui/island.js';
+import { showToast } from '../ui/toast.js';
 import { openRefreshSheet } from '../refresh.js';
-import { SCREENS, setState } from '../state.js';
-import { clearPlaces, deletePlace, getPlaces, isMemoryFallback, putPlace } from '../storage.js';
+import { apiRequest } from '../api.js';
+import { createAutocomplete } from '../autocomplete.js';
+import { getGeocodeBias } from '../geo.js';
+import { openNavigationSettings } from '../live-actions.js';
+import { plannedDeparture } from '../core/prediction.js';
+import { SCREENS, getState, setState } from '../state.js';
+import {
+  clearPlaces, deletePlace, getPlaces, isMemoryFallback, loadSettings,
+  putPlace, rememberPlace, saveSettings,
+} from '../storage.js';
 
 const VERSION = '0.11';
 
@@ -59,6 +68,168 @@ function openAbout() {
         }),
         el('p', { className: 'field-hint', text: 'Développé par Prime Vision Solutions · 2026' }),
       ]));
+    },
+  });
+}
+
+function environment() {
+  return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
+}
+
+/** Heure de départ habituelle, avec validation explicite du champ. */
+function editDepartTime() {
+  const settings = loadSettings(environment());
+  openActionSheet({
+    title: 'Heure de départ habituelle',
+    description: 'Pré-remplit le champ Départ de l’accueil.',
+    build(body, close) {
+      const input = el('input', {
+        attrs: { type: 'time', id: 'setting-depart', value: settings.departTime },
+      });
+      const save = el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Enregistrer',
+        on: {
+          click: () => {
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.value)) {
+              showToast('Choisissez une heure valide.');
+              return;
+            }
+            const next = saveSettings(environment(), { departTime: input.value });
+            setState({ settings: next, departAt: plannedDeparture(new Date(), next.departTime), tour: null });
+            show({ icon: 'check', title: `Départ ${input.value}`, duration: 3000 });
+            close();
+          },
+        },
+      });
+      body.append(el('label', { className: 'field-label', attrs: { for: 'setting-depart' }, text: 'Départ' }), input, save);
+    },
+  });
+}
+
+/** Durée moyenne d'un arrêt, en minutes. */
+function editServiceTime() {
+  const settings = loadSettings(environment());
+  openActionSheet({
+    title: "Durée moyenne d'un arrêt",
+    description: 'Utilisée tant que la durée apprise est insuffisante.',
+    build(body, close) {
+      const input = el('input', {
+        attrs: {
+          type: 'number', id: 'setting-service', min: '5', max: '120', step: '5',
+          value: String(Math.round(settings.serviceS / 60)),
+        },
+      });
+      const save = el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Enregistrer',
+        on: {
+          click: () => {
+            const minutes = Number(input.value);
+            if (!Number.isFinite(minutes) || minutes < 5 || minutes > 120) {
+              showToast('Choisissez une durée entre 5 et 120 minutes.');
+              return;
+            }
+            const next = saveSettings(environment(), { serviceS: Math.round(minutes * 60) });
+            setState({ settings: next, tour: null });
+            show({ icon: 'check', title: `${minutes} min par arrêt`, duration: 3000 });
+            close();
+          },
+        },
+      });
+      body.append(el('label', { className: 'field-label', attrs: { for: 'setting-service' }, text: 'Minutes' }), input, save);
+    },
+  });
+}
+
+/** Domicile : carnet puis recherche explicite, jamais de géocodage pendant la frappe. */
+function manageHome() {
+  const current = loadSettings(environment()).home;
+  openActionSheet({
+    title: 'Mon domicile',
+    description: 'Adresse de retour en fin de tournée, conservée sur ce téléphone.',
+    build(body, close) {
+      const input = el('input', {
+        className: 'input',
+        attrs: {
+          type: 'search', id: 'home-address', placeholder: 'Adresse du domicile',
+          value: current?.label ?? '',
+        },
+      });
+      const suggestions = el('div', { className: 'autocomplete' });
+      let chosen = null;
+      createAutocomplete(input, suggestions, (suggestion) => {
+        chosen = suggestion.free ? null : suggestion;
+      }, getGeocodeBias);
+
+      const save = el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Enregistrer le domicile',
+        on: {
+          click: async () => {
+            let address = chosen;
+            if (!address && input.value.trim().length >= 3) {
+              try {
+                const data = await apiRequest('resolve_address', {
+                  query: input.value.trim(),
+                  depot: getGeocodeBias(),
+                });
+                address = data.results?.[0] ?? null;
+              } catch {
+                address = null;
+              }
+            }
+            if (!address || !Number.isFinite(Number(address.lat)) || !Number.isFinite(Number(address.lng))) {
+              showToast('Choisissez une adresse dans les suggestions.');
+              return;
+            }
+            const place = await rememberPlace({
+              label: address.full_label ?? address.label,
+              secondary: address.secondary ?? '',
+              lat: address.lat,
+              lng: address.lng,
+              source: 'home',
+              pinned: true,
+            });
+            const next = saveSettings(environment(), {
+              home: {
+                label: place.place.label,
+                lat: place.place.lat,
+                lng: place.place.lng,
+              },
+            });
+            setState({ settings: next });
+            show({ icon: 'home', title: 'Domicile enregistré', duration: 3000 });
+            close();
+          },
+        },
+      });
+      body.append(input, suggestions, save);
+
+      if (current) {
+        body.append(el('button', {
+          type: 'button',
+          className: 'btn btn--quiet btn--danger-text btn--block',
+          text: 'Supprimer le domicile',
+          on: {
+            click: async () => {
+              const ok = await confirmDialog({
+                title: 'Supprimer le domicile ?',
+                message: 'Le retour à la maison ne sera plus proposé.',
+                confirmLabel: 'Supprimer',
+                danger: true,
+              });
+              if (!ok) return;
+              const next = saveSettings(environment(), { home: null });
+              setState({ settings: next });
+              close();
+            },
+          },
+        }));
+      }
     },
   });
 }
@@ -167,6 +338,8 @@ function managePlaces() {
 /** Construit l'écran Réglages à partir de l'état courant. */
 export function renderSettings(root) {
   clear(root);
+  const settings = getState().settings ?? loadSettings(environment());
+  if (!getState().settings) setState({ settings });
   const placesDetail = el('span', {
     className: 'settings-row__detail',
     attrs: { id: 'places-count' },
@@ -188,14 +361,27 @@ export function renderSettings(root) {
 
   const content = el('div', { className: 'sheet-scroll settings-scroll' }, [
     group('APPLICATION DE NAVIGATION', [
-      row({ label: 'Application de navigation', detail: 'Waze · Plans · Google Maps', glyph: 'route' }),
+      row({
+        label: 'Application de navigation', detail: 'Waze · Plans · Google Maps', glyph: 'route',
+        active: true, onActivate: openNavigationSettings,
+      }),
     ]),
     group('DOMICILE', [
-      row({ label: 'Ajouter mon domicile', detail: 'Adresse de retour en fin de tournée', glyph: 'home', tone: 'black' }),
+      row({
+        label: settings.home ? 'Mon domicile' : 'Ajouter mon domicile',
+        detail: settings.home?.label ?? 'Adresse de retour en fin de tournée',
+        glyph: 'home', tone: 'black', active: true, onActivate: manageHome,
+      }),
     ]),
     group('TOURNÉE', [
-      row({ label: 'Heure de départ habituelle', detail: '05:00', glyph: 'clock' }),
-      row({ label: "Durée moyenne d'un arrêt", detail: '20 min', glyph: 'person', tone: 'grey' }),
+      row({
+        label: 'Heure de départ habituelle', detail: settings.departTime, glyph: 'clock',
+        active: true, onActivate: editDepartTime,
+      }),
+      row({
+        label: "Durée moyenne d'un arrêt", detail: `${Math.round(settings.serviceS / 60)} min`,
+        glyph: 'person', tone: 'grey', active: true, onActivate: editServiceTime,
+      }),
       el('p', {
         className: 'settings-group__note',
         text: 'Utilisées pour prédire l’heure de fin. Ajustées automatiquement avec vos tournées.',

@@ -18,7 +18,8 @@ const WEIGHTS = Object.freeze({
   current: 7,
   pending: 5,
 });
-const FINAL_STATUSES = new Set(['done', 'failed']);
+// Un arrêt sauté a déjà été traité : son tronçon reste gris, comme un échec.
+const FINAL_STATUSES = new Set(['done', 'failed', 'skipped']);
 const ACTIVE_STATUSES = new Set(['pending', 'en_route', 'arrived']);
 
 function pairToLatLng(value) {

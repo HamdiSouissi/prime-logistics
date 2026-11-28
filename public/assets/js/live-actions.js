@@ -2,6 +2,8 @@
 // Aucune position n'est suivie en continu ; seule la capture au clic est conservée.
 
 import { SCREENS, getState, setState } from './state.js';
+import { apiRequest } from './api.js';
+import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
   applyStopAction, completeTour, createTour, distanceM, nextStop, restoreTour, startTour,
 } from './live-tour.js';
@@ -133,6 +135,12 @@ function resolvedProvider() {
   const saved = loadNavProvider(environment());
   if (saved !== 'auto') return saved;
   return isAppleDevice() ? 'apple' : 'google';
+}
+
+/** Ouvre le navigateur choisi pour une destination ponctuelle (domicile). */
+export function openNavigationTo(lat, lon) {
+  const provider = resolvedProvider();
+  window.location.assign(navigationUrl(lat, lon, provider));
 }
 
 function isAppleDevice() {
@@ -293,9 +301,13 @@ export function markDone(stopId) {
   showToast('Arrêt terminé', { actionLabel: 'Annuler', duration: 5000, onAction: () => setState({ liveTour: snapshot }) });
 }
 
-function askFailureNote() {
+const FAILURE_REASONS = ['Absent', 'Adresse introuvable', 'Accès impossible', 'Refusé', 'Autre'];
+
+/** Feuille d'échec A8 : un motif explicite, une note facultative. */
+function askFailure() {
   return new Promise((resolve) => {
     let closed = false;
+    let reason = null;
     const finish = (value) => {
       if (closed) return;
       closed = true;
@@ -307,8 +319,25 @@ function askFailureNote() {
       attrs: {
         id: 'failure-note',
         maxlength: '200',
-        placeholder: 'Motif court : absent, fermé, refus…',
+        placeholder: 'Précision facultative (200 caractères maximum)',
       },
+    });
+    const reasons = el('div', { className: 'failure-reasons', attrs: { role: 'radiogroup', 'aria-label': 'Motif de l’échec' } });
+    FAILURE_REASONS.forEach((label, index) => {
+      const input = el('input', {
+        attrs: {
+          type: 'radio', name: 'failure-reason', id: `failure-reason-${index}`, value: label,
+        },
+        on: {
+          change: () => {
+            reason = label;
+            validate.disabled = false;
+          },
+        },
+      });
+      reasons.append(el('label', { className: 'failure-reason', attrs: { for: input.id } }, [
+        input, el('span', { text: label }),
+      ]));
     });
     const validate = el('button', {
       type: 'button',
@@ -316,16 +345,12 @@ function askFailureNote() {
       text: 'Enregistrer l’échec',
       on: {
         click: () => {
-          const value = note.value.trim();
-          if (value === '') {
-            note.classList.add('field--error');
-            note.focus();
-            return;
-          }
-          finish(value);
+          if (!reason) return;
+          finish({ reason, note: note.value.trim().slice(0, 200) });
         },
       },
     });
+    validate.disabled = true;
     const cancel = el('button', {
       type: 'button',
       className: 'btn btn--quiet btn--block',
@@ -335,14 +360,17 @@ function askFailureNote() {
 
     const close = openActionSheet({
       title: 'Échec / Absent',
-      description: 'Une note courte est obligatoire pour cet état.',
+      description: 'Choisissez un motif ; la précision est facultative.',
       build(body) {
-        const wrapper = el('div', { className: 'field-group' }, [
-          el('label', { className: 'field-label', attrs: { for: 'failure-note' }, text: 'Motif' }),
+        body.append(
+          el('p', { className: 'field-label', text: 'Motif' }),
+          reasons,
+          el('label', { className: 'field-label', attrs: { for: 'failure-note' }, text: 'Précision' }),
           note,
-        ]);
-        body.append(wrapper, validate, cancel);
-        note.focus();
+          validate,
+          cancel,
+        );
+        reasons.querySelector('input')?.focus();
       },
       onClose: () => finish(null),
     });
@@ -351,11 +379,11 @@ function askFailureNote() {
 
 /** Échec / Absent avec note obligatoire et annulation possible dans le toast. */
 export async function markFailed(stopId) {
-  const note = await askFailureNote();
-  if (note === null) return;
+  const failure = await askFailure();
+  if (failure === null) return;
   const current = getState();
   const snapshot = current.liveTour;
-  const updated = applyStopAction(snapshot, stopId, 'failed', { note });
+  const updated = applyStopAction(snapshot, stopId, 'failed', failure);
   if (updated === snapshot) return;
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
   showToast('Échec enregistré', {
@@ -403,17 +431,101 @@ export function openNavigationSettings() {
   });
 }
 
+/** Réoptimise les arrêts restants depuis la position actuelle, avec le trafic. */
+export async function recalculateTraffic() {
+  const current = getState();
+  const tour = current.liveTour;
+  if (!tour || tour.status !== 'in_progress') return false;
+  const first = tour.stops.findIndex((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status));
+  if (first < 0) return false;
+
+  const prefix = tour.stops.slice(0, first);
+  const remaining = tour.stops.slice(first);
+  const position = canUsePosition() ? await requestCurrentPosition().catch(() => null) : null;
+  const origin = position ?? tour.depot;
+  if (!origin) return false;
+
+  try {
+    const learned = await predictionInputs(current.settings ?? {}, remaining);
+    const result = await apiRequest('optimize', {
+      depot: { lat: origin.lat, lng: origin.lon ?? origin.lng },
+      stops: remaining.map((stop) => ({
+        id: stop.id, label: stop.label, lat: stop.lat, lng: stop.lon, placeId: stop.placeId,
+      })),
+      depart_at: new Date().toISOString(),
+      service_s: learned.serviceS,
+      leg_factors: learned.legFactors,
+    });
+    const ordered = result.order.map((index) => remaining[index]).filter(Boolean);
+    const serviceById = new Map(remaining.map((stop, index) => [stop.id, learned.serviceS[index]]));
+    const stops = [
+      ...prefix,
+      ...ordered.map((stop, index) => ({
+        ...stop,
+        order: prefix.length + index + 1,
+        etaAt: result.eta?.[stop.id] ?? result.prediction?.etaAt?.[index] ?? null,
+        serviceSPredicted: serviceById.get(stop.id) ?? stop.serviceSPredicted,
+      })),
+    ];
+    // Les jambes déjà parcourues restent figées ; seules les jambes restantes sont
+    // réévaluées, pour que l'index d'une jambe corresponde toujours à son arrêt.
+    const doneLegs = (tour.plan?.legs ?? []).slice(0, prefix.length);
+    const doneForecast = Array.from({ length: prefix.length }, (_, index) => ({
+      from: index,
+      to: index + 1,
+      durationS: 0,
+      distanceM: 0,
+      arriveAt: tour.startedAt ?? tour.createdAt,
+      source: 'done',
+    }));
+    const prediction = result.prediction
+      ? {
+        ...result.prediction,
+        endAtPredicted: result.prediction.endAtPredicted ?? result.prediction.endAt ?? null,
+        legs: [...doneForecast, ...(result.prediction.legs ?? [])],
+      }
+      : null;
+
+    setState({
+      liveTour: {
+        ...tour,
+        stops,
+        plan: {
+          ...tour.plan,
+          order: stops.map((stop) => stop.id),
+          legs: [...doneLegs, ...result.legs],
+          geometry: result.geometry,
+          eta: result.eta ?? {},
+          prediction,
+          traffic: result.traffic,
+        },
+        prediction,
+        highlightedStopId: stops.find((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status))?.id ?? null,
+        fitToken: current.fitToken + 1,
+      },
+    });
+    showToast(result.traffic?.used
+      ? 'Tournée recalculée avec le trafic actuel'
+      : 'Durées estimées sans trafic en direct');
+    return true;
+  } catch {
+    showToast('Recalcul indisponible : la tournée reste inchangée.', { duration: 5000 });
+    return false;
+  }
+}
+
 /** Clôture avec confirmation si des arrêts restent à traiter. */
 export async function finishLiveTour() {
   const current = getState();
   const liveTour = current.liveTour;
   if (liveTour?.status !== 'in_progress') return false;
-  const pending = liveTour.stops.filter((stop) => stop.status === 'pending').length;
+  const pending = liveTour.stops.filter((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status)).length;
   if (pending > 0) {
     const confirmed = await confirmDialog({
-      title: 'Terminer la tournée ?',
-      message: `${pending} arrêt${pending > 1 ? 's' : ''} reste${pending > 1 ? 'nt' : ''} à traiter. La tournée sera clôturée malgré tout.`,
-      confirmLabel: 'Terminer',
+      title: 'Fin de tournée',
+      message: `${pending} arrêt${pending > 1 ? 's' : ''} non livré${pending > 1 ? 's' : ''} sera${pending > 1 ? 'ont' : ''} marqué${pending > 1 ? 's' : ''} « Non visité ».`,
+      confirmLabel: 'Terminer la tournée',
+      danger: true,
     });
     if (!confirmed) return false;
   }
@@ -421,6 +533,11 @@ export async function finishLiveTour() {
   const position = await capturePosition();
   releaseWakeLock();
   const completed = completeTour(liveTour, position);
+  try {
+    await learnFromTour(completed);
+  } catch {
+    // L'apprentissage reste local et facultatif : la clôture ne dépend pas de lui.
+  }
 
   // L'archivage n'est jamais bloquant : sans IndexedDB, le récapitulatif reste en mémoire.
   let archived = false;
@@ -440,7 +557,7 @@ export async function finishLiveTour() {
     fitToken: current.fitToken + 1,
   });
   showToast(archived
-    ? 'Tournée terminée et archivée'
+    ? 'Tournée enregistrée'
     : 'Tournée terminée — récapitulatif conservé sur ce téléphone');
   return true;
 }

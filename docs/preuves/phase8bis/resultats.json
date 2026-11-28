@@ -8,7 +8,7 @@
   "OK   360px bouton principal visible sans défilement — {\"left\":20,\"top\":734.609375,\"right\":340,\"bottom\":784.609375,\"width\":320,\"height\":50}",
   "OK   360px capsule : germe centré sans translateX — écart -0.00000762939453125px / matrix(1.6, 0, 0, 1.6, 0, 0)",
   "OK   360px capsule : en-tête décalé sous la capsule — top 145px / animation 0.35s",
-  "OK   360px réglages : deux actions actives, le reste « Bientôt » — Actualiser l'application · À propos / 7 lignes désactivées",
+  "OK   360px réglages : sept actions actives, le reste « Bientôt » — Application de navigation · Ajouter mon domicile · Heure de départ habituelle · Durée moyenne d'un arrêt · Lieux connus · Actualiser l'application · À propos / 2 lignes désactivées",
   "OK   360px réglages : pastilles carrées de 30 px sans débordement — 9 pastilles de 30px / débordement 0px",
   "OK   390px accueil : aucune largeur artificielle — 0px",
   "OK   390px accueil : aucune hauteur parasite — 0px",
@@ -19,7 +19,7 @@
   "OK   390px bouton principal visible sans défilement — {\"left\":20,\"top\":734.609375,\"right\":370,\"bottom\":784.609375,\"width\":350,\"height\":50}",
   "OK   390px capsule : germe centré sans translateX — écart -0.00000762939453125px / matrix(1.6, 0, 0, 1.6, 0, 0)",
   "OK   390px capsule : en-tête décalé sous la capsule — top 145px / animation 0.35s",
-  "OK   390px réglages : deux actions actives, le reste « Bientôt » — Actualiser l'application · À propos / 7 lignes désactivées",
+  "OK   390px réglages : sept actions actives, le reste « Bientôt » — Application de navigation · Ajouter mon domicile · Heure de départ habituelle · Durée moyenne d'un arrêt · Lieux connus · Actualiser l'application · À propos / 2 lignes désactivées",
   "OK   390px réglages : pastilles carrées de 30 px sans débordement — 9 pastilles de 30px / débordement 0px",
   "OK   aucune erreur JavaScript WebKit"
 ]

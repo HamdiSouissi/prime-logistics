@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { webkit } from 'playwright';
 
+import './support/app-server.mjs';
 import {
   applyStopAction, completeTour, createTour, startTour,
 } from '../public/assets/js/live-tour.js';
@@ -37,8 +38,11 @@ const planResult = {
 };
 const plan = toTourModel(planResult, stops);
 
-function action(tour, id, type, offset, note) {
-  return applyStopAction(tour, id, type, { now: T0 + offset * 60_000, note });
+function action(tour, id, type, offset, reason) {
+  const input = { now: T0 + offset * 60_000 };
+  if (type === 'failed') input.reason = reason;
+  else if (reason) input.note = reason;
+  return applyStopAction(tour, id, type, input);
 }
 
 function scenario(name, tour, expected, weights) {

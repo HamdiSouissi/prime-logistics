@@ -1,7 +1,7 @@
 // Modèle d'exécution d'une tournée. Aucun compteur temps réel : les durées
 // sont toujours dérivées des horodatages, y compris après reprise sur iOS.
 
-export const STOP_STATUSES = ['pending', 'en_route', 'arrived', 'done', 'failed'];
+export const STOP_STATUSES = ['pending', 'en_route', 'arrived', 'done', 'failed', 'skipped'];
 export const TOUR_STATUSES = ['planned', 'in_progress', 'completed'];
 const MAX_STOPS = 25;
 
@@ -51,8 +51,15 @@ function toStop(stop, order) {
     arrivedAt: null,
     arrivedPos: null,
     doneAt: null,
+    skippedAt: isIso(stop.skippedAt) ? stop.skippedAt : null,
+    failedAt: isIso(stop.failedAt) ? stop.failedAt : null,
+    failReason: String(stop.failReason ?? '').slice(0, 200) || null,
+    failNote: String(stop.failNote ?? stop.note ?? '').slice(0, 200),
     serviceS: 0,
-    note: '',
+    note: String(stop.note ?? '').slice(0, 200),
+    serviceSPredicted: Number(stop.serviceSPredicted ?? stop.service_s) || 1200,
+    etaAt: isIso(stop.etaAt) ? stop.etaAt : null,
+    placeId: stop.placeId ?? null,
   };
 }
 
@@ -65,7 +72,26 @@ function planSnapshot(plan) {
     duration_s: Number(plan.total_duration_s ?? plan.duration_s) || 0,
     distance_m: Number(plan.total_distance_m ?? plan.distance_m) || 0,
     method: plan.algorithm ?? plan.method ?? null,
-    traffic: plan.traffic === true,
+    traffic: plan.traffic && typeof plan.traffic === 'object' ? plan.traffic : { used: plan.traffic === true },
+    eta: plan.eta && typeof plan.eta === 'object' ? plan.eta : {},
+    prediction: plan.prediction && typeof plan.prediction === 'object' ? plan.prediction : null,
+  };
+}
+
+/** Prévision figée au départ, conservée même après une fin anticipée. */
+function predictionSnapshot(plan) {
+  const prediction = plan?.prediction;
+  if (!prediction || typeof prediction !== 'object') return null;
+  return {
+    departAtPlanned: isIso(prediction.departAtPlanned) ? prediction.departAtPlanned : null,
+    endAtPredicted: isIso(prediction.endAtPredicted) ? prediction.endAtPredicted : null,
+    endAtRange: Array.isArray(prediction.endAtRange) ? prediction.endAtRange : [],
+    drivingS: Number(prediction.drivingS) || 0,
+    serviceS: Number(prediction.serviceS) || 0,
+    trafficDelayS: Number(prediction.trafficDelayS) || 0,
+    source: typeof prediction.source === 'string' ? prediction.source : null,
+    model: prediction.model && typeof prediction.model === 'object' ? prediction.model : null,
+    legs: Array.isArray(prediction.legs) ? prediction.legs : [],
   };
 }
 
@@ -82,11 +108,16 @@ export function createTour({ depot, plan, stops }, options = {}) {
       ? { label: String(depot.label ?? 'Dépôt'), lat: Number(depot.lat), lon: Number(depot.lng ?? depot.lon) }
       : null,
     plan: planSnapshot(plan),
+    prediction: predictionSnapshot(plan),
     startedAt: null,
     startPos: null,
     endedAt: null,
     endPos: null,
-    stops: ordered.map((stop, index) => toStop(stop, index + 1)),
+    stops: ordered.map((stop, index) => toStop({
+      ...stop,
+      etaAt: stop.etaAt ?? plan?.eta?.[stop.id] ?? null,
+      serviceSPredicted: stop.serviceSPredicted ?? 1200,
+    }, index + 1)),
     totals: {
       plannedDurationS: Number(plan?.total_duration_s ?? plan?.duration_s) || 0,
       plannedDistanceM: Number(plan?.total_distance_m ?? plan?.distance_m) || 0,
@@ -159,8 +190,15 @@ export function restoreTour(raw) {
       arrivedAt: isIso(stop.arrivedAt) ? stop.arrivedAt : null,
       arrivedPos: toPos(stop.arrivedPos),
       doneAt: isIso(stop.doneAt) ? stop.doneAt : null,
+      skippedAt: isIso(stop.skippedAt) ? stop.skippedAt : null,
+      failedAt: isIso(stop.failedAt) ? stop.failedAt : null,
+      failReason: String(stop.failReason ?? '').slice(0, 200) || null,
+      failNote: String(stop.failNote ?? stop.note ?? '').slice(0, 200),
       serviceS: Number.isFinite(Number(stop.serviceS)) ? Math.max(0, Number(stop.serviceS)) : 0,
       note: String(stop.note ?? '').slice(0, 200),
+      serviceSPredicted: Number.isFinite(Number(stop.serviceSPredicted)) ? Math.max(0, Number(stop.serviceSPredicted)) : 1200,
+      etaAt: isIso(stop.etaAt) ? stop.etaAt : null,
+      placeId: stop.placeId ?? null,
     };
   });
   if (stops.some((stop) => stop === null)) return null;
@@ -171,6 +209,7 @@ export function restoreTour(raw) {
     status: raw.status,
     depot: raw.depot && typeof raw.depot === 'object' ? raw.depot : null,
     plan: planSnapshot(raw.plan),
+    prediction: predictionSnapshot({ prediction: raw.prediction ?? raw.plan?.prediction }),
     startedAt: isIso(raw.startedAt) ? raw.startedAt : null,
     startPos: toPos(raw.startPos),
     endedAt: isIso(raw.endedAt) ? raw.endedAt : null,
@@ -200,11 +239,18 @@ export function applyStopAction(tour, stopId, action, input = {}) {
     patch.arrivedAt = iso(now);
     patch.arrivedPos = toPos(input.position);
   } else if (action === 'done' || action === 'failed') {
-    const note = String(input.note ?? '').trim().slice(0, 200);
-    if (action === 'failed' && note === '') return tour;
+    const reason = String(input.failReason ?? input.reason ?? '').trim().slice(0, 200);
+    if (action === 'failed' && reason === '') return tour;
+    const note = String(input.failNote ?? input.note ?? '').trim().slice(0, 200);
     patch.status = action;
     patch.doneAt = iso(now);
     patch.note = note;
+    if (action === 'failed') {
+      // Motif obligatoire (A8) ; la précision reste facultative et plafonnée.
+      patch.failedAt = iso(now);
+      patch.failReason = reason;
+      patch.failNote = note;
+    }
     patch.serviceS = Math.round(msBetween(patch.arrivedAt, patch.doneAt) / 1000);
   } else {
     return tour;
@@ -220,11 +266,16 @@ export function completeTour(tour, position = null, options = {}) {
   if (!tour || tour.status !== 'in_progress') return tour;
   const now = options.now ?? Date.now();
 
+  const stops = tour.stops.map((stop) => (['pending', 'en_route', 'arrived'].includes(stop.status)
+    ? { ...stop, status: 'skipped', skippedAt: iso(now) }
+    : stop));
+
   return recomputeTotals({
     ...tour,
     status: 'completed',
     endedAt: iso(now),
     endPos: toPos(position),
+    stops,
   }, options);
 }
 

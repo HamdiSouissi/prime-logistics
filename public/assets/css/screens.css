@@ -44,6 +44,10 @@
   padding-bottom: var(--space-3);
 }
 
+.home-sheet .sheet-scroll {
+  padding-bottom: var(--space-1);
+}
+
 .sheet.is-reduced .sheet-scroll {
   display: none;
 }
@@ -176,7 +180,7 @@
   gap: var(--space-2);
   width: 100%;
   min-height: var(--touch-min);
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
   padding: 0 var(--space-3);
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-button);
@@ -196,7 +200,7 @@
 
 .home-sheet .stats {
   margin-top: 0;
-  margin-bottom: var(--space-3);
+  margin-bottom: var(--space-2);
 }
 
 .stop-row__status {
@@ -953,4 +957,220 @@
 
 .settings-places__clear {
   min-height: var(--touch-min);
+}
+
+/* Phase 10 — prévision, trafic et retour domicile (DESIGN §5.2, §5.3, §5.7). */
+.depart-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-1) 0;
+}
+
+.depart-field input,
+.home-card input,
+.home-card .input {
+  min-height: var(--touch-min);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-info);
+  padding: 0 var(--space-3);
+  color: var(--color-label);
+  background: var(--color-card);
+  font: inherit;
+}
+
+.prediction-card,
+.home-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  box-shadow: 0 1px 3px rgba(10, 10, 10, .08);
+}
+
+.prediction-card {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.prediction-card__main,
+.prediction-card__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.prediction-card__side {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.prediction-card__time,
+.home-card__duration {
+  color: var(--color-ink);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.prediction-card__range {
+  color: var(--color-secondary);
+  font-size: 13px;
+}
+
+.traffic-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-fill);
+  color: var(--color-label);
+  font-size: 12px;
+}
+
+.traffic-pill--live {
+  background: var(--color-traffic-bg);
+  color: var(--color-traffic-text);
+}
+
+.stat--danger .stat__value,
+.stat--danger .stat-value {
+  color: var(--color-danger);
+}
+
+.stat--success .stat__value,
+.stat--success .stat-value {
+  color: var(--color-success-text);
+}
+
+.summary-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+  color: var(--color-label);
+  font-size: 14px;
+}
+
+.live-stop__actions--grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.live-stop__actions--grid .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 64px;
+  padding: var(--space-1);
+  font-size: 12px;
+  line-height: 1.1;
+}
+
+.live-traffic-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.live-traffic-row .btn {
+  min-height: var(--touch-min);
+}
+
+.home-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.home-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-info);
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+
+.home-card__copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-card__route {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-secondary);
+  font-size: 13px;
+}
+
+.home-card__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.home-card__actions .btn {
+  flex: 1;
+  min-height: var(--touch-min);
+}
+
+.home-card__link {
+  min-height: var(--touch-min);
+}
+
+.tour-sheet__modify {
+  min-height: var(--touch-min);
+}
+
+.live-stop--skipped .live-stop__label {
+  color: var(--color-secondary);
+  text-decoration: line-through;
+}
+
+.failure-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.failure-reason {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-min);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-info);
+  background: var(--color-card);
+  color: var(--color-label);
+  font-size: 15px;
+}
+
+.failure-reason:has(input:checked) {
+  background: var(--color-stop-soft);
+  color: var(--color-stop);
+}
+
+.failure-reason input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-stop);
 }

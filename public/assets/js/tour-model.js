@@ -23,13 +23,29 @@ export function toTourModel(result, stops) {
       : leg))
     : [];
 
+  const rawPrediction = result.prediction && typeof result.prediction === 'object' ? result.prediction : null;
+  const prediction = rawPrediction ? {
+    ...rawPrediction,
+    departAtPlanned: rawPrediction.departAtPlanned ?? result.departAt ?? null,
+    endAtPredicted: rawPrediction.endAtPredicted ?? rawPrediction.endAt ?? null,
+    etaAt: Array.isArray(rawPrediction.etaAt) ? rawPrediction.etaAt : [],
+  } : null;
+
   return {
     order: orderedStops.map((stop) => stop.id),
     legs,
     total_duration_s: Number(result.duration) || 0,
     total_distance_m: Number(result.distance) || 0,
     geometry,
-    traffic: false,
+    traffic: result.traffic && typeof result.traffic === 'object'
+      ? result.traffic
+      : { used: false, reason: 'disabled' },
+    eta: result.eta && typeof result.eta === 'object' ? result.eta : {},
+    prediction,
+    endAtPredicted: prediction?.endAtPredicted ?? null,
+    drivingS: Number(prediction?.drivingS) || 0,
+    serviceS: Number(prediction?.serviceS) || 0,
+    trafficDelayS: Number(prediction?.trafficDelayS ?? result.traffic?.delayS) || 0,
     algorithm: result.method,
   };
 }

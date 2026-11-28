@@ -600,4 +600,16 @@
 
 **Tests :** 34 assertions `SearchScanTest`, 109 assertions `PwaTest`, 32 + 18 + 15 + 19 assertions sur les autres suites PHP, 39 tests Node séquentiels dont 6 assertions WebKit dédiées à l'absence de Nominatim pendant la frappe, et 8 cas réels à 0 échec avec le cas italien servi par Photon. `php -l`, `node --check` et `git diff --check` verts.
 
-**Dernière action du lot :** commit séparé `Phase 9 — Nominatim conforme` sur `recette-v0`, puis arrêt ; la Phase 10 n'est entamée qu'après ce commit.
+**Dernière action du lot :** commit séparé `Phase 9 - Nominatim conforme` sur `recette-v0`, puis arrêt ; la Phase 10 n'est entamée qu'après ce commit.
+
+## Phase 10 — Tournée, trafic, prédiction, domicile (2026-11-28, branche `recette-v0`)
+
+**Objectif :** appliquer le périmètre A5–A14 de `docs/MESSAGE-Phases-8bis-11-Big-Pickle.md` : réglages actifs, heure de départ pré-remplie, fin de tournée prédite étape par étape, trafic TomTom avec repli OSRM, écrans « Tournée prête », « Tournée en cours », « Échec » et « Fin », retour au domicile, et recalcul local sans réseau. Un seul commit local, sans push, fusion ni tag.
+
+**Décisions retenues :** la clé TomTom reste côté serveur dans la section `traffic` de `config/config.php` (ignoré par Git) ; `config.example.php` ne contient que `provider`, `tomtom_key` vide et `monthly_quota = 18000`. `TomTomClient` et `TrafficQuota` basculent à 90 % du quota consommé ; `LegTimer` demande TomTom puis retombe sur OSRM × coefficients horaires, avec un cache par trajet, tranche de 15 minutes et jour de semaine. Au-delà de 20 arrêts ou à plus de 70 % du quota, les trois ordres candidats sont évalués avec OSRM × coefficients et TomTom n'est appliqué qu'à l'ordre retenu. `TspSolver::topOrders()` fournit les trois meilleurs ordres ; `OptimizationService` arbitre sur `endAt` et renvoie `eta`, `traffic`, `prediction`. La raison de bascule est portée par `traffic.reason` (`disabled`, `quota` ou `error`). Le motif d'échec est explicite (cinq valeurs) avec note facultative, et les arrêts non visités à la clôture deviennent `skipped`. L'apprentissage des durées reste local, avec plancher de 3 passages par lieu et 10 arrêts par livreur. Le lot CSS/JS passe à `prime-v22` / `v22`.
+
+**Fichiers créés :** `src/Services/TrafficQuota.php`, `src/Services/TrafficUnavailableException.php`, `src/Services/TomTomClient.php`, `src/Services/Prediction/LegTimer.php`, `src/Services/Prediction/PredictionService.php`, `public/assets/js/core/prediction.js`, `public/assets/js/core/learning.js`. **Fichiers modifiés :** `config/config.example.php`, `public/api/index.php`, `src/Services/{OptimizationService,TspSolver}.php`, `public/assets/js/{app,state,live-actions,live-tour,storage,tour-model}.js`, `public/assets/js/screens/{home,tour,live,summary,settings}.js`, `public/assets/css/screens.css`, `public/index.php`, `public/sw.js`, `README.md`, `tests/PwaTest.php`, `tests/touch-sheet.test.mjs` et les docs d'état/test.
+
+**Tests :** détaillés dans `docs/TESTS.md` ; la suite PHP, la suite Node séquentielle et les contrôles de syntaxe sont verts avant le commit.
+
+**Dernière action du lot :** commit unique `Phase 10 — Tournée, trafic, prédiction, domicile` sur `recette-v0`, puis arrêt ; la validation physique sur iPhone et la mise en ligne restent réservées au client. Aucune fusion vers `master`, aucun tag et aucun push.

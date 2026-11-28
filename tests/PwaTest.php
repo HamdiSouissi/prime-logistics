@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v21', str_contains($sw, "const VERSION = 'prime-v21'"));
+$check('version prime-v22', str_contains($sw, "const VERSION = 'prime-v22'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -650,14 +650,14 @@ $check(
         && str_contains($homeJs, "label: 'Fin prévue'")
 );
 $check(
-    'réglages : trois actions actives et lignes futures désactivées',
+    'réglages : sept actions actives et lignes futures désactivées',
     str_contains($html, 'id="settings-screen"')
         && str_contains($settingsJs, "label: \"Actualiser l'application\"")
         && str_contains($settingsJs, "label: 'À propos'")
         && str_contains($settingsJs, 'active: true')
         && str_contains($settingsJs, 'settings-row--soon')
         && str_contains($settingsJs, "badge ?? 'Bientôt'")
-        && substr_count($settingsJs, 'active: true') === 3
+        && substr_count($settingsJs, 'active: true') === 7
         && str_contains($settingsJs, 'Tout effacer')
         && str_contains($screensCss, '.settings-tile')
         && str_contains($appJs, "glassButton('Réglages', 'gear'")
@@ -713,8 +713,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v21 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v21'")
+    'service worker prime-v22 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v22'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
@@ -735,7 +735,7 @@ $readme = (string) file_get_contents($root . '/README.md');
 
 $check(
     'version des fichiers alignée entre HTML et service worker',
-    str_contains($html, '$assetVersion = \'v21\'') && str_contains($sw, "const ASSET_VERSION = 'v21'")
+    str_contains($html, '$assetVersion = \'v22\'') && str_contains($sw, "const ASSET_VERSION = 'v22'")
 );
 $assetTags = [];
 preg_match_all('/<(?:link rel="stylesheet"|script)[^>]*>/', $html, $tagMatches);
