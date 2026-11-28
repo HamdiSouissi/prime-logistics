@@ -990,7 +990,7 @@
 }
 
 .route-segment {
-  transition: stroke 300ms var(--ease-out), stroke-opacity 300ms var(--ease-out);
+  transition: stroke 300ms var(--ease-out), stroke-opacity 300ms var(--ease-out), stroke-width 300ms var(--ease-out);
 }
 
 /* Position GPS : bleu franc, anneau blanc et pulsation douce, sans confusion avec les dépôts. */

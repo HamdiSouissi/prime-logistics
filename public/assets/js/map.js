@@ -1,4 +1,5 @@
 import { el, icon } from './ui/dom.js';
+import { pointsOf, segmentStyles } from './route-style.js';
 
 let map = null;
 let markersLayer = null;
@@ -9,6 +10,9 @@ let accuracyCircle = null;
 let lastBounds = null;
 let lastFitKey = '';
 const stopMarkers = new Map();
+// Les polylignes survivent aux rendus : setStyle() rend le fondu CSS de 300 ms possible.
+const segmentLines = [];
+const segmentKeys = [];
 
 function accentColor() {
   return getComputedStyle(document.documentElement)
@@ -103,49 +107,54 @@ function stopVisualState(stop) {
   return 'pending';
 }
 
-function pointsOf(geometry) {
-  if (!geometry?.coordinates?.length) return [];
-  return geometry.coordinates
-    .filter((pair) => Array.isArray(pair) && pair.length >= 2)
-    .map(([lng, lat]) => [lat, lng]);
+function clearSegments() {
+  segmentLines.splice(0).forEach((line) => routeLayer.removeLayer(line));
+  segmentKeys.length = 0;
 }
 
-function drawPolyline(points, color, weight, opacity) {
-  if (points.length < 2) return;
-  L.polyline(points, {
-    color,
-    weight,
-    opacity,
-    lineCap: 'round',
-    lineJoin: 'round',
-    interactive: false,
-    className: 'route-segment',
-  }).addTo(routeLayer);
-}
+/** Tracé découpé : vert parcouru, bleu en cours, orange restant, retour au dépôt inclus. */
+function drawSegments(plan, stops, tour, depot) {
+  const styles = segmentStyles(plan, stops, tour, depot);
 
-/** Tracé découpé : vert parcouru, bleu en cours, orange restant. */
-function drawSegments(plan, stops) {
-  const legs = Array.isArray(plan?.legs) ? plan.legs : [];
-  const geometries = legs
-    .map((leg) => pointsOf(leg?.geometry))
-    .filter((points) => points.length >= 2);
+  styles.forEach((segment, index) => {
+    const key = JSON.stringify(segment.points);
+    let line = segmentLines[index];
 
-  if (geometries.length === legs.length && legs.length > 0) {
-    let currentIndex = legs.findIndex((leg) => {
-      const stop = stops.find((item) => item.id === leg.to);
-      return stop && ['pending', 'en_route', 'arrived'].includes(stop.status);
-    });
-    if (currentIndex < 0) currentIndex = legs.length - 1;
-    geometries.forEach((points, index) => {
-      const color = index < currentIndex ? '#12805C'
-        : index === currentIndex ? '#2563EB' : '#FF4F00';
-      drawPolyline(points, color, index === currentIndex ? 6 : 4, index < currentIndex ? 0.72 : 1);
-    });
-    return;
+    if (segment.points.length < 2) {
+      if (line) routeLayer.removeLayer(line);
+      segmentLines[index] = undefined;
+      segmentKeys[index] = undefined;
+      return;
+    }
+
+    if (!line) {
+      line = L.polyline(segment.points, {
+        color: segment.color,
+        weight: segment.weight,
+        opacity: segment.opacity,
+        lineCap: 'round',
+        lineJoin: 'round',
+        interactive: false,
+        className: 'route-segment',
+      }).addTo(routeLayer);
+      segmentLines[index] = line;
+      segmentKeys[index] = key;
+      return;
+    }
+
+    if (segmentKeys[index] !== key) {
+      line.setLatLngs(segment.points);
+      segmentKeys[index] = key;
+    }
+    // setStyle modifie les attributs SVG existants : la transition CSS de 300 ms s'applique.
+    line.setStyle({ color: segment.color, weight: segment.weight, opacity: segment.opacity });
+  });
+
+  for (let index = styles.length; index < segmentLines.length; index += 1) {
+    if (segmentLines[index]) routeLayer.removeLayer(segmentLines[index]);
   }
-
-  const points = pointsOf(plan?.geometry);
-  if (points.length >= 2) drawPolyline(points, '#FF4F00', 5, 1);
+  segmentLines.length = styles.length;
+  segmentKeys.length = styles.length;
 }
 
 /** Point bleu cerclé de blanc, distinct du dépôt noir et des arrêts orange. */
@@ -251,7 +260,6 @@ export function renderMap(state) {
   if (!map) return;
 
   markersLayer.clearLayers();
-  routeLayer.clearLayers();
   stopMarkers.clear();
   lastBounds = null;
 
@@ -277,10 +285,14 @@ export function renderMap(state) {
       .filter(Boolean)
       .map((stop) => (Number.isFinite(stop.lng) ? stop : { ...stop, lng: stop.lon }))
     : state.stops;
+  const tourForSegments = state.screen === 'live'
+    ? state.liveTour
+    : state.screen === 'summary' || state.screen === 'history' ? archiveTour : null;
+  const statusStops = Array.isArray(tourForSegments?.stops) ? tourForSegments.stops : [];
 
   orderedStops.forEach((stop, index) => {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
-    const liveStop = state.screen === 'live' ? state.liveTour?.stops.find((item) => item.id === stop.id) : null;
+    const liveStop = statusStops.find((item) => item.id === stop.id);
     const visual = liveStop ? stopVisualState(liveStop) : 'pending';
     const marker = L.marker([stop.lat, stop.lng], {
       icon: stopIcon(index + 1, state.highlightedStopId === stop.id, index * 40, visual),
@@ -292,13 +304,15 @@ export function renderMap(state) {
   });
 
   if (showPlan && activePlan) {
-    drawSegments(activePlan, orderedStops);
+    drawSegments(activePlan, orderedStops, tourForSegments, depot);
     if (activePlan.geometry?.coordinates?.length) {
       const points = activePlan.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const routeBounds = L.latLngBounds(points);
       if (!lastBounds) lastBounds = routeBounds;
       else lastBounds.extend(routeBounds);
     }
+  } else {
+    clearSegments();
   }
 
   const insets = mapInsets();

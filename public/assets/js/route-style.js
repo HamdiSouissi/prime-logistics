@@ -1,0 +1,94 @@
+// Géométrie et couleurs des tronçons d'itinéraire, sans Leaflet ni DOM.
+// Les deux formes de géométrie sont acceptées : tableau plat du serveur et GeoJSON normalisé.
+
+const COLORS = Object.freeze({
+  done: '#12805C',
+  current: '#2563EB',
+  pending: '#FF4F00',
+});
+const FINAL_STATUSES = new Set(['done', 'failed']);
+const ACTIVE_STATUSES = new Set(['pending', 'en_route', 'arrived']);
+
+function pairToLatLng(value) {
+  if (!Array.isArray(value) || value.length < 2) return null;
+  const lng = Number(value[0]);
+  const lat = Number(value[1]);
+  return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
+}
+
+/** Convertit `[[lng, lat]]` ou `{ coordinates: [[lng, lat]] }` en points Leaflet. */
+export function pointsOf(geometry) {
+  const coordinates = Array.isArray(geometry) ? geometry : geometry?.coordinates;
+  if (!Array.isArray(coordinates)) return [];
+  return coordinates.map(pairToLatLng).filter(Boolean);
+}
+
+function pointOfStop(stop) {
+  if (!stop) return null;
+  const lat = Number(stop.lat);
+  const lng = Number(stop.lng ?? stop.lon);
+  return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
+}
+
+function endpointOf(leg, side, pointsById, depotPoint) {
+  const id = leg?.[side];
+  if (id === 'depot' || id === undefined || id === null) return depotPoint;
+  return pointsById.get(String(id)) ?? null;
+}
+
+/**
+ * Construit un style par tronçon, y compris le retour au dépôt.
+ *
+ * @param {object} plan Plan avec `order` et `legs`.
+ * @param {Array<object>} stops Arrêts ordonnés du plan.
+ * @param {object|null} tour Tournée live ou archivée, porteuse des statuts.
+ * @param {object|null} depot Point de départ/retour.
+ * @returns {Array<object>} `{ points, color, weight, opacity, kind }` par tronçon.
+ */
+export function segmentStyles(plan, stops, tour = null, depot = null) {
+  const legs = Array.isArray(plan?.legs) ? plan.legs : [];
+  if (legs.length === 0) return [];
+
+  const pointsById = new Map();
+  for (const stop of [...(Array.isArray(stops) ? stops : []), ...(Array.isArray(tour?.stops) ? tour.stops : [])]) {
+    const point = pointOfStop(stop);
+    if (stop?.id !== undefined && point) pointsById.set(String(stop.id), point);
+  }
+  const depotPoint = pointOfStop(depot);
+  const statusById = new Map(
+    (Array.isArray(tour?.stops) ? tour.stops : [])
+      .filter((stop) => stop?.id !== undefined)
+      .map((stop) => [String(stop.id), stop.status])
+  );
+  const completed = tour?.status === 'completed';
+  const inProgress = tour?.status === 'in_progress';
+  let currentFound = false;
+
+  return legs.map((leg, index) => {
+    let points = pointsOf(leg?.geometry);
+    if (points.length < 2) {
+      // Les anciennes sauvegardes et la démo n'ont pas de géométrie par tronçon :
+      // les extrémités suffisent pour tracer une droite sans appel réseau.
+      const from = endpointOf(leg, 'from', pointsById, depotPoint);
+      const to = endpointOf(leg, 'to', pointsById, depotPoint);
+      if (from && to) points = [from, to];
+    }
+
+    const targetId = String(leg?.to ?? plan?.order?.[index] ?? '');
+    const status = statusById.get(targetId);
+    let kind = 'pending';
+    if (completed) kind = 'done';
+    else if (inProgress && ACTIVE_STATUSES.has(status) && !currentFound) {
+      kind = 'current';
+      currentFound = true;
+    } else if (FINAL_STATUSES.has(status)) kind = 'done';
+
+    return {
+      points,
+      color: COLORS[kind],
+      weight: kind === 'current' ? 6 : 4,
+      opacity: kind === 'done' ? 0.72 : 1,
+      kind,
+    };
+  });
+}

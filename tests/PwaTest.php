@@ -306,10 +306,21 @@ $check(
         && str_contains($liveActionsJs, 'Itinéraires Google')
         && str_contains($liveActionsJs, 'Mémoriser mon choix')
         && str_contains($phaseCss, '.nav-provider')
-        && str_contains($mapJs, 'drawSegments(activePlan, orderedStops)')
-        && str_contains($mapJs, "'#12805C'")
-        && str_contains($mapJs, "'#2563EB'")
-        && str_contains($mapJs, "'#FF4F00'")
+        && str_contains($mapJs, 'drawSegments(activePlan, orderedStops, tourForSegments, depot)')
+        && str_contains($mapJs, 'line.setStyle(')
+        && str_contains($mapJs, 'clearSegments()')
+);
+$routeStyleJs = (string) file_get_contents($root . '/public/assets/js/route-style.js');
+$tourModelJs = (string) file_get_contents($root . '/public/assets/js/tour-model.js');
+$check(
+    'tracé découpé par tronçon avec couleurs et géométries normalisées',
+    str_contains($routeStyleJs, "done: '#12805C'")
+        && str_contains($routeStyleJs, "current: '#2563EB'")
+        && str_contains($routeStyleJs, "pending: '#FF4F00'")
+        && str_contains($routeStyleJs, 'Array.isArray(geometry) ? geometry : geometry?.coordinates')
+        && str_contains($routeStyleJs, "tour?.status === 'completed'")
+        && str_contains($tourModelJs, 'coordinates: leg.geometry')
+        && str_contains((string) file_get_contents($root . '/public/assets/css/components.css'), 'stroke-width 300ms')
 );
 
 // 2 octies. Clôture, récapitulatif et persistance IndexedDB de l'historique.

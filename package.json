@@ -1,0 +1,14 @@
+{
+  "name": "prime-logistics-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tests navigateur de Prime Logistics (WebKit tactile et CDP Chrome)",
+  "scripts": {
+    "test:touch": "node tests/touch-sheet.test.mjs",
+    "test:webkit": "node tests/webkit-sheet.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

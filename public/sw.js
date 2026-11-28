@@ -57,6 +57,7 @@ const SHELL_ASSETS = [
   '/assets/js/map.js',
   '/assets/js/pwa.js',
   '/assets/js/refresh.js',
+  '/assets/js/route-style.js',
   '/assets/js/share.js',
   '/assets/js/state.js',
   '/assets/js/storage.js',

@@ -90,3 +90,14 @@ Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Pha
 | 10.0–10.2 | `TourStoreTest.php` et `TourExecutionTest.php` : schéma `Tour`, ISO, durées recalculées, reprise après rechargement, URL Waze/Plans/Google, sauvegarde avant ouverture, `serviceS`, échec + note, annulation 5 s, GPS refusé non bloquant. |
 | 10.3 | Récapitulatif : confirmation si `pending`, totaux cohérents avec les horodatages, réel vs OSRM, statut `completed`, 0 erreur console. |
 | 11 | `HistoryTest.php` : IndexedDB sans réseau, persistance demandée, mois lundi → dimanche, pastilles, détail ordonné, suppression confirmée, export/import JSON valide et invalide, état vide. |
+
+## Cahier des charges — Recette n°5 (branche `recette-v0`, un commit par point)
+
+1. **Panneau réduit** : trouver la cause du blocage à 20 % sur iOS installé ; tout appui sur la zone visible (poignée + en-tête) agrandit, le glissement vers le haut aussi ; 10 cycles par appui et par glissement en WebKit Playwright 393 × 852 en mode standalone, sans échec.
+2. **Boutons rouges** : fond `#C2312B`, texte et icônes blancs ; inventaire de tous les boutons et états (normal, appui, désactivé, chargement) avec contraste ≥ 4,5:1, tableau dans le compte rendu.
+3. **Tracé de tournée** : expliquer pourquoi seuls les marqueurs changent ; une polyligne par tronçon, vert `#12805C` parcouru, bleu `#2563EB` en cours, orange `#FF4F00` restant dont le retour au dépôt, fondu 300 ms à chaque action et après rechargement ; captures à chaque étape d'une tournée de 4 points.
+4. **Défilement** : page et panneau immobiles à 360 / 393 / 430 px en 60 % et 20 %, avec 3 et 15 adresses ; seule la liste défile quand elle déborde, avec dégradé bas ; en 20 %, seuls poignée, titre et bouton principal visibles, `overflow: hidden`.
+5. **Adresses longues** : deux lignes maximum puis ellipse, grille cercle d'état | adresse flexible | heure fixe, aucun chevauchement ; actions du point en cours sous l'adresse, pleine largeur.
+6. **Service worker** : nouvelle version du cache, alignée sur HTML, README et `tests/PwaTest.php`.
+
+Critère d'arrêt : compte rendu avec causes des bugs 1 et 3, tableau des contrastes et preuves WebKit, puis pause pour validation client. Aucune fusion ni tag.

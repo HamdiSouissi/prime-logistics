@@ -15,10 +15,17 @@ export function toTourModel(result, stops) {
   const geometry = Array.isArray(result.geometry)
     ? { type: 'LineString', coordinates: result.geometry }
     : result.geometry;
+  // Le serveur envoie legs[].geometry sous forme de tableau plat, comme la géométrie
+  // globale : sans cette normalisation le tracé découpé retombe sur une polyligne unique.
+  const legs = Array.isArray(result.legs)
+    ? result.legs.map((leg) => (Array.isArray(leg?.geometry)
+      ? { ...leg, geometry: { type: 'LineString', coordinates: leg.geometry } }
+      : leg))
+    : [];
 
   return {
     order: orderedStops.map((stop) => stop.id),
-    legs: Array.isArray(result.legs) ? result.legs : [],
+    legs,
     total_duration_s: Number(result.duration) || 0,
     total_distance_m: Number(result.distance) || 0,
     geometry,
