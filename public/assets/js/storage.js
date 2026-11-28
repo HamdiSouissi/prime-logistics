@@ -81,6 +81,29 @@ export function clearLiveTour(environment) {
   saveLiveTour(environment, null);
 }
 
+// Fournisseur de navigation choisi explicitement ; `auto` suit le système.
+function navProviderKey(environment) {
+  return `${STORAGE_PREFIX}:nav:${environment === 'prod' ? 'prod' : 'dev'}`;
+}
+
+export function loadNavProvider(environment) {
+  try {
+    const value = localStorage.getItem(navProviderKey(environment));
+    return value === 'waze' || value === 'apple' || value === 'google' ? value : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function saveNavProvider(environment, provider) {
+  const value = provider === 'waze' || provider === 'apple' || provider === 'google' ? provider : 'auto';
+  try {
+    localStorage.setItem(navProviderKey(environment), value);
+  } catch {
+    // Voir write().
+  }
+}
+
 // Préférences GPS : uniquement deux drapeaux, jamais de coordonnées ni d'historique.
 function geoStorageKey(environment) {
   return `${STORAGE_PREFIX}:geo:${environment === 'prod' ? 'prod' : 'dev'}`;

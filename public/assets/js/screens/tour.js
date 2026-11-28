@@ -6,6 +6,7 @@ import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
+import { startLiveTour } from '../live-actions.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
@@ -126,6 +127,13 @@ export function renderTour(root, state) {
   ]);
   content.append(summarySlot);
 
+  const startButton = el('button', {
+    type: 'button',
+    className: 'btn btn--primary btn--block',
+    text: state.liveTour?.status === 'in_progress' ? 'Reprendre la tournée' : 'Démarrer la tournée',
+    on: { click: () => void startLiveTour() },
+  });
+
   const newTourButton = el('button', {
     type: 'button',
     className: 'btn btn--secondary',
@@ -172,7 +180,7 @@ export function renderTour(root, state) {
   }, [
     header,
     content,
-    el('div', { className: 'sheet-footer tour-sheet__footer' }, [newTourButton, clearButton]),
+    el('div', { className: 'sheet-footer tour-sheet__footer' }, [startButton, newTourButton, clearButton]),
   ]);
 
   initSheet(sheet, { header, scroller: content });

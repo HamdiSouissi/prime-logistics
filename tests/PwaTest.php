@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v8', str_contains($sw, "const VERSION = 'prime-v8'"));
+$check('version prime-v9', str_contains($sw, "const VERSION = 'prime-v9'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -271,6 +271,28 @@ $check(
         && str_contains($appJsForTour, 'restoreTour(loadLiveTour')
 );
 
+// 2 septies. Écran terrain, navigation par coordonnées et service worker aligné.
+$liveScreenJs = (string) file_get_contents($root . '/public/assets/js/screens/live.js');
+$liveActionsJs = (string) file_get_contents($root . '/public/assets/js/live-actions.js');
+$check(
+    'écran tournée en cours avec actions au pouce',
+    str_contains($html, 'id="live-screen"')
+        && str_contains($liveScreenJs, "'Y aller'")
+        && str_contains($liveScreenJs, "text: 'Arrivé'")
+        && str_contains($liveScreenJs, "text: 'Terminé'")
+        && str_contains($liveScreenJs, "text: 'Échec / Absent'")
+        && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
+        && !str_contains($liveScreenJs, 'setInterval')
+);
+$check(
+    'navigation par coordonnées avec choix mémorisé',
+    str_contains($liveActionsJs, 'https://waze.com/ul?ll=')
+        && str_contains($liveActionsJs, 'https://maps.apple.com/?daddr=')
+        && str_contains($liveActionsJs, 'https://www.google.com/maps/dir/?api=1&destination=')
+        && str_contains($storageJsForTour, 'export function saveNavProvider')
+        && str_contains($liveActionsJs, 'window.location.assign')
+);
+
 // 2 quarter. Hauteur dynamique, clavier mobile et aucun défilement de la page.
 $baseCss = (string) file_get_contents($root . '/public/assets/css/base.css');
 $screensCss = (string) file_get_contents($root . '/public/assets/css/screens.css');
@@ -401,8 +423,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v8 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v8'")
+    'service worker prime-v9 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v9'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
@@ -439,17 +461,18 @@ $check(
 );
 $check(
     'aucune position automatiquement enregistrée ni envoyée',
-    str_contains($geoJs, 'current = position')
+    str_contains($geoJs, 'let current = null')
         && !str_contains($geoJs, 'localStorage')
         && str_contains($storageJs, "STORAGE_PREFIX}:geo:")
         && !preg_match('/geoStorageKey\([^)]*\).{0,200}(lat|lng)/s', $storageJs)
 );
 $check(
-    'watchPosition arrêté quand l’onglet est caché et repris au retour',
-    str_contains($geoJs, "addEventListener('visibilitychange'")
-        && str_contains($geoJs, "=== 'hidden'")
-        && str_contains($geoJs, 'stopWatch()')
-        && str_contains($geoJs, 'startWatch()')
+    'permission demandée au premier Démarrer, sans suivi continu',
+    str_contains($geoJs, 'Prépare la géolocalisation sans rien demander')
+        && str_contains($geoJs, 'export function requestCurrentPosition')
+        && !str_contains($geoJs, 'watchPosition')
+        && !str_contains($geoJs, 'addEventListener(\'visibilitychange\'')
+        && !str_contains($geoJs, 'requestInitial')
 );
 $check(
     'refus mémorisé et message affiché une seule fois',

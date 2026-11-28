@@ -6,10 +6,11 @@ import {
   SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
 } from './state.js';
 import { loadLocalState, saveLocalState, loadLiveTour, saveLiveTour } from './storage.js';
-import { restoreTour } from './live-tour.js';
+import { recomputeTotals, restoreTour } from './live-tour.js';
 import { renderHome } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
+import { renderLive } from './screens/live.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { openRefreshSheet } from './refresh.js';
@@ -25,6 +26,7 @@ const roots = {
   home: document.getElementById('home-screen'),
   add: document.getElementById('add-screen'),
   tour: document.getElementById('tour-screen'),
+  live: document.getElementById('live-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -47,7 +49,7 @@ markLoaderTask('map');
 function renderHeader(state) {
   clear(roots.header);
 
-  if (state.screen === SCREENS.TOUR) {
+  if (state.screen === SCREENS.TOUR || state.screen === SCREENS.LIVE) {
     roots.header.append(el('button', {
       type: 'button',
       className: 'icon-button',
@@ -66,7 +68,14 @@ function renderHeader(state) {
       }),
     ]));
 
-    if (state.tour) {
+    if (state.liveTour?.status === 'in_progress') {
+      roots.header.append(el('button', {
+        type: 'button',
+        className: 'icon-button',
+        attrs: { 'aria-label': 'Reprendre la tournée' },
+        on: { click: () => setState({ screen: SCREENS.LIVE, highlightedStopId: null }) },
+      }, [icon('route', 20)]));
+    } else if (state.tour) {
       roots.header.append(el('button', {
         type: 'button',
         className: 'icon-button',
@@ -78,7 +87,7 @@ function renderHeader(state) {
 
   const actions = el('div', { className: 'header-actions' });
 
-  if (state.screen !== SCREENS.TOUR) {
+  if (state.screen !== SCREENS.TOUR && state.screen !== SCREENS.LIVE) {
     actions.append(el('button', {
       type: 'button',
       className: 'icon-button',
@@ -171,6 +180,7 @@ function render() {
   roots.home.hidden = state.screen !== SCREENS.HOME;
   roots.add.hidden = state.screen !== SCREENS.ADD;
   roots.tour.hidden = state.screen !== SCREENS.TOUR;
+  roots.live.hidden = state.screen !== SCREENS.LIVE;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -189,6 +199,7 @@ function render() {
   if (state.screen === SCREENS.HOME) renderHome(roots.home, state);
   if (state.screen === SCREENS.ADD) renderAdd(roots.add, state);
   if (state.screen === SCREENS.TOUR) renderTour(roots.tour, state);
+  if (state.screen === SCREENS.LIVE) renderLive(roots.live, state);
 
   renderMap(state);
 }
@@ -205,6 +216,15 @@ subscribe(() => {
 window.addEventListener('online', () => setState({ offline: false }));
 window.addEventListener('offline', () => setState({ offline: true }));
 
+// Aucun compteur : les durées affichées sont recalculées au retour dans l'application.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  const state = getState();
+  if (state.liveTour?.status === 'in_progress') {
+    setState({ liveTour: recomputeTotals(state.liveTour) });
+  }
+});
+
 function boot(stored) {
   const liveTour = restoreTour(loadLiveTour(environment));
   const initial = {
@@ -212,13 +232,17 @@ function boot(stored) {
     tour: stored.tour ?? liveTour?.plan ?? null,
     liveTour,
   };
+  const resume = liveTour?.status === 'in_progress'
+    ? { screen: SCREENS.LIVE, highlightedStopId: null }
+    : {};
+
   if (stored.depot || stored.stops.length > 0) {
-    setState({ ...initial, depot: stored.depot, stops: stored.stops });
-  } else if (environment === 'dev') {
+    setState({ ...initial, ...resume, depot: stored.depot, stops: stored.stops });
+  } else if (environment === 'dev' && !liveTour) {
     setState(initial);
     applyDemoScenario('default');
   } else {
-    setState(initial);
+    setState({ ...initial, ...resume });
   }
   markLoaderTask('state');
 }

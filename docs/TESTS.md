@@ -473,3 +473,21 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 | Syntaxe et suite | Qualité | OK | `node --test` 8/8, `php tests/PwaTest.php` 72 assertions, `node --check` sans erreur |
 
 **Bugs ouverts :** 0.
+
+## Phases 10.1 et 10.2 — Écran terrain et actions (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Écran « Tournée en cours » | Unitaire / PHP | OK | `id="live-screen"`, panneau `live-sheet`, quatre actions présentes, aucun `setInterval` |
+| Progression et carte | Unitaire / PHP | OK | Carte alignée sur `liveTour.plan`, rayons tracés, recadrage sur le prochain arrêt |
+| Navigation par coordonnées | Unitaire / PHP | OK | Waze `ll=`, Plans `daddr=`, Google `destination=`, `window.location.assign` après sauvegarde |
+| Réglage mémorisé | Unitaire / PHP | OK | `saveNavProvider` / `loadNavProvider`, `auto` = Plans sur iPhone et Google Maps sinon |
+| Permission GPS déplacée | Unitaire / PHP | OK | Aucun `watchPosition` ni `visibilitychange` dans `geo.js`, capture au `Démarrer` |
+| Annulation et échec | Unitaire Node | OK | Snapshot restauré par le toast 5 s ; `failed` refuse une note vide |
+| Wake Lock | Revue de code | OK | Pris au démarrage et au retour d'onglet, libéré à la clôture, silencieux si refusé |
+| Service worker | Unitaire | OK | `prime-v9`, modules `live-actions.js` et `screens/live.js` précachés |
+| Suites et syntaxe | Qualité | OK | 19 TSP, 18 IA, 32 reconnaissance, 15 autocomplétion, 74 PWA, 8 tests Node ; `php -l` et `node --check` sans erreur |
+
+**Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v9` ; à faire lors de la recette globale V1.
+
+**Bugs ouverts :** 0.

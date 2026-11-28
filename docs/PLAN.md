@@ -31,12 +31,12 @@ Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Pha
   - Fichiers : `public/assets/js/tour-execution.js`, `public/assets/js/tour-store.js`, `public/assets/js/state.js`, `public/assets/js/app.js`, `tests/TourStoreTest.php`.
   - Test : sérialisation/désérialisation, reprise après rechargement, aucune durée issue d'un `setInterval`, migration de l'ancienne dernière tournée sans suppression.
   - Validation : tournée interrompue puis reprise au bon stop, données intactes.
-- [ ] **Phase 10.1 — Écran « Tournée en cours »** : en-tête progression `x / n` et temps écoulé, carte « Prochaine livraison », gros boutons au pouce, liste compacte des suivantes, livrées repliées, retour dépôt en dernière étape.
-  - Fichiers : `public/assets/js/screens/tour-run.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/TourExecutionTest.php`.
-  - Test : rendu à 360 / 393 / 430 px, cibles ≥ 44 px, ordre des étapes, bouton retour dépôt, 0 erreur console.
+- [x] **Phase 10.1 — Écran « Tournée en cours »** (2026-11-28) : en-tête progression `x / n` et temps écoulé, carte « Prochaine livraison », gros boutons au pouce, liste compacte des suivantes, livrées repliées, retour dépôt en dernière étape.
+  - Fichiers : `public/assets/js/screens/live.js`, `public/assets/js/{app,map,state}.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/PwaTest.php`.
+  - Test : écran présent, panneau `live-sheet`, ordre des étapes, cibles ≥ 44 px, 0 erreur console ; rendu à 360 / 393 / 430 px à valider en recette mobile.
   - Validation : parcours lisible d'une seule main, page immobile, fonctionne avec le panneau à trois crans.
-- [ ] **Phase 10.2 — Actions terrain et navigation** : réglage Waze / Plans / Google Maps mémorisé, liens par coordonnées, `en_route` + `navLaunchedAt` sauvegardés avant ouverture, capture `arrivedAt`/`arrivedPos` avec alerte douce > 300 m, `doneAt` et `serviceS`, `failed` + note, annulation 5 s, Wake Lock facultatif.
-  - Fichiers : `public/assets/js/screens/tour-run.js`, `public/assets/js/ui/navigation-settings.js`, `public/assets/js/ui/toast.js`, `public/assets/js/geo.js`, `tests/TourExecutionTest.php`.
+- [x] **Phase 10.2 — Actions terrain et navigation** (2026-11-28) : réglage Waze / Plans / Google Maps mémorisé, liens par coordonnées, `en_route` + `navLaunchedAt` sauvegardés avant ouverture, capture `arrivedAt`/`arrivedPos` avec alerte douce > 300 m, `doneAt` et `serviceS`, `failed` + note, annulation 5 s, Wake Lock facultatif.
+  - Fichiers : `public/assets/js/live-actions.js`, `public/assets/js/geo.js`, `public/assets/js/storage.js`, `public/assets/js/ui/{action-sheet,toast}.js`, `tests/live-tour.test.mjs`, `tests/PwaTest.php`.
   - Test : URL des trois fournisseurs, ordre sauvegarde → ouverture, horodatages cohérents, annulation, refus GPS non bloquant, reduced motion.
   - Validation : « Arrivé » puis « Terminé » donne un `serviceS` exact ; « Échec » conserve la note ; annulation restaure l'état précédent.
 - [ ] **Phase 10.3 — Clôture et récapitulatif** : « Terminer la tournée » disponible à tout moment avec confirmation si des points restent `pending`, capture `endedAt`/`endPos`, totaux réel / sur place / conduite / livrées / échecs / réel vs OSRM, écran récapitulatif puis `status = 'completed'`.

@@ -1,0 +1,314 @@
+// Actions terrain : chaque geste est sauvegardé avant d'ouvrir le navigateur externe.
+// Aucune position n'est suivie en continu ; seule la capture au clic est conservée.
+
+import { SCREENS, getState, setState } from './state.js';
+import {
+  applyStopAction, completeTour, createTour, distanceM, nextStop, startTour,
+} from './live-tour.js';
+import { canUsePosition, requestCurrentPosition } from './geo.js';
+import {
+  loadNavProvider, saveNavProvider,
+} from './storage.js';
+import { showToast } from './ui/toast.js';
+import { confirmDialog } from './ui/dialog.js';
+import { openActionSheet } from './ui/action-sheet.js';
+import { el } from './ui/dom.js';
+import { formatDistance } from './ui/format.js';
+
+let wakeLock = null;
+
+function environment() {
+  return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
+}
+
+async function acquireWakeLock() {
+  if (!globalThis.navigator?.wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch {
+    // Refus du navigateur ou batterie : la tournée reste utilisable.
+  }
+}
+
+function releaseWakeLock() {
+  try {
+    wakeLock?.release();
+  } catch {
+    // Voir acquireWakeLock().
+  }
+  wakeLock = null;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && getState().liveTour?.status === 'in_progress') {
+    void acquireWakeLock();
+  }
+});
+
+/** Capture non bloquante : un refus GPS n'empêche jamais l'action terrain. */
+async function capturePosition() {
+  if (!canUsePosition()) return null;
+  try {
+    return await requestCurrentPosition();
+  } catch {
+    showToast('Position indisponible : l’action est enregistrée sans coordonnée.', { duration: 4000 });
+    return null;
+  }
+}
+
+/** Démarre ou reprend la tournée ; la permission GPS est demandée ici, au premier clic. */
+export async function startLiveTour() {
+  const state = getState();
+  if (!state.tour) return;
+
+  if (state.liveTour?.status === 'in_progress') {
+    setState({ screen: SCREENS.LIVE, highlightedStopId: nextStop(state.liveTour)?.id ?? null });
+    return;
+  }
+
+  const stops = state.tour.order
+    .map((id) => state.stops.find((stop) => stop.id === id))
+    .filter(Boolean);
+  const position = await capturePosition();
+  const liveTour = startTour(createTour({
+    depot: state.depot,
+    plan: state.tour,
+    stops,
+  }), position);
+
+  setState({
+    liveTour,
+    screen: SCREENS.LIVE,
+    highlightedStopId: nextStop(liveTour)?.id ?? null,
+    fitToken: state.fitToken + 1,
+  });
+  void acquireWakeLock();
+}
+
+/** Retour à l'accueil sans perdre la tournée en cours. */
+export function leaveLiveScreen() {
+  setState({
+    screen: SCREENS.HOME,
+    highlightedStopId: null,
+    fitToken: getState().fitToken + 1,
+  });
+}
+
+/** Remet à zéro la tournée affichée, sur confirmation. */
+export async function discardLiveTour() {
+  const confirmed = await confirmDialog({
+    title: 'Abandonner la tournée ?',
+    message: 'La progression enregistrée sera effacée. Le dépôt et les adresses restent disponibles.',
+    confirmLabel: 'Abandonner',
+  });
+  if (!confirmed) return false;
+  releaseWakeLock();
+  setState({
+    liveTour: null,
+    screen: SCREENS.HOME,
+    highlightedStopId: null,
+    fitToken: getState().fitToken + 1,
+  });
+  return true;
+}
+
+function navigationUrl(lat, lon, provider) {
+  if (provider === 'waze') {
+    return `https://waze.com/ul?ll=${lat},${lon}&navigate=yes`;
+  }
+  if (provider === 'apple') {
+    return `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`;
+  }
+  if (provider === 'google') {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
+  }
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    ? `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`
+    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
+}
+
+function resolvedProvider() {
+  return loadNavProvider(environment());
+}
+
+/** Ouvre le navigateur choisi après avoir sauvegardé `navLaunchedAt`. */
+export async function launchNavigation(stopId) {
+  const current = getState();
+  const liveTour = current.liveTour;
+  if (liveTour?.status !== 'in_progress') return;
+  const stop = liveTour.stops.find((item) => item.id === stopId);
+  if (!stop) return;
+
+  const snapshot = liveTour;
+  const updated = applyStopAction(liveTour, stopId, 'navigate');
+  setState({ liveTour: updated });
+  window.location.assign(navigationUrl(stop.lat, stop.lon, resolvedProvider()));
+  return snapshot;
+}
+
+/** Enregistre l'arrivée avec capture douce et alerte si l'écart dépasse 300 m. */
+export async function markArrived(stopId) {
+  const current = getState();
+  const liveTour = current.liveTour;
+  const stop = liveTour?.stops.find((item) => item.id === stopId);
+  if (!stop) return null;
+
+  const position = await capturePosition();
+  const snapshot = liveTour;
+  const updated = applyStopAction(liveTour, stopId, 'arrive', { position });
+  setState({ liveTour: updated });
+
+  const gap = distanceM(position, stop);
+  if (gap !== null && gap > 300) {
+    showToast(`À ${formatDistance(gap)} de l’adresse — arrivée enregistrée tout de même.`, { duration: 5000 });
+  }
+  return snapshot;
+}
+
+/** Termine l'arrêt ; l'annulation du toast restaure l'objet exact d'avant l'action. */
+export function markDone(stopId) {
+  const current = getState();
+  const snapshot = current.liveTour;
+  const updated = applyStopAction(snapshot, stopId, 'done');
+  if (updated === snapshot) return;
+  setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
+  showToast('Arrêt terminé', { actionLabel: 'Annuler', duration: 5000, onAction: () => setState({ liveTour: snapshot }) });
+}
+
+function askFailureNote() {
+  return new Promise((resolve) => {
+    let closed = false;
+    const finish = (value) => {
+      if (closed) return;
+      closed = true;
+      resolve(value);
+      close();
+    };
+    const note = el('textarea', {
+      className: 'textarea',
+      attrs: {
+        id: 'failure-note',
+        maxlength: '200',
+        placeholder: 'Motif court : absent, fermé, refus…',
+      },
+    });
+    const validate = el('button', {
+      type: 'button',
+      className: 'btn btn--primary btn--block',
+      text: 'Enregistrer l’échec',
+      on: {
+        click: () => {
+          const value = note.value.trim();
+          if (value === '') {
+            note.classList.add('field--error');
+            note.focus();
+            return;
+          }
+          finish(value);
+        },
+      },
+    });
+    const cancel = el('button', {
+      type: 'button',
+      className: 'btn btn--quiet btn--block',
+      text: 'Annuler',
+      on: { click: () => finish(null) },
+    });
+
+    const close = openActionSheet({
+      title: 'Échec / Absent',
+      description: 'Une note courte est obligatoire pour cet état.',
+      build(body) {
+        const wrapper = el('div', { className: 'field-group' }, [
+          el('label', { className: 'field-label', attrs: { for: 'failure-note' }, text: 'Motif' }),
+          note,
+        ]);
+        body.append(wrapper, validate, cancel);
+        note.focus();
+      },
+      onClose: () => finish(null),
+    });
+  });
+}
+
+/** Échec / Absent avec note obligatoire et annulation possible dans le toast. */
+export async function markFailed(stopId) {
+  const note = await askFailureNote();
+  if (note === null) return;
+  const current = getState();
+  const snapshot = current.liveTour;
+  const updated = applyStopAction(snapshot, stopId, 'failed', { note });
+  if (updated === snapshot) return;
+  setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
+  showToast('Échec enregistré', {
+    actionLabel: 'Annuler',
+    duration: 5000,
+    onAction: () => setState({ liveTour: snapshot }),
+  });
+}
+
+/** Affiche les choix de navigation et mémorise celui qui est explicitement choisi. */
+export function openNavigationSettings() {
+  const current = resolvedProvider();
+  const options = [
+    ['auto', 'Par défaut du téléphone', 'Plans sur iPhone, Google Maps sur Android'],
+    ['waze', 'Waze', 'Toujours Waze'],
+    ['apple', 'Plans (Apple)', 'Toujours Plans'],
+    ['google', 'Google Maps', 'Toujours Google Maps'],
+  ];
+
+  openActionSheet({
+    title: 'Navigation',
+    description: 'Le choix est enregistré sur ce téléphone.',
+    build(body, close) {
+      const list = el('div', { className: 'result-list' });
+      options.forEach(([value, label, detail]) => {
+        const button = el('button', {
+          type: 'button',
+          className: 'row-button',
+          attrs: { 'aria-pressed': String(current === value) },
+          on: {
+            click: () => {
+              saveNavProvider(environment(), value);
+              showToast(value === 'auto' ? 'Navigation selon le téléphone' : `${label} sera utilisé.`);
+              close();
+            },
+          },
+        }, [
+          el('span', { className: 'truncate', text: label }),
+          el('span', { className: 'parsed-row__status', text: detail }),
+        ]);
+        list.append(button);
+      });
+      body.append(list);
+    },
+  });
+}
+
+/** Clôture avec confirmation si des arrêts restent à traiter. */
+export async function finishLiveTour() {
+  const current = getState();
+  const liveTour = current.liveTour;
+  if (liveTour?.status !== 'in_progress') return false;
+  const pending = liveTour.stops.filter((stop) => stop.status === 'pending').length;
+  if (pending > 0) {
+    const confirmed = await confirmDialog({
+      title: 'Terminer la tournée ?',
+      message: `${pending} arrêt${pending > 1 ? 's' : ''} reste${pending > 1 ? 'nt' : ''} à traiter. La tournée sera clôturée malgré tout.`,
+      confirmLabel: 'Terminer',
+    });
+    if (!confirmed) return false;
+  }
+
+  const position = await capturePosition();
+  releaseWakeLock();
+  setState({
+    liveTour: completeTour(liveTour, position),
+    screen: SCREENS.HOME,
+    highlightedStopId: null,
+    fitToken: current.fitToken + 1,
+  });
+  showToast('Tournée terminée');
+  return true;
+}

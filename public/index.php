@@ -86,6 +86,8 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 
     <section id="tour-screen" class="screen" aria-label="Tournée optimisée" hidden></section>
 
+    <section id="live-screen" class="screen" aria-label="Tournée en cours" hidden></section>
+
     <div id="loading-root"></div>
     <div id="toast-root" aria-live="polite"></div>
     <div id="dialog-root"></div>

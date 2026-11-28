@@ -160,7 +160,8 @@ php tests/TspSolverTest.php   # 19 assertions + tableau de mesures 8/10/12/13/14
 php tests/AiServiceTest.php   # 18 assertions : confidentialité, secours, anti-invention, résumé
 php tests/AddressRecognitionTest.php  # 32 assertions : arrondissements, secours simplifié, filtre de noms, géocodage inverse
 php tests/AutocompleteTest.php # 15 assertions : URL Photon, biais, cache, zone, réponses vides et erreurs
-php tests/PwaTest.php         # 71 assertions : manifest, marque, chargeur, QR différé, prime-v7, panneaux, micro-animations, tunnel, clavier mobile, géolocalisation, panneau à trois crans et autocomplétion
+php tests/live-tour.test.mjs   # 8 tests Node : modèle Tour, horodatages, reprise et totaux
+php tests/PwaTest.php         # 74 assertions : manifest, marque, chargeur, QR différé, prime-v9, panneaux, micro-animations, tunnel, clavier mobile, géolocalisation au Démarrer, panneau à trois crans, autocomplétion et tournée en cours
 ```
 
 Le rapport détaillé est dans `docs/TESTS.md`. Le panneau bas de l'accueil et de la tournée s'ouvre à 50 % puis s'aimante sur trois crans (25 / 50 / 90 %) au doigt, à la poignée ou au clavier ; « Planifier ma tournée » reste visible dans tous les crans et la carte se recadre sur la zone dégagée. Le panneau « Démo » n'existe qu'en environnement `dev` : les données factices sont chargées depuis `state-demo.js` uniquement dans ce cas, et le stockage local est séparé par environnement. En `prod`, aucun scénario, aucun marqueur factice et aucun chargement du module de démo. La recherche d'adresse est réelle même en `dev`.
@@ -196,7 +197,7 @@ Phases 1 à 8 terminées. Voir `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOUR
 3. Vérifier `nominatim.user_agent` avec une adresse de contact réelle ; restreindre la clé CARTO au domaine dans l'espace CARTO (ou laisser `map.api_key` vide pour le fond OSM).
 4. Remplacer `osrm.base_url` par une instance dédiée ou un fournisseur acceptable pour l'usage prévu ; revoir les quotas Nominatim/OSRM pour la montée en charge.
 5. Vérifier que `public/.htaccess` est actif (`AllowOverride All`) : HTTPS forcé, en-têtes de sécurité, cache long des assets versionnés, `no-cache` pour `index.php`, `sw.js` et `offline.html`, `no-store` pour `/api/`.
-6. Jouer la checklist : `php -l` sur tous les `.php`, `node --check` sur les `.js`, les quatre suites de tests, puis Lighthouse (accessibilité / bonnes pratiques / SEO à 100) sur `https://votre-domaine.example/` et une installation sur téléphone réel (logo, chargeur noir, hors ligne, partage QR, géolocalisation). La `Permissions-Policy` autorise `geolocation=(self)` : la position n'est demandée qu'en HTTPS, gardée en mémoire et jamais envoyée sans geste explicite.
+6. Jouer la checklist : `php -l` sur tous les `.php`, `node --check` sur les `.js`, les quatre suites de tests, puis Lighthouse (accessibilité / bonnes pratiques / SEO à 100) sur `https://votre-domaine.example/` et une installation sur téléphone réel (logo, chargeur noir, hors ligne, partage QR, géolocalisation). La `Permissions-Policy` autorise `geolocation=(self)` : la position n'est demandée qu'en HTTPS, au premier « Démarrer » ou à un geste explicite, gardée en mémoire et jamais envoyée sans geste explicite ; aucun suivi GPS continu n'est activé.
 7. Après chaque modification de la coquille, changer la version du service worker pour renouveler le précache ; la mise à jour reste proposée à l'utilisateur, jamais imposée pendant une tournée.
 
 Aucune donnée de tournée n'est envoyée ni conservée côté serveur : seul le téléphone stocke le dépôt, les adresses et la dernière tournée dans `localStorage`.

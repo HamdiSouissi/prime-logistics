@@ -16,7 +16,8 @@
 
 /* Écrans 1 et 3 — panneaux à trois crans : hauteur fixe, seul le translateY bouge. */
 .home-sheet,
-.tour-sheet {
+.tour-sheet,
+.live-sheet {
   height: 90vh;
   height: 90dvh;
   max-height: 90vh;
@@ -26,14 +27,16 @@
 }
 
 .home-sheet .sheet-scroll,
-.tour-sheet .sheet-scroll {
+.tour-sheet .sheet-scroll,
+.live-sheet .sheet-scroll {
   max-height: calc(100% - var(--sheet-rest-offset, 40vh) - 116px);
   max-height: calc(100% - var(--sheet-rest-offset-dvh, var(--sheet-rest-offset, 40vh)) - 116px);
 }
 
 /* Le pied reste ancré au bas de la zone visible, quel que soit le cran. */
 .home-sheet .sheet-footer,
-.tour-sheet .sheet-footer {
+.tour-sheet .sheet-footer,
+.live-sheet .sheet-footer {
   position: absolute;
   left: var(--space-5);
   right: var(--space-5);
@@ -239,7 +242,71 @@
 .tour-sheet__footer {
   margin-top: var(--space-4);
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.tour-sheet__footer .btn--primary {
+  flex: 1 1 100%;
+}
+
+/* Écran 4 — Tournée en cours */
+.live-next {
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
+}
+
+.live-next__label {
+  margin: var(--space-2) 0;
+  font-size: var(--text-title);
+}
+
+.live-next__actions,
+.live-next__secondary {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.live-next__actions .btn,
+.live-next__secondary .btn {
+  flex: 1;
+}
+
+.live-sheet__stops {
+  margin-top: var(--space-5);
+}
+
+.live-steps .live-stop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+}
+
+.live-stop--active .stop-row__index {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.live-stop__state {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+}
+
+.live-sheet__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.live-sheet__footer .btn--primary {
+  flex: 1 1 60%;
 }
 
 @keyframes sheet-in {

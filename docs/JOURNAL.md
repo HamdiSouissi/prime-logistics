@@ -313,3 +313,17 @@
 **Tests :** `node --test tests/live-tour.test.mjs` : 8 tests verts (contrat, ISO, démarrage, transitions, note obligatoire, totaux, clôture, restauration, distance). `php tests/PwaTest.php` : 72 assertions vertes. `node --check` sans erreur. Aucun `setInterval` dans le modèle.
 
 **Reste à faire :** Phase 10.1 (écran « Tournée en cours ») et Phase 10.2 (actions terrain et navigation).
+
+## Phases 10.1 et 10.2 — Écran terrain et actions (2026-11-28, branche `recette-v0`)
+
+**Objectif :** exécuter la tournée d'une seule main, même après suspension par une application de navigation, sans suivi GPS continu.
+
+**Réalisé :** nouvel écran `#live-screen` avec panneau à trois crans, carte de la prochaine livraison, compteur « livrées / total », durée écoulée recalculée à chaque rendu et liste compacte des étapes. Boutons « Y aller », « Arrivé », « Terminé » et « Échec / Absent » avec annulation 5 s. Navigation par coordonnées vers Waze, Plans ou Google Maps, réglage mémorisé dans `localStorage` (`auto` = Plans sur iPhone, Google Maps ailleurs) ; `navLaunchedAt` est sauvegardé avant `window.location.assign`. Captures GPS ponctuelles au clic uniquement, non bloquantes en cas de refus, avec alerte douce au-delà de 300 m ; Wake Lock facultatif et repris au retour d'onglet. La permission GPS n'est plus demandée au chargement : `geo.js` ne contient aucun `watchPosition` et la capture est déclenchée par le premier « Démarrer » ou un geste explicite. Reprise automatique d'une tournée `in_progress` au lancement, sans redémarrage du chronomètre. Service worker bumpé en `prime-v9`.
+
+**Fichiers créés ou modifiés :** `public/assets/js/live-actions.js`, `public/assets/js/screens/live.js`, `public/assets/js/{app,geo,map,storage}.js`, `public/assets/js/screens/tour.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/PwaTest.php`, `README.md`, `docs/{PLAN,ETAT_PROJET,JOURNAL}.md`.
+
+**Tests :** `php tests/PwaTest.php` : 74 assertions vertes, dont la permission au Démarrer, l'absence de `watchPosition`, l'écran terrain et les trois URL de navigation. `node --test tests/live-tour.test.mjs` : 8/8 ; suites PHP 19 + 18 + 32 + 15 + 74 assertions, 0 échec ; `php -l` et `node --check` sans erreur.
+
+**Problèmes rencontrés et solutions :** le test de non-régression de la recette n°2 point 2 attendait encore le suivi continu ; il a été remplacé par une assertion sur l'absence de `watchPosition` et sur la demande au Démarrer, conformément à la décision validée.
+
+**Reste à faire :** Phase 10.3 (clôture et récapitulatif), puis Phase 11 (historique et calendrier).

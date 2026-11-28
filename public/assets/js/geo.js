@@ -12,10 +12,6 @@ const MAX_ACCURACY = 500;
 let environment = 'dev';
 let prefs = { denied: false, noticeShown: false };
 let current = null;
-let watchId = null;
-let active = false;
-let initialRequested = false;
-let initialPending = false;
 let onChange = null;
 
 /** HTTPS uniquement : en HTTP local on ne demande même pas la permission. */
@@ -67,7 +63,6 @@ function handleError(error, explicit = false) {
   if (code === 1) {
     prefs.denied = true;
     persistPrefs();
-    stopWatch();
   }
 
   // L'action explicite « Utiliser ma position » affiche son propre message.
@@ -84,60 +79,11 @@ function handleError(error, explicit = false) {
   }
 }
 
-function stopWatch() {
-  if (watchId === null) return;
-  globalThis.navigator.geolocation.clearWatch(watchId);
-  watchId = null;
-}
-
-function startWatch() {
-  if (!allowed() || !active || prefs.denied || watchId !== null) return;
-  if (document.visibilityState !== 'visible') return;
-
-  watchId = globalThis.navigator.geolocation.watchPosition(
-    (raw) => handleSuccess(raw),
-    (error) => handleError(error),
-    POSITION_OPTIONS
-  );
-}
-
-function requestInitial() {
-  if (!allowed() || !active || prefs.denied || initialRequested || initialPending) return;
-  if (document.visibilityState !== 'visible') return;
-
-  initialRequested = true;
-  initialPending = true;
-  globalThis.navigator.geolocation.getCurrentPosition(
-    (raw) => {
-      initialPending = false;
-      handleSuccess(raw, true);
-      startWatch();
-    },
-    (error) => {
-      initialPending = false;
-      handleError(error);
-    },
-    POSITION_OPTIONS
-  );
-}
-
-/** Démarre la première localisation après le chargeur, puis suit la visibilité de l'onglet. */
+/** Prépare la géolocalisation sans rien demander : la permission vient du premier « Démarrer ». */
 export function initGeolocation(environmentName, callback) {
   environment = environmentName;
   prefs = loadGeoPrefs(environment);
   onChange = typeof callback === 'function' ? callback : null;
-  if (!allowed() || prefs.denied) return;
-
-  active = true;
-  requestInitial();
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
-      stopWatch();
-      return;
-    }
-    requestInitial();
-    startWatch();
-  });
 }
 
 /** Localisation ponctuelle déclenchée par un geste explicite de l'utilisateur. */
@@ -158,11 +104,7 @@ export function requestCurrentPosition() {
           reject({ code: 'unavailable', message: 'Position indisponible.' });
           return;
         }
-        current = position;
-        if (prefs.denied) {
-          prefs.denied = false;
-          persistPrefs();
-        }
+        handleSuccess(raw, true);
         resolve(position);
       },
       (error) => {

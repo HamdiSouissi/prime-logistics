@@ -209,8 +209,10 @@ export function renderMap(state) {
     lastBounds = L.latLngBounds([depotPoint]);
   }
 
-  const orderedStops = state.screen === 'tour' && state.tour?.order?.length
-    ? state.tour.order.map((id) => state.stops.find((stop) => stop.id === id)).filter(Boolean)
+  const activePlan = state.screen === 'live' ? state.liveTour?.plan : state.tour;
+  const showPlan = (state.screen === 'tour' || state.screen === 'live') && activePlan?.order?.length;
+  const orderedStops = showPlan
+    ? activePlan.order.map((id) => state.stops.find((stop) => stop.id === id)).filter(Boolean)
     : state.stops;
 
   orderedStops.forEach((stop, index) => {
@@ -224,10 +226,10 @@ export function renderMap(state) {
     else lastBounds = L.latLngBounds([[stop.lat, stop.lng]]);
   });
 
-  if (state.screen === 'tour' && state.tour) {
-    drawRoute(state.tour.geometry);
-    if (state.tour.geometry?.coordinates?.length) {
-      const points = state.tour.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+  if (showPlan && activePlan) {
+    drawRoute(activePlan.geometry);
+    if (activePlan.geometry?.coordinates?.length) {
+      const points = activePlan.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const routeBounds = L.latLngBounds(points);
       if (!lastBounds) lastBounds = routeBounds;
       else lastBounds.extend(routeBounds);
