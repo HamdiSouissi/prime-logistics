@@ -405,3 +405,15 @@
 **Tests :** 78 assertions PHP vertes, 14 tests Node verts, `node --check` sans erreur, rechargement HTTPS sans erreur console.
 
 **Reste à faire :** points 4 à 9 de la recette n°3.
+
+## Recette n°3 — point 4 : enchaînement des boutons terrain (2026-11-28)
+
+**Objectif :** rendre les actions cohérentes avec l'état d'arrivée et préserver une annulation exacte.
+
+**Réalisé :** avant « Arrivé », « Y aller » et « Arrivé » sont actifs, tandis que « Terminé » et « Échec / Absent » restent visibles, grisés, `aria-disabled="true"` avec l'aide « Disponible après Arrivé ». Après arrivée, « Terminé » devient vert et « Échec / Absent » rouge avec une animation courte d'activation, « Arrivé » affiche « Arrivé à hh:mm » et « Y aller » se grippe. Les boutons désactivés ne déclenchent aucune action. L'annulation du toast restaure toujours l'objet `liveTour` exact d'avant l'action, donc les statuts et les boutons reviennent à leur état précédent.
+
+**Fichiers modifiés :** `public/assets/js/screens/live.js`, `tests/PwaTest.php`.
+
+**Tests :** 78 assertions PHP vertes, `node --check` sans erreur.
+
+**Reste à faire :** points 5 à 9 de la recette n°3.

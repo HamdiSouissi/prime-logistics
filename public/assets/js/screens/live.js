@@ -63,7 +63,7 @@ function details(stop, active, state) {
 }
 
 function actionButton(label, className, handler, disabled, help, ready) {
-  return el('button', {
+  const node = el('button', {
     type: 'button',
     text: label,
     className: `btn ${className}${ready ? ' is-ready' : ''}`,
@@ -71,15 +71,25 @@ function actionButton(label, className, handler, disabled, help, ready) {
       'aria-disabled': disabled ? 'true' : 'false',
       title: disabled ? help : '',
     },
-    on: disabled ? {} : { click: handler },
   });
+  if (disabled) {
+    node.addEventListener('click', (event) => {
+      event.preventDefault();
+      node.classList.remove('is-ready');
+      void node.offsetWidth;
+      node.classList.add('is-ready');
+    });
+  } else {
+    node.addEventListener('click', handler);
+  }
+  return node;
 }
 
 function activeActions(stop, tour) {
   const arrived = stop.status === 'arrived';
   const help = 'Disponible après Arrivé';
   const row = el('div', { className: 'live-stop__actions' }, [
-    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id), false, '', false),
+    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id), arrived, 'Disponible avant Arrivé', false),
     arrived
       ? el('button', { type: 'button', className: 'btn btn--secondary', text: `Arrivé à ${clock(stop.arrivedAt)}`, attrs: { 'aria-disabled': 'true' } })
       : actionButton('Arrivé', 'btn--secondary', () => void markArrived(stop.id), false, '', false),
@@ -108,7 +118,7 @@ function stopRow(kind, stop, active, tour) {
     el('div', { className: 'live-stop__body' }, [
       el('span', {
         className: 'live-stop__label truncate',
-        text: kind === 'depot' ? stop.label : `${stop.order}. ${stop.label}`,
+        text: `${kind === 'depot' ? '' : `${stop.order}. `}${stop.label}`,
       }),
       el('span', { className: 'live-stop__detail', text: details(stop, active, state) }),
       active ? activeActions(stop, tour) : null,

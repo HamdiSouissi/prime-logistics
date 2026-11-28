@@ -284,6 +284,8 @@ $check(
         && str_contains($liveScreenJs, "actionButton('Échec / Absent'")
         && str_contains($liveScreenJs, "'aria-disabled': 'true'")
         && str_contains($liveScreenJs, "Disponible après Arrivé")
+        && str_contains($liveScreenJs, "Disponible avant Arrivé")
+        && str_contains($liveScreenJs, 'Arrivé à ${clock(stop.arrivedAt)}')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
         && !str_contains($liveScreenJs, 'setInterval')
 );
