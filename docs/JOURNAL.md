@@ -355,3 +355,17 @@
 **Problèmes rencontrés et solutions :** deux assertions statiques devaient suivre l'évolution du code : la migration lit volontairement `localStorage` (le test vérifie désormais l'absence de `removeItem`) et le conteneur `.history-grid` n'avait pas de règle CSS dédiée. La carte ignorait `lon` sur les dépôts et arrêts archivés : les coordonnées sont maintenant normalisées, avec repli sur les arrêts de la tournée pour un écran non vide après rechargement.
 
 **Reste à faire :** recette finale V1 sur HTTPS (iPhone PWA et Android Chrome), Lighthouse 100/100/100 et 0 erreur console.
+
+## Recette finale V1 — navigateur et correctif de panneau (2026-11-28, branche `recette-v0`)
+
+**Objectif :** valider l'extension V1 sur une origine HTTPS, corriger les défauts visibles et figer la version.
+
+**Réalisé :** tunnel Cloudflare relancé, `allowed_origins` et `app.public_url` alignés sur la nouvelle URL, HTTPS confirmé (HTTP 200). Parcours complet dans le navigateur intégré : ouverture de l'historique, import d'un JSON de tournée, calendrier de novembre 2026, liste du 28, détail avec 3 marqueurs (dépôt + 2 arrêts), chronologie, totaux et note d'échec, suppression confirmée puis état vide. Lighthouse renvoie 100 en accessibilité, bonnes pratiques et SEO ; la console ne contient aucune erreur. Une trace de chargement ne montre qu'une tâche longue de 160 ms. Défaut trouvé et corrigé : le bouton « Historique des tournées » était masqué par le pied ancré du panneau à 25 % ; une marge basse de 48 px a été ajoutée à la zone défilante et le clic physique a été revérifié après correction. Service worker bumpé en `prime-v12`.
+
+**Fichiers modifiés :** `public/assets/css/screens.css`, `public/sw.js`, `tests/PwaTest.php`, `README.md`, `docs/{ETAT_PROJET,JOURNAL,PLAN,TESTS}.md`.
+
+**Tests :** suites PHP et Node inchangées et vertes (19 + 18 + 32 + 15 + 78 assertions PHP, 14 tests Node), `php -l` et `node --check` sans erreur.
+
+**Problèmes rencontrés et solutions :** le tunnel lancé avec un délai de 120 s a expiré pendant l'analyse ; il a été relancé avec une durée suffisante, puis arrêté après la recette. Le navigateur refusait les origines HTTP locales (HTTPS-first) : toute la vérification a donc été faite sur l'URL HTTPS du tunnel. Le score de performance Lighthouse n'est pas produit par l'outil de navigateur disponible ; seule une trace de chargement a été analysée.
+
+**Reste à faire :** validation physique sur iPhone (PWA installée) et Android Chrome avec une nouvelle URL de tunnel, puis signature de la recette client. Aucun push effectué, aucun remote configuré.

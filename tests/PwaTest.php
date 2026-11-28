@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v11', str_contains($sw, "const VERSION = 'prime-v11'"));
+$check('version prime-v12', str_contains($sw, "const VERSION = 'prime-v12'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -432,6 +432,7 @@ $check(
     str_contains($screensCss, '.home-sheet .sheet-footer')
         && str_contains($screensCss, 'position: absolute')
         && str_contains($screensCss, 'translateY(calc(-1 * var(--sheet-offset')
+        && str_contains($screensCss, 'padding-bottom: calc(var(--space-6) * 2)')
         && str_contains($homeJs, 'sheet-footer')
         && str_contains($tourJs, 'sheet-footer')
 );
@@ -480,8 +481,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v11 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v11'")
+    'service worker prime-v12 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v12'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")

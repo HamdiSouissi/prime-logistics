@@ -18,8 +18,9 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 - [x] **Recette n°2 — point 1** : défilement mobile et clavier sans mouvement de page, champs à 16 px, `100dvh` avec repli, `prime-v4`.
 - [x] **Recette n°2 — point 2** : géolocalisation au premier affichage, marqueur bleu et cercle de précision, recentrage à deux appuis, dépôt par position et `reverse-geocode`, biais `viewbox`, `prime-v5`.
 - [x] **Recette n°2 — point 3** : panneau bas à trois crans (25 / 50 / 90 %), glissement au doigt et aimantation, bouton principal toujours ancré, carte recadrée, clavier et mouvement réduit, accueil et tournée, `prime-v6`.
+- [x] **Recette finale V1** (2026-11-28) : HTTPS par tunnel, parcours historique complet au navigateur, bouton d'accueil rendu cliquable sous le pied ancré, marge basse des panneaux, `prime-v12`, Lighthouse 100/100/100 (accessibilité, bonnes pratiques, SEO), 0 erreur console. Validation physique iPhone PWA / Android Chrome à confirmer par le client.
 
-## Extension V1 — cadrage validé, implémentation à venir
+## Extension V1 — cadrage validé et implémentée
 
 Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Phase 11 = Historique et calendrier. Le cahier des charges détaillé est dans `docs/CAHIER_DES_CHARGES.md`, section « Extension V1 ».
 
@@ -45,7 +46,7 @@ Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Pha
   - Validation : récapitulatif archivé et tournée retirée de « en cours ».
 - [x] **Phase 11 — Historique et calendrier** (2026-11-28) : module IndexedDB natif, `navigator.storage.persist()`, vue mois lundi → dimanche en français, pastilles d'intensité, liste du jour, détail carte ordonnée + chronologie + totaux, suppression confirmée, export/import JSON, état vide et migration unique depuis `localStorage` sans supprimer la clé source.
   - Fichiers : `public/assets/js/history-actions.js`, `public/assets/js/screens/history.js`, `public/assets/js/history-store.js`, `public/assets/js/map.js`, `public/assets/js/app.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/history.test.mjs`, `tests/PwaTest.php`.
-  - Test : grille 42 cases lundi en premier, pastilles 1/2/3+, détail avec carte et chronologie, suppression confirmée, export/import JSON, migration marquée non destructive, service worker `prime-v11`.
+  - Test : grille 42 cases lundi en premier, pastilles 1/2/3+, détail avec carte et chronologie, suppression confirmée, export/import JSON, migration marquée non destructive, service worker `prime-v12`.
   - Validation : accès depuis l'accueil et le récapitulatif, aucune donnée envoyée au serveur.
   - Fichiers : `public/assets/js/history-store.js`, `public/assets/js/screens/history.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/HistoryTest.php`, `public/sw.js`.
   - Test : CRUD IndexedDB sans réseau, import d'un JSON valide et invalide, suppression confirmée, calendrier français, détail d'une tournée, 0 erreur console.

@@ -35,6 +35,8 @@
 .history-sheet .sheet-scroll {
   max-height: calc(100% - var(--sheet-rest-offset, 40vh) - 116px);
   max-height: calc(100% - var(--sheet-rest-offset-dvh, var(--sheet-rest-offset, 40vh)) - 116px);
+  /* Le pied ancré recouvre le bas de la zone défilante : on garde une marge pour la dernière ligne. */
+  padding-bottom: calc(var(--space-6) * 2);
 }
 
 /* Le pied reste ancré au bas de la zone visible, quel que soit le cran. */

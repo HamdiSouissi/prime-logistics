@@ -527,3 +527,21 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v11` ; à faire lors de la recette globale V1.
 
 **Bugs ouverts :** 0.
+
+## Recette finale V1 — navigateur (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Origine HTTPS | Réel | OK | Tunnel Cloudflare, HTTP 200, `allowed_origins` et `public_url` alignés |
+| Accès à l'historique | Réel | OK | Bouton de l'accueil cliquable après correction de la marge basse du panneau |
+| Import JSON | Réel | OK | Tournée importée, badge « 1 tournée », calendrier de novembre 2026 |
+| Calendrier et liste du jour | Réel | OK | Jour 28 actif, liste « 09:00 · 12 rue de Rivoli · 1 livrée · 1 échec » |
+| Détail et carte | Réel | OK | 3 marqueurs Leaflet, chronologie horodatée, totaux, note « Absent » |
+| Suppression confirmée | Réel | OK | Dialogue de confirmation, retour à l'état vide, 0 erreur console |
+| Lighthouse | Réel | OK | 100 accessibilité, 100 bonnes pratiques, 100 SEO ; 0 échec |
+| Chargeur et tâches longues | Réel | OK | Trace de chargement : 1 tâche longue de 160 ms |
+| Non-régression | Qualité | OK | 14 tests Node, 19 + 18 + 32 + 15 + 78 assertions PHP, `php -l` et `node --check` sans erreur |
+
+**Non couvert :** validation physique iPhone PWA et Android Chrome ; score de performance Lighthouse non fourni par l'outil de navigateur utilisé. À confirmer par le client avec une nouvelle URL de tunnel.
+
+**Bugs ouverts :** 0 (bouton d'historique masqué par le pied ancré corrigé en recette).
