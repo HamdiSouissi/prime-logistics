@@ -21,6 +21,17 @@ if ($mapKey !== '') {
     $tilesUrl = (string) Config::get('map.fallback_url', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png');
     $attribution = '© OpenStreetMap contributors';
 }
+// Préconnexion aux hôtes de tuiles : la feuille de carte est créée par JavaScript,
+// donc le navigateur ne découvre ces images qu'après l'exécution du module principal.
+$tilesHost = (string) parse_url(str_replace('{s}.', '', $tilesUrl), PHP_URL_HOST);
+$tilesScheme = (string) (parse_url($tilesUrl, PHP_URL_SCHEME) ?: 'https');
+$tilesOrigins = [];
+if ($tilesHost !== '') {
+    $subdomains = str_contains($tilesUrl, '{s}') ? ['a', 'b', 'c', 'd'] : [''];
+    foreach ($subdomains as $subdomain) {
+        $tilesOrigins[] = $tilesScheme . '://' . ($subdomain !== '' ? $subdomain . '.' : '') . $tilesHost;
+    }
+}
 $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
@@ -37,6 +48,9 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
     <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png">
     <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
     <link rel="manifest" href="manifest.json">
+    <?php foreach ($tilesOrigins as $origin): ?>
+        <link rel="preconnect" href="<?= $e($origin) ?>" crossorigin>
+    <?php endforeach; ?>
     <title>Prime Logistics — Tournées de livraison</title>
     <link rel="stylesheet" href="assets/css/tokens.css">
     <link rel="stylesheet" href="assets/css/loader.css">

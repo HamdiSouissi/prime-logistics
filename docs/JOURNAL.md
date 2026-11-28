@@ -469,3 +469,15 @@
 **Tests :** relevé navigateur HTTPS en vue mobile, DPR 2, 33 captures ; aucune erreur console, aucun défilement vertical ou horizontal de la page.
 
 **Reste à faire :** points 8 et 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.
+
+## Recette n°3 — point 8 : Lighthouse Mobile Performance (2026-11-28, branche `recette-v0`)
+
+**Objectif :** mesurer Performance en mode Mobile et, si le score est inférieur à 90, identifier trois causes et appliquer le correctif simple.
+
+**Réalisé :** score 86/100 avant correction (LCP 3,73 s, TBT 70 ms, CLS 0, Speed Index 4,5 s), 87/100 après (LCP 3,66 s, TBT 40 ms, CLS 0, Speed Index 4,3 s). Les trois causes relevées sont la tuile de carte `@2x` découverte tardivement, les sept feuilles CSS bloquantes et l'absence d'en-tête de cache sur le serveur PHP du tunnel. Le relevé est archivé dans `docs/preuves/recette3-point8/lighthouse-mobile.md`.
+
+**Correctif appliqué :** préconnexion aux hôtes de tuiles dans `public/index.php`, calculée depuis la configuration sans exposer la clé. Le score reste sous 90 : les deux autres causes sont structurelles ou propres au serveur de recette, et sont documentées plutôt que appliquées pendant la validation.
+
+**Tests :** `php -l public/index.php` OK, 78 assertions PHP vertes, `git diff --check` sans erreur de contenu.
+
+**Reste à faire :** point 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.

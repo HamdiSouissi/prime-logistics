@@ -602,3 +602,23 @@ Cadre : Chrome vue mobile 386 × 678 via tunnel HTTPS, dépôt et quatre adresse
 **Confirmation globale :** `scrollHeight = innerHeight` dans les 33 cas relevés (780 px pour les 30 captures standards, 500 px pour les 3 captures clavier). `scrollWidth` reste strictement égal à la largeur émulée (360 / 393 / 430), sans défilement horizontal.
 
 **Bugs ouverts :** 0.
+
+## Recette n°3 — point 8 : Lighthouse Mobile Performance (2026-11-28)
+
+Outil : Lighthouse CLI 13.6.0, catégorie Performance seule, facteur de forme Mobile, Chrome headless sur l'URL HTTPS du tunnel. Relevé archivé dans `docs/preuves/recette3-point8/lighthouse-mobile.md` (métriques seules ; les rapports JSON bruts contiennent des URL de tuiles avec clé et ne sont pas versionnés).
+
+| Mesure | Avant correctif | Après correctif |
+|---|---|---|
+| Score Performance | 86 / 100 | 87 / 100 |
+| LCP | 3,73 s | 3,66 s |
+| TBT | 70 ms | 40 ms |
+| CLS | 0 | 0 |
+| Speed Index | 4,5 s | 4,3 s |
+
+**Trois causes principales :** (1) l'élément LCP est une tuile `@2x` générée par Leaflet après le JavaScript, non découvrable dans le document initial (569 ms de délai de découverte, aucun `fetchpriority=high`) ; (2) sept feuilles CSS bloquent le rendu dans le `<head>` (150 ms imputées à `screens.css` seul) ; (3) les fichiers statiques servis par le serveur PHP du tunnel n'ont pas de `Cache-Control` longue durée (159 Kio), alors que `public/.htaccess` en production pose déjà `public, max-age=31536000, immutable`.
+
+**Correctif simple appliqué :** `public/index.php` ajoute des liens `rel="preconnect"` vers les hôtes de tuiles calculés depuis `map.tiles_url` (sous-domaines `a` à `d` si `{s}` est présent), sans inclure la clé API. Effet : 86 → 87, LCP 3 728 → 3 661 ms, TBT 70 → 40 ms, CLS inchangé. Les 78 assertions PHP restent vertes.
+
+**Limite :** le score reste inférieur à 90. Les causes 2 et 3 nécessitent respectivement un regroupement/inlining du CSS critique et des en-têtes du serveur de production (déjà configurés dans `.htaccess`) ; elles ne sont pas appliquées pendant la recette pour ne pas modifier le rendu validé.
+
+**Bugs ouverts :** 0 (perf ouverte, non bloquante : score 87 < 90).
