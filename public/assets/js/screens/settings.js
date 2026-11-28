@@ -12,6 +12,10 @@ import { apiRequest } from '../api.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
 import { plannedDeparture } from '../core/prediction.js';
+import {
+  exportBackupDownload, importBackupFromFile, openImportBackupSheet,
+} from '../backup.js';
+import { getRecord, putRecord } from '../storage.js';
 import { SCREENS, getState, setState } from '../state.js';
 import {
   clearPlaces, deletePlace, getPlaces, isMemoryFallback, loadSettings, loadNavProvider,
@@ -344,6 +348,28 @@ function managePlaces() {
   });
 }
 
+/** Ligne « Prévisions » : nombre de tournées apprises, avec réinitialisation confirmée (Phase 11, point 3). */
+function learningRow(state) {
+  const learn = state.learning ?? { tours: 0 };
+  return row({
+    label: 'Prévisions', detail: `${learn.tours || 0} tournées apprises`, glyph: 'sparkle',
+    tone: 'green', active: true, onActivate: resetLearning,
+  });
+}
+
+async function resetLearning() {
+  const confirmed = await confirmDialog({
+    title: 'Réinitialiser l’apprentissage ?',
+    message: 'Les durées et facteurs appris à partir de vos tournées seront remis à zéro.',
+    confirmLabel: 'Réinitialiser',
+    danger: true,
+  });
+  if (!confirmed) return;
+  await putRecord('learning', { id: 'local', serviceSamples: [], legFactors: {}, tours: 0 });
+  setState({ learning: { tours: 0 }, fitToken: getState().fitToken + 1 });
+  show({ icon: 'check', title: 'Apprentissage réinitialisé', duration: 3000 });
+}
+
 /** Contrôle segmenté iOS : un bouton par choix, la sélection en fond noir (DESIGN §5.9). */
 function segmentedControl(options, current, onSelect) {
   const control = el('div', {
@@ -453,8 +479,17 @@ export function renderSettings(root) {
     ]),
     group('DONNÉES SUR CE TÉLÉPHONE', [
       placesRow,
-      row({ label: 'Exporter la sauvegarde', glyph: 'download', tone: 'green' }),
-      row({ label: 'Importer une sauvegarde', glyph: 'doc', tone: 'grey' }),
+      row({
+        label: 'Exporter la sauvegarde', detail: 'Historique, carnet, apprentissage, réglages',
+        glyph: 'download', tone: 'green', active: true,
+        onActivate: () => openExportBackup(),
+      }),
+      row({
+        label: 'Importer une sauvegarde', detail: 'Fusion par identifiant',
+        glyph: 'doc', tone: 'grey', active: true,
+        onActivate: () => openImportBackup(),
+      }),
+      learningRow(state),
     ]),
     group('APPLICATION', [
       row({

@@ -7,7 +7,7 @@ import {
   SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
 } from './state.js';
 import {
-  loadLocalState, saveLocalState, loadLiveTour, saveLiveTour, loadSettings,
+  getRecord, loadLocalState, saveLocalState, loadLiveTour, saveLiveTour, loadSettings,
 } from './storage.js';
 import { plannedDeparture } from './core/prediction.js';
 import { recomputeTotals, restoreTour } from './live-tour.js';
@@ -349,7 +349,14 @@ function boot(stored) {
     liveTour,
     settings,
     departAt: plannedDeparture(new Date(), settings.departTime),
+    learning: { tours: 0 },
   };
+  // Compteur d'apprentissage (Phase 11, point 3).
+  void getRecord('learning', 'local').then((record) => {
+    if (record && typeof record === 'object') {
+      setState({ learning: { tours: Number(record.tours) || 0 } });
+    }
+  }).catch(() => undefined);
   const resume = liveTour?.status === 'in_progress'
     ? { screen: SCREENS.LIVE, highlightedStopId: null }
     : liveTour?.status === 'completed'

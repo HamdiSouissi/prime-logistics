@@ -52,6 +52,7 @@ function initialState() {
     highlightedStopId: null,
     pinnedPoint: null,
     failureDraft: null,
+    learning: { tours: 0 },
     loading: null,
     error: null,
     offline: false,

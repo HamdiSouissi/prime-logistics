@@ -163,7 +163,9 @@ function detail(state) {
     el('h3', { className: 'add-section__title', text: 'Chronologie' }),
     el('ol', { className: 'steps' }, tour.stops.map((stop) => {
       const detailText = [
-        `${clock(stop.arrivedAt)} → ${clock(stop.doneAt)}`,
+        stop.etaAt ? `Prévu ~${clock(stop.etaAt)}` : null,
+        stop.arrivedAt ? `Réel ${clock(stop.arrivedAt)}` : null,
+        stop.doneAt ? `terminé ${clock(stop.doneAt)}` : null,
         stop.serviceS > 0 ? `sur place ${formatDuration(stop.serviceS)}` : null,
         stop.note === '' ? null : stop.note,
       ].filter(Boolean).join(' · ');

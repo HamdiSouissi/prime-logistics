@@ -164,7 +164,9 @@ export function renderTour(root, state) {
     el('h3', { className: 'add-section__title', text: 'Ordre optimisé' }),
     el('p', {
       className: 'field-hint',
-      text: '20 min sur place par arrêt · heures d’arrivée estimées étape par étape',
+      text: state.learning?.tours >= 5
+        ? 'Durées apprises · heures d’arrivée estimées étape par étape'
+        : '20 min sur place par arrêt · heures d’arrivée estimées étape par étape',
     }),
     buildSteps(state),
   ]));

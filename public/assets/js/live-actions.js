@@ -473,6 +473,7 @@ export async function finishLiveTour() {
   const completed = completeTour(liveTour, position);
   try {
     await learnFromTour(completed);
+    setState({ learning: { tours: (getState().learning?.tours ?? 0) + 1 } });
   } catch {
     // L'apprentissage reste local et facultatif : la clôture ne dépend pas de lui.
   }
