@@ -883,4 +883,18 @@ Chaque libellé est limité à deux lignes puis ellipse (`-webkit-line-clamp: 2`
 | `12 rue de la Paix Paris` | Paris | 12 Rue de la Paix 75002 Paris · 75002 Paris | `ign` | 12 Rue de la Paix 75002 Paris | 1 |
 | `rue de la république` | Lyon | Rue de la République 69001 Lyon · 69001 Lyon | `ign` | Lyon | 1 |
 
-**Total : 220 assertions PHP, 38 tests Node, 0 échec.** Photon n'a pas répondu depuis l'environnement de recette pendant toute la session ; le cas italien passe par le dernier recours Nominatim, explicitement borné aux adresses avec numéro et ville italienne, avec throttle global 1 req/s et sans journalisation de donnée personnelle. Les abréviations et alias de villes sont vérifiés autant en fixtures qu'en direct. Aucune Phase 10 n'a été commencée ; la validation physique sur iPhone et la mise en ligne restent au client.
+**Total : 220 assertions PHP, 38 tests Node, 0 échec.** Le diagnostic suivant a montré que Photon était bien disponible et que l'URL construite était fausse ; le cas italien est désormais servi par Photon.
+
+## Correctif Nominatim conforme (2026-11-28)
+
+| Contrôle | Résultat | Preuve |
+|---|---|---|
+| Diagnostic Photon depuis le serveur | racine `http=200` sans `features` (HTML) ; `/api/` `http=200`, 19 features en 0,54 s, User-Agent identifié ; `lang=it` → 400, `lang=fr` → 200 | Appel direct `curl` et client PHP depuis le serveur |
+| Appel réel réussi | `https://photon.komoot.io/api/?q=12%20via%20garibaldi%20parma&bbox=10.24,44.72,10.42,44.89&limit=5` → `Via Giuseppe Garibaldi`, Parma, 44,807744 / 10,329534 | Réponse Photon du 2026-11-28 |
+| `php tests/SearchScanTest.php` | 34 assertions, 0 échec | Aucun Nominatim dans les lots de frappe, URL Photon `/api/`, Photon suffit, Nominatim après échec avec UA et cache, bbox Parma |
+| `php tests/{SearchScanTest,PwaTest,AddressRecognition,AiService,Autocomplete,TspSolver}Test.php` | 227 assertions, 0 échec | Service worker `prime-v21` / `v21`, action `resolve_address` distincte, aucune régression géocodage/IA/TSP |
+| `node --test --test-concurrency=1` | 39 tests, 0 échec | 39 suites Node et WebKit séquentielles |
+| `node --test tests/explicit-geocode.test.mjs` | 6 assertions, 0 échec | 19 appels `search_addresses` pendant la frappe, **0** appel `resolve_address` ni `geocode` ; Entrée puis « Utiliser » → exactement 1 appel supplémentaire chacun ; aucune erreur JS ; `docs/preuves/phase9/explicit-resultats.json` |
+| `php scripts/verify-search-live.php` | 8 cas, 0 échec | Dont `12 via garibaldi parma` en position 1, source `photon`, par l'action explicite `resolve_address` |
+
+**Décision :** Nominatim est appelé au plus une fois par seconde globalement, avec l'User-Agent de la section `nominatim`, un cache 30 jours et un quota 20/min/IP. Il n'est jamais déclenché par `search_addresses` ni par `autocomplete`. La saisie libre validée par Entrée ou « Utiliser » passe par `resolve_address`, qui consulte Photon puis Nominatim seulement en secours. Le collage de listes garde l'action `geocode`, également une validation explicite. Aucune Phase 10 n'a été commencée avant le commit séparé.

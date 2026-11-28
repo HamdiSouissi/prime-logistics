@@ -10,7 +10,8 @@ $cases = [
     ['query' => 'cdg terminal 1', 'depot' => ['lat' => 48.8566, 'lng' => 2.3522], 'expected' => 'Terminal 1', 'max' => 3],
     ['query' => 'CDG', 'depot' => ['lat' => 48.8566, 'lng' => 2.3522], 'expected' => 'Aéroport Paris-Charles de Gaulle', 'max' => 1],
     ['query' => 'cdg t2e', 'depot' => ['lat' => 48.8566, 'lng' => 2.3522], 'expected' => 'Terminal 2E', 'max' => 3],
-    ['query' => '12 via garibaldi parma', 'depot' => ['lat' => 48.8566, 'lng' => 2.3522], 'expected' => ['Parme', 'Parma'], 'max' => 1],
+    // Adresse italienne : validation explicite simulée, jamais pendant la frappe.
+    ['query' => '12 via garibaldi parma', 'depot' => ['lat' => 48.8566, 'lng' => 2.3522], 'expected' => ['Parme', 'Parma'], 'max' => 1, 'action' => 'resolve_address'],
     ['query' => '12 rue de la Paix Paris', 'depot' => ['lat' => 48.8566, 'lng' => 2.3522], 'expected' => '12 Rue de la Paix 75002 Paris', 'max' => 1],
     ['query' => 'rue de la république', 'depot' => ['lat' => 45.764, 'lng' => 4.835], 'expected' => 'Lyon', 'max' => 1],
 ];
@@ -18,7 +19,8 @@ $cases = [
 $failures = 0;
 foreach ($cases as $case) {
     $payload = json_encode(['query' => $case['query'], 'depot' => $case['depot']], JSON_THROW_ON_ERROR);
-    $request = curl_init($base . '/api/?action=search_addresses');
+    $action = $case['action'] ?? 'search_addresses';
+    $request = curl_init($base . '/api/?action=' . $action);
     curl_setopt_array($request, [
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $payload,

@@ -120,7 +120,8 @@ async function search(state, { preselectFirst = false } = {}) {
   });
 
   try {
-    const data = await apiRequest('geocode', geocodePayload(query));
+    // Validation explicite : Photon d'abord, Nominatim uniquement s'il échoue.
+    const data = await apiRequest('resolve_address', geocodePayload(query));
     const results = data.results.slice(0, 3);
     setState({
       loading: null,
@@ -508,6 +509,10 @@ function singleTab(state) {
     {
       getPlaces: placesProvider,
       onPlacesChanged: invalidatePlaces,
+      onExplicit: (text) => {
+        setState({ singleQuery: text });
+        void search(getState());
+      },
     }
   );
 

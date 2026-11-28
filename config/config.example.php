@@ -105,6 +105,7 @@ return [
         'reverse-geocode' => 20,               // géocodage inverse depuis le dépôt
         'autocomplete'    => 30,               // suggestions pendant la frappe (Photon seul)
         'search_addresses'=> 30,               // recherche fusionnée IGN + Photon
+        'resolve_address' => 20,               // validation explicite uniquement, jamais pendant la frappe
         'scan_address'    => 10,               // lectures d'étiquette par minute et par IP
         'optimize'        => 10,
         'ai'              => 10,

@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-28T17:38:23.612Z",
+  "query": "12 via garibaldi parma",
+  "checks": [
+    "OK   frappe : recherche réseau effectuée — 19 appel(s)",
+    "OK   frappe : aucun géocodage final — 0 appel(s)",
+    "OK   Entrée : un seul appel de résolution — 1 appel(s)",
+    "OK   Entrée : résultat sélectionné sans second géocodage",
+    "OK   « Utiliser » : résolution explicite supplémentaire — 2 appel(s)",
+    "OK   aucune erreur JavaScript"
+  ],
+  "errors": []
+}

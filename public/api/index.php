@@ -11,6 +11,7 @@ use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Services\AddressScanService;
 use PrimeLogistics\Services\AddressSearchService;
 use PrimeLogistics\Services\AiServiceFactory;
+use PrimeLogistics\Services\ExplicitAddressResolver;
 use PrimeLogistics\Services\GeminiClient;
 use PrimeLogistics\Services\NominatimClient;
 use PrimeLogistics\Services\PhotonClient;
@@ -222,6 +223,57 @@ $router->register('search_addresses', static function (Request $request): void {
     ]);
 });
 
+// Validation explicite (Entrée ou « Utiliser « … » ») : Photon d'abord, Nominatim seulement en secours.
+$router->register('resolve_address', static function (Request $request): void {
+    $payload = $request->json();
+
+    try {
+        $query = Validator::text($payload['query'] ?? null, 'Adresse', 200, 3);
+    } catch (InvalidArgumentException) {
+        Response::error('INVALID_QUERY', 'Saisissez au moins 3 caractères.', 400);
+    }
+
+    $depot = null;
+    if (isset($payload['depot']) && is_array($payload['depot'])) {
+        try {
+            $depot = [
+                'lat' => Validator::latitude($payload['depot']['lat'] ?? null, 'Latitude du dépôt'),
+                'lng' => Validator::longitude($payload['depot']['lng'] ?? null, 'Longitude du dépôt'),
+            ];
+        } catch (InvalidArgumentException) {
+            Response::error('INVALID_DEPOT', 'La position du dépôt est invalide.', 400);
+        }
+    }
+
+    $resolver = new ExplicitAddressResolver(
+        new HttpClient(),
+        new FileCache(__DIR__ . '/../../storage/cache/explicit'),
+        new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle'),
+        [
+            'photon' => (array) Config::get('photon', []),
+            'nominatim' => (array) Config::get('nominatim', []),
+            'search' => (array) Config::get('search', []),
+        ]
+    );
+
+    try {
+        $result = $resolver->resolve($query, $depot);
+    } catch (RuntimeException) {
+        Response::error(
+            'RESOLVE_UNAVAILABLE',
+            'Adresse introuvable pour le moment. Vous pouvez poser le point sur la carte.',
+            503
+        );
+    }
+
+    Response::success([
+        'results' => $result['results'],
+        'source' => $result['source'],
+        'cached' => $result['cached'],
+        'count' => count($result['results']),
+    ]);
+});
+
 // Lecture d'adresse sur une étiquette : photo traitée en mémoire, jamais stockée.
 $router->register('scan_address', static function (Request $request): void {
     $payload = $request->json();
@@ -403,7 +455,7 @@ if ($action !== 'ping') {
 
     $rateLimiter = new RateLimiter(__DIR__ . '/../../storage/cache/rate-limit');
     // Valeurs par défaut alignées sur config.example.php, même si la configuration locale est ancienne.
-    $defaultLimits = ['autocomplete' => 30, 'search_addresses' => 30, 'scan_address' => 10];
+    $defaultLimits = ['autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20, 'scan_address' => 10];
     $limit = (int) Config::get('rate_limit.' . $action, $defaultLimits[$action] ?? 10);
     if (!$rateLimiter->allows($action, $request->ip(), $limit)) {
         Response::error(

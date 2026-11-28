@@ -40,7 +40,7 @@ final class AddressSearchService
         'modene' => 'modena',
     ];
 
-    /** @param array<string, mixed> $config Sections `ign`, `photon`, `nominatim` et `search`. */
+    /** @param array<string, mixed> $config Sections `ign`, `photon` et `search`. */
     public function __construct(
         private readonly HttpMultiClientInterface $http,
         private readonly FileCache $cache,
@@ -103,7 +103,7 @@ final class AddressSearchService
                     'timeout' => (int) ($this->config['ign']['timeout'] ?? self::DEFAULT_TIMEOUT),
                 ],
                 'photon' => [
-                    'url' => $this->photonUrl($variant, $depot, $providerLimit),
+                    'url' => self::photonUrl($variant, $depot, $providerLimit, $this->config),
                     'headers' => ['User-Agent: ' . $this->userAgent(), 'Accept-Language: fr'],
                     'timeout' => (int) ($this->config['photon']['timeout'] ?? self::DEFAULT_TIMEOUT),
                 ],
@@ -126,139 +126,9 @@ final class AddressSearchService
             throw new RuntimeException('Les services de recherche sont momentanément indisponibles.');
         }
 
-        $italianCity = self::italianCityIn($query);
-        $explicitAddress = preg_match('/\d/', $query) === 1 && mb_strlen(trim($query), 'UTF-8') >= 8;
-        if ($italianCity !== null && $explicitAddress && !self::hasCity($byVariant, $italianCity)) {
-            // Dernier recours pour une adresse explicite seulement, jamais pour une frappe partielle.
-            $fallback = $this->fetchNominatim($variants, $depot);
-            if ($fallback !== []) {
-                $byVariant['nominatim'] = ['ign' => [], 'photon' => $fallback];
-            }
-        }
-
+        // Nominatim est volontairement absent de la frappe : il n'est appelé que
+        // par ExplicitAddressResolver, après validation explicite et échec Photon.
         return self::rank($byVariant, $variants, $query, $depot, $limit);
-    }
-
-    /**
-     * Dernier recours géographique : Nominatim, jamais utilisé pour l'autocomplétion.
-     * @param array<string, string> $variants
-     * @param array{lat: float, lng: float}|null $depot
-     * @return list<array<string, mixed>>
-     */
-    private function fetchNominatim(array $variants, ?array $depot): array
-    {
-        $configuration = is_array($this->config['nominatim'] ?? null) ? $this->config['nominatim'] : [];
-        $base = rtrim((string) ($configuration['base_url'] ?? 'https://nominatim.openstreetmap.org'), '/');
-        $query = end($variants) ?: reset($variants);
-        $parameters = [
-            'format' => 'jsonv2',
-            'q' => $query,
-            'limit' => '3',
-            'addressdetails' => '0',
-        ];
-        $countries = trim((string) ($configuration['countrycodes'] ?? 'it'));
-        if ($countries !== '') {
-            $parameters['countrycodes'] = $countries;
-        }
-        if ($depot !== null) {
-            $parameters['viewbox'] = sprintf(
-                '%s,%s,%s,%s',
-                $depot['lng'] - 10,
-                $depot['lat'] + 10,
-                $depot['lng'] + 10,
-                $depot['lat'] - 10
-            );
-        }
-
-        $this->throttle->wait('search_nominatim', 1.0);
-        $responses = $this->http->getMany([
-            'nominatim' => [
-                'url' => $base . '/search?' . http_build_query($parameters),
-                'headers' => [
-                    'User-Agent: ' . (string) ($configuration['user_agent'] ?? $this->userAgent()),
-                    'Accept-Language: ' . (string) ($configuration['language'] ?? 'fr'),
-                ],
-                'timeout' => (int) ($configuration['timeout'] ?? self::DEFAULT_TIMEOUT),
-            ],
-        ]);
-        $response = $responses['nominatim'] ?? [];
-        if ((int) ($response['status'] ?? 0) >= 400) {
-            return [];
-        }
-        $rows = json_decode((string) ($response['body'] ?? ''), true);
-        if (!is_array($rows)) {
-            return [];
-        }
-
-        $features = [];
-        foreach ($rows as $row) {
-            if (!is_array($row) || !isset($row['lat'], $row['lon'])) {
-                continue;
-            }
-            $display = trim((string) ($row['display_name'] ?? ''));
-            $parts = $display === '' ? [] : array_map('trim', explode(',', $display));
-            $label = trim((string) ($row['name'] ?? ''));
-            if ($label === '' && $parts !== []) {
-                $label = array_shift($parts);
-            }
-            $postcode = '';
-            $city = '';
-            foreach ($parts as $part) {
-                if ($postcode === '' && preg_match('/^\d{4,6}$/', $part)) {
-                    $postcode = $part;
-                    continue;
-                }
-                if ($city === '' && self::italianCityIn($part) !== null) {
-                    $city = $part;
-                }
-            }
-            $features[] = [
-                'type' => 'Feature',
-                'geometry' => ['coordinates' => [(float) $row['lon'], (float) $row['lat']]],
-                'properties' => [
-                    'name' => $label,
-                    'street' => $label,
-                    'postcode' => $postcode,
-                    'city' => $city,
-                    'type' => (string) ($row['type'] ?? 'address'),
-                ],
-            ];
-        }
-        if ($features === []) {
-            return [];
-        }
-
-        $results = self::parse(
-            (string) json_encode(['features' => $features], JSON_THROW_ON_ERROR),
-            200,
-            'photon'
-        ) ?? [];
-        foreach ($results as &$result) {
-            $result['source'] = 'nominatim';
-        }
-
-        return $results;
-    }
-
-    /**
-     * @param array<string, array<string, list<array<string, mixed>>|null>> $byVariant
-     */
-    private static function hasCity(array $byVariant, string $italianCity): bool
-    {
-        $french = array_search($italianCity, self::ITALIAN_CITIES, true);
-        foreach ($byVariant as $providers) {
-            foreach ($providers as $results) {
-                foreach ($results ?? [] as $result) {
-                    $secondary = Abbreviations::normalize((string) ($result['secondary'] ?? ''));
-                    if (str_contains($secondary, $italianCity)
-                        || ($french !== false && str_contains($secondary, (string) $french))) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -303,11 +173,24 @@ final class AddressSearchService
         return $base . '?' . http_build_query($parameters);
     }
 
-    /** @param array{lat: float, lng: float}|null $depot */
-    private function photonUrl(string $query, ?array $depot, int $limit): string
+    /**
+     * URL Photon partagée avec la résolution explicite. L'hôte seul doit être
+     * complété par /api : la racine renvoie du HTML avec un statut 200.
+     * @param array{lat: float, lng: float}|null $depot
+     * @param array<string, mixed> $config
+     */
+    public static function photonUrl(string $query, ?array $depot, int $limit, array $config): string
     {
-        $base = rtrim((string) ($this->config['photon']['base_url'] ?? self::DEFAULT_PHOTON_URL), '/');
-        $parameters = ['q' => $query, 'lang' => 'fr', 'limit' => (string) $limit];
+        $base = rtrim((string) ($config['photon']['base_url'] ?? self::DEFAULT_PHOTON_URL), '/');
+        $path = (string) (parse_url($base, PHP_URL_PATH) ?? '');
+        if (!preg_match('#/api/?$#', $path)) {
+            $base .= '/api';
+        }
+        $parameters = [
+            'q' => $query,
+            'lang' => (string) ($config['photon']['language'] ?? 'fr'),
+            'limit' => (string) $limit,
+        ];
         if ($depot !== null) {
             $parameters['lat'] = (string) $depot['lat'];
             $parameters['lon'] = (string) $depot['lng'];
@@ -317,7 +200,7 @@ final class AddressSearchService
     }
 
     /** @return list<array<string, mixed>>|null */
-    private static function parse(string $body, int $status, string $source): ?array
+    public static function parse(string $body, int $status, string $source): ?array
     {
         if ($status < 200 || $status >= 300) {
             return null;

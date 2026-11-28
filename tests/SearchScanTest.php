@@ -5,6 +5,7 @@ require __DIR__ . '/../src/bootstrap.php';
 
 use PrimeLogistics\Services\AddressScanService;
 use PrimeLogistics\Services\AddressSearchService;
+use PrimeLogistics\Services\ExplicitAddressResolver;
 use PrimeLogistics\Services\GeminiClient;
 use PrimeLogistics\Services\TextSanitizer;
 use PrimeLogistics\Support\Abbreviations;
@@ -39,6 +40,31 @@ final class FakeSearchTransport implements HttpMultiClientInterface
         }
 
         return $this->responses;
+    }
+}
+
+/** Transport HTTP simple factice : enregistre les URL et les en-têtes des appels explicites. */
+final class FakeExplicitTransport implements HttpClientInterface
+{
+    /** @var list<array{url: string, headers: list<string>, timeout: int}> */
+    public array $calls = [];
+
+    /** @param array<string, array{status:int, body:string}> $responses */
+    public function __construct(private readonly array $responses)
+    {
+    }
+
+    public function get(string $url, array $headers = [], int $timeout = 10): array
+    {
+        $this->calls[] = ['url' => $url, 'headers' => $headers, 'timeout' => $timeout];
+        $key = str_contains($url, '/api/') ? 'photon' : 'nominatim';
+
+        return $this->responses[$key] ?? ['status' => 503, 'body' => '', 'headers' => []];
+    }
+
+    public function post(string $url, string $body, array $headers = [], int $timeout = 10): array
+    {
+        throw new RuntimeException('Appel POST inattendu pendant la résolution d’adresse.');
     }
 }
 
@@ -211,34 +237,6 @@ $fallback = new AddressSearchService(
 $onlyPhoton = $fallback->search('parme', null);
 $check('repli Photon si IGN indisponible', count($onlyPhoton['results']) === 1 && $onlyPhoton['results'][0]['source'] === 'photon');
 
-$nomRows = [[
-    'name' => 'Via Giuseppe Garibaldi',
-    'display_name' => '12, Via Giuseppe Garibaldi, Parma Centro, Parma, Emilia-Romagna, 43121, Italia',
-    'lat' => '44.8077437',
-    'lon' => '10.3295341',
-    'type' => 'residential',
-]];
-$nomTransport = new FakeSearchTransport(static function (string $provider) use ($nomRows): array {
-    if ($provider === 'nominatim') {
-        return ['status' => 200, 'body' => json_encode($nomRows, JSON_THROW_ON_ERROR)];
-    }
-
-    return ['status' => 200, 'body' => json_encode(['features' => []], JSON_THROW_ON_ERROR)];
-});
-$nomService = new AddressSearchService(
-    $nomTransport,
-    new FileCache($temporary . '/cache-nominatim'),
-    new GlobalThrottle($temporary . '/throttle'),
-    $config
-);
-$nomResult = $nomService->search('12 via garibaldi parma', $paris);
-$nomFirst = $nomResult['results'][0] ?? [];
-$check(
-    'dernier recours Nominatim pour une ville italienne',
-    ($nomFirst['source'] ?? '') === 'nominatim' && str_contains((string) ($nomFirst['secondary'] ?? ''), 'Parma'),
-    (string) ($nomFirst['label'] ?? '')
-);
-
 $bothTransport = new FakeSearchTransport([
     'ign' => ['status' => 503, 'body' => ''],
     'photon' => ['status' => 503, 'body' => ''],
@@ -256,7 +254,67 @@ try {
     $thrown = true;
 }
 $check('erreur propre si les deux services échouent', $thrown);
-$check('pas de Nominatim sur une frappe partielle', !isset($bothTransport->batches[0]['nominatim']));
+$nomInSearch = false;
+foreach ($bothTransport->batches as $batch) {
+    foreach (array_keys($batch) as $provider) {
+        $nomInSearch = $nomInSearch || $provider === 'nominatim';
+    }
+}
+$check('aucun Nominatim pendant la frappe', !$nomInSearch);
+$check('URL Photon couchée sur /api', str_contains(
+    AddressSearchService::photonUrl('parme', null, 5, $config),
+    'https://photon.test/api/?'
+));
+
+$explicitBody = json_encode(['features' => [[
+    'type' => 'Feature',
+    'geometry' => ['coordinates' => [10.3295, 44.8077]],
+    'properties' => ['name' => 'Via Giuseppe Garibaldi', 'city' => 'Parma', 'street' => 'Via Giuseppe Garibaldi', 'type' => 'street'],
+]]], JSON_THROW_ON_ERROR);
+$explicitTransport = new FakeExplicitTransport([
+    'photon' => ['status' => 200, 'body' => $explicitBody],
+    'nominatim' => ['status' => 503, 'body' => ''],
+]);
+$explicit = new ExplicitAddressResolver(
+    $explicitTransport,
+    new FileCache($temporary . '/cache-explicit'),
+    new GlobalThrottle($temporary . '/throttle-explicit'),
+    $config
+);
+$resolved = $explicit->resolve('12 via garibaldi parma', $paris);
+$check('validation explicite : Photon suffit sans Nominatim', $resolved['source'] === 'photon' && count($explicitTransport->calls) === 1);
+$check('bbox Parma ajoutée à Photon', str_contains($explicitTransport->calls[0]['url'], 'bbox='));
+
+$nomRows = [[
+    'name' => 'Via Giuseppe Garibaldi',
+    'display_name' => '12, Via Giuseppe Garibaldi, Parma Centro, Parma, Emilia-Romagna, 43121, Italia',
+    'lat' => '44.8077437',
+    'lon' => '10.3295341',
+    'type' => 'residential',
+]];
+$fallbackTransport = new FakeExplicitTransport([
+    'photon' => ['status' => 503, 'body' => ''],
+    'nominatim' => ['status' => 200, 'body' => json_encode($nomRows, JSON_THROW_ON_ERROR)],
+]);
+$fallbackResolver = new ExplicitAddressResolver(
+    $fallbackTransport,
+    new FileCache($temporary . '/cache-explicit-fallback'),
+    new GlobalThrottle($temporary . '/throttle-explicit'),
+    $config
+);
+$fallbackResult = $fallbackResolver->resolve('12 via garibaldi parma', $paris);
+$nomFirst = $fallbackResult['results'][0] ?? [];
+$check(
+    'Nominatim uniquement après échec Photon',
+    $fallbackResult['source'] === 'nominatim'
+        && str_contains((string) ($nomFirst['secondary'] ?? ''), 'Parma')
+        && count($fallbackTransport->calls) === 2,
+    (string) ($nomFirst['label'] ?? '')
+);
+$nomCall = $fallbackTransport->calls[1] ?? [];
+$check('User-Agent Nominatim identifié', in_array('User-Agent: PrimeLogisticsTest/1.0', $nomCall['headers'] ?? [], true));
+$cachedFallback = $fallbackResolver->resolve('12 via garibaldi parma', $paris);
+$check('cache de la résolution explicite', $cachedFallback['cached'] === true && count($fallbackTransport->calls) === 2);
 
 $check('abréviations développées sans accents', Abbreviations::expand('CDG T1') === 'aeroport paris charles de gaulle terminal 1');
 $check('abréviation Orly terminal', Abbreviations::expand('orly t3') === 'orly 3');

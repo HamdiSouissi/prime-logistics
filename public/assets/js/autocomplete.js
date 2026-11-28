@@ -117,10 +117,25 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
     input.setAttribute('aria-activedescendant', `address-suggestion-${activeIndex}`);
   }
 
+  /** Validation explicite : seul ce chemin peut déclencher le géocodage final. */
+  function resolveExplicitly() {
+    if (typeof options.onExplicit !== 'function' || query.length < MIN_LENGTH) return;
+    const text = query;
+    abort();
+    window.clearTimeout(timer);
+    generation += 1;
+    close();
+    options.onExplicit(text);
+  }
+
   function choose(index) {
     const suggestion = suggestions[index];
     if (!suggestion) return;
-    input.value = suggestion.free ? query : (suggestion.full_label || suggestion.label);
+    if (suggestion.free) {
+      resolveExplicitly();
+      return;
+    }
+    input.value = suggestion.full_label || suggestion.label;
     const chosen = { ...suggestion };
     abort();
     window.clearTimeout(timer);
@@ -418,9 +433,16 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
       setActive(activeIndex - 1);
       return;
     }
-    if (event.key === 'Enter' && activeIndex >= 0) {
-      event.preventDefault();
-      choose(activeIndex);
+    if (event.key === 'Enter') {
+      if (activeIndex >= 0) {
+        event.preventDefault();
+        choose(activeIndex);
+        return;
+      }
+      if (typeof options.onExplicit === 'function' && query.length >= MIN_LENGTH) {
+        event.preventDefault();
+        resolveExplicitly();
+      }
       return;
     }
     if (event.key === 'Escape') {
