@@ -1,9 +1,9 @@
-/* Service worker prime-v14 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v15 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
    La géolocalisation et l'autocomplétion ne sont jamais mises en cache : elles restent en ligne. */
 'use strict';
 
-const VERSION = 'prime-v14';
+const VERSION = 'prime-v15';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;

@@ -622,3 +622,15 @@ Outil : Lighthouse CLI 13.6.0, catégorie Performance seule, facteur de forme Mo
 **Limite :** le score reste inférieur à 90. Les causes 2 et 3 nécessitent respectivement un regroupement/inlining du CSS critique et des en-têtes du serveur de production (déjà configurés dans `.htaccess`) ; elles ne sont pas appliquées pendant la recette pour ne pas modifier le rendu validé.
 
 **Bugs ouverts :** 0 (perf ouverte, non bloquante : score 87 < 90).
+
+## Recette n°3 — point 9 : service worker `prime-v15` (2026-11-28)
+
+La coquille ayant été modifiée au point 8 (`public/index.php`), la version du service worker passe de `prime-v14` à `prime-v15` pour renouveler le précache. La constante est alignée dans `public/sw.js` (ligne 6 et commentaire d'en-tête), `tests/PwaTest.php` (deux assertions) et `README.md` (commandes de test et description du précache). Le cache des tuiles reste plafonné à 200 entrées et la mise à jour reste proposée sans rechargement forcé pendant une tournée.
+
+| Contrôle | Commande | Résultat |
+|---|---|---|
+| Assertions PHP | `php tests/PwaTest.php` | 78 assertions, 0 échec |
+| Syntaxe service worker | `node --check public/sw.js` | OK |
+| Cohérence des documents | recherche `prime-v14` hors journal historique | aucune occurrence dans `README.md`, `tests/`, `public/`, `docs/ETAT_PROJET.md` |
+
+**Bugs ouverts :** 0.

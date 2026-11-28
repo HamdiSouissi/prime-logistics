@@ -481,3 +481,13 @@
 **Tests :** `php -l public/index.php` OK, 78 assertions PHP vertes, `git diff --check` sans erreur de contenu.
 
 **Reste à faire :** point 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.
+
+## Recette n°3 — point 9 : service worker prime-v15 (2026-11-28, branche `recette-v0`)
+
+**Objectif :** renouveler le précache après la modification de la coquille faite au point 8 et garder la documentation et les tests synchronisés.
+
+**Réalisé :** `public/sw.js` passe en `prime-v15` (constante `VERSION` et commentaire), `tests/PwaTest.php` vérifie la nouvelle version dans ses deux assertions dédiées, `README.md` annonce `prime-v15` dans la commande de test et la description du précache, `docs/ETAT_PROJET.md` est aligné. L'historique du journal conserve la mention `prime-v14` au point 6 car c'était la version en vigueur à ce moment-là.
+
+**Tests :** 78 assertions PHP vertes, `node --check public/sw.js` OK, `git diff --check` sans erreur de contenu.
+
+**Reste à faire :** validation physique par le client avant fusion de `recette-v0` dans `master` et création du tag `v1.0.0`.
