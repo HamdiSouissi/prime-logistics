@@ -501,3 +501,29 @@
 **Tests :** 78 assertions PHP vertes, `node --check public/sw.js` OK, `git diff --check` sans erreur de contenu.
 
 **Reste à faire :** uniquement au client — validation physique sur iPhone et Android Chrome, puis fusion de `recette-v0` dans `master` et création du tag `v1.0.0`. Aucune action supplémentaire côté développement.
+
+## Livraison V1.0.0 (2026-11-28)
+
+**Objectif :** fusionner la recette n°3 validée dans `master`, créer le tag définitif et pousser le dépôt privé.
+
+**Réalisé :** fusion `--no-ff` de `recette-v0` dans `master` (`073c80d`, message `V1.0.0`), tag annoté `v1.0.0`, pushes de `master` et des tags. Suivi de livraison dans `b8c0202`. Branche `recette-v0` conservée pour la recette suivante.
+
+**Reste à faire :** aucune sur V1.0.0 ; la recette n°4 repart de `recette-v0` sans nouveau tag.
+
+## Recette n°4 — diagnostic et correctif du panneau bloqué (2026-11-28, branche `recette-v0`)
+
+**Objectif :** trouver la cause du panneau à ~10 % sur téléphone réel et de l'application figée au toucher avant toute correction, puis produire des preuves et s'arrêter pour validation client.
+
+**Diagnostic :** `caches.keys()` montre `prime-v4-shell` et `prime-v15-shell` ; `caches.match()` renvoie les fichiers v4 en priorité. Le cache v4 contient `sheet--collapsed`, `max-height: min(58dvh, 560px)`, `.sheet--collapsed .sheet-scroll { max-height: 132px; }` et un `setPointerCapture()` sans `lostpointercapture`. Mesure avec ces caches : panneau 284,2 px pour `innerHeight = 700`, aucune erreur console, `dvh` supporté. Hypothèse (a) retenue comme cause racine ; (b) et (c) aggravants confirmés par la mesure sans service worker (420 px de hauteur mais 140 px visibles à cause du `translateY`).
+
+**Correctif appliqué :** `public/sw.js` passe en `prime-v16` : HTML réseau d'abord, tous les CSS/JS appelés avec `?v=v16`, clé canonique par chemin construite avec `new URL(raw, self.location.href)`, aucun `caches.match(request)`, purge des anciens caches à l'activation et réponse `VERSION` pour le diagnostic. `public/index.php` porte la même constante et n'active `?debug=1` qu'en `dev` ; `ui/debug.js` affiche erreurs JS, versions SW/fichiers, noms de caches, hauteurs et support `dvh` dans un encart `pointer-events: none`. `ui/sheet.js` calcule hauteur et décalage en pixels depuis `visualViewport.height`, recalcule par un seul `requestAnimationFrame` avec garde-fou, relâche la capture sur `pointerup`/`pointercancel`/`lostpointercapture` et limite `touch-action: none` à la poignée et à l'en-tête. `ui/overlay.js` rend les superpositions inertes à la fermeture avec délai de secours ; `ui/dialog.js`, `ui/action-sheet.js` et `ui/focus-trap.js` l'utilisent. Procédure Android `chrome://inspect` documentée dans le README.
+
+**Fichiers créés :** `public/assets/css/debug.css`, `public/assets/js/ui/debug.js`, `public/assets/js/ui/overlay.js`, `tests/touch-sheet.test.mjs`.
+
+**Fichiers modifiés :** `public/index.php`, `public/sw.js`, `public/assets/js/app.js`, `public/assets/js/ui/{sheet,dialog,action-sheet,focus-trap}.js`, `public/assets/css/{screens,components}.css`, `tests/PwaTest.php`, `README.md`, `docs/{TESTS,ETAT_PROJET,JOURNAL}.md`.
+
+**Deuxième cause trouvée pendant les tests :** `canonicalKey()` appelait `new URL()` sur un chemin relatif sans base, ce qui faisait échouer `event.waitUntil(precache())` et empêchait l'`activate` de purger `prime-v4-shell`. La base `self.location.href` est ajoutée et verrouillée par une assertion PHP ; la sonde CDP confirme alors `active: "activated"` et la disparition de l'ancien cache. Un autre défaut de harnais CDP (identifiants de commande dérivés de `Date.now()`) et un défaut de geste (`lostpointercapture` de la capture implicite du toucher remontant à l'en-tête) ont aussi été corrigés et documentés.
+
+**Tests :** 91 assertions PHP vertes, 40 assertions tactiles CDP vertes (vrais `Input.dispatchTouchEvent`, CPU x4, 360/393/430 px, 60 % au lancement, appui poignée, glissement 20 % et retour 60 %, bouton applicatif cliquable après chaque geste, mise à jour v4 → v16, `dvh` simulé absent, aucune erreur JavaScript). `node --check` et `git diff --check` verts. Preuves dans `docs/preuves/recette4/`.
+
+**Reste à faire :** committer et pousser sur `recette-v0`, puis s'arrêter pour validation physique par le client.

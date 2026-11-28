@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v15', str_contains($sw, "const VERSION = 'prime-v15'"));
+$check('version prime-v16', str_contains($sw, "const VERSION = 'prime-v16'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -386,16 +386,23 @@ $check(
         && str_contains($screensCss, 'height: 100dvh')
 );
 $dynamicHeights = $baseCss . $componentsCss . $screensCss . $phaseCss;
+$sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
 $check(
-    'toutes les hauteurs de panneaux ont un repli 100vh',
-    str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'height: var(--sheet-height, 60vh)')
-        && str_contains($dynamicHeights, 'height: var(--sheet-height-dvh, var(--sheet-height, 60dvh))')
+    'feuilles sans dvh pour les panneaux, repli vh conservé ailleurs',
+    !str_contains($screensCss, 'sheet-height-dvh')
+        && !str_contains($screensCss, 'sheet-hidden-offset-dvh')
+        && str_contains($screensCss, 'height: var(--sheet-height, 60vh);')
+        && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px));')
+        && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
         && str_contains($dynamicHeights, 'height: calc(100vh - var(--safe-top) - 56px)')
-        && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
         && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
-        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 48px)')
+);
+$check(
+    'hauteur du panneau calculée en pixels depuis visualViewport',
+    str_contains($sheetJs, 'window.visualViewport?.height || window.innerHeight')
+        && str_contains($sheetJs, 'setProperty(\'--sheet-height\', `${Math.round(height)}px`)')
+        && str_contains($sheetJs, 'setProperty(\'--sheet-hidden-offset\', `${Math.round(offset)}px`)')
+        && !str_contains($sheetJs, '100dvh')
 );
 $check(
     'aucun zoom iOS au focus des champs',
@@ -414,25 +421,54 @@ $check(
 );
 
 // 2 sexies. Panneau bas à deux crans 60/20, glissement au doigt et carte recadrée.
-$sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
 $tourJs = (string) file_get_contents($root . '/public/assets/js/screens/tour.js');
 $stateJs = (string) file_get_contents($root . '/public/assets/js/state.js');
 $check(
-    'panneau à deux crans 60/20 avec 60 par défaut et repli vh',
+    'panneau à deux crans 60/20 avec 60 par défaut sans dvh',
     str_contains($sheetJs, "POSITIONS = ['reduced', 'full']")
-        && str_contains($sheetJs, 'reduced: 0.2, full: 0.6')
+        && str_contains($sheetJs, 'VISIBLE_RATIO = { reduced: 0.2, full: 0.6 }')
         && str_contains($sheetJs, "DEFAULT_POSITION = 'full'")
-        && str_contains($screensCss, 'height: var(--sheet-height, 60vh)')
-        && str_contains($screensCss, 'height: var(--sheet-height-dvh, var(--sheet-height, 60dvh))')
+        && str_contains($screensCss, 'height: var(--sheet-height, 60vh);')
+        && !str_contains($screensCss, 'sheet-height-dvh')
 );
 $check(
-    'glissement au doigt sans changement de hauteur',
+    'glissement au doigt par décalage, hauteur constante en pixels',
     str_contains($sheetJs, "addEventListener('pointerdown'")
         && str_contains($sheetJs, "addEventListener('pointermove'")
-        && str_contains($sheetJs, 'setPointerCapture(event.pointerId)')
-        && str_contains($sheetJs, "entry.sheet.style.setProperty('--sheet-height-dvh'")
+        && str_contains($sheetJs, 'node.setPointerCapture(event.pointerId)')
+        && str_contains($sheetJs, 'entry.offset = clampOffset(drag.startOffset + rawDelta)')
         && !str_contains($sheetJs, 'style.height')
-        && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset-dvh')
+        && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px))')
+);
+$check(
+    'capture et geste relâchés sur pointerup, cancel et lostpointercapture',
+    str_contains($sheetJs, 'node.addEventListener(\'pointerup\'')
+        && str_contains($sheetJs, 'node.addEventListener(\'pointercancel\'')
+        && str_contains($sheetJs, 'node.addEventListener(\'lostpointercapture\'')
+        && str_contains($sheetJs, 'node.hasPointerCapture?.(drag.id)')
+        && str_contains($sheetJs, 'node.releasePointerCapture(drag.id)')
+        && str_contains($sheetJs, 'entry.drag = null')
+);
+$check(
+    'aucun preventDefault global pendant le geste',
+    !str_contains(
+        substr($sheetJs, strpos($sheetJs, 'function bindDrag'), strpos($sheetJs, '/** Poignée accessible') - strpos($sheetJs, 'function bindDrag')),
+        'preventDefault'
+    )
+);
+$check(
+    'recalcul rAF au resize et à l’orientation avec garde-fou anti-boucle',
+    str_contains($sheetJs, 'window.visualViewport?.addEventListener(\'resize\'')
+        && str_contains($sheetJs, "window.addEventListener('resize'")
+        && str_contains($sheetJs, "window.addEventListener('orientationchange'")
+        && str_contains($sheetJs, 'requestAnimationFrame')
+        && str_contains($sheetJs, 'Math.abs(height - lastViewportHeight) < 1')
+);
+$check(
+    'touch-action none limité à la poignée et à l’en-tête',
+    preg_match('/\.sheet-drag-header\s*\{[^}]*touch-action:\s*none/s', $componentsCss) === 1
+        && preg_match('/\.sheet-handle\s*\{[^}]*touch-action:\s*none/s', $componentsCss) === 1
+        && !preg_match('/\.sheet-scroll\s*\{[^}]*touch-action:/s', $componentsCss)
 );
 $check(
     'aimantation au plus proche et geste rapide',
@@ -450,7 +486,7 @@ $check(
     'bouton principal ancré au bas visible dans tous les crans',
     str_contains($screensCss, '.home-sheet .sheet-footer')
         && str_contains($screensCss, 'position: absolute')
-        && str_contains($screensCss, 'translateY(calc(-1 * var(--sheet-hidden-offset')
+        && str_contains($screensCss, 'translateY(calc(-1 * var(--sheet-hidden-offset, 0px)))')
         && str_contains($screensCss, 'padding-bottom: calc(var(--space-6) * 2)')
         && str_contains($homeJs, 'sheet-footer')
         && str_contains($tourJs, 'sheet-footer')
@@ -467,7 +503,8 @@ $check(
     'clavier cale le panneau au-dessus puis restaure le cran précédent',
     str_contains($sheetJs, 'baselineViewport')
         && str_contains($sheetJs, 'keyboardOpen')
-        && str_contains($sheetJs, 'visualViewport.offsetTop')
+        && str_contains($sheetJs, 'keyboardHeight')
+        && str_contains($sheetJs, 'KEYBOARD_GAP')
         && str_contains($sheetJs, 'entry.previous')
 );
 $check(
@@ -500,12 +537,80 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v15 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v15'")
+    'service worker prime-v16 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v16'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
 );
+// 2 octies. Lots versionnés, isolation des caches, superpositions et diagnostic tactile.
+$overlayJs = (string) file_get_contents($root . '/public/assets/js/ui/overlay.js');
+$dialogJs = (string) file_get_contents($root . '/public/assets/js/ui/dialog.js');
+$actionSheetJs = (string) file_get_contents($root . '/public/assets/js/ui/action-sheet.js');
+$focusTrapJs = (string) file_get_contents($root . '/public/assets/js/ui/focus-trap.js');
+$debugJs = (string) file_get_contents($root . '/public/assets/js/ui/debug.js');
+$debugCss = (string) file_get_contents($root . '/public/assets/css/debug.css');
+$readme = (string) file_get_contents($root . '/README.md');
+
+$check(
+    'version des fichiers alignée entre HTML et service worker',
+    str_contains($html, '$assetVersion = \'v16\'') && str_contains($sw, "const ASSET_VERSION = 'v16'")
+);
+$assetTags = [];
+preg_match_all('/<(?:link rel="stylesheet"|script)[^>]*>/', $html, $tagMatches);
+foreach ($tagMatches[0] as $tag) {
+    if (str_contains($tag, 'assets/') && !str_contains($tag, '?v=')) $assetTags[] = $tag;
+}
+$check(
+    'toutes les feuilles et tous les scripts portent ?v=',
+    $assetTags === [] && count($tagMatches[0]) >= 9,
+    implode(' | ', $assetTags)
+);
+$check(
+    'aucun fichier servi depuis un cache étranger à la version',
+    str_contains($sw, 'function canonicalKey')
+        && str_contains($sw, 'new URL(raw, self.location.href)')
+        && str_contains($sw, 'await cache.match(key)')
+        && !str_contains($sw, 'caches.match(request)')
+        && str_contains($sw, '.filter((name) => name !== SHELL_CACHE && name !== TILE_CACHE)')
+);
+$shellStart = strpos($sw, 'async function shellFirst');
+$shellBlock = $shellStart === false ? '' : substr($sw, $shellStart, strpos($sw, 'async function cacheFirst') - $shellStart);
+$check(
+    'HTML réseau d’abord',
+    str_contains($shellBlock, 'const response = await fetch(request);')
+        && strpos($shellBlock, 'await fetch(request);') < strpos($shellBlock, 'cache.match')
+);
+$check(
+    'version du service worker exposée au diagnostic',
+    str_contains($sw, "event.data.type === 'VERSION'")
+        && str_contains($sw, "postMessage({ type: 'VERSION'")
+);
+$check(
+    'superpositions retirées même si transitionend manque',
+    str_contains($dialogJs, 'closeOverlay(root') && str_contains($actionSheetJs, 'closeOverlay(root')
+        && str_contains($overlayJs, "classList.add('is-leaving')")
+        && str_contains($overlayJs, 'LEAVE_FALLBACK_MS')
+        && str_contains($componentsCss, '.action-sheet.is-leaving')
+        && str_contains($componentsCss, 'pointer-events: none')
+        && str_contains($focusTrapJs, '!container.isConnected')
+);
+$check(
+    'diagnostic tactile dev uniquement et non bloquant',
+    str_contains($html, '$debugMode') && str_contains($html, 'data-debug=')
+        && str_contains($appJs, "dataset.debug === '1' && dataset.env === 'dev'")
+        && str_contains($debugJs, 'window.onerror =')
+        && str_contains($debugJs, "'unhandledrejection'")
+        && str_contains($debugJs, 'workerVersion')
+        && str_contains($debugJs, "CSS.supports('height', '100dvh')")
+        && str_contains($debugCss, 'pointer-events: none')
+        && !str_contains($debugJs, 'innerHTML')
+);
+$check(
+    'procédure de débogage Android documentée',
+    str_contains($readme, 'chrome://inspect') && str_contains($readme, '?debug=1')
+);
+
 $check(
     'géolocalisation autorisée uniquement pour cette origine',
     str_contains($responsePhp, 'geolocation=(self)') && str_contains($htaccess, 'geolocation=(self)')

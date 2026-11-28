@@ -1,12 +1,16 @@
-/* Service worker prime-v15 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
-   Mise à jour proposée à l'utilisateur, sans rechargement forcé.
-   La géolocalisation et l'autocomplétion ne sont jamais mises en cache : elles restent en ligne. */
+/* Service worker prime-v16 : une seule version de fichiers par lot, HTML réseau d'abord.
+   Les CSS/JS sont appelés avec ?v=v16 côté HTML ; le cache les range sous une clé
+   canonique sans paramètre, donc même un import sans paramètre sert la bonne version.
+   AUCUNE recherche n'est faite dans les autres caches : un ancien prime-v*-shell
+   ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v15';
+const VERSION = 'prime-v16';
+const ASSET_VERSION = 'v16';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
+const VERSIONED_PREFIX = /^\/assets\/(?:css|js)\//;
 
 const SHELL_ASSETS = [
   '/',
@@ -25,6 +29,7 @@ const SHELL_ASSETS = [
   '/assets/css/screens.css',
   '/assets/css/loader.css',
   '/assets/css/phase7bis.css',
+  '/assets/css/debug.css',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
   '/assets/brand/prime-icon.svg',
@@ -39,9 +44,9 @@ const SHELL_ASSETS = [
   '/assets/icons/favicon-16.png',
   '/assets/vendor/qrcode/qrcode.js',
   '/assets/js/api.js',
-  '/assets/js/autocomplete.js',
   '/assets/js/app.js',
   '/assets/js/ai-sanitize.js',
+  '/assets/js/autocomplete.js',
   '/assets/js/geo.js',
   '/assets/js/history-actions.js',
   '/assets/js/history-store.js',
@@ -63,19 +68,43 @@ const SHELL_ASSETS = [
   '/assets/js/screens/summary.js',
   '/assets/js/screens/tour.js',
   '/assets/js/ui/action-sheet.js',
+  '/assets/js/ui/debug.js',
   '/assets/js/ui/dialog.js',
   '/assets/js/ui/dom.js',
   '/assets/js/ui/focus-trap.js',
   '/assets/js/ui/format.js',
   '/assets/js/ui/keyboard.js',
   '/assets/js/ui/motion.js',
+  '/assets/js/ui/overlay.js',
   '/assets/js/ui/sheet.js',
   '/assets/js/ui/toast.js',
 ];
 
+/** Clé unique par fichier : le paramètre ?v=n'importe pas, le cache porte la version. */
+function canonicalKey(input) {
+  // Les chemins du précache sont relatifs à la racine : une base est indispensable,
+  // sinon new URL() échoue et l'installation entière est annulée.
+  const raw = typeof input === 'string' ? input : input.url;
+  const url = new URL(raw, self.location.href);
+  return url.origin === self.location.origin ? url.pathname : url.href;
+}
+
+function versionedAssets() {
+  return SHELL_ASSETS.map((path) => (VERSIONED_PREFIX.test(path) ? `${path}?v=${ASSET_VERSION}` : path));
+}
+
+async function precache() {
+  const cache = await caches.open(SHELL_CACHE);
+  await Promise.all(versionedAssets().map(async (url) => {
+    const response = await fetch(url, { cache: 'reload' });
+    if (!response.ok) throw new Error(`Précache indisponible : ${url}`);
+    await cache.put(canonicalKey(url), response.clone());
+  }));
+}
+
 self.addEventListener('install', (event) => {
   // Pas de skipWaiting ici : la mise à jour est proposée à l'utilisateur, jamais imposée.
-  event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_ASSETS)));
+  event.waitUntil(precache());
 });
 
 self.addEventListener('activate', (event) => {
@@ -83,7 +112,7 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((names) => Promise.all(
         names
-          .filter((name) => name.startsWith('prime-') && name !== SHELL_CACHE && name !== TILE_CACHE)
+          .filter((name) => name !== SHELL_CACHE && name !== TILE_CACHE)
           .map((name) => caches.delete(name))
       ))
       .then(() => self.clients.claim())
@@ -91,6 +120,10 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'VERSION') {
+    event.source?.postMessage({ type: 'VERSION', version: VERSION, assetVersion: ASSET_VERSION });
+    return;
+  }
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
@@ -115,6 +148,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
+  // HTML : réseau d'abord pour ne jamais mélanger une page neuve à d'anciens fichiers.
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.php') {
     event.respondWith(shellFirst(request));
     return;
@@ -137,35 +171,34 @@ async function shellFirst(request) {
     }
     return response;
   } catch {
-    const cached = (await caches.match(request)) || (await caches.match('/')) || (await caches.match('/offline.html'));
+    const cache = await caches.open(SHELL_CACHE);
+    const cached = (await cache.match(request.url)) || (await cache.match('/')) || (await cache.match('/offline.html'));
     return cached || Response.error();
   }
 }
 
 async function cacheFirst(request) {
-  const cached = await caches.match(request);
+  const cache = await caches.open(SHELL_CACHE);
+  const key = canonicalKey(request.url);
+  const cached = await cache.match(key);
   if (cached) return cached;
 
   const response = await fetch(request);
-  if (response.ok) {
-    const cache = await caches.open(SHELL_CACHE);
-    await cache.put(request, response.clone());
-  }
-
+  if (response.ok) await cache.put(key, response.clone());
   return response;
 }
 
 async function tileFirst(request) {
+  const cache = await caches.open(TILE_CACHE);
   try {
     const response = await fetch(request);
     if (response.ok) {
-      const cache = await caches.open(TILE_CACHE);
       await cache.put(request, response.clone());
       await trimTiles(cache);
     }
     return response;
   } catch {
-    const cached = await caches.match(request);
+    const cached = await cache.match(request);
     return cached || new Response('', { status: 504, statusText: 'Tuile indisponible hors ligne' });
   }
 }

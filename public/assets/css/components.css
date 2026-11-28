@@ -213,6 +213,8 @@
   border: 0;
   background: transparent;
   flex: none;
+  /* Seuls la poignée et son en-tête captent le geste ; jamais la liste ni la page. */
+  touch-action: none;
 }
 
 .sheet-handle::after {
@@ -911,6 +913,16 @@
   box-shadow: var(--shadow-float);
   font-size: var(--text-small);
   font-weight: 600;
+}
+
+/* Sortie des superpositions : elles cessent de capter les touchers dès l'animation
+   engagée, même si transitionend n'arrive jamais (délai de secours en JavaScript). */
+.dialog-backdrop.is-leaving,
+.action-backdrop.is-leaving,
+.action-sheet.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease-out;
 }
 
 /* Marqueurs Leaflet */

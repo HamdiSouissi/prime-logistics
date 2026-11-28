@@ -20,12 +20,10 @@
 .live-sheet,
 .summary-sheet,
 .history-sheet {
+  /* Hauteur et décalage écrits en pixels par sheet.js, sans dvh. */
   height: var(--sheet-height, 60vh);
-  height: var(--sheet-height-dvh, var(--sheet-height, 60dvh));
   max-height: var(--sheet-height, 60vh);
-  max-height: var(--sheet-height-dvh, var(--sheet-height, 60dvh));
-  transform: translateY(var(--sheet-hidden-offset, 40vh));
-  transform: translateY(var(--sheet-hidden-offset-dvh, var(--sheet-hidden-offset, 40dvh)));
+  transform: translateY(var(--sheet-hidden-offset, 0px));
 }
 
 .home-sheet .sheet-scroll,
@@ -50,8 +48,7 @@
   bottom: var(--safe-bottom);
   z-index: 2;
   background: var(--color-surface);
-  transform: translateY(calc(-1 * var(--sheet-hidden-offset, 40vh)));
-  transform: translateY(calc(-1 * var(--sheet-hidden-offset-dvh, var(--sheet-hidden-offset, 40vh))));
+  transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
 }
 
 /* Écran 1 — Accueil */

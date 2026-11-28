@@ -652,3 +652,48 @@ Tous les points demandés sont traités sur la branche `recette-v0`. Le tableau 
 | 9. Service worker `prime-v15` et synchronisation README/tests | Fait | `e101364` | `public/sw.js`, `README.md`, `tests/PwaTest.php`, section point 9 ci-dessus |
 
 **Non faits, expressément réservés au client :** validation physique sur iPhone et Android Chrome, fusion de `recette-v0` dans `master`, création du tag `v1.0.0`. Le tag `v1.0.0` n'existe pas à ce stade ; seul `v1.0.0-rc1` est poussé.
+
+## Recette n°4 — diagnostic du panneau bloqué sur téléphone (2026-11-28)
+
+**Symptôme :** sur un téléphone réel, le panneau d'accueil n'occupe qu'environ 10 % de l'écran au lieu de 60 %, et un appui pour l'agrandir fige l'application.
+
+**Méthode :** lecture des caches du service worker dans le navigateur de recette, comparaison du contenu des réponses mises en cache avec le code source, puis mesure du panneau avec et sans service worker. Aucune correction n'a été appliquée avant cette étape.
+
+| Preuve | Observation | Interprétation |
+|---|---|---|
+| `caches.keys()` | `['prime-v4-shell', 'prime-v15-shell']` | Deux générations de coquille coexistent sur le même appareil. |
+| `caches.match('/assets/js/ui/sheet.js')` | Réponse issue de `prime-v4-shell` | La recherche globale prend l'entrée la plus ancienne, donc le téléphone exécute du JS v4 avec un service worker v15. |
+| `home.js` en cache v4 | `className: 'sheet home-sheet sheet--collapsed'` | Classe d'effondrement absente du code source courant : le panneau est réduit dès le rendu. |
+| `screens.css` en cache v4 | `.home-sheet { max-height: min(58dvh, 560px); }` | Ancienne hauteur incompatible avec le cran 60 % attendu. |
+| `components.css` en cache v4 | `.sheet--collapsed .sheet-scroll { max-height: 132px; }` | La liste est tronquée à 132 px, d'où l'apparence à ~10 %. |
+| `sheet.js` en cache v4 | `handle.setPointerCapture()` et `dataset.suppressClick`, sans `lostpointercapture` | Un pointeur annulé peut rester capturé ou supprimer le clic suivant : l'appui semble figer l'interface. |
+| Mesure avec caches v4 | `innerHeight = 700`, `visualViewport.height = 700`, `dvh` supporté, panneau 284,2 px (≈ 40,6 %), `transform` nul, classe `sheet--collapsed`, aucune erreur console | Le défaut n'est pas une exception JavaScript ni un manque de `dvh` : c'est bien l'ancien lot de fichiers qui est servi. |
+| Mesure sans service worker, avant correction | classe `sheet home-sheet`, hauteur 420 px, `translateY(280px)`, seulement 140 px visibles | Même sans mélange de versions, le décalage dépendait encore de `vh`/`dvh` et masquait les 60 % attendus. |
+
+**Cause retenue :** l'hypothèse (a) est la cause racine — le service worker laisse coexister `prime-v4-shell` et `prime-v15-shell`, et `caches.match(request)` (utilisé dans l'ancien `sw.js`) résout les fichiers v4 en priorité. Le HTML neuf impose `'v15'`, mais les CSS/JS exécutés sont ceux de `prime-v4`. Les hypothèses (b) et (c) sont des facteurs aggravants confirmés : les hauteurs dépendent encore de `dvh` sans repli fiable, et l'ancien geste peut laisser une capture de pointeur ou un drapeau de suppression de clic actif.
+
+**Correctif appliqué :** service worker `prime-v16` avec HTML réseau d'abord, lot CSS/JS entièrement versionné `?v=v16`, clé de cache canonique par chemin, aucun appel à `caches.match(request)` et purge des caches obsolètes à l'activation ; hauteur et décalage du panneau écrits en pixels depuis `visualViewport.height` avec repli `innerHeight`, recalcul unique par `requestAnimationFrame` et garde-fou anti-boucle ; geste Pointer Events relâché sur `pointerup`, `pointercancel` et `lostpointercapture`, `touch-action: none` limité à la poignée et à l'en-tête ; superpositions rendues non interactives dès la fermeture avec délai de secours si `transitionend` n'arrive pas.
+
+**Deuxième cause trouvée pendant la vérification du correctif :** `canonicalKey()` construisait `new URL('/assets/…?v=v16')` sans base. Dans le service worker, cette URL relative faisait échouer `event.waitUntil(precache())` (`TypeError: Failed to construct 'URL': Invalid URL`, ligne 85) : l'installation était annulée, le cache `prime-v16-shell` restait partiel et l'événement `activate` n'avait jamais lieu, donc `prime-v4-shell` n'était jamais purgé. La clé est désormais construite avec `new URL(raw, self.location.href)` ; le service worker passe bien à `activated` et supprime l'ancien cache. Une assertion `tests/PwaTest.php` verrouille cette base.
+
+**Vérification tactile réelle (2026-11-28) :** `node tests/touch-sheet.test.mjs` sur Chrome headless avec `Input.dispatchTouchEvent` (aucun clic souris), CPU ralenti ×4, viewport 780 px, DPR 2, largeurs 360 / 393 / 430 px. Un cache `prime-v4-shell` contenant les fichiers coupables est injecté **avant** la première installation du service worker, afin de reproduire une mise à jour depuis l'ancienne version.
+
+| Largeur | Lancement | Appui poignée ×2 | Glissement 60 → 20 % | Retour 20 → 60 % | Bouton applicatif après chaque geste |
+|---|---|---|---|---|---|
+| 360 px | 468 / 780 px = 60 % | 20 % puis 60 % | 156 px, `translateY(312px)` | 468 px, `translateY(0)` | 1 clic sur « Recentrer la carte » à chaque fois |
+| 393 px | 468 / 780 px = 60 % | 20 % puis 60 % | 156 px, `translateY(312px)` | 468 px, `translateY(0)` | 1 clic sur « Recentrer la carte » à chaque fois |
+| 430 px | 468 / 780 px = 60 % | 20 % puis 60 % | 156 px, `translateY(312px)` | 468 px, `translateY(0)` | 1 clic sur « Recentrer la carte » à chaque fois |
+
+| Contrôle complémentaire | Résultat |
+|---|---|
+| Mise à jour `prime-v4` → `prime-v16` | Ancien cache supprimé ; seuls `prime-v16-shell` et son cache de tuiles restent ; CSS courant servi (`var(--sheet-height)`), ancienne règle `max-height: 132px` absente ; panneau à 60 % sans classe `sheet--collapsed` |
+| `dvh` simulé non supporté via `CSS.supports` | Panneau toujours à 468 / 780 px = 60 %, sans dépendance à `dvh` |
+| Mode debug `?debug=1` | Aucun encart en `app.env = prod` ; le module n'est importé que si `data-env="dev"` |
+| Erreurs JavaScript CDP | Aucune exception capturée |
+| Assertions | 40 assertions tactiles, 0 échec ; 91 assertions PHP, 0 échec ; `node --check` et `git diff --check` verts |
+
+**Preuves archivées :** `docs/preuves/recette4/resultats-tactile.json` (40 lignes horodatées), `docs/preuves/recette4/progression.log`, et trois captures `tactile-360.jpg`, `tactile-393.jpg`, `tactile-430.jpg`.
+
+**Bugs ouverts :** 0.
+
+**Non fait, expressément réservé au client :** validation physique sur le téléphone réel avec l'URL du tunnel et le mode debug temporaire (`app.env = 'dev'` + `?debug=1`) ; aucune nouvelle fusion ni nouveau tag pour cette recette.
