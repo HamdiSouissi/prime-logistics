@@ -128,7 +128,7 @@ function stopList(state) {
           className: `chip${highlighted ? ' chip--accent' : ''}`,
           text: String(index + 1),
         }),
-        el('span', { className: 'stop-row__label truncate', text: stop.label }),
+        el('span', { className: 'stop-row__label route-label', attrs: { title: stop.label }, text: stop.label }),
       ]);
 
       const remove = el('button', {

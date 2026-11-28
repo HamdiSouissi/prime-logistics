@@ -125,7 +125,8 @@ function stopRow(kind, stop, active, tour) {
     marker(kind === 'depot' ? { order: '', status: 'done' } : stop, active),
     el('div', { className: 'live-stop__body' }, [
       el('span', {
-        className: 'live-stop__label truncate',
+        className: 'live-stop__label route-label',
+        attrs: { title: stop.label },
         text: `${kind === 'depot' ? '' : `${stop.order}. `}${stop.label}`,
       }),
       el('span', { className: 'live-stop__detail', text: details(stop, active, state) }),

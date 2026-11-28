@@ -519,7 +519,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3) 0;
+  padding: var(--space-1) 0;
 }
 
 .depot-icon {
@@ -565,7 +565,7 @@
   gap: var(--space-3);
   width: 100%;
   min-height: var(--touch-min);
-  padding: var(--space-2) 0;
+  padding: var(--space-1) 0;
   border: 0;
   border-bottom: 1px solid var(--color-border);
   background: transparent;
@@ -604,8 +604,20 @@
 }
 
 .stop-row__label {
-  flex: 1;
+  grid-column: 2;
   min-width: 0;
+}
+
+/* Adresse longue : deux lignes maximum, puis ellipse. */
+.route-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .row-button {
@@ -727,8 +739,9 @@
 }
 
 .step {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
   gap: var(--space-3);
   padding: var(--space-2) 0;
 }
@@ -752,7 +765,7 @@
 }
 
 .step-copy {
-  flex: 1;
+  grid-column: 2;
   min-width: 0;
 }
 
@@ -789,9 +802,18 @@
 }
 
 .stop-row-wrap {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
   gap: var(--space-1);
+}
+
+.stop-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .add-action {

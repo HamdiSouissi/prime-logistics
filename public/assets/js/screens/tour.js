@@ -51,7 +51,7 @@ function stat(value, label) {
 
 function step(kind, label, time) {
   const copy = el('div', { className: 'step-copy' }, [
-    el('span', { className: 'truncate', text: label }),
+    el('span', { className: 'route-label', attrs: { title: label }, text: label }),
   ]);
 
   return el('li', { className: 'step' }, [

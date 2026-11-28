@@ -1,0 +1,27 @@
+{
+  "date": "2026-11-28T12:15:30.596Z",
+  "navigateur": "WebKit 27.2, 393x852 tactile",
+  "assertions": 18,
+  "failures": 0,
+  "results": [
+    "OK   trois lignes d’adresse présentes",
+    "OK   adresse 1 : deux lignes maximum — 44px / 43.5px",
+    "OK   adresse 1 : titre complet conservé",
+    "OK   adresse 1 : aucun chevauchement",
+    "OK   adresse 2 : deux lignes maximum — 44px / 43.5px",
+    "OK   adresse 2 : titre complet conservé",
+    "OK   adresse 2 : aucun chevauchement",
+    "OK   adresse 3 : deux lignes maximum — 44px / 43.5px",
+    "OK   adresse 3 : titre complet conservé",
+    "OK   adresse 3 : aucun chevauchement",
+    "OK   point en cours identifié — 12 rue de la République, bâtiment B, escalier 2, Lyon 2e, 69002",
+    "OK   actions sous l’adresse",
+    "OK   actions pleine largeur de la colonne — 75-360 vs 75-360 {\"display\":\"flex\",\"width\":\"285px\",\"justify\":\"normal\",\"bodyDisplay\":\"grid\",\"bodyWidth\":\"285px\",\"bodyJustify\":\"normal\"}",
+    "OK   toutes les actions du point courant",
+    "OK   grille cercle | adresse | heure — 28px 259.6875px 32.3125px",
+    "OK   trois colonnes sans chevauchement",
+    "OK   libellé d’étape limité à deux lignes",
+    "OK   aucune erreur JavaScript WebKit"
+  ],
+  "errors": []
+}

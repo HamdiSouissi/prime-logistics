@@ -518,6 +518,21 @@ $check(
         && str_contains($homeJs, 'sheet-footer')
         && str_contains($tourJs, 'sheet-footer')
 );
+$liveJs = (string) file_get_contents($root . '/public/assets/js/screens/live.js');
+$check(
+    'adresses sur deux lignes, grille et actions du point courant en pleine largeur',
+    str_contains($componentsCss, '-webkit-line-clamp: 2')
+        && str_contains($componentsCss, 'text-overflow: ellipsis')
+        && str_contains($componentsCss, 'grid-template-columns: 28px minmax(0, 1fr) auto;')
+        && str_contains($screensCss, 'grid-template-columns: 30px minmax(0, 1fr);')
+        && str_contains($screensCss, '.live-stop--active .live-stop__actions')
+        && str_contains($screensCss, 'grid-column: 1 / -1;')
+        && str_contains($homeJs, "'stop-row__label route-label'")
+        && str_contains($tourJs, "'route-label'")
+        && str_contains($liveJs, "'live-stop__label route-label'")
+        && str_contains($summaryJs, "'route-label'")
+        && str_contains($historyJs, "'route-label'")
+);
 $check(
     'poignée bouton accessible avec flèches et état full',
     str_contains($sheetJs, "'aria-label': 'Agrandir ou réduire le panneau'")

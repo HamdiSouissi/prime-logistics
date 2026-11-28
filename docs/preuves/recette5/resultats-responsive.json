@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-28T12:08:36.876Z",
+  "date": "2026-11-28T12:15:27.021Z",
   "navigateur": "WebKit 27.2, tactile, safe-bottom 34px",
   "largeurs": [
     360,
@@ -21,7 +21,7 @@
     "OK   360px / 3 adresses / full : bouton principal visible",
     "OK   360px / 3 adresses / full : seul le scroller défile — auto / pan-y / undefined",
     "OK   360px / 3 adresses / full : dégradé en bas de liste",
-    "OK   360px / 3 adresses / full : contenu tient sans défilement — 333/333 [\"depot-card:83\",\"stop-list:135\",\"btn btn--quiet btn--danger-text:44\",\"btn btn--quiet btn--block:44\"]",
+    "OK   360px / 3 adresses / full : contenu tient sans défilement — 333/333 [\"depot-card:67\",\"stop-list:158\",\"btn btn--quiet btn--danger-text:44\",\"btn btn--quiet btn--block:44\"]",
     "OK   360px / 3 adresses / reduced : cran 20 % — 170px",
     "OK   360px / 3 adresses / reduced : pas de débordement horizontal — 360/360",
     "OK   360px / 3 adresses / reduced : pas de débordement vertical — 852/852",
@@ -57,7 +57,7 @@
     "OK   393px / 3 adresses / full : bouton principal visible",
     "OK   393px / 3 adresses / full : seul le scroller défile — auto / pan-y / undefined",
     "OK   393px / 3 adresses / full : dégradé en bas de liste",
-    "OK   393px / 3 adresses / full : contenu tient sans défilement — 333/333 [\"depot-card:83\",\"stop-list:135\",\"btn btn--quiet btn--danger-text:44\",\"btn btn--quiet btn--block:44\"]",
+    "OK   393px / 3 adresses / full : contenu tient sans défilement — 333/333 [\"depot-card:67\",\"stop-list:158\",\"btn btn--quiet btn--danger-text:44\",\"btn btn--quiet btn--block:44\"]",
     "OK   393px / 3 adresses / reduced : cran 20 % — 170px",
     "OK   393px / 3 adresses / reduced : pas de débordement horizontal — 393/393",
     "OK   393px / 3 adresses / reduced : pas de débordement vertical — 852/852",
@@ -93,7 +93,7 @@
     "OK   430px / 3 adresses / full : bouton principal visible",
     "OK   430px / 3 adresses / full : seul le scroller défile — auto / pan-y / undefined",
     "OK   430px / 3 adresses / full : dégradé en bas de liste",
-    "OK   430px / 3 adresses / full : contenu tient sans défilement — 333/333 [\"depot-card:68\",\"stop-list:135\",\"btn btn--quiet btn--danger-text:44\",\"btn btn--quiet btn--block:44\"]",
+    "OK   430px / 3 adresses / full : contenu tient sans défilement — 333/333 [\"depot-card:52\",\"stop-list:158\",\"btn btn--quiet btn--danger-text:44\",\"btn btn--quiet btn--block:44\"]",
     "OK   430px / 3 adresses / reduced : cran 20 % — 170px",
     "OK   430px / 3 adresses / reduced : pas de débordement horizontal — 430/430",
     "OK   430px / 3 adresses / reduced : pas de débordement vertical — 852/852",
