@@ -1,4 +1,4 @@
-import { el } from './ui/dom.js';
+import { el, scrollWithin } from './ui/dom.js';
 import { apiRequest } from './api.js';
 
 const MIN_LENGTH = 3;
@@ -61,7 +61,7 @@ export function createAutocomplete(input, container, onSelect, getBias) {
       option.classList.toggle('is-active', selected);
       option.setAttribute('aria-selected', String(selected));
     });
-    list.children[activeIndex]?.scrollIntoView({ block: 'nearest' });
+    scrollWithin(list, list.children[activeIndex]);
     input.setAttribute('aria-activedescendant', `address-suggestion-${activeIndex}`);
   }
 

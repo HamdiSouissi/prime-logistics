@@ -1,4 +1,4 @@
-import { clear, el, icon } from '../ui/dom.js';
+import { clear, el, icon, scrollWithin } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration } from '../ui/format.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
@@ -242,7 +242,7 @@ export function renderLive(root, state) {
   const activeRow = rows.find((row) => row.classList.contains('live-stop--active'));
   if (activeRow) {
     requestAnimationFrame(() => {
-      activeRow.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      scrollWithin(content, activeRow, !reducedMotion());
     });
   }
 }

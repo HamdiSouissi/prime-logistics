@@ -179,8 +179,9 @@ export function renderHome(root, state) {
   const content = el('div', { className: 'sheet-scroll' });
   let addButton = null;
 
-  const installBanner = buildInstallBanner();
-  if (installBanner) content.append(installBanner);
+  // Le bandeau d'installation concerne la première saisie : il ne prend pas la place
+  // de la liste dès que des adresses sont présentes.
+  const installBanner = state.stops.length === 0 ? buildInstallBanner() : null;
 
   if (!state.depot) {
     content.append(emptyState());
@@ -287,6 +288,7 @@ export function renderHome(root, state) {
     attrs: { 'aria-label': 'Détails de la tournée' },
   }, [
     header,
+    installBanner,
     content,
     el('div', { className: 'sheet-footer' }, [
       planButton,

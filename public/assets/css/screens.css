@@ -3,8 +3,7 @@
 .screen {
   position: fixed;
   inset: 0;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   z-index: 300;
   pointer-events: none;
   overscroll-behavior: none;
@@ -32,8 +31,29 @@
 .summary-sheet .sheet-scroll,
 .history-sheet .sheet-scroll {
   max-height: calc(100% - 116px);
-  /* Le pied ancré recouvre le bas de la zone défilante : on garde une marge pour la dernière ligne. */
-  padding-bottom: calc(var(--space-6) * 2);
+  /* Seule cette liste défile ; le dégradé signale qu'il reste du contenu. */
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  /* Marge suffisante pour la dernière ligne sans gaspiller la hauteur utile. */
+  padding-bottom: var(--space-3);
+}
+
+.sheet.is-reduced .sheet-scroll {
+  display: none;
+}
+
+/* Le bandeau d'installation n'est pas une adresse : il reste hors de la zone défilante. */
+.home-sheet > .install-banner {
+  flex: none;
+  margin-top: 0;
+}
+
+.sheet.is-reduced > .install-banner {
+  display: none;
 }
 
 /* Le pied reste ancré au bas de la zone visible, quel que soit le cran. */

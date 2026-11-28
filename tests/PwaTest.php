@@ -406,9 +406,11 @@ $check(
 );
 $check(
     'page et carte sans défilement ni effet élastique',
-    preg_match('/html,\s*body\s*\{[^}]*height:\s*100%[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
-        && str_contains($baseCss, 'height: 100dvh')
-        && str_contains($screensCss, 'height: 100dvh')
+    preg_match('/html,\s*body\s*\{[^}]*position:\s*fixed[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
+        && str_contains($baseCss, 'height: 100%;')
+        && str_contains($screensCss, 'height: 100%;')
+        && str_contains($screensCss, '.sheet.is-reduced .sheet-scroll')
+        && str_contains($screensCss, 'display: none;')
 );
 $dynamicHeights = $baseCss . $componentsCss . $screensCss . $phaseCss;
 $sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
@@ -512,7 +514,7 @@ $check(
     str_contains($screensCss, '.home-sheet .sheet-footer')
         && str_contains($screensCss, 'position: absolute')
         && str_contains($screensCss, 'translateY(calc(-1 * var(--sheet-hidden-offset, 0px)))')
-        && str_contains($screensCss, 'padding-bottom: calc(var(--space-6) * 2)')
+        && str_contains($screensCss, 'padding-bottom: var(--space-3)')
         && str_contains($homeJs, 'sheet-footer')
         && str_contains($tourJs, 'sheet-footer')
 );

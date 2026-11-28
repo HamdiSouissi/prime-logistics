@@ -172,6 +172,7 @@
   width: 100%;
   padding: var(--space-2) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  overflow: hidden;
   background: var(--color-surface);
   box-shadow: var(--shadow-float);
   transition: transform var(--duration-base) var(--ease-out);

@@ -24,6 +24,21 @@ const ICON_PATHS = {
   copy: ['M9 9h10v10H9z', 'M5 15V5h10'],
 };
 
+/** Amène un élément dans son conteneur défilant sans toucher au document ni aux ancêtres. */
+export function scrollWithin(container, node, smooth = false) {
+  if (!container || !node?.isConnected) return;
+  const item = node.getBoundingClientRect();
+  const view = container.getBoundingClientRect();
+  let delta = 0;
+  if (item.top < view.top) delta = item.top - view.top;
+  else if (item.bottom > view.bottom) delta = item.bottom - view.bottom;
+  if (delta === 0) return;
+  const max = Math.max(0, container.scrollHeight - container.clientHeight);
+  const top = Math.max(0, Math.min(max, container.scrollTop + delta));
+  if (typeof container.scrollTo === 'function') container.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+  else container.scrollTop = top;
+}
+
 /** Crée un élément HTML avec texte, attributs, dataset, écouteurs et enfants. */
 export function el(tag, options = {}, children = []) {
   const node = document.createElement(tag);
