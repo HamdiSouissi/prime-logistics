@@ -160,7 +160,7 @@ function detail(state) {
     })),
     el('button', {
       type: 'button',
-      className: 'btn btn--quiet btn--danger-text btn--block',
+      className: 'btn btn--danger btn--block',
       text: 'Supprimer la tournée',
       on: { click: () => void removeHistoryTour(state.historyDetail) },
     }),

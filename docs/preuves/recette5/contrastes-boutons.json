@@ -1,0 +1,393 @@
+{
+  "date": "2026-11-28T11:55:43.230Z",
+  "navigateur": "WebKit 27.2, 393x852",
+  "seuil": 4.5,
+  "assertions": 48,
+  "failures": 0,
+  "rows": [
+    {
+      "bouton": "btn",
+      "état": "normal",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--primary",
+      "état": "normal",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(10, 10, 10)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--primary",
+      "état": "appui",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(10, 10, 10)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--primary",
+      "état": "désactivé",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(74, 74, 74)",
+      "ratio": 8.86,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--primary",
+      "état": "chargement",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(10, 10, 10)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--primary",
+      "état": "chargement + désactivé",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(74, 74, 74)",
+      "ratio": 8.86,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--secondary",
+      "état": "normal",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--secondary",
+      "état": "désactivé",
+      "texte": "rgb(61, 61, 61)",
+      "fond": "rgb(232, 232, 232)",
+      "ratio": 8.87,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--secondary",
+      "état": "pas prêt",
+      "texte": "rgb(61, 61, 61)",
+      "fond": "rgb(232, 232, 232)",
+      "ratio": 8.87,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--secondary",
+      "état": "prêt",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--quiet",
+      "état": "normal",
+      "texte": "rgb(107, 107, 107)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 5.33,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--quiet",
+      "état": "désactivé",
+      "texte": "rgb(79, 79, 79)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 8.19,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--danger-text",
+      "état": "normal",
+      "texte": "rgb(194, 49, 43)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 5.57,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--danger-text",
+      "état": "désactivé",
+      "texte": "rgb(79, 79, 79)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 8.19,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--danger",
+      "état": "normal",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(194, 49, 43)",
+      "ratio": 5.57,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--danger",
+      "état": "survol",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(178, 43, 38)",
+      "ratio": 6.43,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--danger",
+      "état": "appui",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(194, 49, 43)",
+      "ratio": 5.57,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--danger",
+      "état": "désactivé ARIA",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(122, 30, 26)",
+      "ratio": 10.35,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--danger",
+      "état": "désactivé",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(122, 30, 26)",
+      "ratio": 10.35,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--danger",
+      "état": "chargement",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(194, 49, 43)",
+      "ratio": 5.57,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--success",
+      "état": "normal",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(18, 128, 92)",
+      "ratio": 4.92,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--success",
+      "état": "désactivé ARIA",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(14, 90, 66)",
+      "ratio": 8.2,
+      "conforme": true
+    },
+    {
+      "bouton": "btn--success",
+      "état": "désactivé",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(14, 90, 66)",
+      "ratio": 8.2,
+      "conforme": true
+    },
+    {
+      "bouton": "icon-button",
+      "état": "normal",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "icon-button",
+      "état": "appui",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "icon-button",
+      "état": "désactivé",
+      "texte": "rgb(79, 79, 79)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 8.19,
+      "conforme": true
+    },
+    {
+      "bouton": "icon-button",
+      "état": "actualisation",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(194, 49, 43)",
+      "ratio": 5.57,
+      "conforme": true
+    },
+    {
+      "bouton": "icon-button",
+      "état": "partage",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(10, 10, 10)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "icon-button",
+      "état": "recentrage",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "tab",
+      "état": "inactif",
+      "texte": "rgb(107, 107, 107)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 4.93,
+      "conforme": true
+    },
+    {
+      "bouton": "tab",
+      "état": "appui",
+      "texte": "rgb(107, 107, 107)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 4.93,
+      "conforme": true
+    },
+    {
+      "bouton": "tab",
+      "état": "sélectionné",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 18.31,
+      "conforme": true
+    },
+    {
+      "bouton": "row-button",
+      "état": "normal",
+      "texte": "rgb(107, 107, 107)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 5.33,
+      "conforme": true
+    },
+    {
+      "bouton": "row-button",
+      "état": "suppression",
+      "texte": "rgb(194, 49, 43)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 5.57,
+      "conforme": true
+    },
+    {
+      "bouton": "row-button",
+      "état": "désactivé",
+      "texte": "rgb(79, 79, 79)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 8.19,
+      "conforme": true
+    },
+    {
+      "bouton": "toast",
+      "état": "action",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(10, 10, 10)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "notice",
+      "état": "action",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 17.31,
+      "conforme": true
+    },
+    {
+      "bouton": "result-choice",
+      "état": "normal",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "result-choice",
+      "état": "sélectionné",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 240, 232)",
+      "ratio": 17.8,
+      "conforme": true
+    },
+    {
+      "bouton": "autocomplete",
+      "état": "sélection",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 240, 232)",
+      "ratio": 17.8,
+      "conforme": true
+    },
+    {
+      "bouton": "history-day",
+      "état": "normal",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "history-day",
+      "état": "désactivé",
+      "texte": "rgb(79, 79, 79)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 8.19,
+      "conforme": true
+    },
+    {
+      "bouton": "history-day",
+      "état": "sélectionné",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 240, 232)",
+      "ratio": 17.8,
+      "conforme": true
+    },
+    {
+      "bouton": "install",
+      "état": "bouton",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "install",
+      "état": "plus tard",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(244, 244, 243)",
+      "ratio": 17.99,
+      "conforme": true
+    },
+    {
+      "bouton": "install",
+      "état": "bandeau installer",
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(10, 10, 10)",
+      "ratio": 19.8,
+      "conforme": true
+    },
+    {
+      "bouton": "install",
+      "état": "bandeau plus tard",
+      "texte": "rgb(107, 107, 107)",
+      "fond": "rgba(0, 0, 0, 0)",
+      "ratio": 5.33,
+      "conforme": true
+    },
+    {
+      "bouton": "offline",
+      "état": "réessayer",
+      "texte": "rgb(10, 10, 10)",
+      "fond": "rgb(192, 192, 192)",
+      "ratio": 10.88,
+      "conforme": true
+    }
+  ]
+}

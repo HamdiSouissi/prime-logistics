@@ -333,15 +333,19 @@
 }
 
 .add-action .btn--secondary {
-  opacity: .45;
-  transition: opacity 200ms var(--ease-out),
-    background-color var(--duration-fast) var(--ease-out),
+  background: #E8E8E8;
+  border-color: #A8A8A8;
+  color: #3D3D3D;
+  transition: background-color 200ms var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
     transform 220ms var(--ease-spring);
 }
 
 .add-action .btn--secondary.is-ready {
-  opacity: 1;
+  background: var(--color-surface);
+  border-color: var(--color-border-strong);
+  color: var(--color-ink);
 }
 
 .btn--quiet {
@@ -353,6 +357,25 @@
 
 .btn--danger-text {
   color: var(--color-danger);
+}
+
+/* États inactifs : couleurs explicites, jamais d'opacité qui casserait le contraste. */
+.btn--primary:disabled {
+  background: #4A4A4A;
+  color: var(--color-surface);
+}
+
+.btn--secondary:disabled {
+  background: #E8E8E8;
+  border-color: #A8A8A8;
+  color: #3D3D3D;
+}
+
+.btn--quiet:disabled,
+.btn--danger-text:disabled,
+.icon-button:disabled,
+.row-button:disabled {
+  color: #4F4F4F;
 }
 
 .btn--block {

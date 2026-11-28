@@ -68,7 +68,9 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: .45;
+  /* Pas d'opacity global : il abaisserait le contraste sous 4,5:1. Chaque variante
+     ci-dessous garde une couleur de texte et de fond explicite et conforme. */
+  opacity: 1;
 }
 
 :focus-visible {

@@ -323,6 +323,20 @@ $check(
         && str_contains((string) file_get_contents($root . '/public/assets/css/components.css'), 'stroke-width 300ms')
 );
 
+$screensCss = (string) file_get_contents($root . '/public/assets/css/screens.css');
+$baseCss = (string) file_get_contents($root . '/public/assets/css/base.css');
+$historyJs = (string) file_get_contents($root . '/public/assets/js/screens/history.js');
+$check(
+    'boutons rouges pleins en blanc et états contrastés',
+    str_contains($screensCss, 'color: var(--color-surface);')
+        && str_contains($screensCss, '.btn--danger[aria-disabled=\'true\']')
+        && str_contains($screensCss, '.btn--success[aria-disabled=\'true\']')
+        && str_contains($screensCss, 'from { transform: scale(.9); }')
+        && str_contains($baseCss, 'opacity: 1;')
+        && str_contains($historyJs, "className: 'btn btn--danger btn--block'")
+        && str_contains((string) file_get_contents($root . '/public/assets/css/phase7bis.css'), 'rgba(255, 255, 255, .08)')
+);
+
 // 2 octies. Clôture, récapitulatif et persistance IndexedDB de l'historique.
 $summaryJs = (string) file_get_contents($root . '/public/assets/js/screens/summary.js');
 $historyStoreJs = (string) file_get_contents($root . '/public/assets/js/history-store.js');
