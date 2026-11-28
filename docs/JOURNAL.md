@@ -511,3 +511,15 @@
 **Tests :** 78 assertions PHP vertes, `node --check public/sw.js` OK, `git diff --check` sans erreur de contenu.
 
 **Reste à faire :** uniquement au client — validation physique sur iPhone et Android Chrome, puis fusion de `recette-v0` dans `master` et création du tag `v1.0.0`. Aucune action supplémentaire côté développement.
+
+## V1.0.0 — validation physique, fusion et livraison (2026-11-28)
+
+**Objectif :** clore la recette n°3 après la validation physique sur téléphone, intégrer `recette-v0` dans `master` et repérer la version livrée.
+
+**Réalisé :** validation physique confirmée par le client. Fusion de `recette-v0` dans `master` avec `--no-ff` et le message « V1.0.0 » (commit `073c80d`, parents `ae0cf3e` et `745a4c9`). Deux conflits de documentation (`docs/ETAT_PROJET.md`, `docs/JOURNAL.md`) résolus en conservant l'historique des deux branches. Tag annoté `v1.0.0` créé sur le commit de fusion. `master` et le tag poussés sur `origin`. La branche `recette-v0` est conservée.
+
+**Contrôles avant fusion :** 78 assertions PHP vertes, `git diff --check` sans erreur, aucun marqueur de conflit résiduel, arbre de travail propre.
+
+**Fichiers modifiés après livraison :** `docs/ETAT_PROJET.md` (statut « V1.0.0 livrée ») et `docs/JOURNAL.md` (présente entrée).
+
+**Reste à faire :** mise en ligne de `v1.0.0` selon le calendrier du client ; aucune action de développement en attente.
