@@ -254,4 +254,20 @@
 
 **Tests :** 129 assertions PHP vertes au total (19 TSP, 18 IA, 32 reconnaissance d'adresses, 60 PWA), 0 erreur de lint PHP et JS. Via le tunnel HTTPS : options GPS exactes, marqueur centré (décalage 0 px), cercle bleu `fill-opacity: 0.12`, `clearWatch` sur onglet caché puis reprise, refus mémorisé sans nouvelle demande au lancement suivant, `reverse-geocode` en 200 avec libellé réel, coordonnées invalides en 400 et appel sans origine en 403, bouton de dépôt opérationnel, biais position sans dépôt puis biais dépôt prioritaire, premier appui sur la position et second sur les adresses. Lighthouse : accessibilité / bonnes pratiques / SEO à 100, 0 erreur console.
 
-**Reste à faire :** compte rendu final et arrêt du tunnel ; aucun push ni remote.
+**Reste à faire :** point 3 du panneau à trois positions, puis compte rendu final ; aucun push ni remote.
+
+## Recette n°2 — point 3 : panneau à trois positions (2026-11-28, branche `recette-v0`)
+
+**Objectif :** rendre le panneau bas aimanté sur trois crans, utilisable au doigt et au clavier, avec le bouton principal toujours accessible et la carte recadrée sur la zone réellement visible.
+
+**Réalisé :** `ui/sheet.js` devient un contrôleur à trois positions (`reduced`, `medium`, `expanded`) avec `translateY` pendant le geste, aimantation au cran le plus proche, ressort, geste rapide, flèches haut/bas, `aria-expanded` et retour du clavier. `home.js` et `tour.js` passent au nouveau contrôleur avec un en-tête saisissable ; l'ancien état booléen `sheetExpanded` disparaît de `state.js`, des écrans et de `map.js`. `screens.css` fixe la hauteur du panneau à 90 % et ancre le pied au bas du viewport par une transform compensée ; `components.css` agrandit la cible tactile de la poignée et laisse la liste défileable seule. `mapInsets()` mesure le chevauchement réel entre carte et panneau ; `refreshMapInsets()` recadre à chaque changement de cran. Le service worker passe en `prime-v6`.
+
+**Fichiers modifiés :** `public/assets/js/ui/sheet.js`, `public/assets/js/screens/home.js`, `public/assets/js/screens/tour.js`, `public/assets/js/state.js`, `public/assets/js/map.js`, `public/assets/js/app.js`, `public/assets/css/components.css`, `public/assets/css/screens.css`, `public/assets/css/phase7bis.css`, `public/sw.js`, `tests/PwaTest.php` et les documents de suivi.
+
+**Tests :** 139 assertions PHP vertes au total (19 TSP, 18 IA, 32 reconnaissance, 70 PWA), 0 erreur de lint PHP et JS. Via le tunnel HTTPS à 360 × 640, 393 × 852 et 430 × 932 : 50 % au lancement, `scrollHeight = innerHeight`, `scrollX = scrollY = 0`. À 430 × 932, crans mesurés à 25 / 50 / 90 %, bande de carte de 93 px au cran agrandi, bouton « Planifier ma tournée » visible dans les trois crans ; glissement lent depuis l'en-tête, geste rapide vers le cran suivant, liste défilée sans déplacement du panneau puis liste en haut qui descend le panneau, focus clavier → 90 % puis retour à 50 %, mouvement réduit sans transition, mêmes crans sur Tournée et retour accueil à 50 %. Lighthouse accessibilité / bonnes pratiques / SEO à 100, 0 erreur console.
+
+**Problèmes rencontrés et solutions :** la capture de pointeur posée dès `pointerdown` sur l'en-tête empêchait le `click` de la poignée ; capture désormais posée seulement après 6 px de déplacement. Les transitions lues dans un onglet de fond paraissaient décalées d'un cran → vérification sur onglet visible avec attente des frames. Un toast de mise à jour masquait brièvement le CTA pendant l'automatisation → activation forcée pour le test, sans impact utilisateur.
+
+**Commit :** cf. historique de `recette-v0` (un commit dédié, aucun push).
+
+**Reste à faire :** compte rendu final avec l'URL du tunnel, puis arrêt du tunnel ; aucun push ni remote.

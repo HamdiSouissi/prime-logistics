@@ -17,6 +17,17 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 - [x] **Recette n°1 — point 3** : micro-animations de toutes les interactions, haptique facultatif, mouvement réduit sans transformation.
 - [x] **Recette n°2 — point 1** : défilement mobile et clavier sans mouvement de page, champs à 16 px, `100dvh` avec repli, `prime-v4`.
 - [x] **Recette n°2 — point 2** : géolocalisation au premier affichage, marqueur bleu et cercle de précision, recentrage à deux appuis, dépôt par position et `reverse-geocode`, biais `viewbox`, `prime-v5`.
+- [x] **Recette n°2 — point 3** : panneau bas à trois crans (25 / 50 / 90 %), glissement au doigt et aimantation, bouton principal toujours ancré, carte recadrée, clavier et mouvement réduit, accueil et tournée, `prime-v6`.
+
+## Cahier des charges — Recette n°2, point 3
+
+- Au lancement et à chaque retour sur l'accueil, le panneau s'ouvre à 50 % avec dépôt, début de liste et bouton « Planifier ma tournée » visibles.
+- Trois positions aimantées : réduit ≈ 25 % (poignée, « Livraisons · N », bouton Planifier), moyen 50 % (défaut), agrandi ≈ 90 % (bande de carte visible en haut).
+- Glissement au doigt par Pointer Events depuis la poignée **et** l'en-tête ; `transform: translateY` pendant le geste, jamais de changement de `height` ; aimantation à la position la plus proche avec léger ressort, geste rapide vers la position suivante.
+- « Planifier ma tournée » reste visible et fixé en bas dans les trois positions ; la liste défile à l'intérieur du panneau ; si elle est en haut, un glissement vers le bas descend le panneau, sinon la liste défile.
+- Ouverture du clavier → position agrandie, fermeture → position précédente ; la carte est recadrée sur la zone visible au-dessus du panneau.
+- Poignée = vrai bouton `aria-label="Agrandir ou réduire le panneau"` avec `aria-expanded`, appui → position suivante, flèches haut/bas au clavier ; `prefers-reduced-motion` supprime le ressort ; même comportement sur Tournée.
+- Critères : 50 % au lancement à 360, 393 et 430 px, bouton visible dans les trois positions, glissement fluide sans défilement de page ni conflit avec la liste.
 
 ## Détail des tests par phase
 
@@ -37,3 +48,4 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 | Recette tunnel | 104 assertions PHP vertes, 0 erreur de lint, HTTPS sans boucle, quota par IP client derrière le proxy, service worker actif sur l'URL HTTPS, géocodage/tournée/IA/QR/guide vérifiés, 0 erreur console. |
 | Recette 2.1 | 47 assertions PHP vertes, 0 erreur de lint, page immobile à 360 / 393 / 430 px avec clavier simulé, champs à 16 px, `100dvh` avec repli, focus maintenu dans le panneau seulement, 0 erreur console. |
 | Recette 2.2 | 129 assertions PHP vertes, 0 erreur de lint, options GPS exactes et permission HTTPS, marqueur centré et cercle de précision, visibilité et refus mémorisé, `reverse-geocode` 200/400/403, biais position sans dépôt, recentrage à deux appuis, Lighthouse 100/100/100, 0 erreur console. |
+| Recette 2.3 | 139 assertions PHP vertes, 0 erreur de lint, 50 % au lancement à 360 / 393 / 430 px, crans 25 / 50 / 90 mesurés, bouton Planifier visible dans les trois positions, geste lent et rapide, liste sans conflit, clavier et mouvement réduit, retour accueil à 50 %, Lighthouse 100/100/100, 0 erreur console, `prime-v6`. |

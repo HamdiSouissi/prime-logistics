@@ -40,25 +40,18 @@
   70% { transform: scale(1.12); }
 }
 
-/* Transitions d'écran et ressort de la feuille du bas. */
+/* Transitions d'écran et ressort des panneaux bas. */
 .screen:not([hidden]) {
   animation: screen-in var(--duration-base) var(--ease-out) both;
 }
 
 .home-sheet,
 .tour-sheet {
-  animation: sheet-spring 320ms var(--ease-spring) both;
   transition: transform 320ms var(--ease-spring);
 }
 
 @keyframes screen-in {
   from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes sheet-spring {
-  from { opacity: 0; transform: translateY(18px); }
-  70% { opacity: 1; transform: translateY(-3px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -439,8 +432,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .screen:not([hidden]),
-  .home-sheet,
-  .tour-sheet,
   .row-enter,
   .row-leave,
   .marker-depot,
@@ -460,6 +451,12 @@
 
   .marker-location::after {
     animation: none !important;
+  }
+
+  /* Les panneaux gardent leur translation : seul le ressort est supprimé. */
+  .home-sheet,
+  .tour-sheet {
+    transition: none !important;
   }
 
   .skeleton-row,

@@ -181,14 +181,49 @@
   flex-direction: column;
 }
 
+/* Zone de préhension : cible tactile large, barre visuelle fine. */
+.sheet-drag-header {
+  flex: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.sheet-drag-header:active {
+  cursor: grabbing;
+}
+
+.sheet-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.sheet-title h2 {
+  margin: 0;
+  font-size: var(--text-title);
+}
+
 .sheet-handle {
-  width: 40px;
-  height: 4px;
-  margin: 0 auto var(--space-3);
+  position: relative;
+  width: 48px;
+  height: 32px;
+  margin: 0 auto var(--space-1);
   border: 0;
+  background: transparent;
+  flex: none;
+}
+
+.sheet-handle::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 14px;
+  height: 4px;
   border-radius: var(--radius-pill);
   background: var(--color-border-strong);
-  flex: none;
 }
 
 .sheet-scroll {
@@ -196,14 +231,7 @@
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   min-height: 0;
-}
-
-.sheet--collapsed .sheet-scroll {
-  max-height: 168px;
-}
-
-.sheet--expanded .sheet-scroll {
-  max-height: none;
+  flex: 1 1 auto;
 }
 
 .sheet-footer {

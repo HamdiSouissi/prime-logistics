@@ -84,6 +84,10 @@ flowchart LR
 | `pwa.js` / `sw.js` | Installation, mise à jour proposée, coquille hors ligne, API exclue du cache | Données de tournée (localStorage) |
 | `AiRequestJournal` | Trace du texte sortant en `dev`, sans clé | Réponse HTTP |
 | `ai-sanitize.js` | Nettoyage sur le téléphone avant l'appel à notre API | Réseau |
+| `geo.js` | Position en mémoire, visibilité, refus mémorisé, biais de recherche | État applicatif et serveur |
+| `ui/keyboard.js` | Maintien du champ actif dans son panneau, page immobile | Carte et géolocalisation |
+| `ui/sheet.js` | Panneau bas à trois crans, Pointer Events, aimantation, clavier | État applicatif (position locale au module) |
+| `map.js` | Marqueurs, tracé, marges de cadrage mesurées sur la zone visible | Crans du panneau (abonnement via `onSheetPositionChange`) |
 
 ## Cas de panne
 

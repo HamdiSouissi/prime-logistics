@@ -1,5 +1,7 @@
 import { clear, el, icon } from './ui/dom.js';
-import { initMap, renderMap, fitCurrentBounds, setUserLocation, centerOnUser } from './map.js';
+import {
+  initMap, renderMap, fitCurrentBounds, setUserLocation, centerOnUser, refreshMapInsets,
+} from './map.js';
 import {
   SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
 } from './state.js';
@@ -14,6 +16,7 @@ import { openShareSheet } from './share.js';
 import { initInstall, openGuideFromQr } from './install.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
+import { onSheetPositionChange } from './ui/sheet.js';
 import { initGeolocation } from './geo.js';
 
 const roots = {
@@ -32,6 +35,7 @@ let lastRecenterAt = 0;
 startLoader();
 installButtonFeedback();
 initKeyboardViewport();
+onSheetPositionChange(() => refreshMapInsets());
 
 initMap({
   tilesUrl: dataset.tilesUrl,

@@ -411,3 +411,26 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 | Suites et console | Unitaire / Navigateur | OK | 129 assertions PHP au total, 0 erreur de lint PHP et JS, 0 erreur console |
 
 **Bugs ouverts :** 0.
+
+## Recette n°2 — point 3 : panneau à trois positions (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Positions au lancement | Navigateur | OK | 50 % mesurés à 360 × 640, 393 × 852 et 430 × 932 ; `scrollHeight = innerHeight`, `scrollX = scrollY = 0` |
+| Trois crans | Navigateur | OK | 25 / 50 / 90 % mesurés à 430 × 932 ; bande de carte de 93 px visible en haut au cran agrandi |
+| Bouton principal | Navigateur | OK | « Planifier ma tournée » visible et ancré au bas du viewport dans les trois positions, `top = 849 px` à 932 px de haut |
+| Poignée accessible | Navigateur | OK | `aria-label` exact, `aria-expanded` à `true` seulement au cran agrandi, appui → cran suivant, flèches haut/bas |
+| Glissement lent | Navigateur | OK | Depuis l'en-tête : bas → 25 %, haut → cran le plus proche ; `translateY` seul, `scrollY` reste 0, aucune saccade |
+| Geste rapide | Navigateur | OK | Glissement de 300 px en deux temps → cran suivant (expanded) |
+| Conflit avec la liste | Navigateur | OK | Liste déjà défilée → le panneau reste à 50 % ; liste en haut + glissement vers le bas → panneau à 25 % |
+| Clavier virtuel | Navigateur | OK | Focus dans un champ du panneau → 90 %, retrait du focus → retour à 50 % |
+| Mouvement réduit | Navigateur | OK | `transition-duration: 0s`, changement immédiat sans ressort |
+| Accueil et Tournée | Navigateur | OK | Mêmes crans sur Tournée, boutons de pied visibles ; retour accueil → 50 % |
+| Recentrage carte | Unitaire / Navigateur | OK | Marges calculées sur la partie réellement visible du panneau, `fitKey` sans ancien booléen, `refreshMapInsets()` branché |
+| Service worker | Unitaire / Navigateur | OK | `prime-v6` servi et actif sur l'URL HTTPS |
+| Accessibilité | Navigateur | OK | Lighthouse accessibilité / bonnes pratiques / SEO à 100 |
+| Suites et console | Unitaire / Navigateur | OK | 139 assertions PHP au total, 0 erreur de lint PHP et JS, 0 erreur console |
+
+**Bugs corrigés pendant la recette :** la capture de pointeur posée dès `pointerdown` sur l'en-tête empêchait l'activation `click` de la poignée ; elle est désormais posée seulement après le seuil de déplacement (6 px). Les transitions CSS paraissaient décalées d'un cran dans un onglet de fond ; vérification refaite sur onglet visible avec attente des frames.
+
+**Bugs ouverts :** 0.

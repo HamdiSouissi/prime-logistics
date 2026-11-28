@@ -16,16 +16,32 @@ function accentColor() {
     .trim() || '#FF4F00';
 }
 
-/** Marge de cadrage : en-tête en haut, feuille visible en bas. */
+/** Marge de cadrage : en-tête en haut, seule la partie visible du panneau en bas. */
 function mapInsets() {
   const sheet = Array.from(document.querySelectorAll('.sheet'))
     .find((node) => !node.closest('[hidden]'));
-  const sheetHeight = sheet ? sheet.getBoundingClientRect().height : 0;
+  const mapRect = map?.getContainer().getBoundingClientRect();
+  let covered = 0;
+
+  if (sheet && mapRect) {
+    const sheetRect = sheet.getBoundingClientRect();
+    covered = Math.max(
+      0,
+      Math.min(mapRect.bottom, sheetRect.bottom) - Math.max(mapRect.top, sheetRect.top)
+    );
+  }
 
   return {
     paddingTopLeft: [48, 96],
-    paddingBottomRight: [48, Math.round(sheetHeight + 24)],
+    paddingBottomRight: [48, Math.round(covered + 24)],
   };
+}
+
+/** Recalcule les marges après un changement de cran et recadre si une zone est connue. */
+export function refreshMapInsets() {
+  if (!map) return;
+  map.invalidateSize({ animate: false, pan: false });
+  if (lastBounds) fitCurrentBounds();
 }
 
 /** Initialise la carte avec le fond configuré par PHP (CARTO avec clé, sinon OSM). */
@@ -124,11 +140,18 @@ export function setUserLocation(position) {
   }
 }
 
-/** Recentrage sur la position courante ; renvoie false si elle n'est pas connue. */
+/** Recentrage sur la position courante, décalée au centre de la carte réellement visible. */
 export function centerOnUser() {
   if (!map || !userMarker) return false;
+  const zoom = 14;
+  const insets = mapInsets();
+  const projected = map.project(userMarker.getLatLng(), zoom);
+  const shiftX = (insets.paddingBottomRight[0] - insets.paddingTopLeft[0]) / 2;
+  const shiftY = (insets.paddingBottomRight[1] - insets.paddingTopLeft[1]) / 2;
+  const center = map.unproject(L.point(projected.x + shiftX, projected.y + shiftY), zoom);
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  map.setView(userMarker.getLatLng(), 14, {
+
+  map.setView(center, zoom, {
     animate: smooth,
     duration: smooth ? 0.6 : 0,
   });
@@ -212,7 +235,7 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.sheetExpanded}:${insets.paddingBottomRight[1]}`;
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${insets.paddingBottomRight[1]}`;
   if (lastBounds && fitKey !== lastFitKey) {
     lastFitKey = fitKey;
     map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: true });

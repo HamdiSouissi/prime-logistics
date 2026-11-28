@@ -14,20 +14,37 @@
   pointer-events: auto;
 }
 
+/* Écrans 1 et 3 — panneaux à trois crans : hauteur fixe, seul le translateY bouge. */
+.home-sheet,
+.tour-sheet {
+  height: 90vh;
+  height: 90dvh;
+  max-height: 90vh;
+  max-height: 90dvh;
+  transform: translateY(var(--sheet-offset, 40vh));
+  transform: translateY(var(--sheet-offset-dvh, var(--sheet-offset, 40vh)));
+}
+
+.home-sheet .sheet-scroll,
+.tour-sheet .sheet-scroll {
+  max-height: calc(100% - var(--sheet-rest-offset, 40vh) - 116px);
+  max-height: calc(100% - var(--sheet-rest-offset-dvh, var(--sheet-rest-offset, 40vh)) - 116px);
+}
+
+/* Le pied reste ancré au bas de la zone visible, quel que soit le cran. */
+.home-sheet .sheet-footer,
+.tour-sheet .sheet-footer {
+  position: absolute;
+  left: var(--space-5);
+  right: var(--space-5);
+  bottom: var(--safe-bottom);
+  z-index: 2;
+  background: var(--color-surface);
+  transform: translateY(calc(-1 * var(--sheet-offset, 40vh)));
+  transform: translateY(calc(-1 * var(--sheet-offset-dvh, var(--sheet-offset, 40vh))));
+}
+
 /* Écran 1 — Accueil */
-.home-sheet {
-  max-height: min(58vh, 560px);
-  max-height: min(58dvh, 560px);
-}
-
-.home-sheet.sheet--expanded {
-  max-height: calc(100vh - var(--safe-top) - 88px);
-  max-height: calc(100dvh - var(--safe-top) - 88px);
-}
-
-.home-sheet.sheet--collapsed .sheet-scroll {
-  max-height: 132px;
-}
 
 .home-sheet__intro {
   margin: 0 0 var(--space-1);
@@ -198,11 +215,6 @@
 }
 
 /* Écran 3 — Tournée */
-.tour-sheet {
-  max-height: min(72vh, 660px);
-  max-height: min(72dvh, 660px);
-}
-
 .tour-sheet__head {
   display: flex;
   align-items: center;

@@ -1,5 +1,5 @@
 import { clear, el, icon } from '../ui/dom.js';
-import { sheetHandle, attachSheetDrag } from '../ui/sheet.js';
+import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
 import {
@@ -39,7 +39,6 @@ async function planTour() {
       error: null,
       tour: toTourModel(result, state.stops),
       screen: SCREENS.TOUR,
-      sheetExpanded: false,
       highlightedStopId: null,
       fitToken: state.fitToken + 1,
     });
@@ -176,11 +175,8 @@ export function renderHome(root, state) {
   currentState = state;
   clear(root);
 
-  const toggleSheet = (force) => {
-    setState({ sheetExpanded: typeof force === 'boolean' ? force : !state.sheetExpanded });
-  };
-
   const content = el('div', { className: 'sheet-scroll' });
+  let addButton = null;
 
   const installBanner = buildInstallBanner();
   if (installBanner) content.append(installBanner);
@@ -190,7 +186,7 @@ export function renderHome(root, state) {
   } else {
     content.append(depotBlock(state));
 
-    const addButton = el('button', {
+    addButton = el('button', {
       type: 'button',
       className: 'btn btn--secondary',
       on: {
@@ -201,10 +197,6 @@ export function renderHome(root, state) {
       },
     }, [icon('plus', 16), document.createTextNode('Ajouter')]);
 
-    content.append(el('div', { className: 'section-title' }, [
-      el('h2', { text: `Livraisons · ${state.stops.length}` }),
-      addButton,
-    ]));
     content.append(stopList(state));
 
     content.append(el('button', {
@@ -275,11 +267,19 @@ export function renderHome(root, state) {
         ? 'Reconnectez-vous pour planifier.'
         : 'Le calcul utilise les routes sans trafic en temps réel.';
 
+  const header = el('div', { className: 'sheet-drag-header' }, [
+    sheetHandle(),
+    el('div', { className: 'sheet-title' }, [
+      el('h2', { text: state.depot ? `Livraisons · ${state.stops.length}` : 'Dépôt' }),
+      addButton,
+    ]),
+  ]);
+
   const sheet = el('section', {
-    className: `sheet home-sheet ${state.sheetExpanded ? 'sheet--expanded' : 'sheet--collapsed'}`,
+    className: 'sheet home-sheet',
     attrs: { 'aria-label': 'Détails de la tournée' },
   }, [
-    sheetHandle(state.sheetExpanded, toggleSheet),
+    header,
     content,
     el('div', { className: 'sheet-footer' }, [
       planButton,
@@ -287,6 +287,6 @@ export function renderHome(root, state) {
     ]),
   ]);
 
-  attachSheetDrag(sheet, toggleSheet);
+  initSheet(sheet, { header, scroller: content });
   root.append(sheet);
 }

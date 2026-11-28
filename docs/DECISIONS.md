@@ -230,3 +230,21 @@ Statut : accepté (2026-11-28)
 **Décision.** `geo.js` demande la permission après le chargeur, uniquement en HTTPS, avec `enableHighAccuracy`, `timeout: 10s` et `maximumAge: 60s`. La position reste en mémoire ; seuls `denied` et `noticeShown` sont persistés dans une clé dédiée. `watchPosition` s'arrête sur `visibilitychange → hidden` et reprend au retour ; un refus est mémorisé. Le marqueur bleu cerclé de blanc vit sur un calque Leaflet séparé. Le geste explicite « Utiliser ma position » appelle `reverse-geocode`, action protégée et limitée à 20 requêtes/min/IP, avec le cache et le verrou global de Nominatim. Sans dépôt, la position sert de `viewbox` à la recherche. `Permissions-Policy` passe à `geolocation=(self)` ; le service worker passe en `prime-v5`.
 
 **Conséquences.** 129 assertions PHP vertes (60 PWA), 0 erreur de lint et 0 erreur console, Lighthouse 100/100/100, permission refusée sans nouvelle demande au relancement, aucune coordonnée dans `localStorage`, API 200/400/403 selon les cas.
+
+## ADR-014 : Panneau bas à trois crans par translation (recette n°2, point 3)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** Le client veut trois positions aimantées (25 / 50 / 90 %), un glissement au doigt depuis la poignée et l'en-tête, un bouton principal toujours visible, une liste qui défile sans conflit, un recadrage de carte sur la zone dégagée et le même comportement sur l'écran Tournée. Le panneau existant n'avait qu'un booléen `sheetExpanded` et changeait de `max-height`.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Animer `height` entre les crans | Lecture simple du DOM | Reflow à chaque frame, saccades et footer qui saute |
+| Hauteur fixe 90 % + `translateY` | Geste fluide, une seule propriété animée | Pied à compenser par une transform inverse |
+| Bibliothèque de bottom sheet | Gestes et inertie prêts | Dépendance lourde, styles hors design system, budget V0 dépassé |
+
+**Décision.** `ui/sheet.js` maintient le panneau à 90 % de la hauteur et déplace uniquement `translateY` via `--sheet-offset` (avec `--sheet-offset-dvh` et repli `vh`). Les crans sont 65 / 40 / 0 ; l'état reste local au module pour ne pas déclencher `render()` pendant le geste. Pointer Events gèrent seuil 6 px, capture après le seuil, vitesse sur 120 ms, aimantation au plus proche et ressort ; la poignée est un bouton avec `aria-label` et `aria-expanded`, les flèches haut/bas changent de cran et `prefers-reduced-motion` supprime la transition. Le pied est `position: absolute` avec une translation inverse de celle du panneau. La liste ne cède le geste au panneau que si elle est déjà en haut et qu'on tire vers le bas. `mapInsets()` mesure l'intersection réelle carte/panneau et `refreshMapInsets()` recadre après chaque cran. Le service worker passe en `prime-v6`.
+
+**Conséquences.** 139 assertions PHP vertes (70 PWA), 0 erreur de lint et 0 erreur console, Lighthouse 100/100/100. À 430 × 932, crans mesurés à 25 / 50 / 90 %, bouton visible dans les trois, bande de carte de 93 px en haut au cran agrandi, page immobile, geste lent et rapide vérifiés, clavier puis retour au cran précédent, mouvement réduit immédiat, retour accueil à 50 %.

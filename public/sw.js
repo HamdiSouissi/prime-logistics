@@ -1,9 +1,9 @@
-/* Service worker prime-v5 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v6 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
    La géolocalisation n'est jamais mise en cache ni interceptée : elle reste locale au téléphone. */
 'use strict';
 
-const VERSION = 'prime-v5';
+const VERSION = 'prime-v6';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;

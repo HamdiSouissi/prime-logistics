@@ -36,7 +36,6 @@ function initialState() {
     parsedRows: [],
     parseSource: null,
     highlightedStopId: null,
-    sheetExpanded: false,
     loading: null,
     error: null,
     offline: false,

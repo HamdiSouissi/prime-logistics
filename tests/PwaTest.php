@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v5', str_contains($sw, "const VERSION = 'prime-v5'"));
+$check('version prime-v6', str_contains($sw, "const VERSION = 'prime-v6'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -261,8 +261,8 @@ $check(
     'toutes les hauteurs de panneaux ont un repli 100vh',
     str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
         && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'max-height: min(58vh, 560px)')
-        && str_contains($dynamicHeights, 'max-height: min(58dvh, 560px)')
+        && str_contains($dynamicHeights, 'height: 90vh')
+        && str_contains($dynamicHeights, 'height: 90dvh')
         && str_contains($dynamicHeights, 'height: calc(100vh - var(--safe-top) - 56px)')
         && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
         && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
@@ -284,7 +284,83 @@ $check(
         && str_contains($appJs, 'initKeyboardViewport()')
 );
 
-// 2 quinquies. Géolocalisation locale, géocodage inverse et service worker actualisé.
+// 2 sexies. Panneau bas à trois crans, glissement au doigt et carte recadrée.
+$sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
+$tourJs = (string) file_get_contents($root . '/public/assets/js/screens/tour.js');
+$stateJs = (string) file_get_contents($root . '/public/assets/js/state.js');
+$check(
+    'panneau à trois crans 25 / 50 / 90 avec repli vh',
+    str_contains($sheetJs, "POSITIONS = ['reduced', 'medium', 'expanded']")
+        && str_contains($sheetJs, 'reduced: 0.65, medium: 0.4, expanded: 0')
+        && str_contains($screensCss, 'height: 90vh')
+        && str_contains($screensCss, 'height: 90dvh')
+        && str_contains($screensCss, 'var(--sheet-offset-dvh, var(--sheet-offset, 40vh))')
+);
+$check(
+    'glissement au doigt sans changement de hauteur',
+    str_contains($sheetJs, "addEventListener('pointerdown'")
+        && str_contains($sheetJs, "addEventListener('pointermove'")
+        && str_contains($sheetJs, 'setPointerCapture(event.pointerId)')
+        && str_contains($sheetJs, 'setOffset(entry.sheet, `${offset}px`, `${offset}px`)')
+        && !str_contains($sheetJs, 'style.height')
+        && str_contains($screensCss, 'transform: translateY(var(--sheet-offset')
+);
+$check(
+    'aimantation au plus proche et geste rapide',
+    str_contains($sheetJs, 'FLICK_SPEED')
+        && str_contains($sheetJs, 'velocityOf(drag.samples)')
+        && str_contains($sheetJs, 'dragTarget(entry, drag, delta)')
+);
+$check(
+    'liste en haut seulement : le panneau descend, sinon la liste défile',
+    str_contains($sheetJs, 'drag.startScrollTop > 0')
+        && str_contains($sheetJs, 'rawDelta < 0')
+        && str_contains($componentsCss, 'overscroll-behavior: contain')
+);
+$check(
+    'bouton principal ancré au bas visible dans tous les crans',
+    str_contains($screensCss, '.home-sheet .sheet-footer')
+        && str_contains($screensCss, 'position: absolute')
+        && str_contains($screensCss, 'translateY(calc(-1 * var(--sheet-offset')
+        && str_contains($homeJs, 'sheet-footer')
+        && str_contains($tourJs, 'sheet-footer')
+);
+$check(
+    'poignée bouton accessible avec flèches et état expanded',
+    str_contains($sheetJs, "'aria-label': 'Agrandir ou réduire le panneau'")
+        && str_contains($sheetJs, "'aria-expanded': 'false'")
+        && str_contains($sheetJs, "event.key === 'ArrowUp'")
+        && str_contains($sheetJs, "event.key === 'ArrowDown'")
+        && str_contains($sheetJs, "String(position === 'expanded')")
+);
+$check(
+    'clavier agrandit puis restaure le cran précédent',
+    str_contains($sheetJs, 'baselineViewport')
+        && str_contains($sheetJs, 'keyboardOpen')
+        && str_contains($sheetJs, "applyPosition(entry, 'expanded'")
+        && str_contains($sheetJs, 'entry.previous')
+);
+$check(
+    'mouvement réduit sans ressort',
+    str_contains($sheetJs, "matchMedia('(prefers-reduced-motion: reduce)')")
+        && preg_match('/\.home-sheet,\s*\.tour-sheet \{\s*transition: none !important;/', $phaseCss) === 1
+        && !str_contains($phaseCss, 'sheet-spring')
+);
+$check(
+    'carte cadrée sur la zone visible au-dessus du panneau',
+    str_contains($mapJs, 'Math.min(mapRect.bottom, sheetRect.bottom)')
+        && str_contains($mapJs, 'shiftY')
+        && str_contains($mapJs, 'export function refreshMapInsets')
+        && str_contains($appJs, 'onSheetPositionChange(() => refreshMapInsets())')
+);
+$check(
+    'même panneau sur accueil et tournée, sans ancien état booléen',
+    str_contains($homeJs, 'initSheet(sheet, { header, scroller: content })')
+        && str_contains($tourJs, 'initSheet(sheet, { header, scroller: content })')
+        && !str_contains($homeJs . $tourJs . $stateJs . $mapJs, 'sheetExpanded')
+);
+
+// 2 septies. Géolocalisation locale, géocodage inverse et service worker actualisé.
 $geoJs = (string) file_get_contents($root . '/public/assets/js/geo.js');
 $loaderJs = (string) file_get_contents($root . '/public/assets/js/loader.js');
 $storageJs = (string) file_get_contents($root . '/public/assets/js/storage.js');
@@ -294,8 +370,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v5 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v5'")
+    'service worker prime-v6 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v6'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
 );
