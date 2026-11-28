@@ -527,3 +527,17 @@
 **Tests :** 91 assertions PHP vertes, 40 assertions tactiles CDP vertes (vrais `Input.dispatchTouchEvent`, CPU x4, 360/393/430 px, 60 % au lancement, appui poignée, glissement 20 % et retour 60 %, bouton applicatif cliquable après chaque geste, mise à jour v4 → v16, `dvh` simulé absent, aucune erreur JavaScript). `node --check` et `git diff --check` verts. Preuves dans `docs/preuves/recette4/`.
 
 **Reste à faire :** committer et pousser sur `recette-v0`, puis s'arrêter pour validation physique par le client.
+
+## Recette n°5 — six points signalés sur iPhone (2026-11-28, branche `recette-v0`)
+
+**Objectif :** diagnostiquer puis corriger six points remontés sur iPhone 14 Pro / iOS 27.2.1, avec un commit par point, des preuves WebKit et un compte rendu ; s'arrêter ensuite sans fusion ni tag.
+
+**Diagnostic :** le panneau réduit était bloqué par trois causes cumulées — pied absolu `z-index: 2` recouvrant la bande visible de 170 px, toast interactif masquant le titre, et `pointerup` WebKit sur texte en `touch-action: none` ne synthétisant pas toujours de `click`. Le tracé ne changeait que les marqueurs car `pointsOf()` ignorait `legs[].geometry` (tableau plat au lieu de GeoJSON), `drawSegments()` recevait des arrêts sans statut et `clearLayers()` recréait les `<path>` à chaque rendu, annulant la transition. Les boutons rouges affichaient `#C2312B` sur `#C2312B` (1,00:1) à cause de `.btn--danger:not(:disabled)` en spécificité 0,2,0 écrasant le blanc. Les défilements venaient de `scrollIntoView()` non bornés et de `100dvh`, et les adresses n'étaient ni plafonnées ni en grille.
+
+**Réalisé :** point 3 (`cc12d28`) tracé par tronçon vert / bleu / orange avec fondu 300 ms et six captures d'une tournée de 4 points ; point 1 (`141a27b`) panneau réduit réprojetable par appui ou glissement, 10 cycles de chaque ; point 2 (`271d157`, complété par `10bf996`) boutons rouges blancs, inventaire WCAG de 50 états et bouton « Supprimer » de confirmation rouge ; point 4 (`d445cc7`) page fixe, seul le scroller défile avec dégradé, contenu masqué en 20 %, vérifié à 360 / 393 / 430 px avec 3 et 15 adresses ; point 5 (`092ac23`) adresses en deux lignes plus ellipse, grille et actions pleine largeur ; point 6 (`798b120`) service worker aligné sur `prime-v17` / `v17`, y compris le repli `app.js` et la sonde CDP.
+
+**Tests :** 94 assertions PHP, 7 tests unitaires Node, 25 + 44 + 50 + 108 + 18 assertions WebKit, 40 assertions tactiles CDP, soit 386 assertions, 0 échec. `node --check` sur tous les `.js`/`.mjs` et `git diff --check` verts. Détail, causes exactes, tableau des contrastes et liste des preuves dans `docs/TESTS.md` ; captures et JSON dans `docs/preuves/recette5/`.
+
+**Fichiers créés :** `public/assets/js/route-style.js`, `tests/route-style.test.mjs`, `tests/route-map.test.mjs`, `tests/webkit-sheet.test.mjs`, `tests/button-contrast.test.mjs`, `tests/layout-responsive.test.mjs`, `tests/address-layout.test.mjs` et les preuves associées.
+
+**Reste à faire :** pousser `recette-v0`, puis s'arrêter. Aucune fusion vers `master`, aucun nouveau tag ; la validation physique sur le téléphone du client reste seule décision finale.

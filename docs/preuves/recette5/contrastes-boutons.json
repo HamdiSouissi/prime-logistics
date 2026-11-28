@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-28T12:20:31.852Z",
+  "date": "2026-11-28T12:21:25.480Z",
   "navigateur": "WebKit 27.2, 393x852",
   "seuil": 4.5,
   "assertions": 50,
@@ -129,8 +129,8 @@
       "bouton": "btn--danger",
       "état": "survol",
       "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(177, 43, 38)",
-      "ratio": 6.48,
+      "fond": "rgb(186, 46, 41)",
+      "ratio": 5.98,
       "conforme": true
     },
     {
