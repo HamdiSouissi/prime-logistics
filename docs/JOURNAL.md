@@ -287,3 +287,17 @@
 **Commit :** cf. historique de `recette-v0` (cadrage documentaire, aucun push).
 
 **Reste à faire :** Phase 9 validée à implémenter, puis Phase 10 et Phase 11.
+
+## Phase 9 — Autocomplétion Photon (2026-11-28, branche `recette-v0`)
+
+**Objectif :** accélérer la saisie d'une adresse sans violer la politique Nominatim ni exposer Photon au navigateur.
+
+**Réalisé :** quatre décisions validées et consignées (GPS au Démarrer, import IndexedDB sans suppression, échec avec note, navigation Waze si choisi sinon OS). Nouveau `PhotonClient` avec cache fichier 24 h, clé normalisée + zone, verrou `photon` distinct et limite serveur à 5 résultats. Nouvelle action `autocomplete` protégée par `OriginGuard` et `RateLimiter` (30/min/IP), biais `lat`/`lon` du dépôt, User-Agent identifié et erreurs 400/503 explicites. Côté client, module `autocomplete.js` : 3 caractères, debounce 300 ms, `AbortController`, `listbox` avec flèches/Entrée/Échap, états « Recherche… », « Aucun résultat », « Service indisponible — saisie libre possible ». La sélection injecte directement les coordonnées dans la confirmation ; la saisie libre garde Nominatim. `api.js` accepte désormais un signal d'annulation. Service worker bumpé en `prime-v7`, avec le nouveau module précaché et toujours aucun `/api` en cache.
+
+**Fichiers créés ou modifiés :** `src/Services/PhotonClient.php`, `public/api/index.php`, `config/config.example.php`, `config/config.php` (local, non commité), `public/assets/js/autocomplete.js`, `public/assets/js/api.js`, `public/assets/js/screens/add.js`, `public/assets/css/components.css`, `public/sw.js`, `tests/AutocompleteTest.php`, `tests/PwaTest.php`, `docs/CAHIER_DES_CHARGES.md`, `docs/DECISIONS.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`, `docs/PLAN.md`.
+
+**Tests :** `php tests/AutocompleteTest.php` : 15 assertions vertes (URL, biais, langue, limite, cache, zone, réponses vides et erreurs). `php tests/PwaTest.php` : 71 assertions vertes. Suite complète : 19 TSP, 18 IA, 32 reconnaissance, 15 autocomplétion, 71 PWA, 0 échec. `php -l` et `node --check` sans erreur. Appel réel au serveur de développement : 5 suggestions avec libellé court, code postal/ville et coordonnées, 200 OK. Détail dans `docs/TESTS.md`.
+
+**Problèmes rencontrés et solutions :** le premier essai `curl` avec corps échappé dans PowerShell envoyait un JSON invalide (400) ; le corps est passé par un fichier temporaire, sans modifier le code. Le test de normalisation attendait `+` alors que `http_build_query` en RFC 3986 encode les espaces en `%20` ; assertion corrigée.
+
+**Reste à faire :** Phase 10.0 (modèle `Tour` et persistance), puis écran terrain, actions et clôture.

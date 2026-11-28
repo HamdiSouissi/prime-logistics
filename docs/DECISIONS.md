@@ -248,3 +248,51 @@ Statut : accepté (2026-11-28)
 **Décision.** `ui/sheet.js` maintient le panneau à 90 % de la hauteur et déplace uniquement `translateY` via `--sheet-offset` (avec `--sheet-offset-dvh` et repli `vh`). Les crans sont 65 / 40 / 0 ; l'état reste local au module pour ne pas déclencher `render()` pendant le geste. Pointer Events gèrent seuil 6 px, capture après le seuil, vitesse sur 120 ms, aimantation au plus proche et ressort ; la poignée est un bouton avec `aria-label` et `aria-expanded`, les flèches haut/bas changent de cran et `prefers-reduced-motion` supprime la transition. Le pied est `position: absolute` avec une translation inverse de celle du panneau. La liste ne cède le geste au panneau que si elle est déjà en haut et qu'on tire vers le bas. `mapInsets()` mesure l'intersection réelle carte/panneau et `refreshMapInsets()` recadre après chaque cran. Le service worker passe en `prime-v6`.
 
 **Conséquences.** 139 assertions PHP vertes (70 PWA), 0 erreur de lint et 0 erreur console, Lighthouse 100/100/100. À 430 × 932, crans mesurés à 25 / 50 / 90 %, bouton visible dans les trois, bande de carte de 93 px en haut au cran agrandi, page immobile, geste lent et rapide vérifiés, clavier puis retour au cran précédent, mouvement réduit immédiat, retour accueil à 50 %.
+
+## ADR-015 : Autocomplétion Photon derrière le proxy PHP (Phase 9)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** La saisie d'adresse est lente. Nominatim interdit l'autocomplétion côté client ; la CSP `connect-src 'self'` interdit de toute façon un appel direct du navigateur vers un tiers. Le client a retenu Photon pendant la frappe et Nominatim pour le géocodage final.
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Appel navigateur → Photon | Zéro code serveur | CSP, User-Agent absent, quotas impossibles à maîtriser |
+| Proxy PHP vers Photon avec cache et throttle | UA identifié, quota, cache, erreurs contrôlées | Une action API et un client de plus |
+| Geoapify Autocomplete | Qualité et SLA | Clé à gérer, dépendance payante au-delà du quota gratuit |
+
+**Décision.** Nouveau `PhotonClient` et nouvelle action `autocomplete` protégée par `OriginGuard` et `RateLimiter`. Requête minimale `q`, `lat`, `lon`, `limit`, `lang=fr` ; clé de cache sur texte normalisé + zone + limite, TTL court, verrou `photon` distinct de `nominatim`. Le front démarre à 3 caractères, applique un debounce de 300 ms et annule la requête précédente avec `AbortController`. Le choix d'une suggestion fournit directement les coordonnées ; aucun second géocodage. La saisie libre conserve Nominatim et sa confirmation sur carte.
+
+**Conséquences.** Pas de clé supplémentaire, pas de cache côté service worker, respect de la politique Nominatim. Le client doit gérer trois états explicites et le clavier `listbox`. Le quota par IP est fixé dans `rate_limit.autocomplete`.
+
+## ADR-016 : Tournée exécutable avec reprise et durées issues des horodatages (Phase 10)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** Ouvrir Waze ou Plans peut suspendre ou fermer la PWA sur iOS. Un compteur `setInterval` perd le temps réel et ne survit pas à la reprise. Le client veut « Y aller », « Arrivé », « Terminé », « Échec / Absent », une annulation et un récapitulatif réel vs estimé.
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| État en mémoire, sauvegarde à la clôture | Simple | Perte totale si iOS ferme l'application |
+| Compteur temps réel + sauvegarde périodique | Progression visible continue | Durées fausses après suspension, écriture excessive |
+| Sauvegarde à chaque action, durées recalculées | Reprise exacte, historique fiable | Plus d'écritures, modèle à versionner |
+
+**Décision.** Le format `Tour` est posé avant l'interface. Chaque transition (`pending` → `en_route` → `arrived` → `done` ou `failed`) est horodatée en ISO et sauvegardée immédiatement ; `serviceS` et les totaux sont calculés à partir des horodatages. « Y aller » sauvegarde avant d'ouvrir un lien par coordonnées ; le fournisseur est mémorisé (Waze si choisi, sinon Plans sur iPhone et Google Maps sur Android). La permission GPS est demandée au premier « Démarrer », validé comme changement de la recette n°2, avec échec non bloquant. Wake Lock est demandé quand supporté. « Échec / Absent » avec note courte et annulation 5 s font partie du MVP.
+
+**Conséquences.** Reprise exacte après rechargement ou suspension. Aucun suivi GPS continu : seules les captures aux clics sont conservées. La clôture calcule conduite = total − temps sur place et compare avec la durée OSRM.
+
+## ADR-017 : Historique en IndexedDB et sauvegarde JSON (Phase 11)
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** `localStorage` plafonne vers 5 Mo et bloque l'interface ; il contient déjà la saisie en cours et la dernière tournée. L'historique doit survivre au temps sans serveur et être exportable lors d'un changement de téléphone.
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| `localStorage` pour l'historique | Aucun nouveau module | Quota, blocage, pas de requêtes indexées |
+| IndexedDB natif | Quota élevé, transactions, recherche par date | API asynchrone plus verbeuse |
+| Cache API du service worker | Déjà présent | Stockage de réponse HTTP, pas de modèle métier, nettoyage imprévisible |
+
+**Décision.** Un module maison `history-store.js` isole IndexedDB ; `navigator.storage.persist()` est demandé sans être bloquant. Les réglages et la saisie en cours restent dans `localStorage`. La dernière tournée existante est importée une seule fois, sans suppression de la clé source, avec un marqueur d'import. Export/import JSON dans les réglages constitue la seule sauvegarde hors téléphone. Le calendrier natif affiche les mois en français avec semaine commençant le lundi.
+
+**Conséquences.** Aucune dépendance ni serveur. Migration non destructive, mais deux emplacements temporaires coexistent pour la dernière tournée. L'import JSON doit être validé avant écriture pour ne pas corrompre l'historique.

@@ -434,3 +434,26 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Bugs corrigés pendant la recette :** la capture de pointeur posée dès `pointerdown` sur l'en-tête empêchait l'activation `click` de la poignée ; elle est désormais posée seulement après le seuil de déplacement (6 px). Les transitions CSS paraissaient décalées d'un cran dans un onglet de fond ; vérification refaite sur onglet visible avec attente des frames.
 
 **Bugs ouverts :** 0.
+
+## Phase 9 — Autocomplétion Photon (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| `PhotonClient` sans réseau | Unitaire | OK | 15 assertions : URL `/api/?`, `lang=fr`, `limit=5`, biais `lat`/`lon`, User-Agent, libellé court + `69002 Lyon`, coordonnées |
+| Normalisation de la requête | Unitaire | OK | Espaces réduits, encodage RFC 3986 en `%20` |
+| Cache et zone | Unitaire | OK | Deuxième recherche servie sans appel ; zone différente invalide la clé ; réponse vide mise en cache |
+| Erreurs distantes | Unitaire | OK | Statut 503 et JSON malformé → `RuntimeException` → 503 côté API |
+| Configuration absente | Unitaire | OK | Valeurs par défaut, base Photon publique |
+| Action `autocomplete` protégée | Unitaire | OK | `OriginGuard`, `RateLimiter` 30/min/IP, validation 3–200 caractères, réponses 400/503 |
+| Appel HTTP réel local | Intégration | OK | 200, 5 suggestions pour « 12 rue de la republique lyon » avec coordonnées directes, `cached: false` |
+| Front sans redessin | Unitaire | OK | `updateQuietly` pendant la frappe, `setState` seulement à la sélection |
+| Clavier et accessibilité | Unitaire | OK | `combobox`, `listbox`, `aria-activedescendant`, flèches/Entrée/Échap, `role="status"` |
+| Debounce et annulation | Unitaire | OK | 300 ms, 3 caractères minimum, `AbortController` propagé à `apiRequest` |
+| Service worker | Unitaire | OK | `prime-v7`, module `autocomplete.js` précaché, aucun `/api` en cache |
+| Suites et syntaxe | Qualité | OK | 155 assertions PHP au total (19 TSP, 18 IA, 32 reconnaissance, 15 autocomplétion, 71 PWA), `php -l` et `node --check` sans erreur |
+
+**Bugs corrigés pendant la phase :** corps `curl` échappé dans PowerShell produisant un JSON invalide (essai local uniquement) ; assertion de test attendant `+` au lieu de `%20` pour les espaces encodés en RFC 3986.
+
+**Non couvert en Phase 9 :** recette sur iPhone/Android et Lighthouse après la modification du service worker ; à faire lors de la recette globale V1, comme pour les phases 10 et 11.
+
+**Bugs ouverts :** 0.

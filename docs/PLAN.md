@@ -23,7 +23,7 @@ Chaque phase se termine par un compte rendu et une attente de feu vert.
 
 Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Phase 11 = Historique et calendrier. Le cahier des charges détaillé est dans `docs/CAHIER_DES_CHARGES.md`, section « Extension V1 ».
 
-- [ ] **Phase 9 — Autocomplétion Photon** : action `autocomplete` derrière le proxy PHP, User-Agent identifié, cache fichier normalisé + zone, throttle, `OriginGuard`, limite 5 résultats, biais `lat`/`lon` du dépôt. Côté JS : 3 caractères, debounce 300 ms, `AbortController`, `listbox` flèches/Entrée/Échap, états recherche / aucun résultat / indisponible. Choix d'une suggestion sans second géocodage ; saisie libre conservée avec Nominatim final.
+- [x] **Phase 9 — Autocomplétion Photon** (2026-11-28) : action `autocomplete` derrière le proxy PHP, User-Agent identifié, cache fichier normalisé + zone, throttle, `OriginGuard`, limite 5 résultats, biais `lat`/`lon` du dépôt. Côté JS : 3 caractères, debounce 300 ms, `AbortController`, `listbox` flèches/Entrée/Échap, états recherche / aucun résultat / indisponible. Choix d'une suggestion sans second géocodage ; saisie libre conservée avec Nominatim final.
   - Fichiers : `src/Services/PhotonClient.php`, `public/api/index.php`, `src/Security/*`, `public/assets/js/autocomplete.js`, `public/assets/js/screens/add.js`, `public/assets/css/*`, `tests/AutocompleteTest.php`, `public/sw.js`.
   - Test : cache et throttle sans réseau, 400/403/429, annulation de requête, accessibilité clavier, états vides et erreur, 0 erreur console.
   - Validation : 5 suggestions max, bon libellé + code postal/ville, biais dépôt, pas de géocodage après choix.

@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v6', str_contains($sw, "const VERSION = 'prime-v6'"));
+$check('version prime-v7', str_contains($sw, "const VERSION = 'prime-v7'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -240,6 +240,20 @@ $check(
         && str_contains($mapJs, 'prefers-reduced-motion: reduce')
 );
 
+// 2 quinquies. Autocomplétion : debounce, annulation et liste imbriquée dans le champ.
+$autocompleteJs = (string) file_get_contents($root . '/public/assets/js/autocomplete.js');
+$check(
+    'autocomplétion sans redessin ni géocodage à la frappe',
+    str_contains($addJs, 'createAutocomplete(')
+        && str_contains($addJs, 'getGeocodeBias')
+        && str_contains($autocompleteJs, 'const DEBOUNCE_MS = 300')
+        && str_contains($autocompleteJs, 'const MIN_LENGTH = 3')
+        && str_contains($autocompleteJs, 'new AbortController()')
+        && str_contains($autocompleteJs, "role: 'listbox'")
+        && str_contains($autocompleteJs, 'aria-activedescendant')
+        && str_contains($componentsCss, '.autocomplete__option.is-active')
+);
+
 // 2 quarter. Hauteur dynamique, clavier mobile et aucun défilement de la page.
 $baseCss = (string) file_get_contents($root . '/public/assets/css/base.css');
 $screensCss = (string) file_get_contents($root . '/public/assets/css/screens.css');
@@ -370,9 +384,10 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v6 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v6'")
+    'service worker prime-v7 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v7'")
         && str_contains($sw, "'/assets/js/geo.js'")
+        && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
 );
 $check(

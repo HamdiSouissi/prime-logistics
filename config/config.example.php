@@ -45,6 +45,16 @@ return [
         'global_min_interval_s' => 1.0,
         'timeout'    => 10,
     ],
+    'photon' => [
+        // Service gratuit de suggestion pendant la frappe : jamais de géocodage final ici.
+        'base_url'   => 'https://photon.komoot.io',
+        'user_agent' => 'PrimeLogistics/0.1 (contact@exemple.com)',
+        'language'   => 'fr',
+        'limit'      => 5,                     // maximum imposé aussi côté serveur
+        'cache_ttl'  => 86400,                 // 24 h : requêtes partielles, cache volontairement court
+        'global_min_interval_s' => 0.2,        // verrou distinct de Nominatim et OSRM
+        'timeout'    => 10,
+    ],
     'osrm' => [
         'base_url' => 'https://router.project-osrm.org',
         'profile'  => 'driving',
@@ -80,6 +90,7 @@ return [
     'rate_limit' => [
         'geocode'         => 30,               // requêtes par minute et par IP
         'reverse-geocode' => 20,               // géocodage inverse depuis le dépôt
+        'autocomplete'    => 30,               // suggestions pendant la frappe
         'optimize'        => 10,
         'ai'              => 10,
     ],

@@ -1,12 +1,14 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { statusIcon, showToast } from '../ui/toast.js';
 import { apiRequest } from '../api.js';
+import { createAutocomplete } from '../autocomplete.js';
 import { sanitizePastedText } from '../ai-sanitize.js';
 import { SCREENS, setState, updateQuietly } from '../state.js';
 import { canUsePosition, getGeocodeBias, requestCurrentPosition } from '../geo.js';
 import { wait } from '../ui/motion.js';
 
 let currentState = null;
+let currentAutocomplete = null;
 
 function makeId() {
   return globalThis.crypto?.randomUUID?.()
@@ -296,6 +298,29 @@ function singleTab(state) {
     },
   });
   input.value = state.singleQuery;
+
+  const suggestions = el('div', { className: 'autocomplete' });
+  currentAutocomplete = createAutocomplete(
+    input,
+    suggestions,
+    (suggestion) => {
+      // Coordonnées directes de Photon : aucun second géocodage.
+      setState({
+        singleQuery: input.value,
+        singleStatus: 'found',
+        singleResults: [{
+          label: suggestion.full_label || suggestion.label,
+          lat: suggestion.lat,
+          lng: suggestion.lng,
+          source: 'photon',
+        }],
+        selectedResult: 0,
+        error: null,
+      });
+    },
+    getGeocodeBias
+  );
+
   input.addEventListener('input', (event) => {
     // Aucun redessin ici : le champ doit conserver le focus pendant la saisie.
     updateQuietly({
@@ -312,11 +337,13 @@ function singleTab(state) {
     input.classList.remove('field--error');
     body?.querySelector('.add-action .btn--secondary')
       ?.classList.toggle('is-ready', event.target.value.trim().length >= 3);
+    currentAutocomplete?.handleInput(event.target.value);
   });
 
   const content = el('div', { className: 'field-group' }, [
     el('label', { className: 'field-label', attrs: { for: 'address-input' }, text: 'Adresse à rechercher' }),
     input,
+    suggestions,
     el('p', { className: 'field-hint', attrs: { id: 'address-hint' }, text: 'Ajoutez le code postal ou la ville pour affiner.' }),
   ]);
 
@@ -487,6 +514,8 @@ function pasteTab(state) {
 /** Construit l'écran d'ajout (mode dépôt ou adresses). */
 export function renderAdd(root, state) {
   currentState = state;
+  currentAutocomplete?.destroy();
+  currentAutocomplete = null;
   clear(root);
 
   const isDepot = state.addMode === 'depot';

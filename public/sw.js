@@ -1,9 +1,9 @@
-/* Service worker prime-v6 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
+/* Service worker prime-v7 : coquille hors ligne, API jamais en cache, tuiles plafonnées.
    Mise à jour proposée à l'utilisateur, sans rechargement forcé.
-   La géolocalisation n'est jamais mise en cache ni interceptée : elle reste locale au téléphone. */
+   La géolocalisation et l'autocomplétion ne sont jamais mises en cache : elles restent en ligne. */
 'use strict';
 
-const VERSION = 'prime-v6';
+const VERSION = 'prime-v7';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -39,6 +39,7 @@ const SHELL_ASSETS = [
   '/assets/icons/favicon-16.png',
   '/assets/vendor/qrcode/qrcode.js',
   '/assets/js/api.js',
+  '/assets/js/autocomplete.js',
   '/assets/js/app.js',
   '/assets/js/ai-sanitize.js',
   '/assets/js/geo.js',

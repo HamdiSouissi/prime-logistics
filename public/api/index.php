@@ -10,6 +10,7 @@ use PrimeLogistics\Security\RateLimiter;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Services\AiServiceFactory;
 use PrimeLogistics\Services\NominatimClient;
+use PrimeLogistics\Services\PhotonClient;
 use PrimeLogistics\Services\OsrmClient;
 use PrimeLogistics\Services\OptimizationService;
 use PrimeLogistics\Services\TspSolver;
@@ -117,6 +118,52 @@ $router->register('reverse-geocode', static function (Request $request): void {
     }
 
     Response::success($place);
+});
+
+// Autocomplétion pendant la frappe : Photon derrière le proxy, jamais Nominatim.
+$router->register('autocomplete', static function (Request $request): void {
+    $payload = $request->json();
+
+    try {
+        $query = Validator::text($payload['query'] ?? null, 'Adresse', 200, 3);
+    } catch (InvalidArgumentException) {
+        Response::error('INVALID_QUERY', 'Saisissez au moins 3 caractères.', 400);
+    }
+
+    $depot = null;
+    if (isset($payload['depot']) && is_array($payload['depot'])) {
+        try {
+            $depot = [
+                'lat' => Validator::latitude($payload['depot']['lat'] ?? null, 'Latitude du dépôt'),
+                'lng' => Validator::longitude($payload['depot']['lng'] ?? null, 'Longitude du dépôt'),
+            ];
+        } catch (InvalidArgumentException) {
+            Response::error('INVALID_DEPOT', 'La position du dépôt est invalide.', 400);
+        }
+    }
+
+    $client = new PhotonClient(
+        new HttpClient(),
+        new FileCache(__DIR__ . '/../../storage/cache/autocomplete'),
+        new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle'),
+        (array) Config::get('photon', [])
+    );
+
+    try {
+        $result = $client->search($query, $depot);
+    } catch (RuntimeException) {
+        Response::error(
+            'AUTOCOMPLETE_UNAVAILABLE',
+            'Les suggestions sont momentanément indisponibles. La saisie libre reste possible.',
+            503
+        );
+    }
+
+    Response::success([
+        'results' => $result['results'],
+        'cached' => $result['cached'],
+        'count' => count($result['results']),
+    ]);
 });
 
 // Optimisation côté serveur : matrice OSRM + tournée ordonnée par le solveur.

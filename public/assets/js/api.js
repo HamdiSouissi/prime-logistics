@@ -2,7 +2,7 @@
 const BASE_URL = 'api/?action=';
 
 /** Appelle une action JSON et normalise les erreurs en messages français. */
-export async function apiRequest(action, payload = {}) {
+export async function apiRequest(action, payload = {}, options = {}) {
   let response;
 
   try {
@@ -13,8 +13,10 @@ export async function apiRequest(action, payload = {}) {
         'X-Requested-With': 'PrimeLogistics',
       },
       body: JSON.stringify(payload),
+      signal: options.signal ?? null,
     });
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
     throw new ApiError('NETWORK_ERROR', 'Vous êtes hors ligne. Vérifiez votre connexion puis réessayez.');
   }
 
