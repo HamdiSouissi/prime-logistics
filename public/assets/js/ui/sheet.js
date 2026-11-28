@@ -64,6 +64,7 @@ function applyPosition(entry, position, animate) {
     ? `transform ${SNAP_DURATION}ms var(--ease-spring)`
     : 'none';
   entry.handle.setAttribute('aria-expanded', String(position === 'full'));
+  entry.sheet.classList.toggle('is-reduced', position === 'reduced');
   if (typeof positionListener === 'function') positionListener(position);
 }
 
@@ -175,7 +176,10 @@ function releaseDrag(entry, node, event, cancelled) {
 function bindDrag(entry, node, fromHeader) {
   node.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (entry.drag) return; // Ignorer le second doigt plutôt que d'écraser le geste en cours.
     entry.suppressClick = false;
+    // Le ressort de l'aimantation précédente ne doit pas ralentir le seuil du nouveau geste.
+    entry.sheet.style.transition = 'none';
     entry.drag = {
       id: event.pointerId,
       startY: event.clientY,
@@ -199,7 +203,7 @@ function bindDrag(entry, node, fromHeader) {
       }
       drag.moved = true;
       entry.sheet.style.transition = 'none';
-      node.setPointerCapture(event.pointerId);
+      try { node.setPointerCapture(event.pointerId); } catch { /* Pointeur synthétique : pas de capture disponible. */ }
     }
 
     entry.offset = clampOffset(drag.startOffset + rawDelta);
@@ -207,7 +211,17 @@ function bindDrag(entry, node, fromHeader) {
     recordSample(drag, event.clientY);
   });
 
-  node.addEventListener('pointerup', (event) => releaseDrag(entry, node, event, false));
+  node.addEventListener('pointerup', (event) => {
+    const moved = entry.drag?.moved === true;
+    releaseDrag(entry, node, event, false);
+    // WebKit ne synthétise pas toujours de click sur un texte d'en-tête avec touch-action:none :
+    // l'appui doit agrandir dès le pointerup, y compris sur la poignée visuelle.
+    if (fromHeader && !moved && !event.target.closest?.('.sheet-handle') && entry.position === 'reduced') {
+      applyPosition(entry, 'full', true);
+      entry.suppressClick = true;
+      window.setTimeout(() => { entry.suppressClick = false; }, 0);
+    }
+  });
   node.addEventListener('pointercancel', (event) => releaseDrag(entry, node, event, true));
   node.addEventListener('lostpointercapture', (event) => {
     // Un toucher capture implicitement sa cible initiale (souvent la poignée) : cette
@@ -265,6 +279,15 @@ export function initSheet(sheet, { header, scroller } = {}) {
     applyPosition(entry, POSITIONS[entry.position === 'full' ? 0 : 1], true);
   });
 
+  // En cran réduit, toute la bande visible (poignée incluse) agrandit au simple appui.
+  entry.header.addEventListener('click', (event) => {
+    // La poignée a son propre basculement : ne pas le annuler en rebondissant ici.
+    if (event.target.closest('.sheet-handle')) return;
+    if (!entry.suppressClick && entry.position === 'reduced') {
+      applyPosition(entry, 'full', true);
+    }
+  });
+
   handle.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowUp') {
       event.preventDefault();
@@ -277,6 +300,9 @@ export function initSheet(sheet, { header, scroller } = {}) {
 
   bindDrag(entry, entry.header, true);
   if (entry.scroller) bindDrag(entry, entry.scroller, false);
+  // Filet de sécurité si un pointerup arrive hors du panneau (WebView iOS).
+  window.addEventListener('pointerup', (event) => releaseDrag(entry, entry.header, event, false));
+  window.addEventListener('pointercancel', (event) => releaseDrag(entry, entry.header, event, true));
 
   sheet.addEventListener('focusin', (event) => {
     if (!(event.target instanceof HTMLElement) || !event.target.matches(EDITABLE)) return;

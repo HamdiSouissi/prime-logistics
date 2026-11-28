@@ -183,9 +183,16 @@
 
 /* Zone de préhension : cible tactile large, barre visuelle fine. */
 .sheet-drag-header {
+  position: relative;
+  /* Le pied ancré ne doit jamais voler le toucher de la bande visible en cran réduit. */
+  z-index: 3;
   flex: none;
   touch-action: none;
   cursor: grab;
+}
+
+.sheet.is-reduced .sheet-drag-header {
+  cursor: pointer;
 }
 
 .sheet-drag-header:active {
@@ -834,9 +841,12 @@
   font-size: var(--text-small);
   box-shadow: var(--shadow-float);
   animation: toast-in var(--duration-base) var(--ease-out);
+  /* Un toast ne doit jamais voler l'appui sur l'en-tête du panneau réduit. */
+  pointer-events: none;
 }
 
 .toast button {
+  pointer-events: auto;
   border: 0;
   background: transparent;
   color: var(--color-accent);

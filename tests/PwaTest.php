@@ -509,6 +509,10 @@ $check(
         && str_contains($sheetJs, "event.key === 'ArrowUp'")
         && str_contains($sheetJs, "event.key === 'ArrowDown'")
         && str_contains($sheetJs, "String(position === 'full')")
+        && str_contains($sheetJs, "classList.toggle('is-reduced', position === 'reduced')")
+        && str_contains($sheetJs, "event.target.closest('.sheet-handle')")
+        && str_contains($screensCss, '.sheet.is-reduced .sheet-footer .btn--primary')
+        && str_contains($componentsCss, 'pointer-events: none;')
 );
 $check(
     'clavier cale le panneau au-dessus puis restaure le cran précédent',

@@ -51,6 +51,28 @@
   transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
 }
 
+/* En cran réduit, seul le bouton principal du pied reste dans la bande visible. */
+.home-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
+.tour-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
+.live-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
+.summary-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
+.history-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
+.sheet.is-reduced .cta-note {
+  display: none;
+}
+
+/* 170 px utiles sur iPhone : le pied compact ne doit pas chevaucher le titre. */
+.sheet.is-reduced .sheet-footer {
+  padding-top: 4px;
+  margin-top: 0;
+  border-top: 0;
+}
+
+.sheet.is-reduced .sheet-footer .btn--primary {
+  height: 44px;
+  min-height: 44px;
+}
+
 /* Écran 1 — Accueil */
 
 .home-sheet__intro {
