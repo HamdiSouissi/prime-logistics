@@ -37,7 +37,7 @@ function mapInsets() {
 
   return {
     paddingTopLeft: [48, 96],
-    paddingBottomRight: [48, Math.round(covered + 24)],
+    paddingBottomRight: [48, Math.round(covered)],
   };
 }
 

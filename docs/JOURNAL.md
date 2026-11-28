@@ -554,4 +554,6 @@
 
 **Problèmes rencontrés et solutions :** attentes d'anciennes versions (60/20 %, temporisations 360 ms, rouge/orange, `prime-v17`) alignées sur la refonte ; ordre des halos Leaflet non garanti, comparé après tri ; horodatage du test `toPos()` rendu déterministe ; libellé de chiffre maintenu à 12 px comme prévu par le DESIGN (seule la valeur est dans `clamp(13px…20px)`) ; sonde visuelle replacée sur un seul contexte WebKit pour éviter une seconde installation du service worker ; rouge de marque `#FC1723` aligné sur `#E5202E` puis PNG régénérés. Le léger débordement de 4 px observé avant la correction de marge a disparu à 360 et 390 px.
 
+**Correctif après validation (commit séparé « Phase 8 bis — correctifs ») :** `mapInsets()` utilisait `covered + 24` comme marge de sécurité ; `paddingBottomRight` est désormais exactement la hauteur visible du panneau, comme exigé par le DESIGN §2, avec verrou dans `tests/PwaTest.php`. Les trois autres points annoncés étaient conformes : capsule d'installation haute sans bandeau, point B du chargeur `#D11F2B` = `--color-stop`, lignes futures des Réglages visibles et désactivées « Bientôt ».
+
 **Dernière action du lot :** commit unique « Phase 8 bis — Design Clarté iOS », puis arrêt immédiat ; validation physique sur iPhone laissée au client. Aucune fusion vers `master`, aucun nouveau tag, aucune phase 9 à 11.

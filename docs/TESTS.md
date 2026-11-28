@@ -830,6 +830,7 @@ Chaque libellé est limité à deux lignes puis ellipse (`-webkit-line-clamp: 2`
 | `npm run test:visual` (WebKit 360 / 390 px) | 23 assertions, 0 échec | Accueil, capsule, Réglages ; `docs/preuves/phase8bis/` |
 | `node --check`, `php -l`, `git diff --check` | verts | Aucune erreur de syntaxe ni espace en fin de ligne |
 | `git grep -i 'FF4F00' -- public` | vide | Plus aucune trace de l'orange supprimé |
+| Cadrage exact du panneau | Unitaire | OK | `paddingBottomRight: [48, Math.round(covered)]`, sans marge supplémentaire de 24 px (correctif post-validation) ; 102 assertions PHP, 0 échec |
 
 **Contrôles visuels 360 et 390 px :** `scrollWidth` et `scrollHeight` égaux au viewport, pastille de marque 30 px avec « Prime Logistics », barre verre Historique · Réglages · Partager, quatre chiffres A14 libellés sur une ligne (libellé 12 px conforme DESIGN §4, valeur 13–20 px), bouton « Planifier ma tournée » visible, germe de la capsule centré sans `translateX` et en-tête décalé à 145 px, deux actions actives dans Réglages et sept lignes « Bientôt », pastilles carrées de 30 px. Captures : `accueil-360.png`, `accueil-390.png`, `capsule-360.png`, `capsule-390.png`, `reglages-360.png`, `reglages-390.png` ; relevé dans `resultats.json`.
 

@@ -595,6 +595,8 @@ $check(
 $check(
     'carte cadrée sur la zone visible au-dessus du panneau',
     str_contains($mapJs, 'Math.min(mapRect.bottom, sheetRect.bottom)')
+        && str_contains($mapJs, 'paddingBottomRight: [48, Math.round(covered)]')
+        && !str_contains($mapJs, 'covered + 24')
         && str_contains($mapJs, 'shiftY')
         && str_contains($mapJs, 'export function refreshMapInsets')
         && str_contains($appJs, 'onSheetPositionChange(() => refreshMapInsets())')
