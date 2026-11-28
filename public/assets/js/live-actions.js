@@ -310,95 +310,24 @@ export function markDone(stopId) {
   showToast('Arrêt terminé', { actionLabel: 'Annuler', duration: 5000, onAction: () => setState({ liveTour: snapshot }) });
 }
 
-const FAILURE_REASONS = ['Absent', 'Adresse introuvable', 'Accès impossible', 'Refusé', 'Autre'];
+const FAILURE_REASONS = [
+  { id: 'absent', label: 'Absent' },
+  { id: 'address', label: 'Adresse introuvable' },
+  { id: 'access', label: 'Accès impossible' },
+  { id: 'refused', label: 'Refusé' },
+  { id: 'other', label: 'Autre' },
+];
 
-/** Feuille d'échec A8 : un motif explicite, une note facultative. */
-function askFailure() {
-  return new Promise((resolve) => {
-    let closed = false;
-    let reason = null;
-    const finish = (value) => {
-      if (closed) return;
-      closed = true;
-      resolve(value);
-      close();
-    };
-    const note = el('textarea', {
-      className: 'textarea',
-      attrs: {
-        id: 'failure-note',
-        maxlength: '200',
-        placeholder: 'Précision facultative (200 caractères maximum)',
-      },
-    });
-    const reasons = el('div', { className: 'failure-reasons', attrs: { role: 'radiogroup', 'aria-label': 'Motif de l’échec' } });
-    FAILURE_REASONS.forEach((label, index) => {
-      const input = el('input', {
-        attrs: {
-          type: 'radio', name: 'failure-reason', id: `failure-reason-${index}`, value: label,
-        },
-        on: {
-          change: () => {
-            reason = label;
-            validate.disabled = false;
-          },
-        },
-      });
-      reasons.append(el('label', { className: 'failure-reason', attrs: { for: input.id } }, [
-        input, el('span', { text: label }),
-      ]));
-    });
-    const validate = el('button', {
-      type: 'button',
-      className: 'btn btn--primary btn--block',
-      text: 'Enregistrer l’échec',
-      on: {
-        click: () => {
-          if (!reason) return;
-          finish({ reason, note: note.value.trim().slice(0, 200) });
-        },
-      },
-    });
-    validate.disabled = true;
-    const cancel = el('button', {
-      type: 'button',
-      className: 'btn btn--quiet btn--block',
-      text: 'Annuler',
-      on: { click: () => finish(null) },
-    });
-
-    const close = openActionSheet({
-      title: 'Échec / Absent',
-      description: 'Choisissez un motif ; la précision est facultative.',
-      build(body) {
-        body.append(
-          el('p', { className: 'field-label', text: 'Motif' }),
-          reasons,
-          el('label', { className: 'field-label', attrs: { for: 'failure-note' }, text: 'Précision' }),
-          note,
-          validate,
-          cancel,
-        );
-        reasons.querySelector('input')?.focus();
-      },
-      onClose: () => finish(null),
-    });
-  });
-}
-
-/** Échec / Absent avec note obligatoire et annulation possible dans le toast. */
+/** Ouvre l'écran dédié Échec (DESIGN §5.4) : motif radiogroup + note facultative. */
 export async function markFailed(stopId) {
-  const failure = await askFailure();
-  if (failure === null) return;
   const current = getState();
-  const snapshot = current.liveTour;
-  const updated = applyStopAction(snapshot, stopId, 'failed', failure);
-  if (updated === snapshot) return;
-  setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
-  showToast('Échec enregistré', {
-    actionLabel: 'Annuler',
-    duration: 5000,
-    onAction: () => setState({ liveTour: snapshot }),
+  const liveTour = current.liveTour;
+  const stop = liveTour?.stops.find((item) => item.id === stopId);
+  if (!stop) return;
+  setState({
+    failureDraft: { stop, reason: null, note: '' },
+    screen: SCREENS.FAILURE,
+    fitToken: current.fitToken + 1,
   });
 }
 

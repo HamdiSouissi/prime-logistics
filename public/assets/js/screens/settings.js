@@ -11,13 +11,22 @@ import { openRefreshSheet } from '../refresh.js';
 import { apiRequest } from '../api.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
-import { openNavigationSettings } from '../live-actions.js';
 import { plannedDeparture } from '../core/prediction.js';
 import { SCREENS, getState, setState } from '../state.js';
 import {
-  clearPlaces, deletePlace, getPlaces, isMemoryFallback, loadSettings,
-  putPlace, rememberPlace, saveSettings,
+  clearPlaces, deletePlace, getPlaces, isMemoryFallback, loadSettings, loadNavProvider,
+  putPlace, rememberPlace, saveNavProvider, saveSettings,
 } from '../storage.js';
+
+
+const NAV_OPTIONS = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'waze', label: 'Waze' },
+  { id: 'apple', label: 'Plans' },
+  { id: 'google', label: 'Google Maps' },
+];
+
+const NAV_LABEL = { auto: 'Navigation auto', waze: 'Waze', apple: 'Plans', google: 'Google Maps' };
 
 const VERSION = '0.11';
 
@@ -335,6 +344,54 @@ function managePlaces() {
   });
 }
 
+/** Contrôle segmenté iOS : un bouton par choix, la sélection en fond noir (DESIGN §5.9). */
+function segmentedControl(options, current, onSelect) {
+  const control = el('div', {
+    className: 'segmented',
+    attrs: { role: 'radiogroup', 'aria-label': 'Application de navigation' },
+  });
+  const buttons = [];
+  options.forEach((option, index) => {
+    const chosen = option.id === current;
+    const button = el('button', {
+      type: 'button',
+      className: `segmented__button${chosen ? ' is-chosen' : ''}`,
+      attrs: {
+        role: 'radio',
+        'aria-checked': String(chosen),
+        'aria-label': option.label,
+        tabindex: String(chosen ? '0' : '-1'),
+      },
+      on: {
+        click: () => {
+          onSelect(option.id);
+        },
+      },
+    }, [el('span', { className: 'segmented__label', text: option.label })]);
+    buttons.push({ id: option.id, button });
+    control.append(button);
+  });
+
+  // Navigation clavier : flèches et Entrée sur le radiogroup.
+  control.addEventListener('keydown', (event) => {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const position = buttons.findIndex((item) => item.id === current);
+    const next = event.key === 'ArrowRight' || event.key === 'ArrowDown'
+      ? (position + 1) % buttons.length
+      : (position - 1 + buttons.length) % buttons.length;
+    buttons.forEach((item, index) => {
+      const chosen = index === next;
+      item.button.classList.toggle('is-chosen', chosen);
+      item.button.setAttribute('aria-checked', String(chosen));
+      item.button.setAttribute('tabindex', String(chosen ? '0' : '-1'));
+    });
+    onSelect(buttons[next].id);
+    buttons[next].button.focus();
+  });
+  return control;
+}
+
 /** Construit l'écran Réglages à partir de l'état courant. */
 export function renderSettings(root) {
   clear(root);
@@ -361,10 +418,17 @@ export function renderSettings(root) {
 
   const content = el('div', { className: 'sheet-scroll settings-scroll' }, [
     group('APPLICATION DE NAVIGATION', [
-      row({
-        label: 'Application de navigation', detail: 'Waze · Plans · Google Maps', glyph: 'route',
-        active: true, onActivate: openNavigationSettings,
-      }),
+      el('div', { className: 'settings-nav' }, [
+        el('p', { className: 'field-label', text: 'Application de navigation' }),
+        segmentedControl(NAV_OPTIONS, loadNavProvider(environment()), (value) => {
+          saveNavProvider(environment(), value);
+          show({ icon: 'check', title: value === 'auto' ? 'Navigation selon le téléphone' : `${NAV_LABEL[value]} sélectionnée`, duration: 3000 });
+        }),
+        el('p', {
+          className: 'settings-group__note',
+          text: 'Choix utilisé pour ouvrir l’itinéraire vers chaque arrêt.',
+        }),
+      ]),
     ]),
     group('DOMICILE', [
       row({

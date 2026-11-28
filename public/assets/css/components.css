@@ -95,6 +95,21 @@
   color: var(--color-label);
 }
 
+/* Variante avec libellé visible (DESIGN §5.2 : « ‹ Modifier » / « Recalculer »). */
+.glass-bar__button--label {
+  width: auto;
+  min-width: var(--touch-min);
+  gap: 4px;
+  padding: 0 12px;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  letter-spacing: -.1px;
+}
+
+.glass-bar__label {
+  white-space: nowrap;
+}
+
 /* Bouton rond posé juste au-dessus du panneau, quel que soit son cran. */
 .map-recenter {
   position: fixed;
@@ -122,7 +137,8 @@ body:has(.sheet) #map::after {
 
 /* Écrans de saisie : carte assombrie de 15 % sans masquer les marqueurs. */
 body[data-screen='add'] #map::after,
-body[data-screen='settings'] #map::after {
+body[data-screen='settings'] #map::after,
+body[data-screen='failure'] #map::after {
   background: var(--map-dim);
 }
 
@@ -858,6 +874,30 @@ body[data-screen='settings'] #map::after {
 
 .stats--clarity .stat__value {
   font-size: clamp(13px, calc(100cqi / (var(--n, 4) * .58)), var(--text-stat));
+}
+
+/* Heure de départ modifiable dans la carte de chiffres (DESIGN §5.2 : souligné). */
+.stat__value--editable {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.stat__value--editable::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 1;
+}
   letter-spacing: -.02em;
   line-height: 1.25;
   font-weight: 700;
@@ -1614,7 +1654,20 @@ body.has-island .app-header {
 }
 
 .field-camera {
-  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--color-secondary);
+  background: var(--color-fill);
+  box-shadow: none;
+}
+
+.field-clear {
+  width: 40px;
+  height: 40px;
+  color: var(--color-secondary);
+  background: transparent;
+  box-shadow: none;
+}  flex: none;
   width: var(--touch-min);
   height: var(--touch-min);
   border: 1px solid var(--color-border-strong);

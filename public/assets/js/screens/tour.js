@@ -4,7 +4,8 @@ import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatLeg } from '../ui/format.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
-import { SCREENS, getState, setState } from '../state.js';
+import { createStats } from '../ui/stats.js';
+import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { clearLocalState } from '../storage.js';
 import { startLiveTour } from '../live-actions.js';
 import { clockLabel, predictionRange } from '../core/prediction.js';
@@ -42,13 +43,6 @@ async function loadSummary(tour, state, slot) {
     // Aucune alerte : le résumé n'est pas indispensable à la tournée.
   }
   tourSummaries.set(tour, null);
-}
-
-function stat(value, label) {
-  return el('div', { className: 'stat' }, [
-    el('span', { className: 'stat-value', text: value }),
-    el('span', { className: 'stat-label', text: label }),
-  ]);
 }
 
 /** Carte « Fin prévue » : heure, fourchette et état du trafic (DESIGN §5.2). */
@@ -129,28 +123,40 @@ export function renderTour(root, state) {
         icon('check', 13), document.createTextNode('Optimisée'),
       ]),
     ]),
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet tour-sheet__modify',
-      text: '‹ Modifier',
-      on: { click: () => setState({ screen: SCREENS.HOME, fitToken: state.fitToken + 1 }) },
-    }),
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet',
-      text: 'Recalculer',
-      on: { click: () => void planTour() },
-    }),
   ]);
 
   const content = el('div', { className: 'sheet-scroll' }, [
     el('p', { className: 'eyebrow', text: `${new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date())} · ${tour.order.length} arrêts` }),
     predictionCard(tour, state.departAt),
-    el('div', { className: 'stats' }, [
-      stat(clockLabel(state.departAt), 'Départ'),
-      stat(formatDistance(tour.total_distance_m), 'Distance'),
-      stat(formatDuration(tour.drivingS || tour.total_duration_s), 'Conduite'),
-      stat(formatDuration(tour.serviceS), 'Arrêts'),
+    createStats([
+      {
+        label: 'Départ',
+        node: (() => {
+          const input = el('input', {
+            attrs: {
+              type: 'time',
+              id: 'tour-depart-time',
+              value: clockLabel(state.departAt),
+              'aria-label': 'Heure de départ',
+            },
+            on: {
+              change: (event) => {
+                const value = event.target.value;
+                if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return;
+                const date = (state.departAt ?? new Date().toISOString()).slice(0, 10);
+                updateQuietly({ departAt: `${date}T${value}:00` });
+                setState({ tour: null, fitToken: state.fitToken + 1 });
+                void planTour();
+              },
+            },
+          });
+          input.className = 'stat__value stat__value--editable';
+          return input;
+        })(),
+      },
+      { label: 'Distance', value: formatDistance(tour.total_distance_m) },
+      { label: 'Conduite', value: formatDuration(tour.drivingS || tour.total_duration_s) },
+      { label: 'Arrêts', value: formatDuration(tour.serviceS) },
     ]),
   ]);
 

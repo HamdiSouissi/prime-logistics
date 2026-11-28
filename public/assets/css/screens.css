@@ -494,6 +494,18 @@
   font-size: var(--text-title);
 }
 
+.live-head__badges {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.live-progress {
+  font-variant-numeric: tabular-nums;
+}
+
 .tour-sheet__notice {
   margin-top: var(--space-3);
 }
@@ -948,7 +960,7 @@
 }
 
 .history-day--today {
-  border-color: var(--color-border);
+  color: var(--color-stop);
 }
 
 .history-day--active {
@@ -956,9 +968,15 @@
   font-weight: 600;
 }
 
+/* Jour sélectionné : rond noir, numéro blanc (DESIGN §5.8). */
 .history-day--selected {
-  border-color: var(--color-accent);
-  background: var(--color-stop-soft);
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+
+.history-day--selected.history-day--today {
+  color: var(--color-card);
 }
 
 .history-day__dot {
@@ -981,6 +999,19 @@
 .history-day-list,
 .history-detail__title {
   margin-top: var(--space-5);
+}
+
+.history-tour-row__meta {
+  color: var(--color-secondary);
+  font-size: var(--text-caption);
+}
+
+.history-tour-row .parsed-row__status.is-late {
+  color: var(--color-danger);
+}
+
+.history-tour-row .parsed-row__status.is-early {
+  color: var(--color-success);
 }
 
 .history-tour-row {
@@ -1262,6 +1293,65 @@
   text-decoration: line-through;
 }
 
+/* Contrôle segmenté iOS (DESIGN §5.9). */
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-card);
+  background: var(--color-fill);
+}
+
+.segmented__button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: 0 6px;
+  border: 0;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: var(--color-card);
+  color: var(--color-secondary);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  letter-spacing: -.1px;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.segmented__button.is-chosen {
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+
+.segmented__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Échec de livraison — écran dédié (DESIGN §5.4). */
+.failure-sheet__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.failure-sheet__head h2 {
+  margin: 0;
+  font-size: var(--text-title);
+}
+
+.failure-sheet__stop {
+  color: var(--color-secondary);
+  font-size: var(--text-body);
+}
+
 .failure-reasons {
   display: flex;
   flex-direction: column;
@@ -1281,13 +1371,27 @@
   font-size: 15px;
 }
 
+/* Choix retenu : texte en gras, coche noire à droite. */
+.failure-reason.is-chosen,
 .failure-reason:has(input:checked) {
   background: var(--color-stop-soft);
-  color: var(--color-stop);
+  color: var(--color-ink);
+  font-weight: 700;
 }
 
 .failure-reason input {
   width: 20px;
   height: 20px;
   accent-color: var(--color-stop);
+}
+
+.failure-reason__check {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  color: var(--color-ink);
+}
+
+.failure-reason__check svg {
+  stroke-width: 3;
 }

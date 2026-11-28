@@ -182,6 +182,12 @@ export function renderSummary(root, state) {
         icon('check', 13), document.createTextNode(day),
       ]),
     ]),
+    el('button', {
+      type: 'button',
+      className: 'icon-button sheet-close',
+      attrs: { 'aria-label': 'Fermer le récapitulatif' },
+      on: { click: leaveSummary },
+    }, [icon('close', 20)]),
   ]);
 
   const content = el('div', { className: 'sheet-scroll' }, [

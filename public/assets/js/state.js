@@ -1,6 +1,6 @@
 // État applicatif en mémoire. Aucune donnée factice n'est chargée ici : le module de démo reste optionnel.
 export const SCREENS = {
-  HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live', SUMMARY: 'summary', HISTORY: 'history', SETTINGS: 'settings',
+  HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live', SUMMARY: 'summary', HISTORY: 'history', SETTINGS: 'settings', FAILURE: 'failure',
 };
 
 let demoTour = null;
@@ -51,6 +51,7 @@ function initialState() {
     scan: null,
     highlightedStopId: null,
     pinnedPoint: null,
+    failureDraft: null,
     loading: null,
     error: null,
     offline: false,

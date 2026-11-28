@@ -560,7 +560,26 @@ function singleTab(state) {
     attrs: { 'aria-label': 'Scanner une adresse', title: 'Scanner une adresse' },
     on: { click: () => void startScan(currentState) },
   }, [icon('camera', 20)]);
-  const fieldRow = el('div', { className: 'field-row' }, [input, cameraButton]);
+  const clearButton = el('button', {
+    type: 'button',
+    className: 'icon-button field-clear',
+    attrs: { 'aria-label': 'Effacer le texte', title: 'Effacer' },
+    on: {
+      click: () => {
+        input.value = '';
+        updateQuietly({
+          singleQuery: '',
+          singleStatus: 'idle',
+          singleResults: [],
+          selectedResult: null,
+          error: null,
+        });
+        input.focus();
+        currentAutocomplete?.handleInput('');
+      },
+    },
+  }, [icon('cross', 18)]);
+  const fieldRow = el('div', { className: 'field-row' }, [input, cameraButton, clearButton]);
 
   const content = el('div', { className: 'field-group' }, [
     el('label', { className: 'field-label', attrs: { for: 'address-input' }, text: 'Adresse de livraison' }),

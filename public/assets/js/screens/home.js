@@ -203,18 +203,9 @@ function todayLabel() {
   return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
-/** Carte des quatre chiffres de l'accueil (A14). */
+/** Carte des quatre chiffres de l'accueil (A14, DESIGN §5.1).
+ *  « Départ » est modifiable et souligné dans la carte elle-même. */
 function homeStats(state) {
-  return createStats([
-    { label: 'Arrêts', value: String(state.stops.length) },
-    { label: 'Départ', value: clockLabel(state.departAt) },
-    { label: 'Distance', value: state.tour ? formatDistance(state.tour.total_distance_m) : '—' },
-    { label: 'Fin prévue', value: clockLabel(state.tour?.endAtPredicted) },
-  ]);
-}
-
-/** Heure de départ modifiable, préremplie selon PREDICTION §2. */
-function departureField(state) {
   const input = el('input', {
     attrs: {
       type: 'time',
@@ -232,9 +223,13 @@ function departureField(state) {
       },
     },
   });
-  return el('div', { className: 'depart-field' }, [
-    el('label', { className: 'field-label', attrs: { for: 'depart-time' }, text: 'Départ' }),
-    input,
+  input.className = 'stat__value stat__value--editable';
+
+  return createStats([
+    { label: 'Arrêts', value: String(state.stops.length) },
+    { label: 'Départ', node: input },
+    { label: 'Distance', value: state.tour ? formatDistance(state.tour.total_distance_m) : '—' },
+    { label: 'Fin prévue', value: clockLabel(state.tour?.endAtPredicted) },
   ]);
 }
 
@@ -263,7 +258,7 @@ export function renderHome(root, state) {
     el('span', { text: 'Rechercher une adresse' }),
     icon('chevron', 18),
   ]);
-  content.append(search, homeStats(state), departureField(state));
+  content.append(search, homeStats(state));
 
   if (!state.depot) {
     content.append(emptyState());

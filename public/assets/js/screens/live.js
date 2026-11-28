@@ -236,12 +236,22 @@ export function renderLive(root, state) {
   const tour = recomputeTotals(state.liveTour);
   const current = nextStop(tour);
   const position = current ? tour.stops.findIndex((stop) => stop.id === current.id) + 1 : 0;
+  const delivered = tour.stops.filter((stop) => stop.status === 'done').length;
+
+  // Pastille de progression : Départ · chrono · x/n (DESIGN §5.3).
+  const elapsedS = tour.startedAt
+    ? Math.max(0, Math.round((Date.now() - Date.parse(tour.startedAt)) / 1000))
+    : 0;
+  const progressPill = el('span', { className: 'badge live-progress' }, [
+    icon('clock', 13),
+    document.createTextNode(`Départ ${clock(tour.startedAt)} · ● ${formatDuration(elapsedS)} · ${delivered}/${tour.stops.length}`),
+  ]);
 
   const header = el('div', { className: 'sheet-drag-header' }, [
     sheetHandle(),
     el('div', { className: 'tour-sheet__head' }, [
       el('h2', { text: tour.status === 'completed' ? 'Tournée terminée' : 'Tournée en cours' }),
-      statusBadge(tour.status),
+      el('div', { className: 'live-head__badges' }, [statusBadge(tour.status), progressPill]),
     ]),
   ]);
 
@@ -292,7 +302,6 @@ export function renderLive(root, state) {
     }, false));
   }
 
-  const delivered = tour.stops.filter((stop) => stop.status === 'done').length;
   const listBlock = el('div', { className: 'live-sheet__stops live-sheet__list' }, [
     el('h3', { className: 'add-section__title', text: `Tous les arrêts · ${delivered}/${tour.stops.length}` }),
     el('p', { className: 'field-hint', text: '« ~ » estimé avec trafic' }),

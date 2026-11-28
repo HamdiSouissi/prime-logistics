@@ -11,13 +11,14 @@ import {
 } from './storage.js';
 import { plannedDeparture } from './core/prediction.js';
 import { recomputeTotals, restoreTour } from './live-tour.js';
-import { renderHome } from './screens/home.js';
+import { renderHome, planTour } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
 import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
 import { renderHistory } from './screens/history.js';
 import { renderSettings } from './screens/settings.js';
+import { renderFailure, cancelFailure } from './screens/failure.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
@@ -39,6 +40,7 @@ const roots = {
   summary: document.getElementById('summary-screen'),
   history: document.getElementById('history-screen'),
   settings: document.getElementById('settings-screen'),
+  failure: document.getElementById('failure-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -161,11 +163,21 @@ function glassButton(label, glyph, onClick) {
   }, [icon(glyph, 20)]);
 }
 
+/** Bouton en verre avec libellé visible (DESIGN §5.2 : « ‹ Modifier » / « Recalculer »). */
+function glassButtonLabel(label, glyph, onClick) {
+  return el('button', {
+    type: 'button',
+    className: 'glass-bar__button glass-bar__button--label',
+    attrs: { 'aria-label': label, title: label },
+    on: { click: onClick },
+  }, [icon(glyph, 18), el('span', { className: 'glass-bar__label', text: label })]);
+}
+
 function renderHeader(state) {
   clear(roots.header);
   const isHome = state.screen === SCREENS.HOME;
 
-  if ([SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY, SCREENS.SETTINGS].includes(state.screen)) {
+  if ([SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY, SCREENS.SETTINGS, SCREENS.FAILURE].includes(state.screen)) {
     roots.header.append(el('button', {
       type: 'button',
       className: 'icon-button',
@@ -174,6 +186,7 @@ function renderHeader(state) {
         click: () => {
           if (state.screen === SCREENS.SUMMARY) leaveSummary();
           else if (state.screen === SCREENS.HISTORY && state.historyDetail) closeHistoryDetail();
+          else if (state.screen === SCREENS.FAILURE) cancelFailure();
           else setState({ screen: SCREENS.HOME, highlightedStopId: null });
         },
       },
@@ -216,6 +229,17 @@ function renderHeader(state) {
     actions.append(glassButton("Partager l'application", 'share', async (event) => {
       await playIconFeedback(event.currentTarget.closest('button'), 'icon-button--sharing', 420);
       openShareSheet();
+    }));
+    roots.header.append(actions);
+  } else if (state.screen === SCREENS.TOUR) {
+    // Boutons en verre posés sur la carte, au-dessus du panneau (DESIGN §5.2).
+    const actions = el('div', { className: 'glass-bar', attrs: { role: 'group', 'aria-label': 'Actions sur la carte' } });
+    actions.append(glassButtonLabel('‹ Modifier', 'pencil', () => {
+      setState({ screen: SCREENS.HOME, fitToken: state.fitToken + 1 });
+    }));
+    actions.append(glassButtonLabel('Recalculer', 'refresh', () => {
+      setState({ fitToken: state.fitToken + 1 });
+      void planTour();
     }));
     roots.header.append(actions);
   }
@@ -267,6 +291,7 @@ function render() {
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
   roots.settings.hidden = state.screen !== SCREENS.SETTINGS;
+  roots.failure.hidden = state.screen !== SCREENS.FAILURE;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -289,6 +314,7 @@ function render() {
   if (state.screen === SCREENS.SUMMARY) renderSummary(roots.summary, state);
   if (state.screen === SCREENS.HISTORY) renderHistory(roots.history, state);
   if (state.screen === SCREENS.SETTINGS) renderSettings(roots.settings, state);
+  if (state.screen === SCREENS.FAILURE) renderFailure(roots.failure, state);
 
   renderMap(state);
 }

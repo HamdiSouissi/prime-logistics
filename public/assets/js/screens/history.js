@@ -94,16 +94,31 @@ function calendar(state) {
       }),
       ...tours.map((tour) => {
         const totals = recomputeTotals(tour).totals;
+        const predicted = tour.prediction?.endAtPredicted ?? null;
+        const deltaMin = predicted && tour.endedAt
+          ? Math.round((Date.parse(tour.endedAt) - Date.parse(predicted)) / 60000)
+          : null;
+        const deltaText = deltaMin !== null
+          ? `${deltaMin >= 0 ? '+' : '−'} ${Math.abs(deltaMin)} min`
+          : null;
         return el('button', {
           type: 'button',
           className: 'row-button history-tour-row',
           on: { click: () => openHistoryDetail(tour) },
         }, [
-          el('span', { className: 'history-tour-row__time', text: clock(tour.startedAt) }),
+          el('span', { className: 'history-tour-row__time' }, [
+            document.createTextNode(`${clock(tour.startedAt)} → ${clock(tour.endedAt)}`),
+            el('br'),
+            el('span', { className: 'history-tour-row__meta', text: `${formatDistance(totals.plannedDistanceM)} · prévu ${clock(predicted)}` }),
+          ]),
           el('span', { className: 'truncate', text: tourTitle(tour) }),
           el('span', {
-            className: 'parsed-row__status',
-            text: `${totals.delivered} livrée${totals.delivered > 1 ? 's' : ''}${totals.failed > 0 ? ` · ${totals.failed} échec${totals.failed > 1 ? 's' : ''}` : ''}`,
+            className: `parsed-row__status${deltaText ? (deltaMin > 0 ? ' is-late' : ' is-early') : ''}`,
+            text: [
+              `${totals.delivered} livrée${totals.delivered > 1 ? 's' : ''}`,
+              totals.failed > 0 ? ` · ${totals.failed} échec${totals.failed > 1 ? 's' : ''}` : null,
+              deltaText ? ` · ${deltaText}` : null,
+            ].filter(Boolean).join(''),
           }),
         ]);
       }),
@@ -128,6 +143,11 @@ function detail(state) {
     el('p', { className: 'eyebrow', text: tourDay(tour) }),
     el('h3', { className: 'history-detail__title truncate', text: tourTitle(tour) }),
     el('p', { className: 'field-hint', text: `${clock(tour.startedAt)} → ${clock(tour.endedAt)}` }),
+    el('p', { className: 'history-detail__schedule' }, [
+      document.createTextNode(`Prévu ${clock(tour.prediction?.endAtPredicted)}`),
+      el('span', { text: ' · ' }),
+      document.createTextNode(`Réel ${clock(tour.endedAt)}`),
+    ]),
     el('div', { className: 'stats summary-stats' }, [
       stat(formatDuration(totals.realS), 'Réel'),
       stat(formatDuration(totals.onSiteS), 'Sur place'),
