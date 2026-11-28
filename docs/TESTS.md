@@ -898,3 +898,21 @@ Chaque libellé est limité à deux lignes puis ellipse (`-webkit-line-clamp: 2`
 | `php scripts/verify-search-live.php` | 8 cas, 0 échec | Dont `12 via garibaldi parma` en position 1, source `photon`, par l'action explicite `resolve_address` |
 
 **Décision :** Nominatim est appelé au plus une fois par seconde globalement, avec l'User-Agent de la section `nominatim`, un cache 30 jours et un quota 20/min/IP. Il n'est jamais déclenché par `search_addresses` ni par `autocomplete`. La saisie libre validée par Entrée ou « Utiliser » passe par `resolve_address`, qui consulte Photon puis Nominatim seulement en secours. Le collage de listes garde l'action `geocode`, également une validation explicite. Aucune Phase 10 n'a été commencée avant le commit séparé.
+
+## Reprise Arena — lots P0 / P1 / P2 (2026-11-28)
+
+Branche `arena/dcf6da55-prime-logistics` (partagée de `master` en `56ba4ac`). Trois commits poussés : « Arena P0 — correctifs bloquants », « Arena P1 — conformité design Clarté iOS », « Arena P2 — Phase 11 ».
+
+| Suite | Résultat | Preuve |
+|---|---|---|
+| `node --test tests/live-tour.test.mjs tests/history.test.mjs tests/place-book.test.mjs tests/backup.test.mjs tests/route-style.test.mjs tests/phase10.test.mjs` | 45 tests, 0 échec | Contrat Tour, historique, carnet, style du tracé, Phase 10 et sauvegarde (validation + résumé + fusion par id) |
+| `tests/history.test.mjs` (extension P2) | 7 tests, 0 échec | Ajout : 50 tournées fictives → calendrier de 42 cellules, total 50, calcul < 50 ms |
+| `tests/backup.test.mjs` (nouveau) | 4 tests, 0 échec | Sauvegarde complète acceptée, invalides comptés sans tout refuser, JSON/forme/carnet malformé refusés, résumé français |
+| `tests/ApiIntegrationTest.php` (nouveau, P0-1) | **non exécuté** | Intégration API : faux OSRM local (`tests/support/fake-osrm.php`) + `php -S` ; assertions `ok:true` et forme des réponses de `ping`/`optimize`/`predict`/`route`. Le sandbox ne dispose pas de PHP : à lancer par le client |
+| `node --check` (tous les JS modifiés) | verts | `app.js`, `backup.js`, `history-actions.js`, `live-actions.js`, `screens/{home,add,tour,live,summary,history,settings,failure}.js`, `state.js`, `ui/stats.js`, `ui/sheet.js`, `map.js` |
+| `git diff --check` | vert | Aucune ligne mal terminée, aucun blanc superflu |
+| Version du lot | `prime-v24` / `v24` | Alignée ensemble dans `public/index.php`, `public/sw.js`, `README.md`, `tests/PwaTest.php`, repli `app.js`, sonde `touch-sheet.test.mjs` |
+
+**Suites non exécutables dans ce sandbox (préexistantes) :** les suites `add-phase9`, `address-layout`, `button-contrast`, `explicit-geocode`, `known-place-swipe`, `layout-responsive`, `route-map`, `touch-sheet`, `visual-phase8bis`, `webkit-sheet` lancent `php -S` (ou un navigateur WebKit) et échouent avec `spawn php ENOENT` : PHP absent et navigateurs Playwright non installables (`ECONNRESET` contre le CDN). Elles restent valides sur l'environnement de développement du client.
+
+**Captures d'écran :** le critère de preuves `docs/preuves/arena/` n'a pas pu être rempli dans ce sandbox (aucun navigateur installable). Les captures doivent être prises par le client sur iPhone/Android via l'URL de preview ou un tunnel local.
