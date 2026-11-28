@@ -14,18 +14,18 @@
   pointer-events: auto;
 }
 
-/* Écrans 1 et 3 — panneaux à trois crans : hauteur fixe, seul le translateY bouge. */
+/* Écrans 1 et 3 — panneaux à deux crans : la hauteur visible change, le translateY suit le doigt. */
 .home-sheet,
 .tour-sheet,
 .live-sheet,
 .summary-sheet,
 .history-sheet {
-  height: 90vh;
-  height: 90dvh;
-  max-height: 90vh;
-  max-height: 90dvh;
-  transform: translateY(var(--sheet-offset, 40vh));
-  transform: translateY(var(--sheet-offset-dvh, var(--sheet-offset, 40vh)));
+  height: var(--sheet-height, 60vh);
+  height: var(--sheet-height-dvh, var(--sheet-height, 60dvh));
+  max-height: var(--sheet-height, 60vh);
+  max-height: var(--sheet-height-dvh, var(--sheet-height, 60dvh));
+  transform: translateY(var(--sheet-hidden-offset, 40vh));
+  transform: translateY(var(--sheet-hidden-offset-dvh, var(--sheet-hidden-offset, 40dvh)));
 }
 
 .home-sheet .sheet-scroll,
@@ -33,8 +33,7 @@
 .live-sheet .sheet-scroll,
 .summary-sheet .sheet-scroll,
 .history-sheet .sheet-scroll {
-  max-height: calc(100% - var(--sheet-rest-offset, 40vh) - 116px);
-  max-height: calc(100% - var(--sheet-rest-offset-dvh, var(--sheet-rest-offset, 40vh)) - 116px);
+  max-height: calc(100% - 116px);
   /* Le pied ancré recouvre le bas de la zone défilante : on garde une marge pour la dernière ligne. */
   padding-bottom: calc(var(--space-6) * 2);
 }
@@ -51,8 +50,8 @@
   bottom: var(--safe-bottom);
   z-index: 2;
   background: var(--color-surface);
-  transform: translateY(calc(-1 * var(--sheet-offset, 40vh)));
-  transform: translateY(calc(-1 * var(--sheet-offset-dvh, var(--sheet-offset, 40vh))));
+  transform: translateY(calc(-1 * var(--sheet-hidden-offset, 40vh)));
+  transform: translateY(calc(-1 * var(--sheet-hidden-offset-dvh, var(--sheet-hidden-offset, 40vh))));
 }
 
 /* Écran 1 — Accueil */

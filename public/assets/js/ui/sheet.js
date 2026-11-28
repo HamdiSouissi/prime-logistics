@@ -1,14 +1,16 @@
-// Panneau bas : trois crans aimantés, gestes Pointer Events et clavier.
-// Le panneau garde sa hauteur maximale : seul un translateY le déplace, y compris pendant le geste.
+// Panneau bas : deux positions aimantées (60 % par défaut, 20 % réduit), gestes Pointer Events et clavier.
+// La hauteur visible est pilotée par --sheet-height ; le translateY ne sert qu'au suivi du doigt.
 
 import { el } from './dom.js';
 
-const POSITIONS = ['reduced', 'medium', 'expanded'];
-const OFFSETS = { reduced: 0.65, medium: 0.4, expanded: 0 };
+const POSITIONS = ['reduced', 'full'];
+const OFFSETS = { reduced: 0.2, full: 0.6 };
+const DEFAULT_POSITION = 'full';
 const DRAG_THRESHOLD = 6;
 const FLICK_SPEED = 0.45;
 const VELOCITY_WINDOW = 120;
 const KEYBOARD_GAP = 80;
+const SNAP_DURATION = 300;
 const EDITABLE = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"]';
 
 let activeSheet = null;
@@ -29,31 +31,36 @@ function viewportHeight() {
 }
 
 function offsetPx(position) {
-  return Math.round(OFFSETS[position] * window.innerHeight);
+  return Math.round((1 - OFFSETS[position]) * window.innerHeight);
 }
 
 function next(position) {
-  return POSITIONS[(POSITIONS.indexOf(position) + 1) % POSITIONS.length];
-}
-
-function previous(position) {
-  return POSITIONS[(POSITIONS.indexOf(position) - 1 + POSITIONS.length) % POSITIONS.length];
+  return position === 'full' ? 'reduced' : 'full';
 }
 
 /** Deux variables pour garder un repli `vh` si le navigateur ignore `dvh`. */
-function setOffset(node, valueVh, valueDvh) {
-  node.style.setProperty('--sheet-offset', valueVh);
-  node.style.setProperty('--sheet-offset-dvh', valueDvh);
+function setOffset(node, heightVh, heightDvh) {
+  node.style.setProperty('--sheet-height', heightVh);
+  node.style.setProperty('--sheet-height-dvh', heightDvh);
 }
 
 function applyPosition(entry, position, animate) {
   const ratio = OFFSETS[position];
-  const percent = String(Math.round(ratio * 100));
-  setOffset(entry.sheet, `${percent}vh`, `${percent}dvh`);
-  entry.sheet.style.setProperty('--sheet-rest-offset', `${percent}vh`);
-  entry.sheet.style.setProperty('--sheet-rest-offset-dvh', `${percent}dvh`);
-  entry.sheet.style.transition = animate && !reducedMotion() ? '' : 'none';
-  entry.handle.setAttribute('aria-expanded', String(position === 'expanded'));
+  const heightVh = `${ratio * 100}vh`;
+  const heightDvh = `${ratio * 100}dvh`;
+
+  setOffset(entry.sheet, heightVh, heightDvh);
+  const safeBottom = getComputedStyle(entry.sheet).getPropertyValue('--safe-bottom').trim() || '0px';
+  const hiddenVh = `calc(100vh - ${heightVh} - ${safeBottom})`;
+  const hiddenDvh = `calc(100dvh - ${heightDvh} - ${safeBottom})`;
+  entry.sheet.style.setProperty('--sheet-hidden-offset', hiddenVh);
+  entry.sheet.style.setProperty('--sheet-hidden-offset-dvh', hiddenDvh);
+  entry.sheet.style.setProperty('--sheet-rest-offset', heightVh);
+  entry.sheet.style.setProperty('--sheet-rest-offset-dvh', heightDvh);
+  entry.sheet.style.transition = animate && !reducedMotion()
+    ? `transform ${SNAP_DURATION}ms var(--ease-spring)`
+    : 'none';
+  entry.handle.setAttribute('aria-expanded', String(position === 'full'));
   entry.position = position;
   if (typeof positionListener === 'function') positionListener(position);
 }
@@ -82,8 +89,12 @@ function ensureViewportListener() {
       if (!entry.keyboardOpen) {
         entry.previous = entry.position;
         entry.keyboardOpen = true;
-        applyPosition(entry, 'expanded', false);
       }
+      const keyboardTop = window.visualViewport.offsetTop + height;
+      const visible = Math.max(120, keyboardTop - (window.innerHeight - offsetPx(entry.position)));
+      entry.sheet.style.setProperty('--sheet-height', `${Math.round(visible)}px`);
+      entry.sheet.style.setProperty('--sheet-height-dvh', `${Math.round(visible)}px`);
+      entry.sheet.style.transition = 'none';
       return;
     }
     if (entry.keyboardOpen) {
@@ -118,7 +129,7 @@ function clampDelta(drag, delta) {
 function dragTarget(entry, drag, delta) {
   const speed = velocityOf(drag.samples);
   if (Math.abs(speed) > FLICK_SPEED) {
-    return speed < 0 ? next(entry.position) : previous(entry.position);
+    return speed < 0 ? next(entry.position) : entry.position;
   }
 
   const currentOffset = drag.startOffset + delta;
@@ -160,8 +171,8 @@ function bindDrag(entry, node, fromHeader) {
     }
 
     const delta = clampDelta(drag, rawDelta);
-    const offset = drag.startOffset + delta;
-    setOffset(entry.sheet, `${offset}px`, `${offset}px`);
+    const visible = window.innerHeight - (drag.startOffset + delta);
+    entry.sheet.style.setProperty('--sheet-height-dvh', `${Math.round(visible)}px`);
     recordSample(drag, event.clientY);
   });
 
@@ -176,12 +187,10 @@ function bindDrag(entry, node, fromHeader) {
       entry.suppressClick = true;
       window.setTimeout(() => { entry.suppressClick = false; }, 0);
       const target = dragTarget(entry, drag, delta);
-      entry.sheet.style.transition = '';
       applyPosition(entry, target, true);
       return;
     }
 
-    entry.sheet.style.transition = '';
     applyPosition(entry, entry.position, false);
   };
 
@@ -214,8 +223,8 @@ export function initSheet(sheet, { header, scroller } = {}) {
     handle,
     header: header ?? handle.parentElement,
     scroller: scroller ?? sheet.querySelector('.sheet-scroll'),
-    position: 'medium',
-    previous: 'medium',
+    position: DEFAULT_POSITION,
+    previous: DEFAULT_POSITION,
     keyboardOpen: false,
     baselineViewport: viewportHeight(),
     drag: null,
@@ -223,7 +232,7 @@ export function initSheet(sheet, { header, scroller } = {}) {
   };
 
   activeSheet = entry;
-  applyPosition(entry, 'medium', false);
+  applyPosition(entry, DEFAULT_POSITION, false);
   handle.setAttribute('aria-label', 'Agrandir ou réduire le panneau');
 
   handle.addEventListener('click', () => {
@@ -237,10 +246,10 @@ export function initSheet(sheet, { header, scroller } = {}) {
   handle.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowUp') {
       event.preventDefault();
-      applyPosition(entry, next(entry.position), true);
+      applyPosition(entry, 'full', true);
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
-      applyPosition(entry, previous(entry.position), true);
+      applyPosition(entry, 'reduced', true);
     }
   });
 
@@ -249,10 +258,10 @@ export function initSheet(sheet, { header, scroller } = {}) {
 
   sheet.addEventListener('focusin', (event) => {
     if (!(event.target instanceof HTMLElement) || !event.target.matches(EDITABLE)) return;
-    if (entry.keyboardOpen || entry.position === 'expanded') return;
+    if (entry.keyboardOpen) return;
     entry.previous = entry.position;
     entry.keyboardOpen = true;
-    applyPosition(entry, 'expanded', true);
+    // Le resize visualViewport ajuste la hauteur au-dessus du clavier.
   });
 
   sheet.addEventListener('focusout', () => {

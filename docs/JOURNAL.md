@@ -369,3 +369,27 @@
 **Problèmes rencontrés et solutions :** le tunnel lancé avec un délai de 120 s a expiré pendant l'analyse ; il a été relancé avec une durée suffisante, puis arrêté après la recette. Le navigateur refusait les origines HTTP locales (HTTPS-first) : toute la vérification a donc été faite sur l'URL HTTPS du tunnel. Le score de performance Lighthouse n'est pas produit par l'outil de navigateur disponible ; seule une trace de chargement a été analysée.
 
 **Reste à faire :** validation physique sur iPhone (PWA installée) et Android Chrome avec une nouvelle URL de tunnel, puis signature de la recette client. Aucun push effectué, aucun remote configuré.
+
+## Recette n°3 — point 1 : sauvegarde GitHub (2026-11-28)
+
+**Objectif :** figer l'état validé sur téléphone avant les corrections.
+
+**Réalisé :** tag annoté `v1.0.0-rc1` sur `02a6b06` sans réécriture d'historique, remote `origin` ajouté vers le dépôt privé `HamdiSouissi/prime-logistics`, branches `master` et `recette-v0` ainsi que les tags `v0.1.1` et `v1.0.0-rc1` poussés. Vérification avant push : `config/config.php` ignoré, `storage/` ne contient que des `.gitkeep`, les exemples de configuration ont des clés vides, aucun secret détecté dans les fichiers suivis.
+
+**Tests :** `git status` propre, `git ls-remote` conforme.
+
+**Reste à faire :** points 2 à 9 de la recette n°3.
+
+## Recette n°3 — point 2 : panneau bas à deux crans 60/20 (2026-11-28)
+
+**Objectif :** position par défaut à 60 % de la hauteur visible, position réduite à 20 %, geste et poignée, clavier au-dessus, même comportement sur tous les écrans.
+
+**Cause du défaut précédent :** la demande « 50 % » avait été codée uniquement comme une valeur de décalage JavaScript (`medium: 0.4` dans un panneau haut de 90dvh) ; le CSS continuait à imposer `height: 90dvh` et `transform: translateY(40dvh)`. Le résultat visible dépendait donc de la hauteur du panneau, pas du pourcentage demandé, et le cran n'était jamais recalculé en hauteur réelle. La nouvelle implémentation supprime les trois crans et pilote directement `--sheet-height` / `--sheet-height-dvh`.
+
+**Réalisé :** deux crans seulement (`full` 60 %, `reduced` 20 %), 60 % au lancement, bascule par poignée, suivi du doigt en `translateY`, aimantation ressort 300 ms, geste rapide vers le haut pour passer à 60 %, geste vers le bas pour réduire, contenu qui défile à l'intérieur et panneau qui descend seulement quand la liste est en haut, calage au-dessus du clavier via `visualViewport` puis retour au cran précédent. La carte recalcule ses marges via `onSheetPositionChange`. Le service worker passe en `prime-v13`.
+
+**Fichiers modifiés :** `public/assets/js/ui/sheet.js`, `public/assets/css/screens.css`, `public/sw.js`, `tests/PwaTest.php`, `README.md`, `docs/ETAT_PROJET.md`.
+
+**Tests :** 78 assertions PHP vertes, `node --check` sans erreur. Vérification navigateur HTTPS à 320 px de large : hauteur initiale 60 % (407/678 px), réduction à 20 % (136/678 px), retour à 60 %, pied ancré à l'intérieur de la zone visible, 0 erreur console.
+
+**Reste à faire :** points 3 à 9 de la recette n°3.
