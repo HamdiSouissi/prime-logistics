@@ -47,33 +47,42 @@ test('pointsOf accepte les deux formats de géométrie et ignore les paires inva
   assert.deepEqual(pointsOf(undefined), []);
 });
 
-test('plan non démarré : tous les tronçons sont orange, retour au dépôt compris', () => {
+test('plan non démarré : tracé noir sur halo blanc, retour au dépôt compris', () => {
   const styles = segmentStyles(plan(), stops, statusTour([], 'planned'), depot);
   assert.equal(styles.length, 5);
-  assert.deepEqual(styles.map((item) => item.color), Array(5).fill('#FF4F00'));
+  assert.deepEqual(styles.map((item) => item.color), Array(5).fill('#0A0A0A'));
   assert.deepEqual(styles.map((item) => item.kind), Array(5).fill('pending'));
+  assert.deepEqual(styles.map((item) => item.weight), Array(5).fill(5));
+  assert.deepEqual(styles.map((item) => item.halo), Array(5).fill('#FFFFFF'));
+  assert.deepEqual(styles.map((item) => item.haloWeight), Array(5).fill(10));
 });
 
-test('Arrivé au premier point : le tronçon entrant devient bleu, les autres restent orange', () => {
+test('Arrivé au premier point : tronçon entrant noir 7 sur halo 11, reste pointillé', () => {
   const styles = segmentStyles(plan(), stops, statusTour(['arrived', 'pending', 'pending', 'pending']), depot);
   assert.deepEqual(styles.map((item) => item.kind), ['current', 'pending', 'pending', 'pending', 'pending']);
-  assert.equal(styles[0].color, '#2563EB');
-  assert.equal(styles[0].weight, 6);
+  assert.equal(styles[0].color, '#0A0A0A');
+  assert.equal(styles[0].weight, 7);
+  assert.equal(styles[0].halo, '#FFFFFF');
+  assert.equal(styles[0].haloWeight, 11);
+  assert.deepEqual(styles.slice(1).map((item) => item.dashArray), Array(4).fill('1 10'));
+  assert.equal(styles[1].opacity, 0.6);
 });
 
-test('Terminé puis échec : tronçons verts, tronçon suivant bleu, retour orange', () => {
+test('Terminé puis échec : parcouru gris, en cours noir, reste pointillé', () => {
   const tour = statusTour(['done', 'failed', 'en_route', 'pending']);
   const styles = segmentStyles(plan(), stops, tour, depot);
   assert.deepEqual(styles.map((item) => item.kind), ['done', 'done', 'current', 'pending', 'pending']);
-  assert.deepEqual(styles.slice(0, 2).map((item) => item.color), ['#12805C', '#12805C']);
-  assert.equal(styles[2].color, '#2563EB');
-  assert.equal(styles[4].color, '#FF4F00');
-  assert.equal(styles[0].opacity, 0.72);
+  assert.deepEqual(styles.slice(0, 2).map((item) => item.color), ['#B9B9BE', '#B9B9BE']);
+  assert.equal(styles[2].color, '#0A0A0A');
+  assert.equal(styles[4].color, '#0A0A0A');
+  assert.equal(styles[0].halo, null);
+  assert.equal(styles[4].opacity, 0.6);
+  assert.equal(styles[4].dashArray, '1 10');
 });
 
-test('tournée terminée : tous les tronçons sont verts, y compris le retour', () => {
+test('tournée terminée : tous les tronçons sont gris, y compris le retour', () => {
   const styles = segmentStyles(plan(), stops, statusTour(['done', 'done', 'failed', 'done'], 'completed'), depot);
-  assert.deepEqual(styles.map((item) => item.color), Array(5).fill('#12805C'));
+  assert.deepEqual(styles.map((item) => item.color), Array(5).fill('#B9B9BE'));
 });
 
 test('sans géométrie de leg, les extrémités reconstruisent chaque polyligne', () => {

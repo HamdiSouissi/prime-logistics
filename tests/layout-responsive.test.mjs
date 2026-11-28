@@ -8,6 +8,7 @@ const OUTPUT = join(process.cwd(), 'docs', 'preuves', 'recette5');
 const WIDTHS = [360, 393, 430];
 const COUNTS = [3, 15];
 const HEIGHT = 852;
+const SNAP_WAIT = 500;
 mkdirSync(OUTPUT, { recursive: true });
 
 const results = [];
@@ -94,14 +95,17 @@ for (const width of WIDTHS) {
           Math.round((full.handle.left + full.handle.right) / 2),
           Math.round((full.handle.top + full.handle.bottom) / 2),
         );
-        await page.waitForTimeout(360);
+        await page.waitForTimeout(SNAP_WAIT);
       }
       const snapshot = await measure();
       const label = `${width}px / ${count} adresses / ${position}`;
       const visible = Math.min(snapshot.sheet.bottom, HEIGHT) - Math.max(snapshot.sheet.top, 0);
-      const expected = position === 'full' ? 0.6 : 0.2;
 
-      check(`${label} : cran ${Math.round(expected * 100)} %`, Math.abs(visible / HEIGHT - expected) < 0.02, `${visible}px`);
+      if (position === 'full') {
+        check(`${label} : cran 70 %`, Math.abs(visible / HEIGHT - 0.7) < 0.02, `${visible}px`);
+      } else {
+        check(`${label} : cran réduit 200–236 px`, visible >= 200 && visible <= 236, `${visible}px`);
+      }
       check(`${label} : pas de débordement horizontal`, snapshot.documentScrollWidth <= snapshot.documentClientWidth && snapshot.bodyScrollWidth <= snapshot.documentClientWidth,
         `${snapshot.documentScrollWidth}/${snapshot.documentClientWidth}`);
       check(`${label} : pas de débordement vertical`, snapshot.documentScrollHeight <= snapshot.documentClientHeight,

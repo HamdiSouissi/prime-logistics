@@ -248,6 +248,14 @@ async function assertRatio(send, expected, label) {
   return state;
 }
 
+async function assertReduced(send, label) {
+  const state = await geometry(send);
+  check(`${label} : panneau réduit 200–236 px`,
+    state.visible >= 200 && state.visible <= 236,
+    `visible ${state.visible}px / viewport ${state.viewport}px = ${state.ratio}, ${state.height}, ${state.transform}`);
+  return state;
+}
+
 async function run() {
   mkdirSync(OUTPUT_DIR, { recursive: true });
   writeFileSync(new URL('progression.log', OUTPUT_DIR), '');
@@ -266,7 +274,7 @@ async function run() {
     progress('Toucher et CPU x4 configurés');
 
     // Le cache v4 est injecté avant la toute première installation du SW :
-    // l'activate de prime-v17 doit donc le supprimer, comme sur un téléphone qui met à jour.
+    // l'activate de prime-v18 doit donc le supprimer, comme sur un téléphone qui met à jour.
     await send('Emulation.setDeviceMetricsOverride', {
       width: 393, height: HEIGHT, deviceScaleFactor: 2, mobile: true,
     });
@@ -303,27 +311,27 @@ async function run() {
       }
       await installClickCounter(send);
 
-      const initial = await assertRatio(send, 0.6, `${width}px lancement`);
+      const initial = await assertRatio(send, 0.7, `${width}px lancement`);
       check(`${width}px poignée accessible au toucher`, initial.clickable, `cible ${initial.clickable}`);
       await assertButtonAlive(send, `${width}px lancement`);
 
       await touchTap(send, initial.handle.x, initial.handle.y);
-      await assertRatio(send, 0.2, `${width}px appui poignée`);
+      await assertReduced(send, `${width}px appui poignée`);
       await assertButtonAlive(send, `${width}px après appui poignée`);
 
       const reduced = await geometry(send);
       await touchTap(send, reduced.handle.x, reduced.handle.y);
-      await assertRatio(send, 0.6, `${width}px second appui poignée`);
+      await assertRatio(send, 0.7, `${width}px second appui poignée`);
       await assertButtonAlive(send, `${width}px après second appui`);
 
       const full = await geometry(send);
       await touchDrag(send, full.handle.x, full.handle.y, full.handle.y + Math.round(HEIGHT * 0.4));
-      await assertRatio(send, 0.2, `${width}px glissement vers 20 %`);
+      await assertReduced(send, `${width}px glissement vers le cran réduit`);
       await assertButtonAlive(send, `${width}px après glissement bas`);
 
       const down = await geometry(send);
       await touchDrag(send, down.handle.x, down.handle.y, down.handle.y - Math.round(HEIGHT * 0.4));
-      await assertRatio(send, 0.6, `${width}px glissement retour 60 %`);
+      await assertRatio(send, 0.7, `${width}px glissement retour 70 %`);
       await assertButtonAlive(send, `${width}px après glissement haut`);
 
       await screenshot(send, `tactile-${width}`);
@@ -361,7 +369,7 @@ async function run() {
     }
     const update = await evaluate(send, `(async () => {
       const names = await caches.keys();
-      const response = await fetch('/assets/css/screens.css?v=v17');
+      const response = await fetch('/assets/css/screens.css?v=v18');
       const css = await response.text();
       return { names, hasPixelRule: css.includes('var(--sheet-height'), staleRule: css.includes('max-height: 132px') };
     })()`);
@@ -370,7 +378,7 @@ async function run() {
       update.hasPixelRule && !update.staleRule, `règle pixels ${update.hasPixelRule}, ancienne règle ${update.staleRule}`);
     const afterUpdate = await geometry(send);
     check('mise à jour : panneau correct',
-      Math.abs(afterUpdate.ratio - 0.6) <= 0.04 && !afterUpdate.collapsedClass,
+      Math.abs(afterUpdate.ratio - 0.7) <= 0.04 && !afterUpdate.collapsedClass,
       `${afterUpdate.ratio}, classes ${afterUpdate.className}`);
 
     // dvh simulé non supporté : le panneau ne doit pas en dépendre.
@@ -383,7 +391,7 @@ async function run() {
     })()`);
     check('dvh simulé absent', patched, `CSS.supports patché : ${patched}`);
     await navigateAndWait(send, APP_URL);
-    await assertRatio(send, 0.6, 'dvh désactivé');
+    await assertRatio(send, 0.7, 'dvh désactivé');
 
     const debugState = await evaluate(send, `({ env: document.body.dataset.env, panel: !!document.querySelector('.debug-panel') })`);
     check('mode debug limité à dev',

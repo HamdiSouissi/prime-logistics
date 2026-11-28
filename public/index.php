@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v17';
+$assetVersion = 'v18';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -45,6 +45,8 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#0A0A0A" id="theme-color">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="Calculez la tournée de livraison la plus rapide, directement sur votre téléphone.">
     <link rel="icon" type="image/svg+xml" href="assets/brand/prime-icon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
@@ -114,8 +116,10 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 
     <section id="history-screen" class="screen" aria-label="Historique des tournées" hidden></section>
 
+    <section id="settings-screen" class="screen" aria-label="Réglages" hidden></section>
+
     <div id="loading-root"></div>
-    <div id="toast-root" aria-live="polite"></div>
+    <div id="island-root" aria-live="polite"></div>
     <div id="dialog-root"></div>
     <?php if ($environment === 'dev'): ?>
         <div id="demo-root"></div>

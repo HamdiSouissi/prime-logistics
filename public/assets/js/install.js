@@ -1,7 +1,8 @@
-// Bandeau et guide d'installation : Android, iPhone/Safari, autres navigateurs iOS et ordinateur.
+// Invitation et guide d'installation : Android, iPhone/Safari, autres navigateurs iOS et ordinateur.
 import { el, icon } from './ui/dom.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { copyText } from './ui/toast.js';
+import { clearIsland, show } from './ui/island.js';
 import { appendShareBlock } from './share.js';
 import { getInstallPrompt, isStandalone, triggerInstallPrompt } from './pwa.js';
 
@@ -9,7 +10,6 @@ const LATER_KEY = 'prime-logistics-v0:install-later';
 const INSTALLED_KEY = 'prime-logistics-v0:installed';
 const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
 
-const BANNER_TEXT = 'Installez Prime Logistics sur votre téléphone';
 const IOS_OTHER_TEXT = 'Ouvrez ce lien dans Safari pour installer l’application';
 const DESKTOP_TEXT = 'Prime Logistics est conçue pour le téléphone';
 
@@ -37,8 +37,8 @@ function dismissedRecently() {
 function markInstalled() {
   installed = true;
   try { localStorage.setItem(INSTALLED_KEY, '1'); } catch { /* stockage indisponible */ }
-  document.querySelectorAll('.install-banner').forEach((node) => node.remove());
   document.getElementById('dialog-root')?.replaceChildren();
+  clearIsland();
 }
 
 function isIos() {
@@ -145,33 +145,21 @@ export function openInstallGuide() {
   });
 }
 
-/** Bandeau discret inséré en haut du panneau d'accueil. */
-export function buildInstallBanner() {
-  if (installed || isStandalone() || dismissedRecently()) return null;
+/** Invitation à installer : capsule haute (A2), masquée trois jours après « Plus tard ». */
+export function offerInstall() {
+  if (installed || isStandalone() || dismissedRecently()) return;
 
-  const banner = el('div', { className: 'install-banner', attrs: { role: 'status' } }, [
-    el('span', { className: 'install-banner__text', text: BANNER_TEXT }),
-    el('div', { className: 'install-banner__actions' }, [
-      el('button', {
-        type: 'button',
-        className: 'install-banner__install',
-        text: 'Installer',
-        on: { click: openInstallGuide },
-      }),
-      el('button', {
-        type: 'button',
-        className: 'install-banner__later',
-        text: 'Plus tard',
-        on: {
-          click: () => {
-            try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch { /* voir ci-dessus */ }
-            banner.remove();
-          },
-        },
-      }),
-    ]),
-  ]);
-  return banner;
+  show({
+    icon: 'download',
+    title: 'Installer Prime Logistics',
+    detail: 'Sur l’écran d’accueil',
+    action: { label: 'Installer', onClick: openInstallGuide },
+    duration: 0,
+    closeLabel: 'Plus tard',
+    onDismiss: () => {
+      try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch { /* stockage indisponible */ }
+    },
+  });
 }
 
 /** Ouvre directement le guide quand le lien vient du QR code. */
@@ -181,7 +169,7 @@ export function openGuideFromQr() {
   if (params.get('src') === 'qr') openInstallGuide();
 }
 
-/** Écoute l'installation native pour retirer définitivement le bandeau et le guide. */
+/** Écoute l'installation native pour retirer définitivement l'invitation et le guide. */
 export function initInstall() {
   window.addEventListener('appinstalled', markInstalled);
 }

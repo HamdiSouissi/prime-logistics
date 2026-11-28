@@ -41,8 +41,8 @@ function action(tour, id, type, offset, note) {
   return applyStopAction(tour, id, type, { now: T0 + offset * 60_000, note });
 }
 
-function scenario(name, tour, expected) {
-  return { name, tour, expected };
+function scenario(name, tour, expected, weights) {
+  return { name, tour, expected, weights };
 }
 
 function scenarios() {
@@ -59,12 +59,12 @@ function scenarios() {
   const finished = completeTour(doneFourth, null, { now: T0 + 600_000 });
 
   return [
-    scenario('01-demarree', running, ['#2563EB', '#FF4F00', '#FF4F00', '#FF4F00', '#FF4F00']),
-    scenario('02-arrive-point-1', atFirst, ['#2563EB', '#FF4F00', '#FF4F00', '#FF4F00', '#FF4F00']),
-    scenario('03-arrive-point-2', atSecond, ['#12805C', '#2563EB', '#FF4F00', '#FF4F00', '#FF4F00']),
-    scenario('04-echec-point-2', failedSecond, ['#12805C', '#12805C', '#2563EB', '#FF4F00', '#FF4F00']),
-    scenario('05-point-4-en-cours', atFourth, ['#12805C', '#12805C', '#12805C', '#2563EB', '#FF4F00']),
-    scenario('06-terminee', finished, Array(5).fill('#12805C')),
+    scenario('01-demarree', running, Array(5).fill('#0A0A0A'), [7, 5, 5, 5, 5]),
+    scenario('02-arrive-point-1', atFirst, Array(5).fill('#0A0A0A'), [7, 5, 5, 5, 5]),
+    scenario('03-arrive-point-2', atSecond, ['#B9B9BE', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A'], [4, 7, 5, 5, 5]),
+    scenario('04-echec-point-2', failedSecond, ['#B9B9BE', '#B9B9BE', '#0A0A0A', '#0A0A0A', '#0A0A0A'], [4, 4, 7, 5, 5]),
+    scenario('05-point-4-en-cours', atFourth, ['#B9B9BE', '#B9B9BE', '#B9B9BE', '#0A0A0A', '#0A0A0A'], [4, 4, 4, 7, 5]),
+    scenario('06-terminee', finished, Array(5).fill('#B9B9BE'), Array(5).fill(4)),
   ];
 }
 
@@ -102,17 +102,28 @@ for (const scenario of scenarios()) {
 
   // Rechargement volontaire : les couleurs doivent être recalculées depuis le stockage.
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => document.querySelectorAll('.route-segment').length === 5, null, { timeout: 20000 });
+  await page.waitForFunction(() => document.querySelectorAll('.route-segment:not(.route-halo)').length === 5, null, { timeout: 20000 });
   await page.waitForTimeout(400);
 
-  const rendered = await page.evaluate(() => Array.from(document.querySelectorAll('.route-segment')).map((path) => ({
+  const rendered = await page.evaluate(() => Array.from(document.querySelectorAll('.route-segment:not(.route-halo)')).map((path) => ({
     color: path.getAttribute('stroke'),
     weight: Number(path.getAttribute('stroke-width')),
     transition: getComputedStyle(path).transitionDuration,
   })));
+  const halos = await page.evaluate(() => Array.from(document.querySelectorAll('.route-halo')).map((path) => ({
+    color: path.getAttribute('stroke'),
+    weight: Number(path.getAttribute('stroke-width')),
+  })));
   check(`${scenario.name} : cinq polylignes`, rendered.length, 5);
+  check(`${scenario.name} : halos blancs`, halos.map((item) => item.color), Array(halos.length).fill('#FFFFFF'));
+  const expectedHalos = scenario.weights
+    .map((weight) => (weight === 7 ? 11 : weight === 5 ? 10 : 0))
+    .filter((weight) => weight > 0)
+    .sort((a, b) => a - b);
+  check(`${scenario.name} : épaisseurs des halos`,
+    halos.map((item) => item.weight).sort((a, b) => a - b), expectedHalos);
   check(`${scenario.name} : couleurs`, rendered.map((item) => item.color), scenario.expected);
-  check(`${scenario.name} : épaisseurs`, rendered.map((item) => item.weight), scenario.expected.map((color) => (color === '#2563EB' ? 6 : 4)));
+  check(`${scenario.name} : épaisseurs`, rendered.map((item) => item.weight), scenario.weights);
   check(`${scenario.name} : fondu 300 ms`, rendered.every((item) => item.transition.includes('0.3s')), true);
   await page.screenshot({ path: join(OUTPUT, `itineraire-${scenario.name}.png`) });
 }

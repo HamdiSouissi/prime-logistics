@@ -13,13 +13,13 @@ import { renderTour } from './screens/tour.js';
 import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
 import { renderHistory } from './screens/history.js';
+import { renderSettings } from './screens/settings.js';
 import { leaveSummary } from './live-actions.js';
-import { closeHistoryDetail, prepareHistory } from './history-actions.js';
+import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
-import { openRefreshSheet } from './refresh.js';
 import { openShareSheet } from './share.js';
-import { initInstall, openGuideFromQr } from './install.js';
+import { initInstall, offerInstall, openGuideFromQr } from './install.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange } from './ui/sheet.js';
@@ -33,6 +33,7 @@ const roots = {
   live: document.getElementById('live-screen'),
   summary: document.getElementById('summary-screen'),
   history: document.getElementById('history-screen'),
+  settings: document.getElementById('settings-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -46,7 +47,7 @@ startLoader();
 // Diagnostic tactile : jamais chargé en production, même si le paramètre est présent.
 if (dataset.debug === '1' && dataset.env === 'dev') {
   const debugUrl = new URL('./ui/debug.js', import.meta.url);
-  debugUrl.searchParams.set('v', dataset.assetVersion || 'v17');
+  debugUrl.searchParams.set('v', dataset.assetVersion || 'v18');
   import(debugUrl.href).then(({ initDebug }) => initDebug()).catch(() => undefined);
 }
 
@@ -60,10 +61,47 @@ initMap({
 });
 markLoaderTask('map');
 
+/** Bouton flottant au-dessus du panneau : sa position suit la hauteur visible écrite par sheet.js. */
+function recenterButton() {
+  return el('button', {
+    type: 'button',
+    className: 'icon-button map-recenter',
+    attrs: { 'aria-label': 'Recentrer la carte', title: 'Recentrer la carte' },
+    on: {
+      click: (event) => {
+        playIconFeedback(event.currentTarget, 'icon-button--recentering', 420);
+        const current = getState();
+        const hasAddresses = Boolean(current.depot || current.stops.length > 0);
+        const now = Date.now();
+
+        // Second appui rapide : on cadre le dépôt et les arrêts au lieu de la position.
+        if (hasAddresses && now - lastRecenterAt < 1500) {
+          fitCurrentBounds();
+          lastRecenterAt = 0;
+          return;
+        }
+
+        lastRecenterAt = centerOnUser() ? now : 0;
+        if (lastRecenterAt === 0) fitCurrentBounds();
+      },
+    },
+  }, [icon('recenter', 20)]);
+}
+
+function glassButton(label, glyph, onClick) {
+  return el('button', {
+    type: 'button',
+    className: 'glass-bar__button',
+    attrs: { 'aria-label': label, title: label },
+    on: { click: onClick },
+  }, [icon(glyph, 20)]);
+}
+
 function renderHeader(state) {
   clear(roots.header);
+  const isHome = state.screen === SCREENS.HOME;
 
-  if ([SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY].includes(state.screen)) {
+  if ([SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY, SCREENS.SETTINGS].includes(state.screen)) {
     roots.header.append(el('button', {
       type: 'button',
       className: 'icon-button',
@@ -77,15 +115,17 @@ function renderHeader(state) {
       },
     }, [icon('back', 20)]));
   } else {
-    roots.header.append(el('div', { className: 'logo-pill' }, [
+    roots.header.append(el('div', { className: 'brand-pill' }, [
       el('img', {
         attrs: {
-          src: 'assets/brand/prime-logo.svg',
-          alt: 'Prime Logistics',
-          width: '110',
-          height: '38',
+          src: 'assets/brand/prime-icon.svg',
+          alt: '',
+          width: '30',
+          height: '30',
+          'aria-hidden': 'true',
         },
       }),
+      el('span', { className: 'brand-pill__name', text: 'Prime Logistics' }),
     ]));
 
     if (state.liveTour?.status === 'in_progress') {
@@ -105,59 +145,18 @@ function renderHeader(state) {
     }
   }
 
-  const actions = el('div', { className: 'header-actions' });
-
-  if (![SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY].includes(state.screen)) {
-    actions.append(el('button', {
-      type: 'button',
-      className: 'icon-button',
-      attrs: { 'aria-label': "Actualiser l'application" },
-      on: {
-        click: async (event) => {
-          await playIconFeedback(event.currentTarget, 'icon-button--refreshing', 600);
-          openRefreshSheet();
-        },
-      },
-    }, [icon('refresh', 20)]));
-
-    actions.append(el('button', {
-      type: 'button',
-      className: 'icon-button',
-      attrs: { 'aria-label': "Partager l'application" },
-      on: {
-        click: async (event) => {
-          await playIconFeedback(event.currentTarget, 'icon-button--sharing', 420);
-          openShareSheet();
-        },
-      },
-    }, [icon('share', 20)]));
+  if (isHome) {
+    const actions = el('div', { className: 'glass-bar', attrs: { role: 'group', 'aria-label': 'Actions de l’application' } });
+    actions.append(glassButton('Historique', 'clock', openHistory));
+    actions.append(glassButton('Réglages', 'gear', () => setState({ screen: SCREENS.SETTINGS })));
+    actions.append(glassButton("Partager l'application", 'share', async (event) => {
+      await playIconFeedback(event.currentTarget.closest('button'), 'icon-button--sharing', 420);
+      openShareSheet();
+    }));
+    roots.header.append(actions);
   }
 
-  actions.append(el('button', {
-    type: 'button',
-    className: 'icon-button',
-    attrs: { 'aria-label': 'Recentrer la carte' },
-    on: {
-      click: (event) => {
-        playIconFeedback(event.currentTarget, 'icon-button--recentering', 420);
-        const current = getState();
-        const hasAddresses = Boolean(current.depot || current.stops.length > 0);
-        const now = Date.now();
-
-        // Second appui rapide : on cadre le dépôt et les arrêts au lieu de la position.
-        if (hasAddresses && now - lastRecenterAt < 1500) {
-          fitCurrentBounds();
-          lastRecenterAt = 0;
-          return;
-        }
-
-        lastRecenterAt = centerOnUser() ? now : 0;
-        if (lastRecenterAt === 0) fitCurrentBounds();
-      },
-    },
-  }, [icon('recenter', 20)]));
-
-  roots.header.append(actions);
+  roots.header.append(recenterButton());
 }
 
 function renderDemoPanel(state) {
@@ -203,6 +202,7 @@ function render() {
   roots.live.hidden = state.screen !== SCREENS.LIVE;
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
+  roots.settings.hidden = state.screen !== SCREENS.SETTINGS;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -224,6 +224,7 @@ function render() {
   if (state.screen === SCREENS.LIVE) renderLive(roots.live, state);
   if (state.screen === SCREENS.SUMMARY) renderSummary(roots.summary, state);
   if (state.screen === SCREENS.HISTORY) renderHistory(roots.history, state);
+  if (state.screen === SCREENS.SETTINGS) renderSettings(roots.settings, state);
 
   renderMap(state);
 }
@@ -290,6 +291,7 @@ ready.then(() => {
   prepareHistory();
   consumeReloadNotice();
   openGuideFromQr();
+  offerInstall();
 
   onLoaderDone(() => {
     let centered = false;

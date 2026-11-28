@@ -1,31 +1,66 @@
-/* Jetons de design — direction « Épure ». Toute valeur visuelle passe par ici. */
+/* Jetons de design — direction « D · Clarté iOS ».
+   Toute valeur visible passe par ici ; les alias en fin de bloc assurent la
+   compatibilité avec les écrans déjà livrés pendant la refonte. */
 :root {
-  /* Couleurs */
+  /* Couleurs (DESIGN-D-Clarte-iOS.md §4) */
   --color-ink: #0A0A0A;
-  --color-muted: #6B6B6B;
-  --color-bg-map: #F1F1EF;
-  --color-surface: #FFFFFF;
-  --color-subtle: #F6F6F5;
-  --color-chip: #F4F4F3;
-  --color-border: #EFEFEF;
-  --color-border-strong: #E2E2E2;
-  --color-accent: #FF4F00;
-  --color-on-accent: #0A0A0A;
-  --color-accent-soft: #FFF0E8;
-  --color-accent-text: #B33800;
-  --color-success: #12805C;
-  --color-warning-bg: #FFF3D6;
-  --color-warning-text: #8A5300;
+  --color-label: #1C1C1E;
+  --color-secondary: #6C6C70;
+  --color-tertiary: #8E8E93;
+  --color-tertiary-light: #AEAEB2;
+  --color-handle: #C7C7CC;
+  --color-loader-track: #333333;
+  --color-loader-muted: #8A8A8A;
+  --color-sheet: #F2F2F7;
+  --color-card: #FFFFFF;
+  --color-fill: #E3E3E8;
+  --color-separator: #E5E5EA;
+  --color-stop: #D11F2B;
+  --color-stop-soft: #FFF4F4;
+  --color-brand-red: #E5202E;   /* logo et icône uniquement */
+  --color-success: #248A3D;
+  --color-success-soft: #E6F4EA;
+  --color-success-text: #1E6B32;
+  --color-success-strong: #12805C;
+  --color-success-deep: #0E5A42;
   --color-danger: #C2312B;
-  --color-logo-red: #FC1723;   /* réservé au logo, jamais aux actions */
+  --color-danger-deep: #7A1E1A;
+  --color-warning: #F5A623;
+  --color-traffic-bg: #FFF6E5;
+  --color-traffic-text: #7A4A00;
+  --color-user: #007AFF;        /* uniquement le point « ma position » */
+  --color-map-land: #F2EFE9;
+  --color-delivered: #B9B9BE;
+  --color-delivered-strong: #6C6C70;
+  --color-stop-halo: rgba(209, 31, 43, .16);
+  --color-stop-halo-end: rgba(209, 31, 43, 0);
+  --color-user-halo: rgba(0, 122, 255, .12);
+  --color-primary-hover: #1A1A1A;
+  --color-primary-disabled: #4A4A4A;
+  --color-disabled-bg: #E8E8E8;
+  --color-disabled-border: #A8A8A8;
+  --color-disabled-text: #3D3D3D;
+  --color-quiet-disabled: #4F4F4F;
+  --color-error-soft: #FDECEA;
+  --color-shimmer: rgba(255, 255, 255, .08);
+  --color-selection-halo: rgba(10, 10, 10, .12);
+  --color-danger-hover: #BA2E29;
+  --color-dialog-scrim: rgba(10, 10, 10, .42);
+  --color-island: #000000;
+  --color-island-detail: #AEAEB2;
+  --color-island-action: #2C2C2E;
+  --color-island-success: #30D158;
+  --color-island-success-bg: #1E3A24;
 
-  /* Typographie */
-  --font-sans: 'Geist', system-ui, sans-serif;
+  /* Typographie système Apple */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Geist', system-ui, sans-serif;
   --text-caption: 12px;
   --text-small: 13px;
-  --text-body: 15px;
-  --text-title: 21px;
-  --text-stat: 22px;
+  --text-body: 16px;
+  --text-list: 17px;
+  --text-title: 22px;
+  --text-hero: 24px;
+  --text-stat: 20px;
 
   /* Espacements (grille 4/8 px) */
   --space-1: 4px;
@@ -37,26 +72,48 @@
   --space-8: 32px;
   --space-10: 40px;
 
-  /* Rayons */
-  --radius-sheet: 28px;
-  --radius-card: 18px;
-  --radius-info: 16px;
-  --radius-button: 12px;
+  /* Formes et verre */
+  --radius-sheet: 22px;
+  --radius-card: 12px;
+  --radius-info: 12px;
+  --radius-button: 14px;
+  --radius-segment: 9px;
   --radius-pill: 999px;
-  --radius-depot: 13px;
+  --radius-depot: 999px;
+  --glass-bg: rgba(255, 255, 255, .86);
+  --glass-blur: blur(20px) saturate(180%);
+  --glass-shadow: 0 1px 3px rgba(0, 0, 0, .08), 0 6px 16px rgba(0, 0, 0, .08);
+  --sheet-shadow: 0 -8px 30px rgba(0, 0, 0, .12);
+  --island-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  --map-dim: rgba(10, 10, 10, .15);
+  --color-loading-scrim: rgba(255, 255, 255, .62);
+  --color-user-ring: rgba(0, 122, 255, .18);
+  --color-user-pulse: rgba(0, 122, 255, .28);
+  --color-user-pulse-end: rgba(0, 122, 255, 0);
+  --color-user-edge: rgba(0, 122, 255, .45);
+  --shadow-chip: 0 1px 4px rgba(0, 0, 0, .10);
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, .06);
+  --shadow-hair: 0 1px 3px rgba(0, 0, 0, .08);
+  --shadow-user: 0 2px 8px rgba(10, 10, 10, .28);
 
   /* Cibles et hauteurs */
   --touch-min: 44px;
-  --cta-height: 58px;
+  --cta-height: 50px;
+  --action-height: 64px;
   --sheet-gutter: 20px;
+  --island-min-height: 62px;
+  --island-top: calc(var(--safe-top) + 11px);
 
   /* Ombres et animations */
   --shadow-float: 0 4px 16px rgba(0, 0, 0, .12);
   --duration-fast: 150ms;
   --duration-base: 200ms;
-  --duration-slow: 250ms;
+  --duration-slow: 300ms;
+  --duration-sheet: 420ms;
+  --duration-island: 350ms;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
-  --ease-spring: cubic-bezier(.2, 1.35, .35, 1);
+  --ease-sheet: cubic-bezier(.32, .72, 0, 1);
+  --ease-spring: cubic-bezier(.2, 1.15, .35, 1);
   --duration-exit: 300ms;
   --duration-loader: 2000ms;
 
@@ -65,4 +122,20 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Alias de compatibilité : les anciens noms pointent désormais vers les jetons ci-dessus. */
+  --color-muted: var(--color-secondary);
+  --color-bg-map: var(--color-map-land);
+  --color-surface: var(--color-card);
+  --color-subtle: #F6F6F5;
+  --color-chip: var(--color-sheet);
+  --color-border: #EFEFEF;
+  --color-border-strong: var(--color-separator);
+  --color-accent: var(--color-ink);
+  --color-on-accent: var(--color-card);
+  --color-accent-soft: var(--color-stop-soft);
+  --color-accent-text: var(--color-stop);
+  --color-warning-bg: var(--color-traffic-bg);
+  --color-warning-text: var(--color-traffic-text);
+  --color-logo-red: var(--color-brand-red);
 }

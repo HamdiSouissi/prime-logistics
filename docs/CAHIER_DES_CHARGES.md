@@ -140,3 +140,24 @@ Migration : la dernière tournée actuellement en `localStorage` est importée u
 2. **Historique** : import unique de la dernière tournée `localStorage` vers IndexedDB, sans suppression de la clé source. Un marqueur d'import évite les doublons.
 3. **Échec / Absent** : intégré au Must de la Phase 10, avec note courte obligatoire et annulation possible dans le toast 5 s.
 4. **Navigation par défaut** : Waze si l'utilisateur l'a explicitement choisi, sinon Plans sur iPhone et Google Maps sur Android ; le choix est mémorisé dans les réglages.
+
+### 11. Phase 8 bis — refonte visuelle « D · Clarté iOS » (2026-11-28)
+
+Source : `docs/MESSAGE-Phases-8bis-11-Big-Pickle.md` (Phase 8 bis, arbitrages A1, A2, A4, A13, A14) et `docs/DESIGN-D-Clarte-iOS.md` §1–§4, §5.1, §5.9. Le message fait foi en cas de contradiction ; le point 3 de la section 10 est remplacé sur la forme par A2 : l'annulation 5 s passe en capsule haute, plus aucun toast.
+
+**Contexte et objectif.** L'application de livraison est utilisée sur iPhone, surtout en mobilité. L'objectif de cette phase est uniquement visuel : appliquer la direction « D · Clarté iOS » à l'existant, sans changer le fonctionnement ni introduire les fonctionnalités des phases 9 à 11.
+
+**Personas.** Livreur en tournée matinale (départ 05:00, 20 min d'arrêt en moyenne, téléphone tenu d'une main) ; préparateur qui saisit la liste des adresses la veille.
+
+**Must (MVP).**
+- En tant que livreur, je veux un panneau à 70 % avec un cran réduit stable et une poignée cliquable/glissable, afin de voir la carte et mes points sans geste superflus.
+- En tant que livreur, je veux toutes les notifications dans une capsule haute unique avec action et file d'attente, afin de ne rien manquer et de pouvoir annuler.
+- En tant que préparateur, je veux les chiffres (Arrêts · Départ · Distance · Fin prévue) chacun sur une ligne lisible, afin de vérifier la tournée d'un coup d'œil.
+- En tant qu'utilisateur, je veux un écran Réglages avec les actions déjà disponibles (Actualiser, À propos) et les autres lignes désactivées « Bientôt », afin de comprendre ce qui existe sans changer le métier.
+- En tant qu'utilisateur, je veux les mêmes couleurs que le logo (noir pour les actions, rouge pour les arrêts) et zéro orange, afin d'avoir une interface cohérente.
+
+**Hors périmètre.** Recherche IGN/Photon, carnet IndexedDB, scan caméra, TomTom, prédiction étape par étape, écrans Tournée prête / Échec / Fin / Domicile / Historique complets, apprentissage, export/import : ces éléments restent documentés pour les phases 9 à 11.
+
+**Contrainte technique.** PHP natif, modules ES natifs, aucune bibliothèque ni base ajoutée, clés côté serveur, cibles ≥ 44 px, contrastes ≥ 4,5:1, `prefers-reduced-motion`, 360 et 390 px, lot CSS/JS versionné `prime-v18` / `v18`.
+
+**Critères d'acceptation.** `grep '#FF4F00'` vide ; panneau 70 %/réduit au toucher et au glisser ; notifications toutes en capsule ; cartes de chiffres sans retour à la ligne avec « 142,8 km » et « ~11:40 » ; points non masqués par le panneau ; contrastes et mouvement réduit vérifiés ; parcours dépôt + adresses → planifier → tournée intact ; un seul commit « Phase 8 bis — Design Clarté iOS », puis arrêt.

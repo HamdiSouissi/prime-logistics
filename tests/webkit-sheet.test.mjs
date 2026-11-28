@@ -6,6 +6,8 @@ import { webkit } from 'playwright';
 const APP_URL = process.env.PRIME_APP_URL || 'http://localhost:8000/';
 const OUTPUT = join(process.cwd(), 'docs', 'preuves', 'recette5');
 const CYCLES = 10;
+// L’aimantation dure 420 ms ; on laisse une marge avant de mesurer le cran.
+const SNAP_WAIT = 500;
 
 const results = [];
 let failures = 0;
@@ -52,6 +54,8 @@ async function info() {
       reducedClass: sheet?.classList.contains('is-reduced'),
       offset: Number.parseFloat(sheet?.style.getPropertyValue('--sheet-hidden-offset') || '0'),
       height: Number.parseFloat(sheet?.style.getPropertyValue('--sheet-height') || '0'),
+      transition: sheet?.style.transition ?? '',
+      visibleHeight: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-visible-height') || '0'),
       handle: point,
       header: headerRect ? { x: headerRect.left, y: headerRect.top, bottom: headerRect.bottom, width: headerRect.width } : null,
       hit: hit ? { tag: hit.tagName, className: hit.className, inHeader: Boolean(hit.closest('.sheet-drag-header')) } : null,
@@ -64,18 +68,21 @@ function stateOf(snapshot) {
 }
 
 function isFull(snapshot) {
-  return snapshot.expanded === 'true' && snapshot.offset === 0 && !snapshot.reducedClass;
+  const visible = snapshot.height - snapshot.offset;
+  return snapshot.expanded === 'true' && snapshot.offset === 0 && !snapshot.reducedClass
+    && Math.abs(visible / 852 - 0.7) < 0.02 && Math.abs(snapshot.visibleHeight - visible) < 1;
 }
 
 function isReduced(snapshot) {
   const visible = snapshot.height - snapshot.offset;
-  return snapshot.expanded === 'false' && snapshot.reducedClass && Math.abs(visible / 852 - 0.2) < 0.02;
+  return snapshot.expanded === 'false' && snapshot.reducedClass && visible >= 200 && visible <= 236
+    && Math.abs(snapshot.visibleHeight - visible) < 1;
 }
 
 async function reduce() {
   const before = await info();
   await page.touchscreen.tap(before.handle.x, before.handle.y);
-  await page.waitForTimeout(360);
+  await page.waitForTimeout(SNAP_WAIT);
   return info();
 }
 
@@ -83,7 +90,7 @@ async function expandByTap() {
   const before = await info();
   const y = Math.round(before.header.bottom - 10);
   await page.touchscreen.tap(Math.round(before.header.x + before.header.width / 2), y);
-  await page.waitForTimeout(360);
+  await page.waitForTimeout(SNAP_WAIT);
   return info();
 }
 
@@ -105,14 +112,19 @@ async function expandByDrag() {
     }
     send('pointerup', y - 210);
   }, before.handle);
-  await page.waitForTimeout(360);
+  await page.waitForTimeout(SNAP_WAIT);
   return info();
 }
 
-check('démarrage en position pleine', isFull(await info()));
+const firstFull = await info();
+check('démarrage en position pleine à 70 %', isFull(firstFull),
+  `visible ${Math.round(firstFull.height - firstFull.offset)}px / 852px`);
 const firstReduced = await reduce();
-check('réduction à 20 % avec inset de 34 px', isReduced(firstReduced),
+check('réduction à 200–236 px avec inset de 34 px', isReduced(firstReduced),
   `visible ${Math.round(firstReduced.height - firstReduced.offset)}px / 852px`);
+check('aimantation 420 ms avec la courbe Clarté',
+  firstReduced.transition.includes('420ms') && firstReduced.transition.includes('var(--ease-sheet)'),
+  firstReduced.transition);
 check('poignée cliquable en position réduite', firstReduced.hit?.inHeader === true, JSON.stringify(firstReduced.hit));
 await page.screenshot({ path: join(OUTPUT, 'webkit-panneau-reduit.png') });
 

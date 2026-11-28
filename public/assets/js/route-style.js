@@ -1,10 +1,22 @@
 // Géométrie et couleurs des tronçons d'itinéraire, sans Leaflet ni DOM.
 // Les deux formes de géométrie sont acceptées : tableau plat du serveur et GeoJSON normalisé.
 
+// DESIGN §4 : tracé noir sur halo blanc, parcouru gris, reste en pointillés.
 const COLORS = Object.freeze({
-  done: '#12805C',
-  current: '#2563EB',
-  pending: '#FF4F00',
+  done: '#B9B9BE',
+  current: '#0A0A0A',
+  pending: '#0A0A0A',
+});
+const HALOS = Object.freeze({
+  done: null,
+  current: '#FFFFFF',
+  pending: '#FFFFFF',
+});
+const WEIGHTS = Object.freeze({
+  planned: 5,
+  done: 4,
+  current: 7,
+  pending: 5,
 });
 const FINAL_STATUSES = new Set(['done', 'failed']);
 const ACTIVE_STATUSES = new Set(['pending', 'en_route', 'arrived']);
@@ -83,11 +95,16 @@ export function segmentStyles(plan, stops, tour = null, depot = null) {
       currentFound = true;
     } else if (FINAL_STATUSES.has(status)) kind = 'done';
 
+    const halo = HALOS[kind];
+    const live = completed || inProgress;
     return {
       points,
       color: COLORS[kind],
-      weight: kind === 'current' ? 6 : 4,
-      opacity: kind === 'done' ? 0.72 : 1,
+      weight: kind === 'current' ? WEIGHTS.current : (!live && kind === 'pending') ? WEIGHTS.planned : WEIGHTS[kind],
+      opacity: live && kind === 'pending' ? 0.6 : 1,
+      dashArray: live && kind === 'pending' ? '1 10' : null,
+      halo,
+      haloWeight: halo ? (kind === 'current' ? 11 : 10) : 0,
       kind,
     };
   });

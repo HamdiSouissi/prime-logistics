@@ -180,7 +180,7 @@
 
 .btn.is-loading {
   /* Reflet discret : un voile plus fort ferait tomber le texte blanc sous 4,5:1. */
-  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, .08), transparent);
+  background-image: linear-gradient(90deg, transparent, var(--color-shimmer), transparent);
   background-size: 200% 100%;
   animation: shimmer 1200ms linear infinite;
 }
@@ -218,7 +218,7 @@
   position: fixed;
   inset: 0;
   z-index: 810;
-  background: rgba(10, 10, 10, .42);
+  background: var(--color-dialog-scrim);
   animation: backdrop-in var(--duration-base) var(--ease-out) both;
 }
 
@@ -298,15 +298,15 @@
   padding: var(--space-2) var(--space-3);
   border: 2px solid var(--color-border);
   border-radius: 18px;
-  background: #fff;
+  background: var(--color-card);
   color: var(--color-ink);
   text-align: left;
   transition: border-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
 }
 
 .nav-provider--selected {
-  border-color: #2563EB;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+  border-color: var(--color-ink);
+  box-shadow: 0 0 0 3px var(--color-selection-halo);
 }
 
 .nav-provider__mark {
@@ -316,7 +316,7 @@
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  color: #fff;
+  color: var(--color-card);
   font-size: 18px;
   font-weight: 800;
 }
@@ -347,7 +347,7 @@
 .nav-provider__memory input {
   width: 18px;
   height: 18px;
-  accent-color: #2563EB;
+  accent-color: var(--color-ink);
 }
 
 .live-stop__change-app {
@@ -356,7 +356,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #2563EB;
+  color: var(--color-ink);
   font-size: var(--text-caption);
   text-decoration: underline;
 }
@@ -367,7 +367,7 @@
 }
 
 .btn--danger:not(:disabled):hover {
-  background: #A82823;
+  background: var(--color-danger-hover);
 }
 
 .field-hint--danger {
@@ -425,51 +425,6 @@
   gap: var(--space-2);
 }
 
-.install-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-  padding: var(--space-3);
-  border-radius: var(--radius-button);
-  background: var(--color-subtle);
-  font-size: var(--text-small);
-}
-
-.install-banner__text {
-  flex: 1;
-  min-width: 170px;
-  font-weight: 600;
-}
-
-.install-banner__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.install-banner__install,
-.install-banner__later {
-  min-height: 32px;
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-caption);
-  font-weight: 700;
-}
-
-.install-banner__install {
-  background: var(--color-ink);
-  color: var(--color-surface);
-}
-
-.install-banner__later {
-  background: transparent;
-  color: var(--color-muted);
-}
-
 .install-steps {
   display: grid;
   gap: var(--space-3);
@@ -521,7 +476,12 @@
   }
 
   .route-line--draw,
-  .status-icon--ok svg path {
+  .status-icon--ok svg path,
+  .island--in,
+  .island--out,
+  .island--in .island__seed,
+  .island__spinner,
+  .marker-stop--active {
     animation: none !important;
     stroke-dasharray: none;
     stroke-dashoffset: 0;
@@ -533,13 +493,22 @@
 
   /* Les panneaux gardent leur translation : seul le ressort est supprimé. */
   .home-sheet,
-  .tour-sheet {
+  .tour-sheet,
+  .live-sheet,
+  .summary-sheet,
+  .history-sheet,
+  .settings-sheet {
     transition: none !important;
   }
 
   .skeleton-row,
   .btn.is-loading {
     animation: none !important;
+  }
+
+  /* Le bouton de recentrage change de position sans transition : jamais de glissement. */
+  .map-recenter {
+    transition: none !important;
   }
 
   /* Mouvement réduit : seuls les changements de couleur et d'opacité subsistent. */

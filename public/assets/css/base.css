@@ -111,7 +111,7 @@ button:disabled {
 }
 
 .leaflet-control-attribution {
-  background: rgba(255, 255, 255, .86) !important;
+  background: var(--glass-bg) !important;
   color: var(--color-muted) !important;
   font-size: var(--text-caption) !important;
   padding: 2px 8px !important;

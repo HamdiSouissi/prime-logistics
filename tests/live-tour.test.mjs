@@ -125,9 +125,11 @@ test('restoreTour valide le contrat et refuse une tournée corrompue', () => {
 
 test('toPos et distanceM gèrent les positions navigateur et l’absence de GPS', () => {
   assert.equal(toPos(null), null);
-  assert.deepEqual(toPos({ lat: 1, lng: 2 }), {
-    lat: 1, lon: 2, accuracyM: null, at: toPos({ lat: 1, lng: 2 }).at,
-  });
+  const position = toPos({ lat: 1, lng: 2 });
+  assert.equal(position.lat, 1);
+  assert.equal(position.lon, 2);
+  assert.equal(position.accuracyM, null);
+  assert.match(position.at, /^\d{4}-\d{2}-\d{2}T/);
   assert.equal(distanceM(null, tourPoint()), null);
   assert.equal(distanceM({ lat: 45.764, lon: 4.835 }, tourPoint()), 0);
 });

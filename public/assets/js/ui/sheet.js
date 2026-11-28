@@ -1,4 +1,4 @@
-// Panneau bas : deux crans visibles (60 % par défaut, 20 % réduit).
+// Panneau bas : deux crans visibles (70 % par défaut, ~220 px réduit).
 // Toute la géométrie est calculée en pixels à partir de visualViewport.height :
 // aucun `dvh` n'intervient dans la hauteur du panneau, même sur un WebView ancien.
 // Le panneau garde sa hauteur pleine et se décale verticalement : le pied est
@@ -7,14 +7,17 @@
 import { el } from './dom.js';
 
 const POSITIONS = ['reduced', 'full'];
-const VISIBLE_RATIO = { reduced: 0.2, full: 0.6 };
+const VISIBLE_RATIO = 0.7;
+const REDUCED_MIN = 200;
+const REDUCED_MAX = 236;
+const REDUCED_RATIO = 0.26;
 const DEFAULT_POSITION = 'full';
 const DRAG_THRESHOLD = 6;
 const FLICK_SPEED = 0.45;
 const VELOCITY_WINDOW = 120;
 const KEYBOARD_GAP = 80;
 const MIN_KEYBOARD_HEIGHT = 120;
-const SNAP_DURATION = 300;
+const SNAP_DURATION = 420;
 const EDITABLE = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"]';
 
 let activeSheet = null;
@@ -38,11 +41,16 @@ function viewportHeight() {
 }
 
 function fullHeight() {
-  return Math.round(viewportHeight() * VISIBLE_RATIO.full);
+  return Math.round(viewportHeight() * VISIBLE_RATIO);
+}
+
+/** Bande visible du cran réduit : 200–236 px selon l'écran (DESIGN §2). */
+export function reducedHeight() {
+  return Math.round(Math.max(REDUCED_MIN, Math.min(REDUCED_MAX, viewportHeight() * REDUCED_RATIO)));
 }
 
 function maxOffset() {
-  return Math.round(viewportHeight() * (1 - VISIBLE_RATIO.full));
+  return Math.max(0, fullHeight() - reducedHeight());
 }
 
 function offsetFor(position) {
@@ -54,6 +62,8 @@ function writeGeometry(entry) {
   const offset = entry.keyboardOpen ? 0 : entry.offset;
   entry.sheet.style.setProperty('--sheet-height', `${Math.round(height)}px`);
   entry.sheet.style.setProperty('--sheet-hidden-offset', `${Math.round(offset)}px`);
+  // Le bouton « Recentrer » suit la bande réellement visible, y compris pendant le glisser.
+  document.documentElement.style.setProperty('--sheet-visible-height', `${Math.round(height - offset)}px`);
 }
 
 function applyPosition(entry, position, animate) {
@@ -61,7 +71,7 @@ function applyPosition(entry, position, animate) {
   entry.offset = offsetFor(position);
   writeGeometry(entry);
   entry.sheet.style.transition = animate && !reducedMotion()
-    ? `transform ${SNAP_DURATION}ms var(--ease-spring)`
+    ? `transform ${SNAP_DURATION}ms var(--ease-sheet)`
     : 'none';
   entry.handle.setAttribute('aria-expanded', String(position === 'full'));
   entry.sheet.classList.toggle('is-reduced', position === 'reduced');

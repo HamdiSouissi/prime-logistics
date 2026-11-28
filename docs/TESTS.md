@@ -814,3 +814,25 @@ Chaque libellé est limité à deux lignes puis ellipse (`-webkit-line-clamp: 2`
 **Commits de la recette sur `recette-v0` :** `cc12d28` (point 3), `141a27b` (point 1), `271d157` (point 2), `d445cc7` (point 4), `092ac23` (point 5), `798b120` (point 6), `10bf996` (complément point 2 : bouton « Supprimer » rouge), puis le commit de documentation. `master` reste sur `b8c0202` et le tag `v1.0.0` est inchangé.
 
 **Bugs ouverts :** 0. **Arrêt de la recette :** aucune fusion, aucun nouveau tag ; la validation physique sur l'iPhone du client reste la seule étape restante, exclusivement entre ses mains.
+
+## Phase 8 bis — D · Clarté iOS (2026-11-28)
+
+| Suite | Résultat | Preuve |
+|---|---|---|
+| `php tests/PwaTest.php` | 102 assertions, 0 échec | Jetons, absence de `#FF4F00`, panneau 70 % / 200–236 px, capsule, stats, Réglages, marqueurs, meta iOS, service worker `prime-v18` |
+| `node --test tests/route-style.test.mjs tests/live-tour.test.mjs tests/history.test.mjs` | 21 tests, 0 échec | Tracé noir/gris, halos, pointillés, contrat Tour, export/import |
+| `node tests/route-map.test.mjs` (WebKit) | 37 assertions, 0 échec | Six scénarios de tournée, couleurs 5/7, halos 10/11, fondu 300 ms, 0 erreur console |
+| `node tests/webkit-sheet.test.mjs` (WebKit) | 45 assertions, 0 échec | 10 cycles appui poignée / en-tête / glissement, 70 % et 200–236 px, `--sheet-visible-height`, transition 420 ms |
+| `node tests/layout-responsive.test.mjs` (WebKit) | 108 assertions, 0 échec | 360 / 393 / 430 px, 3 et 15 adresses, aucun débordement, bouton visible, contenu masqué en cran réduit |
+| `node tests/address-layout.test.mjs` (WebKit) | 18 assertions, 0 échec | Deux lignes d'adresse sans chevauchement, grille et actions pleine largeur |
+| `node tests/button-contrast.test.mjs` (WebKit) | 50 assertions, 0 échec | Tous les états ≥ 4,5:1, y compris losange d'action de la capsule et boutons désactivés |
+| `node tests/touch-sheet.test.mjs` (CDP tactile) | 40 assertions, 0 échec | 360 / 393 / 430 px, poignée et boutons cliquables, mise à jour `v17` → `v18` sans lot mixte |
+| `npm run test:visual` (WebKit 360 / 390 px) | 23 assertions, 0 échec | Accueil, capsule, Réglages ; `docs/preuves/phase8bis/` |
+| `node --check`, `php -l`, `git diff --check` | verts | Aucune erreur de syntaxe ni espace en fin de ligne |
+| `git grep -i 'FF4F00' -- public` | vide | Plus aucune trace de l'orange supprimé |
+
+**Contrôles visuels 360 et 390 px :** `scrollWidth` et `scrollHeight` égaux au viewport, pastille de marque 30 px avec « Prime Logistics », barre verre Historique · Réglages · Partager, quatre chiffres A14 libellés sur une ligne (libellé 12 px conforme DESIGN §4, valeur 13–20 px), bouton « Planifier ma tournée » visible, germe de la capsule centré sans `translateX` et en-tête décalé à 145 px, deux actions actives dans Réglages et sept lignes « Bientôt », pastilles carrées de 30 px. Captures : `accueil-360.png`, `accueil-390.png`, `capsule-360.png`, `capsule-390.png`, `reglages-360.png`, `reglages-390.png` ; relevé dans `resultats.json`.
+
+**Accessibilité et mouvement réduit :** `role="status"` / `alert` de la capsule, `aria-live="polite"`, focus conservé dans les feuilles, contrastes mesurés sur 50 états, transition du panneau supprimée sous `prefers-reduced-motion` et aucun déplacement horizontal (contrôles statiques PHP et suites WebKit).
+
+**Total : 423 assertions, 21 tests Node, 0 échec.** Parcours dépôt + adresses → planifier → tournée couvert par les suites unitaires et WebKit, sans changement métier. Validation physique sur iPhone réservée au client.

@@ -5,12 +5,12 @@ import { confirmDialog } from '../ui/dialog.js';
 import {
   animateRemoval, markCascade, playIconFeedback, prefersReducedMotion, wait,
 } from '../ui/motion.js';
-import { buildInstallBanner } from '../install.js';
+import { createStats } from '../ui/stats.js';
 import { apiRequest } from '../api.js';
 import { toTourModel } from '../tour-model.js';
 import { SCREENS, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
-import { openHistory } from '../history-actions.js';
+import { formatDistance } from '../ui/format.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let currentState = null;
@@ -129,6 +129,10 @@ function stopList(state) {
           text: String(index + 1),
         }),
         el('span', { className: 'stop-row__label route-label', attrs: { title: stop.label }, text: stop.label }),
+        (() => {
+          const status = findStopStatus(stop);
+          return el('span', { className: `stop-row__status stop-row__status--${status.tone}`, text: status.text });
+        })(),
       ]);
 
       const remove = el('button', {
@@ -171,34 +175,59 @@ function emptyState() {
   ]);
 }
 
+function findStopStatus(stop) {
+  if (stop?.needsCheck || stop?.status === 'to_verify'
+    || (Array.isArray(stop?.candidates) && stop.candidates.length > 1)) {
+    return { text: 'Vérifier', tone: 'warning' };
+  }
+  return { text: 'Localisée', tone: 'success' };
+}
+
+function todayLabel() {
+  const formatted = new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'long', day: 'numeric', month: 'short',
+  }).format(new Date()).replace('.', '');
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
+/** Carte des quatre chiffres de l'accueil (A14). */
+function homeStats(state) {
+  return createStats([
+    { label: 'Arrêts', value: String(state.stops.length) },
+    { label: 'Départ', value: '05:00' },
+    { label: 'Distance', value: state.tour ? formatDistance(state.tour.total_distance_m) : '—' },
+    { label: 'Fin prévue', value: '—' },
+  ]);
+}
+
 /** Construit l'écran d'accueil à partir de l'état courant. */
 export function renderHome(root, state) {
   currentState = state;
   clear(root);
 
   const content = el('div', { className: 'sheet-scroll' });
-  let addButton = null;
 
-  // Le bandeau d'installation concerne la première saisie : il ne prend pas la place
-  // de la liste dès que des adresses sont présentes.
-  const installBanner = state.stops.length === 0 ? buildInstallBanner() : null;
+  const search = el('button', {
+    type: 'button',
+    className: 'home-search',
+    attrs: { 'aria-label': 'Rechercher une adresse' },
+    on: {
+      click: (event) => {
+        playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
+        openAdd('addresses');
+      },
+    },
+  }, [
+    icon('search', 20),
+    el('span', { text: 'Rechercher une adresse' }),
+    icon('chevron', 18),
+  ]);
+  content.append(search, homeStats(state));
 
   if (!state.depot) {
     content.append(emptyState());
   } else {
     content.append(depotBlock(state));
-
-    addButton = el('button', {
-      type: 'button',
-      className: 'btn btn--secondary',
-      on: {
-        click: (event) => {
-          playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
-          openAdd('addresses');
-        },
-      },
-    }, [icon('plus', 16), document.createTextNode('Ajouter')]);
-
     content.append(stopList(state));
 
     content.append(el('button', {
@@ -244,12 +273,6 @@ export function renderHome(root, state) {
     ]));
   }
 
-  content.append(el('button', {
-    type: 'button',
-    className: 'btn btn--quiet btn--block',
-    on: { click: openHistory },
-  }, [icon('clock', 16), document.createTextNode('Historique des tournées')]));
-
   const planButton = el('button', {
     type: 'button',
     className: `btn btn--primary btn--plan${state.loading === 'optimize' ? ' is-loading' : ''}`,
@@ -275,11 +298,27 @@ export function renderHome(root, state) {
         ? 'Reconnectez-vous pour planifier.'
         : 'Le calcul utilise les routes sans trafic en temps réel.';
 
+  const toCheck = state.stops.filter((stop) => findStopStatus(stop).tone === 'warning').length;
+  const plural = (count) => (count > 1 ? 's' : '');
+  const depotShort = state.depot ? String(state.depot.label).split(',')[0].trim() : '';
+  const reducedText = state.depot
+    ? `Dépôt ${depotShort} · ${toCheck > 0
+      ? `${toCheck} adresse${plural(toCheck)} à vérifier`
+      : `${state.stops.length} adresse${plural(state.stops.length)}`}`
+    : 'Définissez d’abord le dépôt';
+
   const header = el('div', { className: 'sheet-drag-header' }, [
     sheetHandle(),
     el('div', { className: 'sheet-title' }, [
-      el('h2', { text: state.depot ? `Livraisons · ${state.stops.length}` : 'Dépôt' }),
-      addButton,
+      el('div', { className: 'home-title' }, [
+        el('h2', { text: 'Ma tournée' }),
+        el('p', {
+          className: 'home-subtitle home-subtitle--full',
+          text: `${todayLabel()} · ${state.stops.length} arrêt${plural(state.stops.length)}`,
+        }),
+        el('p', { className: 'home-subtitle home-subtitle--reduced', text: reducedText }),
+      ]),
+      el('span', { className: 'home-chevron' }, [icon('chevron', 20)]),
     ]),
   ]);
 
@@ -288,7 +327,6 @@ export function renderHome(root, state) {
     attrs: { 'aria-label': 'Détails de la tournée' },
   }, [
     header,
-    installBanner,
     content,
     el('div', { className: 'sheet-footer' }, [
       planButton,

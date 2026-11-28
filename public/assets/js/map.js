@@ -13,11 +13,11 @@ const stopMarkers = new Map();
 // Les polylignes survivent aux rendus : setStyle() rend le fondu CSS de 300 ms possible.
 const segmentLines = [];
 const segmentKeys = [];
+const haloLines = [];
+const haloKeys = [];
 
-function accentColor() {
-  return getComputedStyle(document.documentElement)
-    .getPropertyValue('--color-accent')
-    .trim() || '#FF4F00';
+function token(name, fallback) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
 /** Marge de cadrage : en-tête en haut, seule la partie visible du panneau en bas. */
@@ -77,15 +77,16 @@ export function initMap(dataset) {
 }
 
 function depotIcon() {
-  const node = el('div', { className: 'marker-depot' }, [icon('home', 20)]);
+  const node = el('div', { className: 'marker-depot' }, [icon('home', 19)]);
   return L.divIcon({
     html: node.outerHTML,
     className: '',
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
   });
 }
 
+/** Marqueur d'adresse : état visuel issu du DESIGN §4, sans dépendance au thème orange. */
 function stopIcon(number, active, delay = 0, state = 'pending') {
   const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}`;
   const node = el('div', { className });
@@ -101,30 +102,65 @@ function stopIcon(number, active, delay = 0, state = 'pending') {
   });
 }
 
-function stopVisualState(stop) {
+function stopVisualState(stop, upcoming = false) {
   if (stop?.status === 'done') return 'done';
   if (stop?.status === 'failed') return 'failed';
-  return 'pending';
+  if (stop?.needsCheck || stop?.status === 'to_verify'
+    || (Array.isArray(stop?.candidates) && stop.candidates.length > 1)) return 'verify';
+  return upcoming ? 'next' : 'pending';
 }
 
 function clearSegments() {
   segmentLines.splice(0).forEach((line) => routeLayer.removeLayer(line));
+  haloLines.splice(0).forEach((line) => routeLayer.removeLayer(line));
   segmentKeys.length = 0;
+  haloKeys.length = 0;
 }
 
-/** Tracé découpé : vert parcouru, bleu en cours, orange restant, retour au dépôt inclus. */
+/** Tracé découpé : parcouru gris, en cours noir sur halo blanc, reste en pointillés. */
 function drawSegments(plan, stops, tour, depot) {
   const styles = segmentStyles(plan, stops, tour, depot);
 
   styles.forEach((segment, index) => {
     const key = JSON.stringify(segment.points);
     let line = segmentLines[index];
+    let halo = haloLines[index];
 
     if (segment.points.length < 2) {
       if (line) routeLayer.removeLayer(line);
+      if (halo) routeLayer.removeLayer(halo);
       segmentLines[index] = undefined;
       segmentKeys[index] = undefined;
+      haloLines[index] = undefined;
+      haloKeys[index] = undefined;
       return;
+    }
+
+    if (segment.halo) {
+      if (!halo) {
+        halo = L.polyline(segment.points, {
+          color: segment.halo,
+          weight: segment.haloWeight,
+          opacity: 1,
+          lineCap: 'round',
+          lineJoin: 'round',
+          interactive: false,
+          className: 'route-segment route-halo',
+        }).addTo(routeLayer);
+        halo.bringToBack();
+        haloLines[index] = halo;
+        haloKeys[index] = key;
+      } else {
+        if (haloKeys[index] !== key) {
+          halo.setLatLngs(segment.points);
+          haloKeys[index] = key;
+        }
+        halo.setStyle({ color: segment.halo, weight: segment.haloWeight, opacity: 1 });
+      }
+    } else if (halo) {
+      routeLayer.removeLayer(halo);
+      haloLines[index] = undefined;
+      haloKeys[index] = undefined;
     }
 
     if (!line) {
@@ -132,6 +168,7 @@ function drawSegments(plan, stops, tour, depot) {
         color: segment.color,
         weight: segment.weight,
         opacity: segment.opacity,
+        dashArray: segment.dashArray ?? null,
         lineCap: 'round',
         lineJoin: 'round',
         interactive: false,
@@ -147,17 +184,25 @@ function drawSegments(plan, stops, tour, depot) {
       segmentKeys[index] = key;
     }
     // setStyle modifie les attributs SVG existants : la transition CSS de 300 ms s'applique.
-    line.setStyle({ color: segment.color, weight: segment.weight, opacity: segment.opacity });
+    line.setStyle({
+      color: segment.color,
+      weight: segment.weight,
+      opacity: segment.opacity,
+      dashArray: segment.dashArray ?? null,
+    });
   });
 
   for (let index = styles.length; index < segmentLines.length; index += 1) {
     if (segmentLines[index]) routeLayer.removeLayer(segmentLines[index]);
+    if (haloLines[index]) routeLayer.removeLayer(haloLines[index]);
   }
   segmentLines.length = styles.length;
   segmentKeys.length = styles.length;
+  haloLines.length = styles.length;
+  haloKeys.length = styles.length;
 }
 
-/** Point bleu cerclé de blanc, distinct du dépôt noir et des arrêts orange. */
+/** Point bleu cerclé de blanc, distinct du dépôt noir et des arrêts rouges. */
 function locationIcon() {
   const node = el('div', { className: 'marker-location', attrs: { 'aria-hidden': 'true' } });
   return L.divIcon({
@@ -179,10 +224,10 @@ export function setUserLocation(position) {
   if (!accuracyCircle) {
     accuracyCircle = L.circle(point, {
       radius,
-      color: '#2563EB',
+      color: token('--color-user', '#007AFF'),
       weight: 1,
       opacity: 0.5,
-      fillColor: '#2563EB',
+      fillColor: token('--color-user', '#007AFF'),
       fillOpacity: 0.12,
       interactive: false,
     }).addTo(userLayer);
@@ -217,42 +262,6 @@ export function centerOnUser() {
     duration: smooth ? 0.6 : 0,
   });
   return true;
-}
-
-function drawRoute(geometry) {
-  if (!geometry?.coordinates?.length) return;
-
-  const points = geometry.coordinates
-    .filter((pair) => Array.isArray(pair) && pair.length === 2)
-    .map(([lng, lat]) => [lat, lng]);
-  if (points.length < 2) return;
-
-  L.polyline(points, {
-    color: '#FFFFFF',
-    weight: 11,
-    opacity: 1,
-    lineCap: 'round',
-    lineJoin: 'round',
-    interactive: false,
-  }).addTo(routeLayer);
-
-  const line = L.polyline(points, {
-    color: accentColor(),
-    weight: 5,
-    opacity: 1,
-    lineCap: 'round',
-    lineJoin: 'round',
-    interactive: false,
-  }).addTo(routeLayer);
-
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-  requestAnimationFrame(() => {
-    const path = line.getElement();
-    if (!path || typeof path.getTotalLength !== 'function') return;
-    path.style.setProperty('--route-length', String(Math.ceil(path.getTotalLength())));
-    path.classList.add('route-line--draw');
-  });
 }
 
 /** Redessine marqueurs et tracé selon l'écran courant. */
@@ -293,15 +302,39 @@ export function renderMap(state) {
   orderedStops.forEach((stop, index) => {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
     const liveStop = statusStops.find((item) => item.id === stop.id);
-    const visual = liveStop ? stopVisualState(liveStop) : 'pending';
+    const active = state.highlightedStopId === stop.id;
+    const visual = liveStop
+      ? stopVisualState(liveStop, state.screen === 'live' && !active)
+      : stopVisualState(stop, false);
     const marker = L.marker([stop.lat, stop.lng], {
-      icon: stopIcon(index + 1, state.highlightedStopId === stop.id, index * 40, visual),
+      icon: stopIcon(index + 1, active, index * 40, visual),
       keyboard: false,
     }).addTo(markersLayer);
     stopMarkers.set(stop.id, marker);
     if (lastBounds) lastBounds.extend([stop.lat, stop.lng]);
     else lastBounds = L.latLngBounds([[stop.lat, stop.lng]]);
   });
+
+  // Aperçu de l'adresse sélectionnée sur l'écran Ajouter : épingle rouge à halo.
+  if (state.screen === 'add' && state.selectedResult !== null && state.selectedResult !== undefined) {
+    const chosen = state.singleResults?.[state.selectedResult];
+    const lng = chosen?.lng ?? chosen?.lon;
+    if (chosen && Number.isFinite(chosen.lat) && Number.isFinite(lng)) {
+      const preview = el('div', { className: 'marker-preview' }, [icon('pin', 20)]);
+      L.marker([chosen.lat, lng], {
+        icon: L.divIcon({
+          html: preview.outerHTML,
+          className: '',
+          iconSize: [38, 46],
+          iconAnchor: [19, 42],
+        }),
+        keyboard: false,
+        zIndexOffset: 1000,
+      }).addTo(markersLayer);
+      lastBounds = lastBounds ?? L.latLngBounds([[chosen.lat, lng]]);
+      lastBounds.extend([chosen.lat, lng]);
+    }
+  }
 
   if (showPlan && activePlan) {
     drawSegments(activePlan, orderedStops, tourForSegments, depot);
