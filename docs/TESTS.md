@@ -491,3 +491,21 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v9` ; à faire lors de la recette globale V1.
 
 **Bugs ouverts :** 0.
+
+## Phase 10.3 — Clôture et récapitulatif (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Confirmation de clôture | Unitaire / PHP | OK | Confirmation uniquement si des arrêts restent `pending` ; `endedAt` / `endPos` capturés |
+| Archivage avant affichage | Unitaire / PHP | OK | `saveTour(restoreTour(completed))` puis `screen: SCREENS.SUMMARY` ; repli sans IndexedDB conservé |
+| Totaux affichés | Unitaire / PHP | OK | Réel, sur place, conduite, livrées, échecs, OSRM et écart signé ; aucun `setInterval` |
+| Chronologie | Unitaire / PHP | OK | Heures locales, durée sur place et note courte par arrêt |
+| Export / import JSON | Unitaire Node | OK | Charge utile versionnée, JSON invalide / format invalide / 201 tournées / tournée non terminée refusés |
+| Jour et grille | Unitaire Node | OK | Clé locale `AAAA-MM-JJ`, 42 cases commençant un lundi, pastilles comptées par jour |
+| Libellé et tri | Unitaire Node | OK | « Novembre 2026 », tournées les plus récentes d'abord |
+| Service worker | Unitaire | OK | `prime-v10`, modules `history-store.js` et `screens/summary.js` précachés |
+| Suites et syntaxe | Qualité | OK | 13 tests Node, 19 + 18 + 32 + 15 + 76 assertions PHP, `php -l` et `node --check` sans erreur |
+
+**Non couvert :** parcours réel iPhone/Android et Lighthouse après `prime-v10` ; à faire lors de la recette globale V1.
+
+**Bugs ouverts :** 0.

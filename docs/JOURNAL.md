@@ -327,3 +327,17 @@
 **Problèmes rencontrés et solutions :** le test de non-régression de la recette n°2 point 2 attendait encore le suivi continu ; il a été remplacé par une assertion sur l'absence de `watchPosition` et sur la demande au Démarrer, conformément à la décision validée.
 
 **Reste à faire :** Phase 10.3 (clôture et récapitulatif), puis Phase 11 (historique et calendrier).
+
+## Phase 10.3 — Clôture et récapitulatif (2026-11-28, branche `recette-v0`)
+
+**Objectif :** clôturer à tout moment, archiver la tournée et afficher un récapitulatif cohérent avec les horodatages, sans compteur temps réel.
+
+**Réalisé :** module `history-store.js` avec IndexedDB natif (création du magasin `tours`, index `startedAt`, `saveTour` / `listTours` / `getTour` / `deleteTour`, `navigator.storage.persist()` non bloquant). La clôture confirme si des arrêts restent `pending`, capture `endedAt` / `endPos`, valide le contrat via `restoreTour()` puis archive dans IndexedDB avant d'ouvrir le nouvel écran `#summary-screen`. Si l'archivage échoue (quota, navigation privée), le récapitulatif reste conservé dans `localStorage` et un bouton permet de réessayer ; la tournée n'est jamais perdue. Le récapitulatif affiche réel, sur place, conduite, livrées, échecs, estimation OSRM et écart signé, plus une chronologie horodatée avec les notes d'échec. Service worker bumpé en `prime-v10`.
+
+**Fichiers créés ou modifiés :** `public/assets/js/history-store.js`, `public/assets/js/screens/summary.js`, `public/assets/js/live-actions.js`, `public/assets/js/{app,map,state}.js`, `public/index.php`, `public/assets/css/screens.css`, `public/sw.js`, `tests/history.test.mjs`, `tests/PwaTest.php`, `README.md`, `docs/{PLAN,ETAT_PROJET,JOURNAL}.md`.
+
+**Tests :** `node --test tests/history.test.mjs` : 5 tests verts (export/import, jour local, grille du lundi au dimanche, libellé français, tri). `php tests/PwaTest.php` : 76 assertions vertes, dont l'archivage avant récapitulatif et les appels IndexedDB. Suites Node 13/13, suites PHP sans échec, `php -l` et `node --check` sans erreur.
+
+**Problèmes rencontrés et solutions :** deux assertions statiques étaient trop littérales (`indexedDB.open` alors que le code passe par `globalThis.indexedDB`, et `export function` pour une fonction `async`) ; elles ont été alignées sur le code réel, sans modifier le comportement. Le tri de l'historique utilise désormais `endedAt` pour départager deux tournées commencées le même jour.
+
+**Reste à faire :** Phase 11 (historique et calendrier), puis recette finale V1.

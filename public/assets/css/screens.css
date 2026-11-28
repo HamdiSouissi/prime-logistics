@@ -17,7 +17,9 @@
 /* Écrans 1 et 3 — panneaux à trois crans : hauteur fixe, seul le translateY bouge. */
 .home-sheet,
 .tour-sheet,
-.live-sheet {
+.live-sheet,
+.summary-sheet,
+.history-sheet {
   height: 90vh;
   height: 90dvh;
   max-height: 90vh;
@@ -28,7 +30,9 @@
 
 .home-sheet .sheet-scroll,
 .tour-sheet .sheet-scroll,
-.live-sheet .sheet-scroll {
+.live-sheet .sheet-scroll,
+.summary-sheet .sheet-scroll,
+.history-sheet .sheet-scroll {
   max-height: calc(100% - var(--sheet-rest-offset, 40vh) - 116px);
   max-height: calc(100% - var(--sheet-rest-offset-dvh, var(--sheet-rest-offset, 40vh)) - 116px);
 }
@@ -36,7 +40,9 @@
 /* Le pied reste ancré au bas de la zone visible, quel que soit le cran. */
 .home-sheet .sheet-footer,
 .tour-sheet .sheet-footer,
-.live-sheet .sheet-footer {
+.live-sheet .sheet-footer,
+.summary-sheet .sheet-footer,
+.history-sheet .sheet-footer {
   position: absolute;
   left: var(--space-5);
   right: var(--space-5);
@@ -307,6 +313,33 @@
 
 .live-sheet__footer .btn--primary {
   flex: 1 1 60%;
+}
+
+/* Écran 5 — Récapitulatif */
+.summary-stats {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.steps__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.steps__meta {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+}
+
+.steps__item--failed .live-stop__state {
+  color: var(--color-danger, #C2312B);
+}
+
+.summary-sheet .notice + .btn {
+  margin-top: var(--space-3);
 }
 
 @keyframes sheet-in {

@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v9', str_contains($sw, "const VERSION = 'prime-v9'"));
+$check('version prime-v10', str_contains($sw, "const VERSION = 'prime-v10'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -293,6 +293,36 @@ $check(
         && str_contains($liveActionsJs, 'window.location.assign')
 );
 
+// 2 octies. Clôture, récapitulatif et persistance IndexedDB de l'historique.
+$summaryJs = (string) file_get_contents($root . '/public/assets/js/screens/summary.js');
+$historyStoreJs = (string) file_get_contents($root . '/public/assets/js/history-store.js');
+$check(
+    'clôture archivée puis récapitulatif horodaté',
+    str_contains($html, 'id="summary-screen"')
+        && str_contains($stateJsForTour, 'SUMMARY')
+        && str_contains($summaryJs, "'Réel'")
+        && str_contains($summaryJs, "'Sur place'")
+        && str_contains($summaryJs, "'Conduite'")
+        && str_contains($summaryJs, 'Estimation OSRM')
+        && str_contains($summaryJs, 'Chronologie')
+        && str_contains($liveActionsJs, 'await saveTour(restoreTour(completed))')
+        && str_contains($liveActionsJs, 'screen: SCREENS.SUMMARY')
+        && str_contains($liveActionsJs, 'async function retrySummaryArchive')
+        && !str_contains($summaryJs, 'setInterval')
+);
+$check(
+    'historique IndexedDB natif et non bloquant',
+    str_contains($historyStoreJs, 'globalThis.indexedDB')
+        && str_contains($historyStoreJs, 'factory.open')
+        && str_contains($historyStoreJs, 'createObjectStore')
+        && str_contains($historyStoreJs, 'storage?.persist')
+        && str_contains($historyStoreJs, 'store.put')
+        && str_contains($historyStoreJs, 'store.delete')
+        && str_contains($historyStoreJs, 'getAll')
+        && str_contains($historyStoreJs, 'export function parseImportPayload')
+        && !str_contains($historyStoreJs, 'localStorage')
+);
+
 // 2 quarter. Hauteur dynamique, clavier mobile et aucun défilement de la page.
 $baseCss = (string) file_get_contents($root . '/public/assets/css/base.css');
 $screensCss = (string) file_get_contents($root . '/public/assets/css/screens.css');
@@ -423,8 +453,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v9 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v9'")
+    'service worker prime-v10 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v10'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")

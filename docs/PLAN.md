@@ -39,9 +39,9 @@ Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Pha
   - Fichiers : `public/assets/js/live-actions.js`, `public/assets/js/geo.js`, `public/assets/js/storage.js`, `public/assets/js/ui/{action-sheet,toast}.js`, `tests/live-tour.test.mjs`, `tests/PwaTest.php`.
   - Test : URL des trois fournisseurs, ordre sauvegarde → ouverture, horodatages cohérents, annulation, refus GPS non bloquant, reduced motion.
   - Validation : « Arrivé » puis « Terminé » donne un `serviceS` exact ; « Échec » conserve la note ; annulation restaure l'état précédent.
-- [ ] **Phase 10.3 — Clôture et récapitulatif** : « Terminer la tournée » disponible à tout moment avec confirmation si des points restent `pending`, capture `endedAt`/`endPos`, totaux réel / sur place / conduite / livrées / échecs / réel vs OSRM, écran récapitulatif puis `status = 'completed'`.
-  - Fichiers : `public/assets/js/screens/tour-summary.js`, `public/assets/js/tour-execution.js`, `tests/TourExecutionTest.php`.
-  - Test : confirmation, calculs à partir des horodatages, comparaison avec `plan.durationS`, écran vide et écran rempli.
+- [x] **Phase 10.3 — Clôture et récapitulatif** (2026-11-28) : « Terminer la tournée » disponible à tout moment avec confirmation si des points restent `pending`, capture `endedAt`/`endPos`, totaux réel / sur place / conduite / livrées / échecs / réel vs OSRM, archivage IndexedDB puis écran récapitulatif avec `status = 'completed'`.
+  - Fichiers : `public/assets/js/screens/summary.js`, `public/assets/js/history-store.js`, `public/assets/js/live-actions.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/history.test.mjs`, `tests/PwaTest.php`.
+  - Test : confirmation, calculs à partir des horodatages, comparaison avec `plan.durationS`, écran vide et écran rempli, import JSON valide/invalide, grille lundi → dimanche.
   - Validation : récapitulatif archivé et tournée retirée de « en cours ».
 - [ ] **Phase 11 — Historique et calendrier** : module IndexedDB natif, `navigator.storage.persist()`, vue mois lundi → dimanche en français, pastilles d'intensité, liste du jour, détail carte ordonnée + chronologie + totaux, suppression confirmée, export/import JSON dans les réglages, état vide.
   - Fichiers : `public/assets/js/history-store.js`, `public/assets/js/screens/history.js`, `public/index.php`, `public/assets/css/screens.css`, `tests/HistoryTest.php`, `public/sw.js`.

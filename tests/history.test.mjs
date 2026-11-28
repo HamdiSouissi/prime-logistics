@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { completeTour, createTour, startTour } from '../public/assets/js/live-tour.js';
+import {
+  dayKey, monthGrid, monthLabel, parseImportPayload, sortTours, toExportPayload,
+} from '../public/assets/js/history-store.js';
+
+const t0 = Date.parse('2026-11-28T08:00:00.000Z');
+const depot = { label: 'Dépôt', lat: 45.77, lng: 4.83 };
+const stops = [{ id: 's1', label: 'République', lat: 45.764, lng: 4.835 }];
+
+function finished(id = 'tour-1', now = t0 + 180000) {
+  return completeTour(
+    startTour(createTour({ depot, plan: { total_duration_s: 900 }, stops }, { now: t0, id }), null, { now: t0 }),
+    null,
+    { now }
+  );
+}
+
+test('toExportPayload produit une charge utile versionnée et filtre les tournées invalides', () => {
+  const payload = toExportPayload([finished(), null, { status: 'in_progress' }]);
+  assert.equal(payload.app, 'prime-logistics');
+  assert.equal(payload.version, 1);
+  assert.match(payload.exportedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(payload.tours.length, 1);
+  assert.equal(payload.tours[0].id, 'tour-1');
+});
+
+test('parseImportPayload accepte un JSON valide et refuse les imports invalides', () => {
+  const exported = JSON.stringify(toExportPayload([finished()]));
+  assert.equal(parseImportPayload(exported)[0].status, 'completed');
+
+  assert.throws(() => parseImportPayload('{'), /JSON invalide/);
+  assert.throws(() => parseImportPayload({ tours: 'non' }), /Format/);
+  assert.throws(() => parseImportPayload({ tours: Array(201).fill(finished()) }), /volumineux/);
+  assert.throws(() => parseImportPayload({ tours: [{ ...finished(), status: 'planned' }] }), /invalide/);
+  assert.throws(() => parseImportPayload({ tours: [{ ...finished(), stops: [{ status: 'bogus' }] }] }), /invalide/);
+});
+
+test('dayKey utilise l’heure locale, pas UTC', () => {
+  assert.equal(dayKey(new Date(2026, 10, 28, 23, 30)), '2026-11-28');
+  assert.equal(dayKey('2026-11-28T08:00:00.000Z'), '2026-11-28');
+  assert.equal(dayKey('pas une date'), '');
+});
+
+test('monthGrid commence un lundi et compte les tournées du jour', () => {
+  const cells = monthGrid(2026, 10, [finished()]);
+  assert.equal(cells.length, 42);
+  assert.equal(cells[0].key, '2026-10-26');
+  assert.equal(cells[0].day, 26);
+  assert.equal(new Date(2026, 10, 1).getDay(), 0); // dimanche
+  assert.equal(cells[6].key, '2026-11-01');
+  assert.equal(cells.find((cell) => cell.key === '2026-11-28').count, 1);
+  assert.equal(cells.find((cell) => cell.key === '2026-12-01').inMonth, false);
+});
+
+test('monthLabel et sortTours donnent un mois français et l’ordre récent d’abord', () => {
+  assert.equal(monthLabel(2026, 10), 'Novembre 2026');
+  const old = finished('old', t0);
+  const recent = finished('recent', t0 + 600000);
+  assert.deepEqual(sortTours([old, recent]).map((tour) => tour.id), ['recent', 'old']);
+});

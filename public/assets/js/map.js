@@ -209,8 +209,10 @@ export function renderMap(state) {
     lastBounds = L.latLngBounds([depotPoint]);
   }
 
-  const activePlan = state.screen === 'live' ? state.liveTour?.plan : state.tour;
-  const showPlan = (state.screen === 'tour' || state.screen === 'live') && activePlan?.order?.length;
+  const activePlan = state.screen === 'live' ? state.liveTour?.plan
+    : state.screen === 'summary' ? state.summaryTour?.plan
+      : state.tour;
+  const showPlan = ['tour', 'live', 'summary'].includes(state.screen) && activePlan?.order?.length;
   const orderedStops = showPlan
     ? activePlan.order.map((id) => state.stops.find((stop) => stop.id === id)).filter(Boolean)
     : state.stops;

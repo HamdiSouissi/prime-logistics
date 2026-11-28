@@ -1,5 +1,7 @@
 // État applicatif en mémoire. Aucune donnée factice n'est chargée ici : le module de démo reste optionnel.
-export const SCREENS = { HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live' };
+export const SCREENS = {
+  HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live', SUMMARY: 'summary', HISTORY: 'history',
+};
 
 let demoTour = null;
 let demoScenarios = [];
@@ -27,6 +29,8 @@ function initialState() {
     stops: [],
     tour: null,
     liveTour: null,
+    summaryTour: null,
+    summaryArchived: false,
     addMode: 'addresses',
     addTab: 'single',
     singleQuery: '',
@@ -69,6 +73,8 @@ export function setState(patch) {
   if (inputChanged(nextPatch)) {
     if (!('tour' in nextPatch)) nextPatch.tour = null;
     if (!('liveTour' in nextPatch)) nextPatch.liveTour = null;
+    if (!('summaryTour' in nextPatch)) nextPatch.summaryTour = null;
+    if (!('summaryArchived' in nextPatch)) nextPatch.summaryArchived = false;
     if (!('highlightedStopId' in nextPatch)) nextPatch.highlightedStopId = null;
   }
 

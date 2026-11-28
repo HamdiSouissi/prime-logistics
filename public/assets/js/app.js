@@ -11,6 +11,8 @@ import { renderHome } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
 import { renderLive } from './screens/live.js';
+import { renderSummary } from './screens/summary.js';
+import { leaveSummary } from './live-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { openRefreshSheet } from './refresh.js';
@@ -27,6 +29,7 @@ const roots = {
   add: document.getElementById('add-screen'),
   tour: document.getElementById('tour-screen'),
   live: document.getElementById('live-screen'),
+  summary: document.getElementById('summary-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -49,12 +52,17 @@ markLoaderTask('map');
 function renderHeader(state) {
   clear(roots.header);
 
-  if (state.screen === SCREENS.TOUR || state.screen === SCREENS.LIVE) {
+  if ([SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY].includes(state.screen)) {
     roots.header.append(el('button', {
       type: 'button',
       className: 'icon-button',
       attrs: { 'aria-label': 'Retour à l’accueil' },
-      on: { click: () => setState({ screen: SCREENS.HOME, highlightedStopId: null }) },
+      on: {
+        click: () => {
+          if (state.screen === SCREENS.SUMMARY) leaveSummary();
+          else setState({ screen: SCREENS.HOME, highlightedStopId: null });
+        },
+      },
     }, [icon('back', 20)]));
   } else {
     roots.header.append(el('div', { className: 'logo-pill' }, [
@@ -87,7 +95,7 @@ function renderHeader(state) {
 
   const actions = el('div', { className: 'header-actions' });
 
-  if (state.screen !== SCREENS.TOUR && state.screen !== SCREENS.LIVE) {
+  if (![SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY].includes(state.screen)) {
     actions.append(el('button', {
       type: 'button',
       className: 'icon-button',
@@ -181,6 +189,7 @@ function render() {
   roots.add.hidden = state.screen !== SCREENS.ADD;
   roots.tour.hidden = state.screen !== SCREENS.TOUR;
   roots.live.hidden = state.screen !== SCREENS.LIVE;
+  roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -200,6 +209,7 @@ function render() {
   if (state.screen === SCREENS.ADD) renderAdd(roots.add, state);
   if (state.screen === SCREENS.TOUR) renderTour(roots.tour, state);
   if (state.screen === SCREENS.LIVE) renderLive(roots.live, state);
+  if (state.screen === SCREENS.SUMMARY) renderSummary(roots.summary, state);
 
   renderMap(state);
 }
@@ -234,7 +244,14 @@ function boot(stored) {
   };
   const resume = liveTour?.status === 'in_progress'
     ? { screen: SCREENS.LIVE, highlightedStopId: null }
-    : {};
+    : liveTour?.status === 'completed'
+      ? {
+        screen: SCREENS.SUMMARY,
+        summaryTour: liveTour,
+        summaryArchived: false,
+        highlightedStopId: null,
+      }
+      : {};
 
   if (stored.depot || stored.stops.length > 0) {
     setState({ ...initial, ...resume, depot: stored.depot, stops: stored.stops });

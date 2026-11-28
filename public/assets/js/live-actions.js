@@ -3,8 +3,9 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import {
-  applyStopAction, completeTour, createTour, distanceM, nextStop, startTour,
+  applyStopAction, completeTour, createTour, distanceM, nextStop, restoreTour, startTour,
 } from './live-tour.js';
+import { saveTour } from './history-store.js';
 import { canUsePosition, requestCurrentPosition } from './geo.js';
 import {
   loadNavProvider, saveNavProvider,
@@ -303,12 +304,55 @@ export async function finishLiveTour() {
 
   const position = await capturePosition();
   releaseWakeLock();
+  const completed = completeTour(liveTour, position);
+
+  // L'archivage n'est jamais bloquant : sans IndexedDB, le récapitulatif reste en mémoire.
+  let archived = false;
+  try {
+    await saveTour(restoreTour(completed));
+    archived = true;
+  } catch {
+    archived = false;
+  }
+
   setState({
-    liveTour: completeTour(liveTour, position),
-    screen: SCREENS.HOME,
+    liveTour: archived ? null : completed,
+    summaryTour: completed,
+    summaryArchived: archived,
+    screen: SCREENS.SUMMARY,
     highlightedStopId: null,
     fitToken: current.fitToken + 1,
   });
-  showToast('Tournée terminée');
+  showToast(archived
+    ? 'Tournée terminée et archivée'
+    : 'Tournée terminée — récapitulatif conservé sur ce téléphone');
   return true;
+}
+
+/** Nouvelle tentative d'archivage depuis le récapitulatif. */
+export async function retrySummaryArchive() {
+  const state = getState();
+  if (!state.summaryTour || state.summaryArchived) return false;
+  try {
+    await saveTour(restoreTour(state.summaryTour));
+    setState({ summaryArchived: true, liveTour: null });
+    showToast('Tournée archivée');
+    return true;
+  } catch {
+    showToast('Archivage impossible : réessayez plus tard.', { duration: 5000 });
+    return false;
+  }
+}
+
+/** Quitte le récapitulatif sans perdre une tournée qui n'a pas pu être archivée. */
+export function leaveSummary() {
+  const state = getState();
+  setState({
+    screen: SCREENS.HOME,
+    summaryTour: null,
+    summaryArchived: false,
+    liveTour: state.summaryArchived ? null : state.liveTour,
+    highlightedStopId: null,
+    fitToken: state.fitToken + 1,
+  });
 }
