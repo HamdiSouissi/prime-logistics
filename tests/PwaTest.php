@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v16', str_contains($sw, "const VERSION = 'prime-v16'"));
+$check('version prime-v17', str_contains($sw, "const VERSION = 'prime-v17'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -583,8 +583,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v16 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v16'")
+    'service worker prime-v17 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v17'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
@@ -600,7 +600,7 @@ $readme = (string) file_get_contents($root . '/README.md');
 
 $check(
     'version des fichiers alignée entre HTML et service worker',
-    str_contains($html, '$assetVersion = \'v16\'') && str_contains($sw, "const ASSET_VERSION = 'v16'")
+    str_contains($html, '$assetVersion = \'v17\'') && str_contains($sw, "const ASSET_VERSION = 'v17'")
 );
 $assetTags = [];
 preg_match_all('/<(?:link rel="stylesheet"|script)[^>]*>/', $html, $tagMatches);

@@ -1,10 +1,10 @@
-2026-11-28T11:17:37.218Z Démarrage du test tactile
-2026-11-28T11:17:37.839Z Chrome CDP connecté
-2026-11-28T11:17:37.895Z Domaines CDP activés
-2026-11-28T11:17:37.912Z Toucher et CPU x4 configurés
-2026-11-28T11:17:38.560Z Ancien cache prime-v4 injecté avant la première navigation
-2026-11-28T11:17:38.561Z Largeur 360px : début
-2026-11-28T11:17:50.444Z Largeur 393px : début
-2026-11-28T11:18:02.793Z Largeur 430px : début
-2026-11-28T11:18:17.449Z Attente de l’activation du service worker
-2026-11-28T11:18:17.454Z Service worker activé
+2026-11-28T12:18:18.081Z Démarrage du test tactile
+2026-11-28T12:18:18.726Z Chrome CDP connecté
+2026-11-28T12:18:18.762Z Domaines CDP activés
+2026-11-28T12:18:18.767Z Toucher et CPU x4 configurés
+2026-11-28T12:18:19.370Z Ancien cache prime-v4 injecté avant la première navigation
+2026-11-28T12:18:19.371Z Largeur 360px : début
+2026-11-28T12:18:31.071Z Largeur 393px : début
+2026-11-28T12:18:42.804Z Largeur 430px : début
+2026-11-28T12:18:57.518Z Attente de l’activation du service worker
+2026-11-28T12:18:57.522Z Service worker activé

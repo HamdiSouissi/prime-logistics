@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-28T11:18:20.416Z",
+  "date": "2026-11-28T12:19:00.476Z",
   "url": "http://localhost:8000/",
   "widths": [
     360,
@@ -43,7 +43,7 @@
     "OK   430px après glissement bas : bouton applicatif cliquable — clics 0 → 1, cible true, superpositions 0",
     "OK   430px glissement retour 60 % : panneau à 60 % — visible 468px / viewport 780px = 0.6, 468px, matrix(1, 0, 0, 1, 0, 0)",
     "OK   430px après glissement haut : bouton applicatif cliquable — clics 0 → 1, cible true, superpositions 0",
-    "OK   mise à jour : ancien cache supprimé — prime-v16-shell",
+    "OK   mise à jour : ancien cache supprimé — prime-v17-shell",
     "OK   mise à jour : CSS courant servi sans mélange — règle pixels true, ancienne règle false",
     "OK   mise à jour : panneau correct — 0.6, classes sheet home-sheet",
     "OK   dvh simulé absent — CSS.supports patché : true",
