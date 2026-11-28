@@ -1,5 +1,5 @@
 // État applicatif en mémoire. Aucune donnée factice n'est chargée ici : le module de démo reste optionnel.
-export const SCREENS = { HOME: 'home', ADD: 'add', TOUR: 'tour' };
+export const SCREENS = { HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live' };
 
 let demoTour = null;
 let demoScenarios = [];
@@ -26,6 +26,7 @@ function initialState() {
     depot: null,
     stops: [],
     tour: null,
+    liveTour: null,
     addMode: 'addresses',
     addTab: 'single',
     singleQuery: '',
@@ -67,6 +68,7 @@ export function setState(patch) {
   // Une tournée calculée n'est plus valable dès que ses données d'entrée changent.
   if (inputChanged(nextPatch)) {
     if (!('tour' in nextPatch)) nextPatch.tour = null;
+    if (!('liveTour' in nextPatch)) nextPatch.liveTour = null;
     if (!('highlightedStopId' in nextPatch)) nextPatch.highlightedStopId = null;
   }
 

@@ -5,7 +5,8 @@ import {
 import {
   SCREENS, applyDemoScenario, getDemoScenarios, getState, setState, subscribe,
 } from './state.js';
-import { loadLocalState, saveLocalState } from './storage.js';
+import { loadLocalState, saveLocalState, loadLiveTour, saveLiveTour } from './storage.js';
+import { restoreTour } from './live-tour.js';
 import { renderHome } from './screens/home.js';
 import { renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
@@ -197,6 +198,7 @@ const environment = dataset.env === 'prod' ? 'prod' : 'dev';
 subscribe(() => {
   const state = getState();
   saveLocalState(environment, state.depot, state.stops, state.tour);
+  saveLiveTour(environment, state.liveTour);
   render();
 });
 
@@ -204,7 +206,12 @@ window.addEventListener('online', () => setState({ offline: false }));
 window.addEventListener('offline', () => setState({ offline: true }));
 
 function boot(stored) {
-  const initial = { offline: !navigator.onLine, tour: stored.tour ?? null };
+  const liveTour = restoreTour(loadLiveTour(environment));
+  const initial = {
+    offline: !navigator.onLine,
+    tour: stored.tour ?? liveTour?.plan ?? null,
+    liveTour,
+  };
   if (stored.depot || stored.stops.length > 0) {
     setState({ ...initial, depot: stored.depot, stops: stored.stops });
   } else if (environment === 'dev') {

@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v7', str_contains($sw, "const VERSION = 'prime-v7'"));
+$check('version prime-v8', str_contains($sw, "const VERSION = 'prime-v8'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -254,6 +254,23 @@ $check(
         && str_contains($componentsCss, '.autocomplete__option.is-active')
 );
 
+// 2 sexies. Modèle Tour : horodatages, reprise et aucune donnée GPS persistée ailleurs.
+$liveTourJs = (string) file_get_contents($root . '/public/assets/js/live-tour.js');
+$storageJsForTour = (string) file_get_contents($root . '/public/assets/js/storage.js');
+$stateJsForTour = (string) file_get_contents($root . '/public/assets/js/state.js');
+$appJsForTour = (string) file_get_contents($root . '/public/assets/js/app.js');
+$check(
+    'modèle Tour persistant et recalculé depuis les horodatages',
+    str_contains($liveTourJs, "status: 'planned'")
+        && str_contains($liveTourJs, "status: 'in_progress'")
+        && str_contains($liveTourJs, "status: 'completed'")
+        && str_contains($liveTourJs, 'export function recomputeTotals')
+        && !str_contains($liveTourJs, 'setInterval')
+        && str_contains($storageJsForTour, 'live-tour:')
+        && str_contains($stateJsForTour, 'LIVE')
+        && str_contains($appJsForTour, 'restoreTour(loadLiveTour')
+);
+
 // 2 quarter. Hauteur dynamique, clavier mobile et aucun défilement de la page.
 $baseCss = (string) file_get_contents($root . '/public/assets/css/base.css');
 $screensCss = (string) file_get_contents($root . '/public/assets/css/screens.css');
@@ -384,8 +401,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v7 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v7'")
+    'service worker prime-v8 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v8'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")

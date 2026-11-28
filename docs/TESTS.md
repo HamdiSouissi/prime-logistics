@@ -457,3 +457,19 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Non couvert en Phase 9 :** recette sur iPhone/Android et Lighthouse après la modification du service worker ; à faire lors de la recette globale V1, comme pour les phases 10 et 11.
 
 **Bugs ouverts :** 0.
+
+## Phase 10.0 — Modèle `Tour` et persistance (2026-11-28)
+
+| Cas testé | Type | Résultat | Remarque |
+|---|---|---|---|
+| Contrat `Tour` / `Pos` | Unitaire Node | OK | 8 tests verts, statuts et champs conformes au cahier des charges |
+| Horodatages ISO | Unitaire Node | OK | `createdAt`, `startedAt`, `navLaunchedAt`, `arrivedAt`, `doneAt`, `endedAt` |
+| Transitions immuables | Unitaire Node | OK | Objet d'entrée non modifié, annulation possible par restauration du snapshot |
+| `failed` sans note | Unitaire Node | OK | Transition refusée, note courte conservée après trim |
+| Totaux sans compteur | Unitaire Node | OK | `realS`, `onSiteS`, `drivingS`, `deltaS`, `delivered`, `failed` recalculés ; aucun `setInterval` |
+| Reprise après rechargement | Unitaire Node | OK | `restoreTour()` accepte un JSON valide et refuse statuts inconnus, 26 arrêts et positions invalides |
+| Persistance séparée | Unitaire / PHP | OK | Clé `live-tour:`, préférences GPS inchangées, appels `restoreTour(loadLiveTour(...))` au démarrage |
+| Service worker | Unitaire | OK | `prime-v8`, module `live-tour.js` précaché |
+| Syntaxe et suite | Qualité | OK | `node --test` 8/8, `php tests/PwaTest.php` 72 assertions, `node --check` sans erreur |
+
+**Bugs ouverts :** 0.

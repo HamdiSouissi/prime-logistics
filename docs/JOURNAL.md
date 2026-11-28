@@ -301,3 +301,15 @@
 **Problèmes rencontrés et solutions :** le premier essai `curl` avec corps échappé dans PowerShell envoyait un JSON invalide (400) ; le corps est passé par un fichier temporaire, sans modifier le code. Le test de normalisation attendait `+` alors que `http_build_query` en RFC 3986 encode les espaces en `%20` ; assertion corrigée.
 
 **Reste à faire :** Phase 10.0 (modèle `Tour` et persistance), puis écran terrain, actions et clôture.
+
+## Phase 10.0 — Modèle `Tour` et persistance (2026-11-28, branche `recette-v0`)
+
+**Objectif :** poser le contrat de données avant l'interface, pour que la reprise iOS et l'historique ne dépendent pas d'un compteur temps réel.
+
+**Réalisé :** module `live-tour.js` avec `Tour`, `Pos`, statuts `planned / in_progress / completed` et statuts d'arrêt `pending / en_route / arrived / done / failed`. Les transitions sont immuables et horodatées ; `failed` exige une note courte ; `serviceS` est déduit de `arrivedAt` → `doneAt` ; les totaux réel, sur place, conduite, écart vs OSRM, livrées et échecs sont recalculés à chaque lecture. Une tournée commencée est restaurée au lancement avec `restoreTour()` avec validation du contrat et plafond à 25 arrêts. Clé `localStorage` dédiée, distincte de la saisie en cours ; aucune coordonnée GPS n'est ajoutée aux préférences. L'invalidation de l'état efface aussi la tournée en cours quand dépôt ou arrêts changent. Service worker bumpé en `prime-v8`.
+
+**Fichiers créés ou modifiés :** `public/assets/js/live-tour.js`, `public/assets/js/storage.js`, `public/assets/js/state.js`, `public/assets/js/app.js`, `public/sw.js`, `tests/live-tour.test.mjs`, `tests/PwaTest.php`, `docs/PLAN.md`, `docs/ETAT_PROJET.md`, `docs/JOURNAL.md`.
+
+**Tests :** `node --test tests/live-tour.test.mjs` : 8 tests verts (contrat, ISO, démarrage, transitions, note obligatoire, totaux, clôture, restauration, distance). `php tests/PwaTest.php` : 72 assertions vertes. `node --check` sans erreur. Aucun `setInterval` dans le modèle.
+
+**Reste à faire :** Phase 10.1 (écran « Tournée en cours ») et Phase 10.2 (actions terrain et navigation).

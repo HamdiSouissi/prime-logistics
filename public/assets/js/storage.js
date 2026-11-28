@@ -47,6 +47,40 @@ export function clearLocalState(environment) {
   }
 }
 
+// Tournée en cours : clé dédiée pour survivre à une suspension iOS sans toucher à la saisie.
+function liveTourKey(environment) {
+  return `${STORAGE_PREFIX}:live-tour:${environment === 'prod' ? 'prod' : 'dev'}`;
+}
+
+export function loadLiveTour(environment) {
+  try {
+    const raw = localStorage.getItem(liveTourKey(environment));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLiveTour(environment, tour) {
+  if (!tour) {
+    try {
+      localStorage.removeItem(liveTourKey(environment));
+    } catch {
+      // Voir write().
+    }
+    return;
+  }
+  try {
+    localStorage.setItem(liveTourKey(environment), JSON.stringify(tour));
+  } catch {
+    // Voir write().
+  }
+}
+
+export function clearLiveTour(environment) {
+  saveLiveTour(environment, null);
+}
+
 // Préférences GPS : uniquement deux drapeaux, jamais de coordonnées ni d'historique.
 function geoStorageKey(environment) {
   return `${STORAGE_PREFIX}:geo:${environment === 'prod' ? 'prod' : 'dev'}`;

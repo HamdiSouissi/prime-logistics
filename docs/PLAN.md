@@ -27,7 +27,7 @@ Numérotation retenue : Phase 9 = Autocomplétion, Phase 10 = Mode tournée, Pha
   - Fichiers : `src/Services/PhotonClient.php`, `public/api/index.php`, `src/Security/*`, `public/assets/js/autocomplete.js`, `public/assets/js/screens/add.js`, `public/assets/css/*`, `tests/AutocompleteTest.php`, `public/sw.js`.
   - Test : cache et throttle sans réseau, 400/403/429, annulation de requête, accessibilité clavier, états vides et erreur, 0 erreur console.
   - Validation : 5 suggestions max, bon libellé + code postal/ville, biais dépôt, pas de géocodage après choix.
-- [ ] **Phase 10.0 — Modèle `Tour` et persistance** : format complet `Tour` / `Pos`, horodatages ISO, durées recalculées depuis les horodatages, sauvegarde après chaque action, reprise d'une tournée `in_progress` au lancement.
+- [x] **Phase 10.0 — Modèle `Tour` et persistance** (2026-11-28) : format complet `Tour` / `Pos`, horodatages ISO, durées recalculées depuis les horodatages, sauvegarde après chaque action, reprise d'une tournée `in_progress` au lancement.
   - Fichiers : `public/assets/js/tour-execution.js`, `public/assets/js/tour-store.js`, `public/assets/js/state.js`, `public/assets/js/app.js`, `tests/TourStoreTest.php`.
   - Test : sérialisation/désérialisation, reprise après rechargement, aucune durée issue d'un `setInterval`, migration de l'ancienne dernière tournée sans suppression.
   - Validation : tournée interrompue puis reprise au bon stop, données intactes.
