@@ -7,6 +7,11 @@
 /storage/logs/*
 !/storage/logs/.gitkeep
 
+# Tests navigateur
+/node_modules/
+/playwright-report/
+/test-results/
+
 # Fichiers système
 .DS_Store
 Thumbs.db

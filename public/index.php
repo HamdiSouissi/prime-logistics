@@ -35,6 +35,9 @@ if ($tilesHost !== '') {
 $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
+// Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
+$assetVersion = 'v22';
+$debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
 <html lang="fr">
@@ -42,6 +45,8 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
     <meta name="theme-color" content="#0A0A0A" id="theme-color">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="Calculez la tournée de livraison la plus rapide, directement sur votre téléphone.">
     <link rel="icon" type="image/svg+xml" href="assets/brand/prime-icon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
@@ -52,13 +57,16 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
         <link rel="preconnect" href="<?= $e($origin) ?>" crossorigin>
     <?php endforeach; ?>
     <title>Prime Logistics — Tournées de livraison</title>
-    <link rel="stylesheet" href="assets/css/tokens.css">
-    <link rel="stylesheet" href="assets/css/loader.css">
-    <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
-    <link rel="stylesheet" href="assets/css/base.css">
-    <link rel="stylesheet" href="assets/css/components.css">
-    <link rel="stylesheet" href="assets/css/screens.css">
-    <link rel="stylesheet" href="assets/css/phase7bis.css">
+    <link rel="stylesheet" href="assets/css/tokens.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/loader.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/base.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/components.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/screens.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/phase7bis.css?v=<?= $e($assetVersion) ?>">
+    <?php if ($debugMode): ?>
+        <link rel="stylesheet" href="assets/css/debug.css?v=<?= $e($assetVersion) ?>">
+    <?php endif; ?>
 </head>
 <body
     data-env="<?= $e($environment) ?>"
@@ -66,6 +74,8 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
     data-tiles-url="<?= $e($tilesUrl) ?>"
     data-attribution="<?= $e($attribution) ?>"
     data-public-url="<?= $e($publicUrl) ?>"
+    data-asset-version="<?= $e($assetVersion) ?>"
+    data-debug="<?= $debugMode ? '1' : '0' ?>"
 >
     <div id="app-loader" class="app-loader" role="status" aria-live="polite">
         <div class="app-loader__stage">
@@ -106,8 +116,10 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 
     <section id="history-screen" class="screen" aria-label="Historique des tournées" hidden></section>
 
+    <section id="settings-screen" class="screen" aria-label="Réglages" hidden></section>
+
     <div id="loading-root"></div>
-    <div id="toast-root" aria-live="polite"></div>
+    <div id="island-root" aria-live="polite"></div>
     <div id="dialog-root"></div>
     <?php if ($environment === 'dev'): ?>
         <div id="demo-root"></div>
@@ -117,7 +129,7 @@ $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
         <p>Prime Logistics nécessite JavaScript pour afficher la carte et calculer les tournées.</p>
     </noscript>
 
-    <script src="assets/vendor/leaflet/leaflet.js"></script>
-    <script type="module" src="assets/js/app.js"></script>
+    <script src="assets/vendor/leaflet/leaflet.js?v=<?= $e($assetVersion) ?>"></script>
+    <script type="module" src="assets/js/app.js?v=<?= $e($assetVersion) ?>"></script>
 </body>
 </html>

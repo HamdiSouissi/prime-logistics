@@ -652,3 +652,249 @@ Tous les points demandés sont traités sur la branche `recette-v0`. Le tableau 
 | 9. Service worker `prime-v15` et synchronisation README/tests | Fait | `e101364` | `public/sw.js`, `README.md`, `tests/PwaTest.php`, section point 9 ci-dessus |
 
 **Non faits, expressément réservés au client :** validation physique sur iPhone et Android Chrome, fusion de `recette-v0` dans `master`, création du tag `v1.0.0`. Le tag `v1.0.0` n'existe pas à ce stade ; seul `v1.0.0-rc1` est poussé.
+
+## Recette n°4 — diagnostic du panneau bloqué sur téléphone (2026-11-28)
+
+**Symptôme :** sur un téléphone réel, le panneau d'accueil n'occupe qu'environ 10 % de l'écran au lieu de 60 %, et un appui pour l'agrandir fige l'application.
+
+**Méthode :** lecture des caches du service worker dans le navigateur de recette, comparaison du contenu des réponses mises en cache avec le code source, puis mesure du panneau avec et sans service worker. Aucune correction n'a été appliquée avant cette étape.
+
+| Preuve | Observation | Interprétation |
+|---|---|---|
+| `caches.keys()` | `['prime-v4-shell', 'prime-v15-shell']` | Deux générations de coquille coexistent sur le même appareil. |
+| `caches.match('/assets/js/ui/sheet.js')` | Réponse issue de `prime-v4-shell` | La recherche globale prend l'entrée la plus ancienne, donc le téléphone exécute du JS v4 avec un service worker v15. |
+| `home.js` en cache v4 | `className: 'sheet home-sheet sheet--collapsed'` | Classe d'effondrement absente du code source courant : le panneau est réduit dès le rendu. |
+| `screens.css` en cache v4 | `.home-sheet { max-height: min(58dvh, 560px); }` | Ancienne hauteur incompatible avec le cran 60 % attendu. |
+| `components.css` en cache v4 | `.sheet--collapsed .sheet-scroll { max-height: 132px; }` | La liste est tronquée à 132 px, d'où l'apparence à ~10 %. |
+| `sheet.js` en cache v4 | `handle.setPointerCapture()` et `dataset.suppressClick`, sans `lostpointercapture` | Un pointeur annulé peut rester capturé ou supprimer le clic suivant : l'appui semble figer l'interface. |
+| Mesure avec caches v4 | `innerHeight = 700`, `visualViewport.height = 700`, `dvh` supporté, panneau 284,2 px (≈ 40,6 %), `transform` nul, classe `sheet--collapsed`, aucune erreur console | Le défaut n'est pas une exception JavaScript ni un manque de `dvh` : c'est bien l'ancien lot de fichiers qui est servi. |
+| Mesure sans service worker, avant correction | classe `sheet home-sheet`, hauteur 420 px, `translateY(280px)`, seulement 140 px visibles | Même sans mélange de versions, le décalage dépendait encore de `vh`/`dvh` et masquait les 60 % attendus. |
+
+**Cause retenue :** l'hypothèse (a) est la cause racine — le service worker laisse coexister `prime-v4-shell` et `prime-v15-shell`, et `caches.match(request)` (utilisé dans l'ancien `sw.js`) résout les fichiers v4 en priorité. Le HTML neuf impose `'v15'`, mais les CSS/JS exécutés sont ceux de `prime-v4`. Les hypothèses (b) et (c) sont des facteurs aggravants confirmés : les hauteurs dépendent encore de `dvh` sans repli fiable, et l'ancien geste peut laisser une capture de pointeur ou un drapeau de suppression de clic actif.
+
+**Correctif appliqué :** service worker `prime-v16` avec HTML réseau d'abord, lot CSS/JS entièrement versionné `?v=v16`, clé de cache canonique par chemin, aucun appel à `caches.match(request)` et purge des caches obsolètes à l'activation ; hauteur et décalage du panneau écrits en pixels depuis `visualViewport.height` avec repli `innerHeight`, recalcul unique par `requestAnimationFrame` et garde-fou anti-boucle ; geste Pointer Events relâché sur `pointerup`, `pointercancel` et `lostpointercapture`, `touch-action: none` limité à la poignée et à l'en-tête ; superpositions rendues non interactives dès la fermeture avec délai de secours si `transitionend` n'arrive pas.
+
+**Deuxième cause trouvée pendant la vérification du correctif :** `canonicalKey()` construisait `new URL('/assets/…?v=v16')` sans base. Dans le service worker, cette URL relative faisait échouer `event.waitUntil(precache())` (`TypeError: Failed to construct 'URL': Invalid URL`, ligne 85) : l'installation était annulée, le cache `prime-v16-shell` restait partiel et l'événement `activate` n'avait jamais lieu, donc `prime-v4-shell` n'était jamais purgé. La clé est désormais construite avec `new URL(raw, self.location.href)` ; le service worker passe bien à `activated` et supprime l'ancien cache. Une assertion `tests/PwaTest.php` verrouille cette base.
+
+**Vérification tactile réelle (2026-11-28) :** `node tests/touch-sheet.test.mjs` sur Chrome headless avec `Input.dispatchTouchEvent` (aucun clic souris), CPU ralenti ×4, viewport 780 px, DPR 2, largeurs 360 / 393 / 430 px. Un cache `prime-v4-shell` contenant les fichiers coupables est injecté **avant** la première installation du service worker, afin de reproduire une mise à jour depuis l'ancienne version.
+
+| Largeur | Lancement | Appui poignée ×2 | Glissement 60 → 20 % | Retour 20 → 60 % | Bouton applicatif après chaque geste |
+|---|---|---|---|---|---|
+| 360 px | 468 / 780 px = 60 % | 20 % puis 60 % | 156 px, `translateY(312px)` | 468 px, `translateY(0)` | 1 clic sur « Recentrer la carte » à chaque fois |
+| 393 px | 468 / 780 px = 60 % | 20 % puis 60 % | 156 px, `translateY(312px)` | 468 px, `translateY(0)` | 1 clic sur « Recentrer la carte » à chaque fois |
+| 430 px | 468 / 780 px = 60 % | 20 % puis 60 % | 156 px, `translateY(312px)` | 468 px, `translateY(0)` | 1 clic sur « Recentrer la carte » à chaque fois |
+
+| Contrôle complémentaire | Résultat |
+|---|---|
+| Mise à jour `prime-v4` → `prime-v16` | Ancien cache supprimé ; seuls `prime-v16-shell` et son cache de tuiles restent ; CSS courant servi (`var(--sheet-height)`), ancienne règle `max-height: 132px` absente ; panneau à 60 % sans classe `sheet--collapsed` |
+| `dvh` simulé non supporté via `CSS.supports` | Panneau toujours à 468 / 780 px = 60 %, sans dépendance à `dvh` |
+| Mode debug `?debug=1` | Aucun encart en `app.env = prod` ; le module n'est importé que si `data-env="dev"` |
+| Erreurs JavaScript CDP | Aucune exception capturée |
+| Assertions | 40 assertions tactiles, 0 échec ; 91 assertions PHP, 0 échec ; `node --check` et `git diff --check` verts |
+
+**Preuves archivées :** `docs/preuves/recette4/resultats-tactile.json` (40 lignes horodatées), `docs/preuves/recette4/progression.log`, et trois captures `tactile-360.jpg`, `tactile-393.jpg`, `tactile-430.jpg`.
+
+**Bugs ouverts :** 0.
+
+**Non fait, expressément réservé au client :** validation physique sur le téléphone réel avec l'URL du tunnel et le mode debug temporaire (`app.env = 'dev'` + `?debug=1`) ; aucune nouvelle fusion ni nouveau tag pour cette recette.
+
+---
+
+## Recette n°5 — compte rendu (28 novembre 2026)
+
+Signaux traités : panneau réduit à 20 % impossible à remonter sur iPhone 14 Pro / iOS 27.2.1 (application installée), boutons rouges illisibles, tracé qui ne change que les marqueurs, défilements parasites, adresses chevauchantes, version de cache. Toutes les preuves ont été produites en WebKit Playwright 27.2 (`playwright webkit v2388`), 393 × 852, tactile, `navigator.standalone` simulé et `safe-bottom: 34 px`, sauf le test CDP tactile recette n°4.
+
+### Cause exacte du bug 1 — panneau réduit bloqué
+
+Trois causes cumulées, toutes confirmées par mesure dans la bande visible de 170 px (20 % de 852 px moins 34 px de safe-area) :
+
+1. `.sheet-footer` était positionné en absolu avec `z-index: 2` et recouvrait toute cette bande : les appuis visés sur la poignée ou le titre arrivaient en fait sur le pied, qui ne savait pas agrandir le panneau.
+2. Un toast pleine largeur avec `pointer-events: auto` recouvrait le titre et absorbait l'appui.
+3. Sur WebKit/iOS, un `pointerup` sur du texte avec `touch-action: none` ne synthétise pas toujours un `click` ; l'agrandissement n'était donc déclenché que depuis la poignable exacte, pas depuis l'en-tête.
+
+Correction : pied compact en cran réduit (hauteur inférieure à la bande visible), `.toast { pointer-events: none }` sauf sur son action, agrandissement au `pointerup` sur l'en-tête hors poignée (la poignée est exclue pour éviter une double bascule), `setPointerCapture` protégé en `try/catch`, glissement vers le haut conservé sur toute la zone. **Preuve :** 10 cycles par appui et 10 cycles par glissement, **44 assertions WebKit, 0 échec** ; `docs/preuves/recette5/resultats-panneau-webkit.json` et `webkit-panneau-reduit.png`.
+
+### Cause exacte du bug 3 — seuls les marqueurs changeaient
+
+1. `pointsOf()` ne lisait que `geometry.coordinates` (GeoJSON), alors que `OptimizationService.php` envoie `legs[].geometry` sous forme de tableau plat `[[lng, lat], [lng, lat], …]` : aucune géométrie de tronçon n'était donc dessinée.
+2. `drawSegments()` recevait `orderedStops`, sans statut : il ne pouvait pas décider vert / bleu / orange. Les statuts vivent dans `state.liveTour.stops`.
+3. `routeLayer.clearLayers()` recréait tous les `<path>` à chaque rendu : la transition CSS de couleur n'avait jamais le temps de s'appliquer.
+
+Correction : `route-style.js` accepte les deux formes de géométrie, `tour-model.js` normalise `legs[].geometry`, `map.js` lit les statuts depuis `state.liveTour.stops`, conserve les polylignes et change le style avec `setStyle()` (fondu 300 ms sur `stroke`, `stroke-width`, `opacity`). Tracé : vert `#12805C` fin et transparent pour les tronçons parcourus, bleu `#2563EB` épais pour le tronçon en cours, orange `#FF4F00` pour les tronçons restants, retour au dépôt inclus. Le fondu joue à `Arrivé`, `Terminé`, `Échec`, `Annuler` et après rechargement. Aucun nouvel appel OSRM (ADR-018). **Preuves :** 7 tests unitaires, 25 assertions WebKit, captures `itineraire-01-demarree` à `itineraire-06-terminee` (tournée de 4 points) et `resultats-itineraire.json`.
+
+### Point 2 — boutons rouges pleins et contrastes
+
+Cause du texte rouge sur rouge : dans `screens.css`, `.btn--danger:not(:disabled)` (spécificité 0,2,0) écrasait le blanc défini dans `phase7bis.css` avec `color: #C2312B` sur fond `#C2312B`, soit **1,00:1** ; le survol tombait à 1,26:1 et l'état `aria-disabled` avec `opacity: .45` restait à 1,00:1. Correction : blanc `var(--color-surface)`, survol assombri, désactivé sur fond `#7A1E1A`, suppression de l'`opacity` global de `button:disabled`, shimmer de chargement plafonné à 8 %, et bouton « Supprimer » de la confirmation de suppression passé lui aussi en rouge plein. Les trois boutons signalés — « Échec / Absent », « Tout effacer et recharger », « Supprimer la tournée / Supprimer » — ont fond `#C2312B` et texte/icônes blancs.
+
+Inventaire WebKit de **tous** les boutons et de tous leurs états (seuil WCAG 4,5:1) :
+
+| Bouton / état | Texte | Fond | Ratio | Conforme |
+|---|---|---|---:|:---:|
+| `btn` · normal | #0A0A0A | transparent | 19.80:1 | oui |
+| `btn--primary` · normal | #FFFFFF | #0A0A0A | 19.80:1 | oui |
+| `btn--primary` · appui | #FFFFFF | #0A0A0A | 19.80:1 | oui |
+| `btn--primary` · désactivé | #FFFFFF | #4A4A4A | 8.86:1 | oui |
+| `btn--primary` · chargement | #FFFFFF | #0A0A0A | 19.80:1 | oui |
+| `btn--primary` · chargement + désactivé | #FFFFFF | #4A4A4A | 8.86:1 | oui |
+| `btn--secondary` · normal | #0A0A0A | #FFFFFF | 19.80:1 | oui |
+| `btn--secondary` · désactivé | #3D3D3D | #E8E8E8 | 8.87:1 | oui |
+| `btn--secondary` · pas prêt | #3D3D3D | #E8E8E8 | 8.87:1 | oui |
+| `btn--secondary` · prêt | #0A0A0A | #FFFFFF | 19.80:1 | oui |
+| `btn--quiet` · normal | #6B6B6B | transparent | 5.33:1 | oui |
+| `btn--quiet` · désactivé | #4F4F4F | transparent | 8.19:1 | oui |
+| `btn--danger-text` · normal | #C2312B | transparent | 5.57:1 | oui |
+| `btn--danger-text` · désactivé | #4F4F4F | transparent | 8.19:1 | oui |
+| `btn--danger` · normal | #FFFFFF | #C2312B | 5.57:1 | oui |
+| `btn--danger` · survol | #FFFFFF | #BA2E29 | 5.98:1 | oui |
+| `btn--danger` · appui | #FFFFFF | #C2312B | 5.57:1 | oui |
+| `btn--danger` · désactivé ARIA | #FFFFFF | #7A1E1A | 10.35:1 | oui |
+| `btn--danger` · désactivé | #FFFFFF | #7A1E1A | 10.35:1 | oui |
+| `btn--danger` · chargement | #FFFFFF | #C2312B | 5.57:1 | oui |
+| `btn--success` · normal | #FFFFFF | #12805C | 4.92:1 | oui |
+| `btn--success` · désactivé ARIA | #FFFFFF | #0E5A42 | 8.20:1 | oui |
+| `btn--success` · désactivé | #FFFFFF | #0E5A42 | 8.20:1 | oui |
+| `icon-button` · normal | #0A0A0A | #FFFFFF | 19.80:1 | oui |
+| `icon-button` · appui | #0A0A0A | #FFFFFF | 19.80:1 | oui |
+| `icon-button` · désactivé | #4F4F4F | #FFFFFF | 8.19:1 | oui |
+| `icon-button` · actualisation | #FFFFFF | #C2312B | 5.57:1 | oui |
+| `icon-button` · partage | #FFFFFF | #0A0A0A | 19.80:1 | oui |
+| `icon-button` · recentrage | #0A0A0A | #FFFFFF | 19.80:1 | oui |
+| `tab` · inactif | #6B6B6B | transparent | 4.93:1 | oui |
+| `tab` · appui | #6B6B6B | transparent | 4.93:1 | oui |
+| `tab` · sélectionné | #0A0A0A | transparent | 18.31:1 | oui |
+| `row-button` · normal | #6B6B6B | transparent | 5.33:1 | oui |
+| `row-button` · suppression | #C2312B | transparent | 5.57:1 | oui |
+| `row-button` · désactivé | #4F4F4F | transparent | 8.19:1 | oui |
+| `toast` · action | #FFFFFF | #0A0A0A | 19.80:1 | oui |
+| `notice` · action | #0A0A0A | transparent | 17.31:1 | oui |
+| `result-choice` · normal | #0A0A0A | #FFFFFF | 19.80:1 | oui |
+| `result-choice` · sélectionné | #0A0A0A | #FFF0E8 | 17.80:1 | oui |
+| `autocomplete` · sélection | #0A0A0A | #FFF0E8 | 17.80:1 | oui |
+| `history-day` · normal | #0A0A0A | transparent | 19.80:1 | oui |
+| `history-day` · désactivé | #4F4F4F | transparent | 8.19:1 | oui |
+| `history-day` · sélectionné | #0A0A0A | #FFF0E8 | 17.80:1 | oui |
+| `install` · bouton | #0A0A0A | #FFFFFF | 19.80:1 | oui |
+| `install` · plus tard | #0A0A0A | #F4F4F3 | 17.99:1 | oui |
+| `install` · bandeau installer | #FFFFFF | #0A0A0A | 19.80:1 | oui |
+| `install` · bandeau plus tard | #6B6B6B | transparent | 5.33:1 | oui |
+| `offline` · réessayer | #0A0A0A | #C0C0C0 | 10.88:1 | oui |
+| `dialog` · annuler | #0A0A0A | #FFFFFF | 19.80:1 | oui |
+| `dialog` · supprimer | #FFFFFF | #C2312B | 5.57:1 | oui |
+
+Les fonds « transparent » sont calculés sur leur parent réel (#FFFFFF ou #F6F6F5 pour les onglets), en tenant compte de l'`opacity` et du shimmer d'appui : le rapport retenu est toujours le pire cas. **50 assertions WebKit, 0 échec** ; preuves `contrastes-boutons.json` et `webkit-boutons-contrastes.png`.
+
+### Point 4 — page et panneau sans défilement parasite
+
+Cause : `scrollIntoView()` était appelé sans borne sur la ligne active (`live.js`) et sur les suggestions (`autocomplete.js`), ce qui faisait défiler le document et ses ancêtres ; `html`/`body` n'étaient pas fixés et les hauteurs `100dvh` laissaient un écart de quelques pixels avec la barre d'adresse ; en cran réduit, le contenu restait rendu sous la poignée. Correction : `position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none` sur `html`/`body`, carte et écrans en `height: 100 %`, helper `scrollWithin()` qui borne le mouvement au seul conteneur, `overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y` et dégradé `mask-image` sur la liste, `display: none` du contenu en 20 %, bandeau d'installation sorti de la zone défilante et réservé à l'état vide. **Preuves :** 108 assertions WebKit sur 360 / 393 / 430 px, 3 puis 15 adresses, en 60 % et 20 % : aucun débordement horizontal, vertical ou élastique, document immobile, cran mesuré à 511 px et 170 px, 12 captures `responsive-*.png` et `resultats-responsive.json`.
+
+### Point 5 — adresses lisibles et actions du point courant
+
+Chaque libellé est limité à deux lignes puis ellipse (`-webkit-line-clamp: 2`, `text-overflow: ellipsis`) avec le texte complet conservé dans `title`. Les étapes passent en grille `cercle d'état | adresse flexible | heure/état fixe`, la tournée en cours en grille `marqueur | adresse`, et les actions du point courant occupent toute la largeur de la colonne sous l'adresse (`grid-column: 1 / -1`). **Preuves :** 18 assertions WebKit, aucun chevauchement mesuré, captures `adresses-accueil.png`, `adresses-cours.png`, `adresses-etapes.png` et `resultats-adresses.json`.
+
+### Point 6 — cache du service worker
+
+`prime-v16` / `v16` passe à `prime-v17` / `v17` dans `public/sw.js`, `public/index.php`, `README.md`, `tests/PwaTest.php`, ainsi que dans le repli de `app.js` et la sonde de mise à jour CDP, pour éviter tout lot mixte. La mise à jour v16 → v17 supprime l'ancien cache, sert le CSS courant et laisse le panneau à 60 % : **40 assertions CDP, 0 échec**, preuves `docs/preuves/recette4/resultats-tactile.json` et captures associées.
+
+### Synthèse des vérifications
+
+| Suite | Résultat |
+|---|---|
+| `php tests/PwaTest.php` | 94 assertions, 0 échec |
+| `node --test tests/route-style.test.mjs` | 7 tests, 0 échec |
+| `node tests/route-map.test.mjs` (WebKit) | 25 assertions, 0 échec |
+| `node tests/webkit-sheet.test.mjs` (WebKit) | 44 assertions, 0 échec |
+| `node tests/button-contrast.test.mjs` (WebKit) | 50 assertions, 0 échec |
+| `node tests/layout-responsive.test.mjs` (WebKit) | 108 assertions, 0 échec |
+| `node tests/address-layout.test.mjs` (WebKit) | 18 assertions, 0 échec |
+| `node tests/touch-sheet.test.mjs` (CDP tactile) | 40 assertions, 0 échec |
+| `node --check` (tous les `.js`/`.mjs`), `git diff --check` | verts |
+
+**Total : 386 assertions, 0 échec.** Preuves archivées dans `docs/preuves/recette5/`.
+
+**Commits de la recette sur `recette-v0` :** `cc12d28` (point 3), `141a27b` (point 1), `271d157` (point 2), `d445cc7` (point 4), `092ac23` (point 5), `798b120` (point 6), `10bf996` (complément point 2 : bouton « Supprimer » rouge), puis le commit de documentation. `master` reste sur `b8c0202` et le tag `v1.0.0` est inchangé.
+
+**Bugs ouverts :** 0. **Arrêt de la recette :** aucune fusion, aucun nouveau tag ; la validation physique sur l'iPhone du client reste la seule étape restante, exclusivement entre ses mains.
+
+## Phase 8 bis — D · Clarté iOS (2026-11-28)
+
+| Suite | Résultat | Preuve |
+|---|---|---|
+| `php tests/PwaTest.php` | 102 assertions, 0 échec | Jetons, absence de `#FF4F00`, panneau 70 % / 200–236 px, capsule, stats, Réglages, marqueurs, meta iOS, service worker `prime-v18` |
+| `node --test tests/route-style.test.mjs tests/live-tour.test.mjs tests/history.test.mjs` | 21 tests, 0 échec | Tracé noir/gris, halos, pointillés, contrat Tour, export/import |
+| `node tests/route-map.test.mjs` (WebKit) | 37 assertions, 0 échec | Six scénarios de tournée, couleurs 5/7, halos 10/11, fondu 300 ms, 0 erreur console |
+| `node tests/webkit-sheet.test.mjs` (WebKit) | 45 assertions, 0 échec | 10 cycles appui poignée / en-tête / glissement, 70 % et 200–236 px, `--sheet-visible-height`, transition 420 ms |
+| `node tests/layout-responsive.test.mjs` (WebKit) | 108 assertions, 0 échec | 360 / 393 / 430 px, 3 et 15 adresses, aucun débordement, bouton visible, contenu masqué en cran réduit |
+| `node tests/address-layout.test.mjs` (WebKit) | 18 assertions, 0 échec | Deux lignes d'adresse sans chevauchement, grille et actions pleine largeur |
+| `node tests/button-contrast.test.mjs` (WebKit) | 50 assertions, 0 échec | Tous les états ≥ 4,5:1, y compris losange d'action de la capsule et boutons désactivés |
+| `node tests/touch-sheet.test.mjs` (CDP tactile) | 40 assertions, 0 échec | 360 / 393 / 430 px, poignée et boutons cliquables, mise à jour `v17` → `v18` sans lot mixte |
+| `npm run test:visual` (WebKit 360 / 390 px) | 23 assertions, 0 échec | Accueil, capsule, Réglages ; `docs/preuves/phase8bis/` |
+| `node --check`, `php -l`, `git diff --check` | verts | Aucune erreur de syntaxe ni espace en fin de ligne |
+| `git grep -i 'FF4F00' -- public` | vide | Plus aucune trace de l'orange supprimé |
+| Cadrage exact du panneau | Unitaire | OK | `paddingBottomRight: [48, Math.round(covered)]`, sans marge supplémentaire de 24 px (correctif post-validation) ; 102 assertions PHP, 0 échec |
+
+**Contrôles visuels 360 et 390 px :** `scrollWidth` et `scrollHeight` égaux au viewport, pastille de marque 30 px avec « Prime Logistics », barre verre Historique · Réglages · Partager, quatre chiffres A14 libellés sur une ligne (libellé 12 px conforme DESIGN §4, valeur 13–20 px), bouton « Planifier ma tournée » visible, germe de la capsule centré sans `translateX` et en-tête décalé à 145 px, deux actions actives dans Réglages et sept lignes « Bientôt », pastilles carrées de 30 px. Captures : `accueil-360.png`, `accueil-390.png`, `capsule-360.png`, `capsule-390.png`, `reglages-360.png`, `reglages-390.png` ; relevé dans `resultats.json`.
+
+**Accessibilité et mouvement réduit :** `role="status"` / `alert` de la capsule, `aria-live="polite"`, focus conservé dans les feuilles, contrastes mesurés sur 50 états, transition du panneau supprimée sous `prefers-reduced-motion` et aucun déplacement horizontal (contrôles statiques PHP et suites WebKit).
+
+**Total : 423 assertions, 21 tests Node, 0 échec.** Parcours dépôt + adresses → planifier → tournée couvert par les suites unitaires et WebKit, sans changement métier. Validation physique sur iPhone réservée au client.
+
+## Phase 9 — Recherche, carnet, scan (2026-11-28)
+
+| Suite | Résultat | Preuve |
+|---|---|---|
+| `php tests/SearchScanTest.php` | 24 assertions, 0 échec | Lot `curl_multi` unique, IGN prioritaire, repli Photon, cache par zone, déduplication < 50 m, abréviations, MIME réel, 2 Mo, OCR nettoyé sans nom ni téléphone, clé absente sans appel |
+| `node --test tests/place-book.test.mjs` | 8 tests, 0 échec | Normalisation `CDG`, recherche dès 2 lettres, favoris > score, déduplication, `serviceSamples`, limite 500, collage GPS et repli mémoire IndexedDB absent |
+| `php tests/PwaTest.php` | 106 assertions, 0 échec | Anciens verrous + proxy fusionné, carnet, persistance, scan sans stockage de photo, quota 10/min, `camera=(self)`, module généré, service worker `prime-v19` / `v19` |
+| `php tests/{AddressRecognition,AiService,Autocomplete,TspSolver}Test.php` | 84 assertions, 0 échec | Aucune régression géocodage, IA, autocomplétion existante et TSP |
+| `node --test` (fichiers unitaires hors sondes de recette) | 33 tests, 0 échec | Contrat Tour, historique, tracé, mise en page, contrastes, carnet ; aucun résultat en échec |
+| `node tests/touch-sheet.test.mjs` (CDP tactile) | 40 assertions, 0 échec | 360 / 393 / 430 px, poignée et boutons cliquables, mise à jour `v18` → `v19` sans lot mixte |
+| `node tests/webkit-sheet.test.mjs` (WebKit) | 45 assertions, 0 échec | 10 cycles de panneau 70 % / 200–236 px, aucun débordement |
+| `npm run test:visual` (WebKit 360 / 390 px) | 23 assertions, 0 échec | Réglages désormais trois actions actives, le reste « Bientôt »; captures inchangées sinon |
+| `npm run test:phase9` (WebKit 360 / 390 px) | 13 contrôles, 0 échec | Combobox et caméra 44 px, carnet local sans réseau, déduplication réseau < 50 m, choix sans géocodage, scan vérifiable en capsule, aucune erreur JS ; captures dans `docs/preuves/phase9/` |
+| Appel réel `search_addresses` | HTTP 200 | `orly terminal 3` avec dépôt renvoie un résultat IGN, sans clé IGN configurée |
+| Appel réel `scan_address` | HTTP 200 | Image 1×1 → `found: false, reason: no_address` ; aucune ligne ajoutée dans `storage/logs/ai-outgoing.log` ni `app-*.log` |
+| `node --check`, `php -l`, `git diff --check` | verts | Aucune erreur de syntaxe ni espace en fin de ligne |
+
+**Total : 214 assertions PHP, 33 tests Node, 121 assertions navigateur (CDP + WebKit), 0 échec.** Le parcours dépôt + adresses → planifier → tournée reste couvert par les suites antérieures. Les captures des phases précédentes régénérées pendant les tests ont été remises à leur version commitée ; seules les preuves `docs/preuves/phase9/` sont nouvelles.
+
+**Points laissés à la validation client sur iPhone :** recherche « orly terminal 3 », « cdg terminal 1 », « CDG » et une adresse à Parme ; carnet retrouvé en mode avion ; scan d'une étiquette réelle et correction manuelle ; appui long sur la carte et collage d'un lien Google Maps. Aucune fusion ni nouveau tag.
+
+## Correctifs recherche Phase 9 — acceptation (2026-11-28)
+
+| Suite | Résultat | Preuve |
+|---|---|---|
+| `php tests/SearchScanTest.php` | 29 assertions, 0 échec | Scénarios en fixtures : Orly T3/T1, CDG/T2E, Parme, non-régression Paris, dépôt Lyon, deux variantes envoyées par lot, cache par zone, repli Photon, dernier recours Nominatim, pas de Nominatim sur frappe partielle, abréviations, déduplication |
+| `php tests/{PwaTest,AddressRecognition,AiService,Autocomplete,TspSolver}Test.php` | 191 assertions, 0 échec | Service worker `prime-v20` / `v20`, modules précachés, aucune régression géocodage, IA, autocomplétion et TSP |
+| `node --test --test-concurrency=1` | 38 tests, 0 échec | Suites unitaires et sondes WebKit/CDP ; l'exécution parallèle par défaut épuise les ressources WebKit sur cette machine, d'où le lancement séquentiel |
+| `node --test tests/known-place-swipe.test.mjs` | 15 assertions, 0 échec | Glisser gauche rouge + suppression, annulation 5 s dans la capsule, glisser droite épingler/désépingler, menu `⋯`, appui long 500 ms, clic simple sans action, aucune erreur JS ; `docs/preuves/phase9/swipe-resultats.json` |
+| `php scripts/verify-search-live.php` | 8 cas, 0 échec | API locale réelle, carnet vide, dépôt Paris sauf Lyon ; tableau ci-dessous |
+| `php -l`, `node --check`, `git diff --check` | verts | Aucune erreur de syntaxe ni espace en fin de ligne |
+
+### Cas d'acceptation relevés en direct
+
+| Requête | Dépôt | 1er résultat | Source | Attendu | Position |
+|---|---|---|---|---|---|
+| `orly terminal 3` | Paris | Orly 3 · Aéroport Paris-Orly, 94390 Paray-Vieille-Poste | `landmark` | Orly | 1 |
+| `orly t3` | Paris | Orly 3 · Aéroport Paris-Orly, 94390 Paray-Vieille-Poste | `landmark` | Orly | 1 |
+| `cdg terminal 1` | Paris | Terminal 1 · Aéroport Paris-Charles de Gaulle, 77990 Mauregard | `landmark` | Terminal 1 | 1 |
+| `CDG` | Paris | Aéroport Paris-Charles de Gaulle · Roissy-en-France, 95700 | `landmark` | Aéroport Paris-Charles de Gaulle | 1 |
+| `cdg t2e` | Paris | Terminal 2E · Aéroport Paris-Charles de Gaulle, 77990 Le Mesnil-Amelot | `landmark` | Terminal 2E | 1 |
+| `12 via garibaldi parma` | Paris | Via Giuseppe Garibaldi · 43121 Parma Centro | `nominatim` | Parme / Parma | 1 |
+| `12 rue de la Paix Paris` | Paris | 12 Rue de la Paix 75002 Paris · 75002 Paris | `ign` | 12 Rue de la Paix 75002 Paris | 1 |
+| `rue de la république` | Lyon | Rue de la République 69001 Lyon · 69001 Lyon | `ign` | Lyon | 1 |
+
+**Total : 220 assertions PHP, 38 tests Node, 0 échec.** Le diagnostic suivant a montré que Photon était bien disponible et que l'URL construite était fausse ; le cas italien est désormais servi par Photon.
+
+## Correctif Nominatim conforme (2026-11-28)
+
+| Contrôle | Résultat | Preuve |
+|---|---|---|
+| Diagnostic Photon depuis le serveur | racine `http=200` sans `features` (HTML) ; `/api/` `http=200`, 19 features en 0,54 s, User-Agent identifié ; `lang=it` → 400, `lang=fr` → 200 | Appel direct `curl` et client PHP depuis le serveur |
+| Appel réel réussi | `https://photon.komoot.io/api/?q=12%20via%20garibaldi%20parma&bbox=10.24,44.72,10.42,44.89&limit=5` → `Via Giuseppe Garibaldi`, Parma, 44,807744 / 10,329534 | Réponse Photon du 2026-11-28 |
+| `php tests/SearchScanTest.php` | 34 assertions, 0 échec | Aucun Nominatim dans les lots de frappe, URL Photon `/api/`, Photon suffit, Nominatim après échec avec UA et cache, bbox Parma |
+| `php tests/{SearchScanTest,PwaTest,AddressRecognition,AiService,Autocomplete,TspSolver}Test.php` | 227 assertions, 0 échec | Service worker `prime-v21` / `v21`, action `resolve_address` distincte, aucune régression géocodage/IA/TSP |
+| `node --test --test-concurrency=1` | 39 tests, 0 échec | 39 suites Node et WebKit séquentielles |
+| `node --test tests/explicit-geocode.test.mjs` | 6 assertions, 0 échec | 19 appels `search_addresses` pendant la frappe, **0** appel `resolve_address` ni `geocode` ; Entrée puis « Utiliser » → exactement 1 appel supplémentaire chacun ; aucune erreur JS ; `docs/preuves/phase9/explicit-resultats.json` |
+| `php scripts/verify-search-live.php` | 8 cas, 0 échec | Dont `12 via garibaldi parma` en position 1, source `photon`, par l'action explicite `resolve_address` |
+
+**Décision :** Nominatim est appelé au plus une fois par seconde globalement, avec l'User-Agent de la section `nominatim`, un cache 30 jours et un quota 20/min/IP. Il n'est jamais déclenché par `search_addresses` ni par `autocomplete`. La saisie libre validée par Entrée ou « Utiliser » passe par `resolve_address`, qui consulte Photon puis Nominatim seulement en secours. Le collage de listes garde l'action `geocode`, également une validation explicite. Aucune Phase 10 n'a été commencée avant le commit séparé.

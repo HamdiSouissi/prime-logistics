@@ -62,6 +62,24 @@ return [
         // Le serveur de démonstration demande aussi de ne pas dépasser une requête par seconde.
         'global_min_interval_s' => 1.0,
     ],
+    'traffic' => [
+        // 'tomtom' utilise la clé ci-dessous ; 'none' désactive tout appel payant.
+        'provider'      => 'none',
+        // Clé API TomTom : côté serveur uniquement, jamais dans le dépôt ni les réponses.
+        'tomtom_key'    => '',
+        'monthly_quota' => 18000,          // limite mensuelle lue sur le tableau de bord TomTom
+    ],
+    'prediction' => [
+        // Repli sans trafic en direct : multiplicateur appliqué aux durées OSRM.
+        'hour_coefficients' => [
+            '00:00' => 1.00, '06:30' => 1.15, '07:00' => 1.45,
+            '09:30' => 1.20, '16:00' => 1.45, '19:30' => 1.05,
+        ],
+        'depart_at'       => '05:00',      // heure de départ habituelle proposée à l'accueil
+        'service_s'       => 1200,         // 20 minutes d'arrêt par défaut
+        'cache_ttl_live'  => 300,          // 5 min pour un départ immédiat
+        'cache_ttl_future'=> 86400,        // 24 h pour un départ futur
+    ],
     'optimizer' => [
         'exact_max'     => 14,             // Held-Karp jusqu'à ce nombre d'arrêts, puis heuristique
         'max_stops'     => 50,             // garde-fou contre les charges abusives
@@ -75,6 +93,19 @@ return [
         // Si elle est vide, le front utilise automatiquement fallback_url.
         'api_key'      => '',
         'fallback_url' => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    ],
+    'ign' => [
+        // Géoplateforme : index address + poi. Aucune clé n'est nécessaire pour le quota V0.
+        'base_url'  => 'https://data.geopf.fr/geocodage/search',
+        'index'     => 'address,poi',
+        'api_key'   => '',
+        'timeout'   => 10,
+    ],
+    'search' => [
+        'user_agent'            => 'PrimeLogistics/0.1 (address search)',
+        'limit'                 => 5,
+        'cache_ttl'             => 86400,
+        'global_min_interval_s' => 0.2,
     ],
     'ai' => [
         'enabled'   => true,
@@ -90,8 +121,13 @@ return [
     'rate_limit' => [
         'geocode'         => 30,               // requêtes par minute et par IP
         'reverse-geocode' => 20,               // géocodage inverse depuis le dépôt
-        'autocomplete'    => 30,               // suggestions pendant la frappe
+        'autocomplete'    => 30,               // suggestions pendant la frappe (Photon seul)
+        'search_addresses'=> 30,               // recherche fusionnée IGN + Photon
+        'resolve_address' => 20,               // validation explicite uniquement, jamais pendant la frappe
+        'scan_address'    => 10,               // lectures d'étiquette par minute et par IP
         'optimize'        => 10,
+        'predict'         => 10,               // prévision étape par étape
+        'route'           => 20,               // retour domicile, coordonnées seules
         'ai'              => 10,
     ],
 ];

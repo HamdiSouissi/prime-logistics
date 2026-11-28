@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services;
 
 use PrimeLogistics\Support\AiRequestJournal;
-use PrimeLogistics\Support\HttpClient;
+use PrimeLogistics\Support\HttpClientInterface;
 use RuntimeException;
 
 /** Deuxième fournisseur facultatif, utilisé si Groq échoue ou est désactivé. */
@@ -12,7 +12,7 @@ final class GeminiClient implements AiProvider
 {
     /** @param array<string, mixed> $config */
     public function __construct(
-        private readonly HttpClient $http,
+        private readonly HttpClientInterface $http,
         private readonly AiRequestJournal $journal,
         private readonly array $config,
         private readonly int $timeout = 15
@@ -22,6 +22,13 @@ final class GeminiClient implements AiProvider
     public function name(): string
     {
         return 'gemini';
+    }
+
+    /** Lecture d'étiquette : la photo reste en mémoire et n'est jamais journalisée. */
+    public function readAddressFromImage(string $bytes, string $mime): ?array
+    {
+        return (new GeminiVisionClient($this->http, $this->config, $this->timeout))
+            ->readAddressFromImage($bytes, $mime);
     }
 
     public function complete(string $systemPrompt, string $userPrompt): ?array

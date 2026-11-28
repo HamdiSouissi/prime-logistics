@@ -10,7 +10,7 @@ const MASTER = 100;
 const OVERSAMPLE = 8;
 const INK = '#0A0A0A';
 const PAPER = '#FFFFFF';
-const RED = '#FC1723';
+const RED = '#E5202E';
 const CORNER_RADIUS = 23;
 
 /** @return array{0: int, 1: int, 2: int} */

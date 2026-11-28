@@ -1,4 +1,5 @@
 import { clear, el } from './dom.js';
+import { closeOverlay } from './overlay.js';
 import { trapFocus } from './focus-trap.js';
 
 let openId = 0;
@@ -16,8 +17,10 @@ export function openActionSheet({ title, description = '', build, onClose = null
     closed = true;
     sheet.removeEventListener('dialogclose', onDialogClose);
     releaseFocus?.();
-    root.replaceChildren();
-    if (typeof onClose === 'function') onClose();
+    closeOverlay(root, () => {
+      root.replaceChildren();
+      if (typeof onClose === 'function') onClose();
+    });
   };
 
   const onDialogClose = () => close();

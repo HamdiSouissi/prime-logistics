@@ -1,5 +1,6 @@
 // PWA : mises à jour proposées, recharge contrôlé, nettoyage total et prompt d'installation.
 import { showToast } from './ui/toast.js';
+import { show as showIsland } from './ui/island.js';
 import { STORAGE_PREFIX } from './storage.js';
 
 const RELOAD_NOTICE_KEY = 'prime-logistics-v0:reload-notice';
@@ -101,11 +102,15 @@ function offerUpdate(worker) {
   if (waitingWorker === worker) return;
   waitingWorker = worker;
 
-  showToast('Nouvelle version disponible', {
-    separator: '·',
-    actionLabel: 'Recharger',
-    duration: 15000,
-    onAction: () => { void activateUpdateAndReload(); },
+  showIsland({
+    icon: 'refresh',
+    title: 'Nouvelle version disponible',
+    detail: 'Prête à être installée',
+    action: {
+      label: 'Mettre à jour',
+      onClick: () => { void activateUpdateAndReload(); },
+    },
+    duration: 0,
   });
 }
 

@@ -1,0 +1,19 @@
+{
+  "results": [
+    "OK   glisser gauche : indicateur suppression rouge",
+    "OK   glisser gauche : fond rouge — rgb(255, 244, 244)",
+    "OK   glisser gauche : lieu supprimé",
+    "OK   capsule : suppression annulable 5 s — Lieu supprimé\nAéroport Orly Terminal 3\nAnnuler | Annuler,",
+    "OK   annulation : lieu restauré",
+    "OK   glisser droite : indicateur épinglage",
+    "OK   glisser droite : lieu épinglé",
+    "OK   capsule : épinglage confirmé",
+    "OK   glisser droite : lieu désépinglé",
+    "OK   menu accessible : boutons Épingler et Supprimer",
+    "OK   menu : épinglage appliqué",
+    "OK   appui long : menu ouvert sans action",
+    "OK   clic simple : suggestion sélectionnée sans action",
+    "OK   aucune erreur JavaScript"
+  ],
+  "failures": 0
+}

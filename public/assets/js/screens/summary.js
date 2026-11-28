@@ -1,9 +1,12 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration } from '../ui/format.js';
-import { recomputeTotals } from '../live-tour.js';
-import { leaveSummary, retrySummaryArchive } from '../live-actions.js';
+import { distanceM, recomputeTotals } from '../live-tour.js';
+import { leaveSummary, openNavigationTo, retrySummaryArchive } from '../live-actions.js';
 import { openHistory } from '../history-actions.js';
+import { apiRequest } from '../api.js';
+import { loadSettings } from '../storage.js';
+import { SCREENS, setState } from '../state.js';
 
 function stat(value, label) {
   return el('div', { className: 'stat' }, [
@@ -22,12 +25,15 @@ function signedDuration(seconds) {
   return `${value >= 0 ? '+' : '−'} ${formatDuration(Math.abs(value))}`;
 }
 
+let homeRouteCache = null;
+
 const STOP_LABELS = {
   done: 'Livrée',
   failed: 'Échec',
   pending: 'Non traitée',
   en_route: 'En route',
   arrived: 'Arrivé',
+  skipped: 'Non visité',
 };
 
 /** Une ligne par arrêt, avec les horodatages et la note courte éventuelle. */
@@ -40,12 +46,96 @@ function timeline(stop) {
 
   return el('li', { className: `steps__item steps__item--${stop.status}` }, [
     el('span', { className: 'stop-row__index', text: String(stop.order) }),
-    el('div', { className: 'truncate' }, [
+    el('div', { className: 'route-label', attrs: { title: stop.label } }, [
       el('span', { text: stop.label }),
       el('span', { className: 'steps__meta', text: detail }),
     ]),
     el('span', { className: 'live-stop__state', text: STOP_LABELS[stop.status] ?? stop.status }),
   ]);
+}
+
+/** Carte retour domicile : le libellé reste sur le téléphone, seules les coordonnées partent. */
+function homeCard(tour) {
+  const settings = loadSettings(document.body.dataset.env === 'prod' ? 'prod' : 'dev');
+  if (!settings.home) {
+    return el('button', {
+      type: 'button',
+      className: 'btn btn--quiet home-card__link',
+      text: 'Ajouter mon domicile',
+      on: { click: () => setState({ screen: SCREENS.SETTINGS }) },
+    });
+  }
+
+  const gap = tour.depot ? distanceM(tour.depot, tour.endPos) : null;
+  const fromCurrent = gap !== null && gap > 1000;
+  const origin = fromCurrent ? tour.endPos : tour.depot;
+  const mention = fromCurrent
+    ? 'Départ de votre position · trajet non compté dans la tournée'
+    : 'Départ du dépôt · trajet non compté dans la tournée';
+  const rounded = (value) => Math.round(Number(value) * 10000) / 10000;
+  const from = origin ? { lat: rounded(origin.lat), lng: rounded(origin.lon ?? origin.lng) } : null;
+  const key = from ? JSON.stringify([from, settings.home.lat, settings.home.lng]) : null;
+
+  const card = el('section', { className: 'home-card', attrs: { 'aria-label': 'Rentrer à la maison' } }, [
+    el('span', { className: 'eyebrow', text: 'RENTRER À LA MAISON' }),
+    el('div', { className: 'home-card__head' }, [
+      el('span', { className: 'home-card__icon' }, [icon('home', 22)]),
+      el('span', { className: 'home-card__copy' }, [
+        el('strong', { text: 'Domicile' }),
+        el('span', { className: 'route-label', attrs: { title: settings.home.label }, text: settings.home.label }),
+      ]),
+    ]),
+  ]);
+  const details = el('div', { className: 'home-card__route' }, [
+    el('span', { text: 'Calcul de l’itinéraire…' }),
+  ]);
+  card.append(details, el('p', { className: 'field-hint', text: mention }));
+  card.append(el('div', { className: 'home-card__actions' }, [
+    el('button', {
+      type: 'button',
+      className: 'btn btn--primary',
+      text: 'Y aller',
+      on: { click: () => openNavigationTo(settings.home.lat, settings.home.lng) },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'btn btn--quiet',
+      text: 'Plus tard',
+      on: { click: () => card.remove() },
+    }),
+  ]));
+
+  function showRoute(route) {
+    if (!details.isConnected) return;
+    clear(details);
+    const traffic = route.traffic?.used
+      ? `+${Math.round((Number(route.traffic.delayS) || 0) / 60)} min de trafic`
+      : 'Durée estimée sans trafic';
+    details.append(
+      el('strong', { className: 'home-card__duration', text: formatDuration(route.durationS) }),
+      el('span', {
+        text: `${formatDistance(route.distanceM)} · arrivée ~${clock(route.etaAt)} · ${traffic}`,
+      }),
+    );
+  }
+
+  if (homeRouteCache?.key === key) {
+    showRoute(homeRouteCache.route);
+  } else if (from) {
+    void apiRequest('route', {
+      from,
+      to: { lat: rounded(settings.home.lat), lng: rounded(settings.home.lng) },
+    }).then((route) => {
+      homeRouteCache = { key, route };
+      showRoute(route);
+    }).catch(() => {
+      if (!details.isConnected) return;
+      clear(details);
+      details.append(el('span', { text: 'Itinéraire indisponible pour le moment.' }));
+    });
+  }
+
+  return card;
 }
 
 /** Écran de fin : toutes les durées viennent des horodatages du modèle. */
@@ -92,6 +182,7 @@ export function renderSummary(root, state) {
       stat(formatDuration(totals.drivingS), 'Conduite'),
       stat(`${totals.delivered}/${tour.stops.length}`, 'Livrées'),
       stat(String(totals.failed), 'Échecs'),
+      stat(String(tour.stops.filter((stop) => stop.status === 'skipped').length), 'Non visités'),
     ]),
     el('div', { className: 'notice' }, [
       icon('clock', 16),
@@ -99,6 +190,14 @@ export function renderSummary(root, state) {
         text: `Estimation OSRM ${formatDuration(totals.plannedDurationS)} · ${formatDistance(totals.plannedDistanceM)} · écart ${signedDuration(totals.deltaS)}`,
       }),
     ]),
+    el('p', { className: 'summary-end' }, [
+      document.createTextNode(`Fin réelle ${clock(tour.endedAt)} · prévue ${clock(tour.prediction?.endAtPredicted)}`),
+      el('span', {
+        className: `traffic-pill${tour.prediction?.source === 'tomtom' ? ' traffic-pill--live' : ''}`,
+        text: `${signedDuration(totals.deltaS)} · ${tour.prediction?.source === 'tomtom' ? 'trafic en direct' : 'sans trafic en direct'}`,
+      }),
+    ]),
+    homeCard(tour),
   ]);
 
   if (!state.summaryArchived) {

@@ -1,8 +1,9 @@
 import { el } from './dom.js';
+import { closeOverlay } from './overlay.js';
 import { trapFocus } from './focus-trap.js';
 
 /** Dialogue de confirmation centré, fermable par Échap et par clic extérieur. */
-export function confirmDialog({ title, message, confirmLabel = 'Confirmer', cancelLabel = 'Annuler' }) {
+export function confirmDialog({ title, message, confirmLabel = 'Confirmer', cancelLabel = 'Annuler', danger = false }) {
   return new Promise((resolve) => {
     const root = document.getElementById('dialog-root');
     if (!root) {
@@ -18,8 +19,8 @@ export function confirmDialog({ title, message, confirmLabel = 'Confirmer', canc
       settled = true;
       dialog.removeEventListener('dialogclose', onDialogClose);
       releaseFocus?.();
-      root.replaceChildren();
       resolve(answer);
+      closeOverlay(root, () => root.replaceChildren());
     };
 
     const dialog = el('div', {
@@ -37,7 +38,7 @@ export function confirmDialog({ title, message, confirmLabel = 'Confirmer', canc
         }),
         el('button', {
           type: 'button',
-          className: 'btn btn--primary',
+          className: `btn btn--${danger ? 'danger' : 'primary'}`,
           text: confirmLabel,
           on: { click: () => finish(true) },
         }),

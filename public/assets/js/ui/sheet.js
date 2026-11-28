@@ -1,21 +1,30 @@
-// Panneau bas : deux positions aimantées (60 % par défaut, 20 % réduit), gestes Pointer Events et clavier.
-// La hauteur visible est pilotée par --sheet-height ; le translateY ne sert qu'au suivi du doigt.
+// Panneau bas : deux crans visibles (70 % par défaut, ~220 px réduit).
+// Toute la géométrie est calculée en pixels à partir de visualViewport.height :
+// aucun `dvh` n'intervient dans la hauteur du panneau, même sur un WebView ancien.
+// Le panneau garde sa hauteur pleine et se décale verticalement : le pied est
+// contre-décalé en CSS pour rester ancré au bas de la zone visible.
 
 import { el } from './dom.js';
 
 const POSITIONS = ['reduced', 'full'];
-const OFFSETS = { reduced: 0.2, full: 0.6 };
+const VISIBLE_RATIO = 0.7;
+const REDUCED_MIN = 200;
+const REDUCED_MAX = 236;
+const REDUCED_RATIO = 0.26;
 const DEFAULT_POSITION = 'full';
 const DRAG_THRESHOLD = 6;
 const FLICK_SPEED = 0.45;
 const VELOCITY_WINDOW = 120;
 const KEYBOARD_GAP = 80;
-const SNAP_DURATION = 300;
+const MIN_KEYBOARD_HEIGHT = 120;
+const SNAP_DURATION = 420;
 const EDITABLE = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"]';
 
 let activeSheet = null;
 let positionListener = null;
 let viewportListenerInstalled = false;
+let resizeFrame = 0;
+let lastViewportHeight = 0;
 
 /** Enregistre l'action à lancer quand le panneau change de cran (carte, par exemple). */
 export function onSheetPositionChange(listener) {
@@ -26,42 +35,46 @@ function reducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Hauteur de référence : le clavier virtuel réduit visualViewport, pas innerHeight. */
 function viewportHeight() {
-  return window.visualViewport?.height ?? window.innerHeight;
+  return Math.max(1, window.visualViewport?.height || window.innerHeight || 1);
 }
 
-function offsetPx(position) {
-  return Math.round((1 - OFFSETS[position]) * window.innerHeight);
+function fullHeight() {
+  return Math.round(viewportHeight() * VISIBLE_RATIO);
 }
 
-function next(position) {
-  return position === 'full' ? 'reduced' : 'full';
+/** Bande visible du cran réduit : 200–236 px selon l'écran (DESIGN §2). */
+export function reducedHeight() {
+  return Math.round(Math.max(REDUCED_MIN, Math.min(REDUCED_MAX, viewportHeight() * REDUCED_RATIO)));
 }
 
-/** Deux variables pour garder un repli `vh` si le navigateur ignore `dvh`. */
-function setOffset(node, heightVh, heightDvh) {
-  node.style.setProperty('--sheet-height', heightVh);
-  node.style.setProperty('--sheet-height-dvh', heightDvh);
+function maxOffset() {
+  return Math.max(0, fullHeight() - reducedHeight());
+}
+
+function offsetFor(position) {
+  return position === 'full' ? 0 : maxOffset();
+}
+
+function writeGeometry(entry) {
+  const height = entry.keyboardOpen ? entry.keyboardHeight : fullHeight();
+  const offset = entry.keyboardOpen ? 0 : entry.offset;
+  entry.sheet.style.setProperty('--sheet-height', `${Math.round(height)}px`);
+  entry.sheet.style.setProperty('--sheet-hidden-offset', `${Math.round(offset)}px`);
+  // Le bouton « Recentrer » suit la bande réellement visible, y compris pendant le glisser.
+  document.documentElement.style.setProperty('--sheet-visible-height', `${Math.round(height - offset)}px`);
 }
 
 function applyPosition(entry, position, animate) {
-  const ratio = OFFSETS[position];
-  const heightVh = `${ratio * 100}vh`;
-  const heightDvh = `${ratio * 100}dvh`;
-
-  setOffset(entry.sheet, heightVh, heightDvh);
-  const safeBottom = getComputedStyle(entry.sheet).getPropertyValue('--safe-bottom').trim() || '0px';
-  const hiddenVh = `calc(100vh - ${heightVh} - ${safeBottom})`;
-  const hiddenDvh = `calc(100dvh - ${heightDvh} - ${safeBottom})`;
-  entry.sheet.style.setProperty('--sheet-hidden-offset', hiddenVh);
-  entry.sheet.style.setProperty('--sheet-hidden-offset-dvh', hiddenDvh);
-  entry.sheet.style.setProperty('--sheet-rest-offset', heightVh);
-  entry.sheet.style.setProperty('--sheet-rest-offset-dvh', heightDvh);
+  entry.position = position;
+  entry.offset = offsetFor(position);
+  writeGeometry(entry);
   entry.sheet.style.transition = animate && !reducedMotion()
-    ? `transform ${SNAP_DURATION}ms var(--ease-spring)`
+    ? `transform ${SNAP_DURATION}ms var(--ease-sheet)`
     : 'none';
   entry.handle.setAttribute('aria-expanded', String(position === 'full'));
-  entry.position = position;
+  entry.sheet.classList.toggle('is-reduced', position === 'reduced');
   if (typeof positionListener === 'function') positionListener(position);
 }
 
@@ -71,37 +84,48 @@ export function setSheetPosition(position) {
   applyPosition(activeSheet, position, true);
 }
 
-function closeKeyboard(entry) {
-  if (!entry.keyboardOpen) return;
-  entry.keyboardOpen = false;
-  applyPosition(entry, entry.previous, true);
+function handleViewportResize() {
+  const entry = activeSheet;
+  const height = viewportHeight();
+  // Garde-fou : un resize sans changement de hauteur ne réécrit rien, donc aucun cycle.
+  if (!entry || Math.abs(height - lastViewportHeight) < 1) return;
+  lastViewportHeight = height;
+
+  if (height < entry.baselineViewport - KEYBOARD_GAP) {
+    if (!entry.keyboardOpen) {
+      entry.previous = entry.position;
+      entry.keyboardOpen = true;
+    }
+    entry.keyboardHeight = Math.max(MIN_KEYBOARD_HEIGHT, Math.min(fullHeight(), height - KEYBOARD_GAP));
+    entry.sheet.style.transition = 'none';
+    if (!entry.drag) writeGeometry(entry);
+    return;
+  }
+
+  if (entry.keyboardOpen) {
+    entry.baselineViewport = height;
+    entry.keyboardOpen = false;
+    applyPosition(entry, entry.previous, true);
+  } else if (!entry.drag) {
+    writeGeometry(entry);
+  }
+}
+
+/** Une seule écriture par image, quel que soit le nombre d'événements reçus. */
+function scheduleViewportResize() {
+  if (resizeFrame) return;
+  resizeFrame = window.requestAnimationFrame(() => {
+    resizeFrame = 0;
+    handleViewportResize();
+  });
 }
 
 function ensureViewportListener() {
   if (viewportListenerInstalled) return;
   viewportListenerInstalled = true;
-
-  window.visualViewport?.addEventListener('resize', () => {
-    const entry = activeSheet;
-    if (!entry) return;
-    const height = viewportHeight();
-    if (height < entry.baselineViewport - KEYBOARD_GAP) {
-      if (!entry.keyboardOpen) {
-        entry.previous = entry.position;
-        entry.keyboardOpen = true;
-      }
-      const keyboardTop = window.visualViewport.offsetTop + height;
-      const visible = Math.max(120, keyboardTop - (window.innerHeight - offsetPx(entry.position)));
-      entry.sheet.style.setProperty('--sheet-height', `${Math.round(visible)}px`);
-      entry.sheet.style.setProperty('--sheet-height-dvh', `${Math.round(visible)}px`);
-      entry.sheet.style.transition = 'none';
-      return;
-    }
-    if (entry.keyboardOpen) {
-      entry.baselineViewport = height;
-      closeKeyboard(entry);
-    }
-  });
+  window.visualViewport?.addEventListener('resize', scheduleViewportResize);
+  window.addEventListener('resize', scheduleViewportResize);
+  window.addEventListener('orientationchange', scheduleViewportResize);
 }
 
 function velocityOf(samples) {
@@ -120,34 +144,56 @@ function recordSample(drag, y) {
   }
 }
 
-function clampDelta(drag, delta) {
-  const min = -drag.startOffset;
-  const max = offsetPx('reduced') - drag.startOffset;
-  return Math.max(min, Math.min(max, delta));
+function clampOffset(offset) {
+  return Math.max(0, Math.min(maxOffset(), offset));
 }
 
 function dragTarget(entry, drag, delta) {
   const speed = velocityOf(drag.samples);
-  if (Math.abs(speed) > FLICK_SPEED) {
-    return speed < 0 ? next(entry.position) : entry.position;
-  }
+  if (speed < -FLICK_SPEED) return 'full';
+  if (speed > FLICK_SPEED) return 'reduced';
 
   const currentOffset = drag.startOffset + delta;
   return POSITIONS.reduce((best, position) => (
-    Math.abs(offsetPx(position) - currentOffset) < Math.abs(offsetPx(best) - currentOffset)
+    Math.abs(offsetFor(position) - currentOffset) < Math.abs(offsetFor(best) - currentOffset)
       ? position
       : best
   ), POSITIONS[0]);
+}
+
+/** Relâche toujours la capture et le geste, y compris sur annulation ou perte de capture. */
+function releaseDrag(entry, node, event, cancelled) {
+  const drag = entry.drag;
+  entry.drag = null;
+  if (!drag || drag.id !== event.pointerId) return;
+
+  if (node.hasPointerCapture?.(drag.id)) node.releasePointerCapture(drag.id);
+  if (!drag.moved) return;
+
+  if (cancelled) {
+    applyPosition(entry, entry.position, false);
+    return;
+  }
+
+  recordSample(drag, event.clientY);
+  const delta = clampOffset(drag.startOffset + (event.clientY - drag.startY)) - drag.startOffset;
+  entry.suppressClick = true;
+  window.setTimeout(() => { entry.suppressClick = false; }, 0);
+  applyPosition(entry, dragTarget(entry, drag, delta), true);
 }
 
 /** Un geste sur la liste ne déplace le panneau que si elle est déjà en haut et qu'on tire vers le bas. */
 function bindDrag(entry, node, fromHeader) {
   node.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (entry.drag) return; // Ignorer le second doigt plutôt que d'écraser le geste en cours.
+    entry.suppressClick = false;
+    // Le ressort de l'aimantation précédente ne doit pas ralentir le seuil du nouveau geste.
+    entry.sheet.style.transition = 'none';
     entry.drag = {
       id: event.pointerId,
       startY: event.clientY,
-      startOffset: offsetPx(entry.position),
+      startOffset: entry.offset,
       startScrollTop: entry.scroller?.scrollTop ?? 0,
       moved: false,
       samples: [],
@@ -167,35 +213,32 @@ function bindDrag(entry, node, fromHeader) {
       }
       drag.moved = true;
       entry.sheet.style.transition = 'none';
-      node.setPointerCapture(event.pointerId);
+      try { node.setPointerCapture(event.pointerId); } catch { /* Pointeur synthétique : pas de capture disponible. */ }
     }
 
-    const delta = clampDelta(drag, rawDelta);
-    const visible = window.innerHeight - (drag.startOffset + delta);
-    entry.sheet.style.setProperty('--sheet-height-dvh', `${Math.round(visible)}px`);
+    entry.offset = clampOffset(drag.startOffset + rawDelta);
+    writeGeometry(entry);
     recordSample(drag, event.clientY);
   });
 
-  const endDrag = (event, cancelled) => {
-    const drag = entry.drag;
-    entry.drag = null;
-    if (!drag?.moved) return;
-
-    if (!cancelled) {
-      recordSample(drag, event.clientY);
-      const delta = clampDelta(drag, event.clientY - drag.startY);
+  node.addEventListener('pointerup', (event) => {
+    const moved = entry.drag?.moved === true;
+    releaseDrag(entry, node, event, false);
+    // WebKit ne synthétise pas toujours de click sur un texte d'en-tête avec touch-action:none :
+    // l'appui doit agrandir dès le pointerup, y compris sur la poignée visuelle.
+    if (fromHeader && !moved && !event.target.closest?.('.sheet-handle') && entry.position === 'reduced') {
+      applyPosition(entry, 'full', true);
       entry.suppressClick = true;
       window.setTimeout(() => { entry.suppressClick = false; }, 0);
-      const target = dragTarget(entry, drag, delta);
-      applyPosition(entry, target, true);
-      return;
     }
-
-    applyPosition(entry, entry.position, false);
-  };
-
-  node.addEventListener('pointerup', (event) => endDrag(event, false));
-  node.addEventListener('pointercancel', (event) => endDrag(event, true));
+  });
+  node.addEventListener('pointercancel', (event) => releaseDrag(entry, node, event, true));
+  node.addEventListener('lostpointercapture', (event) => {
+    // Un toucher capture implicitement sa cible initiale (souvent la poignée) : cette
+    // perte-là remonte jusqu'à l'en-tête mais ne concerne pas la capture que nous avons posée.
+    if (event.target !== node) return;
+    releaseDrag(entry, node, event, true);
+  });
 }
 
 /** Poignée accessible : vrai bouton, libellé stable et état d'expansion géré par initSheet. */
@@ -225,13 +268,16 @@ export function initSheet(sheet, { header, scroller } = {}) {
     scroller: scroller ?? sheet.querySelector('.sheet-scroll'),
     position: DEFAULT_POSITION,
     previous: DEFAULT_POSITION,
+    offset: offsetFor(DEFAULT_POSITION),
     keyboardOpen: false,
+    keyboardHeight: fullHeight(),
     baselineViewport: viewportHeight(),
     drag: null,
     suppressClick: false,
   };
 
   activeSheet = entry;
+  lastViewportHeight = entry.baselineViewport;
   applyPosition(entry, DEFAULT_POSITION, false);
   handle.setAttribute('aria-label', 'Agrandir ou réduire le panneau');
 
@@ -240,7 +286,16 @@ export function initSheet(sheet, { header, scroller } = {}) {
       entry.suppressClick = false;
       return;
     }
-    applyPosition(entry, next(entry.position), true);
+    applyPosition(entry, POSITIONS[entry.position === 'full' ? 0 : 1], true);
+  });
+
+  // En cran réduit, toute la bande visible (poignée incluse) agrandit au simple appui.
+  entry.header.addEventListener('click', (event) => {
+    // La poignée a son propre basculement : ne pas le annuler en rebondissant ici.
+    if (event.target.closest('.sheet-handle')) return;
+    if (!entry.suppressClick && entry.position === 'reduced') {
+      applyPosition(entry, 'full', true);
+    }
   });
 
   handle.addEventListener('keydown', (event) => {
@@ -255,19 +310,27 @@ export function initSheet(sheet, { header, scroller } = {}) {
 
   bindDrag(entry, entry.header, true);
   if (entry.scroller) bindDrag(entry, entry.scroller, false);
+  // Filet de sécurité si un pointerup arrive hors du panneau (WebView iOS).
+  window.addEventListener('pointerup', (event) => releaseDrag(entry, entry.header, event, false));
+  window.addEventListener('pointercancel', (event) => releaseDrag(entry, entry.header, event, true));
 
   sheet.addEventListener('focusin', (event) => {
     if (!(event.target instanceof HTMLElement) || !event.target.matches(EDITABLE)) return;
     if (entry.keyboardOpen) return;
     entry.previous = entry.position;
     entry.keyboardOpen = true;
-    // Le resize visualViewport ajuste la hauteur au-dessus du clavier.
+    entry.keyboardHeight = Math.max(MIN_KEYBOARD_HEIGHT, Math.min(fullHeight(), viewportHeight() - KEYBOARD_GAP));
+    writeGeometry(entry);
   });
 
   sheet.addEventListener('focusout', () => {
     if (!entry.keyboardOpen) return;
     window.setTimeout(() => {
-      if (entry.keyboardOpen && !sheet.contains(document.activeElement)) closeKeyboard(entry);
+      if (entry.keyboardOpen && !sheet.contains(document.activeElement)) {
+        entry.baselineViewport = viewportHeight();
+        entry.keyboardOpen = false;
+        applyPosition(entry, entry.previous, true);
+      }
     }, 0);
   });
 

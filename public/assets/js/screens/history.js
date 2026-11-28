@@ -148,7 +148,7 @@ function detail(state) {
       ].filter(Boolean).join(' · ');
       return el('li', { className: `steps__item steps__item--${stop.status}` }, [
         el('span', { className: 'stop-row__index', text: String(stop.order) }),
-        el('div', { className: 'truncate' }, [
+        el('div', { className: 'route-label', attrs: { title: stop.label } }, [
           el('span', { text: stop.label }),
           el('span', { className: 'steps__meta', text: detailText }),
         ]),
@@ -160,7 +160,7 @@ function detail(state) {
     })),
     el('button', {
       type: 'button',
-      className: 'btn btn--quiet btn--danger-text btn--block',
+      className: 'btn btn--danger btn--block',
       text: 'Supprimer la tournée',
       on: { click: () => void removeHistoryTour(state.historyDetail) },
     }),

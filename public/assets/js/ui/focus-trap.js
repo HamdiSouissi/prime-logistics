@@ -11,6 +11,11 @@ export function trapFocus(container, previous = document.activeElement) {
     .filter((node) => node.getClientRects().length > 0);
 
   const onKeyDown = (event) => {
+    // Un dialogue retiré sans fermeture explicite ne doit pas piéger le clavier.
+    if (!container.isConnected) {
+      document.removeEventListener('keydown', onKeyDown, true);
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();

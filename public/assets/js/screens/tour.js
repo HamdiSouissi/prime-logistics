@@ -7,6 +7,8 @@ import { animateCounters } from '../ui/motion.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { clearLocalState } from '../storage.js';
 import { startLiveTour } from '../live-actions.js';
+import { clockLabel, predictionRange } from '../core/prediction.js';
+import { planTour } from './home.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
@@ -49,9 +51,36 @@ function stat(value, label) {
   ]);
 }
 
+/** Carte « Fin prévue » : heure, fourchette et état du trafic (DESIGN §5.2). */
+function predictionCard(tour, departAt) {
+  const end = tour.endAtPredicted ?? tour.prediction?.endAtPredicted;
+  const [low, high] = predictionRange(end, departAt);
+  const delay = Math.round((Number(tour.trafficDelayS) || 0) / 60);
+  const pill = tour.traffic?.used
+    ? `Trafic +${delay} min · pointe 7 h – 9 h 30`
+    : 'Estimation sans trafic en direct';
+
+  return el('div', { className: 'prediction-card' }, [
+    el('div', { className: 'prediction-card__main' }, [
+      el('span', { className: 'eyebrow', text: 'Fin prévue' }),
+      el('strong', { className: 'prediction-card__time', text: `~${clockLabel(end)}` }),
+    ]),
+    el('div', { className: 'prediction-card__side' }, [
+      el('span', {
+        className: 'prediction-card__range',
+        text: `entre ${clockLabel(low)} et ${clockLabel(high)}`,
+      }),
+      el('span', {
+        className: `traffic-pill${tour.traffic?.used ? ' traffic-pill--live' : ''}`,
+        text: pill,
+      }),
+    ]),
+  ]);
+}
+
 function step(kind, label, time) {
   const copy = el('div', { className: 'step-copy' }, [
-    el('span', { className: 'truncate', text: label }),
+    el('span', { className: 'route-label', attrs: { title: label }, text: label }),
   ]);
 
   return el('li', { className: 'step' }, [
@@ -70,7 +99,10 @@ function buildSteps(state) {
     const stop = state.stops.find((item) => item.id === id);
     if (!stop) return;
     const leg = tour.legs[index];
-    list.append(step('stop', `${index + 1}. ${stop.label}`, leg ? formatLeg(leg.duration_s) : null));
+    const eta = tour.eta?.[id] ?? tour.prediction?.etaAt?.[index];
+    const time = [eta ? `~${clockLabel(eta)}` : null, leg ? formatLeg(leg.duration_s) : null]
+      .filter(Boolean).join(' · ');
+    list.append(step('stop', `${index + 1}. ${stop.label}`, time || null));
   });
 
   const lastLeg = tour.legs[tour.legs.length - 1];
@@ -92,28 +124,42 @@ export function renderTour(root, state) {
   const header = el('div', { className: 'sheet-drag-header' }, [
     sheetHandle(),
     el('div', { className: 'tour-sheet__head' }, [
-      el('h2', { text: 'Votre tournée' }),
+      el('h2', { text: 'Tournée optimisée' }),
       el('span', { className: 'badge badge--optimized' }, [
         icon('check', 13), document.createTextNode('Optimisée'),
       ]),
     ]),
+    el('button', {
+      type: 'button',
+      className: 'btn btn--quiet tour-sheet__modify',
+      text: '‹ Modifier',
+      on: { click: () => setState({ screen: SCREENS.HOME, fitToken: state.fitToken + 1 }) },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'btn btn--quiet',
+      text: 'Recalculer',
+      on: { click: () => void planTour() },
+    }),
   ]);
 
   const content = el('div', { className: 'sheet-scroll' }, [
+    el('p', { className: 'eyebrow', text: `${new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date())} · ${tour.order.length} arrêts` }),
+    predictionCard(tour, state.departAt),
     el('div', { className: 'stats' }, [
+      stat(clockLabel(state.departAt), 'Départ'),
       stat(formatDistance(tour.total_distance_m), 'Distance'),
-      stat(formatDuration(tour.total_duration_s), 'Durée'),
-      stat(String(tour.order.length), 'Arrêts'),
+      stat(formatDuration(tour.drivingS || tour.total_duration_s), 'Conduite'),
+      stat(formatDuration(tour.serviceS), 'Arrêts'),
     ]),
   ]);
 
-  content.append(el('div', { className: 'notice tour-sheet__notice' }, [
-    icon('clock', 16),
-    el('span', { text: 'Estimation sans trafic en temps réel' }),
-  ]));
-
   content.append(el('div', { className: 'tour-sheet__steps' }, [
-    el('h3', { className: 'add-section__title', text: 'Ordre de passage' }),
+    el('h3', { className: 'add-section__title', text: 'Ordre optimisé' }),
+    el('p', {
+      className: 'field-hint',
+      text: '20 min sur place par arrêt · heures d’arrivée estimées étape par étape',
+    }),
     buildSteps(state),
   ]));
 

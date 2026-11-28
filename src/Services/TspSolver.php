@@ -69,6 +69,75 @@ final class TspSolver
         ];
     }
 
+    /**
+     * Jusqu'à k ordres distincts : meilleur solution, départs alternatifs et
+     * inversions de segments. Le tri final est laissé à l'arbitrage temporel.
+     *
+     * @param list<list<float>> $durations
+     * @param list<list<float>> $distances
+     * @return list<array{order: list<int>, cost: float, distance: float}>
+     */
+    public function topOrders(array $durations, array $distances, int $k = 3): array
+    {
+        $k = max(1, min(5, $k));
+        $best = $this->solve($durations, $distances);
+        $stopCount = count($durations) - 1;
+        if ($stopCount < 2) {
+            return [[
+                'order' => $best['order'],
+                'cost' => $best['cost'],
+                'distance' => $best['distance'],
+            ]];
+        }
+
+        $orders = [$best['order']];
+        foreach ($this->startPoints($stopCount) as $start) {
+            $nearest = $this->nearestNeighbor($durations, $stopCount, $start);
+            $tour = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $nearest));
+            $orders[] = array_map(
+                static fn (int $point): int => $point - 1,
+                array_slice($this->localSearch($tour, $durations), 1)
+            );
+        }
+        for ($left = 0; $left < $stopCount - 1; $left++) {
+            for ($right = $left + 1; $right < $stopCount; $right++) {
+                $candidate = $best['order'];
+                $segment = array_reverse(array_slice($candidate, $left, $right - $left + 1));
+                array_splice($candidate, $left, $right - $left + 1, $segment);
+                $orders[] = $candidate;
+            }
+        }
+
+        $unique = [];
+        $seen = [];
+        foreach ($orders as $order) {
+            $signature = self::signature($order);
+            if (isset($seen[$signature])) {
+                continue;
+            }
+            $seen[$signature] = true;
+            $unique[] = [
+                'order' => $order,
+                'cost' => $this->tourCost($durations, $order),
+                'distance' => $this->tourCost($distances, $order),
+            ];
+            if (count($unique) >= $k) {
+                break;
+            }
+        }
+
+        return $unique;
+    }
+
+    /** Signature cyclique unique, insensible à la direction du parcours. */
+    private static function signature(array $order): string
+    {
+        $forward = implode(',', $order);
+        $backward = implode(',', array_reverse($order));
+
+        return $forward <= $backward ? $forward : $backward;
+    }
+
     /** Held-Karp : DP sur les sous-ensembles d'arrêts, avec reconstruction du chemin. */
     private function exact(array $durations, int $stopCount): array
     {

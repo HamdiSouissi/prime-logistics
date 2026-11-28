@@ -76,15 +76,35 @@ test('les transitions horodatent et calculent serviceS depuis les horodatages', 
   assert.equal(nextStop(tour)?.id, 's2');
 });
 
-test('failed exige une note courte et reste annulable par restauration', () => {
+test('failed exige un motif, garde la note facultative et reste annulable', () => {
   const tour = startTour(planned(), null, { now: t0 });
   const before = structuredClone(tour);
   assert.equal(applyStopAction(tour, 's1', 'failed', { now: t0 }), tour);
-  const failed = applyStopAction(tour, 's1', 'failed', { now: t0 + 1000, note: '  Absent  ' });
+  assert.equal(applyStopAction(tour, 's1', 'failed', { now: t0, note: 'Absent' }), tour);
+  const failed = applyStopAction(tour, 's1', 'failed', {
+    now: t0 + 1000, reason: 'Absent', note: '  Porte fermée  ',
+  });
   assert.equal(failed.stops[0].status, 'failed');
-  assert.equal(failed.stops[0].note, 'Absent');
+  assert.equal(failed.stops[0].failedAt, '2026-11-28T08:00:01.000Z');
+  assert.equal(failed.stops[0].failReason, 'Absent');
+  assert.equal(failed.stops[0].failNote, 'Porte fermée');
+  assert.equal(failed.stops[0].note, 'Porte fermée');
   assert.equal(failed.totals.failed, 1);
   assert.deepEqual(before.stops[0].status, 'pending');
+});
+
+test('failed accepte failReason sans note et borne les textes à 200 caractères', () => {
+  const tour = startTour(planned(), null, { now: t0 });
+  const failed = applyStopAction(tour, 's1', 'failed', {
+    now: t0 + 2000, failReason: 'r'.repeat(250), note: 'n'.repeat(250),
+  });
+  assert.equal(failed.stops[0].failReason.length, 200);
+  assert.equal(failed.stops[0].failNote.length, 200);
+  assert.equal(failed.stops[0].note.length, 200);
+
+  const withoutNote = applyStopAction(tour, 's2', 'failed', { now: t0 + 3000, reason: 'Refusé' });
+  assert.equal(withoutNote.stops[1].failReason, 'Refusé');
+  assert.equal(withoutNote.stops[1].failNote, '');
 });
 
 test('les totaux sont recalculés sans compteur ni état caché', () => {
@@ -112,10 +132,28 @@ test('completeTour fige les totaux et accepte l’absence de GPS final', () => {
   assert.equal(completeTour(ended, null, { now: t0 + 300000 }), ended);
 });
 
-test('restoreTour valide le contrat et refuse une tournée corrompue', () => {
-  const tour = completeTour(startTour(planned(), null, { now: t0 }), null, { now: t0 + 1000 });
+test('restoreTour valide le contrat, conserve échecs et sauts, et refuse une tournée corrompue', () => {
+  let tour = startTour(planned(), null, { now: t0 });
+  tour = applyStopAction(tour, 's1', 'failed', { now: t0 + 1000, reason: 'Absent', note: 'Porte fermée' });
+  tour = completeTour(tour, null, { now: t0 + 2000 });
   const restored = restoreTour(JSON.parse(JSON.stringify(tour)));
   assert.deepEqual(restored, tour);
+  assert.equal(restored.stops[0].failedAt, tour.stops[0].failedAt);
+  assert.equal(restored.stops[0].failReason, 'Absent');
+  assert.equal(restored.stops[0].failNote, 'Porte fermée');
+  assert.equal(restored.stops[1].skippedAt, tour.stops[1].skippedAt);
+  assert.ok(restored.stops[1].skippedAt);
+
+  const legacy = JSON.parse(JSON.stringify(tour));
+  for (const field of ['skippedAt', 'failedAt', 'failReason', 'failNote']) {
+    delete legacy.stops[0][field];
+    delete legacy.stops[1][field];
+  }
+  const restoredLegacy = restoreTour(legacy);
+  assert.equal(restoredLegacy.stops[0].failedAt, null);
+  assert.equal(restoredLegacy.stops[0].failReason, null);
+  assert.equal(restoredLegacy.stops[0].failNote, 'Porte fermée');
+  assert.equal(restoredLegacy.stops[1].skippedAt, null);
 
   assert.equal(restoreTour(null), null);
   assert.equal(restoreTour({ status: 'unknown', stops: [] }), null);
@@ -125,9 +163,11 @@ test('restoreTour valide le contrat et refuse une tournée corrompue', () => {
 
 test('toPos et distanceM gèrent les positions navigateur et l’absence de GPS', () => {
   assert.equal(toPos(null), null);
-  assert.deepEqual(toPos({ lat: 1, lng: 2 }), {
-    lat: 1, lon: 2, accuracyM: null, at: toPos({ lat: 1, lng: 2 }).at,
-  });
+  const position = toPos({ lat: 1, lng: 2 });
+  assert.equal(position.lat, 1);
+  assert.equal(position.lon, 2);
+  assert.equal(position.accuracyM, null);
+  assert.match(position.at, /^\d{4}-\d{2}-\d{2}T/);
   assert.equal(distanceM(null, tourPoint()), null);
   assert.equal(distanceM({ lat: 45.764, lon: 4.835 }, tourPoint()), 0);
 });

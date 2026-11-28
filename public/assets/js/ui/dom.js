@@ -22,7 +22,30 @@ const ICON_PATHS = {
   refresh: ['M20 11a8 8 0 0 0-14.3-4.9L4 8', 'M4 4v4h4', 'M4 13a8 8 0 0 0 14.3 4.9L20 16', 'M20 20v-4h-4'],
   share: ['M12 15V3', 'M8 7l4-4 4 4', 'M5 13v7h14v-7'],
   copy: ['M9 9h10v10H9z', 'M5 15V5h10'],
+  gear: ['M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z', 'M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-2 2-.06-.06A1.7 1.7 0 0 0 16 18.4a1.7 1.7 0 0 0-1 1.55V20h-2.83v-.09A1.7 1.7 0 0 0 11.2 18.4a1.7 1.7 0 0 0-1.87.34l-.06.06-2-2 .06-.06A1.7 1.7 0 0 0 7.67 15a1.7 1.7 0 0 0-1.55-1H6v-2.83h.09A1.7 1.7 0 0 0 7.67 10.2a1.7 1.7 0 0 0-.34-1.87l-.06-.06 2-2 .06.06A1.7 1.7 0 0 0 11.2 6.67a1.7 1.7 0 0 0 1-1.55V5h2.83v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06 2 2-.06.06A1.7 1.7 0 0 0 19.4 10.2a1.7 1.7 0 0 0 1.55 1H21v2.83h-.09a1.7 1.7 0 0 0-1.51 1Z'],
+  chevron: ['M9 6l6 6-6 6'],
+  camera: ['M4 8h3l1.5-2h7L17 8h3v11H4V8Z', 'M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z'],
+  person: ['M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4.5 21a7.5 7.5 0 0 1 15 0'],
+  lock: ['M6 11h12v9H6z', 'M9 11V8a3 3 0 0 1 6 0v3'],
+  doc: ['M6 3h8l4 4v14H6V3Z', 'M14 3v4h4', 'M9 12h6', 'M9 16h6'],
+  pin: ['M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z', 'M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'],
+  star: ['M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.6 6.6 20.4l1-6.1-4.4-4.3 6.1-.9L12 3.5Z'],
 };
+
+/** Amène un élément dans son conteneur défilant sans toucher au document ni aux ancêtres. */
+export function scrollWithin(container, node, smooth = false) {
+  if (!container || !node?.isConnected) return;
+  const item = node.getBoundingClientRect();
+  const view = container.getBoundingClientRect();
+  let delta = 0;
+  if (item.top < view.top) delta = item.top - view.top;
+  else if (item.bottom > view.bottom) delta = item.bottom - view.bottom;
+  if (delta === 0) return;
+  const max = Math.max(0, container.scrollHeight - container.clientHeight);
+  const top = Math.max(0, Math.min(max, container.scrollTop + delta));
+  if (typeof container.scrollTo === 'function') container.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+  else container.scrollTop = top;
+}
 
 /** Crée un élément HTML avec texte, attributs, dataset, écouteurs et enfants. */
 export function el(tag, options = {}, children = []) {

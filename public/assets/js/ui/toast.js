@@ -1,6 +1,5 @@
 import { el, icon } from './dom.js';
-
-let activeTimer = null;
+import { show } from './island.js';
 
 /** Copie un texte avec un retour utilisateur, quel que soit le navigateur. */
 export async function copyText(value) {
@@ -14,40 +13,19 @@ export async function copyText(value) {
   }
 }
 
-/** Affiche un message discret avec une action facultative « Annuler ». */
-export function showToast(message, options = {}) {
-  const root = document.getElementById('toast-root');
-  if (!root) return;
-
-  root.replaceChildren();
-  if (activeTimer !== null) clearTimeout(activeTimer);
-
-  const actionLabel = options.actionLabel ?? null;
-  const separator = options.separator ?? '';
-  const onAction = options.onAction ?? null;
-  const duration = options.duration ?? 5000;
-
-  const toast = el('div', { className: 'toast', attrs: { role: 'status' } }, [
-    el('span', { text: message }),
-  ]);
-
-  if (actionLabel && typeof onAction === 'function') {
-    if (separator !== '') toast.append(document.createTextNode(' ' + separator + ' '));
-    toast.append(el('button', {
-      type: 'button',
-      text: actionLabel,
-      on: {
-        click: () => {
-          root.replaceChildren();
-          if (activeTimer !== null) clearTimeout(activeTimer);
-          onAction();
-        },
-      },
-    }));
-  }
-
-  root.append(toast);
-  activeTimer = setTimeout(() => root.replaceChildren(), duration);
+/**
+ * Compatibilité avec les écrans existants : tous les messages passent désormais
+ * par la capsule haute, y compris les actions « Annuler » à 5 secondes.
+ */
+export function showToast(title, options = {}) {
+  return show({
+    title,
+    detail: options.detail ?? '',
+    action: options.actionLabel ?? null,
+    onAction: options.onAction ?? null,
+    duration: options.duration ?? 5000,
+    tone: options.tone ?? 'info',
+  });
 }
 
 /** Icône de statut réutilisable par les écrans. */

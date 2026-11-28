@@ -1,0 +1,31 @@
+/* Diagnostic de recette : toujours au-dessus, jamais sous le doigt. */
+.debug-panel {
+  position: fixed;
+  top: 6px;
+  left: 6px;
+  z-index: 2000;
+  width: min(380px, calc(100% - 12px));
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--color-dialog-scrim);
+  color: var(--color-card);
+  font: 10px/1.35 ui-monospace, SFMono-Regular, Consolas, monospace;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.debug-panel strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+
+.debug-panel__lines {
+  max-height: 34vh;
+  overflow: hidden;
+}
+
+.debug-line {
+  white-space: pre-wrap;
+}

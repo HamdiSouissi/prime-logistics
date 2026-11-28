@@ -29,6 +29,9 @@
 
 html,
 body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
   height: 100%;
   margin: 0;
   overflow: hidden;
@@ -68,7 +71,9 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: .45;
+  /* Pas d'opacity global : il abaisserait le contraste sous 4,5:1. Chaque variante
+     ci-dessous garde une couleur de texte et de fond explicite et conforme. */
+  opacity: 1;
 }
 
 :focus-visible {
@@ -95,8 +100,7 @@ button:disabled {
 #map {
   position: fixed;
   inset: 0;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   background: var(--color-bg-map);
   z-index: 0;
   overscroll-behavior: none;
@@ -107,7 +111,7 @@ button:disabled {
 }
 
 .leaflet-control-attribution {
-  background: rgba(255, 255, 255, .86) !important;
+  background: var(--glass-bg) !important;
   color: var(--color-muted) !important;
   font-size: var(--text-caption) !important;
   padding: 2px 8px !important;

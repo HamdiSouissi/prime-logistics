@@ -140,3 +140,44 @@ Migration : la dernière tournée actuellement en `localStorage` est importée u
 2. **Historique** : import unique de la dernière tournée `localStorage` vers IndexedDB, sans suppression de la clé source. Un marqueur d'import évite les doublons.
 3. **Échec / Absent** : intégré au Must de la Phase 10, avec note courte obligatoire et annulation possible dans le toast 5 s.
 4. **Navigation par défaut** : Waze si l'utilisateur l'a explicitement choisi, sinon Plans sur iPhone et Google Maps sur Android ; le choix est mémorisé dans les réglages.
+
+### 11. Phase 8 bis — refonte visuelle « D · Clarté iOS » (2026-11-28)
+
+Source : `docs/MESSAGE-Phases-8bis-11-Big-Pickle.md` (Phase 8 bis, arbitrages A1, A2, A4, A13, A14) et `docs/DESIGN-D-Clarte-iOS.md` §1–§4, §5.1, §5.9. Le message fait foi en cas de contradiction ; le point 3 de la section 10 est remplacé sur la forme par A2 : l'annulation 5 s passe en capsule haute, plus aucun toast.
+
+**Contexte et objectif.** L'application de livraison est utilisée sur iPhone, surtout en mobilité. L'objectif de cette phase est uniquement visuel : appliquer la direction « D · Clarté iOS » à l'existant, sans changer le fonctionnement ni introduire les fonctionnalités des phases 9 à 11.
+
+**Personas.** Livreur en tournée matinale (départ 05:00, 20 min d'arrêt en moyenne, téléphone tenu d'une main) ; préparateur qui saisit la liste des adresses la veille.
+
+**Must (MVP).**
+- En tant que livreur, je veux un panneau à 70 % avec un cran réduit stable et une poignée cliquable/glissable, afin de voir la carte et mes points sans geste superflus.
+- En tant que livreur, je veux toutes les notifications dans une capsule haute unique avec action et file d'attente, afin de ne rien manquer et de pouvoir annuler.
+- En tant que préparateur, je veux les chiffres (Arrêts · Départ · Distance · Fin prévue) chacun sur une ligne lisible, afin de vérifier la tournée d'un coup d'œil.
+- En tant qu'utilisateur, je veux un écran Réglages avec les actions déjà disponibles (Actualiser, À propos) et les autres lignes désactivées « Bientôt », afin de comprendre ce qui existe sans changer le métier.
+- En tant qu'utilisateur, je veux les mêmes couleurs que le logo (noir pour les actions, rouge pour les arrêts) et zéro orange, afin d'avoir une interface cohérente.
+
+**Hors périmètre.** Recherche IGN/Photon, carnet IndexedDB, scan caméra, TomTom, prédiction étape par étape, écrans Tournée prête / Échec / Fin / Domicile / Historique complets, apprentissage, export/import : ces éléments restent documentés pour les phases 9 à 11.
+
+**Contrainte technique.** PHP natif, modules ES natifs, aucune bibliothèque ni base ajoutée, clés côté serveur, cibles ≥ 44 px, contrastes ≥ 4,5:1, `prefers-reduced-motion`, 360 et 390 px, lot CSS/JS versionné `prime-v18` / `v18`.
+
+**Critères d'acceptation.** `grep '#FF4F00'` vide ; panneau 70 %/réduit au toucher et au glisser ; notifications toutes en capsule ; cartes de chiffres sans retour à la ligne avec « 142,8 km » et « ~11:40 » ; points non masqués par le panneau ; contrastes et mouvement réduit vérifiés ; parcours dépôt + adresses → planifier → tournée intact ; un seul commit « Phase 8 bis — Design Clarté iOS », puis arrêt.
+
+### 12. Phase 9 — recherche, carnet et scan (2026-11-28)
+
+Source faisant foi : `docs/MESSAGE-Phases-8bis-11-Big-Pickle.md` §Phase 9 et arbitrages A3, A9, A10, A12. Les documents plus anciens appellent « Phase 9 » l'autocomplétion Photon déjà livrée ; dans la numérotation retenue désormais, cette autocomplétion est le socle de la Phase 9, qui comprend aussi le carnet et le scan.
+
+**Contexte et objectif.** La saisie d'adresses reste le point lent de la préparation. L'objectif mesurable est de retrouver « orly terminal 3 », « cdg terminal 1 », « CDG » et une adresse à Parme, de retrouver un lieu connu « orl » en mode avion, et de lire une étiquette photo sans taper l'adresse.
+
+**Personas.** Préparateur qui saisit une liste la veille ; livreur qui photographie un colis sur le terrain avec une seule main.
+
+**Must (MVP).**
+- En tant qu'utilisateur, je veux jusqu'à 3 lieux connus en tête puis 5 résultats IGN + Photon dédupliqués, afin de choisir sans retaper ni regéocoder.
+- En tant qu'utilisateur, je veux un appui long sur la carte et le collage de coordonnées ou d'un lien Google Maps, afin de poser un point même si le service est indisponible.
+- En tant qu'utilisateur, je veux que chaque point ajouté alimente un carnet local avec favoris et suppression, afin de gagner du temps aux tournées suivantes.
+- En tant que livreur, je veux photographier une étiquette et vérifier l'adresse lue avant de l'ajouter, afin d'éviter une saisie manuelle tout en gardant la main sur le résultat.
+
+**Hors périmètre.** TomTom, prédiction étape par étape, tournée prête / en cours / échec / fin / domicile, apprentissage de durées, export/import : phases 10 et 11.
+
+**Contrainte technique.** PHP 8.1 natif, JS natif, IndexedDB natif avec repli mémoire, aucune dépendance ni base serveur, IGN sans clé (repli Photon), Gemini Flash pour la vision uniquement, photo jamais stockée ni journalisée, 10 scans/min/IP, 15 s max, lot CSS/JS `prime-v19` / `v19`, cibles 44 px, contrastes ≥ 4,5:1, 360 et 390 px.
+
+**Critères d'acceptation.** Tous les tests de la ROADMAP §8/8.1 et de SCAN §8 ; aucun second géocodage après choix ; carnet disponible hors ligne ; données personnelles absentes de la réponse scan ; capsule haute pour chaque retour ; un seul commit « Phase 9 — Recherche, carnet, scan », puis compte rendu.

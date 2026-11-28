@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v15', str_contains($sw, "const VERSION = 'prime-v15'"));
+$check('version prime-v22', str_contains($sw, "const VERSION = 'prime-v22'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -95,17 +95,25 @@ $check('quatre fichiers de marque présents', $missingBrand === [], implode(', '
 $appJs = (string) file_get_contents($root . '/public/assets/js/app.js');
 $componentsCss = (string) file_get_contents($root . '/public/assets/css/components.css');
 $check(
-    'logo complet dans l’en-tête sans texte doublé',
-    str_contains($appJs, "src: 'assets/brand/prime-logo.svg'")
-        && str_contains($appJs, "alt: 'Prime Logistics'")
+    'logo compact dans l’en-tête sans texte doublé',
+    str_contains($appJs, "className: 'brand-pill'")
+        && str_contains($appJs, "src: 'assets/brand/prime-icon.svg'")
+        && str_contains($appJs, "alt: ''")
+        && str_contains($appJs, "width: '30'")
+        && str_contains($appJs, "height: '30'")
+        && str_contains($appJs, "className: 'brand-pill__name'")
+        && str_contains($appJs, "text: 'Prime Logistics'")
         && !str_contains($appJs, 'logo-mark')
-        && !str_contains($appJs, "text: 'Prime Logistics'")
+        && !str_contains($appJs, "src: 'assets/brand/prime-logo.svg'")
 );
 $check(
-    'pastille du logo aux dimensions demandées',
-    str_contains($componentsCss, '.logo-pill {')
-        && preg_match('/\.logo-pill\s*\{[^}]*height:\s*52px[^}]*padding:\s*8px 14px/s', $componentsCss) === 1
-        && preg_match('/\.logo-pill img\s*\{[^}]*height:\s*38px/s', $componentsCss) === 1
+    'pastille du logo et barre en verre aux dimensions demandées',
+    preg_match('/\.brand-pill\s*\{[^}]*height:\s*46px/s', $componentsCss) === 1
+        && preg_match('/\.brand-pill img\s*\{[^}]*width:\s*30px[^}]*height:\s*30px/s', $componentsCss) === 1
+        && preg_match('/\.glass-bar\s*\{[^}]*height:\s*46px/s', $componentsCss) === 1
+        && str_contains($appJs, "glassButton('Historique', 'clock', openHistory)")
+        && str_contains($appJs, "glassButton('Réglages', 'gear'")
+        && str_contains($appJs, "glassButton(\"Partager l'application\", 'share'")
 );
 
 $obsolete = [];
@@ -117,14 +125,22 @@ foreach (['prime-logistics-lockup.svg', 'prime-logistics-lockup-white.svg'] as $
 }
 $check('anciens lockups supprimés et non référencés', $obsolete === [], implode(', ', array_unique($obsolete)));
 
+$tokensCss = (string) file_get_contents($root . '/public/assets/css/tokens.css');
 $check(
-    'nouveau rouge et chargeur noir',
-    str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon.svg'), '#FC1723')
-        && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon-maskable.svg'), '#FC1723')
-        && str_contains((string) file_get_contents($root . '/public/assets/css/tokens.css'), '--color-logo-red: #FC1723')
+    'nouveau rouge, arrêts rouges et chargeur noir',
+    str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon.svg'), '#E5202E')
+        && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon-maskable.svg'), '#E5202E')
+        && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-logo.svg'), '#E5202E')
+        && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-logo-white.svg'), '#D11F2B')
+        && str_contains($tokensCss, '--color-brand-red: #E5202E')
+        && str_contains($tokensCss, '--color-logo-red: var(--color-brand-red)')
+        && str_contains($tokensCss, '--color-stop: #D11F2B')
         && str_contains($html, 'assets/brand/prime-logo-white.svg')
         && str_contains($html, 'content="#0A0A0A" id="theme-color"')
+        && str_contains($html, 'name="apple-mobile-web-app-capable" content="yes"')
+        && str_contains($html, 'name="apple-mobile-web-app-status-bar-style" content="black-translucent"')
         && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"background_color": "#0A0A0A"')
+        && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"display": "standalone"')
         && !str_contains($html, 'app-loader__end')
 );
 
@@ -190,9 +206,10 @@ $check(
     'vibration sur planifier, ajouter, supprimer et actualiser',
     str_contains($motionJs, '/planifier|ajouter|supprimer|actualiser/i')
 );
+$settingsJs = (string) file_get_contents($root . '/public/assets/js/screens/settings.js');
 $check(
-    'animations des boutons de l’en-tête',
-    str_contains($appJs, "'icon-button--refreshing', 600")
+    'animations Actualiser, Partager et Recentrer conservées',
+    str_contains($settingsJs, "'icon-button--refreshing', 600")
         && str_contains($appJs, "'icon-button--sharing', 420")
         && str_contains($appJs, "'icon-button--recentering', 420")
         && str_contains($phaseCss, '@keyframes icon-spin-720')
@@ -306,10 +323,45 @@ $check(
         && str_contains($liveActionsJs, 'Itinéraires Google')
         && str_contains($liveActionsJs, 'Mémoriser mon choix')
         && str_contains($phaseCss, '.nav-provider')
-        && str_contains($mapJs, 'drawSegments(activePlan, orderedStops)')
-        && str_contains($mapJs, "'#12805C'")
-        && str_contains($mapJs, "'#2563EB'")
-        && str_contains($mapJs, "'#FF4F00'")
+        && str_contains($mapJs, 'drawSegments(activePlan, orderedStops, tourForSegments, depot)')
+        && str_contains($mapJs, 'line.setStyle(')
+        && str_contains($mapJs, 'clearSegments()')
+);
+$routeStyleJs = (string) file_get_contents($root . '/public/assets/js/route-style.js');
+$tourModelJs = (string) file_get_contents($root . '/public/assets/js/tour-model.js');
+$check(
+    'tracé noir sur halo blanc, parcouru gris, reste en pointillés',
+    str_contains($routeStyleJs, "done: '#B9B9BE'")
+        && str_contains($routeStyleJs, "current: '#0A0A0A'")
+        && str_contains($routeStyleJs, "pending: '#0A0A0A'")
+        && str_contains($routeStyleJs, "current: '#FFFFFF'")
+        && str_contains($routeStyleJs, 'current: 7')
+        && str_contains($routeStyleJs, "'1 10'")
+        && !str_contains($routeStyleJs, '#FF4F00')
+        && str_contains($routeStyleJs, 'Array.isArray(geometry) ? geometry : geometry?.coordinates')
+        && str_contains($routeStyleJs, "tour?.status === 'completed'")
+        && str_contains($tourModelJs, 'coordinates: leg.geometry')
+        && str_contains((string) file_get_contents($root . '/public/assets/css/components.css'), 'stroke-width 300ms')
+);
+
+$screensCss = (string) file_get_contents($root . '/public/assets/css/screens.css');
+$baseCss = (string) file_get_contents($root . '/public/assets/css/base.css');
+$historyJs = (string) file_get_contents($root . '/public/assets/js/screens/history.js');
+$check(
+    'boutons d’action contrastés et arrêts rouges',
+    str_contains($screensCss, 'color: var(--color-card);')
+        && str_contains($screensCss, '.btn--danger[aria-disabled=\'true\']')
+        && str_contains($screensCss, '.btn--success[aria-disabled=\'true\']')
+        && str_contains($screensCss, 'from { transform: scale(.9); }')
+        && str_contains($baseCss, 'opacity: 1;')
+        && str_contains($tokensCss, '--color-ink: #0A0A0A')
+        && str_contains($tokensCss, '--color-card: #FFFFFF')
+        && str_contains($componentsCss, '.marker-stop {')
+        && str_contains($componentsCss, 'background: var(--color-stop)')
+        && str_contains($historyJs, "className: 'btn btn--danger btn--block'")
+        && str_contains((string) file_get_contents($root . '/public/assets/js/ui/dialog.js'), "btn btn--\${danger ? 'danger' : 'primary'}")
+        && str_contains((string) file_get_contents($root . '/public/assets/js/history-actions.js'), 'danger: true,')
+        && !str_contains((string) file_get_contents($root . '/public/assets/css/phase7bis.css'), 'rgba(255, 255, 255, .08)')
 );
 
 // 2 octies. Clôture, récapitulatif et persistance IndexedDB de l'historique.
@@ -381,21 +433,30 @@ $check(
 );
 $check(
     'page et carte sans défilement ni effet élastique',
-    preg_match('/html,\s*body\s*\{[^}]*height:\s*100%[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
-        && str_contains($baseCss, 'height: 100dvh')
-        && str_contains($screensCss, 'height: 100dvh')
+    preg_match('/html,\s*body\s*\{[^}]*position:\s*fixed[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
+        && str_contains($baseCss, 'height: 100%;')
+        && str_contains($screensCss, 'height: 100%;')
+        && str_contains($screensCss, '.sheet.is-reduced .sheet-scroll')
+        && str_contains($screensCss, 'display: none;')
 );
 $dynamicHeights = $baseCss . $componentsCss . $screensCss . $phaseCss;
+$sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
 $check(
-    'toutes les hauteurs de panneaux ont un repli 100vh',
-    str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'height: var(--sheet-height, 60vh)')
-        && str_contains($dynamicHeights, 'height: var(--sheet-height-dvh, var(--sheet-height, 60dvh))')
+    'feuilles sans dvh pour les panneaux, repli vh conservé ailleurs',
+    !str_contains($screensCss, 'sheet-height-dvh')
+        && !str_contains($screensCss, 'sheet-hidden-offset-dvh')
+        && str_contains($screensCss, 'height: var(--sheet-height, 70vh);')
+        && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px));')
+        && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
         && str_contains($dynamicHeights, 'height: calc(100vh - var(--safe-top) - 56px)')
-        && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
         && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
-        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 48px)')
+);
+$check(
+    'hauteur du panneau calculée en pixels depuis visualViewport',
+    str_contains($sheetJs, 'window.visualViewport?.height || window.innerHeight')
+        && str_contains($sheetJs, 'setProperty(\'--sheet-height\', `${Math.round(height)}px`)')
+        && str_contains($sheetJs, 'setProperty(\'--sheet-hidden-offset\', `${Math.round(offset)}px`)')
+        && !str_contains($sheetJs, '100dvh')
 );
 $check(
     'aucun zoom iOS au focus des champs',
@@ -414,25 +475,59 @@ $check(
 );
 
 // 2 sexies. Panneau bas à deux crans 60/20, glissement au doigt et carte recadrée.
-$sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
 $tourJs = (string) file_get_contents($root . '/public/assets/js/screens/tour.js');
 $stateJs = (string) file_get_contents($root . '/public/assets/js/state.js');
 $check(
-    'panneau à deux crans 60/20 avec 60 par défaut et repli vh',
+    'panneau à deux crans 70 % / 200–236 px avec 70 % par défaut',
     str_contains($sheetJs, "POSITIONS = ['reduced', 'full']")
-        && str_contains($sheetJs, 'reduced: 0.2, full: 0.6')
+        && str_contains($sheetJs, 'VISIBLE_RATIO = 0.7')
+        && str_contains($sheetJs, 'REDUCED_MIN = 200')
+        && str_contains($sheetJs, 'REDUCED_MAX = 236')
+        && str_contains($sheetJs, 'REDUCED_RATIO = 0.26')
         && str_contains($sheetJs, "DEFAULT_POSITION = 'full'")
-        && str_contains($screensCss, 'height: var(--sheet-height, 60vh)')
-        && str_contains($screensCss, 'height: var(--sheet-height-dvh, var(--sheet-height, 60dvh))')
+        && str_contains($sheetJs, 'SNAP_DURATION = 420')
+        && str_contains($sheetJs, 'var(--ease-sheet)')
+        && str_contains($screensCss, 'height: var(--sheet-height, 70vh);')
+        && !str_contains($screensCss, 'sheet-height-dvh')
 );
 $check(
-    'glissement au doigt sans changement de hauteur',
+    'glissement au doigt par décalage, hauteur constante en pixels',
     str_contains($sheetJs, "addEventListener('pointerdown'")
         && str_contains($sheetJs, "addEventListener('pointermove'")
-        && str_contains($sheetJs, 'setPointerCapture(event.pointerId)')
-        && str_contains($sheetJs, "entry.sheet.style.setProperty('--sheet-height-dvh'")
+        && str_contains($sheetJs, 'node.setPointerCapture(event.pointerId)')
+        && str_contains($sheetJs, 'entry.offset = clampOffset(drag.startOffset + rawDelta)')
         && !str_contains($sheetJs, 'style.height')
-        && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset-dvh')
+        && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px))')
+);
+$check(
+    'capture et geste relâchés sur pointerup, cancel et lostpointercapture',
+    str_contains($sheetJs, 'node.addEventListener(\'pointerup\'')
+        && str_contains($sheetJs, 'node.addEventListener(\'pointercancel\'')
+        && str_contains($sheetJs, 'node.addEventListener(\'lostpointercapture\'')
+        && str_contains($sheetJs, 'node.hasPointerCapture?.(drag.id)')
+        && str_contains($sheetJs, 'node.releasePointerCapture(drag.id)')
+        && str_contains($sheetJs, 'entry.drag = null')
+);
+$check(
+    'aucun preventDefault global pendant le geste',
+    !str_contains(
+        substr($sheetJs, strpos($sheetJs, 'function bindDrag'), strpos($sheetJs, '/** Poignée accessible') - strpos($sheetJs, 'function bindDrag')),
+        'preventDefault'
+    )
+);
+$check(
+    'recalcul rAF au resize et à l’orientation avec garde-fou anti-boucle',
+    str_contains($sheetJs, 'window.visualViewport?.addEventListener(\'resize\'')
+        && str_contains($sheetJs, "window.addEventListener('resize'")
+        && str_contains($sheetJs, "window.addEventListener('orientationchange'")
+        && str_contains($sheetJs, 'requestAnimationFrame')
+        && str_contains($sheetJs, 'Math.abs(height - lastViewportHeight) < 1')
+);
+$check(
+    'touch-action none limité à la poignée et à l’en-tête',
+    preg_match('/\.sheet-drag-header\s*\{[^}]*touch-action:\s*none/s', $componentsCss) === 1
+        && preg_match('/\.sheet-handle\s*\{[^}]*touch-action:\s*none/s', $componentsCss) === 1
+        && !preg_match('/\.sheet-scroll\s*\{[^}]*touch-action:/s', $componentsCss)
 );
 $check(
     'aimantation au plus proche et geste rapide',
@@ -450,10 +545,25 @@ $check(
     'bouton principal ancré au bas visible dans tous les crans',
     str_contains($screensCss, '.home-sheet .sheet-footer')
         && str_contains($screensCss, 'position: absolute')
-        && str_contains($screensCss, 'translateY(calc(-1 * var(--sheet-hidden-offset')
-        && str_contains($screensCss, 'padding-bottom: calc(var(--space-6) * 2)')
+        && str_contains($screensCss, 'translateY(calc(-1 * var(--sheet-hidden-offset, 0px)))')
+        && str_contains($screensCss, 'padding-bottom: var(--space-3)')
         && str_contains($homeJs, 'sheet-footer')
         && str_contains($tourJs, 'sheet-footer')
+);
+$liveJs = (string) file_get_contents($root . '/public/assets/js/screens/live.js');
+$check(
+    'adresses sur deux lignes, grille et actions du point courant en pleine largeur',
+    str_contains($componentsCss, '-webkit-line-clamp: 2')
+        && str_contains($componentsCss, 'text-overflow: ellipsis')
+        && str_contains($componentsCss, 'grid-template-columns: 28px minmax(0, 1fr) auto;')
+        && str_contains($screensCss, 'grid-template-columns: 30px minmax(0, 1fr);')
+        && str_contains($screensCss, '.live-stop--active .live-stop__actions')
+        && str_contains($screensCss, 'grid-column: 1 / -1;')
+        && str_contains($homeJs, "'stop-row__label route-label'")
+        && str_contains($tourJs, "'route-label'")
+        && str_contains($liveJs, "'live-stop__label route-label'")
+        && str_contains($summaryJs, "'route-label'")
+        && str_contains($historyJs, "'route-label'")
 );
 $check(
     'poignée bouton accessible avec flèches et état full',
@@ -462,23 +572,31 @@ $check(
         && str_contains($sheetJs, "event.key === 'ArrowUp'")
         && str_contains($sheetJs, "event.key === 'ArrowDown'")
         && str_contains($sheetJs, "String(position === 'full')")
+        && str_contains($sheetJs, "classList.toggle('is-reduced', position === 'reduced')")
+        && str_contains($sheetJs, "event.target.closest('.sheet-handle')")
+        && str_contains($screensCss, '.sheet.is-reduced .sheet-footer .btn--primary')
+        && str_contains($componentsCss, 'pointer-events: none;')
 );
 $check(
     'clavier cale le panneau au-dessus puis restaure le cran précédent',
     str_contains($sheetJs, 'baselineViewport')
         && str_contains($sheetJs, 'keyboardOpen')
-        && str_contains($sheetJs, 'visualViewport.offsetTop')
+        && str_contains($sheetJs, 'keyboardHeight')
+        && str_contains($sheetJs, 'KEYBOARD_GAP')
         && str_contains($sheetJs, 'entry.previous')
 );
 $check(
-    'mouvement réduit sans ressort',
+    'mouvement réduit sans ressort ni glissement du panneau',
     str_contains($sheetJs, "matchMedia('(prefers-reduced-motion: reduce)')")
-        && preg_match('/\.home-sheet,\s*\.tour-sheet \{\s*transition: none !important;/', $phaseCss) === 1
+        && preg_match('/\.home-sheet,\s*\.tour-sheet,\s*\.live-sheet,\s*\.summary-sheet,\s*\.history-sheet,\s*\.settings-sheet\s*\{\s*transition: none !important;/s', $phaseCss) === 1
+        && str_contains($phaseCss, '.map-recenter')
         && !str_contains($phaseCss, 'sheet-spring')
 );
 $check(
     'carte cadrée sur la zone visible au-dessus du panneau',
     str_contains($mapJs, 'Math.min(mapRect.bottom, sheetRect.bottom)')
+        && str_contains($mapJs, 'paddingBottomRight: [48, Math.round(covered)]')
+        && !str_contains($mapJs, 'covered + 24')
         && str_contains($mapJs, 'shiftY')
         && str_contains($mapJs, 'export function refreshMapInsets')
         && str_contains($appJs, 'onSheetPositionChange(() => refreshMapInsets())')
@@ -490,6 +608,101 @@ $check(
         && !str_contains($homeJs . $tourJs . $stateJs . $mapJs, 'sheetExpanded')
 );
 
+// 2 sexies-bis. Refonte visuelle « D · Clarté iOS » (Phase 8 bis).
+$islandJs = (string) file_get_contents($root . '/public/assets/js/ui/island.js');
+$statsJs = (string) file_get_contents($root . '/public/assets/js/ui/stats.js');
+$toastJs = (string) file_get_contents($root . '/public/assets/js/ui/toast.js');
+$check(
+    'capsule haute unique, sans toast bas',
+    str_contains($html, 'id="island-root"')
+        && !str_contains($html, 'toast-root')
+        && str_contains($islandJs, 'export function show(options = {})')
+        && str_contains($islandJs, 'let queue = []')
+        && str_contains($islandJs, 'island__seed')
+        && str_contains($islandJs, 'spinner: Boolean(options.spinner)')
+        && str_contains($islandJs, "role: options.role ??")
+        && str_contains($toastJs, "import { show } from './island.js'")
+        && str_contains($toastJs, 'return show({')
+        && !str_contains($componentsCss, '.toast')
+);
+$check(
+    'boutons flottants décalés sous la capsule',
+    str_contains($componentsCss, 'body.has-island .app-header')
+        && str_contains($componentsCss, 'top: calc(var(--safe-top) + 86px)')
+        && str_contains($componentsCss, 'pointer-events: none;')
+        && str_contains($componentsCss, '.island__action')
+        && str_contains($componentsCss, '.island__close')
+);
+$check(
+    'chiffres sur une ligne avec container queries et repli',
+    str_contains($statsJs, 'export function createStats')
+        && str_contains($statsJs, "setProperty('--n'")
+        && str_contains($statsJs, 'export function fitText')
+        && str_contains($statsJs, 'export function fitAllStats')
+        && str_contains($componentsCss, '.stats--clarity')
+        && str_contains($componentsCss, 'container-type: inline-size')
+        && str_contains($componentsCss, 'white-space: nowrap')
+        && str_contains($componentsCss, 'font-size: clamp(13px, calc(100cqi / (var(--n, 4) * .58)), var(--text-stat))')
+        && str_contains($homeJs, 'createStats([')
+        && str_contains($homeJs, "label: 'Arrêts'")
+        && str_contains($homeJs, "label: 'Départ'")
+        && str_contains($homeJs, "label: 'Distance'")
+        && str_contains($homeJs, "label: 'Fin prévue'")
+);
+$check(
+    'réglages : sept actions actives et lignes futures désactivées',
+    str_contains($html, 'id="settings-screen"')
+        && str_contains($settingsJs, "label: \"Actualiser l'application\"")
+        && str_contains($settingsJs, "label: 'À propos'")
+        && str_contains($settingsJs, 'active: true')
+        && str_contains($settingsJs, 'settings-row--soon')
+        && str_contains($settingsJs, "badge ?? 'Bientôt'")
+        && substr_count($settingsJs, 'active: true') === 7
+        && str_contains($settingsJs, 'Tout effacer')
+        && str_contains($screensCss, '.settings-tile')
+        && str_contains($appJs, "glassButton('Réglages', 'gear'")
+);
+$check(
+    'marqueurs Clarté : dépôt noir, domicile blanc, arrêts et halos',
+    str_contains($componentsCss, '.marker-depot {')
+        && str_contains($componentsCss, 'background: var(--color-ink)')
+        && str_contains($componentsCss, '.marker-home {')
+        && str_contains($componentsCss, 'border: 3px solid var(--color-ink)')
+        && str_contains($componentsCss, 'background: var(--color-card)')
+        && str_contains($componentsCss, '.marker-preview {')
+        && str_contains($componentsCss, 'background: var(--color-stop)')
+        && str_contains($componentsCss, '.marker-stop--verify')
+        && str_contains($componentsCss, '.marker-stop--done')
+        && str_contains($componentsCss, '.marker-stop--next')
+        && str_contains($componentsCss, '.marker-stop--active')
+        && str_contains($mapJs, "icon('check', 13)")
+        && str_contains($mapJs, 'marker-preview')
+        && str_contains($mapJs, 'stopVisualState')
+);
+$check(
+    'carte assombrie pendant la saisie',
+    str_contains($componentsCss, "body[data-screen='add'] #map::after")
+        && str_contains($componentsCss, "body[data-screen='settings'] #map::after")
+        && str_contains($tokensCss, '--map-dim: rgba(10, 10, 10, .15)')
+);
+$hardCoded = [];
+foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
+    if (basename($cssPath) === 'tokens.css') continue;
+    if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
+        $hardCoded[] = basename($cssPath);
+    }
+}
+$check('couleurs uniquement dans tokens.css', $hardCoded === [], implode(', ', $hardCoded));
+$orangeFiles = [];
+$publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
+foreach ($publicFiles as $fileInfo) {
+    if (!$fileInfo->isFile() || !in_array($fileInfo->getExtension(), ['css', 'js', 'php', 'html', 'svg', 'json'], true)) continue;
+    if (stripos((string) file_get_contents($fileInfo->getPathname()), 'FF4F00') !== false) {
+        $orangeFiles[] = str_replace($root . '/', '', $fileInfo->getPathname());
+    }
+}
+$check('aucune trace de #FF4F00 dans public', $orangeFiles === [], implode(', ', $orangeFiles));
+
 // 2 septies. Géolocalisation locale, géocodage inverse et service worker actualisé.
 $geoJs = (string) file_get_contents($root . '/public/assets/js/geo.js');
 $loaderJs = (string) file_get_contents($root . '/public/assets/js/loader.js');
@@ -500,12 +713,85 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v15 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v15'")
+    'service worker prime-v22 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v22'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
+        && str_contains($sw, "'/assets/js/screens/settings.js'")
+        && str_contains($sw, "'/assets/js/ui/island.js'")
+        && str_contains($sw, "'/assets/js/ui/stats.js'")
+        && str_contains($sw, "'/assets/js/abbreviations.js'")
+        && str_contains($sw, "'/assets/js/ui/scan.js'")
 );
+// 2 octies. Lots versionnés, isolation des caches, superpositions et diagnostic tactile.
+$overlayJs = (string) file_get_contents($root . '/public/assets/js/ui/overlay.js');
+$dialogJs = (string) file_get_contents($root . '/public/assets/js/ui/dialog.js');
+$actionSheetJs = (string) file_get_contents($root . '/public/assets/js/ui/action-sheet.js');
+$focusTrapJs = (string) file_get_contents($root . '/public/assets/js/ui/focus-trap.js');
+$debugJs = (string) file_get_contents($root . '/public/assets/js/ui/debug.js');
+$debugCss = (string) file_get_contents($root . '/public/assets/css/debug.css');
+$readme = (string) file_get_contents($root . '/README.md');
+
+$check(
+    'version des fichiers alignée entre HTML et service worker',
+    str_contains($html, '$assetVersion = \'v22\'') && str_contains($sw, "const ASSET_VERSION = 'v22'")
+);
+$assetTags = [];
+preg_match_all('/<(?:link rel="stylesheet"|script)[^>]*>/', $html, $tagMatches);
+foreach ($tagMatches[0] as $tag) {
+    if (str_contains($tag, 'assets/') && !str_contains($tag, '?v=')) $assetTags[] = $tag;
+}
+$check(
+    'toutes les feuilles et tous les scripts portent ?v=',
+    $assetTags === [] && count($tagMatches[0]) >= 9,
+    implode(' | ', $assetTags)
+);
+$check(
+    'aucun fichier servi depuis un cache étranger à la version',
+    str_contains($sw, 'function canonicalKey')
+        && str_contains($sw, 'new URL(raw, self.location.href)')
+        && str_contains($sw, 'await cache.match(key)')
+        && !str_contains($sw, 'caches.match(request)')
+        && str_contains($sw, '.filter((name) => name !== SHELL_CACHE && name !== TILE_CACHE)')
+);
+$shellStart = strpos($sw, 'async function shellFirst');
+$shellBlock = $shellStart === false ? '' : substr($sw, $shellStart, strpos($sw, 'async function cacheFirst') - $shellStart);
+$check(
+    'HTML réseau d’abord',
+    str_contains($shellBlock, 'const response = await fetch(request);')
+        && strpos($shellBlock, 'await fetch(request);') < strpos($shellBlock, 'cache.match')
+);
+$check(
+    'version du service worker exposée au diagnostic',
+    str_contains($sw, "event.data.type === 'VERSION'")
+        && str_contains($sw, "postMessage({ type: 'VERSION'")
+);
+$check(
+    'superpositions retirées même si transitionend manque',
+    str_contains($dialogJs, 'closeOverlay(root') && str_contains($actionSheetJs, 'closeOverlay(root')
+        && str_contains($overlayJs, "classList.add('is-leaving')")
+        && str_contains($overlayJs, 'LEAVE_FALLBACK_MS')
+        && str_contains($componentsCss, '.action-sheet.is-leaving')
+        && str_contains($componentsCss, 'pointer-events: none')
+        && str_contains($focusTrapJs, '!container.isConnected')
+);
+$check(
+    'diagnostic tactile dev uniquement et non bloquant',
+    str_contains($html, '$debugMode') && str_contains($html, 'data-debug=')
+        && str_contains($appJs, "dataset.debug === '1' && dataset.env === 'dev'")
+        && str_contains($debugJs, 'window.onerror =')
+        && str_contains($debugJs, "'unhandledrejection'")
+        && str_contains($debugJs, 'workerVersion')
+        && str_contains($debugJs, "CSS.supports('height', '100dvh')")
+        && str_contains($debugCss, 'pointer-events: none')
+        && !str_contains($debugJs, 'innerHTML')
+);
+$check(
+    'procédure de débogage Android documentée',
+    str_contains($readme, 'chrome://inspect') && str_contains($readme, '?debug=1')
+);
+
 $check(
     'géolocalisation autorisée uniquement pour cette origine',
     str_contains($responsePhp, 'geolocation=(self)') && str_contains($htaccess, 'geolocation=(self)')
@@ -572,11 +858,13 @@ $check(
         && str_contains($addJs, 'canUsePosition()')
 );
 $check(
-    'marqueur GPS bleu cerclé de blanc avec cercle de précision',
+    'marqueur GPS bleu iOS cerclé de blanc avec cercle de précision',
     str_contains($mapJs, 'marker-location')
-        && str_contains($mapJs, "color: '#2563EB'")
+        && str_contains($mapJs, "token('--color-user', '#007AFF')")
         && str_contains($mapJs, 'fillOpacity: 0.12')
         && str_contains($componentsCss, '.marker-location::after')
+        && str_contains($componentsCss, 'background: var(--color-user)')
+        && str_contains($tokensCss, '--color-user: #007AFF')
         && str_contains($phaseCss, '.marker-location::after')
 );
 $check(
@@ -616,6 +904,91 @@ $check('en-tête CF ignoré hors proxy', (new Request())->ip() === '198.51.100.7
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42, 198.51.100.7';
 $check('en-tête CF invalide rejeté', (new Request())->ip() === '127.0.0.1');
+
+// Phase 9 : recherche fusionnée, carnet local, scan caméra et secours hors ligne.
+$searchServicePhp = (string) file_get_contents($root . '/src/Services/AddressSearchService.php');
+$scanServicePhp = (string) file_get_contents($root . '/src/Services/AddressScanService.php');
+$visionPhp = (string) file_get_contents($root . '/src/Services/GeminiVisionClient.php');
+$addJs = (string) file_get_contents($root . '/public/assets/js/screens/add.js');
+$scanJs = (string) file_get_contents($root . '/public/assets/js/ui/scan.js');
+$abbreviationsJs = (string) file_get_contents($root . '/public/assets/js/abbreviations.js');
+$configExample = (string) file_get_contents($root . '/config/config.example.php');
+
+$check(
+    'phase 9 : proxy de recherche IGN + Photon fusionnés',
+    str_contains($apiPhp, "register('search_addresses'")
+        && str_contains($apiPhp, 'new HttpMultiClient()')
+        && str_contains($searchServicePhp, "'ign'")
+        && str_contains($searchServicePhp, "'photon'")
+        && str_contains($searchServicePhp, 'address,poi')
+        && str_contains($searchServicePhp, 'MERGE_RADIUS_M = 50.0')
+        && str_contains($searchServicePhp, 'api_key')
+        && str_contains($configExample, "'search_addresses'=> 30")
+        && !str_contains($configExample, "api_key'   => 'AIza")
+);
+$check(
+    'phase 9 : carnet IndexedDB, favoris, repli mémoire et persistance',
+    str_contains($storageJs, 'factory.open(PLACES_DB')
+        && str_contains($storageJs, "'places', 'tours', 'learning'")
+        && str_contains($storageJs, 'memoryStores')
+        && str_contains($storageJs, 'navigator?.storage?.persist')
+        && str_contains($storageJs, 'export function prunePlaces')
+        && str_contains($storageJs, 'export function matchPlaces')
+        && str_contains($storageJs, 'export function parsePastedLocation')
+        && str_contains($abbreviationsJs, 'charles de gaulle')
+        && str_contains($settingsJs, 'managePlaces')
+        && str_contains($settingsJs, 'deletePlace')
+        && str_contains($appJs, 'latLngFromPointer')
+        && str_contains($appJs, 'pinnedPoint')
+);
+$check(
+    'phase 9 : scan caméra sans photo stockée ni journalisée',
+    str_contains($apiPhp, "register('scan_address'")
+        && str_contains($configExample, "'scan_address'    => 10")
+        && str_contains($apiPhp, "'scan_address' => 10")
+        && str_contains($responsePhp, 'camera=(self)')
+        && str_contains($scanServicePhp, 'MAX_IMAGE_BYTES = 2_000_000')
+        && str_contains($scanJs, "capture = 'environment'")
+        && str_contains($scanJs, 'MAX_SIDE = 1600')
+        && str_contains($scanJs, "toDataURL('image/jpeg', JPEG_QUALITY)")
+        && str_contains($visionPhp, 'inline_data')
+        && str_contains($visionPhp, 'x-goog-api-key')
+        && str_contains($addJs, 'scanCard')
+        && str_contains($addJs, 'show({')
+        && str_contains($componentsCss, '.scan-card {')
+        && !str_contains($visionPhp, 'file_put_contents')
+);
+$check(
+    'phase 9 : recherche sans second géocodage et accès clavier',
+    str_contains($addJs, 'currentAutocomplete?.handleInput')
+        && str_contains($addJs, 'parsePastedLocation')
+        && str_contains($addJs, 'suggestion.lat')
+        && str_contains($addJs, 'suggestion.lng')
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'new AbortController()')
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'DEBOUNCE_MS = 300')
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), "kind: 'known'")
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), "kind: 'network'")
+        && str_contains($componentsCss, '.autocomplete__badge')
+        && str_contains($componentsCss, '.field-camera')
+);
+
+$check(
+    'phase 9 : badge des lieux de référence',
+    str_contains($autocompleteJs, "suggestion.source === 'landmark'") && str_contains($autocompleteJs, "'Repère'")
+);
+
+$apiJs = (string) file_get_contents($root . '/public/api/index.php');
+$resolverPhp = (string) file_get_contents($root . '/src/Services/ExplicitAddressResolver.php');
+$check(
+    'nominatim conforme : action de résolution explicite distincte',
+    str_contains($apiJs, "register('resolve_address'") && str_contains($apiJs, "'resolve_address' => 20")
+);
+$check(
+    'nominatim conforme : frappe sans géocodage final',
+    str_contains($autocompleteJs, 'onExplicit') && str_contains($autocompleteJs, 'resolveExplicitly')
+        && !str_contains((string) file_get_contents($root . '/src/Services/AddressSearchService.php'), 'fetchNominatim')
+        && str_contains($resolverPhp, '$this->throttle->wait(\'nominatim\', max(1.0')
+);
 
 printf("\n%d assertions, %d échec(s)\n", $assertions, count($failures));
 exit($failures === [] ? 0 : 1);

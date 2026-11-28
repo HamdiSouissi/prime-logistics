@@ -1,11 +1,13 @@
-import { clear, el, icon } from '../ui/dom.js';
+import { clear, el, icon, scrollWithin } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration } from '../ui/format.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen,
   markArrived, markDone, markFailed, openNavigationChooser, openNavigationSettings,
+  recalculateTraffic,
 } from '../live-actions.js';
+import { recalculateLive } from '../core/prediction.js';
 
 function stat(value, label) {
   return el('div', { className: 'stat' }, [
@@ -33,7 +35,24 @@ function statusBadge(status) {
 function stopState(stop) {
   if (stop.status === 'done') return 'done';
   if (stop.status === 'failed') return 'failed';
+  if (stop.status === 'skipped') return 'skipped';
   return 'pending';
+}
+
+/** Ecart affiché par rapport à la prévision figée au départ. */
+function predictionStats(tour) {
+  const forecast = recalculateLive(tour);
+  const diffS = Math.round(forecast?.diffS ?? 0);
+  const late = diffS > 0;
+  const diffLabel = `${late ? 'En retard de' : 'En avance de'} ${formatDuration(Math.abs(diffS))}`;
+  return el('div', { className: 'stats prediction-stats' }, [
+    stat(`~${clock(forecast?.etaAt?.[tour.stops[0]?.id])}`, 'Arrivée prévue'),
+    stat(`~${clock(forecast?.endAt)}`, 'Fin prévue'),
+    el('div', { className: `stat${diffS === 0 ? '' : late ? ' stat--danger' : ' stat--success'}` }, [
+      el('span', { className: 'stat__value', text: diffLabel }),
+      el('span', { className: 'stat__label', text: 'Écart' }),
+    ]),
+  ]);
 }
 
 function marker(stop, active) {
@@ -50,28 +69,29 @@ function marker(stop, active) {
 
 function details(stop, active, state) {
   const parts = [];
-  if (state === 'done') parts.push(`Livré à ${clock(stop.doneAt)}`);
+  if (state === 'skipped') parts.push('Non visité');
+  else if (state === 'done') parts.push(`Livré à ${clock(stop.doneAt)}`);
   else if (state === 'failed') {
-    parts.push(`Échec à ${clock(stop.doneAt)}`);
-    if (stop.note) parts.push(stop.note);
+    parts.push(`Échec à ${clock(stop.failedAt ?? stop.doneAt)}`);
+    if (stop.failReason) parts.push(stop.failReason);
+    if (stop.failNote ?? stop.note) parts.push(stop.failNote ?? stop.note);
   } else if (active) {
     if (stop.status === 'arrived') parts.push(`Arrivé à ${clock(stop.arrivedAt)}`);
     else if (stop.status === 'en_route') parts.push('En route vers l’adresse');
-    else parts.push('À venir');
+    else parts.push(stop.etaAt ? `~${clock(stop.etaAt)}` : 'À venir');
   }
   return parts.join(' · ');
 }
 
-function actionButton(label, className, handler, disabled, help, ready) {
+function actionButton(label, className, handler, disabled, help, ready, glyph = null) {
   const node = el('button', {
     type: 'button',
-    text: label,
     className: `btn ${className}${ready ? ' is-ready' : ''}`,
     attrs: {
       'aria-disabled': disabled ? 'true' : 'false',
       title: disabled ? help : '',
     },
-  });
+  }, glyph ? [icon(glyph, 20), el('span', { text: label })] : [document.createTextNode(label)]);
   if (disabled) {
     node.addEventListener('click', (event) => {
       event.preventDefault();
@@ -88,15 +108,15 @@ function actionButton(label, className, handler, disabled, help, ready) {
 function activeActions(stop, tour) {
   const arrived = stop.status === 'arrived';
   const help = 'Disponible après Arrivé';
-  const row = el('div', { className: 'live-stop__actions' }, [
-    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id), arrived, 'Disponible avant Arrivé', false),
+  const row = el('div', { className: 'live-stop__actions live-stop__actions--grid' }, [
+    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id), arrived, 'Disponible avant Arrivé', false, 'route'),
     arrived
       ? el('button', { type: 'button', className: 'btn btn--secondary', text: `Arrivé à ${clock(stop.arrivedAt)}`, attrs: { 'aria-disabled': 'true' } })
-      : actionButton('Arrivé', 'btn--secondary', () => void markArrived(stop.id), false, '', false),
+      : actionButton('Arrivé', 'btn--secondary', () => void markArrived(stop.id), false, '', false, 'clock'),
   ]);
   row.append(
-    actionButton('Terminé', 'btn--success', () => markDone(stop.id), !arrived, help, arrived),
-    actionButton('Échec / Absent', 'btn--danger', () => void markFailed(stop.id), !arrived, help, arrived),
+    actionButton('Terminé', 'btn--success', () => markDone(stop.id), !arrived, help, arrived, 'check'),
+    actionButton('Échec / Absent', 'btn--danger', () => void markFailed(stop.id), !arrived, help, arrived, 'close'),
   );
   if (!arrived) {
     row.append(el('button', {
@@ -125,7 +145,8 @@ function stopRow(kind, stop, active, tour) {
     marker(kind === 'depot' ? { order: '', status: 'done' } : stop, active),
     el('div', { className: 'live-stop__body' }, [
       el('span', {
-        className: 'live-stop__label truncate',
+        className: 'live-stop__label route-label',
+        attrs: { title: stop.label },
         text: `${kind === 'depot' ? '' : `${stop.order}. `}${stop.label}`,
       }),
       el('span', { className: 'live-stop__detail', text: details(stop, active, state) }),
@@ -166,12 +187,28 @@ export function renderLive(root, state) {
   ]);
 
   const content = el('div', { className: 'sheet-scroll' }, [
+    predictionStats(tour),
     el('div', { className: 'stats' }, [
       stat(formatDuration(tour.totals.realS), 'Écoulé'),
       stat(`${tour.totals.delivered}/${tour.stops.length}`, 'Livrées'),
       stat(formatDistance(tour.totals.plannedDistanceM), 'Prévu'),
     ]),
   ]);
+
+  content.append(el('div', { className: 'live-traffic-row' }, [
+    el('button', {
+      type: 'button',
+      className: 'btn btn--quiet',
+      text: 'Navigation · Changer',
+      on: { click: openNavigationSettings },
+    }),
+    el('button', {
+      type: 'button',
+      className: `btn btn--quiet${tour.plan?.traffic?.used ? ' traffic-pill--live' : ''}`,
+      text: '↻ Recalculer avec le trafic',
+      on: { click: () => void recalculateTraffic() },
+    }),
+  ]));
 
   if (tour.status === 'completed') {
     content.append(el('div', { className: 'notice' }, [
@@ -212,8 +249,8 @@ export function renderLive(root, state) {
   if (tour.status === 'in_progress') {
     footerButtons.push(el('button', {
       type: 'button',
-      className: 'btn btn--primary',
-      text: 'Terminer la tournée',
+      className: 'btn btn--danger',
+      text: 'Fin de tournée',
       on: { click: () => void finishLiveTour() },
     }));
     footerButtons.push(el('button', {
@@ -242,7 +279,7 @@ export function renderLive(root, state) {
   const activeRow = rows.find((row) => row.classList.contains('live-stop--active'));
   if (activeRow) {
     requestAnimationFrame(() => {
-      activeRow.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      scrollWithin(content, activeRow, !reducedMotion());
     });
   }
 }
