@@ -278,9 +278,12 @@ $check(
     'écran tournée en cours avec actions au pouce',
     str_contains($html, 'id="live-screen"')
         && str_contains($liveScreenJs, "'Y aller'")
-        && str_contains($liveScreenJs, "text: 'Arrivé'")
-        && str_contains($liveScreenJs, "text: 'Terminé'")
-        && str_contains($liveScreenJs, "text: 'Échec / Absent'")
+        && str_contains($liveScreenJs, "'Arrivé'")
+        && str_contains($liveScreenJs, 'stop.label')
+        && str_contains($liveScreenJs, "actionButton('Terminé'")
+        && str_contains($liveScreenJs, "actionButton('Échec / Absent'")
+        && str_contains($liveScreenJs, "'aria-disabled': 'true'")
+        && str_contains($liveScreenJs, "Disponible après Arrivé")
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
         && !str_contains($liveScreenJs, 'setInterval')
 );

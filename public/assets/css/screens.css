@@ -288,16 +288,162 @@
   margin-top: var(--space-5);
 }
 
-.live-steps .live-stop {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--touch-min);
+.live-timeline {
+  display: grid;
+  gap: var(--space-1);
 }
 
-.live-stop--active .stop-row__index {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+.live-steps .live-stop {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  transition: background-color 250ms var(--ease-out), border-color 250ms var(--ease-out);
+}
+
+.live-stop--active {
+  background: #EFF4FF;
+  border-color: rgba(37, 99, 235, .22);
+}
+
+.live-stop__body {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.live-stop__label {
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.live-stop--done .live-stop__label,
+.live-stop--failed .live-stop__label {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+.live-stop__detail {
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+}
+
+.live-stop--active .live-stop__detail {
+  color: #2563EB;
+  font-weight: 600;
+}
+
+.stop-marker {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-top: 2px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.stop-marker svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 3;
+}
+
+.stop-marker--pending {
+  background: #FF4F00;
+}
+
+.stop-marker--done {
+  background: #12805C;
+}
+
+.stop-marker--failed {
+  background: #C2312B;
+}
+
+.stop-marker--active {
+  width: 30px;
+  height: 30px;
+  margin-top: 0;
+  background: #2563EB;
+  box-shadow: 0 0 0 4px rgba(37, 99, 235, .14);
+}
+
+.stop-marker__pulse {
+  position: absolute;
+  inset: -5px;
+  border: 2px solid #2563EB;
+  border-radius: var(--radius-pill);
+  animation: marker-pulse 1800ms var(--ease-out) infinite;
+}
+
+@keyframes marker-pulse {
+  0% { opacity: .55; transform: scale(.8); }
+  70%, 100% { opacity: 0; transform: scale(1.25); }
+}
+
+.stop-marker--done svg {
+  animation: marker-draw 300ms var(--ease-out);
+}
+
+.stop-marker--failed svg {
+  animation: marker-draw 300ms var(--ease-out);
+}
+
+@keyframes marker-draw {
+  from { opacity: 0; stroke-dasharray: 24; stroke-dashoffset: 24; }
+  to { opacity: 1; stroke-dasharray: 24; stroke-dashoffset: 0; }
+}
+
+.live-stop--depot .stop-marker {
+  background: var(--color-ink);
+}
+
+.live-stop__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.live-stop__actions .btn {
+  min-height: 40px;
+  flex: 1 1 40%;
+  padding: 0 var(--space-2);
+  font-size: var(--text-caption);
+}
+
+.btn--success:not(:disabled) {
+  background: #12805C;
+  color: #fff;
+}
+
+.btn--danger:not(:disabled) {
+  border-color: #C2312B;
+  color: #C2312B;
+}
+
+.btn[aria-disabled='true'] {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.btn--success.is-ready,
+.btn--danger.is-ready {
+  animation: action-ready 300ms var(--ease-spring);
+}
+
+@keyframes action-ready {
+  from { opacity: .25; transform: scale(.9); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .live-stop__state {

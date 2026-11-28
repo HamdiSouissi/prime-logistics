@@ -393,3 +393,15 @@
 **Tests :** 78 assertions PHP vertes, `node --check` sans erreur. Vérification navigateur HTTPS à 320 px de large : hauteur initiale 60 % (407/678 px), réduction à 20 % (136/678 px), retour à 60 %, pied ancré à l'intérieur de la zone visible, 0 erreur console.
 
 **Reste à faire :** points 3 à 9 de la recette n°3.
+
+## Recette n°3 — point 3 : liste complète et statuts du mode tournée (2026-11-28)
+
+**Objectif :** afficher départ, tous les arrêts et retour dans l'ordre, avec un cercle d'état et les heures locales.
+
+**Réalisé :** l'écran « Tournée en cours » ne masque plus les points traités. La liste complète contient le dépôt au départ, les arrêts numérotés et le dépôt au retour. Chaque ligne porte un marqueur : bleu pulsant pour le point en cours avec fond `#EFF4FF`, vert avec coche et adresse barrée pour « Livré à hh:mm », rouge avec croix, adresse barrée, heure et note pour l'échec, orange numéroté pour les points à venir. Le point suivant est mis en avant et la liste défile en douceur pour le garder visible. Les boutons d'action sont intégrés à la ligne active. Les durées restent dérivées des horodatages, sans compteur temps réel.
+
+**Fichiers modifiés :** `public/assets/js/screens/live.js`, `public/assets/css/screens.css`, `tests/PwaTest.php`.
+
+**Tests :** 78 assertions PHP vertes, 14 tests Node verts, `node --check` sans erreur, rechargement HTTPS sans erreur console.
+
+**Reste à faire :** points 4 à 9 de la recette n°3.

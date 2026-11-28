@@ -30,57 +30,88 @@ function statusBadge(status) {
   ]);
 }
 
-function stopRow(stop, active) {
-  const stateLabel = {
-    pending: 'À venir',
-    en_route: 'En route',
-    arrived: 'Arrivé',
-    done: 'Terminé',
-    failed: 'Échec',
-  }[stop.status] ?? stop.status;
-
-  return el('li', {
-    className: `live-stop${active ? ' live-stop--active' : ''}`,
-    attrs: { 'aria-current': active ? 'step' : 'false' },
-  }, [
-    el('span', { className: 'stop-row__index', text: String(stop.order) }),
-    el('span', { className: 'truncate', text: stop.label }),
-    el('span', { className: 'live-stop__state', text: stateLabel }),
-    stop.doneAt ? el('span', { className: 'step-time', text: clock(stop.doneAt) }) : null,
-  ]);
+function stopState(stop) {
+  if (stop.status === 'done') return 'done';
+  if (stop.status === 'failed') return 'failed';
+  return 'pending';
 }
 
-function nextStopCard(stop, tour) {
-  return el('div', { className: 'live-next' }, [
-    el('p', { className: 'eyebrow', text: `Prochain arrêt · ${stop.order}/${tour.stops.length}` }),
-    el('h3', { className: 'live-next__label truncate', text: stop.label }),
-    el('p', { className: 'field-hint', text: stop.note === '' ? 'Suivez le trajet, puis signalez votre arrivée.' : stop.note }),
-    el('div', { className: 'live-next__actions' }, [
-      el('button', {
-        type: 'button',
-        className: 'btn btn--primary',
-        on: { click: () => void launchNavigation(stop.id) },
-      }, [icon('route', 16), document.createTextNode('Y aller')]),
-      el('button', {
-        type: 'button',
-        className: 'btn btn--secondary',
-        text: 'Arrivé',
-        on: { click: () => void markArrived(stop.id) },
+function marker(stop, active) {
+  const state = stopState(stop);
+  const node = el('span', {
+    className: `stop-marker stop-marker--${state}${active ? ' stop-marker--active' : ''}`,
+  });
+  if (active) node.append(el('span', { className: 'stop-marker__pulse' }));
+  if (state === 'done') node.append(icon('check', 12));
+  else if (state === 'failed') node.append(icon('close', 12));
+  else node.append(el('span', { className: 'stop-marker__number', text: String(stop.order) }));
+  return node;
+}
+
+function details(stop, active, state) {
+  const parts = [];
+  if (state === 'done') parts.push(`Livré à ${clock(stop.doneAt)}`);
+  else if (state === 'failed') {
+    parts.push(`Échec à ${clock(stop.doneAt)}`);
+    if (stop.note) parts.push(stop.note);
+  } else if (active) {
+    if (stop.status === 'arrived') parts.push(`Arrivé à ${clock(stop.arrivedAt)}`);
+    else if (stop.status === 'en_route') parts.push('En route vers l’adresse');
+    else parts.push('À venir');
+  }
+  return parts.join(' · ');
+}
+
+function actionButton(label, className, handler, disabled, help, ready) {
+  return el('button', {
+    type: 'button',
+    text: label,
+    className: `btn ${className}${ready ? ' is-ready' : ''}`,
+    attrs: {
+      'aria-disabled': disabled ? 'true' : 'false',
+      title: disabled ? help : '',
+    },
+    on: disabled ? {} : { click: handler },
+  });
+}
+
+function activeActions(stop, tour) {
+  const arrived = stop.status === 'arrived';
+  const help = 'Disponible après Arrivé';
+  const row = el('div', { className: 'live-stop__actions' }, [
+    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id), false, '', false),
+    arrived
+      ? el('button', { type: 'button', className: 'btn btn--secondary', text: `Arrivé à ${clock(stop.arrivedAt)}`, attrs: { 'aria-disabled': 'true' } })
+      : actionButton('Arrivé', 'btn--secondary', () => void markArrived(stop.id), false, '', false),
+  ]);
+  row.append(
+    actionButton('Terminé', 'btn--success', () => markDone(stop.id), !arrived, help, arrived),
+    actionButton('Échec / Absent', 'btn--danger', () => void markFailed(stop.id), !arrived, help, arrived),
+  );
+  return row;
+}
+
+function stopRow(kind, stop, active, tour) {
+  const state = kind === 'depot' ? 'depot' : stopState(stop);
+  const className = [
+    'live-stop',
+    `live-stop--${state}`,
+    active ? 'live-stop--active' : '',
+    kind === 'depot' ? `live-stop--${kind}` : '',
+  ].filter(Boolean).join(' ');
+
+  return el('li', {
+    className,
+    attrs: active ? { 'aria-current': 'step' } : {},
+  }, [
+    marker(kind === 'depot' ? { order: '', status: 'done' } : stop, active),
+    el('div', { className: 'live-stop__body' }, [
+      el('span', {
+        className: 'live-stop__label truncate',
+        text: kind === 'depot' ? stop.label : `${stop.order}. ${stop.label}`,
       }),
-    ]),
-    el('div', { className: 'live-next__secondary' }, [
-      el('button', {
-        type: 'button',
-        className: 'btn btn--quiet',
-        text: 'Terminé',
-        on: { click: () => markDone(stop.id) },
-      }),
-      el('button', {
-        type: 'button',
-        className: 'btn btn--quiet btn--danger-text',
-        text: 'Échec / Absent',
-        on: { click: () => void markFailed(stop.id) },
-      }),
+      el('span', { className: 'live-stop__detail', text: details(stop, active, state) }),
+      active ? activeActions(stop, tour) : null,
     ]),
   ]);
 }
@@ -124,9 +155,7 @@ export function renderLive(root, state) {
     ]),
   ]);
 
-  if (tour.status === 'in_progress' && current) {
-    content.append(nextStopCard(current, tour));
-  } else if (tour.status === 'completed') {
+  if (tour.status === 'completed') {
     content.append(el('div', { className: 'notice' }, [
       icon('clock', 16),
       el('span', {
@@ -135,10 +164,23 @@ export function renderLive(root, state) {
     ]));
   }
 
-  const upcoming = tour.stops.filter((stop) => stop.status !== 'done' && stop.status !== 'failed');
+  const rows = [];
+  if (tour.depot) {
+    rows.push(stopRow('depot', { label: `${tour.depot.label} · départ`, status: 'done' }, false, tour));
+  }
+  tour.stops.forEach((stop) => {
+    rows.push(stopRow('stop', stop, stop.id === current?.id, tour));
+  });
+  if (tour.depot) {
+    rows.push(stopRow('depot', {
+      label: `${tour.depot.label} · retour`,
+      status: tour.status === 'completed' ? 'done' : 'pending',
+    }, false, tour));
+  }
+
   content.append(el('div', { className: 'live-sheet__stops' }, [
-    el('h3', { className: 'add-section__title', text: 'Étapes' }),
-    el('ol', { className: 'steps live-steps' }, upcoming.map((stop) => stopRow(stop, stop.id === current?.id))),
+    el('h3', { className: 'add-section__title', text: 'Parcours complet' }),
+    el('ol', { className: 'steps live-steps live-timeline' }, rows),
   ]));
 
   const footerButtons = [
@@ -179,4 +221,14 @@ export function renderLive(root, state) {
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
 
+  const activeRow = rows.find((row) => row.classList.contains('live-stop--active'));
+  if (activeRow) {
+    requestAnimationFrame(() => {
+      activeRow.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    });
+  }
+}
+
+function reducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
