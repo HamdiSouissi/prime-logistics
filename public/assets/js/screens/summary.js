@@ -38,17 +38,22 @@ const STOP_LABELS = {
 
 /** Une ligne par arrêt, avec les horodatages et la note courte éventuelle. */
 function timeline(stop) {
-  const detail = [
-    `${clock(stop.arrivedAt)} → ${clock(stop.doneAt)}`,
-    stop.serviceS > 0 ? `sur place ${formatDuration(stop.serviceS)}` : null,
-    stop.note === '' ? null : stop.note,
-  ].filter(Boolean).join(' · ');
+  let detail;
+  if (stop.status === 'skipped') {
+    detail = stop.note === '' ? null : stop.note;
+  } else {
+    detail = [
+      `${clock(stop.arrivedAt)} → ${clock(stop.doneAt)}`,
+      stop.serviceS > 0 ? `sur place ${formatDuration(stop.serviceS)}` : null,
+      stop.note === '' ? null : stop.note,
+    ].filter(Boolean).join(' · ');
+  }
 
   return el('li', { className: `steps__item steps__item--${stop.status}` }, [
     el('span', { className: 'stop-row__index', text: String(stop.order) }),
     el('div', { className: 'route-label', attrs: { title: stop.label } }, [
       el('span', { text: stop.label }),
-      el('span', { className: 'steps__meta', text: detail }),
+      detail ? el('span', { className: 'steps__meta', text: detail }) : null,
     ]),
     el('span', { className: 'live-stop__state', text: STOP_LABELS[stop.status] ?? stop.status }),
   ]);
@@ -161,6 +166,11 @@ export function renderSummary(root, state) {
 
   const tour = recomputeTotals(state.summaryTour);
   const totals = tour.totals;
+  // Écart par rapport à la prévision figée au départ (P0-2 / P0-6).
+  const predictedEnd = tour.prediction?.endAtPredicted;
+  const predictionDeltaS = (predictedEnd && tour.endedAt)
+    ? Math.round((Date.parse(tour.endedAt) - Date.parse(predictedEnd)) / 1000)
+    : 0;
   const day = new Date(tour.endedAt ?? tour.startedAt ?? tour.createdAt)
     .toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -191,10 +201,10 @@ export function renderSummary(root, state) {
       }),
     ]),
     el('p', { className: 'summary-end' }, [
-      document.createTextNode(`Fin réelle ${clock(tour.endedAt)} · prévue ${clock(tour.prediction?.endAtPredicted)}`),
+      document.createTextNode(`Fin réelle ${clock(tour.endedAt)} · prévue ${clock(predictedEnd)}`),
       el('span', {
         className: `traffic-pill${tour.prediction?.source === 'tomtom' ? ' traffic-pill--live' : ''}`,
-        text: `${signedDuration(totals.deltaS)} · ${tour.prediction?.source === 'tomtom' ? 'trafic en direct' : 'sans trafic en direct'}`,
+        text: `${signedDuration(predictionDeltaS)} · ${tour.prediction?.source === 'tomtom' ? 'trafic en direct' : 'sans trafic en direct'}`,
       }),
     ]),
     homeCard(tour),
@@ -225,7 +235,8 @@ export function renderSummary(root, state) {
       text: 'Voir l’historique',
       on: {
         click: () => {
-          leaveSummary();
+          // Ouvre directement l'historique, sans repasser par l'accueil (P0-6).
+          setState({ summaryTour: null, summaryArchived: false, liveTour: null });
           openHistory();
         },
       },

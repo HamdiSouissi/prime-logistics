@@ -669,6 +669,123 @@
   background: var(--color-ink);
 }
 
+.live-next {
+  margin-bottom: var(--space-4);
+}
+
+.live-next__eyebrow {
+  color: var(--color-stop);
+  font-weight: 600;
+}
+
+.live-next__address {
+  margin: var(--space-1) 0 2px;
+  font-size: var(--text-hero);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.live-next__detail {
+  margin: 0;
+  color: var(--color-secondary);
+  font-size: var(--text-small);
+}
+
+.live-next__stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+/* Quatre boutons d'action sur une seule ligne (DESIGN §5.3), 64 px de hauteur. */
+.live-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+
+.live-action {
+  flex-direction: column;
+  gap: 4px;
+  min-height: var(--action-height);
+  padding: var(--space-2) 4px;
+  font-size: var(--text-caption);
+  border-radius: var(--radius-card);
+}
+
+.live-action__icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+}
+
+.live-action__icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.live-action__label {
+  line-height: 1.15;
+}
+
+.live-action.btn--primary {
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+
+.live-action.btn--secondary {
+  background: var(--color-card);
+  border-color: var(--color-separator);
+  color: var(--color-label);
+}
+
+.live-action.btn--success {
+  background: var(--color-card);
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.live-action.btn--success .live-action__icon {
+  color: var(--color-success);
+}
+
+.live-action.btn--danger {
+  background: var(--color-card);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.live-action.btn--danger .live-action__icon {
+  color: var(--color-danger);
+}
+
+/* État désactivé visible, sans ambiguïté (P0-4). */
+.live-action.is-disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+.live-action.is-disabled.btn--secondary,
+.live-action.is-disabled.btn--success,
+.live-action.is-disabled.btn--danger {
+  background: var(--color-fill);
+  border-color: var(--color-separator);
+  color: var(--color-tertiary);
+}
+
+.live-action.is-disabled .live-action__icon {
+  color: var(--color-tertiary);
+}
+
+.live-finish {
+  margin-top: var(--space-4);
+}
+
 .live-stop__actions {
   display: flex;
   flex-wrap: wrap;

@@ -1308,6 +1308,21 @@ body.has-island .app-header {
   color: var(--color-card);
 }
 
+/* Non visité : gris, cerné de pointillés, tiret au centre (DESIGN §4). */
+.marker-stop--skipped {
+  background: var(--color-fill);
+  color: var(--color-tertiary);
+  border-style: dashed;
+  border-color: var(--color-tertiary);
+}
+
+.marker-stop__skip {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-tertiary);
+}
+
 .marker-stop--failed {
   background: var(--color-danger);
   color: var(--color-card);

@@ -1,6 +1,8 @@
 // Modèle d'exécution d'une tournée. Aucun compteur temps réel : les durées
 // sont toujours dérivées des horodatages, y compris après reprise sur iOS.
 
+import { recalculateLive } from './core/prediction.js';
+
 export const STOP_STATUSES = ['pending', 'en_route', 'arrived', 'done', 'failed', 'skipped'];
 export const TOUR_STATUSES = ['planned', 'in_progress', 'completed'];
 const MAX_STOPS = 25;
@@ -168,6 +170,37 @@ export function startTour(tour, position = null, options = {}) {
     startedAt: iso(now),
     startPos: toPos(position),
   }, options);
+}
+
+/**
+ * Rélance la prévision depuis l'heure réelle de départ et la fige comme référence
+ * (A5 / PREDICTION §1). Sans cela, un départ tardif afficherait une fin prévue
+ * calculée pour l'heure de départ prévue, et l'écart serait incohérent.
+ */
+export function freezePrediction(tour, now = new Date(), factors = {}) {
+  if (!tour || !tour.prediction || tour.status === 'planned') return tour;
+
+  const forecast = recalculateLive(tour, now, factors);
+  if (!forecast) return tour;
+
+  const stops = tour.stops.map((stop) => {
+    const eta = forecast.etaAt?.[stop.id];
+    return eta ? { ...stop, etaAt: eta } : stop;
+  });
+
+  return {
+    ...tour,
+    stops,
+    prediction: {
+      ...tour.prediction,
+      departAtPlanned: tour.startedAt ?? tour.prediction.departAtPlanned ?? null,
+      endAtPredicted: forecast.endAt,
+      drivingS: forecast.drivingS,
+      serviceS: forecast.serviceS,
+      trafficDelayS: Number(tour.prediction.trafficDelayS) || 0,
+      etaAt: forecast.etaAt ?? {},
+    },
+  };
 }
 
 /** Demeure vrai après rechargement : une tournée commencée reste reprenable. */

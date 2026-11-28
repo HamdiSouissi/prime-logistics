@@ -4,10 +4,11 @@ import { formatDistance, formatDuration } from '../ui/format.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen,
-  markArrived, markDone, markFailed, openNavigationChooser, openNavigationSettings,
+  markArrived, markDone, markFailed, openNavigationSettings,
   recalculateTraffic,
 } from '../live-actions.js';
 import { recalculateLive } from '../core/prediction.js';
+import { loadNavProvider } from '../storage.js';
 
 function stat(value, label) {
   return el('div', { className: 'stat' }, [
@@ -17,8 +18,21 @@ function stat(value, label) {
 }
 
 function clock(iso) {
-  if (!iso) return '';
+  if (!iso) return '—';
   return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function environment() {
+  return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
+}
+
+/** Libellé de l'application de navigation choisie (DESIGN §5.3). */
+function providerLabel() {
+  const saved = loadNavProvider(environment());
+  if (saved === 'waze') return 'Waze';
+  if (saved === 'apple') return 'Plans';
+  if (saved === 'google') return 'Google Maps';
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'Plans' : 'Google Maps';
 }
 
 function statusBadge(status) {
@@ -49,8 +63,8 @@ function predictionStats(tour) {
     stat(`~${clock(forecast?.etaAt?.[tour.stops[0]?.id])}`, 'Arrivée prévue'),
     stat(`~${clock(forecast?.endAt)}`, 'Fin prévue'),
     el('div', { className: `stat${diffS === 0 ? '' : late ? ' stat--danger' : ' stat--success'}` }, [
-      el('span', { className: 'stat__value', text: diffLabel }),
-      el('span', { className: 'stat__label', text: 'Écart' }),
+      el('span', { className: 'stat-value', text: diffLabel }),
+      el('span', { className: 'stat-label', text: 'Écart' }),
     ]),
   ]);
 }
@@ -83,53 +97,97 @@ function details(stop, active, state) {
   return parts.join(' · ');
 }
 
-function actionButton(label, className, handler, disabled, help, ready, glyph = null) {
+/**
+ * Bouton d'action de tournée : icône au-dessus du libellé, état désactivé visible.
+ * Un bouton désactivé garde sa cible et refuse le clic sans action.
+ */
+function actionButton({ label, variant, glyph, disabled, disabledHint, onActivate }) {
   const node = el('button', {
     type: 'button',
-    className: `btn ${className}${ready ? ' is-ready' : ''}`,
+    className: `live-action btn btn--${variant}${disabled ? ' is-disabled' : ''}`,
     attrs: {
       'aria-disabled': disabled ? 'true' : 'false',
-      title: disabled ? help : '',
+      'aria-label': label,
+      title: disabled ? disabledHint : label,
     },
-  }, glyph ? [icon(glyph, 20), el('span', { text: label })] : [document.createTextNode(label)]);
+  }, [
+    el('span', { className: 'live-action__icon' }, [icon(glyph, 22)]),
+    el('span', { className: 'live-action__label', text: label }),
+  ]);
   if (disabled) {
-    node.addEventListener('click', (event) => {
-      event.preventDefault();
-      node.classList.remove('is-ready');
-      void node.offsetWidth;
-      node.classList.add('is-ready');
-    });
+    node.addEventListener('click', (event) => event.preventDefault());
   } else {
-    node.addEventListener('click', handler);
+    node.addEventListener('click', onActivate);
   }
   return node;
 }
 
-function activeActions(stop, tour) {
+/**
+ * Les quatre boutons sur une seule ligne (DESIGN §5.3).
+ * « Échec » est possible dès « En route » (absence constatée sans se garer).
+ */
+function actionsRow(stop) {
   const arrived = stop.status === 'arrived';
-  const help = 'Disponible après Arrivé';
-  const row = el('div', { className: 'live-stop__actions live-stop__actions--grid' }, [
-    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id), arrived, 'Disponible avant Arrivé', false, 'route'),
-    arrived
-      ? el('button', { type: 'button', className: 'btn btn--secondary', text: `Arrivé à ${clock(stop.arrivedAt)}`, attrs: { 'aria-disabled': 'true' } })
-      : actionButton('Arrivé', 'btn--secondary', () => void markArrived(stop.id), false, '', false, 'clock'),
+  const settled = ['done', 'failed', 'skipped'].includes(stop.status);
+  return el('div', { className: 'live-actions' }, [
+    actionButton({
+      label: 'Y aller', variant: 'primary', glyph: 'route',
+      disabled: settled, disabledHint: 'Arrêt déjà traité',
+      onActivate: () => void launchNavigation(stop.id),
+    }),
+    actionButton({
+      label: 'Arrivé', variant: 'secondary', glyph: 'clock',
+      disabled: arrived || settled, disabledHint: arrived ? 'Déjà enregistrée' : 'Disponible avant Arrivé',
+      onActivate: () => void markArrived(stop.id),
+    }),
+    actionButton({
+      label: 'Terminé', variant: 'success', glyph: 'check',
+      disabled: !arrived, disabledHint: 'Disponible après Arrivé',
+      onActivate: () => markDone(stop.id),
+    }),
+    actionButton({
+      label: 'Échec', variant: 'danger', glyph: 'close',
+      disabled: !arrived && stop.status !== 'en_route', disabledHint: 'Disponible après Arrivé',
+      onActivate: () => void markFailed(stop.id),
+    }),
   ]);
-  row.append(
-    actionButton('Terminé', 'btn--success', () => markDone(stop.id), !arrived, help, arrived, 'check'),
-    actionButton('Échec / Absent', 'btn--danger', () => void markFailed(stop.id), !arrived, help, arrived, 'close'),
-  );
-  if (!arrived) {
-    row.append(el('button', {
-      type: 'button',
-      className: 'live-stop__change-app',
-      text: 'Changer d’application',
-      on: { click: () => void openNavigationChooser(stop.id) },
-    }));
-  }
-  return row;
 }
 
-function stopRow(kind, stop, active, tour) {
+/** Durée et distance du tronçon vers le prochain arrêt, depuis le plan. */
+function legStats(tour, stopId) {
+  const order = tour.plan?.order ?? [];
+  const legs = tour.plan?.legs ?? [];
+  const index = order.indexOf(stopId);
+  const leg = legs[index];
+  if (!leg) return null;
+  return {
+    durationS: Number(leg.duration_s ?? leg.durationS),
+    distanceM: Number(leg.distance_m ?? leg.distanceM),
+  };
+}
+
+/** Bloc « Prochain arrêt » en haut du panneau (DESIGN §5.3). */
+function nextStopBlock(stop, tour, position) {
+  const stats = legStats(tour, stop.id) ?? {};
+  const enRoute = stop.status === 'en_route';
+  const detail = enRoute && stop.navLaunchedAt
+    ? `En route depuis ${clock(stop.navLaunchedAt)}`
+    : stop.etaAt
+      ? `Arrivée estimée ~${clock(stop.etaAt)}`
+      : 'En attente';
+
+  return el('div', { className: 'live-next' }, [
+    el('span', { className: 'eyebrow live-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
+    el('h2', { className: 'live-next__address', text: stop.label }),
+    el('p', { className: 'live-next__detail', text: detail }),
+    el('div', { className: 'live-next__stats' }, [
+      stat(formatDuration(stats.durationS), 'Temps'),
+      stat(formatDistance(stats.distanceM), 'Distance'),
+    ]),
+  ]);
+}
+
+function stopRow(kind, stop, active) {
   const state = kind === 'depot' ? 'depot' : stopState(stop);
   const className = [
     'live-stop',
@@ -150,7 +208,6 @@ function stopRow(kind, stop, active, tour) {
         text: `${kind === 'depot' ? '' : `${stop.order}. `}${stop.label}`,
       }),
       el('span', { className: 'live-stop__detail', text: details(stop, active, state) }),
-      active ? activeActions(stop, tour) : null,
     ]),
   ]);
 }
@@ -178,6 +235,8 @@ export function renderLive(root, state) {
 
   const tour = recomputeTotals(state.liveTour);
   const current = nextStop(tour);
+  const position = current ? tour.stops.findIndex((stop) => stop.id === current.id) + 1 : 0;
+
   const header = el('div', { className: 'sheet-drag-header' }, [
     sheetHandle(),
     el('div', { className: 'tour-sheet__head' }, [
@@ -186,26 +245,26 @@ export function renderLive(root, state) {
     ]),
   ]);
 
-  const content = el('div', { className: 'sheet-scroll' }, [
-    predictionStats(tour),
-    el('div', { className: 'stats' }, [
-      stat(formatDuration(tour.totals.realS), 'Écoulé'),
-      stat(`${tour.totals.delivered}/${tour.stops.length}`, 'Livrées'),
-      stat(formatDistance(tour.totals.plannedDistanceM), 'Prévu'),
-    ]),
-  ]);
+  const content = el('div', { className: 'sheet-scroll' });
+  if (current) {
+    content.append(nextStopBlock(current, tour, position));
+    content.append(predictionStats(tour));
+    content.append(actionsRow(current));
+  } else {
+    content.append(predictionStats(tour));
+  }
 
   content.append(el('div', { className: 'live-traffic-row' }, [
     el('button', {
       type: 'button',
       className: 'btn btn--quiet',
-      text: 'Navigation · Changer',
+      text: `${providerLabel()} · Changer`,
       on: { click: openNavigationSettings },
     }),
     el('button', {
       type: 'button',
       className: `btn btn--quiet${tour.plan?.traffic?.used ? ' traffic-pill--live' : ''}`,
-      text: '↻ Recalculer avec le trafic',
+      text: '↻ +Recalculer avec le trafic',
       on: { click: () => void recalculateTraffic() },
     }),
   ]));
@@ -221,57 +280,38 @@ export function renderLive(root, state) {
 
   const rows = [];
   if (tour.depot) {
-    rows.push(stopRow('depot', { label: `${tour.depot.label} · départ`, status: 'done' }, false, tour));
+    rows.push(stopRow('depot', { label: `${tour.depot.label} · départ`, status: 'done' }, false));
   }
   tour.stops.forEach((stop) => {
-    rows.push(stopRow('stop', stop, stop.id === current?.id, tour));
+    rows.push(stopRow('stop', stop, stop.id === current?.id));
   });
   if (tour.depot) {
     rows.push(stopRow('depot', {
       label: `${tour.depot.label} · retour`,
       status: tour.status === 'completed' ? 'done' : 'pending',
-    }, false, tour));
+    }, false));
   }
 
-  content.append(el('div', { className: 'live-sheet__stops' }, [
-    el('h3', { className: 'add-section__title', text: 'Parcours complet' }),
+  const delivered = tour.stops.filter((stop) => stop.status === 'done').length;
+  const listBlock = el('div', { className: 'live-sheet__stops live-sheet__list' }, [
+    el('h3', { className: 'add-section__title', text: `Tous les arrêts · ${delivered}/${tour.stops.length}` }),
+    el('p', { className: 'field-hint', text: '« ~ » estimé avec trafic' }),
     el('ol', { className: 'steps live-steps live-timeline' }, rows),
-  ]));
-
-  const footerButtons = [
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet',
-      text: 'Navigation',
-      on: { click: openNavigationSettings },
-    }),
-  ];
+  ]);
   if (tour.status === 'in_progress') {
-    footerButtons.push(el('button', {
+    listBlock.append(el('button', {
       type: 'button',
-      className: 'btn btn--danger',
+      className: 'btn btn--danger btn--block live-finish',
       text: 'Fin de tournée',
       on: { click: () => void finishLiveTour() },
     }));
-    footerButtons.push(el('button', {
-      type: 'button',
-      className: 'btn btn--quiet btn--danger-text',
-      text: 'Abandonner',
-      on: { click: () => void discardLiveTour() },
-    }));
-  } else {
-    footerButtons.push(el('button', {
-      type: 'button',
-      className: 'btn btn--primary',
-      text: 'Retour à l’accueil',
-      on: { click: leaveLiveScreen },
-    }));
   }
+  content.append(listBlock);
 
   const sheet = el('section', {
     className: 'sheet live-sheet',
     attrs: { 'aria-label': 'Tournée en cours' },
-  }, [header, content, el('div', { className: 'sheet-footer live-sheet__footer' }, footerButtons)]);
+  }, [header, content]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);

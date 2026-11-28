@@ -345,7 +345,7 @@ $router->register('scan_address', static function (Request $request): void {
 });
 
 // Optimisation côté serveur : matrice OSRM + tournée ordonnée par le solveur.
-$router->register('optimize', static function (Request $request): void {
+$router->register('optimize', static function (Request $request) use ($buildRouting): void {
     $payload = $request->json();
 
     try {
@@ -458,7 +458,7 @@ $router->register('optimize', static function (Request $request): void {
 });
 
 // Prévision étape par étape : seules des coordonnées, des heures et des durées sont transmises.
-$router->register('predict', static function (Request $request): void {
+$router->register('predict', static function (Request $request) use ($buildRouting): void {
     $payload = $request->json();
 
     try {
@@ -507,7 +507,7 @@ $router->register('predict', static function (Request $request): void {
 });
 
 // Itinéraire simple pour le retour domicile : coordonnées seules, jamais de libellé.
-$router->register('route', static function (Request $request): void {
+$router->register('route', static function (Request $request) use ($buildRouting): void {
     $payload = $request->json();
 
     try {

@@ -186,6 +186,10 @@ function releaseDrag(entry, node, event, cancelled) {
 function bindDrag(entry, node, fromHeader) {
   node.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    // Ne jamais démarrer un geste de panneau depuis un contrôle : il doit rester cliquable.
+    if (event.target.closest?.('button:not(.sheet-handle), input, textarea, select, a, [contenteditable="true"]')) {
+      return;
+    }
     if (entry.drag) return; // Ignorer le second doigt plutôt que d'écraser le geste en cours.
     entry.suppressClick = false;
     // Le ressort de l'aimantation précédente ne doit pas ralentir le seuil du nouveau geste.
@@ -293,6 +297,8 @@ export function initSheet(sheet, { header, scroller } = {}) {
   entry.header.addEventListener('click', (event) => {
     // La poignée a son propre basculement : ne pas le annuler en rebondissant ici.
     if (event.target.closest('.sheet-handle')) return;
+    // Un contrôle de l'en-tête (bouton fermer, etc.) ne doit pas agrandir le panneau.
+    if (event.target.closest('button, input, textarea, select, a, [contenteditable="true"]')) return;
     if (!entry.suppressClick && entry.position === 'reduced') {
       applyPosition(entry, 'full', true);
     }

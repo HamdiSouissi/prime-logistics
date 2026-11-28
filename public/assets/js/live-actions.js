@@ -5,7 +5,7 @@ import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
-  applyStopAction, completeTour, createTour, distanceM, nextStop, restoreTour, startTour,
+  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour,
 } from './live-tour.js';
 import { saveTour } from './history-store.js';
 import { canUsePosition, requestCurrentPosition } from './geo.js';
@@ -74,11 +74,20 @@ export async function startLiveTour() {
     .map((id) => state.stops.find((stop) => stop.id === id))
     .filter(Boolean);
   const position = await capturePosition();
-  const liveTour = startTour(createTour({
+  const started = startTour(createTour({
     depot: state.depot,
     plan: state.tour,
     stops,
   }), position);
+
+  // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
+  // référence figée (endAtPredicted) pour l'écart affiché pendant la tournée.
+  const factors = await predictionInputs(state.settings ?? {}, started.stops);
+  const liveTour = freezePrediction(
+    started,
+    started.startedAt ? new Date(started.startedAt) : new Date(),
+    factors
+  );
 
   setState({
     liveTour,

@@ -100,6 +100,7 @@ function stopIcon(number, active, delay = 0, state = 'pending') {
   const node = el('div', { className });
   if (state === 'done') node.append(icon('check', 13));
   else if (state === 'failed') node.append(icon('close', 13));
+  else if (state === 'skipped') node.append(el('span', { className: 'marker-stop__skip' }));
   else node.textContent = String(number);
   node.style.animationDelay = `${delay}ms`;
   return L.divIcon({
@@ -111,7 +112,8 @@ function stopIcon(number, active, delay = 0, state = 'pending') {
 }
 
 function stopVisualState(stop, upcoming = false) {
-  if (stop?.status === 'done' || stop?.status === 'skipped') return 'done';
+  if (stop?.status === 'done') return 'done';
+  if (stop?.status === 'skipped') return 'skipped';
   if (stop?.status === 'failed') return 'failed';
   if (stop?.needsCheck || stop?.status === 'to_verify'
     || (Array.isArray(stop?.candidates) && stop.candidates.length > 1)) return 'verify';
@@ -290,14 +292,23 @@ export function renderMap(state) {
     lastBounds = L.latLngBounds([depotPoint]);
   }
 
+  const liveSource = state.screen === 'live'
+    ? state.liveTour
+    : state.screen === 'summary'
+      ? state.summaryTour
+      : state.screen === 'history'
+        ? state.historyDetail
+        : null;
   const activePlan = historyTour?.plan
-    ?? (state.screen === 'live' ? state.liveTour?.plan
-      : state.screen === 'summary' ? state.summaryTour?.plan
-        : state.tour);
-  const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen) && activePlan?.order?.length;
+    ?? liveSource?.plan
+    ?? state.tour;
+  const planStops = Array.isArray(liveSource?.stops) ? liveSource.stops : [];
+  const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen)
+    && Boolean(activePlan?.order?.length || activePlan?.legs?.length || activePlan?.geometry);
   const orderedStops = showPlan
     ? activePlan.order
-      .map((id) => state.stops.find((stop) => stop.id === id)
+      .map((id) => planStops.find((stop) => stop.id === id)
+        ?? state.stops.find((stop) => stop.id === id)
         ?? archiveTour?.stops.find((stop) => stop.id === id))
       .filter(Boolean)
       .map((stop) => (Number.isFinite(stop.lng) ? stop : { ...stop, lng: stop.lon }))
@@ -345,7 +356,13 @@ export function renderMap(state) {
   }
 
   if (showPlan && activePlan) {
-    drawSegments(activePlan, orderedStops, tourForSegments, depot);
+    if (!activePlan.legs?.length && activePlan.geometry?.coordinates?.length) {
+      // Repli : un plan sans jambes détaillées trace la géométrie globale en noir.
+      drawSegments({ legs: [{ from: 'depot', to: 'depot', geometry: { coordinates: activePlan.geometry.coordinates } }] },
+        orderedStops, tourForSegments, depot);
+    } else {
+      drawSegments(activePlan, orderedStops, tourForSegments, depot);
+    }
     if (activePlan.geometry?.coordinates?.length) {
       const points = activePlan.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const routeBounds = L.latLngBounds(points);

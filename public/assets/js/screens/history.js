@@ -7,6 +7,7 @@ import {
   closeHistoryDetail, goToCurrentMonth, openExportSheet, openHistoryDetail,
   openImportSheet, refreshHistory, removeHistoryTour, selectHistoryDay, shiftHistoryMonth,
 } from '../history-actions.js';
+import { SCREENS, setState } from '../state.js';
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 
@@ -172,12 +173,19 @@ export function renderHistory(root, state) {
   clear(root);
 
   const isDetail = Boolean(state.historyDetail);
+  const closeLabel = isDetail ? 'Retour au calendrier' : 'Fermer l’historique';
   const header = el('div', { className: 'sheet-drag-header' }, [
     sheetHandle(),
     el('div', { className: 'tour-sheet__head' }, [
       el('h2', { text: isDetail ? 'Détail de la tournée' : 'Historique' }),
       el('span', { className: 'badge', text: `${state.historyTours.length} tournée${state.historyTours.length > 1 ? 's' : ''}` }),
     ]),
+    el('button', {
+      type: 'button',
+      className: 'icon-button sheet-close',
+      attrs: { 'aria-label': closeLabel },
+      on: { click: isDetail ? closeHistoryDetail : () => setState({ screen: SCREENS.HOME }) },
+    }, [icon('close', 20)]),
   ]);
 
   let content;
@@ -199,11 +207,12 @@ export function renderHistory(root, state) {
     content = el('div', { className: 'sheet-scroll' }, [
       el('p', { className: 'home-sheet__intro', text: 'Chargement de l’historique…' }),
     ]);
-  } else if (state.historyTours.length === 0) {
-    content = el('div', { className: 'sheet-scroll' }, [
-      el('div', { className: 'home-empty' }, [
-        el('span', { className: 'home-empty__mark' }, [icon('clock', 28)]),
-        el('h2', { text: 'Aucune tournée archivée' }),
+  } else {
+    // DESIGN §5.8 : le calendrier reste toujours visible ; l'état vide se place dessous.
+    content = calendar(state);
+    if (state.historyTours.length === 0) {
+      content.append(el('div', { className: 'home-empty home-empty--inline' }, [
+        el('h2', { text: 'Aucune tournée ce mois-ci' }),
         el('p', {
           text: 'Les tournées terminées apparaîtront ici. Vous pouvez aussi importer un fichier JSON pour retrouver un historique existant.',
         }),
@@ -213,10 +222,8 @@ export function renderHistory(root, state) {
           text: 'Importer un historique',
           on: { click: openImportSheet },
         }),
-      ]),
-    ]);
-  } else {
-    content = calendar(state);
+      ]));
+    }
   }
 
   const footer = el('div', { className: 'sheet-footer history-footer' }, [
