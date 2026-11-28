@@ -634,3 +634,21 @@ La coquille ayant été modifiée au point 8 (`public/index.php`), la version du
 | Cohérence des documents | recherche `prime-v14` hors journal historique | aucune occurrence dans `README.md`, `tests/`, `public/`, `docs/ETAT_PROJET.md` |
 
 **Bugs ouverts :** 0.
+
+## Recette n°3 — compte rendu final des points 1 à 9 (2026-11-28)
+
+Tous les points demandés sont traités sur la branche `recette-v0`. Le tableau récapitule l'état, le commit ou tag, et la preuve associée.
+
+| Point | État | Commit / tag | Preuve |
+|---|---|---|---|
+| 1. Push GitHub de tous les commits et tags | Fait | tag `v1.0.0-rc1` sur `02a6b06` ; pushes `--all` et `--tags` | `git log origin/recette-v0 -1`, listing des tags distaux (`v0.1.1`, `v1.0.0-rc1`), `git status` propre |
+| 2. Pourquoi le 50 % n'était pas appliqué + captures 360/393/430 en 60 % et 20 % + clavier | Fait | `bb1301d` (correctif), `98666ba` (preuves) | 33 JPEG dans `docs/preuves/recette3-point2/`, tableau et explication dans la section point 2 ci-dessus |
+| 3. Liste complète et statuts de la tournée | Fait | `09666d9` | `docs/JOURNAL.md` point 3, assertions `tests/PwaTest.php` |
+| 4. Enchaînement des boutons terrain | Fait | `6d0adda` | `docs/JOURNAL.md` point 4, assertions `tests/PwaTest.php` |
+| 5. Feuille de choix de navigation | Fait | `eb59b7a` | `docs/JOURNAL.md` point 5, assertions `tests/PwaTest.php` |
+| 6. Couleurs de la carte selon la progression | Fait | `5abf8c9` | `docs/JOURNAL.md` point 6, assertions `tests/PwaTest.php` |
+| 7. Parcours terrain complet | Fait et validé par le client | `7ca9aca` | 14 JPEG et `trace.json` dans `docs/preuves/recette3-point7/`, `docs/TESTS.md` point 7 |
+| 8. Lighthouse Mobile Performance | Fait, avec limite assumée (87 < 90) | `d2d18a6` | `docs/preuves/recette3-point8/lighthouse-mobile.md`, section point 8 ci-dessus |
+| 9. Service worker `prime-v15` et synchronisation README/tests | Fait | `e101364` | `public/sw.js`, `README.md`, `tests/PwaTest.php`, section point 9 ci-dessus |
+
+**Non faits, expressément réservés au client :** validation physique sur iPhone et Android Chrome, fusion de `recette-v0` dans `master`, création du tag `v1.0.0`. Le tag `v1.0.0` n'existe pas à ce stade ; seul `v1.0.0-rc1` est poussé.

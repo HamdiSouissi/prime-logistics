@@ -491,3 +491,13 @@
 **Tests :** 78 assertions PHP vertes, `node --check public/sw.js` OK, `git diff --check` sans erreur de contenu.
 
 **Reste à faire :** validation physique par le client avant fusion de `recette-v0` dans `master` et création du tag `v1.0.0`.
+
+## Recette n°3 — compte rendu final (2026-11-28, branche `recette-v0`)
+
+**Objectif :** livrer les neuf points de la recette, pousser les commits et tags, puis s'arrêter avant toute fusion ou tag définitif.
+
+**Réalisé :** points 1 à 9 terminés. Le tableau détaillé (état, commit ou tag, preuve) est archivé dans `docs/TESTS.md`, section « Recette n°3 — compte rendu final des points 1 à 9 ». Les preuves matérielles sont rangées dans `docs/preuves/recette3-point2/` (33 captures), `docs/preuves/recette3-point7/` (14 captures et trace) et `docs/preuves/recette3-point8/` (relevé Lighthouse). Les commits locaux sont poussés sur `origin` après ce compte rendu.
+
+**Tests :** 78 assertions PHP vertes, `node --check public/sw.js` OK, `git diff --check` sans erreur de contenu.
+
+**Reste à faire :** uniquement au client — validation physique sur iPhone et Android Chrome, puis fusion de `recette-v0` dans `master` et création du tag `v1.0.0`. Aucune action supplémentaire côté développement.
