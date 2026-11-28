@@ -274,7 +274,7 @@ async function run() {
     progress('Toucher et CPU x4 configurés');
 
     // Le cache v4 est injecté avant la toute première installation du SW :
-    // l'activate de prime-v19 doit donc le supprimer, comme sur un téléphone qui met à jour.
+    // l'activate de prime-v20 doit donc le supprimer, comme sur un téléphone qui met à jour.
     await send('Emulation.setDeviceMetricsOverride', {
       width: 393, height: HEIGHT, deviceScaleFactor: 2, mobile: true,
     });
@@ -369,7 +369,7 @@ async function run() {
     }
     const update = await evaluate(send, `(async () => {
       const names = await caches.keys();
-      const response = await fetch('/assets/css/screens.css?v=v19');
+      const response = await fetch('/assets/css/screens.css?v=v20');
       const css = await response.text();
       return { names, hasPixelRule: css.includes('var(--sheet-height'), staleRule: css.includes('max-height: 132px') };
     })()`);

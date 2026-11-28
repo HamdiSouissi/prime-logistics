@@ -1532,6 +1532,61 @@ body.has-island .app-header {
   font-variant-numeric: tabular-nums;
 }
 
+.autocomplete__option--known {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  transition: transform 180ms ease, background-color 180ms ease;
+}
+
+.autocomplete__option--known.is-swiping {
+  transition: none;
+  transform: translateX(var(--swipe-x, 0));
+}
+
+.autocomplete__option--known[data-swipe="delete"] {
+  background: var(--color-stop-soft);
+}
+
+.autocomplete__option--known[data-swipe="pin"] {
+  background: var(--color-accent-soft);
+}
+
+.autocomplete__menu {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-secondary);
+  font-size: var(--text-title);
+  transform: translateY(-50%);
+}
+
+.autocomplete__actions {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.autocomplete__action {
+  min-height: var(--touch-min);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-caption);
+}
+
+.autocomplete__action--delete {
+  border-color: var(--color-stop);
+  color: var(--color-stop);
+}
+
 .field-row {
   display: flex;
   align-items: center;

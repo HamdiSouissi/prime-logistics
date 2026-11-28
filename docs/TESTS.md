@@ -858,3 +858,29 @@ Chaque libellé est limité à deux lignes puis ellipse (`-webkit-line-clamp: 2`
 **Total : 214 assertions PHP, 33 tests Node, 121 assertions navigateur (CDP + WebKit), 0 échec.** Le parcours dépôt + adresses → planifier → tournée reste couvert par les suites antérieures. Les captures des phases précédentes régénérées pendant les tests ont été remises à leur version commitée ; seules les preuves `docs/preuves/phase9/` sont nouvelles.
 
 **Points laissés à la validation client sur iPhone :** recherche « orly terminal 3 », « cdg terminal 1 », « CDG » et une adresse à Parme ; carnet retrouvé en mode avion ; scan d'une étiquette réelle et correction manuelle ; appui long sur la carte et collage d'un lien Google Maps. Aucune fusion ni nouveau tag.
+
+## Correctifs recherche Phase 9 — acceptation (2026-11-28)
+
+| Suite | Résultat | Preuve |
+|---|---|---|
+| `php tests/SearchScanTest.php` | 29 assertions, 0 échec | Scénarios en fixtures : Orly T3/T1, CDG/T2E, Parme, non-régression Paris, dépôt Lyon, deux variantes envoyées par lot, cache par zone, repli Photon, dernier recours Nominatim, pas de Nominatim sur frappe partielle, abréviations, déduplication |
+| `php tests/{PwaTest,AddressRecognition,AiService,Autocomplete,TspSolver}Test.php` | 191 assertions, 0 échec | Service worker `prime-v20` / `v20`, modules précachés, aucune régression géocodage, IA, autocomplétion et TSP |
+| `node --test --test-concurrency=1` | 38 tests, 0 échec | Suites unitaires et sondes WebKit/CDP ; l'exécution parallèle par défaut épuise les ressources WebKit sur cette machine, d'où le lancement séquentiel |
+| `node --test tests/known-place-swipe.test.mjs` | 15 assertions, 0 échec | Glisser gauche rouge + suppression, annulation 5 s dans la capsule, glisser droite épingler/désépingler, menu `⋯`, appui long 500 ms, clic simple sans action, aucune erreur JS ; `docs/preuves/phase9/swipe-resultats.json` |
+| `php scripts/verify-search-live.php` | 8 cas, 0 échec | API locale réelle, carnet vide, dépôt Paris sauf Lyon ; tableau ci-dessous |
+| `php -l`, `node --check`, `git diff --check` | verts | Aucune erreur de syntaxe ni espace en fin de ligne |
+
+### Cas d'acceptation relevés en direct
+
+| Requête | Dépôt | 1er résultat | Source | Attendu | Position |
+|---|---|---|---|---|---|
+| `orly terminal 3` | Paris | Orly 3 · Aéroport Paris-Orly, 94390 Paray-Vieille-Poste | `landmark` | Orly | 1 |
+| `orly t3` | Paris | Orly 3 · Aéroport Paris-Orly, 94390 Paray-Vieille-Poste | `landmark` | Orly | 1 |
+| `cdg terminal 1` | Paris | Terminal 1 · Aéroport Paris-Charles de Gaulle, 77990 Mauregard | `landmark` | Terminal 1 | 1 |
+| `CDG` | Paris | Aéroport Paris-Charles de Gaulle · Roissy-en-France, 95700 | `landmark` | Aéroport Paris-Charles de Gaulle | 1 |
+| `cdg t2e` | Paris | Terminal 2E · Aéroport Paris-Charles de Gaulle, 77990 Le Mesnil-Amelot | `landmark` | Terminal 2E | 1 |
+| `12 via garibaldi parma` | Paris | Via Giuseppe Garibaldi · 43121 Parma Centro | `nominatim` | Parme / Parma | 1 |
+| `12 rue de la Paix Paris` | Paris | 12 Rue de la Paix 75002 Paris · 75002 Paris | `ign` | 12 Rue de la Paix 75002 Paris | 1 |
+| `rue de la république` | Lyon | Rue de la République 69001 Lyon · 69001 Lyon | `ign` | Lyon | 1 |
+
+**Total : 220 assertions PHP, 38 tests Node, 0 échec.** Photon n'a pas répondu depuis l'environnement de recette pendant toute la session ; le cas italien passe par le dernier recours Nominatim, explicitement borné aux adresses avec numéro et ville italienne, avec throttle global 1 req/s et sans journalisation de donnée personnelle. Les abréviations et alias de villes sont vérifiés autant en fixtures qu'en direct. Aucune Phase 10 n'a été commencée ; la validation physique sur iPhone et la mise en ligne restent au client.

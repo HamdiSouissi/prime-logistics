@@ -22,7 +22,7 @@ const orly = makePlace({
 });
 
 test('normalisation sans accents ni casse avec abréviations', () => {
-  assert.equal(normalizeSearchKey('CDG Terminal 1'), 'charles de gaulle terminal 1');
+  assert.equal(normalizeSearchKey('CDG Terminal 1'), 'aeroport paris charles de gaulle terminal 1');
   assert.equal(normalizeSearchKey('Orly T3'), 'orly terminal 3');
 });
 
@@ -30,7 +30,7 @@ test('recherche locale dès 2 caractères, mots dans n’importe quel ordre', ()
   const other = makePlace({ label: 'Charles de Gaulle Terminal 1', lat: 49.0, lng: 2.5 });
   assert.equal(matchPlaces([orly, other], 'orl')[0].id, orly.id);
   assert.equal(matchPlaces([orly, other], 'terminal 3 orly')[0].id, orly.id);
-  assert.equal(matchPlaces([orly], 'cdg').length, 0);
+  assert.equal(matchPlaces([orly, other], 'cdg')[0].id, other.id);
 });
 
 test('favori prioritaire puis fréquence et récence', () => {

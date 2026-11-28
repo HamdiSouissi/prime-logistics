@@ -20,13 +20,23 @@ final class FakeSearchTransport implements HttpMultiClientInterface
     /** @var list<array<string, array{url: string, headers: list<string>, timeout: int}>> */
     public array $batches = [];
 
-    public function __construct(private readonly array $responses)
+    /** @param array<string, array{status:int, body:string}>|callable $responses */
+    public function __construct(private readonly mixed $responses)
     {
     }
 
     public function getMany(array $requests): array
     {
         $this->batches[] = $requests;
+        if (is_callable($this->responses)) {
+            $responses = [];
+            foreach ($requests as $key => $request) {
+                parse_str((string) parse_url($request['url'], PHP_URL_QUERY), $parameters);
+                $responses[$key] = ($this->responses)($key, (string) ($parameters['q'] ?? ''));
+            }
+
+            return $responses;
+        }
 
         return $this->responses;
     }
@@ -82,72 +92,159 @@ $temporary = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'prime-search-' . bin2he
 $config = [
     'ign' => ['base_url' => 'https://ign.test/geocodage/search', 'index' => 'address,poi', 'api_key' => ''],
     'photon' => ['base_url' => 'https://photon.test'],
+    'nominatim' => [
+        'base_url' => 'https://nominatim.test',
+        'user_agent' => 'PrimeLogisticsTest/1.0',
+        'countrycodes' => 'it',
+        'language' => 'fr',
+    ],
     'search' => ['user_agent' => 'PrimeLogisticsTest/1.0', 'limit' => 5, 'global_min_interval_s' => 0.0],
 ];
 
-$feature = static function (float $lat, float $lng, string $label, string $source): array {
-    return [
-        'type' => 'Feature',
-        'geometry' => ['coordinates' => [$lng, $lat]],
-        'properties' => $source === 'ign'
-            ? ['label' => $label, 'postcode' => '75002', 'city' => 'Paris', 'type' => 'housenumber']
-            : ['housenumber' => '12', 'street' => $label, 'postcode' => '43000', 'city' => 'Parme', 'type' => 'house'],
+$fixtures = json_decode((string) file_get_contents(__DIR__ . '/fixtures/search-responses.json'), true, 512, JSON_THROW_ON_ERROR);
+$fixtureKey = static function (string $query) use ($fixtures): string {
+    $aliases = [
+        'orly 3' => 'orly terminal 3',
+        'aeroport paris charles de gaulle terminal 1' => 'cdg terminal 1',
+        'aeroport paris charles de gaulle' => 'cdg',
+        'aeroport paris charles de gaulle terminal 2e' => 'cdg t2e',
+        '12 via garibaldi parme' => '12 via garibaldi parma',
+        'rue de la republique' => 'rue de la republique lyon',
     ];
+    $normalized = Abbreviations::normalize($query);
+    $key = $aliases[$normalized] ?? $normalized;
+    if (isset($fixtures[$key])) {
+        return $key;
+    }
+    foreach (array_keys($fixtures) as $name) {
+        if (Abbreviations::normalize($name) === $normalized) {
+            return $name;
+        }
+    }
+
+    return '';
+};
+$responder = static function (string $provider, string $query) use ($fixtures, $fixtureKey): array {
+    $key = $fixtureKey($query);
+
+    if ($key === '') {
+        return ['status' => 503, 'body' => ''];
+    }
+    $fixture = $fixtures[$key][$provider];
+    $fixture['body'] = json_encode($fixture['body'], JSON_THROW_ON_ERROR);
+
+    return $fixture;
 };
 
-$ignBody = json_encode(['features' => [
-    $feature(48.867, 2.340, '12 Rue de la Paix Paris', 'ign'),
-    $feature(48.868, 2.341, 'Orly Terminal 3', 'ign'),
-]]);
-$photonBody = json_encode(['features' => [
-    $feature(48.86701, 2.34001, '12 Rue de la Paix Paris', 'photon'),
-    $feature(44.801, 10.329, 'Parme', 'photon'),
-]]);
-
-$transport = new FakeSearchTransport([
-    'ign' => ['status' => 200, 'body' => $ignBody],
-    'photon' => ['status' => 200, 'body' => $photonBody],
-]);
+$paris = ['lat' => 48.8566, 'lng' => 2.3522];
+$transport = new FakeSearchTransport($responder);
 $service = new AddressSearchService(
     $transport,
     new FileCache($temporary . '/cache'),
     new GlobalThrottle($temporary . '/throttle'),
     $config
 );
-$result = $service->search('orly terminal 3', ['lat' => 48.86, 'lng' => 2.35]);
 
-$check('IGN et Photon appelés dans le même lot', count($transport->batches) === 1 && count($transport->batches[0]) === 2);
-$check('IGN en premier', str_contains($transport->batches[0]['ign']['url'], 'ign.test') && str_contains($transport->batches[0]['ign']['url'], 'index=address%2Cpoi'));
-$check('Photon avec biais dépôt', str_contains($transport->batches[0]['photon']['url'], 'lat=48.86') && str_contains($transport->batches[0]['photon']['url'], 'lon=2.35'));
-$check('User-Agent identifié sur les deux appels', ($transport->batches[0]['ign']['headers'][0] ?? '') === 'User-Agent: PrimeLogisticsTest/1.0');
-$check('IGN prioritaire en France', $result['results'][0]['source'] === 'ign' && $result['results'][0]['label'] === '12 Rue de la Paix Paris');
-$check('doublon à moins de 50 m supprimé', count(array_filter($result['results'], static fn ($row) => $row['source'] === 'photon' && str_contains($row['secondary'], 'Parme'))) === 1);
-$check('Photon conservé hors France', in_array('photon', array_column($result['results'], 'source'), true));
-$check('pas de résultat en cache au premier appel', $result['cached'] === false);
+$cases = [
+    ['orly terminal 3', 'Orly 3', 'landmark', 'Orly', 1],
+    ['orly t3', 'Orly 3', 'landmark', 'Orly', 1],
+    ['cdg terminal 1', 'Terminal 1', 'landmark', 'Charles de Gaulle', 3],
+    ['CDG', 'Aéroport Paris-Charles de Gaulle', 'landmark', 'Roissy', 1],
+    ['cdg t2e', 'Terminal 2E', 'landmark', 'Le Mesnil-Amelot', 3],
+    ['12 via garibaldi parma', 'Via Giuseppe Garibaldi', 'photon', 'Parme', 1],
+    ['12 rue de la Paix Paris', '12 Rue de la Paix 75002 Paris', 'ign', '75002 Paris', 1],
+];
+foreach ($cases as [$query, $label, $source, $secondary, $maxPosition]) {
+    $data = $service->search($query, $paris);
+    $position = null;
+    foreach ($data['results'] as $index => $row) {
+        if ($row['label'] === $label && str_contains((string) $row['secondary'], $secondary)) {
+            $position = $index + 1;
+            break;
+        }
+    }
+    $check(
+        sprintf('« %s » → %s', $query, $label),
+        $position !== null && $position <= $maxPosition && $data['results'][$position - 1]['source'] === $source,
+        sprintf('position %s', $position ?? 'aucune')
+    );
+}
 
-$again = $service->search('orly terminal 3', ['lat' => 48.86, 'lng' => 2.35]);
-$check('cache servi sans second appel', $again['cached'] === true && count($transport->batches) === 1);
+$check('deux variantes envoyées par lot', count($transport->batches) >= 2 && count($transport->batches[0]) === 2);
+$firstUrls = array_merge(
+    array_column($transport->batches[0], 'url'),
+    array_column($transport->batches[1], 'url')
+);
+$check('requête d’origine et requête développée', str_contains($firstUrls[0] ?? '', 'q=orly+terminal+3') && str_contains($firstUrls[2] ?? '', 'q=orly+3'));
 
-$otherZone = $service->search('orly terminal 3', ['lat' => 49.0, 'lng' => 2.4]);
-$check('zone différente invalide le cache', $otherZone['cached'] === false && count($transport->batches) === 2);
+$lyon = ['lat' => 45.764, 'lng' => 4.835];
+$lyonService = new AddressSearchService(
+    new FakeSearchTransport($responder),
+    new FileCache($temporary . '/cache-lyon'),
+    new GlobalThrottle($temporary . '/throttle'),
+    $config
+);
+$lyonData = $lyonService->search('rue de la république', $lyon);
+$first = $lyonData['results'][0] ?? [];
+$check('dépôt Lyon : résultat lyonnais en tête', str_contains((string) ($first['secondary'] ?? ''), 'Lyon'), (string) ($first['label'] ?? ''));
 
+$second = $service->search('12 rue de la Paix Paris', $paris);
+$check('cache servi sans second appel', $second['cached'] === true);
+
+$otherZone = $service->search('12 rue de la Paix Paris', $lyon);
+$check('zone différente invalide le cache', $otherZone['cached'] === false);
+
+$fallbackBody = json_encode(['features' => [[
+    'type' => 'Feature',
+    'geometry' => ['coordinates' => [10.329, 44.807]],
+    'properties' => ['name' => 'Parme', 'city' => 'Parme', 'postcode' => '43121', 'type' => 'street'],
+]]]);
 $fallback = new AddressSearchService(
     new FakeSearchTransport([
         'ign' => ['status' => 503, 'body' => ''],
-        'photon' => ['status' => 200, 'body' => $photonBody],
+        'photon' => ['status' => 200, 'body' => $fallbackBody],
     ]),
     new FileCache($temporary . '/cache2'),
     new GlobalThrottle($temporary . '/throttle'),
     $config
 );
 $onlyPhoton = $fallback->search('parme', null);
-$check('repli Photon si IGN indisponible', count($onlyPhoton['results']) === 2 && $onlyPhoton['results'][0]['source'] === 'photon');
+$check('repli Photon si IGN indisponible', count($onlyPhoton['results']) === 1 && $onlyPhoton['results'][0]['source'] === 'photon');
 
+$nomRows = [[
+    'name' => 'Via Giuseppe Garibaldi',
+    'display_name' => '12, Via Giuseppe Garibaldi, Parma Centro, Parma, Emilia-Romagna, 43121, Italia',
+    'lat' => '44.8077437',
+    'lon' => '10.3295341',
+    'type' => 'residential',
+]];
+$nomTransport = new FakeSearchTransport(static function (string $provider) use ($nomRows): array {
+    if ($provider === 'nominatim') {
+        return ['status' => 200, 'body' => json_encode($nomRows, JSON_THROW_ON_ERROR)];
+    }
+
+    return ['status' => 200, 'body' => json_encode(['features' => []], JSON_THROW_ON_ERROR)];
+});
+$nomService = new AddressSearchService(
+    $nomTransport,
+    new FileCache($temporary . '/cache-nominatim'),
+    new GlobalThrottle($temporary . '/throttle'),
+    $config
+);
+$nomResult = $nomService->search('12 via garibaldi parma', $paris);
+$nomFirst = $nomResult['results'][0] ?? [];
+$check(
+    'dernier recours Nominatim pour une ville italienne',
+    ($nomFirst['source'] ?? '') === 'nominatim' && str_contains((string) ($nomFirst['secondary'] ?? ''), 'Parma'),
+    (string) ($nomFirst['label'] ?? '')
+);
+
+$bothTransport = new FakeSearchTransport([
+    'ign' => ['status' => 503, 'body' => ''],
+    'photon' => ['status' => 503, 'body' => ''],
+]);
 $bothDown = new AddressSearchService(
-    new FakeSearchTransport([
-        'ign' => ['status' => 503, 'body' => ''],
-        'photon' => ['status' => 503, 'body' => ''],
-    ]),
+    $bothTransport,
     new FileCache($temporary . '/cache3'),
     new GlobalThrottle($temporary . '/throttle'),
     $config
@@ -159,8 +256,10 @@ try {
     $thrown = true;
 }
 $check('erreur propre si les deux services échouent', $thrown);
+$check('pas de Nominatim sur une frappe partielle', !isset($bothTransport->batches[0]['nominatim']));
 
-$check('abréviations développées sans accents', Abbreviations::normalize('CDG Terminal 1') === 'charles de gaulle terminal 1');
+$check('abréviations développées sans accents', Abbreviations::expand('CDG T1') === 'aeroport paris charles de gaulle terminal 1');
+$check('abréviation Orly terminal', Abbreviations::expand('orly t3') === 'orly 3');
 $check('mots dans n’importe quel ordre', Abbreviations::words('terminal 3 orly') === ['terminal', '3', 'orly']);
 $check('distance de déduplication', AddressSearchService::distanceMeters(48.867, 2.340, 48.868, 2.341) < 150.0);
 

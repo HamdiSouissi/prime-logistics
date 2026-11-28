@@ -1,6 +1,7 @@
 import { el, icon, scrollWithin } from './ui/dom.js';
 import { apiRequest } from './api.js';
-import { dedupeNetwork, distanceMeters, matchPlaces, searchWords } from './storage.js';
+import { deletePlace, dedupeNetwork, distanceMeters, matchPlaces, putPlace, searchWords } from './storage.js';
+import { show } from './ui/island.js';
 
 const MIN_LENGTH = 3;
 const LOCAL_LENGTH = 2;
@@ -94,8 +95,13 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
         text: `utilisé ${suggestion.useCount || 1} fois`,
       });
     }
+    if (suggestion.source === 'landmark') {
+      return el('span', { className: 'autocomplete__badge' }, [icon('pin', 13), document.createTextNode('Repère')]);
+    }
     return el('span', { className: 'autocomplete__badge autocomplete__badge--net' }, [
-      icon('pin', 13), document.createTextNode(suggestion.source === 'ign' ? 'IGN' : 'Photon'),
+      icon('pin', 13), document.createTextNode(
+        suggestion.source === 'ign' ? 'IGN' : suggestion.source === 'nominatim' ? 'OSM' : 'Photon'
+      ),
     ]);
   }
 
@@ -123,10 +129,45 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
     onSelect(chosen);
   }
 
+  async function refreshLocal() {
+    if (typeof options.onPlacesChanged === 'function') options.onPlacesChanged();
+    await loadLocal(generation);
+  }
+
+  async function toggleKnownPin(place) {
+    await putPlace({ ...place, pinned: place.pinned !== true });
+    await refreshLocal();
+    show({
+      icon: 'check',
+      title: place.pinned === true ? 'Favori retiré' : 'Lieu épinglé',
+      detail: place.label,
+      duration: 3000,
+    });
+  }
+
+  async function removeKnown(place) {
+    await deletePlace(place.id);
+    await refreshLocal();
+    show({
+      icon: 'close',
+      title: 'Lieu supprimé',
+      detail: place.label,
+      action: {
+        label: 'Annuler',
+        onClick: async () => {
+          await putPlace(place);
+          await refreshLocal();
+        },
+      },
+      duration: 5000,
+    });
+  }
+
   function render() {
     const depot = typeof getBias === 'function' ? getBias() : null;
     const known = local.slice(0, MAX_LOCAL).map((place) => ({
       kind: 'known',
+      place,
       label: place.label,
       secondary: place.secondary,
       full_label: place.label,
@@ -175,6 +216,101 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
           text: km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1).replace('.', ',')} km`,
         }));
       }
+      let suppressClick = false;
+      const children = [copy, meta];
+      let swipe = null;
+
+      if (suggestion.kind === 'known') {
+        const place = suggestion.place;
+        const actions = el('div', { className: 'autocomplete__actions' }, [
+          el('button', {
+            type: 'button',
+            className: 'autocomplete__action autocomplete__action--pin',
+            text: place.pinned === true ? 'Désépingler' : 'Épingler',
+            on: {
+              click: (event) => {
+                event.stopPropagation();
+                void toggleKnownPin(place);
+              },
+            },
+          }),
+          el('button', {
+            type: 'button',
+            className: 'autocomplete__action autocomplete__action--delete',
+            text: 'Supprimer',
+            on: {
+              click: (event) => {
+                event.stopPropagation();
+                void removeKnown(place);
+              },
+            },
+          }),
+        ]);
+        actions.hidden = true;
+        const menuButton = el('button', {
+          type: 'button',
+          className: 'autocomplete__menu',
+          text: '⋯',
+          attrs: {
+            'aria-label': `Actions pour ${suggestion.label}`,
+            'aria-expanded': 'false',
+          },
+          on: {
+            click: (event) => {
+              event.stopPropagation();
+              actions.hidden = !actions.hidden;
+              menuButton.setAttribute('aria-expanded', String(!actions.hidden));
+              suppressClick = true;
+            },
+          },
+        });
+        children.push(menuButton, actions);
+
+        let startX = null;
+        let longPress = 0;
+        const openActions = () => {
+          actions.hidden = false;
+          menuButton.setAttribute('aria-expanded', 'true');
+          suppressClick = true;
+        };
+        const reset = () => {
+          window.clearTimeout(longPress);
+          startX = null;
+          option.classList.remove('is-swiping');
+          option.style.removeProperty('--swipe-x');
+          delete option.dataset.swipe;
+        };
+        swipe = {
+          down(event) {
+            if (event.button !== 0) return;
+            startX = event.clientX;
+            suppressClick = false;
+            option.classList.add('is-swiping');
+            longPress = window.setTimeout(openActions, 500);
+          },
+          move(event) {
+            if (startX === null) return;
+            const delta = event.clientX - startX;
+            if (Math.abs(delta) > 8) window.clearTimeout(longPress);
+            option.style.setProperty('--swipe-x', `${delta}px`);
+            option.dataset.swipe = delta <= -24 ? 'delete' : delta >= 24 ? 'pin' : '';
+          },
+          up(event) {
+            if (startX === null) return;
+            const delta = event.clientX - startX;
+            reset();
+            if (delta <= -56) {
+              suppressClick = true;
+              void removeKnown(place);
+            } else if (delta >= 56) {
+              suppressClick = true;
+              void toggleKnownPin(place);
+            }
+          },
+          cancel: reset,
+        };
+      }
+
       const option = el('li', {
         className: `autocomplete__option autocomplete__option--${suggestion.kind}`,
         attrs: {
@@ -184,10 +320,23 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
         },
         on: {
           mousedown: (event) => event.preventDefault(),
-          click: () => choose(index),
+          click: () => {
+            if (suppressClick) {
+              suppressClick = false;
+              return;
+            }
+            choose(index);
+          },
         },
-      }, [copy, meta]);
+      }, children);
       list.append(option);
+
+      if (swipe) {
+        option.addEventListener('pointerdown', swipe.down);
+        option.addEventListener('pointermove', swipe.move);
+        option.addEventListener('pointerup', swipe.up);
+        option.addEventListener('pointercancel', swipe.cancel);
+      }
     });
 
     status.textContent = message;

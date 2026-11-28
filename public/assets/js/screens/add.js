@@ -505,7 +505,10 @@ function singleTab(state) {
       });
     },
     getGeocodeBias,
-    { getPlaces: placesProvider }
+    {
+      getPlaces: placesProvider,
+      onPlacesChanged: invalidatePlaces,
+    }
   );
 
   input.addEventListener('input', (event) => {
