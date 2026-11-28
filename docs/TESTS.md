@@ -545,3 +545,29 @@ Les temps varient selon la charge réseau ; aucun seuil de latence n'était fix�
 **Non couvert :** validation physique iPhone PWA et Android Chrome ; score de performance Lighthouse non fourni par l'outil de navigateur utilisé. À confirmer par le client avec une nouvelle URL de tunnel.
 
 **Bugs ouverts :** 0 (bouton d'historique masqué par le pied ancré corrigé en recette).
+
+## Recette n°3 — point 7 : parcours terrain complet en Chrome mobile (2026-11-28)
+
+Cadre : Chrome vue mobile 386 × 678 via tunnel HTTPS, dépôt et quatre adresses injectés dans `localStorage`, position simulée avec `Emulation.setGeoLocation` complétée par un repli de test dans la page (la permission navigateur ne peut pas être acceptée par l'outil). Trace complète : `docs/preuves/recette3-point7/trace.json`. Les heures indiquées sont locales (Europe/Paris, UTC+1).
+
+| Cas testé | Type | Résultat | Horodatage / preuve |
+|---|---|---|---|
+| Démarrage avec position au dépôt | Réel | OK | 10:37:29, `startPos` 45.7574/4.8352 enregistré — `02-demarrage.jpg` |
+| Premier « Y aller » → feuille « Ouvrir l'itinéraire avec » | Réel | OK après correction | 10:37:45 échec détecté (court-circuit), 10:37:50 feuille affichée — `03-choix-navigation.jpg` |
+| Validation du choix mémorisé | Réel | OK | 10:37:50, ouverture de Google Maps sur la destination — `04-navigation-externe.jpg` |
+| Arrivée au 1ᵉʳ arrêt | Réel | OK | 10:38:22, « Arrivé à 10:38 », position 45.7597/4.8519 — `05-arrive.jpg` |
+| « Terminé » puis annulation depuis le toast 5 s | Réel | OK | 10:38:28 terminé, 10:38:55 annulé (retour exact à `arrived`, `doneAt: null`) — `06-termine-toast.jpg` |
+| Refaire l'action après annulation | Réel | OK | 10:39:01, 2ᵉ arrêt `done`, reprise du 3ᵉ arrêt — `07-annuler-refaire.jpg` |
+| Échec avec note obligatoire | Réel | OK | 10:39:06 arrivée, 10:39:21 « Échec à 10:39 · Client absent sur place », `note` persistée — `08-echec-note.jpg` |
+| Statuts et couleurs de la timeline | Réel | OK | vert `#12805C` livré ×3, rouge `#C2312B` échec ×1, orange `#FF4F00` en attente ×1, bleu `#2563EB` pulsé sur l'arrêt actif |
+| Rechargement en pleine tournée | Réel | OK | après 10:39:21, `reload(ignoreCache: true)` : `status: in_progress`, statuts `done,done,failed,pending`, mêmes libellés horodatés — `09-rechargement.jpg` |
+| Position refusée | Réel | OK | 10:39:55, toast « Position indisponible : l'action est enregistrée sans coordonnée. », `arrivedPos: null`, tournée poursuivie — `10-position-refusee.jpg` |
+| Fin de tournée | Réel | OK | 10:40:00, `Terminer la tournée` puis récapitulatif 10:37 → 10:40, 3 min réel, 3/4 livrées, 1 échec, écart − 35 min — `11-fin-tournee.jpg`, `12-recapitulatif.jpg` |
+| Calendrier et détail archivé | Réel | OK | 10:40:55, jour 28 actif, « 1 tournée ce jour · 3 livrées · 1 échec », détail avec chronologie et note — `13-calendrier.jpg`, `14-detail-historique.jpg` |
+| Non-régression | Qualité | OK | 78 assertions PHP, 19 assertions TSP, `node --check`, `php -l`, `git diff --check` sans erreur |
+
+**Anomalie détectée et corrigée pendant la recette :** le premier « Y aller » passait `chooserShown: true` à `launchNavigation`, ce qui court-circuitait la feuille de choix exigée au point 5. `public/assets/js/screens/live.js` appelle désormais `launchNavigation(stop.id)` sans ce drapeau ; `tests/PwaTest.php` interdit la réapparition de `chooserShown: true`.
+
+**Limite du banc d'essai :** l'ouverture externe vers Google Maps a bien eu lieu et a été tracée ; les tests suivants ont été menés après retour à l'application. La feuille « Plans » reste absente sur Chrome Android, conformément au filtre iPhone/iPad du point 5.
+
+**Bugs ouverts :** 0.

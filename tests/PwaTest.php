@@ -288,6 +288,8 @@ $check(
         && str_contains($liveScreenJs, "Disponible avant Arrivé")
         && str_contains($liveScreenJs, 'Arrivé à ${clock(stop.arrivedAt)}')
         && str_contains($liveScreenJs, 'Changer d’application')
+        && str_contains($liveScreenJs, 'launchNavigation(stop.id)')
+        && !str_contains($liveScreenJs, 'chooserShown: true')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
         && !str_contains($liveScreenJs, 'setInterval')
 );

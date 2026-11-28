@@ -89,7 +89,7 @@ function activeActions(stop, tour) {
   const arrived = stop.status === 'arrived';
   const help = 'Disponible après Arrivé';
   const row = el('div', { className: 'live-stop__actions' }, [
-    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id, { chooserShown: true }), arrived, 'Disponible avant Arrivé', false),
+    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id), arrived, 'Disponible avant Arrivé', false),
     arrived
       ? el('button', { type: 'button', className: 'btn btn--secondary', text: `Arrivé à ${clock(stop.arrivedAt)}`, attrs: { 'aria-disabled': 'true' } })
       : actionButton('Arrivé', 'btn--secondary', () => void markArrived(stop.id), false, '', false),

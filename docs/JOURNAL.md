@@ -441,3 +441,17 @@
 **Tests :** 78 assertions PHP et 19 assertions TspSolver vertes, `node --check` et `php -l` sans erreur. ADR-018 documente le choix de géométrie sans appel OSRM supplémentaire (deux appels conservés).
 
 **Reste à faire :** points 7 à 9 de la recette n°3.
+
+## Recette n°3 — point 7 : preuves de recette terrain (2026-11-28, branche `recette-v0`)
+
+**Objectif :** parcourir une tournée de quatre adresses dans Chrome en vue mobile avec position simulée, horodater chaque action et produire les captures demandées, du démarrage au récapitulatif et à l'historique.
+
+**Réalisé :** dix-neuf événements horodatés et quatorze captures sont archivés dans `docs/preuves/recette3-point7/`. Le parcours couvre le démarrage au dépôt, la feuille de navigation, l'ouverture de Google Maps, l'arrivée et la livraison du premier arrêt, l'annulation depuis le toast puis la reprise, l'échec avec note « Client absent sur place », le rechargement sans cache en pleine tournée, le refus de position (action conservée sans coordonnée), la clôture, le récapitulatif 10:37 → 10:40 et le détail dans le calendrier du 28 novembre. La timeline conserve les couleurs vert, rouge, orange et bleu pulsé demandées.
+
+**Anomalie corrigée :** le premier « Y aller » court-circuitait la feuille de choix du point 5 via `chooserShown: true`. L'appel dans `public/assets/js/screens/live.js` est simplifié et une assertion anti-régression est ajoutée à `tests/PwaTest.php`.
+
+**Fichiers modifiés :** `public/assets/js/screens/live.js`, `tests/PwaTest.php`, `docs/TESTS.md`, `docs/ETAT_PROJET.md`, `docs/preuves/recette3-point7/*`.
+
+**Tests :** 78 assertions PHP et 19 assertions TSP vertes, `node --check`, `php -l`, `git diff --check` sans erreur ; parcours réel conduit sans erreur console.
+
+**Reste à faire :** points 8 et 9 de la recette n°3, puis validation physique avant fusion et tag `v1.0.0`.
