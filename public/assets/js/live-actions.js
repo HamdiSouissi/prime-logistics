@@ -13,7 +13,7 @@ import {
 import { showToast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
-import { el } from './ui/dom.js';
+import { el, icon } from './ui/dom.js';
 import { formatDistance } from './ui/format.js';
 
 let wakeLock = null;
@@ -130,22 +130,138 @@ function navigationUrl(lat, lon, provider) {
 }
 
 function resolvedProvider() {
-  return loadNavProvider(environment());
+  const saved = loadNavProvider(environment());
+  if (saved !== 'auto') return saved;
+  return isAppleDevice() ? 'apple' : 'google';
+}
+
+function isAppleDevice() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+const NAV_PROVIDERS = [
+  {
+    id: 'waze',
+    label: 'Waze',
+    description: 'Trafic en temps réel et alertes',
+    initial: 'W',
+    color: '#33CCFF',
+    appleOnly: false,
+  },
+  {
+    id: 'apple',
+    label: 'Plans',
+    description: 'Intégré à l’iPhone',
+    initial: 'P',
+    color: '#0A84FF',
+    appleOnly: true,
+  },
+  {
+    id: 'google',
+    label: 'Google Maps',
+    description: 'Itinéraires Google',
+    initial: 'G',
+    color: '#4285F4',
+    appleOnly: false,
+  },
+];
+
+function navProviderMark(provider) {
+  return el('span', {
+    className: 'nav-provider__mark',
+    text: provider.initial,
+    attrs: { style: `background:${provider.color}`, 'aria-hidden': 'true' },
+  });
 }
 
 /** Ouvre le navigateur choisi après avoir sauvegardé `navLaunchedAt`. */
-export async function launchNavigation(stopId) {
+export async function launchNavigation(stopId, options = {}) {
   const current = getState();
   const liveTour = current.liveTour;
   if (liveTour?.status !== 'in_progress') return;
   const stop = liveTour.stops.find((item) => item.id === stopId);
   if (!stop) return;
 
+  const saved = loadNavProvider(environment());
+  const provider = options.provider ?? saved;
+  if (options.remember && provider !== 'auto') saveNavProvider(environment(), provider);
+
+  if (provider === 'auto' && !options.chooserShown) {
+    openNavigationChooser(stopId);
+    return;
+  }
+
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'navigate');
   setState({ liveTour: updated });
-  window.location.assign(navigationUrl(stop.lat, stop.lon, resolvedProvider()));
+  window.location.assign(navigationUrl(stop.lat, stop.lon, provider));
   return snapshot;
+}
+
+/** Feuille de choix affichée au premier « Y aller ». */
+export function openNavigationChooser(stopId) {
+  let selected = resolvedProvider();
+  let remember = true;
+  const options = NAV_PROVIDERS.filter((provider) => !provider.appleOnly || isAppleDevice());
+  if (!options.some((provider) => provider.id === selected)) selected = options[0].id;
+
+  openActionSheet({
+    title: 'Ouvrir l’itinéraire avec',
+    description: 'Choisissez l’application à utiliser pour cette tournée.',
+    build(body, close) {
+      const list = el('div', { className: 'nav-provider-list', attrs: { role: 'radiogroup' } });
+      const launch = el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Y aller',
+        on: {
+          click: () => {
+            close();
+            void launchNavigation(stopId, { provider: selected, remember });
+          },
+        },
+      });
+
+      const paint = () => {
+        list.replaceChildren();
+        options.forEach((provider) => {
+          const chosen = selected === provider.id;
+          const row = el('button', {
+            type: 'button',
+            className: `nav-provider${chosen ? ' nav-provider--selected' : ''}`,
+            attrs: { role: 'radio', 'aria-checked': String(chosen) },
+            on: {
+              click: () => {
+                selected = provider.id;
+                paint();
+              },
+            },
+          }, [
+            navProviderMark(provider),
+            el('span', { className: 'nav-provider__text' }, [
+              el('span', { className: 'nav-provider__label', text: provider.label }),
+              el('span', { className: 'nav-provider__description', text: provider.description }),
+            ]),
+            chosen ? icon('check', 18) : null,
+          ]);
+          list.append(row);
+        });
+      };
+      paint();
+
+      const memory = el('label', { className: 'nav-provider__memory' }, [
+        el('input', {
+          attrs: { type: 'checkbox', checked: 'checked' },
+          on: {
+            change: (event) => { remember = event.target.checked; },
+          },
+        }),
+        document.createTextNode(' Mémoriser mon choix'),
+      ]);
+
+      body.append(list, memory, launch);
+    },
+  });
 }
 
 /** Enregistre l'arrivée avec capture douce et alerte si l'écart dépasse 300 m. */

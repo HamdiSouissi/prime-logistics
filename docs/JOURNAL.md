@@ -417,3 +417,15 @@
 **Tests :** 78 assertions PHP vertes, `node --check` sans erreur.
 
 **Reste à faire :** points 5 à 9 de la recette n°3.
+
+## Recette n°3 — point 5 : feuille de choix de navigation (2026-11-28)
+
+**Objectif :** au premier « Y aller », proposer Waze, Plans et Google Maps dans une feuille Épure, puis mémoriser le choix.
+
+**Réalisé :** la feuille « Ouvrir l’itinéraire avec » affiche trois lignes de 64 px avec pastille d'initiale aux couleurs des marques, nom et description demandée, sélection entourée avec coche et case « Mémoriser mon choix » cochée par défaut. Plans n'apparaît que sur iPhone/iPad. Le bouton « Y aller » ouvre directement l'application retenue ; les appuis suivants utilisent le choix mémorisé et un lien « Changer d’application » sous le bouton rouvre la feuille. Le réglage reste accessible depuis « Navigation ». Aucun logo tiers n'a été introduit : les pastilles d'initiale servent de solution de repli conforme à la demande.
+
+**Fichiers modifiés :** `public/assets/js/live-actions.js`, `public/assets/js/screens/live.js`, `public/assets/css/phase7bis.css`, `tests/PwaTest.php`.
+
+**Tests :** 78 assertions PHP vertes, `node --check` sans erreur, rechargement HTTPS sans erreur console.
+
+**Reste à faire :** points 6 à 9 de la recette n°3.

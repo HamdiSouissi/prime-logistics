@@ -4,7 +4,7 @@ import { formatDistance, formatDuration } from '../ui/format.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen,
-  markArrived, markDone, markFailed, openNavigationSettings,
+  markArrived, markDone, markFailed, openNavigationChooser, openNavigationSettings,
 } from '../live-actions.js';
 
 function stat(value, label) {
@@ -89,7 +89,7 @@ function activeActions(stop, tour) {
   const arrived = stop.status === 'arrived';
   const help = 'Disponible après Arrivé';
   const row = el('div', { className: 'live-stop__actions' }, [
-    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id), arrived, 'Disponible avant Arrivé', false),
+    actionButton('Y aller', 'btn--primary', () => void launchNavigation(stop.id, { chooserShown: true }), arrived, 'Disponible avant Arrivé', false),
     arrived
       ? el('button', { type: 'button', className: 'btn btn--secondary', text: `Arrivé à ${clock(stop.arrivedAt)}`, attrs: { 'aria-disabled': 'true' } })
       : actionButton('Arrivé', 'btn--secondary', () => void markArrived(stop.id), false, '', false),
@@ -98,6 +98,14 @@ function activeActions(stop, tour) {
     actionButton('Terminé', 'btn--success', () => markDone(stop.id), !arrived, help, arrived),
     actionButton('Échec / Absent', 'btn--danger', () => void markFailed(stop.id), !arrived, help, arrived),
   );
+  if (!arrived) {
+    row.append(el('button', {
+      type: 'button',
+      className: 'live-stop__change-app',
+      text: 'Changer d’application',
+      on: { click: () => void openNavigationChooser(stop.id) },
+    }));
+  }
   return row;
 }
 

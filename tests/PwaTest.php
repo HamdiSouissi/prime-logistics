@@ -286,6 +286,7 @@ $check(
         && str_contains($liveScreenJs, "Disponible après Arrivé")
         && str_contains($liveScreenJs, "Disponible avant Arrivé")
         && str_contains($liveScreenJs, 'Arrivé à ${clock(stop.arrivedAt)}')
+        && str_contains($liveScreenJs, 'Changer d’application')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
         && !str_contains($liveScreenJs, 'setInterval')
 );
@@ -296,6 +297,12 @@ $check(
         && str_contains($liveActionsJs, 'https://www.google.com/maps/dir/?api=1&destination=')
         && str_contains($storageJsForTour, 'export function saveNavProvider')
         && str_contains($liveActionsJs, 'window.location.assign')
+        && str_contains($liveActionsJs, "title: 'Ouvrir l’itinéraire avec'")
+        && str_contains($liveActionsJs, 'Trafic en temps réel et alertes')
+        && str_contains($liveActionsJs, 'Intégré à l’iPhone')
+        && str_contains($liveActionsJs, 'Itinéraires Google')
+        && str_contains($liveActionsJs, 'Mémoriser mon choix')
+        && str_contains($phaseCss, '.nav-provider')
 );
 
 // 2 octies. Clôture, récapitulatif et persistance IndexedDB de l'historique.
