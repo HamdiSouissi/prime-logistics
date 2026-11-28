@@ -222,7 +222,9 @@ foreach ($tour['legs'] as $leg) {
     $legsValid = $legsValid
         && isset($leg['from'], $leg['to'], $leg['duration_s'], $leg['distance_m'])
         && $leg['duration_s'] > 0
-        && $leg['distance_m'] > 0;
+        && $leg['distance_m'] > 0
+        && isset($leg['geometry'])
+        && $leg['geometry'] !== [];
 }
 $check(
     'Contrat : un tronçon avec durée et distance par déplacement',

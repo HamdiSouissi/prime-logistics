@@ -48,9 +48,15 @@ final class OptimizationService
         }
         $routePoints[] = $depot;
         $sequence[] = 'depot';
-        $legs = $this->buildLegs($matrix, $sequence, $solution['order']);
 
         $route = $this->provider->route($routePoints);
+        $legs = $this->buildLegs($matrix, $sequence, $solution['order']);
+        foreach ($legs as $index => $leg) {
+            $legs[$index]['geometry'] = [
+                [$routePoints[$index]['lng'], $routePoints[$index]['lat']],
+                [$routePoints[$index + 1]['lng'], $routePoints[$index + 1]['lat']],
+            ];
+        }
 
         return [
             'order' => $solution['order'],
@@ -65,6 +71,7 @@ final class OptimizationService
             'estimated_duration' => $solution['cost'],
             'estimated_distance' => $solution['distance'],
             'osrm_calls' => 2,
+            'leg_geometry_source' => 'endpoints',
         ];
     }
 
@@ -73,7 +80,7 @@ final class OptimizationService
      *
      * @param list<string> $sequence
      * @param list<int> $order
-     * @return list<array{from: string, to: string, duration_s: float, distance_m: float}>
+     * @return list<array{from: string, to: string, duration_s: float, distance_m: float, geometry: list<array{0: float, 1: float}>}>
      */
     private function buildLegs(array $matrix, array $sequence, array $order): array
     {

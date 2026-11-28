@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v13', str_contains($sw, "const VERSION = 'prime-v13'"));
+$check('version prime-v14', str_contains($sw, "const VERSION = 'prime-v14'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -274,6 +274,7 @@ $check(
 // 2 septies. Écran terrain, navigation par coordonnées et service worker aligné.
 $liveScreenJs = (string) file_get_contents($root . '/public/assets/js/screens/live.js');
 $liveActionsJs = (string) file_get_contents($root . '/public/assets/js/live-actions.js');
+$mapJs = (string) file_get_contents($root . '/public/assets/js/map.js');
 $check(
     'écran tournée en cours avec actions au pouce',
     str_contains($html, 'id="live-screen"')
@@ -303,6 +304,10 @@ $check(
         && str_contains($liveActionsJs, 'Itinéraires Google')
         && str_contains($liveActionsJs, 'Mémoriser mon choix')
         && str_contains($phaseCss, '.nav-provider')
+        && str_contains($mapJs, 'drawSegments(activePlan, orderedStops)')
+        && str_contains($mapJs, "'#12805C'")
+        && str_contains($mapJs, "'#2563EB'")
+        && str_contains($mapJs, "'#FF4F00'")
 );
 
 // 2 octies. Clôture, récapitulatif et persistance IndexedDB de l'historique.
@@ -493,8 +498,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v13 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v13'")
+    'service worker prime-v14 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v14'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")

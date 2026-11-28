@@ -82,11 +82,12 @@ function depotIcon() {
   });
 }
 
-function stopIcon(number, active, delay = 0) {
-  const node = el('div', {
-    className: `marker-stop${active ? ' marker-stop--active' : ''}`,
-    text: String(number),
-  });
+function stopIcon(number, active, delay = 0, state = 'pending') {
+  const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}`;
+  const node = el('div', { className });
+  if (state === 'done') node.append(icon('check', 13));
+  else if (state === 'failed') node.append(icon('close', 13));
+  else node.textContent = String(number);
   node.style.animationDelay = `${delay}ms`;
   return L.divIcon({
     html: node.outerHTML,
@@ -94,6 +95,57 @@ function stopIcon(number, active, delay = 0) {
     iconSize: [30, 30],
     iconAnchor: [15, 15],
   });
+}
+
+function stopVisualState(stop) {
+  if (stop?.status === 'done') return 'done';
+  if (stop?.status === 'failed') return 'failed';
+  return 'pending';
+}
+
+function pointsOf(geometry) {
+  if (!geometry?.coordinates?.length) return [];
+  return geometry.coordinates
+    .filter((pair) => Array.isArray(pair) && pair.length >= 2)
+    .map(([lng, lat]) => [lat, lng]);
+}
+
+function drawPolyline(points, color, weight, opacity) {
+  if (points.length < 2) return;
+  L.polyline(points, {
+    color,
+    weight,
+    opacity,
+    lineCap: 'round',
+    lineJoin: 'round',
+    interactive: false,
+    className: 'route-segment',
+  }).addTo(routeLayer);
+}
+
+/** Tracé découpé : vert parcouru, bleu en cours, orange restant. */
+function drawSegments(plan, stops) {
+  const legs = Array.isArray(plan?.legs) ? plan.legs : [];
+  const geometries = legs
+    .map((leg) => pointsOf(leg?.geometry))
+    .filter((points) => points.length >= 2);
+
+  if (geometries.length === legs.length && legs.length > 0) {
+    let currentIndex = legs.findIndex((leg) => {
+      const stop = stops.find((item) => item.id === leg.to);
+      return stop && ['pending', 'en_route', 'arrived'].includes(stop.status);
+    });
+    if (currentIndex < 0) currentIndex = legs.length - 1;
+    geometries.forEach((points, index) => {
+      const color = index < currentIndex ? '#12805C'
+        : index === currentIndex ? '#2563EB' : '#FF4F00';
+      drawPolyline(points, color, index === currentIndex ? 6 : 4, index < currentIndex ? 0.72 : 1);
+    });
+    return;
+  }
+
+  const points = pointsOf(plan?.geometry);
+  if (points.length >= 2) drawPolyline(points, '#FF4F00', 5, 1);
 }
 
 /** Point bleu cerclé de blanc, distinct du dépôt noir et des arrêts orange. */
@@ -228,8 +280,10 @@ export function renderMap(state) {
 
   orderedStops.forEach((stop, index) => {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
+    const liveStop = state.screen === 'live' ? state.liveTour?.stops.find((item) => item.id === stop.id) : null;
+    const visual = liveStop ? stopVisualState(liveStop) : 'pending';
     const marker = L.marker([stop.lat, stop.lng], {
-      icon: stopIcon(index + 1, state.highlightedStopId === stop.id, index * 40),
+      icon: stopIcon(index + 1, state.highlightedStopId === stop.id, index * 40, visual),
       keyboard: false,
     }).addTo(markersLayer);
     stopMarkers.set(stop.id, marker);
@@ -238,7 +292,7 @@ export function renderMap(state) {
   });
 
   if (showPlan && activePlan) {
-    drawRoute(activePlan.geometry);
+    drawSegments(activePlan, orderedStops);
     if (activePlan.geometry?.coordinates?.length) {
       const points = activePlan.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const routeBounds = L.latLngBounds(points);
@@ -256,7 +310,10 @@ export function renderMap(state) {
 
   if (state.highlightedStopId) {
     const marker = stopMarkers.get(state.highlightedStopId);
-    if (marker) map.panTo(marker.getLatLng(), { animate: true });
+    if (marker) {
+      const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      map.panTo(marker.getLatLng(), { animate: smooth, duration: smooth ? 0.5 : 0 });
+    }
   }
 }
 

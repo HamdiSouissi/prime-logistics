@@ -429,3 +429,15 @@
 **Tests :** 78 assertions PHP vertes, `node --check` sans erreur, rechargement HTTPS sans erreur console.
 
 **Reste à faire :** points 6 à 9 de la recette n°3.
+
+## Recette n°3 — point 6 : couleurs de la carte selon la progression (2026-11-28)
+
+**Objectif :** faire correspondre marqueurs et tracés aux statuts de la liste, y compris après rechargement et hors ligne.
+
+**Réalisé :** les marqueurs reprennent les couleurs de la liste : vert + coche, rouge + croix, bleu agrandi avec pulsation, orange numéroté, dépôt noir. Le tracé est découpé par tronçon : vert fin et translucide pour le parcouru, bleu épais pour le tronçon en cours, orange pour le restant, retour au dépôt inclus. La couleur des segments a une transition de 300 ms et la carte effectue un `panTo` animé vers le point actif. Chaque `plan.legs[].geometry` est enregistrée à la planification et conservée dans le modèle `Tour`, donc les couleurs survivent à la reprise et au mode hors ligne. Le service worker passe en `prime-v14`.
+
+**Fichiers modifiés :** `src/Services/OptimizationService.php`, `public/assets/js/map.js`, `public/assets/css/components.css`, `public/sw.js`, `tests/{PwaTest,TspSolverTest}.php`, `docs/DECISIONS.md`, `README.md`, `docs/ETAT_PROJET.md`.
+
+**Tests :** 78 assertions PHP et 19 assertions TspSolver vertes, `node --check` et `php -l` sans erreur. ADR-018 documente le choix de géométrie sans appel OSRM supplémentaire (deux appels conservés).
+
+**Reste à faire :** points 7 à 9 de la recette n°3.

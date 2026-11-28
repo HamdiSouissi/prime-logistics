@@ -296,3 +296,21 @@ Statut : accepté (2026-11-28)
 **Décision.** Un module maison `history-store.js` isole IndexedDB ; `navigator.storage.persist()` est demandé sans être bloquant. Les réglages et la saisie en cours restent dans `localStorage`. La dernière tournée existante est importée une seule fois, sans suppression de la clé source, avec un marqueur d'import. Export/import JSON dans les réglages constitue la seule sauvegarde hors téléphone. Le calendrier natif affiche les mois en français avec semaine commençant le lundi.
 
 **Conséquences.** Aucune dépendance ni serveur. Migration non destructive, mais deux emplacements temporaires coexistent pour la dernière tournée. L'import JSON doit être validé avant écriture pour ne pas corrompre l'historique.
+
+## ADR-018 : Géométrie des tronçons pour la carte de progression
+
+Statut : accepté (2026-11-28)
+
+**Contexte.** La carte devait colorer chaque tronçon selon la progression (parcouru, en cours, restant), y compris hors ligne et après rechargement. La réponse OSRM globale ne fournit qu'une géométrie continue.
+
+**Options envisagées.**
+
+| Option | Avantage | Inconvénient |
+|---|---|---|
+| Appel OSRM par tronçon avec `steps=true` | Géométrie fidèle aux rues | Jusqu'à 25 appels supplémentaires, quota du service public, délai de planification |
+| Découper la géométrie globale aux points de passage | Un seul appel OSRM | Découpage approximatif, les sommets ne tombent pas exactement sur les arrêts |
+| Segment droites entre points (`plan.legs[].geometry`) | Zéro appel supplémentaire, reproductible hors ligne et après reprise | Tracé moins détaillé que les rues, mais les couleurs restent correctes |
+
+**Décision.** Chaque `plan.legs[].geometry` est stockée avec les deux extrémités du tronçon lors de la planification ; le solveur reste à deux appels OSRM. La carte utilise ces géométries pour appliquer vert, bleu et orange sans dépendre du réseau.
+
+**Conséquences.** Aucun quota supplémentaire consommé et reprise fiable. Le tracé suit des droites entre arrêts plutôt que les rues ; une amélioration future pourra remplacer ces segments par une géométrie détaillée sans changer le modèle ni les couleurs.

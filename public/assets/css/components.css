@@ -947,7 +947,38 @@
 }
 
 .marker-stop--active {
-  transform: scale(1.18);
+  width: 34px;
+  height: 34px;
+  background: #2563EB;
+  color: #fff;
+  transform: scale(1.12);
+  box-shadow: 0 0 0 5px rgba(37, 99, 235, .18), var(--shadow-float);
+  animation: marker-live-pulse 1800ms var(--ease-out) infinite;
+}
+
+.marker-stop--done {
+  background: #12805C;
+  color: #fff;
+}
+
+.marker-stop--failed {
+  background: #C2312B;
+  color: #fff;
+}
+
+.marker-stop svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+
+@keyframes marker-live-pulse {
+  0% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .28), var(--shadow-float); }
+  70%, 100% { box-shadow: 0 0 0 10px rgba(37, 99, 235, 0), var(--shadow-float); }
+}
+
+.route-segment {
+  transition: stroke 300ms var(--ease-out), stroke-opacity 300ms var(--ease-out);
 }
 
 /* Position GPS : bleu franc, anneau blanc et pulsation douce, sans confusion avec les dépôts. */
