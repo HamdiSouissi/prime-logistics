@@ -262,4 +262,13 @@ export function renderSummary(root, state) {
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
+
+  const syncFooterGap = () => {
+    const footerH = footer.getBoundingClientRect().height;
+    content.style.paddingBottom = `${footerH}px`;
+  };
+  syncFooterGap();
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(syncFooterGap).observe(footer);
+  }
 }

@@ -21,7 +21,22 @@ function token(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-/** Marge de cadrage : en-tête en haut, seule la partie visible du panneau en bas. */
+// fitBounds place le centre du marqueur sur le bord de la marge : il faut la demi-hauteur de l'icône.
+const MARKER_EDGE = 18;
+const TOP_INSET_FALLBACK = 96;
+
+/** Bas réel des barres hautes : capsule d'installation et en-tête, y compris la barre en verre. */
+function topCovered(mapRect) {
+  const bars = [document.getElementById('app-header'), document.querySelector('#island-root .island')];
+  const bottom = bars.reduce((max, node) => {
+    if (!node || node.closest('[hidden]')) return max;
+    const rect = node.getBoundingClientRect();
+    return rect.height > 0 ? Math.max(max, rect.bottom - mapRect.top) : max;
+  }, 0);
+  return Math.round(bottom);
+}
+
+/** Marge de cadrage : bas réel des barres en haut, seule la partie visible du panneau en bas. */
 function mapInsets() {
   const sheet = Array.from(document.querySelectorAll('.sheet'))
     .find((node) => !node.closest('[hidden]'));
@@ -44,8 +59,14 @@ function mapInsets() {
     covered = Math.max(covered, Math.round(visibleHeight));
   }
 
+  // Le marqueur dépasse aussi sous son centre : son icône doit rester au-dessus du panneau.
+  covered += MARKER_EDGE;
+
+  const top = mapRect ? topCovered(mapRect) + MARKER_EDGE : TOP_INSET_FALLBACK + MARKER_EDGE;
+  map?.getContainer().setAttribute('data-top-inset', String(top));
+
   return {
-    paddingTopLeft: [48, 96],
+    paddingTopLeft: [48, top],
     paddingBottomRight: [48, Math.round(covered)],
   };
 }
@@ -90,6 +111,9 @@ export function initMap(dataset) {
   userLayer = L.layerGroup().addTo(map);
 
   window.addEventListener('resize', () => map?.invalidateSize());
+  // L'arrivée ou le retrait de la capsule change l'inset haut : recadrer sans attendre un changement d'écran.
+  const islandRoot = document.getElementById('island-root');
+  if (islandRoot) new MutationObserver(() => refreshMapInsets()).observe(islandRoot, { childList: true });
   return map;
 }
 
@@ -383,7 +407,7 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${archiveTour?.id ?? ''}:${insets.paddingBottomRight[1]}`;
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
   const screenChanged = lastScreen !== state.screen;
   if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     lastFitKey = fitKey;
@@ -396,7 +420,9 @@ export function renderMap(state) {
 
   lastScreen = state.screen;
 
-  if (state.highlightedStopId) {
+  // À l'entrée d'un écran, le surlignage ne doit pas écraser le cadrage de la tournée
+  // en centrant le marqueur sous le panneau : le recentrage manuel reste disponible.
+  if (state.highlightedStopId && !screenChanged) {
     const marker = stopMarkers.get(state.highlightedStopId);
     if (marker) {
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;

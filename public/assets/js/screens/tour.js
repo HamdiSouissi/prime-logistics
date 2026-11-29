@@ -164,7 +164,7 @@ export function renderTour(root, state) {
       },
       { label: 'Distance', value: formatDistance(tour.total_distance_m) },
       { label: 'Conduite', value: formatDuration(tour.drivingS || tour.total_duration_s) },
-      { label: 'Arrêts', value: formatDuration(tour.serviceS) },
+      { label: `Sur place ${formatDuration(tour.serviceS)}`, value: formatDuration(tour.serviceS) },
     ]),
   ]);
 

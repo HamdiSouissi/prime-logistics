@@ -165,6 +165,8 @@ export function offerInstall() {
     duration: 0,
     closeLabel: 'Plus tard',
     onDismiss: markDismissed,
+    // Une invitation déjà en file ne doit pas réapparaître après « Plus tard ».
+    when: canShowInstallPrompt,
   });
 }
 

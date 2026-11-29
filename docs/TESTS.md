@@ -948,3 +948,29 @@ Branche créée depuis `origin/arena/dcf6da55-prime-logistics`. Références fai
 - `tests/full-journey.test.mjs` : réécriture complète en Playwright local avec vrais taps (l'ancienne version dépendait de `@sparticuz/chromium`, dépendance retirée).
 
 **Contrôles complémentaires :** `php -l` sur les fichiers PHP modifiés, `node --check` sur les JS modifiés et `git diff --check` verts ; `npm ls --depth=0` ne montre plus que `playwright@1.65.1` (`@php-wasm/node` et `@sparticuz/chromium` retirés). Les captures régénérées dans `docs/preuves/{phase8bis,phase9,recette4,recette5}/` par les suites ont été restaurées à leur version commitée.
+
+## Reprise tour 2 — `bigpickle/reprise` (2026-11-29)
+
+Dix points T1–T10 validés par QA ; version alignée `prime-v27` / `v27` dans `public/index.php`, `public/sw.js`, `README.md`, `tests/PwaTest.php`, le repli `app.js` et `tests/touch-sheet.test.mjs`. `config/config.php` intact ; aucun push, fusion ni tag.
+
+| Suite | Dernière ligne relevée | Périmètre |
+|---|---|---|
+| `php tests/PwaTest.php` | `109 assertions, 0 échec(s)` | T1, v27, coquille et modules |
+| `php tests/ApiIntegrationTest.php` | `20 assertion(s), 0 échec(s).` | API locale |
+| `php tests/TspSolverTest.php` | `Tous les tests TspSolver sont verts.` | Cas limites |
+| `php tests/TrafficTest.php` | `24 assertions, 0 échec(s)` | Quota et bascule |
+| `php tests/SearchScanTest.php` | `34 assertions, 0 échec(s)` | Recherche et scan |
+| `php tests/AutocompleteTest.php` | `15 assertions, 0 échec(s)` | Frappe et carnet |
+| `php tests/AiServiceTest.php` | `18 assertions, 0 échec(s)` | Confidentialité IA |
+| `php tests/AddressRecognitionTest.php` | `32 assertions, 0 échec(s)` | Normalisation et garde |
+| `node --test tests/full-journey.test.mjs` | `196 assertion(s), 0 échec(s).` | Parcours tactile, marqueur non recouvert avant capture |
+| `node --test tests/install-capsule.test.mjs` | `14 assertion(s), 0 échec(s).` | Capsule à 0 j, 2 j 23 h et 3 j + 1 s (horloge simulée) |
+| `node --test tests/layout-responsive.test.mjs` | `170 assertions, 0 échec(s)` | T2, T3, T6, T7, T8, T9 à 390 × 844 et 360 × 780 |
+| `node --test tests/route-map.test.mjs` | `69 assertions, 0 échec(s)` | T4, T5, capsule visible/masquée |
+| `node --test tests/button-contrast.test.mjs` | `51 assertions, 0 échec(s)` | T1, libellé `.live-action__label` à 5,57:1 |
+| `PRIME_APP_URL=http://127.0.0.1:8123/ node --test tests/touch-sheet.test.mjs` | `40 assertions, 0 échec(s)` | Cache API sur origine loopback sûre |
+| 12 autres suites Node (`add-phase9`, `address-layout`, `explicit-geocode`, `webkit-sheet`, `backup`, `history`, `live-tour`, `phase10`, `place-book`, `route-style`, `known-place-swipe`, `visual-phase8bis`) | `fail 0` | Aucune régression ; détails dans `docs/preuves/bigpickle/full-journey-resultats.txt` |
+
+**Captures (21 PNG) :** `flow-{01-accueil,02-ajouter,03-tour-prete,04-live,05-live-apres-echec,06-recap,07-historique,08-historique-detail,09-reglages}-{390x844,360x780}.png` et `install-{01-jour-0,02-avant-3-jours,03-a-3-jours}-390x844.png` dans `docs/preuves/bigpickle/`. Faute de lecture d'image, chaque capture est validée par mesures DOM : 4 marqueurs non recouverts (`elementFromPoint`) sous les barres hautes (130–132 px) et au-dessus du panneau (253/234 px), libellé Échec à 17,74:1, titre 31,89 px ≤ 41,47 px, « Prochain arrêt · 1 sur 3 », « 1 tournée ce jour », capsule absente à 3 j moins 1 s et présente à 3 j + 1 s.
+
+**Environnement :** `spawn php ENOENT` venait du PATH du sous-processus Node sans `php.exe` ; résolu par `PRIME_PHP`, le PATH puis Laragon. Le port 8000 étant occupé par un autre service, les tests utilisent `PRIME_APP_URL` ; la suite tactile exige une origine sûre pour la Cache API, d'où `http://127.0.0.1:8123/`. Aucune origine `8123` n'a été ajoutée à `config/config.php` ; les preuves réécrites hors `docs/preuves/bigpickle/` ont été restaurées à l'état commité.

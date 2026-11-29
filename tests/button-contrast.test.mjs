@@ -25,6 +25,7 @@ const FIXTURES = [
   ['btn--danger-text', 'normal', '.btn.btn--danger-text', 'Tout effacer'],
   ['btn--danger-text', 'désactivé', '.btn.btn--danger-text', 'Tout effacer', 'disabled'],
   ['btn--danger', 'normal', '.btn.btn--danger', 'Échec'],
+  ['live-action btn--danger', 'normal', '.btn.live-action.btn--danger', 'Échec', 'live-action'],
   ['btn--danger', 'survol', '.btn.btn--danger', 'Échec', 'hover'],
   ['btn--danger', 'appui', '.btn.btn--danger', 'Échec', 'active'],
   ['btn--danger', 'désactivé ARIA', '.btn.btn--danger', 'Échec', 'aria'],
@@ -127,6 +128,12 @@ await page.evaluate((fixtures) => {
     }
     if (variant === 'tab-selected') button.setAttribute('aria-selected', 'true');
     if (variant === 'selected') button.setAttribute('aria-pressed', 'true');
+    if (variant === 'live-action') {
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'live-action__label';
+      labelSpan.textContent = label;
+      button.replaceChildren(labelSpan);
+    }
     if (variant === 'option') button.classList.add('is-active');
     if (variant === 'tab' || variant === 'tab-active' || variant === 'tab-selected') button.setAttribute('aria-selected', variant === 'tab-selected' ? 'true' : 'false');
     if (variant === 'offline') button.className = 'offline-retry';
@@ -150,13 +157,14 @@ for (const [index, [name, state, , , variant]] of FIXTURES.entries()) {
   const measured = await page.evaluate((item) => {
     const node = document.querySelector(`#fixture-${item} button`);
     const host = node.parentElement.parentElement;
-    const style = getComputedStyle(node);
+    const buttonStyle = getComputedStyle(node);
+    const labelStyle = getComputedStyle(node.querySelector('.live-action__label') ?? node);
     const hostStyle = getComputedStyle(host);
-    const alpha = Number((style.backgroundImage.match(/rgba?\([^)]*?,\s*([\d.]+)\)/) ?? [])[1] ?? 0);
+    const alpha = Number((buttonStyle.backgroundImage.match(/rgba?\([^)]*?,\s*([\d.]+)\)/) ?? [])[1] ?? 0);
     return {
-      text: style.color,
-      background: style.backgroundColor,
-      opacity: Number(style.opacity),
+      text: labelStyle.color,
+      background: buttonStyle.backgroundColor,
+      opacity: Number(buttonStyle.opacity),
       parent: hostStyle.backgroundColor,
       shimmer: alpha,
     };
@@ -182,6 +190,17 @@ for (const [index, [name, state, , , variant]] of FIXTURES.entries()) {
   });
   console.log(`${ok ? 'OK  ' : 'ECHEC'} ${name} / ${state} — ${ratio.toFixed(2)}:1`);
 }
+
+const labelColors = await page.evaluate(() => {
+  const label = document.querySelector('#contrast-fixtures .live-action.btn--danger .live-action__label');
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--color-danger)';
+  document.body.append(probe);
+  const colors = { label: getComputedStyle(label).color, danger: getComputedStyle(probe).color };
+  probe.remove();
+  return colors;
+});
+assert.equal(labelColors.label, labelColors.danger, 'libellé Échec des actions de tournée en --color-danger');
 
 await page.screenshot({ path: join(OUTPUT, 'webkit-boutons-contrastes.png'), fullPage: false });
 writeFileSync(join(OUTPUT, 'contrastes-boutons.json'), JSON.stringify({

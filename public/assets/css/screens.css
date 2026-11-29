@@ -91,6 +91,44 @@
 
 /* Écran 1 — Accueil */
 
+/* Le libellé occupe toute la largeur utile : la vignette passe sous lui. */
+.home-sheet .depot-card {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label label action"
+    "icon address action";
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: 0;
+}
+
+.home-sheet .depot-card .depot-copy {
+  display: contents;
+}
+
+.home-sheet .depot-card .depot-icon {
+  grid-area: icon;
+  width: 24px;
+  height: 24px;
+}
+
+.home-sheet .depot-card .eyebrow {
+  grid-area: label;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.home-sheet .depot-card .truncate {
+  display: block;
+  grid-area: address;
+}
+
+.home-sheet .depot-card .btn--quiet {
+  grid-area: action;
+  justify-self: end;
+}
+
 .home-sheet__intro {
   margin: 0 0 var(--space-1);
   color: var(--color-muted);
@@ -378,6 +416,8 @@
   inset: 0;
   z-index: 550;
   background: var(--map-dim);
+  /* #map::after assombrit déjà la carte : ce voile ne doit pas voler le hit-test des marqueurs. */
+  pointer-events: none;
 }
 
 .add-sheet {
@@ -501,12 +541,16 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: var(--space-1);
 }
 
+/* Le titre occupe seul sa ligne : les badges ne peuvent plus le faire plier en 360 px. */
 .tour-sheet__head h2 {
+  flex: 0 0 100%;
   margin: 0;
+  white-space: nowrap;
   font-size: var(--text-title);
 }
 
@@ -516,6 +560,7 @@
   gap: var(--space-1);
   flex-wrap: wrap;
   justify-content: flex-end;
+  margin-left: auto;
 }
 
 .live-progress {
@@ -562,6 +607,7 @@
   font-size: var(--text-small);
   font-weight: 700;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .live-next__address {
@@ -725,35 +771,6 @@
   background: var(--color-ink);
 }
 
-.live-next {
-  margin-bottom: var(--space-4);
-}
-
-.live-next__eyebrow {
-  color: var(--color-stop);
-  font-weight: 600;
-}
-
-.live-next__address {
-  margin: var(--space-1) 0 2px;
-  font-size: var(--text-hero);
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.live-next__detail {
-  margin: 0;
-  color: var(--color-secondary);
-  font-size: var(--text-small);
-}
-
-.live-next__stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
 /* Quatre boutons d'action sur une seule ligne (DESIGN §5.3), 64 px de hauteur. */
 .live-actions {
   display: grid;
@@ -864,6 +881,11 @@
 .btn--danger:not(:disabled) {
   border-color: var(--color-danger);
   color: var(--color-surface);
+}
+
+/* Le libellé « Échec » des actions de tournée reste rouge sur fond clair. */
+.live-action.btn--danger:not(:disabled):not(.is-disabled):not([aria-disabled='true']) {
+  color: var(--color-danger);
 }
 
 .btn[aria-disabled='true'] {
@@ -1061,17 +1083,23 @@
   margin-top: var(--space-5);
 }
 
+/* Marge de défilement pour amener la liste au-dessus du pied ancré après un tap sur un jour. */
+.history-sheet .sheet-scroll.history-scroll--with-list {
+  padding-bottom: calc(var(--space-10) + var(--space-4));
+}
+
 .history-tour-row__meta {
   color: var(--color-secondary);
   font-size: var(--text-caption);
 }
 
-.history-tour-row .parsed-row__status.is-late {
+/* Seul l'écart est coloré : le nombre d'échecs reste dans la couleur lisible du statut. */
+.history-tour-row .parsed-row__status .history-tour-row__delta.is-late {
   color: var(--color-danger);
 }
 
-.history-tour-row .parsed-row__status.is-early {
-  color: var(--color-success);
+.history-tour-row .parsed-row__status .history-tour-row__delta.is-early {
+  color: var(--color-success-text);
 }
 
 .history-tour-row {
@@ -1428,6 +1456,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  padding: 12px 24px;
 }
 
 /* Échec de livraison — écran dédié (DESIGN §5.4). */

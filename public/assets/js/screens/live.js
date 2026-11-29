@@ -1,4 +1,4 @@
-import { clear, el, icon, scrollWithin } from '../ui/dom.js';
+import { clear, el, icon } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration } from '../ui/format.js';
 import { createStats } from '../ui/stats.js';
@@ -10,8 +10,35 @@ import {
 } from '../live-actions.js';
 import { recalculateLive } from '../core/prediction.js';
 import { loadNavProvider } from '../storage.js';
+import { fitCurrentBounds } from '../map.js';
 
+/** Recadre la carte quand l'animation d'entrée du panneau est finie : la géométrie est alors stable. */
+function fitAfterEntryAnimation() {
+  const screen = document.getElementById('live-screen');
+  if (!screen) return;
+  let done = false;
 
+  const finish = () => {
+    if (done) return;
+    done = true;
+    screen.removeEventListener('animationend', onEnd);
+    if (document.body.dataset.screen !== 'live' || screen.hidden) return;
+    fitCurrentBounds();
+  };
+  const onEnd = (event) => {
+    if (event.target === screen && event.animationName === 'screen-in') finish();
+  };
+
+  screen.addEventListener('animationend', onEnd);
+  // Sans animation (mouvement réduit), deux images suffisent pour mesurer l'état stable.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!done && screen.getAnimations().every((animation) => animation.playState === 'finished')) finish();
+  }));
+}
+
+window.addEventListener('prime:screen-change', (event) => {
+  if (event.detail?.screen === 'live') fitAfterEntryAnimation();
+});
 
 function clock(iso) {
   if (!iso) return '—';
@@ -327,14 +354,9 @@ export function renderLive(root, state) {
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
 
-  const activeRow = rows.find((row) => row.classList.contains('live-stop--active'));
-  if (activeRow) {
-    requestAnimationFrame(() => {
-      scrollWithin(content, activeRow, !reducedMotion());
-    });
-  }
-}
-
-function reducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Après chaque action, le contenu revient en haut : les cartes de chiffres
+  // doivent rester visibles plutôt que le défilement vers l'arrêt actif.
+  requestAnimationFrame(() => {
+    if (content.isConnected) content.scrollTop = 0;
+  });
 }

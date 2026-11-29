@@ -36,6 +36,19 @@ function intensity(count) {
   return count >= 3 ? 'history-day--high' : count === 2 ? 'history-day--medium' : 'history-day--low';
 }
 
+/** Découvre la première tournée dans la zone du scroller non recouverte par le pied ancré. */
+function revealFirstTour(scroller, footer) {
+  const row = scroller?.querySelector('.history-tour-row');
+  if (!row?.isConnected || !scroller.isConnected || !footer.isConnected) return;
+  const item = row.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  const limit = Math.min(view.bottom, footer.getBoundingClientRect().top);
+  const delta = item.bottom - limit;
+  if (delta <= 0) return;
+  const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  scroller.scrollTo({ top: Math.min(max, scroller.scrollTop + delta + 4), behavior: 'auto' });
+}
+
 function calendar(state) {
   const now = new Date();
   const current = state.historyMonth ?? { year: now.getFullYear(), month: now.getMonth() };
@@ -87,6 +100,7 @@ function calendar(state) {
 
   if (state.historyDay) {
     const tours = state.historyTours.filter((tour) => dayKey(tour.startedAt ?? tour.createdAt) === state.historyDay);
+    content.classList.add('history-scroll--with-list');
     const list = el('div', { className: 'history-day-list' }, [
       el('h3', {
         className: 'add-section__title',
@@ -112,14 +126,16 @@ function calendar(state) {
             el('span', { className: 'history-tour-row__meta', text: `${formatDistance(totals.plannedDistanceM)} · prévu ${clock(predicted)}` }),
           ]),
           el('span', { className: 'truncate', text: tourTitle(tour) }),
-          el('span', {
-            className: `parsed-row__status${deltaText ? (deltaMin > 0 ? ' is-late' : ' is-early') : ''}`,
-            text: [
+          el('span', { className: 'parsed-row__status' }, [
+            document.createTextNode([
               `${totals.delivered} livrée${totals.delivered > 1 ? 's' : ''}`,
               totals.failed > 0 ? ` · ${totals.failed} échec${totals.failed > 1 ? 's' : ''}` : null,
-              deltaText ? ` · ${deltaText}` : null,
-            ].filter(Boolean).join(''),
-          }),
+            ].filter(Boolean).join('')),
+            deltaText ? el('span', {
+              className: `history-tour-row__delta${deltaMin > 0 ? ' is-late' : ' is-early'}`,
+              text: ` · ${deltaText}`,
+            }) : null,
+          ]),
         ]);
       }),
     ]);
@@ -267,4 +283,8 @@ export function renderHistory(root, state) {
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
+
+  if (content.classList.contains('history-scroll--with-list')) {
+    requestAnimationFrame(() => revealFirstTour(content, footer));
+  }
 }

@@ -39,6 +39,8 @@ function normalize(options) {
     spinner: Boolean(options.spinner),
     closeLabel: options.closeLabel ?? 'Fermer la notification',
     onDismiss: typeof options.onDismiss === 'function' ? options.onDismiss : null,
+    // Une notification en file peut devenir obsolète avant son affichage.
+    when: typeof options.when === 'function' ? options.when : null,
     tone,
   };
 }
@@ -62,8 +64,11 @@ function hide(skipDismiss = false) {
     current.node.remove();
     if (active === current) active = null;
     document.body.classList.remove('has-island');
-    const next = queue.shift();
-    if (next) present(next);
+    let next = queue.shift();
+    while (next) {
+      if (!next.when || next.when()) { present(next); break; }
+      next = queue.shift();
+    }
   };
 
   if (reducedMotion()) finish();
@@ -135,6 +140,7 @@ function present(item) {
 export function show(options = {}) {
   const item = normalize(options);
   if (active) {
+    if (item.when && !item.when()) return () => {};
     queue.push(item);
     return () => {
       queue = queue.filter((entry) => entry !== item);

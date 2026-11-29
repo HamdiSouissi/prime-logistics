@@ -444,9 +444,8 @@ export function renderSettings(root) {
   }).catch(() => undefined);
 
   const content = el('div', { className: 'sheet-scroll settings-scroll' }, [
-    group('APPLICATION DE NAVIGATION', [
+    group('Application de navigation', [
       el('div', { className: 'settings-nav' }, [
-        el('p', { className: 'field-label', text: 'Application de navigation' }),
         segmentedControl(NAV_OPTIONS, loadNavProvider(environment()), (value) => {
           saveNavProvider(environment(), value);
           show({ icon: 'check', title: value === 'auto' ? 'Navigation selon le téléphone' : `${NAV_LABEL[value]} sélectionnée`, duration: 3000 });

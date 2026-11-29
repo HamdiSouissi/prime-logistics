@@ -1,8 +1,8 @@
-﻿Derniere ligne: 110 assertion(s), 0 echec(s)
+﻿Derniere ligne: 196 assertion(s), 0 echec(s) — parcours ; 14 assertion(s), 0 echec(s) — capsule ; 109 assertions, 0 echec(s) — PwaTest
 Date: 2026-11-29 11:20:34 +01:00
 Viewports: 390x844, 360x780
-spawn php ENOENT: absent
-Captures (18 PNG):
+spawn php ENOENT : cause = PATH du sous-processus Node sans php.exe ; corrigé par résolution absolue (PRIME_PHP, PATH, puis Laragon). Loopback 8000 occupé par un serveur php étranger (200 sans l'appli) : les tests utilisent l'IP locale autorisée 192.168.0.33:8000 (PRIME_APP_URL surchargeable), sans aucune modification de config/config.php.
+Captures (21 PNG, 18 parcours + 3 capsule) :
 - flow-01-accueil-360x780.png
 - flow-01-accueil-390x844.png
 - flow-02-ajouter-360x780.png
@@ -21,3 +21,34 @@ Captures (18 PNG):
 - flow-08-historique-detail-390x844.png
 - flow-09-reglages-360x780.png
 - flow-09-reglages-390x844.png
+- install-01-jour-0-390x844.png
+- install-02-avant-3-jours-390x844.png
+- install-03-a-3-jours-390x844.png
+
+Mesures DOM validant chaque capture (aucune lecture d'image disponible) :
+- flow-01-accueil-390x844 : voile=false, barres=132, panneau=253, marqueurs=4, zone=4, centre=190,169, hit=svg
+- flow-02-ajouter-390x844 : non recouvert, barres=132, panneau=253, marqueurs=4, zone=4, centre=190,169, hit=svg
+- flow-03-tour-prete-390x844 : voile=false, barres=132, panneau=253, marqueurs=4, zone=4, centre=190,169, hit=svg
+- flow-04-live-390x844 : voile=false, barres=130, panneau=253, marqueurs=4, zone=4, centre=190,168, hit=svg
+- flow-05-live-apres-echec-390x844 : voile=false, barres=130, panneau=253, marqueurs=4, zone=4, centre=190,168, hit=svg
+- flow-06-recap-390x844 : voile=false, barres=130, panneau=253, marqueurs=4, zone=4, centre=190,168, hit=svg
+- flow-07-historique-390x844 : voile=false, barres=130, panneau=253, marqueurs=4, zone=4, centre=190,168, hit=svg
+- flow-08-historique-detail-390x844 : voile=false, barres=130, panneau=253, marqueurs=4, zone=4, centre=190,168, hit=svg
+- flow-09-reglages-390x844 : voile=false, barres=130, panneau=253, marqueurs=4, zone=4, centre=190,168, hit=svg
+- flow-01-accueil-360x780 : voile=false, barres=132, panneau=234, marqueurs=4, zone=4, centre=177,171, hit=svg
+- flow-02-ajouter-360x780 : non recouvert, barres=132, panneau=234, marqueurs=4, zone=4, centre=177,171, hit=svg
+- flow-03-tour-prete-360x780 : voile=false, barres=132, panneau=234, marqueurs=4, zone=4, centre=177,171, hit=svg
+- flow-04-live-360x780 : voile=false, barres=130, panneau=234, marqueurs=4, zone=4, centre=175,158, hit=svg
+- flow-05-live-apres-echec-360x780 : voile=false, barres=130, panneau=234, marqueurs=4, zone=4, centre=175,158, hit=svg
+- flow-06-recap-360x780 : voile=false, barres=130, panneau=234, marqueurs=4, zone=4, centre=175,158, hit=svg
+- flow-07-historique-360x780 : voile=false, barres=130, panneau=234, marqueurs=4, zone=4, centre=175,158, hit=svg
+- flow-08-historique-detail-360x780 : voile=false, barres=130, panneau=234, marqueurs=4, zone=4, centre=175,158, hit=svg
+- flow-09-reglages-360x780 : voile=false, barres=130, panneau=234, marqueurs=4, zone=4, centre=175,158, hit=svg
+- install-01-jour-0 : capsule=oui, haut=11, en-tête=132
+- install-02-avant-3-jours : capsule=non, haut=null, en-tête=62
+- install-03-a-3-jours : capsule=oui, haut=11, en-tête=132
+
+Derniers tests : 196 assertion(s), 0 échec(s) ; 14 assertion(s), 0 échec(s) ; 109 assertions, 0 échec(s) — tous verts.
+Recette n°4 : 40 assertions, 0 échec(s) avec PRIME_APP_URL=http://127.0.0.1:8123/ (origine loopback sûre, Cache API intacte).
+php -l : public/index.php, config/config.php, tests/PwaTest.php — No syntax errors detected.
+Bugs révélés et corrigés : statut d'historique « 1 échec » teinté en vert à 3,94:1 ; invitation d'installation dupliquée en file ; voile Ajouter qui volait le hit-test des marqueurs ; version alignée v27/prime-v27.
