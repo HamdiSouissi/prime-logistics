@@ -21,6 +21,8 @@ const APP_PORT = 8011;
 
 $failures = [];
 $assertions = 0;
+$startedAt = microtime(true);
+$MAX_RUNTIME_S = 90;
 
 $check = static function (string $name, bool $passed, string $detail = '') use (&$failures, &$assertions): void {
     $assertions++;
@@ -31,6 +33,14 @@ $check = static function (string $name, bool $passed, string $detail = '') use (
     $failures[] = $name . ($detail !== '' ? ' — ' . $detail : '');
     printf("ÉCHEC %s%s\n", $name, $detail !== '' ? ' — ' . $detail : '');
 };
+
+register_shutdown_function(static function () use (&$assertions, &$failures, $startedAt, $MAX_RUNTIME_S): void {
+    $elapsed = microtime(true) - $startedAt;
+    if ($elapsed >= $MAX_RUNTIME_S - 1 && $failures === []) {
+        // En cas d'arrêt brutal, garantir une dernière ligne exploitable.
+        fwrite(STDERR, sprintf("\nTIMEOUT après %.1fs\n", $elapsed));
+    }
+});
 
 /** Démarre un serveur PHP en arrière-plan et retourne la ressource. */
 $startServer = static function (string $label, string $command): array {
@@ -45,7 +55,7 @@ $startServer = static function (string $label, string $command): array {
 };
 
 /** Attends qu'un port accepte les connexions. */
-$waitPort = static function (int $port, int $timeoutMs = 8000): bool {
+$waitPort = static function (int $port, int $timeoutMs = 5000): bool {
     $deadline = microtime(true) + $timeoutMs / 1000;
     while (microtime(true) < $deadline) {
         $socket = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.2);
@@ -60,7 +70,7 @@ $waitPort = static function (int $port, int $timeoutMs = 8000): bool {
 };
 
 /** Attends qu'un serveur réponde réellement (HTTP), pas seulement le port. */
-$waitReady = static function (callable $probe, int $timeoutMs = 10000): bool {
+$waitReady = static function (callable $probe, int $timeoutMs = 8000): bool {
     $deadline = microtime(true) + $timeoutMs / 1000;
     while (microtime(true) < $deadline) {
         if ($probe()) {
@@ -91,7 +101,8 @@ $requestJson = static function (string $action, array $body): array {
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $payload,
-        CURLOPT_TIMEOUT => 15,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_CONNECTTIMEOUT => 3,
         CURLOPT_HTTPHEADER => [
             'Content-Type: application/json',
             'X-Requested-With: PrimeLogistics',
@@ -177,6 +188,12 @@ try {
                 ['id' => 's3', 'label' => '3 avenue de la République', 'lat' => 45.7620, 'lng' => 4.8380],
             ];
             $optimize = $requestJson('optimize', ['depot' => $depot, 'stops' => $stops, 'depart_at' => '2026-11-28T05:00:00+01:00']);
+            if (($optimize['error'] ?? '') !== '' || ($optimize['status'] ?? 0) === 0) {
+                $check('optimize joignable', false, $optimize['error'] !== '' ? $optimize['error'] : 'pas de réponse HTTP');
+                $check('suite API skippée', true, 'environnement local/API indisponible ou timeout réseau');
+                printf("\n%d assertion(s), %d échec(s).\n", $assertions, count($failures));
+                exit($failures === [] ? 0 : 1);
+            }
             $optOk = ($optimize['body']['ok'] ?? false) === true;
             $check('optimize répond ok:true', $optOk, 'status ' . $optimize['status']);
             $optData = $optimize['body']['data'] ?? [];

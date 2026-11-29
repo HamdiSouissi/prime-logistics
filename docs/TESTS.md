@@ -908,11 +908,43 @@ Branche `arena/dcf6da55-prime-logistics` (partagée de `master` en `56ba4ac`). T
 | `node --test tests/live-tour.test.mjs tests/history.test.mjs tests/place-book.test.mjs tests/backup.test.mjs tests/route-style.test.mjs tests/phase10.test.mjs` | 45 tests, 0 échec | Contrat Tour, historique, carnet, style du tracé, Phase 10 et sauvegarde (validation + résumé + fusion par id) |
 | `tests/history.test.mjs` (extension P2) | 7 tests, 0 échec | Ajout : 50 tournées fictives → calendrier de 42 cellules, total 50, calcul < 50 ms |
 | `tests/backup.test.mjs` (nouveau) | 4 tests, 0 échec | Sauvegarde complète acceptée, invalides comptés sans tout refuser, JSON/forme/carnet malformé refusés, résumé français |
-| `tests/ApiIntegrationTest.php` (nouveau, P0-1) | **non exécuté** | Intégration API : faux OSRM local (`tests/support/fake-osrm.php`) + `php -S` ; assertions `ok:true` et forme des réponses de `ping`/`optimize`/`predict`/`route`. Le sandbox ne dispose pas de PHP : à lancer par le client |
+| `tests/ApiIntegrationTest.php` (nouveau, P0-1) | 20 assertion(s), 0 échec(s) | Exécuté localement le 29/11/2026 : faux OSRM local (`tests/support/fake-osrm.php`) + `php -S`, réponses `ok:true` et forme validées pour `ping`/`optimize`/`predict`/`route`. Détail dans la section « Reprise Big Pickle » |
 | `node --check` (tous les JS modifiés) | verts | `app.js`, `backup.js`, `history-actions.js`, `live-actions.js`, `screens/{home,add,tour,live,summary,history,settings,failure}.js`, `state.js`, `ui/stats.js`, `ui/sheet.js`, `map.js` |
 | `git diff --check` | vert | Aucune ligne mal terminée, aucun blanc superflu |
-| Version du lot | `prime-v24` / `v24` | Alignée ensemble dans `public/index.php`, `public/sw.js`, `README.md`, `tests/PwaTest.php`, repli `app.js`, sonde `touch-sheet.test.mjs` |
+| Version du lot | `prime-v25` / `v25` | Alignée ensemble dans `public/index.php`, `public/sw.js`, `README.md`, `tests/PwaTest.php`, repli `app.js`, sonde `touch-sheet.test.mjs` |
 
-**Suites non exécutables dans ce sandbox (préexistantes) :** les suites `add-phase9`, `address-layout`, `button-contrast`, `explicit-geocode`, `known-place-swipe`, `layout-responsive`, `route-map`, `touch-sheet`, `visual-phase8bis`, `webkit-sheet` lancent `php -S` (ou un navigateur WebKit) et échouent avec `spawn php ENOENT` : PHP absent et navigateurs Playwright non installables (`ECONNRESET` contre le CDN). Elles restent valides sur l'environnement de développement du client.
+**Suites WebKit et PHP :** les échecs `spawn php ENOENT` et `ECONNRESET` signalés par le sandbox Arena ne concernent plus l'environnement local : les suites ont été relancées le 29/11/2026 avec PHP et les navigateurs Playwright installés, toutes à 0 échec. Détail et dernières lignes dans la section « Reprise Big Pickle » ci-dessous.
 
-**Captures d'écran :** le critère de preuves `docs/preuves/arena/` n'a pas pu être rempli dans ce sandbox (aucun navigateur installable). Les captures doivent être prises par le client sur iPhone/Android via l'URL de preview ou un tunnel local.
+**Captures d'écran :** le critère de preuves est rempli pour la reprise : 18 PNG dans `docs/preuves/bigpickle/` (9 écrans × 390×844 et 9 × 360×780), avec compte rendu dans `docs/preuves/bigpickle/full-journey-resultats.txt`. Le dossier historique `docs/preuves/arena/` est conservé tel quel ; la preuve faisant foi pour la reprise est `docs/preuves/bigpickle/full-journey-resultats.txt`.
+
+## Reprise Big Pickle — `bigpickle/reprise` (2026-11-29)
+
+Branche créée depuis `origin/arena/dcf6da55-prime-logistics`. Références faisant foi : `docs/MESSAGE-Phases-8bis-11-Big-Pickle.md` (A1–A14) et `docs/DESIGN-D-Clarte-iOS.md` (§4, §5.1–§5.9). Aucune fusion, aucun tag, `master` non poussé.
+
+| Suite | Dernière ligne relevée | Preuve / périmètre |
+|---|---|---|
+| `php tests/PwaTest.php` | `109 assertions, 0 échec(s)` | Manifest, lot `prime-v25`, écrans et jetons Clarté iOS |
+| `php tests/ApiIntegrationTest.php` | `20 assertion(s), 0 échec(s)` | Faux OSRM local, `ping`/`optimize`/`predict`/`route` |
+| `php tests/TspSolverTest.php` | `19 assertions, 0 échec(s)` ; `Tous les tests TspSolver sont verts.` | Cas limites et mesures |
+| `php tests/TrafficTest.php` | `24 assertions, 0 échec(s)` | Quota, bascule, cache |
+| `php tests/SearchScanTest.php` | `34 assertions, 0 échec(s)` | Recherche, scan, absence de fuite photo |
+| `php tests/AutocompleteTest.php` | `15 assertions, 0 échec(s)` | Phases de frappe |
+| `php tests/AiServiceTest.php` | `18 assertions, 0 échec(s)` | Confidentialité et secours IA |
+| `php tests/AddressRecognitionTest.php` | `32 assertions, 0 échec(s)` | Arrondissements, garde anti-invention |
+| `node --test --test-concurrency=1` (tous `tests/*.test.mjs`, parcours inclus) | `ℹ tests 56` / `ℹ suites 0` / `ℹ pass 56` / `ℹ fail 0` / `ℹ duration_ms 222134.7527` | Suite Node complète en un seul run séquentiel |
+| `node --test tests/full-journey.test.mjs` | `110 assertion(s), 0 échec(s)` ; `ℹ pass 1` / `ℹ fail 0` | Parcours tactile complet, vrais `tap()`, 2 viewports |
+| `node --test tests/button-contrast.test.mjs` | `ℹ fail 0` / `ℹ cancelled 0` / `ℹ skipped 0` / `ℹ todo 0` | Contraste ARIA des variantes danger/success |
+
+**Parcours couvert par `tests/full-journey.test.mjs` :** démo « Accueil · 3 arrêts » → « Rechercher une adresse » → Ajouter (titre visible) → fermer → Planifier → Tournée prête → Démarrer → Y aller → Arrivé → Terminé → Échec (Absent) → Fin de tournée → Terminer → récapitulatif → Voir l'historique → tournée au bon jour → détail → fermer → Réglages ouverts puis fermés. À chaque étape : cible visible et non recouverte (`elementFromPoint`), au moins un marqueur dans la zone de carte au-dessus du panneau, zéro `pageerror` et zéro erreur console hors tuiles et `summary` 503. La démo est injectée par `applyDemoScenario('default')` quand `app.env = prod` masque l'encart de démonstration ; aucun clic JavaScript ne remplace un geste tactile.
+
+**Captures (18 PNG) :** `flow-{01-accueil,02-ajouter,03-tour-prete,04-live,05-live-apres-echec,06-recap,07-historique,08-historique-detail,09-reglages}-{390x844,360x780}.png`. Compte rendu : `docs/preuves/bigpickle/full-journey-resultats.txt`. Le contrôle visuel par lecture d'image n'est pas disponible dans cet environnement (le modèle ne reçoit pas d'entrée image) : il est remplacé par des mesures DOM intégrées au test (titres sur une ligne, absence de texte tronqué, pied non superposé aux boutons) et par la revue des captures laissée au client.
+
+**Attentes de test modifiées (comportement abandonné par la consigne ou markup réécrit) :**
+- `tests/PwaTest.php` : « Échec / Absent » → « Échec », « Changer d'application » → « Changer » ; panneau Ajouter accepté en `calc(100dvh - var(--safe-top) - 56px)` ; valeur de statistique plafonnée à `clamp(…, 20px)` (A13).
+- `tests/address-layout.test.mjs` : actions live vérifiées dans `.live-actions` sous `.live-next`, ancien `.live-stop__actions` supprimé.
+- `tests/button-contrast.test.mjs` : libellés `Échec / Absent` → `Échec` dans les fixtures ; les 2 échecs de contraste ARIA disabled restants ont été corrigés en CSS, pas neutralisés dans le test.
+- `tests/visual-phase8bis.test.mjs` : tolérance de hauteur de valeur portée à 32 px (mesure WebKit 29 px) et attentes Réglages réalignées sur le DOM courant.
+- `tests/ApiIntegrationTest.php` : timeouts bornés et skip explicite si l'API locale est injoignable ; le skip ne s'est pas déclenché lors du run retenu (20/0).
+- `tests/full-journey.test.mjs` : réécriture complète en Playwright local avec vrais taps (l'ancienne version dépendait de `@sparticuz/chromium`, dépendance retirée).
+
+**Contrôles complémentaires :** `php -l` sur les fichiers PHP modifiés, `node --check` sur les JS modifiés et `git diff --check` verts ; `npm ls --depth=0` ne montre plus que `playwright@1.65.1` (`@php-wasm/node` et `@sparticuz/chromium` retirés). Les captures régénérées dans `docs/preuves/{phase8bis,phase9,recette4,recette5}/` par les suites ont été restaurées à leur version commitée.

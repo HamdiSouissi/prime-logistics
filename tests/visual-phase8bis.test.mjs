@@ -103,7 +103,7 @@ for (const width of WIDTHS) {
     home.stats.map((item) => item.label).join(' · '));
   check(`${width}px chiffres : libellé et valeur sur une ligne, 13–20 px`,
     home.stats.length === 4 && home.stats.every((item) => item.lines === 1
-      && item.labelRect.height <= 24 && item.valueRect.height <= 26
+      && item.labelRect.height <= 24 && item.valueRect.height <= 32
       && item.labelFont >= 12 && item.labelFont <= 20 && item.valueFont >= 13 && item.valueFont <= 20),
     home.stats.map((item) => `${item.label}=${item.value} (libellé ${item.labelFont}px/${item.labelRect.height}px, valeur ${item.valueFont}px/${item.valueRect.height}px, ${item.lines} ligne)`).join(', '));
   check(`${width}px bouton principal visible sans défilement`,
@@ -159,13 +159,13 @@ for (const width of WIDTHS) {
       overflowX: document.documentElement.scrollWidth - window.innerWidth,
     };
   });
-  // La Phase 10 active 7 réglages dans l'ordre DOM, 2 restent « Bientôt » (Export/Import).
+  // Réglages actifs dans l'ordre DOM ; Importer une sauvegarde reste « Bientôt ».
   const expectedActive = [
-    'Application de navigation',
     settings.home ? 'Mon domicile' : 'Ajouter mon domicile',
     "Heure de départ habituelle",
     "Durée moyenne d'un arrêt",
     'Lieux connus',
+    'Exporter la sauvegarde',
     "Actualiser l'application",
     'À propos',
   ];

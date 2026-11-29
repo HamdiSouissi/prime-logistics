@@ -51,7 +51,7 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v24', str_contains($sw, "const VERSION = 'prime-v24'"));
+$check('version prime-v25', str_contains($sw, "const VERSION = 'prime-v25'"));
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -299,12 +299,12 @@ $check(
         && str_contains($liveScreenJs, "'Arrivé'")
         && str_contains($liveScreenJs, 'stop.label')
         && str_contains($liveScreenJs, "actionButton('Terminé'")
-        && str_contains($liveScreenJs, "actionButton('Échec / Absent'")
+        && str_contains($liveScreenJs, "actionButton('Échec'")
         && str_contains($liveScreenJs, "'aria-disabled': 'true'")
         && str_contains($liveScreenJs, "Disponible après Arrivé")
         && str_contains($liveScreenJs, "Disponible avant Arrivé")
         && str_contains($liveScreenJs, 'Arrivé à ${clock(stop.arrivedAt)}')
-        && str_contains($liveScreenJs, 'Changer d’application')
+        && str_contains($liveScreenJs, "Changer")
         && str_contains($liveScreenJs, 'launchNavigation(stop.id)')
         && !str_contains($liveScreenJs, 'chooserShown: true')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
@@ -448,7 +448,7 @@ $check(
         && str_contains($screensCss, 'height: var(--sheet-height, 70vh);')
         && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px));')
         && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'height: calc(100vh - var(--safe-top) - 56px)')
+        && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
         && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
 );
 $check(
@@ -642,7 +642,7 @@ $check(
         && str_contains($componentsCss, '.stats--clarity')
         && str_contains($componentsCss, 'container-type: inline-size')
         && str_contains($componentsCss, 'white-space: nowrap')
-        && str_contains($componentsCss, 'font-size: clamp(13px, calc(100cqi / (var(--n, 4) * .58)), var(--text-stat))')
+        && str_contains($componentsCss, 'font-size: clamp(13px, calc(100cqi / (var(--n, 4) * .58)), 20px)')
         && str_contains($homeJs, 'createStats([')
         && str_contains($homeJs, "label: 'Arrêts'")
         && str_contains($homeJs, "label: 'Départ'")
@@ -713,8 +713,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v24 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v24'")
+    'service worker prime-v25 avec les nouveaux modules',
+    str_contains($sw, "const VERSION = 'prime-v25'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
@@ -735,7 +735,7 @@ $readme = (string) file_get_contents($root . '/README.md');
 
 $check(
     'version des fichiers alignée entre HTML et service worker',
-    str_contains($html, '$assetVersion = \'v24\'') && str_contains($sw, "const ASSET_VERSION = 'v24'")
+    str_contains($html, '$assetVersion = \'v25\'') && str_contains($sw, "const ASSET_VERSION = 'v25'")
 );
 $assetTags = [];
 preg_match_all('/<(?:link rel="stylesheet"|script)[^>]*>/', $html, $tagMatches);

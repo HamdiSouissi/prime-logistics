@@ -1,0 +1,23 @@
+﻿Derniere ligne: 110 assertion(s), 0 echec(s)
+Date: 2026-11-29 11:20:34 +01:00
+Viewports: 390x844, 360x780
+spawn php ENOENT: absent
+Captures (18 PNG):
+- flow-01-accueil-360x780.png
+- flow-01-accueil-390x844.png
+- flow-02-ajouter-360x780.png
+- flow-02-ajouter-390x844.png
+- flow-03-tour-prete-360x780.png
+- flow-03-tour-prete-390x844.png
+- flow-04-live-360x780.png
+- flow-04-live-390x844.png
+- flow-05-live-apres-echec-360x780.png
+- flow-05-live-apres-echec-390x844.png
+- flow-06-recap-360x780.png
+- flow-06-recap-390x844.png
+- flow-07-historique-360x780.png
+- flow-07-historique-390x844.png
+- flow-08-historique-detail-360x780.png
+- flow-08-historique-detail-390x844.png
+- flow-09-reglages-360x780.png
+- flow-09-reglages-390x844.png

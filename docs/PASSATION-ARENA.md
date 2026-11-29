@@ -56,7 +56,7 @@ et « Réinitialiser l'apprentissage » (confirmation) dans les Réglages ; lég
 « Durées apprises » dès 5 tournées dans Tournée prête ; test des 50 tournées fictives
 (calendrier fluide).
 
-**Version :** `prime-v24` / `v24`, alignée ensemble dans `public/index.php`,
+**Version :** `prime-v25` / `v25`, alignée ensemble dans `public/index.php`,
 `public/sw.js`, `README.md`, `tests/PwaTest.php`, le repli de `app.js` et la sonde
 `tests/touch-sheet.test.mjs`. Toute modification CSS/JS doit faire passer la version
 **ensemble**.
