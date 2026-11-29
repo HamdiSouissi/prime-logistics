@@ -16,7 +16,7 @@ import {
   exportBackupDownload, importBackupFromFile, openImportBackupSheet,
 } from '../backup.js';
 import { getRecord, putRecord } from '../storage.js';
-import { SCREENS, getState, setState } from '../state.js';
+import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import {
   clearPlaces, deletePlace, getPlaces, isMemoryFallback, loadSettings, loadNavProvider,
   putPlace, rememberPlace, saveNavProvider, saveSettings,
@@ -349,11 +349,11 @@ function managePlaces() {
 }
 
 /** Ligne « Prévisions » : nombre de tournées apprises, avec réinitialisation confirmée (Phase 11, point 3). */
-function learningRow(state) {
-  const learn = state.learning ?? { tours: 0 };
+function learningRow() {
+  const learn = getState().learning ?? { tours: 0 };
   return row({
     label: 'Prévisions', detail: `${learn.tours || 0} tournées apprises`, glyph: 'sparkle',
-    tone: 'green', active: true, onActivate: resetLearning,
+    tone: 'green', active: false, badge: 'Bientôt',
   });
 }
 
@@ -422,7 +422,8 @@ function segmentedControl(options, current, onSelect) {
 export function renderSettings(root) {
   clear(root);
   const settings = getState().settings ?? loadSettings(environment());
-  if (!getState().settings) setState({ settings });
+  // Hydratation silencieuse : un setState déclencherait un deuxième rendu complet.
+  if (!getState().settings) updateQuietly({ settings });
   const placesDetail = el('span', {
     className: 'settings-row__detail',
     attrs: { id: 'places-count' },
@@ -486,10 +487,10 @@ export function renderSettings(root) {
       }),
       row({
         label: 'Importer une sauvegarde', detail: 'Fusion par identifiant',
-        glyph: 'doc', tone: 'grey', active: true,
+        glyph: 'doc', tone: 'grey', active: false, badge: 'Bientôt',
         onActivate: () => openImportBackup(),
       }),
-      learningRow(state),
+      learningRow(),
     ]),
     group('APPLICATION', [
       row({
