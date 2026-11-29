@@ -60,7 +60,7 @@ function predictionStats(tour) {
   const late = diffS > 0;
   const diffLabel = `${late ? 'En retard de' : 'En avance de'} ${formatDuration(Math.abs(diffS))}`;
   return el('div', { className: 'stats prediction-stats' }, [
-    stat(`~${clock(forecast?.etaAt?.[tour.stops[0]?.id])}`, 'Arrivée prévue'),
+    stat(`~${clock(forecast?.etaAt?.[tour.stops[0]?.id])}`, 'Prochain arrêt'),
     stat(`~${clock(forecast?.endAt)}`, 'Fin prévue'),
     el('div', { className: `stat${diffS === 0 ? '' : late ? ' stat--danger' : ' stat--success'}` }, [
       el('span', { className: 'stat-value', text: diffLabel }),
@@ -101,12 +101,14 @@ function details(stop, active, state) {
  * Bouton d'action de tournée : icône au-dessus du libellé, état désactivé visible.
  * Un bouton désactivé garde sa cible et refuse le clic sans action.
  */
-function actionButton({ label, variant, glyph, disabled, disabledHint, onActivate }) {
+function actionButton(label, { variant, glyph, disabled, disabledHint, onActivate } = {}) {
   const node = el('button', {
     type: 'button',
     className: `live-action btn btn--${variant}${disabled ? ' is-disabled' : ''}`,
     attrs: {
-      'aria-disabled': disabled ? 'true' : 'false',
+      ...(disabled
+        ? { 'aria-disabled': 'true' }
+        : { 'aria-disabled': 'false' }),
       'aria-label': label,
       title: disabled ? disabledHint : label,
     },
@@ -130,23 +132,23 @@ function actionsRow(stop) {
   const arrived = stop.status === 'arrived';
   const settled = ['done', 'failed', 'skipped'].includes(stop.status);
   return el('div', { className: 'live-actions' }, [
-    actionButton({
-      label: 'Y aller', variant: 'primary', glyph: 'route',
+    actionButton('Y aller', {
+      variant: 'primary', glyph: 'route',
       disabled: settled, disabledHint: 'Arrêt déjà traité',
       onActivate: () => void launchNavigation(stop.id),
     }),
-    actionButton({
-      label: 'Arrivé', variant: 'secondary', glyph: 'clock',
+    actionButton('Arrivé', {
+      variant: 'secondary', glyph: 'clock',
       disabled: arrived || settled, disabledHint: arrived ? 'Déjà enregistrée' : 'Disponible avant Arrivé',
       onActivate: () => void markArrived(stop.id),
     }),
-    actionButton({
-      label: 'Terminé', variant: 'success', glyph: 'check',
+    actionButton('Terminé', {
+      variant: 'success', glyph: 'check',
       disabled: !arrived, disabledHint: 'Disponible après Arrivé',
       onActivate: () => markDone(stop.id),
     }),
-    actionButton({
-      label: 'Échec', variant: 'danger', glyph: 'close',
+    actionButton('Échec / Absent', {
+      variant: 'danger', glyph: 'close',
       disabled: !arrived && stop.status !== 'en_route', disabledHint: 'Disponible après Arrivé',
       onActivate: () => void markFailed(stop.id),
     }),
@@ -180,10 +182,6 @@ function nextStopBlock(stop, tour, position) {
     el('span', { className: 'eyebrow live-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
     el('h2', { className: 'live-next__address', text: stop.label }),
     el('p', { className: 'live-next__detail', text: detail }),
-    el('div', { className: 'live-next__stats' }, [
-      stat(formatDuration(stats.durationS), 'Temps'),
-      stat(formatDistance(stats.distanceM), 'Distance'),
-    ]),
   ]);
 }
 
@@ -268,7 +266,7 @@ export function renderLive(root, state) {
     el('button', {
       type: 'button',
       className: 'btn btn--quiet',
-      text: `${providerLabel()} · Changer`,
+      text: `${providerLabel()} · Changer d’application`,
       on: { click: openNavigationSettings },
     }),
     el('button', {

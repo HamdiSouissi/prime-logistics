@@ -313,6 +313,18 @@ async function confirmPasted(state) {
   showToast(`${kept.length} adresse${kept.length > 1 ? 's' : ''} ajoutée${kept.length > 1 ? 's' : ''}`);
 }
 
+/** Ouvre l'écran Ajouter et lance immédiatement la lecture d'étiquette (A2). */
+export function openScanAddress() {
+  setState({
+    screen: SCREENS.ADD,
+    addMode: 'addresses',
+    addTab: 'single',
+    error: null,
+    scan: null,
+  });
+  void startScan(getState());
+}
+
 /** Lecture d'étiquette : retour systématique en capsule haute (A2). */
 async function startScan(state, file = null) {
   scanController?.abort();

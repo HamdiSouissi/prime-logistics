@@ -1395,3 +1395,26 @@
 .failure-reason__check svg {
   stroke-width: 3;
 }
+
+/* Rangée footer de l'accueil : bouton caméra à gauche, bouton danger à droite. */
+.home-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.home-footer-row .field-camera {
+  flex: 0 0 auto;
+}
+.home-footer-row .btn--danger-text {
+  margin-left: auto;
+}
+
+/* Sous-titre de date sous le titre « Tournée terminée ». */
+.summary-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--text-caption);
+  color: var(--color-tertiary);
+  font-weight: 500;
+}

@@ -8,6 +8,7 @@ import {
 import { createStats } from '../ui/stats.js';
 import { apiRequest } from '../api.js';
 import { toTourModel } from '../tour-model.js';
+import { openScanAddress } from './add.js';
 import { SCREENS, setState, updateQuietly } from '../state.js';
 import { clearLocalState } from '../storage.js';
 import { formatDistance } from '../ui/format.js';
@@ -243,22 +244,7 @@ export function renderHome(root, state) {
 
   const content = el('div', { className: 'sheet-scroll' });
 
-  const search = el('button', {
-    type: 'button',
-    className: 'home-search',
-    attrs: { 'aria-label': 'Rechercher une adresse' },
-    on: {
-      click: (event) => {
-        playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
-        openAdd('addresses');
-      },
-    },
-  }, [
-    icon('search', 20),
-    el('span', { text: 'Rechercher une adresse' }),
-    icon('chevron', 18),
-  ]);
-  content.append(search, homeStats(state));
+  content.append(homeStats(state));
 
   if (!state.depot) {
     content.append(emptyState());
@@ -266,10 +252,22 @@ export function renderHome(root, state) {
     content.append(depotBlock(state));
     content.append(stopList(state));
 
-    content.append(el('button', {
-      type: 'button',
-      className: 'btn btn--quiet btn--danger-text',
-      text: 'Tout effacer',
+    content.append(el('div', { className: 'home-footer-row' }, [
+      el('button', {
+        type: 'button',
+        className: 'icon-button field-camera',
+        attrs: { 'aria-label': 'Scanner une adresse', title: 'Scanner une adresse' },
+        on: {
+          click: (event) => {
+            playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
+            openScanAddress();
+          },
+        },
+      }, [icon('camera', 20)]),
+      el('button', {
+        type: 'button',
+        className: 'btn btn--quiet btn--danger-text',
+        text: 'Tout effacer',
       on: {
         click: async () => {
           const confirmed = await confirmDialog({
@@ -282,7 +280,8 @@ export function renderHome(root, state) {
           setState({ depot: null, stops: [], tour: null, highlightedStopId: null });
         },
       },
-    }));
+      }),
+    ]));
   }
 
   if (state.error) {

@@ -2,7 +2,8 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import {
-  deleteTour, listTours, migrateLegacyTour, requestPersistentStorage,
+  deleteTour, listTours, migrateLegacyTour, parseImportPayload, requestPersistentStorage,
+  saveTours, toExportPayload,
 } from './history-store.js';
 import {
   buildBackupPayload, exportBackupDownload, importBackupFromFile,
@@ -27,6 +28,19 @@ export function prepareHistory() {
       setState({ summaryArchived: true });
     }
   });
+}
+
+/** Export de l'historique seul : payload versionné (Phase 11, point 4). */
+export async function exportHistoryTours() {
+  const tours = await listTours();
+  return toExportPayload(tours);
+}
+
+/** Import de l'historique : validation puis écriture groupée par identifiant. */
+export async function importHistoryTours(raw) {
+  const tours = parseImportPayload(raw);
+  await saveTours(tours);
+  return tours.length;
 }
 
 /** Ouvre l'historique sans bloquer l'affichage sur la lecture IndexedDB. */

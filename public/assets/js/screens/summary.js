@@ -8,8 +8,8 @@ import { apiRequest } from '../api.js';
 import { loadSettings } from '../storage.js';
 import { SCREENS, setState } from '../state.js';
 
-function stat(value, label) {
-  return el('div', { className: 'stat' }, [
+function stat(value, label, variant = '') {
+  return el('div', { className: `stat${variant ? ` stat--${variant}` : ''}` }, [
     el('span', { className: 'stat-value', text: value }),
     el('span', { className: 'stat-label', text: label }),
   ]);
@@ -177,9 +177,9 @@ export function renderSummary(root, state) {
   const header = el('div', { className: 'sheet-drag-header' }, [
     sheetHandle(),
     el('div', { className: 'tour-sheet__head' }, [
-      el('h2', { text: 'Tournée terminée' }),
-      el('span', { className: 'badge badge--optimized' }, [
-        icon('check', 13), document.createTextNode(day),
+      el('div', {}, [
+        el('h2', { text: 'Tournée terminée' }),
+        el('p', { className: 'summary-subtitle', text: day }),
       ]),
     ]),
     el('button', {
@@ -196,8 +196,8 @@ export function renderSummary(root, state) {
       stat(formatDuration(totals.realS), 'Réel'),
       stat(formatDuration(totals.onSiteS), 'Sur place'),
       stat(formatDuration(totals.drivingS), 'Conduite'),
-      stat(`${totals.delivered}/${tour.stops.length}`, 'Livrées'),
-      stat(String(totals.failed), 'Échecs'),
+      stat(`${totals.delivered}/${tour.stops.length}`, 'Livrées', 'success'),
+      stat(String(totals.failed), 'Échecs', 'danger'),
       stat(String(tour.stops.filter((stop) => stop.status === 'skipped').length), 'Non visités'),
     ]),
     el('div', { className: 'notice' }, [

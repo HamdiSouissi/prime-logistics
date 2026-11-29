@@ -172,4 +172,10 @@ export function openGuideFromQr() {
 /** Écoute l'installation native pour retirer définitivement l'invitation et le guide. */
 export function initInstall() {
   window.addEventListener('appinstalled', markInstalled);
+  // Après « Plus tard », la capsule reste masquée trois jours : la réproposer
+  // au prochain retour sur la page, dès que le délai est écoulé.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    offerInstall();
+  });
 }

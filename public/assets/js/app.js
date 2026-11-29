@@ -191,7 +191,8 @@ function renderHeader(state) {
         },
       },
     }, [icon('back', 20)]));
-  } else {
+  } else if (!isHome) {
+    // Sur l'accueil, la pastille logo est masquée (DESIGN §5.1).
     roots.header.append(el('div', { className: 'brand-pill' }, [
       el('img', {
         attrs: {
@@ -204,7 +205,9 @@ function renderHeader(state) {
       }),
       el('span', { className: 'brand-pill__name', text: 'Prime Logistics' }),
     ]));
+  }
 
+  if (!isHome) {
     if (state.liveTour?.status === 'in_progress') {
       roots.header.append(el('button', {
         type: 'button',

@@ -248,24 +248,13 @@ export function renderHistory(root, state) {
     }
   }
 
+  // Export/Import vivent dans Réglages (DESIGN §5.9) : la barre ne garde que le retour.
   const footer = el('div', { className: 'sheet-footer history-footer' }, [
     el('button', {
       type: 'button',
       className: 'btn btn--quiet',
       text: 'Aujourd’hui',
       on: { click: goToCurrentMonth },
-    }),
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet',
-      text: 'Exporter',
-      on: { click: openExportSheet },
-    }),
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet',
-      text: 'Importer',
-      on: { click: openImportSheet },
     }),
   ]);
 
