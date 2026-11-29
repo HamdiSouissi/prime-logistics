@@ -54,7 +54,7 @@ startLoader();
 // Diagnostic tactile : jamais chargé en production, même si le paramètre est présent.
 if (dataset.debug === '1' && dataset.env === 'dev') {
   const debugUrl = new URL('./ui/debug.js', import.meta.url);
-  debugUrl.searchParams.set('v', dataset.assetVersion || 'v24');
+  debugUrl.searchParams.set('v', dataset.assetVersion || 'v25');
   import(debugUrl.href).then(({ initDebug }) => initDebug()).catch(() => undefined);
 }
 
@@ -191,8 +191,7 @@ function renderHeader(state) {
         },
       },
     }, [icon('back', 20)]));
-  } else if (!isHome) {
-    // Sur l'accueil, la pastille logo est masquée (DESIGN §5.1).
+  } else {
     roots.header.append(el('div', { className: 'brand-pill' }, [
       el('img', {
         attrs: {
@@ -205,9 +204,7 @@ function renderHeader(state) {
       }),
       el('span', { className: 'brand-pill__name', text: 'Prime Logistics' }),
     ]));
-  }
 
-  if (!isHome) {
     if (state.liveTour?.status === 'in_progress') {
       roots.header.append(el('button', {
         type: 'button',
@@ -234,6 +231,8 @@ function renderHeader(state) {
       openShareSheet();
     }));
     roots.header.append(actions);
+  } else if (state.screen === SCREENS.ADD) {
+    // Pas de bouton Recentrer : l'écran Ajouter occupe 70 % et ne doit pas être recouvert.
   } else if (state.screen === SCREENS.TOUR) {
     // Boutons en verre posés sur la carte, au-dessus du panneau (DESIGN §5.2).
     const actions = el('div', { className: 'glass-bar', attrs: { role: 'group', 'aria-label': 'Actions sur la carte' } });
@@ -247,7 +246,7 @@ function renderHeader(state) {
     roots.header.append(actions);
   }
 
-  roots.header.append(recenterButton());
+  if (state.screen !== SCREENS.ADD) roots.header.append(recenterButton());
 }
 
 function renderDemoPanel(state) {
@@ -285,7 +284,11 @@ function renderDemoPanel(state) {
 
 function render() {
   const state = getState();
+  const previousScreen = document.body.dataset.screen;
   document.body.dataset.screen = state.screen;
+  if (previousScreen !== state.screen) {
+    window.dispatchEvent(new CustomEvent('prime:screen-change', { detail: { screen: state.screen } }));
+  }
 
   roots.home.hidden = state.screen !== SCREENS.HOME;
   roots.add.hidden = state.screen !== SCREENS.ADD;

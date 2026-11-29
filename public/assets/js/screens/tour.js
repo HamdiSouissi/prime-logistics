@@ -138,6 +138,7 @@ export function renderTour(root, state) {
               id: 'tour-depart-time',
               value: clockLabel(state.departAt),
               'aria-label': 'Heure de départ',
+              step: '60',
             },
             on: {
               change: (event) => {
@@ -150,8 +151,15 @@ export function renderTour(root, state) {
               },
             },
           });
-          input.className = 'stat__value stat__value--editable';
-          return input;
+          input.className = 'stat__input';
+          return el('span', { className: 'stat__time-wrap' }, [
+            el('span', {
+              className: 'stat__value stat__value--editable stat__value--time',
+              text: clockLabel(state.departAt),
+              attrs: { 'aria-hidden': 'true' },
+            }),
+            input,
+          ]);
         })(),
       },
       { label: 'Distance', value: formatDistance(tour.total_distance_m) },
@@ -160,37 +168,9 @@ export function renderTour(root, state) {
     ]),
   ]);
 
-  content.append(el('div', { className: 'tour-sheet__steps' }, [
-    el('h3', { className: 'add-section__title', text: 'Ordre optimisé' }),
-    el('p', {
-      className: 'field-hint',
-      text: state.learning?.tours >= 5
-        ? 'Durées apprises · heures d’arrivée estimées étape par étape'
-        : '20 min sur place par arrêt · heures d’arrivée estimées étape par étape',
-    }),
-    buildSteps(state),
-  ]));
-
-  // Emplacement réservé au résumé IA : masqué tant que le service n'a pas répondu.
-  const summarySlot = el('div', {
-    className: 'summary',
-    attrs: { hidden: '', 'data-ai-slot': '' },
-  }, [
-    icon('sparkle', 16),
-    el('span', { text: 'Résumé IA' }),
-  ]);
-  content.append(summarySlot);
-
-  const startButton = el('button', {
-    type: 'button',
-    className: 'btn btn--primary btn--block',
-    text: state.liveTour?.status === 'in_progress' ? 'Reprendre la tournée' : 'Démarrer la tournée',
-    on: { click: () => void startLiveTour() },
-  });
-
   const newTourButton = el('button', {
     type: 'button',
-    className: 'btn btn--secondary',
+    className: 'btn btn--secondary btn--block',
     text: 'Nouvelle tournée',
     on: {
       click: async () => {
@@ -228,13 +208,42 @@ export function renderTour(root, state) {
     },
   });
 
+  content.append(el('div', { className: 'tour-sheet__steps' }, [
+    el('h3', { className: 'add-section__title', text: 'Ordre optimisé' }),
+    el('p', {
+      className: 'field-hint',
+      text: state.learning?.tours >= 5
+        ? 'Durées apprises · heures d’arrivée estimées étape par étape'
+        : '20 min sur place par arrêt · heures d’arrivée estimées étape par étape',
+    }),
+    buildSteps(state),
+    el('div', { className: 'tour-sheet__secondary' }, [newTourButton, clearButton]),
+  ]));
+
+  // Emplacement réservé au résumé IA : masqué tant que le service n'a pas répondu.
+  const summarySlot = el('div', {
+    className: 'summary',
+    attrs: { hidden: '', 'data-ai-slot': '' },
+  }, [
+    icon('sparkle', 16),
+    el('span', { text: 'Résumé IA' }),
+  ]);
+  content.append(summarySlot);
+
+  const startButton = el('button', {
+    type: 'button',
+    className: 'btn btn--primary btn--block',
+    text: state.liveTour?.status === 'in_progress' ? 'Reprendre la tournée' : 'Démarrer la tournée',
+    on: { click: () => void startLiveTour() },
+  });
+
   const sheet = el('section', {
     className: 'sheet tour-sheet',
     attrs: { 'aria-label': 'Résultat de la tournée' },
   }, [
     header,
     content,
-    el('div', { className: 'sheet-footer tour-sheet__footer' }, [startButton, newTourButton, clearButton]),
+    el('div', { className: 'sheet-footer tour-sheet__footer' }, [startButton]),
   ]);
 
   initSheet(sheet, { header, scroller: content });

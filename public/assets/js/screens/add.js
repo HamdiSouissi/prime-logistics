@@ -607,14 +607,13 @@ function singleTab(state) {
   const card = scanCard(state);
   if (card) content.append(card);
 
-  const searching = state.singleStatus === 'loading';
-  const searchButton = el('button', {
-    type: 'button',
-    className: `btn btn--secondary btn--block${searching ? ' is-loading' : ''}${state.singleQuery.trim().length >= 3 ? ' is-ready' : ''}`,
-    attrs: { disabled: searching || state.offline },
-    on: { click: () => search(currentState) },
-  }, [icon('search', 16), document.createTextNode(searching ? 'Recherche en cours…' : 'Rechercher')]);
-  content.append(el('div', { className: 'add-action' }, [searchButton]));
+  // Pas de bouton « Rechercher » : la recherche se lance pendant la frappe.
+  // Entrée valide la saisie libre quand aucune suggestion n'est survolée.
+  input.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.defaultPrevented) return;
+    event.preventDefault();
+    search(currentState);
+  });
 
   if (state.addMode === 'depot' && canUsePosition()) {
     content.append(el('button', {

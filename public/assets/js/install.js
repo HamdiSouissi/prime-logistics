@@ -34,6 +34,14 @@ function dismissedRecently() {
   }
 }
 
+function markDismissed() {
+  try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch { /* stockage indisponible */ }
+}
+
+function canShowInstallPrompt() {
+  return !(installed || isStandalone() || dismissedRecently());
+}
+
 function markInstalled() {
   installed = true;
   try { localStorage.setItem(INSTALLED_KEY, '1'); } catch { /* stockage indisponible */ }
@@ -147,7 +155,7 @@ export function openInstallGuide() {
 
 /** Invitation à installer : capsule haute (A2), masquée trois jours après « Plus tard ». */
 export function offerInstall() {
-  if (installed || isStandalone() || dismissedRecently()) return;
+  if (!canShowInstallPrompt()) return;
 
   show({
     icon: 'download',
@@ -156,9 +164,7 @@ export function offerInstall() {
     action: { label: 'Installer', onClick: openInstallGuide },
     duration: 0,
     closeLabel: 'Plus tard',
-    onDismiss: () => {
-      try { localStorage.setItem(LATER_KEY, String(Date.now())); } catch { /* stockage indisponible */ }
-    },
+    onDismiss: markDismissed,
   });
 }
 
@@ -173,9 +179,12 @@ export function openGuideFromQr() {
 export function initInstall() {
   window.addEventListener('appinstalled', markInstalled);
   // Après « Plus tard », la capsule reste masquée trois jours : la réproposer
-  // au prochain retour sur la page, dès que le délai est écoulé.
+  // au prochain retour sur la page ou changement d'écran, dès que le délai est écoulé.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
+    offerInstall();
+  });
+  window.addEventListener('prime:screen-change', () => {
     offerInstall();
   });
 }

@@ -200,14 +200,16 @@ export function renderHistory(root, state) {
     sheetHandle(),
     el('div', { className: 'tour-sheet__head' }, [
       el('h2', { text: isDetail ? 'Détail de la tournée' : 'Historique' }),
-      el('span', { className: 'badge', text: `${state.historyTours.length} tournée${state.historyTours.length > 1 ? 's' : ''}` }),
+      el('div', { className: 'history-head__side' }, [
+        el('span', { className: 'badge', text: `${state.historyTours.length} tournée${state.historyTours.length > 1 ? 's' : ''}` }),
+        el('button', {
+          type: 'button',
+          className: 'icon-button sheet-close',
+          attrs: { 'aria-label': closeLabel },
+          on: { click: isDetail ? closeHistoryDetail : () => setState({ screen: SCREENS.HOME }) },
+        }, [icon('close', 20)]),
+      ]),
     ]),
-    el('button', {
-      type: 'button',
-      className: 'icon-button sheet-close',
-      attrs: { 'aria-label': closeLabel },
-      on: { click: isDetail ? closeHistoryDetail : () => setState({ screen: SCREENS.HOME }) },
-    }, [icon('close', 20)]),
   ]);
 
   let content;
@@ -233,7 +235,7 @@ export function renderHistory(root, state) {
     // DESIGN §5.8 : le calendrier reste toujours visible ; l'état vide se place dessous.
     content = calendar(state);
     if (state.historyTours.length === 0) {
-      content.append(el('div', { className: 'home-empty home-empty--inline' }, [
+      content.append(el('div', { className: 'home-empty home-empty--inline history-empty' }, [
         el('h2', { text: 'Aucune tournée ce mois-ci' }),
         el('p', {
           text: 'Les tournées terminées apparaîtront ici. Vous pouvez aussi importer un fichier JSON pour retrouver un historique existant.',

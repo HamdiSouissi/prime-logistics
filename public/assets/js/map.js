@@ -9,6 +9,7 @@ let userMarker = null;
 let accuracyCircle = null;
 let lastBounds = null;
 let lastFitKey = '';
+let lastScreen = '';
 const stopMarkers = new Map();
 // Les polylignes survivent aux rendus : setStyle() rend le fondu CSS de 300 ms possible.
 const segmentLines = [];
@@ -27,6 +28,10 @@ function mapInsets() {
   const mapRect = map?.getContainer().getBoundingClientRect();
   let covered = 0;
 
+  const visibleHeight = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--sheet-visible-height')
+  );
+
   if (sheet && mapRect) {
     const sheetRect = sheet.getBoundingClientRect();
     covered = Math.max(
@@ -35,13 +40,16 @@ function mapInsets() {
     );
   }
 
+  if (Number.isFinite(visibleHeight) && visibleHeight > 0) {
+    covered = Math.max(covered, Math.round(visibleHeight));
+  }
+
   return {
     paddingTopLeft: [48, 96],
     paddingBottomRight: [48, Math.round(covered)],
   };
 }
 
-/** Recalcule les marges après un changement de cran et recadre si une zone est connue. */
 /** Coordonnées d'un appui long sur la carte, pour poser un point sans géocodage. */
 export function latLngFromPointer(event) {
   if (!map) return null;
@@ -50,6 +58,7 @@ export function latLngFromPointer(event) {
   return { lat: latLng.lat, lng: latLng.lng };
 }
 
+/** Recalcule les marges après un changement de cran et recadre si une zone est connue. */
 export function refreshMapInsets() {
   if (!map) return;
   map.invalidateSize({ animate: false, pan: false });
@@ -375,14 +384,17 @@ export function renderMap(state) {
 
   const insets = mapInsets();
   const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${archiveTour?.id ?? ''}:${insets.paddingBottomRight[1]}`;
-  if (lastBounds && fitKey !== lastFitKey) {
+  const screenChanged = lastScreen !== state.screen;
+  if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     lastFitKey = fitKey;
     map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: true });
-  } else if (!lastBounds && fitKey !== lastFitKey) {
+  } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
     lastFitKey = fitKey;
     map.setView([48.8566, 2.3522], 11, { ...insets, animate: false });
   }
+
+  lastScreen = state.screen;
 
   if (state.highlightedStopId) {
     const marker = stopMarkers.get(state.highlightedStopId);

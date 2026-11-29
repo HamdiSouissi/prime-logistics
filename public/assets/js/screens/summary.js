@@ -181,13 +181,13 @@ export function renderSummary(root, state) {
         el('h2', { text: 'Tournée terminée' }),
         el('p', { className: 'summary-subtitle', text: day }),
       ]),
+      el('button', {
+        type: 'button',
+        className: 'icon-button sheet-close',
+        attrs: { 'aria-label': 'Fermer le récapitulatif' },
+        on: { click: leaveSummary },
+      }, [icon('close', 20)]),
     ]),
-    el('button', {
-      type: 'button',
-      className: 'icon-button sheet-close',
-      attrs: { 'aria-label': 'Fermer le récapitulatif' },
-      on: { click: leaveSummary },
-    }, [icon('close', 20)]),
   ]);
 
   const content = el('div', { className: 'sheet-scroll' }, [

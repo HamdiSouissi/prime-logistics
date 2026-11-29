@@ -1,6 +1,7 @@
 import { clear, el, icon, scrollWithin } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration } from '../ui/format.js';
+import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen,
@@ -10,12 +11,7 @@ import {
 import { recalculateLive } from '../core/prediction.js';
 import { loadNavProvider } from '../storage.js';
 
-function stat(value, label) {
-  return el('div', { className: 'stat' }, [
-    el('span', { className: 'stat-value', text: value }),
-    el('span', { className: 'stat-label', text: label }),
-  ]);
-}
+
 
 function clock(iso) {
   if (!iso) return '—';
@@ -56,16 +52,21 @@ function stopState(stop) {
 /** Ecart affiché par rapport à la prévision figée au départ. */
 function predictionStats(tour) {
   const forecast = recalculateLive(tour);
+  const current = nextStop(tour);
   const diffS = Math.round(forecast?.diffS ?? 0);
   const late = diffS > 0;
-  const diffLabel = `${late ? 'En retard de' : 'En avance de'} ${formatDuration(Math.abs(diffS))}`;
-  return el('div', { className: 'stats prediction-stats' }, [
-    stat(`~${clock(forecast?.etaAt?.[tour.stops[0]?.id])}`, 'Prochain arrêt'),
-    stat(`~${clock(forecast?.endAt)}`, 'Fin prévue'),
-    el('div', { className: `stat${diffS === 0 ? '' : late ? ' stat--danger' : ' stat--success'}` }, [
-      el('span', { className: 'stat-value', text: diffLabel }),
-      el('span', { className: 'stat-label', text: 'Écart' }),
-    ]),
+  const diffLabel = diffS === 0
+    ? 'À l’heure'
+    : late ? 'En retard de' : 'En avance de';
+  const diffValue = diffS === 0 ? '0 min' : formatDuration(Math.abs(diffS));
+  const nextArrival = !current || tour.status === 'completed'
+    ? '—'
+    : `~${clock(forecast?.etaAt?.[current.id])}`;
+
+  return createStats([
+    { label: 'Arrivée prévue', value: nextArrival },
+    { label: 'Fin prévue', value: `~${clock(forecast?.endAt)}` },
+    { label: diffLabel, value: diffValue, tone: diffS === 0 ? '' : late ? 'danger' : 'success' },
   ]);
 }
 
@@ -147,9 +148,9 @@ function actionsRow(stop) {
       disabled: !arrived, disabledHint: 'Disponible après Arrivé',
       onActivate: () => markDone(stop.id),
     }),
-    actionButton('Échec / Absent', {
+    actionButton('Échec', {
       variant: 'danger', glyph: 'close',
-      disabled: !arrived && stop.status !== 'en_route', disabledHint: 'Disponible après Arrivé',
+      disabled: settled, disabledHint: 'Arrêt déjà traité',
       onActivate: () => void markFailed(stop.id),
     }),
   ]);
@@ -171,17 +172,19 @@ function legStats(tour, stopId) {
 /** Bloc « Prochain arrêt » en haut du panneau (DESIGN §5.3). */
 function nextStopBlock(stop, tour, position) {
   const stats = legStats(tour, stop.id) ?? {};
-  const enRoute = stop.status === 'en_route';
-  const detail = enRoute && stop.navLaunchedAt
-    ? `En route depuis ${clock(stop.navLaunchedAt)}`
-    : stop.etaAt
-      ? `Arrivée estimée ~${clock(stop.etaAt)}`
-      : 'En attente';
+  const durationS = Number(stats.durationS);
+  const distanceM = Number(stats.distanceM);
+  const hasStats = Number.isFinite(durationS) && Number.isFinite(distanceM);
 
   return el('div', { className: 'live-next' }, [
-    el('span', { className: 'eyebrow live-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
-    el('h2', { className: 'live-next__address', text: stop.label }),
-    el('p', { className: 'live-next__detail', text: detail }),
+    el('div', { className: 'live-next__main' }, [
+      el('span', { className: 'live-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
+      el('h2', { className: 'live-next__address', text: stop.label }),
+    ]),
+    el('div', { className: 'live-next__side' }, [
+      el('strong', { className: 'live-next__time', text: hasStats ? formatDuration(durationS) : '—' }),
+      el('span', { className: 'live-next__distance', text: hasStats ? formatDistance(distanceM) : '' }),
+    ]),
   ]);
 }
 
@@ -262,17 +265,18 @@ export function renderLive(root, state) {
     content.append(predictionStats(tour));
   }
 
+  const delayMin = Math.round((Number(tour.plan?.traffic?.delayS ?? tour.trafficDelayS) || 0) / 60);
   content.append(el('div', { className: 'live-traffic-row' }, [
     el('button', {
       type: 'button',
-      className: 'btn btn--quiet',
-      text: `${providerLabel()} · Changer d’application`,
+      className: 'live-traffic-row__link',
+      text: `${providerLabel()} · Changer`,
       on: { click: openNavigationSettings },
     }),
     el('button', {
       type: 'button',
-      className: `btn btn--quiet${tour.plan?.traffic?.used ? ' traffic-pill--live' : ''}`,
-      text: '↻ +Recalculer avec le trafic',
+      className: `traffic-pill live-traffic-row__pill${tour.plan?.traffic?.used ? ' traffic-pill--live' : ''}`,
+      text: `↻ +${delayMin} min trafic · Recalculer`,
       on: { click: () => void recalculateTraffic() },
     }),
   ]));
