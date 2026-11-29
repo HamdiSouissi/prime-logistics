@@ -59,8 +59,31 @@ $waitPort = static function (int $port, int $timeoutMs = 8000): bool {
     return false;
 };
 
+/** Attends qu'un serveur réponde réellement (HTTP), pas seulement le port. */
+$waitReady = static function (callable $probe, int $timeoutMs = 10000): bool {
+    $deadline = microtime(true) + $timeoutMs / 1000;
+    while (microtime(true) < $deadline) {
+        if ($probe()) {
+            return true;
+        }
+        usleep(200_000);
+    }
+
+    return false;
+};
+
+/** Probe HTTP simple : vrai quand la réponse a un code HTTP. */
+$probeHttp = static function (string $url): bool {
+    $handle = curl_init($url);
+    curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 2, CURLOPT_NOBODY => true]);
+    $ok = curl_exec($handle) !== false;
+    curl_close($handle);
+
+    return $ok;
+};
+
 /** Appel JSON à l'API locale, avec les en-têtes attendus. */
-$requestJson = static function (string $action, array $body) use (APP_PORT): array {
+$requestJson = static function (string $action, array $body): array {
     $payload = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     $url = sprintf('http://127.0.0.1:%d/api/?action=%s', APP_PORT, $action);
     $handle = curl_init($url);
@@ -134,8 +157,10 @@ try {
         $check('démarrage des serveurs', false, 'proc_open a échoué');
     } else {
         $servers = [$osrm, $app];
-        $osrmReady = $waitPort(OSRM_PORT);
-        $appReady = $waitPort(APP_PORT);
+        $osrmReady = $waitPort(OSRM_PORT)
+            && $waitReady(fn () => $probeHttp(sprintf('http://127.0.0.1:%d/table/v1/driving/4.8356,45.7640;4.8380,45.7620', OSRM_PORT)));
+        $appReady = $waitPort(APP_PORT)
+            && $waitReady(fn () => ($requestJson('ping', [])['body']['ok'] ?? false) === true);
         $check('faux OSRM démarré', $osrmReady);
         $check('API démarrée', $appReady);
 
@@ -156,7 +181,8 @@ try {
             $check('optimize répond ok:true', $optOk, 'status ' . $optimize['status']);
             $optData = $optimize['body']['data'] ?? [];
             $check('optimize.order présent', is_array($optData['order'] ?? null) && count($optData['order']) === 3);
-            $check('optimize.sequence dépôt en bouts', ($optData['sequence'] ?? [])[0] === 'depot' && end($optData['sequence'] ?? []) === 'depot');
+            $sequence = $optData['sequence'] ?? [];
+            $check('optimize.sequence dépôt en bouts', ($sequence[0] ?? null) === 'depot' && end($sequence) === 'depot');
             $check('optimize.legs présente', is_array($optData['legs'] ?? null) && count($optData['legs']) >= 3);
             $check('optimize.geometry présente', is_array($optData['geometry'] ?? null) && count($optData['geometry']) > 0);
             $check('optimize.method présente', in_array($optData['method'] ?? '', ['single', 'exact', 'heuristic'], true));

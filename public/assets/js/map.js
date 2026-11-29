@@ -121,8 +121,8 @@ function stopVisualState(stop, upcoming = false) {
 }
 
 function clearSegments() {
-  segmentLines.splice(0).forEach((line) => routeLayer.removeLayer(line));
-  haloLines.splice(0).forEach((line) => routeLayer.removeLayer(line));
+  segmentLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
+  haloLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
   segmentKeys.length = 0;
   haloKeys.length = 0;
 }
@@ -378,6 +378,10 @@ export function renderMap(state) {
   if (lastBounds && fitKey !== lastFitKey) {
     lastFitKey = fitKey;
     map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: true });
+  } else if (!lastBounds && fitKey !== lastFitKey) {
+    // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
+    lastFitKey = fitKey;
+    map.setView([48.8566, 2.3522], 11, { ...insets, animate: false });
   }
 
   if (state.highlightedStopId) {
