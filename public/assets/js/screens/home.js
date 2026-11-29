@@ -180,12 +180,6 @@ function emptyState() {
     el('p', {
       text: 'Renseignez le dépôt, ajoutez vos livraisons, puis laissez l’algorithme tracer le chemin le plus rapide.',
     }),
-    el('button', {
-      type: 'button',
-      className: 'btn btn--primary',
-      text: 'Définir mon dépôt',
-      on: { click: () => openAdd('depot') },
-    }),
   ]);
 }
 
@@ -380,17 +374,23 @@ export function renderHome(root, state) {
     ]),
   ]);
 
+  const footer = [];
+  if (!state.depot) {
+    // Sans dépôt, l'action possible reste dans le pied ancré : elle ne peut
+    // ni sortir du viewport ni être recouverte par le panneau de planification.
+    footer.push(el('button', {
+      type: 'button',
+      className: 'btn btn--primary btn--depot-cta',
+      text: 'Définir mon dépôt',
+      on: { click: () => openAdd('depot') },
+    }));
+  }
+  footer.push(planButton, el('p', { className: 'cta-note', text: note }));
+
   const sheet = el('section', {
-    className: 'sheet home-sheet',
+    className: `sheet home-sheet${state.depot ? '' : ' home-sheet--no-depot'}`,
     attrs: { 'aria-label': 'Détails de la tournée' },
-  }, [
-    header,
-    content,
-    el('div', { className: 'sheet-footer' }, [
-      planButton,
-      el('p', { className: 'cta-note', text: note }),
-    ]),
-  ]);
+  }, [header, content, el('div', { className: 'sheet-footer' }, footer)]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);

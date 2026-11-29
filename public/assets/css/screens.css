@@ -32,7 +32,8 @@
 .summary-sheet .sheet-scroll,
 .history-sheet .sheet-scroll,
 .settings-scroll {
-  max-height: calc(100% - 116px);
+  /* Le pied est dans le flux : la hauteur disponible est réservée par le flex,
+     sans constante de pixels qui laisse la liste recouvrir le bouton. */
   /* Seule cette liste défile ; le dégradé signale qu'il reste du contenu. */
   overflow-y: auto;
   overflow-x: hidden;
@@ -45,23 +46,22 @@
 }
 
 .home-sheet .sheet-scroll {
-  padding-bottom: var(--space-1);
+  padding-bottom: 0;
 }
 
 .sheet.is-reduced .sheet-scroll {
   display: none;
 }
 
-/* Le pied reste ancré au bas de la zone visible, quel que soit le cran. */
+/* Le pied reste ancré au bas de la zone visible, quel que soit le cran.
+   Dans le flux, il réserve sa place au contenu ; la marge négative compense
+   le padding de la feuille pour aligner le bas sur la zone sûre. */
 .home-sheet .sheet-footer,
 .tour-sheet .sheet-footer,
 .live-sheet .sheet-footer,
 .summary-sheet .sheet-footer,
 .history-sheet .sheet-footer {
-  position: absolute;
-  left: var(--space-5);
-  right: var(--space-5);
-  bottom: var(--safe-bottom);
+  margin-bottom: calc(-1 * var(--space-5));
   z-index: 2;
   background: var(--color-surface);
   transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
@@ -73,7 +73,8 @@
 .live-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
 .summary-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
 .history-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
-.sheet.is-reduced .cta-note {
+.sheet.is-reduced .cta-note,
+.home-sheet--no-depot.is-reduced .btn--plan {
   display: none;
 }
 
@@ -218,7 +219,7 @@
   gap: var(--space-2);
   width: 100%;
   min-height: var(--touch-min);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-1);
   padding: 0 var(--space-2) 0 var(--space-3);
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-button);

@@ -286,8 +286,8 @@ async function mainFlow(page, captureNamePrefix = null, vp = { width: 390, heigh
   await assertMarkerAboveSheet(page, 'Ajouter');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-02-ajouter`, vp.width, vp.height);
 
-  const closeAdd = page.locator('#add-screen button[aria-label="Fermer"]').first();
-  await tap(page, closeAdd, 'Fermer Ajouter');
+  const closeAdd = page.locator('#add-screen button[aria-label="Annuler"]').first();
+  await tap(page, closeAdd, 'Annuler Ajouter');
   check('Retour accueil après fermer', await page.locator('#home-screen:not([hidden])').isVisible());
 
   const planBtn = page.locator('#home-screen .btn--plan, button:has-text("Planifier ma tournée")').first();

@@ -83,7 +83,15 @@ async function useMyPosition(state) {
 }
 
 function closeAdd() {
-  setState({ screen: SCREENS.HOME, error: null });
+  clearIsland();
+  setState({ screen: SCREENS.HOME, error: null, pinnedPoint: null });
+}
+
+/** Après un redessin, le champ redevient actif : WebKit ne focuse pas un tap sur un bouton. */
+export function focusAddressInput(root, state) {
+  if (state.scan || state.addTab !== 'single') return;
+  const input = root.querySelector('#address-input');
+  if (input && document.activeElement !== input) input.focus({ preventScroll: true });
 }
 
 async function search(state, { preselectFirst = false } = {}) {
@@ -798,7 +806,7 @@ export function renderAdd(root, state) {
   const closeButton = el('button', {
     type: 'button',
     className: 'icon-button icon-button--quiet',
-    attrs: { 'aria-label': 'Fermer' },
+    attrs: { 'aria-label': 'Annuler' },
     on: { click: closeAdd },
   }, [icon('close', 20)]);
 

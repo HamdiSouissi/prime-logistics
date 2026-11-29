@@ -1,8 +1,8 @@
 {
-  "date": "2026-11-28T19:22:42.620Z",
+  "date": "2026-11-29T15:01:27.558Z",
   "navigateur": "WebKit 27.2, 393x852",
   "seuil": 4.5,
-  "assertions": 50,
+  "assertions": 51,
   "failures": 0,
   "rows": [
     {
@@ -126,6 +126,14 @@
       "conforme": true
     },
     {
+      "bouton": "live-action btn--danger",
+      "état": "normal",
+      "texte": "rgb(194, 49, 43)",
+      "fond": "rgb(255, 255, 255)",
+      "ratio": 5.57,
+      "conforme": true
+    },
+    {
       "bouton": "btn--danger",
       "état": "survol",
       "texte": "rgb(255, 255, 255)",
@@ -137,16 +145,16 @@
       "bouton": "btn--danger",
       "état": "appui",
       "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(191, 48, 42)",
-      "ratio": 5.72,
+      "fond": "rgb(194, 49, 43)",
+      "ratio": 5.57,
       "conforme": true
     },
     {
       "bouton": "btn--danger",
       "état": "désactivé ARIA",
-      "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(122, 30, 26)",
-      "ratio": 10.35,
+      "texte": "rgb(122, 30, 26)",
+      "fond": "rgb(232, 232, 232)",
+      "ratio": 8.45,
       "conforme": true
     },
     {
@@ -176,9 +184,9 @@
     {
       "bouton": "btn--success",
       "état": "désactivé ARIA",
-      "texte": "rgb(255, 255, 255)",
-      "fond": "rgb(14, 90, 66)",
-      "ratio": 8.2,
+      "texte": "rgb(14, 90, 66)",
+      "fond": "rgb(232, 232, 232)",
+      "ratio": 6.7,
       "conforme": true
     },
     {
@@ -344,9 +352,9 @@
     {
       "bouton": "history-day",
       "état": "sélectionné",
-      "texte": "rgb(10, 10, 10)",
-      "fond": "rgb(255, 244, 244)",
-      "ratio": 18.38,
+      "texte": "rgb(255, 255, 255)",
+      "fond": "rgb(10, 10, 10)",
+      "ratio": 19.8,
       "conforme": true
     },
     {

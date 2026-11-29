@@ -1,6 +1,6 @@
 {
-  "date": "2026-11-28T19:24:16.073Z",
-  "url": "http://localhost:8000/",
+  "date": "2026-11-29T14:59:39.469Z",
+  "url": "http://127.0.0.1:8123/",
   "widths": [
     360,
     393,
@@ -43,9 +43,9 @@
     "OK   430px après glissement bas : bouton applicatif cliquable — clics 0 → 1, cible true, superpositions 0",
     "OK   430px glissement retour 70 % : panneau à 70 % — visible 546px / viewport 780px = 0.7, 546px, matrix(1, 0, 0, 1, 0, 0)",
     "OK   430px après glissement haut : bouton applicatif cliquable — clics 0 → 1, cible true, superpositions 0",
-    "OK   mise à jour : ancien cache supprimé — prime-v22-shell",
+    "OK   mise à jour : ancien cache supprimé — prime-v28-shell",
     "OK   mise à jour : CSS courant servi sans mélange — règle pixels true, ancienne règle false",
-    "OK   mise à jour : panneau correct — 0.7, classes sheet home-sheet",
+    "OK   mise à jour : panneau correct — 0.7, classes sheet home-sheet home-sheet--no-depot",
     "OK   dvh simulé absent — CSS.supports patché : true",
     "OK   dvh désactivé : panneau à 70 % — visible 546px / viewport 780px = 0.7, 546px, matrix(1, 0, 0, 1, 0, 0)",
     "OK   mode debug limité à dev — env prod, encart false",

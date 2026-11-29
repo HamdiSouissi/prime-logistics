@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-29T14:58:08.810Z",
+  "url": "http://127.0.0.1:8123/",
+  "navigator": "WebKit, 390×844 DPR3, 375×667 DPR3, standalone simulé, safe-area 47px/34px",
+  "assertions": 28,
+  "failures": 0,
+  "results": [
+    "OK   390×844 safe-area iPhone simulée — {\"top\":47,\"bottom\":34}",
+    "OK   390×844 accueil affiché sans dépôt",
+    "OK   390×844 bouton « Définir mon dépôt » présent — count=1",
+    "OK   390×844 planification grisée sans dépôt — {\"planDisabled\":true,\"planText\":\"Planifier ma tournée\",\"depotInFooter\":true,\"depotPrimary\":true}",
+    "OK   390×844 dépôt mis en avant dans le pied — {\"planDisabled\":true,\"planText\":\"Planifier ma tournée\",\"depotInFooter\":true,\"depotPrimary\":true}",
+    "OK   390×844 centre du bouton libre (elementFromPoint) — {\"x\":195,\"y\":710,\"hitIsButton\":true,\"hitTag\":\"BUTTON\",\"hitText\":\"Définir mon dépôt\",\"rect\":{\"top\":685,\"bottom\":735,\"height\":50}}",
+    "OK   390×844 tap ouvre l'écran de saisie du dépôt",
+    "OK   390×844 feuille stabilisée avant mesure",
+    "OK   390×844 feuille de dépôt visible dans le viewport — {\"title\":\"Adresse du dépôt\",\"sheetInViewport\":true,\"inputInViewport\":true,\"sheet\":{\"top\":253,\"bottom\":844,\"height\":591},\"input\":{\"top\":356,\"bottom\":405},\"viewport\":{\"width\":390,\"height\":844},\"focused\":true,\"active\":\"INPUT#address-input\",\"buttons\":[\"Annuler\",\"Scanner une adresse\",\"Effacer le texte\"]}",
+    "OK   390×844 panneau de saisie à 70 % du viewport — {\"sheet\":{\"top\":253,\"bottom\":844,\"height\":591},\"viewport\":{\"width\":390,\"height\":844}}",
+    "OK   390×844 champ « Adresse de livraison » focusé — actif=INPUT#address-input",
+    "OK   390×844 bouton « Annuler » présent — count=1, boutons=[\"Annuler\",\"Scanner une adresse\",\"Effacer le texte\"]",
+    "OK   390×844 « Annuler » ramène à l'accueil",
+    "OK   375×667 safe-area iPhone simulée — {\"top\":47,\"bottom\":34}",
+    "OK   375×667 accueil affiché sans dépôt",
+    "OK   375×667 bouton « Définir mon dépôt » présent — count=1",
+    "OK   375×667 planification grisée sans dépôt — {\"planDisabled\":true,\"planText\":\"Planifier ma tournée\",\"depotInFooter\":true,\"depotPrimary\":true}",
+    "OK   375×667 dépôt mis en avant dans le pied — {\"planDisabled\":true,\"planText\":\"Planifier ma tournée\",\"depotInFooter\":true,\"depotPrimary\":true}",
+    "OK   375×667 centre du bouton libre (elementFromPoint) — {\"x\":188,\"y\":533,\"hitIsButton\":true,\"hitTag\":\"BUTTON\",\"hitText\":\"Définir mon dépôt\",\"rect\":{\"top\":508,\"bottom\":558,\"height\":50}}",
+    "OK   375×667 tap ouvre l'écran de saisie du dépôt",
+    "OK   375×667 feuille stabilisée avant mesure",
+    "OK   375×667 feuille de dépôt visible dans le viewport — {\"title\":\"Adresse du dépôt\",\"sheetInViewport\":true,\"inputInViewport\":true,\"sheet\":{\"top\":200,\"bottom\":667,\"height\":467},\"input\":{\"top\":303,\"bottom\":352},\"viewport\":{\"width\":375,\"height\":667},\"focused\":true,\"active\":\"INPUT#address-input\",\"buttons\":[\"Annuler\",\"Scanner une adresse\",\"Effacer le texte\"]}",
+    "OK   375×667 panneau de saisie à 70 % du viewport — {\"sheet\":{\"top\":200,\"bottom\":667,\"height\":467},\"viewport\":{\"width\":375,\"height\":667}}",
+    "OK   375×667 champ « Adresse de livraison » focusé — actif=INPUT#address-input",
+    "OK   375×667 bouton « Annuler » présent — count=1, boutons=[\"Annuler\",\"Scanner une adresse\",\"Effacer le texte\"]",
+    "OK   375×667 « Annuler » ramène à l'accueil",
+    "OK   aucune erreur console WebKit applicative",
+    "OK   aucune erreur JavaScript WebKit"
+  ],
+  "errors": {
+    "console": [
+      "390×844 console : Viewport argument key \"interactive-widget\" not recognized and ignored.",
+      "390×844 console : Viewport argument key \"interactive-widget\" not recognized and ignored.",
+      "375×667 console : Viewport argument key \"interactive-widget\" not recognized and ignored.",
+      "375×667 console : Viewport argument key \"interactive-widget\" not recognized and ignored."
+    ],
+    "page": []
+  }
+}

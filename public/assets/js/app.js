@@ -12,7 +12,7 @@ import {
 import { plannedDeparture } from './core/prediction.js';
 import { recomputeTotals, restoreTour } from './live-tour.js';
 import { renderHome, planTour } from './screens/home.js';
-import { renderAdd } from './screens/add.js';
+import { focusAddressInput, renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
 import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
@@ -54,7 +54,7 @@ startLoader();
 // Diagnostic tactile : jamais chargé en production, même si le paramètre est présent.
 if (dataset.debug === '1' && dataset.env === 'dev') {
   const debugUrl = new URL('./ui/debug.js', import.meta.url);
-  debugUrl.searchParams.set('v', dataset.assetVersion || 'v27');
+  debugUrl.searchParams.set('v', dataset.assetVersion || 'v28');
   import(debugUrl.href).then(({ initDebug }) => initDebug()).catch(() => undefined);
 }
 
@@ -314,7 +314,10 @@ function render() {
   renderDemoPanel(state);
 
   if (state.screen === SCREENS.HOME) renderHome(roots.home, state);
-  if (state.screen === SCREENS.ADD) renderAdd(roots.add, state);
+  if (state.screen === SCREENS.ADD) {
+    renderAdd(roots.add, state);
+    focusAddressInput(roots.add, state);
+  }
   if (state.screen === SCREENS.TOUR) renderTour(roots.tour, state);
   if (state.screen === SCREENS.LIVE) renderLive(roots.live, state);
   if (state.screen === SCREENS.SUMMARY) renderSummary(roots.summary, state);
