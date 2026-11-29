@@ -213,6 +213,7 @@ function homeStats(state) {
       id: 'depart-time',
       value: clockLabel(state.departAt),
       'aria-label': 'Heure de départ',
+      step: '60',
     },
     on: {
       change: (event) => {
@@ -224,11 +225,17 @@ function homeStats(state) {
       },
     },
   });
-  input.className = 'stat__value stat__value--editable';
+  input.className = 'stat__input';
+  const value = el('span', {
+    className: 'stat__value stat__value--editable stat__value--time',
+    text: clockLabel(state.departAt),
+    attrs: { 'aria-hidden': 'true' },
+  });
+  const departNode = el('span', { className: 'stat__time-wrap' }, [value, input]);
 
   return createStats([
     { label: 'Arrêts', value: String(state.stops.length) },
-    { label: 'Départ', node: input },
+    { label: 'Départ', node: departNode },
     { label: 'Distance', value: state.tour ? formatDistance(state.tour.total_distance_m) : '—' },
     { label: 'Fin prévue', value: clockLabel(state.tour?.endAtPredicted) },
   ]);
@@ -244,7 +251,36 @@ export function renderHome(root, state) {
 
   const content = el('div', { className: 'sheet-scroll' });
 
-  content.append(homeStats(state));
+  // DESIGN §5.1 / A9 : un seul champ, avec la caméra à droite dans le champ.
+  const search = el('div', { className: 'home-search' }, [
+    el('button', {
+      type: 'button',
+      className: 'home-search__open',
+      attrs: { 'aria-label': 'Rechercher une adresse' },
+      on: {
+        click: (event) => {
+          playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
+          openAdd('addresses');
+        },
+      },
+    }, [
+      icon('search', 20),
+      el('span', { text: 'Rechercher une adresse' }),
+      icon('chevron', 18),
+    ]),
+    el('button', {
+      type: 'button',
+      className: 'icon-button field-camera',
+      attrs: { 'aria-label': 'Scanner une adresse', title: 'Scanner une adresse' },
+      on: {
+        click: (event) => {
+          playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
+          openScanAddress();
+        },
+      },
+    }, [icon('camera', 20)]),
+  ]);
+  content.append(search, homeStats(state));
 
   if (!state.depot) {
     content.append(emptyState());
@@ -252,22 +288,10 @@ export function renderHome(root, state) {
     content.append(depotBlock(state));
     content.append(stopList(state));
 
-    content.append(el('div', { className: 'home-footer-row' }, [
-      el('button', {
-        type: 'button',
-        className: 'icon-button field-camera',
-        attrs: { 'aria-label': 'Scanner une adresse', title: 'Scanner une adresse' },
-        on: {
-          click: (event) => {
-            playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
-            openScanAddress();
-          },
-        },
-      }, [icon('camera', 20)]),
-      el('button', {
-        type: 'button',
-        className: 'btn btn--quiet btn--danger-text',
-        text: 'Tout effacer',
+    content.append(el('button', {
+      type: 'button',
+      className: 'btn btn--quiet btn--danger-text',
+      text: 'Tout effacer',
       on: {
         click: async () => {
           const confirmed = await confirmDialog({
@@ -280,8 +304,7 @@ export function renderHome(root, state) {
           setState({ depot: null, stops: [], tour: null, highlightedStopId: null });
         },
       },
-      }),
-    ]));
+    }));
   }
 
   if (state.error) {
