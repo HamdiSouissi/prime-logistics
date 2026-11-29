@@ -15,3 +15,6 @@
 # Fichiers système
 .DS_Store
 Thumbs.db
+
+# Outils de test et logs locaux (wrapper PHP WASM, diagnostics)
+/tmp/

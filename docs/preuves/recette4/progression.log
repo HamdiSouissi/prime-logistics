@@ -1,10 +1,2 @@
-2026-11-28T19:23:33.725Z Démarrage du test tactile
-2026-11-28T19:23:34.248Z Chrome CDP connecté
-2026-11-28T19:23:34.307Z Domaines CDP activés
-2026-11-28T19:23:34.322Z Toucher et CPU x4 configurés
-2026-11-28T19:23:34.929Z Ancien cache prime-v4 injecté avant la première navigation
-2026-11-28T19:23:34.930Z Largeur 360px : début
-2026-11-28T19:23:46.785Z Largeur 393px : début
-2026-11-28T19:23:58.439Z Largeur 430px : début
-2026-11-28T19:24:13.151Z Attente de l’activation du service worker
-2026-11-28T19:24:13.159Z Service worker activé
+2026-11-28T23:46:38.457Z Démarrage du test tactile
+2026-11-28T23:46:38.458Z ARRÊT : Chrome introuvable : C:\Program Files\Google\Chrome\Application\chrome.exe
