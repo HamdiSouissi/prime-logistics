@@ -87,3 +87,34 @@ test('la migration est unique et ne touche pas à la clé source', async () => {
     delete globalThis.localStorage;
   }
 });
+
+test('50 tournées fictives : calendrier fluide et jours comptés correctement', () => {
+  const tours = Array.from({ length: 50 }, (_, index) => {
+    const day = 1 + (index % 28);
+    const hour = 8 + (index % 10);
+    const startedAt = new Date(2026, 10, day, hour, 0).toISOString();
+    return {
+      id: `bulk-${index}`,
+      status: 'completed',
+      depot: { label: 'Dépôt', lat: 45.77, lng: 4.83 },
+      stops: [{ id: 's1', label: 'République', lat: 45.764, lng: 4.835, status: 'done', order: 1 }],
+      startedAt,
+      endedAt: new Date(Date.parse(startedAt) + 3600000).toISOString(),
+      createdAt: startedAt,
+      plan: { total_distance_m: 1000, total_duration_s: 3600, legs: [], order: ['s1'] },
+      prediction: { endAtPredicted: new Date(Date.parse(startedAt) + 3600000).toISOString() },
+      endPos: { lat: 45.77, lng: 4.83 },
+    };
+  });
+
+  const started = process.hrtime.bigint();
+  const cells = monthGrid(2026, 10, tours);
+  const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+
+  assert.equal(cells.length, 42);
+  const total = cells.reduce((sum, cell) => sum + cell.count, 0);
+  assert.equal(total, 50);
+  // Aucun jour ne dépasse 10 tournées et le calendrier reste instantané.
+  assert.ok(cells.every((cell) => cell.count <= 10));
+  assert.ok(elapsedMs < 50, `calendrier trop lent : ${elapsedMs} ms`);
+});

@@ -7,9 +7,12 @@ import { openHistory } from '../history-actions.js';
 import { apiRequest } from '../api.js';
 import { loadSettings } from '../storage.js';
 import { SCREENS, setState } from '../state.js';
+import { setHomeRoute } from '../map.js';
+import { createStats } from '../ui/stats.js';
+import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 
-function stat(value, label) {
-  return el('div', { className: 'stat' }, [
+function stat(value, label, variant = '') {
+  return el('div', { className: `stat${variant ? ` stat--${variant}` : ''}` }, [
     el('span', { className: 'stat-value', text: value }),
     el('span', { className: 'stat-label', text: label }),
   ]);
@@ -38,32 +41,37 @@ const STOP_LABELS = {
 
 /** Une ligne par arrêt, avec les horodatages et la note courte éventuelle. */
 function timeline(stop) {
-  const detail = [
-    `${clock(stop.arrivedAt)} → ${clock(stop.doneAt)}`,
-    stop.serviceS > 0 ? `sur place ${formatDuration(stop.serviceS)}` : null,
-    stop.note === '' ? null : stop.note,
-  ].filter(Boolean).join(' · ');
+  let detail;
+  if (stop.status === 'skipped') {
+    detail = stop.note === '' ? null : stop.note;
+  } else {
+    detail = [
+      `${clock(stop.arrivedAt)} → ${clock(stop.doneAt)}`,
+      stop.serviceS > 0 ? `sur place ${formatDuration(stop.serviceS)}` : null,
+      stop.note === '' ? null : stop.note,
+    ].filter(Boolean).join(' · ');
+  }
 
   return el('li', { className: `steps__item steps__item--${stop.status}` }, [
     el('span', { className: 'stop-row__index', text: String(stop.order) }),
     el('div', { className: 'route-label', attrs: { title: stop.label } }, [
       el('span', { text: stop.label }),
-      el('span', { className: 'steps__meta', text: detail }),
+      detail ? el('span', { className: 'steps__meta', text: detail }) : null,
     ]),
     el('span', { className: 'live-stop__state', text: STOP_LABELS[stop.status] ?? stop.status }),
   ]);
 }
 
-/** Carte retour domicile : le libellé reste sur le téléphone, seules les coordonnées partent. */
+/** Carte « Rentrer à la maison » (maquette D8). Seules les coordonnées partent au serveur. */
 function homeCard(tour) {
   const settings = loadSettings(document.body.dataset.env === 'prod' ? 'prod' : 'dev');
   if (!settings.home) {
+    setHomeRoute(null);
     return el('button', {
       type: 'button',
-      className: 'btn btn--quiet home-card__link',
-      text: 'Ajouter mon domicile',
-      on: { click: () => setState({ screen: SCREENS.SETTINGS }) },
-    });
+      className: 'pl-btn pl-btn--secondary pl-home-add',
+      on: { click: () => setState({ screen: SCREENS.ADD, addMode: 'home', addTab: 'single', error: null, returnScreen: SCREENS.SUMMARY }) },
+    }, [icon('house', 19, { stroke: 2.2 }), document.createTextNode('Ajouter mon domicile')]);
   }
 
   const gap = tour.depot ? distanceM(tour.depot, tour.endPos) : null;
@@ -76,172 +84,144 @@ function homeCard(tour) {
   const from = origin ? { lat: rounded(origin.lat), lng: rounded(origin.lon ?? origin.lng) } : null;
   const key = from ? JSON.stringify([from, settings.home.lat, settings.home.lng]) : null;
 
-  const card = el('section', { className: 'home-card', attrs: { 'aria-label': 'Rentrer à la maison' } }, [
-    el('span', { className: 'eyebrow', text: 'RENTRER À LA MAISON' }),
-    el('div', { className: 'home-card__head' }, [
-      el('span', { className: 'home-card__icon' }, [icon('home', 22)]),
-      el('span', { className: 'home-card__copy' }, [
-        el('strong', { text: 'Domicile' }),
-        el('span', { className: 'route-label', attrs: { title: settings.home.label }, text: settings.home.label }),
+  const route = el('div', { className: 'pl-home__route' }, [
+    el('span', { className: 'pl-home__meta', text: 'Calcul de l’itinéraire…' }),
+  ]);
+  const card = el('section', { className: 'pl-home', attrs: { 'aria-label': 'Rentrer à la maison' } }, [
+    el('div', { className: 'pl-home__head' }, [
+      el('span', { className: 'pl-home__icon' }, [icon('houseFill', 18, { fill: true })]),
+      el('div', { className: 'pl-home__copy' }, [
+        el('div', { className: 'pl-home__title', text: 'Domicile' }),
+        el('div', { className: 'pl-home__address', attrs: { title: settings.home.label }, text: settings.home.label }),
       ]),
     ]),
+    route,
+    el('div', { className: 'pl-home__actions' }, [
+      primaryButton('Y aller', { iconName: 'navigate', onClick: () => openNavigationTo(settings.home.lat, settings.home.lng) }),
+      secondaryButton('Plus tard', { gray: true, onClick: () => leaveSummary() }),
+    ]),
+    el('div', { className: 'pl-home__mention', text: mention }),
   ]);
-  const details = el('div', { className: 'home-card__route' }, [
-    el('span', { text: 'Calcul de l’itinéraire…' }),
-  ]);
-  card.append(details, el('p', { className: 'field-hint', text: mention }));
-  card.append(el('div', { className: 'home-card__actions' }, [
-    el('button', {
-      type: 'button',
-      className: 'btn btn--primary',
-      text: 'Y aller',
-      on: { click: () => openNavigationTo(settings.home.lat, settings.home.lng) },
-    }),
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet',
-      text: 'Plus tard',
-      on: { click: () => card.remove() },
-    }),
-  ]));
+  card.querySelector('.pl-home__actions .pl-btn--primary svg')?.setAttribute('fill', 'currentColor');
 
-  function showRoute(route) {
-    if (!details.isConnected) return;
-    clear(details);
-    const traffic = route.traffic?.used
-      ? `+${Math.round((Number(route.traffic.delayS) || 0) / 60)} min de trafic`
-      : 'Durée estimée sans trafic';
-    details.append(
-      el('strong', { className: 'home-card__duration', text: formatDuration(route.durationS) }),
-      el('span', {
-        text: `${formatDistance(route.distanceM)} · arrivée ~${clock(route.etaAt)} · ${traffic}`,
-      }),
+  function showRoute(data) {
+    if (!route.isConnected) return;
+    clear(route);
+    const delay = Math.round((Number(data.traffic?.delayS) || 0) / 60);
+    route.append(
+      el('span', { className: 'pl-home__duration', text: formatDuration(data.durationS) }),
+      el('span', { className: 'pl-home__meta', text: `${formatDistance(data.distanceM)} · arrivée ~${clock(data.etaAt)}` }),
+      el('span', { className: 'pl-home__traffic', text: data.traffic?.used ? `+${delay} min de trafic` : 'sans trafic en direct' }),
     );
+    if (Array.isArray(data.geometry)) setHomeRoute({ coordinates: data.geometry });
   }
 
   if (homeRouteCache?.key === key) {
-    showRoute(homeRouteCache.route);
+    window.requestAnimationFrame(() => showRoute(homeRouteCache.route));
   } else if (from) {
     void apiRequest('route', {
       from,
       to: { lat: rounded(settings.home.lat), lng: rounded(settings.home.lng) },
-    }).then((route) => {
-      homeRouteCache = { key, route };
-      showRoute(route);
+    }).then((data) => {
+      homeRouteCache = { key, route: data };
+      showRoute(data);
     }).catch(() => {
-      if (!details.isConnected) return;
-      clear(details);
-      details.append(el('span', { text: 'Itinéraire indisponible pour le moment.' }));
+      if (!route.isConnected) return;
+      clear(route);
+      route.append(el('span', { className: 'pl-home__meta', text: 'Itinéraire indisponible pour le moment.' }));
     });
   }
 
   return card;
 }
 
-/** Écran de fin : toutes les durées viennent des horodatages du modèle. */
+/** Carte « Retour au dépôt » : même gabarit que le domicile, bouton « Y aller ». */
+function depotCard(tour) {
+  const depot = tour.depot;
+  const lat = Number(depot?.lat);
+  const lng = Number(depot?.lon ?? depot?.lng);
+  const go = primaryButton('Y aller', { iconName: 'navigate', disabled: !Number.isFinite(lat) || !Number.isFinite(lng), onClick: () => openNavigationTo(lat, lng) });
+  go.querySelector('svg')?.setAttribute('fill', 'currentColor');
+  return el('section', { className: 'pl-home', attrs: { 'aria-label': 'Retour au dépôt' } }, [
+    el('div', { className: 'pl-home__head' }, [
+      el('span', { className: 'pl-home__icon' }, [icon('houseFill', 18, { fill: true })]),
+      el('div', { className: 'pl-home__copy' }, [
+        el('div', { className: 'pl-home__title', text: 'Dépôt' }),
+        el('div', { className: 'pl-home__address', attrs: { title: depot?.label ?? '' }, text: depot?.label ?? 'Adresse inconnue' }),
+      ]),
+    ]),
+    go,
+  ]);
+}
+
+/** Écran « Tournée terminée » (maquette D8) : durées issues des horodatages du modèle. */
 export function renderSummary(root, state) {
   clear(root);
 
   if (!state.summaryTour) {
-    root.append(el('section', { className: 'sheet summary-sheet' }, [
-      el('div', { className: 'sheet-scroll' }, [
+    root.append(el('section', { className: 'sheet summary-sheet pl-sheet' }, [
+      el('div', { className: 'sheet-scroll pl-scroll' }, [
         el('p', { className: 'home-sheet__intro', text: 'Aucun récapitulatif à afficher.' }),
       ]),
-      el('div', { className: 'sheet-footer' }, [
-        el('button', {
-          type: 'button',
-          className: 'btn btn--primary btn--block',
-          text: 'Retour à l’accueil',
-          on: { click: leaveSummary },
-        }),
-      ]),
+      el('div', { className: 'sheet-footer pl-footer' }, [primaryButton('Retour à l’accueil', { onClick: leaveSummary })]),
     ]));
     return;
   }
 
   const tour = recomputeTotals(state.summaryTour);
   const totals = tour.totals;
-  const day = new Date(tour.endedAt ?? tour.startedAt ?? tour.createdAt)
-    .toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const predictedEnd = tour.prediction?.endAtPredicted;
+  const deltaMin = (predictedEnd && tour.endedAt)
+    ? Math.round((Date.parse(tour.endedAt) - Date.parse(predictedEnd)) / 60000)
+    : null;
+  const day = dayLabel(new Date(tour.endedAt ?? tour.startedAt ?? tour.createdAt));
 
-  const header = el('div', { className: 'sheet-drag-header' }, [
-    sheetHandle(),
-    el('div', { className: 'tour-sheet__head' }, [
-      el('h2', { text: 'Tournée terminée' }),
-      el('span', { className: 'badge badge--optimized' }, [
-        icon('check', 13), document.createTextNode(day),
+  const header = sheetHeader({
+    title: 'Tournée terminée',
+    subtitle: `${day} · ${clock(tour.startedAt)} → ${clock(tour.endedAt)}`,
+    onClose: leaveSummary,
+  });
+
+  const skipped = tour.stops.filter((stop) => stop.status === 'skipped').length;
+  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
+    createStats([
+      { label: 'Temps total', value: formatDuration(totals.realS) },
+      { label: 'Conduite', value: formatDuration(totals.drivingS) },
+      { label: 'Sur place', value: formatDuration(totals.onSiteS) },
+    ]),
+    createStats([
+      { label: 'Livrées', value: String(totals.delivered), tone: 'success' },
+      { label: 'Échecs', value: String(totals.failed), tone: 'danger' },
+      { label: 'Non visités', value: String(skipped) },
+    ]),
+    el('div', { className: 'pl-endline' }, [
+      el('span', {}, [
+        document.createTextNode('Fin réelle '),
+        el('b', { text: clock(tour.endedAt) }),
+        el('span', { className: 'pl-endline__muted', text: ` · prévue ${clock(predictedEnd)}` }),
       ]),
-    ]),
-  ]);
-
-  const content = el('div', { className: 'sheet-scroll' }, [
-    el('p', { className: 'eyebrow', text: `Démarrée à ${clock(tour.startedAt)} · terminée à ${clock(tour.endedAt)}` }),
-    el('div', { className: 'stats summary-stats' }, [
-      stat(formatDuration(totals.realS), 'Réel'),
-      stat(formatDuration(totals.onSiteS), 'Sur place'),
-      stat(formatDuration(totals.drivingS), 'Conduite'),
-      stat(`${totals.delivered}/${tour.stops.length}`, 'Livrées'),
-      stat(String(totals.failed), 'Échecs'),
-      stat(String(tour.stops.filter((stop) => stop.status === 'skipped').length), 'Non visités'),
-    ]),
-    el('div', { className: 'notice' }, [
-      icon('clock', 16),
-      el('span', {
-        text: `Estimation OSRM ${formatDuration(totals.plannedDurationS)} · ${formatDistance(totals.plannedDistanceM)} · écart ${signedDuration(totals.deltaS)}`,
+      deltaMin === null ? null : el('span', {
+        className: 'pl-endline__pill',
+        text: `${deltaMin > 0 ? '+' : deltaMin < 0 ? '−' : '±'}${Math.abs(deltaMin)} min`,
       }),
     ]),
-    el('p', { className: 'summary-end' }, [
-      document.createTextNode(`Fin réelle ${clock(tour.endedAt)} · prévue ${clock(tour.prediction?.endAtPredicted)}`),
-      el('span', {
-        className: `traffic-pill${tour.prediction?.source === 'tomtom' ? ' traffic-pill--live' : ''}`,
-        text: `${signedDuration(totals.deltaS)} · ${tour.prediction?.source === 'tomtom' ? 'trafic en direct' : 'sans trafic en direct'}`,
-      }),
-    ]),
-    homeCard(tour),
   ]);
 
   if (!state.summaryArchived) {
-    content.append(el('div', { className: 'notice notice--warning' }, [
+    content.append(el('div', { className: 'notice notice--warning pl-notice' }, [
       icon('warning', 16),
       el('span', { text: 'Historique indisponible : le récapitulatif reste sur ce téléphone.' }),
+      el('button', { type: 'button', className: 'notice__action', text: 'Réessayer', on: { click: () => void retrySummaryArchive() } }),
     ]));
-    content.append(el('button', {
-      type: 'button',
-      className: 'btn btn--secondary btn--block',
-      text: 'Réessayer l’archivage',
-      on: { click: () => void retrySummaryArchive() },
-    }));
   }
 
-  content.append(el('div', { className: 'live-sheet__stops' }, [
-    el('h3', { className: 'add-section__title', text: 'Chronologie' }),
-    el('ol', { className: 'steps' }, tour.stops.map(timeline)),
-  ]));
-
-  const footer = el('div', { className: 'sheet-footer history-footer' }, [
-    el('button', {
-      type: 'button',
-      className: 'btn btn--primary',
-      text: 'Voir l’historique',
-      on: {
-        click: () => {
-          leaveSummary();
-          openHistory();
-        },
-      },
-    }),
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet',
-      text: 'Accueil',
-      on: { click: leaveSummary },
-    }),
-  ]);
+  content.append(sectionTitle('Retour au dépôt'), depotCard(tour));
+  content.append(sectionTitle('Rentrer à la maison'), homeCard(tour));
 
   const sheet = el('section', {
-    className: 'sheet summary-sheet',
+    className: 'sheet summary-sheet pl-sheet',
     attrs: { 'aria-label': 'Récapitulatif de la tournée' },
-  }, [header, content, footer]);
+  }, [header, content, el('div', { className: 'pl-safe' })]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);

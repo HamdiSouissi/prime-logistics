@@ -64,7 +64,6 @@ final class HttpClient implements HttpClientInterface
         $responseBody = curl_exec($handle);
         $error = curl_error($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-        curl_close($handle);
 
         if ($responseBody === false || $error !== '') {
             throw new RuntimeException('Appel sortant impossible.');

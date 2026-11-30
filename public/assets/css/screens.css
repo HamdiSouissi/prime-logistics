@@ -32,7 +32,8 @@
 .summary-sheet .sheet-scroll,
 .history-sheet .sheet-scroll,
 .settings-scroll {
-  max-height: calc(100% - 116px);
+  /* Le pied est dans le flux : la hauteur disponible est réservée par le flex,
+     sans constante de pixels qui laisse la liste recouvrir le bouton. */
   /* Seule cette liste défile ; le dégradé signale qu'il reste du contenu. */
   overflow-y: auto;
   overflow-x: hidden;
@@ -45,26 +46,32 @@
 }
 
 .home-sheet .sheet-scroll {
-  padding-bottom: var(--space-1);
+  padding-bottom: 0;
 }
 
 .sheet.is-reduced .sheet-scroll {
   display: none;
 }
 
-/* Le pied reste ancré au bas de la zone visible, quel que soit le cran. */
+/* Le pied reste ancré au bas de la zone visible, quel que soit le cran.
+   Dans le flux, il réserve sa place au contenu ; la marge négative compense
+   le padding de la feuille pour aligner le bas sur la zone sûre. */
 .home-sheet .sheet-footer,
 .tour-sheet .sheet-footer,
 .live-sheet .sheet-footer,
 .summary-sheet .sheet-footer,
 .history-sheet .sheet-footer {
-  position: absolute;
-  left: var(--space-5);
-  right: var(--space-5);
-  bottom: var(--safe-bottom);
+  margin-bottom: calc(-1 * var(--space-5));
   z-index: 2;
   background: var(--color-surface);
   transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
+}
+
+/* Le pied de l'accueil empile les actions et la note avec le même espacement. */
+.home-sheet .sheet-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 /* En cran réduit, seul le bouton principal du pied reste dans la bande visible. */
@@ -73,7 +80,8 @@
 .live-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
 .summary-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
 .history-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
-.sheet.is-reduced .cta-note {
+.sheet.is-reduced .cta-note,
+.home-sheet--no-depot.is-reduced .btn--plan {
   display: none;
 }
 
@@ -90,6 +98,44 @@
 }
 
 /* Écran 1 — Accueil */
+
+/* Le libellé occupe toute la largeur utile : la vignette passe sous lui. */
+.home-sheet .depot-card {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label label action"
+    "icon address action";
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: 0;
+}
+
+.home-sheet .depot-card .depot-copy {
+  display: contents;
+}
+
+.home-sheet .depot-card .depot-icon {
+  grid-area: icon;
+  width: 24px;
+  height: 24px;
+}
+
+.home-sheet .depot-card .eyebrow {
+  grid-area: label;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.home-sheet .depot-card .truncate {
+  display: block;
+  grid-area: address;
+}
+
+.home-sheet .depot-card .btn--quiet {
+  grid-area: action;
+  justify-self: end;
+}
 
 .home-sheet__intro {
   margin: 0 0 var(--space-1);
@@ -180,8 +226,8 @@
   gap: var(--space-2);
   width: 100%;
   min-height: var(--touch-min);
-  margin-bottom: var(--space-2);
-  padding: 0 var(--space-3);
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-2) 0 var(--space-3);
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-button);
   background: var(--color-fill);
@@ -190,11 +236,26 @@
   text-align: left;
 }
 
-.home-search span {
+.home-search__open {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.home-search__open span {
   flex: 1 1 auto;
 }
 
-.home-search > svg:last-child {
+.home-search__open > svg:last-child {
   color: var(--color-tertiary);
 }
 
@@ -213,7 +274,8 @@
 .stop-row__status--warning { color: var(--color-traffic-text); }
 
 .cta-note {
-  margin: var(--space-2) 0 0;
+  /* L'écart avec les boutons vient du gap du pied. */
+  margin: 0;
   color: var(--color-muted);
   font-size: var(--text-caption);
   text-align: center;
@@ -363,6 +425,8 @@
   inset: 0;
   z-index: 550;
   background: var(--map-dim);
+  /* #map::after assombrit déjà la carte : ce voile ne doit pas voler le hit-test des marqueurs. */
+  pointer-events: none;
 }
 
 .add-sheet {
@@ -374,8 +438,9 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  height: calc(100vh - var(--safe-top) - 56px);
-  height: calc(100dvh - var(--safe-top) - 56px);
+  height: 70vh;
+  height: 70dvh;
+  max-height: calc(100dvh - var(--safe-top) - 56px);
   padding: var(--space-4) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--color-surface);
@@ -385,6 +450,7 @@
 
 .add-sheet__header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -485,13 +551,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-2);
   margin-bottom: var(--space-1);
 }
 
+/* Le titre occupe seul sa ligne : les badges ne peuvent plus le faire plier en 360 px. */
 .tour-sheet__head h2 {
+  flex: 0 0 100%;
   margin: 0;
+  white-space: nowrap;
   font-size: var(--text-title);
+}
+
+.live-head__badges {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.live-progress {
+  font-variant-numeric: tabular-nums;
 }
 
 .tour-sheet__notice {
@@ -515,29 +598,58 @@
 
 /* Écran 4 — Tournée en cours */
 .live-next {
-  margin-top: var(--space-5);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-float);
-}
-
-.live-next__label {
-  margin: var(--space-2) 0;
-  font-size: var(--text-title);
-}
-
-.live-next__actions,
-.live-next__secondary {
   display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
 }
 
-.live-next__actions .btn,
-.live-next__secondary .btn {
-  flex: 1;
+.live-next__main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.live-next__eyebrow {
+  display: block;
+  margin: 0 0 var(--space-1);
+  color: var(--color-stop);
+  font-size: var(--text-small);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.live-next__address {
+  margin: 0;
+  color: var(--color-label);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+
+.live-next__side {
+  flex: none;
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+  text-align: right;
+}
+
+.live-next__time {
+  color: var(--color-label);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-next__distance {
+  color: var(--color-secondary);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 .live-sheet__stops {
@@ -669,6 +781,94 @@
   background: var(--color-ink);
 }
 
+/* Quatre boutons d'action sur une seule ligne (DESIGN §5.3), 64 px de hauteur. */
+.live-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+}
+
+.live-action {
+  flex-direction: column;
+  gap: 4px;
+  min-height: var(--action-height);
+  padding: var(--space-2) 4px;
+  font-size: var(--text-caption);
+  border-radius: var(--radius-card);
+}
+
+.live-action__icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+}
+
+.live-action__icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.live-action__label {
+  line-height: 1.15;
+}
+
+.live-action.btn--primary {
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+
+.live-action.btn--secondary {
+  background: var(--color-card);
+  border-color: var(--color-separator);
+  color: var(--color-label);
+}
+
+.live-action.btn--success {
+  background: var(--color-card);
+  border-color: var(--color-success);
+  color: var(--color-success);
+}
+
+.live-action.btn--success .live-action__icon {
+  color: var(--color-success);
+}
+
+.live-action.btn--danger {
+  background: var(--color-card);
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.live-action.btn--danger .live-action__icon {
+  color: var(--color-danger);
+}
+
+/* État désactivé visible, sans ambiguïté (P0-4). */
+.live-action.is-disabled,
+.btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+.live-action.is-disabled.btn--secondary,
+.live-action.is-disabled.btn--success,
+.live-action.is-disabled.btn--danger {
+  background: var(--color-fill);
+  border-color: var(--color-separator);
+  color: var(--color-tertiary);
+}
+
+.live-action.is-disabled .live-action__icon {
+  color: var(--color-tertiary);
+}
+
+.live-finish {
+  margin-top: var(--space-4);
+}
+
 .live-stop__actions {
   display: flex;
   flex-wrap: wrap;
@@ -693,17 +893,38 @@
   color: var(--color-surface);
 }
 
+/* Le libellé « Échec » des actions de tournée reste rouge sur fond clair. */
+.live-action.btn--danger:not(:disabled):not(.is-disabled):not([aria-disabled='true']) {
+  color: var(--color-danger);
+}
+
 .btn[aria-disabled='true'] {
   cursor: not-allowed;
 }
 
 .btn--danger[aria-disabled='true'],
+.btn--danger[aria-disabled='true']:hover,
+.btn--danger[aria-disabled='true']:active {
+  background: var(--color-disabled-bg);
+  border-color: var(--color-disabled-border);
+  color: var(--color-danger-deep);
+  opacity: 1;
+}
+
 .btn--danger:disabled {
   background: var(--color-danger-deep);
   color: var(--color-surface);
 }
 
 .btn--success[aria-disabled='true'],
+.btn--success[aria-disabled='true']:hover,
+.btn--success[aria-disabled='true']:active {
+  background: var(--color-disabled-bg);
+  border-color: var(--color-disabled-border);
+  color: var(--color-success-deep);
+  opacity: 1;
+}
+
 .btn--success:disabled {
   background: var(--color-success-deep);
   color: var(--color-surface);
@@ -831,7 +1052,7 @@
 }
 
 .history-day--today {
-  border-color: var(--color-border);
+  color: var(--color-stop);
 }
 
 .history-day--active {
@@ -839,9 +1060,15 @@
   font-weight: 600;
 }
 
+/* Jour sélectionné : rond noir, numéro blanc (DESIGN §5.8). */
 .history-day--selected {
-  border-color: var(--color-accent);
-  background: var(--color-stop-soft);
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+
+.history-day--selected.history-day--today {
+  color: var(--color-card);
 }
 
 .history-day__dot {
@@ -864,6 +1091,25 @@
 .history-day-list,
 .history-detail__title {
   margin-top: var(--space-5);
+}
+
+/* Marge de défilement pour amener la liste au-dessus du pied ancré après un tap sur un jour. */
+.history-sheet .sheet-scroll.history-scroll--with-list {
+  padding-bottom: calc(var(--space-10) + var(--space-4));
+}
+
+.history-tour-row__meta {
+  color: var(--color-secondary);
+  font-size: var(--text-caption);
+}
+
+/* Seul l'écart est coloré : le nombre d'échecs reste dans la couleur lisible du statut. */
+.history-tour-row .parsed-row__status .history-tour-row__delta.is-late {
+  color: var(--color-danger);
+}
+
+.history-tour-row .parsed-row__status .history-tour-row__delta.is-early {
+  color: var(--color-success-text);
 }
 
 .history-tour-row {
@@ -1086,8 +1332,43 @@
   margin: var(--space-3) 0;
 }
 
-.live-traffic-row .btn {
-  min-height: var(--touch-min);
+.live-traffic-row__link {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-secondary);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.live-traffic-row__pill {
+  flex: none;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tour-sheet__secondary {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.sheet-close {
+  flex: none;
+}
+
+.history-head__side {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.history-empty {
+  padding-bottom: var(--space-3);
 }
 
 .home-card__head {
@@ -1145,6 +1426,66 @@
   text-decoration: line-through;
 }
 
+/* Contrôle segmenté iOS (DESIGN §5.9). */
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-card);
+  background: var(--color-fill);
+}
+
+.segmented__button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: 0 6px;
+  border: 0;
+  border-radius: calc(var(--radius-card) - 2px);
+  background: var(--color-card);
+  color: var(--color-secondary);
+  font-size: var(--text-caption);
+  font-weight: 700;
+  letter-spacing: -.1px;
+  transition: background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.segmented__button.is-chosen {
+  background: var(--color-ink);
+  color: var(--color-card);
+}
+
+.segmented__label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 12px 24px;
+}
+
+/* Échec de livraison — écran dédié (DESIGN §5.4). */
+.failure-sheet__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.failure-sheet__head h2 {
+  margin: 0;
+  font-size: var(--text-title);
+}
+
+.failure-sheet__stop {
+  color: var(--color-secondary);
+  font-size: var(--text-body);
+}
+
 .failure-reasons {
   display: flex;
   flex-direction: column;
@@ -1164,13 +1505,35 @@
   font-size: 15px;
 }
 
+/* Choix retenu : texte en gras, coche noire à droite. */
+.failure-reason.is-chosen,
 .failure-reason:has(input:checked) {
   background: var(--color-stop-soft);
-  color: var(--color-stop);
+  color: var(--color-ink);
+  font-weight: 700;
 }
 
 .failure-reason input {
   width: 20px;
   height: 20px;
   accent-color: var(--color-stop);
+}
+
+.failure-reason__check {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  color: var(--color-ink);
+}
+
+.failure-reason__check svg {
+  stroke-width: 3;
+}
+
+/* Sous-titre de date sous le titre « Tournée terminée ». */
+.summary-subtitle {
+  margin: 2px 0 0;
+  font-size: var(--text-caption);
+  color: var(--color-tertiary);
+  font-weight: 500;
 }

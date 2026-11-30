@@ -95,6 +95,21 @@
   color: var(--color-label);
 }
 
+/* Variante avec libellé visible (DESIGN §5.2 : « ‹ Modifier » / « Recalculer »). */
+.glass-bar__button--label {
+  width: auto;
+  min-width: var(--touch-min);
+  gap: 4px;
+  padding: 0 12px;
+  font-size: var(--text-caption);
+  font-weight: 700;
+  letter-spacing: -.1px;
+}
+
+.glass-bar__label {
+  white-space: nowrap;
+}
+
 /* Bouton rond posé juste au-dessus du panneau, quel que soit son cran. */
 .map-recenter {
   position: fixed;
@@ -122,7 +137,8 @@ body:has(.sheet) #map::after {
 
 /* Écrans de saisie : carte assombrie de 15 % sans masquer les marqueurs. */
 body[data-screen='add'] #map::after,
-body[data-screen='settings'] #map::after {
+body[data-screen='settings'] #map::after,
+body[data-screen='failure'] #map::after {
   background: var(--map-dim);
 }
 
@@ -463,6 +479,34 @@ body[data-screen='settings'] #map::after {
 .icon-button:disabled,
 .row-button:disabled {
   color: var(--color-quiet-disabled);
+}
+
+.btn[aria-disabled="true"],
+.btn[aria-disabled="true"]:hover,
+.btn[aria-disabled="true"]:active {
+  background: var(--color-disabled-bg);
+  border-color: var(--color-disabled-border);
+  color: var(--color-disabled-text);
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+  opacity: 1;
+}
+
+.btn.btn--danger[aria-disabled="true"],
+.btn.btn--danger[aria-disabled="true"]:hover,
+.btn.btn--danger[aria-disabled="true"]:active {
+  background: var(--color-disabled-bg);
+  border-color: var(--color-disabled-border);
+  color: var(--color-danger-deep);
+}
+
+.btn.btn--success[aria-disabled="true"],
+.btn.btn--success[aria-disabled="true"]:hover,
+.btn.btn--success[aria-disabled="true"]:active {
+  background: var(--color-disabled-bg);
+  border-color: var(--color-disabled-border);
+  color: var(--color-success-deep);
 }
 
 .btn--block {
@@ -857,10 +901,57 @@ body[data-screen='settings'] #map::after {
 }
 
 .stats--clarity .stat__value {
-  font-size: clamp(13px, calc(100cqi / (var(--n, 4) * .58)), var(--text-stat));
-  letter-spacing: -.02em;
-  line-height: 1.25;
+  font-size: clamp(13px, calc(100cqi / (var(--n, 4) * .58)), 20px);
+}
+
+/* Heure de départ modifiable dans la carte de chiffres (DESIGN §5.2 : souligné). */
+.stat__time-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+
+.stat__value--editable {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border-bottom: 2px solid var(--color-ink);
+  color: var(--color-ink);
   font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  cursor: pointer;
+}
+
+.stat__value--time {
+  pointer-events: none;
+}
+
+.stat__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.stat__input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
 .stat__value--success { color: var(--color-success-text); }
@@ -1308,6 +1399,21 @@ body.has-island .app-header {
   color: var(--color-card);
 }
 
+/* Non visité : gris, cerné de pointillés, tiret au centre (DESIGN §4). */
+.marker-stop--skipped {
+  background: var(--color-fill);
+  color: var(--color-tertiary);
+  border-style: dashed;
+  border-color: var(--color-tertiary);
+}
+
+.marker-stop__skip {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-tertiary);
+}
+
 .marker-stop--failed {
   background: var(--color-danger);
   color: var(--color-card);
@@ -1600,11 +1706,22 @@ body.has-island .app-header {
 
 .field-camera {
   flex: none;
-  width: var(--touch-min);
-  height: var(--touch-min);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-button);
-  background: var(--color-surface);
+  min-width: 44px;
+  width: 44px;
+  min-height: 44px;
+  height: 44px;
+  color: var(--color-secondary);
+  background: var(--color-fill);
+  box-shadow: none;
+}
+
+.field-clear {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--color-secondary);
+  background: transparent;
+  box-shadow: none;
 }
 
 .scan-card {

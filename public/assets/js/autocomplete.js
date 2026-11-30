@@ -211,15 +211,24 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
 
     list.replaceChildren();
     suggestions.forEach((suggestion, index) => {
-      const copy = el('span', { className: 'autocomplete__copy' }, [
-        el('span', { className: 'autocomplete__label' }, [highlighted(suggestion.label)]),
-      ]);
-      if (suggestion.secondary) {
-        copy.append(el('span', { className: 'autocomplete__secondary', text: suggestion.secondary }));
+      // Maquette D3 : icône à gauche, libellé (partie tapée en gras), ligne secondaire, distance.
+      const leadIcon = suggestion.kind === 'free'
+        ? icon('lines', 18, { stroke: 2 })
+        : suggestion.pinned ? icon('star2', 18, { fill: true })
+          : suggestion.kind === 'known' ? icon('clock2', 18, { stroke: 2.2 })
+            : icon('pinOutline', 18, { fill: false, stroke: 2.2 });
+      const lead = el('span', { className: `autocomplete__lead autocomplete__lead--${suggestion.pinned ? 'fav' : suggestion.kind}` }, [leadIcon]);
+      const labelNode = el('span', { className: 'autocomplete__label' }, [highlighted(suggestion.label)]);
+      if (suggestion.pinned) labelNode.append(el('span', { className: 'autocomplete__tag', text: 'Favori' }));
+      const copy = el('span', { className: 'autocomplete__copy' }, [labelNode]);
+      const secondaryParts = [];
+      if (suggestion.kind === 'free') secondaryParts.push('Saisie libre, vérification sur la carte');
+      else {
+        if (suggestion.secondary) secondaryParts.push(suggestion.secondary);
+        if (suggestion.kind === 'known') secondaryParts.push(suggestion.pinned ? 'lieu connu' : `utilisé ${suggestion.useCount || 1} fois`);
       }
+      if (secondaryParts.length) copy.append(el('span', { className: 'autocomplete__secondary', text: secondaryParts.join(' · ') }));
       const meta = el('span', { className: 'autocomplete__meta' });
-      const badgeNode = badge(suggestion);
-      if (badgeNode) meta.append(badgeNode);
       if (depot && Number.isFinite(depot.lat) && Number.isFinite(depot.lng)
         && Number.isFinite(suggestion.lat) && Number.isFinite(suggestion.lng)) {
         const km = distanceMeters(
@@ -232,7 +241,7 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
         }));
       }
       let suppressClick = false;
-      const children = [copy, meta];
+      const children = [lead, el('span', { className: 'autocomplete__body' }, [copy, meta])];
       let swipe = null;
 
       if (suggestion.kind === 'known') {

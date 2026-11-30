@@ -115,10 +115,22 @@ const live = await page.evaluate(() => {
   };
 });
 check('point en cours identifié', Boolean(live.label), live.title ?? '');
-check('actions sous l’adresse', live.actions.top >= live.label.bottom && live.actions.left >= live.label.left);
-check('actions pleine largeur de la colonne', Math.abs(live.actions.right - live.body.right) < 2 && Math.abs(live.actions.left - live.body.left) < 2,
-  `${Math.round(live.actions.left)}-${Math.round(live.actions.right)} vs ${Math.round(live.body.left)}-${Math.round(live.body.right)} ${JSON.stringify(live.diagnostics)}`);
-check('toutes les actions du point courant', live.buttons.includes('Y aller') && live.buttons.includes('Arrivé') && live.buttons.includes('Terminé') && live.buttons.includes('Échec / Absent'));
+const liveActions = await page.evaluate(() => {
+  const block = document.querySelector('.live-actions');
+  const next = document.querySelector('.live-next');
+  const rect = (node) => {
+    if (!node) return null;
+    const box = node.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+  };
+  return {
+    block: rect(block),
+    next: rect(next),
+    buttons: Array.from(block?.querySelectorAll('.btn') ?? []).map((button) => button.textContent.trim()),
+  };
+});
+check('actions sous le prochain arrêt', liveActions.block?.top >= liveActions.next?.bottom);
+check('toutes les actions du point courant', liveActions.buttons.includes('Y aller') && liveActions.buttons.includes('Arrivé') && liveActions.buttons.includes('Terminé') && liveActions.buttons.includes('Échec'));
 await page.screenshot({ path: join(OUTPUT, 'adresses-cours.png') });
 
 await page.evaluate(() => {

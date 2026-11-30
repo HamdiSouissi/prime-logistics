@@ -44,8 +44,21 @@ function fullHeight() {
   return Math.round(viewportHeight() * VISIBLE_RATIO);
 }
 
+/** Zone sûre basse réelle (pixels), lue sur une sonde CSS. */
+let safeProbe = null;
+function safeBottom() {
+  if (!safeProbe) {
+    safeProbe = document.createElement('div');
+    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none';
+    document.body.append(safeProbe);
+  }
+  return safeProbe.getBoundingClientRect().height || 0;
+}
 /** Bande visible du cran réduit : 200–236 px selon l'écran (DESIGN §2). */
 export function reducedHeight() {
+  // Un panneau peut demander une bande réduite plus haute (Tournée en cours : 4 boutons + navigation).
+  const wanted = Number(activeSheet?.sheet?.dataset?.reducedHeight);
+  if (Number.isFinite(wanted) && wanted > 0) return Math.round(wanted + Math.min(34, safeBottom()));
   return Math.round(Math.max(REDUCED_MIN, Math.min(REDUCED_MAX, viewportHeight() * REDUCED_RATIO)));
 }
 
@@ -82,6 +95,11 @@ function applyPosition(entry, position, animate) {
 export function setSheetPosition(position) {
   if (!activeSheet || !POSITIONS.includes(position) || activeSheet.position === position) return;
   applyPosition(activeSheet, position, true);
+}
+
+/** Oublie le panneau quand l'accueil est caché : plus aucun calcul de clavier dessus. */
+export function releaseSheet() {
+  activeSheet = null;
 }
 
 function handleViewportResize() {
@@ -186,6 +204,10 @@ function releaseDrag(entry, node, event, cancelled) {
 function bindDrag(entry, node, fromHeader) {
   node.addEventListener('pointerdown', (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    // Ne jamais démarrer un geste de panneau depuis un contrôle : il doit rester cliquable.
+    if (event.target.closest?.('button:not(.sheet-handle), input, textarea, select, a, [contenteditable="true"]')) {
+      return;
+    }
     if (entry.drag) return; // Ignorer le second doigt plutôt que d'écraser le geste en cours.
     entry.suppressClick = false;
     // Le ressort de l'aimantation précédente ne doit pas ralentir le seuil du nouveau geste.
@@ -293,6 +315,8 @@ export function initSheet(sheet, { header, scroller } = {}) {
   entry.header.addEventListener('click', (event) => {
     // La poignée a son propre basculement : ne pas le annuler en rebondissant ici.
     if (event.target.closest('.sheet-handle')) return;
+    // Un contrôle de l'en-tête (bouton fermer, etc.) ne doit pas agrandir le panneau.
+    if (event.target.closest('button, input, textarea, select, a, [contenteditable="true"]')) return;
     if (!entry.suppressClick && entry.position === 'reduced') {
       applyPosition(entry, 'full', true);
     }

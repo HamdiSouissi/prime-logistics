@@ -28,7 +28,7 @@ export function fitAllStats() {
 
 /**
  * Construit une carte de chiffres.
- * @param {Array<{label:string,value:string,tone?:string}>} items
+ * @param {Array<{label:string,value?:string,tone?:string,node?:HTMLElement}>} items
  * @returns {HTMLElement}
  */
 export function createStats(items = []) {
@@ -41,7 +41,7 @@ export function createStats(items = []) {
         text: String(item.label ?? ''),
         attrs: { title: String(item.label ?? '') },
       }),
-      el('span', {
+      item.node ?? el('span', {
         className: `stat__value${item.tone ? ` stat__value--${item.tone}` : ''}`,
         text: value,
         dataset: { n: String(Math.max(4, value.length)) },

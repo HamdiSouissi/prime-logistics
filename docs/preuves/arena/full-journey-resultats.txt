@@ -1,0 +1,2 @@
+3 assertion(s), 0 échec(s).
+

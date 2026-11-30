@@ -132,6 +132,165 @@ for (const scenario of scenarios()) {
   await page.screenshot({ path: join(OUTPUT, `itineraire-${scenario.name}.png`) });
 }
 
+/** Preuve T4/T5 : cadrage stable à l'entrée live, capsule visible puis masquée par un vrai tap. */
+async function assertLiveFraming(width, height) {
+  const label = `${width}px`;
+  // WebKit bloque l'enregistrement du service worker d'un second contexte sur la même origine :
+  // chaque mesure repart donc d'un navigateur neuf, comme sur un appareil distinct.
+  const framingBrowser = await webkit.launch();
+  const context = await framingBrowser.newContext({
+    viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+  });
+  await context.grantPermissions(['geolocation'], { origin: APP_URL });
+  await context.setGeolocation({ latitude: depot.lat, longitude: depot.lng });
+  const screenPage = await context.newPage();
+  screenPage.on('pageerror', (error) => errors.push(error.message));
+  // Le service worker est étranger au cadrage : le désactiver évite une file de notifications PWA aléatoire.
+  await screenPage.addInitScript(() => {
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        addEventListener() {},
+        register: () => Promise.reject(new Error('service worker désactivé pour la mesure de cadrage')),
+      },
+    });
+  });
+  await screenPage.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+  await screenPage.evaluate(({ planned, depot: point, stops: items }) => {
+    localStorage.setItem('prime-logistics-v0:prod', JSON.stringify({ depot: point, stops: items, tour: planned }));
+    localStorage.removeItem('prime-logistics-v0:live-tour:prod');
+    localStorage.removeItem('prime-logistics-v0:install-later');
+  }, { planned: plan, depot, stops });
+  await screenPage.reload({ waitUntil: 'domcontentloaded' });
+  await screenPage.waitForFunction(
+    () => document.getElementById('app-loader')?.classList.contains('is-exiting'),
+    null, { timeout: 45000 }
+  );
+  // Une seule invitation active : purger la file puis empêcher les changements d'écran d'en ajouter.
+  await screenPage.evaluate(async () => {
+    const [{ clearIsland }, { offerInstall }] = await Promise.all([
+      import('/assets/js/ui/island.js'),
+      import('/assets/js/install.js'),
+    ]);
+    clearIsland();
+    localStorage.removeItem('prime-logistics-v0:install-later');
+    offerInstall();
+    localStorage.setItem('prime-logistics-v0:install-later', String(Date.now()));
+  });
+  await screenPage.getByRole('button', { name: 'Voir la dernière tournée' }).tap();
+  await screenPage.waitForFunction(() => document.body.dataset.screen === 'tour', null, { timeout: 10000 });
+  await screenPage.getByRole('button', { name: 'Démarrer la tournée' }).tap();
+  await screenPage.waitForFunction(
+    () => document.body.dataset.screen === 'live' && !document.getElementById('live-screen').hidden,
+    null, { timeout: 20000 }
+  );
+
+  const waitStable = async () => {
+    // État stable mesuré : fin de l'animation d'entrée puis deux images identiques (barres et marqueurs).
+    await screenPage.evaluate(() => new Promise((resolve) => {
+      const screen = document.getElementById('live-screen');
+      const onEnd = (event) => {
+        if (event.target !== screen || event.animationName !== 'screen-in') return;
+        screen.removeEventListener('animationend', onEnd);
+        resolve(true);
+      };
+      screen.addEventListener('animationend', onEnd);
+      if (screen.getAnimations().some((animation) => animation.playState === 'finished')) {
+        screen.removeEventListener('animationend', onEnd);
+        resolve(true);
+      }
+    }));
+    await screenPage.waitForFunction(() => new Promise((resolve) => {
+      const screen = document.getElementById('live-screen');
+      const snapshot = () => {
+        const header = document.getElementById('app-header')?.getBoundingClientRect();
+        const island = document.querySelector('#island-root .island')?.getBoundingClientRect();
+        const sheet = screen.querySelector('.sheet')?.getBoundingClientRect();
+        const markers = Array.from(document.querySelectorAll('.leaflet-marker-icon')).map((node) => {
+          const rect = node.getBoundingClientRect();
+          return `${Math.round(rect.left)},${Math.round(rect.top)}`;
+        });
+        return `${Math.round(Math.max(header?.bottom ?? 0, island?.bottom ?? 0))}|${Math.round(sheet?.top ?? 0)}|${markers.join(';')}`;
+      };
+      const before = snapshot();
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(snapshot() === before)));
+    }), null, { timeout: 10000 });
+  };
+
+  const measure = async () => screenPage.evaluate(() => {
+    const screen = document.getElementById('live-screen');
+    const header = document.getElementById('app-header').getBoundingClientRect();
+    const islandNode = document.querySelector('#island-root .island');
+    const island = islandNode?.getBoundingClientRect();
+    const top = Math.max(header.bottom, island?.bottom ?? 0);
+    const sheet = screen.querySelector('.sheet')?.getBoundingClientRect();
+    const markers = Array.from(document.querySelectorAll('.leaflet-marker-icon'));
+    const tourMarkers = markers.filter((node) => node.querySelector('.marker-depot, .marker-stop'));
+    const framed = tourMarkers.map((node) => {
+      const rect = node.getBoundingClientRect();
+      return { top: Math.round(rect.top), bottom: Math.round(rect.bottom) };
+    });
+    const visible = markers.map((node) => {
+      const rect = node.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return {
+        x: Math.round(x), y: Math.round(y),
+        inFreeZone: Boolean(sheet && y > top && y < sheet.top && x > 0 && x < window.innerWidth),
+        uncovered: Boolean(hit && (node === hit || node.contains(hit))),
+      };
+    });
+    return {
+      top: Math.round(top), sheetTop: Math.round(sheet?.top ?? 0),
+      topInset: Number(document.getElementById('map').dataset.topInset),
+      islandVisible: Boolean(islandNode),
+      islandTitle: islandNode?.querySelector('.island__title')?.textContent ?? '',
+      tourMarkers: framed,
+      abovePanel: framed.every((marker) => marker.top >= top && marker.bottom <= sheet.top),
+      animationsFinished: screen.getAnimations().every((animation) => animation.playState === 'finished'),
+      visible: visible.filter((marker) => marker.inFreeZone && marker.uncovered),
+      total: markers.length,
+    };
+  });
+  const assertState = (stateLabel, measured, capsuleVisible) => {
+    check(`${stateLabel} : animation d'entrée terminée`, measured.animationsFinished, true);
+    check(`${stateLabel} : état de la capsule`, measured.islandVisible, capsuleVisible);
+    check(`${stateLabel} : titre de la capsule`, measured.islandTitle, capsuleVisible ? 'Installer Prime Logistics' : '');
+    check(`${stateLabel} : marqueur visible sous les barres et au-dessus du panneau`,
+      measured.visible.length > 0, true);
+    check(`${stateLabel} : cinq marqueurs de tournée`, measured.tourMarkers.length, 5);
+    check(`${stateLabel} : marqueurs entre barres (${measured.top}) et panneau (${measured.sheetTop}) ${JSON.stringify(measured.tourMarkers)}`,
+      measured.abovePanel, true);
+  };
+
+  await waitStable();
+  const visible = await measure();
+  assertState(`${label} capsule visible`, visible, true);
+  await screenPage.screenshot({ path: join(OUTPUT, `t4-live-cadrage-${width}x${height}-capsule.png`) });
+
+  await screenPage.getByRole('button', { name: 'Plus tard' }).tap();
+  await screenPage.locator('#island-root .island').waitFor({ state: 'detached', timeout: 5000 });
+  await waitStable();
+  const hidden = await measure();
+  assertState(`${label} capsule masquée`, hidden, false);
+  check(`${label} : bas des barres suit le retrait de la capsule`, hidden.top < visible.top, true);
+  check(`${label} : inset haut visible = bas réel + 18`, visible.topInset, visible.top + 18);
+  check(`${label} : inset haut masqué = bas réel + 18 (${hidden.top} → ${hidden.topInset})`,
+    hidden.topInset, hidden.top + 18);
+  check(`${label} : recadrage vers le haut après retrait`,
+    hidden.tourMarkers[0].top < visible.tourMarkers[0].top - 20, true);
+  await screenPage.screenshot({ path: join(OUTPUT, `t4-live-cadrage-${width}x${height}-sans-capsule.png`) });
+  await context.close();
+  await framingBrowser.close();
+}
+
+await context.close();
+await browser.close();
+for (const [width, height] of [[390, 844], [360, 780]]) {
+  await assertLiveFraming(width, height);
+}
+
 check('aucune erreur JavaScript WebKit', errors, []);
 writeFileSync(join(OUTPUT, 'resultats-itineraire.json'), JSON.stringify({
   date: new Date().toISOString(),
@@ -143,5 +302,4 @@ writeFileSync(join(OUTPUT, 'resultats-itineraire.json'), JSON.stringify({
   errors,
 }, null, 2));
 assert.equal(failures, 0, `${failures} échec(s)`);
-await browser.close();
 console.log(`${results.length} assertions, ${failures} échec(s)`);

@@ -5,9 +5,11 @@
  *
  * @param {object} result Données `data` de la réponse optimize.
  * @param {Array<object>} stops Adresses saisies par l'utilisateur.
+ * @param {{serviceById?:object, optimal?:object|null}} extras Durées d'arrêt envoyées et
+ *   résumé de l'ordre optimisé (conservé quand le livreur impose son ordre).
  * @returns {object} Modèle attendu par tour.js et map.js.
  */
-export function toTourModel(result, stops) {
+export function toTourModel(result, stops, extras = {}) {
   const orderedStops = Array.isArray(result.stops) && result.stops.length > 0
     ? result.stops
     : result.order.map((index) => stops[index]).filter(Boolean);
@@ -31,21 +33,38 @@ export function toTourModel(result, stops) {
     etaAt: Array.isArray(rawPrediction.etaAt) ? rawPrediction.etaAt : [],
   } : null;
 
+  const matrix = result.matrix && Array.isArray(result.matrix.ids)
+    && Array.isArray(result.matrix.durations) && Array.isArray(result.matrix.distances)
+    ? { ids: result.matrix.ids.map(String), durations: result.matrix.durations, distances: result.matrix.distances }
+    : null;
+  const order = orderedStops.map((stop) => stop.id);
+  const custom = result.method === 'manual';
+  const endAtPredicted = prediction?.endAtPredicted ?? null;
+  const drivingS = Number(prediction?.drivingS) || 0;
+  const totalDistance = Number(result.distance) || 0;
+
   return {
-    order: orderedStops.map((stop) => stop.id),
+    order,
     legs,
     total_duration_s: Number(result.duration) || 0,
-    total_distance_m: Number(result.distance) || 0,
+    total_distance_m: totalDistance,
     geometry,
     traffic: result.traffic && typeof result.traffic === 'object'
       ? result.traffic
       : { used: false, reason: 'disabled' },
     eta: result.eta && typeof result.eta === 'object' ? result.eta : {},
     prediction,
-    endAtPredicted: prediction?.endAtPredicted ?? null,
-    drivingS: Number(prediction?.drivingS) || 0,
+    endAtPredicted,
+    drivingS,
     serviceS: Number(prediction?.serviceS) || 0,
     trafficDelayS: Number(prediction?.trafficDelayS ?? result.traffic?.delayS) || 0,
     algorithm: result.method,
+    matrix,
+    serviceById: extras.serviceById && typeof extras.serviceById === 'object' ? extras.serviceById : {},
+    // « Réorganiser » : ordre imposé par le livreur, comparé au résumé de l'ordre optimisé.
+    custom,
+    optimal: custom
+      ? (extras.optimal ?? null)
+      : { order, endAt: endAtPredicted, distanceM: totalDistance, drivingS: drivingS || Number(result.duration) || 0 },
   };
 }

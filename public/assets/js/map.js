@@ -9,6 +9,9 @@ let userMarker = null;
 let accuracyCircle = null;
 let lastBounds = null;
 let lastFitKey = '';
+let lastScreen = '';
+let homeRoute = null;
+let lastUserPosition = null;
 const stopMarkers = new Map();
 // Les polylignes survivent aux rendus : setStyle() rend le fondu CSS de 300 ms possible.
 const segmentLines = [];
@@ -20,12 +23,31 @@ function token(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-/** Marge de cadrage : en-tête en haut, seule la partie visible du panneau en bas. */
+// fitBounds place le centre du marqueur sur le bord de la marge : il faut la demi-hauteur de l'icône.
+const MARKER_EDGE = 18;
+const TOP_INSET_FALLBACK = 96;
+
+/** Bas réel des barres hautes : capsule d'installation et en-tête, y compris la barre en verre. */
+function topCovered(mapRect) {
+  const bars = [document.getElementById('app-header'), document.querySelector('#island-root .island')];
+  const bottom = bars.reduce((max, node) => {
+    if (!node || node.closest('[hidden]')) return max;
+    const rect = node.getBoundingClientRect();
+    return rect.height > 0 ? Math.max(max, rect.bottom - mapRect.top) : max;
+  }, 0);
+  return Math.round(bottom);
+}
+
+/** Marge de cadrage : bas réel des barres en haut, seule la partie visible du panneau en bas. */
 function mapInsets() {
   const sheet = Array.from(document.querySelectorAll('.sheet'))
     .find((node) => !node.closest('[hidden]'));
   const mapRect = map?.getContainer().getBoundingClientRect();
   let covered = 0;
+
+  const visibleHeight = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--sheet-visible-height')
+  );
 
   if (sheet && mapRect) {
     const sheetRect = sheet.getBoundingClientRect();
@@ -35,13 +57,22 @@ function mapInsets() {
     );
   }
 
+  if (Number.isFinite(visibleHeight) && visibleHeight > 0) {
+    covered = Math.max(covered, Math.round(visibleHeight));
+  }
+
+  // Le marqueur dépasse aussi sous son centre : son icône doit rester au-dessus du panneau.
+  covered += MARKER_EDGE;
+
+  const top = mapRect ? topCovered(mapRect) + MARKER_EDGE : TOP_INSET_FALLBACK + MARKER_EDGE;
+  map?.getContainer().setAttribute('data-top-inset', String(top));
+
   return {
-    paddingTopLeft: [48, 96],
+    paddingTopLeft: [48, top],
     paddingBottomRight: [48, Math.round(covered)],
   };
 }
 
-/** Recalcule les marges après un changement de cran et recadre si une zone est connue. */
 /** Coordonnées d'un appui long sur la carte, pour poser un point sans géocodage. */
 export function latLngFromPointer(event) {
   if (!map) return null;
@@ -50,6 +81,7 @@ export function latLngFromPointer(event) {
   return { lat: latLng.lat, lng: latLng.lng };
 }
 
+/** Recalcule les marges après un changement de cran et recadre si une zone est connue. */
 export function refreshMapInsets() {
   if (!map) return;
   map.invalidateSize({ animate: false, pan: false });
@@ -81,11 +113,14 @@ export function initMap(dataset) {
   userLayer = L.layerGroup().addTo(map);
 
   window.addEventListener('resize', () => map?.invalidateSize());
+  // L'arrivée ou le retrait de la capsule change l'inset haut : recadrer sans attendre un changement d'écran.
+  const islandRoot = document.getElementById('island-root');
+  if (islandRoot) new MutationObserver(() => refreshMapInsets()).observe(islandRoot, { childList: true });
   return map;
 }
 
 function depotIcon() {
-  const node = el('div', { className: 'marker-depot' }, [icon('home', 19)]);
+  const node = el('div', { className: 'marker-depot' }, [icon('houseFill', 14, { fill: true })]);
   return L.divIcon({
     html: node.outerHTML,
     className: '',
@@ -94,12 +129,36 @@ function depotIcon() {
   });
 }
 
+function homeIcon() {
+  const node = el('div', { className: 'marker-home' }, [icon('houseFill', 14, { fill: true })]);
+  return L.divIcon({ html: node.outerHTML, className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
+}
+
+/** Trajet de retour à la maison (écran Fin de tournée), fourni par summary.js. */
+export function setHomeRoute(route) {
+  homeRoute = route && Array.isArray(route.coordinates) ? route : null;
+  if (map && document.body.dataset.screen === 'summary') {
+    import('./state.js').then(({ getState }) => renderMap(getState()));
+  }
+}
+
+/** Centre un point dans la partie de carte visible au-dessus du panneau. */
+function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
+  const insets = mapInsets();
+  const projected = map.project(latLng, zoom);
+  const shiftX = (insets.paddingBottomRight[0] - insets.paddingTopLeft[0]) / 2;
+  const shiftY = (insets.paddingBottomRight[1] - insets.paddingTopLeft[1]) / 2;
+  const center = map.unproject(L.point(projected.x + shiftX, projected.y + shiftY), zoom);
+  map.setView(center, zoom, { animate, duration: animate ? 0.5 : 0 });
+}
+
 /** Marqueur d'adresse : état visuel issu du DESIGN §4, sans dépendance au thème orange. */
-function stopIcon(number, active, delay = 0, state = 'pending') {
-  const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}`;
+function stopIcon(number, active, delay = 0, state = 'pending', moved = false) {
+  const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}${moved ? ' marker-stop--moved' : ''}`;
   const node = el('div', { className });
   if (state === 'done') node.append(icon('check', 13));
   else if (state === 'failed') node.append(icon('close', 13));
+  else if (state === 'skipped') node.append(el('span', { className: 'marker-stop__skip' }));
   else node.textContent = String(number);
   node.style.animationDelay = `${delay}ms`;
   return L.divIcon({
@@ -111,7 +170,8 @@ function stopIcon(number, active, delay = 0, state = 'pending') {
 }
 
 function stopVisualState(stop, upcoming = false) {
-  if (stop?.status === 'done' || stop?.status === 'skipped') return 'done';
+  if (stop?.status === 'done') return 'done';
+  if (stop?.status === 'skipped') return 'skipped';
   if (stop?.status === 'failed') return 'failed';
   if (stop?.needsCheck || stop?.status === 'to_verify'
     || (Array.isArray(stop?.candidates) && stop.candidates.length > 1)) return 'verify';
@@ -119,8 +179,8 @@ function stopVisualState(stop, upcoming = false) {
 }
 
 function clearSegments() {
-  segmentLines.splice(0).forEach((line) => routeLayer.removeLayer(line));
-  haloLines.splice(0).forEach((line) => routeLayer.removeLayer(line));
+  segmentLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
+  haloLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
   segmentKeys.length = 0;
   haloKeys.length = 0;
 }
@@ -226,6 +286,7 @@ export function setUserLocation(position) {
   if (!map || !userLayer) return;
   if (!position || !Number.isFinite(position.lat) || !Number.isFinite(position.lng)) return;
 
+  lastUserPosition = { lat: position.lat, lng: position.lng };
   const point = [position.lat, position.lng];
   const radius = Number.isFinite(position.accuracy) ? position.accuracy : 10;
 
@@ -257,7 +318,7 @@ export function setUserLocation(position) {
 /** Recentrage sur la position courante, décalée au centre de la carte réellement visible. */
 export function centerOnUser() {
   if (!map || !userMarker) return false;
-  const zoom = 14;
+  const zoom = 15;
   const insets = mapInsets();
   const projected = map.project(userMarker.getLatLng(), zoom);
   const shiftX = (insets.paddingBottomRight[0] - insets.paddingTopLeft[0]) / 2;
@@ -290,18 +351,51 @@ export function renderMap(state) {
     lastBounds = L.latLngBounds([depotPoint]);
   }
 
+  const liveSource = state.screen === 'live'
+    ? state.liveTour
+    : state.screen === 'summary'
+      ? state.summaryTour
+      : state.screen === 'history'
+        ? state.historyDetail
+        : null;
+  // « Réorganiser » : la carte lit le même tableau d'ordre que la liste, tracé provisoire en pointillés.
+  const editing = state.screen === 'tour' && state.tourEdit && state.tour;
+  // Tournée en cours : arrêts verrouillés (livrés, échecs, arrivé) puis arrêts restants dans le nouvel ordre.
+  const liveEditing = state.screen === 'live' && state.liveEdit && state.liveTour;
+  const liveFullOrder = liveEditing ? [
+    ...state.liveTour.stops.filter((stop) => ['done', 'failed', 'skipped', 'arrived'].includes(stop.status)).map((stop) => stop.id),
+    ...state.liveEdit.order,
+  ] : null;
+  const liveDraft = liveEditing ? {
+    order: liveFullOrder,
+    legs: ['depot', ...liveFullOrder].map((from, index, list) => ({ from, to: index + 1 < list.length ? list[index + 1] : 'depot' })),
+    draft: true,
+  } : null;
+  const draftPlan = editing ? {
+    order: state.tourEdit.order,
+    legs: ['depot', ...state.tourEdit.order, 'depot'].slice(0, -1)
+      .map((from, index, list) => ({ from, to: index + 1 < list.length ? list[index + 1] : 'depot' })),
+    draft: true,
+  } : null;
   const activePlan = historyTour?.plan
-    ?? (state.screen === 'live' ? state.liveTour?.plan
-      : state.screen === 'summary' ? state.summaryTour?.plan
-        : state.tour);
-  const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen) && activePlan?.order?.length;
+    ?? liveDraft
+    ?? liveSource?.plan
+    ?? draftPlan
+    ?? state.tour;
+  const planStops = Array.isArray(liveSource?.stops) ? liveSource.stops : [];
+  // Fin de tournée avec domicile : la carte ne montre que le retour à la maison (maquette D8).
+  const summaryHomeOnly = state.screen === 'summary' && Boolean(state.settings?.home);
+  const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen)
+    && !summaryHomeOnly
+    && Boolean(activePlan?.order?.length || activePlan?.legs?.length || activePlan?.geometry);
   const orderedStops = showPlan
     ? activePlan.order
-      .map((id) => state.stops.find((stop) => stop.id === id)
+      .map((id) => planStops.find((stop) => stop.id === id)
+        ?? state.stops.find((stop) => stop.id === id)
         ?? archiveTour?.stops.find((stop) => stop.id === id))
       .filter(Boolean)
       .map((stop) => (Number.isFinite(stop.lng) ? stop : { ...stop, lng: stop.lon }))
-    : state.stops;
+    : (state.screen === 'summary' ? [] : state.stops);
   const tourForSegments = state.screen === 'live'
     ? state.liveTour
     : state.screen === 'summary' || state.screen === 'history' ? archiveTour : null;
@@ -314,8 +408,11 @@ export function renderMap(state) {
     const visual = liveStop
       ? stopVisualState(liveStop, state.screen === 'live' && !active)
       : stopVisualState(stop, false);
+    const moved = (Boolean(editing) && state.tourEdit.initial?.[index] !== stop.id)
+      || (Boolean(liveEditing) && state.liveEdit.fullInitial?.[index] !== stop.id);
     const marker = L.marker([stop.lat, stop.lng], {
-      icon: stopIcon(index + 1, active, index * 40, visual),
+      icon: stopIcon(index + 1, active, editing || liveEditing ? 0 : index * 40, visual, moved),
+      zIndexOffset: moved ? 200 : 0,
       keyboard: false,
     }).addTo(markersLayer);
     stopMarkers.set(stop.id, marker);
@@ -323,18 +420,41 @@ export function renderMap(state) {
     else lastBounds = L.latLngBounds([[stop.lat, stop.lng]]);
   });
 
+  // Domicile : visible sur l'accueil et à la fin de tournée, avec le trajet de retour en pointillés.
+  const home = state.settings?.home;
+  if (home && Number.isFinite(Number(home.lat)) && Number.isFinite(Number(home.lng))
+    && (state.screen === 'home' || state.screen === 'summary')) {
+    const homePoint = [Number(home.lat), Number(home.lng)];
+    L.marker(homePoint, { icon: homeIcon(), keyboard: false, zIndexOffset: 300 }).addTo(markersLayer);
+    if (state.screen === 'summary') {
+      const coords = homeRoute?.coordinates?.length
+        ? homeRoute.coordinates.map(([lng, lat]) => [lat, lng])
+        : (depot ? [[depot.lat, depotLng], homePoint] : null);
+      if (coords) {
+        L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, interactive: false }).addTo(markersLayer);
+        L.polyline(coords, { color: '#0A0A0A', weight: 4, opacity: 1, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(markersLayer);
+      }
+      lastBounds = lastBounds ? lastBounds.extend(homePoint) : L.latLngBounds([homePoint]);
+    }
+  }
+
   // Aperçu de l'adresse sélectionnée sur l'écran Ajouter : épingle rouge à halo.
   if (state.screen === 'add' && state.selectedResult !== null && state.selectedResult !== undefined) {
     const chosen = state.singleResults?.[state.selectedResult];
     const lng = chosen?.lng ?? chosen?.lon;
     if (chosen && Number.isFinite(chosen.lat) && Number.isFinite(lng)) {
-      const preview = el('div', { className: 'marker-preview' }, [icon('pin', 20)]);
+      // Maquette D3 : épingle rouge à halo avec « + », étiquette blanche dessous.
+      const preview = el('div', { className: 'pl-pin' }, [
+        el('span', { className: 'pl-pin__halo' }),
+        el('span', { className: 'pl-pin__shape' }, [icon('plus', 16, { stroke: 3 })]),
+        el('span', { className: 'pl-pin__label', text: String(chosen.label ?? '').split(',').slice(0, 2).join(',') }),
+      ]);
       L.marker([chosen.lat, lng], {
         icon: L.divIcon({
           html: preview.outerHTML,
           className: '',
-          iconSize: [38, 46],
-          iconAnchor: [19, 42],
+          iconSize: [40, 48],
+          iconAnchor: [20, 46],
         }),
         keyboard: false,
         zIndexOffset: 1000,
@@ -345,7 +465,13 @@ export function renderMap(state) {
   }
 
   if (showPlan && activePlan) {
-    drawSegments(activePlan, orderedStops, tourForSegments, depot);
+    if (!activePlan.legs?.length && activePlan.geometry?.coordinates?.length) {
+      // Repli : un plan sans jambes détaillées trace la géométrie globale en noir.
+      drawSegments({ legs: [{ from: 'depot', to: 'depot', geometry: { coordinates: activePlan.geometry.coordinates } }] },
+        orderedStops, tourForSegments, depot);
+    } else {
+      drawSegments(activePlan, orderedStops, tourForSegments, depot);
+    }
     if (activePlan.geometry?.coordinates?.length) {
       const points = activePlan.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const routeBounds = L.latLngBounds(points);
@@ -357,17 +483,28 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${archiveTour?.id ?? ''}:${insets.paddingBottomRight[1]}`;
-  if (lastBounds && fitKey !== lastFitKey) {
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
+  const screenChanged = lastScreen !== state.screen;
+  if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     lastFitKey = fitKey;
     map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: true });
+  } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
+    // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
+    lastFitKey = fitKey;
+    // Aucun point : la carte se centre sur la position actuelle (zoom rue), sinon sur Paris.
+    if (lastUserPosition) panToVisible(L.latLng(lastUserPosition.lat, lastUserPosition.lng), 15, false);
+    else map.setView([48.8566, 2.3522], 12, { animate: false });
   }
 
-  if (state.highlightedStopId) {
+  lastScreen = state.screen;
+
+  // À l'entrée d'un écran, le surlignage ne doit pas écraser le cadrage de la tournée
+  // en centrant le marqueur sous le panneau : le recentrage manuel reste disponible.
+  if (state.highlightedStopId && !screenChanged) {
     const marker = stopMarkers.get(state.highlightedStopId);
     if (marker) {
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      map.panTo(marker.getLatLng(), { animate: smooth, duration: smooth ? 0.5 : 0 });
+      panToVisible(marker.getLatLng(), map.getZoom(), smooth);
     }
   }
 }

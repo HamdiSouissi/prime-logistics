@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v22';
+$assetVersion = 'v35';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -64,6 +64,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <link rel="stylesheet" href="assets/css/components.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/screens.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/phase7bis.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/clarte.css?v=<?= $e($assetVersion) ?>">
     <?php if ($debugMode): ?>
         <link rel="stylesheet" href="assets/css/debug.css?v=<?= $e($assetVersion) ?>">
     <?php endif; ?>
@@ -117,6 +118,8 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <section id="history-screen" class="screen" aria-label="Historique des tournées" hidden></section>
 
     <section id="settings-screen" class="screen" aria-label="Réglages" hidden></section>
+
+    <section id="failure-screen" class="screen" aria-label="Échec de livraison" hidden></section>
 
     <div id="loading-root"></div>
     <div id="island-root" aria-live="polite"></div>

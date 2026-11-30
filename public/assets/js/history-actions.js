@@ -2,9 +2,13 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import {
-  deleteTour, listTours, migrateLegacyTour, parseImportPayload,
-  requestPersistentStorage, saveTours, toExportPayload,
+  deleteTour, listTours, migrateLegacyTour, parseImportPayload, requestPersistentStorage,
+  saveTours, toExportPayload,
 } from './history-store.js';
+import {
+  buildBackupPayload, exportBackupDownload, importBackupFromFile,
+  parseBackupPayload, summaryText,
+} from './backup.js';
 import { copyText, showToast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
@@ -24,6 +28,19 @@ export function prepareHistory() {
       setState({ summaryArchived: true });
     }
   });
+}
+
+/** Export de l'historique seul : payload versionné (Phase 11, point 4). */
+export async function exportHistoryTours() {
+  const tours = await listTours();
+  return toExportPayload(tours);
+}
+
+/** Import de l'historique : validation puis écriture groupée par identifiant. */
+export async function importHistoryTours(raw) {
+  const tours = parseImportPayload(raw);
+  await saveTours(tours);
+  return tours.length;
 }
 
 /** Ouvre l'historique sans bloquer l'affichage sur la lecture IndexedDB. */
@@ -116,64 +133,57 @@ function downloadName() {
   return `prime-logistics-historique-${new Date().toISOString().slice(0, 10)}.json`;
 }
 
-/** Export JSON : téléchargement ou copie, sans envoyer la moindre donnée. */
-export function openExportSheet() {
-  const tours = getState().historyTours;
-  const payload = toExportPayload(tours);
-
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    }));
-    const link = el('a', { attrs: { href: url, download: downloadName() } });
-    document.body.append(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    showToast('Historique exporté');
-  };
-
+/** Export complet : historique + carnet + apprentissage + réglages (Phase 11, point 4). */
+export async function openExportSheet() {
   openActionSheet({
-    title: 'Exporter l’historique',
-    description: `${payload.tours.length} tournée${payload.tours.length > 1 ? 's' : ''} · fichier JSON, aucune donnée envoyée.`,
+    title: 'Exporter la sauvegarde',
+    description: 'Historique, carnet, apprentissage et réglages — aucune donnée envoyée.',
     build(body, close) {
       body.append(el('button', {
         type: 'button',
         className: 'btn btn--primary btn--block',
         text: 'Télécharger le JSON',
         on: {
-          click: () => {
-            download();
+          click: async () => {
+            await exportBackupDownload();
             close();
           },
         },
       }));
-      body.append(el('button', {
-        type: 'button',
-        className: 'btn btn--secondary btn--block',
-        text: 'Copier le JSON',
-        on: {
-          click: async () => {
-            await copyText(JSON.stringify(payload, null, 2));
-            close();
-          },
-        },
+      body.append(el('p', {
+        className: 'field-hint',
+        text: 'Le fichier contient toutes les données de ce téléphone ; gardez-le précieusement.',
       }));
     },
   });
 }
 
-/** Import JSON : validation stricte puis insertion groupée. */
+/** Import complet : résumé de pré-validation puis fusion par id (Phase 11, point 4). */
 export function openImportSheet() {
   const input = el('input', {
     className: 'input',
-    attrs: { type: 'file', accept: 'application/json,.json', 'aria-label': 'Fichier JSON d’historique' },
+    attrs: { type: 'file', accept: 'application/json,.json', 'aria-label': 'Fichier JSON de sauvegarde' },
+  });
+  const summary = el('p', {
+    className: 'field-hint field-hint--source',
+    attrs: { role: 'status' },
+    text: 'Choisissez un fichier, le résumé apparaîtra avant l’import.',
   });
 
   openActionSheet({
-    title: 'Importer un historique',
-    description: 'Les tournées valides seront ajoutées sans supprimer l’historique présent.',
+    title: 'Importer une sauvegarde',
+    description: 'Fusion par identifiant : les doublons remplacent les données existantes.',
     build(body, close) {
+      input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+          const parsed = parseBackupPayload(await file.text());
+          summary.textContent = summaryText(parsed.summary);
+        } catch (error) {
+          summary.textContent = error.message ?? 'Import impossible.';
+        }
+      });
       const validate = el('button', {
         type: 'button',
         className: 'btn btn--primary btn--block',
@@ -185,19 +195,12 @@ export function openImportSheet() {
               showToast('Choisissez un fichier JSON.');
               return;
             }
-            try {
-              const tours = parseImportPayload(await file.text());
-              const count = await saveTours(tours);
-              close();
-              await refreshHistory();
-              showToast(`${count} tournée${count > 1 ? 's' : ''} importée${count > 1 ? 's' : ''}`);
-            } catch (error) {
-              showToast(error.message ?? 'Import impossible.', { duration: 5000 });
-            }
+            const result = await importBackupFromFile(file);
+            if (result) close();
           },
         },
       });
-      body.append(input, validate);
+      body.append(input, summary, validate);
     },
   });
 }

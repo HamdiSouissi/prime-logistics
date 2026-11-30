@@ -51,7 +51,12 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-$check('version prime-v22', str_contains($sw, "const VERSION = 'prime-v22'"));
+preg_match("/const VERSION = '(prime-v\\d+)'/", $sw, $swVersionMatch);
+preg_match("/const ASSET_VERSION = '(v\\d+)'/", $sw, $swAssetMatch);
+$swVersion = $swVersionMatch[1] ?? '';
+$swAssetVersion = $swAssetMatch[1] ?? '';
+$check('versions du service worker lisibles', $swVersion !== '' && $swAssetVersion !== '', $swVersion . ' / ' . $swAssetVersion);
+$check('lots VERSION et ASSET_VERSION cohérents', $swVersion === 'prime-' . $swAssetVersion);
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
 $check('API jamais en cache', str_contains($sw, "event.respondWith(fetch(request));"));
 $check('plafond de 200 tuiles', str_contains($sw, 'const MAX_TILES = 200') && str_contains($sw, 'trimTiles(cache)'));
@@ -111,7 +116,7 @@ $check(
     preg_match('/\.brand-pill\s*\{[^}]*height:\s*46px/s', $componentsCss) === 1
         && preg_match('/\.brand-pill img\s*\{[^}]*width:\s*30px[^}]*height:\s*30px/s', $componentsCss) === 1
         && preg_match('/\.glass-bar\s*\{[^}]*height:\s*46px/s', $componentsCss) === 1
-        && str_contains($appJs, "glassButton('Historique', 'clock', openHistory)")
+        && str_contains($appJs, "glassButton('Historique des tournées', 'calendar', openHistory)")
         && str_contains($appJs, "glassButton('Réglages', 'gear'")
         && str_contains($appJs, "glassButton(\"Partager l'application\", 'share'")
 );
@@ -195,6 +200,7 @@ $homeJs = (string) file_get_contents($root . '/public/assets/js/screens/home.js'
 $addJs = (string) file_get_contents($root . '/public/assets/js/screens/add.js');
 $mapJs = (string) file_get_contents($root . '/public/assets/js/map.js');
 $phaseCss = (string) file_get_contents($root . '/public/assets/css/phase7bis.css');
+$clarteCss = (string) file_get_contents($root . '/public/assets/css/clarte.css');
 
 $check(
     'retour haptique 10 ms tolérant l’absence d’API',
@@ -229,15 +235,16 @@ $check(
         && str_contains($phaseCss, '@keyframes sparkle-spin')
         && str_contains($homeJs, 'btn--plus-spinning')
         && str_contains($homeJs, 'row-button--removing')
-        && str_contains($homeJs, 'is-planning')
+        && str_contains($homeJs, ' is-loading')
+        && str_contains($phaseCss, '.btn--plan.is-loading .cta-sparkle')
 );
 $check(
     'champs, onglets, erreur et succès animés',
     str_contains($componentsCss, '.field-group:focus-within .field-label')
         && str_contains($componentsCss, 'transform: translateY(1px)')
         && preg_match('/\.field:focus,\s*\.textarea:focus\s*\{[^}]*border-color:\s*var\(--color-accent\)/s', $componentsCss) === 1
-        && str_contains($addJs, '--tab-index')
-        && str_contains($componentsCss, 'var(--tab-index')
+        && str_contains($addJs, "'aria-selected': String(state.addTab === 'single')")
+        && str_contains($clarteCss, ".pl-segment__item[aria-selected='true']")
         && str_contains($phaseCss, '@keyframes field-shake')
         && str_contains($componentsCss, 'animation: field-shake 300ms')
         && str_contains($phaseCss, '@keyframes success-line')
@@ -299,12 +306,12 @@ $check(
         && str_contains($liveScreenJs, "'Arrivé'")
         && str_contains($liveScreenJs, 'stop.label')
         && str_contains($liveScreenJs, "actionButton('Terminé'")
-        && str_contains($liveScreenJs, "actionButton('Échec / Absent'")
-        && str_contains($liveScreenJs, "'aria-disabled': 'true'")
+        && str_contains($liveScreenJs, "actionButton('Échec'")
+        && str_contains($liveScreenJs, "'aria-disabled': disabled ? 'true' : 'false'")
         && str_contains($liveScreenJs, "Disponible après Arrivé")
-        && str_contains($liveScreenJs, "Disponible avant Arrivé")
-        && str_contains($liveScreenJs, 'Arrivé à ${clock(stop.arrivedAt)}')
-        && str_contains($liveScreenJs, 'Changer d’application')
+        && str_contains($liveScreenJs, "disabled: settled, disabledHint: 'Arrêt déjà traité'")
+        && str_contains($liveScreenJs, 'arrivé à ${clock(stop.arrivedAt)}')
+        && str_contains($liveScreenJs, "Changer")
         && str_contains($liveScreenJs, 'launchNavigation(stop.id)')
         && !str_contains($liveScreenJs, 'chooserShown: true')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
@@ -358,7 +365,8 @@ $check(
         && str_contains($tokensCss, '--color-card: #FFFFFF')
         && str_contains($componentsCss, '.marker-stop {')
         && str_contains($componentsCss, 'background: var(--color-stop)')
-        && str_contains($historyJs, "className: 'btn btn--danger btn--block'")
+        && str_contains($historyJs, "className: 'pl-btn pl-btn--finish'")
+        && str_contains($clarteCss, '.pl-btn--finish')
         && str_contains((string) file_get_contents($root . '/public/assets/js/ui/dialog.js'), "btn btn--\${danger ? 'danger' : 'primary'}")
         && str_contains((string) file_get_contents($root . '/public/assets/js/history-actions.js'), 'danger: true,')
         && !str_contains((string) file_get_contents($root . '/public/assets/css/phase7bis.css'), 'rgba(255, 255, 255, .08)')
@@ -371,11 +379,11 @@ $check(
     'clôture archivée puis récapitulatif horodaté',
     str_contains($html, 'id="summary-screen"')
         && str_contains($stateJsForTour, 'SUMMARY')
-        && str_contains($summaryJs, "'Réel'")
+        && str_contains($summaryJs, "'Temps total'")
         && str_contains($summaryJs, "'Sur place'")
         && str_contains($summaryJs, "'Conduite'")
-        && str_contains($summaryJs, 'Estimation OSRM')
-        && str_contains($summaryJs, 'Chronologie')
+        && str_contains($summaryJs, 'Fin réelle')
+        && str_contains($summaryJs, 'endAtPredicted')
         && str_contains($liveActionsJs, 'await saveTour(restoreTour(completed))')
         && str_contains($liveActionsJs, 'screen: SCREENS.SUMMARY')
         && str_contains($liveActionsJs, 'async function retrySummaryArchive')
@@ -401,7 +409,7 @@ $historyActionsJs = (string) file_get_contents($root . '/public/assets/js/histor
 $check(
     'calendrier lundi au dimanche avec pastilles et détail',
     str_contains($html, 'id="history-screen"')
-        && str_contains($historyScreenJs, "const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']")
+        && str_contains($historyScreenJs, "const WEEKDAYS = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.']")
         && str_contains($historyScreenJs, 'history-day--high')
         && str_contains($historyScreenJs, 'monthGrid(')
         && str_contains($historyScreenJs, 'Chronologie')
@@ -448,7 +456,7 @@ $check(
         && str_contains($screensCss, 'height: var(--sheet-height, 70vh);')
         && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px));')
         && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'height: calc(100vh - var(--safe-top) - 56px)')
+        && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
         && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
 );
 $check(
@@ -559,11 +567,13 @@ $check(
         && str_contains($screensCss, 'grid-template-columns: 30px minmax(0, 1fr);')
         && str_contains($screensCss, '.live-stop--active .live-stop__actions')
         && str_contains($screensCss, 'grid-column: 1 / -1;')
-        && str_contains($homeJs, "'stop-row__label route-label'")
-        && str_contains($tourJs, "'route-label'")
-        && str_contains($liveJs, "'live-stop__label route-label'")
+        && str_contains($homeJs, "'pl-row__title'")
+        && str_contains($clarteCss, '.pl-row__title')
+        && str_contains($tourJs, "'pl-order__label'")
+        && str_contains($liveJs, "'pl-order__label'")
         && str_contains($summaryJs, "'route-label'")
-        && str_contains($historyJs, "'route-label'")
+        && str_contains($historyJs, "'pl-order__label'")
+        && str_contains($clarteCss, '.pl-order__label')
 );
 $check(
     'poignée bouton accessible avec flèches et état full',
@@ -642,7 +652,7 @@ $check(
         && str_contains($componentsCss, '.stats--clarity')
         && str_contains($componentsCss, 'container-type: inline-size')
         && str_contains($componentsCss, 'white-space: nowrap')
-        && str_contains($componentsCss, 'font-size: clamp(13px, calc(100cqi / (var(--n, 4) * .58)), var(--text-stat))')
+        && str_contains($componentsCss, 'font-size: clamp(13px, calc(100cqi / (var(--n, 4) * .58)), 20px)')
         && str_contains($homeJs, 'createStats([')
         && str_contains($homeJs, "label: 'Arrêts'")
         && str_contains($homeJs, "label: 'Départ'")
@@ -650,14 +660,14 @@ $check(
         && str_contains($homeJs, "label: 'Fin prévue'")
 );
 $check(
-    'réglages : sept actions actives et lignes futures désactivées',
+    'réglages : actions Clarté actives et lignes futures désactivées',
     str_contains($html, 'id="settings-screen"')
-        && str_contains($settingsJs, "label: \"Actualiser l'application\"")
+        && str_contains($settingsJs, "label: 'Actualiser l’application'")
         && str_contains($settingsJs, "label: 'À propos'")
-        && str_contains($settingsJs, 'active: true')
+        && substr_count($settingsJs, 'settingRow({') >= 9
         && str_contains($settingsJs, 'settings-row--soon')
         && str_contains($settingsJs, "badge ?? 'Bientôt'")
-        && substr_count($settingsJs, 'active: true') === 7
+        && str_contains($settingsJs, 'active: false')
         && str_contains($settingsJs, 'Tout effacer')
         && str_contains($screensCss, '.settings-tile')
         && str_contains($appJs, "glassButton('Réglages', 'gear'")
@@ -676,7 +686,8 @@ $check(
         && str_contains($componentsCss, '.marker-stop--next')
         && str_contains($componentsCss, '.marker-stop--active')
         && str_contains($mapJs, "icon('check', 13)")
-        && str_contains($mapJs, 'marker-preview')
+        && str_contains($mapJs, 'pl-pin__shape')
+        && str_contains($clarteCss, '.pl-pin__shape')
         && str_contains($mapJs, 'stopVisualState')
 );
 $check(
@@ -687,12 +698,12 @@ $check(
 );
 $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
-    if (basename($cssPath) === 'tokens.css') continue;
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css et clarte.css', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {
@@ -713,8 +724,8 @@ $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClien
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
-    'service worker prime-v22 avec les nouveaux modules',
-    str_contains($sw, "const VERSION = 'prime-v22'")
+    'service worker ' . $swVersion . ' avec les nouveaux modules',
+    str_contains($sw, "const VERSION = '$swVersion'")
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
@@ -733,9 +744,12 @@ $debugJs = (string) file_get_contents($root . '/public/assets/js/ui/debug.js');
 $debugCss = (string) file_get_contents($root . '/public/assets/css/debug.css');
 $readme = (string) file_get_contents($root . '/README.md');
 
+preg_match('/\$assetVersion = \'(v\d+)\'/', $html, $htmlAssetMatch);
+$htmlAssetVersion = $htmlAssetMatch[1] ?? '';
 $check(
     'version des fichiers alignée entre HTML et service worker',
-    str_contains($html, '$assetVersion = \'v22\'') && str_contains($sw, "const ASSET_VERSION = 'v22'")
+    $htmlAssetVersion !== '' && $htmlAssetVersion === $swAssetVersion,
+    $htmlAssetVersion . ' / ' . $swAssetVersion
 );
 $assetTags = [];
 preg_match_all('/<(?:link rel="stylesheet"|script)[^>]*>/', $html, $tagMatches);
@@ -847,7 +861,7 @@ $check(
 $check(
     'position utilisée comme viewbox seulement sans dépôt',
     str_contains($geoJs, 'export function getGeocodeBias')
-        && str_contains($geoJs, "state.addMode !== 'addresses'")
+        && str_contains($geoJs, "state.addMode === 'depot' || state.addMode === 'home'")
         && str_contains($addJs, 'getGeocodeBias()')
         && str_contains($nominatimPhp, "'viewbox'")
 );

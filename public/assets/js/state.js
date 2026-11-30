@@ -1,6 +1,6 @@
 // État applicatif en mémoire. Aucune donnée factice n'est chargée ici : le module de démo reste optionnel.
 export const SCREENS = {
-  HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live', SUMMARY: 'summary', HISTORY: 'history', SETTINGS: 'settings',
+  HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live', SUMMARY: 'summary', HISTORY: 'history', SETTINGS: 'settings', FAILURE: 'failure',
 };
 
 let demoTour = null;
@@ -28,6 +28,11 @@ function initialState() {
     depot: null,
     stops: [],
     tour: null,
+    // « Réorganiser » : ordre en cours d'édition, et tournée optimisée gardée pour « Revenir à l'optimisé ».
+    tourEdit: null,
+    optimizedTour: null,
+    // Réorganisation pendant la tournée en cours : ordre des arrêts restants en édition.
+    liveEdit: null,
     settings: null,
     departAt: null,
     liveTour: null,
@@ -51,6 +56,8 @@ function initialState() {
     scan: null,
     highlightedStopId: null,
     pinnedPoint: null,
+    failureDraft: null,
+    learning: { tours: 0 },
     loading: null,
     error: null,
     offline: false,
@@ -82,11 +89,17 @@ export function setState(patch) {
   // Une tournée calculée n'est plus valable dès que ses données d'entrée changent.
   if (inputChanged(nextPatch)) {
     if (!('tour' in nextPatch)) nextPatch.tour = null;
+    if (!('tourEdit' in nextPatch)) nextPatch.tourEdit = null;
+    if (!('optimizedTour' in nextPatch)) nextPatch.optimizedTour = null;
     if (!('liveTour' in nextPatch)) nextPatch.liveTour = null;
     if (!('summaryTour' in nextPatch)) nextPatch.summaryTour = null;
     if (!('summaryArchived' in nextPatch)) nextPatch.summaryArchived = false;
     if (!('highlightedStopId' in nextPatch)) nextPatch.highlightedStopId = null;
   }
+
+  if ('liveTour' in nextPatch && !nextPatch.liveTour && !('liveEdit' in nextPatch)) nextPatch.liveEdit = null;
+  // Une tournée effacée ou recalculée ferme le mode réorganisation.
+  if ('tour' in nextPatch && nextPatch.tour !== state.tour && !('tourEdit' in nextPatch)) nextPatch.tourEdit = null;
 
   state = { ...state, ...nextPatch };
   for (const listener of listeners) listener(state);

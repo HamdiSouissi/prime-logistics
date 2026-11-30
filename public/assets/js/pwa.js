@@ -100,6 +100,8 @@ export function consumeReloadNotice() {
 
 function offerUpdate(worker) {
   if (waitingWorker === worker) return;
+  // Première visite : aucune ancienne version ne contrôle la page, rien à mettre à jour.
+  if (!navigator.serviceWorker?.controller) return;
   waitingWorker = worker;
 
   showIsland({

@@ -26,6 +26,11 @@ final class ErrorHandler
             if ((error_reporting() & $severity) === 0) {
                 return false;
             }
+            // Une fonction dépréciée par une version récente de PHP (ex. curl_close en 8.5)
+            // ne doit jamais casser une requête : on l'ignore (sans remplir les journaux à chaque appel).
+            if (in_array($severity, [E_DEPRECATED, E_USER_DEPRECATED], true)) {
+                return true;
+            }
             throw new ErrorException($message, 0, $severity, $file, $line);
         });
 

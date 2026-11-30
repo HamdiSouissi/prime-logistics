@@ -98,6 +98,16 @@ export function segmentStyles(plan, stops, tour = null, depot = null) {
 
     const halo = HALOS[kind];
     const live = completed || inProgress;
+    if (plan?.draft && kind === 'done') {
+      return { points, color: COLORS.done, weight: WEIGHTS.done, opacity: 1, dashArray: null, halo: null, haloWeight: 0, kind };
+    }
+    if (plan?.draft) {
+      // Ordre en cours de réorganisation : droites en pointillés, vrai tracé après « Enregistrer ».
+      return {
+        points, color: COLORS.pending, weight: 4, opacity: 1, dashArray: '2 9',
+        halo: HALOS.pending, haloWeight: 10, kind: 'draft',
+      };
+    }
     return {
       points,
       color: COLORS[kind],
