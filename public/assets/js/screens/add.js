@@ -14,6 +14,9 @@ import {
 import { pickAddressPhoto, readAddressFromFile, readAddressFromCamera } from '../ui/scan.js';
 import { canUsePosition, getGeocodeBias, requestCurrentPosition } from '../geo.js';
 import { wait } from '../ui/motion.js';
+import { saveSettings } from '../storage.js';
+import { primaryButton, secondaryButton, sectionTitle, splitLabel } from '../ui/clarte.js';
+import { distanceMeters } from '../storage.js';
 
 let currentState = null;
 let currentAutocomplete = null;
@@ -42,7 +45,7 @@ function geocodePayload(query) {
 
 /** Gestes explicites : une seule position est envoyée pour obtenir le libellé du dépôt. */
 async function useMyPosition(state) {
-  if (state.addMode !== 'depot') return;
+  if (state.addMode !== 'depot' && state.addMode !== 'home') return;
   setState({ singleStatus: 'idle', error: null, loading: 'geocode' });
 
   try {
@@ -58,9 +61,15 @@ async function useMyPosition(state) {
       // Reverse indisponible : la position brute reste utilisable comme dépôt.
     }
 
-    await rememberPlace({ label, lat: position.lat, lng: position.lng, source: 'pin' });
+    await rememberPlace({ label, lat: position.lat, lng: position.lng, source: state.addMode === 'home' ? 'home' : 'pin' });
     void requestPlacePersistence();
     invalidatePlaces();
+    if (state.addMode === 'home') {
+      const settings = saveSettings(document.body.dataset.env === 'prod' ? 'prod' : 'dev', { home: { label, lat: position.lat, lng: position.lng } });
+      setState({ settings, screen: state.returnScreen ?? SCREENS.SETTINGS, returnScreen: null, loading: null, error: null, singleQuery: '', singleResults: [], singleStatus: 'idle', selectedResult: null });
+      show({ icon: 'house', title: 'Domicile enregistré', detail: label, duration: 4000 });
+      return;
+    }
     setState({
       depot: { label, lat: position.lat, lng: position.lng },
       tour: null,
@@ -84,7 +93,8 @@ async function useMyPosition(state) {
 
 function closeAdd() {
   clearIsland();
-  setState({ screen: SCREENS.HOME, error: null, pinnedPoint: null });
+  const back = getState().returnScreen ?? SCREENS.HOME;
+  setState({ screen: back, returnScreen: null, error: null, pinnedPoint: null, singleQuery: '', singleResults: [], singleStatus: 'idle', selectedResult: null, scan: null });
 }
 
 /** Après un redessin, le champ redevient actif : WebKit ne focuse pas un tap sur un bouton. */
@@ -163,6 +173,24 @@ async function confirmSingle(state) {
   });
   void requestPlacePersistence();
   invalidatePlaces();
+
+  if (state.addMode === 'home') {
+    const environmentName = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
+    const settings = saveSettings(environmentName, { home: point });
+    setState({
+      settings,
+      screen: state.returnScreen ?? SCREENS.SETTINGS,
+      returnScreen: null,
+      singleQuery: '',
+      singleResults: [],
+      singleStatus: 'idle',
+      selectedResult: null,
+      scan: null,
+      error: null,
+    });
+    show({ icon: 'house', title: 'Domicile enregistré', detail: point.label, duration: 4000 });
+    return;
+  }
 
   if (state.addMode === 'depot') {
     setState({
@@ -433,7 +461,7 @@ function scanCard(state) {
   const scan = state.scan;
   if (!scan || scan.status !== 'done') return null;
   const children = [
-    el('h3', { className: 'scan-card__title', text: '✦ Corrigé par l’IA' }),
+    el('h3', { className: 'scan-card__title', text: 'Corrigé par l’IA' }),
     el('p', {
       className: 'scan-card__raw',
       text: scan.rawText ? `Lu sur l’étiquette : « ${scan.rawText} »` : 'Adresse lue sur l’étiquette',
@@ -550,7 +578,8 @@ function singleTab(state) {
 
     // Retire seulement les anciens résultats, sans remplacer le champ sous le doigt.
     const body = input.closest('.add-sheet__body');
-    body?.querySelectorAll('.add-section, .field-error, .add-confirm, .scan-card, .scan-actions').forEach((node) => node.remove());
+    body?.querySelectorAll('.add-section, .field-error, .scan-card').forEach((node) => node.remove());
+    input.closest('.add-sheet')?.querySelector('.add-confirm')?.setAttribute('disabled', '');
     input.classList.remove('field--error');
     body?.querySelector('.add-action .btn--secondary')
       ?.classList.toggle('is-ready', event.target.value.trim().length >= 3);
@@ -576,39 +605,45 @@ function singleTab(state) {
 
   const cameraButton = el('button', {
     type: 'button',
-    className: 'icon-button field-camera',
+    className: 'pl-field__camera',
     attrs: { 'aria-label': 'Scanner une adresse', title: 'Scanner une adresse' },
     on: { click: () => void startScan(currentState) },
-  }, [icon('camera', 20)]);
+  }, [icon('camera2', 20, { stroke: 2 })]);
   const clearButton = el('button', {
     type: 'button',
-    className: 'icon-button field-clear',
+    className: 'pl-field__clear',
     attrs: { 'aria-label': 'Effacer le texte', title: 'Effacer' },
     on: {
       click: () => {
         input.value = '';
-        updateQuietly({
-          singleQuery: '',
-          singleStatus: 'idle',
-          singleResults: [],
-          selectedResult: null,
-          error: null,
-        });
+        updateQuietly({ singleQuery: '', singleStatus: 'idle', singleResults: [], selectedResult: null, error: null });
+        input.closest('.add-sheet')?.querySelectorAll('.add-section, .field-error, .scan-card').forEach((node) => node.remove());
         input.focus();
         currentAutocomplete?.handleInput('');
       },
     },
-  }, [icon('cross', 18)]);
-  const fieldRow = el('div', { className: 'field-row' }, [input, cameraButton, clearButton]);
+  }, [el('span', { className: 'pl-field__clear-dot' }, [icon('close', 10, { stroke: 3.2 })])]);
+  input.className = `pl-field__input${state.singleStatus === 'none' || state.singleStatus === 'error' ? ' is-error' : ''}`;
+  const fieldRow = el('div', { className: 'pl-field' }, [
+    icon('search2', 18, { stroke: 2.2 }),
+    input,
+    state.addMode === 'addresses' || state.addMode === 'stop' ? cameraButton : null,
+    clearButton,
+  ]);
 
-  const content = el('div', { className: 'field-group' }, [
-    el('label', { className: 'field-label', attrs: { for: 'address-input' }, text: 'Adresse de livraison' }),
+  const labelText = state.addMode === 'depot'
+    ? 'Adresse du dépôt'
+    : state.addMode === 'home' ? 'Adresse du domicile' : 'Adresse de livraison';
+  const content = el('div', { className: 'field-group pl-addform' }, [
+    el('label', { className: 'pl-field-label', attrs: { for: 'address-input' }, text: labelText }),
     fieldRow,
     suggestions,
     el('p', {
-      className: 'field-hint',
+      className: 'pl-hint',
       attrs: { id: 'address-hint' },
-      text: 'Lieux connus d’abord, puis IGN et Photon autour du dépôt.',
+      text: state.addMode === 'addresses' || state.addMode === 'stop'
+        ? 'Lieux connus d’abord, puis IGN et Photon autour du dépôt'
+        : 'Lieux connus d’abord, puis IGN et Photon autour de vous',
     }),
   ]);
 
@@ -616,84 +651,68 @@ function singleTab(state) {
   if (card) content.append(card);
 
   // Pas de bouton « Rechercher » : la recherche se lance pendant la frappe.
-  // Entrée valide la saisie libre quand aucune suggestion n'est survolée.
   input.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.defaultPrevented) return;
     event.preventDefault();
     search(currentState);
   });
 
-  if (state.addMode === 'depot' && canUsePosition()) {
-    content.append(el('button', {
-      type: 'button',
-      className: 'btn btn--quiet btn--block add-location',
-      attrs: { disabled: searching },
-      on: { click: () => useMyPosition(currentState) },
-    }, [icon('recenter', 16), document.createTextNode('Utiliser ma position')]));
+  if ((state.addMode === 'depot' || state.addMode === 'home') && canUsePosition()) {
+    content.append(el('div', { className: 'pl-group pl-addform__position' }, [
+      el('button', {
+        type: 'button',
+        className: 'pl-row add-location',
+        attrs: { disabled: state.loading === 'geocode' },
+        on: { click: () => useMyPosition(currentState) },
+      }, [
+        el('span', { className: 'pl-tile' }, [icon('navigate', 14, { fill: true })]),
+        el('span', { className: 'pl-row__body pl-row__body--last' }, [
+          el('span', { className: 'pl-row__text' }, [el('span', { className: 'pl-row__title', text: 'Utiliser ma position' })]),
+        ]),
+      ]),
+    ]));
   }
 
   if (state.offline) {
-    content.append(el('p', {
-      className: 'field-error',
-      text: 'Hors ligne : la recherche est désactivée. Les adresses enregistrées restent consultables.',
-    }));
+    content.append(el('p', { className: 'field-error', text: 'Hors ligne : la recherche est désactivée. Les adresses enregistrées restent consultables.' }));
   }
 
   if (state.singleStatus === 'none' || state.singleStatus === 'error') {
     content.append(el('p', {
       className: 'field-error',
-      text: state.error?.message
-        ?? 'Aucune adresse trouvée. Ajoutez le code postal ou la ville, puis réessayez.',
+      text: state.error?.message ?? 'Aucune adresse trouvée. Ajoutez le code postal ou la ville, puis réessayez.',
     }));
   }
 
+  // Résultat choisi : liste « RÉSULTAT SUR LA CARTE » (maquette D6) ; l'épingle est sur la carte.
   if (state.singleResults.length > 0) {
-    const list = el('div', { className: 'result-list' });
+    const bias = getGeocodeBias() ?? currentState?.depot;
+    const list = el('div', { className: 'pl-group', attrs: { role: 'listbox', 'aria-label': 'Résultats' } });
     state.singleResults.forEach((result, index) => {
-      const choice = el('button', {
+      const chosen = state.selectedResult === index;
+      const [street, rest] = splitLabel(result.label);
+      let distance = '';
+      if (bias && Number.isFinite(bias.lat) && Number.isFinite(result.lat)) {
+        const km = distanceMeters({ lat: bias.lat, lng: bias.lng }, { lat: result.lat, lng: result.lng ?? result.lon }) / 1000;
+        distance = `${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1).replace('.', ',')} km`}${state.depot && state.addMode !== 'depot' && state.addMode !== 'home' ? ' du dépôt' : ''}`;
+      }
+      list.append(el('button', {
         type: 'button',
-        className: 'result-choice',
-        attrs: { 'aria-pressed': String(state.selectedResult === index) },
+        className: `pl-result${chosen ? ' is-chosen' : ''}`,
+        attrs: { role: 'option', 'aria-selected': String(chosen) },
         on: { click: () => setState({ selectedResult: index }) },
       }, [
-        statusIcon('ok'),
-        el('span', { className: 'result-choice__label', text: result.label }),
-      ]);
-      list.append(choice);
+        icon('pinOutline', 20, { stroke: 2.2 }),
+        el('span', { className: 'pl-result__body' }, [
+          el('span', { className: 'pl-result__text' }, [
+            el('span', { className: 'pl-result__title', text: street || result.label }),
+            el('span', { className: 'pl-result__sub', text: [result.secondary ?? rest, distance].filter(Boolean).join(' · ') }),
+          ]),
+          chosen ? icon('check2', 18, { stroke: 2.6 }) : null,
+        ]),
+      ]));
     });
-    content.append(el('div', { className: 'add-section' }, [
-      el('h3', {
-        className: 'add-section__title',
-        text: state.singleResults.length === 1 ? 'Adresse trouvée' : `${state.singleResults.length} résultats : choisissez`,
-      }),
-      list,
-      el('div', { className: 'preview-map', attrs: { role: 'img', 'aria-label': 'Aperçu du point sur la carte' } }),
-    ]));
-
-    content.append(el('button', {
-      type: 'button',
-      className: 'btn btn--primary btn--block add-confirm',
-      attrs: { disabled: state.selectedResult === null },
-      text: state.addMode === 'depot' ? 'Utiliser comme dépôt' : 'Ajouter cette adresse',
-      on: { click: () => confirmSingle(currentState) },
-    }));
-  }
-
-  if (state.scan?.status === 'done' && state.addMode !== 'depot') {
-    content.append(el('div', { className: 'scan-actions' }, [
-      el('button', {
-        type: 'button',
-        className: 'btn btn--primary btn--block',
-        text: 'Ajouter à la tournée',
-        on: { click: () => void addScannedAddress(currentState) },
-      }),
-      el('button', {
-        type: 'button',
-        className: 'btn btn--secondary btn--block',
-        text: 'Scanner le suivant',
-        on: { click: () => void startScan(currentState) },
-      }),
-    ]));
+    content.append(el('div', { className: 'add-section' }, [sectionTitle('Résultat sur la carte'), list]));
   }
 
   return content;
@@ -795,69 +814,89 @@ function pasteTab(state) {
   return content;
 }
 
-/** Construit l'écran d'ajout (mode dépôt ou adresses). */
+/** Bouton(s) fixes du bas : toujours visibles, sans défilement (maquettes D3 et D6). */
+function addFooter(state, isEntry) {
+  const footer = el('div', { className: 'add-sheet__footer pl-footer' });
+  if (state.addTab === 'paste' && isEntry) {
+    const count = state.parsedRows.filter(rowIsValid).length;
+    footer.append(primaryButton(count > 0 ? `Ajouter ${count} adresse${count > 1 ? 's' : ''}` : 'Ajouter les adresses', {
+      disabled: count === 0,
+      onClick: () => confirmPasted(currentState),
+    }));
+    return footer;
+  }
+  if (state.scan?.status === 'done' && isEntry) {
+    footer.append(
+      primaryButton('Ajouter à la tournée', { onClick: () => void addScannedAddress(currentState) }),
+      secondaryButton('Scanner le suivant', { iconName: 'camera2', onClick: () => void startScan(currentState) }),
+    );
+    return footer;
+  }
+  const label = state.addMode === 'depot'
+    ? 'Utiliser comme dépôt'
+    : state.addMode === 'home' ? 'Enregistrer le domicile' : 'Ajouter cette adresse';
+  footer.append(primaryButton(label, {
+    className: 'add-confirm',
+    disabled: state.selectedResult === null || state.selectedResult === undefined || !state.singleResults[state.selectedResult],
+    onClick: () => confirmSingle(currentState),
+  }));
+  return footer;
+}
+
+/** Construit l'écran d'ajout (livraisons, dépôt ou domicile). */
 export function renderAdd(root, state) {
   currentState = state;
   currentAutocomplete?.destroy();
   currentAutocomplete = null;
   clear(root);
 
-  const isDepot = state.addMode === 'depot';
-  const closeButton = el('button', {
-    type: 'button',
-    className: 'icon-button icon-button--quiet',
-    attrs: { 'aria-label': 'Annuler' },
-    on: { click: closeAdd },
-  }, [icon('close', 20)]);
+  const isEntry = state.addMode !== 'depot' && state.addMode !== 'home';
+  const title = state.addMode === 'depot'
+    ? 'Adresse du dépôt'
+    : state.addMode === 'home' ? 'Mon domicile'
+      : state.scan ? 'Scanner une adresse' : 'Ajouter des adresses';
 
   const sheet = el('section', {
-    className: 'add-sheet',
-    attrs: { 'aria-label': isDepot ? 'Adresse du dépôt' : 'Ajouter des adresses' },
+    className: 'add-sheet pl-addsheet',
+    attrs: { 'aria-label': title },
   }, [
-    el('div', { className: 'add-sheet__header' }, [
-      el('h2', { text: isDepot ? 'Adresse du dépôt' : 'Ajouter des adresses' }),
-      closeButton,
+    el('div', { className: 'pl-addsheet__grab', attrs: { 'aria-hidden': 'true' } }, [el('span')]),
+    el('div', { className: 'add-sheet__header pl-head__row pl-addsheet__head' }, [
+      el('h2', { className: 'pl-title', text: title }),
+      el('button', {
+        type: 'button',
+        className: 'pl-close',
+        attrs: { 'aria-label': 'Fermer' },
+        on: { click: closeAdd },
+      }, [icon('close', 13, { stroke: 3 })]),
     ]),
   ]);
 
-  const body = el('div', { className: 'add-sheet__body' });
-
-  if (!isDepot) {
-    const tabs = el('div', { className: 'tabs add-sheet__tabs', attrs: { role: 'tablist' } }, [
+  if (isEntry) {
+    const tabs = el('div', { className: 'pl-segment', attrs: { role: 'tablist', 'aria-label': 'Mode d’ajout' } }, [
       el('button', {
         type: 'button',
-        className: 'tab',
+        className: 'pl-segment__item',
         text: 'Une adresse',
         attrs: { role: 'tab', 'aria-selected': String(state.addTab === 'single') },
         on: { click: () => setState({ addTab: 'single' }) },
       }),
       el('button', {
         type: 'button',
-        className: 'tab',
+        className: 'pl-segment__item',
         text: 'Coller une liste',
         attrs: { role: 'tab', 'aria-selected': String(state.addTab === 'paste') },
         on: { click: () => setState({ addTab: 'paste' }) },
       }),
     ]);
-    tabs.style.setProperty('--tab-index', state.addTab === 'single' ? '0' : '1');
-    body.append(tabs);
+    sheet.append(tabs);
   }
 
-  body.append(state.addTab === 'paste' && !isDepot ? pasteTab(state) : singleTab(state));
+  const body = el('div', { className: 'add-sheet__body pl-addsheet__body' });
+  body.append(state.addTab === 'paste' && isEntry ? pasteTab(state) : singleTab(state));
+  // Le bouton suit le contenu (collant en bas s'il déborde) : plus de grand vide au-dessus, clavier ouvert ou non.
+  body.append(addFooter(state, isEntry));
   sheet.append(body);
-
-  if (!isDepot && state.addTab === 'paste' && state.parsedRows.length > 0) {
-    const count = state.parsedRows.filter(rowIsValid).length;
-    sheet.append(el('div', { className: 'add-sheet__footer' }, [
-      el('button', {
-        type: 'button',
-        className: 'btn btn--primary',
-        text: `Ajouter ${count} adresse${count > 1 ? 's' : ''}`,
-        attrs: { disabled: count === 0 },
-        on: { click: () => confirmPasted(currentState) },
-      }),
-    ]));
-  }
 
   root.append(el('div', { className: 'add-backdrop' }), sheet);
 }

@@ -974,3 +974,26 @@ Dix points T1–T10 validés par QA ; version alignée `prime-v27` / `v27` dans 
 **Captures (21 PNG) :** `flow-{01-accueil,02-ajouter,03-tour-prete,04-live,05-live-apres-echec,06-recap,07-historique,08-historique-detail,09-reglages}-{390x844,360x780}.png` et `install-{01-jour-0,02-avant-3-jours,03-a-3-jours}-390x844.png` dans `docs/preuves/bigpickle/`. Faute de lecture d'image, chaque capture est validée par mesures DOM : 4 marqueurs non recouverts (`elementFromPoint`) sous les barres hautes (130–132 px) et au-dessus du panneau (253/234 px), libellé Échec à 17,74:1, titre 31,89 px ≤ 41,47 px, « Prochain arrêt · 1 sur 3 », « 1 tournée ce jour », capsule absente à 3 j moins 1 s et présente à 3 j + 1 s.
 
 **Environnement :** `spawn php ENOENT` venait du PATH du sous-processus Node sans `php.exe` ; résolu par `PRIME_PHP`, le PATH puis Laragon. Le port 8000 étant occupé par un autre service, les tests utilisent `PRIME_APP_URL` ; la suite tactile exige une origine sûre pour la Cache API, d'où `http://127.0.0.1:8123/`. Aucune origine `8123` n'a été ajoutée à `config/config.php` ; les preuves réécrites hors `docs/preuves/bigpickle/` ont été restaurées à l'état commité.
+
+## V1.0 — `bigpickle/reprise` (2026-11-29, vérification du 30/11/2026)
+
+Nouvelle suite ajoutée : `tests/reorder-island.test.mjs` (34 vérifications : réorganisation avant/pendant la tournée et file rapide de notifications).
+
+| Commande | Dernière ligne relevée |
+|---|---|
+| `php -l` (8 fichiers PHP modifiés) | `No syntax errors detected ×8` |
+| `node --check` (26 JS modifiés/nouveaux, exécuté par @dev) | `0 erreur(s)` |
+| `php tests/TspSolverTest.php` | `19 assertions, 0 échec(s)` |
+| `php tests/TrafficTest.php` | `24 assertions, 0 échec(s)` |
+| `php tests/SearchScanTest.php` | `34 assertions, 0 échec(s)` |
+| `php tests/AutocompleteTest.php` | `15 assertions, 0 échec(s)` |
+| `php tests/ApiIntegrationTest.php` | `20 assertion(s), 0 échec(s).` |
+| `php tests/AiServiceTest.php` | `18 assertions, 0 échec(s)` |
+| `php tests/AddressRecognitionTest.php` | `32 assertions, 0 échec(s)` |
+| `php tests/PwaTest.php` | `110 assertions, 0 échec(s)` — versions lues depuis `public/sw.js`, plus aucune valeur figée `v28` |
+| `PRIME_APP_URL=http://127.0.0.1:8123/ node --test tests/reorder-island.test.mjs` | `pass 1, fail 0` |
+| `PRIME_APP_URL=http://127.0.0.1:8123/ node --test tests/full-journey.test.mjs` | `212 assertion(s), 0 échec(s).` — `pass 1, fail 0` |
+
+**Verdict QA : VALIDÉ** — 0 échec sur toutes les suites. Serveur local `php -S 127.0.0.1:8123 -t public` utilisé par les suites navigateur ; `config/config.php` n'a pas été modifié. Les attentes V1.0 périmées des trois suites ont été remplacées par les équivalents applicatifs et des assertions de non-régression.
+
+**Captures :** sept PNG dans `docs/preuves/reorganiser/` (`r1` à `r6-live-saved`, `island-1`) ; les quatorze captures `docs/preuves/bigpickle/flow-*` ont été régénérées pour le lot v35.

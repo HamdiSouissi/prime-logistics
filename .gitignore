@@ -18,3 +18,4 @@ Thumbs.db
 
 # Outils de test et logs locaux (wrapper PHP WASM, diagnostics)
 /tmp/
+/docs/*.log

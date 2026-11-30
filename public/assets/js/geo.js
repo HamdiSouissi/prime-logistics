@@ -130,7 +130,10 @@ export function getPosition() {
 /** Biais transmis à Nominatim : dépôt d'abord, position courante seulement ensuite. */
 export function getGeocodeBias() {
   const state = getState();
-  if (state.addMode !== 'addresses') return null;
+  // Dépôt et domicile : la position actuelle sert de repère ; livraisons : le dépôt d'abord.
+  if (state.addMode === 'depot' || state.addMode === 'home') {
+    return current ? { lat: current.lat, lng: current.lng } : null;
+  }
 
   if (state.depot && Number.isFinite(state.depot.lat) && Number.isFinite(state.depot.lng)) {
     return { lat: state.depot.lat, lng: state.depot.lng };

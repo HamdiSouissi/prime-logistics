@@ -28,6 +28,11 @@ function initialState() {
     depot: null,
     stops: [],
     tour: null,
+    // « Réorganiser » : ordre en cours d'édition, et tournée optimisée gardée pour « Revenir à l'optimisé ».
+    tourEdit: null,
+    optimizedTour: null,
+    // Réorganisation pendant la tournée en cours : ordre des arrêts restants en édition.
+    liveEdit: null,
     settings: null,
     departAt: null,
     liveTour: null,
@@ -84,11 +89,17 @@ export function setState(patch) {
   // Une tournée calculée n'est plus valable dès que ses données d'entrée changent.
   if (inputChanged(nextPatch)) {
     if (!('tour' in nextPatch)) nextPatch.tour = null;
+    if (!('tourEdit' in nextPatch)) nextPatch.tourEdit = null;
+    if (!('optimizedTour' in nextPatch)) nextPatch.optimizedTour = null;
     if (!('liveTour' in nextPatch)) nextPatch.liveTour = null;
     if (!('summaryTour' in nextPatch)) nextPatch.summaryTour = null;
     if (!('summaryArchived' in nextPatch)) nextPatch.summaryArchived = false;
     if (!('highlightedStopId' in nextPatch)) nextPatch.highlightedStopId = null;
   }
+
+  if ('liveTour' in nextPatch && !nextPatch.liveTour && !('liveEdit' in nextPatch)) nextPatch.liveEdit = null;
+  // Une tournée effacée ou recalculée ferme le mode réorganisation.
+  if ('tour' in nextPatch && nextPatch.tour !== state.tour && !('tourEdit' in nextPatch)) nextPatch.tourEdit = null;
 
   state = { ...state, ...nextPatch };
   for (const listener of listeners) listener(state);

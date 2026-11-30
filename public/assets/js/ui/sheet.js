@@ -44,8 +44,21 @@ function fullHeight() {
   return Math.round(viewportHeight() * VISIBLE_RATIO);
 }
 
+/** Zone sûre basse réelle (pixels), lue sur une sonde CSS. */
+let safeProbe = null;
+function safeBottom() {
+  if (!safeProbe) {
+    safeProbe = document.createElement('div');
+    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none';
+    document.body.append(safeProbe);
+  }
+  return safeProbe.getBoundingClientRect().height || 0;
+}
 /** Bande visible du cran réduit : 200–236 px selon l'écran (DESIGN §2). */
 export function reducedHeight() {
+  // Un panneau peut demander une bande réduite plus haute (Tournée en cours : 4 boutons + navigation).
+  const wanted = Number(activeSheet?.sheet?.dataset?.reducedHeight);
+  if (Number.isFinite(wanted) && wanted > 0) return Math.round(wanted + Math.min(34, safeBottom()));
   return Math.round(Math.max(REDUCED_MIN, Math.min(REDUCED_MAX, viewportHeight() * REDUCED_RATIO)));
 }
 
@@ -82,6 +95,11 @@ function applyPosition(entry, position, animate) {
 export function setSheetPosition(position) {
   if (!activeSheet || !POSITIONS.includes(position) || activeSheet.position === position) return;
   applyPosition(activeSheet, position, true);
+}
+
+/** Oublie le panneau quand l'accueil est caché : plus aucun calcul de clavier dessus. */
+export function releaseSheet() {
+  activeSheet = null;
 }
 
 function handleViewportResize() {

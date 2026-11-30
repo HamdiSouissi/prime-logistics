@@ -27,8 +27,8 @@ import { openShareSheet } from './share.js';
 import { initInstall, offerInstall, openGuideFromQr } from './install.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
-import { onSheetPositionChange } from './ui/sheet.js';
-import { initGeolocation } from './geo.js';
+import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
+import { canUsePosition, initGeolocation, requestCurrentPosition } from './geo.js';
 import { show } from './ui/island.js';
 
 const roots = {
@@ -54,13 +54,24 @@ startLoader();
 // Diagnostic tactile : jamais chargé en production, même si le paramètre est présent.
 if (dataset.debug === '1' && dataset.env === 'dev') {
   const debugUrl = new URL('./ui/debug.js', import.meta.url);
-  debugUrl.searchParams.set('v', dataset.assetVersion || 'v28');
+  debugUrl.searchParams.set('v', dataset.assetVersion || 'v32');
   import(debugUrl.href).then(({ initDebug }) => initDebug()).catch(() => undefined);
 }
 
 installButtonFeedback();
 initKeyboardViewport();
 onSheetPositionChange(() => refreshMapInsets());
+
+// Diagnostic temporaire : le message reste visible dans la capsule, y compris en production.
+window.onerror = (message) => {
+  show({ icon: 'warning', title: String(message || 'Erreur inattendue'), duration: 8000, role: 'alert' });
+  return false;
+};
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason;
+  const message = reason instanceof Error ? reason.message : String(reason ?? 'Erreur inattendue');
+  show({ icon: 'warning', title: message, duration: 8000, role: 'alert' });
+});
 
 initMap({
   tilesUrl: dataset.tilesUrl,
@@ -151,7 +162,7 @@ function recenterButton() {
         if (lastRecenterAt === 0) fitCurrentBounds();
       },
     },
-  }, [icon('recenter', 20)]);
+  }, [icon('navigate', 20)]);
 }
 
 function glassButton(label, glyph, onClick) {
@@ -170,83 +181,111 @@ function glassButtonLabel(label, glyph, onClick) {
     className: 'glass-bar__button glass-bar__button--label',
     attrs: { 'aria-label': label, title: label },
     on: { click: onClick },
-  }, [icon(glyph, 18), el('span', { className: 'glass-bar__label', text: label })]);
+  }, [icon(glyph, 20, { stroke: 2.2 }), el('span', { className: 'glass-bar__label', text: label })]);
+}
+
+/** Pastille ronde avec l'icône de l'appli (Tournée en cours, Échec, Historique). */
+function appIconButton(label, onClick) {
+  return el('button', {
+    type: 'button',
+    className: 'glass-icon',
+    attrs: { 'aria-label': label, title: label },
+    on: { click: onClick },
+  }, [el('img', { attrs: { src: 'assets/brand/prime-icon.svg', alt: '', width: '30', height: '30', 'aria-hidden': 'true' } })]);
+}
+
+function brandPill() {
+  return el('div', { className: 'brand-pill' }, [
+    el('img', { attrs: { src: 'assets/brand/prime-icon.svg', alt: '', width: '30', height: '30', 'aria-hidden': 'true' } }),
+    el('span', { className: 'brand-pill__name', text: 'Prime Logistics' }),
+  ]);
+}
+
+/** Pastille chrono de la tournée : « Départ 05:02 | ● 1:10:24 | 2/5 » (DESIGN §5.3). */
+let chronoTimer = 0;
+function liveChrono(state) {
+  const tour = state.liveTour;
+  if (!tour || !Array.isArray(tour.stops)) return null;
+  const done = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
+  const clockText = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--');
+  const elapsed = el('span', { className: 'chrono-pill__time' });
+  const tick = () => {
+    const end = tour.endedAt ? Date.parse(tour.endedAt) : Date.now();
+    const total = tour.startedAt ? Math.max(0, Math.floor((end - Date.parse(tour.startedAt)) / 1000)) : 0;
+    const h = Math.floor(total / 3600);
+    const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+    const sec = String(total % 60).padStart(2, '0');
+    elapsed.textContent = `${h}:${m}:${sec}`;
+  };
+  tick();
+  window.clearInterval(chronoTimer);
+  if (tour.status === 'in_progress') chronoTimer = window.setInterval(tick, 1000);
+  return el('div', { className: 'chrono-pill', attrs: { role: 'status', 'aria-label': 'Suivi de la tournée' } }, [
+    el('span', { className: 'chrono-pill__muted', text: `Départ ${clockText(tour.startedAt)}` }),
+    el('span', { className: 'chrono-pill__sep', attrs: { 'aria-hidden': 'true' } }),
+    el('span', { className: 'chrono-pill__live' }, [el('span', { className: 'chrono-pill__dot', attrs: { 'aria-hidden': 'true' } }), elapsed]),
+    el('span', { className: 'chrono-pill__sep', attrs: { 'aria-hidden': 'true' } }),
+    el('span', { text: `${done}/${tour.stops.length}` }),
+  ]);
 }
 
 function renderHeader(state) {
   clear(roots.header);
-  const isHome = state.screen === SCREENS.HOME;
+  window.clearInterval(chronoTimer);
+  const screen = state.screen;
+  roots.header.dataset.screen = screen;
 
-  if ([SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY, SCREENS.SETTINGS, SCREENS.FAILURE].includes(state.screen)) {
-    roots.header.append(el('button', {
-      type: 'button',
-      className: 'icon-button',
-      attrs: { 'aria-label': 'Retour à l’accueil' },
-      on: {
-        click: () => {
-          if (state.screen === SCREENS.SUMMARY) leaveSummary();
-          else if (state.screen === SCREENS.HISTORY && state.historyDetail) closeHistoryDetail();
-          else if (state.screen === SCREENS.FAILURE) cancelFailure();
-          else setState({ screen: SCREENS.HOME, highlightedStopId: null });
-        },
-      },
-    }, [icon('back', 20)]));
-  } else {
-    roots.header.append(el('div', { className: 'brand-pill' }, [
-      el('img', {
-        attrs: {
-          src: 'assets/brand/prime-icon.svg',
-          alt: '',
-          width: '30',
-          height: '30',
-          'aria-hidden': 'true',
-        },
-      }),
-      el('span', { className: 'brand-pill__name', text: 'Prime Logistics' }),
-    ]));
-
-    if (state.liveTour?.status === 'in_progress') {
-      roots.header.append(el('button', {
-        type: 'button',
-        className: 'icon-button',
-        attrs: { 'aria-label': 'Reprendre la tournée' },
-        on: { click: () => setState({ screen: SCREENS.LIVE, highlightedStopId: null }) },
-      }, [icon('route', 20)]));
-    } else if (state.tour) {
-      roots.header.append(el('button', {
-        type: 'button',
-        className: 'icon-button',
-        attrs: { 'aria-label': 'Voir la dernière tournée' },
-        on: { click: () => setState({ screen: SCREENS.TOUR, highlightedStopId: null }) },
-      }, [icon('clock', 20)]));
-    }
-  }
-
-  if (isHome) {
+  if (screen === SCREENS.HOME) {
+    roots.header.append(brandPill());
     const actions = el('div', { className: 'glass-bar', attrs: { role: 'group', 'aria-label': 'Actions de l’application' } });
-    actions.append(glassButton('Historique', 'clock', openHistory));
+    actions.append(glassButton('Historique des tournées', 'calendar', openHistory));
     actions.append(glassButton('Réglages', 'gear', () => setState({ screen: SCREENS.SETTINGS })));
     actions.append(glassButton("Partager l'application", 'share', async (event) => {
       await playIconFeedback(event.currentTarget.closest('button'), 'icon-button--sharing', 420);
       openShareSheet();
     }));
     roots.header.append(actions);
-  } else if (state.screen === SCREENS.ADD) {
-    // Pas de bouton Recentrer : l'écran Ajouter occupe 70 % et ne doit pas être recouvert.
-  } else if (state.screen === SCREENS.TOUR) {
-    // Boutons en verre posés sur la carte, au-dessus du panneau (DESIGN §5.2).
-    const actions = el('div', { className: 'glass-bar', attrs: { role: 'group', 'aria-label': 'Actions sur la carte' } });
-    actions.append(glassButtonLabel('‹ Modifier', 'pencil', () => {
+  } else if (screen === SCREENS.TOUR && state.tourEdit) {
+    // Mode réorganisation : pas d'action concurrente sur la carte (maquettes R2/R3).
+    roots.header.append(el('div', { className: 'chrono-pill pl-edit-pill' }, [
+      icon('reorder', 15, { stroke: 2.2 }),
+      el('span', { text: 'Mode réorganisation' }),
+    ]));
+  } else if (screen === SCREENS.TOUR) {
+    // DESIGN §5.2 : deux pastilles en verre séparées, « ‹ Modifier » et « Recalculer ».
+    roots.header.append(glassButtonLabel('Modifier', 'chevronLeft', () => {
       setState({ screen: SCREENS.HOME, fitToken: state.fitToken + 1 });
     }));
-    actions.append(glassButtonLabel('Recalculer', 'refresh', () => {
+    roots.header.append(glassButtonLabel('Recalculer', 'refresh2', () => {
       setState({ fitToken: state.fitToken + 1 });
       void planTour();
     }));
-    roots.header.append(actions);
+  } else if (screen === SCREENS.LIVE || screen === SCREENS.FAILURE) {
+    roots.header.append(appIconButton('Retour à l’accueil', () => {
+      if (screen === SCREENS.FAILURE) cancelFailure();
+      else setState({ screen: SCREENS.HOME, highlightedStopId: null });
+    }));
+    const chrono = liveChrono(state);
+    if (chrono) roots.header.append(chrono);
+  } else if (screen === SCREENS.HISTORY) {
+    roots.header.append(appIconButton('Retour à l’accueil', () => {
+      if (state.historyDetail) closeHistoryDetail();
+      else setState({ screen: SCREENS.HOME, highlightedStopId: null });
+    }));
+    if (state.historyDetail) {
+      const detail = state.historyDetail;
+      const date = detail.startedAt ? new Date(detail.startedAt) : null;
+      const label = date
+        ? new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(date).replace('.', '')
+        : 'Tournée';
+      roots.header.append(el('div', { className: 'chrono-pill', text: `${label} · Tournée` }));
+    }
+  } else if (screen === SCREENS.SETTINGS) {
+    roots.header.append(brandPill());
   }
+  // Écrans Ajouter et Fin de tournée : rien sur la carte (le panneau a son bouton fermer).
 
-  if (state.screen !== SCREENS.ADD) roots.header.append(recenterButton());
+  if (screen === SCREENS.HOME) roots.header.append(recenterButton());
 }
 
 function renderDemoPanel(state) {
@@ -282,12 +321,30 @@ function renderDemoPanel(state) {
   roots.demo.append(panel);
 }
 
+const RENDER_ERROR_MESSAGE = "Une erreur est survenue, retour à l'accueil";
+let recoveringFromRenderError = false;
+
+/** Un rendu défaillant ramène à l'accueil sans laisser l'écran figé. */
+function safeRender(render) {
+  try {
+    render();
+  } catch (error) {
+    console.error(error);
+    if (recoveringFromRenderError) return;
+    recoveringFromRenderError = true;
+    show({ icon: 'warning', title: RENDER_ERROR_MESSAGE, duration: 8000, role: 'alert' });
+    if (getState().screen !== SCREENS.HOME) setState({ screen: SCREENS.HOME });
+    recoveringFromRenderError = false;
+  }
+}
+
 function render() {
   const state = getState();
   const previousScreen = document.body.dataset.screen;
   document.body.dataset.screen = state.screen;
   if (previousScreen !== state.screen) {
     window.dispatchEvent(new CustomEvent('prime:screen-change', { detail: { screen: state.screen } }));
+    if (state.screen !== SCREENS.HOME) releaseSheet();
   }
 
   roots.home.hidden = state.screen !== SCREENS.HOME;
@@ -301,31 +358,33 @@ function render() {
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
-  if (state.loading === 'optimize') {
+  if (state.loading === 'optimize' || state.loading === 'reorder') {
     roots.loading.append(el('div', { className: 'loading-overlay' }, [
       el('div', { className: 'loading-overlay__card' }, [
         el('span', { className: 'spinner' }),
-        el('span', { text: 'Calcul de la meilleure tournée…' }),
+        el('span', { text: state.loading === 'reorder' ? 'Enregistrement de votre ordre…' : 'Calcul de la meilleure tournée…' }),
       ]),
     ]));
   }
 
-  renderHeader(state);
-  renderDemoPanel(state);
+  safeRender(() => renderHeader(state));
+  safeRender(() => renderDemoPanel(state));
 
-  if (state.screen === SCREENS.HOME) renderHome(roots.home, state);
+  if (state.screen === SCREENS.HOME) safeRender(() => renderHome(roots.home, state));
   if (state.screen === SCREENS.ADD) {
-    renderAdd(roots.add, state);
-    focusAddressInput(roots.add, state);
+    safeRender(() => {
+      renderAdd(roots.add, state);
+      focusAddressInput(roots.add, state);
+    });
   }
-  if (state.screen === SCREENS.TOUR) renderTour(roots.tour, state);
-  if (state.screen === SCREENS.LIVE) renderLive(roots.live, state);
-  if (state.screen === SCREENS.SUMMARY) renderSummary(roots.summary, state);
-  if (state.screen === SCREENS.HISTORY) renderHistory(roots.history, state);
-  if (state.screen === SCREENS.SETTINGS) renderSettings(roots.settings, state);
-  if (state.screen === SCREENS.FAILURE) renderFailure(roots.failure, state);
+  if (state.screen === SCREENS.TOUR) safeRender(() => renderTour(roots.tour, state));
+  if (state.screen === SCREENS.LIVE) safeRender(() => renderLive(roots.live, state));
+  if (state.screen === SCREENS.SUMMARY) safeRender(() => renderSummary(roots.summary, state));
+  if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
+  if (state.screen === SCREENS.SETTINGS) safeRender(() => renderSettings(roots.settings, state));
+  if (state.screen === SCREENS.FAILURE) safeRender(() => renderFailure(roots.failure, state));
 
-  renderMap(state);
+  safeRender(() => renderMap(state));
 }
 
 const environment = dataset.env === 'prod' ? 'prod' : 'dev';
@@ -407,7 +466,9 @@ ready.then(() => {
     initGeolocation(environment, (position) => {
       setUserLocation(position);
       // Un seul recentrage : les mises à jour suivantes ne déplacent pas la carte sous le doigt.
-      if (!centered) centered = centerOnUser();
+      if (!centered && [SCREENS.HOME, SCREENS.ADD].includes(getState().screen)) centered = centerOnUser();
     });
+    // Au lancement, la carte se centre sur la position actuelle (zoom rue).
+    if (canUsePosition()) requestCurrentPosition().catch(() => undefined);
   });
 });

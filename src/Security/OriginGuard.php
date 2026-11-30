@@ -40,6 +40,12 @@ final class OriginGuard
             return false;
         }
 
+        // Même origine que le site lui-même (page et API sur le même domaine) : toujours acceptée,
+        // pour que la mise en ligne ne dépende pas d'une liste à tenir à jour dans config.php.
+        if ($this->isSameHost($origin)) {
+            return true;
+        }
+
         foreach ($this->allowedOrigins as $allowed) {
             if ($origin === $this->normalize((string) $allowed)) {
                 return true;
@@ -53,6 +59,22 @@ final class OriginGuard
         }
 
         return false;
+    }
+
+    /** Vrai si l'origine appelante a le même hôte (et port) que la requête reçue. */
+    private function isSameHost(string $origin): bool
+    {
+        $host = strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? '')));
+        if ($host === '' || preg_match('/^[a-z0-9.-]+(?::\d+)?$/', $host) !== 1) {
+            return false;
+        }
+        $parts = parse_url($origin);
+        if (!is_array($parts) || !isset($parts['host'])) {
+            return false;
+        }
+        $originHost = strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : '');
+
+        return $originHost === $host;
     }
 
     /** Ramène une URL ou une origine à son couple scheme://hôte:port. */

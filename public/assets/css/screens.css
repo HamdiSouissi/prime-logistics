@@ -67,6 +67,13 @@
   transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
 }
 
+/* Le pied de l'accueil empile les actions et la note avec le même espacement. */
+.home-sheet .sheet-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 /* En cran réduit, seul le bouton principal du pied reste dans la bande visible. */
 .home-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
 .tour-sheet.is-reduced .sheet-footer .btn:not(.btn--primary),
@@ -267,7 +274,8 @@
 .stop-row__status--warning { color: var(--color-traffic-text); }
 
 .cta-note {
-  margin: var(--space-2) 0 0;
+  /* L'écart avec les boutons vient du gap du pied. */
+  margin: 0;
   color: var(--color-muted);
   font-size: var(--text-caption);
   text-align: center;
@@ -442,6 +450,7 @@
 
 .add-sheet__header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);

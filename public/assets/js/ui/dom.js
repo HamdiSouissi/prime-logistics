@@ -20,9 +20,9 @@ const ICON_PATHS = {
   truck: ['M3 6h11v10H3V6Z', 'M14 10h4l3 3v3h-7v-6Z', 'M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z', 'M18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z'],
   download: ['M12 3v12', 'M7.5 10.5 12 15l4.5-4.5', 'M4 20h16'],
   refresh: ['M20 11a8 8 0 0 0-14.3-4.9L4 8', 'M4 4v4h4', 'M4 13a8 8 0 0 0 14.3 4.9L20 16', 'M20 20v-4h-4'],
-  share: ['M12 15V3', 'M8 7l4-4 4 4', 'M5 13v7h14v-7'],
+  share_old: ['M12 15V3', 'M8 7l4-4 4 4', 'M5 13v7h14v-7'],
   copy: ['M9 9h10v10H9z', 'M5 15V5h10'],
-  gear: ['M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z', 'M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-2 2-.06-.06A1.7 1.7 0 0 0 16 18.4a1.7 1.7 0 0 0-1 1.55V20h-2.83v-.09A1.7 1.7 0 0 0 11.2 18.4a1.7 1.7 0 0 0-1.87.34l-.06.06-2-2 .06-.06A1.7 1.7 0 0 0 7.67 15a1.7 1.7 0 0 0-1.55-1H6v-2.83h.09A1.7 1.7 0 0 0 7.67 10.2a1.7 1.7 0 0 0-.34-1.87l-.06-.06 2-2 .06.06A1.7 1.7 0 0 0 11.2 6.67a1.7 1.7 0 0 0 1-1.55V5h2.83v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06 2 2-.06.06A1.7 1.7 0 0 0 19.4 10.2a1.7 1.7 0 0 0 1.55 1H21v2.83h-.09a1.7 1.7 0 0 0-1.51 1Z'],
+  gear_old: ['M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z', 'M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-2 2-.06-.06A1.7 1.7 0 0 0 16 18.4a1.7 1.7 0 0 0-1 1.55V20h-2.83v-.09A1.7 1.7 0 0 0 11.2 18.4a1.7 1.7 0 0 0-1.87.34l-.06.06-2-2 .06-.06A1.7 1.7 0 0 0 7.67 15a1.7 1.7 0 0 0-1.55-1H6v-2.83h.09A1.7 1.7 0 0 0 7.67 10.2a1.7 1.7 0 0 0-.34-1.87l-.06-.06 2-2 .06.06A1.7 1.7 0 0 0 11.2 6.67a1.7 1.7 0 0 0 1-1.55V5h2.83v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06 2 2-.06.06A1.7 1.7 0 0 0 19.4 10.2a1.7 1.7 0 0 0 1.55 1H21v2.83h-.09a1.7 1.7 0 0 0-1.51 1Z'],
   chevron: ['M9 6l6 6-6 6'],
   camera: ['M4 8h3l1.5-2h7L17 8h3v11H4V8Z', 'M12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z'],
   person: ['M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M4.5 21a7.5 7.5 0 0 1 15 0'],
@@ -30,6 +30,34 @@ const ICON_PATHS = {
   doc: ['M6 3h8l4 4v14H6V3Z', 'M14 3v4h4', 'M9 12h6', 'M9 16h6'],
   pin: ['M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11Z', 'M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'],
   star: ['M12 3.5l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17.6 6.6 20.4l1-6.1-4.4-4.3 6.1-.9L12 3.5Z'],
+  gear: ["M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"],
+  share: ["M12 15V3", "M8 7l4-4 4 4", "M6 11H5a1 1 0 00-1 1v8a1 1 0 001 1h14a1 1 0 001-1v-8a1 1 0 00-1-1h-1"],
+  calendar: ["M6.5 5h11a3 3 0 013 3v9.5a3 3 0 01-3 3h-11a3 3 0 01-3-3V8a3 3 0 013-3z", "M3.5 10h17M8 3v4M16 3v4"],
+  navigate: ["M21 3L3 10.5l7.5 3 3 7.5z"],
+  pinOutline: ["M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z", "M9.5 9.5a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0"],
+  checkCircle: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M7.5 12.5l3 3 6-6.5"],
+  xCircle: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9 9l6 6M15 9l-6 6"],
+  play: ["M7 4v16l13-8z"],
+  houseFill: ["M3 21V10l9-6 9 6v11z"],
+  house: ["M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"],
+  refresh2: ["M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"],
+  chevronLeft: ["M15 6l-6 6 6 6"],
+  chevronDown: ["M6 9l6 6 6-6"],
+  chevronUp: ["M6 15l6-6 6 6"],
+  check2: ["M5 12.5l4.5 4.5L19 7"],
+  clock2: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 7v5l3 2"],
+  bag: ["M4 7h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1z", "M9 7V5a3 3 0 016 0v2"],
+  lines: ["M4 7h16M4 12h10M4 17h7"],
+  downloadTray: ["M12 4v11M7 10l5 5 5-5M5 20h14"],
+  uploadTray: ["M12 15V4M7 9l5-5 5 5M5 20h14"],
+  star2: ["M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1-4.5-4.3 6.1-.8z"],
+  sparkle2: ["M12 2l2.2 6.2L20 10l-5.8 1.8L12 18l-2.2-6.2L4 10l5.8-1.8z"],
+  info2: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 11v6M12 7.5v.5"],
+  search2: ["M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-3.5-3.5"],
+  camera2: ["M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z", "M8.5 13a3.5 3.5 0 1 0 7.0 0a3.5 3.5 0 1 0 -7.0 0"],
+  reorder: ['M7 4v16', 'M3 8l4-4 4 4', 'M17 20V4', 'M13 16l4 4 4-4'],
+  grip: ['M9 6h.01', 'M15 6h.01', 'M9 12h.01', 'M15 12h.01', 'M9 18h.01', 'M15 18h.01'],
+  routeLine: ["M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M8 18h6a4 4 0 000-8h-4a4 4 0 010-8h6"],
 };
 
 /** Amène un élément dans son conteneur défilant sans toucher au document ni aux ancêtres. */
@@ -78,14 +106,14 @@ export function el(tag, options = {}, children = []) {
 }
 
 /** Crée une icône SVG en ligne, sans dépendance ni police d'icônes. */
-export function icon(name, size = 20) {
+export function icon(name, size = 20, options = {}) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('width', String(size));
   svg.setAttribute('height', String(size));
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('fill', options.fill ? 'currentColor' : 'none');
+  svg.setAttribute('stroke', options.fill ? 'none' : 'currentColor');
+  svg.setAttribute('stroke-width', String(options.stroke ?? 1.9));
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');

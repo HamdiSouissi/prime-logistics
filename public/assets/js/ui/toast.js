@@ -23,7 +23,8 @@ export function showToast(title, options = {}) {
     detail: options.detail ?? '',
     action: options.actionLabel ?? null,
     onAction: options.onAction ?? null,
-    duration: options.duration ?? 5000,
+    // 5 s pour « Annuler », 4 s pour une simple information (raccourcis si d'autres attendent).
+    duration: options.duration ?? (options.actionLabel ? 5000 : 4000),
     tone: options.tone ?? 'info',
   });
 }

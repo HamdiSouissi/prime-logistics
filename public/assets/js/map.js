@@ -10,6 +10,8 @@ let accuracyCircle = null;
 let lastBounds = null;
 let lastFitKey = '';
 let lastScreen = '';
+let homeRoute = null;
+let lastUserPosition = null;
 const stopMarkers = new Map();
 // Les polylignes survivent aux rendus : setStyle() rend le fondu CSS de 300 ms possible.
 const segmentLines = [];
@@ -118,7 +120,7 @@ export function initMap(dataset) {
 }
 
 function depotIcon() {
-  const node = el('div', { className: 'marker-depot' }, [icon('home', 19)]);
+  const node = el('div', { className: 'marker-depot' }, [icon('houseFill', 14, { fill: true })]);
   return L.divIcon({
     html: node.outerHTML,
     className: '',
@@ -127,9 +129,32 @@ function depotIcon() {
   });
 }
 
+function homeIcon() {
+  const node = el('div', { className: 'marker-home' }, [icon('houseFill', 14, { fill: true })]);
+  return L.divIcon({ html: node.outerHTML, className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
+}
+
+/** Trajet de retour à la maison (écran Fin de tournée), fourni par summary.js. */
+export function setHomeRoute(route) {
+  homeRoute = route && Array.isArray(route.coordinates) ? route : null;
+  if (map && document.body.dataset.screen === 'summary') {
+    import('./state.js').then(({ getState }) => renderMap(getState()));
+  }
+}
+
+/** Centre un point dans la partie de carte visible au-dessus du panneau. */
+function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
+  const insets = mapInsets();
+  const projected = map.project(latLng, zoom);
+  const shiftX = (insets.paddingBottomRight[0] - insets.paddingTopLeft[0]) / 2;
+  const shiftY = (insets.paddingBottomRight[1] - insets.paddingTopLeft[1]) / 2;
+  const center = map.unproject(L.point(projected.x + shiftX, projected.y + shiftY), zoom);
+  map.setView(center, zoom, { animate, duration: animate ? 0.5 : 0 });
+}
+
 /** Marqueur d'adresse : état visuel issu du DESIGN §4, sans dépendance au thème orange. */
-function stopIcon(number, active, delay = 0, state = 'pending') {
-  const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}`;
+function stopIcon(number, active, delay = 0, state = 'pending', moved = false) {
+  const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}${moved ? ' marker-stop--moved' : ''}`;
   const node = el('div', { className });
   if (state === 'done') node.append(icon('check', 13));
   else if (state === 'failed') node.append(icon('close', 13));
@@ -261,6 +286,7 @@ export function setUserLocation(position) {
   if (!map || !userLayer) return;
   if (!position || !Number.isFinite(position.lat) || !Number.isFinite(position.lng)) return;
 
+  lastUserPosition = { lat: position.lat, lng: position.lng };
   const point = [position.lat, position.lng];
   const radius = Number.isFinite(position.accuracy) ? position.accuracy : 10;
 
@@ -292,7 +318,7 @@ export function setUserLocation(position) {
 /** Recentrage sur la position courante, décalée au centre de la carte réellement visible. */
 export function centerOnUser() {
   if (!map || !userMarker) return false;
-  const zoom = 14;
+  const zoom = 15;
   const insets = mapInsets();
   const projected = map.project(userMarker.getLatLng(), zoom);
   const shiftX = (insets.paddingBottomRight[0] - insets.paddingTopLeft[0]) / 2;
@@ -332,11 +358,35 @@ export function renderMap(state) {
       : state.screen === 'history'
         ? state.historyDetail
         : null;
+  // « Réorganiser » : la carte lit le même tableau d'ordre que la liste, tracé provisoire en pointillés.
+  const editing = state.screen === 'tour' && state.tourEdit && state.tour;
+  // Tournée en cours : arrêts verrouillés (livrés, échecs, arrivé) puis arrêts restants dans le nouvel ordre.
+  const liveEditing = state.screen === 'live' && state.liveEdit && state.liveTour;
+  const liveFullOrder = liveEditing ? [
+    ...state.liveTour.stops.filter((stop) => ['done', 'failed', 'skipped', 'arrived'].includes(stop.status)).map((stop) => stop.id),
+    ...state.liveEdit.order,
+  ] : null;
+  const liveDraft = liveEditing ? {
+    order: liveFullOrder,
+    legs: ['depot', ...liveFullOrder].map((from, index, list) => ({ from, to: index + 1 < list.length ? list[index + 1] : 'depot' })),
+    draft: true,
+  } : null;
+  const draftPlan = editing ? {
+    order: state.tourEdit.order,
+    legs: ['depot', ...state.tourEdit.order, 'depot'].slice(0, -1)
+      .map((from, index, list) => ({ from, to: index + 1 < list.length ? list[index + 1] : 'depot' })),
+    draft: true,
+  } : null;
   const activePlan = historyTour?.plan
+    ?? liveDraft
     ?? liveSource?.plan
+    ?? draftPlan
     ?? state.tour;
   const planStops = Array.isArray(liveSource?.stops) ? liveSource.stops : [];
+  // Fin de tournée avec domicile : la carte ne montre que le retour à la maison (maquette D8).
+  const summaryHomeOnly = state.screen === 'summary' && Boolean(state.settings?.home);
   const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen)
+    && !summaryHomeOnly
     && Boolean(activePlan?.order?.length || activePlan?.legs?.length || activePlan?.geometry);
   const orderedStops = showPlan
     ? activePlan.order
@@ -345,7 +395,7 @@ export function renderMap(state) {
         ?? archiveTour?.stops.find((stop) => stop.id === id))
       .filter(Boolean)
       .map((stop) => (Number.isFinite(stop.lng) ? stop : { ...stop, lng: stop.lon }))
-    : state.stops;
+    : (state.screen === 'summary' ? [] : state.stops);
   const tourForSegments = state.screen === 'live'
     ? state.liveTour
     : state.screen === 'summary' || state.screen === 'history' ? archiveTour : null;
@@ -358,8 +408,11 @@ export function renderMap(state) {
     const visual = liveStop
       ? stopVisualState(liveStop, state.screen === 'live' && !active)
       : stopVisualState(stop, false);
+    const moved = (Boolean(editing) && state.tourEdit.initial?.[index] !== stop.id)
+      || (Boolean(liveEditing) && state.liveEdit.fullInitial?.[index] !== stop.id);
     const marker = L.marker([stop.lat, stop.lng], {
-      icon: stopIcon(index + 1, active, index * 40, visual),
+      icon: stopIcon(index + 1, active, editing || liveEditing ? 0 : index * 40, visual, moved),
+      zIndexOffset: moved ? 200 : 0,
       keyboard: false,
     }).addTo(markersLayer);
     stopMarkers.set(stop.id, marker);
@@ -367,18 +420,41 @@ export function renderMap(state) {
     else lastBounds = L.latLngBounds([[stop.lat, stop.lng]]);
   });
 
+  // Domicile : visible sur l'accueil et à la fin de tournée, avec le trajet de retour en pointillés.
+  const home = state.settings?.home;
+  if (home && Number.isFinite(Number(home.lat)) && Number.isFinite(Number(home.lng))
+    && (state.screen === 'home' || state.screen === 'summary')) {
+    const homePoint = [Number(home.lat), Number(home.lng)];
+    L.marker(homePoint, { icon: homeIcon(), keyboard: false, zIndexOffset: 300 }).addTo(markersLayer);
+    if (state.screen === 'summary') {
+      const coords = homeRoute?.coordinates?.length
+        ? homeRoute.coordinates.map(([lng, lat]) => [lat, lng])
+        : (depot ? [[depot.lat, depotLng], homePoint] : null);
+      if (coords) {
+        L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, interactive: false }).addTo(markersLayer);
+        L.polyline(coords, { color: '#0A0A0A', weight: 4, opacity: 1, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(markersLayer);
+      }
+      lastBounds = lastBounds ? lastBounds.extend(homePoint) : L.latLngBounds([homePoint]);
+    }
+  }
+
   // Aperçu de l'adresse sélectionnée sur l'écran Ajouter : épingle rouge à halo.
   if (state.screen === 'add' && state.selectedResult !== null && state.selectedResult !== undefined) {
     const chosen = state.singleResults?.[state.selectedResult];
     const lng = chosen?.lng ?? chosen?.lon;
     if (chosen && Number.isFinite(chosen.lat) && Number.isFinite(lng)) {
-      const preview = el('div', { className: 'marker-preview' }, [icon('pin', 20)]);
+      // Maquette D3 : épingle rouge à halo avec « + », étiquette blanche dessous.
+      const preview = el('div', { className: 'pl-pin' }, [
+        el('span', { className: 'pl-pin__halo' }),
+        el('span', { className: 'pl-pin__shape' }, [icon('plus', 16, { stroke: 3 })]),
+        el('span', { className: 'pl-pin__label', text: String(chosen.label ?? '').split(',').slice(0, 2).join(',') }),
+      ]);
       L.marker([chosen.lat, lng], {
         icon: L.divIcon({
           html: preview.outerHTML,
           className: '',
-          iconSize: [38, 46],
-          iconAnchor: [19, 42],
+          iconSize: [40, 48],
+          iconAnchor: [20, 46],
         }),
         keyboard: false,
         zIndexOffset: 1000,
@@ -415,7 +491,9 @@ export function renderMap(state) {
   } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
     lastFitKey = fitKey;
-    map.setView([48.8566, 2.3522], 11, { ...insets, animate: false });
+    // Aucun point : la carte se centre sur la position actuelle (zoom rue), sinon sur Paris.
+    if (lastUserPosition) panToVisible(L.latLng(lastUserPosition.lat, lastUserPosition.lng), 15, false);
+    else map.setView([48.8566, 2.3522], 12, { animate: false });
   }
 
   lastScreen = state.screen;
@@ -426,7 +504,7 @@ export function renderMap(state) {
     const marker = stopMarkers.get(state.highlightedStopId);
     if (marker) {
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      map.panTo(marker.getLatLng(), { animate: smooth, duration: smooth ? 0.5 : 0 });
+      panToVisible(marker.getLatLng(), map.getZoom(), smooth);
     }
   }
 }

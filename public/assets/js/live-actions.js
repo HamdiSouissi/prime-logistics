@@ -13,6 +13,7 @@ import {
   loadNavProvider, saveNavProvider,
 } from './storage.js';
 import { showToast } from './ui/toast.js';
+import { show } from './ui/island.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { el, icon } from './ui/dom.js';
@@ -369,80 +370,170 @@ export function openNavigationSettings() {
   });
 }
 
-/** Réoptimise les arrêts restants depuis la position actuelle, avec le trafic. */
-export async function recalculateTraffic() {
+const SETTLED = new Set(['done', 'failed', 'skipped']);
+
+/**
+ * Découpe la tournée en cours pour « Réorganiser » : arrêts verrouillés (livrés, échecs,
+ * non visités et celui où l'on est arrivé) et arrêts restants déplaçables.
+ * @returns {{locked:Array<object>, movable:Array<object>, originId:string, origin:object|null}}
+ */
+export function liveSplit(tour) {
+  const stops = Array.isArray(tour?.stops) ? tour.stops : [];
+  const locked = stops.filter((stop) => SETTLED.has(stop.status) || stop.status === 'arrived');
+  const movable = stops.filter((stop) => !SETTLED.has(stop.status) && stop.status !== 'arrived');
+  const arrived = locked.find((stop) => stop.status === 'arrived');
+  const anchor = arrived ?? [...locked].reverse().find((stop) => SETTLED.has(stop.status) && stop.status !== 'skipped') ?? null;
+  return {
+    locked,
+    movable,
+    originId: anchor ? anchor.id : 'depot',
+    origin: anchor ?? tour?.depot ?? null,
+  };
+}
+
+/** Ouvre le mode réorganisation de la tournée en cours (arrêts restants uniquement). */
+export function openLiveEditor() {
+  const state = getState();
+  const tour = state.liveTour;
+  if (tour?.status !== 'in_progress') return;
+  const { movable } = liveSplit(tour);
+  if (movable.length < 2) return;
+  const order = movable.map((stop) => stop.id);
+  setState({ liveEdit: { order, initial: [...order], fullInitial: tour.stops.map((stop) => stop.id) } });
+}
+
+export function closeLiveEditor() {
+  setState({ liveEdit: null });
+}
+
+/** Arrêts dans le nouvel ordre : verrouillés d'abord, puis restants ; « En route » seulement pour le premier. */
+function reorderedStops(tour, movableOrder) {
+  const { locked, movable } = liveSplit(tour);
+  const byId = new Map(movable.map((stop) => [stop.id, stop]));
+  const ordered = movableOrder.map((id) => byId.get(id)).filter(Boolean);
+  const hasArrived = locked.some((stop) => stop.status === 'arrived');
+  return [
+    ...locked,
+    ...ordered.map((stop, index) => (stop.status === 'en_route' && (index > 0 || hasArrived)
+      ? { ...stop, status: 'pending' }
+      : stop)),
+  ].map((stop, index) => ({ ...stop, order: index + 1 }));
+}
+
+/**
+ * Recalcule les arrêts restants depuis la position actuelle (ou l'arrêt où l'on se trouve).
+ * Sans `fixedOrder` : réoptimisation avec le trafic (« Recalculer »). Avec `fixedOrder` :
+ * ordre choisi par le livreur, et l'écart « En avance / En retard » reste comparé à la
+ * prévision figée au départ.
+ */
+async function replanRemaining({ fixedOrder = null } = {}) {
   const current = getState();
   const tour = current.liveTour;
-  if (!tour || tour.status !== 'in_progress') return false;
-  const first = tour.stops.findIndex((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status));
-  if (first < 0) return false;
+  if (!tour || tour.status !== 'in_progress') return null;
 
-  const prefix = tour.stops.slice(0, first);
-  const remaining = tour.stops.slice(first);
-  const position = canUsePosition() ? await requestCurrentPosition().catch(() => null) : null;
-  const origin = position ?? tour.depot;
-  if (!origin) return false;
+  let prefix;
+  let remaining;
+  let origin;
+  if (fixedOrder) {
+    const split = liveSplit(tour);
+    prefix = split.locked;
+    const byId = new Map(split.movable.map((stop) => [stop.id, stop]));
+    remaining = fixedOrder.map((id) => byId.get(id)).filter(Boolean);
+    const arrived = prefix.find((stop) => stop.status === 'arrived');
+    const position = arrived ? null : (canUsePosition() ? await requestCurrentPosition().catch(() => null) : null);
+    origin = arrived ?? position ?? split.origin;
+  } else {
+    const first = tour.stops.findIndex((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status));
+    if (first < 0) return null;
+    prefix = tour.stops.slice(0, first);
+    remaining = tour.stops.slice(first);
+    const position = canUsePosition() ? await requestCurrentPosition().catch(() => null) : null;
+    origin = position ?? tour.depot;
+  }
+  if (!origin || remaining.length === 0) return null;
 
+  const learned = await predictionInputs(current.settings ?? {}, remaining);
+  const result = await apiRequest('optimize', {
+    depot: { lat: origin.lat, lng: origin.lon ?? origin.lng },
+    stops: remaining.map((stop) => ({
+      id: stop.id, label: stop.label, lat: stop.lat, lng: stop.lon, placeId: stop.placeId,
+    })),
+    depart_at: new Date().toISOString(),
+    service_s: learned.serviceS,
+    leg_factors: learned.legFactors,
+    ...(fixedOrder ? { fixed_order: remaining.map((stop) => stop.id) } : {}),
+  });
+  const ordered = result.order.map((index) => remaining[index]).filter(Boolean);
+  const serviceById = new Map(remaining.map((stop, index) => [stop.id, learned.serviceS[index]]));
+  const hasArrived = prefix.some((stop) => stop.status === 'arrived');
+  const stops = [
+    ...prefix.map((stop, index) => ({ ...stop, order: index + 1 })),
+    ...ordered.map((stop, index) => ({
+      ...stop,
+      status: fixedOrder && stop.status === 'en_route' && (index > 0 || hasArrived) ? 'pending' : stop.status,
+      order: prefix.length + index + 1,
+      etaAt: result.eta?.[stop.id] ?? result.prediction?.etaAt?.[index] ?? null,
+      serviceSPredicted: serviceById.get(stop.id) ?? stop.serviceSPredicted,
+    })),
+  ];
+  // Les jambes déjà parcourues restent figées ; seules les jambes restantes sont
+  // réévaluées, pour que l'index d'une jambe corresponde toujours à son arrêt.
+  const doneLegs = (tour.plan?.legs ?? []).slice(0, prefix.length);
+  const doneForecast = Array.from({ length: prefix.length }, (_, index) => ({
+    from: index,
+    to: index + 1,
+    durationS: 0,
+    distanceM: 0,
+    arriveAt: tour.startedAt ?? tour.createdAt,
+    source: 'done',
+  }));
+  const fresh = result.prediction
+    ? {
+      ...result.prediction,
+      endAtPredicted: result.prediction.endAtPredicted ?? result.prediction.endAt ?? null,
+      // Sans jambes détaillées dans la prévision, celles de l'itinéraire servent au recalcul local.
+      legs: [...doneForecast, ...(Array.isArray(result.prediction.legs) && result.prediction.legs.length
+        ? result.prediction.legs
+        : (result.legs ?? []).map((leg, index) => ({
+          from: prefix.length + index, to: prefix.length + index + 1, durationS: leg.duration_s, distanceM: leg.distance_m, source: 'route',
+        })))],
+    }
+    : null;
+  // Réorganiser : la référence figée au départ (heure de fin prévue) ne bouge pas.
+  const prediction = fixedOrder && fresh && tour.prediction
+    ? { ...tour.prediction, legs: fresh.legs, trafficDelayS: fresh.trafficDelayS ?? tour.prediction.trafficDelayS }
+    : fresh;
+
+  const liveTour = {
+    ...tour,
+    stops,
+    plan: {
+      ...tour.plan,
+      order: stops.map((stop) => stop.id),
+      legs: [...doneLegs, ...result.legs],
+      geometry: result.geometry,
+      eta: result.eta ?? {},
+      prediction: fresh,
+      traffic: result.traffic,
+      matrix: tour.plan?.matrix ?? null,
+    },
+    prediction,
+  };
+  setState({
+    liveTour,
+    liveEdit: null,
+    highlightedStopId: stops.find((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status))?.id ?? null,
+    fitToken: current.fitToken + 1,
+  });
+  return { liveTour, result };
+}
+
+/** Réoptimise les arrêts restants depuis la position actuelle, avec le trafic. */
+export async function recalculateTraffic() {
   try {
-    const learned = await predictionInputs(current.settings ?? {}, remaining);
-    const result = await apiRequest('optimize', {
-      depot: { lat: origin.lat, lng: origin.lon ?? origin.lng },
-      stops: remaining.map((stop) => ({
-        id: stop.id, label: stop.label, lat: stop.lat, lng: stop.lon, placeId: stop.placeId,
-      })),
-      depart_at: new Date().toISOString(),
-      service_s: learned.serviceS,
-      leg_factors: learned.legFactors,
-    });
-    const ordered = result.order.map((index) => remaining[index]).filter(Boolean);
-    const serviceById = new Map(remaining.map((stop, index) => [stop.id, learned.serviceS[index]]));
-    const stops = [
-      ...prefix,
-      ...ordered.map((stop, index) => ({
-        ...stop,
-        order: prefix.length + index + 1,
-        etaAt: result.eta?.[stop.id] ?? result.prediction?.etaAt?.[index] ?? null,
-        serviceSPredicted: serviceById.get(stop.id) ?? stop.serviceSPredicted,
-      })),
-    ];
-    // Les jambes déjà parcourues restent figées ; seules les jambes restantes sont
-    // réévaluées, pour que l'index d'une jambe corresponde toujours à son arrêt.
-    const doneLegs = (tour.plan?.legs ?? []).slice(0, prefix.length);
-    const doneForecast = Array.from({ length: prefix.length }, (_, index) => ({
-      from: index,
-      to: index + 1,
-      durationS: 0,
-      distanceM: 0,
-      arriveAt: tour.startedAt ?? tour.createdAt,
-      source: 'done',
-    }));
-    const prediction = result.prediction
-      ? {
-        ...result.prediction,
-        endAtPredicted: result.prediction.endAtPredicted ?? result.prediction.endAt ?? null,
-        legs: [...doneForecast, ...(result.prediction.legs ?? [])],
-      }
-      : null;
-
-    setState({
-      liveTour: {
-        ...tour,
-        stops,
-        plan: {
-          ...tour.plan,
-          order: stops.map((stop) => stop.id),
-          legs: [...doneLegs, ...result.legs],
-          geometry: result.geometry,
-          eta: result.eta ?? {},
-          prediction,
-          traffic: result.traffic,
-        },
-        prediction,
-        highlightedStopId: stops.find((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status))?.id ?? null,
-        fitToken: current.fitToken + 1,
-      },
-    });
-    showToast(result.traffic?.used
+    const done = await replanRemaining();
+    if (!done) return false;
+    showToast(done.result.traffic?.used
       ? 'Tournée recalculée avec le trafic actuel'
       : 'Durées estimées sans trafic en direct');
     return true;
@@ -450,6 +541,56 @@ export async function recalculateTraffic() {
     showToast('Recalcul indisponible : la tournée reste inchangée.', { duration: 5000 });
     return false;
   }
+}
+
+/**
+ * Enregistre l'ordre choisi pendant la tournée. Un seul appel (trafic actuel) ; hors ligne,
+ * l'estimation locale `fallback` (jambes et heures calculées sur le téléphone) est appliquée.
+ * @param {Array<string>} order arrêts restants dans le nouvel ordre
+ * @param {{legs:Array<object>, eta:object}} fallback évaluation locale de cet ordre
+ */
+export async function saveLiveOrder(order, fallback) {
+  const before = getState().liveTour;
+  if (!before) return false;
+  const hide = show({ title: 'Enregistrement de votre ordre…', spinner: true, duration: 0 });
+  let saved = null;
+  try {
+    saved = getState().offline ? null : await replanRemaining({ fixedOrder: order });
+  } catch {
+    saved = null;
+  }
+  hide();
+  let offline = false;
+  if (!saved) {
+    offline = true;
+    const tour = getState().liveTour;
+    const stops = reorderedStops(tour, order).map((stop) => (fallback?.eta?.[stop.id] ? { ...stop, etaAt: fallback.eta[stop.id] } : stop));
+    const prefixLength = stops.length - order.length;
+    const doneLegs = (tour.plan?.legs ?? []).slice(0, prefixLength);
+    const localLegs = Array.isArray(fallback?.legs) ? fallback.legs : [];
+    const predictionLegs = [
+      ...(tour.prediction?.legs ?? []).slice(0, prefixLength).map((leg) => ({ ...leg, durationS: 0, distanceM: 0, source: 'done' })),
+      ...localLegs.map((leg, index) => ({ from: prefixLength + index, to: prefixLength + index + 1, durationS: leg.duration_s, distanceM: leg.distance_m, source: 'local' })),
+    ];
+    setState({
+      liveTour: {
+        ...tour,
+        stops,
+        plan: { ...tour.plan, order: stops.map((stop) => stop.id), legs: [...doneLegs, ...localLegs], geometry: null },
+        prediction: tour.prediction ? { ...tour.prediction, legs: predictionLegs } : tour.prediction,
+      },
+      liveEdit: null,
+      highlightedStopId: stops.find((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status))?.id ?? null,
+    });
+  }
+  show({
+    tone: 'success',
+    title: offline ? 'Ordre enregistré hors ligne' : 'Ordre enregistré',
+    detail: offline ? 'Durées estimées sur l’appareil' : 'Prochain arrêt mis à jour',
+    action: { label: 'Annuler', onClick: () => setState({ liveTour: before, liveEdit: null }) },
+    duration: 5000,
+  });
+  return true;
 }
 
 /** Clôture avec confirmation si des arrêts restent à traiter. */

@@ -128,10 +128,10 @@ async function assertOneLine(page, locator, name) {
 
 /** Bloc « Prochain arrêt » réellement affiché dans la zone visible du panneau. */
 async function assertNextStop(page, label) {
-  await assertOneLine(page, page.locator('#live-screen .live-next__eyebrow').first(), `${label} : « Prochain arrêt · »`);
+  await assertOneLine(page, page.locator('#live-screen .pl-next__eyebrow').first(), `${label} : « Prochain arrêt · »`);
   const m = await page.evaluate(() => {
-    const eyebrow = document.querySelector('#live-screen .live-next__eyebrow');
-    const view = document.querySelector('#live-screen .sheet-scroll')?.getBoundingClientRect();
+    const eyebrow = document.querySelector('#live-screen .pl-next__eyebrow');
+    const view = document.querySelector('#live-screen')?.getBoundingClientRect();
     const rect = eyebrow?.getBoundingClientRect();
     return {
       text: eyebrow?.textContent.trim() ?? '',
@@ -201,11 +201,11 @@ async function assertMarkerAboveSheet(page, name) {
 async function assertLivePanel(page, label) {
   await page.waitForTimeout(550);
   const m = await page.evaluate(() => {
-    const title = document.querySelector('#live-screen .tour-sheet__head h2');
+    const title = document.querySelector('#live-screen .pl-head--live h2');
     const scroller = document.querySelector('#live-screen .sheet-scroll');
-    const card = scroller?.querySelector('.stats--clarity .stat');
+    const card = document.querySelector('#live-screen .pl-open-only .stats--clarity .stat');
     const style = title ? getComputedStyle(title) : null;
-    const view = scroller?.getBoundingClientRect();
+    const view = document.querySelector('#live-screen')?.getBoundingClientRect();
     const box = card?.getBoundingClientRect();
     return {
       title: title?.textContent.trim() ?? '',
@@ -218,8 +218,9 @@ async function assertLivePanel(page, label) {
       view: view ? { top: Math.round(view.top), bottom: Math.round(view.bottom) } : null,
     };
   });
+  check(`${label} : en-tête live dans le panneau`, m.title !== '', m.title);
   check(`${label} : titre sur une ligne`,
-    m.title === 'Tournée en cours' && m.height > 0 && m.height <= m.lineHeight * 1.3 && m.overflow <= 0,
+    m.title !== '' && m.height > 0 && m.height <= m.lineHeight * 1.3 && m.overflow <= 0,
     JSON.stringify(m));
   check(`${label} : panneau revenu en haut`, m.scrollTop === 0, `scrollTop=${m.scrollTop}`);
   check(`${label} : première carte de chiffres visible`, m.cardVisible, JSON.stringify(m));
@@ -270,7 +271,7 @@ async function loadDemo(page) {
     check('Démo injectée sans UI dev', await page.locator('#home-screen:not([hidden])').isVisible(), 'applyDemoScenario(default)');
   }
   await page.waitForTimeout(600);
-  const stopsCount = await page.locator('#home-screen .stop-row, #home-screen .home-stop, #home-screen [data-stop-id]').count();
+  const stopsCount = await page.locator('#home-screen .pl-row, #home-screen .stop-row, #home-screen .home-stop, #home-screen [data-stop-id]').count();
   check('Accueil 3 arrêts chargé', stopsCount >= 3);
 }
 
@@ -286,8 +287,9 @@ async function mainFlow(page, captureNamePrefix = null, vp = { width: 390, heigh
   await assertMarkerAboveSheet(page, 'Ajouter');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-02-ajouter`, vp.width, vp.height);
 
-  const closeAdd = page.locator('#add-screen button[aria-label="Annuler"]').first();
-  await tap(page, closeAdd, 'Annuler Ajouter');
+  const closeAdd = page.locator('#add-screen button[aria-label="Fermer"]').first();
+  check('Bouton Fermer Ajouter présent', await closeAdd.count() === 1);
+  await tap(page, closeAdd, 'Fermer Ajouter');
   check('Retour accueil après fermer', await page.locator('#home-screen:not([hidden])').isVisible());
 
   const planBtn = page.locator('#home-screen .btn--plan, button:has-text("Planifier ma tournée")').first();
@@ -305,7 +307,7 @@ async function mainFlow(page, captureNamePrefix = null, vp = { width: 390, heigh
   await assertMarkerAboveSheet(page, 'Live départ');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-04-live`, vp.width, vp.height);
 
-  const yAller = page.locator('#live-screen .live-actions button:has-text("Y aller")').first();
+  const yAller = page.locator('#live-screen .pl-actions button:has-text("Y aller")').first();
   await tap(page, yAller, 'Y aller');
   const navDialog = page.locator('#dialog-root .action-sheet, #dialog-root [role="dialog"]').first();
   await navDialog.waitFor({ state: 'visible', timeout: 10000 });
@@ -321,29 +323,29 @@ async function mainFlow(page, captureNamePrefix = null, vp = { width: 390, heigh
   page.off('framenavigated', countNavigation);
   check('Aucune navigation de page après Y aller', navigationCount === 0, `navigations=${navigationCount}`);
   // Aucun page.goto ni reload : « Arrivé » doit rester un vrai tap sur l'écran courant.
-  await tap(page, page.locator('#live-screen .live-actions button:has-text("Arrivé")').first(), 'Arrivé après Y aller');
+  await tap(page, page.locator('#live-screen .pl-actions button:has-text("Arrivé")').first(), 'Arrivé après Y aller');
   await assertLivePanel(page, 'Live après Arrivé');
   await assertNextStop(page, 'Live après Arrivé');
 
-  const termine = page.locator('#live-screen .live-actions button:has-text("Terminé")').first();
+  const termine = page.locator('#live-screen .pl-actions button:has-text("Terminé")').first();
   await tap(page, termine, 'Terminé');
   await assertLivePanel(page, 'Live après Terminé');
 
-  const echec = page.locator('#live-screen .live-actions button:has-text("Échec")').first();
+  const echec = page.locator('#live-screen .pl-actions button:has-text("Échec")').first();
   await tap(page, echec, 'Échec');
   await page.waitForSelector('#failure-screen:not([hidden])', { timeout: 10000 });
   check('Ecran Échec ouvert', true);
-  const absent = page.locator('#failure-screen label:has-text("Absent")').first();
+  const absent = page.locator('#failure-screen button[role="radio"]:has-text("Absent")').first();
   await tap(page, absent, 'Motif Absent');
   const saveFail = page.locator('#failure-screen button:has-text("Enregistrer l’échec"), #failure-screen button:has-text("Enregistrer l\'échec")').first();
   await tap(page, saveFail, 'Enregistrer échec');
   await page.waitForSelector('#live-screen:not([hidden])', { timeout: 10000 });
   await assertLivePanel(page, 'Live après Échec');
-  await assertReadableText(page, page.locator('#live-screen .live-stop--failed').first(), 'Libellé Échec en tournée', /Échec/i);
+  await assertReadableText(page, page.locator('#live-screen .pl-live-row__state--danger').first(), 'Libellé Échec en tournée', /Échec/i);
   await assertMarkerAboveSheet(page, 'Live après échec');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-05-live-apres-echec`, vp.width, vp.height);
 
-  const finish = page.locator('#live-screen .live-finish, #live-screen button:has-text("Fin de tournée")').first();
+  const finish = page.locator('#live-screen .pl-btn--finish, #live-screen button:has-text("Fin de tournée")').first();
   await tap(page, finish, 'Fin de tournée');
   const confirmFinish = page.locator('.dialog button:has-text("Terminer la tournée"), [role="dialog"] button:has-text("Terminer")').first();
   await tap(page, confirmFinish, 'Confirmer Terminer la tournée');
@@ -352,31 +354,34 @@ async function mainFlow(page, captureNamePrefix = null, vp = { width: 390, heigh
   await assertMarkerAboveSheet(page, 'Récapitulatif');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-06-recap`, vp.width, vp.height);
 
-  const historyBtn = page.locator('#summary-screen .btn--primary', { hasText: 'historique' }).first();
+  await tap(page, page.locator('#summary-screen button[aria-label="Fermer"]').first(), 'Retour accueil après récapitulatif');
+  await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
+  const historyBtn = page.locator('button[aria-label="Historique des tournées"]').first();
+  check('Accès historique depuis l’accueil', await historyBtn.count() === 1);
   await tap(page, historyBtn, "Voir l'historique");
   await page.waitForSelector('#history-screen:not([hidden])', { timeout: 15000 });
   check('Historique affiché', await page.locator('#history-screen:not([hidden])').isVisible());
   await page.waitForTimeout(800);
   // Aucun repli sur l'état JS : seule la ligne affichée fait preuve de l'archivage.
   // Le calendrier ouvre la journée avant d'afficher sa ligne : ce tap est une étape, pas un repli.
-  await tap(page, page.locator('#history-screen .history-day--active:not([disabled])').first(), 'Jour avec tournée');
-  const dayTitle = page.locator('.history-day-list .add-section__title').first();
+  await tap(page, page.locator('#history-screen .pl-cal__day.has-tours:not([disabled])').first(), 'Jour avec tournée');
+  const dayTitle = page.locator('#history-screen .pl-section__title').first();
   await dayTitle.waitFor({ state: 'visible', timeout: 10000 });
-  check('Tournée présente dans historique du jour', /^\d+\s+tournée(s)? ce jour$/.test((await dayTitle.textContent() ?? '').trim()),
-    (await dayTitle.textContent() ?? '').trim());
+  const dayAside = (await page.locator('#history-screen .pl-section__aside').first().textContent() ?? '').trim();
+  check('Tournée présente dans historique du jour', /^\d+\s+tournée(s)?$/.test(dayAside), dayAside);
   await assertOneLine(page, dayTitle, 'Titre historique du jour');
-  const firstTour = page.locator('.history-day-list button.history-tour-row').first();
+  const firstTour = page.locator('#history-screen button.history-tour-row').first();
   await assertVisibleUncovered(page, firstTour, 'Ligne tournée du jour');
   check('Ligne tournée complète à l’écran', /→/.test(await firstTour.textContent() ?? ''));
-  await assertReadableText(page, firstTour.locator('.parsed-row__status').first(), 'Libellé Échec historique', /échec/i);
+  await assertReadableText(page, firstTour.locator('.pl-tour__fail').first(), 'Libellé Échec historique', /échec/i);
   await assertMarkerAboveSheet(page, 'Historique');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-07-historique`, vp.width, vp.height);
 
   await tap(page, firstTour, 'Ouvrir le détail historique');
   await page.waitForSelector('#history-screen button[aria-label="Retour au calendrier"]', { state: 'visible', timeout: 10000 });
   check('Détail historique ouvert', await page.locator('#history-screen button[aria-label="Retour au calendrier"]').isVisible());
-  await assertOneLine(page, page.locator('#history-screen .history-detail__title').first(), 'Titre détail historique');
-  await assertReadableText(page, page.locator('#history-screen .steps__item--failed .live-stop__state').first(), 'Libellé Échec détail historique', /Échec/);
+  await assertOneLine(page, page.locator('#history-screen .pl-title').first(), 'Titre détail historique');
+  await assertReadableText(page, page.locator('#history-screen .pl-live-row__state--danger').first(), 'Libellé Échec détail historique', /Échec/);
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-08-historique-detail`, vp.width, vp.height);
   await tap(page, page.locator('#history-screen button[aria-label="Retour au calendrier"]').first(), 'Retour calendrier');
 

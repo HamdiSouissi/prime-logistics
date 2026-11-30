@@ -77,6 +77,8 @@ function planSnapshot(plan) {
     traffic: plan.traffic && typeof plan.traffic === 'object' ? plan.traffic : { used: plan.traffic === true },
     eta: plan.eta && typeof plan.eta === 'object' ? plan.eta : {},
     prediction: plan.prediction && typeof plan.prediction === 'object' ? plan.prediction : null,
+    // Matrice OSRM : recalcul local quand le livreur réorganise les arrêts restants.
+    matrix: plan.matrix && Array.isArray(plan.matrix.ids) ? plan.matrix : null,
   };
 }
 

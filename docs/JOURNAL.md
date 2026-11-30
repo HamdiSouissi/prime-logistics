@@ -681,3 +681,13 @@
 **Environnement :** `spawn php ENOENT` documenté puis corrigé par résolution absolue du binaire PHP ; port 8000 occupé par un autre service, origine loopback sûre `http://127.0.0.1:8123/` utilisée via `PRIME_APP_URL` pour la suite tactile (Cache API). `config/config.php` est resté intact (aucune origine `8123`) ; les artifacts de preuves hors `bigpickle` ont été restaurés à l'état commité.
 
 **Limites :** revue visuelle des captures et validation sur iPhone laissées au client ; trafic TomTom avec vraie clé non vérifié.
+
+## 2026-11-29 — V1.0 (Claude)
+
+**Objectif :** réorganiser la tournée avant le départ et pendant la tournée, mettre les notifications Dynamic Island en file rapide, afficher la version 1.0 dans Réglages › À propos.
+
+**Fichiers :** `ui/island.js`, `ui/toast.js`, `ui/dom.js`, `ui/reorder-list.js` (nouveau), `tour-reorder.js` (nouveau), `screens/{tour,live,home,settings}.js`, `live-actions.js`, `live-tour.js`, `state.js`, `tour-model.js`, `map.js`, `route-style.js`, `app.js`, `css/clarte.css`, `sw.js`, `index.php`, `api/index.php`, `OptimizationService.php`, `tests/reorder-island.test.mjs` (nouveau).
+
+**Correctifs inclus :** 16 fichiers modifiés hors de la liste initiale (le compte rendu précédent annonçait 17 par erreur) : `README.md`, `docs/ETAT_PROJET.md`, `public/assets/css/screens.css`, `public/assets/js/{autocomplete,geo,pwa}.js`, `public/assets/js/ui/sheet.js`, `public/assets/js/screens/{add,failure,history,summary}.js`, `src/Security/OriginGuard.php`, `src/Services/TomTomClient.php`, `src/Support/{ErrorHandler,HttpClient,HttpMultiClient}.php`. `public/assets/js/ui/clarte.js`, initialement non suivi, est chargé par huit écrans et précaché par `sw.js` : il est inclus. `docs/app-2026-11-29.log` est exclu et ignoré via `docs/*.log`.
+
+**Tests (30/11/2026) :** `php -l` 8/8 sans erreur ; `node --check` 26 JS à 0 erreur ; 8 suites PHP vertes (19, 24, 34, 15, 110, 20, 18, 32 assertions, 0 échec) ; `reorder-island.test.mjs` `pass 1, fail 0` ; `full-journey.test.mjs` `212 assertions, 0 échec(s)`. Les attentes figées `v28` de `PwaTest` ont été remplacées par une lecture de la version dans `sw.js` (v35) ; les deux suites Node ont été alignées sur la V1.0 et exécutées avec un serveur sur `127.0.0.1:8123`. Verdict QA : VALIDÉ. Détails dans `docs/TESTS.md`.

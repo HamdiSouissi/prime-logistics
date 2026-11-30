@@ -8,8 +8,10 @@ import {
   openImportSheet, refreshHistory, removeHistoryTour, selectHistoryDay, shiftHistoryMonth,
 } from '../history-actions.js';
 import { SCREENS, setState } from '../state.js';
+import { createStats } from '../ui/stats.js';
+import { sectionTitle, sheetHeader, splitLabel } from '../ui/clarte.js';
 
-const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+const WEEKDAYS = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 
 function stat(value, label) {
   return el('div', { className: 'stat' }, [
@@ -53,93 +55,74 @@ function calendar(state) {
   const now = new Date();
   const current = state.historyMonth ?? { year: now.getFullYear(), month: now.getMonth() };
   const cells = monthGrid(current.year, current.month, state.historyTours);
+  // Jour affiché : celui choisi, sinon le plus récent du mois qui a des tournées.
+  const selected = state.historyDay
+    ?? [...cells].reverse().find((cell) => cell.inMonth && cell.count > 0)?.key
+    ?? null;
 
-  const navigation = el('div', { className: 'history-nav' }, [
-    el('button', {
-      type: 'button',
-      className: 'icon-button',
-      attrs: { 'aria-label': 'Mois précédent' },
-      on: { click: () => shiftHistoryMonth(-1) },
-    }, [document.createTextNode('‹')]),
-    el('h3', { className: 'history-nav__label', text: monthLabel(current.year, current.month) }),
-    el('button', {
-      type: 'button',
-      className: 'icon-button',
-      attrs: { 'aria-label': 'Mois suivant' },
-      on: { click: () => shiftHistoryMonth(1) },
-    }, [document.createTextNode('›')]),
-  ]);
-
-  const grid = el('div', { className: 'history-grid' }, [
-    el('div', { className: 'history-weekdays', attrs: { 'aria-hidden': 'true' } },
-      WEEKDAYS.map((label) => el('span', { text: label }))),
-    el('div', { className: 'history-days' }, cells.map((cell) => {
-      const classes = ['history-day'];
-      if (!cell.inMonth) classes.push('history-day--outside');
-      if (cell.isToday) classes.push('history-day--today');
-      if (cell.count > 0) classes.push('history-day--active', intensity(cell.count));
-      if (state.historyDay === cell.key) classes.push('history-day--selected');
-
+  const monthName = monthLabel(current.year, current.month);
+  const card = el('div', { className: 'pl-cal' }, [
+    el('div', { className: 'pl-cal__head' }, [
+      el('div', { className: 'pl-cal__month', text: monthName.charAt(0).toUpperCase() + monthName.slice(1) }),
+      el('div', { className: 'pl-cal__nav' }, [
+        el('button', { type: 'button', className: 'pl-cal__arrow', attrs: { 'aria-label': 'Mois précédent' }, on: { click: () => shiftHistoryMonth(-1) } }, [icon('chevronLeft', 20, { stroke: 2.4 })]),
+        el('button', { type: 'button', className: 'pl-cal__arrow', attrs: { 'aria-label': 'Mois suivant' }, on: { click: () => shiftHistoryMonth(1) } }, [icon('chevron', 20, { stroke: 2.4 })]),
+      ]),
+    ]),
+    el('div', { className: 'pl-cal__weekdays', attrs: { 'aria-hidden': 'true' } }, WEEKDAYS.map((label) => el('span', { text: label }))),
+    el('div', { className: 'pl-cal__days' }, cells.map((cell) => {
+      if (!cell.inMonth) return el('span');
+      const isSelected = selected === cell.key;
+      const dots = el('span', { className: 'pl-cal__dots' });
+      for (let index = 0; index < Math.min(3, cell.count); index += 1) dots.append(el('span', { className: 'pl-cal__dot' }));
+      const label = `${cell.day} ${monthName}${cell.count > 0 ? `, ${cell.count} tournée${cell.count > 1 ? 's' : ''}` : ''}`;
       return el('button', {
         type: 'button',
-        className: classes.join(' '),
-        attrs: {
-          disabled: !cell.inMonth || cell.count === 0,
-          'aria-pressed': String(state.historyDay === cell.key),
-          'aria-label': `${cell.day} ${monthLabel(current.year, current.month)}${cell.count > 0 ? `, ${cell.count} tournée${cell.count > 1 ? 's' : ''}` : ''}`,
-        },
+        className: `pl-cal__day${cell.count > 0 ? ' has-tours' : ''}${cell.isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`,
+        attrs: { 'aria-pressed': String(isSelected), 'aria-label': label, disabled: cell.count === 0 && !cell.isToday },
         on: { click: () => selectHistoryDay(cell.key) },
-      }, [
-        el('span', { className: 'history-day__number', text: String(cell.day) }),
-        cell.count > 0 ? el('span', { className: 'history-day__dot', attrs: { 'aria-hidden': 'true' } }) : null,
-      ]);
+      }, [el('span', { className: 'pl-cal__num' }, [document.createTextNode(String(cell.day)), dots])]);
     })),
   ]);
 
-  const content = el('div', { className: 'sheet-scroll' }, [navigation, grid]);
+  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [card]);
 
-  if (state.historyDay) {
-    const tours = state.historyTours.filter((tour) => dayKey(tour.startedAt ?? tour.createdAt) === state.historyDay);
-    content.classList.add('history-scroll--with-list');
-    const list = el('div', { className: 'history-day-list' }, [
-      el('h3', {
-        className: 'add-section__title',
-        text: `${tours.length} tournée${tours.length > 1 ? 's' : ''} ce jour`,
-      }),
-      ...tours.map((tour) => {
-        const totals = recomputeTotals(tour).totals;
-        const predicted = tour.prediction?.endAtPredicted ?? null;
-        const deltaMin = predicted && tour.endedAt
-          ? Math.round((Date.parse(tour.endedAt) - Date.parse(predicted)) / 60000)
-          : null;
-        const deltaText = deltaMin !== null
-          ? `${deltaMin >= 0 ? '+' : '−'} ${Math.abs(deltaMin)} min`
-          : null;
-        return el('button', {
-          type: 'button',
-          className: 'row-button history-tour-row',
-          on: { click: () => openHistoryDetail(tour) },
-        }, [
-          el('span', { className: 'history-tour-row__time' }, [
-            document.createTextNode(`${clock(tour.startedAt)} → ${clock(tour.endedAt)}`),
-            el('br'),
-            el('span', { className: 'history-tour-row__meta', text: `${formatDistance(totals.plannedDistanceM)} · prévu ${clock(predicted)}` }),
+  if (selected) {
+    const tours = state.historyTours.filter((tour) => dayKey(tour.startedAt ?? tour.createdAt) === selected);
+    const [y, m, d] = selected.split('-').map(Number);
+    const dayText = new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    content.append(sectionTitle(dayText, `${tours.length} tournée${tours.length > 1 ? 's' : ''}`));
+    content.append(el('div', { className: 'pl-group' }, tours.map((tour, index) => {
+      const totals = recomputeTotals(tour).totals;
+      const predicted = tour.prediction?.endAtPredicted ?? null;
+      const deltaMin = predicted && tour.endedAt
+        ? Math.round((Date.parse(tour.endedAt) - Date.parse(predicted)) / 60000)
+        : null;
+      const deltaText = deltaMin === null ? '' : `prévu ${clock(predicted)} · ${deltaMin > 0 ? '+' : deltaMin < 0 ? '−' : '±'}${Math.abs(deltaMin)}`;
+      const meta = el('div', { className: 'pl-tour__meta' }, [
+        document.createTextNode(`${tour.stops.length} arrêt${tour.stops.length > 1 ? 's' : ''} · ${totals.delivered} livrée${totals.delivered > 1 ? 's' : ''}`),
+        totals.failed > 0 ? document.createTextNode(' · ') : null,
+        totals.failed > 0 ? el('span', { className: 'pl-tour__fail', text: `${totals.failed} échec${totals.failed > 1 ? 's' : ''}` }) : null,
+        document.createTextNode(` · ${formatDistance(totals.plannedDistanceM)}`),
+      ]);
+      return el('button', {
+        type: 'button',
+        className: 'pl-tour history-tour-row',
+        on: { click: () => openHistoryDetail(tour) },
+      }, [
+        el('div', { className: `pl-tour__body${index === tours.length - 1 ? ' pl-tour__body--last' : ''}` }, [
+          el('div', { className: 'pl-tour__main' }, [
+            el('div', { className: 'pl-tour__time', text: `${clock(tour.startedAt)} → ${clock(tour.endedAt)}` }),
+            meta,
           ]),
-          el('span', { className: 'truncate', text: tourTitle(tour) }),
-          el('span', { className: 'parsed-row__status' }, [
-            document.createTextNode([
-              `${totals.delivered} livrée${totals.delivered > 1 ? 's' : ''}`,
-              totals.failed > 0 ? ` · ${totals.failed} échec${totals.failed > 1 ? 's' : ''}` : null,
-            ].filter(Boolean).join('')),
-            deltaText ? el('span', {
-              className: `history-tour-row__delta${deltaMin > 0 ? ' is-late' : ' is-early'}`,
-              text: ` · ${deltaText}`,
-            }) : null,
+          el('div', { className: 'pl-tour__side' }, [
+            el('div', { className: 'pl-tour__duration', text: formatDuration(totals.realS) }),
+            deltaText ? el('div', { className: `pl-tour__delta${deltaMin > 0 ? ' is-late' : ' is-early'}`, text: deltaText }) : null,
           ]),
-        ]);
-      }),
-    ]);
-    content.append(list);
+          el('span', { className: 'pl-row__chevron' }, [icon('chevron', 15, { stroke: 2.4 })]),
+        ]),
+      ]);
+    })));
   }
 
   return content;
@@ -148,143 +131,90 @@ function calendar(state) {
 function detail(state) {
   const tour = recomputeTotals(state.historyDetail);
   const totals = tour.totals;
-  const delta = `${totals.deltaS >= 0 ? '+' : '−'} ${formatDuration(Math.abs(totals.deltaS))}`;
+  const skipped = tour.stops.filter((stop) => stop.status === 'skipped').length;
+  const stateText = { done: 'Livrée', failed: 'Échec', skipped: 'Non visité', pending: 'Non traitée' };
 
-  return el('div', { className: 'sheet-scroll' }, [
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet',
-      on: { click: closeHistoryDetail },
-    }, [icon('back', 16), document.createTextNode('Calendrier')]),
-    el('p', { className: 'eyebrow', text: tourDay(tour) }),
-    el('h3', { className: 'history-detail__title truncate', text: tourTitle(tour) }),
-    el('p', { className: 'field-hint', text: `${clock(tour.startedAt)} → ${clock(tour.endedAt)}` }),
-    el('p', { className: 'history-detail__schedule' }, [
-      document.createTextNode(`Prévu ${clock(tour.prediction?.endAtPredicted)}`),
-      el('span', { text: ' · ' }),
-      document.createTextNode(`Réel ${clock(tour.endedAt)}`),
+  return el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
+    createStats([
+      { label: 'Temps total', value: formatDuration(totals.realS) },
+      { label: 'Conduite', value: formatDuration(totals.drivingS) },
+      { label: 'Sur place', value: formatDuration(totals.onSiteS) },
     ]),
-    el('div', { className: 'stats summary-stats' }, [
-      stat(formatDuration(totals.realS), 'Réel'),
-      stat(formatDuration(totals.onSiteS), 'Sur place'),
-      stat(formatDuration(totals.drivingS), 'Conduite'),
-      stat(`${totals.delivered}/${tour.stops.length}`, 'Livrées'),
-      stat(String(totals.failed), 'Échecs'),
-      stat(delta, 'Vs OSRM'),
+    createStats([
+      { label: 'Livrées', value: String(totals.delivered), tone: 'success' },
+      { label: 'Échecs', value: String(totals.failed), tone: 'danger' },
+      { label: 'Non visités', value: String(skipped) },
     ]),
-    el('p', {
-      className: 'field-hint',
-      text: `Distance prévue ${formatDistance(totals.plannedDistanceM)} · estimation ${formatDuration(totals.plannedDurationS)}`,
-    }),
-    el('h3', { className: 'add-section__title', text: 'Chronologie' }),
-    el('ol', { className: 'steps' }, tour.stops.map((stop) => {
-      const detailText = [
-        stop.etaAt ? `Prévu ~${clock(stop.etaAt)}` : null,
-        stop.arrivedAt ? `Réel ${clock(stop.arrivedAt)}` : null,
-        stop.doneAt ? `terminé ${clock(stop.doneAt)}` : null,
-        stop.serviceS > 0 ? `sur place ${formatDuration(stop.serviceS)}` : null,
-        stop.note === '' ? null : stop.note,
-      ].filter(Boolean).join(' · ');
-      return el('li', { className: `steps__item steps__item--${stop.status}` }, [
-        el('span', { className: 'stop-row__index', text: String(stop.order) }),
-        el('div', { className: 'route-label', attrs: { title: stop.label } }, [
-          el('span', { text: stop.label }),
-          el('span', { className: 'steps__meta', text: detailText }),
+    el('div', { className: 'pl-endline' }, [
+      el('span', {}, [
+        document.createTextNode('Prévu '),
+        el('b', { text: clock(tour.prediction?.endAtPredicted) }),
+        el('span', { className: 'pl-endline__muted', text: ` · Réel ${clock(tour.endedAt)}` }),
+      ]),
+      el('span', { className: 'pl-endline__muted', text: formatDistance(totals.plannedDistanceM) }),
+    ]),
+    sectionTitle('Chronologie'),
+    el('div', { className: 'pl-group' }, tour.stops.map((stop, index) => {
+      const [street, city] = splitLabel(stop.label);
+      const tone = stop.status === 'done' ? 'success' : stop.status === 'failed' ? 'danger' : '';
+      const time = stop.doneAt ?? stop.failedAt;
+      return el('div', { className: 'pl-order' }, [
+        el('span', { className: `pl-dot pl-dot--sm ${stop.status === 'done' ? 'pl-dot--done' : stop.status === 'failed' ? 'pl-dot--failed' : 'pl-dot--skipped'}`, text: String(stop.order) }),
+        el('div', { className: `pl-order__body${index === tour.stops.length - 1 ? ' pl-order__body--last' : ''}` }, [
+          el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, [
+            document.createTextNode(`${street} `),
+            city ? el('span', { className: 'pl-order__city', text: city }) : null,
+          ]),
+          el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: `${stateText[stop.status] ?? 'En cours'}${time ? ` ${clock(time)}` : ''}` }),
         ]),
-        el('span', {
-          className: 'live-stop__state',
-          text: { done: 'Livrée', failed: 'Échec', pending: 'Non traitée' }[stop.status] ?? 'En cours',
-        }),
       ]);
     })),
     el('button', {
       type: 'button',
-      className: 'btn btn--danger btn--block',
+      className: 'pl-btn pl-btn--finish',
       text: 'Supprimer la tournée',
       on: { click: () => void removeHistoryTour(state.historyDetail) },
     }),
   ]);
 }
 
-/** Écran d'historique : calendrier, liste du jour puis détail d'une tournée. */
+/** Écran d'historique (maquette D4) : calendrier, liste du jour puis détail. */
 export function renderHistory(root, state) {
   clear(root);
 
   const isDetail = Boolean(state.historyDetail);
-  const closeLabel = isDetail ? 'Retour au calendrier' : 'Fermer l’historique';
-  const header = el('div', { className: 'sheet-drag-header' }, [
-    sheetHandle(),
-    el('div', { className: 'tour-sheet__head' }, [
-      el('h2', { text: isDetail ? 'Détail de la tournée' : 'Historique' }),
-      el('div', { className: 'history-head__side' }, [
-        el('span', { className: 'badge', text: `${state.historyTours.length} tournée${state.historyTours.length > 1 ? 's' : ''}` }),
-        el('button', {
-          type: 'button',
-          className: 'icon-button sheet-close',
-          attrs: { 'aria-label': closeLabel },
-          on: { click: isDetail ? closeHistoryDetail : () => setState({ screen: SCREENS.HOME }) },
-        }, [icon('close', 20)]),
-      ]),
-    ]),
-  ]);
+  const detailTour = state.historyDetail;
+  const header = sheetHeader({
+    title: isDetail ? `${clock(detailTour.startedAt)} → ${clock(detailTour.endedAt)}` : 'Historique',
+    subtitle: isDetail ? tourDay(detailTour) : '',
+    onClose: isDetail ? closeHistoryDetail : () => setState({ screen: SCREENS.HOME }),
+  });
+  header.querySelector('.pl-close')?.setAttribute('aria-label', isDetail ? 'Retour au calendrier' : 'Fermer l’historique');
 
   let content;
   if (state.historyError) {
-    content = el('div', { className: 'sheet-scroll' }, [
-      el('div', { className: 'notice notice--warning' }, [
-        icon('warning', 16), el('span', { text: state.historyError }),
-      ]),
-      el('button', {
-        type: 'button',
-        className: 'btn btn--secondary btn--block',
-        text: 'Réessayer',
-        on: { click: () => void refreshHistory() },
-      }),
+    content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
+      el('div', { className: 'notice notice--warning' }, [icon('warning', 16), el('span', { text: state.historyError })]),
+      el('button', { type: 'button', className: 'pl-btn pl-btn--secondary', text: 'Réessayer', on: { click: () => void refreshHistory() } }),
     ]);
   } else if (isDetail) {
     content = detail(state);
   } else if (state.historyLoading) {
-    content = el('div', { className: 'sheet-scroll' }, [
+    content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
       el('p', { className: 'home-sheet__intro', text: 'Chargement de l’historique…' }),
     ]);
   } else {
-    // DESIGN §5.8 : le calendrier reste toujours visible ; l'état vide se place dessous.
     content = calendar(state);
     if (state.historyTours.length === 0) {
-      content.append(el('div', { className: 'home-empty home-empty--inline history-empty' }, [
-        el('h2', { text: 'Aucune tournée ce mois-ci' }),
-        el('p', {
-          text: 'Les tournées terminées apparaîtront ici. Vous pouvez aussi importer un fichier JSON pour retrouver un historique existant.',
-        }),
-        el('button', {
-          type: 'button',
-          className: 'btn btn--primary',
-          text: 'Importer un historique',
-          on: { click: openImportSheet },
-        }),
-      ]));
+      content.append(el('p', { className: 'pl-set-note pl-set-note--center pl-history-empty', text: 'Les tournées terminées apparaîtront ici.' }));
     }
   }
 
-  // Export/Import vivent dans Réglages (DESIGN §5.9) : la barre ne garde que le retour.
-  const footer = el('div', { className: 'sheet-footer history-footer' }, [
-    el('button', {
-      type: 'button',
-      className: 'btn btn--quiet',
-      text: 'Aujourd’hui',
-      on: { click: goToCurrentMonth },
-    }),
-  ]);
-
   const sheet = el('section', {
-    className: 'sheet history-sheet',
+    className: 'sheet history-sheet pl-sheet',
     attrs: { 'aria-label': isDetail ? 'Détail d’une tournée archivée' : 'Historique des tournées' },
-  }, [header, content, footer]);
+  }, [header, content, el('div', { className: 'pl-safe' })]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
-
-  if (content.classList.contains('history-scroll--with-list')) {
-    requestAnimationFrame(() => revealFirstTour(content, footer));
-  }
 }

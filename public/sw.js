@@ -1,12 +1,12 @@
-/* Service worker prime-v28 : une seule version de fichiers par lot, HTML réseau d'abord.
-   Les CSS/JS sont appelés avec ?v=v28 côté HTML ; le cache les range sous une clé
+/* Service worker prime-v35 : une seule version de fichiers par lot, HTML réseau d'abord.
+   Les CSS/JS sont appelés avec ?v=v32 côté HTML ; le cache les range sous une clé
    canonique sans paramètre, donc même un import sans paramètre sert la bonne version.
    AUCUNE recherche n'est faite dans les autres caches : un ancien prime-v*-shell
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v28';
-const ASSET_VERSION = 'v28';
+const VERSION = 'prime-v35';
+const ASSET_VERSION = 'v35';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -29,6 +29,8 @@ const SHELL_ASSETS = [
   '/assets/css/screens.css',
   '/assets/css/loader.css',
   '/assets/css/phase7bis.css',
+  '/assets/css/clarte.css',
+  '/assets/js/ui/clarte.js',
   '/assets/css/debug.css',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
@@ -65,6 +67,8 @@ const SHELL_ASSETS = [
   '/assets/js/state.js',
   '/assets/js/storage.js',
   '/assets/js/tour-model.js',
+  '/assets/js/tour-reorder.js',
+  '/assets/js/ui/reorder-list.js',
   '/assets/js/screens/add.js',
   '/assets/js/screens/history.js',
   '/assets/js/screens/home.js',

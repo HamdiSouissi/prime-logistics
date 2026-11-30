@@ -13,7 +13,7 @@ import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
 import { plannedDeparture } from '../core/prediction.js';
 import {
-  exportBackupDownload, importBackupFromFile, openImportBackupSheet,
+  exportBackupDownload, importBackupFromFile, openExportBackup, openImportBackupSheet,
 } from '../backup.js';
 import { getRecord, putRecord } from '../storage.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
@@ -21,6 +21,7 @@ import {
   clearPlaces, deletePlace, getPlaces, isMemoryFallback, loadSettings, loadNavProvider,
   putPlace, rememberPlace, saveNavProvider, saveSettings,
 } from '../storage.js';
+import { sectionTitle, sheetHeader, splitLabel } from '../ui/clarte.js';
 
 
 const NAV_OPTIONS = [
@@ -32,7 +33,7 @@ const NAV_OPTIONS = [
 
 const NAV_LABEL = { auto: 'Navigation auto', waze: 'Waze', apple: 'Plans', google: 'Google Maps' };
 
-const VERSION = '0.11';
+const VERSION = '1.0';
 
 function tile(name, tone) {
   return el('span', { className: `settings-tile settings-tile--${tone}` }, [icon(name, 18)]);
@@ -418,122 +419,136 @@ function segmentedControl(options, current, onSelect) {
   return control;
 }
 
-/** Construit l'écran Réglages à partir de l'état courant. */
+/** Ligne de réglage iOS : pastille 30 px colorée, libellé, valeur grise à droite, chevron. */
+function settingRow({ glyph, tone, label, value = '', onActivate, fill = false }) {
+  return el('button', {
+    type: 'button',
+    className: 'pl-set',
+    on: typeof onActivate === 'function' ? { click: onActivate } : {},
+  }, [
+    el('span', { className: `pl-set__tile pl-set__tile--${tone}` }, [icon(glyph, 17, fill ? { fill: true } : { stroke: 2.2 })]),
+    el('span', { className: 'pl-set__body' }, [
+      el('span', { className: 'pl-set__label', text: label }),
+      value ? el('span', { className: 'pl-set__value', text: value }) : null,
+      el('span', { className: 'pl-set__chevron' }, [icon('chevron', 15, { stroke: 2.4 })]),
+    ]),
+  ]);
+}
+
+function openImportBackup() {
+  return openImportBackupSheet();
+}
+
+/** Pictogrammes génériques des applis de navigation (pas les logos officiels). */
+const NAV_APPS = [
+  { id: 'waze', label: 'Waze', glyph: 'truck' },
+  { id: 'apple', label: 'Plans', glyph: 'navigate' },
+  { id: 'google', label: 'Google Maps', glyph: 'pinOutline' },
+];
+
+function navSegment() {
+  const saved = loadNavProvider(environment());
+  const resolved = saved === 'auto' || !saved
+    ? (/iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'apple' : 'google')
+    : saved;
+  const caption = el('p', { className: 'pl-set-note pl-set-note--center' });
+  const control = el('div', { className: 'pl-segment pl-segment--nav', attrs: { role: 'radiogroup', 'aria-label': 'Application de navigation' } });
+  const paint = (id) => {
+    control.querySelectorAll('.pl-segment__item').forEach((button) => {
+      const chosen = button.dataset.id === id;
+      button.setAttribute('aria-checked', String(chosen));
+      button.setAttribute('aria-selected', String(chosen));
+      button.tabIndex = chosen ? 0 : -1;
+    });
+    caption.textContent = `Itinéraires ouverts avec ${NAV_APPS.find((app) => app.id === id)?.label ?? 'le téléphone'}`;
+  };
+  NAV_APPS.forEach((app) => {
+    control.append(el('button', {
+      type: 'button',
+      className: 'pl-segment__item pl-segment__item--icon',
+      dataset: { id: app.id },
+      attrs: { role: 'radio', 'aria-label': app.label, title: app.label },
+      on: {
+        click: () => {
+          saveNavProvider(environment(), app.id);
+          paint(app.id);
+        },
+      },
+    }, [icon(app.glyph, 20, app.glyph === 'navigate' ? { fill: true } : { stroke: 2 })]));
+  });
+  control.addEventListener('keydown', (event) => {
+    if (!['ArrowRight', 'ArrowLeft'].includes(event.key)) return;
+    event.preventDefault();
+    const items = [...control.querySelectorAll('.pl-segment__item')];
+    const index = items.findIndex((item) => item.getAttribute('aria-checked') === 'true');
+    const next = items[(index + (event.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length];
+    next.click();
+    next.focus();
+  });
+  paint(resolved);
+  return [control, caption];
+}
+
+/** Construit l'écran Réglages (maquette D9). */
 export function renderSettings(root) {
   clear(root);
   const settings = getState().settings ?? loadSettings(environment());
-  // Hydratation silencieuse : un setState déclencherait un deuxième rendu complet.
   if (!getState().settings) updateQuietly({ settings });
-  const placesDetail = el('span', {
-    className: 'settings-row__detail',
-    attrs: { id: 'places-count' },
-    text: 'Carnet local',
-  });
-  const placesRow = row({
-    label: 'Lieux connus',
-    detail: 'Carnet local',
-    glyph: 'search',
-    tone: 'green',
-    active: true,
-    onActivate: managePlaces,
-  });
-  placesRow.querySelector('.settings-row__detail')?.replaceWith(placesDetail);
+
+  const placesRow = settingRow({ glyph: 'pinOutline', tone: 'red', label: 'Lieux connus', value: '…', onActivate: managePlaces });
   void getPlaces().then((places) => {
-    if (!placesDetail.isConnected) return;
-    placesDetail.textContent = `${places.length} lieu${places.length > 1 ? 'x' : ''} · hors ligne`;
+    const value = placesRow.querySelector('.pl-set__value');
+    if (value) value.textContent = String(places.length);
   }).catch(() => undefined);
 
-  const content = el('div', { className: 'sheet-scroll settings-scroll' }, [
-    group('Application de navigation', [
-      el('div', { className: 'settings-nav' }, [
-        segmentedControl(NAV_OPTIONS, loadNavProvider(environment()), (value) => {
-          saveNavProvider(environment(), value);
-          show({ icon: 'check', title: value === 'auto' ? 'Navigation selon le téléphone' : `${NAV_LABEL[value]} sélectionnée`, duration: 3000 });
-        }),
-        el('p', {
-          className: 'settings-group__note',
-          text: 'Choix utilisé pour ouvrir l’itinéraire vers chaque arrêt.',
-        }),
-      ]),
+  const [homeStreet, homeCity] = settings.home ? splitLabel(settings.home.label) : ['', ''];
+  const openHome = () => setState({
+    screen: SCREENS.ADD, addMode: 'home', addTab: 'single', returnScreen: SCREENS.SETTINGS,
+    singleQuery: '', singleResults: [], singleStatus: 'idle', selectedResult: null, scan: null, error: null,
+  });
+
+  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
+    sectionTitle('Application de navigation'),
+    ...navSegment(),
+    sectionTitle('Domicile'),
+    el('div', { className: 'pl-group' }, [
+      settings.home
+        ? settingRow({ glyph: 'house', tone: 'black', label: homeStreet || settings.home.label, value: homeCity, onActivate: openHome })
+        : settingRow({ glyph: 'house', tone: 'black', label: 'Ajouter mon domicile', onActivate: openHome }),
     ]),
-    group('DOMICILE', [
-      row({
-        label: settings.home ? 'Mon domicile' : 'Ajouter mon domicile',
-        detail: settings.home?.label ?? 'Adresse de retour en fin de tournée',
-        glyph: 'home', tone: 'black', active: true, onActivate: manageHome,
-      }),
+    sectionTitle('Tournée'),
+    el('div', { className: 'pl-group' }, [
+      settingRow({ glyph: 'clock2', tone: 'black', label: 'Heure de départ habituelle', value: settings.departTime, onActivate: editDepartTime }),
+      settingRow({ glyph: 'bag', tone: 'black', label: 'Durée moyenne d’un arrêt', value: `${Math.round(settings.serviceS / 60)} min`, onActivate: editServiceTime }),
     ]),
-    group('TOURNÉE', [
-      row({
-        label: 'Heure de départ habituelle', detail: settings.departTime, glyph: 'clock',
-        active: true, onActivate: editDepartTime,
-      }),
-      row({
-        label: "Durée moyenne d'un arrêt", detail: `${Math.round(settings.serviceS / 60)} min`,
-        glyph: 'person', tone: 'grey', active: true, onActivate: editServiceTime,
-      }),
-      el('p', {
-        className: 'settings-group__note',
-        text: 'Utilisées pour prédire l’heure de fin. Ajustées automatiquement avec vos tournées.',
-      }),
-    ]),
-    group('DONNÉES SUR CE TÉLÉPHONE', [
+    el('p', { className: 'pl-set-note', text: 'Utilisées pour prédire l’heure de fin. Ajustées automatiquement avec vos tournées.' }),
+    sectionTitle('Données sur ce téléphone'),
+    el('div', { className: 'pl-group' }, [
       placesRow,
-      row({
-        label: 'Exporter la sauvegarde', detail: 'Historique, carnet, apprentissage, réglages',
-        glyph: 'download', tone: 'green', active: true,
-        onActivate: () => openExportBackup(),
-      }),
-      row({
-        label: 'Importer une sauvegarde', detail: 'Fusion par identifiant',
-        glyph: 'doc', tone: 'grey', active: false, badge: 'Bientôt',
-        onActivate: () => openImportBackup(),
-      }),
-      learningRow(),
+      settingRow({ glyph: 'downloadTray', tone: 'green', label: 'Exporter la sauvegarde', onActivate: () => openExportBackup() }),
+      settingRow({ glyph: 'uploadTray', tone: 'dark', label: 'Importer une sauvegarde', onActivate: () => openImportBackup() }),
     ]),
-    group('APPLICATION', [
-      row({
-        label: "Actualiser l'application",
-        detail: 'Recharger ou effacer les données',
-        glyph: 'refresh',
-        active: true,
+    sectionTitle('Application'),
+    el('div', { className: 'pl-group' }, [
+      settingRow({
+        glyph: 'refresh2', tone: 'dark', label: 'Actualiser l’application',
         onActivate: async (event) => {
           await playIconFeedback(event.currentTarget, 'icon-button--refreshing', 600);
           openRefreshSheet();
         },
       }),
-      row({
-        label: 'À propos',
-        detail: `Version ${VERSION}`,
-        glyph: 'info',
-        tone: 'red',
-        active: true,
-        onActivate: openAbout,
-      }),
+      settingRow({ glyph: 'info2', tone: 'gray', label: 'À propos', value: `Version ${VERSION}`, onActivate: openAbout }),
     ]),
-    el('p', {
-      className: 'settings-credit',
-      text: 'Développé par Prime Vision Solutions · 2026',
-    }),
+    el('p', { className: 'pl-credit', text: 'Développé par Prime Vision Solutions · 2026' }),
   ]);
 
-  const header = el('div', { className: 'sheet-drag-header' }, [
-    sheetHandle(),
-    el('div', { className: 'sheet-title' }, [
-      el('h2', { text: 'Réglages' }),
-      el('button', {
-        type: 'button',
-        className: 'icon-button',
-        attrs: { 'aria-label': 'Fermer les réglages' },
-        on: { click: () => setState({ screen: SCREENS.HOME }) },
-      }, [icon('close', 20)]),
-    ]),
-  ]);
+  const header = sheetHeader({ title: 'Réglages', onClose: () => setState({ screen: SCREENS.HOME }) });
+  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer les réglages');
 
   const sheet = el('section', {
-    className: 'sheet settings-sheet',
+    className: 'sheet settings-sheet pl-sheet',
     attrs: { 'aria-label': 'Réglages' },
-  }, [header, content]);
+  }, [header, content, el('div', { className: 'pl-safe' })]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);

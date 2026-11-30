@@ -44,10 +44,12 @@ final class TomTomClient
             $coordinates[] = number_format((float) $point['lat'], 6, '.', '')
                 . ',' . number_format((float) $point['lng'], 6, '.', '');
         }
+        // TomTom refuse une heure passée : un départ « maintenant » (ou à quelques secondes) part en direct.
+        $departTs = strtotime($departAt);
         $parameters = [
             'key' => $key,
             'traffic' => 'true',
-            'departAt' => $departAt,
+            'departAt' => ($departTs === false || $departTs <= time() + 60) ? 'now' : $departAt,
             'travelMode' => 'car',
             'routeType' => 'fastest',
             'routeRepresentation' => 'none',

@@ -22,6 +22,7 @@ final class OptimizationService
      * @param list<int> $serviceS Durées d'arrêt par arrêt, dans l'ordre d'entrée.
      * @param array<string, float> $legFactors Facteurs appris transmis par le téléphone.
      * @param bool $liveTraffic False en mode économie : les 3 ordres sont jugés sans TomTom.
+     * @param list<int>|null $fixedOrder Ordre choisi par le livreur (indices d'entrée) : aucune optimisation.
      * @return array<string, mixed>
      */
     public function optimize(
@@ -30,14 +31,24 @@ final class OptimizationService
         ?string $departAt = null,
         array $serviceS = [],
         array $legFactors = [],
-        bool $liveTraffic = true
+        bool $liveTraffic = true,
+        ?array $fixedOrder = null
     ): array
     {
         $points = array_merge([$depot], $stops);
         $matrix = $this->provider->matrix($points);
         $this->assertReachable($matrix, $stops);
 
-        if (count($stops) === 1) {
+        if ($fixedOrder !== null) {
+            // « Réorganiser » : l'ordre du livreur est respecté tel quel, seule la prévision est recalculée.
+            $solution = [
+                'order' => $fixedOrder,
+                'cost' => $this->sequenceTotal($matrix['durations'], $fixedOrder),
+                'distance' => $this->sequenceTotal($matrix['distances'], $fixedOrder),
+                'method' => 'manual',
+                'computation_ms' => 0.0,
+            ];
+        } elseif (count($stops) === 1) {
             // Un seul arrêt : pas d'optimisation, simple aller-retour.
             $solution = [
                 'order' => [0],
@@ -52,7 +63,11 @@ final class OptimizationService
 
         // L'ordre retenu est celui qui finit le plus tôt, pas seulement le plus court.
         $forecast = null;
-        if ($departAt !== null && $this->prediction !== null && $stops !== []) {
+        if ($fixedOrder !== null && $departAt !== null && $this->prediction !== null) {
+            $forecast = $this->predictCandidate(
+                $fixedOrder, $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic
+            );
+        } elseif ($departAt !== null && $this->prediction !== null && $stops !== []) {
             $bestOrder = $solution['order'];
             foreach ($this->solver->topOrders($matrix['durations'], $matrix['distances']) as $candidate) {
                 $trial = $this->predictCandidate(
@@ -118,6 +133,13 @@ final class OptimizationService
                 'reason' => $forecast['reason'] ?? null,
             ],
             'prediction' => $forecast,
+            // Matrice complète (indice 0 = dépôt, puis arrêts dans l'ordre d'entrée) : le téléphone
+            // recalcule localement durées et heures quand le livreur réorganise la tournée.
+            'matrix' => [
+                'ids' => array_merge(['depot'], array_map(static fn (array $stop): string => $stop['id'], $stops)),
+                'durations' => $this->roundMatrix($matrix['durations']),
+                'distances' => $this->roundMatrix($matrix['distances']),
+            ],
             'osrm_calls' => 2,
             'leg_geometry_source' => 'endpoints',
         ];
@@ -172,6 +194,35 @@ final class OptimizationService
         }
 
         return $legs;
+    }
+
+    /**
+     * Somme d'une matrice le long de dépôt → arrêts (ordre donné) → dépôt.
+     *
+     * @param list<list<float|int|null>> $values
+     * @param list<int> $order
+     */
+    private function sequenceTotal(array $values, array $order): float
+    {
+        $indexes = array_merge([0], array_map(static fn (int $index): int => $index + 1, $order), [0]);
+        $total = 0.0;
+        for ($position = 0; $position < count($indexes) - 1; $position++) {
+            $total += (float) $values[$indexes[$position]][$indexes[$position + 1]];
+        }
+
+        return $total;
+    }
+
+    /**
+     * @param list<list<float|int|null>> $values
+     * @return list<list<int>>
+     */
+    private function roundMatrix(array $values): array
+    {
+        return array_map(
+            static fn (array $row): array => array_map(static fn ($value): int => (int) round((float) $value), array_values($row)),
+            array_values($values)
+        );
     }
 
     /** Une cellule nulle signale un point inaccessible : on nomme l'adresse responsable. */

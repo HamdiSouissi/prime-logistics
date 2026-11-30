@@ -38,6 +38,14 @@ Response::applySecurityHeaders();
 $request = new Request();
 $router = new Router($request);
 
+/** Quota mensuel TomTom : 0 ou absent = offre gratuite par défaut (18 000 requêtes), jamais « désactivé ». */
+function trafficMonthlyQuota(): int
+{
+    $quota = (int) Config::get('traffic.monthly_quota', 18000);
+
+    return $quota > 0 ? $quota : 18000;
+}
+
 /**
  * Services de trafic et de prévision. La clé TomTom reste dans la configuration
  * serveur : aucun de ces objets ne la renvoie dans une réponse API.
@@ -57,7 +65,7 @@ $buildRouting = static function (): array {
         $throttle,
         $quota,
         $traffic,
-        (int) Config::get('traffic.monthly_quota', 18000)
+        trafficMonthlyQuota()
     );
     $prediction['provider'] = (string) ($traffic['provider'] ?? 'none');
     $timer = new LegTimer(
@@ -414,6 +422,25 @@ $router->register('optimize', static function (Request $request) use ($buildRout
                 $factors[$key] = (float) $value;
             }
         }
+        // Ordre imposé par le livreur (« Réorganiser ») : permutation complète des identifiants d'arrêts.
+        $fixedOrder = null;
+        if (isset($payload['fixed_order'])) {
+            $rawOrder = $payload['fixed_order'];
+            if (!is_array($rawOrder) || count($rawOrder) !== count($stops)) {
+                throw new InvalidArgumentException('L’ordre choisi ne correspond pas aux arrêts.');
+            }
+            $indexById = [];
+            foreach ($stops as $index => $stop) {
+                $indexById[$stop['id']] = $index;
+            }
+            $fixedOrder = [];
+            foreach (array_values($rawOrder) as $stopId) {
+                if (!is_string($stopId) || !isset($indexById[$stopId]) || in_array($indexById[$stopId], $fixedOrder, true)) {
+                    throw new InvalidArgumentException('L’ordre choisi ne correspond pas aux arrêts.');
+                }
+                $fixedOrder[] = $indexById[$stopId];
+            }
+        }
     } catch (Exception $error) {
         Response::error('INVALID_TOUR', $error->getMessage(), 400);
     }
@@ -430,12 +457,12 @@ $router->register('optimize', static function (Request $request) use ($buildRout
     );
 
     $useLiveTraffic = $routing['quota']->shouldUseLive(
-        (int) Config::get('traffic.monthly_quota', 18000),
+        trafficMonthlyQuota(),
         count($stops)
     );
 
     try {
-        $result = $service->optimize($depot, $stops, $departAt, $serviceS, $factors, $useLiveTraffic);
+        $result = $service->optimize($depot, $stops, $departAt, $serviceS, $factors, $useLiveTraffic, $fixedOrder);
     } catch (UnreachableStopException $error) {
         Response::error(
             'UNREACHABLE_ADDRESS',
