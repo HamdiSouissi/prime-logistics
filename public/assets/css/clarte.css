@@ -1533,3 +1533,64 @@ button.pl-chevron { padding: 0; border: 0; }
 .pl-ir__link { flex: none; }
 .pl-ir__link--bad { color: var(--color-danger-text); }
 .pl-ir__option { text-align: left; }
+
+/* ---------- V1.1 L7 : pause ---------- */
+/* Pilule « ❚❚ Pause » de l'en-tête live (à la place du bouton fermer). */
+.pl-pause-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-left: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--color-fill);
+  color: var(--color-label);
+  font-size: 14px;
+  font-weight: 600;
+  flex: none;
+}
+.pl-pause-pill__bars {
+  width: 10px;
+  height: 10px;
+  background:
+    linear-gradient(to right, transparent 0 3px, var(--color-ink) 3px 4.5px, transparent 4.5px 5.5px, var(--color-ink) 5.5px 7px, transparent 7px);
+}
+.pl-pause-pill:active { opacity: 0.7; }
+
+/* Pastille chrono : temps de pause en orange-brun. */
+.chrono-pill__time--pause { color: #7A4A00; }
+
+/* Écran « En pause » : chrono 48 px, motif, chiffres, prochain arrêt. */
+.pl-pause { padding-bottom: 8px; }
+.pl-pause__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 12px;
+  padding: 18px 14px 16px;
+  text-align: center;
+}
+.pl-pause__chrono {
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-label);
+}
+.pl-pause__note { margin-top: 4px; font-size: 15px; color: var(--color-secondary); }
+.pl-pause__next { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 12px; background: #FFF4F4; }
+.pl-pause__next-copy { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pl-pause__next-name { font-size: 16px; font-weight: 700; color: var(--color-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-pause__next-type { margin-top: 1px; font-size: 13px; color: var(--color-secondary); }
+.pl-stat__value--late { color: #7A4A00; }
+
+/* Island persistante de pause : rond 38 px fond #3A2A00, barres orange. */
+.island .island__icon--info svg.lucide-pause { color: #F5A623; }
+.island__icon--pause {
+  background: #3A2A00;
+  color: #F5A623;
+}
+.island--pause { min-height: 62px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.pl-pause .pl-segment { grid-template-columns: repeat(3, minmax(0, 1fr)); }

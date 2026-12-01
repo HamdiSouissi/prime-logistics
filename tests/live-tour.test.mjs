@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  applyStopAction, completeTour, createTour, distanceM, nextStop, recomputeTotals,
-  restoreTour, startTour, toPos,
+  applyStopAction, completeTour, createTour, distanceM, nextStop, PAUSE_REASONS,
+  pauseTour, recomputeTotals, restoreTour, resumeTour, setPauseReason, startTour, toPos,
 } from '../public/assets/js/live-tour.js';
 
 const plan = {
@@ -175,3 +175,64 @@ test('toPos et distanceM gèrent les positions navigateur et l’absence de GPS'
 function tourPoint() {
   return { lat: 45.764, lon: 4.835 };
 }
+
+/* ===== V1.1 L7 — Pause ===== */
+
+function buildStartedTour({ now = Date.parse('2026-11-28T08:00:00.000Z') } = {}) {
+  return startTour(planned(), { lat: 45.77, lng: 4.83, accuracyM: null }, { now });
+}
+
+test('PAUSE_REASONS expose les trois motifs attendus', () => {
+  assert.deepEqual(PAUSE_REASONS, ['Déjeuner', 'Essence', 'Autre']);
+});
+
+test('pauseTour fige le motif et passe en paused ; un motif inconnu devient « Autre »', () => {
+  const base = buildStartedTour();
+  const paused = pauseTour(base, 'Essence', { now: Date.parse('2026-11-28T08:10:00.000Z') });
+  assert.equal(paused.status, 'paused');
+  assert.deepEqual(paused.pauses.current, { reason: 'Essence', startedAt: '2026-11-28T08:10:00.000Z' });
+  const safe = pauseTour(base, 'sieste', { now: Date.parse('2026-11-28T08:10:00.000Z') });
+  assert.equal(safe.pauses.current.reason, 'Autre');
+  // Idempotent : une tournée planifiée ou déjà en pause n'est pas modifiée.
+  const fresh = planned();
+  assert.equal(pauseTour(fresh, 'Déjeuner'), fresh);
+  assert.equal(pauseTour(paused, 'Autre'), paused);
+});
+
+test('setPauseReason change le motif sans toucher au début de la pause', () => {
+  const base = pauseTour(buildStartedTour(), 'Déjeuner', { now: Date.parse('2026-11-28T08:10:00.000Z') });
+  const changed = setPauseReason(base, 'Essence');
+  assert.equal(changed.pauses.current.reason, 'Essence');
+  assert.equal(changed.pauses.current.startedAt, base.pauses.current.startedAt);
+});
+
+test('resumeTour range la pause dans l\'historique et repasse en in_progress', () => {
+  const now = Date.parse('2026-11-28T08:12:00.000Z');
+  const base = pauseTour(buildStartedTour(), 'Essence', { now: Date.parse('2026-11-28T08:10:00.000Z') });
+  const resumed = resumeTour(base, { now });
+  assert.equal(resumed.status, 'in_progress');
+  assert.equal(resumed.pauses.count, 1);
+  assert.equal(resumed.pauses.totalS, 120);
+  assert.equal(resumed.pauses.current, null);
+  assert.equal(resumed.pauses.history[0].reason, 'Essence');
+  assert.equal(resumed.pauses.history[0].durationS, 120);
+  assert.equal(resumed.pauses.history[0].endedAt, '2026-11-28T08:12:00.000Z');
+  // Reprendre sans pause ne change rien.
+  assert.equal(resumeTour(resumed, { now }), resumed);
+});
+
+test('recomputeTotals exclut le temps de pause de la conduite et du décalage', () => {
+  // Tournée démarrée à 08:00, 4 min de conduite réelle + 2 min de pause terminée.
+  const base = buildStartedTour({ now: Date.parse('2026-11-28T08:00:00.000Z') });
+  const withPause = pauseTour(base, 'Déjeuner', { now: Date.parse('2026-11-28T08:04:00.000Z') });
+  const paused = recomputeTotals(withPause, { now: Date.parse('2026-11-28T08:06:00.000Z') });
+  assert.equal(paused.totals.realS, 360); // 6 min réelles
+  assert.equal(paused.totals.pauseS, 120); // 2 min de pause en cours
+  assert.equal(paused.totals.onSiteS, 0);
+  assert.equal(paused.totals.drivingS, 240); // 4 min hors pause
+  // Après reprise : l'historique garde les 2 min, le temps « effectif » reste hors pause.
+  const resumed = resumeTour(paused, { now: Date.parse('2026-11-28T08:06:00.000Z') });
+  assert.equal(resumed.totals.pauseS, 120);
+  assert.equal(resumed.totals.realS, 360);
+  assert.equal(resumed.totals.drivingS, 240);
+});

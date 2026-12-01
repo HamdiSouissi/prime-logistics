@@ -3,16 +3,17 @@ import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration } from '../ui/format.js';
 import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
+import { recalculateLive } from '../core/prediction.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen, openNavigationTo,
-  markArrived, markDone, markFailed, openNavigationSettings,
+  markArrived, markDone, markFailed, openNavigationSettings, pauseLiveTour,
   recalculateTraffic, openLiveEditor, closeLiveEditor, saveLiveOrder, liveSplit,
+  changePauseReason, resumeLiveTour,
 } from '../live-actions.js';
 import { getState, setState } from '../state.js';
 import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { sheetHeader, primaryButton, secondaryButton } from '../ui/clarte.js';
-import { recalculateLive } from '../core/prediction.js';
 import { loadNavProvider } from '../storage.js';
 import { fitCurrentBounds } from '../map.js';
 import { cityOf, sectionTitle, splitLabel } from '../ui/clarte.js';
@@ -280,17 +281,35 @@ export function renderLive(root, state) {
     return;
   }
 
+  // V1.1 L7 : pendant la pause, la tournée devient l'écran « En pause ».
+  if (state.liveTour.status === 'paused') {
+    renderPaused(root, state);
+    return;
+  }
+
   const tour = recomputeTotals(state.liveTour);
   const current = nextStop(tour);
   const position = current ? tour.stops.findIndex((stop) => stop.id === current.id) + 1 : 0;
   const settled = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
   const forecast = recalculateLive(tour);
 
+  // V1.1 L7 : pilule « ❚❚ Pause » à droite du titre, à la place du bouton fermer.
   const header = el('div', { className: 'sheet-drag-header pl-head pl-head--live' }, [
     sheetHandle(),
     current
       ? nextStopHead(current, tour, position)
       : depotHead(tour),
+    tour.status === 'in_progress'
+      ? el('button', {
+        type: 'button',
+        className: 'pl-pause-pill',
+        attrs: { 'aria-label': 'Mettre la tournée en pause' },
+        on: { click: () => void pauseLiveTour('Déjeuner') },
+      }, [
+        el('span', { className: 'pl-pause-pill__bars', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { text: 'Pause' }),
+      ])
+      : null,
   ]);
 
   const delayMin = Math.round((Number(tour.plan?.traffic?.delayS ?? tour.trafficDelayS) || 0) / 60);
@@ -540,4 +559,142 @@ function renderLiveEditor(root, state) {
       setState({ liveEdit: { ...current, order } });
     },
   });
+}
+
+/* ===== V1.1 L7 — Écran « En pause » (maquette P3) ===== */
+
+const PAUSE_REASONS = ['Déjeuner', 'Essence', 'Autre'];
+let pauseTimer = 0;
+
+function pauseClock(startedAt, now = Date.now()) {
+  const total = Math.max(0, Math.floor((now - Date.parse(startedAt ?? '')) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+  const s = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`;
+}
+
+/** Écran « En pause » : chrono, motif, chiffres, prochain arrêt, reprise. */
+function renderPaused(root, state) {
+  clear(root);
+  const tour = recomputeTotals(state.liveTour);
+  const paused = tour.pauses ?? {};
+  const startedAt = paused.current?.startedAt ?? null;
+  const reason = paused.current?.reason ?? 'Déjeuner';
+
+  const header = el('div', { className: 'sheet-drag-header pl-head' }, [
+    sheetHandle(),
+    el('div', { className: 'pl-head__row' }, [
+      el('div', { className: 'pl-head__copy' }, [
+        el('h2', { className: 'pl-title', text: 'En pause' }),
+        el('p', { className: 'pl-subtitle', text: pauseSubtitle(tour) }),
+      ]),
+    ]),
+  ]);
+
+  // Chrono qui tourne chaque seconde.
+  const chrono = el('div', { className: 'pl-pause__chrono', text: pauseClock(startedAt) });
+  window.clearInterval(pauseTimer);
+  pauseTimer = window.setInterval(() => {
+    if (chrono.isConnected) chrono.textContent = pauseClock(startedAt);
+    else window.clearInterval(pauseTimer);
+  }, 1000);
+
+  const forecast = recalculateLive(tour);
+  const stats = createStats([
+    { label: 'Fin prévue', value: forecast?.endAt ? `~${clock(forecast.endAt)}` : '—' },
+    { label: 'Décalage', value: `+${Math.max(0, Math.round(((Number(totalsPauseS(tour)) || 0)) / 60))} min`, className: 'pl-stat__value--late' },
+    { label: 'Pauses', value: pauseCountLabel(tour) },
+  ]);
+
+  const segment = el('div', { className: 'pl-segment pl-ap__segment' });
+  PAUSE_REASONS.forEach((item) => {
+    segment.append(el('button', {
+      type: 'button',
+      className: `pl-segment__item${item === reason ? ' is-chosen' : ''}`,
+      attrs: { role: 'radio', 'aria-checked': String(item === reason), 'aria-label': item },
+      on: {
+        click: (event) => {
+          segment.querySelectorAll('.pl-segment__item').forEach((node) => {
+            const chosen = node === event.currentTarget;
+            node.classList.toggle('is-chosen', chosen);
+            node.setAttribute('aria-checked', String(chosen));
+          });
+          void changePauseReason(item);
+        },
+      },
+    }, [el('span', { text: item })]));
+  });
+
+  const afterNode = nextStop(tour);
+  const afterRow = afterNode
+    ? el('div', { className: 'pl-pause__next' }, [
+      el('span', { className: 'pl-dot pl-dot--stop pl-dot--sm', text: String(tour.stops.indexOf(afterNode) + 1) }),
+      el('div', { className: 'pl-pause__next-copy' }, [
+        el('span', { className: 'pl-pause__next-name', text: afterNode.label }),
+        el('span', { className: 'pl-pause__next-type', text: pauseNextType(afterNode) }),
+      ]),
+      el('div', { className: 'pl-order__times' }, [
+        el('div', { className: 'pl-order__eta', text: forecast?.etaAt?.[afterNode.id] ? `~${clock(forecast.etaAt[afterNode.id])}` : '' }),
+      ]),
+    ])
+    : null;
+
+  const content = el('div', { className: 'sheet-scroll pl-scroll pl-pause' }, [
+    el('div', { className: 'pl-group pl-pause__card' }, [
+      chrono,
+      el('p', { className: 'pl-pause__note', text: 'Temps de pause, exclu de la tournée' }),
+    ]),
+    sectionTitle('Motif'),
+    segment,
+    stats,
+    afterRow ? el('div', { className: 'pl-section' }, [
+      el('span', { className: 'pl-section__title', text: 'Après la pause' }),
+      el('div', { className: 'pl-group' }, [afterRow]),
+    ]) : null,
+  ]);
+
+  const sheet = el('section', {
+    className: 'sheet live-sheet pl-sheet',
+    attrs: { 'aria-label': 'Tournée en pause' },
+  }, [header, content, el('div', { className: 'sheet-footer pl-footer' }, [
+    primaryButton('Reprendre la tournée', {
+      iconName: 'play',
+      onClick: () => {
+        window.clearInterval(pauseTimer);
+        void resumeLiveTour();
+      },
+    }),
+  ])]);
+  sheet.querySelector('svg')?.setAttribute('fill', 'currentColor');
+  initSheet(sheet, { header, scroller: content });
+  root.append(sheet);
+}
+
+function totalsPauseS(tour) {
+  const forecast = recalculateLive(tour);
+  return (tour.pauses?.totalS ?? 0) + (forecast?.pauseS ?? 0);
+}
+
+function pauseCountLabel(tour) {
+  const pauses = tour.pauses ?? {};
+  const minutes = Math.round(((Number(pauses.totalS) || 0) + (totalsPauseS(tour) - (Number(pauses.totalS) || 0))) / 60);
+  return `${pauses.count} · ${minutes} min`;
+}
+
+function pauseSubtitle(tour) {
+  const settled = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
+  const since = tour.pauses?.current?.startedAt
+    ? `depuis ${clock(tour.pauses.current.startedAt)} · `
+    : '';
+  return `${since}${settled} arrêt${settled > 1 ? 's' : ''} sur ${tour.stops.length} fait${settled > 1 ? 's' : ''}`;
+}
+
+function pauseNextType(stop) {
+  const win = stop.window ?? null;
+  const label = stop.type === 'boutique' ? 'Boutique' : 'Magasin';
+  const winText = win?.start && win?.end
+    ? ` · créneau ${win.start.replace(':', 'h')}–${win.end.replace(':', 'h')}`
+    : win?.end ? ` · avant ${win.end}` : '';
+  return `${label}${winText}`;
 }

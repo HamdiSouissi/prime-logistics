@@ -315,7 +315,11 @@ $check(
         && str_contains($liveScreenJs, 'launchNavigation(stop.id)')
         && !str_contains($liveScreenJs, 'chooserShown: true')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
-        && !str_contains($liveScreenJs, 'setInterval')
+        // V1.1 L7 : le chrono de l'écran « En pause » est le seul compteur autorisé.
+        && (static function ($js): bool {
+            $pos = strpos($js, 'V1.1 L7');
+            return $pos !== false ? !str_contains(substr($js, 0, $pos), 'setInterval') : !str_contains($js, 'setInterval');
+        })($liveScreenJs)
 );
 $check(
     'navigation par coordonnées avec choix mémorisé',

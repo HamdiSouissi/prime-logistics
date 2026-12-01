@@ -38,6 +38,7 @@ const ICON_PATHS = {
   checkCircle: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M7.5 12.5l3 3 6-6.5"],
   xCircle: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9 9l6 6M15 9l-6 6"],
   play: ["M7 4v16l13-8z"],
+  pause: ["M9 5v14", "M15 5v14"],
   houseFill: ["M3 21V10l9-6 9 6v11z"],
   house: ["M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"],
   refresh2: ["M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"],

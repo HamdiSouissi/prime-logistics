@@ -6,6 +6,9 @@ import { apiRequest } from './api.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
   applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour,
+  pauseTour,
+  resumeTour,
+  setPauseReason,
 } from './live-tour.js';
 import { saveTour } from './history-store.js';
 import { canUsePosition, requestCurrentPosition } from './geo.js';
@@ -13,7 +16,7 @@ import {
   loadNavProvider, saveNavProvider,
 } from './storage.js';
 import { showToast } from './ui/toast.js';
-import { show } from './ui/island.js';
+import { clearIsland, show } from './ui/island.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { el, icon } from './ui/dom.js';
@@ -110,6 +113,45 @@ export function leaveLiveScreen() {
     highlightedStopId: null,
     fitToken: getState().fitToken + 1,
   });
+}
+
+/** V1.1 L7 : pause de la tournée (l'écran « En pause » prend le relais). */
+let pauseIslandDismiss = null;
+export function pauseLiveTour(reason) {
+  const state = getState();
+  const updated = pauseTour(state.liveTour, reason);
+  if (updated === state.liveTour) return;
+  setState({ liveTour: updated, fitToken: state.fitToken + 1 });
+  // Island persistante (maquette L7) : rond 38 px à barres orange, « Reprendre » à droite.
+  clearIsland();
+  pauseIslandDismiss?.();
+  pauseIslandDismiss = show({
+    tone: 'pause',
+    icon: 'pause',
+    title: `Pause · ${updated.pauses?.current?.reason ?? 'Déjeuner'}`,
+    detail: 'fin prévue décalée',
+    duration: 0,
+    action: { label: 'Reprendre', onClick: () => void resumeLiveTour() },
+  });
+}
+
+/** V1.1 L7 : reprise après pause ; les arrivées repartent de l'heure réelle. */
+export function resumeLiveTour() {
+  const state = getState();
+  const updated = resumeTour(state.liveTour);
+  if (updated === state.liveTour) return;
+  setState({ liveTour: updated, fitToken: state.fitToken + 1 });
+  pauseIslandDismiss?.();
+  pauseIslandDismiss = null;
+  show({ icon: 'play', title: 'Tournée reprise', duration: 3000 });
+}
+
+/** V1.1 L7 : change le motif pendant la pause (segmenté de l'écran « En pause »). */
+export function changePauseReason(reason) {
+  const state = getState();
+  const updated = setPauseReason(state.liveTour, reason);
+  if (updated === state.liveTour) return;
+  setState({ liveTour: updated });
 }
 
 /** Remet à zéro la tournée affichée, sur confirmation. */

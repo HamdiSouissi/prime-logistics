@@ -217,17 +217,28 @@ function liveChrono(state) {
   const done = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
   const clockText = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--');
   const elapsed = el('span', { className: 'chrono-pill__time' });
+  const pauses = tour.pauses ?? {};
+  // V1.1 L7 : pendant la pause, la pastille montre le temps de pause courant.
   const tick = () => {
     const end = tour.endedAt ? Date.parse(tour.endedAt) : Date.now();
     const total = tour.startedAt ? Math.max(0, Math.floor((end - Date.parse(tour.startedAt)) / 1000)) : 0;
     const h = Math.floor(total / 3600);
     const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
     const sec = String(total % 60).padStart(2, '0');
-    elapsed.textContent = `${h}:${m}:${sec}`;
+    if (tour.status === 'paused' && pauses.current?.startedAt) {
+      const pausedS = Math.max(0, Math.floor((Date.now() - Date.parse(pauses.current.startedAt)) / 1000));
+      const pm = String(Math.floor((pausedS % 3600) / 60)).padStart(2, '0');
+      const ps = String(pausedS % 60).padStart(2, '0');
+      elapsed.textContent = `❚❚ ${pm}:${ps}`;
+      elapsed.classList.add('chrono-pill__time--pause');
+    } else {
+      elapsed.textContent = `${h}:${m}:${sec}`;
+      elapsed.classList.remove('chrono-pill__time--pause');
+    }
   };
   tick();
   window.clearInterval(chronoTimer);
-  if (tour.status === 'in_progress') chronoTimer = window.setInterval(tick, 1000);
+  if (tour.status === 'in_progress' || tour.status === 'paused') chronoTimer = window.setInterval(tick, 1000);
   return el('div', { className: 'chrono-pill', attrs: { role: 'status', 'aria-label': 'Suivi de la tournée' } }, [
     el('span', { className: 'chrono-pill__muted', text: `Départ ${clockText(tour.startedAt)}` }),
     el('span', { className: 'chrono-pill__sep', attrs: { 'aria-hidden': 'true' } }),
@@ -456,7 +467,7 @@ function boot(stored) {
       setState({ learning: { tours: Number(record.tours) || 0 } });
     }
   }).catch(() => undefined);
-  const resume = liveTour?.status === 'in_progress'
+  const resume = (liveTour?.status === 'in_progress' || liveTour?.status === 'paused')
     ? { screen: SCREENS.LIVE, highlightedStopId: null }
     : liveTour?.status === 'completed'
       ? {
