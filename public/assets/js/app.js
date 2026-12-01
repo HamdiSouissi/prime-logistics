@@ -416,6 +416,8 @@ function boot(stored) {
     tour: stored.tour ?? liveTour?.plan ?? null,
     liveTour,
     settings,
+    // V1.1 : le dépôt vit dans les Réglages ; l'ancien état local reste un repli.
+    depot: settings.depot ?? stored.depot ?? null,
     departAt: plannedDeparture(new Date(), settings.departTime),
     learning: { tours: 0 },
   };
@@ -436,8 +438,8 @@ function boot(stored) {
       }
       : {};
 
-  if (stored.depot || stored.stops.length > 0) {
-    setState({ ...initial, ...resume, depot: stored.depot, stops: stored.stops });
+  if (initial.depot || stored.stops.length > 0) {
+    setState({ ...initial, ...resume, stops: stored.stops });
   } else if (environment === 'dev' && !liveTour) {
     setState(initial);
     applyDemoScenario('default');
@@ -450,10 +452,15 @@ function boot(stored) {
 initInstall();
 initPwa().then(() => markLoaderTask('worker'));
 
+// V1.1 : migration schemaVersion 2 au premier lancement, avant tout chargement d'état.
+const migration = import('./v11.js')
+  .then(({ migrateIfNeeded }) => migrateIfNeeded(environment))
+  .catch(() => ({ migrated: false, placesUpdated: 0, depotMigrated: false }));
+
 // Le module de démonstration n'est même pas téléchargé en production.
-const ready = environment === 'dev'
+const ready = migration.then(() => (environment === 'dev'
   ? import('./state-demo.js').then(() => boot(loadLocalState(environment)))
-  : Promise.resolve(boot(loadLocalState(environment)));
+  : boot(loadLocalState(environment))));
 
 ready.then(() => {
   prepareHistory();

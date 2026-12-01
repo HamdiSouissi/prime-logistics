@@ -664,7 +664,12 @@ $check(
     str_contains($html, 'id="settings-screen"')
         && str_contains($settingsJs, "label: 'Actualiser l’application'")
         && str_contains($settingsJs, "label: 'À propos'")
-        && substr_count($settingsJs, 'settingRow({') >= 9
+        // V1.1 : « Durée moyenne d'un arrêt » remplacée par les durées par type (steppers v11Row).
+        && substr_count($settingsJs, 'settingRow({') >= 5
+        && substr_count($settingsJs, 'v11Row({') >= 5
+        && str_contains($settingsJs, "title: 'Retour au dépôt'")
+        && str_contains($settingsJs, 'pl-switch')
+        && str_contains($settingsJs, 'pl-stepper')
         && str_contains($settingsJs, 'settings-row--soon')
         && str_contains($settingsJs, "badge ?? 'Bientôt'")
         && str_contains($settingsJs, 'active: false')

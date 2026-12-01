@@ -15,6 +15,10 @@ import { pickAddressPhoto, readAddressFromFile, readAddressFromCamera } from '..
 import { canUsePosition, getGeocodeBias, requestCurrentPosition } from '../geo.js';
 import { wait } from '../ui/motion.js';
 import { saveSettings } from '../storage.js';
+
+function environment() {
+  return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
+}
 import { primaryButton, secondaryButton, sectionTitle, splitLabel } from '../ui/clarte.js';
 import { distanceMeters } from '../storage.js';
 
@@ -193,10 +197,14 @@ async function confirmSingle(state) {
   }
 
   if (state.addMode === 'depot') {
+    // V1.1 : le dépôt vit dans les Réglages ; on revient à l'écran appelant.
+    const nextSettings = saveSettings(environment(), { depot: point });
     setState({
       depot: point,
+      settings: nextSettings,
       tour: null,
-      screen: SCREENS.HOME,
+      screen: state.returnScreen ?? SCREENS.HOME,
+      returnScreen: null,
       singleQuery: '',
       singleResults: [],
       singleStatus: 'idle',

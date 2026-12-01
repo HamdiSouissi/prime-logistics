@@ -66,6 +66,7 @@ const SHELL_ASSETS = [
   '/assets/js/share.js',
   '/assets/js/state.js',
   '/assets/js/storage.js',
+  '/assets/js/v11.js',
   '/assets/js/tour-model.js',
   '/assets/js/tour-reorder.js',
   '/assets/js/ui/reorder-list.js',

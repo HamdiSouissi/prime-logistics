@@ -21,15 +21,84 @@ import {
   clearPlaces, deletePlace, getPlaces, isMemoryFallback, loadSettings, loadNavProvider,
   putPlace, rememberPlace, saveNavProvider, saveSettings,
 } from '../storage.js';
-import { sectionTitle, sheetHeader, splitLabel } from '../ui/clarte.js';
+import {
+  sectionTitle, sheetHeader, secondaryButton, splitLabel,
+} from '../ui/clarte.js';
 
 
-const NAV_OPTIONS = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'waze', label: 'Waze' },
-  { id: 'apple', label: 'Plans' },
-  { id: 'google', label: 'Google Maps' },
-];
+// V1.1 : sous-titre du panneau pendant cette version.
+const V11_SUBTITLE = 'Nouveautés V1.1 : dépôt, retour, durées';
+
+/** Ligne de réglage V1.1 : carré d'icône 30 px, titre 16 px, sous-ligne 13 px, chevron › 22 px. */
+function v11Row({ glyph, tone, title, detail, right = null, onActivate, last = false, chevron = true }) {
+  const node = el('button', {
+    type: 'button',
+    className: 'pl-vrow',
+    attrs: onActivate ? {} : { disabled: true, 'aria-disabled': 'true' },
+    on: typeof onActivate === 'function' ? { click: onActivate } : {},
+  }, [
+    el('span', { className: `pl-set__tile pl-vrow__tile pl-set__tile--${tone}` }, [icon(glyph, 16, { stroke: 2.2 })]),
+    el('span', { className: 'pl-vrow__copy' }, [
+      el('span', { className: 'pl-vrow__title', text: title }),
+      detail ? el('span', { className: 'pl-vrow__sub', text: detail }) : null,
+    ]),
+    right,
+    chevron ? el('span', { className: 'pl-vrow__chevron' }, [icon('chevron', 22, { stroke: 2.2 })]) : null,
+  ]);
+  if (last) node.classList.add('pl-vrow--last');
+  return node;
+}
+
+/** Switch iOS 51 × 31 : actif vert, bouton blanc 27 px à droite. */
+function switchControl(checked, onChange, label) {
+  const control = el('button', {
+    type: 'button',
+    className: `pl-switch${checked ? ' is-on' : ''}`,
+    attrs: {
+      role: 'switch',
+      'aria-checked': String(checked === true),
+      'aria-label': label,
+    },
+    on: {
+      click: () => {
+        const next = control.getAttribute('aria-checked') !== 'true';
+        control.classList.toggle('is-on', next);
+        control.setAttribute('aria-checked', String(next));
+        onChange(next);
+      },
+    },
+  });
+  return control;
+}
+
+/** Stepper − / + : deux boutons 36 × 32, séparés par un trait vertical. */
+function stepperControl(value, onChange, label) {
+  const display = el('span', { className: 'pl-stepper__value', text: `${value} min` });
+  const minus = el('button', {
+    type: 'button',
+    className: 'pl-stepper__button',
+    text: '−',
+    attrs: { 'aria-label': `Réduire ${label}` },
+    on: { click: () => onChange(value - 1) },
+  });
+  const plus = el('button', {
+    type: 'button',
+    className: 'pl-stepper__button',
+    text: '+',
+    attrs: { 'aria-label': `Augmenter ${label}` },
+    on: { click: () => onChange(value + 1) },
+  });
+  const control = el('div', { className: 'pl-stepper' }, [minus, plus]);
+  const wrap = el('div', { className: 'pl-stepper__wrap' }, [display, control]);
+  wrap.update = (next) => {
+    value = next;
+    display.textContent = `${value} min`;
+    minus.disabled = value <= 1;
+    plus.disabled = value >= 90;
+  };
+  wrap.update(value);
+  return wrap;
+}
 
 const NAV_LABEL = { auto: 'Navigation auto', waze: 'Waze', apple: 'Plans', google: 'Google Maps' };
 
@@ -122,41 +191,7 @@ function editDepartTime() {
   });
 }
 
-/** Durée moyenne d'un arrêt, en minutes. */
-function editServiceTime() {
-  const settings = loadSettings(environment());
-  openActionSheet({
-    title: "Durée moyenne d'un arrêt",
-    description: 'Utilisée tant que la durée apprise est insuffisante.',
-    build(body, close) {
-      const input = el('input', {
-        attrs: {
-          type: 'number', id: 'setting-service', min: '5', max: '120', step: '5',
-          value: String(Math.round(settings.serviceS / 60)),
-        },
-      });
-      const save = el('button', {
-        type: 'button',
-        className: 'btn btn--primary btn--block',
-        text: 'Enregistrer',
-        on: {
-          click: () => {
-            const minutes = Number(input.value);
-            if (!Number.isFinite(minutes) || minutes < 5 || minutes > 120) {
-              showToast('Choisissez une durée entre 5 et 120 minutes.');
-              return;
-            }
-            const next = saveSettings(environment(), { serviceS: Math.round(minutes * 60) });
-            setState({ settings: next, tour: null });
-            show({ icon: 'check', title: `${minutes} min par arrêt`, duration: 3000 });
-            close();
-          },
-        },
-      });
-      body.append(el('label', { className: 'field-label', attrs: { for: 'setting-service' }, text: 'Minutes' }), input, save);
-    },
-  });
-}
+
 
 /** Domicile : carnet puis recherche explicite, jamais de géocodage pendant la frappe. */
 function manageHome() {
@@ -506,22 +541,71 @@ export function renderSettings(root) {
     screen: SCREENS.ADD, addMode: 'home', addTab: 'single', returnScreen: SCREENS.SETTINGS,
     singleQuery: '', singleResults: [], singleStatus: 'idle', selectedResult: null, scan: null, error: null,
   });
+  // V1.1 : le dépôt s'édite avec la même recherche d'adresse que les points.
+  const openDepot = () => setState({
+    screen: SCREENS.ADD, addMode: 'depot', addTab: 'single', returnScreen: SCREENS.SETTINGS,
+    singleQuery: '', singleResults: [], singleStatus: 'idle', selectedResult: null, scan: null, error: null,
+  });
+
+  // V1.1 — Durée d'arrêt par type (remplace « Durée moyenne d'un arrêt »).
+  const changeDuration = (kind) => (value) => {
+    const clamped = Math.max(1, Math.min(90, Math.round(Number(value))));
+    if (!Number.isFinite(clamped) || clamped === settings[kind]) return;
+    const next = saveSettings(environment(), { [kind]: clamped });
+    setState({ settings: next, tour: null });
+  };
 
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
-    sectionTitle('Application de navigation'),
-    ...navSegment(),
+    // V1.1 — Section DÉPÔT, en tête des Réglages.
+    sectionTitle('Dépôt'),
+    el('div', { className: 'pl-group' }, [
+      v11Row({
+        glyph: 'building', tone: 'black', title: 'Dépôt',
+        detail: settings.depot ? settings.depot.label : 'Régler le dépôt',
+        onActivate: openDepot,
+      }),
+      v11Row({
+        glyph: 'arrowToBar', tone: 'red', title: 'Retour au dépôt', last: true, chevron: false,
+        right: switchControl(settings.returnToDepot !== false, (on) => {
+          const next = saveSettings(environment(), { returnToDepot: on });
+          setState({ settings: next, tour: null });
+        }, 'Retour au dépôt'),
+      }),
+    ]),
+    el('p', { className: 'pl-vrow-note', text: 'Désactivé : la tournée finit au dernier arrêt choisi par l’optimiseur.' }),
+    // V1.1 — Section DOMICILE.
     sectionTitle('Domicile'),
     el('div', { className: 'pl-group' }, [
       settings.home
-        ? settingRow({ glyph: 'house', tone: 'black', label: homeStreet || settings.home.label, value: homeCity, onActivate: openHome })
-        : settingRow({ glyph: 'house', tone: 'black', label: 'Ajouter mon domicile', onActivate: openHome }),
+        ? v11Row({
+          glyph: 'house', tone: 'black', title: homeStreet || settings.home.label,
+          detail: `${homeCity || 'Ville'} · affiché, jamais compté`, onActivate: openHome, last: true,
+        })
+        : v11Row({
+          glyph: 'house', tone: 'black', title: 'Ajouter mon domicile',
+          detail: 'Fin de tournée, jamais compté', onActivate: openHome, last: true,
+        }),
     ]),
+    // V1.1 — Section DURÉE D'ARRÊT PAR TYPE.
+    sectionTitle('Durée d’arrêt par type'),
+    el('div', { className: 'pl-group' }, [
+      v11Row({
+        glyph: 'basket', tone: 'blue', title: 'Magasin',
+        right: stepperControl(settings.durationMagasin, changeDuration('durationMagasin'), 'Magasin'),
+      }),
+      v11Row({
+        glyph: 'box', tone: 'dark', title: 'Boutique', last: true,
+        right: stepperControl(settings.durationBoutique, changeDuration('durationBoutique'), 'Boutique'),
+      }),
+    ]),
+    el('p', { className: 'pl-vrow-note', text: 'Affinées ensuite lieu par lieu avec vos tournées.' }),
+    sectionTitle('Application de navigation'),
+    ...navSegment(),
     sectionTitle('Tournée'),
     el('div', { className: 'pl-group' }, [
       settingRow({ glyph: 'clock2', tone: 'black', label: 'Heure de départ habituelle', value: settings.departTime, onActivate: editDepartTime }),
-      settingRow({ glyph: 'bag', tone: 'black', label: 'Durée moyenne d’un arrêt', value: `${Math.round(settings.serviceS / 60)} min`, onActivate: editServiceTime }),
     ]),
-    el('p', { className: 'pl-set-note', text: 'Utilisées pour prédire l’heure de fin. Ajustées automatiquement avec vos tournées.' }),
+    el('p', { className: 'pl-set-note', text: 'Utilisée pour prédire l’heure de fin. Ajustée automatiquement avec vos tournées.' }),
     sectionTitle('Données sur ce téléphone'),
     el('div', { className: 'pl-group' }, [
       placesRow,
@@ -542,13 +626,24 @@ export function renderSettings(root) {
     el('p', { className: 'pl-credit', text: 'Développé par Prime Vision Solutions · 2026' }),
   ]);
 
-  const header = sheetHeader({ title: 'Réglages', onClose: () => setState({ screen: SCREENS.HOME }) });
+  const header = sheetHeader({
+    title: 'Réglages', subtitle: V11_SUBTITLE,
+    onClose: () => setState({ screen: SCREENS.HOME }),
+  });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer les réglages');
+
+  // V1.1 : export de l'historique au pied des Réglages (branché au lot L6).
+  const footer = el('div', { className: 'sheet-footer pl-footer' }, [
+    secondaryButton('Exporter l’historique · CSV / Excel', {
+      iconName: 'downloadTray',
+      onClick: () => showToast('Disponible à la prochaine mise à jour.'),
+    }),
+  ]);
 
   const sheet = el('section', {
     className: 'sheet settings-sheet pl-sheet',
     attrs: { 'aria-label': 'Réglages' },
-  }, [header, content, el('div', { className: 'pl-safe' })]);
+  }, [header, content, footer, el('div', { className: 'pl-safe' })]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);

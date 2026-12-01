@@ -88,7 +88,7 @@ function settingsKey(environment) {
   return `${STORAGE_PREFIX}:settings:${environment === 'prod' ? 'prod' : 'dev'}`;
 }
 
-/** Valeurs par défaut ; `home` reste vide tant que l'utilisateur ne l'a pas renseigné. */
+/** Valeurs par défaut ; `home` et `depot` restent vides tant que l'utilisateur ne les a pas renseignés. */
 export function loadSettings(environment) {
   try {
     const parsed = JSON.parse(localStorage.getItem(settingsKey(environment)) ?? '{}');
@@ -102,24 +102,52 @@ export function loadSettings(environment) {
         lng: Number(parsed.home.lng ?? parsed.home.lon),
       }
       : null;
+    const depot = parsed?.depot && Number.isFinite(Number(parsed.depot.lat))
+      && Number.isFinite(Number(parsed.depot.lng ?? parsed.depot.lon))
+      ? {
+        label: String(parsed.depot.label ?? 'Dépôt').slice(0, 200),
+        lat: Number(parsed.depot.lat),
+        lng: Number(parsed.depot.lng ?? parsed.depot.lon),
+      }
+      : null;
+    const minutes = (value, fallback) => {
+      const rounded = Math.round(Number(value));
+      return Number.isFinite(rounded) ? Math.max(1, Math.min(90, rounded)) : fallback;
+    };
     return {
       departTime: time,
       serviceS: Number.isFinite(serviceS) ? Math.max(300, Math.min(7200, serviceS)) : 1200,
       home,
+      // V1.1 : dépôt déplacé des Réglages, retour au dépôt (activé par défaut), durées par type.
+      depot,
+      returnToDepot: parsed?.returnToDepot !== false,
+      durationMagasin: minutes(parsed?.durationMagasin, 20),
+      durationBoutique: minutes(parsed?.durationBoutique, 5),
     };
   } catch {
-    return { departTime: '05:00', serviceS: 1200, home: null };
+    return {
+      departTime: '05:00', serviceS: 1200, home: null,
+      depot: null, returnToDepot: true, durationMagasin: 20, durationBoutique: 5,
+    };
   }
 }
 
 export function saveSettings(environment, settings) {
   const current = loadSettings(environment);
   const next = { ...current, ...(settings ?? {}) };
+  const minutes = (value, fallback) => {
+    const rounded = Math.round(Number(value));
+    return Number.isFinite(rounded) ? Math.max(1, Math.min(90, rounded)) : fallback;
+  };
   try {
     localStorage.setItem(settingsKey(environment), JSON.stringify({
       departTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(next.departTime)) ? next.departTime : '05:00',
       serviceS: Math.max(300, Math.min(7200, Number(next.serviceS) || 1200)),
       home: next.home ?? null,
+      depot: next.depot ?? null,
+      returnToDepot: next.returnToDepot !== false,
+      durationMagasin: minutes(next.durationMagasin, 20),
+      durationBoutique: minutes(next.durationBoutique, 5),
     }));
   } catch {
     // Voir write().
@@ -229,7 +257,8 @@ export function distanceMeters(a, b) {
   return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function makeId() {
+/** Identifiant unique (UUID quand disponible), partagé par les lieux et les tournées types. */
+export function makeId() {
   return globalThis.crypto?.randomUUID?.()
     ?? `p-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
