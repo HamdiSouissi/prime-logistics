@@ -153,13 +153,18 @@ function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
 }
 
 /** Marqueur d'adresse : état visuel issu du DESIGN §4, sans dépendance au thème orange. */
-function stopIcon(number, active, delay = 0, state = 'pending', moved = false) {
+function stopIcon(number, active, delay = 0, state = 'pending', moved = false, color = null) {
   const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}${moved ? ' marker-stop--moved' : ''}`;
   const node = el('div', { className });
   if (state === 'done') node.append(icon('check', 13));
   else if (state === 'failed') node.append(icon('close', 13));
   else if (state === 'skipped') node.append(el('span', { className: 'marker-stop__skip' }));
   else node.textContent = String(number);
+  // V1.1 : tournées types — marqueurs numérotés à la couleur de l'enseigne.
+  if (color) {
+    node.style.background = color;
+    node.classList.add('marker-stop--enseigne');
+  }
   node.style.animationDelay = `${delay}ms`;
   return L.divIcon({
     html: node.outerHTML,
@@ -343,7 +348,9 @@ export function renderMap(state) {
 
   const historyTour = state.screen === 'history' ? state.historyDetail : null;
   const archiveTour = historyTour ?? state.summaryTour;
-  const depot = archiveTour?.depot ?? state.depot;
+  // V1.1 : aperçu des tournées types (dépôt + points aux couleurs des enseignes).
+  const preview = state.screen === 'tourtypes' || state.screen === 'tourtype' ? state.mapPreview : null;
+  const depot = preview?.depot ?? archiveTour?.depot ?? state.depot;
   const depotLng = depot?.lng ?? depot?.lon;
   if (depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng)) {
     const depotPoint = [depot.lat, depotLng];
@@ -388,14 +395,16 @@ export function renderMap(state) {
   const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen)
     && !summaryHomeOnly
     && Boolean(activePlan?.order?.length || activePlan?.legs?.length || activePlan?.geometry);
-  const orderedStops = showPlan
-    ? activePlan.order
-      .map((id) => planStops.find((stop) => stop.id === id)
-        ?? state.stops.find((stop) => stop.id === id)
-        ?? archiveTour?.stops.find((stop) => stop.id === id))
-      .filter(Boolean)
-      .map((stop) => (Number.isFinite(stop.lng) ? stop : { ...stop, lng: stop.lon }))
-    : (state.screen === 'summary' ? [] : state.stops);
+  const orderedStops = preview
+    ? preview.stops
+    : showPlan
+      ? activePlan.order
+        .map((id) => planStops.find((stop) => stop.id === id)
+          ?? state.stops.find((stop) => stop.id === id)
+          ?? archiveTour?.stops.find((stop) => stop.id === id))
+        .filter(Boolean)
+        .map((stop) => (Number.isFinite(stop.lng) ? stop : { ...stop, lng: stop.lon }))
+      : (state.screen === 'summary' ? [] : state.stops);
   const tourForSegments = state.screen === 'live'
     ? state.liveTour
     : state.screen === 'summary' || state.screen === 'history' ? archiveTour : null;
@@ -411,7 +420,14 @@ export function renderMap(state) {
     const moved = (Boolean(editing) && state.tourEdit.initial?.[index] !== stop.id)
       || (Boolean(liveEditing) && state.liveEdit.fullInitial?.[index] !== stop.id);
     const marker = L.marker([stop.lat, stop.lng], {
-      icon: stopIcon(index + 1, active, editing || liveEditing ? 0 : index * 40, visual, moved),
+      icon: stopIcon(
+        preview ? (stop.order ?? index + 1) : index + 1,
+        active,
+        editing || liveEditing ? 0 : index * 40,
+        preview && stop.skipped ? 'skipped' : visual,
+        moved,
+        preview ? (stop.color ?? null) : null
+      ),
       zIndexOffset: moved ? 200 : 0,
       keyboard: false,
     }).addTo(markersLayer);

@@ -19,6 +19,8 @@ import { renderSummary } from './screens/summary.js';
 import { renderHistory } from './screens/history.js';
 import { renderSettings } from './screens/settings.js';
 import { renderFailure, cancelFailure } from './screens/failure.js';
+import { renderTourTypes } from './screens/tourtypes.js';
+import { renderTourTypeDetail } from './screens/tourtype.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
@@ -41,6 +43,8 @@ const roots = {
   history: document.getElementById('history-screen'),
   settings: document.getElementById('settings-screen'),
   failure: document.getElementById('failure-screen'),
+  tourtypes: document.getElementById('tourtypes-screen'),
+  tourtype: document.getElementById('tourtype-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -282,6 +286,15 @@ function renderHeader(state) {
     }
   } else if (screen === SCREENS.SETTINGS) {
     roots.header.append(brandPill());
+  } else if (screen === SCREENS.TOURTYPES) {
+    // Capsule « ‹ Ma tournée » : retour à l'accueil (maquette T1).
+    roots.header.append(glassButtonLabel('Ma tournée', 'chevronLeft', () => {
+      setState({ screen: SCREENS.HOME, fitToken: state.fitToken + 1 });
+    }));
+  } else if (screen === SCREENS.TOURTYPE) {
+    roots.header.append(glassButtonLabel('Tournées types', 'chevronLeft', () => {
+      setState({ screen: SCREENS.TOURTYPES, fitToken: state.fitToken + 1 });
+    }));
   }
   // Écrans Ajouter et Fin de tournée : rien sur la carte (le panneau a son bouton fermer).
 
@@ -355,6 +368,8 @@ function render() {
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
   roots.settings.hidden = state.screen !== SCREENS.SETTINGS;
   roots.failure.hidden = state.screen !== SCREENS.FAILURE;
+  roots.tourtypes.hidden = state.screen !== SCREENS.TOURTYPES;
+  roots.tourtype.hidden = state.screen !== SCREENS.TOURTYPE;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -383,6 +398,8 @@ function render() {
   if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
   if (state.screen === SCREENS.SETTINGS) safeRender(() => renderSettings(roots.settings, state));
   if (state.screen === SCREENS.FAILURE) safeRender(() => renderFailure(roots.failure, state));
+  if (state.screen === SCREENS.TOURTYPES) safeRender(() => renderTourTypes(roots.tourtypes, state));
+  if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
 
   safeRender(() => renderMap(state));
 }

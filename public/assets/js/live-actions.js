@@ -79,6 +79,10 @@ export async function startLiveTour() {
     depot: state.depot,
     plan: state.tour,
     stops,
+  }, {
+    // V1.1 : la tournée type du jour accompagne l'historique.
+    tourTypeId: state.loadedTourType?.id ?? null,
+    tourTypeName: state.loadedTourType?.name ?? null,
   }), position);
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la

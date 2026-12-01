@@ -101,29 +101,24 @@ try {
 
     const homeVisible = await page.locator('#home-screen').isVisible();
     check(`${label} accueil affiché sans dépôt`, homeVisible);
-    const button = page.getByRole('button', { name: 'Définir mon dépôt', exact: true });
-    const buttonCount = await button.count();
-    check(`${label} bouton « Définir mon dépôt » présent`, buttonCount === 1, `count=${buttonCount}`);
+    // V1.1 : le dépôt quitte le pied d'accueil ; la ligne « Régler le dépôt » ouvre les Réglages.
+    const depotRow = page.getByRole('button', { name: 'Régler le dépôt', exact: true });
+    const depotRowCount = await depotRow.count();
+    check(`${label} ligne « Régler le dépôt » présente`, depotRowCount === 1, `count=${depotRowCount}`);
 
     const homeState = await page.evaluate(() => {
       const plan = document.querySelector('#home-screen .btn--plan');
-      const depot = Array.from(document.querySelectorAll('#home-screen button'))
-        .find((node) => (node.textContent ?? '').trim() === 'Définir mon dépôt');
       return {
         planDisabled: plan?.disabled === true,
         planText: (plan?.textContent ?? '').trim(),
-        depotInFooter: Boolean(depot?.closest('.sheet-footer')),
-        depotPrimary: Boolean(depot?.classList.contains('btn--primary')),
       };
     });
     check(`${label} planification grisée sans dépôt`,
       homeState.planDisabled && homeState.planText.includes('Planifier ma tournée'), JSON.stringify(homeState));
-    check(`${label} dépôt mis en avant dans le pied`,
-      homeState.depotInFooter && homeState.depotPrimary, JSON.stringify(homeState));
 
     const point = await page.evaluate(() => {
       const target = Array.from(document.querySelectorAll('#home-screen button'))
-        .find((node) => (node.textContent ?? '').trim() === 'Définir mon dépôt');
+        .find((node) => (node.getAttribute('aria-label') ?? '').trim() === 'Régler le dépôt');
       if (!target) return null;
       const rect = target.getBoundingClientRect();
       const x = Math.round(rect.left + rect.width / 2);
@@ -138,31 +133,48 @@ try {
         rect: { top: Math.round(rect.top), bottom: Math.round(rect.bottom), height: Math.round(rect.height) },
       };
     });
-    check(`${label} centre du bouton libre (elementFromPoint)`, Boolean(point?.hitIsButton), JSON.stringify(point));
+    check(`${label} centre de la ligne libre (elementFromPoint)`, Boolean(point?.hitIsButton), JSON.stringify(point));
 
     // Vrai appui tactile : aucune synthèse de click, aucun dispatch JS.
     let opened = false;
     if (point) {
       await page.touchscreen.tap(point.x, point.y);
       opened = await waitVisible(page, () => {
+        const screen = document.querySelector('#settings-screen');
+        return Boolean(screen && !screen.hidden && screen.querySelector('.settings-sheet'));
+      });
+    }
+    check(`${label} tap ouvre les Réglages`, opened);
+
+    const settled = await waitVisible(page, () => {
+      const sheet = document.querySelector('#settings-screen .settings-sheet');
+      const row = sheet?.querySelector('.pl-vrow__title');
+      // Le panneau garde une transform de position : on attend seulement son affichage complet.
+      return Boolean(sheet && row && sheet.getBoundingClientRect().height > 300);
+    });
+    check(`${label} panneau Réglages stabilisé`, settled);
+    await page.screenshot({ path: join(OUTPUT, `depot-apres-tap-${label}.png`) });
+
+    const depotSetting = await page.evaluate(() => {
+      const target = Array.from(document.querySelectorAll('#settings-screen .pl-vrow'))
+        .find((node) => (node.querySelector('.pl-vrow__title')?.textContent ?? '').trim() === 'Dépôt');
+      if (!target) return null;
+      const rect = target.getBoundingClientRect();
+      return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    });
+    let addOpened = false;
+    if (depotSetting) {
+      await page.touchscreen.tap(depotSetting.x, depotSetting.y);
+      addOpened = await waitVisible(page, () => {
         const screen = document.querySelector('#add-screen');
         return Boolean(screen && !screen.hidden && screen.querySelector('.add-sheet'));
       });
     }
-    check(`${label} tap ouvre l'écran de saisie du dépôt`, opened);
-
-    // Mesure après la fin de l'animation, sans délai fixe ni repli sur l'état JS.
-    const settled = await waitVisible(page, () => {
-      const sheet = document.querySelector('#add-screen .add-sheet');
-      const input = sheet?.querySelector('#address-input');
-      return Boolean(sheet && input && getComputedStyle(sheet).transform === 'none'
-        && document.activeElement === input);
-    });
-    check(`${label} feuille stabilisée avant mesure`, settled);
+    check(`${label} ligne Dépôt ouvre l'écran de saisie`, addOpened);
     const view = await page.evaluate(() => {
       const screen = document.querySelector('#add-screen');
       const sheet = screen?.querySelector('.add-sheet');
-      const input = screen?.querySelector('#address-input');
+      const input = sheet?.querySelector('#address-input');
       const sheetRect = sheet?.getBoundingClientRect();
       const inputRect = input?.getBoundingClientRect();
       const width = window.innerWidth;
@@ -178,7 +190,6 @@ try {
           bottom: Math.round(sheetRect.bottom),
           height: Math.round(sheetRect.height),
         } : null,
-        input: inputRect ? { top: Math.round(inputRect.top), bottom: Math.round(inputRect.bottom) } : null,
         viewport: { width, height },
         focused: Boolean(input && document.activeElement === input),
         active: (() => {
@@ -196,19 +207,23 @@ try {
       Boolean(view.sheet) && Math.abs(view.sheet.height - Math.round(view.viewport.height * 0.7)) <= 2,
       JSON.stringify({ sheet: view.sheet, viewport: view.viewport }));
     check(`${label} champ « Adresse de livraison » focusé`, view.focused, `actif=${view.active}`);
-    await page.screenshot({ path: join(OUTPUT, `depot-apres-tap-${label}.png`) });
 
-    const cancel = page.getByRole('button', { name: 'Annuler', exact: true });
-    const cancelCount = await cancel.count();
-    check(`${label} bouton « Annuler » présent`, cancelCount === 1,
-      `count=${cancelCount}, boutons=${JSON.stringify(view.buttons)}`);
-    if (cancelCount === 1) await cancel.tap();
+    // Fermeture de la feuille de dépôt puis retour à l'accueil.
+    const closeAdd = page.getByRole('button', { name: 'Fermer', exact: true }).first();
+    if (await closeAdd.count() === 1) await closeAdd.tap();
+    const backSettings = await waitVisible(page, () => {
+      const settings = document.querySelector('#settings-screen');
+      return Boolean(settings && !settings.hidden);
+    });
+    check(`${label} fermeture ramène aux Réglages`, backSettings);
+    const closeSettings = page.locator('#settings-screen .pl-close').first();
+    await closeSettings.tap();
     const backHome = await waitVisible(page, () => {
       const home = document.querySelector('#home-screen');
-      const add = document.querySelector('#add-screen');
-      return Boolean(home && !home.hidden && add && add.hidden);
+      const settings = document.querySelector('#settings-screen');
+      return Boolean(home && !home.hidden && settings && settings.hidden);
     });
-    check(`${label} « Annuler » ramène à l'accueil`, backHome);
+    check(`${label} retour à l'accueil après fermeture`, backHome);
     await page.screenshot({ path: join(OUTPUT, `depot-apres-annuler-${label}.png`) });
 
     await context.close();

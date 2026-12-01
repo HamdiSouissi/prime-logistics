@@ -216,6 +216,31 @@ async function confirmSingle(state) {
     return;
   }
 
+  // V1.1 : « Ajouter un point » depuis un détail de tournée type → le lieu rejoint la tournée type.
+  if (state.returnScreen === SCREENS.TOURTYPE && state.tourTypeDetail) {
+    const saved = await rememberPlace({
+      label: point.label,
+      secondary: point.secondary ?? '',
+      lat: point.lat,
+      lng: point.lng,
+      source: 'pin',
+    });
+    const { addPlaceToTourType } = await import('../tourtype-actions.js');
+    await addPlaceToTourType(state.tourTypeDetail, saved.place);
+    setState({
+      screen: SCREENS.TOURTYPE,
+      returnScreen: null,
+      singleQuery: '',
+      singleResults: [],
+      singleStatus: 'idle',
+      selectedResult: null,
+      scan: null,
+      error: null,
+    });
+    showToast('Adresse ajoutée');
+    return;
+  }
+
   setState({
     stops: [...state.stops, { id: makeId(), ...point }],
     tour: null,

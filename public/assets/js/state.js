@@ -1,6 +1,8 @@
 // État applicatif en mémoire. Aucune donnée factice n'est chargée ici : le module de démo reste optionnel.
 export const SCREENS = {
   HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live', SUMMARY: 'summary', HISTORY: 'history', SETTINGS: 'settings', FAILURE: 'failure',
+  // V1.1 : gestion des tournées types.
+  TOURTYPES: 'tourtypes', TOURTYPE: 'tourtype',
 };
 
 let demoTour = null;
@@ -58,6 +60,12 @@ function initialState() {
     pinnedPoint: null,
     failureDraft: null,
     learning: { tours: 0 },
+    // V1.1 — Tournées types : tournée affichée en détail, et trace de la dernière chargée
+    // (bord noir sur l'accueil, « tourTypeId »/« tourTypeName » gardés dans l'historique).
+    tourTypeDetail: null,
+    tourTypeLoading: false,
+    loadedTourType: null,
+    mapPreview: null,
     loading: null,
     error: null,
     offline: false,
@@ -98,6 +106,8 @@ export function setState(patch) {
   }
 
   if ('liveTour' in nextPatch && !nextPatch.liveTour && !('liveEdit' in nextPatch)) nextPatch.liveEdit = null;
+  // V1.1 : une modification du dépôt ou des arrêts ne ferme pas la trace de tournée type
+  // (le bord noir sur l'accueil suit la dernière tournée chargée, pas la liste du jour).
   // Une tournée effacée ou recalculée ferme le mode réorganisation.
   if ('tour' in nextPatch && nextPatch.tour !== state.tour && !('tourEdit' in nextPatch)) nextPatch.tourEdit = null;
 

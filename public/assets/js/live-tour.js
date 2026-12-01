@@ -108,6 +108,9 @@ export function createTour({ depot, plan, stops }, options = {}) {
     id: options.id ?? makeId(),
     createdAt: iso(now),
     status: 'planned',
+    // V1.1 : la tournée de l'historique garde la tournée type du jour (nullable).
+    tourTypeId: typeof options.tourTypeId === 'string' ? options.tourTypeId : null,
+    tourTypeName: typeof options.tourTypeName === 'string' ? options.tourTypeName : null,
     depot: depot && Number.isFinite(Number(depot.lat)) && Number.isFinite(Number(depot.lng ?? depot.lon))
       ? { label: String(depot.label ?? 'Dépôt'), lat: Number(depot.lat), lon: Number(depot.lng ?? depot.lon) }
       : null,
@@ -245,6 +248,8 @@ export function restoreTour(raw) {
     depot: raw.depot && typeof raw.depot === 'object' ? raw.depot : null,
     plan: planSnapshot(raw.plan),
     prediction: predictionSnapshot({ prediction: raw.prediction ?? raw.plan?.prediction }),
+    tourTypeId: typeof raw.tourTypeId === 'string' ? raw.tourTypeId : null,
+    tourTypeName: typeof raw.tourTypeName === 'string' ? raw.tourTypeName : null,
     startedAt: isIso(raw.startedAt) ? raw.startedAt : null,
     startPos: toPos(raw.startPos),
     endedAt: isIso(raw.endedAt) ? raw.endedAt : null,

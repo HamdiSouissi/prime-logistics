@@ -1,14 +1,16 @@
 import { clear, el, icon } from '../ui/dom.js';
+import { enseigneColor } from '../v11.js';
+import { openTourTypes, confirmReplaceIfNeeded, loadTourType } from '../tourtype-actions.js';
 import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
 import {
-  animateRemoval, markCascade, playIconFeedback, prefersReducedMotion, wait,
+  animateRemoval, playIconFeedback, prefersReducedMotion, wait,
 } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
 import { apiRequest } from '../api.js';
 import { toTourModel } from '../tour-model.js';
-import { dayLabel, houseTile, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
+import { dayLabel, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { clearLocalState } from '../storage.js';
 import { formatDistance } from '../ui/format.js';
@@ -232,26 +234,98 @@ function stopRow(stop, index, state) {
   return wrap;
 }
 
-function depotRow(state) {
-  const depot = state.depot;
-  return el('button', {
-    type: 'button',
-    className: 'pl-row',
-    attrs: { 'aria-label': depot ? `Dépôt : ${depot.label}. Modifier le dépôt` : 'Définir mon dépôt' },
-    on: { click: () => openAdd('depot') },
-  }, [
-    houseTile(),
-    el('span', { className: `pl-row__body${state.stops.length === 0 ? ' pl-row__body--last' : ''}` }, [
-      el('span', { className: 'pl-row__text' }, [
-        el('span', { className: 'pl-row__title', text: 'Dépôt · départ et retour' }),
-        el('span', { className: 'pl-row__sub', text: depot ? depot.label : 'Touchez pour définir le dépôt' }),
-      ]),
-      depot ? null : el('span', { className: 'pl-row__chevron' }, [icon('chevron', 16, { stroke: 2.2 })]),
-    ]),
+
+/**
+ * Section « TOURNÉES TYPES » de l'accueil : rangée de cartes 132 × 76 qui défile
+ * horizontalement, la dernière chargée cerclée de noir, carte « + Créer » (maquette D1 V1.1).
+ */
+async function tourTypesSection(state, tourTypes) {
+  const titleRow = el('div', { className: 'pl-tt-head' }, [
+    el('span', { className: 'pl-section__title pl-tt-head__legend', text: 'Tournées types' }),
+    el('button', {
+      type: 'button',
+      className: 'pl-tt-head__manage',
+      text: 'Gérer ›',
+      attrs: { 'aria-label': 'Gérer les tournées types' },
+      on: { click: () => openTourTypes() },
+    }),
   ]);
+
+  const row = el('div', {
+    className: 'pl-tt-row',
+    attrs: { role: 'list', 'aria-label': 'Tournées types' },
+  });
+  const { resolveTourTypePlaces } = await import('../v11.js');
+  for (const tourType of tourTypes) {
+    const places = (await resolveTourTypePlaces(tourType)).filter(Boolean);
+    const colors = [];
+    for (const place of places) {
+      const color = place.type === 'boutique' ? '#3A3A3C' : enseigneColor(place);
+      if (!colors.includes(color)) colors.push(color);
+    }
+    const loaded = state.loadedTourType?.id === tourType.id;
+    const card = el('button', {
+      type: 'button',
+      className: `pl-tt-chip${loaded ? ' is-loaded' : ''}`,
+      attrs: {
+        role: 'listitem',
+        'aria-label': `Charger ${tourType.name}, ${places.length} points`,
+      },
+      on: {
+        click: async () => {
+          const ok = await confirmReplaceIfNeeded();
+          if (ok) await loadTourType(tourType);
+        },
+      },
+    }, [
+      el('span', { className: 'pl-tt-chip__name', text: tourType.name }),
+      el('span', { className: 'pl-tt-chip__count', text: `${places.length} points` }),
+      el('span', { className: 'pl-tt-chip__dots', attrs: { 'aria-hidden': 'true' } },
+        colors.slice(0, 4).map((color) => el('span', { className: 'pl-tt-chip__dot', style: { background: color } }))),
+    ]);
+    row.append(card);
+  }
+  const createCard = el('button', {
+    type: 'button',
+    className: 'pl-tt-chip pl-tt-chip--create',
+    attrs: { 'aria-label': 'Créer une tournée type' },
+    on: {
+      click: () => {
+        import('./tourtypes.js').then(({ openCreateTourTypeSheet }) => openCreateTourTypeSheet(tourTypes.length));
+      },
+    },
+  }, [el('span', { text: '+ Créer' })]);
+  row.append(createCard);
+
+  return [
+    titleRow,
+    row,
+    el('p', { className: 'pl-tt-hint', text: 'Touchez une tournée pour la charger et la calculer.' }),
+  ];
 }
 
-/** Construit l'écran d'accueil à partir de l'état courant (maquette D1). */
+/** Ligne « Régler le dépôt » sous les chiffres, tant que le dépôt manque. */
+function depotMissingRow() {
+  return [
+    el('div', { className: 'pl-group pl-group--depot' }, [
+      el('button', {
+        type: 'button',
+        className: 'pl-vrow',
+        attrs: { 'aria-label': 'Régler le dépôt' },
+        on: { click: () => setState({ screen: SCREENS.SETTINGS }) },
+      }, [
+        el('span', { className: 'pl-set__tile pl-vrow__tile pl-set__tile--black' }, [icon('building', 16, { stroke: 2.2 })]),
+        el('span', { className: 'pl-vrow__copy' }, [
+          el('span', { className: 'pl-vrow__title', text: 'Régler le dépôt' }),
+          el('span', { className: 'pl-vrow__sub', text: 'Point de départ de toutes vos tournées' }),
+        ]),
+        el('span', { className: 'pl-vrow__chevron' }, [icon('chevron', 22, { stroke: 2.2 })]),
+      ]),
+    ]),
+  ];
+}
+
+/** Construit l'écran d'accueil à partir de l'état courant (maquette D1, V1.1). */
 export function renderHome(root, state) {
   currentState = state;
   if (!state.departAt) {
@@ -273,7 +347,7 @@ export function renderHome(root, state) {
 
   const header = sheetHeader({
     title: 'Ma tournée',
-    subtitle: `${dayLabel()} · ${state.stops.length} arrêt${plural(state.stops.length)}`,
+    subtitle: `${dayLabel()} · ${state.stops.length === 0 ? 'aucun arrêt' : `${state.stops.length} arrêt${plural(state.stops.length)}`}`,
     reducedSubtitle: reducedText,
     chevron: true,
   });
@@ -290,9 +364,8 @@ export function renderHome(root, state) {
     },
   }, [icon('search2', 18, { stroke: 2.2 }), el('span', { text: 'Rechercher une adresse' })]);
 
-  const rows = [depotRow(state), ...state.stops.map((stop, index) => stopRow(stop, index, state))];
-  const list = listGroup(rows);
-  markCascade(list);
+  // V1.1 : le dépôt quitte la liste ; « Tout effacer » reste en bas quand la liste est pleine.
+  const rows = [...state.stops.map((stop, index) => stopRow(stop, index, state))];
 
   const notices = [];
   if (state.error) {
@@ -313,7 +386,70 @@ export function renderHome(root, state) {
     ]));
   }
 
-  const content = el('div', { className: 'sheet-scroll pl-scroll' }, [...notices, list]);
+  const content = el('div', { className: 'sheet-scroll pl-scroll' });
+  const fixed = el('div', { className: 'pl-fixed' }, [homeStats(state)]);
+  if (!state.depot) {
+    depotMissingRow().forEach((node) => fixed.append(node));
+  }
+
+  void (async () => {
+    const { getTourTypes } = await import('../v11.js');
+    const tourTypes = await getTourTypes();
+    if (tourTypes.length > 0) {
+      const section = await tourTypesSection(state, tourTypes);
+      section.forEach((node) => fixed.append(node));
+    } else {
+      // Première utilisation : grande carte d'appel, sans « Gérer › ».
+      fixed.append(el('div', { className: 'pl-section pl-tt-first-section' }, [
+        el('span', { className: 'pl-section__title', text: 'Tournées types' }),
+      ]));
+      fixed.append(el('div', { className: 'pl-group pl-tt-first' }, [
+        el('button', {
+          type: 'button',
+          className: 'pl-tt-first__open',
+          attrs: { 'aria-label': 'Créez votre première tournée type' },
+          on: { click: () => openTourTypes() },
+        }, [
+          el('span', { className: 'pl-tt-first__plus', attrs: { 'aria-hidden': 'true' } }, [icon('plus', 18, { stroke: 2.4 })]),
+          el('span', { className: 'pl-tt-first__copy' }, [
+            el('span', { className: 'pl-tt-first__title', text: 'Créez votre première tournée type' }),
+            el('span', { className: 'pl-tt-first__sub', text: 'ou importez un fichier Excel / CSV' }),
+          ]),
+          el('span', { className: 'pl-vrow__chevron' }, [icon('chevron', 22, { stroke: 2.2 })]),
+        ]),
+      ]));
+    }
+    fixed.append(search);
+
+    // Contenu : liste du jour et « Tout effacer ».
+    clear(content);
+    notices.forEach((node) => content.append(node));
+    if (rows.length > 0) {
+      const listNode = listGroup(rows);
+      content.append(listNode);
+      content.append(el('button', {
+        type: 'button',
+        className: 'pl-clear-all',
+        text: 'Tout effacer',
+        attrs: { 'aria-label': 'Tout effacer les adresses du jour' },
+        on: {
+          click: async () => {
+            const { confirmDialog } = await import('../ui/dialog.js');
+            const ok = await confirmDialog({
+              title: 'Effacer toutes les adresses ?',
+              message: 'La liste du jour sera vide ; les tournées types ne sont pas touchées.',
+              confirmLabel: 'Tout effacer',
+              danger: true,
+            });
+            if (!ok) return;
+            setState({ stops: [], tour: null, highlightedStopId: null });
+          },
+        },
+      }));
+    } else {
+      content.append(el('p', { className: 'pl-tt-hint', text: 'ou ajoutez un point pour une tournée ponctuelle' }));
+    }
+  })();
 
   const planButton = primaryButton(state.loading === 'optimize' ? 'Calcul en cours…' : 'Planifier ma tournée', {
     iconName: 'routeLine',
@@ -323,16 +459,8 @@ export function renderHome(root, state) {
   });
 
   const footer = [];
-  if (!state.depot) {
-    footer.push(primaryButton('Définir mon dépôt', {
-      iconName: 'house',
-      className: 'btn--depot-cta',
-      onClick: () => openAdd('depot'),
-    }));
-  }
   if (state.liveTour?.status === 'in_progress') {
     // Tournée en cours : on la reprend d'ici (remplace l'ancienne icône en haut de l'écran).
-    footer.length = 0;
     const resume = primaryButton('Reprendre la tournée', {
       iconName: 'play',
       onClick: () => setState({ screen: SCREENS.LIVE, highlightedStopId: null }),
@@ -354,7 +482,7 @@ export function renderHome(root, state) {
     attrs: { 'aria-label': 'Détails de la tournée' },
   }, [
     header,
-    el('div', { className: 'pl-fixed' }, [homeStats(state), search]),
+    fixed,
     content,
     el('div', { className: 'sheet-footer pl-footer' }, footer),
   ]);

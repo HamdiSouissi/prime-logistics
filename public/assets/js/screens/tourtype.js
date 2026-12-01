@@ -1,0 +1,361 @@
+// V1.1 — Détail d'une tournée type : glisser pour sauter/retirer, charger, renommer (maquette T2).
+import { clear, el, icon } from '../ui/dom.js';
+import { initSheet } from '../ui/sheet.js';
+import { showToast } from '../ui/toast.js';
+import { confirmDialog } from '../ui/dialog.js';
+import { show } from '../ui/island.js';
+import { SCREENS, getState, setState } from '../state.js';
+import {
+  primaryButton, secondaryButton, sheetHeader, splitLabel,
+} from '../ui/clarte.js';
+import {
+  enseigneColor, learnedDurationMin, resolveTourTypePlaces, stopDurationMin,
+} from '../v11.js';
+import { loadSettings } from '../storage.js';
+import {
+  loadTourType, removeFromTourType, renameTourType, removeTourType,
+  restoreTourTypePlaceToday, skipTourTypePlaceToday, undoRemoveFromTourType,
+} from '../tourtype-actions.js';
+
+const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
+
+/** Étiquette du créneau d'un lieu : « Avant 7h », « 07:00–10:00 ». */
+function windowLabel(win) {
+  if (!win || (!win.start && !win.end)) return null;
+  if (win.start && win.end) return `${win.start}–${win.end}`;
+  return win.start ? `Après ${win.start}` : `Avant ${win.end}`;
+}
+
+/** Confirme puis retire le lieu ; le toast propose d'annuler. */
+async function removeWithUndo(tourType, place) {
+  const ok = await confirmDialog({
+    title: `Retirer ${place.label} de ${tourType.name} ?`,
+    message: 'Le lieu reste dans le carnet ; vous pourrez le rajouter.',
+    confirmLabel: 'Retirer',
+    danger: true,
+  });
+  if (!ok) return;
+  const record = await removeFromTourType(tourType, place.id);
+  if (record) {
+    showToast(`${place.label} retiré`, {
+      actionLabel: 'Annuler',
+      onAction: async () => {
+        await undoRemoveFromTourType(record, place.id);
+      },
+    });
+  }
+}
+
+/** Feuille du titre : renommer, supprimer. */
+function openTitleSheet(tourType) {
+  import('../ui/action-sheet.js').then(({ openActionSheet }) => {
+    openActionSheet({
+      title: tourType.name,
+      build(body, close) {
+        const rename = el('button', {
+          type: 'button',
+          className: 'btn btn--secondary btn--block',
+          text: 'Renommer',
+          on: {
+            click: async () => {
+              close();
+              renameSheet(tourType);
+            },
+          },
+        });
+        const remove = el('button', {
+          type: 'button',
+          className: 'btn btn--quiet btn--danger-text btn--block',
+          text: 'Supprimer la tournée type',
+          on: {
+            click: async () => {
+              const ok = await confirmDialog({
+                title: `Supprimer ${tourType.name} ?`,
+                message: 'Les lieux du carnet ne sont pas touchés ; l’historique garde le nom.',
+                confirmLabel: 'Supprimer',
+                danger: true,
+              });
+              if (!ok) return;
+              close();
+              await removeTourType(tourType);
+              show({ icon: 'check', title: 'Tournée type supprimée', duration: 3000 });
+            },
+          },
+        });
+        body.append(rename, remove);
+      },
+    });
+  });
+}
+
+/** Renommage en feuille. */
+function renameSheet(tourType) {
+  import('../ui/action-sheet.js').then(({ openActionSheet }) => {
+    openActionSheet({
+      title: 'Renommer la tournée',
+      build(body, close) {
+        const input = el('input', {
+          className: 'input',
+          attrs: { type: 'text', id: 'tourtype-rename', value: tourType.name, maxlength: '60' },
+        });
+        const save = el('button', {
+          type: 'button',
+          className: 'btn btn--primary btn--block',
+          text: 'Enregistrer',
+          on: {
+            click: async () => {
+              const value = input.value.trim();
+              if (!value) {
+                showToast('Donnez un nom à la tournée.');
+                return;
+              }
+              close();
+              await renameTourType(tourType, value);
+              setState({ tourTypeDetail: { ...(getState().tourTypeDetail ?? {}), name: value } });
+            },
+          },
+        });
+        body.append(input, save);
+      },
+    });
+  });
+}
+
+/** Deux choix d'une ligne : sauter aujourd'hui, retirer de la tournée. */
+function chooseAction(tourType, place) {
+  import('../ui/action-sheet.js').then(({ openActionSheet }) => {
+    openActionSheet({
+      title: place.label,
+      build(body, close) {
+        const skip = el('button', {
+          type: 'button',
+          className: 'btn btn--secondary btn--block',
+          text: 'Pas aujourd’hui',
+          on: {
+            click: async () => {
+              close();
+              await skipTourTypePlaceToday(tourType, place.id);
+            },
+          },
+        });
+        const remove = el('button', {
+          type: 'button',
+          className: 'btn btn--quiet btn--danger-text btn--block',
+          text: 'Retirer de la tournée',
+          on: {
+            click: async () => {
+              await removeWithUndo(tourType, place);
+              close();
+            },
+          },
+        });
+        body.append(skip, remove);
+      },
+    });
+  });
+}
+
+/** Ligne de point, avec glissement vers la gauche (geste iOS). */
+function pointRow(tourType, place, index, total, settings) {
+  const skipped = (tourType.skippedToday ?? []).includes(place.id);
+  const number = (tourType.placeIds ?? []).indexOf(place.id) + 1;
+  const [street, city] = splitLabel(place.label);
+  const duration = stopDurationMin(place, settings);
+  const learned = learnedDurationMin(place);
+  const kindLabel = place.type === 'boutique' ? `Boutique · ${duration} min` : `Magasin · ${duration} min`;
+  const label = windowLabel(place.window);
+
+  const copy = el('span', { className: 'pl-tp__copy' }, [
+    el('span', { className: 'pl-tp__name', text: street || place.label }),
+    city || place.secondary ? el('span', { className: 'pl-tp__address', text: [place.secondary, city].filter(Boolean).join(', ') }) : null,
+    el('span', {
+      className: 'pl-tp__meta',
+      text: [kindLabel, learned !== null ? `appris : ${learned} min` : null].filter(Boolean).join(' · '),
+    }),
+  ]);
+
+  const content = el('div', {
+    className: `pl-tp${skipped ? ' is-skipped' : ''}${index === total - 1 ? ' pl-tp--last' : ''}`,
+  }, [
+    el('span', {
+      className: `pl-tp__dot${skipped ? ' pl-tp__dot--skipped' : ''}`,
+      attrs: { 'aria-hidden': 'true' },
+      style: { background: skipped ? '' : place.color },
+    }, [String(number)]),
+    copy,
+    skipped
+      ? el('button', {
+        type: 'button',
+        className: 'pl-tp__restore',
+        text: 'Rétablir',
+        attrs: { 'aria-label': `Rétablir ${place.label}` },
+        on: { click: () => restoreTourTypePlaceToday(tourType, place.id) },
+      })
+      : el('span', { className: 'pl-tp__right' }, [
+        label ? el('span', { className: 'pl-label-chip', text: label }) : null,
+      ]),
+  ]);
+
+  const skipButton = el('button', {
+    type: 'button',
+    className: 'pl-tp__action pl-tp__action--skip',
+    attrs: { 'aria-label': `Ne pas livrer ${place.label} aujourd’hui` },
+  });
+  skipButton.append(el('span', { text: 'Pas' }), el('span', { text: 'aujourd’hui' }));
+  skipButton.addEventListener('click', async () => {
+    await skipTourTypePlaceToday(tourType, place.id);
+    closeSwipe();
+  });
+  const removeButton = el('button', {
+    type: 'button',
+    className: 'pl-tp__action pl-tp__action--remove',
+    attrs: { 'aria-label': `Retirer ${place.label} de la tournée` },
+  });
+  removeButton.append(el('span', { text: 'Retirer de la' }), el('span', { text: 'tournée' }));
+  removeButton.addEventListener('click', async () => {
+    await removeWithUndo(tourType, place);
+  });
+
+  const actions = el('div', { className: 'pl-tp__actions' }, [skipButton, removeButton]);
+  const wrap = el('div', { className: `pl-tp-wrap${skipped ? ' is-skipped' : ''}` }, [actions, content]);
+
+  let startX = 0;
+  let startY = 0;
+  let dx = 0;
+  let tracking = false;
+  let open = false;
+  const setOffset = (value, animate) => {
+    content.style.transition = animate ? 'transform 260ms cubic-bezier(.32,.72,0,1)' : 'none';
+    content.style.transform = value ? `translateX(${value}px)` : '';
+  };
+  const closeSwipe = () => {
+    open = false;
+    setOffset(0, true);
+  };
+  content.addEventListener('pointerdown', (event) => {
+    startX = event.clientX;
+    startY = event.clientY;
+    dx = 0;
+    tracking = true;
+  });
+  content.addEventListener('pointermove', (event) => {
+    if (!tracking) return;
+    const moveX = event.clientX - startX;
+    const moveY = event.clientY - startY;
+    if (Math.abs(moveY) > Math.abs(moveX) && Math.abs(dx) < 6) {
+      tracking = false;
+      return;
+    }
+    dx = Math.max(-180, Math.min(0, moveX + (open ? -172 : 0)));
+    if (Math.abs(moveX) > 6) setOffset(dx, false);
+  });
+  const end = () => {
+    if (!tracking) return;
+    tracking = false;
+    open = dx < -88;
+    setOffset(open ? -172 : 0, true);
+    if (Math.abs(dx) > 6) content.dataset.dragged = '1';
+  };
+  content.addEventListener('pointerup', end);
+  content.addEventListener('pointercancel', end);
+  content.addEventListener('click', () => {
+    if (content.dataset.dragged) {
+      delete content.dataset.dragged;
+      return;
+    }
+    if (open) {
+      closeSwipe();
+      return;
+    }
+    chooseAction(tourType, place);
+  });
+
+  // « Actions » invisible mais accessible au clavier et au lecteur d'écran.
+  wrap.append(el('button', {
+    type: 'button',
+    className: 'visually-hidden',
+    text: `Actions pour ${place.label}`,
+    on: { click: () => chooseAction(tourType, place) },
+  }));
+  return wrap;
+}
+
+/** Construit l'écran détail « Tournée 1 » (maquette T2). */
+export function renderTourTypeDetail(root, state) {
+  clear(root);
+  const tourType = state.tourTypeDetail;
+  if (!tourType) {
+    setState({ screen: SCREENS.TOURTYPES });
+    return;
+  }
+  const settings = state.settings ?? loadSettings(environment);
+
+  const subtitle = `Tournée type · ${tourType.placeIds.length} point${tourType.placeIds.length > 1 ? 's' : ''}`
+    + `${(tourType.skippedToday ?? []).length > 0 ? ` · ${tourType.skippedToday.length} sauté aujourd’hui` : ''}`;
+
+  const header = sheetHeader({
+    title: tourType.name,
+    subtitle,
+    onClose: () => setState({ screen: SCREENS.TOURTYPES, fitToken: state.fitToken + 1 }),
+  });
+  // Toucher le titre ouvre la feuille Renommer / Exporter / Supprimer.
+  const title = header.querySelector('.pl-title');
+  if (title) {
+    const titleButton = el('button', {
+      type: 'button',
+      className: 'pl-title-button',
+      attrs: { 'aria-label': `Options de ${tourType.name}` },
+      on: { click: () => openTitleSheet(tourType) },
+    }, [el('span', { text: tourType.name }), icon('chevron', 14, { stroke: 2.4 })]);
+    title.replaceWith(titleButton);
+  }
+
+  const scroller = el('div', { className: 'sheet-scroll pl-scroll' });
+  const footer = el('div', { className: 'sheet-footer pl-footer' });
+  const sheet = el('section', {
+    className: 'sheet tourtype-sheet pl-sheet',
+    attrs: { 'aria-label': `Détail de ${tourType.name}` },
+  }, [header, scroller, footer]);
+  initSheet(sheet, { header, scroller });
+  root.append(sheet);
+
+  void (async () => {
+    clear(scroller);
+    scroller.append(el('p', {
+      className: 'pl-tp-hint',
+      text: 'Glissez un point vers la gauche pour le sauter aujourd’hui ou le retirer de la tournée type.',
+    }));
+
+    const resolved = (await resolveTourTypePlaces(tourType)).filter(Boolean);
+    const group = el('div', { className: 'pl-group' });
+    resolved.forEach((place, index) => {
+      group.append(pointRow(tourType, { ...place, color: enseigneColor(place) }, index, resolved.length, settings));
+    });
+    scroller.append(group);
+
+    const active = (tourType.placeIds ?? []).filter((id) => !(tourType.skippedToday ?? []).includes(id));
+    footer.append(secondaryButton('Ajouter un point', {
+      onClick: () => {
+        setState({
+          screen: SCREENS.ADD,
+          addMode: 'stop',
+          addTab: 'single',
+          returnScreen: SCREENS.TOURTYPE,
+          singleQuery: '',
+          singleResults: [],
+          singleStatus: 'idle',
+          selectedResult: null,
+          scan: null,
+          error: null,
+        });
+      },
+    }));
+    footer.append(primaryButton(`Charger · ${active.length}`, {
+      onClick: async () => {
+        const { confirmReplaceIfNeeded } = await import('../tourtype-actions.js');
+        const ok = await confirmReplaceIfNeeded();
+        if (ok) await loadTourType(tourType);
+      },
+    }));
+  })();
+}

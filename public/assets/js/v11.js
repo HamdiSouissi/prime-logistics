@@ -5,6 +5,7 @@
 
 import {
   getPlaces, putPlace, loadSettings, saveSettings, makeId,
+  getRecord, putRecord, deleteRecord, getAllRecords,
 } from './storage.js';
 
 export const SCHEMA_VERSION = 2;
@@ -101,6 +102,39 @@ export function normalizeTourType(input) {
 export function newTourType(name, existingCount = 0) {
   const fallback = `Tournée ${existingCount + 1}`;
   return normalizeTourType({ id: makeId(), name: String(name ?? '').trim() || fallback });
+}
+
+// ---------------------------------------------------------------------------
+// Tournées types (V1.1) : un enregistrement par tournée dans le store « tours ».
+// ---------------------------------------------------------------------------
+
+/** Toutes les tournées types, de la plus ancienne à la plus récente création. */
+export async function getTourTypes() {
+  const records = await getAllRecords('tours');
+  return (records ?? []).map(normalizeTourType).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+/** Enregistre (création ou mise à jour) une tournée type. */
+export async function putTourType(input) {
+  const record = normalizeTourType(input);
+  await putRecord('tours', record);
+  return record;
+}
+
+export async function deleteTourType(id) {
+  await deleteRecord('tours', id);
+}
+
+export async function getTourType(id) {
+  const record = await getRecord('tours', id);
+  return record ? normalizeTourType(record) : null;
+}
+
+/** Lieux d'une tournée type, dans l'ordre ; les inconnus sont ignorés. */
+export async function resolveTourTypePlaces(tourType) {
+  const places = await getPlaces();
+  const byId = new Map(places.map((place) => [place.id, place]));
+  return (tourType?.placeIds ?? []).map((id) => byId.get(id) ?? null);
 }
 
 /**

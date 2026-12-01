@@ -449,10 +449,22 @@ export async function getRecord(store, id) {
     ? withPlacesStore(store, 'readonly', (objectStore) => objectStore.get(id)) : null;
 }
 
+/** Tous les enregistrements d'un store (tournées types, apprentissage…). */
+export async function getAllRecords(store) {
+  if (!PLACES_STORES.includes(store)) return [];
+  const result = await withPlacesStore(store, 'readonly', (objectStore) => objectStore.getAll());
+  return Array.isArray(result) ? result : [];
+}
+
 export async function putRecord(store, record) {
   if (!PLACES_STORES.includes(store)) return null;
   await withPlacesStore(store, 'readwrite', (objectStore) => objectStore.put(record));
   return record;
+}
+
+export async function deleteRecord(store, id) {
+  if (!PLACES_STORES.includes(store)) return;
+  await withPlacesStore(store, 'readwrite', (objectStore) => objectStore.delete(id));
 }
 
 /** Persistance durable : demande sans blocage, refusée silencieusement. */

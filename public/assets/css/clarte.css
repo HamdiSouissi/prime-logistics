@@ -995,3 +995,293 @@ button.pl-chevron { padding: 0; border: 0; }
 .pl-stepper__button:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
 .pl-stepper__button:disabled { color: var(--color-handle); }
 .pl-stepper__button + .pl-stepper__button { box-shadow: inset 1px 0 0 var(--color-handle); }
+
+/* ---------- V1.1 L3 : Accueil et tournées types ---------- */
+/* Rangée de cartes 132 × 76, défilement horizontal avec snap, sans barre visible. */
+.pl-tt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  margin: 10px 2px 0;
+}
+.pl-tt-head__legend { margin: 0; }
+.pl-tt-head__manage {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.2px;
+}
+.pl-tt-head__manage::after { content: ''; position: absolute; inset: 0; }
+.pl-tt-head__manage { position: relative; }
+
+.pl-tt-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.pl-tt-row::-webkit-scrollbar { display: none; }
+
+.pl-tt-chip {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 132px;
+  height: 76px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  text-align: left;
+  scroll-snap-align: start;
+  font: inherit;
+}
+.pl-tt-chip.is-loaded {
+  border: 2px solid var(--color-ink);
+  padding: 10px;
+}
+.pl-tt-chip__name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -.2px;
+  color: var(--color-label);
+}
+.pl-tt-chip__count { margin-top: 1px; font-size: 13px; color: var(--color-secondary); }
+.pl-tt-chip__dots { display: flex; align-items: center; gap: 4px; }
+.pl-tt-chip__dot { width: 8px; height: 8px; border-radius: 4px; }
+.pl-tt-chip--create {
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--color-handle);
+  background: transparent;
+  color: var(--color-secondary);
+  font-size: 15px;
+}
+.pl-tt-hint { margin: 6px 2px 0; font-size: 13px; color: var(--color-secondary); }
+
+/* Ligne « Régler le dépôt » (56 px de haut minimum). */
+.pl-group--depot .pl-vrow { min-height: 56px; }
+
+/* Grande carte « première tournée type ». */
+.pl-tt-first-section { margin: 18px 2px 6px; }
+.pl-tt-first__open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 0;
+  background: #FFFFFF;
+  text-align: left;
+  font: inherit;
+}
+.pl-tt-first__plus {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: var(--color-sheet);
+  color: var(--color-ink);
+}
+.pl-tt-first__copy { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.pl-tt-first__title { font-size: 16px; font-weight: 600; color: var(--color-label); }
+.pl-tt-first__sub { font-size: 13px; color: var(--color-secondary); }
+
+/* Bouton « Tout effacer » sous la liste du jour. */
+.pl-clear-all {
+  display: block;
+  width: 100%;
+  margin: 10px 0 2px;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: var(--color-danger);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---------- Écran « Tournées types » ---------- */
+.pl-tt .pl-section { margin-top: 14px; }
+.pl-tt .pl-section:first-child { margin-top: 4px; }
+.pl-tt-list { display: flex; flex-direction: column; gap: 10px; }
+.pl-tt-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+.pl-tt-card.is-loaded { border-color: var(--color-ink); }
+.pl-tt-card__open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+}
+.pl-tt-card__name { font-size: 17px; font-weight: 600; color: var(--color-label); }
+.pl-tt-card__detail { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; }
+.pl-tt-card__counts,
+.pl-tt-card__meta {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--color-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pl-tt-card__actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.pl-tt-empty { margin: 4px 0 0; font-size: 15px; color: var(--color-secondary); }
+.pl-tt-files { display: flex; gap: 10px; }
+.pl-tt-file {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  color: var(--color-label);
+  font-size: 15px;
+  font-weight: 600;
+}
+.pl-tt-file--model { flex: none; width: 120px; }
+.pl-pill-sm { height: 44px; min-height: 44px; width: auto; padding: 0 16px; border-radius: 22px; font-size: 15px; }
+.pl-pill-sm--gray { padding: 0 14px; }
+
+/* ---------- Détail d'une tournée type ---------- */
+.pl-tp-hint { margin: 12px 2px 8px; font-size: 13px; color: var(--color-secondary); }
+.pl-tp-wrap { position: relative; overflow: hidden; }
+.pl-tp__actions {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  width: 172px;
+  pointer-events: none;
+}
+.pl-tp__action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 86px;
+  padding: 0;
+  border: 0;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: auto;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pl-tp__action--skip { background: #8E8E93; }
+.pl-tp__action--remove { background: var(--color-danger); }
+.pl-tp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 14px;
+  background: #FFFFFF;
+  position: relative;
+}
+.pl-group > .pl-tp-wrap:not(:last-child) .pl-tp { box-shadow: inset 0 -1px 0 var(--color-separator); }
+.pl-tp--last { border-bottom: 0; }
+.pl-tp__dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--color-stop);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pl-tp__dot--skipped { background: #B9B9BE; }
+.pl-tp__copy { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.pl-tp__name { font-size: 16px; font-weight: 600; color: var(--color-label); }
+.pl-tp__address,
+.pl-tp__meta { font-size: 13px; line-height: 16px; color: var(--color-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pl-tp__right { flex: none; display: flex; }
+.pl-label-chip {
+  display: inline-block;
+  margin: 3px 8px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--color-sheet);
+  color: #3A3A3C;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pl-tp.is-skipped { background: #FAFAFA; }
+.pl-tp.is-skipped .pl-tp__name { color: var(--color-tertiary); text-decoration: line-through; }
+.pl-tp__restore {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 10px 4px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.pl-title-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
