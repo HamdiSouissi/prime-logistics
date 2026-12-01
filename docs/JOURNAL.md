@@ -710,3 +710,16 @@
 **Serveur local de test :** `php -S 127.0.0.1:8011 -t public` (origine ajoutée à `app.allowed_origins` du `config/config.php` copié, seule modification autorisée).
 
 **Relance des suites Playwright et ApiIntegrationTest après installation par Hamdi (2026-12-01)** — comparaison systématique avec la base `1ba90ab` (worktree temporaire) : verts — button-contrast 51 ✓, explicit-geocode 6 ✓, webkit-sheet 45 ✓, touch-sheet CDP 390 18 ✓, full-journey 1/0 ✓, install-capsule 1/0 ✓, reorder-island 36 ✓, ApiIntegrationTest 20 ✓ ; échecs **pré-existants identiques sur la base** (donc non causés par L1, environnement/suite) — add-phase9 6/13 (caméra 44 px non mesurée en WebKit, réseau fusionné, scan IA), address-layout 4, depot-touch 8 (bouton « Annuler » absent, double CTA dépôt), known-place-swipe (timeout clic), layout-responsive (TypeError), route-map (timeout « Voir la dernière tournée »), visual-phase8bis (timeout waitForFunction). Ces 7 suites seront revues au lot L9. ApiIntegrationTest est suspendu sur sortie pipe dans ce sandbox, vert en sortie fichier.
+
+## V1.1 L2 — Moteur d'optimisation : créneaux, durée par type, fin ouverte (2026-12-01)
+
+**Objectif :** créneaux horaires par arrêt, service_min par type, retour au dépôt désactivable, trajet domicile hors totaux.
+
+**Réalisé :** nouveau `src/Services/TimeWindowPlanner.php` (simulation chronologique en secondes purs — sans objet date par tronçon —, coût = retard total × 10 + durée totale, construction par insertion la moins coûteuse en partant des créneaux les plus serrés, 2-opt/Or-opt, plafond de 5 départs alternatifs, 3 candidats) ; `OptimizationService::optimize()` étendu sans casser l'existant (`windows`, `return_to_depot`, `home`, ordre = retard minimal puis fin la plus tôt, chemin ouvert sans retour au dépôt, `home_leg` depuis la fin de tournée, hors optimisation et hors totaux, `osrm_calls` 2→3 avec domicile) ; `PredictionService::predict()` accepte `windows` et `finalService` (service du dernier arrêt compté après son arrivée en chemin ouvert) et renvoie `arrivals`/`lateS` ; API `optimize` : `return_to_depot`, `service_min` (min) par arrêt, `window` {start,end} validée « HH:MM » ou null, `home` transient, alias `start_time` ; API `predict` : `windows` et `return_to_depot` ; réponse enrichie `arrivals`, `late_total_min`, `late_stops`, `end_time`, `return_to_depot`, `home_leg`.
+
+**Tests :** nouveau `tests/TimeWindowTest.php` (fournisseur factice, aucun réseau) — 41 assertions, 0 échec : créneau respecté, attente 58 min comptée, créneau impossible → retard minimal 42 min et calcul rendu, chemin ouvert (dernier arrêt change s2→s1), service 5 vs 20 min, rétrocompatibilité (method exact, ordre imposé), domicile hors totaux, 25 arrêts en 0,46 s, « Avant 7h », facteurs horaires, cellule nulle. Régression : ApiIntegrationTest 20 ✓ (sans les nouveaux champs), PwaTest 110 ✓, TrafficTest 24 ✓, TspSolver 19 ✓, SearchScan 34 ✓, AddressRecognition 32 ✓, AiService 18 ✓, v11-model 40 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- départs alternatifs du planificateur plafonnés à 5 (la spec ne fixe pas ce nombre ; 25 arrêts restent sous la seconde) ;
+- `end_time` en chemin ouvert inclut le service du dernier arrêt (fin = travail terminé) ;
+- `arrivals` est renvoyé aussi sans créneau (attente/retard à 0) plutôt qu'absent — le front L5 l'utilise tel quel.

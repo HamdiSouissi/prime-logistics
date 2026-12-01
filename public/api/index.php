@@ -38,6 +38,36 @@ Response::applySecurityHeaders();
 $request = new Request();
 $router = new Router($request);
 
+/**
+ * Créneau horaire d'un arrêt (V1.1) : « Avant 7h » = {start: null, end: "07:00"},
+ * « 7h–10h » = {start: "07:00", end: "10:00"}. HH:MM ou null, sinon erreur contrôlée.
+ */
+function parseWindow(mixed $raw, int $number): ?array
+{
+    if ($raw === null) {
+        return null;
+    }
+    if (!is_array($raw)) {
+        throw new InvalidArgumentException('Créneau de l’arrêt ' . $number . ' invalide.');
+    }
+    $time = static function (mixed $value) use ($number, $raw): ?string {
+        if ($value === null) {
+            return null;
+        }
+        if (is_string($value) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value) === 1) {
+            return $value;
+        }
+        throw new InvalidArgumentException('Créneau de l’arrêt ' . $number . ' invalide.');
+    };
+    $start = $time($raw['start'] ?? null);
+    $end = $time($raw['end'] ?? null);
+    if ($start === null && $end === null) {
+        return null;
+    }
+
+    return ['start' => $start, 'end' => $end];
+}
+
 /** Quota mensuel TomTom : 0 ou absent = offre gratuite par défaut (18 000 requêtes), jamais « désactivé ». */
 function trafficMonthlyQuota(): int
 {
@@ -379,6 +409,8 @@ $router->register('optimize', static function (Request $request) use ($buildRout
 
         $stops = [];
         $usedIds = [];
+        $windows = [];
+        $stopServiceMin = [];
         foreach ($rawStops as $index => $raw) {
             $number = $index + 1;
             if (!is_array($raw)) {
@@ -400,11 +432,21 @@ $router->register('optimize', static function (Request $request) use ($buildRout
                 'lat' => Validator::latitude($raw['lat'] ?? null, 'Latitude de l’arrêt ' . $number),
                 'lng' => Validator::longitude($raw['lng'] ?? null, 'Longitude de l’arrêt ' . $number),
             ];
+            // V1.1 : durée d'arrêt par type (minutes) et créneau facultatif par arrêt.
+            $serviceMin = $raw['service_min'] ?? null;
+            if ($serviceMin !== null) {
+                if (!is_numeric($serviceMin) || (int) $serviceMin < 0 || (int) $serviceMin > 720) {
+                    throw new InvalidArgumentException('Durée d’arrêt de l’arrêt ' . $number . ' invalide.');
+                }
+                $stopServiceMin[$index] = (int) $serviceMin;
+            }
+            $windows[] = parseWindow($raw['window'] ?? null, $number);
         }
         $departAt = null;
-        if (isset($payload['depart_at']) && is_string($payload['depart_at']) && trim($payload['depart_at']) !== '') {
+        $rawDepart = $payload['depart_at'] ?? $payload['start_time'] ?? null;
+        if (is_string($rawDepart) && trim($rawDepart) !== '') {
             try {
-                $departAt = (new DateTimeImmutable($payload['depart_at']))->format(DATE_ATOM);
+                $departAt = (new DateTimeImmutable($rawDepart))->format(DATE_ATOM);
             } catch (Exception) {
                 throw new InvalidArgumentException('Heure de départ invalide.');
             }
@@ -415,6 +457,20 @@ $router->register('optimize', static function (Request $request) use ($buildRout
         }
         if ($serviceS === []) {
             $serviceS = array_fill(0, count($stops), (int) Config::get('prediction.service_s', 1200));
+        }
+        // V1.1 : service_min par arrêt (minutes) remplace service_s à la même position.
+        foreach ($stopServiceMin as $index => $minutes) {
+            $serviceS[$index] = $minutes * 60;
+        }
+        // V1.1 : retour au dépôt (défaut) ou fin au dernier arrêt choisi par l'optimiseur.
+        $returnToDepot = ($payload['return_to_depot'] ?? true) !== false;
+        // V1.1 : domicile transmis uniquement pour le trajet retour, jamais conservé.
+        $home = null;
+        if (isset($payload['home']) && is_array($payload['home'])) {
+            $home = [
+                'lat' => Validator::latitude($payload['home']['lat'] ?? null, 'Latitude du domicile'),
+                'lng' => Validator::longitude($payload['home']['lng'] ?? null, 'Longitude du domicile'),
+            ];
         }
         $factors = [];
         foreach (is_array($payload['leg_factors'] ?? null) ? $payload['leg_factors'] : [] as $key => $value) {
@@ -462,7 +518,18 @@ $router->register('optimize', static function (Request $request) use ($buildRout
     );
 
     try {
-        $result = $service->optimize($depot, $stops, $departAt, $serviceS, $factors, $useLiveTraffic, $fixedOrder);
+        $result = $service->optimize(
+            $depot,
+            $stops,
+            $departAt,
+            $serviceS,
+            $factors,
+            $useLiveTraffic,
+            $fixedOrder,
+            $windows,
+            $returnToDepot,
+            $home
+        );
     } catch (UnreachableStopException $error) {
         Response::error(
             'UNREACHABLE_ADDRESS',
@@ -519,13 +586,24 @@ $router->register('predict', static function (Request $request) use ($buildRouti
                 $factors[$key] = (float) $value;
             }
         }
+        // V1.1 : créneau par arrêt (un par durée de service) et chemin ouvert.
+        $windows = [];
+        if (is_array($payload['windows'] ?? null)) {
+            foreach (array_values($payload['windows']) as $index => $raw) {
+                $windows[] = parseWindow($raw, $index + 1);
+            }
+            if (count($windows) !== count($serviceS)) {
+                throw new InvalidArgumentException('Les créneaux ne correspondent pas aux arrêts.');
+            }
+        }
+        $returnToDepot = ($payload['return_to_depot'] ?? true) !== false;
     } catch (InvalidArgumentException $error) {
         Response::error('INVALID_PREDICTION', $error->getMessage(), 400);
     }
 
     $routing = $buildRouting();
     try {
-        $result = $routing['prediction']->predict($points, $departAt, $serviceS, $factors);
+        $result = $routing['prediction']->predict($points, $departAt, $serviceS, $factors, true, $windows, !$returnToDepot);
     } catch (RuntimeException) {
         Response::error('PREDICTION_UNAVAILABLE', 'La prévision est momentanément indisponible.', 503);
     }
