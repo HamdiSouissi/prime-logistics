@@ -116,6 +116,8 @@ export async function loadTourType(tourType) {
   setState({
     stops,
     tour: null,
+    // Nouvelle tournée : le retour au dépôt repart de la valeur des Réglages.
+    tourReturnToDepot: null,
     loadedTourType: { id: source.id, name: source.name },
     tourTypeDetail: getState().screen === SCREENS.TOURTYPE ? { ...source, skippedToday: [], lastLoadedAt: new Date().toISOString() } : getState().tourTypeDetail,
   });

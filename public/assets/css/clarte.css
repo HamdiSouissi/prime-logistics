@@ -1425,3 +1425,58 @@ button.pl-chevron { padding: 0; border: 0; }
   border-radius: 5px;
   background: #FFFFFF;
 }
+
+/* ---------- V1.1 L5 : écran « Tournée prête » avec créneaux ---------- */
+/* Carte « Fin de tournée » : ligne 1, retour domicile, retour au dépôt. */
+.pl-arrival-card { padding: 12px 14px 0; }
+.pl-arrival-card__row { display: flex; align-items: baseline; justify-content: space-between; }
+.pl-arrival-card__label { font-size: 15px; color: var(--color-secondary); }
+.pl-arrival-card__time { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; color: var(--color-label); font-variant-numeric: tabular-nums; }
+.pl-arrival-card__home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--color-secondary);
+}
+.pl-arrival-card__home svg { flex: none; }
+.pl-link--inline { font-size: 14px; }
+.pl-arrival-card__sep { height: 1px; margin-top: 10px; background: var(--color-separator); }
+.pl-arrival-card__depot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+}
+.pl-arrival-card__depot-copy { display: flex; flex-direction: column; flex: 1; }
+.pl-arrival-card__depot-title { font-size: 16px; color: var(--color-label); }
+.pl-arrival-card__depot-note { margin-top: 2px; font-size: 13px; color: var(--color-secondary); }
+
+/* Bandeau d'alerte créneau dépassé. */
+.pl-late-banner {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #FFF6E5;
+  color: #7A4A00;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pl-late-banner__text strong { font-weight: 700; }
+.pl-late-banner__more { margin: 4px 0 0; font-size: 12px; opacity: 0.85; }
+
+/* Sous-ligne d'arrêt : type, attente, retard. */
+.pl-order__sub {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-order__sub .pl-stop__late { color: #7A4A00; font-weight: 600; }
+
+/* Numéro d'arrêt en retard : orange, chiffre noir. */
+.pl-dot--late { background: #F5A623 !important; color: #1C1C1E !important; }
+.marker-stop--late { background: #F5A623 !important; color: #1C1C1E !important; }

@@ -167,8 +167,8 @@ function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
 }
 
 /** Marqueur d'adresse : état visuel issu du DESIGN §4, sans dépendance au thème orange. */
-function stopIcon(number, active, delay = 0, state = 'pending', moved = false, color = null) {
-  const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}${moved ? ' marker-stop--moved' : ''}`;
+function stopIcon(number, active, delay = 0, state = 'pending', moved = false, color = null, late = null) {
+  const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}${moved ? ' marker-stop--moved' : ''}${late ? ` marker-stop--${late}` : ''}`;
   const node = el('div', { className });
   if (state === 'done') node.append(icon('check', 13));
   else if (state === 'failed') node.append(icon('close', 13));
@@ -450,6 +450,9 @@ export function renderMap(state) {
       : stopVisualState(stop, false);
     const moved = (Boolean(editing) && state.tourEdit.initial?.[index] !== stop.id)
       || (Boolean(liveEditing) && state.liveEdit.fullInitial?.[index] !== stop.id);
+    // V1.1 : arrêt en retard sur son créneau = marqueur orange, chiffre noir.
+    const lateHere = state.screen === 'tour' && Array.isArray(state.tour?.lateStops)
+      && state.tour.lateStops.includes(stop.id);
     const marker = L.marker([stop.lat, stop.lng], {
       icon: stopIcon(
         preview ? (stop.order ?? index + 1) : index + 1,
@@ -457,7 +460,8 @@ export function renderMap(state) {
         editing || liveEditing ? 0 : index * 40,
         preview && stop.skipped ? 'skipped' : visual,
         moved,
-        preview ? (stop.color ?? null) : null
+        preview ? (stop.color ?? null) : null,
+        lateHere ? 'late' : null
       ),
       zIndexOffset: moved ? 200 : 0,
       keyboard: false,

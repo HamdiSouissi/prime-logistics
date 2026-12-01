@@ -1,5 +1,5 @@
 import { clear, el, icon } from '../ui/dom.js';
-import { enseigneColor } from '../v11.js';
+import { enseigneColor, stopDurationMin } from '../v11.js';
 import { openTourTypes, confirmReplaceIfNeeded, loadTourType } from '../tourtype-actions.js';
 import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
@@ -55,10 +55,16 @@ export async function planTour(options = {}) {
         lng: stop.lng,
         placeId: stop.placeId,
         serviceS: learned.serviceS[index],
+        // V1.1 : durée par type (apprentissage puis Réglages) et créneau facultatif.
+        service_min: stopDurationMin(stop, settings),
+        window: stop.window ?? null,
       })),
       depart_at: state.departAt ?? plannedDeparture(new Date(), settings.departTime),
       service_s: learned.serviceS,
       leg_factors: learned.legFactors,
+      // V1.1 : retour au dépôt « pour cette tournée seulement » + domicile (trajet retour).
+      return_to_depot: state.tourReturnToDepot ?? settings.returnToDepot !== false,
+      ...(settings.home ? { home: { lat: settings.home.lat, lng: settings.home.lng } } : {}),
       ...(fixedOrder ? { fixed_order: fixedOrder } : {}),
     });
     const serviceById = Object.fromEntries(state.stops.map((stop, index) => [stop.id, learned.serviceS[index]]));
@@ -456,7 +462,11 @@ export function renderHome(root, state) {
     iconName: 'routeLine',
     className: `btn--plan${state.loading === 'optimize' ? ' is-loading' : ''}`,
     disabled: !state.depot || state.stops.length === 0 || state.offline || Boolean(state.loading),
-    onClick: () => planTour(),
+    onClick: () => {
+      // Nouvelle tournée : le retour au dépôt repart de la valeur des Réglages.
+      setState({ tourReturnToDepot: null });
+      void planTour();
+    },
   });
 
   const footer = [];

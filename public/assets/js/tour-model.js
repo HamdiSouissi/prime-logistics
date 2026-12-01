@@ -60,6 +60,13 @@ export function toTourModel(result, stops, extras = {}) {
     trafficDelayS: Number(prediction?.trafficDelayS ?? result.traffic?.delayS) || 0,
     algorithm: result.method,
     matrix,
+    // V1.1 : créneaux horaires — arrivées détaillées, retards, fin, retour, domicile.
+    arrivals: Array.isArray(result.arrivals) ? result.arrivals : [],
+    lateStops: Array.isArray(result.late_stops) ? result.late_stops : [],
+    lateTotalMin: Number(result.late_total_min) || 0,
+    endTime: result.end_time ?? null,
+    returnToDepot: result.return_to_depot !== false,
+    homeLeg: result.home_leg && typeof result.home_leg === 'object' ? result.home_leg : null,
     serviceById: extras.serviceById && typeof extras.serviceById === 'object' ? extras.serviceById : {},
     // « Réorganiser » : ordre imposé par le livreur, comparé au résumé de l'ordre optimisé.
     custom,

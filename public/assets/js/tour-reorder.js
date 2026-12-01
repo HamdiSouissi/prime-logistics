@@ -108,6 +108,10 @@ export function evaluateOrder(tour, order, { depot, stops, departAt, originId = 
   const legs = [];
   const ids = sequence(order, originId);
 
+  // V1.1 : créneaux évalués localement (Réorganiser) comme côté serveur.
+  const detail = [];
+  let lateTotalMin = 0;
+
   for (let index = 0; index < ids.length - 1; index += 1) {
     const cost = rawCost(tour, points, ids[index], ids[index + 1]);
     const duration = cost.duration * durationFactor;
@@ -119,9 +123,42 @@ export function evaluateOrder(tour, order, { depot, stops, departAt, originId = 
     const target = ids[index + 1];
     if (target !== 'depot') {
       if (hasClock) eta[target] = new Date(clock).toISOString();
+      // Créneau du point : attente si trop tôt, retard si après la fin.
+      const stop = points.get(target);
+      const win = stop?.window ?? null;
+      let waitMin = 0;
+      let lateMin = 0;
+      let arrivalMs = clock;
+      if (win && hasClock) {
+        const endMin = parseClock(win.end);
+        if (endMin !== null) {
+          const endMs = startOfDay(clock) + endMin * 60000;
+          if (clock > endMs) {
+            lateMin = Math.round((clock - endMs) / 60000);
+            lateTotalMin += lateMin;
+          }
+        }
+        const startMin = parseClock(win.start);
+        if (startMin !== null) {
+          const startMs = startOfDay(clock) + startMin * 60000;
+          if (clock < startMs) {
+            waitMin = Math.round((startMs - clock) / 60000);
+            arrivalMs = startMs;
+          }
+        }
+      }
+      if (hasClock) {
+        detail.push({
+          id: target,
+          arrival: new Date(arrivalMs).toISOString(),
+          wait_min: waitMin,
+          late_min: lateMin,
+          window_ok: lateMin === 0,
+        });
+      }
       const service = serviceOf(target);
       serviceS += service;
-      clock += service * 1000;
+      clock = arrivalMs + service * 1000;
     }
   }
 
@@ -133,7 +170,24 @@ export function evaluateOrder(tour, order, { depot, stops, departAt, originId = 
     drivingS,
     distanceM,
     serviceS,
+    // V1.1 : attentes, retards et total par arrêt.
+    detail,
+    lateTotalMin,
   };
+}
+
+/** « 07:00 » → 420 (minutes), sinon null. */
+function parseClock(value) {
+  if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+  const [hour, minute] = value.split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+/** Minuit du jour d'un instant (ms). */
+function startOfDay(ms) {
+  const date = new Date(ms);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
 }
 
 /**
