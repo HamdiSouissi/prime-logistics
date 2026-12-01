@@ -22,6 +22,7 @@ import { renderFailure, cancelFailure } from './screens/failure.js';
 import { renderTourTypes } from './screens/tourtypes.js';
 import { renderTourTypeDetail } from './screens/tourtype.js';
 import { renderAddPoint } from './screens/addpoint.js';
+import { renderImportReview } from './screens/importreview.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
@@ -47,6 +48,7 @@ const roots = {
   tourtypes: document.getElementById('tourtypes-screen'),
   tourtype: document.getElementById('tourtype-screen'),
   addpoint: document.getElementById('addpoint-screen'),
+  importreview: document.getElementById('importreview-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -297,6 +299,10 @@ function renderHeader(state) {
     roots.header.append(glassButtonLabel('Tournées types', 'chevronLeft', () => {
       setState({ screen: SCREENS.TOURTYPES, fitToken: state.fitToken + 1 });
     }));
+  } else if (screen === SCREENS.IMPORTREVIEW) {
+    roots.header.append(glassButtonLabel('Tournées types', 'chevronLeft', () => {
+      setState({ screen: SCREENS.TOURTYPES, importReview: null, fitToken: state.fitToken + 1 });
+    }));
   }
   // Écrans Ajouter et Fin de tournée : rien sur la carte (le panneau a son bouton fermer).
 
@@ -373,6 +379,7 @@ function render() {
   roots.tourtypes.hidden = state.screen !== SCREENS.TOURTYPES;
   roots.tourtype.hidden = state.screen !== SCREENS.TOURTYPE;
   roots.addpoint.hidden = state.screen !== SCREENS.ADDPOINT;
+  roots.importreview.hidden = state.screen !== SCREENS.IMPORTREVIEW;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -404,6 +411,7 @@ function render() {
   if (state.screen === SCREENS.TOURTYPES) safeRender(() => renderTourTypes(roots.tourtypes, state));
   if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
   if (state.screen === SCREENS.ADDPOINT) safeRender(() => renderAddPoint(roots.addpoint, state));
+  if (state.screen === SCREENS.IMPORTREVIEW) safeRender(() => renderImportReview(roots.importreview, state));
 
   safeRender(() => renderMap(state));
 }

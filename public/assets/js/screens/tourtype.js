@@ -46,12 +46,52 @@ async function removeWithUndo(tourType, place) {
   }
 }
 
+/** Export d'une tournée type au format du modèle (réimportable tel quel). */
+function exportTourType(tourType) {
+  import('../tourtype-actions.js').then(async ({ resolveTourTypePlaces }) => {
+    const resolved = (await resolveTourTypePlaces(tourType)).filter(Boolean);
+    const rows = [[
+      'Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin',
+    ]];
+    resolved.forEach((place, index) => {
+      rows.push([
+        tourType.name,
+        splitLabel(place.label ?? '')[0],
+        place.label ?? '',
+        place.type === 'boutique' ? 'Boutique' : 'Magasin',
+        ({ 'carrefour-city': 'Carrefour City', franprix: 'Franprix', monoprix: 'Monoprix', intermarche: 'Intermarché', g20: 'G20', auchan: 'Auchan' })[place.enseigne] ?? '',
+        place.window?.start ?? '',
+        place.window?.end ?? '',
+      ]);
+    });
+    const { exportRowsWithFormatPicker } = await import('../import-actions.js');
+    const saved = await exportRowsWithFormatPicker(rows, `tournee-type-${index0(tourType.name)}`, { showToast });
+    if (saved) show({ icon: 'check', title: 'Tournée type exportée', duration: 3000 });
+  });
+}
+
+/** Nom de fichier sûr. */
+function index0(name) {
+  return String(name ?? 'tournee').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'tournee';
+}
+
 /** Feuille du titre : renommer, supprimer. */
 function openTitleSheet(tourType) {
   import('../ui/action-sheet.js').then(({ openActionSheet }) => {
     openActionSheet({
       title: tourType.name,
       build(body, close) {
+        const exportButton = el('button', {
+          type: 'button',
+          className: 'btn btn--secondary btn--block',
+          text: 'Exporter',
+          on: {
+            click: async () => {
+              close();
+              void exportTourType(tourType);
+            },
+          },
+        });
         const rename = el('button', {
           type: 'button',
           className: 'btn btn--secondary btn--block',
@@ -82,7 +122,7 @@ function openTitleSheet(tourType) {
             },
           },
         });
-        body.append(rename, remove);
+        body.append(exportButton, rename, remove);
       },
     });
   });

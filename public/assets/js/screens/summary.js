@@ -6,7 +6,7 @@ import { leaveSummary, openNavigationTo, retrySummaryArchive } from '../live-act
 import { openHistory } from '../history-actions.js';
 import { apiRequest } from '../api.js';
 import { loadSettings } from '../storage.js';
-import { SCREENS, setState } from '../state.js';
+import { SCREENS, getState, setState } from '../state.js';
 import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
@@ -163,7 +163,13 @@ export function renderSummary(root, state) {
       el('div', { className: 'sheet-scroll pl-scroll' }, [
         el('p', { className: 'home-sheet__intro', text: 'Aucun récapitulatif à afficher.' }),
       ]),
-      el('div', { className: 'sheet-footer pl-footer' }, [primaryButton('Retour à l’accueil', { onClick: leaveSummary })]),
+      el('div', { className: 'sheet-footer pl-footer pl-footer--split' }, [
+        secondaryButton('Exporter', {
+          iconName: 'downloadTray',
+          onClick: () => void exportSummary(),
+        }),
+        primaryButton('Fermer', { onClick: leaveSummary }),
+      ]),
     ]));
     return;
   }
@@ -225,4 +231,21 @@ export function renderSummary(root, state) {
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
+}
+
+/** Export du récapitulatif : une ligne par arrêt (colonnes de l'historique). */
+async function exportSummary() {
+  const state = getState();
+  const tour = state.summaryTour;
+  if (!tour) return;
+  const { historyExportTable, exportRowsWithFormatPicker } = await import('../import-actions.js');
+  const { getPlaces } = await import('../storage.js');
+  const placesById = new Map((await getPlaces()).map((place) => [String(place.id), place]));
+  const table = historyExportTable([tour], placesById);
+  const name = tour.tourTypeName ?? 'tournee';
+  const saved = await exportRowsWithFormatPicker(table, name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40) || 'tournee', { showToast: (await import('../ui/toast.js')).showToast });
+  if (saved) {
+    const { show } = await import('../ui/island.js');
+    show({ icon: 'check', title: 'Tournée exportée', duration: 3000 });
+  }
 }

@@ -9,6 +9,7 @@ use PrimeLogistics\Security\OriginGuard;
 use PrimeLogistics\Security\RateLimiter;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Services\AddressScanService;
+use PrimeLogistics\Services\ScheduleFileService;
 use PrimeLogistics\Services\AddressSearchService;
 use PrimeLogistics\Services\AiServiceFactory;
 use PrimeLogistics\Services\ExplicitAddressResolver;
@@ -696,6 +697,85 @@ $router->register('parse-addresses', static function (Request $request): void {
     $result = AiServiceFactory::create(__DIR__ . '/../../storage/logs')->parse($text);
     Response::success($result);
 });
+
+// V1.1 L6 : lecture d'un fichier de tournées (CSV ou XLSX), lignes normalisées ;
+// la localisation (carnet puis IGN/Photon) reste côté téléphone, ligne par ligne.
+$router->register('import', static function (Request $request): void {
+    $payload = $request->json();
+    $filename = is_string($payload['filename'] ?? null) ? basename($payload['filename']) : 'fichier.csv';
+    $data = $payload['data'] ?? null;
+    if (!is_string($data) || $data === '') {
+        Response::error('INVALID_FILE', 'Choisissez un fichier Excel ou CSV.', 400);
+    }
+    $bytes = base64_decode($data, true);
+    if ($bytes === false) {
+        Response::error('INVALID_FILE', 'Fichier illisible.', 400);
+    }
+    if (strlen($bytes) > ScheduleFileService::MAX_BYTES) {
+        Response::error('FILE_TOO_LARGE', 'Le fichier dépasse 2 Mo.', 413);
+    }
+    $service = new ScheduleFileService();
+    try {
+        $parsed = $service->parse($filename, $bytes);
+    } catch (RuntimeException $error) {
+        Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_IMPORT', $error->getMessage(), 400);
+    }
+    Response::success([
+        'filename' => $filename,
+        'count' => $parsed['count'],
+        'rows' => $parsed['rows'],
+    ]);
+});
+
+// V1.1 L6 : modèle téléchargeable (CSV toujours ; XLSX si ZipArchive est actif).
+$router->register('model', static function (Request $request): void {
+    $format = $request->query('format') === 'xlsx' ? 'xlsx' : 'csv';
+    $service = new ScheduleFileService();
+    if ($format === 'xlsx') {
+        try {
+            $bytes = $service->buildXlsx(ScheduleFileService::modelRows());
+        } catch (RuntimeException $error) {
+            Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
+        }
+        selfSendFile($bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'modele-tournees.xlsx');
+    }
+    selfSendFile($service->buildCsv(ScheduleFileService::modelRows()), 'text/csv; charset=UTF-8', 'modele-tournees.csv');
+});
+
+// V1.1 L6 : export CSV/XLSX — les données viennent du téléphone, le serveur met en forme.
+$router->register('export', static function (Request $request): void {
+    $payload = $request->json();
+    $format = ($payload['format'] ?? 'csv') === 'xlsx' ? 'xlsx' : 'csv';
+    $table = $payload['table'] ?? null;
+    if (!is_array($table) || count($table) < 1) {
+        Response::error('INVALID_EXPORT', 'Rien à exporter.', 400);
+    }
+    if (count($table) > ScheduleFileService::MAX_ROWS + 1) {
+        Response::error('INVALID_EXPORT', 'Trop de lignes à exporter.', 400);
+    }
+    $service = new ScheduleFileService();
+    if ($format === 'xlsx') {
+        try {
+            $bytes = $service->buildXlsx($table);
+        } catch (RuntimeException $error) {
+            Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
+        }
+        selfSendFile($bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', (string) ($payload['filename'] ?? 'export.xlsx'));
+    }
+    selfSendFile($service->buildCsv($table), 'text/csv; charset=UTF-8', (string) ($payload['filename'] ?? 'export.csv'));
+});
+
+/** Envoie un fichier en téléchargement et arrête la requête (réponse non JSON). */
+function selfSendFile(string $bytes, string $contentType, string $filename): void
+{
+    header('Content-Type: ' . $contentType);
+    header('Content-Length: ' . strlen($bytes));
+    header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '-', $filename) . '"');
+    echo $bytes;
+    exit;
+}
 
 // Résumé non bloquant : seuls les libellés et les totaux sont transmis à l'IA.
 $router->register('summary', static function (Request $request): void {

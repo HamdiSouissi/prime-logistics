@@ -1480,3 +1480,56 @@ button.pl-chevron { padding: 0; border: 0; }
 /* Numéro d'arrêt en retard : orange, chiffre noir. */
 .pl-dot--late { background: #F5A623 !important; color: #1C1C1E !important; }
 .marker-stop--late { background: #F5A623 !important; color: #1C1C1E !important; }
+
+/* ---------- V1.1 L6 : « Vérifier l'import » ---------- */
+.pl-ir { padding-bottom: 8px; }
+.pl-ir__stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  text-align: center;
+}
+.pl-ir__stat { display: flex; flex-direction: column; gap: 2px; }
+.pl-ir__value { font-size: 20px; font-weight: 700; }
+.pl-ir__value--ok { color: var(--color-success-text); }
+.pl-ir__value--warn { color: #7A4A00; }
+.pl-ir__value--bad { color: var(--color-danger-text); }
+.pl-ir__label { font-size: 13px; color: var(--color-secondary); }
+.pl-ir__col { margin: 8px 2px 0; font-size: 13px; color: var(--color-secondary); }
+.pl-ir__col strong { color: var(--color-label); }
+.pl-ir__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 12px;
+}
+.pl-ir__row + .pl-ir__row { border-top: 1px solid var(--color-separator); }
+.pl-ir__body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pl-ir__name { font-size: 15px; font-weight: 700; color: var(--color-label); }
+.pl-ir__reason {
+  margin-top: 1px;
+  font-size: 13px;
+  color: var(--color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-ir__dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1C1C1E;
+}
+.pl-ir__dot--ok { background: var(--color-success-soft); color: var(--color-success-text); }
+.pl-ir__dot--warn { background: #F5A623; }
+.pl-ir__dot--bad { background: var(--color-danger); color: #FFFFFF; }
+.pl-ir__link { flex: none; }
+.pl-ir__link--bad { color: var(--color-danger-text); }
+.pl-ir__option { text-align: left; }

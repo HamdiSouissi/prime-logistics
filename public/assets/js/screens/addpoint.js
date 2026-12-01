@@ -21,15 +21,26 @@ export async function openAddPoint(options = {}) {
     const places = await getPlaces();
     place = places.find((item) => item.id === options.placeId) ?? null;
   }
+  if (options.preset && !place) {
+    // Pré-remplissage sans lieu existant (correction d'import).
+    place = {
+      type: options.preset.type ?? PLACE_TYPES.magasin,
+      enseigne: options.preset.type === PLACE_TYPES.boutique ? null : (options.preset.enseigne ?? 'autre'),
+      window: options.preset.window ?? null,
+    };
+  }
   const state = getState();
   setState({
     screen: SCREENS.ADDPOINT,
     fitToken: state.fitToken + 1,
     addPoint: {
-      context: options.context === 'tourtype' && options.tourType ? 'tourtype' : 'day',
+      context: options.context === 'tourtype' && options.tourType ? 'tourtype'
+        : options.context === 'import' ? 'import'
+          : 'day',
+      importIndex: Number.isInteger(options.importIndex) ? options.importIndex : null,
       tourTypeId: options.tourType?.id ?? null,
       tourTypeName: options.tourType?.name ?? null,
-      query: '',
+      query: options.initialQuery ?? '',
       selected: null,
       type: place?.type ?? PLACE_TYPES.magasin,
       enseigne: place?.type === PLACE_TYPES.boutique ? null : (place?.enseigne ?? 'autre'),
@@ -98,6 +109,27 @@ async function confirmAddPoint(target) {
   const fullPlace = { ...place, type: data.type, enseigne: data.enseigne, window };
   await putPlace(fullPlace);
 
+  if (data.context === 'import') {
+    // Correction d'une ligne d'import : le lieu rejoint le carnet et la revue.
+    const index = Number.isInteger(data.importIndex) ? data.importIndex : -1;
+    const review = getState().importReview;
+    if (review && index >= 0 && review.rows?.[index]) {
+      const rows = review.rows.map((row, position) => (position === index
+        ? { ...row, status: 'found', place: { ...place, ...fullPlace, lat: place.lat, lng: place.lng } }
+        : row));
+      setState({
+        screen: SCREENS.IMPORTREVIEW,
+        importReview: { ...review, rows },
+        addPoint: null,
+        fitToken: getState().fitToken + 1,
+      });
+      show({ icon: 'check', title: 'Adresse corrigée', duration: 3000 });
+      return;
+    }
+    setState({ screen: SCREENS.TOURTYPES, addPoint: null, fitToken: getState().fitToken + 1 });
+    return;
+  }
+
   if (target === 'tourtype' && data.context === 'tourtype') {
     const { addPlaceToTourType, openTourTypeDetail } = await import('../tourtype-actions.js');
     await addPlaceToTourType({ id: data.tourTypeId }, fullPlace);
@@ -154,16 +186,17 @@ export function renderAddPoint(root, state) {
   const boutiqueMin = settings.durationBoutique ?? 5;
   const inTourType = data.context === 'tourtype';
 
+  const inImport = data.context === 'import';
   const header = sheetHeader({
     title: 'Ajouter un point',
     subtitle: inTourType
       ? `${data.tourTypeName ?? 'Tournée type'} · ${new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date()).replace('.', '')}`
-      : 'Tournée du jour',
+      : inImport ? 'Corriger l’adresse importée' : 'Tournée du jour',
     onClose: () => {
       autocomplete?.destroy?.();
       autocomplete = null;
       setState({
-        screen: inTourType ? SCREENS.TOURTYPE : SCREENS.HOME,
+        screen: inTourType ? SCREENS.TOURTYPE : inImport ? SCREENS.IMPORTREVIEW : SCREENS.HOME,
         addPoint: null,
         fitToken: getState().fitToken + 1,
       });
@@ -426,7 +459,7 @@ export function renderAddPoint(root, state) {
   paintSegment();
   paintFound();
 
-  // Pied : depuis une tournée type, deux choix ; ailleurs un seul bouton.
+  // Pied : depuis une tournée type, deux choix ; correction d'import et ailleurs, un bouton.
   if (inTourType) {
     footer.append(
       secondaryButton('Juste aujourd’hui', { onClick: () => confirmAddPoint('day') }),

@@ -766,3 +766,23 @@
 - la fin affichée est `end_time` du serveur (inclut le service du dernier arrêt) ;
 - `window_ok: false` peut s'afficher avec « dépassé de 0 min » quand l'arrivée dépasse la fin de moins de 30 s (arrondi minute) ;
 - la simulation locale du Réorganiser utilise les durées apprises (`serviceById`) comme V1.0 ; l'écart éventuel avec le calcul serveur (durées par type) est signalé si l'enregistrement passe par le réseau.
+
+## V1.1 L6 — Import / export Excel et CSV (2026-12-01)
+
+**Objectif :** lire un fichier Excel/CSV de tournées, vérifier les points localisés, exporter l'historique, une tournée terminée ou une tournée type.
+
+**Réalisé :**
+- serveur (`ScheduleFileService.php` + actions `import`, `model`, `export`) : CSV `;` ou `,` détecté, UTF-8 avec/sans BOM, Windows-1252 converti ; XLSX natif ZipArchive + SimpleXML (sharedStrings, première feuille, heures en fraction de jour → HH:MM) ; bornes 2 Mo / 500 lignes ; type Magasin/Boutique insensible à la casse (vide → Magasin), enseigne inconnue → Autre, créneaux « 7h », « 7h30 », « 07:30 » ; modèle téléchargeable avec 2 lignes d'exemple (CSV toujours, XLSX si ZipArchive) ; export CSV `;` UTF-8 avec BOM (dates JJ/MM/AAAA, heures HH:MM) ou XLSX natif, en téléchargement direct ;
+- téléphone : « Importer Excel / CSV » ouvre le sélecteur de fichier ; « Lecture du fichier… » puis « Localisation x/n » ; localisation ligne par ligne — carnet d'abord (`matchPlaces`, correspondances proches < 50 m), puis `resolve_address` (cache serveur existant), 250 ms entre les appels ; statuts Trouvé (1 résultat fiable), Douteux (plusieurs résultats non regroupés ou numéro manquant), Introuvable (0 résultat ou réseau indisponible) ; aucune ligne n'est enregistrée avant la confirmation ;
+- écran « Vérifier l'import » (carte voilée 12 %) : grille Trouvés (vert 20 px) / Douteux (#7A4A00) / Introuvable (#C2312B), texte « Colonne « Tournée » : Tournée 9 · type et créneaux lus pour N lignes », groupe À VÉRIFIER (rond orange 26 px « ! » + raison + « Choisir › » qui liste les résultats possibles ; rond rouge à croix blanche + « Corriger › » en rouge qui ouvre « Ajouter un point » pré-rempli — adresse, type, enseigne, créneau — et ramène la ligne en « trouvé »), groupe TROUVÉS (rond vert à coche, « N points localisés », « Voir la liste › »), pied « Annuler » + « Ajouter N points » ; chaque nom de la colonne « Tournée » crée ou complète une tournée type sans doublon de lieu (< 50 m) ; sans colonne « Tournée » → ajout à la tournée du jour ;
+- exports : Réglages → « Exporter l'historique · CSV / Excel » (feuille CSV/Excel, une ligne par arrêt : Date, Tournée, Ordre, Nom, Adresse, Type, Enseigne, Créneau, Arrivée prévue/réelle, Fin sur place, Statut, Motif d'échec, Retard (min) ; type/enseigne/créneau enrichis depuis le carnet via `placeId`) ; récapitulatif → « Exporter » (secondaire) au pied ; tournée type → feuille du titre « Exporter » (format du modèle, réimportable) ;
+- `tests/ImportExportTest.php` : 19 assertions 0 échec (séparateur, BOM, Windows-1252, normalisation, bornes, BOM d'export, guillemets, modèle, XLSX écrit/relu, fraction de jour → 07:00).
+
+**Tests :** smoke L6 (WebKit, SW bloqué, réseau simulé) : revue 1/1/1 → colonne Tournée « Tournée 9 », douteux « Choisir › », introuvable « Corriger › », pied « Annuler | Ajouter 1 point », choix → 2/0/1, confirmation → tournée type « Tournée 9 » complétée avec 2 lieux (doublon < 50 m évité) ; smoke L6 bis : « Corriger › » ouvre la popup pré-remplie (adresse, Magasin, Franprix, 7h–10h), confirmation → revue 1/0/0 ; export CSV vérifié par curl (BOM + guillemets + en-têtes) ; régressions : full-journey 0 échec, explicit-geocode 6 ✓, depot-touch 2 échecs pré-existants, Node unitaires vertes, PwaTest 110 ✓, TimeWindowTest 41 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- la localisation se fait depuis le téléphone (carnet puis `resolve_address`) : le serveur ne géocode jamais les lignes lui-même (les données restent locales, la petite pause est côté client) ;
+- « Modèle » télécharge le CSV par défaut ; l'XLSX du modèle dépend de ZipArchive (actif sur ce serveur de test ; sur un serveur sans Zip, message dédié) ;
+- « Corriger › » enregistre le lieu corrigé dans le carnet puis marque la ligne « trouvé » ; la ligne reste modifiable jusqu'à « Ajouter N points » ;
+- l'export XLSX écrit toutes les cellules en texte (heures « HH:MM », créneaux « 07:00–10:00 ») : Excel les lit telles quelles ;
+- l'export de l'historique n'a pas d'Arrivée prévue par arrêt quand la prévision n'a pas été persistée avec la tournée (colonne vide).

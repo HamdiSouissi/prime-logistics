@@ -71,6 +71,8 @@ const SHELL_ASSETS = [
   '/assets/js/screens/tourtypes.js',
   '/assets/js/screens/tourtype.js',
   '/assets/js/screens/addpoint.js',
+  '/assets/js/screens/importreview.js',
+  '/assets/js/import-actions.js',
   '/assets/js/tour-model.js',
   '/assets/js/tour-reorder.js',
   '/assets/js/ui/reorder-list.js',

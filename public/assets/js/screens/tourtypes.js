@@ -2,6 +2,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
+import { downloadModel, pickImportFile } from '../import-actions.js';
 import {
   primaryButton, secondaryButton, sectionTitle, sheetHeader,
 } from '../ui/clarte.js';
@@ -178,14 +179,14 @@ export function renderTourTypes(root, state) {
         type: 'button',
         className: 'pl-tt-file',
         attrs: { 'aria-label': 'Importer Excel ou CSV' },
-        on: { click: () => showToast('Import disponible à la prochaine mise à jour.') },
+        on: { click: () => pickImportFile() },
       }, [icon('downloadTray', 16, { stroke: 2.2 }), el('span', { text: 'Importer Excel / CSV' })]),
       el('button', {
         type: 'button',
         className: 'pl-tt-file pl-tt-file--model',
         text: 'Modèle',
         attrs: { 'aria-label': 'Télécharger le modèle' },
-        on: { click: () => showToast('Modèle disponible à la prochaine mise à jour.') },
+        on: { click: () => void downloadModel('csv') },
       }),
     ]));
 

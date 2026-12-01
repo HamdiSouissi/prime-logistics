@@ -1,0 +1,562 @@
+<?php
+
+declare(strict_types=1);
+
+namespace PrimeLogistics\Services;
+
+use InvalidArgumentException;
+use RuntimeException;
+use ZipArchive;
+
+/**
+ * Lecture et écriture des fichiers de tournées (V1.1, lot L6).
+ *
+ * Lecture : CSV (`;` ou `,` détecté, UTF-8 avec ou sans BOM, Windows-1252 converti)
+ * ou XLSX (ZipArchive + SimpleXML, sharedStrings, première feuille, heures en
+ * fraction de jour converties). Écriture : CSV `;` UTF-8 avec BOM ou XLSX natif.
+ * Aucune dépendance externe : ZipArchive doit être actif pour l'XLSX.
+ */
+final class ScheduleFileService
+{
+    public const MAX_BYTES = 2 * 1024 * 1024;
+    public const MAX_ROWS = 500;
+
+    /** En-têtes du modèle : Tournée ; Nom ; Adresse ; Type ; Enseigne ; Créneau début ; Créneau fin. */
+    public const HEADERS = ['Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin'];
+
+    /**
+     * Exception dédiée quand le format demandé est indisponible (ZipArchive absent).
+     */
+    public static function excelUnavailable(): RuntimeException
+    {
+        return new RuntimeException('Lecture Excel indisponible sur ce serveur, utilisez le CSV');
+    }
+
+    /**
+     * Lit un fichier complet (octets) et renvoie les lignes normalisées.
+     *
+     * @return array{rows: list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string}>, count: int}
+     */
+    public function parse(string $filename, string $bytes): array
+    {
+        if (strlen($bytes) > self::MAX_BYTES) {
+            throw new InvalidArgumentException('Le fichier dépasse 2 Mo.');
+        }
+        $lower = mb_strtolower($filename);
+        if (str_ends_with($lower, '.xlsx')) {
+            $table = $this->readXlsx($bytes);
+        } else {
+            $table = $this->readCsv($bytes);
+        }
+        $rows = $this->normalize($table);
+        if (count($rows) > self::MAX_ROWS) {
+            throw new InvalidArgumentException('Le fichier contient plus de ' . self::MAX_ROWS . ' lignes.');
+        }
+
+        return ['rows' => $rows, 'count' => count($rows)];
+    }
+
+    /**
+     * CSV : séparateur `;` ou `,` détecté sur la première ligne, BOM retiré,
+     * Windows-1252 converti si l'octet stream n'est pas de l'UTF-8 valide.
+     *
+     * @return list<list<string>>
+     */
+    private function readCsv(string $bytes): array
+    {
+        if (str_starts_with($bytes, "\xEF\xBB\xBF")) {
+            $bytes = substr($bytes, 3);
+        }
+        if (!mb_check_encoding($bytes, 'UTF-8')) {
+            $bytes = mb_convert_encoding($bytes, 'UTF-8', 'Windows-1252');
+        }
+        $lines = preg_split('/\r\n|\r|\n/', trim($bytes)) ?: [];
+        $lines = array_values(array_filter($lines, static fn (string $line): bool => trim($line) !== ''));
+        if ($lines === []) {
+            throw new InvalidArgumentException('Le fichier est vide.');
+        }
+        $delimiter = $this->detectDelimiter($lines[0]);
+        $rows = [];
+        foreach ($lines as $line) {
+            $rows[] = $this->splitLine($line, $delimiter);
+        }
+
+        return $rows;
+    }
+
+    private function detectDelimiter(string $headerLine): string
+    {
+        $semicolons = substr_count($headerLine, ';');
+        $commas = substr_count($headerLine, ',');
+
+        return $semicolons >= $commas ? ';' : ',';
+    }
+
+    /** Découpe une ligne CSV avec guillemets doubles échappés (""). */
+    private function splitLine(string $line, string $delimiter): array
+    {
+        $fields = [];
+        $current = '';
+        $inQuotes = false;
+        $length = strlen($line);
+        for ($index = 0; $index < $length; $index++) {
+            $char = $line[$index];
+            if ($inQuotes) {
+                if ($char === '"') {
+                    if ($index + 1 < $length && $line[$index + 1] === '"') {
+                        $current .= '"';
+                        $index++;
+                    } else {
+                        $inQuotes = false;
+                    }
+                } else {
+                    $current .= $char;
+                }
+                continue;
+            }
+            if ($char === '"') {
+                $inQuotes = true;
+                continue;
+            }
+            if ($char === $delimiter) {
+                $fields[] = $current;
+                $current = '';
+                continue;
+            }
+            $current .= $char;
+        }
+        $fields[] = $current;
+
+        return array_map(static fn (string $field): string => trim($field), $fields);
+    }
+
+    /**
+     * XLSX natif : ZipArchive + SimpleXML, sharedStrings, première feuille.
+     * Les heures Excel (fraction de jour) sont converties en HH:MM.
+     *
+     * @return list<list<string>>
+     */
+    private function readXlsx(string $bytes): array
+    {
+        if (!class_exists(ZipArchive::class)) {
+            throw self::excelUnavailable();
+        }
+        $temp = tempnam(sys_get_temp_dir(), 'plx');
+        if ($temp === false) {
+            throw new RuntimeException('Lecture Excel impossible.');
+        }
+        try {
+            file_put_contents($temp, $bytes);
+            $zip = new ZipArchive();
+            if ($zip->open($temp) !== true) {
+                throw new InvalidArgumentException('Fichier Excel illisible.');
+            }
+            try {
+                $shared = $this->readSharedStrings($zip);
+                $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+                if (!is_string($sheetXml) || $sheetXml === '') {
+                    throw new InvalidArgumentException('Fichier Excel sans feuille lisible.');
+                }
+                $sheet = simplexml_load_string($sheetXml);
+                if ($sheet === false) {
+                    throw new InvalidArgumentException('Fichier Excel illisible.');
+                }
+                $table = [];
+                foreach ($sheet->sheetData->row as $rowNode) {
+                    $cells = [];
+                    foreach ($rowNode->c as $cell) {
+                        $reference = (string) ($cell['r'] ?? '');
+                        $column = $this->columnIndex($reference);
+                        $type = (string) ($cell['t'] ?? '');
+                        $valueNode = $cell->v ?? null;
+                        $raw = $valueNode === null ? '' : (string) $valueNode;
+                        if ($type === 's') {
+                            $cells[$column] = $shared[(int) $raw] ?? '';
+                            continue;
+                        }
+                        if ($type === 'inlineStr' && isset($cell->is->t)) {
+                            $cells[$column] = (string) $cell->is->t;
+                            continue;
+                        }
+                        $cells[$column] = $this->formatNumeric((string) $cell['s'] ?? '', $raw, (string) ($cell['t'] ?? ''));
+                    }
+                    $table[] = $this->densify($cells);
+                }
+
+                return $table;
+            } finally {
+                $zip->close();
+            }
+        } finally {
+            @unlink($temp);
+        }
+    }
+
+    /** @return list<string> */
+    private function readSharedStrings(ZipArchive $zip): array
+    {
+        $xml = $zip->getFromName('xl/sharedStrings.xml');
+        if (!is_string($xml) || $xml === '') {
+            return [];
+        }
+        $root = simplexml_load_string($xml);
+        if ($root === false) {
+            return [];
+        }
+        $strings = [];
+        foreach ($root->si as $item) {
+            $text = '';
+            if (isset($item->t)) {
+                $text = (string) $item->t;
+            } else {
+                foreach ($item->r ?? [] as $run) {
+                    $text .= (string) $run->t;
+                }
+            }
+            $strings[] = $text;
+        }
+
+        return $strings;
+    }
+
+    /** Heure Excel en fraction de jour (0.2916 = 07:00) → HH:MM ; nombres → texte net. */
+    private function formatNumeric(string $style, string $raw, string $type): string
+    {
+        if ($type === 'str' || !is_numeric($raw) || $raw === '') {
+            return $raw;
+        }
+        $number = (float) $raw;
+        // Une fraction < 1 entre 0 et 1 avec un style horaire (ou l'usage local) est une heure.
+        if ($number > 0 && $number < 1) {
+            return $this->dayFractionToClock($number);
+        }
+        if ($number >= 0 && $number < 100 && fmod($number, 1) !== 0.0 && str_contains($style, '13') === false && $this->looksLikeTimeStyle($style)) {
+            $days = $number - floor($number);
+
+            return $this->dayFractionToClock($days);
+        }
+
+        return rtrim(rtrim((string) $raw, '0'), '.');
+    }
+
+    private function looksLikeTimeStyle(string $style): bool
+    {
+        // Aucune table de styles : on considère qu'une fraction de jour est une heure.
+        return $style !== '';
+    }
+
+    private function dayFractionToClock(float $fraction): string
+    {
+        $seconds = (int) round($fraction * 86400) % 86400;
+
+        return sprintf('%02d:%02d', intdiv($seconds, 3600), intdiv($seconds % 3600, 60));
+    }
+
+    /** Colonne « B » → 1, « AB » → 27. */
+    private function columnIndex(string $reference): int
+    {
+        preg_match('/^([A-Z]+)/', $reference, $match);
+        $letters = $match[1] ?? 'A';
+        $index = 0;
+        foreach (str_split($letters) as $letter) {
+            $index = $index * 26 + (ord($letter) - 64);
+        }
+
+        return $index - 1;
+    }
+
+    /** Complète une ligne clairsemée (cellules vides au milieu). */
+    private function densify(array $cells): array
+    {
+        if ($cells === []) {
+            return [];
+        }
+        $max = max(array_keys($cells));
+        $row = [];
+        for ($index = 0; $index <= $max; $index++) {
+            $row[] = trim((string) ($cells[$index] ?? ''));
+        }
+
+        return $row;
+    }
+
+    /**
+     * Normalise la table : en-têtes attendus puis valeurs.
+     *
+     * @param list<list<string>> $table
+     * @return list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string}>
+     */
+    private function normalize(array $table): array
+    {
+        // Trouve la ligne d'en-têtes (colonne Adresse obligatoire).
+        $headerIndex = -1;
+        $columns = [];
+        foreach ($table as $index => $row) {
+            $headers = array_map(
+                static fn (string $cell): string => mb_strtolower(trim($cell, " \t\"")),
+                $row
+            );
+            $address = null;
+            foreach ($headers as $position => $header) {
+                if (in_array($header, ['adresse', 'address'], true)) {
+                    $address = $position;
+                    break;
+                }
+            }
+            if ($address !== null) {
+                $headerIndex = $index;
+                $columns = $this->mapColumns($headers);
+                break;
+            }
+        }
+        if ($headerIndex < 0 || !isset($columns['address'])) {
+            throw new InvalidArgumentException('Le fichier n’a pas de colonne « Adresse ».');
+        }
+
+        $rows = [];
+        foreach (array_slice($table, $headerIndex + 1) as $row) {
+            $get = static function (string $key) use ($row, $columns): string {
+                $position = $columns[$key] ?? null;
+
+                return $position === null ? '' : (string) ($row[$position] ?? '');
+            };
+            $name = trim($get('name'));
+            $address = trim($get('address'));
+            if ($name === '' && $address === '') {
+                continue;
+            }
+            $type = mb_strtolower(trim($get('type')));
+            $type = str_contains($type, 'bout') ? 'boutique' : 'magasin';
+            $enseigne = $this->normalizeEnseigne(trim($get('enseigne')));
+            $rows[] = [
+                'tour' => trim($get('tour')) !== '' ? trim($get('tour')) : null,
+                'name' => $name !== '' ? $name : $address,
+                'address' => $address,
+                'type' => $type,
+                'enseigne' => $enseigne,
+                'window_start' => $this->normalizeClock($get('window_start')),
+                'window_end' => $this->normalizeClock($get('window_end')),
+            ];
+        }
+        if ($rows === []) {
+            throw new InvalidArgumentException('Le fichier ne contient aucune ligne exploitable.');
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param list<string> $headers
+     * @return array<string, int>
+     */
+    private function mapColumns(array $headers): array
+    {
+        $aliases = [
+            'tour' => ['tournée', 'tournee', 'tour', 'tournée type'],
+            'name' => ['nom', 'name', 'lieu'],
+            'address' => ['adresse', 'address'],
+            'type' => ['type'],
+            'enseigne' => ['enseigne'],
+            'window_start' => ['créneau début', 'creneau debut', 'début', 'debut'],
+            'window_end' => ['créneau fin', 'creneau fin', 'fin'],
+        ];
+        $map = [];
+        foreach ($aliases as $key => $variants) {
+            foreach ($headers as $position => $header) {
+                if (in_array($header, $variants, true)) {
+                    $map[$key] = $position;
+                    break;
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /** Enseigne reconnue sinon « autre » (accent et casse ignorés). */
+    private function normalizeEnseigne(string $value): string
+    {
+        $fold = mb_strtolower(trim($value));
+        $fold = strtr($fold, [
+            'é' => 'e', 'è' => 'e', 'ê' => 'e', 'à' => 'a', 'ç' => 'c',
+        ]);
+        $aliases = [
+            'carrefour city' => 'carrefour-city', 'carrefour' => 'carrefour-city',
+            'franprix' => 'franprix', 'monoprix' => 'monoprix',
+            'intermarche' => 'intermarche', 'intermarché' => 'intermarche',
+            'g20' => 'g20', 'auchan' => 'auchan', 'autre' => 'autre',
+        ];
+
+        return $aliases[$fold] ?? 'autre';
+    }
+
+    /** HH:MM strict, sinon null (une saisie invalide est simplement ignorée). */
+    private function normalizeClock(string $value): ?string
+    {
+        $value = trim($value);
+        // « 7h », « 7h30 », « 07:30 » : une saisie invalide est simplement ignorée.
+        if (preg_match('/^([01]?\d|2[0-3])h(?:([0-5]\d))?$/i', $value, $match) === 1) {
+            return sprintf('%02d:%02d', (int) $match[1], (int) ($match[2] ?? 0));
+        }
+        if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $value) === 1) {
+            return $value;
+        }
+
+        return null;
+    }
+
+    /**
+     * Lignes d'exemple du modèle téléchargeable.
+     * @return list<list<string>>
+     */
+    public static function modelRows(): array
+    {
+        return [
+            self::HEADERS,
+            ['Tournée 1', 'Carrefour City Vitton', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00'],
+            ['Tournée 1', 'Boutique Bellecour', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', ''],
+        ];
+    }
+
+    /**
+     * Export CSV `;` UTF-8 avec BOM.
+     * @param list<list<string>> $table
+     */
+    public function buildCsv(array $table): string
+    {
+        $lines = [];
+        foreach ($table as $row) {
+            $lines[] = implode(';', array_map(static function ($cell): string {
+                $cell = (string) $cell;
+                $needsQuotes = str_contains($cell, ';') || str_contains($cell, '"') || str_contains($cell, "\n") || str_contains($cell, ',');
+
+                return $needsQuotes ? '"' . str_replace('"', '""', $cell) . '"' : $cell;
+            }, $row));
+        }
+
+        return "\xEF\xBB\xBF" . implode("\r\n", $lines) . "\r\n";
+    }
+
+    /**
+     * Export XLSX natif (ZipArchive) : une feuille, chaînes partagées.
+     * @param list<list<string>> $table
+     */
+    public function buildXlsx(array $table): string
+    {
+        if (!class_exists(ZipArchive::class)) {
+            throw self::excelUnavailable();
+        }
+        $temp = tempnam(sys_get_temp_dir(), 'plxw');
+        if ($temp === false) {
+            throw new RuntimeException('Export Excel impossible.');
+        }
+        try {
+            $zip = new ZipArchive();
+            if ($zip->open($temp, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+                throw new RuntimeException('Export Excel impossible.');
+            }
+            $shared = [];
+            $sharedIndex = [];
+            $rowsXml = [];
+            foreach ($table as $rowIndex => $row) {
+                $cells = [];
+                foreach (array_values($row) as $columnIndex => $value) {
+                    $value = (string) $value;
+                    $reference = $this->columnLetter($columnIndex) . ($rowIndex + 1);
+                    $sharedId = null;
+                    if ($value !== '') {
+                        if (!isset($sharedIndex[$value])) {
+                            $sharedIndex[$value] = count($shared);
+                            $shared[] = $value;
+                        }
+                        $sharedId = $sharedIndex[$value];
+                    }
+                    if ($sharedId !== null) {
+                        $escaped = htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                        $cells[] = sprintf('<c r="%s" t="s"><v>%d</v></c>', $reference, $sharedId);
+                    } else {
+                        $cells[] = sprintf('<c r="%s"/>', $reference);
+                    }
+                }
+                $rowsXml[] = sprintf('<row r="%d">%s</row>', $rowIndex + 1, implode('', $cells));
+            }
+            $sharedXml = '';
+            foreach ($shared as $text) {
+                $escaped = htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $sharedXml .= "<si><t xml:space=\"preserve\">{$escaped}</t></si>";
+            }
+            $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                . implode('', $rowsXml)
+                . '</sheetData></worksheet>';
+            $sharedStringsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' . count($shared) . '" uniqueCount="' . count($shared) . '">'
+                . $sharedXml
+                . '</sst>';
+            $zip->addFromString('[Content_Types].xml', $this->contentTypesXml());
+            $zip->addFromString('_rels/.rels', $this->rootRelsXml());
+            $zip->addFromString('xl/workbook.xml', $this->workbookXml());
+            $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRelsXml());
+            $zip->addFromString('xl/sharedStrings.xml', $sharedStringsXml);
+            $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
+            $zip->close();
+
+            $bytes = (string) file_get_contents($temp);
+        } finally {
+            @unlink($temp);
+        }
+
+        return $bytes;
+    }
+
+    private function columnLetter(int $index): string
+    {
+        $letters = '';
+        $index += 1;
+        while ($index > 0) {
+            $rest = ($index - 1) % 26;
+            $letters = chr(65 + $rest) . $letters;
+            $index = intdiv($index - $rest, 26);
+        }
+
+        return $letters;
+    }
+
+    private function contentTypesXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+            . '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+            . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            . '</Types>';
+    }
+
+    private function rootRelsXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            . '</Relationships>';
+    }
+
+    private function workbookXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            . 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<sheets><sheet name="Tournées" sheetId="1" r:id="rId1"/></sheets>'
+            . '</workbook>';
+    }
+
+    private function workbookRelsXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>'
+            . '</Relationships>';
+    }
+}

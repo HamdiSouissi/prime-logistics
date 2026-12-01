@@ -5,6 +5,8 @@ export const SCREENS = {
   TOURTYPES: 'tourtypes', TOURTYPE: 'tourtype',
   // V1.1 : popup « Ajouter un point ».
   ADDPOINT: 'addpoint',
+  // V1.1 : vérifier l'import (L6).
+  IMPORTREVIEW: 'importreview',
 };
 
 let demoTour = null;
@@ -70,6 +72,8 @@ function initialState() {
     mapPreview: null,
     // V1.1 : popup « Ajouter un point » (type, enseigne, créneau, sélection).
     addPoint: null,
+    // V1.1 : vérifier l'import (L6).
+    importReview: null,
     loading: null,
     error: null,
     offline: false,

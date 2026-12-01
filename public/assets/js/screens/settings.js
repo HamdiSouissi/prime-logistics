@@ -8,6 +8,8 @@ import { playIconFeedback } from '../ui/motion.js';
 import { show } from '../ui/island.js';
 import { showToast } from '../ui/toast.js';
 import { openRefreshSheet } from '../refresh.js';
+import { listTours } from '../history-store.js';
+import { historyExportTable, exportRowsWithFormatPicker } from '../import-actions.js';
 import { apiRequest } from '../api.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
@@ -636,7 +638,7 @@ export function renderSettings(root) {
   const footer = el('div', { className: 'sheet-footer pl-footer' }, [
     secondaryButton('Exporter l’historique · CSV / Excel', {
       iconName: 'downloadTray',
-      onClick: () => showToast('Disponible à la prochaine mise à jour.'),
+      onClick: () => void exportHistory(),
     }),
   ]);
 
@@ -647,4 +649,18 @@ export function renderSettings(root) {
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
+}
+
+/** Export de l'historique : une ligne par arrêt, mise en forme par le serveur. */
+async function exportHistory() {
+  const tours = await listTours();
+  if (tours.length === 0) {
+    showToast('Aucune tournée dans l’historique.');
+    return;
+  }
+  const { getPlaces } = await import('../storage.js');
+  const placesById = new Map((await getPlaces()).map((place) => [String(place.id), place]));
+  const table = historyExportTable(tours, placesById);
+  const saved = await exportRowsWithFormatPicker(table, 'historique', { showToast });
+  if (saved) show({ icon: 'check', title: 'Historique exporté', duration: 3000 });
 }
