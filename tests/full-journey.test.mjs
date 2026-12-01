@@ -185,6 +185,22 @@ async function assertMarkerAboveSheet(page, name) {
         uncovered: Boolean(hit) && (hit === marker || marker.contains(hit) || hit.contains(marker)),
       }];
     });
+    // V1.1 : la popup « Ajouter un point » couvre 70 % de la carte ; le champ
+    // focalisé peut ouvrir le clavier et décaler le panneau (offset visuel du
+    // navigateur). On vérifie que l'épingle est visible et non recouverte.
+    const apPin = document.querySelector('#map .marker-ap__pin');
+    if (apPin) {
+      const r = apPin.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      const pin = {
+        ok: Boolean(hit) && (hit === apPin || apPin.contains(hit) || (hit.classList?.contains('marker-ap__core'))),
+        top: Math.round(r.top), bottom: Math.round(r.bottom), barsBottom: Math.round(barsBottom),
+        sheetTop: Math.round(sheetRect.top), total: markers.length,
+      };
+      return pin;
+    }
     return {
       ok: candidates.some((candidate) => candidate.uncovered),
       total: markers.length,
@@ -280,16 +296,17 @@ async function mainFlow(page, captureNamePrefix = null, vp = { width: 390, heigh
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-01-accueil`, vp.width, vp.height);
   await assertMarkerAboveSheet(page, 'Accueil');
 
+  // V1.1 : le champ de recherche ouvre la popup « Ajouter un point ».
   const searchBtn = page.locator('button[aria-label="Rechercher une adresse"]').first();
   await tap(page, searchBtn, 'Rechercher une adresse');
-  check('Ecran Ajouter ouvert', await page.locator('#add-screen:not([hidden])').isVisible());
-  check('Titre Ajouter visible', await page.locator('#add-screen h2', { hasText: 'Ajouter' }).isVisible());
+  check('Popup Ajouter un point ouverte', await page.locator('#addpoint-screen:not([hidden]) .pl-ap__input').isVisible());
+  check('Titre Ajouter un point visible', await page.locator('#addpoint-screen h2', { hasText: 'Ajouter un point' }).isVisible());
   await assertMarkerAboveSheet(page, 'Ajouter');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-02-ajouter`, vp.width, vp.height);
 
-  const closeAdd = page.locator('#add-screen button[aria-label="Fermer"]').first();
-  check('Bouton Fermer Ajouter présent', await closeAdd.count() === 1);
-  await tap(page, closeAdd, 'Fermer Ajouter');
+  const closeAdd = page.locator('#addpoint-screen button[aria-label="Fermer"]').first();
+  check('Bouton Fermer popup présent', await closeAdd.count() === 1);
+  await tap(page, closeAdd, 'Fermer popup');
   check('Retour accueil après fermer', await page.locator('#home-screen:not([hidden])').isVisible());
 
   const planBtn = page.locator('#home-screen .btn--plan, button:has-text("Planifier ma tournée")').first();

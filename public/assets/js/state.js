@@ -3,6 +3,8 @@ export const SCREENS = {
   HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live', SUMMARY: 'summary', HISTORY: 'history', SETTINGS: 'settings', FAILURE: 'failure',
   // V1.1 : gestion des tournées types.
   TOURTYPES: 'tourtypes', TOURTYPE: 'tourtype',
+  // V1.1 : popup « Ajouter un point ».
+  ADDPOINT: 'addpoint',
 };
 
 let demoTour = null;
@@ -66,6 +68,8 @@ function initialState() {
     tourTypeLoading: false,
     loadedTourType: null,
     mapPreview: null,
+    // V1.1 : popup « Ajouter un point » (type, enseigne, créneau, sélection).
+    addPoint: null,
     loading: null,
     error: null,
     offline: false,

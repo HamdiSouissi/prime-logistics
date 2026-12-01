@@ -21,6 +21,7 @@ import { renderSettings } from './screens/settings.js';
 import { renderFailure, cancelFailure } from './screens/failure.js';
 import { renderTourTypes } from './screens/tourtypes.js';
 import { renderTourTypeDetail } from './screens/tourtype.js';
+import { renderAddPoint } from './screens/addpoint.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
@@ -45,6 +46,7 @@ const roots = {
   failure: document.getElementById('failure-screen'),
   tourtypes: document.getElementById('tourtypes-screen'),
   tourtype: document.getElementById('tourtype-screen'),
+  addpoint: document.getElementById('addpoint-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -370,6 +372,7 @@ function render() {
   roots.failure.hidden = state.screen !== SCREENS.FAILURE;
   roots.tourtypes.hidden = state.screen !== SCREENS.TOURTYPES;
   roots.tourtype.hidden = state.screen !== SCREENS.TOURTYPE;
+  roots.addpoint.hidden = state.screen !== SCREENS.ADDPOINT;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -400,6 +403,7 @@ function render() {
   if (state.screen === SCREENS.FAILURE) safeRender(() => renderFailure(roots.failure, state));
   if (state.screen === SCREENS.TOURTYPES) safeRender(() => renderTourTypes(roots.tourtypes, state));
   if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
+  if (state.screen === SCREENS.ADDPOINT) safeRender(() => renderAddPoint(roots.addpoint, state));
 
   safeRender(() => renderMap(state));
 }

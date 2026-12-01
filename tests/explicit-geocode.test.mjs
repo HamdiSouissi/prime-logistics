@@ -97,7 +97,11 @@ try {
     const storage = await import('/assets/js/storage.js');
     await storage.clearPlaces();
   });
+  // V1.1 : le champ de recherche ouvre la popup « Ajouter un point » ; l'écran
+  // Ajout reste accessible via la caméra (scan) de la popup.
   await page.getByRole('button', { name: 'Rechercher une adresse' }).click();
+  await page.waitForSelector('#addpoint-screen:not([hidden]) #addpoint-input');
+  await page.locator('#addpoint-screen .pl-ap__camera').click();
   await page.waitForSelector('#add-screen:not([hidden]) #address-input');
 
   await page.locator('#address-input').pressSequentially(QUERY, { delay: 380 });

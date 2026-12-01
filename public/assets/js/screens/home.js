@@ -359,7 +359,8 @@ export function renderHome(root, state) {
     on: {
       click: (event) => {
         playIconFeedback(event.currentTarget, 'btn--plus-spinning', 260);
-        openAdd('addresses');
+        // V1.1 : « Ajouter un point » en popup, avec type, enseigne et créneau.
+        import('../screens/addpoint.js').then(({ openAddPoint }) => openAddPoint({ context: 'day' }));
       },
     },
   }, [icon('search2', 18, { stroke: 2.2 }), el('span', { text: 'Rechercher une adresse' })]);

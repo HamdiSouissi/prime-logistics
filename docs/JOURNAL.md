@@ -737,3 +737,18 @@
 - « Importer Excel / CSV » et « Modèle » affichent un toast intermédiaire jusqu'au lot L6 ;
 - « Ajouter un point » du détail passe encore par l'écran Ajout V1.0 (la popup L4 prendra le relais) ;
 - `loadTourType` sans dépôt réglé charge la liste mais ne lance pas le calcul (comportement de `planTour`).
+
+## V1.1 L4 — Popup « Ajouter un point » (2026-12-01)
+
+**Objectif :** un seul formulaire pour saisir un point, où qu'on soit : type, enseigne, créneau facultatif.
+
+**Réalisé :** nouveau module `screens/addpoint.js` et écran `ADDPOINT` (section `#addpoint-screen`, carte assombrie à 18 %) ; champ de recherche actif (bordure 2 px noir, bouton caméra conservé → écran Ajout en mode scan) avec la combobox V1.0 ; ligne « adresse trouvée · N km/m du dépôt » sous les suggestions ; segmenté « Magasin · 20 min / Boutique · 5 min » (durées venues des Réglages) ; puces d'enseigne avec pastille à la couleur (Carrefour City, Franprix, Monoprix, Intermarché, G20, Auchan, Autre), masquées si Boutique ; puces de créneau (Aucun, Avant 7h, Avant 10h, 7h–10h, Personnalisé → champs Début/Fin, fin requise, début facultatif) ; pré-remplissage type/enseigne/créneau du lieu connu choisi dans les suggestions ; épingle rouge #D11F2B (contour blanc 2,5 px, rond blanc, halo 16 %) avec bulle blanche du nom sur la carte, le dépôt reste en noir ; pied à deux boutons depuis une tournée type (« Juste aujourd'hui » → liste du jour, « À la tournée type » → carnet + `placeIds`), un seul bouton « Ajouter à la tournée » ailleurs ; sous-titre « Tournée 1 · lundi 1 déc. » en tournée type, « Tournée du jour » sinon ; le lieu enregistré porte type/enseigne/créneau pour l'apprentissage. Entrées : champ de recherche de l'accueil, « Ajouter un point » du détail, (L6 : « Corriger › »). Saisies 100 % via `updateQuietly` : aucune re-rendu ne casse le focus pendant la frappe. Précaché `sw.js`.
+
+**Bug pré-existant corrigé (storage.js) :** `withPlacesStore` fermait la connexion IndexedDB à la fin de CHAQUE transaction ; les appels parallèles du démarrage tombaient sur « database connection is closing » et le carnet basculait silencieusement en mémoire (tours/places jamais persistées dans le navigateur). La connexion reste ouverte désormais ; vérifié : la tournée type et les lieux s'écrivent bien dans IndexedDB après correction.
+
+**Tests :** smoke L4 WebKit (390 × 844, 375 × 667) et Chromium : 9 contrôles verts (ouverture depuis l'accueil, enseigne choisie, focus conservé pendant les puces, boutique masque l'enseigne, champs Début/Fin personnalisés, adresse géocodée, garde-fou sans adresse) ; smoke L4 bis : épingle + bulle visibles, point ajouté au jour, caméra → écran Ajout, popup depuis le détail (sous-titre « Tournée 1 »), pied à deux boutons, lieu ajouté à la tournée type (IndexedDB vérifié) ; `full-journey` 212 assertions 0 échec (parcours mis à jour : la recherche ouvre la popup, la caméra mène à l'écran Ajout) ; `explicit-geocode` 6 ✓, `add-phase9` 6/13 (échecs identiques à la base, à revoir en L9), `known-place-swipe` timeout (comme la base) ; `depot-touch` 28 assertions / 2 échecs pré-existants (safe-bottom) ; Node unitaires vertes ; PwaTest 110 ✓ ; TimeWindowTest 41 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- pas d'auto-focus du champ à l'ouverture : le clavier virtuel relevait le panneau et masquait l'épingle sous les barres du haut ; l'utilisateur touche le champ pour taper (carte et épingle lisibles dès l'ouverture) ;
+- l'épingle se place au centre de la carte (les insets de recadrage la gardent dans la bande visible) et suit l'adresse choisie quand elle existe ;
+- saisie libre validée (Entrée ou « Utiliser ») : géocodage direct de la saisie via `resolve_address`, sans passer par la liste du jour.

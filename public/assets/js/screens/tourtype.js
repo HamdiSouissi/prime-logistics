@@ -336,18 +336,10 @@ export function renderTourTypeDetail(root, state) {
     const active = (tourType.placeIds ?? []).filter((id) => !(tourType.skippedToday ?? []).includes(id));
     footer.append(secondaryButton('Ajouter un point', {
       onClick: () => {
-        setState({
-          screen: SCREENS.ADD,
-          addMode: 'stop',
-          addTab: 'single',
-          returnScreen: SCREENS.TOURTYPE,
-          singleQuery: '',
-          singleResults: [],
-          singleStatus: 'idle',
-          selectedResult: null,
-          scan: null,
-          error: null,
-        });
+        import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({
+          context: 'tourtype',
+          tourType: getState().tourTypeDetail,
+        }));
       },
     }));
     footer.append(primaryButton(`Charger · ${active.length}`, {

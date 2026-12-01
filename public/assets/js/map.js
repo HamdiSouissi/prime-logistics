@@ -134,6 +134,20 @@ function homeIcon() {
   return L.divIcon({ html: node.outerHTML, className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
 }
 
+/** Épingle rouge du point proposé, bulle du nom au-dessus (popup « Ajouter un point », maquette P1). */
+function addPointIcon(label) {
+  const node = el('div', { className: 'marker-ap' }, [
+    label ? el('span', { className: 'marker-ap__bubble', text: label }) : null,
+    el('span', { className: 'marker-ap__pin' }, [el('span', { className: 'marker-ap__core' })]),
+  ]);
+  return L.divIcon({
+    html: node.outerHTML,
+    className: '',
+    iconSize: [220, 74],
+    iconAnchor: [110, 74],
+  });
+}
+
 /** Trajet de retour à la maison (écran Fin de tournée), fourni par summary.js. */
 export function setHomeRoute(route) {
   homeRoute = route && Array.isArray(route.coordinates) ? route : null;
@@ -356,6 +370,23 @@ export function renderMap(state) {
     const depotPoint = [depot.lat, depotLng];
     L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
     lastBounds = L.latLngBounds([depotPoint]);
+  }
+
+  // V1.1 : popup « Ajouter un point » — épingle rouge à l'adresse choisie, sinon
+  // au centre de la bande visible entre les barres du haut et le panneau, pour
+  // rester visible quand le clavier relève le panneau.
+  // V1.1 : popup « Ajouter un point » — épingle rouge à l'adresse choisie,
+  // sinon au centre de la carte (les insets du recadrage la garde dans la bande
+  // visible entre les barres du haut et le panneau).
+  if (state.screen === 'addpoint' && state.addPoint) {
+    const selected = state.addPoint.selected;
+    const pinPos = selected && Number.isFinite(Number(selected.lat)) && Number.isFinite(Number(selected.lng))
+      ? [Number(selected.lat), Number(selected.lng)]
+      : (map.getCenter ? [map.getCenter().lat, map.getCenter().lng] : null);
+    if (pinPos) {
+      L.marker(pinPos, { icon: addPointIcon(selected?.label ?? ''), keyboard: false }).addTo(markersLayer);
+      lastBounds = L.latLngBounds([pinPos]);
+    }
   }
 
   const liveSource = state.screen === 'live'

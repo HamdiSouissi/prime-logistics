@@ -1285,3 +1285,143 @@ button.pl-chevron { padding: 0; border: 0; }
   white-space: nowrap;
   border: 0;
 }
+
+/* ---------- V1.1 L4 : popup « Ajouter un point » ---------- */
+.pl-ap { padding-bottom: 8px; }
+.pl-ap__label { margin: 6px 2px 6px 2px; font-size: 13px; color: var(--color-secondary); }
+.pl-ap__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 6px 0 12px;
+  border: 2px solid var(--color-ink);
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+.pl-ap__field svg:first-child { flex: none; color: #8E8E93; }
+.pl-ap__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 17px;
+  color: var(--color-label);
+}
+.pl-ap__input:focus { outline: none; }
+.pl-ap__camera {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-sheet);
+  color: var(--color-ink);
+}
+.pl-ap__found {
+  margin: 6px 2px 0;
+  font-size: 13px;
+  color: var(--color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-ap__found-label { color: var(--color-label); font-weight: 700; }
+.pl-ap__segment { margin: 0; }
+.pl-ap__enseigne-section { margin-top: 14px; }
+.pl-ap__enseigne-section[hidden] { display: none; }
+
+/* Puces : 32 px, choisie noire ; pastille d'enseigne 9 px à bordure blanche. */
+.pl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 0 0 0 11px;
+  padding: 0 12px;
+  border: 1px solid var(--color-separator);
+  border-radius: 16px;
+  background: #FFFFFF;
+  color: var(--color-label);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.pl-chip:first-child { margin-left: 0; }
+.pl-chip.is-chosen {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.pl-chip__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 5px;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .08);
+}
+
+/* Champs heure « Début » / « Fin » côte à côte. */
+.pl-ap__custom { display: flex; gap: 10px; margin: 10px 0 0; }
+.pl-ap__custom-field { display: flex; align-items: center; gap: 8px; flex: 1; }
+.pl-ap__custom-label { font-size: 13px; color: var(--color-secondary); }
+.pl-ap__custom-field input[type='time'] {
+  flex: 1;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--color-separator);
+  border-radius: 12px;
+  background: #FFFFFF;
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-label);
+}
+
+/* Épingle de la popup : rouge #D11F2B, contour blanc 2,5 px, rond blanc, halo 16 %.
+   Hauteur fixe = taille d'icône Leaflet (220 × 74, ancre bas-centre) : le bas du
+   contenu coïncide toujours avec le point géographique, bulle présente ou non. */
+.marker-ap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 220px;
+  height: 74px;
+}
+.marker-ap__bubble {
+  max-width: 220px;
+  margin: 0 10px 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+  color: var(--color-label);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.marker-ap__pin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2.5px solid #FFFFFF;
+  border-radius: 15px;
+  background: var(--color-stop);
+  box-shadow: 0 0 0 6px var(--color-stop-halo), var(--shadow-float);
+}
+.marker-ap__core {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: #FFFFFF;
+}

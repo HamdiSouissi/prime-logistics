@@ -137,10 +137,14 @@ body:has(.sheet) #map::after {
 
 /* Écrans de saisie : carte assombrie de 15 % sans masquer les marqueurs. */
 body[data-screen='add'] #map::after,
+body[data-screen='addpoint'] #map::after,
 body[data-screen='settings'] #map::after,
 body[data-screen='failure'] #map::after {
   background: var(--map-dim);
 }
+
+/* V1.1 : popup « Ajouter un point » — voile noir à 18 % au-dessus des 15 %. */
+body[data-screen='addpoint'] #map::after { background: rgba(10, 10, 10, .18); }
 
 .icon-button {
   display: grid;

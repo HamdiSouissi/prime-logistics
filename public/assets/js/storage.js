@@ -390,9 +390,11 @@ async function withPlacesStore(name, mode, action) {
       let result = null;
       const request = action(store);
       if (request) request.onsuccess = () => { result = request.result; };
-      transaction.oncomplete = () => { db.close(); resolve(result); };
-      transaction.onerror = () => { db.close(); reject(transaction.error ?? new Error('Écriture impossible')); };
-      transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error('Écriture interrompue')); };
+      // La connexion reste ouverte : elle est partagée par tous les appels,
+      // la fermer à la fin d'une transaction casse les appels parallèles.
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error ?? new Error('Écriture impossible'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('Écriture interrompue'));
     });
   } catch {
     usingMemory = true;
