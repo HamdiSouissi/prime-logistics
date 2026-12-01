@@ -177,18 +177,22 @@ export function renderSummary(root, state) {
   const tour = recomputeTotals(state.summaryTour);
   const totals = tour.totals;
   const predictedEnd = tour.prediction?.endAtPredicted;
-  const deltaMin = (predictedEnd && tour.endedAt)
-    ? Math.round((Date.parse(tour.endedAt) - Date.parse(predictedEnd)) / 60000)
+  // V1.1 L7 : la référence figée au départ est décalée du total des pauses.
+  const predictedWithPauses = predictedEnd && tour.totals?.pauseS
+    ? Date.parse(predictedEnd) + (Number(tour.totals.pauseS) || 0) * 1000
+    : (predictedEnd ? Date.parse(predictedEnd) : null);
+  const deltaMin = (predictedWithPauses && tour.endedAt)
+    ? Math.round((Date.parse(tour.endedAt) - predictedWithPauses) / 60000)
     : null;
   const day = dayLabel(new Date(tour.endedAt ?? tour.startedAt ?? tour.createdAt));
 
   const header = sheetHeader({
     title: 'Tournée terminée',
-    subtitle: `${day} · ${clock(tour.startedAt)} → ${clock(tour.endedAt)}`,
+    // V1.1 L8 : « Tournée 1 · lun. 30 nov. · 05:02 → 09:48 » (nom de la tournée type si connu).
+    subtitle: `${tour.tourTypeName ?? 'Tournée du jour'} · ${day} · ${clock(tour.startedAt)} → ${clock(tour.endedAt)}`,
     onClose: leaveSummary,
   });
 
-  const skipped = tour.stops.filter((stop) => stop.status === 'skipped').length;
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
     createStats([
       { label: 'Temps total', value: formatDuration(totals.realS) },
@@ -198,7 +202,8 @@ export function renderSummary(root, state) {
     createStats([
       { label: 'Livrées', value: String(totals.delivered), tone: 'success' },
       { label: 'Échecs', value: String(totals.failed), tone: 'danger' },
-      { label: 'Non visités', value: String(skipped) },
+      // V1.1 L7/L8 : le temps de pause s'affiche à la place de « Non visités ».
+      { label: 'Pauses', value: `${Math.round((Number(totals.pauseS) || 0) / 60)} min` },
     ]),
     el('div', { className: 'pl-endline' }, [
       el('span', {}, [
@@ -207,7 +212,7 @@ export function renderSummary(root, state) {
         el('span', { className: 'pl-endline__muted', text: ` · prévue ${clock(predictedEnd)}` }),
       ]),
       deltaMin === null ? null : el('span', {
-        className: 'pl-endline__pill',
+        className: `pl-endline__pill${deltaMin > 0 ? ' pl-endline__pill--late' : ' pl-endline__pill--early'}`,
         text: `${deltaMin > 0 ? '+' : deltaMin < 0 ? '−' : '±'}${Math.abs(deltaMin)} min`,
       }),
     ]),
@@ -221,13 +226,25 @@ export function renderSummary(root, state) {
     ]));
   }
 
-  content.append(sectionTitle('Retour au dépôt'), depotCard(tour));
+  // V1.1 L8 : la carte du dépôt n'apparaît que si la tournée avait « retour au dépôt ».
+  if (tour.plan?.returnToDepot !== false && tour.depot) {
+    content.append(sectionTitle('Retour au dépôt'), depotCard(tour));
+  }
   content.append(sectionTitle('Rentrer à la maison'), homeCard(tour));
+
+  // V1.1 L8 : pied « Exporter » (flèche vers le haut) + « Fermer ».
+  const footer = el('div', { className: 'sheet-footer pl-footer pl-footer--split' }, [
+    secondaryButton('Exporter', {
+      iconName: 'share',
+      onClick: () => void exportSummary(),
+    }),
+    primaryButton('Fermer', { onClick: leaveSummary }),
+  ]);
 
   const sheet = el('section', {
     className: 'sheet summary-sheet pl-sheet',
     attrs: { 'aria-label': 'Récapitulatif de la tournée' },
-  }, [header, content, el('div', { className: 'pl-safe' })]);
+  }, [header, content, footer, el('div', { className: 'pl-safe' })]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);

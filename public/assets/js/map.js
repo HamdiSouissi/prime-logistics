@@ -129,6 +129,12 @@ function depotIcon() {
   });
 }
 
+/** V1.1 L8 : dernier arrêt visité = rond noir 14 px, numéro blanc. */
+function lastStopIcon(number) {
+  const node = el('div', { className: 'marker-last' }, [el('span', { text: String(number) })]);
+  return L.divIcon({ html: node.outerHTML, className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
+}
+
 function homeIcon() {
   const node = el('div', { className: 'marker-home' }, [icon('houseFill', 14, { fill: true })]);
   return L.divIcon({ html: node.outerHTML, className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
@@ -421,10 +427,9 @@ export function renderMap(state) {
     ?? draftPlan
     ?? state.tour;
   const planStops = Array.isArray(liveSource?.stops) ? liveSource.stops : [];
-  // Fin de tournée avec domicile : la carte ne montre que le retour à la maison (maquette D8).
-  const summaryHomeOnly = state.screen === 'summary' && Boolean(state.settings?.home);
+  // V1.1 L8 : à la fin de tournée, la carte garde la tournée (tronçons faits gris,
+  // dernier arrêt en noir) PLUS le trajet domicile en pointillés (maquette L8).
   const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen)
-    && !summaryHomeOnly
     && Boolean(activePlan?.order?.length || activePlan?.legs?.length || activePlan?.geometry);
   const orderedStops = preview
     ? preview.stops
@@ -441,6 +446,12 @@ export function renderMap(state) {
     : state.screen === 'summary' || state.screen === 'history' ? archiveTour : null;
   const statusStops = Array.isArray(tourForSegments?.stops) ? tourForSegments.stops : [];
 
+  // V1.1 L8 : à la fin de tournée, le dernier arrêt visité porte un rond noir dédié.
+  const lastDoneId = state.screen === 'summary' && Array.isArray(statusStops)
+    ? [...statusStops].filter((stop) => ['done', 'failed'].includes(stop.status))
+      .sort((a, b) => String(a.doneAt ?? a.failedAt ?? '').localeCompare(String(b.doneAt ?? b.failedAt ?? '')))
+      .pop()?.id ?? null
+    : null;
   orderedStops.forEach((stop, index) => {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
     const liveStop = statusStops.find((item) => item.id === stop.id);
@@ -454,7 +465,9 @@ export function renderMap(state) {
     const lateHere = state.screen === 'tour' && Array.isArray(state.tour?.lateStops)
       && state.tour.lateStops.includes(stop.id);
     const marker = L.marker([stop.lat, stop.lng], {
-      icon: stopIcon(
+      icon: stop.id === lastDoneId
+        ? lastStopIcon(stop.order ?? index + 1)
+        : stopIcon(
         preview ? (stop.order ?? index + 1) : index + 1,
         active,
         editing || liveEditing ? 0 : index * 40,

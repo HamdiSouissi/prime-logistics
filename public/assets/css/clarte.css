@@ -1594,3 +1594,21 @@ button.pl-chevron { padding: 0; border: 0; }
 }
 .island--pause { min-height: 62px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
 .pl-pause .pl-segment { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* V1.1 L8 : étiquette de fin réelle — orange si en retard, vert si en avance. */
+.pl-endline__pill--late { background: #FFF6E5; color: #7A4A00; }
+.pl-endline__pill--early { background: #E6F4EA; color: #1E6B32; }
+
+/* V1.1 L8 : dernier arrêt visité sur la carte de fin — rond noir, numéro blanc. */
+.marker-last {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  background: #0A0A0A;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+}

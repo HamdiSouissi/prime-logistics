@@ -682,9 +682,18 @@ export async function finishLiveTour() {
     highlightedStopId: null,
     fitToken: current.fitToken + 1,
   });
-  showToast(archived
-    ? 'Tournée enregistrée'
-    : 'Tournée terminée — récapitulatif conservé sur ce téléphone');
+  // V1.1 L8 : Island « Tournée enregistrée » à coche verte, sous-titre avec le nom de la tournée.
+  if (archived) {
+    show({
+      tone: 'success',
+      icon: 'check',
+      title: 'Tournée enregistrée',
+      detail: `${completed.tourTypeName ?? 'Tournée du jour'} · disponible dans l'historique`,
+      duration: 4500,
+    });
+  } else {
+    showToast('Tournée terminée — récapitulatif conservé sur ce téléphone');
+  }
   return true;
 }
 
