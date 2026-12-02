@@ -119,6 +119,10 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 
     <section id="settings-screen" class="screen" aria-label="Réglages" hidden></section>
 
+    <section id="planning-screen" class="screen" aria-label="Planning de la semaine" hidden></section>
+
+    <section id="affectation-screen" class="screen" aria-label="Affectation" hidden></section>
+
     <section id="failure-screen" class="screen" aria-label="Échec de livraison" hidden></section>
     <section id="tourtypes-screen" class="screen" aria-label="Tournées types" hidden></section>
     <section id="tourtype-screen" class="screen" aria-label="Détail de tournée type" hidden></section>

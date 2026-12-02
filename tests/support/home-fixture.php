@@ -127,11 +127,12 @@ return [
     'osrm' => ['base_url' => 'http://127.0.0.1:5059', 'global_min_interval_s' => 0.0],
     'map' => [
         // Correctif A4 : mêmes tuiles que la recette (CARTO Positron, style gris).
-        // La clé de config/config.php n'est jamais copiée ici : la config de test
-        // passe une clé de recette factice pour activer le même fond de carte.
+        // La clé de config/config.php est lue à l'exécution (%MAPKEY%, lecture
+        // seule, jamais copiée dans le dépôt) pour que le fond de carte réel
+        // s'affiche dans les captures ; sans clé, repli OSM automatique.
         'tiles_url' => 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
         'attribution' => '© OpenStreetMap contributors © CARTO',
-        'api_key' => 'test-only',
+        'api_key' => '%MAPKEY%',
         'fallback_url' => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     ],
     'traffic' => ['provider' => 'none', 'tomtom_key' => '', 'monthly_quota' => 18000],
@@ -147,8 +148,8 @@ return [
 ];
 PHP;
 $phpConfig = str_replace(
-    ['%PORT%', '%HOST%', '%DBPORT%', '%DBNAME%', '%USER%', '%PASSWORD%'],
-    [(string) $portTest, $host, (string) $port, $dbName, $user, $pass],
+    ['%PORT%', '%HOST%', '%DBPORT%', '%DBNAME%', '%USER%', '%PASSWORD%', '%MAPKEY%'],
+    [(string) $portTest, $host, (string) $port, $dbName, $user, $pass, (string) ($rootConfig['map']['api_key'] ?? '')],
     $phpConfig
 );
 file_put_contents($configFile, $phpConfig);

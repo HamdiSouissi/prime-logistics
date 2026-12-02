@@ -25,6 +25,9 @@ import { renderAddPoint } from './screens/addpoint.js';
 import { renderImportReview } from './screens/importreview.js';
 import { renderLogin } from './screens/login.js';
 import { renderPassword } from './screens/password.js';
+import { renderPlanning } from './screens/planning.js';
+import { renderAffectation } from './screens/affectation.js';
+import { openPlanning } from './planning-actions.js';
 import { applyAuthOutcome, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
@@ -55,6 +58,9 @@ const roots = {
   // V1.2 M4a : connexion et choisir son mot de passe (plein écran, sans carte).
   login: document.getElementById('login-screen'),
   password: document.getElementById('password-screen'),
+  // V1.2 M4c : planning de la semaine et feuille « Affectation ».
+  planning: document.getElementById('planning-screen'),
+  affectation: document.getElementById('affectation-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -272,8 +278,7 @@ function renderHeader(state) {
     // la barre V1.1 (Historique au calendrier).
     const encadrement = getUtilisateur() !== null && getUtilisateur().role !== 'chauffeur';
     if (encadrement) {
-      // L'écran Planning arrive en M4c : le bouton est posé, sans action pour l'instant.
-      actions.append(glassButton('Planning de la semaine', 'calendar', () => {}));
+      actions.append(glassButton('Planning de la semaine', 'calendar', openPlanning));
       actions.append(glassButton('Historique des tournées', 'clock2', openHistory));
     } else {
       actions.append(glassButton('Historique des tournées', 'calendar', openHistory));
@@ -414,6 +419,8 @@ function render() {
   roots.importreview.hidden = state.screen !== SCREENS.IMPORTREVIEW;
   roots.login.hidden = state.screen !== SCREENS.LOGIN;
   roots.password.hidden = state.screen !== SCREENS.PASSWORD;
+  roots.planning.hidden = state.screen !== SCREENS.PLANNING;
+  roots.affectation.hidden = state.screen !== SCREENS.AFFECTATION;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -450,6 +457,8 @@ function render() {
   else if (roots.login.childElementCount > 0) clear(roots.login);
   if (state.screen === SCREENS.PASSWORD) safeRender(() => renderPassword(roots.password, state));
   else if (roots.password.childElementCount > 0) clear(roots.password);
+  if (state.screen === SCREENS.PLANNING) safeRender(() => renderPlanning(roots.planning, state));
+  if (state.screen === SCREENS.AFFECTATION) safeRender(() => renderAffectation(roots.affectation, state));
 
   safeRender(() => renderMap(state));
 }

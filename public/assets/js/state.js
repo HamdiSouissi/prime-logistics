@@ -10,6 +10,9 @@ export const SCREENS = {
   // V1.2 M4a : connexion et changement de mot de passe obligatoire.
   LOGIN: 'login',
   PASSWORD: 'password',
+  // V1.2 M4c : planning de la semaine et feuille « Affectation ».
+  PLANNING: 'planning',
+  AFFECTATION: 'affectation',
 };
 
 let demoTour = null;
@@ -79,6 +82,15 @@ function initialState() {
     importReview: null,
     // V1.2 M4b : affectations du jour (`tours.today`) pour la section « AUJOURD'HUI ».
     todayTours: null,
+    // V1.2 M4c : planning de la semaine et feuille « Affectation ».
+    planningDate: null,
+    planningWeek: null,
+    planningLoading: false,
+    planningError: false,
+    planningCopyLoading: false,
+    affectationSheet: null,
+    affectationOptions: null,
+    affectationLoading: false,
     loading: null,
     error: null,
     offline: false,

@@ -457,9 +457,13 @@ async function partieMoquee(wk) {
       && (await page.locator('button[aria-label="Planning de la semaine"] svg').first().innerHTML()).includes('M3.5 10h17'));
     check('encadrement : bouton Réglages', (await page.locator('button[aria-label="Réglages"]').count()) === 1);
     check('encadrement : bouton Partager', (await page.locator('button[aria-label="Partager l\'application"]').count()) === 1);
-    // Le bouton Planning ne doit rien casser (écran livré en M4c).
+    // M4c : le bouton Planning ouvre l'écran Planning (suite dédiée v12-planning).
     await tap(page, page.locator('button[aria-label="Planning de la semaine"]'), 'Planning (M4c)');
-    check('encadrement : Planning sans écran (M4c) et sans erreur', (await page.locator('#home-screen:not([hidden])').count()) === 1);
+    await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 10000 });
+    check("encadrement : Planning ouvre l'écran Planning", true);
+    await page.locator('#planning-screen .pl-close').tap();
+    await page.waitForSelector('#home-screen:not([hidden])', { timeout: 10000 });
+    await page.waitForTimeout(400);
     await capture(page, join(OUT, 'accueil-encadrement-390x844.png'));
   });
 }
