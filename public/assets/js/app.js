@@ -23,6 +23,9 @@ import { renderTourTypes } from './screens/tourtypes.js';
 import { renderTourTypeDetail } from './screens/tourtype.js';
 import { renderAddPoint } from './screens/addpoint.js';
 import { renderImportReview } from './screens/importreview.js';
+import { renderLogin } from './screens/login.js';
+import { renderPassword } from './screens/password.js';
+import { applyAuthOutcome, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
@@ -49,6 +52,9 @@ const roots = {
   tourtype: document.getElementById('tourtype-screen'),
   addpoint: document.getElementById('addpoint-screen'),
   importreview: document.getElementById('importreview-screen'),
+  // V1.2 M4a : connexion et choisir son mot de passe (plein écran, sans carte).
+  login: document.getElementById('login-screen'),
+  password: document.getElementById('password-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -322,6 +328,7 @@ function renderHeader(state) {
   // Écrans Ajouter et Fin de tournée : rien sur la carte (le panneau a son bouton fermer).
 
   if (screen === SCREENS.HOME) roots.header.append(recenterButton());
+  // Écrans Connexion et Choisir son mot de passe : aucun en-tête (V1.2 M4a).
 }
 
 function renderDemoPanel(state) {
@@ -395,6 +402,8 @@ function render() {
   roots.tourtype.hidden = state.screen !== SCREENS.TOURTYPE;
   roots.addpoint.hidden = state.screen !== SCREENS.ADDPOINT;
   roots.importreview.hidden = state.screen !== SCREENS.IMPORTREVIEW;
+  roots.login.hidden = state.screen !== SCREENS.LOGIN;
+  roots.password.hidden = state.screen !== SCREENS.PASSWORD;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -427,11 +436,19 @@ function render() {
   if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
   if (state.screen === SCREENS.ADDPOINT) safeRender(() => renderAddPoint(roots.addpoint, state));
   if (state.screen === SCREENS.IMPORTREVIEW) safeRender(() => renderImportReview(roots.importreview, state));
+  if (state.screen === SCREENS.LOGIN) safeRender(() => renderLogin(roots.login, state));
+  else if (roots.login.childElementCount > 0) clear(roots.login);
+  if (state.screen === SCREENS.PASSWORD) safeRender(() => renderPassword(roots.password, state));
+  else if (roots.password.childElementCount > 0) clear(roots.password);
 
   safeRender(() => renderMap(state));
 }
 
 const environment = dataset.env === 'prod' ? 'prod' : 'dev';
+
+// V1.2 M4a : la séance de session démarre avant boot(stored) ; le #app-loader
+// couvre l'attente (auth.me part immédiatement, résultat appliqué après).
+const authOutcome = initAuth();
 
 subscribe(() => {
   const state = getState();
@@ -511,6 +528,13 @@ ready.then(() => {
   consumeReloadNotice();
   openGuideFromQr();
   offerInstall();
+
+  // V1.2 M4a : après la fin du loader seulement, bascule vers « Connexion »
+  // ou « Choisir son mot de passe » si la session l'exige ; mode sans compte :
+  // rien ne change (flux V1.1 strictement inchangé).
+  onLoaderDone(() => {
+    void Promise.resolve(authOutcome).then(applyAuthOutcome);
+  });
 
   onLoaderDone(() => {
     let centered = false;

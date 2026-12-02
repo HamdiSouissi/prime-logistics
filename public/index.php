@@ -124,6 +124,8 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <section id="tourtype-screen" class="screen" aria-label="Détail de tournée type" hidden></section>
     <section id="addpoint-screen" class="screen" aria-label="Ajouter un point" hidden></section>
     <section id="importreview-screen" class="screen" aria-label="Vérifier l'import" hidden></section>
+    <section id="login-screen" class="screen" aria-label="Connexion" hidden></section>
+    <section id="password-screen" class="screen" aria-label="Choisir son mot de passe" hidden></section>
 
     <div id="loading-root"></div>
     <div id="island-root" aria-live="polite"></div>

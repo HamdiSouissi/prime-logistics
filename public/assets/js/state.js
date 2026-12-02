@@ -7,6 +7,9 @@ export const SCREENS = {
   ADDPOINT: 'addpoint',
   // V1.1 : vérifier l'import (L6).
   IMPORTREVIEW: 'importreview',
+  // V1.2 M4a : connexion et changement de mot de passe obligatoire.
+  LOGIN: 'login',
+  PASSWORD: 'password',
 };
 
 let demoTour = null;

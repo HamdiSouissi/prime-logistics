@@ -1,17 +1,36 @@
 // Client de l'API interne. Les erreurs métier conservent leurs détails structurés.
 const BASE_URL = 'api/?action=';
 
+// V1.2 M4a : point unique du jeton CSRF côté client. posé par auth.js après
+// auth.me / auth.login ; apiRequest ajoute l'en-tête X-CSRF-Token dès qu'un
+// jeton est connu (mode sans compte : aucun en-tête). Toute écriture passe
+// par apiRequest, donc aucun autre endroit du code ne gère le jeton.
+let csrfToken = null;
+let sessionExpiredHandler = null;
+
+/** Enregistre (ou retire, jeton falsy) le jeton CSRF de la session courante. */
+export function setCsrfToken(token) {
+  csrfToken = typeof token === 'string' && token !== '' ? token : null;
+}
+
+/** Enregistre le rappel de session expirée (401 en cours d'utilisation). */
+export function onSessionExpired(handler) {
+  sessionExpiredHandler = typeof handler === 'function' ? handler : null;
+}
+
 /** Appelle une action JSON et normalise les erreurs en messages français. */
 export async function apiRequest(action, payload = {}, options = {}) {
   let response;
 
   try {
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'PrimeLogistics',
+    };
+    if (csrfToken !== null) headers['X-CSRF-Token'] = csrfToken;
     response = await fetch(BASE_URL + encodeURIComponent(action), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'PrimeLogistics',
-      },
+      headers,
       body: JSON.stringify(payload),
       signal: options.signal ?? null,
     });
@@ -29,6 +48,11 @@ export async function apiRequest(action, payload = {}, options = {}) {
 
   if (!response.ok || body?.ok === false) {
     const detail = body?.error ?? {};
+    // Session expirée en cours d'utilisation : prévient auth.js (une seule
+    // bascule, gérée de son côté) sans interrompre la propagation de l'erreur.
+    if (response.status === 401 && detail.code === 'UNAUTHENTICATED' && sessionExpiredHandler) {
+      sessionExpiredHandler();
+    }
     throw new ApiError(
       detail.code ?? 'REQUEST_FAILED',
       detail.message ?? 'Une erreur est survenue. Réessayez.',
