@@ -1816,3 +1816,32 @@
  font-size: 13px;
  color: var(--color-secondary);
 }
+
+/* ---------- V1.2 M4b correctifs : échec de chargement des tournées du jour ---------- */
+
+/* Ligne grise « Tournées du jour indisponibles » + lien « Réessayer » : jamais
+   « Aucune tournée prévue » sans réponse reçue. */
+.day-unavailable {
+ display: flex;
+ align-items: baseline;
+ justify-content: space-between;
+ gap: 12px;
+ width: 100%;
+ margin: 0;
+}
+
+.day-unavailable__text {
+ font-size: 15px;
+ color: var(--color-secondary);
+}
+
+.day-unavailable__retry {
+ border: 0;
+ padding: 0;
+ background: transparent;
+ font-family: var(--font-sans);
+ font-size: 15px;
+ font-weight: 600;
+ color: var(--color-ink);
+ flex: none;
+}

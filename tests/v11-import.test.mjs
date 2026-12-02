@@ -7,7 +7,9 @@ import { webkit } from 'playwright';
 
 const APP = process.env.PRIME_APP_URL || 'http://127.0.0.1:8011/';
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'preuves', 'v1.1');
+// V1.2 : captures de parcours dans un dossier ignoré par Git (les preuves
+// officielles de docs/preuves/v1.1/ ne sont plus réécrites par les tests).
+const OUT = join(dirname(fileURLToPath(import.meta.url)), 'output');
 let failures = 0;
 const check = (label, ok, detail = '') => {
   console.log(ok ? `OK   ${label}` : `ECHEC ${label}${detail ? ` — ${detail}` : ''}`);

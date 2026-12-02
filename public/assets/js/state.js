@@ -123,6 +123,11 @@ export function setState(patch) {
   // (le bord noir sur l'accueil suit la dernière tournée chargée, pas la liste du jour).
   // Une tournée effacée ou recalculée ferme le mode réorganisation.
   if ('tour' in nextPatch && nextPatch.tour !== state.tour && !('tourEdit' in nextPatch)) nextPatch.tourEdit = null;
+  // V1.2 M4b (correctif C4) : un setState au même patch d'affectations (succès OU
+  // échec avec section « indisponibles ») doit quand même redessiner l'accueil.
+  if ('todayTours' in nextPatch && nextPatch.todayTours === state.todayTours) {
+    nextPatch.todayTours = Array.isArray(nextPatch.todayTours) ? [...nextPatch.todayTours] : null;
+  }
 
   state = { ...state, ...nextPatch };
   for (const listener of listeners) listener(state);

@@ -9,10 +9,10 @@ import {
 } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
 import { apiRequest } from '../api.js';
-import { getUtilisateur } from '../auth.js';
+import { getEntreprise, getUtilisateur } from '../auth.js';
 import {
-  affectationsDuJour, chargerToursAujourdhui, etatAffectation, ligneDemain,
-  preparerAffectation, reprendreAffectation, toursAujourdhui,
+  chargerToursAujourdhui, etatAffectation, ligneDemain, listeAffichable,
+  preparerAffectation, reprendreAffectation,
 } from '../affectations.js';
 import { toTourModel } from '../tour-model.js';
 import { dayLabel, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
@@ -387,24 +387,40 @@ function dayCard(affectation) {
 function daySection(state) {
   const remplace = getUtilisateur()?.role === 'chauffeur';
   void chargerToursAujourdhui(); // charge au premier rendu, rafraîchi si le cache a plus d'une minute
-  const liste = toursAujourdhui();
-  const aujourdhui = affectationsDuJour(new Date().toISOString().slice(0, 10));
+  // Correctif C4 : seule une réponse du jour s'affiche ; sans réponse, la
+  // section reste « Tournées du jour indisponibles » (jamais « Aucune… »).
+  const liste = listeAffichable();
+  const aujourdhui = liste !== null
+    ? liste.filter((affectation) => affectation.date === new Date().toISOString().slice(0, 10))
+    : null;
   if (!remplace && (liste === null || aujourdhui.length === 0)) return null; // encadrement : rien sans affectation
 
   const container = el('div', { className: 'day-section' });
   container.append(el('div', { className: 'pl-tt-head' }, [
     el('span', { className: 'pl-section__title pl-tt-head__legend', text: `Aujourd'hui` }),
   ]));
-  if (liste !== null) {
-    if (aujourdhui.length === 0) {
-      container.append(el('p', { className: 'day-empty', text: "Aucune tournée prévue aujourd'hui." }));
-    } else {
-      container.append(el('div', { className: 'day-cards' }, aujourdhui.map((affectation) => dayCard(affectation))));
-    }
-    const demain = ligneDemain();
-    if (demain !== '') {
-      container.append(el('p', { className: 'day-tomorrow', text: demain }));
-    }
+  if (liste === null) {
+    // Correctif C4 : jamais « Aucune tournée prévue » sans réponse reçue.
+    container.append(el('div', { className: 'day-unavailable' }, [
+      el('span', { className: 'day-unavailable__text', text: 'Tournées du jour indisponibles' }),
+      el('button', {
+        type: 'button',
+        className: 'day-unavailable__retry',
+        text: 'Réessayer',
+        attrs: { 'aria-label': 'Réessayer le chargement des tournées du jour' },
+        on: { click: () => void chargerToursAujourdhui(true) },
+      }),
+    ]));
+    return container;
+  }
+  if (aujourdhui.length === 0) {
+    container.append(el('p', { className: 'day-empty', text: "Aucune tournée prévue aujourd'hui." }));
+  } else {
+    container.append(el('div', { className: 'day-cards' }, aujourdhui.map((affectation) => dayCard(affectation))));
+  }
+  const demain = ligneDemain();
+  if (demain !== '') {
+    container.append(el('p', { className: 'day-tomorrow', text: demain }));
   }
   return container;
 }
@@ -494,7 +510,15 @@ export function renderHome(root, state) {
 
   const content = el('div', { className: 'sheet-scroll pl-scroll' });
   const fixed = el('div', { className: 'pl-fixed' }, [homeStats(state)]);
-  if (!state.depot) {
+  // V1.2 M4b (correctif A2) : le dépôt vient de l'entreprise pour le chauffeur ;
+  // l'encadrement voit la ligne seulement si ni dépôt d'entreprise ni dépôt du
+  // téléphone ; mode sans compte : comportement V1.1 inchangé.
+  const utilisateur = getUtilisateur();
+  const depotEntreprise = getEntreprise()?.reglages?.depotLat != null && getEntreprise()?.reglages?.depotLng != null;
+  const montrerLigneDepot = utilisateur === null
+    ? !state.depot
+    : (!depotEntreprise && !state.depot && utilisateur.role !== 'chauffeur');
+  if (montrerLigneDepot) {
     depotMissingRow().forEach((node) => fixed.append(node));
   }
 
@@ -510,8 +534,9 @@ export function renderHome(root, state) {
         const sectionDuJour = daySection(state);
         if (sectionDuJour !== null) fixed.append(sectionDuJour);
       }
-      const { getTourTypes } = await import('../v11.js');
-      const tourTypes = await getTourTypes();
+      // V1.2 M4b (correctif A3) : compte connecté = tournées types de l'entreprise.
+      const { getTourTypesAffichage } = await import('../v11.js');
+      const tourTypes = await getTourTypesAffichage();
     if (tourTypes.length > 0) {
       const section = await tourTypesSection(state, tourTypes);
       section.forEach((node) => fixed.append(node));

@@ -7,6 +7,8 @@ import {
   getPlaces, putPlace, loadSettings, saveSettings, makeId,
   getRecord, putRecord, deleteRecord, getAllRecords,
 } from './storage.js';
+import { apiRequest } from './api.js';
+import { getUtilisateur } from './auth.js';
 
 export const SCHEMA_VERSION = 2;
 const SCHEMA_KEY_PREFIX = 'prime-logistics-v0';
@@ -135,6 +137,99 @@ export async function resolveTourTypePlaces(tourType) {
   const places = await getPlaces();
   const byId = new Map(places.map((place) => [place.id, place]));
   return (tourType?.placeIds ?? []).map((id) => byId.get(id) ?? null);
+}
+
+// ------------------------------------------------------------ V1.2 M4b ----
+// Compte connecté : les tournées types vivent sur le serveur (entreprise).
+// Le carnet local reste la source pour les durées apprises et les sauts du
+// jour ; les lieux du serveur y sont recopiés (même identifiant, merge sans
+// écrasement des échantillons d'apprentissage).
+
+let tourtypesServeur = null; // liste des tournées types de l'entreprise
+let tourtypesServeurAt = 0;
+const DUREE_TOURTYPES_MS = 60_000;
+
+/** Lieu du serveur → forme du carnet (V1.1), sans toucher aux échantillons. */
+function placeDuServeur(place) {
+  return {
+    id: place.id,
+    label: place.nom,
+    secondary: place.adresse ?? '',
+    searchKey: undefined,
+    lat: place.lat,
+    lng: place.lng,
+    type: place.type,
+    enseigne: place.enseigne,
+    window: place.creneau_debut || place.creneau_fin
+      ? { start: place.creneau_debut ?? null, end: place.creneau_fin ?? null }
+      : null,
+    entrepriseId: null,
+  };
+}
+
+/**
+ * Tournées types de l'entreprise (tourtypes.list), recopiées dans le carnet
+ * local (merge sans écrasement), puis rendues dans la forme V1.1.
+ * Échec réseau : la dernière liste réussie du jour reste utilisable.
+ */
+export async function chargerTourtypesEntreprise(force = false) {
+  if (getUtilisateur() === null) return null;
+  if (tourtypesServeur !== null && !force && Date.now() - tourtypesServeurAt < DUREE_TOURTYPES_MS) {
+    return tourtypesServeur;
+  }
+  try {
+    const data = await apiRequest('tourtypes.list', {});
+    const liste = Array.isArray(data?.tourtypes) ? data.tourtypes : [];
+    const places = await getPlaces();
+    const byId = new Map(places.map((place) => [place.id, place]));
+    for (const tourtype of liste) {
+      for (const placeServeur of tourtype.places ?? []) {
+        const existant = byId.get(placeServeur.id);
+        const fusionne = placeDuServeur(placeServeur);
+        // Les échantillons d'apprentissage et compteurs locaux sont conservés.
+        byId.set(placeServeur.id, existant
+          ? {
+            ...fusionne,
+            searchKey: existant.searchKey,
+            useCount: existant.useCount ?? 1,
+            lastUsedAt: existant.lastUsedAt,
+            pinned: existant.pinned ?? false,
+            serviceSamples: existant.serviceSamples ?? [],
+          }
+          : { ...fusionne, useCount: 1, lastUsedAt: new Date().toISOString(), pinned: false, serviceSamples: [] });
+      }
+    }
+    for (const place of byId.values()) {
+      const existant = places.find((item) => item.id === place.id);
+      if (!existant || JSON.stringify(existant) !== JSON.stringify(place)) await putPlace(place);
+    }
+    tourtypesServeur = liste.map((tourtype) => ({
+      id: tourtype.id,
+      name: tourtype.nom,
+      placeIds: (tourtype.places ?? []).map((place) => place.id),
+      archivedPlaceIds: [],
+      skippedToday: [],
+      lastLoadedAt: null,
+      createdAt: tourtype.id,
+      updatedAt: tourtype.id,
+      entrepriseId: null,
+    }));
+    tourtypesServeurAt = Date.now();
+    return tourtypesServeur;
+  } catch {
+    return tourtypesServeur; // dernier succès (peut être null)
+  }
+}
+
+/**
+ * Tournées types à afficher : celles de l'entreprise pour un compte connecté,
+ * le carnet du téléphone sinon (mode sans compte, V1.1 inchangé).
+ */
+export async function getTourTypesAffichage() {
+  if (getUtilisateur() !== null) {
+    return (await chargerTourtypesEntreprise()) ?? [];
+  }
+  return getTourTypes();
 }
 
 /**

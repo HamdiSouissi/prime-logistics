@@ -27,6 +27,11 @@ export function renderPassword(root) {
   let bouton = null;
   const champs = { password: null, confirm: null };
 
+  const majBouton = () => {
+    // Même règle que « Se connecter » : désactivé tant qu'un champ est vide.
+    bouton.disabled = enCours || champs.password.value === '' || champs.confirm.value === '';
+  };
+
   const fieldRow = ({ label, name, autocomplete }) => {
     const input = el('input', {
       attrs: {
@@ -38,6 +43,9 @@ export function renderPassword(root) {
         'aria-label': label,
       },
       className: 'auth-field__input',
+      on: {
+        input: () => majBouton(),
+      },
     });
 
     const lien = el('button', {
@@ -103,7 +111,10 @@ export function renderPassword(root) {
       montrerErreur(typeof error?.message === 'string' && error.message !== '' ? error.message : ERREUR_RESEAU);
     } finally {
       enCours = false;
-      if (getState().screen === SCREENS.PASSWORD) bouton.disabled = false;
+      if (getState().screen === SCREENS.PASSWORD) {
+        bouton.disabled = false;
+        majBouton();
+      }
     }
   };
 
@@ -126,6 +137,7 @@ export function renderPassword(root) {
     attrs: { 'aria-label': 'Enregistrer' },
     on: { click: () => void soumettre() },
   });
+  majBouton();
 
   root.append(
     el('div', { className: 'auth-screen' }, [
@@ -134,7 +146,7 @@ export function renderPassword(root) {
           className: 'auth-logo',
           attrs: { src: 'assets/brand/prime-logo.svg', alt: 'Prime Logistics', width: '180' },
         }),
-        el('h1', { className: 'auth-title', text: 'Choisissez votre mot de passe' }),
+        el('h1', { className: 'auth-title', text: 'Nouveau mot de passe' }),
         el('p', { className: 'auth-subtitle', text: 'Au moins 10 caractères.' }),
         el('div', { className: 'auth-group', attrs: { role: 'group', 'aria-label': 'Nouveau mot de passe' } }, [
           nouveauField.row,

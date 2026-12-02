@@ -25,6 +25,17 @@ let enCours = false;
 // Affectations terminées pendant cette séance (tournée clôturée sur ce téléphone).
 const termineesLocalement = new Set();
 
+/** Cache du jour seulement : une liste d'hier ne doit pas s'afficher comme actuelle. */
+function cacheDuJour() {
+  if (cache === null || cacheAt === 0) return null;
+  const jour = new Date(cacheAt);
+  const aujourdhui = new Date();
+  const memeJour = jour.getFullYear() === aujourdhui.getFullYear()
+    && jour.getMonth() === aujourdhui.getMonth()
+    && jour.getDate() === aujourdhui.getDate();
+  return memeJour ? cache : null;
+}
+
 /** Charge `tours.today` (avec session) ; échec silencieux : le cache reste. */
 export async function chargerToursAujourdhui(force = false) {
   if (!getUtilisateur()) return null;
@@ -39,8 +50,13 @@ export async function chargerToursAujourdhui(force = false) {
     setState({ todayTours: cache });
     return cache;
   } catch {
-    // Pas de bandeau en M4b : l'indicateur « Hors ligne » arrive en M5.
-    return cache;
+    // Correctif C4 : pas de bandeau en M4b (l'indicateur « Hors ligne » arrive
+    // en M5). Le cache du jour, s'il existe, reste affiché ; sinon la section
+    // affiche « Tournées du jour indisponibles » + « Réessayer » — jamais
+    // « Aucune tournée prévue » sans réponse. L'échec doit lui aussi rafraîchir
+    // l'accueil : setState (même patch) déclenche le re-rendu de la section.
+    setState({ todayTours: cacheDuJour() });
+    return cacheDuJour();
   } finally {
     enCours = false;
   }
@@ -82,6 +98,26 @@ export function affectationsDuJour(date) {
 }
 
 /**
+ * Liste à afficher : la liste reçue, ou null si aucune réponse exploitable
+ * (succès jamais arrivé, ou dernier succès datant d'un autre jour) — correctif C4.
+ */
+export function listeAffichable() {
+  return cacheDuJour();
+}
+
+/** Le chargement initial a-t-il réussi au moins une fois ? */
+export function toursChargees() {
+  return cache !== null;
+}
+
+/** Réservé aux tests : vide le cache mémoire (simule un redémarrage de l'app). */
+export function purgerCachePourTest() {
+  cache = null;
+  cacheAt = 0;
+  termineesLocalement.clear();
+}
+
+/**
  * « Préparer » : charge les lieux de l'affectation dans la liste du jour
  * (créneaux compris), règle l'heure de départ prévue, puis calcule →
  * écran « Tournée prête ». Dépôt : celui de l'entreprise (Réglages du
@@ -89,9 +125,10 @@ export function affectationsDuJour(date) {
  */
 export async function preparerAffectation(affectation) {
   const state = getState();
-  // La liste du jour déjà remplie n'est pas écrasée sans confirmation
-  // (mêmes textes que le chargement d'une tournée type).
-  if (state.stops.length > 0) {
+  // La liste du jour déjà remplie n'est pas écrasée sans confirmation ;
+  // sauf si c'est déjà cette même affectation (relance « Préparer »).
+  if (state.stops.length > 0 && state.tour?.affectationId !== affectation.affectation_id
+    && state.liveTour?.affectationId !== affectation.affectation_id) {
     const { confirmDialog } = await import('./ui/dialog.js');
     const count = state.stops.length;
     const ok = await confirmDialog({
@@ -110,7 +147,22 @@ export async function preparerAffectation(affectation) {
     }
     : null;
   const depot = depotEntreprise ?? state.depot;
-  if (!depot) return false; // sans dépôt, le calcul ne peut pas partir (planTour s'arrête)
+  if (!depot) {
+    // Sans aucun dépôt, le calcul ne peut pas partir : notification capsule
+    // (jamais muet), adaptée au rôle.
+    const { show } = await import('./ui/island.js');
+    if (getUtilisateur()?.role === 'chauffeur') {
+      show({ icon: 'warning', title: 'Aucun dépôt défini. Demandez à votre responsable.', duration: 5000 });
+    } else {
+      show({
+        icon: 'warning',
+        title: 'Aucun dépôt défini.',
+        action: { label: 'Régler le dépôt ›', onClick: () => setState({ screen: SCREENS.SETTINGS }) },
+        duration: 6000,
+      });
+    }
+    return false;
+  }
 
   const stops = (affectation.places ?? []).map((place) => ({
     id: makeId(),

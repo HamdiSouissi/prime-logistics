@@ -91,20 +91,69 @@ const affectations = () => ([
   },
 ]);
 
-/** Optimisation moquée : ordre inversé sur les trois premiers points. */
+/** Optimisation moquée : même forme que la vraie réponse (OptimizationService).
+ * Durées d'arrêt par type reprises du `service_min` envoyé par le téléphone,
+ * ordre calculé (méthode 'single', pas 'manual'), eta/arrivals/end_time remplis
+ * (correctif A1 : « Arrêts » ≠ 0 min, fin prévue affichée, pas de badge
+ * « Ordre personnalisé » juste après « Préparer »). */
 function installOptimizeRoute(page) {
   page.route(/action=optimize/, (route) => {
     const body = route.request().postDataJSON() ?? {};
-    const count = Array.isArray(body.stops) ? body.stops.length : 0;
-    const order = [...Array(count).keys()].reverse();
+    const stops = Array.isArray(body.stops) ? body.stops : [];
+    const serviceS = Array.isArray(body.service_s) && body.service_s.length === stops.length
+      ? body.service_s.map((seconds) => Math.max(0, Math.min(7200, Math.round(Number(seconds) || 0))))
+      : stops.map(() => 1200);
+    // Ordre par position (le vrai moteur garde l'ordre de la tournée type) ;
+    // le mock ne cherche pas un ordre optimal : il renvoie l'ordre d'entrée.
+    const order = [...stops.keys()];
+    const departIso = body.depart_at ? new Date(body.depart_at).toISOString() : new Date().toISOString();
+    // Tronçons : 10 min et 3 km entre chaque point (durées calées sur le départ).
+    const legs = [];
+    let clock = Date.parse(departIso);
+    const etaAt = [];
+    const arrivals = [];
+    const count = order.length + (body.return_to_depot !== false ? 1 : 0);
+    for (let index = 0; index < count; index += 1) {
+      clock += 600_000;
+      legs.push({ from: index, to: index + 1, durationS: 600, distanceM: 3000, arriveAt: new Date(clock).toISOString(), source: 'osrm-coef' });
+      if (index < order.length) {
+        etaAt.push(new Date(clock).toISOString());
+        arrivals.push({ arrival: new Date(clock).toISOString(), wait_min: 0, late_min: 0, window_ok: true });
+        clock += (serviceS[index] ?? 0) * 1000;
+      }
+    }
     route.fulfill({
       status: 200, contentType: 'application/json',
       body: JSON.stringify({
         ok: true,
         data: {
-          order, duration: 3600, distance: 12000, method: 'manual', geometry: null, legs: [],
-          eta: {}, arrivals: [], late_stops: [], late_total_min: 0, end_time: '09:30',
-          return_to_depot: true, traffic: { used: false, reason: 'disabled' }, prediction: null,
+          order,
+          sequence: order.map((_, index) => index + 1),
+          stops: order.map((stopIndex) => ({ id: stops[stopIndex].id, label: stops[stopIndex].label, lat: stops[stopIndex].lat, lng: stops[stopIndex].lng })),
+          legs,
+          distance: 3000 * count,
+          duration: 600 * count,
+          geometry: null,
+          method: 'single',
+          computation_ms: 5,
+          eta: Object.fromEntries(order.map((stopIndex, index) => [stops[stopIndex].id, etaAt[index]])),
+          arrivals,
+          late_total_min: 0,
+          late_stops: [],
+          end_time: new Date(clock).toISOString(),
+          return_to_depot: body.return_to_depot !== false,
+          home_leg: null,
+          traffic: { used: false, provider: null, source: null, delayS: 0, reason: 'disabled' },
+          prediction: {
+            endAt: new Date(clock).toISOString(),
+            etaAt,
+            arrivals,
+            legs,
+            drivingS: 600 * count,
+            serviceS: serviceS.reduce((total, value) => total + value, 0),
+            waitS: 0, lateS: 0, late_total_min: 0, trafficDelayS: 0, source: 'osrm-coef', reason: 'mock',
+          },
+          matrix: null,
         },
       }),
     });
@@ -124,6 +173,14 @@ function installRoutes(page, { me, login, tours, real = false }) {
     page.route(/action=tours\.today/, (route) => route.fulfill({
       status: 200, contentType: 'application/json',
       body: JSON.stringify(tours()),
+    }));
+    // V1.2 M4b (correctif A3) : un compte connecté charge les tournées types de
+    // l'entreprise (`tourtypes.list`) au lieu du carnet du téléphone. Sans cette
+    // moque, la requête partirait sur le vrai serveur (403, sans session) et la
+    // section ne serait rendue qu'après sa réponse — rendu instable.
+    page.route(/action=tourtypes\.list/, (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify(OK({ tourtypes: [] })),
     }));
   }
   installOptimizeRoute(page);
@@ -234,6 +291,17 @@ async function partieMoquee(wk) {
     await tap(page, page.locator('#home-screen .day-card__pill', { hasText: 'Préparer' }).first(), 'Préparer');
     await page.waitForSelector('#tour-screen:not([hidden])', { timeout: 15000 });
     check('préparer : écran « Tournée prête » (titre « Tournée 2 »)', (await page.locator('#tour-screen .pl-title').first().textContent()) === 'Tournée 2');
+    // Correctif A1 : durée d'arrêt par type et fin prévue, ordre optimisé (pas « manual »).
+    const stats = await page.locator('#tour-screen .stat').evaluateAll((nodes) => nodes.map((node) => ({
+      label: node.querySelector('.stat__label')?.textContent ?? '',
+      value: node.querySelector('.stat__value')?.textContent ?? '',
+    })));
+    const arrets = stats.find((item) => item.label === 'Arrêts');
+    check('préparer : « Arrêts » ≠ 0 min (45 min attendus : 2×20 + conduite)', arrets && arrets.value !== '0 min' && arrets.value !== '—', arrets?.value ?? 'absent');
+    // « Fin de tournée ~HH:MM » est la carte d'arrivée (pl-arrival-card).
+    const finPrevue = await page.locator('#tour-screen .pl-arrival-card__time').first().textContent();
+    check('préparer : fin de tournée affichée', Boolean(finPrevue) && finPrevue.includes('~') && !finPrevue.includes('—'), finPrevue ?? 'absent');
+    check('préparer : badge « Ordre personnalisé » absent', (await page.locator('#tour-screen .pl-badge--custom').count()) === 0);
     await tap(page, page.locator('#tour-screen button', { hasText: 'Démarrer la tournée' }), 'Démarrer la tournée');
     await page.waitForSelector('#live-screen:not([hidden])', { timeout: 15000 });
     await tap(page, page.locator('button[aria-label="Retour à l’accueil"]').first(), 'Retour à l’accueil');
@@ -283,9 +351,86 @@ async function partieMoquee(wk) {
       check(`sans affectation ${w} : message exact`, (await page.locator('#home-screen .day-empty').textContent()) === "Aucune tournée prévue aujourd'hui.");
       check(`sans affectation ${w} : pas de ligne « Demain : »`, (await page.locator('#home-screen .day-tomorrow').count()) === 0);
       check(`sans affectation ${w} : pas de carte`, (await page.locator('#home-screen .day-card').count()) === 0);
+      // Correctif A2 : chauffeur connecté, jamais de ligne « Régler le dépôt »
+      // (le dépôt vient de l'entreprise), même quand le téléphone n'en a pas.
+      check(`sans affectation ${w} : pas de ligne « Régler le dépôt » (chauffeur)`, (await page.locator('#home-screen .pl-group--depot').count()) === 0);
+      // Correctif C4 : échec sans réponse du jour → ligne grise + Réessayer.
+      // Cas 1 : échec AVEC un cache du jour valide ([]) → le cache reste affiché
+      // (« jamais « Aucune tournée prévue » sans réponse » ne s'applique pas :
+      // une réponse du jour a bien été reçue).
+      await page.route(/action=tours\.today/, (route) => route.abort('failed'), { times: 1 });
+      await page.evaluate(() => import('/assets/js/affectations.js').then(({ chargerToursAujourdhui }) => chargerToursAujourdhui(true)));
+      await page.waitForTimeout(700);
+      check(`sans affectation ${w} : échec avec cache du jour → cache conservé`, (await page.locator('#home-screen .day-empty').textContent()) === "Aucune tournée prévue aujourd'hui.");
+      check(`sans affectation ${w} : échec avec cache du jour → pas de ligne « indisponibles »`, (await page.locator('#home-screen .day-unavailable').count()) === 0);
+      // Cas 2 : échec SANS aucune réponse du jour (cache purgé) → ligne grise + Réessayer.
+      await page.evaluate(() => import('/assets/js/affectations.js').then((mod) => mod.purgerCachePourTest()));
+      await page.route(/action=tours\.today/, (route) => route.abort('failed'), { times: 1 });
+      await page.evaluate(() => import('/assets/js/affectations.js').then(({ chargerToursAujourdhui }) => chargerToursAujourdhui(true)));
+      await page.waitForSelector('#home-screen .day-unavailable', { timeout: 10000 });
+      check(`sans affectation ${w} : échec sans réponse → « Tournées du jour indisponibles »`, (await page.locator('#home-screen .day-unavailable__text').textContent()) === 'Tournées du jour indisponibles');
+      check(`sans affectation ${w} : jamais « Aucune tournée prévue » sans réponse`, (await page.locator('#home-screen .day-empty').count()) === 0);
+      // Réessayer : la moque est retirée, la réponse revient → message normal.
+      await page.unroute(/action=tours\.today/);
+      await page.route(/action=tours\.today/, (route) => route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify(OK({ today: todayIso(), tours: [] })),
+      }));
+      await page.locator('#home-screen .day-unavailable__retry').tap();
+      await page.waitForSelector('#home-screen .day-empty', { timeout: 10000 });
+      check(`sans affectation ${w} : Réessayer recharge (message normal revenu)`, (await page.locator('#home-screen .day-empty').textContent()) === "Aucune tournée prévue aujourd'hui.");
+      // Correctif C4 (cache du jour) : échec après une réponse → les données du jour restent.
+      await page.route(/action=tours\.today/, (route) => route.abort('failed'), { times: 1 });
+      await page.route(/action=tours\.today/, (route) => route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify(OK({ today: todayIso(), tours: affectations() })),
+      }), { times: 1 });
+      await page.evaluate(() => import('/assets/js/affectations.js').then(({ chargerToursAujourdhui }) => chargerToursAujourdhui(true)));
+      await page.waitForSelector('#home-screen .day-card', { timeout: 10000 });
+      const cartesAvant = await page.locator('#home-screen .day-card').count();
+      check(`sans affectation ${w} : cache du jour rechargé (carte présente)`, cartesAvant === 1);
+      await page.route(/action=tours\.today/, (route) => route.abort('failed'), { times: 1 });
+      await page.evaluate(() => import('/assets/js/affectations.js').then(({ chargerToursAujourdhui }) => chargerToursAujourdhui(true)));
+      await page.waitForTimeout(500);
+      check(`sans affectation ${w} : échec avec cache du jour → cartes conservées`, (await page.locator('#home-screen .day-card').count()) === 1 && (await page.locator('#home-screen .day-unavailable').count()) === 0);
       await capture(page, join(OUT, `accueil-chauffeur-sans-affectation-${w}x${h}.png`));
     });
   }
+
+  // 3b. Correctif C2 : « Préparer » sans aucun dépôt → capsule, jamais muet (chauffeur).
+  await runScenario(wk, 'chauffeur-sans-depot', { width: 390, height: 844 }, {
+    me: unauthorized,
+    login: () => OK({ utilisateur: CHAUFFEUR, entreprise: { id: 'e1', nom: 'Prime Test', reglages: {} }, csrf: 'csrf-mock-home' }),
+    tours: () => OK({ today: todayIso(), tours: affectations() }),
+  }, async (page) => {
+    await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
+    await connexion(page, 'karim@prime.test', 'MotDePasseKarim2');
+    check('sans dépôt chauffeur : pas de ligne « Régler le dépôt »', (await page.locator('#home-screen .pl-group--depot').count()) === 0);
+    await tap(page, page.locator('#home-screen .day-card__pill', { hasText: 'Préparer' }).first(), 'sans dépôt : Préparer');
+    await page.waitForSelector('#island-root [role="status"], #island-root .island, #island-root > *', { timeout: 10000 });
+    const capsule = await page.locator('#island-root').textContent();
+    check('sans dépôt chauffeur : capsule « Aucun dépôt défini. Demandez à votre responsable. »', capsule.includes('Aucun dépôt défini') && capsule.includes('Demandez à votre responsable.'), capsule.slice(0, 120));
+    check('sans dépôt chauffeur : aucun écran « Tournée prête »', (await page.locator('#tour-screen:not([hidden])').count()) === 0);
+  });
+
+  // 3c. Correctif C2 (encadrement) : capsule avec action « Régler le dépôt › ».
+  await runScenario(wk, 'encadrement-sans-depot', { width: 390, height: 844 }, {
+    me: unauthorized,
+    login: () => OK({ utilisateur: ADMIN, entreprise: { id: 'e1', nom: 'Prime Test', reglages: {} }, csrf: 'csrf-mock-home' }),
+    tours: () => OK({ today: todayIso(), tours: [affectations()[0]] }),
+  }, async (page) => {
+    await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
+    await connexion(page, 'admin@prime.test', 'MotDePasseAdmin1');
+    // Correctif A2 : ni dépôt d'entreprise ni dépôt téléphone → ligne affichée.
+    check('sans dépôt encadrement : ligne « Régler le dépôt » affichée', (await page.locator('#home-screen .pl-group--depot').count()) === 1);
+    await tap(page, page.locator('#home-screen .day-card__pill', { hasText: 'Préparer' }).first(), 'sans dépôt encadrement : Préparer');
+    await page.waitForSelector('#island-root > *', { timeout: 10000 });
+    const capsule = await page.locator('#island-root').textContent();
+    check('sans dépôt encadrement : capsule « Aucun dépôt défini. » + action', capsule.includes('Aucun dépôt défini.') && capsule.includes('Régler le dépôt ›'), capsule.slice(0, 140));
+    await tap(page, page.locator('#island-root button', { hasText: 'Régler le dépôt ›' }), 'capsule : Régler le dépôt ›');
+    await page.waitForSelector('#settings-screen:not([hidden])', { timeout: 10000 });
+    check('sans dépôt encadrement : action → Réglages', true);
+  });
 
   // 5. Encadrement (admin) : AUJOURD'HUI au-dessus des tournées types + barre à 4 boutons.
   await runScenario(wk, 'encadrement-admin', { width: 390, height: 844 }, {
@@ -360,10 +505,13 @@ async function partieReelle(wk) {
       check('réel : carte « Tournée 1 »', (await carte.locator('.day-card__name').textContent()) === 'Tournée 1');
       check('réel : sous-ligne « 3 points · départ 05:00 »', (await carte.locator('.day-card__meta').textContent()) === '3 points · départ 05:00');
       check('réel : ligne « Demain : Tournée 2 · 2 points »', (await page.locator('#home-screen .day-tomorrow').textContent()) === 'Demain : Tournée 2 · 2 points');
+      await capture(page, join(OUT, 'accueil-chauffeur-reel-390x844.png'));
       await tap(page, carte.locator('.day-card__pill', { hasText: 'Préparer' }), 'réel : Préparer (optimize moqué)');
       await page.waitForSelector('#tour-screen:not([hidden])', { timeout: 15000 });
       check('réel : écran « Tournée prête » avec les 3 lieux réels', (await page.locator('#tour-screen .pl-order__row, #tour-screen [class*="order"]').count()) >= 3);
-      await capture(page, join(OUT, 'accueil-chauffeur-reel-390x844.png'));
+      // Capture dédiée de l'écran « Tournée prête » réel (correctif A1) :
+      // nombre d'arrêts, heure de fin et badge d'ordre lisibles.
+      await capture(page, join(OUT, 'tournee-prete-reel-390x844.png'));
     });
 
     // 7. Connexion réelle de l'admin → barre à 4 boutons.
@@ -378,7 +526,10 @@ async function partieReelle(wk) {
       await page.waitForTimeout(600);
       check('réel admin : barre à 4 boutons', (await page.locator('.glass-bar__button').count()) === 4);
       check('réel admin : pas de section « AUJOURD\'HUI » (aucune affectation)', (await page.locator('#home-screen .day-section').count()) === 0);
-      check('réel admin : accueil V1.1 conservé (carte première utilisation)', (await page.locator('#home-screen .pl-tt-first__open').count()) === 1);
+      // Correctif A3 : un compte connecté voit les tournées types de
+      // l'entreprise (pas la carte « première utilisation » du mode sans compte).
+      const puce = page.locator('#home-screen .pl-tt-chip', { hasText: 'Tournée 1' }).first();
+      check('réel admin : tournée type d\'entreprise « Tournée 1 · 3 points »', (await puce.textContent()).includes('Tournée 1') && (await puce.textContent()).includes('3 points'));
       await capture(page, join(OUT, 'accueil-encadrement-reel-390x844.png'));
     });
   } finally {

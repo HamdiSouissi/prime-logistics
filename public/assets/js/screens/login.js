@@ -160,7 +160,7 @@ export function renderLogin(root) {
         ]),
         alerte,
         bouton,
-        el('p', { className: 'auth-note', text: 'Mot de passe oublié ? Demandez à votre administrateur.' }),
+        el('p', { className: 'auth-note', text: 'Mot de passe oublié ? Demandez à votre responsable.' }),
       ]),
       el('p', { className: 'auth-footer', text: 'Développé par Prime Vision Solutions · 2026' }),
     ]),

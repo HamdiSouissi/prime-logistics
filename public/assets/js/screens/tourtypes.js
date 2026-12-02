@@ -8,7 +8,7 @@ import {
 } from '../ui/clarte.js';
 import { SCREENS, getState, setState } from '../state.js';
 import {
-  getTourTypes, resolveTourTypePlaces,
+  getTourTypesAffichage, resolveTourTypePlaces,
 } from '../v11.js';
 import {
   createTourType, openTourTypeDetail, tourTypeStats,
@@ -82,7 +82,7 @@ export function openCreateTourTypeSheet(existingCount) {
 /** Feuille du titre d'une carte : « Renommer / Exporter / Supprimer » (détail uniquement). */
 async function renderRows() {
   const state = getState();
-  const tourTypes = await getTourTypes();
+  const tourTypes = await getTourTypesAffichage();
   const rows = [];
   for (const tourType of tourTypes) {
     const places = await resolveTourTypePlaces(tourType);
@@ -157,7 +157,7 @@ export function renderTourTypes(root, state) {
 
   // Rendu asynchrone : la liste vient du carnet IndexedDB.
   void (async () => {
-    const tourTypes = await getTourTypes();
+    const tourTypes = await getTourTypesAffichage();
     // Sous-titre contractuel : « N tournées · touchez « Charger » pour préparer ».
     const subtitle = header.querySelector('.pl-subtitle');
     if (subtitle) subtitle.textContent = `${tourTypes.length} tournée${tourTypes.length > 1 ? 's' : ''} · touchez « Charger » pour préparer`;

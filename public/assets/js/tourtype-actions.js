@@ -3,8 +3,10 @@
 import {
   clearPlaces, getPlaces, makeId, rememberPlace,
 } from './storage.js';
+import { apiRequest } from './api.js';
+import { getUtilisateur } from './auth.js';
 import {
-  deleteTourType, getTourType, getTourTypes, putTourType, resolveTourTypePlaces,
+  deleteTourType, getTourType, getTourTypesAffichage, putTourType, resolveTourTypePlaces,
 } from './v11.js';
 import { SCREENS, getState, setState } from './state.js';
 import { enseigneColor } from './v11.js';
@@ -62,7 +64,8 @@ export async function openTourTypes() {
 
 /** Détail d'une tournée type. */
 export async function openTourTypeDetail(id) {
-  const tourType = await getTourType(id);
+  // V1.2 M4b : sur un compte, le détail vient de la liste entreprise.
+  const tourType = await sourceTourType({ id });
   if (!tourType) {
     await openTourTypes();
     return;
@@ -77,7 +80,7 @@ export async function openTourTypeDetail(id) {
 
 /** Nouvelle tournée type « Tournée N » puis ouverture du détail vide. */
 export async function createTourType(name) {
-  const existing = await getTourTypes();
+  const existing = await getTourTypesAffichage();
   const record = await putTourType({ id: makeId(), name });
   void existing;
   await openTourTypeDetail(record.id);
@@ -91,7 +94,8 @@ export async function createTourType(name) {
  */
 export async function loadTourType(tourType) {
   const record = tourType.id === (getState().tourTypeDetail?.id) ? getState().tourTypeDetail : tourType;
-  const source = await getTourType(record.id);
+  // V1.2 M4b : sur un compte, la source est la liste entreprise (sauts du jour locaux).
+  const source = await sourceTourType(record);
   if (!source) return false;
   const skipped = new Set(source.skippedToday ?? []);
   const resolved = await resolveTourTypePlaces(source);
@@ -128,10 +132,20 @@ export async function loadTourType(tourType) {
   return true;
 }
 
+/** Source d'une tournée type pour les sauts du jour : serveur si compte, carnet sinon. */
+async function sourceTourType(tourType) {
+  if (getUtilisateur() !== null) {
+    return await getTourTypeDetailServeur(tourType.id);
+  }
+  return await getTourType(tourType.id);
+}
+
 /** « Pas aujourd'hui » : le point sauté revient à la prochaine tournée. */
 export async function skipTourTypePlaceToday(tourType, placeId) {
-  const source = await getTourType(tourType.id);
-  if (!source) return;
+  // Saut du jour = local (skippedToday) ; sur un compte, la liste entreprise
+  // sert de source (record rafraîchi du serveur, saut appliqué par-dessus).
+  const source = await sourceTourType(tourType);
+  if (!source) return null;
   const skippedToday = [...new Set([...(source.skippedToday ?? []), placeId])];
   const record = await putTourType({ ...source, skippedToday, updatedAt: new Date().toISOString() });
   setState({
@@ -143,8 +157,8 @@ export async function skipTourTypePlaceToday(tourType, placeId) {
 
 /** « Rétablir » un point sauté. */
 export async function restoreTourTypePlaceToday(tourType, placeId) {
-  const source = await getTourType(tourType.id);
-  if (!source) return;
+  const source = await sourceTourType(tourType);
+  if (!source) return null;
   const skippedToday = (source.skippedToday ?? []).filter((id) => id !== placeId);
   const record = await putTourType({ ...source, skippedToday, updatedAt: new Date().toISOString() });
   setState({
@@ -156,8 +170,34 @@ export async function restoreTourTypePlaceToday(tourType, placeId) {
 
 /** « Retirer de la tournée » : archivé, l'historique du lieu est conservé. */
 export async function removeFromTourType(tourType, placeId) {
+  // V1.2 M4b : compte connecté = retrait d'un lieu sur le serveur
+  // (tourtypes.save sans ce lieu, les autres gardés dans l'ordre).
+  if (getUtilisateur() !== null) {
+    const { chargerTourtypesEntreprise } = await import('./v11.js');
+    const liste = await chargerTourtypesEntreprise();
+    const source = (liste ?? []).find((item) => item.id === tourType.id);
+    if (!source) return null;
+    try {
+      const detail = await getTourTypeDetailServeur(tourType.id);
+      const restants = (detail?.places ?? [])
+        .filter((place) => place.id !== placeId)
+        .map((place) => ({ ...place, archive: false }));
+      await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places: restants } });
+      await chargerTourtypesEntreprise(true);
+    } catch (error) {
+      const { show } = await import('./ui/island.js');
+      show({ icon: 'warning', title: error?.message ?? 'Retrait impossible', duration: 4000 });
+      return null;
+    }
+    const record = { ...source, placeIds: (source.placeIds ?? []).filter((id) => id !== placeId) };
+    setState({
+      tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
+      mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
+    });
+    return record;
+  }
   const source = await getTourType(tourType.id);
-  if (!source) return;
+  if (!source) return null;
   const record = await putTourType({
     ...source,
     placeIds: (source.placeIds ?? []).filter((id) => id !== placeId),
@@ -173,8 +213,31 @@ export async function removeFromTourType(tourType, placeId) {
 
 /** Annulation du retrait : le point reprend sa place en fin de tournée. */
 export async function undoRemoveFromTourType(tourType, placeId) {
+  // V1.2 M4b : compte connecté = rétablissement sur le serveur (tourtypes.save).
+  if (getUtilisateur() !== null) {
+    try {
+      const detail = await getTourTypeDetailServeur(tourType.id);
+      if (!detail) return null;
+      const restants = (detail.places ?? []).map((place) => ({ ...place, archive: false }));
+      const lieu = restants.find((place) => place.id === placeId) ?? null;
+      const places = lieu ? restants : [...restants, { id: placeId }];
+      await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places } });
+      const { chargerTourtypesEntreprise } = await import('./v11.js');
+      await chargerTourtypesEntreprise(true);
+    } catch (error) {
+      const { show } = await import('./ui/island.js');
+      show({ icon: 'warning', title: error?.message ?? 'Rétablissement impossible', duration: 4000 });
+      return null;
+    }
+    const record = { ...tourType, placeIds: [...(tourType.placeIds ?? []), placeId] };
+    setState({
+      tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
+      mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
+    });
+    return record;
+  }
   const source = await getTourType(tourType.id);
-  if (!source) return;
+  if (!source) return null;
   const record = await putTourType({
     ...source,
     placeIds: [...(source.placeIds ?? []), placeId],
@@ -190,6 +253,43 @@ export async function undoRemoveFromTourType(tourType, placeId) {
 
 /** Ajoute un lieu existant (ou à créer) à une tournée type. */
 export async function addPlaceToTourType(tourType, place) {
+  // V1.2 M4b : compte connecté = ajout sur le serveur (le lieu est créé ou
+  // rapproché à 50 m par tourtypes.save), puis rafraîchissement.
+  if (getUtilisateur() !== null) {
+    try {
+      const detail = await getTourTypeDetailServeur(tourType.id);
+      const existants = (detail?.places ?? []).map((item) => ({ ...item, archive: false }));
+      await apiRequest('tourtypes.save', {
+        tourtype: {
+          id: tourType.id,
+          nom: tourType.name,
+          places: [...existants, {
+            id: /^[0-9a-f-]{36}$/i.test(place.id ?? '') ? place.id : null,
+            nom: place.label ?? 'Point',
+            adresse: place.secondary ?? null,
+            lat: place.lat,
+            lng: place.lng,
+            type: place.type ?? 'magasin',
+            enseigne: place.enseigne ?? null,
+            creneau_debut: place.window?.start ?? null,
+            creneau_fin: place.window?.end ?? null,
+          }],
+        },
+      });
+      const { chargerTourtypesEntreprise } = await import('./v11.js');
+      await chargerTourtypesEntreprise(true);
+    } catch (error) {
+      const { show } = await import('./ui/island.js');
+      show({ icon: 'warning', title: error?.message ?? 'Ajout impossible', duration: 4000 });
+      return null;
+    }
+    const record = { ...tourType, placeIds: [...(tourType.placeIds ?? []), place.id] };
+    setState({
+      tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
+      mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
+    });
+    return record;
+  }
   const source = await getTourType(tourType.id);
   if (!source) return null;
   const record = await putTourType({
@@ -204,15 +304,51 @@ export async function addPlaceToTourType(tourType, place) {
   return record;
 }
 
+/** Lieux d'une tournée type du serveur (tourtypes.list déjà chargé). */
+async function getTourTypeDetailServeur(id) {
+  const { chargerTourtypesEntreprise } = await import('./v11.js');
+  const liste = await chargerTourtypesEntreprise();
+  return (liste ?? []).find((item) => item.id === id) ?? null;
+}
+
 export async function renameTourType(tourType, name) {
+  // V1.2 M4b : compte connecté = renommage sur le serveur (tourtypes.save),
+  // puis rafraîchissement. Sans compte : carnet local (V1.1 inchangé).
+  const nom = String(name ?? '').trim() || tourType.name;
+  if (getUtilisateur() !== null) {
+    try {
+      const data = await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom, places: [] } });
+      const { chargerTourtypesEntreprise } = await import('./v11.js');
+      await chargerTourtypesEntreprise(true);
+      return { ...tourType, name: data?.tourtype?.nom ?? nom };
+    } catch (error) {
+      const { show } = await import('./ui/island.js');
+      show({ icon: 'warning', title: error?.message ?? 'Renommage impossible', duration: 4000 });
+      return null;
+    }
+  }
   const source = await getTourType(tourType.id);
   if (!source) return null;
-  return putTourType({ ...source, name: String(name ?? '').trim() || source.name, updatedAt: new Date().toISOString() });
+  return putTourType({ ...source, name: nom, updatedAt: new Date().toISOString() });
 }
 
 /** Suppression confirmée par l'appelant ; l'historique garde le nom. */
 export async function removeTourType(tourType) {
-  await deleteTourType(tourType.id);
+  // V1.2 M4b : compte connecté = suppression sur le serveur (tourtypes.delete),
+  // puis rafraîchissement de la liste entreprise. Sans compte : carnet local.
+  if (getUtilisateur() !== null) {
+    try {
+      await apiRequest('tourtypes.delete', { id: tourType.id });
+    } catch (error) {
+      const { show } = await import('./ui/island.js');
+      show({ icon: 'warning', title: error?.message ?? 'Suppression impossible', duration: 4000 });
+      return;
+    }
+    const { chargerTourtypesEntreprise } = await import('./v11.js');
+    await chargerTourtypesEntreprise(true);
+  } else {
+    await deleteTourType(tourType.id);
+  }
   if (getState().loadedTourType?.id === tourType.id) {
     setState({ loadedTourType: null });
   }

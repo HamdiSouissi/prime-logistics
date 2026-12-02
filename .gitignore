@@ -19,3 +19,6 @@ Thumbs.db
 # Outils de test et logs locaux (wrapper PHP WASM, diagnostics)
 /tmp/
 /docs/*.log
+
+# Captures de parcours des suites Node (les preuves sont recapturées à la main)
+/tests/output/

@@ -177,7 +177,7 @@ async function main() {
     check('connexion : logo présent (180 px)', await page.locator('#login-screen .auth-logo').isVisible()
       && (await page.locator('#login-screen .auth-logo').getAttribute('width')) === '180');
     check('connexion : bouton désactivé champs vides', await page.locator('#login-screen .auth-submit').isDisabled());
-    check('connexion : note oublié exacte', (await page.locator('#login-screen .auth-note').textContent()) === 'Mot de passe oublié ? Demandez à votre administrateur.');
+    check('connexion : note oublié exacte', (await page.locator('#login-screen .auth-note').textContent()) === 'Mot de passe oublié ? Demandez à votre responsable.');
     check('connexion : pied de page exact', (await page.locator('#login-screen .auth-footer').textContent()) === 'Développé par Prime Vision Solutions · 2026');
     check('connexion : pas de bandeau avant envoi', !(await page.locator('#login-screen .auth-alert').isVisible()));
 
@@ -246,7 +246,8 @@ async function main() {
     await remplir(page, '#login-password', 'Temp1234!');
     await tap(page, page.locator('#login-screen .auth-submit'), 'changement : Se connecter');
     await page.waitForSelector('#password-screen:not([hidden])', { timeout: 15000 });
-    check('changement : titre « Choisissez votre mot de passe »', (await page.locator('#password-screen .auth-title').textContent()) === 'Choisissez votre mot de passe');
+    check('changement : titre « Nouveau mot de passe »', (await page.locator('#password-screen .auth-title').textContent()) === 'Nouveau mot de passe');
+    check('changement : bouton désactivé champs vides', await page.locator('#password-screen .auth-submit').isDisabled());
     check('changement : sous-titre exact', (await page.locator('#password-screen .auth-subtitle').textContent()) === 'Au moins 10 caractères.');
 
     // Lien « Afficher » sur le nouveau mot de passe.

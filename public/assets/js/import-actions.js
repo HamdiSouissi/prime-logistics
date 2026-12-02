@@ -300,9 +300,9 @@ export async function confirmImport() {
   }
 
   // Une tournée type par nom de la colonne « Tournée », sans doublon de lieu.
-  const { getTourTypes, putTourType } = await import('./v11.js');
+  const { getTourTypesAffichage, putTourType } = await import('./v11.js');
   const { resolveTourTypePlaces } = await import('./v11.js');
-  const tourTypes = await getTourTypes();
+  const tourTypes = await getTourTypesAffichage();
   const byName = new Map(tourTypes.map((record) => [record.name, record]));
   const groups = new Map();
   for (const item of placed) {
