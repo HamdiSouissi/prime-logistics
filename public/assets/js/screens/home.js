@@ -9,6 +9,11 @@ import {
 } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
 import { apiRequest } from '../api.js';
+import { getUtilisateur } from '../auth.js';
+import {
+  affectationsDuJour, chargerToursAujourdhui, etatAffectation, ligneDemain,
+  preparerAffectation, reprendreAffectation, toursAujourdhui,
+} from '../affectations.js';
 import { toTourModel } from '../tour-model.js';
 import { dayLabel, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
@@ -28,12 +33,15 @@ function openAdd(mode) {
  * Calcule la tournée. Avec `fixedOrder` (« Réorganiser »), l'ordre du livreur est conservé et
  * seule la prévision est recalculée ; en cas d'échec la promesse est rejetée et la tournée
  * affichée reste intacte.
- * @param {{fixedOrder?:Array<string>, optimal?:object|null}} options
+ * @param {{fixedOrder?:Array<string>, optimal?:object|null, affectationId?:string|null, depot?:object|null}} options
  */
 export async function planTour(options = {}) {
   // État courant (et non le dernier rendu de l'accueil) : planTour est aussi appelé depuis la tournée.
   const state = getState();
-  if (!state || state.loading || state.offline || !state.depot || state.stops.length === 0) return;
+  // V1.2 M4b : le dépôt de l'affectation (entreprise) remplace celui du téléphone
+  // pour le calcul, sans toucher aux Réglages du téléphone.
+  const depot = options.depot ?? state.depot;
+  if (!state || state.loading || state.offline || !depot || state.stops.length === 0) return;
   const fixedOrder = Array.isArray(options.fixedOrder) ? options.fixedOrder : null;
 
   if (fixedOrder) setState({ loading: 'reorder', error: null });
@@ -47,7 +55,7 @@ export async function planTour(options = {}) {
       learnedTours: 0,
     }));
     const result = await apiRequest('optimize', {
-      depot: { lat: state.depot.lat, lng: state.depot.lng },
+      depot: { lat: depot.lat, lng: depot.lng },
       stops: state.stops.map((stop, index) => ({
         id: stop.id,
         label: stop.label,
@@ -69,6 +77,8 @@ export async function planTour(options = {}) {
     });
     const serviceById = Object.fromEntries(state.stops.map((stop, index) => [stop.id, learned.serviceS[index]]));
     const tour = toTourModel(result, state.stops, { serviceById, optimal: options.optimal ?? null });
+    // V1.2 M4b : la tournée calculée porte son affectation (statut de la carte, sync en M5).
+    tour.affectationId = typeof options.affectationId === 'string' ? options.affectationId : null;
     setState({
       loading: null,
       error: null,
@@ -310,6 +320,95 @@ async function tourTypesSection(state, tourTypes) {
   ];
 }
 
+/**
+ * V1.2 M4b — Section « AUJOURD'HUI » : une carte par affectation du jour.
+ * Groupe blanc, hauteur min 76 px, marge interne 12 px 14 px, écart 12 px ;
+ * nom 17 px gras 600, sous-ligne « N points · départ HH:MM » 13 px gris,
+ * pastilles d'enseigne 8 px ; à droite bouton pilule noir ou étiquette verte.
+ */
+function dayCard(affectation) {
+  const etat = etatAffectation(affectation);
+  const points = (affectation.places ?? []).length;
+  const meta = `${points} point${points > 1 ? 's' : ''}${affectation.depart_prevu ? ` · départ ${affectation.depart_prevu}` : ''}`;
+
+  const colors = [];
+  for (const place of affectation.places ?? []) {
+    const color = enseigneColor(place);
+    if (!colors.includes(color)) colors.push(color);
+  }
+
+  const copy = el('span', { className: 'day-card__copy' });
+  if (etat.etat === 'encours') {
+    copy.append(el('span', {
+      className: 'day-card__name', text: `En cours · ${etat.faits}/${etat.total}`,
+      attrs: { 'aria-label': `Tournée en cours, ${etat.faits} sur ${etat.total}` },
+    }));
+  } else {
+    copy.append(el('span', { className: 'day-card__name', text: affectation.tourtype_nom }));
+  }
+  copy.append(el('span', { className: 'day-card__meta', text: meta }));
+  if (colors.length > 0) {
+    copy.append(el('span', { className: 'day-card__dots', attrs: { 'aria-hidden': 'true' } },
+      colors.slice(0, 8).map((color) => el('span', { className: 'day-card__dot', style: { background: color } }))));
+  }
+
+  let action = null;
+  if (etat.etat === 'encours') {
+    action = el('button', {
+      type: 'button',
+      className: 'day-card__pill',
+      text: 'Reprendre',
+      attrs: { 'aria-label': `Reprendre ${affectation.tourtype_nom}` },
+      on: { click: () => reprendreAffectation() },
+    });
+  } else if (etat.etat === 'prevue') {
+    action = el('button', {
+      type: 'button',
+      className: 'day-card__pill',
+      text: 'Préparer',
+      attrs: { 'aria-label': `Préparer ${affectation.tourtype_nom}` },
+      on: { click: () => void preparerAffectation(affectation) },
+    });
+  } else {
+    action = el('span', { className: 'day-card__badge', text: 'Terminée' });
+  }
+
+  return el('div', { className: 'day-card' }, [copy, action]);
+}
+
+/**
+ * Section « AUJOURD'HUI » de l'accueil (V1.2 M4b). Charge `tours.today`
+ * au premier rendu ; l'arrivée des données re-rend l'accueil via setState.
+ * Pour le chauffeur, la section remplace « TOURNÉES TYPES » (toujours affichée,
+ * avec « Aucune tournée prévue aujourd'hui. » quand la liste est vide) ; pour
+ * l'encadrement, elle s'ajoute au-dessus des tournées types seulement quand
+ * il a lui-même une affectation.
+ */
+function daySection(state) {
+  const remplace = getUtilisateur()?.role === 'chauffeur';
+  void chargerToursAujourdhui(); // charge au premier rendu, rafraîchi si le cache a plus d'une minute
+  const liste = toursAujourdhui();
+  const aujourdhui = affectationsDuJour(new Date().toISOString().slice(0, 10));
+  if (!remplace && (liste === null || aujourdhui.length === 0)) return null; // encadrement : rien sans affectation
+
+  const container = el('div', { className: 'day-section' });
+  container.append(el('div', { className: 'pl-tt-head' }, [
+    el('span', { className: 'pl-section__title pl-tt-head__legend', text: `Aujourd'hui` }),
+  ]));
+  if (liste !== null) {
+    if (aujourdhui.length === 0) {
+      container.append(el('p', { className: 'day-empty', text: "Aucune tournée prévue aujourd'hui." }));
+    } else {
+      container.append(el('div', { className: 'day-cards' }, aujourdhui.map((affectation) => dayCard(affectation))));
+    }
+    const demain = ligneDemain();
+    if (demain !== '') {
+      container.append(el('p', { className: 'day-tomorrow', text: demain }));
+    }
+  }
+  return container;
+}
+
 /** Ligne « Régler le dépôt » sous les chiffres, tant que le dépôt manque. */
 function depotMissingRow() {
   return [
@@ -400,8 +499,19 @@ export function renderHome(root, state) {
   }
 
   void (async () => {
-    const { getTourTypes } = await import('../v11.js');
-    const tourTypes = await getTourTypes();
+    // V1.2 M4b : le chauffeur voit « AUJOURD'HUI » à la place des tournées types ;
+    // l'encadrement voit la section au-dessus des siennes quand il a une affectation.
+    const utilisateur = getUtilisateur();
+    if (utilisateur?.role === 'chauffeur') {
+      // Le chauffeur : « AUJOURD'HUI » à la place des tournées types (pas de « Gérer › »).
+      fixed.append(daySection(state));
+    } else {
+      if (utilisateur !== null) {
+        const sectionDuJour = daySection(state);
+        if (sectionDuJour !== null) fixed.append(sectionDuJour);
+      }
+      const { getTourTypes } = await import('../v11.js');
+      const tourTypes = await getTourTypes();
     if (tourTypes.length > 0) {
       const section = await tourTypesSection(state, tourTypes);
       section.forEach((node) => fixed.append(node));
@@ -425,6 +535,7 @@ export function renderHome(root, state) {
           el('span', { className: 'pl-vrow__chevron' }, [icon('chevron', 22, { stroke: 2.2 })]),
         ]),
       ]));
+    }
     }
     fixed.append(search);
 

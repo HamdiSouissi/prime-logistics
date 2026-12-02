@@ -81,6 +81,14 @@ function installAuthRoutes(page) {
     const body = await responses.password(route);
     route.fulfill({ status: body?.__status ?? 200, contentType: 'application/json', body: JSON.stringify(body) });
   });
+  // V1.2 M4b : l'accueil du chauffeur charge `tours.today` après connexion ;
+  // moqué vide ici (le login moqué ne pose pas de cookie de session, une vraie
+  // réponse 401 renverrait à Connexion). Le vrai endpoint est couvert par
+  // AuthTest / PermissionsTest et par la partie réelle de v12-home.
+  page.route(/action=tours\.today/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify(OK({ today: new Date().toISOString().slice(0, 10), tours: [] })),
+  }));
   page.route(/action=(search_addresses|resolve_address|reverse_geocode)/, async (route) => {
     const body = route.request().postDataJSON() ?? {};
     const query = String(body.query ?? '');

@@ -86,6 +86,8 @@ export async function startLiveTour() {
     // V1.1 : la tournée type du jour accompagne l'historique.
     tourTypeId: state.loadedTourType?.id ?? null,
     tourTypeName: state.loadedTourType?.name ?? null,
+    // V1.2 M4b : l'affectation du planning suit la tournée (carte « En cours », sync en M5).
+    affectationId: state.tour?.affectationId ?? null,
   }), position);
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
@@ -682,6 +684,13 @@ export async function finishLiveTour() {
     setState({ learning: { tours: (getState().learning?.tours ?? 0) + 1 } });
   } catch {
     // L'apprentissage reste local et facultatif : la clôture ne dépend pas de lui.
+  }
+
+  // V1.2 M4b : une affectation du planning dont la tournée est clôturée est
+  // notée « Terminée » sur ce téléphone (le statut serveur suivra en M5).
+  if (typeof completed.affectationId === 'string' && completed.affectationId !== '') {
+    const { marquerTerminee } = await import('./affectations.js');
+    marquerTerminee(completed.affectationId);
   }
 
   // L'archivage n'est jamais bloquant : sans IndexedDB, le récapitulatif reste en mémoire.

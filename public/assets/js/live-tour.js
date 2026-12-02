@@ -114,6 +114,8 @@ export function createTour({ depot, plan, stops }, options = {}) {
     // V1.1 : la tournée de l'historique garde la tournée type du jour (nullable).
     tourTypeId: typeof options.tourTypeId === 'string' ? options.tourTypeId : null,
     tourTypeName: typeof options.tourTypeName === 'string' ? options.tourTypeName : null,
+    // V1.2 M4b : l'affectation du planning dont vient la tournée (nullable).
+    affectationId: typeof options.affectationId === 'string' ? options.affectationId : null,
     depot: depot && Number.isFinite(Number(depot.lat)) && Number.isFinite(Number(depot.lng ?? depot.lon))
       ? { label: String(depot.label ?? 'Dépôt'), lat: Number(depot.lat), lon: Number(depot.lng ?? depot.lon) }
       : null,
@@ -321,6 +323,7 @@ export function restoreTour(raw) {
     prediction: predictionSnapshot({ prediction: raw.prediction ?? raw.plan?.prediction }),
     tourTypeId: typeof raw.tourTypeId === 'string' ? raw.tourTypeId : null,
     tourTypeName: typeof raw.tourTypeName === 'string' ? raw.tourTypeName : null,
+    affectationId: typeof raw.affectationId === 'string' ? raw.affectationId : null,
     startedAt: isIso(raw.startedAt) ? raw.startedAt : null,
     startPos: toPos(raw.startPos),
     endedAt: isIso(raw.endedAt) ? raw.endedAt : null,

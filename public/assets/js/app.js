@@ -25,7 +25,7 @@ import { renderAddPoint } from './screens/addpoint.js';
 import { renderImportReview } from './screens/importreview.js';
 import { renderLogin } from './screens/login.js';
 import { renderPassword } from './screens/password.js';
-import { applyAuthOutcome, initAuth } from './auth.js';
+import { applyAuthOutcome, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
@@ -267,7 +267,17 @@ function renderHeader(state) {
   if (screen === SCREENS.HOME) {
     roots.header.append(brandPill());
     const actions = el('div', { className: 'glass-bar', attrs: { role: 'group', 'aria-label': 'Actions de l’application' } });
-    actions.append(glassButton('Historique des tournées', 'calendar', openHistory));
+    // V1.2 M4b : l'encadrement (dispatcher, administrateur) a une barre à 4 boutons :
+    // Planning (M4c), Historique (horloge), Réglages, Partager. Le chauffeur garde
+    // la barre V1.1 (Historique au calendrier).
+    const encadrement = getUtilisateur() !== null && getUtilisateur().role !== 'chauffeur';
+    if (encadrement) {
+      // L'écran Planning arrive en M4c : le bouton est posé, sans action pour l'instant.
+      actions.append(glassButton('Planning de la semaine', 'calendar', () => {}));
+      actions.append(glassButton('Historique des tournées', 'clock2', openHistory));
+    } else {
+      actions.append(glassButton('Historique des tournées', 'calendar', openHistory));
+    }
     actions.append(glassButton('Réglages', 'gear', () => setState({ screen: SCREENS.SETTINGS })));
     actions.append(glassButton("Partager l'application", 'share', async (event) => {
       await playIconFeedback(event.currentTarget.closest('button'), 'icon-button--sharing', 420);

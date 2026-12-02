@@ -77,6 +77,8 @@ function initialState() {
     addPoint: null,
     // V1.1 : vérifier l'import (L6).
     importReview: null,
+    // V1.2 M4b : affectations du jour (`tours.today`) pour la section « AUJOURD'HUI ».
+    todayTours: null,
     loading: null,
     error: null,
     offline: false,

@@ -1709,3 +1709,110 @@
   text-align: center;
   flex: none;
 }
+
+/* ---------- V1.2 M4b : section « AUJOURD'HUI » de l'accueil ---------- */
+
+.day-section {
+ display: flex;
+ flex-direction: column;
+ width: 100%;
+}
+
+/* Une carte par affectation : groupe blanc, hauteur min 76 px,
+   marge interne 12 px 14 px, écart 12 px entre cartes. */
+.day-cards {
+ display: flex;
+ flex-direction: column;
+ gap: 12px;
+ width: 100%;
+}
+
+.day-card {
+ display: flex;
+ align-items: center;
+ gap: 12px;
+ min-height: 76px;
+ padding: 12px 14px;
+ background: var(--color-card);
+ border-radius: var(--radius-card);
+}
+
+.day-card__copy {
+ display: flex;
+ flex-direction: column;
+ align-items: flex-start;
+ flex: 1;
+ min-width: 0;
+}
+
+.day-card__name {
+ font-size: 17px;
+ font-weight: 600;
+ line-height: 1.25;
+ color: var(--color-ink);
+}
+
+.day-card__meta {
+ margin-top: 2px;
+ font-size: 13px;
+ line-height: 1.3;
+ color: var(--color-secondary);
+}
+
+/* Pastilles d'enseigne : 8 px, écart 4 px, marge haute 6 px. */
+.day-card__dots {
+ display: flex;
+ gap: 4px;
+ margin-top: 6px;
+}
+
+.day-card__dot {
+ width: 8px;
+ height: 8px;
+ border-radius: 4px;
+ flex: none;
+}
+
+/* Petit bouton pilule noir « Préparer » / « Reprendre ». */
+.day-card__pill {
+ flex: none;
+ height: 32px;
+ padding: 0 14px;
+ border: 0;
+ border-radius: 16px;
+ background: var(--color-ink);
+ color: var(--color-card);
+ font-family: var(--font-sans);
+ font-size: 14px;
+ font-weight: 600;
+}
+
+/* Tournée terminée : étiquette verte, plus de bouton. */
+.day-card__badge {
+ flex: none;
+ display: inline-flex;
+ align-items: center;
+ height: 26px;
+ padding: 0 9px;
+ border-radius: 13px;
+ background: var(--color-success-soft);
+ color: var(--color-success-text);
+ font-size: 13px;
+ font-weight: 600;
+ white-space: nowrap;
+}
+
+/* Sans affectation : texte 15 px gris. */
+.day-empty {
+ width: 100%;
+ margin: 0;
+ font-size: 15px;
+ color: var(--color-secondary);
+}
+
+/* Ligne « Demain : … » : 13 px gris, marge 8 px 2px 0. */
+.day-tomorrow {
+ margin: 8px 2px 0;
+ font-size: 13px;
+ color: var(--color-secondary);
+}
