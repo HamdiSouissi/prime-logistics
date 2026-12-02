@@ -5,9 +5,12 @@ use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Http\Router;
+use PrimeLogistics\Security\LoginThrottle;
 use PrimeLogistics\Security\OriginGuard;
 use PrimeLogistics\Security\RateLimiter;
 use PrimeLogistics\Security\Validator;
+use PrimeLogistics\Services\AuthService;
+use PrimeLogistics\Support\Database;
 use PrimeLogistics\Services\AddressScanService;
 use PrimeLogistics\Services\ScheduleFileService;
 use PrimeLogistics\Services\AddressSearchService;
@@ -38,6 +41,28 @@ Response::applySecurityHeaders();
 
 $request = new Request();
 $router = new Router($request);
+
+/**
+ * V1.2 M2 : session obligatoire pour toute action sauf `ping` et `auth.login`
+ * quand la base est configurée ; jeton CSRF exigé pour toute action qui écrit.
+ */
+function authentifie(AuthService $auth, Request $request): array
+{
+    $session = $auth->resoudre($request->cookie(AuthService::COOKIE));
+    if ($session === null) {
+        Response::error('UNAUTHENTICATED', 'Connectez-vous pour continuer.', 401);
+    }
+
+    return $session;
+}
+
+function verifieCsrf(array $session, Request $request): void
+{
+    $header = $request->header('X-CSRF-Token');
+    if (!is_string($header) || $header === '' || !hash_equals((string) $session['csrf'], $header)) {
+        Response::error('CSRF_INVALID', 'Requête refusée : jeton de sécurité manquant ou invalide.', 403);
+    }
+}
 
 /**
  * Créneau horaire d'un arrêt (V1.1) : « Avant 7h » = {start: null, end: "07:00"},
@@ -112,6 +137,95 @@ $buildRouting = static function (): array {
 // Health-check sans secret : les vérifications d'en-têtes s'appliquent aux actions métier.
 $router->register('ping', static function (Request $request): void {
     Response::success(['pong' => true]);
+});
+
+// V1.2 M2 : construction du service d'authentification (null en mode sans compte).
+$buildAuth = static function (): ?AuthService {
+    if ((string) Config::get('db.name', '') === '') {
+        return null; // Mode V1.1 sans compte : aucun écran de connexion, aucune session.
+    }
+    try {
+        $pdo = Database::get(Config::all());
+    } catch (RuntimeException) {
+        return null; // MySQL injoignable : mode dégradé sans compte.
+    }
+
+    return new AuthService(
+        $pdo,
+        new LoginThrottle($pdo),
+        (string) ($_SERVER['HTTP_USER_AGENT'] ?? '')
+    );
+};
+
+// Connexion : nouveau jeton à chaque fois, cookie pl_session HttpOnly.
+$router->register('auth.login', static function (Request $request) use ($buildAuth): void {
+    $auth = $buildAuth();
+    if ($auth === null) {
+        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+    }
+    $payload = $request->json();
+    $email = is_string($payload['email'] ?? null) ? trim((string) $payload['email']) : '';
+    $password = is_string($payload['password'] ?? null) ? (string) $payload['password'] : '';
+    if ($email === '' || $password === '') {
+        Response::error('INVALID_LOGIN', 'Renseignez votre e-mail et votre mot de passe.', 400);
+    }
+    try {
+        $result = $auth->login($email, $password, $request->ip());
+    } catch (DomainException $error) {
+        Response::error('LOGIN_REFUSED', $error->getMessage(), 401);
+    }
+    AuthService::poserCookie($result['token']);
+    Response::success([
+        'utilisateur' => $result['utilisateur'],
+        'entreprise' => $result['entreprise'],
+        'csrf' => $result['csrf'],
+    ]);
+});
+
+// Déconnexion : suppression en base + invalidation du cookie.
+$router->register('auth.logout', static function (Request $request) use ($buildAuth): void {
+    $auth = $buildAuth();
+    $session = $auth === null ? null : authentifie($auth, $request);
+    if ($auth !== null && $session !== null) {
+        $auth->deconnexion($session['token']);
+    }
+    AuthService::retirerCookie();
+    Response::success(['loggedOut' => true]);
+});
+
+// Profil courant : utilisateur, rôle, entreprise, réglages, jeton CSRF.
+$router->register('auth.me', static function (Request $request) use ($buildAuth): void {
+    $auth = $buildAuth();
+    if ($auth === null) {
+        Response::success(['sansCompte' => true]); // Mode V1.1 : pas de session.
+    }
+    $session = authentifie($auth, $request);
+    Response::success([
+        'utilisateur' => $session['utilisateur'],
+        'entreprise' => $session['entreprise'],
+        'csrf' => $session['csrf'],
+    ]);
+});
+
+// Changement de mot de passe : action qui écrit → jeton CSRF exigé.
+$router->register('auth.password', static function (Request $request) use ($buildAuth): void {
+    $auth = $buildAuth();
+    if ($auth === null) {
+        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+    }
+    $session = authentifie($auth, $request);
+    verifieCsrf($session, $request);
+    $payload = $request->json();
+    $actuel = is_string($payload['current'] ?? null) ? (string) $payload['current'] : '';
+    $nouveau = is_string($payload['password'] ?? null) ? (string) $payload['password'] : '';
+    try {
+        $auth->changerMotDePasse((string) $session['utilisateur']['id'], $actuel, $nouveau);
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_PASSWORD', $error->getMessage(), 400);
+    } catch (DomainException $error) {
+        Response::error('PASSWORD_REFUSED', $error->getMessage(), 403);
+    }
+    Response::success(['changed' => true]);
 });
 
 // Géocodage réel : les contrôles d'origine et de quota s'appliquent avant ce gestionnaire.
@@ -828,11 +942,20 @@ if ($action !== 'ping') {
         Response::error('FORBIDDEN', 'Requête refusée.', 403);
     }
 
+    // V1.2 M2 : compte obligatoire dès que la base est configurée. Exceptions :
+    // `auth.login` (obtient la session) et `auth.logout` (la supprime).
+    if ((string) Config::get('db.name', '') !== '' && $action !== 'auth.login' && $action !== 'auth.logout') {
+        $auth = $buildAuth();
+        if ($auth !== null) {
+            authentifie($auth, $request);
+        }
+    }
+
     $rateLimiter = new RateLimiter(__DIR__ . '/../../storage/cache/rate-limit');
     // Valeurs par défaut alignées sur config.example.php, même si la configuration locale est ancienne.
     $defaultLimits = [
         'autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20,
-        'scan_address' => 10, 'predict' => 10, 'route' => 20,
+        'scan_address' => 10, 'predict' => 10, 'route' => 20, 'auth.login' => 20,
     ];
     $limit = (int) Config::get('rate_limit.' . $action, $defaultLimits[$action] ?? 10);
     if (!$rateLimiter->allows($action, $request->ip(), $limit)) {

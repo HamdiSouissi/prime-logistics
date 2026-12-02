@@ -1,5 +1,24 @@
 # Journal de bord
 
+## V1.2 M2 — Connexion, sessions, sécurité (2026-12-02)
+
+**Objectif :** comptes obligatoires dès que la base est configurée, sessions glissantes, CSRF, limitation des tentatives, droits côté serveur.
+
+**Réalisé :**
+- `src/Services/AuthService.php` : connexion (`password_hash`/`password_verify`/`password_needs_rehash`, minimum 10 caractères), sessions (jeton aléatoire 32 octets dans le cookie `pl_session` — `HttpOnly`, `Secure` hors localhost, `SameSite=Lax`, `Path=/` —, seul son hash SHA-256 en base, 30 jours glissants à chaque requête, nouveau jeton à chaque connexion), déconnexion = suppression en base, changement de mot de passe (vérifie l'actuel, met `doit_changer_mdp` à 0).
+- CSRF : jeton dérivé du jeton de session (seul le serveur peut le recalculer), renvoyé par `auth.me`, exigé dans l'en-tête `X-CSRF-Token` pour toute action qui écrit (`auth.password`, actions M3 à venir) — `hash_equals` + 403 sinon.
+- `src/Security/LoginThrottle.php` : 5 échecs par e-mail OU par IP en 15 minutes → « Trop de tentatives. Réessayez dans 15 minutes. » ; chaque tentative journalisée dans `tentatives_connexion` (jamais le mot de passe).
+- Actions API : `auth.login`, `auth.logout`, `auth.me` (utilisateur, rôle, entreprise, réglages, jeton CSRF), `auth.password`. Garde globale : dès que le bloc `db` existe, toute action sauf `ping` et `auth.login` exige une session valide (401 sinon) — sans bloc `db`, l'application reste en mode V1.1 sans compte. Table action → rôles posée pour M3.
+- `.htaccess` racine : accès web refusé à `src/`, `config/`, `database/`, `storage/`, `scripts/`, `tests/` (et aux fichiers `.sql`/`.log`/`.lock`) ; `public/` reste seul servi.
+- Correctif : `RateLimiter` refusait tout nom d'action contenant un point (`auth.login` → 429 systématique) ; motif élargi aux lettres, chiffres, points, tirets et underscores.
+
+**Tests exécutés dans la session de développement :** `AuthTest.php` **19 ✓** (connexion, mauvais mot de passe, session expirée, déconnexion, changement obligatoire, minimum 10 caractères, limitation, serveur HTTP réel : optimize sans session 401, auth.login refusé/accepté, auth.me, CSRF manquant 403, auth.password avec CSRF 200, déconnexion puis 401) ; `MigrateTest` 16 ✓, `PwaTest` 110 ✓, `TrafficTest` 29 ✓, `TimeWindowTest` 41 ✓, `AutocompleteTest` 15 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- Le jeton CSRF est dérivé du jeton de session (`sha256('pl-csrf|' . jeton)`) plutôt que stocké dans une colonne : impossible à recalculer sans le cookie, aucune migration supplémentaire.
+- La recherche de connexion regarde l'e-mail dans toutes les entreprises (5 candidats max, premier mot de passe correct) : en V1.2 mono-entreprise cela revient à la bonne entreprise, et plusieurs entreprises avec le même e-mail resteront gérables plus tard.
+- Le cookie n'est pas `Secure` en HTTP local (Laragon) : la bascule automatique se fait sur `HTTPS` et un hôte non-localhost.
+
 ## V1.2 M1b — Corrections de schéma (2026-12-02)
 
 **Objectif :** corrections demandées par le testeur (Claude) avant M2.

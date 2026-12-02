@@ -1,0 +1,9 @@
+# Prime Logistics V1.2 — seul public/ est servi.
+# Les dossiers de code et de données ne sont jamais accessibles par le web.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(src|config|database|storage|scripts|tests)(/.*)?$ - [F,L]
+</IfModule>
+<FilesMatch "\.(sql|log|lock)$">
+  Require all denied
+</FilesMatch>

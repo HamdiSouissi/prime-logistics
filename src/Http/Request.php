@@ -16,6 +16,14 @@ final class Request
         return $_GET[$key] ?? $default;
     }
 
+    /** Lit un cookie sous forme de chaîne, sinon null. */
+    public function cookie(string $name): ?string
+    {
+        $value = $_COOKIE[$name] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
     /** Lit un en-tête quelle que soit la façon dont PHP l'expose. */
     public function header(string $name): ?string
     {
