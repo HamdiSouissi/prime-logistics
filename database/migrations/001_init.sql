@@ -120,7 +120,7 @@ CREATE TABLE tournees_types_lieux (
 CREATE TABLE affectations (
   id CHAR(36) NOT NULL,
   entreprise_id CHAR(36) NOT NULL,
-  date DATETIME NOT NULL,
+  date DATE NOT NULL,
   tournee_type_id CHAR(36) NOT NULL,
   chauffeur_id CHAR(36) NOT NULL,
   depart_prevu TIME NULL,
@@ -128,9 +128,10 @@ CREATE TABLE affectations (
   cree_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   mis_a_jour_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_affectation_jour (entreprise_id, date, chauffeur_id),
+  -- Un chauffeur peut avoir plusieurs affectations le même jour : pas de clé
+  -- unique, l'interface affiche seulement l'avertissement d'occupation.
   KEY idx_affectation_date (entreprise_id, date),
-  KEY idx_affectation_chauffeur (chauffeur_id, date),
+  KEY idx_affectation_chauffeur (entreprise_id, chauffeur_id, date),
   CONSTRAINT fk_affectation_entreprise FOREIGN KEY (entreprise_id)
     REFERENCES entreprises (id) ON DELETE CASCADE,
   CONSTRAINT fk_affectation_type FOREIGN KEY (tournee_type_id)
@@ -146,7 +147,7 @@ CREATE TABLE tournees (
   affectation_id CHAR(36) NULL,
   tournee_type_id CHAR(36) NULL,
   tournee_type_nom VARCHAR(120) NULL,
-  date DATETIME NOT NULL,
+  date DATE NOT NULL,
   depart_prevu TIME NULL,
   depart_reel DATETIME NULL,
   fin_reelle DATETIME NULL,
@@ -180,6 +181,12 @@ CREATE TABLE arrets (
   arrivee_prevue DATETIME NULL,
   arrivee_reelle DATETIME NULL,
   fin_sur_place DATETIME NULL,
+  -- Position au moment de « Arrivé » et de « Terminé » ; purgées à NULL
+  -- après 12 mois (les heures et statuts restent).
+  arrivee_lat DECIMAL(9,7) NULL,
+  arrivee_lng DECIMAL(10,7) NULL,
+  fin_lat DECIMAL(9,7) NULL,
+  fin_lng DECIMAL(10,7) NULL,
   duree_s INT UNSIGNED NULL,
   retard_min SMALLINT NULL,
   motif_echec VARCHAR(120) NULL,

@@ -1,5 +1,20 @@
 # Journal de bord
 
+## V1.2 M1b — Corrections de schéma (2026-12-02)
+
+**Objectif :** corrections demandées par le testeur (Claude) avant M2.
+
+**Réalisé :**
+- `affectations` : la clé unique `(entreprise_id, date, chauffeur_id)` devient l'index simple `idx_affectation_chauffeur (entreprise_id, chauffeur_id, date)` — un chauffeur peut avoir plusieurs affectations le même jour ; l'interface affichera seulement l'avertissement « Karim B. a déjà Tournée 1 ce jour-là. » et l'enregistrement restera possible.
+- `affectations.date` et `tournees.date` passent de `DATETIME` à `DATE` (décision antérieure refusée) ; les dépôts et la copie de semaine restent compatibles.
+- `arrets` : ajout de `arrivee_lat`, `arrivee_lng`, `fin_lat`, `fin_lng` (position au moment de « Arrivé » et « Terminé »).
+- La purge à 12 mois (M8) mettra ces 4 colonnes de position à `NULL` et supprimera les `evenements` de plus de 12 mois (les heures et statuts des arrêts restent).
+- Bloc `db` ajouté dans `config/config.example.php` (valeurs d'exemple uniquement).
+- `scripts/create-admin.php` : mot de passe masqué (PowerShell `Read-Host -AsSecureString` sous Windows en terminal interactif, `stty -echo` ailleurs), demandé deux fois et vérifié identique.
+- Base locale `prime_logistics` supprimée et recréée, `migrate.php` puis `create-admin.php` relancés.
+
+**Décision validée par Hamdi :** l'`entreprise_id` reste passé explicitement à chaque requête des dépôts.
+
 ## V1.2 M1 — Base MySQL et accès aux données (2026-12-02)
 
 **Objectif :** base MySQL de l'entreprise, migrations versionnées, accès PDO préparé uniquement, dépôts cloisonnés par entreprise, scripts d'exploitation.
@@ -16,8 +31,7 @@
 
 **Décisions « À valider par Hamdi » :**
 - Les dépôts n'injectent pas l'`entreprise_id` automatiquement : chaque requête l'écrit explicitement en premier paramètre (`WHERE entreprise_id = ?`), pour que l'ordre des paramètres reste lisible et vérifiable.
-- Le champ `date` des tables `affectations` et `tournees` porte le jour complet (`DATETIME` à minuit) ; le rapprochement 50 m de M6 compare lat/lng ± 0,0005° et le nom ou l'adresse.
-- `scripts/create-admin.php` ne masque pas l'écho du mot de passe sous Windows (aucun mécanisme natif fiable) : la saisie n'est ni affichée par le script ni journalisée.
+- Le rapprochement 50 m de M6 compare lat/lng ± 0,0005° et le nom ou l'adresse.
 
 ## Phase 1 — Fondations (2026-11-27)
 

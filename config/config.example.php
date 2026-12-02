@@ -130,4 +130,13 @@ return [
         'route'           => 20,               // retour domicile, coordonnées seules
         'ai'              => 10,
     ],
+    // Base MySQL. Absent ou sans clé `name` : l'application fonctionne comme la V1.1,
+    // sans compte et sans écran de connexion. Valeurs d'exemple : rien de réel.
+    'db' => [
+        'host' => '127.0.0.1',
+        'port' => 3306,
+        'name' => 'prime_logistics',
+        'user' => 'root',
+        'password' => '',
+    ],
 ];

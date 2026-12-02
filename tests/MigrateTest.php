@@ -96,6 +96,43 @@ foreach (['utilisateurs', 'lieux', 'tournees_types', 'affectations', 'tournees',
     check('entreprise_id sur ' . $table, (int) $columns->fetchColumn() === 1);
 }
 
+// V1.2 M1b : deux affectations le même jour pour le même chauffeur sont acceptées.
+$pdo->exec("INSERT INTO entreprises (id, nom) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Test M1b')");
+$pdo->exec("INSERT INTO utilisateurs (id, entreprise_id, nom, email, password_hash, role)
+    VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Karim', 'karim@test.fr', 'x', 'chauffeur')");
+$pdo->exec("INSERT INTO tournees_types (id, entreprise_id, nom)
+    VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Tournée 1')");
+$pdo->exec("INSERT INTO affectations (id, entreprise_id, date, tournee_type_id, chauffeur_id)
+    VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-12-02', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')");
+$insert2 = false;
+try {
+    $pdo->exec("INSERT INTO affectations (id, entreprise_id, date, tournee_type_id, chauffeur_id)
+        VALUES ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2026-12-02', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')");
+    $insert2 = true;
+} catch (Throwable $e) {
+    $insert2 = false;
+}
+check('deux affectations le même jour pour le même chauffeur', $insert2);
+
+// V1.2 M1b : affectations.date et tournees.date sont de type DATE.
+foreach (['affectations', 'tournees'] as $table) {
+    $type = $pdo->prepare(
+        "SELECT DATA_TYPE FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = 'date'"
+    );
+    $type->execute([$testDb, $table]);
+    check('date de ' . $table . ' est DATE', $type->fetchColumn() === 'date');
+}
+
+// V1.2 M1b : les 4 colonnes de position existent dans arrets.
+$positions = $pdo->prepare(
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'arrets'
+       AND COLUMN_NAME IN ('arrivee_lat', 'arrivee_lng', 'fin_lat', 'fin_lng')"
+);
+$positions->execute([$testDb]);
+check('les 4 colonnes de position existent dans arrets', count($positions->fetchAll(PDO::FETCH_COLUMN)) === 4);
+
 // Nettoyage de la base de test.
 $root->exec("DROP DATABASE IF EXISTS `{$testDb}`");
 

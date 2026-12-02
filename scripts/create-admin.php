@@ -38,17 +38,35 @@ function prompt(string $label): string
     return rtrim($line, "\r\n");
 }
 
+/**
+ * Saisie masquée. Windows (terminal interactif) : PowerShell `Read-Host
+ * -AsSecureString`, la valeur n'apparaît pas à l'écran. Unix : `stty -echo`.
+ * Entrée redirigée (test ou CI) : lecture directe, rien n'est affiché de toute
+ * façon. La saisie n'est jamais journalisée.
+ */
 function promptHidden(string $label): string
 {
     fwrite(STDOUT, $label . ' : ');
+    $tty = function_exists('stream_isatty') ? @stream_isatty(STDIN) : false;
+    if ($tty && PHP_OS_FAMILY === 'Windows' && function_exists('shell_exec')) {
+        $script = '& { $s = Read-Host -AsSecureString; $b = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try { [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) } finally { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) } }';
+        $value = (string) shell_exec('powershell -NoProfile -Command ' . escapeshellarg($script));
+        echo PHP_EOL;
+
+        return rtrim($value, "\r\n");
+    }
+    if ($tty && function_exists('shell_exec')) {
+        shell_exec('stty -echo 2>/dev/null');
+    }
     $line = fgets(STDIN);
+    if ($tty && function_exists('shell_exec')) {
+        shell_exec('stty echo 2>/dev/null');
+    }
+    echo PHP_EOL;
     if ($line === false) {
-        fwrite(STDERR, PHP_EOL . "Entrée fermée : saisie incomplète.\n");
+        fwrite(STDERR, "Entrée fermée : saisie incomplète.\n");
         exit(1);
     }
-    // Aucun masque d'écho natif fiable sous Windows : la saisie n'est ni affichée
-    // par le script ni journalisée ; un terminal réel peut masquer visuellement.
-    echo PHP_EOL;
 
     return rtrim($line, "\r\n");
 }
@@ -76,11 +94,17 @@ $entreprise = trim(prompt("Nom de l'entreprise (Entrée = Prime Transport)")) ?:
 $nom = trim(prompt('Nom du compte administrateur'));
 $email = trim(prompt('E-mail'));
 do {
-    $motDePasse = promptHidden('Mot de passe');
-    if (mb_strlen($motDePasse) < 10) {
-        fwrite(STDOUT, "Au moins 10 caractères.\n");
+    do {
+        $motDePasse = promptHidden('Mot de passe');
+        if (mb_strlen($motDePasse) < 10) {
+            fwrite(STDOUT, "Au moins 10 caractères.\n");
+        }
+    } while (mb_strlen($motDePasse) < 10);
+    $confirmation = promptHidden('Confirmation');
+    if ($confirmation !== $motDePasse) {
+        fwrite(STDOUT, "Les deux saisies sont différentes, recommencez.\n");
     }
-} while (mb_strlen($motDePasse) < 10);
+} while ($confirmation !== $motDePasse);
 
 if ($nom === '' || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
     fwrite(STDERR, "Nom ou e-mail invalide.\n");

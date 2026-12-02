@@ -4,8 +4,9 @@ declare(strict_types=1);
 namespace PrimeLogistics\Repositories;
 
 /**
- * Affectations du planning : date, tournée type, chauffeur, statut.
- * Le champ `date` porte le jour (minuit, heure de l'entreprise).
+ * Affectations du planning : date (DATE, un jour), tournée type, chauffeur, statut.
+ * Un chauffeur peut avoir plusieurs affectations le même jour : l'interface
+ * affiche seulement l'avertissement d'occupation, l'enregistrement reste possible.
  */
 final class AffectationsRepository extends Repository
 {

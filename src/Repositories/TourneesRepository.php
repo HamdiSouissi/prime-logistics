@@ -5,6 +5,7 @@ namespace PrimeLogistics\Repositories;
 
 /**
  * Tournées réalisées (reconstruites depuis les événements terrain, M3/M5).
+ * Le champ `date` est un DATE (un jour), pas un instant.
  */
 final class TourneesRepository extends Repository
 {
