@@ -99,6 +99,10 @@ export function el(tag, options = {}, children = []) {
     node.dataset[name] = String(value);
   }
 
+  for (const [name, value] of Object.entries(options.style ?? {})) {
+    if (value !== null && value !== undefined) node.style.setProperty(name, String(value));
+  }
+
   for (const [eventName, handler] of Object.entries(options.on ?? {})) {
     node.addEventListener(eventName, handler);
   }

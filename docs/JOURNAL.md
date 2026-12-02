@@ -841,3 +841,29 @@
 - les six suites V1.0 périmées restent en échec dans le dépôt (à supprimer ou réécrire en V1.2) ;
 - les fixtures d'import sont commitées dans `tests/fixtures/` ;
 - « Sur place 1 h » (V1.0) n'existe plus : les durées d'arrêt sont dans la légende de l'ordre optimisé.
+
+## V1.1.1 C — Correctifs de recette V1.1 (2026-12-02)
+
+**Objectif :** corriger les écarts constatés à la recette de la V1.1 (partie 2 du brief V1.2), sans changer le design ni les flux.
+
+**Réalisé :**
+- **C1 — Fin de tournée** (`screens/summary.js`) : carte « Retour au dépôt » supprimée ; `returnToDepot` lu depuis `tour.plan.returnToDepot` (ou `return_to_depot`) et transporté par `planSnapshot()` de `live-tour.js` ; une seule carte « Rentrer à la maison », visible sans défiler en 390 × 844 ; notes exactes « Départ du dernier arrêt (pas de retour au dépôt) · trajet non compté », « Départ du dépôt · trajet non compté », « Départ de votre position · trajet non compté » (le « dans la tournée » est retiré).
+- **C2 — Tournée prête** : cause racine du créneau perdu trouvée dans `tourtype-actions.js` (`loadTourType` ne recopiait pas `place.window`) — corrigée ; nouvelle fonction partagée `windowLabel()` (`ui/format.js`) qui produit « avant 7h », « 7h–10h », « 7h30–10h » et sert à `tour.js`, `tourtype.js` et `live.js` ; ligne d'arrêt restructurée (`pl-order__main`) : nom 16 px, sous-ligne 13 px grise **sous** le nom (type seul, durée retirée).
+- **C3 — Accueil** : cause racine des pastilles invisibles = `el()` (`ui/dom.js`) ignorait la clé `style` ; la boucle ajoutée, les pastilles d'enseigne réapparaissent (4 au maximum, Boutique et Autre comprises) ; champ « Rechercher une adresse » sur fond blanc `#FFFFFF` avec liseré `--color-separator`.
+- **C4 — Détail d'une tournée type** : `.pl-title-button` à 22 px / 700 / −0,4 px / 28 px et chevron 22 px `#AEAEB2` (`tourtype.js` passe l'icône de 14 à 22 px).
+- **C5 — En pause** : Dynamic Island « MM:SS · fin prévue décalée » rafraîchie chaque seconde (`updateIslandDetail` dans `ui/island.js`, minuteur stoppé à la reprise) ; plus de point vert devant le chrono de la capsule pendant la pause (`app.js`) ; pilule « ❚❚ Pause » sans barres décoratives ; « APRÈS LA PAUSE » en légende au-dessus d'une ligne pleine largeur, avec à droite « ~09:31 » et la durée du tronçon dessous.
+- **C6 — Repli OSRM** (`src/Services/Prediction/LegTimer.php`) : toute `RuntimeException` réseau des clients convertie en `TrafficUnavailableException` → repli OSRM `osrm-coef` avec motif `error` ; `OptimizationService` et `public/api/index.php?action=predict` exposent `traffic.source` normalisé `tomtom`/`osrm`.
+- **C7 — Captures et tests** : `migrateIfNeeded()` (`v11.js`) recopie désormais le dépôt V1.0 dans les Réglages **même si `schemaVersion` vaut déjà 2`, puis retourne `{ migrated: false, depotMigrated }` ; `layout-responsive` T8 repart d'un état V1.0 propre ; attente obligatoire de la disparition de `#app-loader` avant chaque capture.
+- **C8 — Ménage** : `tests/tmp-smoke-l3.mjs` et les six suites V1.0 périmées supprimés ; `git worktree prune` exécuté ; tableau de reprise dans `docs/TESTS.md`.
+- **Version** : **1.1.1** (Réglages › À propos), cache `prime-v37` / `v37`.
+
+**C6 complété dans `TomTomClient`** (l'action `route` répondait 500 sans TomTom), séparateur « · » de la sous-ligne, attente du chargement pour les captures 360, sélecteur T7 ; suites Playwright lancées par Claude sous Chrome : v11-journey 53/53, layout-responsive 170/170, v11-import 11/11, route-map 69/69, reorder-island 34/34, full-journey 211/212 (tuiles de carte uniquement).
+
+**Tests exécutés dans la session de développement :** `TrafficTest.php` **29 ✓** (nouvelles assertions : « TomTomClient lève TrafficUnavailableException quand le client HTTP lève RuntimeException », « TomTom injoignable => repli OSRM sans trafic en direct », « optimize expose traffic.source = osrm en repli », « optimize reste calculé quand TomTom est injoignable », « optimize expose traffic.source = tomtom quand le direct fonctionne ») (nouvelles assertions : « TomTom injoignable => repli OSRM sans trafic en direct », « optimize expose traffic.source = osrm en repli », « optimize reste calculé quand TomTom est injoignable », « optimize expose traffic.source = tomtom quand le direct fonctionne ») ; `v11-model.test.mjs` **41 ✓** (« dépôt recopié même si le schéma est déjà en 2 », « reprise du dépôt sans effet une fois le dépôt en place ») ; `PwaTest.php` **110 ✓**.
+
+**Non exécuté ici :** les suites Playwright (WebKit et Chromium échouent au lancement avec `spawn EPERM` : le bac à sable de la session bloque la création du sous-processus) et donc les captures de `docs/preuves/v1.1/`. Elles sont lancées et les captures refaites par le relecteur, hors de la session de développement. Assertions ajoutées en attente de cette exécution : récap 360 « Départ du dernier arrêt (pas de retour au dépôt) · trajet non compté », carte Domicile entière visible à 390 × 844, absence de carte « Retour au dépôt », ligne d'arrêt 16 px / 13 px empilée avec créneau « avant 7h ».
+
+**Décisions « À valider par Hamdi » :**
+- `traffic.source` est normalisé en `tomtom` / `osrm` dans les réponses publiques, alors que `LegTimer` garde en interne `osrm-coef` (détail du coefficient horaire) : contrat stable pour le téléphone sans changer le moteur.
+- `returnToDepot` est transmis au téléphone par `planSnapshot()` et accepté sous les deux graphies (`returnToDepot` / `return_to_depot`) pour ne pas casser les tournées déjà enregistrées.
+- Le dossier du worktree `%TEMP%\pl-base` est retiré de Git mais n'a pas pu être effacé (droits Windows hors espace de travail) : `git worktree list` ne le référence plus, le dossier peut être supprimé à la main.

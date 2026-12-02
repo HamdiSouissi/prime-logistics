@@ -71,6 +71,10 @@ final class LegTimer
                 ];
             } catch (TrafficUnavailableException $error) {
                 $result = $this->fromOsrm($from, $to, $moment, $error->reason());
+            } catch (RuntimeException) {
+                // V1.1.1 C6 : réseau coupé ou réponse illisible côté TomTom → repli OSRM,
+                // jamais une erreur 5xx pour la prévision.
+                $result = $this->fromOsrm($from, $to, $moment, TrafficUnavailableException::ERROR);
             }
         }
 

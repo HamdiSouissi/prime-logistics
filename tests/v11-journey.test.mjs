@@ -264,6 +264,13 @@ async function main() {
   }, null, { timeout: 12000 }).catch(() => {});
   const summaryText = await page.locator('#summary-screen').textContent();
   check('récap : domicile avec durée et arrivée', /Domicile/.test(summaryText) && /arrivée ~/.test(summaryText), summaryText.slice(0, 140));
+  check('récap : domicile visible sans défiler (390×844)', await page.evaluate(() => {
+    const card = document.querySelector('#summary-screen .pl-home');
+    if (!card) return false;
+    const box = card.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= window.innerHeight;
+  }));
+  check('récap : plus de carte « Retour au dépôt »', !/Retour au dépôt/.test(summaryText), summaryText.slice(0, 120));
   await page.screenshot({ path: join(OUT, '09-recap-domicile-390.png') });
   await tap(page, page.locator('#summary-screen .sheet-footer button', { hasText: 'Exporter' }).first(), 'Exporter (récap)');
   await page.waitForSelector('.action-sheet', { timeout: 15000 }).catch(() => {});
@@ -321,8 +328,10 @@ async function main() {
       await putTourType({ id: 'tt-demo', name: 'Tournée test', placeIds: [c.id, a.id, b.id], skippedToday: [b.id], archivedPlaceIds: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
     });
     await page2.reload({ waitUntil: 'domcontentloaded' });
+    // V1.1.1 C7 : attendre la fin de l'écran de chargement avant la capture.
+    await page2.waitForFunction(() => { const l = document.querySelector('#app-loader'); return !l || l.hidden || l.classList.contains('is-exiting'); }, null, { timeout: 45000 });
     await page2.waitForSelector('#home-screen:not([hidden])');
-    await page2.waitForTimeout(800);
+    await page2.waitForTimeout(1200);
     await page2.screenshot({ path: join(OUT, '06-accueil-tournees-360.png') });
     await page2.locator('#home-screen button[aria-label="Gérer les tournées types"]').first().tap();
     await page2.waitForSelector('#tourtypes-screen:not([hidden])');
@@ -355,6 +364,30 @@ async function main() {
     await page2.waitForSelector('#tour-screen:not([hidden])', { timeout: 30000 });
     await page2.waitForTimeout(1500);
     await page2.screenshot({ path: join(OUT, '07-tour-prete-360.png') });
+    // V1.1.1 C2 : nom sur 16 px, sous-ligne 13 px (type seul) au-dessous ; créneau court.
+    const rowShape = await page2.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('#tour-screen .pl-order'));
+      const withSub = rows.filter((row) => row.querySelector('.pl-order__sub'));
+      const plain = withSub.map((row) => (row.querySelector('.pl-order__sub')?.textContent ?? '').trim());
+      const target = withSub.find((row) => (row.querySelector('.pl-order__sub')?.textContent ?? '').trim() === 'Magasin')
+        ?? withSub[0];
+      const label = target?.querySelector('.pl-order__label');
+      const sub = target?.querySelector('.pl-order__sub');
+      const a = label?.getBoundingClientRect();
+      const b = sub?.getBoundingClientRect();
+      return {
+        subs: plain,
+        stacked: Boolean(a && b && b.top >= a.bottom - 1),
+        aligned: Boolean(a && b && Math.abs(a.left - b.left) <= 1),
+        labelSize: label ? Number.parseFloat(getComputedStyle(label).fontSize) : 0,
+        subSize: sub ? Number.parseFloat(getComputedStyle(sub).fontSize) : 0,
+      };
+    });
+    check('tournée : sous-ligne sans durée, 16 px / 13 px sous le nom',
+      rowShape.subs.includes('Magasin') && rowShape.stacked && rowShape.aligned
+        && rowShape.labelSize === 16 && rowShape.subSize === 13, JSON.stringify(rowShape));
+    check('tournée : créneau au format court (avant 7h)',
+      rowShape.subs.some((text) => text.includes('avant 7h')), rowShape.subs.join(' | '));
     await page2.locator('#tour-screen .sheet-footer .pl-btn--primary').first().tap();
     await page2.waitForSelector('#live-screen:not([hidden])', { timeout: 30000 });
     await page2.waitForTimeout(600);
@@ -377,6 +410,11 @@ async function main() {
     await page2.locator('#live-screen .pl-btn--finish').tap();
     await page2.waitForSelector('#summary-screen:not([hidden])', { timeout: 30000 });
     await page2.waitForTimeout(1500);
+    // V1.1.1 C1 : sans retour au dépôt, le domicile part du dernier arrêt.
+    const mention2 = await page2.locator('#summary-screen .pl-home__mention').first().textContent().catch(() => '');
+    check('récap 360 : mention « Départ du dernier arrêt »',
+      /Départ du dernier arrêt \(pas de retour au dépôt\) · trajet non compté/.test(mention2 ?? '')
+        || /Départ de votre position · trajet non compté/.test(mention2 ?? ''), mention2);
     await page2.screenshot({ path: join(OUT, '09-recap-domicile-360.png') });
     // Revue d'import en 360 (fixture CSV du modèle).
     await page2.evaluate(async (b64) => {

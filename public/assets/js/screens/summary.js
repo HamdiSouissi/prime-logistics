@@ -74,12 +74,20 @@ function homeCard(tour) {
     }, [icon('house', 19, { stroke: 2.2 }), document.createTextNode('Ajouter mon domicile')]);
   }
 
-  const gap = tour.depot ? distanceM(tour.depot, tour.endPos) : null;
+  // V1.1.1 C1 : « Retour au dépôt » enregistré dans la tournée. Sans retour, le trajet
+  // domicile part du dernier arrêt ; à plus de 1 km de ce point, la position actuelle gagne.
+  const returnToDepot = tour.plan?.returnToDepot !== false;
+  const lastStop = tour.stops?.[(tour.stops?.length ?? 0) - 1] ?? null;
+  const lastPos = lastStop && Number.isFinite(Number(lastStop.lat)) ? { lat: lastStop.lat, lon: lastStop.lon ?? lastStop.lng } : null;
+  const base = returnToDepot ? tour.depot : (lastPos ?? tour.depot);
+  const gap = base ? distanceM(base, tour.endPos) : null;
   const fromCurrent = gap !== null && gap > 1000;
-  const origin = fromCurrent ? tour.endPos : tour.depot;
+  const origin = fromCurrent ? tour.endPos : base;
   const mention = fromCurrent
-    ? 'Départ de votre position · trajet non compté dans la tournée'
-    : 'Départ du dépôt · trajet non compté dans la tournée';
+    ? 'Départ de votre position · trajet non compté'
+    : returnToDepot
+      ? 'Départ du dépôt · trajet non compté'
+      : 'Départ du dernier arrêt (pas de retour au dépôt) · trajet non compté';
   const rounded = (value) => Math.round(Number(value) * 10000) / 10000;
   const from = origin ? { lat: rounded(origin.lat), lng: rounded(origin.lon ?? origin.lng) } : null;
   const key = from ? JSON.stringify([from, settings.home.lat, settings.home.lng]) : null;
@@ -133,25 +141,6 @@ function homeCard(tour) {
   }
 
   return card;
-}
-
-/** Carte « Retour au dépôt » : même gabarit que le domicile, bouton « Y aller ». */
-function depotCard(tour) {
-  const depot = tour.depot;
-  const lat = Number(depot?.lat);
-  const lng = Number(depot?.lon ?? depot?.lng);
-  const go = primaryButton('Y aller', { iconName: 'navigate', disabled: !Number.isFinite(lat) || !Number.isFinite(lng), onClick: () => openNavigationTo(lat, lng) });
-  go.querySelector('svg')?.setAttribute('fill', 'currentColor');
-  return el('section', { className: 'pl-home', attrs: { 'aria-label': 'Retour au dépôt' } }, [
-    el('div', { className: 'pl-home__head' }, [
-      el('span', { className: 'pl-home__icon' }, [icon('houseFill', 18, { fill: true })]),
-      el('div', { className: 'pl-home__copy' }, [
-        el('div', { className: 'pl-home__title', text: 'Dépôt' }),
-        el('div', { className: 'pl-home__address', attrs: { title: depot?.label ?? '' }, text: depot?.label ?? 'Adresse inconnue' }),
-      ]),
-    ]),
-    go,
-  ]);
 }
 
 /** Écran « Tournée terminée » (maquette D8) : durées issues des horodatages du modèle. */
@@ -226,10 +215,7 @@ export function renderSummary(root, state) {
     ]));
   }
 
-  // V1.1 L8 : la carte du dépôt n'apparaît que si la tournée avait « retour au dépôt ».
-  if (tour.plan?.returnToDepot !== false && tour.depot) {
-    content.append(sectionTitle('Retour au dépôt'), depotCard(tour));
-  }
+  // V1.1.1 C1 : une seule carte, « Domicile » (le retour au dépôt n'a pas de carte).
   content.append(sectionTitle('Rentrer à la maison'), homeCard(tour));
 
   // V1.1 L8 : pied « Exporter » (flèche vers le haut) + « Fermer ».

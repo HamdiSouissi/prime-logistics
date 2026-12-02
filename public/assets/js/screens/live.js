@@ -1,6 +1,6 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
-import { formatDistance, formatDuration } from '../ui/format.js';
+import { formatDistance, formatDuration, windowLabel } from '../ui/format.js';
 import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import { recalculateLive } from '../core/prediction.js';
@@ -13,10 +13,9 @@ import {
 import { getState, setState } from '../state.js';
 import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
-import { sheetHeader, primaryButton, secondaryButton } from '../ui/clarte.js';
 import { loadNavProvider } from '../storage.js';
 import { fitCurrentBounds } from '../map.js';
-import { cityOf, sectionTitle, splitLabel } from '../ui/clarte.js';
+import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel } from '../ui/clarte.js';
 
 /** Recadre la carte quand l'animation d'entrée du panneau est finie : la géométrie est alors stable. */
 function fitAfterEntryAnimation() {
@@ -306,8 +305,8 @@ export function renderLive(root, state) {
         attrs: { 'aria-label': 'Mettre la tournée en pause' },
         on: { click: () => void pauseLiveTour('Déjeuner') },
       }, [
-        el('span', { className: 'pl-pause-pill__bars', attrs: { 'aria-hidden': 'true' } }),
-        el('span', { text: 'Pause' }),
+        // V1.1.1 C5 : pilule texte seule, sans pastille verte.
+        el('span', { text: '❚❚ Pause' }),
       ])
       : null,
   ]);
@@ -626,16 +625,23 @@ function renderPaused(root, state) {
     }, [el('span', { text: item })]));
   });
 
+  // V1.1.1 C5 : titre « Après la pause », puis la ligne pleine largeur (arrivée ~ puis créneau).
   const afterNode = nextStop(tour);
+  const afterEta = afterNode && forecast?.etaAt?.[afterNode.id] ? `~${clock(forecast.etaAt[afterNode.id])}` : '';
+  const afterIndex = afterNode ? tour.stops.indexOf(afterNode) : -1;
+  const afterLegS = afterIndex >= 0
+    ? (tour.plan?.legs?.[afterIndex]?.duration_s ?? tour.prediction?.legs?.[afterIndex]?.durationS ?? null)
+    : null;
   const afterRow = afterNode
     ? el('div', { className: 'pl-pause__next' }, [
       el('span', { className: 'pl-dot pl-dot--stop pl-dot--sm', text: String(tour.stops.indexOf(afterNode) + 1) }),
       el('div', { className: 'pl-pause__next-copy' }, [
-        el('span', { className: 'pl-pause__next-name', text: afterNode.label }),
+        el('span', { className: 'pl-pause__next-name', text: afterNode.label, attrs: { title: afterNode.label } }),
         el('span', { className: 'pl-pause__next-type', text: pauseNextType(afterNode) }),
       ]),
       el('div', { className: 'pl-order__times' }, [
-        el('div', { className: 'pl-order__eta', text: forecast?.etaAt?.[afterNode.id] ? `~${clock(forecast.etaAt[afterNode.id])}` : '' }),
+        el('div', { className: 'pl-order__eta', text: afterEta }),
+        el('div', { className: 'pl-order__leg', text: afterLegS ? formatDuration(afterLegS) : '' }),
       ]),
     ])
     : null;
@@ -648,8 +654,8 @@ function renderPaused(root, state) {
     sectionTitle('Motif'),
     segment,
     stats,
-    afterRow ? el('div', { className: 'pl-section' }, [
-      el('span', { className: 'pl-section__title', text: 'Après la pause' }),
+    afterRow ? el('div', { className: 'pl-pause__after' }, [
+      el('div', { className: 'pl-section' }, [el('span', { className: 'pl-section__title', text: 'APRÈS LA PAUSE' })]),
       el('div', { className: 'pl-group' }, [afterRow]),
     ]) : null,
   ]);
@@ -693,8 +699,6 @@ function pauseSubtitle(tour) {
 function pauseNextType(stop) {
   const win = stop.window ?? null;
   const label = stop.type === 'boutique' ? 'Boutique' : 'Magasin';
-  const winText = win?.start && win?.end
-    ? ` · créneau ${win.start.replace(':', 'h')}–${win.end.replace(':', 'h')}`
-    : win?.end ? ` · avant ${win.end}` : '';
+  const winText = windowLabel(win) ? ` · ${windowLabel(win)}` : '';
   return `${label}${winText}`;
 }

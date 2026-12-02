@@ -1,5 +1,45 @@
 # Changelog — Prime Logistics
 
+## [1.1.1] — 2026-12-02
+
+Lot C : correctifs de recette de la V1.1, sur la branche `v1.1`. Aucun push, aucune fusion, aucun tag.
+
+### Fin de tournée (C1)
+- La carte « Retour au dépôt » du récapitulatif est supprimée : quand la tournée finit au dépôt, on y est déjà.
+- Le switch « Retour au dépôt » de « Tournée prête · Pour cette tournée seulement » est enregistré dans `tour.plan.returnToDepot` (persisté par `live-tour.js`) et relu par le récapitulatif, l'historique et l'export.
+- La carte « Rentrer à la maison » est visible sans défiler en 390 × 844 ; notes exactes « Départ du dernier arrêt (pas de retour au dépôt) · trajet non compté », « Départ du dépôt · trajet non compté », « Départ de votre position · trajet non compté ».
+
+### Tournée prête (C2)
+- Le créneau d'un point chargé depuis une tournée type n'est plus perdu (`loadTourType` recopie `place.window`) : « · avant 7h ✓ » s'affiche de nouveau.
+- Ligne d'arrêt : nom 16 px, sous-ligne 13 px grise **sous** le nom (type seul, sans durée) ; heures de créneau au format court partout (`windowLabel` : « avant 7h », « 7h–10h », « 7h30–10h »).
+
+### Accueil (C3)
+- Cause racine des pastilles d'enseigne invisibles : `el()` (`ui/dom.js`) ignorait la clé `style` ; elle est désormais appliquée. Pastilles limitées à 4, Boutique et Autre comprises.
+- Le champ « Rechercher une adresse » a un fond blanc `#FFFFFF` et un liseré de séparation.
+
+### Détail d'une tournée type (C4)
+- Titre de la tournée à 22 px / 700 (interlettrage −0,4 px), chevron « › » 22 px `#AEAEB2`.
+
+### En pause (C5)
+- Dynamic Island : sous-texte « 12:34 · fin prévue décalée » (chrono de la pause en cours devant), mis à jour chaque seconde.
+- Capsule de carte : plus de point vert devant le chrono pendant la pause ; la pilule « ❚❚ Pause » de l'en-tête n'a plus de barres décoratives.
+- « APRÈS LA PAUSE » est une légende de section **au-dessus** de la ligne ; la ligne prend toute la largeur, avec à droite « ~09:31 » puis la durée du tronçon (« 8 min »).
+
+### Repli OSRM quand TomTom est injoignable (C6)
+- `LegTimer::leg()` convertit toute `RuntimeException` réseau (délai, DNS, « Appel sortant impossible ») en `TrafficUnavailableException` et passe sur OSRM : `optimize` et `predict` répondent 200 avec la mention « Estimation sans trafic en direct » au lieu d'un 503.
+- Contrat public `traffic.source` normalisé en `tomtom` / `osrm` dans `optimize` et `predict` (le détail fournisseur reste dans `traffic.provider` / `prediction.source`).
+
+### Captures et tests (C7)
+- La migration recopie le dépôt V1.0 dans les Réglages **même quand `schemaVersion` vaut déjà 2** et que `settings.depot` est vide : `layout-responsive` T8 ne dépend plus de l'ordre des suites. Nouveau cas dans `v11-model` (41 contrôles).
+- Avant chaque capture, attendre la disparition de `#app-loader` ; captures V1.1 refaites.
+
+### Ménage (C8)
+- Suppression de `tests/tmp-smoke-l3.mjs` et des six suites V1.0 périmées (`add-phase9`, `depot-touch`, `known-place-swipe`, `address-layout`, `visual-phase8bis`, `touch-sheet`) ; tableau « suite supprimée → contrôle repris dans » dans `docs/TESTS.md`.
+- Worktree de comparaison `%TEMP%\pl-base` retiré de Git (`git worktree prune`).
+
+### Version
+- Version **1.1.1** dans Réglages › À propos ; cache `prime-v37` / `v37` (`public/sw.js` + `public/index.php`).
+
 ## [1.1.0] — 2026-12-02
 
 Branche `v1.1`, neuf lots (L1 → L9), base `1ba90ab`. Aucun push, aucune fusion, aucun tag.

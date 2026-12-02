@@ -220,6 +220,8 @@ final class OptimizationService
             'traffic' => [
                 'used' => $forecast !== null && $forecast['source'] === 'tomtom',
                 'provider' => $forecast === null ? null : $forecast['source'],
+                // V1.1.1 C6 : contrat public stable, « tomtom » ou « osrm » (le détail reste provider).
+                'source' => $forecast === null ? null : ($forecast['source'] === 'tomtom' ? 'tomtom' : 'osrm'),
                 'delayS' => $forecast === null ? 0 : (int) round($forecast['trafficDelayS']),
                 'reason' => $forecast['reason'] ?? null,
             ],

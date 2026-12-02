@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (état après V1.1, 2026-12-02)
+# Tests — Prime Logistics (état après V1.1.1, 02/12/2026)
 
 ## Comment lancer
 
@@ -10,7 +10,7 @@
 
 | Suite | Contenu | Résultat |
 |---|---|---|
-| `tests/v11-model.test.mjs` | Modèle de données V1.1 (tourTypes, créneaux, durées par type, fin ouverte, pauses) | 40 contrôles, 0 échec |
+| `tests/v11-model.test.mjs` | Modèle de données V1.1 (tourTypes, créneaux, durées par type, fin ouverte, pauses) | 41 contrôles, 0 échec |
 | `tests/v11-journey.test.mjs` | Parcours complet 390 × 844 tactile : accueil vide → réglages (retour/dépôt/domicile) → création « Tournée test » → 2 points (magasin « Avant 7h », boutique) → tournée prête (retour domicile, pas de tronçon dépôt) → démarrage → pause 61 s → reprise → fin → récap domicile → export CSV → « Tournée test » au bord noir sur l'accueil | 48 contrôles, 0 échec |
 | `tests/v11-import.test.mjs` | Import CSV et XLSX (fixtures `tests/fixtures/import-modele.csv` / `.xlsx`), écran « Vérifier l'import » | 11 contrôles, 0 échec |
 | `tests/layout-responsive.test.mjs` | Adapté au design Clarté V1.1 (10 gabarits × 390 × 844 et 360 × 780) | 170 assertions, 0 échec |
@@ -21,22 +21,27 @@
 
 ## Suites PHP
 
-PwaTest 110 ✓ · TimeWindow 41 ✓ · ImportExport 19 ✓ · AddressRecognition 32 ✓ · SearchScan 34 ✓ · Traffic 24 ✓ · AiService 18 ✓ · ApiIntegration ✓ — toutes vertes ; `php -l` OK sur tous les fichiers touchés.
+PwaTest 110 ✓ · TimeWindow 41 ✓ · ImportExport 19 ✓ · AddressRecognition 32 ✓ · SearchScan 34 ✓ · Traffic **28** ✓ · AiService 18 ✓ · ApiIntegration ✓ — toutes vertes ; `php -l` OK sur tous les fichiers touchés.
 
-## Échecs restants (pré-existants, vérifiés identiques sur la base `1ba90ab`)
+Après le lot C (02/12/2026) : `PwaTest` 110 ✓, `TrafficTest` 28 ✓ (dont « TomTom injoignable => repli OSRM » et `traffic.source` = `osrm`/`tomtom`), `v11-model` 41 ✓ (dont « dépôt recopié même si le schéma est déjà en 2 »). Les suites Playwright (`v11-journey`, `v11-import`, `layout-responsive`, `full-journey`, `route-map`, `reorder-island`, `button-contrast`, `webkit-sheet`) et les captures de `docs/preuves/v1.1/` sont lancées et refaites par le relecteur (Chrome), hors de la session de développement.
 
-Comparaison base vs `v1.1` exécutée le 02/12/2026 avec le même moteur (WebKit headless de cette machine) :
+## Suites V1.0 supprimées (correctif C8, 02/12/2026)
 
-| Suite | Base `1ba90ab` | V1.1 | Lecture |
-|---|---|---|---|
-| `add-phase9` | crash (`#addpoint-input` jamais visible) | crash identique | l'écran Ajouter V1.0 attend un flux que l'environnement headless actuel n'affiche pas ; le flux V1.1 est couvert par `v11-journey` (popup « Ajouter un point ») |
-| `depot-touch` | 3 OK / 9 échecs | 3 OK / 9 échecs | pied réserve `safe-bottom` : dérive du gabarit, identique des deux côtés |
-| `known-place-swipe` | 0 OK / 1 échec (timeout) | identique | timeout d'environnement |
-| `address-layout` | 4 OK / 4 échecs | identique | gabarits V1.0 périmés par rapport au design Clarté |
-| `visual-phase8bis` | 7 OK / 2 échecs | identique | idem |
-| `touch-sheet` | crash « Application non prête » | identique | condition d'attente V1.0 (`.sheet` visible) incompatible avec le boot actuel ; couvert par `v11-journey` |
+Ces six suites testaient des écrans remplacés par le design Clarté V1.1 ; elles échouaient identiquement sur la base `1ba90ab` (suites périmées, pas régressions). Chaque contrôle utile est repris par une suite maintenue :
 
-Ces suites datent des phases V1.0 et testent des écrans que V1.1 a remplacés (design Clarté, nouveau flux d'ajout). Elles ne sont plus représentatives ; les contrôles équivalents sont repris dans les suites V1.1. À nettoyer ou réécrire pour V1.2 — décision à valider par Hamdi.
+| Suite supprimée | Contrôle repris dans | Contrôle |
+|---|---|---|
+| `tests/add-phase9.test.mjs` | `tests/v11-journey.test.mjs` | « popup Ajouter un point » : ouverture, recherche, Entrée, ajout magasin puis boutique |
+| `tests/depot-touch.test.mjs` | `tests/layout-responsive.test.mjs` (T8) + `tests/v11-journey.test.mjs` | « Dépôt des Réglages » modifiable et visible sans recouvrement ; dépôt choisi par recherche |
+| `tests/known-place-swipe.test.mjs` | `tests/full-journey.test.mjs` + `tests/place-book.test.mjs` | sélection d'un lieu connu du carnet, glissement d'une ligne |
+| `tests/address-layout.test.mjs` | `tests/layout-responsive.test.mjs` | gabarits 390 × 844 et 360 × 780 : champ d'adresse, suggestions, pied de feuille |
+| `tests/visual-phase8bis.test.mjs` | `tests/layout-responsive.test.mjs` + `tests/button-contrast.test.mjs` | mesures de gabarit et contraste ≥ 4,5:1 des boutons |
+| `tests/touch-sheet.test.mjs` | `tests/v11-journey.test.mjs` | ouverture/fermeture des feuilles (réglages, tournée type, récapitulatif) |
+
+`tests/tmp-smoke-l3.mjs` (fichier temporaire commité par erreur en L3) est également supprimé.
+
+Le worktree de comparaison `%TEMP%\pl-base` est retiré de Git (`git worktree prune`) : Git ne le référence plus, mais son dossier n'a pas pu être effacé par la session (droits Windows hors espace de travail). À supprimer à la main si besoin :
+`Remove-Item -Recurse -Force $env:TEMP\pl-base`.
 
 ## Pièges connus (mémo mainteneur)
 

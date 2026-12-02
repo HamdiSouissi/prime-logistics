@@ -12,19 +12,13 @@ import {
   enseigneColor, learnedDurationMin, resolveTourTypePlaces, stopDurationMin,
 } from '../v11.js';
 import { loadSettings } from '../storage.js';
+import { windowLabel } from '../ui/format.js';
 import {
   loadTourType, removeFromTourType, renameTourType, removeTourType,
   restoreTourTypePlaceToday, skipTourTypePlaceToday, undoRemoveFromTourType,
 } from '../tourtype-actions.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
-
-/** Étiquette du créneau d'un lieu : « Avant 7h », « 07:00–10:00 ». */
-function windowLabel(win) {
-  if (!win || (!win.start && !win.end)) return null;
-  if (win.start && win.end) return `${win.start}–${win.end}`;
-  return win.start ? `Après ${win.start}` : `Avant ${win.end}`;
-}
 
 /** Confirme puis retire le lieu ; le toast propose d'annuler. */
 async function removeWithUndo(tourType, place) {
@@ -203,7 +197,7 @@ function pointRow(tourType, place, index, total, settings) {
   const duration = stopDurationMin(place, settings);
   const learned = learnedDurationMin(place);
   const kindLabel = place.type === 'boutique' ? `Boutique · ${duration} min` : `Magasin · ${duration} min`;
-  const label = windowLabel(place.window);
+  const label = windowLabel(place.window) || null;
 
   const copy = el('span', { className: 'pl-tp__copy' }, [
     el('span', { className: 'pl-tp__name', text: street || place.label }),
@@ -346,7 +340,7 @@ export function renderTourTypeDetail(root, state) {
       className: 'pl-title-button',
       attrs: { 'aria-label': `Options de ${tourType.name}` },
       on: { click: () => openTitleSheet(tourType) },
-    }, [el('span', { text: tourType.name }), icon('chevron', 14, { stroke: 2.4 })]);
+    }, [el('span', { text: tourType.name }), icon('chevron', 22, { stroke: 2.4 })]);
     title.replaceWith(titleButton);
   }
 

@@ -190,12 +190,13 @@ function writeSchemaVersion(environment, version) {
  * @returns {Promise<{migrated: boolean, placesUpdated: number, depotMigrated: boolean}>}
  */
 export async function migrateIfNeeded(environment) {
-  if (readSchemaVersion(environment) >= SCHEMA_VERSION) {
-    return { migrated: false, placesUpdated: 0, depotMigrated: false };
-  }
+  const current = readSchemaVersion(environment) >= SCHEMA_VERSION;
 
   // 1. Réglages : le dépôt de la liste V1.0 devient le dépôt des Réglages,
   //    retour au dépôt activé, durées par type aux valeurs métier par défaut.
+  //    V1.1.1 C7 : cette reprise est rejouée même quand le schéma est déjà en 2
+  //    (Réglages vidés ou migration interrompue) : elle ne s'applique que si le
+  //    dépôt manque, donc elle reste sans effet une fois le dépôt en place.
   const settings = loadSettings(environment);
   let depotMigrated = false;
   if (!settings.depot) {
@@ -210,6 +211,10 @@ export async function migrateIfNeeded(environment) {
     }
     if (storedDepot) depotMigrated = true;
     saveSettings(environment, { depot: storedDepot });
+  }
+
+  if (current) {
+    return { migrated: false, placesUpdated: 0, depotMigrated };
   }
 
   // 2. Lieux : type, enseigne, créneau, entrepriseId manquants complétés.

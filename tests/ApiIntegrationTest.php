@@ -221,6 +221,12 @@ try {
             $check('predict.etaAt présent', is_array($predData['etaAt'] ?? null));
             $check('predict.legs présente', is_array($predData['legs'] ?? null) && count($predData['legs']) === 2);
             $check('predict.source présent', in_array($predData['source'] ?? '', ['tomtom', 'osrm-coef'], true));
+            // V1.1.1 C6 : contrat public normalisé en « tomtom » / « osrm », cohérent avec « optimize ».
+            $check('predict.traffic.source normalisé',
+                in_array($predData['traffic']['source'] ?? null, ['tomtom', 'osrm'], true),
+                (string) json_encode($predData['traffic']['source'] ?? null));
+            $check('predict.traffic.used cohérent avec la source',
+                ($predData['traffic']['used'] ?? null) === (($predData['traffic']['source'] ?? null) === 'tomtom'));
 
             // route : retour domicile.
             $route = $requestJson('route', [

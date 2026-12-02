@@ -9,6 +9,7 @@ use PrimeLogistics\Services\Prediction\LegTimer;
 use PrimeLogistics\Services\Prediction\PredictionService;
 use PrimeLogistics\Services\TomTomClient;
 use PrimeLogistics\Services\TrafficQuota;
+use PrimeLogistics\Services\TrafficUnavailableException;
 use PrimeLogistics\Services\TspSolver;
 use PrimeLogistics\Support\FileCache;
 use PrimeLogistics\Support\GlobalThrottle;
@@ -27,7 +28,8 @@ final class FakeTrafficHttp implements HttpClientInterface
 
     public function __construct(
         private readonly int $tomtomStatus = 200,
-        private readonly string $tomtomBody = self::TOMTOM_BODY
+        private readonly string $tomtomBody = self::TOMTOM_BODY,
+        private readonly bool $tomtomDown = false
     ) {
     }
 
@@ -36,6 +38,10 @@ final class FakeTrafficHttp implements HttpClientInterface
         $this->urls[] = $url;
         if (str_contains($url, '/calculateRoute/')) {
             $this->tomtomCalls++;
+            if ($this->tomtomDown) {
+                // Panne réseau : le transport réel lève RuntimeException.
+                throw new RuntimeException('Appel sortant impossible.');
+            }
 
             return ['status' => $this->tomtomStatus, 'body' => $this->tomtomBody, 'headers' => []];
         }
@@ -209,6 +215,28 @@ $check('erreur HTTP : TomTom appelé puis OSRM en repli', $http->tomtomCalls ===
 $check('repli OSRM applique le coefficient 07:00', abs($leg['durationS'] - 145.0) < 0.01
     && abs($leg['distanceM'] - 1000.0) < 0.01 && $leg['delayS'] === 0.0);
 
+// V1.1.1 C6 : TomTomClient convertit la RuntimeException du transport en TrafficUnavailableException.
+$http = new FakeTrafficHttp(tomtomDown: true);
+$services = $buildServices($makeDirectory(), $http, $enabled);
+$exception = null;
+try {
+    $services['tomtom']->route([$from, $to], $depart);
+} catch (TrafficUnavailableException $caught) {
+    $exception = $caught;
+}
+$check('TomTomClient lève TrafficUnavailableException quand le client HTTP lève RuntimeException',
+    $exception instanceof TrafficUnavailableException && $exception->reason() === 'error'
+    && $http->tomtomCalls === 1,
+    $exception === null ? 'aucune exception' : $exception->reason());
+
+// V1.1.1 C6 : TomTom injoignable (RuntimeException du transport) → repli OSRM silencieux.
+$http = new FakeTrafficHttp(tomtomDown: true);
+$services = $buildServices($makeDirectory(), $http, $enabled);
+$leg = $services['timer']->leg($from, $to, $depart);
+$check('TomTom injoignable => repli OSRM sans trafic en direct',
+    $leg['source'] === 'osrm-coef' && $leg['reason'] === 'error' && $http->osrmCalls === 1,
+    $leg['source'] . '/' . (string) $leg['reason']);
+
 // Le motif est conservé dans le cache, sans nouvel appel réseau.
 $http = new FakeTrafficHttp();
 $services = $buildServices($makeDirectory(), $http, $disabled);
@@ -255,6 +283,8 @@ $check('économie : aucun TomTom pour les 3 ordres, une prévision sur le retenu
 $check('économie : prévision finale bien obtenue avec TomTom',
     $result['traffic']['used'] === true && $result['prediction']['source'] === 'tomtom');
 $check('mode économique sans motif d’indisponibilité', $result['traffic']['reason'] === null);
+$check('optimize expose traffic.source = tomtom quand le direct fonctionne',
+    $result['traffic']['source'] === 'tomtom', (string) json_encode($result['traffic']['source']));
 
 // En mode direct, un motif d'erreur remonte jusqu'à optimize.
 $http = new FakeTrafficHttp(500);
@@ -267,6 +297,20 @@ $optimizer = new OptimizationService(
 $result = $optimizer->optimize($depot, $stops, $depart, [600, 600, 600], [], true);
 $check('optimize propage le motif error', $result['traffic']['reason'] === 'error'
     && $result['traffic']['used'] === false);
+// V1.1.1 C6 : contrat public « traffic.source » = osrm dès que le trafic direct manque.
+$check('optimize expose traffic.source = osrm en repli', $result['traffic']['source'] === 'osrm',
+    (string) json_encode($result['traffic']['source']));
+$downHttp = new FakeTrafficHttp(tomtomDown: true);
+$downServices = $buildServices($makeDirectory(), $downHttp, $enabled);
+$downOptimizer = new OptimizationService(
+    $downServices['osrm'],
+    new TspSolver(14, 12, 10),
+    new PredictionService($downServices['timer'])
+);
+$downResult = $downOptimizer->optimize($depot, $stops, $depart, [600, 600, 600], [], true);
+$check('optimize reste calculé quand TomTom est injoignable',
+    $downResult['traffic']['used'] === false && $downResult['traffic']['source'] === 'osrm'
+    && $downResult['traffic']['reason'] === 'error');
 $check('ancien motif générique supprimé', $result['traffic']['reason'] !== 'no-live-traffic');
 $check('clé TomTom absente des réponses', !str_contains((string) json_encode($result), $secret));
 

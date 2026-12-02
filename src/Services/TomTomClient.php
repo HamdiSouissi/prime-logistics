@@ -58,11 +58,16 @@ final class TomTomClient
             . '/' . implode(':', $coordinates) . '/json?' . http_build_query($parameters);
 
         $this->throttle->wait('tomtom', max(0.2, (float) ($this->config['global_min_interval_s'] ?? 0.2)));
-        $response = $this->http->get(
-            $url,
-            ['User-Agent: PrimeLogistics/0.1 (routing)'],
-            (int) ($this->config['timeout'] ?? self::DEFAULT_TIMEOUT)
-        );
+        try {
+            $response = $this->http->get(
+                $url,
+                ['User-Agent: PrimeLogistics/0.1 (routing)'],
+                (int) ($this->config['timeout'] ?? self::DEFAULT_TIMEOUT)
+            );
+        } catch (\RuntimeException) {
+            // Panne réseau, DNS ou délai dépassé : repli OSRM chez l'appelant.
+            throw new TrafficUnavailableException(TrafficUnavailableException::ERROR);
+        }
         $this->quota->consume(1);
 
         if ((int) ($response['status'] ?? 0) !== 200) {

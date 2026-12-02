@@ -609,6 +609,14 @@ $router->register('predict', static function (Request $request) use ($buildRouti
         Response::error('PREDICTION_UNAVAILABLE', 'La prévision est momentanément indisponible.', 503);
     }
 
+    // V1.1.1 C6 : même contrat de trafic que « optimize », « tomtom » ou « osrm ».
+    $result['traffic'] = [
+        'used' => ($result['source'] ?? null) === 'tomtom',
+        'source' => ($result['source'] ?? null) === 'tomtom' ? 'tomtom' : 'osrm',
+        'delayS' => (int) round((float) ($result['trafficDelayS'] ?? 0)),
+        'reason' => $result['reason'] ?? null,
+    ];
+
     Response::success($result);
 });
 

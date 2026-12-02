@@ -242,7 +242,11 @@ function liveChrono(state) {
   return el('div', { className: 'chrono-pill', attrs: { role: 'status', 'aria-label': 'Suivi de la tournée' } }, [
     el('span', { className: 'chrono-pill__muted', text: `Départ ${clockText(tour.startedAt)}` }),
     el('span', { className: 'chrono-pill__sep', attrs: { 'aria-hidden': 'true' } }),
-    el('span', { className: 'chrono-pill__live' }, [el('span', { className: 'chrono-pill__dot', attrs: { 'aria-hidden': 'true' } }), elapsed]),
+    // V1.1.1 C5 : pendant la pause, pas de pastille verte devant le chrono.
+    el('span', { className: 'chrono-pill__live' }, [
+      tour.status === 'paused' ? null : el('span', { className: 'chrono-pill__dot', attrs: { 'aria-hidden': 'true' } }),
+      elapsed,
+    ]),
     el('span', { className: 'chrono-pill__sep', attrs: { 'aria-hidden': 'true' } }),
     el('span', { text: `${done}/${tour.stops.length}` }),
   ]);

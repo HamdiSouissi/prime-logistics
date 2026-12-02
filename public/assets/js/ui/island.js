@@ -325,6 +325,12 @@ export function show(options = {}) {
   return dismiss;
 }
 
+/** Met à jour le détail de la notification affichée (ex. chrono de pause). */
+export function updateIslandDetail(text) {
+  const detail = active?.node.querySelector('.island__detail');
+  if (detail) detail.textContent = String(text);
+}
+
 /** Vide la capsule et la file d'attente, sans déclencher d'action. */
 export function clearIsland() {
   stopTimer();

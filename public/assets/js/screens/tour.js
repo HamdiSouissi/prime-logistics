@@ -1,7 +1,7 @@
 import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
-import { formatDistance, formatDuration, formatLeg } from '../ui/format.js';
+import { formatDistance, formatDuration, formatLeg, windowLabel } from '../ui/format.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
@@ -172,11 +172,13 @@ function orderRow({ dot, label, eta, leg, last = false, tail = null, tailExtra =
   return el('div', { className: `pl-order ${className}`.trim(), dataset }, [
     dot,
     el('div', { className: `pl-order__body${last ? ' pl-order__body--last' : ''}` }, [
-      el('div', { className: 'pl-order__label', attrs: { title: label } }, [
-        document.createTextNode(`${street} `),
-        city ? el('span', { className: 'pl-order__city', text: city }) : null,
+      el('div', { className: 'pl-order__main' }, [
+        el('div', { className: 'pl-order__label', attrs: { title: label } }, [
+          document.createTextNode(`${street} `),
+          city ? el('span', { className: 'pl-order__city', text: city }) : null,
+        ]),
+        tail,
       ]),
-      tail,
       el('div', { className: 'pl-order__times' }, [
         el('div', { className: 'pl-order__eta', text: eta ? `${exact ? '' : '~'}${clockLabel(eta)}` : '' }),
         el('div', { className: 'pl-order__leg', text: leg ?? '' }),
@@ -188,10 +190,7 @@ function orderRow({ dot, label, eta, leg, last = false, tail = null, tailExtra =
 
 /** Sous-ligne d'un arrêt : type, attente ou retard de créneau (maquette L5). */
 function stopSubline(stop, detail) {
-  const settings = getState().settings ?? {};
-  const typeLabel = stop.type === 'boutique'
-    ? `Boutique · ${settings.durationBoutique ?? 5} min`
-    : `Magasin · ${stop.durationMin ?? settings.durationMagasin ?? 20} min`;
+  const typeLabel = stop.type === 'boutique' ? 'Boutique' : 'Magasin';
   const bits = [typeLabel];
   if (detail) {
     const win = stop.window ?? {};
@@ -200,20 +199,13 @@ function stopSubline(stop, detail) {
     } else if (detail.wait_min > 0) {
       bits.push(`attente ${detail.wait_min} min (ouvre ${win.start ?? ''})`);
     } else if (win.end && !win.start) {
-      bits.push(`avant ${win.end} ✓`);
+      bits.push(`${windowLabel(win)} ✓`);
     } else if (win.start && win.end) {
       bits.push(`créneau ${windowLabel(win)} ✓`);
     }
   }
-  return bits;
-}
-
-/** « 7h–10h » à partir de {start, end}. */
-function windowLabel(win) {
-  if (!win) return '';
-  if (win.start && win.end) return `${win.start.replace(':', 'h')}–${win.end.replace(':', 'h')}`;
-  if (win.end) return win.end.replace(':', 'h');
-  return win.start ? win.start.replace(':', 'h') : '';
+  // V1.1.1 C2 : « Magasin · avant 7h ✓ » (séparateur entre les morceaux).
+  return bits.flatMap((bit, index) => (index === 0 ? [bit] : [' · ', bit]));
 }
 
 function buildSteps(state) {

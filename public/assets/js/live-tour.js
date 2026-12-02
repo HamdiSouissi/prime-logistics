@@ -80,6 +80,8 @@ function planSnapshot(plan) {
     prediction: plan.prediction && typeof plan.prediction === 'object' ? plan.prediction : null,
     // Matrice OSRM : recalcul local quand le livreur réorganise les arrêts restants.
     matrix: plan.matrix && Array.isArray(plan.matrix.ids) ? plan.matrix : null,
+    // V1.1.1 C1 : le récapitulatif sait si la tournée revenait au dépôt.
+    returnToDepot: plan.returnToDepot !== false && plan.return_to_depot !== false,
   };
 }
 

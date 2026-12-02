@@ -1,10 +1,24 @@
-# État du projet — Prime Logistics (mis à jour : 2026-12-02)
+# État du projet — Prime Logistics (mis à jour : 2026-12-02, V1.1.1)
 
 ## En bref
 
 PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, sans base de données ni framework. Une seule page, API JSON sans état dans `public/api/`.
 
 ## Avancement
+
+### V1.1.1 C — Correctifs de recette (2026-12-02) — branche `v1.1`, aucun push
+
+Lot C de la recette V1.1, huit correctifs C1 → C8 :
+- C1 : récapitulatif sans carte « Retour au dépôt » ; `tour.plan.returnToDepot` relu par le récap, l'historique et l'export ; carte Domicile visible sans défiler en 390 × 844 ; notes exactes « Départ du dernier arrêt (pas de retour au dépôt) · trajet non compté ».
+- C2 : créneau des points conservé au chargement d'une tournée type (`loadTourType`) ; ligne d'arrêt nom 16 px / sous-ligne 13 px sous le nom ; `windowLabel()` partagé (« avant 7h », « 7h–10h »).
+- C3 : cause racine des pastilles d'enseigne trouvée (`el()` ignorait `style`) et corrigée ; champ de recherche blanc.
+- C4 : titre du détail d'une tournée type à 22 px / 700, chevron 22 px `#AEAEB2`.
+- C5 : Dynamic Island « MM:SS · fin prévue décalée » ; plus de point vert pendant la pause ; « APRÈS LA PAUSE » au-dessus d'une ligne pleine largeur avec « ~09:31 » et la durée du tronçon.
+- C6 : `LegTimer` convertit les `RuntimeException` réseau de TomTom en repli OSRM — `optimize` et `predict` répondent 200, `traffic.source` = `tomtom` / `osrm`.
+- C7 : la migration recopie le dépôt même si `schemaVersion` vaut déjà 2 ; T8 de `layout-responsive` indépendant de l'ordre des suites ; captures à refaire après disparition de `#app-loader`.
+- C8 : `tmp-smoke-l3` et les six suites V1.0 périmées supprimées, tableau de reprise dans `TESTS.md`, `git worktree prune` exécuté.
+
+Version **1.1.1**, cache `prime-v37` / `v37`. Suites exécutées dans la session de développement : PHP PwaTest 110, TimeWindow 41, ImportExport 19, AddressRecognition 32, SearchScan 34, Traffic 28, AiService 18, ApiIntegration 22, TspSolver 19, Autocomplete 15 ; Node v11-model 41, live-tour 14, phase10 9, place-book 8, route-style 8, history 7, backup 4 — toutes vertes. Suites Playwright et captures relancées par le relecteur (le bac à sable de développement bloque le lancement du navigateur).
 
 ### V1.1 (2026-11-30 → 2026-12-02) — LIVRÉE en local, branche `v1.1`, aucun push
 

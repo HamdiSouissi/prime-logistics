@@ -105,6 +105,8 @@ export async function loadTourType(tourType) {
       lng: place.lng,
       type: place.type,
       enseigne: place.enseigne,
+      // V1.1.1 C2 : le créneau du lieu suit le point jusqu'à la tournée calculée.
+      window: place.window ?? null,
     }));
   // Les sauts du jour repartent de zéro au prochain chargement.
   await putTourType({

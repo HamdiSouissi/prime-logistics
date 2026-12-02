@@ -266,7 +266,7 @@ async function tourTypesSection(state, tourTypes) {
     const places = (await resolveTourTypePlaces(tourType)).filter(Boolean);
     const colors = [];
     for (const place of places) {
-      const color = place.type === 'boutique' ? '#3A3A3C' : enseigneColor(place);
+      const color = enseigneColor(place);
       if (!colors.includes(color)) colors.push(color);
     }
     const loaded = state.loadedTourType?.id === tourType.id;

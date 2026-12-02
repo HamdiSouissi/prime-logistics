@@ -466,7 +466,7 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
         const scroller = sheet?.querySelector('.sheet-scroll');
         const footer = sheet?.querySelector('.sheet-footer');
         // V1.1 : la chronologie cède la place aux cartes de chiffres ; le bouton principal est « Fermer ».
-        const chrono = sheet?.querySelector('.pl-home');
+        const chrono = sheet?.querySelector('.pl-home, .pl-home-add'); // V1.1.1 : carte Domicile ou « Ajouter mon domicile »
         const accueil = Array.from(footer?.querySelectorAll('button') ?? []).find((n) => n.textContent?.trim() === 'Fermer');
         const rect = (node) => {
           if (!node) return null;
@@ -523,6 +523,10 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
         tour: null,
       }));
       localStorage.removeItem('prime-logistics-v0:live-tour:prod');
+      // V1.1.1 C7 : état V1.0 (dépôt dans « prime-logistics-v0:prod », sans schéma V1.1) :
+      // la migration doit recopier le dépôt dans les Réglages quel que soit l'ordre des tests.
+      localStorage.removeItem('prime-logistics-v0:schema:prod');
+      localStorage.removeItem('prime-logistics-v0:settings:prod');
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.evaluate(() => document.getElementById('app-loader')?.remove());

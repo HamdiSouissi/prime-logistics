@@ -101,9 +101,16 @@ check('ancien état conservé', JSON.parse(localStorage.getItem(STATE_KEY)).stop
 // Idempotence + dépôt déjà dans les Réglages
 const again = await migrateIfNeeded(ENV);
 check('migration rejouée sans effet', again.migrated === false && again.placesUpdated === 0);
+// V1.1.1 C7 : schéma déjà en 2 mais dépôt absent des Réglages → reprise silencieuse.
 saveSettings(ENV, { depot: null });
 const afterReset = await migrateIfNeeded(ENV);
-check('dépôt déjà migré non recopié une seconde fois', afterReset.migrated === false && loadSettings(ENV).depot === null);
+check('dépôt recopié même si le schéma est déjà en 2',
+  afterReset.migrated === false && afterReset.depotMigrated === true
+    && loadSettings(ENV).depot?.label === 'Plateforme Sud, 69007 Lyon',
+  JSON.stringify({ afterReset, depot: loadSettings(ENV).depot }));
+const afterSecond = await migrateIfNeeded(ENV);
+check('reprise du dépôt sans effet une fois le dépôt en place',
+  afterSecond.depotMigrated === false && afterSecond.migrated === false);
 
 console.log(`\n${assertions} assertion(s), ${failures.length} échec(s)`);
 if (failures.length > 0) {

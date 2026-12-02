@@ -16,7 +16,7 @@ import {
   loadNavProvider, saveNavProvider,
 } from './storage.js';
 import { showToast } from './ui/toast.js';
-import { clearIsland, show } from './ui/island.js';
+import { clearIsland, show, updateIslandDetail } from './ui/island.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { el, icon } from './ui/dom.js';
@@ -117,22 +117,36 @@ export function leaveLiveScreen() {
 
 /** V1.1 L7 : pause de la tournée (l'écran « En pause » prend le relais). */
 let pauseIslandDismiss = null;
+let pauseIslandTimer = 0;
 export function pauseLiveTour(reason) {
   const state = getState();
   const updated = pauseTour(state.liveTour, reason);
   if (updated === state.liveTour) return;
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
+  window.clearInterval(pauseIslandTimer);
   // Island persistante (maquette L7) : rond 38 px à barres orange, « Reprendre » à droite.
+  // V1.1.1 C5 : le temps de pause ouvre le détail, la fin prévue décalée suit.
+  const pauseS = updated.pauses?.current?.startedAt
+    ? Math.max(0, Math.floor((Date.now() - Date.parse(updated.pauses.current.startedAt)) / 1000))
+    : 0;
+  const pauseClock = `${String(Math.floor(pauseS / 60)).padStart(2, '0')}:${String(pauseS % 60).padStart(2, '0')}`;
   clearIsland();
   pauseIslandDismiss?.();
   pauseIslandDismiss = show({
     tone: 'pause',
     icon: 'pause',
     title: `Pause · ${updated.pauses?.current?.reason ?? 'Déjeuner'}`,
-    detail: 'fin prévue décalée',
+    detail: `${pauseClock} · fin prévue décalée`,
     duration: 0,
     action: { label: 'Reprendre', onClick: () => void resumeLiveTour() },
   });
+  // Le détail compte comme la pastille de l'écran « En pause ».
+  pauseIslandTimer = window.setInterval(() => {
+    const started = getState().liveTour?.pauses?.current?.startedAt;
+    if (!started) return;
+    const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(started)) / 1000));
+    updateIslandDetail(`${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')} · fin prévue décalée`);
+  }, 1000);
 }
 
 /** V1.1 L7 : reprise après pause ; les arrivées repartent de l'heure réelle. */
@@ -141,6 +155,8 @@ export function resumeLiveTour() {
   const updated = resumeTour(state.liveTour);
   if (updated === state.liveTour) return;
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
+  window.clearInterval(pauseIslandTimer);
+  pauseIslandTimer = 0;
   pauseIslandDismiss?.();
   pauseIslandDismiss = null;
   show({ icon: 'play', title: 'Tournée reprise', duration: 3000 });
