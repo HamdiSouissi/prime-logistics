@@ -1,0 +1,74 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Security;
+
+/**
+ * Contrôle des droits côté serveur : table action → rôles autorisés, et liste
+ * des actions qui écrivent (jeton CSRF exigé). Vérifié sur chaque requête
+ * authentifiée par la garde de public/api/index.php.
+ */
+final class Roles
+{
+    public const TOUS = ['admin', 'dispatcher', 'chauffeur'];
+    public const ENCADREMENT = ['admin', 'dispatcher'];
+
+    /** @var array<string, list<string>> */
+    public const ACTIONS = [
+        'places.list' => self::ENCADREMENT,
+        'places.save' => self::ENCADREMENT,
+        'places.archive' => self::ENCADREMENT,
+        'tourtypes.list' => self::ENCADREMENT,
+        'tourtypes.save' => self::ENCADREMENT,
+        'tourtypes.delete' => self::ENCADREMENT,
+        'planning.week' => self::ENCADREMENT,
+        'planning.assign' => self::ENCADREMENT,
+        'planning.unassign' => self::ENCADREMENT,
+        'planning.copy_previous_week' => self::ENCADREMENT,
+        'tours.today' => self::TOUS,
+        'tours.sync' => self::TOUS,
+        'history.list' => self::TOUS,
+        'users.list' => ['admin'],
+        'users.create' => ['admin'],
+        'users.update' => ['admin'],
+        'users.reset_password' => ['admin'],
+        'users.deactivate' => ['admin'],
+        'settings.company.save' => self::ENCADREMENT,
+        // Actions M6 : import du téléphone, réservé à l'encadrement.
+        'migration.import_device' => self::ENCADREMENT,
+    ];
+
+    /** Actions qui écrivent : jeton CSRF exigé dans X-CSRF-Token. */
+    public const ECRITURE = [
+        'auth.password',
+        'places.save',
+        'places.archive',
+        'tourtypes.save',
+        'tourtypes.delete',
+        'planning.assign',
+        'planning.unassign',
+        'planning.copy_previous_week',
+        'tours.sync',
+        'users.create',
+        'users.update',
+        'users.reset_password',
+        'users.deactivate',
+        'settings.company.save',
+        'migration.import_device',
+    ];
+
+    public static function permis(string $action, string $role): bool
+    {
+        $roles = self::ACTIONS[$action] ?? null;
+        if ($roles === null) {
+            return true; // action hors carte : la garde de session s'applique seule
+        }
+
+        return in_array($role, $roles, true);
+    }
+
+    public static function ecrit(string $action): bool
+    {
+        return in_array($action, self::ECRITURE, true);
+    }
+}

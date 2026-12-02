@@ -13,6 +13,7 @@ declare(strict_types=1);
  */
 
 require __DIR__ . '/../src/bootstrap.php';
+require __DIR__ . '/support/test-server.php';
 
 use PrimeLogistics\Config;
 
@@ -41,18 +42,6 @@ register_shutdown_function(static function () use (&$assertions, &$failures, $st
         fwrite(STDERR, sprintf("\nTIMEOUT après %.1fs\n", $elapsed));
     }
 });
-
-/** Démarre un serveur PHP en arrière-plan et retourne la ressource. */
-$startServer = static function (string $label, string $command): array {
-    $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-    $process = proc_open($command, $descriptors, $pipes);
-    if (!is_resource($process)) {
-        return [null, $label, 'démarrage impossible'];
-    }
-    fclose($pipes[0]);
-
-    return [$process, $label, ''];
-};
 
 /** Attends qu'un port accepte les connexions. */
 $waitPort = static function (int $port, int $timeoutMs = 5000): bool {
@@ -119,10 +108,6 @@ $requestJson = static function (string $action, array $body): array {
     return ['status' => $status, 'body' => is_array($decoded) ? $decoded : [], 'error' => $error];
 };
 
-$configPath = __DIR__ . '/../config/config.php';
-$hadLocalConfig = is_file($configPath);
-$backup = $hadLocalConfig ? file_get_contents($configPath) : null;
-
 // Configuration d'intégration : OSRM pointé vers le faux serveur local.
 $integrationConfig = <<<'PHP'
 <?php
@@ -151,22 +136,18 @@ PHP;
 
 $servers = [];
 try {
-    file_put_contents($configPath, $integrationConfig);
+    $configPath = testConfigFile('integration', $integrationConfig);
     Config::load($configPath);
+    $env = ['PRIME_LOGISTICS_CONFIG' => $configPath];
 
-    [$osrm, $osrmLabel] = $startServer('fake-osrm', sprintf(
-        'php -S 127.0.0.1:%d %s',
-        OSRM_PORT,
-        escapeshellarg(__DIR__ . '/support/fake-osrm.php')
-    ));
-    [$app, $appLabel] = $startServer('api', sprintf(
-        'php -S 127.0.0.1:%d -t %s',
-        APP_PORT,
-        escapeshellarg(__DIR__ . '/../public')
-    ));
-    if (!is_resource($osrm) || !is_resource($app)) {
-        $check('démarrage des serveurs', false, 'proc_open a échoué');
-    } else {
+    try {
+        $osrm = testServerStart(OSRM_PORT, [__DIR__ . '/support/fake-osrm.php'], $env);
+        $app = testServerStart(APP_PORT, ['-t', dirname(__DIR__) . '/public'], $env);
+    } catch (RuntimeException $e) {
+        $osrm = $app = null;
+        $check('démarrage des serveurs', false, $e->getMessage());
+    }
+    if ($osrm !== null && $app !== null) {
         $servers = [$osrm, $app];
         $osrmReady = $waitPort(OSRM_PORT)
             && $waitReady(fn () => $probeHttp(sprintf('http://127.0.0.1:%d/table/v1/driving/4.8356,45.7640;4.8380,45.7620', OSRM_PORT)));
@@ -246,15 +227,9 @@ try {
     }
 } finally {
     foreach ($servers as $server) {
-        if (is_resource($server)) {
-            proc_terminate($server, 9);
-            proc_close($server);
-        }
+        testServerStop($server);
     }
-    // Ne jamais laisser une configuration locale modifiée par un test.
-    if ($hadLocalConfig) {
-        file_put_contents($configPath, $backup);
-    } elseif (is_file($configPath)) {
+    if (isset($configPath)) {
         @unlink($configPath);
     }
 }

@@ -10,6 +10,7 @@ declare(strict_types=1);
  * Exécution : php tests/AuthTest.php
  */
 require __DIR__ . '/../src/bootstrap.php';
+require __DIR__ . '/support/test-server.php';
 
 use PrimeLogistics\Services\AuthService;
 use PrimeLogistics\Security\LoginThrottle;
@@ -31,7 +32,6 @@ $check = static function (string $label, bool $ok, string $detail = '') use (&$c
 
 $configPath = __DIR__ . '/../config/config.php';
 $hasLocalConfig = is_file($configPath);
-$backup = $hasLocalConfig ? file_get_contents($configPath) : null;
 $rootConfig = $hasLocalConfig ? require $configPath : null;
 
 // MySQL présent ? Sinon : suite ignorée.
@@ -181,33 +181,17 @@ try {
 $check('limitation : 5 échecs en 15 min', $blocked === 'Trop de tentatives. Réessayez dans 15 minutes.', (string) $blocked);
 
 // --- Partie HTTP (serveur de test, CSRF et garde de session réels). ---
-file_put_contents($configPath, $testConfig);
-$server = proc_open(
-    sprintf('php -S 127.0.0.1:%d -t public', APP_PORT),
-    [1 => ['file', 'php://temp', 'w'], 2 => ['file', 'php://temp', 'w']],
-    $pipes
-);
-register_shutdown_function(static function () use (&$server, $configPath, $backup, $hasLocalConfig, $root, $testDb): void {
-    if (is_resource($server)) {
-        proc_terminate($server);
-        proc_close($server);
-    }
-    if ($hasLocalConfig && $backup !== null) {
-        file_put_contents($configPath, $backup);
-    }
+$testConfigPath = testConfigFile('auth', $testConfig);
+register_shutdown_function(static function () use ($root, $testDb, $testConfigPath): void {
     $root->exec("DROP DATABASE IF EXISTS `{$testDb}`");
+    @unlink($testConfigPath);
 });
-
 $ready = false;
-$deadline = microtime(true) + 8;
-while (microtime(true) < $deadline) {
-    $socket = @fsockopen('127.0.0.1', APP_PORT, $errno, $errstr, 0.2);
-    if (is_resource($socket)) {
-        fclose($socket);
-        $ready = true;
-        break;
-    }
-    usleep(150_000);
+try {
+    $server = testServerStart(APP_PORT, ['-t', 'public'], ['PRIME_LOGISTICS_CONFIG' => $testConfigPath], dirname(__DIR__));
+    $ready = testServerWait($server);
+} catch (RuntimeException $e) {
+    echo $e->getMessage() . PHP_EOL;
 }
 $check('serveur de test démarré', $ready);
 

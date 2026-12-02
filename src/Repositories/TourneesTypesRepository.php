@@ -29,7 +29,7 @@ final class TourneesTypesRepository extends Repository
             return null;
         }
         $tournee['lieux'] = $this->fetchAll(
-            'SELECT ttl.position, ttl.lieu_id, l.nom, l.adresse, l.lat, l.lng, l.type,
+            'SELECT ttl.position, ttl.lieu_id, l.id, l.nom, l.adresse, l.lat, l.lng, l.type, l.favori,
                     l.enseigne, l.creneau_debut, l.creneau_fin, l.duree_apprise_min
              FROM tournees_types_lieux ttl
              JOIN lieux l ON l.id = ttl.lieu_id

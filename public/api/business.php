@@ -1,0 +1,571 @@
+<?php
+declare(strict_types=1);
+
+use PrimeLogistics\Config;
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Http\Response;
+use PrimeLogistics\Security\Validator;
+use PrimeLogistics\Support\Database;
+use PrimeLogistics\Repositories\AffectationsRepository;
+use PrimeLogistics\Repositories\ArretsRepository;
+use PrimeLogistics\Repositories\EntreprisesRepository;
+use PrimeLogistics\Repositories\EvenementsRepository;
+use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\PausesRepository;
+use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\SessionsRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
+use PrimeLogistics\Repositories\TourneesTypesRepository;
+use PrimeLogistics\Repositories\UtilisateursRepository;
+use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\SyncService;
+
+/**
+ * V1.2 M3 — API métier : lieux, tournées types, planning, tournées,
+ * synchronisation, historique, comptes, réglages d'entreprise.
+ * Inclus par public/api/index.php ; attend $router, $buildAuth et $request.
+ * Le contrôle des rôles est la table Roles::ACTIONS, appliquée par la garde.
+ */
+
+/** Session valide, avec le rôle exigé (sinon 403) et l'entreprise de la session. */
+$sessionOuRefusee = static function (array $roles = []) use ($buildAuth, $request): array {
+    $auth = $buildAuth();
+    if ($auth === null) {
+        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+    }
+    $session = authentifie($auth, $request);
+    if ($roles !== [] && !in_array((string) $session['utilisateur']['role'], $roles, true)) {
+        Response::error('FORBIDDEN', 'Action réservée à votre responsable.', 403);
+    }
+
+    return $session;
+};
+
+/** PDO de l'entreprise de la session (requêtes préparées uniquement). */
+$pdoDeSession = static function (array $session): \PDO {
+    $pdo = Database::get(Config::all());
+
+    return $pdo;
+};
+
+/** Mot de passe temporaire de 12 caractères, sans caractères ambigus. */
+$motDePasseTemporaire = static function (): string {
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    $out = '';
+    for ($i = 0; $i < 12; $i++) {
+        $out .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+    }
+
+    return $out;
+};
+
+/** Lieu au format téléphone (durée apprise incluse). */
+$lieuPublic = static function (array $row): array {
+    return [
+        'id' => (string) $row['id'],
+        'nom' => (string) $row['nom'],
+        'adresse' => $row['adresse'],
+        'lat' => (float) $row['lat'],
+        'lng' => (float) $row['lng'],
+        'type' => (string) $row['type'],
+        'enseigne' => $row['enseigne'],
+        'creneau_debut' => $row['creneau_debut'] !== null ? substr((string) $row['creneau_debut'], 0, 5) : null,
+        'creneau_fin' => $row['creneau_fin'] !== null ? substr((string) $row['creneau_fin'], 0, 5) : null,
+        'duree_apprise_min' => $row['duree_apprise_min'] !== null ? (int) $row['duree_apprise_min'] : null,
+        'favori' => (bool) $row['favori'],
+    ];
+};
+
+// ---------------------------------------------------------------- lieux ---
+
+$router->register('places.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+    $session = $sessionOuRefusee();
+    $lieux = new LieuxRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    Response::success(['places' => array_map($lieuPublic, $lieux->list())]);
+});
+
+$router->register('places.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $raw = $payload['place'] ?? null;
+    if (!is_array($raw) || !is_string($raw['nom'] ?? null) || trim((string) $raw['nom']) === '') {
+        Response::error('INVALID_PLACE', 'Le lieu doit avoir un nom.', 400);
+    }
+    try {
+        $lat = Validator::latitude($raw['lat'] ?? null, 'Latitude');
+        $lng = Validator::longitude($raw['lng'] ?? null, 'Longitude');
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_PLACE', $error->getMessage(), 400);
+    }
+    $lieux = new LieuxRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $id = $lieux->save([
+        'id' => is_string($raw['id'] ?? null) ? $raw['id'] : null,
+        'nom' => trim((string) $raw['nom']),
+        'adresse' => is_string($raw['adresse'] ?? null) ? trim((string) $raw['adresse']) : null,
+        'lat' => $lat,
+        'lng' => $lng,
+        'type' => (($raw['type'] ?? null) === 'boutique') ? 'boutique' : 'magasin',
+        'enseigne' => is_string($raw['enseigne'] ?? null) ? $raw['enseigne'] : null,
+        'creneau_debut' => is_string($raw['creneau_debut'] ?? null) ? $raw['creneau_debut'] : null,
+        'creneau_fin' => is_string($raw['creneau_fin'] ?? null) ? $raw['creneau_fin'] : null,
+        'favori' => !empty($raw['favori']),
+    ]);
+    $saved = $lieux->find($id);
+    Response::success(['place' => $saved === null ? null : $lieuPublic($saved)]);
+});
+
+$router->register('places.archive', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    if ($id === '') {
+        Response::error('INVALID_PLACE', 'Lieu inconnu.', 400);
+    }
+    $lieux = new LieuxRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    if ($lieux->find($id) === null) {
+        Response::error('PLACE_NOT_FOUND', 'Lieu inconnu.', 404);
+    }
+    $lieux->archive($id);
+    Response::success(['archived' => true]);
+});
+
+// -------------------------------------------------------- tournées types ---
+
+$router->register('tourtypes.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+    $session = $sessionOuRefusee();
+    $tourtypes = new TourneesTypesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $list = [];
+    foreach ($tourtypes->list() as $row) {
+        $avecLieux = $tourtypes->findAvecLieux((string) $row['id']);
+        $list[] = [
+            'id' => (string) $row['id'],
+            'nom' => (string) $row['nom'],
+            'places' => array_map($lieuPublic, $avecLieux['lieux'] ?? []),
+        ];
+    }
+    Response::success(['tourtypes' => $list]);
+});
+
+$router->register('tourtypes.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $raw = $payload['tourtype'] ?? null;
+    $nom = is_string($raw['nom'] ?? null) ? trim((string) $raw['nom']) : '';
+    if (!is_array($raw) || $nom === '') {
+        Response::error('INVALID_TOURTYPE', 'La tournée type doit avoir un nom.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $lieux = new LieuxRepository($pdo, (string) $session['entreprise_id']);
+    $tourtypes = new TourneesTypesRepository($pdo, (string) $session['entreprise_id']);
+    $id = is_string($raw['id'] ?? null) ? (string) $raw['id'] : Repository::uuid();
+    if ($tourtypes->find($id) === null) {
+        $tourtypes->create($id, $nom);
+    } else {
+        $tourtypes->rename($id, $nom);
+    }
+    $ordre = [];
+    foreach (is_array($raw['places'] ?? null) ? array_values($raw['places']) : [] as $index => $place) {
+        if (!is_array($place)) {
+            continue;
+        }
+        $placeId = is_string($place['id'] ?? null) ? (string) $place['id'] : null;
+        if ($placeId === null || $lieux->find($placeId) === null) {
+            // Lieu envoyé sans identifiant serveur : création ou rapprochement 50 m.
+            $placeId = $lieux->save([
+                'id' => $placeId,
+                'nom' => (string) ($place['nom'] ?? 'Point'),
+                'adresse' => $place['adresse'] ?? null,
+                'lat' => (float) ($place['lat'] ?? 0),
+                'lng' => (float) ($place['lng'] ?? 0),
+                'type' => (($place['type'] ?? null) === 'boutique') ? 'boutique' : 'magasin',
+                'enseigne' => $place['enseigne'] ?? null,
+                'creneau_debut' => $place['creneau_debut'] ?? null,
+                'creneau_fin' => $place['creneau_fin'] ?? null,
+            ]);
+        }
+        $ordre[] = ['id' => $placeId, 'archive' => !empty($place['archive'])];
+    }
+    $tourtypes->replaceLieux($id, $ordre);
+    $avecLieux = $tourtypes->findAvecLieux($id);
+    Response::success([
+        'tourtype' => [
+            'id' => $id,
+            'nom' => $nom,
+            'places' => array_map($lieuPublic, $avecLieux['lieux'] ?? []),
+        ],
+    ]);
+});
+
+$router->register('tourtypes.delete', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    $tourtypes = new TourneesTypesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    if ($tourtypes->find($id) === null) {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
+    }
+    if ($tourtypes->affectationsFutures($id) > 0) {
+        Response::error('TOURTYPE_PLANNED', 'Cette tournée est prévue au planning. Retirez-la d’abord du planning.', 409);
+    }
+    $tourtypes->delete($id);
+    Response::success(['deleted' => true]);
+});
+
+// ---------------------------------------------------------------- planning ---
+
+/** Lundi de la semaine contenant la date passée (ou d'aujourd'hui). */
+$lundiDe = static function (string $date): string {
+    $ts = strtotime($date);
+    if ($ts === false) {
+        $ts = time();
+    }
+    $jour = (int) date('N', $ts);
+
+    return date('Y-m-d', $ts - ($jour - 1) * 86400);
+};
+
+/** Passe à « non_faite » toute affectation passée jamais démarrée (M3). */
+$marquerNonFaites = static function (array $session): void {
+    $affectations = new AffectationsRepository(Database::get(Config::all()), (string) $session['entreprise_id']);
+    $affectations->marquerNonFaites(date('Y-m-d'));
+};
+
+$router->register('planning.week', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $marquerNonFaites): void {
+    $session = $sessionOuRefusee();
+    $marquerNonFaites($session);
+    $payload = $request->json();
+    $date = is_string($payload['date'] ?? null) && trim((string) $payload['date']) !== '' ? (string) $payload['date'] : date('Y-m-d');
+    $lundi = $lundiDe($date);
+    $affectations = new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $rows = $affectations->semaine($lundi);
+    $jours = [];
+    for ($i = 0; $i < 7; $i++) {
+        $jourDate = date('Y-m-d', strtotime($lundi) + $i * 86400);
+        $jours[] = [
+            'date' => $jourDate,
+            'label' => ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][$i],
+            'affectations' => [],
+        ];
+    }
+    foreach ($rows as $row) {
+        $index = (int) floor((strtotime((string) $row['date']) - strtotime($lundi)) / 86400);
+        if ($index < 0 || $index > 6) {
+            continue;
+        }
+        $jours[$index]['affectations'][] = [
+            'id' => (string) $row['id'],
+            'tourtype_id' => (string) $row['tournee_type_id'],
+            'tourtype_nom' => (string) $row['tournee_type_nom'],
+            'chauffeur_id' => (string) $row['chauffeur_id'],
+            'chauffeur_nom' => (string) $row['chauffeur_nom'],
+            'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
+            'statut' => (string) $row['statut'],
+        ];
+    }
+    Response::success(['lundi' => $lundi, 'days' => $jours]);
+});
+
+$router->register('planning.assign', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $date = is_string($payload['date'] ?? null) ? (string) $payload['date'] : '';
+    $tourTypeId = is_string($payload['tourtype_id'] ?? null) ? (string) $payload['tourtype_id'] : '';
+    $chauffeurId = is_string($payload['chauffeur_id'] ?? null) ? (string) $payload['chauffeur_id'] : '';
+    $depart = is_string($payload['depart_prevu'] ?? null) ? (string) $payload['depart_prevu'] : null;
+    if ($date === '' || $tourTypeId === '' || $chauffeurId === '') {
+        Response::error('INVALID_ASSIGN', 'Renseignez la date, la tournée type et le chauffeur.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $tourtypes = new TourneesTypesRepository($pdo, (string) $session['entreprise_id']);
+    $utilisateurs = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    $affectations = new AffectationsRepository($pdo, (string) $session['entreprise_id']);
+    if ($tourtypes->find($tourTypeId) === null) {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
+    }
+    $chauffeur = $utilisateurs->find($chauffeurId);
+    if ($chauffeur === null || (int) $chauffeur['actif'] !== 1) {
+        Response::error('CHAUFFEUR_NOT_FOUND', 'Compte inconnu ou désactivé.', 404);
+    }
+    $conflit = null;
+    $existant = $affectations->findByJourChauffeur($date, $chauffeurId);
+    if ($existant !== null && (string) $existant['tournee_type_id'] !== $tourTypeId) {
+        $typePrecedent = $tourtypes->find((string) $existant['tournee_type_id']);
+        $nom = $typePrecedent !== null ? (string) $typePrecedent['nom'] : 'une autre tournée';
+        $conflit = ['message' => $chauffeur['nom'] . ' a déjà ' . $nom . ' ce jour-là.'];
+    }
+    $id = $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart);
+    Response::success(['id' => $id, 'conflit' => $conflit]);
+});
+
+$router->register('planning.unassign', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    if ($id === '') {
+        Response::error('INVALID_ASSIGN', 'Affectation inconnue.', 400);
+    }
+    (new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']))->unassign($id);
+    Response::success(['removed' => true]);
+});
+
+$router->register('planning.copy_previous_week', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $date = is_string($payload['date'] ?? null) && trim((string) $payload['date']) !== '' ? (string) $payload['date'] : date('Y-m-d');
+    $lundiCible = $lundiDe($date);
+    $lundiSource = date('Y-m-d', strtotime($lundiCible) - 7 * 86400);
+    $affectations = new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $copied = $affectations->copySemaine($lundiSource, $lundiCible);
+    Response::success(['copied' => $copied]);
+});
+
+// ---------------------------------------------------------------- tournées ---
+
+$router->register('tours.today', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic, $marquerNonFaites): void {
+    $session = $sessionOuRefusee();
+    $marquerNonFaites($session);
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $affectations = new AffectationsRepository($pdo, $entrepriseId);
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
+    $tournees = new TourneesRepository($pdo, $entrepriseId);
+    $arrets = new ArretsRepository($pdo, $entrepriseId);
+    $aujourdhui = date('Y-m-d');
+    $result = [];
+    foreach ($affectations->deuxJours((string) $session['utilisateur']['id'], $aujourdhui) as $row) {
+        $avecLieux = $tourtypes->findAvecLieux((string) $row['tournee_type_id']);
+        // Tournée déjà démarrée ce jour-là pour cette affectation ?
+        $tournee = $pdo->prepare(
+            'SELECT id FROM tournees WHERE entreprise_id = ? AND affectation_id = ? ORDER BY cree_le DESC LIMIT 1'
+        );
+        $tournee->execute([$entrepriseId, $row['id']]);
+        $tourneeId = $tournee->fetchColumn();
+        $result[] = [
+            'affectation_id' => (string) $row['id'],
+            'date' => (string) $row['date'],
+            'tourtype_id' => (string) $row['tournee_type_id'],
+            'tourtype_nom' => (string) $row['tournee_type_nom'],
+            'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
+            'statut' => (string) $row['statut'],
+            'tournee_id' => $tourneeId !== false ? (string) $tourneeId : null,
+            'places' => array_map($lieuPublic, $avecLieux['lieux'] ?? []),
+        ];
+    }
+    Response::success(['today' => $aujourdhui, 'tours' => $result]);
+});
+
+$router->register('tours.sync', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $events = is_array($payload['events'] ?? null) ? array_values($payload['events']) : [];
+    if ($events === [] || count($events) > 200) {
+        Response::error('INVALID_SYNC', 'Lot d’événements invalide.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $service = new SyncService(
+        $pdo,
+        $entrepriseId,
+        new EvenementsRepository($pdo, $entrepriseId),
+        new TourneesRepository($pdo, $entrepriseId),
+        new ArretsRepository($pdo, $entrepriseId),
+        new PausesRepository($pdo, $entrepriseId),
+        new AffectationsRepository($pdo, $entrepriseId),
+        new LieuxRepository($pdo, $entrepriseId),
+        new DureesApprises($pdo, new LieuxRepository($pdo, $entrepriseId), $entrepriseId)
+    );
+    $results = [];
+    foreach ($events as $event) {
+        $id = is_array($event) ? (string) ($event['id'] ?? '') : '';
+        try {
+            $results[] = ['id' => $id, 'status' => $service->process(is_array($event) ? $event : [], (string) $session['utilisateur']['id'])];
+        } catch (Throwable) {
+            $results[] = ['id' => $id, 'status' => 'refuse'];
+        }
+    }
+    Response::success(['results' => $results]);
+});
+
+// -------------------------------------------------------------- historique ---
+
+$router->register('history.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $role = (string) $session['utilisateur']['role'];
+    $chauffeurId = is_string($payload['chauffeur_id'] ?? null) ? (string) $payload['chauffeur_id'] : null;
+    if ($role === 'chauffeur') {
+        $chauffeurId = (string) $session['utilisateur']['id']; // le chauffeur ne voit que les siennes
+    }
+    $depuis = is_string($payload['depuis'] ?? null) ? (string) $payload['depuis'] : null;
+    $jusquA = is_string($payload['jusqu_a'] ?? null) ? (string) $payload['jusqu_a'] : null;
+    $tournees = new TourneesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $rows = $chauffeurId !== null
+        ? $tournees->parChauffeur($chauffeurId, $depuis, $jusquA)
+        : $tournees->toutes($depuis, $jusquA);
+    $list = [];
+    foreach ($rows as $row) {
+        $list[] = [
+            'id' => (string) $row['id'],
+            'date' => (string) $row['date'],
+            'chauffeur_nom' => $row['chauffeur_nom'],
+            'tournee_type_nom' => $row['tournee_type_nom'],
+            'depart_reel' => $row['depart_reel'],
+            'fin_reelle' => $row['fin_reelle'],
+            'distance_m' => $row['distance_m'] !== null ? (int) $row['distance_m'] : null,
+            'conduite_s' => $row['conduite_s'] !== null ? (int) $row['conduite_s'] : null,
+            'sur_place_s' => $row['sur_place_s'] !== null ? (int) $row['sur_place_s'] : null,
+            'pauses_s' => (int) $row['pauses_s'],
+        ];
+    }
+    Response::success(['tours' => $list]);
+});
+
+// ------------------------------------------------------------------ comptes ---
+
+$router->register('users.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $users = new UtilisateursRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    Response::success(['users' => array_map(static fn (array $u): array => [
+        'id' => (string) $u['id'],
+        'nom' => (string) $u['nom'],
+        'email' => (string) $u['email'],
+        'role' => (string) $u['role'],
+        'actif' => (bool) $u['actif'],
+        'doit_changer_mdp' => (bool) $u['doit_changer_mdp'],
+        'derniere_connexion' => $u['derniere_connexion'],
+    ], $users->list())]);
+});
+
+$router->register('users.create', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $motDePasseTemporaire): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $nom = is_string($payload['nom'] ?? null) ? trim((string) $payload['nom']) : '';
+    $email = is_string($payload['email'] ?? null) ? trim((string) $payload['email']) : '';
+    $role = in_array($payload['role'] ?? null, ['admin', 'dispatcher', 'chauffeur'], true) ? (string) $payload['role'] : 'chauffeur';
+    if ($nom === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        Response::error('INVALID_USER', 'Renseignez un nom et un e-mail valides.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    if ($users->findByEmail($email) !== null) {
+        Response::error('EMAIL_TAKEN', 'Cet e-mail est déjà utilisé dans l’entreprise.', 409);
+    }
+    $temporaire = $motDePasseTemporaire();
+    $id = $users->create([
+        'nom' => $nom,
+        'email' => $email,
+        'password_hash' => password_hash($temporaire, PASSWORD_DEFAULT),
+        'role' => $role,
+        'actif' => 1,
+        'doit_changer_mdp' => 1,
+    ]);
+    Response::success(['id' => $id, 'temporary_password' => $temporaire]); // affiché une seule fois
+});
+
+$router->register('users.update', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    $fields = [];
+    if (is_string($payload['nom'] ?? null) && trim((string) $payload['nom']) !== '') {
+        $fields['nom'] = trim((string) $payload['nom']);
+    }
+    if (is_string($payload['email'] ?? null) && filter_var((string) $payload['email'], FILTER_VALIDATE_EMAIL)) {
+        $fields['email'] = trim((string) $payload['email']);
+    }
+    if (in_array($payload['role'] ?? null, ['admin', 'dispatcher', 'chauffeur'], true)) {
+        $fields['role'] = (string) $payload['role'];
+    }
+    if ($id === '' || $fields === []) {
+        Response::error('INVALID_USER', 'Rien à mettre à jour.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    $cible = $users->find($id);
+    if ($cible === null) {
+        Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    if (isset($fields['email']) && ($autre = $users->findByEmail($fields['email'])) !== null
+        && (string) $autre['id'] !== $id
+    ) {
+        Response::error('EMAIL_TAKEN', 'Cet e-mail est déjà utilisé dans l’entreprise.', 409);
+    }
+    // Impossible de retirer le rôle du dernier administrateur actif.
+    if (isset($fields['role']) && $fields['role'] !== 'admin'
+        && (string) $cible['role'] === 'admin' && (int) $cible['actif'] === 1
+        && $users->countAdminsActifs() <= 1
+    ) {
+        Response::error('LAST_ADMIN', 'Impossible de retirer le rôle du dernier administrateur actif.', 409);
+    }
+    $users->update($id, $fields);
+    Response::success(['updated' => true]);
+});
+
+$router->register('users.reset_password', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $motDePasseTemporaire): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    $pdo = $pdoDeSession($session);
+    $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    if ($users->find($id) === null) {
+        Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    $temporaire = $motDePasseTemporaire();
+    $users->update($id, [
+        'password_hash' => password_hash($temporaire, PASSWORD_DEFAULT),
+        'doit_changer_mdp' => 1,
+    ]);
+    // Toutes les sessions du compte sont supprimées.
+    (new SessionsRepository($pdo, (string) $session['entreprise_id']))->deleteAllForUser($id);
+    Response::success(['temporary_password' => $temporaire]); // affiché une seule fois
+});
+
+$router->register('users.deactivate', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    if ($id === (string) $session['utilisateur']['id']) {
+        Response::error('SELF_DEACTIVATE', 'Impossible de désactiver votre propre compte.', 409);
+    }
+    $pdo = $pdoDeSession($session);
+    $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    $cible = $users->find($id);
+    if ($cible === null) {
+        Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    if ((string) $cible['role'] === 'admin' && (int) $cible['actif'] === 1 && $users->countAdminsActifs() <= 1) {
+        Response::error('LAST_ADMIN', 'Impossible de désactiver le dernier administrateur actif.', 409);
+    }
+    $users->update($id, ['actif' => 0]);
+    (new SessionsRepository($pdo, (string) $session['entreprise_id']))->deleteAllForUser($id);
+    Response::success(['deactivated' => true]);
+});
+
+// ---------------------------------------------------------------- réglages ---
+
+$router->register('settings.company.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $reglages = [];
+    foreach (['depot_label', 'heure_depart_habituelle'] as $champ) {
+        if (array_key_exists($champ, $payload)) {
+            $reglages[$champ] = is_string($payload[$champ]) && $payload[$champ] !== '' ? $payload[$champ] : null;
+        }
+    }
+    foreach (['depot_lat', 'depot_lng'] as $champ) {
+        if (array_key_exists($champ, $payload)) {
+            $reglages[$champ] = is_numeric($payload[$champ]) ? (float) $payload[$champ] : null;
+        }
+    }
+    foreach (['duree_magasin_min', 'duree_boutique_min'] as $champ) {
+        if (isset($payload[$champ]) && is_numeric($payload[$champ])) {
+            $reglages[$champ] = max(0, min(720, (int) $payload[$champ]));
+        }
+    }
+    if (array_key_exists('retour_depot_defaut', $payload)) {
+        $reglages['retour_depot_defaut'] = !empty($payload['retour_depot_defaut']);
+    }
+    (new EntreprisesRepository(Database::get(Config::all()), (string) $session['entreprise_id']))
+        ->saveSettings($reglages);
+    Response::success(['saved' => true]);
+});

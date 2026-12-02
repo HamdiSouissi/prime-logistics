@@ -9,39 +9,77 @@ namespace PrimeLogistics\Repositories;
  */
 final class EvenementsRepository extends Repository
 {
+    /**
+     * Insère l'événement s'il est inconnu ; renvoie true si la ligne est
+     * nouvelle, false si l'UUID était déjà présent (doublon ignoré).
+     */
+    public function insert(string $id, ?string $tourneeId, string $type, ?array $contenu, ?string $heureTelephone): bool
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT IGNORE INTO evenements (id, entreprise_id, tournee_id, type, contenu, heure_telephone)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        $statement->execute([
+            $id,
+            $this->entreprise(),
+            $tourneeId,
+            $type,
+            $contenu === null ? null : json_encode($contenu, JSON_UNESCAPED_UNICODE),
+            $heureTelephone,
+        ]);
+
+        return $statement->rowCount() === 1;
+    }
+
     public function existe(string $id): bool
     {
-        return $this->fetchOne(
-            'SELECT id FROM evenements WHERE id = ? AND entreprise_id = ?',
-            [$id, $this->entreprise()]
-        ) !== null;
+        return $this->fetchOne('SELECT id FROM evenements WHERE id = ? AND entreprise_id = ?', [$id, $this->entreprise()]) !== null;
     }
 
-    public function insert(string $id, ?string $tourneeId, string $type, ?array $contenu, ?string $heureTelephone): void
-    {
-        if ($this->existe($id)) {
-            return;
-        }
-        $this->run(
-            'INSERT INTO evenements (id, entreprise_id, tournee_id, type, contenu, heure_telephone)
-             VALUES (?, ?, ?, ?, ?, ?)',
-            [
-                $id,
-                $this->entreprise(),
-                $tourneeId,
-                $type,
-                $contenu === null ? null : json_encode($contenu, JSON_UNESCAPED_UNICODE),
-                $heureTelephone,
-            ]
-        );
-    }
-
-    /** Remplit utilisateur_id sur les événements récents d'une tournée. */
+    /** Remplit utilisateur_id sur un événement. */
     public function setUtilisateur(string $id, string $utilisateurId): void
     {
         $this->run(
             'UPDATE evenements SET utilisateur_id = ? WHERE id = ? AND entreprise_id = ?',
             [$utilisateurId, $id, $this->entreprise()]
+        );
+    }
+
+    /**
+     * Événements déjà reçus pour une tournée, dans l'ordre des heures du
+     * téléphone (rejeu des événements arrivés avant leur arrêt ou leur pause).
+     * @param list<string> $types
+     * @return list<array{id: string, contenu: array<string, mixed>}>
+     */
+    public function pourTournee(string $tourneeId, array $types): array
+    {
+        if ($types === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($types), '?'));
+        $rows = $this->fetchAll(
+            'SELECT id, contenu FROM evenements
+             WHERE entreprise_id = ? AND tournee_id = ? AND type IN (' . $marques . ')
+             ORDER BY heure_telephone, recu_le',
+            [$this->entreprise(), $tourneeId, ...$types]
+        );
+        $events = [];
+        foreach ($rows as $row) {
+            $contenu = json_decode((string) $row['contenu'], true);
+            if (is_array($contenu)) {
+                $events[] = ['id' => (string) $row['id'], 'contenu' => $contenu];
+            }
+        }
+
+        return $events;
+    }
+
+    /** Rattache l'événement à sa tournée une fois celle-ci reconstruite. */
+    public function setTournee(string $id, string $tourneeId): void
+    {
+        $this->run(
+            'UPDATE evenements SET tournee_id = ? WHERE id = ? AND entreprise_id = ?',
+            [$tourneeId, $id, $this->entreprise()]
         );
     }
 }

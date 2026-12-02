@@ -24,7 +24,12 @@ spl_autoload_register(static function (string $class) use ($projectRoot): void {
 });
 
 $configFile = $projectRoot . '/config/config.php';
-if (!is_file($configFile)) {
+// Tests d'intégration : configuration de test fournie par variable
+// d'environnement (config/config.php n'est jamais écrasé). Absente en prod.
+$configOverride = getenv('PRIME_LOGISTICS_CONFIG');
+if (is_string($configOverride) && $configOverride !== '' && is_file($configOverride)) {
+    $configFile = $configOverride;
+} elseif (!is_file($configFile)) {
     $configFile = $projectRoot . '/config/config.example.php';
 }
 Config::load($configFile);

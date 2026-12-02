@@ -8,6 +8,7 @@ use PrimeLogistics\Http\Router;
 use PrimeLogistics\Security\LoginThrottle;
 use PrimeLogistics\Security\OriginGuard;
 use PrimeLogistics\Security\RateLimiter;
+use PrimeLogistics\Security\Roles;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Services\AuthService;
 use PrimeLogistics\Support\Database;
@@ -156,6 +157,9 @@ $buildAuth = static function (): ?AuthService {
         (string) ($_SERVER['HTTP_USER_AGENT'] ?? '')
     );
 };
+
+// V1.2 M3 : API métier (lieux, planning, tournées, comptes, réglages).
+require __DIR__ . '/business.php';
 
 // Connexion : nouveau jeton à chaque fois, cookie pl_session HttpOnly.
 $router->register('auth.login', static function (Request $request) use ($buildAuth): void {
@@ -964,6 +968,14 @@ if ($action !== 'ping') {
                 && $action !== 'auth.me' && $action !== 'auth.password' && $action !== 'auth.logout'
             ) {
                 Response::error('PASSWORD_CHANGE_REQUIRED', 'Choisissez votre mot de passe pour continuer.', 403);
+            }
+            // V1.2 M3 : droits côté serveur, table action → rôles.
+            if (!Roles::permis($action, (string) $session['utilisateur']['role'])) {
+                Response::error('FORBIDDEN', 'Action non autorisée pour votre rôle.', 403);
+            }
+            // V1.2 M2 : jeton CSRF exigé pour toute action qui écrit.
+            if (Roles::ecrit($action)) {
+                verifieCsrf($session, $request);
             }
         }
     }

@@ -42,7 +42,8 @@ final class ErrorHandler
 
             if (PHP_SAPI === 'cli') {
                 fwrite(STDERR, 'Erreur : ' . $error->getMessage() . PHP_EOL);
-                return;
+                exit(1); // un script (ou une suite de tests) qui plante doit échouer
+
             }
 
             if (!headers_sent()) {
