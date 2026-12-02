@@ -91,8 +91,12 @@ final class AuthService
         if ($session === null) {
             return null;
         }
-        // Glissement : chaque requête repousse l'expiration à 30 jours.
-        $sessions->touch(self::hash($token));
+        // Glissement : au maximum une fois par heure, la base repousse
+        // l'expiration à 30 jours et le navigateur reçoit un cookie re-datiné.
+        $refreshCookie = (time() - strtotime((string) $session['derniere_activite'])) > 3600;
+        if ($refreshCookie) {
+            $sessions->touch(self::hash($token));
+        }
 
         $user = $this->pdo->prepare('SELECT * FROM utilisateurs WHERE id = ? AND actif = 1');
         $user->execute([$session['utilisateur_id']]);
@@ -107,6 +111,7 @@ final class AuthService
             'entreprise' => $this->entreprise((string) $utilisateur['entreprise_id']),
             'csrf' => self::csrf($token),
             'entreprise_id' => (string) $utilisateur['entreprise_id'],
+            'refreshCookie' => $refreshCookie,
         ];
     }
 
@@ -120,9 +125,10 @@ final class AuthService
 
     /**
      * Changement de mot de passe (première connexion ou après réinitialisation).
-     * Vérifie le mot de passe actuel ; minimum 10 caractères ; lève DomainException.
+     * Vérifie le mot de passe actuel ; minimum 10 caractères ; supprime toutes
+     * les autres sessions de l'utilisateur et garde la session courante.
      */
-    public function changerMotDePasse(string $utilisateurId, string $actuel, string $nouveau): void
+    public function changerMotDePasse(string $utilisateurId, string $actuel, string $nouveau, ?string $exceptTokenHash = null): void
     {
         if (mb_strlen($nouveau) < 10) {
             throw new \InvalidArgumentException('Au moins 10 caractères.');
@@ -136,6 +142,7 @@ final class AuthService
         $this->pdo->prepare(
             'UPDATE utilisateurs SET password_hash = ?, doit_changer_mdp = 0 WHERE id = ?'
         )->execute([password_hash($nouveau, PASSWORD_DEFAULT), $utilisateurId]);
+        (new SessionsRepository($this->pdo, ''))->deleteAllForUser($utilisateurId, $exceptTokenHash);
     }
 
     /** Hash du jeton de session : seul celui-ci est stocké. */
@@ -150,14 +157,16 @@ final class AuthService
         return hash('sha256', 'pl-csrf|' . $token);
     }
 
-    /** Options du cookie : HttpOnly, Secure hors localhost, SameSite=Lax, Path=/. */
+    /** Options du cookie : HttpOnly, Secure hors localhost, SameSite=Lax, Path=/.
+     * Expiration navigateur de 30 jours : la PWA iPhone garde la session à la
+     * fermeture ; la base reste l'autorité (glissement horaire + expiration). */
     public static function optionsCookie(): array
     {
         $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             && !in_array($_SERVER['HTTP_HOST'] ?? '', ['127.0.0.1', 'localhost'], true);
 
         return [
-            'expires' => 0, // cookie de session navigateur ; l'expiration est gérée en base
+            'expires' => time() + self::DUREE_JOURS * 86400,
             'path' => '/',
             'domain' => '',
             'secure' => $secure,

@@ -1,5 +1,19 @@
 # Journal de bord
 
+## V1.2 M2b — Durcissement des sessions (2026-12-02)
+
+**Objectif :** corrections demandées par le testeur (Claude) avant M3.
+
+**Réalisé :**
+- Cookie persistant : échéance navigateur = 30 jours (plus un cookie de session navigateur) — la PWA iPhone ne perd plus la session à la fermeture ; le cookie est re-datiné à chaque session valide résolue, au maximum une fois par heure (le déclencheur est l'ancienneté de `derniere_activite`, la base reste l'autorité avec l'expiration).
+- Mot de passe temporaire bloquant : avec `doit_changer_mdp = 1`, la garde refuse toute action sauf `auth.me`, `auth.password` et `auth.logout` avec 403 `PASSWORD_CHANGE_REQUIRED` « Choisissez votre mot de passe pour continuer. »
+- Changement de mot de passe : toutes les autres sessions de l'utilisateur sont supprimées, la session courante survit ; `SessionsRepository::deleteAllForUser(utilisateurId, ?exceptHash)` servira aussi à `users.reset_password` et `users.deactivate` (là, sans exception).
+- Hygiène des commits : plus de captures `docs/preuves/` dans un commit de lot, sauf si le lot modifie un écran ; les captures V1.2 se font en M9.
+
+**Tests exécutés dans la session de développement :** `AuthTest.php` **25 ✓** (dont : cookie ≈ 30,0 jours, optimize avec mot de passe temporaire 403 PASSWORD_CHANGE_REQUIRED, auth.me 200, CSRF manquant 403, changement avec CSRF 200, session courante valide, autre session 401) ; `MigrateTest` 16 ✓, `PwaTest` 110 ✓, `TrafficTest` 29 ✓, `ApiIntegrationTest` 22 ✓.
+
+## V1.2 M2 — Connexion, sessions, sécurité (2026-12-02)
+
 ## V1.2 M2 — Connexion, sessions, sécurité (2026-12-02)
 
 **Objectif :** comptes obligatoires dès que la base est configurée, sessions glissantes, CSRF, limitation des tentatives, droits côté serveur.

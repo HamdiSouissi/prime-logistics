@@ -31,11 +31,11 @@ final class SessionsRepository
         ]);
     }
 
-    /** Session valide, avec l'utilisateur et son entreprise. */
+    /** Session valide, avec l'utilisateur, son entreprise et la dernière activité. */
     public function findValide(string $tokenHash): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT s.id, s.utilisateur_id, u.nom, u.email, u.role, u.actif,
+            'SELECT s.id, s.utilisateur_id, s.derniere_activite, u.nom, u.email, u.role, u.actif,
                     u.doit_changer_mdp, u.entreprise_id
              FROM sessions s
              JOIN utilisateurs u ON u.id = s.utilisateur_id
@@ -62,6 +62,23 @@ final class SessionsRepository
     public function delete(string $tokenHash): void
     {
         $this->pdo->prepare('DELETE FROM sessions WHERE token_hash = ?')->execute([$tokenHash]);
+    }
+
+    /**
+     * Supprime toutes les sessions d'un utilisateur, sauf éventuellement celle
+     * dont le hash est passé (changement de mot de passe : la session courante
+     * survit ; réinitialisation / désactivation : tout est supprimé).
+     */
+    public function deleteAllForUser(string $utilisateurId, ?string $exceptHash = null): void
+    {
+        if ($exceptHash !== null) {
+            $this->pdo->prepare(
+                'DELETE FROM sessions WHERE utilisateur_id = ? AND token_hash <> ?'
+            )->execute([$utilisateurId, $exceptHash]);
+
+            return;
+        }
+        $this->pdo->prepare('DELETE FROM sessions WHERE utilisateur_id = ?')->execute([$utilisateurId]);
     }
 
     public function deleteExpired(): void

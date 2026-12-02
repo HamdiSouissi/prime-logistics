@@ -219,7 +219,12 @@ $router->register('auth.password', static function (Request $request) use ($buil
     $actuel = is_string($payload['current'] ?? null) ? (string) $payload['current'] : '';
     $nouveau = is_string($payload['password'] ?? null) ? (string) $payload['password'] : '';
     try {
-        $auth->changerMotDePasse((string) $session['utilisateur']['id'], $actuel, $nouveau);
+        $auth->changerMotDePasse(
+            (string) $session['utilisateur']['id'],
+            $actuel,
+            $nouveau,
+            AuthService::hash((string) $session['token'])
+        );
     } catch (InvalidArgumentException $error) {
         Response::error('INVALID_PASSWORD', $error->getMessage(), 400);
     } catch (DomainException $error) {
@@ -947,7 +952,19 @@ if ($action !== 'ping') {
     if ((string) Config::get('db.name', '') !== '' && $action !== 'auth.login' && $action !== 'auth.logout') {
         $auth = $buildAuth();
         if ($auth !== null) {
-            authentifie($auth, $request);
+            $session = authentifie($auth, $request);
+            // V1.2 M2b : les 30 jours glissants côté navigateur aussi — cookie
+            // re-datiné au maximum une fois par heure (la base est l'autorité).
+            if (!empty($session['refreshCookie'])) {
+                AuthService::poserCookie((string) $session['token']);
+            }
+            // V1.2 M2b : mot de passe temporaire bloquant — toute action sauf
+            // auth.me, auth.password et auth.logout est refusée jusqu'au choix.
+            if (!empty($session['utilisateur']['doitChangerMdp'])
+                && $action !== 'auth.me' && $action !== 'auth.password' && $action !== 'auth.logout'
+            ) {
+                Response::error('PASSWORD_CHANGE_REQUIRED', 'Choisissez votre mot de passe pour continuer.', 403);
+            }
         }
     }
 

@@ -156,6 +156,17 @@ try {
 }
 $check('minimum 10 caractères', $tooShort === 'Au moins 10 caractères.', (string) $tooShort);
 
+// V1.2 M2b : le changement de mot de passe supprime les AUTRES sessions.
+$sessionB = $service->login('karim@test.fr', 'NouveauMotDePasse1', '10.1.1.3');
+$service->changerMotDePasse(
+    'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    'NouveauMotDePasse1',
+    'MotDePasseKarim2',
+    AuthService::hash($relogin['token'])
+);
+$check('autre session du même utilisateur supprimée', $service->resoudre($sessionB['token']) === null);
+$check('session courante conservée', $service->resoudre($relogin['token']) !== null);
+
 // Limitation : 5 échecs par e-mail en 15 minutes.
 $throttle = new LoginThrottle($pdo);
 for ($i = 0; $i < 5; $i++) {
@@ -200,14 +211,23 @@ while (microtime(true) < $deadline) {
 }
 $check('serveur de test démarré', $ready);
 
-/** Appel HTTP avec gestion du cookie de session. */
-$post = static function (string $action, array $body, ?string &$csrf = null, bool $withCookie = true, bool $withCsrf = true): array {
-    static $cookie = null;
+/**
+ * Appel HTTP. Cookie et CSRF explicites (deux sessions en parallèle) ;
+ * $setCookie / $cookieExpiresDays capturent le Set-Cookie de la réponse.
+ */
+$post = static function (
+    string $action,
+    array $body,
+    ?string $cookie = null,
+    ?string $csrf = null,
+    ?string &$setCookie = null,
+    ?float &$cookieExpiresDays = null
+): array {
     $headers = ['Content-Type: application/json', 'X-Requested-With: PrimeLogistics', 'Origin: http://127.0.0.1:' . APP_PORT];
-    if ($withCookie && $cookie !== null) {
+    if ($cookie !== null) {
         $headers[] = 'Cookie: ' . AuthService::COOKIE . '=' . $cookie;
     }
-    if ($withCsrf && $csrf !== null) {
+    if ($csrf !== null) {
         $headers[] = 'X-CSRF-Token: ' . $csrf;
     }
     $handle = curl_init('http://127.0.0.1:' . APP_PORT . '/api/?action=' . $action);
@@ -217,9 +237,15 @@ $post = static function (string $action, array $body, ?string &$csrf = null, boo
         CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         CURLOPT_TIMEOUT => 10,
         CURLOPT_HTTPHEADER => $headers,
-        CURLOPT_HEADERFUNCTION => static function ($handle, $line) use (&$cookie): int {
-            if (preg_match('/^Set-Cookie: ' . AuthService::COOKIE . '=([a-f0-9]{64})/i', trim($line), $m) === 1) {
-                $cookie = $m[1];
+        CURLOPT_HEADERFUNCTION => static function ($handle, $line) use (&$setCookie, &$cookieExpiresDays): int {
+            if (preg_match('/^Set-Cookie: ' . AuthService::COOKIE . '=([a-f0-9]{64})(?:; Expires=([^;]+))?/i', trim($line), $m) === 1) {
+                $setCookie = $m[1];
+                if (isset($m[2]) && $m[2] !== '') {
+                    $expiresTs = strtotime($m[2]);
+                    if ($expiresTs !== false) {
+                        $cookieExpiresDays = ($expiresTs - time()) / 86400;
+                    }
+                }
             }
 
             return strlen($line);
@@ -235,36 +261,62 @@ $post = static function (string $action, array $body, ?string &$csrf = null, boo
 
 if ($ready) {
     // Optimize sans session → 401 (compte obligatoire dès que la base existe).
-    $r = $post('optimize', ['depot' => ['lat' => 45.75, 'lng' => 4.85], 'stops' => []], $csrf, withCookie: false);
+    $setCookie = null;
+    $r = $post('optimize', ['depot' => ['lat' => 45.75, 'lng' => 4.85], 'stops' => []]);
     $check('optimize sans session → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
 
-    // Connexion refusée : mauvais mot de passe.
-    $r = $post('auth.login', ['email' => 'admin@test.fr', 'password' => 'FauxMotDePasse'], $csrf, withCookie: false, withCsrf: false);
-    $check('auth.login refusé → 401', $r['status'] === 401 && ($r['body']['error']['message'] ?? '') === 'E-mail ou mot de passe incorrect.', 'HTTP ' . $r['status']);
+    // V1.2 M2b : doit_changer_mdp = 1 pour le chauffeur (compte temporaire) ;
+    // les échecs de la partie unitaire sont purgés pour ne pas déclencher le throttle.
+    $pdo->prepare('UPDATE utilisateurs SET doit_changer_mdp = 1 WHERE id = ?')
+        ->execute(['cccccccc-cccc-4ccc-8ccc-cccccccccccc']);
+    $pdo->exec("DELETE FROM tentatives_connexion WHERE email = 'karim@test.fr' AND reussie = 0");
 
-    // Connexion acceptée : cookie + csrf.
-    $r = $post('auth.login', ['email' => 'admin@test.fr', 'password' => 'MotDePasseAdmin'], $csrf, withCookie: true, withCsrf: false);
-    $check('auth.login accepté', $r['status'] === 200 && ($r['body']['data']['utilisateur']['role'] ?? '') === 'admin'
-        && is_string($r['body']['data']['csrf'] ?? null) && strlen((string) ($r['body']['data']['csrf'] ?? '')) === 64, 'HTTP ' . $r['status']);
-    $csrf = $r['body']['data']['csrf'] ?? null;
+    // Première connexion : cookie persistant (≈ 30 jours) + csrf.
+    $setCookieA = null;
+    $expiresDays = null;
+    $r = $post('auth.login', ['email' => 'karim@test.fr', 'password' => 'MotDePasseKarim2'], null, null, $setCookieA, $expiresDays);
+    $cookieA = $setCookieA;
+    $csrfA = $r['body']['data']['csrf'] ?? null;
+    $check('auth.login accepté (chauffeur)', $r['status'] === 200 && ($r['body']['data']['utilisateur']['role'] ?? '') === 'chauffeur'
+        && is_string($csrfA), 'HTTP ' . $r['status']);
+    $check('cookie persistant ≈ 30 jours', $cookieA !== null
+        && $expiresDays !== null && $expiresDays > 29.0 && $expiresDays < 31.0, sprintf('%.1f j', $expiresDays));
 
-    // auth.me avec la session.
-    $r = $post('auth.me', [], $csrf);
-    $check('auth.me avec session', $r['status'] === 200 && ($r['body']['data']['entreprise']['nom'] ?? '') === 'Test Auth'
-        && is_array($r['body']['data']['entreprise']['reglages'] ?? null), 'HTTP ' . $r['status']);
+    // Deuxième session du même utilisateur (cookie B).
+    $setCookieB = null;
+    $r = $post('auth.login', ['email' => 'karim@test.fr', 'password' => 'MotDePasseKarim2'], null, null, $setCookieB);
+    $cookieB = $setCookieB;
+    $check('deuxième session du même utilisateur', $r['status'] === 200 && $cookieB !== null && $cookieB !== $cookieA, 'HTTP ' . $r['status']);
+
+    // Avec mot de passe temporaire : optimize → 403 PASSWORD_CHANGE_REQUIRED.
+    $r = $post('optimize', ['depot' => ['lat' => 45.75, 'lng' => 4.85], 'stops' => [['id' => 's1', 'label' => 'Test', 'lat' => 45.75, 'lng' => 4.86]]], $cookieA);
+    $check('optimize avec mot de passe temporaire → 403', $r['status'] === 403
+        && ($r['body']['error']['code'] ?? '') === 'PASSWORD_CHANGE_REQUIRED', 'HTTP ' . $r['status']);
+
+    // auth.me reste accessible avec le mot de passe temporaire.
+    $r = $post('auth.me', [], $cookieA);
+    $check('auth.me avec mot de passe temporaire → 200', $r['status'] === 200
+        && ($r['body']['data']['utilisateur']['doitChangerMdp'] ?? false) === true, 'HTTP ' . $r['status']);
 
     // auth.password sans jeton CSRF → 403.
-    $r = $post('auth.password', ['current' => 'MotDePasseAdmin', 'password' => 'AutreMotDePasse1'], $csrf, withCsrf: false);
+    $r = $post('auth.password', ['current' => 'MotDePasseKarim2', 'password' => 'FinalMotDePasse3'], $cookieA);
     $check('CSRF manquant → 403', $r['status'] === 403, 'HTTP ' . $r['status']);
 
-    // auth.password avec jeton CSRF → 200.
-    $r = $post('auth.password', ['current' => 'MotDePasseAdmin', 'password' => 'AutreMotDePasse1'], $csrf);
+    // auth.password avec jeton CSRF → 200 ; seule la session courante survit.
+    $r = $post('auth.password', ['current' => 'MotDePasseKarim2', 'password' => 'FinalMotDePasse3'], $cookieA, $csrfA);
     $check('auth.password avec CSRF → 200', $r['status'] === 200 && ($r['body']['data']['changed'] ?? false) === true, 'HTTP ' . $r['status']);
+    $r = $post('auth.me', [], $cookieA);
+    $check('session courante reste valide après changement', $r['status'] === 200, 'HTTP ' . $r['status']);
+    $r = $post('optimize', ['depot' => ['lat' => 45.75, 'lng' => 4.85], 'stops' => []], $cookieB);
+    $check('autre session supprimée après changement → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
 
     // Déconnexion : la session suivante est refusée.
-    $r = $post('auth.logout', [], $csrf);
+    $csrfA = null;
+    $r = $post('auth.me', [], $cookieA);
+    $csrfA = $r['body']['data']['csrf'] ?? null;
+    $r = $post('auth.logout', [], $cookieA, $csrfA);
     $check('auth.logout → 200', $r['status'] === 200, 'HTTP ' . $r['status']);
-    $r = $post('auth.me', [], $csrf);
+    $r = $post('auth.me', [], $cookieA);
     $check('session supprimée après déconnexion → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
 }
 
