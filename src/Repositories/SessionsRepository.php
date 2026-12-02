@@ -1,0 +1,71 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Repositories;
+
+/**
+ * Sessions : seul le hash SHA-256 du jeton est en base ; 30 jours glissants.
+ * La table sessions n'a pas de colonne entreprise_id (le jeton est unique) :
+ * requêtes directes, l'isolation passe par l'utilisateur et son entreprise.
+ */
+final class SessionsRepository
+{
+    public function __construct(
+        private readonly \PDO $pdo,
+        private readonly string $entrepriseId
+    ) {
+    }
+
+    public function create(string $tokenHash, string $utilisateurId, int $dureeJours, string $userAgent): void
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO sessions (id, token_hash, utilisateur_id, user_agent, expire_le)
+             VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))'
+        );
+        $statement->execute([
+            Repository::uuid(),
+            $tokenHash,
+            $utilisateurId,
+            mb_substr($userAgent, 0, 180),
+            $dureeJours,
+        ]);
+    }
+
+    /** Session valide, avec l'utilisateur et son entreprise. */
+    public function findValide(string $tokenHash): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT s.id, s.utilisateur_id, u.nom, u.email, u.role, u.actif,
+                    u.doit_changer_mdp, u.entreprise_id
+             FROM sessions s
+             JOIN utilisateurs u ON u.id = s.utilisateur_id
+             WHERE s.token_hash = ? AND s.expire_le > NOW() AND u.actif = 1
+             LIMIT 1'
+        );
+        $statement->execute([$tokenHash]);
+        $row = $statement->fetch(\PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
+    /** Glissement : 30 jours à partir de l'activité la plus récente. */
+    public function touch(string $tokenHash): void
+    {
+        $this->pdo->prepare(
+            'UPDATE sessions
+             SET derniere_activite = NOW(),
+                 expire_le = DATE_ADD(NOW(), INTERVAL 30 DAY)
+             WHERE token_hash = ?'
+        )->execute([$tokenHash]);
+    }
+
+    public function delete(string $tokenHash): void
+    {
+        $this->pdo->prepare('DELETE FROM sessions WHERE token_hash = ?')->execute([$tokenHash]);
+    }
+
+    public function deleteExpired(): void
+    {
+        $this->pdo->prepare('DELETE FROM sessions WHERE expire_le <= NOW()')->execute();
+    }
+}

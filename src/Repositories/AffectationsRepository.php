@@ -1,0 +1,146 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Repositories;
+
+/**
+ * Affectations du planning : date, tournée type, chauffeur, statut.
+ * Le champ `date` porte le jour (minuit, heure de l'entreprise).
+ */
+final class AffectationsRepository extends Repository
+{
+    public function find(string $id): ?array
+    {
+        return $this->fetchOne(
+            'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom
+             FROM affectations a
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id
+             JOIN utilisateurs u ON u.id = a.chauffeur_id
+             WHERE a.entreprise_id = ? AND a.id = ?',
+            [$this->entreprise(), $id]
+        );
+    }
+
+    /** Semaine du lundi au dimanche contenant la date donnée. */
+    public function semaine(string $lundi): array
+    {
+        return $this->fetchAll(
+            'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom
+             FROM affectations a
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id
+             JOIN utilisateurs u ON u.id = a.chauffeur_id
+             WHERE a.entreprise_id = ? AND a.date >= ? AND a.date < DATE_ADD(?, INTERVAL 7 DAY)
+             ORDER BY a.date, a.depart_prevu',
+            [$this->entreprise(), $lundi, $lundi]
+        );
+    }
+
+    /** Affectations d'un chauffeur pour aujourd'hui et demain (M3 tours.today). */
+    public function deuxJours(string $chauffeurId, string $aujourdhui): array
+    {
+        return $this->fetchAll(
+            'SELECT a.*, tt.nom AS tournee_type_nom
+             FROM affectations a
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id
+             WHERE a.entreprise_id = ? AND a.chauffeur_id = ?
+               AND a.date >= ? AND a.date < DATE_ADD(?, INTERVAL 2 DAY)
+             ORDER BY a.date',
+            [$this->entreprise(), $chauffeurId, $aujourdhui, $aujourdhui]
+        );
+    }
+
+    public function findByJourChauffeur(string $date, string $chauffeurId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT * FROM affectations WHERE entreprise_id = ? AND date = ? AND chauffeur_id = ?',
+            [$this->entreprise(), $date, $chauffeurId]
+        );
+    }
+
+    public function findByJourType(string $date, string $tourneeTypeId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT * FROM affectations WHERE entreprise_id = ? AND date = ? AND tournee_type_id = ?',
+            [$this->entreprise(), $date, $tourneeTypeId]
+        );
+    }
+
+    /** Créer ou modifier une affectation ; statut conservé si la ligne existe. */
+    public function upsert(string $date, string $tourneeTypeId, string $chauffeurId, ?string $departPrevu): string
+    {
+        $existing = $this->findByJourChauffeur($date, $chauffeurId);
+        if ($existing !== null) {
+            $this->run(
+                'UPDATE affectations SET tournee_type_id = ?, depart_prevu = ? WHERE id = ?',
+                [$tourneeTypeId, $departPrevu, $existing['id']]
+            );
+
+            return $existing['id'];
+        }
+        $id = self::uuid();
+        $this->run(
+            'INSERT INTO affectations (id, entreprise_id, date, tournee_type_id, chauffeur_id, depart_prevu)
+             VALUES (?, ?, ?, ?, ?, ?)',
+            [$id, $this->entreprise(), $date, $tourneeTypeId, $chauffeurId, $departPrevu]
+        );
+
+        return $id;
+    }
+
+    public function unassign(string $id): void
+    {
+        $this->run('DELETE FROM affectations WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $id]);
+    }
+
+    /** Copie de la semaine précédente : ajoute seulement les affectations absentes. */
+    public function copySemaine(string $lundiSource, string $lundiCible): int
+    {
+        $rows = $this->fetchAll(
+            'SELECT * FROM affectations
+             WHERE entreprise_id = ? AND date >= ? AND date < DATE_ADD(?, INTERVAL 7 DAY)',
+            [$this->entreprise(), $lundiSource, $lundiSource]
+        );
+        $statement = $this->pdo->prepare(
+            'INSERT INTO affectations (id, entreprise_id, date, tournee_type_id, chauffeur_id, depart_prevu)
+             VALUES (?, ?, DATE_ADD(?, INTERVAL ? DAY), ?, ?, ?)'
+        );
+        $copied = 0;
+        foreach ($rows as $row) {
+            $offset = (int) ((strtotime($row['date']) - strtotime($lundiSource)) / 86400);
+            $cible = date('Y-m-d', strtotime($lundiCible) + $offset * 86400);
+            if ($this->findByJourChauffeur($cible, $row['chauffeur_id']) !== null) {
+                continue;
+            }
+            $statement->execute([
+                self::uuid(),
+                $this->entreprise(),
+                $lundiCible,
+                $offset,
+                $row['tournee_type_id'],
+                $row['chauffeur_id'],
+                $row['depart_prevu'],
+            ]);
+            $copied++;
+        }
+
+        return $copied;
+    }
+
+    /** Une affectation passée et jamais démarrée passe à « non_faite » (M3). */
+    public function marquerNonFaites(string $limite): void
+    {
+        $this->run(
+            "UPDATE affectations SET statut = 'non_faite'
+             WHERE entreprise_id = ? AND statut = 'prevue' AND date < ?",
+            [$this->entreprise(), $limite]
+        );
+    }
+
+    public function setStatut(string $id, string $statut): void
+    {
+        $this->run(
+            'UPDATE affectations SET statut = ? WHERE entreprise_id = ? AND id = ?',
+            [$statut, $this->entreprise(), $id]
+        );
+    }
+}

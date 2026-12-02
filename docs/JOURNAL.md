@@ -1,5 +1,24 @@
 # Journal de bord
 
+## V1.2 M1 — Base MySQL et accès aux données (2026-12-02)
+
+**Objectif :** base MySQL de l'entreprise, migrations versionnées, accès PDO préparé uniquement, dépôts cloisonnés par entreprise, scripts d'exploitation.
+
+**Réalisé :**
+- `database/migrations/001_init.sql` : `entreprises` (avec réglages : dépôt, retour au dépôt par défaut, durées magasin/boutique, heure de départ habituelle), `utilisateurs` (e-mail unique par entreprise, rôle, actif, `doit_changer_mdp`), `sessions` (hash du jeton uniquement), `tentatives_connexion`, `lieux`, `tournees_types` / `tournees_types_lieux`, `affectations` (statut `prevue|en_cours|terminee|non_faite`), `tournees`, `arrets`, `pauses`, `evenements` (UUID du téléphone = clé primaire, contenu JSON). `schema_migrations` est créée par le script de migration. InnoDB, `utf8mb4_unicode_ci`, `CHAR(36)`, clés étrangères et index sur `entreprise_id` + dates.
+- `scripts/migrate.php` : applique les migrations manquantes dans l'ordre, rejouable (`--name=` pour la base de test) ; refuse l'exécution web.
+- `src/Support/Database.php` : PDO unique (`ERRMODE_EXCEPTION`, `EMULATE_PREPARES=false`, `utf8mb4`) ; `Database::available()` dit si le bloc `db` existe — absent, l'application garde le fonctionnement V1.1 sans compte.
+- `src/Repositories/` : un dépôt par agrégat (Entreprises, Utilisateurs, Sessions, Lieux, TourneesTypes, Affectations, Tournees, Arrets, Pauses, Evenements), chacun construit avec l'`entreprise_id` de la session et l'impose dans chaque requête ; UUID v4 côté serveur.
+- `config.example.php` : bloc `db` (`host`, `port`, `name`, `user`, `password`). `config/config.php` : seul ajout = bloc `db` local Laragon (`127.0.0.1`, `3306`, `prime_logistics`, `root`, mot de passe vide).
+- `scripts/create-admin.php` : crée l'entreprise si absente puis l'administrateur (nom, e-mail, mot de passe masqué, minimum 10 caractères) ; refuse l'exécution web.
+
+**Tests exécutés dans la session de développement :** `MigrateTest.php` **12 ✓** (base vide → toutes les migrations, tables et `entreprise_id` partout, `utf8mb4`, rejeu sans erreur) ; fumée des dépôts (création compte/lieu/tournée type/affectation/tournée/arrêt/pause, rapprochement 50 m, idempotence des événements) **✓** ; `PwaTest` **110 ✓** et `TrafficTest` **29 ✓** (aucune régression, le mode sans compte reste intact).
+
+**Décisions « À valider par Hamdi » :**
+- Les dépôts n'injectent pas l'`entreprise_id` automatiquement : chaque requête l'écrit explicitement en premier paramètre (`WHERE entreprise_id = ?`), pour que l'ordre des paramètres reste lisible et vérifiable.
+- Le champ `date` des tables `affectations` et `tournees` porte le jour complet (`DATETIME` à minuit) ; le rapprochement 50 m de M6 compare lat/lng ± 0,0005° et le nom ou l'adresse.
+- `scripts/create-admin.php` ne masque pas l'écho du mot de passe sous Windows (aucun mécanisme natif fiable) : la saisie n'est ni affichée par le script ni journalisée.
+
 ## Phase 1 — Fondations (2026-11-27)
 
 **Objectif :** poser les bases exécutables sans framework : configuration, autoload, API JSON, sécurité, documentation.
