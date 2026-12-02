@@ -396,7 +396,8 @@ export function openNavigationSettings() {
       options.forEach(([value, label, detail]) => {
         const button = el('button', {
           type: 'button',
-          className: 'row-button',
+          // V1.1 : ligne pleine largeur (row-button est un bouton rond d'icône).
+          className: 'result-choice',
           attrs: { 'aria-pressed': String(current === value) },
           on: {
             click: () => {
@@ -406,7 +407,9 @@ export function openNavigationSettings() {
             },
           },
         }, [
-          el('span', { className: 'truncate', text: label }),
+          el('span', { className: 'result-choice__label' }, [
+            el('span', { className: 'truncate', text: label }),
+          ]),
           el('span', { className: 'parsed-row__status', text: detail }),
         ]);
         list.append(button);

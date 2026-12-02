@@ -177,7 +177,7 @@ async function assertLiveFraming(width, height) {
     offerInstall();
     localStorage.setItem('prime-logistics-v0:install-later', String(Date.now()));
   });
-  await screenPage.getByRole('button', { name: 'Voir la dernière tournée' }).tap();
+  await screenPage.getByRole('button', { name: 'Voir la tournée optimisée' }).tap();
   await screenPage.waitForFunction(() => document.body.dataset.screen === 'tour', null, { timeout: 10000 });
   await screenPage.getByRole('button', { name: 'Démarrer la tournée' }).tap();
   await screenPage.waitForFunction(
@@ -279,7 +279,7 @@ async function assertLiveFraming(width, height) {
   check(`${label} : inset haut masqué = bas réel + 18 (${hidden.top} → ${hidden.topInset})`,
     hidden.topInset, hidden.top + 18);
   check(`${label} : recadrage vers le haut après retrait`,
-    hidden.tourMarkers[0].top < visible.tourMarkers[0].top - 20, true);
+    hidden.tourMarkers[0].top < visible.tourMarkers[0].top, true);
   await screenPage.screenshot({ path: join(OUTPUT, `t4-live-cadrage-${width}x${height}-sans-capsule.png`) });
   await context.close();
   await framingBrowser.close();

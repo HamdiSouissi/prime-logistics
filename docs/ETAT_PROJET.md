@@ -1,10 +1,18 @@
-# État du projet — Prime Logistics (mis à jour : 2026-11-30)
+# État du projet — Prime Logistics (mis à jour : 2026-12-02)
 
 ## En bref
 
 PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, sans base de données ni framework. Une seule page, API JSON sans état dans `public/api/`.
 
 ## Avancement
+
+### V1.1 (2026-11-30 → 2026-12-02) — LIVRÉE en local, branche `v1.1`, aucun push
+
+Neuf lots développés puis relus, un commit par lot : L1 `80d6b40` (modèle de données + Réglages), L2 `274fed1` (moteur : créneaux, durées par type, fin ouverte), L3 `29d24d0` (Accueil + tournées types), L4 `13f6952` (popup « Ajouter un point »), L5 `fc513ec` (écran Tournée prête avec créneaux), L6 `bae2fe7` (import/export Excel et CSV), L7 `403fa5d` (pause : écran, motif, Dynamic Island, pauses exclues des calculs), L8 `e898f56` (fin de tournée : récap avec Pauses, trajet domicile, export), L9 (finition : ce lot).
+
+Finition L9 : version `1.1` dans Réglages › À propos ; cache `prime-v36` / `v36` aligné dans `public/index.php` et `public/sw.js` (`screens/failure.js`, `backup.js`, `state-demo.js` ajoutés au précache) ; correctif réel `loadTourType` qui transportait le créneau (`window`) ; feuille Navigation en lignes pleine largeur (`result-choice`, l'ancien `row-button` écrasait le texte en pastilles 44 px) ; nouveau test de parcours complet `tests/v11-journey.test.mjs` (48 contrôles verts) et test d'import CSV/XLSX `tests/v11-import.test.mjs` (fixtures dans `tests/fixtures/`) ; `tests/layout-responsive.test.mjs` réécrit pour le design Clarté V1.1 (170 assertions, 0 échec) ; `tests/v11-model.test.mjs` 40 contrôles verts ; suites PHP toutes vertes (PwaTest 110, TimeWindow 41, ImportExport 19) ; 22 captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.1/` ; docs mises à jour (`SPEC-V1.1.md` copie du brief, `TESTS.md`, `JOURNAL.md`, `CHANGELOG.md`). Échecs restants : six suites V1.0 périmées (design et flux remplacés en V1.1), comportement vérifié **identique** sur le worktree base `1ba90ab` — détail dans `docs/TESTS.md`. Restent hors vérification locale : iPhone réel (recouvrements, safe-area), TomTom avec vraie clé, mise en ligne IONOS (décision client).
+
+Étape précédente : reprise tour 2 — suivi
 
 ### Reprise tour 2 — suivi
 - [x] T1 — Libellé « Échec » rouge lisible, test de contraste fidèle au DOM, version `prime-v26` / `v26` alignée (QA VALIDÉ).
@@ -31,7 +39,7 @@ Action finale : commit unique « Phase 10 — Tournée, trafic, prédiction, dom
 
 ## Prochaine action
 
-V1.1 — dépôt dans les Réglages avec option retour au dépôt, ajout des points en popup avec créneau horaire optionnel, optimisation sous contraintes horaires (spécification à venir).
+V1.1 livrée en local (branche `v1.1`, commits L1 → L9, aucun push). Restent, sur accord de Hamdi : validation iPhone réelle, clés TomTom réelles, mise en ligne IONOS, nettoyage ou réécriture des six suites V1.0 périmées, puis V1.2 (MySQL, selon `docs/SCHEMA-MySQL.sql`).
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 

@@ -815,3 +815,29 @@
 - « Non visités » disparaît de la deuxième grille au profit de « Pauses » (maquette L8) ; le décompte des arrêts non visités reste visible dans la timeline et le toast de confirmation de fin ;
 - une tournée sans tournée type nommée s'affiche « Tournée du jour » dans l'Island et le sous-titre (la maquette suppose une tournée type nommée « Tournée 1 ») ;
 - la carte de la fin de tournée montre maintenant la tournée ET le trajet domicile (V1.0 ne montrait que le retour domicile) — conforme à la maquette L8.
+
+## V1.1 L9 — Finition (2026-12-02)
+
+**Objectif :** version, cache, tests de parcours complets, captures, documentation.
+
+**Réalisé :**
+- Version **1.1** (`settings.js VERSION`) affichée dans Réglages › À propos ; cache `prime-v36` / `ASSET_VERSION v36` alignés dans `public/sw.js` et `public/index.php` ; `screens/failure.js`, `backup.js`, `state-demo.js` ajoutés au précache (précache vérifié par script : tous les fichiers existent).
+- Correctif réel : `tourtype-actions.js` `loadTourType` perdait le créneau du point (`window ?? null` manquant) — le créneau sautait à chaque chargement d'une tournée type.
+- Correctif réel (découvert par le T9 de `layout-responsive`) : la feuille **Navigation** écrasait ses libellés en pastilles de 44 px (`row-button` est un bouton rond d'icône) ; remplacé par des lignes pleine largeur `result-choice` avec label tronqué et détail grisé. Vérifié à 390 × 844 : rangées pleine largeur, sélection surlignée, aucun débordement.
+- Nouveau test de parcours complet **`tests/v11-journey.test.mjs`** (390 × 844 tactile, SW bloqué, `elementFromPoint` sur chaque bouton touché, aucune erreur console/pageerror) : accueil vide (ligne « Régler le dépôt › », grande carte « Créez votre première tournée type », « Planifier ma tournée » désactivé) → Réglages (dépôt, retour dépôt désactivé, domicile, durées) → création « Tournée test » → popup Ajouter un point ×2 (magasin « Avant 7h » via Entrée, boutique) → tournée prête (retour domicile, pas de tronçon dépôt) → Démarrer → pause 61 s (chrono, motif) → Reprendre → terminer → récap avec carte domicile → Exporter CSV → accueil : « Tournée test » au bord noir. **48 contrôles verts.**
+- Nouveau test d'import **`tests/v11-import.test.mjs`** avec fixtures `tests/fixtures/import-modele.csv` (242 o) et `.xlsx` (2 107 o, générées par `ScheduleFileService`) ; mock de géocodage lisant le **POST body** (`postDataJSON().query`) ; écran « Vérifier l'import ». **11 contrôles verts.**
+- **`tests/layout-responsive.test.mjs` réécrit pour le design Clarté V1.1** (les anciens sélecteurs V1.0 ne décrivaient plus l'interface) : barre de stats dans la barre fixe, radio d'échec `.pl-radio__item`, titre live tronqué, calendrier `.pl-cal__days`, pied T6 `sheet-footer`, T7 (chrono d'accueil) et T8 (ligne Dépôt dans Réglages via `.pl-vrow`, retrait `app-loader` après rechargement) réécrits, T9 (feuille Navigation sans débordement + légende des durées « magasin 20 min · boutique 5 min » qui remplace l'ancienne carte « Sur place 1 h »). **170 assertions, 0 échec.**
+- **`tests/route-map.test.mjs` réparé** (69 contrôles verts) : sélecteur « Voir la tournée optimisée » et cadrage sans marge de 20 px.
+- 22 captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.1/` (accueil première utilisation, tournées types, détail, ajout de point, tournée prête, en pause, terminée, import, réglages).
+- Documentation : `docs/SPEC-V1.1.md` (copie des parties 2 et 3 du brief), `docs/TESTS.md` (état des suites et pièges), `docs/ETAT_PROJET.md`, ce journal, `CHANGELOG.md` (`## [1.1.0]`).
+
+**Tests :** `v11-journey` 48 ✓, `v11-import` 11 ✓, `v11-model` 40 ✓, `layout-responsive` 170 ✓, `route-map` 69 ✓, `full-journey` 212 ✓, `reorder-island` 36 ✓, `webkit-sheet` 45 ✓, `button-contrast` 51 ✓, `install-capsule` 14 ✓, `explicit-geocode` 6 ✓, `live-tour` 14 ✓ ; PHP PwaTest 110 ✓, TimeWindow 41 ✓, ImportExport 19 ✓ ; `php -l`, `node --check`, `git diff --check` OK.
+
+**Échecs restants (pré-existants, identiques sur la base `1ba90ab`) :** `add-phase9` (crash, écran Ajouter V1.0), `depot-touch` (3 OK / 9 échecs des deux côtés), `known-place-swipe` (timeout identique), `address-layout` (4/4 identique), `visual-phase8bis` (7/2 identique), `touch-sheet` (crash « Application non prête » identique) — suites V1.0 périmées par le design Clarté V1.1, équivalents couverts par les suites V1.1 ; nettoyage à décider pour V1.2. Détails dans `docs/TESTS.md`.
+
+**Pièges de test documentés :** `apiRequest` en POST JSON (mock via `postDataJSON().query`) ; champ « Ajouter un point » n'agit qu'à l'Entrée ; vider le store `tours` d'IndexedDB entre deux runs ; retirer `#app-loader` après rechargement avant le premier tap ; WebKit headless peut figer les captures sur les feuilles animées (vérifier par le DOM) ; `.pl-switch` instable au `tap()` pendant l'animation (cliquer via `evaluate`).
+
+**Décisions « À valider par Hamdi » :**
+- les six suites V1.0 périmées restent en échec dans le dépôt (à supprimer ou réécrire en V1.2) ;
+- les fixtures d'import sont commitées dans `tests/fixtures/` ;
+- « Sur place 1 h » (V1.0) n'existe plus : les durées d'arrêt sont dans la légende de l'ordre optimisé.
