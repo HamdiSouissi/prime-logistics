@@ -10,7 +10,9 @@ import { showToast } from '../ui/toast.js';
 import { openRefreshSheet } from '../refresh.js';
 import { listTours } from '../history-store.js';
 import { historyExportTable, exportRowsWithFormatPicker } from '../import-actions.js';
-import { apiRequest } from '../api.js';
+import { apiRequest, derniereSynchro } from '../api.js';
+import { getUtilisateur, getEntreprise, majEntrepriseReglages, apresDeconnexion } from '../auth.js';
+import { ouvrirEquipe } from '../equipe-actions.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
 import { plannedDeparture } from '../core/prediction.js';
@@ -30,14 +32,19 @@ import {
 
 // V1.1 : sous-titre du panneau pendant cette version.
 const V11_SUBTITLE = 'Nouveautés V1.1 : dépôt, retour, durées';
+// V1.2 : sous-titre de l'écran pendant cette version (comptes connectés).
+const V12_SUBTITLE = 'Nouveautés V1.2 : compte, équipe, planning';
 
 /** Ligne de réglage V1.1 : carré d'icône 30 px, titre 16 px, sous-ligne 13 px, chevron › 22 px. */
-function v11Row({ glyph, tone, title, detail, right = null, onActivate, last = false, chevron = true }) {
-  const node = el('button', {
-    type: 'button',
+function v11Row({ glyph, tone, title, detail, right = null, onActivate, last = false, chevron = true, danger = false }) {
+  // Ligne avec contrôle intégré (switch, stepper) et sans action de ligne :
+  // une div, car un <button disabled> désactiverait aussi son contrôle enfant.
+  const interactive = typeof onActivate === 'function';
+  const node = el(right !== null && !interactive ? 'div' : 'button', {
+    type: right !== null && !interactive ? null : 'button',
     className: 'pl-vrow',
-    attrs: onActivate ? {} : { disabled: true, 'aria-disabled': 'true' },
-    on: typeof onActivate === 'function' ? { click: onActivate } : {},
+    attrs: interactive ? {} : (right !== null ? {} : { disabled: true, 'aria-disabled': 'true' }),
+    on: interactive ? { click: onActivate } : {},
   }, [
     el('span', { className: `pl-set__tile pl-vrow__tile pl-set__tile--${tone}` }, [icon(glyph, 16, { stroke: 2.2 })]),
     el('span', { className: 'pl-vrow__copy' }, [
@@ -48,6 +55,7 @@ function v11Row({ glyph, tone, title, detail, right = null, onActivate, last = f
     chevron ? el('span', { className: 'pl-vrow__chevron' }, [icon('chevron', 22, { stroke: 2.2 })]) : null,
   ]);
   if (last) node.classList.add('pl-vrow--last');
+  if (danger) node.classList.add('pl-vrow--danger');
   return node;
 }
 
@@ -103,6 +111,92 @@ function stepperControl(value, onChange, label) {
 }
 
 const NAV_LABEL = { auto: 'Navigation auto', waze: 'Waze', apple: 'Plans', google: 'Google Maps' };
+
+// V1.2 M4d — Étiquettes des rôles pour l'écran Réglages.
+const ROLES = { chauffeur: 'Chauffeur', dispatcher: 'Dispatcher', admin: 'Administrateur' };
+
+function rondInitiales(nom) {
+  const initiales = String(nom ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((mot) => mot[0].toUpperCase())
+    .join('') || '·';
+  return el('span', { className: 'equipe-avatar', text: initiales });
+}
+
+/** Ligne « Synchronisation » : « À jour · 04:12 » (heure de la dernière réponse serveur). */
+function sousLigneSynchronisation() {
+  const moment = derniereSynchro();
+  if (moment === null) return 'À jour';
+  const heure = new Date(moment).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return `À jour · ${heure}`;
+}
+
+/** « Se déconnecter » : confirmation, auth.logout, écran Connexion. */
+function deconnexion() {
+  void confirmDialog({
+    title: 'Se déconnecter ?',
+    message: 'Les actions en attente seront envoyées avant.',
+    confirmLabel: 'Se déconnecter',
+    danger: true,
+  }).then((ok) => {
+    if (!ok) return;
+    apiRequest('auth.logout')
+      .catch(() => undefined)
+      .then(() => apresDeconnexion());
+  });
+}
+
+/** Sections de tête en mode connecté : COMPTE, ÉQUIPE (admin), DONNÉES. */
+function sectionsSession() {
+  const utilisateur = getUtilisateur();
+  const entreprise = getEntreprise();
+  const estAdmin = utilisateur?.role === 'admin';
+  const estEncadrement = utilisateur?.role === 'admin' || utilisateur?.role === 'dispatcher';
+  return [
+    sectionTitle('Compte'),
+    el('div', { className: 'pl-group' }, [
+      el('div', { className: 'pl-vrow settings-compte-row' }, [
+        rondInitiales(utilisateur.nom),
+        el('span', { className: 'pl-vrow__copy' }, [
+          el('span', { className: 'pl-vrow__title', text: String(utilisateur.nom ?? '') }),
+          el('span', { className: 'pl-vrow__sub', text: `${ROLES[utilisateur.role] ?? utilisateur.role} · ${entreprise?.nom ?? ''}` }),
+        ]),
+      ]),
+      v11Row({
+        glyph: 'refresh2', tone: 'dark', title: 'Synchronisation',
+        detail: sousLigneSynchronisation(), chevron: false,
+      }),
+      v11Row({
+        glyph: 'power', tone: 'red', title: 'Se déconnecter',
+        last: true, chevron: false, danger: true, onActivate: deconnexion,
+      }),
+    ]),
+    ...(estAdmin ? [sectionTitle('Équipe'), el('div', { className: 'pl-group' }, [
+      v11Row({
+        glyph: 'person', tone: 'black', title: 'Utilisateurs',
+        detail: 'Comptes de l’entreprise', last: true,
+        onActivate: () => ouvrirEquipe(),
+      }),
+    ])] : []),
+    sectionTitle('Données'),
+    el('div', { className: 'pl-group' }, [
+      ...(estEncadrement ? [v11Row({
+        glyph: 'uploadTray', tone: 'blue', title: 'Importer les données de ce téléphone',
+        // M6 : le rapprochement serveur n'existe pas encore ; la ligne reste en place.
+        detail: 'Lieux et tournées types de V1.1',
+      })] : []),
+      v11Row({
+        glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation',
+        last: true,
+        onActivate: () => setState({ screen: SCREENS.RGPD }),
+      }),
+    ]),
+  ];
+}
+
+
 
 const VERSION = '1.1.1';
 
@@ -550,21 +644,44 @@ export function renderSettings(root) {
   });
 
   // V1.1 — Durée d'arrêt par type (remplace « Durée moyenne d'un arrêt »).
+  // V1.2 M4d : compte connecté, l'encadrement enregistre aussi la durée dans
+  // les réglages de l'entreprise (settings.company.save) ; l'affichage suit.
+  const champEntreprise = { durationMagasin: 'dureeMagasinMin', durationBoutique: 'dureeBoutiqueMin' };
   const changeDuration = (kind) => (value) => {
     const clamped = Math.max(1, Math.min(90, Math.round(Number(value))));
     if (!Number.isFinite(clamped) || clamped === settings[kind]) return;
     const next = saveSettings(environment(), { [kind]: clamped });
     setState({ settings: next, tour: null });
+    if (utilisateur !== null) {
+      const champ = champEntreprise[kind];
+      apiRequest('settings.company.save', { [champ === 'dureeMagasinMin' ? 'duree_magasin_min' : 'duree_boutique_min']: clamped })
+        .then(() => {
+          majEntrepriseReglages({ [champ]: clamped });
+          setState({}); // l'affichage suit la valeur enregistrée
+        })
+        .catch(() => undefined);
+    }
   };
 
+  // V1.2 M4d : compte connecté → sections COMPTE / ÉQUIPE / DONNÉES en tête
+  // et valeurs de l'entreprise (dépôt, durées). Mode V1.1 sans compte : inchangé.
+  const utilisateur = getUtilisateur();
+  const entreprise = getEntreprise();
+  const reglagesEntreprise = entreprise?.reglages ?? null;
+  const estChauffeur = utilisateur?.role === 'chauffeur';
+
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
-    // V1.1 — Section DÉPÔT, en tête des Réglages.
+    ...(utilisateur === null ? [] : sectionsSession()),
+    // V1.1 — Section DÉPÔT, en tête des Réglages (V1.2 : valeur de l'entreprise).
     sectionTitle('Dépôt'),
     el('div', { className: 'pl-group' }, [
       v11Row({
         glyph: 'building', tone: 'black', title: 'Dépôt',
-        detail: settings.depot ? settings.depot.label : 'Régler le dépôt',
-        onActivate: openDepot,
+        detail: utilisateur === null
+          ? (settings.depot ? settings.depot.label : 'Régler le dépôt')
+          : ((reglagesEntreprise?.depotLabel ? reglagesEntreprise.depotLabel : (settings.depot ? settings.depot.label : 'Régler le dépôt'))),
+        chevron: !estChauffeur,
+        onActivate: estChauffeur ? null : openDepot,
       }),
       v11Row({
         glyph: 'arrowToBar', tone: 'red', title: 'Retour au dépôt', last: true, chevron: false,
@@ -575,6 +692,7 @@ export function renderSettings(root) {
       }),
     ]),
     el('p', { className: 'pl-vrow-note', text: 'Désactivé : la tournée finit au dernier arrêt choisi par l’optimiseur.' }),
+    ...(estChauffeur ? [el('p', { className: 'pl-vrow-note', text: 'Réglé par votre responsable.' })] : []),
     // V1.1 — Section DOMICILE.
     sectionTitle('Domicile'),
     el('div', { className: 'pl-group' }, [
@@ -591,16 +709,27 @@ export function renderSettings(root) {
     // V1.1 — Section DURÉE D'ARRÊT PAR TYPE.
     sectionTitle('Durée d’arrêt par type'),
     el('div', { className: 'pl-group' }, [
-      v11Row({
-        glyph: 'basket', tone: 'blue', title: 'Magasin',
-        right: stepperControl(settings.durationMagasin, changeDuration('durationMagasin'), 'Magasin'),
-      }),
-      v11Row({
-        glyph: 'box', tone: 'dark', title: 'Boutique', last: true,
-        right: stepperControl(settings.durationBoutique, changeDuration('durationBoutique'), 'Boutique'),
-      }),
+      !estChauffeur
+        ? v11Row({
+          glyph: 'basket', tone: 'blue', title: 'Magasin',
+          right: stepperControl(reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin, changeDuration('durationMagasin'), 'Magasin'),
+        })
+        : v11Row({
+          glyph: 'basket', tone: 'blue', title: 'Magasin',
+          detail: `${reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin} min`, chevron: false,
+        }),
+      !estChauffeur
+        ? v11Row({
+          glyph: 'box', tone: 'dark', title: 'Boutique', last: true,
+          right: stepperControl(reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique, changeDuration('durationBoutique'), 'Boutique'),
+        })
+        : v11Row({
+          glyph: 'box', tone: 'dark', title: 'Boutique', last: true,
+          detail: `${reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique} min`, chevron: false,
+        }),
     ]),
     el('p', { className: 'pl-vrow-note', text: 'Affinées ensuite lieu par lieu avec vos tournées.' }),
+    ...(estChauffeur ? [el('p', { className: 'pl-vrow-note', text: 'Réglé par votre responsable.' })] : []),
     sectionTitle('Application de navigation'),
     ...navSegment(),
     sectionTitle('Tournée'),
@@ -629,7 +758,7 @@ export function renderSettings(root) {
   ]);
 
   const header = sheetHeader({
-    title: 'Réglages', subtitle: V11_SUBTITLE,
+    title: 'Réglages', subtitle: getUtilisateur() === null ? V11_SUBTITLE : V12_SUBTITLE,
     onClose: () => setState({ screen: SCREENS.HOME }),
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer les réglages');

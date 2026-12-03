@@ -289,9 +289,12 @@ async function main() {
 
   // 4. 401 en cours d'utilisation : retour Connexion sans perte de l'état local.
   // Un arrêt est réellement saisi (dépôt via Réglages puis adresse) avant la 401.
+  // M4d : le dépôt de l'entreprise est en lecture seule pour le chauffeur —
+  // le scénario utilise un dispatcher (dépôt éditable, même parcours V1.1).
+  const DISPATCHER_EXPIRATION = { ...CHAUFFEUR, nom: 'Dora Dispatcher', role: 'dispatcher' };
   await runScenario('expiration-401', { width: 390, height: 844 }, async (page, { responses }) => {
-    responses.me = loginOK(CHAUFFEUR);
-    responses.login = loginOK(CHAUFFEUR);
+    responses.me = loginOK(DISPATCHER_EXPIRATION);
+    responses.login = loginOK(DISPATCHER_EXPIRATION);
     await boot(page, '#home-screen:not([hidden])');
 
     // Dépôt via Réglages (même parcours que v11-journey).

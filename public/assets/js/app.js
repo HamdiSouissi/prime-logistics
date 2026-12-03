@@ -18,6 +18,8 @@ import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
 import { renderHistory } from './screens/history.js';
 import { renderSettings } from './screens/settings.js';
+import { renderEquipe } from './screens/equipe.js';
+import { renderRgpd } from './screens/rgpd.js';
 import { renderFailure, cancelFailure } from './screens/failure.js';
 import { renderTourTypes } from './screens/tourtypes.js';
 import { renderTourTypeDetail } from './screens/tourtype.js';
@@ -61,6 +63,9 @@ const roots = {
   // V1.2 M4c : planning de la semaine et feuille « Affectation ».
   planning: document.getElementById('planning-screen'),
   affectation: document.getElementById('affectation-screen'),
+  // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
+  equipe: document.getElementById('equipe-screen'),
+  rgpd: document.getElementById('rgpd-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -326,6 +331,15 @@ function renderHeader(state) {
     }
   } else if (screen === SCREENS.SETTINGS) {
     roots.header.append(brandPill());
+  } else if (screen === SCREENS.EQUIPE) {
+    // V1.2 M4d : capsule « ‹ Réglages » (retour aux réglages).
+    roots.header.append(glassButtonLabel('Réglages', 'chevronLeft', () => {
+      setState({ screen: SCREENS.SETTINGS, compteSheet: null });
+    }));
+  } else if (screen === SCREENS.RGPD) {
+    roots.header.append(glassButtonLabel('Réglages', 'chevronLeft', () => {
+      setState({ screen: SCREENS.SETTINGS });
+    }));
   } else if (screen === SCREENS.TOURTYPES) {
     // Capsule « ‹ Ma tournée » : retour à l'accueil (maquette T1).
     roots.header.append(glassButtonLabel('Ma tournée', 'chevronLeft', () => {
@@ -421,6 +435,8 @@ function render() {
   roots.password.hidden = state.screen !== SCREENS.PASSWORD;
   roots.planning.hidden = state.screen !== SCREENS.PLANNING;
   roots.affectation.hidden = state.screen !== SCREENS.AFFECTATION;
+  roots.equipe.hidden = state.screen !== SCREENS.EQUIPE;
+  roots.rgpd.hidden = state.screen !== SCREENS.RGPD;
   roots.offline.hidden = !state.offline;
 
   clear(roots.loading);
@@ -457,6 +473,8 @@ function render() {
   else if (roots.login.childElementCount > 0) clear(roots.login);
   if (state.screen === SCREENS.PASSWORD) safeRender(() => renderPassword(roots.password, state));
   else if (roots.password.childElementCount > 0) clear(roots.password);
+  if (state.screen === SCREENS.EQUIPE) safeRender(() => renderEquipe(roots.equipe, state));
+  if (state.screen === SCREENS.RGPD) safeRender(() => renderRgpd(roots.rgpd, state));
   if (state.screen === SCREENS.PLANNING) safeRender(() => renderPlanning(roots.planning, state));
   if (state.screen === SCREENS.AFFECTATION) safeRender(() => renderAffectation(roots.affectation, state));
 

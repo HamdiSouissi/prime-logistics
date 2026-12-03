@@ -80,6 +80,16 @@ export function getEntreprise() {
 }
 
 /**
+ * V1.2 M4d — Mise à jour locale des réglages d'entreprise (durées d'arrêt
+ * modifiées par l'encadrement) : l'objet en mémoire reflète immédiatement
+ * l'enregistrement serveur ; il repart de auth.me au prochain démarrage.
+ */
+export function majEntrepriseReglages(patch) {
+  if (!entreprise) return;
+  entreprise = { ...entreprise, reglages: { ...(entreprise.reglages ?? {}), ...patch } };
+}
+
+/**
  * Après auth.login 200 : mémorise la session et le jeton CSRF ; garde le
  * mot de passe temporaire UNIQUEMENT en mémoire si un changement est exigé,
  * puis bascule vers « Choisir son mot de passe » ou rouvre l'application
@@ -112,6 +122,20 @@ export function apresChangementMdp() {
 /** Mot de passe temporaire de la séance (jamais persisté), ou null. */
 export function getMotDePasseTemporaire() {
   return motDePasseTemporaire;
+}
+
+/**
+ * V1.2 M4d — Après auth.logout 200 : la séance est terminée côté serveur ;
+ * l'état local (arrêts, tournée en cours, réglages) reste sur ce téléphone,
+ * l'écran « Connexion » s'affiche.
+ */
+export function apresDeconnexion() {
+  utilisateur = null;
+  entreprise = null;
+  motDePasseTemporaire = null;
+  ecranPrecedent = null;
+  setCsrfToken(null);
+  setState({ screen: SCREENS.LOGIN });
 }
 
 /** Rouvre l'application sur l'écran d'avant la bascule (Accueil par défaut). */

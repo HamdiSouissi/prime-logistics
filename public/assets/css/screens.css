@@ -2078,3 +2078,118 @@
 .planning-row--passe {
  cursor: default;
 }
+
+/* ---------- V1.2 M4d : Équipe, Données et géolocalisation, Réglages ---------- */
+
+/* La géométrie à deux crans s'applique aux nouveaux panneaux. */
+.equipe-sheet,
+.equipe-compte-sheet,
+.rgpd-sheet {
+  height: var(--sheet-height, 70vh);
+  max-height: var(--sheet-height, 70vh);
+  transform: translateY(var(--sheet-hidden-offset, 0px));
+}
+
+.equipe-sheet .sheet-scroll,
+.equipe-compte-sheet .sheet-scroll,
+.rgpd-sheet .sheet-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to bottom, var(--color-ink) calc(100% - 24px), transparent);
+  padding-bottom: var(--space-3);
+}
+
+.equipe-sheet .sheet-footer,
+.equipe-compte-sheet .sheet-footer {
+  margin-bottom: calc(-1 * var(--space-5));
+  z-index: 2;
+  background: var(--color-surface);
+  transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
+}
+
+/* Rond d'initiales 30 px (var(--color-fill)), lettres 13 px gras 700 var(--color-label). */
+.equipe-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--color-fill);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-label);
+}
+
+/* Étiquette « Désactivé » (var(--color-surface) / var(--color-secondary)). */
+.equipe-badge-off {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-secondary);
+}
+
+/* Segmenté des rôles : 3 colonnes, texte 14 px. Spécificité supérieure :
+   clarte.css (chargé après screens.css) règle .pl-segment sur 2 colonnes. */
+.pl-group .equipe-role-segment {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 14px 12px;
+  height: 36px;
+}
+.pl-group .equipe-role-segment .pl-segment__item { font-size: 14px; }
+
+/* Champs du formulaire de compte (groupe blanc, 50 px). */
+.equipe-champ {
+  display: block;
+  width: 100%;
+  height: 50px;
+  padding: 0 14px;
+  border: 0;
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 17px;
+}
+.equipe-form { padding-bottom: 10px; }
+.equipe-form .pl-vrow-note { margin: 6px 14px 0; }
+
+/* Lignes d'action du compte existant. */
+.equipe-action .pl-vrow__title { color: var(--color-label); }
+.equipe-action--danger .pl-vrow__title { color: var(--color-danger); }
+
+/* Groupe « Mot de passe temporaire » : valeur 20 px monospace + « Copier ». */
+.equipe-mdp { padding-bottom: 12px; }
+.equipe-mdp__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 0;
+}
+.equipe-mdp__valeur {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 20px;
+  letter-spacing: .5px;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+/* Texte de « Données et géolocalisation » : 15 px, interligne 1,4. */
+.rgpd-scroll { padding: 0 16px; }
+.rgpd-paragraphe {
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+.rgpd-paragraphe:last-child { margin-bottom: 0; }
+
+/* Ligne « Se déconnecter » : titre rouge (spec Réglages V1.2). */
+.pl-vrow--danger .pl-vrow__title { color: var(--color-danger); }

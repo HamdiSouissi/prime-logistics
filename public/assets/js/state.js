@@ -13,6 +13,9 @@ export const SCREENS = {
   // V1.2 M4c : planning de la semaine et feuille « Affectation ».
   PLANNING: 'planning',
   AFFECTATION: 'affectation',
+  // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
+  EQUIPE: 'equipe',
+  RGPD: 'rgpd',
 };
 
 let demoTour = null;
@@ -91,6 +94,11 @@ function initialState() {
     affectationSheet: null,
     affectationOptions: null,
     affectationLoading: false,
+    // V1.2 M4d : Équipe (liste des comptes) et feuille d'un compte.
+    equipeUsers: null,
+    equipeLoading: false,
+    equipeError: false,
+    compteSheet: null,
     loading: null,
     error: null,
     offline: false,

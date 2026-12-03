@@ -1,0 +1,152 @@
+// V1.2 M4d — Actions de l'écran « Équipe » (admin) : liste des comptes et
+// feuille d'un compte (création, modification, mot de passe temporaire,
+// désactivation). Le serveur fait les contrôles (users.create, users.update,
+// users.reset_password, users.deactivate) ; le mot de passe temporaire est
+// affiché une seule fois, jamais persisté.
+
+import { apiRequest } from './api.js';
+import { confirmDialog } from './ui/dialog.js';
+import { show } from './ui/island.js';
+import { showToast } from './ui/toast.js';
+import { getState, setState, SCREENS } from './state.js';
+
+/** Étiquettes des rôles (ordre du segmenté : chauffeur, dispatcher, admin). */
+export const ROLE_LABELS = {
+  chauffeur: 'Chauffeur',
+  dispatcher: 'Dispatcher',
+  admin: 'Administrateur',
+};
+
+/** Ouvre l'écran Équipe (admin) : première charge de la liste. */
+export function ouvrirEquipe() {
+  setState({ screen: SCREENS.EQUIPE, compteSheet: null, equipeUsers: null, equipeError: false });
+  chargerEquipe();
+}
+
+/** Recharge la liste des comptes (users.list). */
+export function chargerEquipe() {
+  setState({ equipeLoading: true, equipeError: false });
+  apiRequest('users.list')
+    .then((data) => {
+      setState({ equipeUsers: Array.isArray(data?.users) ? data.users : [], equipeLoading: false, equipeError: false });
+    })
+    .catch(() => {
+      setState({ equipeLoading: false, equipeError: true });
+    });
+}
+
+/** Ouvre la feuille d'un compte (création ou modification). */
+export function ouvrirCompte(mode, compte = null) {
+  setState({
+    compteSheet: mode === 'create'
+      ? { mode: 'create', nom: '', email: '', role: 'chauffeur', tempPassword: null, saving: false }
+      : {
+        mode: 'edit', id: compte.id, nom: compte.nom, email: compte.email, role: compte.role,
+        actif: compte.actif !== false, tempPassword: null, saving: false,
+      },
+  });
+}
+
+/** Ferme la feuille d'un compte, retour à la liste (rechargée si périmée). */
+export function fermerCompte() {
+  setState({ compteSheet: null });
+  // Après une création, la liste a été mise de côté : la recharger.
+  if (getState().equipeUsers === null) chargerEquipe();
+}
+
+/** Met à jour un champ de la feuille (nom, e-mail, rôle) et re-rend la feuille. */
+export function majCompte(champ, valeur) {
+  const sheet = getState().compteSheet;
+  if (!sheet) return;
+  setState({ compteSheet: { ...sheet, [champ]: valeur } });
+}
+
+/** Valeur du formulaire prête pour le serveur, ou null si incomplet. */
+function payloadCompte(sheet) {
+  const nom = typeof sheet.nom === 'string' ? sheet.nom.trim() : '';
+  const email = typeof sheet.email === 'string' ? sheet.email.trim() : '';
+  if (nom === '' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  return { nom, email, role: sheet.role };
+}
+
+/**
+ * « Enregistrer » : création (users.create → mot de passe temporaire affiché
+ * une seule fois dans la feuille) ou modification (users.update).
+ */
+export function enregistrerCompte() {
+  const sheet = getState().compteSheet;
+  if (!sheet || sheet.saving) return;
+  const payload = payloadCompte(sheet);
+  if (payload === null) return;
+  setState({ compteSheet: { ...sheet, saving: true } });
+  const action = sheet.mode === 'create' ? 'users.create' : 'users.update';
+  const corps = sheet.mode === 'create' ? payload : { id: sheet.id, ...payload };
+  apiRequest(action, corps)
+    .then((data) => {
+      if (sheet.mode === 'create') {
+        // Le mot de passe temporaire s'affiche dans la feuille, une seule fois.
+        setState({
+          compteSheet: { ...sheet, saving: false, tempPassword: String(data?.temporary_password ?? ''), id: data?.id != null ? String(data.id) : sheet.id },
+          equipeUsers: null, // la liste sera rechargée à la fermeture
+        });
+      } else {
+        setState({ compteSheet: null, equipeUsers: null });
+        chargerEquipe();
+      }
+    })
+    .catch((error) => {
+      setState({ compteSheet: { ...sheet, saving: false, erreur: error?.message ?? 'Une erreur est survenue. Réessayez.' } });
+    });
+}
+
+/** « Réinitialiser le mot de passe » : users.reset_password, mot de passe affiché une seule fois. */
+export function reinitialiserMotDePasse() {
+  const sheet = getState().compteSheet;
+  if (!sheet || sheet.mode !== 'edit' || sheet.saving) return;
+  setState({ compteSheet: { ...sheet, saving: true } });
+  apiRequest('users.reset_password', { id: sheet.id })
+    .then((data) => {
+      setState({ compteSheet: { ...sheet, saving: false, tempPassword: String(data?.temporary_password ?? '') } });
+    })
+    .catch((error) => {
+      setState({ compteSheet: { ...sheet, saving: false, erreur: error?.message ?? 'Une erreur est survenue. Réessayez.' } });
+    });
+}
+
+/** « Désactiver le compte » : confirmation puis users.deactivate, retour à la liste. */
+export function desactiverCompte() {
+  const sheet = getState().compteSheet;
+  if (!sheet || sheet.mode !== 'edit' || sheet.saving) return;
+  void confirmDialog({
+    title: 'Désactiver ce compte ?',
+    message: `${sheet.nom} ne pourra plus se connecter.`,
+    confirmLabel: 'Désactiver',
+    danger: true,
+  }).then((ok) => {
+    if (!ok) return;
+    setState({ compteSheet: { ...sheet, saving: true } });
+    apiRequest('users.deactivate', { id: sheet.id })
+      .then(() => {
+        setState({ compteSheet: null, equipeUsers: null });
+        chargerEquipe();
+      })
+      .catch((error) => {
+        setState({ compteSheet: { ...sheet, saving: false, erreur: error?.message ?? 'Une erreur est survenue. Réessayez.' } });
+      });
+  });
+}
+
+/** « Copier » du groupe mot de passe temporaire. */
+export function copierMotDePasseTemporaire() {
+  const mot = getState().compteSheet?.tempPassword;
+  if (typeof mot !== 'string' || mot === '') return;
+  navigator.clipboard?.writeText(mot).then(
+    () => showToast('Mot de passe copié.'),
+    () => showToast('Impossible de copier.'),
+  );
+}
+
+/** Retour des écrans Équipe / Données et géolocalisation vers Réglages. */
+export function fermerEquipe() {
+  setState({ screen: SCREENS.SETTINGS, compteSheet: null });
+}

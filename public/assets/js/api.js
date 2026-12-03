@@ -61,7 +61,25 @@ export async function apiRequest(action, payload = {}, options = {}) {
     );
   }
 
+  // V1.2 M4d : heure de la dernière réponse serveur réussie (ligne
+  // « Synchronisation » des Réglages). Timestamp banal, pas une donnée
+  // personnelle : il ne quitte pas ce téléphone.
+  if (response.ok) {
+    try { localStorage.setItem('pl-derniere-synchro', String(Date.now())); } catch { /* stockage indisponible */ }
+  }
+
   return body.data;
+}
+
+/** V1.2 M4d : heure de la dernière réponse serveur réussie, ou null. */
+export function derniereSynchro() {
+  try {
+    const brut = localStorage.getItem('pl-derniere-synchro');
+    const moment = brut === null ? null : Number(brut);
+    return Number.isFinite(moment) ? moment : null;
+  } catch {
+    return null;
+  }
 }
 
 export class ApiError extends Error {
