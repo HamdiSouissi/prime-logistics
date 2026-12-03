@@ -58,7 +58,7 @@ function stopDetails(stop) {
   };
 }
 
-function toStop(stop, order) {
+export function toStop(stop, order) {
   return {
     id: String(stop.id ?? `stop-${order}`),
     order,

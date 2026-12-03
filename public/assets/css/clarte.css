@@ -17,6 +17,41 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 }
 .brand-pill__name { font-size: 16px; font-weight: 600; letter-spacing: -.3px; }
 
+/* V1.2 M5 : capsule « Hors ligne », sous la pastille, sans bloquer les gestes */
+.offline-capsule {
+  position: fixed;
+  top: calc(var(--safe-top) + 104px);
+  left: 12px;
+  z-index: 510;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.offline-capsule[hidden] {
+  display: none;
+}
+
+.offline-capsule__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--offline-capsule-dot);
+}
+
 .glass-bar {
   height: 44px;
   padding: 0;

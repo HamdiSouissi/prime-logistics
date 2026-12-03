@@ -6,7 +6,7 @@ import { apiRequest } from './api.js';
 import { enregistrerEvenement, retirerEvenement } from './sync-queue.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
-  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour,
+  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour, toStop,
   pauseTour,
   resumeTour,
   setPauseReason,
@@ -16,7 +16,7 @@ import {
   canUsePosition, getPosition, requestCurrentPosition, startPositionWatch, stopPositionWatch,
 } from './geo.js';
 import {
-  loadNavProvider, saveNavProvider,
+  loadNavProvider, makeId, saveNavProvider,
 } from './storage.js';
 import { showToast } from './ui/toast.js';
 import { clearIsland, show, updateIslandDetail } from './ui/island.js';
@@ -129,6 +129,41 @@ export function leaveLiveScreen() {
 /** V1.1 L7 : pause de la tournée (l'écran « En pause » prend le relais). */
 let pauseIslandDismiss = null;
 let pauseIslandTimer = 0;
+/**
+ * V1.2 M5 : point ajouté pendant une tournée en cours. L'événement part en file avant la mise à jour de l'écran.
+ * `place` : lieu avec id, nom, telephone, email, informations, adresse, lat, lng, type, enseigne, window.
+ */
+export async function ajouterPointTourneeEnCours(place) {
+  const tour = getState().liveTour;
+  if (tour?.status !== 'in_progress') return null;
+  const position = tour.stops.length + 1;
+  const stop = toStop({ ...place, id: makeId(), label: place.label || place.nom }, position);
+  const lieu = {
+    id: place.id ?? null,
+    nom: place.nom,
+    telephone: place.telephone ?? null,
+    email: place.email ?? null,
+    informations: place.informations ?? null,
+    adresse: place.adresse ?? null,
+    lat: place.lat,
+    lng: place.lng,
+    type: place.type ?? null,
+    enseigne: place.enseigne ?? null,
+    creneau_debut: place.window?.start ?? null,
+    creneau_fin: place.window?.end ?? null,
+  };
+  await enregistrerEvenement({
+    type: 'point_ajoute',
+    tourId: tour.id,
+    stopId: stop.id,
+    data: { place: lieu, position },
+  });
+  const current = getState().liveTour;
+  if (!current) return null;
+  setState({ liveTour: { ...current, stops: [...current.stops, stop] } });
+  return stop;
+}
+
 export async function pauseLiveTour(reason) {
   const state = getState();
   const pauseId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}`;

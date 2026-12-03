@@ -174,6 +174,22 @@ async function confirmAddPoint(target) {
     return;
   }
 
+  // V1.2 M5 : tournée en cours, le point rejoint la tournée live (événement point_ajoute en file).
+  if (getState().liveTour?.status === 'in_progress') {
+    const { ajouterPointTourneeEnCours } = await import('../live-actions.js');
+    await ajouterPointTourneeEnCours({
+      ...fullPlace,
+      id: place.id,
+      label: place.label,
+      adresse: selected.secondary ?? '',
+      lat: selected.lat,
+      lng: selected.lng,
+    });
+    setState({ screen: SCREENS.LIVE, addPoint: null, fitToken: getState().fitToken + 1 });
+    show({ icon: 'check', title: 'Point ajouté à la tournée', duration: 3000 });
+    return;
+  }
+
   // Liste du jour (« Ajouter à la tournée » ou « Juste aujourd'hui »).
   setState({
     stops: [...state.stops, {

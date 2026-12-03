@@ -101,8 +101,9 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 
     <div id="install-root" class="install-root" aria-live="polite"></div>
 
-    <div id="offline-banner" class="offline-banner" role="status" hidden>
-        <span>Vous êtes hors ligne</span>
+    <div id="offline-banner" class="offline-capsule" role="status" hidden>
+        <span class="offline-capsule__dot" aria-hidden="true"></span>
+        <span class="offline-capsule__text">Hors ligne</span>
     </div>
 
     <main id="home-screen" class="screen" aria-label="Accueil"></main>

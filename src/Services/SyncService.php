@@ -240,7 +240,8 @@ final class SyncService
     private function lieuDeLEvenement(array $event): ?string
     {
         $data = is_array($event['data'] ?? null) ? $event['data'] : [];
-        $lieu = is_array($data['lieu'] ?? null) ? $data['lieu'] : null;
+        // Le client envoie le lieu sous « place » (V1.2 M5) ; « lieu » reste accepté.
+        $lieu = is_array($data['place'] ?? $data['lieu'] ?? null) ? ($data['place'] ?? $data['lieu']) : null;
         if ($lieu === null) {
             return null;
         }

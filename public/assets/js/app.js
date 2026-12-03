@@ -74,6 +74,7 @@ const roots = {
 
 const dataset = document.body.dataset;
 let lastRecenterAt = 0;
+let actionsEnAttente = 0; // V1.2 M5 : file d'envoi, lue par la capsule hors ligne
 
 startLoader();
 
@@ -473,7 +474,7 @@ function render() {
   roots.affectation.hidden = state.screen !== SCREENS.AFFECTATION;
   roots.equipe.hidden = state.screen !== SCREENS.EQUIPE;
   roots.rgpd.hidden = state.screen !== SCREENS.RGPD;
-  roots.offline.hidden = !state.offline;
+  roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
   if (state.loading === 'optimize' || state.loading === 'reorder') {
@@ -543,14 +544,19 @@ window.addEventListener('pl-sync', async (event) => {
 });
 
 // V1.2 M5 : la bannière hors ligne indique les actions restées dans la file.
-async function majBanniereHorsLigne() {
+/** V1.2 M5 : capsule « Hors ligne » visible hors réseau ou quand la file n'est pas vide. */
+async function majCapsuleHorsLigne() {
   const { nombreEnAttente } = await import('./sync-queue.js');
-  const n = await nombreEnAttente();
-  const texte = roots.offline.querySelector('span');
-  if (texte) texte.textContent = n > 0 ? `Vous êtes hors ligne · ${n} action${n > 1 ? 's' : ''} en attente` : 'Vous êtes hors ligne';
+  actionsEnAttente = await nombreEnAttente();
+  const texte = roots.offline.querySelector('.offline-capsule__text');
+  if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} action${actionsEnAttente > 1 ? 's' : ''} en attente` : 'Hors ligne';
+  roots.offline.hidden = !getState().offline && actionsEnAttente === 0;
 }
-window.addEventListener('offline', majBanniereHorsLigne);
-window.setInterval(() => { if (getState().offline) majBanniereHorsLigne(); }, 10000);
+window.addEventListener('offline', majCapsuleHorsLigne);
+window.addEventListener('online', majCapsuleHorsLigne);
+window.addEventListener('pl-sync', majCapsuleHorsLigne);
+window.setInterval(majCapsuleHorsLigne, 10000);
+majCapsuleHorsLigne();
 
 // Aucun compteur : les durées affichées sont recalculées au retour dans l'application.
 document.addEventListener('visibilitychange', () => {
