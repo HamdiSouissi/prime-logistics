@@ -1000,3 +1000,14 @@
 
 **Reste à faire :** relancer les suites Playwright sous WebKit sur le poste, validation iPhone, report du lot dans `v1.2` (colonnes `lieux.nom`, `telephone`, `email`, `informations`, API, sync, RGPD, cache v39) en gardant le contrôle M4f V12-HOME.
 
+
+## V1.2 — lots R, M5, M8 (en cours)
+
+- **Fusion v1.1 → v1.2** (`Merge v1.1 dans v1.2`) : titres de `ETAT_PROJET.md` et `TESTS.md` pris dans la version v1.2 ; sections des deux côtés conservées. Fichiers de tests en conflit éventuels à lister à la relecture.
+- **Lot R** (`database/migrations/002_lieux_contact.sql`) : nom des lieux obligatoire (60 car.) ; téléphone (40), e-mail (120, validé), informations (500). Les noms vides existants reçoivent enseigne + adresse, sinon « Point ». Mention RGPD ajoutée.
+- **Lot M5** (`public/assets/js/sync-queue.js`) : file IndexedDB, envoi par lots de 50, retrait après accusé (`recu`, `doublon`, `refuse`). Les `refuse` sont retirés pour ne pas bloquer la file. Non fait : cache des affectations (`tours.today`), émission de `reorganiser` et `point_ajoute`, cache de l'écran hors ligne, notification de planning modifié.
+- **Lot M8** : `scripts/check-server.php` (OK/ÉCHEC, sans clé affichée), `docs/DEPLOIEMENT-IONOS.md`. `scripts/purge.php` était déjà présent et conforme.
+
+**Décisions « À valider par Hamdi » (V1.2) :** migration 002 et repli de nom « Point » ; compte rendu de la fiche de lieu enregistré via `places.save` en mode compte ; `refuse` retiré de la file ; `check-server.php` exige PHP 8.2 (la spec), alors que le projet annonce 8.1+ ; `docs/ETAT_PROJET.md` garde la mention historique « cache v38 » de la v1.1.2.
+
+**Reste à faire :** M6 (import des données du téléphone, `migration.import_device`), M7 (import/export serveur, filtre chauffeur), M9 (version 1.2.0, CHANGELOG, tests et captures, décisions finales), M5 compléments listés ci-dessus.
