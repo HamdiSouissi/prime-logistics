@@ -30,6 +30,29 @@ final class TourneesRepository extends Repository
         );
     }
 
+    /**
+     * Reprise d'une tournée du téléphone (V1.2 M6). Renvoie false si elle existe déjà (rejeu sans doublon).
+     *
+     * @param array{depart_reel: ?string, fin_reelle: ?string, conduite_s: ?int, sur_place_s: ?int, pauses_s: ?int} $temps
+     */
+    public function importer(string $id, string $date, string $chauffeurId, ?string $tourneeTypeId, ?string $tourneeTypeNom, array $temps): bool
+    {
+        if ($this->find($id) !== null) {
+            return false;
+        }
+        $this->run(
+            'INSERT INTO tournees (id, entreprise_id, chauffeur_id, tournee_type_id, tournee_type_nom, date,
+                                   depart_reel, fin_reelle, conduite_s, sur_place_s, pauses_s)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                $id, $this->entreprise(), $chauffeurId, $tourneeTypeId, $tourneeTypeNom, $date,
+                $temps['depart_reel'], $temps['fin_reelle'], $temps['conduite_s'], $temps['sur_place_s'], $temps['pauses_s'],
+            ]
+        );
+
+        return true;
+    }
+
     public function setStatut(string $id, array $fields): void
     {
         $allowed = ['depart_reel', 'fin_reelle', 'distance_m', 'conduite_s', 'sur_place_s', 'pauses_s', 'retour_depot'];

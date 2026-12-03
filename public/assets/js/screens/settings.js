@@ -3,6 +3,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { openActionSheet } from '../ui/action-sheet.js';
+import { createStats } from '../ui/stats.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { playIconFeedback } from '../ui/motion.js';
 import { show } from '../ui/island.js';
@@ -132,18 +133,45 @@ function sousLigneSynchronisation() {
 }
 
 /** « Se déconnecter » : confirmation, auth.logout, écran Connexion. */
-/** V1.2 M6 : envoie les lieux du téléphone (jamais le domicile) ; rejouer ne crée pas de doublon. */
+/** V1.2 M6 : résultat de la reprise (lieux, tournées types, tournées). */
+function feuilleImportTelephone(resultat) {
+  const rapproches = Number(resultat?.rapproches ?? 0);
+  openActionSheet({
+    title: 'Données importées',
+    build(body, close) {
+      body.append(createStats([
+        { label: 'Lieux', value: String(resultat?.lieux ?? 0) },
+        { label: 'Tournées types', value: String(resultat?.tourneesTypes ?? 0) },
+        { label: 'Tournées', value: String(resultat?.tournees ?? 0) },
+      ]));
+      if (rapproches > 0) {
+        body.append(el('p', {
+          className: 'action-sheet__description',
+          text: rapproches > 1
+            ? `${rapproches} lieux déjà présents, rapprochés`
+            : '1 lieu déjà présent, rapproché',
+        }));
+      }
+      body.append(el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Fermer',
+        on: { click: () => close() },
+      }));
+    },
+  });
+}
+
+/** V1.2 M6 : reprise des lieux, tournées types et tournées du téléphone (jamais le domicile). */
 async function importerDonneesTelephone() {
-  const { show } = await import('../ui/island.js');
   try {
     const sauvegarde = await buildBackupPayload();
-    const resultat = await apiRequest('migration.import_device', { places: sauvegarde.places ?? [] });
-    show({
-      icon: 'check',
-      title: `${resultat.ajoutes} lieu${resultat.ajoutes > 1 ? 'x' : ''} ajouté${resultat.ajoutes > 1 ? 's' : ''}`,
-      detail: `${resultat.rapproches} déjà présent${resultat.rapproches > 1 ? 's' : ''}, rapproché${resultat.rapproches > 1 ? 's' : ''}${resultat.ignores ? ` ; ${resultat.ignores} ignoré${resultat.ignores > 1 ? 's' : ''}` : ''}`,
-      duration: 6000,
+    const resultat = await apiRequest('migration.import_device', {
+      places: sauvegarde.places ?? [],
+      tourTypes: sauvegarde.tourTypes ?? [],
+      tours: sauvegarde.tours ?? [],
     });
+    feuilleImportTelephone(resultat);
   } catch (error) {
     show({ icon: 'warning', title: 'Import impossible', detail: error?.message ?? '', duration: 6000 });
   }

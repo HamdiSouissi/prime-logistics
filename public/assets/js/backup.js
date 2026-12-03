@@ -7,6 +7,7 @@ import {
   putPlace, putRecord, saveNavProvider, saveSettings,
 } from './storage.js';
 import { deleteTour, listTours, saveTour } from './history-store.js';
+import { getTourTypes } from './v11.js';
 import { restoreTour } from './live-tour.js';
 import { refreshHistory } from './history-actions.js';
 import { showToast } from './ui/toast.js';
@@ -23,9 +24,10 @@ function environment() {
 
 /** Charge utile d'export : historique + carnet + apprentissage + réglages. */
 export async function buildBackupPayload() {
-  const [tours, places, learning, settings] = await Promise.all([
+  const [tours, places, tourTypes, learning, settings] = await Promise.all([
     listTours(),
     getPlaces(),
+    getTourTypes(),
     getRecord('learning', BACKUP_ID),
     loadSettings(environment()),
   ]);
@@ -35,6 +37,7 @@ export async function buildBackupPayload() {
     exportedAt: new Date().toISOString(),
     tours: tours.map(restoreTour).filter(Boolean),
     places: places ?? [],
+    tourTypes: tourTypes ?? [],
     learning: learning && typeof learning === 'object' ? learning : { id: BACKUP_ID, serviceSamples: [], legFactors: {}, tours: 0 },
     settings: {
       departTime: settings.departTime,
