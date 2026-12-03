@@ -1011,3 +1011,13 @@
 **Décisions « À valider par Hamdi » (V1.2) :** migration 002 et repli de nom « Point » ; compte rendu de la fiche de lieu enregistré via `places.save` en mode compte ; `refuse` retiré de la file ; `check-server.php` exige PHP 8.2 (la spec), alors que le projet annonce 8.1+ ; `docs/ETAT_PROJET.md` garde la mention historique « cache v38 » de la v1.1.2.
 
 **Reste à faire :** M6 (import des données du téléphone, `migration.import_device`), M7 (import/export serveur, filtre chauffeur), M9 (version 1.2.0, CHANGELOG, tests et captures, décisions finales), M5 compléments listés ci-dessus.
+
+## V1.2 — lots M6, M7 et M9 (partiels)
+
+- **M6** : `migration.import_device` (admin, dispatcher) reprend les lieux de l'export local, sans domicile. Rapprochement par `findProche` (boîte d'environ 50 m, même nom ou adresse) ; rejeu sans doublon. Bouton « Importer les données de ce téléphone » dans Réglages. Tournées types et historique non repris.
+- **M7** : sur compte, l'import Excel/CSV écrit les tournées types et les lieux via `tourtypes.save` (réservé à admin et dispatcher). Non fait : filtre « Chauffeur » et période dans l'export d'historique.
+- **M9** : version 1.2.0 dans Réglages › À propos. CHANGELOG `[1.2.0]` non rédigé tant que M7 n'est pas complet.
+
+**À valider par Hamdi (M6, M7)** : rapprochement des lieux par nom et boîte de 0,0005° (au lieu d'un rayon strict de 50 m) ; import Excel sur compte sans colonne « Tournée » : le point reste ajouté à la tournée du jour en local ; `tourtypes.save` crée les lieux nouveaux sans id (rapprochement côté serveur).
+
+**Reste à faire :** M7 (filtre chauffeur et période à l'export), M6 (tournées types et historique), M9 (CHANGELOG 1.2.0, documentation finale).

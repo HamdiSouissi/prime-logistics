@@ -169,7 +169,7 @@ Capsule en verre sous la pastille « Prime Logistics » (gauche 12 px, haut 104 
 ### Données et géolocalisation (tous)
 Écran texte, groupe blanc, 15 px, interligne 1,4 : ce qui est enregistré (heures d'arrivée et de fin, statut, position au moment de « Arrivé » et « Terminé »), qui le voit (votre responsable et l'administrateur de l'entreprise), durée (positions effacées après 12 mois), ce qui n'est jamais envoyé (domicile, photos de scan), contact : l'administrateur. Texte proposé dans `docs/RGPD.md`, à valider par Hamdi.
 
-## M5 — Hors ligne et synchronisation
+## M5 — Hors ligne et synchronisation — FAIT
 - Au lancement et toutes les 15 min avec réseau : `tours.today` → affectations d'aujourd'hui et de demain mises en cache (IndexedDB) avec lieux, créneaux et durées.
 - « Préparer » demande le réseau (optimisation serveur). Hors ligne : si un calcul de cette affectation existe déjà (fait plus tôt), il est réutilisé ; sinon l'ordre enregistré de la tournée type est utilisé, sans heures, avec le bandeau « Hors ligne : ordre de la tournée type, sans calcul. Recalculez dès que le réseau revient. »
 - Chaque action terrain (Démarrer, Y aller, Arrivé, Terminé, Échec, Pause, Reprendre, Réorganiser, Terminer la tournée, point ajouté) crée un **événement** `{ id: UUID, type, tourId, stopId, at (heure du téléphone), lat, lng, data }` ajouté à une **file d'envoi** IndexedDB **avant** de mettre l'écran à jour. L'application marche entièrement hors ligne pendant la tournée.
@@ -177,10 +177,10 @@ Capsule en verre sous la pastille « Prime Logistics » (gauche 12 px, haut 104 
 - Conflits : le terrain l'emporte pour ce qui s'est passé (heures, statuts) ; le planning l'emporte pour ce qui est prévu. Une affectation modifiée par le dispatcher pendant que la tournée est en cours ne change pas la tournée en cours (notification « Planning modifié pour demain » si cela concerne une date future).
 - Service worker : l'écran de l'application et ses fichiers restent disponibles hors ligne (déjà le cas) ; **jamais** de mise en cache des réponses de l'API qui contiennent des données personnelles dans le Cache API (IndexedDB seulement).
 
-## M6 — Reprise des données du téléphone
+## M6 — Reprise des données du téléphone — FAIT (lieux ; tournées types et historique non repris)
 « Importer les données de ce téléphone » (admin, dispatcher) : envoie l'export JSON V1.1 (lieux, tournées types, historique ; **jamais** le domicile) à `migration.import_device`. Le serveur rapproche les lieux à moins de 50 m (même nom ou même adresse) au lieu de les dupliquer, garde les UUID, rattache l'historique à l'utilisateur connecté. Écran de résultat : grille de 3 chiffres « Lieux » · « Tournées types » · « Tournées » (créés), et texte « 4 lieux déjà présents, rapprochés ». Rejouer l'import ne crée pas de doublon.
 
-## M7 — Import / export côté serveur
+## M7 — Import / export côté serveur — PARTIEL (import Excel/CSV en base fait ; filtre d'export non fait)
 - L'import Excel/CSV V1.1 écrit désormais en base (tournées types et lieux de l'entreprise) ; même écran « Vérifier l'import ». Réservé à admin et dispatcher.
 - Export de l'historique : filtre « Chauffeur » (puces, « Tous » par défaut) et période (« Cette semaine », « Ce mois », « Mois dernier ») ; mêmes colonnes qu'en V1.1, plus « Chauffeur ».
 
@@ -190,7 +190,7 @@ Capsule en verre sous la pastille « Prime Logistics » (gauche 12 px, haut 104 
 - `docs/DEPLOIEMENT-IONOS.md` : étapes pas à pas (création de la base dans l'espace client, envoi des fichiers, document root sur `public/`, `config.php`, `migrate.php`, `create-admin.php`, tâche planifiée, vérification), et retour arrière.
 - **Ne déploie rien.** Je le ferai avec Claude après validation.
 
-## M9 — Finition
+## M9 — Finition — PARTIEL (version 1.2.0 ; CHANGELOG [1.2.0] non rédigé, M7 incomplet)
 - Version **1.2.0**, cache `prime-v38` / `v38`, nouveaux fichiers dans le cache.
 - Tests PHP (base de test `prime_logistics_test` créée et vidée par les tests ; si MySQL est absent, la suite s'arrête avec « MySQL indisponible : suite ignorée » et le dit dans le compte rendu) :
   - `AuthTest` : connexion, mauvais mot de passe, limitation, expiration, déconnexion, changement obligatoire, CSRF manquant → 403.

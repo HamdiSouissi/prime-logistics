@@ -227,7 +227,7 @@ function sectionsSession() {
   ];
 }
 
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 
 function tile(name, tone) {
   return el('span', { className: `settings-tile settings-tile--${tone}` }, [icon(name, 18)]);
