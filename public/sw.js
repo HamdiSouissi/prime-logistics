@@ -78,6 +78,7 @@ const SHELL_ASSETS = [
   '/assets/js/storage.js',
   '/assets/js/v11.js',
   '/assets/js/point-sheet.js',
+  '/assets/js/sync-queue.js',
   '/assets/js/tourtype-actions.js',
   '/assets/js/screens/tourtypes.js',
   '/assets/js/screens/tourtype.js',

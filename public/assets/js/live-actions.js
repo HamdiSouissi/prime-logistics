@@ -3,6 +3,7 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
+import { enregistrerEvenement } from './sync-queue.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
   applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour,
@@ -93,6 +94,8 @@ export async function startLiveTour() {
     // V1.2 M4b : l'affectation du planning suit la tournée (carte « En cours », sync en M5).
     affectationId: state.tour?.affectationId ?? null,
   }), position);
+  // V1.2 M5 : l'événement part vers la file d'envoi (compte connecté).
+  enregistrerEvenement({ type: 'depart', tourId: started?.id, data: { affectationId: started?.affectationId ?? null }, position });
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
   // référence figée (endAtPredicted) pour l'écart affiché pendant la tournée.
@@ -131,6 +134,7 @@ export function pauseLiveTour(reason) {
   const updated = pauseTour(state.liveTour, reason);
   if (updated === state.liveTour) return;
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
+  enregistrerEvenement({ type: 'pause', tourId: state.liveTour?.id, data: { reason: reason ?? null } });
   window.clearInterval(pauseIslandTimer);
   // Island persistante (maquette L7) : rond 38 px à barres orange, « Reprendre » à droite.
   // V1.1.1 C5 : le temps de pause ouvre le détail, la fin prévue décalée suit.
@@ -164,6 +168,7 @@ export function resumeLiveTour() {
   if (updated === state.liveTour) return;
   startPositionWatch();
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
+  enregistrerEvenement({ type: 'reprise', tourId: state.liveTour?.id });
   window.clearInterval(pauseIslandTimer);
   pauseIslandTimer = 0;
   pauseIslandDismiss?.();
@@ -365,6 +370,7 @@ export async function markArrived(stopId) {
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'arrive', { position });
   setState({ liveTour: updated });
+  enregistrerEvenement({ type: 'arrivee', tourId: liveTour.id, stopId, position });
 
   const gap = distanceM(position, stop);
   if (gap !== null && gap > 300) {
@@ -380,6 +386,7 @@ export function markDone(stopId) {
   const updated = applyStopAction(snapshot, stopId, 'done');
   if (updated === snapshot) return;
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
+  enregistrerEvenement({ type: 'fin_sur_place', tourId: snapshot.id, stopId, position: null });
   // V1.1.2 D3 : la capsule nomme le point livré.
   const name = snapshot.stops.find((item) => item.id === stopId)?.nom ?? '';
   showToast('Arrêt terminé', {
@@ -695,6 +702,7 @@ export async function finishLiveTour() {
   releaseWakeLock();
   stopPositionWatch();
   const completed = completeTour(liveTour, position);
+  enregistrerEvenement({ type: 'fin_tournee', tourId: liveTour.id, position });
   try {
     await learnFromTour(completed);
     setState({ learning: { tours: (getState().learning?.tours ?? 0) + 1 } });

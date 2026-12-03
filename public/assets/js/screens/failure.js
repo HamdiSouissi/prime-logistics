@@ -8,6 +8,7 @@ import { SCREENS, getState, setState } from '../state.js';
 import { formatDuration } from '../ui/format.js';
 import { clockLabel } from '../core/prediction.js';
 import { applyStopAction } from '../live-tour.js';
+import { enregistrerEvenement } from '../sync-queue.js';
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 
@@ -125,6 +126,7 @@ export function confirmFailure(reasonId, note) {
     note,
   });
   if (updated === snapshot) return;
+  enregistrerEvenement({ type: 'echec', tourId: liveTour.id, stopId: stop.id, data: { reason: reason?.label ?? reasonId, note } });
 
   setState({
     liveTour: updated,

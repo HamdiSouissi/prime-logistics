@@ -533,6 +533,16 @@ subscribe(() => {
 window.addEventListener('online', () => setState({ offline: false }));
 window.addEventListener('offline', () => setState({ offline: true }));
 
+// V1.2 M5 : la bannière hors ligne indique les actions restées dans la file.
+async function majBanniereHorsLigne() {
+  const { nombreEnAttente } = await import('./sync-queue.js');
+  const n = await nombreEnAttente();
+  const texte = roots.offline.querySelector('span');
+  if (texte) texte.textContent = n > 0 ? `Vous êtes hors ligne · ${n} action${n > 1 ? 's' : ''} en attente` : 'Vous êtes hors ligne';
+}
+window.addEventListener('offline', majBanniereHorsLigne);
+window.setInterval(() => { if (getState().offline) majBanniereHorsLigne(); }, 10000);
+
 // Aucun compteur : les durées affichées sont recalculées au retour dans l'application.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
