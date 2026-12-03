@@ -188,6 +188,15 @@ function orderRow({ dot, label, eta, leg, last = false, tail = null, tailExtra =
   ]);
 }
 
+/** Attente avant créneau en minutes → « 1 h 27 » ou « 45 min » (recette M4d). */
+function formatWait(minutes) {
+  const total = Math.max(0, Math.round(Number(minutes) || 0));
+  if (total < 60) return `${total} min`;
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest}`;
+}
+
 /** Sous-ligne d'un arrêt : type, attente ou retard de créneau (maquette L5). */
 function stopSubline(stop, detail) {
   const typeLabel = stop.type === 'boutique' ? 'Boutique' : 'Magasin';
@@ -197,7 +206,8 @@ function stopSubline(stop, detail) {
     if (detail.late_min > 0) {
       bits.push(el('span', { className: 'pl-stop__late', text: `créneau ${windowLabel(win)} dépassé de ${detail.late_min} min` }));
     } else if (detail.wait_min > 0) {
-      bits.push(`attente ${detail.wait_min} min (ouvre ${win.start ?? ''})`);
+      // Recette M4d : l'attente est celle de l'arrêt qui porte le créneau.
+      bits.push(el('span', { className: 'pl-stop__wait', text: `attente ${formatWait(detail.wait_min)}` }));
     } else if (win.end && !win.start) {
       bits.push(`${windowLabel(win)} ✓`);
     } else if (win.start && win.end) {
@@ -221,7 +231,7 @@ function buildSteps(state) {
       dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(tour.lateStops ?? []).includes(id) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
       label: stop.label,
       eta,
-      leg: leg ? formatDuration(leg.duration_s) : null,
+      leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
       tail: el('div', { className: 'pl-order__sub' }, stopSubline(stop, detailById.get(id))),
     }));
   });
@@ -232,7 +242,7 @@ function buildSteps(state) {
       dot: el('span', { className: 'pl-tile pl-tile--sm' }, [icon('houseFill', 12, { fill: true })]),
       label: `Retour au dépôt${depotCity ? `, ${depotCity}` : ''}`,
       eta: tour.endTime ?? tour.endAtPredicted ?? tour.prediction?.endAtPredicted,
-      leg: lastLeg ? formatDuration(lastLeg.duration_s) : null,
+      leg: lastLeg ? `trajet ${formatDuration(lastLeg.duration_s)}` : null,
       last: true,
     }));
   }
@@ -429,7 +439,7 @@ function renderEditor(root, state) {
       dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(evaluation.detail ?? []).some((item) => item.id === id && item.late_min > 0) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
       label: stop.label,
       eta: evaluation.eta[id],
-      leg: leg ? formatDuration(leg.duration_s) : null,
+      leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
       className: `pl-order--editable${changedIds.has(id) ? ' is-moved' : ''}`,
       dataset: { stopId: id, index: String(index) },
       tail: stopSubline(stop, detailById.get(id)) ? el('div', { className: 'pl-order__sub' }, stopSubline(stop, detailById.get(id))) : null,
@@ -438,7 +448,7 @@ function renderEditor(root, state) {
     rows.push(row);
   });
   const lastLeg = evaluation.legs[evaluation.legs.length - 1];
-  rows.push(lockedRow(state, 'Retour au dépôt', evaluation.endAt, lastLeg ? formatDuration(lastLeg.duration_s) : null, true));
+  rows.push(lockedRow(state, 'Retour au dépôt', evaluation.endAt, lastLeg ? `trajet ${formatDuration(lastLeg.duration_s)}` : null, true));
   const list = el('div', { className: 'pl-group pl-group--editing' }, rows);
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [list]);
 

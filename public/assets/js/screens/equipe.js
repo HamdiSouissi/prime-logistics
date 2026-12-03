@@ -65,14 +65,18 @@ function segmenteRole(role, onChoisir) {
   return control;
 }
 
-/** Champ simple (Nom / E-mail) du groupe blanc. */
+/** Champ simple (Nom / E-mail) : même gabarit que l'écran Connexion
+   (libellé 13 px gris au-dessus de la valeur 17 px, groupe blanc). */
 function champTexte({ etiquette, valeur, type = 'text', onSaisie, autocomplete = 'off' }) {
   const champ = el('input', {
-    className: 'equipe-champ',
+    className: 'auth-field__input',
     attrs: { type, value: valeur, placeholder: etiquette, autocomplete, 'aria-label': etiquette },
     on: { input: () => onSaisie(champ.value) },
   });
-  return champ;
+  return el('div', { className: 'auth-row' }, [
+    el('label', { className: 'auth-field__label', attrs: { for: `equipe-champ-${type}` }, text: etiquette }),
+    el('div', { className: 'auth-field' }, [champ]),
+  ]);
 }
 
 /** Saisie silencieuse d'un champ de la feuille : état à jour, écran intact. */
@@ -108,7 +112,7 @@ function feuilleCompte(sheet) {
     && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(sheet.email ?? '').trim());
 
   const contenu = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
-    el('div', { className: 'pl-group equipe-form' }, [
+    el('div', { className: 'auth-group equipe-form' }, [
       champTexte({ etiquette: 'Nom', valeur: sheet.nom, onSaisie: (v) => { majCompteQuiet('nom', v); bouton.refresh(); } }),
       champTexte({ etiquette: 'E-mail', valeur: sheet.email, type: 'email', onSaisie: (v) => { majCompteQuiet('email', v); bouton.refresh(); } }),
     ]),
@@ -138,12 +142,19 @@ function feuilleCompte(sheet) {
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer la feuille du compte');
 
-  const bouton = primaryButton('Enregistrer', { onClick: () => enregistrerCompte(), disabled: !valide || sheet.saving === true || sheet.tempPassword != null });
-  // Saisie silencieuse : l'état du bouton suit le formulaire sans re-rendu.
-  bouton.refresh = () => {
-    const courant = getState().compteSheet;
-    bouton.disabled = !compteValide() || courant?.saving === true || courant?.tempPassword != null;
-  };
+  // Recette M4d : après la création (mot de passe affiché), le pied devient
+  // « Terminé » : ferme la feuille et revient à la liste Équipe mise à jour.
+  const apresCreation = creation && sheet.tempPassword != null;
+  const bouton = apresCreation
+    ? primaryButton('Terminé', { onClick: () => fermerCompte() })
+    : primaryButton('Enregistrer', { onClick: () => enregistrerCompte(), disabled: !valide || sheet.saving === true });
+  if (!apresCreation) {
+    // Saisie silencieuse : l'état du bouton suit le formulaire sans re-rendu.
+    bouton.refresh = () => {
+      const courant = getState().compteSheet;
+      bouton.disabled = !compteValide() || courant?.saving === true;
+    };
+  }
   const footer = el('div', { className: 'sheet-footer pl-footer' }, [bouton]);
 
   const feuille = el('section', {

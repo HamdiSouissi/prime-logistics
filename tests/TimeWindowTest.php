@@ -15,6 +15,127 @@ use PrimeLogistics\Services\RoutingProvider;
 use PrimeLogistics\Services\TimeWindowPlanner;
 use PrimeLogistics\Services\TspSolver;
 use PrimeLogistics\Services\UnreachableStopException;
+use PrimeLogistics\Services\Prediction\PredictionService;
+use PrimeLogistics\Services\Prediction\LegTimer;
+use PrimeLogistics\Services\OsrmClient;
+use PrimeLogistics\Services\TomTomClient;
+use PrimeLogistics\Support\HttpClientInterface;
+use PrimeLogistics\Support\FileCache;
+use PrimeLogistics\Support\GlobalThrottle;
+use PrimeLogistics\Services\TrafficQuota;
+
+/**
+ * Client HTTP factice (recette M4d) : OSRM répond avec des durées
+ * déterministes (distance à vol d'oiseau / vitesse), toute URL TomTom lève
+ * une exception pour passer par le repli OSRM. Aucun réseau réel.
+ */
+final class TimeWindowFakeHttp implements HttpClientInterface
+{
+    private const VITESSE = 47.0; // km/h
+
+    /** @param array<string, string> $headers */
+    public function get(string $url, array $headers = [], int $timeout = 10): array
+    {
+        if (str_contains($url, 'tomtom')) {
+            throw new RuntimeException('TomTom indisponible (test).');
+        }
+        $path = (string) (parse_url($url, PHP_URL_PATH) ?? '');
+        // /table/v1/<profil>/<lat,lng;...> → coordonnées après le profil.
+        if (preg_match('#/[a-z]+/([0-9.]+,[0-9.]+(?:;[0-9.]+,[0-9.]+)*)$#', $path, $m) === 1) {
+            $liste = $m[1];
+        } else {
+            $liste = '';
+        }
+        $coords = [];
+        foreach (explode(';', $liste) as $segment) {
+            $parts = explode(',', trim($segment));
+            if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
+                $coords[] = [(float) $parts[1], (float) $parts[0]]; // lat, lng
+            }
+        }
+        if (count($coords) < 2) {
+            return ['status' => 404, 'body' => '{}', 'headers' => []];
+        }
+        $distance = static function (array $a, array $b): float {
+            return hypot(($a[0] - $b[0]) * 111320.0, ($a[1] - $b[1]) * 111320.0 * cos(deg2rad($a[0])));
+        };
+        $n = count($coords);
+        $dur = static fn (int $a, int $b): float => $distance($coords[$a], $coords[$b]) / (self::VITESSE * 1000.0 / 3600.0);
+        $dist = static fn (int $a, int $b): float => $distance($coords[$a], $coords[$b]);
+        if (str_contains($url, '/table')) {
+            $durations = [];
+            $distances = [];
+            for ($a = 0; $a < $n; $a++) {
+                $durations[] = array_map(static fn (int $b) => $a === $b ? 0.0 : $dur($a, $b), range(0, $n - 1));
+                $distances[] = array_map(static fn (int $b) => $a === $b ? 0.0 : $dist($a, $b), range(0, $n - 1));
+            }
+
+            return ['status' => 200, 'body' => json_encode(['code' => 'Ok', 'durations' => $durations, 'distances' => $distances]), 'headers' => []];
+        }
+        if (str_contains($url, '/route')) {
+            $total = 0.0;
+            $totalDist = 0.0;
+            for ($a = 0; $a < $n - 1; $a++) {
+                $total += $dur($a, $a + 1);
+                $totalDist += $dist($a, $a + 1);
+            }
+            $geometry = array_map(static fn (array $c) => [$c[1], $c[0]], $coords);
+
+            return ['status' => 200, 'body' => json_encode([
+                'code' => 'Ok',
+                'routes' => [['duration' => $total, 'distance' => $totalDist, 'geometry' => ['coordinates' => $geometry]]],
+            ]), 'headers' => []];
+        }
+
+        return ['status' => 404, 'body' => '{}', 'headers' => []];
+    }
+
+    /** @param array<string, string> $headers */
+    public function post(string $url, string $body, array $headers = [], int $timeout = 10): array
+    {
+        return ['status' => 404, 'body' => '{}', 'headers' => []];
+    }
+}
+
+/** Matrice haversine / 47 km/h : la même métrique que TimeWindowFakeHttp. */
+function matriceHaversine(array $points): array
+{
+    $distance = static function (array $a, array $b): float {
+        return hypot(($a['lat'] - $b['lat']) * 111320.0, ($a['lng'] - $b['lng']) * 111320.0 * cos(deg2rad($a['lat'])));
+    };
+    $n = count($points);
+    $durations = [];
+    $distances = [];
+    for ($a = 0; $a < $n; $a++) {
+        $durationsRow = [];
+        $distancesRow = [];
+        for ($b = 0; $b < $n; $b++) {
+            $metres = $a === $b ? 0.0 : $distance($points[$a], $points[$b]);
+            $durationsRow[] = $metres / (47.0 * 1000.0 / 3600.0);
+            $distancesRow[] = $metres;
+        }
+        $durations[] = $durationsRow;
+        $distances[] = $distancesRow;
+    }
+
+    return ['durations' => $durations, 'distances' => $distances];
+}
+
+/** OptimizationService avec la prévision réelle (LegTimer sans trafic, OSRM factice). */
+function serviceAvecPrediction(array $points): OptimizationService
+{
+    $http = new TimeWindowFakeHttp();
+    $osrm = new OsrmClient($http, new GlobalThrottle(sys_get_temp_dir() . '/primelogistics-throttle-test'), ['base_url' => 'http://osrm.test', 'profile' => 'driving']);
+    $tomtom = new TomTomClient($http, new GlobalThrottle(sys_get_temp_dir() . '/primelogistics-throttle-test'), new TrafficQuota(sys_get_temp_dir() . '/primelogistics-quota-test'), ['provider' => 'none', 'tomtom_key' => ''], 0);
+    $cache = new FileCache(sys_get_temp_dir() . '/primelogistics-timewindow-test');
+    $timer = new LegTimer($tomtom, $osrm, $cache, ['provider' => 'osrm', 'hour_coefficients' => ['00:00' => 1.0]]);
+
+    return new OptimizationService(
+        new TimeWindowFakeProvider(matriceHaversine($points)),
+        new TspSolver(16, 12, 10),
+        new PredictionService($timer)
+    );
+}
 
 final class TimeWindowFakeProvider implements RoutingProvider
 {
@@ -325,6 +446,61 @@ try {
 } catch (UnreachableStopException $error) {
     $check('cellule nulle : exception nommée', true, $error->getMessage());
 }
+
+// ---------------------------------------------------------------- 13. Recette M4d : attente du créneau portée par le bon arrêt
+// Cas exact de la recette : dépôt Gerland, départ 05:00, deux arrêts sans
+// créneau proches, un arrêt avec créneau 07:00-10:00. Tronçons 4/3/1/2 min,
+// services 20/5/20 min → premier arrêt 05:04, attente 1 h 27 sur l'arrêt à
+// créneau (arrivée 07:00), fin ~07:22. La prévision doit aligner les créneaux
+// sur l'ORDRE retenu (correctif M4d), jamais sur l'ordre d'entrée.
+$pointsCreneau = [
+    ['lat' => 45.7350, 'lng' => 4.8420], // dépôt Gerland
+    ['lat' => 45.7577, 'lng' => 4.8320], // A : Bellecour, sans créneau (~2,7 km)
+    ['lat' => 45.7620, 'lng' => 4.8550], // B : Bouchut, sans créneau (~3,4 km)
+    ['lat' => 45.7578, 'lng' => 4.8522], // C : Garibaldi, créneau 07:00-10:00
+];
+$stopsCreneau = [
+    ['id' => 'a', 'label' => 'Arrêt sans créneau A', 'lat' => 45.7577, 'lng' => 4.8320],
+    ['id' => 'b', 'label' => 'Arrêt sans créneau B', 'lat' => 45.7620, 'lng' => 4.8550],
+    ['id' => 'c', 'label' => 'Arrêt à créneau 7h-10h', 'lat' => 45.7578, 'lng' => 4.8522],
+];
+$windowsCreneau = [null, null, ['start' => '07:00', 'end' => '10:00']];
+$resultatCreneau = serviceAvecPrediction($pointsCreneau)->optimize(
+    ['label' => 'Dépôt Gerland', 'lat' => 45.7350, 'lng' => 4.8420],
+    $stopsCreneau,
+    DEPART,               // 2026-11-30T05:00:00+01:00
+    [1200, 300, 1200],    // 20 min, 5 min, 20 min
+    [],
+    false,
+    null,
+    $windowsCreneau
+);
+$arriveesCreneau = [];
+foreach ($resultatCreneau['arrivals'] ?? [] as $detail) {
+    $arriveesCreneau[$detail['id']] = $detail;
+}
+// Premier arrêt = départ + trajet (4 min à ~05:04 ; le réseau de rues
+// simulé donne 3 à 5 min selon le point retenu en premier).
+$premier = $arriveesCreneau['a'] ?? $arriveesCreneau['b'];
+$check('créneau déplacé : premier arrêt (sans créneau) ~05:04 (départ + trajet)',
+    isset($premier) && substr((string) $premier['arrival'], 11, 5) >= '05:03'
+        && substr((string) $premier['arrival'], 11, 5) <= '05:07'
+        && (int) $premier['wait_min'] === 0,
+    json_encode($premier ?? null));
+$check('créneau déplacé : l’arrivée à l’arrêt à créneau est repoussée à 07:00',
+    isset($arriveesCreneau['c']) && substr((string) $arriveesCreneau['c']['arrival'], 11, 5) === '07:00'
+        && (int) $arriveesCreneau['c']['wait_min'] >= 85,
+    json_encode($arriveesCreneau['c'] ?? null));
+$check('créneau déplacé : aucun autre arrêt en attente',
+    (int) ($arriveesCreneau['b']['wait_min'] ?? 0) === 0
+        && (int) ($arriveesCreneau['a']['wait_min'] ?? 0) === 0,
+    json_encode($arriveesCreneau['b'] ?? null));
+$finCreneau = substr((string) ($resultatCreneau['end_time'] ?? ''), 11, 5);
+$check('créneau déplacé : fin ~07:22 (attente comprise dans le choix de l’ordre)',
+    $finCreneau >= '07:19' && $finCreneau <= '07:26', $finCreneau);
+$ordre = $resultatCreneau['order'] ?? [];
+$check('créneau déplacé : l’arrêt à créneau est en dernier',
+    $ordre === [0, 1, 2] || $ordre === [1, 0, 2], json_encode($ordre));
 
 printf("\n%d assertion(s), %d échec(s).\n", $assertions, count($failures));
 exit($failures === [] ? 0 : 1);

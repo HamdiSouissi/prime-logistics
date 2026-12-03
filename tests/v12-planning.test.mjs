@@ -244,7 +244,10 @@ async function main() {
     await page.waitForSelector('#planning-screen:not([hidden])');
     await page.waitForTimeout(400);
     // Groupe du jour : première ligne = Tournée 2 de Karim (a1).
-    const groupeJour = page.locator('#planning-screen .planning-group').nth(aujourdhui);
+    // Recette M4d : les journées passées sans affectation n'ont plus de groupe ;
+    // dans ce mock, seule la journée passée 0 porte « AFFECTATION_PASSEE ».
+    const indexGroupeJour = aujourdhui > 0 ? 1 : 0;
+    const groupeJour = page.locator('#planning-screen .planning-group').nth(indexGroupeJour);
     await groupeJour.locator('.planning-row').first().tap();
     await page.waitForSelector('#affectation-screen:not([hidden])', { timeout: 10000 });
     await page.waitForTimeout(600);
@@ -419,8 +422,9 @@ async function main() {
         const marqueurDepot = await page.locator('#map .leaflet-marker-icon').count();
         check('réel : carte « dépôt seul » (un seul marqueur)', marqueurDepot === 1, String(marqueurDepot));
         const vue = await page.evaluate(() => import('/assets/js/map.js').then((mod) => mod.cartePourTest()));
-        check('réel : carte centrée sur le dépôt Lyon', vue !== null
-          && Math.abs(vue.lat - 45.7538) < 0.05 && Math.abs(vue.lng - 4.857) < 0.05 && vue.zoom >= 12,
+        // Dépôt Gerland (fixture M4d : jamais à l'adresse d'un arrêt).
+        check('réel : carte centrée sur le dépôt Gerland', vue !== null
+          && Math.abs(vue.lat - 45.735) < 0.05 && Math.abs(vue.lng - 4.842) < 0.05 && vue.zoom >= 12,
           JSON.stringify(vue));
         await capture(page, join(OUT, 'planning-reel-390x844.png'));
 

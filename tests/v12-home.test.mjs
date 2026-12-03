@@ -634,6 +634,16 @@ async function partieReelle(wk) {
         real: true,
         optimizeMock: false, // optimize réel côté serveur
       }, async (page) => {
+        // Recette M4d : OSRM public s'il répond, sinon stub local — le compte
+        // rendu le dit et les contrôles d'heures sont calculés depuis la réponse.
+        console.log(`[reel optimize] OSRM utilisé : ${infos.osrm}`);
+        let prediction = null;
+        page.on('response', async (response) => {
+          if (!/action=optimize/.test(response.url())) return;
+          try {
+            prediction = (await response.json())?.data?.prediction ?? null;
+          } catch { /* corps absent */ }
+        });
         await boot(page, APP, '#login-screen:not([hidden])');
         await remplir(page, '#login-email', infos.chauffeur.email);
         await remplir(page, '#login-password', infos.chauffeur.password);
@@ -649,6 +659,44 @@ async function partieReelle(wk) {
         check('réel optimize : « Arrêts 45 min » (20 + 20 + 5 reçus par le serveur)', arrets === '45 min', arrets);
         check('réel optimize : fin de tournée affichée', (await page.locator('#tour-screen .pl-arrival-card__time').textContent()).startsWith('~'));
         check('réel optimize : 3 arrêts dans l\'ordre', (await page.locator('#tour-screen .pl-order__label').count()) >= 3);
+
+        // Recette M4d (bug créneaux) : les heures d'arrivée partent de l'heure
+        // de départ affichée ; l'attente est sur l'arrêt qui porte le créneau ;
+        // les durées de tronçon à droite sont préfixées « trajet ».
+        if (prediction) {
+          const minutesDe = (texte) => {
+            // ISO complet → heures/minutes locales ; sinon « ~07:32 ».
+            if (String(texte).includes('T')) {
+              const d = new Date(texte);
+              return d.getHours() * 60 + d.getMinutes();
+            }
+            const parts = String(texte).replace(/[^0-9:]/g, '').split(':');
+            return parts.length >= 2 ? Number(parts[0]) * 60 + Number(parts[1]) : NaN;
+          };
+          const premierEta = await page.locator('#tour-screen .pl-order__eta').first().textContent();
+          const attendu = 5 * 60 + Math.round(Number(prediction.legs?.[0]?.durationS ?? 0) / 60);
+          const affiche = minutesDe(premierEta);
+          check('réel optimize : premier arrêt = départ (05:00) + trajet',
+            Number.isFinite(affiche) && Math.abs(affiche - attendu) <= 2,
+            `affiché ${premierEta} ; attendu ~${String(Math.floor(attendu / 60)).padStart(2, '0')}:${String(attendu % 60).padStart(2, '0')}`);
+          const sousLignes = await page.locator('#tour-screen .pl-order__sub').allTextContents();
+          const attente = sousLignes.find((ligne) => /attente \d+/.test(ligne));
+          const attentePrevue = (prediction.arrivals ?? []).some((detail) => Number(detail.wait_min) > 0);
+          check("réel optimize : l'attente est affichée sur l'arrêt qui porte le créneau",
+            attentePrevue ? Boolean(attente) : true,
+            sousLignes.join(' | '));
+          check('réel optimize : trajets préfixés « trajet »',
+            (await page.locator('#tour-screen .pl-order__leg', { hasText: 'trajet ' }).count()) >= 1,
+            sousLignes.join(' | '));
+          const finAffichee = await page.locator('#tour-screen .pl-arrival-card__time').textContent();
+          const finPrevue = minutesDe(prediction.endAt);
+          const finLue = minutesDe(finAffichee);
+          check('réel optimize : fin affichée = fin calculée (attente comprise)',
+            Number.isFinite(finLue) && Math.abs(finLue - finPrevue) <= 2,
+            `affiché ${finAffichee} ; prévu ${prediction.endAt}`);
+        } else {
+          check('réel optimize : prévision reçue', false, 'aucune réponse optimize capturée');
+        }
         await capture(page, join(OUT, 'tournee-prete-reel-optimize-390x844.png'));
       });
     } finally {

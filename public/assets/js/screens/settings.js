@@ -153,7 +153,6 @@ function sectionsSession() {
   const utilisateur = getUtilisateur();
   const entreprise = getEntreprise();
   const estAdmin = utilisateur?.role === 'admin';
-  const estEncadrement = utilisateur?.role === 'admin' || utilisateur?.role === 'dispatcher';
   return [
     sectionTitle('Compte'),
     el('div', { className: 'pl-group' }, [
@@ -182,17 +181,14 @@ function sectionsSession() {
     ])] : []),
     sectionTitle('Données'),
     el('div', { className: 'pl-group' }, [
-      ...(estEncadrement ? [v11Row({
-        glyph: 'uploadTray', tone: 'blue', title: 'Importer les données de ce téléphone',
-        // M6 : le rapprochement serveur n'existe pas encore ; la ligne reste en place.
-        detail: 'Lieux et tournées types de V1.1',
-      })] : []),
       v11Row({
         glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation',
         last: true,
         onActivate: () => setState({ screen: SCREENS.RGPD }),
       }),
     ]),
+    // M6 ajoutera ici « Importer les données de ce téléphone » (admin, dispatcher) :
+    // masquée tant que le rapprochement serveur n'existe pas (recette M4d).
   ];
 }
 

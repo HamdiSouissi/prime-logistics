@@ -153,7 +153,8 @@ async function main() {
     check('réglages admin : ligne « Synchronisation »', texte.includes('Synchronisation'));
     check('réglages admin : ligne « Se déconnecter »', texte.includes('Se déconnecter'));
     check('réglages admin : section ÉQUIPE avec « Utilisateurs »', texte.includes('ÉQUIPE') && texte.includes('Utilisateurs'));
-    check('réglages admin : « Importer les données de ce téléphone »', texte.includes('Importer les données de ce téléphone'));
+    // Recette M4d : ligne « Importer les données de ce téléphone » masquée jusqu'à M6.
+    check('réglages admin : « Importer les données de ce téléphone » masqué (M6)', !texte.includes('Importer les données de ce téléphone'));
     check('réglages admin : « Données et géolocalisation »', texte.includes('Données et géolocalisation'));
     check('réglages admin : dépôt de l’entreprise affiché', texte.includes('8 Place Bellecour 69002 Lyon'));
     const stepper = await page.locator('#settings-screen .pl-stepper__value', { hasText: '20 min' }).count();
@@ -226,8 +227,8 @@ async function main() {
     check('compte : segmenté Chauffeur | Dispatcher | Administrateur', segmente.join('|') === 'Chauffeur|Dispatcher|Administrateur', segmente.join('|'));
     const enregistrer = page.locator('#equipe-screen .equipe-compte-sheet .sheet-footer .pl-btn--primary');
     check('compte : Enregistrer désactivé tant que le formulaire est vide', await enregistrer.isDisabled());
-    await remplir(page, '#equipe-screen .equipe-champ[aria-label="Nom"]', 'Nina P.');
-    await remplir(page, '#equipe-screen .equipe-champ[aria-label="E-mail"]', 'nina@prime.test');
+    await remplir(page, '#equipe-screen .auth-field__input[aria-label="Nom"]', 'Nina P.');
+    await remplir(page, '#equipe-screen .auth-field__input[aria-label="E-mail"]', 'nina@prime.test');
     await page.waitForTimeout(300);
     check('compte : Enregistrer actif après saisie', !(await enregistrer.isDisabled()));
     await enregistrer.tap();
@@ -237,10 +238,13 @@ async function main() {
     check('compte : mot de passe temporaire 12 caractères affiché', mot === 'Xk7bR2mQ9pLz', mot);
     check('compte : note « Affiché une seule fois. »', (await page.locator('#equipe-screen .equipe-compte-sheet').innerText()).includes('Affiché une seule fois. À changer à la première connexion.'));
     check('compte : bouton « Copier » présent', (await page.locator('#equipe-screen .equipe-mdp .pl-mini-pill', { hasText: 'Copier' }).count()) === 1);
+    // Recette M4d : après création, le pied devient « Terminé » (noir, actif).
+    const boutonPied = page.locator('#equipe-screen .equipe-compte-sheet .sheet-footer .pl-btn--primary');
+    check('compte : après création, le bouton devient « Terminé »', (await boutonPied.textContent()) === 'Terminé' && !(await boutonPied.isDisabled()));
+    await boutonPied.tap();
+    await page.waitForTimeout(600);
+    check('compte : « Terminé » ferme la feuille et recharge la liste', (await page.locator('#equipe-screen .equipe-compte-sheet').count()) === 0 && (await page.locator('#equipe-screen .equipe-row').count()) >= 4);
     await capture(page, join(OUT, 'compte-nouveau-mdp-390x844.png'));
-    await page.locator('#equipe-screen .equipe-compte-sheet .pl-close').tap();
-    await page.waitForTimeout(400);
-    check('compte : retour à la liste après création', (await page.locator('#equipe-screen .pl-vrow').count()) >= 4);
     await ctx.close();
   });
 
@@ -256,7 +260,7 @@ async function main() {
     // Feuille de Karim B. (chauffeur actif).
     await page.locator('#equipe-screen .pl-vrow', { hasText: 'Karim B.' }).first().tap();
     await page.waitForSelector('#equipe-screen .equipe-compte-sheet', { timeout: 10000 });
-    check('compte existant : champs pré-remplis', (await page.locator('#equipe-screen .equipe-champ[aria-label="Nom"]').inputValue()) === 'Karim B.');
+    check('compte existant : champs pré-remplis', (await page.locator('#equipe-screen .auth-field__input[aria-label="Nom"]').inputValue()) === 'Karim B.');
     const segmenteChoisi = await page.locator('#equipe-screen .equipe-role-segment .pl-segment__item[aria-selected="true"]').textContent();
     check('compte existant : segmenté pré-rempli sur « Chauffeur »', segmenteChoisi === 'Chauffeur', segmenteChoisi);
     await page.locator('#equipe-screen .equipe-compte-sheet .pl-vrow', { hasText: 'Réinitialiser le mot de passe' }).tap();
@@ -282,7 +286,7 @@ async function main() {
     // Renommage : modification du nom puis Enregistrer → users.update.
     await page.locator('#equipe-screen .pl-vrow', { hasText: 'Karim B.' }).first().tap();
     await page.waitForSelector('#equipe-screen .equipe-compte-sheet', { timeout: 10000 });
-    await remplir(page, '#equipe-screen .equipe-champ[aria-label="Nom"]', 'Karim B.2');
+    await remplir(page, '#equipe-screen .auth-field__input[aria-label="Nom"]', 'Karim B.2');
     await page.locator('#equipe-screen .equipe-compte-sheet .sheet-footer .pl-btn--primary').tap();
     await page.waitForTimeout(600);
     check('compte : users.update appelé (nouveau nom)', appels.update?.nom === 'Karim B.2' && appels.update?.id === 'u1', JSON.stringify(appels.update));
@@ -301,10 +305,11 @@ async function main() {
       await page.waitForTimeout(400);
       const texte = await page.locator('#rgpd-screen').innerText();
       check(`rgpd ${w} : titre`, (await page.locator('#rgpd-screen .pl-head').innerText()).includes('Données et géolocalisation'));
-      check(`rgpd ${w} : ce qui est enregistré`, texte.includes('Vos heures d’arrivée et de fin, le statut de chaque arrêt et votre position au moment où vous touchez « Arrivé » et « Terminé » sont enregistrés.'));
-      check(`rgpd ${w} : qui le voit`, texte.includes('Votre responsable et l’administrateur de l’entreprise peuvent les consulter.'));
-      check(`rgpd ${w} : durée`, texte.includes('Les positions sont effacées après 12 mois.'));
-      check(`rgpd ${w} : jamais envoyé`, texte.includes('Votre domicile et les photos prises par le scan d’adresse ne sont jamais envoyés : ils restent sur ce téléphone.'));
+      check(`rgpd ${w} : ce qui est enregistré`, texte.includes('Ce qui est enregistré : vos heures d’arrivée et de fin à chaque arrêt, le statut de chaque arrêt et la position du téléphone au moment de chaque action de la tournée'));
+      check(`rgpd ${w} : qui le voit`, texte.includes('Qui le voit : votre responsable et l’administrateur de l’entreprise.'));
+      check(`rgpd ${w} : durée`, texte.includes('Combien de temps : les positions sont effacées après 12 mois.'));
+      check(`rgpd ${w} : jamais conservé`, texte.includes('Ce qui n’est jamais conservé : votre domicile (transmis seulement pour calculer le trajet de fin) et les photos prises par le scan d’adresse.'));
+      check(`rgpd ${w} : hors tournée jamais envoyée`, texte.includes('En dehors de la tournée, la position n’est jamais envoyée.'));
       check(`rgpd ${w} : contact`, texte.includes('Pour toute question sur vos données, contactez l’administrateur de votre entreprise.'));
       await capture(page, join(OUT, `rgpd-${w}x${h}.png`));
       await ctx.close();
@@ -348,8 +353,8 @@ async function main() {
         check('réel : équipe chargée (2 comptes initiaux)', (await page.locator('#equipe-screen .equipe-row').count()) === 2, String(await page.locator('#equipe-screen .equipe-row').count()));
         await page.locator('#equipe-screen .sheet-footer .pl-btn--primary').tap();
         await page.waitForSelector('#equipe-screen .equipe-compte-sheet', { timeout: 10000 });
-        await remplir(page, '#equipe-screen .equipe-champ[aria-label="Nom"]', 'Nina P.');
-        await remplir(page, '#equipe-screen .equipe-champ[aria-label="E-mail"]', 'nina@test.fr');
+        await remplir(page, '#equipe-screen .auth-field__input[aria-label="Nom"]', 'Nina P.');
+        await remplir(page, '#equipe-screen .auth-field__input[aria-label="E-mail"]', 'nina@test.fr');
         await page.locator('#equipe-screen .equipe-compte-sheet .sheet-footer .pl-btn--primary').tap();
         await page.waitForSelector('#equipe-screen .equipe-mdp__valeur', { timeout: 10000 });
         const mot = (await page.locator('#equipe-screen .equipe-mdp__valeur').textContent()).trim();

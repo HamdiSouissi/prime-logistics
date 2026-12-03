@@ -119,7 +119,7 @@ export function desactiverCompte() {
   if (!sheet || sheet.mode !== 'edit' || sheet.saving) return;
   void confirmDialog({
     title: 'Désactiver ce compte ?',
-    message: `${sheet.nom} ne pourra plus se connecter.`,
+    message: `${sheet.nom} ne pourra plus se connecter. Ses tournées passées sont conservées.`,
     confirmLabel: 'Désactiver',
     danger: true,
   }).then((ok) => {

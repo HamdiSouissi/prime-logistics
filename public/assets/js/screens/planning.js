@@ -127,8 +127,14 @@ function corpsPlanning(state) {
     contenu.append(el('div', { className: 'pl-section' }, [
       el('span', { className: 'planning-day-legend', text: legendeJour(jour.date) }),
     ]));
-    const groupe = el('div', { className: 'pl-group planning-group' });
     const passe = estPassee(jour.date);
+    if (passe && jour.affectations.length === 0) {
+      // Recette M4d : journée passée sans affectation — « Aucune tournée »
+      // sous la légende, pas de groupe ni d'action.
+      contenu.append(el('p', { className: 'planning-day-empty', text: 'Aucune tournée' }));
+      continue;
+    }
+    const groupe = el('div', { className: 'pl-group planning-group' });
     for (const affectation of jour.affectations) groupe.append(ligneAffectation({ ...affectation, date: jour.date }));
     // M4c : les journées passées sont en lecture seule — pas de « + Affecter ».
     if (!passe) groupe.append(ligneAffecter(jour.date));

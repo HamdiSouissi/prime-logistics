@@ -10,10 +10,10 @@ import { sheetHeader } from '../ui/clarte.js';
 import { SCREENS, setState } from '../state.js';
 
 const PARAGRAPHES = [
-  'Vos heures d’arrivée et de fin, le statut de chaque arrêt et votre position au moment où vous touchez « Arrivé » et « Terminé » sont enregistrés.',
-  'Votre responsable et l’administrateur de l’entreprise peuvent les consulter.',
-  'Les positions sont effacées après 12 mois.',
-  'Votre domicile et les photos prises par le scan d’adresse ne sont jamais envoyés : ils restent sur ce téléphone.',
+  'Ce qui est enregistré : vos heures d’arrivée et de fin à chaque arrêt, le statut de chaque arrêt et la position du téléphone au moment de chaque action de la tournée (départ, arrivé, terminé, échec, pause, reprise, point ajouté, réorganiser, fin de tournée).',
+  'Qui le voit : votre responsable et l’administrateur de l’entreprise.',
+  'Combien de temps : les positions sont effacées après 12 mois. Les heures et les statuts restent.',
+  'Ce qui n’est jamais conservé : votre domicile (transmis seulement pour calculer le trajet de fin) et les photos prises par le scan d’adresse. En dehors de la tournée, la position n’est jamais envoyée.',
   'Pour toute question sur vos données, contactez l’administrateur de votre entreprise.',
 ];
 

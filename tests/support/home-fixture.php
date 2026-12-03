@@ -66,8 +66,10 @@ $entreprise = '11111111-1111-4111-8111-111111111111';
 $admin = '22222222-2222-4222-8222-222222222222';
 $chauffeur = '33333333-3333-4333-8333-333333333333';
 
+// Recette M4d : dépôt à Gerland (69007), aucun arrêt à la même adresse ;
+// points de tournée à 2 à 6 km (Bellecour, Bouchut, Garibaldi).
 $pdo->prepare('INSERT INTO entreprises (id, nom, depot_label, depot_lat, depot_lng, heure_depart_habituelle, duree_magasin_min, duree_boutique_min) VALUES (?, ?, ?, ?, ?, ?, 20, 5)')
-    ->execute([$entreprise, 'Prime Test', 'Dépôt Lyon', 45.7538, 4.8570, '05:00:00']);
+    ->execute([$entreprise, 'Prime Test', 'Dépôt Gerland', 45.7350, 4.8420, '05:00:00']);
 
 $insertUser = $pdo->prepare(
     'INSERT INTO utilisateurs (id, entreprise_id, nom, email, password_hash, role, actif, doit_changer_mdp) VALUES (?, ?, ?, ?, ?, ?, 1, 0)'
@@ -124,7 +126,7 @@ return [
         'public_url' => '',
         'timezone' => 'Europe/Paris',
     ],
-    'osrm' => ['base_url' => 'http://127.0.0.1:5059', 'global_min_interval_s' => 0.0],
+    'osrm' => ['base_url' => '%OSRM%', 'global_min_interval_s' => 0.0],
     'map' => [
         // Correctif A4 : mêmes tuiles que la recette (CARTO Positron, style gris).
         // La clé de config/config.php est lue à l'exécution (%MAPKEY%, lecture
@@ -147,9 +149,18 @@ return [
     ],
 ];
 PHP;
+// Recette M4d : OSRM public s'il répond, sinon stub local (recapturé dans le
+// compte rendu : « TSP PHP réel, OSRM simulé (stub) » tant que le stub est utilisé).
+$osrmUrl = 'http://127.0.0.1:5059';
+$osrmPublic = @fsockopen('router.project-osrm.org', 80, $errno, $errstr, 3.0);
+if ($osrmPublic !== false) {
+    fclose($osrmPublic);
+    $osrmUrl = 'http://router.project-osrm.org';
+}
+
 $phpConfig = str_replace(
-    ['%PORT%', '%HOST%', '%DBPORT%', '%DBNAME%', '%USER%', '%PASSWORD%', '%MAPKEY%'],
-    [(string) $portTest, $host, (string) $port, $dbName, $user, $pass, (string) ($rootConfig['map']['api_key'] ?? '')],
+    ['%PORT%', '%HOST%', '%DBPORT%', '%DBNAME%', '%USER%', '%PASSWORD%', '%MAPKEY%', '%OSRM%'],
+    [(string) $portTest, $host, (string) $port, $dbName, $user, $pass, (string) ($rootConfig['map']['api_key'] ?? ''), $osrmUrl],
     $phpConfig
 );
 file_put_contents($configFile, $phpConfig);
@@ -158,6 +169,7 @@ echo json_encode([
     'ok' => true,
     'port' => $portTest,
     'config' => $configFile,
+    'osrm' => $osrmUrl,
     'chauffeur' => ['email' => 'karim@test.fr', 'password' => 'MotDePasseKarim2'],
     'admin' => ['email' => 'admin@test.fr', 'password' => 'MotDePasseAdmin1'],
 ]) . PHP_EOL;

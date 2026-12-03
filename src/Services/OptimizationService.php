@@ -281,6 +281,12 @@ final class OptimizationService
             static fn (int $index): int => max(0, (int) ($serviceS[$index] ?? 1200)),
             $order
         );
+        // Créneaux réordonnés comme les arrêts : PredictionService les lit par
+        // position dans la tournée, jamais dans l'ordre d'entrée.
+        $orderedWindows = array_map(
+            static fn (int $index): array => $windows[$index] ?? ['start' => null, 'end' => null],
+            $order
+        );
 
         // Chemin ouvert : le service du dernier arrêt est compté après son arrivée.
         return $this->prediction->predict(
@@ -289,7 +295,7 @@ final class OptimizationService
             $durations,
             $legFactors,
             $live,
-            $windows,
+            $orderedWindows,
             !$returnToDepot
         );
     }
@@ -303,6 +309,10 @@ final class OptimizationService
     private function arrivalDetail(array $forecast, array $order, array $windows, array $orderedStops): array
     {
         $detail = [];
+        // Recette M4d : l'attente/retard vient de la prévision (créneaux déjà
+        // alignés sur l'ordre par predictCandidate) ; le tronçon « arriveAt »
+        // porte l'arrivée APRÈS attente, le recalcul local ne peut pas la retrouver.
+        $prevus = is_array($forecast['arrivals'] ?? null) ? array_values($forecast['arrivals']) : [];
         foreach ($orderedStops as $index => $stop) {
             $window = $windows[$order[$index]] ?? null;
             $reach = $forecast['legs'][$index]['arriveAt'] ?? null;
@@ -323,12 +333,13 @@ final class OptimizationService
                     $late = $reachTime->getTimestamp() - $end->getTimestamp();
                 }
             }
+            $prevu = $prevus[$index] ?? null;
             $detail[] = [
                 'id' => $stop['id'],
                 'arrival' => $reachTime->format(DATE_ATOM),
-                'wait_min' => (int) round($wait / 60),
-                'late_min' => (int) round($late / 60),
-                'window_ok' => $late === 0.0,
+                'wait_min' => is_array($prevu) && isset($prevu['wait_min']) ? (int) $prevu['wait_min'] : (int) round($wait / 60),
+                'late_min' => is_array($prevu) && isset($prevu['late_min']) ? (int) $prevu['late_min'] : (int) round($late / 60),
+                'window_ok' => is_array($prevu) && isset($prevu['window_ok']) ? (bool) $prevu['window_ok'] : ($late === 0.0),
             ];
         }
 
