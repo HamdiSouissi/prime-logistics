@@ -476,6 +476,24 @@ async function startScan(state, file = null) {
 
 /** Le meilleur résultat est présélectionné ; l'ajout reste un geste explicite. */
 async function addScannedAddress(state) {
+  // V1.1.2 D3 : depuis l'accueil, un scan ouvre « Ajouter un point » pré-rempli (adresse et
+  // nom proposé du commerce ou de l'entreprise), jamais un ajout direct : tout reste corrigeable.
+  // Ouvert depuis la popup d'une tournée type, le scan y revient avec le même contexte.
+  const origin = state.addPoint;
+  if (state.addMode === 'addresses' || origin) {
+    const scan = state.scan;
+    clearIsland();
+    setState({ scan: null, loading: null });
+    const { openAddPoint } = await import('./addpoint.js');
+    await openAddPoint({
+      context: origin?.context ?? 'day',
+      tourType: origin?.tourTypeId ? { id: origin.tourTypeId, name: origin.tourTypeName } : null,
+      importIndex: origin?.importIndex ?? null,
+      initialQuery: scan?.address ?? state.singleQuery,
+      initialName: scan?.pointName ?? '',
+    });
+    return;
+  }
   await search(state, { preselectFirst: true });
   const next = getState();
   if (next.singleResults.length === 0) {

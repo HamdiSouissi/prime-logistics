@@ -102,5 +102,15 @@ if (class_exists(ZipArchive::class)) {
     $check('fraction de jour → 07:00', ($reread['rows'][0]['window_start'] ?? '') === '07:00', (string) ($reread['rows'][0]['window_start'] ?? ''));
 }
 
+// V1.1.2 D3 : nom, téléphone, e-mail et informations lus ; nom absent laissé vide (ligne « douteuse » côté téléphone).
+$contact = $service->parse('contact.csv', "\xEF\xBB\xBF" . "Tournée;Nom;Adresse;Type;Enseigne;Créneau début;Créneau fin;Téléphone;E-mail;Informations\r\n"
+    . "T1;Franprix Garibaldi;24 rue Garibaldi, Lyon;Magasin;Franprix;07:00;10:00;04 78 00 00 00;garibaldi@exemple.fr;Code porte 1234\r\n"
+    . "T1;;8 place Bellecour, Lyon;Boutique;;;;;;\r\n");
+$first = $contact['rows'][0] ?? [];
+$check('D3 import : téléphone, e-mail, informations lus',
+    ($first['telephone'] ?? '') === '04 78 00 00 00' && ($first['email'] ?? '') === 'garibaldi@exemple.fr' && ($first['informations'] ?? '') === 'Code porte 1234');
+$check('D3 import : nom absent laissé vide (pas d’adresse recopiée)', ($contact['rows'][1]['name'] ?? null) === '', (string) ($contact['rows'][1]['name'] ?? ''));
+$check('D3 modèle : colonnes Téléphone, E-mail, Informations', array_slice(ScheduleFileService::HEADERS, -3) === ['Téléphone', 'E-mail', 'Informations']);
+
 echo "{$checks} assertion(s), " . count($failures) . " échec(s)." . PHP_EOL;
 exit($failures === [] ? 0 : 1);

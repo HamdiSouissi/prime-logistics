@@ -15,7 +15,7 @@ import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { loadNavProvider } from '../storage.js';
 import { fitCurrentBounds } from '../map.js';
-import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel } from '../ui/clarte.js';
+import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
 
 /** Recadre la carte quand l'animation d'entrée du panneau est finie : la géométrie est alors stable. */
 function fitAfterEntryAnimation() {
@@ -179,8 +179,8 @@ function nextStopHead(stop, tour, position) {
   return el('div', { className: 'pl-next' }, [
     el('div', { className: 'pl-next__main' }, [
       el('span', { className: 'pl-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
-      el('h2', { className: 'pl-next__address', attrs: { title: stop.label }, text: street }),
-      el('span', { className: 'pl-next__sub', text: [city, since].filter(Boolean).join(' · ') }),
+      el('h2', { className: 'pl-next__address', attrs: { title: stop.label }, text: stop.nom || street }),
+      el('span', { className: 'pl-next__sub', text: [stop.nom ? stop.label : city, since].filter(Boolean).join(' · ') }),
     ]),
     el('div', { className: 'pl-next__side' }, [
       el('strong', { className: 'pl-next__time', text: hasStats ? formatDuration(durationS) : '—' }),
@@ -225,7 +225,6 @@ function depotActions(tour) {
 /** Une ligne de la liste « Tous les arrêts ». */
 function stopLine(stop, { active, eta }) {
   const state = stopState(stop);
-  const [street, city] = splitLabel(stop.label);
   let dot; let right; let tone = '';
   if (state === 'done') {
     dot = el('span', { className: 'pl-dot pl-dot--done pl-dot--sm', attrs: { 'aria-label': `Arrêt ${stop.order} livré` } }, [icon('check2', 13, { stroke: 3 })]);
@@ -246,14 +245,16 @@ function stopLine(stop, { active, eta }) {
   const struck = ['done', 'failed', 'skipped'].includes(state);
   return el('div', {
     className: `pl-order pl-live-row${active ? ' is-active' : ''}`,
+    // V1.1.2 D3 : la ligne ouvre la fiche ; les boutons d'action restent sur l'écran principal.
+    on: { click: () => void import('../point-sheet.js').then((module) => module.openPointSheet(stop)) },
     attrs: active ? { 'aria-current': 'step' } : {},
   }, [
     dot,
     el('div', { className: 'pl-order__body' }, [
-      el('div', { className: `pl-order__label${struck ? ' is-struck' : ''}${active ? ' is-strong' : ''}`, attrs: { title: stop.label } }, [
-        document.createTextNode(`${street} `),
-        city ? el('span', { className: 'pl-order__city', text: city }) : null,
-      ]),
+      el('div', {
+        className: `pl-order__label${struck ? ' is-struck' : ''}${active ? ' is-strong' : ''}`,
+        attrs: { title: stop.label },
+      }, stopLabelContent(stop.label, stop.nom)),
       el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: right }),
     ]),
   ]);
@@ -499,7 +500,7 @@ function renderLiveEditor(root, state) {
   edit.order.forEach((id, index) => {
     const stop = byId.get(id);
     if (!stop) return;
-    const [street, city] = splitLabel(stop.label);
+    const [street] = splitLabel(stop.label);
     const leg = evaluation.legs[index];
     rows.push(el('div', {
       className: `pl-order pl-order--editable${changed.has(id) ? ' is-moved' : ''}`,
@@ -507,15 +508,12 @@ function renderLiveEditor(root, state) {
     }, [
       el('span', { className: `pl-dot ${index === 0 ? 'pl-dot--stop' : 'pl-dot--next'} pl-dot--sm`, text: String(locked.length + index + 1) }),
       el('div', { className: 'pl-order__body' }, [
-        el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, [
-          document.createTextNode(`${street} `),
-          city ? el('span', { className: 'pl-order__city', text: city }) : null,
-        ]),
+        el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, stopLabelContent(stop.label, stop.nom)),
         el('div', { className: 'pl-order__times' }, [
           el('div', { className: 'pl-order__eta', text: evaluation.eta[id] ? `~${clock(evaluation.eta[id])}` : '' }),
           el('div', { className: 'pl-order__leg', text: leg ? formatDuration(leg.duration_s) : '' }),
         ]),
-        gripButton(street, index, edit.order.length),
+        gripButton(stop.nom || street, index, edit.order.length),
       ]),
     ]));
   });

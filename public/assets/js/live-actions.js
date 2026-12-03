@@ -11,7 +11,9 @@ import {
   setPauseReason,
 } from './live-tour.js';
 import { saveTour } from './history-store.js';
-import { canUsePosition, requestCurrentPosition } from './geo.js';
+import {
+  canUsePosition, getPosition, requestCurrentPosition, startPositionWatch, stopPositionWatch,
+} from './geo.js';
 import {
   loadNavProvider, saveNavProvider,
 } from './storage.js';
@@ -70,6 +72,8 @@ export async function startLiveTour() {
   if (!state.tour) return;
 
   if (state.liveTour?.status === 'in_progress') {
+    // V1.1.2 D2 : la reprise depuis l'accueil relance aussi le suivi continu.
+    startPositionWatch();
     setState({ screen: SCREENS.LIVE, highlightedStopId: nextStop(state.liveTour)?.id ?? null });
     return;
   }
@@ -105,6 +109,8 @@ export async function startLiveTour() {
     highlightedStopId: nextStop(liveTour)?.id ?? null,
     fitToken: state.fitToken + 1,
   });
+  // V1.1.2 D2 : le suivi continu démarre au « Démarrer la tournée ».
+  startPositionWatch();
   void acquireWakeLock();
 }
 
@@ -156,6 +162,7 @@ export function resumeLiveTour() {
   const state = getState();
   const updated = resumeTour(state.liveTour);
   if (updated === state.liveTour) return;
+  startPositionWatch();
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
   window.clearInterval(pauseIslandTimer);
   pauseIslandTimer = 0;
@@ -181,6 +188,7 @@ export async function discardLiveTour() {
   });
   if (!confirmed) return false;
   releaseWakeLock();
+  stopPositionWatch();
   setState({
     liveTour: null,
     screen: SCREENS.HOME,
@@ -372,7 +380,11 @@ export function markDone(stopId) {
   const updated = applyStopAction(snapshot, stopId, 'done');
   if (updated === snapshot) return;
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
-  showToast('Arrêt terminé', { actionLabel: 'Annuler', duration: 5000, onAction: () => setState({ liveTour: snapshot }) });
+  // V1.1.2 D3 : la capsule nomme le point livré.
+  const name = snapshot.stops.find((item) => item.id === stopId)?.nom ?? '';
+  showToast('Arrêt terminé', {
+    detail: name, actionLabel: 'Annuler', duration: 5000, onAction: () => setState({ liveTour: snapshot }),
+  });
 }
 
 const FAILURE_REASONS = [
@@ -507,14 +519,17 @@ async function replanRemaining({ fixedOrder = null } = {}) {
     const byId = new Map(split.movable.map((stop) => [stop.id, stop]));
     remaining = fixedOrder.map((id) => byId.get(id)).filter(Boolean);
     const arrived = prefix.find((stop) => stop.status === 'arrived');
-    const position = arrived ? null : (canUsePosition() ? await requestCurrentPosition().catch(() => null) : null);
+    // V1.1.2 D2 : le suivi continu nourrit déjà la position ; réenregistrer ne doit jamais
+    // attendre une requête GPS qui peut rester en suspens derrière le watchPosition.
+    const position = arrived ? null : getPosition();
     origin = arrived ?? position ?? split.origin;
   } else {
     const first = tour.stops.findIndex((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status));
     if (first < 0) return null;
     prefix = tour.stops.slice(0, first);
     remaining = tour.stops.slice(first);
-    const position = canUsePosition() ? await requestCurrentPosition().catch(() => null) : null;
+    // Sans position connue, le calcul repart du dépôt sans requête GPS bloquante.
+    const position = getPosition();
     origin = position ?? tour.depot;
   }
   if (!origin || remaining.length === 0) return null;
@@ -678,6 +693,7 @@ export async function finishLiveTour() {
 
   const position = await capturePosition();
   releaseWakeLock();
+  stopPositionWatch();
   const completed = completeTour(liveTour, position);
   try {
     await learnFromTour(completed);

@@ -1,6 +1,7 @@
 import { clear, el, icon } from './ui/dom.js';
 import {
   initMap, renderMap, fitCurrentBounds, setUserLocation, centerOnUser, refreshMapInsets,
+  startFollowUser, stopFollowUser, isFollowingUser, getPosition,
   latLngFromPointer,
 } from './map.js';
 import {
@@ -40,7 +41,7 @@ import { initInstall, offerInstall, openGuideFromQr } from './install.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
-import { canUsePosition, initGeolocation, requestCurrentPosition } from './geo.js';
+import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
 import { show } from './ui/island.js';
 
 const roots = {
@@ -96,6 +97,11 @@ window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason;
   const message = reason instanceof Error ? reason.message : String(reason ?? 'Erreur inattendue');
   show({ icon: 'warning', title: message, duration: 8000, role: 'alert' });
+});
+
+// V1.1.2 D2 : le bouton localisation suit l'état « Suivi » (flèche pleine bleue / vide noire).
+document.addEventListener('prime:follow-change', () => {
+  document.querySelectorAll('.map-recenter').forEach((button) => paintRecenter(button));
 });
 
 initMap({
@@ -163,14 +169,23 @@ if (mapElement) {
   });
 }
 
+/** V1.1.2 D2 : flèche pleine bleue en mode Suivi, flèche vide noire sinon. */
+function paintRecenter(button) {
+  const following = isFollowingUser() && getState().screen === SCREENS.LIVE;
+  button.classList.toggle('is-following', following);
+  button.setAttribute('aria-pressed', String(following));
+  button.setAttribute('aria-label', following ? 'Suivi de ma position activé' : 'Me localiser');
+  button.setAttribute('title', following ? 'Suivi de ma position activé' : 'Me localiser');
+  button.replaceChildren(icon('navigate', 20, following ? { fill: true } : {}));
+}
+
 /** Bouton flottant au-dessus du panneau : sa position suit la hauteur visible écrite par sheet.js. */
 function recenterButton() {
-  return el('button', {
+  const button = el('button', {
     type: 'button',
     className: 'icon-button map-recenter',
-    attrs: { 'aria-label': 'Recentrer la carte', title: 'Recentrer la carte' },
     on: {
-      click: (event) => {
+      click: async (event) => {
         playIconFeedback(event.currentTarget, 'icon-button--recentering', 420);
         const current = getState();
         const hasAddresses = Boolean(current.depot || current.stops.length > 0);
@@ -178,16 +193,35 @@ function recenterButton() {
 
         // Second appui rapide : on cadre le dépôt et les arrêts au lieu de la position.
         if (hasAddresses && now - lastRecenterAt < 1500) {
+          stopFollowUser();
           fitCurrentBounds();
           lastRecenterAt = 0;
           return;
         }
 
-        lastRecenterAt = centerOnUser() ? now : 0;
-        if (lastRecenterAt === 0) fitCurrentBounds();
+        // Accueil et Tournée prête : une seule position, demandée par ce toucher.
+        let position = getPosition();
+        if (!position) {
+          try {
+            position = await requestCurrentPosition();
+          } catch {
+            fitCurrentBounds();
+            return;
+          }
+        }
+        setUserLocation(position);
+        if (!centerOnUser()) {
+          fitCurrentBounds();
+          return;
+        }
+        lastRecenterAt = now;
+        // En tournée, le premier toucher passe en mode « Suivi » : la carte suit le point bleu.
+        if (getState().screen === SCREENS.LIVE) startFollowUser();
       },
     },
-  }, [icon('navigate', 20)]);
+  }, []);
+  paintRecenter(button);
+  return button;
 }
 
 function glassButton(label, glyph, onClick) {
@@ -356,8 +390,9 @@ function renderHeader(state) {
   }
   // Écrans Ajouter et Fin de tournée : rien sur la carte (le panneau a son bouton fermer).
 
-  if (screen === SCREENS.HOME) roots.header.append(recenterButton());
+  // V1.1.2 D2 : bouton localisation sur l'Accueil, la Tournée prête et la Tournée en cours.
   // Écrans Connexion et Choisir son mot de passe : aucun en-tête (V1.2 M4a).
+  if ([SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE].includes(screen)) roots.header.append(recenterButton());
 }
 
 function renderDemoPanel(state) {
@@ -416,6 +451,7 @@ function render() {
   document.body.dataset.screen = state.screen;
   if (previousScreen !== state.screen) {
     window.dispatchEvent(new CustomEvent('prime:screen-change', { detail: { screen: state.screen } }));
+    if (state.screen !== SCREENS.LIVE) stopFollowUser();
     if (state.screen !== SCREENS.HOME) releaseSheet();
   }
 
@@ -544,6 +580,8 @@ function boot(stored) {
   } else {
     setState({ ...initial, ...resume });
   }
+  // V1.1.2 D2 : une tournée en cours rouverte reprend le suivi de position.
+  if (liveTour?.status === 'in_progress') startPositionWatch();
   markLoaderTask('state');
 }
 
@@ -574,13 +612,8 @@ ready.then(() => {
   });
 
   onLoaderDone(() => {
-    let centered = false;
-    initGeolocation(environment, (position) => {
-      setUserLocation(position);
-      // Un seul recentrage : les mises à jour suivantes ne déplacent pas la carte sous le doigt.
-      if (!centered && [SCREENS.HOME, SCREENS.ADD].includes(getState().screen)) centered = centerOnUser();
-    });
-    // Au lancement, la carte se centre sur la position actuelle (zoom rue).
-    if (canUsePosition()) requestCurrentPosition().catch(() => undefined);
+    // V1.1.2 D2 : aucune demande de position au lancement ; le point bleu apparaît après
+    // un toucher du bouton localisation ou au départ de la tournée (suivi continu).
+    initGeolocation(environment, (position) => setUserLocation(position));
   });
 });

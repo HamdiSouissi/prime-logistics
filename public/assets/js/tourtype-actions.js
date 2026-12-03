@@ -9,7 +9,7 @@ import {
   deleteTourType, getTourType, getTourTypesAffichage, putTourType, resolveTourTypePlaces,
 } from './v11.js';
 import { SCREENS, getState, setState } from './state.js';
-import { enseigneColor } from './v11.js';
+import { enseigneColor, placeContact } from './v11.js';
 import { show } from './ui/island.js';
 
 /**
@@ -43,6 +43,7 @@ async function buildPreview(tourType = null) {
     .map((place) => ({
       id: place.id,
       label: place.label,
+      ...placeContact(place),
       secondary: place.secondary ?? '',
       lat: place.lat,
       lng: place.lng,
@@ -105,6 +106,7 @@ export async function loadTourType(tourType) {
       id: makeId(),
       placeId: place.id,
       label: place.label,
+      ...placeContact(place),
       lat: place.lat,
       lng: place.lng,
       type: place.type,

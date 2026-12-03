@@ -64,6 +64,9 @@ const ICON_PATHS = {
   box: ['M3 8l9-4 9 4-9 4-9-4z', 'M3 8v8l9 4 9-4V8', 'M12 12v8'],
   grip: ['M9 6h.01', 'M15 6h.01', 'M9 12h.01', 'M15 12h.01', 'M9 18h.01', 'M15 18h.01'],
   routeLine: ["M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M8 18h6a4 4 0 000-8h-4a4 4 0 010-8h6"],
+  tag: ['M3 12V4a1 1 0 011-1h8l9 9-9 9-9-9z', 'M7.5 7.5h.01'],
+  phone: ["M7 3h3l1.5 4-2 1.5a11 11 0 006 6l1.5-2 4 1.5v3a2 2 0 01-2 2A17 17 0 015 5a2 2 0 012-2z"],
+  mail: ["M4 6h16v12H4z", "M4 7l8 6 8-6"],
 };
 
 /** Amène un élément dans son conteneur défilant sans toucher au document ni aux ancêtres. */

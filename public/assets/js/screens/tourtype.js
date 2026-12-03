@@ -9,12 +9,13 @@ import {
   primaryButton, secondaryButton, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
 import {
-  enseigneColor, learnedDurationMin, resolveTourTypePlaces, stopDurationMin,
+  enseigneColor, enseigneLabel, isUnusualPhone, isValidEmail, learnedDurationMin, normalizeContact, normalizePlaceName,
+  resolveTourTypePlaces, stopDurationMin,
 } from '../v11.js';
-import { loadSettings } from '../storage.js';
+import { loadSettings, putPlace } from '../storage.js';
 import { windowLabel } from '../ui/format.js';
 import {
-  loadTourType, removeFromTourType, renameTourType, removeTourType,
+  loadTourType, openTourTypeDetail, removeFromTourType, renameTourType, removeTourType,
   restoreTourTypePlaceToday, skipTourTypePlaceToday, undoRemoveFromTourType,
 } from '../tourtype-actions.js';
 
@@ -46,16 +47,20 @@ function exportTourType(tourType) {
     const resolved = (await resolveTourTypePlaces(tourType)).filter(Boolean);
     const rows = [[
       'Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin',
+      'Téléphone', 'E-mail', 'Informations',
     ]];
     resolved.forEach((place, index) => {
       rows.push([
         tourType.name,
-        splitLabel(place.label ?? '')[0],
+        place.nom || splitLabel(place.label ?? '')[0],
         place.label ?? '',
         place.type === 'boutique' ? 'Boutique' : 'Magasin',
-        ({ 'carrefour-city': 'Carrefour City', franprix: 'Franprix', monoprix: 'Monoprix', intermarche: 'Intermarché', g20: 'G20', auchan: 'Auchan' })[place.enseigne] ?? '',
+        place.type === 'boutique' ? '' : enseigneLabel(place.enseigne),
         place.window?.start ?? '',
         place.window?.end ?? '',
+        place.telephone ?? '',
+        place.email ?? '',
+        place.informations ?? '',
       ]);
     });
     const { exportRowsWithFormatPicker } = await import('../import-actions.js');
@@ -156,11 +161,80 @@ function renameSheet(tourType) {
 }
 
 /** Deux choix d'une ligne : sauter aujourd'hui, retirer de la tournée. */
+/** Champ libellé + saisie, au style de la popup « Ajouter un point ». */
+function contactField(label, input, hint = null) {
+  return el('div', {}, [
+    el('p', { className: 'pl-ap__label', text: label }),
+    input.tagName === 'TEXTAREA' ? input : el('div', { className: 'pl-ap__field' }, [input]),
+    hint,
+  ]);
+}
+
+/** V1.1.2 D3 : nom et contact d'un point modifiables depuis le détail d'une tournée type. */
+function editPlaceContact(tourType, place) {
+  import('../ui/action-sheet.js').then(({ openActionSheet }) => {
+    openActionSheet({
+      title: 'Modifier le point',
+      build(body, close) {
+        const input = (type, value, attrs) => {
+          const node = el('input', { className: 'pl-ap__contact-input', attrs: { type, ...attrs } });
+          node.value = value ?? '';
+          return node;
+        };
+        const name = input('text', place.nom, { maxlength: '60', autocomplete: 'off', 'aria-label': 'Nom du point' });
+        const phone = input('tel', place.telephone, { inputmode: 'tel', maxlength: '40', 'aria-label': 'Téléphone' });
+        const email = input('email', place.email, { inputmode: 'email', maxlength: '120', 'aria-label': 'E-mail' });
+        const notes = el('textarea', { className: 'pl-ap__notes', attrs: { rows: '3', maxlength: '500', 'aria-label': 'Informations' } });
+        notes.value = place.informations ?? '';
+        const nameError = el('p', { className: 'pl-ap__error', attrs: { role: 'alert', hidden: '' }, text: 'Donnez un nom au point' });
+        const phoneHint = el('p', { className: 'pl-ap__hint', attrs: { hidden: '' }, text: 'Numéro inhabituel' });
+        const emailHint = el('p', { className: 'pl-ap__hint', attrs: { hidden: '' }, text: 'Adresse e-mail inhabituelle' });
+        phone.addEventListener('input', () => { phoneHint.hidden = !isUnusualPhone(phone.value); });
+        email.addEventListener('input', () => { emailHint.hidden = isValidEmail(email.value); });
+        const save = primaryButton('Enregistrer', {
+          onClick: async () => {
+            const nom = normalizePlaceName(name.value);
+            nameError.hidden = nom !== '';
+            if (!nom) {
+              name.focus({ preventScroll: true });
+              return;
+            }
+            await putPlace({ ...place, nom, ...normalizeContact({ telephone: phone.value, email: email.value, informations: notes.value }) });
+            close();
+            show({ icon: 'check', title: 'Point modifié', detail: nom, duration: 3000 });
+            await openTourTypeDetail(tourType.id);
+          },
+        });
+        body.append(
+          el('div', { className: 'pl-ap pl-tt-edit' }, [
+            contactField('Nom du point', name, nameError),
+            contactField('Téléphone', phone, phoneHint),
+            contactField('E-mail', email, emailHint),
+            contactField('Informations', notes),
+          ]),
+          save,
+        );
+      },
+    });
+  });
+}
+
 function chooseAction(tourType, place) {
   import('../ui/action-sheet.js').then(({ openActionSheet }) => {
     openActionSheet({
-      title: place.label,
+      title: place.nom || place.label,
       build(body, close) {
+        const edit = el('button', {
+          type: 'button',
+          className: 'btn btn--secondary btn--block',
+          text: 'Modifier le nom et le contact',
+          on: {
+            click: () => {
+              close();
+              editPlaceContact(tourType, place);
+            },
+          },
+        });
         const skip = el('button', {
           type: 'button',
           className: 'btn btn--secondary btn--block',
@@ -183,7 +257,7 @@ function chooseAction(tourType, place) {
             },
           },
         });
-        body.append(skip, remove);
+        body.append(edit, skip, remove);
       },
     });
   });
@@ -200,8 +274,8 @@ function pointRow(tourType, place, index, total, settings) {
   const label = windowLabel(place.window) || null;
 
   const copy = el('span', { className: 'pl-tp__copy' }, [
-    el('span', { className: 'pl-tp__name', text: street || place.label }),
-    city || place.secondary ? el('span', { className: 'pl-tp__address', text: [place.secondary, city].filter(Boolean).join(', ') }) : null,
+    el('span', { className: 'pl-tp__name', text: place.nom || street || place.label }),
+    (place.nom ? place.label : (city || place.secondary)) ? el('span', { className: 'pl-tp__address', text: place.nom ? place.label : [place.secondary, city].filter(Boolean).join(', ') }) : null,
     el('span', {
       className: 'pl-tp__meta',
       text: [kindLabel, learned !== null ? `appris : ${learned} min` : null].filter(Boolean).join(' · '),

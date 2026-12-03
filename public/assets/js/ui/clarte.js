@@ -11,6 +11,17 @@ export function splitLabel(label) {
   return [text.slice(0, comma).trim(), text.slice(comma + 1).trim()];
 }
 
+/**
+ * V1.1.2 D3 : contenu d'une ligne d'arrêt. Avec un nom : ligne 1 = nom (16 px), ligne 2 =
+ * adresse (13 px gris). Sans nom (anciennes données) : rue puis ville sur la même ligne.
+ */
+export function stopLabelContent(label, name = '') {
+  const nom = String(name ?? '').trim();
+  if (nom) return [document.createTextNode(nom), el('span', { className: 'pl-order__addr', text: label })];
+  const [street, city] = splitLabel(label);
+  return [document.createTextNode(`${street} `), city ? el('span', { className: 'pl-order__city', text: city }) : null];
+}
+
 /** Dernier segment d'un libellé : « …, 69002 Lyon » → « 69002 Lyon ». */
 export function cityOf(label) {
   const parts = String(label ?? '').split(',').map((part) => part.trim()).filter(Boolean);

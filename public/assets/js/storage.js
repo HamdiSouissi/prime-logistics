@@ -269,6 +269,7 @@ export function makePlace(input) {
   return {
     id: input.id || makeId(),
     label,
+    nom: String(input.nom ?? '').trim().slice(0, 60),
     secondary: String(input.secondary ?? '').trim(),
     searchKey: normalizeSearchKey(`${label} ${input.secondary ?? ''}`),
     lat: Number(input.lat),
@@ -277,6 +278,9 @@ export function makePlace(input) {
     useCount: Number.isFinite(input.useCount) ? input.useCount : 1,
     lastUsedAt: input.lastUsedAt || new Date().toISOString(),
     pinned: input.pinned === true,
+    telephone: String(input.telephone ?? '').trim().slice(0, 40),
+    email: String(input.email ?? '').trim().slice(0, 120),
+    informations: String(input.informations ?? '').trim().slice(0, 500),
     serviceSamples: Array.isArray(input.serviceSamples) ? input.serviceSamples : [],
   };
 }
@@ -317,6 +321,7 @@ export function mergePlace(existing, incoming) {
   return makePlace({
     ...existing,
     label: place.label || existing.label,
+    nom: place.nom || existing.nom || '',
     secondary: place.secondary || existing.secondary,
     lat: place.lat,
     lng: place.lng,
@@ -324,6 +329,9 @@ export function mergePlace(existing, incoming) {
     useCount: (existing.useCount || 0) + 1,
     lastUsedAt: place.lastUsedAt,
     pinned: existing.pinned === true || place.pinned === true,
+    telephone: place.telephone || existing.telephone || '',
+    email: place.email || existing.email || '',
+    informations: place.informations || existing.informations || '',
     serviceSamples: existing.serviceSamples ?? [],
   });
 }

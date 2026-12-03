@@ -206,13 +206,14 @@ function stopRow(stop, index, state) {
   const content = el('button', {
     type: 'button',
     className: `pl-row pl-swipe__content${highlighted ? ' is-highlighted' : ''}`,
-    attrs: { 'aria-label': `${index + 1}. ${stop.label}, ${status.text}` },
+    attrs: { 'aria-label': `${index + 1}. ${stop.nom || stop.label}, ${status.text}` },
   }, [
     badgeDot(status.tone === 'warning' ? 'warning' : 'stop', index + 1),
     el('span', { className: `pl-row__body${last ? ' pl-row__body--last' : ''}` }, [
       el('span', { className: 'pl-row__text' }, [
-        el('span', { className: 'pl-row__title', text: street }),
-        city ? el('span', { className: 'pl-row__sub', text: city }) : null,
+        // V1.1.2 D3 : ligne 1 = nom du point, ligne 2 = adresse.
+        el('span', { className: 'pl-row__title', text: stop.nom || street }),
+        (stop.nom ? stop.label : city) ? el('span', { className: 'pl-row__sub', text: stop.nom ? stop.label : city }) : null,
       ]),
       el('span', { className: `pl-row__status pl-row__status--${status.tone}`, text: status.text }),
     ]),

@@ -154,8 +154,20 @@ final class OptimizationService
             $sequence[] = 'depot';
         }
 
-        $route = $this->provider->route($routePoints);
-        $legs = $this->buildLegs($matrix, $sequence, $order, $returnToDepot);
+        // V1.1.2 D1 : chaque tronçon porte son tracé réel. Ordre de préférence : étapes OSRM
+        // (`steps=true`), tracé TomTom de la prévision (`legs[].points`), puis, en dernier
+        // recours seulement, une droite signalée « approximate » (pointillés gris côté téléphone).
+        $straight = static fn (array $point): array => [$point['lng'], $point['lat']];
+        try {
+            $route = $this->provider->route($routePoints);
+        } catch (\RuntimeException) {
+            $route = [
+                'distance' => (float) $solution['distance'],
+                'duration' => (float) $solution['cost'],
+                'geometry' => [],
+                'legs' => [],
+            ];
+        }
         $eta = [];
         $arrivals = [];
         $sim = $simulate($order);
@@ -170,11 +182,36 @@ final class OptimizationService
             }
             $arrivals = $this->simArrivalDetail($sim, $orderedStops, $depart);
         }
+        $legs = $this->buildLegs($matrix, $sequence, $order, $returnToDepot);
+        $routeLegs = is_array($route['legs'] ?? null) && count($route['legs']) === count($legs) ? $route['legs'] : [];
+        $forecastLegs = is_array($forecast['legs'] ?? null) && count($forecast['legs']) === count($legs) ? $forecast['legs'] : [];
+        $geometryApproximate = false;
+        $geometrySource = null;
         foreach ($legs as $index => $leg) {
-            $legs[$index]['geometry'] = [
-                [$routePoints[$index]['lng'], $routePoints[$index]['lat']],
-                [$routePoints[$index + 1]['lng'], $routePoints[$index + 1]['lat']],
-            ];
+            $legGeometry = $routeLegs[$index]['geometry'] ?? [];
+            $source = $route['geometry_source'] ?? 'osrm-steps';
+            if (!is_array($legGeometry) || count($legGeometry) < 2) {
+                $legGeometry = $forecastLegs[$index]['geometry'] ?? [];
+                $source = 'tomtom-points';
+            }
+            $approximate = !is_array($legGeometry) || count($legGeometry) < 2;
+            if ($approximate) {
+                $legGeometry = [$straight($routePoints[$index]), $straight($routePoints[$index + 1])];
+                $geometryApproximate = true;
+            } elseif ($geometrySource === null) {
+                $geometrySource = $source;
+            }
+            $legs[$index]['geometry'] = $legGeometry;
+            $legs[$index]['approximate'] = $approximate;
+        }
+        // Tracé d'ensemble (cadrage, historique) : concaténation des tronçons, dans l'ordre du plan.
+        $routeGeometry = [];
+        foreach ($legs as $leg) {
+            foreach ($leg['geometry'] as $pair) {
+                if ($routeGeometry === [] || $routeGeometry[count($routeGeometry) - 1] !== $pair) {
+                    $routeGeometry[] = $pair;
+                }
+            }
         }
 
         $lateTotalMin = 0;
@@ -204,7 +241,7 @@ final class OptimizationService
             'legs' => $legs,
             'distance' => $route['distance'],
             'duration' => $route['duration'],
-            'geometry' => $route['geometry'],
+            'geometry' => is_array($route['geometry'] ?? null) && count($route['geometry']) >= 2 ? $route['geometry'] : $routeGeometry,
             'method' => $solution['method'],
             'computation_ms' => $solution['computation_ms'],
             'estimated_duration' => $solution['cost'],
@@ -234,7 +271,8 @@ final class OptimizationService
                 'distances' => $this->roundMatrix($matrix['distances']),
             ],
             'osrm_calls' => $osrmCalls,
-            'leg_geometry_source' => 'endpoints',
+            'leg_geometry_source' => $geometrySource ?? 'endpoints',
+            'geometry_approximate' => $geometryApproximate,
         ];
     }
 

@@ -8,7 +8,10 @@ import { getGeocodeBias } from '../geo.js';
 import { show } from '../ui/island.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
-import { ENSEIGNES, PLACE_TYPES } from '../v11.js';
+import {
+  ENSEIGNES, PLACE_TYPES, isUnusualPhone, isValidEmail, normalizeContact, normalizePlaceName, placeContact,
+  proposePlaceName,
+} from '../v11.js';
 import { distanceMeters, getPlaces, loadSettings, makeId, rememberPlace, putPlace } from '../storage.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
@@ -47,9 +50,19 @@ export async function openAddPoint(options = {}) {
       window: place?.window ?? null,
       custom: Boolean(place?.window?.start && place?.window?.end && !(place.window.start === '07:00' && place.window.end === '10:00')),
       preset: place?.id ?? null,
+      // V1.1.2 D3 : nom obligatoire (pré-rempli pour un lieu connu ou un scan), contact facultatif.
+      name: place?.nom ?? normalizePlaceName(options.initialName ?? ''),
+      nameTouched: Boolean(place?.nom || options.initialName),
+      telephone: place?.telephone ?? String(options.initialContact?.telephone ?? ''),
+      email: place?.email ?? String(options.initialContact?.email ?? ''),
+      informations: place?.informations ?? String(options.initialContact?.informations ?? ''),
+      nameError: null,
     },
   });
 }
+
+/** Peint le champ « Nom du point » du rendu courant (erreur, bouton grisé). */
+let paintNameField = () => undefined;
 
 function patchAddPoint(patch) {
   updateQuietly({ addPoint: { ...(getState().addPoint ?? {}), ...patch } });
@@ -61,6 +74,16 @@ function distanceLabel(lat, lng) {
   if (!depot) return '';
   const km = distanceMeters(depot, { lat, lng }) / 1000;
   return ` · ${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1).replace('.', ',')} km`} du dépôt`;
+}
+
+/** V1.1.2 D3 : nom proposé à partir de l'enseigne et de la rue, jamais un nom de personne. */
+function proposalName(source, data) {
+  return normalizePlaceName(source?.nom || proposePlaceName({
+    label: source?.label,
+    secondary: source?.secondary,
+    type: data?.type,
+    enseigne: data?.enseigne,
+  }));
 }
 
 /** Chips de sélection : choisie = fond noir, texte blanc. */
@@ -91,6 +114,15 @@ async function confirmAddPoint(target) {
     showToast('Choisissez une adresse dans les suggestions.');
     return;
   }
+  const nom = normalizePlaceName(data.name);
+  if (!nom) {
+    patchAddPoint({ nameError: 'Donnez un nom au point' });
+    paintNameField();
+    document.querySelector('#addpoint-name')?.focus?.({ preventScroll: true });
+    return;
+  }
+  patchAddPoint({ nameError: null });
+  const contact = normalizeContact(data);
   const win = data.window ?? {};
   if (win.start && win.end && win.start > win.end) {
     const { showToast } = await import('../ui/toast.js');
@@ -101,12 +133,15 @@ async function confirmAddPoint(target) {
 
   const { place, isNew } = await rememberPlace({
     label: selected.label,
+    nom,
+    ...contact,
     secondary: selected.secondary ?? '',
     lat: selected.lat,
     lng: selected.lng,
     source: selected.source || 'pin',
   });
-  const fullPlace = { ...place, type: data.type, enseigne: data.enseigne, window };
+  // V1.1.2 D3 : le nom et le contact saisis ici priment sur ceux du carnet (fiche modifiée).
+  const fullPlace = { ...place, nom, type: data.type, enseigne: data.enseigne, window, ...contact };
   await putPlace(fullPlace);
 
   if (data.context === 'import') {
@@ -145,6 +180,7 @@ async function confirmAddPoint(target) {
       id: makeId(),
       placeId: place.id,
       label: place.label,
+      ...placeContact(fullPlace),
       secondary: place.secondary ?? '',
       lat: place.lat,
       lng: place.lng,
@@ -157,7 +193,7 @@ async function confirmAddPoint(target) {
     addPoint: null,
     fitToken: getState().fitToken + 1,
   });
-  show({ icon: 'check', title: isNew ? 'Nouveau point ajouté' : 'Point ajouté', duration: 3000 });
+  show({ icon: 'check', title: isNew ? 'Nouveau point ajouté' : 'Point ajouté', detail: nom, duration: 3000 });
 }
 
 /** Pré-remplit type, enseigne et créneau quand la suggestion est un lieu du carnet. */
@@ -166,11 +202,17 @@ async function prefillFromPlace(placeId) {
   const places = await getPlaces();
   const place = places.find((item) => item.id === placeId) ?? null;
   if (!place) return;
+  const data = getState().addPoint ?? {};
   patchAddPoint({
     type: place.type ?? PLACE_TYPES.magasin,
     enseigne: place.type === PLACE_TYPES.boutique ? null : (place.enseigne ?? 'autre'),
     window: place.window ?? null,
     custom: Boolean(place.window?.start && place.window?.end && !(place.window.start === '07:00' && place.window.end === '10:00')),
+    // V1.1.2 D3 : un lieu connu ramène son nom et son contact ; une saisie déjà commencée gagne.
+    ...(data.nameTouched ? {} : { name: proposalName(place, { ...data, type: place.type, enseigne: place.enseigne }) }),
+    telephone: place.telephone || data.telephone || '',
+    email: place.email || data.email || '',
+    informations: place.informations || data.informations || '',
   });
   repaint();
 }
@@ -262,6 +304,92 @@ export function renderAddPoint(root, state) {
   };
 
   // Saisie libre validée (Entrée ou « Utiliser ») : géocodage direct du texte.
+  // V1.1.2 D3 : « Nom du point », obligatoire, 60 caractères au plus.
+  const nameInput = el('input', {
+    className: 'pl-ap__name-input',
+    attrs: {
+      type: 'text', id: 'addpoint-name', maxlength: '60', autocomplete: 'off',
+      placeholder: 'Ex. Franprix Garibaldi', 'aria-label': 'Nom du point',
+    },
+  });
+  nameInput.value = data.name ?? '';
+  const nameError = el('p', { className: 'pl-ap__error', attrs: { role: 'alert', hidden: '' } });
+  const nameField = el('div', { className: 'pl-ap__field pl-ap__name-field' }, [icon('tag', 18, { stroke: 2.2 }), nameInput]);
+  const nameGroup = el('div', { className: 'pl-ap__name-group' }, [sectionTitle('Nom du point'), nameField, nameError]);
+
+  const paintName = () => {
+    const current = getState().addPoint ?? {};
+    if (nameInput.value !== (current.name ?? '')) nameInput.value = current.name ?? '';
+    const message = current.nameError ?? '';
+    nameError.textContent = message;
+    nameError.hidden = message === '';
+    nameInput.classList.toggle('is-invalid', message !== '');
+    // Grisé tant que le nom est vide, mais toujours touchable : le toucher affiche l'erreur.
+    const empty = normalizePlaceName(current.name) === '';
+    footer.querySelectorAll('.pl-btn').forEach((button) => {
+      button.setAttribute('aria-disabled', String(empty));
+      button.classList.toggle('is-disabled', empty);
+    });
+  };
+  nameInput.addEventListener('input', () => {
+    patchAddPoint({ name: nameInput.value, nameTouched: true, nameError: null });
+    paintName();
+  });
+
+  /** Type ou enseigne changés : nouveau nom proposé tant que l'utilisateur n'a rien saisi. */
+  const refreshSuggestedName = () => {
+    const current = getState().addPoint ?? {};
+    if (current.nameTouched || !current.selected) return;
+    patchAddPoint({ name: proposalName(current.selected, current) });
+    paintName();
+  };
+
+  // Contact (facultatif) : contrôles indicatifs, jamais bloquants.
+  const contactInput = (type, value, attrs) => {
+    const node = el('input', { className: 'pl-ap__contact-input', attrs: { type, ...attrs } });
+    node.value = value ?? '';
+    return node;
+  };
+  const phoneInput = contactInput('tel', data.telephone, {
+    inputmode: 'tel', autocomplete: 'tel', maxlength: '40', placeholder: '04 78 00 00 00', 'aria-label': 'Téléphone',
+  });
+  const phoneHint = el('p', { className: 'pl-ap__hint', attrs: { hidden: '' }, text: 'Numéro inhabituel' });
+  const paintPhone = () => {
+    phoneHint.hidden = !isUnusualPhone(phoneInput.value);
+  };
+  phoneInput.addEventListener('input', () => {
+    patchAddPoint({ telephone: phoneInput.value });
+    paintPhone();
+  });
+  const emailInput = contactInput('email', data.email, {
+    inputmode: 'email', autocomplete: 'email', maxlength: '120', placeholder: 'contact@exemple.fr', 'aria-label': 'E-mail',
+  });
+  const emailHint = el('p', { className: 'pl-ap__hint', attrs: { hidden: '' }, text: 'Adresse e-mail inhabituelle' });
+  const paintEmail = () => {
+    emailHint.hidden = isValidEmail(emailInput.value);
+  };
+  emailInput.addEventListener('input', () => {
+    patchAddPoint({ email: emailInput.value });
+    paintEmail();
+  });
+  const infoInput = el('textarea', {
+    className: 'pl-ap__notes',
+    attrs: { rows: '3', maxlength: '500', placeholder: 'Code porte 1234 · quai à droite', 'aria-label': 'Informations' },
+  });
+  infoInput.value = data.informations ?? '';
+  infoInput.addEventListener('input', () => patchAddPoint({ informations: infoInput.value }));
+  const contactGroup = el('div', { className: 'pl-ap__contact' }, [
+    sectionTitle('Contact (facultatif)'),
+    el('p', { className: 'pl-ap__label', text: 'Téléphone' }),
+    el('div', { className: 'pl-ap__field' }, [phoneInput]),
+    phoneHint,
+    el('p', { className: 'pl-ap__label', text: 'E-mail' }),
+    el('div', { className: 'pl-ap__field' }, [emailInput]),
+    emailHint,
+    el('p', { className: 'pl-ap__label', text: 'Informations' }),
+    infoInput,
+  ]);
+
   const geocodeExplicit = async (text) => {
     patchAddPoint({ query: text });
     paintFound();
@@ -274,15 +402,20 @@ export function renderAddPoint(root, state) {
         showToast('Adresse introuvable. Vérifiez l’orthographe ou scannez-la.');
         return;
       }
+      const current = getState().addPoint ?? {};
+      const selected = {
+        label: row.full_label || row.label || text,
+        secondary: row.secondary ?? '',
+        lat: row.lat,
+        lng: row.lng,
+        source: row.source || 'geocode',
+      };
       patchAddPoint({
-        selected: {
-          label: row.full_label || row.label || text,
-          secondary: row.secondary ?? '',
-          lat: row.lat,
-          lng: row.lng,
-          source: row.source || 'geocode',
-        },
+        selected,
+        name: current.nameTouched ? current.name : proposalName(selected, current),
+        nameError: null,
       });
+      paintName();
       paintFound();
       void import('../map.js').then((mapModule) => mapModule.renderMap(getState()));
     } catch {
@@ -297,16 +430,23 @@ export function renderAddPoint(root, state) {
       void geocodeExplicit(input.value.trim());
       return;
     }
+    const current = getState().addPoint ?? {};
+    const selected = {
+      label: suggestion.full_label || suggestion.label,
+      secondary: suggestion.secondary,
+      lat: suggestion.lat,
+      lng: suggestion.lng,
+      source: suggestion.kind === 'known' ? 'places' : (suggestion.source || 'network'),
+      placeId: suggestion.placeId,
+      nom: suggestion.nom ?? null,
+    };
+    // V1.1.2 D3 : nom proposé (enseigne + rue) tant que l'utilisateur ne l'a pas saisi.
     patchAddPoint({
-      selected: {
-        label: suggestion.full_label || suggestion.label,
-        secondary: suggestion.secondary,
-        lat: suggestion.lat,
-        lng: suggestion.lng,
-        source: suggestion.kind === 'known' ? 'places' : (suggestion.source || 'network'),
-        placeId: suggestion.placeId,
-      },
+      selected,
+      name: current.nameTouched ? current.name : proposalName(selected, current),
+      nameError: null,
     });
+    paintName();
     paintFound();
     void import('../map.js').then((mapModule) => mapModule.renderMap(getState()));
     void prefillFromPlace(suggestion.placeId);
@@ -345,6 +485,7 @@ export function renderAddPoint(root, state) {
       on: {
         click: () => {
           patchAddPoint({ type: option.id });
+          refreshSuggestedName();
           paintSegment();
           paintEnseigne();
           void input.focus({ preventScroll: true });
@@ -366,6 +507,7 @@ export function renderAddPoint(root, state) {
         current.enseigne ?? 'autre',
         (id) => {
           patchAddPoint({ enseigne: id });
+          refreshSuggestedName();
           paintEnseigne();
         },
         { dots: true, label: 'Enseigne', refocus: input },
@@ -447,17 +589,23 @@ export function renderAddPoint(root, state) {
     field,
     suggestions,
     foundLine,
+    nameGroup,
     sectionTitle('Type'),
     typeSegment,
     enseigneSection,
     sectionTitle('Créneau (facultatif)'),
     windowSection,
     customRow,
+    contactGroup,
   );
   paintEnseigne();
   paintWindow();
   paintSegment();
   paintFound();
+
+  paintNameField = paintName;
+  paintPhone();
+  paintEmail();
 
   // Pied : depuis une tournée type, deux choix ; correction d'import et ailleurs, un bouton.
   if (inTourType) {
@@ -468,6 +616,7 @@ export function renderAddPoint(root, state) {
   } else {
     footer.append(primaryButton('Ajouter à la tournée', { onClick: () => confirmAddPoint('day') }));
   }
+  paintName();
 
   // Pas d'auto-focus : le clavier virtuel relèverait le panneau et masquerait
   // l'épingle sous les barres du haut. L'utilisateur touche le champ pour taper.

@@ -772,8 +772,10 @@ $router->register('route', static function (Request $request) use ($buildRouting
     $delayS = 0;
     $durationS = null;
     $distanceM = null;
+    $trafficGeometry = [];
     try {
         $traffic = $routing['tomtom']->route($points, $departAt);
+        $trafficGeometry = is_array($traffic['geometry'] ?? null) ? $traffic['geometry'] : [];
         $trafficUsed = true;
         $durationS = $traffic['durationS'];
         $distanceM = $traffic['distanceM'];
@@ -796,9 +798,14 @@ $router->register('route', static function (Request $request) use ($buildRouting
         $durationS = (float) $osrmRoute['duration'];
         $distanceM = (float) $osrmRoute['distance'];
     }
-    if (is_array($osrmRoute)) {
+    // V1.1.2 D1 : tracé OSRM, sinon celui de TomTom ; la droite n'est qu'un dernier recours signalé.
+    $approximate = false;
+    if (is_array($osrmRoute) && count($osrmRoute['geometry']) >= 2) {
         $geometry = $osrmRoute['geometry'];
+    } elseif (count($trafficGeometry) >= 2) {
+        $geometry = $trafficGeometry;
     } else {
+        $approximate = true;
         $geometry = [
             [$points[0]['lng'], $points[0]['lat']],
             [$points[1]['lng'], $points[1]['lat']],
@@ -811,6 +818,7 @@ $router->register('route', static function (Request $request) use ($buildRouting
         'durationS' => (float) $durationS,
         'etaAt' => $arrival->format(DATE_ATOM),
         'geometry' => $geometry,
+        'approximate' => $approximate,
         'traffic' => ['used' => $trafficUsed, 'delayS' => $delayS, 'reason' => $trafficReason],
     ]);
 });

@@ -22,7 +22,7 @@ final class ScheduleFileService
     public const MAX_ROWS = 500;
 
     /** En-têtes du modèle : Tournée ; Nom ; Adresse ; Type ; Enseigne ; Créneau début ; Créneau fin. */
-    public const HEADERS = ['Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin'];
+    public const HEADERS = ['Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin', 'Téléphone', 'E-mail', 'Informations'];
 
     /**
      * Exception dédiée quand le format demandé est indisponible (ZipArchive absent).
@@ -35,7 +35,7 @@ final class ScheduleFileService
     /**
      * Lit un fichier complet (octets) et renvoie les lignes normalisées.
      *
-     * @return array{rows: list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string}>, count: int}
+     * @return array{rows: list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string}>, count: int}
      */
     public function parse(string $filename, string $bytes): array
     {
@@ -284,7 +284,7 @@ final class ScheduleFileService
      * Normalise la table : en-têtes attendus puis valeurs.
      *
      * @param list<list<string>> $table
-     * @return list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string}>
+     * @return list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string}>
      */
     private function normalize(array $table): array
     {
@@ -330,12 +330,15 @@ final class ScheduleFileService
             $enseigne = $this->normalizeEnseigne(trim($get('enseigne')));
             $rows[] = [
                 'tour' => trim($get('tour')) !== '' ? trim($get('tour')) : null,
-                'name' => $name !== '' ? $name : $address,
+                'name' => mb_substr($name, 0, 60),
                 'address' => $address,
                 'type' => $type,
                 'enseigne' => $enseigne,
                 'window_start' => $this->normalizeClock($get('window_start')),
                 'window_end' => $this->normalizeClock($get('window_end')),
+                'telephone' => mb_substr(trim($get('telephone')), 0, 40),
+                'email' => mb_substr(trim($get('email')), 0, 120),
+                'informations' => mb_substr(trim($get('informations')), 0, 500),
             ];
         }
         if ($rows === []) {
@@ -359,6 +362,9 @@ final class ScheduleFileService
             'enseigne' => ['enseigne'],
             'window_start' => ['créneau début', 'creneau debut', 'début', 'debut'],
             'window_end' => ['créneau fin', 'creneau fin', 'fin'],
+            'telephone' => ['téléphone', 'telephone', 'tél', 'tel', 'phone'],
+            'email' => ['e-mail', 'email', 'mail', 'courriel'],
+            'informations' => ['informations', 'information', 'infos', 'notes', 'commentaire'],
         ];
         $map = [];
         foreach ($aliases as $key => $variants) {
@@ -413,8 +419,8 @@ final class ScheduleFileService
     {
         return [
             self::HEADERS,
-            ['Tournée 1', 'Carrefour City Vitton', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00'],
-            ['Tournée 1', 'Boutique Bellecour', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', ''],
+            ['Tournée 1', 'Carrefour City Vitton', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00', '04 78 00 00 00', 'vitton@exemple.fr', 'Code porte 1234'],
+            ['Tournée 1', 'Boutique Bellecour', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', '', '', '', ''],
         ];
     }
 

@@ -41,7 +41,7 @@ async function capture(page, name, width, height) {
 
 async function captureBoth(browser, stateFn, name) {
   for (const vp of VIEWPORTS) {
-    const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
     const page = await context.newPage();
     attachErrors(page);
     await stateFn(page, vp);
@@ -301,6 +301,7 @@ async function mainFlow(page, captureNamePrefix = null, vp = { width: 390, heigh
   await tap(page, searchBtn, 'Rechercher une adresse');
   check('Popup Ajouter un point ouverte', await page.locator('#addpoint-screen:not([hidden]) .pl-ap__input').isVisible());
   check('Titre Ajouter un point visible', await page.locator('#addpoint-screen h2', { hasText: 'Ajouter un point' }).isVisible());
+  await page.waitForTimeout(500);
   await assertMarkerAboveSheet(page, 'Ajouter');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-02-ajouter`, vp.width, vp.height);
 
@@ -420,14 +421,14 @@ test('parcours complet bigpickle - vrais taps', { timeout: 240000 }, async () =>
   mkdirSync(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true, executablePath: chromium.executablePath() });
   try {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
     const page = await context.newPage();
     attachErrors(page);
 
     await mainFlow(page, 'flow', { width: 390, height: 844 });
     await context.close();
 
-    const ctx360 = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const ctx360 = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
     const p360 = await ctx360.newPage();
     attachErrors(p360);
     await mainFlow(p360, 'flow', { width: 360, height: 780 });

@@ -64,7 +64,7 @@ function timeline(stop) {
   return el('li', { className: `steps__item steps__item--${stop.status}` }, [
     el('span', { className: 'stop-row__index', text: String(stop.order) }),
     el('div', { className: 'route-label', attrs: { title: stop.label } }, [
-      el('span', { text: stop.label }),
+      el('span', { text: stop.nom || stop.label }),
       detail ? el('span', { className: 'steps__meta', text: detail }) : null,
     ]),
     el('span', { className: 'live-stop__state', text: STOP_LABELS[stop.status] ?? stop.status }),
@@ -130,7 +130,7 @@ function homeCard(tour) {
       el('span', { className: 'pl-home__meta', text: `${formatDistance(data.distanceM)} · arrivée ~${clock(data.etaAt)}` }),
       el('span', { className: 'pl-home__traffic', text: data.traffic?.used ? `+${delay} min de trafic` : 'sans trafic en direct' }),
     );
-    if (Array.isArray(data.geometry)) setHomeRoute({ coordinates: data.geometry });
+    if (Array.isArray(data.geometry)) setHomeRoute({ coordinates: data.geometry, approximate: data.approximate === true });
   }
 
   if (homeRouteCache?.key === key) {
