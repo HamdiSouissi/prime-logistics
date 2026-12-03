@@ -204,6 +204,26 @@ function installRoutes(page, { me, login, tours, real = false }, { optimize = tr
     }));
   }
   if (optimize) installOptimizeRoute(page);
+  // Recette M4e : le scénario « encadrement-admin » touche le bouton Planning ;
+  // sans session réelle, la requête `planning.week` répondrait 401 → écran Login.
+  // Un mock minimal garde le test d'encadrement focalisé sur les captures.
+  page.route(/action=planning\.week/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(OK({
+      lundi: '2026-11-30',
+      days: Array.from({ length: 7 }, (_, index) => ({
+        date: ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'][index],
+        label: ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][index],
+        affectations: [],
+      })),
+    })),
+  }));
+  page.route(/action=planning\.assign|action=planning\.unassign|action=planning\.copy_previous_week/, (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, data: {} }),
+  }));
   page.route(/action=(search_addresses|resolve_address|reverse_geocode)/, (route) => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ ok: true, data: { results: [{ label: '8 Place Bellecour', secondary: '69002 Lyon', source: 'photon', lat: 45.7577, lng: 4.8320 }], source: 'photon', cached: false, count: 1 } }),
@@ -323,6 +343,7 @@ async function runScenario(wk, name, viewport, options, fn) {
     viewport, hasTouch: true, serviceWorkers: 'block',
     geolocation: { latitude: 45.7577, longitude: 4.8320 },
     permissions: ['geolocation'],
+    reducedMotion: 'reduce',
   });
   const page = await ctx.newPage();
   installerTuilesLocales(page);

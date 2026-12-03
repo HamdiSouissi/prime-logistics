@@ -28,6 +28,15 @@ function signedDuration(seconds) {
   return `${value >= 0 ? '+' : '−'} ${formatDuration(Math.abs(value))}`;
 }
 
+/** Recette M4e : attente en minutes → « 1 h 13 » ou « 45 min ». */
+function formatAttente(minutes) {
+  const total = Math.max(0, Math.round(Number(minutes) || 0));
+  if (total < 60) return `${total} min`;
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest}`;
+}
+
 let homeRouteCache = null;
 
 const STOP_LABELS = {
@@ -165,6 +174,9 @@ export function renderSummary(root, state) {
 
   const tour = recomputeTotals(state.summaryTour);
   const totals = tour.totals;
+  // Recette M4e : total des attentes avant créneau (prévision du départ).
+  const attenteMin = (tour.prediction?.arrivals ?? [])
+    .reduce((somme, detail) => somme + Math.max(0, Math.round(Number(detail.wait_min) || 0)), 0);
   const predictedEnd = tour.prediction?.endAtPredicted;
   // V1.1 L7 : la référence figée au départ est décalée du total des pauses.
   const predictedWithPauses = predictedEnd && tour.totals?.pauseS
@@ -194,16 +206,22 @@ export function renderSummary(root, state) {
       // V1.1 L7/L8 : le temps de pause s'affiche à la place de « Non visités ».
       { label: 'Pauses', value: `${Math.round((Number(totals.pauseS) || 0) / 60)} min` },
     ]),
-    el('div', { className: 'pl-endline' }, [
-      el('span', {}, [
-        document.createTextNode('Fin réelle '),
-        el('b', { text: clock(tour.endedAt) }),
-        el('span', { className: 'pl-endline__muted', text: ` · prévue ${clock(predictedEnd)}` }),
+    el('div', { className: 'pl-endline-card' }, [
+      el('div', { className: 'pl-endline' }, [
+        el('span', {}, [
+          document.createTextNode('Fin réelle '),
+          el('b', { text: clock(tour.endedAt) }),
+          el('span', { className: 'pl-endline__muted', text: ` · prévue ${clock(predictedEnd)}` }),
+        ]),
+        deltaMin === null ? null : el('span', {
+          className: `pl-endline__pill${deltaMin > 0 ? ' pl-endline__pill--late' : ' pl-endline__pill--early'}`,
+          text: `${deltaMin > 0 ? '+' : deltaMin < 0 ? '−' : '±'}${Math.abs(deltaMin)} min`,
+        }),
       ]),
-      deltaMin === null ? null : el('span', {
-        className: `pl-endline__pill${deltaMin > 0 ? ' pl-endline__pill--late' : ' pl-endline__pill--early'}`,
-        text: `${deltaMin > 0 ? '+' : deltaMin < 0 ? '−' : '±'}${Math.abs(deltaMin)} min`,
-      }),
+      // Recette M4e : attente totale due aux créneaux, sous l'heure de fin.
+      attenteMin > 0
+        ? el('p', { className: 'pl-endline__wait', text: `dont ${formatAttente(attenteMin)} d’attente (créneau)` })
+        : null,
     ]),
   ]);
 

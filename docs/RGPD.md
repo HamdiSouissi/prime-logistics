@@ -1,7 +1,7 @@
 # Données et géolocalisation — texte proposé
 
 Écran « Données et géolocalisation » (tous les comptes), texte du groupe blanc
-(15 px, interligne 1,4). Validé par Hamdi après correction M4d ; ce fichier
+(15 px, interligne 1,4). Texte en attente de validation ; ce fichier
 sert de source au texte affiché dans l'application.
 
 Les moments listés reprennent exactement les événements que le serveur

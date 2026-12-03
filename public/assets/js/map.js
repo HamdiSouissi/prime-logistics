@@ -437,6 +437,18 @@ export function renderMap(state) {
     ?? liveSource?.plan
     ?? draftPlan
     ?? state.tour;
+  // Recette M4e : le dépôt réellement utilisé par le calcul (entreprise ou
+  // téléphone) suit la tournée — il est dessiné et cadré avec tous les arrêts,
+  // même s'il diffère du dépôt des Réglages du téléphone.
+  const planDepot = activePlan?.depot;
+  if (planDepot && Number.isFinite(planDepot.lat) && Number.isFinite(planDepot.lng ?? planDepot.lon)
+    && (state.screen === 'tour' || state.screen === 'live' || state.screen === 'summary' || state.screen === 'history')) {
+    const planDepotPoint = [planDepot.lat, planDepot.lng ?? planDepot.lon];
+    if (!depot || Math.abs(planDepotPoint[0] - depot.lat) > 1e-9 || Math.abs(planDepotPoint[1] - depotLng) > 1e-9) {
+      L.marker(planDepotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
+    }
+    lastBounds = lastBounds ? lastBounds.extend(planDepotPoint) : L.latLngBounds([planDepotPoint]);
+  }
   const planStops = Array.isArray(liveSource?.stops) ? liveSource.stops : [];
   // V1.1 L8 : à la fin de tournée, la carte garde la tournée (tronçons faits gris,
   // dernier arrêt en noir) PLUS le trajet domicile en pointillés (maquette L8).

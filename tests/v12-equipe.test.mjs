@@ -140,7 +140,7 @@ async function main() {
   const APP = process.env.PRIME_APP_URL ?? 'http://127.0.0.1:8011/';
 
   // 1. Réglages de l'administrateur : sections COMPTE / ÉQUIPE / DONNÉES,
-  //    valeurs de l'entreprise, sous-titre V1.2.
+  //    valeurs de l'entreprise, pas de sous-titre « Nouveautés » (recette M4e).
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
     const appels = {};
@@ -148,7 +148,7 @@ async function main() {
     await boot(page, APP, '#home-screen:not([hidden])');
     await ouvrirReglages(page);
     const texte = await page.locator('#settings-screen').innerText();
-    check('réglages admin : sous-titre « Nouveautés V1.2 : compte, équipe, planning »', texte.includes('Nouveautés V1.2 : compte, équipe, planning'));
+    check('réglages admin : pas de sous-titre « Nouveautés »', !texte.includes('Nouveautés'));
     check('réglages admin : section COMPTE avec nom, rôle et entreprise', texte.includes('Admin Test') && texte.includes('Administrateur · Prime Test'));
     check('réglages admin : ligne « Synchronisation »', texte.includes('Synchronisation'));
     check('réglages admin : ligne « Se déconnecter »', texte.includes('Se déconnecter'));
@@ -156,6 +156,9 @@ async function main() {
     // Recette M4d : ligne « Importer les données de ce téléphone » masquée jusqu'à M6.
     check('réglages admin : « Importer les données de ce téléphone » masqué (M6)', !texte.includes('Importer les données de ce téléphone'));
     check('réglages admin : « Données et géolocalisation »', texte.includes('Données et géolocalisation'));
+    // Recette M4e : l'export quitte le pied fixe et devient une ligne de DONNÉES.
+    check('réglages admin : « Exporter l’historique · CSV / Excel » dans DONNÉES', texte.includes('Exporter l’historique · CSV / Excel'));
+    check('réglages admin : plus de pied fixe (section DÉPÔT non recouverte)', (await page.locator('#settings-screen .sheet-footer').count()) === 0);
     check('réglages admin : dépôt de l’entreprise affiché', texte.includes('8 Place Bellecour 69002 Lyon'));
     const stepper = await page.locator('#settings-screen .pl-stepper__value', { hasText: '20 min' }).count();
     check('réglages admin : steppers de durée avec valeurs de l’entreprise', stepper === 1, String(stepper));
@@ -179,6 +182,7 @@ async function main() {
     check('réglages chauffeur : pas de section ÉQUIPE', !texte.includes('ÉQUIPE') && !texte.includes('Utilisateurs'));
     check('réglages chauffeur : pas d’« Importer les données de ce téléphone »', !texte.includes('Importer les données de ce téléphone'));
     check('réglages chauffeur : « Données et géolocalisation » présent', texte.includes('Données et géolocalisation'));
+    check('réglages chauffeur : pas de sous-titre « Nouveautés »', !texte.includes('Nouveautés'));
     const steppers = await page.locator('#settings-screen .pl-stepper').count();
     check('réglages chauffeur : durées sans stepper', steppers === 0, String(steppers));
     const notes = await page.locator('#settings-screen').innerText();
@@ -347,7 +351,7 @@ async function main() {
         await page.locator('#login-screen .auth-submit').tap();
         await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
         await ouvrirReglages(page);
-        check('réel : réglages admin avec sections V1.2', (await page.locator('#settings-screen').innerText()).includes('Nouveautés V1.2 : compte, équipe, planning'));
+        check('réel : réglages admin sans sous-titre « Nouveautés »', !(await page.locator('#settings-screen').innerText()).includes('Nouveautés'));
         await page.locator('#settings-screen .pl-vrow__title', { hasText: 'Utilisateurs' }).tap();
         await page.waitForSelector('#equipe-screen:not([hidden]) .pl-vrow', { timeout: 10000 });
         check('réel : équipe chargée (2 comptes initiaux)', (await page.locator('#equipe-screen .equipe-row').count()) === 2, String(await page.locator('#equipe-screen .equipe-row').count()));

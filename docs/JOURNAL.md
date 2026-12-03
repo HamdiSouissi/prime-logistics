@@ -1,5 +1,19 @@
 # Journal de bord
 
+## V1.2 M4e — retouches de recette (2026-12-03)
+
+**Objectif :** quatre retouches de recette M4c/M4d (réglages, carte, fin de tournée, docs) — commit « V1.2 M4e — retouches de recette », aucun push.
+
+**Réalisé :**
+- **Réglages** (tous rôles) : sous-titre « Nouveautés V1.2 : compte, équipe, planning » supprimé (le mode sans compte garde le sous-titre V1.1) ; « Exporter l'historique · CSV / Excel » n'est plus un bouton fixe en bas du panneau mais une ligne du groupe DONNÉES, sous « Données et géolocalisation » (icône téléchargement à gauche, chevron à droite) — plus de pied fixe qui recouvre la section DÉPÔT.
+- **Carte « Tournée prête » / « Tournée en cours »** : `planTour` attache à la tournée le dépôt réellement utilisé par le calcul (entreprise ou téléphone) ; `renderMap` le dessine et l'inclut dans `lastBounds` avec tous les arrêts, même s'il diffère du dépôt des Réglages. `fitBounds` avec marge basse = panneau visible (70 %) + bord du marqueur, bornée à la carte, marqueur dépôt (maison noire) visible.
+- **Fin de tournée** : la ligne « Fin réelle … · prévue … » et la pastille d'écart sont regroupées dans une carte blanche ; quand des créneaux créent de l'attente, une ligne grise 13 px « dont 1 h 13 d'attente (créneau) » s'affiche sous l'heure (total des `wait_min` des arrivées, aucune ligne si zéro).
+- **RGPD / déploiement / docs** : texte de l'écran marqué « Texte en attente de validation » ; note de déploiement ajoutée (cron `scripts/purge.php` quotidien, effacement des positions > 12 mois) ; doublon de titre V1.1.1 C retiré ; ETAT/TESTS mis à jour.
+- **Suites** : `v12-home` mocke `planning.week` dans le scénario d'encadrement (sans session, 401 → Connexion) et réduit les animations pour des captures stables ; `v12-equipe` vérifie l'absence de sous-titre, la ligne d'export dans DONNÉES et l'absence de pied fixe (69 contrôles).
+- **Captures refaites** : `reglages-admin-390x844.png`, `tournee-prete-reel-optimize-390x844.png`, `planning-reel-390x844.png` (390 × 844, capsule masquée, `#app-loader` disparu) ; les autres captures d'accueil ont été régénérées par `v12-home`. Pour les cartes, tuiles réelles CARTO/OSM : `installerTuilesLocales` laisse passer les requêtes avec `PRIME_TILES_REELS=1`, le stub gris restant le défaut des suites.
+
+**Tests exécutés :** PHP — PwaTest 110 ✓, TimeWindow 46 ✓, Purge 8 ✓, ImportExport 19 ✓, AddressRecognition 32 ✓, SearchScan 34 ✓, AiService 18 ✓, Autocomplete 15 ✓, TspSolver ✓, Traffic 29 ✓, Auth 25 ✓, Permissions 113 ✓, Sync 19 ✓, Migrate 16 ✓, ApiIntegration 22 ✓. Node — V12-HOME 112 ✓, V12-PLANNING 53 ✓, V12-EQUIPE 69 ✓ (v12-auth 70 inchangée).
+
 ## V1.2 M4d — Correctifs de recette (2026-12-02)
 
 **Objectif :** recette M4c-correctifs + M4d par Hamdi (8 points), commit « V1.2 M4d — correctifs de recette » (`e967313`).

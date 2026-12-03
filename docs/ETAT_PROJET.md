@@ -1,4 +1,4 @@
-# État du projet — Prime Logistics (mis à jour : 2026-12-02, V1.2 M4)
+# État du projet — Prime Logistics (mis à jour : 2026-12-03, V1.2 M4e)
 
 ## En bref
 
@@ -12,13 +12,23 @@ Quatre lots développés puis corrigés en recette, un commit par lot : M4a `2ee
 
 Bug de créneaux corrigé en recette : l'attente avant une fenêtre horaire était placée au départ au lieu de l'arrêt concerné (fenêtres passées à `predict()` dans l'ordre du plan, attente affichée « attente 1 h 27 » sur l'arrêt). Scénario réel `v12-home` exécuté avec OSRM public (repli stub local :5059) : le TSP reste le solveur PHP réel, OSRM sert aux trajets.
 
-Suites : PHP toutes vertes (PwaTest 110, TimeWindow 46, Purge 8, ImportExport 19, AddressRecognition 32, SearchScan 34, AiService 18, Autocomplete 15, TspSolver, Traffic 29, Auth 25, Permissions 113, Sync 19, Migrate 16, ApiIntegration 22) ; Node v12-auth 70, v12-home 112, v12-planning 53, v12-equipe 66, v11-journey, v11-import — toutes vertes. Captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.2/` (capsule d'installation masquée).
+Suites : PHP toutes vertes (PwaTest 110, TimeWindow 46, Purge 8, ImportExport 19, AddressRecognition 32, SearchScan 34, AiService 18, Autocomplete 15, TspSolver, Traffic 29, Auth 25, Permissions 113, Sync 19, Migrate 16, ApiIntegration 22) ; Node v12-auth 70, v12-home 112, v12-planning 53, v12-equipe 69, v11-journey, v11-import — toutes vertes. Captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.2/` (capsule d'installation masquée).
 
-Écarts notés à Hamdi (décisions) : titre « Nouveau mot de passe » au lieu de « Choisissez votre mot de passe » (spec) ; captures avec fond de carte uni (tuiles grises locales, CDN CARTO instable) ; « Importer les données de ce téléphone » masquée jusqu'à M6 ; journées passées sans affectation sans groupe vide (légende + « Aucune tournée »).
+Écarts notés à Hamdi (décisions) : titre « Nouveau mot de passe » au lieu de « Choisissez votre mot de passe » (spec) ; « Importer les données de ce téléphone » masquée jusqu'à M6 ; journées passées sans affectation sans groupe vide (légende + « Aucune tournée »).
 
 Restent : M5 (file d'actions en attente / capsule hors ligne), M6 (rapprochement serveur des données locales), M7/M8 (sauvegardes, purge planifiée), validation iPhone réelle.
 
-### V1.1.1 C — Correctifs de recette (2026-12-02) — branche `v1.1`, aucun push
+### V1.2 M4e — Retouches de recette (2026-12-03) — branche `v1.2`, aucun push
+
+Quatre retouches de recette M4c/M4d, un commit « V1.2 M4e — retouches de recette » :
+- **Réglages** (tous rôles) : sous-titre « Nouveautés V1.2… » supprimé (le mode sans compte garde le sous-titre V1.1) ; « Exporter l'historique · CSV / Excel » devient une ligne du groupe DONNÉES sous « Données et géolocalisation » (icône téléchargement à gauche, chevron à droite) — plus de pied fixe qui recouvre la section DÉPÔT.
+- **Carte Tournée prête / en cours** : le dépôt réellement utilisé par le calcul (entreprise ou téléphone) est attaché à la tournée, dessiné et cadré avec tous les arrêts, même s'il diffère du dépôt des Réglages ; `fitBounds` avec marge basse = panneau visible (70 %) + bord du marqueur, bornée à la carte ; le marqueur dépôt (maison noire) reste visible.
+- **Fin de tournée** : heure de fin + pastille d'écart regroupées dans une carte blanche ; ligne grise 13 px « dont 1 h 13 d'attente (créneau) » sous l'heure quand des créneaux créent de l'attente (aucune ligne sinon).
+- **RGPD / déploiement** : texte de l'écran marqué « Texte en attente de validation » ; note de déploiement cron `scripts/purge.php` quotidien (effacement des positions > 12 mois, obligatoire) ; doublon de titre V1.1.1 C retiré.
+
+Tests : PHP — PwaTest 110 ✓, TimeWindow 46 ✓, Purge 8 ✓, ImportExport 19 ✓, AddressRecognition 32 ✓, SearchScan 34 ✓, AiService 18 ✓, Autocomplete 15 ✓, TspSolver ✓, Traffic 29 ✓, Auth 25 ✓, Permissions 113 ✓, Sync 19 ✓, Migrate 16 ✓, ApiIntegration 22 ✓. Node — V12-HOME 112 ✓, V12-PLANNING 53 ✓, V12-EQUIPE 69 ✓ (v12-auth 70 inchangée). Captures refaites 390 × 844 : `reglages-admin-390x844.png`, `tournee-prete-reel-optimize-390x844.png`, `planning-reel-390x844.png` — tuiles réelles (CARTO/OSM) pour les cartes, capsule masquée, `#app-loader` disparu ; les captures d'accueil ont été régénérées de la même façon.
+
+Au déploiement : planifier `php scripts/purge.php` (tâche cron IONOS, 1 fois par jour) — obligatoire, l'écran Données et géolocalisation promet l'effacement des positions après 12 mois.
 
 ### V1.1.1 C — Correctifs de recette (2026-12-02) — branche `v1.1`, aucun push
 

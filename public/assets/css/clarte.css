@@ -536,6 +536,10 @@ label.pl-section.pl-label { display: block; margin: 14px 0 6px; padding: 0 14px;
 .pl-endline { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: #FFFFFF; font-size: 15px; color: var(--color-label); }
 .pl-endline b { font-weight: 600; }
 .pl-endline__muted { color: var(--color-secondary); }
+/* Recette M4e : la carte de fin regroupe l'heure et la ligne d'attente créneau. */
+.pl-endline-card { background: #FFFFFF; border-radius: 12px; }
+.pl-endline-card .pl-endline { border-radius: 12px 12px 0 0; }
+.pl-endline__wait { margin: 0 14px 10px; font-size: 13px; color: var(--color-secondary); }
 .pl-endline__pill { display: flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 13px; background: var(--color-traffic-bg); color: var(--color-traffic-text); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .summary-sheet .pl-section { margin-top: 14px; }
 .pl-home { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 12px; background: #FFFFFF; }

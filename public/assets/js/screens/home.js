@@ -79,6 +79,9 @@ export async function planTour(options = {}) {
     const tour = toTourModel(result, state.stops, { serviceById, optimal: options.optimal ?? null });
     // V1.2 M4b : la tournée calculée porte son affectation (statut de la carte, sync en M5).
     tour.affectationId = typeof options.affectationId === 'string' ? options.affectationId : null;
+    // Recette M4e : le dépôt réellement utilisé (entreprise ou téléphone) suit la
+    // tournée, pour cadrer la carte sur le dépôt + tous les arrêts.
+    tour.depot = depot;
     setState({
       loading: null,
       error: null,

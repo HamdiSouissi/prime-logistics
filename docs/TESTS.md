@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (état après V1.2 M4, 02/12/2026)
+# Tests — Prime Logistics (état après V1.2 M4e, 03/12/2026)
 
 ## Comment lancer
 
@@ -15,7 +15,7 @@
 | `tests/v12-auth.test.mjs` | Connexion (erreur, CSRF, session), mot de passe, expiration 401 sur un dispatcher | 70 contrôles, 0 échec |
 | `tests/v12-home.test.mjs` | Accueil chauffeur moqué + scénario réel optimize (OSRM public ou stub local 5059) : contrat optimize, départs, attente sur l'arrêt à créneau, « trajet X min », fin affichée = fin calculée | 112 contrôles, 0 échec |
 | `tests/v12-planning.test.mjs` | Planning 7 jours, affectation (création, conflits, retrait), copie de semaine, jours passés lecture seule, carte centrée sur le dépôt | 53 contrôles, 0 échec |
-| `tests/v12-equipe.test.mjs` | Équipe (création, rôles, mot de passe temporaire, désactivation), réglages admin/chauffeur, RGPD 390/360 + scénario réel (création Nina P. → première connexion → nouveau mot de passe) | 66 contrôles, 0 échec |
+| `tests/v12-equipe.test.mjs` | Équipe (création, rôles, mot de passe temporaire, désactivation), réglages admin/chauffeur (pas de sous-titre « Nouveautés », export dans DONNÉES, pas de pied fixe), RGPD 390/360 + scénario réel (création Nina P. → première connexion → nouveau mot de passe) | 69 contrôles, 0 échec |
 | `tests/TimeWindowTest.php` | + cas 13 « créneau déplacé » (dépôt Gerland, fenêtre 07:00–10:00, attente 89 min sur le bon arrêt, fin 07:24) | 46 assertions, 0 échec |
 | `tests/PurgeTest.php` | `scripts/purge.php` : positions > 12 mois à NULL, position retirée des événements anciens, sessions expirées et tentatives > 30 jours supprimées | 8 assertions, 0 échec |
 
@@ -25,7 +25,7 @@ PwaTest 110 ✓ · TimeWindow 46 ✓ · Purge 8 ✓ · ImportExport 19 ✓ · Ad
 
 ## Pièges connus M4 (mémo mainteneur)
 
-- `installerTuilesLocales(page)` (`tests/support/tiles.mjs`) remplace basemaps.cartocdn.com et tile.openstreetmap.org par un PNG gris généré en Node : à appeler dans toute suite Playwright qui charge la carte, sinon le chargeur dépasse 45 s quand le CDN CARTO est instable.
+- `installerTuilesLocales(page)` (`tests/support/tiles.mjs`) remplace basemaps.cartocdn.com et tile.openstreetmap.org par un PNG gris généré en Node : à appeler dans toute suite Playwright qui charge la carte, sinon le chargeur dépasse 45 s quand le CDN CARTO est instable. Les captures de la M4e ont été refaites avec les tuiles réelles (`PRIME_TILES_REELS=1`, CARTO/OSM joignables) ; le stub gris reste le défaut des suites pour éviter tout blocage du chargeur.
 - Les journées passées sans affectation n'ont plus de groupe dans le planning : l'index `.planning-group` du jour dépend du mock (nombre de jours passés avec affectation).
 - Feuille « Nouveau compte » : les champs sont `auth-field__input` (style Connexion), pas `.equipe-champ`.
 - Origin guard : `Origin: http://127.0.0.1:8011` + `X-Requested-With: PrimeLogistics` sur toute requête d'action.

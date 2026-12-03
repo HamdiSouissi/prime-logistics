@@ -61,6 +61,7 @@ function tuileGrise() {
  * OSM) vers la tuile grise locale ; les autres URLs passent sans filtre.
  */
 export function installerTuilesLocales(page) {
+  if (process.env.PRIME_TILES_REELS === '1') return;
   page.route(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org/, (route) => route.fulfill({
     status: 200, contentType: 'image/png', body: tuileGrise(),
   }));

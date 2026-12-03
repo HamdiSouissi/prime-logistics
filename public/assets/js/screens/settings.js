@@ -26,14 +26,11 @@ import {
   putPlace, rememberPlace, saveNavProvider, saveSettings,
 } from '../storage.js';
 import {
-  sectionTitle, sheetHeader, secondaryButton, splitLabel,
+  sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
-
 
 // V1.1 : sous-titre du panneau pendant cette version.
 const V11_SUBTITLE = 'Nouveautés V1.1 : dépôt, retour, durées';
-// V1.2 : sous-titre de l'écran pendant cette version (comptes connectés).
-const V12_SUBTITLE = 'Nouveautés V1.2 : compte, équipe, planning';
 
 /** Ligne de réglage V1.1 : carré d'icône 30 px, titre 16 px, sous-ligne 13 px, chevron › 22 px. */
 function v11Row({ glyph, tone, title, detail, right = null, onActivate, last = false, chevron = true, danger = false }) {
@@ -183,16 +180,20 @@ function sectionsSession() {
     el('div', { className: 'pl-group' }, [
       v11Row({
         glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation',
-        last: true,
         onActivate: () => setState({ screen: SCREENS.RGPD }),
+      }),
+      // Recette M4e : l'export d'historique quitte le pied fixe pour devenir
+      // une ligne du groupe DONNÉES (rien ne recouvre plus la section DÉPÔT).
+      v11Row({
+        glyph: 'downloadTray', tone: 'green', title: 'Exporter l’historique · CSV / Excel',
+        last: true,
+        onActivate: () => void exportHistory(),
       }),
     ]),
     // M6 ajoutera ici « Importer les données de ce téléphone » (admin, dispatcher) :
     // masquée tant que le rapprochement serveur n'existe pas (recette M4d).
   ];
 }
-
-
 
 const VERSION = '1.1.1';
 
@@ -753,24 +754,18 @@ export function renderSettings(root) {
     el('p', { className: 'pl-credit', text: 'Développé par Prime Vision Solutions · 2026' }),
   ]);
 
+  // Recette M4e : plus de sous-titre « Nouveautés V1.2 » (le mode sans compte
+  // garde le sous-titre V1.1).
   const header = sheetHeader({
-    title: 'Réglages', subtitle: getUtilisateur() === null ? V11_SUBTITLE : V12_SUBTITLE,
+    title: 'Réglages', subtitle: getUtilisateur() === null ? V11_SUBTITLE : '',
     onClose: () => setState({ screen: SCREENS.HOME }),
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer les réglages');
 
-  // V1.1 : export de l'historique au pied des Réglages (branché au lot L6).
-  const footer = el('div', { className: 'sheet-footer pl-footer' }, [
-    secondaryButton('Exporter l’historique · CSV / Excel', {
-      iconName: 'downloadTray',
-      onClick: () => void exportHistory(),
-    }),
-  ]);
-
   const sheet = el('section', {
     className: 'sheet settings-sheet pl-sheet',
     attrs: { 'aria-label': 'Réglages' },
-  }, [header, content, footer, el('div', { className: 'pl-safe' })]);
+  }, [header, content, el('div', { className: 'pl-safe' })]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
