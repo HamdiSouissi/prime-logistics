@@ -8,7 +8,7 @@ import { SCREENS, getState, setState } from '../state.js';
 import { formatDuration } from '../ui/format.js';
 import { clockLabel } from '../core/prediction.js';
 import { applyStopAction } from '../live-tour.js';
-import { enregistrerEvenement } from '../sync-queue.js';
+import { enregistrerEvenement, retirerEvenement } from '../sync-queue.js';
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 
@@ -111,7 +111,7 @@ export function cancelFailure() {
 }
 
 /** Enregistre l'échec et revient à la tournée avec la capsule d'annulation. */
-export function confirmFailure(reasonId, note) {
+export async function confirmFailure(reasonId, note) {
   const current = getState();
   const draft = current.failureDraft;
   const stop = draft?.stop;
@@ -126,7 +126,7 @@ export function confirmFailure(reasonId, note) {
     note,
   });
   if (updated === snapshot) return;
-  enregistrerEvenement({ type: 'echec', tourId: liveTour.id, stopId: stop.id, data: { reason: reason?.label ?? reasonId, note } });
+  await enregistrerEvenement({ type: 'echec', tourId: liveTour.id, stopId: stop.id, data: { motif: reason?.label ?? reasonId, note } });
 
   setState({
     liveTour: updated,
@@ -138,8 +138,17 @@ export function confirmFailure(reasonId, note) {
   showToast(`Échec enregistré · ${reason?.label ?? ''}`.trim(), {
     actionLabel: 'Annuler',
     duration: 5000,
-    onAction: () => setState({ liveTour: snapshot, fitToken: getState().fitToken + 1 }),
+    onAction: () => annulerEchec(snapshot, stop.id),
   });
+}
+
+/** Annule un échec : retire l'événement s'il n'est pas encore parti, sinon envoie une annulation. */
+async function annulerEchec(snapshot, stopId) {
+  const retires = await retirerEvenement({ type: 'echec', tourId: snapshot.id, stopId });
+  if (retires === 0) {
+    await enregistrerEvenement({ type: 'annulation', tourId: snapshot.id, stopId, data: { de: 'echec' } });
+  }
+  setState({ liveTour: snapshot, fitToken: getState().fitToken + 1 });
 }
 
 /** Heure de fin prévue affichée si besoin ; conservée pour la cohérence avec le récapitulatif. */

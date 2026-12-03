@@ -15,7 +15,7 @@ import { apiRequest } from './api.js';
 import { getEntreprise, getUtilisateur } from './auth.js';
 import { SCREENS, getState, setState } from './state.js';
 import { makeId } from './storage.js';
-import { enseigneColor } from './v11.js';
+import { enseigneColor, placeContact } from './v11.js';
 
 const DUREE_CACHE_MS = 60_000; // rafraîchissement au plus une fois par minute
 
@@ -167,6 +167,7 @@ export async function preparerAffectation(affectation) {
   const stops = (affectation.places ?? []).map((place) => ({
     id: makeId(),
     placeId: place.id,
+    ...placeContact(place),
     label: place.adresse ?? place.nom,
     secondary: place.nom,
     lat: place.lat,

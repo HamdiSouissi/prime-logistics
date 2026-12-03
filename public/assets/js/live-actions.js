@@ -3,7 +3,7 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
-import { enregistrerEvenement } from './sync-queue.js';
+import { enregistrerEvenement, retirerEvenement } from './sync-queue.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
   applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour,
@@ -95,7 +95,7 @@ export async function startLiveTour() {
     affectationId: state.tour?.affectationId ?? null,
   }), position);
   // V1.2 M5 : l'événement part vers la file d'envoi (compte connecté).
-  enregistrerEvenement({ type: 'depart', tourId: started?.id, data: { affectationId: started?.affectationId ?? null }, position });
+  await enregistrerEvenement({ type: 'depart', tourId: started?.id, data: { affectationId: started?.affectationId ?? null }, position });
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
   // référence figée (endAtPredicted) pour l'écart affiché pendant la tournée.
@@ -129,12 +129,17 @@ export function leaveLiveScreen() {
 /** V1.1 L7 : pause de la tournée (l'écran « En pause » prend le relais). */
 let pauseIslandDismiss = null;
 let pauseIslandTimer = 0;
-export function pauseLiveTour(reason) {
+export async function pauseLiveTour(reason) {
   const state = getState();
-  const updated = pauseTour(state.liveTour, reason);
+  const pauseId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}`;
+  const updated = pauseTour(state.liveTour, reason, { pauseId });
   if (updated === state.liveTour) return;
+  await enregistrerEvenement({
+    type: 'pause',
+    tourId: state.liveTour?.id,
+    data: { pause_id: pauseId, motif: updated.pauses?.current?.reason ?? 'Autre' },
+  });
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
-  enregistrerEvenement({ type: 'pause', tourId: state.liveTour?.id, data: { reason: reason ?? null } });
   window.clearInterval(pauseIslandTimer);
   // Island persistante (maquette L7) : rond 38 px à barres orange, « Reprendre » à droite.
   // V1.1.1 C5 : le temps de pause ouvre le détail, la fin prévue décalée suit.
@@ -162,13 +167,17 @@ export function pauseLiveTour(reason) {
 }
 
 /** V1.1 L7 : reprise après pause ; les arrivées repartent de l'heure réelle. */
-export function resumeLiveTour() {
+export async function resumeLiveTour() {
   const state = getState();
   const updated = resumeTour(state.liveTour);
   if (updated === state.liveTour) return;
+  await enregistrerEvenement({
+    type: 'reprise',
+    tourId: state.liveTour?.id,
+    data: { pause_id: state.liveTour?.pauses?.current?.id ?? null },
+  });
   startPositionWatch();
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
-  enregistrerEvenement({ type: 'reprise', tourId: state.liveTour?.id });
   window.clearInterval(pauseIslandTimer);
   pauseIslandTimer = 0;
   pauseIslandDismiss?.();
@@ -288,6 +297,7 @@ export async function launchNavigation(stopId, options = {}) {
 
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'navigate');
+  await enregistrerEvenement({ type: 'y_aller', tourId: liveTour.id, stopId, position: null });
   setState({ liveTour: updated });
   window.location.assign(navigationUrl(stop.lat, stop.lon, provider));
   return snapshot;
@@ -369,8 +379,8 @@ export async function markArrived(stopId) {
   const position = await capturePosition();
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'arrive', { position });
+  await enregistrerEvenement({ type: 'arrivee', tourId: liveTour.id, stopId, position });
   setState({ liveTour: updated });
-  enregistrerEvenement({ type: 'arrivee', tourId: liveTour.id, stopId, position });
 
   const gap = distanceM(position, stop);
   if (gap !== null && gap > 300) {
@@ -380,18 +390,27 @@ export async function markArrived(stopId) {
 }
 
 /** Termine l'arrêt ; l'annulation du toast restaure l'objet exact d'avant l'action. */
-export function markDone(stopId) {
+export async function markDone(stopId) {
   const current = getState();
   const snapshot = current.liveTour;
   const updated = applyStopAction(snapshot, stopId, 'done');
   if (updated === snapshot) return;
+  await enregistrerEvenement({ type: 'fin_sur_place', tourId: snapshot.id, stopId, position: null });
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
-  enregistrerEvenement({ type: 'fin_sur_place', tourId: snapshot.id, stopId, position: null });
   // V1.1.2 D3 : la capsule nomme le point livré.
   const name = snapshot.stops.find((item) => item.id === stopId)?.nom ?? '';
   showToast('Arrêt terminé', {
-    detail: name, actionLabel: 'Annuler', duration: 5000, onAction: () => setState({ liveTour: snapshot }),
+    detail: name, actionLabel: 'Annuler', duration: 5000, onAction: () => annulerFinSurPlace(snapshot, stopId),
   });
+}
+
+/** Annule « Terminé » : retire l'événement s'il n'est pas encore parti, sinon envoie une annulation. */
+async function annulerFinSurPlace(snapshot, stopId) {
+  const retires = await retirerEvenement({ type: 'fin_sur_place', tourId: snapshot.id, stopId });
+  if (retires === 0) {
+    await enregistrerEvenement({ type: 'annulation', tourId: snapshot.id, stopId, data: { de: 'fin_sur_place' } });
+  }
+  setState({ liveTour: snapshot });
 }
 
 const FAILURE_REASONS = [
@@ -661,6 +680,7 @@ export async function saveLiveOrder(order, fallback) {
       ...(tour.prediction?.legs ?? []).slice(0, prefixLength).map((leg) => ({ ...leg, durationS: 0, distanceM: 0, source: 'done' })),
       ...localLegs.map((leg, index) => ({ from: prefixLength + index, to: prefixLength + index + 1, durationS: leg.duration_s, distanceM: leg.distance_m, source: 'local' })),
     ];
+    await enregistrerEvenement({ type: 'reorganiser', tourId: tour.id, data: { order } });
     setState({
       liveTour: {
         ...tour,
@@ -702,7 +722,7 @@ export async function finishLiveTour() {
   releaseWakeLock();
   stopPositionWatch();
   const completed = completeTour(liveTour, position);
-  enregistrerEvenement({ type: 'fin_tournee', tourId: liveTour.id, position });
+  await enregistrerEvenement({ type: 'fin_tournee', tourId: liveTour.id, position });
   try {
     await learnFromTour(completed);
     setState({ learning: { tours: (getState().learning?.tours ?? 0) + 1 } });

@@ -77,7 +77,7 @@ final class SyncService
 
     /** Types d'événements reconnus. */
     private const TYPES = ['depart', 'arrivee', 'fin_sur_place', 'echec', 'pause',
-        'reprise', 'reorganiser', 'point_ajoute', 'fin_tournee'];
+        'reprise', 'reorganiser', 'point_ajoute', 'fin_tournee', 'y_aller', 'annulation'];
 
     /** Types qui dépendent d'un arrêt ou d'une pause créés par un autre événement. */
     private const DEPENDANTS = ['fin_sur_place', 'echec', 'reprise', 'reorganiser'];
@@ -110,6 +110,12 @@ final class SyncService
                 $this->rejouer($tourId, $utilisateurId);
 
                 return 'recu';
+
+            case 'y_aller':
+                return 'recu'; // trajet vers l'arrêt : journal seulement
+
+            case 'annulation':
+                return $this->annuler($event, $tourId);
 
             case 'fin_sur_place':
                 $stopId = (string) ($event['stopId'] ?? '');
@@ -277,6 +283,30 @@ final class SyncService
         $texte = is_string($value) ? trim($value) : '';
 
         return $texte === '' ? null : mb_substr($texte, 0, $max);
+    }
+
+    /** Annule le dernier état d'un arrêt (fin sur place, échec ou arrivée) saisi par erreur. */
+    private function annuler(array $event, string $tourId): string
+    {
+        $stopId = (string) ($event['stopId'] ?? '');
+        $de = (string) ($event['data']['de'] ?? '');
+        if ($stopId === '' || $this->arrets->find($tourId, $stopId) === null) {
+            return 'refuse';
+        }
+        if ($de === 'fin_sur_place' || $de === 'echec') {
+            $this->arrets->maj($tourId, $stopId, [
+                'statut' => 'prevu', 'fin_sur_place' => null, 'fin_lat' => null,
+                'fin_lng' => null, 'duree_s' => null, 'motif_echec' => null,
+            ]);
+        } elseif ($de === 'arrivee') {
+            $this->arrets->maj($tourId, $stopId, [
+                'arrivee_reelle' => null, 'arrivee_lat' => null, 'arrivee_lng' => null,
+            ]);
+        } else {
+            return 'refuse';
+        }
+
+        return 'recu';
     }
 
     /** Heure du téléphone, au format base. */

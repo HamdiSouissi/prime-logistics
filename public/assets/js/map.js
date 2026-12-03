@@ -432,11 +432,11 @@ export function renderMap(state) {
   // centre dessus. Aucun arrêt ni tracé de tournée sur ces écrans.
   const planningSeul = state.screen === 'planning' || state.screen === 'affectation';
   // M4f : une tournée chargée impose son dépôt réel (entreprise ou téléphone
- // selon le calcul) ; le dépôt du téléphone ne sert que sans tournée (Accueil).
- const tourDepot = archiveTour?.depot
- ?? (state.screen === 'live' ? state.liveTour?.depot : null)
- ?? (state.screen === 'tour' ? state.tour?.depot : null);
- let depot = preview?.depot ?? tourDepot ?? state.depot;
+  // selon le calcul) ; le dépôt du téléphone ne sert que sans tournée (Accueil).
+  const tourDepot = archiveTour?.depot
+  ?? (state.screen === 'live' ? state.liveTour?.depot : null)
+  ?? (state.screen === 'tour' ? state.tour?.depot : null);
+  let depot = preview?.depot ?? tourDepot ?? state.depot;
   if (planningSeul) {
     const depotEntreprise = getEntreprise()?.reglages ?? null;
     depot = Number.isFinite(depotEntreprise?.depotLat) && Number.isFinite(depotEntreprise?.depotLng)

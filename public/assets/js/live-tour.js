@@ -207,7 +207,7 @@ export function pauseTour(tour, reason = 'Déjeuner', options = {}) {
     status: 'paused',
     pauses: {
       ...(tour.pauses ?? { count: 0, totalS: 0, history: [] }),
-      current: { reason: safeReason, startedAt: iso(options.now ?? Date.now()) },
+      current: { id: options.pauseId ?? null, reason: safeReason, startedAt: iso(options.now ?? Date.now()) },
     },
   }, options);
 }
@@ -218,7 +218,7 @@ export function setPauseReason(tour, reason) {
   const safeReason = PAUSE_REASONS.includes(reason) ? reason : 'Autre';
   return recomputeTotals({
     ...tour,
-    pauses: { ...(tour.pauses ?? {}), current: { reason: safeReason, startedAt: tour.pauses.current?.startedAt ?? iso(Date.now()) } },
+    pauses: { ...(tour.pauses ?? {}), current: { id: tour.pauses.current?.id ?? null, reason: safeReason, startedAt: tour.pauses.current?.startedAt ?? iso(Date.now()) } },
   });
 }
 
@@ -374,7 +374,7 @@ function pausesSnapshot(raw) {
     totalS: history.reduce((sum, item) => sum + item.durationS, 0),
     history,
     current: source.current && PAUSE_REASONS.includes(source.current.reason) && isIso(source.current.startedAt)
-      ? { reason: source.current.reason, startedAt: source.current.startedAt }
+      ? { id: typeof source.current.id === 'string' ? source.current.id : null, reason: source.current.reason, startedAt: source.current.startedAt }
       : null,
   };
 }
