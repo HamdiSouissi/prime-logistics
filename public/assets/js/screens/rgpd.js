@@ -14,6 +14,7 @@ const PARAGRAPHES = [
   'Qui le voit : votre responsable et l’administrateur de l’entreprise.',
   'Combien de temps : les positions sont effacées après 12 mois. Les heures et les statuts restent.',
   'Ce qui n’est jamais conservé : votre domicile (transmis seulement pour calculer le trajet de fin) et les photos prises par le scan d’adresse. En dehors de la tournée, la position n’est jamais envoyée.',
+  'Les lieux : le nom, le téléphone, l’e-mail et les informations saisis pour un point sont enregistrés sur le serveur de votre entreprise et visibles par les comptes de cette entreprise. Ils restent tant que l’entreprise ne les supprime pas ; votre domicile n’est jamais enregistré.',
   'Pour toute question sur vos données, contactez l’administrateur de votre entreprise.',
 ];
 

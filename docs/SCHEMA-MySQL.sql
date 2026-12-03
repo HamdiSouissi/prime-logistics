@@ -25,7 +25,10 @@ CREATE TABLE utilisateurs (
 CREATE TABLE lieux (
   id                CHAR(36)      NOT NULL,
   entreprise_id     CHAR(36)      NULL,
-  nom               VARCHAR(200)  NOT NULL,
+  nom               VARCHAR(60)   NOT NULL,
+  telephone         VARCHAR(40)   NULL,
+  email             VARCHAR(120) NULL,
+  informations      VARCHAR(500)  NULL,
   adresse           VARCHAR(255)  NULL,
   lat               DECIMAL(9,7)  NOT NULL,
   lng               DECIMAL(10,7) NOT NULL,

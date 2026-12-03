@@ -267,7 +267,10 @@ export async function addPlaceToTourType(tourType, place) {
           nom: tourType.name,
           places: [...existants, {
             id: /^[0-9a-f-]{36}$/i.test(place.id ?? '') ? place.id : null,
-            nom: place.label ?? 'Point',
+            nom: (place.nom || place.label || 'Point').slice(0, 60),
+            telephone: place.telephone ?? null,
+            email: place.email ?? null,
+            informations: place.informations ?? null,
             adresse: place.secondary ?? null,
             lat: place.lat,
             lng: place.lng,

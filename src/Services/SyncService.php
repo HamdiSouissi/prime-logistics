@@ -257,7 +257,10 @@ final class SyncService
         }
 
         return $this->lieux->save([
-            'nom' => $nom ?? 'Point ajouté',
+            'nom' => mb_substr($nom ?? 'Point ajouté', 0, 60),
+            'telephone' => $this->texte($lieu['telephone'] ?? null, 40),
+            'email' => $this->texte($lieu['email'] ?? null, 120),
+            'informations' => $this->texte($lieu['informations'] ?? null, 500),
             'adresse' => $adresse,
             'lat' => $lat,
             'lng' => $lng,
@@ -266,6 +269,14 @@ final class SyncService
             'creneau_debut' => is_string($lieu['creneau_debut'] ?? null) ? $lieu['creneau_debut'] : null,
             'creneau_fin' => is_string($lieu['creneau_fin'] ?? null) ? $lieu['creneau_fin'] : null,
         ]);
+    }
+
+    /** R : texte facultatif du contact d'un lieu, tronqué à la longueur de la base. */
+    private function texte(mixed $value, int $max): ?string
+    {
+        $texte = is_string($value) ? trim($value) : '';
+
+        return $texte === '' ? null : mb_substr($texte, 0, $max);
     }
 
     /** Heure du téléphone, au format base. */

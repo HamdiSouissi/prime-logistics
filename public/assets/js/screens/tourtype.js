@@ -13,6 +13,8 @@ import {
   resolveTourTypePlaces, stopDurationMin,
 } from '../v11.js';
 import { loadSettings, putPlace } from '../storage.js';
+import { apiRequest } from '../api.js';
+import { getUtilisateur } from '../auth.js';
 import { windowLabel } from '../ui/format.js';
 import {
   loadTourType, openTourTypeDetail, removeFromTourType, renameTourType, removeTourType,
@@ -199,7 +201,18 @@ function editPlaceContact(tourType, place) {
               name.focus({ preventScroll: true });
               return;
             }
-            await putPlace({ ...place, nom, ...normalizeContact({ telephone: phone.value, email: email.value, informations: notes.value }) });
+            const contact = normalizeContact({ telephone: phone.value, email: email.value, informations: notes.value });
+            // R : compte connecté = le lieu est enregistré sur le serveur (places.save).
+            if (getUtilisateur() !== null) {
+              try {
+                await apiRequest('places.save', { place: { ...place, nom, ...contact } });
+              } catch (error) {
+                show({ icon: 'warning', title: error?.message ?? 'Enregistrement impossible', duration: 4000 });
+                return;
+              }
+            } else {
+              await putPlace({ ...place, nom, ...contact });
+            }
             close();
             show({ icon: 'check', title: 'Point modifié', detail: nom, duration: 3000 });
             await openTourTypeDetail(tourType.id);

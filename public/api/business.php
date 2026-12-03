@@ -60,10 +60,35 @@ $motDePasseTemporaire = static function (): string {
 };
 
 /** Lieu au format téléphone (durée apprise incluse). */
+/** R : contact d'un lieu (téléphone, e-mail, informations), facultatif, contrôlé côté serveur. */
+$contactDe = static function (array $raw): array {
+    $telephone = is_string($raw['telephone'] ?? null) ? trim((string) $raw['telephone']) : '';
+    $email = is_string($raw['email'] ?? null) ? trim((string) $raw['email']) : '';
+    $informations = is_string($raw['informations'] ?? null) ? trim((string) $raw['informations']) : '';
+    if (mb_strlen($telephone) > 40) {
+        throw new InvalidArgumentException('Le téléphone ne doit pas dépasser 40 caractères.');
+    }
+    if (mb_strlen($email) > 120 || ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false)) {
+        throw new InvalidArgumentException('L’adresse e-mail est invalide.');
+    }
+    if (mb_strlen($informations) > 500) {
+        throw new InvalidArgumentException('Les informations ne doivent pas dépasser 500 caractères.');
+    }
+
+    return [
+        'telephone' => $telephone !== '' ? $telephone : null,
+        'email' => $email !== '' ? $email : null,
+        'informations' => $informations !== '' ? $informations : null,
+    ];
+};
+
 $lieuPublic = static function (array $row): array {
     return [
         'id' => (string) $row['id'],
         'nom' => (string) $row['nom'],
+        'telephone' => $row['telephone'] ?? null,
+        'email' => $row['email'] ?? null,
+        'informations' => $row['informations'] ?? null,
         'adresse' => $row['adresse'],
         'lat' => (float) $row['lat'],
         'lng' => (float) $row['lng'],
@@ -92,15 +117,18 @@ $router->register('places.save', static function (Request $request) use ($sessio
         Response::error('INVALID_PLACE', 'Le lieu doit avoir un nom.', 400);
     }
     try {
+        $nom = Validator::text($raw['nom'], 'Le nom', 60);
         $lat = Validator::latitude($raw['lat'] ?? null, 'Latitude');
         $lng = Validator::longitude($raw['lng'] ?? null, 'Longitude');
+        $contact = $contactDe($raw);
     } catch (InvalidArgumentException $error) {
         Response::error('INVALID_PLACE', $error->getMessage(), 400);
     }
     $lieux = new LieuxRepository($pdoDeSession($session), (string) $session['entreprise_id']);
     $id = $lieux->save([
         'id' => is_string($raw['id'] ?? null) ? $raw['id'] : null,
-        'nom' => trim((string) $raw['nom']),
+        'nom' => $nom,
+        ...$contact,
         'adresse' => is_string($raw['adresse'] ?? null) ? trim((string) $raw['adresse']) : null,
         'lat' => $lat,
         'lng' => $lng,
@@ -146,7 +174,7 @@ $router->register('tourtypes.list', static function (Request $request) use ($ses
     Response::success(['tourtypes' => $list]);
 });
 
-$router->register('tourtypes.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+$router->register('tourtypes.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic, $contactDe): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $raw = $payload['tourtype'] ?? null;
@@ -171,9 +199,19 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         $placeId = is_string($place['id'] ?? null) ? (string) $place['id'] : null;
         if ($placeId === null || $lieux->find($placeId) === null) {
             // Lieu envoyé sans identifiant serveur : création ou rapprochement 50 m.
+            try {
+                $contact = $contactDe($place);
+            } catch (InvalidArgumentException $error) {
+                Response::error('INVALID_PLACE', $error->getMessage(), 400);
+            }
+            $nomLieu = trim((string) ($place['nom'] ?? ''));
+            if ($nomLieu === '') {
+                $nomLieu = trim((string) ($place['adresse'] ?? '')) ?: 'Point';
+            }
             $placeId = $lieux->save([
                 'id' => $placeId,
-                'nom' => (string) ($place['nom'] ?? 'Point'),
+                'nom' => mb_substr($nomLieu, 0, 60),
+                ...$contact,
                 'adresse' => $place['adresse'] ?? null,
                 'lat' => (float) ($place['lat'] ?? 0),
                 'lng' => (float) ($place['lng'] ?? 0),
