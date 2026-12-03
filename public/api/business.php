@@ -275,6 +275,10 @@ $router->register('planning.assign', static function (Request $request) use ($se
     if ($date === '' || $tourTypeId === '' || $chauffeurId === '') {
         Response::error('INVALID_ASSIGN', 'Renseignez la date, la tournée type et le chauffeur.', 400);
     }
+    // M4c : le passé est en lecture seule (Terminée / Non faite, jamais modifié).
+    if ($date < date('Y-m-d')) {
+        Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
+    }
     $pdo = $pdoDeSession($session);
     $tourtypes = new TourneesTypesRepository($pdo, (string) $session['entreprise_id']);
     $utilisateurs = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
@@ -304,7 +308,16 @@ $router->register('planning.unassign', static function (Request $request) use ($
     if ($id === '') {
         Response::error('INVALID_ASSIGN', 'Affectation inconnue.', 400);
     }
-    (new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']))->unassign($id);
+    // M4c : le passé est en lecture seule — une affectation passée ne peut pas
+    // être retirée (son statut raconte ce qui s'est passé ou pas).
+    $pdo = $pdoDeSession($session);
+    $dateAffectation = $pdo->prepare('SELECT date FROM affectations WHERE entreprise_id = ? AND id = ?');
+    $dateAffectation->execute([(string) $session['entreprise_id'], $id]);
+    $date = $dateAffectation->fetchColumn();
+    if (is_string($date) && $date !== '' && $date < date('Y-m-d')) {
+        Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
+    }
+    (new AffectationsRepository($pdo, (string) $session['entreprise_id']))->unassign($id);
     Response::success(['removed' => true]);
 });
 
@@ -315,8 +328,8 @@ $router->register('planning.copy_previous_week', static function (Request $reque
     $lundiCible = $lundiDe($date);
     $lundiSource = date('Y-m-d', strtotime($lundiCible) - 7 * 86400);
     $affectations = new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']);
-    $copied = $affectations->copySemaine($lundiSource, $lundiCible);
-    Response::success(['copied' => $copied]);
+    [$copied, $deja] = $affectations->copySemaine($lundiSource, $lundiCible);
+    Response::success(['copied' => $copied, 'deja_affectees' => $deja]);
 });
 
 // ---------------------------------------------------------------- tournées ---

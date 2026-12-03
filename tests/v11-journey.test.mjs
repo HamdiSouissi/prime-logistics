@@ -7,6 +7,7 @@ import { join, dirname } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
+import { installerTuilesLocales } from './support/tiles.mjs';
 
 const APP = process.env.PRIME_APP_URL || 'http://127.0.0.1:8011/';
 // V1.2 : captures de parcours dans un dossier ignoré par Git (les preuves
@@ -96,6 +97,7 @@ async function main() {
   const wk = await webkit.launch();
   const ctx = await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
   const page = await ctx.newPage();
+  installerTuilesLocales(page);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => {
@@ -300,6 +302,7 @@ async function main() {
     const wk2 = await webkit.launch();
     const ctx2 = await wk2.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, serviceWorkers: 'block' });
     const page2 = await ctx2.newPage();
+    installerTuilesLocales(page2);
     await mockGeocode(page2);
     await boot(page2);
     await page2.screenshot({ path: join(OUT, '01-accueil-vide-360.png') });

@@ -93,8 +93,12 @@ final class AffectationsRepository extends Repository
         $this->run('DELETE FROM affectations WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $id]);
     }
 
-    /** Copie de la semaine précédente : ajoute seulement les affectations absentes. */
-    public function copySemaine(string $lundiSource, string $lundiCible): int
+    /**
+     * Copie de la semaine précédente : ajoute seulement les affectations
+     * absentes (n'écrase jamais), ignore les journées passées.
+     * @return array{0: int, 1: int} [copiées, déjà affectées]
+     */
+    public function copySemaine(string $lundiSource, string $lundiCible): array
     {
         $rows = $this->fetchAll(
             'SELECT * FROM affectations
@@ -106,10 +110,16 @@ final class AffectationsRepository extends Repository
              VALUES (?, ?, DATE_ADD(?, INTERVAL ? DAY), ?, ?, ?)'
         );
         $copied = 0;
+        $deja = 0;
+        $aujourdhui = date('Y-m-d');
         foreach ($rows as $row) {
             $offset = (int) ((strtotime($row['date']) - strtotime($lundiSource)) / 86400);
             $cible = date('Y-m-d', strtotime($lundiCible) + $offset * 86400);
+            if ($cible < $aujourdhui) {
+                continue; // journées passées : jamais recopiées, ni comptées
+            }
             if ($this->findByJourChauffeur($cible, $row['chauffeur_id']) !== null) {
+                $deja++;
                 continue;
             }
             $statement->execute([
@@ -124,7 +134,7 @@ final class AffectationsRepository extends Repository
             $copied++;
         }
 
-        return $copied;
+        return [$copied, $deja];
     }
 
     /** Une affectation passée et jamais démarrée passe à « non_faite » (M3). */

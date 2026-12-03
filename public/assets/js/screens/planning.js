@@ -52,22 +52,41 @@ function legendeJour(dateIso) {
   return memeJour ? `AUJOURD'HUI · ${texte}` : texte;
 }
 
-/** Une ligne d'affectation : titre, sous-ligne, étiquette d'état à droite. */
+/** Date AAAA-MM-JJ passée (avant aujourd'hui) ? */
+function estPassee(dateIso) {
+  const today = new Date();
+  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  return dateIso < iso;
+}
+
+/**
+ * Une ligne d'affectation : titre, sous-ligne, étiquette d'état à droite.
+ * Journée passée : en lecture seule (pas de feuille d'affectation) — le statut
+ * raconte ce qui s'est passé (Terminée / Non faite), on ne le change pas.
+ */
 function ligneAffectation(affectation) {
   const badge = BADGES[affectation.statut] ?? BADGES.prevue;
   const sous = `${affectation.chauffeur_nom} · départ ${affectation.depart_prevu ?? '—'}`;
-  return el('button', {
-    type: 'button',
-    className: 'planning-row',
-    attrs: { 'aria-label': `${affectation.tourtype_nom}, ${sous}, ${badge.texte}` },
-    on: { click: () => void ouvrirAffectation(affectation.date, affectation) },
-  }, [
+  const passe = estPassee(affectation.date);
+  const contenu = [
     el('span', { className: 'planning-row__copy' }, [
       el('span', { className: 'planning-row__title', text: affectation.tourtype_nom }),
       el('span', { className: 'planning-row__sub', text: sous }),
     ]),
     el('span', { className: `planning-badge ${badge.classe}`, text: badge.texte }),
-  ]);
+  ];
+  if (passe) {
+    return el('div', {
+      className: 'planning-row planning-row--passe',
+      attrs: { 'aria-label': `${affectation.tourtype_nom}, ${sous}, ${badge.texte}` },
+    }, contenu);
+  }
+  return el('button', {
+    type: 'button',
+    className: 'planning-row',
+    attrs: { 'aria-label': `${affectation.tourtype_nom}, ${sous}, ${badge.texte}` },
+    on: { click: () => void ouvrirAffectation(affectation.date, affectation) },
+  }, contenu);
 }
 
 /** Ligne « + Affecter » en fin de groupe de jour. */
@@ -109,8 +128,10 @@ function corpsPlanning(state) {
       el('span', { className: 'planning-day-legend', text: legendeJour(jour.date) }),
     ]));
     const groupe = el('div', { className: 'pl-group planning-group' });
+    const passe = estPassee(jour.date);
     for (const affectation of jour.affectations) groupe.append(ligneAffectation({ ...affectation, date: jour.date }));
-    groupe.append(ligneAffecter(jour.date));
+    // M4c : les journées passées sont en lecture seule — pas de « + Affecter ».
+    if (!passe) groupe.append(ligneAffecter(jour.date));
     contenu.append(groupe);
   }
 
@@ -142,12 +163,11 @@ export function renderPlanning(root, state) {
     el('span', { className: 'planning-depot__label', text: libelleDepot }),
   ]);
 
+  // Décision Hamdi : pas de bouton fermer ✕ — la seule sortie est la capsule « ‹ Ma tournée ».
   const header = sheetHeader({
     title: 'Planning',
     subtitle: state.planningWeek?.lundi ? sousTitreSemaine(state.planningWeek.lundi) : '',
-    onClose: retour,
   });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer le planning');
 
   const corps = corpsPlanning(state);
   const pied = el('div', { className: 'planning-foot' }, [

@@ -7,6 +7,7 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
+import { installerTuilesLocales } from './support/tiles.mjs';
 
 const APP = process.env.PRIME_APP_URL || 'http://127.0.0.1:8011/';
 let failures = 0;
@@ -144,6 +145,7 @@ async function main() {
   async function runScenario(name, viewport, fn) {
     const ctx = await wk.newContext({ viewport, hasTouch: true, serviceWorkers: 'block' });
     const page = await ctx.newPage();
+    installerTuilesLocales(page);
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => {
@@ -357,19 +359,26 @@ async function main() {
   // Captures 390 × 844 et 360 × 780 : connexion vide, connexion avec erreur,
   // choisir son mot de passe (docs/preuves/v1.2/, spec M4a).
   const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'preuves', 'v1.2');
+  // Capsule d'installation masquée uniquement pour la capture (décision Hamdi,
+  // recette M4c : v12-auth applique le même addStyleTag que v12-home).
+  const capture = async (page, path) => {
+    await page.addStyleTag({ content: '#island-root { visibility: hidden !important; }' });
+    await page.waitForTimeout(120);
+    await page.screenshot({ path });
+  };
   for (const [w, h] of [[390, 844], [360, 780]]) {
     await runScenario(`captures-${w}x${h}`, { width: w, height: h }, async (page, { responses }) => {
       responses.me = () => unauthorized();
       responses.login = () => ERR('LOGIN_REFUSED', 'E-mail ou mot de passe incorrect.', 401);
       await boot(page, '#login-screen:not([hidden])');
       await page.waitForTimeout(400);
-      await page.screenshot({ path: join(OUT, `connexion-vide-${w}x${h}.png`) });
+      await capture(page, join(OUT, `connexion-vide-${w}x${h}.png`));
       await remplir(page, '#login-email', 'chauffeur@prime.test');
       await remplir(page, '#login-password', 'MauvaisMotDePasse');
       await tap(page, page.locator('#login-screen .auth-submit'), `captures ${w} : Se connecter`);
       await page.waitForFunction(() => document.querySelector('#login-screen .auth-alert')?.hidden === false, null, { timeout: 10000 });
       await page.waitForTimeout(300);
-      await page.screenshot({ path: join(OUT, `connexion-erreur-${w}x${h}.png`) });
+      await capture(page, join(OUT, `connexion-erreur-${w}x${h}.png`));
     });
     await runScenario(`captures-mdp-${w}x${h}`, { width: w, height: h }, async (page, { responses }) => {
       responses.me = () => unauthorized();
@@ -380,7 +389,7 @@ async function main() {
       await tap(page, page.locator('#login-screen .auth-submit'), `captures mdp ${w} : Se connecter`);
       await page.waitForSelector('#password-screen:not([hidden])', { timeout: 15000 });
       await page.waitForTimeout(400);
-      await page.screenshot({ path: join(OUT, `choisir-mdp-${w}x${h}.png`) });
+      await capture(page, join(OUT, `choisir-mdp-${w}x${h}.png`));
       check(`captures ${w} × ${h} : fichiers écrits`, true);
     });
   }

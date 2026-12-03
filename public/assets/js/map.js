@@ -1,4 +1,5 @@
 import { el, icon } from './ui/dom.js';
+import { getEntreprise } from './auth.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
 let map = null;
@@ -370,7 +371,17 @@ export function renderMap(state) {
   const archiveTour = historyTour ?? state.summaryTour;
   // V1.1 : aperçu des tournées types (dépôt + points aux couleurs des enseignes).
   const preview = state.screen === 'tourtypes' || state.screen === 'tourtype' ? state.mapPreview : null;
-  const depot = preview?.depot ?? archiveTour?.depot ?? state.depot;
+  // V1.2 M4c : Planning et Affectation = carte « dépôt seul » — le marqueur du
+  // dépôt de l'entreprise (ou celui du téléphone) est seul sur la carte, qui se
+  // centre dessus. Aucun arrêt ni tracé de tournée sur ces écrans.
+  const planningSeul = state.screen === 'planning' || state.screen === 'affectation';
+  let depot = preview?.depot ?? archiveTour?.depot ?? state.depot;
+  if (planningSeul) {
+    const depotEntreprise = getEntreprise()?.reglages ?? null;
+    depot = Number.isFinite(depotEntreprise?.depotLat) && Number.isFinite(depotEntreprise?.depotLng)
+      ? { label: depotEntreprise.depotLabel ?? 'Dépôt', lat: depotEntreprise.depotLat, lng: depotEntreprise.depotLng }
+      : state.depot;
+  }
   const depotLng = depot?.lng ?? depot?.lon;
   if (depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng)) {
     const depotPoint = [depot.lat, depotLng];
@@ -429,9 +440,11 @@ export function renderMap(state) {
   const planStops = Array.isArray(liveSource?.stops) ? liveSource.stops : [];
   // V1.1 L8 : à la fin de tournée, la carte garde la tournée (tronçons faits gris,
   // dernier arrêt en noir) PLUS le trajet domicile en pointillés (maquette L8).
-  const showPlan = ['tour', 'live', 'summary', 'history'].includes(state.screen)
+  const showPlan = !planningSeul && ['tour', 'live', 'summary', 'history'].includes(state.screen)
     && Boolean(activePlan?.order?.length || activePlan?.legs?.length || activePlan?.geometry);
-  const orderedStops = preview
+  const orderedStops = planningSeul
+    ? [] // M4c : carte « dépôt seul », aucun marqueur d'arrêt
+    : preview
     ? preview.stops
     : showPlan
       ? activePlan.order
@@ -571,6 +584,13 @@ export function renderMap(state) {
       panToVisible(marker.getLatLng(), map.getZoom(), smooth);
     }
   }
+}
+
+/** Réservé aux tests : centre et zoom courants de la carte (vérification « dépôt seul »). */
+export function cartePourTest() {
+  if (!map) return null;
+  const center = map.getCenter();
+  return { lat: Number(center.lat.toFixed(5)), lng: Number(center.lng.toFixed(5)), zoom: map.getZoom() };
 }
 
 /** Recentrage manuel demandé par le bouton flottant, avec un glissement doux. */

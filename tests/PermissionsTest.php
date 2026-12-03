@@ -136,6 +136,7 @@ $AFF_FUTURE = 'eeee1111-1111-4111-8111-333333333333';
 $AFF_C3 = 'eeee1111-1111-4111-8111-444444444444';
 $AFF_PAST = 'eeee1111-1111-4111-8111-555555555555';
 $AFF_SRC = 'eeee1111-1111-4111-8111-666666666666';
+$AFF_SRC_PASSE = 'eeee1111-1111-4111-8111-666666666667';
 $TOUR_A = 'aaaa9999-9999-4999-8999-111111111111';
 $TOUR_K2 = 'aaaa9999-9999-4999-8999-222222222222';
 
@@ -189,7 +190,17 @@ $insertAff->execute([$AFF_FUTURE, $ENT_A, $d10, $T1, $KARIM_A, '05:00:00']);
 $insertAff->execute([$AFF_C3, $ENT_A, $d5, $T1, $C3_A, '06:00:00']);
 $insertAff->execute([$AFF_PAST, $ENT_A, $hier, $T1, $KARIM_A, '05:00:00']);
 // Affectation de la semaine précédente : servira à la copie de semaine (C3_A).
-$insertAff->execute([$AFF_SRC, $ENT_A, date('Y-m-d', strtotime($lundi) - 5 * 86400), $T1, $C3_A, '06:00:00']);
+// Cible = aujourd'hui + 2 jours (jamais passée, quel que soit le jour du test) :
+// la source vaut cible - 7 jours, donc dans la semaine précédente.
+$cibleCopie = date('Y-m-d', strtotime($today) + 2 * 86400);
+$insertAff->execute([$AFF_SRC, $ENT_A, date('Y-m-d', strtotime($cibleCopie) - 7 * 86400), $T1, $C3_A, '06:00:00']);
+// Copie vers une journée passée : jamais recopiée (lecture seule du passé).
+// Testable seulement si la semaine cible contient un jour passé (aujourd'hui
+// n'est pas lundi) ; lundi = premier jour de la semaine cible.
+$indexJour = (int) date('N') - 1;
+if ($indexJour > 0) {
+    $insertAff->execute([$AFF_SRC_PASSE, $ENT_A, $lundi, $T2, $C3_A, '07:00:00']);
+}
 // Cibles jetables pour planning.unassign, une par rôle autorisé (KARIM2_A, loin dans le futur).
 $AFF_UA = 'eeee1111-1111-4111-8111-777777777771';
 $AFF_UB = 'eeee1111-1111-4111-8111-777777777772';
@@ -479,11 +490,30 @@ $check('tourtypes.delete prévue → refus + message exact', $r['status'] === 40
     && ($r['body']['error']['message'] ?? '') === $messageAttendu,
     'HTTP ' . $r['status'] . ' « ' . ($r['body']['error']['message'] ?? '') . ' »');
 
-// Copie de semaine : ajoute seulement les absentes, rejouer → 0.
+// Copie de semaine : ajoute seulement les absentes (jours à venir), rejouer → 0.
 $check('copy_previous_week : une affectation copiée', $copiedCount === 1, 'copied=' . var_export($copiedCount, true));
 $r = $post('planning.copy_previous_week', ['date' => $today], $admin);
-$check('copy_previous_week rejouée : rien n’est écrasé (0 copié)', $r['status'] === 200 && ($r['body']['data']['copied'] ?? -1) === 0,
-    'copied=' . var_export($r['body']['data']['copied'] ?? null, true));
+$check('copy_previous_week rejouée : rien n’est écrasé (0 copié, 1 déjà affectée)', $r['status'] === 200
+    && ($r['body']['data']['copied'] ?? -1) === 0 && ($r['body']['data']['deja_affectees'] ?? -1) === 1,
+    'copied=' . var_export($r['body']['data']['copied'] ?? null, true) . ' deja=' . var_export($r['body']['data']['deja_affectees'] ?? null, true));
+
+// Recette M4c : une affectation passée ne peut pas être créée ni retirée.
+$r = $post('planning.assign', ['date' => $hier, 'tourtype_id' => $T2, 'chauffeur_id' => $KARIM2_A, 'depart_prevu' => '05:00'], $admin);
+$check('planning.assign sur une date passée → refus PAST_DATE', $r['status'] === 400
+    && ($r['body']['error']['code'] ?? '') === 'PAST_DATE', 'HTTP ' . $r['status']);
+$r = $post('planning.unassign', ['id' => $AFF_PAST], $admin);
+$check('planning.unassign sur une affectation passée → refus PAST_DATE', $r['status'] === 400
+    && ($r['body']['error']['code'] ?? '') === 'PAST_DATE', 'HTTP ' . $r['status']);
+$r = $post('planning.copy_previous_week', ['date' => $today], $admin);
+if ($indexJour > 0) {
+    $check('copy_previous_week : les journées passées sont ignorées', $r['status'] === 200
+        && ($r['body']['data']['copied'] ?? -1) === 0 && ($r['body']['data']['deja_affectees'] ?? -1) === 1,
+        'copied=' . var_export($r['body']['data']['copied'] ?? null, true) . ' deja=' . var_export($r['body']['data']['deja_affectees'] ?? null, true));
+} else {
+    $check('copy_previous_week : semaine commencant aujourd’hui, rien à ignorer', $r['status'] === 200
+        && ($r['body']['data']['copied'] ?? -1) === 0 && ($r['body']['data']['deja_affectees'] ?? -1) === 1,
+        'copied=' . var_export($r['body']['data']['copied'] ?? null, true));
+}
 
 // Affectation d'hier jamais démarrée → non_faite (déclenché par planning.week).
 $post('planning.week', ['date' => $today], $admin);

@@ -5,6 +5,7 @@
 // jamais `config/config.php` ; scénario de bout en bout contre l'API réelle.
 
 import { webkit } from 'playwright';
+import { installerTuilesLocales } from './support/tiles.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +44,11 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Index du jour dans la semaine (0 = lundi). */
+function indexDuJour() {
+  return (new Date().getDay() + 6) % 7;
+}
+
 /** Grille de 7 jours pour la semaine du lundi donné. */
 function semaine(lundi, affectationsParIndex = {}) {
   const noms = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
@@ -63,8 +69,28 @@ const AFFECTATION_LEA = {
   id: 'a3', tourtype_id: 't3', tourtype_nom: 'Tournée 3', chauffeur_id: 'u3',
   chauffeur_nom: 'Léa D.', depart_prevu: '06:30', statut: 'prevue',
 };
+const AFFECTATION_LEA_T2 = {
+  id: 'a4', tourtype_id: 't2', tourtype_nom: 'Tournée 2', chauffeur_id: 'u3',
+  chauffeur_nom: 'Léa D.', depart_prevu: '07:30', statut: 'prevue',
+};
+// Jour passé (lundi de la semaine, si le test ne tombe pas un lundi) : jamais
+// modifiable — statut « non_faite », pas de « + Affecter », pas de feuille.
+const AFFECTATION_PASSEE = {
+  id: 'a0', tourtype_id: 't1', tourtype_nom: 'Tournée 1', chauffeur_id: 'u1',
+  chauffeur_nom: 'Karim B.', depart_prevu: '05:00', statut: 'non_faite',
+};
 
-function installRoutes(page, { toursVide = true } = {}) {
+function installRoutes(page) {
+  const aujourdhui = indexDuJour();
+  page.route(/action=planning\.week/, (route) => {
+    const passe = {};
+    if (aujourdhui > 0) passe[0] = [AFFECTATION_PASSEE];
+    passe[aujourdhui] = [AFFECTATION_KARIM, AFFECTATION_LEA, AFFECTATION_LEA_T2];
+    route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify(OK(semaine(lundiIso(), passe))),
+    });
+  });
   page.route(/action=auth\.me/, (route) => route.fulfill({
     status: 401, contentType: 'application/json',
     body: JSON.stringify(ERR('UNAUTHENTICATED', 'Session absente.', 401)),
@@ -97,12 +123,6 @@ function installRoutes(page, { toursVide = true } = {}) {
       { id: 'u3', nom: 'Léa D.', email: 'l@t.fr', role: 'dispatcher', actif: true },
       { id: 'u4', nom: 'Inactif', email: 'i@t.fr', role: 'chauffeur', actif: false },
     ] })),
-  }));
-  page.route(/action=planning\.week/, (route) => route.fulfill({
-    status: 200, contentType: 'application/json',
-    body: JSON.stringify(OK(semaine(lundiIso(), {
-      0: [AFFECTATION_KARIM, AFFECTATION_LEA],
-    }))),
   }));
   page.route(/action=(search_addresses|resolve_address|reverse_geocode)/, (route) => route.fulfill({
     status: 200, contentType: 'application/json',
@@ -145,10 +165,12 @@ async function capture(page, path) {
 
 async function main() {
   const wk = await webkit.launch();
+  const aujourdhui = indexDuJour();
 
   // 1. Ouverture depuis la barre à 4 boutons : en-tête, navigation, jours, lignes.
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
+    installerTuilesLocales(page);
     installRoutes(page);
     await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
     await connexion(page);
@@ -165,10 +187,24 @@ async function main() {
     check('planning : 7 légendes de jour', (await page.locator('#planning-screen .planning-day-legend').count()) === 7);
     const legendeAujourdhui = await page.locator('#planning-screen .planning-day-legend', { hasText: "AUJOURD'HUI ·" }).count();
     check("planning : légende « AUJOURD'HUI · … » pour le jour même", legendeAujourdhui === 1);
-    check('planning : ligne « Tournée 2 »', (await page.locator('#planning-screen .planning-row__title', { hasText: 'Tournée 2' }).count()) === 1);
-    check('planning : sous-ligne « Karim B. · départ 05:00 »', (await page.locator('#planning-screen .planning-row__sub', { hasText: 'Karim B. · départ 05:00' }).count()) === 1);
-    check('planning : étiquette « Prévue »', (await page.locator('#planning-screen .planning-badge--prevue').count()) === 2);
-    check('planning : « + Affecter » par jour', (await page.locator('#planning-screen .planning-row--add').count()) === 7);
+    check('planning : ligne « Tournée 2 » présente', (await page.locator('#planning-screen .planning-row__title', { hasText: 'Tournée 2' }).count()) >= 1);
+    check('planning : sous-ligne « Karim B. · départ 05:00 »', (await page.locator('#planning-screen .planning-row__sub', { hasText: 'Karim B. · départ 05:00' }).count()) >= 1);
+    // Trois affectations modifiables ce jour-là (Karim T2, Léa T3, Léa T2).
+    check('planning : étiquettes « Prévue » (3 affectations du jour)', (await page.locator('#planning-screen .planning-badge--prevue').count()) === 3);
+    // Les journées passées n'ont pas de « + Affecter » (lecture seule).
+    const joursPasses = indexDuJour();
+    check('planning : « + Affecter » seulement sur les jours à venir', (await page.locator('#planning-screen .planning-row--add').count()) === 7 - joursPasses,
+      `${await page.locator('#planning-screen .planning-row--add').count()} pour 7 - ${joursPasses}`);
+    if (joursPasses > 0) {
+      const groupePasse = page.locator('#planning-screen .planning-group').first();
+      check('planning : étiquette « Non faite » sur la journée passée', (await groupePasse.locator('.planning-badge--nonfaite').count()) === 1);
+      check('planning : ligne passée non cliquable (pas un bouton)', (await groupePasse.locator('button.planning-row').count()) === 0);
+      await groupePasse.locator('.planning-row').first().tap();
+      await page.waitForTimeout(500);
+      check('planning : toucher une affectation passée n’ouvre pas la feuille', (await page.locator('#affectation-screen:not([hidden])').count()) === 0);
+    } else {
+      check('planning : semaine commençant aujourd’hui, pas de journée passée affichée', true);
+    }
     check('planning : pied « Copier la semaine précédente »', (await page.locator('#planning-screen .planning-foot__copy').textContent()) === 'Copier la semaine précédente');
     await capture(page, join(OUT, 'planning-390x844.png'));
 
@@ -195,6 +231,7 @@ async function main() {
   // 3. Ligne existante : feuille pré-remplie, conflit, Retirer.
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
+    installerTuilesLocales(page);
     installRoutes(page);
     const appels = { unassign: null, weekApresRetrait: 0 };
     await page.route(/action=planning\.unassign/, async (route) => {
@@ -206,9 +243,11 @@ async function main() {
     await page.locator('button[aria-label="Planning de la semaine"]').tap();
     await page.waitForSelector('#planning-screen:not([hidden])');
     await page.waitForTimeout(400);
-    await page.locator('#planning-screen .planning-row__title', { hasText: 'Tournée 2' }).tap();
+    // Groupe du jour : première ligne = Tournée 2 de Karim (a1).
+    const groupeJour = page.locator('#planning-screen .planning-group').nth(aujourdhui);
+    await groupeJour.locator('.planning-row').first().tap();
     await page.waitForSelector('#affectation-screen:not([hidden])', { timeout: 10000 });
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(600);
     check('feuille : titre « Affectation »', (await page.locator('#affectation-screen .pl-title').textContent()) === 'Affectation');
     const legendes = await page.locator('#affectation-screen .pl-section__title').allTextContents();
     check('feuille : légendes TOURNÉE TYPE / CHAUFFEUR / DÉPART', legendes.join('|') === 'TOURNÉE TYPE|CHAUFFEUR|DÉPART', legendes.join('|'));
@@ -219,23 +258,32 @@ async function main() {
     check('feuille : départ pré-rempli 05:00', (await page.locator('#affectation-depart').inputValue()) === '05:00');
     check('feuille : bouton Retirer présent (affectation existante)', (await page.locator('#affectation-screen .affectation-foot__remove').count()) === 1);
     check('feuille : Enregistrer actif (pré-rempli)', !(await page.locator('#affectation-screen .affectation-foot__save').isDisabled()));
+    // « Tournée 2 » est aussi affectée à Léa ce jour-là (a4) : bandeau informatif.
+    await page.waitForSelector('#affectation-screen .affectation-conflit', { timeout: 5000 });
+    const bandeauxInitiaux = await page.locator('#affectation-screen .affectation-conflit span').allTextContents();
+    check('feuille : bandeau « Tournée 2 est déjà affectée à Léa D. ce jour-là. »', bandeauxInitiaux.includes('Tournée 2 est déjà affectée à Léa D. ce jour-là.'), bandeauxInitiaux.join(' | '));
     await capture(page, join(OUT, 'affectation-390x844.png'));
 
-    // Conflit : choisir Léa (a déjà « Tournée 3 » ce jour-là).
+    // Changer le chauffeur pour Léa : elle a déjà « Tournée 3 » ce jour-là →
+    // bandeau de remplacement (l'enregistrement reste possible).
     await page.locator('#affectation-screen .pl-chip', { hasText: 'Léa D.' }).tap();
-    await page.waitForSelector('#affectation-screen .affectation-conflit', { timeout: 5000 });
-    check('feuille : bandeau « Léa D. a déjà Tournée 3 ce jour-là. »', (await page.locator('#affectation-screen .affectation-conflit span').textContent()) === 'Léa D. a déjà Tournée 3 ce jour-là.');
+    await page.waitForTimeout(400);
+    const bandeaux = await page.locator('#affectation-screen .affectation-conflit span').allTextContents();
+    check('feuille : bandeau « Léa D. a déjà Tournée 3 ce jour-là. Enregistrer la remplacera. »', bandeaux.includes('Léa D. a déjà Tournée 3 ce jour-là. Enregistrer la remplacera.'), bandeaux.join(' | '));
 
-    // Retirer : `planning.unassign` avec l'id, retour au planning.
+    // Retirer : `planning.unassign` avec l'id, notification, retour au planning.
     await page.locator('#affectation-screen .affectation-foot__remove').tap();
     await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 10000 });
-    check("feuille : Retirer appelle planning.unassign avec l'id", appels.unassign?.id === 'a1', JSON.stringify(appels.unassign));
+    check('feuille : Retirer appelle planning.unassign avec l’id', appels.unassign?.id === 'a1', JSON.stringify(appels.unassign));
+    await page.waitForFunction(() => document.querySelector('#island-root')?.textContent.includes('Affectation retirée'), null, { timeout: 8000 });
+    check('feuille : notification « Affectation retirée »', (await page.locator('#island-root').textContent()).includes('Affectation retirée'));
     await ctx.close();
   });
 
   // 4. Création : « + Affecter » → feuille vide, Enregistrer → planning.assign.
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
+    installerTuilesLocales(page);
     installRoutes(page);
     let assignRecu = null;
     await page.route(/action=planning\.assign/, async (route) => {
@@ -267,11 +315,12 @@ async function main() {
   // 5. Copier la semaine précédente : notification « N affectations copiées ».
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
+    installerTuilesLocales(page);
     installRoutes(page);
     let copieRecue = null;
     await page.route(/action=planning\.copy_previous_week/, async (route) => {
       copieRecue = route.request().postDataJSON() ?? {};
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OK({ copied: 3 })) });
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OK({ copied: 3, deja_affectees: 2 })) });
     });
     await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
     await connexion(page);
@@ -280,7 +329,7 @@ async function main() {
     await page.waitForTimeout(400);
     await page.locator('#planning-screen .planning-foot__copy').tap();
     await page.waitForFunction(() => document.querySelector('#island-root')?.textContent.includes('affectations copiées'), null, { timeout: 8000 });
-    check('copie : notification « 3 affectations copiées »', (await page.locator('#island-root').textContent()).includes('3 affectations copiées'));
+    check('copie : notification « 3 affectations copiées · 2 déjà affectées »', (await page.locator('#island-root').textContent()).includes('3 affectations copiées · 2 déjà affectées'));
     check('copie : payload { date: jour affiché }', copieRecue?.date === todayIso(), JSON.stringify(copieRecue));
     await ctx.close();
   });
@@ -288,6 +337,7 @@ async function main() {
   // 6. Échec `planning.week` : bandeau + Réessayer, jamais de planning vide muet.
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
+    installerTuilesLocales(page);
     installRoutes(page);
     await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
     await connexion(page);
@@ -313,6 +363,7 @@ async function main() {
   // 7. Capture 360 × 780 (téléphone étroit).
   await wk.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
+    installerTuilesLocales(page);
     installRoutes(page);
     await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
     await connexion(page);
@@ -347,6 +398,7 @@ async function main() {
 
       await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
         const page = await ctx.newPage();
+    installerTuilesLocales(page);
         page.route(/action=optimize/, (route) => route.fulfill({
           status: 200, contentType: 'application/json',
           body: JSON.stringify(OK({ order: [], legs: [], total_duration_s: 0, total_distance_m: 0, method: 'single', eta: [], arrivals: [], end_time: null, prediction: null, simulation: null })),
@@ -362,6 +414,14 @@ async function main() {
         await page.waitForSelector('#planning-screen .planning-row__title', { timeout: 10000 });
         check('réel : affectation du jour « Tournée 1 » visible', (await page.locator('#planning-screen .planning-row__title', { hasText: 'Tournée 1' }).count()) === 1);
         check('réel : sous-ligne « Karim B. · départ 05:00 »', (await page.locator('#planning-screen .planning-row__sub', { hasText: 'Karim B. · départ 05:00' }).count()) === 1);
+        // M4c : la carte est « dépôt seul » et centrée sur le dépôt de
+        // l'entreprise (Lyon, même ville que les points).
+        const marqueurDepot = await page.locator('#map .leaflet-marker-icon').count();
+        check('réel : carte « dépôt seul » (un seul marqueur)', marqueurDepot === 1, String(marqueurDepot));
+        const vue = await page.evaluate(() => import('/assets/js/map.js').then((mod) => mod.cartePourTest()));
+        check('réel : carte centrée sur le dépôt Lyon', vue !== null
+          && Math.abs(vue.lat - 45.7538) < 0.05 && Math.abs(vue.lng - 4.857) < 0.05 && vue.zoom >= 12,
+          JSON.stringify(vue));
         await capture(page, join(OUT, 'planning-reel-390x844.png'));
 
         // Feuille pré-remplie depuis le serveur.

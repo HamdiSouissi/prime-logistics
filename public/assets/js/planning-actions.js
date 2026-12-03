@@ -120,16 +120,38 @@ export function fermerAffectation() {
   setState({ screen: SCREENS.PLANNING, affectationSheet: null, affectationOptions: null });
 }
 
-/** Le chauffeur choisi a-t-il déjà une autre affectation ce jour-là ? */
-export function conflitDuJour() {
+/**
+ * Bandeaux d'avertissement de la feuille, calculés côté téléphone depuis
+ * `planning.week` (validé Hamdi) :
+ * 1. le chauffeur choisi a déjà une autre affectation ce jour-là —
+ * l'enregistrement la REMPLACERA (une affectation par chauffeur et par jour) ;
+ * 2. la tournée type choisie est déjà affectée à un autre chauffeur ce jour-là —
+ * information (le serveur l'accepte, deux chauffeurs peuvent faire la même
+ * tournée type le même jour).
+ */
+export function bandeauxDuJour() {
   const sheet = getState().affectationSheet;
-  if (!sheet?.chauffeurId) return null;
+  if (!sheet?.chauffeurId && !sheet?.tourtypeId) return [];
   const jours = getState().planningWeek?.days ?? [];
   const jour = jours.find((day) => day.date === sheet.date);
-  const autre = (jour?.affectations ?? []).find((affectation) => affectation.chauffeur_id === sheet.chauffeurId
-    && affectation.id !== sheet.affectationId);
-  if (!autre) return null;
-  return `${autre.chauffeur_nom} a déjà ${autre.tourtype_nom} ce jour-là.`;
+  const affectations = jour?.affectations ?? [];
+  const bandeaux = [];
+  const autreDuChauffeur = sheet.chauffeurId
+    ? affectations.find((affectation) => affectation.chauffeur_id === sheet.chauffeurId
+      && affectation.id !== sheet.affectationId)
+    : null;
+  if (autreDuChauffeur) {
+    bandeaux.push(`${autreDuChauffeur.chauffeur_nom} a déjà ${autreDuChauffeur.tourtype_nom} ce jour-là. Enregistrer la remplacera.`);
+  }
+  const autreTourtype = sheet.tourtypeId
+    ? affectations.find((affectation) => affectation.tourtype_id === sheet.tourtypeId
+      && affectation.chauffeur_id !== sheet.chauffeurId
+      && affectation.id !== sheet.affectationId)
+    : null;
+  if (autreTourtype) {
+    bandeaux.push(`${autreTourtype.tourtype_nom} est déjà affectée à ${autreTourtype.chauffeur_nom} ce jour-là.`);
+  }
+  return bandeaux;
 }
 
 /** « Enregistrer » : `planning.assign`, puis retour au planning rechargé. */
@@ -151,7 +173,7 @@ export async function enregistrerAffectation() {
   }
 }
 
-/** « Retirer » : `planning.unassign`, puis retour au planning rechargé. */
+/** « Retirer » : `planning.unassign`, notification, retour au planning rechargé. */
 export async function retirerAffectation() {
   const sheet = getState().affectationSheet;
   if (!sheet?.affectationId || sheet.saving) return;
@@ -159,6 +181,7 @@ export async function retirerAffectation() {
   try {
     await apiRequest('planning.unassign', { id: sheet.affectationId });
     fermerAffectation();
+    void show({ icon: 'check', title: 'Affectation retirée' });
     await rechargerSemaine();
   } catch (error) {
     patchAffectation({ saving: false, error: error?.message ?? 'Retrait impossible. Réessayez.' });
@@ -167,7 +190,8 @@ export async function retirerAffectation() {
 
 /**
  * « Copier la semaine précédente » : ajoute seulement les affectations absentes
- * (le serveur n'écrase rien) ; notification « N affectations copiées ».
+ * (le serveur n'écrase rien et ignore les journées passées) ; notification
+ * « N affectations copiées » + « · M déjà affectées » si M > 0.
  */
 export async function copierSemainePrecedente() {
   if (getState().planningCopyLoading) return;
@@ -175,7 +199,11 @@ export async function copierSemainePrecedente() {
   try {
     const data = await apiRequest('planning.copy_previous_week', { date: dateSemaineAffichee() });
     const nombre = Number(data?.copied) || 0;
-    void show({ icon: 'check', title: `${nombre} affectation${nombre > 1 ? 's' : ''} copiée${nombre > 1 ? 's' : ''}` });
+    const deja = Number(data?.deja_affectees) || 0;
+    const pluriel = (n) => (n > 1 ? 's' : '');
+    let titre = `${nombre} affectation${pluriel(nombre)} copiée${pluriel(nombre)}`;
+    if (deja > 0) titre += ` · ${deja} déjà affectée${pluriel(deja)}`;
+    void show({ icon: 'check', title: titre });
     await rechargerSemaine();
   } catch (error) {
     void show({ icon: 'warning', title: error?.message ?? 'Copie impossible. Réessayez.' });

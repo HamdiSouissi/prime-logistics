@@ -19,6 +19,8 @@
 .live-sheet,
 .summary-sheet,
 .history-sheet,
+.planning-sheet,
+.affectation-sheet,
 .settings-sheet {
   /* Hauteur et décalage écrits en pixels par sheet.js, sans dvh. */
   height: var(--sheet-height, 70vh);
@@ -31,6 +33,8 @@
 .live-sheet .sheet-scroll,
 .summary-sheet .sheet-scroll,
 .history-sheet .sheet-scroll,
+.planning-sheet .sheet-scroll,
+.affectation-sheet .sheet-scroll,
 .settings-scroll {
   /* Le pied est dans le flux : la hauteur disponible est réservée par le flex,
      sans constante de pixels qui laisse la liste recouvrir le bouton. */
@@ -60,7 +64,9 @@
 .tour-sheet .sheet-footer,
 .live-sheet .sheet-footer,
 .summary-sheet .sheet-footer,
-.history-sheet .sheet-footer {
+.history-sheet .sheet-footer,
+.planning-sheet .sheet-footer,
+.affectation-sheet .sheet-footer {
   margin-bottom: calc(-1 * var(--space-5));
   z-index: 2;
   background: var(--color-surface);
@@ -2066,4 +2072,9 @@
 
 .affectation-foot__remove {
  color: var(--color-danger);
+}
+
+/* Journée passée : ligne en lecture seule (Terminée / Non faite, pas d'action). */
+.planning-row--passe {
+ cursor: default;
 }

@@ -4,6 +4,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { webkit } from 'playwright';
+import { installerTuilesLocales } from './support/tiles.mjs';
 
 const APP = process.env.PRIME_APP_URL || 'http://127.0.0.1:8011/';
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -79,6 +80,7 @@ async function runImport(page, fileName) {
 const wk = await webkit.launch();
 const ctx = await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' });
 const page = await ctx.newPage();
+installerTuilesLocales(page);
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 

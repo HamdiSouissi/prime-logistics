@@ -7,7 +7,7 @@ import { clear, el, icon } from '../ui/dom.js';
 import { sheetHeader, primaryButton, secondaryButton } from '../ui/clarte.js';
 import { initSheet } from '../ui/sheet.js';
 import {
-  patchAffectation, fermerAffectation, enregistrerAffectation, retirerAffectation, conflitDuJour,
+  patchAffectation, fermerAffectation, enregistrerAffectation, retirerAffectation, bandeauxDuJour,
   rechargerOptions,
 } from '../planning-actions.js';
 
@@ -69,7 +69,7 @@ export function renderAffectation(root, state) {
       }),
     ]);
   } else {
-    const conflit = conflitDuJour();
+    const bandeaux = bandeauxDuJour();
     const groupe = el('div', { className: 'affectation-body' });
 
     groupe.append(legende('TOURNÉE TYPE'));
@@ -88,9 +88,9 @@ export function renderAffectation(root, state) {
       }),
     ]));
 
-    if (conflit) {
+    for (const bandeau of bandeaux) {
       groupe.append(el('div', { className: 'notice notice--warning affectation-conflit' }, [
-        icon('warning', 16), el('span', { text: conflit }),
+        icon('warning', 16), el('span', { text: bandeau }),
       ]));
     }
     if (sheet.error) {

@@ -11,10 +11,12 @@
 //   chauffeur → accueil avec ses affectations réelles ; `optimize` moqué seul
 //   (OSRM absent de la session de test). MySQL absent → la partie réelle est
 //   signalée et sautée, sans contournement.
+import { createServer } from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
+import { installerTuilesLocales } from './support/tiles.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', 'docs', 'preuves', 'v1.2');
@@ -92,22 +94,33 @@ const affectations = () => ([
 ]);
 
 /** Optimisation moquée : même forme que la vraie réponse (OptimizationService).
- * Durées d'arrêt par type reprises du `service_min` envoyé par le téléphone,
- * ordre calculé (méthode 'single', pas 'manual'), eta/arrivals/end_time remplis
- * (correctif A1 : « Arrêts » ≠ 0 min, fin prévue affichée, pas de badge
- * « Ordre personnalisé » juste après « Préparer »). */
+ * Correctif recette M4c : les durées d'arrêt et les heures viennent des durées
+ * REÇUES (`service_min` en minutes, repli `service_s`), plus aucune valeur de
+ * 20 min codée en dur ; les tronçons portent leur durée/distance en
+ * snake_case (`duration_s`, `distance_m`) comme le vrai serveur et une
+ * géométrie (segments dépôt → arrêts → dépôt) pour que le tracé s'affiche. */
 function installOptimizeRoute(page) {
   page.route(/action=optimize/, (route) => {
     const body = route.request().postDataJSON() ?? {};
     const stops = Array.isArray(body.stops) ? body.stops : [];
-    const serviceS = Array.isArray(body.service_s) && body.service_s.length === stops.length
-      ? body.service_s.map((seconds) => Math.max(0, Math.min(7200, Math.round(Number(seconds) || 0))))
-      : stops.map(() => 1200);
+    // Durées reçues : `service_min` (minutes, prioritaire) puis `service_s`.
+    const serviceS = stops.map((stop, index) => {
+      if (stop?.service_min !== undefined && stop?.service_min !== null) {
+        return Math.max(0, Math.min(720, Math.round(Number(stop.service_min) || 0))) * 60;
+      }
+      const seconds = Array.isArray(body.service_s) ? body.service_s[index] : undefined;
+      return Math.max(0, Math.min(7200, Math.round(Number(seconds) || 0)));
+    });
     // Ordre par position (le vrai moteur garde l'ordre de la tournée type) ;
     // le mock ne cherche pas un ordre optimal : il renvoie l'ordre d'entrée.
     const order = [...stops.keys()];
     const departIso = body.depart_at ? new Date(body.depart_at).toISOString() : new Date().toISOString();
     // Tronçons : 10 min et 3 km entre chaque point (durées calées sur le départ).
+    const points = [
+      [Number(body.depot?.lng) || 4.857, Number(body.depot?.lat) || 45.7538],
+      ...order.map((stopIndex) => [stops[stopIndex].lng, stops[stopIndex].lat]),
+      ...(body.return_to_depot !== false ? [[Number(body.depot?.lng) || 4.857, Number(body.depot?.lat) || 45.7538]] : []),
+    ];
     const legs = [];
     let clock = Date.parse(departIso);
     const etaAt = [];
@@ -115,7 +128,13 @@ function installOptimizeRoute(page) {
     const count = order.length + (body.return_to_depot !== false ? 1 : 0);
     for (let index = 0; index < count; index += 1) {
       clock += 600_000;
-      legs.push({ from: index, to: index + 1, durationS: 600, distanceM: 3000, arriveAt: new Date(clock).toISOString(), source: 'osrm-coef' });
+      legs.push({
+        from: index, to: index + 1,
+        duration_s: 600, distance_m: 3000,
+        arriveAt: new Date(clock).toISOString(),
+        geometry: [points[index], points[index + 1]],
+        source: 'osrm-coef',
+      });
       if (index < order.length) {
         etaAt.push(new Date(clock).toISOString());
         arrivals.push({ arrival: new Date(clock).toISOString(), wait_min: 0, late_min: 0, window_ok: true });
@@ -133,7 +152,7 @@ function installOptimizeRoute(page) {
           legs,
           distance: 3000 * count,
           duration: 600 * count,
-          geometry: null,
+          geometry: points,
           method: 'single',
           computation_ms: 5,
           eta: Object.fromEntries(order.map((stopIndex, index) => [stops[stopIndex].id, etaAt[index]])),
@@ -160,8 +179,9 @@ function installOptimizeRoute(page) {
   });
 }
 
-/** Routes moquées (formes exactes du serveur) ; `real` : API auth et tours réelles. */
-function installRoutes(page, { me, login, tours, real = false }) {
+/** Routes moquées (formes exactes du serveur) ; `real` : API auth et tours réelles.
+ * `optimize: false` : aucun mock Playwright sur `optimize` (scénario « vrai optimize »). */
+function installRoutes(page, { me, login, tours, real = false }, { optimize = true } = {}) {
   if (!real) {
     page.route(/action=auth\.me/, (route) => route.fulfill({
       status: 200, contentType: 'application/json', body: JSON.stringify(me()),
@@ -183,7 +203,7 @@ function installRoutes(page, { me, login, tours, real = false }) {
       body: JSON.stringify(OK({ tourtypes: [] })),
     }));
   }
-  installOptimizeRoute(page);
+  if (optimize) installOptimizeRoute(page);
   page.route(/action=(search_addresses|resolve_address|reverse_geocode)/, (route) => route.fulfill({
     status: 200, contentType: 'application/json',
     body: JSON.stringify({ ok: true, data: { results: [{ label: '8 Place Bellecour', secondary: '69002 Lyon', source: 'photon', lat: 45.7577, lng: 4.8320 }], source: 'photon', cached: false, count: 1 } }),
@@ -193,6 +213,73 @@ function installRoutes(page, { me, login, tours, real = false }) {
 }
 
 const loginOK = (utilisateur) => () => OK({ utilisateur, entreprise: ENTREPRISE, csrf: 'csrf-mock-home' });
+
+/**
+ * Stub OSRM local (recette M4c, point 1c) : OSRM n'est pas installé sur cette
+ * machine ; un petit serveur HTTP fournit /table et /route avec des durées
+ * et distances cohérentes (distance à vol d'oiseau × 1,4, ≈ 45 km/h). Aucune
+ * route Playwright n'est moquée : OsrmClient, TspSolver et LegTimer du serveur
+ * tournent réellement.
+ */
+function demarreStubOsrm(port) {
+  const RAYON = 6_371_000;
+  const distanceM = (a, b) => {
+    const rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad;
+    const dLng = (b.lng - a.lng) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return 2 * RAYON * Math.asin(Math.sqrt(h)) * 1.4;
+  };
+  const parseCoords = (url) => decodeURIComponent(url.split('/driving/')[1]?.split('?')[0] ?? '')
+    .split(';').filter(Boolean).map((pair) => {
+      const [lng, lat] = pair.split(',').map(Number);
+      return { lat, lng };
+    });
+  const server = createServer((request, response) => {
+    const url = request.url ?? '';
+    const points = parseCoords(url);
+    const ok = (payload) => {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(payload));
+    };
+    if (url.includes('/table/')) {
+      const durations = points.map((from) => points.map((to) => Math.max(60, Math.round(distanceM(from, to) / 12.5))));
+      const distances = points.map((from) => points.map((to) => Math.round(distanceM(from, to))));
+      ok({ code: 'Ok', durations, distances });
+      return;
+    }
+    if (url.includes('/route/')) {
+      let duration = 0;
+      let distance = 0;
+      const coordinates = [];
+      for (let index = 0; index < points.length - 1; index += 1) {
+        const meters = distanceM(points[index], points[index + 1]);
+        const seconds = Math.max(60, Math.round(meters / 12.5));
+        duration += seconds;
+        distance += meters;
+        if (coordinates.length === 0) coordinates.push([points[index].lng, points[index].lat]);
+        for (let step = 1; step <= 6; step += 1) {
+          coordinates.push([
+            points[index].lng + ((points[index + 1].lng - points[index].lng) * step) / 6,
+            points[index].lat + ((points[index + 1].lat - points[index].lat) * step) / 6,
+          ]);
+        }
+      }
+      ok({
+        code: 'Ok',
+        routes: [{
+          duration, distance,
+          geometry: { type: 'LineString', coordinates },
+        }],
+      });
+      return;
+    }
+    response.writeHead(404, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({ code: 'NoMatch' }));
+  });
+  server.listen(port, '127.0.0.1');
+  return server;
+}
 
 async function boot(page, appUrl, expectedSelector) {
   await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
@@ -238,6 +325,7 @@ async function runScenario(wk, name, viewport, options, fn) {
     permissions: ['geolocation'],
   });
   const page = await ctx.newPage();
+  installerTuilesLocales(page);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => {
@@ -247,7 +335,7 @@ async function runScenario(wk, name, viewport, options, fn) {
       errors.push(m.text().slice(0, 120));
     }
   });
-  installRoutes(page, options);
+  installRoutes(page, options, { optimize: options.optimizeMock !== false });
   try {
     await fn(page);
     check(`${name} : aucune erreur console`, errors.length === 0, errors.slice(0, 3).join(' | '));
@@ -461,7 +549,7 @@ async function partieMoquee(wk) {
     await tap(page, page.locator('button[aria-label="Planning de la semaine"]'), 'Planning (M4c)');
     await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 10000 });
     check("encadrement : Planning ouvre l'écran Planning", true);
-    await page.locator('#planning-screen .pl-close').tap();
+    await page.locator('#planning-screen .planning-back').tap();
     await page.waitForSelector('#home-screen:not([hidden])', { timeout: 10000 });
     await page.waitForTimeout(400);
     await capture(page, join(OUT, 'accueil-encadrement-390x844.png'));
@@ -510,13 +598,62 @@ async function partieReelle(wk) {
       check('réel : sous-ligne « 3 points · départ 05:00 »', (await carte.locator('.day-card__meta').textContent()) === '3 points · départ 05:00');
       check('réel : ligne « Demain : Tournée 2 · 2 points »', (await page.locator('#home-screen .day-tomorrow').textContent()) === 'Demain : Tournée 2 · 2 points');
       await capture(page, join(OUT, 'accueil-chauffeur-reel-390x844.png'));
+      // Contrôle de contrat (recette M4c) : la requête envoyée à optimize
+      // porte la durée d'arrêt de chaque point selon son type (magasin 20,
+      // boutique 5) et les créneaux des lieux.
+      const optimizeBodies = [];
+      page.on('request', (request) => {
+        if (/action=optimize/.test(request.url())) optimizeBodies.push(request.postDataJSON());
+      });
       await tap(page, carte.locator('.day-card__pill', { hasText: 'Préparer' }), 'réel : Préparer (optimize moqué)');
       await page.waitForSelector('#tour-screen:not([hidden])', { timeout: 15000 });
       check('réel : écran « Tournée prête » avec les 3 lieux réels', (await page.locator('#tour-screen .pl-order__row, #tour-screen [class*="order"]').count()) >= 3);
       // Capture dédiée de l'écran « Tournée prête » réel (correctif A1) :
       // nombre d'arrêts, heure de fin et badge d'ordre lisibles.
       await capture(page, join(OUT, 'tournee-prete-reel-390x844.png'));
+      const contrat = optimizeBodies.at(-1);
+      check('contrat : une requête optimize envoyée après Préparer', Boolean(contrat));
+      if (contrat) {
+        const stops = Array.isArray(contrat.stops) ? contrat.stops : [];
+        // La requête ne porte pas le type : la durée par type le prouve
+        // (2 magasins × 20 min + 1 boutique × 5 min = 45 min).
+        const durees = stops.map((stop) => Number(stop.service_min)).sort((a, b) => a - b).join(',');
+        check('contrat : service_min = 20, 20, 5 (2 magasins + 1 boutique)', durees === '5,20,20', durees);
+        const fenetres = stops.filter((stop) => stop.window && stop.window.start === '07:00' && stop.window.end === '10:00');
+        check('contrat : créneau 07:00-10:00 transmis (Carrefour City)', fenetres.length === 1, JSON.stringify(stops.map((stop) => stop.window)));
+      }
     });
+
+    // 6b. « Vrai optimize » : AUCUN mock Playwright — le serveur PHP complet
+    // tourne (OsrmClient, TspSolver, LegTimer). OSRM n'est pas installé sur
+    // Laragon : un stub HTTP OSRM local (table + route) fournit les matrices
+    // et les tracés ; l'application, l'API et le solveur sont réels.
+    const osrm = demarreStubOsrm(5059);
+    try {
+      await runScenario(wk, 'reel-chauffeur-optimize', { width: 390, height: 844 }, {
+        real: true,
+        optimizeMock: false, // optimize réel côté serveur
+      }, async (page) => {
+        await boot(page, APP, '#login-screen:not([hidden])');
+        await remplir(page, '#login-email', infos.chauffeur.email);
+        await remplir(page, '#login-password', infos.chauffeur.password);
+        await tap(page, page.locator('#login-screen .auth-submit'), 'Se connecter (réel optimize)');
+        await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
+        await page.waitForTimeout(800);
+        const carte = page.locator('#home-screen .day-card').first();
+        await tap(page, carte.locator('.day-card__pill', { hasText: 'Préparer' }), 'réel optimize : Préparer');
+        await page.waitForSelector('#tour-screen:not([hidden])', { timeout: 30000 });
+        await page.waitForTimeout(600);
+        const arrets = await page.locator('#tour-screen .stat', { hasText: 'Arrêts' }).locator('.stat__value').textContent();
+        // 2 magasins × 20 min + 1 boutique × 5 min = 45 min (service_min du téléphone).
+        check('réel optimize : « Arrêts 45 min » (20 + 20 + 5 reçus par le serveur)', arrets === '45 min', arrets);
+        check('réel optimize : fin de tournée affichée', (await page.locator('#tour-screen .pl-arrival-card__time').textContent()).startsWith('~'));
+        check('réel optimize : 3 arrêts dans l\'ordre', (await page.locator('#tour-screen .pl-order__label').count()) >= 3);
+        await capture(page, join(OUT, 'tournee-prete-reel-optimize-390x844.png'));
+      });
+    } finally {
+      osrm.close();
+    }
 
     // 7. Connexion réelle de l'admin → barre à 4 boutons.
     await runScenario(wk, 'reel-admin-accueil', { width: 390, height: 844 }, {
