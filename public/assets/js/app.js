@@ -533,6 +533,15 @@ subscribe(() => {
 window.addEventListener('online', () => setState({ offline: false }));
 window.addEventListener('offline', () => setState({ offline: true }));
 
+// V1.2 M5 : Dynamic Island après un envoi réussi depuis la file.
+window.addEventListener('pl-sync', async (event) => {
+  const { enAttente = 0, envoyes = 0 } = event.detail ?? {};
+  if (envoyes <= 0) return;
+  const { show } = await import('./ui/island.js');
+  const titre = enAttente === 0 ? 'Synchronisé' : `${envoyes} action${envoyes > 1 ? 's' : ''} envoyée${envoyes > 1 ? 's' : ''}`;
+  show({ icon: 'check', title: titre, duration: 3000 });
+});
+
 // V1.2 M5 : la bannière hors ligne indique les actions restées dans la file.
 async function majBanniereHorsLigne() {
   const { nombreEnAttente } = await import('./sync-queue.js');

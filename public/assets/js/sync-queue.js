@@ -9,6 +9,7 @@ import { getUtilisateur } from './auth.js';
 
 const BASE = 'prime-sync';
 const STORE = 'file';
+const STORE_CACHE = 'cache';
 const LOT = 50;
 const INTERVALLE_MS = 60000;
 
@@ -19,23 +20,27 @@ let dernierSeq = 0;
 function ouvrir() {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
-    const requete = globalThis.indexedDB?.open(BASE, 1);
+    const requete = globalThis.indexedDB?.open(BASE, 2);
     if (!requete) {
       reject(new Error('IndexedDB indisponible'));
       return;
     }
-    requete.onupgradeneeded = () => requete.result.createObjectStore(STORE, { keyPath: 'id' });
+    requete.onupgradeneeded = () => {
+      const db = requete.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(STORE_CACHE)) db.createObjectStore(STORE_CACHE, { keyPath: 'cle' });
+    };
     requete.onsuccess = () => resolve(requete.result);
     requete.onerror = () => reject(requete.error);
   });
   return dbPromise;
 }
 
-async function transaction(mode, action) {
+async function transaction(mode, action, nomStore = STORE) {
   const db = await ouvrir();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
-    const requete = action(tx.objectStore(STORE));
+    const tx = db.transaction(nomStore, mode);
+    const requete = action(tx.objectStore(nomStore));
     tx.oncomplete = () => resolve(requete?.result);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
@@ -103,6 +108,20 @@ export async function retirerEvenement({ type, tourId, stopId = null }) {
   } catch {
     return 0;
   }
+}
+
+/** Cache hors ligne (IndexedDB seulement, jamais le Cache API). */
+export async function lireCache(cle) {
+  return (await transaction('readonly', (store) => store.get(cle), STORE_CACHE)) ?? null;
+}
+
+export async function ecrireCache(cle, valeur) {
+  await transaction('readwrite', (store) => store.put({ cle, ...valeur }), STORE_CACHE);
+}
+
+/** Efface le cache hors ligne (déconnexion). */
+export async function viderCache() {
+  await transaction('readwrite', (store) => store.clear(), STORE_CACHE);
 }
 
 /** Nombre d'événements non encore acquittés par le serveur. */

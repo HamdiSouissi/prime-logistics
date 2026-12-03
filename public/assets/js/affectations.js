@@ -16,6 +16,7 @@ import { getEntreprise, getUtilisateur } from './auth.js';
 import { SCREENS, getState, setState } from './state.js';
 import { makeId } from './storage.js';
 import { enseigneColor, placeContact } from './v11.js';
+import { ecrireCache, lireCache } from './sync-queue.js';
 
 const DUREE_CACHE_MS = 60_000; // rafraîchissement au plus une fois par minute
 
@@ -44,8 +45,14 @@ export async function chargerToursAujourdhui(force = false) {
   enCours = true;
   try {
     const data = await apiRequest('tours.today', {});
+    const avant = cache;
     cache = Array.isArray(data?.tours) ? data.tours : [];
     cacheAt = Date.now();
+    ecrireCache('tours.today', { at: cacheAt, tours: cache }).catch(() => {});
+    if (avant !== null && planningDemainModifie(avant, cache)) {
+      const { show } = await import('./ui/island.js');
+      show({ icon: 'info', title: 'Planning modifié pour demain', duration: 6000 });
+    }
     // L'arrivée des affectations re-rend l'accueil via l'abonné d'app.js.
     setState({ todayTours: cache });
     return cache;
@@ -55,6 +62,7 @@ export async function chargerToursAujourdhui(force = false) {
     // affiche « Tournées du jour indisponibles » + « Réessayer » — jamais
     // « Aucune tournée prévue » sans réponse. L'échec doit lui aussi rafraîchir
     // l'accueil : setState (même patch) déclenche le re-rendu de la section.
+    if (cache === null) await chargerCacheHorsLigne();
     setState({ todayTours: cacheDuJour() });
     return cacheDuJour();
   } finally {
@@ -164,6 +172,9 @@ export async function preparerAffectation(affectation) {
     return false;
   }
 
+  // V1.2 M5 : hors ligne, un calcul déjà fait pour cette affectation reste valable.
+  if (navigator.onLine === false && state.tour?.affectationId === affectation.affectation_id) return true;
+
   const stops = (affectation.places ?? []).map((place) => ({
     id: makeId(),
     placeId: place.id,
@@ -191,6 +202,12 @@ export async function preparerAffectation(affectation) {
       ? { departAt: `${affectation.date}T${affectation.depart_prevu}:00` }
       : {}),
   });
+  if (navigator.onLine === false) {
+    // Pas de calcul sans réseau : l'ordre de la tournée type est gardé.
+    const { show } = await import('./ui/island.js');
+    show({ icon: 'warning', title: 'Hors ligne : ordre de la tournée type, sans calcul. Recalculez dès que le réseau revient.', duration: 8000 });
+    return true;
+  }
   const { planTour } = await import('./screens/home.js');
   await planTour({
     affectationId: affectation.affectation_id,
@@ -198,6 +215,34 @@ export async function preparerAffectation(affectation) {
     ...(depotEntreprise ? { depot: depotEntreprise } : {}),
   });
   return true;
+}
+
+const DUREE_RAFRAICHISSEMENT_MS = 15 * 60 * 1000; // V1.2 M5 : cache hors ligne rafraîchi toutes les 15 min
+
+/** Relit le dernier cache IndexedDB (hors ligne) ; le jour est vérifié par cacheDuJour(). */
+async function chargerCacheHorsLigne() {
+  const memo = await lireCache('tours.today').catch(() => null);
+  if (memo && Array.isArray(memo.tours)) {
+    cache = memo.tours;
+    cacheAt = memo.at;
+  }
+}
+
+function demainIso() {
+  const demain = new Date(Date.now() + 24 * 3600 * 1000);
+  const deux = (n) => String(n).padStart(2, '0');
+  return `${demain.getFullYear()}-${deux(demain.getMonth() + 1)}-${deux(demain.getDate())}`;
+}
+
+/** Vrai si une affectation de demain a changé entre deux réceptions. */
+function planningDemainModifie(avant, apres) {
+  const jour = demainIso();
+  const extrait = (liste) => JSON.stringify((liste ?? []).filter((a) => a.date === jour));
+  return extrait(avant) !== extrait(apres);
+}
+
+if (globalThis.window) {
+  globalThis.setInterval(() => { chargerToursAujourdhui(true).catch(() => {}); }, DUREE_RAFRAICHISSEMENT_MS);
 }
 
 /** Ligne « Demain : … » (une seule ligne, entrées séparées par des virgules). */

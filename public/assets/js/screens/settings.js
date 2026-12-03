@@ -28,6 +28,7 @@ import {
 import {
   sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
+import { nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 
 // V1.1 : sous-titre du panneau pendant cette version.
 const V11_SUBTITLE = 'Nouveautés V1.1 : dépôt, retour, durées';
@@ -137,10 +138,24 @@ function deconnexion() {
     message: 'Les actions en attente seront envoyées avant.',
     confirmLabel: 'Se déconnecter',
     danger: true,
-  }).then((ok) => {
+  }).then(async (ok) => {
     if (!ok) return;
+    // V1.2 M5 : refus tant que des actions ne sont pas parties vers le serveur.
+    await synchroniser();
+    const enAttente = await nombreEnAttente();
+    if (enAttente > 0) {
+      const { show } = await import('../ui/island.js');
+      show({
+        icon: 'warning',
+        title: `${enAttente} action${enAttente > 1 ? 's' : ''} non envoyée${enAttente > 1 ? 's' : ''}`,
+        detail: 'Reconnectez-vous au réseau avant de vous déconnecter.',
+        duration: 6000,
+      });
+      return;
+    }
     apiRequest('auth.logout')
       .catch(() => undefined)
+      .then(() => viderCache().catch(() => undefined))
       .then(() => apresDeconnexion());
   });
 }
