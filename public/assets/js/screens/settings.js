@@ -834,8 +834,117 @@ export function renderSettings(root) {
   root.append(sheet);
 }
 
+/** V1.2 M7 : puces de filtre (choisie = fond noir). */
+function pucesGroup(options, current, onSelect, label) {
+  const wrap = el('div', { className: 'pl-chips', attrs: { role: 'radiogroup', 'aria-label': label } });
+  for (const option of options) {
+    const chosen = option.id === current;
+    const bouton = el('button', {
+      type: 'button',
+      className: `pl-chip${chosen ? ' is-chosen' : ''}`,
+      attrs: { role: 'radio', 'aria-checked': String(chosen) },
+      on: {
+        click: () => {
+          for (const autre of wrap.querySelectorAll('.pl-chip')) {
+            autre.classList.toggle('is-chosen', autre === bouton);
+            autre.setAttribute('aria-checked', String(autre === bouton));
+          }
+          onSelect(option.id);
+        },
+      },
+    }, [el('span', { text: option.label })]);
+    wrap.append(bouton);
+  }
+  return wrap;
+}
+
+/** Comptes actifs de rôle chauffeur (une puce par chauffeur). */
+async function chargerChauffeursActifs() {
+  try {
+    const data = await apiRequest('users.list');
+    return (Array.isArray(data?.users) ? data.users : [])
+      .filter((user) => user.role === 'chauffeur' && user.actif)
+      .map((user) => ({ id: user.id, label: user.nom }));
+  } catch {
+    return [];
+  }
+}
+
+/** V1.2 M7 : historique du serveur filtré, colonnes V1.1.2 plus « Chauffeur ». */
+async function exporterHistoriqueCompte(chauffeurId, periode) {
+  try {
+    const data = await apiRequest('history.list', {
+      chauffeur_id: chauffeurId ?? undefined,
+      periode,
+    });
+    const tours = (Array.isArray(data?.tours) ? data.tours : []).map((tour) => ({
+      startedAt: tour.startedAt ?? tour.date,
+      tourTypeName: tour.tourTypeName ?? '',
+      chauffeur_nom: tour.chauffeur_nom ?? '',
+      stops: tour.stops ?? [],
+    }));
+    if (tours.length === 0) {
+      showToast('Aucune tournée dans l’historique.');
+      return;
+    }
+    const { getPlaces } = await import('../storage.js');
+    const placesById = new Map((await getPlaces()).map((place) => [String(place.id), place]));
+    const table = historyExportTable(tours, placesById, { chauffeur: true });
+    const saved = await exportRowsWithFormatPicker(table, 'historique', { showToast });
+    if (saved) show({ icon: 'check', title: 'Historique exporté', duration: 3000 });
+  } catch (error) {
+    showToast(error?.message ?? 'Export indisponible.');
+  }
+}
+
+/** V1.2 M7 : feuille de filtres du compte (« CHAUFFEUR » masquée pour un chauffeur). */
+function openExportHistoriqueCompte() {
+  const estChauffeur = getUtilisateur()?.role === 'chauffeur';
+  let chauffeurChoisi = null; // « Tous »
+  let periodeChoisie = 'semaine';
+  openActionSheet({
+    title: 'Exporter l’historique',
+    build(body, close) {
+      if (!estChauffeur) {
+        const liste = el('div');
+        body.append(sectionTitle('Chauffeur'), liste);
+        void chargerChauffeursActifs().then((chauffeurs) => {
+          liste.append(pucesGroup(
+            [{ id: null, label: 'Tous' }, ...chauffeurs],
+            null,
+            (id) => { chauffeurChoisi = id; },
+            'Chauffeur',
+          ));
+        });
+      }
+      body.append(sectionTitle('Période'));
+      body.append(pucesGroup([
+        { id: 'semaine', label: 'Cette semaine' },
+        { id: 'mois', label: 'Ce mois' },
+        { id: 'mois_dernier', label: 'Mois dernier' },
+      ], 'semaine', (id) => { periodeChoisie = id; }, 'Période'));
+      body.append(el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Exporter',
+        on: {
+          click: async () => {
+            close();
+            await exporterHistoriqueCompte(chauffeurChoisi, periodeChoisie);
+          },
+        },
+      }));
+    },
+  });
+}
+
 /** Export de l'historique : une ligne par arrêt, mise en forme par le serveur. */
 async function exportHistory() {
+  // V1.2 M7 : en mode compte, chauffeur et période ; sans compte, export V1.1.2 inchangé.
+  if (getUtilisateur() !== null) {
+    openExportHistoriqueCompte();
+    return;
+  }
   const tours = await listTours();
   if (tours.length === 0) {
     showToast('Aucune tournée dans l’historique.');

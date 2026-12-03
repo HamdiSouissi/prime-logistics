@@ -421,14 +421,17 @@ async function rememberImportPlace(row) {
 /**
  * Table d'export de l'historique (lot L8 : colonnes contractuelles).
  * @param {Array<object>} tours Tournées terminées de l'historique.
+ * @param {Map} placesById Carnet des lieux par identifiant.
+ * @param {{chauffeur?: boolean}} options « Chauffeur » en dernière colonne (export de compte).
  * @returns {Array<Array<string>>} Table (en-tête + une ligne par arrêt).
  */
-export function historyExportTable(tours, placesById = new Map()) {
+export function historyExportTable(tours, placesById = new Map(), options = {}) {
   const headers = [
     'Date', 'Tournée', 'Ordre', 'Nom', 'Adresse', 'Type', 'Enseigne',
     'Créneau', 'Arrivée prévue', 'Arrivée réelle', 'Fin sur place',
     'Statut', 'Motif d\'échec', 'Retard (min)', 'Téléphone', 'E-mail', 'Informations',
   ];
+  if (options.chauffeur) headers.push('Chauffeur');
   const rows = [headers];
   for (const tour of Array.isArray(tours) ? tours : []) {
     for (const stop of Array.isArray(tour?.stops) ? tour.stops : []) {
@@ -456,6 +459,7 @@ export function historyExportTable(tours, placesById = new Map()) {
         stop.telephone || known?.telephone || '',
         stop.email || known?.email || '',
         stop.informations || known?.informations || '',
+        ...(options.chauffeur ? [tour.chauffeur_nom ?? ''] : []),
       ]);
     }
   }

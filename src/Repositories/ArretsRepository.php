@@ -24,6 +24,27 @@ final class ArretsRepository extends Repository
         );
     }
 
+    /** Arrêts de plusieurs tournées pour l'export : lieux joints, ordre par tournée. */
+    public function pourExport(array $tourneeIds): array
+    {
+        if ($tourneeIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($tourneeIds), '?'));
+
+        return $this->fetchAll(
+            "SELECT a.id AS arret_id, a.tournee_id, a.position, a.statut, a.arrivee_prevue,
+                    a.arrivee_reelle, a.fin_sur_place, a.motif_echec, a.note,
+                    l.id AS lieu_id, l.nom, l.adresse, l.type, l.enseigne,
+                    l.creneau_debut, l.creneau_fin, l.telephone, l.email, l.informations
+             FROM arrets a
+             INNER JOIN lieux l ON l.id = a.lieu_id
+             WHERE a.entreprise_id = ? AND a.tournee_id IN ($marques)
+             ORDER BY a.tournee_id, a.position",
+            [$this->entreprise(), ...$tourneeIds]
+        );
+    }
+
     public function upsert(string $tourneeId, string $arretId, string $lieuId, int $position): void
     {
         if ($this->find($tourneeId, $arretId) !== null) {

@@ -715,14 +715,65 @@ $router->register('history.list', static function (Request $request) use ($sessi
     }
     $depuis = is_string($payload['depuis'] ?? null) ? (string) $payload['depuis'] : null;
     $jusquA = is_string($payload['jusqu_a'] ?? null) ? (string) $payload['jusqu_a'] : null;
+    // Période prédéfinie (dates calculées ici, fuseau Europe/Paris).
+    $periode = is_string($payload['periode'] ?? null) ? (string) $payload['periode'] : null;
+    if ($periode !== null && $depuis === null && $jusquA === null) {
+        $aujourdhui = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->setTime(0, 0, 0);
+        [$depuis, $jusquA] = match ($periode) {
+            'semaine' => [
+                $aujourdhui->modify('monday this week')->format('Y-m-d'),
+                $aujourdhui->modify('sunday this week')->format('Y-m-d'),
+            ],
+            'mois' => [
+                $aujourdhui->modify('first day of this month')->format('Y-m-d'),
+                $aujourdhui->modify('last day of this month')->format('Y-m-d'),
+            ],
+            'mois_dernier' => [
+                $aujourdhui->modify('first day of last month')->format('Y-m-d'),
+                $aujourdhui->modify('last day of last month')->format('Y-m-d'),
+            ],
+            default => [null, null],
+        };
+    }
     $tournees = new TourneesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
     $rows = $chauffeurId !== null
         ? $tournees->parChauffeur($chauffeurId, $depuis, $jusquA)
         : $tournees->toutes($depuis, $jusquA);
+    // Arrêts et lieux des tournées : colonnes de l'export (V1.1.2).
+    $arretsParTournee = [];
+    $ids = array_map(static fn (array $row): string => (string) $row['id'], $rows);
+    foreach ((new ArretsRepository($pdoDeSession($session), (string) $session['entreprise_id']))->pourExport($ids) as $arret) {
+        $arretsParTournee[(string) $arret['tournee_id']][] = $arret;
+    }
+    $statuts = ['prevu' => 'pending', 'fait' => 'done', 'echec' => 'failed', 'saute' => 'skipped'];
     $list = [];
     foreach ($rows as $row) {
+        $id = (string) $row['id'];
+        $stops = [];
+        foreach ($arretsParTournee[$id] ?? [] as $arret) {
+            $stops[] = [
+                'id' => (string) $arret['arret_id'],
+                'order' => (int) $arret['position'],
+                'nom' => $arret['nom'],
+                'label' => $arret['adresse'],
+                'type' => $arret['type'],
+                'enseigne' => $arret['enseigne'],
+                'window' => $arret['creneau_debut'] || $arret['creneau_fin']
+                    ? ['start' => $arret['creneau_debut'], 'end' => $arret['creneau_fin']]
+                    : null,
+                'etaAt' => $arret['arrivee_prevue'],
+                'arrivedAt' => $arret['arrivee_reelle'],
+                'doneAt' => $arret['fin_sur_place'],
+                'status' => $statuts[(string) $arret['statut']] ?? 'pending',
+                'failReason' => $arret['motif_echec'],
+                'telephone' => $arret['telephone'],
+                'email' => $arret['email'],
+                'informations' => $arret['informations'],
+                'placeId' => (string) $arret['lieu_id'],
+            ];
+        }
         $list[] = [
-            'id' => (string) $row['id'],
+            'id' => $id,
             'date' => (string) $row['date'],
             'chauffeur_nom' => $row['chauffeur_nom'],
             'tournee_type_nom' => $row['tournee_type_nom'],
@@ -732,6 +783,9 @@ $router->register('history.list', static function (Request $request) use ($sessi
             'conduite_s' => $row['conduite_s'] !== null ? (int) $row['conduite_s'] : null,
             'sur_place_s' => $row['sur_place_s'] !== null ? (int) $row['sur_place_s'] : null,
             'pauses_s' => (int) $row['pauses_s'],
+            'startedAt' => $row['depart_reel'],
+            'tourTypeName' => $row['tournee_type_nom'],
+            'stops' => $stops,
         ];
     }
     Response::success(['tours' => $list]);
