@@ -1,6 +1,7 @@
 // V1.1 L6 — Import Excel / CSV : lecture serveur, localisation ligne par ligne
 // (carnet puis IGN/Photon, petite pause entre les appels), écran « Vérifier l'import ».
 import { apiRequest } from './api.js';
+import { getUtilisateur } from './auth.js';
 import { SCREENS, getState, setState } from './state.js';
 import { getPlaces, matchPlaces, distanceMeters, putPlace, makeId } from './storage.js';
 import { show } from './ui/island.js';
@@ -306,6 +307,49 @@ export async function confirmImport() {
       fitToken: getState().fitToken + 1,
     });
     show({ icon: 'check', title: `${additions.length} point${additions.length > 1 ? 's' : ''} ajouté${additions.length > 1 ? 's' : ''} à la tournée`, duration: 3500 });
+    return;
+  }
+
+  // V1.2 M7 : compte connecté, les tournées types et les lieux sont écrits sur le serveur (admin, dispatcher).
+  const utilisateur = getUtilisateur();
+  if (utilisateur !== null) {
+    if (!['admin', 'dispatcher'].includes(utilisateur.role)) {
+      show({ icon: 'warning', title: 'Import réservé à l\'administrateur et au dispatcher', duration: 6000 });
+      return;
+    }
+    const { getTourTypesAffichage: listerServeur, resolveTourTypePlaces: lieuxDe } = await import('./v11.js');
+    const serveur = new Map((await listerServeur()).map((record) => [record.name, record]));
+    const groupesServeur = new Map();
+    for (const item of placed) {
+      const name = item.row.tour ?? review.tourName ?? 'Tournée';
+      if (!groupesServeur.has(name)) groupesServeur.set(name, []);
+      groupesServeur.get(name).push(item);
+    }
+    let ajoutesServeur = 0;
+    for (const [name, items] of groupesServeur) {
+      const existant = serveur.get(name) ?? null;
+      const dejaLa = existant ? await lieuxDe(existant) : [];
+      const nouveaux = items.filter((item) => !dejaLa.some((place) => place && samePoint(item.place, place)));
+      ajoutesServeur += nouveaux.length;
+      await apiRequest('tourtypes.save', {
+        tourtype: {
+          id: existant?.id ?? null,
+          nom: name,
+          places: [
+            ...dejaLa.filter(Boolean).map((place) => ({ ...place, archive: false })),
+            ...nouveaux.map(({ place }) => ({
+              id: null,
+              nom: String(place.label || place.nom || 'Point').slice(0, 60),
+              adresse: place.secondary ?? null,
+              lat: place.lat,
+              lng: place.lng,
+            })),
+          ],
+        },
+      });
+    }
+    setState({ importReview: null, screen: SCREENS.TOURTYPES, fitToken: getState().fitToken + 1 });
+    show({ icon: 'check', title: `${ajoutesServeur} point${ajoutesServeur > 1 ? 's' : ''} ajouté${ajoutesServeur > 1 ? 's' : ''} aux tournées types`, duration: 3500 });
     return;
   }
 
