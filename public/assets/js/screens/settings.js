@@ -17,7 +17,7 @@ import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
 import { plannedDeparture } from '../core/prediction.js';
 import {
-  exportBackupDownload, importBackupFromFile, openExportBackup, openImportBackupSheet,
+  buildBackupPayload, exportBackupDownload, importBackupFromFile, openExportBackup, openImportBackupSheet,
 } from '../backup.js';
 import { getRecord, putRecord } from '../storage.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
@@ -132,6 +132,23 @@ function sousLigneSynchronisation() {
 }
 
 /** « Se déconnecter » : confirmation, auth.logout, écran Connexion. */
+/** V1.2 M6 : envoie les lieux du téléphone (jamais le domicile) ; rejouer ne crée pas de doublon. */
+async function importerDonneesTelephone() {
+  const { show } = await import('../ui/island.js');
+  try {
+    const sauvegarde = await buildBackupPayload();
+    const resultat = await apiRequest('migration.import_device', { places: sauvegarde.places ?? [] });
+    show({
+      icon: 'check',
+      title: `${resultat.ajoutes} lieu${resultat.ajoutes > 1 ? 'x' : ''} ajouté${resultat.ajoutes > 1 ? 's' : ''}`,
+      detail: `${resultat.rapproches} déjà présent${resultat.rapproches > 1 ? 's' : ''}, rapproché${resultat.rapproches > 1 ? 's' : ''}${resultat.ignores ? ` ; ${resultat.ignores} ignoré${resultat.ignores > 1 ? 's' : ''}` : ''}`,
+      duration: 6000,
+    });
+  } catch (error) {
+    show({ icon: 'warning', title: 'Import impossible', detail: error?.message ?? '', duration: 6000 });
+  }
+}
+
 function deconnexion() {
   void confirmDialog({
     title: 'Se déconnecter ?',
@@ -754,6 +771,9 @@ export function renderSettings(root) {
       placesRow,
       settingRow({ glyph: 'downloadTray', tone: 'green', label: 'Exporter la sauvegarde', onActivate: () => openExportBackup() }),
       settingRow({ glyph: 'uploadTray', tone: 'dark', label: 'Importer une sauvegarde', onActivate: () => openImportBackup() }),
+      ...(['admin', 'dispatcher'].includes(getUtilisateur()?.role)
+        ? [settingRow({ glyph: 'uploadTray', tone: 'green', label: 'Importer les données de ce téléphone', onActivate: () => importerDonneesTelephone() })]
+        : []),
     ]),
     sectionTitle('Application'),
     el('div', { className: 'pl-group' }, [

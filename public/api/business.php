@@ -159,6 +159,55 @@ $router->register('places.archive', static function (Request $request) use ($ses
 
 // -------------------------------------------------------- tournées types ---
 
+// V1.2 M6 : reprise des lieux du téléphone (admin, dispatcher). Le domicile n'est jamais lu ici.
+// Rejouer l'import ne crée pas de doublon : un lieu voisin de même nom est seulement rapproché.
+$router->register('migration.import_device', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $contactDe): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $lieuxRecus = $request->json()['places'] ?? null;
+    if (!is_array($lieuxRecus) || count($lieuxRecus) > 500) {
+        Response::error('INVALID_IMPORT', 'L\'import accepte 500 lieux au maximum.', 400);
+    }
+    $lieux = new LieuxRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $ajoutes = 0;
+    $rapproches = 0;
+    $ignores = 0;
+    foreach ($lieuxRecus as $raw) {
+        if (!is_array($raw)) {
+            $ignores++;
+            continue;
+        }
+        try {
+            $nom = Validator::text((string) ($raw['nom'] ?? ''), 'Le nom', 60);
+            $lat = Validator::latitude($raw['lat'] ?? null, 'Latitude');
+            $lng = Validator::longitude($raw['lng'] ?? null, 'Longitude');
+            $contact = $contactDe($raw);
+        } catch (InvalidArgumentException) {
+            $ignores++;
+            continue;
+        }
+        $adresse = is_string($raw['adresse'] ?? null) ? trim((string) $raw['adresse']) : null;
+        if ($lieux->findProche($lat, $lng, $nom, $adresse) !== null) {
+            $rapproches++;
+            continue;
+        }
+        $lieux->save([
+            'id' => null,
+            'nom' => $nom,
+            ...$contact,
+            'adresse' => $adresse,
+            'lat' => $lat,
+            'lng' => $lng,
+            'type' => (($raw['type'] ?? null) === 'boutique') ? 'boutique' : 'magasin',
+            'enseigne' => is_string($raw['enseigne'] ?? null) ? $raw['enseigne'] : null,
+            'creneau_debut' => is_string($raw['creneau_debut'] ?? null) ? $raw['creneau_debut'] : null,
+            'creneau_fin' => is_string($raw['creneau_fin'] ?? null) ? $raw['creneau_fin'] : null,
+            'favori' => !empty($raw['favori']),
+        ]);
+        $ajoutes++;
+    }
+    Response::success(['ajoutes' => $ajoutes, 'rapproches' => $rapproches, 'ignores' => $ignores]);
+});
+
 $router->register('tourtypes.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
     $session = $sessionOuRefusee();
     $tourtypes = new TourneesTypesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
