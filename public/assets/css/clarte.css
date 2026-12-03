@@ -20,7 +20,7 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 /* V1.2 M5 : capsule « Hors ligne », sous la pastille, sans bloquer les gestes */
 .offline-capsule {
   position: fixed;
-  top: calc(var(--safe-top) + 104px);
+  top: 104px;
   left: 12px;
   z-index: 510;
   display: flex;
