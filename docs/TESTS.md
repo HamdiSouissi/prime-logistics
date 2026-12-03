@@ -13,7 +13,7 @@
 | Suite | Contenu | Résultat |
 |---|---|---|
 | `tests/v12-auth.test.mjs` | Connexion (erreur, CSRF, session), mot de passe, expiration 401 sur un dispatcher | 70 contrôles, 0 échec |
-| `tests/v12-home.test.mjs` | Accueil chauffeur moqué + scénario réel optimize (OSRM public ou stub local 5059) : contrat optimize, départs, attente sur l'arrêt à créneau, « trajet X min », fin affichée = fin calculée | 112 contrôles, 0 échec |
+| `tests/v12-home.test.mjs` | Accueil chauffeur moqué + scénario réel optimize (OSRM public ou stub local 5059) : contrat optimize, départs, attente sur l'arrêt à créneau, « trajet X min », fin affichée = fin calculée ; M4f : dépôt unique de la tournée (téléphone ≠ entreprise) | 118 contrôles, 0 échec |
 | `tests/v12-planning.test.mjs` | Planning 7 jours, affectation (création, conflits, retrait), copie de semaine, jours passés lecture seule, carte centrée sur le dépôt | 53 contrôles, 0 échec |
 | `tests/v12-equipe.test.mjs` | Équipe (création, rôles, mot de passe temporaire, désactivation), réglages admin/chauffeur (pas de sous-titre « Nouveautés », export dans DONNÉES, pas de pied fixe), RGPD 390/360 + scénario réel (création Nina P. → première connexion → nouveau mot de passe) | 69 contrôles, 0 échec |
 | `tests/TimeWindowTest.php` | + cas 13 « créneau déplacé » (dépôt Gerland, fenêtre 07:00–10:00, attente 89 min sur le bon arrêt, fin 07:24) | 46 assertions, 0 échec |

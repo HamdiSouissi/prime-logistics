@@ -424,7 +424,44 @@ async function partieMoquee(wk) {
     check('reprendre : écran de tournée en cours affiché', true);
   });
 
-  // 3. Fin de tournée → carte « Terminée », plus de bouton (390 × 844).
+    // 2b. M4f — dépôt du téléphone ≠ dépôt de l'entreprise : la tournée prête ne
+  // dessine que le dépôt réel du calcul (entreprise), jamais celui du téléphone.
+  const ENTREPRISE_DEPOT = {
+  ...ENTREPRISE,
+  reglages: { ...ENTREPRISE.reglages, depotLat: 45.7660, depotLng: 4.8350 },
+  };
+  await runScenario(wk, 'depot-unique-tournee', { width: 390, height: 844 }, {
+  me: unauthorized,
+  login: () => OK({ utilisateur: CHAUFFEUR, entreprise: ENTREPRISE_DEPOT, csrf: 'csrf-mock-home' }),
+  tours: () => OK({ today: todayIso(), tours: affectations() }),
+  }, async (page) => {
+  await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
+  await page.evaluate(() => {
+  localStorage.setItem('prime-logistics-v0:settings:dev', JSON.stringify({
+  departTime: '05:00', serviceS: 1200, home: null,
+  depot: { label: 'Dépôt téléphone Perrache', lat: 45.7500, lng: 4.8400 },
+  returnToDepot: false, durationMagasin: 20, durationBoutique: 5,
+  }));
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.querySelector('#app-loader')?.classList.contains('is-exiting'), null, { timeout: 45000 });
+  await page.waitForSelector('#login-screen:not([hidden])', { timeout: 15000 });
+  await connexion(page, 'karim@prime.test', 'MotDePasseKarim2');
+  await tap(page, page.locator('#home-screen .day-card__pill', { hasText: 'Préparer' }).first(), 'M4f : Préparer');
+  await page.waitForSelector('#tour-screen:not([hidden])', { timeout: 15000 });
+  await page.waitForTimeout(700);
+  const depotMarkers = await page.locator('#map .marker-depot').count();
+  const stopMarkers = await page.locator('#map .marker-stop').count();
+  const vue = await page.evaluate(() => import('/assets/js/map.js').then((mod) => mod.cartePourTest()));
+  check('M4f : un seul marqueur dépôt sur la tournée prête', depotMarkers === 1, String(depotMarkers));
+  check('M4f : 12 arrêts + le dépôt de la tournée', stopMarkers === 12, String(stopMarkers));
+  check('M4f : dépôt dessiné aux coordonnées du dépôt de l\'entreprise',
+  Boolean(vue?.depot) && Math.abs(vue.depot.lat - 45.7660) < 1e-6 && Math.abs(vue.depot.lng - 4.8350) < 1e-6,
+  JSON.stringify(vue?.depot));
+  await capture(page, join(OUT, 'tournee-prete-depot-unique-390x844.png'));
+  });
+
+// 3. Fin de tournée → carte « Terminée », plus de bouton (390 × 844).
   await runScenario(wk, 'chauffeur-terminee', { width: 390, height: 844 }, {
     me: unauthorized,
     login: loginOK(CHAUFFEUR),

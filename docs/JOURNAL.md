@@ -1,5 +1,18 @@
 # Journal de bord
 
+## V1.2 M4f — dépôt unique sur la carte (2026-12-03)
+
+**Objectif :** correctif de recette ciblé — le dépôt du téléphone ne doit plus apparaître sur « Tournée prête » / « Tournée en cours » quand le calcul a utilisé un autre dépôt ; spec alignée. Commit « V1.2 M4f — dépôt unique sur la carte, spec alignée », aucun push.
+
+**Réalisé :**
+- `docs/SPEC-V1.2.md` : bullet du sous-titre « Nouveautés V1.2 : compte, équipe, planning » retiré (déjà supprimé à l'écran en M4e).
+- `map.js` : le dépôt dessiné vient uniquement de la tournée chargée (`archiveTour.depot`, `liveTour.depot`, `tour.depot`) ; `state.depot` (téléphone) ne sert que sans tournée, sur l'Accueil. `lastDepotPoint` expose le point réel à `cartePourTest()` ; cadrage inchangé (dépôt + tous les arrêts, marge basse 70 % + bord du marqueur).
+- `tests/v12-home.test.mjs` : scénario `depot-unique-tournee` — dépôt téléphone (Perrache) ≠ dépôt entreprise (Terreaux), 1 marqueur dépôt, 12 arrêts, coordonnées du dépôt d'entreprise ; capture `tournee-prete-depot-unique-390x844.png` avec tuiles réelles.
+
+**Tests exécutés :** V12-HOME 118 ✓ (0 échec), tuiles réelles pour la capture ; les autres suites ne touchent pas ce code.
+
+## V1.2 M4e — retouches de recette (2026-12-03)
+
 ## V1.2 M4e — retouches de recette (2026-12-03)
 
 **Objectif :** quatre retouches de recette M4c/M4d (réglages, carte, fin de tournée, docs) — commit « V1.2 M4e — retouches de recette », aucun push.

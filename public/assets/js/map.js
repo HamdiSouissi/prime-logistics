@@ -9,6 +9,7 @@ let userLayer = null;
 let userMarker = null;
 let accuracyCircle = null;
 let lastBounds = null;
+let lastDepotPoint = null;
 let lastFitKey = '';
 let lastScreen = '';
 let homeRoute = null;
@@ -365,6 +366,7 @@ export function renderMap(state) {
 
   markersLayer.clearLayers();
   stopMarkers.clear();
+ lastDepotPoint = null;
   lastBounds = null;
 
   const historyTour = state.screen === 'history' ? state.historyDetail : null;
@@ -375,7 +377,12 @@ export function renderMap(state) {
   // dépôt de l'entreprise (ou celui du téléphone) est seul sur la carte, qui se
   // centre dessus. Aucun arrêt ni tracé de tournée sur ces écrans.
   const planningSeul = state.screen === 'planning' || state.screen === 'affectation';
-  let depot = preview?.depot ?? archiveTour?.depot ?? state.depot;
+  // M4f : une tournée chargée impose son dépôt réel (entreprise ou téléphone
+ // selon le calcul) ; le dépôt du téléphone ne sert que sans tournée (Accueil).
+ const tourDepot = archiveTour?.depot
+ ?? (state.screen === 'live' ? state.liveTour?.depot : null)
+ ?? (state.screen === 'tour' ? state.tour?.depot : null);
+ let depot = preview?.depot ?? tourDepot ?? state.depot;
   if (planningSeul) {
     const depotEntreprise = getEntreprise()?.reglages ?? null;
     depot = Number.isFinite(depotEntreprise?.depotLat) && Number.isFinite(depotEntreprise?.depotLng)
@@ -386,6 +393,7 @@ export function renderMap(state) {
   if (depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng)) {
     const depotPoint = [depot.lat, depotLng];
     L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
+ lastDepotPoint = { lat: depotPoint[0], lng: depotPoint[1] };
     lastBounds = L.latLngBounds([depotPoint]);
   }
 
@@ -437,19 +445,7 @@ export function renderMap(state) {
     ?? liveSource?.plan
     ?? draftPlan
     ?? state.tour;
-  // Recette M4e : le dépôt réellement utilisé par le calcul (entreprise ou
-  // téléphone) suit la tournée — il est dessiné et cadré avec tous les arrêts,
-  // même s'il diffère du dépôt des Réglages du téléphone.
-  const planDepot = activePlan?.depot;
-  if (planDepot && Number.isFinite(planDepot.lat) && Number.isFinite(planDepot.lng ?? planDepot.lon)
-    && (state.screen === 'tour' || state.screen === 'live' || state.screen === 'summary' || state.screen === 'history')) {
-    const planDepotPoint = [planDepot.lat, planDepot.lng ?? planDepot.lon];
-    if (!depot || Math.abs(planDepotPoint[0] - depot.lat) > 1e-9 || Math.abs(planDepotPoint[1] - depotLng) > 1e-9) {
-      L.marker(planDepotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
-    }
-    lastBounds = lastBounds ? lastBounds.extend(planDepotPoint) : L.latLngBounds([planDepotPoint]);
-  }
-  const planStops = Array.isArray(liveSource?.stops) ? liveSource.stops : [];
+ const planStops = Array.isArray(liveSource?.stops) ? liveSource.stops : [];
   // V1.1 L8 : à la fin de tournée, la carte garde la tournée (tronçons faits gris,
   // dernier arrêt en noir) PLUS le trajet domicile en pointillés (maquette L8).
   const showPlan = !planningSeul && ['tour', 'live', 'summary', 'history'].includes(state.screen)
@@ -602,7 +598,10 @@ export function renderMap(state) {
 export function cartePourTest() {
   if (!map) return null;
   const center = map.getCenter();
-  return { lat: Number(center.lat.toFixed(5)), lng: Number(center.lng.toFixed(5)), zoom: map.getZoom() };
+  return {
+ lat: Number(center.lat.toFixed(5)), lng: Number(center.lng.toFixed(5)), zoom: map.getZoom(),
+ depot: lastDepotPoint ? { lat: lastDepotPoint.lat, lng: lastDepotPoint.lng } : null,
+ };
 }
 
 /** Recentrage manuel demandé par le bouton flottant, avec un glissement doux. */

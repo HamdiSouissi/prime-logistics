@@ -162,7 +162,6 @@ Nouvelles sections **en tête** :
 2. « ÉQUIPE » (admin) : « Utilisateurs › ».
 3. « DONNÉES » : « Importer les données de ce téléphone › » (admin, dispatcher ; voir M6) et « Données et géolocalisation › » (tous).
 - Sections « DÉPÔT » et « DURÉE D'ARRÊT PAR TYPE » : valeurs de l'entreprise ; pour le chauffeur, sans chevron ni stepper, avec la note 13 px grise « Réglé par votre responsable. »
-- Sous-titre de l'écran pendant cette version : « Nouveautés V1.2 : compte, équipe, planning ».
 
 ### Indicateur hors ligne
 Capsule en verre sous la pastille « Prime Logistics » (gauche 12 px, haut 104 px), 32 px de haut, rayon 16, marge interne 0 12 px, 13 px gras 600, point rond 8 px `#F5A623` à gauche : « Hors ligne » ou « Hors ligne · 3 actions en attente ». Cachée quand le réseau est là et que la file est vide. Au retour du réseau, notification Dynamic Island « Synchronisé », dessous « 3 actions envoyées ».

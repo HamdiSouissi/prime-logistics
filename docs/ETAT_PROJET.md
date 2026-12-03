@@ -1,4 +1,4 @@
-# État du projet — Prime Logistics (mis à jour : 2026-12-03, V1.2 M4e)
+# État du projet — Prime Logistics (mis à jour : 2026-12-03, V1.2 M4f)
 
 ## En bref
 
@@ -17,6 +17,15 @@ Suites : PHP toutes vertes (PwaTest 110, TimeWindow 46, Purge 8, ImportExport 19
 Écarts notés à Hamdi (décisions) : titre « Nouveau mot de passe » au lieu de « Choisissez votre mot de passe » (spec) ; « Importer les données de ce téléphone » masquée jusqu'à M6 ; journées passées sans affectation sans groupe vide (légende + « Aucune tournée »).
 
 Restent : M5 (file d'actions en attente / capsule hors ligne), M6 (rapprochement serveur des données locales), M7/M8 (sauvegardes, purge planifiée), validation iPhone réelle.
+
+### V1.2 M4f — Dépôt unique sur la carte (2026-12-03) — branche `v1.2`, aucun push
+
+Correctif de recette ciblé, un commit « V1.2 M4f — dépôt unique sur la carte, spec alignée » :
+- **Spec** : la mention du sous-titre « Nouveautés V1.2 : compte, équipe, planning » est retirée de `docs/SPEC-V1.2.md` (il n'existe plus depuis M4e).
+- **Carte « Tournée prête » / « Tournée en cours »** : `renderMap` ne dessine que le dépôt réel de la tournée chargée (`archiveTour.depot`, `liveTour.depot`, `tour.depot`) ; le dépôt du téléphone n'apparaît que sans tournée chargée (Accueil). Cadrage inchangé : dépôt de la tournée + tous les arrêts, marge basse = panneau visible (70 %) + bord du marqueur.
+- **Test** : nouveau scénario `depot-unique-tournee` dans `v12-home` (dépôt téléphone ≠ dépôt entreprise) : 1 seul marqueur dépôt, 12 arrêts, coordonnées du dépôt d'entreprise ; capture `tournee-prete-depot-unique-390x844.png` (tuiles réelles).
+
+Tests : V12-HOME 118 ✓ (tuiles réelles pour la capture).
 
 ### V1.2 M4e — Retouches de recette (2026-12-03) — branche `v1.2`, aucun push
 
