@@ -1,10 +1,16 @@
-# État du projet — Prime Logistics (mis à jour : 2026-12-03, V1.2 M4f)
+# État du projet — Prime Logistics (mis à jour : 2026-12-03, V1.2.0)
 
 ## En bref
 
 PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet. Une seule page, API JSON sans état dans `public/api/`. V1.2 ajoute la base MySQL (comptes, sessions, CSRF, limitation) et, en M4, les écrans connectés : accueil chauffeur, planning, affectation, équipe, réglages enrichis et RGPD.
 
 ## Avancement
+
+### V1.2.0 — Fin de version (2026-12-03) — branche `v1.2`, aucun push
+
+Les 9 lots de la V1.2 sont livrés : M1 base MySQL (migrations, dépôts, `create-admin.php`), M2 sessions cookie + CSRF + limitation, M3 API métier, M4 écrans connectés, M5 file hors ligne et `tours.sync` idempotent (capsules « Hors ligne » / « Synchronisé »), M6 reprise des données du téléphone (lieux, tournées types, historique ; jamais le domicile), M7 import Excel/CSV en base et export d'historique filtré (chauffeur, période), M8 IONOS (`check-server.php`, `purge.php`, guide), M9 finition (version 1.2.0, cache `prime-v39`, documentation). Lot R : contact des lieux en base.
+
+Derniers commits : `a6317ff` (M6, reprise des tournées types et de l'historique), `3d0a054` (M7, export de l'historique filtré), puis M9 (CHANGELOG 1.2.0 et documentation). Reste hors développement : tests PHP / Node / Playwright et captures (à lancer par Claude), déploiement IONOS (Hamdi avec Claude), validation iPhone réel.
 
 ### V1.2 M4 — Écrans (2026-12-02) — branche `v1.2`, aucun push
 

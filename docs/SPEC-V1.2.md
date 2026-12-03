@@ -113,7 +113,7 @@ git checkout -b v1.2
 - Règles : impossible de désactiver son propre compte ou le dernier administrateur actif ; supprimer une tournée type affectée dans le futur → refus avec « Cette tournée est prévue au planning. Retirez-la d'abord du planning. »
 - Décisions validées par Claude le 02/12/2026 : `places.list` et `tourtypes.list` réservés à admin et dispatcher (le chauffeur reçoit ses lieux par `tours.today`) ; `tours.today` = aujourd'hui et demain ; `tours.sync` refuse les événements visant la tournée d'un autre chauffeur.
 
-## M4 — Écrans
+## M4 — Écrans — FAIT (lots M4a → M4f)
 
 ### Connexion (plein écran, sans carte)
 Fond `#F2F2F7`, colonne centrée, marges latérales 24 px.
@@ -177,20 +177,20 @@ Capsule en verre sous la pastille « Prime Logistics » (gauche 12 px, haut 104 
 - Conflits : le terrain l'emporte pour ce qui s'est passé (heures, statuts) ; le planning l'emporte pour ce qui est prévu. Une affectation modifiée par le dispatcher pendant que la tournée est en cours ne change pas la tournée en cours (notification « Planning modifié pour demain » si cela concerne une date future).
 - Service worker : l'écran de l'application et ses fichiers restent disponibles hors ligne (déjà le cas) ; **jamais** de mise en cache des réponses de l'API qui contiennent des données personnelles dans le Cache API (IndexedDB seulement).
 
-## M6 — Reprise des données du téléphone — FAIT (lieux ; tournées types et historique non repris)
+## M6 — Reprise des données du téléphone — FAIT (lieux, tournées types et historique ; commit `a6317ff`)
 « Importer les données de ce téléphone » (admin, dispatcher) : envoie l'export JSON V1.1 (lieux, tournées types, historique ; **jamais** le domicile) à `migration.import_device`. Le serveur rapproche les lieux à moins de 50 m (même nom ou même adresse) au lieu de les dupliquer, garde les UUID, rattache l'historique à l'utilisateur connecté. Écran de résultat : grille de 3 chiffres « Lieux » · « Tournées types » · « Tournées » (créés), et texte « 4 lieux déjà présents, rapprochés ». Rejouer l'import ne crée pas de doublon.
 
-## M7 — Import / export côté serveur — PARTIEL (import Excel/CSV en base fait ; filtre d'export non fait)
+## M7 — Import / export côté serveur — FAIT (import Excel/CSV en base ; export filtré chauffeur et période, commit `3d0a054`)
 - L'import Excel/CSV V1.1 écrit désormais en base (tournées types et lieux de l'entreprise) ; même écran « Vérifier l'import ». Réservé à admin et dispatcher.
 - Export de l'historique : filtre « Chauffeur » (puces, « Tous » par défaut) et période (« Cette semaine », « Ce mois », « Mois dernier ») ; mêmes colonnes qu'en V1.1, plus « Chauffeur ».
 
-## M8 — Préparation de l'hébergement IONOS (sans mise en ligne)
+## M8 — Préparation de l'hébergement IONOS (sans mise en ligne) — FAIT (rien déployé)
 - `php scripts/check-server.php` (à lancer sur IONOS) : version PHP ≥ 8.2, extensions `pdo_mysql`, `curl`, `zip`, `mbstring`, `openssl`, connexion MySQL, HTTPS actif, appels sortants vers OSRM, IGN, Photon, TomTom, Groq, Gemini (code HTTP seulement, aucune clé affichée), droits d'écriture sur `storage/`. Sortie OK/ÉCHEC par ligne.
 - `php scripts/purge.php` : efface les positions de plus de 12 mois, les sessions expirées, les tentatives de connexion de plus de 30 jours ; prévu pour une tâche planifiée IONOS (quotidienne).
 - `docs/DEPLOIEMENT-IONOS.md` : étapes pas à pas (création de la base dans l'espace client, envoi des fichiers, document root sur `public/`, `config.php`, `migrate.php`, `create-admin.php`, tâche planifiée, vérification), et retour arrière.
 - **Ne déploie rien.** Je le ferai avec Claude après validation.
 
-## M9 — Finition — PARTIEL (version 1.2.0 ; CHANGELOG [1.2.0] non rédigé, M7 incomplet)
+## M9 — Finition — PARTIEL (version 1.2.0, CHANGELOG [1.2.0] et documentation faits ; tests, captures et `docs/TESTS.md` à faire par Claude)
 - Version **1.2.0**, cache `prime-v38` / `v38`, nouveaux fichiers dans le cache.
 - Tests PHP (base de test `prime_logistics_test` créée et vidée par les tests ; si MySQL est absent, la suite s'arrête avec « MySQL indisponible : suite ignorée » et le dit dans le compte rendu) :
   - `AuthTest` : connexion, mauvais mot de passe, limitation, expiration, déconnexion, changement obligatoire, CSRF manquant → 403.

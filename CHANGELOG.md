@@ -1,5 +1,43 @@
 # Changelog — Prime Logistics
 
+## [1.2.0] — 2026-12-03
+
+V1.2 : base MySQL, comptes et sessions, synchronisation hors ligne, reprise des données du téléphone, sur la branche `v1.2`. Aucun push, aucun tag. Version 1.2.0, cache `prime-v39` / `v39`. Le mode sans compte (V1.1) reste intact sans bloc `db`.
+
+### M1 — Base MySQL et accès aux données
+- Migrations versionnées (`database/migrations/`, table `schema_migrations`, `php scripts/migrate.php`) ; tables InnoDB `utf8mb4` (entreprises, utilisateurs, sessions, lieux, tournées types, affectations, tournées, arrêts, pauses, événements).
+- PDO en requêtes préparées (`EMULATE_PREPARES` false) ; un dépôt par agrégat dans `src/Repositories/`, chacun impose `entreprise_id`. `php scripts/create-admin.php` (CLI seulement).
+
+### M2 — Connexion, sessions, sécurité
+- Cookie de session `pl_session` (jeton 32 octets, seul son hash en base, 30 jours glissants), CSRF par session exigé en en-tête sur toute écriture, limitation 5 échecs / 15 min, contrôle des droits côté serveur sur chaque action.
+- Actions `auth.login|logout|me|password` ; en-têtes de sécurité et `.htaccess` refusant le web hors `public/`.
+
+### M3 — API métier
+- `places.*`, `tourtypes.*`, `planning.*`, `tours.today`, `tours.sync`, `history.list`, `users.*`, `settings.company.save` ; les actions V1.0/V1.1 restent et exigent la session quand elle existe.
+
+### M4 — Écrans
+- Connexion et changement de mot de passe, accueil chauffeur (« AUJOURD'HUI »), tournée prête, planning 7 jours avec feuille d'affectation, équipe (comptes et mot de passe temporaire), réglages selon le rôle, écran « Données et géolocalisation ».
+
+### M5 — Hors ligne et synchronisation
+- File d'envoi IndexedDB : chaque action terrain crée un événement (UUID) enregistré avant l'écran, envoyé par `tours.sync` (lots de 50, ordre conservé, serveur idempotent) qui reconstruit tournées, arrêts, pauses, statut d'affectation et durées apprises.
+- Cache de `tours.today` (aujourd'hui et demain), préparation hors ligne avec repli sur l'ordre de la tournée type, capsules « Hors ligne · N actions en attente » et « Synchronisé ».
+
+### M6 — Reprise des données du téléphone
+- « Importer les données de ce téléphone » (admin, dispatcher) : `migration.import_device` reprend lieux, tournées types et historique (jamais le domicile), rapproche les lieux à 50 m, garde les UUID, rattache les tournées à l'utilisateur connecté ; rejeu sans doublon. Feuille « Données importées » (Lieux · Tournées types · Tournées + rapprochés).
+
+### M7 — Import / export côté serveur
+- L'import Excel/CSV écrit en base (tournées types et lieux de l'entreprise), écran « Vérifier l'import » inchangé, réservé à admin et dispatcher.
+- Export de l'historique filtré : puces « Chauffeur » (« Tous » par défaut) et « Période » (« Cette semaine », « Ce mois », « Mois dernier »), colonnes V1.1.2 plus « Chauffeur » ; CSV et Excel. Sans compte, export V1.1.2 inchangé.
+
+### M8 — Préparation de l'hébergement IONOS
+- `php scripts/check-server.php` (contrôles ligne par ligne), `php scripts/purge.php` (positions > 12 mois, sessions expirées, tentatives > 30 jours), guide `docs/DEPLOIEMENT-IONOS.md`. Aucun déploiement fait.
+
+### M9 — Finition
+- Version 1.2.0 (Réglages › À propos), cache `prime-v39` / `v39` avec tous les nouveaux fichiers, documentation (CHANGELOG, `docs/ETAT_PROJET.md`, `docs/ARCHITECTURE.md`, `docs/SPEC-V1.2.md`).
+
+### R — Contact des lieux en base
+- Migration `002_lieux_contact.sql` : téléphone, e-mail et informations sur les lieux, repris partout (import, export, fiche du point).
+
 ## [1.1.2] — 2026-12-03
 
 Lot D : route réelle, position en direct, nom et fiche du point, sur la branche `v1.1`. Aucun push, aucune fusion, aucun tag. Version 1.1.2, cache `prime-v38` / `v38`. Design « Clarté iOS » inchangé.
