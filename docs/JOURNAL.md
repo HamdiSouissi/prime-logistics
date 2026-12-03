@@ -1,5 +1,34 @@
 # Journal de bord
 
+## V1.2 M4d — Correctifs de recette (2026-12-02)
+
+**Objectif :** recette M4c-correctifs + M4d par Hamdi (8 points), commit « V1.2 M4d — correctifs de recette » (`e967313`).
+
+**Réalisé :**
+- **Créneaux** (bug prioritaire) : `predictCandidate` (OptimizationService) réordonnait arrêts et durées mais pas les créneaux — PredictionService les relisait par position et l'attente du créneau finissait au départ sans être affichée. Les fenêtres sont maintenant passées à `predict()` dans l'ordre du plan, et `arrivalDetail` récupère `wait_min`/`late_min`/`window_ok` depuis la prévision (plus de recalcul local qui perdait l'attente). Écran : l'attente s'affiche sur l'arrêt à créneau (« Magasin · attente 1 h 13 », gris 13 px), les tronçons sont préfixés « trajet X min », le choix de l'ordre conserve la fin la plus tôt.
+- **TimeWindowTest** : `TimeWindowFakeHttp` (OSRM haversine/47 km/h déterministe, TomTom en échec) et cas 13 « créneau déplacé » avec dépôt Gerland et coordonnées réelles (Bellecour/Bouchut/Garibaldi, créneau 07:00–10:00) — 46 assertions, fin 07:24, attente 89 min sur le bon arrêt.
+- **Honnêteté OSRM** : le scénario réel de `v12-home` utilise OSRM public (`router.project-osrm.org`, joignable, avec repli stub local sur le port 5059) — capture refaite `tournee-prete-reel-optimize-390x844.png` (départ 05:00, premier arrêt ~05:09 = départ + trajet 10 min, attente 1 h 13 sur Garibaldi, fin ~07:32, tracé routier réel).
+- **Base de test** : `home-fixture.php` déplace le dépôt à Gerland (45.7350, 4.8420) ; la carte du planning réel est centrée sur le dépôt.
+- **RGPD** : `docs/RGPD.md` réécrit avec les moments exacts d'enregistrement de la position (d'après `SyncService` : départ, arrivée, fin sur place, échec, pause, reprise, réorganiser, point ajouté, fin de tournée) ; purge serveur réelle via `scripts/purge.php` (CLI : positions > 12 mois mises à NULL, position retirée du JSON des événements anciens, sessions expirées et tentatives > 30 jours supprimées) + `tests/PurgeTest.php` (8 assertions, base dédiée). Écran RGPD restructuré (« Ce qui est enregistré / Qui le voit / Combien de temps / Ce qui n'est jamais conservé »).
+- **Feuille « Nouveau compte »** : étiquettes visibles « Nom » / « E-mail » (style écran Connexion), mot de passe temporaire en police monospace système sans caractères ambigus (0 O o 1 l I déjà exclus), pied « Terminé » (noir, actif) après création qui ferme la feuille et recharge la liste.
+- **Réglages** : ligne « Importer les données de ce téléphone » masquée jusqu'à M6 (plus de ligne inactive avec chevron).
+- **Planning** : journée passée sans affectation → « Aucune tournée » (gris 13 px) sous la légende, sans groupe cliquable.
+- Ajustements de suites aux nouveaux comportements : `v12-planning` (index du groupe du jour recalculé — les jours passés vides n'ont plus de groupe), `v12-equipe` (sélecteurs `auth-field__input`, attentes RGPD mot à mot, contrôles « Terminé »).
+
+**Tests exécutés dans la session de développement :** PHP — PwaTest 110 ✓, TimeWindow 46 ✓, Purge 8 ✓, ImportExport 19 ✓, AddressRecognition 32 ✓, SearchScan 34 ✓, AiService 18 ✓, Autocomplete 15 ✓, TspSolver ✓, Traffic 29 ✓, Auth 25 ✓, Permissions 113 ✓, Sync 19 ✓, Migrate 16 ✓, ApiIntegration 22 ✓. Node — v12-home 112 ✓, v12-auth 70 ✓, v12-planning 53 ✓, v12-equipe 66 ✓, v11-journey ✓, v11-import ✓.
+
+## V1.2 M4 — Écrans (2026-12-02)
+
+**Objectif :** M4a→M4d de la spec (« M4 — Écrans ») : écrans de connexion, accueil chauffeur, planning/affectation, équipe, réglages et RGPD.
+
+**Réalisé (un commit par lot, aucun push) :**
+- **M4a** (`2eea361`) : écrans Connexion (CSRF, message « E-mail ou mot de passe incorrect. », limitation) et mot de passe (« Nouveau mot de passe », champs `#password-new`/`#password-confirm`, minimum 10 caractères, confirmation), expiration de session 401 → retour à la connexion ; `tests/v12-auth.test.mjs`, serveur sans base `tests/support/config-sans-db.php`.
+- **M4b** (`54edd5f`, correctifs `f50ae8f`) : accueil chauffeur « AUJOURD'HUI », `affectations.js`, `chargerTourtypesEntreprise()`, contrat optimize réel vérifié dans `v12-home` ; corrections A1–A4, B5–B6, C2–C4.
+- **M4c** (`aed8a12`, correctifs `ab04a11`) : écrans Planning et Affectation (`planning-actions.js`, `screens/planning.js`, `screens/affectation.js`) ; tournée prête réelle (heures calculées depuis les durées + géométrie, exécution avec vrai optimize), carte « dépôt seul » centrée sur le dépôt, capsule d'installation masquée dans les captures, jours passés en lecture seule (client + serveur PAST_DATE 400) ; bandeaux de conflit exacts, copie de semaine « 3 affectations copiées · 2 déjà affectées » ; `tests/v12-planning.test.mjs`. Tuiles de fond de carte remplacées par un PNG gris local dans toutes les suites Playwright (`tests/support/tiles.mjs`) — le CDN CARTO était instable et bloquait le chargement.
+- **M4d** (`f664b48`) : écran Équipe (liste avec initiales, badge « Désactivé », feuille compte : rôle segmenté, création avec mot de passe temporaire affiché une fois, réinitialisation, désactivation avec confirmation, copie du mot de passe) ; Réglages enrichis (Compte, Synchronisation « À jour · HH:MM », Équipe admin, Données, durées magasin/boutique enregistrées) ; écran « Données et géolocalisation » (`docs/RGPD.md`) ; `tests/v12-equipe.test.mjs` dont scénario réel : admin crée Nina P. → première connexion → changement de mot de passe → accueil → re-déconnexion → reconnexion → visible côté admin.
+
+**Décisions « À valider par Hamdi » (M4) :** titre « Nouveau mot de passe » (différent de « Choisissez votre mot de passe » dans la spec) ; captures avec fond de carte uni (tuiles grises locales, pas le CDN CARTO) ; les journées passées sans affectation n'affichent plus de groupe vide ; « Importer les données de ce téléphone » masquée jusqu'à M6.
+
 ## V1.2 M2b — Durcissement des sessions (2026-12-02)
 
 **Objectif :** corrections demandées par le testeur (Claude) avant M3.

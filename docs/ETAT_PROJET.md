@@ -1,10 +1,24 @@
-# État du projet — Prime Logistics (mis à jour : 2026-12-02, V1.1.1)
+# État du projet — Prime Logistics (mis à jour : 2026-12-02, V1.2 M4)
 
 ## En bref
 
-PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, sans base de données ni framework. Une seule page, API JSON sans état dans `public/api/`.
+PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet. Une seule page, API JSON sans état dans `public/api/`. V1.2 ajoute la base MySQL (comptes, sessions, CSRF, limitation) et, en M4, les écrans connectés : accueil chauffeur, planning, affectation, équipe, réglages enrichis et RGPD.
 
 ## Avancement
+
+### V1.2 M4 — Écrans (2026-12-02) — branche `v1.2`, aucun push
+
+Quatre lots développés puis corrigés en recette, un commit par lot : M4a `2eea361` (connexion + mot de passe, CSRF, expiration de session), M4b `54edd5f` + correctifs `f50ae8f` (accueil chauffeur « AUJOURD'HUI », affectations du jour, tournée prête avec contrat optimize réel), M4c `aed8a12` + correctifs `ab04a11` (planning 7 jours, feuille affectation avec bandeaux de conflit, jours passés en lecture seule côté client et serveur, carte centrée sur le dépôt), M4d `f664b48` + correctifs de recette `e967313` (équipe : création de comptes avec mot de passe temporaire affiché une fois, réinitialisation, désactivation ; réglages admin/chauffeur ; écran « Données et géolocalisation » ; purge serveur des positions > 12 mois via `scripts/purge.php`).
+
+Bug de créneaux corrigé en recette : l'attente avant une fenêtre horaire était placée au départ au lieu de l'arrêt concerné (fenêtres passées à `predict()` dans l'ordre du plan, attente affichée « attente 1 h 27 » sur l'arrêt). Scénario réel `v12-home` exécuté avec OSRM public (repli stub local :5059) : le TSP reste le solveur PHP réel, OSRM sert aux trajets.
+
+Suites : PHP toutes vertes (PwaTest 110, TimeWindow 46, Purge 8, ImportExport 19, AddressRecognition 32, SearchScan 34, AiService 18, Autocomplete 15, TspSolver, Traffic 29, Auth 25, Permissions 113, Sync 19, Migrate 16, ApiIntegration 22) ; Node v12-auth 70, v12-home 112, v12-planning 53, v12-equipe 66, v11-journey, v11-import — toutes vertes. Captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.2/` (capsule d'installation masquée).
+
+Écarts notés à Hamdi (décisions) : titre « Nouveau mot de passe » au lieu de « Choisissez votre mot de passe » (spec) ; captures avec fond de carte uni (tuiles grises locales, CDN CARTO instable) ; « Importer les données de ce téléphone » masquée jusqu'à M6 ; journées passées sans affectation sans groupe vide (légende + « Aucune tournée »).
+
+Restent : M5 (file d'actions en attente / capsule hors ligne), M6 (rapprochement serveur des données locales), M7/M8 (sauvegardes, purge planifiée), validation iPhone réelle.
+
+### V1.1.1 C — Correctifs de recette (2026-12-02) — branche `v1.1`, aucun push
 
 ### V1.1.1 C — Correctifs de recette (2026-12-02) — branche `v1.1`, aucun push
 
