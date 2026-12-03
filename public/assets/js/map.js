@@ -18,6 +18,10 @@ const segmentLines = [];
 const segmentKeys = [];
 const haloLines = [];
 const haloKeys = [];
+let approximateNoticeKey = null;
+let followUser = false;
+let programmaticMove = false;
+let programmaticTimer = 0;
 
 function token(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -112,6 +116,12 @@ export function initMap(dataset) {
   // Couche séparée : le marqueur GPS survit aux redessins liés aux adresses.
   userLayer = L.layerGroup().addTo(map);
 
+  // V1.1.2 D2 : déplacer ou zoomer la carte à la main quitte le mode « Suivi » ;
+  // les recentrages programmés du suivi lui-même ne le quittent pas.
+  map.on('dragstart', () => stopFollowUser());
+  map.on('zoomstart', () => {
+    if (!programmaticMove) stopFollowUser();
+  });
   window.addEventListener('resize', () => map?.invalidateSize());
   // L'arrivée ou le retrait de la capsule change l'inset haut : recadrer sans attendre un changement d'écran.
   const islandRoot = document.getElementById('island-root');
@@ -306,6 +316,11 @@ function locationIcon() {
   });
 }
 
+/** Dernière position affichée, sans demander la permission. */
+export function getPosition() {
+  return lastUserPosition ? { lat: lastUserPosition.lat, lng: lastUserPosition.lng } : null;
+}
+
 /** Place ou déplace la position courante ; aucun appel réseau ni écriture locale ici. */
 export function setUserLocation(position) {
   if (!map || !userLayer) return;
@@ -338,6 +353,44 @@ export function setUserLocation(position) {
   } else {
     userMarker.setLatLng(point);
   }
+  // V1.1.2 D2 : en mode « Suivi », la carte suit chaque nouvelle position du point bleu.
+  if (followUser) followCenter();
+}
+
+/** Recentrage du suivi : le drapeau couvre toute l'animation (zoomstart peut arriver après). */
+function followCenter() {
+  programmaticMove = true;
+  window.clearTimeout(programmaticTimer);
+  centerOnUser();
+  map.once('moveend', () => {
+    programmaticMove = false;
+  });
+  programmaticTimer = window.setTimeout(() => {
+    programmaticMove = false;
+  }, 900);
+}
+
+function emitFollowState() {
+  document.dispatchEvent(new CustomEvent('prime:follow-change', { detail: { following: followUser } }));
+}
+
+/** V1.1.2 D2 : mode « Suivi » jusqu'au prochain déplacement manuel de la carte. */
+export function startFollowUser() {
+  if (!map || !userMarker) return false;
+  followUser = true;
+  followCenter();
+  emitFollowState();
+  return true;
+}
+
+export function stopFollowUser() {
+  if (!followUser) return;
+  followUser = false;
+  emitFollowState();
+}
+
+export function isFollowingUser() {
+  return followUser;
 }
 
 /** Recentrage sur la position courante, décalée au centre de la carte réellement visible. */
@@ -365,6 +418,7 @@ export function renderMap(state) {
   markersLayer.clearLayers();
   stopMarkers.clear();
   lastBounds = null;
+  let addPointPoint = null;
 
   const historyTour = state.screen === 'history' ? state.historyDetail : null;
   const archiveTour = historyTour ?? state.summaryTour;
@@ -390,6 +444,7 @@ export function renderMap(state) {
       ? [Number(selected.lat), Number(selected.lng)]
       : (map.getCenter ? [map.getCenter().lat, map.getCenter().lng] : null);
     if (pinPos) {
+      addPointPoint = pinPos;
       L.marker(pinPos, { icon: addPointIcon(selected?.label ?? ''), keyboard: false }).addTo(markersLayer);
       lastBounds = L.latLngBounds([pinPos]);
     }
@@ -480,6 +535,16 @@ export function renderMap(state) {
       keyboard: false,
     }).addTo(markersLayer);
     stopMarkers.set(stop.id, marker);
+    // V1.1.2 D3 : toucher un marqueur ouvre la fiche du point (Tournée prête, en cours).
+    if (state.screen === 'tour' || state.screen === 'live') {
+      // map.js n'importe pas l'état (dépendance circulaire évitée) : lecture au toucher.
+      const etaAt = liveStop?.etaAt ?? state.tour?.eta?.[stop.id] ?? '';
+      marker.on('click', () => {
+        void import('./point-sheet.js').then((module) => module.openPointSheet(liveStop ?? stop, {
+          etaAt, settings: state.settings,
+        }));
+      });
+    }
     if (lastBounds) lastBounds.extend([stop.lat, stop.lng]);
     else lastBounds = L.latLngBounds([[stop.lat, stop.lng]]);
   });
@@ -494,7 +559,11 @@ export function renderMap(state) {
       const coords = homeRoute?.coordinates?.length
         ? homeRoute.coordinates.map(([lng, lat]) => [lat, lng])
         : (depot ? [[depot.lat, depotLng], homePoint] : null);
-      if (coords) {
+      // V1.1.2 D1 : sans tracé réel (réseau indisponible), pointillés gris sans halo.
+      const approximate = !homeRoute?.coordinates?.length || homeRoute.approximate === true;
+      if (coords && approximate) {
+        L.polyline(coords, { color: '#B9B9BE', weight: 4, opacity: 0.9, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(markersLayer);
+      } else if (coords) {
         L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, interactive: false }).addTo(markersLayer);
         L.polyline(coords, { color: '#0A0A0A', weight: 4, opacity: 1, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(markersLayer);
       }
@@ -536,6 +605,17 @@ export function renderMap(state) {
     } else {
       drawSegments(activePlan, orderedStops, tourForSegments, depot);
     }
+    // V1.1.2 D1 : un tronçon sans tracé réel est dessiné en pointillés gris ; la capsule
+    // le signale une fois par plan (jamais pendant l'édition de Réorganiser).
+    const approximate = !preview && !editing && !liveDraft
+      && (Array.isArray(activePlan?.legs) ? activePlan.legs : []).some((leg) => leg?.approximate);
+    const noticeKey = approximate ? JSON.stringify(activePlan.order ?? []) : null;
+    if (noticeKey && noticeKey !== approximateNoticeKey) {
+      void import('./ui/island.js').then(({ show }) => show({
+        icon: 'warning', title: 'Tracé approximatif, réseau indisponible', duration: 5000,
+      }));
+    }
+    approximateNoticeKey = noticeKey;
     if (activePlan.geometry?.coordinates?.length) {
       const points = activePlan.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const routeBounds = L.latLngBounds(points);
@@ -549,9 +629,19 @@ export function renderMap(state) {
   const insets = mapInsets();
   const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
   const screenChanged = lastScreen !== state.screen;
-  if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
+  if (state.screen === 'addpoint' && addPointPoint) {
+    // V1.1.2 D3 : formulaire plus haut ; l'épingle reste au centre de la bande de carte libre.
     lastFitKey = fitKey;
-    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: true });
+    panToVisible(L.latLng(addPointPoint), 15, !screenChanged);
+    // La feuille finit de monter après le premier cadrage : recadrage une fois en place.
+    if (screenChanged) {
+      window.setTimeout(() => {
+        if (document.body.dataset.screen === 'addpoint') refreshMapInsets();
+      }, 280);
+    }
+  } else if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
+    lastFitKey = fitKey;
+    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged });
   } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
     lastFitKey = fitKey;

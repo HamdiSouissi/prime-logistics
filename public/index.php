@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v37';
+$assetVersion = 'v38';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -127,6 +127,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 
     <div id="loading-root"></div>
     <div id="island-root" aria-live="polite"></div>
+    <section id="point-sheet-root" aria-label="Fiche du point" hidden></section>
     <div id="dialog-root"></div>
     <?php if ($environment === 'dev'): ?>
         <div id="demo-root"></div>

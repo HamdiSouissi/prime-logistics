@@ -9,7 +9,7 @@ import {
 } from '../history-actions.js';
 import { SCREENS, setState } from '../state.js';
 import { createStats } from '../ui/stats.js';
-import { sectionTitle, sheetHeader, splitLabel } from '../ui/clarte.js';
+import { sectionTitle, sheetHeader, stopLabelContent } from '../ui/clarte.js';
 
 const WEEKDAYS = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 
@@ -155,16 +155,12 @@ function detail(state) {
     ]),
     sectionTitle('Chronologie'),
     el('div', { className: 'pl-group' }, tour.stops.map((stop, index) => {
-      const [street, city] = splitLabel(stop.label);
       const tone = stop.status === 'done' ? 'success' : stop.status === 'failed' ? 'danger' : '';
       const time = stop.doneAt ?? stop.failedAt;
       return el('div', { className: 'pl-order' }, [
         el('span', { className: `pl-dot pl-dot--sm ${stop.status === 'done' ? 'pl-dot--done' : stop.status === 'failed' ? 'pl-dot--failed' : 'pl-dot--skipped'}`, text: String(stop.order) }),
         el('div', { className: `pl-order__body${index === tour.stops.length - 1 ? ' pl-order__body--last' : ''}` }, [
-          el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, [
-            document.createTextNode(`${street} `),
-            city ? el('span', { className: 'pl-order__city', text: city }) : null,
-          ]),
+          el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, stopLabelContent(stop.label, stop.nom)),
           el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: `${stateText[stop.status] ?? 'En cours'}${time ? ` ${clock(time)}` : ''}` }),
         ]),
       ]);

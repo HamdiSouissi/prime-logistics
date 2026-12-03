@@ -8,7 +8,7 @@ import {
   getRecord, putRecord, deleteRecord, getAllRecords,
 } from './storage.js';
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 const SCHEMA_KEY_PREFIX = 'prime-logistics-v0';
 
 /** Types de lieu : mise en rayon (~20 min) ou simple dépose (~5 min). */
@@ -48,6 +48,70 @@ function validWindow(input) {
   return { start, end };
 }
 
+/** Nom obligatoire, 60 caractères au plus (D3). */
+export function normalizePlaceName(value) {
+  return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+}
+
+/** Téléphone, e-mail et informations facultatifs, bornés ; aucun contrôle bloquant (D3). */
+export function normalizeContact(place) {
+  return {
+    telephone: String(place?.telephone ?? '').trim().slice(0, 40),
+    email: String(place?.email ?? '').trim().slice(0, 120),
+    informations: String(place?.informations ?? '').trim().slice(0, 500),
+  };
+}
+
+/** Champs D3 recopiés d'un lieu vers un arrêt : nom et contact suivent le point partout. */
+export function placeContact(place) {
+  return { nom: normalizePlaceName(place?.nom), ...normalizeContact(place) };
+}
+
+/** Téléphone français ou italien plausible ; un numéro douteux est signalé, jamais refusé. */
+export function isUnusualPhone(value) {
+  const compact = String(value ?? '').replace(/[\s.\-()]/g, '');
+  if (!compact) return false;
+  return !(/^(?:\+33|0033|0)[1-9]\d{8}$/.test(compact)
+    || /^(?:\+39|0039)?(?:0\d{5,10}|3\d{8,9})$/.test(compact));
+}
+
+/** E-mail de forme correcte (contrôle indicatif). */
+export function isValidEmail(value) {
+  const text = String(value ?? '').trim();
+  return text === '' || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text);
+}
+
+/** Libellé lisible d'une enseigne à partir de son identifiant. */
+export function enseigneLabel(id) {
+  return ENSEIGNES.find((item) => item.id === id)?.label ?? '';
+}
+
+/** « 12 rue de la République » : première partie d'adresse, sans code postal. */
+export function addressStreet(label) {
+  const text = String(label ?? '').trim();
+  const comma = text.indexOf(',');
+  return (comma > 0 ? text.slice(0, comma) : text).trim();
+}
+
+const STREET_TYPES = /^(?:rue|avenue|av\.?|boulevard|bd\.?|place|pl\.?|cours|quai|chemin|allée|allee|impasse|route|rte|passage|square|montée|montee|via|viale|corso|piazza|piazzale|largo|vicolo|strada)\s+(?:(?:de la|de l'|de l’|des|du|de|d'|d’|della|delle|dei|del)\s*)?/i;
+
+/** « 24 rue Garibaldi » → « Garibaldi » : nom de la voie, sans numéro ni type de voie. */
+export function streetName(label) {
+  const street = addressStreet(label).replace(/^\d+\s*(?:bis|ter|[a-z])?\b[\s,]*/i, '');
+  return street.replace(STREET_TYPES, '').trim() || street;
+}
+
+/** Nom proposé : « Franprix Garibaldi » pour un magasin d'enseigne, sinon la 1re partie de
+ * l'adresse ; jamais un nom de personne (D3). */
+export function proposePlaceName(place) {
+  const existing = normalizePlaceName(place?.nom);
+  if (existing) return existing;
+  const label = place?.label || place?.secondary;
+  const shop = place?.type !== PLACE_TYPES.boutique && place?.enseigne !== 'autre'
+    ? enseigneLabel(place?.enseigne) : '';
+  return normalizePlaceName(shop ? `${shop} ${streetName(label)}` : addressStreet(label));
+}
+
 /**
  * Complète un lieu du carnet : sans type → magasin, enseigne vide, créneau vide.
  * Rien n'est perdu : les champs existants (serviceSamples, pinned…) sont conservés.
@@ -63,6 +127,9 @@ export function migratePlace(place) {
     type,
     enseigne,
     window: validWindow(place.window),
+    // V1.1.2 D3 : lieu sans nom → enseigne + rue, sinon la 1re partie de l'adresse.
+    nom: proposePlaceName({ ...place, type, enseigne }),
+    ...normalizeContact(place),
     entrepriseId: null,
   };
 }
@@ -184,7 +251,7 @@ function writeSchemaVersion(environment, version) {
 }
 
 /**
- * Migration automatique au premier lancement V1.1 (schemaVersion 2) :
+ * Migration automatique au premier lancement V1.1.2 (schemaVersion 3) :
  * lieux sans type → magasin, dépôt actuel → Réglages ; rien n'est perdu.
  * Idempotente : rejouable sans effet après la première passe.
  * @returns {Promise<{migrated: boolean, placesUpdated: number, depotMigrated: boolean}>}
@@ -217,13 +284,15 @@ export async function migrateIfNeeded(environment) {
     return { migrated: false, placesUpdated: 0, depotMigrated };
   }
 
-  // 2. Lieux : type, enseigne, créneau, entrepriseId manquants complétés.
+  // 2. Lieux : type, enseigne, créneau, nom (D3), contacts et entrepriseId complétés.
   let placesUpdated = 0;
   try {
     const places = await getPlaces();
     for (const place of places) {
       const migrated = migratePlace(place);
       if (migrated.type !== place.type || migrated.enseigne !== place.enseigne
+        || migrated.nom !== place.nom || migrated.telephone !== place.telephone
+        || migrated.email !== place.email || migrated.informations !== place.informations
         || JSON.stringify(migrated.window) !== JSON.stringify(place.window ?? null)
         || migrated.entrepriseId !== place.entrepriseId) {
         await putPlace(migrated);

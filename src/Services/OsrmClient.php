@@ -32,8 +32,10 @@ final class OsrmClient implements RoutingProvider
 
     public function route(array $points): array
     {
+        // V1.1.2 D1 : `steps=true` donne le tracé de chaque tronçon, dans l'ordre et le sens
+        // du calcul ; le tracé global reste disponible pour les vues d'ensemble.
         $url = $this->baseUrl() . '/route/v1/' . $this->profile() . '/' . $this->coordinates($points)
-            . '?overview=full&geometries=geojson&steps=false';
+            . '?overview=full&geometries=geojson&steps=true';
 
         $payload = $this->fetch($url);
         $routes = $payload['routes'] ?? null;
@@ -44,32 +46,64 @@ final class OsrmClient implements RoutingProvider
         $route = $routes[0];
         $distance = filter_var($route['distance'] ?? null, FILTER_VALIDATE_FLOAT);
         $duration = filter_var($route['duration'] ?? null, FILTER_VALIDATE_FLOAT);
-        $geometry = $route['geometry']['coordinates'] ?? null;
-        if ($distance === false || $duration === false || !is_array($geometry)) {
+        $geometry = $this->coordinatesOf($route['geometry']['coordinates'] ?? null);
+        if ($distance === false || $duration === false || $geometry === []) {
             throw new RuntimeException('Le service de routage est momentanément indisponible.');
         }
 
-        $coordinates = [];
-        foreach ($geometry as $pair) {
+        // Tracé d'un tronçon = concaténation de ses étapes, sans point répété à la jonction.
+        $legs = [];
+        foreach (is_array($route['legs'] ?? null) ? $route['legs'] : [] as $leg) {
+            if (!is_array($leg)) {
+                continue;
+            }
+            $coordinates = [];
+            foreach (is_array($leg['steps'] ?? null) ? $leg['steps'] : [] as $step) {
+                foreach ($this->coordinatesOf($step['geometry']['coordinates'] ?? null) as $pair) {
+                    if ($coordinates === [] || $coordinates[count($coordinates) - 1] !== $pair) {
+                        $coordinates[] = $pair;
+                    }
+                }
+            }
+            $legs[] = [
+                'distance' => is_numeric($leg['distance'] ?? null) ? (float) $leg['distance'] : 0.0,
+                'duration' => is_numeric($leg['duration'] ?? null) ? (float) $leg['duration'] : 0.0,
+                'geometry' => $coordinates,
+            ];
+        }
+
+        return [
+            'distance' => (float) $distance,
+            'duration' => (float) $duration,
+            'geometry' => $geometry,
+            'legs' => $legs,
+            'geometry_source' => $legs === [] ? 'overview' : 'osrm-steps',
+        ];
+    }
+
+    /**
+     * Normalise une liste GeoJSON [lng, lat] en nombres finis.
+     *
+     * @return list<array{0: float, 1: float}>
+     */
+    private function coordinatesOf(mixed $coordinates): array
+    {
+        if (!is_array($coordinates)) {
+            return [];
+        }
+        $points = [];
+        foreach ($coordinates as $pair) {
             if (!is_array($pair) || !isset($pair[0], $pair[1])) {
                 continue;
             }
             $longitude = filter_var($pair[0], FILTER_VALIDATE_FLOAT);
             $latitude = filter_var($pair[1], FILTER_VALIDATE_FLOAT);
             if ($longitude !== false && $latitude !== false) {
-                $coordinates[] = [(float) $longitude, (float) $latitude];
+                $points[] = [(float) $longitude, (float) $latitude];
             }
         }
 
-        if ($coordinates === []) {
-            throw new RuntimeException('Le service de routage est momentanément indisponible.');
-        }
-
-        return [
-            'distance' => (float) $distance,
-            'duration' => (float) $duration,
-            'geometry' => $coordinates,
-        ];
+        return $points;
     }
 
     /** Appel sortant espacé globalement, comme imposé par le serveur OSRM de démonstration. */

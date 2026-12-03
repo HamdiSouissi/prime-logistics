@@ -1,5 +1,37 @@
 # Changelog — Prime Logistics
 
+## [1.1.2] — 2026-12-03
+
+Lot D : route réelle, position en direct, nom et fiche du point, sur la branche `v1.1`. Aucun push, aucune fusion, aucun tag. Version 1.1.2, cache `prime-v38` / `v38`. Design « Clarté iOS » inchangé.
+
+### Tracé routier réel partout (D1)
+- `optimize` renvoie pour **chaque tronçon** son tracé réel : OSRM `steps=true` (tracé du tronçon = concaténation de ses étapes), sinon les `legs[].points` de TomTom remontés par la prévision ; ordre et sens identiques au plan.
+- Le tracé de chaque tronçon reste dans le plan enregistré : historique, récapitulatif et tournée en cours rechargée réaffichent la vraie route sans nouvel appel. Après Réorganiser ou un point ajouté en tournée, un seul appel recalcule les tronçons restants ; pendant l'édition de Réorganiser, les pointillés droits restent (maquette validée).
+- Dernier recours (OSRM et TomTom injoignables) : tronçons marqués `approximate`, dessinés en **pointillés gris** (jamais de trait droit plein), capsule « Tracé approximatif, réseau indisponible » une fois par plan. Même règle pour le trajet domicile (`route` : OSRM, puis TomTom, puis droite signalée).
+
+### Ma position en temps réel (D2)
+- `watchPosition` (haute précision, `maximumAge` 5 s, délai 20 s) démarré à « Démarrer la tournée » et à la réouverture d'une tournée en cours, arrêté à « Terminer la tournée », suspendu en arrière-plan et repris au retour. Ailleurs (Accueil, Tournée prête) : une seule position au toucher du bouton localisation, plus aucune demande au lancement.
+- Bouton localisation : en tournée, le premier toucher recentre et passe en mode « Suivi » (flèche pleine bleue, la carte suit le point bleu) ; déplacer ou zoomer la carte à la main quitte le suivi (flèche vide noire).
+- Position jamais envoyée au serveur ni enregistrée pour le point bleu.
+- Refus ou indisponibilité : une seule capsule « Position indisponible · Activez la localisation pour Safari dans Réglages ». Pendant le suivi, une perte de signal passagère n'affiche la capsule qu'après 10 s sans position.
+
+### Nom obligatoire, contact et fiche du point (D3)
+- Popup « Ajouter un point » : Adresse · **Nom du point** (obligatoire, 60 caractères, proposé « Franprix Garibaldi » = enseigne + rue pour un magasin) · Type / Enseigne / Créneau · **Contact (facultatif)** : Téléphone (format FR/IT vérifié sans bloquer, « Numéro inhabituel » en gris), E-mail, Informations (3 lignes, 500 caractères). Bouton grisé tant que le nom est vide ; le toucher affiche « Donnez un nom au point ».
+- Nom et contact enregistrés sur le lieu et repris dans les tournées types ; modifiables depuis le détail d'une tournée type (« Modifier le nom et le contact »).
+- Migration locale `schemaVersion` 3 : lieu sans nom → enseigne + rue, sinon 1re partie de l'adresse ; aucune donnée perdue.
+- Listes (Tournée prête, en cours, tournée type, historique) : ligne 1 = nom (16 px), ligne 2 = adresse (13 px gris). Le nom apparaît aussi dans la capsule « Arrêt terminé ».
+- Import / export Excel-CSV : colonnes « Téléphone », « E-mail », « Informations » ; nom absent → ligne « douteuse » avec le nom proposé à valider.
+- Scan d'adresse : Gemini peut proposer le nom du commerce ou de l'entreprise destinataire (jamais une personne ni un téléphone), affiché dans « Nom du point », modifiable.
+- **Fiche du point** : toucher un marqueur ou une ligne d'arrêt (Tournée prête, en cours) ouvre une feuille par-dessus le panneau — nom 22 px / 700, type · enseigne, groupe « Livraison » (adresse, créneau, arrivée prévue, durée sur place, statut et heures), groupe « Contact » (Appeler `tel:`, Écrire `mailto:`, informations), lignes vides masquées, bouton « Y aller ». Fermeture par la croix, Échap ou glisser vers le bas ; les poignées de Réorganiser ne l'ouvrent pas.
+
+### Tests
+- Nouveaux : `tests/RouteGeometryTest.php` (13 contrôles D1), `tests/v112-lot-d.test.mjs` (91 contrôles D1–D3, 390 × 844 et 360 × 780), contrôles D3 ajoutés à `ImportExportTest` (22).
+- `PwaTest` : contrôles de géolocalisation mis à jour pour D2 (suivi continu en tournée seulement).
+- `tests/support/fake-osrm.php` renvoie des étapes par tronçon (tracé en escalier de 12 points).
+
+### Version
+- Version **1.1.2** (Réglages › À propos) ; `public/index.php` et `public/sw.js` alignés en `prime-v38` / `v38` ; `point-sheet.js` ajouté au précache.
+
 ## [1.1.1] — 2026-12-02
 
 Lot C : correctifs de recette de la V1.1, sur la branche `v1.1`. Aucun push, aucune fusion, aucun tag.

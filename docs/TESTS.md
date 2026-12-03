@@ -1,10 +1,21 @@
-# Tests — Prime Logistics (état après V1.1.1, 02/12/2026)
+# Tests — Prime Logistics (état après V1.1.2, 03/12/2026)
 
 ## Comment lancer
 
 - Serveur de test : `php -S 127.0.0.1:8011 -t public` (Laragon ; document root `public/`).
 - Suites Node (Playwright WebKit, tactile) : `PRIME_APP_URL=http://127.0.0.1:8011/ node tests/<suite>.test.mjs`.
 - Suites PHP : `php tests/<Suite>Test.php` (style PHPUnit maison du dépôt).
+- Sans réseau : `php -S 127.0.0.1:5005 tests/support/fake-osrm.php` et `osrm.base_url` = `http://127.0.0.1:5005` dans `config/config.php` (le faux OSRM renvoie des étapes par tronçon).
+
+## Suites V1.1.2 (lot D, 03/12/2026)
+
+| Suite | Contenu | Résultat |
+|---|---|---|
+| `tests/RouteGeometryTest.php` | D1 : étapes OSRM concaténées par tronçon, `legs[].points` TomTom, relais TomTom quand OSRM n'a pas d'étapes, dernier recours `approximate` | 13 contrôles, 0 échec |
+| `tests/v112-lot-d.test.mjs` | D1 tournée réelle Lyon (Gerland + 3 points) : > 10 points par tronçon, aucune jambe à 2 points, route réaffichée sans appel au rechargement, pointillés gris + capsule si le routage tombe ; D2 point bleu déplacé (géolocalisation simulée), mode Suivi et sortie au glisser, suspension en arrière-plan, refus = capsule unique ; D3 popup (ordre des champs, nom obligatoire, « Franprix Garibaldi », numéro inhabituel, enregistrement lieu + arrêt), fiche du point (titre 22 px / 700, Livraison/Contact, tel:/mailto:, Y aller, fermeture croix/glisser), listes nom puis adresse ; 390 × 844 et 360 × 780 | 91 contrôles, 0 échec |
+| `tests/ImportExportTest.php` | + colonnes Téléphone, E-mail, Informations ; nom absent laissé vide | 22 contrôles, 0 échec |
+
+Reprise du 03/12/2026 exécutée sous **Chromium mobile** avec `tests/support/fake-osrm.php` comme serveur OSRM (le poste de reprise n'avait ni WebKit ni accès réseau sortant). À relancer sous WebKit sur le poste. `reorder-island` y garde 2 contrôles de glisser à la souris (« Ordre changé », « Halo sur marqueurs déplacés ») qui échouent aussi sous Chromium sur la base `2053b0e` : propres au moteur, pas des régressions.
 
 ## Suites V1.1 (nouvelles)
 

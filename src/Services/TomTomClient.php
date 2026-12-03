@@ -24,7 +24,7 @@ final class TomTomClient
 
     /**
      * @param list<array{lat: float, lng: float}> $points Au moins deux points.
-     * @return array{durationS: float, distanceM: float, delayS: float, legs: list<array<string, float>>}
+     * @return array{durationS: float, distanceM: float, delayS: float, legs: list<array<string, mixed>>, geometry: list<array{0: float, 1: float}>, geometry_source: string}
      */
     public function route(array $points, string $departAt): array
     {
@@ -52,7 +52,7 @@ final class TomTomClient
             'departAt' => ($departTs === false || $departTs <= time() + 60) ? 'now' : $departAt,
             'travelMode' => 'car',
             'routeType' => 'fastest',
-            'routeRepresentation' => 'none',
+            'routeRepresentation' => 'polyline',
         ];
         $url = rtrim((string) ($this->config['base_url'] ?? self::DEFAULT_BASE_URL), '/')
             . '/' . implode(':', $coordinates) . '/json?' . http_build_query($parameters);
@@ -86,6 +86,8 @@ final class TomTomClient
         }
 
         $legs = [];
+        $legs = [];
+        $routeGeometry = [];
         foreach ($route['legs'] ?? [] as $leg) {
             if (!is_array($leg) || !is_array($leg['summary'] ?? null)) {
                 continue;
@@ -95,7 +97,30 @@ final class TomTomClient
             if ($legDuration === false || $legDistance === false) {
                 continue;
             }
-            $legs[] = ['durationS' => (float) $legDuration, 'distanceM' => (float) $legDistance];
+            // V1.1.2 D1 : `legs[].points` donne le tracé réel de chaque tronçon, dans l'ordre du calcul.
+            $legGeometry = [];
+            foreach (is_array($leg['points'] ?? null) ? $leg['points'] : [] as $point) {
+                if (!is_array($point)) {
+                    continue;
+                }
+                $latitude = filter_var($point['latitude'] ?? null, FILTER_VALIDATE_FLOAT);
+                $longitude = filter_var($point['longitude'] ?? null, FILTER_VALIDATE_FLOAT);
+                if ($latitude === false || $longitude === false) {
+                    continue;
+                }
+                $pair = [(float) $longitude, (float) $latitude];
+                if ($legGeometry === [] || $legGeometry[count($legGeometry) - 1] !== $pair) {
+                    $legGeometry[] = $pair;
+                }
+                if ($routeGeometry === [] || $routeGeometry[count($routeGeometry) - 1] !== $pair) {
+                    $routeGeometry[] = $pair;
+                }
+            }
+            $legs[] = [
+                'durationS' => (float) $legDuration,
+                'distanceM' => (float) $legDistance,
+                'geometry' => $legGeometry,
+            ];
         }
         $delay = filter_var($summary['trafficDelayInSeconds'] ?? 0, FILTER_VALIDATE_FLOAT);
 
@@ -104,6 +129,8 @@ final class TomTomClient
             'distanceM' => (float) $distance,
             'delayS' => $delay === false ? 0.0 : (float) $delay,
             'legs' => $legs,
+            'geometry' => $routeGeometry,
+            'geometry_source' => $legs === [] ? 'endpoints' : 'tomtom-points',
         ];
     }
 }

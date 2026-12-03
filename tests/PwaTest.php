@@ -839,11 +839,11 @@ $check(
         && str_contains($nominatimPhp, 'geocode-reverse-v1')
 );
 $check(
-    'permission demandée seulement en HTTPS avec les options imposées',
-    str_contains($geoJs, "location.protocol === 'https:'")
+    'permission demandée seulement en contexte sécurisé avec les options imposées (V1.1.2 D2)',
+    str_contains($geoJs, 'globalThis.isSecureContext')
         && str_contains($geoJs, 'enableHighAccuracy: true')
-        && str_contains($geoJs, 'timeout: 10000')
-        && str_contains($geoJs, 'maximumAge: 60000')
+        && str_contains($geoJs, 'maximumAge: 5000')
+        && str_contains($geoJs, 'timeout: 20000')
 );
 $check(
     'aucune position automatiquement enregistrée ni envoyée',
@@ -852,12 +852,17 @@ $check(
         && str_contains($storageJs, "STORAGE_PREFIX}:geo:")
         && !preg_match('/geoStorageKey\([^)]*\).{0,200}(lat|lng)/s', $storageJs)
 );
+$liveActionsJs = (string) file_get_contents($root . '/public/assets/js/live-actions.js');
+$appJsGeo = (string) file_get_contents($root . '/public/assets/js/app.js');
 $check(
-    'permission demandée au premier Démarrer, sans suivi continu',
+    'suivi continu seulement pendant la tournée, suspendu en arrière-plan (V1.1.2 D2)',
     str_contains($geoJs, 'Prépare la géolocalisation sans rien demander')
         && str_contains($geoJs, 'export function requestCurrentPosition')
-        && !str_contains($geoJs, 'watchPosition')
-        && !str_contains($geoJs, 'addEventListener(\'visibilitychange\'')
+        && str_contains($geoJs, 'watchPosition(')
+        && str_contains($geoJs, "addEventListener('visibilitychange'")
+        && str_contains($liveActionsJs, 'startPositionWatch()')
+        && str_contains($liveActionsJs, 'stopPositionWatch()')
+        && !str_contains($appJsGeo, 'requestCurrentPosition().catch')
         && !str_contains($geoJs, 'requestInitial')
 );
 $check(

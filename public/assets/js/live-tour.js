@@ -42,11 +42,29 @@ export function toPos(position) {
   };
 }
 
+/** Champs D3 d'un arrêt, bornés : nom, contact, type, enseigne et créneau. */
+function stopDetails(stop) {
+  const window = stop.window && typeof stop.window === 'object'
+    ? { start: stop.window.start ?? null, end: stop.window.end ?? null }
+    : null;
+  return {
+    nom: String(stop.nom ?? '').trim().slice(0, 60),
+    telephone: String(stop.telephone ?? '').trim().slice(0, 40),
+    email: String(stop.email ?? '').trim().slice(0, 120),
+    informations: String(stop.informations ?? '').trim().slice(0, 500),
+    type: stop.type === 'boutique' ? 'boutique' : (stop.type === 'magasin' ? 'magasin' : null),
+    enseigne: typeof stop.enseigne === 'string' ? stop.enseigne.slice(0, 40) : null,
+    window,
+  };
+}
+
 function toStop(stop, order) {
   return {
     id: String(stop.id ?? `stop-${order}`),
     order,
     label: String(stop.label ?? `Arrêt ${order + 1}`).slice(0, 200),
+    // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
+    ...stopDetails(stop),
     lat: Number(stop.lat),
     lon: Number(stop.lon ?? stop.lng),
     status: 'pending',
@@ -292,6 +310,8 @@ export function restoreTour(raw) {
       id: String(stop.id ?? `stop-${index + 1}`),
       order: Number.isInteger(stop.order) ? stop.order : index + 1,
       label: String(stop.label ?? `Arrêt ${index + 1}`).slice(0, 200),
+        // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
+        ...stopDetails(stop),
       lat: Number(stop.lat),
       lon: Number(stop.lon ?? stop.lng),
       status: stop.status,

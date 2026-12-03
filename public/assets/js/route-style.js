@@ -6,11 +6,13 @@ const COLORS = Object.freeze({
   done: '#B9B9BE',
   current: '#0A0A0A',
   pending: '#0A0A0A',
+  approximate: '#B9B9BE',
 });
 const HALOS = Object.freeze({
   done: null,
   current: '#FFFFFF',
   pending: '#FFFFFF',
+  approximate: null,
 });
 const WEIGHTS = Object.freeze({
   planned: 5,
@@ -79,9 +81,10 @@ export function segmentStyles(plan, stops, tour = null, depot = null) {
 
   return legs.map((leg, index) => {
     let points = pointsOf(leg?.geometry);
+    // V1.1.2 D1 : un tronçon sans tracé réel (anciennes sauvegardes, réseau indisponible)
+    // est relié par ses extrémités, mais jamais en trait plein : pointillés gris.
+    const approximate = Boolean(leg?.approximate) || points.length < 2;
     if (points.length < 2) {
-      // Les anciennes sauvegardes et la démo n'ont pas de géométrie par tronçon :
-      // les extrémités suffisent pour tracer une droite sans appel réseau.
       const from = endpointOf(leg, 'from', pointsById, depotPoint);
       const to = endpointOf(leg, 'to', pointsById, depotPoint);
       if (from && to) points = [from, to];
@@ -96,10 +99,17 @@ export function segmentStyles(plan, stops, tour = null, depot = null) {
       currentFound = true;
     } else if (FINAL_STATUSES.has(status)) kind = 'done';
 
+    if (approximate && !plan?.draft) kind = 'approximate';
     const halo = HALOS[kind];
     const live = completed || inProgress;
     if (plan?.draft && kind === 'done') {
       return { points, color: COLORS.done, weight: WEIGHTS.done, opacity: 1, dashArray: null, halo: null, haloWeight: 0, kind };
+    }
+    if (kind === 'approximate') {
+      return {
+        points, color: COLORS.approximate, weight: 4, opacity: 0.9, dashArray: '2 9',
+        halo: null, haloWeight: 0, approximate: true, kind,
+      };
     }
     if (plan?.draft) {
       // Ordre en cours de réorganisation : droites en pointillés, vrai tracé après « Enregistrer ».

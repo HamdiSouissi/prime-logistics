@@ -10,7 +10,7 @@ import { clearLocalState } from '../storage.js';
 import { startLiveTour } from '../live-actions.js';
 import { clockLabel, predictionRange } from '../core/prediction.js';
 import { planTour } from './home.js';
-import { cityOf, dayLabel, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel } from '../ui/clarte.js';
+import { cityOf, dayLabel, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
 import { show } from '../ui/island.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { deltaFromOptimal, deltaLabel, evaluateOrder, moveItem, sameOrder } from '../tour-reorder.js';
@@ -167,16 +167,17 @@ function peakLabel(start, end) {
   return '';
 }
 
-function orderRow({ dot, label, eta, leg, last = false, tail = null, tailExtra = null, className = '', dataset = {}, exact = false }) {
-  const [street, city] = splitLabel(label);
-  return el('div', { className: `pl-order ${className}`.trim(), dataset }, [
+function openSheetFromRow(event, stop, etaAt) {
+  if (event.target.closest('.pl-grip') || getState().tourEdit) return;
+  void import('../point-sheet.js').then((module) => module.openPointSheet(stop, { etaAt }));
+}
+
+function orderRow({ dot, label, name = '', eta, leg, last = false, tail = null, tailExtra = null, className = '', dataset = {}, exact = false, on = {} }) {
+  return el('div', { className: `pl-order ${className}`.trim(), dataset, on }, [
     dot,
     el('div', { className: `pl-order__body${last ? ' pl-order__body--last' : ''}` }, [
       el('div', { className: 'pl-order__main' }, [
-        el('div', { className: 'pl-order__label', attrs: { title: label } }, [
-          document.createTextNode(`${street} `),
-          city ? el('span', { className: 'pl-order__city', text: city }) : null,
-        ]),
+        el('div', { className: 'pl-order__label', attrs: { title: label } }, stopLabelContent(label, name)),
         tail,
       ]),
       el('div', { className: 'pl-order__times' }, [
@@ -220,8 +221,11 @@ function buildSteps(state) {
     rows.push(orderRow({
       dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(tour.lateStops ?? []).includes(id) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
       label: stop.label,
+      name: stop.nom,
       eta,
       leg: leg ? formatDuration(leg.duration_s) : null,
+      // V1.1.2 D3 : toucher la ligne ouvre la fiche ; jamais depuis la poignée de Réorganiser.
+      on: { click: (event) => openSheetFromRow(event, stop, detailById.get(id)?.arrival ?? tour.eta?.[id]) },
       tail: el('div', { className: 'pl-order__sub' }, stopSubline(stop, detailById.get(id))),
     }));
   });

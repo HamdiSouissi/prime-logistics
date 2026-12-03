@@ -104,7 +104,7 @@ function stepperControl(value, onChange, label) {
 
 const NAV_LABEL = { auto: 'Navigation auto', waze: 'Waze', apple: 'Plans', google: 'Google Maps' };
 
-const VERSION = '1.1.1';
+const VERSION = '1.1.2';
 
 function tile(name, tone) {
   return el('span', { className: `settings-tile settings-tile--${tone}` }, [icon(name, 18)]);

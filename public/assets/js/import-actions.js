@@ -5,6 +5,7 @@ import { SCREENS, getState, setState } from './state.js';
 import { getPlaces, matchPlaces, distanceMeters, putPlace, makeId } from './storage.js';
 import { show } from './ui/island.js';
 import { splitLabel } from './ui/clarte.js';
+import { normalizeContact, normalizePlaceName, proposePlaceName } from './v11.js';
 
 const PAUSE_MS = 250;
 const CLOSE_RADIUS_M = 50;
@@ -170,6 +171,11 @@ async function pause(ms) {
  * @returns {Promise<{status:'found'|'doubtful'|'missing', place?:object, options?:Array, reason?:string}>}
  */
 async function locateRow(row, places, depot) {
+  // V1.1.2 D3 : une ligne sans nom est « douteuse », avec un nom proposé à valider.
+  if (!normalizePlaceName(row.name ?? row.nom)) {
+    const proposedName = proposePlaceName({ label: row.address, type: row.type, enseigne: row.enseigne });
+    return { status: 'doubtful', proposedName, reason: 'nom manquant' };
+  }
   // Carnet : correspondance instantanée à moins de 50 m.
   const local = matchPlaces(places, row.address, 3);
   if (local.length > 0) {
@@ -219,8 +225,10 @@ async function locateRow(row, places, depot) {
 function toPlace(row, result) {
   return {
     id: result.placeId ?? null,
+    nom: normalizePlaceName(row.name ?? row.nom),
     label: result.full_label || result.label || row.address,
     secondary: result.secondary ?? '',
+    ...normalizeContact(row),
     lat: Number(result.lat),
     lng: Number(result.lng),
   };
@@ -244,6 +252,8 @@ export async function correctImportRow(rowIndex) {
     context: 'import',
     importIndex: rowIndex,
     initialQuery: row.address,
+    initialName: row.name || row.proposedName || '',
+    initialContact: normalizeContact(row),
     preset: { type: row.type, enseigne: row.enseigne, window: row.window_start || row.window_end ? { start: row.window_start, end: row.window_end } : null },
   });
 }
@@ -346,7 +356,21 @@ async function rememberImportPlace(row) {
   };
   const { rememberPlace } = await import('./storage.js');
   const saved = await rememberPlace(place);
-  await putPlace({ ...saved.place, type: row.type, enseigne: row.enseigne, window: row.window_start || row.window_end ? { start: row.window_start, end: row.window_end } : null });
+  // V1.1.2 D3 : nom (obligatoire, éventuellement corrigé) et contact de la ligne importée.
+  const nom = normalizePlaceName(row.place?.nom || row.name || row.proposedName);
+  const contact = normalizeContact({
+    telephone: row.place?.telephone || row.telephone,
+    email: row.place?.email || row.email,
+    informations: row.place?.informations || row.informations,
+  });
+  await putPlace({
+    ...saved.place,
+    nom,
+    ...contact,
+    type: row.type,
+    enseigne: row.enseigne,
+    window: row.window_start || row.window_end ? { start: row.window_start, end: row.window_end } : null,
+  });
   return { place: { ...saved.place, id: saved.place.id ?? makeId() }, isNew: saved.isNew };
 }
 
@@ -359,7 +383,7 @@ export function historyExportTable(tours, placesById = new Map()) {
   const headers = [
     'Date', 'Tournée', 'Ordre', 'Nom', 'Adresse', 'Type', 'Enseigne',
     'Créneau', 'Arrivée prévue', 'Arrivée réelle', 'Fin sur place',
-    'Statut', 'Motif d\'échec', 'Retard (min)',
+    'Statut', 'Motif d\'échec', 'Retard (min)', 'Téléphone', 'E-mail', 'Informations',
   ];
   const rows = [headers];
   for (const tour of Array.isArray(tours) ? tours : []) {
@@ -374,7 +398,7 @@ export function historyExportTable(tours, placesById = new Map()) {
         dayLabelDate(tour.startedAt ?? tour.createdAt),
         tour.tourTypeName ?? 'Tournée du jour',
         String(stop.order ?? ''),
-        splitLabel(stop.label ?? '')[0],
+        stop.nom || known?.nom || splitLabel(stop.label ?? '')[0],
         stop.label ?? '',
         (known?.type ?? stop.type) === 'boutique' ? 'Boutique' : 'Magasin',
         known?.enseigne ?? stop.enseigne ?? '',
@@ -385,6 +409,9 @@ export function historyExportTable(tours, placesById = new Map()) {
         statusLabel(stop.status),
         stop.failReason ?? '',
         delayMin > 0 ? String(delayMin) : '',
+        stop.telephone || known?.telephone || '',
+        stop.email || known?.email || '',
+        stop.informations || known?.informations || '',
       ]);
     }
   }

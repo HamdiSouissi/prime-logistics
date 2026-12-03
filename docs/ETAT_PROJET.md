@@ -1,10 +1,18 @@
-# État du projet — Prime Logistics (mis à jour : 2026-12-02, V1.1.1)
+# État du projet — Prime Logistics (mis à jour : 2026-12-03, V1.1.2)
 
 ## En bref
 
 PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, sans base de données ni framework. Une seule page, API JSON sans état dans `public/api/`.
 
 ## Avancement
+
+### V1.1.2 D — Route réelle, position en direct, fiche du point (2026-12-03) — branche `v1.1`, aucun push
+
+- D1 : tracé réel par tronçon (OSRM `steps=true`, sinon `legs[].points` TomTom), stocké dans le plan ; dernier recours en pointillés gris + capsule « Tracé approximatif, réseau indisponible ».
+- D2 : `watchPosition` du « Démarrer » à « Terminer la tournée » (repris à la réouverture, suspendu en arrière-plan) ; bouton localisation avec mode « Suivi » ; capsule unique « Position indisponible · Activez la localisation pour Safari dans Réglages ».
+- D3 : « Nom du point » obligatoire et contact facultatif (téléphone, e-mail, informations) dans la popup, le carnet, les tournées types, l'import/export et le scan ; migration `schemaVersion` 3 ; listes nom puis adresse ; fiche du point (marqueur ou ligne) avec Appeler, Écrire et « Y aller ».
+
+Version **1.1.2**, cache `prime-v38` / `v38`. Tests : voir `docs/TESTS.md` (nouveaux `RouteGeometryTest.php` et `tests/v112-lot-d.test.mjs`). Captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.1.2/`.
 
 ### V1.1.1 C — Correctifs de recette (2026-12-02) — branche `v1.1`, aucun push
 
@@ -53,7 +61,9 @@ Action finale : commit unique « Phase 10 — Tournée, trafic, prédiction, dom
 
 ## Prochaine action
 
-V1.1 livrée en local (branche `v1.1`, commits L1 → L9, aucun push). Restent, sur accord de Hamdi : validation iPhone réelle, clés TomTom réelles, mise en ligne IONOS, nettoyage ou réécriture des six suites V1.0 périmées, puis V1.2 (MySQL, selon `docs/SCHEMA-MySQL.sql`).
+V1.1.2 livrée en local (branche `v1.1`). Restent : relancer les suites Playwright sous WebKit sur le poste (reprise faite sous Chromium), validation iPhone, puis report du lot D dans `v1.2` (commit séparé, cache `v39`, colonnes `lieux.nom`/`telephone`/`email`/`informations`, API et sync, `docs/RGPD.md`, contrôle M4f V12-HOME relancé).
+
+Historique : V1.1 livrée en local (branche `v1.1`, commits L1 → L9, aucun push). Restent, sur accord de Hamdi : validation iPhone réelle, clés TomTom réelles, mise en ligne IONOS, nettoyage ou réécriture des six suites V1.0 périmées, puis V1.2 (MySQL, selon `docs/SCHEMA-MySQL.sql`).
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 

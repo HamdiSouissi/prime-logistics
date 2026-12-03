@@ -100,6 +100,7 @@ final class PredictionService
                 'arriveAt' => $arrival->format(DATE_ATOM),
                 'source' => $leg['source'],
                 'reason' => $legReason,
+                'geometry' => is_array($leg['geometry'] ?? null) ? $leg['geometry'] : [],
             ];
             if ($isStop) {
                 $etaAt[] = $arrival->format(DATE_ATOM);

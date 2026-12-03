@@ -116,14 +116,19 @@ function rowDoubtful(row, rowIndex) {
   return el('div', { className: 'pl-ir__row' }, [
     el('span', { className: 'pl-ir__dot pl-ir__dot--warn', text: '!' }),
     el('div', { className: 'pl-ir__body' }, [
-      el('span', { className: 'pl-ir__name', text: row.name }),
-      el('span', { className: 'pl-ir__reason', text: `${row.address} — ${row.reason ?? 'à vérifier'}` }),
+      el('span', { className: 'pl-ir__name', text: row.name || row.proposedName || 'Point sans nom' }),
+      el('span', { className: 'pl-ir__reason', text: `${row.address} — ${row.reason ?? 'à vérifier'}${!String(row.name ?? '').trim() && row.proposedName ? ` · nom proposé : ${row.proposedName}` : ''}` }),
     ]),
     el('button', {
       type: 'button',
-      className: 'pl-link pl-ir__link',
+      className: `pl-link pl-ir__link${String(row.name ?? '').trim() ? '' : ' pl-ir__link--bad'}`,
       on: {
         click: () => {
+          // V1.1.2 D3 : sans nom, la ligne se corrige dans « Ajouter un point » (nom proposé).
+          if (!String(row.name ?? '').trim()) {
+            void correctImportRow(rowIndex);
+            return;
+          }
           openActionSheet({
             title: 'Choisir l’adresse',
             build(body, close) {
@@ -138,6 +143,10 @@ function rowDoubtful(row, rowIndex) {
                         id: option.placeId ?? null,
                         label: option.full_label || option.label || row.address,
                         secondary: option.secondary ?? '',
+                        nom: String(row.name ?? row.proposedName ?? '').trim().slice(0, 60),
+                        telephone: String(row.telephone ?? '').trim().slice(0, 40),
+                        email: String(row.email ?? '').trim().slice(0, 120),
+                        informations: String(row.informations ?? '').trim().slice(0, 500),
                         lat: Number(option.lat),
                         lng: Number(option.lng),
                       });
@@ -150,7 +159,7 @@ function rowDoubtful(row, rowIndex) {
           });
         },
       },
-    }, [el('span', { text: 'Choisir ›' })]),
+    }, [el('span', { text: String(row.name ?? '').trim() ? 'Choisir ›' : 'Corriger ›' })]),
   ]);
 }
 
@@ -159,7 +168,7 @@ function rowMissing(row, rowIndex) {
   return el('div', { className: 'pl-ir__row' }, [
     el('span', { className: 'pl-ir__dot pl-ir__dot--bad' }, [icon('close', 13, { stroke: 3 })]),
     el('div', { className: 'pl-ir__body' }, [
-      el('span', { className: 'pl-ir__name', text: row.name }),
+      el('span', { className: 'pl-ir__name', text: row.name || row.proposedName || 'Point sans nom' }),
       el('span', { className: 'pl-ir__reason', text: `${row.address} — introuvable` }),
     ]),
     el('button', {
@@ -187,7 +196,7 @@ function rowFound(row) {
   return el('div', { className: 'pl-ir__row' }, [
     el('span', { className: 'pl-ir__dot pl-ir__dot--ok' }, [icon('check', 13, { stroke: 3 })]),
     el('div', { className: 'pl-ir__body' }, [
-      el('span', { className: 'pl-ir__name', text: row.name }),
+      el('span', { className: 'pl-ir__name', text: row.name || row.proposedName || 'Point sans nom' }),
       el('span', { className: 'pl-ir__reason', text: `${typeLabel}${row.window_start || row.window_end ? ` · ${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : ''}` }),
     ]),
   ]);

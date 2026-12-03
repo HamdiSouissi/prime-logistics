@@ -15,6 +15,7 @@
 
 /* Écrans 1 et 3 — panneaux à deux crans : la hauteur visible change, le translateY suit le doigt. */
 .home-sheet,
+.addpoint-sheet,
 .tour-sheet,
 .live-sheet,
 .summary-sheet,
