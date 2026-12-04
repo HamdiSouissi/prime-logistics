@@ -24,7 +24,7 @@ final class UtilisateursRepository extends Repository
     public function list(): array
     {
         return $this->fetchAll(
-            'SELECT id, nom, email, role, actif, doit_changer_mdp, derniere_connexion, cree_le
+            'SELECT id, nom, email, telephone, role, actif, doit_changer_mdp, derniere_connexion, cree_le
              FROM utilisateurs WHERE entreprise_id = ? ORDER BY nom',
             [$this->entreprise()]
         );
@@ -43,13 +43,14 @@ final class UtilisateursRepository extends Repository
     {
         $id = $utilisateur['id'] ?? self::uuid();
         $this->run(
-            'INSERT INTO utilisateurs (id, entreprise_id, nom, email, password_hash, role, actif, doit_changer_mdp)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO utilisateurs (id, entreprise_id, nom, email, telephone, password_hash, role, actif, doit_changer_mdp)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 $id,
                 $this->entreprise(),
                 $utilisateur['nom'],
                 $utilisateur['email'],
+                $utilisateur['telephone'] ?? null,
                 $utilisateur['password_hash'],
                 $utilisateur['role'],
                 !empty($utilisateur['actif']) ? 1 : 0,
@@ -63,7 +64,7 @@ final class UtilisateursRepository extends Repository
     /** @param array<string, mixed> $fields Colonnes autorisées uniquement. */
     public function update(string $id, array $fields): void
     {
-        $allowed = ['nom', 'email', 'password_hash', 'role', 'actif', 'doit_changer_mdp', 'derniere_connexion'];
+        $allowed = ['nom', 'email', 'telephone', 'password_hash', 'role', 'actif', 'doit_changer_mdp', 'derniere_connexion'];
         $sets = [];
         $params = [];
         foreach ($allowed as $column) {

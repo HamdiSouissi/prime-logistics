@@ -35,7 +35,7 @@ final class ArretsRepository extends Repository
         return $this->fetchAll(
             "SELECT a.id AS arret_id, a.tournee_id, a.position, a.statut, a.arrivee_prevue,
                     a.arrivee_reelle, a.fin_sur_place, a.motif_echec, a.note,
-                    l.id AS lieu_id, l.nom, l.adresse, l.type, l.enseigne,
+                    l.id AS lieu_id, l.nom, l.adresse, l.type, l.enseigne, l.lat, l.lng,
                     l.creneau_debut, l.creneau_fin, l.telephone, l.email, l.informations
              FROM arrets a
              INNER JOIN lieux l ON l.id = a.lieu_id
@@ -64,7 +64,7 @@ final class ArretsRepository extends Repository
      */
     public function maj(string $tourneeId, string $arretId, array $fields): void
     {
-        $colonnes = ['statut', 'arrivee_reelle', 'arrivee_lat', 'arrivee_lng',
+        $colonnes = ['statut', 'arrivee_prevue', 'arrivee_reelle', 'arrivee_lat', 'arrivee_lng',
             'fin_sur_place', 'fin_lat', 'fin_lng', 'duree_s', 'motif_echec'];
         $sets = [];
         $params = [];
@@ -90,6 +90,25 @@ final class ArretsRepository extends Repository
         $this->run(
             'UPDATE arrets SET position = ? WHERE entreprise_id = ? AND tournee_id = ? AND id = ?',
             [$position, $this->entreprise(), $tourneeId, $arretId]
+        );
+    }
+
+    /**
+     * Compteurs du suivi en direct (V1.3) : nombre d'arrêts par statut, par tournée.
+     * Lignes [tournee_id, statut, total].
+     */
+    public function compteursParTournee(array $tourneeIds): array
+    {
+        if ($tourneeIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($tourneeIds), '?'));
+
+        return $this->fetchAll(
+            "SELECT tournee_id, statut, COUNT(*) AS total FROM arrets
+             WHERE entreprise_id = ? AND tournee_id IN ($marques)
+             GROUP BY tournee_id, statut",
+            [$this->entreprise(), ...$tourneeIds]
         );
     }
 }

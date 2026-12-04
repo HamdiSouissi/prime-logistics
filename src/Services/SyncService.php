@@ -87,7 +87,12 @@ final class SyncService
     {
         switch ($type) {
             case 'depart':
-                $this->tournees->setStatut($tourId, ['depart_reel' => $at]);
+                // V1.3 : le plan du téléphone (durée / distance prédites) et les ETA
+                // de chaque arrêt alimentent le suivi en direct du bureau.
+                $plan = is_array($event['data']['plan'] ?? null) ? $event['data']['plan'] : [];
+                $this->tournees->setStatut($tourId, ['depart_reel' => $at] +
+                    (isset($plan['duree_s']) && (int) $plan['duree_s'] > 0 ? ['duree_prevue_s' => (int) $plan['duree_s']] : []) +
+                    (isset($plan['distance_m']) && (int) $plan['distance_m'] > 0 ? ['distance_prevue_m' => (int) $plan['distance_m']] : []));
                 // Le départ porte la liste des arrêts prévus : tous existent en base dès le
                 // départ, y compris ceux qui ne seront jamais visités.
                 foreach (is_array($event['data']['stops'] ?? null) ? array_values($event['data']['stops']) : [] as $position => $arret) {
@@ -98,6 +103,15 @@ final class SyncService
                         'place' => $arret['place'] ?? null,
                         'position' => $arret['position'] ?? $position,
                     ]]);
+                    // ETA du plan, si connu (V1.3). ETA illisible = pas renseigné.
+                    if (is_string($arret['etaAt'] ?? null) && $arret['etaAt'] !== '') {
+                        try {
+                            $etaAt = (new \DateTimeImmutable((string) $arret['etaAt']))->format('Y-m-d H:i:s');
+                            $this->arrets->maj($tourId, (string) $arret['stopId'], ['arrivee_prevue' => $etaAt]);
+                        } catch (\Exception) {
+                            // pas d'invention de valeur : arrivee_prevue reste vide.
+                        }
+                    }
                 }
                 $this->majAffectation($utilisateurId, $at, 'en_cours');
 
@@ -204,6 +218,10 @@ final class SyncService
                     'sur_place_s' => isset($event['data']['sur_place_s']) ? (int) $event['data']['sur_place_s'] : null,
                     'pauses_s' => isset($event['data']['pauses_s']) ? (int) $event['data']['pauses_s'] : 0,
                     'retour_depot' => !empty($event['data']['retour_depot']) ? 1 : 0,
+                    // RGPD V1.3 : la dernière position est effacée en fin de tournée.
+                    'derniere_lat' => null,
+                    'derniere_lng' => null,
+                    'derniere_position_le' => null,
                 ]);
                 $this->majAffectation($utilisateurId, $at, 'terminee');
 

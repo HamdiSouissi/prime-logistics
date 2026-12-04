@@ -33,4 +33,20 @@ final class PausesRepository extends Repository
             [$fin, $dureeS, $this->entreprise(), $tourneeId, $pauseId]
         );
     }
+
+    /** Pauses des tournées listées (V1.3 suivi en direct), ordre de début. */
+    public function pourTournees(array $tourneeIds): array
+    {
+        if ($tourneeIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($tourneeIds), '?'));
+
+        return $this->fetchAll(
+            "SELECT tournee_id, debut, fin, duree_s FROM pauses
+             WHERE entreprise_id = ? AND tournee_id IN ($marques)
+             ORDER BY debut",
+            [$this->entreprise(), ...$tourneeIds]
+        );
+    }
 }

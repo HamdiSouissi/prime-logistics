@@ -27,6 +27,9 @@ final class Roles
         'planning.copy_previous_week' => self::ENCADREMENT,
         'tours.today' => self::TOUS,
         'tours.sync' => self::TOUS,
+        // V1.3 suivi en direct : position de sa propre tournée, lecture encadrement.
+        'tours.position' => self::TOUS,
+        'live.today' => self::ENCADREMENT,
         'history.list' => self::TOUS,
         'users.list' => ['admin'],
         'users.create' => ['admin'],
@@ -49,6 +52,7 @@ final class Roles
         'planning.unassign',
         'planning.copy_previous_week',
         'tours.sync',
+        'tours.position',
         'users.create',
         'users.update',
         'users.reset_password',

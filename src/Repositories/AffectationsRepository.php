@@ -36,6 +36,20 @@ final class AffectationsRepository extends Repository
         );
     }
 
+    /** Affectations d'un jour précis (V1.3 suivi en direct). */
+    public function duJour(string $date): array
+    {
+        return $this->fetchAll(
+            'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
+             FROM affectations a
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id
+             JOIN utilisateurs u ON u.id = a.chauffeur_id
+             WHERE a.entreprise_id = ? AND a.date = ?
+             ORDER BY a.depart_prevu, u.nom',
+            [$this->entreprise(), $date]
+        );
+    }
+
     /** Affectations d'un chauffeur pour aujourd'hui et demain (M3 tours.today). */
     public function deuxJours(string $chauffeurId, string $aujourdhui): array
     {

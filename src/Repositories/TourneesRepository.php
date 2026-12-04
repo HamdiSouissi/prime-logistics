@@ -55,7 +55,9 @@ final class TourneesRepository extends Repository
 
     public function setStatut(string $id, array $fields): void
     {
-        $allowed = ['depart_reel', 'fin_reelle', 'distance_m', 'conduite_s', 'sur_place_s', 'pauses_s', 'retour_depot'];
+        $allowed = ['depart_reel', 'fin_reelle', 'distance_m', 'conduite_s', 'sur_place_s', 'pauses_s', 'retour_depot',
+            // V1.3 suivi en direct : prévisions du plan + dernière position (effacée à la fin).
+            'duree_prevue_s', 'distance_prevue_m', 'fin_prevue', 'derniere_lat', 'derniere_lng', 'derniere_position_le'];
         $sets = [];
         $params = [];
         foreach ($allowed as $column) {
@@ -70,6 +72,19 @@ final class TourneesRepository extends Repository
         $this->run(
             'UPDATE tournees SET ' . implode(', ', $sets) . ' WHERE entreprise_id = ? AND id = ?',
             [...$params, $this->entreprise(), $id]
+        );
+    }
+
+    /** Tournées d'un jour précis (V1.3 suivi en direct), avec nom et téléphone du chauffeur. */
+    public function duJour(string $date): array
+    {
+        return $this->fetchAll(
+            'SELECT t.*, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
+             FROM tournees t
+             LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id
+             WHERE t.entreprise_id = ? AND t.date = ?
+             ORDER BY t.depart_prevu, t.cree_le',
+            [$this->entreprise(), $date]
         );
     }
 
