@@ -29,11 +29,11 @@ function distanceM(a, b) {
   return 2 * rayon * Math.asin(Math.sqrt(h));
 }
 
-/** Vrai si la position peut être partagée : compte connecté, tournée en cours. */
+/** Vrai si la position peut être partagée : compte connecté, tournée en cours (ou en pause). */
 function tournesPartageable() {
   return getUtilisateur() !== null
     && Boolean(getState().liveTour)
-    && getState().liveTour.status === 'in_progress';
+    && ['in_progress', 'paused'].includes(getState().liveTour.status);
 }
 
 function pas() {
@@ -52,7 +52,7 @@ function pas() {
   const ecartM = derniereEnvoyee ? distanceM(derniereEnvoyee, position) : Infinity;
   const depuisEnvoi = maintenant - dernierEnvoiMs;
   // Départ : premier envoi dès la première position ; puis 60 s écoulées ou 150 m.
-  const premire = dernierEnvoiMs === 0;
+  const premiere = dernierEnvoiMs === 0;
   if (!premiere && depuisEnvoi < PAS_MS) return;
   if (!premiere && depuisEnvoi < PERIODE_MS && ecartM < SEUIL_M) return;
 
@@ -73,7 +73,13 @@ function pas() {
       derniereEnvoyee = { lat: position.lat, lng: position.lng };
       dernierEnvoiMs = maintenant;
     })
-    .catch(() => {
+    .catch((error) => {
+      // Tournée terminée, non démarrée ou compte non autorisé : plus rien à
+      // partager, on arrête (sinon on réessaierait toutes les 20 s pour rien).
+      if (['TOUR_FINISHED', 'TOUR_NOT_STARTED', 'FORBIDDEN'].includes(error?.code)) {
+        arreterPartagePosition();
+        return;
+      }
       // Route indisponible ou limitation : la position ratée est remplacée par la suivante.
     });
 }

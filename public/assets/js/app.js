@@ -45,6 +45,7 @@ import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
 import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
 import { arreterEnDirect } from './live-direct.js';
+import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
 
 const roots = {
@@ -626,7 +627,11 @@ function boot(stored) {
     setState({ ...initial, ...resume });
   }
   // V1.1.2 D2 : une tournée en cours rouverte reprend le suivi de position.
-  if (liveTour?.status === 'in_progress') startPositionWatch();
+  // V1.3 : le partage de position vers le bureau reprend aussi (peu importe la pause).
+  if (['in_progress', 'paused'].includes(liveTour?.status)) {
+    startPositionWatch();
+    demarrerPartagePosition();
+  }
   markLoaderTask('state');
 }
 

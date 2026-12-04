@@ -235,6 +235,8 @@ export async function resumeLiveTour() {
     data: { pause_id: state.liveTour?.pauses?.current?.id ?? null },
   });
   startPositionWatch();
+  // V1.3 : le partage de position vers le bureau reprend à la reprise de la pause.
+  demarrerPartagePosition();
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
   window.clearInterval(pauseIslandTimer);
   pauseIslandTimer = 0;

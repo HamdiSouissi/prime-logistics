@@ -203,7 +203,10 @@ $router->register('migration.import_device', static function (Request $request) 
             return null;
         }
         try {
-            return (new \DateTimeImmutable($iso))->format('Y-m-d H:i:s');
+            // V1.3 : les ISO « Z » du téléphone sont convertis en heure de l'appli.
+            return (new \DateTimeImmutable($iso))
+                ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+                ->format('Y-m-d H:i:s');
         } catch (\Exception) {
             return null;
         }

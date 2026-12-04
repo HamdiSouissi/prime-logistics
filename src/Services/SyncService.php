@@ -106,7 +106,10 @@ final class SyncService
                     // ETA du plan, si connu (V1.3). ETA illisible = pas renseigné.
                     if (is_string($arret['etaAt'] ?? null) && $arret['etaAt'] !== '') {
                         try {
-                            $etaAt = (new \DateTimeImmutable((string) $arret['etaAt']))->format('Y-m-d H:i:s');
+                            // V1.3 : l'ISO « Z » du téléphone devient une heure de l'appli.
+                            $etaAt = (new \DateTimeImmutable((string) $arret['etaAt']))
+                                ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+                                ->format('Y-m-d H:i:s');
                             $this->arrets->maj($tourId, (string) $arret['stopId'], ['arrivee_prevue' => $etaAt]);
                         } catch (\Exception) {
                             // pas d'invention de valeur : arrivee_prevue reste vide.
@@ -356,12 +359,14 @@ final class SyncService
         return 'recu';
     }
 
-    /** Heure du téléphone, au format base. */
+    /** Heure du téléphone, au format base (heure de l'appli — les ISO sont en « Z »). */
     private function at(array $event): string
     {
         $at = is_string($event['at'] ?? null) ? (string) $event['at'] : '';
         try {
-            return (new \DateTimeImmutable($at))->format('Y-m-d H:i:s');
+            return (new \DateTimeImmutable($at))
+                ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+                ->format('Y-m-d H:i:s');
         } catch (\Exception) {
             return date('Y-m-d H:i:s');
         }

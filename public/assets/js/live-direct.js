@@ -20,7 +20,7 @@ let calqueCamions = null;    // L.layerGroup des camions
 const cacheTraces = new Map(); // id + liste arrêts → tracé lat/lng[]
 const repliees = new Set();    // tournées terminées repliées par l'utilisateur
 const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
-const echecsPrecedents = new Map(); // id tournée → compte d'échecs du rafraîchissement précédent
+const echecsParTournee = new Map(); // id tournée → ensemble des ids d'arrêts déjà vus en échec
 let premierChargement = true;  // jamais de notification au premier chargement
 let dernierSuccesLf = '--:--';
 
@@ -28,12 +28,31 @@ function couleurPour(tour, index) {
   return COULEURS_TOURNEE[index % COULEURS_TOURNEE.length];
 }
 
-/** Heure courte « 10:52 » d'un horodatage base (Europe/Paris côté serveur). */
+/** Instant réel d'une date serveur sans fuseau : lue comme heure de l'appli (Paris). */
+function lireDateParis(dh) {
+  const texte = typeof dh === 'string' ? dh : '';
+  if (texte.length < 19) return null;
+  // Les heures stockées côté serveur sont déjà des heures de Paris (conversions
+  // du fuseau faites au stockage) : on les interprète comme heure de Paris.
+  const brut = `${texte.slice(0, 19).replace(' ', 'T')}Z`;
+  const fauxUtc = new Date(brut);
+  if (Number.isNaN(fauxUtc.getTime())) return null;
+  return new Date(fauxUtc.getTime() - offsetParisMs(fauxUtc));
+}
+
+function offsetParisMs(instant) {
+  const nom = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', timeZoneName: 'longOffset' })
+    .formatToParts(instant)
+    .find((partie) => partie.type === 'timeZoneName')?.value ?? 'GMT+00:00';
+  const decoupe = /^GMT([+-])(\d{2})(?::(\d{2}))?$/.exec(nom);
+  if (!decoupe) return 0;
+  return (decoupe[1] === '-' ? -1 : 1) * (Number(decoupe[2]) * 3600000 + Number(decoupe[3] ?? '0') * 60000);
+}
+
+/** Heure courte « 10:52 » (les heures serveur sont déjà en heure de Paris). */
 function heureCourte(dh) {
-  if (typeof dh !== 'string' || dh === '') return '—';
-  const date = new Date(dh.replace(' ', 'T'));
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const texte = typeof dh === 'string' ? dh : '';
+  return texte.length >= 16 ? texte.slice(11, 16) : '—';
 }
 
 function minutes(numero) {
@@ -67,7 +86,9 @@ function barreProgression(tour) {
 /** Pastille d'écart : en retard / en avance / à l'heure / en pause. */
 function pastilleEcart(tour) {
   if (tour.en_pause) {
-    const depuis = tour.pause_depuis ? Math.round((Date.now() - new Date(tour.pause_depuis.replace(' ', 'T')).getTime()) / 60000) : null;
+    const depuis = tour.pause_depuis
+      ? Math.round((Date.now() - (lireDateParis(tour.pause_depuis)?.getTime() ?? Date.now())) / 60000)
+      : null;
     return el('span', { className: 'pl-badge lg-live-pill lg-live-pill--pause', text: depuis !== null ? `En pause · ${minutes(depuis)}` : 'En pause' });
   }
   const ecart = tour.ecart_min;
@@ -238,22 +259,42 @@ export function obtenirTour(id) {
   return toursParId.get(String(id)) ?? null;
 }
 
-/** Notification « Livraison échouée » à chaque nouvel échec entre deux rafraîchissements. */
-function notifierNouvelEchec(tour) {
-  const arrets = (tour.arrets ?? []).filter((arret) => arret.statut === 'echec');
-  const dernier = arrets[arrets.length - 1];
+/** Notification « Livraison échouée » : un nouvel échec entre deux rafraîchissements. */
+function alerteEchec({ titre, detail, id }) {
   const alerte = el('div', { className: 'lg-notification lg-live-alert', attrs: { role: 'alert' } }, [
     el('div', { className: 'lg-live-alert__body' }, [
-      el('span', { className: 'lg-live-alert__title', text: `Livraison échouée · ${tour.tournee_type?.nom ?? 'Tournée'}` }),
-      el('span', { className: 'lg-live-alert__detail', text: `${dernier?.nom ?? 'Arrêt'} · ${dernier?.motif_echec ?? 'Échec'}` }),
+      el('span', { className: 'lg-live-alert__title', text: titre }),
+      el('span', { className: 'lg-live-alert__detail', text: detail }),
     ]),
     el('button', {
       type: 'button', className: 'pl-mini-pill', text: 'Voir',
-      on: { click: () => { alerte.remove(); setState({ enDirectDetailId: String(tour.id) }); } },
+      on: { click: () => { alerte.remove(); setState({ enDirectDetailId: String(id) }); } },
     }),
   ]);
   globalThis.document?.body.append(alerte);
   globalThis.setTimeout(() => alerte.remove(), 8000);
+}
+
+/** Un nouvel échec : notification du dernier ; plusieurs : « N livraisons échouées ». */
+function notifierNouveauxEchecs(nouveaux) {
+  if (nouveaux.length === 0) return;
+  const premier = nouveaux[0];
+  const nomTour = premier.tour.tournee_type?.nom ?? 'Tournée';
+  if (nouveaux.length === 1) {
+    alerteEchec({
+      titre: `Livraison échouée · ${nomTour}`,
+      detail: `${premier.arret.nom ?? 'Arrêt'} · ${premier.arret.motif_echec ?? 'Échec'}`,
+      id: premier.tour.id,
+    });
+    return;
+  }
+  // Plusieurs nouveaux échecs au même rafraîchissement : une seule notification,
+  // « Voir » ouvre la première tournée concernée.
+  alerteEchec({
+    titre: `${nouveaux.length} livraisons échouées`,
+    detail: `${nomTour} · ${premier.arret.nom ?? 'Arrêt'} · ${premier.arret.motif_echec ?? 'Échec'}`,
+    id: premier.tour.id,
+  });
 }
 
 /** Charge live.today et met à jour fenêtre + carte (un seul appel). */
@@ -265,18 +306,23 @@ export async function chargerEnDirect({ fenetre, mapContainer, onClickTour }) {
     for (const tour of liste) {
       toursParId.set(String(tour.id), tour);
     }
-    // Nouvel échec entre deux rafraîchissements : notification (jamais au premier chargement).
-    if (!premierChargement) {
-      for (const tour of liste) {
-        const echecs = Number(tour.compteurs?.echecs || 0);
-        if (echecs > (echecsPrecedents.get(String(tour.id)) ?? 0)) {
-          notifierNouvelEchec(tour);
+    // Nouveaux échecs entre deux rafraîchissements : notification (jamais au premier
+    // chargement). Un arrêt en échec déjà vu une fois ne notifie jamais deux fois.
+    const nouveaux = [];
+    for (const tour of liste) {
+      const vus = echecsParTournee.get(String(tour.id)) ?? new Set();
+      for (const arret of tour.arrets ?? []) {
+        if (arret.statut === 'echec'
+          && !vus.has(String(arret.id)) && !premierChargement
+        ) {
+          nouveaux.push({ tour, arret });
         }
       }
+      echecsParTournee.set(String(tour.id), new Set(
+        (tour.arrets ?? []).filter((arret) => arret.statut === 'echec').map((arret) => String(arret.id)),
+      ));
     }
-    for (const tour of liste) {
-      echecsPrecedents.set(String(tour.id), Number(tour.compteurs?.echecs || 0));
-    }
+    notifierNouveauxEchecs(nouveaux);
     premierChargement = false;
     const horsLigne = globalThis.navigator?.onLine === false;
     if (!horsLigne) {

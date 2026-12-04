@@ -128,8 +128,13 @@ return [
         'optimize'        => 10,
         'predict'         => 10,               // prévision étape par étape
         'route'           => 20,               // retour domicile, coordonnées seules
-        'tours.position'  => 10,               // suivi en direct : une position par minute au plus
-        'live.today'      => 30,               // suivi en direct : écran de l'encadrement
+        // Suivi en direct (V1.3) : clés lues par segments (rate_limit.tours.position).
+        'tours'           => [
+            'position'    => 10,               // une position par minute au plus
+        ],
+        'live'            => [
+            'today'       => 30,               // suivi de l'encadrement
+        ],
         'ai'              => 10,
     ],
     // Base MySQL. Absent ou sans clé `name` : l'application fonctionne comme la V1.1,

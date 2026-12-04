@@ -993,6 +993,7 @@ if ($action !== 'ping') {
     $defaultLimits = [
         'autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20,
         'scan_address' => 10, 'predict' => 10, 'route' => 20, 'auth.login' => 20,
+        'tours.position' => 10, 'live.today' => 30,
     ];
     $limit = (int) Config::get('rate_limit.' . $action, $defaultLimits[$action] ?? 10);
     if (!$rateLimiter->allows($action, $request->ip(), $limit)) {
