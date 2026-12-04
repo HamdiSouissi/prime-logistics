@@ -30,6 +30,7 @@ import {
   sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
 import { nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
+import { estBureau } from '../liquid-glass.js';
 
 // V1.1 : sous-titre du panneau pendant cette version.
 const V11_SUBTITLE = 'Nouveautés V1.1 : dépôt, retour, durées';
@@ -210,6 +211,10 @@ function sectionsSession() {
   const utilisateur = getUtilisateur();
   const entreprise = getEntreprise();
   const estAdmin = utilisateur?.role === 'admin';
+  // V1.2 Design LG : le profil affiche l'e-mail (bureau) sinon l'entreprise.
+  const sousTitreProfil = estBureau()
+    ? `${ROLES[utilisateur.role] ?? utilisateur.role} · ${utilisateur.email ?? ''}`
+    : `${ROLES[utilisateur.role] ?? utilisateur.role} · ${entreprise?.nom ?? ''}`;
   return [
     sectionTitle('Compte'),
     el('div', { className: 'pl-group' }, [
@@ -217,7 +222,7 @@ function sectionsSession() {
         rondInitiales(utilisateur.nom),
         el('span', { className: 'pl-vrow__copy' }, [
           el('span', { className: 'pl-vrow__title', text: String(utilisateur.nom ?? '') }),
-          el('span', { className: 'pl-vrow__sub', text: `${ROLES[utilisateur.role] ?? utilisateur.role} · ${entreprise?.nom ?? ''}` }),
+          el('span', { className: 'pl-vrow__sub', text: sousTitreProfil }),
         ]),
       ]),
       v11Row({
@@ -814,6 +819,13 @@ export function renderSettings(root) {
       }),
       settingRow({ glyph: 'info2', tone: 'gray', label: 'À propos', value: `Version ${VERSION}`, onActivate: openAbout }),
     ]),
+    // V1.2 Design LG : rappel du Dock (encadrement seulement).
+    estBureau()
+      ? el('p', {
+        className: 'pl-set-note pl-set-note--center',
+        text: 'Faites glisser le Dock vers la gauche pour voir toutes les icônes.',
+      })
+      : null,
     el('p', { className: 'pl-credit', text: 'Développé par Prime Vision Solutions · 2026' }),
   ]);
 

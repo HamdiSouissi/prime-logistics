@@ -837,6 +837,44 @@ body.role-bureau .win .pl-ir__row {
   border: .5px solid var(--lg-ligne);
 }
 
+/* ------------------------------------------------- Équipe et fiche utilisateur */
+
+/* Filtre « Tous · Chauffeurs · Bureau » : capsule verre, choix en lentille. */
+body.role-bureau .win .pl-segment.equipe-filter {
+  margin: 10px 12px 2px;
+  padding: 4px;
+  border-radius: 18px;
+  background: var(--lg-verre);
+  backdrop-filter: var(--lg-verre-filtre);
+  -webkit-backdrop-filter: var(--lg-verre-filtre);
+  box-shadow: var(--lg-verre-ombre);
+}
+
+body.role-bureau .win .pl-segment.equipe-filter .pl-segment__item {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 14px;
+  color: var(--lg-ink);
+}
+
+body.role-bureau .win .pl-segment.equipe-filter .pl-segment__item[aria-selected='true'] {
+  background: var(--lg-lentille);
+  box-shadow: var(--lg-lentille-ombre);
+  font-weight: 600;
+}
+
+/* « Ce que … peut faire » : une ligne cochée par droit. */
+body.role-bureau .win .equipe-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.role-bureau .win .equipe-right svg {
+  flex: 0 0 auto;
+  color: var(--lg-vert);
+}
+
 /* ------------------------------------------------- Repli et mouvement réduit */
 
 /* Sans backdrop-filter, le verre devient un fond opaque lisible (contraste). */

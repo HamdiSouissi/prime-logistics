@@ -9,6 +9,7 @@ import { initSheet } from '../ui/sheet.js';
 import { chargerEquipe } from '../equipe-actions.js';
 import { sheetHeader, sectionTitle, primaryButton } from '../ui/clarte.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
+import { getUtilisateur } from '../auth.js';
 import {
   ROLE_LABELS, ouvrirCompte, fermerCompte, majCompte, enregistrerCompte,
   reinitialiserMotDePasse, desactiverCompte, copierMotDePasseTemporaire,
@@ -26,12 +27,13 @@ function rondInitiales(nom) {
 }
 
 /** Ligne d'un compte : nom, sous-ligne « rôle · e-mail », étiquette ou chevron. */
-function ligneCompte(compte) {
+function ligneCompte(compte, lectureSeule) {
   const actif = compte.actif !== false;
   const node = el('button', {
     type: 'button',
     className: 'pl-vrow equipe-row',
-    on: { click: () => ouvrirCompte('edit', compte) },
+    attrs: { disabled: lectureSeule ? true : null },
+    ...(lectureSeule ? {} : { on: { click: () => ouvrirCompte('edit', compte) } }),
   }, [
     rondInitiales(compte.nom),
     el('span', { className: 'pl-vrow__copy' }, [
@@ -44,6 +46,71 @@ function ligneCompte(compte) {
   ]);
   node.classList.add('pl-vrow--last');
   return node;
+}
+
+/** Filtre de la liste : Tous · Chauffeurs · Bureau. */
+function filtreEquipe(filtre) {
+  const options = [
+    { id: 'tous', label: 'Tous' },
+    { id: 'chauffeurs', label: 'Chauffeurs' },
+    { id: 'bureau', label: 'Bureau' },
+  ];
+  const control = el('div', {
+    className: 'pl-segment equipe-filter',
+    attrs: { role: 'radiogroup', 'aria-label': 'Filtrer l’équipe' },
+  });
+  for (const option of options) {
+    control.append(el('button', {
+      type: 'button',
+      className: `pl-segment__item${option.id === filtre ? ' is-chosen' : ''}`,
+      text: option.label,
+      attrs: {
+        role: 'radio',
+        'aria-checked': String(option.id === filtre),
+        'aria-selected': String(option.id === filtre),
+      },
+      on: { click: () => setState({ equipeFiltre: option.id }) },
+    }));
+  }
+  return control;
+}
+
+/** Droits réels d'un rôle (lecture seule) pour la fiche utilisateur. */
+function droitsDuRole(role) {
+  return {
+    admin: [
+      'Gérer les comptes de l’entreprise',
+      'Affecter les tournées et gérer le planning',
+      'Importer les tournées et les points, voir toute l’histoire',
+    ],
+    dispatcher: [
+      'Affecter les tournées et gérer le planning',
+      'Importer les tournées et les points',
+      'Suivre les tournées de l’entreprise',
+    ],
+    chauffeur: [
+      'Voir et faire ses propres tournées',
+      'Ajouter des points pendant sa tournée',
+    ],
+  }[role] ?? [];
+}
+
+/** Bloc « Ce que Karim peut faire » + information géolocalisation. */
+function blocDroits(nom, role) {
+  const prenom = String(nom ?? '').trim().split(/\s+/)[0] || 'ce compte';
+  return [
+    sectionTitle(`Ce que ${prenom} peut faire`),
+    el('div', { className: 'pl-group' }, droitsDuRole(role).map((droit, index, liste) => el('div', {
+      className: `pl-vrow equipe-right${index === liste.length - 1 ? ' pl-vrow--last' : ''}`,
+    }, [
+      icon('check', 18, { stroke: 2.4 }),
+      el('span', { className: 'pl-vrow__title', text: droit }),
+    ]))),
+    el('p', {
+      className: 'pl-vrow-note',
+      text: 'Position partagée seulement pendant une tournée démarrée.',
+    }),
+  ];
 }
 
 /** Segmenté des rôles : Chauffeur | Dispatcher | Administrateur. */
@@ -122,6 +189,7 @@ function feuilleCompte(sheet) {
     typeof sheet.tempPassword === 'string' && sheet.tempPassword !== ''
       ? groupeMotDePasse(sheet.tempPassword)
       : null,
+    ...(creation ? [] : blocDroits(sheet.nom, sheet.role)),
     !creation && sheet.actif !== false
       ? el('div', { className: 'pl-group' }, [
         el('button', {
@@ -165,10 +233,18 @@ function feuilleCompte(sheet) {
   return feuille;
 }
 
-/** Construit l'écran Équipe. */
+/** Construit l'écran Équipe (lecture seule pour le dispatcher). */
 export function renderEquipe(root) {
   clear(root);
   const { equipeUsers, equipeLoading, equipeError, compteSheet } = getState();
+  const filtre = getState().equipeFiltre ?? 'tous';
+  const lectureSeule = getUtilisateur()?.role !== 'admin';
+
+  const filtres = {
+    tous: () => true,
+    chauffeurs: (compte) => compte.role === 'chauffeur',
+    bureau: (compte) => compte.role !== 'chauffeur',
+  };
 
   const lignes = [];
   if (equipeError) {
@@ -177,10 +253,14 @@ export function renderEquipe(root) {
   } else if (equipeUsers === null) {
     lignes.push(el('p', { className: 'pl-set-note pl-set-note--center', text: 'Chargement de l’équipe…' }));
   } else {
-    lignes.push(...equipeUsers.map(ligneCompte));
+    lignes.push(...equipeUsers.filter(filtres[filtre] ?? filtres.tous).map((compte) => ligneCompte(compte, lectureSeule)));
+    if (lignes.length === 0) {
+      lignes.push(el('p', { className: 'pl-set-note pl-set-note--center', text: 'Aucun compte dans ce filtre.' }));
+    }
   }
 
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
+    filtreEquipe(filtre),
     el('div', { className: 'pl-group' }, lignes),
   ]);
 
@@ -191,9 +271,12 @@ export function renderEquipe(root) {
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer l’équipe');
 
-  const footer = el('div', { className: 'sheet-footer pl-footer' }, [
-    primaryButton('Ajouter un compte', { onClick: () => ouvrirCompte('create') }),
-  ]);
+  // « Inviter » = création de compte (mot de passe temporaire) ; admin seul.
+  const footer = lectureSeule
+    ? null
+    : el('div', { className: 'sheet-footer pl-footer' }, [
+      primaryButton('Inviter', { onClick: () => ouvrirCompte('create') }),
+    ]);
 
   const sheet = el('section', {
     className: 'sheet equipe-sheet pl-sheet',
@@ -202,5 +285,5 @@ export function renderEquipe(root) {
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
 
-  if (compteSheet) root.append(feuilleCompte(compteSheet));
+  if (compteSheet && !lectureSeule) root.append(feuilleCompte(compteSheet));
 }

@@ -105,6 +105,8 @@ function initialState() {
     equipeUsers: null,
     equipeLoading: false,
     equipeError: false,
+    // V1.2 Design LG : filtre Tous · Chauffeurs · Bureau.
+    equipeFiltre: 'tous',
     compteSheet: null,
     loading: null,
     error: null,
