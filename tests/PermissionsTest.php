@@ -566,5 +566,62 @@ $check('settings.company.save appliqué à A seulement',
 $r = $post('optimize', ['depot' => ['lat' => 45.75, 'lng' => 4.85], 'stops' => []]);
 $check('optimize sans session → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
 
+// --------------------------------------- 7. Suivi en direct V1.3 (tours.position, live.today).
+
+// Tournée jamais démarrée, pour exercer TOUR_NOT_STARTED.
+$TOUR_NOTSTARTED = 'aaaa9999-9999-4999-8999-333333333333';
+$insertTournee->execute([$TOUR_NOTSTARTED, $ENT_A, $KARIM2_A, $T1, 'Tournée 1', $today, null, null]);
+
+// live.today : admin + dispatcher autorisés, chauffeur refusé (rôle « encadrement »).
+$r = $post('live.today', [], $admin);
+$check('live.today : admin → 200', $r['status'] === 200, 'HTTP ' . $r['status']);
+$r = $post('live.today', [], $disp);
+$check('live.today : dispatcher → 200', $r['status'] === 200, 'HTTP ' . $r['status']);
+$r = $post('live.today', [], $karim);
+$check('live.today : chauffeur refusé → 403', $r['status'] === 403, 'HTTP ' . $r['status']);
+$r = $post('live.today', []);
+$check('live.today : sans session → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
+
+// tours.position : seul le propriétaire de la tournée peut l'envoyer, quelle
+// que soit son autorisation d'accès ailleurs (admin/dispatcher sans tournée).
+$r = $post('tours.position', ['tourId' => $TOUR_K2, 'lat' => 45.7, 'lng' => 4.8], $karim2);
+$check('tours.position : propriétaire (Karim Deux) → 200', $r['status'] === 200, 'HTTP ' . $r['status']);
+$atPremier = (string) ($r['body']['data']['at'] ?? '');
+$check('tours.position : horodatage renvoyé', $atPremier !== '', $atPremier);
+$r = $post('tours.position', ['tourId' => $TOUR_K2, 'lat' => 45.7, 'lng' => 4.8], $admin);
+$check('tours.position : admin non propriétaire → 403', $r['status'] === 403
+    && ($r['body']['error']['code'] ?? '') === 'FORBIDDEN', 'HTTP ' . $r['status']);
+$r = $post('tours.position', ['tourId' => $TOUR_K2, 'lat' => 45.7, 'lng' => 4.8], $disp);
+$check('tours.position : dispatcher non propriétaire → 403', $r['status'] === 403, 'HTTP ' . $r['status']);
+$r = $post('tours.position', ['tourId' => $TOUR_K2, 'lat' => 45.7, 'lng' => 4.8]);
+$check('tours.position : sans session → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
+$r = $post('tours.position', ['tourId' => $TOUR_K2, 'lat' => 45.7, 'lng' => 4.8], $karim2, false);
+$check('tours.position : mauvais CSRF → 403', $r['status'] === 403, 'HTTP ' . $r['status']);
+
+// Pas de rejeu : un horodatage plus ancien ne doit pas écraser la position.
+$dtPremier = new DateTimeImmutable($atPremier, new DateTimeZone('Europe/Paris'));
+$atAncien = $dtPremier->modify('-10 minutes')->format('Y-m-d\TH:i:sP');
+$r = $post('tours.position', ['tourId' => $TOUR_K2, 'lat' => 45.72, 'lng' => 4.82, 'at' => $atAncien], $karim2);
+$check('tours.position : rejeu ignoré, horodatage conservé', $r['status'] === 200
+    && (string) ($r['body']['data']['at'] ?? '') === $atPremier, 'HTTP ' . $r['status'] . ' at=' . (string) ($r['body']['data']['at'] ?? ''));
+
+// États de tournée refusés explicitement.
+$r = $post('tours.position', ['tourId' => $TOUR_NOTSTARTED, 'lat' => 45.7, 'lng' => 4.8], $karim2);
+$check('tours.position : pas encore démarrée → 409 TOUR_NOT_STARTED', $r['status'] === 409
+    && ($r['body']['error']['code'] ?? '') === 'TOUR_NOT_STARTED', 'HTTP ' . $r['status']);
+$r = $post('tours.position', ['tourId' => $TOUR_A, 'lat' => 45.7, 'lng' => 4.8], $karim);
+$check('tours.position : tournée terminée → 409 TOUR_FINISHED', $r['status'] === 409
+    && ($r['body']['error']['code'] ?? '') === 'TOUR_FINISHED', 'HTTP ' . $r['status']);
+
+// fin_tournee efface la dernière position (RGPD).
+$pdo->prepare('UPDATE tournees SET derniere_lat = 45.7, derniere_lng = 4.8, derniere_position_le = NOW() WHERE id = ?')
+    ->execute([$TOUR_K2]);
+$eventFin = ['id' => Repository::uuid(), 'type' => 'fin_tournee', 'tourId' => $TOUR_K2, 'at' => date('Y-m-d\TH:i:s') . '.000Z'];
+$r = $post('tours.sync', ['events' => [$eventFin]], $karim2);
+$check('tours.sync fin_tournee acceptée', $r['status'] === 200, 'HTTP ' . $r['status']);
+$reste = $pdo->prepare('SELECT COUNT(*) FROM tournees WHERE id = ? AND derniere_lat IS NULL AND derniere_lng IS NULL AND derniere_position_le IS NULL');
+$reste->execute([$TOUR_K2]);
+$check('fin_tournee : dernière position effacée (RGPD)', (int) $reste->fetchColumn() === 1);
+
 echo PHP_EOL . $checks . ' assertions, ' . $failures . ' échec(s)' . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
