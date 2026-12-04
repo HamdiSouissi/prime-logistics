@@ -4,7 +4,8 @@ import {
   clearPlaces, getPlaces, makeId, rememberPlace,
 } from './storage.js';
 import { apiRequest } from './api.js';
-import { getUtilisateur } from './auth.js';
+import { getUtilisateur, getEntreprise } from './auth.js';
+import { plannedDeparture } from './core/prediction.js';
 import {
   deleteTourType, getTourType, getTourTypesAffichage, putTourType, resolveTourTypePlaces,
 } from './v11.js';
@@ -375,4 +376,64 @@ export async function tourTypeStats(tourType) {
       : null,
     lastStartedAt: last?.startedAt ?? null,
   };
+}
+
+/**
+ * V1.2 Design LG — « Optimiser l'ordre » d'une tournée type : `optimize` sur
+ * ses lieux, puis `tourtypes.save` dans l'ordre renvoyé. Aucun autre changement.
+ * Renvoie la nouvelle liste d'identifiants, ou null si l'ordre n'a pas changé.
+ */
+export async function optimiserOrdreTourType(tourType) {
+  if (getUtilisateur() === null) return null;
+  const state = getState();
+  try {
+    const detail = await getTourTypeDetailServeur(tourType.id);
+    const places = (detail?.places ?? []).map((item) => ({ ...item, archive: false }));
+    if (places.length < 2) return null;
+    const reglages = getEntreprise()?.reglages ?? null;
+    const depot = Number.isFinite(reglages?.depotLat) && Number.isFinite(reglages?.depotLng)
+      ? { lat: reglages.depotLat, lng: reglages.depotLng }
+      : (state.settings?.depot ?? state.depot);
+    if (!depot || !Number.isFinite(Number(depot.lat)) || !Number.isFinite(Number(depot.lng ?? depot.lon))) {
+      void show({ icon: 'warning', title: 'Aucun dépôt défini', duration: 4000 });
+      return null;
+    }
+    const settings = state.settings ?? {};
+    const result = await apiRequest('optimize', {
+      depot: { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) },
+      stops: places.map((place) => ({
+        id: String(place.id),
+        label: place.nom,
+        lat: place.lat,
+        lng: place.lng,
+        placeId: place.id,
+        serviceS: 1200,
+        service_min: 12,
+        window: place.creneau_debut || place.creneau_fin
+          ? { start: place.creneau_debut ?? null, end: place.creneau_fin ?? null }
+          : null,
+      })),
+      depart_at: plannedDeparture(new Date(), settings.departTime),
+      service_s: places.map(() => 1200),
+      leg_factors: {},
+      return_to_depot: false,
+    });
+    const parId = new Map(places.map((place) => [String(place.id), place]));
+    const ordre = (result.stops ?? [])
+      .map((stop) => parId.get(String(stop.id)))
+      .filter(Boolean);
+    if (ordre.length !== places.length) return null;
+    await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places: ordre } });
+    const { chargerTourtypesEntreprise } = await import('./v11.js');
+    await chargerTourtypesEntreprise(true);
+    const record = { ...tourType, placeIds: ordre.map((place) => place.id) };
+    setState({
+      tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
+      mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
+    });
+    return record.placeIds;
+  } catch (error) {
+    void show({ icon: 'warning', title: error?.message ?? 'Optimisation impossible', duration: 4000 });
+    return null;
+  }
 }

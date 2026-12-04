@@ -6,8 +6,10 @@ import { confirmDialog } from '../ui/dialog.js';
 import { show } from '../ui/island.js';
 import { SCREENS, getState, setState } from '../state.js';
 import {
-  primaryButton, secondaryButton, sheetHeader, splitLabel,
+  primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
+import { createStats } from '../ui/stats.js';
+import { formatDuration } from '../ui/format.js';
 import {
   enseigneColor, enseigneLabel, isUnusualPhone, isValidEmail, learnedDurationMin, normalizeContact, normalizePlaceName,
   resolveTourTypePlaces, stopDurationMin,
@@ -17,9 +19,11 @@ import { apiRequest } from '../api.js';
 import { getUtilisateur } from '../auth.js';
 import { windowLabel } from '../ui/format.js';
 import {
-  loadTourType, openTourTypeDetail, removeFromTourType, renameTourType, removeTourType,
-  restoreTourTypePlaceToday, skipTourTypePlaceToday, undoRemoveFromTourType,
+  loadTourType, openTourTypeDetail, optimiserOrdreTourType, removeFromTourType, renameTourType, removeTourType,
+  restoreTourTypePlaceToday, skipTourTypePlaceToday, tourTypeStats, undoRemoveFromTourType,
 } from '../tourtype-actions.js';
+import { getEntreprise } from '../auth.js';
+import { estBureau } from '../liquid-glass.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 
@@ -285,13 +289,16 @@ function pointRow(tourType, place, index, total, settings) {
   const learned = learnedDurationMin(place);
   const kindLabel = place.type === 'boutique' ? `Boutique · ${duration} min` : `Magasin · ${duration} min`;
   const label = windowLabel(place.window) || null;
+  // Design LG : l'enseigne complète la ligne et le saut est nommé.
+  const enseigne = estBureau() && place.enseigne ? enseigneLabel(place.enseigne) : null;
 
   const copy = el('span', { className: 'pl-tp__copy' }, [
     el('span', { className: 'pl-tp__name', text: place.nom || street || place.label }),
     (place.nom ? place.label : (city || place.secondary)) ? el('span', { className: 'pl-tp__address', text: place.nom ? place.label : [place.secondary, city].filter(Boolean).join(', ') }) : null,
     el('span', {
       className: 'pl-tp__meta',
-      text: [kindLabel, learned !== null ? `appris : ${learned} min` : null].filter(Boolean).join(' · '),
+      text: [enseigne, kindLabel, learned !== null ? `appris : ${learned} min` : null, skipped ? 'Sauté aujourd’hui' : null]
+        .filter(Boolean).join(' · '),
     }),
   ]);
 
@@ -402,6 +409,29 @@ function pointRow(tourType, place, index, total, settings) {
 }
 
 /** Construit l'écran détail « Tournée 1 » (maquette T2). */
+/** V1.2 Design LG : « Départ · Durée · Distance · Fin » — chiffres réels ou « — ». */
+async function chiffresTourType(tourType) {
+  const stats = await tourTypeStats(tourType);
+  const reglages = getEntreprise()?.reglages ?? null;
+  const settings = getState().settings ?? loadSettings(environment);
+  const depart = typeof reglages?.heureDepartHabituelle === 'string' && reglages.heureDepartHabituelle !== ''
+    ? reglages.heureDepartHabituelle
+    : (settings.departTime ?? null);
+  const duree = stats.averageDurationS;
+  let fin = null;
+  if (depart && /^([01]\d|2[0-3]):[0-5]\d$/.test(depart) && duree) {
+    const [heures, minutes] = depart.split(':').map(Number);
+    const total = heures * 60 + minutes + Math.round(duree / 60);
+    fin = `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  }
+  return createStats([
+    { label: 'Départ', value: depart ?? '—' },
+    { label: 'Durée', value: duree ? `~${formatDuration(duree)}` : '—' },
+    { label: 'Distance', value: '—' },
+    { label: 'Fin', value: fin ? `~${fin}` : '—' },
+  ]);
+}
+
 export function renderTourTypeDetail(root, state) {
   clear(root);
   const tourType = state.tourTypeDetail;
@@ -442,6 +472,9 @@ export function renderTourTypeDetail(root, state) {
 
   void (async () => {
     clear(scroller);
+    if (estBureau()) {
+      scroller.append(await chiffresTourType(tourType));
+    }
     scroller.append(el('p', {
       className: 'pl-tp-hint',
       text: 'Glissez un point vers la gauche pour le sauter aujourd’hui ou le retirer de la tournée type.',
@@ -455,6 +488,14 @@ export function renderTourTypeDetail(root, state) {
     scroller.append(group);
 
     const active = (tourType.placeIds ?? []).filter((id) => !(tourType.skippedToday ?? []).includes(id));
+    if (estBureau()) {
+      footer.append(secondaryButton('Optimiser l’ordre', {
+        onClick: async () => {
+          const ids = await optimiserOrdreTourType(getState().tourTypeDetail ?? tourType);
+          if (ids) showToast('Ordre optimisé');
+        },
+      }));
+    }
     footer.append(secondaryButton('Ajouter un point', {
       onClick: () => {
         import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({

@@ -13,6 +13,7 @@ import {
 import {
   createTourType, openTourTypeDetail, tourTypeStats,
 } from '../tourtype-actions.js';
+import { estBureau } from '../liquid-glass.js';
 
 /** « ~4 h 10 » depuis les secondes. */
 function durationLabel(seconds) {
@@ -79,13 +80,25 @@ export function openCreateTourTypeSheet(existingCount) {
   });
 }
 
+/** « Tournée, magasin, adresse » : la ligne correspond-elle à la recherche ? */
+function correspond(tourType, places, recherche) {
+  const q = recherche.trim().toLowerCase();
+  if (q === '') return true;
+  const champs = [tourType.name];
+  for (const place of places) {
+    champs.push(place?.nom, place?.label, place?.secondary);
+  }
+  return champs.some((champ) => String(champ ?? '').toLowerCase().includes(q));
+}
+
 /** Feuille du titre d'une carte : « Renommer / Exporter / Supprimer » (détail uniquement). */
-async function renderRows() {
+async function renderRows(recherche = '') {
   const state = getState();
   const tourTypes = await getTourTypesAffichage();
   const rows = [];
   for (const tourType of tourTypes) {
     const places = await resolveTourTypePlaces(tourType);
+    if (!correspond(tourType, places, recherche)) continue;
     const stats = await tourTypeStats(tourType);
     const loaded = state.loadedTourType?.id === tourType.id;
     const detail = el('span', { className: 'pl-tt-card__detail' }, [
@@ -163,15 +176,46 @@ export function renderTourTypes(root, state) {
     if (subtitle) subtitle.textContent = `${tourTypes.length} tournée${tourTypes.length > 1 ? 's' : ''} · touchez « Charger » pour préparer`;
     clear(scroller);
 
-    if (tourTypes.length === 0) {
-      scroller.append(el('p', {
-        className: 'pl-tt-empty',
-        text: 'Aucune tournée type pour l’instant.',
+    // V1.2 Design LG : recherche « Tournée, magasin, adresse » (encadrement).
+    const liste = el('div');
+    let recherche = '';
+    const majListe = async () => {
+      clear(liste);
+      if (tourTypes.length === 0) {
+        liste.append(el('p', {
+          className: 'pl-tt-empty',
+          text: 'Aucune tournée type pour l’instant.',
+        }));
+        return;
+      }
+      const visibles = await renderRows(recherche);
+      liste.append(sectionTitle('Mes tournées types'));
+      if (visibles.childElementCount === 0) {
+        liste.append(el('p', { className: 'pl-tt-empty', text: 'Aucune tournée ne correspond à cette recherche.' }));
+      } else {
+        liste.append(visibles);
+      }
+    };
+
+    if (estBureau()) {
+      scroller.append(el('input', {
+        className: 'input lg-search',
+        attrs: {
+          type: 'search',
+          id: 'lg-tourtypes-search',
+          placeholder: 'Tournée, magasin, adresse',
+          'aria-label': 'Rechercher une tournée ou un point',
+        },
+        on: {
+          input: (event) => {
+            recherche = event.currentTarget.value ?? '';
+            void majListe();
+          },
+        },
       }));
-    } else {
-      scroller.append(sectionTitle('Mes tournées types'));
-      scroller.append(await renderRows());
     }
+    scroller.append(liste);
+    await majListe();
 
     scroller.append(sectionTitle('Fichiers'));
     scroller.append(el('div', { className: 'pl-tt-files' }, [
@@ -190,7 +234,28 @@ export function renderTourTypes(root, state) {
       }),
     ]));
 
-    footer.append(primaryButton('Créer une tournée type', {
+    // V1.2 Design LG : « Points de livraison » réunit le carnet et l'import.
+    if (estBureau()) {
+      scroller.append(sectionTitle('Points de livraison'));
+      scroller.append(el('div', { className: 'pl-tt-files' }, [
+        el('button', {
+          type: 'button',
+          className: 'pl-tt-file',
+          text: 'Tous les points',
+          attrs: { 'aria-label': 'Voir tous les points' },
+          on: { click: () => setState({ screen: SCREENS.POINTS }) },
+        }),
+        el('button', {
+          type: 'button',
+          className: 'pl-tt-file',
+          text: 'Importer une liste',
+          attrs: { 'aria-label': 'Importer une liste de points' },
+          on: { click: () => pickImportFile() },
+        }),
+      ]));
+    }
+
+    footer.append(primaryButton(estBureau() ? 'Nouvelle' : 'Créer une tournée type', {
       onClick: () => openCreateTourTypeSheet(tourTypes.length),
     }));
   })();

@@ -5,8 +5,9 @@
 
 import { clear, el } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
-import { sheetHeader } from '../ui/clarte.js';
-import { setState } from '../state.js';
+import { sectionTitle, sheetHeader } from '../ui/clarte.js';
+import { apiRequest } from '../api.js';
+import { SCREENS, setState } from '../state.js';
 
 /** Un écran vide de la fenêtre : barre de titre + encadré d'explication. */
 function renderEcranVide(root, { aria, titre, encadre, explication }) {
@@ -57,12 +58,56 @@ export function renderStatistiques(root) {
   });
 }
 
-/** « Points » : carnet des lieux (écran complet au lot 3 du design). */
+/** V1.2 Design LG — « Points » : carnet des lieux (places.list), en lecture seule. */
 export function renderPoints(root) {
-  renderEcranVide(root, {
-    aria: 'Points de livraison',
-    titre: 'Points',
-    encadre: 'Carnet des points — dans cette version',
-    explication: 'La liste de vos lieux, avec nom, téléphone, e-mail et informations, s’affichera ici.',
+  clear(root);
+  const content = el('div', { className: 'sheet-scroll pl-scroll' }, [
+    el('p', { className: 'pl-set-note pl-set-note--center', text: 'Chargement des points…' }),
+  ]);
+
+  const header = sheetHeader({
+    title: 'Points',
+    onClose: () => setState({ screen: SCREENS.PLANNING }),
   });
+  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer les points');
+
+  const sheet = el('section', {
+    className: 'sheet pl-sheet',
+    attrs: { 'aria-label': 'Points de livraison' },
+  }, [header, content, el('div', { className: 'pl-safe' })]);
+
+  initSheet(sheet, { header, scroller: content });
+  root.append(sheet);
+
+  void (async () => {
+    clear(content);
+    let lieux = [];
+    try {
+      const data = await apiRequest('places.list', {});
+      lieux = Array.isArray(data?.places) ? data.places : [];
+    } catch {
+      lieux = [];
+    }
+    if (lieux.length === 0) {
+      content.append(el('p', {
+        className: 'pl-set-note pl-set-note--center',
+        text: 'Aucun point enregistré pour l’instant.',
+      }));
+      return;
+    }
+    content.append(sectionTitle('Carnet des points', `${lieux.length} point${lieux.length > 1 ? 's' : ''}`));
+    const groupe = el('div', { className: 'pl-group' });
+    for (const lieu of lieux) {
+      const lignes = [lieu.telephone, lieu.email, lieu.informations]
+        .filter((valeur) => typeof valeur === 'string' && valeur.trim() !== '');
+      groupe.append(el('div', { className: 'pl-order lg-row' }, [
+        el('div', { className: 'pl-order__body' }, [
+          el('span', { className: 'pl-order__label', text: lieu.nom }),
+          lieu.adresse ? el('span', { className: 'lg-second', text: lieu.adresse }) : null,
+          ...lignes.map((valeur) => el('span', { className: 'lg-second', text: valeur })),
+        ]),
+      ]));
+    }
+    content.append(groupe);
+  })();
 }
