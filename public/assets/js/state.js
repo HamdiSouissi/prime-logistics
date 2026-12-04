@@ -95,6 +95,9 @@ function initialState() {
     planningLoading: false,
     planningError: false,
     planningCopyLoading: false,
+    // V1.2 Design LG : jour affiché du planning et nombre de points par tournée type.
+    planningDay: null,
+    planningPoints: null,
     affectationSheet: null,
     affectationOptions: null,
     affectationLoading: false,

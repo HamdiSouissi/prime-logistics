@@ -96,9 +96,23 @@ body.role-bureau .win .pl-subtitle {
   color: var(--lg-ink-soft);
 }
 
-/* Corps de la fenêtre : défilement interne. */
+/* Corps de la fenêtre : défilement interne, feuille pleine hauteur. */
+body.role-bureau .win .sheet,
+body.lg-auth #login-screen.win .sheet {
+  height: 100% !important;
+  max-height: none !important;
+  transform: none !important;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 body.role-bureau .win .sheet-scroll,
 body.role-bureau .win .pl-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   background: transparent;
   box-shadow: none;
 }
@@ -315,6 +329,208 @@ body.role-bureau .win .pl-chip {
 body.role-bureau .win .pl-chip.is-chosen {
   background: var(--lg-lentille);
   box-shadow: var(--lg-lentille-ombre);
+}
+
+/* ------------------------------------------------------------------- Planning · jour */
+
+/* Navigation « ‹ Semaine 49 › » de la barre de titre. */
+.lg-weeknav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lg-weeknav__arrow {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 17px;
+  background: var(--lg-carte-fond);
+  color: var(--lg-ink);
+}
+
+.lg-weeknav__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lg-ink-soft);
+  white-space: nowrap;
+}
+
+/* Bande des jours Lun.–Sam. : choisi en rond noir, aujourd'hui en rouge. */
+.lg-days {
+  display: flex;
+  gap: 4px;
+  margin: 10px 12px 2px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--lg-verre);
+  backdrop-filter: var(--lg-verre-filtre);
+  -webkit-backdrop-filter: var(--lg-verre-filtre);
+  box-shadow: var(--lg-verre-ombre);
+}
+
+.lg-days__day {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--lg-ink);
+}
+
+.lg-days__name {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: var(--lg-ink-soft);
+}
+
+.lg-days__day.is-today .lg-days__name {
+  color: var(--color-brand-red, #E5202E);
+}
+
+.lg-days__num {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lg-days__day.is-chosen .lg-days__num {
+  background: var(--lg-ink);
+  color: #FFFFFF;
+}
+
+.lg-days__dots {
+  display: flex;
+  gap: 3px;
+  min-height: 4px;
+}
+
+.lg-days__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--lg-ink-soft);
+}
+
+.lg-days__dot--conflict {
+  background: var(--lg-danger);
+}
+
+/* Ligne du jour : pastille couleur, tournée, points, chauffeur. */
+.lg-row__pill {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+}
+
+.lg-row__conflict {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lg-brun, #7A4A00);
+}
+
+.lg-row__driver {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--lg-ink-soft);
+}
+
+.lg-avatar {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: var(--lg-carte-fond);
+  border: .5px solid var(--lg-ligne);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--lg-ink);
+}
+
+/* Pied de fenêtre (« Dupliquer la semaine », « Annuler » / « Affecter »). */
+.lg-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: .5px solid var(--lg-ligne);
+}
+
+.lg-foot__row {
+  display: flex;
+  gap: 8px;
+}
+
+.lg-foot__row .lg-btn {
+  flex: 1 1 0;
+}
+
+.lg-foot__note {
+  text-align: center;
+  margin: 0;
+}
+
+/* Feuille « Affecter une tournée » : fenêtre Planning assombrie derrière. */
+body.role-bureau[data-screen="affectation"] #affectation-screen.win:not([hidden]) {
+  top: auto;
+  max-height: 86%;
+  border-radius: 24px 24px 0 0;
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, .3);
+}
+
+body.role-bureau[data-screen="affectation"] #affectation-screen.win::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: rgba(0, 0, 0, .35);
+}
+
+/* États de la puce « Chauffeur » : Libre (vert), Déjà (brun), neutre. */
+.lg-choice__state {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--lg-ink-soft);
+}
+
+.lg-choice__state--vert {
+  color: var(--lg-vert);
+}
+
+.lg-choice__state--brun {
+  color: var(--lg-brun, #7A4A00);
+}
+
+body.role-bureau .win .pl-chip {
+  min-height: 44px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  padding: 4px 14px;
 }
 
 /* --------------------------------------------------------------- Notification */

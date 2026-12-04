@@ -1,10 +1,13 @@
-// V1.2 M4c : feuille « Affectation » (création ou modification d'une
-// affectation du planning). Légendes TOURNÉE TYPE / CHAUFFEUR en puces,
-// champ DÉPART pré-rempli, bandeau de conflit, pied Retirer + Enregistrer.
+// V1.2 Design LG — feuille « Affecter une tournée » sur la fenêtre Planning
+// assombrie (admin, dispatcher). TOURNÉE TYPE en choix unique (lentille),
+// CHAUFFEUR avec son état réel (Libre / Déjà sur… / Peut faire la tournée),
+// heure de départ, « Annuler » et « Affecter à X ». Données et actions :
+// planning-actions.js (inchangé).
 
 import { getState } from '../state.js';
+import { getUtilisateur } from '../auth.js';
 import { clear, el, icon } from '../ui/dom.js';
-import { sheetHeader, primaryButton, secondaryButton } from '../ui/clarte.js';
+import { sheetHeader, sectionTitle } from '../ui/clarte.js';
 import { initSheet } from '../ui/sheet.js';
 import {
   patchAffectation, fermerAffectation, enregistrerAffectation, retirerAffectation, bandeauxDuJour,
@@ -18,8 +21,30 @@ function libelleDate(dateIso) {
   return texte.charAt(0).toUpperCase() + texte.slice(1);
 }
 
-/** Puces de sélection : choisie = fond noir, texte blanc (comme addpoint). */
-function chipGroup(options, current, onSelect, label) {
+/** « Karim » ou « Karim B. » pour les libellés de la feuille. */
+function nomCourt(nom) {
+  const parties = String(nom ?? '').trim().split(/\s+/);
+  if (parties.length < 2) return parties[0] ?? '';
+  return `${parties[0]} ${parties[1].charAt(0).toUpperCase()}.`;
+}
+
+/**
+ * État réel d'un compte pour le jour de l'affectation :
+ * « Déjà sur la Tournée 1 » (brun), « Peut faire la tournée » pour l'utilisateur
+ * connecté, sinon « Libre » (vert).
+ */
+function etatCompte(compte, sheet) {
+  const jours = getState().planningWeek?.days ?? [];
+  const jour = jours.find((day) => day.date === sheet.date);
+  const autre = (jour?.affectations ?? []).find((affectation) => affectation.chauffeur_id === compte.id
+    && affectation.id !== sheet.affectationId);
+  if (autre) return { texte: `Déjà sur ${autre.tourtype_nom}`, ton: 'brun' };
+  if (compte.id === getUtilisateur()?.id) return { texte: 'Peut faire la tournée', ton: 'neutre' };
+  return { texte: 'Libre', ton: 'vert' };
+}
+
+/** Puces de sélection : choisie = lentille (styles du design LG). */
+function chipGroup(options, current, onSelect, label, detail) {
   const wrap = el('div', { className: 'pl-chips', attrs: { role: 'radiogroup', 'aria-label': label } });
   for (const option of options) {
     const chosen = option.id === current;
@@ -29,15 +54,28 @@ function chipGroup(options, current, onSelect, label) {
       attrs: { role: 'radio', 'aria-checked': String(chosen) },
       on: { click: () => { if (!chosen) onSelect(option.id); } },
     }, [el('span', { className: 'pl-chip__label', text: option.nom })]);
+    const etat = detail ? detail(option) : null;
+    if (etat) {
+      chip.append(el('span', { className: `lg-choice__state lg-choice__state--${etat.ton}`, text: etat.texte }));
+    }
     wrap.append(chip);
   }
   return wrap;
 }
 
-function legende(texte) {
-  return el('div', { className: 'pl-section' }, [
-    el('span', { className: 'pl-section__title', text: texte }),
-  ]);
+/** « Mehdi trouvera sa tournée prête vendredi matin. » (renseignement). */
+function phrasePret(sheet) {
+  const chauffeur = getState().affectationOptions?.comptes
+    ?.find((compte) => compte.id === sheet?.chauffeurId);
+  const nom = nomCourt(chauffeur?.nom);
+  if (nom === '') return '';
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const demain = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  let quand;
+  if (sheet.date === aujourdhui) quand = 'ce matin';
+  else if (sheet.date === demain) quand = 'demain matin';
+  else quand = `${new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(new Date(`${sheet.date}T12:00:00`))} matin`;
+  return `${nom} trouvera sa tournée prête ${quand}.`;
 }
 
 export function renderAffectation(root, state) {
@@ -47,7 +85,7 @@ export function renderAffectation(root, state) {
   const chargement = Boolean(state.affectationLoading);
 
   const header = sheetHeader({
-    title: 'Affectation',
+    title: 'Affecter une tournée',
     subtitle: sheet ? libelleDate(sheet.date) : '',
     onClose: () => fermerAffectation(),
   });
@@ -72,13 +110,28 @@ export function renderAffectation(root, state) {
     const bandeaux = bandeauxDuJour();
     const groupe = el('div', { className: 'affectation-body' });
 
-    groupe.append(legende('TOURNÉE TYPE'));
-    groupe.append(chipGroup(options.tourtypes, sheet.tourtypeId, (id) => patchAffectation({ tourtypeId: id }), 'Tournée type'));
+    groupe.append(sectionTitle('Tournée type'));
+    groupe.append(chipGroup(
+      options.tourtypes,
+      sheet.tourtypeId,
+      (id) => patchAffectation({ tourtypeId: id }),
+      'Tournée type',
+    ));
+    // Raison si le type est déjà retenu ce jour-là : la même journée est fuse.
+    for (const bandeau of bandeaux) {
+      groupe.append(el('div', { className: 'lg-second affectation-conflit', text: bandeau }));
+    }
 
-    groupe.append(legende('CHAUFFEUR'));
-    groupe.append(chipGroup(options.comptes, sheet.chauffeurId, (id) => patchAffectation({ chauffeurId: id }), 'Chauffeur'));
+    groupe.append(sectionTitle('Chauffeur'));
+    groupe.append(chipGroup(
+      options.comptes,
+      sheet.chauffeurId,
+      (id) => patchAffectation({ chauffeurId: id }),
+      'Chauffeur',
+      (compte) => etatCompte(compte, sheet),
+    ));
 
-    groupe.append(legende('DÉPART'));
+    groupe.append(sectionTitle('Départ'));
     groupe.append(el('div', { className: 'pl-group affectation-depart' }, [
       el('label', { className: 'affectation-depart__label', attrs: { for: 'affectation-depart' }, text: 'Heure de départ' }),
       el('input', {
@@ -88,11 +141,6 @@ export function renderAffectation(root, state) {
       }),
     ]));
 
-    for (const bandeau of bandeaux) {
-      groupe.append(el('div', { className: 'notice notice--warning affectation-conflit' }, [
-        icon('warning', 16), el('span', { text: bandeau }),
-      ]));
-    }
     if (sheet.error) {
       groupe.append(el('div', { className: 'notice notice--error affectation-erreur' }, [
         icon('warning', 16), el('span', { text: sheet.error }),
@@ -102,24 +150,40 @@ export function renderAffectation(root, state) {
     corps = el('div', { className: 'sheet-scroll pl-scroll' }, [groupe]);
   }
 
-  const pied = el('div', { className: 'affectation-foot' }, [
+  const phrase = sheet ? phrasePret(sheet) : '';
+  const pied = el('div', { className: 'lg-foot affectation-foot' }, [
     sheet?.affectationId
-      ? secondaryButton('Retirer', {
-        onClick: () => void retirerAffectation(),
-        disabled: Boolean(sheet?.saving),
-        className: 'affectation-foot__remove',
+      ? el('button', {
+        type: 'button',
+        className: 'lg-btn lg-btn--danger',
+        text: 'Retirer',
+        attrs: { disabled: Boolean(sheet?.saving) },
+        on: { click: () => void retirerAffectation() },
       })
       : null,
-    primaryButton('Enregistrer', {
-      disabled: !sheet?.tourtypeId || !sheet?.chauffeurId || Boolean(sheet?.saving),
-      onClick: () => void enregistrerAffectation(),
-      className: 'affectation-foot__save',
-    }),
+    el('div', { className: 'lg-foot__row' }, [
+      el('button', {
+        type: 'button',
+        className: 'lg-btn lg-btn--glass',
+        text: 'Annuler',
+        on: { click: () => fermerAffectation() },
+      }),
+      el('button', {
+        type: 'button',
+        className: 'lg-btn lg-btn--primary',
+        text: sheet?.affectationId
+          ? 'Enregistrer'
+          : `Affecter à ${nomCourt(options?.comptes?.find((compte) => compte.id === sheet?.chauffeurId)?.nom) || '—'}`,
+        attrs: { disabled: !sheet?.tourtypeId || !sheet?.chauffeurId || Boolean(sheet?.saving) },
+        on: { click: () => void enregistrerAffectation() },
+      }),
+    ]),
+    phrase ? el('p', { className: 'lg-second lg-foot__note', text: phrase }) : null,
   ]);
 
   const node = el('section', {
     className: 'sheet affectation-sheet pl-sheet',
-    attrs: { 'aria-label': 'Affectation' },
+    attrs: { 'aria-label': 'Affecter une tournée' },
   }, [header, corps, pied, el('div', { className: 'pl-safe' })]);
 
   initSheet(node, { header, scroller: corps });

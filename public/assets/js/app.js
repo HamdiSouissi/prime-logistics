@@ -477,7 +477,7 @@ function render() {
   roots.importreview.hidden = state.screen !== SCREENS.IMPORTREVIEW;
   roots.login.hidden = state.screen !== SCREENS.LOGIN;
   roots.password.hidden = state.screen !== SCREENS.PASSWORD;
-  roots.planning.hidden = state.screen !== SCREENS.PLANNING;
+  roots.planning.hidden = state.screen !== SCREENS.PLANNING && state.screen !== SCREENS.AFFECTATION;
   roots.affectation.hidden = state.screen !== SCREENS.AFFECTATION;
   roots.equipe.hidden = state.screen !== SCREENS.EQUIPE;
   roots.rgpd.hidden = state.screen !== SCREENS.RGPD;
@@ -525,7 +525,9 @@ function render() {
   if (state.screen === SCREENS.EN_DIRECT) safeRender(() => renderEnDirect(roots.endirect, state));
   if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));
   if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
-  if (state.screen === SCREENS.PLANNING) safeRender(() => renderPlanning(roots.planning, state));
+  if (state.screen === SCREENS.PLANNING || state.screen === SCREENS.AFFECTATION) {
+    safeRender(() => renderPlanning(roots.planning, state));
+  }
   if (state.screen === SCREENS.AFFECTATION) safeRender(() => renderAffectation(roots.affectation, state));
 
   // V1.2 Design LG : mode de présentation (admin, dispatcher) et Dock.
