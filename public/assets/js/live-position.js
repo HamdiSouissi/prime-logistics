@@ -1,0 +1,94 @@
+// V1.3 — Envoi de la position du téléphone vers le bureau (tours.position).
+// RGPD : UNIQUEMENT pendant une tournée démarrée et non terminée ; une seule
+// position est envoyée à la fois (le serveur ne garde que la dernière, sans
+// historique) et l'envoi s'arrête immédiatement à la fin ou à l'abandon.
+// Uniquement en ligne, jamais de file d'attente : une position ratée est
+// simplement remplacée par la suivante.
+
+import { apiRequest } from './api.js';
+import { getUtilisateur } from './auth.js';
+import { getPosition } from './geo.js';
+import { getState } from './state.js';
+
+const PAS_MS = 20000;        // cadence du contrôle (au plus une fois toutes les 20 s)
+const PERIODE_MS = 60000;    // envoi automatique toutes les 60 s
+const SEUIL_M = 150;         // ou dès 150 m parcourus (écart depuis la dernière envoyée)
+
+let timer = 0;
+let derniereEnvoyee = null;  // { lat, lng, ms } de la dernière position acceptée
+let dernierEnvoiMs = 0;
+
+/** Distance à vol d'oiseau en mètres (haversine). */
+function distanceM(a, b) {
+  const rayon = 6371000;
+  const radians = (deg) => (deg * Math.PI) / 180;
+  const dLat = radians(b.lat - a.lat);
+  const dLng = radians(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2
+    + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * rayon * Math.asin(Math.sqrt(h));
+}
+
+/** Vrai si la position peut être partagée : compte connecté, tournée en cours. */
+function tournesPartageable() {
+  return getUtilisateur() !== null
+    && Boolean(getState().liveTour)
+    && getState().liveTour.status === 'in_progress';
+}
+
+function pas() {
+  if (!tournesPartageable()) {
+    // Fin ou abandon : arrêt immédiat (RGPD).
+    arreterPartagePosition();
+    return;
+  }
+  // Uniquement en ligne ; hors ligne, on laissera le prochain pas reprendre.
+  if (globalThis.navigator?.onLine === false) return;
+
+  const position = getPosition();
+  if (!position || !Number.isFinite(position.lat) || !Number.isFinite(position.lng)) return;
+
+  const maintenant = Date.now();
+  const ecartM = derniereEnvoyee ? distanceM(derniereEnvoyee, position) : Infinity;
+  const depuisEnvoi = maintenant - dernierEnvoiMs;
+  // Départ : premier envoi dès la première position ; puis 60 s écoulées ou 150 m.
+  const premire = dernierEnvoiMs === 0;
+  if (!premiere && depuisEnvoi < PAS_MS) return;
+  if (!premiere && depuisEnvoi < PERIODE_MS && ecartM < SEUIL_M) return;
+
+  const liveTour = getState().liveTour;
+  const payload = {
+    tourId: liveTour.id,
+    lat: position.lat,
+    lng: position.lng,
+    at: new Date().toISOString(),
+    // La prédiction existante du téléphone fournit la fin prévue ; valable si elle existe.
+    fin_prevue: liveTour.prediction?.endAtPredicted ?? null,
+    en_pause: Boolean(liveTour.pauses?.current),
+  };
+
+  // Pas de file : on n'attend pas et on ne renvoie pas ; le prochain pas reprendra.
+  apiRequest('tours.position', payload)
+    .then(() => {
+      derniereEnvoyee = { lat: position.lat, lng: position.lng };
+      dernierEnvoiMs = maintenant;
+    })
+    .catch(() => {
+      // Route indisponible ou limitation : la position ratée est remplacée par la suivante.
+    });
+}
+
+/** Démarre le partage pendant la tournée (appelé lors du démarrage ou de la reprise). */
+export function demarrerPartagePosition() {
+  if (timer || !tournesPartageable()) return;
+  timer = setInterval(pas, PAS_MS);
+  pas();
+}
+
+/** Arrêt immédiat : fin de tournée, abandon, ou vérification d'un tour terminé. */
+export function arreterPartagePosition() {
+  if (timer) clearInterval(timer);
+  timer = 0;
+  derniereEnvoyee = null;
+  dernierEnvoiMs = 0;
+}

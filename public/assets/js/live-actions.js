@@ -4,6 +4,7 @@
 import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
 import { arretPourSync, enregistrerEvenement, retirerEvenement } from './sync-queue.js';
+import { arreterPartagePosition, demarrerPartagePosition } from './live-position.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
   applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour, toStop,
@@ -75,6 +76,7 @@ export async function startLiveTour() {
   if (state.liveTour?.status === 'in_progress') {
     // V1.1.2 D2 : la reprise depuis l'accueil relance aussi le suivi continu.
     startPositionWatch();
+    demarrerPartagePosition();
     setState({ screen: SCREENS.LIVE, highlightedStopId: nextStop(state.liveTour)?.id ?? null });
     return;
   }
@@ -94,17 +96,6 @@ export async function startLiveTour() {
     // V1.2 M4b : l'affectation du planning suit la tournée (carte « En cours », sync en M5).
     affectationId: state.tour?.affectationId ?? null,
   }), position);
-  // V1.2 M5 : l'événement part vers la file d'envoi (compte connecté).
-  await enregistrerEvenement({
-    type: 'depart',
-    tourId: started?.id,
-    data: {
-      affectationId: started?.affectationId ?? null,
-      // Tous les arrêts prévus : le serveur les crée dès le départ.
-      stops: (started?.stops ?? []).map((item) => ({ stopId: item.id, ...arretPourSync(started, item.id) })),
-    },
-    position,
-  });
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
   // référence figée (endAtPredicted) pour l'écart affiché pendant la tournée.
@@ -115,6 +106,27 @@ export async function startLiveTour() {
     factors
   );
 
+  // V1.2 M5 : l'événement part vers la file d'envoi (compte connecté).
+  // V1.3 : le plan prévu (durée, distance) et les ETA accompagnent le départ.
+  await enregistrerEvenement({
+    type: 'depart',
+    tourId: liveTour.id,
+    data: {
+      affectationId: liveTour.affectationId ?? null,
+      plan: {
+        duree_s: Math.round(Number(liveTour.totals?.plannedDurationS) || 0),
+        distance_m: Math.round(Number(liveTour.totals?.plannedDistanceM) || 0),
+      },
+      // Tous les arrêts prévus : le serveur les crée dès le départ, ETA compris.
+      stops: (liveTour.stops ?? []).map((item) => ({
+        stopId: item.id,
+        etaAt: item.etaAt ?? null,
+        ...arretPourSync(liveTour, item.id),
+      })),
+    },
+    position,
+  });
+
   setState({
     liveTour,
     screen: SCREENS.LIVE,
@@ -123,6 +135,8 @@ export async function startLiveTour() {
   });
   // V1.1.2 D2 : le suivi continu démarre au « Démarrer la tournée ».
   startPositionWatch();
+  // V1.3 : le partage de position vers le bureau (RGPD : tournée en cours seulement).
+  demarrerPartagePosition();
   void acquireWakeLock();
 }
 
@@ -247,6 +261,8 @@ export async function discardLiveTour() {
   if (!confirmed) return false;
   releaseWakeLock();
   stopPositionWatch();
+  // V1.3 : RGPD — l'envoi de la position s'arrête immédiatement à l'abandon.
+  arreterPartagePosition();
   setState({
     liveTour: null,
     screen: SCREENS.HOME,
@@ -775,6 +791,8 @@ export async function finishLiveTour() {
   const position = await capturePosition();
   releaseWakeLock();
   stopPositionWatch();
+  // V1.3 : RGPD — l'envoi de la position s'arrête immédiatement à la fin.
+  arreterPartagePosition();
   const completed = completeTour(liveTour, position);
   await enregistrerEvenement({
     type: 'fin_tournee',

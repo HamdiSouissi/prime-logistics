@@ -39,9 +39,10 @@ export function chargerEquipe() {
 export function ouvrirCompte(mode, compte = null) {
   setState({
     compteSheet: mode === 'create'
-      ? { mode: 'create', nom: '', email: '', role: 'chauffeur', tempPassword: null, saving: false }
+      ? { mode: 'create', nom: '', email: '', telephone: '', role: 'chauffeur', tempPassword: null, saving: false }
       : {
-        mode: 'edit', id: compte.id, nom: compte.nom, email: compte.email, role: compte.role,
+        mode: 'edit', id: compte.id, nom: compte.nom, email: compte.email,
+        telephone: compte.telephone ?? '', role: compte.role,
         actif: compte.actif !== false, tempPassword: null, saving: false,
       },
   });
@@ -66,7 +67,9 @@ function payloadCompte(sheet) {
   const nom = typeof sheet.nom === 'string' ? sheet.nom.trim() : '';
   const email = typeof sheet.email === 'string' ? sheet.email.trim() : '';
   if (nom === '' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
-  return { nom, email, role: sheet.role };
+  // V1.3 : téléphone facultatif (40 caractères max, selon l'API).
+  const telephone = typeof sheet.telephone === 'string' ? sheet.telephone.trim().slice(0, 40) : '';
+  return { nom, email, telephone, role: sheet.role };
 }
 
 /**

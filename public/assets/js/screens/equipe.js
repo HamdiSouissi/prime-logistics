@@ -182,6 +182,8 @@ function feuilleCompte(sheet) {
     el('div', { className: 'auth-group equipe-form' }, [
       champTexte({ etiquette: 'Nom', valeur: sheet.nom, onSaisie: (v) => { majCompteQuiet('nom', v); bouton.refresh(); } }),
       champTexte({ etiquette: 'E-mail', valeur: sheet.email, type: 'email', onSaisie: (v) => { majCompteQuiet('email', v); bouton.refresh(); } }),
+      // V1.3 : téléphone du compte (rappel possible depuis le suivi en direct).
+      champTexte({ etiquette: 'Téléphone', valeur: sheet.telephone ?? '', type: 'tel', onSaisie: (v) => { majCompteQuiet('telephone', v); bouton.refresh(); } }),
     ]),
     sectionTitle('Rôle'),
     el('div', { className: 'pl-group' }, [segmenteRole(sheet.role, (valeur) => majCompte('role', valeur))]),

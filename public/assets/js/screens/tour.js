@@ -6,6 +6,7 @@ import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
+import { getUtilisateur } from '../auth.js';
 import { clearLocalState } from '../storage.js';
 import { startLiveTour } from '../live-actions.js';
 import { clockLabel, predictionRange } from '../core/prediction.js';
@@ -314,7 +315,16 @@ export function renderTour(root, state) {
     orderSection(state, custom, settings),
   ]);
 
-  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [buildSteps(state)]);
+  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
+    buildSteps(state),
+    // V1.3 (mode compte) : une ligne discrète pour la transparence, tournée seulement.
+    getUtilisateur() !== null
+      ? el('p', {
+        className: 'pl-vrow-note',
+        text: 'Votre position est partagée avec le bureau pendant la tournée, et seulement pendant la tournée.',
+      })
+      : null,
+  ]);
 
   const startButton = primaryButton(
     state.liveTour?.status === 'in_progress' ? 'Reprendre la tournée' : 'Démarrer la tournée',
