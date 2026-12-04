@@ -44,6 +44,7 @@ import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
 import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
+import { arreterEnDirect } from './live-direct.js';
 import { show } from './ui/island.js';
 
 const roots = {
@@ -523,6 +524,7 @@ function render() {
   if (state.screen === SCREENS.EQUIPE) safeRender(() => renderEquipe(roots.equipe, state));
   if (state.screen === SCREENS.RGPD) safeRender(() => renderRgpd(roots.rgpd, state));
   if (state.screen === SCREENS.EN_DIRECT) safeRender(() => renderEnDirect(roots.endirect, state));
+  if (state.screen !== SCREENS.EN_DIRECT) arreterEnDirect(); // V1.3 : aucun appel en arrière-plan.
   if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));
   if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
   if (state.screen === SCREENS.PLANNING || state.screen === SCREENS.AFFECTATION) {

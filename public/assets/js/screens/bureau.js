@@ -8,6 +8,7 @@ import { initSheet } from '../ui/sheet.js';
 import { sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { apiRequest } from '../api.js';
 import { SCREENS, setState } from '../state.js';
+import { arreterEnDirect, demarrerEnDirect } from '../live-direct.js';
 
 /** Un écran vide de la fenêtre : barre de titre + encadré d'explication. */
 function renderEcranVide(root, { aria, titre, encadre, explication }) {
@@ -38,14 +39,28 @@ function renderEcranVide(root, { aria, titre, encadre, explication }) {
   root.append(sheet);
 }
 
-/** « Suivi en direct » : arrive en V1.3. */
+/** « Suivi en direct » (V1.3) : carte des tournées du jour + fenêtre d'avancement. */
 export function renderEnDirect(root) {
-  renderEcranVide(root, {
-    aria: 'Suivi en direct',
-    titre: 'En direct',
-    encadre: 'Suivi en direct — arrive en V1.3',
-    explication: 'Les tournées en cours, la progression des livraisons et les retards s’afficheront ici.',
+  clear(root);
+  const mapContainer = el('div', { className: 'lg-live-map', attrs: { 'aria-label': 'Carte des tournées du jour' } });
+  const fenetre = el('div', { className: 'lg-live-window lg-window' });
+  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [mapContainer, fenetre]);
+
+  const header = sheetHeader({
+    title: 'En direct',
+    onClose: () => setState({ screen: SCREENS.PLANNING }),
   });
+  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer le suivi en direct');
+
+  const sheet = el('section', {
+    className: 'sheet pl-sheet',
+    attrs: { 'aria-label': 'Suivi en direct' },
+  }, [header, content, el('div', { className: 'pl-safe' })]);
+
+  initSheet(sheet, { header, scroller: content });
+  root.append(sheet);
+  // Rafraîchissement toutes les 20 s, arrêté à la sortie de l'écran (app.js).
+  demarrerEnDirect({ fenetre, mapContainer, onClickTour: null });
 }
 
 /** « Statistiques » : arrivent en V1.4. */

@@ -907,3 +907,137 @@ body.role-bureau .win .equipe-right svg {
     animation: none !important;
   }
 }
+/* =====================================================================
+   Suivi en direct (V1.3) — écran « En direct » (admin, dispatcher).
+   ===================================================================== */
+
+.lg-live-map {
+  height: 320px;
+  width: 100%;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #E8ECEF;
+}
+
+.lg-live-window {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lg-live-stats {
+  display: flex;
+  gap: 10px;
+}
+
+.lg-live-stat {
+  flex: 1;
+  background: rgba(255, 255, 255, .78);
+  border-radius: 14px;
+  padding: 10px 8px;
+  text-align: center;
+  backdrop-filter: blur(16px);
+}
+
+.lg-live-stat__value {
+  display: block;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.lg-live-stat__label {
+  display: block;
+  font-size: 12px;
+  color: #6C7278;
+}
+
+.lg-live-card__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lg-live-card__spot {
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  flex: none;
+}
+
+.lg-live-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  flex: 1;
+}
+
+.lg-live-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, .08);
+  overflow: hidden;
+}
+
+.lg-live-bar__fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #0A84FF;
+}
+
+.lg-live-pill {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.lg-live-pill--retard {
+  background: #FFE5E7;
+  color: #B3252F;
+}
+
+.lg-live-pill--avance {
+  background: #E1F2E4;
+  color: #1E7032;
+}
+
+.lg-live-pill--ok {
+  background: #EDEFF2;
+  color: #4A5058;
+}
+
+.lg-live-pill--pause {
+  background: #ECECEC;
+  color: #5A5F66;
+}
+
+.lg-live-offline {
+  background: #FFE9C7;
+  color: #8A5B00;
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.lg-live-truck div {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lg-live-bar__fill {
+    transition: none !important;
+  }
+}
