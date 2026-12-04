@@ -82,6 +82,53 @@ foreach ($precached as $pathPart) {
 }
 $check('toutes les ressources précachées existent', $missing === [], implode(', ', $missing));
 
+// V1.3 : cache à v43 et chaque module JS importé par l'appli présent dans
+// SHELL_ASSETS (sinon l'appli ne démarre plus hors ligne).
+$viewHtml = (string) file_get_contents($root . '/public/index.php');
+$check(
+    'cache v43 dans sw.js et index.php',
+    $swAssetVersion === 'v43' && $swVersion === 'prime-v43'
+        && str_contains($viewHtml, "\$assetVersion = 'v43';"),
+    $swVersion . ' / ' . $swAssetVersion
+);
+$check(
+    'design et suivi en direct précachés',
+    in_array('/assets/css/liquid-glass.css', $precached, true)
+        && in_array('/assets/js/liquid-glass.js', $precached, true)
+        && in_array('/assets/js/screens/bureau.js', $precached, true)
+        && in_array('/assets/js/live-direct.js', $precached, true)
+        && in_array('/assets/js/live-position.js', $precached, true)
+);
+$importsVus = [];
+$todo = [realpath($root . '/public/assets/js/app.js')];
+while ($todo !== []) {
+    $chemin = array_pop($todo);
+    if ($chemin === null || $chemin === false || isset($importsVus[$chemin])) continue;
+    $importsVus[$chemin] = true;
+    if (!is_file($chemin)) continue;
+    $source = (string) file_get_contents($chemin);
+    preg_match_all("~from\s+'([^']+)'~", $source, $m);
+    foreach ($m[1] as $spec) {
+        if ($spec === '' || $spec[0] !== '.') continue;
+        $cible = realpath(dirname($chemin) . '/' . preg_replace('/\.js$/', '', $spec) . '.js');
+        if ($cible !== false) $todo[] = $cible;
+    }
+}
+$manquants = [];
+$prefixeSlash = str_replace('\\', '/', $root) . '/public/';
+foreach (array_keys($importsVus) as $chemin) {
+    $realSlash = str_replace('\\', '/', $chemin);
+    if (strpos($realSlash, $prefixeSlash) !== 0) {
+        $manquants[] = $chemin;
+        continue;
+    }
+    $url = '/' . substr($realSlash, strlen($prefixeSlash));
+    if (!in_array($url, $precached, true)) {
+        $manquants[] = $url;
+    }
+}
+$check('tous les modules importés sont précachés', $manquants === [], implode(', ', $manquants));
+
 $html = (string) file_get_contents($root . '/public/index.php');
 $check(
     'balises d’installation présentes',
@@ -707,12 +754,13 @@ $check(
 );
 $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
-    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css'], true)) continue;
+    // liquid-glass.css : thème Liquid Glass V1.2 (design validé) avec ses propres couleurs.
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css et clarte.css', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css, clarte.css et liquid-glass.css', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {
