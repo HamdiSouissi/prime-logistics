@@ -1041,3 +1041,96 @@ body.role-bureau .win .equipe-right svg {
     transition: none !important;
   }
 }
+
+/* Détail d'une tournée en cours (V1.3). */
+.lg-live-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.lg-live-retour {
+  margin: 0 16px 8px;
+}
+
+.lg-live-detail-row__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lg-live-detail-row__title {
+  font-size: 15px;
+  font-weight: 600;
+  flex: 1;
+}
+
+.lg-live-detail-row__title--livre {
+  text-decoration: line-through;
+  color: #8A9098;
+}
+
+.lg-live-detail-row__heure {
+  font-size: 13px;
+  color: #6C7278;
+}
+
+.lg-live-detail-row__heure--ok {
+  color: #248A3D;
+  font-weight: 600;
+}
+
+.lg-live-detail-row__heure--echec {
+  color: #B3252F;
+  font-weight: 600;
+}
+
+.lg-live-detail-row__motif {
+  color: #B3252F;
+  font-size: 13px;
+  margin: 2px 0 0;
+}
+
+.lg-live-detail-row--suivant {
+  background: #FFF1F1;
+}
+
+.lg-live-pill--suivant {
+  background: #FFEAEC;
+  color: #B3252F;
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+/* Notification « Livraison échouée » (V1.3), en haut, auto-supprimée après 8 s. */
+.lg-live-alert {
+  position: fixed;
+  top: calc(var(--safe-top, 0px) + 12px);
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 16px;
+  padding: 12px 14px;
+  z-index: 2000;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+
+.lg-live-alert__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+}
+
+.lg-live-alert__title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lg-live-alert__detail {
+  font-size: 13px;
+  color: #6C7278;
+}

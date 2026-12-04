@@ -32,3 +32,45 @@ Les lieux : le nom, le téléphone, l’e-mail et les informations saisis pour u
 
 Pour toute question sur vos données, contactez l'administrateur de votre
 entreprise.
+
+---
+
+# V1.3 — Suivi en direct (bureau) : la dernière position seulement
+
+Depuis la V1.3, l'administrateur et le dispatcher peuvent suivre les tournées
+du jour sur leur téléphone (écran « En direct »). Le traitement de la position
+respecte les règles suivantes.
+
+## Règles
+- **Partagée seulement pendant la tournée** : la position est envoyée uniquement
+  pendant une tournée démarrée et non terminée. Avant le départ et après la fin
+  ou l'abandon, aucune position n'est envoyée : le téléphone arrête immédiatement
+  l'envoi et le serveur refuse toute nouvelle position (403/409).
+- **La dernière position seulement** : le serveur ne conserve UNIQUEMENT la
+  dernière position connue (`tournees.derniere_lat`, `derniere_lng`,
+  `derniere_position_le`). **Aucun historique de positions** n'est conservé, ni
+  en base ni ailleurs. Une position plus ancienne qu'une position déjà reçue est
+  ignorée (pas de rejeu).
+- **Effacement en fin de tournée** : la fin de tournée (`fin_tournee`) et
+  l'abandon effacent la dernière position de la base. Une tournée terminée ne
+  conserve donc aucune trace de sa progression de position.
+- **Transparence** : l'écran « Tournée prête » l'indique au chauffeur :
+  « Votre position est partagée avec le bureau pendant la tournée, et seulement
+  pendant la tournée. »
+- **Affichage limité** : l'écran « En direct » ne montre que les positions datées
+  de moins de 10 minutes ; au-delà, la position est « Position inconnue ».
+- **Usage limité** : la position sert uniquement à afficher les tournées en cours
+  (camion, progression, retards). Aucun classement, aucune sanction, aucune
+  automatisation, aucun profilage.
+
+## Données concernées
+- `tournees.derniere_lat`, `derniere_lng`, `derniere_position_le` : la dernière
+  position uniquement, effacée en fin de tournée.
+- `tournees.fin_prevue` : prédiction d'arrivée (pas une donnée de géolocalisation).
+- `utilisateurs.telephone` : facultatif, saisi par l'administrateur, sert
+  uniquement à appeler un chauffeur depuis l'écran de détail.
+
+## Droits
+- L'administrateur peut retirer le téléphone d'un compte à tout moment (feuille
+  du compte, champ « Téléphone » vidé, « Enregistrer »).
+- La désactivation d'un utilisateur supprime son accès immédiatement.

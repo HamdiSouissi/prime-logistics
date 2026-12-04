@@ -111,6 +111,7 @@ function initialState() {
     equipeError: false,
     // V1.2 Design LG : filtre Tous · Chauffeurs · Bureau.
     equipeFiltre: 'tous',
+    enDirectDetailId: null, // V1.3 : détail d'une tournée en cours (écran En direct)
     compteSheet: null,
     loading: null,
     error: null,

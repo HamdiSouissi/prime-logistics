@@ -5,6 +5,7 @@
 
 import { el, icon } from './ui/dom.js';
 import { apiRequest } from './api.js';
+import { setState } from './state.js';
 
 // Couleurs des tournées (mêmes que le Planning).
 const COULEURS_TOURNEE = ['#D11F2B', '#0A84FF', '#248A3D', '#C77700', '#8E5CF5'];
@@ -18,6 +19,9 @@ let calqueTraces = null;     // L.layerGroup des tracés
 let calqueCamions = null;    // L.layerGroup des camions
 const cacheTraces = new Map(); // id + liste arrêts → tracé lat/lng[]
 const repliees = new Set();    // tournées terminées repliées par l'utilisateur
+const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
+const echecsPrecedents = new Map(); // id tournée → compte d'échecs du rafraîchissement précédent
+let premierChargement = true;  // jamais de notification au premier chargement
 let dernierSuccesLf = '--:--';
 
 function couleurPour(tour, index) {
@@ -105,7 +109,7 @@ function carteTournee(tour, index, lignesStatut, onClick) {
 }
 
 /** Tracé d'une tournée : tracé réel acquis via l'action route, repli en ligne droite. */
-async function traceTournee(tour) {
+export async function traceTournee(tour) {
   const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
   if (arrets.length < 2) return [];
   const cle = `${tour.id}|${arrets.map((a) => a.id).join(',')}`;
@@ -229,11 +233,51 @@ function construireFenetre(liste, { horsLigne, onClickTour }) {
   ]);
 }
 
+/** Accès à une tournée du dernier chargement (écran de détail). */
+export function obtenirTour(id) {
+  return toursParId.get(String(id)) ?? null;
+}
+
+/** Notification « Livraison échouée » à chaque nouvel échec entre deux rafraîchissements. */
+function notifierNouvelEchec(tour) {
+  const arrets = (tour.arrets ?? []).filter((arret) => arret.statut === 'echec');
+  const dernier = arrets[arrets.length - 1];
+  const alerte = el('div', { className: 'lg-notification lg-live-alert', attrs: { role: 'alert' } }, [
+    el('div', { className: 'lg-live-alert__body' }, [
+      el('span', { className: 'lg-live-alert__title', text: `Livraison échouée · ${tour.tournee_type?.nom ?? 'Tournée'}` }),
+      el('span', { className: 'lg-live-alert__detail', text: `${dernier?.nom ?? 'Arrêt'} · ${dernier?.motif_echec ?? 'Échec'}` }),
+    ]),
+    el('button', {
+      type: 'button', className: 'pl-mini-pill', text: 'Voir',
+      on: { click: () => { alerte.remove(); setState({ enDirectDetailId: String(tour.id) }); } },
+    }),
+  ]);
+  globalThis.document?.body.append(alerte);
+  globalThis.setTimeout(() => alerte.remove(), 8000);
+}
+
 /** Charge live.today et met à jour fenêtre + carte (un seul appel). */
 export async function chargerEnDirect({ fenetre, mapContainer, onClickTour }) {
   try {
     const data = await apiRequest('live.today');
     const liste = Array.isArray(data?.tours) ? data.tours : [];
+    toursParId.clear();
+    for (const tour of liste) {
+      toursParId.set(String(tour.id), tour);
+    }
+    // Nouvel échec entre deux rafraîchissements : notification (jamais au premier chargement).
+    if (!premierChargement) {
+      for (const tour of liste) {
+        const echecs = Number(tour.compteurs?.echecs || 0);
+        if (echecs > (echecsPrecedents.get(String(tour.id)) ?? 0)) {
+          notifierNouvelEchec(tour);
+        }
+      }
+    }
+    for (const tour of liste) {
+      echecsPrecedents.set(String(tour.id), Number(tour.compteurs?.echecs || 0));
+    }
+    premierChargement = false;
     const horsLigne = globalThis.navigator?.onLine === false;
     if (!horsLigne) {
       dernierSuccesLf = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
