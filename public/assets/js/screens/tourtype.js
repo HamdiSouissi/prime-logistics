@@ -9,7 +9,7 @@ import {
   primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
 import { createStats } from '../ui/stats.js';
-import { formatDuration } from '../ui/format.js';
+import { formatDistance, formatDuration } from '../ui/format.js';
 import {
   enseigneColor, enseigneLabel, isUnusualPhone, isValidEmail, learnedDurationMin, normalizeContact, normalizePlaceName,
   resolveTourTypePlaces, stopDurationMin,
@@ -427,7 +427,13 @@ async function chiffresTourType(tourType) {
   return createStats([
     { label: 'Départ', value: depart ?? '—' },
     { label: 'Durée', value: duree ? `~${formatDuration(duree)}` : '—' },
-    { label: 'Distance', value: '—' },
+    // Distance : uniquement quand un calcul réel la connaît (« Optimiser l'ordre »).
+    ...(() => {
+      const distance = getState().tourTypeDistanceM;
+      return distance && distance.id === tourType.id && Number(distance.distanceM) > 0
+        ? [{ label: 'Distance', value: formatDistance(Number(distance.distanceM)) }]
+        : [];
+    })(),
     { label: 'Fin', value: fin ? `~${fin}` : '—' },
   ]);
 }

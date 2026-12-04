@@ -229,6 +229,13 @@ function sectionsSession() {
         glyph: 'refresh2', tone: 'dark', title: 'Synchronisation',
         detail: sousLigneSynchronisation(), chevron: false,
       }),
+      // V1.2 Design LG (Lot 5) : changement volontaire du mot de passe (bureau).
+      ...(estBureau()
+        ? [v11Row({
+          glyph: 'lock', tone: 'gray', title: 'Mot de passe',
+          onActivate: () => setState({ screen: SCREENS.PASSWORD, passwordChange: true }),
+        })]
+        : []),
       v11Row({
         glyph: 'power', tone: 'red', title: 'Se déconnecter',
         last: true, chevron: false, danger: true, onActivate: deconnexion,

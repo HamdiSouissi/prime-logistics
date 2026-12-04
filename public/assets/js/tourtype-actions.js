@@ -430,6 +430,8 @@ export async function optimiserOrdreTourType(tourType) {
     setState({
       tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
       mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
+      // Distance réelle renvoyée par `optimize`, affichée si elle est connue.
+      tourTypeDistanceM: { id: tourType.id, distanceM: Number(result.distance) || 0 },
     });
     return record.placeIds;
   } catch (error) {

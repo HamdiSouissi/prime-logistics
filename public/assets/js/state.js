@@ -98,9 +98,13 @@ function initialState() {
     // V1.2 Design LG : jour affiché du planning et nombre de points par tournée type.
     planningDay: null,
     planningPoints: null,
+    // V1.2 Design LG (Lot 5) : distance réelle connue d'une tournée type (optimize).
+    tourTypeDistanceM: null,
     affectationSheet: null,
     affectationOptions: null,
     affectationLoading: false,
+    // V1.2 Design LG (Lot 5) : changement volontaire du mot de passe (Réglages).
+    passwordChange: false,
     // V1.2 M4d : Équipe (liste des comptes) et feuille d'un compte.
     equipeUsers: null,
     equipeLoading: false,
