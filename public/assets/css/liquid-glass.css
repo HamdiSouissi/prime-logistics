@@ -1,0 +1,578 @@
+/* V1.2 Design LG — « Liquid Glass » pour l'encadrement (admin, dispatcher).
+   Ce fichier ne s'applique QUE sous body.role-bureau (utilisateur admin ou
+   dispatcher sur un écran de bureau) et body.lg-auth (écran Connexion, commun
+   aux trois rôles). Le chauffeur et le mode sans compte ne voient absolument
+   rien changer : leur design reste celui de la V1.1 (« Clarté »).
+   Toutes les couleurs et matières du design LG sont rassemblées ici. */
+
+/* ------------------------------------------------------------------ Variables */
+
+body.role-bureau,
+body.lg-auth {
+  --lg-ink: rgba(10, 10, 10, .9);
+  --lg-ink-soft: #545458;
+  --lg-fond-carte: #ECE8DF;
+  --lg-fenetre-fond: linear-gradient(160deg, rgba(248, 248, 250, .6), rgba(240, 240, 245, .46));
+  --lg-fenetre-lisere: inset 0 1px 1px rgba(255, 255, 255, .9);
+  --lg-fenetre-ombre: 0 24px 60px rgba(0, 0, 0, .2);
+  --lg-verre: linear-gradient(160deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, .2) 55%, rgba(255, 255, 255, .36));
+  --lg-verre-filtre: blur(16px) saturate(190%) brightness(1.04);
+  --lg-verre-ombre: inset 0 1px 1px rgba(255, 255, 255, .8), 0 8px 28px rgba(0, 0, 0, .14);
+  --lg-carte-fond: rgba(255, 255, 255, .5);
+  --lg-carte-rayon: 14px;
+  --lg-ligne: rgba(0, 0, 0, .1);
+  --lg-probleme: rgba(255, 228, 228, .55);
+  --lg-lentille: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .62));
+  --lg-lentille-ombre: 0 2px 8px rgba(0, 0, 0, .14);
+  --lg-danger: #C2312B;
+  --lg-vert: #248A3D;
+  --lg-brun: #7A4A00;
+}
+
+/* ------------------------------------------------------------------ Fenêtre */
+
+/* Pas de capsules flottantes en mode bureau : la fenêtre porte sa barre de titre. */
+body.role-bureau .app-header {
+  display: none;
+}
+
+/* La section d'écran visible devient la fenêtre flottante au-dessus de la carte. */
+body.role-bureau .win:not([hidden]),
+body.lg-auth #login-screen.win:not([hidden]) {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  top: calc(var(--safe-top, 0px) + 54px);
+  bottom: 109px; /* au-dessus du Dock */
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  background: var(--lg-fenetre-fond);
+  backdrop-filter: blur(30px) saturate(200%);
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  box-shadow: var(--lg-fenetre-lisere), var(--lg-fenetre-ombre);
+  overflow: hidden;
+}
+
+/* L'écran Connexion est seul, sans Dock : la fenêtre occupe toute la hauteur. */
+body.lg-auth #login-screen.win:not([hidden]) {
+  top: 24px;
+  bottom: 24px;
+  max-width: 430px;
+  margin: 0 auto;
+}
+
+/* Barre de titre 46 px : titre 17 px 700 à gauche, action à droite. */
+body.role-bureau .win .pl-head,
+body.lg-auth #login-screen.win .pl-head {
+  flex: 0 0 auto;
+  min-height: 46px;
+  padding: 0 14px;
+  border-bottom: .5px solid var(--lg-ligne);
+  background: transparent;
+}
+
+body.role-bureau .win .pl-head .sheet-handle,
+body.lg-auth #login-screen.win .pl-head .sheet-handle {
+  display: none;
+}
+
+body.role-bureau .win .pl-head__row {
+  min-height: 46px;
+  align-items: center;
+}
+
+body.role-bureau .win .pl-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -.2px;
+  color: var(--lg-ink);
+}
+
+body.role-bureau .win .pl-subtitle {
+  margin-top: 1px;
+  font-size: 13px;
+  color: var(--lg-ink-soft);
+}
+
+/* Corps de la fenêtre : défilement interne. */
+body.role-bureau .win .sheet-scroll,
+body.role-bureau .win .pl-scroll {
+  background: transparent;
+  box-shadow: none;
+}
+
+body.role-bureau .win .pl-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  background: var(--lg-carte-fond);
+  color: var(--lg-ink);
+}
+
+/* Sur les écrans à carte (tournée type, suivi), la fenêtre commence plus bas
+   pour laisser voir la carte. */
+body.role-bureau[data-screen="tourtype"] .win {
+  top: 236px;
+}
+body.role-bureau[data-screen="endirect"] .win {
+  top: 338px;
+}
+
+/* --------------------------------------------------------------------- Verre */
+
+.lg {
+  background: var(--lg-verre);
+  backdrop-filter: var(--lg-verre-filtre);
+  -webkit-backdrop-filter: var(--lg-verre-filtre);
+  box-shadow: var(--lg-verre-ombre);
+}
+
+/* --------------------------------------------------------- Cartes et listes */
+
+body.role-bureau .win .pl-group,
+body.role-bureau .win .settings-group,
+body.lg-auth #login-screen .auth-group,
+.lg-card {
+  border-radius: var(--lg-carte-rayon);
+  background: var(--lg-carte-fond);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .1);
+  overflow: hidden;
+}
+
+body.role-bureau .win .pl-row,
+body.role-bureau .win .pl-order,
+body.role-bureau .win .setting-row,
+body.role-bureau .win .v11-row,
+.lg-row {
+  min-height: 48px;
+  border-bottom: .5px solid var(--lg-ligne);
+  color: var(--lg-ink);
+}
+
+body.role-bureau .win .pl-row:last-child,
+body.role-bureau .win .pl-order:last-child,
+body.role-bureau .win .setting-row:last-child,
+body.role-bureau .win .v11-row:last-child,
+.lg-row:last-child {
+  border-bottom: 0;
+}
+
+/* Ligne à problème ou en cours : fond rosé. */
+body.role-bureau .win .is-probleme,
+.lg-row.lg-row--probleme {
+  background: var(--lg-probleme);
+}
+
+/* Légendes de section 12 px 600 en majuscules ; texte secondaire dédié. */
+body.role-bureau .win .pl-section__title,
+body.role-bureau .win .settings-group__title,
+.lg-legend {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  color: var(--lg-ink-soft);
+}
+
+.lg-second {
+  font-size: 13px;
+  color: var(--lg-ink-soft);
+}
+
+/* ------------------------------------------------------------------- Boutons */
+
+body.role-bureau .win .pl-btn,
+body.role-bureau .win .btn,
+.lg-btn {
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+body.role-bureau .win .pl-btn--primary,
+body.role-bureau .win .btn--primary,
+.lg-btn.lg-btn--primary {
+  background: var(--lg-ink);
+  color: #FFFFFF;
+  border: 0;
+}
+
+body.role-bureau .win .pl-btn--secondary,
+body.role-bureau .win .pl-btn--gray,
+body.role-bureau .win .btn--secondary,
+.lg-btn.lg-btn--glass {
+  background: rgba(255, 255, 255, .5);
+  color: var(--lg-ink);
+  border: .5px solid var(--lg-ligne);
+  backdrop-filter: var(--lg-verre-filtre);
+  -webkit-backdrop-filter: var(--lg-verre-filtre);
+}
+
+body.role-bureau .win .pl-btn--danger,
+body.role-bureau .win .btn--danger,
+.lg-btn.lg-btn--danger {
+  background: transparent;
+  color: var(--lg-danger);
+  border: 0;
+}
+
+/* Champs : pilules 46 px, libellés visibles au-dessus. */
+body.lg-auth #login-screen .auth-group {
+  padding: 12px 14px;
+  gap: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+body.lg-auth #login-screen .auth-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+}
+
+body.lg-auth #login-screen .auth-field,
+body.role-bureau .win .pl-field,
+.lg-field {
+  min-height: 46px;
+  border-radius: 23px;
+  background: #FFFFFF;
+  border: .5px solid var(--lg-ligne);
+}
+
+body.lg-auth #login-screen .auth-field__input {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  background: transparent;
+  font-size: 17px;
+}
+
+body.lg-auth #login-screen .auth-field__toggle {
+  padding-right: 16px;
+}
+
+body.lg-auth #login-screen .auth-field__label,
+body.role-bureau .win .field-label,
+.lg-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lg-ink-soft);
+  padding-left: 14px;
+}
+
+body.lg-auth #login-screen .auth-submit {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 22px;
+  background: var(--lg-ink);
+  color: #FFFFFF;
+  border: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+body.lg-auth #login-screen .auth-note {
+  text-align: center;
+}
+
+body.lg-auth #login-screen .auth-roles {
+  margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------ Lentille */
+
+/* Onglets et choix : capsule en verre, option choisie en lentille. */
+.lg-choice-group,
+body.role-bureau .win .pl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 18px;
+  background: var(--lg-verre);
+  backdrop-filter: var(--lg-verre-filtre);
+  -webkit-backdrop-filter: var(--lg-verre-filtre);
+}
+
+.lg-choice,
+body.role-bureau .win .pl-chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--lg-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lg-choice.is-selected,
+.lg-choice[aria-checked="true"],
+body.role-bureau .win .pl-chip.is-chosen {
+  background: var(--lg-lentille);
+  box-shadow: var(--lg-lentille-ombre);
+}
+
+/* --------------------------------------------------------------- Notification */
+
+/* Carte de notification en haut de l'écran (12 px du bord). */
+.lg-notification {
+  position: fixed;
+  top: calc(var(--safe-top, 12px) + 12px);
+  left: 12px;
+  right: 12px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 24px;
+  background: var(--lg-verre);
+  backdrop-filter: var(--lg-verre-filtre);
+  -webkit-backdrop-filter: var(--lg-verre-filtre);
+  box-shadow: var(--lg-verre-ombre);
+}
+
+.lg-notification__icon {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  background: var(--lg-ink);
+}
+
+.lg-notification__app {
+  font-size: 12px;
+  color: var(--lg-ink-soft);
+}
+
+.lg-notification__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lg-ink);
+}
+
+.lg-notification__detail {
+  font-size: 13px;
+  color: var(--lg-ink-soft);
+}
+
+.lg-notification__action {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--lg-lentille);
+  box-shadow: var(--lg-lentille-ombre);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lg-ink);
+}
+
+/* ----------------------------------------------------------------------- Dock */
+
+/* 10 px des bords et du bas, rayon 30 : défilable sans barre de défilement. */
+#lg-dock {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--safe-bottom, 10px) + 10px);
+  z-index: 40;
+  display: none;
+  border-radius: 30px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, .08) 55%, rgba(255, 255, 255, .2));
+  backdrop-filter: blur(30px) saturate(200%);
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  box-shadow: var(--lg-fenetre-lisere), 0 12px 30px rgba(0, 0, 0, .18);
+}
+
+body.role-bureau #lg-dock {
+  display: block;
+}
+
+#lg-dock .lg-dock__track {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 8px 12px 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+}
+
+#lg-dock .lg-dock__track::-webkit-scrollbar {
+  display: none;
+}
+
+#lg-dock .lg-dock__item {
+  flex: 0 0 auto;
+  width: 66px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--lg-ink);
+}
+
+/* Case d'icône 50 px, rayon 13,5 px, dégradé, reflet et ombre. */
+#lg-dock .lg-dock__icon {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .22);
+}
+
+#lg-dock .lg-dock__icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .36), transparent 50%);
+  pointer-events: none;
+}
+
+#lg-dock .lg-dock__icon svg {
+  position: relative;
+  z-index: 1;
+}
+
+#lg-dock .lg-dock__name {
+  max-width: 64px;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--lg-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Point noir 4 px sous l'écran ouvert. */
+#lg-dock .lg-dock__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+#lg-dock .lg-dock__item.is-active .lg-dock__dot {
+  background: var(--lg-ink);
+}
+
+/* ------------------------------------------------------------ Écran Connexion */
+
+/* Fond de carte floutée derrière la fenêtre de connexion. */
+body.lg-auth #map {
+  filter: blur(2px) saturate(110%);
+}
+
+body.lg-auth #login-screen .auth-screen,
+body.lg-auth #login-screen .auth-body {
+  height: 100%;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.lg-auth #login-screen .auth-logo {
+  width: 76px;
+  height: 76px;
+  margin: 0 auto;
+  border-radius: 18px;
+  display: block;
+}
+
+body.lg-auth #login-screen .auth-title {
+  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--lg-ink);
+}
+
+body.lg-auth #login-screen .auth-subtitle {
+  text-align: center;
+  font-size: 15px;
+  color: var(--lg-ink-soft);
+}
+
+/* Encadré « Un seul compte, trois rôles ». */
+.lg-notice {
+  padding: 12px 14px;
+  border-radius: var(--lg-carte-rayon);
+  background: var(--lg-carte-fond);
+  border: .5px solid var(--lg-ligne);
+  font-size: 13px;
+  color: var(--lg-ink-soft);
+}
+
+.lg-notice strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--lg-ink);
+}
+
+/* Mention de pied en pastille de verre. */
+body.lg-auth #login-screen .auth-footer {
+  align-self: center;
+  margin: 0 0 10px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--lg-verre);
+  backdrop-filter: var(--lg-verre-filtre);
+  -webkit-backdrop-filter: var(--lg-verre-filtre);
+  font-size: 12px;
+  color: var(--lg-ink-soft);
+}
+
+/* ------------------------------------------------- Repli et mouvement réduit */
+
+/* Sans backdrop-filter, le verre devient un fond opaque lisible (contraste). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body.role-bureau .win:not([hidden]),
+  body.lg-auth #login-screen.win:not([hidden]) {
+    background: rgba(244, 244, 248, .94);
+  }
+
+  .lg,
+  .lg-choice-group,
+  #lg-dock,
+  .lg-notification {
+    background: rgba(255, 255, 255, .86);
+  }
+
+  body.role-bureau .win .pl-group,
+  body.role-bureau .win .settings-group,
+  body.lg-auth #login-screen .auth-group,
+  .lg-card {
+    background: rgba(255, 255, 255, .84);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #lg-dock .lg-dock__item,
+  .lg-choice,
+  .lg-btn {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -30,6 +30,8 @@ import { renderLogin } from './screens/login.js';
 import { renderPassword } from './screens/password.js';
 import { renderPlanning } from './screens/planning.js';
 import { renderAffectation } from './screens/affectation.js';
+import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
+import { initLiquidGlass, majModeBureau } from './liquid-glass.js';
 import { openPlanning } from './planning-actions.js';
 import { applyAuthOutcome, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
@@ -67,6 +69,10 @@ const roots = {
   // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
   equipe: document.getElementById('equipe-screen'),
   rgpd: document.getElementById('rgpd-screen'),
+  // V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points).
+  endirect: document.getElementById('endirect-screen'),
+  stats: document.getElementById('stats-screen'),
+  points: document.getElementById('points-screen'),
   offline: document.getElementById('offline-banner'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
@@ -87,6 +93,7 @@ if (dataset.debug === '1' && dataset.env === 'dev') {
 
 installButtonFeedback();
 initKeyboardViewport();
+initLiquidGlass();
 onSheetPositionChange(() => refreshMapInsets());
 
 // Diagnostic temporaire : le message reste visible dans la capsule, y compris en production.
@@ -474,6 +481,9 @@ function render() {
   roots.affectation.hidden = state.screen !== SCREENS.AFFECTATION;
   roots.equipe.hidden = state.screen !== SCREENS.EQUIPE;
   roots.rgpd.hidden = state.screen !== SCREENS.RGPD;
+  roots.endirect.hidden = state.screen !== SCREENS.EN_DIRECT;
+  roots.stats.hidden = state.screen !== SCREENS.STATISTIQUES;
+  roots.points.hidden = state.screen !== SCREENS.POINTS;
   roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
@@ -512,8 +522,14 @@ function render() {
   else if (roots.password.childElementCount > 0) clear(roots.password);
   if (state.screen === SCREENS.EQUIPE) safeRender(() => renderEquipe(roots.equipe, state));
   if (state.screen === SCREENS.RGPD) safeRender(() => renderRgpd(roots.rgpd, state));
+  if (state.screen === SCREENS.EN_DIRECT) safeRender(() => renderEnDirect(roots.endirect, state));
+  if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));
+  if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
   if (state.screen === SCREENS.PLANNING) safeRender(() => renderPlanning(roots.planning, state));
   if (state.screen === SCREENS.AFFECTATION) safeRender(() => renderAffectation(roots.affectation, state));
+
+  // V1.2 Design LG : mode de présentation (admin, dispatcher) et Dock.
+  majModeBureau(state);
 
   safeRender(() => renderMap(state));
 }

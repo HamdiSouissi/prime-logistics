@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v40';
+$assetVersion = 'v41';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -65,6 +65,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <link rel="stylesheet" href="assets/css/screens.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/phase7bis.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/clarte.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/liquid-glass.css?v=<?= $e($assetVersion) ?>">
     <?php if ($debugMode): ?>
         <link rel="stylesheet" href="assets/css/debug.css?v=<?= $e($assetVersion) ?>">
     <?php endif; ?>
@@ -135,6 +136,11 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <section id="importreview-screen" class="screen" aria-label="Vérifier l'import" hidden></section>
     <section id="login-screen" class="screen" aria-label="Connexion" hidden></section>
     <section id="password-screen" class="screen" aria-label="Choisir son mot de passe" hidden></section>
+
+    <!-- V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points). -->
+    <section id="endirect-screen" class="screen" aria-label="Suivi en direct" hidden></section>
+    <section id="stats-screen" class="screen" aria-label="Statistiques" hidden></section>
+    <section id="points-screen" class="screen" aria-label="Points de livraison" hidden></section>
 
     <div id="loading-root"></div>
     <div id="island-root" aria-live="polite"></div>

@@ -102,7 +102,7 @@ export function apresConnexion(data, motDePasseSaisi) {
   if (utilisateur?.doitChangerMdp) {
     motDePasseTemporaire = typeof motDePasseSaisi === 'string' ? motDePasseSaisi : null;
     if (ecranPrecedent === null && getState().screen === SCREENS.LOGIN) {
-      ecranPrecedent = SCREENS.HOME;
+      ecranPrecedent = ecranAccueil();
     }
     setState({ screen: SCREENS.PASSWORD });
     return 'password';
@@ -138,11 +138,16 @@ export function apresDeconnexion() {
   setState({ screen: SCREENS.LOGIN });
 }
 
-/** Rouvre l'application sur l'écran d'avant la bascule (Accueil par défaut). */
+/** V1.2 Design LG : l'encadrement (admin, dispatcher) atterrit sur le Planning. */
+function ecranAccueil() {
+  return utilisateur !== null && utilisateur.role !== 'chauffeur' ? SCREENS.PLANNING : SCREENS.HOME;
+}
+
+/** Rouvre l'application sur l'écran d'avant la bascule (accueil par défaut). */
 function revenirALApplication() {
   const cible = ecranPrecedent !== null && ecranPrecedent !== SCREENS.LOGIN && ecranPrecedent !== SCREENS.PASSWORD
     ? ecranPrecedent
-    : SCREENS.HOME;
+    : ecranAccueil();
   ecranPrecedent = null;
   setState({ screen: cible });
 }
@@ -164,6 +169,10 @@ export function applyAuthOutcome(outcome) {
         ecranPrecedent = getState().screen;
         setState({ screen: SCREENS.PASSWORD });
       }
+    } else if (outcome.outcome === 'session' && getState().screen === SCREENS.HOME
+      && utilisateur !== null && utilisateur.role !== 'chauffeur') {
+      // V1.2 Design LG : au démarrage, l'encadrement démarre sur le Planning.
+      setState({ screen: SCREENS.PLANNING });
     }
     return;
   }

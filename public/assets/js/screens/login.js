@@ -150,10 +150,10 @@ export function renderLogin(root) {
       el('div', { className: 'auth-body' }, [
         el('img', {
           className: 'auth-logo',
-          attrs: { src: 'assets/brand/prime-logo.svg', alt: 'Prime Logistics', width: '180' },
+          attrs: { src: 'assets/brand/prime-icon.svg', alt: 'Prime Logistics', width: '76' },
         }),
-        el('h1', { className: 'auth-title', text: 'Connexion' }),
-        el('p', { className: 'auth-subtitle', text: 'Utilisez le compte créé par votre responsable.' }),
+        el('h1', { className: 'auth-title', text: 'Prime Logistics' }),
+        el('p', { className: 'auth-subtitle', text: 'Connectez-vous à votre espace' }),
         el('div', { className: 'auth-group', attrs: { role: 'group', 'aria-label': 'Identifiants' } }, [
           emailField.row,
           passwordField.row,
@@ -161,6 +161,10 @@ export function renderLogin(root) {
         alerte,
         bouton,
         el('p', { className: 'auth-note', text: 'Mot de passe oublié ? Demandez à votre responsable.' }),
+        el('div', { className: 'lg-notice auth-roles' }, [
+          el('strong', { text: 'Un seul compte, trois rôles' }),
+          el('span', { text: 'Administrateur, dispatcher ou chauffeur : votre compte ouvre le bon espace.' }),
+        ]),
       ]),
       el('p', { className: 'auth-footer', text: 'Développé par Prime Vision Solutions · 2026' }),
     ]),
