@@ -109,7 +109,7 @@ $router->register('places.list', static function (Request $request) use ($sessio
     Response::success(['places' => array_map($lieuPublic, $lieux->list())]);
 });
 
-$router->register('places.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+$router->register('places.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic, $contactDe): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $raw = $payload['place'] ?? null;
@@ -326,9 +326,9 @@ $router->register('migration.import_device', static function (Request $request) 
             }
             try {
                 $champs = [
-                    'nom' => $texte($arret['label'] ?? null, 60) ?? 'Point',
+                    'nom' => $texte($arret['nom'] ?? null, 60) ?? $texte($arret['label'] ?? null, 60) ?? 'Point',
                     ...$contactDe($arret),
-                    'adresse' => null,
+                    'adresse' => $texte($arret['label'] ?? null, 255),
                     'lat' => Validator::latitude($arret['lat'] ?? null, 'Latitude'),
                     'lng' => Validator::longitude($arret['lon'] ?? $arret['lng'] ?? null, 'Longitude'),
                     'type' => (($arret['type'] ?? null) === 'boutique') ? 'boutique' : 'magasin',

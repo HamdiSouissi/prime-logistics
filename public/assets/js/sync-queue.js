@@ -66,6 +66,33 @@ function notifier(detail) {
 }
 
 /**
+ * Description d'un arrêt pour le serveur : position dans la tournée et lieu (identifiant du
+ * carnet de l'entreprise s'il existe, sinon nom, adresse et coordonnées pour le rapprocher).
+ * Sans elle, le serveur ne peut pas créer l'arrêt et refuse l'événement.
+ */
+export function arretPourSync(tour, stopId) {
+  const stops = tour?.stops ?? [];
+  const index = stops.findIndex((item) => item.id === stopId);
+  const stop = stops[index];
+  if (!stop) return {};
+  return {
+    position: index,
+    place: {
+      id: stop.placeId ?? null,
+      nom: stop.nom || stop.label || '',
+      adresse: stop.label ?? null,
+      lat: Number(stop.lat),
+      lng: Number(stop.lng ?? stop.lon),
+      type: stop.type ?? null,
+      enseigne: stop.enseigne ?? null,
+      telephone: stop.telephone || null,
+      email: stop.email || null,
+      informations: stop.informations || null,
+    },
+  };
+}
+
+/**
  * Ajoute un événement à la file. À appeler AVANT la mise à jour de l'écran.
  * @param {{type: string, tourId: string, stopId?: string|null, data?: object|null, position?: {lat: number, lng: number}|null}} event
  */

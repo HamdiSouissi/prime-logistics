@@ -3,7 +3,7 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
-import { enregistrerEvenement, retirerEvenement } from './sync-queue.js';
+import { arretPourSync, enregistrerEvenement, retirerEvenement } from './sync-queue.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
   applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour, toStop,
@@ -95,7 +95,16 @@ export async function startLiveTour() {
     affectationId: state.tour?.affectationId ?? null,
   }), position);
   // V1.2 M5 : l'événement part vers la file d'envoi (compte connecté).
-  await enregistrerEvenement({ type: 'depart', tourId: started?.id, data: { affectationId: started?.affectationId ?? null }, position });
+  await enregistrerEvenement({
+    type: 'depart',
+    tourId: started?.id,
+    data: {
+      affectationId: started?.affectationId ?? null,
+      // Tous les arrêts prévus : le serveur les crée dès le départ.
+      stops: (started?.stops ?? []).map((item) => ({ stopId: item.id, ...arretPourSync(started, item.id) })),
+    },
+    position,
+  });
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
   // référence figée (endAtPredicted) pour l'écart affiché pendant la tournée.
@@ -144,7 +153,7 @@ export async function ajouterPointTourneeEnCours(place) {
     telephone: place.telephone ?? null,
     email: place.email ?? null,
     informations: place.informations ?? null,
-    adresse: place.adresse ?? null,
+    adresse: place.adresse ?? place.label ?? null,
     lat: place.lat,
     lng: place.lng,
     type: place.type ?? null,
@@ -414,7 +423,7 @@ export async function markArrived(stopId) {
   const position = await capturePosition();
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'arrive', { position });
-  await enregistrerEvenement({ type: 'arrivee', tourId: liveTour.id, stopId, position });
+  await enregistrerEvenement({ type: 'arrivee', tourId: liveTour.id, stopId, data: arretPourSync(liveTour, stopId), position });
   setState({ liveTour: updated });
 
   const gap = distanceM(position, stop);
@@ -430,7 +439,17 @@ export async function markDone(stopId) {
   const snapshot = current.liveTour;
   const updated = applyStopAction(snapshot, stopId, 'done');
   if (updated === snapshot) return;
-  await enregistrerEvenement({ type: 'fin_sur_place', tourId: snapshot.id, stopId, position: null });
+  const fait = updated.stops.find((item) => item.id === stopId);
+  const dureeS = fait?.arrivedAt && fait?.doneAt
+    ? Math.max(0, Math.round((Date.parse(fait.doneAt) - Date.parse(fait.arrivedAt)) / 1000))
+    : null;
+  await enregistrerEvenement({
+    type: 'fin_sur_place',
+    tourId: snapshot.id,
+    stopId,
+    data: { ...arretPourSync(snapshot, stopId), duree_s: dureeS },
+    position: null,
+  });
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
   // V1.1.2 D3 : la capsule nomme le point livré.
   const name = snapshot.stops.find((item) => item.id === stopId)?.nom ?? '';
@@ -757,7 +776,18 @@ export async function finishLiveTour() {
   releaseWakeLock();
   stopPositionWatch();
   const completed = completeTour(liveTour, position);
-  await enregistrerEvenement({ type: 'fin_tournee', tourId: liveTour.id, position });
+  await enregistrerEvenement({
+    type: 'fin_tournee',
+    tourId: liveTour.id,
+    data: {
+      distance_m: Math.round(Number(completed.totals?.plannedDistanceM) || 0),
+      conduite_s: completed.totals?.drivingS ?? null,
+      sur_place_s: completed.totals?.onSiteS ?? null,
+      pauses_s: completed.totals?.pauseS ?? 0,
+      retour_depot: completed.plan?.returnToDepot !== false,
+    },
+    position,
+  });
   try {
     await learnFromTour(completed);
     setState({ learning: { tours: (getState().learning?.tours ?? 0) + 1 } });

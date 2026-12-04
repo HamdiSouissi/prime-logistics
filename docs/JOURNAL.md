@@ -1021,3 +1021,17 @@
 **À valider par Hamdi (M6, M7)** : rapprochement des lieux par nom et boîte de 0,0005° (au lieu d'un rayon strict de 50 m) ; import Excel sur compte sans colonne « Tournée » : le point reste ajouté à la tournée du jour en local ; `tourtypes.save` crée les lieux nouveaux sans id (rapprochement côté serveur).
 
 **Reste à faire :** M7 (filtre chauffeur et période à l'export), M6 (tournées types et historique), M9 (CHANGELOG 1.2.0, documentation finale).
+
+## V1.2 — tests serveur et correctifs (Claude)
+
+Bugs trouvés par les tests serveur, corrigés :
+
+- **`places.save` en HTTP 500** pour admin et dispatcher : `$contactDe` manquait dans les variables importées par la fonction.
+- **Contrat de synchronisation** : l'arrivée, la fin sur place et l'échec étaient refusés par le serveur (aucun lieu envoyé), puis retirés de la file : les arrêts étaient perdus. Le téléphone envoie maintenant le lieu de l'arrêt (`arretPourSync`) ; le départ porte tous les arrêts prévus et le serveur les crée dès le départ (un arrêt jamais visité reste « prevu ») ; l'échec et la fin sur place créent l'arrêt s'il manque. La fin de tournée envoie ses totaux.
+- **Contact absent de `tours.today` et `tourtypes.list`** : `findAvecLieux` ne lisait ni téléphone, ni e-mail, ni informations.
+- **Reprise de l'historique** : les points inconnus du carnet gardent leur nom et leur adresse (avant : nom = adresse, adresse vide).
+- **Migration 002** : un lieu d'enseigne « Autre » sans nom ne reçoit plus le préfixe « Autre ».
+- Cache PWA `v40`.
+
+Nouvelle suite `tests/V12ServeurTest.php` (59 assertions, voir `docs/TESTS.md`). Restent : refonte du design dispatcher/admin, puis tests d'interface et captures en une seule passe.
+

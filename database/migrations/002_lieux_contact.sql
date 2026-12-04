@@ -12,7 +12,7 @@ UPDATE lieux SET nom = TRIM(CONCAT_WS(' ',
         WHEN 'intermarche' THEN 'Intermarché'
         WHEN 'g20' THEN 'G20'
         WHEN 'auchan' THEN 'Auchan'
-        WHEN 'autre' THEN 'Autre'
+        WHEN 'autre' THEN NULL
     END,
     NULLIF(TRIM(SUBSTRING_INDEX(adresse, ',', 1)), '')))
 WHERE TRIM(nom) = '';

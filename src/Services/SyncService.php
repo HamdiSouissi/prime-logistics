@@ -88,6 +88,17 @@ final class SyncService
         switch ($type) {
             case 'depart':
                 $this->tournees->setStatut($tourId, ['depart_reel' => $at]);
+                // Le départ porte la liste des arrêts prévus : tous existent en base dès le
+                // départ, y compris ceux qui ne seront jamais visités.
+                foreach (is_array($event['data']['stops'] ?? null) ? array_values($event['data']['stops']) : [] as $position => $arret) {
+                    if (!is_array($arret) || !is_string($arret['stopId'] ?? null) || $arret['stopId'] === '') {
+                        continue;
+                    }
+                    $this->assurerArret($tourId, (string) $arret['stopId'], ['data' => [
+                        'place' => $arret['place'] ?? null,
+                        'position' => $arret['position'] ?? $position,
+                    ]]);
+                }
                 $this->majAffectation($utilisateurId, $at, 'en_cours');
 
                 return 'recu';
@@ -122,6 +133,7 @@ final class SyncService
                 if ($stopId === '') {
                     return 'refuse';
                 }
+                $this->assurerArret($tourId, $stopId, $event);
                 $this->arrets->maj($tourId, $stopId, [
                     'statut' => 'fait',
                     'fin_sur_place' => $at,
@@ -141,6 +153,7 @@ final class SyncService
                 if ($stopId === '') {
                     return 'refuse';
                 }
+                $this->assurerArret($tourId, $stopId, $event);
                 $this->arrets->maj($tourId, $stopId, [
                     'statut' => 'echec',
                     'motif_echec' => isset($event['data']['motif']) ? (string) $event['data']['motif'] : 'Échec',
@@ -210,6 +223,21 @@ final class SyncService
             $event = $stocke['contenu'];
             $type = (string) ($event['type'] ?? '');
             $this->appliquer($event, $stocke['id'], $type, $tourId, $this->at($event), $utilisateurId);
+        }
+    }
+
+    /**
+     * Crée l'arrêt s'il est inconnu et que l'événement décrit son lieu (`data.place`) ;
+     * sans lieu, l'événement reste stocké et sera rejoué à l'arrivée de l'arrêt.
+     */
+    private function assurerArret(string $tourId, string $stopId, array $event): void
+    {
+        if ($this->arrets->find($tourId, $stopId) !== null) {
+            return;
+        }
+        $lieuId = $this->lieuDeLEvenement($event);
+        if ($lieuId !== null) {
+            $this->arrets->upsert($tourId, $stopId, $lieuId, (int) ($event['data']['position'] ?? 0));
         }
     }
 

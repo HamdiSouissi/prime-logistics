@@ -23,6 +23,17 @@
 
 PwaTest 110 ✓ · TimeWindow 46 ✓ · Purge 8 ✓ · ImportExport 19 ✓ · AddressRecognition 32 ✓ · SearchScan 34 ✓ · AiService 18 ✓ · Autocomplete 15 ✓ · TspSolver ✓ · Traffic 29 ✓ · Auth 25 ✓ · Permissions 113 ✓ · Sync 19 ✓ · Migrate 16 ✓ · ApiIntegration 22 ✓.
 
+## V1.2 — tests serveur (après la fin du développement)
+
+`php tests/V12ServeurTest.php` (MySQL requis, base `prime_logistics_v12_test`, port 8015) — 59 assertions :
+
+- **R** : migration 002 sur des lieux existants (nom vide → enseigne + rue, enseigne « Autre » → adresse seule, nom tronqué à 60) ; `places.save` (nom obligatoire, 60 caractères, e-mail valide, informations ≤ 500, contact effacé, refus au chauffeur) ; contact renvoyé par `places.list`, `tourtypes.list` et `tours.today`.
+- **M5** : `tours.sync` rejoue exactement les événements construits par le téléphone (`live-actions.js`, `failure.js`, `arretPourSync`) : départ avec les arrêts prévus, Y aller, arrivée, fin sur place, pause/reprise, échec sans arrivée, point ajouté, Réorganiser, fin de tournée — envoyés dans le désordre. Contrôles : 4 arrêts en base (dont le non visité), statuts, motif, durée, totaux, affectation « terminee », rejeu entièrement « doublon », annulation de « Terminé », refus sur la tournée d'un autre chauffeur.
+- **M6** : `migration.import_device` (lieux, tournées types dans l'ordre, historique avec arrêts et pauses), rapprochement d'un lieu voisin de même nom, domicile jamais enregistré, rejeu sans doublon, refus au chauffeur.
+- **M7** : `history.list` par chauffeur et par période (`semaine`, `mois`, `mois_dernier`, fuseau Europe/Paris) ; un chauffeur ne voit que ses tournées même s'il demande celles d'un autre.
+
+Résultat sur `v1.2` (MariaDB 10.11) : toutes les suites PHP vertes — Permissions 113, Pwa 110, Sync 19, V12Serveur 59, Auth 25, ImportExport 22, Migrate 16, Purge 8, etc.
+
 ## Pièges connus M4 (mémo mainteneur)
 
 - `installerTuilesLocales(page)` (`tests/support/tiles.mjs`) remplace basemaps.cartocdn.com et tile.openstreetmap.org par un PNG gris généré en Node : à appeler dans toute suite Playwright qui charge la carte, sinon le chargeur dépasse 45 s quand le CDN CARTO est instable. Les captures de la M4e ont été refaites avec les tuiles réelles (`PRIME_TILES_REELS=1`, CARTO/OSM joignables) ; le stub gris reste le défaut des suites pour éviter tout blocage du chargeur.

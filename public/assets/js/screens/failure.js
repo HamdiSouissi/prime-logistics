@@ -8,7 +8,7 @@ import { SCREENS, getState, setState } from '../state.js';
 import { formatDuration } from '../ui/format.js';
 import { clockLabel } from '../core/prediction.js';
 import { applyStopAction } from '../live-tour.js';
-import { enregistrerEvenement, retirerEvenement } from '../sync-queue.js';
+import { arretPourSync, enregistrerEvenement, retirerEvenement } from '../sync-queue.js';
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 
@@ -126,7 +126,12 @@ export async function confirmFailure(reasonId, note) {
     note,
   });
   if (updated === snapshot) return;
-  await enregistrerEvenement({ type: 'echec', tourId: liveTour.id, stopId: stop.id, data: { motif: reason?.label ?? reasonId, note } });
+  await enregistrerEvenement({
+    type: 'echec',
+    tourId: liveTour.id,
+    stopId: stop.id,
+    data: { ...arretPourSync(liveTour, stop.id), motif: reason?.label ?? reasonId, note },
+  });
 
   setState({
     liveTour: updated,
