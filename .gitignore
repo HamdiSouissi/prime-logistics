@@ -6,6 +6,8 @@
 !/storage/cache/.gitkeep
 /storage/logs/*
 !/storage/logs/.gitkeep
+# Sauvegardes locales (scripts/relocaliser-points-idf.php) : adresses de la base, jamais versionnées
+/storage/backups/
 
 # Tests navigateur
 /node_modules/
