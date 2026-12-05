@@ -1069,11 +1069,188 @@ function openDepotBureau({ depotLabel, settings, openDepot }) {
           on: {
             click: () => {
               close();
-              openDepot();
+              // Bureau : saisie dans un popup Liquid Glass (plus d'écran chauffeur « Ajouter »).
+              window.setTimeout(() => openDepotAdresseBureau({ depotLabel }), 200);
             },
           },
         }),
       );
+    },
+  });
+}
+
+/** Popup « Adresse du dépôt » (bureau) : recherche, choix, enregistrement pour toute l'entreprise. */
+function openDepotAdresseBureau({ depotLabel }) {
+  let choix = null;
+  let timer = 0;
+  let requete = 0;
+  openActionSheet({
+    className: 'action-sheet--large',
+    title: 'Adresse du dépôt',
+    description: 'Point de départ et de retour des tournées de l’entreprise.',
+    build(body, close) {
+      const input = el('input', {
+        className: 'lg-pop-input',
+        attrs: {
+          id: 'depot-adresse-bureau', type: 'search', maxlength: '220', autocomplete: 'off',
+          placeholder: 'Numéro, rue, ville', value: depotLabel || '', 'aria-label': 'Adresse du dépôt',
+        },
+      });
+      const liste = el('div', { className: 'lg-pop-results', attrs: { role: 'listbox', 'aria-label': 'Adresses proposées' } });
+      liste.hidden = true;
+      const enregistrer = el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Enregistrer',
+        attrs: { disabled: 'disabled' },
+      });
+      const annuler = el('button', { type: 'button', className: 'btn btn--secondary btn--block', text: 'Annuler', on: { click: () => close() } });
+
+      const choisir = (item, bouton) => {
+        choix = {
+          label: String(item.full_label || item.label || input.value.trim()),
+          lat: Number(item.lat),
+          lng: Number(item.lng ?? item.lon),
+        };
+        input.value = choix.label;
+        for (const b of liste.querySelectorAll('.lg-pop-result')) b.setAttribute('aria-selected', b === bouton ? 'true' : 'false');
+        enregistrer.disabled = !(Number.isFinite(choix.lat) && Number.isFinite(choix.lng));
+      };
+
+      input.addEventListener('input', () => {
+        choix = null;
+        enregistrer.disabled = true;
+        const q = input.value.trim();
+        window.clearTimeout(timer);
+        if (q.length < 4) {
+          liste.hidden = true;
+          clear(liste);
+          return;
+        }
+        timer = window.setTimeout(async () => {
+          const numero = ++requete;
+          try {
+            const res = await apiRequest('search_addresses', { query: q });
+            if (numero !== requete) return;
+            const resultats = (Array.isArray(res?.results) ? res.results : [])
+              .filter((r) => Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lng ?? r.lon)))
+              .slice(0, 5);
+            clear(liste);
+            for (const item of resultats) {
+              const bouton = el('button', {
+                type: 'button',
+                className: 'lg-pop-result',
+                attrs: { role: 'option', 'aria-selected': 'false' },
+              }, [el('span', { className: 'ell', text: item.full_label || item.label || q })]);
+              bouton.addEventListener('click', () => choisir(item, bouton));
+              liste.append(bouton);
+            }
+            if (resultats.length === 0) liste.append(el('p', { className: 'lg-pop-empty', text: 'Aucune adresse trouvée.' }));
+            liste.hidden = false;
+          } catch {
+            liste.hidden = true;
+          }
+        }, 260);
+      });
+
+      enregistrer.addEventListener('click', async () => {
+        if (!choix) return;
+        enregistrer.disabled = true;
+        try {
+          await apiRequest('settings.company.save', { depot_label: choix.label, depot_lat: choix.lat, depot_lng: choix.lng });
+          majEntrepriseReglages({ depotLabel: choix.label, depotLat: choix.lat, depotLng: choix.lng });
+          setState({ fitToken: getState().fitToken + 1 });
+          close();
+          showToast('Adresse du dépôt enregistrée');
+        } catch (err) {
+          enregistrer.disabled = false;
+          showToast(err?.message ?? 'Enregistrement impossible.');
+        }
+      });
+
+      body.append(input, liste, el('div', { className: 'lg-pop-actions' }, [annuler, enregistrer]));
+      window.setTimeout(() => {
+        input.focus();
+        input.select();
+      }, 50);
+    },
+  });
+}
+
+/** Popup « Changer le mot de passe » (bureau) : actuel, nouveau (10 caractères min.), confirmation. */
+function openMotDePasseBureau() {
+  let enCours = false;
+  openActionSheet({
+    className: 'action-sheet--large',
+    title: 'Changer le mot de passe',
+    description: 'Au moins 10 caractères.',
+    build(body, close) {
+      const champ = (id, label, autocomplete) => {
+        const input = el('input', {
+          className: 'lg-pop-input',
+          attrs: { id, type: 'password', autocomplete, maxlength: '200' },
+        });
+        return { input, bloc: el('div', { className: 'lg-pop-field' }, [el('label', { className: 'lg-pop-label', attrs: { for: id }, text: label }), input]) };
+      };
+      const actuel = champ('mdp-actuel-bureau', 'Mot de passe actuel', 'current-password');
+      const nouveau = champ('mdp-nouveau-bureau', 'Nouveau mot de passe', 'new-password');
+      const confirmation = champ('mdp-confirmation-bureau', 'Confirmer le nouveau mot de passe', 'new-password');
+      const erreur = el('p', { className: 'lg-pop-error', attrs: { role: 'alert' } });
+      erreur.hidden = true;
+      const montrer = (texte) => {
+        erreur.textContent = texte;
+        erreur.hidden = false;
+      };
+
+      const enregistrer = el('button', { type: 'button', className: 'btn btn--primary btn--block', text: 'Enregistrer', attrs: { disabled: 'disabled' } });
+      const annuler = el('button', { type: 'button', className: 'btn btn--secondary btn--block', text: 'Annuler', on: { click: () => close() } });
+      const maj = () => {
+        enregistrer.disabled = enCours || actuel.input.value === '' || nouveau.input.value === '' || confirmation.input.value === '';
+      };
+      for (const c of [actuel, nouveau, confirmation]) {
+        c.input.addEventListener('input', () => {
+          erreur.hidden = true;
+          maj();
+        });
+        c.input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' && !enregistrer.disabled) enregistrer.click();
+        });
+      }
+
+      enregistrer.addEventListener('click', async () => {
+        if (enCours) return;
+        if (nouveau.input.value.length < 10) {
+          montrer('Le nouveau mot de passe doit faire au moins 10 caractères.');
+          nouveau.input.focus();
+          return;
+        }
+        if (nouveau.input.value !== confirmation.input.value) {
+          montrer('Les deux mots de passe sont différents.');
+          confirmation.input.focus();
+          return;
+        }
+        enCours = true;
+        maj();
+        try {
+          await apiRequest('auth.password', { current: actuel.input.value, password: nouveau.input.value });
+          close();
+          showToast('Mot de passe modifié');
+        } catch (error) {
+          if (error?.code === 'PASSWORD_REFUSED' || error?.status === 403) {
+            montrer('Mot de passe actuel incorrect.');
+            actuel.input.focus();
+            actuel.input.select();
+          } else {
+            montrer(typeof error?.message === 'string' && error.message !== '' ? error.message : 'Pas de réseau. Réessayez.');
+          }
+        } finally {
+          enCours = false;
+          maj();
+        }
+      });
+
+      body.append(actuel.bloc, nouveau.bloc, confirmation.bloc, erreur, el('div', { className: 'lg-pop-actions' }, [annuler, enregistrer]));
+      window.setTimeout(() => actuel.input.focus(), 50);
     },
   });
 }
@@ -1211,7 +1388,8 @@ function renderSettingsBureau(root) {
         svg: SVG_RG_CADENAS,
         ton: 'gris',
         titre: 'Mot de passe',
-        onClick: () => setState({ screen: SCREENS.PASSWORD, passwordChange: true }),
+        // Bureau : popup Liquid Glass (plus d'écran « Choisir son mot de passe » de l'ancien design).
+        onClick: () => openMotDePasseBureau(),
       }),
       ligneReglageBureau({
         svg: SVG_RG_INFO,

@@ -20,7 +20,8 @@ export function confirmDialog({ title, message, confirmLabel = 'Confirmer', canc
       dialog.removeEventListener('dialogclose', onDialogClose);
       releaseFocus?.();
       resolve(answer);
-      closeOverlay(root, () => root.replaceChildren());
+      // Ne retire que ce dialogue (un popup ouvert ensuite reste affiché).
+      closeOverlay(root, () => backdrop.remove());
     };
 
     const dialog = el('div', {

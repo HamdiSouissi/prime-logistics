@@ -1709,16 +1709,12 @@ body.role-bureau .win .pl-ir__row {
 /* B8 : Grossissement du Dock au survol (ordinateur uniquement). */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   body.role-bureau #lg-dock.dock .di .ic {
-    transition: transform 120ms cubic-bezier(.2, .9, .3, 1);
+    transition: transform 320ms cubic-bezier(.32, .72, 0, 1);
   }
 
+  /* Seule l'icône survolée monte (demande de Hamdi, 05/12) : les voisines ne bougent plus. */
   body.role-bureau #lg-dock.dock .di:hover .ic {
-    transform: scale(1.35) translateY(-10px);
-  }
-
-  body.role-bureau #lg-dock.dock .di:has(+ .di:hover) .ic,
-  body.role-bureau #lg-dock.dock .di:hover + .di .ic {
-    transform: scale(1.15) translateY(-4px);
+    transform: translateY(-8px) scale(1.18);
   }
 }
 
@@ -2605,17 +2601,23 @@ body.role-bureau [data-ecran="tourneetype"] .tb .dot {
   flex: 0 0 12px;
 }
 
+/* Titre toujours sur une seule ligne ; c'est la description qui se raccourcit (…) si la place manque. */
 body.role-bureau [data-ecran="tourneetype"] .tb .tb-title {
-  flex: 1;
-  min-width: 0;
-}
-
-body.role-bureau [data-ecran="tourneetype"] .tb .tt-tb-counts {
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
+body.role-bureau [data-ecran="tourneetype"] .tb .tt-tb-counts {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 body.role-bureau [data-ecran="tourneetype"] .win-body {
-  padding: 10px 12px 0;
+  padding: 14px 12px 0;
 }
 
 body.role-bureau [data-ecran="tourneetype"] .gc {
@@ -4225,4 +4227,972 @@ body.role-bureau [data-ecran="statistiques"] .st-reco__titre {
 body.role-bureau [data-ecran="statistiques"] .st-reco__texte {
   margin: 2px 0 0;
   line-height: 1.35;
+}
+
+/* ======================================================================
+   ORDINATEUR (≥ 1024 × 600) — maquettes « Version ordinateur (macOS) ».
+   La carte occupe tout l'écran. Toutes les fenêtres ont la même géométrie :
+   392 px à gauche (16 px du bord, 44 px du haut), au-dessus du Dock.
+   lg-windows.js pose --lg-win-x/y/w/h quand on déplace ou élargit la fenêtre,
+   et la classe .lg-win-max sur #bureau-root quand elle est agrandie.
+   La colonne de 430 px (A7) ne vaut plus que pour 501–1023 px.
+   ====================================================================== */
+
+/* Pastilles et poignée : jamais visibles hors bureau ordinateur. */
+.lg-tl,
+.lg-win-resize {
+  display: none;
+}
+
+@media (min-width: 1024px) and (min-height: 600px) {
+  body.role-bureau,
+  body.lg-auth {
+    background: #ECE8DF;
+  }
+
+  body.role-bureau #map,
+  body.lg-auth #map,
+  body.role-bureau #bureau-root {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+    margin: 0;
+  }
+
+  /* Même fenêtre pour tous les écrans (l'ID l'emporte sur les « top » des écrans à carte du mobile). */
+  body.role-bureau #bureau-root > .win:not([hidden]) {
+    left: var(--lg-win-x, 16px);
+    top: var(--lg-win-y, 44px);
+    width: var(--lg-win-w, 392px);
+    height: var(--lg-win-h, calc(100% - 144px));
+    right: auto;
+    bottom: auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  body.role-bureau #bureau-root.lg-win-max > .win:not([hidden]) {
+    left: 16px;
+    top: 44px;
+    width: calc(100% - 32px);
+    height: calc(100% - 144px);
+  }
+
+  /* Fermée ou réduite dans le Dock : la fenêtre reste dans le DOM, invisible et sans clic. */
+  body.role-bureau #bureau-root > .win.lg-win-cache {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  /* Pendant une animation : verre opaque équivalent, sans flou recalculé à chaque image. */
+  body.role-bureau #bureau-root > .win.lg-en-vol {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(160deg, rgba(246, 246, 249, .94), rgba(238, 238, 243, .9));
+  }
+
+  /* Glisser une fenêtre : pas de sélection de texte, curseur de déplacement. */
+  body.lg-win-glisse {
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: grabbing;
+  }
+
+  body.lg-win-glisse #map {
+    pointer-events: none;
+  }
+
+  /* Barre de titre : zone de déplacement, place pour les 3 pastilles à DROITE (demande du 05/12). */
+  body.role-bureau #bureau-root > .win .tb,
+  body.role-bureau #bureau-root > .win .pl-head {
+    padding-right: 96px;
+    cursor: default;
+  }
+
+  /* Typographie ordinateur plus fine et plus élégante (demande du 05/12) : le contenu des
+     fenêtres (textes, marges, lignes) est réduit d'un huitième par rapport au mobile.
+     La fenêtre garde sa taille ; seuls les pastilles et le bord de redimensionnement ne sont pas réduits. */
+  body.role-bureau #bureau-root > .win > :not(.lg-tl):not(.lg-win-resize) {
+    zoom: .875;
+  }
+
+  body.lg-auth [data-ecran="connexion"] .win > * {
+    zoom: .9;
+  }
+
+  body.role-bureau #bureau-root > .win .lg-tl {
+    position: absolute;
+    right: 16px;
+    top: 14px;
+    z-index: 6;
+    display: flex;
+    gap: 8px;
+  }
+
+  body.role-bureau #bureau-root > .win .lg-tl__b {
+    width: 12px;
+    height: 12px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    position: relative;
+    cursor: default;
+    box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .14);
+    transition: filter 160ms ease-out;
+  }
+
+  /* Zone de clic agrandie à 24 px sans changer le dessin. */
+  body.role-bureau #bureau-root > .win .lg-tl__b::before {
+    content: "";
+    position: absolute;
+    inset: -6px -4px;
+  }
+
+  /* Couleurs macOS ; au survol, juste un peu plus lumineuses. */
+  body.role-bureau #bureau-root > .win .lg-tl__b--fermer { background: #FF5F57; }
+  body.role-bureau #bureau-root > .win .lg-tl__b--reduire { background: #FEBC2E; }
+  body.role-bureau #bureau-root > .win .lg-tl__b--agrandir { background: #28C840; }
+
+  body.role-bureau #bureau-root > .win .lg-tl__b:hover,
+  body.role-bureau #bureau-root > .win .lg-tl__b:focus-visible {
+    filter: brightness(1.18);
+  }
+
+  /* Pastilles sans symbole ; le nom apparaît dans une bulle au survol (demande du 05/12). */
+  body.role-bureau #bureau-root > .win .lg-tl__b::after {
+    content: attr(aria-label);
+    position: absolute;
+    left: 50%;
+    top: calc(100% + 10px);
+    translate: -50% -3px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    white-space: nowrap;
+    font: 500 12px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+    color: #1C1C1E;
+    background: rgba(250, 250, 252, .95);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .08);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease-out, translate 220ms cubic-bezier(.32, .72, 0, 1);
+    z-index: 7;
+  }
+
+  /* Dernière pastille (Fermer), près du bord : bulle alignée à droite pour ne pas être coupée. */
+  body.role-bureau #bureau-root > .win .lg-tl__b--fermer::after {
+    left: auto;
+    right: -6px;
+    translate: 0 -3px;
+  }
+
+  body.role-bureau #bureau-root > .win .lg-tl .lg-tl__b--fermer:hover::after,
+  body.role-bureau #bureau-root > .win .lg-tl .lg-tl__b--fermer:focus-visible::after {
+    translate: 0 0;
+  }
+
+  body.role-bureau #bureau-root > .win .lg-tl__b:hover::after,
+  body.role-bureau #bureau-root > .win .lg-tl__b:focus-visible::after {
+    opacity: 1;
+    translate: -50% 0;
+    transition-delay: 250ms;
+  }
+
+  body.role-bureau #bureau-root > .win .lg-tl__b:active {
+    filter: brightness(.85);
+  }
+
+  body.role-bureau #bureau-root > .win .lg-tl__b:focus-visible {
+    outline: 2px solid #0A84FF;
+    outline-offset: 2px;
+  }
+
+  /* Redimensionnement façon macOS : 4 bords (6 px) et 4 coins (16 px), invisibles, curseur adapté. */
+  body.role-bureau #bureau-root > .win .lg-win-resize {
+    display: block;
+    position: absolute;
+    z-index: 7;
+    touch-action: none;
+  }
+
+  body.role-bureau #bureau-root > .win .lg-win-resize--n { top: 0; left: 16px; right: 16px; height: 6px; cursor: ns-resize; }
+  body.role-bureau #bureau-root > .win .lg-win-resize--s { bottom: 0; left: 16px; right: 16px; height: 6px; cursor: ns-resize; }
+  body.role-bureau #bureau-root > .win .lg-win-resize--e { right: 0; top: 16px; bottom: 16px; width: 6px; cursor: ew-resize; }
+  body.role-bureau #bureau-root > .win .lg-win-resize--w { left: 0; top: 16px; bottom: 16px; width: 6px; cursor: ew-resize; }
+  body.role-bureau #bureau-root > .win .lg-win-resize--ne { top: 0; right: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+  body.role-bureau #bureau-root > .win .lg-win-resize--sw { bottom: 0; left: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+  body.role-bureau #bureau-root > .win .lg-win-resize--nw { top: 0; left: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+  body.role-bureau #bureau-root > .win .lg-win-resize--se { bottom: 0; right: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+
+  body.role-bureau #bureau-root.lg-win-max > .win .lg-win-resize {
+    display: none;
+  }
+
+  /* Affecter : feuille macOS qui descend sous la barre de titre de la fenêtre. */
+  body.role-bureau [data-ecran="affecter"] {
+    left: var(--lg-win-x, 16px);
+    top: var(--lg-win-y, 44px);
+    width: var(--lg-win-w, 392px);
+    height: var(--lg-win-h, calc(100% - 144px));
+    right: auto;
+    bottom: auto;
+  }
+
+  body.role-bureau #bureau-root.lg-win-max [data-ecran="affecter"] {
+    left: 16px;
+    top: 44px;
+    width: calc(100% - 32px);
+    height: calc(100% - 144px);
+  }
+
+  body.role-bureau [data-ecran="affecter"] .affecter-voile {
+    left: 0;
+    right: 0;
+    top: 46px;
+  }
+
+  body.role-bureau [data-ecran="affecter"] .affecter-dialog {
+    left: 8px;
+    right: 8px;
+    top: 52px;
+    max-height: calc(100% - 60px);
+  }
+
+  /* Boutons flottants des écrans à carte : collés à droite de la fenêtre, où qu'elle soit. */
+  body.role-bureau .sd-float-back {
+    left: calc(var(--lg-win-x, 16px) + var(--lg-win-w, 392px) + 16px);
+    top: var(--lg-win-y, 44px);
+  }
+
+  body.role-bureau .tt-float-bar {
+    left: calc(var(--lg-win-x, 16px) + var(--lg-win-w, 392px) + 16px);
+    right: 16px;
+    top: var(--lg-win-y, 44px);
+  }
+
+  body.role-bureau #bureau-root.lg-win-max .sd-float-back,
+  body.role-bureau #bureau-root.lg-win-max .tt-float-bar {
+    display: none;
+  }
+
+  body.role-bureau .sd-notif,
+  body.role-bureau .lg-notification {
+    left: auto;
+    right: 16px;
+    top: 42px;
+    width: 360px;
+  }
+
+  /* Points enregistrés sur la carte (par défaut). */
+  .marker-place {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    box-sizing: border-box;
+    background: #D11F2B;
+    border: 2.5px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+  }
+
+  .leaflet-tooltip.place-tooltip {
+    border: 0;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+    color: #1C1C1E;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .15);
+  }
+
+  /* Dock centré, largeur du contenu (maquette : gap 12, padding 9/13/5, icônes 56 px, nom en bulle au survol). */
+  body.role-bureau #lg-dock.dock {
+    left: 50%;
+    right: auto;
+    bottom: 10px;
+    translate: -50% 0;
+    max-width: calc(100% - 32px);
+    gap: 12px;
+    padding: 9px 13px 5px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scroll-snap-type: none;
+  }
+
+  body.role-bureau #lg-dock.dock .di {
+    position: relative;
+    flex: 0 0 56px;
+    width: 56px;
+    gap: 4px;
+    font-size: 0;
+  }
+
+  body.role-bureau #lg-dock.dock .ic {
+    width: 56px;
+    height: 56px;
+    transform-origin: 50% 100%;
+    backface-visibility: hidden;
+  }
+
+  /* Bulle du nom : verre clair sans flou (un flou animé saccade). */
+  body.role-bureau #lg-dock.dock .di::after {
+    content: attr(aria-label);
+    position: absolute;
+    left: 50%;
+    bottom: 84px;
+    translate: -50% 4px;
+    padding: 5px 11px;
+    border-radius: 9px;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 500;
+    color: #1C1C1E;
+    background: rgba(250, 250, 252, .92);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 4px 14px rgba(0, 0, 0, .16), 0 0 0 .5px rgba(0, 0, 0, .08);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease-out, translate 260ms cubic-bezier(.32, .72, 0, 1);
+  }
+
+  body.role-bureau #lg-dock.dock .di:hover::after,
+  body.role-bureau #lg-dock.dock .di:focus-visible::after {
+    opacity: 1;
+    translate: -50% 0;
+  }
+}
+
+/* Survol du Dock : SEULE l'icône survolée monte, en douceur (courbe Apple). */
+@media (min-width: 1024px) and (min-height: 600px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  body.role-bureau #lg-dock.dock .di .ic {
+    transition: transform 320ms cubic-bezier(.32, .72, 0, 1);
+    will-change: transform;
+  }
+
+  body.role-bureau #lg-dock.dock .di:hover .ic {
+    transform: translateY(-10px) scale(1.22);
+  }
+
+}
+
+/* Suivi en direct · détail : bouton « ‹ En direct » dans la barre de titre (retour à la liste). */
+body.role-bureau [data-ecran="suividetail"] .tb .sd-det-back {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  margin-left: -6px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, .55);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1C1C1E;
+  cursor: pointer;
+  transition: background 160ms ease-out, transform 80ms ease-out;
+}
+
+body.role-bureau [data-ecran="suividetail"] .tb .sd-det-back svg {
+  width: 16px;
+  height: 16px;
+}
+
+body.role-bureau [data-ecran="suividetail"] .tb .sd-det-back:hover {
+  background: rgba(255, 255, 255, .85);
+}
+
+body.role-bureau [data-ecran="suividetail"] .tb .sd-det-back:active {
+  transform: scale(.97);
+}
+
+body.role-bureau [data-ecran="suividetail"] .tb .sd-det-back:focus-visible {
+  outline: 2px solid #0A84FF;
+  outline-offset: 2px;
+}
+
+/* Importer : les étapes Fichier · Contrôle · Ajout sont des boutons cliquables. */
+body.role-bureau [data-ecran="importer"] button.imp-step {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  transition: color 160ms ease-out, background 200ms ease-out;
+}
+
+body.role-bureau [data-ecran="importer"] button.imp-step:not(.lens):not(:disabled):hover {
+  color: #1C1C1E;
+  background: rgba(255, 255, 255, .35);
+}
+
+body.role-bureau [data-ecran="importer"] button.imp-step:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+body.role-bureau [data-ecran="importer"] button.imp-step:focus-visible {
+  outline: 2px solid #0A84FF;
+  outline-offset: 1px;
+}
+
+/* Importer : carte « import en cours » avec barre de progression. */
+body.role-bureau [data-ecran="importer"] .imp-progress {
+  margin-top: 14px;
+  padding: 16px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.role-bureau [data-ecran="importer"] .imp-progress__file {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="importer"] .imp-progress__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: #545458;
+}
+
+body.role-bureau [data-ecran="importer"] .imp-progress__pct {
+  font-weight: 600;
+  color: #1C1C1E;
+  font-variant-numeric: tabular-nums;
+}
+
+body.role-bureau [data-ecran="importer"] .imp-progress__track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, .08);
+}
+
+body.role-bureau [data-ecran="importer"] .imp-progress__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #1E9E43, #34C759);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  transition: transform 420ms cubic-bezier(.32, .72, 0, 1);
+  will-change: transform;
+}
+
+/* Lecture du fichier (durée inconnue) : un segment glisse en continu. */
+body.role-bureau [data-ecran="importer"] .imp-progress__track.is-indeterminate .imp-progress__fill {
+  transition: none;
+  animation: imp-indetermine 1.2s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+
+@keyframes imp-indetermine {
+  from { transform: translateX(-100%) scaleX(.3); }
+  to { transform: translateX(340%) scaleX(.3); }
+}
+
+body.role-bureau [data-ecran="importer"] .imp-progress__hint {
+  margin: 0;
+  font-size: 12px;
+  color: #6C6C70;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.role-bureau [data-ecran="importer"] .imp-progress__fill {
+    transition: none;
+  }
+
+  body.role-bureau [data-ecran="importer"] .imp-progress__track.is-indeterminate .imp-progress__fill {
+    animation: none;
+    transform: scaleX(.3);
+    opacity: .6;
+  }
+}
+
+/* Planning : un clic sur une tournée ouvre sa page ; le chauffeur ouvre l'affectation. */
+body.role-bureau [data-ecran="planning"] .planning-row--link {
+  position: relative;
+  cursor: pointer;
+  transition: background 160ms ease-out;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row--link:hover {
+  background: rgba(255, 255, 255, .45);
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__open {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Toute la ligne devient la zone de clic du nom de la tournée. */
+body.role-bureau [data-ecran="planning"] .planning-row__open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__open:focus-visible {
+  outline: none;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__open:focus-visible::after {
+  outline: 2px solid #0A84FF;
+  outline-offset: -2px;
+  border-radius: inherit;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__who,
+body.role-bureau [data-ecran="planning"] .planning-row__assign {
+  position: relative;
+  z-index: 1;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: -4px -6px -4px 0;
+  padding: 2px 8px 2px 4px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background 160ms ease-out;
+}
+
+body.role-bureau [data-ecran="planning"] button.planning-row__who:hover {
+  background: rgba(255, 255, 255, .8);
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08);
+}
+
+body.role-bureau [data-ecran="planning"] button.planning-row__who:focus-visible {
+  outline: 2px solid #0A84FF;
+  outline-offset: 1px;
+}
+
+/* ======================================================================
+   Fenêtres surgissantes au centre de l'écran, façon alertes macOS (Liquid Glass) :
+   petite fenêtre translucide (300 px), reflet en haut, texte centré, boutons compacts
+   en pilules (32 px, 13 px). Ordinateur uniquement ; sur téléphone, la feuille reste en bas.
+   ====================================================================== */
+@media (min-width: 1024px) and (min-height: 600px) {
+  .action-backdrop,
+  .dialog-backdrop {
+    background: rgba(0, 0, 0, .12);
+  }
+
+  .action-sheet,
+  .dialog {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    margin: auto;
+    width: min(300px, calc(100% - 48px));
+    height: fit-content;
+    max-height: calc(100vh - 96px);
+    max-height: calc(100dvh - 96px);
+    padding: 20px 16px 16px;
+    border-radius: 26px;
+    gap: 10px;
+    overflow: hidden;
+    color: #1C1C1E;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+    /* Liquid Glass : verre clair translucide, on voit la carte à travers. */
+    background: linear-gradient(160deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .34) 55%, rgba(255, 255, 255, .48));
+    -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.04);
+    backdrop-filter: blur(24px) saturate(190%) brightness(1.04);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, .95),
+      inset 0 -1px 1px rgba(255, 255, 255, .35),
+      inset 0 0 0 .5px rgba(255, 255, 255, .7),
+      inset 0 0 24px rgba(255, 255, 255, .25),
+      0 18px 50px rgba(0, 0, 0, .22),
+      0 0 0 .5px rgba(0, 0, 0, .08);
+    animation: lg-popup-in 300ms cubic-bezier(.32, .72, 0, 1) both;
+  }
+
+  /* Reflet lumineux en haut à gauche (comme le verre des fenêtres). */
+  .action-sheet::before,
+  .dialog::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(120% 70% at 28% 0%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 62%);
+    pointer-events: none;
+  }
+
+  .action-sheet > *,
+  .dialog > * {
+    position: relative;
+  }
+
+  .action-sheet__grip {
+    display: none;
+  }
+
+  .action-sheet__title,
+  .dialog h2 {
+    justify-content: center;
+    margin: 0;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .action-sheet__description,
+  .dialog p {
+    margin: 0;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #3A3A3C;
+  }
+
+  .dialog p {
+    margin: 6px 0 16px;
+  }
+
+  .action-sheet__body {
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  /* Boutons compacts façon macOS : pilules 32 px, texte 13 px. */
+  .action-sheet .btn,
+  .dialog .btn {
+    min-height: 32px;
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+    box-shadow: none;
+    transition: background 140ms ease-out, filter 140ms ease-out, transform 80ms ease-out;
+  }
+
+  .action-sheet .btn svg,
+  .dialog .btn svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .action-sheet .btn--secondary,
+  .dialog .btn--secondary,
+  .action-sheet .btn--quiet {
+    color: #1C1C1E;
+    background: rgba(255, 255, 255, .58);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .1);
+  }
+
+  .action-sheet .btn--secondary:hover:not(:disabled),
+  .dialog .btn--secondary:hover:not(:disabled),
+  .action-sheet .btn--quiet:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .85);
+  }
+
+  .action-sheet .btn--primary,
+  .dialog .btn--primary {
+    color: #fff;
+    background: rgba(10, 10, 10, .9);
+  }
+
+  .action-sheet .btn--danger,
+  .dialog .btn--danger,
+  .action-sheet .btn--danger-text {
+    color: #fff;
+    background: #D11F2B;
+  }
+
+  .action-sheet .btn--danger-text {
+    color: #C2312B;
+    background: rgba(255, 255, 255, .58);
+  }
+
+  .action-sheet .btn--primary:hover:not(:disabled),
+  .dialog .btn--primary:hover:not(:disabled),
+  .action-sheet .btn--danger:hover:not(:disabled),
+  .dialog .btn--danger:hover:not(:disabled) {
+    filter: brightness(1.15);
+  }
+
+  .action-sheet .btn:active:not(:disabled),
+  .dialog .btn:active:not(:disabled) {
+    transform: scale(.97);
+  }
+
+  .action-sheet .btn:focus-visible,
+  .dialog .btn:focus-visible {
+    outline: 2px solid #0A84FF;
+    outline-offset: 2px;
+  }
+
+  .dialog__actions {
+    gap: 8px;
+  }
+
+  /* Sortie : léger rétrécissement en fondu. */
+  .action-sheet.is-leaving,
+  .dialog-backdrop.is-leaving .dialog {
+    transform: scale(.96);
+    transition: opacity 160ms ease-in, transform 160ms ease-in;
+  }
+}
+
+@keyframes lg-popup-in {
+  from { opacity: 0; transform: scale(1.1); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Sans flou disponible : verre plus opaque pour rester lisible. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (min-width: 1024px) and (min-height: 600px) {
+    .action-sheet,
+    .dialog {
+      background: rgba(248, 248, 250, .97);
+    }
+  }
+}
+
+@media (min-width: 1024px) and (min-height: 600px) and (prefers-reduced-motion: reduce) {
+  .action-sheet,
+  .dialog {
+    animation: fade-only 160ms linear both !important;
+  }
+}
+
+/* Popup « Adresse du dépôt » (bureau) : champ, propositions et boutons en ligne. */
+.action-sheet .lg-pop-input {
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  font: 500 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  color: #1C1C1E;
+  background: rgba(255, 255, 255, .7);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .1);
+  outline: none;
+  transition: box-shadow 140ms ease-out, background 140ms ease-out;
+}
+
+.action-sheet .lg-pop-input:focus {
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, .35), 0 0 0 .5px rgba(10, 132, 255, .8);
+}
+
+.action-sheet .lg-pop-results {
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .5);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .06);
+}
+
+.action-sheet .lg-pop-result {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: .5px solid rgba(0, 0, 0, .08);
+  background: transparent;
+  font: 500 13px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  color: #1C1C1E;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease-out;
+}
+
+.action-sheet .lg-pop-result:last-child {
+  border-bottom: 0;
+}
+
+.action-sheet .lg-pop-result:hover {
+  background: rgba(255, 255, 255, .6);
+}
+
+.action-sheet .lg-pop-result[aria-selected="true"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .7));
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .06);
+  font-weight: 600;
+}
+
+.action-sheet .lg-pop-result:focus-visible {
+  outline: 2px solid #0A84FF;
+  outline-offset: -2px;
+}
+
+.action-sheet .lg-pop-empty {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #6C6C70;
+}
+
+.action-sheet .lg-pop-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.action-sheet .lg-pop-actions .btn {
+  flex: 1;
+  width: auto;
+}
+
+/* Popup large (saisie d'adresse…) : plus de place pour le champ et les propositions. */
+@media (min-width: 1024px) and (min-height: 600px) {
+  .action-sheet.action-sheet--large {
+    width: min(480px, calc(100% - 48px));
+    padding: 24px 22px 20px;
+    gap: 12px;
+  }
+
+  .action-sheet--large .action-sheet__title {
+    font-size: 17px;
+  }
+
+  .action-sheet--large .action-sheet__description {
+    font-size: 13px;
+  }
+
+  .action-sheet--large .lg-pop-input {
+    height: 42px;
+    border-radius: 21px;
+    padding: 0 16px;
+    font-size: 15px;
+  }
+
+  .action-sheet--large .lg-pop-result {
+    min-height: 42px;
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+
+  .action-sheet--large .lg-pop-results {
+    max-height: 260px;
+  }
+
+  .action-sheet--large .btn {
+    height: 36px;
+    min-height: 36px;
+    border-radius: 18px;
+    font-size: 14px;
+  }
+}
+
+/* Popups de saisie : libellé visible au-dessus de chaque champ, message d'erreur. */
+.action-sheet .lg-pop-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.action-sheet .lg-pop-label {
+  margin-left: 6px;
+  font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  color: #545458;
+}
+
+.action-sheet .lg-pop-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font: 500 12px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  color: #B42318;
+  background: rgba(255, 228, 228, .7);
+  box-shadow: 0 0 0 .5px rgba(180, 35, 24, .18);
+}
+
+@media (min-width: 1024px) and (min-height: 600px) {
+  .action-sheet--large .lg-pop-label {
+    font-size: 13px;
+  }
+}
+
+/* Suivi en direct : pastille rouge qui clignote à côté du titre. */
+body.role-bureau [data-ecran="endirect"] .sd-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.role-bureau .sd-live {
+  position: relative;
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #FF3B30;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08);
+  animation: sd-live-clignote 1.6s ease-in-out infinite;
+}
+
+/* Onde qui s'élargit autour de la pastille. */
+body.role-bureau .sd-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #FF3B30;
+  animation: sd-live-onde 1.6s cubic-bezier(.2, .6, .35, 1) infinite;
+}
+
+@keyframes sd-live-clignote {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .45; }
+}
+
+@keyframes sd-live-onde {
+  0% { transform: scale(1); opacity: .55; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.role-bureau .sd-live,
+  body.role-bureau .sd-live::after {
+    animation: none;
+  }
+
+  body.role-bureau .sd-live::after {
+    display: none;
+  }
+}
+
+/* Pastille « en direct » dans les boutons de retour (« ‹ En direct ») : à droite du texte. */
+body.role-bureau .sd-float-back .sd-live,
+body.role-bureau .sd-det-back .sd-live {
+  width: 8px;
+  height: 8px;
+  margin-left: 7px;
 }

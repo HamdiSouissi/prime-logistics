@@ -5,7 +5,11 @@ import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau } from '../liquid-glass.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { sectionTitle, sheetHeader, primaryButton, secondaryButton } from '../ui/clarte.js';
-import { chooseImportResult, confirmImport, correctImportRow, downloadModel, pickImportFile, toggleFoundList } from '../import-actions.js';
+import { chooseImportResult, confirmImport, correctImportRow, downloadModel, exportRows, pickImportFile, toggleFoundList } from '../import-actions.js';
+import { apiRequest } from '../api.js';
+import { confirmDialog } from '../ui/dialog.js';
+import { showToast } from '../ui/toast.js';
+import { enseigneLabel } from '../v11.js';
 import { openActionSheet } from '../ui/action-sheet.js';
 
 const ENSEIGNE_LABELS = {
@@ -244,13 +248,113 @@ function svgChevron() {
   return svg;
 }
 
+/** Étapes Fichier → Contrôle → Ajout : de vrais boutons (une étape sans données est désactivée). */
 function capsuleEtapes(etapeActive) {
-  const etapes = ['Fichier', 'Contrôle', 'Ajout'];
-  return el('div', { className: 'lg imp-steps', attrs: { role: 'list', 'aria-label': 'Étapes de l’import' } }, etapes.map((lbl, idx) => el('span', {
+  const review = getState().importReview;
+  const nbTrouvees = (review?.rows ?? []).filter((r) => r.status === 'found').length;
+  const etapes = [
+    { lbl: 'Fichier', actif: true, aller: allerEtapeFichier },
+    { lbl: 'Contrôle', actif: Boolean(review) && !review.done, aller: () => allerVue('controle') },
+    { lbl: 'Ajout', actif: Boolean(review) && !review.done && nbTrouvees > 0, aller: () => allerVue('ajout') },
+  ];
+  return el('div', { className: 'lg imp-steps', attrs: { role: 'tablist', 'aria-label': 'Étapes de l’import' } }, etapes.map((etape, idx) => el('button', {
+    type: 'button',
     className: `imp-step${idx === etapeActive ? ' lens' : ''}`,
-    attrs: { role: 'listitem', ...(idx === etapeActive ? { 'aria-current': 'step' } : {}) },
-    text: lbl,
+    attrs: {
+      role: 'tab',
+      'aria-selected': idx === etapeActive ? 'true' : 'false',
+      ...(etape.actif ? {} : { disabled: 'disabled', title: idx === 1 ? 'Choisissez d’abord un fichier' : 'Aucune adresse trouvée à ajouter' }),
+    },
+    text: etape.lbl,
+    on: { click: () => { if (etape.actif && idx !== etapeActive) etape.aller(); } },
   })));
+}
+
+/** « Fichier » : sans import en cours, ouvre le choix du fichier ; sinon propose de recommencer. */
+async function allerEtapeFichier() {
+  const review = getState().importReview;
+  if (!review) {
+    pickImportFile();
+    return;
+  }
+  const ok = await confirmDialog({
+    title: 'Changer de fichier ?',
+    message: 'Le contrôle en cours sera abandonné. Rien n’a encore été ajouté.',
+    confirmLabel: 'Changer de fichier',
+  });
+  if (ok) setState({ importReview: null });
+}
+
+function allerVue(vue) {
+  const review = getState().importReview;
+  if (review) setState({ importReview: { ...review, vue } });
+}
+
+/** Ligne de modèle (réimportable) pour un point : mêmes colonnes que le modèle d'import. */
+function ligneExport(tournee, place) {
+  return [
+    tournee,
+    place.nom ?? '',
+    place.adresse ?? '',
+    place.type === 'boutique' ? 'Boutique' : 'Magasin',
+    place.type === 'boutique' ? '' : enseigneLabel(place.enseigne),
+    place.creneau_debut ?? '',
+    place.creneau_fin ?? '',
+  ];
+}
+
+const ENTETE_EXPORT = ['Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin'];
+
+/** Exporte tournées types + points hors tournée, au format du modèle (réimportable tel quel). */
+async function exporterDonnees(format, bouton) {
+  if (bouton) bouton.disabled = true;
+  try {
+    const [tt, pl] = await Promise.all([apiRequest('tourtypes.list', {}), apiRequest('places.list', {})]);
+    const tourtypes = Array.isArray(tt?.tourtypes) ? tt.tourtypes : [];
+    const places = Array.isArray(pl?.places) ? pl.places : [];
+    const table = [ENTETE_EXPORT];
+    const dansUneTournee = new Set();
+    for (const t of tourtypes) {
+      for (const place of Array.isArray(t.places) ? t.places : []) {
+        table.push(ligneExport(t.nom ?? '', place));
+        if (place.id) dansUneTournee.add(String(place.id));
+      }
+    }
+    for (const place of places) {
+      if (!dansUneTournee.has(String(place.id))) table.push(ligneExport('', place));
+    }
+    if (table.length < 2) {
+      showToast('Aucun point à exporter pour l’instant.');
+      return;
+    }
+    const jour = new Date().toISOString().slice(0, 10);
+    const ok = await exportRows(format, table, `prime-logistics-points-${jour}.${format}`);
+    if (ok) showToast(`${table.length - 1} point${table.length > 2 ? 's' : ''} exporté${table.length > 2 ? 's' : ''}`);
+  } catch (err) {
+    showToast(err?.message ?? 'Export impossible.');
+  } finally {
+    if (bouton) bouton.disabled = false;
+  }
+}
+
+function blocExporter() {
+  const ligne = (format, titre, sous, couleur, classe) => {
+    const btn = el('button', { type: 'button', className: 'row' }, [
+      el('span', { className: `sq ${classe}`, attrs: { 'aria-hidden': 'true' } }, [svgDocument(couleur)]),
+      el('span', { className: 'imp-link-lbl', text: titre }),
+      el('span', { className: 'sub', text: sous }),
+      svgChevron(),
+    ]);
+    btn.addEventListener('click', () => void exporterDonnees(format, btn));
+    return btn;
+  };
+  return [
+    el('p', { className: 'cap', text: 'EXPORTER' }),
+    el('div', { className: 'gc' }, [
+      ligne('xlsx', 'Exporter les points et tournées types', '.xlsx', '#1E9E43', 'sq--import'),
+      ligne('csv', 'Exporter en CSV', '.csv', '#0A6CE0', 'sq--csv'),
+    ]),
+  ];
 }
 
 function ouvrirChoixOptionsDoubtful(row, rowIndex) {
@@ -328,7 +432,55 @@ function ligneControleBureau(row, rowIndex, etat) {
   ]);
 }
 
+/** Carte « import en cours » : fichier, étape, barre de progression (indéterminée pendant la lecture). */
+function majProgression(carte, progression) {
+  const { phase, done = 0, total = 0, filename = '' } = progression;
+  const lecture = phase === 'lecture' || total === 0;
+  const pct = lecture ? 0 : Math.round((done / total) * 100);
+  carte.querySelector('.imp-progress__file').textContent = filename;
+  carte.querySelector('.imp-progress__label').textContent = lecture
+    ? 'Envoi et lecture du fichier…'
+    : `Localisation des adresses · ${done} / ${total}`;
+  carte.querySelector('.imp-progress__pct').textContent = lecture ? '' : `${pct} %`;
+  const barre = carte.querySelector('.imp-progress__track');
+  barre.classList.toggle('is-indeterminate', lecture);
+  barre.setAttribute('aria-valuenow', String(pct));
+  if (lecture) barre.removeAttribute('aria-valuenow');
+  carte.querySelector('.imp-progress__fill').style.transform = `scaleX(${lecture ? 0.3 : Math.max(0.02, done / total)})`;
+}
+
+function carteProgression(progression) {
+  const carte = el('div', { className: 'gc imp-progress', attrs: { role: 'status', 'aria-live': 'polite' } }, [
+    el('p', { className: 'imp-progress__file ell' }),
+    el('div', { className: 'imp-progress__line' }, [
+      el('span', { className: 'imp-progress__label' }),
+      el('span', { className: 'imp-progress__pct num' }),
+    ]),
+    el('div', {
+      className: 'imp-progress__track',
+      attrs: { role: 'progressbar', 'aria-label': 'Progression de l’import', 'aria-valuemin': '0', 'aria-valuemax': '100' },
+    }, [el('span', { className: 'imp-progress__fill' })]),
+    el('p', { className: 'sub imp-progress__hint', text: 'Les adresses sont contrôlées une à une. Rien n’est ajouté avant votre confirmation.' }),
+  ]);
+  majProgression(carte, progression);
+  return carte;
+}
+
 function renderImporterBureau(root, state) {
+  // Import en cours : mise à jour sur place (la barre glisse sans être recréée).
+  if (state.importProgress) {
+    const existante = root.querySelector('.imp-progress');
+    if (existante) {
+      majProgression(existante, state.importProgress);
+      return;
+    }
+    clear(root);
+    root.append(
+      barreTitre({ titre: 'Importer' }),
+      el('div', { className: 'win-body' }, [capsuleEtapes(0), carteProgression(state.importProgress)]),
+    );
+    return;
+  }
   clear(root);
   const review = state.importReview;
   const tb = barreTitre({ titre: 'Importer' });
@@ -373,6 +525,7 @@ function renderImporterBureau(root, state) {
           svgChevron(),
         ]),
       ]),
+      ...blocExporter(),
     ]);
     root.append(tb, body);
     return;
@@ -383,6 +536,43 @@ function renderImporterBureau(root, state) {
   const found = rows.filter((r) => r.status === 'found');
   const doubtful = rows.filter((r) => r.status === 'doubtful');
   const missing = rows.filter((r) => r.status === 'missing');
+
+  // Étape 3 : récapitulatif de ce qui sera ajouté, puis confirmation.
+  if (review.vue === 'ajout' && found.length > 0 && !review.done) {
+    const parTournee = new Map();
+    for (const r of found) {
+      const nom = r.tour ?? review.tourName ?? 'Tournée du jour';
+      parTournee.set(nom, (parTournee.get(nom) ?? 0) + 1);
+    }
+    const corps = el('div', { className: 'win-body' }, [
+      capsuleEtapes(2),
+      el('div', { className: 'gc imp-intro' }, [
+        el('p', { className: 'imp-intro__title', text: `${found.length} point${found.length > 1 ? 's' : ''} prêt${found.length > 1 ? 's' : ''} à ajouter` }),
+        el('p', {
+          className: 'imp-intro__txt',
+          text: doubtful.length + missing.length > 0
+            ? `${doubtful.length + missing.length} ligne${doubtful.length + missing.length > 1 ? 's' : ''} à vérifier ne ser${doubtful.length + missing.length > 1 ? 'ont' : 'a'} pas ajoutée${doubtful.length + missing.length > 1 ? 's' : ''}. Revenez à « Contrôle » pour les corriger.`
+            : 'Toutes les lignes du fichier ont été trouvées.',
+        }),
+      ]),
+      el('p', { className: 'cap', text: 'PAR TOURNÉE' }),
+      el('div', { className: 'gc' }, Array.from(parTournee, ([nom, n]) => el('div', { className: 'row' }, [
+        el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: nom })]),
+        el('span', { className: 'sub', text: `${n} point${n > 1 ? 's' : ''}` }),
+      ]))),
+    ]);
+    const pied = el('div', { className: 'imp-foot' }, [
+      el('button', { type: 'button', className: 'pill pg', text: '‹ Contrôle', on: { click: () => allerVue('controle') } }),
+      el('button', {
+        type: 'button',
+        className: 'pill pk',
+        text: `Ajouter ${found.length} point${found.length > 1 ? 's' : ''}`,
+        on: { click: () => void confirmImport() },
+      }),
+    ]);
+    root.append(tb, corps, pied);
+    return;
+  }
 
   const body = el('div', { className: 'win-body' }, [
     capsuleEtapes(review.done ? 2 : 1),
@@ -456,9 +646,9 @@ function renderImporterBureau(root, state) {
     el('button', {
       type: 'button',
       className: 'pill pk',
-      text: `Ajouter ${found.length} point${found.length > 1 ? 's' : ''}`,
+      text: 'Continuer ›',
       attrs: found.length === 0 ? { disabled: 'disabled' } : {},
-      on: { click: () => void confirmImport() },
+      on: { click: () => allerVue('ajout') },
     }),
   ]);
 

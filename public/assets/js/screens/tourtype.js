@@ -589,9 +589,20 @@ function monterBarreFlottante(tourType) {
     el('button', {
       type: 'button',
       className: 'lg pill tt-float-back',
-      attrs: { 'aria-label': 'Retour aux tournées types' },
-      on: { click: () => setState({ screen: SCREENS.TOURTYPES, fitToken: getState().fitToken + 1 }) },
-    }, [svgBackChevron(), document.createTextNode('Tournées types')]),
+      // Ouverte depuis le Planning : le retour y ramène ; sinon, liste des tournées types.
+      attrs: { 'aria-label': getState().tourTypeOrigine === 'planning' ? 'Retour au planning' : 'Retour aux tournées types' },
+      on: {
+        click: async () => {
+          if (getState().tourTypeOrigine === 'planning') {
+            setState({ tourTypeOrigine: null });
+            const { openPlanning } = await import('../planning-actions.js');
+            openPlanning();
+            return;
+          }
+          setState({ screen: SCREENS.TOURTYPES, fitToken: getState().fitToken + 1 });
+        },
+      },
+    }, [svgBackChevron(), document.createTextNode(getState().tourTypeOrigine === 'planning' ? 'Planning' : 'Tournées types')]),
     el('button', {
       type: 'button',
       className: 'lg pill tt-float-edit',

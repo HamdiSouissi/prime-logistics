@@ -123,6 +123,8 @@ export async function startImport(file) {
     return;
   }
   show({ icon: 'info', title: 'Lecture du fichier…', duration: 12000 });
+  // Barre de progression de l'écran Importer : phase d'envoi/lecture (durée inconnue).
+  setState({ importProgress: { filename: file.name, phase: 'lecture', done: 0, total: 0 } });
   let payload;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -134,6 +136,8 @@ export async function startImport(file) {
     });
   } catch (error) {
     show({ icon: 'close', title: 'Import impossible', detail: error.message ?? '', duration: 4000 });
+    setState({ importProgress: null });
+    showToast(error?.message ? `Import impossible : ${error.message}` : 'Import impossible.');
     return;
   }
 
@@ -144,6 +148,7 @@ export async function startImport(file) {
   for (const row of payload.rows) {
     index += 1;
     show({ icon: 'info', title: `Localisation ${index}/${payload.rows.length}`, duration: 12000 });
+    setState({ importProgress: { filename: payload.filename ?? file.name, phase: 'localisation', done: index - 1, total: payload.rows.length } });
     rows.push({ ...row, ...(await locateRow(row, places, depot)) });
     await pause(PAUSE_MS);
   }
@@ -151,8 +156,10 @@ export async function startImport(file) {
   const found = rows.filter((row) => row.status === 'found').length;
   show({ icon: 'check', title: `${found} point${found > 1 ? 's' : ''} localisé${found > 1 ? 's' : ''}`, duration: 2500 });
   const tourName = payload.rows.find((row) => row.tour)?.tour ?? null;
+  setState({ importProgress: { filename: payload.filename ?? file.name, phase: 'localisation', done: rows.length, total: rows.length } });
   setState({
     screen: SCREENS.IMPORTREVIEW,
+    importProgress: null,
     importReview: {
       filename: payload.filename,
       rowCount: payload.count,

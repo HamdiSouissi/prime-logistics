@@ -87,6 +87,10 @@ function initialState() {
     addPoint: null,
     // V1.1 : vérifier l'import (L6).
     importReview: null,
+    // Import en cours (barre de progression) : { filename, phase: 'lecture'|'localisation', done, total }.
+    importProgress: null,
+    // Écran d'où a été ouverte une tournée type ('planning' ou null) : pour le bouton retour.
+    tourTypeOrigine: null,
     // V1.2 M4b : affectations du jour (`tours.today`) pour la section « AUJOURD'HUI ».
     todayTours: null,
     // V1.2 M4c : planning de la semaine et feuille « Affectation ».

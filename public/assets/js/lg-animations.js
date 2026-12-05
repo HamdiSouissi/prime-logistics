@@ -62,10 +62,15 @@ function lancerAnimation(el, keyframes, options, { props = [], groupe = 'nav', o
     return null;
   }
   ajouterWillChange(el, props);
+  // Fluidité : pendant qu'une fenêtre se déplace ou change d'échelle, le flou d'arrière-plan
+  // (recalculé à chaque image) est remplacé par un verre opaque équivalent (classe lg-en-vol).
+  const vol = props.includes('transform') && el.classList?.contains('win');
+  if (vol) el.classList.add('lg-en-vol');
   let anim;
   try {
     anim = el.animate(keyframes, options);
   } catch {
+    if (vol) el.classList.remove('lg-en-vol');
     retirerWillChange(el, props);
     onDone?.();
     return null;
@@ -77,6 +82,7 @@ function lancerAnimation(el, keyframes, options, { props = [], groupe = 'nav', o
   const nettoyer = () => {
     if (terminee) return;
     terminee = true;
+    if (vol) el.classList.remove('lg-en-vol');
     retirerWillChange(el, props);
     if (entry) navActives.delete(entry);
     onDone?.(anim);
@@ -200,6 +206,10 @@ export function attacherInteractionsDock(dock) {
     const item = event.target?.closest?.('.di');
     const ic = item?.querySelector('.ic');
     if (!ic) return;
+    if (estHoverOrdi() && event.pointerType === 'mouse') {
+      ic.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(.72)', offset: 0.35 }, { filter: 'brightness(1)' }], { duration: 260, easing: 'ease-out' });
+      return;
+    }
     const prev = appuiParIcone.get(ic);
     if (prev) {
       try {
@@ -235,8 +245,6 @@ export function attacherInteractionsDock(dock) {
     const item = event.target instanceof Element ? event.target.closest('.di') : null;
     if (!item) return;
     poserWillChangeSurvol(item.querySelector('.ic'), true);
-    poserWillChangeSurvol(item.previousElementSibling?.querySelector('.ic'), true);
-    poserWillChangeSurvol(item.nextElementSibling?.querySelector('.ic'), true);
   }, true);
 
   dock.addEventListener('pointerleave', (event) => {
@@ -244,8 +252,6 @@ export function attacherInteractionsDock(dock) {
     const item = event.target instanceof Element ? event.target.closest('.di') : null;
     if (!item) return;
     poserWillChangeSurvol(item.querySelector('.ic'), false);
-    poserWillChangeSurvol(item.previousElementSibling?.querySelector('.ic'), false);
-    poserWillChangeSurvol(item.nextElementSibling?.querySelector('.ic'), false);
   }, true);
 }
 
@@ -341,25 +347,25 @@ export function animerOuvertureEchelle(winEl, dockEl, cle, { delay = 0, deltaOve
   const depart = `translate(${delta.dx}px, ${delta.dy}px) scale(.12)`;
   const keyframes = delay > 0
     ? [
-      { transform: depart, opacity: 0, clipPath: 'inset(0 round 40px)', offset: 0 },
-      { transform: depart, opacity: 0.3, clipPath: 'inset(0 round 40px)', offset: 0.01 },
-      { transform: 'none', opacity: 1, clipPath: 'inset(0 round 24px)', offset: 1 },
+      { transform: depart, opacity: 0, offset: 0 },
+      { transform: depart, opacity: 0.3, offset: 0.01 },
+      { transform: 'none', opacity: 1, offset: 1 },
     ]
     : [
-      { transform: depart, opacity: 0.3, clipPath: 'inset(0 round 40px)' },
-      { transform: 'none', opacity: 1, clipPath: 'inset(0 round 24px)' },
+      { transform: depart, opacity: 0.3 },
+      { transform: 'none', opacity: 1 },
     ];
 
   lancerAnimation(
     winEl,
     keyframes,
     {
-      duration: 380,
+      duration: 420,
       delay,
-      easing: 'cubic-bezier(.2, .9, .25, 1)',
+      easing: 'cubic-bezier(.32, .72, 0, 1)',
       fill: delay > 0 ? 'backwards' : 'none',
     },
-    { props: ['transform', 'opacity', 'clip-path'], groupe: 'nav' },
+    { props: ['transform', 'opacity'], groupe: 'nav' },
   );
 
   const corps = winEl.querySelector('.win-body');
@@ -418,7 +424,7 @@ export function animerTransitionDock({ dock, oldRoot, oldCle, newRoot, newCle })
             offset: 1,
           },
         ],
-        { duration: 320, easing: 'cubic-bezier(.4, 0, .6, 1)', fill: 'forwards' },
+        { duration: 380, easing: 'cubic-bezier(.5, 0, .2, 1)', fill: 'forwards' },
         {
           props: ['transform', 'opacity'],
           groupe: 'nav',

@@ -8,7 +8,8 @@ import { clearIsland } from './ui/island.js';
 import { estModeCompte, getUtilisateur } from './auth.js';
 import { openPlanning } from './planning-actions.js';
 import { ouvrirEquipe } from './equipe-actions.js';
-import { invalidateMapSize } from './map.js';
+import { invalidateMapSize, recadrerPointsBureau } from './map.js';
+import { initFenetresBureau } from './lg-windows.js';
 import { SCREENS, setState } from './state.js';
 import {
   animerEntreeNotification,
@@ -259,6 +260,8 @@ function synchroniserDomChauffeur(masquer) {
 export function initLiquidGlass() {
   marquerFenetres();
   construireDock();
+  // Ordinateur : fenêtres déplaçables, réductibles et redimensionnables (façon macOS).
+  initFenetresBureau({ recadrer: () => window.requestAnimationFrame(recadrerPointsBureau) });
 }
 
 /** Applique l'isolation #bureau-root, le masquage chauffeur, les classes et le Dock. */

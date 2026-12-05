@@ -228,12 +228,11 @@ function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nom
       : null;
 
     return el('div', {
-      className: `row planning-row--empty${passee ? ' is-past' : ''}`,
-      on: passee ? {} : { click: () => void ouvrirAffectation(dateIso, null, tourtype.id) },
+      className: `row planning-row--empty planning-row--link${passee ? ' is-past' : ''}`,
     }, [
       el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
       el('div', { className: 'planning-row__body' }, [
-        el('div', { className: 'planning-row__title', text: tourtype.nom }),
+        boutonOuvrirTournee(tourtype),
         el('div', { className: 'sub', text: sous }),
       ]),
       btnAffecter,
@@ -248,11 +247,13 @@ function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nom
   const contenu = [
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('div', { className: 'planning-row__body' }, [
-      el('div', { className: 'planning-row__title', text: tourtype.nom }),
+      boutonOuvrirTournee(tourtype),
       conflit
         ? el('div', { className: 'ell planning-row__conflict', text: conflit.motif })
         : el('div', { className: 'sub num ell', text: resume }),
     ]),
+  ];
+  const avatar = [
     el('span', {
       className: `av${conflit ? ' av--conflict' : ''}`,
       attrs: { 'aria-hidden': 'true' },
@@ -260,16 +261,36 @@ function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nom
     }),
     el('span', { className: 'planning-row__driver', text: driverCourt }),
   ];
-
-  const classes = `row${conflit ? ' planning-row--conflict' : ''}`;
-  if (passee) {
-    return el('div', { className: `${classes} is-past` }, contenu);
+  // Le chauffeur reste modifiable : son nom ouvre l'affectation (le reste de la ligne ouvre la tournée).
+  if (passee) contenu.push(el('span', { className: 'planning-row__who' }, avatar));
+  else {
+    contenu.push(el('button', {
+      type: 'button',
+      className: 'planning-row__who',
+      attrs: { 'aria-label': `Changer l’affectation de ${tourtype.nom} (${driverCourt || 'chauffeur'})` },
+      on: { click: (event) => { event.stopPropagation(); void ouvrirAffectation(dateIso, affectation); } },
+    }, avatar));
   }
+
+  const classes = `row planning-row--link${conflit ? ' planning-row--conflict' : ''}${passee ? ' is-past' : ''}`;
+  return el('div', { className: classes }, contenu);
+}
+
+/** Nom de la tournée : ouvre sa page (toute la ligne est cliquable grâce à ::after). */
+function boutonOuvrirTournee(tourtype) {
   return el('button', {
     type: 'button',
-    className: classes,
-    on: { click: () => void ouvrirAffectation(dateIso, affectation) },
-  }, contenu);
+    className: 'planning-row__title planning-row__open',
+    attrs: { 'aria-label': `Ouvrir ${tourtype.nom}` },
+    text: tourtype.nom,
+    on: {
+      click: async () => {
+        const { openTourTypeDetail } = await import('../tourtype-actions.js');
+        setState({ tourTypeOrigine: 'planning' });
+        await openTourTypeDetail(tourtype.id);
+      },
+    },
+  });
 }
 
 /** 5 lignes .row grisées pendant le chargement de planning.week (A6). */

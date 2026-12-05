@@ -824,6 +824,59 @@ $router->register('route', static function (Request $request) use ($buildRouting
     ]);
 });
 
+// V1.3 Suivi en direct : tracé routier de chaque tronçon d'une tournée (OSRM uniquement,
+// jamais TomTom : pas de quota consommé). Coordonnées seules ; cache fichier 7 jours.
+$router->register('route.legs', static function (Request $request) use ($buildRouting): void {
+    $payload = $request->json();
+    $raw = $payload['points'] ?? null;
+    if (!is_array($raw) || count($raw) < 2 || count($raw) > 40) {
+        Response::error('INVALID_ROUTE', 'Les points de l’itinéraire sont invalides.', 400);
+    }
+
+    $points = [];
+    try {
+        foreach (array_values($raw) as $index => $point) {
+            if (!is_array($point)) {
+                throw new InvalidArgumentException('Point invalide.');
+            }
+            $points[] = [
+                'lat' => Validator::latitude($point['lat'] ?? null, 'Latitude ' . $index),
+                'lng' => Validator::longitude($point['lng'] ?? null, 'Longitude ' . $index),
+            ];
+        }
+    } catch (Exception) {
+        Response::error('INVALID_ROUTE', 'Les points de l’itinéraire sont invalides.', 400);
+    }
+
+    $cle = 'legs:' . implode(';', array_map(
+        static fn (array $p): string => sprintf('%.5f,%.5f', $p['lat'], $p['lng']),
+        $points
+    ));
+    $cache = new FileCache(__DIR__ . '/../../storage/cache/route-legs');
+    $enCache = $cache->get($cle);
+    if (is_array($enCache)) {
+        Response::success(['legs' => $enCache]);
+    }
+
+    try {
+        $route = $buildRouting()['osrm']->route($points);
+    } catch (RuntimeException) {
+        Response::error('ROUTE_UNAVAILABLE', 'L’itinéraire est momentanément indisponible.', 503);
+    }
+
+    $legs = [];
+    foreach (is_array($route['legs'] ?? null) ? $route['legs'] : [] as $leg) {
+        $geometrie = is_array($leg['geometry'] ?? null) ? $leg['geometry'] : [];
+        $legs[] = ['geometry' => count($geometrie) >= 2 ? $geometrie : []];
+    }
+    if (count($legs) !== count($points) - 1) {
+        Response::error('ROUTE_UNAVAILABLE', 'L’itinéraire est momentanément indisponible.', 503);
+    }
+
+    $cache->set($cle, $legs, 7 * 24 * 3600);
+    Response::success(['legs' => $legs]);
+});
+
 // Analyse de liste : le texte est nettoyé localement avant tout appel externe.
 $router->register('parse-addresses', static function (Request $request): void {
     $payload = $request->json();
@@ -994,7 +1047,7 @@ if ($action !== 'ping') {
     $defaultLimits = [
         'autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20,
         'scan_address' => 10, 'predict' => 10, 'route' => 20, 'auth.login' => 20, 'auth.me' => 60,
-        'tours.position' => 10, 'live.today' => 30, 'tourtypes.stats' => 60,
+        'tours.position' => 10, 'live.today' => 30, 'tourtypes.stats' => 60, 'route.legs' => 60,
     ];
     $limit = (int) Config::get('rate_limit.' . $action, $defaultLimits[$action] ?? 10);
     if (!$rateLimiter->allows($action, $request->ip(), $limit)) {

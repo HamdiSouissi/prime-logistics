@@ -69,7 +69,7 @@ async function buildPreview(tourType = null) {
 
 /** Écran « Tournées types » : la carte suit la dernière tournée chargée. */
 export async function openTourTypes() {
-  setState({ screen: SCREENS.TOURTYPES, fitToken: getState().fitToken + 1 });
+  setState({ screen: SCREENS.TOURTYPES, tourTypeOrigine: null, fitToken: getState().fitToken + 1 });
   const last = getState().loadedTourType;
   setState({ mapPreview: await buildPreview(last) });
 }

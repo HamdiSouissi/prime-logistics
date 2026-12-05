@@ -13,6 +13,7 @@ import {
   arreterEnDirect,
   cadrerFenetreBureau,
   couperAuPoint,
+  demanderTraceTournee,
   demarrerEnDirect,
   geometrieLeg,
   iconeCamion,
@@ -102,7 +103,7 @@ function monterRetourEnDirect() {
       className: 'lg pill sd-float-back',
       attrs: { 'aria-label': 'Retour au suivi en direct' },
       on: { click: () => setState({ enDirectDetailId: null }) },
-    }, [svgBackChevron(), document.createTextNode('En direct')]);
+    }, [svgBackChevron(), document.createTextNode('En direct'), el('span', { className: 'sd-live', attrs: { 'aria-hidden': 'true' } })]);
     const dock = bureauRoot.querySelector('#lg-dock');
     if (dock) bureauRoot.insertBefore(btn, dock);
     else bureauRoot.append(btn);
@@ -140,7 +141,16 @@ function renderDetailTournee(root, tour) {
     tagTexte = `En avance de ${Math.abs(ecartNum)} min`;
   }
 
+  // Retour à la liste du suivi en direct, dans la barre de titre (en plus du bouton sur la carte et d'Échap).
+  const btnRetour = el('button', {
+    type: 'button',
+    className: 'sd-det-back',
+    attrs: { 'aria-label': 'Retour au suivi en direct' },
+    on: { click: () => setState({ enDirectDetailId: null }) },
+  }, [svgBackChevron(), el('span', { text: 'En direct' }), el('span', { className: 'sd-live', attrs: { 'aria-hidden': 'true' } })]);
+
   const tb = el('div', { className: 'tb' }, [
+    btnRetour,
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('span', { className: 'tb-title ell', text: `${nomTour} · ${nomChauffeur}` }),
     el('span', { className: `tag ${tagClasse}`, text: tagTexte }),
@@ -395,11 +405,34 @@ function renderDetailTournee(root, tour) {
     globalThis.requestAnimationFrame?.(() => {
       if (root.isConnected && root.dataset.ecran === 'suividetail') centrerCarte(false);
     });
+    // Tracé routier pas encore connu : on le demande, puis on redessine le détail une fois reçu.
+    demanderTraceTournee(tour, depotPt, () => {
+      const st = getState();
+      if (root.isConnected && st.screen === SCREENS.EN_DIRECT && st.enDirectDetailId === tour.id) {
+        renderDetailTournee(root, obtenirTour(tour.id) ?? tour);
+      }
+    });
   }
+}
+
+// Échap dans le détail d'une tournée = retour à la liste du suivi en direct.
+let echapDetailBranche = false;
+function brancherEchapDetail() {
+  if (echapDetailBranche) return;
+  echapDetailBranche = true;
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    const st = getState();
+    if (st.screen !== SCREENS.EN_DIRECT || !st.enDirectDetailId) return;
+    if (document.querySelector('#dialog-root [role="dialog"], #dialog-root dialog[open]')) return;
+    event.preventDefault();
+    setState({ enDirectDetailId: null });
+  });
 }
 
 /** « Suivi en direct » (V1.3 — SuiviDirect.html). */
 export function renderEnDirect(root, state) {
+  brancherEchapDetail();
   const detail = state?.enDirectDetailId ? obtenirTour(state.enDirectDetailId) : null;
   if (detail) {
     renderDetailTournee(root, detail);
@@ -409,7 +442,11 @@ export function renderEnDirect(root, state) {
   root.dataset.ecran = 'endirect';
 
   const tb = el('div', { className: 'tb' }, [
-    el('span', { className: 'tb-title', text: 'Suivi en direct' }),
+    el('span', { className: 'sd-title' }, [
+      el('span', { className: 'tb-title', text: 'Suivi en direct' }),
+      // Pastille rouge qui clignote : données en direct.
+      el('span', { className: 'sd-live', attrs: { role: 'img', 'aria-label': 'En direct' } }),
+    ]),
     el('span', { className: 'tag sd-date' }, [
       el('i', { className: 'sd-date__dot', attrs: { 'aria-hidden': 'true' } }),
       document.createTextNode(dateCourteAujourdhui()),

@@ -2,6 +2,7 @@
 // Sans maquette dédiée : utilise les composants exacts de TourneesTypes / TourneeType / Utilisateur.
 
 import { apiRequest } from '../api.js';
+import { invaliderPointsCarte } from '../map.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
@@ -207,7 +208,8 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     }
     timerAdresse = window.setTimeout(async () => {
       try {
-        const res = await apiRequest('autocomplete', { q });
+        // Le serveur attend « query » (et non « q ») ; recherche fusionnée IGN + Photon, meilleure pour la France.
+        const res = await apiRequest('search_addresses', { query: q });
         const liste = Array.isArray(res?.results) ? res.results.slice(0, 4) : [];
         clear(suggestionsBox);
         if (liste.length === 0) {
@@ -276,7 +278,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
             return;
           }
           try {
-            const geo = await apiRequest('geocode', { q: adresse });
+            const geo = await apiRequest('geocode', { query: adresse });
             const first = geo?.results?.[0];
             if (first && Number.isFinite(Number(first.lat)) && Number.isFinite(Number(first.lng ?? first.lon))) {
               etat.lat = Number(first.lat);
@@ -290,6 +292,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
         }
         btnEnregistrer.disabled = true;
         try {
+          invaliderPointsCarte();
           await apiRequest('places.save', {
             place: {
               id: etat.id,
@@ -379,6 +382,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
             if (!ok) return;
             try {
               await apiRequest('places.archive', { id: etat.id });
+              invaliderPointsCarte();
               notifierBureau('Point archivé');
               onRetour();
             } catch (err) {

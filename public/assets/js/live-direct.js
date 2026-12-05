@@ -10,6 +10,7 @@ import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { setState } from './state.js';
 import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
 import { pointsOf } from './route-style.js';
+import { tronconRoutier } from './road-routes.js';
 import { loadSettings } from './storage.js';
 import {
   animerEntreeNotification,
@@ -169,8 +170,74 @@ function carteTournee(tour, lignesStatut, onClick) {
   }, corps);
 }
 
+// Tracés routiers demandés au serveur (route.legs, OSRM) quand le plan n'a pas de géométrie :
+// clé = coordonnées arrondies des deux extrémités ; valeur = polyligne [lat, lng][].
+const tracesRoutiers = new Map();
+const demandesEnCours = new Set();
+const demandesEchouees = new Map();
+const demandesFaites = new Set(); // tournées déjà tracées : pas de nouvelle demande, même si un tronçon manque
+
+function cleTroncon(a, b) {
+  return `${Number(a[0]).toFixed(5)},${Number(a[1]).toFixed(5)}>${Number(b[0]).toFixed(5)},${Number(b[1]).toFixed(5)}`;
+}
+
+/** Vrai si chaque tronçon de la suite de points a déjà un tracé (plan ou serveur). */
+function traceComplet(tour, noeuds) {
+  // Le tracé du plan n'est pas pris pour acquis (il peut être simplifié, ex. données de démonstration) :
+  // seul le tracé routier reçu du serveur compte.
+  for (let i = 0; i < noeuds.length - 1; i += 1) {
+    if (!tracesRoutiers.has(cleTroncon(noeuds[i].pt, noeuds[i + 1].pt)) && !tronconRoutier(noeuds[i].pt, noeuds[i + 1].pt)) return false;
+  }
+  return true;
+}
+
+/**
+ * Demande au serveur le tracé routier des tronçons dépôt → arrêts (dans l'ordre) d'une tournée,
+ * puis appelle onPret() pour redessiner. Sans effet si tout est déjà connu ou en cours.
+ */
+export function demanderTraceTournee(tour, depotPt, onPret) {
+  const arrets = (tour?.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
+  if (arrets.length === 0 || !Array.isArray(depotPt)) return;
+  // Dépôt → arrêts → retour au dépôt (le détail dessine aussi le retour).
+  const noeuds = [{ id: 'depot', pt: depotPt }, ...arrets.map((a) => ({ id: a.id, pt: [a.lat, a.lng] })), { id: 'depot', pt: depotPt }];
+  if (traceComplet(tour, noeuds)) return;
+  const cleTour = noeuds.map((n) => cleTroncon(n.pt, n.pt)).join('|');
+  if (demandesEnCours.has(cleTour) || demandesFaites.has(cleTour)) return;
+  const echec = demandesEchouees.get(cleTour);
+  if (echec && Date.now() - echec < 120000) return; // nouvel essai au plus toutes les 2 min
+  demandesEnCours.add(cleTour);
+
+  // Morceaux de 40 points au plus (limite du serveur), qui se chevauchent d'un point.
+  const morceaux = [];
+  for (let debut = 0; debut < noeuds.length - 1; debut += 39) {
+    morceaux.push(noeuds.slice(debut, Math.min(noeuds.length, debut + 40)));
+  }
+  void Promise.all(morceaux.map(async (morceau) => {
+    const data = await apiRequest('route.legs', { points: morceau.map((n) => ({ lat: n.pt[0], lng: n.pt[1] })) });
+    const legs = Array.isArray(data?.legs) ? data.legs : [];
+    legs.forEach((leg, i) => {
+      const pts = pointsOf(leg?.geometry);
+      if (pts.length >= 2 && morceau[i + 1]) tracesRoutiers.set(cleTroncon(morceau[i].pt, morceau[i + 1].pt), pts);
+    });
+  })).then(() => {
+    demandesEchouees.delete(cleTour);
+    demandesFaites.add(cleTour);
+    onPret?.();
+  }).catch(() => {
+    demandesEchouees.set(cleTour, Date.now());
+  }).finally(() => {
+    demandesEnCours.delete(cleTour);
+  });
+}
+
 /** Géométrie enregistrée dans le plan pour un trajet (repli en ligne droite). */
 export function geometrieLeg(plan, fromId, toId, fromPt, toPt) {
+  // 1. Tracé routier réel reçu du serveur (route.legs, OSRM) : toujours prioritaire.
+  if (fromPt && toPt) {
+    const route = tracesRoutiers.get(cleTroncon(fromPt, toPt)) ?? tronconRoutier(fromPt, toPt);
+    if (route) return route;
+  }
+  // 2. Tracé enregistré dans le plan de la tournée, en attendant.
   const legs = Array.isArray(plan?.legs) ? plan.legs : [];
   const f = String(fromId ?? '');
   const t = String(toId ?? '');
@@ -181,6 +248,7 @@ export function geometrieLeg(plan, fromId, toId, fromPt, toPt) {
     const pts = pointsOf(leg.geometry);
     if (pts.length >= 2) return pts;
   }
+  // 3. Ligne droite : dernier recours le temps de recevoir le tracé.
   return fromPt && toPt ? [fromPt, toPt] : [];
 }
 
@@ -247,9 +315,23 @@ export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = 
       paddingTop = Math.max(40, Math.round(hautRect.bottom - mapRect.top) + 14);
     }
   }
+  // Ordinateur : fenêtre flottante (déplaçable) ; on cadre dans la plus grande zone libre à côté, au-dessus du Dock.
+  let paddingLeft = 40;
+  let paddingRight = 40;
+  if (mapRect && fenetreEl && window.matchMedia?.('(min-width: 1024px) and (min-height: 600px)')?.matches) {
+    const winRect = fenetreEl.getBoundingClientRect();
+    if (winRect.width > 0 && winRect.width < mapRect.width * 0.75) {
+      const libreGauche = winRect.left - mapRect.left;
+      const libreDroite = mapRect.right - winRect.right;
+      if (libreDroite >= libreGauche) paddingLeft = Math.round(winRect.right - mapRect.left) + 40;
+      else paddingRight = Math.round(mapRect.right - winRect.left) + 40;
+      paddingBottom = 130;
+      paddingTop = Math.max(60, paddingTop);
+    }
+  }
   carte.fitBounds(window.L.latLngBounds(points), {
-    paddingTopLeft: [40, paddingTop],
-    paddingBottomRight: [40, paddingBottom],
+    paddingTopLeft: [paddingLeft, paddingTop],
+    paddingBottomRight: [paddingRight, paddingBottom],
     maxZoom: 15,
     animate: Boolean(animate),
   });
@@ -370,6 +452,11 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
     hautEl: hasNotif ? document.querySelector('#bureau-root .sd-notif') : null,
     animate: false,
   });
+  for (const tour of actives) {
+    demanderTraceTournee(tour, depotPoint, () => {
+      if (gen === generation) dessinerCarte(tours, gen, hasNotif, onClickTour);
+    });
+  }
 }
 
 function bandeauHorsLigne() {
