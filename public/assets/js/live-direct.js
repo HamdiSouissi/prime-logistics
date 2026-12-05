@@ -3,27 +3,47 @@
 // action route pour les tracés (cache par tournée + liste d'arrêts). Rafraîchi
 // toutes les 20 s UNIQUEMENT quand l'écran est ouvert et la page visible.
 
-import { el, icon } from './ui/dom.js';
+import { clear, el, icon } from './ui/dom.js';
 import { apiRequest } from './api.js';
+import { getEntreprise } from './auth.js';
+import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { setState } from './state.js';
 import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
 
-// Couleurs des tournées (mêmes que le Planning).
-const COULEURS_TOURNEE = ['#D11F2B', '#0A84FF', '#248A3D', '#C77700', '#8E5CF5'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let minuteur = 0;
-let hoteFenetre = null;          // nœud de la fenêtre basse à mettre à jour
+let hoteFenetre = null;          // nœud .win-body de la fenêtre basse à mettre à jour
 let clickTour = null;            // rappel de clic sur une carte de tournée
 let generation = 0;              // invalide les appels asynchrones après sortie de l'écran
 const cacheTraces = new Map(); // id + liste arrêts → tracé lat/lng[]
 const repliees = new Set();    // tournées terminées repliées par l'utilisateur
 const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
-const echecsParTournee = new Map(); // id tournée → ensemble des ids d'arrêts déjà vus en échec
-let premierChargement = true;  // jamais de notification au premier chargement
+const echecsAcquittes = new Set(); // échecs déjà fermés ou ouverts par l'utilisateur
 let dernierSuccesLf = '--:--';
 
-function couleurPour(tour, index) {
-  return COULEURS_TOURNEE[index % COULEURS_TOURNEE.length];
+function couleurPour(tour) {
+  return couleurTournee(tour?.tournee_type?.nom);
+}
+
+function trierTournees(liste) {
+  return [...(liste ?? [])].sort((a, b) =>
+    String(a?.tournee_type?.nom ?? '').localeCompare(String(b?.tournee_type?.nom ?? ''), 'fr', { numeric: true }));
+}
+
+function svgCroixBlanche() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M2.5 2.5l7 7M9.5 2.5l-7 7');
+  p.setAttribute('stroke', '#fff');
+  p.setAttribute('stroke-width', '2');
+  p.setAttribute('stroke-linecap', 'round');
+  svg.append(p);
+  return svg;
 }
 
 /** Instant réel d'une date serveur sans fuseau : lue comme heure de l'appli (Paris). */
@@ -76,8 +96,11 @@ function barreProgression(tour) {
   const total = Number(tour.compteurs?.total || 0);
   const faits = Number(tour.compteurs?.livres || 0) + Number(tour.compteurs?.echecs || 0) + Number(tour.compteurs?.sautes || 0);
   const ratio = total > 0 ? Math.min(1, faits / total) : 0;
-  return el('div', { className: 'lg-live-bar' }, [
-    el('div', { className: 'lg-live-bar__fill', style: { width: `${Math.round(ratio * 100)}%` } }),
+  return el('div', { className: 'bar' }, [
+    el('div', {
+      className: `bar__fill${tour.en_pause ? ' is-pause' : ''}`,
+      style: { width: `${Math.round(ratio * 100)}%` },
+    }),
   ]);
 }
 
@@ -87,44 +110,55 @@ function pastilleEcart(tour) {
     const depuis = tour.pause_depuis
       ? Math.round((Date.now() - (lireDateParis(tour.pause_depuis)?.getTime() ?? Date.now())) / 60000)
       : null;
-    return el('span', { className: 'pl-badge lg-live-pill lg-live-pill--pause', text: depuis !== null ? `En pause · ${minutes(depuis)}` : 'En pause' });
+    return el('span', { className: 'tag tag--pause', text: depuis !== null ? `En pause · ${minutes(depuis)}` : 'En pause' });
   }
   const ecart = tour.ecart_min;
   if (ecart === null || ecart === undefined) return null;
-  if (Number(ecart) > 5) return el('span', { className: 'pl-badge lg-live-pill lg-live-pill--retard', text: `En retard de ${minutes(ecart)}` });
-  if (Number(ecart) < -5) return el('span', { className: 'pl-badge lg-live-pill lg-live-pill--avance', text: `En avance de ${minutes(ecart)}` });
-  return el('span', { className: 'pl-badge lg-live-pill lg-live-pill--ok', text: 'À l\u2019heure' });
+  if (Number(ecart) > 5) return el('span', { className: 'tag tag--late', text: `En retard de ${minutes(ecart)}` });
+  if (Number(ecart) < -5) return el('span', { className: 'tag tag--ok', text: `En avance de ${minutes(ecart)}` });
+  return el('span', { className: 'tag tag--ok', text: 'À l\u2019heure' });
 }
 
-/** Carte d'une tournée : pastille, intitulé, barre, chiffres, pastille d'écart. */
-function carteTournee(tour, index, lignesStatut, onClick) {
-  const couleur = couleurPour(tour, index);
+/** Carte d'une tournée : pastille, nom, état, barre de progression, compteurs. */
+function carteTournee(tour, lignesStatut, onClick) {
+  const couleur = couleurPour(tour);
   const total = Number(tour.compteurs?.total || 0);
   const livres = Number(tour.compteurs?.livres || 0);
+  const echecs = Number(tour.compteurs?.echecs || 0);
+  const enRetard = !tour.en_pause && tour.statut === 'en_cours' && Number(tour.ecart_min) > 5;
+  const chauffeur = nomCourt(tour.chauffeur?.nom) || '—';
+
+  let sousTexte = '';
+  if (tour.statut === 'terminee') {
+    sousTexte = `Terminée à ${heureCourte(tour.fin_reelle)}`;
+  } else if (total > 0) {
+    const parties = [`${livres}/${total} livrés`];
+    if (echecs > 0) parties.push(`${echecs} échec${echecs > 1 ? 's' : ''}`);
+    if (tour.fin_prevue) parties.push(`fin prévue ~${heureCourte(tour.fin_prevue)}`);
+    sousTexte = parties.join(' · ');
+  } else if (tour.depart_prevu) {
+    sousTexte = `Départ prévu ${heureCourte(tour.depart_prevu)}`;
+  }
+
   const corps = [
-    el('div', { className: 'lg-live-card__top' }, [
-      el('span', { className: 'lg-live-card__spot', style: { background: couleur } }),
-      el('span', { className: 'lg-live-card__title', text: `${tour.tournee_type?.nom ?? 'Tournée'} · ${tour.chauffeur?.nom ?? '—'}` }),
+    el('div', { className: 'sd-card__top' }, [
+      el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+      el('span', { className: 'sd-card__title ell', text: `${tour.tournee_type?.nom ?? 'Tournée'} · ${chauffeur}` }),
       tour.statut === 'terminee'
-        ? el('span', { className: 'pl-credit', text: `Terminée à ${heureCourte(tour.fin_reelle)}` })
+        ? el('span', { className: 'tag tag--ok', text: `Terminée` })
         : pastilleEcart(tour),
     ]),
     barreProgression(tour),
-    total > 0
-      ? el('p', { className: 'pl-order__label', text: `${livres}/${total} livrés${tour.fin_prevue ? ` · fin prévue ~${heureCourte(tour.fin_prevue)}` : ''}` })
-      : (tour.depart_prevu ? el('p', { className: 'pl-order__label', text: `Départ prévu ${heureCourte(tour.depart_prevu)}` }) : null),
+    sousTexte !== '' ? el('div', { className: 'sub num ell', text: sousTexte }) : null,
     ...lignesStatut,
   ];
-  return el('div', {
-    className: 'pl-group lg-card lg-live-card',
-    attrs: { role: 'button', tabindex: '0' },
-    on: { click: onClick },
-    style: { cursor: onClick ? 'pointer' : 'default' },
-  }, [
-    el('div', { className: 'pl-order lg-row' }, [
-      el('div', { className: 'pl-order__body' }, corps),
-    ]),
-  ]);
+
+  const classes = `gc sd-card lg-live-card${enRetard ? ' sd-card--late' : ''}${onClick ? '' : ' sd-card--static'}`;
+  return el('button', {
+    type: 'button',
+    className: classes,
+    on: onClick ? { click: onClick } : {},
+  }, corps);
 }
 
 /** Tracé d'une tournée : tracé réel acquis via l'action route, repli en ligne droite. */
@@ -165,93 +199,150 @@ function decouperTrace(trace, tour) {
   return [trace.slice(0, rang + 1), trace.slice(rang)];
 }
 
-async function dessinerCarte(tours, gen) {
+function depotEntrepriseLatLng() {
+  const r = getEntreprise()?.reglages ?? null;
+  if (Number.isFinite(r?.depotLat) && Number.isFinite(r?.depotLng)) {
+    return [Number(r.depotLat), Number(r.depotLng)];
+  }
+  return [45.7390, 4.8700];
+}
+
+export function iconeCamion(tour, couleur) {
+  const enRetard = !tour?.en_pause && Number(tour?.ecart_min) > 5;
+  const fond = tour?.en_pause ? '#8E8E93' : couleur;
+  const initiales = tour?.chauffeur?.initiales || initialesNom(tour?.chauffeur?.nom);
+  const halo = enRetard
+    ? el('span', { className: 'sd-truck-halo', style: { background: couleur } })
+    : null;
+  const cercle = el('span', {
+    className: 'sd-truck',
+    style: { background: fond },
+    text: initiales,
+  });
+  const wrap = el('div', { className: 'sd-truck-wrap' }, [halo, cercle]);
+  return window.L.divIcon({
+    className: '',
+    html: wrap.outerHTML,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+  });
+}
+
+function dessinerCarte(tours, gen, hasNotif, onClickTour) {
   const carte = getMapInstance();
   const calque = getBureauLiveLayer();
   if (!carte || !calque || !window.L || gen !== generation) return;
   calque.clearLayers();
-  const traces = [];
-  const actives = tours.filter((tour) => tour.statut === 'en_cours');
-  for (let index = 0; index < actives.length; index += 1) {
-    if (gen !== generation) return;
-    const tour = actives[index];
-    const trace = await traceTournee(tour);
-    if (gen !== generation) return;
-    if (trace.length > 1) {
-      const couleur = couleurPour(tour, index);
-      const [faite, reste] = decouperTrace(trace, tour);
-      if (faite.length > 1) {
-        const polylineFaite = window.L.polyline(faite, { color: couleur, weight: 4, opacity: 0.95 }).addTo(calque);
-        traces.push(polylineFaite.getBounds());
-      }
-      if (reste.length > 1) {
-        const polylineReste = window.L.polyline(reste, { color: couleur, weight: 4, opacity: 0.9, dashArray: '2 8' }).addTo(calque);
-        traces.push(polylineReste.getBounds());
-      }
-    }
-    // Camion : rond à la couleur + initiales, gris si en pause ; absent si position inconnue.
-    if (tour.position) {
-      const couleur = couleurPour(tour, index);
-      const fond = tour.en_pause ? '#8E9196' : couleur;
-      const marqueur = window.L.marker([tour.position.lat, tour.position.lng], {
-        icon: window.L.divIcon({
-          className: 'lg-live-truck',
-          html: `<div style="background:${fond}">${tour.chauffeur?.initiales ?? ''}</div>`,
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
-        }),
+  const depotPoint = depotEntrepriseLatLng();
+  const boundsPts = [depotPoint];
+  const actives = trierTournees(tours.filter((tour) => tour.statut === 'en_cours'));
+  for (const tour of actives) {
+    const couleur = couleurPour(tour);
+    const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
+    const faits = arrets.filter((a) => a.statut !== 'a_venir').map((a) => [a.lat, a.lng]);
+    const restants = arrets.filter((a) => a.statut === 'a_venir').map((a) => [a.lat, a.lng]);
+    const pos = tour.position && Number.isFinite(tour.position.lat) && Number.isFinite(tour.position.lng)
+      ? [tour.position.lat, tour.position.lng]
+      : null;
+
+    const ligneFaite = [depotPoint, ...faits, ...(pos ? [pos] : [])];
+    if (ligneFaite.length >= 2) {
+      window.L.polyline(ligneFaite, {
+        color: couleur,
+        weight: 4,
+        opacity: 0.95,
+        lineCap: 'round',
+        lineJoin: 'round',
+        interactive: false,
       }).addTo(calque);
-      traces.push(marqueur.getLatLng());
     }
+
+    const departReste = pos ?? (faits.length > 0 ? faits[faits.length - 1] : depotPoint);
+    const ligneReste = [departReste, ...restants];
+    if (ligneReste.length >= 2) {
+      window.L.polyline(ligneReste, {
+        color: couleur,
+        weight: 4,
+        opacity: 0.75,
+        dashArray: '2 8',
+        lineCap: 'round',
+        lineJoin: 'round',
+        interactive: false,
+      }).addTo(calque);
+    }
+
+    if (pos) {
+      const marqueur = window.L.marker(pos, {
+        icon: iconeCamion(tour, couleur),
+        zIndexOffset: !tour.en_pause && Number(tour.ecart_min) > 5 ? 300 : 200,
+      }).addTo(calque);
+      if (onClickTour) marqueur.on('click', () => onClickTour(tour));
+      boundsPts.push(pos);
+    }
+    for (const a of arrets) boundsPts.push([a.lat, a.lng]);
   }
-  if (gen !== generation) return;
-  if (traces.length > 0) {
-    const bottomInset = Math.max(40, window.innerHeight - 338 + 20);
-    carte.fitBounds(window.L.latLngBounds(traces), {
-      paddingTopLeft: [32, 32],
-      paddingBottomRight: [32, bottomInset],
+
+  if (boundsPts.length > 0) {
+    const bottomInset = Math.max(120, Math.round(window.innerHeight - 338 + 20));
+    carte.fitBounds(window.L.latLngBounds(boundsPts), {
+      paddingTopLeft: [24, hasNotif ? 102 : 24],
+      paddingBottomRight: [24, bottomInset],
       maxZoom: 15,
+      animate: false,
     });
   }
 }
 
 function bandeauHorsLigne() {
-  return el('div', { className: 'lg-live-offline' }, [
+  return el('div', { className: 'sd-offline' }, [
     icon('alert', 16, { stroke: 2 }),
     document.createTextNode(` Hors ligne · données de ${dernierSuccesLf}`),
   ]);
 }
 
-/** Fenêtre basse : chiffres + cartes des tournées (en cours, pas parties, terminées). */
-function construireFenetre(liste, { horsLigne, onClickTour }) {
+/** Corps de la fenêtre basse : chiffres + cartes des tournées. */
+function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
   const chiffres = chiffresDirect(liste);
-  const enCours = liste.filter((tour) => tour.statut === 'en_cours');
-  const pasParties = liste.filter((tour) => tour.statut === 'pas_partie');
-  const terminees = liste.filter((tour) => tour.statut === 'terminee');
+  const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
+  const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
+  const terminees = trierTournees(liste.filter((tour) => tour.statut === 'terminee'));
 
   const cartes = [];
-  enCours.forEach((tour, index) => cartes.push(carteTournee(tour, index, [], onClickTour)));
-  pasParties.forEach((tour) => cartes.push(carteTournee(tour, 0, [], null)));
+  enCours.forEach((tour) => cartes.push(carteTournee(tour, [], onClickTour ? () => onClickTour(tour) : null)));
+  pasParties.forEach((tour) => cartes.push(carteTournee(tour, [], null)));
   terminees.forEach((tour) => {
     const replie = repliees.has(tour.id);
-    cartes.push(carteTournee(tour, 0,
-      replie ? [] : [el('p', { className: 'pl-credit', text: `Terminée à ${heureCourte(tour.fin_reelle)}` })],
+    cartes.push(carteTournee(tour,
+      replie ? [] : [el('div', { className: 'sub num', text: `Terminée à ${heureCourte(tour.fin_reelle)}` })],
       () => {
         if (repliees.has(tour.id)) repliees.delete(tour.id); else repliees.add(tour.id);
       }));
   });
 
-  return el('div', { className: 'lg-live-window lg-window' }, [
-    horsLigne ? bandeauHorsLigne() : null,
-    el('div', { className: 'lg-live-stats' }, [
-      el('div', { className: 'lg-live-stat' }, [el('span', { className: 'lg-live-stat__value', text: String(chiffres.enCours) }), el('span', { className: 'lg-live-stat__label', text: 'En cours' })]),
-      el('div', { className: 'lg-live-stat' }, [el('span', { className: 'lg-live-stat__value', text: String(chiffres.livrees) }), el('span', { className: 'lg-live-stat__label', text: 'Livrées' })]),
-      el('div', { className: 'lg-live-stat' }, [el('span', { className: 'lg-live-stat__value', text: String(chiffres.echecs) }), el('span', { className: 'lg-live-stat__label', text: 'Échecs' })]),
-      el('div', { className: 'lg-live-stat' }, [el('span', { className: 'lg-live-stat__value', text: String(chiffres.retards) }), el('span', { className: 'lg-live-stat__label', text: 'Retards' })]),
+  const kpis = el('div', { className: 'gc sd-kpis' }, [
+    el('div', { className: 'sd-kpi' }, [
+      el('div', { className: 'sub sd-kpi__lbl', text: 'En cours' }),
+      el('div', { className: 'num sd-kpi__val', text: String(chiffres.enCours) }),
     ]),
-    ...cartes,
-    cartes.length === 0 ? el('p', { className: 'pl-set-note pl-set-note--center', text: 'Aucune tournée prévue pour aujourd’hui.' }) : null,
+    el('div', { className: 'sd-kpi' }, [
+      el('div', { className: 'sub sd-kpi__lbl', text: 'Livrées' }),
+      el('div', { className: 'num sd-kpi__val is-ok', text: String(chiffres.livrees) }),
+    ]),
+    el('div', { className: 'sd-kpi' }, [
+      el('div', { className: 'sub sd-kpi__lbl', text: 'Échecs' }),
+      el('div', { className: 'num sd-kpi__val is-fail', text: String(chiffres.echecs) }),
+    ]),
+    el('div', { className: 'sd-kpi' }, [
+      el('div', { className: 'sub sd-kpi__lbl', text: 'Retards' }),
+      el('div', { className: 'num sd-kpi__val', text: String(chiffres.retards) }),
+    ]),
   ]);
+
+  const listWrap = el('div', { className: 'sd-list' }, cartes.length > 0
+    ? cartes
+    : [el('div', { className: 'gc sd-empty', text: 'Aucune tournée prévue pour aujourd’hui.' })]);
+
+  return [kpis, horsLigne ? bandeauHorsLigne() : null, listWrap].filter(Boolean);
 }
 
 /** Accès à une tournée du dernier chargement (écran de détail). */
@@ -259,42 +350,63 @@ export function obtenirTour(id) {
   return toursParId.get(String(id)) ?? null;
 }
 
-/** Notification « Livraison échouée » : un nouvel échec entre deux rafraîchissements. */
-function alerteEchec({ titre, detail, id }) {
-  const alerte = el('div', { className: 'lg-notification lg-live-alert', attrs: { role: 'alert' } }, [
-    el('div', { className: 'lg-live-alert__body' }, [
-      el('span', { className: 'lg-live-alert__title', text: titre }),
-      el('span', { className: 'lg-live-alert__detail', text: detail }),
-    ]),
-    el('button', {
-      type: 'button', className: 'pl-mini-pill', text: 'Voir',
-      on: { click: () => { alerte.remove(); setState({ enDirectDetailId: String(id) }); } },
-    }),
-  ]);
-  globalThis.document?.body.append(alerte);
-  globalThis.setTimeout(() => alerte.remove(), 8000);
+function cacherNotificationEchec() {
+  const node = document.querySelector('#bureau-root .sd-notif');
+  if (node) node.hidden = true;
 }
 
-/** Un nouvel échec : notification du dernier ; plusieurs : « N livraisons échouées ». */
-function notifierNouveauxEchecs(nouveaux) {
-  if (nouveaux.length === 0) return;
-  const premier = nouveaux[0];
-  const nomTour = premier.tour.tournee_type?.nom ?? 'Tournée';
-  if (nouveaux.length === 1) {
-    alerteEchec({
-      titre: `Livraison échouée · ${nomTour}`,
-      detail: `${premier.arret.nom ?? 'Arrêt'} · ${premier.arret.motif_echec ?? 'Échec'}`,
-      id: premier.tour.id,
-    });
-    return;
+function afficherNotificationEchec(echecs) {
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot || echecs.length === 0) {
+    cacherNotificationEchec();
+    return false;
   }
-  // Plusieurs nouveaux échecs au même rafraîchissement : une seule notification,
-  // « Voir » ouvre la première tournée concernée.
-  alerteEchec({
-    titre: `${nouveaux.length} livraisons échouées`,
-    detail: `${nomTour} · ${premier.arret.nom ?? 'Arrêt'} · ${premier.arret.motif_echec ?? 'Échec'}`,
-    id: premier.tour.id,
-  });
+  const dernier = echecs[echecs.length - 1];
+  const nomTour = dernier.tour.tournee_type?.nom ?? 'Tournée';
+  const nomChauffeur = nomCourt(dernier.tour.chauffeur?.nom) || '—';
+  const heure = heureCourte(dernier.arret.fin_sur_place ?? dernier.arret.arrivee_reelle);
+  const titre = echecs.length > 1
+    ? `${echecs.length} échecs · ${nomTour} · ${nomChauffeur}`
+    : `Échec · ${nomTour} · ${nomChauffeur}`;
+  const detailParties = [
+    dernier.arret.nom ?? 'Arrêt',
+    dernier.arret.motif_echec ?? 'Échec',
+    heure !== '—' ? heure : '',
+  ].filter(Boolean);
+
+  let notif = bureauRoot.querySelector('.sd-notif');
+  if (!notif) {
+    notif = el('div', { className: 'lg sd-notif', attrs: { role: 'status' } });
+    const dock = bureauRoot.querySelector('#lg-dock');
+    if (dock) bureauRoot.insertBefore(notif, dock);
+    else bureauRoot.append(notif);
+  }
+  clear(notif);
+  notif.hidden = false;
+  notif.append(
+    el('span', { className: 'sd-notif__ic', attrs: { 'aria-hidden': 'true' } }, [svgCroixBlanche()]),
+    el('span', { className: 'sd-notif__body' }, [
+      el('span', { className: 'sd-notif__meta' }, [
+        el('span', { text: 'PRIME LOGISTICS' }),
+        el('span', { text: 'maintenant' }),
+      ]),
+      el('span', { className: 'sd-notif__title', text: titre }),
+      el('span', { className: 'sd-notif__detail', text: detailParties.join(' · ') }),
+    ]),
+    el('button', {
+      type: 'button',
+      className: 'lens sd-notif__btn',
+      text: 'Voir',
+      on: {
+        click: () => {
+          for (const e of echecs) echecsAcquittes.add(String(e.arret.id));
+          notif.hidden = true;
+          setState({ enDirectDetailId: String(dernier.tour.id) });
+        },
+      },
+    }),
+  );
+  return true;
 }
 
 /** Charge live.today et met à jour fenêtre + carte (un seul appel). */
@@ -308,36 +420,29 @@ export async function chargerEnDirect({ fenetre, onClickTour }) {
     for (const tour of liste) {
       toursParId.set(String(tour.id), tour);
     }
-    // Nouveaux échecs entre deux rafraîchissements : notification (jamais au premier
-    // chargement). Un arrêt en échec déjà vu une fois ne notifie jamais deux fois.
-    const nouveaux = [];
+
+    const echecsNonAcquittes = [];
     for (const tour of liste) {
-      const vus = echecsParTournee.get(String(tour.id)) ?? new Set();
       for (const arret of tour.arrets ?? []) {
-        if (arret.statut === 'echec'
-          && !vus.has(String(arret.id)) && !premierChargement
-        ) {
-          nouveaux.push({ tour, arret });
+        if (arret.statut === 'echec' && !echecsAcquittes.has(String(arret.id))) {
+          echecsNonAcquittes.push({ tour, arret });
         }
       }
-      echecsParTournee.set(String(tour.id), new Set(
-        (tour.arrets ?? []).filter((arret) => arret.statut === 'echec').map((arret) => String(arret.id)),
-      ));
     }
-    notifierNouveauxEchecs(nouveaux);
-    premierChargement = false;
+    const hasNotif = afficherNotificationEchec(echecsNonAcquittes);
+
     const horsLigne = globalThis.navigator?.onLine === false;
     if (!horsLigne) {
       dernierSuccesLf = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     }
-    const nouvelle = construireFenetre(liste, { horsLigne, onClickTour });
-    fenetre.replaceChildren(...nouvelle.childNodes);
-    fenetre.className = nouvelle.className;
-    void dessinerCarte(liste, gen);
+    const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour });
+    fenetre.replaceChildren(...contenu);
+    dessinerCarte(liste, gen, hasNotif, onClickTour);
   } catch {
     if (gen !== generation) return;
-    // Hors ligne ou erreur serveur : on garde les dernières données avec le bandeau.
-    fenetre.prepend(bandeauHorsLigne());
+    if (!fenetre.querySelector('.sd-offline')) {
+      fenetre.prepend(bandeauHorsLigne());
+    }
   }
 }
 
@@ -370,5 +475,6 @@ export function arreterEnDirect() {
   globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);
   hoteFenetre = null;
   clickTour = null;
+  cacherNotificationEchec();
   clearBureauLiveLayer();
 }

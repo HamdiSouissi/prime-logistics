@@ -608,16 +608,27 @@ async function calculerRouteCache(tourType, depot, actifs) {
   }
   const cle = `${tourType.id}:${actifs.map((p) => p.id).join(',')}`;
   if (routeCache.has(cle)) return routeCache.get(cle);
+  const depotPt = { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) };
   const points = [
-    { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) },
+    depotPt,
     ...actifs.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) })),
-    { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) },
+    depotPt,
   ];
+  let distanceM = 0;
+  const coords = [];
   try {
-    const res = await apiRequest('route', { points });
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const res = await apiRequest('route', { from: points[i], to: points[i + 1] });
+      if (res?.approximate === true || !Array.isArray(res?.geometry) || res.geometry.length < 2) {
+        return null;
+      }
+      distanceM += Number(res.distanceM ?? res.distance ?? 0);
+      const legCoords = i === 0 ? res.geometry : res.geometry.slice(1);
+      coords.push(...legCoords);
+    }
     const val = {
-      distanceM: Number(res?.distance) || 0,
-      geometry: res?.geometry ?? null,
+      distanceM,
+      geometry: coords.length >= 2 ? { type: 'LineString', coordinates: coords } : null,
     };
     routeCache.set(cle, val);
     return val;
@@ -794,10 +805,7 @@ function renderTourTypeDetailBureau(root, state) {
     if (route && route.distanceM > 0) {
       valDistance.textContent = `${Math.round(route.distanceM / 1000)} km`;
     } else {
-      const optDist = getState().tourTypeDistanceM;
-      if (optDist && optDist.id === tourType.id && Number(optDist.distanceM) > 0) {
-        valDistance.textContent = `${Math.round(Number(optDist.distanceM) / 1000)} km`;
-      }
+      valDistance.textContent = '—';
     }
     if (route?.geometry && getState().mapPreview) {
       setState({ mapPreview: { ...getState().mapPreview, geometry: route.geometry } });

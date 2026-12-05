@@ -285,11 +285,15 @@ export async function navigateToScreen(page, screenKey) {
       }
     }
   } else if (screenKey === 'suividetail') {
-    const carte = page.locator(
-      '#endirect-screen .lg-live-card, #endirect-screen .row, #endirect-screen .gc, [data-ecran="endirect"] .row, [data-ecran="endirect"] .gc',
-    ).first();
-    if ((await carte.count()) > 0) {
-      await carte.click();
+    const liveCard = page.locator('#endirect-screen .lg-live-card').first();
+    await liveCard.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+    if ((await liveCard.count()) > 0) {
+      await liveCard.click();
+    } else {
+      const carte = page.locator('#endirect-screen .row, [data-ecran="endirect"] .row, [data-ecran="endirect"] .gc').first();
+      if ((await carte.count()) > 0) {
+        await carte.click();
+      }
     }
   } else if (screenKey === 'tourneetype') {
     const ligne = page.locator(

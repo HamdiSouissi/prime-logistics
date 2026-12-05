@@ -4,13 +4,101 @@
 // « Points » rejoint le carnet des lieux au lot suivant du design.
 
 import { clear, el } from '../ui/dom.js';
-import { createStats } from '../ui/stats.js';
-import { secondaryButton, sectionTitle } from '../ui/clarte.js';
-import { apiRequest } from '../api.js';
+import { getEntreprise } from '../auth.js';
+import { couleurTournee, nomCourt, prenomDe } from '../bureau-format.js';
+import { showToast } from '../ui/toast.js';
 import { setState } from '../state.js';
-import { arreterEnDirect, demarrerEnDirect, obtenirTour } from '../live-direct.js';
+import { arreterEnDirect, demarrerEnDirect, iconeCamion, obtenirTour } from '../live-direct.js';
 import { barreTitre } from '../liquid-glass.js';
 import { getBureauLiveLayer, getMapInstance } from '../map.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgBackChevron() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M15 5l-7 7 7 7');
+  p.setAttribute('stroke', '#0A0A0A');
+  p.setAttribute('stroke-width', '2.4');
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke-linecap', 'round');
+  svg.append(p);
+  return svg;
+}
+
+function svgPhone() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '17');
+  svg.setAttribute('height', '17');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M6.5 3.5l3 .5 1.5 4-2 1.5a11 11 0 0 0 5.5 5.5l1.5-2 4 1.5.5 3c-.2 1.3-1.3 2.2-2.6 2.1C10.6 19 5 13.4 4.4 6.1c-.1-1.3.8-2.4 2.1-2.6z');
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke', '#0A0A0A');
+  p.setAttribute('stroke-width', '2');
+  p.setAttribute('stroke-linejoin', 'round');
+  svg.append(p);
+  return svg;
+}
+
+function svgCentrer() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '17');
+  svg.setAttribute('height', '17');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const c = document.createElementNS(SVG_NS, 'circle');
+  c.setAttribute('cx', '12');
+  c.setAttribute('cy', '12');
+  c.setAttribute('r', '7');
+  c.setAttribute('fill', 'none');
+  c.setAttribute('stroke', '#0A0A0A');
+  c.setAttribute('stroke-width', '2');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M12 2v4M12 18v4M2 12h4M18 12h4');
+  p.setAttribute('stroke', '#0A0A0A');
+  p.setAttribute('stroke-width', '2');
+  p.setAttribute('stroke-linecap', 'round');
+  svg.append(c, p);
+  return svg;
+}
+
+function dateCourteAujourdhui() {
+  const brut = new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date());
+  return brut ? brut.charAt(0).toUpperCase() + brut.slice(1) : '';
+}
+
+function heureCourte(dh) {
+  const texte = typeof dh === 'string' ? dh : '';
+  return texte.length >= 16 ? texte.slice(11, 16) : '—';
+}
+
+function monterRetourEnDirect() {
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot) return;
+  let btn = bureauRoot.querySelector('.sd-float-back');
+  if (!btn) {
+    btn = el('button', {
+      type: 'button',
+      className: 'lg pill sd-float-back',
+      attrs: { 'aria-label': 'Retour au suivi en direct' },
+      on: { click: () => setState({ enDirectDetailId: null }) },
+    }, [svgBackChevron(), document.createTextNode('En direct')]);
+    const dock = bureauRoot.querySelector('#lg-dock');
+    if (dock) bureauRoot.insertBefore(btn, dock);
+    else bureauRoot.append(btn);
+  }
+  btn.hidden = false;
+}
 
 /** Un écran vide de la fenêtre : barre de titre .tb sans bouton × + encadré. */
 function renderEcranVide(root, { titre, encadre, explication }) {
@@ -31,109 +119,246 @@ function renderEcranVide(root, { titre, encadre, explication }) {
 }
 
 /** « Suivi en direct » (V1.3) : carte unique plein écran + fenêtre d'avancement. */
-/** Détail d'une tournée en cours (V1.3). */
+/** Détail d'une tournée en cours (V1.3 — SuiviDetail.html). */
 function renderDetailTournee(root, tour) {
   arreterEnDirect();
   clear(root);
+  monterRetourEnDirect();
+
+  const couleur = couleurTournee(tour.tournee_type?.nom);
+  const nomTour = tour.tournee_type?.nom ?? 'Tournée';
+  const nomChauffeur = nomCourt(tour.chauffeur?.nom) || '—';
+  const prenom = prenomDe(tour.chauffeur?.nom) || 'le chauffeur';
+  const total = Number(tour.compteurs?.total || 0);
+  const livres = Number(tour.compteurs?.livres || 0);
   const ecart = tour.ecart_min;
-  const chiffres = createStats([
-    { label: 'Livrés', value: String(Number(tour.compteurs?.livres || 0)) },
-    { label: 'Fin prévue', value: tour.fin_prevue ? String(tour.fin_prevue).slice(11, 16) : '—' },
-    { label: 'Écart', value: ecart === null || ecart === undefined ? '—' : `${Number(ecart) > 0 ? '+' : ''}${Math.round(Number(ecart))} min` },
+  const ecartNum = ecart === null || ecart === undefined ? null : Math.round(Number(ecart));
+
+  let tagClasse = 'tag--ok';
+  let tagTexte = 'À l\u2019heure';
+  if (tour.en_pause) {
+    tagClasse = 'tag--pause';
+    tagTexte = 'En pause';
+  } else if (ecartNum !== null && ecartNum > 5) {
+    tagClasse = 'tag--late';
+    tagTexte = `En retard de ${Math.abs(ecartNum)} min`;
+  } else if (ecartNum !== null && ecartNum < -5) {
+    tagClasse = 'tag--ok';
+    tagTexte = `En avance de ${Math.abs(ecartNum)} min`;
+  }
+
+  const tb = el('div', { className: 'tb' }, [
+    el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+    el('span', { className: 'tb-title ell', text: `${nomTour} · ${nomChauffeur}` }),
+    el('span', { className: `tag ${tagClasse}`, text: tagTexte }),
   ]);
 
-  const prenom = String(tour.chauffeur?.nom ?? '').trim().split(/\s+/)[0] || 'le chauffeur';
-  const appeler = tour.chauffeur?.telephone
-    ? secondaryButton(`Appeler ${prenom}`, { onClick: () => { globalThis.location.href = `tel:${tour.chauffeur.telephone}`; } })
-    : null;
-  const centrer = secondaryButton('Centrer', { onClick: () => centrerCarte?.() });
+  const ecartTexte = ecartNum === null ? '—' : `${ecartNum > 0 ? '+' : ''}${ecartNum} min`;
+  const ecartClasse = ecartNum !== null && ecartNum > 5 ? ' is-late' : (ecartNum !== null && ecartNum < -5 ? ' is-ok' : '');
+  const finPrevue = tour.fin_prevue ? `~${heureCourte(tour.fin_prevue)}` : '—';
 
-  // TOUS LES ARRÊTS : livrés en barrés, échec en rouge avec motif,
-  // arrêt suivant « En route » rosé, à venir « ~HH:MM » depuis arrivee_prevue.
-  const arrets = tour.arrets ?? [];
-  const suivantIndex = arrets.findIndex((arret) => arret.statut === 'a_venir');
-  const lignesArrets = arrets.map((arret, index) => {
-    const livree = arret.statut === 'livre';
-    const echec = arret.statut === 'echec';
-    const suivant = index === suivantIndex && tour.statut === 'en_cours';
-    const heure = livree || echec
-      ? String(arret.fin_sur_place ?? arret.arrivee_reelle ?? '').slice(11, 16)
-      : (arret.arrivee_prevue ? `~${String(arret.arrivee_prevue).slice(11, 16)}` : '—');
-    return el('div', { className: `pl-order lg-row lg-live-detail-row${suivant ? ' lg-live-detail-row--suivant' : ''}` }, [
-      el('div', { className: 'pl-order__body' }, [
-        el('div', { className: 'lg-live-detail-row__top' }, [
-          el('span', {
-            className: `lg-live-detail-row__title${livree ? ' lg-live-detail-row__title--livre' : ''}`,
-            text: arret.nom || `Arrêt ${index + 1}`,
-          }),
-          suivant
-            ? el('span', { className: 'pl-badge lg-live-pill lg-live-pill--suivant', text: 'En route' })
-            : el('span', {
-              className: `lg-live-detail-row__heure${livree ? ' lg-live-detail-row__heure--ok' : ''}${echec ? ' lg-live-detail-row__heure--echec' : ''}`,
-              text: heure,
-            }),
-        ]),
-        echec && arret.motif_echec ? el('p', { className: 'lg-live-detail-row__motif', text: arret.motif_echec }) : null,
-        arret.adresse ? el('p', { className: 'pl-order__label', text: arret.adresse }) : null,
-      ]),
-    ]);
-  });
-
-  const retour = secondaryButton('‹ En direct', { onClick: () => setState({ enDirectDetailId: null }) });
-  retour.classList.add('lg-live-retour');
-
-  const content = el('div', { className: 'win-body pl-scroll pl-scroll--flush' }, [
-    chiffres,
-    el('div', { className: 'lg-live-window lg-window' }, [
-      el('div', { className: 'lg-live-actions' }, [appeler, centrer].filter(Boolean)),
-      sectionTitle('TOUS LES ARRÊTS'),
-      el('div', { className: 'pl-group' }, lignesArrets),
+  const kpis = el('div', { className: 'gc sd-det-kpis' }, [
+    el('div', { className: 'sd-det-kpi' }, [
+      el('div', { className: 'sub sd-det-kpi__lbl', text: 'Livrés' }),
+      el('div', { className: 'num sd-det-kpi__val', text: total > 0 ? `${livres}/${total}` : String(livres) }),
+    ]),
+    el('div', { className: 'sd-det-kpi' }, [
+      el('div', { className: 'sub sd-det-kpi__lbl', text: 'Fin prévue' }),
+      el('div', { className: 'num sd-det-kpi__val', text: finPrevue }),
+    ]),
+    el('div', { className: 'sd-det-kpi' }, [
+      el('div', { className: 'sub sd-det-kpi__lbl', text: 'Écart' }),
+      el('div', { className: `num sd-det-kpi__val${ecartClasse}`, text: ecartTexte }),
     ]),
   ]);
 
-  const header = barreTitre({
-    titre: `${tour.tournee_type?.nom ?? 'Tournée'} · ${tour.chauffeur?.nom ?? '—'}`,
-    droite: retour,
+  let centrerCarte = null;
+  const actions = el('div', { className: 'sd-det-actions' }, [
+    el('button', {
+      type: 'button',
+      className: 'pill pg',
+      on: {
+        click: () => {
+          if (tour.chauffeur?.telephone) {
+            globalThis.location.href = `tel:${tour.chauffeur.telephone}`;
+          } else {
+            showToast('Aucun numéro renseigné');
+          }
+        },
+      },
+    }, [svgPhone(), document.createTextNode(`Appeler ${prenom}`)]),
+    el('button', {
+      type: 'button',
+      className: 'pill pg',
+      on: { click: () => centrerCarte?.(true) },
+    }, [svgCentrer(), document.createTextNode('Centrer')]),
+  ]);
+
+  const arrets = tour.arrets ?? [];
+  const suivantIndex = arrets.findIndex((arret) => arret.statut === 'a_venir');
+  const lignesArrets = arrets.map((arret, index) => {
+    const num = String(index + 1);
+    const livree = arret.statut === 'livre';
+    const echec = arret.statut === 'echec';
+    const suivant = index === suivantIndex && tour.statut === 'en_cours';
+    const heureDone = heureCourte(arret.fin_sur_place ?? arret.arrivee_reelle);
+    const heurePrevue = heureCourte(arret.arrivee_prevue);
+
+    if (livree) {
+      return el('div', { className: 'row' }, [
+        el('span', { className: 'n n--done', text: '✓', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { className: 'ell sd-stop-body sd-stop-name sd-stop-name--done', text: arret.nom || `Arrêt ${num}` }),
+        el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `Livrée ${heureDone}` : 'Livrée' }),
+      ]);
+    }
+    if (echec) {
+      return el('div', { className: 'row' }, [
+        el('span', { className: 'n n--fail', text: '✕', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { className: 'sd-stop-body' }, [
+          el('span', { className: 'ell sd-stop-name', text: arret.nom || `Arrêt ${num}` }),
+          arret.motif_echec ? el('span', { className: 'sub ell sd-stop-sub sd-stop-sub--fail', text: arret.motif_echec }) : null,
+        ]),
+        el('span', { className: 'num sd-stop-status-fail', text: heureDone !== '—' ? `Échec ${heureDone}` : 'Échec' }),
+      ]);
+    }
+    if (suivant) {
+      const sousTexte = heurePrevue !== '—' ? `arrivée ~${heurePrevue}` : 'Prochain arrêt';
+      return el('div', { className: 'row sd-row--current' }, [
+        el('span', { className: 'n n--current', style: { background: couleur }, text: num }),
+        el('span', { className: 'sd-stop-body' }, [
+          el('span', { className: 'ell sd-stop-name sd-stop-name--current', text: arret.nom || `Arrêt ${num}` }),
+          el('span', { className: 'sub ell sd-stop-sub', text: sousTexte }),
+        ]),
+        el('span', { className: 'sd-stop-status-fail', text: 'En route' }),
+      ]);
+    }
+    return el('div', { className: 'row' }, [
+      el('span', { className: 'n n--upcoming', text: num }),
+      el('span', { className: 'ell sd-stop-body sd-stop-name', text: arret.nom || `Arrêt ${num}` }),
+      el('span', { className: 'num sub sd-stop-time', text: heurePrevue !== '—' ? `~${heurePrevue}` : '—' }),
+    ]);
   });
 
-  root.append(header, content);
+  const departTxt = heureCourte(tour.depart_reel || tour.depart_prevu);
+  const capTexte = departTxt !== '—' ? `TOUS LES ARRÊTS · DÉPART ${departTxt}` : 'TOUS LES ARRÊTS';
 
-  // Carte unique plein écran centrée sur la tournée (camion + tracé).
-  let centrerCarte = null;
+  const body = el('div', { className: 'win-body' }, [
+    kpis,
+    actions,
+    el('p', { className: 'cap', text: capTexte }),
+    el('div', { className: 'gc' }, lignesArrets),
+  ]);
+
+  root.append(tb, body);
+
+  // Carte unique plein écran centrée au-dessus de la fenêtre (top 262 px).
   const carte = getMapInstance();
   const calque = getBureauLiveLayer();
   if (globalThis.L && carte && calque) {
     calque.clearLayers();
-    const trace = arrets.filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng)).map((a) => [a.lat, a.lng]);
-    const centres = [];
-    if (tour.position) {
-      globalThis.L.marker([tour.position.lat, tour.position.lng], {
-        icon: globalThis.L.divIcon({
-          className: 'lg-live-truck',
-          html: `<div style="background:${tour.en_pause ? '#8E9196' : '#0A84FF'}">${tour.chauffeur?.initiales ?? ''}</div>`,
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
-        }),
+    const reglages = getEntreprise()?.reglages ?? null;
+    const depotPt = Number.isFinite(reglages?.depotLat) && Number.isFinite(reglages?.depotLng)
+      ? [Number(reglages.depotLat), Number(reglages.depotLng)]
+      : [45.7390, 4.8700];
+    const pos = tour.position && Number.isFinite(tour.position.lat) && Number.isFinite(tour.position.lng)
+      ? [tour.position.lat, tour.position.lng]
+      : null;
+
+    const arretsGeo = arrets
+      .map((a, index) => ({ ...a, num: index + 1 }))
+      .filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
+    const faits = arretsGeo.filter((a) => a.statut !== 'a_venir');
+    const aVenir = arretsGeo.filter((a) => a.statut === 'a_venir');
+    const suivantArret = suivantIndex >= 0 ? arretsGeo.find((a) => a.num === suivantIndex + 1) ?? null : null;
+
+    // 1. Tracé fait : gris #B9B9BE plein.
+    const traceFaite = [depotPt, ...faits.map((a) => [a.lat, a.lng]), ...(pos ? [pos] : [])];
+    if (traceFaite.length >= 2) {
+      globalThis.L.polyline(traceFaite, {
+        color: '#B9B9BE', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
       }).addTo(calque);
-      centres.push([tour.position.lat, tour.position.lng]);
     }
-    if (trace.length > 1) globalThis.L.polyline(trace, { color: '#0A84FF', weight: 4, opacity: 0.9 }).addTo(calque);
-    centres.push(...trace);
-    centrerCarte = () => {
-      if (centres.length > 0) {
-        const bottomInset = Math.max(40, window.innerHeight - 262 + 20);
-        carte.fitBounds(globalThis.L.latLngBounds(centres), {
-          paddingTopLeft: [32, 32],
-          paddingBottomRight: [32, bottomInset],
-          maxZoom: 15,
-        });
-      }
+
+    // 2. Tronçon en cours : couleur tournée plein.
+    const departEnCours = pos ?? (faits.length > 0 ? [faits[faits.length - 1].lat, faits[faits.length - 1].lng] : depotPt);
+    if (suivantArret) {
+      globalThis.L.polyline([departEnCours, [suivantArret.lat, suivantArret.lng]], {
+        color: couleur, weight: 6, opacity: 1, lineCap: 'round', interactive: false,
+      }).addTo(calque);
+    }
+
+    // 3. Tracé restant : pointillés couleur tournée vers le dépôt.
+    const restePts = [
+      ...(suivantArret ? [[suivantArret.lat, suivantArret.lng]] : [departEnCours]),
+      ...aVenir.filter((a) => a !== suivantArret).map((a) => [a.lat, a.lng]),
+      depotPt,
+    ];
+    if (restePts.length >= 2) {
+      globalThis.L.polyline(restePts, {
+        color: couleur, weight: 4, opacity: 0.75, dashArray: '2 8', lineCap: 'round', lineJoin: 'round', interactive: false,
+      }).addTo(calque);
+    }
+
+    // 4. Marqueurs d'arrêts et camion.
+    for (const a of faits) {
+      globalThis.L.marker([a.lat, a.lng], {
+        icon: globalThis.L.divIcon({
+          className: '',
+          html: '<div class="sd-map-stop-done"></div>',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        }),
+        keyboard: false,
+      }).addTo(calque);
+    }
+    if (suivantArret) {
+      globalThis.L.marker([suivantArret.lat, suivantArret.lng], {
+        icon: globalThis.L.divIcon({
+          className: '',
+          html: `<div class="sd-map-stop-current" style="background:${couleur}">${suivantArret.num}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        }),
+        zIndexOffset: 250,
+        keyboard: false,
+      }).addTo(calque);
+    }
+    for (const a of aVenir) {
+      if (a === suivantArret) continue;
+      globalThis.L.marker([a.lat, a.lng], {
+        icon: globalThis.L.divIcon({
+          className: '',
+          html: `<div class="sd-map-stop-upcoming">${a.num}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        }),
+        keyboard: false,
+      }).addTo(calque);
+    }
+    if (pos) {
+      globalThis.L.marker(pos, {
+        icon: iconeCamion(tour, couleur),
+        zIndexOffset: 400,
+        keyboard: false,
+      }).addTo(calque);
+    }
+
+    const centres = [depotPt, ...(pos ? [pos] : []), ...arretsGeo.map((a) => [a.lat, a.lng])];
+    centrerCarte = (animate = false) => {
+      if (centres.length === 0) return;
+      const bottomInset = Math.max(120, Math.round(window.innerHeight - 262 + 16));
+      carte.fitBounds(globalThis.L.latLngBounds(centres), {
+        paddingTopLeft: [24, 102],
+        paddingBottomRight: [24, bottomInset],
+        maxZoom: 15,
+        animate: Boolean(animate),
+      });
     };
-    centrerCarte();
+    centrerCarte(false);
   }
 }
 
-/** « Suivi en direct » (V1.3) : liste des tournées sur la carte unique plein écran. */
+/** « Suivi en direct » (V1.3 — SuiviDirect.html). */
 export function renderEnDirect(root, state) {
   const detail = state?.enDirectDetailId ? obtenirTour(state.enDirectDetailId) : null;
   if (detail) {
@@ -141,12 +366,24 @@ export function renderEnDirect(root, state) {
     return;
   }
   clear(root);
-  const fenetre = el('div', { className: 'lg-live-window lg-window' });
-  const content = el('div', { className: 'win-body pl-scroll pl-scroll--flush' }, [fenetre]);
 
-  const header = barreTitre({ titre: 'Suivi en direct' });
+  const tb = el('div', { className: 'tb' }, [
+    el('span', { className: 'tb-title', text: 'Suivi en direct' }),
+    el('span', { className: 'tag sd-date' }, [
+      el('i', { className: 'sd-date__dot', attrs: { 'aria-hidden': 'true' } }),
+      document.createTextNode(dateCourteAujourdhui()),
+    ]),
+  ]);
 
-  root.append(header, content);
+  const fenetre = el('div', { className: 'win-body' }, [
+    el('div', { className: 'sd-list' }, [
+      el('div', { className: 'gc sd-skel' }),
+      el('div', { className: 'gc sd-skel' }),
+      el('div', { className: 'gc sd-skel' }),
+    ]),
+  ]);
+
+  root.append(tb, fenetre);
   // Rafraîchissement toutes les 20 s, arrêté à la sortie de l'écran (app.js).
   demarrerEnDirect({
     fenetre,

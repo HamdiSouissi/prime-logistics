@@ -55,8 +55,8 @@ function topCovered(mapRect) {
 function mapInsets() {
   if (document.body.classList.contains('role-bureau') && document.body.dataset.screen === 'tourtype') {
     return {
-      paddingTopLeft: [24, 108],
-      paddingBottomRight: [24, Math.max(120, Math.round(window.innerHeight - 236 + 18))],
+      paddingTopLeft: [16, 98],
+      paddingBottomRight: [16, Math.max(120, Math.round(window.innerHeight - 236 + 14))],
     };
   }
   const sheet = Array.from(document.querySelectorAll('.sheet'))
@@ -232,6 +232,21 @@ function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
   map.setView(center, zoom, { animate, duration: animate ? 0.5 : 0 });
 }
 
+/** Marqueur numéroté compact pour le bureau (TourneeType.html : 22 px + bordure 2,5 px). */
+function bureauTourTypeStopIcon(number, color, skipped) {
+  const node = el('div', {
+    className: 'marker-bureau-stop',
+    style: { background: skipped ? '#B9B9BE' : (color || '#D11F2B') },
+    text: String(number),
+  });
+  return L.divIcon({
+    html: node.outerHTML,
+    className: '',
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+  });
+}
+
 /** Marqueur d'adresse : état visuel issu du DESIGN §4, sans dépendance au thème orange. */
 function stopIcon(number, active, delay = 0, state = 'pending', moved = false, color = null, late = null) {
   const className = `marker-stop marker-stop--${state}${active ? ' marker-stop--active' : ''}${moved ? ' marker-stop--moved' : ''}${late ? ` marker-stop--${late}` : ''}`;
@@ -266,6 +281,7 @@ function stopVisualState(stop, upcoming = false) {
 function clearSegments() {
   segmentLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
   haloLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
+  routeLayer?.clearLayers();
   segmentKeys.length = 0;
   haloKeys.length = 0;
 }
@@ -504,6 +520,7 @@ export function renderMap(state) {
 
   const modeBureauCarte = document.body.classList.contains('role-bureau')
     || document.body.classList.contains('lg-auth');
+  map.options.zoomSnap = modeBureauCarte ? 0.1 : 1;
   syncTileLayer(modeBureauCarte);
 
   const bureauInteractif = state.screen === 'endirect' || state.screen === 'tourtype';
@@ -661,18 +678,20 @@ export function renderMap(state) {
       && state.tour.lateStops.includes(stop.id);
     const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
     const marker = L.marker([stop.lat, stop.lng], {
-      icon: stop.id === lastDoneId
-        ? lastStopIcon(stop.order ?? index + 1)
-        : stopIcon(
-        preview ? (stop.order ?? index + 1) : index + 1,
-        active,
-        editing || liveEditing ? 0 : index * 40,
-        preview && stop.skipped ? 'skipped' : visual,
-        moved,
-        preview ? (isBureauTourType ? (stop.skipped ? '#B9B9BE' : (stop.tourColor ?? '#D11F2B')) : (stop.color ?? null)) : null,
-        lateHere ? 'late' : null
-      ),
-      zIndexOffset: moved ? 200 : 0,
+      icon: isBureauTourType
+        ? bureauTourTypeStopIcon(stop.order ?? index + 1, stop.tourColor ?? '#D11F2B', Boolean(stop.skipped))
+        : (stop.id === lastDoneId
+          ? lastStopIcon(stop.order ?? index + 1)
+          : stopIcon(
+            preview ? (stop.order ?? index + 1) : index + 1,
+            active,
+            editing || liveEditing ? 0 : index * 40,
+            preview && stop.skipped ? 'skipped' : visual,
+            moved,
+            preview ? (stop.color ?? null) : null,
+            lateHere ? 'late' : null
+          )),
+      zIndexOffset: moved ? 200 : (isBureauTourType && !stop.skipped ? 100 : 0),
       keyboard: false,
     }).addTo(markersLayer);
     stopMarkers.set(stop.id, marker);
@@ -741,15 +760,23 @@ export function renderMap(state) {
   if (document.body.classList.contains('role-bureau') && state.screen === 'tourtype' && preview) {
     clearSegments();
     const actifs = orderedStops.filter((stop) => !stop.skipped && Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
-    const coords = preview.geometry?.coordinates?.length
-      ? preview.geometry.coordinates.map(([lng, lat]) => [lat, lng])
-      : (depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng) && actifs.length > 0
-        ? [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng]), [depot.lat, depotLng]]
-        : []);
-    if (coords.length >= 2) {
-      const couleur = preview.tourColor ?? '#D11F2B';
-      L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, lineJoin: 'round', interactive: false }).addTo(markersLayer);
-      L.polyline(coords, { color: couleur, weight: 5, opacity: 1, lineJoin: 'round', interactive: false }).addTo(markersLayer);
+    const couleur = preview.tourColor ?? '#D11F2B';
+    const hasRealRoute = Array.isArray(preview.geometry?.coordinates) && preview.geometry.coordinates.length >= 2;
+    if (hasRealRoute) {
+      const coords = preview.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, lineJoin: 'round', interactive: false }).addTo(routeLayer);
+      L.polyline(coords, { color: couleur, weight: 5, opacity: 1, lineJoin: 'round', interactive: false }).addTo(routeLayer);
+    } else if (depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng) && actifs.length > 0) {
+      const coords = [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng]), [depot.lat, depotLng]];
+      L.polyline(coords, {
+        color: couleur,
+        weight: 4,
+        opacity: 0.75,
+        dashArray: '2 8',
+        lineCap: 'round',
+        lineJoin: 'round',
+        interactive: false,
+      }).addTo(routeLayer);
     }
   } else if (showPlan && activePlan) {
     if (!activePlan.legs?.length && activePlan.geometry?.coordinates?.length) {
@@ -781,7 +808,7 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
   const screenChanged = lastScreen !== state.screen;
   if (state.screen === 'addpoint' && addPointPoint) {
     // V1.1.2 D3 : formulaire plus haut ; l'épingle reste au centre de la bande de carte libre.

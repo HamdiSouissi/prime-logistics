@@ -265,6 +265,12 @@ export function majModeBureau(state) {
   if (bureauRoot) {
     const floatBar = bureauRoot.querySelector('.tt-float-bar');
     if (floatBar) floatBar.hidden = !bureau || state.screen !== SCREENS.TOURTYPE;
+    const sdBack = bureauRoot.querySelector('.sd-float-back');
+    if (sdBack) sdBack.hidden = !bureau || state.screen !== SCREENS.EN_DIRECT || !state.enDirectDetailId;
+    const sdNotif = bureauRoot.querySelector('.sd-notif');
+    if (sdNotif && (!bureau || state.screen !== SCREENS.EN_DIRECT || Boolean(state.enDirectDetailId))) {
+      sdNotif.hidden = true;
+    }
   }
 
   synchroniserDomChauffeur(bureau || auth);
