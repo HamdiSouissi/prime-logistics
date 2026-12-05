@@ -54,43 +54,91 @@ $mehdi = $user('Mehdi R.', 'mehdi@prime-logistics.fr', 'chauffeur', null, $minut
 $user('Lina D.', 'lina@prime-logistics.fr', 'dispatcher', null, $minutes(60 * 22));
 $user('Nadia K.', 'nadia.k@prime-logistics.fr', 'chauffeur', null, null, true);
 
-// 48 points de livraison autour de Lyon (magasins ~2/3, boutiques ~1/3).
-$enseignes = [['carrefour-city', 'Carrefour City'], ['franprix', 'Franprix'], ['monoprix', 'Monoprix'], ['intermarche', 'Intermarché'], ['g20', 'G20'], ['auchan', 'Auchan']];
-$quartiers = ['Monplaisir', 'Gerland', 'Jean Macé', 'Saxe-Gambetta', 'Part-Dieu', 'Brotteaux', 'Bellecour', 'Croix-Rousse', 'Vaise', 'Confluence', 'Guillotière', 'Grange Blanche', 'Mermoz', 'Villette', 'Foch', 'Terreaux'];
-$boutiques = ['Cafétéria Hôpital Herriot', 'Boulangerie du Parc', 'Restaurant Le Passage', 'Café des Halles', 'Brasserie Georges', 'Cantine Mermoz', 'Café Bellecour', 'Boulangerie Saxe'];
+// 48 points de livraison répartis à Lyon en 5 boucles réalistes autour du dépôt (45.7390, 4.8700).
+$depotLat = 45.7390;
+$depotLng = 4.8700;
+$pointsDef = [
+    // Tournée 1 (12 pts, boucle Nord-Ouest / Centre : indices 0..11)
+    ['Carrefour City · Sans Souci', '18 av. des Frères Lumière, 69008 Lyon', 45.7405, 4.8540, 'magasin', 'carrefour-city', '10:00:00'],
+    ['Monoprix · Jean Macé', '42 av. Jean Jaurès, 69007 Lyon', 45.7425, 4.8380, 'magasin', 'monoprix', null],
+    ['Boulangerie du Pont', '14 rue de la Guillotière, 69007 Lyon', 45.7455, 4.8235, 'boutique', null, null],
+    ['Franprix · Perrache', '22 cours Verdun, 69002 Lyon', 45.7490, 4.8125, 'magasin', 'franprix', null],
+    ['Intermarché · Vieux Lyon', '6 rue Saint-Jean, 69005 Lyon', 45.7530, 4.8100, 'magasin', 'intermarche', '10:00:00'],
+    ['Café des Terreaux', '11 place des Terreaux, 69001 Lyon', 45.7565, 4.8185, 'boutique', null, null],
+    ['G20 · Croix-Rousse', '54 Grande Rue de la Croix-Rousse, 69004 Lyon', 45.7580, 4.8310, 'magasin', 'g20', null],
+    ['Le Comptoir du Rhône', '38 bd de la Croix-Rousse, 69004 Lyon', 45.7595, 4.8435, 'boutique', null, null],
+    ['Carrefour City · Brotteaux', '9 bd des Brotteaux, 69006 Lyon', 45.7565, 4.8565, 'magasin', 'carrefour-city', '10:00:00'],
+    ['Auchan · Part-Dieu', '30 rue Servient, 69003 Lyon', 45.7530, 4.8675, 'magasin', 'auchan', null],
+    ['Cafétéria Part-Dieu', '15 rue de la Villette, 69003 Lyon', 45.7485, 4.8735, 'boutique', null, null],
+    ['Franprix · Monplaisir', '112 av. des Frères Lumière, 69008 Lyon', 45.7435, 4.8730, 'magasin', 'franprix', null],
+    // Tournée 2 (10 pts, boucle Nord-Est / Villeurbanne-Bron : indices 12..21)
+    ['Intermarché · Montchat', '48 cours Docteur Long, 69003 Lyon', 45.7430, 4.8790, 'magasin', 'intermarche', null],
+    ['G20 · Maisons-Neuves', '25 rue Antonin Perrin, 69100 Villeurbanne', 45.7485, 4.8830, 'magasin', 'g20', null],
+    ['Café des Charpennes', '12 place Charles Hernu, 69100 Villeurbanne', 45.7550, 4.8835, 'boutique', null, '10:00:00'],
+    ['Carrefour City · Tonkin', '19 av. Salvador Allende, 69100 Villeurbanne', 45.7610, 4.8905, 'magasin', 'carrefour-city', null],
+    ['Monoprix · Gratte-Ciel', '34 av. Henri Barbusse, 69100 Villeurbanne', 45.7650, 4.8995, 'magasin', 'monoprix', null],
+    ['Boulangerie Flachet', '71 cours Émile Zola, 69100 Villeurbanne', 45.7635, 4.9090, 'boutique', null, null],
+    ['Franprix · Cusset', '142 cours Émile Zola, 69100 Villeurbanne', 45.7560, 4.9155, 'magasin', 'franprix', null],
+    ['Auchan · Bonnevay', '8 rue Léon Blum, 69100 Villeurbanne', 45.7485, 4.9110, 'magasin', 'auchan', '10:00:00'],
+    ['Restaurant Le Passage', '19 av. Franklin Roosevelt, 69500 Bron', 45.7430, 4.8990, 'boutique', null, null],
+    ['Carrefour City · Grange Blanche', '5 place d’Arsonval, 69008 Lyon', 45.7405, 4.8845, 'magasin', 'carrefour-city', null],
+    // Tournée 5 (9 pts, boucle Sud-Ouest / Gerland-Confluence : indices 22..30)
+    ['Intermarché · Moulin à Vent', '32 route de Vienne, 69008 Lyon', 45.7365, 4.8620, 'magasin', 'intermarche', null],
+    ['Cantine États-Unis', '14 bd des États-Unis, 69008 Lyon', 45.7335, 4.8535, 'boutique', null, null],
+    ['Franprix · Gerland', '40 av. Jean Jaurès, 69007 Lyon', 45.7305, 4.8445, 'magasin', 'franprix', null],
+    ['G20 · Halle Tony Garnier', '17 av. Tony Garnier, 69007 Lyon', 45.7275, 4.8355, 'magasin', 'g20', '10:00:00'],
+    ['Brasserie Confluence', '12 quai Rambaud, 69002 Lyon', 45.7295, 4.8280, 'boutique', null, null],
+    ['Monoprix · Confluence', '112 cours Charlemagne, 69002 Lyon', 45.7335, 4.8255, 'magasin', 'monoprix', null],
+    ['Auchan · Jean Macé Sud', '64 av. Berthelot, 69007 Lyon', 45.7365, 4.8325, 'magasin', 'auchan', null],
+    ['Café Garibaldi', '88 rue Garibaldi, 69007 Lyon', 45.7380, 4.8430, 'boutique', null, null],
+    ['Carrefour City · Jet d’Eau', '21 av. Berthelot, 69008 Lyon', 45.7385, 4.8565, 'magasin', 'carrefour-city', '10:00:00'],
+    // Tournée 4 (8 pts, boucle Sud-Est / Mermoz-Parilly-Vénissieux : indices 31..38)
+    ['Franprix · Bachut', '2 av. Berthelot, 69008 Lyon', 45.7370, 4.8780, 'magasin', 'franprix', null],
+    ['Cantine Mermoz', '45 av. Jean Mermoz, 69008 Lyon', 45.7350, 4.8890, 'boutique', null, null],
+    ['Auchan · Parilly', '12 bd Marcel Sembat, 69200 Vénissieux', 45.7310, 4.9010, 'magasin', 'auchan', null],
+    ['Intermarché · Vénissieux Nord', '38 av. Jules Guesde, 69200 Vénissieux', 45.7240, 4.9080, 'magasin', 'intermarche', null],
+    ['Boulangerie Vénissieux', '5 rue du Château, 69200 Vénissieux', 45.7175, 4.9010, 'boutique', null, '10:00:00'],
+    ['G20 · Moulin Sud', '74 route de Vienne, 69200 Vénissieux', 45.7160, 4.8880, 'magasin', 'g20', null],
+    ['Carrefour City · Saint-Fons', '19 av. Gabriel Péri, 69190 Saint-Fons', 45.7215, 4.8785, 'magasin', 'carrefour-city', null],
+    ['Café des États', '91 bd des États-Unis, 69008 Lyon', 45.7295, 4.8730, 'boutique', null, null],
+    // Tournée 3 (9 pts uniques indices 39..47 + 2 pts ouest de T1 pour atteindre 11 pts)
+    ['Monoprix · Debourg', '28 av. Debourg, 69007 Lyon', 45.7415, 4.8520, 'magasin', 'monoprix', null],
+    ['Café Perrache', '10 cours Charlemagne, 69002 Lyon', 45.7455, 4.8380, 'boutique', null, '10:00:00'],
+    ['Franprix · Sainte-Blandine', '36 rue Smith, 69002 Lyon', 45.7510, 4.8220, 'magasin', 'franprix', null],
+    ['Carrefour City · Vaise Sud', '18 rue Marietton, 69009 Lyon', 45.7660, 4.8180, 'magasin', 'carrefour-city', null],
+    ['Boulangerie de Vaise', '44 Grande Rue de Vaise, 69009 Lyon', 45.7720, 4.8080, 'boutique', null, null],
+    ['Intermarché · Gorge de Loup', '9 rue du Sergent Michel Berthet, 69009 Lyon', 45.7765, 4.8155, 'magasin', 'intermarche', null],
+    ['G20 · Saint-Just', '16 rue de Trion, 69005 Lyon', 45.7740, 4.8285, 'magasin', 'g20', '10:00:00'],
+    ['Cafétéria Fourvière', '4 montée de Fourvière, 69005 Lyon', 45.7640, 4.8310, 'boutique', null, null],
+    ['Auchan · Saxe-Gambetta', '39 av. Jean Jaurès, 69007 Lyon', 45.7490, 4.8490, 'magasin', 'auchan', null],
+];
+
 $lieux = [];
-for ($i = 0; $i < 48; $i++) {
-    $estBoutique = $i % 3 === 2;
-    $quartier = $quartiers[$i % count($quartiers)];
-    if ($estBoutique) {
-        $nom = $boutiques[intdiv($i, 3) % count($boutiques)] . ($i >= 24 ? ' ' . $quartier : '');
-        $type = 'boutique';
-        $enseigne = null;
-    } else {
-        [$enseigne, $label] = $enseignes[$i % count($enseignes)];
-        $nom = $label . ' · ' . $quartier;
-        $type = 'magasin';
-    }
+$lieuxCoords = [];
+foreach ($pointsDef as [$nom, $adresse, $lat, $lng, $type, $enseigne, $creneauFin]) {
     $id = $uuid();
-    $lat = 45.735 + (($i * 37) % 60) / 1000;
-    $lng = 4.815 + (($i * 53) % 70) / 1000;
-    $creneauFin = $i % 5 === 0 ? '10:00:00' : null;
     $pdo->prepare('INSERT INTO lieux (id,entreprise_id,nom,adresse,lat,lng,type,enseigne,creneau_fin,favori,cree_le,mis_a_jour_le) VALUES (?,?,?,?,?,?,?,?,?,0,?,?)')
-        ->execute([$id, $E, mb_substr($nom, 0, 60), ($i + 3) . ' rue ' . $quartier . ', 6900' . (1 + $i % 9) . ' Lyon', $lat, $lng, $type, $enseigne, $creneauFin, $now, $now]);
+        ->execute([$id, $E, mb_substr($nom, 0, 60), $adresse, $lat, $lng, $type, $enseigne, $creneauFin, $now, $now]);
     $lieux[] = $id;
+    $lieuxCoords[$id] = [$lat, $lng];
 }
 
-// Tournées types 1 à 5 : 12, 10, 11, 8 et 9 points (comme la maquette).
+// Tournées types 1 à 5 : 12, 10, 11, 8 et 9 points en boucle dans l'ordre de passage.
+$boucles = [
+    'Tournée 1' => range(0, 11),
+    'Tournée 2' => range(12, 21),
+    'Tournée 3' => [39, 40, 41, 4, 5, 42, 43, 44, 45, 46, 47],
+    'Tournée 4' => range(31, 38),
+    'Tournée 5' => range(22, 30),
+];
 $types = [];
-$offset = 0;
-foreach (['Tournée 1' => 12, 'Tournée 2' => 10, 'Tournée 3' => 11, 'Tournée 4' => 8, 'Tournée 5' => 9] as $nom => $nb) {
+foreach ($boucles as $nom => $indices) {
     $id = $uuid();
     $pdo->prepare('INSERT INTO tournees_types (id,entreprise_id,nom,cree_le,mis_a_jour_le) VALUES (?,?,?,?,?)')->execute([$id, $E, $nom, $now, $now]);
-    for ($p = 0; $p < $nb; $p++) {
+    foreach (array_values($indices) as $p => $idx) {
         $archive = ($nom === 'Tournée 1' && $p === 7) ? 1 : 0; // un point « pas cette semaine »
-        $pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id,lieu_id,position,archive) VALUES (?,?,?,?)')->execute([$id, $lieux[($offset + $p) % 48], $p, $archive]);
+        $pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id,lieu_id,position,archive) VALUES (?,?,?,?)')->execute([$id, $lieux[$idx], $p, $archive]);
     }
-    $offset += $nb - 2;
     $types[$nom] = $id;
 }
 
@@ -164,31 +212,86 @@ foreach ([1, 2] as $semaine) {
 }
 
 // Tournées du jour pour « En direct » : T1 en retard (Karim), T2 à l'heure avec 1 échec (Sofiane), T5 en pause (Mehdi).
-$tournee = static function (string $type, string $chauffeur, int $departIlYaMin, int $faits, int $echecs, int $retardMin, ?int $pauseDepuisMin) use ($pdo, $E, $uuid, $types, $lieux, $now): void {
+$segmentCourbe = static function (array $a, array $b): array {
+    [$lat1, $lng1] = $a;
+    [$lat2, $lng2] = $b;
+    $dLat = $lat2 - $lat1;
+    $dLng = $lng2 - $lng1;
+    // Normale gauche dans (lng, lat) : courbe vers l'extérieur d'une boucle horaire, sans croisement.
+    $pLng = -$dLat;
+    $pLat = $dLng;
+
+    return [
+        [round($lng1, 5), round($lat1, 5)],
+        [round($lng1 + $dLng * 0.34 + $pLng * 0.07, 5), round($lat1 + $dLat * 0.34 + $pLat * 0.07, 5)],
+        [round($lng1 + $dLng * 0.67 + $pLng * 0.05, 5), round($lat1 + $dLat * 0.67 + $pLat * 0.05, 5)],
+        [round($lng2, 5), round($lat2, 5)],
+    ];
+};
+
+$tournee = static function (string $type, string $chauffeur, int $departIlYaMin, int $faits, int $echecs, int $retardMin, ?int $pauseDepuisMin, float $camionLat, float $camionLng) use ($pdo, $E, $uuid, $types, $lieuxCoords, $depotLat, $depotLng, $segmentCourbe, $now): void {
     $T = $uuid();
+    $dateJour = date('Y-m-d');
     $depart = time() - $departIlYaMin * 60;
     $nb = ['Tournée 1' => 12, 'Tournée 2' => 10, 'Tournée 5' => 9][$type];
     $duree = $nb * 28 * 60;
-    $pdo->prepare('INSERT INTO tournees (id,entreprise_id,chauffeur_id,tournee_type_id,tournee_type_nom,date,depart_prevu,depart_reel,retour_depot,duree_prevue_s,distance_prevue_m,fin_prevue,derniere_lat,derniere_lng,derniere_position_le,cree_le,mis_a_jour_le)
-        VALUES (?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?)')
-        ->execute([$T, $E, $chauffeur, $types[$type], $type, date('Y-m-d'), date('H:i:00', $depart), date('Y-m-d H:i:s', $depart), $duree, $nb * 1900,
-            date('Y-m-d H:i:s', $depart + $duree + $retardMin * 60), 45.75 + random_int(0, 30) / 1000, 4.83 + random_int(0, 30) / 1000, date('Y-m-d H:i:s', time() - 40), $now, $now]);
+
+    $affStmt = $pdo->prepare('SELECT id FROM affectations WHERE entreprise_id = ? AND date = ? AND tournee_type_id = ? AND chauffeur_id = ? LIMIT 1');
+    $affStmt->execute([$E, $dateJour, $types[$type], $chauffeur]);
+    $affectationId = $affStmt->fetchColumn() ?: null;
+    if ($affectationId !== null) {
+        $pdo->prepare('UPDATE affectations SET statut = ? WHERE id = ?')->execute(['en_cours', $affectationId]);
+    }
+
+    $pdo->prepare('INSERT INTO tournees (id,entreprise_id,chauffeur_id,affectation_id,tournee_type_id,tournee_type_nom,date,depart_prevu,depart_reel,retour_depot,duree_prevue_s,distance_prevue_m,fin_prevue,derniere_lat,derniere_lng,derniere_position_le,cree_le,mis_a_jour_le)
+        VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?)')
+        ->execute([$T, $E, $chauffeur, $affectationId, $types[$type], $type, $dateJour, date('H:i:00', $depart), date('Y-m-d H:i:s', $depart), $duree, $nb * 1900,
+            date('Y-m-d H:i:s', $depart + $duree + $retardMin * 60), $camionLat, $camionLng, date('Y-m-d H:i:s', time() - 40), $now, $now]);
     $liens = $pdo->prepare('SELECT lieu_id FROM tournees_types_lieux WHERE tournee_type_id = ? ORDER BY position');
     $liens->execute([$types[$type]]);
+    $arretsInseres = [];
     foreach ($liens->fetchAll(PDO::FETCH_COLUMN) as $p => $lieu) {
+        $arretId = $uuid();
         $statut = $p < $faits ? 'fait' : ($p < $faits + $echecs ? 'echec' : 'prevu');
         $prevue = $depart + ($p + 1) * 28 * 60;
         $pdo->prepare('INSERT INTO arrets (id,entreprise_id,tournee_id,lieu_id,position,statut,arrivee_prevue,arrivee_reelle,fin_sur_place,motif_echec,cree_le) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$uuid(), $E, $T, $lieu, $p, $statut, date('Y-m-d H:i:s', $prevue), $statut !== 'prevu' ? date('Y-m-d H:i:s', $prevue + $retardMin * 60) : null,
+            ->execute([$arretId, $E, $T, $lieu, $p, $statut, date('Y-m-d H:i:s', $prevue), $statut !== 'prevu' ? date('Y-m-d H:i:s', $prevue + $retardMin * 60) : null,
                 $statut === 'fait' ? date('Y-m-d H:i:s', $prevue + $retardMin * 60 + 1200) : null, $statut === 'echec' ? 'Absent' : null, $now]);
+        $arretsInseres[] = ['id' => $arretId, 'coords' => $lieuxCoords[$lieu]];
     }
+
+    // Géométrie de plan simple par trajet (dépôt → arrêts → dépôt) enregistrée sur l'événement depart.
+    $legs = [];
+    if ($arretsInseres !== []) {
+        $legs[] = [
+            'from' => 'depot',
+            'to' => $arretsInseres[0]['id'],
+            'geometry' => $segmentCourbe([$depotLat, $depotLng], $arretsInseres[0]['coords']),
+        ];
+        for ($i = 0, $n = count($arretsInseres) - 1; $i < $n; $i++) {
+            $legs[] = [
+                'from' => $arretsInseres[$i]['id'],
+                'to' => $arretsInseres[$i + 1]['id'],
+                'geometry' => $segmentCourbe($arretsInseres[$i]['coords'], $arretsInseres[$i + 1]['coords']),
+            ];
+        }
+        $dernier = $arretsInseres[count($arretsInseres) - 1];
+        $legs[] = [
+            'from' => $dernier['id'],
+            'to' => 'depot',
+            'geometry' => $segmentCourbe($dernier['coords'], [$depotLat, $depotLng]),
+        ];
+    }
+    $pdo->prepare('INSERT INTO evenements (id,entreprise_id,utilisateur_id,tournee_id,type,contenu,heure_telephone) VALUES (?,?,?,?,?,?,?)')
+        ->execute([$uuid(), $E, $chauffeur, $T, 'depart', json_encode(['type' => 'depart', 'tourId' => $T, 'data' => ['plan' => ['legs' => $legs]]], JSON_UNESCAPED_UNICODE), date('Y-m-d H:i:s', $depart)]);
+
     if ($pauseDepuisMin !== null) {
         $pdo->prepare('INSERT INTO pauses (id,entreprise_id,tournee_id,debut,motif,cree_le) VALUES (?,?,?,?,?,?)')
             ->execute([$uuid(), $E, $T, date('Y-m-d H:i:s', time() - $pauseDepuisMin * 60), 'Déjeuner', $now]);
     }
 };
-$tournee('Tournée 1', $karim, 200, 8, 0, 12, null);
-$tournee('Tournée 2', $sofiane, 180, 5, 1, 0, null);
-$tournee('Tournée 5', $mehdi, 150, 4, 0, -6, 14);
+$tournee('Tournée 1', $karim, 200, 8, 0, 12, null, 45.7582, 4.8500);
+$tournee('Tournée 2', $sofiane, 180, 5, 1, 0, null, 45.7595, 4.9135);
+$tournee('Tournée 5', $mehdi, 150, 4, 0, -6, 14, 45.7285, 4.8315);
 
 echo "Base {$base} remplie : 7 comptes (mot de passe Demo2026!), 48 points, 5 tournées types, planning de la semaine, 3 tournées en cours.\n";

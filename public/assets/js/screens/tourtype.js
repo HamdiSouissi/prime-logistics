@@ -533,7 +533,6 @@ export function renderTourTypeDetail(root, state) {
 /* ------------------------------------------------------------------ Bureau V1.3 */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const routeCache = new Map();
 
 function svgBackChevron() {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -600,41 +599,6 @@ function monterBarreFlottante(tourType) {
       on: { click: () => openTitleSheet(getState().tourTypeDetail ?? tourType) },
     }),
   );
-}
-
-async function calculerRouteCache(tourType, depot, actifs) {
-  if (!depot || !Number.isFinite(Number(depot.lat)) || !Number.isFinite(Number(depot.lng ?? depot.lon)) || actifs.length === 0) {
-    return null;
-  }
-  const cle = `${tourType.id}:${actifs.map((p) => p.id).join(',')}`;
-  if (routeCache.has(cle)) return routeCache.get(cle);
-  const depotPt = { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) };
-  const points = [
-    depotPt,
-    ...actifs.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) })),
-    depotPt,
-  ];
-  let distanceM = 0;
-  const coords = [];
-  try {
-    for (let i = 0; i < points.length - 1; i += 1) {
-      const res = await apiRequest('route', { from: points[i], to: points[i + 1] });
-      if (res?.approximate === true || !Array.isArray(res?.geometry) || res.geometry.length < 2) {
-        return null;
-      }
-      distanceM += Number(res.distanceM ?? res.distance ?? 0);
-      const legCoords = i === 0 ? res.geometry : res.geometry.slice(1);
-      coords.push(...legCoords);
-    }
-    const val = {
-      distanceM,
-      geometry: coords.length >= 2 ? { type: 'LineString', coordinates: coords } : null,
-    };
-    routeCache.set(cle, val);
-    return val;
-  } catch {
-    return null;
-  }
 }
 
 function renderTourTypeDetailBureau(root, state) {
@@ -794,21 +758,6 @@ function renderTourTypeDetailBureau(root, state) {
         ]));
       });
     }
-
-    const depot = Number.isFinite(reglages?.depotLat) && Number.isFinite(reglages?.depotLng)
-      ? { lat: reglages.depotLat, lng: reglages.depotLng }
-      : (settings.depot ?? state.depot);
-    const actifs = resolved.filter((p) => !skippedSet.has(p.id) && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
-    const route = await calculerRouteCache(tourType, depot, actifs);
-    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPE) return;
-
-    if (route && route.distanceM > 0) {
-      valDistance.textContent = `${Math.round(route.distanceM / 1000)} km`;
-    } else {
-      valDistance.textContent = '—';
-    }
-    if (route?.geometry && getState().mapPreview) {
-      setState({ mapPreview: { ...getState().mapPreview, geometry: route.geometry } });
-    }
+    valDistance.textContent = '—';
   })();
 }

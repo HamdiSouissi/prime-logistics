@@ -54,9 +54,22 @@ function topCovered(mapRect) {
 /** Marge de cadrage : bas réel des barres en haut, seule la partie visible du panneau en bas. */
 function mapInsets() {
   if (document.body.classList.contains('role-bureau') && document.body.dataset.screen === 'tourtype') {
+    const mapRect = map?.getContainer().getBoundingClientRect();
+    const winEl = document.getElementById('tourtype-screen');
+    const barEl = document.querySelector('#bureau-root .tt-float-bar');
+    let top = 106;
+    if (mapRect && barEl && !barEl.hidden && !barEl.closest('[hidden]')) {
+      const barRect = barEl.getBoundingClientRect();
+      if (barRect.height > 0) top = Math.max(40, Math.round(barRect.bottom - mapRect.top) + 8);
+    }
+    let bottom = Math.max(120, Math.round(window.innerHeight - 236 + 16));
+    if (mapRect && winEl && !winEl.hidden) {
+      const winRect = winEl.getBoundingClientRect();
+      if (winRect.top > 0) bottom = Math.max(120, Math.round(mapRect.bottom - winRect.top) + 16);
+    }
     return {
-      paddingTopLeft: [16, 98],
-      paddingBottomRight: [16, Math.max(120, Math.round(window.innerHeight - 236 + 14))],
+      paddingTopLeft: [40, top],
+      paddingBottomRight: [40, bottom],
     };
   }
   const sheet = Array.from(document.querySelectorAll('.sheet'))
@@ -761,21 +774,23 @@ export function renderMap(state) {
     clearSegments();
     const actifs = orderedStops.filter((stop) => !stop.skipped && Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
     const couleur = preview.tourColor ?? '#D11F2B';
-    const hasRealRoute = Array.isArray(preview.geometry?.coordinates) && preview.geometry.coordinates.length >= 2;
-    if (hasRealRoute) {
-      const coords = preview.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-      L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, lineJoin: 'round', interactive: false }).addTo(routeLayer);
-      L.polyline(coords, { color: couleur, weight: 5, opacity: 1, lineJoin: 'round', interactive: false }).addTo(routeLayer);
-    } else if (depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng) && actifs.length > 0) {
-      const coords = [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng]), [depot.lat, depotLng]];
+    const hasDepot = depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng);
+    const retourDepot = state.settings?.returnToDepot !== false;
+    let coords = [];
+    if (Array.isArray(preview.geometry?.coordinates) && preview.geometry.coordinates.length >= 2) {
+      coords = preview.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+    } else if (hasDepot && actifs.length > 0) {
+      coords = [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng])];
+      if (retourDepot) coords.push([depot.lat, depotLng]);
+    } else if (actifs.length >= 2) {
+      coords = actifs.map((s) => [s.lat, s.lng]);
+    }
+    if (coords.length >= 2) {
       L.polyline(coords, {
-        color: couleur,
-        weight: 4,
-        opacity: 0.75,
-        dashArray: '2 8',
-        lineCap: 'round',
-        lineJoin: 'round',
-        interactive: false,
+        color: '#FFFFFF', weight: 10, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
+      }).addTo(routeLayer);
+      L.polyline(coords, {
+        color: couleur, weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
       }).addTo(routeLayer);
     }
   } else if (showPlan && activePlan) {
@@ -822,7 +837,8 @@ export function renderMap(state) {
     }
   } else if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     lastFitKey = fitKey;
-    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged });
+    const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
+    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged && !isBureauTourType });
   } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
     lastFitKey = fitKey;

@@ -107,7 +107,22 @@ export async function startLiveTour() {
   );
 
   // V1.2 M5 : l'événement part vers la file d'envoi (compte connecté).
-  // V1.3 : le plan prévu (durée, distance) et les ETA accompagnent le départ.
+  // V1.3 : le plan prévu (durée, distance, géométries par trajet) et les ETA accompagnent le départ.
+  const planLegs = (Array.isArray(liveTour.plan?.legs) ? liveTour.plan.legs : [])
+    .filter((leg) => !leg?.approximate)
+    .map((leg) => {
+      const brut = Array.isArray(leg.geometry) ? leg.geometry : leg.geometry?.coordinates;
+      if (!Array.isArray(brut)) return null;
+      const coords = brut
+        .map((pt) => (Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]))
+          ? [Math.round(Number(pt[0]) * 100000) / 100000, Math.round(Number(pt[1]) * 100000) / 100000]
+          : null))
+        .filter(Boolean);
+      if (coords.length < 2) return null;
+      return { from: leg.from ?? null, to: leg.to ?? null, geometry: coords };
+    })
+    .filter(Boolean);
+
   await enregistrerEvenement({
     type: 'depart',
     tourId: liveTour.id,
@@ -116,6 +131,7 @@ export async function startLiveTour() {
       plan: {
         duree_s: Math.round(Number(liveTour.totals?.plannedDurationS) || 0),
         distance_m: Math.round(Number(liveTour.totals?.plannedDistanceM) || 0),
+        ...(planLegs.length > 0 ? { legs: planLegs } : {}),
       },
       // Tous les arrêts prévus : le serveur les crée dès le départ, ETA compris.
       stops: (liveTour.stops ?? []).map((item) => ({

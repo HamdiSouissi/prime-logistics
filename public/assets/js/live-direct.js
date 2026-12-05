@@ -1,7 +1,7 @@
 // V1.3 — Écran « En direct » (admin, dispatcher) : carte des tournées du jour
 // et fenêtre basse d'avancement. Données : live.today (rate_limit 30/min), et
-// action route pour les tracés (cache par tournée + liste d'arrêts). Rafraîchi
-// toutes les 20 s UNIQUEMENT quand l'écran est ouvert et la page visible.
+// géométries déjà enregistrées dans le plan de la tournée (aucun appel route).
+// Rafraîchi toutes les 20 s UNIQUEMENT quand l'écran est ouvert et la page visible.
 
 import { clear, el, icon } from './ui/dom.js';
 import { apiRequest } from './api.js';
@@ -9,6 +9,7 @@ import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { setState } from './state.js';
 import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
+import { pointsOf } from './route-style.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -16,7 +17,6 @@ let minuteur = 0;
 let hoteFenetre = null;          // nœud .win-body de la fenêtre basse à mettre à jour
 let clickTour = null;            // rappel de clic sur une carte de tournée
 let generation = 0;              // invalide les appels asynchrones après sortie de l'écran
-const cacheTraces = new Map(); // id + liste arrêts → tracé lat/lng[]
 const repliees = new Set();    // tournées terminées repliées par l'utilisateur
 const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
 const echecsAcquittes = new Set(); // échecs déjà fermés ou ouverts par l'utilisateur
@@ -161,42 +161,90 @@ function carteTournee(tour, lignesStatut, onClick) {
   }, corps);
 }
 
-/** Tracé d'une tournée : tracé réel acquis via l'action route, repli en ligne droite. */
-export async function traceTournee(tour) {
-  const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
-  if (arrets.length < 2) return [];
-  const cle = `${tour.id}|${arrets.map((a) => a.id).join(',')}`;
-  if (cacheTraces.has(cle)) return cacheTraces.get(cle);
-  const points = arrets.map((a) => [a.lat, a.lng]);
-  const trace = [];
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const segment = [];
-    try {
-      const reponse = await apiRequest('route', { from: { lat: points[i][0], lng: points[i][1] }, to: { lat: points[i + 1][0], lng: points[i + 1][1] } });
-      const geometrie = Array.isArray(reponse?.osrm?.geometry) ? reponse.osrm.geometry : null;
-      if (geometrie && geometrie.length > 1) {
-        for (const point of geometrie) segment.push([Number(point[1]), Number(point[0])]);
-      } else {
-        segment.push(points[i], points[i + 1]);
-      }
-    } catch {
-      // Repli : ligne droite entre les deux arrêts.
-      segment.push(points[i], points[i + 1]);
-    }
-    if (trace.length > 0) segment.shift();
-    trace.push(...segment);
+/** Géométrie enregistrée dans le plan pour un trajet (repli en ligne droite). */
+export function geometrieLeg(plan, fromId, toId, fromPt, toPt) {
+  const legs = Array.isArray(plan?.legs) ? plan.legs : [];
+  const f = String(fromId ?? '');
+  const t = String(toId ?? '');
+  const leg = legs.find((item) => !item?.approximate
+    && String(item?.from ?? '') === f
+    && String(item?.to ?? '') === t);
+  if (leg) {
+    const pts = pointsOf(leg.geometry);
+    if (pts.length >= 2) return pts;
   }
-  cacheTraces.set(cle, trace);
-  return trace;
+  return fromPt && toPt ? [fromPt, toPt] : [];
 }
 
-/** Découpe la partie faite (arrêts livrés) et le reste en deux polylines. */
-function decouperTrace(trace, tour) {
-  const arrets = tour.arrets ?? [];
-  const termines = arrets.filter((a) => a.statut === 'livre' || a.statut === 'echec' || a.statut === 'saute').length;
-  const propotion = arrets.length > 1 ? termines / (arrets.length - 1) : 0;
-  const rang = Math.max(0, Math.min(trace.length - 1, Math.round(propotion * (trace.length - 1))));
-  return [trace.slice(0, rang + 1), trace.slice(rang)];
+/** Concatène des segments [lat, lng] sans doublonner les jonctions. */
+export function joindreSegments(segments) {
+  const out = [];
+  for (const seg of segments) {
+    if (!Array.isArray(seg)) continue;
+    for (const pt of seg) {
+      if (!Array.isArray(pt) || pt.length < 2) continue;
+      const last = out[out.length - 1];
+      if (!last || last[0] !== pt[0] || last[1] !== pt[1]) {
+        out.push(pt);
+      }
+    }
+  }
+  return out;
+}
+
+/** Découpe une polyligne [lat, lng][] à la projection d'un point (position du camion). */
+export function couperAuPoint(pts, pos) {
+  if (!Array.isArray(pts) || pts.length < 2 || !Array.isArray(pos)) {
+    return { avant: pts ?? [], apres: pts ?? [] };
+  }
+  const [py, px] = pos;
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  let bestProj = pts[0];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const [ay, ax] = pts[i];
+    const [by, bx] = pts[i + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+    const proj = [ay + dy * t, ax + dx * t];
+    const d2 = (py - proj[0]) ** 2 + (px - proj[1]) ** 2;
+    if (d2 < bestDist) {
+      bestDist = d2;
+      bestIdx = i;
+      bestProj = proj;
+    }
+  }
+  const avant = joindreSegments([pts.slice(0, bestIdx + 1), [bestProj]]);
+  const apres = joindreSegments([[bestProj], pts.slice(bestIdx + 1)]);
+  return { avant, apres };
+}
+
+/** Cadre la carte sur la zone visible AU-DESSUS de la fenêtre basse (.win). */
+export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = null, animate = false } = {}) {
+  if (!carte || !window.L || !Array.isArray(points) || points.length === 0) return;
+  const mapRect = carte.getContainer()?.getBoundingClientRect();
+  let paddingBottom = 120;
+  if (mapRect && fenetreEl) {
+    const winRect = fenetreEl.getBoundingClientRect();
+    if (winRect.top > 0) {
+      paddingBottom = Math.max(120, Math.round(mapRect.bottom - winRect.top) + 20);
+    }
+  }
+  let paddingTop = 40;
+  if (mapRect && hautEl && !hautEl.hidden && !hautEl.closest('[hidden]')) {
+    const hautRect = hautEl.getBoundingClientRect();
+    if (hautRect.height > 0) {
+      paddingTop = Math.max(40, Math.round(hautRect.bottom - mapRect.top) + 14);
+    }
+  }
+  carte.fitBounds(window.L.latLngBounds(points), {
+    paddingTopLeft: [40, paddingTop],
+    paddingBottomRight: [40, paddingBottom],
+    maxZoom: 15,
+    animate: Boolean(animate),
+  });
 }
 
 function depotEntrepriseLatLng() {
@@ -239,13 +287,40 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
   for (const tour of actives) {
     const couleur = couleurPour(tour);
     const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
-    const faits = arrets.filter((a) => a.statut !== 'a_venir').map((a) => [a.lat, a.lng]);
-    const restants = arrets.filter((a) => a.statut === 'a_venir').map((a) => [a.lat, a.lng]);
+    const faits = arrets.filter((a) => a.statut !== 'a_venir');
+    const restants = arrets.filter((a) => a.statut === 'a_venir');
     const pos = tour.position && Number.isFinite(tour.position.lat) && Number.isFinite(tour.position.lng)
       ? [tour.position.lat, tour.position.lng]
       : null;
 
-    const ligneFaite = [depotPoint, ...faits, ...(pos ? [pos] : [])];
+    const noeudsFaits = [{ id: 'depot', pt: depotPoint }, ...faits.map((a) => ({ id: a.id, pt: [a.lat, a.lng] }))];
+    const segmentsFaits = [];
+    for (let i = 0; i < noeudsFaits.length - 1; i += 1) {
+      segmentsFaits.push(geometrieLeg(tour.plan, noeudsFaits[i].id, noeudsFaits[i + 1].id, noeudsFaits[i].pt, noeudsFaits[i + 1].pt));
+    }
+    const dernierFait = noeudsFaits[noeudsFaits.length - 1];
+    const prochain1 = restants[0] ?? null;
+    const prochain2 = restants[1] ?? null;
+    const segmentsReste = [];
+
+    if (pos && prochain1) {
+      const legCourant = geometrieLeg(tour.plan, dernierFait.id, prochain1.id, dernierFait.pt, [prochain1.lat, prochain1.lng]);
+      const { avant, apres } = couperAuPoint(legCourant, pos);
+      segmentsFaits.push(avant);
+      segmentsReste.push(apres);
+      if (prochain2) {
+        segmentsReste.push(geometrieLeg(tour.plan, prochain1.id, prochain2.id, [prochain1.lat, prochain1.lng], [prochain2.lat, prochain2.lng]));
+      }
+    } else if (pos) {
+      segmentsFaits.push([dernierFait.pt, pos]);
+    } else if (prochain1) {
+      segmentsReste.push(geometrieLeg(tour.plan, dernierFait.id, prochain1.id, dernierFait.pt, [prochain1.lat, prochain1.lng]));
+      if (prochain2) {
+        segmentsReste.push(geometrieLeg(tour.plan, prochain1.id, prochain2.id, [prochain1.lat, prochain1.lng], [prochain2.lat, prochain2.lng]));
+      }
+    }
+
+    const ligneFaite = joindreSegments(segmentsFaits);
     if (ligneFaite.length >= 2) {
       window.L.polyline(ligneFaite, {
         color: couleur,
@@ -255,10 +330,10 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
         lineJoin: 'round',
         interactive: false,
       }).addTo(calque);
+      boundsPts.push(...ligneFaite);
     }
 
-    const departReste = pos ?? (faits.length > 0 ? faits[faits.length - 1] : depotPoint);
-    const ligneReste = [departReste, ...restants];
+    const ligneReste = joindreSegments(segmentsReste);
     if (ligneReste.length >= 2) {
       window.L.polyline(ligneReste, {
         color: couleur,
@@ -269,6 +344,7 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
         lineJoin: 'round',
         interactive: false,
       }).addTo(calque);
+      boundsPts.push(...ligneReste);
     }
 
     if (pos) {
@@ -279,18 +355,13 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
       if (onClickTour) marqueur.on('click', () => onClickTour(tour));
       boundsPts.push(pos);
     }
-    for (const a of arrets) boundsPts.push([a.lat, a.lng]);
   }
 
-  if (boundsPts.length > 0) {
-    const bottomInset = Math.max(120, Math.round(window.innerHeight - 338 + 20));
-    carte.fitBounds(window.L.latLngBounds(boundsPts), {
-      paddingTopLeft: [24, hasNotif ? 102 : 24],
-      paddingBottomRight: [24, bottomInset],
-      maxZoom: 15,
-      animate: false,
-    });
-  }
+  cadrerFenetreBureau(carte, boundsPts, {
+    fenetreEl: document.getElementById('endirect-screen'),
+    hautEl: hasNotif ? document.querySelector('#bureau-root .sd-notif') : null,
+    animate: false,
+  });
 }
 
 function bandeauHorsLigne() {

@@ -74,6 +74,39 @@ final class EvenementsRepository extends Repository
         return $events;
     }
 
+    /**
+     * Géométrie par trajet du plan enregistré au départ (V1.3 Lot E-bis).
+     * @param list<string> $tourneeIds
+     * @return array<string, array{legs: list<array<string, mixed>>}>
+     */
+    public function plansParTournees(array $tourneeIds): array
+    {
+        if ($tourneeIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($tourneeIds), '?'));
+        $rows = $this->fetchAll(
+            'SELECT tournee_id, contenu FROM evenements
+             WHERE entreprise_id = ? AND type = \'depart\' AND tournee_id IN (' . $marques . ')
+             ORDER BY recu_le DESC',
+            [$this->entreprise(), ...$tourneeIds]
+        );
+        $plans = [];
+        foreach ($rows as $row) {
+            $tid = (string) ($row['tournee_id'] ?? '');
+            if ($tid === '' || isset($plans[$tid])) {
+                continue;
+            }
+            $contenu = json_decode((string) ($row['contenu'] ?? ''), true);
+            $legs = $contenu['data']['plan']['legs'] ?? null;
+            if (is_array($legs) && $legs !== []) {
+                $plans[$tid] = ['legs' => array_values($legs)];
+            }
+        }
+
+        return $plans;
+    }
+
     /** Rattache l'événement à sa tournée une fois celle-ci reconstruite. */
     public function setTournee(string $id, string $tourneeId): void
     {

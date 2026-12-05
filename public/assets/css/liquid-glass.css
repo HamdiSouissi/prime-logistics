@@ -62,6 +62,12 @@ body.lg-auth .leaflet-attribution-flag {
   display: none !important;
 }
 
+/* Neutralise mix-blend-mode: plus-lighter de Leaflet (évite le cadre blanc au zoom fractionnaire). */
+body.role-bureau .leaflet-container img.leaflet-tile,
+body.lg-auth .leaflet-container img.leaflet-tile {
+  mix-blend-mode: normal;
+}
+
 #bureau-root {
   position: fixed;
   inset: 0;
@@ -81,6 +87,7 @@ body.lg-auth .leaflet-attribution-flag {
 /* Fenêtre bureau exacte (Planning.html l.16 + Lot A2). */
 body.role-bureau .win:not([hidden]) {
   animation: none !important;
+  transition: none !important;
   opacity: 1 !important;
   position: absolute;
   left: 8px;
@@ -2152,8 +2159,22 @@ body.role-bureau [data-ecran="suividetail"] .tag--pause {
   color: #3A3A3C;
 }
 
-body.role-bureau [data-ecran="suividetail"] .win-body {
-  padding: 10px 12px 12px;
+body.role-bureau [data-ecran="suividetail"] .sd-det-head {
+  flex: 0 0 auto;
+  padding: 10px 12px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.role-bureau [data-ecran="suividetail"] .win-body.sd-det-stops-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 12px 12px;
+  padding: 0;
+  border-radius: 14px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
 }
 
 body.role-bureau [data-ecran="suividetail"] .gc {

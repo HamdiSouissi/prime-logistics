@@ -227,7 +227,14 @@ $evenementDepart = [
     'at' => $iso('05:02'), 'lat' => 45.7270, 'lng' => 4.8300,
     'data' => [
         'affectationId' => $AFF,
-        'plan' => ['duree_s' => 5400, 'distance_m' => 23400],
+        'plan' => [
+            'duree_s' => 5400,
+            'distance_m' => 23400,
+            'legs' => [
+                ['from' => 'depot', 'to' => $S1, 'geometry' => [[4.8300, 45.7270], [4.8400, 45.7380], [4.8480, 45.7480]]],
+                ['from' => $S1, 'to' => $S2, 'geometry' => [[4.8480, 45.7480], [4.8400, 45.7530], [4.8320, 45.7577]]],
+            ],
+        ],
         'stops' => [
             ['stopId' => $S1, 'place' => ['id' => $L1, 'nom' => 'Carrefour City Garibaldi'], 'position' => 0, 'etaAt' => $etaS1],
             ['stopId' => $S2, 'place' => ['id' => $L2, 'nom' => 'Café Bellecour'], 'position' => 1, 'etaAt' => $etaS2],
@@ -290,6 +297,14 @@ $check('live.today : dernière position exposée (moins de dix minutes)', isset(
     json_encode($t['position'] ?? null));
 $check('live.today : deux arrêts détaillés avec arrivee_prevue', count($t['arrets'] ?? []) === 2
     && ($t['arrets'][0]['arrivee_prevue'] ?? '') === $today . ' 06:10:00', json_encode($t['arrets'] ?? null));
+$check('live.today : géométrie de plan exposée (plan.legs)', count($t['plan']['legs'] ?? []) === 2
+    && count($t['plan']['legs'][0]['geometry'] ?? []) === 3, json_encode($t['plan'] ?? null));
+
+// Non-doublon si affectation_id NULL mais même couple (tournee_type_id, chauffeur_id).
+$pdo->prepare('UPDATE tournees SET affectation_id = NULL WHERE id = ?')->execute([$TOUR]);
+$rNoDup = $post('live.today', [], $admin);
+$check('live.today : pas de doublon pas_partie sans affectation_id', $rNoDup['status'] === 200
+    && count($rNoDup['body']['data']['tours'] ?? []) === 1, 'nb=' . count($rNoDup['body']['data']['tours'] ?? []));
 
 // ------------------------------------------------------------ users.* : champ telephone.
 $r = $post('users.create', ['nom' => 'Nouveau Chauffeur', 'email' => 'nouveau@test.fr', 'role' => 'chauffeur', 'telephone' => '06 99 88 77 66'], $admin);

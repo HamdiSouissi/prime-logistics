@@ -8,7 +8,16 @@ import { getEntreprise } from '../auth.js';
 import { couleurTournee, nomCourt, prenomDe } from '../bureau-format.js';
 import { showToast } from '../ui/toast.js';
 import { setState } from '../state.js';
-import { arreterEnDirect, demarrerEnDirect, iconeCamion, obtenirTour } from '../live-direct.js';
+import {
+  arreterEnDirect,
+  cadrerFenetreBureau,
+  couperAuPoint,
+  demarrerEnDirect,
+  geometrieLeg,
+  iconeCamion,
+  joindreSegments,
+  obtenirTour,
+} from '../live-direct.js';
 import { barreTitre } from '../liquid-glass.js';
 import { getBureauLiveLayer, getMapInstance } from '../map.js';
 
@@ -123,6 +132,7 @@ function renderEcranVide(root, { titre, encadre, explication }) {
 function renderDetailTournee(root, tour) {
   arreterEnDirect();
   clear(root);
+  root.dataset.ecran = 'suividetail';
   monterRetourEnDirect();
 
   const couleur = couleurTournee(tour.tournee_type?.nom);
@@ -242,14 +252,29 @@ function renderDetailTournee(root, tour) {
   const departTxt = heureCourte(tour.depart_reel || tour.depart_prevu);
   const capTexte = departTxt !== '—' ? `TOUS LES ARRÊTS · DÉPART ${departTxt}` : 'TOUS LES ARRÊTS';
 
-  const body = el('div', { className: 'win-body' }, [
+  const detHead = el('div', { className: 'sd-det-head' }, [
     kpis,
     actions,
     el('p', { className: 'cap', text: capTexte }),
-    el('div', { className: 'gc' }, lignesArrets),
   ]);
+  const stopsCard = el('div', { className: 'gc' }, lignesArrets);
+  const spacer = el('div', { className: 'sd-det-spacer', attrs: { 'aria-hidden': 'true' } });
+  const body = el('div', { className: 'win-body sd-det-stops-wrap' }, [stopsCard, spacer]);
 
-  root.append(tb, body);
+  root.append(tb, detHead, body);
+
+  if (suivantIndex > 0 && lignesArrets[suivantIndex - 1]) {
+    const cibleLigne = lignesArrets[suivantIndex - 1];
+    const calerListe = () => {
+      const offset = Math.ceil(cibleLigne.getBoundingClientRect().top - stopsCard.getBoundingClientRect().top);
+      if (offset <= 0) return;
+      const baseMax = stopsCard.offsetHeight - body.clientHeight;
+      spacer.style.height = offset > baseMax ? `${offset - baseMax + 4}px` : '0px';
+      body.scrollTop = offset;
+    };
+    calerListe();
+    globalThis.requestAnimationFrame?.(calerListe);
+  }
 
   // Carte unique plein écran centrée au-dessus de la fenêtre (top 262 px).
   const carte = getMapInstance();
@@ -271,8 +296,27 @@ function renderDetailTournee(root, tour) {
     const aVenir = arretsGeo.filter((a) => a.statut === 'a_venir');
     const suivantArret = suivantIndex >= 0 ? arretsGeo.find((a) => a.num === suivantIndex + 1) ?? null : null;
 
+    const noeudsFaits = [{ id: 'depot', pt: depotPt }, ...faits.map((a) => ({ id: a.id, pt: [a.lat, a.lng] }))];
+    const segmentsFaits = [];
+    for (let i = 0; i < noeudsFaits.length - 1; i += 1) {
+      segmentsFaits.push(geometrieLeg(tour.plan, noeudsFaits[i].id, noeudsFaits[i + 1].id, noeudsFaits[i].pt, noeudsFaits[i + 1].pt));
+    }
+    const dernierFait = noeudsFaits[noeudsFaits.length - 1];
+    let traceEnCours = [];
+
+    if (pos && suivantArret) {
+      const legCourant = geometrieLeg(tour.plan, dernierFait.id, suivantArret.id, dernierFait.pt, [suivantArret.lat, suivantArret.lng]);
+      const { avant, apres } = couperAuPoint(legCourant, pos);
+      segmentsFaits.push(avant);
+      traceEnCours = apres;
+    } else if (pos) {
+      segmentsFaits.push([dernierFait.pt, pos]);
+    } else if (suivantArret) {
+      traceEnCours = geometrieLeg(tour.plan, dernierFait.id, suivantArret.id, dernierFait.pt, [suivantArret.lat, suivantArret.lng]);
+    }
+
     // 1. Tracé fait : gris #B9B9BE plein.
-    const traceFaite = [depotPt, ...faits.map((a) => [a.lat, a.lng]), ...(pos ? [pos] : [])];
+    const traceFaite = joindreSegments(segmentsFaits);
     if (traceFaite.length >= 2) {
       globalThis.L.polyline(traceFaite, {
         color: '#B9B9BE', weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
@@ -280,21 +324,27 @@ function renderDetailTournee(root, tour) {
     }
 
     // 2. Tronçon en cours : couleur tournée plein.
-    const departEnCours = pos ?? (faits.length > 0 ? [faits[faits.length - 1].lat, faits[faits.length - 1].lng] : depotPt);
-    if (suivantArret) {
-      globalThis.L.polyline([departEnCours, [suivantArret.lat, suivantArret.lng]], {
-        color: couleur, weight: 6, opacity: 1, lineCap: 'round', interactive: false,
+    if (traceEnCours.length >= 2) {
+      globalThis.L.polyline(traceEnCours, {
+        color: couleur, weight: 6, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
       }).addTo(calque);
     }
 
     // 3. Tracé restant : pointillés couleur tournée vers le dépôt.
-    const restePts = [
-      ...(suivantArret ? [[suivantArret.lat, suivantArret.lng]] : [departEnCours]),
-      ...aVenir.filter((a) => a !== suivantArret).map((a) => [a.lat, a.lng]),
-      depotPt,
+    const noeudsReste = [
+      ...(suivantArret
+        ? [{ id: suivantArret.id, pt: [suivantArret.lat, suivantArret.lng] }]
+        : [{ id: dernierFait.id, pt: pos ?? dernierFait.pt }]),
+      ...aVenir.filter((a) => a !== suivantArret).map((a) => ({ id: a.id, pt: [a.lat, a.lng] })),
+      { id: 'depot', pt: depotPt },
     ];
-    if (restePts.length >= 2) {
-      globalThis.L.polyline(restePts, {
+    const segmentsReste = [];
+    for (let i = 0; i < noeudsReste.length - 1; i += 1) {
+      segmentsReste.push(geometrieLeg(tour.plan, noeudsReste[i].id, noeudsReste[i + 1].id, noeudsReste[i].pt, noeudsReste[i + 1].pt));
+    }
+    const traceReste = joindreSegments(segmentsReste);
+    if (traceReste.length >= 2) {
+      globalThis.L.polyline(traceReste, {
         color: couleur, weight: 4, opacity: 0.75, dashArray: '2 8', lineCap: 'round', lineJoin: 'round', interactive: false,
       }).addTo(calque);
     }
@@ -343,18 +393,25 @@ function renderDetailTournee(root, tour) {
       }).addTo(calque);
     }
 
-    const centres = [depotPt, ...(pos ? [pos] : []), ...arretsGeo.map((a) => [a.lat, a.lng])];
+    const centres = [
+      depotPt,
+      ...(pos ? [pos] : []),
+      ...arretsGeo.map((a) => [a.lat, a.lng]),
+      ...traceFaite,
+      ...traceEnCours,
+      ...traceReste,
+    ];
     centrerCarte = (animate = false) => {
-      if (centres.length === 0) return;
-      const bottomInset = Math.max(120, Math.round(window.innerHeight - 262 + 16));
-      carte.fitBounds(globalThis.L.latLngBounds(centres), {
-        paddingTopLeft: [24, 102],
-        paddingBottomRight: [24, bottomInset],
-        maxZoom: 15,
-        animate: Boolean(animate),
+      cadrerFenetreBureau(carte, centres, {
+        fenetreEl: document.getElementById('endirect-screen'),
+        hautEl: document.querySelector('#bureau-root .sd-float-back'),
+        animate,
       });
     };
     centrerCarte(false);
+    globalThis.requestAnimationFrame?.(() => {
+      if (root.isConnected && root.dataset.ecran === 'suividetail') centrerCarte(false);
+    });
   }
 }
 
@@ -366,6 +423,7 @@ export function renderEnDirect(root, state) {
     return;
   }
   clear(root);
+  root.dataset.ecran = 'endirect';
 
   const tb = el('div', { className: 'tb' }, [
     el('span', { className: 'tb-title', text: 'Suivi en direct' }),

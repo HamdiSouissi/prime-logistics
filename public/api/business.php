@@ -771,6 +771,7 @@ $router->register('live.today', static function (Request $request) use ($session
     $arretsRepo = new ArretsRepository($pdo, $entrepriseId);
     $pausesRepo = new PausesRepository($pdo, $entrepriseId);
     $affectationsRepo = new AffectationsRepository($pdo, $entrepriseId);
+    $evenementsRepo = new \PrimeLogistics\Repositories\EvenementsRepository($pdo, $entrepriseId);
 
     $initiales = static function (?string $nom): string {
         $mots = preg_split('/\s+/u', trim((string) $nom), -1, PREG_SPLIT_NO_EMPTY);
@@ -797,11 +798,12 @@ $router->register('live.today', static function (Request $request) use ($session
     foreach ($arretsRepo->pourExport($ids) as $arret) {
         $arretsParTournee[(string) $arret['tournee_id']][] = $arret;
     }
+    $plansParTournee = $evenementsRepo->plansParTournees($ids);
 
     $statutsArrets = ['fait' => 'livre', 'deja_fait' => 'livre',
         'echec_reussi' => 'echec', 'echec_echoue' => 'echec', 'echec' => 'echec',
         'saute' => 'saute', 'prevu' => 'a_venir'];
-    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant): array {
+    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant): array {
         $id = (string) $t['id'];
         $statut = $t['fin_reelle'] !== null ? 'terminee' : ($t['depart_reel'] !== null ? 'en_cours' : 'pas_partie');
         $compte = $compteurs[$id] ?? [];
@@ -895,21 +897,27 @@ $router->register('live.today', static function (Request $request) use ($session
             'fin_planifiee' => $finPlanifiee,
             'ecart_min' => $ecartMin,
             'position' => $position,
+            'plan' => $plansParTournee[$id] ?? null,
             'arrets' => $arrets,
         ];
     };
 
     $liste = [];
     $affectationsDejaLiees = [];
+    $couplesDejaLies = [];
     foreach ($tournees as $t) {
         if ($t['affectation_id'] !== null) {
             $affectationsDejaLiees[(string) $t['affectation_id']] = true;
+        }
+        if ($t['tournee_type_id'] !== null && $t['chauffeur_id'] !== null) {
+            $couplesDejaLies[(string) $t['tournee_type_id'] . '|' . (string) $t['chauffeur_id']] = true;
         }
         $liste[] = $construireTournee($t);
     }
     // Affectations du jour pas encore démarrées (aucune tournée rattachée).
     foreach ($affectations as $affectation) {
-        if (isset($affectationsDejaLiees[(string) $affectation['id']])) {
+        $couple = (string) $affectation['tournee_type_id'] . '|' . (string) $affectation['chauffeur_id'];
+        if (isset($affectationsDejaLiees[(string) $affectation['id']]) || isset($couplesDejaLies[$couple])) {
             continue;
         }
         $liste[] = [
@@ -935,6 +943,7 @@ $router->register('live.today', static function (Request $request) use ($session
             'fin_planifiee' => null,
             'ecart_min' => null,
             'position' => null,
+            'plan' => null,
             'arrets' => [],
         ];
     }
