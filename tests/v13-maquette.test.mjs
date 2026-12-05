@@ -73,7 +73,7 @@ async function extractMetrics(page, { isMaquette, screenKey }) {
     };
 
     const findTitleBar = () => {
-      if (screen === 'connexion') return null;
+      if (screen === 'connexion' || screen === 'affecter') return null;
       if (win) {
         const tb = firstVisible('.tb', win);
         if (tb) return tb;

@@ -98,6 +98,7 @@ function initialState() {
     // V1.2 Design LG : jour affiché du planning et nombre de points par tournée type.
     planningDay: null,
     planningPoints: null,
+    planningStats: null,
     // V1.2 Design LG (Lot 5) : distance réelle connue d'une tournée type (optimize).
     tourTypeDistanceM: null,
     affectationSheet: null,

@@ -1,54 +1,35 @@
-// V1.2 Design LG — écran « Planning · jour » de la fenêtre de bureau (admin,
-// dispatcher). Barre de titre « Planning » + « ‹ Semaine 49 › », bande des jours
-// Lun.–Sam., chiffres du jour, liste des affectations (conflits rosés),
-// « Affecter » et « Dupliquer la semaine ». Données et actions : inchangées
-// (planning-actions.js). Les affectations sont visibles par les chauffeurs dès
-// l'enregistrement : aucun bouton « Publier le planning ».
+// V1.3 Design LG — écran « Planning » fidèle à docs/maquettes/mobile-dispatcher/Planning.html.
 
 import { getState, setState } from '../state.js';
-import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
-import { sectionTitle } from '../ui/clarte.js';
-import { createStats } from '../ui/stats.js';
-import { barreTitre } from '../liquid-glass.js';
+import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import {
-  chargerPlanning, changerSemaine, ouvrirAffectation, copierSemainePrecedente, dateSemaineAffichee,
+  couleurTournee,
+  heureFinEstimee,
+  initialesNom,
+  nomCourt,
+} from '../bureau-format.js';
+import {
+  chargerPlanning,
+  changerSemaine,
+  copierSemainePrecedente,
+  dateSemaineAffichee,
+  ouvrirAffectation,
 } from '../planning-actions.js';
 
 const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
-// Couleurs fixes des tournées (spécification §1 : T1 → T5).
-const COULEURS_TOURNEE = ['#D11F2B', '#0A84FF', '#248A3D', '#C77700', '#8E5CF5'];
-
-/** Étiquette d'état : « Prévue », « En cours », « Terminée », « Non faite ». */
-const BADGES = {
-  prevue: { texte: 'Prévue', classe: 'planning-badge--prevue' },
-  en_cours: { texte: 'En cours', classe: 'planning-badge--encours' },
-  terminee: { texte: 'Terminée', classe: 'planning-badge--terminee' },
-  non_faite: { texte: 'Non faite', classe: 'planning-badge--nonfaite' },
-};
-
-/** « Lundi 8 déc. » pour la liste du jour. */
-function legendeJour(dateIso) {
-  const date = new Date(`${dateIso}T12:00:00`);
-  const aujourdhui = new Date();
-  const memeJour = date.getFullYear() === aujourdhui.getFullYear()
-    && date.getMonth() === aujourdhui.getMonth()
-    && date.getDate() === aujourdhui.getDate();
-  const texte = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })
-    .format(date)
-    .replace(/^\w/, (lettre) => lettre.toUpperCase());
-  return memeJour ? `Aujourd’hui · ${texte}` : texte;
+function aujourdHuiIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Date AAAA-MM-JJ passée (avant aujourd'hui) ? */
 function estPassee(dateIso) {
-  const today = new Date();
-  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  return dateIso < iso;
+  return dateIso < aujourdHuiIso();
 }
 
-/** « 49 » : numéro de la semaine affichée (semaine ISO). */
+/** Numéro de semaine ISO pour la barre de titre. */
 function numeroSemaine(lundiIso) {
   const date = new Date(`${lundiIso}T12:00:00`);
   const jour = date.getDay() || 7;
@@ -57,172 +38,238 @@ function numeroSemaine(lundiIso) {
   return Math.ceil(((date - debut) / 86400000 + 1) / 7);
 }
 
-/** « Karim B. » pour les bandeaux de conflit et les libellés. */
-function nomCourt(nom) {
-  const parties = String(nom ?? '').trim().split(/\s+/);
-  if (parties.length < 2) return parties[0] ?? '';
-  return `${parties[0]} ${parties[1].charAt(0).toUpperCase()}.`;
+/** « VENDREDI 4 DÉCEMBRE » pour la légende de section. */
+function legendeJourMajuscules(dateIso) {
+  const date = new Date(`${dateIso}T12:00:00`);
+  return new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+    .format(date)
+    .toLocaleUpperCase('fr-FR');
 }
 
-/** Pastille couleur : rang du chiffre « Tournée N », sinon gris. */
-function couleurTournee(nom) {
-  const numero = /(\d+)/.exec(String(nom ?? ''));
-  const rang = numero ? Number(numero[1]) : 0;
-  return COULEURS_TOURNEE[rang - 1] ?? '#8E8E93';
-}
-
-/** Nombre de pièces d'une chaîne d'initiales : « Karim Benali » → « KB ». */
-function initiales(nom) {
-  const parties = String(nom ?? '').trim().split(/\s+/).filter(Boolean);
-  return (parties.slice(0, 2).map((partie) => partie.charAt(0).toUpperCase()).join('')) || '?';
+function ariaLabelJour(dateIso) {
+  const date = new Date(`${dateIso}T12:00:00`);
+  const texte = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+  return texte.charAt(0).toUpperCase() + texte.slice(1);
 }
 
 /**
- * Affectations en conflit du jour : une même personne sur plusieurs tournées
- * le même jour (la première reste en place, les suivantes sont à régler).
- * Renvoie { parId: {id: {motif: '…'}}, total }.
+ * Conflits du jour : même chauffeur affecté à plusieurs tournées le même jour
+ * (la première reste en place, les suivantes sont marquées en conflit).
  */
 function conflitsDuJour(affectations) {
   const parChauffeur = new Map();
   for (const affectation of affectations) {
-    const liste = parChauffeur.get(affectation.chauffeur_id) ?? [];
+    const cle = String(affectation.chauffeur_id);
+    const liste = parChauffeur.get(cle) ?? [];
     liste.push(affectation);
-    parChauffeur.set(affectation.chauffeur_id, liste);
+    parChauffeur.set(cle, liste);
   }
   const parId = {};
   for (const liste of parChauffeur.values()) {
     if (liste.length < 2) continue;
     const [premiere, ...autres] = liste;
     for (const autre of autres) {
-      parId[autre.id] = { motif: `${nomCourt(autre.chauffeur_nom)} a déjà ${premiere.tourtype_nom}` };
+      parId[String(autre.id)] = {
+        motif: `${nomCourt(autre.chauffeur_nom)} a déjà la ${premiere.tourtype_nom}`,
+      };
     }
   }
   return { parId, total: Object.keys(parId).length };
 }
 
-/** Charge une fois le nombre de points de chaque tournée type (tourtypes.list). */
-function chargerPointsParType() {
-  if (getState().planningPoints) return;
-  apiRequest('tourtypes.list', {}).then((data) => {
-    const points = {};
-    for (const tourtype of Array.isArray(data?.tourtypes) ? data.tourtypes : []) {
-      points[String(tourtype.id)] = (tourtype.places ?? []).length;
-    }
-    setState({ planningPoints: points });
-  }).catch(() => undefined);
-}
-
-/** Jour affiché : celui choisi, sinon aujourd'hui s'il est dans la semaine, sinon le lundi. */
 function jourSelection(semaine) {
   const courant = getState().planningDay;
-  const trouve = semaine.days.find((jour) => jour.date === courant);
-  if (trouve) return trouve.date;
-  const iso = new Date().toISOString().slice(0, 10);
-  return semaine.days.find((jour) => jour.date === iso)?.date ?? semaine.days[0].date;
+  if (courant && semaine.days.some((j) => j.date === courant)) return courant;
+  const today = aujourdHuiIso();
+  return semaine.days.slice(0, 6).find((j) => j.date === today)?.date ?? semaine.days[0].date;
 }
 
-/** Navigation « ‹ Semaine 49 › » de la barre de titre (Planning.html l.42). */
+function chevronSvg(d) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('stroke', '#0A0A0A');
+  path.setAttribute('stroke-width', '2.6');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke-linecap', 'round');
+  svg.append(path);
+  return svg;
+}
+
 function navigationSemaine(semaine) {
   const num = numeroSemaine(semaine ? semaine.lundi : dateSemaineAffichee());
-  const svg = (d) => {
-    const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    node.setAttribute('width', '14');
-    node.setAttribute('height', '14');
-    node.setAttribute('viewBox', '0 0 24 24');
-    node.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', d);
-    path.setAttribute('stroke', '#0A0A0A');
-    path.setAttribute('stroke-width', '2.6');
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke-linecap', 'round');
-    node.append(path);
-    return node;
-  };
   return el('div', { className: 'pl-weeknav' }, [
     el('button', {
       type: 'button',
       className: 'pill pg pl-weeknav__btn',
       attrs: { 'aria-label': 'Semaine précédente' },
       on: { click: () => changerSemaine(-1) },
-    }, [svg('M15 5l-7 7 7 7')]),
+    }, [chevronSvg('M15 5l-7 7 7 7')]),
     el('span', { className: 'num pl-weeknav__lbl', text: `Semaine ${num}` }),
     el('button', {
       type: 'button',
       className: 'pill pg pl-weeknav__btn',
       attrs: { 'aria-label': 'Semaine suivante' },
       on: { click: () => changerSemaine(1) },
-    }, [svg('M9 5l7 7-7 7')]),
+    }, [chevronSvg('M9 5l7 7-7 7')]),
   ]);
 }
 
-/** Bande des jours Lun.–Sam. : aujourd'hui en rouge, choisi en rond noir. */
 function bandeDesJours(semaine, conflitsParJour) {
   const choisi = jourSelection(semaine);
-  const bande = el('div', { className: 'lg-days', attrs: { role: 'tablist', 'aria-label': 'Jours de la semaine' } });
+  const today = aujourdHuiIso();
+  const bande = el('div', { className: 'gc planning-days', attrs: { role: 'tablist', 'aria-label': 'Jours de la semaine' } });
+
   for (const [index, jour] of semaine.days.slice(0, 6).entries()) {
     const date = new Date(`${jour.date}T12:00:00`);
-    const aujourdhui = jour.date === new Date().toISOString().slice(0, 10);
-    const selectionne = jour.date === choisi;
-    const points = el('span', { className: 'lg-days__dots', attrs: { 'aria-hidden': 'true' } });
-    for (let i = 0; i < Math.min(3, jour.affectations.length); i += 1) {
-      points.append(el('span', { className: 'lg-days__dot' }));
+    const estAujourdhui = jour.date === today;
+    const estChoisi = jour.date === choisi;
+    const nbConflits = conflitsParJour[jour.date] ?? 0;
+
+    const dots = el('span', { className: 'day-dots', attrs: { 'aria-hidden': 'true' } });
+    const nbAffectations = jour.affectations.length;
+    if (nbAffectations > 0) {
+      const conflits = conflitsDuJour(jour.affectations).parId;
+      for (const aff of jour.affectations) {
+        const estEnConflit = Boolean(conflits[String(aff.id)]);
+        dots.append(el('i', { className: `day-dot${estEnConflit ? ' day-dot--conflict' : ''}` }));
+      }
     }
-    if ((conflitsParJour[jour.date] ?? 0) > 0) {
-      points.append(el('span', { className: 'lg-days__dot lg-days__dot--conflict' }));
-    }
+
+    const attrs = {
+      role: 'tab',
+      'aria-selected': String(estChoisi),
+      'aria-label': ariaLabelJour(jour.date),
+    };
+    if (estChoisi) attrs['aria-current'] = 'date';
+
     bande.append(el('button', {
       type: 'button',
-      className: `lg-days__day${aujourdhui ? ' is-today' : ''}${selectionne ? ' is-chosen' : ''}`,
-      attrs: { role: 'tab', 'aria-selected': String(selectionne), 'aria-label': legendeJour(jour.date) },
+      className: `day${estAujourdhui ? ' is-today' : ''}${estChoisi ? ' is-chosen' : ''}`,
+      dataset: {
+        date: jour.date,
+        conflit: nbConflits > 0 ? '1' : '0',
+      },
+      attrs,
       on: { click: () => setState({ planningDay: jour.date }) },
     }, [
-      el('span', { className: 'lg-days__name', text: JOURS_BANDE[index] }),
-      el('span', { className: 'lg-days__num', text: String(date.getDate()) }),
-      points,
+      el('span', { className: 'day-name', text: JOURS_BANDE[index] }),
+      el('span', { className: 'num day-num', text: String(date.getDate()) }),
+      dots,
     ]));
   }
   return bande;
 }
 
-/** Une ligne d'affectation du jour : pastille, tournée, points, chauffeur. */
-function ligneDuJour(affectation, conflit, points) {
-  const badge = BADGES[affectation.statut] ?? BADGES.prevue;
-  const depart = affectation.depart_prevu ?? '—';
-  const detail = typeof points === 'number' && points > 0
-    ? `${points} point${points > 1 ? 's' : ''} · ${depart}`
-    : depart;
-  const corps = [
-    el('span', {
-      className: 'lg-row__pill',
-      style: { background: couleurTournee(affectation.tourtype_nom) },
-      attrs: { 'aria-hidden': 'true' },
-    }),
-    el('span', { className: 'planning-row__copy' }, [
-      el('span', { className: 'planning-row__title', text: affectation.tourtype_nom }),
-      el('span', { className: 'lg-second', text: detail }),
-      conflit
-        ? el('span', { className: 'lg-row__conflict', text: conflit.motif })
-        : el('span', { className: 'lg-row__driver' }, [
-          el('span', { className: 'lg-avatar', attrs: { 'aria-hidden': 'true' }, text: initiales(affectation.chauffeur_nom) }),
-          el('span', { text: affectation.chauffeur_nom }),
-        ]),
-    ]),
-    el('span', { className: `planning-badge ${badge.classe}`, text: badge.texte }),
-  ];
-  const libelle = `${affectation.tourtype_nom}, ${affectation.chauffeur_nom}, départ ${depart}, ${badge.texte}`;
-  if (estPassee(affectation.date)) {
+/** Construit la liste ordonnée des tournées types du jour (affectées ou sans chauffeur). */
+function lignesTourneesDuJour(affectations, statsListe) {
+  const statsTries = [...(Array.isArray(statsListe) ? statsListe : [])]
+    .sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr', { numeric: true }));
+
+  const parType = new Map();
+  for (const aff of affectations) {
+    const tid = String(aff.tourtype_id);
+    const arr = parType.get(tid) ?? [];
+    arr.push(aff);
+    parType.set(tid, arr);
+  }
+
+  const lignes = [];
+  const typesVus = new Set();
+
+  for (const tt of statsTries) {
+    const tid = String(tt.id);
+    typesVus.add(tid);
+    const affs = parType.get(tid) ?? [];
+    if (affs.length > 0) {
+      for (const aff of affs) lignes.push({ tourtype: tt, affectation: aff });
+    } else {
+      lignes.push({ tourtype: tt, affectation: null });
+    }
+  }
+
+  for (const aff of affectations) {
+    const tid = String(aff.tourtype_id);
+    if (!typesVus.has(tid)) {
+      lignes.push({
+        tourtype: { id: tid, nom: aff.tourtype_nom, points_actifs: 0, duree_estimee_s: 0 },
+        affectation: aff,
+      });
+    }
+  }
+
+  return lignes;
+}
+
+function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nomsTries }) {
+  const couleur = couleurTournee(tourtype.nom, nomsTries);
+  const nbPoints = Number(tourtype.points_actifs) || 0;
+  const dureeS = Number(tourtype.duree_estimee_s) || 0;
+  const prefixPoints = nbPoints > 0 ? `${nbPoints} point${nbPoints > 1 ? 's' : ''} · ` : '';
+
+  if (!affectation) {
+    const sous = `${prefixPoints}sans chauffeur`;
+    const btnAffecter = !passee
+      ? el('button', {
+        type: 'button',
+        className: 'pill pk planning-row__assign',
+        text: 'Affecter',
+        on: {
+          click: (event) => {
+            event.stopPropagation();
+            void ouvrirAffectation(dateIso, null, tourtype.id);
+          },
+        },
+      })
+      : null;
+
     return el('div', {
-      className: `planning-row lg-row planning-row--passe${conflit ? ' lg-row--probleme' : ''}`,
-      attrs: { 'aria-label': libelle },
-    }, corps);
+      className: `row planning-row--empty${passee ? ' is-past' : ''}`,
+      on: passee ? {} : { click: () => void ouvrirAffectation(dateIso, null, tourtype.id) },
+    }, [
+      el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+      el('div', { className: 'planning-row__body' }, [
+        el('div', { className: 'planning-row__title', text: tourtype.nom }),
+        el('div', { className: 'sub', text: sous }),
+      ]),
+      btnAffecter,
+    ]);
+  }
+
+  const depart = affectation.depart_prevu ? String(affectation.depart_prevu).slice(0, 5) : '—';
+  const fin = heureFinEstimee(depart, dureeS);
+  const resume = fin !== '' ? `${prefixPoints}${depart} → ${fin}` : `${prefixPoints}${depart}`;
+  const driverCourt = nomCourt(affectation.chauffeur_nom);
+
+  const contenu = [
+    el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+    el('div', { className: 'planning-row__body' }, [
+      el('div', { className: 'planning-row__title', text: tourtype.nom }),
+      conflit
+        ? el('div', { className: 'ell planning-row__conflict', text: conflit.motif })
+        : el('div', { className: 'sub num ell', text: resume }),
+    ]),
+    el('span', {
+      className: `av${conflit ? ' av--conflict' : ''}`,
+      attrs: { 'aria-hidden': 'true' },
+      text: initialesNom(affectation.chauffeur_nom),
+    }),
+    el('span', { className: 'planning-row__driver', text: driverCourt }),
+  ];
+
+  const classes = `row${conflit ? ' planning-row--conflict' : ''}`;
+  if (passee) {
+    return el('div', { className: `${classes} is-past` }, contenu);
   }
   return el('button', {
     type: 'button',
-    className: `planning-row lg-row${conflit ? ' lg-row--probleme' : ''}`,
-    attrs: { 'aria-label': libelle },
-    on: { click: () => void ouvrirAffectation(affectation.date, affectation) },
-  }, corps);
+    className: classes,
+    on: { click: () => void ouvrirAffectation(dateIso, affectation) },
+  }, contenu);
 }
 
 /** 5 lignes .row grisées pendant le chargement de planning.week (A6). */
@@ -247,20 +294,24 @@ function corpsPlanning(state) {
   const semaine = state.planningWeek;
 
   if (state.planningError) {
-    return el('div', { className: 'win-body planning-scroll' }, [
-      el('div', { className: 'notice notice--warning' }, [
-        icon('warning', 16),
-        el('span', { text: 'Planning indisponible. Vérifiez votre connexion puis réessayez.' }),
+    return {
+      corps: el('div', { className: 'win-body planning-scroll planning-error' }, [
+        el('div', { className: 'notice notice--warning' }, [
+          icon('warning', 16),
+          el('span', { text: 'Planning indisponible. Vérifiez votre connexion puis réessayez.' }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'pill pg',
+          text: 'Réessayer',
+          on: { click: () => void chargerPlanning(true) },
+        }),
       ]),
-      el('button', {
-        type: 'button',
-        className: 'pill pg',
-        text: 'Réessayer',
-        on: { click: () => void chargerPlanning(true) },
-      }),
-    ]);
+      aRegler: 0,
+    };
   }
-  if (!semaine) return squelettePlanning();
+
+  if (!semaine) return { corps: squelettePlanning(), aRegler: 0 };
 
   const conflitsParJour = {};
   for (const jour of semaine.days) {
@@ -271,43 +322,56 @@ function corpsPlanning(state) {
   const jour = semaine.days.find((item) => item.date === jourChoisi) ?? semaine.days[0];
   const affectations = jour.affectations;
   const conflits = conflitsDuJour(affectations);
-  const affectees = affectations.filter((affectation) => affectation.chauffeur_nom).length;
+  const statsListe = Array.isArray(state.planningStats) ? state.planningStats : [];
+  const nomsTries = statsListe.map((t) => t.nom);
+  const lignes = lignesTourneesDuJour(affectations, statsListe);
 
-  const chiffres = createStats([
-    { label: 'Tournées', value: String(affectations.length) },
-    { label: 'Affectées', value: String(affectees) },
-    { label: 'À régler', value: String(conflits.total), tone: 'danger' },
+  const nbTournees = statsListe.length > 0 ? statsListe.length : affectations.length;
+  const nbAffectees = affectations.filter((a) => a.chauffeur_nom).length;
+  const nbSansChauffeur = lignes.filter((l) => l.affectation === null).length;
+  const aRegler = conflits.total + nbSansChauffeur;
+
+  const stats = el('div', { className: 'gc planning-stats' }, [
+    el('div', { className: 'planning-stat' }, [
+      el('div', { className: 'planning-stat__lbl', text: 'Tournées' }),
+      el('div', { className: 'num planning-stat__val', text: String(nbTournees) }),
+    ]),
+    el('div', { className: 'planning-stat' }, [
+      el('div', { className: 'planning-stat__lbl', text: 'Affectées' }),
+      el('div', { className: 'num planning-stat__val', text: String(nbAffectees) }),
+    ]),
+    el('div', { className: 'planning-stat' }, [
+      el('div', { className: 'planning-stat__lbl', text: 'À régler' }),
+      el('div', { className: 'num planning-stat__val planning-stat__val--danger', text: String(aRegler) }),
+    ]),
   ]);
 
-  const liste = el('div', { className: 'pl-group planning-group' });
-  const points = state.planningPoints ?? {};
-  for (const affectation of affectations) {
-    liste.append(ligneDuJour(
-      { ...affectation, date: jour.date },
-      conflits.parId[affectation.id] ?? null,
-      points[affectation.tourtype_id],
-    ));
-  }
-  if (affectations.length === 0) {
-    liste.append(el('p', { className: 'pl-set-note pl-set-note--center', text: 'Aucune tournée ce jour-là.' }));
-  }
-  // Les journées passées restent en lecture seule (choix M4c, conservé).
-  if (!estPassee(jour.date)) {
-    liste.append(el('button', {
-      type: 'button',
-      className: 'planning-row planning-row--add',
-      text: 'Affecter',
-      attrs: { 'aria-label': 'Affecter une tournée type ce jour-là' },
-      on: { click: () => void ouvrirAffectation(jour.date) },
-    }));
+  const passee = estPassee(jour.date);
+  const liste = el('div', { className: 'gc planning-list' });
+  if (lignes.length === 0) {
+    liste.append(el('div', { className: 'planning-empty-note', text: 'Aucune tournée type enregistrée.' }));
+  } else {
+    for (const item of lignes) {
+      liste.append(ligneAffectation({
+        tourtype: item.tourtype,
+        affectation: item.affectation,
+        conflit: item.affectation ? (conflits.parId[String(item.affectation.id)] ?? null) : null,
+        dateIso: jour.date,
+        passee,
+        nomsTries,
+      }));
+    }
   }
 
-  return el('div', { className: 'win-body planning-scroll' }, [
-    bandeDesJours(semaine, conflitsParJour),
-    chiffres,
-    sectionTitle(legendeJour(jour.date), `${affectations.length} tournée${affectations.length > 1 ? 's' : ''}`),
-    liste,
-  ]);
+  return {
+    corps: el('div', { className: 'win-body planning-scroll' }, [
+      bandeDesJours(semaine, conflitsParJour),
+      stats,
+      el('p', { className: 'cap', text: legendeJourMajuscules(jour.date) }),
+      liste,
+    ]),
+    aRegler,
+  };
 }
 
 export function renderPlanning(root, state) {
@@ -315,14 +379,26 @@ export function renderPlanning(root, state) {
   if (!state.planningWeek && !state.planningLoading && !state.planningError) {
     void chargerPlanning(false);
   }
-  chargerPointsParType();
 
   const header = barreTitre({
     titre: 'Planning',
     droite: navigationSemaine(state.planningWeek),
   });
 
-  const corps = corpsPlanning(state);
+  const { corps, aRegler } = corpsPlanning(state);
+
+  const publier = () => {
+    if (!state.planningWeek) return;
+    if (aRegler > 0) {
+      const premier = root.querySelector('.planning-row--conflict, .planning-row--empty');
+      premier?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      notifierBureau(`Réglez ${aRegler} point${aRegler > 1 ? 's' : ''} avant de publier`, { ton: 'danger' });
+      return;
+    }
+    const num = numeroSemaine(state.planningWeek.lundi);
+    notifierBureau(`Planning de la semaine ${num} publié · les chauffeurs voient leurs tournées`);
+  };
+
   const pied = el('div', { className: 'planning-foot' }, [
     el('button', {
       type: 'button',
@@ -330,6 +406,13 @@ export function renderPlanning(root, state) {
       text: 'Dupliquer la semaine',
       attrs: { disabled: Boolean(state.planningCopyLoading) || !state.planningWeek },
       on: { click: () => void copierSemainePrecedente() },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'pill pk planning-foot__btn',
+      text: 'Publier le planning',
+      attrs: { disabled: !state.planningWeek },
+      on: { click: publier },
     }),
   ]);
 

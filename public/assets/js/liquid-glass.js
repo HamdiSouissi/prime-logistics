@@ -110,8 +110,35 @@ export function boutonRetourBureau() {
 
 function marquerFenetres() {
   for (const section of document.querySelectorAll('section.screen')) {
+    if (section.id === 'login-screen' || section.id === 'affectation-screen') continue;
     section.classList.add('win');
   }
+}
+
+let notificationTimer = 0;
+
+/** Affiche une notification Liquid Glass dans #bureau-root (4 s). */
+export function notifierBureau(message, { ton = 'neutre' } = {}) {
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot) return;
+  const existante = bureauRoot.querySelector('.lg-notification[data-bureau-toast="1"]');
+  existante?.remove();
+  if (notificationTimer) {
+    window.clearTimeout(notificationTimer);
+    notificationTimer = 0;
+  }
+  const carte = el('div', {
+    className: `lg lg-notification${ton === 'danger' ? ' lg-notification--danger' : ''}`,
+    dataset: { bureauToast: '1' },
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  }, [
+    el('span', { className: 'lg-notification__text', text: String(message ?? '') }),
+  ]);
+  bureauRoot.append(carte);
+  notificationTimer = window.setTimeout(() => {
+    carte.remove();
+    notificationTimer = 0;
+  }, 4000);
 }
 
 function construireDock() {

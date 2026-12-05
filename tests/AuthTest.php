@@ -222,13 +222,16 @@ $post = static function (
         CURLOPT_TIMEOUT => 10,
         CURLOPT_HTTPHEADER => $headers,
         CURLOPT_HEADERFUNCTION => static function ($handle, $line) use (&$setCookie, &$cookieExpiresDays): int {
-            if (preg_match('/^Set-Cookie: ' . AuthService::COOKIE . '=([a-f0-9]{64})(?:; Expires=([^;]+))?/i', trim($line), $m) === 1) {
+            if (preg_match('/^Set-Cookie: ' . AuthService::COOKIE . '=([a-f0-9]{64})(.*)$/i', trim($line), $m) === 1) {
                 $setCookie = $m[1];
-                if (isset($m[2]) && $m[2] !== '') {
-                    $expiresTs = strtotime($m[2]);
+                $attrs = $m[2] ?? '';
+                if (preg_match('/;\s*Expires=([^;]+)/i', $attrs, $exp) === 1) {
+                    $expiresTs = strtotime($exp[1]);
                     if ($expiresTs !== false) {
                         $cookieExpiresDays = ($expiresTs - time()) / 86400;
                     }
+                } elseif (stripos($attrs, 'Max-Age=') === false) {
+                    $cookieExpiresDays = 0.0;
                 }
             }
 
@@ -302,6 +305,20 @@ if ($ready) {
     $check('auth.logout → 200', $r['status'] === 200, 'HTTP ' . $r['status']);
     $r = $post('auth.me', [], $cookieA);
     $check('session supprimée après déconnexion → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
+
+    // V1.3 « Rester connecté » décoché (rester_connecte = false) :
+    // cookie de session sans durée + session serveur limitée à 12 h.
+    $setCookieCourt = null;
+    $expiresCourt = null;
+    $r = $post('auth.login', ['email' => 'admin@test.fr', 'password' => 'MotDePasseAdmin', 'rester_connecte' => false], null, null, $setCookieCourt, $expiresCourt);
+    $check('auth.login rester_connecte=false → 200', $r['status'] === 200 && $setCookieCourt !== null, 'HTTP ' . $r['status']);
+    $check('cookie de session sans Expires ni Max-Age', $expiresCourt === 0.0, var_export($expiresCourt, true));
+    if ($setCookieCourt !== null) {
+        $stmtExp = $pdo->prepare('SELECT TIMESTAMPDIFF(SECOND, NOW(), expire_le) FROM sessions WHERE token_hash = ?');
+        $stmtExp->execute([AuthService::hash($setCookieCourt)]);
+        $restantS = (int) $stmtExp->fetchColumn();
+        $check('session serveur limitée à 12 h', $restantS > 41400 && $restantS < 45000, $restantS . ' s');
+    }
 }
 
 echo PHP_EOL . $checks . ' assertions, ' . $failures . ' échec(s)' . PHP_EOL;

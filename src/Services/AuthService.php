@@ -24,6 +24,7 @@ final class AuthService
 {
     public const COOKIE = 'pl_session';
     public const DUREE_JOURS = 30;
+    public const DUREE_COURTE_HEURES = 12;
 
     public function __construct(
         private readonly \PDO $pdo,
@@ -33,7 +34,7 @@ final class AuthService
     }
 
     /** Établit la session et renvoie le profil complet ; lève DomainException sinon. */
-    public function login(string $email, string $password, string $ip): array
+    public function login(string $email, string $password, string $ip, bool $resterConnecte = true): array
     {
         $email = trim($email);
         $this->throttle->verifier($email, $ip);
@@ -65,7 +66,11 @@ final class AuthService
 
         $token = bin2hex(random_bytes(32));
         $sessions = new SessionsRepository($this->pdo, (string) $utilisateur['entreprise_id']);
-        $sessions->create(self::hash($token), (string) $utilisateur['id'], self::DUREE_JOURS, $this->userAgent);
+        if ($resterConnecte) {
+            $sessions->create(self::hash($token), (string) $utilisateur['id'], self::DUREE_JOURS, $this->userAgent);
+        } else {
+            $sessions->createHeures(self::hash($token), (string) $utilisateur['id'], self::DUREE_COURTE_HEURES, $this->userAgent);
+        }
 
         $this->pdo->prepare(
             'UPDATE utilisateurs SET derniere_connexion = NOW() WHERE id = ?'
@@ -77,6 +82,7 @@ final class AuthService
             'utilisateur' => $this->profil($utilisateur),
             'entreprise' => $this->entreprise((string) $utilisateur['entreprise_id']),
             'csrf' => self::csrf($token),
+            'rester_connecte' => $resterConnecte,
         ];
     }
 
@@ -91,9 +97,10 @@ final class AuthService
         if ($session === null) {
             return null;
         }
-        // Glissement : au maximum une fois par heure, la base repousse
-        // l'expiration à 30 jours et le navigateur reçoit un cookie re-datiné.
-        $refreshCookie = (time() - strtotime((string) $session['derniere_activite'])) > 3600;
+        // Glissement : uniquement pour les sessions persistantes (30 jours) ;
+        // une session courte (12 h, « Rester connecté » décoché) reste bornée à 12 h.
+        $persistante = (strtotime((string) $session['expire_le']) - strtotime((string) $session['derniere_activite'])) > 86400;
+        $refreshCookie = $persistante && (time() - strtotime((string) $session['derniere_activite'])) > 3600;
         if ($refreshCookie) {
             $sessions->touch(self::hash($token));
         }
@@ -160,13 +167,13 @@ final class AuthService
     /** Options du cookie : HttpOnly, Secure hors localhost, SameSite=Lax, Path=/.
      * Expiration navigateur de 30 jours : la PWA iPhone garde la session à la
      * fermeture ; la base reste l'autorité (glissement horaire + expiration). */
-    public static function optionsCookie(): array
+    public static function optionsCookie(bool $persistant = true): array
     {
         $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             && !in_array($_SERVER['HTTP_HOST'] ?? '', ['127.0.0.1', 'localhost'], true);
 
         return [
-            'expires' => time() + self::DUREE_JOURS * 86400,
+            'expires' => $persistant ? (time() + self::DUREE_JOURS * 86400) : 0,
             'path' => '/',
             'domain' => '',
             'secure' => $secure,
@@ -176,9 +183,9 @@ final class AuthService
     }
 
     /** Envoie le cookie de session avec les options M2. */
-    public static function poserCookie(string $token): void
+    public static function poserCookie(string $token, bool $persistant = true): void
     {
-        setcookie(self::COOKIE, $token, self::optionsCookie());
+        setcookie(self::COOKIE, $token, self::optionsCookie($persistant));
     }
 
     /** Retire le cookie côté navigateur. */

@@ -7,6 +7,7 @@ import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
 import { getUtilisateur, getEntreprise } from './auth.js';
 import { show } from './ui/island.js';
+import { notifierBureau } from './liquid-glass.js';
 
 /** Lundi de la semaine affichée : date ISO du jour affiché (toute la semaine). */
 export function dateSemaineAffichee() {
@@ -33,15 +34,47 @@ export function openPlanning() {
   void chargerPlanning(Boolean(state.planningWeek));
 }
 
-/** Charge `planning.week` pour la semaine affichée. */
+/** Charge les statistiques des tournées types, avec repli sur tourtypes.list. */
+async function chargerTourTypesStats() {
+  try {
+    const data = await apiRequest('tourtypes.stats', {});
+    if (Array.isArray(data?.stats)) return data.stats;
+  } catch {
+    // Repli si l'action stats est indisponible (ex. mock partiel).
+  }
+  const data = await apiRequest('tourtypes.list', {});
+  return (Array.isArray(data?.tourtypes) ? data.tourtypes : []).map((tt) => ({
+    id: String(tt.id),
+    nom: String(tt.nom),
+    points_actifs: Array.isArray(tt.places) ? tt.places.length : 0,
+    points_sautes: 0,
+    jours_habituels: [],
+    jours_habituels_texte: '',
+    chauffeurs_habituels: [],
+    duree_estimee_s: 0,
+    source: 'calcul',
+  }));
+}
+
+/** Charge `planning.week` (et les stats de tournées types) pour la semaine affichée. */
 export async function chargerPlanning(force = false) {
   const state = getState();
   if (state.planningLoading) return;
   if (!force && state.planningWeek) return;
   setState({ planningLoading: true, planningError: null });
   try {
-    const data = await apiRequest('planning.week', { date: dateSemaineAffichee() });
-    setState({ planningWeek: data, planningLoading: false });
+    const [weekData, stats] = await Promise.all([
+      apiRequest('planning.week', { date: dateSemaineAffichee() }),
+      chargerTourTypesStats().catch(() => getState().planningStats),
+    ]);
+    const patch = { planningWeek: weekData, planningLoading: false };
+    if (Array.isArray(stats)) {
+      patch.planningStats = stats;
+      const points = {};
+      for (const tt of stats) points[String(tt.id)] = Number(tt.points_actifs) || 0;
+      patch.planningPoints = points;
+    }
+    setState(patch);
   } catch {
     setState({ planningLoading: false, planningError: true });
   }
@@ -50,31 +83,36 @@ export async function chargerPlanning(force = false) {
 /** Recharge silencieux après une écriture (assign / unassign / copie). */
 async function rechargerSemaine() {
   try {
-    const data = await apiRequest('planning.week', { date: dateSemaineAffichee() });
-    setState({ planningWeek: data });
+    const [data, stats] = await Promise.all([
+      apiRequest('planning.week', { date: dateSemaineAffichee() }),
+      chargerTourTypesStats().catch(() => null),
+    ]);
+    const patch = { planningWeek: data };
+    if (Array.isArray(stats)) patch.planningStats = stats;
+    setState(patch);
   } catch {
     setState({ planningError: true });
   }
 }
 
 /**
- * Ouvre la feuille « Affectation » pour `date` (création) ou pour une
- * affectation existante (modification, pré-remplie). Les puces viennent de
- * `tourtypes.list` et `users.list` (comptes actifs, chauffeurs et dispatchers).
+ * Ouvre la feuille « Affecter » pour `date` (création) ou pour une
+ * affectation existante (modification, pré-remplie).
  */
-export async function ouvrirAffectation(date, affectation = null) {
+export async function ouvrirAffectation(date, affectation = null, tourtypeIdPreselection = null) {
   const entreprise = getEntreprise();
   const departDefaut = typeof entreprise?.reglages?.heureDepartHabituelle === 'string'
     && entreprise.reglages.heureDepartHabituelle !== ''
-    ? entreprise.reglages.heureDepartHabituelle
+    ? entreprise.reglages.heureDepartHabituelle.slice(0, 5)
     : '05:00';
+  const tourtypeId = affectation?.tourtype_id ? String(affectation.tourtype_id) : (tourtypeIdPreselection ? String(tourtypeIdPreselection) : null);
   setState({
     screen: SCREENS.AFFECTATION,
     affectationSheet: {
       date,
       affectationId: affectation?.id ?? null,
-      tourtypeId: affectation?.tourtype_id ?? null,
-      chauffeurId: affectation?.chauffeur_id ?? null,
+      tourtypeId,
+      chauffeurId: affectation?.chauffeur_id ? String(affectation.chauffeur_id) : null,
       depart: affectation?.depart_prevu ?? departDefaut,
       departDefaut,
       saving: false,
@@ -86,21 +124,44 @@ export async function ouvrirAffectation(date, affectation = null) {
   await rechargerOptions();
 }
 
-/** Charge les puces de la feuille (`tourtypes.list` + `users.list` actifs). */
+/** Charge les options de la feuille (`tourtypes.stats` + `users.list` actifs). */
 export async function rechargerOptions() {
   try {
-    const [tourtypesData, usersData] = await Promise.all([
-      apiRequest('tourtypes.list', {}),
+    const [stats, usersData] = await Promise.all([
+      chargerTourTypesStats(),
       apiRequest('users.list', {}),
     ]);
+    const moi = getUtilisateur();
+    const tourtypes = stats.map((tt) => ({
+      id: String(tt.id),
+      nom: String(tt.nom),
+      points_actifs: Number(tt.points_actifs) || 0,
+      duree_estimee_s: Number(tt.duree_estimee_s) || 0,
+      chauffeurs_habituels: Array.isArray(tt.chauffeurs_habituels) ? tt.chauffeurs_habituels : [],
+    }));
+    const comptes = (Array.isArray(usersData?.users) ? usersData.users : [])
+      .filter((user) => user.actif && (user.role === 'chauffeur' || user.role === 'dispatcher' || (moi && String(user.id) === String(moi.id))))
+      .map((user) => ({ id: String(user.id), nom: String(user.nom), role: String(user.role) }));
+
+    const state = getState();
+    const sheet = state.affectationSheet;
+    let chauffeurPreselectionne = sheet?.chauffeurId ?? null;
+    if (sheet && !sheet.affectationId && !chauffeurPreselectionne && sheet.tourtypeId) {
+      const jour = (state.planningWeek?.days ?? []).find((d) => d.date === sheet.date);
+      const occupes = new Set((jour?.affectations ?? []).map((a) => String(a.chauffeur_id)));
+      const tt = tourtypes.find((t) => t.id === String(sheet.tourtypeId));
+      const habituelsIds = new Set((tt?.chauffeurs_habituels ?? []).map((c) => String(c.id)));
+      const candidatHabituel = comptes.find((c) => !occupes.has(c.id) && habituelsIds.has(c.id));
+      const candidatLibre = comptes.find((c) => !occupes.has(c.id) && (!moi || c.id !== String(moi.id)));
+      chauffeurPreselectionne = (candidatHabituel ?? candidatLibre)?.id ?? null;
+    }
+
     setState({
-      affectationOptions: {
-        tourtypes: (Array.isArray(tourtypesData?.tourtypes) ? tourtypesData.tourtypes : [])
-          .map((tourtype) => ({ id: String(tourtype.id), nom: String(tourtype.nom) })),
-        comptes: (Array.isArray(usersData?.users) ? usersData.users : [])
-          .filter((user) => user.actif && (user.role === 'chauffeur' || user.role === 'dispatcher'))
-          .map((user) => ({ id: String(user.id), nom: String(user.nom), role: String(user.role) })),
-      },
+      planningStats: stats,
+      affectationOptions: { tourtypes, comptes },
+      affectationSheet: sheet && chauffeurPreselectionne && !sheet.chauffeurId
+        ? { ...sheet, chauffeurId: chauffeurPreselectionne }
+        : sheet,
       affectationLoading: false,
     });
   } catch {
@@ -182,6 +243,7 @@ export async function retirerAffectation() {
     await apiRequest('planning.unassign', { id: sheet.affectationId });
     fermerAffectation();
     void show({ icon: 'check', title: 'Affectation retirée' });
+    notifierBureau('Affectation retirée');
     await rechargerSemaine();
   } catch (error) {
     patchAffectation({ saving: false, error: error?.message ?? 'Retrait impossible. Réessayez.' });
@@ -204,9 +266,12 @@ export async function copierSemainePrecedente() {
     let titre = `${nombre} affectation${pluriel(nombre)} copiée${pluriel(nombre)}`;
     if (deja > 0) titre += ` · ${deja} déjà affectée${pluriel(deja)}`;
     void show({ icon: 'check', title: titre });
+    notifierBureau(titre);
     await rechargerSemaine();
   } catch (error) {
-    void show({ icon: 'warning', title: error?.message ?? 'Copie impossible. Réessayez.' });
+    const msg = error?.message ?? 'Copie impossible. Réessayez.';
+    void show({ icon: 'warning', title: msg });
+    notifierBureau(msg, { ton: 'danger' });
   } finally {
     setState({ planningCopyLoading: false });
   }

@@ -31,11 +31,26 @@ final class SessionsRepository
         ]);
     }
 
+    public function createHeures(string $tokenHash, string $utilisateurId, int $dureeHeures, string $userAgent): void
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO sessions (id, token_hash, utilisateur_id, user_agent, expire_le)
+             VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))'
+        );
+        $statement->execute([
+            Repository::uuid(),
+            $tokenHash,
+            $utilisateurId,
+            mb_substr($userAgent, 0, 180),
+            $dureeHeures,
+        ]);
+    }
+
     /** Session valide, avec l'utilisateur, son entreprise et la dernière activité. */
     public function findValide(string $tokenHash): ?array
     {
         $statement = $this->pdo->prepare(
-            'SELECT s.id, s.utilisateur_id, s.derniere_activite, u.nom, u.email, u.role, u.actif,
+            'SELECT s.id, s.utilisateur_id, s.derniere_activite, s.expire_le, u.nom, u.email, u.role, u.actif,
                     u.doit_changer_mdp, u.entreprise_id
              FROM sessions s
              JOIN utilisateurs u ON u.id = s.utilisateur_id

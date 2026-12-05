@@ -1,0 +1,291 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Services;
+
+/**
+ * Statistiques et estimation de durée des tournées types (V1.3 Lot C).
+ * Action en lecture `tourtypes.stats` (admin et dispatcher uniquement).
+ */
+final class TourTypeStatsService
+{
+    private const JOURS_COURTS = [1 => 'Lun', 2 => 'Mar', 3 => 'Mer', 4 => 'Jeu', 5 => 'Ven', 6 => 'Sam', 7 => 'Dim'];
+    private const FACTEUR_DETOUR = 1.3;
+    private const VITESSE_URBAINE_KMH = 25.0;
+
+    public function __construct(private readonly \PDO $pdo)
+    {
+    }
+
+    /**
+     * Calcule pour chaque tournée type de l'entreprise : points actifs/sautés,
+     * jours habituels, chauffeurs habituels (2 max), durée estimée et source.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function calculer(string $entrepriseId): array
+    {
+        $entreprise = $this->entreprise($entrepriseId);
+        $typesStmt = $this->pdo->prepare(
+            'SELECT id, nom FROM tournees_types WHERE entreprise_id = ? ORDER BY nom ASC'
+        );
+        $typesStmt->execute([$entrepriseId]);
+        $types = $typesStmt->fetchAll(\PDO::FETCH_ASSOC);
+        if ($types === []) {
+            return [];
+        }
+
+        $comptes = $this->comptesPoints($entrepriseId);
+        $joursMap = $this->joursHabituelsParType($entrepriseId);
+        $chauffeursMap = $this->chauffeursHabituelsParType($entrepriseId);
+        $actifsMap = $this->pointsActifsOrdonnes($entrepriseId);
+
+        $out = [];
+        foreach ($types as $type) {
+            $id = (string) $type['id'];
+            $actifs = (int) ($comptes[$id]['actifs'] ?? 0);
+            $sautes = (int) ($comptes[$id]['sautes'] ?? 0);
+            $joursIso = $joursMap[$id] ?? [];
+            $joursLabels = array_values(array_map(static fn (int $j): string => self::JOURS_COURTS[$j], $joursIso));
+
+            $estimation = $this->estimerDuree($entrepriseId, $id, $entreprise, $actifsMap[$id] ?? []);
+
+            $out[] = [
+                'id' => $id,
+                'nom' => (string) $type['nom'],
+                'points_actifs' => $actifs,
+                'points_sautes' => $sautes,
+                'jours_habituels' => $joursLabels,
+                'jours_habituels_texte' => $this->formaterJours($joursIso),
+                'chauffeurs_habituels' => $chauffeursMap[$id] ?? [],
+                'duree_estimee_s' => $estimation['duree_s'],
+                'source' => $estimation['source'],
+            ];
+        }
+
+        return $out;
+    }
+
+    private function entreprise(string $entrepriseId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT depot_lat, depot_lng, duree_magasin_min, duree_boutique_min
+             FROM entreprises WHERE id = ? LIMIT 1'
+        );
+        $stmt->execute([$entrepriseId]);
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+        return $row !== false ? $row : [
+            'depot_lat' => null,
+            'depot_lng' => null,
+            'duree_magasin_min' => 20,
+            'duree_boutique_min' => 10,
+        ];
+    }
+
+    /** @return array<string, array{actifs: int, sautes: int}> */
+    private function comptesPoints(string $entrepriseId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT tt.id,
+                    SUM(CASE WHEN ttl.archive = 0 THEN 1 ELSE 0 END) AS actifs,
+                    SUM(CASE WHEN ttl.archive = 1 THEN 1 ELSE 0 END) AS sautes
+             FROM tournees_types tt
+             LEFT JOIN tournees_types_lieux ttl ON ttl.tournee_type_id = tt.id
+             WHERE tt.entreprise_id = ?
+             GROUP BY tt.id'
+        );
+        $stmt->execute([$entrepriseId]);
+        $map = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $map[(string) $row['id']] = [
+                'actifs' => (int) ($row['actifs'] ?? 0),
+                'sautes' => (int) ($row['sautes'] ?? 0),
+            ];
+        }
+
+        return $map;
+    }
+
+    /** @return array<string, list<int>> */
+    private function joursHabituelsParType(string $entrepriseId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT tournee_type_id, (WEEKDAY(date) + 1) AS jour_iso, COUNT(*) AS nb
+             FROM affectations
+             WHERE entreprise_id = ?
+               AND date >= DATE_SUB(CURDATE(), INTERVAL 28 DAY)
+               AND date <= DATE_ADD(CURDATE(), INTERVAL 6 DAY)
+             GROUP BY tournee_type_id, jour_iso
+             HAVING nb >= 2
+             ORDER BY tournee_type_id, jour_iso ASC'
+        );
+        $stmt->execute([$entrepriseId]);
+        $map = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $tid = (string) $row['tournee_type_id'];
+            $jour = (int) $row['jour_iso'];
+            if (isset(self::JOURS_COURTS[$jour])) {
+                $map[$tid][] = $jour;
+            }
+        }
+
+        return $map;
+    }
+
+    /** @param list<int> $joursIso */
+    private function formaterJours(array $joursIso): string
+    {
+        if ($joursIso === []) {
+            return '';
+        }
+        $n = count($joursIso);
+        if ($n >= 3) {
+            $consecutifs = true;
+            for ($i = 1; $i < $n; $i++) {
+                if ($joursIso[$i] !== $joursIso[$i - 1] + 1) {
+                    $consecutifs = false;
+                    break;
+                }
+            }
+            if ($consecutifs) {
+                return self::JOURS_COURTS[$joursIso[0]] . ' → ' . self::JOURS_COURTS[$joursIso[$n - 1]];
+            }
+        }
+
+        return implode(' · ', array_map(static fn (int $j): string => self::JOURS_COURTS[$j], $joursIso));
+    }
+
+    /** @return array<string, list<array{id: string, nom: string}>> */
+    private function chauffeursHabituelsParType(string $entrepriseId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT a.tournee_type_id, u.id AS chauffeur_id, u.nom AS chauffeur_nom,
+                    COUNT(*) AS nb, MAX(a.date) AS derniere_date
+             FROM affectations a
+             JOIN utilisateurs u ON u.id = a.chauffeur_id
+             WHERE a.entreprise_id = ?
+               AND a.date >= DATE_SUB(CURDATE(), INTERVAL 28 DAY)
+               AND a.date <= DATE_ADD(CURDATE(), INTERVAL 6 DAY)
+             GROUP BY a.tournee_type_id, u.id, u.nom
+             ORDER BY a.tournee_type_id, nb DESC, derniere_date DESC, u.nom ASC'
+        );
+        $stmt->execute([$entrepriseId]);
+        $map = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $tid = (string) $row['tournee_type_id'];
+            $liste = $map[$tid] ?? [];
+            if (count($liste) < 2) {
+                $liste[] = [
+                    'id' => (string) $row['chauffeur_id'],
+                    'nom' => (string) $row['chauffeur_nom'],
+                ];
+                $map[$tid] = $liste;
+            }
+        }
+
+        return $map;
+    }
+
+    /** @return array<string, list<array{lat: float, lng: float, type: string}>> */
+    private function pointsActifsOrdonnes(string $entrepriseId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT tt.id AS tournee_type_id, l.lat, l.lng, l.type
+             FROM tournees_types tt
+             JOIN tournees_types_lieux ttl ON ttl.tournee_type_id = tt.id
+             JOIN lieux l ON l.id = ttl.lieu_id
+             WHERE tt.entreprise_id = ? AND ttl.archive = 0
+             ORDER BY tt.id, ttl.position ASC'
+        );
+        $stmt->execute([$entrepriseId]);
+        $map = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $map[(string) $row['tournee_type_id']][] = [
+                'lat' => (float) $row['lat'],
+                'lng' => (float) $row['lng'],
+                'type' => (string) $row['type'],
+            ];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Moyenne des 4 dernières tournées réelles terminées ; sinon calcul
+     * (durées sur place + trajets dépôt → points → dépôt × 1,3 à 25 km/h).
+     *
+     * @param list<array{lat: float, lng: float, type: string}> $points
+     * @return array{duree_s: int, source: string}
+     */
+    private function estimerDuree(string $entrepriseId, string $tourneeTypeId, array $entreprise, array $points): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT TIMESTAMPDIFF(SECOND, depart_reel, fin_reelle) AS duree_s
+             FROM tournees
+             WHERE entreprise_id = ?
+               AND tournee_type_id = ?
+               AND depart_reel IS NOT NULL
+               AND fin_reelle IS NOT NULL
+               AND fin_reelle > depart_reel
+             ORDER BY date DESC, fin_reelle DESC
+             LIMIT 4'
+        );
+        $stmt->execute([$entrepriseId, $tourneeTypeId]);
+        $hist = array_values(array_filter(
+            array_map(static fn (array $r): int => (int) $r['duree_s'], $stmt->fetchAll(\PDO::FETCH_ASSOC)),
+            static fn (int $s): bool => $s > 0
+        ));
+        if ($hist !== []) {
+            return [
+                'duree_s' => (int) round(array_sum($hist) / count($hist)),
+                'source' => 'historique',
+            ];
+        }
+
+        if ($points === []) {
+            return ['duree_s' => 0, 'source' => 'calcul'];
+        }
+
+        $magasinS = max(1, (int) ($entreprise['duree_magasin_min'] ?? 20)) * 60;
+        $boutiqueS = max(1, (int) ($entreprise['duree_boutique_min'] ?? 10)) * 60;
+        $surPlaceS = 0;
+        foreach ($points as $point) {
+            $surPlaceS += $point['type'] === 'boutique' ? $boutiqueS : $magasinS;
+        }
+
+        $distanceM = 0.0;
+        $depotLat = $entreprise['depot_lat'] !== null ? (float) $entreprise['depot_lat'] : null;
+        $depotLng = $entreprise['depot_lng'] !== null ? (float) $entreprise['depot_lng'] : null;
+        if ($depotLat !== null && $depotLng !== null) {
+            $distanceM += AddressSearchService::distanceMeters($depotLat, $depotLng, $points[0]['lat'], $points[0]['lng']);
+            for ($i = 1, $n = count($points); $i < $n; $i++) {
+                $distanceM += AddressSearchService::distanceMeters(
+                    $points[$i - 1]['lat'],
+                    $points[$i - 1]['lng'],
+                    $points[$i]['lat'],
+                    $points[$i]['lng']
+                );
+            }
+            $last = $points[count($points) - 1];
+            $distanceM += AddressSearchService::distanceMeters($last['lat'], $last['lng'], $depotLat, $depotLng);
+        } else {
+            for ($i = 1, $n = count($points); $i < $n; $i++) {
+                $distanceM += AddressSearchService::distanceMeters(
+                    $points[$i - 1]['lat'],
+                    $points[$i - 1]['lng'],
+                    $points[$i]['lat'],
+                    $points[$i]['lng']
+                );
+            }
+        }
+
+        $distanceKm = ($distanceM / 1000.0) * self::FACTEUR_DETOUR;
+        $conduiteS = (int) round(($distanceKm / self::VITESSE_URBAINE_KMH) * 3600.0);
+
+        return [
+            'duree_s' => $surPlaceS + $conduiteS,
+            'source' => 'calcul',
+        ];
+    }
+}

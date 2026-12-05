@@ -170,15 +170,16 @@ $router->register('auth.login', static function (Request $request) use ($buildAu
     $payload = $request->json();
     $email = is_string($payload['email'] ?? null) ? trim((string) $payload['email']) : '';
     $password = is_string($payload['password'] ?? null) ? (string) $payload['password'] : '';
+    $resterConnecte = array_key_exists('rester_connecte', $payload) ? (bool) $payload['rester_connecte'] : true;
     if ($email === '' || $password === '') {
         Response::error('INVALID_LOGIN', 'Renseignez votre e-mail et votre mot de passe.', 400);
     }
     try {
-        $result = $auth->login($email, $password, $request->ip());
+        $result = $auth->login($email, $password, $request->ip(), $resterConnecte);
     } catch (DomainException $error) {
         Response::error('LOGIN_REFUSED', $error->getMessage(), 401);
     }
-    AuthService::poserCookie($result['token']);
+    AuthService::poserCookie($result['token'], $resterConnecte);
     Response::success([
         'utilisateur' => $result['utilisateur'],
         'entreprise' => $result['entreprise'],
@@ -993,7 +994,7 @@ if ($action !== 'ping') {
     $defaultLimits = [
         'autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20,
         'scan_address' => 10, 'predict' => 10, 'route' => 20, 'auth.login' => 20, 'auth.me' => 60,
-        'tours.position' => 10, 'live.today' => 30,
+        'tours.position' => 10, 'live.today' => 30, 'tourtypes.stats' => 60,
     ];
     $limit = (int) Config::get('rate_limit.' . $action, $defaultLimits[$action] ?? 10);
     if (!$rateLimiter->allows($action, $request->ip(), $limit)) {

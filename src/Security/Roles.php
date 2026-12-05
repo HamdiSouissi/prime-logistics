@@ -19,6 +19,7 @@ final class Roles
         'places.save' => self::ENCADREMENT,
         'places.archive' => self::ENCADREMENT,
         'tourtypes.list' => self::ENCADREMENT,
+        'tourtypes.stats' => self::ENCADREMENT,
         'tourtypes.save' => self::ENCADREMENT,
         'tourtypes.delete' => self::ENCADREMENT,
         'planning.week' => self::ENCADREMENT,

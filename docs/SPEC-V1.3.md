@@ -56,6 +56,18 @@ compteurs à zéro, arrets vides, `depart_prevu` pris dans l'affectation.
 ### `users.create` / `users.update` — champ `telephone`
 Facultatif, 40 caractères max, vide = retiré. `users.list` renvoie `telephone`.
 
+### `auth.login` — option `rester_connecte` (Lot C)
+- Paramètre booléen facultatif `rester_connecte` (défaut `true`).
+- `true` : cookie persistant 30 jours et session glissante 30 jours.
+- `false` : cookie de session sans durée (`expires = 0`) et session serveur limitée à 12 heures (sans glissement).
+
+### `tourtypes.stats` — GET, admin et dispatcher uniquement (60/min) (Lot C)
+Lecture seule (chauffeur → 403). Renvoie `{ stats: [...] }` trié par nom de tournée type :
+- `id`, `nom`, `points_actifs`, `points_sautes` ;
+- `jours_habituels` (jours ISO affectés ≥ 2 fois sur les 4 dernières semaines) et `jours_habituels_texte` (`Lun → Ven` si ≥ 3 jours consécutifs, sinon `Lun · Mer · Ven`) ;
+- `chauffeurs_habituels` (`[{ id, nom }]`, 2 max sur les 4 dernières semaines) ;
+- `duree_estimee_s` et `source` (`historique` : moyenne des 4 dernières tournées réelles terminées ; sinon `calcul` : durées sur place entreprise + trajets dépôt → points → dépôt × 1,3 à 25 km/h).
+
 ## Limitation (config.example.php)
 ```php
 'tours.position' => 10,

@@ -77,7 +77,7 @@ return [
     'rate_limit' => [
         'auth' => ['login' => 100],
         'places' => ['list' => 100, 'save' => 100, 'archive' => 100],
-        'tourtypes' => ['list' => 100, 'save' => 100, 'delete' => 100],
+        'tourtypes' => ['list' => 100, 'stats' => 100, 'save' => 100, 'delete' => 100],
         'planning' => ['week' => 100, 'assign' => 100, 'unassign' => 100, 'copy_previous_week' => 100],
         'tours' => ['today' => 100, 'sync' => 100],
         'history' => ['list' => 100],
@@ -192,7 +192,7 @@ $insertAff->execute([$AFF_PAST, $ENT_A, $hier, $T1, $KARIM_A, '05:00:00']);
 // Affectation de la semaine précédente : servira à la copie de semaine (C3_A).
 // Cible = aujourd'hui + 2 jours (jamais passée, quel que soit le jour du test) :
 // la source vaut cible - 7 jours, donc dans la semaine précédente.
-$cibleCopie = date('Y-m-d', strtotime($today) + 2 * 86400);
+$cibleCopie = min(date('Y-m-d', strtotime($today) + 2 * 86400), date('Y-m-d', strtotime($lundi) + 6 * 86400));
 $insertAff->execute([$AFF_SRC, $ENT_A, date('Y-m-d', strtotime($cibleCopie) - 7 * 86400), $T1, $C3_A, '06:00:00']);
 // Copie vers une journée passée : jamais recopiée (lecture seule du passé).
 // Testable seulement si la semaine cible contient un jour passé (aujourd'hui
@@ -315,6 +315,7 @@ $matrice = [
     'places.save' => ['admin', 'dispatcher'],
     'places.archive' => ['admin', 'dispatcher'],
     'tourtypes.list' => ['admin', 'dispatcher'],
+    'tourtypes.stats' => ['admin', 'dispatcher'],
     'tourtypes.save' => ['admin', 'dispatcher'],
     'tourtypes.delete' => ['admin', 'dispatcher'],
     'planning.week' => ['admin', 'dispatcher'],
@@ -344,6 +345,7 @@ $payloads = [
     'places.save' => static fn (): array => ['place' => ['nom' => 'Perm Nouveau', 'lat' => 45.75, 'lng' => 4.85]],
     'places.archive' => static fn (): array => ['id' => $L1],
     'tourtypes.list' => static fn (): array => [],
+    'tourtypes.stats' => static fn (): array => [],
     'tourtypes.save' => static fn (): array => ['tourtype' => ['nom' => 'Perm Type', 'places' => []]],
     'planning.week' => static fn (): array => ['date' => $today],
     'planning.assign' => static fn (): array => ['date' => date('Y-m-d', strtotime($today) + 2 * 86400), 'tourtype_id' => $T2, 'chauffeur_id' => $KARIM2_A, 'depart_prevu' => '05:30'],
@@ -612,6 +614,18 @@ $check('tours.position : pas encore démarrée → 409 TOUR_NOT_STARTED', $r['st
 $r = $post('tours.position', ['tourId' => $TOUR_A, 'lat' => 45.7, 'lng' => 4.8], $karim);
 $check('tours.position : tournée terminée → 409 TOUR_FINISHED', $r['status'] === 409
     && ($r['body']['error']['code'] ?? '') === 'TOUR_FINISHED', 'HTTP ' . $r['status']);
+
+// tourtypes.stats : historique sur T1 (4 h 46 = 17160 s), calcul sur T2, isolation entreprise B.
+$r = $post('tourtypes.stats', [], $admin);
+$statsList = $r['body']['data']['stats'] ?? [];
+$statsById = [];
+foreach ($statsList as $row) {
+    $statsById[(string) ($row['id'] ?? '')] = $row;
+}
+$check('tourtypes.stats : admin → 200 et isolation entreprise B', $r['status'] === 200 && isset($statsById[$T1], $statsById[$T2]) && !isset($statsById[$TB]));
+$check('tourtypes.stats : T1 source historique (17160 s)', ($statsById[$T1]['source'] ?? '') === 'historique' && (int) ($statsById[$T1]['duree_estimee_s'] ?? 0) === 17160, json_encode($statsById[$T1] ?? []));
+$check('tourtypes.stats : T2 source calcul (> 0 s)', ($statsById[$T2]['source'] ?? '') === 'calcul' && (int) ($statsById[$T2]['duree_estimee_s'] ?? 0) > 0, json_encode($statsById[$T2] ?? []));
+$check('tourtypes.stats : chauffeur refusé → 403', $post('tourtypes.stats', [], $karim)['status'] === 403);
 
 // fin_tournee efface la dernière position (RGPD).
 $pdo->prepare('UPDATE tournees SET derniere_lat = 45.7, derniere_lng = 4.8, derniere_position_le = NOW() WHERE id = ?')

@@ -112,6 +112,12 @@ function resolveBureauTiles(dataset) {
         attribution: BUREAU_TILES_ATTRIBUTION,
       };
     }
+    if (parsed.hostname.endsWith('cartocdn.com')) {
+      return {
+        url: BUREAU_TILES_URL,
+        attribution: BUREAU_TILES_ATTRIBUTION,
+      };
+    }
   } catch {
     // Repli sur l'URL de tuiles configurée par PHP (fallback_url sans clé CARTO).
   }
@@ -133,6 +139,7 @@ export function initMap(dataset) {
     minZoom: 3,
     maxZoom: 19,
   }).setView([46.6, 2.4], 5);
+  map.attributionControl?.setPrefix(false);
 
   driverTileLayer = L.tileLayer(tilesUrl, {
     attribution,
@@ -459,7 +466,6 @@ function setMapInteractive(enabled) {
 function syncTileLayer(modeBureau) {
   if (!map || !driverTileLayer || !bureauTileLayer) return;
   const target = modeBureau ? 'bureau' : 'driver';
-  if (currentTileMode === target) return;
   if (target === 'bureau') {
     if (map.hasLayer(driverTileLayer)) map.removeLayer(driverTileLayer);
     if (!map.hasLayer(bureauTileLayer)) bureauTileLayer.addTo(map);

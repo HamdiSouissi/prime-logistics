@@ -11,7 +11,7 @@ import { createTour, startTour } from '../public/assets/js/live-tour.js';
 import { toTourModel } from '../public/assets/js/tour-model.js';
 
 const APP = process.env.PRIME_APP_URL || 'http://127.0.0.1:8000/';
-const OUT = join(process.cwd(), 'docs', 'preuves', 'v1.1.2');
+const OUT = join(process.cwd(), 'tests', 'output', 'v1.1.2');
 const UNAVAILABLE = 'Position indisponible · Activez la localisation pour Safari dans Réglages';
 mkdirSync(OUT, { recursive: true });
 

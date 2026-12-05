@@ -19,6 +19,7 @@ use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
 use PrimeLogistics\Services\SyncService;
+use PrimeLogistics\Services\TourTypeStatsService;
 
 /**
  * V1.2 M3 — API métier : lieux, tournées types, planning, tournées,
@@ -441,6 +442,12 @@ $router->register('tourtypes.list', static function (Request $request) use ($ses
         ];
     }
     Response::success(['tourtypes' => $list]);
+});
+
+$router->register('tourtypes.stats', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $service = new TourTypeStatsService($pdoDeSession($session));
+    Response::success(['stats' => $service->calculer((string) $session['entreprise_id'])]);
 });
 
 $router->register('tourtypes.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic, $contactDe): void {

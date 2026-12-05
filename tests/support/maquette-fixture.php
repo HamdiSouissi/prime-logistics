@@ -119,12 +119,17 @@ return [
     'map' => [
         'tiles_url' => 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png',
         'attribution' => '© OpenStreetMap © CARTO',
-        'api_key' => '',
+        'api_key' => 'test-maquette',
         'fallback_url' => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     ],
     'traffic' => ['provider' => 'none', 'tomtom_key' => '', 'monthly_quota' => 18000],
     'ai' => ['enabled' => false],
-    'rate_limit' => ['auth.login' => 100],
+    'rate_limit' => [
+        'auth' => ['login' => 100, 'me' => 200],
+        'tourtypes' => ['list' => 200, 'stats' => 200],
+        'users' => ['list' => 200],
+        'planning' => ['week' => 200],
+    ],
     'db' => [
         'host' => %s,
         'port' => %d,

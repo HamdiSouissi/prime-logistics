@@ -94,8 +94,13 @@ foreach (['Tournée 1' => 12, 'Tournée 2' => 10, 'Tournée 3' => 11, 'Tournée 
     $types[$nom] = $id;
 }
 
-// Planning de la semaine en cours (lundi → samedi) : un conflit le jour même (Karim sur T1 et T3), T5 sans chauffeur.
-$lundi = new DateTimeImmutable('monday this week');
+// Planning de la semaine en cours (lundi → samedi) : un conflit garanti sur le jour de référence, T5 sans chauffeur.
+$aujourdhui = new DateTimeImmutable('today');
+$dow = (int) $aujourdhui->format('N'); // 1=Lun .. 7=Dim
+$lundi = $aujourdhui->modify('-' . ($dow - 1) . ' days');
+$jourConflit = $dow === 6 ? $lundi->modify('+5 days') : $lundi->modify('+4 days');
+$jourConflitIso = $jourConflit->format('Y-m-d');
+
 $affecter = static function (DateTimeImmutable $jour, string $type, string $chauffeur, string $depart, string $statut = 'prevue') use ($pdo, $E, $uuid, $types, $now): string {
     $id = $uuid();
     $pdo->prepare('INSERT INTO affectations (id,entreprise_id,date,tournee_type_id,chauffeur_id,depart_prevu,statut,cree_le,mis_a_jour_le) VALUES (?,?,?,?,?,?,?,?,?)')
@@ -105,16 +110,58 @@ $affecter = static function (DateTimeImmutable $jour, string $type, string $chau
 };
 for ($d = 0; $d < 6; $d++) {
     $jour = $lundi->modify("+{$d} days");
+    $jourIso = $jour->format('Y-m-d');
+    $estConflit = $jourIso === $jourConflitIso;
     $affecter($jour, 'Tournée 2', $sofiane, '05:00:00');
-    if ($d % 2 === 0) {
+    if ($d % 2 === 0 || $estConflit) {
         $affecter($jour, 'Tournée 1', $karim, '05:00:00');
     }
-    if ($d < 5) {
+    if ($d < 5 || $estConflit) {
         $affecter($jour, 'Tournée 4', $yanis, '05:30:00');
     }
+    if ($estConflit) {
+        $affecter($jour, 'Tournée 3', $karim, '06:00:00'); // conflit : Karim a déjà la Tournée 1 ce jour-là
+    }
 }
-$aujourdhui = new DateTimeImmutable('today');
-$affecter($aujourdhui, 'Tournée 3', $karim, '06:00:00'); // conflit : Karim a déjà la Tournée 1 si c'est un jour pair
+
+// Historique des 3 semaines précédentes (jours habituels + chauffeurs habituels pour tourtypes.stats).
+for ($w = 1; $w <= 3; $w++) {
+    $lundiPasse = $lundi->modify('-' . ($w * 7) . ' days');
+    for ($d = 0; $d < 6; $d++) {
+        $jour = $lundiPasse->modify("+{$d} days");
+        $affecter($jour, 'Tournée 2', $sofiane, '05:00:00', 'terminee');
+        if ($d % 2 === 0) {
+            $affecter($jour, 'Tournée 1', $karim, '05:00:00', 'terminee');
+            $affecter($jour, 'Tournée 5', $mehdi, '05:00:00', 'terminee');
+        }
+        if ($d === 1 || $d === 3) {
+            $affecter($jour, 'Tournée 3', $karim, '06:00:00', 'terminee');
+        }
+        if ($d < 5) {
+            $affecter($jour, 'Tournée 4', $yanis, '05:30:00', 'terminee');
+        }
+    }
+}
+
+// Tournées réelles terminées passées (estimation de durée par historique dans tourtypes.stats).
+$tourneeTerminee = static function (string $type, string $chauffeur, DateTimeImmutable $jour, int $dureeS) use ($pdo, $E, $uuid, $types, $now): void {
+    $depart = $jour->setTime(5, 0, 0);
+    $fin = $depart->modify("+{$dureeS} seconds");
+    $pdo->prepare('INSERT INTO tournees (id,entreprise_id,chauffeur_id,tournee_type_id,tournee_type_nom,date,depart_prevu,depart_reel,fin_reelle,retour_depot,duree_prevue_s,conduite_s,sur_place_s,cree_le,mis_a_jour_le)
+        VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)')
+        ->execute([
+            $uuid(), $E, $chauffeur, $types[$type], $type, $jour->format('Y-m-d'),
+            '05:00:00', $depart->format('Y-m-d H:i:s'), $fin->format('Y-m-d H:i:s'),
+            $dureeS, (int) round($dureeS * 0.4), (int) round($dureeS * 0.6), $now, $now,
+        ]);
+};
+foreach ([1, 2] as $semaine) {
+    $baseJour = $lundi->modify('-' . ($semaine * 7) . ' days');
+    $tourneeTerminee('Tournée 1', $karim, $baseJour, 20400); // 5 h 40
+    $tourneeTerminee('Tournée 2', $sofiane, $baseJour->modify('+1 day'), 17700); // 4 h 55
+    $tourneeTerminee('Tournée 4', $yanis, $baseJour->modify('+2 days'), 13800); // 3 h 50
+    $tourneeTerminee('Tournée 5', $mehdi, $baseJour->modify('+4 days'), 15000); // 4 h 10
+}
 
 // Tournées du jour pour « En direct » : T1 en retard (Karim), T2 à l'heure avec 1 échec (Sofiane), T5 en pause (Mehdi).
 $tournee = static function (string $type, string $chauffeur, int $departIlYaMin, int $faits, int $echecs, int $retardMin, ?int $pauseDepuisMin) use ($pdo, $E, $uuid, $types, $lieux, $now): void {

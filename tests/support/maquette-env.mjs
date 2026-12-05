@@ -261,12 +261,28 @@ export async function navigateToScreen(page, screenKey) {
   await page.waitForLoadState('networkidle', { timeout: 2500 }).catch(() => {});
   await page.waitForTimeout(450);
 
+  if (screenKey === 'planning' || screenKey === 'affecter') {
+    const jourConflit = page.locator('[data-ecran="planning"] .day[data-conflit="1"]').first();
+    if ((await jourConflit.count()) > 0) {
+      const courant = await jourConflit.getAttribute('aria-current');
+      if (courant !== 'date') {
+        await jourConflit.click();
+        await page.waitForTimeout(250);
+      }
+    }
+  }
+
   if (screenKey === 'affecter') {
-    const affecterBtn = page.locator(
-      '#planning-screen button:has-text("Affecter"), #planning-screen a:has-text("Affecter"), [data-ecran="planning"] button:has-text("Affecter"), [data-ecran="planning"] a:has-text("Affecter"), #planning-screen .planning-row, [data-ecran="planning"] .row',
-    ).first();
+    const affecterBtn = page.locator('[data-ecran="planning"] .planning-row--empty button.pill.pk, [data-ecran="planning"] button:has-text("Affecter")').first();
     if ((await affecterBtn.count()) > 0) {
       await affecterBtn.click();
+      await page.locator('[data-ecran="affecter"] [role="radiogroup"]').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+    } else {
+      const fallbackRow = page.locator('[data-ecran="planning"] .row').first();
+      if ((await fallbackRow.count()) > 0) {
+        await fallbackRow.click();
+        await page.locator('[data-ecran="affecter"] [role="radiogroup"]').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+      }
     }
   } else if (screenKey === 'suividetail') {
     const carte = page.locator(
