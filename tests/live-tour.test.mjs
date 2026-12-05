@@ -190,7 +190,9 @@ test('pauseTour fige le motif et passe en paused ; un motif inconnu devient « A
   const base = buildStartedTour();
   const paused = pauseTour(base, 'Essence', { now: Date.parse('2026-11-28T08:10:00.000Z') });
   assert.equal(paused.status, 'paused');
-  assert.deepEqual(paused.pauses.current, { reason: 'Essence', startedAt: '2026-11-28T08:10:00.000Z' });
+  assert.deepEqual(paused.pauses.current, { id: null, reason: 'Essence', startedAt: '2026-11-28T08:10:00.000Z' });
+  const withId = pauseTour(base, 'Déjeuner', { now: Date.parse('2026-11-28T08:10:00.000Z'), pauseId: 'p-1' });
+  assert.equal(withId.pauses.current.id, 'p-1');
   const safe = pauseTour(base, 'sieste', { now: Date.parse('2026-11-28T08:10:00.000Z') });
   assert.equal(safe.pauses.current.reason, 'Autre');
   // Idempotent : une tournée planifiée ou déjà en pause n'est pas modifiée.

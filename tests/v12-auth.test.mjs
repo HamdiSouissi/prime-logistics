@@ -90,6 +90,33 @@ function installAuthRoutes(page) {
     status: 200, contentType: 'application/json',
     body: JSON.stringify(OK({ today: new Date().toISOString().slice(0, 10), tours: [] })),
   }));
+  page.route(/action=planning\.week/, (route) => {
+    const jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'].map((label, i) => ({
+      date: `2026-11-${30 + i > 30 ? `0${i}` : 30}`.replace(/^2026-11-0/, '2026-12-0'),
+      label,
+      affectations: [],
+    }));
+    route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify(OK({ lundi: '2026-11-30', days: jours })),
+    });
+  });
+  page.route(/action=tourtypes\.list/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify(OK({ tourtypes: [] })),
+  }));
+  page.route(/action=tourtypes\.stats/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify(OK({ stats: [] })),
+  }));
+  page.route(/action=users\.list/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify(OK({ users: [] })),
+  }));
+  page.route(/action=settings\.company\.save/, (route) => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify(OK({ saved: true })),
+  }));
   page.route(/action=(search_addresses|resolve_address|reverse_geocode)/, async (route) => {
     const body = route.request().postDataJSON() ?? {};
     const query = String(body.query ?? '');
@@ -174,29 +201,27 @@ async function main() {
     responses.me = () => unauthorized();
     responses.login = loginLent(CHAUFFEUR);
     await boot(page, '#login-screen:not([hidden])');
-    check('connexion : titre « Connexion »', (await page.locator('#login-screen .auth-title').textContent()) === 'Connexion');
-    check('connexion : sous-titre exact', (await page.locator('#login-screen .auth-subtitle').textContent()) === 'Utilisez le compte créé par votre responsable.');
-    check('connexion : logo présent (180 px)', await page.locator('#login-screen .auth-logo').isVisible()
-      && (await page.locator('#login-screen .auth-logo').getAttribute('width')) === '180');
-    check('connexion : bouton désactivé champs vides', await page.locator('#login-screen .auth-submit').isDisabled());
-    check('connexion : note oublié exacte', (await page.locator('#login-screen .auth-note').textContent()) === 'Mot de passe oublié ? Demandez à votre responsable.');
-    check('connexion : pied de page exact', (await page.locator('#login-screen .auth-footer').textContent()) === 'Développé par Prime Vision Solutions · 2026');
+    check('connexion : titre « Prime Logistics »', (await page.locator('#login-screen .login-title').textContent()) === 'Prime Logistics');
+    check('connexion : sous-titre exact', (await page.locator('#login-screen .login-sub').textContent()) === 'Connectez-vous à votre espace');
+    check('connexion : icône présente', await page.locator('#login-screen .login-icon').isVisible()
+      && (await page.locator('#login-screen .login-icon').getAttribute('aria-label')) === 'Icône Prime Logistics');
+    check('connexion : lien mot de passe oublié exact', (await page.locator('#login-screen .login-forgot-link').textContent()) === 'Mot de passe oublié ?');
+    check('connexion : carte rôles présente', await page.locator('#login-screen .login-roles').isVisible()
+      && (await page.locator('#login-screen .login-roles').textContent()).includes('Un seul compte, trois rôles'));
+    check('connexion : pied de page exact', (await page.locator('#login-screen .login-credit').textContent()) === 'Développé par Prime Vision Solutions · 2026');
     check('connexion : pas de bandeau avant envoi', !(await page.locator('#login-screen .auth-alert').isVisible()));
 
-    await remplir(page, '#login-email', 'chauffeur@prime.test');
-    check('connexion : bouton encore désactivé (mot de passe vide)', await page.locator('#login-screen .auth-submit').isDisabled());
-
-    // Lien « Afficher » / « Masquer ».
-    await remplir(page, '#login-password', 'Temp1234!');
-    const toggle = page.locator('#login-screen .auth-field__toggle').first();
-    await tap(page, toggle, 'connexion : lien Afficher');
-    check('connexion : champ mot de passe affiché', (await page.locator('#login-password').getAttribute('type')) === 'text');
-    check('connexion : libellé « Masquer »', (await toggle.textContent()) === 'Masquer');
-    await tap(page, toggle, 'connexion : lien Masquer');
-    check('connexion : champ mot de passe masqué', (await page.locator('#login-password').getAttribute('type')) === 'password');
-    check('connexion : libellé « Afficher »', (await toggle.textContent()) === 'Afficher');
-
     const bouton = page.locator('#login-screen .auth-submit');
+    await tap(page, bouton, 'connexion : envoi champs vides');
+    check('connexion : bandeau requis champs vides',
+      (await page.locator('#login-screen .auth-alert').textContent()).includes('Renseignez votre e-mail et votre mot de passe.'));
+
+    await remplir(page, '#login-email', 'chauffeur@prime.test');
+    await tap(page, bouton, 'connexion : envoi mot de passe vide');
+    check('connexion : bandeau requis mot de passe vide',
+      (await page.locator('#login-screen .auth-alert').textContent()).includes('Renseignez votre e-mail et votre mot de passe.'));
+
+    await remplir(page, '#login-password', 'Temp1234!');
     check('connexion : bouton activé champs remplis', !(await bouton.isDisabled()));
     await tap(page, bouton, 'connexion : Se connecter');
     check('connexion : libellé « Connexion… » pendant l’envoi', (await bouton.textContent()) === 'Connexion…' && (await bouton.isDisabled()));
@@ -295,12 +320,15 @@ async function main() {
   await runScenario('expiration-401', { width: 390, height: 844 }, async (page, { responses }) => {
     responses.me = loginOK(DISPATCHER_EXPIRATION);
     responses.login = loginOK(DISPATCHER_EXPIRATION);
-    await boot(page, '#home-screen:not([hidden])');
+    await boot(page, '#planning-screen:not([hidden])');
 
-    // Dépôt via Réglages (même parcours que v11-journey).
-    await tap(page, page.locator('button[aria-label="Réglages"]').first(), 'expiration : ouvrir Réglages');
+    // Dépôt via Réglages du Dock bureau.
+    const dockReglages = page.locator('#lg-dock button[aria-label="Réglages"]');
+    await dockReglages.scrollIntoViewIfNeeded();
+    await tap(page, dockReglages, 'expiration : ouvrir Réglages');
     await page.waitForSelector('#settings-screen:not([hidden])');
-    await tap(page, page.locator('#settings-screen button', { hasText: 'Régler le dépôt' }).first(), 'expiration : Régler le dépôt');
+    await tap(page, page.locator('#settings-screen button', { hasText: 'Dépôt' }).first(), 'expiration : Dépôt');
+    await tap(page, page.locator('button', { hasText: 'Modifier l’adresse du dépôt' }).first(), 'expiration : Modifier l’adresse du dépôt');
     await page.waitForSelector('#add-screen:not([hidden]) #address-input', { timeout: 15000 });
     await remplir(page, '#address-input', 'Depot Lyon');
     await page.waitForFunction(() => document.querySelectorAll('#address-suggestions li').length > 0, null, { timeout: 15000 });
@@ -308,8 +336,6 @@ async function main() {
     await page.waitForTimeout(500);
     await tap(page, page.locator('#add-screen .add-confirm'), 'expiration : Utiliser comme dépôt');
     await page.waitForSelector('#settings-screen:not([hidden])', { timeout: 15000 });
-    await tap(page, page.locator('#settings-screen button[aria-label="Fermer les réglages"]').first(), 'expiration : fermer Réglages');
-    await page.waitForSelector('#home-screen:not([hidden])');
 
     // Un arrêt réellement saisi via l'écran Ajout.
     await page.evaluate(() => import('/assets/js/state.js').then(({ setState }) => setState({ screen: 'add', addMode: 'addresses', addTab: 'single' })));
@@ -354,7 +380,7 @@ async function main() {
       const loader = document.querySelector('#app-loader');
       return !loader || loader.hidden || loader.classList.contains('is-exiting');
     }, null, { timeout: 45000 });
-    await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
+    await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 15000 });
     const apresReload = await page.evaluate(async () => (await import('/assets/js/state.js')).getState().stops.length);
     check('expiration : arrêt persisté après rechargement', apresReload === arretsInitial, String(apresReload));
   });

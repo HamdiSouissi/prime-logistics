@@ -329,13 +329,22 @@ async function capture(page, path) {
   await page.screenshot({ path });
 }
 
-/** Se connecte depuis l'écran Connexion (login moqué) et attend l'accueil. */
-async function connexion(page, email, password) {
+/** Se connecte depuis l'écran Connexion (login moqué) et attend l'écran cible. */
+async function connexion(page, email, password, expectedSelector = '#home-screen:not([hidden])') {
   await remplir(page, '#login-email', email);
   await remplir(page, '#login-password', password);
   await tap(page, page.locator('#login-screen .auth-submit'), 'Se connecter');
-  await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
+  await page.waitForSelector(expectedSelector, { timeout: 15000 });
   await page.waitForTimeout(600); // tours.today + rendu des cartes
+}
+
+/** Ouvre « Ma tournée » (#home-screen) depuis le Dock du bureau Liquid Glass. */
+async function allerSurMaTournee(page) {
+  const dockMaTournee = page.locator('#lg-dock button[aria-label="Ma tournée"]');
+  await dockMaTournee.scrollIntoViewIfNeeded();
+  await tap(page, dockMaTournee, 'Dock : Ma tournée');
+  await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
+  await page.waitForTimeout(400);
 }
 
 async function runScenario(wk, name, viewport, options, fn) {
@@ -385,7 +394,7 @@ async function partieMoquee(wk) {
     check('accueil chauffeur : pas de « Gérer › »', (await page.locator('#home-screen', { hasText: 'Gérer ›' }).count()) === 0);
     check('accueil chauffeur : pas de section « Tournées types »', (await page.locator('#home-screen .pl-tt-head__manage').count()) === 0);
     check('accueil chauffeur : recherche d\'adresse toujours là', await page.locator('#home-screen .pl-search').isVisible());
-    await tap(page, page.locator('button[aria-label="Recentrer la carte"]'), 'accueil : recentrage présent');
+    await tap(page, page.locator('button[aria-label="Me localiser"]'), 'accueil : recentrage présent');
     await capture(page, join(OUT, 'accueil-chauffeur-390x844.png'));
   });
 
@@ -509,8 +518,15 @@ async function partieMoquee(wk) {
       await page.waitForTimeout(700);
       check(`sans affectation ${w} : échec avec cache du jour → cache conservé`, (await page.locator('#home-screen .day-empty').textContent()) === "Aucune tournée prévue aujourd'hui.");
       check(`sans affectation ${w} : échec avec cache du jour → pas de ligne « indisponibles »`, (await page.locator('#home-screen .day-unavailable').count()) === 0);
-      // Cas 2 : échec SANS aucune réponse du jour (cache purgé) → ligne grise + Réessayer.
-      await page.evaluate(() => import('/assets/js/affectations.js').then((mod) => mod.purgerCachePourTest()));
+      // Cas 2 : échec SANS aucune réponse du jour (cache mémoire + IndexedDB purgés) → ligne grise + Réessayer.
+      await page.evaluate(async () => {
+        const [{ purgerCachePourTest }, { viderCache }] = await Promise.all([
+          import('/assets/js/affectations.js'),
+          import('/assets/js/sync-queue.js'),
+        ]);
+        purgerCachePourTest();
+        await viderCache();
+      });
       await page.route(/action=tours\.today/, (route) => route.abort('failed'), { times: 1 });
       await page.evaluate(() => import('/assets/js/affectations.js').then(({ chargerToursAujourdhui }) => chargerToursAujourdhui(true)));
       await page.waitForSelector('#home-screen .day-unavailable', { timeout: 10000 });
@@ -566,7 +582,8 @@ async function partieMoquee(wk) {
     tours: () => OK({ today: todayIso(), tours: [affectations()[0]] }),
   }, async (page) => {
     await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
-    await connexion(page, 'admin@prime.test', 'MotDePasseAdmin1');
+    await connexion(page, 'admin@prime.test', 'MotDePasseAdmin1', '#planning-screen:not([hidden])');
+    await allerSurMaTournee(page);
     // Correctif A2 : ni dépôt d'entreprise ni dépôt téléphone → ligne affichée.
     check('sans dépôt encadrement : ligne « Régler le dépôt » affichée', (await page.locator('#home-screen .pl-group--depot').count()) === 1);
     await tap(page, page.locator('#home-screen .day-card__pill', { hasText: 'Préparer' }).first(), 'sans dépôt encadrement : Préparer');
@@ -585,7 +602,9 @@ async function partieMoquee(wk) {
     tours: () => OK({ today: todayIso(), tours: [affectations()[0]] }),
   }, async (page) => {
     await boot(page, 'http://127.0.0.1:8011/', '#login-screen:not([hidden])');
-    await connexion(page, 'admin@prime.test', 'MotDePasseAdmin1');
+    await connexion(page, 'admin@prime.test', 'MotDePasseAdmin1', '#planning-screen:not([hidden])');
+    check('encadrement : arrivée bureau (#planning-screen + Dock)', await page.locator('#lg-dock').isVisible());
+    await allerSurMaTournee(page);
     const day = page.locator('#home-screen .day-section');
     const tt = page.locator('#home-screen .pl-tt-head__legend').first();
     check('encadrement : section « AUJOURD\'HUI » présente', (await day.count()) === 1);
@@ -601,15 +620,13 @@ async function partieMoquee(wk) {
     // Historique passe à l'horloge : son icône n'est plus le calendrier (réservé au Planning).
     check('encadrement : Historique à l\'horloge', !(await page.locator('button[aria-label="Historique des tournées"] svg').first().innerHTML()).includes('M3.5 10h17')
       && (await page.locator('button[aria-label="Planning de la semaine"] svg').first().innerHTML()).includes('M3.5 10h17'));
-    check('encadrement : bouton Réglages', (await page.locator('button[aria-label="Réglages"]').count()) === 1);
+    check('encadrement : bouton Réglages', (await page.locator('.glass-bar button[aria-label="Réglages"]').count()) === 1);
     check('encadrement : bouton Partager', (await page.locator('button[aria-label="Partager l\'application"]').count()) === 1);
     // M4c : le bouton Planning ouvre l'écran Planning (suite dédiée v12-planning).
     await tap(page, page.locator('button[aria-label="Planning de la semaine"]'), 'Planning (M4c)');
     await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 10000 });
     check("encadrement : Planning ouvre l'écran Planning", true);
-    await page.locator('#planning-screen .planning-back').tap();
-    await page.waitForSelector('#home-screen:not([hidden])', { timeout: 10000 });
-    await page.waitForTimeout(400);
+    await allerSurMaTournee(page);
     await capture(page, join(OUT, 'accueil-encadrement-390x844.png'));
   });
 }
@@ -769,8 +786,10 @@ async function partieReelle(wk) {
       await remplir(page, '#login-email', infos.admin.email);
       await remplir(page, '#login-password', infos.admin.password);
       await tap(page, page.locator('#login-screen .auth-submit'), 'Se connecter (réel admin)');
-      await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
-      await page.waitForTimeout(600);
+      await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 15000 });
+      check('réel admin : arrivée bureau (#planning-screen + Dock)', await page.locator('#lg-dock').isVisible());
+      await allerSurMaTournee(page);
+      await page.waitForTimeout(200);
       check('réel admin : barre à 4 boutons', (await page.locator('.glass-bar__button').count()) === 4);
       check('réel admin : pas de section « AUJOURD\'HUI » (aucune affectation)', (await page.locator('#home-screen .day-section').count()) === 0);
       // Correctif A3 : un compte connecté voit les tournées types de
