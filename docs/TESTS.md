@@ -1,12 +1,21 @@
-# Tests — Prime Logistics (état après V1.2 M4e, 03/12/2026)
+# Tests — Prime Logistics (état après V1.3 Design Lot G, 05/12/2026)
 
 ## Comment lancer
 
-- Serveur de test : `PRIME_LOGISTICS_CONFIG=tests/support/config-sans-db.php php -S 127.0.0.1:8011 -t public` (Laragon ; document root `public/` ; config sans base → mode V1.1 ou écrans M4 moqués).
+- Serveur de test : `$env:PRIME_LOGISTICS_CONFIG = (Resolve-Path 'tests/support/config-sans-db.php').Path; php -S 127.0.0.1:8011 -t public` (PowerShell/Laragon ; `PRIME_LOGISTICS_CONFIG` doit être un chemin absolu avec `php -S -t public` ; config sans base → mode V1.1 ou écrans M4 moqués).
 - Suites Node (Playwright WebKit, tactile) : `PRIME_APP_URL=http://127.0.0.1:8011/ node tests/<suite>.test.mjs`.
 - Suites PHP : `php tests/<Suite>Test.php` (style PHPUnit maison du dépôt).
 - Scénario réel avec base : `php tests/support/home-fixture.php setup` (comptes `admin@test.fr` / `karim@test.fr`, dépôt Gerland, base dédiée) puis relancer la suite ; nettoyer avec `cleanup`.
 - Purge : `php scripts/purge.php` (CLI uniquement ; `--name=` pour une autre base, `--mois=` pour la limite).
+
+## Suites V1.3 (refonte design et suivi en direct)
+
+| Suite / Outil | Commande | Résultat |
+|---|---|---|
+| `tests/capture-maquette.mjs` | `node tests/capture-maquette.mjs [--webkit] [--desktop] [ecran…]` | Captures `docs/captures/refonte/` (390×844 WebKit/Chromium, `compare-*.png`, 1440×900 desktop) sur base dédiée `prime_logistics_maquette` |
+| `tests/v13-maquette.test.mjs` | `node tests/v13-maquette.test.mjs [--webkit] [ecran…]` | Chromium : 11/11 écrans, 0 écart · WebKit : 11/11 écrans, 0 écart |
+| `tests/v13-animations.test.mjs` | `node tests/v13-animations.test.mjs` | OK (B1→B10 : WAAPI, Génie/Échelle, survol Dock, reduced-motion, états finaux identiques) |
+| `tests/V13ServeurTest.php` | `php tests/V13ServeurTest.php` | 39 assertions, 0 échec (migration 003, `tours.position`, `live.today`, `users.*` téléphone) |
 
 ## Suites V1.2 M4 (nouvelles)
 

@@ -137,6 +137,38 @@ function lignesChargement(nb) {
   return wrap;
 }
 
+function ajusterHauteurListe(liste, maxLignes) {
+  if (!liste) return true;
+  const lignes = liste.querySelectorAll('.opt');
+  const nb = Math.min(maxLignes, lignes.length);
+  if (nb === 0) return true;
+  let somme = 0;
+  for (let i = 0; i < nb; i += 1) {
+    const h = lignes[i].getBoundingClientRect().height;
+    if (i === nb - 1 && nb < lignes.length) {
+      const bord = parseFloat(getComputedStyle(lignes[i]).borderBottomWidth) || 0;
+      const minH = parseFloat(getComputedStyle(lignes[i]).minHeight) || 0;
+      somme += Math.max(minH, h - bord);
+    } else {
+      somme += h;
+    }
+  }
+  if (somme <= 0) return false;
+  liste.style.maxHeight = `${Math.round(somme)}px`;
+  return true;
+}
+
+function ajusterHauteurListes(root) {
+  const okTypes = ajusterHauteurListe(root.querySelector('.affecter-types'), 3);
+  const okDrivers = ajusterHauteurListe(root.querySelector('.affecter-drivers'), 4);
+  if (!okTypes || !okDrivers) {
+    requestAnimationFrame(() => {
+      ajusterHauteurListe(root.querySelector('.affecter-types'), 3);
+      ajusterHauteurListe(root.querySelector('.affecter-drivers'), 4);
+    });
+  }
+}
+
 export function renderAffectation(root, state) {
   clear(root);
   const sheet = state.affectationSheet;
@@ -316,4 +348,5 @@ export function renderAffectation(root, state) {
   }, enfants.filter(Boolean));
 
   root.append(voile, dialog);
+  ajusterHauteurListes(root);
 }

@@ -86,7 +86,7 @@ body.lg-auth .leaflet-container img.leaflet-tile {
 
 /* Fenêtre bureau exacte (Planning.html l.16 + Lot A2). */
 body.role-bureau .win:not([hidden]) {
-  animation: none;
+  animation: none !important;
   transition: none;
   opacity: 1;
   position: absolute;
@@ -885,7 +885,7 @@ body.role-bureau[data-screen="affectation"] #planning-screen .planning-foot {
 }
 
 body.role-bureau [data-ecran="affecter"] {
-  animation: none;
+  animation: none !important;
   opacity: 1;
   position: absolute;
   top: 0;
@@ -974,7 +974,6 @@ body.role-bureau [data-ecran="affecter"] .opt {
   border-bottom: .5px solid rgba(0, 0, 0, .1);
   background: none;
   font-family: inherit;
-  font-size: 13.3333px;
   line-height: normal;
   text-align: left;
   color: #1C1C1E;
@@ -982,6 +981,7 @@ body.role-bureau [data-ecran="affecter"] .opt {
 
 body.role-bureau [data-ecran="affecter"] button.opt {
   cursor: pointer;
+  font-size: revert;
 }
 
 body.role-bureau [data-ecran="affecter"] .opt:last-child {
@@ -1339,7 +1339,7 @@ body.lg-auth #loading-root {
 }
 
 body.lg-auth [data-ecran="connexion"] {
-  animation: none;
+  animation: none !important;
   opacity: 1;
   position: fixed;
   inset: 0;
