@@ -174,8 +174,9 @@ final class RepartitionService
         }
         $voisins = $this->calculerPlusProchesVoisins($nbPoints, $durations);
 
-        // 2-4. Essai de 12 angles de départ (tous les 30°) + recherche locale (4 s max au total).
-        $deadlineNs = hrtime(true) + (int) (self::LOCAL_SEARCH_MAX_S * 1_000_000_000);
+        // 2-4. Essai de 12 angles de départ (tous les 30°) + recherche locale (4 s max au total, budget partagé).
+        $globalDeadlineNs = hrtime(true) + (int) (self::LOCAL_SEARCH_MAX_S * 1_000_000_000);
+        $budgetParAngleNs = (int) ((self::LOCAL_SEARCH_MAX_S / (float) self::ANGLES_COUNT) * 1_000_000_000);
         $bestAffectation = null;
         $bestScore = INF;
 
@@ -196,14 +197,15 @@ final class RepartitionService
                 );
             }
 
-            if (hrtime(true) < $deadlineNs) {
+            $angleDeadlineNs = min($globalDeadlineNs, hrtime(true) + $budgetParAngleNs);
+            if (hrtime(true) < $angleDeadlineNs) {
                 $tourneesOrd = $this->ameliorationLocale(
                     $tourneesOrd,
                     $durations,
                     $serviceS,
                     $voisins,
                     $dureeMaxMin,
-                    $deadlineNs
+                    $angleDeadlineNs
                 );
             }
 

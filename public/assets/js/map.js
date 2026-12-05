@@ -15,6 +15,7 @@ let markersLayer = null;
 let routeLayer = null;
 let userLayer = null;
 let bureauLiveLayer = null;
+let repartitionLayer = null;
 let userMarker = null;
 let accuracyCircle = null;
 let lastBounds = null;
@@ -285,6 +286,7 @@ export function initMap(dataset) {
   // Couche séparée : le marqueur GPS survit aux redessins liés aux adresses.
   userLayer = L.layerGroup().addTo(map);
   bureauLiveLayer = L.layerGroup().addTo(map);
+  repartitionLayer = L.layerGroup().addTo(map);
   placesLayer = L.layerGroup().addTo(map);
   // Un tracé routier vient d'arriver : la carte se redessine (sans recadrage).
   surTracesRoutiers(() => {
@@ -645,6 +647,14 @@ export function clearBureauLiveLayer() {
   bureauLiveLayer?.clearLayers();
 }
 
+export function getRepartitionLayer() {
+  return repartitionLayer;
+}
+
+export function clearRepartitionLayer() {
+  repartitionLayer?.clearLayers();
+}
+
 export function invalidateMapSize() {
   map?.invalidateSize({ animate: false, pan: false });
 }
@@ -669,8 +679,11 @@ export function renderMap(state) {
   let addPointPoint = null;
 
   if (modeBureauCarte) {
-    if (state.screen !== 'endirect' && state.screen !== 'repartition') {
+    if (state.screen !== 'endirect') {
       clearBureauLiveLayer();
+    }
+    if (state.screen !== 'repartition') {
+      clearRepartitionLayer();
     }
     if (state.screen !== 'tourtype') {
       clearSegments();
@@ -712,6 +725,7 @@ export function renderMap(state) {
     }
   } else {
     clearBureauLiveLayer();
+    clearRepartitionLayer();
   }
 
   const historyTour = state.screen === 'history' ? state.historyDetail : null;

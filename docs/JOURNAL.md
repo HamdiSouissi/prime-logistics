@@ -1064,3 +1064,17 @@ Suivi des tournées du jour sur le téléphone de l'admin / dispatcher (design L
 - Écrans refondus selon docs/maquettes/mobile-dispatcher/*.html : Connexion, Planning, Affecter (Lot C), Tournées types, Tournée type · détail, Points, Importer (Lot D), Suivi en direct, Détail d'une tournée et cartes Leaflet CARTO Voyager (Lots E, E-bis), Équipe, Fiche utilisateur, Réglages, Statistiques (Lot F).
 - Animations façon macOS en Web Animations API dans public/assets/js/lg-animations.js (Lot B : Échelle, Génie, feuilles, glissements, grossissement Dock, prefers-reduced-motion).
 - Contrôle final Lot G (51) : 11/11 écrans à 0 écart sur 13-maquette.test.mjs en Chromium et WebKit, compare-*.png (WebKit 390×844) et *-desktop.png (1440×900) conformes, 13-animations OK, 18 suites PHP vertes.
+
+## V1.3.1 — Répartition automatique
+
+Planificateur automatique multi-chauffeurs pour l'admin et le dispatcher (sur la branche 1.3.1, 4 lots). docs/SPEC-V1.3.md décrit les 4 actions API.
+
+- **Lot 1 — moteur & API** ( 634c09) : RepartitionService (matrice OSRM unique, 1–99 points, 1–10 chauffeurs, durée max 120–720 min, 12 secteurs angulaires de charge équilibrée, recherche locale sur 8 plus proches voisins + 2-opt, ordonnancement final TimeWindowPlanner / TspSolver, fin prévue via TomTomClient ou coefficients horaires OSRM), actions epartition.disponibles, epartition.calculer, epartition.evaluer (admin/dispatcher, CSRF, 10/min), limites dans config/config.example.php.
+- **Lot 2 — fenêtre « Répartition automatique »** (d6c01c) : écran screens/repartition.js en 4 étapes (Points + lasso ray-casting + pastilles tournées types + recherche sans accents, Chauffeurs disponibles + estimation locale, Date/charge, Résultat avec tracés oute.legs, alertes, jauge, dépliage, menu arrêt epartition.evaluer, échange/ajout de chauffeur, recalcul et affectation), accès depuis le Planning et le Dock (« Répartir »), garde d'abandon à la fermeture.
+- **Lot 3 — affectation au planning & migration** (7da3a33) : migration  04_repartition_ponctuelle.sql (	ournees_types.ponctuelle), filtrage ponctuelle = 0 dans TourneesTypesRepository::list() et TourTypeStatsService, action epartition.affecter (5/min, transaction PDO unique, revérification disponibilité -> 409), version appli 1.3.1.
+- **Lot 4 — correctifs et finitions** : import surTracesRoutiers corrigé dans epartition.js, calque carte dédié getRepartitionLayer / clearRepartitionLayer dans map.js, blocage hors ligne (« La répartition nécessite une connexion »), budget temps équitable par angle (4 s / 12) dans RepartitionService::calculer, suppression automatique des tournées ponctuelles orphelines dans planning.unassign, cache PWA prime-v75 / 75.
+
+**Choix faits seul** : utilisation d'une colonne 	ournees_types.ponctuelle plutôt que de rendre ffectations.tournee_type_id nullable (compatibilité immédiate avec Planning, Suivi en direct et tournée chauffeur sans modification des jointures existantes) ; échange de chauffeur à l'étape 4 parmi les chauffeurs libres de la date en affichage seul ; pas de bouton ni d'écran modifié côté chauffeur.
+
+**Limites** : aucune suite de tests exécutée ou ajoutée dans cette mission (contrôle limité à php -l, 
+ode --check et vérification des imports ES) ; la migration database/migrations/004_repartition_ponctuelle.sql doit être appliquée avant la recette.

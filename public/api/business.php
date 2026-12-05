@@ -627,13 +627,39 @@ $router->register('planning.unassign', static function (Request $request) use ($
     // M4c : le passé est en lecture seule — une affectation passée ne peut pas
     // être retirée (son statut raconte ce qui s'est passé ou pas).
     $pdo = $pdoDeSession($session);
-    $dateAffectation = $pdo->prepare('SELECT date FROM affectations WHERE entreprise_id = ? AND id = ?');
-    $dateAffectation->execute([(string) $session['entreprise_id'], $id]);
-    $date = $dateAffectation->fetchColumn();
-    if (is_string($date) && $date !== '' && $date < date('Y-m-d')) {
+    $entrepriseId = (string) $session['entreprise_id'];
+    $affStmt = $pdo->prepare('SELECT date, tournee_type_id FROM affectations WHERE entreprise_id = ? AND id = ?');
+    $affStmt->execute([$entrepriseId, $id]);
+    $affRow = $affStmt->fetch(\PDO::FETCH_ASSOC);
+    $date = is_array($affRow) ? (string) ($affRow['date'] ?? '') : '';
+    $tourneeTypeId = is_array($affRow) ? (string) ($affRow['tournee_type_id'] ?? '') : '';
+    if ($date !== '' && $date < date('Y-m-d')) {
         Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
     }
-    (new AffectationsRepository($pdo, (string) $session['entreprise_id']))->unassign($id);
+
+    $pdo->beginTransaction();
+    try {
+        (new AffectationsRepository($pdo, $entrepriseId))->unassign($id);
+        if ($tourneeTypeId !== '') {
+            $resteStmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM affectations WHERE entreprise_id = ? AND tournee_type_id = ?'
+            );
+            $resteStmt->execute([$entrepriseId, $tourneeTypeId]);
+            if ((int) $resteStmt->fetchColumn() === 0) {
+                $supprType = $pdo->prepare(
+                    'DELETE FROM tournees_types WHERE entreprise_id = ? AND id = ? AND ponctuelle = 1'
+                );
+                $supprType->execute([$entrepriseId, $tourneeTypeId]);
+            }
+        }
+        $pdo->commit();
+    } catch (\Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
+
     Response::success(['removed' => true]);
 });
 

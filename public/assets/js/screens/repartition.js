@@ -6,9 +6,9 @@ import { apiRequest } from '../api.js';
 import { getEntreprise } from '../auth.js';
 import { couleurTournee, initialesNom, nomCourt } from '../bureau-format.js';
 import {
-  abonnerTracesRoutiers,
   cheminRoutier,
   demanderTracesRoutiers,
+  surTracesRoutiers,
   tronconRoutier,
 } from '../road-routes.js';
 import {
@@ -17,9 +17,9 @@ import {
 } from '../liquid-glass.js';
 import { enregistrerGardeFermeture } from '../lg-windows.js';
 import {
-  clearBureauLiveLayer,
-  getBureauLiveLayer,
+  clearRepartitionLayer,
   getMapInstance,
+  getRepartitionLayer,
 } from '../map.js';
 import { cadrerFenetreBureau } from '../live-direct.js';
 import { chargerPlanning } from '../planning-actions.js';
@@ -101,10 +101,15 @@ function pointDansPolygone(lat, lng, polygone) {
   return dedans;
 }
 
+function estHorsLigne() {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 function creerEtatInitial() {
   return {
     etape: 1,
     etapeMaxAtteinte: 1,
+    horsLigne: false,
     places: [],
     tourTypes: [],
     placesChargees: false,
@@ -166,7 +171,7 @@ async function demanderAbandon() {
 
 function reinitialiser() {
   desactiverLasso();
-  clearBureauLiveLayer();
+  clearRepartitionLayer();
   rep = creerEtatInitial();
 }
 
@@ -359,7 +364,7 @@ function activerLasso() {
 
 function dessinerCarteRepartition() {
   const carte = getMapInstance();
-  const calque = getBureauLiveLayer();
+  const calque = getRepartitionLayer();
   if (!carte || !calque || !window.L) return;
 
   calque.clearLayers();
@@ -410,7 +415,7 @@ function dessinerCarteRepartition() {
   if (!rep.resultat || !Array.isArray(rep.resultat.tournees)) return;
 
   if (!desabonnerTraces) {
-    desabonnerTraces = abonnerTracesRoutiers(() => {
+    desabonnerTraces = surTracesRoutiers(() => {
       if (getState().screen === SCREENS.REPARTITION && rep.etape === 4) {
         dessinerCarteRepartition();
       }
@@ -904,6 +909,11 @@ function renduEtape3(body) {
 
 async function lancerCalcul(avecConfirmation = false) {
   if (rep.calculEnCours) return;
+  if (estHorsLigne()) {
+    rep.horsLigne = true;
+    rafraichir();
+    return;
+  }
   if (avecConfirmation && rep.deplacementsManuels) {
     const ok = await confirmDialog({
       title: 'Recalculer la répartition ?',
@@ -945,6 +955,11 @@ async function lancerCalcul(avecConfirmation = false) {
 
 async function reevaluerTournees(tourneesModifieesIndices) {
   if (!rep.resultat || rep.calculEnCours) return;
+  if (estHorsLigne()) {
+    rep.horsLigne = true;
+    rafraichir();
+    return;
+  }
   const payloadTournees = rep.resultat.tournees.map((t) => ({
     chauffeur_id: String(t.chauffeur.id),
     point_ids: (t.arrets ?? []).map((a) => String(a.point_id)),
@@ -971,6 +986,11 @@ async function reevaluerTournees(tourneesModifieesIndices) {
 
 async function affecterAuPlanning() {
   if (!rep.resultat || rep.affectationEnCours) return;
+  if (estHorsLigne()) {
+    rep.horsLigne = true;
+    rafraichir();
+    return;
+  }
   const tournees = rep.resultat.tournees ?? [];
   const rouges = tournees.filter((t) => t.niveau === 'rouge').length;
   if (rouges > 0) {
@@ -1390,6 +1410,20 @@ export function renderRepartition(root) {
   root.dataset.etape = String(rep.etape);
 
   const header = barreTitre({ titre: 'Répartition automatique' });
+
+  if (!estHorsLigne() && rep.horsLigne) {
+    rep.horsLigne = false;
+  }
+  if (estHorsLigne() || rep.horsLigne) {
+    desactiverLasso();
+    clearRepartitionLayer();
+    const bodyOffline = el('div', { className: 'win-body rep-body' }, [
+      el('div', { className: 'rep-empty', text: 'La répartition nécessite une connexion' }),
+    ]);
+    root.append(header, bodyOffline);
+    return;
+  }
+
   const stepsBar = barreEtapes();
   const body = el('div', { className: 'win-body rep-body' });
 
