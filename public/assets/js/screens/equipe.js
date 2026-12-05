@@ -7,7 +7,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
 import { chargerEquipe } from '../equipe-actions.js';
-import { sheetHeader, sectionTitle, primaryButton } from '../ui/clarte.js';
+import { sheetHeader, sectionTitle, primaryButton, secondaryButton } from '../ui/clarte.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { getUtilisateur } from '../auth.js';
 import {
@@ -208,9 +208,7 @@ function feuilleCompte(sheet) {
 
   const header = sheetHeader({
     title: creation ? 'Nouveau compte' : 'Compte',
-    onClose: () => fermerCompte(),
   });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer la feuille du compte');
 
   // Recette M4d : après la création (mot de passe affiché), le pied devient
   // « Terminé » : ferme la feuille et revient à la liste Équipe mise à jour.
@@ -225,7 +223,10 @@ function feuilleCompte(sheet) {
       bouton.disabled = !compteValide() || courant?.saving === true;
     };
   }
-  const footer = el('div', { className: 'sheet-footer pl-footer' }, [bouton]);
+  const annuler = apresCreation
+    ? null
+    : secondaryButton('Annuler', { onClick: () => fermerCompte() });
+  const footer = el('div', { className: 'sheet-footer pl-footer pl-footer--split' }, [annuler, bouton].filter(Boolean));
 
   const feuille = el('section', {
     className: 'sheet equipe-compte-sheet pl-sheet',
@@ -269,9 +270,7 @@ export function renderEquipe(root) {
   const header = sheetHeader({
     title: 'Équipe',
     subtitle: equipeUsers === null ? '' : `${equipeUsers.length} comptes`,
-    onClose: () => setState({ screen: SCREENS.SETTINGS }),
   });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer l’équipe');
 
   // « Inviter » = création de compte (mot de passe temporaire) ; admin seul.
   const footer = lectureSeule

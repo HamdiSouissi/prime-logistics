@@ -1,6 +1,7 @@
 // V1.1 — Détail d'une tournée type : glisser pour sauter/retirer, charger, renommer (maquette T2).
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
+import { estBureau } from '../liquid-glass.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { show } from '../ui/island.js';
@@ -23,7 +24,6 @@ import {
   restoreTourTypePlaceToday, skipTourTypePlaceToday, tourTypeStats, undoRemoveFromTourType,
 } from '../tourtype-actions.js';
 import { getEntreprise } from '../auth.js';
-import { estBureau } from '../liquid-glass.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 
@@ -453,7 +453,7 @@ export function renderTourTypeDetail(root, state) {
   const header = sheetHeader({
     title: tourType.name,
     subtitle,
-    onClose: () => setState({ screen: SCREENS.TOURTYPES, fitToken: state.fitToken + 1 }),
+    onClose: estBureau() ? null : () => setState({ screen: SCREENS.TOURTYPES, fitToken: state.fitToken + 1 }),
   });
   // Toucher le titre ouvre la feuille Renommer / Exporter / Supprimer.
   const title = header.querySelector('.pl-title');

@@ -100,10 +100,16 @@ function testServerStop(array $server): void
     proc_close($process);
 }
 
+/** Chemin d'une configuration de test temporaire pour `$name`. */
+function testConfigPath(string $name): string
+{
+    return sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'prime-logistics-' . $name . '-config.php';
+}
+
 /** Écrit une configuration de test dans un fichier temporaire ; renvoie son chemin. */
 function testConfigFile(string $name, string $php): string
 {
-    $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'prime-logistics-' . $name . '-config.php';
+    $path = testConfigPath($name);
     file_put_contents($path, $php);
 
     return $path;

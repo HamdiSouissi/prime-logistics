@@ -31,9 +31,9 @@ import { renderPassword } from './screens/password.js';
 import { renderPlanning } from './screens/planning.js';
 import { renderAffectation } from './screens/affectation.js';
 import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
-import { initLiquidGlass, majModeBureau } from './liquid-glass.js';
-import { openPlanning } from './planning-actions.js';
-import { applyAuthOutcome, getUtilisateur, initAuth } from './auth.js';
+import { initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau } from './liquid-glass.js';
+import { chargerPlanning, openPlanning } from './planning-actions.js';
+import { applyAuthOutcome, estModeCompte, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
@@ -76,6 +76,9 @@ const roots = {
   stats: document.getElementById('stats-screen'),
   points: document.getElementById('points-screen'),
   offline: document.getElementById('offline-banner'),
+  install: document.getElementById('install-root'),
+  island: document.getElementById('island-root'),
+  pointSheet: document.getElementById('point-sheet-root'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
 };
@@ -134,6 +137,8 @@ function cancelLongPress() {
 
 if (mapElement) {
   mapElement.addEventListener('pointerdown', (event) => {
+    const screen = getState().screen;
+    if ((estBureau() && ECRANS_BUREAU.has(screen)) || screen === SCREENS.LOGIN || screen === SCREENS.PASSWORD) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     cancelLongPress();
     longPressFired = false;
@@ -320,7 +325,7 @@ function renderHeader(state) {
   roots.header.dataset.screen = screen;
 
   if (screen === SCREENS.HOME) {
-    roots.header.append(brandPill());
+    roots.header.append(estBureau() ? boutonRetourBureau() : brandPill());
     const actions = el('div', { className: 'glass-bar', attrs: { role: 'group', 'aria-label': 'Actions de l’application' } });
     // V1.2 M4b : l'encadrement (dispatcher, administrateur) a une barre à 4 boutons :
     // Planning (M4c), Historique (horloge), Réglages, Partager. Le chauffeur garde
@@ -408,7 +413,11 @@ function renderHeader(state) {
 function renderDemoPanel(state) {
   if (!roots.demo) return;
   clear(roots.demo);
-  if (dataset.env !== 'dev') return;
+  if (dataset.env !== 'dev' || estModeCompte() || getUtilisateur() !== null) {
+    roots.demo.hidden = true;
+    return;
+  }
+  roots.demo.hidden = false;
 
   const panel = el('div', { className: 'demo-panel' });
   panel.append(el('button', {
@@ -536,6 +545,10 @@ function render() {
   // V1.2 Design LG : mode de présentation (admin, dispatcher) et Dock.
   majModeBureau(state);
 
+  if (previousScreen !== SCREENS.PLANNING && state.screen === SCREENS.PLANNING && estBureau()) {
+    void chargerPlanning(false);
+  }
+
   safeRender(() => renderMap(state));
 }
 
@@ -588,7 +601,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-function boot(stored) {
+function boot(stored, outcome) {
   const liveTour = restoreTour(loadLiveTour(environment));
   const settings = loadSettings(environment);
   const initial = {
@@ -620,7 +633,7 @@ function boot(stored) {
 
   if (initial.depot || stored.stops.length > 0) {
     setState({ ...initial, ...resume, stops: stored.stops });
-  } else if (environment === 'dev' && !liveTour) {
+  } else if (outcome?.outcome === 'sansCompte' && environment === 'dev' && !liveTour) {
     setState(initial);
     applyDemoScenario('default');
   } else {
@@ -643,10 +656,12 @@ const migration = import('./v11.js')
   .then(({ migrateIfNeeded }) => migrateIfNeeded(environment))
   .catch(() => ({ migrated: false, placesUpdated: 0, depotMigrated: false }));
 
-// Le module de démonstration n'est même pas téléchargé en production.
-const ready = migration.then(() => (environment === 'dev'
-  ? import('./state-demo.js').then(() => boot(loadLocalState(environment)))
-  : boot(loadLocalState(environment))));
+// Le module de démonstration n'est téléchargé que sans compte en environnement dev.
+const ready = Promise.all([migration, authOutcome]).then(([, outcome]) => (
+  outcome?.outcome === 'sansCompte' && environment === 'dev'
+    ? import('./state-demo.js').then(() => boot(loadLocalState(environment), outcome))
+    : boot(loadLocalState(environment), outcome)
+));
 
 ready.then(() => {
   prepareHistory();

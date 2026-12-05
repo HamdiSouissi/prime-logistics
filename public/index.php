@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v43';
+$assetVersion = 'v44';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -121,26 +121,25 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 
     <section id="settings-screen" class="screen" aria-label="Réglages" hidden></section>
 
-    <section id="planning-screen" class="screen" aria-label="Planning de la semaine" hidden></section>
+    <section id="tourtypes-screen" class="screen" data-ecran="tournees" aria-label="Tournées types" hidden></section>
+    <section id="tourtype-screen" class="screen" data-ecran="tourneetype" aria-label="Détail de tournée type" hidden></section>
+    <section id="addpoint-screen" class="screen" data-ecran="addpoint" aria-label="Ajouter un point" hidden></section>
+    <section id="importreview-screen" class="screen" data-ecran="importer" aria-label="Vérifier l'import" hidden></section>
+    <section id="login-screen" class="screen" data-ecran="connexion" aria-label="Connexion" hidden></section>
+    <section id="password-screen" class="screen" aria-label="Choisir son mot de passe" hidden></section>
+    <section id="rgpd-screen" class="screen" data-ecran="rgpd" aria-label="Données et géolocalisation" hidden></section>
 
-    <section id="affectation-screen" class="screen" aria-label="Affectation" hidden></section>
-
-    <section id="equipe-screen" class="screen" aria-label="Équipe" hidden></section>
-
-    <section id="rgpd-screen" class="screen" aria-label="Données et géolocalisation" hidden></section>
+    <!-- V1.3 Design LG : conteneur isolé du bureau (admin, dispatcher) au-dessus de la carte. -->
+    <div id="bureau-root" hidden>
+        <section id="planning-screen" class="screen" data-ecran="planning" aria-label="Planning de la semaine" hidden></section>
+        <section id="affectation-screen" class="screen" data-ecran="affecter" aria-label="Affectation" hidden></section>
+        <section id="equipe-screen" class="screen" data-ecran="equipe" aria-label="Équipe" hidden></section>
+        <section id="endirect-screen" class="screen" data-ecran="endirect" aria-label="Suivi en direct" hidden></section>
+        <section id="stats-screen" class="screen" data-ecran="statistiques" aria-label="Statistiques" hidden></section>
+        <section id="points-screen" class="screen" data-ecran="points" aria-label="Points de livraison" hidden></section>
+    </div>
 
     <section id="failure-screen" class="screen" aria-label="Échec de livraison" hidden></section>
-    <section id="tourtypes-screen" class="screen" aria-label="Tournées types" hidden></section>
-    <section id="tourtype-screen" class="screen" aria-label="Détail de tournée type" hidden></section>
-    <section id="addpoint-screen" class="screen" aria-label="Ajouter un point" hidden></section>
-    <section id="importreview-screen" class="screen" aria-label="Vérifier l'import" hidden></section>
-    <section id="login-screen" class="screen" aria-label="Connexion" hidden></section>
-    <section id="password-screen" class="screen" aria-label="Choisir son mot de passe" hidden></section>
-
-    <!-- V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points). -->
-    <section id="endirect-screen" class="screen" aria-label="Suivi en direct" hidden></section>
-    <section id="stats-screen" class="screen" aria-label="Statistiques" hidden></section>
-    <section id="points-screen" class="screen" aria-label="Points de livraison" hidden></section>
 
     <div id="loading-root"></div>
     <div id="island-root" aria-live="polite"></div>

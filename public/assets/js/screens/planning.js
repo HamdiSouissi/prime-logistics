@@ -8,11 +8,11 @@
 import { getState, setState } from '../state.js';
 import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
-import { sheetHeader, sectionTitle } from '../ui/clarte.js';
+import { sectionTitle } from '../ui/clarte.js';
 import { createStats } from '../ui/stats.js';
-import { initSheet } from '../ui/sheet.js';
+import { barreTitre } from '../liquid-glass.js';
 import {
-  chargerPlanning, changerSemaine, ouvrirAffectation, copierSemainePrecedente,
+  chargerPlanning, changerSemaine, ouvrirAffectation, copierSemainePrecedente, dateSemaineAffichee,
 } from '../planning-actions.js';
 
 const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.'];
@@ -121,23 +121,38 @@ function jourSelection(semaine) {
   return semaine.days.find((jour) => jour.date === iso)?.date ?? semaine.days[0].date;
 }
 
-/** Navigation « ‹ Semaine 49 › » de la barre de titre. */
+/** Navigation « ‹ Semaine 49 › » de la barre de titre (Planning.html l.42). */
 function navigationSemaine(semaine) {
-  const libelle = semaine ? `Semaine ${numeroSemaine(semaine.lundi)}` : 'Semaine';
-  return el('div', { className: 'lg-weeknav' }, [
+  const num = numeroSemaine(semaine ? semaine.lundi : dateSemaineAffichee());
+  const svg = (d) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    node.setAttribute('width', '14');
+    node.setAttribute('height', '14');
+    node.setAttribute('viewBox', '0 0 24 24');
+    node.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', '#0A0A0A');
+    path.setAttribute('stroke-width', '2.6');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke-linecap', 'round');
+    node.append(path);
+    return node;
+  };
+  return el('div', { className: 'pl-weeknav' }, [
     el('button', {
       type: 'button',
-      className: 'lg-weeknav__arrow',
+      className: 'pill pg pl-weeknav__btn',
       attrs: { 'aria-label': 'Semaine précédente' },
       on: { click: () => changerSemaine(-1) },
-    }, [icon('chevronLeft', 16, { stroke: 2.4 })]),
-    el('span', { className: 'lg-weeknav__label', text: libelle }),
+    }, [svg('M15 5l-7 7 7 7')]),
+    el('span', { className: 'num pl-weeknav__lbl', text: `Semaine ${num}` }),
     el('button', {
       type: 'button',
-      className: 'lg-weeknav__arrow',
+      className: 'pill pg pl-weeknav__btn',
       attrs: { 'aria-label': 'Semaine suivante' },
       on: { click: () => changerSemaine(1) },
-    }, [icon('chevron', 16, { stroke: 2.4 })]),
+    }, [svg('M9 5l7 7-7 7')]),
   ]);
 }
 
@@ -210,29 +225,42 @@ function ligneDuJour(affectation, conflit, points) {
   }, corps);
 }
 
+/** 5 lignes .row grisées pendant le chargement de planning.week (A6). */
+function squelettePlanning() {
+  const lignes = [];
+  for (let i = 0; i < 5; i += 1) {
+    lignes.push(el('div', { className: 'row lg-skel-row' }, [
+      el('span', { className: 'lg-skel-dot' }),
+      el('div', { className: 'lg-skel-lines' }, [
+        el('span', { className: 'lg-skel-bar lg-skel-bar--title' }),
+        el('span', { className: 'lg-skel-bar lg-skel-bar--sub' }),
+      ]),
+      el('span', { className: 'lg-skel-av' }),
+    ]));
+  }
+  return el('div', { className: 'win-body planning-scroll' }, [
+    el('div', { className: 'gc', attrs: { 'aria-label': 'Chargement du planning' } }, lignes),
+  ]);
+}
+
 function corpsPlanning(state) {
   const semaine = state.planningWeek;
 
-  if (state.planningLoading && !semaine) {
-    return el('div', { className: 'sheet-scroll pl-scroll' }, [
-      el('p', { className: 'pl-set-note pl-set-note--center', text: 'Chargement du planning…' }),
-    ]);
-  }
   if (state.planningError) {
-    return el('div', { className: 'sheet-scroll pl-scroll' }, [
+    return el('div', { className: 'win-body planning-scroll' }, [
       el('div', { className: 'notice notice--warning' }, [
         icon('warning', 16),
         el('span', { text: 'Planning indisponible. Vérifiez votre connexion puis réessayez.' }),
       ]),
       el('button', {
         type: 'button',
-        className: 'pl-btn pl-btn--secondary',
+        className: 'pill pg',
         text: 'Réessayer',
         on: { click: () => void chargerPlanning(true) },
       }),
     ]);
   }
-  if (!semaine) return el('div', { className: 'sheet-scroll pl-scroll' });
+  if (!semaine) return squelettePlanning();
 
   const conflitsParJour = {};
   for (const jour of semaine.days) {
@@ -274,7 +302,7 @@ function corpsPlanning(state) {
     }));
   }
 
-  return el('div', { className: 'sheet-scroll pl-scroll' }, [
+  return el('div', { className: 'win-body planning-scroll' }, [
     bandeDesJours(semaine, conflitsParJour),
     chiffres,
     sectionTitle(legendeJour(jour.date), `${affectations.length} tournée${affectations.length > 1 ? 's' : ''}`),
@@ -284,29 +312,26 @@ function corpsPlanning(state) {
 
 export function renderPlanning(root, state) {
   clear(root);
+  if (!state.planningWeek && !state.planningLoading && !state.planningError) {
+    void chargerPlanning(false);
+  }
   chargerPointsParType();
 
-  const header = sheetHeader({
-    title: 'Planning',
-    badge: navigationSemaine(state.planningWeek),
+  const header = barreTitre({
+    titre: 'Planning',
+    droite: navigationSemaine(state.planningWeek),
   });
 
   const corps = corpsPlanning(state);
   const pied = el('div', { className: 'planning-foot' }, [
     el('button', {
       type: 'button',
-      className: 'lg-btn lg-btn--glass',
+      className: 'pill pg planning-foot__btn',
       text: 'Dupliquer la semaine',
       attrs: { disabled: Boolean(state.planningCopyLoading) || !state.planningWeek },
       on: { click: () => void copierSemainePrecedente() },
     }),
   ]);
 
-  const sheet = el('section', {
-    className: 'sheet planning-sheet pl-sheet',
-    attrs: { 'aria-label': 'Planning de la semaine' },
-  }, [header, corps, pied, el('div', { className: 'pl-safe' })]);
-
-  initSheet(sheet, { header, scroller: corps });
-  root.append(sheet);
+  root.append(header, corps, pied);
 }

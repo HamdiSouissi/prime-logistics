@@ -2,6 +2,7 @@
 // ronds verts (trouvés), orange avec « ! » (douteux), rouges avec croix (introuvables).
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
+import { estBureau } from '../liquid-glass.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { sectionTitle, sheetHeader, primaryButton, secondaryButton } from '../ui/clarte.js';
 import { chooseImportResult, confirmImport, correctImportRow, toggleFoundList } from '../import-actions.js';
@@ -38,7 +39,7 @@ export function renderImportReview(root, state) {
   const header = sheetHeader({
     title: 'Vérifier l’import',
     subtitle: `${review.filename} · ${review.rowCount} ligne${review.rowCount > 1 ? 's' : ''}`,
-    onClose: () => setState({
+    onClose: estBureau() ? null : () => setState({
       screen: SCREENS.TOURTYPES,
       importReview: null,
       fitToken: getState().fitToken + 1,

@@ -20,7 +20,13 @@ final class Response
 
         // Le service worker et les modules ES sont servis depuis la même origine.
         // Les tuiles sont des images : elles ne nécessitent pas connect-src.
-        $imageSources = ["'self'", 'data:', 'blob:'];
+        $imageSources = [
+            "'self'",
+            'data:',
+            'blob:',
+            'https://*.basemaps.cartocdn.com',
+            'https://tile.openstreetmap.org',
+        ];
         foreach (['map.tiles_url', 'map.fallback_url'] as $configKey) {
             $url = (string) Config::get($configKey, '');
             $host = parse_url($url, PHP_URL_HOST);

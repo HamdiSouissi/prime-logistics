@@ -1,6 +1,7 @@
 // V1.1 — Écran « Tournées types » : gestion en un niveau sous l'accueil (maquette T1).
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
+import { estBureau } from '../liquid-glass.js';
 import { showToast } from '../ui/toast.js';
 import { downloadModel, pickImportFile } from '../import-actions.js';
 import {
@@ -13,7 +14,6 @@ import {
 import {
   createTourType, openTourTypeDetail, tourTypeStats,
 } from '../tourtype-actions.js';
-import { estBureau } from '../liquid-glass.js';
 
 /** « ~4 h 10 » depuis les secondes. */
 function durationLabel(seconds) {
@@ -155,7 +155,7 @@ export function renderTourTypes(root, state) {
   const header = sheetHeader({
     title: 'Tournées types',
     subtitle: 'Chargement en un toucher depuis l’accueil',
-    onClose: () => setState({ screen: SCREENS.HOME, fitToken: state.fitToken + 1 }),
+    onClose: estBureau() ? null : () => setState({ screen: SCREENS.HOME, fitToken: state.fitToken + 1 }),
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer les tournées types');
 

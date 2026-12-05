@@ -5,6 +5,8 @@ import { copyText } from './ui/toast.js';
 import { clearIsland, show } from './ui/island.js';
 import { appendShareBlock } from './share.js';
 import { getInstallPrompt, isStandalone, triggerInstallPrompt } from './pwa.js';
+import { estBureau } from './liquid-glass.js';
+import { getState, SCREENS } from './state.js';
 
 const LATER_KEY = 'prime-logistics-v0:install-later';
 const INSTALLED_KEY = 'prime-logistics-v0:installed';
@@ -39,6 +41,10 @@ function markDismissed() {
 }
 
 function canShowInstallPrompt() {
+  const screen = getState().screen;
+  if (estBureau() || screen === SCREENS.LOGIN || screen === SCREENS.PASSWORD) {
+    return false;
+  }
   return !(installed || isStandalone() || dismissedRecently());
 }
 

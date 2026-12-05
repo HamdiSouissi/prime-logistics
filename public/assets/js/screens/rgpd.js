@@ -7,6 +7,7 @@
 import { clear, el } from '../ui/dom.js';
 import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { sheetHeader } from '../ui/clarte.js';
+import { estBureau } from '../liquid-glass.js';
 import { SCREENS, setState } from '../state.js';
 
 const PARAGRAPHES = [
@@ -25,7 +26,7 @@ export function renderRgpd(root) {
 
   const header = sheetHeader({
     title: 'Données et géolocalisation',
-    onClose: () => setState({ screen: SCREENS.SETTINGS }),
+    onClose: estBureau() ? null : () => setState({ screen: SCREENS.SETTINGS }),
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer Données et géolocalisation');
 

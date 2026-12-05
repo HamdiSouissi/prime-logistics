@@ -1,12 +1,12 @@
-/* Service worker prime-v43 : une seule version de fichiers par lot, HTML réseau d'abord.
+/* Service worker prime-v44 : une seule version de fichiers par lot, HTML réseau d'abord.
    Les CSS/JS sont appelés avec ?v=v32 côté HTML ; le cache les range sous une clé
    canonique sans paramètre, donc même un import sans paramètre sert la bonne version.
    AUCUNE recherche n'est faite dans les autres caches : un ancien prime-v*-shell
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v43';
-const ASSET_VERSION = 'v43';
+const VERSION = 'prime-v44';
+const ASSET_VERSION = 'v44';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -198,7 +198,7 @@ self.addEventListener('fetch', (event) => {
 
 function isTile(url) {
   const tileHost = /(^|\.)(openstreetmap\.org|cartocdn\.com)$/i.test(url.hostname);
-  return tileHost && /^\/\d+\/\d+\/\d+(?:@2x)?\.png$/i.test(url.pathname);
+  return tileHost && /\/\d+\/\d+\/\d+(?:@2x)?\.png$/i.test(url.pathname);
 }
 
 async function shellFirst(request) {

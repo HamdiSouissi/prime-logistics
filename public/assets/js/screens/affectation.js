@@ -87,9 +87,7 @@ export function renderAffectation(root, state) {
   const header = sheetHeader({
     title: 'Affecter une tournée',
     subtitle: sheet ? libelleDate(sheet.date) : '',
-    onClose: () => fermerAffectation(),
   });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer l’affectation');
 
   let corps;
   if (chargement) {

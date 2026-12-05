@@ -2,10 +2,17 @@ import { el, icon } from './ui/dom.js';
 import { getEntreprise } from './auth.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
+const BUREAU_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
+const BUREAU_TILES_ATTRIBUTION = '© OpenStreetMap © CARTO';
+
 let map = null;
+let driverTileLayer = null;
+let bureauTileLayer = null;
+let currentTileMode = 'driver';
 let markersLayer = null;
 let routeLayer = null;
 let userLayer = null;
+let bureauLiveLayer = null;
 let userMarker = null;
 let accuracyCircle = null;
 let lastBounds = null;
@@ -94,10 +101,31 @@ export function refreshMapInsets() {
   if (lastBounds) fitCurrentBounds();
 }
 
+function resolveBureauTiles(dataset) {
+  const raw = String(dataset?.tilesUrl || '');
+  try {
+    const parsed = new URL(raw.replace('{s}', 'a'));
+    const key = parsed.searchParams.get('key');
+    if (key) {
+      return {
+        url: `${BUREAU_TILES_URL}?key=${encodeURIComponent(key)}`,
+        attribution: BUREAU_TILES_ATTRIBUTION,
+      };
+    }
+  } catch {
+    // Repli sur l'URL de tuiles configurée par PHP (fallback_url sans clé CARTO).
+  }
+  return {
+    url: raw || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: dataset?.attribution || BUREAU_TILES_ATTRIBUTION,
+  };
+}
+
 /** Initialise la carte avec le fond configuré par PHP (CARTO avec clé, sinon OSM). */
 export function initMap(dataset) {
   const tilesUrl = dataset.tilesUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   const attribution = dataset.attribution || '© OpenStreetMap contributors';
+  const bureauTiles = resolveBureauTiles(dataset);
 
   map = L.map('map', {
     zoomControl: false,
@@ -106,17 +134,24 @@ export function initMap(dataset) {
     maxZoom: 19,
   }).setView([46.6, 2.4], 5);
 
-  L.tileLayer(tilesUrl, {
+  driverTileLayer = L.tileLayer(tilesUrl, {
     attribution,
     maxZoom: 19,
     subdomains: tilesUrl.includes('{s}') ? 'abcd' : '',
     crossOrigin: true,
   }).addTo(map);
+  bureauTileLayer = L.tileLayer(bureauTiles.url, {
+    attribution: bureauTiles.attribution,
+    maxZoom: 19,
+    subdomains: bureauTiles.url.includes('{s}') ? 'abcd' : '',
+    crossOrigin: true,
+  });
 
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
   // Couche séparée : le marqueur GPS survit aux redessins liés aux adresses.
   userLayer = L.layerGroup().addTo(map);
+  bureauLiveLayer = L.layerGroup().addTo(map);
 
   // V1.1.2 D2 : déplacer ou zoomer la carte à la main quitte le mode « Suivi » ;
   // les recentrages programmés du suivi lui-même ne le quittent pas.
@@ -413,15 +448,87 @@ export function centerOnUser() {
   return true;
 }
 
+function setMapInteractive(enabled) {
+  if (!map) return;
+  const method = enabled ? 'enable' : 'disable';
+  for (const key of ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom', 'boxZoom', 'keyboard', 'tap']) {
+    map[key]?.[method]?.();
+  }
+}
+
+function syncTileLayer(modeBureau) {
+  if (!map || !driverTileLayer || !bureauTileLayer) return;
+  const target = modeBureau ? 'bureau' : 'driver';
+  if (currentTileMode === target) return;
+  if (target === 'bureau') {
+    if (map.hasLayer(driverTileLayer)) map.removeLayer(driverTileLayer);
+    if (!map.hasLayer(bureauTileLayer)) bureauTileLayer.addTo(map);
+  } else {
+    if (map.hasLayer(bureauTileLayer)) map.removeLayer(bureauTileLayer);
+    if (!map.hasLayer(driverTileLayer)) driverTileLayer.addTo(map);
+  }
+  currentTileMode = target;
+}
+
+export function getMapInstance() {
+  return map;
+}
+
+export function getBureauLiveLayer() {
+  return bureauLiveLayer;
+}
+
+export function clearBureauLiveLayer() {
+  bureauLiveLayer?.clearLayers();
+}
+
+export function invalidateMapSize() {
+  map?.invalidateSize({ animate: false, pan: false });
+}
+
 /** Redessine marqueurs et tracé selon l'écran courant. */
 export function renderMap(state) {
   if (!map) return;
 
+  const modeBureauCarte = document.body.classList.contains('role-bureau')
+    || document.body.classList.contains('lg-auth');
+  syncTileLayer(modeBureauCarte);
+
+  const bureauInteractif = state.screen === 'endirect' || state.screen === 'tourtype';
+  setMapInteractive(!modeBureauCarte || bureauInteractif);
+
   markersLayer.clearLayers();
   stopMarkers.clear();
- lastDepotPoint = null;
+  lastDepotPoint = null;
   lastBounds = null;
   let addPointPoint = null;
+
+  if (modeBureauCarte) {
+    if (state.screen !== 'endirect') {
+      clearBureauLiveLayer();
+    }
+    if (state.screen !== 'tourtype') {
+      clearSegments();
+      const depotEntreprise = getEntreprise()?.reglages ?? null;
+      const depot = Number.isFinite(depotEntreprise?.depotLat) && Number.isFinite(depotEntreprise?.depotLng)
+        ? { label: depotEntreprise.depotLabel ?? 'Dépôt', lat: depotEntreprise.depotLat, lng: depotEntreprise.depotLng }
+        : (state.depot && Number.isFinite(state.depot.lat) ? state.depot : { lat: 45.7390, lng: 4.8700 });
+      const depotLng = depot.lng ?? depot.lon;
+      if (Number.isFinite(depot.lat) && Number.isFinite(depotLng)) {
+        const depotPoint = [depot.lat, depotLng];
+        L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
+        lastDepotPoint = { lat: depotPoint[0], lng: depotPoint[1] };
+        lastBounds = L.latLngBounds([depotPoint]);
+        if (state.screen !== 'endirect') {
+          map.setView(depotPoint, 13, { animate: false });
+        }
+      }
+      lastScreen = state.screen;
+      return;
+    }
+  } else {
+    clearBureauLiveLayer();
+  }
 
   const historyTour = state.screen === 'history' ? state.historyDetail : null;
   const archiveTour = historyTour ?? state.summaryTour;

@@ -6,17 +6,15 @@
 import { el, icon } from './ui/dom.js';
 import { apiRequest } from './api.js';
 import { setState } from './state.js';
+import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
 
 // Couleurs des tournées (mêmes que le Planning).
 const COULEURS_TOURNEE = ['#D11F2B', '#0A84FF', '#248A3D', '#C77700', '#8E5CF5'];
 
 let minuteur = 0;
 let hoteFenetre = null;          // nœud de la fenêtre basse à mettre à jour
-let hoteCarte = null;            // conteneur de la carte
 let clickTour = null;            // rappel de clic sur une carte de tournée
-let carte = null;            // instance Leaflet de l'écran
-let calqueTraces = null;     // L.layerGroup des tracés
-let calqueCamions = null;    // L.layerGroup des camions
+let generation = 0;              // invalide les appels asynchrones après sortie de l'écran
 const cacheTraces = new Map(); // id + liste arrêts → tracé lat/lng[]
 const repliees = new Set();    // tournées terminées repliées par l'utilisateur
 const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
@@ -167,27 +165,32 @@ function decouperTrace(trace, tour) {
   return [trace.slice(0, rang + 1), trace.slice(rang)];
 }
 
-function dessinerCarte(tours) {
-  if (!carte || !calqueTraces || !calqueCamions) return;
-  calqueTraces.clearLayers();
-  calqueCamions.clearLayers();
+async function dessinerCarte(tours, gen) {
+  const carte = getMapInstance();
+  const calque = getBureauLiveLayer();
+  if (!carte || !calque || !window.L || gen !== generation) return;
+  calque.clearLayers();
   const traces = [];
-  tours.filter((tour) => tour.statut === 'en_cours').forEach(async (tour, index) => {
+  const actives = tours.filter((tour) => tour.statut === 'en_cours');
+  for (let index = 0; index < actives.length; index += 1) {
+    if (gen !== generation) return;
+    const tour = actives[index];
     const trace = await traceTournee(tour);
+    if (gen !== generation) return;
     if (trace.length > 1) {
       const couleur = couleurPour(tour, index);
       const [faite, reste] = decouperTrace(trace, tour);
       if (faite.length > 1) {
-        const polylineFaite = window.L.polyline(faite, { color: couleur, weight: 4, opacity: 0.95 }).addTo(calqueTraces);
+        const polylineFaite = window.L.polyline(faite, { color: couleur, weight: 4, opacity: 0.95 }).addTo(calque);
         traces.push(polylineFaite.getBounds());
       }
       if (reste.length > 1) {
-        const polylineReste = window.L.polyline(reste, { color: couleur, weight: 4, opacity: 0.9, dashArray: '2 8' }).addTo(calqueTraces);
+        const polylineReste = window.L.polyline(reste, { color: couleur, weight: 4, opacity: 0.9, dashArray: '2 8' }).addTo(calque);
         traces.push(polylineReste.getBounds());
       }
     }
     // Camion : rond à la couleur + initiales, gris si en pause ; absent si position inconnue.
-    if (tour.position && window.L) {
+    if (tour.position) {
       const couleur = couleurPour(tour, index);
       const fond = tour.en_pause ? '#8E9196' : couleur;
       const marqueur = window.L.marker([tour.position.lat, tour.position.lng], {
@@ -197,22 +200,19 @@ function dessinerCarte(tours) {
           iconSize: [32, 32],
           iconAnchor: [16, 16],
         }),
-      }).addTo(calqueCamions);
+      }).addTo(calque);
       traces.push(marqueur.getLatLng());
     }
-  });
-  if (traces.length > 0 && window.L) {
-    carte.fitBounds(window.L.latLngBounds(traces), { padding: [40, 40], maxZoom: 15 });
   }
-}
-
-function initCarte(container) {
-  if (!window.L || carte) return;
-  carte = window.L.map(container, { zoomControl: false, attributionControl: false });
-  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(carte);
-  calqueTraces = window.L.layerGroup().addTo(carte);
-  calqueCamions = window.L.layerGroup().addTo(carte);
-  carte.setView([48.8566, 2.3522], 11); // Paris tant que les positions ne sont pas connues.
+  if (gen !== generation) return;
+  if (traces.length > 0) {
+    const bottomInset = Math.max(40, window.innerHeight - 338 + 20);
+    carte.fitBounds(window.L.latLngBounds(traces), {
+      paddingTopLeft: [32, 32],
+      paddingBottomRight: [32, bottomInset],
+      maxZoom: 15,
+    });
+  }
 }
 
 function bandeauHorsLigne() {
@@ -298,9 +298,11 @@ function notifierNouveauxEchecs(nouveaux) {
 }
 
 /** Charge live.today et met à jour fenêtre + carte (un seul appel). */
-export async function chargerEnDirect({ fenetre, mapContainer, onClickTour }) {
+export async function chargerEnDirect({ fenetre, onClickTour }) {
+  const gen = generation;
   try {
     const data = await apiRequest('live.today');
+    if (gen !== generation) return;
     const liste = Array.isArray(data?.tours) ? data.tours : [];
     toursParId.clear();
     for (const tour of liste) {
@@ -331,34 +333,30 @@ export async function chargerEnDirect({ fenetre, mapContainer, onClickTour }) {
     const nouvelle = construireFenetre(liste, { horsLigne, onClickTour });
     fenetre.replaceChildren(...nouvelle.childNodes);
     fenetre.className = nouvelle.className;
-    dessinerCarte(liste);
+    void dessinerCarte(liste, gen);
   } catch {
+    if (gen !== generation) return;
     // Hors ligne ou erreur serveur : on garde les dernières données avec le bandeau.
     fenetre.prepend(bandeauHorsLigne());
-    if (mapContainer && carte && mapContainer.isConnected === false) {
-      // la carte a été retirée du document : rien à mettre à jour.
-    }
   }
 }
 
 /** Reprise immédiate au retour au premier plan, sans appel en arrière-plan. */
 function quandVisibilite() {
   if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre) return;
-  void chargerEnDirect({ fenetre: hoteFenetre, mapContainer: hoteCarte, onClickTour: clickTour });
+  void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
 }
 
 /** Démarre le rafraîchissement (20 s) : écran ouvert ET page visible seulement. */
-export function demarrerEnDirect({ fenetre, mapContainer, onClickTour }) {
+export function demarrerEnDirect({ fenetre, onClickTour }) {
   arreterEnDirect();
   hoteFenetre = fenetre;
-  hoteCarte = mapContainer;
   clickTour = onClickTour ?? null;
-  initCarte(mapContainer);
-  void chargerEnDirect({ fenetre, mapContainer, onClickTour });
+  void chargerEnDirect({ fenetre, onClickTour });
 
   minuteur = globalThis.setInterval(() => {
     if (globalThis.document?.visibilityState !== 'visible') return;
-    void chargerEnDirect({ fenetre: hoteFenetre, mapContainer: hoteCarte, onClickTour: clickTour });
+    void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
   }, 20000);
 
   globalThis.document?.addEventListener('visibilitychange', quandVisibilite);
@@ -366,16 +364,11 @@ export function demarrerEnDirect({ fenetre, mapContainer, onClickTour }) {
 
 /** Arrêt en quittant l'écran (aucun appel en arrière-plan). */
 export function arreterEnDirect() {
+  generation += 1;
   if (minuteur) clearInterval(minuteur);
   minuteur = 0;
   globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);
   hoteFenetre = null;
-  hoteCarte = null;
   clickTour = null;
-  if (carte) {
-    carte.remove();
-    carte = null;
-    calqueTraces = null;
-    calqueCamions = null;
-  }
+  clearBureauLiveLayer();
 }

@@ -840,7 +840,7 @@ export function renderSettings(root) {
   // garde le sous-titre V1.1).
   const header = sheetHeader({
     title: 'Réglages', subtitle: getUtilisateur() === null ? V11_SUBTITLE : '',
-    onClose: () => setState({ screen: SCREENS.HOME }),
+    onClose: estBureau() ? null : () => setState({ screen: SCREENS.HOME }),
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer les réglages');
 

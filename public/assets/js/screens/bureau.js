@@ -4,17 +4,18 @@
 // « Points » rejoint le carnet des lieux au lot suivant du design.
 
 import { clear, el } from '../ui/dom.js';
-import { initSheet } from '../ui/sheet.js';
 import { createStats } from '../ui/stats.js';
-import { secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
+import { secondaryButton, sectionTitle } from '../ui/clarte.js';
 import { apiRequest } from '../api.js';
-import { SCREENS, setState } from '../state.js';
+import { setState } from '../state.js';
 import { arreterEnDirect, demarrerEnDirect, obtenirTour } from '../live-direct.js';
+import { barreTitre } from '../liquid-glass.js';
+import { getBureauLiveLayer, getMapInstance } from '../map.js';
 
-/** Un écran vide de la fenêtre : barre de titre + encadré d'explication. */
-function renderEcranVide(root, { aria, titre, encadre, explication }) {
+/** Un écran vide de la fenêtre : barre de titre .tb sans bouton × + encadré. */
+function renderEcranVide(root, { titre, encadre, explication }) {
   clear(root);
-  const content = el('div', { className: 'sheet-scroll pl-scroll' }, [
+  const content = el('div', { className: 'win-body pl-scroll' }, [
     el('div', { className: 'pl-group lg-card' }, [
       el('div', { className: 'pl-order lg-row' }, [
         el('div', { className: 'pl-order__body' }, [
@@ -25,27 +26,15 @@ function renderEcranVide(root, { aria, titre, encadre, explication }) {
     ]),
   ]);
 
-  const header = sheetHeader({
-    title: titre,
-    onClose: () => setState({ screen: SCREENS.PLANNING }),
-  });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', `Fermer ${titre.toLowerCase()}`);
-
-  const sheet = el('section', {
-    className: 'sheet pl-sheet',
-    attrs: { 'aria-label': aria },
-  }, [header, content, el('div', { className: 'pl-safe' })]);
-
-  initSheet(sheet, { header, scroller: content });
-  root.append(sheet);
+  const header = barreTitre({ titre });
+  root.append(header, content);
 }
 
-/** « Suivi en direct » (V1.3) : carte des tournées du jour + fenêtre d'avancement. */
+/** « Suivi en direct » (V1.3) : carte unique plein écran + fenêtre d'avancement. */
 /** Détail d'une tournée en cours (V1.3). */
 function renderDetailTournee(root, tour) {
   arreterEnDirect();
   clear(root);
-  const mapElement = el('div', { className: 'lg-live-map' });
   const ecart = tour.ecart_min;
   const chiffres = createStats([
     { label: 'Livrés', value: String(Number(tour.compteurs?.livres || 0)) },
@@ -90,8 +79,10 @@ function renderDetailTournee(root, tour) {
     ]);
   });
 
-  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
-    mapElement,
+  const retour = secondaryButton('‹ En direct', { onClick: () => setState({ enDirectDetailId: null }) });
+  retour.classList.add('lg-live-retour');
+
+  const content = el('div', { className: 'win-body pl-scroll pl-scroll--flush' }, [
     chiffres,
     el('div', { className: 'lg-live-window lg-window' }, [
       el('div', { className: 'lg-live-actions' }, [appeler, centrer].filter(Boolean)),
@@ -100,30 +91,19 @@ function renderDetailTournee(root, tour) {
     ]),
   ]);
 
-  const header = sheetHeader({
-    title: `${tour.tournee_type?.nom ?? 'Tournée'} · ${tour.chauffeur?.nom ?? '—'}`,
-    subtitle: tour.en_pause ? 'En pause' : (tour.statut === 'en_cours' ? 'En cours' : 'Attente du départ'),
-    onClose: () => setState({ enDirectDetailId: null }),
+  const header = barreTitre({
+    titre: `${tour.tournee_type?.nom ?? 'Tournée'} · ${tour.chauffeur?.nom ?? '—'}`,
+    droite: retour,
   });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Retour au suivi en direct');
 
-  const sheet = el('section', {
-    className: 'sheet pl-sheet',
-    attrs: { 'aria-label': 'Détail de la tournée' },
-  }, [header, content, el('div', { className: 'pl-safe' })]);
+  root.append(header, content);
 
-  // Bouton verre « ‹ En direct » sous l'en-tête (retour au suivi).
-  const retour = secondaryButton('‹ En direct', { onClick: () => setState({ enDirectDetailId: null }) });
-  retour.classList.add('lg-live-retour');
-  header.after(retour);
-  initSheet(sheet, { header, scroller: content });
-  root.append(sheet);
-
-  // Carte centrée sur la tournée (camion + tracé).
+  // Carte unique plein écran centrée sur la tournée (camion + tracé).
   let centrerCarte = null;
-  if (globalThis.L) {
-    const carte = globalThis.L.map(mapElement, { zoomControl: false, attributionControl: false });
-    globalThis.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(carte);
+  const carte = getMapInstance();
+  const calque = getBureauLiveLayer();
+  if (globalThis.L && carte && calque) {
+    calque.clearLayers();
     const trace = arrets.filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng)).map((a) => [a.lat, a.lng]);
     const centres = [];
     if (tour.position) {
@@ -134,19 +114,26 @@ function renderDetailTournee(root, tour) {
           iconSize: [32, 32],
           iconAnchor: [16, 16],
         }),
-      }).addTo(carte);
+      }).addTo(calque);
       centres.push([tour.position.lat, tour.position.lng]);
     }
-    if (trace.length > 1) globalThis.L.polyline(trace, { color: '#0A84FF', weight: 4, opacity: 0.9 }).addTo(carte);
+    if (trace.length > 1) globalThis.L.polyline(trace, { color: '#0A84FF', weight: 4, opacity: 0.9 }).addTo(calque);
     centres.push(...trace);
     centrerCarte = () => {
-      if (centres.length > 0) carte.fitBounds(globalThis.L.latLngBounds(centres), { padding: [40, 40], maxZoom: 15 });
+      if (centres.length > 0) {
+        const bottomInset = Math.max(40, window.innerHeight - 262 + 20);
+        carte.fitBounds(globalThis.L.latLngBounds(centres), {
+          paddingTopLeft: [32, 32],
+          paddingBottomRight: [32, bottomInset],
+          maxZoom: 15,
+        });
+      }
     };
     centrerCarte();
   }
 }
 
-/** « Suivi en direct » (V1.3) : liste des tournées, ou détail d'une tournée. */
+/** « Suivi en direct » (V1.3) : liste des tournées sur la carte unique plein écran. */
 export function renderEnDirect(root, state) {
   const detail = state?.enDirectDetailId ? obtenirTour(state.enDirectDetailId) : null;
   if (detail) {
@@ -154,27 +141,15 @@ export function renderEnDirect(root, state) {
     return;
   }
   clear(root);
-  const mapContainer = el('div', { className: 'lg-live-map', attrs: { 'aria-label': 'Carte des tournées du jour' } });
   const fenetre = el('div', { className: 'lg-live-window lg-window' });
-  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [mapContainer, fenetre]);
+  const content = el('div', { className: 'win-body pl-scroll pl-scroll--flush' }, [fenetre]);
 
-  const header = sheetHeader({
-    title: 'En direct',
-    onClose: () => setState({ screen: SCREENS.PLANNING }),
-  });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer le suivi en direct');
+  const header = barreTitre({ titre: 'Suivi en direct' });
 
-  const sheet = el('section', {
-    className: 'sheet pl-sheet',
-    attrs: { 'aria-label': 'Suivi en direct' },
-  }, [header, content, el('div', { className: 'pl-safe' })]);
-
-  initSheet(sheet, { header, scroller: content });
-  root.append(sheet);
+  root.append(header, content);
   // Rafraîchissement toutes les 20 s, arrêté à la sortie de l'écran (app.js).
   demarrerEnDirect({
     fenetre,
-    mapContainer,
     onClickTour: (tourClique) => setState({ enDirectDetailId: String(tourClique.id) }),
   });
 }
@@ -182,7 +157,6 @@ export function renderEnDirect(root, state) {
 /** « Statistiques » : arrivent en V1.4. */
 export function renderStatistiques(root) {
   renderEcranVide(root, {
-    aria: 'Statistiques',
     titre: 'Statistiques',
     encadre: 'Statistiques — arrivent en V1.4',
     explication: 'Ponctualité, durées et recommandations s’afficheront ici, calculées sur votre historique réel.',
@@ -192,23 +166,12 @@ export function renderStatistiques(root) {
 /** V1.2 Design LG — « Points » : carnet des lieux (places.list), en lecture seule. */
 export function renderPoints(root) {
   clear(root);
-  const content = el('div', { className: 'sheet-scroll pl-scroll' }, [
+  const content = el('div', { className: 'win-body pl-scroll' }, [
     el('p', { className: 'pl-set-note pl-set-note--center', text: 'Chargement des points…' }),
   ]);
 
-  const header = sheetHeader({
-    title: 'Points',
-    onClose: () => setState({ screen: SCREENS.PLANNING }),
-  });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', 'Fermer les points');
-
-  const sheet = el('section', {
-    className: 'sheet pl-sheet',
-    attrs: { 'aria-label': 'Points de livraison' },
-  }, [header, content, el('div', { className: 'pl-safe' })]);
-
-  initSheet(sheet, { header, scroller: content });
-  root.append(sheet);
+  const header = barreTitre({ titre: 'Points de livraison' });
+  root.append(header, content);
 
   void (async () => {
     clear(content);

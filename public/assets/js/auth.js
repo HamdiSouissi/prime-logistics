@@ -21,6 +21,7 @@ let motDePasseTemporaire = null;
 let ecranPrecedent = null;
 // Garde-fou anti-boucle : auth.me terminé, une expiration ne bascule qu'une fois.
 let demarre = false;
+let modeCompte = false;
 
 /** Rappel d'api.js : une réponse 401 UNAUTHENTICATED en cours d'utilisation. */
 function sessionExpiree() {
@@ -50,14 +51,17 @@ export function initAuth() {
     .then((data) => {
       if (data?.sansCompte === true) {
         // Mode V1.1 sans compte : aucun écran de connexion, comportement inchangé.
+        modeCompte = false;
         return { outcome: 'sansCompte' };
       }
+      modeCompte = true;
       utilisateur = data?.utilisateur ?? null;
       entreprise = data?.entreprise ?? null;
       setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
       return { outcome: 'session', utilisateur, entreprise };
     })
     .catch((error) => {
+      modeCompte = true;
       if (error?.code === 'UNAUTHENTICATED' || error?.status === 401) {
         return { outcome: 'unauthenticated' };
       }
@@ -68,6 +72,10 @@ export function initAuth() {
       demarre = true;
       return result;
     });
+}
+
+export function estModeCompte() {
+  return modeCompte;
 }
 
 /** Profil courant (ou null en mode sans compte / déconnecté). */

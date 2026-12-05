@@ -1,12 +1,14 @@
-// V1.2 Design LG — socle « Liquid Glass » de l'encadrement (admin, dispatcher).
-// Pose body.role-bureau (écrans de bureau, fenêtre au-dessus de la carte) et
-// body.lg-auth (écran Connexion, commun aux trois rôles), construit le Dock des
-// 9 destinations de la spécification. Le chauffeur et le mode sans compte ne
-// reçoivent aucune classe : leur design V1.1 (« Clarté ») reste inchangé.
+// V1.3 Design LG — socle « Liquid Glass » de l'encadrement (admin, dispatcher).
+// Isole l'interface bureau dans #bureau-root, masque le DOM chauffeur,
+// construit la barre de titre .tb et le Dock exact de Planning.html.
+// Le chauffeur et le mode sans compte gardent le design V1.1 (« Clarté »).
 
 import { el } from './ui/dom.js';
-import { getUtilisateur } from './auth.js';
+import { clearIsland } from './ui/island.js';
+import { estModeCompte, getUtilisateur } from './auth.js';
 import { pickImportFile } from './import-actions.js';
+import { openPlanning } from './planning-actions.js';
+import { invalidateMapSize } from './map.js';
 import { SCREENS, setState } from './state.js';
 
 /** Écrans présentés dans la fenêtre « bureau » (design LG). */
@@ -25,147 +27,228 @@ export const ECRANS_BUREAU = new Set([
   SCREENS.POINTS,
 ]);
 
+/** Écrans partagés entre chauffeur et bureau (déplacés dans #bureau-root au besoin). */
+const ECRANS_PARTAGES = [
+  'tourtypes-screen',
+  'tourtype-screen',
+  'addpoint-screen',
+  'importreview-screen',
+  'rgpd-screen',
+  'settings-screen',
+];
+
 /** L'utilisateur connecté est un administrateur ou un dispatcher. */
 export function estBureau() {
   const utilisateur = getUtilisateur();
   return utilisateur !== null && utilisateur.role !== 'chauffeur';
 }
 
-/** Glyphe d'une case du Dock (SVG inline, blanc sauf camionnette noire). */
+/** Icônes SVG copiées mot pour mot depuis Planning.html (lignes 70-78). */
 const GLYPHES = {
-  calendrier: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4M8 14h3M8 17h8"/></svg>',
-  epingle: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6-5.8 6-10a6 6 0 1 0-12 0c0 4.2 6 10 6 10Z"/><circle cx="12" cy="11" r="2.4"/></svg>',
-  trace: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18c4-1 5-4 4-7s2-5 6-5"/><circle cx="5" cy="18.5" r="2.2"/><circle cx="15.5" cy="5.5" r="2.2"/><circle cx="15.5" cy="5.5" r="1" fill="#E5202E" stroke="none"/></svg>',
-  silhouettes: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.8" cy="9.5" r="2.4"/><path d="M15 15.4A4.8 4.8 0 0 1 21 19"/></svg>',
-  barres: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 20v-6M12 20V8M18 20v-9"/></svg>',
-  devanture: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16v11H4z"/><path d="M3.5 9 5 4h14l1.5 5"/><path d="M9.5 20v-6h5v6"/></svg>',
-  document: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M9 12h6M9 16h6"/></svg>',
-  camionnette: '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M2 7h12v9H2z" fill="none" stroke="#111113" stroke-width="1.9" stroke-linejoin="round"/><path d="M14 10h4l3 3.2V16h-7z" fill="none" stroke="#111113" stroke-width="1.9" stroke-linejoin="round"/><circle cx="6.5" cy="17.6" r="1.9" fill="none" stroke="#111113" stroke-width="1.9"/><circle cx="17.3" cy="17.6" r="1.9" fill="none" stroke="#111113" stroke-width="1.9"/><circle cx="8.4" cy="11.4" r="1.6" fill="#E5202E"/><circle cx="12" cy="11.4" r="1.6" fill="#E5202E"/></svg>',
-  roue: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.4 5.4 7.2 7.2M16.8 16.8l1.8 1.8M18.6 5.4 16.8 7.2M7.2 16.8 5.4 18.6"/></svg>',
+  planning: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3.5" fill="#fff"/><path d="M3 9.5h18" stroke="#0A6CE0" stroke-width="1.6"/><g fill="#0A6CE0"><rect x="6" y="12" width="3" height="3" rx=".8"/><rect x="10.5" y="12" width="3" height="3" rx=".8"/><rect x="15" y="12" width="3" height="3" rx=".8"/><rect x="6" y="16" width="3" height="3" rx=".8"/><rect x="10.5" y="16" width="3" height="3" rx=".8"/></g></svg>',
+  endirect: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z" fill="#fff"/><circle cx="12" cy="10" r="2.6" fill="#D11F2B"/></svg>',
+  tournees: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h9a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="6" cy="18" r="2.6" fill="#FF3B30"/><circle cx="18" cy="6" r="2.6" fill="#fff"/></svg>',
+  equipe: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4" fill="#fff"/><path d="M2.5 20c.6-3.8 3.2-5.6 6.5-5.6s5.9 1.8 6.5 5.6z" fill="#fff"/><circle cx="17" cy="9.5" r="2.7" fill="#fff" opacity=".85"/><path d="M16 14.5c3 .1 5 1.9 5.5 5.5h-4.2c-.3-2.2-1.2-4-2.6-5z" fill="#fff" opacity=".85"/></svg>',
+  stats: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1" fill="#fff"/><rect x="10" y="7" width="4" height="13" rx="1" fill="#fff"/><rect x="16" y="4" width="4" height="16" rx="1" fill="#fff"/></svg>',
+  points: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9v11H4z" fill="#fff"/><path d="M10 20v-5h4v5" fill="#F59E0B"/></svg>',
+  importer: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" fill="#fff"/><path d="M9 12h6M9 15h6M9 18h4" stroke="#1E9E43" stroke-width="1.6"/></svg>',
+  matournee: '<svg width="30" height="24" viewBox="0 0 44 30" aria-hidden="true"><path d="M3 6h22v15H3zM25 11h8l6 6v4H25z" fill="none" stroke="#0A0A0A" stroke-width="2.6" stroke-linejoin="round"/><circle cx="11" cy="23" r="3.4" fill="#E5202E"/><circle cx="32" cy="23" r="3.4" fill="#E5202E"/></svg>',
+  reglages: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>',
 };
 
-/** Destinations du Dock, dans l'ordre de la spécification. */
 const DESTINATIONS = [
-  {
-    cle: 'planning', nom: 'Planning', ecran: SCREENS.PLANNING, glyphe: GLYPHES.calendrier,
-    fond: 'linear-gradient(180deg, #5AB0FF, #0A6CE0)',
-  },
-  {
-    cle: 'endirect', nom: 'En direct', ecran: SCREENS.EN_DIRECT, glyphe: GLYPHES.epingle,
-    fond: 'linear-gradient(180deg, #FF6B6B, #D11F2B 55%, #B3141F)',
-  },
-  {
-    cle: 'tournees', nom: 'Tournées', ecran: SCREENS.TOURTYPES, glyphe: GLYPHES.trace,
-    fond: 'linear-gradient(180deg, #4A4A4F, #111113)',
-  },
-  {
-    cle: 'equipe', nom: 'Équipe', ecran: SCREENS.EQUIPE, glyphe: GLYPHES.silhouettes,
-    fond: 'linear-gradient(180deg, #8E8CF5, #5856D6)',
-  },
-  {
-    cle: 'stats', nom: 'Statistiques', ecran: SCREENS.STATISTIQUES, glyphe: GLYPHES.barres,
-    fond: 'linear-gradient(180deg, #5AD8E6, #0E8F9C)',
-  },
-  {
-    cle: 'points', nom: 'Points', ecran: SCREENS.POINTS, glyphe: GLYPHES.devanture,
-    fond: 'linear-gradient(180deg, #FFD866, #F59E0B)',
-  },
-  {
-    cle: 'importer', nom: 'Importer', ecran: SCREENS.IMPORTREVIEW, glyphe: GLYPHES.document,
-    fond: 'linear-gradient(180deg, #5FDB7E, #1E9E43)',
-  },
-  {
-    cle: 'matournee', nom: 'Ma tournée', ecran: SCREENS.HOME, glyphe: GLYPHES.camionnette,
-    fond: 'linear-gradient(180deg, #FFFFFF, #E7E9EE)',
-  },
-  {
-    cle: 'reglages', nom: 'Réglages', ecran: SCREENS.SETTINGS, glyphe: GLYPHES.roue,
-    fond: 'linear-gradient(180deg, #C7C7CC, #7C7C82)',
-  },
+  { cle: 'planning', nom: 'Planning', ecran: SCREENS.PLANNING },
+  { cle: 'endirect', nom: 'En direct', ecran: SCREENS.EN_DIRECT },
+  { cle: 'tournees', nom: 'Tournées', ecran: SCREENS.TOURTYPES },
+  { cle: 'equipe', nom: 'Équipe', ecran: SCREENS.EQUIPE },
+  { cle: 'stats', nom: 'Statistiques', ecran: SCREENS.STATISTIQUES },
+  { cle: 'points', nom: 'Points', ecran: SCREENS.POINTS },
+  { cle: 'importer', nom: 'Importer', ecran: SCREENS.IMPORTREVIEW },
+  { cle: 'matournee', nom: 'Ma tournée', ecran: SCREENS.HOME },
+  { cle: 'reglages', nom: 'Réglages', ecran: SCREENS.SETTINGS },
 ];
 
 let dock = null;
 let depotDock = true;
+let dernierEcranBureau = SCREENS.PLANNING;
+let etaitBureau = null;
 
-/** Marque les sections d'écran comme fenêtres (styles sous body.role-bureau). */
+/** Barre de titre .tb des fenêtres du bureau (46 px, titre 17 px 700, sans bouton ×). */
+export function barreTitre({ titre, droite = null }) {
+  return el('div', { className: 'tb' }, [
+    el('span', { className: 'tb-title', text: titre }),
+    droite,
+  ]);
+}
+
+/** Retourne au dernier écran bureau ouvert (depuis « Ma tournée »). */
+export function revenirAuBureau() {
+  setState({ screen: dernierEcranBureau || SCREENS.PLANNING });
+}
+
+/** Bouton verre « ‹ Bureau » affiché en haut à gauche dans « Ma tournée ». */
+export function boutonRetourBureau() {
+  const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  chev.setAttribute('width', '18');
+  chev.setAttribute('height', '18');
+  chev.setAttribute('viewBox', '0 0 24 24');
+  chev.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M15 5l-7 7 7 7');
+  path.setAttribute('stroke', '#0A0A0A');
+  path.setAttribute('stroke-width', '2.4');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke-linecap', 'round');
+  chev.append(path);
+  return el('button', {
+    type: 'button',
+    className: 'lg pill lg-back-bureau',
+    attrs: { 'aria-label': 'Retour au bureau' },
+    on: { click: revenirAuBureau },
+  }, [chev, document.createTextNode('Bureau')]);
+}
+
 function marquerFenetres() {
   for (const section of document.querySelectorAll('section.screen')) {
     section.classList.add('win');
   }
 }
 
-/** Construit le Dock une fois pour toutes (9 icônes dans l'ordre de la spec). */
 function construireDock() {
-  const track = el('div', { className: 'lg-dock__track' });
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot) return;
+  dock = el('nav', { className: 'lg dock', attrs: { id: 'lg-dock', 'aria-label': 'Dock' } });
   for (const destination of DESTINATIONS) {
+    const ic = el('span', { className: `ic ic--${destination.cle}` });
+    ic.innerHTML = GLYPHES[destination.cle];
     const item = el('button', {
       type: 'button',
-      className: 'lg-dock__item',
+      className: 'di',
       dataset: { cle: destination.cle },
       attrs: { 'aria-label': destination.nom },
       on: {
         click: () => {
-          // « Importer » lance le choix de fichier ; les autres ouvrent l'écran.
           if (destination.cle === 'importer') {
             pickImportFile();
+            return;
+          }
+          if (destination.cle === 'planning') {
+            openPlanning();
+            return;
+          }
+          if (destination.cle === 'endirect') {
+            setState({ screen: SCREENS.EN_DIRECT, enDirectDetailId: null });
             return;
           }
           setState({ screen: destination.ecran });
         },
       },
     }, [
-      el('span', { className: 'lg-dock__icon', style: { background: destination.fond } }, [
-        glyphe(destination.glyphe),
-      ]),
-      el('span', { className: 'lg-dock__name', text: destination.nom }),
-      el('span', { className: 'lg-dock__dot', attrs: { 'aria-hidden': 'true' } }),
+      ic,
+      document.createTextNode(destination.nom),
+      el('i', { className: 'di__dot', attrs: { 'aria-hidden': 'true' } }),
     ]);
-    track.append(item);
+    dock.append(item);
   }
-  dock = el('nav', { className: 'lg', attrs: { id: 'lg-dock', 'aria-label': 'Navigation du bureau' } }, [track]);
-  document.body.append(dock);
+  bureauRoot.append(dock);
 }
 
-/** Rend un SVG de glyphe à partir de son balisage inline (contenu statique). */
-function glyphe(balisage) {
-  const boite = el('span', { attrs: { 'aria-hidden': 'true' } });
-  boite.innerHTML = balisage;
-  return boite;
-}
-
-/** Met le point sur l'écran ouvert et fait défiler le Dock jusqu'à son icône. */
 function majDock(ecran) {
   if (dock === null) return;
   const cle = DESTINATIONS.find((destination) => destination.ecran === ecran)
     ?? (ecran === SCREENS.AFFECTATION ? DESTINATIONS.find((d) => d.cle === 'planning') : null)
-    ?? (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT ? DESTINATIONS.find((d) => d.cle === 'tournees') : null);
-  for (const item of dock.querySelectorAll('.lg-dock__item')) {
-    item.classList.toggle('is-active', cle !== null && item.dataset.cle === cle.cle);
-    item.setAttribute('aria-current', cle !== null && item.dataset.cle === cle.cle ? 'page' : 'false');
+    ?? (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT ? DESTINATIONS.find((d) => d.cle === 'tournees') : null)
+    ?? (ecran === SCREENS.RGPD ? DESTINATIONS.find((d) => d.cle === 'reglages') : null);
+  for (const item of dock.querySelectorAll('.di')) {
+    const actif = cle !== null && item.dataset.cle === cle.cle;
+    if (actif) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
   }
-  const actif = cle === null ? null : dock.querySelector(`.lg-dock__item[data-cle="${cle.cle}"]`);
-  const track = dock.querySelector('.lg-dock__track');
-  if (actif === null || track === null) return;
-  const cible = actif.offsetLeft - (track.clientWidth - actif.offsetWidth) / 2;
-  const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Ouverture du Dock : défilé immédiat jusqu'à l'icône active (jamais au-delà).
-  track.scrollTo({ left: Math.max(0, cible), behavior: depotDock || reduit ? 'auto' : 'smooth' });
+  const actif = cle === null ? null : dock.querySelector(`.di[data-cle="${cle.cle}"]`);
+  if (actif === null) return;
+  const gauche = actif.offsetLeft;
+  const droite = gauche + actif.offsetWidth;
+  const visibleDebut = dock.scrollLeft + 14;
+  const visibleFin = dock.scrollLeft + dock.clientWidth - 14;
+  if (gauche < visibleDebut || droite > visibleFin) {
+    const cible = gauche - (dock.clientWidth - actif.offsetWidth) / 2;
+    const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    dock.scrollTo({ left: Math.max(0, cible), behavior: depotDock || reduit ? 'auto' : 'smooth' });
+  }
   depotDock = false;
 }
 
-/** Branche le socle (une fois) : fenêtres + Dock. */
+/** Place les écrans partagés dans #bureau-root en mode bureau, ou dans body en mode chauffeur. */
+function synchroniserConteneurEcrans(bureau) {
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot) return;
+  for (const id of ECRANS_PARTAGES) {
+    const node = document.getElementById(id);
+    if (!node) continue;
+    if (bureau) {
+      if (node.parentElement !== bureauRoot) {
+        if (dock && dock.parentElement === bureauRoot) bureauRoot.insertBefore(node, dock);
+        else bureauRoot.append(node);
+      }
+    } else if (node.parentElement === bureauRoot) {
+      bureauRoot.parentElement?.insertBefore(node, bureauRoot);
+    }
+  }
+}
+
+/** Masque ou rétablit les éléments chauffeur (en dehors de #bureau-root). */
+function synchroniserDomChauffeur(masquer) {
+  for (const id of ['app-header', 'install-root', 'island-root']) {
+    const node = document.getElementById(id);
+    if (node) node.hidden = masquer;
+  }
+  const pointSheet = document.getElementById('point-sheet-root');
+  if (pointSheet && masquer) pointSheet.hidden = true;
+  const offline = document.getElementById('offline-banner');
+  if (offline && masquer) offline.hidden = true;
+  const demo = document.getElementById('demo-root');
+  if (demo) demo.hidden = masquer || estModeCompte() || getUtilisateur() !== null;
+  if (masquer) clearIsland();
+}
+
 export function initLiquidGlass() {
   marquerFenetres();
   construireDock();
 }
 
-/** Applique le mode courant : classes de rôle et Dock. */
+/** Applique l'isolation #bureau-root, le masquage chauffeur, les classes et le Dock. */
 export function majModeBureau(state) {
-  const bureau = estBureau() && ECRANS_BUREAU.has(state.screen);
+  const userBureau = estBureau();
+  const bureau = userBureau && ECRANS_BUREAU.has(state.screen);
+  const auth = state.screen === SCREENS.LOGIN || state.screen === SCREENS.PASSWORD;
+
+  if (bureau && state.screen !== SCREENS.AFFECTATION) {
+    dernierEcranBureau = state.screen;
+  }
+
   document.body.classList.toggle('role-bureau', bureau);
   document.body.classList.toggle('lg-auth', state.screen === SCREENS.LOGIN);
-  if (!bureau) {
-    return;
+  document.body.classList.toggle('bureau-chauffeur', userBureau && !bureau && !auth);
+
+  const bureauRoot = document.getElementById('bureau-root');
+  if (bureauRoot) {
+    synchroniserConteneurEcrans(bureau);
+    bureauRoot.hidden = !bureau;
   }
-  majDock(state.screen);
+
+  const enDirect = document.getElementById('endirect-screen');
+  if (enDirect) enDirect.dataset.ecran = state.enDirectDetailId ? 'suividetail' : 'endirect';
+  const equipe = document.getElementById('equipe-screen');
+  if (equipe) equipe.dataset.ecran = state.compteSheet ? 'utilisateur' : 'equipe';
+
+  synchroniserDomChauffeur(bureau || auth);
+
+  if (etaitBureau !== bureau) {
+    etaitBureau = bureau;
+    invalidateMapSize();
+  }
+
+  if (bureau) {
+    majDock(state.screen);
+  }
 }

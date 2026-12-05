@@ -3,6 +3,7 @@
 // Toutes les saisies passent par updateQuietly : aucune re-rendu ne casse la frappe.
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
+import { estBureau } from '../liquid-glass.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
 import { show } from '../ui/island.js';
@@ -245,20 +246,21 @@ export function renderAddPoint(root, state) {
   const inTourType = data.context === 'tourtype';
 
   const inImport = data.context === 'import';
+  const fermerAjout = () => {
+    autocomplete?.destroy?.();
+    autocomplete = null;
+    setState({
+      screen: inTourType ? SCREENS.TOURTYPE : inImport ? SCREENS.IMPORTREVIEW : SCREENS.HOME,
+      addPoint: null,
+      fitToken: getState().fitToken + 1,
+    });
+  };
   const header = sheetHeader({
     title: 'Ajouter un point',
     subtitle: inTourType
       ? `${data.tourTypeName ?? 'Tournée type'} · ${new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' }).format(new Date()).replace('.', '')}`
       : inImport ? 'Corriger l’adresse importée' : 'Tournée du jour',
-    onClose: () => {
-      autocomplete?.destroy?.();
-      autocomplete = null;
-      setState({
-        screen: inTourType ? SCREENS.TOURTYPE : inImport ? SCREENS.IMPORTREVIEW : SCREENS.HOME,
-        addPoint: null,
-        fitToken: getState().fitToken + 1,
-      });
-    },
+    onClose: estBureau() ? null : fermerAjout,
   });
 
   const scroller = el('div', { className: 'sheet-scroll pl-scroll pl-ap' });
@@ -624,6 +626,8 @@ export function renderAddPoint(root, state) {
   paintEmail();
 
   // Pied : depuis une tournée type, deux choix ; correction d'import et ailleurs, un bouton.
+  const annuler = estBureau() ? secondaryButton('Annuler', { onClick: fermerAjout }) : null;
+  if (annuler) footer.append(annuler);
   if (inTourType) {
     footer.append(
       secondaryButton('Juste aujourd’hui', { onClick: () => confirmAddPoint('day') }),
