@@ -20,8 +20,8 @@ import {
   clearBureauLiveLayer,
   getBureauLiveLayer,
   getMapInstance,
-  insetsFenetreBureau,
 } from '../map.js';
+import { cadrerFenetreBureau } from '../live-direct.js';
 import { chargerPlanning } from '../planning-actions.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { confirmDialog } from '../ui/dialog.js';

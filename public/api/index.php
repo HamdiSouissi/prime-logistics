@@ -1048,7 +1048,7 @@ if ($action !== 'ping') {
         'autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20,
         'scan_address' => 10, 'predict' => 10, 'route' => 20, 'auth.login' => 20, 'auth.me' => 60,
         'tours.position' => 10, 'live.today' => 30, 'tourtypes.stats' => 60, 'route.legs' => 60,
-        'repartition.disponibles' => 10, 'repartition.calculer' => 10, 'repartition.evaluer' => 10,
+        'repartition.disponibles' => 10, 'repartition.calculer' => 10, 'repartition.evaluer' => 10, 'repartition.affecter' => 5,
     ];
     $limit = (int) Config::get('rate_limit.' . $action, $defaultLimits[$action] ?? 10);
     if (!$rateLimiter->allows($action, $request->ip(), $limit)) {

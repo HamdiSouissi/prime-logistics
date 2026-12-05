@@ -44,6 +44,7 @@ final class Roles
         'repartition.disponibles' => self::ENCADREMENT,
         'repartition.calculer' => self::ENCADREMENT,
         'repartition.evaluer' => self::ENCADREMENT,
+        'repartition.affecter' => self::ENCADREMENT,
         // Actions M6 : import du téléphone, réservé à l'encadrement.
         'migration.import_device' => self::ENCADREMENT,
     ];
@@ -68,6 +69,7 @@ final class Roles
         'repartition.disponibles',
         'repartition.calculer',
         'repartition.evaluer',
+        'repartition.affecter',
         'migration.import_device',
     ];
 

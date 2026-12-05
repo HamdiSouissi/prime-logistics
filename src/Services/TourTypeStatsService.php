@@ -27,7 +27,7 @@ final class TourTypeStatsService
     {
         $entreprise = $this->entreprise($entrepriseId);
         $typesStmt = $this->pdo->prepare(
-            'SELECT id, nom FROM tournees_types WHERE entreprise_id = ? ORDER BY nom ASC'
+            'SELECT id, nom FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0 ORDER BY nom ASC'
         );
         $typesStmt->execute([$entrepriseId]);
         $types = $typesStmt->fetchAll(\PDO::FETCH_ASSOC);

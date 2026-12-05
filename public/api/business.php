@@ -1412,3 +1412,161 @@ $router->register('repartition.evaluer', static function (Request $request) use 
 
     Response::success($resultat);
 });
+
+$router->register('repartition.affecter', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+
+    $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
+        Response::error('INVALID_DATE', 'Date invalide (AAAA-MM-JJ attendu).', 400);
+    }
+    $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    if ($dt === false || $dt->format('Y-m-d') !== $date) {
+        Response::error('INVALID_DATE', 'Date invalide.', 400);
+    }
+    if ($date < date('Y-m-d')) {
+        Response::error('PAST_DATE', 'Impossible d’affecter une journée passée.', 400);
+    }
+
+    $heureDepart = is_string($payload['heure_depart'] ?? null) && trim((string) $payload['heure_depart']) !== ''
+        ? trim((string) $payload['heure_depart'])
+        : RepartitionService::DEFAULT_HEURE_DEPART;
+    if (preg_match('/^([01]\d|2[0-3]):([0-5]\d)$/', $heureDepart) !== 1) {
+        Response::error('INVALID_REPARTITION', 'Heure de départ invalide.', 400);
+    }
+
+    $dureeMax = isset($payload['duree_max']) && is_numeric($payload['duree_max'])
+        ? (int) $payload['duree_max']
+        : RepartitionService::DEFAULT_DUREE_MAX;
+    if ($dureeMax < RepartitionService::MIN_DUREE_MAX || $dureeMax > RepartitionService::MAX_DUREE_MAX) {
+        Response::error('INVALID_REPARTITION', 'La durée maximale doit être comprise entre 2 h et 12 h.', 400);
+    }
+
+    $tourneesRaw = is_array($payload['tournees'] ?? null) ? array_values($payload['tournees']) : [];
+    if (count($tourneesRaw) < 1 || count($tourneesRaw) > RepartitionService::MAX_CHAUFFEURS) {
+        Response::error('INVALID_REPARTITION', 'Sélectionnez entre 1 et 10 tournées.', 400);
+    }
+    $enregistrerTypes = !empty($payload['enregistrer_types']);
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+
+    $pointsById = [];
+    foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
+        $pointsById[(string) $lieu['id']] = true;
+    }
+    $chauffeursById = [];
+    foreach ((new UtilisateursRepository($pdo, $entrepriseId))->listActifs() as $u) {
+        if ((string) ($u['role'] ?? '') === 'chauffeur') {
+            $chauffeursById[(string) $u['id']] = $u;
+        }
+    }
+
+    $jjmm = $dt->format('d/m');
+    $tournees = [];
+    $chauffeursVus = [];
+    foreach ($tourneesRaw as $idx => $item) {
+        if (!is_array($item)) {
+            Response::error('INVALID_REPARTITION', 'Format de tournée invalide.', 400);
+        }
+        $chauffeurId = is_string($item['chauffeur_id'] ?? null) ? trim((string) $item['chauffeur_id']) : '';
+        if ($chauffeurId === '' || !isset($chauffeursById[$chauffeurId])) {
+            Response::error('CHAUFFEUR_NOT_FOUND', 'Un chauffeur sélectionné est introuvable ou inactif.', 404);
+        }
+        if (isset($chauffeursVus[$chauffeurId])) {
+            Response::error('INVALID_REPARTITION', 'Un chauffeur ne peut pas être affecté deux fois.', 400);
+        }
+        $chauffeursVus[$chauffeurId] = true;
+
+        $pointIdsRaw = is_array($item['point_ids'] ?? null) ? array_values($item['point_ids']) : [];
+        $pointIds = [];
+        $vusPts = [];
+        foreach ($pointIdsRaw as $rawPid) {
+            $pid = is_string($rawPid) ? trim($rawPid) : '';
+            if ($pid === '' || isset($vusPts[$pid])) {
+                continue;
+            }
+            if (!isset($pointsById[$pid])) {
+                Response::error('POINT_NOT_FOUND', 'Un des points sélectionnés est introuvable.', 404);
+            }
+            $vusPts[$pid] = true;
+            $pointIds[] = $pid;
+        }
+        if ($pointIds === []) {
+            Response::error('INVALID_REPARTITION', 'Chaque tournée à affecter doit contenir au moins un point.', 400);
+        }
+
+        $nomSaisi = is_string($item['nom'] ?? null) ? trim((string) $item['nom']) : '';
+        $nom = $nomSaisi !== '' ? mb_substr($nomSaisi, 0, 120) : ('Répartition ' . $jjmm . ' · ' . ($idx + 1));
+
+        $tournees[] = [
+            'chauffeur_id' => $chauffeurId,
+            'chauffeur_nom' => (string) $chauffeursById[$chauffeurId]['nom'],
+            'point_ids' => $pointIds,
+            'nom' => $nom,
+        ];
+    }
+
+    $tourtypesRepo = new TourneesTypesRepository($pdo, $entrepriseId);
+    $affectationsRepo = new AffectationsRepository($pdo, $entrepriseId);
+
+    $pdo->beginTransaction();
+    try {
+        // Revérifier que chaque chauffeur est toujours libre à cette date.
+        $conflits = [];
+        foreach ($tournees as $t) {
+            $existant = $affectationsRepo->findByJourChauffeur($date, $t['chauffeur_id']);
+            if ($existant !== null) {
+                $typePrecedent = $tourtypesRepo->find((string) $existant['tournee_type_id']);
+                $tourneeNom = $typePrecedent !== null ? (string) $typePrecedent['nom'] : 'une autre tournée';
+                $conflits[] = [
+                    'chauffeur_id' => $t['chauffeur_id'],
+                    'chauffeur_nom' => $t['chauffeur_nom'],
+                    'tournee_nom' => $tourneeNom,
+                    'message' => $t['chauffeur_nom'] . ' est déjà affecté à ' . $tourneeNom . '.',
+                ];
+            }
+        }
+
+        if ($conflits !== []) {
+            $pdo->rollBack();
+            Response::error(
+                'CHAUFFEUR_INDISPONIBLE',
+                'Un ou plusieurs chauffeurs sont déjà affectés ce jour-là.',
+                409,
+                ['conflits' => $conflits]
+            );
+        }
+
+        $creees = [];
+        foreach ($tournees as $t) {
+            $tourTypeId = Repository::uuid();
+            $tourtypesRepo->create($tourTypeId, $t['nom'], !$enregistrerTypes);
+            $tourtypesRepo->replaceLieux(
+                $tourTypeId,
+                array_map(static fn (string $pid): array => ['id' => $pid, 'archive' => false], $t['point_ids'])
+            );
+            $affectationId = $affectationsRepo->upsert($date, $tourTypeId, $t['chauffeur_id'], $heureDepart);
+            $creees[] = [
+                'affectation_id' => $affectationId,
+                'tournee_type_id' => $tourTypeId,
+                'chauffeur_id' => $t['chauffeur_id'],
+                'nom' => $t['nom'],
+            ];
+        }
+
+        $pdo->commit();
+    } catch (\Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
+
+    Response::success([
+        'date' => $date,
+        'affectees' => count($creees),
+        'tournees' => $creees,
+    ]);
+});

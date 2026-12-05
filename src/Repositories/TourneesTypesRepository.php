@@ -8,7 +8,7 @@ final class TourneesTypesRepository extends Repository
     public function list(): array
     {
         return $this->fetchAll(
-            'SELECT * FROM tournees_types WHERE entreprise_id = ? ORDER BY nom',
+            'SELECT * FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0 ORDER BY nom',
             [$this->entreprise()]
         );
     }
@@ -41,11 +41,11 @@ final class TourneesTypesRepository extends Repository
         return $tournee;
     }
 
-    public function create(string $id, string $nom): void
+    public function create(string $id, string $nom, bool $ponctuelle = false): void
     {
         $this->run(
-            'INSERT INTO tournees_types (id, entreprise_id, nom) VALUES (?, ?, ?)',
-            [$id, $this->entreprise(), $nom]
+            'INSERT INTO tournees_types (id, entreprise_id, nom, ponctuelle) VALUES (?, ?, ?, ?)',
+            [$id, $this->entreprise(), $nom, $ponctuelle ? 1 : 0]
         );
     }
 
