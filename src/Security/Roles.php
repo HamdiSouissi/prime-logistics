@@ -40,6 +40,10 @@ final class Roles
         'users.reset_password' => ['admin'],
         'users.deactivate' => ['admin'],
         'settings.company.save' => self::ENCADREMENT,
+        // V1.3.1 : répartition automatique (admin et dispatcher).
+        'repartition.disponibles' => self::ENCADREMENT,
+        'repartition.calculer' => self::ENCADREMENT,
+        'repartition.evaluer' => self::ENCADREMENT,
         // Actions M6 : import du téléphone, réservé à l'encadrement.
         'migration.import_device' => self::ENCADREMENT,
     ];
@@ -61,6 +65,9 @@ final class Roles
         'users.reset_password',
         'users.deactivate',
         'settings.company.save',
+        'repartition.disponibles',
+        'repartition.calculer',
+        'repartition.evaluer',
         'migration.import_device',
     ];
 

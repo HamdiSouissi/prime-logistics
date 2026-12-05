@@ -135,6 +135,12 @@ return [
         'live'            => [
             'today'       => 30,               // suivi de l'encadrement
         ],
+        'repartition'     => [
+            'disponibles' => 10,
+            'calculer'    => 10,
+            'evaluer'     => 10,
+            'affecter'    => 5,
+        ],
         'ai'              => 10,
     ],
     // Base MySQL. Absent ou sans clé `name` : l'application fonctionne comme la V1.1,

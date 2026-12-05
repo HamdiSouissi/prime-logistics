@@ -73,3 +73,34 @@ Lecture seule (chauffeur → 403). Renvoie `{ stats: [...] }` trié par nom de t
 'tours.position' => 10,
 'live.today'     => 30,
 ```
+
+## V1.3.1 — Répartition automatique
+
+Toutes les actions `repartition.*` sont réservées à l'encadrement (`admin`, `dispatcher` ; chauffeur → `403 FORBIDDEN`) et exigent le jeton CSRF (`X-CSRF-Token`).
+
+### `repartition.disponibles` — POST (10/min)
+Entrée : `{ date: "AAAA-MM-JJ" }`.
+Sortie : `{ date, chauffeurs: [{ id, nom, initiales, deja_affecte, tournee_nom }] }` pour les chauffeurs actifs de l'entreprise.
+
+### `repartition.calculer` — POST (10/min)
+Entrée : `{ point_ids: string[], chauffeur_ids: string[], date: "AAAA-MM-JJ", heure_depart?: "HH:MM", duree_max?: int }`.
+Contraintes : 1 à 99 points, 1 à 10 chauffeurs, `duree_max` entre 120 et 720 min (défaut 420), dépôt configuré. Aucune écriture en base.
+Sortie : `{ tournees: [{ chauffeur: { id, nom, initiales }, couleur, arrets: [{ point_id, nom, adresse, lat, lng, type, arrivee_prevue, duree_arret_min }], duree_min, conduite_min, sur_place_min, distance_km, depart, fin_prevue, trafic, niveau, depassement_min, creneaux_non_respectes }], total_points, total_duree_min, points_trop_loin: [{ point_id, nom, duree_seul_min }], chauffeurs_min_estime }`.
+
+### `repartition.evaluer` — POST (10/min)
+Entrée : `{ date, heure_depart, duree_max, tournees: [{ chauffeur_id, point_ids[] }], modifiees: int[] }`.
+Recalcule l'ordre, les durées, les niveaux et les heures de fin sans redistribuer les points ; TomTom n'est appelé que pour les tournées d'indices dans `modifiees`.
+
+### `repartition.affecter` — POST (5/min)
+Entrée : `{ date, heure_depart, duree_max, tournees: [{ chauffeur_id, point_ids[], nom }], enregistrer_types: bool }`.
+Revérifie la disponibilité des chauffeurs (`409 CHAUFFEUR_INDISPONIBLE` en cas de conflit), puis enregistre dans une transaction PDO unique les tournées types (`ponctuelle = 1` sauf si `enregistrer_types = true`) et les affectations.
+
+### Limitation (`config.example.php`)
+```php
+'repartition' => [
+    'disponibles' => 10,
+    'calculer'    => 10,
+    'evaluer'     => 10,
+    'affecter'    => 5,
+],
+```

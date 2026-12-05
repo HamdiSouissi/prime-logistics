@@ -18,8 +18,10 @@ use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
+use PrimeLogistics\Services\TspSolver;
 
 /**
  * V1.2 M3 — API métier : lieux, tournées types, planning, tournées,
@@ -1195,4 +1197,218 @@ $router->register('settings.company.save', static function (Request $request) us
     (new EntreprisesRepository(Database::get(Config::all()), (string) $session['entreprise_id']))
         ->saveSettings($reglages);
     Response::success(['saved' => true]);
+});
+
+// ------------------------------------------------ répartition automatique ---
+
+$creerRepartitionService = static function () use ($buildRouting): RepartitionService {
+    $routing = $buildRouting();
+    $tsp = new TspSolver(
+        (int) Config::get('optimizer.exact_max', 14),
+        (int) Config::get('optimizer.two_opt_passes', 12),
+        (int) Config::get('optimizer.multi_starts', 10)
+    );
+
+    return new RepartitionService(
+        $routing['osrm'],
+        $routing['tomtom'],
+        $tsp,
+        (array) Config::get('prediction', []),
+        (string) Config::get('app.timezone', 'Europe/Paris')
+    );
+};
+
+$router->register('repartition.disponibles', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $date = is_string($payload['date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $payload['date']) === 1
+        ? (string) $payload['date']
+        : date('Y-m-d', strtotime('+1 day'));
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $utilisateurs = (new UtilisateursRepository($pdo, $entrepriseId))->listActifs();
+    $affectations = (new AffectationsRepository($pdo, $entrepriseId))->duJour($date);
+
+    $parChauffeur = [];
+    foreach ($affectations as $aff) {
+        $cid = (string) $aff['chauffeur_id'];
+        if (!isset($parChauffeur[$cid])) {
+            $parChauffeur[$cid] = (string) $aff['tournee_type_nom'];
+        }
+    }
+
+    $chauffeurs = [];
+    foreach ($utilisateurs as $u) {
+        if ((string) ($u['role'] ?? '') !== 'chauffeur') {
+            continue;
+        }
+        $id = (string) $u['id'];
+        $dejaAffecte = isset($parChauffeur[$id]);
+        $chauffeurs[] = [
+            'id' => $id,
+            'nom' => (string) $u['nom'],
+            'initiales' => RepartitionService::initiales((string) $u['nom']),
+            'deja_affecte' => $dejaAffecte,
+            'tournee_nom' => $dejaAffecte ? $parChauffeur[$id] : null,
+        ];
+    }
+
+    Response::success(['date' => $date, 'chauffeurs' => $chauffeurs]);
+});
+
+$router->register('repartition.calculer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $creerRepartitionService): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+
+    $pointIdsRaw = is_array($payload['point_ids'] ?? null) ? $payload['point_ids'] : [];
+    $chauffeurIdsRaw = is_array($payload['chauffeur_ids'] ?? null) ? $payload['chauffeur_ids'] : [];
+    $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
+    $heureDepart = is_string($payload['heure_depart'] ?? null) && trim((string) $payload['heure_depart']) !== ''
+        ? trim((string) $payload['heure_depart'])
+        : RepartitionService::DEFAULT_HEURE_DEPART;
+    $dureeMax = isset($payload['duree_max']) && is_numeric($payload['duree_max'])
+        ? (int) $payload['duree_max']
+        : RepartitionService::DEFAULT_DUREE_MAX;
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    if ($entreprise === null || $entreprise['depot_lat'] === null || $entreprise['depot_lng'] === null) {
+        Response::error('DEPOT_MISSING', 'Configurez d’abord l’adresse du dépôt dans les réglages.', 400);
+    }
+    $depot = ['lat' => (float) $entreprise['depot_lat'], 'lng' => (float) $entreprise['depot_lng']];
+
+    $lieuxRepo = new LieuxRepository($pdo, $entrepriseId);
+    $pointsById = [];
+    foreach ($lieuxRepo->list() as $lieu) {
+        $pointsById[(string) $lieu['id']] = $lieu;
+    }
+
+    $points = [];
+    $vusPoints = [];
+    foreach ($pointIdsRaw as $rawId) {
+        $pid = is_string($rawId) ? trim($rawId) : '';
+        if ($pid === '' || isset($vusPoints[$pid])) {
+            continue;
+        }
+        if (!isset($pointsById[$pid])) {
+            Response::error('POINT_NOT_FOUND', 'Un des points sélectionnés est introuvable.', 404);
+        }
+        $vusPoints[$pid] = true;
+        $points[] = $pointsById[$pid];
+    }
+
+    $usersRepo = new UtilisateursRepository($pdo, $entrepriseId);
+    $chauffeursById = [];
+    foreach ($usersRepo->listActifs() as $u) {
+        if ((string) ($u['role'] ?? '') === 'chauffeur') {
+            $chauffeursById[(string) $u['id']] = $u;
+        }
+    }
+
+    $chauffeurs = [];
+    $vusChauffeurs = [];
+    foreach ($chauffeurIdsRaw as $rawId) {
+        $cid = is_string($rawId) ? trim($rawId) : '';
+        if ($cid === '' || isset($vusChauffeurs[$cid])) {
+            continue;
+        }
+        if (!isset($chauffeursById[$cid])) {
+            Response::error('CHAUFFEUR_NOT_FOUND', 'Un chauffeur sélectionné est introuvable ou inactif.', 404);
+        }
+        $vusChauffeurs[$cid] = true;
+        $chauffeurs[] = $chauffeursById[$cid];
+    }
+
+    try {
+        $resultat = $creerRepartitionService()->calculer(
+            $depot,
+            $points,
+            $chauffeurs,
+            $entreprise,
+            $date,
+            $heureDepart,
+            $dureeMax
+        );
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_REPARTITION', $error->getMessage(), 400);
+    } catch (RuntimeException) {
+        Response::error(
+            'ROUTING_UNAVAILABLE',
+            'Le service de calcul d’itinéraire est momentanément indisponible. Réessayez dans un instant.',
+            503
+        );
+    }
+
+    Response::success($resultat);
+});
+
+$router->register('repartition.evaluer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $creerRepartitionService): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+
+    $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
+    $heureDepart = is_string($payload['heure_depart'] ?? null) && trim((string) $payload['heure_depart']) !== ''
+        ? trim((string) $payload['heure_depart'])
+        : RepartitionService::DEFAULT_HEURE_DEPART;
+    $dureeMax = isset($payload['duree_max']) && is_numeric($payload['duree_max'])
+        ? (int) $payload['duree_max']
+        : RepartitionService::DEFAULT_DUREE_MAX;
+    $tourneesRaw = is_array($payload['tournees'] ?? null) ? array_values($payload['tournees']) : [];
+    $modifiees = is_array($payload['modifiees'] ?? null) ? array_values($payload['modifiees']) : [];
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    if ($entreprise === null || $entreprise['depot_lat'] === null || $entreprise['depot_lng'] === null) {
+        Response::error('DEPOT_MISSING', 'Configurez d’abord l’adresse du dépôt dans les réglages.', 400);
+    }
+    $depot = ['lat' => (float) $entreprise['depot_lat'], 'lng' => (float) $entreprise['depot_lng']];
+
+    $pointsById = [];
+    foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
+        $pointsById[(string) $lieu['id']] = $lieu;
+    }
+    $chauffeursById = [];
+    foreach ((new UtilisateursRepository($pdo, $entrepriseId))->listActifs() as $u) {
+        if ((string) ($u['role'] ?? '') === 'chauffeur') {
+            $chauffeursById[(string) $u['id']] = $u;
+        }
+    }
+
+    $tourneesInput = [];
+    foreach ($tourneesRaw as $item) {
+        if (!is_array($item)) {
+            Response::error('INVALID_REPARTITION', 'Format de tournée invalide.', 400);
+        }
+        $tourneesInput[] = [
+            'chauffeur_id' => is_string($item['chauffeur_id'] ?? null) ? (string) $item['chauffeur_id'] : '',
+            'point_ids' => is_array($item['point_ids'] ?? null) ? array_values($item['point_ids']) : [],
+        ];
+    }
+
+    try {
+        $resultat = $creerRepartitionService()->evaluer(
+            $depot,
+            $tourneesInput,
+            $pointsById,
+            $chauffeursById,
+            $entreprise,
+            $date,
+            $heureDepart,
+            $dureeMax,
+            $modifiees
+        );
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_REPARTITION', $error->getMessage(), 400);
+    } catch (RuntimeException) {
+        Response::error(
+            'ROUTING_UNAVAILABLE',
+            'Le service de calcul d’itinéraire est momentanément indisponible. Réessayez dans un instant.',
+            503
+        );
+    }
+
+    Response::success($resultat);
 });
