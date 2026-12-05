@@ -1,0 +1,1465 @@
+// V1.3.1 — Fenêtre « Répartition automatique » (admin et dispatcher).
+// Un seul module pour ordinateur (fenêtre macOS) et mobile (feuille de verre),
+// en 4 étapes : 1 Points · 2 Chauffeurs · 3 Date · 4 Résultat.
+
+import { apiRequest } from '../api.js';
+import { getEntreprise } from '../auth.js';
+import { couleurTournee, initialesNom, nomCourt } from '../bureau-format.js';
+import {
+  abonnerTracesRoutiers,
+  cheminRoutier,
+  demanderTracesRoutiers,
+  tronconRoutier,
+} from '../road-routes.js';
+import {
+  barreTitre,
+  notifierBureau,
+} from '../liquid-glass.js';
+import { enregistrerGardeFermeture } from '../lg-windows.js';
+import {
+  clearBureauLiveLayer,
+  getBureauLiveLayer,
+  getMapInstance,
+  insetsFenetreBureau,
+} from '../map.js';
+import { chargerPlanning } from '../planning-actions.js';
+import { SCREENS, getState, setState } from '../state.js';
+import { confirmDialog } from '../ui/dialog.js';
+import { clear, el } from '../ui/dom.js';
+
+const ETAPES = [
+  { num: 1, label: 'Points' },
+  { num: 2, label: 'Chauffeurs' },
+  { num: 3, label: 'Date' },
+  { num: 4, label: 'Résultat' },
+];
+
+const JOURS_SEMAINE_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const MOIS_FR = [
+  'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+];
+
+function aujourdHuiIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function demainIso() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function normaliserTexte(texte) {
+  return String(texte ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function formaterDureeMin(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (h === 0) return `${r} min`;
+  return r === 0 ? `${h} h 00` : `${h} h ${String(r).padStart(2, '0')}`;
+}
+
+function formaterDureeCourte(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  if (h === 0) return `${r} min`;
+  return r === 0 ? `${h} h` : `${h} h ${String(r).padStart(2, '0')}`;
+}
+
+function formaterDateLongueFr(dateIso) {
+  const dt = new Date(`${dateIso}T12:00:00`);
+  if (Number.isNaN(dt.getTime())) return dateIso;
+  return `${JOURS_SEMAINE_FR[dt.getDay()]} ${dt.getDate()} ${MOIS_FR[dt.getMonth()]}`;
+}
+
+function formaterJjMm(dateIso) {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(dateIso ?? ''));
+  return m ? `${m[2]}/${m[1]}` : '';
+}
+
+/** Test point-dans-polygone (algorithme ray-casting écrit à la main). */
+function pointDansPolygone(lat, lng, polygone) {
+  let dedans = false;
+  for (let i = 0, j = polygone.length - 1; i < polygone.length; j = i++) {
+    const xi = polygone[i][0];
+    const yi = polygone[i][1];
+    const xj = polygone[j][0];
+    const yj = polygone[j][1];
+    const coupe = ((yi > lng) !== (yj > lng))
+      && (lat < ((xj - xi) * (lng - yi)) / ((yj - yi) || 1e-12) + xi);
+    if (coupe) dedans = !dedans;
+  }
+  return dedans;
+}
+
+function creerEtatInitial() {
+  return {
+    etape: 1,
+    etapeMaxAtteinte: 1,
+    places: [],
+    tourTypes: [],
+    placesChargees: false,
+    placesChargement: false,
+    placesErreur: null,
+    selectedPointIds: new Set(),
+    recherchePoint: '',
+    lassoActif: false,
+    zonePolygone: null, // list<[lat, lng]>
+    chauffeurs: [],
+    chauffeursDateChargee: null,
+    chauffeursChargement: false,
+    chauffeursErreur: null,
+    selectedChauffeurIds: [],
+    afficherEstimation: false,
+    date: demainIso(),
+    heureDepart: '05:00',
+    dureeMaxMin: 420,
+    calculEnCours: false,
+    affectationEnCours: false,
+    resultat: null,
+    deplacementsManuels: false,
+    tourneeDeplieeIdx: null,
+    enregistrerTypes: false,
+    nomsTournees: [],
+    menuArret: null, // { tourIdx, arretIdx, pointId, nom }
+    menuChauffeurIdx: null,
+    menuAjoutChauffeur: false,
+  };
+}
+
+let rep = creerEtatInitial();
+let rootCourant = null;
+let overlayLasso = null;
+let desabonnerTraces = null;
+let gardeEnregistree = false;
+
+function travailEnCours() {
+  return rep.selectedPointIds.size > 0 || rep.etape > 1 || rep.resultat !== null;
+}
+
+async function demanderAbandon() {
+  if (!travailEnCours()) {
+    reinitialiser();
+    return true;
+  }
+  const ok = await confirmDialog({
+    title: 'Abandonner cette répartition ?',
+    message: 'Votre sélection et les tournées calculées seront perdues.',
+    confirmLabel: 'Abandonner',
+    cancelLabel: 'Continuer la répartition',
+    danger: true,
+  });
+  if (ok) {
+    reinitialiser();
+  }
+  return ok;
+}
+
+function reinitialiser() {
+  desactiverLasso();
+  clearBureauLiveLayer();
+  rep = creerEtatInitial();
+}
+
+function assurerGarde() {
+  if (gardeEnregistree) return;
+  gardeEnregistree = true;
+  enregistrerGardeFermeture('repartition-screen', demanderAbandon);
+}
+
+function dureeArretPoint(point) {
+  if (Number(point.duree_apprise_min) > 0) return Number(point.duree_apprise_min);
+  const reglages = getEntreprise()?.reglages ?? null;
+  if (point.type === 'boutique') return Number(reglages?.dureeBoutiqueMin ?? 5);
+  return Number(reglages?.dureeMagasinMin ?? 20);
+}
+
+function depotEntreprise() {
+  const r = getEntreprise()?.reglages ?? null;
+  if (Number.isFinite(r?.depotLat) && Number.isFinite(r?.depotLng)) {
+    return [Number(r.depotLat), Number(r.depotLng)];
+  }
+  const st = getState();
+  if (st.depot && Number.isFinite(st.depot.lat) && Number.isFinite(st.depot.lng)) {
+    return [Number(st.depot.lat), Number(st.depot.lng)];
+  }
+  return [45.7390, 4.8700];
+}
+
+function rafraichir() {
+  if (rootCourant && getState().screen === SCREENS.REPARTITION) {
+    renderRepartition(rootCourant, getState());
+  }
+}
+
+async function chargerDonneesEtape1() {
+  if (rep.placesChargees || rep.placesChargement) return;
+  rep.placesChargement = true;
+  rep.placesErreur = null;
+  try {
+    const [placesResp, ttResp] = await Promise.all([
+      apiRequest('places.list', {}),
+      apiRequest('tourtypes.list', {}).catch(() => ({ tourtypes: [] })),
+    ]);
+    rep.places = Array.isArray(placesResp?.places) ? placesResp.places : [];
+    rep.tourTypes = Array.isArray(ttResp?.tourtypes) ? ttResp.tourtypes : [];
+    rep.placesChargees = true;
+  } catch (err) {
+    rep.placesErreur = err?.message || 'Impossible de charger les points.';
+  } finally {
+    rep.placesChargement = false;
+    rafraichir();
+  }
+}
+
+async function chargerChauffeursDisponibles(date, notifierSiRetrait = false) {
+  rep.chauffeursChargement = true;
+  rep.chauffeursErreur = null;
+  try {
+    const data = await apiRequest('repartition.disponibles', { date });
+    const liste = Array.isArray(data?.chauffeurs) ? data.chauffeurs : [];
+    rep.chauffeurs = liste;
+    rep.chauffeursDateChargee = date;
+
+    const libresSet = new Set(liste.filter((c) => !c.deja_affecte).map((c) => String(c.id)));
+    const retires = [];
+    rep.selectedChauffeurIds = rep.selectedChauffeurIds.filter((cid) => {
+      if (libresSet.has(cid)) return true;
+      const info = liste.find((c) => String(c.id) === cid);
+      retires.push(info?.nom || 'Un chauffeur');
+      return false;
+    });
+    if (notifierSiRetrait && retires.length > 0) {
+      notifierBureau(
+        `${retires.join(', ')} déjà affecté${retires.length > 1 ? 's' : ''} ce jour-là : retiré${retires.length > 1 ? 's' : ''} de la sélection.`,
+        { ton: 'danger' },
+      );
+    }
+  } catch (err) {
+    rep.chauffeursErreur = err?.message || 'Impossible de charger les chauffeurs.';
+  } finally {
+    rep.chauffeursChargement = false;
+    rafraichir();
+  }
+}
+
+/* ------------------------------------------------------------------ Lasso */
+
+function desactiverLasso() {
+  const carte = getMapInstance();
+  if (carte) {
+    carte.dragging?.enable();
+  }
+  if (overlayLasso) {
+    overlayLasso.remove();
+    overlayLasso = null;
+  }
+  window.removeEventListener('keydown', onEchapLasso);
+  rep.lassoActif = false;
+}
+
+function onEchapLasso(event) {
+  if (event.key === 'Escape' && rep.lassoActif) {
+    desactiverLasso();
+    rafraichir();
+  }
+}
+
+function activerLasso() {
+  const carte = getMapInstance();
+  const container = carte?.getContainer();
+  if (!carte || !container) return;
+
+  rep.lassoActif = true;
+  carte.dragging?.disable();
+  window.addEventListener('keydown', onEchapLasso);
+
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'rep-lasso-svg');
+  const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+  poly.setAttribute('class', 'rep-lasso-shape');
+  svg.append(poly);
+
+  const capsule = el('div', {
+    className: 'lg rep-lasso-capsule',
+    text: 'Entourez les points · Échap pour annuler',
+  });
+
+  const wrap = el('div', { className: 'rep-lasso-overlay' }, [svg, capsule]);
+  container.append(wrap);
+  overlayLasso = wrap;
+
+  let trace = [];
+  let actifId = null;
+
+  const majPoly = () => {
+    poly.setAttribute('points', trace.map((p) => `${p.x},${p.y}`).join(' '));
+  };
+
+  const coord = (event) => {
+    const r = wrap.getBoundingClientRect();
+    return { x: event.clientX - r.left, y: event.clientY - r.top };
+  };
+
+  wrap.addEventListener('pointerdown', (event) => {
+    if (event.button && event.button !== 0) return;
+    event.preventDefault();
+    actifId = event.pointerId;
+    wrap.setPointerCapture?.(actifId);
+    trace = [coord(event)];
+    majPoly();
+  });
+
+  wrap.addEventListener('pointermove', (event) => {
+    if (actifId !== event.pointerId) return;
+    const pt = coord(event);
+    const prev = trace[trace.length - 1];
+    if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 4) {
+      trace.push(pt);
+      majPoly();
+    }
+  });
+
+  const terminer = (event) => {
+    if (actifId !== event.pointerId) return;
+    actifId = null;
+    if (trace.length >= 3) {
+      const polyLatLng = trace.map((p) => {
+        const ll = carte.containerPointToLatLng(window.L.point(p.x, p.y));
+        return [ll.lat, ll.lng];
+      });
+      rep.zonePolygone = polyLatLng;
+      for (const point of rep.places) {
+        if (pointDansPolygone(Number(point.lat), Number(point.lng), polyLatLng)) {
+          rep.selectedPointIds.add(String(point.id));
+        }
+      }
+    }
+    desactiverLasso();
+    rafraichir();
+  };
+
+  wrap.addEventListener('pointerup', terminer);
+  wrap.addEventListener('pointercancel', () => {
+    desactiverLasso();
+    rafraichir();
+  });
+}
+
+/* ------------------------------------------------------------------ Carte */
+
+function dessinerCarteRepartition() {
+  const carte = getMapInstance();
+  const calque = getBureauLiveLayer();
+  if (!carte || !calque || !window.L) return;
+
+  calque.clearLayers();
+  const depot = depotEntreprise();
+
+  if (rep.etape <= 3) {
+    if (Array.isArray(rep.zonePolygone) && rep.zonePolygone.length >= 3) {
+      window.L.polygon(rep.zonePolygone, {
+        color: '#0A0A0A',
+        weight: 2,
+        fillColor: '#000000',
+        fillOpacity: 0.08,
+        interactive: false,
+      }).addTo(calque);
+    }
+
+    const pts = [depot];
+    for (const point of rep.places) {
+      const pid = String(point.id);
+      const choisi = rep.selectedPointIds.has(pid);
+      const ll = [Number(point.lat), Number(point.lng)];
+      pts.push(ll);
+      const marker = window.L.marker(ll, {
+        icon: window.L.divIcon({
+          className: '',
+          html: `<div class="rep-map-dot ${choisi ? 'is-selected' : ''}"></div>`,
+          iconSize: [18, 18],
+          iconAnchor: [9, 9],
+        }),
+        zIndexOffset: choisi ? 180 : 40,
+        keyboard: false,
+      });
+      marker.on('click', () => {
+        if (rep.selectedPointIds.has(pid)) rep.selectedPointIds.delete(pid);
+        else rep.selectedPointIds.add(pid);
+        rafraichir();
+      });
+      marker.addTo(calque);
+    }
+
+    if (pts.length > 0 && rep.etape === 1 && !rep.lassoActif) {
+      cadrerFenetreBureau(carte, pts, { fenetreEl: rootCourant, animate: false });
+    }
+    return;
+  }
+
+  // Étape 4 : tracés routiers par tournée + marqueurs numérotés à la couleur.
+  if (!rep.resultat || !Array.isArray(rep.resultat.tournees)) return;
+
+  if (!desabonnerTraces) {
+    desabonnerTraces = abonnerTracesRoutiers(() => {
+      if (getState().screen === SCREENS.REPARTITION && rep.etape === 4) {
+        dessinerCarteRepartition();
+      }
+    });
+  }
+
+  const tousPoints = [depot];
+  const focusIdx = rep.tourneeDeplieeIdx;
+
+  rep.resultat.tournees.forEach((t, tIdx) => {
+    const arrets = Array.isArray(t.arrets) ? t.arrets : [];
+    if (arrets.length === 0) return;
+    const couleur = t.couleur || '#0A84FF';
+    const estFocus = focusIdx === null || focusIdx === tIdx;
+    const opacite = estFocus ? 0.92 : 0.35;
+
+    const suite = [depot, ...arrets.map((a) => [Number(a.lat), Number(a.lng)]), depot];
+    demanderTracesRoutiers(suite);
+
+    // Vérifie si au moins un tronçon a une géométrie routière en cache ; sinon pointillés droits.
+    let tousRoutiers = true;
+    for (let i = 0; i < suite.length - 1; i++) {
+      if (!tronconRoutier(suite[i], suite[i + 1])) {
+        tousRoutiers = false;
+        break;
+      }
+    }
+
+    const chemin = tousRoutiers ? cheminRoutier(suite) : suite;
+    window.L.polyline(chemin, {
+      color: couleur,
+      weight: estFocus ? 4.5 : 3,
+      opacity: opacite,
+      dashArray: tousRoutiers ? null : '4 8',
+      lineCap: 'round',
+      lineJoin: 'round',
+      interactive: false,
+    }).addTo(calque);
+
+    arrets.forEach((arret, aIdx) => {
+      const ll = [Number(arret.lat), Number(arret.lng)];
+      tousPoints.push(ll);
+      const marker = window.L.marker(ll, {
+        icon: window.L.divIcon({
+          className: '',
+          html: `<div class="rep-map-stop" style="background:${couleur};opacity:${estFocus ? 1 : 0.35}">${aIdx + 1}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        }),
+        zIndexOffset: estFocus ? 200 : 80,
+        keyboard: false,
+      });
+      marker.on('click', () => {
+        rep.menuArret = {
+          tourIdx: tIdx,
+          arretIdx: aIdx,
+          pointId: String(arret.point_id),
+          nom: String(arret.nom),
+        };
+        rafraichir();
+      });
+      marker.addTo(calque);
+    });
+  });
+
+  if (tousPoints.length > 0) {
+    cadrerFenetreBureau(carte, tousPoints, { fenetreEl: rootCourant, animate: false });
+  }
+}
+
+/* ----------------------------------------------------------- Étapes UI */
+
+function barreEtapes() {
+  const wrap = el('div', { className: 'rep-steps', attrs: { role: 'navigation', 'aria-label': 'Étapes' } });
+  ETAPES.forEach((et, idx) => {
+    if (idx > 0) wrap.append(el('span', { className: 'rep-steps__sep', text: '·', attrs: { 'aria-hidden': 'true' } }));
+    const courante = rep.etape === et.num;
+    const faite = et.num < rep.etape || (et.num <= rep.etapeMaxAtteinte && et.num < 4 && rep.etape === 4);
+    const cliquable = faite && !courante && !rep.calculEnCours && !rep.affectationEnCours;
+    const cls = `rep-step ${courante ? 'is-current' : ''} ${faite ? 'is-done' : ''}`;
+    const contenu = faite ? `✓ ${et.num} ${et.label}` : `${et.num} ${et.label}`;
+    if (cliquable) {
+      wrap.append(el('button', {
+        type: 'button',
+        className: cls,
+        text: contenu,
+        on: {
+          click: () => {
+            rep.etape = et.num;
+            if (et.num === 2 && rep.chauffeursDateChargee !== rep.date) {
+              void chargerChauffeursDisponibles(rep.date);
+            }
+            rafraichir();
+          },
+        },
+      }));
+    } else {
+      wrap.append(el('span', { className: cls, text: contenu }));
+    }
+  });
+  return wrap;
+}
+
+function renduEtape1(body) {
+  if (!rep.placesChargees && !rep.placesChargement && !rep.placesErreur) {
+    void chargerDonneesEtape1();
+  }
+
+  // Actions carte : lasso + effacer zone.
+  const barreOutils = el('div', { className: 'rep-toolbar' }, [
+    el('button', {
+      type: 'button',
+      className: `pill ${rep.lassoActif ? 'pk' : 'pg'} rep-btn-lasso`,
+      text: rep.lassoActif ? 'Zone en cours…' : '◌ Dessiner une zone',
+      attrs: { disabled: rep.placesChargement || rep.places.length === 0 },
+      on: {
+        click: () => {
+          if (rep.lassoActif) desactiverLasso();
+          else activerLasso();
+          rafraichir();
+        },
+      },
+    }),
+  ]);
+  if (rep.zonePolygone) {
+    barreOutils.append(el('button', {
+      type: 'button',
+      className: 'pill pg',
+      text: 'Effacer la zone',
+      on: {
+        click: () => {
+          rep.zonePolygone = null;
+          rafraichir();
+        },
+      },
+    }));
+  }
+  body.append(barreOutils);
+
+  // Résumé sélection.
+  let nbMag = 0;
+  let nbBout = 0;
+  let dureeSurPlaceMin = 0;
+  for (const p of rep.places) {
+    if (!rep.selectedPointIds.has(String(p.id))) continue;
+    if (p.type === 'boutique') nbBout++;
+    else nbMag++;
+    dureeSurPlaceMin += dureeArretPoint(p);
+  }
+  const nbTotal = rep.selectedPointIds.size;
+  const depasseMax = nbTotal > 99;
+
+  const resume = el('div', { className: 'rep-summary' }, [
+    el('span', {
+      className: `rep-summary__txt ${depasseMax ? 'is-error' : ''}`,
+      text: depasseMax
+        ? '99 points maximum par répartition'
+        : `${nbTotal} point${nbTotal > 1 ? 's' : ''} · ${nbMag} magasin${nbMag > 1 ? 's' : ''} · ${nbBout} boutique${nbBout > 1 ? 's' : ''} · ${formaterDureeMin(dureeSurPlaceMin)} sur place`,
+    }),
+  ]);
+  if (nbTotal > 0) {
+    resume.append(el('button', {
+      type: 'button',
+      className: 'rep-link-btn',
+      text: 'Tout désélectionner',
+      on: {
+        click: () => {
+          rep.selectedPointIds.clear();
+          rafraichir();
+        },
+      },
+    }));
+  }
+  body.append(resume);
+
+  // Pastilles Tournées types.
+  if (rep.tourTypes.length > 0) {
+    const nomsTries = rep.tourTypes.map((t) => t.nom);
+    const rangee = el('div', { className: 'rep-tt-strip' });
+    for (const tt of rep.tourTypes) {
+      const pts = Array.isArray(tt.places) ? tt.places : [];
+      const couleur = couleurTournee(tt.nom, nomsTries);
+      rangee.append(el('button', {
+        type: 'button',
+        className: 'rep-tt-chip',
+        on: {
+          click: () => {
+            for (const pl of pts) {
+              if (pl?.id) rep.selectedPointIds.add(String(pl.id));
+            }
+            rafraichir();
+          },
+        },
+      }, [
+        el('span', { className: 'rep-dot', style: { background: couleur } }),
+        el('span', { text: `${tt.nom} (${pts.length})` }),
+      ]));
+    }
+    body.append(el('p', { className: 'cap', text: 'TOURNÉES TYPES' }), rangee);
+  }
+
+  // Recherche + Tout cocher / décocher.
+  const inputRecherche = el('input', {
+    className: 'tt-search__input',
+    attrs: {
+      type: 'search',
+      id: 'rep-places-search',
+      placeholder: 'Nom ou adresse du point',
+      value: rep.recherchePoint,
+      'aria-label': 'Rechercher un point',
+    },
+    on: {
+      input: (e) => {
+        rep.recherchePoint = e.target.value;
+        majListePoints();
+      },
+    },
+  });
+  body.append(el('label', { className: 'tt-search', attrs: { for: 'rep-places-search' } }, [inputRecherche]));
+
+  const enteteListe = el('div', { className: 'rep-list-head' });
+  const carteListe = el('div', { className: 'gc rep-points-list' });
+  body.append(enteteListe, carteListe);
+
+  function majListePoints() {
+    clear(enteteListe);
+    clear(carteListe);
+
+    if (rep.placesChargement) {
+      enteteListe.append(el('p', { className: 'cap', text: 'TOUS LES POINTS' }));
+      carteListe.append(el('div', { className: 'rep-empty', text: 'Chargement des points…' }));
+      return;
+    }
+    if (rep.placesErreur) {
+      enteteListe.append(el('p', { className: 'cap', text: 'TOUS LES POINTS' }));
+      carteListe.append(el('div', { className: 'rep-empty' }, [
+        el('span', { text: rep.placesErreur }),
+        el('button', {
+          type: 'button',
+          className: 'pill pg',
+          text: 'Réessayer',
+          on: {
+            click: () => {
+              rep.placesErreur = null;
+              void chargerDonneesEtape1();
+            },
+          },
+        }),
+      ]));
+      return;
+    }
+
+    const q = normaliserTexte(rep.recherchePoint);
+    const filtres = rep.places.filter((p) => {
+      if (!q) return true;
+      return normaliserTexte(p.nom).includes(q) || normaliserTexte(p.adresse).includes(q);
+    });
+
+    const tousCoches = filtres.length > 0 && filtres.every((p) => rep.selectedPointIds.has(String(p.id)));
+    enteteListe.append(
+      el('p', { className: 'cap', text: `TOUS LES POINTS (${filtres.length})` }),
+      filtres.length > 0
+        ? el('button', {
+          type: 'button',
+          className: 'rep-link-btn',
+          text: tousCoches ? 'Tout décocher' : 'Tout cocher',
+          on: {
+            click: () => {
+              if (tousCoches) {
+                for (const p of filtres) rep.selectedPointIds.delete(String(p.id));
+              } else {
+                for (const p of filtres) rep.selectedPointIds.add(String(p.id));
+              }
+              rafraichir();
+            },
+          },
+        })
+        : null,
+    );
+
+    if (filtres.length === 0) {
+      carteListe.append(el('div', { className: 'rep-empty', text: 'Aucun point trouvé.' }));
+      return;
+    }
+
+    for (const p of filtres) {
+      const pid = String(p.id);
+      const coche = rep.selectedPointIds.has(pid);
+      const labelType = p.type === 'boutique' ? 'Boutique' : 'Magasin';
+      const ligne = el('label', { className: 'rep-check-row' }, [
+        el('input', {
+          type: 'checkbox',
+          attrs: { checked: coche },
+          on: {
+            change: (e) => {
+              if (e.target.checked) rep.selectedPointIds.add(pid);
+              else rep.selectedPointIds.delete(pid);
+              rafraichir();
+            },
+          },
+        }),
+        el('span', { className: 'rep-check-row__txt' }, [
+          el('strong', { className: 'rep-check-row__nom', text: String(p.nom || '') }),
+          p.adresse ? el('span', { className: 'rep-check-row__adr', text: String(p.adresse) }) : null,
+        ]),
+        el('span', { className: `rep-badge ${p.type === 'boutique' ? 'is-boutique' : ''}`, text: labelType }),
+      ]);
+      carteListe.append(ligne);
+    }
+  }
+
+  majListePoints();
+}
+
+function renduEtape2(body) {
+  if (rep.chauffeursDateChargee !== rep.date && !rep.chauffeursChargement && !rep.chauffeursErreur) {
+    void chargerChauffeursDisponibles(rep.date);
+  }
+
+  const nbCh = rep.selectedChauffeurIds.length;
+  const surPlaceMin = rep.places.reduce(
+    (acc, p) => (rep.selectedPointIds.has(String(p.id)) ? acc + dureeArretPoint(p) : acc),
+    0,
+  );
+  const estimeCh = Math.max(1, Math.ceil((surPlaceMin * 1.35) / rep.dureeMaxMin));
+
+  body.append(el('div', { className: 'rep-summary' }, [
+    el('span', {
+      className: `rep-summary__txt ${nbCh > 10 ? 'is-error' : ''}`,
+      text: nbCh > 10
+        ? '10 chauffeurs maximum par répartition'
+        : `${nbCh} chauffeur${nbCh > 1 ? 's' : ''} sélectionné${nbCh > 1 ? 's' : ''}`,
+    }),
+    el('button', {
+      type: 'button',
+      className: 'rep-link-btn',
+      text: 'Combien m’en faut-il ?',
+      on: {
+        click: () => {
+          rep.afficherEstimation = !rep.afficherEstimation;
+          rafraichir();
+        },
+      },
+    }),
+  ]));
+
+  if (rep.afficherEstimation) {
+    body.append(el('div', {
+      className: 'rep-banner rep-banner--info',
+      text: `Environ ${estimeCh} chauffeur${estimeCh > 1 ? 's' : ''} pour ${formaterDureeCourte(rep.dureeMaxMin)} maximum.`,
+    }));
+  }
+
+  const liste = el('div', { className: 'gc rep-drivers-list' });
+  if (rep.chauffeursChargement) {
+    liste.append(el('div', { className: 'rep-empty', text: 'Chargement des disponibilités…' }));
+  } else if (rep.chauffeursErreur) {
+    liste.append(el('div', { className: 'rep-empty' }, [
+      el('span', { text: rep.chauffeursErreur }),
+      el('button', {
+        type: 'button',
+        className: 'pill pg',
+        text: 'Réessayer',
+        on: {
+          click: () => {
+            rep.chauffeursErreur = null;
+            void chargerChauffeursDisponibles(rep.date);
+          },
+        },
+      }),
+    ]));
+  } else if (rep.chauffeurs.length === 0) {
+    liste.append(el('div', { className: 'rep-empty', text: 'Aucun chauffeur actif trouvé.' }));
+  } else {
+    for (const ch of rep.chauffeurs) {
+      const cid = String(ch.id);
+      const occupe = Boolean(ch.deja_affecte);
+      const coche = !occupe && rep.selectedChauffeurIds.includes(cid);
+      const sous = occupe ? `Déjà affecté · ${ch.tournee_nom || 'autre tournée'}` : null;
+      liste.append(el('label', { className: `rep-driver-row ${occupe ? 'is-disabled' : ''}` }, [
+        el('span', { className: 'av', text: String(ch.initiales || initialesNom(ch.nom)) }),
+        el('span', { className: 'rep-driver-row__txt' }, [
+          el('strong', { text: String(ch.nom || '') }),
+          sous ? el('span', { className: 'rep-driver-row__sub', text: sous }) : null,
+        ]),
+        el('input', {
+          type: 'checkbox',
+          attrs: { checked: coche, disabled: occupe },
+          on: {
+            change: (e) => {
+              if (e.target.checked) {
+                if (!rep.selectedChauffeurIds.includes(cid)) rep.selectedChauffeurIds.push(cid);
+              } else {
+                rep.selectedChauffeurIds = rep.selectedChauffeurIds.filter((id) => id !== cid);
+              }
+              rafraichir();
+            },
+          },
+        }),
+      ]));
+    }
+  }
+  body.append(liste);
+}
+
+function renduEtape3(body) {
+  const minDate = aujourdHuiIso();
+  const maxJaune = rep.dureeMaxMin + 120;
+
+  const carte = el('div', { className: 'gc rep-params-card' }, [
+    el('label', { className: 'rep-param-row' }, [
+      el('span', { className: 'rep-param-row__lbl', text: 'Date des tournées' }),
+      el('input', {
+        type: 'date',
+        className: 'rep-input',
+        attrs: { value: rep.date, min: minDate },
+        on: {
+          change: (e) => {
+            const nouvelle = e.target.value;
+            if (!nouvelle || nouvelle < minDate) {
+              notifierBureau('Choisissez une date à partir d’aujourd’hui.', { ton: 'danger' });
+              e.target.value = rep.date;
+              return;
+            }
+            rep.date = nouvelle;
+            void chargerChauffeursDisponibles(nouvelle, true);
+            rafraichir();
+          },
+        },
+      }),
+    ]),
+    el('label', { className: 'rep-param-row' }, [
+      el('span', { className: 'rep-param-row__lbl', text: 'Heure de départ' }),
+      el('input', {
+        type: 'time',
+        className: 'rep-input',
+        attrs: { value: rep.heureDepart },
+        on: {
+          change: (e) => {
+            rep.heureDepart = e.target.value || '05:00';
+          },
+        },
+      }),
+    ]),
+    el('div', { className: 'rep-param-row' }, [
+      el('span', { className: 'rep-param-row__lbl', text: 'Durée maximale' }),
+      el('div', { className: 'rep-stepper' }, [
+        el('button', {
+          type: 'button',
+          className: 'pill pg rep-stepper__btn',
+          text: '−',
+          attrs: { 'aria-label': 'Réduire de 30 minutes', disabled: rep.dureeMaxMin <= 120 },
+          on: {
+            click: () => {
+              rep.dureeMaxMin = Math.max(120, rep.dureeMaxMin - 30);
+              rafraichir();
+            },
+          },
+        }),
+        el('span', { className: 'num rep-stepper__val', text: formaterDureeMin(rep.dureeMaxMin) }),
+        el('button', {
+          type: 'button',
+          className: 'pill pg rep-stepper__btn',
+          text: '+',
+          attrs: { 'aria-label': 'Augmenter de 30 minutes', disabled: rep.dureeMaxMin >= 720 },
+          on: {
+            click: () => {
+              rep.dureeMaxMin = Math.min(720, rep.dureeMaxMin + 30);
+              rafraichir();
+            },
+          },
+        }),
+      ]),
+    ]),
+  ]);
+
+  body.append(
+    carte,
+    el('p', {
+      className: 'rep-hint',
+      text: `Au-delà de ${formaterDureeMin(rep.dureeMaxMin)} : alerte jaune jusqu’à ${formaterDureeMin(maxJaune)}, rouge après.`,
+    }),
+  );
+
+  if (rep.calculEnCours) {
+    body.append(el('div', { className: 'rep-loading', text: 'Calcul en cours…' }));
+  }
+}
+
+/* ----------------------------------------------------- Actions étape 3/4 */
+
+async function lancerCalcul(avecConfirmation = false) {
+  if (rep.calculEnCours) return;
+  if (avecConfirmation && rep.deplacementsManuels) {
+    const ok = await confirmDialog({
+      title: 'Recalculer la répartition ?',
+      message: 'Vos déplacements ou retraits manuels d’arrêts seront remplacés par le nouveau calcul.',
+      confirmLabel: 'Recalculer',
+      cancelLabel: 'Annuler',
+    });
+    if (!ok) return;
+  }
+
+  rep.calculEnCours = true;
+  rep.menuArret = null;
+  rep.menuChauffeurIdx = null;
+  rep.menuAjoutChauffeur = false;
+  rafraichir();
+
+  try {
+    const res = await apiRequest('repartition.calculer', {
+      point_ids: [...rep.selectedPointIds],
+      chauffeur_ids: rep.selectedChauffeurIds,
+      date: rep.date,
+      heure_depart: rep.heureDepart,
+      duree_max: rep.dureeMaxMin,
+    });
+    rep.resultat = res;
+    rep.deplacementsManuels = false;
+    rep.tourneeDeplieeIdx = null;
+    rep.etape = 4;
+    rep.etapeMaxAtteinte = 4;
+    const jjmm = formaterJjMm(rep.date);
+    rep.nomsTournees = (res.tournees ?? []).map((_, idx) => `Répartition ${jjmm} · ${idx + 1}`);
+  } catch (err) {
+    notifierBureau(err?.message || 'Le calcul a échoué.', { ton: 'danger' });
+  } finally {
+    rep.calculEnCours = false;
+    rafraichir();
+  }
+}
+
+async function reevaluerTournees(tourneesModifieesIndices) {
+  if (!rep.resultat || rep.calculEnCours) return;
+  const payloadTournees = rep.resultat.tournees.map((t) => ({
+    chauffeur_id: String(t.chauffeur.id),
+    point_ids: (t.arrets ?? []).map((a) => String(a.point_id)),
+  }));
+  rep.calculEnCours = true;
+  rafraichir();
+  try {
+    const res = await apiRequest('repartition.evaluer', {
+      date: rep.date,
+      heure_depart: rep.heureDepart,
+      duree_max: rep.dureeMaxMin,
+      tournees: payloadTournees,
+      modifiees: tourneesModifieesIndices,
+    });
+    rep.resultat = res;
+    rep.deplacementsManuels = true;
+  } catch (err) {
+    notifierBureau(err?.message || 'Impossible de recalculer ces tournées.', { ton: 'danger' });
+  } finally {
+    rep.calculEnCours = false;
+    rafraichir();
+  }
+}
+
+async function affecterAuPlanning() {
+  if (!rep.resultat || rep.affectationEnCours) return;
+  const tournees = rep.resultat.tournees ?? [];
+  const rouges = tournees.filter((t) => t.niveau === 'rouge').length;
+  if (rouges > 0) {
+    const ok = await confirmDialog({
+      title: `${rouges} tournée${rouges > 1 ? 's' : ''} dépasse${rouges > 1 ? 'nt' : ''} ${formaterDureeCourte(rep.dureeMaxMin + 120)}`,
+      message: 'Affecter quand même au planning ?',
+      confirmLabel: 'Affecter quand même',
+      cancelLabel: 'Revenir à l’ajustement',
+      danger: true,
+    });
+    if (!ok) return;
+  }
+
+  const jjmm = formaterJjMm(rep.date);
+  const corpsTournees = tournees
+    .map((t, idx) => ({
+      chauffeur_id: String(t.chauffeur.id),
+      point_ids: (t.arrets ?? []).map((a) => String(a.point_id)),
+      nom: (rep.nomsTournees[idx] || `Répartition ${jjmm} · ${idx + 1}`).trim(),
+    }))
+    .filter((t) => t.point_ids.length > 0);
+
+  if (corpsTournees.length === 0) {
+    notifierBureau('Aucun arrêt à affecter.', { ton: 'danger' });
+    return;
+  }
+
+  rep.affectationEnCours = true;
+  rafraichir();
+
+  try {
+    await apiRequest('repartition.affecter', {
+      date: rep.date,
+      heure_depart: rep.heureDepart,
+      duree_max: rep.dureeMaxMin,
+      tournees: corpsTournees,
+      enregistrer_types: rep.enregistrerTypes,
+    });
+    const dateCible = rep.date;
+    const nbAffectees = corpsTournees.length;
+    notifierBureau(
+      `${nbAffectees} tournée${nbAffectees > 1 ? 's' : ''} affectée${nbAffectees > 1 ? 's' : ''} au planning du ${formaterDateLongueFr(dateCible)}`,
+    );
+    reinitialiser();
+    setState({
+      screen: SCREENS.PLANNING,
+      planningDate: dateCible,
+      planningDay: dateCible,
+    });
+    void chargerPlanning(true);
+  } catch (err) {
+    const conflits = Array.isArray(err?.details?.conflits) ? err.details.conflits : null;
+    if (err?.status === 409 && conflits && conflits.length > 0) {
+      notifierBureau(conflits.map((c) => c.message || c.chauffeur_nom).join(' · '), { ton: 'danger' });
+    } else {
+      notifierBureau(err?.message || 'L’affectation a échoué.', { ton: 'danger' });
+    }
+  } finally {
+    rep.affectationEnCours = false;
+    rafraichir();
+  }
+}
+
+function chauffeursLibresNonUtilises() {
+  const utilises = new Set((rep.resultat?.tournees ?? []).map((t) => String(t.chauffeur.id)));
+  return rep.chauffeurs.filter((c) => !c.deja_affecte && !utilises.has(String(c.id)));
+}
+
+function renduEtape4(body) {
+  const res = rep.resultat;
+  if (!res) return;
+
+  const tournees = Array.isArray(res.tournees) ? res.tournees : [];
+  const rouges = tournees.filter((t) => t.niveau === 'rouge');
+  const jaunes = tournees.filter((t) => t.niveau === 'jaune');
+  const libres = chauffeursLibresNonUtilises();
+
+  // Alertes en haut.
+  if (rouges.length > 0) {
+    const box = el('div', { className: 'rep-banner rep-banner--danger' }, [
+      el('span', {
+        text: `${rouges.length} tournée${rouges.length > 1 ? 's' : ''} dépasse${rouges.length > 1 ? 'nt' : ''} ${formaterDureeCourte(rep.dureeMaxMin + 120)} · Ajoutez un chauffeur`,
+      }),
+      libres.length > 0 && rep.selectedChauffeurIds.length < 10
+        ? el('button', {
+          type: 'button',
+          className: 'pill pg rep-banner__btn',
+          text: '+ Ajouter un chauffeur',
+          on: {
+            click: () => {
+              rep.menuAjoutChauffeur = !rep.menuAjoutChauffeur;
+              rafraichir();
+            },
+          },
+        })
+        : null,
+    ]);
+    body.append(box);
+  } else if (jaunes.length > 0) {
+    body.append(el('div', {
+      className: 'rep-banner rep-banner--warn',
+      text: `${jaunes.length} tournée${jaunes.length > 1 ? 's' : ''} dépasse${jaunes.length > 1 ? 'nt' : ''} ${formaterDureeCourte(rep.dureeMaxMin)}`,
+    }));
+  }
+
+  const tropLoin = Array.isArray(res.points_trop_loin) ? res.points_trop_loin : [];
+  if (tropLoin.length > 0) {
+    const noms = tropLoin.map((p) => p.nom).join(', ');
+    body.append(el('div', {
+      className: 'rep-banner rep-banner--warn',
+      text: `${tropLoin.length} point${tropLoin.length > 1 ? 's' : ''} ${tropLoin.length > 1 ? 'sont trop loin' : 'est trop loin'} pour tenir en ${formaterDureeCourte(rep.dureeMaxMin)} : ${noms}`,
+    }));
+  }
+
+  // Barre d'outils résultat (+ Ajouter un chauffeur, Recalculer).
+  const actionsHaut = el('div', { className: 'rep-toolbar' });
+  if (libres.length > 0 && rep.selectedChauffeurIds.length < 10) {
+    actionsHaut.append(el('button', {
+      type: 'button',
+      className: 'pill pg',
+      text: '+ Ajouter un chauffeur',
+      attrs: { disabled: rep.calculEnCours },
+      on: {
+        click: () => {
+          rep.menuAjoutChauffeur = !rep.menuAjoutChauffeur;
+          rafraichir();
+        },
+      },
+    }));
+  }
+  actionsHaut.append(el('button', {
+    type: 'button',
+    className: 'pill pg',
+    text: 'Recalculer',
+    attrs: { disabled: rep.calculEnCours },
+    on: { click: () => void lancerCalcul(true) },
+  }));
+  body.append(actionsHaut);
+
+  // Sélecteur verre pour ajouter un chauffeur libre.
+  if (rep.menuAjoutChauffeur && libres.length > 0) {
+    const choix = el('div', { className: 'gc rep-popover' }, [
+      el('div', { className: 'rep-popover__title', text: 'Choisir un chauffeur libre à ajouter' }),
+      ...libres.map((ch) => el('button', {
+        type: 'button',
+        className: 'rep-popover__item',
+        text: String(ch.nom),
+        on: {
+          click: () => {
+            rep.menuAjoutChauffeur = false;
+            const cid = String(ch.id);
+            if (!rep.selectedChauffeurIds.includes(cid)) rep.selectedChauffeurIds.push(cid);
+            void lancerCalcul(false);
+          },
+        },
+      })),
+    ]);
+    body.append(choix);
+  }
+
+  if (rep.calculEnCours) {
+    body.append(el('div', { className: 'rep-loading', text: 'Mise à jour en cours…' }));
+  }
+
+  // Cartes de tournée.
+  const plafondJauge = rep.dureeMaxMin + 120;
+  tournees.forEach((t, tIdx) => {
+    const depliee = rep.tourneeDeplieeIdx === tIdx;
+    const arrets = Array.isArray(t.arrets) ? t.arrets : [];
+    const ratio = Math.min(100, Math.round((t.duree_min / plafondJauge) * 100));
+    const niveauTexte = t.niveau === 'ok'
+      ? 'Dans la limite'
+      : (t.niveau === 'jaune'
+        ? `Dépasse de ${formaterDureeCourte(t.depassement_min)}`
+        : `Dépasse de ${formaterDureeCourte(t.depassement_min)} · ajoutez un chauffeur`);
+
+    const btnChauffeur = el('button', {
+      type: 'button',
+      className: 'rep-driver-swap-btn',
+      text: nomCourt(t.chauffeur.nom),
+      attrs: { title: 'Échanger de chauffeur' },
+      on: {
+        click: (event) => {
+          event.stopPropagation();
+          rep.menuChauffeurIdx = rep.menuChauffeurIdx === tIdx ? null : tIdx;
+          rafraichir();
+        },
+      },
+    });
+
+    const entete = el('div', { className: 'rep-tour-card__head' }, [
+      el('span', { className: 'rep-dot', style: { background: t.couleur } }),
+      el('span', { className: 'rep-tour-card__title' }, [
+        document.createTextNode(`Tournée ${tIdx + 1} · `),
+        btnChauffeur,
+      ]),
+      el('span', { className: 'rep-tour-card__chev', text: depliee ? '▾' : '▸' }),
+    ]);
+
+    const resumeLigne = el('div', {
+      className: 'rep-tour-card__meta',
+      text: `${formaterDureeMin(t.duree_min)} · ${arrets.length} arrêt${arrets.length > 1 ? 's' : ''} · ${t.distance_km} km · Fin ~${t.fin_prevue}`,
+    });
+
+    const jauge = el('div', { className: 'rep-gauge' }, [
+      el('div', { className: 'rep-gauge__track' }, [
+        el('div', {
+          className: `rep-gauge__fill is-${t.niveau}`,
+          style: { width: `${ratio}%` },
+        }),
+      ]),
+      el('span', { className: `rep-gauge__lbl is-${t.niveau}`, text: niveauTexte }),
+    ]);
+
+    const tags = el('div', { className: 'rep-tour-card__tags' });
+    if (!t.trafic) {
+      tags.append(el('span', { className: 'rep-tag-muted', text: 'Sans trafic' }));
+    }
+    if (Number(t.creneaux_non_respectes) > 0) {
+      const nbCr = Number(t.creneaux_non_respectes);
+      tags.append(el('span', {
+        className: 'rep-tag-orange',
+        text: `${nbCr} créneau${nbCr > 1 ? 'x' : ''} non respecté${nbCr > 1 ? 's' : ''}`,
+      }));
+    }
+
+    const carte = el('div', {
+      className: `gc rep-tour-card ${depliee ? 'is-expanded' : ''}`,
+      on: {
+        click: () => {
+          rep.tourneeDeplieeIdx = depliee ? null : tIdx;
+          rafraichir();
+        },
+      },
+    }, [entete, resumeLigne, jauge, tags.childElementCount > 0 ? tags : null]);
+
+    // Menu d'échange de chauffeur (affichage seulement).
+    if (rep.menuChauffeurIdx === tIdx) {
+      const libresSwap = chauffeursLibresNonUtilises();
+      const pop = el('div', {
+        className: 'rep-popover-inline',
+        on: { click: (e) => e.stopPropagation() },
+      });
+      if (libresSwap.length === 0) {
+        pop.append(el('span', { className: 'rep-tag-muted', text: 'Aucun autre chauffeur libre.' }));
+      } else {
+        pop.append(
+          el('div', { className: 'rep-popover__title', text: 'Remplacer par' }),
+          ...libresSwap.map((ch) => el('button', {
+            type: 'button',
+            className: 'rep-popover__item',
+            text: String(ch.nom),
+            on: {
+              click: () => {
+                const ancienId = String(t.chauffeur.id);
+                const nouveauId = String(ch.id);
+                t.chauffeur = {
+                  id: nouveauId,
+                  nom: String(ch.nom),
+                  initiales: String(ch.initiales || initialesNom(ch.nom)),
+                };
+                rep.selectedChauffeurIds = rep.selectedChauffeurIds.map((id) => (id === ancienId ? nouveauId : id));
+                rep.menuChauffeurIdx = null;
+                rafraichir();
+              },
+            },
+          })),
+        );
+      }
+      carte.append(pop);
+    }
+
+    // Liste dépliée des arrêts.
+    if (depliee) {
+      const listeArrets = el('div', {
+        className: 'rep-stops-list',
+        on: { click: (e) => e.stopPropagation() },
+      });
+      if (arrets.length === 0) {
+        listeArrets.append(el('div', { className: 'rep-empty', text: 'Aucun arrêt dans cette tournée.' }));
+      } else {
+        arrets.forEach((a, aIdx) => {
+          listeArrets.append(el('button', {
+            type: 'button',
+            className: 'rep-stop-row',
+            on: {
+              click: () => {
+                rep.menuArret = {
+                  tourIdx: tIdx,
+                  arretIdx: aIdx,
+                  pointId: String(a.point_id),
+                  nom: String(a.nom),
+                };
+                rafraichir();
+              },
+            },
+          }, [
+            el('span', { className: 'rep-stop-num', style: { background: t.couleur }, text: String(aIdx + 1) }),
+            el('span', { className: 'rep-stop-nom', text: String(a.nom) }),
+            el('span', { className: 'num rep-stop-heure', text: String(a.arrivee_prevue || '—') }),
+          ]));
+        });
+      }
+      carte.append(listeArrets);
+    }
+
+    body.append(carte);
+  });
+
+  // Menu en verre « Déplacer vers » / « Retirer de la répartition » pour l'arrêt touché.
+  if (rep.menuArret) {
+    const { tourIdx, arretIdx, pointId, nom } = rep.menuArret;
+    const menu = el('div', { className: 'gc rep-popover rep-popover--arret' }, [
+      el('div', { className: 'rep-popover__head' }, [
+        el('strong', { text: nom }),
+        el('button', {
+          type: 'button',
+          className: 'rep-link-btn',
+          text: 'Fermer',
+          on: {
+            click: () => {
+              rep.menuArret = null;
+              rafraichir();
+            },
+          },
+        }),
+      ]),
+      el('div', { className: 'rep-popover__title', text: 'Déplacer vers' }),
+      ...tournees.map((autre, autreIdx) => {
+        if (autreIdx === tourIdx) return null;
+        return el('button', {
+          type: 'button',
+          className: 'rep-popover__item',
+          on: {
+            click: () => {
+              const source = tournees[tourIdx].arrets;
+              const [deplace] = source.splice(arretIdx, 1);
+              if (deplace) tournees[autreIdx].arrets.push(deplace);
+              rep.menuArret = null;
+              void reevaluerTournees([tourIdx, autreIdx]);
+            },
+          },
+        }, [
+          el('span', { className: 'rep-dot', style: { background: autre.couleur } }),
+          el('span', { text: `Tournée ${autreIdx + 1} · ${nomCourt(autre.chauffeur.nom)} (${formaterDureeMin(autre.duree_min)})` }),
+        ]);
+      }),
+      el('button', {
+        type: 'button',
+        className: 'rep-popover__item is-danger',
+        text: 'Retirer de la répartition',
+        on: {
+          click: () => {
+            tournees[tourIdx].arrets.splice(arretIdx, 1);
+            rep.selectedPointIds.delete(pointId);
+            rep.menuArret = null;
+            void reevaluerTournees([tourIdx]);
+          },
+        },
+      }),
+    ]);
+    body.append(menu);
+  }
+
+  // Case « Enregistrer aussi comme tournées types » + noms par tournée.
+  const blocTypes = el('div', { className: 'gc rep-save-types' }, [
+    el('label', { className: 'rep-check-row' }, [
+      el('input', {
+        type: 'checkbox',
+        attrs: { checked: rep.enregistrerTypes },
+        on: {
+          change: (e) => {
+            rep.enregistrerTypes = Boolean(e.target.checked);
+            rafraichir();
+          },
+        },
+      }),
+      el('span', { className: 'rep-check-row__txt', text: 'Enregistrer aussi comme tournées types' }),
+    ]),
+  ]);
+  if (rep.enregistrerTypes) {
+    const jjmm = formaterJjMm(rep.date);
+    tournees.forEach((_, idx) => {
+      if (!rep.nomsTournees[idx]) rep.nomsTournees[idx] = `Répartition ${jjmm} · ${idx + 1}`;
+      blocTypes.append(el('div', { className: 'rep-type-name-row' }, [
+        el('span', { className: 'rep-type-name-row__lbl', text: `Tournée ${idx + 1}` }),
+        el('input', {
+          type: 'text',
+          className: 'rep-input',
+          attrs: { value: rep.nomsTournees[idx], maxlength: 80 },
+          on: {
+            input: (e) => {
+              rep.nomsTournees[idx] = e.target.value;
+            },
+          },
+        }),
+      ]));
+    });
+  }
+  body.append(blocTypes);
+}
+
+/* ----------------------------------------------------------- Rendu global */
+
+export function quitterRepartition() {
+  desactiverLasso();
+  if (desabonnerTraces) {
+    desabonnerTraces();
+    desabonnerTraces = null;
+  }
+}
+
+export function renderRepartition(root) {
+  rootCourant = root;
+  assurerGarde();
+  clear(root);
+  root.dataset.etape = String(rep.etape);
+
+  const header = barreTitre({ titre: 'Répartition automatique' });
+  const stepsBar = barreEtapes();
+  const body = el('div', { className: 'win-body rep-body' });
+
+  if (rep.etape === 1) renduEtape1(body);
+  else if (rep.etape === 2) renduEtape2(body);
+  else if (rep.etape === 3) renduEtape3(body);
+  else renduEtape4(body);
+
+  // Barre du bas fixe.
+  const nbPts = rep.selectedPointIds.size;
+  const nbCh = rep.selectedChauffeurIds.length;
+  let etapeValide = false;
+  let labelSuivant = 'Continuer';
+  if (rep.etape === 1) {
+    etapeValide = nbPts >= 1 && nbPts <= 99;
+  } else if (rep.etape === 2) {
+    etapeValide = nbCh >= 1 && nbCh <= 10;
+  } else if (rep.etape === 3) {
+    etapeValide = Boolean(rep.date) && rep.date >= aujourdHuiIso() && !rep.calculEnCours;
+    labelSuivant = rep.calculEnCours ? 'Calcul en cours…' : 'Calculer les tournées';
+  } else {
+    const totalArrets = (rep.resultat?.tournees ?? []).reduce((n, t) => n + (t.arrets?.length ?? 0), 0);
+    etapeValide = totalArrets > 0 && !rep.calculEnCours && !rep.affectationEnCours;
+    labelSuivant = rep.affectationEnCours ? 'Affectation…' : 'Affecter au planning';
+  }
+
+  const pied = el('div', { className: 'rep-foot' }, [
+    el('button', {
+      type: 'button',
+      className: 'rep-foot__back',
+      text: 'Retour',
+      attrs: { disabled: rep.calculEnCours || rep.affectationEnCours },
+      on: {
+        click: async () => {
+          if (rep.etape > 1) {
+            rep.etape -= 1;
+            rafraichir();
+          } else {
+            const ok = await demanderAbandon();
+            if (ok) setState({ screen: SCREENS.PLANNING });
+          }
+        },
+      },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'pill pk rep-foot__next',
+      text: labelSuivant,
+      attrs: { disabled: !etapeValide },
+      on: {
+        click: () => {
+          if (rep.etape === 1) {
+            rep.etape = 2;
+            rep.etapeMaxAtteinte = Math.max(rep.etapeMaxAtteinte, 2);
+            if (rep.chauffeursDateChargee !== rep.date) void chargerChauffeursDisponibles(rep.date);
+            rafraichir();
+          } else if (rep.etape === 2) {
+            rep.etape = 3;
+            rep.etapeMaxAtteinte = Math.max(rep.etapeMaxAtteinte, 3);
+            rafraichir();
+          } else if (rep.etape === 3) {
+            void lancerCalcul(false);
+          } else {
+            void affecterAuPlanning();
+          }
+        },
+      },
+    }),
+  ]);
+
+  root.append(header, stepsBar, body, pied);
+  dessinerCarteRepartition();
+}

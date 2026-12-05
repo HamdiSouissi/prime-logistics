@@ -20,6 +20,8 @@ export const SCREENS = {
   EN_DIRECT: 'endirect',
   STATISTIQUES: 'stats',
   POINTS: 'points',
+  // V1.3.1 : répartition automatique.
+  REPARTITION: 'repartition',
 };
 
 let demoTour = null;

@@ -24,6 +24,13 @@ let agrandie = false;
 let actif = false;
 let onRecadrer = () => {};
 const observes = new WeakSet();
+const gardesFermeture = new Map();
+
+/** Enregistre un rappel de confirmation avant la fermeture d'une fenêtre bureau. */
+export function enregistrerGardeFermeture(screenId, fn) {
+  if (typeof fn === 'function') gardesFermeture.set(screenId, fn);
+  else gardesFermeture.delete(screenId);
+}
 
 function estOrdinateur() {
   return Boolean(window.matchMedia?.(DESKTOP_QUERY)?.matches);
@@ -155,8 +162,13 @@ function montrer(win) {
   win.removeAttribute('aria-hidden');
 }
 
-function fermer(win) {
+async function fermer(win) {
   if (!win) return;
+  const garde = gardesFermeture.get(win.id);
+  if (typeof garde === 'function') {
+    const autorise = await garde(win);
+    if (!autorise) return;
+  }
   if (estMouvementReduit() || typeof win.animate !== 'function') {
     cacher(win);
     return;

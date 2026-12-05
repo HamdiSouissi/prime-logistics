@@ -132,6 +132,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <!-- V1.3 Design LG : conteneur isolé du bureau (admin, dispatcher) au-dessus de la carte. -->
     <div id="bureau-root" hidden>
         <section id="planning-screen" class="screen" data-ecran="planning" aria-label="Planning de la semaine" hidden></section>
+        <section id="repartition-screen" class="screen" data-ecran="repartition" aria-label="Répartition automatique" hidden></section>
         <section id="affectation-screen" class="screen" data-ecran="affecter" aria-label="Affectation" hidden></section>
         <section id="equipe-screen" class="screen" data-ecran="equipe" aria-label="Équipe" hidden></section>
         <section id="endirect-screen" class="screen" data-ecran="endirect" aria-label="Suivi en direct" hidden></section>

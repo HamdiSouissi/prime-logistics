@@ -1,6 +1,6 @@
 // V1.3 Design LG — écran « Planning » fidèle à docs/maquettes/mobile-dispatcher/Planning.html.
 
-import { getState, setState } from '../state.js';
+import { SCREENS, getState, setState } from '../state.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import {
@@ -384,8 +384,16 @@ function corpsPlanning(state) {
     }
   }
 
+  const boutonRepartir = el('button', {
+    type: 'button',
+    className: 'pill pg planning-repartir-btn',
+    text: '✦ Répartir automatiquement',
+    on: { click: () => setState({ screen: SCREENS.REPARTITION }) },
+  });
+
   return {
     corps: el('div', { className: 'win-body planning-scroll' }, [
+      boutonRepartir,
       bandeDesJours(semaine, conflitsParJour),
       stats,
       el('p', { className: 'cap', text: legendeJourMajuscules(jour.date) }),

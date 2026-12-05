@@ -146,7 +146,7 @@ function afficherPlaces(places, depotPoint) {
 export function recadrerPointsBureau() {
   if (!map || !lastBounds || !document.body.classList.contains('role-bureau')) return;
   const screen = document.body.dataset.screen;
-  if (screen === 'endirect' || screen === 'tourtype') return;
+  if (screen === 'endirect' || screen === 'tourtype' || screen === 'repartition') return;
   const insets = estBureauOrdinateur()
     ? insetsFenetreBureau(map.getContainer().getBoundingClientRect(), fenetreBureauVisible())
     : { paddingTopLeft: [40, 60], paddingBottomRight: [40, 130] };
@@ -658,18 +658,18 @@ export function renderMap(state) {
   map.options.zoomSnap = modeBureauCarte ? 0.1 : 1;
   syncTileLayer(modeBureauCarte);
 
-  const bureauInteractif = state.screen === 'endirect' || state.screen === 'tourtype';
+  const bureauInteractif = state.screen === 'endirect' || state.screen === 'tourtype' || state.screen === 'repartition';
   setMapInteractive(!modeBureauCarte || bureauInteractif || estBureauOrdinateur());
 
   markersLayer.clearLayers();
-  if (!modeBureauCarte || state.screen === 'tourtype' || state.screen === 'endirect') placesLayer?.clearLayers();
+  if (!modeBureauCarte || state.screen === 'tourtype' || state.screen === 'endirect' || state.screen === 'repartition') placesLayer?.clearLayers();
   stopMarkers.clear();
   lastDepotPoint = null;
   lastBounds = null;
   let addPointPoint = null;
 
   if (modeBureauCarte) {
-    if (state.screen !== 'endirect') {
+    if (state.screen !== 'endirect' && state.screen !== 'repartition') {
       clearBureauLiveLayer();
     }
     if (state.screen !== 'tourtype') {
@@ -684,12 +684,14 @@ export function renderMap(state) {
         L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
         lastDepotPoint = { lat: depotPoint[0], lng: depotPoint[1] };
         lastBounds = L.latLngBounds([depotPoint]);
-        if (state.screen !== 'endirect' && lastScreen !== state.screen) {
+        if (state.screen !== 'endirect' && state.screen !== 'repartition' && lastScreen !== state.screen) {
           map.setView(depotPoint, 13, { animate: false });
         }
       }
-      // Par défaut : tous les points enregistrés sur la carte (sauf En direct, qui a ses propres tracés).
-      const ecranAvecPoints = document.body.classList.contains('role-bureau') && state.screen !== 'endirect';
+      // Par défaut : tous les points enregistrés sur la carte (sauf En direct et Répartition, qui ont leurs propres tracés).
+      const ecranAvecPoints = document.body.classList.contains('role-bureau')
+        && state.screen !== 'endirect'
+        && state.screen !== 'repartition';
       if (ecranAvecPoints) {
         const depotPourCadre = lastDepotPoint ? [lastDepotPoint.lat, lastDepotPoint.lng] : null;
         const ecranDemande = state.screen;

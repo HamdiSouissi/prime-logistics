@@ -31,6 +31,7 @@ import { renderPassword } from './screens/password.js';
 import { renderPlanning } from './screens/planning.js';
 import { renderAffectation } from './screens/affectation.js';
 import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
+import { quitterRepartition, renderRepartition } from './screens/repartition.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
   cleDockPourEcran, getDockElement,
@@ -75,6 +76,7 @@ const roots = {
   password: document.getElementById('password-screen'),
   // V1.2 M4c : planning de la semaine et feuille « Affectation ».
   planning: document.getElementById('planning-screen'),
+  repartition: document.getElementById('repartition-screen'),
   affectation: document.getElementById('affectation-screen'),
   // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
   equipe: document.getElementById('equipe-screen'),
@@ -566,6 +568,8 @@ function render() {
   if (state.screen !== SCREENS.EN_DIRECT) arreterEnDirect(); // V1.3 : aucun appel en arrière-plan.
   if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));
   if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
+  if (state.screen === SCREENS.REPARTITION) safeRender(() => renderRepartition(roots.repartition, state));
+  if (state.screen !== SCREENS.REPARTITION) quitterRepartition();
   if (state.screen === SCREENS.PLANNING || state.screen === SCREENS.AFFECTATION) {
     safeRender(() => renderPlanning(roots.planning, state));
   }
