@@ -123,11 +123,14 @@ export function loadSettings(environment) {
       returnToDepot: parsed?.returnToDepot !== false,
       durationMagasin: minutes(parsed?.durationMagasin, 20),
       durationBoutique: minutes(parsed?.durationBoutique, 5),
+      notifEchecs: parsed?.notifEchecs !== false,
+      notifRetards: parsed?.notifRetards !== false,
     };
   } catch {
     return {
       departTime: '05:00', serviceS: 1200, home: null,
       depot: null, returnToDepot: true, durationMagasin: 20, durationBoutique: 5,
+      notifEchecs: true, notifRetards: true,
     };
   }
 }
@@ -148,6 +151,8 @@ export function saveSettings(environment, settings) {
       returnToDepot: next.returnToDepot !== false,
       durationMagasin: minutes(next.durationMagasin, 20),
       durationBoutique: minutes(next.durationBoutique, 5),
+      notifEchecs: next.notifEchecs !== false,
+      notifRetards: next.notifRetards !== false,
     }));
   } catch {
     // Voir write().

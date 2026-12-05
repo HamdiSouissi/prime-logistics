@@ -109,24 +109,6 @@ function monterRetourEnDirect() {
   btn.hidden = false;
 }
 
-/** Un écran vide de la fenêtre : barre de titre .tb sans bouton × + encadré. */
-function renderEcranVide(root, { titre, encadre, explication }) {
-  clear(root);
-  const content = el('div', { className: 'win-body pl-scroll' }, [
-    el('div', { className: 'pl-group lg-card' }, [
-      el('div', { className: 'pl-order lg-row' }, [
-        el('div', { className: 'pl-order__body' }, [
-          el('span', { className: 'pl-order__label', text: encadre }),
-          el('span', { className: 'lg-second', text: explication }),
-        ]),
-      ]),
-    ]),
-  ]);
-
-  const header = barreTitre({ titre });
-  root.append(header, content);
-}
-
 /** « Suivi en direct » (V1.3) : carte unique plein écran + fenêtre d'avancement. */
 /** Détail d'une tournée en cours (V1.3 — SuiviDetail.html). */
 function renderDetailTournee(root, tour) {
@@ -449,13 +431,81 @@ export function renderEnDirect(root, state) {
   });
 }
 
-/** « Statistiques » : arrivent en V1.4. */
+/** « Statistiques » (V1.3 — Statistiques.html, écart n°4 : aucun faux chiffre). */
 export function renderStatistiques(root) {
-  renderEcranVide(root, {
-    titre: 'Statistiques',
-    encadre: 'Statistiques — arrivent en V1.4',
-    explication: 'Ponctualité, durées et recommandations s’afficheront ici, calculées sur votre historique réel.',
+  clear(root);
+  root.dataset.ecran = 'statistiques';
+
+  const tb = el('div', { className: 'tb' }, [
+    el('span', { className: 'tb-title st-titre', text: 'Statistiques' }),
+  ]);
+
+  let periodeActive = '4 semaines';
+  const onglets = ['4 semaines', '3 mois', 'Année'].map((label) => {
+    const btn = el('button', {
+      type: 'button',
+      className: `st-onglet${label === periodeActive ? ' lens' : ''}`,
+      text: label,
+      attrs: { role: 'tab', 'aria-selected': String(label === periodeActive) },
+      on: {
+        click: () => {
+          periodeActive = label;
+          for (const autre of onglets) {
+            const choisi = autre === btn;
+            autre.classList.toggle('lens', choisi);
+            autre.setAttribute('aria-selected', String(choisi));
+          }
+        },
+      },
+    });
+    return btn;
   });
+
+  const indicateurs = [
+    'Ponctualité créneaux',
+    'Écart fin prévue / réelle',
+    'Km par livraison',
+    'Taux d’échec',
+  ].map((titre) => el('div', { className: 'gc k' }, [
+    el('div', { className: 'sub st-k-label', text: titre }),
+    el('div', { className: 'num st-k-val', text: '—' }),
+    el('div', { className: 'num st-k-delta', text: '—' }),
+  ]));
+
+  const barres = Array.from({ length: 5 }, () => el('div', { className: 'br' }, [
+    el('span', { text: '—' }),
+    el('span', { className: 'st-bar-track' }, [el('i', { className: 'st-bar-fill' })]),
+    el('span', { className: 'num st-bar-val', text: '—' }),
+  ]));
+
+  const etoile = document.createElementNS(SVG_NS, 'svg');
+  etoile.setAttribute('width', '16');
+  etoile.setAttribute('height', '16');
+  etoile.setAttribute('viewBox', '0 0 24 24');
+  etoile.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z');
+  p.setAttribute('fill', '#fff');
+  etoile.append(p);
+
+  const corps = el('div', { className: 'win-body' }, [
+    el('div', { className: 'lg st-periode', attrs: { role: 'tablist', 'aria-label': 'Période' } }, onglets),
+    el('div', { className: 'st-grid' }, indicateurs),
+    el('p', { className: 'cap', text: 'DURÉE MOYENNE PAR TOURNÉE TYPE' }),
+    el('div', { className: 'gc st-bars', attrs: { 'aria-label': 'Durée moyenne par tournée type : disponible en V1.4' } }, barres),
+    el('p', { className: 'cap', text: 'RECOMMANDATIONS' }),
+    el('div', { className: 'gc st-reco' }, [
+      el('div', { className: 'st-reco__row' }, [
+        el('span', { className: 'st-reco__ic', attrs: { 'aria-hidden': 'true' } }, [etoile]),
+        el('div', {}, [
+          el('div', { className: 'st-reco__titre', text: 'Les statistiques arrivent en V1.4 · 4 semaines d’historique minimum' }),
+          el('p', { className: 'sub st-reco__texte', text: 'Ponctualité, durées et recommandations s’afficheront ici à partir de votre historique réel.' }),
+        ]),
+      ]),
+    ]),
+  ]);
+
+  root.append(tb, corps);
 }
 
 export { renderPoints } from './points.js';

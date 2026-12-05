@@ -1052,6 +1052,7 @@ $router->register('users.list', static function (Request $request) use ($session
         'actif' => (bool) $u['actif'],
         'doit_changer_mdp' => (bool) $u['doit_changer_mdp'],
         'derniere_connexion' => $u['derniere_connexion'],
+        'cree_le' => $u['cree_le'] ?? null,
     ], $users->list())]);
 });
 

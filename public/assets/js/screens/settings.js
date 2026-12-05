@@ -31,6 +31,9 @@ import {
 } from '../ui/clarte.js';
 import { nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 import { estBureau } from '../liquid-glass.js';
+import { openInstallGuide } from '../install.js';
+import { isStandalone } from '../pwa.js';
+import { initialesNom } from '../bureau-format.js';
 
 // V1.1 : sous-titre du panneau pendant cette version.
 const V11_SUBTITLE = 'Nouveautés V1.1 : dépôt, retour, durées';
@@ -267,7 +270,7 @@ function sectionsSession() {
   ];
 }
 
-const VERSION = '1.2.0';
+const VERSION = '1.3';
 
 function tile(name, tone) {
   return el('span', { className: `settings-tile settings-tile--${tone}` }, [icon(name, 18)]);
@@ -304,8 +307,8 @@ function group(title, rows) {
 function openAbout() {
   openActionSheet({
     title: 'À propos',
-    build: (body) => {
-      body.append(el('div', { className: 'settings-about' }, [
+    build: (body, close) => {
+      const enfants = [
         el('img', {
           attrs: { src: 'assets/brand/prime-logo.svg', alt: 'Prime Logistics', width: '180' },
         }),
@@ -315,7 +318,21 @@ function openAbout() {
           text: 'Planification de tournées de livraison, directement sur votre téléphone.',
         }),
         el('p', { className: 'field-hint', text: 'Développé par Prime Vision Solutions · 2026' }),
-      ]));
+      ];
+      if (!isStandalone()) {
+        enfants.push(el('button', {
+          type: 'button',
+          className: 'btn btn--primary btn--block',
+          text: 'Installer sur l’écran d’accueil',
+          on: {
+            click: () => {
+              close();
+              openInstallGuide();
+            },
+          },
+        }));
+      }
+      body.append(el('div', { className: 'settings-about' }, enfants));
     },
   });
 }
@@ -691,6 +708,10 @@ function navSegment() {
 
 /** Construit l'écran Réglages (maquette D9). */
 export function renderSettings(root) {
+  if (estBureau()) {
+    renderSettingsBureau(root);
+    return;
+  }
   clear(root);
   const settings = getState().settings ?? loadSettings(environment());
   if (!getState().settings) updateQuietly({ settings });
@@ -974,4 +995,256 @@ async function exportHistory() {
   const table = historyExportTable(tours, placesById);
   const saved = await exportRowsWithFormatPicker(table, 'historique', { showToast });
   if (saved) show({ icon: 'check', title: 'Historique exporté', duration: 3000 });
+}
+
+/* ------------------------------------------------------------------ Bureau V1.3 */
+
+function svgReglage(markup) {
+  const gabarit = document.createElement('template');
+  gabarit.innerHTML = markup.trim();
+  return gabarit.content.firstElementChild;
+}
+
+const SVG_RG_DEPOT = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="#fff"/></svg>';
+const SVG_RG_NOTIF = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0" fill="#fff"/></svg>';
+const SVG_RG_HORLOGE = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M12 7v5l3 2" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const SVG_RG_CADENAS = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2.5" fill="#fff"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="#fff" stroke-width="2.2"/></svg>';
+const SVG_RG_INFO = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M12 11v6M12 7.5v.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+const SVG_RG_EXPORT = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SVG_RG_CHEVRON = '<svg class="rg-chev" width="9" height="14" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" stroke="#8E8E93" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>';
+const SVG_RG_ECRAN = '<svg class="rg-astuce__ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="#545458" stroke-width="2"/><path d="M8 20h8M12 16v4" stroke="#545458" stroke-width="2" stroke-linecap="round"/></svg>';
+
+/** Extrait la ville (ou arrondissement pour Lyon/Paris/Marseille) pour le résumé Réglages. */
+function resumeVilleDepot(label) {
+  const txt = String(label ?? '').trim();
+  if (txt === '') return 'À définir';
+  const cpVille = /(\d{5})\s+([^,]+)/.exec(txt);
+  if (cpVille) {
+    const cp = cpVille[1];
+    const ville = cpVille[2].trim();
+    if (/^(6900[1-9]|750(0[1-9]|1\d|20)|130(0[1-9]|1[0-6]))$/.test(cp)) {
+      const arr = Number(cp.slice(3));
+      const suffixe = arr === 1 ? '1er' : `${arr}e`;
+      return `${ville} ${suffixe}`;
+    }
+    return ville;
+  }
+  const morceaux = txt.split(',').map((m) => m.trim()).filter(Boolean);
+  return morceaux.length > 1 ? morceaux[morceaux.length - 1] : txt;
+}
+
+function resumeNotifications(settings) {
+  const echecs = settings.notifEchecs !== false;
+  const retards = settings.notifRetards !== false;
+  if (echecs && retards) return 'Échecs, retards';
+  if (echecs) return 'Échecs';
+  if (retards) return 'Retards';
+  return 'Désactivées';
+}
+
+function openDepotBureau({ depotLabel, settings, openDepot }) {
+  openActionSheet({
+    title: 'Dépôt',
+    description: depotLabel || 'Aucun dépôt enregistré.',
+    build(body, close) {
+      const retourLigne = el('div', { className: 'pl-vrow pl-vrow--last' }, [
+        el('span', { className: 'pl-vrow__copy' }, [
+          el('span', { className: 'pl-vrow__title', text: 'Retour au dépôt' }),
+          el('span', { className: 'pl-vrow__sub', text: 'Fin de tournée au dépôt par défaut' }),
+        ]),
+        switchControl(settings.returnToDepot !== false, (on) => {
+          const next = saveSettings(environment(), { returnToDepot: on });
+          setState({ settings: next, tour: null });
+          apiRequest('settings.company.save', { retour_depot_defaut: on })
+            .then(() => majEntrepriseReglages({ retourDepotDefaut: on }))
+            .catch(() => undefined);
+        }, 'Retour au dépôt'),
+      ]);
+      body.append(
+        el('div', { className: 'pl-group' }, [retourLigne]),
+        el('button', {
+          type: 'button',
+          className: 'btn btn--primary btn--block',
+          text: 'Modifier l’adresse du dépôt',
+          on: {
+            click: () => {
+              close();
+              openDepot();
+            },
+          },
+        }),
+      );
+    },
+  });
+}
+
+function openNotificationsBureau() {
+  const courant = loadSettings(environment());
+  openActionSheet({
+    title: 'Notifications',
+    description: 'Alertes affichées sur cet appareil dans En direct.',
+    build(body, close) {
+      const grp = el('div', { className: 'pl-group' }, [
+        el('div', { className: 'pl-vrow' }, [
+          el('span', { className: 'pl-vrow__copy' }, [
+            el('span', { className: 'pl-vrow__title', text: 'Échecs de livraison' }),
+          ]),
+          switchControl(courant.notifEchecs !== false, (on) => {
+            const next = saveSettings(environment(), { notifEchecs: on });
+            setState({ settings: next });
+          }, 'Notifications d’échecs'),
+        ]),
+        el('div', { className: 'pl-vrow pl-vrow--last' }, [
+          el('span', { className: 'pl-vrow__copy' }, [
+            el('span', { className: 'pl-vrow__title', text: 'Retards signalés' }),
+          ]),
+          switchControl(courant.notifRetards !== false, (on) => {
+            const next = saveSettings(environment(), { notifRetards: on });
+            setState({ settings: next });
+          }, 'Notifications de retards'),
+        ]),
+      ]);
+      body.append(
+        grp,
+        el('button', { type: 'button', className: 'btn btn--primary btn--block', text: 'Terminé', on: { click: () => close() } }),
+      );
+    },
+  });
+}
+
+function editDepartTimeBureau(departActuel) {
+  openActionSheet({
+    title: 'Heure de départ habituelle',
+    description: 'Heure proposée par défaut pour les tournées de l’entreprise.',
+    build(body, close) {
+      const input = el('input', {
+        attrs: { type: 'time', id: 'setting-depart-bureau', value: departActuel },
+      });
+      const save = el('button', {
+        type: 'button',
+        className: 'btn btn--primary btn--block',
+        text: 'Enregistrer',
+        on: {
+          click: () => {
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.value)) {
+              showToast('Choisissez une heure valide.');
+              return;
+            }
+            const next = saveSettings(environment(), { departTime: input.value });
+            setState({ settings: next, departAt: plannedDeparture(new Date(), next.departTime), tour: null });
+            apiRequest('settings.company.save', { heure_depart_habituelle: input.value })
+              .then(() => majEntrepriseReglages({ heureDepartHabituelle: input.value }))
+              .catch(() => undefined);
+            close();
+          },
+        },
+      });
+      body.append(el('label', { className: 'field-label', attrs: { for: 'setting-depart-bureau' }, text: 'Départ' }), input, save);
+    },
+  });
+}
+
+function ligneReglageBureau({ svg, ton, titre, valeur = '', onClick }) {
+  return el('button', { type: 'button', className: 'row', on: { click: onClick } }, [
+    el('span', { className: `sq rg-sq--${ton}`, attrs: { 'aria-hidden': 'true' } }, [svgReglage(svg)]),
+    document.createTextNode(titre),
+    valeur !== ''
+      ? el('span', { className: 'sub rg-val', text: valeur })
+      : el('span', { className: 'rg-val' }),
+    svgReglage(SVG_RG_CHEVRON),
+  ]);
+}
+
+function renderSettingsBureau(root) {
+  clear(root);
+  const settings = getState().settings ?? loadSettings(environment());
+  if (!getState().settings) updateQuietly({ settings });
+
+  const utilisateur = getUtilisateur();
+  const entreprise = getEntreprise();
+  const reglagesEntreprise = entreprise?.reglages ?? null;
+  const depotLabel = reglagesEntreprise?.depotLabel || settings.depot?.label || '';
+  const departBrut = typeof reglagesEntreprise?.heureDepartHabituelle === 'string' && reglagesEntreprise.heureDepartHabituelle !== ''
+    ? reglagesEntreprise.heureDepartHabituelle
+    : settings.departTime;
+  const departActuel = String(departBrut ?? '05:00').slice(0, 5);
+
+  const openDepot = () => setState({
+    screen: SCREENS.ADD, addMode: 'depot', addTab: 'single', returnScreen: SCREENS.SETTINGS,
+    singleQuery: '', singleResults: [], singleStatus: 'idle', selectedResult: null, scan: null, error: null,
+  });
+
+  const tb = el('div', { className: 'tb', text: 'Réglages' });
+  const corps = el('div', { className: 'win-body' }, [
+    el('div', { className: 'gc rg-profil' }, [
+      el('span', { className: 'rg-profil__av', text: initialesNom(utilisateur?.nom), attrs: { 'aria-hidden': 'true' } }),
+      el('div', { className: 'rg-profil__info' }, [
+        el('div', { className: 'rg-profil__nom', text: String(utilisateur?.nom ?? '') }),
+        el('div', { className: 'sub ell', text: `${ROLES[utilisateur?.role] ?? utilisateur?.role ?? ''} · ${utilisateur?.email ?? ''}` }),
+      ]),
+    ]),
+    el('div', { className: 'gc' }, [
+      ligneReglageBureau({
+        svg: SVG_RG_DEPOT,
+        ton: 'depot',
+        titre: 'Dépôt',
+        valeur: resumeVilleDepot(depotLabel),
+        onClick: () => openDepotBureau({ depotLabel, settings, openDepot }),
+      }),
+      ligneReglageBureau({
+        svg: SVG_RG_NOTIF,
+        ton: 'notif',
+        titre: 'Notifications',
+        valeur: resumeNotifications(settings),
+        onClick: () => openNotificationsBureau(),
+      }),
+      ligneReglageBureau({
+        svg: SVG_RG_HORLOGE,
+        ton: 'depart',
+        titre: 'Heure de départ habituelle',
+        valeur: departActuel,
+        onClick: () => editDepartTimeBureau(departActuel),
+      }),
+    ]),
+    el('div', { className: 'gc' }, [
+      ligneReglageBureau({
+        svg: SVG_RG_CADENAS,
+        ton: 'gris',
+        titre: 'Mot de passe',
+        onClick: () => setState({ screen: SCREENS.PASSWORD, passwordChange: true }),
+      }),
+      ligneReglageBureau({
+        svg: SVG_RG_INFO,
+        ton: 'gris',
+        titre: 'À propos',
+        valeur: `Version ${VERSION}`,
+        onClick: () => openAbout(),
+      }),
+      ligneReglageBureau({
+        svg: SVG_RG_EXPORT,
+        ton: 'export',
+        titre: 'Exporter l’historique',
+        valeur: 'CSV / Excel',
+        onClick: () => void exportHistory(),
+      }),
+    ]),
+    el('div', { className: 'gc rg-astuce' }, [
+      svgReglage(SVG_RG_ECRAN),
+      el('p', {
+        className: 'sub rg-astuce__texte',
+        text: 'Faites glisser le Dock vers la gauche pour voir Statistiques, Points, Importer et Ma tournée.',
+      }),
+    ]),
+    el('div', { className: 'gc' }, [
+      el('button', {
+        type: 'button',
+        className: 'row rg-logout',
+        text: 'Se déconnecter',
+        on: { click: () => deconnexion() },
+      }),
+    ]),
+    el('p', { className: 'sub rg-credit', text: 'Développé par Prime Vision Solutions · 2026' }),
+  ]);
+
+  root.append(tb, corps);
 }

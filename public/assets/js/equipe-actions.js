@@ -26,9 +26,19 @@ export function ouvrirEquipe() {
 /** Recharge la liste des comptes (users.list). */
 export function chargerEquipe() {
   setState({ equipeLoading: true, equipeError: false });
-  apiRequest('users.list')
-    .then((data) => {
-      setState({ equipeUsers: Array.isArray(data?.users) ? data.users : [], equipeLoading: false, equipeError: false });
+  // V1.3 : la semaine (planning.week) et les tournées types (tourtypes.stats) enrichissent
+  // les lignes et la fiche ; leur échec ne bloque jamais la liste des comptes.
+  const semaine = apiRequest('planning.week', {}).catch(() => null);
+  const stats = apiRequest('tourtypes.stats', {}).catch(() => null);
+  Promise.all([apiRequest('users.list'), semaine, stats])
+    .then(([data, week, tt]) => {
+      setState({
+        equipeUsers: Array.isArray(data?.users) ? data.users : [],
+        equipeSemaine: Array.isArray(week?.days) ? week.days : null,
+        equipeTourStats: Array.isArray(tt?.stats) ? tt.stats : null,
+        equipeLoading: false,
+        equipeError: false,
+      });
     })
     .catch(() => {
       setState({ equipeLoading: false, equipeError: true });
@@ -44,6 +54,8 @@ export function ouvrirCompte(mode, compte = null) {
         mode: 'edit', id: compte.id, nom: compte.nom, email: compte.email,
         telephone: compte.telephone ?? '', role: compte.role,
         actif: compte.actif !== false, tempPassword: null, saving: false,
+        // Valeurs d'origine : le bouton « Enregistrer » n'apparaît qu'après une modification.
+        origine: { nom: compte.nom, email: compte.email, telephone: compte.telephone ?? '', role: compte.role },
       },
   });
 }
@@ -147,6 +159,12 @@ export function copierMotDePasseTemporaire() {
     () => showToast('Mot de passe copié.'),
     () => showToast('Impossible de copier.'),
   );
+}
+
+/** « Renvoyer » (invitation en attente) : nouveau mot de passe temporaire, à transmettre. */
+export function renvoyerInvitation(compte) {
+  return apiRequest('users.reset_password', { id: compte.id })
+    .then((data) => String(data?.temporary_password ?? ''));
 }
 
 /** Retour des écrans Équipe / Données et géolocalisation vers Réglages. */

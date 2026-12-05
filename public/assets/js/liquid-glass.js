@@ -7,6 +7,7 @@ import { el } from './ui/dom.js';
 import { clearIsland } from './ui/island.js';
 import { estModeCompte, getUtilisateur } from './auth.js';
 import { openPlanning } from './planning-actions.js';
+import { ouvrirEquipe } from './equipe-actions.js';
 import { invalidateMapSize } from './map.js';
 import { SCREENS, setState } from './state.js';
 
@@ -160,6 +161,10 @@ function construireDock() {
           }
           if (destination.cle === 'endirect') {
             setState({ screen: SCREENS.EN_DIRECT, enDirectDetailId: null });
+            return;
+          }
+          if (destination.cle === 'equipe') {
+            ouvrirEquipe();
             return;
           }
           setState({ screen: destination.ecran });

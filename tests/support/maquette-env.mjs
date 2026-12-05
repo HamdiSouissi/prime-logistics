@@ -303,11 +303,11 @@ export async function navigateToScreen(page, screenKey) {
       await ligne.click();
     }
   } else if (screenKey === 'utilisateur') {
-    const membre = page.locator(
-      '#equipe-screen .row, #equipe-screen .pl-order, #equipe-screen [data-user-id], [data-ecran="equipe"] .row',
-    ).first();
+    const membre = page.locator('#equipe-screen button.row, [data-ecran="equipe"] button.row').first();
+    await membre.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
     if ((await membre.count()) > 0) {
       await membre.click();
+      await page.locator('[data-ecran="utilisateur"] .u-entete').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
     }
   }
 

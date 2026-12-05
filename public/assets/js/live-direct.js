@@ -10,6 +10,7 @@ import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { setState } from './state.js';
 import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
 import { pointsOf } from './route-style.js';
+import { loadSettings } from './storage.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -427,6 +428,11 @@ function cacherNotificationEchec() {
 }
 
 function afficherNotificationEchec(echecs) {
+  const env = globalThis.document?.body?.dataset?.env === 'prod' ? 'prod' : 'dev';
+  if (loadSettings(env).notifEchecs === false) {
+    cacherNotificationEchec();
+    return false;
+  }
   const bureauRoot = document.getElementById('bureau-root');
   if (!bureauRoot || echecs.length === 0) {
     cacherNotificationEchec();

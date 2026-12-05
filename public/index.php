@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v48';
+$assetVersion = 'v49';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -119,7 +119,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 
     <section id="history-screen" class="screen" aria-label="Historique des tournées" hidden></section>
 
-    <section id="settings-screen" class="screen" aria-label="Réglages" hidden></section>
+    <section id="settings-screen" class="screen" data-ecran="reglages" aria-label="Réglages" hidden></section>
 
     <section id="tourtypes-screen" class="screen" data-ecran="tournees" aria-label="Tournées types" hidden></section>
     <section id="tourtype-screen" class="screen" data-ecran="tourneetype" aria-label="Détail de tournée type" hidden></section>

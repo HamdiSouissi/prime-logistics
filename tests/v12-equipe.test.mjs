@@ -57,9 +57,20 @@ function installRoutes(page, { role = 'admin', appels = {} } = {}) {
     status: 200, contentType: 'application/json',
     body: JSON.stringify(OK({ tourtypes: [{ id: 't1', nom: 'Tournée 1', places: [] }] })),
   }));
-  page.route(/action=planning\.week/, (route) => route.fulfill({
+  page.route(/action=planning\.week/, (route) => {
+    const jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'].map((label, i) => ({
+      date: `2026-11-${30 + i > 30 ? `0${i}` : 30}`.replace(/^2026-11-0/, '2026-12-0'),
+      label,
+      affectations: [],
+    }));
+    route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify(OK({ lundi: '2026-11-30', days: jours })),
+    });
+  });
+  page.route(/action=tourtypes\.stats/, (route) => route.fulfill({
     status: 200, contentType: 'application/json',
-    body: JSON.stringify(OK({ debut: '2026-11-30', jours: [] })),
+    body: JSON.stringify(OK({ stats: [] })),
   }));
   page.route(/action=users\.list/, (route) => {
     appels.usersList = (appels.usersList ?? 0) + 1;
@@ -135,39 +146,44 @@ async function ouvrirReglages(page) {
   await page.waitForTimeout(400);
 }
 
+async function ouvrirDock(page, cle, selector) {
+  await page.locator(`#lg-dock button[data-cle="${cle}"]`).tap();
+  await page.waitForSelector(`${selector}:not([hidden])`, { timeout: 10000 });
+  await page.waitForTimeout(400);
+}
+
 async function main() {
   const wk = await webkit.launch();
   const APP = process.env.PRIME_APP_URL ?? 'http://127.0.0.1:8011/';
 
-  // 1. Réglages de l'administrateur : sections COMPTE / ÉQUIPE / DONNÉES,
-  //    valeurs de l'entreprise, pas de sous-titre « Nouveautés » (recette M4e).
+  // 1. Réglages de l'administrateur (V1.3 Reglages.html) : profil, 2 groupes,
+  //    Exporter l'historique, plus les anciennes lignes chauffeur, sauvegarde heure.
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
     const appels = {};
     installRoutes(page, { role: 'admin', appels });
-    await boot(page, APP, '#home-screen:not([hidden])');
-    await ouvrirReglages(page);
+    await boot(page, APP, '#planning-screen:not([hidden])');
+    await ouvrirDock(page, 'reglages', '#settings-screen');
     const texte = await page.locator('#settings-screen').innerText();
     check('réglages admin : pas de sous-titre « Nouveautés »', !texte.includes('Nouveautés'));
-    check('réglages admin : section COMPTE avec nom, rôle et entreprise', texte.includes('Admin Test') && texte.includes('Administrateur · Prime Test'));
-    check('réglages admin : ligne « Synchronisation »', texte.includes('Synchronisation'));
+    check('réglages admin : profil avec nom, rôle et e-mail', texte.includes('Admin Test') && texte.includes('Administrateur · admin@prime.test'));
+    check('réglages admin : ligne « Dépôt » avec ville résumée', texte.includes('Dépôt') && texte.includes('Lyon 2e'));
+    check('réglages admin : ligne « Notifications »', texte.includes('Notifications') && texte.includes('Échecs, retards'));
+    check('réglages admin : ligne « Heure de départ habituelle »', texte.includes('Heure de départ habituelle') && texte.includes('05:00'));
+    check('réglages admin : ligne « Mot de passe »', texte.includes('Mot de passe'));
+    check('réglages admin : ligne « À propos » Version 1.3', texte.includes('À propos') && texte.includes('Version 1.3'));
+    check('réglages admin : ligne « Exporter l’historique » CSV / Excel', texte.includes('Exporter l’historique') && texte.includes('CSV / Excel'));
     check('réglages admin : ligne « Se déconnecter »', texte.includes('Se déconnecter'));
-    check('réglages admin : section ÉQUIPE avec « Utilisateurs »', texte.includes('ÉQUIPE') && texte.includes('Utilisateurs'));
-    // Recette M4d : ligne « Importer les données de ce téléphone » masquée jusqu'à M6.
-    check('réglages admin : « Importer les données de ce téléphone » masqué (M6)', !texte.includes('Importer les données de ce téléphone'));
-    check('réglages admin : « Données et géolocalisation »', texte.includes('Données et géolocalisation'));
-    // Recette M4e : l'export quitte le pied fixe et devient une ligne de DONNÉES.
-    check('réglages admin : « Exporter l’historique · CSV / Excel » dans DONNÉES', texte.includes('Exporter l’historique · CSV / Excel'));
-    check('réglages admin : plus de pied fixe (section DÉPÔT non recouverte)', (await page.locator('#settings-screen .sheet-footer').count()) === 0);
-    check('réglages admin : dépôt de l’entreprise affiché', texte.includes('8 Place Bellecour 69002 Lyon'));
-    const stepper = await page.locator('#settings-screen .pl-stepper__value', { hasText: '20 min' }).count();
-    check('réglages admin : steppers de durée avec valeurs de l’entreprise', stepper === 1, String(stepper));
+    check('réglages admin : anciennes lignes chauffeur absentes', !texte.includes('Application de navigation') && !texte.includes('Domicile') && (await page.locator('#settings-screen .pl-stepper').count()) === 0);
     await capture(page, join(OUT, 'reglages-admin-390x844.png'));
 
-    // Un cran du stepper enregistre la durée dans l'entreprise.
-    await page.locator('#settings-screen .pl-stepper__button[aria-label="Augmenter Magasin"]').tap();
+    // Modifier l'heure de départ habituelle → settings.company.save.
+    await page.locator('#settings-screen button.row', { hasText: 'Heure de départ habituelle' }).tap();
+    await page.waitForSelector('#setting-depart-bureau', { timeout: 5000 });
+    await page.locator('#setting-depart-bureau').fill('06:15');
+    await page.locator('#dialog-root button', { hasText: 'Enregistrer' }).tap();
     await page.waitForTimeout(500);
-    check('réglages admin : + d’enregistrer settings.company.save', appels.companySave?.duree_magasin_min === 21, JSON.stringify(appels.companySave));
+    check('réglages admin : enregistre settings.company.save', appels.companySave?.heure_depart_habituelle === '06:15', JSON.stringify(appels.companySave));
     await ctx.close();
   });
 
@@ -204,94 +220,92 @@ async function main() {
     await ctx.close();
   });
 
-  // 3. Équipe : liste, compte inactif, feuille de création avec mot de passe
+  // 3. Équipe (V1.3) : liste, compte inactif, fiche de création avec mot de passe
   //    temporaire affiché une seule fois.
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
     const appels = {};
     installRoutes(page, { role: 'admin', appels });
-    await boot(page, APP, '#home-screen:not([hidden])');
-    await ouvrirReglages(page);
-    await page.locator('#settings-screen .pl-vrow__title', { hasText: 'Utilisateurs' }).tap();
-    await page.waitForSelector('#equipe-screen:not([hidden]) .pl-vrow', { timeout: 10000 });
-    await page.waitForTimeout(400);
-    const entete = await page.locator('#equipe-screen .pl-head').innerText();
+    await boot(page, APP, '#planning-screen:not([hidden])');
+    await ouvrirDock(page, 'equipe', '#equipe-screen');
+    await page.waitForSelector('#equipe-screen .eq-membre', { timeout: 10000 });
+    await page.waitForTimeout(300);
+    const entete = await page.locator('#equipe-screen .tb').innerText();
     check('équipe : titre « Équipe »', entete.includes('Équipe'));
-    check('équipe : sous-titre « 4 comptes »', entete.includes('4 comptes'), entete);
-    check('équipe : sous-lignes « rôle · e-mail »', (await page.locator('#equipe-screen .pl-vrow__sub', { hasText: 'Chauffeur · k@t.fr' }).count()) === 1);
-    check('équipe : étiquette « Désactivé » sur le compte inactif', (await page.locator('#equipe-screen .equipe-badge-off', { hasText: 'Désactivé' }).count()) === 1);
-    check('équipe : pied « Ajouter un compte »', (await page.locator('#equipe-screen .sheet-footer', { hasText: 'Ajouter un compte' }).count()) === 1);
+    const filtreTexte = await page.locator('#equipe-screen .eq-filtre').innerText();
+    check('équipe : filtre « Tous · 4 »', filtreTexte.includes('Tous · 4'), filtreTexte);
+    check('équipe : ligne Karim B. présente', (await page.locator('#equipe-screen .eq-membre', { hasText: 'Karim B.' }).count()) === 1);
+    check('équipe : étiquette « Désactivé » sur le compte inactif', (await page.locator('#equipe-screen .tag--off', { hasText: 'Désactivé' }).count()) === 1);
+    check('équipe : bouton « Inviter » dans la barre de titre', (await page.locator('#equipe-screen .eq-inviter', { hasText: 'Inviter' }).count()) === 1);
     await capture(page, join(OUT, 'equipe-390x844.png'));
 
-    // Création : feuille vide, Enregistrer inactif.
-    await page.locator('#equipe-screen .sheet-footer .pl-btn--primary').tap();
-    await page.waitForSelector('#equipe-screen .equipe-compte-sheet', { timeout: 10000 });
-    check('compte : feuille « Nouveau compte » ouverte', (await page.locator('#equipe-screen .equipe-compte-sheet .pl-head').innerText()).includes('Nouveau compte'));
-    const segmente = await page.locator('#equipe-screen .equipe-role-segment .pl-segment__item').allTextContents();
-    check('compte : segmenté Chauffeur | Dispatcher | Administrateur', segmente.join('|') === 'Chauffeur|Dispatcher|Administrateur', segmente.join('|'));
-    const enregistrer = page.locator('#equipe-screen .equipe-compte-sheet .sheet-footer .pl-btn--primary');
-    check('compte : Enregistrer désactivé tant que le formulaire est vide', await enregistrer.isDisabled());
-    await remplir(page, '#equipe-screen .auth-field__input[aria-label="Nom"]', 'Nina P.');
-    await remplir(page, '#equipe-screen .auth-field__input[aria-label="E-mail"]', 'nina@prime.test');
+    // Création : fiche vide, Inviter inactif.
+    await page.locator('#equipe-screen .eq-inviter').tap();
+    await page.waitForSelector('#equipe-screen[data-ecran="utilisateur"]', { timeout: 10000 });
+    check('compte : fiche « Nouveau compte » ouverte', (await page.locator('#equipe-screen .tb').innerText()).includes('Nouveau compte'));
+    const segmente = await page.locator('#equipe-screen .u-role__option').allTextContents();
+    check('compte : choix Administrateur | Dispatcher | Chauffeur', segmente.join('|') === 'Administrateur|Dispatcher|Chauffeur', segmente.join('|'));
+    const enregistrer = page.locator('#equipe-screen .u-pied .pill.pk');
+    check('compte : Inviter désactivé tant que le formulaire est vide', await enregistrer.isDisabled());
+    await remplir(page, '#u-champ-nom', 'Nina P.');
+    await remplir(page, '#u-champ-email', 'nina@prime.test');
     await page.waitForTimeout(300);
-    check('compte : Enregistrer actif après saisie', !(await enregistrer.isDisabled()));
+    check('compte : Inviter actif après saisie', !(await enregistrer.isDisabled()));
     await enregistrer.tap();
-    await page.waitForSelector('#equipe-screen .equipe-mdp__valeur', { timeout: 10000 });
+    await page.waitForSelector('#equipe-screen .u-mdp__valeur', { timeout: 10000 });
     check('compte : users.create appelé avec nom, e-mail et rôle', appels.create?.nom === 'Nina P.' && appels.create?.email === 'nina@prime.test' && appels.create?.role === 'chauffeur', JSON.stringify(appels.create));
-    const mot = await page.locator('#equipe-screen .equipe-mdp__valeur').textContent();
+    const mot = await page.locator('#equipe-screen .u-mdp__valeur').textContent();
     check('compte : mot de passe temporaire 12 caractères affiché', mot === 'Xk7bR2mQ9pLz', mot);
-    check('compte : note « Affiché une seule fois. »', (await page.locator('#equipe-screen .equipe-compte-sheet').innerText()).includes('Affiché une seule fois. À changer à la première connexion.'));
-    check('compte : bouton « Copier » présent', (await page.locator('#equipe-screen .equipe-mdp .pl-mini-pill', { hasText: 'Copier' }).count()) === 1);
-    // Recette M4d : après création, le pied devient « Terminé » (noir, actif).
-    const boutonPied = page.locator('#equipe-screen .equipe-compte-sheet .sheet-footer .pl-btn--primary');
+    check('compte : note « Affiché une seule fois. »', (await page.locator('#equipe-screen').innerText()).includes('Affiché une seule fois. À changer à la première connexion.'));
+    check('compte : bouton « Copier » présent', (await page.locator('#equipe-screen .u-mdp__copier', { hasText: 'Copier' }).count()) === 1);
+    const boutonPied = page.locator('#equipe-screen .u-pied .pill.pk');
     check('compte : après création, le bouton devient « Terminé »', (await boutonPied.textContent()) === 'Terminé' && !(await boutonPied.isDisabled()));
     await boutonPied.tap();
-    await page.waitForTimeout(600);
-    check('compte : « Terminé » ferme la feuille et recharge la liste', (await page.locator('#equipe-screen .equipe-compte-sheet').count()) === 0 && (await page.locator('#equipe-screen .equipe-row').count()) >= 4);
+    await page.waitForSelector('#equipe-screen[data-ecran="equipe"] .eq-membre', { timeout: 10000 });
+    check('compte : « Terminé » ferme la fiche et recharge la liste', (await page.locator('#equipe-screen[data-ecran="equipe"]').count()) === 1 && (await page.locator('#equipe-screen .eq-membre').count()) >= 4);
     await capture(page, join(OUT, 'compte-nouveau-mdp-390x844.png'));
     await ctx.close();
   });
 
-  // 4. Compte existant : réinitialisation et désactivation confirmée.
+  // 4. Compte existant : réinitialisation, désactivation confirmée et renommage.
   await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
     const page = await ctx.newPage();
     const appels = {};
     installRoutes(page, { role: 'admin', appels });
-    await boot(page, APP, '#home-screen:not([hidden])');
-    await ouvrirReglages(page);
-    await page.locator('#settings-screen .pl-vrow__title', { hasText: 'Utilisateurs' }).tap();
-    await page.waitForSelector('#equipe-screen:not([hidden]) .pl-vrow', { timeout: 10000 });
-    // Feuille de Karim B. (chauffeur actif).
-    await page.locator('#equipe-screen .pl-vrow', { hasText: 'Karim B.' }).first().tap();
-    await page.waitForSelector('#equipe-screen .equipe-compte-sheet', { timeout: 10000 });
-    check('compte existant : champs pré-remplis', (await page.locator('#equipe-screen .auth-field__input[aria-label="Nom"]').inputValue()) === 'Karim B.');
-    const segmenteChoisi = await page.locator('#equipe-screen .equipe-role-segment .pl-segment__item[aria-selected="true"]').textContent();
-    check('compte existant : segmenté pré-rempli sur « Chauffeur »', segmenteChoisi === 'Chauffeur', segmenteChoisi);
-    await page.locator('#equipe-screen .equipe-compte-sheet .pl-vrow', { hasText: 'Réinitialiser le mot de passe' }).tap();
-    await page.waitForSelector('#equipe-screen .equipe-mdp__valeur', { timeout: 10000 });
+    await boot(page, APP, '#planning-screen:not([hidden])');
+    await ouvrirDock(page, 'equipe', '#equipe-screen');
+    await page.waitForSelector('#equipe-screen button.row', { timeout: 10000 });
+    // Fiche de Karim B. (chauffeur actif).
+    await page.locator('#equipe-screen button.row', { hasText: 'Karim B.' }).first().tap();
+    await page.waitForSelector('#equipe-screen[data-ecran="utilisateur"]', { timeout: 10000 });
+    check('compte existant : champs pré-remplis', (await page.locator('#u-champ-nom').inputValue()) === 'Karim B.');
+    const segmenteChoisi = await page.locator('#equipe-screen .u-role__option[aria-checked="true"]').textContent();
+    check('compte existant : rôle pré-rempli sur « Chauffeur »', segmenteChoisi === 'Chauffeur', segmenteChoisi);
+    await page.locator('#equipe-screen .u-action', { hasText: 'Réinitialiser le mot de passe' }).tap();
+    await page.waitForSelector('#equipe-screen .u-mdp__valeur', { timeout: 10000 });
     check('compte : users.reset_password appelé avec l’id', appels.reset?.id === 'u1', JSON.stringify(appels.reset));
-    check('compte : nouveau mot de passe temporaire affiché', (await page.locator('#equipe-screen .equipe-mdp__valeur').textContent()) === 'Nw4tZx8cV1bN');
+    check('compte : nouveau mot de passe temporaire affiché', (await page.locator('#equipe-screen .u-mdp__valeur').textContent()) === 'Nw4tZx8cV1bN');
 
     // Désactiver : confirmation, Annuler ne fait rien.
-    await page.locator('#equipe-screen .equipe-compte-sheet .pl-vrow', { hasText: 'Désactiver le compte' }).tap();
+    await page.locator('#equipe-screen .u-action', { hasText: 'Désactiver le compte' }).tap();
     await page.waitForTimeout(400);
     const dialogue = await page.locator('#dialog-root').innerText();
     check('désactivation : confirmation affichée', dialogue.includes('Désactiver ce compte ?'));
     await page.locator('#dialog-root button', { hasText: 'Annuler' }).tap();
     await page.waitForTimeout(300);
     check('désactivation : Annuler ne désactive pas', appels.deactivate === undefined);
-    await page.locator('#equipe-screen .equipe-compte-sheet .pl-vrow', { hasText: 'Désactiver le compte' }).tap();
+    await page.locator('#equipe-screen .u-action', { hasText: 'Désactiver le compte' }).tap();
     await page.waitForTimeout(300);
     await page.locator('#dialog-root button', { hasText: 'Désactiver' }).last().tap();
-    await page.waitForSelector('#equipe-screen:not([hidden]) .pl-vrow', { timeout: 10000 });
+    await page.waitForSelector('#equipe-screen[data-ecran="equipe"] button.row', { timeout: 10000 });
     check('désactivation : users.deactivate appelé avec l’id', appels.deactivate?.id === 'u1', JSON.stringify(appels.deactivate));
-    check('désactivation : feuille fermée, liste rechargée', (await page.locator('#equipe-screen .equipe-compte-sheet').count()) === 0 && appels.usersList >= 2, `${appels.usersList ?? 0} chargements`);
+    check('désactivation : fiche fermée, liste rechargée', (await page.locator('#equipe-screen[data-ecran="utilisateur"]').count()) === 0 && appels.usersList >= 2, `${appels.usersList ?? 0} chargements`);
 
     // Renommage : modification du nom puis Enregistrer → users.update.
-    await page.locator('#equipe-screen .pl-vrow', { hasText: 'Karim B.' }).first().tap();
-    await page.waitForSelector('#equipe-screen .equipe-compte-sheet', { timeout: 10000 });
-    await remplir(page, '#equipe-screen .auth-field__input[aria-label="Nom"]', 'Karim B.2');
-    await page.locator('#equipe-screen .equipe-compte-sheet .sheet-footer .pl-btn--primary').tap();
+    await page.locator('#equipe-screen button.row', { hasText: 'Karim B.' }).first().tap();
+    await page.waitForSelector('#equipe-screen[data-ecran="utilisateur"]', { timeout: 10000 });
+    await remplir(page, '#u-champ-nom', 'Karim B.2');
+    await page.locator('#equipe-screen .u-pied .pill.pk').tap();
     await page.waitForTimeout(600);
     check('compte : users.update appelé (nouveau nom)', appels.update?.nom === 'Karim B.2' && appels.update?.id === 'u1', JSON.stringify(appels.update));
     await ctx.close();
@@ -341,7 +355,7 @@ async function main() {
       }
       check('partie réelle : serveur de test démarré', pret);
 
-      // Admin : Réglages › Équipe › créer un chauffeur réel.
+      // Admin : Dock › Équipe › créer un chauffeur réel.
       const motTemporaire = await wk.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, serviceWorkers: 'block' }).then(async (ctx) => {
         const page = await ctx.newPage();
         installerTuilesLocales(page);
@@ -349,21 +363,22 @@ async function main() {
         await remplir(page, '#login-email', infos.admin.email);
         await remplir(page, '#login-password', infos.admin.password);
         await page.locator('#login-screen .auth-submit').tap();
-        await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
-        await ouvrirReglages(page);
+        await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 15000 });
+        await ouvrirDock(page, 'reglages', '#settings-screen');
         check('réel : réglages admin sans sous-titre « Nouveautés »', !(await page.locator('#settings-screen').innerText()).includes('Nouveautés'));
-        await page.locator('#settings-screen .pl-vrow__title', { hasText: 'Utilisateurs' }).tap();
-        await page.waitForSelector('#equipe-screen:not([hidden]) .pl-vrow', { timeout: 10000 });
-        check('réel : équipe chargée (2 comptes initiaux)', (await page.locator('#equipe-screen .equipe-row').count()) === 2, String(await page.locator('#equipe-screen .equipe-row').count()));
-        await page.locator('#equipe-screen .sheet-footer .pl-btn--primary').tap();
-        await page.waitForSelector('#equipe-screen .equipe-compte-sheet', { timeout: 10000 });
-        await remplir(page, '#equipe-screen .auth-field__input[aria-label="Nom"]', 'Nina P.');
-        await remplir(page, '#equipe-screen .auth-field__input[aria-label="E-mail"]', 'nina@test.fr');
-        await page.locator('#equipe-screen .equipe-compte-sheet .sheet-footer .pl-btn--primary').tap();
-        await page.waitForSelector('#equipe-screen .equipe-mdp__valeur', { timeout: 10000 });
-        const mot = (await page.locator('#equipe-screen .equipe-mdp__valeur').textContent()).trim();
+        await ouvrirDock(page, 'equipe', '#equipe-screen');
+        await page.waitForSelector('#equipe-screen .eq-membre', { timeout: 10000 });
+        check('réel : équipe chargée (2 comptes initiaux)', (await page.locator('#equipe-screen .eq-membre').count()) === 2, String(await page.locator('#equipe-screen .eq-membre').count()));
+        await page.locator('#equipe-screen .eq-inviter').tap();
+        await page.waitForSelector('#equipe-screen[data-ecran="utilisateur"]', { timeout: 10000 });
+        await remplir(page, '#u-champ-nom', 'Nina P.');
+        await remplir(page, '#u-champ-email', 'nina@test.fr');
+        await page.locator('#equipe-screen .u-pied .pill.pk').tap();
+        await page.waitForSelector('#equipe-screen .u-mdp__valeur', { timeout: 10000 });
+        const mot = (await page.locator('#equipe-screen .u-mdp__valeur').textContent()).trim();
         check('réel : mot de passe temporaire de 12 caractères affiché', /^[A-Za-z0-9]{12}$/.test(mot), mot);
         await capture(page, join(OUT, 'compte-reel-mdp-temporaire-390x844.png'));
+        await ctx.close();
         return mot;
       });
 
@@ -410,12 +425,11 @@ async function main() {
         await remplir(page, '#login-email', infos.admin.email);
         await remplir(page, '#login-password', infos.admin.password);
         await page.locator('#login-screen .auth-submit').tap();
-        await page.waitForSelector('#home-screen:not([hidden])', { timeout: 15000 });
-        await ouvrirReglages(page);
-        await page.locator('#settings-screen .pl-vrow__title', { hasText: 'Utilisateurs' }).tap();
-        await page.waitForSelector('#equipe-screen:not([hidden]) .equipe-row', { timeout: 10000 });
-        check('réel : Nina P. dans la liste de l’équipe', (await page.locator('#equipe-screen .equipe-row', { hasText: 'Nina P.' }).count()) === 1);
-        check('réel : sous-ligne « Chauffeur · nina@test.fr »', (await page.locator('#equipe-screen .pl-vrow__sub', { hasText: 'Chauffeur · nina@test.fr' }).count()) === 1);
+        await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 15000 });
+        await ouvrirDock(page, 'equipe', '#equipe-screen');
+        await page.waitForSelector('#equipe-screen .eq-membre', { timeout: 10000 });
+        check('réel : Nina P. dans la liste de l’équipe', (await page.locator('#equipe-screen .eq-membre', { hasText: 'Nina P.' }).count()) === 1);
+        check('réel : rôle « Chauffeur » sur Nina P.', (await page.locator('#equipe-screen .eq-membre', { hasText: 'Nina P.' }).locator('.tag--chauffeur').count()) === 1);
         await capture(page, join(OUT, 'equipe-reel-390x844.png'));
       });
     } finally {

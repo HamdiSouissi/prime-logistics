@@ -130,6 +130,8 @@ async function extractMetrics(page, { isMaquette, screenKey }) {
       const cs = getComputedStyle(node);
       const rowParent = node.closest('.row');
       const rowIndex = rowParent ? visibleRows.indexOf(rowParent) : -1;
+      const inDock = Boolean(dock && node !== dock && dock.contains(node));
+      const left = inDock ? r.left + dock.scrollLeft : r.left;
 
       const padding = `${cs.paddingTop} ${cs.paddingRight} ${cs.paddingBottom} ${cs.paddingLeft}`;
       const borderRadius = `${cs.borderTopLeftRadius} ${cs.borderTopRightRadius} ${cs.borderBottomRightRadius} ${cs.borderBottomLeftRadius}`;
@@ -140,7 +142,7 @@ async function extractMetrics(page, { isMaquette, screenKey }) {
 
       return {
         rect: {
-          left: Math.round(r.left * 10) / 10,
+          left: Math.round(left * 10) / 10,
           top: Math.round(r.top * 10) / 10,
           width: Math.round(r.width * 10) / 10,
           height: Math.round(r.height * 10) / 10,
