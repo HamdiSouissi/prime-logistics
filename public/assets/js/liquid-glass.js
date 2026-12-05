@@ -6,7 +6,6 @@
 import { el } from './ui/dom.js';
 import { clearIsland } from './ui/island.js';
 import { estModeCompte, getUtilisateur } from './auth.js';
-import { pickImportFile } from './import-actions.js';
 import { openPlanning } from './planning-actions.js';
 import { invalidateMapSize } from './map.js';
 import { SCREENS, setState } from './state.js';
@@ -155,10 +154,6 @@ function construireDock() {
       attrs: { 'aria-label': destination.nom },
       on: {
         click: () => {
-          if (destination.cle === 'importer') {
-            pickImportFile();
-            return;
-          }
           if (destination.cle === 'planning') {
             openPlanning();
             return;
@@ -267,6 +262,10 @@ export function majModeBureau(state) {
   if (enDirect) enDirect.dataset.ecran = state.enDirectDetailId ? 'suividetail' : 'endirect';
   const equipe = document.getElementById('equipe-screen');
   if (equipe) equipe.dataset.ecran = state.compteSheet ? 'utilisateur' : 'equipe';
+  if (bureauRoot) {
+    const floatBar = bureauRoot.querySelector('.tt-float-bar');
+    if (floatBar) floatBar.hidden = !bureau || state.screen !== SCREENS.TOURTYPE;
+  }
 
   synchroniserDomChauffeur(bureau || auth);
 

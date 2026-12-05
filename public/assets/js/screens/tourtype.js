@@ -12,6 +12,12 @@ import {
 import { createStats } from '../ui/stats.js';
 import { formatDistance, formatDuration } from '../ui/format.js';
 import {
+  couleurTournee,
+  formaterDureeEstimee,
+  nomCourt,
+} from '../bureau-format.js';
+import {
+  getTourTypesAffichage,
   enseigneColor, enseigneLabel, isUnusualPhone, isValidEmail, learnedDurationMin, normalizeContact, normalizePlaceName,
   resolveTourTypePlaces, stopDurationMin,
 } from '../v11.js';
@@ -439,6 +445,10 @@ async function chiffresTourType(tourType) {
 }
 
 export function renderTourTypeDetail(root, state) {
+  if (estBureau()) {
+    renderTourTypeDetailBureau(root, state);
+    return;
+  }
   clear(root);
   const tourType = state.tourTypeDetail;
   if (!tourType) {
@@ -517,5 +527,280 @@ export function renderTourTypeDetail(root, state) {
         if (ok) await loadTourType(tourType);
       },
     }));
+  })();
+}
+
+/* ------------------------------------------------------------------ Bureau V1.3 */
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const routeCache = new Map();
+
+function svgBackChevron() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M15 5l-7 7 7 7');
+  p.setAttribute('stroke', '#0A0A0A');
+  p.setAttribute('stroke-width', '2.4');
+  p.setAttribute('fill', 'none');
+  p.setAttribute('stroke-linecap', 'round');
+  svg.append(p);
+  return svg;
+}
+
+function libelleCreneauCourt(win) {
+  if (!win || (!win.start && !win.end)) return '';
+  if (!win.start && win.end) {
+    const m = /^0?(\d{1,2}):00$/.exec(String(win.end));
+    return m ? `Avant ${m[1]}h` : `Avant ${win.end}`;
+  }
+  if (win.start && !win.end) {
+    const m = /^0?(\d{1,2}):00$/.exec(String(win.start));
+    return m ? `Dès ${m[1]}h` : `Dès ${win.start}`;
+  }
+  return `${win.start}–${win.end}`;
+}
+
+function compterTypes(places) {
+  const actifs = places.filter(Boolean);
+  const mag = actifs.filter((p) => p.type !== 'boutique').length;
+  const bout = actifs.filter((p) => p.type === 'boutique').length;
+  const parties = [`${actifs.length} point${actifs.length > 1 ? 's' : ''}`];
+  if (mag > 0) parties.push(`${mag} magasin${mag > 1 ? 's' : ''}`);
+  if (bout > 0) parties.push(`${bout} boutique${bout > 1 ? 's' : ''}`);
+  return parties.join(' · ');
+}
+
+function monterBarreFlottante(tourType) {
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot) return;
+  let bar = bureauRoot.querySelector('.tt-float-bar');
+  if (!bar) {
+    bar = el('div', { className: 'tt-float-bar' });
+    const dock = bureauRoot.querySelector('#lg-dock');
+    if (dock) bureauRoot.insertBefore(bar, dock);
+    else bureauRoot.append(bar);
+  }
+  bar.hidden = false;
+  clear(bar);
+  bar.append(
+    el('button', {
+      type: 'button',
+      className: 'lg pill tt-float-back',
+      attrs: { 'aria-label': 'Retour aux tournées types' },
+      on: { click: () => setState({ screen: SCREENS.TOURTYPES, fitToken: getState().fitToken + 1 }) },
+    }, [svgBackChevron(), document.createTextNode('Tournées types')]),
+    el('button', {
+      type: 'button',
+      className: 'lg pill tt-float-edit',
+      text: 'Modifier',
+      on: { click: () => openTitleSheet(getState().tourTypeDetail ?? tourType) },
+    }),
+  );
+}
+
+async function calculerRouteCache(tourType, depot, actifs) {
+  if (!depot || !Number.isFinite(Number(depot.lat)) || !Number.isFinite(Number(depot.lng ?? depot.lon)) || actifs.length === 0) {
+    return null;
+  }
+  const cle = `${tourType.id}:${actifs.map((p) => p.id).join(',')}`;
+  if (routeCache.has(cle)) return routeCache.get(cle);
+  const points = [
+    { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) },
+    ...actifs.map((p) => ({ lat: Number(p.lat), lng: Number(p.lng) })),
+    { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) },
+  ];
+  try {
+    const res = await apiRequest('route', { points });
+    const val = {
+      distanceM: Number(res?.distance) || 0,
+      geometry: res?.geometry ?? null,
+    };
+    routeCache.set(cle, val);
+    return val;
+  } catch {
+    return null;
+  }
+}
+
+function renderTourTypeDetailBureau(root, state) {
+  clear(root);
+  const tourType = state.tourTypeDetail;
+  if (!tourType) {
+    setState({ screen: SCREENS.TOURTYPES });
+    return;
+  }
+  monterBarreFlottante(tourType);
+
+  const settings = state.settings ?? loadSettings(environment);
+  const reglages = getEntreprise()?.reglages ?? null;
+  const departBrut = typeof reglages?.heureDepartHabituelle === 'string' && reglages.heureDepartHabituelle !== ''
+    ? reglages.heureDepartHabituelle
+    : (settings.departTime || '05:00');
+  const depart = departBrut.slice(0, 5);
+  const finLabel = settings.returnToDepot !== false ? 'Dépôt' : 'Dernier';
+
+  const dot = el('i', { className: 'dot', style: { background: couleurTournee(tourType.name) }, attrs: { 'aria-hidden': 'true' } });
+  const countsSpan = el('span', { className: 'sub tt-tb-counts', text: `${(tourType.placeIds ?? []).length} points` });
+  const tb = el('div', { className: 'tb' }, [
+    dot,
+    el('span', { className: 'tb-title', text: tourType.name }),
+    countsSpan,
+  ]);
+
+  const valDistance = el('div', { className: 'num tt-kpi__val', text: '—' });
+  const valDuree = el('div', { className: 'num tt-kpi__val', text: '—' });
+  const kpiCard = el('div', { className: 'gc tt-kpis' }, [
+    el('div', { className: 'tt-kpi' }, [
+      el('div', { className: 'sub tt-kpi__lbl', text: 'Départ' }),
+      el('div', { className: 'num tt-kpi__val', text: depart }),
+    ]),
+    el('div', { className: 'tt-kpi' }, [
+      el('div', { className: 'sub tt-kpi__lbl', text: 'Durée' }),
+      valDuree,
+    ]),
+    el('div', { className: 'tt-kpi' }, [
+      el('div', { className: 'sub tt-kpi__lbl', text: 'Distance' }),
+      valDistance,
+    ]),
+    el('div', { className: 'tt-kpi' }, [
+      el('div', { className: 'sub tt-kpi__lbl', text: 'Fin' }),
+      el('div', { className: 'tt-kpi__val', text: finLabel }),
+    ]),
+  ]);
+
+  const valChauffeurs = el('span', { className: 'sub tt-meta-val', text: '—' });
+  const valJours = el('span', { className: 'sub tt-meta-val', text: '—' });
+  const metaCard = el('div', { className: 'gc tt-meta-gc' }, [
+    el('div', { className: 'row' }, [
+      el('span', { className: 'tt-meta-lbl', text: 'Chauffeurs habituels' }),
+      valChauffeurs,
+    ]),
+    el('div', { className: 'row' }, [
+      el('span', { className: 'tt-meta-lbl', text: 'Jours habituels' }),
+      valJours,
+    ]),
+  ]);
+
+  const listePoints = el('div', { className: 'gc' });
+  const body = el('div', { className: 'win-body' }, [
+    kpiCard,
+    metaCard,
+    el('p', { className: 'cap', text: 'POINTS · ORDRE OPTIMISÉ' }),
+    listePoints,
+  ]);
+
+  const foot = el('div', { className: 'tt-foot' }, [
+    el('button', {
+      type: 'button',
+      className: 'pill pg',
+      text: 'Optimiser l’ordre',
+      on: {
+        click: async () => {
+          const ids = await optimiserOrdreTourType(getState().tourTypeDetail ?? tourType);
+          if (ids) showToast('Ordre optimisé');
+        },
+      },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'pill pk',
+      text: 'Ajouter un point',
+      on: {
+        click: () => {
+          import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({
+            context: 'tourtype',
+            tourType: getState().tourTypeDetail ?? tourType,
+          }));
+        },
+      },
+    }),
+  ]);
+
+  root.append(tb, body, foot);
+
+  void (async () => {
+    const [tourTypes, statsResp, resolvedRaw] = await Promise.all([
+      getTourTypesAffichage(),
+      apiRequest('tourtypes.stats', {}).catch(() => null),
+      resolveTourTypePlaces(tourType),
+    ]);
+    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPE) return;
+
+    const resolved = resolvedRaw.filter(Boolean);
+    const nomsTries = tourTypes.map((t) => t.name);
+    const couleur = couleurTournee(tourType.name, nomsTries);
+    dot.style.background = couleur;
+    countsSpan.textContent = compterTypes(resolved);
+
+    const statsList = Array.isArray(statsResp?.stats) ? statsResp.stats : (statsResp?.tourtypes ?? []);
+    const stat = statsList.find((item) => String(item.id) === String(tourType.id)) ?? null;
+    const duree = formaterDureeEstimee(stat?.duree_estimee_s);
+    valDuree.textContent = duree !== '' ? duree : '—';
+    const chauffeurs = Array.isArray(stat?.chauffeurs_habituels)
+      ? stat.chauffeurs_habituels.map((c) => nomCourt(c.nom)).filter(Boolean)
+      : [];
+    valChauffeurs.textContent = chauffeurs.length > 0 ? chauffeurs.join(', ') : 'Aucun';
+    const joursTxt = typeof stat?.jours_habituels_texte === 'string' && stat.jours_habituels_texte.trim() !== ''
+      ? stat.jours_habituels_texte.trim()
+      : (Array.isArray(stat?.jours_habituels) ? stat.jours_habituels.join(' · ') : '');
+    valJours.textContent = joursTxt !== '' ? joursTxt : 'Aucun';
+
+    const skippedSet = new Set(tourType.skippedToday ?? []);
+    clear(listePoints);
+    if (resolved.length === 0) {
+      listePoints.append(el('p', { className: 'tt-empty', text: 'Aucun point dans cette tournée type.' }));
+    } else {
+      resolved.forEach((place, idx) => {
+        const skipped = skippedSet.has(place.id);
+        const [street] = splitLabel(place.label);
+        const nom = place.nom || street || place.label;
+        const typeTxt = place.type === 'boutique' ? 'Boutique' : 'Magasin';
+        const adresse = place.secondary || place.label || '';
+        const sousTxt = skipped
+          ? 'Pas cette semaine'
+          : [typeTxt, adresse].filter(Boolean).join(' · ');
+        const tagTxt = !skipped ? libelleCreneauCourt(place.window) : '';
+
+        listePoints.append(el('button', {
+          type: 'button',
+          className: `row${skipped ? ' is-skipped' : ''}`,
+          on: { click: () => chooseAction(tourType, place) },
+        }, [
+          el('span', {
+            className: 'n',
+            style: { background: skipped ? '#8E8E93' : couleur },
+            text: String(idx + 1),
+          }),
+          el('span', { className: 'tt-stop-body' }, [
+            el('span', { className: 'ell tt-stop-name', text: nom }),
+            el('span', { className: 'sub ell tt-stop-sub', text: sousTxt }),
+          ]),
+          tagTxt !== '' ? el('span', { className: 'tag', text: tagTxt }) : null,
+        ]));
+      });
+    }
+
+    const depot = Number.isFinite(reglages?.depotLat) && Number.isFinite(reglages?.depotLng)
+      ? { lat: reglages.depotLat, lng: reglages.depotLng }
+      : (settings.depot ?? state.depot);
+    const actifs = resolved.filter((p) => !skippedSet.has(p.id) && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+    const route = await calculerRouteCache(tourType, depot, actifs);
+    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPE) return;
+
+    if (route && route.distanceM > 0) {
+      valDistance.textContent = `${Math.round(route.distanceM / 1000)} km`;
+    } else {
+      const optDist = getState().tourTypeDistanceM;
+      if (optDist && optDist.id === tourType.id && Number(optDist.distanceM) > 0) {
+        valDistance.textContent = `${Math.round(Number(optDist.distanceM) / 1000)} km`;
+      }
+    }
+    if (route?.geometry && getState().mapPreview) {
+      setState({ mapPreview: { ...getState().mapPreview, geometry: route.geometry } });
+    }
   })();
 }

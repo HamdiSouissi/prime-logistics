@@ -36,7 +36,16 @@ async function buildPreview(tourType = null) {
   if (!source) {
     return { depot, stops: [], skipped: [] };
   }
-  const resolved = await resolveTourTypePlaces(source);
+  const [tourTypes, resolved] = await Promise.all([
+    getTourTypesAffichage(),
+    resolveTourTypePlaces(source),
+  ]);
+  const { couleurTournee } = await import('./bureau-format.js');
+  const couleur = couleurTournee(source.name, tourTypes.map((t) => t.name));
+  const reglages = getEntreprise()?.reglages ?? null;
+  const depotEntreprise = Number.isFinite(reglages?.depotLat) && Number.isFinite(reglages?.depotLng)
+    ? { label: reglages.depotLabel ?? 'Dépôt', lat: reglages.depotLat, lng: reglages.depotLng }
+    : depot;
   const byId = new Map((source.placeIds ?? []).map((id, index) => [id, index]));
   const skipped = new Set(source.skippedToday ?? []);
   const stops = resolved
@@ -51,10 +60,11 @@ async function buildPreview(tourType = null) {
       type: place.type,
       enseigne: place.enseigne,
       color: enseigneColor(place),
+      tourColor: couleur,
       skipped: skipped.has(place.id),
       order: (byId.get(place.id) ?? 0) + 1,
     }));
-  return { depot, stops, skipped: [...skipped] };
+  return { depot: depotEntreprise, stops, skipped: [...skipped], tourColor: couleur };
 }
 
 /** Écran « Tournées types » : la carte suit la dernière tournée chargée. */

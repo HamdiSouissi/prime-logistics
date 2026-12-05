@@ -1,12 +1,12 @@
-/* Service worker prime-v45 : une seule version de fichiers par lot, HTML réseau d'abord.
+/* Service worker prime-v46 : une seule version de fichiers par lot, HTML réseau d'abord.
    Les CSS/JS sont appelés avec ?v=v32 côté HTML ; le cache les range sous une clé
    canonique sans paramètre, donc même un import sans paramètre sert la bonne version.
    AUCUNE recherche n'est faite dans les autres caches : un ancien prime-v*-shell
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v45';
-const ASSET_VERSION = 'v45';
+const VERSION = 'prime-v46';
+const ASSET_VERSION = 'v46';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -57,6 +57,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/login.js',
   '/assets/js/screens/password.js',
   '/assets/js/screens/planning.js',
+  '/assets/js/screens/points.js',
   '/assets/js/screens/rgpd.js',
   '/assets/js/api.js',
   '/assets/js/app.js',

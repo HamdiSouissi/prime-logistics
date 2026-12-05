@@ -82,13 +82,13 @@ foreach ($precached as $pathPart) {
 }
 $check('toutes les ressources précachées existent', $missing === [], implode(', ', $missing));
 
-// V1.3 : cache à v45 et chaque module JS importé par l'appli présent dans
+// V1.3 : cache à v46 et chaque module JS importé par l'appli présent dans
 // SHELL_ASSETS (sinon l'appli ne démarre plus hors ligne).
 $viewHtml = (string) file_get_contents($root . '/public/index.php');
 $check(
-    'cache v45 dans sw.js et index.php',
-    $swAssetVersion === 'v45' && $swVersion === 'prime-v45'
-        && str_contains($viewHtml, "\$assetVersion = 'v45';"),
+    'cache v46 dans sw.js et index.php',
+    $swAssetVersion === 'v46' && $swVersion === 'prime-v46'
+        && str_contains($viewHtml, "\$assetVersion = 'v46';"),
     $swVersion . ' / ' . $swAssetVersion
 );
 $check(

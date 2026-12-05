@@ -1,7 +1,13 @@
 // V1.1 — Écran « Tournées types » : gestion en un niveau sous l'accueil (maquette T1).
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
-import { estBureau } from '../liquid-glass.js';
+import { barreTitre, estBureau } from '../liquid-glass.js';
+import { apiRequest } from '../api.js';
+import {
+  couleurTournee,
+  formaterDureeEstimee,
+  nomCourt,
+} from '../bureau-format.js';
 import { showToast } from '../ui/toast.js';
 import { downloadModel, pickImportFile } from '../import-actions.js';
 import {
@@ -148,8 +154,12 @@ async function renderRows(recherche = '') {
   return list;
 }
 
-/** Construit l'écran « Tournées types » (maquette T1). */
+/** Construit l'écran « Tournées types » (maquette T1 côté chauffeur, TourneesTypes.html côté bureau). */
 export function renderTourTypes(root, state) {
+  if (estBureau()) {
+    renderTourTypesBureau(root);
+    return;
+  }
   clear(root);
 
   const header = sheetHeader({
@@ -261,4 +271,246 @@ export function renderTourTypes(root, state) {
   })();
 
   root.append(sheet);
+}
+
+/* ------------------------------------------------------------------ Bureau V1.3 */
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgElement(width, height, viewBox, build) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(width));
+  svg.setAttribute('height', String(height));
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('aria-hidden', 'true');
+  build(svg);
+  return svg;
+}
+
+function svgPlus() {
+  return svgElement(14, 14, '0 0 24 24', (svg) => {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M12 5v14M5 12h14');
+    p.setAttribute('stroke', '#fff');
+    p.setAttribute('stroke-width', '2.6');
+    p.setAttribute('stroke-linecap', 'round');
+    svg.append(p);
+  });
+}
+
+function svgLoupe() {
+  return svgElement(16, 16, '0 0 24 24', (svg) => {
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', '10.5');
+    c.setAttribute('cy', '10.5');
+    c.setAttribute('r', '6.5');
+    c.setAttribute('fill', 'none');
+    c.setAttribute('stroke', '#545458');
+    c.setAttribute('stroke-width', '2.2');
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M15.5 15.5L20 20');
+    p.setAttribute('stroke', '#545458');
+    p.setAttribute('stroke-width', '2.2');
+    p.setAttribute('stroke-linecap', 'round');
+    svg.append(c, p);
+  });
+}
+
+function svgChevron() {
+  return svgElement(9, 14, '0 0 10 16', (svg) => {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M2 2l6 6-6 6');
+    p.setAttribute('stroke', '#8E8E93');
+    p.setAttribute('stroke-width', '2.2');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke-linecap', 'round');
+    svg.append(p);
+  });
+}
+
+function svgMagasin() {
+  return svgElement(17, 17, '0 0 24 24', (svg) => {
+    const p1 = document.createElementNS(SVG_NS, 'path');
+    p1.setAttribute('d', 'M4 9l1.5-5h13L20 9v11H4z');
+    p1.setAttribute('fill', '#fff');
+    const p2 = document.createElementNS(SVG_NS, 'path');
+    p2.setAttribute('d', 'M10 20v-5h4v5');
+    p2.setAttribute('fill', '#F59E0B');
+    svg.append(p1, p2);
+  });
+}
+
+function svgDocument() {
+  return svgElement(17, 17, '0 0 24 24', (svg) => {
+    const p1 = document.createElementNS(SVG_NS, 'path');
+    p1.setAttribute('d', 'M6 3h8l4 4v14H6z');
+    p1.setAttribute('fill', '#fff');
+    const p2 = document.createElementNS(SVG_NS, 'path');
+    p2.setAttribute('d', 'M9 12h6M9 15h6M9 18h4');
+    p2.setAttribute('stroke', '#1E9E43');
+    p2.setAttribute('stroke-width', '1.6');
+    svg.append(p1, p2);
+  });
+}
+
+function lignesChargement(nb = 5) {
+  const carte = el('div', { className: 'gc', attrs: { 'aria-hidden': 'true' } });
+  for (let i = 0; i < nb; i += 1) {
+    carte.append(el('div', { className: 'row' }, [
+      el('i', { className: 'lg-skel-dot' }),
+      el('div', { className: 'tt-row__body' }, [
+        el('div', { className: 'lg-skeleton-line', style: { width: `${42 + (i % 3) * 14}%` } }),
+        el('div', { className: 'lg-skeleton-line lg-skeleton-line--short', style: { marginTop: '6px' } }),
+      ]),
+    ]));
+  }
+  return carte;
+}
+
+function sousTitreTournee(places, stat) {
+  const nbPoints = Number.isFinite(Number(stat?.points_actifs)) ? Number(stat.points_actifs) : places.filter(Boolean).length;
+  const parties = [`${nbPoints} point${nbPoints > 1 ? 's' : ''}`];
+  const joursTxt = typeof stat?.jours_habituels_texte === 'string' && stat.jours_habituels_texte.trim() !== ''
+    ? stat.jours_habituels_texte.trim()
+    : (Array.isArray(stat?.jours_habituels) ? stat.jours_habituels.join(' · ') : '');
+  if (joursTxt !== '') {
+    parties.push(joursTxt);
+  }
+  if (Array.isArray(stat?.chauffeurs_habituels) && stat.chauffeurs_habituels.length > 0) {
+    const noms = stat.chauffeurs_habituels.map((c) => nomCourt(c.nom)).filter(Boolean);
+    if (noms.length > 0) parties.push(noms.join(', '));
+  }
+  return parties.join(' · ');
+}
+
+function renderTourTypesBureau(root) {
+  clear(root);
+
+  let nbTournees = 0;
+  const btnNouvelle = el('button', {
+    type: 'button',
+    className: 'tt-new-btn',
+    attrs: { 'aria-label': 'Nouvelle tournée type' },
+    on: { click: () => openCreateTourTypeSheet(nbTournees) },
+  }, [svgPlus(), document.createTextNode('Nouvelle')]);
+
+  const tb = barreTitre({ titre: 'Tournées types', droite: btnNouvelle });
+  const body = el('div', { className: 'win-body' });
+
+  const inputRecherche = el('input', {
+    className: 'tt-search__input',
+    attrs: {
+      type: 'search',
+      id: 'lg-tourtypes-search',
+      placeholder: 'Tournée, magasin, adresse',
+      'aria-label': 'Rechercher une tournée ou un point',
+    },
+  });
+  const champRecherche = el('label', { className: 'tt-search', attrs: { for: 'lg-tourtypes-search' } }, [
+    svgLoupe(),
+    inputRecherche,
+  ]);
+
+  const zoneListe = el('div');
+  zoneListe.append(
+    el('p', { className: 'cap', text: 'TOURNÉES TYPES' }),
+    lignesChargement(5),
+  );
+
+  body.append(champRecherche, zoneListe);
+  root.append(tb, body);
+
+  void (async () => {
+    const [tourTypes, statsResp, placesResp] = await Promise.all([
+      getTourTypesAffichage(),
+      apiRequest('tourtypes.stats', {}).catch(() => null),
+      apiRequest('places.list', {}).catch(() => null),
+    ]);
+    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
+
+    nbTournees = tourTypes.length;
+    const statsList = Array.isArray(statsResp?.stats) ? statsResp.stats : (statsResp?.tourtypes ?? []);
+    const statsParId = new Map(statsList.map((item) => [String(item.id), item]));
+    const lieux = Array.isArray(placesResp?.places) ? placesResp.places : [];
+    const nbLieux = lieux.length;
+    const nomsTries = tourTypes.map((t) => t.name);
+
+    const resolveParId = new Map();
+    await Promise.all(tourTypes.map(async (tt) => {
+      resolveParId.set(String(tt.id), await resolveTourTypePlaces(tt));
+    }));
+    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
+
+    const afficher = (recherche = '') => {
+      clear(zoneListe);
+      const filtrees = tourTypes.filter((tt) => correspond(tt, resolveParId.get(String(tt.id)) ?? [], recherche));
+      const n = filtrees.length;
+      zoneListe.append(el('p', {
+        className: 'cap',
+        text: `${n} TOURNÉE${n > 1 ? 'S' : ''} TYPE${n > 1 ? 'S' : ''}`,
+      }));
+
+      const carteTournees = el('div', { className: 'gc' });
+      if (n === 0) {
+        carteTournees.append(el('p', {
+          className: 'tt-empty',
+          text: tourTypes.length === 0 ? 'Aucune tournée type pour l’instant.' : 'Aucune tournée ne correspond à cette recherche.',
+        }));
+      } else {
+        for (const tt of filtrees) {
+          const stat = statsParId.get(String(tt.id)) ?? null;
+          const places = resolveParId.get(String(tt.id)) ?? [];
+          const duree = formaterDureeEstimee(stat?.duree_estimee_s);
+          const couleur = couleurTournee(tt.name, nomsTries);
+          carteTournees.append(el('button', {
+            type: 'button',
+            className: 'row',
+            dataset: { tourtypeId: String(tt.id) },
+            attrs: { 'aria-label': `Ouvrir ${tt.name}` },
+            on: { click: () => void openTourTypeDetail(tt.id) },
+          }, [
+            el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+            el('span', { className: 'tt-row__body' }, [
+              el('span', { className: 'tt-row__name', text: tt.name }),
+              el('span', { className: 'sub ell tt-row__sub', text: sousTitreTournee(places, stat) }),
+            ]),
+            duree !== '' ? el('span', { className: 'num sub', text: duree }) : null,
+            svgChevron(),
+          ]));
+        }
+      }
+      zoneListe.append(carteTournees);
+
+      zoneListe.append(el('p', { className: 'cap', text: 'POINTS DE LIVRAISON' }));
+      zoneListe.append(el('div', { className: 'gc' }, [
+        el('button', {
+          type: 'button',
+          className: 'row tt-link-row',
+          attrs: { 'aria-label': 'Tous les points' },
+          on: { click: () => setState({ screen: SCREENS.POINTS }) },
+        }, [
+          el('span', { className: 'sq sq--points', attrs: { 'aria-hidden': 'true' } }, [svgMagasin()]),
+          el('span', { className: 'tt-link-row__label', text: 'Tous les points' }),
+          el('span', { className: 'num sub', text: String(nbLieux) }),
+          svgChevron(),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'row tt-link-row',
+          attrs: { 'aria-label': 'Importer une liste' },
+          on: { click: () => setState({ screen: SCREENS.IMPORTREVIEW }) },
+        }, [
+          el('span', { className: 'sq sq--import', attrs: { 'aria-hidden': 'true' } }, [svgDocument()]),
+          el('span', { className: 'tt-link-row__label', text: 'Importer une liste' }),
+          el('span', { className: 'sub', text: 'Excel, CSV' }),
+          svgChevron(),
+        ]),
+      ]));
+    };
+
+    inputRecherche.addEventListener('input', (event) => {
+      afficher(event.currentTarget.value ?? '');
+    });
+    afficher('');
+  })();
 }

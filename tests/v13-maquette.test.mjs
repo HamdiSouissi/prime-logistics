@@ -27,6 +27,7 @@ const ELEMENT_KEYS = [
   'titre de .tb',
   '.gc',
   'première .row',
+  'dernière .row',
   '.cap',
   '.pill.pk',
   '.pill.pg',
@@ -95,12 +96,24 @@ async function extractMetrics(page, { isMaquette, screenKey }) {
       return (tb.textContent || '').trim() ? tb : null;
     };
 
+    const normSpaces = (val) => String(val ?? '').replace(/\s+/g, ' ').trim();
+    const winBody = win ? firstVisible('.win-body', win) : null;
+    const clipRect = winBody ? winBody.getBoundingClientRect() : (win ? win.getBoundingClientRect() : null);
+    const isRowInView = (node) => {
+      if (!isVisible(node)) return false;
+      if (!clipRect) return true;
+      const r = node.getBoundingClientRect();
+      return r.top < clipRect.bottom - 2 && r.bottom > clipRect.top;
+    };
+    const visibleRows = contentScopes.flatMap((s) => Array.from(s.querySelectorAll('.row')).filter(isRowInView));
+
     const selectorsMap = {
       '.win': () => win,
       '.tb': () => tb,
       'titre de .tb': () => findTitleInTb(),
       '.gc': () => findInScopes('.gc'),
-      'première .row': () => findInScopes('.row'),
+      'première .row': () => visibleRows[0] ?? null,
+      'dernière .row': () => (visibleRows.length > 0 ? visibleRows[visibleRows.length - 1] : null),
       '.cap': () => findInScopes('.cap'),
       '.pill.pk': () => findInScopes('.pill.pk'),
       '.pill.pg': () => findInScopes('.pill.pg'),
@@ -112,16 +125,7 @@ async function extractMetrics(page, { isMaquette, screenKey }) {
       '.day': () => findInScopes('.day'),
     };
 
-    const normSpaces = (val) => String(val ?? '').replace(/\s+/g, ' ').trim();
-    const visibleRows = contentScopes.flatMap((s) => Array.from(s.querySelectorAll('.row')).filter(isVisible));
-
-    const out = {};
-    for (const key of keys) {
-      const node = selectorsMap[key]();
-      if (!node) {
-        out[key] = null;
-        continue;
-      }
+    const readNodeMetrics = (node) => {
       const r = node.getBoundingClientRect();
       const cs = getComputedStyle(node);
       const rowParent = node.closest('.row');
@@ -134,7 +138,7 @@ async function extractMetrics(page, { isMaquette, screenKey }) {
         : cs.backgroundColor;
       const backdropFilter = normSpaces(cs.backdropFilter || cs.webkitBackdropFilter || 'none') || 'none';
 
-      out[key] = {
+      return {
         rect: {
           left: Math.round(r.left * 10) / 10,
           top: Math.round(r.top * 10) / 10,
@@ -156,7 +160,26 @@ async function extractMetrics(page, { isMaquette, screenKey }) {
           backdropFilter,
         },
       };
+    };
+
+    const out = {};
+    for (const key of keys) {
+      const node = selectorsMap[key]();
+      if (!node) {
+        out[key] = null;
+        continue;
+      }
+      out[key] = readNodeMetrics(node);
     }
+
+    const capNodes = [];
+    for (const scope of contentScopes) {
+      for (const cap of scope.querySelectorAll('.cap')) {
+        if (isVisible(cap) && !capNodes.includes(cap)) capNodes.push(cap);
+      }
+    }
+    out.__allCaps = capNodes.map(readNodeMetrics);
+
     return out;
   }, { isMaquette, screenKey, keys: ELEMENT_KEYS });
 }
@@ -191,11 +214,13 @@ function compareMetrics(refData, appData) {
     const skipWidth = key === 'titre de .tb' && ref.text !== app.text;
     const skipTop = (key === '.av' || key === '.pill.pk')
       && ref.inRow && app.inRow && ref.rowIndex !== app.rowIndex;
+    const skipLastRowTop = key === 'dernière .row'
+      && ref.rowIndex !== app.rowIndex && ref.rowIndex > 0 && app.rowIndex > 0;
 
     const props = ['left', 'top', 'width', 'height'];
     for (const prop of props) {
       if (prop === 'width' && skipWidth) continue;
-      if (prop === 'top' && skipTop) continue;
+      if (prop === 'top' && (skipTop || skipLastRowTop)) continue;
       if (!approxPx(ref.rect[prop], app.rect[prop], 1)) {
         diffs.push(`${key} rect.${prop} : attendu ${ref.rect[prop]}px (±1), reçu ${app.rect[prop]}px`);
       }
@@ -210,6 +235,31 @@ function compareMetrics(refData, appData) {
     }
     if (!compareLineHeight(ref.styles.lineHeight, app.styles.lineHeight)) {
       diffs.push(`${key} lineHeight : attendu « ${ref.styles.lineHeight} », reçu « ${app.styles.lineHeight} »`);
+    }
+  }
+
+  // Vérifie chaque .cap visible (position ±1 px et styles).
+  const refCaps = Array.isArray(refData.__allCaps) ? refData.__allCaps : [];
+  const appCaps = Array.isArray(appData.__allCaps) ? appData.__allCaps : [];
+  if (appCaps.length < refCaps.length) {
+    diffs.push(`.cap[] : attendu ${refCaps.length} légende(s), reçu ${appCaps.length}`);
+  }
+  const capCount = Math.min(refCaps.length, appCaps.length);
+  for (let i = 0; i < capCount; i += 1) {
+    const rc = refCaps[i];
+    const ac = appCaps[i];
+    for (const prop of ['left', 'top', 'width', 'height']) {
+      if (!approxPx(rc.rect[prop], ac.rect[prop], 1)) {
+        diffs.push(`.cap[${i}] rect.${prop} : attendu ${rc.rect[prop]}px (±1), reçu ${ac.rect[prop]}px`);
+      }
+    }
+    for (const styleKey of ['fontSize', 'fontWeight', 'color', 'padding']) {
+      if (rc.styles[styleKey] !== ac.styles[styleKey]) {
+        diffs.push(`.cap[${i}] ${styleKey} : attendu « ${rc.styles[styleKey]} », reçu « ${ac.styles[styleKey]} »`);
+      }
+    }
+    if (!compareLineHeight(rc.styles.lineHeight, ac.styles.lineHeight)) {
+      diffs.push(`.cap[${i}] lineHeight : attendu « ${rc.styles.lineHeight} », reçu « ${ac.styles.lineHeight} »`);
     }
   }
 

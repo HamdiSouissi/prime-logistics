@@ -53,6 +53,12 @@ function topCovered(mapRect) {
 
 /** Marge de cadrage : bas réel des barres en haut, seule la partie visible du panneau en bas. */
 function mapInsets() {
+  if (document.body.classList.contains('role-bureau') && document.body.dataset.screen === 'tourtype') {
+    return {
+      paddingTopLeft: [24, 108],
+      paddingBottomRight: [24, Math.max(120, Math.round(window.innerHeight - 236 + 18))],
+    };
+  }
   const sheet = Array.from(document.querySelectorAll('.sheet'))
     .find((node) => !node.closest('[hidden]'));
   const mapRect = map?.getContainer().getBoundingClientRect();
@@ -653,6 +659,7 @@ export function renderMap(state) {
     // V1.1 : arrêt en retard sur son créneau = marqueur orange, chiffre noir.
     const lateHere = state.screen === 'tour' && Array.isArray(state.tour?.lateStops)
       && state.tour.lateStops.includes(stop.id);
+    const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
     const marker = L.marker([stop.lat, stop.lng], {
       icon: stop.id === lastDoneId
         ? lastStopIcon(stop.order ?? index + 1)
@@ -662,7 +669,7 @@ export function renderMap(state) {
         editing || liveEditing ? 0 : index * 40,
         preview && stop.skipped ? 'skipped' : visual,
         moved,
-        preview ? (stop.color ?? null) : null,
+        preview ? (isBureauTourType ? (stop.skipped ? '#B9B9BE' : (stop.tourColor ?? '#D11F2B')) : (stop.color ?? null)) : null,
         lateHere ? 'late' : null
       ),
       zIndexOffset: moved ? 200 : 0,
@@ -731,7 +738,20 @@ export function renderMap(state) {
     }
   }
 
-  if (showPlan && activePlan) {
+  if (document.body.classList.contains('role-bureau') && state.screen === 'tourtype' && preview) {
+    clearSegments();
+    const actifs = orderedStops.filter((stop) => !stop.skipped && Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
+    const coords = preview.geometry?.coordinates?.length
+      ? preview.geometry.coordinates.map(([lng, lat]) => [lat, lng])
+      : (depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng) && actifs.length > 0
+        ? [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng]), [depot.lat, depotLng]]
+        : []);
+    if (coords.length >= 2) {
+      const couleur = preview.tourColor ?? '#D11F2B';
+      L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, lineJoin: 'round', interactive: false }).addTo(markersLayer);
+      L.polyline(coords, { color: couleur, weight: 5, opacity: 1, lineJoin: 'round', interactive: false }).addTo(markersLayer);
+    }
+  } else if (showPlan && activePlan) {
     if (!activePlan.legs?.length && activePlan.geometry?.coordinates?.length) {
       // Repli : un plan sans jambes détaillées trace la géométrie globale en noir.
       drawSegments({ legs: [{ from: 'depot', to: 'depot', geometry: { coordinates: activePlan.geometry.coordinates } }] },
@@ -761,7 +781,7 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
   const screenChanged = lastScreen !== state.screen;
   if (state.screen === 'addpoint' && addPointPoint) {
     // V1.1.2 D3 : formulaire plus haut ; l'épingle reste au centre de la bande de carte libre.
