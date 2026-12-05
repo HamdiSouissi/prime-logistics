@@ -309,10 +309,11 @@ export function renderAffectation(root, state) {
     );
   }
 
+  const voile = el('div', { className: 'affecter-voile', attrs: { 'aria-hidden': 'true' } });
   const dialog = el('div', {
     className: 'lg affecter-dialog',
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'affecter-ttl' },
   }, enfants.filter(Boolean));
 
-  root.append(dialog);
+  root.append(voile, dialog);
 }

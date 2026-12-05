@@ -10,6 +10,11 @@ import { openPlanning } from './planning-actions.js';
 import { ouvrirEquipe } from './equipe-actions.js';
 import { invalidateMapSize } from './map.js';
 import { SCREENS, setState } from './state.js';
+import {
+  animerEntreeNotification,
+  animerSortieNotification,
+  attacherInteractionsDock,
+} from './lg-animations.js';
 
 /** Écrans présentés dans la fenêtre « bureau » (design LG). */
 export const ECRANS_BUREAU = new Set([
@@ -73,6 +78,19 @@ let depotDock = true;
 let dernierEcranBureau = SCREENS.PLANNING;
 let etaitBureau = null;
 
+/** Clé d'icône du Dock associée à un écran bureau. */
+export function cleDockPourEcran(ecran) {
+  if (ecran === SCREENS.AFFECTATION) return 'planning';
+  if (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT) return 'tournees';
+  if (ecran === SCREENS.RGPD) return 'reglages';
+  return DESTINATIONS.find((d) => d.ecran === ecran)?.cle ?? null;
+}
+
+/** Élément DOM du Dock bureau (ou null s'il n'est pas encore monté). */
+export function getDockElement() {
+  return dock;
+}
+
 /** Barre de titre .tb des fenêtres du bureau (46 px, titre 17 px 700, sans bouton ×). */
 export function barreTitre({ titre, droite = null }) {
   return el('div', { className: 'tb' }, [
@@ -135,9 +153,10 @@ export function notifierBureau(message, { ton = 'neutre' } = {}) {
     el('span', { className: 'lg-notification__text', text: String(message ?? '') }),
   ]);
   bureauRoot.append(carte);
+  animerEntreeNotification(carte);
   notificationTimer = window.setTimeout(() => {
-    carte.remove();
     notificationTimer = 0;
+    animerSortieNotification(carte, () => carte.remove());
   }, 4000);
 }
 
@@ -178,14 +197,13 @@ function construireDock() {
     dock.append(item);
   }
   bureauRoot.append(dock);
+  attacherInteractionsDock(dock);
 }
 
 function majDock(ecran) {
   if (dock === null) return;
-  const cle = DESTINATIONS.find((destination) => destination.ecran === ecran)
-    ?? (ecran === SCREENS.AFFECTATION ? DESTINATIONS.find((d) => d.cle === 'planning') : null)
-    ?? (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT ? DESTINATIONS.find((d) => d.cle === 'tournees') : null)
-    ?? (ecran === SCREENS.RGPD ? DESTINATIONS.find((d) => d.cle === 'reglages') : null);
+  const cleNom = cleDockPourEcran(ecran);
+  const cle = cleNom ? DESTINATIONS.find((d) => d.cle === cleNom) ?? null : null;
   for (const item of dock.querySelectorAll('.di')) {
     const actif = cle !== null && item.dataset.cle === cle.cle;
     if (actif) item.setAttribute('aria-current', 'page');

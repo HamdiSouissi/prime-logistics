@@ -6,6 +6,12 @@ import { el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
 import { SCREENS, getState } from '../state.js';
 import { apresConnexion } from '../auth.js';
+import {
+  animerFermetureFeuille,
+  animerOuvertureFeuille,
+  animerSortieConnexion,
+  terminerNavigationEnCours,
+} from '../lg-animations.js';
 
 const ERREUR_RESEAU = 'Pas de réseau. La connexion demande Internet.';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -110,27 +116,41 @@ export function renderLogin(root) {
     text: 'Se connecter',
   });
 
+  const carteOubli = el('div', { className: 'lg login-forgot-sheet' }, [
+    el('h2', { className: 'login-forgot-sheet__title', attrs: { id: 'login-forgot-title' }, text: 'Mot de passe oublié ?' }),
+    el('p', {
+      className: 'login-forgot-sheet__text',
+      text: 'Demand\u0065z à votre administrateur de réinitialiser votre mot de passe depuis Équipe.',
+    }),
+    el('button', {
+      type: 'button',
+      className: 'login-forgot-sheet__ok',
+      text: 'OK',
+      on: { click: () => fermerOubli() },
+    }),
+  ]);
+
   const feuilleOubli = el('div', {
     className: 'login-forgot-backdrop',
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'login-forgot-title' },
-  }, [
-    el('div', { className: 'lg login-forgot-sheet' }, [
-      el('h2', { className: 'login-forgot-sheet__title', attrs: { id: 'login-forgot-title' }, text: 'Mot de passe oublié ?' }),
-      el('p', {
-        className: 'login-forgot-sheet__text',
-        text: 'Demand\u0065z à votre administrateur de réinitialiser votre mot de passe depuis Équipe.',
-      }),
-      el('button', {
-        type: 'button',
-        className: 'login-forgot-sheet__ok',
-        text: 'OK',
-        on: { click: () => { feuilleOubli.hidden = true; } },
-      }),
-    ]),
-  ]);
+  }, [carteOubli]);
   feuilleOubli.hidden = true;
+
+  function fermerOubli() {
+    if (feuilleOubli.hidden) return;
+    animerFermetureFeuille(carteOubli, feuilleOubli, () => {
+      feuilleOubli.hidden = true;
+    });
+  }
+
+  function ouvrirOubli() {
+    terminerNavigationEnCours();
+    feuilleOubli.hidden = false;
+    animerOuvertureFeuille(carteOubli, feuilleOubli);
+  }
+
   feuilleOubli.addEventListener('click', (event) => {
-    if (event.target === feuilleOubli) feuilleOubli.hidden = true;
+    if (event.target === feuilleOubli) fermerOubli();
   });
 
   const montrerErreur = (message) => {
@@ -163,6 +183,9 @@ export function renderLogin(root) {
         password,
         rester_connecte: Boolean(keepCheckbox.checked),
       });
+      if (data?.utilisateur && data.utilisateur.role !== 'chauffeur' && !data.utilisateur.doitChangerMdp) {
+        await animerSortieConnexion(win, credit);
+      }
       apresConnexion(data, password);
     } catch (error) {
       if (getState().screen !== SCREENS.LOGIN) return;
@@ -210,7 +233,7 @@ export function renderLogin(root) {
         className: 'login-forgot-link',
         text: 'Mot de passe oublié ?',
         on: {
-          click: () => { feuilleOubli.hidden = false; },
+          click: () => ouvrirOubli(),
         },
       }),
     ]),

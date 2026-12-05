@@ -8,6 +8,7 @@ import { apiRequest } from './api.js';
 import { getUtilisateur, getEntreprise } from './auth.js';
 import { show } from './ui/island.js';
 import { notifierBureau } from './liquid-glass.js';
+import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
 
 /** Lundi de la semaine affichée : date ISO du jour affiché (toute la semaine). */
 export function dateSemaineAffichee() {
@@ -62,6 +63,7 @@ export async function chargerPlanning(force = false) {
   if (state.planningLoading) return;
   if (!force && state.planningWeek) return;
   setState({ planningLoading: true, planningError: null });
+  demarrerRebondDock('planning');
   try {
     const [weekData, stats] = await Promise.all([
       apiRequest('planning.week', { date: dateSemaineAffichee() }),
@@ -77,6 +79,8 @@ export async function chargerPlanning(force = false) {
     setState(patch);
   } catch {
     setState({ planningLoading: false, planningError: true });
+  } finally {
+    arreterRebondDock('planning');
   }
 }
 

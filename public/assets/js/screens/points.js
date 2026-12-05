@@ -3,6 +3,7 @@
 
 import { apiRequest } from '../api.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
+import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
 import { clear, el } from '../ui/dom.js';
 import { confirmDialog } from '../ui/dialog.js';
@@ -398,7 +399,11 @@ export function renderPoints(root) {
 
   let lieux = [];
   const ouvrirFiche = (lieu = null) => {
-    renderFichePoint(root, lieu, () => renderPoints(root));
+    renderFichePoint(root, lieu, () => {
+      renderPoints(root);
+      animerContenuFenetre(root, 'retour');
+    });
+    animerContenuFenetre(root, 'avant');
   };
 
   const btnAjouter = el('button', {
@@ -433,11 +438,14 @@ export function renderPoints(root) {
   root.append(tb, body);
 
   void (async () => {
+    demarrerRebondDock('points');
     try {
       const data = await apiRequest('places.list', {});
       lieux = Array.isArray(data?.places) ? data.places : [];
     } catch {
       lieux = [];
+    } finally {
+      arreterRebondDock('points');
     }
     if (!root.isConnected || getState().screen !== SCREENS.POINTS) return;
 

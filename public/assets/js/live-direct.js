@@ -11,6 +11,13 @@ import { setState } from './state.js';
 import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
 import { pointsOf } from './route-style.js';
 import { loadSettings } from './storage.js';
+import {
+  animerEntreeNotification,
+  animerSortieNotification,
+  arreterRebondDock,
+  attacherGlisserNotification,
+  demarrerRebondDock,
+} from './lg-animations.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -452,12 +459,16 @@ function afficherNotificationEchec(echecs) {
   ].filter(Boolean);
 
   let notif = bureauRoot.querySelector('.sd-notif');
+  const etaitCache = !notif || notif.hidden;
   if (!notif) {
     notif = el('div', { className: 'lg sd-notif', attrs: { role: 'status' } });
     const dock = bureauRoot.querySelector('#lg-dock');
     if (dock) bureauRoot.insertBefore(notif, dock);
     else bureauRoot.append(notif);
   }
+  const acquitter = () => {
+    for (const e of echecs) echecsAcquittes.add(String(e.arret.id));
+  };
   clear(notif);
   notif.hidden = false;
   notif.append(
@@ -476,19 +487,27 @@ function afficherNotificationEchec(echecs) {
       text: 'Voir',
       on: {
         click: () => {
-          for (const e of echecs) echecsAcquittes.add(String(e.arret.id));
-          notif.hidden = true;
+          acquitter();
+          animerSortieNotification(notif, () => { notif.hidden = true; });
           setState({ enDirectDetailId: String(dernier.tour.id) });
         },
       },
     }),
   );
+  attacherGlisserNotification(notif, () => {
+    acquitter();
+    notif.hidden = true;
+  });
+  if (etaitCache) {
+    animerEntreeNotification(notif);
+  }
   return true;
 }
 
 /** Charge live.today et met à jour fenêtre + carte (un seul appel). */
-export async function chargerEnDirect({ fenetre, onClickTour }) {
+export async function chargerEnDirect({ fenetre, onClickTour, initial = false }) {
   const gen = generation;
+  if (initial) demarrerRebondDock('endirect');
   try {
     const data = await apiRequest('live.today');
     if (gen !== generation) return;
@@ -520,6 +539,8 @@ export async function chargerEnDirect({ fenetre, onClickTour }) {
     if (!fenetre.querySelector('.sd-offline')) {
       fenetre.prepend(bandeauHorsLigne());
     }
+  } finally {
+    if (initial) arreterRebondDock('endirect');
   }
 }
 
@@ -534,7 +555,7 @@ export function demarrerEnDirect({ fenetre, onClickTour }) {
   arreterEnDirect();
   hoteFenetre = fenetre;
   clickTour = onClickTour ?? null;
-  void chargerEnDirect({ fenetre, onClickTour });
+  void chargerEnDirect({ fenetre, onClickTour, initial: true });
 
   minuteur = globalThis.setInterval(() => {
     if (globalThis.document?.visibilityState !== 'visible') return;

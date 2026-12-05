@@ -31,7 +31,15 @@ import { renderPassword } from './screens/password.js';
 import { renderPlanning } from './screens/planning.js';
 import { renderAffectation } from './screens/affectation.js';
 import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
-import { initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau } from './liquid-glass.js';
+import {
+  initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
+  cleDockPourEcran, getDockElement,
+} from './liquid-glass.js';
+import {
+  animerContenuFenetre, animerEntreeBureau, animerFermetureFeuille,
+  animerOuvertureEchelle, animerOuvertureFeuille, animerTransitionDock,
+  consommerEntreeDepuisConnexion, estEnSortieBureau, terminerNavigationEnCours,
+} from './lg-animations.js';
 import { chargerPlanning, openPlanning } from './planning-actions.js';
 import { applyAuthOutcome, estModeCompte, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
@@ -449,6 +457,18 @@ function renderDemoPanel(state) {
 
 const RENDER_ERROR_MESSAGE = "Une erreur est survenue, retour à l'accueil";
 let recoveringFromRenderError = false;
+let prevCompteSheet = null;
+let prevEnDirectDetailId = null;
+
+function masquerSiNonSortant(node, cacher) {
+  if (!node) return;
+  if (!cacher) {
+    node.classList.remove('lg-anim-exit');
+    node.hidden = false;
+  } else if (!estEnSortieBureau(node)) {
+    node.hidden = true;
+  }
+}
 
 /** Un rendu défaillant ramène à l'accueil sans laisser l'écran figé. */
 function safeRender(render) {
@@ -467,11 +487,18 @@ function safeRender(render) {
 function render() {
   const state = getState();
   const previousScreen = document.body.dataset.screen;
+  const etaitEnMaTournee = document.body.classList.contains('bureau-chauffeur');
+  const bureauActif = estBureau();
+  const fermerFeuilleAffecter = bureauActif
+    && previousScreen === SCREENS.AFFECTATION
+    && state.screen === SCREENS.PLANNING
+    && !roots.affectation.hidden;
   document.body.dataset.screen = state.screen;
   if (previousScreen !== state.screen) {
     window.dispatchEvent(new CustomEvent('prime:screen-change', { detail: { screen: state.screen } }));
     if (state.screen !== SCREENS.LIVE) stopFollowUser();
     if (state.screen !== SCREENS.HOME) releaseSheet();
+    terminerNavigationEnCours();
   }
 
   roots.home.hidden = state.screen !== SCREENS.HOME;
@@ -480,21 +507,23 @@ function render() {
   roots.live.hidden = state.screen !== SCREENS.LIVE;
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
-  roots.settings.hidden = state.screen !== SCREENS.SETTINGS;
+  masquerSiNonSortant(roots.settings, state.screen !== SCREENS.SETTINGS);
   roots.failure.hidden = state.screen !== SCREENS.FAILURE;
-  roots.tourtypes.hidden = state.screen !== SCREENS.TOURTYPES;
-  roots.tourtype.hidden = state.screen !== SCREENS.TOURTYPE;
-  roots.addpoint.hidden = state.screen !== SCREENS.ADDPOINT;
-  roots.importreview.hidden = state.screen !== SCREENS.IMPORTREVIEW;
+  masquerSiNonSortant(roots.tourtypes, state.screen !== SCREENS.TOURTYPES);
+  masquerSiNonSortant(roots.tourtype, state.screen !== SCREENS.TOURTYPE);
+  masquerSiNonSortant(roots.addpoint, state.screen !== SCREENS.ADDPOINT);
+  masquerSiNonSortant(roots.importreview, state.screen !== SCREENS.IMPORTREVIEW);
   roots.login.hidden = state.screen !== SCREENS.LOGIN;
   roots.password.hidden = state.screen !== SCREENS.PASSWORD;
-  roots.planning.hidden = state.screen !== SCREENS.PLANNING && state.screen !== SCREENS.AFFECTATION;
-  roots.affectation.hidden = state.screen !== SCREENS.AFFECTATION;
-  roots.equipe.hidden = state.screen !== SCREENS.EQUIPE;
-  roots.rgpd.hidden = state.screen !== SCREENS.RGPD;
-  roots.endirect.hidden = state.screen !== SCREENS.EN_DIRECT;
-  roots.stats.hidden = state.screen !== SCREENS.STATISTIQUES;
-  roots.points.hidden = state.screen !== SCREENS.POINTS;
+  masquerSiNonSortant(roots.planning, state.screen !== SCREENS.PLANNING && state.screen !== SCREENS.AFFECTATION);
+  if (!fermerFeuilleAffecter) {
+    masquerSiNonSortant(roots.affectation, state.screen !== SCREENS.AFFECTATION);
+  }
+  masquerSiNonSortant(roots.equipe, state.screen !== SCREENS.EQUIPE);
+  masquerSiNonSortant(roots.rgpd, state.screen !== SCREENS.RGPD);
+  masquerSiNonSortant(roots.endirect, state.screen !== SCREENS.EN_DIRECT);
+  masquerSiNonSortant(roots.stats, state.screen !== SCREENS.STATISTIQUES);
+  masquerSiNonSortant(roots.points, state.screen !== SCREENS.POINTS);
   roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
@@ -544,6 +573,61 @@ function render() {
 
   // V1.2 Design LG : mode de présentation (admin, dispatcher) et Dock.
   majModeBureau(state);
+
+  if (bureauActif && ECRANS_BUREAU.has(state.screen)) {
+    const dock = getDockElement();
+    const newRoot = roots[state.screen] ?? null;
+    const newCle = cleDockPourEcran(state.screen);
+    if (consommerEntreeDepuisConnexion()) {
+      animerEntreeBureau(dock, newRoot, newCle);
+    } else if (previousScreen !== state.screen) {
+      if (previousScreen === SCREENS.PLANNING && state.screen === SCREENS.AFFECTATION) {
+        terminerNavigationEnCours();
+        animerOuvertureFeuille(
+          roots.affectation.querySelector('.affecter-dialog'),
+          roots.affectation.querySelector('.affecter-voile'),
+        );
+      } else if (fermerFeuilleAffecter) {
+        roots.affectation.hidden = false;
+        roots.affectation.classList.add('lg-anim-exit');
+        animerFermetureFeuille(
+          roots.affectation.querySelector('.affecter-dialog'),
+          roots.affectation.querySelector('.affecter-voile'),
+          () => {
+            roots.affectation.classList.remove('lg-anim-exit');
+            roots.affectation.hidden = true;
+          },
+        );
+      } else if (previousScreen && ECRANS_BUREAU.has(previousScreen)) {
+        const oldCle = cleDockPourEcran(previousScreen);
+        const oldRoot = previousScreen === SCREENS.AFFECTATION ? roots.planning : (roots[previousScreen] ?? null);
+        if (previousScreen === SCREENS.AFFECTATION) {
+          roots.affectation.classList.remove('lg-anim-exit');
+          roots.affectation.hidden = true;
+        }
+        if (oldCle && oldCle === newCle) {
+          const estRetour = (previousScreen === SCREENS.TOURTYPE && state.screen === SCREENS.TOURTYPES)
+            || (previousScreen === SCREENS.ADDPOINT && state.screen === SCREENS.TOURTYPE)
+            || (previousScreen === SCREENS.RGPD && state.screen === SCREENS.SETTINGS);
+          animerContenuFenetre(newRoot, estRetour ? 'retour' : 'avant');
+        } else {
+          animerTransitionDock({ dock, oldRoot, oldCle, newRoot, newCle });
+        }
+      } else if (etaitEnMaTournee) {
+        terminerNavigationEnCours();
+        animerOuvertureEchelle(newRoot, dock, newCle);
+      }
+    } else if (state.screen === SCREENS.EQUIPE && Boolean(prevCompteSheet) !== Boolean(state.compteSheet)) {
+      animerContenuFenetre(roots.equipe, state.compteSheet ? 'avant' : 'retour');
+    } else if (state.screen === SCREENS.EN_DIRECT && Boolean(prevEnDirectDetailId) !== Boolean(state.enDirectDetailId)) {
+      animerContenuFenetre(roots.endirect, state.enDirectDetailId ? 'avant' : 'retour');
+    }
+  } else if (previousScreen !== state.screen) {
+    terminerNavigationEnCours();
+  }
+
+  prevCompteSheet = state.compteSheet ?? null;
+  prevEnDirectDetailId = state.enDirectDetailId ?? null;
 
   if (previousScreen !== SCREENS.PLANNING && state.screen === SCREENS.PLANNING && estBureau()) {
     void chargerPlanning(false);

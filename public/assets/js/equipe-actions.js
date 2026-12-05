@@ -9,6 +9,7 @@ import { confirmDialog } from './ui/dialog.js';
 import { show } from './ui/island.js';
 import { showToast } from './ui/toast.js';
 import { getState, setState, SCREENS } from './state.js';
+import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
 
 /** Étiquettes des rôles (ordre du segmenté : chauffeur, dispatcher, admin). */
 export const ROLE_LABELS = {
@@ -26,6 +27,7 @@ export function ouvrirEquipe() {
 /** Recharge la liste des comptes (users.list). */
 export function chargerEquipe() {
   setState({ equipeLoading: true, equipeError: false });
+  demarrerRebondDock('equipe');
   // V1.3 : la semaine (planning.week) et les tournées types (tourtypes.stats) enrichissent
   // les lignes et la fiche ; leur échec ne bloque jamais la liste des comptes.
   const semaine = apiRequest('planning.week', {}).catch(() => null);
@@ -42,6 +44,9 @@ export function chargerEquipe() {
     })
     .catch(() => {
       setState({ equipeLoading: false, equipeError: true });
+    })
+    .finally(() => {
+      arreterRebondDock('equipe');
     });
 }
 

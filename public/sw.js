@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v49';
-const ASSET_VERSION = 'v49';
+const VERSION = 'prime-v50';
+const ASSET_VERSION = 'v50';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -61,6 +61,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/rgpd.js',
   '/assets/js/api.js',
   '/assets/js/app.js',
+  '/assets/js/lg-animations.js',
   '/assets/js/liquid-glass.js',
   '/assets/js/core/learning.js',
   '/assets/js/core/prediction.js',

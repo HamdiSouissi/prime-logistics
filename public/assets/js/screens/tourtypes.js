@@ -2,6 +2,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau } from '../liquid-glass.js';
+import { arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { apiRequest } from '../api.js';
 import {
   couleurTournee,
@@ -421,11 +422,19 @@ function renderTourTypesBureau(root) {
   root.append(tb, body);
 
   void (async () => {
-    const [tourTypes, statsResp, placesResp] = await Promise.all([
-      getTourTypesAffichage(),
-      apiRequest('tourtypes.stats', {}).catch(() => null),
-      apiRequest('places.list', {}).catch(() => null),
-    ]);
+    demarrerRebondDock('tournees');
+    let tourTypes = [];
+    let statsResp = null;
+    let placesResp = null;
+    try {
+      [tourTypes, statsResp, placesResp] = await Promise.all([
+        getTourTypesAffichage(),
+        apiRequest('tourtypes.stats', {}).catch(() => null),
+        apiRequest('places.list', {}).catch(() => null),
+      ]);
+    } finally {
+      arreterRebondDock('tournees');
+    }
     if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
 
     nbTournees = tourTypes.length;

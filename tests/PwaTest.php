@@ -82,18 +82,19 @@ foreach ($precached as $pathPart) {
 }
 $check('toutes les ressources précachées existent', $missing === [], implode(', ', $missing));
 
-// V1.3 : cache à v49 et chaque module JS importé par l'appli présent dans
+// V1.3 : cache à v50 et chaque module JS importé par l'appli présent dans
 // SHELL_ASSETS (sinon l'appli ne démarre plus hors ligne).
 $viewHtml = (string) file_get_contents($root . '/public/index.php');
 $check(
-    'cache v49 dans sw.js et index.php',
-    $swAssetVersion === 'v49' && $swVersion === 'prime-v49'
-        && str_contains($viewHtml, "\$assetVersion = 'v49';"),
+    'cache v50 dans sw.js et index.php',
+    $swAssetVersion === 'v50' && $swVersion === 'prime-v50'
+        && str_contains($viewHtml, "\$assetVersion = 'v50';"),
     $swVersion . ' / ' . $swAssetVersion
 );
 $check(
     'design et suivi en direct précachés',
     in_array('/assets/css/liquid-glass.css', $precached, true)
+        && in_array('/assets/js/lg-animations.js', $precached, true)
         && in_array('/assets/js/liquid-glass.js', $precached, true)
         && in_array('/assets/js/screens/bureau.js', $precached, true)
         && in_array('/assets/js/live-direct.js', $precached, true)
