@@ -7670,6 +7670,11 @@ body.role-bureau [data-ecran="tourneetype"] .tt-foot .pill:disabled {
   margin-top: 8px;
 }
 
+.lg-alert__warn {
+  color: #C77700;
+  font-weight: 500;
+}
+
 .tt-alert__place {
   display: block;
   white-space: nowrap;

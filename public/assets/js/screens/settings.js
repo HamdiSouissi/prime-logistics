@@ -232,32 +232,74 @@ async function importerDonneesTelephone() {
   }
 }
 
-function deconnexion() {
+async function deconnexion() {
+  const enAttente = await nombreEnAttente();
+  const live = getState().liveTour;
+  const tourneeEnCours = Boolean(live && ['in_progress', 'paused'].includes(live.status));
+
+  const executerDeconnexion = async () => {
+    await apiRequest('auth.logout').catch(() => undefined);
+    await viderCache().catch(() => undefined);
+    apresDeconnexion();
+  };
+
+  const corps = [];
+  if (enAttente > 0) {
+    corps.push(el('p', {
+      className: 'tt-alert__msg lg-alert__warn',
+      text: enAttente > 1
+        ? `${enAttente} actions de tournée ne sont pas encore envoyées. Elles le seront avant la déconnexion.`
+        : '1 action de tournée n’est pas encore envoyée. Elle le sera avant la déconnexion.',
+    }));
+  }
+  if (tourneeEnCours) {
+    corps.push(el('p', {
+      className: 'tt-alert__msg',
+      text: 'Votre tournée en cours restera enregistrée sur ce téléphone.',
+    }));
+  }
+
   ouvrirAlerte({
-    icone: 'warning',
+    icone: 'power',
     titre: 'Se déconnecter ?',
-    message: 'Les actions en attente seront envoyées avant.',
+    message: 'Vous devrez saisir à nouveau votre e-mail et votre mot de passe.',
+    corps: corps.length > 0 ? corps : null,
     boutons: [
       { libelle: 'Annuler', role: 'cancel' },
       {
         libelle: 'Se déconnecter',
         role: 'destructive',
-        onClick: async () => {
-          await synchroniser();
-          const enAttente = await nombreEnAttente();
+        onClick: async ({ fermer, bouton }) => {
           if (enAttente > 0) {
-            show({
-              icon: 'warning',
-              title: `${enAttente} action${enAttente > 1 ? 's' : ''} non envoyée${enAttente > 1 ? 's' : ''}`,
-              detail: 'Reconnectez-vous au réseau avant de vous déconnecter.',
-              duration: 6000,
-            });
-            return;
+            if (bouton) {
+              bouton.disabled = true;
+              const spinner = el('span', { className: 'lg-spinner', attrs: { 'aria-hidden': 'true' } });
+              bouton.replaceChildren(spinner, document.createTextNode('Envoi…'));
+            }
+            await synchroniser();
+            const reste = await nombreEnAttente();
+            if (reste > 0) {
+              fermer();
+              ouvrirAlerte({
+                icone: 'warning',
+                titre: 'Pas de réseau',
+                message: 'Si vous vous déconnectez maintenant, ces actions seront perdues.',
+                boutons: [
+                  { libelle: 'Annuler', role: 'cancel' },
+                  {
+                    libelle: 'Se déconnecter quand même',
+                    role: 'destructive',
+                    onClick: async () => {
+                      await executerDeconnexion();
+                    },
+                  },
+                ],
+              });
+              return false;
+            }
           }
-          apiRequest('auth.logout')
-            .catch(() => undefined)
-            .then(() => viderCache().catch(() => undefined))
-            .then(() => apresDeconnexion());
+          await executerDeconnexion();
+          return false;
         },
       },
     ],
@@ -1149,7 +1191,7 @@ export function renderSettings(root) {
         : []),
     ]),
     utilisateur !== null
-      ? el('button', { type: 'button', className: 'ch-logout', text: 'Se déconnecter', on: { click: deconnexion } })
+      ? el('button', { attrs: { type: 'button' }, className: 'ch-logout', text: 'Se déconnecter', on: { click: () => void deconnexion() } })
       : null,
     el('p', { className: 'pl-credit', text: 'Développé par Prime Vision Solutions · 2026' }),
   ]);
@@ -1853,10 +1895,10 @@ function renderSettingsBureau(root) {
     ]),
     el('div', { className: 'gc' }, [
       el('button', {
-        type: 'button',
+        attrs: { type: 'button' },
         className: 'row rg-logout',
         text: 'Se déconnecter',
-        on: { click: () => deconnexion() },
+        on: { click: () => void deconnexion() },
       }),
     ]),
     el('p', { className: 'sub rg-credit', text: 'Développé par Prime Vision Solutions · 2026' }),
