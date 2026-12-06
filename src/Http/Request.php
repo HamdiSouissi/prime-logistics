@@ -77,7 +77,8 @@ final class Request
     /**
      * IP du client.
      * - Si `app.trust_proxy_headers = true` (reverse proxy IONOS/Cloudflare), lit
-     *   d'abord la première IP de `X-Forwarded-For` si elle est valide.
+     *   la dernière IP de `X-Forwarded-For` (ajoutée par le proxy de confiance,
+     *   non falsifiable par le client) ; si invalide, retombe sur `REMOTE_ADDR`.
      * - Derrière un proxy local (tunnel Cloudflare, 127.0.0.1 / ::1), lit
      *   `CF-Connecting-IP` si `app.trust_cf_header` est actif (audit SEC-10).
      * - Sinon, retourne `REMOTE_ADDR`.
@@ -89,10 +90,9 @@ final class Request
         if ((bool) Config::get('app.trust_proxy_headers', false)) {
             $xff = $this->header('X-Forwarded-For');
             if (is_string($xff) && $xff !== '') {
-                $first = trim(explode(',', $xff)[0]);
-                if (filter_var($first, FILTER_VALIDATE_IP) !== false) {
-                    return $first;
-                }
+                $parts = explode(',', $xff);
+                $last = trim((string) end($parts));
+                return filter_var($last, FILTER_VALIDATE_IP) !== false ? $last : $remote;
             }
         }
 

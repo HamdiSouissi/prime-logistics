@@ -123,10 +123,12 @@ $check('SEC-10 : CF-Connecting-IP lu si trust_cf_header', (new Request())->ip() 
 Config::load($configTest(['env' => 'dev']));
 $check('SEC-10 : CF-Connecting-IP lu en dev (tunnel local)', (new Request())->ip() === '198.51.100.7');
 Config::load($configTest(['env' => 'prod', 'trust_proxy_headers' => false]));
-$_SERVER = ['REMOTE_ADDR' => '203.0.113.10', 'HTTP_X_FORWARDED_FOR' => '198.51.100.42, 10.0.0.1'];
+$_SERVER = ['REMOTE_ADDR' => '203.0.113.10', 'HTTP_X_FORWARDED_FOR' => '1.2.3.4, 9.9.9.9'];
 $check('SEC-10 : X-Forwarded-For ignoré si trust_proxy_headers = false', (new Request())->ip() === '203.0.113.10', (new Request())->ip());
 Config::load($configTest(['env' => 'prod', 'trust_proxy_headers' => true]));
-$check('SEC-10 : X-Forwarded-For (1re IP) lu si trust_proxy_headers = true', (new Request())->ip() === '198.51.100.42', (new Request())->ip());
+$check('SEC-10 : X-Forwarded-For (dernière IP) lu si trust_proxy_headers = true', (new Request())->ip() === '9.9.9.9', (new Request())->ip());
+$_SERVER = ['REMOTE_ADDR' => '203.0.113.10', 'HTTP_X_FORWARDED_FOR' => '1.2.3.4, pas-une-ip'];
+$check('SEC-10 : X-Forwarded-For dernière IP invalide → repli REMOTE_ADDR', (new Request())->ip() === '203.0.113.10', (new Request())->ip());
 $_SERVER = $sauvegardeServeur;
 
 // ---------------------------------------------------------------- QUA-02
@@ -146,7 +148,7 @@ $check('QUA-02 : lundi précédent sans dérive d’une heure', (new DateTimeImm
 
 // ------------------------------------------------- SEC-01 / SEC-08 (serveur réel)
 $configBaseMorte = testConfigFile('audit-db', '<?php return ' . var_export([
-    'app' => ['env' => 'dev', 'allowed_origins' => ['http://127.0.0.1:' . AUDIT_PORT], 'timezone' => 'Europe/Paris'],
+    'app' => ['env' => 'dev', 'allowed_origins' => ['http://127.0.0.1:' . AUDIT_PORT], 'trust_proxy_headers' => true, 'timezone' => 'Europe/Paris'],
     'osrm' => ['base_url' => 'http://127.0.0.1:9', 'global_min_interval_s' => 0.0],
     'traffic' => ['provider' => 'none'],
     'ai' => ['enabled' => false],
@@ -157,14 +159,17 @@ $serveur = testServerStart(AUDIT_PORT, ['-t', 'public'], ['PRIME_LOGISTICS_CONFI
 $pret = testServerWait($serveur);
 $check('serveur de test démarré', $pret);
 if ($pret) {
-    $appel = static function (string $action, string $methode = 'POST'): array {
+    $appel = static function (string $action, string $methode = 'POST', array $extraHeaders = []): array {
         $handle = curl_init('http://127.0.0.1:' . AUDIT_PORT . '/api/?action=' . $action);
         curl_setopt_array($handle, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CUSTOMREQUEST => $methode,
             CURLOPT_POSTFIELDS => $methode === 'POST' ? json_encode(['text' => 'test', 'depot' => ['lat' => 45.7, 'lng' => 4.8], 'stops' => []]) : null,
             CURLOPT_TIMEOUT => 15,
-            CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Requested-With: PrimeLogistics', 'Origin: http://127.0.0.1:' . AUDIT_PORT],
+            CURLOPT_HTTPHEADER => array_merge(
+                ['Content-Type: application/json', 'X-Requested-With: PrimeLogistics', 'Origin: http://127.0.0.1:' . AUDIT_PORT],
+                $extraHeaders
+            ),
         ]);
         $raw = curl_exec($handle);
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
@@ -181,6 +186,20 @@ if ($pret) {
     $check('SEC-08 : ping reste accessible en GET', $r['status'] === 200);
     $r = $appel('optimize', 'GET');
     $check('SEC-08 : GET sur optimize → 405', $r['status'] === 405, 'HTTP ' . $r['status']);
+
+    // 21 connexions auth.login avec 1re IP falsifiée différente à chaque essai, mais même dernière IP (proxy 9.9.9.9)
+    $rlFile = __DIR__ . '/../storage/cache/rate-limit/auth.login-' . hash('sha256', 'ip:9.9.9.9') . '.json';
+    @unlink($rlFile);
+    $statuses = [];
+    for ($i = 1; $i <= 21; $i++) {
+        $resLogin = $appel('auth.login', 'POST', ["X-Forwarded-For: 1.2.3.{$i}, 9.9.9.9"]);
+        $statuses[] = $resLogin['status'];
+    }
+    @unlink($rlFile);
+    $vingtPremieresSans429 = count(array_filter(array_slice($statuses, 0, 20), static fn (int $s): bool => $s !== 429)) === 20;
+    $check('SEC-10 : 20 premiers auth.login acceptés malgré XFF falsifié', $vingtPremieresSans429);
+    $check('SEC-10 : 21e auth.login avec 1re IP changée → 429', $statuses[20] === 429, 'HTTP ' . $statuses[20]);
+
     testServerStop($serveur);
 }
 

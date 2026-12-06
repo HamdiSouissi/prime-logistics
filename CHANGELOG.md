@@ -1,5 +1,9 @@
 # Changelog — Prime Logistics
 
+## [1.3.2-3] — 2026-12-06
+
+Correctif sécurité sur `Request::ip()` : derrière un reverse proxy (`app.trust_proxy_headers = true`), lecture de la **dernière** IP valide de `X-Forwarded-For` (ajoutée par le proxy de confiance) au lieu de la première (falsifiable), avec repli sur `REMOTE_ADDR` si invalide. Cache `prime-v107` / `v107`.
+
 ## [1.3.2-2] — 2026-12-06
 
 Limiteur par utilisateur, erreurs claires et performances (Lots A, B, C). Cache `prime-v106` / `v106`.

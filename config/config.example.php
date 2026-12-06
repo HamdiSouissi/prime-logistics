@@ -30,7 +30,7 @@ return [
         // Audit SEC-10 : CF-Connecting-IP n'est lu que derrière un proxy local de confiance
         // (tunnel cloudflared sur la machine). null = vrai en dev, faux en prod.
         'trust_cf_header' => null,
-        // Audit SEC-03 : X-Forwarded-Proto / CF-Visitor (HTTPS) et X-Forwarded-For (1re IP client)
+        // Audit SEC-03 : X-Forwarded-Proto / CF-Visitor (HTTPS) et X-Forwarded-For (dernière IP, proxy)
         // pris en compte même si le reverse proxy n'est pas sur la machine (IONOS / Cloudflare).
         'trust_proxy_headers' => false,
         // Audit QUA-05 : le plafond d'arrêts est optimizer.max_stops (ancienne clé app.max_stops retirée).
