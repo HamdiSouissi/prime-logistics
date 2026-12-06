@@ -1404,3 +1404,16 @@ body.lg-chauffeur .pl-ps__card { background: var(--ch-card); border-radius: 14px
     right: max(10px, calc(50% - 205px));
   }
 }
+
+/* Guide d'installation Liquid Glass (chauffeur) */
+body.lg-chauffeur .lg-install-backdrop {
+  z-index: 950;
+}
+
+body.lg-chauffeur .lg-install-sheet {
+  font-family: var(--ch-font);
+  background: var(--ch-glass), rgba(248, 248, 250, .72);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: var(--ch-glass-shadow);
+}
