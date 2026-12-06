@@ -113,11 +113,21 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
             continue;
         }
         $placeId = is_string($place['id'] ?? null) ? (string) $place['id'] : null;
-        if ($placeId === null || $lieux->find($placeId) === null) {
+        $existingPlace = $placeId !== null ? $lieux->find($placeId) : null;
+        if ($existingPlace !== null && !empty($existingPlace['archive'])) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            Response::error('PLACE_ARCHIVED', 'Impossible d’ajouter un point archivé à une tournée.', 409);
+        }
+        if ($placeId === null || $existingPlace === null) {
             // Lieu envoyé sans identifiant serveur : création ou rapprochement 50 m.
             try {
                 $contact = $contactDe($place);
             } catch (InvalidArgumentException $error) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
                 Response::error('INVALID_PLACE', $error->getMessage(), 400);
             }
             $nomLieu = trim((string) ($place['nom'] ?? ''));
@@ -198,6 +208,10 @@ $router->register('tourtypes.move_places', static function (Request $request) us
     }
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
+    $lieux = new LieuxRepository($pdo, $entrepriseId);
+    if ($lieux->findArchivesParmi($placeIds) !== []) {
+        Response::error('PLACE_ARCHIVED', 'Impossible d’ajouter un point archivé à une tournée.', 409);
+    }
     $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
     $cible = $tourtypes->find($to);
     if ($cible === null) {

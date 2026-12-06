@@ -21,6 +21,7 @@ import {
 } from './storage.js';
 import { showToast } from './ui/toast.js';
 import { clearIsland, show, updateIslandDetail } from './ui/island.js';
+import { afficherCapsuleActivite, creerTimeoutAbort, verrouillerBoutonActivite } from './ui/lg-activity.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { el, icon } from './ui/dom.js';
@@ -619,7 +620,7 @@ function reorderedStops(tour, movableOrder) {
  * ordre choisi par le livreur, et l'écart « En avance / En retard » reste comparé à la
  * prévision figée au départ.
  */
-async function replanRemaining({ fixedOrder = null } = {}) {
+async function replanRemaining({ fixedOrder = null, signal = null } = {}) {
   const current = getState();
   const tour = current.liveTour;
   if (!tour || tour.status !== 'in_progress') return null;
@@ -658,7 +659,7 @@ async function replanRemaining({ fixedOrder = null } = {}) {
     service_s: learned.serviceS,
     leg_factors: learned.legFactors,
     ...(fixedOrder ? { fixed_order: remaining.map((stop) => stop.id) } : {}),
-  });
+  }, signal ? { signal } : {});
   const ordered = result.order.map((index) => remaining[index]).filter(Boolean);
   const serviceById = new Map(remaining.map((stop, index) => [stop.id, learned.serviceS[index]]));
   const hasArrived = prefix.some((stop) => stop.status === 'arrived');
@@ -725,17 +726,37 @@ async function replanRemaining({ fixedOrder = null } = {}) {
 }
 
 /** Réoptimise les arrêts restants depuis la position actuelle, avec le trafic. */
-export async function recalculateTraffic() {
+export async function recalculateTraffic(bouton = null) {
+  const tour = getState().liveTour;
+  const restants = (tour?.stops ?? []).filter((s) => ['pending', 'en_route', 'arrived'].includes(s.status)).length;
+  const deverrouiller = verrouillerBoutonActivite(bouton, 'Recalcul…');
+  const capsule = afficherCapsuleActivite({
+    titre: 'Recalcul avec le trafic…',
+    detail: restants > 0 ? `${restants} arrêt${restants > 1 ? 's' : ''} · calcul avec le trafic` : 'Calcul avec le trafic',
+  });
+  const timeout = creerTimeoutAbort(20_000);
   try {
-    const done = await replanRemaining();
-    if (!done) return false;
+    const done = await replanRemaining({ signal: timeout.signal });
+    if (!done) {
+      await capsule.fermer();
+      return false;
+    }
+    await capsule.succes(done.result.traffic?.used ? 'Tournée recalculée' : 'Durées recalculées');
     showToast(done.result.traffic?.used
       ? 'Tournée recalculée avec le trafic actuel'
       : 'Durées estimées sans trafic en direct');
     return true;
-  } catch {
-    showToast('Recalcul indisponible : la tournée reste inchangée.', { duration: 5000 });
+  } catch (err) {
+    await capsule.fermer();
+    if (timeout.estTimeout() || err?.name === 'AbortError') {
+      showToast('Optimisation trop longue, réessayez', { duration: 4500 });
+    } else {
+      showToast('Recalcul indisponible : la tournée reste inchangée.', { duration: 5000 });
+    }
     return false;
+  } finally {
+    timeout.nettoyer();
+    deverrouiller();
   }
 }
 
@@ -748,14 +769,29 @@ export async function recalculateTraffic() {
 export async function saveLiveOrder(order, fallback) {
   const before = getState().liveTour;
   if (!before) return false;
-  const hide = show({ title: 'Enregistrement de votre ordre…', spinner: true, duration: 0 });
+  const capsule = afficherCapsuleActivite({
+    titre: 'Enregistrement de votre ordre…',
+    detail: `${order.length} arrêt${order.length > 1 ? 's' : ''} · calcul avec le trafic`,
+  });
+  const timeout = creerTimeoutAbort(20_000);
   let saved = null;
+  let timedOut = false;
   try {
-    saved = getState().offline ? null : await replanRemaining({ fixedOrder: order });
-  } catch {
+    saved = getState().offline ? null : await replanRemaining({ fixedOrder: order, signal: timeout.signal });
+  } catch (err) {
+    timedOut = timeout.estTimeout() || err?.name === 'AbortError';
     saved = null;
+  } finally {
+    timeout.nettoyer();
   }
-  hide();
+  if (saved) {
+    await capsule.succes('Ordre enregistré');
+  } else {
+    await capsule.fermer();
+  }
+  if (timedOut) {
+    showToast('Optimisation trop longue, réessayez', { duration: 4500 });
+  }
   let offline = false;
   if (!saved) {
     offline = true;

@@ -30,10 +30,10 @@ final class TourneesTypesRepository extends Repository
         }
         $tournee['lieux'] = $this->fetchAll(
             'SELECT ttl.position, ttl.lieu_id, l.id, l.nom, l.telephone, l.email, l.informations, l.adresse, l.lat, l.lng, l.type, l.favori,
-                    l.enseigne, l.creneau_debut, l.creneau_fin, l.duree_apprise_min
+                    l.archive, l.enseigne, l.creneau_debut, l.creneau_fin, l.duree_apprise_min
              FROM tournees_types_lieux ttl
              JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = ?
-             WHERE ttl.tournee_type_id = ? AND ttl.archive = 0
+             WHERE ttl.tournee_type_id = ? AND ttl.archive = 0 AND l.archive = 0
              ORDER BY ttl.position',
             [$this->entreprise(), $id]
         );
@@ -57,11 +57,11 @@ final class TourneesTypesRepository extends Repository
         $marques = implode(', ', array_fill(0, count($ids), '?'));
         $lignes = $this->fetchAll(
             "SELECT ttl.tournee_type_id, ttl.position, ttl.lieu_id, l.id, l.nom, l.telephone, l.email, l.informations, l.adresse,
-                    l.lat, l.lng, l.type, l.favori, l.enseigne, l.creneau_debut, l.creneau_fin, l.duree_apprise_min
+                    l.lat, l.lng, l.type, l.favori, l.archive, l.enseigne, l.creneau_debut, l.creneau_fin, l.duree_apprise_min
              FROM tournees_types_lieux ttl
              JOIN tournees_types tt ON tt.id = ttl.tournee_type_id AND tt.entreprise_id = ?
              JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = tt.entreprise_id
-             WHERE ttl.tournee_type_id IN ($marques) AND ttl.archive = 0
+             WHERE ttl.tournee_type_id IN ($marques) AND ttl.archive = 0 AND l.archive = 0
              ORDER BY ttl.tournee_type_id, ttl.position",
             [$this->entreprise(), ...$ids]
         );

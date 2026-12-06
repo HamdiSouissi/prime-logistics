@@ -76,7 +76,7 @@ return [
     // car Config::get lit « rate_limit.places.list » par segments.
     'rate_limit' => [
         'auth' => ['login' => 100],
-        'places' => ['list' => 100, 'save' => 100, 'archive' => 100],
+        'places' => ['list' => 100, 'save' => 100, 'archive' => 100, 'delete' => 100],
         'tourtypes' => ['list' => 100, 'stats' => 100, 'save' => 100, 'delete' => 100],
         'planning' => ['week' => 100, 'assign' => 100, 'unassign' => 100, 'copy_previous_week' => 100],
         'tours' => ['today' => 100, 'sync' => 100],
@@ -127,6 +127,10 @@ $ADMIN_B2 = 'bbbbbbbb-bbbb-4bbb-8bbb-222222222222';
 $L1 = 'dddddddd-dddd-4ddd-8ddd-111111111111';
 $L2 = 'dddddddd-dddd-4ddd-8ddd-222222222222';
 $L3 = 'dddddddd-dddd-4ddd-8ddd-333333333333';
+$L_ARCH = 'dddddddd-dddd-4ddd-8ddd-444444444441';
+$L_DA = 'dddddddd-dddd-4ddd-8ddd-444444444442';
+$L_DB = 'dddddddd-dddd-4ddd-8ddd-444444444443';
+$L_DC = 'dddddddd-dddd-4ddd-8ddd-444444444444';
 $T1 = 'ffff1111-1111-4111-8111-111111111111';
 $T2 = 'ffff1111-1111-4111-8111-222222222222';
 $TB = 'ffff2222-2222-4222-8222-222222222222';
@@ -160,6 +164,13 @@ $insertLieu = $pdo->prepare(
 $insertLieu->execute([$L1, $ENT_A, 'Carrefour City Garibaldi', '12 Rue Garibaldi, 69007 Lyon', 45.7480, 4.8480, 'magasin']);
 $insertLieu->execute([$L2, $ENT_A, 'Franprix Pont', '3 Quai, 69009 Lyon', 45.7620, 4.8100, 'boutique']);
 $insertLieu->execute([$L3, $ENT_B, 'Lieu de B', '1 Rue de B', 45.7000, 4.7000, 'magasin']);
+$insertLieu->execute([$L_ARCH, $ENT_A, 'Lieu Archive Test', '9 Rue Test, 69007 Lyon', 45.7400, 4.8400, 'magasin']);
+$insertLieuArch = $pdo->prepare(
+    'INSERT INTO lieux (id, entreprise_id, nom, adresse, lat, lng, type, archive) VALUES (?, ?, ?, ?, ?, ?, ?, 1)'
+);
+$insertLieuArch->execute([$L_DA, $ENT_A, 'Jetable Lieu A', '10 Rue Test', 45.741, 4.841, 'magasin']);
+$insertLieuArch->execute([$L_DB, $ENT_A, 'Jetable Lieu B', '11 Rue Test', 45.742, 4.842, 'magasin']);
+$insertLieuArch->execute([$L_DC, $ENT_A, 'Jetable Lieu C', '12 Rue Test', 45.743, 4.843, 'magasin']);
 
 $pdo->prepare('INSERT INTO tournees_types (id, entreprise_id, nom) VALUES (?, ?, ?)')
     ->execute([$T1, $ENT_A, 'Tournée 1']);
@@ -314,6 +325,7 @@ $matrice = [
     'places.list' => ['admin', 'dispatcher'],
     'places.save' => ['admin', 'dispatcher'],
     'places.archive' => ['admin', 'dispatcher'],
+    'places.delete' => ['admin', 'dispatcher'],
     'tourtypes.list' => ['admin', 'dispatcher'],
     'tourtypes.stats' => ['admin', 'dispatcher'],
     'tourtypes.save' => ['admin', 'dispatcher'],
@@ -343,7 +355,7 @@ $tempIdRef = '';
 $payloads = [
     'places.list' => static fn (): array => [],
     'places.save' => static fn (): array => ['place' => ['nom' => 'Perm Nouveau', 'lat' => 45.75, 'lng' => 4.85]],
-    'places.archive' => static fn (): array => ['id' => $L1],
+    'places.archive' => static fn (): array => ['id' => $L_ARCH],
     'tourtypes.list' => static fn (): array => [],
     'tourtypes.stats' => static fn (): array => [],
     'tourtypes.save' => static fn (): array => ['tourtype' => ['nom' => 'Perm Type', 'places' => []]],
@@ -362,6 +374,7 @@ foreach ($matrice as $action => $rolesAutorises) {
     foreach (['admin', 'dispatcher', 'chauffeur'] as $role) {
         $attendu = in_array($role, $rolesAutorises, true) ? 200 : 403;
         $body = match ($action) {
+            'places.delete' => ['id' => ['admin' => $L_DA, 'dispatcher' => $L_DB, 'chauffeur' => $L_DC][$role]],
             'tourtypes.delete' => ['id' => ['admin' => $TT_DA, 'dispatcher' => $TT_DB, 'chauffeur' => $TT_DC][$role]],
             'planning.unassign' => ['id' => ['admin' => $AFF_UA, 'dispatcher' => $AFF_UB, 'chauffeur' => $AFF_UC][$role]],
             'users.update' => ['id' => $tempIdRef, 'nom' => 'Temporaire Modifié'],
@@ -397,7 +410,8 @@ $check('matrice : compte temporaire créé avec mot de passe affiché une fois',
 $ecriture = [
     'auth.password' => ['current' => 'MotDePasseAdminA', 'password' => 'AutreMotDePasse1'],
     'places.save' => ['place' => ['nom' => 'Sans CSRF', 'lat' => 45.75, 'lng' => 4.85]],
-    'places.archive' => ['id' => $L1],
+    'places.archive' => ['id' => $L_ARCH],
+    'places.delete' => ['id' => $L_DC],
     'tourtypes.save' => ['tourtype' => ['nom' => 'Sans CSRF', 'places' => []]],
     'tourtypes.delete' => ['id' => $ttPermId],
     'planning.assign' => ['date' => $today, 'tourtype_id' => $T1, 'chauffeur_id' => $KARIM_A],
@@ -671,6 +685,7 @@ $check('aperçu : lecture permise (tours.today → 200)', $r['status'] === 200, 
 foreach ([
     ['tours.sync', ['events' => [['id' => Repository::uuid(), 'type' => 'depart', 'tourId' => Repository::uuid(), 'at' => date('c')]]]],
     ['places.save', ['place' => ['nom' => 'Aperçu', 'lat' => 45.7, 'lng' => 4.8]]],
+    ['places.delete', ['id' => $L_DC]],
     ['auth.password', ['current' => 'MotDePasseAdminA', 'password' => 'NeDoitPasPasser1']],
     ['users.create', ['nom' => 'Pirate', 'email' => 'pirate@test.fr', 'role' => 'admin']],
 ] as [$actionEcrite, $corps]) {

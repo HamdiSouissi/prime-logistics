@@ -31,8 +31,11 @@ import {
   chargerTourtypesEntreprise,
   getTourTypesAffichage,
   enseigneColor, enseigneLabel, isUnusualPhone, isValidEmail, learnedDurationMin, normalizeContact, normalizePlaceName,
-  resolveTourTypePlaces, stopDurationMin,
+  resolveTourTypePlaces, stopDurationMin, synchroniserCarnetLieux,
 } from '../v11.js';
+import {
+  construireSectionArchives, creerActionsArchive,
+} from '../ui/lg-archived-places.js';
 import { distanceMeters, getPlaces, loadSettings, putPlace } from '../storage.js';
 import { apiRequest } from '../api.js';
 import { getUtilisateur } from '../auth.js';
@@ -713,9 +716,11 @@ export function renderTourTypeDetail(root, state) {
     const active = (tourType.placeIds ?? []).filter((id) => !(tourType.skippedToday ?? []).includes(id));
     if (estBureau()) {
       footer.append(secondaryButton('Optimiser l’ordre', {
-        onClick: async () => {
-          const ids = await optimiserOrdreTourType(getState().tourTypeDetail ?? tourType);
-          if (ids) showToast('Ordre optimisé');
+        onClick: async (event) => {
+          await optimiserOrdreTourType(getState().tourTypeDetail ?? tourType, {
+            bouton: event?.currentTarget ?? null,
+            conteneurVerrou: scroller,
+          });
         },
       }));
     }
@@ -1272,9 +1277,11 @@ function renderTourTypeDetailBureau(root, state) {
       className: 'pill pg',
       text: 'Optimiser l’ordre',
       on: {
-        click: async () => {
-          const ids = await optimiserOrdreTourType(getState().tourTypeDetail ?? tourType);
-          if (ids) showToast('Ordre optimisé');
+        click: async (event) => {
+          await optimiserOrdreTourType(getState().tourTypeDetail ?? tourType, {
+            bouton: event?.currentTarget ?? null,
+            conteneurVerrou: root,
+          });
         },
       },
     }),
@@ -1320,7 +1327,9 @@ function renderTourTypeDetailBureau(root, state) {
       : (Array.isArray(stat?.jours_habituels) ? stat.jours_habituels.join(' · ') : '');
     valJours.textContent = joursTxt !== '' ? joursTxt : 'Aucun';
 
-    let ordrePlaces = [...resolved];
+    let ordrePlaces = [...resolved].filter((p) => !p?.archive);
+    let archivesDansTour = [...resolved].filter((p) => Boolean(p?.archive));
+    let archivesTourOuvertes = false;
     const skippedSet = new Set(tourType.skippedToday ?? []);
     const depotRef = Number.isFinite(Number(reglages?.depotLat)) && Number.isFinite(Number(reglages?.depotLng))
       ? { lat: Number(reglages.depotLat), lng: Number(reglages.depotLng) }
@@ -1512,6 +1521,40 @@ function renderTourTypeDetailBureau(root, state) {
           ]),
         ]));
       }
+
+      const blocArchives = construireSectionArchives({
+        archives: archivesDansTour,
+        ouvert: archivesTourOuvertes,
+        onToggle: (o) => { archivesTourOuvertes = o; },
+        renderRow: (place) => {
+          let rowArchive = null;
+          const nom = place.nom || place.label || 'Point';
+          rowArchive = el('div', { className: 'row tt-stop-row lg-place-archived lg-archived-row' }, [
+            el('div', { className: 'lg-archived-row__head' }, [
+              el('span', { className: 'n', style: { background: '#8E8E93' }, text: '—' }),
+              el('span', { className: 'tt-stop-body' }, [
+                el('span', { className: 'ell tt-stop-name', text: nom }),
+                place.adresse ? el('span', { className: 'sub ell tt-stop-sub', text: place.adresse }) : null,
+              ]),
+              el('span', { className: 'lg-badge-archived', text: 'Archivé' }),
+            ]),
+            creerActionsArchive({
+              lieu: place,
+              getRowEl: () => rowArchive,
+              onReactive: () => {
+                archivesDansTour = archivesDansTour.filter((item) => String(item.id) !== String(place.id));
+                rendreListePoints();
+              },
+              onSupprime: () => {
+                archivesDansTour = archivesDansTour.filter((item) => String(item.id) !== String(place.id));
+                rendreListePoints();
+              },
+            }),
+          ]);
+          return rowArchive;
+        },
+      });
+      if (blocArchives) listePoints.append(blocArchives);
     };
 
     majDistance();
@@ -1540,6 +1583,8 @@ const picker = {
   aDeplacer: new Set(),
   recherche: '',
   lassoActif: false,
+  afficherArchives: false,
+  archivesOuvertes: false,
   carteCadree: false,
   enCours: false,
   root: null,
@@ -1554,7 +1599,7 @@ const pickerLasso = creerControleurLasso({
   onPolygon: (polyLatLng) => {
     const idsLasso = [];
     for (const point of picker.places) {
-      if (picker.existingIds.has(point.id)) continue;
+      if (point.archive || picker.existingIds.has(point.id)) continue;
       if (Number.isFinite(point.lat) && Number.isFinite(point.lng)
         && pointDansPolygone(point.lat, point.lng, polyLatLng)) {
         idsLasso.push(point.id);
@@ -1591,6 +1636,8 @@ function reinitialiserPicker() {
   picker.aDeplacer = new Set();
   picker.recherche = '';
   picker.lassoActif = false;
+  picker.afficherArchives = false;
+  picker.archivesOuvertes = false;
   picker.carteCadree = false;
   picker.enCours = false;
   picker.root = null;
@@ -1618,6 +1665,7 @@ function normaliserPointPicker(raw) {
     adresse,
     enseigne: raw?.enseigne ? String(raw.enseigne) : '',
     type: raw?.type === 'boutique' ? 'boutique' : 'magasin',
+    archive: Boolean(raw?.archive),
     lat: Number.isFinite(lat) ? lat : null,
     lng: Number.isFinite(lng) ? lng : null,
   };
@@ -1666,6 +1714,22 @@ function dessinerCartePicker() {
 
   for (const point of picker.places) {
     if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) continue;
+    if (point.archive) {
+      if (!picker.afficherArchives) continue;
+      const pinArch = el('div', { className: 'tt-pick-pin tt-pick-pin--archived', attrs: { 'aria-hidden': 'true' } });
+      window.L.marker([point.lat, point.lng], {
+        icon: window.L.divIcon({
+          html: pinArch,
+          className: '',
+          iconSize: [12, 12],
+          iconAnchor: [6, 6],
+        }),
+        zIndexOffset: 100,
+        keyboard: false,
+        interactive: false,
+      }).addTo(calque);
+      continue;
+    }
     const ll = [point.lat, point.lng];
     coords.push(ll);
 
@@ -1752,6 +1816,9 @@ async function ouvrirModeAjout(tourType, root) {
     if (!picker.actif || String(picker.tourTypeId) !== String(tourType.id)) return;
 
     mettreAJourAppartenancesPicker(tourTypes, tourType);
+    if (getUtilisateur() !== null) {
+      void synchroniserCarnetLieux(placesBrutes).catch(() => undefined);
+    }
     picker.places = placesBrutes.map(normaliserPointPicker).filter((p) => p.id !== '');
     picker.chargement = false;
     rendreModeAjout(root, tourType);
@@ -2225,6 +2292,19 @@ function rendreModeAjout(root, tourType) {
         iconeLassoSvg(),
         el('span', { text: picker.lassoActif ? 'Annuler le lasso' : 'Lasso' }),
       ]),
+      el('button', {
+        type: 'button',
+        className: `lg-archived-filter${picker.afficherArchives ? ' is-active' : ''}`,
+        attrs: { 'aria-pressed': String(Boolean(picker.afficherArchives)) },
+        text: 'Afficher les archivés',
+        on: {
+          click: () => {
+            picker.afficherArchives = !picker.afficherArchives;
+            rendreModeAjout(root, tourType);
+            dessinerCartePicker();
+          },
+        },
+      }),
       el('span', {
         className: 'sub tt-pick-count',
         text: nbSel > 0 ? `${nbSel} sélectionné${nbSel > 1 ? 's' : ''}` : 'Aucun sélectionné',
@@ -2291,11 +2371,16 @@ function rendreModeAjout(root, tourType) {
         return [p.nom, p.enseigne, p.adresse, autre]
           .some((champ) => String(champ ?? '').toLowerCase().includes(q));
       });
-      if (filtres.length === 0) {
+      const actifs = filtres.filter((p) => !p.archive);
+      const archives = filtres.filter((p) => Boolean(p.archive));
+      if (actifs.length === 0 && archives.length === 0) {
         zoneListe.append(el('p', { className: 'tt-empty', text: 'Aucun point trouvé.' }));
         return;
       }
-      for (const p of filtres) {
+      if (actifs.length === 0) {
+        zoneListe.append(el('p', { className: 'tt-empty', text: 'Aucun point actif trouvé.' }));
+      }
+      for (const p of actifs) {
         const existant = picker.existingIds.has(p.id);
         const selectionne = existant || picker.selectedIds.has(p.id);
         const autre = !existant ? (picker.placeToTourType.get(p.id) ?? null) : null;
@@ -2356,6 +2441,45 @@ function rendreModeAjout(root, tourType) {
         }
         zoneListe.append(row);
       }
+
+      const blocArchivesPicker = construireSectionArchives({
+        archives,
+        ouvert: picker.archivesOuvertes,
+        onToggle: (o) => { picker.archivesOuvertes = o; },
+        cardClassName: 'gc tt-pick-list',
+        renderRow: (p) => {
+          let rowArchive = null;
+          rowArchive = el('div', { className: 'row tt-pick-row lg-place-archived lg-archived-row' }, [
+            el('div', { className: 'lg-archived-row__head' }, [
+              el('input', {
+                className: 'rep-cb tt-pick-cb',
+                attrs: { type: 'checkbox', disabled: 'disabled', 'aria-label': `${p.nom} (archivé)` },
+              }),
+              el('span', { className: 'tt-stop-body' }, [
+                el('span', { className: 'ell tt-stop-name', text: p.nom }),
+                p.adresse ? el('span', { className: 'sub ell tt-pick-sub', text: p.adresse }) : null,
+              ]),
+              el('span', { className: 'lg-badge-archived', text: 'Archivé' }),
+            ]),
+            creerActionsArchive({
+              lieu: p,
+              getRowEl: () => rowArchive,
+              onReactive: () => {
+                p.archive = false;
+                dessinerCartePicker();
+                remplirListe();
+              },
+              onSupprime: () => {
+                picker.places = picker.places.filter((item) => String(item.id) !== String(p.id));
+                dessinerCartePicker();
+                remplirListe();
+              },
+            }),
+          ]);
+          return rowArchive;
+        },
+      });
+      if (blocArchivesPicker) zoneListe.append(blocArchivesPicker);
     };
 
     inputRecherche.addEventListener('input', () => {

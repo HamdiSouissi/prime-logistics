@@ -96,7 +96,7 @@ $router->register('history.list', static function (Request $request) use ($sessi
                 'telephone' => $arret['telephone'],
                 'email' => $arret['email'],
                 'informations' => $arret['informations'],
-                'placeId' => (string) $arret['lieu_id'],
+                'placeId' => $arret['lieu_id'] !== null ? (string) $arret['lieu_id'] : null,
             ];
         }
         $list[] = [

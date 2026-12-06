@@ -327,7 +327,7 @@ export function renderLive(root, state) {
         type: 'button',
         className: `pl-traffic pl-traffic--button${liveTraffic ? '' : ' pl-traffic--off'}`,
         attrs: { 'aria-label': 'Recalculer avec le trafic actuel' },
-        on: { click: () => void recalculateTraffic() },
+        on: { click: (event) => void recalculateTraffic(event.currentTarget) },
       }, [
         icon('refresh2', 14, { stroke: 2.4 }),
         document.createTextNode(liveTraffic ? `+${delayMin} min trafic · Recalculer` : 'Recalculer avec le trafic'),

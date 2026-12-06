@@ -131,6 +131,9 @@ $router->register('repartition.calculer', static function (Request $request) use
         if (!isset($pointsById[$pid])) {
             Response::error('POINT_NOT_FOUND', 'Un des points sélectionnés est introuvable.', 404);
         }
+        if (!empty($pointsById[$pid]['archive'])) {
+            Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être inclus dans une répartition.', 409);
+        }
         $vusPoints[$pid] = true;
         $points[] = $pointsById[$pid];
     }
@@ -222,9 +225,16 @@ $router->register('repartition.evaluer', static function (Request $request) use 
         if (!is_array($item)) {
             Response::error('INVALID_REPARTITION', 'Format de tournée invalide.', 400);
         }
+        $pointIdsItem = is_array($item['point_ids'] ?? null) ? array_values($item['point_ids']) : [];
+        foreach ($pointIdsItem as $rawPid) {
+            $pid = is_string($rawPid) ? trim($rawPid) : '';
+            if ($pid !== '' && isset($pointsById[$pid]) && !empty($pointsById[$pid]['archive'])) {
+                Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être inclus dans une répartition.', 409);
+            }
+        }
         $tourneesInput[] = [
             'chauffeur_id' => is_string($item['chauffeur_id'] ?? null) ? (string) $item['chauffeur_id'] : '',
-            'point_ids' => is_array($item['point_ids'] ?? null) ? array_values($item['point_ids']) : [],
+            'point_ids' => $pointIdsItem,
         ];
     }
 
@@ -295,7 +305,7 @@ $router->register('repartition.affecter', static function (Request $request) use
 
     $pointsById = [];
     foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
-        $pointsById[(string) $lieu['id']] = true;
+        $pointsById[(string) $lieu['id']] = $lieu;
     }
     $chauffeursById = [];
     foreach ((new UtilisateursRepository($pdo, $entrepriseId))->listActifs() as $u) {
@@ -330,6 +340,9 @@ $router->register('repartition.affecter', static function (Request $request) use
             }
             if (!isset($pointsById[$pid])) {
                 Response::error('POINT_NOT_FOUND', 'Un des points sélectionnés est introuvable.', 404);
+            }
+            if (!empty($pointsById[$pid]['archive'])) {
+                Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être inclus dans une répartition.', 409);
             }
             $vusPts[$pid] = true;
             $pointIds[] = $pid;

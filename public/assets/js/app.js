@@ -567,14 +567,6 @@ function render() {
   roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
-  if (state.loading === 'optimize' || state.loading === 'reorder') {
-    roots.loading.append(el('div', { className: 'loading-overlay' }, [
-      el('div', { className: 'loading-overlay__card' }, [
-        el('span', { className: 'spinner' }),
-        el('span', { text: state.loading === 'reorder' ? 'Enregistrement de votre ordre…' : 'Calcul de la meilleure tournée…' }),
-      ]),
-    ]));
-  }
 
   safeRender(() => renderHeader(state));
   safeRender(() => renderDemoPanel(state));

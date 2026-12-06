@@ -29,6 +29,10 @@ import { SCREENS, getState, setState } from '../state.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { clear, el } from '../ui/dom.js';
 import { creerSvgIconeTournee, fondIconeTournee } from '../ui/icones-dock.js';
+import { synchroniserCarnetLieux } from '../v11.js';
+import {
+  construireSectionArchives, creerActionsArchive,
+} from '../ui/lg-archived-places.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CLE_REBOND_TT = 'pl_rep_tt_nudge';
@@ -146,6 +150,8 @@ function creerEtatInitial() {
     selectedPointIds: new Set(),
     recherchePoint: '',
     lassoActif: false,
+    afficherArchives: false,
+    archivesOuvertes: false,
     zonePolygone: null, // list<[lat, lng]>
     chauffeurs: [],
     chauffeursDateChargee: null,
@@ -350,6 +356,9 @@ async function chargerDonneesEtape1() {
       apiRequest('tourtypes.list', {}).catch(() => ({ tourtypes: [] })),
     ]);
     rep.places = Array.isArray(placesResp?.places) ? placesResp.places : [];
+    const archivesIds = new Set(rep.places.filter((p) => p?.archive).map((p) => String(p.id)));
+    for (const aid of archivesIds) rep.selectedPointIds.delete(aid);
+    void synchroniserCarnetLieux(rep.places).catch(() => undefined);
     rep.tourTypes = Array.isArray(ttResp?.tourtypes) ? ttResp.tourtypes : [];
     rep.placesChargees = true;
   } catch (err) {
@@ -398,6 +407,7 @@ const controleurLasso = creerControleurLasso({
   onPolygon: (polyLatLng) => {
     rep.zonePolygone = polyLatLng;
     for (const point of rep.places) {
+      if (point.archive) continue;
       if (pointDansPolygone(Number(point.lat), Number(point.lng), polyLatLng)) {
         rep.selectedPointIds.add(String(point.id));
       }
@@ -449,8 +459,23 @@ function dessinerCarteRepartition() {
     const pts = [depot];
     for (const point of rep.places) {
       const pid = String(point.id);
-      const choisi = rep.selectedPointIds.has(pid);
       const ll = [Number(point.lat), Number(point.lng)];
+      if (point.archive) {
+        if (!rep.afficherArchives) continue;
+        window.L.marker(ll, {
+          icon: window.L.divIcon({
+            className: '',
+            html: '<div class="rep-map-dot rep-map-dot--archived"></div>',
+            iconSize: [10, 10],
+            iconAnchor: [5, 5],
+          }),
+          zIndexOffset: 10,
+          keyboard: false,
+          interactive: false,
+        }).addTo(calque);
+        continue;
+      }
+      const choisi = rep.selectedPointIds.has(pid);
       pts.push(ll);
       const marker = window.L.marker(ll, {
         icon: window.L.divIcon({
@@ -665,6 +690,18 @@ function renduEtape1(body) {
       iconeOutil(ICONE_EFFACER),
       el('span', { text: 'Effacer la zone' }),
     ]),
+    el('button', {
+      type: 'button',
+      className: `lg-archived-filter${rep.afficherArchives ? ' is-active' : ''}`,
+      attrs: { type: 'button', 'aria-pressed': String(Boolean(rep.afficherArchives)) },
+      text: 'Afficher les archivés',
+      on: {
+        click: () => {
+          rep.afficherArchives = !rep.afficherArchives;
+          rafraichir();
+        },
+      },
+    }),
   ]);
   body.append(barreOutils);
 
@@ -827,11 +864,13 @@ function renduEtape1(body) {
 
   const enteteListe = el('div', { className: 'rep-list-head' });
   const carteListe = el('div', { className: 'gc rep-points-list' });
-  body.append(enteteListe, carteListe);
+  const zoneArchives = el('div');
+  body.append(enteteListe, carteListe, zoneArchives);
 
   function majListePoints() {
     clear(enteteListe);
     clear(carteListe);
+    clear(zoneArchives);
 
     if (rep.placesChargement) {
       enteteListe.append(el('p', { className: 'cap', text: 'TOUS LES POINTS' }));
@@ -862,11 +901,13 @@ function renduEtape1(body) {
       if (!q) return true;
       return normaliserTexte(p.nom).includes(q) || normaliserTexte(p.adresse).includes(q);
     });
+    const actifs = filtres.filter((p) => !p.archive);
+    const archives = filtres.filter((p) => Boolean(p.archive));
 
-    const tousCoches = filtres.length > 0 && filtres.every((p) => rep.selectedPointIds.has(String(p.id)));
+    const tousCoches = actifs.length > 0 && actifs.every((p) => rep.selectedPointIds.has(String(p.id)));
     enteteListe.append(
-      el('p', { className: 'cap', text: `TOUS LES POINTS (${filtres.length})` }),
-      filtres.length > 0
+      el('p', { className: 'cap', text: `TOUS LES POINTS (${actifs.length})` }),
+      actifs.length > 0
         ? el('button', {
           type: 'button',
           className: 'rep-link-btn',
@@ -874,9 +915,9 @@ function renduEtape1(body) {
           on: {
             click: () => {
               if (tousCoches) {
-                for (const p of filtres) rep.selectedPointIds.delete(String(p.id));
+                for (const p of actifs) rep.selectedPointIds.delete(String(p.id));
               } else {
-                for (const p of filtres) rep.selectedPointIds.add(String(p.id));
+                for (const p of actifs) rep.selectedPointIds.add(String(p.id));
               }
               rafraichir();
             },
@@ -885,35 +926,72 @@ function renduEtape1(body) {
         : null,
     );
 
-    if (filtres.length === 0) {
-      carteListe.append(el('div', { className: 'rep-empty', text: 'Aucun point trouvé.' }));
-      return;
+    if (actifs.length === 0) {
+      carteListe.append(el('div', { className: 'rep-empty', text: 'Aucun point actif trouvé.' }));
+    } else {
+      for (const p of actifs) {
+        const pid = String(p.id);
+        const coche = rep.selectedPointIds.has(pid);
+        const labelType = p.type === 'boutique' ? 'Boutique' : 'Magasin';
+        const ligne = el('label', { className: 'rep-check-row' }, [
+          el('input', {
+            className: 'rep-cb',
+            attrs: { type: 'checkbox', checked: coche, 'aria-label': `Sélectionner ${String(p.nom || 'ce point')}` },
+            on: {
+              change: (e) => {
+                if (e.target.checked) rep.selectedPointIds.add(pid);
+                else rep.selectedPointIds.delete(pid);
+                rafraichir();
+              },
+            },
+          }),
+          el('span', { className: 'rep-check-row__txt' }, [
+            el('strong', { className: 'rep-check-row__nom', text: String(p.nom || '') }),
+            p.adresse ? el('span', { className: 'rep-check-row__adr', text: String(p.adresse) }) : null,
+          ]),
+          el('span', { className: `rep-badge ${p.type === 'boutique' ? 'is-boutique' : ''}`, text: labelType }),
+        ]);
+        carteListe.append(ligne);
+      }
     }
 
-    for (const p of filtres) {
-      const pid = String(p.id);
-      const coche = rep.selectedPointIds.has(pid);
-      const labelType = p.type === 'boutique' ? 'Boutique' : 'Magasin';
-      const ligne = el('label', { className: 'rep-check-row' }, [
-        el('input', {
-          className: 'rep-cb',
-          attrs: { type: 'checkbox', checked: coche, 'aria-label': `Sélectionner ${String(p.nom || 'ce point')}` },
-          on: {
-            change: (e) => {
-              if (e.target.checked) rep.selectedPointIds.add(pid);
-              else rep.selectedPointIds.delete(pid);
+    const blocArchives = construireSectionArchives({
+      archives,
+      ouvert: rep.archivesOuvertes,
+      onToggle: (o) => { rep.archivesOuvertes = o; },
+      cardClassName: 'gc rep-points-list',
+      renderRow: (p) => {
+        let rowArchive = null;
+        rowArchive = el('div', { className: 'rep-check-row lg-place-archived lg-archived-row' }, [
+          el('div', { className: 'lg-archived-row__head' }, [
+            el('input', {
+              className: 'rep-cb',
+              attrs: { type: 'checkbox', disabled: 'disabled', 'aria-label': `${String(p.nom || 'Ce point')} (archivé)` },
+            }),
+            el('span', { className: 'rep-check-row__txt' }, [
+              el('strong', { className: 'rep-check-row__nom', text: String(p.nom || '') }),
+              p.adresse ? el('span', { className: 'rep-check-row__adr', text: String(p.adresse) }) : null,
+            ]),
+            el('span', { className: 'lg-badge-archived', text: 'Archivé' }),
+          ]),
+          creerActionsArchive({
+            lieu: p,
+            getRowEl: () => rowArchive,
+            onReactive: () => {
+              p.archive = false;
               rafraichir();
             },
-          },
-        }),
-        el('span', { className: 'rep-check-row__txt' }, [
-          el('strong', { className: 'rep-check-row__nom', text: String(p.nom || '') }),
-          p.adresse ? el('span', { className: 'rep-check-row__adr', text: String(p.adresse) }) : null,
-        ]),
-        el('span', { className: `rep-badge ${p.type === 'boutique' ? 'is-boutique' : ''}`, text: labelType }),
-      ]);
-      carteListe.append(ligne);
-    }
+            onSupprime: () => {
+              rep.places = rep.places.filter((item) => String(item.id) !== String(p.id));
+              rep.selectedPointIds.delete(String(p.id));
+              rafraichir();
+            },
+          }),
+        ]);
+        return rowArchive;
+      },
+    });
+    if (blocArchives) zoneArchives.append(blocArchives);
   }
 
   majListePoints();

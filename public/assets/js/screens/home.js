@@ -23,6 +23,7 @@ import { clockLabel, plannedDeparture } from '../core/prediction.js';
 import { predictionInputs } from '../core/learning.js';
 import { dateTitre } from '../chauffeur-lg.js';
 import { ouvrirHeureDepart } from '../ui/lg-depart.js';
+import { afficherCapsuleActivite, creerTimeoutAbort } from '../ui/lg-activity.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let currentState = null;
@@ -48,6 +49,12 @@ export async function planTour(options = {}) {
 
   if (fixedOrder) setState({ loading: 'reorder', error: null });
   else setState({ loading: 'optimize', error: null, tour: null });
+
+  const capsule = afficherCapsuleActivite({
+    titre: fixedOrder ? 'Enregistrement de votre ordre…' : 'Calcul de la meilleure tournée…',
+    detail: `${state.stops.length} point${state.stops.length > 1 ? 's' : ''} · calcul avec le trafic`,
+  });
+  const timeout = creerTimeoutAbort(20_000);
 
   try {
     const settings = state.settings ?? {};
@@ -76,7 +83,7 @@ export async function planTour(options = {}) {
       return_to_depot: state.tourReturnToDepot ?? settings.returnToDepot !== false,
       ...(settings.home ? { home: { lat: settings.home.lat, lng: settings.home.lng } } : {}),
       ...(fixedOrder ? { fixed_order: fixedOrder } : {}),
-    });
+    }, { signal: timeout.signal });
     const serviceById = Object.fromEntries(state.stops.map((stop, index) => [stop.id, learned.serviceS[index]]));
     const tour = toTourModel(result, state.stops, { serviceById, optimal: options.optimal ?? null });
     // V1.2 M4b : la tournée calculée porte son affectation (statut de la carte, sync en M5).
@@ -84,6 +91,7 @@ export async function planTour(options = {}) {
     // Recette M4e : le dépôt réellement utilisé (entreprise ou téléphone) suit la
     // tournée, pour cadrer la carte sur le dépôt + tous les arrêts.
     tour.depot = depot;
+    await capsule.succes(fixedOrder ? 'Ordre enregistré' : 'Tournée optimisée');
     setState({
       loading: null,
       error: null,
@@ -95,9 +103,11 @@ export async function planTour(options = {}) {
     });
     return tour;
   } catch (error) {
+    await capsule.fermer();
+    const estTimeout = timeout.estTimeout() || error?.name === 'AbortError';
     if (fixedOrder) {
       setState({ loading: null });
-      throw error;
+      throw estTimeout ? new Error('Optimisation trop longue, réessayez') : error;
     }
     const details = error.details ?? null;
     const stopId = error.code === 'UNREACHABLE_ADDRESS'
@@ -109,10 +119,15 @@ export async function planTour(options = {}) {
     setState({
       screen: SCREENS.HOME,
       loading: null,
-      error: { code: error.code, message: error.message },
+      error: {
+        code: estTimeout ? 'TIMEOUT' : error.code,
+        message: estTimeout ? 'Optimisation trop longue, réessayez' : error.message,
+      },
       highlightedStopId: stopId,
       fitToken: stopId ? state.fitToken + 1 : state.fitToken,
     });
+  } finally {
+    timeout.nettoyer();
   }
 }
 

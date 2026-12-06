@@ -105,5 +105,6 @@ $lieuPublic = static function (array $row): array {
         'creneau_fin' => $row['creneau_fin'] !== null ? substr((string) $row['creneau_fin'], 0, 5) : null,
         'duree_apprise_min' => $row['duree_apprise_min'] !== null ? (int) $row['duree_apprise_min'] : null,
         'favori' => (bool) $row['favori'],
+        'archive' => !empty($row['archive']),
     ];
 };

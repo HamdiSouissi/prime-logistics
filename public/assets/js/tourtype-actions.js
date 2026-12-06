@@ -13,6 +13,7 @@ import {
 import { SCREENS, getState, setState } from './state.js';
 import { enseigneColor, placeContact } from './v11.js';
 import { show } from './ui/island.js';
+import { afficherCapsuleActivite, creerTimeoutAbort, verrouillerBoutonActivite } from './ui/lg-activity.js';
 
 /**
  * Chargement d'une tournée type quand la liste du jour n'est pas vide :
@@ -520,19 +521,25 @@ export async function tourTypeStats(tourType) {
  * ses lieux, puis `tourtypes.save` dans l'ordre renvoyé. Aucun autre changement.
  * Renvoie la nouvelle liste d'identifiants, ou null si erreur.
  */
-export async function optimiserOrdreTourType(tourType) {
+export async function optimiserOrdreTourType(tourType, options = {}) {
   if (getUtilisateur() === null) {
     show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : session expirée', duration: 4000 });
     return null;
   }
   const state = getState();
+  const bouton = options?.bouton ?? null;
+  const conteneurVerrou = options?.conteneurVerrou ?? null;
+  const deverrouillerBouton = verrouillerBoutonActivite(bouton, 'Optimisation…');
+  if (conteneurVerrou) conteneurVerrou.classList.add('tt-optimizing-lock');
+  let capsule = null;
+  const timeout = creerTimeoutAbort(20_000);
   try {
     const detail = await getTourTypeDetailServeur(tourType?.id);
     if (!detail) {
       show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : tournée introuvable, actualisez la page', duration: 4000 });
       return null;
     }
-    const places = (detail.places ?? []).map((item) => ({ ...item, archive: false }));
+    const places = (detail.places ?? []).filter((item) => !item?.archive).map((item) => ({ ...item, archive: false }));
     if (places.length < 2) {
       show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : au moins 2 points requis', duration: 4000 });
       return null;
@@ -560,6 +567,10 @@ export async function optimiserOrdreTourType(tourType) {
       return null;
     }
     const settings = state.settings ?? {};
+    capsule = afficherCapsuleActivite({
+      titre: 'Optimisation de l’ordre…',
+      detail: `${places.length} point${places.length > 1 ? 's' : ''} · calcul avec le trafic`,
+    });
     const result = await apiRequest('optimize', {
       depot: { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) },
       stops: places.map((place) => ({
@@ -578,18 +589,19 @@ export async function optimiserOrdreTourType(tourType) {
       service_s: places.map(() => 1200),
       leg_factors: {},
       return_to_depot: false,
-    });
+    }, { signal: timeout.signal });
     const parId = new Map(places.map((place) => [String(place.id), place]));
     const ordre = (result.stops ?? [])
       .map((stop) => parId.get(String(stop.id)))
       .filter(Boolean);
     if (ordre.length !== places.length) {
+      await capsule.fermer();
       show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : réponse serveur incomplète', duration: 4000 });
       return null;
     }
     await apiRequest('tourtypes.save', {
       tourtype: { id: detail.id, nom: detail.nom || tourType.name, places: ordre },
-    });
+    }, { signal: timeout.signal });
     invaliderVuesTourtypes();
     const { chargerTourtypesEntreprise } = await import('./v11.js');
     await chargerTourtypesEntreprise(true);
@@ -600,11 +612,21 @@ export async function optimiserOrdreTourType(tourType) {
       // Distance réelle renvoyée par `optimize`, affichée si elle est connue.
       tourTypeDistanceM: { id: detail.id, distanceM: Number(result.distance) || 0 },
     });
+    await capsule.succes('Ordre optimisé');
     return record.placeIds;
   } catch (error) {
+    await capsule?.fermer();
+    if (timeout.estTimeout() || error?.name === 'AbortError') {
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation trop longue, réessayez', duration: 4500 });
+      return null;
+    }
     const raison = error?.message || 'Service de routage indisponible';
     show({ icon: 'warning', tone: 'error', title: `Optimisation impossible : ${raison}`, duration: 4500 });
     return null;
+  } finally {
+    timeout.nettoyer();
+    if (conteneurVerrou) conteneurVerrou.classList.remove('tt-optimizing-lock');
+    deverrouillerBouton();
   }
 }
 
@@ -620,13 +642,26 @@ export async function sauvegarderOrdreTourType(tourType, orderedIds, placesSourc
     await putTourType(record);
     return cleanIds;
   }
-  const detail = placesSource ? { places: placesSource, nom: tourType.name } : await getTourTypeDetailServeur(tourType.id);
-  const byId = new Map((detail?.places ?? []).map((p) => [String(p.id), p]));
-  const places = cleanIds.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...p, archive: false }));
-  if (places.length !== cleanIds.length) return null;
-  await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: detail?.nom || tourType.name, places } });
-  invaliderVuesTourtypes();
-  const { chargerTourtypesEntreprise } = await import('./v11.js');
-  await chargerTourtypesEntreprise(true);
-  return cleanIds;
+  const capsule = afficherCapsuleActivite({
+    titre: 'Enregistrement de l’ordre…',
+    detail: `${cleanIds.length} point${cleanIds.length > 1 ? 's' : ''}`,
+  });
+  try {
+    const detail = placesSource ? { places: placesSource, nom: tourType.name } : await getTourTypeDetailServeur(tourType.id);
+    const byId = new Map((detail?.places ?? []).map((p) => [String(p.id), p]));
+    const places = cleanIds.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...p, archive: false }));
+    if (places.length !== cleanIds.length) {
+      await capsule.fermer();
+      return null;
+    }
+    await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: detail?.nom || tourType.name, places } });
+    invaliderVuesTourtypes();
+    const { chargerTourtypesEntreprise } = await import('./v11.js');
+    await chargerTourtypesEntreprise(true);
+    await capsule.succes('Ordre enregistré');
+    return cleanIds;
+  } catch (err) {
+    await capsule.fermer();
+    throw err;
+  }
 }

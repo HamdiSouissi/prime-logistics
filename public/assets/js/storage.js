@@ -283,6 +283,7 @@ export function makePlace(input) {
     useCount: Number.isFinite(input.useCount) ? input.useCount : 1,
     lastUsedAt: input.lastUsedAt || new Date().toISOString(),
     pinned: input.pinned === true,
+    archive: input.archive === true,
     telephone: String(input.telephone ?? '').trim().slice(0, 40),
     email: String(input.email ?? '').trim().slice(0, 120),
     informations: String(input.informations ?? '').trim().slice(0, 500),
@@ -296,6 +297,7 @@ export function matchPlaces(places, query, limit = 3) {
   if (words.length === 0) return [];
 
   return places
+    .filter((place) => place && place.archive !== true)
     .map((place) => {
       const key = place.searchKey || normalizeSearchKey(`${place.label} ${place.secondary}`);
       const candidates = key.split(' ').filter(Boolean);
@@ -334,6 +336,7 @@ export function mergePlace(existing, incoming) {
     useCount: (existing.useCount || 0) + 1,
     lastUsedAt: place.lastUsedAt,
     pinned: existing.pinned === true || place.pinned === true,
+    archive: existing.archive === true,
     telephone: place.telephone || existing.telephone || '',
     email: place.email || existing.email || '',
     informations: place.informations || existing.informations || '',

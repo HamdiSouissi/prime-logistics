@@ -45,7 +45,7 @@ use PrimeLogistics\Support\Logger;
  */
 
 // Optimisation côté serveur : matrice OSRM + tournée ordonnée par le solveur.
-$router->register('optimize', static function (Request $request) use ($buildRouting): void {
+$router->register('optimize', static function (Request $request) use ($buildRouting, &$sessionCourante): void {
     $payload = $request->json();
 
     try {
@@ -161,6 +161,26 @@ $router->register('optimize', static function (Request $request) use ($buildRout
         }
     } catch (Exception $error) {
         Response::error('INVALID_TOUR', $error->getMessage(), 400);
+    }
+
+    if ($sessionCourante !== null) {
+        $placeIds = [];
+        foreach ($rawStops as $rawStop) {
+            if (is_array($rawStop) && is_string($rawStop['placeId'] ?? null) && trim($rawStop['placeId']) !== '') {
+                $placeIds[] = trim($rawStop['placeId']);
+            }
+        }
+        if ($placeIds !== []) {
+            try {
+                $pdo = Database::get(Config::all());
+                $lieuxRepo = new \PrimeLogistics\Repositories\LieuxRepository($pdo, (string) $sessionCourante['entreprise_id']);
+                if ($lieuxRepo->findArchivesParmi($placeIds) !== []) {
+                    Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être optimisé.', 409);
+                }
+            } catch (\Throwable) {
+                // Config sans base en mode V1.1 : ne pas bloquer l'optimisation.
+            }
+        }
     }
 
     $routing = $buildRouting();

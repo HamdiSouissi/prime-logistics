@@ -89,10 +89,11 @@ final class TourTypeStatsService
     {
         $stmt = $this->pdo->prepare(
             'SELECT tt.id,
-                    SUM(CASE WHEN ttl.archive = 0 THEN 1 ELSE 0 END) AS actifs,
-                    SUM(CASE WHEN ttl.archive = 1 THEN 1 ELSE 0 END) AS sautes
+                    SUM(CASE WHEN ttl.archive = 0 AND l.id IS NOT NULL THEN 1 ELSE 0 END) AS actifs,
+                    SUM(CASE WHEN ttl.archive = 1 AND l.id IS NOT NULL THEN 1 ELSE 0 END) AS sautes
              FROM tournees_types tt
              LEFT JOIN tournees_types_lieux ttl ON ttl.tournee_type_id = tt.id
+             LEFT JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = tt.entreprise_id AND l.archive = 0
              WHERE tt.entreprise_id = ?
              GROUP BY tt.id'
         );
@@ -196,7 +197,7 @@ final class TourTypeStatsService
              FROM tournees_types tt
              JOIN tournees_types_lieux ttl ON ttl.tournee_type_id = tt.id
              JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = tt.entreprise_id
-             WHERE tt.entreprise_id = ? AND ttl.archive = 0
+             WHERE tt.entreprise_id = ? AND ttl.archive = 0 AND l.archive = 0
              ORDER BY tt.id, ttl.position ASC'
         );
         $stmt->execute([$entrepriseId]);

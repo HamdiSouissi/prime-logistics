@@ -35,10 +35,14 @@ final class ArretsRepository extends Repository
         return $this->fetchAll(
             "SELECT a.id AS arret_id, a.tournee_id, a.position, a.statut, a.arrivee_prevue,
                     a.arrivee_reelle, a.fin_sur_place, a.motif_echec, a.note,
-                    l.id AS lieu_id, l.nom, l.adresse, l.type, l.enseigne, l.lat, l.lng,
+                    a.lieu_id AS lieu_id,
+                    COALESCE(l.nom, a.lieu_nom, 'Point supprimé') AS nom,
+                    COALESCE(l.adresse, a.lieu_adresse) AS adresse,
+                    COALESCE(l.type, 'magasin') AS type,
+                    l.enseigne, l.lat, l.lng,
                     l.creneau_debut, l.creneau_fin, l.telephone, l.email, l.informations
              FROM arrets a
-             INNER JOIN lieux l ON l.id = a.lieu_id AND l.entreprise_id = a.entreprise_id
+             LEFT JOIN lieux l ON l.id = a.lieu_id AND l.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.tournee_id IN ($marques)
              ORDER BY a.tournee_id, a.position",
             [$this->entreprise(), ...$tourneeIds]
@@ -53,10 +57,22 @@ final class ArretsRepository extends Repository
         if (self::uuidPris($this->pdo, 'arrets', $arretId)) {
             throw new IdentifiantPrisException('Identifiant d’arrêt indisponible.');
         }
+        $lieu = $this->fetchOne(
+            'SELECT nom, adresse FROM lieux WHERE entreprise_id = ? AND id = ?',
+            [$this->entreprise(), $lieuId]
+        );
         $this->run(
-            'INSERT INTO arrets (id, entreprise_id, tournee_id, lieu_id, position)
-             VALUES (?, ?, ?, ?, ?)',
-            [$arretId, $this->entreprise(), $tourneeId, $lieuId, $position]
+            'INSERT INTO arrets (id, entreprise_id, tournee_id, lieu_id, lieu_nom, lieu_adresse, position)
+             VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [
+                $arretId,
+                $this->entreprise(),
+                $tourneeId,
+                $lieuId,
+                $lieu['nom'] ?? null,
+                $lieu['adresse'] ?? null,
+                $position,
+            ]
         );
     }
 

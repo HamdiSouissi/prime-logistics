@@ -19,6 +19,7 @@ import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { ecrireCache, enregistrerEvenement, lireCache } from '../sync-queue.js';
 import { show as showIsland } from '../ui/island.js';
+import { afficherCapsuleActivite, creerTimeoutAbort } from '../ui/lg-activity.js';
 
 const WEEKDAYS = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 
@@ -621,14 +622,27 @@ async function sauvegarderOrdrePlanifiee(aff, depot, stops, order) {
 
   let horsLigne = globalThis.navigator?.onLine === false;
   if (!horsLigne) {
+    const capsule = afficherCapsuleActivite({
+      titre: 'Enregistrement de l’ordre…',
+      detail: `${order.length} arrêt${order.length > 1 ? 's' : ''}`,
+    });
+    const timeout = creerTimeoutAbort(20_000);
     try {
-      await apiRequest('affectations.reorder', { affectation_id: aff.id, place_ids: order });
+      await apiRequest('affectations.reorder', { affectation_id: aff.id, place_ids: order }, { signal: timeout.signal });
+      await capsule.succes('Ordre enregistré');
     } catch (err) {
+      await capsule.fermer();
+      if (timeout.estTimeout() || err?.name === 'AbortError') {
+        showIsland({ icon: 'warning', tone: 'error', title: 'Optimisation trop longue, réessayez', duration: 4000 });
+        return;
+      }
       if (Number(err?.status) >= 400 && Number(err?.status) < 500) {
         showIsland({ icon: 'warning', tone: 'error', title: err?.message || 'Modification refusée', duration: 3000 });
         return;
       }
       horsLigne = true;
+    } finally {
+      timeout.nettoyer();
     }
   }
   if (horsLigne) {

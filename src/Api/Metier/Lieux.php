@@ -54,8 +54,15 @@ $router->register('places.save', static function (Request $request) use ($sessio
         Response::error('INVALID_PLACE', $error->getMessage(), 400);
     }
     $lieux = new LieuxRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $requestedId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+    if ($requestedId !== null && $requestedId !== '') {
+        $existing = $lieux->find($requestedId);
+        if ($existing !== null && !empty($existing['archive'])) {
+            Response::error('PLACE_ARCHIVED', 'Impossible de modifier un point archivé. Réactivez-le d’abord.', 409);
+        }
+    }
     $id = $lieux->save([
-        'id' => is_string($raw['id'] ?? null) ? $raw['id'] : null,
+        'id' => $requestedId,
         'nom' => $nom,
         ...$contact,
         'adresse' => is_string($raw['adresse'] ?? null) ? trim((string) $raw['adresse']) : null,
@@ -71,7 +78,7 @@ $router->register('places.save', static function (Request $request) use ($sessio
     Response::success(['place' => $saved === null ? null : $lieuPublic($saved)]);
 });
 
-$router->register('places.archive', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+$router->register('places.archive', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
@@ -82,6 +89,30 @@ $router->register('places.archive', static function (Request $request) use ($ses
     if ($lieux->find($id) === null) {
         Response::error('PLACE_NOT_FOUND', 'Lieu inconnu.', 404);
     }
-    $lieux->archive($id);
-    Response::success(['archived' => true]);
+    $archive = !array_key_exists('archive', $payload) || !empty($payload['archive']);
+    $lieux->archive($id, $archive);
+    $updated = $lieux->find($id);
+    Response::success([
+        'archived' => $archive,
+        'place' => $updated === null ? null : $lieuPublic($updated),
+    ]);
+});
+
+$router->register('places.delete', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? trim((string) $payload['id']) : '';
+    if ($id === '') {
+        Response::error('INVALID_PLACE', 'Lieu inconnu.', 400);
+    }
+    $lieux = new LieuxRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $lieu = $lieux->find($id);
+    if ($lieu === null) {
+        Response::error('PLACE_NOT_FOUND', 'Lieu inconnu.', 404);
+    }
+    if (empty($lieu['archive'])) {
+        Response::error('PLACE_NOT_ARCHIVED', 'Archivez le point avant de le supprimer', 409);
+    }
+    $lieux->deleteDefinitif($id);
+    Response::success(['deleted' => true, 'id' => $id]);
 });

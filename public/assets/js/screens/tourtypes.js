@@ -18,7 +18,7 @@ import {
 } from '../ui/clarte.js';
 import { SCREENS, getState, setState } from '../state.js';
 import {
-  getTourTypesAffichage, resolveTourTypePlaces,
+  getTourTypesAffichage, resolveTourTypePlaces, synchroniserCarnetLieux,
 } from '../v11.js';
 import {
   createTourType, openTourTypeDetail, prochainNomTournee, tourTypeStats,
@@ -524,7 +524,7 @@ function renderTourTypesBureau(root) {
 
   const afficherDonnees = (tourTypes, statsList, lieux, resolveParId, recherche = '') => {
     const statsParId = new Map(statsList.map((item) => [String(item.id), item]));
-    const nbLieux = lieux.length;
+    const nbLieux = lieux.filter((l) => !l.archive).length;
     const nomsTries = tourTypes.map((t) => t.name);
     clear(zoneListe);
     const filtrees = tourTypes.filter((tt) => correspond(tt, resolveParId.get(String(tt.id)) ?? [], recherche));
@@ -662,6 +662,9 @@ function renderTourTypesBureau(root) {
     listeTournees = tourTypes;
     const statsList = Array.isArray(statsResp?.stats) ? statsResp.stats : (statsResp?.tourtypes ?? []);
     const lieux = Array.isArray(placesResp?.places) ? placesResp.places : [];
+    if (placesResp) {
+      void synchroniserCarnetLieux(lieux).catch(() => undefined);
+    }
 
     const resolveParId = new Map();
     await Promise.all(tourTypes.map(async (tt) => {

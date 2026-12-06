@@ -4,7 +4,7 @@ const BASE_URL = 'api/?action=';
 // Actions qui écrivent ou déclenchent un traitement non idempotent : jamais de nouvel essai auto.
 const WRITE_ACTIONS = new Set([
   'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop',
-  'places.save', 'places.archive',
+  'places.save', 'places.archive', 'places.delete',
   'tourtypes.save', 'tourtypes.move_places', 'tourtypes.delete',
   'planning.assign', 'planning.unassign', 'planning.copy_previous_week',
   'affectations.reorder', 'notifications.read',
@@ -25,6 +25,7 @@ const INVALIDATION_RULES = {
   'tourtypes.delete': ['tourtypes.stats'],
   'places.save': ['tourtypes.stats'],
   'places.archive': ['tourtypes.stats'],
+  'places.delete': ['tourtypes.stats'],
   'users.create': ['users.list'],
   'users.update': ['users.list'],
   'users.reset_password': ['users.list'],

@@ -4,7 +4,7 @@
 // données vivent sur le téléphone (localStorage + IndexedDB).
 
 import {
-  getPlaces, putPlace, loadSettings, saveSettings, makeId,
+  deletePlace, getPlaces, putPlace, loadSettings, saveSettings, makeId,
   getRecord, putRecord, deleteRecord, getAllRecords,
 } from './storage.js';
 import { apiRequest } from './api.js';
@@ -269,6 +269,8 @@ function placeDuServeur(place) {
     email: place.email ?? '',
     informations: place.informations ?? '',
     favori: Boolean(place.favori),
+    archive: Boolean(place.archive),
+    fromServer: true,
     window: place.creneau_debut || place.creneau_fin
       ? { start: place.creneau_debut ?? null, end: place.creneau_fin ?? null }
       : null,
@@ -327,6 +329,46 @@ export async function chargerTourtypesEntreprise(force = false) {
     return tourtypesServeur;
   } catch {
     return tourtypesServeur; // dernier succès (peut être null)
+  }
+}
+
+/**
+ * Synchronise le carnet local (IndexedDB) avec la liste complète des lieux serveur (`places.list`) :
+ * met à jour les statuts (dont `archive`) et retire du carnet local tout point supprimé côté serveur.
+ */
+export async function synchroniserCarnetLieux(placesServeur) {
+  if (!Array.isArray(placesServeur)) return;
+  const locaux = await getPlaces();
+  const locauxParId = new Map(locaux.map((place) => [String(place.id), place]));
+  const idsServeur = new Set();
+
+  for (const placeServeur of placesServeur) {
+    if (!placeServeur?.id) continue;
+    const id = String(placeServeur.id);
+    idsServeur.add(id);
+    const existant = locauxParId.get(id);
+    const fusionne = placeDuServeur(placeServeur);
+    const suivant = existant
+      ? {
+        ...fusionne,
+        searchKey: existant.searchKey,
+        useCount: existant.useCount ?? 1,
+        lastUsedAt: existant.lastUsedAt,
+        pinned: existant.pinned ?? false,
+        serviceSamples: existant.serviceSamples ?? [],
+      }
+      : { ...fusionne, useCount: 1, lastUsedAt: new Date().toISOString(), pinned: false, serviceSamples: [] };
+    if (!existant || JSON.stringify(existant) !== JSON.stringify(suivant)) {
+      await putPlace(suivant);
+    }
+  }
+
+  for (const local of locaux) {
+    const id = String(local.id);
+    const vientDuServeur = local.fromServer === true || (local.entrepriseId === null && local.source === undefined);
+    if (vientDuServeur && !idsServeur.has(id)) {
+      await deletePlace(local.id);
+    }
   }
 }
 

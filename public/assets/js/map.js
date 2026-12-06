@@ -86,14 +86,29 @@ let placesLayer = null;
 let placesCache = null;
 let placesChargeLe = 0;
 let placesEnCours = null;
+let afficherArchivesCarte = false;
 
-function placeIcon() {
+function placeIcon(archive = false) {
   return L.divIcon({
-    html: '<div class="marker-place" aria-hidden="true"></div>',
+    html: `<div class="${archive ? 'marker-place--archived' : 'marker-place'}" aria-hidden="true"></div>`,
     className: '',
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
+    iconSize: archive ? [10, 10] : [14, 14],
+    iconAnchor: archive ? [5, 5] : [7, 7],
   });
+}
+
+/** Indique si les points archivés sont affichés sur la carte du bureau (désactivé par défaut). */
+export function getAfficherArchivesCarte() {
+  return afficherArchivesCarte;
+}
+
+/** Active ou masque les points archivés sur la carte du bureau et rafraîchit le calque. */
+export function setAfficherArchivesCarte(actif) {
+  afficherArchivesCarte = Boolean(actif);
+  if (placesCache && map && placesLayer && document.body.classList.contains('role-bureau')) {
+    const depot = lastDepotPoint ? [lastDepotPoint.lat, lastDepotPoint.lng] : null;
+    afficherPlaces(placesCache, depot);
+  }
 }
 
 /** Oublie le cache des points (après un ajout, une modification ou une archive). */
@@ -109,7 +124,13 @@ async function chargerPlaces() {
     try {
       const data = await apiRequest('places.list', {});
       placesCache = (Array.isArray(data?.places) ? data.places : [])
-        .map((p) => ({ nom: String(p?.nom ?? ''), adresse: String(p?.adresse ?? ''), lat: Number(p?.lat), lng: Number(p?.lng) }))
+        .map((p) => ({
+          nom: String(p?.nom ?? ''),
+          adresse: String(p?.adresse ?? ''),
+          lat: Number(p?.lat),
+          lng: Number(p?.lng),
+          archive: Boolean(p?.archive),
+        }))
         .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
       placesChargeLe = Date.now();
     } catch {
@@ -127,12 +148,16 @@ function afficherPlaces(places, depotPoint) {
   placesLayer.clearLayers();
   const coords = depotPoint ? [depotPoint] : [];
   for (const place of places) {
-    const marker = L.marker([place.lat, place.lng], { icon: placeIcon(), keyboard: false });
+    if (place.archive && !afficherArchivesCarte) continue;
+    const marker = L.marker([place.lat, place.lng], {
+      icon: placeIcon(Boolean(place.archive)),
+      keyboard: false,
+    });
     const bulle = document.createElement('span');
     bulle.textContent = place.nom || place.adresse;
     if (bulle.textContent) marker.bindTooltip(bulle, { direction: 'top', offset: [0, -8], className: 'place-tooltip' });
     marker.addTo(placesLayer);
-    coords.push([place.lat, place.lng]);
+    if (!place.archive) coords.push([place.lat, place.lng]);
   }
   if (coords.length > 1) {
     lastBounds = L.latLngBounds(coords);

@@ -1,5 +1,13 @@
 # Changelog — Prime Logistics
 
+## [1.3.2-5] — 2026-12-06
+
+Loader d'optimisation (style Apple) et gestion complète des points archivés et suppression définitive. Cache `prime-v109` / `v109`.
+Migration à appliquer : `database/migrations/010_lieux_archive_et_suppression.sql`.
+
+- **Lot 1 — Loader d'optimisation (`ui/lg-activity.js`)** : indicateur d'activité iOS à 12 traits (`steps(12)`, 1 s) et capsule de verre centrée (`rgba(255,255,255,.72)`, `backdrop-filter: blur(24px) saturate(180%)`, apparition après 150 ms, durée minimale 400 ms, coche verte ✓ en succès, `AbortController` à 20 s, `prefers-reduced-motion`, `role="status"` + `aria-live="polite"`). Intégré sur « Optimiser l’ordre », « Recalculer avec le trafic », calcul de tournée chauffeur au départ et enregistrement d'ordre réorganisé.
+- **Lot 2 — Points archivés & suppression définitive** : archivage réel (`lieux.archive`), section repliable « ARCHIVÉS (n) » (Points, Tournée type, Répartition), marqueurs carte gris creux avec filtre « Afficher les archivés » désactivé par défaut, blocage client + serveur (409) de toute modification/ajout/répartition/optimisation/autocomplétion sur un point archivé, actions limitées à « Réactiver » et « Supprimer définitivement » (alerte Apple `lg-alert.js`, spinner, repli 220 ms, endpoint `places.delete` avec conservation des noms/adresses dans `arrets` pour l'historique), et synchronisation du carnet local (`storage.js`, `v11.js`).
+
 ## [1.3.2-4] — 2026-12-06
 
 Correctif « Optimiser l'ordre » (`tourtype-actions.js`) : ajout de l'action serveur `tourtypes.get` (lecture directe par identifiant incluant les tournées ponctuelles et récemment créées, 404 `TOURTYPE_NOT_FOUND` sinon) ; `getTourTypeDetailServeur()` lit désormais `tourtypes.get` sans dépendre du cache de `tourtypes.list` ; messages d'erreur distincts (tournée introuvable, moins de 2 points, points sans coordonnées) et invalidation des caches (`tourtypes`, `tourtypes.stats`, `planning`, `repartition`) après enregistrement. Cache `prime-v108` / `v108`.
