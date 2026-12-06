@@ -7368,8 +7368,9 @@ body.role-bureau [data-ecran="tourneetype"] .tt-foot .pill:disabled {
   cursor: default;
 }
 
-/* Alerte Apple (conflit de tournée) */
-body.role-bureau .tt-conflict-backdrop {
+/* Alerte Apple (conflit de tournée et composant partagé) */
+body.role-bureau .tt-conflict-backdrop,
+body.role-bureau .lg-alert-backdrop {
   position: fixed;
   inset: 0;
   z-index: 120;
@@ -7379,6 +7380,10 @@ body.role-bureau .tt-conflict-backdrop {
   align-items: center;
   justify-content: center;
   padding: 20px;
+}
+
+body.role-bureau .lg-alert-backdrop {
+  z-index: 140;
 }
 
 body.role-bureau .tt-conflict-link {
@@ -7420,6 +7425,14 @@ body.role-bureau .tt-alert__icon {
   height: 52px;
   margin: 0 auto 12px;
   filter: drop-shadow(0 3px 6px rgba(255, 159, 10, .35));
+}
+
+body.role-bureau .lg-alert__icon--trash {
+  filter: drop-shadow(0 3px 6px rgba(209, 31, 43, .3));
+}
+
+body.role-bureau .lg-alert__icon--moon {
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .18));
 }
 
 body.role-bureau .tt-alert__title {
@@ -7510,6 +7523,21 @@ body.role-bureau .tt-alert__btn--pri:hover {
 }
 
 body.role-bureau .tt-alert__btn--pri:active {
+  transform: scale(.97);
+}
+
+body.role-bureau .lg-alert__btn--destructive {
+  background: #D11F2B;
+  color: #FFFFFF;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(209, 31, 43, .25);
+}
+
+body.role-bureau .lg-alert__btn--destructive:hover {
+  background: #B3141F;
+}
+
+body.role-bureau .lg-alert__btn--destructive:active {
   transform: scale(.97);
 }
 

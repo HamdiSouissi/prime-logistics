@@ -2,7 +2,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
-import { animerFermetureAlerte, animerOuvertureAlerte } from '../lg-animations.js';
+import { ouvrirAlerte } from '../ui/lg-alert.js';
 import {
   clearTourTypePickerLayer,
   getMapInstance,
@@ -1092,53 +1092,6 @@ async function executerAjoutPoints(tourType, placeIds, root) {
   }
 }
 
-function iconeAlerteSvg() {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('class', 'tt-alert__icon');
-  svg.setAttribute('viewBox', '0 0 52 52');
-  svg.setAttribute('width', '52');
-  svg.setAttribute('height', '52');
-  svg.setAttribute('aria-hidden', 'true');
-
-  const defs = document.createElementNS(SVG_NS, 'defs');
-  const grad = document.createElementNS(SVG_NS, 'linearGradient');
-  grad.setAttribute('id', 'tt-alert-grad');
-  grad.setAttribute('x1', '0');
-  grad.setAttribute('y1', '0');
-  grad.setAttribute('x2', '0');
-  grad.setAttribute('y2', '1');
-
-  const stop1 = document.createElementNS(SVG_NS, 'stop');
-  stop1.setAttribute('offset', '0%');
-  stop1.setAttribute('stop-color', '#FFB340');
-  const stop2 = document.createElementNS(SVG_NS, 'stop');
-  stop2.setAttribute('offset', '100%');
-  stop2.setAttribute('stop-color', '#FF9F0A');
-  grad.append(stop1, stop2);
-  defs.append(grad);
-
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', 'M26 6.5c1.6 0 3 .8 3.8 2.2l17.4 30.2c1.7 3-.4 6.6-3.8 6.6H8.6c-3.4 0-5.5-3.6-3.8-6.6L22.2 8.7c.8-1.4 2.2-2.2 3.8-2.2z');
-  path.setAttribute('fill', 'url(#tt-alert-grad)');
-
-  const rect = document.createElementNS(SVG_NS, 'rect');
-  rect.setAttribute('x', '24');
-  rect.setAttribute('y', '18');
-  rect.setAttribute('width', '4');
-  rect.setAttribute('height', '14');
-  rect.setAttribute('rx', '2');
-  rect.setAttribute('fill', '#fff');
-
-  const circle = document.createElementNS(SVG_NS, 'circle');
-  circle.setAttribute('cx', '26');
-  circle.setAttribute('cy', '37.5');
-  circle.setAttribute('r', '2.4');
-  circle.setAttribute('fill', '#fff');
-
-  svg.append(defs, path, rect, circle);
-  return svg;
-}
-
 function libelleArticleTournee(nom) {
   const n = String(nom ?? '').trim();
   return /^tourn/i.test(n) ? `la ${n}` : `« ${n} »`;
@@ -1146,9 +1099,8 @@ function libelleArticleTournee(nom) {
 
 function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
   nettoyerFeuilleConflit?.();
-  document.querySelector('.tt-conflict-backdrop')?.remove();
+  document.querySelector('.lg-alert-backdrop')?.remove();
 
-  const hote = document.body;
   const elementPrecedent = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const placeIdFocus = elementPrecedent?.dataset?.placeId ?? null;
   const estBoutonSubmit = elementPrecedent?.classList?.contains('tt-pick-submit') ?? false;
@@ -1174,89 +1126,31 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
   const decisionsGarder = () => new Map(conflits.map((c) => [c.place.id, 'garder']));
   const decisions = decisionsGarder();
   const estUnique = conflits.length === 1;
-  let fermee = false;
-  let focusInitial = null;
-  let onEnter = null;
+  let resultatEnvoye = false;
+  let resultatFinal = null;
 
-  const fermer = (resultat = decisionsGarder()) => {
-    if (fermee) return;
-    fermee = true;
-    window.removeEventListener('keydown', onKey);
+  const livrerDecision = (resultat) => {
+    if (resultatEnvoye) return;
+    resultatEnvoye = true;
     nettoyerFeuilleConflit = null;
     onDecision?.(resultat);
-    animerFermetureAlerte(sheet, backdrop, () => {
-      backdrop.remove();
-      restaurerFocus();
-    });
   };
 
-  const onKey = (event) => {
-    if (event.key === 'Escape') {
-      fermer(decisionsGarder());
-      return;
-    }
-    if (event.key === 'Enter' && onEnter) {
-      onEnter(event);
-    }
-  };
-  window.addEventListener('keydown', onKey);
-
-  const sheet = el('div', { className: estUnique ? 'tt-alert' : 'tt-alert tt-alert--multi' });
-  const backdrop = el('div', {
-    className: 'tt-conflict-backdrop',
-    attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tt-conflict-title' },
-    on: {
-      click: (event) => {
-        if (event.target === backdrop) fermer(decisionsGarder());
-      },
-    },
-  }, [sheet]);
+  let alerte;
 
   if (estUnique) {
     const { place, autre } = conflits[0];
     const nomTour = String(autre.name ?? '').trim();
     const avecLa = /^tourn/i.test(nomTour);
-    const btnGarder = el('button', {
-      className: 'tt-alert__btn tt-alert__btn--sec',
-      attrs: { type: 'button', 'aria-label': `Garder sur ${autre.name}` },
-      text: 'Garder',
-      on: {
-        click: () => {
-          decisions.set(place.id, 'garder');
-          fermer(decisions);
-        },
-      },
-    });
-    const btnDeplacer = el('button', {
-      className: 'tt-alert__btn tt-alert__btn--pri',
-      attrs: { type: 'button', 'aria-label': `Déplacer vers ${tourType.name}` },
-      text: 'Déplacer',
-      on: {
-        click: () => {
-          decisions.set(place.id, 'deplacer');
-          fermer(decisions);
-        },
-      },
-    });
-    focusInitial = btnDeplacer;
-    onEnter = (event) => {
-      if (document.activeElement === btnGarder) return;
-      event.preventDefault();
-      decisions.set(place.id, 'deplacer');
-      fermer(decisions);
-    };
 
-    sheet.append(
-      iconeAlerteSvg(),
-      el('h2', {
-        className: 'tt-alert__title',
-        attrs: { id: 'tt-conflict-title' },
-      }, [
+    alerte = ouvrirAlerte({
+      icone: 'warning',
+      titre: [
         document.createTextNode(avecLa ? 'Ce point est déjà dans la ' : 'Ce point est déjà dans « '),
         el('i', { className: 'tt-alert__dot', style: { background: autre.color }, attrs: { 'aria-hidden': 'true' } }),
         document.createTextNode(avecLa ? nomTour : `${nomTour} »`),
-      ]),
-      el('p', { className: 'tt-alert__msg' }, [
+      ],
+      message: [
         el('span', {
           className: 'tt-alert__place',
           text: place.adresse ? `${place.nom} · ${place.adresse}` : place.nom,
@@ -1265,12 +1159,32 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
           className: 'tt-alert__hint',
           text: `Le déplacer le retirera de ${libelleArticleTournee(autre.name)}.`,
         }),
-      ]),
-      el('div', { className: 'tt-alert__actions' }, [
-        btnGarder,
-        btnDeplacer,
-      ]),
-    );
+      ],
+      boutons: [
+        {
+          libelle: 'Garder',
+          role: 'cancel',
+          ariaLabel: `Garder sur ${autre.name}`,
+          onClick: () => {
+            decisions.set(place.id, 'garder');
+            resultatFinal = decisions;
+          },
+        },
+        {
+          libelle: 'Déplacer',
+          role: 'default',
+          ariaLabel: `Déplacer vers ${tourType.name}`,
+          onClick: () => {
+            decisions.set(place.id, 'deplacer');
+            resultatFinal = decisions;
+          },
+        },
+      ],
+      restaurerFocus,
+      onFermer: () => {
+        livrerDecision(resultatFinal ?? decisionsGarder());
+      },
+    });
   } else {
     const segButtons = new Map();
     const majSegment = (placeId, choix) => {
@@ -1320,85 +1234,65 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
       ]));
     }
 
-    const btnAnnuler = el('button', {
-      className: 'tt-alert__btn tt-alert__btn--sec',
-      attrs: { type: 'button' },
-      text: 'Annuler',
-      on: { click: () => fermer(decisionsGarder()) },
-    });
-    const btnValider = el('button', {
-      className: 'tt-alert__btn tt-alert__btn--pri',
-      attrs: { type: 'button' },
-      text: 'Valider',
-      on: { click: () => fermer(decisions) },
-    });
-    focusInitial = btnValider;
-    onEnter = (event) => {
-      const actif = document.activeElement;
-      if (
-        actif === btnAnnuler
-        || actif?.classList?.contains('tt-alert__seg-btn')
-        || actif?.classList?.contains('tt-alert__link')
-      ) {
-        return;
-      }
-      event.preventDefault();
-      fermer(decisions);
-    };
+    const bulk = el('div', { className: 'tt-alert__bulk' }, [
+      el('button', {
+        className: 'tt-alert__link',
+        attrs: { type: 'button' },
+        text: 'Tout garder',
+        on: {
+          click: () => {
+            for (const c of conflits) majSegment(c.place.id, 'garder');
+          },
+        },
+      }),
+      el('span', { className: 'tt-alert__sep', attrs: { 'aria-hidden': 'true' }, text: '·' }),
+      el('button', {
+        className: 'tt-alert__link',
+        attrs: { type: 'button' },
+        text: 'Tout déplacer',
+        on: {
+          click: () => {
+            for (const c of conflits) majSegment(c.place.id, 'deplacer');
+          },
+        },
+      }),
+    ]);
 
-    sheet.append(
-      iconeAlerteSvg(),
-      el('h2', {
-        className: 'tt-alert__title',
-        attrs: { id: 'tt-conflict-title' },
-        text: `${conflits.length} points sont déjà dans d'autres tournées`,
-      }),
-      el('p', {
-        className: 'tt-alert__msg',
-        text: `Choisissez ceux à déplacer vers ${libelleArticleTournee(tourType.name)}. Les autres resteront dans leur tournée.`,
-      }),
-      liste,
-      el('div', { className: 'tt-alert__bulk' }, [
-        el('button', {
-          className: 'tt-alert__link',
-          attrs: { type: 'button' },
-          text: 'Tout garder',
-          on: {
-            click: () => {
-              for (const c of conflits) majSegment(c.place.id, 'garder');
-            },
+    alerte = ouvrirAlerte({
+      icone: 'warning',
+      largeur: 360,
+      actionsAlign: 'end',
+      titre: `${conflits.length} points sont déjà dans d'autres tournées`,
+      message: `Choisissez ceux à déplacer vers ${libelleArticleTournee(tourType.name)}. Les autres resteront dans leur tournée.`,
+      corps: [liste, bulk],
+      boutons: [
+        {
+          libelle: 'Annuler',
+          role: 'cancel',
+          onClick: () => {
+            resultatFinal = decisionsGarder();
           },
-        }),
-        el('span', { className: 'tt-alert__sep', attrs: { 'aria-hidden': 'true' }, text: '·' }),
-        el('button', {
-          className: 'tt-alert__link',
-          attrs: { type: 'button' },
-          text: 'Tout déplacer',
-          on: {
-            click: () => {
-              for (const c of conflits) majSegment(c.place.id, 'deplacer');
-            },
+        },
+        {
+          libelle: 'Valider',
+          role: 'default',
+          onClick: () => {
+            resultatFinal = decisions;
           },
-        }),
-      ]),
-      el('div', { className: 'tt-alert__actions tt-alert__actions--end' }, [
-        btnAnnuler,
-        btnValider,
-      ]),
-    );
+        },
+      ],
+      restaurerFocus,
+      onFermer: () => {
+        livrerDecision(resultatFinal ?? decisionsGarder());
+      },
+    });
   }
 
   nettoyerFeuilleConflit = () => {
-    if (fermee) return;
-    fermee = true;
-    window.removeEventListener('keydown', onKey);
-    backdrop.remove();
+    resultatEnvoye = true;
     nettoyerFeuilleConflit = null;
+    alerte?.fermer(true);
   };
-
-  hote.append(backdrop);
-  animerOuvertureAlerte(sheet, backdrop);
-  (focusInitial ?? sheet.querySelector('button'))?.focus({ preventScroll: true });
 }
 
 function appliquerDecisionsConflit(decisions) {
