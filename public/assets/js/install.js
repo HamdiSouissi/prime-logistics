@@ -1,6 +1,7 @@
 // Invitation et guide d'installation : Android, iPhone/Safari, autres navigateurs iOS et ordinateur.
 import { estChauffeurLg } from './chauffeur-lg.js';
 import { el, icon } from './ui/dom.js';
+import { trapFocus } from './ui/focus-trap.js';
 import { animerFermetureFeuille, animerOuvertureFeuille } from './lg-animations.js';
 import { copyText } from './ui/toast.js';
 import { clearIsland, show } from './ui/island.js';
@@ -152,6 +153,7 @@ export function openInstallGuide() {
   let fermee = false;
   let backdrop = null;
   let sheet = null;
+  let libererFocus = null;
 
   const onKey = (event) => {
     if (event.key === 'Escape') close();
@@ -161,6 +163,7 @@ export function openInstallGuide() {
     if (fermee) return;
     fermee = true;
     window.removeEventListener('keydown', onKey);
+    libererFocus?.();
     animerFermetureFeuille(sheet, backdrop, () => {
       backdrop?.remove();
     });
@@ -212,6 +215,10 @@ export function openInstallGuide() {
   window.addEventListener('keydown', onKey);
   hote.append(backdrop);
   animerOuvertureFeuille(sheet, backdrop);
+  // Audit QUA-07 : le clavier reste dans le guide et revient à son point de départ à la fermeture.
+  sheet.setAttribute('tabindex', '-1');
+  libererFocus = trapFocus(sheet);
+  sheet.addEventListener('dialogclose', () => close());
 }
 
 /** Invitation à installer : capsule haute (A2), masquée trois jours après « Plus tard ». */

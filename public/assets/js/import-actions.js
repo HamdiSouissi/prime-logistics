@@ -28,8 +28,11 @@ export function pickImportFile() {
 /** Télécharge le modèle (CSV ; XLSX si ZipArchive est actif côté serveur). */
 export async function downloadModel(format) {
   try {
+    // POST JSON comme toute action API (OriginGuard + audit SEC-08).
     const response = await fetch(`api/?action=model&format=${encodeURIComponent(format)}`, {
-      headers: { 'X-Requested-With': 'PrimeLogistics' },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'PrimeLogistics' },
+      body: '{}',
     });
     if (!response.ok) {
       const body = await response.json().catch(() => null);

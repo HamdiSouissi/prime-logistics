@@ -9,7 +9,8 @@ import {
 import { deleteTour, listTours, saveTour } from './history-store.js';
 import { getTourTypes } from './v11.js';
 import { restoreTour } from './live-tour.js';
-import { refreshHistory } from './history-actions.js';
+// Audit ARC-04 : import dynamique (history-actions importe déjà ce module : plus de cycle).
+const refreshHistory = async () => (await import('./history-actions.js')).refreshHistory();
 import { showToast } from './ui/toast.js';
 import { ouvrirAlerte } from './ui/lg-alert.js';
 import { creerControleSegmente, ouvrirPanneau } from './ui/lg-panel.js';
@@ -157,9 +158,20 @@ export function summaryText(summary) {
   return parts.join(' · ');
 }
 
+/** Audit QUA-04 : taille maximale d'une sauvegarde JSON importée. */
+const MAX_SAUVEGARDE_OCTETS = 5 * 1024 * 1024;
+
+/** Lit le fichier choisi en refusant ce qui dépasse 5 Mo (jamais tout en mémoire). */
+async function lireFichierBorne(file) {
+  if (!file || Number(file.size) > MAX_SAUVEGARDE_OCTETS) {
+    throw new Error('Sauvegarde trop volumineuse (5 Mo au maximum).');
+  }
+  return file.text();
+}
+
 /** Import : fusion par id — un doublon remplace l'existant, jamais de doublon. */
 export async function applyBackup(parsed) {
-  const environment = environment();
+  // Audit QUA-04 : plus de « const environment = environment() » (ReferenceError TDZ).
   const result = { tours: 0, places: 0, learning: false, settings: false };
 
   if (Array.isArray(parsed.tours)) {
@@ -402,7 +414,7 @@ export function openImportBackupSheet() {
         blocResume.hidden = true;
         api.majAction({ desactive: true });
         try {
-          const parsed = parseBackupPayload(await file.text());
+          const parsed = parseBackupPayload(await lireFichierBorne(file));
           parsedPret = parsed;
           const nbTourTypes = Array.isArray(parsed.payload?.tourTypes) ? parsed.payload.tourTypes.length : 0;
           const nbLieux = parsed.summary.places.valid;
@@ -459,7 +471,7 @@ export async function exportBackupDownload() {
 
 /** Import total : validation, confirmation, fusion par id, rafraîchissement. */
 export async function importBackupFromFile(file) {
-  const parsed = parseBackupPayload(await file.text());
+  const parsed = parseBackupPayload(await lireFichierBorne(file));
   const confirmed = await new Promise((resolve) => {
     ouvrirAlerte({
       icone: 'warning',

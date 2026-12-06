@@ -1,0 +1,161 @@
+<?php
+declare(strict_types=1);
+
+use PrimeLogistics\Config;
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Http\Response;
+use PrimeLogistics\Security\Validator;
+use PrimeLogistics\Support\Database;
+use PrimeLogistics\Repositories\AffectationsRepository;
+use PrimeLogistics\Repositories\ArretsRepository;
+use PrimeLogistics\Repositories\EntreprisesRepository;
+use PrimeLogistics\Repositories\EvenementsRepository;
+use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\PausesRepository;
+use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\SessionsRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
+use PrimeLogistics\Repositories\TourneesTypesRepository;
+use PrimeLogistics\Repositories\UtilisateursRepository;
+use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\RepartitionService;
+use PrimeLogistics\Services\SyncService;
+use PrimeLogistics\Services\TourTypeStatsService;
+use PrimeLogistics\Services\TspSolver;
+
+/**
+ * API métier — comptes utilisateurs (administrateur).
+ * Inclus par public/api/index.php (même portée : $router, $request, $buildAuth,
+ * $buildRouting et les fonctions de garde sont disponibles). Audit ARC-02 :
+ * routes regroupées par domaine, sans framework ; jamais servi par le web (src/).
+ */
+
+// ------------------------------------------------------------------ comptes ---
+
+$router->register('users.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $users = new UtilisateursRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    Response::success(['users' => array_map(static fn (array $u): array => [
+        'id' => (string) $u['id'],
+        'nom' => (string) $u['nom'],
+        'email' => (string) $u['email'],
+        'telephone' => $u['telephone'] !== null ? (string) $u['telephone'] : null,
+        'role' => (string) $u['role'],
+        'actif' => (bool) $u['actif'],
+        'doit_changer_mdp' => (bool) $u['doit_changer_mdp'],
+        'derniere_connexion' => $u['derniere_connexion'],
+        'cree_le' => $u['cree_le'] ?? null,
+    ], $users->list())]);
+});
+
+$router->register('users.create', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $motDePasseTemporaire): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $nom = is_string($payload['nom'] ?? null) ? trim((string) $payload['nom']) : '';
+    $email = is_string($payload['email'] ?? null) ? trim((string) $payload['email']) : '';
+    $role = in_array($payload['role'] ?? null, ['admin', 'dispatcher', 'chauffeur'], true) ? (string) $payload['role'] : 'chauffeur';
+    $telephone = is_string($payload['telephone'] ?? null) ? mb_substr(trim((string) $payload['telephone']), 0, 40) : null;
+    if ($nom === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        Response::error('INVALID_USER', 'Renseignez un nom et un e-mail valides.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    if ($users->findByEmail($email) !== null) {
+        Response::error('EMAIL_TAKEN', 'Cet e-mail est déjà utilisé dans l’entreprise.', 409);
+    }
+    $temporaire = $motDePasseTemporaire();
+    $id = $users->create([
+        'nom' => $nom,
+        'email' => $email,
+        'telephone' => $telephone !== '' ? $telephone : null,
+        'password_hash' => password_hash($temporaire, PASSWORD_DEFAULT),
+        'role' => $role,
+        'actif' => 1,
+        'doit_changer_mdp' => 1,
+    ]);
+    Response::success(['id' => $id, 'temporary_password' => $temporaire]); // affiché une seule fois
+});
+
+$router->register('users.update', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    $fields = [];
+    if (is_string($payload['nom'] ?? null) && trim((string) $payload['nom']) !== '') {
+        $fields['nom'] = trim((string) $payload['nom']);
+    }
+    if (is_string($payload['email'] ?? null) && filter_var((string) $payload['email'], FILTER_VALIDATE_EMAIL)) {
+        $fields['email'] = trim((string) $payload['email']);
+    }
+    if (array_key_exists('telephone', $payload)) {
+        // Champ facultatif : quarante caractères max, vide = retiré.
+        $telephone = is_string($payload['telephone'] ?? null) ? mb_substr(trim((string) $payload['telephone']), 0, 40) : null;
+        $fields['telephone'] = $telephone !== '' ? $telephone : null;
+    }
+    if (in_array($payload['role'] ?? null, ['admin', 'dispatcher', 'chauffeur'], true)) {
+        $fields['role'] = (string) $payload['role'];
+    }
+    if ($id === '' || $fields === []) {
+        Response::error('INVALID_USER', 'Rien à mettre à jour.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    $cible = $users->find($id);
+    if ($cible === null) {
+        Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    if (isset($fields['email']) && ($autre = $users->findByEmail($fields['email'])) !== null
+        && (string) $autre['id'] !== $id
+    ) {
+        Response::error('EMAIL_TAKEN', 'Cet e-mail est déjà utilisé dans l’entreprise.', 409);
+    }
+    // Impossible de retirer le rôle du dernier administrateur actif.
+    if (isset($fields['role']) && $fields['role'] !== 'admin'
+        && (string) $cible['role'] === 'admin' && (int) $cible['actif'] === 1
+        && $users->countAdminsActifs() <= 1
+    ) {
+        Response::error('LAST_ADMIN', 'Impossible de retirer le rôle du dernier administrateur actif.', 409);
+    }
+    $users->update($id, $fields);
+    Response::success(['updated' => true]);
+});
+
+$router->register('users.reset_password', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $motDePasseTemporaire): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    $pdo = $pdoDeSession($session);
+    $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    if ($users->find($id) === null) {
+        Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    $temporaire = $motDePasseTemporaire();
+    $users->update($id, [
+        'password_hash' => password_hash($temporaire, PASSWORD_DEFAULT),
+        'doit_changer_mdp' => 1,
+    ]);
+    // Toutes les sessions du compte sont supprimées.
+    (new SessionsRepository($pdo, (string) $session['entreprise_id']))->deleteAllForUser($id);
+    Response::success(['temporary_password' => $temporaire]); // affiché une seule fois
+});
+
+$router->register('users.deactivate', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    if ($id === (string) $session['utilisateur']['id']) {
+        Response::error('SELF_DEACTIVATE', 'Impossible de désactiver votre propre compte.', 409);
+    }
+    $pdo = $pdoDeSession($session);
+    $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    $cible = $users->find($id);
+    if ($cible === null) {
+        Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    if ((string) $cible['role'] === 'admin' && (int) $cible['actif'] === 1 && $users->countAdminsActifs() <= 1) {
+        Response::error('LAST_ADMIN', 'Impossible de désactiver le dernier administrateur actif.', 409);
+    }
+    $users->update($id, ['actif' => 0]);
+    (new SessionsRepository($pdo, (string) $session['entreprise_id']))->deleteAllForUser($id);
+    Response::success(['deactivated' => true]);
+});

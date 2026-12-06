@@ -163,7 +163,7 @@ final class TourTypeStatsService
             'SELECT a.tournee_type_id, u.id AS chauffeur_id, u.nom AS chauffeur_nom,
                     COUNT(*) AS nb, MAX(a.date) AS derniere_date
              FROM affectations a
-             JOIN utilisateurs u ON u.id = a.chauffeur_id
+             JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ?
                AND a.date >= DATE_SUB(CURDATE(), INTERVAL 28 DAY)
                AND a.date <= DATE_ADD(CURDATE(), INTERVAL 6 DAY)
@@ -194,7 +194,7 @@ final class TourTypeStatsService
             'SELECT tt.id AS tournee_type_id, l.lat, l.lng, l.type
              FROM tournees_types tt
              JOIN tournees_types_lieux ttl ON ttl.tournee_type_id = tt.id
-             JOIN lieux l ON l.id = ttl.lieu_id
+             JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = tt.entreprise_id
              WHERE tt.entreprise_id = ? AND ttl.archive = 0
              ORDER BY tt.id, ttl.position ASC'
         );

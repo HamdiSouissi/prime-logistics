@@ -22,6 +22,10 @@ final class LieuxRepository extends Repository
     {
         $id = $lieu['id'] ?? self::uuid();
         $existing = $this->find($id);
+        if ($existing === null && self::uuidPris($this->pdo, 'lieux', (string) $id)) {
+            // Audit SEC-13 : identifiant pris par une autre entreprise → nouvel UUID, sans erreur révélatrice.
+            $id = self::uuid();
+        }
         if ($existing === null) {
             $this->run(
                 'INSERT INTO lieux (id, entreprise_id, nom, telephone, email, informations, adresse, lat, lng, type, enseigne, creneau_debut, creneau_fin, favori)
@@ -71,6 +75,11 @@ final class LieuxRepository extends Repository
         return $id;
     }
 
+    /**
+     * « Archiver » un lieu = le retirer des favoris (favori = 0). Le lieu reste dans
+     * le carnet et dans les tournées types qui l'utilisent : un retrait d'une tournée
+     * type passe par tournees_types_lieux.archive (audit QUA-05 : statut clarifié).
+     */
     public function archive(string $id): void
     {
         $this->run('UPDATE lieux SET favori = 0 WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $id]);

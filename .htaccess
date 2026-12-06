@@ -2,8 +2,12 @@
 # Les dossiers de code et de données ne sont jamais accessibles par le web.
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  RewriteRule ^(src|config|database|storage|scripts|tests)(/.*)?$ - [F,L]
+  # Audit SEC-07 : dépôt Git, docs, outils et dépendances jamais servis non plus.
+  RewriteRule ^(\.git|\.agents|src|config|database|storage|scripts|tests|docs|tools|vendor|node_modules)(/.*)?$ - [F,L]
 </IfModule>
-<FilesMatch "\.(sql|log|lock)$">
+<FilesMatch "\.(sql|log|lock|md|bak|sh|bat)$">
+  Require all denied
+</FilesMatch>
+<FilesMatch "^(\.env.*|\.user\.ini|\.git.*|\.antigravityignore|\.geminiignore|config\.example\.php|package(-lock)?\.json|AGENTS\.md)$">
   Require all denied
 </FilesMatch>

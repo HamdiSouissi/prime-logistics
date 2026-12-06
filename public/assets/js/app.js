@@ -690,7 +690,17 @@ window.addEventListener('offline', () => setState({ offline: true }));
 
 // V1.2 M5 : Dynamic Island après un envoi réussi depuis la file.
 window.addEventListener('pl-sync', async (event) => {
-  const { enAttente = 0, envoyes = 0 } = event.detail ?? {};
+  const { enAttente = 0, envoyes = 0, refuses = 0 } = event.detail ?? {};
+  if (refuses > 0) {
+    // Audit QUA-03 : un refus du serveur est signalé, jamais avalé en silence.
+    const { show } = await import('./ui/island.js');
+    show({
+      icon: 'warning',
+      title: refuses > 1 ? `${refuses} actions refusées par le serveur` : '1 action refusée par le serveur',
+      detail: 'Prévenez votre responsable si la tournée semble incomplète.',
+      duration: 6000,
+    });
+  }
   if (envoyes <= 0) return;
   const { show } = await import('./ui/island.js');
   const titre = enAttente === 0 ? 'Synchronisé' : `${envoyes} action${envoyes > 1 ? 's' : ''} envoyée${envoyes > 1 ? 's' : ''}`;
@@ -699,12 +709,22 @@ window.addEventListener('pl-sync', async (event) => {
 
 // V1.2 M5 : la bannière hors ligne indique les actions restées dans la file.
 /** V1.2 M5 : capsule « Hors ligne » visible hors réseau ou quand la file n'est pas vide. */
+let fermerHorsLigneBureau = null;
 async function majCapsuleHorsLigne() {
   const { nombreEnAttente } = await import('./sync-queue.js');
   actionsEnAttente = await nombreEnAttente();
   const texte = roots.offline.querySelector('.offline-capsule__text');
   if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} action${actionsEnAttente > 1 ? 's' : ''} en attente` : 'Hors ligne';
   roots.offline.hidden = !getState().offline && actionsEnAttente === 0;
+  // Audit PERF-01 : la capsule est masquée en mode bureau → notification de verre persistante.
+  const bureau = document.body.classList.contains('role-bureau');
+  if (bureau && getState().offline && fermerHorsLigneBureau === null) {
+    const { notifierBureau } = await import('./liquid-glass.js');
+    fermerHorsLigneBureau = notifierBureau('Hors ligne — les données affichées peuvent ne plus être à jour.', { ton: 'danger', duree: 0 });
+  } else if ((!bureau || !getState().offline) && fermerHorsLigneBureau !== null) {
+    fermerHorsLigneBureau();
+    fermerHorsLigneBureau = null;
+  }
 }
 window.addEventListener('offline', majCapsuleHorsLigne);
 window.addEventListener('online', majCapsuleHorsLigne);

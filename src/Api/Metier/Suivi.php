@@ -1,0 +1,268 @@
+<?php
+declare(strict_types=1);
+
+use PrimeLogistics\Config;
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Http\Response;
+use PrimeLogistics\Security\Validator;
+use PrimeLogistics\Support\Database;
+use PrimeLogistics\Repositories\AffectationsRepository;
+use PrimeLogistics\Repositories\ArretsRepository;
+use PrimeLogistics\Repositories\EntreprisesRepository;
+use PrimeLogistics\Repositories\EvenementsRepository;
+use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\PausesRepository;
+use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\SessionsRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
+use PrimeLogistics\Repositories\TourneesTypesRepository;
+use PrimeLogistics\Repositories\UtilisateursRepository;
+use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\RepartitionService;
+use PrimeLogistics\Services\SyncService;
+use PrimeLogistics\Services\TourTypeStatsService;
+use PrimeLogistics\Services\TspSolver;
+
+/**
+ * API métier — suivi en direct (positions, live.today).
+ * Inclus par public/api/index.php (même portée : $router, $request, $buildAuth,
+ * $buildRouting et les fonctions de garde sont disponibles). Audit ARC-02 :
+ * routes regroupées par domaine, sans framework ; jamais servi par le web (src/).
+ */
+
+// ------------------------------------------------------- suivi en direct ---
+
+$router->register('tours.position', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    // Tous rôles, mais UNIQUEMENT sur sa propre tournée, démarrée et non terminée
+    // (RGPD : la position n'existe que pendant une tournée en cours).
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $tourId = is_string($payload['tourId'] ?? null) ? (string) $payload['tourId'] : '';
+    $lat = Validator::latitude($payload['lat'] ?? null, 'Latitude');
+    $lng = Validator::longitude($payload['lng'] ?? null, 'Longitude');
+    $fuseau = new DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'));
+    $versDateHeure = static function (mixed $iso) use ($fuseau): ?string {
+        if (!is_string($iso) || trim($iso) === '') {
+            return null;
+        }
+        try {
+            return (new DateTimeImmutable($iso))->setTimezone($fuseau)->format('Y-m-d H:i:s');
+        } catch (Throwable) {
+            return null;
+        }
+    };
+    $at = $versDateHeure($payload['at'] ?? '') ?? (new DateTimeImmutable('now', $fuseau))->format('Y-m-d H:i:s');
+    $finPrevue = $versDateHeure($payload['fin_prevue'] ?? '');
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $tournees = new TourneesRepository($pdo, $entrepriseId);
+    $tournee = $tournees->find($tourId);
+    if ($tournee === null || (string) ($tournee['chauffeur_id'] ?? '') !== (string) $session['utilisateur']['id']) {
+        Response::error('FORBIDDEN', 'Cette tournée n’est pas ouverte sur votre compte.', 403);
+    }
+    if ($tournee['depart_reel'] === null) {
+        Response::error('TOUR_NOT_STARTED', 'La tournée n’a pas encore été démarrée.', 409);
+    }
+    if ($tournee['fin_reelle'] !== null) {
+        Response::error('TOUR_FINISHED', 'La tournée est déjà terminée.', 409);
+    }
+    // Pas de rejeu : seule la position la plus récente est conservée (la dernière
+    // seulement, sans historique — RGPD).
+    if ($tournee['derniere_position_le'] !== null && $at <= (string) $tournee['derniere_position_le']) {
+        Response::success(['kept' => true, 'at' => (string) $tournee['derniere_position_le']]);
+    }
+    $tournees->setStatut($tourId, ['derniere_lat' => $lat, 'derniere_lng' => $lng, 'derniere_position_le' => $at]
+        + ($finPrevue !== null ? ['fin_prevue' => $finPrevue] : []));
+    Response::success(['kept' => true, 'at' => $at]);
+});
+
+$router->register('live.today', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    // Admin et dispatcher seulement (le chauffeur est refusé par Roles).
+    $session = $sessionOuRefusee();
+    $fuseau = new DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'));
+    $maintenant = new DateTimeImmutable('now', $fuseau);
+    $date = $maintenant->format('Y-m-d');
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $tourneesRepo = new TourneesRepository($pdo, $entrepriseId);
+    $arretsRepo = new ArretsRepository($pdo, $entrepriseId);
+    $pausesRepo = new PausesRepository($pdo, $entrepriseId);
+    $affectationsRepo = new AffectationsRepository($pdo, $entrepriseId);
+    $evenementsRepo = new \PrimeLogistics\Repositories\EvenementsRepository($pdo, $entrepriseId);
+
+    $initiales = static function (?string $nom): string {
+        $mots = preg_split('/\s+/u', trim((string) $nom), -1, PREG_SPLIT_NO_EMPTY);
+        if ($mots === false || $mots === []) {
+            return '';
+        }
+        return mb_strtoupper(mb_substr((string) $mots[0], 0, 1)
+            . (count($mots) > 1 ? mb_substr((string) $mots[count($mots) - 1], 0, 1) : ''));
+    };
+    $enSecondes = static fn (?string $dh): ?int => ($dh === null || $dh === '') ? null : strtotime((string) $dh);
+
+    $tournees = $tourneesRepo->duJour($date);
+    $affectations = $affectationsRepo->duJour($date);
+    $ids = array_map(static fn (array $t): string => (string) $t['id'], $tournees);
+    $compteurs = [];
+    foreach ($arretsRepo->compteursParTournee($ids) as $ligne) {
+        $compteurs[(string) $ligne['tournee_id']][(string) $ligne['statut']] = (int) $ligne['total'];
+    }
+    $pauses = [];
+    foreach ($pausesRepo->pourTournees($ids) as $pause) {
+        $pauses[(string) $pause['tournee_id']][] = $pause;
+    }
+    $arretsParTournee = [];
+    foreach ($arretsRepo->pourExport($ids) as $arret) {
+        $arretsParTournee[(string) $arret['tournee_id']][] = $arret;
+    }
+    $plansParTournee = $evenementsRepo->plansParTournees($ids);
+
+    $statutsArrets = ['fait' => 'livre', 'deja_fait' => 'livre',
+        'echec_reussi' => 'echec', 'echec_echoue' => 'echec', 'echec' => 'echec',
+        'saute' => 'saute', 'prevu' => 'a_venir'];
+    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant): array {
+        $id = (string) $t['id'];
+        $statut = $t['fin_reelle'] !== null ? 'terminee' : ($t['depart_reel'] !== null ? 'en_cours' : 'pas_partie');
+        $compte = $compteurs[$id] ?? [];
+        $somme = static function (array $compte, array $statuts): int {
+            $total = 0;
+            foreach ($statuts as $statut) {
+                $total += (int) ($compte[$statut] ?? 0);
+            }
+            return $total;
+        };
+        $livres = $somme($compte, ['fait', 'deja_fait']);
+        $echecs = $somme($compte, ['echec_reussi', 'echec_echoue', 'echec']);
+        $sautes = $somme($compte, ['saute']);
+        $total = array_sum(array_map('intval', $compte));
+        $pauseEnCours = null;
+        $pausesTermineesS = 0;
+        foreach ($pauses[$id] ?? [] as $pause) {
+            if ($pause['fin'] === null) {
+                $pauseEnCours = (string) $pause['debut'];
+                continue;
+            }
+            $duree = (int) $pause['duree_s'];
+            if ($duree <= 0) {
+                $debut = $enSecondes((string) $pause['debut']);
+                $fin = $enSecondes((string) $pause['fin']);
+                $duree = ($debut !== null && $fin !== null) ? max(0, $fin - $debut) : 0;
+            }
+            $pausesTermineesS += $duree;
+        }
+        // Fin planifiée : départ réel + durée prévue + pauses terminées.
+        $finPlanifiee = null;
+        $base = $enSecondes($t['depart_reel'] !== null ? (string) $t['depart_reel'] : null);
+        if ($base !== null && (int) ($t['duree_prevue_s'] ?? 0) > 0) {
+            $finPlanifiee = date('Y-m-d H:i:s', $base + (int) $t['duree_prevue_s'] + $pausesTermineesS);
+        }
+        $ecartMin = null;
+        $finPrevueAt = $enSecondes($t['fin_prevue'] !== null ? (string) $t['fin_prevue'] : null);
+        if ($finPrevueAt !== null && $finPlanifiee !== null) {
+            $ecartMin = (int) round(($finPrevueAt - strtotime($finPlanifiee)) / 60);
+        }
+        // Position : la dernière seulement, datée de moins de dix minutes.
+        $position = null;
+        if ($t['derniere_lat'] !== null && $t['derniere_lng'] !== null && $t['derniere_position_le'] !== null) {
+            $le = $enSecondes((string) $t['derniere_position_le']);
+            $ageS = $le === null ? null : (int) $maintenant->getTimestamp() - $le;
+            if ($ageS !== null && $ageS >= 0 && $ageS <= 600) {
+                $position = [
+                    'lat' => (float) $t['derniere_lat'],
+                    'lng' => (float) $t['derniere_lng'],
+                    'le' => (string) $t['derniere_position_le'],
+                    'age_s' => $ageS,
+                ];
+            }
+        }
+        $arrets = [];
+        foreach ($arretsParTournee[$id] ?? [] as $arret) {
+            $arrets[] = [
+                'id' => (string) $arret['arret_id'],
+                'position' => (int) $arret['position'],
+                'nom' => (string) $arret['nom'],
+                'adresse' => (string) $arret['adresse'],
+                'lat' => $arret['lat'] !== null ? (float) $arret['lat'] : null,
+                'lng' => $arret['lng'] !== null ? (float) $arret['lng'] : null,
+                'statut' => $statutsArrets[(string) $arret['statut']] ?? 'a_venir',
+                'arrivee_prevue' => $arret['arrivee_prevue'],
+                'arrivee_reelle' => $arret['arrivee_reelle'],
+                'fin_sur_place' => $arret['fin_sur_place'],
+                'motif_echec' => $arret['motif_echec'],
+            ];
+        }
+        return [
+            'id' => $id,
+            'statut' => $statut,
+            'chauffeur' => [
+                'id' => $t['chauffeur_id'] !== null ? (string) $t['chauffeur_id'] : null,
+                'nom' => $t['chauffeur_nom'] !== null ? (string) $t['chauffeur_nom'] : null,
+                'initiales' => $initiales($t['chauffeur_nom']),
+                'telephone' => $t['chauffeur_telephone'] !== null ? (string) $t['chauffeur_telephone'] : null,
+            ],
+            'tournee_type' => [
+                'id' => $t['tournee_type_id'] !== null ? (string) $t['tournee_type_id'] : null,
+                'nom' => $t['tournee_type_nom'] !== null ? (string) $t['tournee_type_nom'] : null,
+            ],
+            'depart_prevu' => $t['depart_prevu'],
+            'depart_reel' => $t['depart_reel'],
+            'fin_reelle' => $t['fin_reelle'],
+            'en_pause' => $pauseEnCours !== null,
+            'pause_depuis' => $pauseEnCours,
+            'compteurs' => ['total' => $total, 'livres' => $livres, 'echecs' => $echecs, 'sautes' => $sautes],
+            'fin_prevue' => $t['fin_prevue'],
+            'fin_planifiee' => $finPlanifiee,
+            'ecart_min' => $ecartMin,
+            'position' => $position,
+            'plan' => $plansParTournee[$id] ?? null,
+            'arrets' => $arrets,
+        ];
+    };
+
+    $liste = [];
+    $affectationsDejaLiees = [];
+    $couplesDejaLies = [];
+    foreach ($tournees as $t) {
+        if ($t['affectation_id'] !== null) {
+            $affectationsDejaLiees[(string) $t['affectation_id']] = true;
+        }
+        if ($t['tournee_type_id'] !== null && $t['chauffeur_id'] !== null) {
+            $couplesDejaLies[(string) $t['tournee_type_id'] . '|' . (string) $t['chauffeur_id']] = true;
+        }
+        $liste[] = $construireTournee($t);
+    }
+    // Affectations du jour pas encore démarrées (aucune tournée rattachée).
+    foreach ($affectations as $affectation) {
+        $couple = (string) $affectation['tournee_type_id'] . '|' . (string) $affectation['chauffeur_id'];
+        if (isset($affectationsDejaLiees[(string) $affectation['id']]) || isset($couplesDejaLies[$couple])) {
+            continue;
+        }
+        $liste[] = [
+            'id' => 'affectation-' . (string) $affectation['id'],
+            'statut' => 'pas_partie',
+            'chauffeur' => [
+                'id' => (string) $affectation['chauffeur_id'],
+                'nom' => (string) $affectation['chauffeur_nom'],
+                'initiales' => $initiales($affectation['chauffeur_nom']),
+                'telephone' => $affectation['chauffeur_telephone'] ?? null,
+            ],
+            'tournee_type' => [
+                'id' => (string) $affectation['tournee_type_id'],
+                'nom' => (string) $affectation['tournee_type_nom'],
+            ],
+            'depart_prevu' => $affectation['depart_prevu'],
+            'depart_reel' => null,
+            'fin_reelle' => null,
+            'en_pause' => false,
+            'pause_depuis' => null,
+            'compteurs' => ['total' => 0, 'livres' => 0, 'echecs' => 0, 'sautes' => 0],
+            'fin_prevue' => null,
+            'fin_planifiee' => null,
+            'ecart_min' => null,
+            'position' => null,
+            'plan' => null,
+            'arrets' => [],
+        ];
+    }
+    Response::success(['tours' => $liste]);
+});

@@ -4,7 +4,7 @@
 PWA de tournées de livraison. PHP 8.3 natif + MySQL/PDO + JS natif (modules ES) + Leaflet. Aucun framework, ni Composer, ni bundler. 3 rôles : chauffeur (design mobile « Clarté iOS »), admin et dispatcher (design « Liquid Glass » façon macOS). Windows + Laragon, PowerShell. Branche de travail actuelle : `v1.3`.
 
 ## Carte (ne pas re-explorer le dépôt à chaque tâche)
-- `public/index.php` coquille + CSP · `public/sw.js` service worker (`SHELL_ASSETS`) · `public/api/index.php` + `public/api/business.php` API JSON
+- `public/index.php` coquille + CSP · `public/sw.js` service worker (`SHELL_ASSETS`) · `public/api/index.php` (garde + routeur) + `src/Api/` (routes par domaine, `Metier/` = API métier) API JSON
 - `src/` services PHP · `database/` migrations MySQL
 - Chauffeur : `public/assets/js/screens/*.js`, `public/assets/css/clarte.css`, `screens.css`, `components.css`
 - Bureau (admin/dispatcher) : `public/assets/js/screens/bureau.js`, `liquid-glass.js`, `live-direct.js`, `planning.js`, `equipe.js`, `tourtypes.js`, `public/assets/css/liquid-glass.css`

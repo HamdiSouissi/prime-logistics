@@ -1,5 +1,32 @@
 # Changelog — Prime Logistics
 
+## [1.3.1-audit] — 2026-12-06
+
+Corrections du rapport `docs/audit/AUDIT-V1.3.1-2026-12-06.md` (vagues 1 à 3). Cache `prime-v103` / `v103`.
+Migration à appliquer : `006_index_performance.sql`.
+
+### Sécurité
+- SEC-01 : MySQL injoignable → `503` (fin du mode sans compte de secours). SEC-04 : `Roles::permis()` fail-closed, toutes les routes déclarées.
+- SEC-02 : bombe zip `.xlsx` bornée (10 Mo décompressés, arrêt à 500 lignes) ; SEC-15 : flags `LIBXML_NONET|NOERROR|NOWARNING`, `export` validé.
+- SEC-03/14 : HTTPS détecté derrière proxy/tunnel (cookie `Secure`, retrait du cookie identique, HSTS), `OriginGuard` vérifie le schéma.
+- SEC-05 : formules CSV neutralisées (préfixe `'`, retiré à l'import). SEC-06 : purge `localStorage`/IndexedDB et aperçu à la déconnexion.
+- SEC-07 : `Permissions-Policy camera=(self)`, `Referrer-Policy same-origin`, blocages `.htaccess` complétés.
+- SEC-08 : méthode POST imposée (405). SEC-09 : CSRF sur `auth.logout`, plus d'écriture en mode aperçu.
+- SEC-10 : `CF-Connecting-IP` seulement derrière proxy de confiance ; limitation par couple (IP, e-mail).
+- SEC-11 : durée absolue 90 jours, rotation du jeton après changement de mot de passe, ancienne session révoquée au login.
+- SEC-12 : purge des dernières positions et tracés anciens. SEC-13 : jointures et identifiants scopés par entreprise.
+- SEC-15 : mots de passe ≤ 72 octets, `password_verify` factice sur e-mail inconnu, `business.php` déplacé sous `src/Api/`.
+
+### Architecture, qualité, performance
+- ARC-01 : transactions sur les écritures multi-tables. ARC-02 : API découpée par domaine (`src/Api/`). ARC-04 : 2 cycles de modules cassés.
+- ARC-03 / PERF-07 : classes mortes de `phase7bis.css` retirées ; `debug.css`/`ui/debug.js` hors précache.
+- QUA-02 : traversée de minuit et calculs de dates insensibles au changement d'heure. QUA-03 : refus signalés, erreurs passagères rejouées, backoff.
+- QUA-04 : bug TDZ de l'import JSON corrigé (+ borne 5 Mo). QUA-07 : `:focus-visible`, contraste du vert, piège de focus du guide d'installation.
+- PERF-01 : notifications et état hors ligne visibles sur le bureau. PERF-02 : loader écourté après le premier lancement, compression Apache.
+- PERF-03 : N+1 supprimés (`tourtypes.list`, `tours.today`) + index (`006`). PERF-04 : purge des caches et journaux.
+- PERF-05 : mise à jour PWA fiable sur iOS, IndexedDB effacée à la réinitialisation. PERF-06 : `scripts/backup-db.php` / `restore-db.php`.
+- QUA-01 : nouvelles suites `AuditSecuriteTest.php`, `RepartitionTest.php`, `sync-queue.test.mjs`, scénarios « Voir en tant que » dans `PermissionsTest.php`.
+
 ## [1.2.0] — 2026-12-03
 
 V1.2 : base MySQL, comptes et sessions, synchronisation hors ligne, reprise des données du téléphone, sur la branche `v1.2`. Aucun push, aucun tag. Version 1.2.0, cache `prime-v39` / `v39`. Le mode sans compte (V1.1) reste intact sans bloc `db`.

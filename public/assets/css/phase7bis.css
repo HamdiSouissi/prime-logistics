@@ -89,10 +89,6 @@
   animation: none;
 }
 
-.route-line--draw {
-  animation-duration: 1000ms;
-}
-
 /* Boutons : retour tactile franc et étincelle discrète sur le CTA. */
 .btn--plan {
   position: relative;
@@ -113,8 +109,7 @@
   transform: scale(1);
 }
 
-.btn--plan:not(:disabled):active .cta-sparkle,
-.btn--plan.is-planning .cta-sparkle {
+.btn--plan:not(:disabled):active .cta-sparkle {
   opacity: 1;
   transform: scale(1);
   animation: sparkle-spin 320ms linear infinite;
@@ -350,17 +345,6 @@
   accent-color: var(--color-ink);
 }
 
-.live-stop__change-app {
-  flex: 1 1 100%;
-  min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--color-ink);
-  font-size: var(--text-caption);
-  text-decoration: underline;
-}
-
 .btn--danger {
   background: var(--color-danger);
   color: var(--color-surface);
@@ -368,10 +352,6 @@
 
 .btn--danger:not(:disabled):hover {
   background: var(--color-danger-hover);
-}
-
-.field-hint--danger {
-  color: var(--color-danger);
 }
 
 @keyframes backdrop-in {
@@ -425,44 +405,6 @@
   gap: var(--space-2);
 }
 
-.install-steps {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.install-step {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--text-small);
-}
-
-.install-step__icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: var(--radius-button);
-  background: var(--color-subtle);
-}
-
-.install-step__number {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  flex: none;
-  border-radius: var(--radius-pill);
-  background: var(--color-ink);
-  color: var(--color-surface);
-  font-size: var(--text-caption);
-  font-weight: 700;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .screen:not([hidden]),
   .row-enter,
@@ -475,7 +417,6 @@
     transform: none !important;
   }
 
-  .route-line--draw,
   .status-icon--ok svg path,
   .island--in,
   .island--out,

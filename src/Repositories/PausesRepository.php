@@ -19,6 +19,9 @@ final class PausesRepository extends Repository
         if ($this->find($tourneeId, $pauseId) !== null) {
             return;
         }
+        if (self::uuidPris($this->pdo, 'pauses', $pauseId)) {
+            throw new IdentifiantPrisException('Identifiant de pause indisponible.');
+        }
         $this->run(
             'INSERT INTO pauses (id, entreprise_id, tournee_id, motif, debut)
              VALUES (?, ?, ?, ?, ?)',

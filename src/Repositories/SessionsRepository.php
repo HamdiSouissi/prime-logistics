@@ -55,9 +55,11 @@ final class SessionsRepository
              FROM sessions s
              JOIN utilisateurs u ON u.id = s.utilisateur_id
              WHERE s.token_hash = ? AND s.expire_le > NOW() AND u.actif = 1
+               AND s.cree_le > DATE_SUB(NOW(), INTERVAL ? DAY)
              LIMIT 1'
         );
-        $statement->execute([$tokenHash]);
+        // Audit SEC-11 : au-delà de 90 jours après la connexion, la session expire même glissante.
+        $statement->execute([$tokenHash, \PrimeLogistics\Services\AuthService::DUREE_ABSOLUE_JOURS]);
         $row = $statement->fetch(\PDO::FETCH_ASSOC);
 
         return $row === false ? null : $row;
@@ -72,6 +74,18 @@ final class SessionsRepository
                  expire_le = DATE_ADD(NOW(), INTERVAL 30 DAY)
              WHERE token_hash = ?'
         )->execute([$tokenHash]);
+    }
+
+    /**
+     * Audit SEC-11 : remplace le hash du jeton d'une session (rotation) en
+     * conservant sa durée, sa date de création et l'éventuel aperçu.
+     */
+    public function rotate(string $ancienHash, string $nouveauHash, string $utilisateurId): void
+    {
+        $this->pdo->prepare(
+            'UPDATE sessions SET token_hash = ?, derniere_activite = NOW()
+             WHERE token_hash = ? AND utilisateur_id = ?'
+        )->execute([$nouveauHash, $ancienHash, $utilisateurId]);
     }
 
     public function delete(string $tokenHash): void

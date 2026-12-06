@@ -637,5 +637,84 @@ $reste = $pdo->prepare('SELECT COUNT(*) FROM tournees WHERE id = ? AND derniere_
 $reste->execute([$TOUR_K2]);
 $check('fin_tournee : dernière position effacée (RGPD)', (int) $reste->fetchColumn() === 1);
 
+// ------------------------------------------------- audit V1.3.1 (QUA-01) ---
+// « Voir en tant que » : qui peut afficher qui, lecture seule stricte, retour.
+
+$r = $post('auth.apercu.comptes', [], $karim);
+$check('aperçu : chauffeur → liste refusée (403)', $r['status'] === 403, 'HTTP ' . $r['status']);
+$r = $post('auth.apercu.comptes', [], $disp);
+$rolesVisibles = array_unique(array_map(static fn (array $c): string => (string) ($c['role'] ?? ''), $r['body']['data']['comptes'] ?? []));
+$check('aperçu : dispatcher → seulement des chauffeurs', $r['status'] === 200 && $rolesVisibles === ['chauffeur'], json_encode($rolesVisibles));
+$r = $post('auth.apercu.comptes', [], $admin);
+$idsVisibles = array_map(static fn (array $c): string => (string) ($c['id'] ?? ''), $r['body']['data']['comptes'] ?? []);
+$check('aperçu : admin → comptes de son entreprise uniquement', $r['status'] === 200
+    && in_array($DISP_A, $idsVisibles, true) && !in_array($ADMIN_B, $idsVisibles, true) && !in_array($ADMIN_A, $idsVisibles, true));
+
+$r = $post('auth.apercu.start', ['utilisateur_id' => $ADMIN_A], $disp);
+$check('aperçu : dispatcher → admin refusé (403)', $r['status'] === 403, 'HTTP ' . $r['status']);
+$r = $post('auth.apercu.start', ['utilisateur_id' => $ADMIN_B], $admin);
+$check('aperçu : compte d’une autre entreprise refusé (403)', $r['status'] === 403, 'HTTP ' . $r['status']);
+$r = $post('auth.apercu.start', ['utilisateur_id' => $KARIM_A], $admin, false);
+$check('aperçu : démarrage sans CSRF refusé (403)', $r['status'] === 403, 'HTTP ' . $r['status']);
+
+$r = $post('auth.apercu.start', ['utilisateur_id' => $KARIM_A], $admin);
+$check('aperçu : admin → chauffeur démarré', $r['status'] === 200
+    && ($r['body']['data']['utilisateur']['id'] ?? '') === $KARIM_A
+    && ($r['body']['data']['apercu']['par']['id'] ?? '') === $ADMIN_A, 'HTTP ' . $r['status']);
+$r = $post('auth.me', [], $admin);
+$check('aperçu : auth.me affiche le chauffeur', ($r['body']['data']['utilisateur']['role'] ?? '') === 'chauffeur');
+$r = $post('tours.today', [], $admin);
+$check('aperçu : lecture permise (tours.today → 200)', $r['status'] === 200, 'HTTP ' . $r['status']);
+foreach ([
+    ['tours.sync', ['events' => [['id' => Repository::uuid(), 'type' => 'depart', 'tourId' => Repository::uuid(), 'at' => date('c')]]]],
+    ['places.save', ['place' => ['nom' => 'Aperçu', 'lat' => 45.7, 'lng' => 4.8]]],
+    ['auth.password', ['current' => 'MotDePasseAdminA', 'password' => 'NeDoitPasPasser1']],
+    ['users.create', ['nom' => 'Pirate', 'email' => 'pirate@test.fr', 'role' => 'admin']],
+] as [$actionEcrite, $corps]) {
+    $r = $post($actionEcrite, $corps, $admin);
+    $check('aperçu : ' . $actionEcrite . ' refusé (403 APERCU_LECTURE_SEULE)', $r['status'] === 403
+        && ($r['body']['error']['code'] ?? '') === 'APERCU_LECTURE_SEULE', 'HTTP ' . $r['status'] . ' ' . ($r['body']['error']['code'] ?? ''));
+}
+$r = $post('users.list', [], $admin);
+$check('aperçu : action admin refusée au rôle affiché (chauffeur)', $r['status'] === 403, 'HTTP ' . $r['status']);
+$r = $post('auth.apercu.stop', [], $admin);
+$check('aperçu : retour au compte réel', $r['status'] === 200 && ($r['body']['data']['utilisateur']['id'] ?? '') === $ADMIN_A, 'HTTP ' . $r['status']);
+$r = $post('users.list', [], $admin);
+$check('aperçu terminé : droits admin rétablis', $r['status'] === 200, 'HTTP ' . $r['status']);
+
+// SEC-04 : fail-closed — toute route est déclarée, une action inconnue est refusée.
+$check('Roles : action non déclarée refusée à tous les rôles', !Roles::permis('admin.secret', 'admin') && !Roles::permis('admin.secret', 'chauffeur'));
+$routesDeclarees = [];
+foreach ([__DIR__ . '/../public/api/index.php', ...(glob(__DIR__ . '/../src/Api/*.php') ?: []), ...(glob(__DIR__ . '/../src/Api/Metier/*.php') ?: [])] as $fichierApi) {
+    preg_match_all("/router->register\('([^']+)'/", (string) file_get_contents($fichierApi), $m);
+    $routesDeclarees = array_merge($routesDeclarees, $m[1]);
+}
+$nonDeclarees = array_values(array_filter($routesDeclarees, static fn (string $a): bool => !Roles::declaree($a)));
+$check('Roles : chaque route de l’API est déclarée dans Roles::ACTIONS', $nonDeclarees === [], implode(', ', $nonDeclarees));
+
+// SEC-08 : méthode HTTP imposée.
+$handle = curl_init('http://127.0.0.1:' . APP_PORT . '/api/?action=places.list');
+curl_setopt_array($handle, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_HTTPHEADER => [
+    'Content-Type: application/json', 'X-Requested-With: PrimeLogistics', 'Origin: http://127.0.0.1:' . APP_PORT,
+    'Cookie: pl_session=' . $admin['cookie'],
+]]);
+curl_exec($handle);
+$check('SEC-08 : GET sur une action → 405', (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE) === 405);
+curl_close($handle);
+
+// SEC-09 : déconnexion sans CSRF refusée tant que la session est valide.
+$r = $post('auth.logout', [], $karim2, false);
+$check('SEC-09 : auth.logout sans CSRF → 403', $r['status'] === 403, 'HTTP ' . $r['status']);
+$r = $post('auth.logout', [], $karim2);
+$check('SEC-09 : auth.logout avec CSRF → 200', $r['status'] === 200, 'HTTP ' . $r['status']);
+$r = $post('auth.logout', [], $karim2);
+$check('SEC-09 : auth.logout sur session expirée → 200 (cookie retiré)', $r['status'] === 200, 'HTTP ' . $r['status']);
+
+// SEC-13 : un UUID d'événement d'une autre entreprise est refusé, jamais « doublon ».
+$evenementB = Repository::uuid();
+$pdo->prepare("INSERT INTO evenements (id, entreprise_id, type, contenu) VALUES (?, ?, 'pause', '{}')")->execute([$evenementB, $ENT_B]);
+$r = $post('tours.sync', ['events' => [['id' => $evenementB, 'type' => 'pause', 'tourId' => Repository::uuid(), 'at' => date('c')]]], $karim);
+$check('SEC-13 : UUID d’une autre entreprise → refuse', ($r['body']['data']['results'][0]['status'] ?? '') === 'refuse', json_encode($r['body']['data']['results'] ?? []));
+
 echo PHP_EOL . $checks . ' assertions, ' . $failures . ' échec(s)' . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

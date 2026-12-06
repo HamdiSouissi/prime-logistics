@@ -23,6 +23,9 @@ final class TourneesRepository extends Repository
         if ($this->find($id) !== null) {
             return;
         }
+        if (self::uuidPris($this->pdo, 'tournees', $id)) {
+            throw new IdentifiantPrisException('Identifiant de tournée indisponible.');
+        }
         $this->run(
             'INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectation_id, date)
              VALUES (?, ?, ?, ?, ?)',
@@ -81,7 +84,7 @@ final class TourneesRepository extends Repository
         return $this->fetchAll(
             'SELECT t.*, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
              FROM tournees t
-             LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id
+             LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
              WHERE t.entreprise_id = ? AND t.date = ?
              ORDER BY t.depart_prevu, t.cree_le',
             [$this->entreprise(), $date]
@@ -101,7 +104,7 @@ final class TourneesRepository extends Repository
     {
         $sql = 'SELECT t.*, u.nom AS chauffeur_nom
                 FROM tournees t
-                LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id
+                LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
                 WHERE t.entreprise_id = ? AND t.chauffeur_id = ?';
         $params = [$this->entreprise(), $chauffeurId];
         if ($depuis !== null) {
@@ -120,7 +123,7 @@ final class TourneesRepository extends Repository
     {
         $sql = 'SELECT t.*, u.nom AS chauffeur_nom
                 FROM tournees t
-                LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id
+                LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
                 WHERE t.entreprise_id = ?';
         $params = [$this->entreprise()];
         if ($depuis !== null) {

@@ -1,7 +1,17 @@
 // Chargeur de démarrage (style clair, 06/12/2026) : la progression suit le chargement réel
 // sans jamais dépasser 2 s écoulées ; la camionnette suit une piste à 5 arrêts qui passent au rouge.
 
-const MIN_DURATION = 2000;
+// Audit PERF-02 : l'animation complète (2 s) n'est jouée qu'au premier lancement de la
+// session du navigateur ; un rechargement (mise à jour, retour) ne bloque plus que 0,7 s.
+const CLE_DEJA_VU = 'prime-logistics-v0:loader-vu';
+function dureeMinimale() {
+  try {
+    if (sessionStorage.getItem(CLE_DEJA_VU) === '1') return 700;
+    sessionStorage.setItem(CLE_DEJA_VU, '1');
+  } catch { /* stockage indisponible : animation complète */ }
+  return 2000;
+}
+const MIN_DURATION = dureeMinimale();
 const EXIT_DURATION = 300;
 const TASKS = ['fonts', 'map', 'state', 'worker'];
 

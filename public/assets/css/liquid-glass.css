@@ -27,7 +27,8 @@ body.lg-auth {
   --lg-lentille: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .62));
   --lg-lentille-ombre: 0 2px 8px rgba(0, 0, 0, .14);
   --lg-danger: #C2312B;
-  --lg-vert: #248A3D;
+  /* Audit QUA-07 : vert assombri (5,4:1 sur blanc au lieu de 4,4:1, seuil WCAG AA 4,5:1). */
+  --lg-vert: #1F7A35;
   --lg-brun: #7A4A00;
 }
 
@@ -10373,4 +10374,18 @@ button.stat__value--editable {
 
 .lg-depart__hint[hidden] {
   display: none;
+}
+
+/* ------------------------------------------------------------ Accessibilité (audit QUA-07) */
+/* Plusieurs règles retirent le contour de focus (outline: none / 0) : au clavier
+   seulement (:focus-visible), un anneau bleu reste toujours visible. Les champs de
+   saisie gardent leur propre style de focus (pilule de verre). */
+:focus-visible:not(input):not(textarea):not(select):not(.leaflet-container) {
+  outline: 2px solid #0A84FF !important;
+  outline-offset: 2px !important;
+}
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, .35);
 }

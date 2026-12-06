@@ -315,7 +315,7 @@ $check('ancien motif générique supprimé', $result['traffic']['reason'] !== 'n
 $check('clé TomTom absente des réponses', !str_contains((string) json_encode($result), $secret));
 
 // Contrats HTTP et libellé utilisateur.
-$api = (string) file_get_contents(__DIR__ . '/../public/api/index.php');
+$api = implode("\n", array_map('file_get_contents', [__DIR__ . '/../public/api/index.php', ...(glob(__DIR__ . '/../src/Api/*.php') ?: [])]));
 $check('route expose traffic.reason', str_contains($api, "'reason' => \$trafficReason"));
 $check('aucun motif générique dans le routeur', !str_contains($api, 'no-live-traffic'));
 $check('quota lu dans la configuration', str_contains($api, "Config::get('traffic.monthly_quota'"));

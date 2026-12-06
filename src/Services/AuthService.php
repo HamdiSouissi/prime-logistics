@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Http\Request;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\SessionsRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
@@ -25,6 +26,12 @@ final class AuthService
     public const COOKIE = 'pl_session';
     public const DUREE_JOURS = 30;
     public const DUREE_COURTE_HEURES = 12;
+    /** Audit SEC-11 : durée de vie absolue d'une session, même glissante. */
+    public const DUREE_ABSOLUE_JOURS = 90;
+    /** Audit SEC-15 : bcrypt ignore tout au-delà de 72 octets. */
+    public const MDP_MAX_OCTETS = 72;
+    /** Hash bcrypt factice : password_verify à coût constant quand l'e-mail est inconnu. */
+    private const HASH_FACTICE = '$2y$10$7.QHeAFVtm9sVd1KVENJMO3vk8sQ9aPSJBjPH0Yh/cq35feNmzvDK';
 
     public function __construct(
         private readonly \PDO $pdo,
@@ -46,11 +53,17 @@ final class AuthService
         $users = $statement->fetchAll(\PDO::FETCH_ASSOC);
 
         $utilisateur = null;
-        foreach ($users as $candidate) {
-            if (password_verify($password, (string) $candidate['password_hash'])) {
-                $utilisateur = $candidate;
-                break;
+        if (strlen($password) <= self::MDP_MAX_OCTETS) {
+            foreach ($users as $candidate) {
+                if (password_verify($password, (string) $candidate['password_hash'])) {
+                    $utilisateur = $candidate;
+                    break;
+                }
             }
+        }
+        if ($users === []) {
+            // Audit SEC-15 : même temps de réponse qu'un e-mail existant (pas d'oracle).
+            password_verify($password, self::HASH_FACTICE);
         }
 
         if ($utilisateur === null) {
@@ -232,6 +245,9 @@ final class AuthService
         if (mb_strlen($nouveau) < 10) {
             throw new \InvalidArgumentException('Au moins 10 caractères.');
         }
+        if (strlen($nouveau) > self::MDP_MAX_OCTETS) {
+            throw new \InvalidArgumentException('72 caractères au maximum.');
+        }
         $statement = $this->pdo->prepare('SELECT password_hash FROM utilisateurs WHERE id = ?');
         $statement->execute([$utilisateurId]);
         $hash = $statement->fetchColumn();
@@ -256,13 +272,27 @@ final class AuthService
         return hash('sha256', 'pl-csrf|' . $token);
     }
 
-    /** Options du cookie : HttpOnly, Secure hors localhost, SameSite=Lax, Path=/.
-     * Expiration navigateur de 30 jours : la PWA iPhone garde la session à la
-     * fermeture ; la base reste l'autorité (glissement horaire + expiration). */
+    /**
+     * Rotation du jeton (audit SEC-11) : nouvelle session pour le même compte et
+     * la même durée restante, l'ancienne est supprimée. Renvoie le nouveau jeton.
+     */
+    public function tournerJeton(string $ancienToken, string $utilisateurId): string
+    {
+        $sessions = new SessionsRepository($this->pdo, '');
+        $nouveau = bin2hex(random_bytes(32));
+        $sessions->rotate(self::hash($ancienToken), self::hash($nouveau), $utilisateurId);
+
+        return $nouveau;
+    }
+
+    /** Options du cookie : HttpOnly, Secure dès que le visiteur est en HTTPS
+     * (y compris derrière un proxy/tunnel qui termine TLS — audit SEC-03),
+     * SameSite=Lax, Path=/. Expiration navigateur de 30 jours : la PWA iPhone
+     * garde la session ; la base reste l'autorité (glissement + expiration). */
     public static function optionsCookie(bool $persistant = true): array
     {
-        $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-            && !in_array($_SERVER['HTTP_HOST'] ?? '', ['127.0.0.1', 'localhost'], true);
+        $local = in_array(strtolower(explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0]), ['127.0.0.1', 'localhost'], true);
+        $secure = !$local && Request::estHttps();
 
         return [
             'expires' => $persistant ? (time() + self::DUREE_JOURS * 86400) : 0,
@@ -283,14 +313,8 @@ final class AuthService
     /** Retire le cookie côté navigateur. */
     public static function retirerCookie(): void
     {
-        setcookie(self::COOKIE, '', [
-            'expires' => time() - 3600,
-            'path' => '/',
-            'domain' => '',
-            'secure' => false,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        // Mêmes attributs que la pose (Secure compris), sinon le navigateur garde le cookie.
+        setcookie(self::COOKIE, '', ['expires' => time() - 3600] + self::optionsCookie());
     }
 
     private function profil(array $utilisateur): array

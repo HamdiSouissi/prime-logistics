@@ -43,6 +43,49 @@ abstract class Repository
         return $this->run($sql, $params)->fetchAll(\PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Audit ARC-01 : exécute $travail dans une transaction PDO (commit, ou
+     * rollBack puis relance de l'erreur). Réentrant : si une transaction est
+     * déjà ouverte par l'appelant, $travail s'y exécute sans en ouvrir d'autre.
+     *
+     * @template T
+     * @param callable(): T $travail
+     * @return T
+     */
+    public static function enTransaction(\PDO $pdo, callable $travail): mixed
+    {
+        if ($pdo->inTransaction()) {
+            return $travail();
+        }
+        $pdo->beginTransaction();
+        try {
+            $resultat = $travail();
+            $pdo->commit();
+
+            return $resultat;
+        } catch (\Throwable $erreur) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $erreur;
+        }
+    }
+
+    /**
+     * Audit SEC-13 : un UUID fourni par le client est-il déjà pris (n'importe
+     * quelle entreprise) ? Sert à en attribuer un neuf sans révéler l'existence.
+     */
+    public static function uuidPris(\PDO $pdo, string $table, string $id): bool
+    {
+        if (!in_array($table, ['lieux', 'tournees_types', 'tournees', 'arrets', 'pauses', 'affectations'], true)) {
+            throw new \InvalidArgumentException('Table inconnue.');
+        }
+        $statement = $pdo->prepare('SELECT 1 FROM ' . $table . ' WHERE id = ? LIMIT 1');
+        $statement->execute([$id]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
     /** UUID v4 servi par le serveur quand le téléphone n'en fournit pas. */
     public static function uuid(): string
     {

@@ -7,7 +7,8 @@ import { el } from './ui/dom.js';
 import { ICONE_TOURNEES_SVG } from './ui/icones-dock.js';
 import { clearIsland } from './ui/island.js';
 import { estModeCompte, getUtilisateur } from './auth.js';
-import { openPlanning } from './planning-actions.js';
+// Audit ARC-04 : import dynamique (planning-actions importe déjà ce module : plus de cycle).
+const openPlanning = () => import('./planning-actions.js').then((m) => m.openPlanning());
 import { ouvrirEquipe } from './equipe-actions.js';
 import { invalidateMapSize, recadrerPointsBureau } from './map.js';
 import { initFenetresBureau } from './lg-windows.js';
@@ -145,10 +146,14 @@ function marquerFenetres() {
 
 let notificationTimer = 0;
 
-/** Affiche une notification Liquid Glass dans #bureau-root. */
+/**
+ * Affiche une notification Liquid Glass dans #bureau-root.
+ * duree = 0 : reste affichée jusqu'à l'action ou la fermeture par l'appelant.
+ * Renvoie une fonction qui ferme la notification.
+ */
 export function notifierBureau(message, { ton = 'neutre', duree = 4000, actionLabel = null, onAction = null } = {}) {
   const bureauRoot = document.getElementById('bureau-root');
-  if (!bureauRoot) return;
+  if (!bureauRoot) return () => {};
   const existante = bureauRoot.querySelector('.lg-notification[data-bureau-toast="1"]');
   existante?.remove();
   if (notificationTimer) {
@@ -186,10 +191,12 @@ export function notifierBureau(message, { ton = 'neutre', duree = 4000, actionLa
   }, children);
   bureauRoot.append(carte);
   animerEntreeNotification(carte);
+  if (Number(duree) === 0) return fermerNotification;
   notificationTimer = window.setTimeout(() => {
     notificationTimer = 0;
     animerSortieNotification(carte, () => carte.remove());
   }, Math.max(1000, Number(duree) || 4000));
+  return fermerNotification;
 }
 
 function construireDock() {

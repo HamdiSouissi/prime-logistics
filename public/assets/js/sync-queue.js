@@ -2,7 +2,10 @@
 // Chaque action de la tournée est écrite dans IndexedDB avant l'envoi, puis
 // transmise par lots à tours.sync dans l'ordre chronologique (champ seq).
 // Un événement n'est retiré qu'après accusé du serveur (recu, doublon ou refuse).
-// Événements émis sur window : « pl-sync » { enAttente, envoyes }.
+// « erreur » (incident passager côté serveur) le garde dans la file.
+// Audit QUA-03 : un refus définitif n'est plus perdu en silence (journal local
+// + notification), et les échecs réseau/serveur espacent les essais (backoff).
+// Événements émis sur window : « pl-sync » { enAttente, envoyes, refuses }.
 
 import { apiRequest } from './api.js';
 import { getApercu, getUtilisateur } from './auth.js';
@@ -12,10 +15,43 @@ const STORE = 'file';
 const STORE_CACHE = 'cache';
 const LOT = 50;
 const INTERVALLE_MS = 60000;
+const BACKOFF_MAX_MS = 15 * 60000;
+const CLE_REFUS = 'pl-sync-refus';
+const MAX_REFUS_GARDES = 50;
+const STATUTS_ACQUITTES = ['recu', 'doublon', 'refuse'];
 
 let dbPromise = null;
 let envoiEnCours = null;
 let dernierSeq = 0;
+let echecsConsecutifs = 0;
+let prochainEssai = 0;
+
+/** Délai avant le prochain essai automatique : 1, 2, 4… minutes, plafonné à 15. */
+function delaiBackoff(echecs) {
+  return Math.min(BACKOFF_MAX_MS, INTERVALLE_MS * (2 ** Math.max(0, echecs - 1)));
+}
+
+/** Garde une trace locale (bornée) des événements refusés par le serveur. */
+function memoriserRefus(evenements) {
+  if (evenements.length === 0) return;
+  try {
+    const anciens = JSON.parse(localStorage.getItem(CLE_REFUS) ?? '[]');
+    const liste = Array.isArray(anciens) ? anciens : [];
+    evenements.forEach((e) => liste.push({ id: e.id, type: e.type, tourId: e.tourId, at: e.at, refuseLe: new Date().toISOString() }));
+    localStorage.setItem(CLE_REFUS, JSON.stringify(liste.slice(-MAX_REFUS_GARDES)));
+  } catch { /* stockage indisponible */ }
+  console.warn('[sync] événements refusés par le serveur', evenements.map((e) => `${e.type}:${e.id}`));
+}
+
+/** Événements refusés gardés pour diagnostic (les plus récents en dernier). */
+export function lireRefus() {
+  try {
+    const liste = JSON.parse(localStorage.getItem(CLE_REFUS) ?? '[]');
+    return Array.isArray(liste) ? liste : [];
+  } catch {
+    return [];
+  }
+}
 
 function ouvrir() {
   if (dbPromise) return dbPromise;
@@ -166,33 +202,57 @@ async function lireFile() {
   return file.sort((a, b) => a.seq - b.seq);
 }
 
-/** Envoie la file par lots de 50, dans l'ordre, et retire les événements acquittés. */
-export function synchroniser() {
+/**
+ * Envoie la file par lots de 50, dans l'ordre, et retire les événements acquittés.
+ * @param {{automatique?: boolean}} [options] automatique = minuterie : respecte le backoff.
+ */
+export function synchroniser({ automatique = false } = {}) {
   if (envoiEnCours) return envoiEnCours;
   if (getUtilisateur() === null || getApercu() !== null || globalThis.navigator?.onLine === false) return Promise.resolve();
+  if (automatique && Date.now() < prochainEssai) return Promise.resolve();
   envoiEnCours = (async () => {
     const file = await lireFile();
     let envoyes = 0;
+    const refuses = [];
+    let incident = false;
     for (let i = 0; i < file.length; i += LOT) {
       const lot = file.slice(i, i + LOT);
       const reponse = await apiRequest('tours.sync', { events: lot });
-      const acquittes = (reponse?.results ?? []).map((item) => item.id);
-      if (acquittes.length === 0) break;
-      envoyes += acquittes.length;
-      await transaction('readwrite', (store) => {
-        acquittes.forEach((id) => store.delete(id));
-      });
+      const resultats = reponse?.results ?? [];
+      const acquittes = resultats.filter((item) => STATUTS_ACQUITTES.includes(item?.status)).map((item) => item.id);
+      const idsRefuses = new Set(resultats.filter((item) => item?.status === 'refuse').map((item) => item.id));
+      refuses.push(...lot.filter((e) => idsRefuses.has(e.id)));
+      if (resultats.some((item) => item?.status === 'erreur')) incident = true;
+      if (acquittes.length > 0) {
+        envoyes += acquittes.length - idsRefuses.size;
+        await transaction('readwrite', (store) => {
+          acquittes.forEach((id) => store.delete(id));
+        });
+      }
+      // Incident serveur : on n'envoie pas la suite (ordre chronologique), essai plus tard.
+      if (incident || acquittes.length === 0) break;
     }
-    if (envoyes > 0) notifier({ enAttente: await nombreEnAttente(), envoyes });
+    memoriserRefus(refuses);
+    if (incident) throw new Error('Incident serveur passager');
+    echecsConsecutifs = 0;
+    prochainEssai = 0;
+    if (envoyes > 0 || refuses.length > 0) {
+      notifier({ enAttente: await nombreEnAttente(), envoyes: Math.max(0, envoyes), refuses: refuses.length });
+    }
   })()
     .catch(() => {
-      // Réseau ou serveur indisponible : la file reste intacte, nouvel essai plus tard.
+      // Réseau ou serveur indisponible : la file reste intacte ; essais espacés (backoff).
+      echecsConsecutifs += 1;
+      prochainEssai = Date.now() + delaiBackoff(echecsConsecutifs);
     })
     .finally(() => { envoiEnCours = null; });
   return envoiEnCours;
 }
 
 if (globalThis.window) {
-  globalThis.addEventListener('online', () => { synchroniser(); });
-  globalThis.setInterval(() => { synchroniser(); }, INTERVALLE_MS);
+  globalThis.addEventListener('online', () => {
+    prochainEssai = 0;
+    synchroniser();
+  });
+  globalThis.setInterval(() => { synchroniser({ automatique: true }); }, INTERVALLE_MS);
 }

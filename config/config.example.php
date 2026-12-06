@@ -25,9 +25,15 @@ return [
             'http://192.168.0.33:8000',
         ],
         // Dev uniquement : accepte l'URL HTTPS temporaire affichée par cloudflared.
-        // À passer à false en production.
-        'allow_test_tunnels' => true,
-        'max_stops'       => 25,
+        // Audit SEC-14 : désactivé par défaut ; à mettre à true seulement en recette sur tunnel.
+        'allow_test_tunnels' => false,
+        // Audit SEC-10 : CF-Connecting-IP n'est lu que derrière un proxy local de confiance
+        // (tunnel cloudflared sur la machine). null = vrai en dev, faux en prod.
+        'trust_cf_header' => null,
+        // Audit SEC-03 : X-Forwarded-Proto / CF-Visitor pris en compte même si le proxy
+        // n'est pas sur la machine (reverse proxy IONOS/Cloudflare qui termine HTTPS).
+        'trust_proxy_headers' => false,
+        // Audit QUA-05 : le plafond d'arrêts est optimizer.max_stops (ancienne clé app.max_stops retirée).
         // URL publique utilisée par le QR code ; vide en dev, on prend l'origine courante.
         // Production : l'URL HTTPS installable, sans slash final.
         'public_url'      => '',
@@ -142,6 +148,13 @@ return [
             'affecter'    => 5,
         ],
         'ai'              => 10,
+    ],
+    // Audit PERF-06 : sauvegarde MySQL (scripts/backup-db.php, tâche planifiée).
+    'backup' => [
+        'keep' => 14,                          // nombre de sauvegardes gardées dans storage/backups/
+        // Clé de chiffrement (32 caractères ou plus) ; vide = sauvegarde compressée non chiffrée.
+        // À conserver aussi HORS du serveur : sans elle, une sauvegarde chiffrée est perdue.
+        'key'  => '',
     ],
     // Base MySQL. Absent ou sans clé `name` : l'application fonctionne comme la V1.1,
     // sans compte et sans écran de connexion. Valeurs d'exemple : rien de réel.

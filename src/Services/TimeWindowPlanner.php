@@ -150,11 +150,11 @@ final class TimeWindowPlanner
             $drivingS += $duration;
             $elapsed += $duration;
 
-            // Position dans la journée au moment de l'arrivée.
-            $secOfDay = fmod($this->departDaySec + $elapsed, self::DAY_S);
-            if ($secOfDay < 0) {
-                $secOfDay += self::DAY_S;
-            }
+            // Audit QUA-02 : instant d'arrivée en secondes depuis minuit du JOUR DU
+            // DÉPART, sans modulo 24 h. Les créneaux portent sur ce jour-là : une
+            // arrivée après minuit (ex. 00:30 = 88 200 s) est bien un retard sur un
+            // créneau 08:00–12:00, et non une « avance » avec attente au lendemain.
+            $secOfDay = $this->departDaySec + $elapsed;
 
             $window = $this->windows[$stop];
             $wait = 0.0;

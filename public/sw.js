@@ -5,13 +5,14 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v102';
-const ASSET_VERSION = 'v102';
+const VERSION = 'prime-v103';
+const ASSET_VERSION = 'v103';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
 const VERSIONED_PREFIX = /^\/assets\/(?:css|js)\//;
 
+// Audit PERF-07 : debug.css et ui/debug.js (dev seulement, ?debug=1) ne sont plus précachés.
 const SHELL_ASSETS = [
   '/',
   '/offline.html',
@@ -33,7 +34,6 @@ const SHELL_ASSETS = [
   '/assets/css/liquid-glass.css',
   '/assets/css/chauffeur-lg.css',
   '/assets/js/ui/clarte.js',
-  '/assets/css/debug.css',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
   '/assets/brand/prime-icon.svg',
@@ -115,7 +115,6 @@ const SHELL_ASSETS = [
   '/assets/js/screens/summary.js',
   '/assets/js/screens/tour.js',
   '/assets/js/ui/action-sheet.js',
-  '/assets/js/ui/debug.js',
   '/assets/js/ui/dialog.js',
   '/assets/js/ui/dom.js',
   '/assets/js/ui/focus-trap.js',

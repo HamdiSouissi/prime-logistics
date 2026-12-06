@@ -150,11 +150,82 @@ export function apresDeconnexion() {
   entreprise = null;
   motDePasseTemporaire = null;
   ecranPrecedent = null;
+  apercu = null; // Audit SEC-06 : aucun aperçu « Voir en tant que » ne survit à la déconnexion.
   setCsrfToken(null);
   for (const node of document.querySelectorAll('.lg-alert-backdrop, .lg-panel-backdrop')) {
     node.remove();
   }
   setState({ screen: SCREENS.LOGIN });
+}
+
+// Audit SEC-06 — données personnelles retirées du navigateur à la déconnexion
+// (téléphone ou poste partagé) : domicile, réglages, tournées, carnet de lieux,
+// historique, file d'envoi et cache hors ligne. Restent seulement des
+// préférences sans donnée personnelle (position des fenêtres, invitation
+// d'installation de la PWA).
+const BASES_PERSONNELLES = ['prime-sync', 'prime-logistics-history', 'prime-logistics-places'];
+const CLES_CONSERVEES = [
+  'prime-logistics-v0:install-later',
+  'prime-logistics-v0:installed',
+  'prime-logistics-v0:reload-notice',
+];
+
+/** Vide toutes les tables d'une base IndexedDB existante, sans la créer si elle manque. */
+function viderBase(nom) {
+  return new Promise((resolve) => {
+    let requete;
+    try {
+      requete = globalThis.indexedDB?.open(nom);
+    } catch {
+      resolve();
+      return;
+    }
+    if (!requete) {
+      resolve();
+      return;
+    }
+    requete.onupgradeneeded = () => {
+      // La base n'existait pas : on annule pour ne rien créer.
+      try { requete.transaction?.abort(); } catch { /* déjà annulée */ }
+    };
+    requete.onerror = () => resolve();
+    requete.onblocked = () => resolve();
+    requete.onsuccess = () => {
+      const db = requete.result;
+      const tables = Array.from(db.objectStoreNames);
+      if (tables.length === 0) {
+        db.close();
+        resolve();
+        return;
+      }
+      try {
+        const tx = db.transaction(tables, 'readwrite');
+        tables.forEach((table) => tx.objectStore(table).clear());
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); resolve(); };
+      } catch {
+        db.close();
+        resolve();
+      }
+    };
+  });
+}
+
+/** Retire du navigateur les données métier et personnelles (localStorage + IndexedDB). */
+export async function purgerDonneesLocales() {
+  try {
+    const cles = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const cle = localStorage.key(i);
+      if (typeof cle !== 'string') continue;
+      const metier = cle.startsWith('prime-logistics') || cle.startsWith('pl-');
+      if (metier && !CLES_CONSERVEES.includes(cle)) cles.push(cle);
+    }
+    cles.forEach((cle) => localStorage.removeItem(cle));
+  } catch { /* stockage indisponible */ }
+  try { sessionStorage.clear(); } catch { /* stockage indisponible */ }
+  await Promise.all(BASES_PERSONNELLES.map((nom) => viderBase(nom)));
 }
 
 /** V1.2 Design LG : l'encadrement (admin, dispatcher) atterrit sur le Planning. */

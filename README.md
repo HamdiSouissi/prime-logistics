@@ -1,6 +1,16 @@
-# Prime Logistics — V0
+# Prime Logistics — V1.3.1
 
-PWA mobile de planification de tournées de livraison. PHP natif, JavaScript natif, Leaflet. Aucun framework, Composer, npm ni base de données.
+PWA de planification et d'optimisation de tournées de livraison : application chauffeur (mobile,
+Liquid Glass) et console admin / dispatcher (ordinateur et mobile). PHP 8.3 natif, MySQL (PDO),
+JavaScript natif (modules ES), Leaflet. Aucun framework ni Composer ; npm sert seulement aux tests
+navigateur (Playwright).
+
+- **Comptes et rôles** : administrateur, dispatcher, chauffeur (`pl_session` HttpOnly + CSRF), « Voir en tant que » en lecture seule.
+- **Planning, tournées types, répartition automatique**, suivi en direct, synchronisation hors ligne (`sync-queue.js`).
+- **Sans bloc `db`** dans `config/config.php` : mode V1.1 sans compte (téléphone seul).
+- **Architecture** : `docs/ARCHITECTURE.md` · **Déploiement IONOS** : `docs/DEPLOIEMENT-IONOS.md` · **Tests** : `docs/TESTS.md` · **Audit** : `docs/audit/`.
+
+> Les sections ci-dessous datent de la V0 (services externes et confidentialité) et restent valables.
 
 ## Conditions d'usage des services externes (à lire avant déploiement)
 

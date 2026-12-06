@@ -86,9 +86,9 @@ $check('toutes les ressources précachées existent', $missing === [], implode('
 // SHELL_ASSETS (sinon l'appli ne démarre plus hors ligne).
 $viewHtml = (string) file_get_contents($root . '/public/index.php');
 $check(
-    'cache v51 dans sw.js et index.php',
-    $swAssetVersion === 'v51' && $swVersion === 'prime-v51'
-        && str_contains($viewHtml, "\$assetVersion = 'v51';"),
+    'même version de cache dans sw.js et index.php',
+    preg_match('/^v(\d+)$/', $swAssetVersion) === 1 && $swVersion === 'prime-' . $swAssetVersion
+        && str_contains($viewHtml, "\$assetVersion = '" . $swAssetVersion . "';"),
     $swVersion . ' / ' . $swAssetVersion
 );
 $check(
@@ -777,7 +777,8 @@ $check('aucune trace de #FF4F00 dans public', $orangeFiles === [], implode(', ',
 $geoJs = (string) file_get_contents($root . '/public/assets/js/geo.js');
 $loaderJs = (string) file_get_contents($root . '/public/assets/js/loader.js');
 $storageJs = (string) file_get_contents($root . '/public/assets/js/storage.js');
-$apiPhp = (string) file_get_contents($root . '/public/api/index.php');
+// Audit ARC-02 : les routes vivent dans src/Api/ ; on lit l'ensemble de l'API.
+$apiPhp = implode("\n", array_map('file_get_contents', [$root . '/public/api/index.php', ...(glob($root . '/src/Api/*.php') ?: [])]));
 $responsePhp = (string) file_get_contents($root . '/src/Http/Response.php');
 $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClient.php');
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
@@ -1055,7 +1056,7 @@ $check(
     str_contains($autocompleteJs, "suggestion.source === 'landmark'") && str_contains($autocompleteJs, "'Repère'")
 );
 
-$apiJs = (string) file_get_contents($root . '/public/api/index.php');
+$apiJs = implode("\n", array_map('file_get_contents', [$root . '/public/api/index.php', ...(glob($root . '/src/Api/*.php') ?: [])]));
 $resolverPhp = (string) file_get_contents($root . '/src/Services/ExplicitAddressResolver.php');
 $check(
     'nominatim conforme : action de résolution explicite distincte',

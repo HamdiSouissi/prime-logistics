@@ -1,6 +1,25 @@
-# Architecture — Prime Logistics V0
+# Architecture — Prime Logistics V1.3.1
 
-## Principe
+## Principe (V1.3.1)
+
+- **Serveur** : PHP 8.3 natif, MySQL via PDO (requêtes préparées, `src/Repositories/` imposent `entreprise_id`).
+  Mode sans base (bloc `db` absent) = fonctionnement V1.1 sur le téléphone seul.
+- **Point d'entrée API** : `public/api/index.php` — en-têtes de sécurité, routeur, garde unique
+  (OriginGuard → méthode POST → action déclarée → session → mot de passe temporaire → lecture seule
+  « Voir en tant que » → rôle `Roles::ACTIONS` (fail-closed) → CSRF `Roles::ECRITURE` → RateLimiter).
+- **Routes par domaine** (audit ARC-02), hors de la racine web :
+  `src/Api/routes-compte.php`, `routes-geo.php`, `routes-routage.php`, `routes-ia.php`, `routes-fichiers.php`
+  et l'API métier `src/Api/Metier/` (Lieux, Migration, TourneesTypes, Planning, Tournees, Suivi,
+  Historique, Comptes, Reglages, Repartition ; aides partagées dans `Commun.php`).
+- **Écritures multi-tables** en transaction (`Repository::enTransaction`, réentrant) : synchronisation,
+  tournées types, copie de semaine, reprise du téléphone.
+- **Base injoignable** : réponse `503 DATABASE_UNAVAILABLE` (plus de bascule en mode sans compte).
+- **Tâches planifiées** : `scripts/backup-db.php` (sauvegarde chiffrable) et `scripts/purge.php` (RGPD + fichiers).
+- **Client** : modules ES natifs, état en mémoire + `localStorage`/IndexedDB, purgés à la déconnexion.
+
+Les sections suivantes décrivent les flux historiques (V0 → V1.1), toujours en place.
+
+## Principe (V0, historique)
 
 API JSON sans état côté serveur ; tout l'état utilisateur reste dans `localStorage`. Le serveur ne conserve ni tournée ni donnée personnelle. Les dépendances vont toujours du handler HTTP vers les services, jamais l'inverse.
 

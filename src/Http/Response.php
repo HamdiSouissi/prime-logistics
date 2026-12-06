@@ -54,9 +54,8 @@ final class Response
         ]);
         header('Content-Security-Policy: ' . $policy);
 
-        if (Config::get('app.env') === 'prod'
-            && isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
-        ) {
+        // Audit SEC-14 : HSTS aussi quand TLS s'arrête au proxy (X-Forwarded-Proto).
+        if (Config::get('app.env') === 'prod' && Request::estHttps()) {
             header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
         }
     }

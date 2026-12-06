@@ -14,7 +14,7 @@ import { openRefreshSheet } from '../refresh.js';
 import { dayKey, listTours } from '../history-store.js';
 import { exportRows, historyExportTable } from '../import-actions.js';
 import { apiRequest, derniereSynchro } from '../api.js';
-import { getUtilisateur, getEntreprise, majEntrepriseReglages, apresDeconnexion } from '../auth.js';
+import { getUtilisateur, getEntreprise, majEntrepriseReglages, apresDeconnexion, purgerDonneesLocales } from '../auth.js';
 import { ouvrirEquipe } from '../equipe-actions.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
@@ -241,7 +241,11 @@ async function deconnexion() {
   const executerDeconnexion = async () => {
     await apiRequest('auth.logout').catch(() => undefined);
     await viderCache().catch(() => undefined);
+    // Audit SEC-06 : domicile, tournées, carnet, historique et file retirés de ce navigateur.
+    await purgerDonneesLocales().catch(() => undefined);
     apresDeconnexion();
+    // Mémoire de l'application repartie de zéro pour le compte suivant.
+    globalThis.location?.reload();
   };
 
   const corps = [];
@@ -256,7 +260,7 @@ async function deconnexion() {
   if (tourneeEnCours) {
     corps.push(el('p', {
       className: 'tt-alert__msg',
-      text: 'Votre tournée en cours restera enregistrée sur ce téléphone.',
+      text: 'Votre tournée en cours sera retirée de ce téléphone : les actions déjà envoyées restent enregistrées sur le serveur.',
     }));
   }
 

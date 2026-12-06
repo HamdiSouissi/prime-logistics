@@ -67,6 +67,11 @@ export async function apiRequest(action, payload = {}, options = {}) {
   if (response.ok) {
     try { localStorage.setItem('pl-derniere-synchro', String(Date.now())); } catch { /* stockage indisponible */ }
   }
+  // Audit SEC-11 : le serveur fait tourner le jeton de session (ex. auth.password) ;
+  // le nouveau jeton CSRF qui en dérive remplace immédiatement l'ancien.
+  if (action === 'auth.password' && typeof body?.data?.csrf === 'string') {
+    setCsrfToken(body.data.csrf);
+  }
 
   return body.data;
 }

@@ -28,7 +28,16 @@ final class EvenementsRepository extends Repository
             $heureTelephone,
         ]);
 
-        return $statement->rowCount() === 1;
+        if ($statement->rowCount() === 1) {
+            return true;
+        }
+        // Audit SEC-13 : UUID déjà présent mais dans une autre entreprise → refus,
+        // et non « doublon » (qui confirmerait l'existence de l'événement).
+        if (!$this->existe($id)) {
+            throw new IdentifiantPrisException('Identifiant d’événement indisponible.');
+        }
+
+        return false;
     }
 
     public function existe(string $id): bool

@@ -15,8 +15,8 @@ final class AffectationsRepository extends Repository
         return $this->fetchOne(
             'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom
              FROM affectations a
-             JOIN tournees_types tt ON tt.id = a.tournee_type_id
-             JOIN utilisateurs u ON u.id = a.chauffeur_id
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
+             JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.id = ?',
             [$this->entreprise(), $id]
         );
@@ -28,8 +28,8 @@ final class AffectationsRepository extends Repository
         return $this->fetchAll(
             'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom
              FROM affectations a
-             JOIN tournees_types tt ON tt.id = a.tournee_type_id
-             JOIN utilisateurs u ON u.id = a.chauffeur_id
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
+             JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.date >= ? AND a.date < DATE_ADD(?, INTERVAL 7 DAY)
              ORDER BY a.date, a.depart_prevu',
             [$this->entreprise(), $lundi, $lundi]
@@ -42,8 +42,8 @@ final class AffectationsRepository extends Repository
         return $this->fetchAll(
             'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
              FROM affectations a
-             JOIN tournees_types tt ON tt.id = a.tournee_type_id
-             JOIN utilisateurs u ON u.id = a.chauffeur_id
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
+             JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.date = ?
              ORDER BY a.depart_prevu, u.nom',
             [$this->entreprise(), $date]
@@ -56,7 +56,7 @@ final class AffectationsRepository extends Repository
         return $this->fetchAll(
             'SELECT a.*, tt.nom AS tournee_type_nom
              FROM affectations a
-             JOIN tournees_types tt ON tt.id = a.tournee_type_id
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.chauffeur_id = ?
                AND a.date >= ? AND a.date < DATE_ADD(?, INTERVAL 2 DAY)
              ORDER BY a.date',
@@ -86,8 +86,8 @@ final class AffectationsRepository extends Repository
         $existing = $this->findByJourChauffeur($date, $chauffeurId);
         if ($existing !== null) {
             $this->run(
-                'UPDATE affectations SET tournee_type_id = ?, depart_prevu = ? WHERE id = ?',
-                [$tourneeTypeId, $departPrevu, $existing['id']]
+                'UPDATE affectations SET tournee_type_id = ?, depart_prevu = ? WHERE entreprise_id = ? AND id = ?',
+                [$tourneeTypeId, $departPrevu, $this->entreprise(), $existing['id']]
             );
 
             return $existing['id'];
@@ -114,6 +114,13 @@ final class AffectationsRepository extends Repository
      */
     public function copySemaine(string $lundiSource, string $lundiCible): array
     {
+        // Audit ARC-01 : la copie de semaine est atomique.
+        return self::enTransaction($this->pdo, fn (): array => $this->copySemaineInterne($lundiSource, $lundiCible));
+    }
+
+    /** @return array{0: int, 1: int} */
+    private function copySemaineInterne(string $lundiSource, string $lundiCible): array
+    {
         $rows = $this->fetchAll(
             'SELECT * FROM affectations
              WHERE entreprise_id = ? AND date >= ? AND date < DATE_ADD(?, INTERVAL 7 DAY)',
@@ -127,8 +134,9 @@ final class AffectationsRepository extends Repository
         $deja = 0;
         $aujourdhui = date('Y-m-d');
         foreach ($rows as $row) {
-            $offset = (int) ((strtotime($row['date']) - strtotime($lundiSource)) / 86400);
-            $cible = date('Y-m-d', strtotime($lundiCible) + $offset * 86400);
+            // Audit QUA-02 : écart en jours calendaires (insensible au changement d'heure).
+            $offset = (int) (new \DateTimeImmutable($lundiSource))->diff(new \DateTimeImmutable((string) $row['date']))->format('%r%a');
+            $cible = (new \DateTimeImmutable($lundiCible))->modify(($offset >= 0 ? '+' : '') . $offset . ' days')->format('Y-m-d');
             if ($cible < $aujourdhui) {
                 continue; // journées passées : jamais recopiées, ni comptées
             }

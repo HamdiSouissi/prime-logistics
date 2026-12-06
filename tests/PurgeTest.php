@@ -116,6 +116,30 @@ try {
             (new DateTimeImmutable('now'))->modify('-13 months')->format('Y-m-d H:i:s'),
         ]);
 
+    // Audit SEC-12 : dernière position d'une tournée ancienne jamais terminée,
+    // et tracé (data.plan.legs) d'un départ ancien.
+    $pdo->prepare('UPDATE tournees SET derniere_lat = 45.7, derniere_lng = 4.8, derniere_position_le = ? WHERE id = ?')
+        ->execute([$dateAncienne . ' 06:00:00', $ancienne]);
+    $pdo->prepare('UPDATE tournees SET derniere_lat = 45.7, derniere_lng = 4.8, derniere_position_le = NOW() WHERE id = ?')
+        ->execute([$recente]);
+    $pdo->prepare("INSERT INTO evenements (id, entreprise_id, utilisateur_id, type, contenu, recu_le)
+        VALUES (?, ?, ?, 'depart', ?, ?)")
+        ->execute([
+            '55555555-5555-4555-8555-555555555555', $entreprise, $chauffeur,
+            json_encode(['data' => ['plan' => ['duree_s' => 3600, 'legs' => [['geometry' => [[4.8, 45.7], [4.81, 45.71]]]]]]]),
+            (new DateTimeImmutable('now'))->modify('-13 months')->format('Y-m-d H:i:s'),
+        ]);
+    // Audit SEC-09 : affectation passée jamais démarrée → « non_faite » par la tâche de nuit.
+    $typeId = '77777777-7777-4777-8777-777777777777';
+    $pdo->prepare('INSERT INTO tournees_types (id, entreprise_id, nom) VALUES (?, ?, ?)')->execute([$typeId, $entreprise, 'T1']);
+    $pdo->prepare("INSERT INTO affectations (id, entreprise_id, date, tournee_type_id, chauffeur_id, statut) VALUES (?, ?, ?, ?, ?, 'prevue')")
+        ->execute(['88888888-8888-4888-8888-888888888888', $entreprise, (new DateTimeImmutable('-2 days'))->format('Y-m-d'), $typeId, $chauffeur]);
+    // Audit PERF-04 : fichiers de cache expirés / valides.
+    $cacheDir = __DIR__ . '/../storage/cache/search';
+    @mkdir($cacheDir, 0775, true);
+    file_put_contents($cacheDir . '/purge-test-expire.json', json_encode(['expires_at' => time() - 10, 'value' => 1]));
+    file_put_contents($cacheDir . '/purge-test-valide.json', json_encode(['expires_at' => time() + 3600, 'value' => 1]));
+
     // Sessions : une expirée, une valide. Tentatives : ancienne, récente.
     $pdo->exec("INSERT INTO sessions (id, utilisateur_id, token_hash, expire_le)
         VALUES ('44444444-4444-4444-8444-444444444441', '{$chauffeur}', 'h1', (NOW() - INTERVAL 1 HOUR))");
@@ -156,6 +180,17 @@ try {
     check('purge : sessions expirées supprimées, valide conservée', $nbSessions === 1 && $sessionValide === 1, (string) $nbSessions);
     $nbTentatives = (int) $pdo->query('SELECT COUNT(*) FROM tentatives_connexion')->fetchColumn();
     check('purge : tentatives de connexion de plus de 30 jours supprimées', $nbTentatives === 1, (string) $nbTentatives);
+
+    $dernieres = $pdo->query("SELECT id, derniere_lat FROM tournees")->fetchAll(PDO::FETCH_KEY_PAIR);
+    check('SEC-12 : dernière position de la tournée ancienne effacée', array_key_exists($ancienne, $dernieres) && $dernieres[$ancienne] === null, json_encode($dernieres));
+    check('SEC-12 : dernière position de la tournée récente conservée', ($dernieres[$recente] ?? null) !== null);
+    $trace = json_decode((string) $pdo->query("SELECT contenu FROM evenements WHERE id = '55555555-5555-4555-8555-555555555555'")->fetchColumn(), true);
+    check('SEC-12 : tracé du départ ancien retiré, reste du plan conservé', is_array($trace)
+        && !isset($trace['data']['plan']['legs']) && (int) ($trace['data']['plan']['duree_s'] ?? 0) === 3600, json_encode($trace));
+    $statut = $pdo->query("SELECT statut FROM affectations WHERE id = '88888888-8888-4888-8888-888888888888'")->fetchColumn();
+    check('SEC-09 : affectation passée jamais démarrée → non_faite', $statut === 'non_faite', (string) $statut);
+    check('PERF-04 : cache expiré supprimé, cache valide gardé', !is_file($cacheDir . '/purge-test-expire.json') && is_file($cacheDir . '/purge-test-valide.json'));
+    @unlink($cacheDir . '/purge-test-valide.json');
 } finally {
     $root->exec("DROP DATABASE IF EXISTS `{$testDb}`");
 }

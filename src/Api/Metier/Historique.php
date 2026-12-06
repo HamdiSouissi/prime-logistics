@@ -1,0 +1,119 @@
+<?php
+declare(strict_types=1);
+
+use PrimeLogistics\Config;
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Http\Response;
+use PrimeLogistics\Security\Validator;
+use PrimeLogistics\Support\Database;
+use PrimeLogistics\Repositories\AffectationsRepository;
+use PrimeLogistics\Repositories\ArretsRepository;
+use PrimeLogistics\Repositories\EntreprisesRepository;
+use PrimeLogistics\Repositories\EvenementsRepository;
+use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\PausesRepository;
+use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\SessionsRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
+use PrimeLogistics\Repositories\TourneesTypesRepository;
+use PrimeLogistics\Repositories\UtilisateursRepository;
+use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\RepartitionService;
+use PrimeLogistics\Services\SyncService;
+use PrimeLogistics\Services\TourTypeStatsService;
+use PrimeLogistics\Services\TspSolver;
+
+/**
+ * API métier — historique des tournées.
+ * Inclus par public/api/index.php (même portée : $router, $request, $buildAuth,
+ * $buildRouting et les fonctions de garde sont disponibles). Audit ARC-02 :
+ * routes regroupées par domaine, sans framework ; jamais servi par le web (src/).
+ */
+
+// ------------------------------------------------------------ historique ---
+
+$router->register('history.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $role = (string) $session['utilisateur']['role'];
+    $chauffeurId = is_string($payload['chauffeur_id'] ?? null) ? (string) $payload['chauffeur_id'] : null;
+    if ($role === 'chauffeur') {
+        $chauffeurId = (string) $session['utilisateur']['id']; // le chauffeur ne voit que les siennes
+    }
+    $depuis = is_string($payload['depuis'] ?? null) ? (string) $payload['depuis'] : null;
+    $jusquA = is_string($payload['jusqu_a'] ?? null) ? (string) $payload['jusqu_a'] : null;
+    // Période prédéfinie (dates calculées ici, fuseau Europe/Paris).
+    $periode = is_string($payload['periode'] ?? null) ? (string) $payload['periode'] : null;
+    if ($periode !== null && $depuis === null && $jusquA === null) {
+        $aujourdhui = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->setTime(0, 0, 0);
+        [$depuis, $jusquA] = match ($periode) {
+            'semaine' => [
+                $aujourdhui->modify('monday this week')->format('Y-m-d'),
+                $aujourdhui->modify('sunday this week')->format('Y-m-d'),
+            ],
+            'mois' => [
+                $aujourdhui->modify('first day of this month')->format('Y-m-d'),
+                $aujourdhui->modify('last day of this month')->format('Y-m-d'),
+            ],
+            'mois_dernier' => [
+                $aujourdhui->modify('first day of last month')->format('Y-m-d'),
+                $aujourdhui->modify('last day of last month')->format('Y-m-d'),
+            ],
+            default => [null, null],
+        };
+    }
+    $tournees = new TourneesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $rows = $chauffeurId !== null
+        ? $tournees->parChauffeur($chauffeurId, $depuis, $jusquA)
+        : $tournees->toutes($depuis, $jusquA);
+    // Arrêts et lieux des tournées : colonnes de l'export (V1.1.2).
+    $arretsParTournee = [];
+    $ids = array_map(static fn (array $row): string => (string) $row['id'], $rows);
+    foreach ((new ArretsRepository($pdoDeSession($session), (string) $session['entreprise_id']))->pourExport($ids) as $arret) {
+        $arretsParTournee[(string) $arret['tournee_id']][] = $arret;
+    }
+    $statuts = ['prevu' => 'pending', 'fait' => 'done', 'echec' => 'failed', 'saute' => 'skipped'];
+    $list = [];
+    foreach ($rows as $row) {
+        $id = (string) $row['id'];
+        $stops = [];
+        foreach ($arretsParTournee[$id] ?? [] as $arret) {
+            $stops[] = [
+                'id' => (string) $arret['arret_id'],
+                'order' => (int) $arret['position'],
+                'nom' => $arret['nom'],
+                'label' => $arret['adresse'],
+                'type' => $arret['type'],
+                'enseigne' => $arret['enseigne'],
+                'window' => $arret['creneau_debut'] || $arret['creneau_fin']
+                    ? ['start' => $arret['creneau_debut'], 'end' => $arret['creneau_fin']]
+                    : null,
+                'etaAt' => $arret['arrivee_prevue'],
+                'arrivedAt' => $arret['arrivee_reelle'],
+                'doneAt' => $arret['fin_sur_place'],
+                'status' => $statuts[(string) $arret['statut']] ?? 'pending',
+                'failReason' => $arret['motif_echec'],
+                'telephone' => $arret['telephone'],
+                'email' => $arret['email'],
+                'informations' => $arret['informations'],
+                'placeId' => (string) $arret['lieu_id'],
+            ];
+        }
+        $list[] = [
+            'id' => $id,
+            'date' => (string) $row['date'],
+            'chauffeur_nom' => $row['chauffeur_nom'],
+            'tournee_type_nom' => $row['tournee_type_nom'],
+            'depart_reel' => $row['depart_reel'],
+            'fin_reelle' => $row['fin_reelle'],
+            'distance_m' => $row['distance_m'] !== null ? (int) $row['distance_m'] : null,
+            'conduite_s' => $row['conduite_s'] !== null ? (int) $row['conduite_s'] : null,
+            'sur_place_s' => $row['sur_place_s'] !== null ? (int) $row['sur_place_s'] : null,
+            'pauses_s' => (int) $row['pauses_s'],
+            'startedAt' => $row['depart_reel'],
+            'tourTypeName' => $row['tournee_type_nom'],
+            'stops' => $stops,
+        ];
+    }
+    Response::success(['tours' => $list]);
+});

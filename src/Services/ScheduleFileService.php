@@ -20,6 +20,10 @@ final class ScheduleFileService
 {
     public const MAX_BYTES = 2 * 1024 * 1024;
     public const MAX_ROWS = 500;
+    /** Audit SEC-02 : taille maximale d'une entrée XML une fois décompressée (anti « bombe zip »). */
+    public const MAX_XML_BYTES = 10 * 1024 * 1024;
+    /** Audit SEC-15 : XML sans accès réseau, sans bruit d'erreur, sans entités énormes. */
+    private const XML_FLAGS = LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING;
 
     /** En-têtes du modèle : Tournée ; Nom ; Adresse ; Type ; Enseigne ; Créneau début ; Créneau fin. */
     public const HEADERS = ['Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin', 'Téléphone', 'E-mail', 'Informations'];
@@ -153,16 +157,21 @@ final class ScheduleFileService
             }
             try {
                 $shared = $this->readSharedStrings($zip);
-                $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+                $sheetXml = $this->readZipEntryBounded($zip, 'xl/worksheets/sheet1.xml');
                 if (!is_string($sheetXml) || $sheetXml === '') {
                     throw new InvalidArgumentException('Fichier Excel sans feuille lisible.');
                 }
-                $sheet = simplexml_load_string($sheetXml);
+                $sheet = simplexml_load_string($sheetXml, \SimpleXMLElement::class, self::XML_FLAGS);
                 if ($sheet === false) {
                     throw new InvalidArgumentException('Fichier Excel illisible.');
                 }
                 $table = [];
                 foreach ($sheet->sheetData->row as $rowNode) {
+                    // Audit SEC-02 : on arrête dès que la limite de lignes est dépassée
+                    // (en-tête + quelques lignes vides tolérées), sans tout matérialiser.
+                    if (count($table) > self::MAX_ROWS + 5) {
+                        throw new InvalidArgumentException('Le fichier contient plus de ' . self::MAX_ROWS . ' lignes.');
+                    }
                     $cells = [];
                     foreach ($rowNode->c as $cell) {
                         $reference = (string) ($cell['r'] ?? '');
@@ -192,14 +201,47 @@ final class ScheduleFileService
         }
     }
 
+    /**
+     * Audit SEC-02 : lit une entrée de l'archive en refusant toute taille
+     * décompressée annoncée ou réelle au-delà de MAX_XML_BYTES (bombe zip).
+     */
+    private function readZipEntryBounded(ZipArchive $zip, string $name): ?string
+    {
+        $stat = $zip->statName($name);
+        if (!is_array($stat)) {
+            return null;
+        }
+        if ((int) ($stat['size'] ?? 0) > self::MAX_XML_BYTES) {
+            throw new InvalidArgumentException('Contenu Excel trop volumineux une fois décompressé.');
+        }
+        $stream = $zip->getStream($name);
+        if ($stream === false) {
+            return null;
+        }
+        try {
+            // Lecture bornée : la taille annoncée dans l'archive peut mentir.
+            $content = stream_get_contents($stream, self::MAX_XML_BYTES + 1);
+        } finally {
+            fclose($stream);
+        }
+        if (!is_string($content)) {
+            return null;
+        }
+        if (strlen($content) > self::MAX_XML_BYTES) {
+            throw new InvalidArgumentException('Contenu Excel trop volumineux une fois décompressé.');
+        }
+
+        return $content;
+    }
+
     /** @return list<string> */
     private function readSharedStrings(ZipArchive $zip): array
     {
-        $xml = $zip->getFromName('xl/sharedStrings.xml');
+        $xml = $this->readZipEntryBounded($zip, 'xl/sharedStrings.xml');
         if (!is_string($xml) || $xml === '') {
             return [];
         }
-        $root = simplexml_load_string($xml);
+        $root = simplexml_load_string($xml, \SimpleXMLElement::class, self::XML_FLAGS);
         if ($root === false) {
             return [];
         }
@@ -318,7 +360,7 @@ final class ScheduleFileService
             $get = static function (string $key) use ($row, $columns): string {
                 $position = $columns[$key] ?? null;
 
-                return $position === null ? '' : (string) ($row[$position] ?? '');
+                return $position === null ? '' : self::retirerNeutralisation((string) ($row[$position] ?? ''));
             };
             $name = trim($get('name'));
             $address = trim($get('address'));
@@ -425,6 +467,22 @@ final class ScheduleFileService
     }
 
     /**
+     * Audit SEC-05 : une cellule commençant par = + - @ tabulation ou retour
+     * chariot serait interprétée comme formule par Excel/Calc. On la préfixe
+     * d'une apostrophe (affichée comme texte) ; l'import retire ce préfixe.
+     */
+    public static function neutraliserFormule(string $cell): string
+    {
+        return preg_match('/^\s*[=+\-@\t\r]/u', $cell) === 1 ? "'" . $cell : $cell;
+    }
+
+    /** Inverse de neutraliserFormule() à l'import : « '+33 6… » redevient « +33 6… ». */
+    private static function retirerNeutralisation(string $cell): string
+    {
+        return preg_match('/^\'\s*[=+\-@\t\r]/u', $cell) === 1 ? substr($cell, 1) : $cell;
+    }
+
+    /**
      * Export CSV `;` UTF-8 avec BOM.
      * @param list<list<string>> $table
      */
@@ -433,8 +491,8 @@ final class ScheduleFileService
         $lines = [];
         foreach ($table as $row) {
             $lines[] = implode(';', array_map(static function ($cell): string {
-                $cell = (string) $cell;
-                $needsQuotes = str_contains($cell, ';') || str_contains($cell, '"') || str_contains($cell, "\n") || str_contains($cell, ',');
+                $cell = self::neutraliserFormule((string) $cell);
+                $needsQuotes = str_contains($cell, ';') || str_contains($cell, '"') || str_contains($cell, "\n") || str_contains($cell, "\r") || str_contains($cell, ',');
 
                 return $needsQuotes ? '"' . str_replace('"', '""', $cell) . '"' : $cell;
             }, $row));

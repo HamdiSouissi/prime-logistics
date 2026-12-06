@@ -36,8 +36,25 @@ final class SyncService
     ) {
     }
 
-    /** Traite un événement ; renvoie 'recu', 'doublon' ou 'refuse'. */
+    /**
+     * Traite un événement ; renvoie 'recu', 'doublon' ou 'refuse'.
+     * Audit ARC-01 : tout l'événement (journal + tournée, arrêts, pauses, lieux)
+     * est appliqué dans une transaction. En cas d'erreur, rien n'est enregistré :
+     * le téléphone le renverra et il ne sera pas pris pour un « doublon ».
+     */
     public function process(array $event, string $utilisateurId): string
+    {
+        try {
+            return \PrimeLogistics\Repositories\Repository::enTransaction(
+                $this->pdo,
+                fn (): string => $this->processInterne($event, $utilisateurId)
+            );
+        } catch (\PrimeLogistics\Repositories\IdentifiantPrisException) {
+            return 'refuse'; // audit SEC-13 : identifiant d'une autre entreprise
+        }
+    }
+
+    private function processInterne(array $event, string $utilisateurId): string
     {
         $id = $event['id'] ?? null;
         $type = $event['type'] ?? null;

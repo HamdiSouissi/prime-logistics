@@ -4,9 +4,15 @@ declare(strict_types=1);
 /**
  * Purge des données anciennes (V1.2, prévue pour une tâche planifiée IONOS) :
  * - positions de plus de 12 mois (arrets.arrivee_lat/lng, fin_lat/lng ;
- *   evenements.contenu `lat`/`lng`) ;
+ *   evenements.contenu `lat`/`lng` et tracés `data.plan.legs` / `data.legs`) ;
+ * - dernière position des tournées abandonnées (tournees.derniere_*) — audit SEC-12 ;
  * - sessions expirées ;
- * - tentatives de connexion de plus de 30 jours.
+ * - tentatives de connexion de plus de 30 jours ;
+ * - affectations passées jamais démarrées → « non_faite » (audit SEC-09 : la
+ *   mise à jour n'a plus lieu sur les lectures en mode aperçu) ;
+ * - caches fichiers expirés, compteurs de limitation obsolètes et journaux de
+ *   plus de 30 jours (audit PERF-04 : quota d'inodes de l'hébergement mutualisé).
+ * Option --fichiers-seulement : seulement la purge des fichiers (sans base).
  *
  * Usage : php scripts/purge.php [--name=prime_logistics_test] [--mois=12]
  * (ligne de commande uniquement ; refuse l'exécution web).
@@ -20,14 +26,33 @@ require __DIR__ . '/../src/bootstrap.php';
 
 use PrimeLogistics\Support\Database;
 
+use PrimeLogistics\Support\FileCache;
+
 $nameArg = '';
 $moisArg = 12;
+$fichiersSeulement = false;
 foreach (array_slice($argv, 1) as $arg) {
     if (str_starts_with($arg, '--name=')) {
         $nameArg = substr($arg, 7);
     } elseif (str_starts_with($arg, '--mois=')) {
         $moisArg = max(1, (int) substr($arg, 7));
+    } elseif ($arg === '--fichiers-seulement') {
+        $fichiersSeulement = true;
     }
+}
+
+// Audit PERF-04 : fichiers du stockage (aucune donnée métier ; jamais storage/cache/traffic,
+// qui porte le compteur mensuel TomTom, ni storage/backups).
+$storage = __DIR__ . '/../storage';
+$fichiersPurges = 0;
+foreach (['autocomplete', 'explicit', 'geocode', 'prediction', 'route-legs', 'search'] as $dossier) {
+    $fichiersPurges += FileCache::purgerExpires($storage . '/cache/' . $dossier);
+}
+$fichiersPurges += FileCache::purgerAnciens($storage . '/cache/rate-limit', 86400, '.json');
+$fichiersPurges += FileCache::purgerAnciens($storage . '/logs', 30 * 86400, '.log');
+if ($fichiersSeulement) {
+    printf("Purge des fichiers effectuée — %d fichier(s) supprimé(s).\n", $fichiersPurges);
+    exit(0);
 }
 
 $configPath = __DIR__ . '/../config/config.php';
@@ -75,6 +100,45 @@ $evenements = $pdo->prepare(
 $evenements->execute(['cutoff' => $cutoffPositions]);
 $evenementsPurges = $evenements->rowCount();
 
+// 2 bis. Audit SEC-12 : tracés (géométries) des plans de départ anciens.
+$traces = $pdo->prepare(
+    "UPDATE evenements
+     SET contenu = JSON_REMOVE(contenu, '\$.data.plan.legs')
+     WHERE recu_le < :cutoff
+       AND JSON_CONTAINS_PATH(contenu, 'one', '\$.data.plan.legs')"
+);
+$traces->execute(['cutoff' => $cutoffPositions]);
+$evenementsPurges += $traces->rowCount();
+$traces = $pdo->prepare(
+    "UPDATE evenements
+     SET contenu = JSON_REMOVE(contenu, '\$.data.legs')
+     WHERE recu_le < :cutoff
+       AND JSON_CONTAINS_PATH(contenu, 'one', '\$.data.legs')"
+);
+$traces->execute(['cutoff' => $cutoffPositions]);
+$evenementsPurges += $traces->rowCount();
+
+// 2 ter. Audit SEC-12 : dernière position connue des tournées anciennes,
+// y compris celles dont la fin n'a jamais été reçue.
+$dernieres = $pdo->prepare(
+    'UPDATE tournees
+     SET derniere_lat = NULL, derniere_lng = NULL, derniere_position_le = NULL
+     WHERE COALESCE(fin_reelle, depart_reel, TIMESTAMP(date)) < :cutoff
+       AND (derniere_lat IS NOT NULL OR derniere_lng IS NOT NULL OR derniere_position_le IS NOT NULL)'
+);
+try {
+    $dernieres->execute(['cutoff' => $cutoffPositions]);
+    $tourneesPurgees = $dernieres->rowCount();
+} catch (PDOException) {
+    $tourneesPurgees = 0; // migration 003 non appliquée : colonnes absentes
+}
+
+// 2 quater. Affectations passées jamais démarrées (toutes entreprises).
+$nonFaites = $pdo->prepare(
+    "UPDATE affectations SET statut = 'non_faite' WHERE statut = 'prevue' AND date < CURDATE()"
+);
+$nonFaites->execute();
+
 // 3. Sessions expirées.
 $sessions = $pdo->prepare('DELETE FROM sessions WHERE expire_le < NOW()');
 $sessions->execute();
@@ -86,9 +150,11 @@ $tentatives->execute(['cutoff' => $cutoffTentatives]);
 $tentativesPurgees = $tentatives->rowCount();
 
 printf(
-    "Purge effectuée — positions : %d arrêt(s), %d événement(s) ; sessions expirées : %d ; tentatives de connexion : %d.\n",
+    "Purge effectuée — positions : %d arrêt(s), %d événement(s), %d tournée(s) ; sessions expirées : %d ; tentatives de connexion : %d ; fichiers : %d.\n",
     $arretsPurges,
     $evenementsPurges,
+    $tourneesPurgees,
     $sessionsPurgees,
-    $tentativesPurgees
+    $tentativesPurgees,
+    $fichiersPurges
 );

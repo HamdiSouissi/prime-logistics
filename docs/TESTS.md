@@ -8,6 +8,20 @@
 - Scénario réel avec base : `php tests/support/home-fixture.php setup` (comptes `admin@test.fr` / `karim@test.fr`, dépôt Gerland, base dédiée) puis relancer la suite ; nettoyer avec `cleanup`.
 - Purge : `php scripts/purge.php` (CLI uniquement ; `--name=` pour une autre base, `--mois=` pour la limite).
 
+## Suites de l'audit V1.3.1 (06/12/2026)
+
+| Suite | Commande | Résultat (MariaDB 10.11, PHP 8.3) |
+|---|---|---|
+| `tests/AuditSecuriteTest.php` | `php tests/AuditSecuriteTest.php` (sans MySQL, port 8019) | 32 assertions, 0 échec — base injoignable → 503, bombe zip, formules CSV, HTTPS derrière proxy, `CF-Connecting-IP`, fail-closed, 405, minuit / changement d'heure |
+| `tests/RepartitionTest.php` | `php tests/RepartitionTest.php` (faux OSRM, sans réseau) | 21 assertions, 0 échec — affectation unique, zones compactes, chargement, dépassement, créneaux, bornes, `evaluer` |
+| `tests/sync-queue.test.mjs` | `node tests/sync-queue.test.mjs` (Node pur, sans navigateur) | 12 contrôles, 0 échec — ordre, accusés, refus signalés, erreurs rejouées, backoff, aperçu |
+| `tests/PermissionsTest.php` | + « Voir en tant que », 405, CSRF déconnexion, UUID inter-entreprises | 158 assertions, 0 échec |
+| `tests/PurgeTest.php` | + dernières positions, tracés, affectations non faites, caches | 13 assertions, 0 échec |
+| `tests/AuthTest.php` | + rotation du jeton, limitation par couple (IP, e-mail) | 31 assertions, 0 échec |
+
+`tests/PwaTest.php` garde 2 échecs antérieurs à l'audit (règles de style sur `loader.css` et
+`chauffeur-lg.css` : centrage par `transform` et couleurs hors des feuilles de jetons).
+
 ## Suites V1.3 (refonte design et suivi en direct)
 
 | Suite / Outil | Commande | Résultat |

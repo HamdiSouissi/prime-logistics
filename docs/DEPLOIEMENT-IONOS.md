@@ -1,4 +1,4 @@
-# Déploiement sur IONOS (V1.2)
+# Déploiement sur IONOS (V1.3.1)
 
 Ce document prépare la mise en ligne. **Rien n'est déployé par ce document** :
 la mise en ligne se fait après validation.
@@ -61,16 +61,49 @@ php scripts/create-admin.php
 dans `schema_migrations` ; il peut être relancé sans risque. `create-admin.php` crée le compte
 administrateur de l'entreprise.
 
-## 7. Tâche planifiée (purge quotidienne)
+## 7. Tâches planifiées (purge et sauvegarde quotidiennes)
 
-Dans IONOS : **Tâches cron** → une tâche quotidienne, par exemple à 03:00 :
+Dans IONOS : **Tâches cron** → deux tâches quotidiennes, par exemple :
 
 ```
+# 02:30 — sauvegarde MySQL compressée (et chiffrée si backup.key est renseignée)
+php /chemin/vers/prime-logistics/scripts/backup-db.php
+# 03:00 — purge RGPD + fichiers de cache et journaux
 php /chemin/vers/prime-logistics/scripts/purge.php
 ```
 
-La purge efface les positions de plus de 12 mois, les sessions expirées et les tentatives de
-connexion de plus de 30 jours.
+La purge efface les positions de plus de 12 mois (arrêts, événements, tracés des départs,
+dernière position des tournées jamais terminées), les sessions expirées, les tentatives de
+connexion de plus de 30 jours, passe en « non faite » les affectations passées jamais
+démarrées, et supprime les caches expirés, les compteurs de limitation obsolètes et les
+journaux de plus de 30 jours (quota d'inodes de l'hébergement mutualisé).
+
+La sauvegarde écrit `storage/backups/db-<base>-<date>.sql.gz` (ou `.sql.gz.enc` chiffré
+AES-256-GCM) et garde les 14 dernières (`backup.keep`). **Copier régulièrement ces fichiers
+hors du serveur** (téléchargement SFTP), et conserver `backup.key` à part : sans elle, une
+sauvegarde chiffrée ne peut pas être restaurée.
+
+## 7 bis. Sauvegarde et reprise
+
+- Restaurer (simulation d'abord, puis avec `--oui`) :
+
+  ```
+  php scripts/restore-db.php storage/backups/db-prime_logistics-20261206-023000.sql.gz.enc
+  php scripts/restore-db.php storage/backups/db-prime_logistics-20261206-023000.sql.gz.enc --oui
+  ```
+
+  `--name=autre_base` restaure dans une base de test pour vérifier une sauvegarde sans toucher
+  à la production (à faire une fois par mois).
+- Objectif de reprise : perte maximale d'une journée de données (sauvegarde quotidienne) ;
+  les téléphones gardent leurs événements non envoyés dans leur file et les renvoient.
+
+## 7 ter. Routage de secours (OSRM)
+
+`osrm.base_url` pointe par défaut sur le serveur de démonstration public
+`router.project-osrm.org`, **sans garantie de service** ni de disponibilité. En production :
+prévoir une instance OSRM dédiée (VPS avec l'extrait OpenStreetMap France) ou un second
+fournisseur, et renseigner son adresse dans `osrm.base_url`. TomTom reste le fournisseur
+principal avec trafic ; OSRM ne sert qu'au calcul des matrices et en secours.
 
 ## 8. Vérification finale
 
@@ -80,7 +113,22 @@ connexion de plus de 30 jours.
 
 ## 9. Retour arrière
 
-- Garder une copie de la base avant chaque migration (export depuis l'espace IONOS).
-- Pour revenir en arrière : remettre les fichiers de la version précédente, restaurer la base
-  si une migration a été appliquée (la migration `002_lieux_contact` modifie la colonne `nom` des lieux).
-- Supprimer la tâche cron si elle ne doit plus tourner.
+- **Avant chaque mise à jour** : `php scripts/backup-db.php` (sauvegarde horodatée), puis
+  seulement `php scripts/migrate.php`.
+- Pour revenir en arrière : remettre les fichiers de la version précédente, puis restaurer la
+  sauvegarde prise juste avant la migration (`scripts/restore-db.php … --oui`). Les migrations
+  ne sont pas réversibles automatiquement :
+  - `002_lieux_contact` tronque `lieux.nom` à 60 caractères (perte définitive sans sauvegarde) ;
+  - `003` à `006` ajoutent seulement des colonnes ou des index : l'ancienne version du code
+    fonctionne avec, une restauration n'est pas obligatoire.
+- Supprimer les tâches cron si elles ne doivent plus tourner.
+
+## 10. Réglages de sécurité de production (audit V1.3.1)
+
+Dans `config/config.php` :
+
+- `'env' => 'prod'`, `'allow_test_tunnels' => false`, `'allowed_origins' => ['https://votre-domaine.fr']` ;
+- `'trust_proxy_headers' => true` **seulement** si un proxy (Cloudflare, reverse proxy IONOS)
+  termine le HTTPS devant Apache : le cookie de session est alors posé avec `Secure` et HSTS est émis ;
+- `'trust_cf_header'` : laisser `null` (faux en prod) sauf tunnel cloudflared local ;
+- base injoignable : l'API répond désormais `503` (plus aucun mode sans compte de secours).

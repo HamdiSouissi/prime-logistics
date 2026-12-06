@@ -32,13 +32,47 @@ final class TourneesTypesRepository extends Repository
             'SELECT ttl.position, ttl.lieu_id, l.id, l.nom, l.telephone, l.email, l.informations, l.adresse, l.lat, l.lng, l.type, l.favori,
                     l.enseigne, l.creneau_debut, l.creneau_fin, l.duree_apprise_min
              FROM tournees_types_lieux ttl
-             JOIN lieux l ON l.id = ttl.lieu_id
+             JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = ?
              WHERE ttl.tournee_type_id = ? AND ttl.archive = 0
              ORDER BY ttl.position',
-            [$id]
+            [$this->entreprise(), $id]
         );
 
         return $tournee;
+    }
+
+    /**
+     * Audit PERF-03 : lieux (non archivés, dans l'ordre) de plusieurs tournées
+     * types en UNE requête, au lieu d'un findAvecLieux() par tournée.
+     *
+     * @param list<string> $ids
+     * @return array<string, list<array<string, mixed>>> lieux par identifiant de tournée type
+     */
+    public function lieuxParTournees(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, static fn ($id): bool => is_string($id) && $id !== '')));
+        if ($ids === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($ids), '?'));
+        $lignes = $this->fetchAll(
+            "SELECT ttl.tournee_type_id, ttl.position, ttl.lieu_id, l.id, l.nom, l.telephone, l.email, l.informations, l.adresse,
+                    l.lat, l.lng, l.type, l.favori, l.enseigne, l.creneau_debut, l.creneau_fin, l.duree_apprise_min
+             FROM tournees_types_lieux ttl
+             JOIN tournees_types tt ON tt.id = ttl.tournee_type_id AND tt.entreprise_id = ?
+             JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = tt.entreprise_id
+             WHERE ttl.tournee_type_id IN ($marques) AND ttl.archive = 0
+             ORDER BY ttl.tournee_type_id, ttl.position",
+            [$this->entreprise(), ...$ids]
+        );
+        $parTournee = array_fill_keys($ids, []);
+        foreach ($lignes as $ligne) {
+            $tourneeTypeId = (string) $ligne['tournee_type_id'];
+            unset($ligne['tournee_type_id']);
+            $parTournee[$tourneeTypeId][] = $ligne;
+        }
+
+        return $parTournee;
     }
 
     public function create(string $id, string $nom, bool $ponctuelle = false): void
@@ -60,19 +94,35 @@ final class TourneesTypesRepository extends Repository
     public function replaceLieux(string $tourneeTypeId, array $lieux): void
     {
         // lieux : liste ordonnée [{id, archive?}]
-        $this->run('DELETE FROM tournees_types_lieux WHERE tournee_type_id = ?', [$tourneeTypeId]);
-        $statement = $this->pdo->prepare(
-            'INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive)
-             VALUES (?, ?, ?, ?)'
-        );
-        foreach (array_values($lieux) as $position => $lieu) {
-            $statement->execute([
-                $tourneeTypeId,
-                (string) $lieu['id'],
-                $position,
-                !empty($lieu['archive']) ? 1 : 0,
-            ]);
-        }
+        // Audit ARC-01 : remplacement atomique (jamais de tournée type vidée à mi-chemin).
+        // Audit SEC-13 : la tournée type ET chaque lieu doivent appartenir à l'entreprise.
+        self::enTransaction($this->pdo, function () use ($tourneeTypeId, $lieux): void {
+            $proprietaire = $this->fetchOne(
+                'SELECT id FROM tournees_types WHERE entreprise_id = ? AND id = ? FOR UPDATE',
+                [$this->entreprise(), $tourneeTypeId]
+            );
+            if ($proprietaire === null) {
+                throw new \DomainException('Tournée type introuvable.');
+            }
+            $this->run('DELETE FROM tournees_types_lieux WHERE tournee_type_id = ?', [$tourneeTypeId]);
+            $statement = $this->pdo->prepare(
+                'INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive)
+                 SELECT ?, l.id, ?, ? FROM lieux l WHERE l.entreprise_id = ? AND l.id = ?'
+            );
+            $position = 0;
+            foreach (array_values($lieux) as $lieu) {
+                $statement->execute([
+                    $tourneeTypeId,
+                    $position,
+                    !empty($lieu['archive']) ? 1 : 0,
+                    $this->entreprise(),
+                    (string) $lieu['id'],
+                ]);
+                if ($statement->rowCount() > 0) {
+                    $position++;
+                }
+            }
+        });
     }
 
     /** Dates d'affectations à venir (aujourd'hui inclus) pour une tournée type. */

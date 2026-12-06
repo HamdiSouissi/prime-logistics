@@ -1,0 +1,189 @@
+<?php
+declare(strict_types=1);
+
+use PrimeLogistics\Config;
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Http\Response;
+use PrimeLogistics\Security\Validator;
+use PrimeLogistics\Support\Database;
+use PrimeLogistics\Repositories\AffectationsRepository;
+use PrimeLogistics\Repositories\ArretsRepository;
+use PrimeLogistics\Repositories\EntreprisesRepository;
+use PrimeLogistics\Repositories\EvenementsRepository;
+use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\PausesRepository;
+use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\SessionsRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
+use PrimeLogistics\Repositories\TourneesTypesRepository;
+use PrimeLogistics\Repositories\UtilisateursRepository;
+use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\RepartitionService;
+use PrimeLogistics\Services\SyncService;
+use PrimeLogistics\Services\TourTypeStatsService;
+use PrimeLogistics\Services\TspSolver;
+
+/**
+ * API métier — planning de la semaine et affectations.
+ * Inclus par public/api/index.php (même portée : $router, $request, $buildAuth,
+ * $buildRouting et les fonctions de garde sont disponibles). Audit ARC-02 :
+ * routes regroupées par domaine, sans framework ; jamais servi par le web (src/).
+ */
+
+// ---------------------------------------------------------------- planning ---
+
+/** Lundi de la semaine contenant la date passée (ou d'aujourd'hui). */
+// Audit QUA-02 : calculs en jours calendaires (DateTimeImmutable), jamais
+// « ± N × 86 400 s » qui dérive d'une heure au changement d'heure (Europe/Paris).
+$lundiDe = static function (string $date): string {
+    try {
+        $jour = new DateTimeImmutable($date);
+    } catch (Exception) {
+        $jour = new DateTimeImmutable('today');
+    }
+
+    return $jour->modify('monday this week')->format('Y-m-d');
+};
+$plusJours = static fn (string $date, int $jours): string => (new DateTimeImmutable($date))
+    ->modify(($jours >= 0 ? '+' : '') . $jours . ' days')->format('Y-m-d');
+$ecartJours = static fn (string $de, string $a): int => (int) (new DateTimeImmutable(substr($de, 0, 10)))
+    ->diff(new DateTimeImmutable(substr($a, 0, 10)))->format('%r%a');
+
+/** Passe à « non_faite » toute affectation passée jamais démarrée (M3). */
+// Audit SEC-09 : jamais d'écriture en mode « Voir en tant que » (lecture seule).
+// La même mise à jour tourne aussi chaque nuit via scripts/purge.php.
+$marquerNonFaites = static function (array $session): void {
+    if (!empty($session['apercu'])) {
+        return;
+    }
+    $affectations = new AffectationsRepository(Database::get(Config::all()), (string) $session['entreprise_id']);
+    $affectations->marquerNonFaites(date('Y-m-d'));
+};
+
+$router->register('planning.week', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $marquerNonFaites, $plusJours, $ecartJours): void {
+    $session = $sessionOuRefusee();
+    $marquerNonFaites($session);
+    $payload = $request->json();
+    $date = is_string($payload['date'] ?? null) && trim((string) $payload['date']) !== '' ? (string) $payload['date'] : date('Y-m-d');
+    $lundi = $lundiDe($date);
+    $affectations = new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $rows = $affectations->semaine($lundi);
+    $jours = [];
+    for ($i = 0; $i < 7; $i++) {
+        $jourDate = $plusJours($lundi, $i);
+        $jours[] = [
+            'date' => $jourDate,
+            'label' => ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][$i],
+            'affectations' => [],
+        ];
+    }
+    foreach ($rows as $row) {
+        $index = $ecartJours($lundi, (string) $row['date']);
+        if ($index < 0 || $index > 6) {
+            continue;
+        }
+        $jours[$index]['affectations'][] = [
+            'id' => (string) $row['id'],
+            'tourtype_id' => (string) $row['tournee_type_id'],
+            'tourtype_nom' => (string) $row['tournee_type_nom'],
+            'chauffeur_id' => (string) $row['chauffeur_id'],
+            'chauffeur_nom' => (string) $row['chauffeur_nom'],
+            'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
+            'statut' => (string) $row['statut'],
+        ];
+    }
+    Response::success(['lundi' => $lundi, 'days' => $jours]);
+});
+
+$router->register('planning.assign', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $date = is_string($payload['date'] ?? null) ? (string) $payload['date'] : '';
+    $tourTypeId = is_string($payload['tourtype_id'] ?? null) ? (string) $payload['tourtype_id'] : '';
+    $chauffeurId = is_string($payload['chauffeur_id'] ?? null) ? (string) $payload['chauffeur_id'] : '';
+    $depart = is_string($payload['depart_prevu'] ?? null) ? (string) $payload['depart_prevu'] : null;
+    if ($date === '' || $tourTypeId === '' || $chauffeurId === '') {
+        Response::error('INVALID_ASSIGN', 'Renseignez la date, la tournée type et le chauffeur.', 400);
+    }
+    // M4c : le passé est en lecture seule (Terminée / Non faite, jamais modifié).
+    if ($date < date('Y-m-d')) {
+        Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $tourtypes = new TourneesTypesRepository($pdo, (string) $session['entreprise_id']);
+    $utilisateurs = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
+    $affectations = new AffectationsRepository($pdo, (string) $session['entreprise_id']);
+    if ($tourtypes->find($tourTypeId) === null) {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
+    }
+    $chauffeur = $utilisateurs->find($chauffeurId);
+    if ($chauffeur === null || (int) $chauffeur['actif'] !== 1) {
+        Response::error('CHAUFFEUR_NOT_FOUND', 'Compte inconnu ou désactivé.', 404);
+    }
+    $conflit = null;
+    $existant = $affectations->findByJourChauffeur($date, $chauffeurId);
+    if ($existant !== null && (string) $existant['tournee_type_id'] !== $tourTypeId) {
+        $typePrecedent = $tourtypes->find((string) $existant['tournee_type_id']);
+        $nom = $typePrecedent !== null ? (string) $typePrecedent['nom'] : 'une autre tournée';
+        $conflit = ['message' => $chauffeur['nom'] . ' a déjà ' . $nom . ' ce jour-là.'];
+    }
+    $id = $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart);
+    Response::success(['id' => $id, 'conflit' => $conflit]);
+});
+
+$router->register('planning.unassign', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
+    if ($id === '') {
+        Response::error('INVALID_ASSIGN', 'Affectation inconnue.', 400);
+    }
+    // M4c : le passé est en lecture seule — une affectation passée ne peut pas
+    // être retirée (son statut raconte ce qui s'est passé ou pas).
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $affStmt = $pdo->prepare('SELECT date, tournee_type_id FROM affectations WHERE entreprise_id = ? AND id = ?');
+    $affStmt->execute([$entrepriseId, $id]);
+    $affRow = $affStmt->fetch(\PDO::FETCH_ASSOC);
+    $date = is_array($affRow) ? (string) ($affRow['date'] ?? '') : '';
+    $tourneeTypeId = is_array($affRow) ? (string) ($affRow['tournee_type_id'] ?? '') : '';
+    if ($date !== '' && $date < date('Y-m-d')) {
+        Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        (new AffectationsRepository($pdo, $entrepriseId))->unassign($id);
+        if ($tourneeTypeId !== '') {
+            $resteStmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM affectations WHERE entreprise_id = ? AND tournee_type_id = ?'
+            );
+            $resteStmt->execute([$entrepriseId, $tourneeTypeId]);
+            if ((int) $resteStmt->fetchColumn() === 0) {
+                $supprType = $pdo->prepare(
+                    'DELETE FROM tournees_types WHERE entreprise_id = ? AND id = ? AND ponctuelle = 1'
+                );
+                $supprType->execute([$entrepriseId, $tourneeTypeId]);
+            }
+        }
+        $pdo->commit();
+    } catch (\Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
+
+    Response::success(['removed' => true]);
+});
+
+$router->register('planning.copy_previous_week', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $plusJours): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $date = is_string($payload['date'] ?? null) && trim((string) $payload['date']) !== '' ? (string) $payload['date'] : date('Y-m-d');
+    $lundiCible = $lundiDe($date);
+    $lundiSource = $plusJours($lundiCible, -7);
+    $affectations = new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    [$copied, $deja] = $affectations->copySemaine($lundiSource, $lundiCible);
+    Response::success(['copied' => $copied, 'deja_affectees' => $deja]);
+});

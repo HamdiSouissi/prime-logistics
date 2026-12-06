@@ -179,6 +179,15 @@ try {
     $blocked = $e->getMessage();
 }
 $check('limitation : 5 échecs en 15 min', $blocked === 'Trop de tentatives. Réessayez dans 15 minutes.', (string) $blocked);
+// Audit SEC-10 : les 5 échecs d'une autre IP ne verrouillent pas le compte ailleurs.
+$autreIp = null;
+try {
+    $service->login('karim@test.fr', 'MauvaisMotDePasse', '10.1.1.1');
+} catch (DomainException $e) {
+    $autreIp = $e->getMessage();
+}
+$check('SEC-10 : autre IP non bloquée par les échecs d’un tiers', $autreIp === 'E-mail ou mot de passe incorrect.', (string) $autreIp);
+$pdo->exec("DELETE FROM tentatives_connexion WHERE ip = '10.1.1.1'");
 
 // --- Partie HTTP (serveur de test, CSRF et garde de session réels). ---
 $testConfigPath = testConfigFile('auth', $testConfig);
@@ -290,10 +299,17 @@ if ($ready) {
     $check('CSRF manquant → 403', $r['status'] === 403, 'HTTP ' . $r['status']);
 
     // auth.password avec jeton CSRF → 200 ; seule la session courante survit.
-    $r = $post('auth.password', ['current' => 'MotDePasseKarim2', 'password' => 'FinalMotDePasse3'], $cookieA, $csrfA);
+    $setCookieRot = null;
+    $r = $post('auth.password', ['current' => 'MotDePasseKarim2', 'password' => 'FinalMotDePasse3'], $cookieA, $csrfA, $setCookieRot);
     $check('auth.password avec CSRF → 200', $r['status'] === 200 && ($r['body']['data']['changed'] ?? false) === true, 'HTTP ' . $r['status']);
+    // Audit SEC-11 : le jeton de la session courante tourne (nouveau cookie + nouveau CSRF).
+    $check('auth.password : nouveau cookie et nouveau CSRF', is_string($setCookieRot) && $setCookieRot !== $cookieA
+        && is_string($r['body']['data']['csrf'] ?? null) && ($r['body']['data']['csrf'] ?? '') !== $csrfA);
     $r = $post('auth.me', [], $cookieA);
-    $check('session courante reste valide après changement', $r['status'] === 200, 'HTTP ' . $r['status']);
+    $check('ancien jeton révoqué après rotation → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
+    $cookieA = (string) $setCookieRot;
+    $r = $post('auth.me', [], $cookieA);
+    $check('session courante reste valide après changement (nouveau jeton)', $r['status'] === 200, 'HTTP ' . $r['status']);
     $r = $post('optimize', ['depot' => ['lat' => 45.75, 'lng' => 4.85], 'stops' => []], $cookieB);
     $check('autre session supprimée après changement → 401', $r['status'] === 401, 'HTTP ' . $r['status']);
 
