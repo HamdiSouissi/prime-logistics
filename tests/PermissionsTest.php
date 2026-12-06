@@ -76,7 +76,7 @@ return [
     // car Config::get lit « rate_limit.places.list » par segments.
     'rate_limit' => [
         'auth' => ['login' => 100],
-        'places' => ['list' => 100, 'save' => 100, 'archive' => 100, 'delete' => 100],
+        'places' => ['list' => 100, 'usage' => 100, 'save' => 100, 'archive' => 100, 'delete' => 100],
         'tourtypes' => ['list' => 100, 'stats' => 100, 'save' => 100, 'delete' => 100],
         'planning' => ['week' => 100, 'assign' => 100, 'unassign' => 100, 'copy_previous_week' => 100],
         'tours' => ['today' => 100, 'sync' => 100],
@@ -323,6 +323,7 @@ $sessions = ['admin' => $admin, 'dispatcher' => $disp, 'chauffeur' => $karim];
 // pas encore implémentée) est exclue : elle répondrait 400 UNKNOWN_ACTION.
 $matrice = [
     'places.list' => ['admin', 'dispatcher'],
+    'places.usage' => ['admin', 'dispatcher'],
     'places.save' => ['admin', 'dispatcher'],
     'places.archive' => ['admin', 'dispatcher'],
     'places.delete' => ['admin', 'dispatcher'],
@@ -354,6 +355,7 @@ $eventSync = ['id' => Repository::uuid(), 'type' => 'depart', 'tourId' => 'aaaa7
 $tempIdRef = '';
 $payloads = [
     'places.list' => static fn (): array => [],
+    'places.usage' => static fn (): array => ['id' => $L1],
     'places.save' => static fn (): array => ['place' => ['nom' => 'Perm Nouveau', 'lat' => 45.75, 'lng' => 4.85]],
     'places.archive' => static fn (): array => ['id' => $L_ARCH],
     'tourtypes.list' => static fn (): array => [],

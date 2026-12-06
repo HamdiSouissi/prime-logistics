@@ -12,11 +12,10 @@ import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
 import { clear, el, icon } from '../ui/dom.js';
-import { confirmDialog } from '../ui/dialog.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneColor, enseigneLabel, synchroniserCarnetLieux } from '../v11.js';
 import {
-  confirmerSuppressionPoint, construireSectionArchives, creerActionsArchive, reactiverPoint,
+  confirmerArchivagePoint, confirmerSuppressionPoint, construireSectionArchives, creerActionsArchive, reactiverPoint,
 } from '../ui/lg-archived-places.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -437,31 +436,13 @@ function renderFichePoint(root, lieuInitial, onRetour) {
         className: 'row pt-danger-row',
         text: 'Archiver le point',
         on: {
-          click: async () => {
-            const ok = await confirmDialog({
-              title: `Archiver ${etat.nom} ?`,
-              message: 'Ce point ne sera plus proposé lors des prochains ajouts.',
-              confirmLabel: 'Archiver',
-              danger: true,
+          click: () => {
+            void confirmerArchivagePoint({ id: etat.id, nom: etat.nom }, {
+              onArchive: () => {
+                derniersLieux = null;
+                onRetour();
+              },
             });
-            if (!ok) return;
-            try {
-              await apiRequest('places.archive', { id: etat.id, archive: true });
-              derniersLieux = null;
-              invaliderPointsCarte();
-              try {
-                const { invaliderVuesTourtypes } = await import('../tourtype-actions.js');
-                invaliderVuesTourtypes();
-              } catch { /* ignore */ }
-              try {
-                const { invaliderCacheRepartition } = await import('./repartition.js');
-                invaliderCacheRepartition();
-              } catch { /* ignore */ }
-              notifierBureau('Point archivé');
-              onRetour();
-            } catch (err) {
-              showToast(err?.message ?? 'Archivage impossible.');
-            }
           },
         },
       }),

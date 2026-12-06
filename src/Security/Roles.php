@@ -54,6 +54,7 @@ final class Roles
         'model' => self::TOUS,
         'export' => self::TOUS,
         'places.list' => self::ENCADREMENT,
+        'places.usage' => self::ENCADREMENT,
         'places.save' => self::ENCADREMENT,
         'places.archive' => self::ENCADREMENT,
         'places.delete' => self::ENCADREMENT,

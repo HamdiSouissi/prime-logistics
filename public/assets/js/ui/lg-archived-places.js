@@ -67,27 +67,197 @@ export function animerRepliLigne(rowEl) {
   });
 }
 
+function formaterListeEt(noms) {
+  if (noms.length === 0) return '';
+  if (noms.length === 1) return noms[0];
+  if (noms.length === 2) return `${noms[0]} et ${noms[1]}`;
+  return `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}`;
+}
+
+/**
+ * Demande confirmation avant d'archiver un point, en listant les tournées types
+ * non ponctuelles d'où il sera retiré (`places.usage`).
+ * @param {object} lieu
+ * @param {{ onArchive?: (place: object|null) => void }} [options]
+ */
+export async function confirmerArchivagePoint(lieu, { onArchive = null } = {}) {
+  let tourtypes = [];
+  try {
+    const usage = await apiRequest('places.usage', { id: lieu.id });
+    tourtypes = Array.isArray(usage?.tourtypes) ? usage.tourtypes : [];
+  } catch (err) {
+    notifierBureau(err?.message || 'Impossible de vérifier les tournées liées.', { ton: 'danger' });
+    return false;
+  }
+
+  const noms = tourtypes.map((t) => String(t?.nom ?? '').trim()).filter(Boolean);
+  const nomPoint = String(lieu?.nom ?? 'Ce point').trim() || 'Ce point';
+  const message = noms.length > 0
+    ? `« ${nomPoint} » sera retiré de : ${noms.join(', ')}. Vous pourrez le réactiver plus tard.`
+    : 'Il n’est utilisé dans aucune tournée type.';
+
+  return new Promise((resolve) => {
+    let resolu = false;
+    let enCours = false;
+    const finir = (val) => {
+      if (resolu) return;
+      resolu = true;
+      resolve(val);
+    };
+
+    ouvrirAlerte({
+      icone: 'warning',
+      titre: 'Archiver ce point ?',
+      message,
+      onFermer: () => finir(false),
+      boutons: [
+        {
+          libelle: 'Annuler',
+          role: 'default',
+          onClick: () => !enCours,
+        },
+        {
+          libelle: 'Archiver',
+          role: 'destructive',
+          onClick: async ({ fermer, bouton }) => {
+            if (enCours) return false;
+            enCours = true;
+            const contenuAvant = bouton ? Array.from(bouton.childNodes) : [];
+            const tousBoutons = bouton?.closest('.tt-alert__actions')?.querySelectorAll('button') ?? [];
+            for (const b of tousBoutons) b.disabled = true;
+            if (bouton) {
+              bouton.replaceChildren(
+                el('span', { className: 'lg-spinner', attrs: { 'aria-hidden': 'true' } }),
+                el('span', { text: 'Archivage…' }),
+              );
+            }
+            try {
+              const data = await apiRequest('places.archive', { id: lieu.id, archive: true });
+              const placesLocales = await getPlaces();
+              const existant = placesLocales.find((p) => String(p.id) === String(lieu.id));
+              if (existant) {
+                await putPlace({ ...existant, archive: true, favori: false });
+              }
+              await invaliderCachesLieux();
+              resolu = true;
+              fermer();
+              notifierBureau('Point archivé');
+              onArchive?.(data?.place ?? { ...lieu, archive: true });
+              resolve(true);
+            } catch (err) {
+              enCours = false;
+              for (const b of tousBoutons) b.disabled = false;
+              if (bouton) bouton.replaceChildren(...contenuAvant);
+              notifierBureau(err?.message || 'Archivage impossible.', { ton: 'danger' });
+              return false;
+            }
+            return false;
+          },
+        },
+      ],
+    });
+  });
+}
+
+async function executerReactivation(lieu, restoreTourtypes, onReactive) {
+  const data = await apiRequest('places.archive', {
+    id: lieu.id,
+    archive: false,
+    restore_tourtypes: Boolean(restoreTourtypes),
+  });
+  const placesLocales = await getPlaces();
+  const existant = placesLocales.find((p) => String(p.id) === String(lieu.id));
+  if (existant) {
+    await putPlace({ ...existant, archive: false });
+  }
+  await invaliderCachesLieux();
+  notifierBureau('Point réactivé', { ton: 'success' });
+  onReactive?.(data?.place ?? { ...lieu, archive: false });
+  return true;
+}
+
 /**
  * Réactive un point archivé (`places.archive` avec `archive: false`).
+ * Si le point appartenait à des tournées types, propose de l'y remettre ou de seulement le réactiver.
  * @param {object} lieu
  * @param {{ onReactive?: (place: object|null) => void }} [options]
  */
 export async function reactiverPoint(lieu, { onReactive = null } = {}) {
+  let tourtypes = [];
   try {
-    const data = await apiRequest('places.archive', { id: lieu.id, archive: false });
-    const placesLocales = await getPlaces();
-    const existant = placesLocales.find((p) => String(p.id) === String(lieu.id));
-    if (existant) {
-      await putPlace({ ...existant, archive: false });
-    }
-    await invaliderCachesLieux();
-    notifierBureau('Point réactivé', { ton: 'success' });
-    onReactive?.(data?.place ?? { ...lieu, archive: false });
-    return true;
+    const usage = await apiRequest('places.usage', { id: lieu.id });
+    tourtypes = Array.isArray(usage?.tourtypes) ? usage.tourtypes : [];
   } catch (err) {
     notifierBureau(err?.message || 'Réactivation impossible.', { ton: 'danger' });
     return false;
   }
+
+  const noms = tourtypes.map((t) => String(t?.nom ?? '').trim()).filter(Boolean);
+  if (noms.length === 0) {
+    try {
+      return await executerReactivation(lieu, false, onReactive);
+    } catch (err) {
+      notifierBureau(err?.message || 'Réactivation impossible.', { ton: 'danger' });
+      return false;
+    }
+  }
+
+  return new Promise((resolve) => {
+    let resolu = false;
+    let enCours = false;
+    const finir = (val) => {
+      if (resolu) return;
+      resolu = true;
+      resolve(val);
+    };
+
+    const lancerChoix = async (restoreTourtypes, fermer, bouton) => {
+      if (enCours) return false;
+      enCours = true;
+      const contenuAvant = bouton ? Array.from(bouton.childNodes) : [];
+      const tousBoutons = bouton?.closest('.tt-alert__actions')?.querySelectorAll('button') ?? [];
+      for (const b of tousBoutons) b.disabled = true;
+      if (bouton) {
+        bouton.replaceChildren(
+          el('span', { className: 'lg-spinner', attrs: { 'aria-hidden': 'true' } }),
+          el('span', { text: 'Réactivation…' }),
+        );
+      }
+      try {
+        await executerReactivation(lieu, restoreTourtypes, onReactive);
+        resolu = true;
+        fermer();
+        resolve(true);
+      } catch (err) {
+        enCours = false;
+        for (const b of tousBoutons) b.disabled = false;
+        if (bouton) bouton.replaceChildren(...contenuAvant);
+        notifierBureau(err?.message || 'Réactivation impossible.', { ton: 'danger' });
+        return false;
+      }
+      return false;
+    };
+
+    ouvrirAlerte({
+      icone: 'refresh',
+      titre: 'Réactiver le point',
+      message: `Le remettre dans ${formaterListeEt(noms)} ?`,
+      largeur: 320,
+      onFermer: () => finir(false),
+      boutons: [
+        {
+          libelle: 'Seulement réactiver',
+          role: 'cancel',
+          onClick: ({ fermer, bouton }) => lancerChoix(false, fermer, bouton),
+        },
+        {
+          libelle: 'Remettre dans les tournées',
+          role: 'default',
+          onClick: ({ fermer, bouton }) => lancerChoix(true, fermer, bouton),
+        },
+      ],
+    });
+  });
 }
 
 /**

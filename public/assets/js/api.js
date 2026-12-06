@@ -206,9 +206,10 @@ export async function apiRequest(action, payload = {}, options = {}) {
 
   if (canDedupe) {
     inFlight.set(key, promesse);
-    promesse.finally(() => {
+    const nettoyer = () => {
       if (inFlight.get(key) === promesse) inFlight.delete(key);
-    });
+    };
+    promesse.then(nettoyer, nettoyer);
   }
 
   return promesse;

@@ -1,5 +1,13 @@
 # Changelog — Prime Logistics
 
+## [1.3.2-6] — 2026-12-06
+
+Correctifs archivage réversible, file hors ligne et migration 010. Cache `prime-v110` / `v110`.
+
+- **Archivage réversible (`places.usage`, `places.archive`)** : l'archivage d'un point conserve les lignes `tournees_types_lieux` avec `ttl.archive = 1` (et sa `position`) au lieu de les supprimer ; `replaceLieux` préserve les points archivés ; nouvelle lecture `places.usage` pour afficher la liste réelle des tournées types non ponctuelles avant archivage et proposer à la réactivation « Seulement réactiver » ou « Remettre dans les tournées » (position d'origine ou fin de tournée si occupée ; tournées ponctuelles jamais proposées).
+- **File d'envoi hors ligne (`api.js`)** : remplacement de `promesse.finally(...)` par `promesse.then(nettoyer, nettoyer)` sur le dédoublonnage `inFlight` afin d'éviter toute promesse rejetée non interceptée lorsque le réseau est coupé.
+- **Migration 010 idempotente (`010_lieux_archive_et_suppression.sql` & `scripts/migrate.php`)** : garde conditionnelle sur `information_schema` pour chaque étape de la migration 010, et découpage SQL instruction par instruction dans `scripts/migrate.php` pour ne jamais marquer une migration partiellement appliquée après une erreur `1050/1060/1061/1826`.
+
 ## [1.3.2-5] — 2026-12-06
 
 Loader d'optimisation (style Apple) et gestion complète des points archivés et suppression définitive. Cache `prime-v109` / `v109`.

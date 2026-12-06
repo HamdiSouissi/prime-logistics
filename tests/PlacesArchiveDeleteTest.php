@@ -65,7 +65,7 @@ return [
     'ai' => ['enabled' => false],
     'rate_limit' => [
         'auth' => ['login' => 100],
-        'places' => ['list' => 100, 'save' => 100, 'archive' => 100, 'delete' => 100],
+        'places' => ['list' => 100, 'usage' => 100, 'save' => 100, 'archive' => 100, 'delete' => 100],
         'tourtypes' => ['list' => 100, 'get' => 100, 'save' => 100, 'move_places' => 100],
         'history' => ['list' => 100],
     ],
@@ -108,8 +108,10 @@ $ADMIN_B = 'bbbbbbbb-bbbb-4bbb-8bbb-111111111111';
 
 $L_ACTIF = 'dddd1111-1111-4111-8111-111111111111';
 $L_SUPPR = 'dddd1111-1111-4111-8111-222222222222';
+$L_TROIS = 'dddd1111-1111-4111-8111-444444444444';
 $L_AUTRE_ENT = 'dddd2222-2222-4222-8222-333333333333';
 $TT_A = 'ffff1111-1111-4111-8111-111111111111';
+$TT_PONCT = 'ffff1111-1111-4111-8111-999999999999';
 $TOUR_PASSEE = 'aaaa9999-9999-4999-8999-111111111111';
 $ARRET_PASSE = 'aaaa8888-8888-4888-8888-111111111111';
 
@@ -128,13 +130,19 @@ $insUser->execute([$ADMIN_B, $ENT_B, 'Admin B', 'admin.b@test.fr', password_hash
 $insLieu = $pdo->prepare('INSERT INTO lieux (id, entreprise_id, nom, adresse, lat, lng, type, archive) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
 $insLieu->execute([$L_ACTIF, $ENT_A, 'Magasin Actif', '10 Rue Victor Hugo, 69002 Lyon', 45.7520, 4.8280, 'magasin', 0]);
 $insLieu->execute([$L_SUPPR, $ENT_A, 'Boutique Historique', '25 Avenue Jean Jaurès, 69007 Lyon', 45.7440, 4.8390, 'boutique', 0]);
+$insLieu->execute([$L_TROIS, $ENT_A, 'Magasin Trois', '5 Rue Mercière, 69002 Lyon', 45.7640, 4.8330, 'magasin', 0]);
 $insLieu->execute([$L_AUTRE_ENT, $ENT_B, 'Point B', '1 Place B', 45.7100, 4.7100, 'magasin', 1]);
 
-$pdo->prepare('INSERT INTO tournees_types (id, entreprise_id, nom) VALUES (?, ?, ?)')->execute([$TT_A, $ENT_A, 'Tournée A']);
+$pdo->prepare('INSERT INTO tournees_types (id, entreprise_id, nom, ponctuelle) VALUES (?, ?, ?, 0)')->execute([$TT_A, $ENT_A, 'Tournée A']);
+$pdo->prepare('INSERT INTO tournees_types (id, entreprise_id, nom, ponctuelle) VALUES (?, ?, ?, 1)')->execute([$TT_PONCT, $ENT_A, 'Ponctuelle X']);
 $pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive) VALUES (?, ?, ?, 0)')
     ->execute([$TT_A, $L_ACTIF, 0]);
 $pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive) VALUES (?, ?, ?, 0)')
     ->execute([$TT_A, $L_SUPPR, 1]);
+$pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive) VALUES (?, ?, ?, 0)')
+    ->execute([$TT_A, $L_TROIS, 2]);
+$pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive) VALUES (?, ?, ?, 0)')
+    ->execute([$TT_PONCT, $L_SUPPR, 0]);
 
 $hier = date('Y-m-d', strtotime('-1 day'));
 $pdo->prepare(
@@ -221,13 +229,23 @@ try {
         && ($r['body']['error']['message'] ?? '') === 'Archivez le point avant de le supprimer',
         'HTTP ' . $r['status'] . ' ' . json_encode($r['body'], JSON_UNESCAPED_UNICODE));
 
-    // 2. Archiver le point -> places.archive { archive: true } -> archive = 1 et retiré des tournées types
+    // 1b. places.usage avant archivage : liste les tournées types non ponctuelles uniquement.
+    $r = $post('places.usage', ['id' => $L_SUPPR], $admin);
+    $nomsUsage = array_map(static fn (array $t): string => (string) $t['nom'], $r['body']['data']['tourtypes'] ?? []);
+    $check('places.usage avant archivage exclut les ponctuelles', $r['status'] === 200 && $nomsUsage === ['Tournée A'], json_encode($nomsUsage));
+
+    // 2. Archiver le point -> places.archive { archive: true } -> archive = 1 et absent des tournées types, mais ligne ttl conservée
     $r = $post('places.archive', ['id' => $L_SUPPR, 'archive' => true], $disp);
     $check('places.archive → 200 et archive=true', $r['status'] === 200 && ($r['body']['data']['place']['archive'] ?? false) === true);
 
     $r = $post('tourtypes.get', ['id' => $TT_A], $admin);
     $idsTt = array_map(static fn (array $p): string => (string) $p['id'], $r['body']['data']['tourtype']['places'] ?? []);
-    $check('point archivé retiré de la tournée type', $idsTt === [$L_ACTIF], implode(',', $idsTt));
+    $check('point archivé absent de la tournée type', $idsTt === [$L_ACTIF, $L_TROIS], implode(',', $idsTt));
+
+    $ttlArch = $pdo->prepare('SELECT position, archive FROM tournees_types_lieux WHERE tournee_type_id = ? AND lieu_id = ?');
+    $ttlArch->execute([$TT_A, $L_SUPPR]);
+    $ttlRow = $ttlArch->fetch(PDO::FETCH_ASSOC);
+    $check('appartenance tournees_types_lieux conservée avec archive=1 et position=1', is_array($ttlRow) && (int) $ttlRow['archive'] === 1 && (int) $ttlRow['position'] === 1);
 
     // 3. Modifier un point archivé -> 409
     $r = $post('places.save', ['place' => ['id' => $L_SUPPR, 'nom' => 'Modif Interdite', 'lat' => 45.744, 'lng' => 4.839]], $admin);
@@ -249,16 +267,51 @@ try {
     $r = $post('tourtypes.move_places', ['to' => $TT_A, 'places' => [$L_SUPPR]], $admin);
     $check('tourtypes.move_places avec point archivé → 409', $r['status'] === 409, 'HTTP ' . $r['status']);
 
-    // 5. Réactiver puis réarchiver pour vérifier la réactivation
-    $r = $post('places.archive', ['id' => $L_SUPPR, 'archive' => false], $admin);
-    $check('places.archive {archive: false} réactive le point', $r['status'] === 200 && ($r['body']['data']['place']['archive'] ?? true) === false);
+    // 5a. Réactiver avec « Remettre dans les tournées » (restore_tourtypes: true) → revient à sa position d'origine (pos 1)
+    $r = $post('places.usage', ['id' => $L_SUPPR], $admin);
+    $nomsArch = array_map(static fn (array $t): string => (string) $t['nom'], $r['body']['data']['tourtypes'] ?? []);
+    $check('places.usage sur point archivé renvoie les tournées types archivées avec lui', $r['status'] === 200 && $nomsArch === ['Tournée A'], json_encode($nomsArch));
 
-    // Non réajouté automatiquement dans la tournée type
+    $r = $post('places.archive', ['id' => $L_SUPPR, 'archive' => false, 'restore_tourtypes' => true], $admin);
+    $check('réactivation avec « Remettre » → archive=false', $r['status'] === 200 && ($r['body']['data']['place']['archive'] ?? true) === false);
+
     $r = $post('tourtypes.get', ['id' => $TT_A], $admin);
     $idsTt = array_map(static fn (array $p): string => (string) $p['id'], $r['body']['data']['tourtype']['places'] ?? []);
-    $check('réactivation ne remet pas automatiquement dans les anciennes tournées', $idsTt === [$L_ACTIF]);
+    $check('réactivation avec « Remettre » restaure la position d’origine', $idsTt === [$L_ACTIF, $L_SUPPR, $L_TROIS], implode(',', $idsTt));
 
-    // Ré-archiver avant les contrôles de suppression
+    $r = $post('tourtypes.get', ['id' => $TT_PONCT], $admin);
+    $idsPonct = array_map(static fn (array $p): string => (string) $p['id'], $r['body']['data']['tourtype']['places'] ?? []);
+    $check('tournée ponctuelle jamais proposée ni réactivée', $idsPonct === [], implode(',', $idsPonct));
+
+    // 5b. Si la position d'origine est prise entre-temps, « Remettre » le place en fin de tournée
+    $post('places.archive', ['id' => $L_SUPPR, 'archive' => true], $admin);
+    $r = $post('tourtypes.save', [
+        'tourtype' => [
+            'id' => $TT_A,
+            'nom' => 'Tournée A',
+            'places' => [
+                ['id' => $L_ACTIF, 'nom' => 'Magasin Actif', 'lat' => 45.752, 'lng' => 4.828],
+                ['id' => $L_TROIS, 'nom' => 'Magasin Trois', 'lat' => 45.764, 'lng' => 4.833],
+            ],
+        ],
+    ], $admin);
+    $check('tourtypes.save des actifs réussit sans perdre l’appartenance archivée', $r['status'] === 200);
+    $post('places.archive', ['id' => $L_SUPPR, 'archive' => false, 'restore_tourtypes' => true], $admin);
+    $r = $post('tourtypes.get', ['id' => $TT_A], $admin);
+    $idsTt = array_map(static fn (array $p): string => (string) $p['id'], $r['body']['data']['tourtype']['places'] ?? []);
+    $check('si position d’origine occupée, « Remettre » place le point en fin de tournée', $idsTt === [$L_ACTIF, $L_TROIS, $L_SUPPR], implode(',', $idsTt));
+
+    // 5c. Réactiver avec « Seulement réactiver » (restore_tourtypes: false) → actif mais hors tournées
+    $post('places.archive', ['id' => $L_SUPPR, 'archive' => true], $admin);
+    $r = $post('places.archive', ['id' => $L_SUPPR, 'archive' => false, 'restore_tourtypes' => false], $admin);
+    $check('« Seulement réactiver » → archive=false', $r['status'] === 200 && ($r['body']['data']['place']['archive'] ?? true) === false);
+
+    $r = $post('tourtypes.get', ['id' => $TT_A], $admin);
+    $idsTt = array_map(static fn (array $p): string => (string) $p['id'], $r['body']['data']['tourtype']['places'] ?? []);
+    $check('« Seulement réactiver » garde le point hors tournées', $idsTt === [$L_ACTIF, $L_TROIS], implode(',', $idsTt));
+
+    // Remettre dans TT_A puis archiver pour tester que places.delete supprime bien les lignes ttl archivées
+    $post('tourtypes.move_places', ['to' => $TT_A, 'places' => [$L_SUPPR]], $admin);
     $post('places.archive', ['id' => $L_SUPPR, 'archive' => true], $admin);
 
     // 6. Chauffeur -> 403
@@ -287,6 +340,10 @@ try {
     $stmtLieu = $pdo->prepare('SELECT COUNT(*) FROM lieux WHERE id = ?');
     $stmtLieu->execute([$L_SUPPR]);
     $check('lieu supprimé de la table lieux', (int) $stmtLieu->fetchColumn() === 0);
+
+    $stmtTtl = $pdo->prepare('SELECT COUNT(*) FROM tournees_types_lieux WHERE lieu_id = ?');
+    $stmtTtl->execute([$L_SUPPR]);
+    $check('plus aucune ligne tournees_types_lieux pour le point supprimé', (int) $stmtTtl->fetchColumn() === 0);
 
     $stmtArret = $pdo->prepare('SELECT lieu_id, lieu_nom, lieu_adresse FROM arrets WHERE id = ?');
     $stmtArret->execute([$ARRET_PASSE]);

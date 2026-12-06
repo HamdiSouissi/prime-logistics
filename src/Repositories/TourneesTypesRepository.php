@@ -104,22 +104,60 @@ final class TourneesTypesRepository extends Repository
             if ($proprietaire === null) {
                 throw new \DomainException('Tournée type introuvable.');
             }
+            $archivesConserves = $this->fetchAll(
+                'SELECT ttl.lieu_id, ttl.position
+                 FROM tournees_types_lieux ttl
+                 JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = ?
+                 WHERE ttl.tournee_type_id = ? AND ttl.archive = 1 AND l.archive = 1
+                 ORDER BY ttl.position ASC',
+                [$this->entreprise(), $tourneeTypeId]
+            );
             $this->run('DELETE FROM tournees_types_lieux WHERE tournee_type_id = ?', [$tourneeTypeId]);
             $statement = $this->pdo->prepare(
                 'INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive)
                  SELECT ?, l.id, ?, ? FROM lieux l WHERE l.entreprise_id = ? AND l.id = ?'
             );
             $position = 0;
+            $positionsOccupees = [];
+            $lieuxInseres = [];
             foreach (array_values($lieux) as $lieu) {
+                $lieuId = (string) $lieu['id'];
                 $statement->execute([
                     $tourneeTypeId,
                     $position,
                     !empty($lieu['archive']) ? 1 : 0,
                     $this->entreprise(),
-                    (string) $lieu['id'],
+                    $lieuId,
                 ]);
                 if ($statement->rowCount() > 0) {
+                    $positionsOccupees[$position] = true;
+                    $lieuxInseres[$lieuId] = true;
                     $position++;
+                }
+            }
+            $maxPos = $position - 1;
+            foreach ($archivesConserves as $arch) {
+                $archId = (string) $arch['lieu_id'];
+                if (isset($lieuxInseres[$archId])) {
+                    continue;
+                }
+                $posCible = (int) $arch['position'];
+                if (isset($positionsOccupees[$posCible])) {
+                    $maxPos++;
+                    $posCible = $maxPos;
+                } else {
+                    $maxPos = max($maxPos, $posCible);
+                }
+                $statement->execute([
+                    $tourneeTypeId,
+                    $posCible,
+                    1,
+                    $this->entreprise(),
+                    $archId,
+                ]);
+                if ($statement->rowCount() > 0) {
+                    $positionsOccupees[$posCible] = true;
+                    $lieuxInseres[$archId] = true;
                 }
             }
         });

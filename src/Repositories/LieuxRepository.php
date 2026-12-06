@@ -76,33 +76,81 @@ final class LieuxRepository extends Repository
     }
 
     /**
-     * Archive ou réactive un lieu de l'entreprise.
-     * L'archivage (archive = 1) retire aussi le point des favoris et des tournées types
-     * actives de l'entreprise. La réactivation (archive = 0) le rend de nouveau
-     * utilisable sans le réinjecter automatiquement dans ses anciennes tournées.
+     * Liste les tournées types non ponctuelles (de l'entreprise) qui référencent ce lieu,
+     * soit actives (archive = 0, avant archivage), soit archivées avec lui (archive = 1, avant réactivation).
+     *
+     * @return list<array{id: string, nom: string, position: int}>
      */
-    public function archive(string $id, bool $archive = true): void
+    public function tourneesTypesPourLieu(string $id, bool $archive = false): array
     {
-        if (!$archive) {
-            $this->run(
-                'UPDATE lieux SET archive = 0 WHERE entreprise_id = ? AND id = ?',
-                [$this->entreprise(), $id]
-            );
+        return $this->fetchAll(
+            'SELECT tt.id, tt.nom, ttl.position
+             FROM tournees_types_lieux ttl
+             JOIN tournees_types tt ON tt.id = ttl.tournee_type_id
+             WHERE tt.entreprise_id = ? AND tt.ponctuelle = 0 AND ttl.lieu_id = ? AND ttl.archive = ?
+             ORDER BY tt.nom',
+            [$this->entreprise(), $id, $archive ? 1 : 0]
+        );
+    }
+
+    /**
+     * Archive ou réactive un lieu de l'entreprise.
+     * - L'archivage (`archive = true`) passe `lieux.archive = 1, favori = 0` et marque
+     *   `tournees_types_lieux.archive = 1` sans supprimer les lignes (conserve `position`).
+     * - La réactivation (`archive = false`) passe `lieux.archive = 0` :
+     *   · si `$restoreTourtypes === true`, repasse `ttl.archive = 0` sur les tournées types
+     *     non ponctuelles (à la position d'origine si libre, sinon en fin de tournée) ;
+     *   · sinon, supprime les liens `ttl.archive = 1` (point actif hors tournées).
+     */
+    public function archive(string $id, bool $archive = true, bool $restoreTourtypes = false): void
+    {
+        if ($archive) {
+            self::enTransaction($this->pdo, function () use ($id): void {
+                $this->run(
+                    'UPDATE lieux SET archive = 1, favori = 0 WHERE entreprise_id = ? AND id = ?',
+                    [$this->entreprise(), $id]
+                );
+                $this->run(
+                    'UPDATE tournees_types_lieux ttl
+                     JOIN tournees_types tt ON tt.id = ttl.tournee_type_id
+                     SET ttl.archive = 1
+                     WHERE tt.entreprise_id = ? AND ttl.lieu_id = ?',
+                    [$this->entreprise(), $id]
+                );
+            });
 
             return;
         }
 
-        self::enTransaction($this->pdo, function () use ($id): void {
+        self::enTransaction($this->pdo, function () use ($id, $restoreTourtypes): void {
+            $entrepriseId = $this->entreprise();
             $this->run(
-                'UPDATE lieux SET archive = 1, favori = 0 WHERE entreprise_id = ? AND id = ?',
-                [$this->entreprise(), $id]
+                'UPDATE lieux SET archive = 0 WHERE entreprise_id = ? AND id = ?',
+                [$entrepriseId, $id]
             );
+            // Les tournées ponctuelles ne sont jamais réactivées avec le point.
             $this->run(
                 'DELETE ttl FROM tournees_types_lieux ttl
                  JOIN tournees_types tt ON tt.id = ttl.tournee_type_id
-                 WHERE tt.entreprise_id = ? AND ttl.lieu_id = ?',
-                [$this->entreprise(), $id]
+                 WHERE tt.entreprise_id = ? AND tt.ponctuelle = 1 AND ttl.lieu_id = ? AND ttl.archive = 1',
+                [$entrepriseId, $id]
             );
+            if ($restoreTourtypes) {
+                $this->run(
+                    'UPDATE tournees_types_lieux ttl
+                     JOIN tournees_types tt ON tt.id = ttl.tournee_type_id
+                     SET ttl.archive = 0
+                     WHERE tt.entreprise_id = ? AND tt.ponctuelle = 0 AND ttl.lieu_id = ? AND ttl.archive = 1',
+                    [$entrepriseId, $id]
+                );
+            } else {
+                $this->run(
+                    'DELETE ttl FROM tournees_types_lieux ttl
+                     JOIN tournees_types tt ON tt.id = ttl.tournee_type_id
+                     WHERE tt.entreprise_id = ? AND ttl.lieu_id = ? AND ttl.archive = 1',
+                    [$entrepriseId, $id]
+                );
+            }
         });
     }
 

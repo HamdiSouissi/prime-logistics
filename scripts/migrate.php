@@ -69,6 +69,119 @@ if ($files === []) {
     exit(0);
 }
 
+/**
+ * Découpe un script SQL en instructions individuelles (séparées par `;` hors
+ * chaînes `'...'` / `"..."` / identifiants `` `...` `` et commentaires `--` / `/* ... * /`).
+ *
+ * @return list<string>
+ */
+function decouperSql(string $sql): array
+{
+    $instructions = [];
+    $courante = '';
+    $len = strlen($sql);
+    $etat = 'normal'; // normal | single | double | backtick | line_comment | block_comment
+
+    for ($i = 0; $i < $len; $i++) {
+        $ch = $sql[$i];
+        $suiv = ($i + 1 < $len) ? $sql[$i + 1] : '';
+
+        if ($etat === 'line_comment') {
+            if ($ch === "\n") {
+                $etat = 'normal';
+                $courante .= "\n";
+            }
+            continue;
+        }
+        if ($etat === 'block_comment') {
+            if ($ch === '*' && $suiv === '/') {
+                $etat = 'normal';
+                $i++;
+            }
+            continue;
+        }
+        if ($etat === 'single') {
+            $courante .= $ch;
+            if ($ch === '\\' && $suiv !== '') {
+                $courante .= $suiv;
+                $i++;
+            } elseif ($ch === '\'' && $suiv === '\'') {
+                $courante .= $suiv;
+                $i++;
+            } elseif ($ch === '\'') {
+                $etat = 'normal';
+            }
+            continue;
+        }
+        if ($etat === 'double') {
+            $courante .= $ch;
+            if ($ch === '\\' && $suiv !== '') {
+                $courante .= $suiv;
+                $i++;
+            } elseif ($ch === '"' && $suiv === '"') {
+                $courante .= $suiv;
+                $i++;
+            } elseif ($ch === '"') {
+                $etat = 'normal';
+            }
+            continue;
+        }
+        if ($etat === 'backtick') {
+            $courante .= $ch;
+            if ($ch === '`') {
+                $etat = 'normal';
+            }
+            continue;
+        }
+
+        if ($ch === '-' && $suiv === '-' && ($i + 2 >= $len || in_array($sql[$i + 2], [' ', "\t", "\r", "\n"], true))) {
+            $etat = 'line_comment';
+            $i++;
+            continue;
+        }
+        if ($ch === '#') {
+            $etat = 'line_comment';
+            continue;
+        }
+        if ($ch === '/' && $suiv === '*') {
+            $etat = 'block_comment';
+            $i++;
+            continue;
+        }
+        if ($ch === '\'') {
+            $etat = 'single';
+            $courante .= $ch;
+            continue;
+        }
+        if ($ch === '"') {
+            $etat = 'double';
+            $courante .= $ch;
+            continue;
+        }
+        if ($ch === '`') {
+            $etat = 'backtick';
+            $courante .= $ch;
+            continue;
+        }
+        if ($ch === ';') {
+            $trim = trim($courante);
+            if ($trim !== '') {
+                $instructions[] = $trim;
+            }
+            $courante = '';
+            continue;
+        }
+        $courante .= $ch;
+    }
+
+    $trim = trim($courante);
+    if ($trim !== '') {
+        $instructions[] = $trim;
+    }
+
+    return $instructions;
+}
+
 foreach ($files as $file) {
     $version = basename($file, '.sql');
     if (in_array($version, $applied, true)) {
@@ -80,25 +193,26 @@ foreach ($files as $file) {
         fwrite(STDERR, $version . " — fichier illisible\n");
         exit(1);
     }
-    try {
-        $pdo->exec($sql);
-        $statement = $pdo->prepare('INSERT INTO schema_migrations (version) VALUES (?)');
-        $statement->execute([$version]);
-        echo $version . " — appliquée\n";
-    } catch (Throwable $e) {
-        // Changement déjà présent dans la base (migration appliquée mais non enregistrée,
-        // par exemple après l'ancienne limite de 20 caractères) : on l'enregistre et on continue.
-        // 1050 table, 1060 colonne, 1061 index, 1826 clé étrangère déjà existants.
-        $code = $e instanceof PDOException ? (int) ($e->errorInfo[1] ?? 0) : 0;
-        if (in_array($code, [1050, 1060, 1061, 1826], true)) {
-            $statement = $pdo->prepare('INSERT IGNORE INTO schema_migrations (version) VALUES (?)');
-            $statement->execute([$version]);
-            echo $version . " — déjà présente dans la base, enregistrée\n";
-            continue;
+    $instructions = decouperSql($sql);
+    $dejaPresent = false;
+    foreach ($instructions as $instruction) {
+        try {
+            $pdo->exec($instruction);
+        } catch (Throwable $e) {
+            // Changement déjà présent dans la base : on continue les instructions suivantes du fichier
+            // au lieu de sauter le reste de la migration (1050 table, 1060 colonne, 1061 index, 1826 FK).
+            $code = $e instanceof PDOException ? (int) ($e->errorInfo[1] ?? 0) : 0;
+            if (in_array($code, [1050, 1060, 1061, 1826], true)) {
+                $dejaPresent = true;
+                continue;
+            }
+            fwrite(STDERR, $version . " — ÉCHEC : " . $e->getMessage() . "\n");
+            exit(1);
         }
-        fwrite(STDERR, $version . " — ÉCHEC : " . $e->getMessage() . "\n");
-        exit(1);
     }
+    $statement = $pdo->prepare('INSERT IGNORE INTO schema_migrations (version) VALUES (?)');
+    $statement->execute([$version]);
+    echo $version . ($dejaPresent ? " — déjà présente en partie, complétée et enregistrée\n" : " — appliquée\n");
 }
 
 echo "Migrations à jour.\n";
