@@ -811,6 +811,7 @@ const picker = {
 };
 
 let navigationPickerEcoute = false;
+let nettoyerFeuilleConflit = null;
 
 const pickerLasso = creerControleurLasso({
   getMap: getMapInstance,
@@ -833,6 +834,7 @@ const pickerLasso = creerControleurLasso({
 });
 
 function reinitialiserPicker() {
+  nettoyerFeuilleConflit?.();
   pickerLasso.desactiver({ silent: true });
   clearTourTypePickerLayer();
   picker.actif = false;
@@ -1069,18 +1071,45 @@ async function executerAjoutPoints(tourType, placeIds, root) {
 }
 
 function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
-  const hote = document.getElementById('bureau-root') ?? document.body;
-  const existante = hote.querySelector('.tt-conflict-backdrop');
-  existante?.remove();
+  nettoyerFeuilleConflit?.();
+  document.querySelector('.tt-conflict-backdrop')?.remove();
+
+  const hote = document.body;
+  const elementPrecedent = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const placeIdFocus = elementPrecedent?.dataset?.placeId ?? null;
+  const estBoutonSubmit = elementPrecedent?.classList?.contains('tt-pick-submit') ?? false;
+
+  const restaurerFocus = () => {
+    if (elementPrecedent && elementPrecedent.isConnected) {
+      elementPrecedent.focus({ preventScroll: true });
+      return;
+    }
+    if (placeIdFocus && picker.root) {
+      const cb = [...picker.root.querySelectorAll('.tt-pick-cb')]
+        .find((elCb) => elCb.dataset?.placeId === placeIdFocus);
+      if (cb) {
+        cb.focus({ preventScroll: true });
+        return;
+      }
+    }
+    if (estBoutonSubmit) {
+      picker.root?.querySelector('.tt-pick-submit')?.focus({ preventScroll: true });
+    }
+  };
 
   const decisions = new Map(conflits.map((c) => [c.place.id, 'garder']));
   const estUnique = conflits.length === 1;
+  let fermee = false;
 
   const fermer = (onClosed = null) => {
+    if (fermee) return;
+    fermee = true;
     window.removeEventListener('keydown', onKey);
+    nettoyerFeuilleConflit = null;
     animerFermetureFeuille(sheet, backdrop, () => {
       backdrop.remove();
       onClosed?.();
+      restaurerFocus();
     });
   };
 
@@ -1256,8 +1285,17 @@ function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
     );
   }
 
+  nettoyerFeuilleConflit = () => {
+    if (fermee) return;
+    fermee = true;
+    window.removeEventListener('keydown', onKey);
+    backdrop.remove();
+    nettoyerFeuilleConflit = null;
+  };
+
   hote.append(backdrop);
   animerOuvertureFeuille(sheet, backdrop);
+  sheet.querySelector('button')?.focus({ preventScroll: true });
 }
 
 function validerSelectionPicker(tourType, root) {

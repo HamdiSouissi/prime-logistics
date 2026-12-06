@@ -7353,6 +7353,7 @@ body.role-bureau .tt-conflict-backdrop {
   position: fixed;
   inset: 0;
   z-index: 120;
+  pointer-events: auto;
   background: rgba(0, 0, 0, .18);
   display: flex;
   align-items: center;
@@ -7365,6 +7366,7 @@ body.role-bureau .tt-conflict-sheet {
   max-width: 380px;
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
+  pointer-events: auto;
   border-radius: 26px;
   padding: 26px 22px 20px;
   display: flex;
