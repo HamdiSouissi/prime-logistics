@@ -5854,29 +5854,211 @@ body.role-bureau [data-ecran="repartition"] .rep-link-btn {
   white-space: nowrap;
 }
 
-body.role-bureau [data-ecran="repartition"] .rep-tt-strip {
+body.role-bureau [data-ecran="repartition"] .rep-tt-section {
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 4px;
 }
 
-body.role-bureau [data-ecran="repartition"] .rep-tt-chip {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 16px;
-  border: 0;
-  background: rgba(255, 255, 255, .58);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08);
-  font-family: inherit;
-  font-size: 13px;
+body.role-bureau [data-ecran="repartition"] .rep-tt-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-head__title {
+  margin: 0;
+  font-size: 11.5px;
   font-weight: 600;
-  color: #1C1C1E;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #6E6E73;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-head__count {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #8E8E93;
+  font-variant-numeric: tabular-nums;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-wrap {
+  position: relative;
+  margin: 0 -12px;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 12px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-strip::-webkit-scrollbar {
+  display: none;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-strip.fade-right:not(.fade-left) {
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent);
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-strip.fade-left:not(.fade-right) {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 100%);
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 100%);
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-strip.fade-left.fade-right {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-tile {
+  flex: 0 0 64px;
+  width: 64px;
+  padding: 4px 0 0;
+  border: 0;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  scroll-snap-align: start;
+  font-family: inherit;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-tile__ic {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, .18), inset 0 .5px .5px rgba(255, 255, 255, .45);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-tile:active .rep-tt-tile__ic {
+  transform: scale(.93);
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-tile.is-selected .rep-tt-tile__ic {
+  outline: 2px solid #0A0A0A;
+  outline-offset: 2px;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-tile__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #FFFFFF;
+  color: #1C1C1E;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .08);
+  font-variant-numeric: tabular-nums;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-tile__check {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0A0A0A;
+  border: 1.5px solid #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-tile__name {
+  width: 100%;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #1C1C1E;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-nav {
+  display: none;
+  position: absolute;
+  top: 17px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: .5px solid rgba(255, 255, 255, .8);
+  background: rgba(255, 255, 255, .78);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+  color: #1C1C1E;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease, transform 120ms ease;
+  z-index: 3;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-nav--prev {
+  left: 6px;
+}
+
+body.role-bureau [data-ecran="repartition"] .rep-tt-nav--next {
+  right: 6px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body.role-bureau [data-ecran="repartition"] .rep-tt-nav {
+    display: flex;
+  }
+
+  body.role-bureau [data-ecran="repartition"] .rep-tt-wrap.can-scroll-left:hover .rep-tt-nav--prev,
+  body.role-bureau [data-ecran="repartition"] .rep-tt-wrap.can-scroll-left .rep-tt-nav--prev:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  body.role-bureau [data-ecran="repartition"] .rep-tt-wrap.can-scroll-right:hover .rep-tt-nav--next,
+  body.role-bureau [data-ecran="repartition"] .rep-tt-wrap.can-scroll-right .rep-tt-nav--next:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  body.role-bureau [data-ecran="repartition"] .rep-tt-nav:hover {
+    background: rgba(255, 255, 255, .95);
+    transform: scale(1.06);
+  }
 }
 
 body.role-bureau [data-ecran="repartition"] .rep-dot {

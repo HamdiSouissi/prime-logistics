@@ -28,6 +28,47 @@ import { chargerPlanning } from '../planning-actions.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { clear, el } from '../ui/dom.js';
+import { creerSvgIconeTournee, fondIconeTournee } from '../ui/icones-dock.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const CLE_REBOND_TT = 'pl_rep_tt_nudge';
+let repStripScrollLeft = 0;
+let repStripNudgeJoue = false;
+
+function creerSvgCocheBlanche() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '10');
+  svg.setAttribute('height', '10');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M2.5 6.3L5 8.8L9.5 3.4');
+  p.setAttribute('stroke', '#fff');
+  p.setAttribute('stroke-width', '2');
+  p.setAttribute('stroke-linecap', 'round');
+  p.setAttribute('stroke-linejoin', 'round');
+  svg.append(p);
+  return svg;
+}
+
+function rebondDejaJoue() {
+  if (repStripNudgeJoue) return true;
+  try {
+    return window.sessionStorage?.getItem(CLE_REBOND_TT) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function marquerRebondJoue() {
+  repStripNudgeJoue = true;
+  try {
+    window.sessionStorage?.setItem(CLE_REBOND_TT, '1');
+  } catch {
+    // Stockage indisponible : repli sur le booléen module.
+  }
+}
 
 const ETAPES = [
   { num: 1, label: 'Points' },
@@ -663,30 +704,106 @@ function renduEtape1(body) {
   }
   body.append(resume);
 
-  // Pastilles Tournées types.
+  // Rangée des tournées types façon Dock.
   if (rep.tourTypes.length > 0) {
     const nomsTries = rep.tourTypes.map((t) => t.nom);
     const rangee = el('div', { className: 'rep-tt-strip' });
     for (const tt of rep.tourTypes) {
       const pts = Array.isArray(tt.places) ? tt.places : [];
+      const ptIds = pts.map((pl) => (pl?.id ? String(pl.id) : '')).filter(Boolean);
+      const selectionnee = ptIds.length > 0 && ptIds.every((id) => rep.selectedPointIds.has(id));
       const couleur = couleurTournee(tt.nom, nomsTries);
+
+      const icone = el('span', {
+        className: 'rep-tt-tile__ic',
+        style: { background: fondIconeTournee(couleur) },
+        attrs: { 'aria-hidden': 'true' },
+      }, [
+        creerSvgIconeTournee(26),
+        el('span', { className: 'rep-tt-tile__badge', text: String(pts.length) }),
+        selectionnee
+          ? el('span', { className: 'rep-tt-tile__check' }, [creerSvgCocheBlanche()])
+          : null,
+      ]);
+
       rangee.append(el('button', {
-        type: 'button',
-        className: 'rep-tt-chip',
+        className: `rep-tt-tile${selectionnee ? ' is-selected' : ''}`,
+        attrs: {
+          type: 'button',
+          'aria-pressed': String(selectionnee),
+          'aria-label': `${tt.nom} (${pts.length} point${pts.length > 1 ? 's' : ''})`,
+        },
         on: {
           click: () => {
-            for (const pl of pts) {
-              if (pl?.id) rep.selectedPointIds.add(String(pl.id));
+            if (selectionnee) {
+              for (const id of ptIds) rep.selectedPointIds.delete(id);
+            } else {
+              for (const id of ptIds) rep.selectedPointIds.add(id);
             }
             rafraichir();
           },
         },
       }, [
-        el('span', { className: 'rep-dot', style: { background: couleur } }),
-        el('span', { text: `${tt.nom} (${pts.length})` }),
+        icone,
+        el('span', { className: 'rep-tt-tile__name', text: tt.nom }),
       ]));
     }
-    body.append(el('p', { className: 'cap', text: 'TOURNÉES TYPES' }), rangee);
+
+    const btnPrev = el('button', {
+      className: 'rep-tt-nav rep-tt-nav--prev',
+      attrs: { type: 'button', 'aria-label': 'Défiler vers la gauche' },
+      text: '‹',
+      on: {
+        click: () => rangee.scrollBy({ left: -210, behavior: estMouvementReduit() ? 'auto' : 'smooth' }),
+      },
+    });
+    const btnNext = el('button', {
+      className: 'rep-tt-nav rep-tt-nav--next',
+      attrs: { type: 'button', 'aria-label': 'Défiler vers la droite' },
+      text: '›',
+      on: {
+        click: () => rangee.scrollBy({ left: 210, behavior: estMouvementReduit() ? 'auto' : 'smooth' }),
+      },
+    });
+
+    const wrap = el('div', { className: 'rep-tt-wrap' }, [rangee, btnPrev, btnNext]);
+    const enteteTt = el('div', { className: 'rep-tt-head' }, [
+      el('p', { className: 'cap rep-tt-head__title', text: 'TOURNÉES TYPES' }),
+      el('span', { className: 'rep-tt-head__count', text: String(rep.tourTypes.length) }),
+    ]);
+    const sectionTt = el('div', { className: 'rep-tt-section' }, [enteteTt, wrap]);
+    body.append(sectionTt);
+
+    const majDefilement = () => {
+      if (!rangee.isConnected) return;
+      const gauche = rangee.scrollLeft > 2;
+      const droite = rangee.scrollLeft + rangee.clientWidth < rangee.scrollWidth - 2;
+      wrap.classList.toggle('can-scroll-left', gauche);
+      wrap.classList.toggle('can-scroll-right', droite);
+      rangee.classList.toggle('fade-left', gauche);
+      rangee.classList.toggle('fade-right', droite);
+      repStripScrollLeft = rangee.scrollLeft;
+    };
+
+    rangee.addEventListener('scroll', majDefilement, { passive: true });
+    if (typeof ResizeObserver === 'function') {
+      const obs = new ResizeObserver(majDefilement);
+      obs.observe(rangee);
+    }
+
+    requestAnimationFrame(() => {
+      if (!rangee.isConnected) return;
+      if (repStripScrollLeft > 0) rangee.scrollLeft = repStripScrollLeft;
+      majDefilement();
+      const deborde = rangee.scrollWidth > rangee.clientWidth + 4;
+      if (deborde && !rebondDejaJoue() && !estMouvementReduit() && typeof rangee.animate === 'function') {
+        marquerRebondJoue();
+        rangee.animate(
+          [{ transform: 'translateX(0)' }, { transform: 'translateX(-24px)' }, { transform: 'translateX(0)' }],
+          { duration: 500, easing: 'ease-in-out' },
+        );
+      }
+    });
   }
 
   // Recherche + Tout cocher / décocher.
