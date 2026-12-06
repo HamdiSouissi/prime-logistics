@@ -384,16 +384,23 @@ function corpsPlanning(state) {
     }
   }
 
-  const boutonRepartir = el('button', {
-    type: 'button',
-    className: 'pill pg planning-repartir-btn',
-    text: '✦ Répartir automatiquement',
-    on: { click: () => setState({ screen: SCREENS.REPARTITION }) },
-  });
+  const barreRepartir = el('div', { className: 'planning-tools' }, [
+    el('button', {
+      className: 'planning-repartir-btn',
+      attrs: {
+        type: 'button',
+        'aria-label': 'Répartir automatiquement les points entre les chauffeurs',
+      },
+      on: { click: () => setState({ screen: SCREENS.REPARTITION }) },
+    }, [
+      el('span', { className: 'planning-repartir-btn__star', attrs: { 'aria-hidden': 'true' }, text: '✦' }),
+      document.createTextNode('Répartir automatiquement'),
+    ]),
+  ]);
 
   return {
     corps: el('div', { className: 'win-body planning-scroll' }, [
-      boutonRepartir,
+      barreRepartir,
       bandeDesJours(semaine, conflitsParJour),
       stats,
       el('p', { className: 'cap', text: legendeJourMajuscules(jour.date) }),
