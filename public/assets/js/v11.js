@@ -233,7 +233,8 @@ export async function getTourType(id) {
 export async function resolveTourTypePlaces(tourType) {
   const places = await getPlaces();
   const byId = new Map(places.map((place) => [place.id, place]));
-  return (tourType?.placeIds ?? []).map((id) => byId.get(id) ?? null);
+  const serveurById = new Map((Array.isArray(tourType?.places) ? tourType.places : []).map((p) => [p.id, placeDuServeur(p)]));
+  return (tourType?.placeIds ?? []).map((id) => byId.get(id) ?? serveurById.get(id) ?? null);
 }
 
 // ------------------------------------------------------------ V1.2 M4b ----
@@ -245,6 +246,12 @@ export async function resolveTourTypePlaces(tourType) {
 let tourtypesServeur = null; // liste des tournées types de l'entreprise
 let tourtypesServeurAt = 0;
 const DUREE_TOURTYPES_MS = 60_000;
+
+/** Invalide le cache mémoire des tournées types de l'entreprise. */
+export function invaliderCacheTourtypesEntreprise() {
+  tourtypesServeur = null;
+  tourtypesServeurAt = 0;
+}
 
 /** Lieu du serveur → forme du carnet (V1.1), sans toucher aux échantillons. */
 function placeDuServeur(place) {

@@ -518,6 +518,9 @@ if ($indexJour > 0) {
 }
 
 // Affectation d'hier jamais démarrée → non_faite (déclenché par planning.week).
+foreach (glob(__DIR__ . '/../storage/cache/non-faites-*.txt') ?: [] as $markerFile) {
+    @unlink($markerFile);
+}
 $post('planning.week', ['date' => $today], $admin);
 $statut = $pdo->prepare('SELECT statut FROM affectations WHERE id = ?');
 $statut->execute([$AFF_PAST]);

@@ -1,5 +1,9 @@
 # Changelog — Prime Logistics
 
+## [1.3.2-4] — 2026-12-06
+
+Correctif « Optimiser l'ordre » (`tourtype-actions.js`) : ajout de l'action serveur `tourtypes.get` (lecture directe par identifiant incluant les tournées ponctuelles et récemment créées, 404 `TOURTYPE_NOT_FOUND` sinon) ; `getTourTypeDetailServeur()` lit désormais `tourtypes.get` sans dépendre du cache de `tourtypes.list` ; messages d'erreur distincts (tournée introuvable, moins de 2 points, points sans coordonnées) et invalidation des caches (`tourtypes`, `tourtypes.stats`, `planning`, `repartition`) après enregistrement. Cache `prime-v108` / `v108`.
+
 ## [1.3.2-3] — 2026-12-06
 
 Correctif sécurité sur `Request::ip()` : derrière un reverse proxy (`app.trust_proxy_headers = true`), lecture de la **dernière** IP valide de `X-Forwarded-For` (ajoutée par le proxy de confiance) au lieu de la première (falsifiable), avec repli sur `REMOTE_ADDR` si invalide. Cache `prime-v107` / `v107`.

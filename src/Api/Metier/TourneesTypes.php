@@ -49,6 +49,28 @@ $router->register('tourtypes.list', static function (Request $request) use ($ses
     Response::success(['tourtypes' => $list]);
 });
 
+$router->register('tourtypes.get', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? trim((string) $payload['id']) : '';
+    if ($id === '') {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    $tourtypes = new TourneesTypesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $row = $tourtypes->findAvecLieux($id);
+    if ($row === null) {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    Response::success([
+        'tourtype' => [
+            'id' => (string) $row['id'],
+            'nom' => (string) $row['nom'],
+            'ponctuelle' => !empty($row['ponctuelle']),
+            'places' => array_map($lieuPublic, $row['lieux'] ?? []),
+        ],
+    ]);
+});
+
 $router->register('tourtypes.stats', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $service = new TourTypeStatsService($pdoDeSession($session));
@@ -151,6 +173,7 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         'tourtype' => [
             'id' => $id,
             'nom' => $nom,
+            'ponctuelle' => !empty($avecLieux['ponctuelle']),
             'places' => array_map($lieuPublic, $avecLieux['lieux'] ?? []),
         ],
     ]);

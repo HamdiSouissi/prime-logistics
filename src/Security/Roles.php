@@ -57,6 +57,7 @@ final class Roles
         'places.save' => self::ENCADREMENT,
         'places.archive' => self::ENCADREMENT,
         'tourtypes.list' => self::ENCADREMENT,
+        'tourtypes.get' => self::ENCADREMENT,
         'tourtypes.stats' => self::ENCADREMENT,
         'tourtypes.save' => self::ENCADREMENT,
         'tourtypes.move_places' => self::ENCADREMENT,
