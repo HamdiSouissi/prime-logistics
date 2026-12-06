@@ -79,6 +79,63 @@ function creerIconeAlerte(type) {
     return svg;
   }
 
+  if (type === 'refresh') {
+    stop1.setAttribute('stop-color', '#34C759');
+    stop2.setAttribute('stop-color', '#248A3D');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('fill', 'none');
+    g.setAttribute('stroke', '#fff');
+    g.setAttribute('stroke-width', '2.5');
+    g.setAttribute('stroke-linecap', 'round');
+    g.setAttribute('stroke-linejoin', 'round');
+
+    const arc = document.createElementNS(SVG_NS, 'path');
+    arc.setAttribute('d', 'M34.5 23a9.2 9.2 0 1 0 1 7.2');
+    const tip = document.createElementNS(SVG_NS, 'path');
+    tip.setAttribute('d', 'M35.5 17.5V23H30');
+    g.append(arc, tip);
+
+    svg.append(defs, bg, g);
+    return svg;
+  }
+
+  if (type === 'power') {
+    stop1.setAttribute('stop-color', '#FF6B6B');
+    stop2.setAttribute('stop-color', '#D11F2B');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('fill', 'none');
+    g.setAttribute('stroke', '#fff');
+    g.setAttribute('stroke-width', '2.6');
+    g.setAttribute('stroke-linecap', 'round');
+
+    const arc = document.createElementNS(SVG_NS, 'path');
+    arc.setAttribute('d', 'M20.2 18.6a9.5 9.5 0 1 0 11.6 0');
+    const line = document.createElementNS(SVG_NS, 'path');
+    line.setAttribute('d', 'M26 15v9.5');
+    g.append(arc, line);
+
+    svg.append(defs, bg, g);
+    return svg;
+  }
+
   stop1.setAttribute('stop-color', '#FFB340');
   stop2.setAttribute('stop-color', '#FF9F0A');
   grad.append(stop1, stop2);
@@ -170,15 +227,15 @@ export function ouvrirAlerte({
     });
   };
 
-  const declencherBouton = async (cfg) => {
+  const declencherBouton = async (cfg, node) => {
     if (fermee) return;
     let fermeManuellement = false;
     const fermerWrap = () => {
       fermeManuellement = true;
       fermer();
     };
-    await cfg?.onClick?.({ fermer: fermerWrap });
-    if (!fermeManuellement && !fermee) fermer();
+    const res = await cfg?.onClick?.({ fermer: fermerWrap, bouton: node ?? null });
+    if (res !== false && !fermeManuellement && !fermee) fermer();
   };
 
   const boutonsNodes = boutons.map((cfg) => {
@@ -189,7 +246,7 @@ export function ouvrirAlerte({
         ...(cfg.ariaLabel ? { 'aria-label': cfg.ariaLabel } : {}),
       },
       text: cfg.libelle ?? '',
-      on: { click: () => void declencherBouton(cfg) },
+      on: { click: () => void declencherBouton(cfg, node) },
     });
     if (cfg.role === 'cancel' && !boutonAnnuler) {
       boutonAnnuler = cfg;
@@ -269,7 +326,7 @@ export function ouvrirAlerte({
       if (onAvantEntree && onAvantEntree(event, actif) === false) return;
       event.preventDefault();
       event.stopPropagation();
-      void declencherBouton(boutonDefaut);
+      void declencherBouton(boutonDefaut, btnDefautNode);
     }
   };
   window.addEventListener('keydown', onKey, true);
