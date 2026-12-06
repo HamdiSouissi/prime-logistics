@@ -2,6 +2,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
+import { estMouvementReduit } from '../lg-animations.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import {
   clearTourTypePickerLayer,
@@ -621,8 +622,196 @@ function monterBarreFlottante(tourType) {
   );
 }
 
+function svgIconeAction(paths, { viewBox = '0 0 24 24', size = 15, fill = false } = {}) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('fill', fill ? 'currentColor' : 'none');
+  svg.setAttribute('stroke', fill ? 'none' : 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
+
+const ICONE_CRAYON = ['M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z', 'M13.5 7.5l3 3'];
+const ICONE_LUNE = ['M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z'];
+const ICONE_RETOUR = ['M9 14L4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'];
+const ICONE_CORBEILLE = ['M4 7h16', 'M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7', 'M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7', 'M10 11v6', 'M14 11v6'];
+const ICONE_POINTS = ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'];
+
+let tooltipActif = null;
+let tooltipTimer = 0;
+let menuActionsActif = null;
+
+function masquerInfobulle() {
+  if (tooltipTimer) {
+    window.clearTimeout(tooltipTimer);
+    tooltipTimer = 0;
+  }
+  tooltipActif?.remove();
+  tooltipActif = null;
+}
+
+function attacherInfobulle(btn, libelle) {
+  const afficher = () => {
+    masquerInfobulle();
+    if (!btn.isConnected) return;
+    const tip = el('div', {
+      className: 'tt-tooltip',
+      attrs: { role: 'tooltip' },
+      text: libelle,
+    });
+    document.body.append(tip);
+    const rect = btn.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    const left = Math.max(8, Math.min(window.innerWidth - tipRect.width - 8, rect.left + (rect.width - tipRect.width) / 2));
+    const top = Math.max(8, rect.top - tipRect.height - 6);
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+    tooltipActif = tip;
+  };
+
+  btn.addEventListener('pointerenter', (event) => {
+    if (event.pointerType && event.pointerType !== 'mouse') return;
+    masquerInfobulle();
+    tooltipTimer = window.setTimeout(() => {
+      tooltipTimer = 0;
+      afficher();
+    }, 500);
+  });
+  btn.addEventListener('pointerleave', masquerInfobulle);
+  btn.addEventListener('pointerdown', masquerInfobulle);
+  btn.addEventListener('blur', masquerInfobulle);
+}
+
+function animerPressionBouton(btn) {
+  if (estMouvementReduit() || typeof btn.animate !== 'function') return;
+  btn.animate(
+    [
+      { transform: 'scale(1)' },
+      { transform: 'scale(.88)', offset: 0.45 },
+      { transform: 'scale(1)' },
+    ],
+    { duration: 180, easing: 'cubic-bezier(.3, 1.6, .5, 1)' },
+  );
+}
+
+function fermerMenuActionsPoint() {
+  if (!menuActionsActif) return;
+  menuActionsActif.nettoyer();
+  menuActionsActif = null;
+}
+
+function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onRetirer }) {
+  fermerMenuActionsPoint();
+  masquerInfobulle();
+
+  const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const menu = el('div', {
+    className: 'tt-stop-menu',
+    attrs: { role: 'menu', 'aria-label': `Actions pour ${nom}` },
+  }, [
+    el('button', {
+      className: 'tt-stop-menu__item',
+      attrs: { type: 'button', role: 'menuitem' },
+      on: {
+        click: () => {
+          fermerMenuActionsPoint();
+          onModifier();
+        },
+      },
+    }, [svgIconeAction(ICONE_CRAYON, { size: 16 }), el('span', { text: 'Modifier' })]),
+    el('button', {
+      className: 'tt-stop-menu__item',
+      attrs: { type: 'button', role: 'menuitem' },
+      on: {
+        click: () => {
+          fermerMenuActionsPoint();
+          onSaut();
+        },
+      },
+    }, [svgIconeAction(skipped ? ICONE_RETOUR : ICONE_LUNE, { size: 16 }), el('span', { text: skipped ? 'Remettre aujourd’hui' : 'Pas aujourd’hui' })]),
+    el('div', { className: 'tt-stop-menu__sep', attrs: { role: 'separator' } }),
+    el('button', {
+      className: 'tt-stop-menu__item tt-stop-menu__item--danger',
+      attrs: { type: 'button', role: 'menuitem' },
+      on: {
+        click: () => {
+          fermerMenuActionsPoint();
+          onRetirer();
+        },
+      },
+    }, [svgIconeAction(ICONE_CORBEILLE, { size: 16 }), el('span', { text: 'Retirer' })]),
+  ]);
+
+  document.body.append(menu);
+  const rect = ancre.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(window.innerWidth - menuRect.width - 8, rect.right - menuRect.width));
+  const spaceBelow = window.innerHeight - rect.bottom - 8;
+  const top = spaceBelow >= menuRect.height
+    ? rect.bottom + 6
+    : Math.max(8, rect.top - menuRect.height - 6);
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+
+  const onOutside = (event) => {
+    if (menu.contains(event.target) || ancre.contains(event.target)) return;
+    fermerMenuActionsPoint();
+  };
+  const onKey = (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    fermerMenuActionsPoint();
+    if (precedent && precedent.isConnected) precedent.focus({ preventScroll: true });
+  };
+  const onScroll = () => fermerMenuActionsPoint();
+
+  window.addEventListener('pointerdown', onOutside, true);
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('scroll', onScroll, true);
+
+  menuActionsActif = {
+    nettoyer: () => {
+      window.removeEventListener('pointerdown', onOutside, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('scroll', onScroll, true);
+      menu.remove();
+    },
+  };
+
+  menu.querySelector('button')?.focus({ preventScroll: true });
+}
+
+function lancerModificationPoint(tourType, place) {
+  editPlaceContact(tourType, place);
+}
+
+async function lancerSautPoint(tourType, place, skipped) {
+  if (skipped) {
+    await restoreTourTypePlaceToday(tourType, place.id);
+  } else {
+    await skipTourTypePlaceToday(tourType, place.id);
+  }
+}
+
+async function lancerRetraitPoint(tourType, place) {
+  await removeWithUndo(tourType, place);
+}
+
 function renderTourTypeDetailBureau(root, state) {
   clear(root);
+  masquerInfobulle();
+  fermerMenuActionsPoint();
   const tourType = state.tourTypeDetail;
   if (!tourType) {
     reinitialiserPicker();
@@ -762,26 +951,88 @@ function renderTourTypeDetailBureau(root, state) {
         const nom = place.nom || street || place.label;
         const typeTxt = place.type === 'boutique' ? 'Boutique' : 'Magasin';
         const adresse = place.secondary || place.label || '';
-        const sousTxt = skipped
-          ? 'Pas cette semaine'
-          : [typeTxt, adresse].filter(Boolean).join(' · ');
+        const sousTxt = [typeTxt, adresse].filter(Boolean).join(' · ');
         const tagTxt = !skipped ? libelleCreneauCourt(place.window) : '';
 
-        listePoints.append(el('button', {
-          type: 'button',
-          className: `row${skipped ? ' is-skipped' : ''}`,
-          on: { click: () => chooseAction(tourType, place) },
+        const onModifier = () => lancerModificationPoint(tourType, place);
+        const onSaut = () => { void lancerSautPoint(tourType, place, skipped); };
+        const onRetirer = () => { void lancerRetraitPoint(tourType, place); };
+
+        const btnModifier = el('button', {
+          className: 'tt-stop-act',
+          attrs: { type: 'button', 'aria-label': `Modifier ${nom}` },
+          on: {
+            click: (event) => {
+              event.stopPropagation();
+              animerPressionBouton(btnModifier);
+              onModifier();
+            },
+          },
+        }, [svgIconeAction(ICONE_CRAYON)]);
+        attacherInfobulle(btnModifier, 'Modifier');
+
+        const libelleSaut = skipped ? 'Remettre aujourd’hui' : 'Pas aujourd’hui';
+        const btnSaut = el('button', {
+          className: 'tt-stop-act',
+          attrs: { type: 'button', 'aria-label': `${libelleSaut} : ${nom}` },
+          on: {
+            click: (event) => {
+              event.stopPropagation();
+              animerPressionBouton(btnSaut);
+              onSaut();
+            },
+          },
+        }, [svgIconeAction(skipped ? ICONE_RETOUR : ICONE_LUNE)]);
+        attacherInfobulle(btnSaut, libelleSaut);
+
+        const btnRetirer = el('button', {
+          className: 'tt-stop-act tt-stop-act--danger',
+          attrs: { type: 'button', 'aria-label': `Retirer ${nom}` },
+          on: {
+            click: (event) => {
+              event.stopPropagation();
+              animerPressionBouton(btnRetirer);
+              onRetirer();
+            },
+          },
+        }, [svgIconeAction(ICONE_CORBEILLE)]);
+        attacherInfobulle(btnRetirer, 'Retirer');
+
+        const btnMore = el('button', {
+          className: 'tt-stop-more',
+          attrs: { type: 'button', 'aria-label': `Actions pour ${nom}` },
+          on: {
+            click: (event) => {
+              event.stopPropagation();
+              ouvrirMenuActionsPoint(btnMore, { nom, skipped, onModifier, onSaut, onRetirer });
+            },
+          },
+        }, [svgIconeAction(ICONE_POINTS)]);
+
+        listePoints.append(el('div', {
+          className: `row tt-stop-row${skipped ? ' is-skipped' : ''}`,
+          dataset: { placeId: String(place.id) },
         }, [
-          el('span', {
-            className: 'n',
-            style: { background: skipped ? '#8E8E93' : couleur },
-            text: String(idx + 1),
-          }),
-          el('span', { className: 'tt-stop-body' }, [
-            el('span', { className: 'ell tt-stop-name', text: nom }),
-            el('span', { className: 'sub ell tt-stop-sub', text: sousTxt }),
+          el('button', {
+            className: 'tt-stop-main',
+            attrs: { type: 'button' },
+            on: { click: () => chooseAction(tourType, place) },
+          }, [
+            el('span', {
+              className: 'n',
+              style: { background: skipped ? '#8E8E93' : couleur },
+              text: String(idx + 1),
+            }),
+            el('span', { className: 'tt-stop-body' }, [
+              el('span', { className: 'ell tt-stop-name', text: nom }),
+              el('span', { className: 'sub ell tt-stop-sub', text: sousTxt }),
+            ]),
+            skipped
+              ? el('span', { className: 'tag tt-stop-tag--skipped', text: 'Pas aujourd’hui' })
+              : (tagTxt !== '' ? el('span', { className: 'tag', text: tagTxt }) : null),
           ]),
-          tagTxt !== '' ? el('span', { className: 'tag', text: tagTxt }) : null,
+          el('div', { className: 'tt-stop-actions' }, [btnModifier, btnSaut, btnRetirer]),
+          btnMore,
         ]));
       });
     }
