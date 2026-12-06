@@ -7368,7 +7368,7 @@ body.role-bureau [data-ecran="tourneetype"] .tt-foot .pill:disabled {
   cursor: default;
 }
 
-/* Feuille de verre de conflit de tournée */
+/* Alerte Apple (conflit de tournée) */
 body.role-bureau .tt-conflict-backdrop {
   position: fixed;
   inset: 0;
@@ -7379,45 +7379,6 @@ body.role-bureau .tt-conflict-backdrop {
   align-items: center;
   justify-content: center;
   padding: 20px;
-}
-
-body.role-bureau .tt-conflict-sheet {
-  width: 100%;
-  max-width: 380px;
-  max-height: calc(100dvh - 40px);
-  overflow-y: auto;
-  pointer-events: auto;
-  border-radius: 26px;
-  padding: 26px 22px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .74), rgba(246, 246, 249, .58));
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  backdrop-filter: blur(30px) saturate(180%);
-  border: .5px solid rgba(255, 255, 255, .75);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, .16);
-}
-
-body.role-bureau .tt-conflict-title {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: -.2px;
-  color: #0A0A0A;
-}
-
-body.role-bureau .tt-conflict-sub {
-  margin: -6px 0 0;
-  font-size: 14px;
-  line-height: 1.4;
-  color: #5C5C63;
-}
-
-body.role-bureau .tt-conflict-bulk {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 body.role-bureau .tt-conflict-link {
@@ -7434,122 +7395,6 @@ body.role-bureau .tt-conflict-link {
   cursor: pointer;
 }
 
-body.role-bureau .tt-conflict-sep {
-  color: #8E8E93;
-}
-
-body.role-bureau .tt-conflict-list {
-  display: flex;
-  flex-direction: column;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, .55);
-  border: .5px solid rgba(0, 0, 0, .06);
-  max-height: 44vh;
-  overflow-y: auto;
-}
-
-body.role-bureau .tt-conflict-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border-bottom: .5px solid rgba(0, 0, 0, .06);
-}
-
-body.role-bureau .tt-conflict-item:last-child {
-  border-bottom: 0;
-}
-
-body.role-bureau .tt-conflict-item__info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-body.role-bureau .tt-conflict-item__name {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1C1C1E;
-}
-
-body.role-bureau .tt-conflict-item__cur {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  color: #545458;
-}
-
-body.role-bureau .tt-conflict-item__cur .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-}
-
-body.role-bureau .tt-conflict-seg {
-  flex: 0 0 auto;
-  display: inline-flex;
-  padding: 2px;
-  border-radius: 17px;
-  background: rgba(120, 120, 128, .12);
-}
-
-body.role-bureau .tt-conflict-seg__btn {
-  min-height: 34px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 15px;
-  background: transparent;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #545458;
-  cursor: pointer;
-}
-
-body.role-bureau .tt-conflict-seg__btn.is-active {
-  background: #0A0A0A;
-  color: #FFFFFF;
-}
-
-body.role-bureau .tt-conflict-actions {
-  display: flex;
-  gap: 8px;
-}
-
-body.role-bureau .tt-conflict-actions .pill {
-  flex: 1;
-  min-height: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 22px;
-  font-family: inherit;
-  font-size: 14.5px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 14px;
-}
-
-body.role-bureau .tt-conflict-actions .pg {
-  background: rgba(255, 255, 255, .65);
-  color: #1C1C1E;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08);
-}
-
-body.role-bureau .tt-conflict-actions .pk {
-  background: #0A0A0A;
-  color: #FFFFFF;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, .2);
-}
-
-/* Alerte Apple (conflit de tournée) */
 body.role-bureau .tt-alert {
   width: 300px;
   max-width: calc(100vw - 48px);
@@ -7839,6 +7684,12 @@ body.role-bureau .tt-alert__actions--end {
 body.role-bureau .tt-alert__actions--end .tt-alert__btn {
   min-width: 78px;
   padding: 0 14px;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body.role-bureau .tt-alert {
+    background: rgba(250, 250, 252, .97);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
