@@ -7,11 +7,41 @@ import { ouvrirDateCalendrier } from './screens/history.js';
 import { SCREENS, getState } from './state.js';
 
 const POLL_MS = 60000;
+const STORAGE_KEY = 'pl_notif_vues';
+const MAX_VUES = 200;
+
 let timer = 0;
 let ecouteur = false;
 let enCours = false;
 let actif = false;
-const dejaAffichees = new Set();
+let dernierEcran = null;
+
+function lireVues() {
+  try {
+    const brut = globalThis.localStorage?.getItem(STORAGE_KEY);
+    if (!brut) return [];
+    const parsed = JSON.parse(brut);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id) => typeof id === 'string' && id !== '').slice(-MAX_VUES);
+  } catch {
+    return [];
+  }
+}
+
+function enregistrerVue(id) {
+  if (!id) return;
+  const liste = lireVues().filter((item) => item !== id);
+  liste.push(String(id));
+  try {
+    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify(liste.slice(-MAX_VUES)));
+  } catch {
+    // Stockage indisponible ou plein : on continue sans bloquer.
+  }
+}
+
+function estDejaVue(id) {
+  return Boolean(id) && lireVues().includes(String(id));
+}
 
 function estChauffeurConnecte() {
   const user = getUtilisateur();
@@ -31,14 +61,25 @@ async function marquerLue(id) {
   }
 }
 
+async function marquerToutesLues() {
+  majBadgeCalendrier(0);
+  if (getApercu() !== null || globalThis.navigator?.onLine === false) return;
+  try {
+    const res = await apiRequest('notifications.read', { all: true });
+    majBadgeCalendrier(Number(res?.count) || 0);
+  } catch {
+    // Pastille déjà remise à zéro pour cette ouverture ; le serveur restera cohérent au prochain appel.
+  }
+}
+
 function ouvrirNotification(notif) {
   void ouvrirDateCalendrier(notif.date_tournee);
   void marquerLue(notif.id);
 }
 
 function afficherNotification(notif) {
-  if (!notif?.id || dejaAffichees.has(notif.id)) return;
-  dejaAffichees.add(notif.id);
+  if (!notif?.id || estDejaVue(notif.id)) return;
+  enregistrerVue(notif.id);
   showIsland({
     icon: notif.type === 'supprimee' ? 'warning' : 'calendar',
     tone: notif.type === 'supprimee' ? 'error' : 'info',
@@ -82,8 +123,10 @@ function surVisibilite() {
 /** Active ou arrête le suivi des notifications selon l'état de connexion du chauffeur. */
 export function synchroniserNotificationsChauffeur() {
   const doitEtreActif = estChauffeurConnecte();
+  const ecran = getState().screen;
   if (doitEtreActif && !actif) {
     actif = true;
+    dernierEcran = ecran;
     if (!ecouteur) {
       ecouteur = true;
       document.addEventListener('visibilitychange', surVisibilite);
@@ -95,14 +138,23 @@ export function synchroniserNotificationsChauffeur() {
         }
       }, POLL_MS);
     }
-    void verifierNotifications();
+    if (ecran === SCREENS.HISTORY) {
+      void marquerToutesLues();
+    } else {
+      void verifierNotifications();
+    }
+  } else if (doitEtreActif && actif) {
+    if (ecran === SCREENS.HISTORY && dernierEcran !== SCREENS.HISTORY) {
+      void marquerToutesLues();
+    }
+    dernierEcran = ecran;
   } else if (!doitEtreActif && actif) {
     actif = false;
+    dernierEcran = null;
     if (timer) {
       window.clearInterval(timer);
       timer = 0;
     }
-    dejaAffichees.clear();
     majBadgeCalendrier(0);
   }
 }
