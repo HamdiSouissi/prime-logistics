@@ -17,6 +17,7 @@ const DEDUPE_RADIUS_M = 50;
 export function createAutocomplete(input, container, onSelect, getBias, options = {}) {
   const allowFree = options.allowFree !== false;
   const disableSwipeActions = options.disableSwipeActions === true;
+  const maxResults = Number.isInteger(options.maxResults) && options.maxResults > 0 ? options.maxResults : null;
   const idPrefix = options.idPrefix || 'address-suggestions';
   const optionIdPrefix = options.idPrefix ? `${options.idPrefix}-option` : 'address-suggestion';
   const statusId = `${idPrefix}-status`;
@@ -214,6 +215,9 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
         ? [{ kind: 'free', label: `Utiliser « ${query} »`, free: true, source: 'free' }]
         : []),
     ];
+    if (maxResults !== null) {
+      suggestions = suggestions.slice(0, maxResults);
+    }
 
     list.replaceChildren();
     suggestions.forEach((suggestion, index) => {

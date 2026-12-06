@@ -1,7 +1,7 @@
 // Fenêtre Apple Liquid Glass « Modifier le point » (bureau).
 import { el } from './dom.js';
 import { ouvrirAlerte } from './lg-alert.js';
-import { animerFermetureAlerte, animerOuvertureAlerte, estMouvementReduit } from '../lg-animations.js';
+import { estMouvementReduit } from '../lg-animations.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { apiRequest } from '../api.js';
 import { getEntreprise, getUtilisateur } from '../auth.js';
@@ -19,8 +19,8 @@ let modaleActive = null;
 function svgLoupe() {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '15');
-  svg.setAttribute('height', '15');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
   svg.setAttribute('stroke-width', '2');
@@ -40,17 +40,145 @@ function svgLoupe() {
 function svgEffacer() {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '13');
-  svg.setAttribute('height', '13');
+  svg.setAttribute('width', '10');
+  svg.setAttribute('height', '10');
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-width', '2.6');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', 'M6 6l12 12M18 6 6 18');
+  p.setAttribute('d', 'M4 4l16 16M20 4 4 20');
   svg.append(p);
   return svg;
+}
+
+function svgChevron() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M6 9l6 6 6-6');
+  svg.append(p);
+  return svg;
+}
+
+function svgDeplacer() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3');
+  svg.append(p);
+  return svg;
+}
+
+function svgInfo() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const c = document.createElementNS(SVG_NS, 'circle');
+  c.setAttribute('cx', '12');
+  c.setAttribute('cy', '12');
+  c.setAttribute('r', '9.5');
+  const l = document.createElementNS(SVG_NS, 'path');
+  l.setAttribute('d', 'M12 11v5M12 7.5h.01');
+  svg.append(c, l);
+  return svg;
+}
+
+function svgEpingle() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 30 38');
+  svg.setAttribute('width', '30');
+  svg.setAttribute('height', '38');
+  svg.setAttribute('aria-hidden', 'true');
+  const drop = document.createElementNS(SVG_NS, 'path');
+  drop.setAttribute('d', 'M15 2 C8 2 2.5 7.5 2.5 14.5 C2.5 23.5 15 36 15 36 C15 36 27.5 23.5 27.5 14.5 C27.5 7.5 22 2 15 2 Z');
+  drop.setAttribute('fill', '#D11F2B');
+  drop.setAttribute('stroke', '#FFFFFF');
+  drop.setAttribute('stroke-width', '2');
+  drop.setAttribute('stroke-linejoin', 'round');
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', '15');
+  dot.setAttribute('cy', '14.5');
+  dot.setAttribute('r', '4.5');
+  dot.setAttribute('fill', '#FFFFFF');
+  svg.append(drop, dot);
+  return svg;
+}
+
+function formaterListeTournees(autres) {
+  const labels = autres.map((t) => libelleArticle(t.name));
+  if (labels.length === 1) return labels[0];
+  return `${labels.slice(0, -1).join(', ')} et ${labels[labels.length - 1]}`;
+}
+
+function animerEntreeModale(modalEl, backdropEl) {
+  const reduit = estMouvementReduit();
+  if (typeof backdropEl?.animate === 'function') {
+    backdropEl.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: reduit ? 120 : 160, easing: 'ease-out' },
+    );
+  }
+  if (typeof modalEl?.animate === 'function') {
+    const keyframes = reduit
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }];
+    modalEl.animate(keyframes, {
+      duration: reduit ? 120 : 240,
+      easing: reduit ? 'ease-out' : 'cubic-bezier(.2, 1.1, .3, 1)',
+    });
+  }
+}
+
+function animerSortieModale(modalEl, backdropEl, onDone) {
+  const reduit = estMouvementReduit();
+  const duration = reduit ? 120 : 140;
+  let fini = false;
+  const terminer = () => {
+    if (fini) return;
+    fini = true;
+    onDone?.();
+  };
+  if (typeof backdropEl?.animate === 'function') {
+    backdropEl.animate(
+      [{ opacity: 1 }, { opacity: 0 }],
+      { duration, easing: 'ease-in', fill: 'forwards' },
+    );
+  }
+  if (typeof modalEl?.animate === 'function') {
+    const keyframes = reduit
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }];
+    const anim = modalEl.animate(keyframes, { duration, easing: 'ease-in', fill: 'forwards' });
+    anim.addEventListener('finish', terminer, { once: true });
+    anim.addEventListener('cancel', terminer, { once: true });
+  } else {
+    terminer();
+  }
 }
 
 function libelleArticle(nom) {
@@ -118,30 +246,26 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
 
   // --- Champs ---
   const inputNom = el('input', {
-    className: 'lg-edit-input',
+    className: 'lg-edit-input lg-edit-input--name',
     attrs: { id: 'lg-edit-nom', type: 'text', maxlength: '60', autocomplete: 'off', placeholder: 'Nom du point' },
   });
   inputNom.value = nomInitial;
   const errNom = el('p', { className: 'lg-edit-error', attrs: { role: 'alert', hidden: '' } });
 
   const btnMagasin = el('button', {
-    className: `tt-alert__seg-btn${etat.type === 'magasin' ? ' is-active' : ''}`,
+    className: `lg-edit-seg-btn${etat.type === 'magasin' ? ' is-active' : ''}`,
     attrs: { type: 'button', 'aria-pressed': String(etat.type === 'magasin') },
     text: 'Magasin',
   });
   const btnBoutique = el('button', {
-    className: `tt-alert__seg-btn${etat.type === 'boutique' ? ' is-active' : ''}`,
+    className: `lg-edit-seg-btn${etat.type === 'boutique' ? ' is-active' : ''}`,
     attrs: { type: 'button', 'aria-pressed': String(etat.type === 'boutique') },
     text: 'Boutique',
   });
   const segType = el('div', {
-    className: `tt-alert__seg lg-edit-seg${etat.type === 'boutique' ? ' is-move' : ''}`,
-    attrs: { role: 'group', 'aria-label': 'Type de point' },
-  }, [
-    el('span', { className: 'tt-alert__seg-thumb', attrs: { 'aria-hidden': 'true' } }),
-    btnMagasin,
-    btnBoutique,
-  ]);
+    className: 'lg-edit-seg',
+    attrs: { role: 'group', 'aria-labelledby': 'lg-edit-type-lbl' },
+  }, [btnMagasin, btnBoutique]);
 
   const selectEnseigne = el('select', {
     className: 'lg-edit-input lg-edit-select',
@@ -151,11 +275,13 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     text: item.label,
   })));
   selectEnseigne.value = etat.enseigne;
-  const rowEnseigne = el('div', { className: 'lg-edit-row' }, [
-    el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-enseigne' }, text: 'Enseigne' }),
+  selectEnseigne.disabled = etat.type === 'boutique';
+  const selectWrap = el('div', {
+    className: `lg-edit-select-wrap${etat.type === 'boutique' ? ' is-disabled' : ''}`,
+  }, [
     selectEnseigne,
+    el('span', { className: 'lg-edit-select-chevron', attrs: { 'aria-hidden': 'true' } }, [svgChevron()]),
   ]);
-  rowEnseigne.hidden = etat.type === 'boutique';
 
   // --- Adresse + Autocomplete + Mini-carte ---
   const inputAdresse = el('input', {
@@ -187,11 +313,12 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     className: 'lg-edit-map',
     attrs: { 'aria-label': 'Aperçu de la position sur la carte' },
   });
+  const icoAjuster = el('span', { className: 'lg-edit-map-btn-ico', attrs: { 'aria-hidden': 'true' } }, [svgDeplacer()]);
+  const labelAjuster = el('span', { text: 'Ajuster l’épingle' });
   const btnAjusterCarte = el('button', {
-    className: 'lg-edit-link',
+    className: 'lg-edit-map-btn',
     attrs: { type: 'button' },
-    text: 'Ajuster sur la carte',
-  });
+  }, [icoAjuster, labelAjuster]);
 
   // --- Contact ---
   const inputTel = el('input', {
@@ -204,20 +331,20 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   // --- Livraison ---
   const inputDebut = el('input', {
     className: 'lg-edit-input lg-edit-time',
-    attrs: { id: 'lg-edit-deb', type: 'time' },
+    attrs: { id: 'lg-edit-deb', type: 'time', lang: 'fr', 'aria-label': 'Heure de début' },
   });
   inputDebut.value = debutInitial;
 
   const inputFin = el('input', {
     className: 'lg-edit-input lg-edit-time',
-    attrs: { id: 'lg-edit-fin', type: 'time' },
+    attrs: { id: 'lg-edit-fin', type: 'time', lang: 'fr', 'aria-label': 'Heure de fin' },
   });
   inputFin.value = finInitial;
 
   const btnAucunCreneau = el('button', {
-    className: 'lg-edit-link',
+    className: 'lg-edit-clear-time',
     attrs: { type: 'button' },
-    text: 'Aucun créneau',
+    text: 'Aucun',
   });
   const errCreneau = el('p', { className: 'lg-edit-error', attrs: { role: 'alert', hidden: '' } });
 
@@ -227,7 +354,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       id: 'lg-edit-infos',
       rows: '3',
       maxlength: '500',
-      placeholder: 'Digicode, quai, personne à contacter…',
+      placeholder: 'Ex. : entrée par l’arrière, code 1234, demander Karim',
     },
   });
   inputInfos.value = infosInitiales;
@@ -238,7 +365,14 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   const errInfos = el('p', { className: 'lg-edit-error', attrs: { role: 'alert', hidden: '' } });
   const errGeneral = el('p', { className: 'lg-edit-error lg-edit-error--global', attrs: { role: 'alert', hidden: '' } });
 
-  const notePartage = el('p', { className: 'lg-edit-shared', attrs: { hidden: '' } });
+  const notePartageText = el('span', { className: 'lg-edit-shared-txt' });
+  const notePartage = el('div', {
+    className: 'lg-edit-shared lg-edit-f-shared',
+    attrs: { hidden: '' },
+  }, [
+    el('span', { className: 'lg-edit-shared-ico', attrs: { 'aria-hidden': 'true' } }, [svgInfo()]),
+    notePartageText,
+  ]);
 
   // --- En-tête ---
   const labelSave = el('span', { text: 'Enregistrer' });
@@ -275,6 +409,9 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       node.hidden = true;
       node.textContent = '';
     }
+    for (const field of [inputNom, inputTel, inputAdresse, inputDebut, inputFin, inputInfos]) {
+      field.classList.remove('is-invalid');
+    }
   };
 
   const majEtatBouton = () => {
@@ -288,12 +425,13 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
 
   const setType = (nouveauType) => {
     etat.type = nouveauType;
-    segType.classList.toggle('is-move', nouveauType === 'boutique');
     btnMagasin.classList.toggle('is-active', nouveauType === 'magasin');
     btnMagasin.setAttribute('aria-pressed', String(nouveauType === 'magasin'));
     btnBoutique.classList.toggle('is-active', nouveauType === 'boutique');
     btnBoutique.setAttribute('aria-pressed', String(nouveauType === 'boutique'));
-    rowEnseigne.hidden = nouveauType === 'boutique';
+    const estBoutique = nouveauType === 'boutique';
+    selectEnseigne.disabled = estBoutique;
+    selectWrap.classList.toggle('is-disabled', estBoutique);
     majEtatBouton();
   };
 
@@ -305,115 +443,150 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   });
   inputNom.addEventListener('input', () => {
     errNom.hidden = true;
+    inputNom.classList.remove('is-invalid');
     majEtatBouton();
   });
   inputTel.addEventListener('input', () => {
     errTel.hidden = true;
+    inputTel.classList.remove('is-invalid');
     majEtatBouton();
   });
   inputDebut.addEventListener('input', () => {
     errCreneau.hidden = true;
+    inputDebut.classList.remove('is-invalid');
+    inputFin.classList.remove('is-invalid');
     majEtatBouton();
   });
   inputFin.addEventListener('input', () => {
     errCreneau.hidden = true;
+    inputDebut.classList.remove('is-invalid');
+    inputFin.classList.remove('is-invalid');
     majEtatBouton();
   });
   btnAucunCreneau.addEventListener('click', () => {
     inputDebut.value = '';
     inputFin.value = '';
     errCreneau.hidden = true;
+    inputDebut.classList.remove('is-invalid');
+    inputFin.classList.remove('is-invalid');
     majEtatBouton();
   });
   inputInfos.addEventListener('input', () => {
     errInfos.hidden = true;
+    inputInfos.classList.remove('is-invalid');
     majEtatBouton();
   });
 
   btnEffacerAdresse.addEventListener('click', () => {
     inputAdresse.value = '';
+    inputAdresse.classList.remove('is-invalid');
     ac?.handleInput('');
     inputAdresse.focus({ preventScroll: true });
     majEtatBouton();
   });
 
   // --- Construction de la fenêtre ---
+  const ordreArret = (tourType?.placeIds ?? []).findIndex((id) => String(id) === String(place?.id)) + 1;
+  const nomTournee = String(tourType?.name ?? '').trim();
+  const texteSousTitre = ordreArret > 0 && nomTournee
+    ? `${nomTournee} · arrêt ${ordreArret}`
+    : (nomTournee || (ordreArret > 0 ? `Arrêt ${ordreArret}` : ''));
+
+  const headCenter = el('div', { className: 'lg-edit-head-center' }, [
+    el('h2', { className: 'lg-edit-title', attrs: { id: 'lg-edit-title' }, text: 'Modifier le point' }),
+    ...(texteSousTitre ? [el('p', { className: 'lg-edit-sub' }, [
+      el('span', {
+        className: 'lg-edit-sub-dot',
+        attrs: { 'aria-hidden': 'true' },
+        style: { background: tourType?.color || '#0A0A0A' },
+      }),
+      el('span', { text: texteSousTitre }),
+    ])] : []),
+  ]);
+
+  const colLeft = el('div', { className: 'lg-edit-col-left' }, [
+    el('div', { className: 'lg-edit-field lg-edit-f-nom' }, [
+      el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-nom' }, text: 'Nom du point' }),
+      inputNom,
+      errNom,
+    ]),
+    el('div', { className: 'lg-edit-grid2 lg-edit-f-type-ens' }, [
+      el('div', { className: 'lg-edit-field' }, [
+        el('span', { className: 'lg-edit-lbl', attrs: { id: 'lg-edit-type-lbl' }, text: 'Type' }),
+        segType,
+      ]),
+      el('div', { className: 'lg-edit-field' }, [
+        el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-enseigne' }, text: 'Enseigne' }),
+        selectWrap,
+      ]),
+    ]),
+    el('div', { className: 'lg-edit-grid2 lg-edit-grid2--contact lg-edit-f-tel-time' }, [
+      el('div', { className: 'lg-edit-field' }, [
+        el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-tel' }, text: 'Téléphone' }),
+        inputTel,
+        errTel,
+      ]),
+      el('div', { className: 'lg-edit-field' }, [
+        el('div', { className: 'lg-edit-lbl-row' }, [
+          el('span', { className: 'lg-edit-lbl', attrs: { id: 'lg-edit-time-lbl' }, text: 'Horaire de livraison' }),
+          btnAucunCreneau,
+        ]),
+        el('div', {
+          className: 'lg-edit-time-pair',
+          attrs: { role: 'group', 'aria-labelledby': 'lg-edit-time-lbl' },
+        }, [
+          inputDebut,
+          el('span', { className: 'lg-edit-time-sep', attrs: { 'aria-hidden': 'true' }, text: 'à' }),
+          inputFin,
+        ]),
+        errCreneau,
+      ]),
+    ]),
+    el('div', { className: 'lg-edit-field lg-edit-f-infos' }, [
+      el('div', { className: 'lg-edit-lbl-row' }, [
+        el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-infos' }, text: 'Instructions pour la livraison' }),
+        compteurInfos,
+      ]),
+      inputInfos,
+      errInfos,
+    ]),
+  ]);
+
+  const colRight = el('div', { className: 'lg-edit-col-right' }, [
+    el('div', { className: 'lg-edit-field lg-edit-f-adresse' }, [
+      el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-adresse' }, text: 'Adresse' }),
+      el('div', { className: 'lg-edit-search-box' }, [
+        el('div', { className: 'lg-edit-search' }, [
+          el('span', { className: 'lg-edit-search-ico', attrs: { 'aria-hidden': 'true' } }, [svgLoupe()]),
+          inputAdresse,
+          btnEffacerAdresse,
+        ]),
+        acContainer,
+      ]),
+      aideAdresse,
+      errAdresse,
+    ]),
+    el('div', { className: 'lg-edit-map-wrap lg-edit-f-map' }, [
+      mapBox,
+      btnAjusterCarte,
+    ]),
+    notePartage,
+  ]);
+
+  const bodyEl = el('div', { className: 'lg-edit-body' }, [
+    errGeneral,
+    colLeft,
+    colRight,
+  ]);
+
   const modal = el('div', { className: 'lg-edit-modal' }, [
     el('div', { className: 'lg-edit-handle', attrs: { 'aria-hidden': 'true' } }),
     el('header', { className: 'lg-edit-head' }, [
       btnAnnuler,
-      el('h2', { className: 'lg-edit-title', attrs: { id: 'lg-edit-title' }, text: 'Modifier le point' }),
+      headCenter,
       btnEnregistrer,
     ]),
-    el('div', { className: 'lg-edit-body' }, [
-      errGeneral,
-      el('div', { className: 'lg-edit-group' }, [
-        el('div', { className: 'lg-edit-row' }, [
-          el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-nom' }, text: 'Nom du point' }),
-          inputNom,
-          errNom,
-        ]),
-        el('div', { className: 'lg-edit-row' }, [
-          el('span', { className: 'lg-edit-lbl', text: 'Type' }),
-          segType,
-        ]),
-        rowEnseigne,
-      ]),
-      el('div', { className: 'lg-edit-group' }, [
-        el('div', { className: 'lg-edit-row' }, [
-          el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-adresse' }, text: 'Adresse' }),
-          el('div', { className: 'lg-edit-search' }, [
-            el('span', { className: 'lg-edit-search-ico', attrs: { 'aria-hidden': 'true' } }, [svgLoupe()]),
-            inputAdresse,
-            btnEffacerAdresse,
-          ]),
-          acContainer,
-          aideAdresse,
-          errAdresse,
-          el('div', { className: 'lg-edit-map-wrap' }, [
-            mapBox,
-            el('div', { className: 'lg-edit-map-foot' }, [btnAjusterCarte]),
-          ]),
-        ]),
-      ]),
-      el('div', { className: 'lg-edit-group' }, [
-        el('div', { className: 'lg-edit-row' }, [
-          el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-tel' }, text: 'Téléphone' }),
-          inputTel,
-          errTel,
-        ]),
-      ]),
-      el('div', { className: 'lg-edit-group' }, [
-        el('div', { className: 'lg-edit-row' }, [
-          el('span', { className: 'lg-edit-lbl', text: 'Horaire de livraison' }),
-          el('div', { className: 'lg-edit-times' }, [
-            el('label', { className: 'lg-edit-time-field' }, [
-              el('span', { className: 'lg-edit-time-lbl', text: 'De' }),
-              inputDebut,
-            ]),
-            el('label', { className: 'lg-edit-time-field' }, [
-              el('span', { className: 'lg-edit-time-lbl', text: 'À' }),
-              inputFin,
-            ]),
-            btnAucunCreneau,
-          ]),
-          errCreneau,
-        ]),
-        el('div', { className: 'lg-edit-row' }, [
-          el('div', { className: 'lg-edit-lbl-row' }, [
-            el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-infos' }, text: 'Instructions pour la livraison' }),
-            compteurInfos,
-          ]),
-          inputInfos,
-          el('p', {
-            className: 'lg-edit-hint',
-            text: 'Ex. : entrée par l’arrière, code 1234, demander Karim',
-          }),
-          errInfos,
-        ]),
-      ]),
-      notePartage,
-    ]),
+    bodyEl,
   ]);
 
   const nettoyerRessources = () => {
@@ -449,7 +622,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     if (fermee) return;
     fermee = true;
     nettoyerRessources();
-    animerFermetureAlerte(modal, backdrop, () => {
+    animerSortieModale(modal, backdrop, () => {
       backdrop.remove();
       if (precedent && precedent.isConnected) precedent.focus({ preventScroll: true });
     });
@@ -499,6 +672,43 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       event.preventDefault();
       event.stopPropagation();
       tenterFermer();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const ordreTab = [
+        btnAnnuler,
+        inputNom,
+        btnMagasin,
+        btnBoutique,
+        selectEnseigne,
+        inputTel,
+        inputDebut,
+        inputFin,
+        btnAucunCreneau,
+        inputInfos,
+        inputAdresse,
+        btnEffacerAdresse,
+        btnAjusterCarte,
+        btnEnregistrer,
+      ].filter((node) => node && !node.disabled && !node.hidden && node.offsetParent !== null);
+      if (ordreTab.length > 0) {
+        const idx = ordreTab.indexOf(document.activeElement);
+        const delta = event.shiftKey ? -1 : 1;
+        const nextIdx = idx === -1
+          ? (event.shiftKey ? ordreTab.length - 1 : 0)
+          : (idx + delta + ordreTab.length) % ordreTab.length;
+        event.preventDefault();
+        ordreTab[nextIdx].focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (event.key === 'Enter' && !event.isComposing) {
+      const target = event.target;
+      const estChamp = target instanceof HTMLInputElement || target instanceof HTMLSelectElement;
+      if (estChamp && acContainer.hidden && modal.contains(target)) {
+        event.preventDefault();
+        if (!btnEnregistrer.disabled) btnEnregistrer.click();
+      }
     }
   };
   window.addEventListener('keydown', onKey, true);
@@ -519,9 +729,10 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       etat.lng = nLng;
       inputAdresse.value = nouvelleAdresse;
       errAdresse.hidden = true;
+      inputAdresse.classList.remove('is-invalid');
       if (marker && miniMap) {
         marker.setLatLng([nLat, nLng]);
-        miniMap.setView([nLat, nLng], Math.max(miniMap.getZoom(), 15), { animate: !estMouvementReduit() });
+        miniMap.setView([nLat, nLng], Math.max(miniMap.getZoom(), 16), { animate: !estMouvementReduit() });
       }
       majEtatBouton();
     },
@@ -530,12 +741,14 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       getPlaces,
       allowFree: false,
       disableSwipeActions: true,
+      maxResults: 5,
       idPrefix: 'lg-edit-addr',
       ariaDescribedBy: 'lg-edit-addr-hint lg-edit-addr-status',
     },
   );
   inputAdresse.addEventListener('input', () => {
     errAdresse.hidden = true;
+    inputAdresse.classList.remove('is-invalid');
     ac?.handleInput(inputAdresse.value);
     majEtatBouton();
   });
@@ -545,7 +758,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   if (L) {
     miniMap = L.map(mapBox, {
       center: [etat.lat, etat.lng],
-      zoom: 15,
+      zoom: 16,
       zoomControl: false,
       attributionControl: false,
       dragging: false,
@@ -556,13 +769,16 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       keyboard: false,
     });
     L.tileLayer(TILES_URL, { subdomains: 'abcd', maxZoom: 19 }).addTo(miniMap);
-    marker = L.circleMarker([etat.lat, etat.lng], {
-      radius: 8,
-      color: '#FFFFFF',
-      weight: 2.5,
-      fillColor: '#D11F2B',
-      fillOpacity: 1,
+    marker = L.marker([etat.lat, etat.lng], {
+      icon: L.divIcon({
+        className: 'lg-edit-pin',
+        html: '',
+        iconSize: [30, 38],
+        iconAnchor: [15, 38],
+      }),
+      interactive: false,
     }).addTo(miniMap);
+    marker.getElement()?.replaceChildren(svgEpingle());
 
     miniMap.on('click', (event) => {
       if (!etat.ajustementCarte) return;
@@ -571,6 +787,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       marker?.setLatLng([etat.lat, etat.lng]);
       miniMap?.panTo([etat.lat, etat.lng], { animate: !estMouvementReduit() });
       errAdresse.hidden = true;
+      inputAdresse.classList.remove('is-invalid');
       majEtatBouton();
     });
   } else {
@@ -581,7 +798,9 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     if (!miniMap) return;
     etat.ajustementCarte = !etat.ajustementCarte;
     mapBox.classList.toggle('is-adjusting', etat.ajustementCarte);
-    btnAjusterCarte.textContent = etat.ajustementCarte ? 'Terminer l’ajustement' : 'Ajuster sur la carte';
+    btnAjusterCarte.classList.toggle('is-active', etat.ajustementCarte);
+    icoAjuster.hidden = etat.ajustementCarte;
+    labelAjuster.textContent = etat.ajustementCarte ? 'Terminé' : 'Ajuster l’épingle';
     if (etat.ajustementCarte) {
       miniMap.dragging.enable();
       miniMap.touchZoom.enable();
@@ -602,21 +821,27 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     if (lower.includes('nom')) {
       errNom.textContent = msg;
       errNom.hidden = false;
+      inputNom.classList.add('is-invalid');
       inputNom.focus({ preventScroll: true });
     } else if (lower.includes('téléphone') || lower.includes('telephone')) {
       errTel.textContent = msg;
       errTel.hidden = false;
+      inputTel.classList.add('is-invalid');
       inputTel.focus({ preventScroll: true });
     } else if (lower.includes('adresse') || lower.includes('latitude') || lower.includes('longitude')) {
       errAdresse.textContent = msg;
       errAdresse.hidden = false;
+      inputAdresse.classList.add('is-invalid');
       inputAdresse.focus({ preventScroll: true });
     } else if (lower.includes('créneau') || lower.includes('creneau') || lower.includes('heure')) {
       errCreneau.textContent = msg;
       errCreneau.hidden = false;
+      inputDebut.classList.add('is-invalid');
+      inputFin.classList.add('is-invalid');
     } else if (lower.includes('information')) {
       errInfos.textContent = msg;
       errInfos.hidden = false;
+      inputInfos.classList.add('is-invalid');
       inputInfos.focus({ preventScroll: true });
     } else {
       errGeneral.textContent = msg;
@@ -718,16 +943,18 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     const autres = (liste ?? []).filter((t) => String(t.id) !== String(tourType.id)
       && (t.placeIds ?? []).some((id) => String(id) === String(place.id)));
     if (autres.length === 0) return;
-    notePartage.textContent = `Ce point est aussi utilisé dans ${autres.map((t) => libelleArticle(t.name)).join(', ')}.`;
+    notePartageText.textContent = autres.length === 1
+      ? `Ce point est aussi dans ${libelleArticle(autres[0].name)}. La modification s’applique aux deux.`
+      : `Ce point est aussi dans ${formaterListeTournees(autres)}. La modification s’applique à toutes.`;
     notePartage.hidden = false;
   });
 
   modaleActive = { fermerImmediat };
   document.body.append(backdrop);
-  animerOuvertureAlerte(modal, backdrop);
+  animerEntreeModale(modal, backdrop);
   carteTimer = window.setTimeout(() => {
     carteTimer = 0;
     miniMap?.invalidateSize();
-  }, 280);
+  }, 260);
   inputNom.focus({ preventScroll: true });
 }
