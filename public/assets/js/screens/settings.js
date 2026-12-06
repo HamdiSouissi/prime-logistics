@@ -299,8 +299,9 @@ async function deconnexion() {
               return false;
             }
           }
+          if (bouton) bouton.disabled = true;
           await executerDeconnexion();
-          return false;
+          fermer();
         },
       },
     ],

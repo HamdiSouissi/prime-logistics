@@ -151,6 +151,9 @@ export function apresDeconnexion() {
   motDePasseTemporaire = null;
   ecranPrecedent = null;
   setCsrfToken(null);
+  for (const node of document.querySelectorAll('.lg-alert-backdrop, .lg-panel-backdrop')) {
+    node.remove();
+  }
   setState({ screen: SCREENS.LOGIN });
 }
 
