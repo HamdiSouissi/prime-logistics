@@ -17,7 +17,7 @@ import {
   ouvrirAffectation,
 } from '../planning-actions.js';
 
-const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.'];
+const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function aujourdHuiIso() {
@@ -81,7 +81,7 @@ function jourSelection(semaine) {
   const courant = getState().planningDay;
   if (courant && semaine.days.some((j) => j.date === courant)) return courant;
   const today = aujourdHuiIso();
-  return semaine.days.slice(0, 6).find((j) => j.date === today)?.date ?? semaine.days[0].date;
+  return semaine.days.find((j) => j.date === today)?.date ?? semaine.days[0].date;
 }
 
 function chevronSvg(d) {
@@ -124,7 +124,7 @@ function bandeDesJours(semaine, conflitsParJour) {
   const today = aujourdHuiIso();
   const bande = el('div', { className: 'gc planning-days', attrs: { role: 'tablist', 'aria-label': 'Jours de la semaine' } });
 
-  for (const [index, jour] of semaine.days.slice(0, 6).entries()) {
+  for (const [index, jour] of semaine.days.entries()) {
     const date = new Date(`${jour.date}T12:00:00`);
     const estAujourdhui = jour.date === today;
     const estChoisi = jour.date === choisi;
@@ -244,6 +244,10 @@ function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nom
   const resume = fin !== '' ? `${prefixPoints}${depart} → ${fin}` : `${prefixPoints}${depart}`;
   const driverCourt = nomCourt(affectation.chauffeur_nom);
 
+  const badgeModifie = affectation.ordre_modifie_par_chauffeur
+    ? el('span', { className: 'planning-row__badge', text: 'Ordre modifié par le chauffeur' })
+    : null;
+
   const contenu = [
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('div', { className: 'planning-row__body' }, [
@@ -251,6 +255,7 @@ function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nom
       conflit
         ? el('div', { className: 'ell planning-row__conflict', text: conflit.motif })
         : el('div', { className: 'sub num ell', text: resume }),
+      badgeModifie,
     ]),
   ];
   const avatar = [

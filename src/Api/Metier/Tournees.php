@@ -58,7 +58,11 @@ $router->register('tours.today', static function (Request $request) use ($sessio
         }
     }
     foreach ($rows as $row) {
-        $avecLieux = ['lieux' => $lieuxParTournee[(string) $row['tournee_type_id']] ?? []];
+        $lieuxBruts = $lieuxParTournee[(string) $row['tournee_type_id']] ?? [];
+        $lieuxOrdonnes = AffectationsRepository::appliquerOrdreChauffeur(
+            $lieuxBruts,
+            isset($row['ordre_chauffeur_json']) ? (string) $row['ordre_chauffeur_json'] : null
+        );
         // Tournée déjà démarrée ce jour-là pour cette affectation ?
         $tourneeId = $tourneeParAffectation[(string) $row['id']] ?? false;
         $result[] = [
@@ -68,15 +72,16 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             'tourtype_nom' => (string) $row['tournee_type_nom'],
             'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
             'statut' => (string) $row['statut'],
+            'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
             'tournee_id' => $tourneeId !== false ? (string) $tourneeId : null,
-            'places' => array_map($lieuPublic, $avecLieux['lieux'] ?? []),
+            'places' => array_map($lieuPublic, $lieuxOrdonnes),
         ];
     }
     Response::success(['today' => $aujourdhui, 'tours' => $result]);
 });
 
-// V1.3.2 : calendrier du chauffeur — SES affectations de la semaine (lecture seule).
-$router->register('planning.mine', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $plusJours): void {
+// V1.3.2 : calendrier du chauffeur — SES affectations de la semaine avec arrêts ordonnés.
+$router->register('planning.mine', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $plusJours, $lieuPublic): void {
     $session = $sessionOuRefusee(['chauffeur']);
     $payload = $request->json();
     $date = is_string($payload['date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $payload['date']) === 1
@@ -85,28 +90,103 @@ $router->register('planning.mine', static function (Request $request) use ($sess
     $lundi = $lundiDe($date);
     $dimanche = $plusJours($lundi, 6);
     $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
     $statement = $pdo->prepare(
-        'SELECT a.id, a.date, a.depart_prevu, a.statut, tt.nom AS tournee_nom,
-                (SELECT COUNT(*) FROM tournees_types_lieux ttl
-                 WHERE ttl.tournee_type_id = a.tournee_type_id AND ttl.archive = 0) AS points
+        'SELECT a.id, a.date, a.tournee_type_id, a.depart_prevu, a.statut,
+                a.ordre_chauffeur_json, a.ordre_modifie_par_chauffeur,
+                tt.nom AS tournee_nom
          FROM affectations a
          JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
          WHERE a.entreprise_id = ? AND a.chauffeur_id = ? AND a.date BETWEEN ? AND ?
          ORDER BY a.date, a.depart_prevu'
     );
-    $statement->execute([(string) $session['entreprise_id'], (string) $session['utilisateur']['id'], $lundi, $dimanche]);
+    $statement->execute([$entrepriseId, (string) $session['utilisateur']['id'], $lundi, $dimanche]);
+    $rows = $statement->fetchAll(\PDO::FETCH_ASSOC);
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
+    $lieuxParTournee = $tourtypes->lieuxParTournees(array_map(
+        static fn (array $r): string => (string) $r['tournee_type_id'],
+        $rows
+    ));
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    $depot = is_array($entreprise) && $entreprise['depot_lat'] !== null && $entreprise['depot_lng'] !== null
+        ? [
+            'label' => (string) ($entreprise['depot_label'] ?? 'Dépôt'),
+            'lat' => (float) $entreprise['depot_lat'],
+            'lng' => (float) $entreprise['depot_lng'],
+        ]
+        : null;
+
     $affectations = [];
-    foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+    foreach ($rows as $row) {
+        $lieux = AffectationsRepository::appliquerOrdreChauffeur(
+            $lieuxParTournee[(string) $row['tournee_type_id']] ?? [],
+            isset($row['ordre_chauffeur_json']) ? (string) $row['ordre_chauffeur_json'] : null
+        );
         $affectations[] = [
             'id' => (string) $row['id'],
             'date' => (string) $row['date'],
+            'tourtype_id' => (string) $row['tournee_type_id'],
             'tournee_nom' => (string) $row['tournee_nom'],
             'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
             'statut' => (string) $row['statut'],
-            'points' => (int) $row['points'],
+            'points' => count($lieux),
+            'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
+            'places' => array_map($lieuPublic, $lieux),
         ];
     }
-    Response::success(['lundi' => $lundi, 'affectations' => $affectations]);
+    Response::success(['lundi' => $lundi, 'depot' => $depot, 'affectations' => $affectations]);
+});
+
+// V1.3.2 : réorganisation d'une affectation future par son chauffeur (sans modifier la tournée type).
+$router->register('affectations.reorder', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $payload = $request->json();
+    $affectationId = is_string($payload['affectation_id'] ?? null) ? trim((string) $payload['affectation_id']) : '';
+    $rawIds = $payload['place_ids'] ?? null;
+    if ($affectationId === '' || !is_array($rawIds) || $rawIds === []) {
+        Response::error('INVALID_ORDER', 'Affectation ou ordre invalide.', 400);
+    }
+    $placeIds = [];
+    foreach ($rawIds as $id) {
+        if (!is_string($id) || $id === '' || in_array($id, $placeIds, true)) {
+            Response::error('INVALID_ORDER', 'Liste des points invalide.', 400);
+        }
+        $placeIds[] = $id;
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $affectations = new AffectationsRepository($pdo, $entrepriseId);
+    $aff = $affectations->find($affectationId);
+    if ($aff === null) {
+        Response::error('AFFECTATION_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    if ((string) $aff['chauffeur_id'] !== (string) $session['utilisateur']['id']) {
+        Response::error('FORBIDDEN', 'Vous ne pouvez modifier que vos propres tournées.', 403);
+    }
+    if ((string) $aff['statut'] !== 'prevue') {
+        Response::error('TOUR_ALREADY_STARTED', 'Impossible de réorganiser une tournée déjà démarrée ou terminée.', 400);
+    }
+
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
+    $lieux = $tourtypes->lieuxParTournees([(string) $aff['tournee_type_id']])[(string) $aff['tournee_type_id']] ?? [];
+    $autorises = array_map(static fn (array $l): string => (string) $l['id'], $lieux);
+    foreach ($placeIds as $pid) {
+        if (!in_array($pid, $autorises, true)) {
+            Response::error('INVALID_ORDER', 'Un point ne fait pas partie de cette tournée.', 400);
+        }
+    }
+
+    $ok = $affectations->sauvegarderOrdreChauffeur($affectationId, (string) $session['utilisateur']['id'], $placeIds);
+    if (!$ok) {
+        Response::error('REORDER_FAILED', 'Enregistrement impossible.', 409);
+    }
+
+    Response::success([
+        'saved' => true,
+        'affectation_id' => $affectationId,
+        'place_ids' => $placeIds,
+    ]);
 });
 
 $router->register('tours.sync', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {

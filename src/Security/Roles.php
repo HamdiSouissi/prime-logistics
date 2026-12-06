@@ -65,8 +65,11 @@ final class Roles
         'planning.assign' => self::ENCADREMENT,
         'planning.unassign' => self::ENCADREMENT,
         'planning.copy_previous_week' => self::ENCADREMENT,
-        // V1.3.2 : calendrier du chauffeur, ses propres affectations (lecture seule).
+        // V1.3.2 : calendrier du chauffeur, ses propres affectations + réorganisation.
         'planning.mine' => ['chauffeur'],
+        'affectations.reorder' => ['chauffeur'],
+        'notifications.unread' => ['chauffeur'],
+        'notifications.read' => ['chauffeur'],
         'tours.today' => self::TOUS,
         'tours.sync' => self::TOUS,
         // V1.3 suivi en direct : position de sa propre tournée, lecture encadrement.
@@ -106,6 +109,8 @@ final class Roles
         'planning.assign',
         'planning.unassign',
         'planning.copy_previous_week',
+        'affectations.reorder',
+        'notifications.read',
         'tours.sync',
         'tours.position',
         'users.create',

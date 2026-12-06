@@ -187,7 +187,7 @@ async function confirmAddPoint(target) {
       lng: selected.lng,
     });
     setState({ screen: SCREENS.LIVE, addPoint: null, fitToken: getState().fitToken + 1 });
-    show({ icon: 'check', title: 'Point ajouté à la tournée', duration: 3000 });
+    show({ icon: 'check', tone: 'success', title: 'Point ajouté à la tournée', duration: 2200 });
     return;
   }
 
@@ -210,7 +210,7 @@ async function confirmAddPoint(target) {
     addPoint: null,
     fitToken: getState().fitToken + 1,
   });
-  show({ icon: 'check', title: isNew ? 'Nouveau point ajouté' : 'Point ajouté', detail: nom, duration: 3000 });
+  show({ icon: 'check', tone: 'success', title: isNew ? 'Nouveau point ajouté' : 'Point ajouté', detail: nom, duration: 2200 });
 }
 
 /** Pré-remplit type, enseigne et créneau quand la suggestion est un lieu du carnet. */
@@ -249,6 +249,7 @@ export function renderAddPoint(root, state) {
   const fermerAjout = () => {
     autocomplete?.destroy?.();
     autocomplete = null;
+    void import('../map.js').then((m) => m.setProvisionalPin(null));
     setState({
       screen: inTourType ? SCREENS.TOURTYPE : inImport ? SCREENS.IMPORTREVIEW : SCREENS.HOME,
       addPoint: null,
@@ -435,7 +436,10 @@ export function renderAddPoint(root, state) {
       });
       paintName();
       paintFound();
-      void import('../map.js').then((mapModule) => mapModule.renderMap(getState()));
+      void import('../map.js').then((mapModule) => {
+        mapModule.setProvisionalPin(null);
+        mapModule.renderMap(getState());
+      });
     } catch {
       const { showToast } = await import('../ui/toast.js');
       showToast('Recherche indisponible. Réessayez ou scannez l’adresse.');
@@ -466,10 +470,16 @@ export function renderAddPoint(root, state) {
     });
     paintName();
     paintFound();
-    void import('../map.js').then((mapModule) => mapModule.renderMap(getState()));
+    void import('../map.js').then((mapModule) => {
+      mapModule.setProvisionalPin(null);
+      mapModule.renderMap(getState());
+    });
     void prefillFromPlace(suggestion.placeId);
   }, getGeocodeBias, {
     onExplicit: (text) => void geocodeExplicit(text),
+    onPreview: (best) => {
+      void import('../map.js').then((mapModule) => mapModule.setProvisionalPin(best));
+    },
   });
   input.addEventListener('input', () => {
     patchAddPoint({ query: input.value });

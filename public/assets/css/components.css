@@ -150,6 +150,37 @@ body[data-screen='addpoint'] #map::after { background: rgba(10, 10, 10, .18); }
 /* V1.1 : « Vérifier l'import » — voile de 12 % seulement. */
 body[data-screen='importreview'] #map::after { background: rgba(10, 10, 10, .12); }
 
+.pl-pin-provisional {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+.pl-pin-provisional__pulse {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(209, 31, 43, .28);
+  animation: plProvisionalPulse 1.4s ease-out infinite;
+}
+.pl-pin-provisional__dot {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(209, 31, 43, .72);
+  border: 2.5px solid rgba(255, 255, 255, .92);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .28);
+}
+@keyframes plProvisionalPulse {
+  0% { transform: scale(.65); opacity: .9; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-pin-provisional__pulse { animation: none; opacity: .35; }
+}
+
 .icon-button {
   display: grid;
   place-items: center;
@@ -259,7 +290,7 @@ body[data-screen='importreview'] #map::after { background: rgba(10, 10, 10, .12)
   background: var(--color-sheet);
   box-shadow: var(--sheet-shadow);
   transition: transform var(--duration-sheet) var(--ease-sheet);
-  max-height: calc(100vh - var(--safe-top) - 88px);
+  max-height: calc(100dvh - var(--safe-top) - 88px);
   display: flex;
   flex-direction: column;
 }

@@ -64,6 +64,8 @@ function initialState() {
     historyMonth: null,
     historyDay: null,
     historyDetail: null,
+    historyPlanned: null,
+    historyPlannedEdit: null,
     // V1.3.2 : Calendrier chauffeur — vue « semaine » (par défaut) ou « mois », semaine affichée.
     historyView: 'semaine',
     historyWeek: 0,

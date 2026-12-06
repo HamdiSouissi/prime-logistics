@@ -5,6 +5,7 @@ namespace PrimeLogistics\Services;
 
 use DateTimeImmutable;
 use PrimeLogistics\Services\Prediction\PredictionService;
+use PrimeLogistics\Support\Logger;
 use RuntimeException;
 
 /** Orchestre une optimisation : matrice, résolution TSP, puis géométrie aller-retour. */
@@ -43,8 +44,20 @@ final class OptimizationService
     ): array {
         $started = hrtime(true);
         $points = array_merge([$depot], $stops);
-        $matrix = $this->provider->matrix($points);
-        $this->assertReachable($matrix, $stops);
+        $localFallback = false;
+        try {
+            $matrix = $this->provider->matrix($points);
+            $this->assertReachable($matrix, $stops);
+        } catch (UnreachableStopException $unreachable) {
+            throw $unreachable;
+        } catch (RuntimeException $routingError) {
+            $localFallback = true;
+            $matrix = $this->localMatrix($points);
+            (new Logger(__DIR__ . '/../../storage/logs'))->log('warning', 'OptimizationService : repli matrice locale', [
+                'message' => $routingError->getMessage(),
+                'stops' => count($stops),
+            ]);
+        }
         $depart = $departAt !== null ? new DateTimeImmutable($departAt) : null;
         // Créneaux normalisés : un par arrêt, tableaux complets (l'API peut envoyer un tableau creux).
         $windows = array_map(static function ($window): array {
@@ -95,48 +108,61 @@ final class OptimizationService
         }
 
         // L'ordre retenu est celui qui finit le plus tôt, pas seulement le plus court.
+        // Budget temps borné (10 s) et tolérance d'erreur réseau pour éviter les timeouts en prod.
         $forecast = null;
-        if ($fixedOrder !== null && $depart !== null && $this->prediction !== null) {
-            $forecast = $this->predictCandidate(
-                $fixedOrder, $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
-            );
-        } elseif ($depart !== null && $this->prediction !== null && $stops !== []) {
+        $elapsedS = static fn (): float => (hrtime(true) - $started) / 1_000_000_000;
+        if (!$localFallback && $fixedOrder !== null && $depart !== null && $this->prediction !== null) {
+            try {
+                $forecast = $this->predictCandidate(
+                    $fixedOrder, $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
+                );
+            } catch (\Throwable) {
+                $forecast = null;
+            }
+        } elseif (!$localFallback && $depart !== null && $this->prediction !== null && $stops !== []) {
             $bestOrder = $solution['order'];
             $candidates = $solution['candidates'] ?? null;
-            if ($candidates !== null) {
-                // Créneaux : les trois ordres candidats sont jugés par la prévision, puis
-                // retenu : le moins de retard (créneaux réels), puis la fin la plus tôt.
-                foreach ($candidates as $candidate) {
-                    $sim = $simulate($candidate['order']);
-                    $trial = $this->predictCandidate(
-                        $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
-                    );
-                    $score = $trial;
-                    $score['late_total_min'] = $sim !== null ? (int) round($sim['lateTotalS'] / 60) : 0;
-                    if ($forecast === null
-                        || $score['late_total_min'] < $forecast['late_total_min']
-                        || ($score['late_total_min'] === $forecast['late_total_min'] && strcmp($trial['endAt'], $forecast['endAt']) < 0)) {
-                        $forecast = $score;
-                        $bestOrder = $candidate['order'];
+            try {
+                if ($candidates !== null) {
+                    foreach ($candidates as $candidate) {
+                        if ($elapsedS() > 10.0) {
+                            break;
+                        }
+                        $sim = $simulate($candidate['order']);
+                        $trial = $this->predictCandidate(
+                            $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
+                        );
+                        $score = $trial;
+                        $score['late_total_min'] = $sim !== null ? (int) round($sim['lateTotalS'] / 60) : 0;
+                        if ($forecast === null
+                            || $score['late_total_min'] < $forecast['late_total_min']
+                            || ($score['late_total_min'] === $forecast['late_total_min'] && strcmp($trial['endAt'], $forecast['endAt']) < 0)) {
+                            $forecast = $score;
+                            $bestOrder = $candidate['order'];
+                        }
+                    }
+                } else {
+                    foreach ($this->solver->topOrders($matrix['durations'], $matrix['distances']) as $candidate) {
+                        if ($elapsedS() > 10.0) {
+                            break;
+                        }
+                        $trial = $this->predictCandidate(
+                            $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
+                        );
+                        if ($forecast === null || strcmp($trial['endAt'], $forecast['endAt']) < 0) {
+                            $forecast = $trial;
+                            $bestOrder = $candidate['order'];
+                        }
                     }
                 }
-            } else {
-                foreach ($this->solver->topOrders($matrix['durations'], $matrix['distances']) as $candidate) {
-                    $trial = $this->predictCandidate(
-                        $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
+                $solution['order'] = $bestOrder;
+                if (!$liveTraffic && $elapsedS() <= 12.0) {
+                    $forecast = $this->predictCandidate(
+                        $bestOrder, $depot, $stops, $departAt, $serviceS, $legFactors, true, $returnToDepot, $windows, $windowed
                     );
-                    if ($forecast === null || strcmp($trial['endAt'], $forecast['endAt']) < 0) {
-                        $forecast = $trial;
-                        $bestOrder = $candidate['order'];
-                    }
                 }
-            }
-            $solution['order'] = $bestOrder;
-            if (!$liveTraffic) {
-                // Économie : TomTom une seule fois, sur l'ordre déjà retenu avec OSRM.
-                $forecast = $this->predictCandidate(
-                    $bestOrder, $depot, $stops, $departAt, $serviceS, $legFactors, true, $returnToDepot, $windows, $windowed
-                );
+            } catch (\Throwable) {
+                $forecast = null;
             }
         }
 
@@ -158,15 +184,24 @@ final class OptimizationService
         // (`steps=true`), tracé TomTom de la prévision (`legs[].points`), puis, en dernier
         // recours seulement, une droite signalée « approximate » (pointillés gris côté téléphone).
         $straight = static fn (array $point): array => [$point['lng'], $point['lat']];
-        try {
-            $route = $this->provider->route($routePoints);
-        } catch (\RuntimeException) {
+        if ($localFallback) {
             $route = [
                 'distance' => (float) $solution['distance'],
                 'duration' => (float) $solution['cost'],
                 'geometry' => [],
                 'legs' => [],
             ];
+        } else {
+            try {
+                $route = $this->provider->route($routePoints);
+            } catch (\RuntimeException) {
+                $route = [
+                    'distance' => (float) $solution['distance'],
+                    'duration' => (float) $solution['cost'],
+                    'geometry' => [],
+                    'legs' => [],
+                ];
+            }
         }
         $eta = [];
         $arrivals = [];
@@ -228,10 +263,14 @@ final class OptimizationService
                 : null);
 
         $homeLeg = null;
-        $osrmCalls = 2;
-        if ($home !== null && $endTime !== null) {
-            $homeLeg = $this->homeLeg($routePoints, $home, $endTime, $legFactors);
-            $osrmCalls += 1;
+        $osrmCalls = $localFallback ? 0 : 2;
+        if ($home !== null && $endTime !== null && !$localFallback) {
+            try {
+                $homeLeg = $this->homeLeg($routePoints, $home, $endTime, $legFactors);
+                $osrmCalls += 1;
+            } catch (\Throwable) {
+                $homeLeg = null;
+            }
         }
 
         return [
@@ -242,7 +281,7 @@ final class OptimizationService
             'distance' => $route['distance'],
             'duration' => $route['duration'],
             'geometry' => is_array($route['geometry'] ?? null) && count($route['geometry']) >= 2 ? $route['geometry'] : $routeGeometry,
-            'method' => $solution['method'],
+            'method' => $localFallback ? 'local-fallback' : $solution['method'],
             'computation_ms' => $solution['computation_ms'],
             'estimated_duration' => $solution['cost'],
             'estimated_distance' => $solution['distance'],
@@ -530,5 +569,44 @@ final class OptimizationService
                 }
             }
         }
+    }
+
+    /** Matrice de secours estimée localement (Haversine × 1,35 à 45 km/h) si OSRM est injoignable. */
+    private function localMatrix(array $points): array
+    {
+        $n = count($points);
+        $distances = [];
+        $durations = [];
+        for ($i = 0; $i < $n; $i++) {
+            $distances[$i] = [];
+            $durations[$i] = [];
+            for ($j = 0; $j < $n; $j++) {
+                if ($i === $j) {
+                    $distances[$i][$j] = 0.0;
+                    $durations[$i][$j] = 0.0;
+                    continue;
+                }
+                $d = $this->haversineM(
+                    (float) $points[$i]['lat'],
+                    (float) $points[$i]['lng'],
+                    (float) $points[$j]['lat'],
+                    (float) $points[$j]['lng']
+                ) * 1.35;
+                $distances[$i][$j] = $d;
+                $durations[$i][$j] = $d / 12.5; // ~45 km/h en moyenne
+            }
+        }
+
+        return ['distances' => $distances, 'durations' => $durations];
+    }
+
+    private function haversineM(float $lat1, float $lng1, float $lat2, float $lng2): float
+    {
+        $r = 6371000.0;
+        $dLat = deg2rad($lat2 - $lat1);
+        $dLng = deg2rad($lng2 - $lng1);
+        $a = sin($dLat / 2) ** 2 + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) ** 2;
+
+        return $r * 2 * atan2(sqrt($a), sqrt(max(0.0, 1.0 - $a)));
     }
 }

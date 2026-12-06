@@ -227,7 +227,6 @@
   flex-direction: column;
   gap: var(--space-3);
   width: 100%;
-  max-height: calc(100vh - var(--safe-top) - 48px);
   max-height: calc(100dvh - var(--safe-top) - 48px);
   padding: var(--space-3) var(--space-5) calc(var(--space-5) + var(--safe-bottom));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;

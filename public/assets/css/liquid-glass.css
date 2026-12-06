@@ -219,7 +219,9 @@ body.role-bureau .win .win-body {
 
 body.role-bureau .win .sheet,
 body.lg-auth #login-screen.win .sheet {
-  height: 100% !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
   max-height: none !important;
   transform: none !important;
   display: flex;
@@ -471,6 +473,17 @@ body.role-bureau [data-ecran="planning"] .planning-row__conflict {
   font-weight: 600;
 }
 
+body.role-bureau [data-ecran="planning"] .planning-row__badge {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0A6CE0;
+  background: rgba(10, 108, 224, .12);
+}
+
 body.role-bureau [data-ecran="planning"] .planning-row__driver {
   font-size: 14px;
   white-space: nowrap;
@@ -583,6 +596,7 @@ body.role-bureau [data-ecran="planning"] .planning-days {
 
 body.role-bureau [data-ecran="planning"] .day {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -748,7 +762,7 @@ body.role-bureau [data-ecran="planning"] .lg-skel-av {
   background: rgba(120, 120, 128, .18);
 }
 
-/* Bande des jours Lun.–Sam. : choisi en rond noir, aujourd'hui en rouge. */
+/* Bande des jours Lun.–Dim. : choisi en rond noir, aujourd'hui en rouge. */
 .lg-days {
   display: flex;
   gap: 4px;
@@ -1174,28 +1188,62 @@ body.role-bureau [data-ecran="affecter"] .affecter-skel-bar {
 
 /* --------------------------------------------------------------- Notification */
 
-/* Carte de notification en haut de l'écran (12 px du bord). */
+/* Capsule de notification centrée en haut façon iOS (toutes résolutions). */
 .lg-notification {
   position: fixed;
-  top: calc(var(--safe-top, 12px) + 12px);
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
   left: 12px;
   right: 12px;
-  z-index: 60;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: min(360px, calc(100vw - 24px));
+  z-index: 900;
   pointer-events: auto;
+  touch-action: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px;
-  border-radius: 24px;
-  background: var(--lg-verre);
-  backdrop-filter: var(--lg-verre-filtre);
-  -webkit-backdrop-filter: var(--lg-verre-filtre);
-  box-shadow: var(--lg-verre-ombre);
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, .72);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: .5px solid rgba(0, 0, 0, .08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .14), 0 2px 8px rgba(0, 0, 0, .06);
+}
+
+.lg-notification__badge {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: #34C759;
+  color: #FFFFFF;
+}
+
+.lg-notification--danger .lg-notification__badge {
+  background: #D11F2B;
+}
+
+.lg-notification__copy {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .lg-notification__text {
-  flex: 1;
-  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #1C1C1E;
+}
+
+.lg-notification__detail {
+  font-size: 13px;
+  line-height: 17px;
+  color: #545458;
+  margin-top: 1px;
 }
 
 .lg-notification__icon {
@@ -1357,12 +1405,11 @@ body.lg-auth #loading-root {
   display: none !important;
 }
 
-body.lg-auth [data-ecran="connexion"] {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) {
   animation: none !important;
   opacity: 1;
   position: fixed;
   inset: 0;
-  height: 100%;
   z-index: 2;
   pointer-events: none;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
@@ -1370,7 +1417,7 @@ body.lg-auth [data-ecran="connexion"] {
 }
 
 /* Voile très léger qui éclaircit le haut et assombrit à peine le bas de la carte. */
-body.lg-auth [data-ecran="connexion"]::before {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"])::before {
   content: "";
   position: fixed;
   inset: 0;
@@ -1379,7 +1426,7 @@ body.lg-auth [data-ecran="connexion"]::before {
 }
 
 @media (min-width: 501px) {
-  body.lg-auth [data-ecran="connexion"] {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) {
     left: 0;
     right: 0;
     width: 430px;
@@ -1388,7 +1435,7 @@ body.lg-auth [data-ecran="connexion"]::before {
   }
 }
 
-body.lg-auth [data-ecran="connexion"] .lg {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .lg {
   position: relative;
   background: linear-gradient(180deg, rgba(255, 255, 255, .66), rgba(246, 246, 249, .5));
   -webkit-backdrop-filter: blur(30px) saturate(180%);
@@ -1397,7 +1444,7 @@ body.lg-auth [data-ecran="connexion"] .lg {
   box-shadow: 0 24px 60px rgba(0, 0, 0, .16), 0 2px 8px rgba(0, 0, 0, .06), inset 0 1px 0 rgba(255, 255, 255, .9);
 }
 
-body.lg-auth [data-ecran="connexion"] .win {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .win {
   position: absolute;
   left: 12px;
   right: 12px;
@@ -1419,20 +1466,20 @@ body.lg-auth [data-ecran="connexion"] .win {
 
 /* Petits écrans (iPhone SE…) : la fenêtre remonte pour que tout tienne. */
 @media (max-height: 760px) {
-  body.lg-auth [data-ecran="connexion"] .win {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .win {
     top: max(24px, calc(env(safe-area-inset-top) + 12px));
   }
 }
 
 /* Ordinateur : fenêtre de 420 px centrée verticalement (le conteneur fait déjà 430 px). */
 @media (min-width: 900px) and (min-height: 760px) {
-  body.lg-auth [data-ecran="connexion"] {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) {
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
 
-  body.lg-auth [data-ecran="connexion"] .win {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .win {
     position: relative;
     top: auto;
     left: auto;
@@ -1444,13 +1491,13 @@ body.lg-auth [data-ecran="connexion"] .win {
 
 /* Repli sans backdrop-filter : verre plus opaque pour rester lisible. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  body.lg-auth [data-ecran="connexion"] .win,
-  body.lg-auth [data-ecran="connexion"] .lg {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .win,
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .lg {
     background: rgba(250, 250, 252, .94);
   }
 }
 
-body.lg-auth [data-ecran="connexion"] .login-brand {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-brand {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1458,7 +1505,7 @@ body.lg-auth [data-ecran="connexion"] .login-brand {
   text-align: center;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-icon {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-icon {
   display: block;
   width: 72px;
   height: 72px;
@@ -1466,7 +1513,7 @@ body.lg-auth [data-ecran="connexion"] .login-icon {
   box-shadow: 0 8px 20px rgba(0, 0, 0, .22);
 }
 
-body.lg-auth [data-ecran="connexion"] .login-title {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-title {
   margin: 0;
   font-size: 24px;
   font-weight: 700;
@@ -1475,27 +1522,27 @@ body.lg-auth [data-ecran="connexion"] .login-title {
   color: #0A0A0A;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-sub {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-sub {
   margin: -8px 0 0;
   font-size: 15px;
   line-height: 1.3;
   color: #5C5C63;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-form {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-form {
   margin: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-group {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-body.lg-auth [data-ecran="connexion"] .lbl {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .lbl {
   display: block;
   margin: 0;
   padding-left: 14px;
@@ -1505,7 +1552,7 @@ body.lg-auth [data-ecran="connexion"] .lbl {
 }
 
 /* Champ en pilule : icône à gauche, saisie, (œil à droite pour le mot de passe). */
-body.lg-auth [data-ecran="connexion"] .login-field {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-field {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1518,26 +1565,26 @@ body.lg-auth [data-ecran="connexion"] .login-field {
   transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-field svg {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-field svg {
   flex: none;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-field--pass {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-field--pass {
   padding-right: 5px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-field:focus-within {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-field:focus-within {
   border-color: #0A0A0A;
   box-shadow: 0 0 0 3px rgba(10, 10, 10, .08);
 }
 
-body.lg-auth [data-ecran="connexion"] .login-field.is-invalid {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-field.is-invalid {
   border-color: #D11F2B;
   background: rgba(255, 245, 245, .85);
   box-shadow: 0 0 0 3px rgba(209, 31, 43, .12);
 }
 
-body.lg-auth [data-ecran="connexion"] .inp {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .inp {
   flex: 1;
   min-width: 0;
   width: auto;
@@ -1553,7 +1600,7 @@ body.lg-auth [data-ecran="connexion"] .inp {
   color: #0A0A0A;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-eye {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-eye {
   flex: none;
   width: 36px;
   height: 36px;
@@ -1566,16 +1613,16 @@ body.lg-auth [data-ecran="connexion"] .login-eye {
   cursor: pointer;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-eye:focus-visible {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-eye:focus-visible {
   outline: 2px solid #0A0A0A;
   outline-offset: 1px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-error[hidden] {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-error[hidden] {
   display: none;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-error {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-error {
   margin: -4px 0 0;
   padding: 0 14px;
   display: flex;
@@ -1586,12 +1633,12 @@ body.lg-auth [data-ecran="connexion"] .login-error {
   color: #B3141F;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-error svg {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-error svg {
   flex: none;
   margin-top: 1px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-opts {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-opts {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1599,7 +1646,7 @@ body.lg-auth [data-ecran="connexion"] .login-opts {
   padding: 2px 4px 0 6px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-keep {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-keep {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1611,7 +1658,7 @@ body.lg-auth [data-ecran="connexion"] .login-keep {
 }
 
 /* Interrupteur façon iOS (la case reste une vraie case à cocher). */
-body.lg-auth [data-ecran="connexion"] .login-switch {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-switch {
   -webkit-appearance: none;
   appearance: none;
   position: relative;
@@ -1625,7 +1672,7 @@ body.lg-auth [data-ecran="connexion"] .login-switch {
   transition: background 200ms ease;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-switch::after {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-switch::after {
   content: "";
   position: absolute;
   left: 2px;
@@ -1638,20 +1685,20 @@ body.lg-auth [data-ecran="connexion"] .login-switch::after {
   transition: transform 220ms cubic-bezier(.3, .7, .4, 1.2);
 }
 
-body.lg-auth [data-ecran="connexion"] .login-switch:checked {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-switch:checked {
   background: #34C759;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-switch:checked::after {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-switch:checked::after {
   transform: translateX(18px);
 }
 
-body.lg-auth [data-ecran="connexion"] .login-switch:focus-visible {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-switch:focus-visible {
   outline: 2px solid #0A0A0A;
   outline-offset: 2px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-link {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-link {
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -1665,7 +1712,7 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-link {
   cursor: pointer;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-submit {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-submit {
   margin-top: 0;
   height: 50px;
   border: 0;
@@ -1686,16 +1733,16 @@ body.lg-auth [data-ecran="connexion"] .login-submit {
   transition: transform 80ms ease;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-submit:active {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-submit:active {
   transform: scale(.97);
 }
 
-body.lg-auth [data-ecran="connexion"] .login-submit:disabled {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-submit:disabled {
   opacity: 1;
   cursor: progress;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-spin {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-spin {
   animation: login-spin .8s linear infinite;
 }
 
@@ -1704,7 +1751,7 @@ body.lg-auth [data-ecran="connexion"] .login-spin {
 }
 
 /* Encadré « Un seul compte, trois rôles » avec 3 tuiles. */
-body.lg-auth [data-ecran="connexion"] .login-roles {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-roles {
   margin: 0;
   padding: 14px 14px 12px;
   border-radius: 18px;
@@ -1716,7 +1763,7 @@ body.lg-auth [data-ecran="connexion"] .login-roles {
   gap: 10px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-roles__ttl {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-roles__ttl {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
@@ -1724,20 +1771,20 @@ body.lg-auth [data-ecran="connexion"] .login-roles__ttl {
   color: #0A0A0A;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-roles__txt {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-roles__txt {
   margin: -8px 0 0;
   font-size: 12.5px;
   line-height: 1.35;
   color: #5C5C63;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-roles__grid {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-roles__grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-role {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-role {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1747,7 +1794,7 @@ body.lg-auth [data-ecran="connexion"] .login-role {
   background: rgba(255, 255, 255, .7);
 }
 
-body.lg-auth [data-ecran="connexion"] .login-role__ic {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-role__ic {
   width: 30px;
   height: 30px;
   border-radius: 9px;
@@ -1756,17 +1803,17 @@ body.lg-auth [data-ecran="connexion"] .login-role__ic {
   box-shadow: 0 2px 5px rgba(0, 0, 0, .15);
 }
 
-body.lg-auth [data-ecran="connexion"] .login-role__ic--chauffeur { background: linear-gradient(180deg, #FFFFFF, #E7E9EE); }
-body.lg-auth [data-ecran="connexion"] .login-role__ic--dispatcher { background: linear-gradient(180deg, #5AB0FF, #0A6CE0); }
-body.lg-auth [data-ecran="connexion"] .login-role__ic--admin { background: linear-gradient(180deg, #8E8CF5, #5856D6); }
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-role__ic--chauffeur { background: linear-gradient(180deg, #FFFFFF, #E7E9EE); }
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-role__ic--dispatcher { background: linear-gradient(180deg, #5AB0FF, #0A6CE0); }
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-role__ic--admin { background: linear-gradient(180deg, #8E8CF5, #5856D6); }
 
-body.lg-auth [data-ecran="connexion"] .login-role__name {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-role__name {
   font-size: 11.5px;
   font-weight: 500;
   color: #1C1C1E;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-credit {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-credit {
   position: absolute;
   left: 50%;
   bottom: calc(env(safe-area-inset-bottom) + 30px);
@@ -1782,17 +1829,17 @@ body.lg-auth [data-ecran="connexion"] .login-credit {
 }
 
 @media (max-height: 760px) {
-  body.lg-auth [data-ecran="connexion"] .login-credit {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-credit {
     display: none;
   }
 }
 
 /* Notification de verre en haut : « Connexion refusée ». */
-body.lg-auth [data-ecran="connexion"] .login-notif[hidden] {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-notif[hidden] {
   display: none;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-notif {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-notif {
   position: absolute;
   left: 12px;
   right: 12px;
@@ -1806,7 +1853,7 @@ body.lg-auth [data-ecran="connexion"] .login-notif {
   pointer-events: auto;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-notif__ic {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-notif__ic {
   flex: none;
   width: 34px;
   height: 34px;
@@ -1816,30 +1863,30 @@ body.lg-auth [data-ecran="connexion"] .login-notif__ic {
   place-items: center;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-notif__txt {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-notif__txt {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-notif__txt strong {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-notif__txt strong {
   font-size: 14px;
   font-weight: 600;
   color: #0A0A0A;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-notif__txt span {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-notif__txt span {
   font-size: 13px;
   color: #4A4A50;
 }
 
 /* Feuille « Mot de passe oublié ». */
-body.lg-auth [data-ecran="connexion"] .login-forgot-backdrop[hidden] {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-backdrop[hidden] {
   display: none;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-backdrop {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-backdrop {
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -1852,13 +1899,13 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-backdrop {
 }
 
 @media (max-height: 760px), (min-width: 900px) {
-  body.lg-auth [data-ecran="connexion"] .login-forgot-backdrop {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-backdrop {
     align-items: center;
     padding-top: 20px;
   }
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet {
   width: 100%;
   max-width: 380px;
   border-radius: 26px;
@@ -1870,7 +1917,7 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-sheet {
   text-align: center;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__ic {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__ic {
   align-self: center;
   width: 56px;
   height: 56px;
@@ -1881,7 +1928,7 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__ic {
   box-shadow: 0 6px 14px rgba(0, 0, 0, .2);
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__title {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__title {
   margin: -8px 0 0;
   font-size: 21px;
   font-weight: 700;
@@ -1889,14 +1936,14 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__title {
   color: #0A0A0A;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__text {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__text {
   margin: -14px 0 0;
   font-size: 14.5px;
   line-height: 1.4;
   color: #5C5C63;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__steps {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__steps {
   margin: 0;
   padding: 16px 14px;
   list-style: none;
@@ -1909,7 +1956,7 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__steps {
   text-align: left;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__step {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__step {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -1918,11 +1965,11 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__step {
   color: #2C2C30;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__step > span:last-child {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__step > span:last-child {
   padding-top: 2px;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__num {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__num {
   flex: none;
   width: 24px;
   height: 24px;
@@ -1935,7 +1982,7 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__num {
   place-items: center;
 }
 
-body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__ok {
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__ok {
   width: 100%;
   height: 50px;
   border: 0;
@@ -1950,15 +1997,68 @@ body.lg-auth [data-ecran="connexion"] .login-forgot-sheet__ok {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.lg-auth [data-ecran="connexion"] .login-spin {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-spin {
     animation-duration: 1.6s;
   }
 
-  body.lg-auth [data-ecran="connexion"] .login-switch,
-  body.lg-auth [data-ecran="connexion"] .login-switch::after,
-  body.lg-auth [data-ecran="connexion"] .login-field {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-switch,
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-switch::after,
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-field {
     transition: none;
   }
+}
+
+/* Règles et lien discret de l'écran « Choisir son mot de passe » (Lot 11). */
+body.lg-auth [data-ecran="motdepasse"] .pwd-rules {
+  margin: 6px 4px 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+body.lg-auth [data-ecran="motdepasse"] .pwd-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: #545458;
+}
+
+body.lg-auth [data-ecran="motdepasse"] .pwd-rule svg {
+  opacity: .35;
+}
+
+body.lg-auth [data-ecran="motdepasse"] .pwd-rule.is-ok {
+  color: #1E9E43;
+  font-weight: 500;
+}
+
+body.lg-auth [data-ecran="motdepasse"] .pwd-rule.is-ok svg {
+  opacity: 1;
+}
+
+body.lg-auth [data-ecran="motdepasse"] .pwd-foot {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+}
+
+body.lg-auth [data-ecran="motdepasse"] .pwd-logout {
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: #545458;
+  cursor: pointer;
+}
+
+body.lg-auth [data-ecran="motdepasse"] .pwd-logout:hover {
+  color: #0A0A0A;
 }
 
 /* ------------------------------------------- Tournées types, Points, Importer */
@@ -3049,6 +3149,64 @@ body.role-bureau [data-ecran="tourneetype"] .row.is-skipped .tt-stop-name {
 body.role-bureau [data-ecran="tourneetype"] .tt-stop-row {
   gap: 6px;
   padding: 6px 10px;
+}
+
+body.role-bureau [data-ecran="tourneetype"] .tt-stop-row--locked {
+  opacity: .72;
+  background: rgba(255, 255, 255, .28);
+}
+
+body.role-bureau [data-ecran="tourneetype"] .tt-stop-depot {
+  background: #1C1C1E;
+  color: #FFFFFF;
+}
+
+body.role-bureau [data-ecran="tourneetype"] .tt-stop-arrows {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+body.role-bureau [data-ecran="tourneetype"] .tt-stop-move {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .82);
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .08);
+  color: #1C1C1E;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+body.role-bureau [data-ecran="tourneetype"] .tt-stop-move:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+body.role-bureau [data-ecran="tourneetype"] .tt-stop-row .pl-grip {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8E8E93;
+  display: inline-grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+
+body.role-bureau [data-ecran="tourneetype"] .tt-stop-row.is-lifted {
+  z-index: 4;
+  background: rgba(255, 255, 255, .95);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .18);
+  border-radius: 12px;
 }
 
 body.role-bureau [data-ecran="tourneetype"] .tt-stop-main {
@@ -4864,7 +5022,7 @@ body.role-bureau [data-ecran="statistiques"] .st-reco__texte {
     zoom: .875;
   }
 
-  body.lg-auth [data-ecran="connexion"] .win > * {
+  body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .win > * {
     zoom: .9;
   }
 
@@ -5022,8 +5180,7 @@ body.role-bureau [data-ecran="statistiques"] .st-reco__texte {
     display: none;
   }
 
-  body.role-bureau .sd-notif,
-  body.role-bureau .lg-notification {
+  body.role-bureau .sd-notif {
     left: auto;
     right: 16px;
     top: 42px;
@@ -5358,7 +5515,6 @@ body.role-bureau [data-ecran="planning"] button.planning-row__who:focus-visible 
     margin: auto;
     width: min(300px, calc(100% - 48px));
     height: fit-content;
-    max-height: calc(100vh - 96px);
     max-height: calc(100dvh - 96px);
     padding: 20px 16px 16px;
     border-radius: 26px;
@@ -7440,16 +7596,28 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
 
 /* ------------------------------------------------ Planning : retouches du 06/12/2026 */
 
-/* « ‹ Semaine 49 › » centré dans la barre de titre (titre à gauche, pastilles à droite). */
+/* « ‹ Semaine 49 › » centré en grille 3 colonnes symétrique (titre à gauche, pastilles à droite). */
 body.role-bureau [data-ecran="planning"] .tb {
-  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+}
+
+body.role-bureau [data-ecran="planning"] .tb .tb-title {
+  justify-self: start;
+  min-width: 0;
 }
 
 body.role-bureau [data-ecran="planning"] .tb .pl-weeknav {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  position: static;
+  transform: none;
+  justify-self: center;
+  display: inline-grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 4px;
 }
 
 /* « Répartir automatiquement » : pilule noire compacte alignée à droite. */
@@ -7504,8 +7672,15 @@ body.role-bureau [data-ecran="planning"] .planning-repartir-btn:focus-visible {
   }
 }
 
-/* Mobile : flèches un peu plus petites pour laisser de la place aux pastilles à droite. */
+/* Mobile : grille 3 colonnes centrée pour ‹ Semaine N › et flèches plus compactes pour les pastilles à droite. */
 @media (max-width: 1023.98px), (max-height: 599.98px) {
+  body.role-bureau #bureau-root > .win[data-ecran="planning"] .tb {
+    padding: 0 12px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
+
   body.role-bureau [data-ecran="planning"] .tb .pl-weeknav__btn {
     width: 30px;
     height: 30px;
@@ -8756,6 +8931,20 @@ body.role-bureau .lg-edit-pin {
 body.role-bureau .lg-edit-pin svg {
   display: block;
   filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .3));
+}
+
+body.role-bureau .lg-edit-pin.is-provisional svg {
+  opacity: .72;
+  animation: plEditPinPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes plEditPinPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.role-bureau .lg-edit-pin.is-provisional svg { animation: none; }
 }
 
 body.role-bureau .lg-edit-map-btn {

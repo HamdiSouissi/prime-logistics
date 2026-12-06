@@ -477,21 +477,27 @@ export async function tourTypeStats(tourType) {
 /**
  * V1.2 Design LG — « Optimiser l'ordre » d'une tournée type : `optimize` sur
  * ses lieux, puis `tourtypes.save` dans l'ordre renvoyé. Aucun autre changement.
- * Renvoie la nouvelle liste d'identifiants, ou null si l'ordre n'a pas changé.
+ * Renvoie la nouvelle liste d'identifiants, ou null si erreur.
  */
 export async function optimiserOrdreTourType(tourType) {
-  if (getUtilisateur() === null) return null;
+  if (getUtilisateur() === null) {
+    show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : session expirée', duration: 4000 });
+    return null;
+  }
   const state = getState();
   try {
     const detail = await getTourTypeDetailServeur(tourType.id);
     const places = (detail?.places ?? []).map((item) => ({ ...item, archive: false }));
-    if (places.length < 2) return null;
+    if (places.length < 2) {
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : au moins 2 points requis', duration: 4000 });
+      return null;
+    }
     const reglages = getEntreprise()?.reglages ?? null;
     const depot = Number.isFinite(reglages?.depotLat) && Number.isFinite(reglages?.depotLng)
       ? { lat: reglages.depotLat, lng: reglages.depotLng }
       : (state.settings?.depot ?? state.depot);
     if (!depot || !Number.isFinite(Number(depot.lat)) || !Number.isFinite(Number(depot.lng ?? depot.lon))) {
-      void show({ icon: 'warning', title: 'Aucun dépôt défini', duration: 4000 });
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : aucun dépôt défini', duration: 4000 });
       return null;
     }
     const settings = state.settings ?? {};
@@ -518,7 +524,10 @@ export async function optimiserOrdreTourType(tourType) {
     const ordre = (result.stops ?? [])
       .map((stop) => parId.get(String(stop.id)))
       .filter(Boolean);
-    if (ordre.length !== places.length) return null;
+    if (ordre.length !== places.length) {
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : réponse serveur incomplète', duration: 4000 });
+      return null;
+    }
     await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places: ordre } });
     const { chargerTourtypesEntreprise } = await import('./v11.js');
     await chargerTourtypesEntreprise(true);
@@ -532,7 +541,31 @@ export async function optimiserOrdreTourType(tourType) {
     });
     return record.placeIds;
   } catch (error) {
-    void show({ icon: 'warning', title: error?.message ?? 'Optimisation impossible', duration: 4000 });
+    const raison = error?.message || 'Service de routage indisponible';
+    show({ icon: 'warning', tone: 'error', title: `Optimisation impossible : ${raison}`, duration: 4500 });
     return null;
   }
+}
+
+/** Enregistre un ordre manuel des points d'une tournée type et met à jour l'aperçu carte. */
+export async function sauvegarderOrdreTourType(tourType, orderedIds, placesSource = null) {
+  const cleanIds = orderedIds.map((id) => String(id));
+  const record = { ...tourType, placeIds: cleanIds };
+  setState({
+    tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
+    mapPreview: await buildPreview(record),
+  });
+  if (getUtilisateur() === null) {
+    await putTourType(record);
+    return cleanIds;
+  }
+  const detail = placesSource ? { places: placesSource } : await getTourTypeDetailServeur(tourType.id);
+  const byId = new Map((detail?.places ?? []).map((p) => [String(p.id), p]));
+  const places = cleanIds.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...p, archive: false }));
+  if (places.length !== cleanIds.length) return null;
+  await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places } });
+  const { chargerTourtypesEntreprise } = await import('./v11.js');
+  await chargerTourtypesEntreprise(true);
+  invaliderVuesTourtypes();
+  return cleanIds;
 }

@@ -215,22 +215,45 @@ export function synchroniser({ automatique = false } = {}) {
     let envoyes = 0;
     const refuses = [];
     let incident = false;
-    for (let i = 0; i < file.length; i += LOT) {
-      const lot = file.slice(i, i + LOT);
-      const reponse = await apiRequest('tours.sync', { events: lot });
-      const resultats = reponse?.results ?? [];
-      const acquittes = resultats.filter((item) => STATUTS_ACQUITTES.includes(item?.status)).map((item) => item.id);
-      const idsRefuses = new Set(resultats.filter((item) => item?.status === 'refuse').map((item) => item.id));
-      refuses.push(...lot.filter((e) => idsRefuses.has(e.id)));
-      if (resultats.some((item) => item?.status === 'erreur')) incident = true;
-      if (acquittes.length > 0) {
-        envoyes += acquittes.length - idsRefuses.size;
-        await transaction('readwrite', (store) => {
-          acquittes.forEach((id) => store.delete(id));
+    const reorders = file.filter((e) => e.type === 'affectation_reorder');
+    for (const evt of reorders) {
+      try {
+        await apiRequest('affectations.reorder', {
+          affectation_id: evt.tourId,
+          place_ids: Array.isArray(evt.data?.order) ? evt.data.order : [],
         });
+        await transaction('readwrite', (store) => store.delete(evt.id));
+        envoyes += 1;
+      } catch (err) {
+        const status = Number(err?.status) || 0;
+        if (status >= 400 && status < 500 && status !== 429) {
+          refuses.push(evt);
+          await transaction('readwrite', (store) => store.delete(evt.id));
+        } else {
+          incident = true;
+          break;
+        }
       }
-      // Incident serveur : on n'envoie pas la suite (ordre chronologique), essai plus tard.
-      if (incident || acquittes.length === 0) break;
+    }
+    const syncFile = file.filter((e) => e.type !== 'affectation_reorder');
+    if (!incident) {
+      for (let i = 0; i < syncFile.length; i += LOT) {
+        const lot = syncFile.slice(i, i + LOT);
+        const reponse = await apiRequest('tours.sync', { events: lot });
+        const resultats = reponse?.results ?? [];
+        const acquittes = resultats.filter((item) => STATUTS_ACQUITTES.includes(item?.status)).map((item) => item.id);
+        const idsRefuses = new Set(resultats.filter((item) => item?.status === 'refuse').map((item) => item.id));
+        refuses.push(...lot.filter((e) => idsRefuses.has(e.id)));
+        if (resultats.some((item) => item?.status === 'erreur')) incident = true;
+        if (acquittes.length > 0) {
+          envoyes += acquittes.length - idsRefuses.size;
+          await transaction('readwrite', (store) => {
+            acquittes.forEach((id) => store.delete(id));
+          });
+        }
+        // Incident serveur : on n'envoie pas la suite (ordre chronologique), essai plus tard.
+        if (incident || acquittes.length === 0) break;
+      }
     }
     memoriserRefus(refuses);
     if (incident) throw new Error('Incident serveur passager');

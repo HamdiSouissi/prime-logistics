@@ -12,7 +12,7 @@
 // - glisser la capsule vers le haut la ferme.
 import { el, icon } from './dom.js';
 
-const DEFAULT_DURATION = 4000;
+const DEFAULT_DURATION = 2200;
 const QUEUED_DURATION = 1400;
 const QUEUED_ACTION_DURATION = 2600;
 const MIN_VISIBLE = 900;
@@ -48,7 +48,8 @@ function normalize(options) {
     : options.action ?? (options.actionLabel
       ? { label: options.actionLabel, onClick: options.onAction }
       : null);
-  const tone = options.tone ?? (options.role === 'alert' ? 'error' : 'info');
+  const inferredTone = options.icon === 'check' ? 'success' : options.icon === 'warning' || options.role === 'alert' ? 'error' : 'info';
+  const tone = options.tone ?? inferredTone;
   const validAction = action?.label && typeof action.onClick === 'function' ? action : null;
   return {
     icon: options.icon ?? (tone === 'error' ? 'warning' : tone === 'success' ? 'check' : 'info'),
@@ -61,6 +62,7 @@ function normalize(options) {
     spinner: Boolean(options.spinner),
     closeLabel: options.closeLabel ?? 'Fermer la notification',
     onDismiss: typeof options.onDismiss === 'function' ? options.onDismiss : null,
+    onTap: typeof options.onTap === 'function' ? options.onTap : null,
     // Une notification en file peut devenir obsolète avant son affichage.
     when: typeof options.when === 'function' ? options.when : null,
     tone,
@@ -146,6 +148,7 @@ function updateMore() {
 function buildContent(item) {
   const bubble = el('span', { className: `island__icon island__icon--${item.tone}` });
   if (item.spinner) bubble.append(el('span', { className: 'island__spinner' }));
+  else if (item.tone === 'success') bubble.append(icon('check2', 14, { stroke: 2.8 }));
   else bubble.append(icon(item.icon, 21));
 
   const copy = el('span', { className: 'island__copy' }, [
@@ -205,6 +208,11 @@ function attachSwipe(node) {
     if (dy < -SWIPE_CLOSE && active?.node === node) {
       active.item.dismissed = true;
       advance(false);
+    } else if (Math.abs(dy) < 6 && active?.node === node && typeof active.item.onTap === 'function') {
+      const cb = active.item.onTap;
+      active.item.dismissed = true;
+      advance(false, true);
+      cb();
     }
   };
   node.addEventListener('pointerup', end);
@@ -299,11 +307,16 @@ function advance(requeue = false, skipDismiss = false) {
 function versBureau(item) {
   let fermer = null;
   let fermeeAvant = false;
-  const texte = item.detail ? `${item.title} — ${item.detail}` : item.title;
+  const ton = item.role === 'alert' || item.icon === 'warning' || item.tone === 'error'
+    ? 'danger'
+    : item.tone === 'success'
+      ? 'success'
+      : 'neutre';
   import('../liquid-glass.js').then(({ notifierBureau }) => {
     if (fermeeAvant) return;
-    fermer = notifierBureau(texte, {
-      ton: item.role === 'alert' || item.icon === 'warning' ? 'danger' : 'neutre',
+    fermer = notifierBureau(item.title, {
+      ton,
+      detail: item.detail,
       duree: item.duration,
       actionLabel: item.action?.label ?? null,
       onAction: item.action ? () => item.action.onClick() : null,

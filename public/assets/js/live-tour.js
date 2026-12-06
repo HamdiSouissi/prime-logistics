@@ -314,7 +314,9 @@ export function restoreTour(raw) {
       id: String(stop.id ?? `stop-${index + 1}`),
       order: Number.isInteger(stop.order) ? stop.order : index + 1,
       label: String(stop.label ?? `Arrêt ${index + 1}`).slice(0, 200),
-        // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
+      // V1.3.2 : adresse d'un point de tournée type (le libellé y est le nom du point).
+      secondary: String(stop.secondary ?? '').trim().slice(0, 200),
+      // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
         ...stopDetails(stop),
       lat: Number(stop.lat),
       lon: Number(stop.lon ?? stop.lng),

@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v103';
+$assetVersion = 'v104';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -149,7 +149,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <section id="addpoint-screen" class="screen" data-ecran="addpoint" aria-label="Ajouter un point" hidden></section>
     <section id="importreview-screen" class="screen" data-ecran="importer" aria-label="Vérifier l'import" hidden></section>
     <section id="login-screen" class="screen" data-ecran="connexion" aria-label="Connexion" hidden></section>
-    <section id="password-screen" class="screen" aria-label="Choisir son mot de passe" hidden></section>
+    <section id="password-screen" class="screen" data-ecran="motdepasse" aria-label="Choisir son mot de passe" hidden></section>
     <section id="rgpd-screen" class="screen" data-ecran="rgpd" aria-label="Données et géolocalisation" hidden></section>
     <section id="share-screen" class="screen" data-ecran="partager" aria-label="Partager l'application" hidden></section>
 

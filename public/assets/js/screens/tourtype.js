@@ -39,9 +39,11 @@ import { getUtilisateur } from '../auth.js';
 import { windowLabel } from '../ui/format.js';
 import {
   loadTourType, movePlacesToTourType, openTourTypeDetail, optimiserOrdreTourType, removeFromTourType, renameTourType, removeTourType,
-  restoreTourTypePlaceToday, skipTourTypePlaceToday, tourTypeStats, undoRemoveFromTourType,
+  restoreTourTypePlaceToday, sauvegarderOrdreTourType, skipTourTypePlaceToday, tourTypeStats, undoRemoveFromTourType,
 } from '../tourtype-actions.js';
 import { getEntreprise } from '../auth.js';
+import { attachDrag, gripButton } from '../ui/reorder-list.js';
+import { moveItem } from '../tour-reorder.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 
@@ -1255,11 +1257,12 @@ function renderTourTypeDetailBureau(root, state) {
     ]),
   ]);
 
-  const listePoints = el('div', { className: 'gc' });
+  const listePoints = el('div', { className: 'gc pl-group--editing' });
+  const capPoints = el('p', { className: 'cap', text: 'POINTS · GLISSER OU ↑ ↓ POUR RÉORGANISER' });
   const body = el('div', { className: 'win-body' }, [
     kpiCard,
     metaCard,
-    el('p', { className: 'cap', text: 'POINTS · ORDRE OPTIMISÉ' }),
+    capPoints,
     listePoints,
   ]);
 
@@ -1317,32 +1320,65 @@ function renderTourTypeDetailBureau(root, state) {
       : (Array.isArray(stat?.jours_habituels) ? stat.jours_habituels.join(' · ') : '');
     valJours.textContent = joursTxt !== '' ? joursTxt : 'Aucun';
 
+    let ordrePlaces = [...resolved];
     const skippedSet = new Set(tourType.skippedToday ?? []);
     const depotRef = Number.isFinite(Number(reglages?.depotLat)) && Number.isFinite(Number(reglages?.depotLng))
       ? { lat: Number(reglages.depotLat), lng: Number(reglages.depotLng) }
       : (settings.depot && Number.isFinite(Number(settings.depot.lat)) && Number.isFinite(Number(settings.depot.lng))
         ? { lat: Number(settings.depot.lat), lng: Number(settings.depot.lng) }
         : null);
-    const pointsActifs = resolved
-      .filter((p) => !skippedSet.has(p.id) && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
-    const etapes = [
-      ...(depotRef ? [depotRef] : []),
-      ...pointsActifs,
-      ...(depotRef && settings.returnToDepot !== false ? [depotRef] : []),
-    ];
-    let distanceM = 0;
-    if (pointsActifs.length > 0 && etapes.length >= 2) {
-      for (let i = 0; i < etapes.length - 1; i += 1) {
-        distanceM += distanceMeters(etapes[i], etapes[i + 1]);
-      }
-    }
-    valDistance.textContent = distanceM > 0 ? formatDistance(distanceM) : '—';
+    const depotLabel = reglages?.depotLabel || settings.depot?.label || 'Dépôt';
 
-    clear(listePoints);
-    if (resolved.length === 0) {
-      listePoints.append(el('p', { className: 'tt-empty', text: 'Aucun point dans cette tournée type.' }));
-    } else {
-      resolved.forEach((place, idx) => {
+    const majDistance = () => {
+      const pointsActifs = ordrePlaces
+        .filter((p) => !skippedSet.has(p.id) && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+      const etapes = [
+        ...(depotRef ? [depotRef] : []),
+        ...pointsActifs,
+        ...(depotRef && settings.returnToDepot !== false ? [depotRef] : []),
+      ];
+      let distanceM = 0;
+      if (pointsActifs.length > 0 && etapes.length >= 2) {
+        for (let i = 0; i < etapes.length - 1; i += 1) {
+          distanceM += distanceMeters(etapes[i], etapes[i + 1]);
+        }
+      }
+      valDistance.textContent = distanceM > 0 ? formatDistance(distanceM) : '—';
+    };
+
+    let rendreListePoints = () => {};
+    let sauvegardeTimer = 0;
+    const appliquerNouvelOrdre = (nextIds) => {
+      const parId = new Map(ordrePlaces.map((p) => [String(p.id), p]));
+      const suivants = nextIds.map((id) => parId.get(String(id))).filter(Boolean);
+      if (suivants.length !== ordrePlaces.length) return;
+      ordrePlaces = suivants;
+      rendreListePoints();
+      majDistance();
+      window.clearTimeout(sauvegardeTimer);
+      sauvegardeTimer = window.setTimeout(() => {
+        void sauvegarderOrdreTourType(tourType, nextIds, ordrePlaces).catch(() => {
+          notifierBureau('Impossible d’enregistrer le nouvel ordre', { ton: 'danger' });
+        });
+      }, 220);
+    };
+
+    rendreListePoints = () => {
+      clear(listePoints);
+      if (ordrePlaces.length === 0) {
+        listePoints.append(el('p', { className: 'tt-empty', text: 'Aucun point dans cette tournée type.' }));
+        return;
+      }
+      listePoints.append(el('div', { className: 'row tt-stop-row tt-stop-row--locked' }, [
+        el('span', { className: 'n tt-stop-depot', text: 'D' }),
+        el('span', { className: 'tt-stop-body' }, [
+          el('span', { className: 'ell tt-stop-name', text: depotLabel }),
+          el('span', { className: 'sub ell tt-stop-sub', text: 'Départ du dépôt (fixe)' }),
+        ]),
+      ]));
+
+      const total = ordrePlaces.length;
+      ordrePlaces.forEach((place, idx) => {
         const skipped = skippedSet.has(place.id);
         const [street] = splitLabel(place.label);
         const nom = place.nom || street || place.label;
@@ -1407,9 +1443,40 @@ function renderTourTypeDetailBureau(root, state) {
           },
         }, [svgIconeAction(ICONE_POINTS)]);
 
+        const btnMonter = el('button', {
+          className: 'tt-stop-move',
+          attrs: { type: 'button', 'aria-label': `Monter ${nom}` },
+          text: '↑',
+          on: {
+            click: (event) => {
+              event.stopPropagation();
+              if (idx <= 0) return;
+              appliquerNouvelOrdre(moveItem(ordrePlaces.map((p) => String(p.id)), idx, idx - 1));
+            },
+          },
+        });
+        if (idx === 0) btnMonter.disabled = true;
+
+        const btnDescendre = el('button', {
+          className: 'tt-stop-move',
+          attrs: { type: 'button', 'aria-label': `Descendre ${nom}` },
+          text: '↓',
+          on: {
+            click: (event) => {
+              event.stopPropagation();
+              if (idx >= total - 1) return;
+              appliquerNouvelOrdre(moveItem(ordrePlaces.map((p) => String(p.id)), idx, idx + 1));
+            },
+          },
+        });
+        if (idx === total - 1) btnDescendre.disabled = true;
+
+        const handle = gripButton(nom, idx, total);
+        handle.addEventListener('click', (event) => event.stopPropagation());
+
         rowEl = el('div', {
-          className: `row tt-stop-row${skipped ? ' is-skipped' : ''}`,
-          dataset: { placeId: String(place.id) },
+          className: `row tt-stop-row pl-order--editable${skipped ? ' is-skipped' : ''}`,
+          dataset: { placeId: String(place.id), stopId: String(place.id), index: String(idx) },
         }, [
           el('button', {
             className: 'tt-stop-main',
@@ -1429,12 +1496,30 @@ function renderTourTypeDetailBureau(root, state) {
               ? el('span', { className: 'tag tt-stop-tag--skipped', text: 'Pas aujourd’hui' })
               : (tagTxt !== '' ? el('span', { className: 'tag', text: tagTxt }) : null),
           ]),
+          total > 1 ? el('div', { className: 'tt-stop-arrows' }, [btnMonter, btnDescendre, handle]) : null,
           el('div', { className: 'tt-stop-actions' }, [btnModifier, btnSaut, btnRetirer]),
           btnMore,
         ]);
         listePoints.append(rowEl);
       });
-    }
+
+      if (settings.returnToDepot !== false) {
+        listePoints.append(el('div', { className: 'row tt-stop-row tt-stop-row--locked' }, [
+          el('span', { className: 'n tt-stop-depot', text: 'D' }),
+          el('span', { className: 'tt-stop-body' }, [
+            el('span', { className: 'ell tt-stop-name', text: depotLabel }),
+            el('span', { className: 'sub ell tt-stop-sub', text: 'Retour au dépôt (fixe)' }),
+          ]),
+        ]));
+      }
+    };
+
+    majDistance();
+    rendreListePoints();
+    attachDrag(listePoints, body, {
+      getOrder: () => ordrePlaces.map((p) => String(p.id)),
+      apply: appliquerNouvelOrdre,
+    });
   })();
 }
 

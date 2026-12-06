@@ -55,6 +55,7 @@ let actionsDock = { calendrier: null, installer: null };
 let derniereCouverture = -1;
 let scrollReglages = 0;
 let animsSousPage = [];
+let badgeCalendrierCount = 0;
 
 function svgNode(html, className) {
   const span = el('span', { className, attrs: { 'aria-hidden': 'true' } });
@@ -528,13 +529,16 @@ function construireDock() {
   for (const [cle, nom] of entrees) {
     const ic = el('span', { className: 'ch-ic', style: { background: ICONES[cle].fond } });
     ic.innerHTML = ICONES[cle].svg;
+    const badge = cle === 'calendrier'
+      ? el('span', { className: 'ch-di__badge', attrs: { hidden: 'hidden', 'aria-hidden': 'true' } })
+      : null;
     dock.append(el('button', {
       type: 'button',
       className: 'ch-di',
       dataset: { cle },
       attrs: { type: 'button', 'aria-label': nom },
       on: { click: () => surDock(cle) },
-    }, [ic, el('span', { className: 'ch-di__nom', text: nom }), el('i', { className: 'ch-di__dot', attrs: { 'aria-hidden': 'true' } })]));
+    }, [ic, badge, el('span', { className: 'ch-di__nom', text: nom }), el('i', { className: 'ch-di__dot', attrs: { 'aria-hidden': 'true' } })]));
   }
   document.body.append(dock);
   window.addEventListener('appinstalled', () => majDock());
@@ -552,6 +556,29 @@ function majDock() {
     if (item.dataset.cle === allume) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   }
+  appliquerBadgeCalendrier();
+}
+
+function appliquerBadgeCalendrier() {
+  if (!dock) return;
+  const cal = dock.querySelector('.ch-di[data-cle="calendrier"]');
+  const badge = cal?.querySelector('.ch-di__badge');
+  if (!badge) return;
+  if (badgeCalendrierCount > 0) {
+    badge.textContent = badgeCalendrierCount > 99 ? '99+' : String(badgeCalendrierCount);
+    badge.hidden = false;
+    cal.setAttribute('aria-label', `Calendrier (${badgeCalendrierCount} notification${badgeCalendrierCount > 1 ? 's' : ''})`);
+  } else {
+    badge.textContent = '';
+    badge.hidden = true;
+    cal.setAttribute('aria-label', 'Calendrier');
+  }
+}
+
+/** Met à jour la pastille rouge de notifications non lues sur l'icône Calendrier du Dock. */
+export function majBadgeCalendrier(count) {
+  badgeCalendrierCount = Math.max(0, Number(count) || 0);
+  appliquerBadgeCalendrier();
 }
 
 /* ------------------------------------------------------------------ Barre de titre : informations */

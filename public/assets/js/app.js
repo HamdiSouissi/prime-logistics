@@ -51,6 +51,8 @@ import { applyAuthOutcome, estModeCompte, getUtilisateur, initAuth } from './aut
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
+import { openRefreshSheet } from './refresh.js';
+import { synchroniserNotificationsChauffeur } from './notifications.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { ouvrirPartage } from './share.js';
 import { initInstall, offerInstall, openGuideFromQr, openInstallGuide } from './install.js';
@@ -214,6 +216,23 @@ function paintRecenter(button) {
   button.replaceChildren(icon('navigate', 20, following ? { fill: true } : {}));
 }
 
+/** Bouton rond Actualiser en verre, toujours visible côté chauffeur à gauche de Recentrer. */
+function refreshButton() {
+  const button = el('button', {
+    type: 'button',
+    className: 'icon-button map-refresh',
+    attrs: { 'aria-label': 'Actualiser', title: 'Actualiser' },
+    on: {
+      click: () => {
+        openRefreshSheet({
+          onStart: () => button.classList.add('is-spinning'),
+          onEnd: () => button.classList.remove('is-spinning'),
+        });
+      },
+    },
+  }, [icon('refresh', 19)]);
+  return button;
+}
 /** Bouton flottant au-dessus du panneau : sa position suit la hauteur visible écrite par sheet.js. */
 function recenterButton() {
   const button = el('button', {
@@ -425,8 +444,10 @@ function renderHeader(state) {
   }
   // Écrans Ajouter et Fin de tournée : rien sur la carte (le panneau a son bouton fermer).
 
-  // V1.1.2 D2 : bouton localisation sur l'Accueil, la Tournée prête et la Tournée en cours.
-  // Écrans Connexion et Choisir son mot de passe : aucun en-tête (V1.2 M4a).
+  // Bouton Actualiser toujours visible sur tous les écrans chauffeur ; Recentrer sur Accueil/Tournée/Live.
+  if (screen !== SCREENS.LOGIN && screen !== SCREENS.PASSWORD) {
+    roots.header.append(refreshButton());
+  }
   if ([SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE].includes(screen)) roots.header.append(recenterButton());
 }
 
@@ -670,6 +691,7 @@ function render() {
   }
 
   safeRender(() => renderMap(state));
+  synchroniserNotificationsChauffeur();
 }
 
 const environment = dataset.env === 'prod' ? 'prod' : 'dev';

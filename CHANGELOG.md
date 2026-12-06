@@ -1,5 +1,9 @@
 # Changelog — Prime Logistics
 
+## [1.3.2] — 2026-12-06
+
+Lots 1 à 11 : correctif iPhone PWA (`inset: 0`, `100lvh`, zone sûre, texte d'aide tournée), bouton Actualiser chauffeur toujours visible, consultation et réorganisation des tournées à venir par le chauffeur (`007_affectations_ordre_chauffeur.sql`), notifications chauffeur (`008_notifications.sql`), réorganisation des points en création/édition de tournée côté dispatcher, robustesse « Optimiser l'ordre » en production (timeout/connect cURL, repli matrice locale + journalisation), épingle provisoire à la frappe (`350 ms`, 4 car.), semaine de 7 jours avec dimanche et barre centrée sur mobile, capsule Apple de notification, tuiles CARTO Voyager identiques entre chauffeur et bureau, et design Liquid Glass sur l'écran mot de passe. Cache `prime-v104` / `v104`.
+
 ## [1.3.1-audit] — 2026-12-06
 
 Corrections du rapport `docs/audit/AUDIT-V1.3.1-2026-12-06.md` (vagues 1 à 3). Cache `prime-v103` / `v103`.

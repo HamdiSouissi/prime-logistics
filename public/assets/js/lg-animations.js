@@ -661,10 +661,10 @@ export function animerEntreeNotification(notifEl) {
   lancerAnimation(
     notifEl,
     [
-      { transform: 'translateY(-120%)', opacity: 0 },
-      { transform: 'translateY(0)', opacity: 1 },
+      { transform: 'translateY(-20px) scale(.96)', opacity: 0 },
+      { transform: 'translateY(0) scale(1)', opacity: 1 },
     ],
-    { duration: 420, easing: 'cubic-bezier(.2, 1.2, .4, 1)' },
+    { duration: 380, easing: 'cubic-bezier(.2, .9, .3, 1.2)' },
     { props: ['transform', 'opacity'], groupe: 'notif' },
   );
 }
@@ -679,7 +679,7 @@ export function animerSortieNotification(notifEl, onDone = null, departY = 0) {
     ? [{ opacity: 1 }, { opacity: 0 }]
     : [
       { transform: `translateY(${departY}px)`, opacity: 1 },
-      { transform: 'translateY(-120%)', opacity: 0 },
+      { transform: 'translateY(-20px) scale(.96)', opacity: 0 },
     ];
   lancerAnimation(
     notifEl,

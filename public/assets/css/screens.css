@@ -3,7 +3,6 @@
 .screen {
   position: fixed;
   inset: 0;
-  height: 100%;
   z-index: 300;
   pointer-events: none;
   overscroll-behavior: none;

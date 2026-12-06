@@ -11,6 +11,7 @@ use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -18,6 +19,7 @@ use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
@@ -90,6 +92,7 @@ $router->register('planning.week', static function (Request $request) use ($sess
             'chauffeur_nom' => (string) $row['chauffeur_nom'],
             'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
             'statut' => (string) $row['statut'],
+            'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
         ];
     }
     Response::success(['lundi' => $lundi, 'days' => $jours]);
@@ -110,16 +113,34 @@ $router->register('planning.assign', static function (Request $request) use ($se
         Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
     }
     $pdo = $pdoDeSession($session);
-    $tourtypes = new TourneesTypesRepository($pdo, (string) $session['entreprise_id']);
-    $utilisateurs = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
-    $affectations = new AffectationsRepository($pdo, (string) $session['entreprise_id']);
-    if ($tourtypes->find($tourTypeId) === null) {
+    $entrepriseId = (string) $session['entreprise_id'];
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
+    $utilisateurs = new UtilisateursRepository($pdo, $entrepriseId);
+    $affectations = new AffectationsRepository($pdo, $entrepriseId);
+    $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+    $ttRow = $tourtypes->find($tourTypeId);
+    if ($ttRow === null) {
         Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
     }
     $chauffeur = $utilisateurs->find($chauffeurId);
     if ($chauffeur === null || (int) $chauffeur['actif'] !== 1) {
         Response::error('CHAUFFEUR_NOT_FOUND', 'Compte inconnu ou désactivé.', 404);
     }
+
+    // Cas modification d'une affectation existante avec éventuel changement de chauffeur.
+    $affectationIdParam = is_string($payload['affectation_id'] ?? null) ? trim((string) $payload['affectation_id']) : '';
+    $ancienne = $affectationIdParam !== '' ? $affectations->find($affectationIdParam) : null;
+    if ($ancienne !== null && (string) $ancienne['chauffeur_id'] !== $chauffeurId && (string) $ancienne['statut'] === 'prevue') {
+        $affectations->unassign((string) $ancienne['id']);
+        $notifService->notifier(
+            (string) $ancienne['chauffeur_id'],
+            'supprimee',
+            null,
+            (string) $ancienne['date'],
+            (string) ($ancienne['tournee_type_nom'] ?? $ttRow['nom'])
+        );
+    }
+
     $conflit = null;
     $existant = $affectations->findByJourChauffeur($date, $chauffeurId);
     if ($existant !== null && (string) $existant['tournee_type_id'] !== $tourTypeId) {
@@ -128,6 +149,17 @@ $router->register('planning.assign', static function (Request $request) use ($se
         $conflit = ['message' => $chauffeur['nom'] . ' a déjà ' . $nom . ' ce jour-là.'];
     }
     $id = $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart);
+
+    if ($existant === null) {
+        $notifService->notifier($chauffeurId, 'planifiee', $id, $date, (string) $ttRow['nom']);
+    } else {
+        $departAncien = $existant['depart_prevu'] !== null ? substr((string) $existant['depart_prevu'], 0, 5) : null;
+        $departNouveau = $depart !== null ? substr($depart, 0, 5) : null;
+        if ((string) $existant['tournee_type_id'] !== $tourTypeId || $departAncien !== $departNouveau) {
+            $notifService->notifier($chauffeurId, 'modifiee', $id, $date, (string) $ttRow['nom']);
+        }
+    }
+
     Response::success(['id' => $id, 'conflit' => $conflit]);
 });
 
@@ -142,11 +174,18 @@ $router->register('planning.unassign', static function (Request $request) use ($
     // être retirée (son statut raconte ce qui s'est passé ou pas).
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
-    $affStmt = $pdo->prepare('SELECT date, tournee_type_id FROM affectations WHERE entreprise_id = ? AND id = ?');
+    $affStmt = $pdo->prepare(
+        'SELECT a.date, a.tournee_type_id, a.chauffeur_id, tt.nom AS tournee_nom
+         FROM affectations a
+         LEFT JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
+         WHERE a.entreprise_id = ? AND a.id = ?'
+    );
     $affStmt->execute([$entrepriseId, $id]);
     $affRow = $affStmt->fetch(\PDO::FETCH_ASSOC);
     $date = is_array($affRow) ? (string) ($affRow['date'] ?? '') : '';
     $tourneeTypeId = is_array($affRow) ? (string) ($affRow['tournee_type_id'] ?? '') : '';
+    $chauffeurId = is_array($affRow) ? (string) ($affRow['chauffeur_id'] ?? '') : '';
+    $tourneeNom = is_array($affRow) ? (string) ($affRow['tournee_nom'] ?? 'Tournée') : 'Tournée';
     if ($date !== '' && $date < date('Y-m-d')) {
         Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
     }
@@ -154,6 +193,10 @@ $router->register('planning.unassign', static function (Request $request) use ($
     $pdo->beginTransaction();
     try {
         (new AffectationsRepository($pdo, $entrepriseId))->unassign($id);
+        if ($chauffeurId !== '' && $date !== '') {
+            (new NotificationService(new NotificationsRepository($pdo, $entrepriseId)))
+                ->notifier($chauffeurId, 'supprimee', null, $date, $tourneeNom);
+        }
         if ($tourneeTypeId !== '') {
             $resteStmt = $pdo->prepare(
                 'SELECT COUNT(*) FROM affectations WHERE entreprise_id = ? AND tournee_type_id = ?'
@@ -183,7 +226,30 @@ $router->register('planning.copy_previous_week', static function (Request $reque
     $date = is_string($payload['date'] ?? null) && trim((string) $payload['date']) !== '' ? (string) $payload['date'] : date('Y-m-d');
     $lundiCible = $lundiDe($date);
     $lundiSource = $plusJours($lundiCible, -7);
-    $affectations = new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $affectations = new AffectationsRepository($pdo, $entrepriseId);
+    $avantStmt = $pdo->prepare(
+        'SELECT id FROM affectations WHERE entreprise_id = ? AND date >= ? AND date < DATE_ADD(?, INTERVAL 7 DAY)'
+    );
+    $avantStmt->execute([$entrepriseId, $lundiCible, $lundiCible]);
+    $idsAvant = array_flip(array_map('strval', $avantStmt->fetchAll(\PDO::FETCH_COLUMN)));
+
     [$copied, $deja] = $affectations->copySemaine($lundiSource, $lundiCible);
+
+    if ($copied > 0) {
+        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+        foreach ($affectations->semaine($lundiCible) as $row) {
+            if (!isset($idsAvant[(string) $row['id']])) {
+                $notifService->notifier(
+                    (string) $row['chauffeur_id'],
+                    'planifiee',
+                    (string) $row['id'],
+                    (string) $row['date'],
+                    (string) $row['tournee_type_nom']
+                );
+            }
+        }
+    }
     Response::success(['copied' => $copied, 'deja_affectees' => $deja]);
 });

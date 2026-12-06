@@ -18,6 +18,7 @@ import { SCREENS, setState } from './state.js';
 import {
   animerEntreeNotification,
   animerSortieNotification,
+  attacherGlisserNotification,
   attacherInteractionsDock,
 } from './lg-animations.js';
 
@@ -151,7 +152,7 @@ let notificationTimer = 0;
  * duree = 0 : reste affichée jusqu'à l'action ou la fermeture par l'appelant.
  * Renvoie une fonction qui ferme la notification.
  */
-export function notifierBureau(message, { ton = 'neutre', duree = 4000, actionLabel = null, onAction = null } = {}) {
+export function notifierBureau(message, { ton = 'success', detail = '', duree = 2200, actionLabel = null, onAction = null } = {}) {
   const bureauRoot = document.getElementById('bureau-root');
   if (!bureauRoot) return () => {};
   const existante = bureauRoot.querySelector('.lg-notification[data-bureau-toast="1"]');
@@ -160,9 +161,16 @@ export function notifierBureau(message, { ton = 'neutre', duree = 4000, actionLa
     window.clearTimeout(notificationTimer);
     notificationTimer = 0;
   }
-  const children = [
-    el('span', { className: 'lg-notification__text', text: String(message ?? '') }),
-  ];
+  const estDanger = ton === 'danger';
+  const badge = el('span', { className: 'lg-notification__badge', attrs: { 'aria-hidden': 'true' } });
+  badge.innerHTML = estDanger
+    ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 7v7M12 17.5h.01"/></svg>'
+    : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
+  const copy = el('div', { className: 'lg-notification__copy' }, [
+    el('div', { className: 'lg-notification__text', text: String(message ?? '') }),
+    detail ? el('div', { className: 'lg-notification__detail', text: String(detail) }) : null,
+  ]);
+  const children = [badge, copy];
   let carte;
   const fermerNotification = () => {
     if (notificationTimer) {
@@ -185,17 +193,18 @@ export function notifierBureau(message, { ton = 'neutre', duree = 4000, actionLa
     }));
   }
   carte = el('div', {
-    className: `lg lg-notification${ton === 'danger' ? ' lg-notification--danger' : ''}`,
+    className: `lg lg-notification${estDanger ? ' lg-notification--danger' : ' lg-notification--success'}`,
     dataset: { bureauToast: '1' },
-    attrs: { role: 'status', 'aria-live': 'polite' },
+    attrs: { role: estDanger ? 'alert' : 'status', 'aria-live': estDanger ? 'assertive' : 'polite' },
   }, children);
   bureauRoot.append(carte);
+  attacherGlisserNotification(carte, () => carte.remove());
   animerEntreeNotification(carte);
   if (Number(duree) === 0) return fermerNotification;
   notificationTimer = window.setTimeout(() => {
     notificationTimer = 0;
     animerSortieNotification(carte, () => carte.remove());
-  }, Math.max(1000, Number(duree) || 4000));
+  }, Math.max(1000, Number(duree) || 2200));
   return fermerNotification;
 }
 
@@ -319,7 +328,7 @@ export function majModeBureau(state) {
   }
 
   document.body.classList.toggle('role-bureau', bureau);
-  document.body.classList.toggle('lg-auth', state.screen === SCREENS.LOGIN);
+  document.body.classList.toggle('lg-auth', auth);
   document.body.classList.toggle('bureau-chauffeur', userBureau && !bureau && !auth);
 
   const bureauRoot = document.getElementById('bureau-root');

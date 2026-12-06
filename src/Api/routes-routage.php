@@ -193,6 +193,10 @@ $router->register('optimize', static function (Request $request) use ($buildRout
             $home
         );
     } catch (UnreachableStopException $error) {
+        (new \PrimeLogistics\Support\Logger(__DIR__ . '/../../storage/logs'))->log('warning', 'optimize : arrêt inaccessible', [
+            'stop_id' => $stops[$error->stopIndex()]['id'] ?? null,
+            'message' => $error->getMessage(),
+        ]);
         Response::error(
             'UNREACHABLE_ADDRESS',
             $error->getMessage(),
@@ -202,10 +206,16 @@ $router->register('optimize', static function (Request $request) use ($buildRout
                 'stop_label' => $error->stopLabel(),
             ]
         );
-    } catch (RuntimeException) {
+    } catch (\Throwable $error) {
+        (new \PrimeLogistics\Support\Logger(__DIR__ . '/../../storage/logs'))->log('error', 'optimize : échec routage', [
+            'type' => get_class($error),
+            'message' => $error->getMessage(),
+            'file' => basename($error->getFile()) . ':' . $error->getLine(),
+            'stops' => count($stops),
+        ]);
         Response::error(
             'ROUTING_UNAVAILABLE',
-            'Le service de calcul d’itinéraire est momentanément indisponible. Réessayez dans un instant.',
+            $error->getMessage() !== '' ? $error->getMessage() : 'Le service de calcul d’itinéraire est momentanément indisponible.',
             503
         );
     }

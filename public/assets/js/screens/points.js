@@ -2,7 +2,9 @@
 // Sans maquette dédiée : utilise les composants exacts de TourneesTypes / TourneeType / Utilisateur.
 
 import { apiRequest } from '../api.js';
-import { invaliderPointsCarte } from '../map.js';
+import { createAutocomplete } from '../autocomplete.js';
+import { getEntreprise } from '../auth.js';
+import { invaliderPointsCarte, setProvisionalPin } from '../map.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
@@ -139,12 +141,18 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     informations: lieuInitial?.informations ?? '',
   };
 
+  const retourPropre = () => {
+    acAdresse?.destroy?.();
+    setProvisionalPin(null);
+    onRetour();
+  };
+
   const tb = el('div', { className: 'tb pt-sheet-tb' }, [
     el('button', {
       type: 'button',
       className: 'pt-back-btn',
       attrs: { 'aria-label': 'Retour à la liste des points' },
-      on: { click: onRetour },
+      on: { click: retourPropre },
     }, [svgRetour(), document.createTextNode('Points')]),
     el('span', { className: 'pt-sheet-title ell', text: estNouveau ? 'Nouveau point' : (etat.nom || 'Point') }),
   ]);
@@ -194,49 +202,33 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     className: 'pt-input',
     attrs: { id: 'pt-adresse', type: 'text', maxlength: '220', placeholder: 'Numéro, rue, ville', value: etat.adresse },
   });
-  const suggestionsBox = el('div', { className: 'gc pt-suggestions' });
-  suggestionsBox.hidden = true;
-  let timerAdresse = 0;
-
-  inputAdresse.addEventListener('input', () => {
-    const q = inputAdresse.value.trim();
-    window.clearTimeout(timerAdresse);
-    if (q.length < 4) {
-      suggestionsBox.hidden = true;
-      clear(suggestionsBox);
-      return;
+  const suggestionsBox = el('div', { className: 'autocomplete pt-suggestions' });
+  const getDepotBias = () => {
+    const r = getEntreprise()?.reglages;
+    return Number.isFinite(Number(r?.depotLat)) && Number.isFinite(Number(r?.depotLng))
+      ? { lat: Number(r.depotLat), lng: Number(r.depotLng) }
+      : null;
+  };
+  const acAdresse = createAutocomplete(
+    inputAdresse,
+    suggestionsBox,
+    (item) => {
+      inputAdresse.value = item.full_label || item.label || inputAdresse.value;
+      etat.lat = Number(item.lat);
+      etat.lng = Number(item.lng ?? item.lon);
+      setProvisionalPin(null);
+    },
+    getDepotBias,
+    {
+      allowFree: false,
+      disableSwipeActions: true,
+      maxResults: 4,
+      idPrefix: 'pt-addr',
+      onPreview: (best) => setProvisionalPin(best),
     }
-    timerAdresse = window.setTimeout(async () => {
-      try {
-        // Le serveur attend « query » (et non « q ») ; recherche fusionnée IGN + Photon, meilleure pour la France.
-        const res = await apiRequest('search_addresses', { query: q });
-        const liste = Array.isArray(res?.results) ? res.results.slice(0, 4) : [];
-        clear(suggestionsBox);
-        if (liste.length === 0) {
-          suggestionsBox.hidden = true;
-          return;
-        }
-        for (const item of liste) {
-          suggestionsBox.append(el('button', {
-            type: 'button',
-            className: 'row pt-suggestion',
-            on: {
-              click: () => {
-                inputAdresse.value = item.full_label || item.label || q;
-                etat.lat = Number(item.lat);
-                etat.lng = Number(item.lng ?? item.lon);
-                suggestionsBox.hidden = true;
-              },
-            },
-          }, [
-            el('span', { className: 'ell', text: item.full_label || item.label || q }),
-          ]));
-        }
-        suggestionsBox.hidden = false;
-      } catch {
-        suggestionsBox.hidden = true;
-      }
-    }, 280);
+  );
+  inputAdresse.addEventListener('input', () => {
+    acAdresse.handleInput(inputAdresse.value);
   });
 
   const inputDebut = el('input', {
@@ -309,8 +301,11 @@ function renderFichePoint(root, lieuInitial, onRetour) {
               informations: inputInfos.value.trim() || null,
             },
           });
-          notifierBureau(estNouveau ? 'Point ajouté' : 'Point enregistré');
-          onRetour();
+          notifierBureau(estNouveau ? 'Point ajouté' : 'Point enregistré', {
+            ton: 'success',
+            detail: inputNom.value.trim(),
+          });
+          retourPropre();
         } catch (err) {
           showToast(err?.message ?? 'Enregistrement impossible.');
         } finally {

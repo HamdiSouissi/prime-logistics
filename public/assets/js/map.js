@@ -4,19 +4,18 @@ import { apiRequest } from './api.js';
 import { cheminRoutier, demanderTracesRoutiers, surTracesRoutiers, tronconRoutier } from './road-routes.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
-const BUREAU_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
-const BUREAU_TILES_ATTRIBUTION = '© OpenStreetMap © CARTO';
+const MAP_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
+const MAP_TILES_ATTRIBUTION = '© OpenStreetMap © CARTO';
 
 let map = null;
-let driverTileLayer = null;
-let bureauTileLayer = null;
-let currentTileMode = 'driver';
+let sharedTileLayer = null;
 let markersLayer = null;
 let routeLayer = null;
 let userLayer = null;
 let bureauLiveLayer = null;
 let repartitionLayer = null;
 let tourTypePickerLayer = null;
+let provisionalLayer = null;
 let userMarker = null;
 let accuracyCircle = null;
 let lastBounds = null;
@@ -229,21 +228,22 @@ export function refreshMapInsets() {
   if (lastBounds) fitCurrentBounds();
 }
 
-function resolveBureauTiles(dataset) {
+/** Configuration unique des tuiles partagée par chauffeur et bureau. */
+export function resolveTiles(dataset = document.body?.dataset ?? {}) {
   const raw = String(dataset?.tilesUrl || '');
   try {
     const parsed = new URL(raw.replace('{s}', 'a'));
     const key = parsed.searchParams.get('key');
     if (key) {
       return {
-        url: `${BUREAU_TILES_URL}?key=${encodeURIComponent(key)}`,
-        attribution: BUREAU_TILES_ATTRIBUTION,
+        url: `${MAP_TILES_URL}?key=${encodeURIComponent(key)}`,
+        attribution: MAP_TILES_ATTRIBUTION,
       };
     }
     if (parsed.hostname.endsWith('cartocdn.com')) {
       return {
-        url: BUREAU_TILES_URL,
-        attribution: BUREAU_TILES_ATTRIBUTION,
+        url: MAP_TILES_URL,
+        attribution: MAP_TILES_ATTRIBUTION,
       };
     }
   } catch {
@@ -251,20 +251,18 @@ function resolveBureauTiles(dataset) {
   }
   return {
     url: raw || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: dataset?.attribution || BUREAU_TILES_ATTRIBUTION,
+    attribution: dataset?.attribution || MAP_TILES_ATTRIBUTION,
   };
 }
 
-/** Retourne l'URL et l'attribution des tuiles du bureau (avec clé CARTO si configurée). */
+/** Retourne l'URL et l'attribution des tuiles (alias conservé pour les mini-cartes bureau). */
 export function tuilesBureau() {
-  return resolveBureauTiles(document.body?.dataset ?? {});
+  return resolveTiles(document.body?.dataset ?? {});
 }
 
-/** Initialise la carte avec le fond configuré par PHP (CARTO avec clé, sinon OSM). */
+/** Initialise la carte avec un fond unifié pour tous les rôles (CARTO Voyager avec clé, sinon OSM). */
 export function initMap(dataset) {
-  const tilesUrl = dataset.tilesUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-  const attribution = dataset.attribution || '© OpenStreetMap contributors';
-  const bureauTiles = resolveBureauTiles(dataset);
+  const tiles = resolveTiles(dataset);
 
   map = L.map('map', {
     zoomControl: false,
@@ -274,18 +272,12 @@ export function initMap(dataset) {
   }).setView([46.6, 2.4], 5);
   map.attributionControl?.setPrefix(false);
 
-  driverTileLayer = L.tileLayer(tilesUrl, {
-    attribution,
+  sharedTileLayer = L.tileLayer(tiles.url, {
+    attribution: tiles.attribution,
     maxZoom: 19,
-    subdomains: tilesUrl.includes('{s}') ? 'abcd' : '',
+    subdomains: tiles.url.includes('{s}') ? 'abcd' : '',
     crossOrigin: true,
   }).addTo(map);
-  bureauTileLayer = L.tileLayer(bureauTiles.url, {
-    attribution: bureauTiles.attribution,
-    maxZoom: 19,
-    subdomains: bureauTiles.url.includes('{s}') ? 'abcd' : '',
-    crossOrigin: true,
-  });
 
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
@@ -295,6 +287,7 @@ export function initMap(dataset) {
   repartitionLayer = L.layerGroup().addTo(map);
   tourTypePickerLayer = L.layerGroup().addTo(map);
   placesLayer = L.layerGroup().addTo(map);
+  provisionalLayer = L.layerGroup().addTo(map);
   // Un tracé routier vient d'arriver : la carte se redessine (sans recadrage).
   surTracesRoutiers(() => {
     import('./state.js').then(({ getState }) => renderMap(getState()));
@@ -629,17 +622,9 @@ function setMapInteractive(enabled) {
   }
 }
 
-function syncTileLayer(modeBureau) {
-  if (!map || !driverTileLayer || !bureauTileLayer) return;
-  const target = modeBureau ? 'bureau' : 'driver';
-  if (target === 'bureau') {
-    if (map.hasLayer(driverTileLayer)) map.removeLayer(driverTileLayer);
-    if (!map.hasLayer(bureauTileLayer)) bureauTileLayer.addTo(map);
-  } else {
-    if (map.hasLayer(bureauTileLayer)) map.removeLayer(bureauTileLayer);
-    if (!map.hasLayer(driverTileLayer)) driverTileLayer.addTo(map);
-  }
-  currentTileMode = target;
+function syncTileLayer() {
+  if (!map || !sharedTileLayer) return;
+  if (!map.hasLayer(sharedTileLayer)) sharedTileLayer.addTo(map);
 }
 
 export function getMapInstance() {
@@ -672,6 +657,36 @@ export function clearTourTypePickerLayer() {
 
 export function invalidateMapSize() {
   map?.invalidateSize({ animate: false, pan: false });
+}
+
+/** Place ou retire l'épingle provisoire sur la carte pendant la saisie d'adresse. */
+export function setProvisionalPin(point) {
+  if (!map || !provisionalLayer) return;
+  provisionalLayer.clearLayers();
+  const lat = Number(point?.lat);
+  const lng = Number(point?.lng ?? point?.lon);
+  if (!point || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const node = el('div', { className: 'pl-pin-provisional' }, [
+    el('span', { className: 'pl-pin-provisional__pulse' }),
+    el('span', { className: 'pl-pin-provisional__dot' }),
+  ]);
+  L.marker([lat, lng], {
+    icon: L.divIcon({
+      html: node.outerHTML,
+      className: '',
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+    }),
+    interactive: false,
+    keyboard: false,
+    zIndexOffset: 1100,
+  }).addTo(provisionalLayer);
+  if (typeof map.flyTo === 'function') {
+    map.flyTo([lat, lng], 16, { duration: reduced ? 0 : 0.6 });
+  } else {
+    map.setView([lat, lng], 16);
+  }
 }
 
 /** Redessine marqueurs et tracé selon l'écran courant. */
@@ -749,8 +764,12 @@ export function renderMap(state) {
 
   const historyTour = state.screen === 'history' ? state.historyDetail : null;
   const archiveTour = historyTour ?? state.summaryTour;
-  // V1.1 : aperçu des tournées types (dépôt + points aux couleurs des enseignes).
-  const preview = state.screen === 'tourtypes' || state.screen === 'tourtype' ? state.mapPreview : null;
+  // V1.1 : aperçu des tournées types ou tournée à venir du calendrier chauffeur.
+  const preview = state.screen === 'tourtypes'
+    || state.screen === 'tourtype'
+    || (state.screen === 'history' && Boolean(state.historyPlanned))
+    ? state.mapPreview
+    : null;
   // V1.2 M4c : Planning et Affectation = carte « dépôt seul » — le marqueur du
   // dépôt de l'entreprise (ou celui du téléphone) est seul sur la carte, qui se
   // centre dessus. Aucun arrêt ni tracé de tournée sur ces écrans.
@@ -1000,7 +1019,7 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${state.historyPlanned?.affectation?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
   const screenChanged = lastScreen !== state.screen;
   if (state.screen === 'addpoint' && addPointPoint) {
     // V1.1.2 D3 : formulaire plus haut ; l'épingle reste au centre de la bande de carte libre.

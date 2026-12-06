@@ -824,7 +824,7 @@ button.pl-chevron { padding: 0; border: 0; }
 
 /* ===== Dynamic Island : animations rapides et file d'attente (29/11/2026) ===== */
 .island { touch-action: none; will-change: transform, opacity; }
-.island--in { animation: pl-island-pop 320ms cubic-bezier(.2, .9, .3, 1) both; }
+.island--in { animation: pl-island-pop 380ms cubic-bezier(.2, .9, .3, 1.2) both; }
 .island--in .island__seed { animation: island-seed 300ms var(--ease-out) both; }
 .island--in > .island__icon { animation: pl-island-icon 360ms 70ms cubic-bezier(.2, 1.25, .4, 1) both; }
 .island--in > .island__copy { animation: pl-island-text 240ms 110ms var(--ease-out) both; }
@@ -854,13 +854,12 @@ button.pl-chevron { padding: 0; border: 0; }
 }
 
 @keyframes pl-island-pop {
-  0% { opacity: 0; transform: translateY(-2px) scale(.32, .58); }
-  55% { opacity: 1; transform: translateY(0) scale(1.025, 1.04); }
+  0% { opacity: 0; transform: translateY(-20px) scale(.96); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes pl-island-out {
   from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(-6px) scale(.36, .6); }
+  to { opacity: 0; transform: translateY(-16px) scale(.96); }
 }
 @keyframes pl-island-breath {
   0% { transform: scale(1); }
@@ -885,8 +884,12 @@ button.pl-chevron { padding: 0; border: 0; }
   to { stroke-dashoffset: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .island, .island * { animation: none !important; }
+  .island--in { animation: pl-island-fade-in 160ms ease-out both !important; }
+  .island--out { animation: pl-island-fade-out 160ms ease-out both !important; }
+  .island > *, .island * { animation: none !important; }
 }
+@keyframes pl-island-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pl-island-fade-out { from { opacity: 1; } to { opacity: 0; } }
 
 /* ===== Réorganiser la tournée (maquettes R1–R4, 29/11/2026) ===== */
 .pl-section--reorder { align-items: center; min-height: 32px; }

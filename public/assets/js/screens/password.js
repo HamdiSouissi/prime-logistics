@@ -1,216 +1,325 @@
-// V1.2 M4a — Écran « Choisir son mot de passe » (première connexion ou après
-// réinitialisation), même gabarit que Connexion. Le mot de passe temporaire
-// (champ « current » d'auth.password) vient de la mémoire d'auth.js : si la
-// page a été rechargée, il est inconnu et l'écran ne s'affiche pas (app.js
-// montre « Connexion » à la place) ; par sécurité ce rendu renforce la règle.
-// V1.2 Design LG (Lot 5) : même écran en changement volontaire depuis les
-// Réglages (admin, dispatcher) — champ « Mot de passe actuel » et « Annuler ».
+// Écran « Choisir son mot de passe » (première connexion ou depuis Réglages) :
+// même design Liquid Glass que Connexion (carte floutée, fenêtre de verre 420 px, pilules 46 px).
 
 import { el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
 import { SCREENS, getState, setState } from '../state.js';
-import { apresChangementMdp, getMotDePasseTemporaire } from '../auth.js';
+import {
+  apresChangementMdp,
+  apresDeconnexion,
+  getMotDePasseTemporaire,
+  purgerDonneesLocales,
+} from '../auth.js';
+import {
+  animerEntreeNotification,
+  animerSortieNotification,
+} from '../lg-animations.js';
 
 const ERREUR_RESEAU = 'Pas de réseau. La connexion demande Internet.';
 const ERREUR_LONGUEUR = 'Au moins 10 caractères.';
-const ERREUR_DIFFERENTS = 'Les deux mots de passe sont différents.';
+const ERREUR_MAX = '72 caractères au maximum.';
+const ERREUR_DIFFERENTS = 'Les deux mots de passe ne correspondent pas.';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let enCours = false;
 
+function svg(attrs, formes) {
+  const racine = document.createElementNS(SVG_NS, 'svg');
+  Object.entries({ 'aria-hidden': 'true', ...attrs }).forEach(([k, v]) => racine.setAttribute(k, String(v)));
+  for (const [balise, a] of formes) {
+    const forme = document.createElementNS(SVG_NS, balise);
+    Object.entries(a).forEach(([k, v]) => forme.setAttribute(k, String(v)));
+    racine.append(forme);
+  }
+  return racine;
+}
+
+const TRAIT = { fill: 'none', 'stroke-width': '1.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+
+const iconeCadenas = (couleur = '#8E8E93') => svg({ width: 18, height: 18, viewBox: '0 0 24 24', stroke: couleur, ...TRAIT }, [
+  ['rect', { x: 5, y: 11, width: 14, height: 9, rx: 2.5 }], ['path', { d: 'M8 11V8a4 4 0 0 1 8 0v3' }],
+]);
+const iconeOeil = () => svg({ width: 20, height: 20, viewBox: '0 0 24 24', stroke: '#5C5C63', ...TRAIT }, [
+  ['path', { d: 'M3 12s4-6 9-6 9 6 9 6-4 6-9 6-9-6-9-6z' }], ['circle', { cx: 12, cy: 12, r: 2.6 }],
+]);
+const iconeOeilBarre = () => svg({ width: 20, height: 20, viewBox: '0 0 24 24', stroke: '#5C5C63', ...TRAIT }, [
+  ['path', { d: 'M3 3l18 18' }],
+  ['path', { d: 'M10.6 6.2A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-3 3.4M6.6 7.6C4.4 9.1 3 12 3 12s4 6 9 6c1.3 0 2.5-.3 3.6-.8' }],
+]);
+const iconeErreur = () => svg({ width: 15, height: 15, viewBox: '0 0 24 24', stroke: '#B3141F', fill: 'none', 'stroke-width': '2.2', 'stroke-linecap': 'round' }, [
+  ['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 7.5v5.5M12 16.5v.01' }],
+]);
+const iconeSpinner = () => svg({ class: 'login-spin', width: 18, height: 18, viewBox: '0 0 24 24', stroke: '#FFFFFF', fill: 'none', 'stroke-width': '2.4', 'stroke-linecap': 'round' }, [
+  ['path', { d: 'M12 3a9 9 0 1 0 9 9' }],
+]);
+const iconeCoche = () => svg({ width: 13, height: 13, viewBox: '0 0 24 24', stroke: 'currentColor', fill: 'none', 'stroke-width': '2.8', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
+  ['path', { d: 'M5 12.5l4.5 4.5L19 7' }],
+]);
+
+function octetsUtf8(str) {
+  try {
+    return new TextEncoder().encode(str).length;
+  } catch {
+    return str.length;
+  }
+}
+
 export function renderPassword(root) {
   if (root.childElementCount > 0) return;
-  // V1.2 Design LG (Lot 5) : changement volontaire depuis les Réglages.
   const volontaire = getState().passwordChange === true;
-  // Séance sans mot de passe temporaire connu (rechargement) : retour Connexion.
   if (!volontaire && getMotDePasseTemporaire() === null) {
     setState({ screen: SCREENS.LOGIN });
     return;
   }
 
-  let alerte = null;
-  let erreurActuel = null;
-  let bouton = null;
-  const champs = { current: null, password: null, confirm: null };
+  let notifTimer = 0;
+  const notifTitre = el('strong', { text: 'Erreur' });
+  const notifDetail = el('span', { text: '' });
+  const notif = el('div', { className: 'lg login-notif', attrs: { role: 'status' } }, [
+    el('span', { className: 'login-notif__ic' }, [iconeCadenas('#FFFFFF')]),
+    el('div', { className: 'login-notif__txt' }, [notifTitre, notifDetail]),
+  ]);
+  notif.hidden = true;
 
-  const majBouton = () => {
-    // Même règle que « Se connecter » : désactivé tant qu'un champ est vide.
-    bouton.disabled = enCours || champs.password.value === '' || champs.confirm.value === ''
-      || (volontaire && champs.current.value === '');
+  const montrerNotif = (titre, detail) => {
+    window.clearTimeout(notifTimer);
+    notifTitre.textContent = titre;
+    notifDetail.textContent = detail;
+    notif.hidden = false;
+    animerEntreeNotification(notif);
+    notifTimer = window.setTimeout(() => animerSortieNotification(notif, () => { notif.hidden = true; }), 4500);
   };
 
-  const fieldRow = ({ label, name, autocomplete }) => {
+  const creerChamp = ({ label, name, autocomplete }) => {
     const input = el('input', {
+      className: 'inp',
       attrs: {
         type: 'password',
         id: `password-${name}`,
         name,
         autocomplete,
-        enterkeyhint: 'done',
+        enterkeyhint: name === 'confirm' ? 'done' : 'next',
         'aria-label': label,
       },
-      className: 'auth-field__input',
-      on: {
-        input: () => majBouton(),
-      },
     });
-
-    const lien = el('button', {
+    const eye = el('button', {
       type: 'button',
-      className: 'auth-field__toggle',
-      text: 'Afficher',
-      attrs: { 'aria-label': `Afficher ${label.toLowerCase()}` },
-      on: {
-        click: () => {
-          const visible = input.getAttribute('type') === 'text';
-          input.setAttribute('type', visible ? 'password' : 'text');
-          lien.textContent = visible ? 'Afficher' : 'Masquer';
-          lien.setAttribute('aria-label', `${visible ? 'Afficher' : 'Masquer'} ${label.toLowerCase()}`);
-          input.focus({ preventScroll: true });
-        },
-      },
+      className: 'login-eye',
+      attrs: { 'aria-label': `Afficher ${label.toLowerCase()}`, 'aria-pressed': 'false' },
+    }, [iconeOeil()]);
+    eye.addEventListener('click', () => {
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      eye.setAttribute('aria-pressed', visible ? 'true' : 'false');
+      eye.setAttribute('aria-label', `${visible ? 'Masquer' : 'Afficher'} ${label.toLowerCase()}`);
+      eye.replaceChildren(visible ? iconeOeilBarre() : iconeOeil());
+      input.focus({ preventScroll: true });
     });
-
-    const row = el('div', { className: 'auth-row auth-row--toggle' }, [
-      el('label', { className: 'auth-field__label', attrs: { for: input.id }, text: label }),
-      el('div', { className: 'auth-field' }, [input]),
-      lien,
+    const wrap = el('div', { className: 'login-field login-field--pass' }, [iconeCadenas(), input, eye]);
+    const group = el('div', { className: 'login-group' }, [
+      el('label', { className: 'lbl', attrs: { for: input.id }, text: label }),
+      wrap,
     ]);
-
-    return { row, input };
+    return { group, wrap, input };
   };
 
-  const montrerErreur = (message) => {
-    if (!alerte) return;
-    alerte.replaceChildren(
-      el('span', { className: 'auth-alert__badge', attrs: { 'aria-hidden': 'true' }, text: '!' }),
-      el('span', { className: 'auth-alert__text', text: message }),
-    );
+  const currentField = volontaire
+    ? creerChamp({ label: 'Mot de passe actuel', name: 'current', autocomplete: 'current-password' })
+    : null;
+  const nouveauField = creerChamp({ label: 'Nouveau mot de passe', name: 'new', autocomplete: 'new-password' });
+  const confirmField = creerChamp({ label: 'Confirmer le mot de passe', name: 'confirm', autocomplete: 'new-password' });
+
+  // Règles exactes du serveur (AuthService.php : min 10 caractères, max 72 octets).
+  const ruleMin = el('li', { className: 'pwd-rule' }, [iconeCoche(), el('span', { text: 'Au moins 10 caractères' })]);
+  const ruleMax = el('li', { className: 'pwd-rule is-ok' }, [iconeCoche(), el('span', { text: '72 caractères au maximum' })]);
+  const rulesList = el('ul', { className: 'pwd-rules', attrs: { 'aria-label': 'Règles du mot de passe' } }, [ruleMin, ruleMax]);
+  nouveauField.group.append(rulesList);
+
+  const erreurActuel = el('p', { className: 'login-error', attrs: { role: 'alert' } });
+  erreurActuel.hidden = true;
+  if (currentField) currentField.group.append(erreurActuel);
+
+  const alerte = el('p', { className: 'login-error', attrs: { role: 'alert' } });
+  alerte.hidden = true;
+
+  const libelleBouton = el('span', { text: 'Enregistrer et continuer' });
+  const bouton = el('button', {
+    type: 'submit',
+    className: 'auth-submit login-submit',
+  }, [libelleBouton]);
+
+  const reglesValides = () => {
+    const val = nouveauField.input.value;
+    const lenOk = [...val].length >= 10;
+    const maxOk = val.length === 0 || octetsUtf8(val) <= 72;
+    ruleMin.classList.toggle('is-ok', lenOk);
+    ruleMax.classList.toggle('is-ok', maxOk);
+    return lenOk && octetsUtf8(val) <= 72;
+  };
+
+  const majBouton = () => {
+    const okRegles = reglesValides();
+    const okConfirm = nouveauField.input.value !== '' && nouveauField.input.value === confirmField.input.value;
+    const okActuel = !volontaire || currentField.input.value !== '';
+    bouton.disabled = enCours || !okRegles || !okConfirm || !okActuel;
+  };
+
+  const etatBouton = (chargement) => {
+    bouton.disabled = chargement;
+    bouton.classList.toggle('is-loading', chargement);
+    if (chargement) {
+      libelleBouton.textContent = 'Enregistrement…';
+      bouton.replaceChildren(iconeSpinner(), libelleBouton);
+    } else {
+      libelleBouton.textContent = 'Enregistrer et continuer';
+      bouton.replaceChildren(libelleBouton);
+      majBouton();
+    }
+  };
+
+  const cacherErreurs = () => {
+    alerte.hidden = true;
+    erreurActuel.hidden = true;
+    nouveauField.wrap.classList.remove('is-invalid');
+    confirmField.wrap.classList.remove('is-invalid');
+    currentField?.wrap.classList.remove('is-invalid');
+  };
+
+  const montrerErreur = (message, { champ = confirmField, notifTitreTxt = 'Mot de passe invalide' } = {}) => {
+    alerte.replaceChildren(iconeErreur(), el('span', { text: message }));
     alerte.hidden = false;
+    champ?.wrap.classList.add('is-invalid');
+    montrerNotif(notifTitreTxt, message);
   };
 
-  /** Erreur du champ « Mot de passe actuel », sous le champ. */
   const montrerErreurActuel = (message) => {
-    if (!erreurActuel) return;
-    erreurActuel.replaceChildren(
-      el('span', { className: 'auth-alert__badge', attrs: { 'aria-hidden': 'true' }, text: '!' }),
-      el('span', { className: 'auth-alert__text', text: message }),
-    );
+    erreurActuel.replaceChildren(iconeErreur(), el('span', { text: message }));
     erreurActuel.hidden = false;
+    currentField?.wrap.classList.add('is-invalid');
+    montrerNotif('Mot de passe refusé', message);
   };
 
-  const cacherErreurActuel = () => {
-    if (erreurActuel) erreurActuel.hidden = true;
-  };
+  for (const champ of [currentField?.input, nouveauField.input, confirmField.input]) {
+    if (!champ) continue;
+    champ.addEventListener('input', () => {
+      cacherErreurs();
+      majBouton();
+    });
+  }
 
   const soumettre = async () => {
     if (enCours) return;
-    const nouveau = champs.password.value;
-    const confirmation = champs.confirm.value;
-    // Vérifications côté client, textes exacts de la spec.
-    if (nouveau.length < 10) {
-      montrerErreur(ERREUR_LONGUEUR);
+    const nouveau = nouveauField.input.value;
+    const confirmation = confirmField.input.value;
+    if ([...nouveau].length < 10) {
+      montrerErreur(ERREUR_LONGUEUR, { champ: nouveauField });
+      return;
+    }
+    if (octetsUtf8(nouveau) > 72) {
+      montrerErreur(ERREUR_MAX, { champ: nouveauField });
       return;
     }
     if (nouveau !== confirmation) {
-      montrerErreur(ERREUR_DIFFERENTS);
+      montrerErreur(ERREUR_DIFFERENTS, { champ: confirmField });
       return;
     }
+
     enCours = true;
-    cacherErreur();
-    cacherErreurActuel();
-    bouton.disabled = true;
+    cacherErreurs();
+    etatBouton(true);
     try {
       await apiRequest('auth.password', {
-        current: volontaire ? champs.current.value : getMotDePasseTemporaire(),
+        current: volontaire ? currentField.input.value : getMotDePasseTemporaire(),
         password: nouveau,
       });
+      const { show } = await import('../ui/island.js');
       if (volontaire) {
         setState({ screen: SCREENS.SETTINGS, passwordChange: false });
-        const { show } = await import('../ui/island.js');
-        show({ icon: 'check', title: 'Mot de passe modifié', duration: 3000 });
+        show({ icon: 'check', tone: 'success', title: 'Mot de passe enregistré', duration: 2200 });
       } else {
         apresChangementMdp();
+        show({ icon: 'check', tone: 'success', title: 'Mot de passe enregistré', duration: 2200 });
       }
     } catch (error) {
       if (getState().screen !== SCREENS.PASSWORD) return;
       if (error?.name === 'AbortError') return;
-      // Le refus du mot de passe actuel s'affiche sous son champ.
       if (volontaire && (error?.code === 'PASSWORD_REFUSED' || error?.status === 403)) {
         montrerErreurActuel('Mot de passe actuel incorrect');
         return;
       }
-      // Message du serveur affiché tel quel (INVALID_PASSWORD, PASSWORD_REFUSED…).
-      montrerErreur(typeof error?.message === 'string' && error.message !== '' ? error.message : ERREUR_RESEAU);
+      montrerErreur(
+        typeof error?.message === 'string' && error.message !== '' ? error.message : ERREUR_RESEAU,
+        { champ: nouveauField, notifTitreTxt: 'Enregistrement impossible' }
+      );
     } finally {
       enCours = false;
-      if (getState().screen === SCREENS.PASSWORD) {
-        bouton.disabled = false;
-        majBouton();
-      }
+      if (getState().screen === SCREENS.PASSWORD) etatBouton(false);
     }
   };
 
-  const cacherErreur = () => {
-    if (alerte) alerte.hidden = true;
-  };
-
-  const currentField = volontaire
-    ? fieldRow({ label: 'Mot de passe actuel', name: 'current', autocomplete: 'current-password' })
-    : null;
-  const nouveauField = fieldRow({ label: 'Nouveau mot de passe', name: 'new', autocomplete: 'new-password' });
-  const confirmField = fieldRow({ label: 'Confirmer', name: 'confirm', autocomplete: 'new-password' });
-  if (currentField) champs.current = currentField.input;
-  champs.password = nouveauField.input;
-  champs.confirm = confirmField.input;
-
-  alerte = el('div', { className: 'auth-alert', attrs: { role: 'alert' } });
-  alerte.hidden = true;
-  erreurActuel = el('div', { className: 'auth-alert', attrs: { role: 'alert' } });
-  erreurActuel.hidden = true;
-
-  const annuler = volontaire
-    ? el('button', {
-      type: 'button',
-      className: 'btn btn--secondary auth-submit',
-      text: 'Annuler',
-      attrs: { 'aria-label': 'Annuler' },
-      on: {
-        click: () => {
-          setState({ screen: SCREENS.SETTINGS, passwordChange: false });
-        },
+  const form = el('form', {
+    className: 'login-form',
+    attrs: { novalidate: 'novalidate' },
+    on: {
+      submit: (event) => {
+        event.preventDefault();
+        void soumettre();
       },
-    })
-    : null;
+    },
+  }, [
+    currentField?.group,
+    nouveauField.group,
+    confirmField.group,
+    alerte,
+    bouton,
+  ]);
 
-  bouton = el('button', {
+  const lienBas = el('button', {
     type: 'button',
-    className: 'btn btn--primary auth-submit',
-    text: 'Enregistrer',
-    attrs: { 'aria-label': 'Enregistrer' },
-    on: { click: () => void soumettre() },
+    className: 'pwd-logout',
+    text: volontaire ? 'Annuler' : 'Se déconnecter',
+    on: {
+      click: async () => {
+        if (volontaire) {
+          setState({ screen: SCREENS.SETTINGS, passwordChange: false });
+          return;
+        }
+        try {
+          await apiRequest('auth.logout', {});
+        } catch {
+          // Déconnexion locale garantie même hors ligne.
+        }
+        await purgerDonneesLocales();
+        apresDeconnexion();
+      },
+    },
   });
-  majBouton();
 
-  root.append(
-    el('div', { className: 'auth-screen' }, [
-      el('div', { className: 'auth-body' }, [
-        el('img', {
-          className: 'auth-logo',
-          attrs: { src: 'assets/brand/prime-logo.svg', alt: 'Prime Logistics', width: '180' },
-        }),
-        el('h1', { className: 'auth-title', text: volontaire ? 'Changer mon mot de passe' : 'Nouveau mot de passe' }),
-        el('p', { className: 'auth-subtitle', text: 'Au moins 10 caractères.' }),
-        el('div', { className: 'auth-group', attrs: { role: 'group', 'aria-label': 'Nouveau mot de passe' } }, [
-          currentField ? currentField.row : null,
-          currentField ? erreurActuel : null,
-          nouveauField.row,
-          confirmField.row,
-        ]),
-        alerte,
-        bouton,
-        annuler,
-      ]),
-      el('p', { className: 'auth-footer', text: 'Développé par Prime Vision Solutions · 2026' }),
+  const icone = el('img', {
+    className: 'login-icon',
+    attrs: { src: 'assets/brand/prime-icon.svg', alt: 'Icône Prime Logistics', width: '72', height: '72' },
+  });
+
+  const win = el('div', { className: 'win' }, [
+    el('div', { className: 'login-brand' }, [
+      icone,
+      el('h1', { className: 'login-title', text: volontaire ? 'Changer mon mot de passe' : 'Choisissez votre mot de passe' }),
+      el('p', {
+        className: 'login-sub',
+        text: volontaire
+          ? 'Saisissez votre mot de passe actuel puis votre nouveau mot de passe.'
+          : 'Première connexion : remplacez le mot de passe temporaire donné par votre administrateur.',
+      }),
     ]),
-  );
+    form,
+    el('div', { className: 'pwd-foot' }, [lienBas]),
+  ]);
+
+  const credit = el('p', {
+    className: 'lg login-credit',
+    text: 'Développé par Prime Vision Solutions · 2026',
+  });
+
+  majBouton();
+  root.append(notif, win, credit);
 }

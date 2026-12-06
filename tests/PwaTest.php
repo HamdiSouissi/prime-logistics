@@ -319,7 +319,7 @@ $check(
     'autocomplétion sans redessin ni géocodage à la frappe',
     str_contains($addJs, 'createAutocomplete(')
         && str_contains($addJs, 'getGeocodeBias')
-        && str_contains($autocompleteJs, 'const DEBOUNCE_MS = 300')
+        && str_contains($autocompleteJs, 'const DEBOUNCE_MS = 350')
         && str_contains($autocompleteJs, 'const MIN_LENGTH = 3')
         && str_contains($autocompleteJs, 'new AbortController()')
         && str_contains($autocompleteJs, "role: 'listbox'")
@@ -495,8 +495,9 @@ $check(
 $check(
     'page et carte sans défilement ni effet élastique',
     preg_match('/html,\s*body\s*\{[^}]*position:\s*fixed[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
-        && str_contains($baseCss, 'height: 100%;')
-        && str_contains($screensCss, 'height: 100%;')
+        && str_contains($baseCss, 'inset: 0;')
+        && str_contains($baseCss, 'height: 100lvh;')
+        && str_contains($screensCss, 'inset: 0;')
         && str_contains($screensCss, '.sheet.is-reduced .sheet-scroll')
         && str_contains($screensCss, 'display: none;')
 );
@@ -508,9 +509,9 @@ $check(
         && !str_contains($screensCss, 'sheet-hidden-offset-dvh')
         && str_contains($screensCss, 'height: var(--sheet-height, 70vh);')
         && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px));')
-        && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
+        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 88px)')
         && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
-        && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
+        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 48px)')
 );
 $check(
     'hauteur du panneau calculée en pixels depuis visualViewport',
@@ -1044,7 +1045,7 @@ $check(
         && str_contains($addJs, 'suggestion.lat')
         && str_contains($addJs, 'suggestion.lng')
         && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'new AbortController()')
-        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'DEBOUNCE_MS = 300')
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'DEBOUNCE_MS = 350')
         && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), "kind: 'known'")
         && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), "kind: 'network'")
         && str_contains($componentsCss, '.autocomplete__badge')

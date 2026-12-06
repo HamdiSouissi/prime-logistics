@@ -11,6 +11,7 @@ use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -18,6 +19,7 @@ use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
@@ -379,6 +381,7 @@ $router->register('repartition.affecter', static function (Request $request) use
         }
 
         $creees = [];
+        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
         foreach ($tournees as $t) {
             $tourTypeId = Repository::uuid();
             $tourtypesRepo->create($tourTypeId, $t['nom'], !$enregistrerTypes);
@@ -387,6 +390,7 @@ $router->register('repartition.affecter', static function (Request $request) use
                 array_map(static fn (string $pid): array => ['id' => $pid, 'archive' => false], $t['point_ids'])
             );
             $affectationId = $affectationsRepo->upsert($date, $tourTypeId, $t['chauffeur_id'], $heureDepart);
+            $notifService->notifier($t['chauffeur_id'], 'planifiee', $affectationId, $date, $t['nom']);
             $creees[] = [
                 'affectation_id' => $affectationId,
                 'tournee_type_id' => $tourTypeId,

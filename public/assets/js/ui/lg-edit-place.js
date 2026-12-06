@@ -962,8 +962,9 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       errAdresse.hidden = true;
       inputAdresse.classList.remove('is-invalid');
       if (marker && miniMap) {
+        marker.getElement()?.classList.remove('is-provisional');
         marker.setLatLng([nLat, nLng]);
-        miniMap.setView([nLat, nLng], Math.max(miniMap.getZoom(), 16), { animate: !estMouvementReduit() });
+        miniMap.flyTo([nLat, nLng], 16, { duration: estMouvementReduit() ? 0 : 0.6 });
       }
       majEtatBouton();
     },
@@ -975,6 +976,12 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       maxResults: 5,
       idPrefix: 'lg-edit-addr',
       ariaDescribedBy: 'lg-edit-addr-hint lg-edit-addr-status',
+      onPreview: (best) => {
+        if (!best || etat.ajustementCarte || !marker || !miniMap) return;
+        marker.getElement()?.classList.add('is-provisional');
+        marker.setLatLng([best.lat, best.lng]);
+        miniMap.flyTo([best.lat, best.lng], 16, { duration: estMouvementReduit() ? 0 : 0.6 });
+      },
     },
   );
   inputAdresse.addEventListener('input', () => {

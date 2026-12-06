@@ -17,7 +17,7 @@ body.lg-chauffeur {
 
 body.lg-chauffeur[data-ch-ecran="summary"] { --ch-top: clamp(120px, 29.6vh, 250px); }
 body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"]) {
-  --ch-top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
+  --ch-top: max(102px, calc(env(safe-area-inset-top, 0px) + 56px));
 }
 
 /* ------------------------------------------------------------------ Fenêtre de verre */
@@ -65,7 +65,7 @@ body.lg-chauffeur:is([data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-
   right: 14px;
   top: max(96px, calc(env(safe-area-inset-top, 0px) + 50px));
   bottom: auto;
-  max-height: calc(100% - max(96px, calc(env(safe-area-inset-top, 0px) + 50px)) - var(--ch-bas) + 90px) !important;
+  max-height: calc(100dvh - max(96px, calc(env(safe-area-inset-top, 0px) + 50px)) - var(--ch-bas) + 90px) !important;
   background: var(--ch-glass), rgba(248, 248, 250, .55);
   -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
   backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
@@ -415,11 +415,11 @@ body.lg-chauffeur .ch-reduit__go {
 
 body.lg-chauffeur .ch-reduit__go-ic { display: inline-flex; }
 
-/* Agrandie : marges du Dock, haut 54 px, le Dock reste visible. */
+/* Agrandie : marges du Dock, haut sous l'en-tête carte, le Dock reste visible. */
 body.lg-chauffeur.ch-win-agrandie .sheet.pl-sheet {
   left: 10px;
   right: 10px;
-  top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
+  top: max(102px, calc(env(safe-area-inset-top, 0px) + 56px));
 }
 
 @media (min-width: 501px) {
@@ -510,6 +510,7 @@ body.lg-chauffeur .ch-dock {
 body.lg-chauffeur .ch-dock[hidden] { display: none; }
 
 body.lg-chauffeur .ch-di {
+  position: relative;
   width: 66px;
   padding: 0;
   border: 0;
@@ -559,12 +560,37 @@ body.lg-chauffeur .ch-di__dot {
 
 body.lg-chauffeur .ch-di[aria-current="page"] .ch-di__dot { background: #1C1C1E; }
 
+body.lg-chauffeur .ch-di__badge {
+  position: absolute;
+  top: -4px;
+  right: 4px;
+  z-index: 2;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #FF3B30;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  border: 1.5px solid rgba(255, 255, 255, .92);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .24);
+  pointer-events: none;
+}
+
+body.lg-chauffeur .ch-di__badge[hidden] { display: none; }
+
 /* ------------------------------------------------------------------ En-tête sur la carte */
 
 body.lg-chauffeur .app-header .glass-bar,
 body.lg-chauffeur[data-ch-ecran="live"] .app-header :is(.glass-icon, .chrono-pill),
-body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"], [data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .app-header,
-body.lg-chauffeur.ch-win-agrandie .app-header {
+body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"], [data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .app-header > :not(.map-refresh):not(.map-recenter),
+body.lg-chauffeur.ch-win-agrandie .app-header > :not(.map-refresh):not(.map-recenter) {
   display: none !important;
 }
 
@@ -575,13 +601,14 @@ body.lg-chauffeur .app-header .glass-bar__button--label {
 }
 
 body.lg-chauffeur .app-header {
-  top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
+  top: max(50px, calc(env(safe-area-inset-top, 0px) + 8px));
   left: 12px;
   right: 12px;
 }
 
 body.lg-chauffeur .app-header :is(.brand-pill, .glass-bar__button--label, .glass-bar),
-body.lg-chauffeur .map-recenter {
+body.lg-chauffeur .map-recenter,
+body.lg-chauffeur .map-refresh {
   background: var(--ch-glass);
   -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
   backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
@@ -592,14 +619,45 @@ body.lg-chauffeur .map-recenter {
 body.lg-chauffeur .brand-pill { height: 44px; border-radius: 22px; font-family: var(--ch-font); }
 body.lg-chauffeur .brand-pill__name { font-size: 15px; font-weight: 600; }
 
+body.lg-chauffeur .map-refresh,
 body.lg-chauffeur .map-recenter {
-  position: fixed;
-  top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
-  right: 12px;
-  bottom: auto;
-  width: 44px;
-  height: 44px;
-  border-radius: 22px;
+  position: static;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  color: #1C1C1E;
+}
+
+body.lg-chauffeur .app-header > .map-refresh {
+  margin-left: auto;
+}
+
+body.lg-chauffeur .app-header > .glass-bar__button--label + .glass-bar__button--label {
+  margin-left: auto;
+}
+
+body.lg-chauffeur .app-header > .glass-bar__button--label ~ .map-refresh,
+body.lg-chauffeur .app-header > .map-refresh ~ .map-recenter {
+  margin-left: 0;
+}
+
+@keyframes chRefreshSpin {
+  to { transform: rotate(360deg); }
+}
+
+body.lg-chauffeur .map-refresh.is-spinning svg {
+  animation: chRefreshSpin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.lg-chauffeur .map-refresh.is-spinning svg {
+    animation: none;
+  }
 }
 
 /* Recentrer reste visible en tournée, hors fenêtre agrandie. */
@@ -613,16 +671,19 @@ body.lg-chauffeur .offline-capsule { top: max(106px, calc(env(safe-area-inset-to
 
 /* « Voir en tant que » : le bouton « Revenir » occupe la bande du haut. */
 body.lg-chauffeur.apercu-actif .app-header,
-body.lg-chauffeur.apercu-actif .map-recenter {
+body.lg-chauffeur.apercu-actif .map-recenter,
+body.lg-chauffeur.apercu-actif .map-refresh {
   top: max(58px, calc(env(safe-area-inset-top, 0px) + 52px));
 }
 
-/* ------------------------------------------------------------------ Notifications : carte de verre */
+/* ------------------------------------------------------------------ Notifications : capsule Apple */
 
 body.lg-chauffeur #island-root {
-  top: max(12px, calc(env(safe-area-inset-top, 0px) + 6px));
-  left: 10px;
-  right: 10px;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: center;
 }
 
 body.lg-chauffeur.apercu-actif #island-root {
@@ -630,52 +691,63 @@ body.lg-chauffeur.apercu-actif #island-root {
 }
 
 body.lg-chauffeur .island {
-  width: auto;
-  max-width: none;
-  min-height: 66px;
-  margin: 0;
-  padding: 12px;
-  gap: 12px;
-  border-radius: 24px;
+  width: fit-content;
+  max-width: min(360px, calc(100vw - 24px));
+  min-height: 42px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  gap: 10px;
+  border-radius: 22px;
   font-family: var(--ch-font);
   color: #1C1C1E;
-  background: var(--ch-glass), rgba(250, 250, 252, .5);
-  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
-  backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
-  box-shadow: var(--ch-glass-shadow);
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: .5px solid rgba(0, 0, 0, .08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .14), 0 2px 8px rgba(0, 0, 0, .06);
 }
 
 body.lg-chauffeur .island__seed { display: none; }
 
 body.lg-chauffeur .island__icon {
   flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
   color: #fff;
   background: linear-gradient(180deg, #4A4A4F, #1C1C1E);
 }
 
-body.lg-chauffeur .island__icon--success { background: linear-gradient(180deg, #5FDB7E, #1E9E43); }
-body.lg-chauffeur .island__icon--error { background: linear-gradient(180deg, #FF6B6B, #D11F2B); }
+body.lg-chauffeur .island__icon--success {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: #34C759;
+  color: #fff;
+}
+
+body.lg-chauffeur .island__icon--error {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: #D11F2B;
+  color: #fff;
+}
 
 body.lg-chauffeur .island__copy {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
 }
 
 body.lg-chauffeur .island__copy::before {
-  content: "PRIME LOGISTICS · maintenant";
-  display: block;
-  font-size: 12px;
-  line-height: 15px;
-  font-weight: 400;
-  color: #545458;
+  display: none;
 }
 
 body.lg-chauffeur .island__title {
-  font-size: 14px;
-  line-height: 18px;
+  font-size: 15px;
+  line-height: 20px;
   font-weight: 600;
   color: #1C1C1E;
 }
@@ -683,7 +755,7 @@ body.lg-chauffeur .island__title {
 body.lg-chauffeur .island__detail {
   font-size: 13px;
   line-height: 17px;
-  color: #3A3A3C;
+  color: #545458;
 }
 
 body.lg-chauffeur .island__action {
@@ -835,29 +907,33 @@ body.lg-chauffeur .sheet.pl-sheet .pl-traffic {
 
 /* ------------------------------------------------------------------ Carte : toujours sous la fenêtre */
 
+body.lg-chauffeur .leaflet-container img.leaflet-tile {
+  mix-blend-mode: normal;
+}
+
 body.lg-chauffeur #map {
   isolation: isolate;
   z-index: 0;
 }
 
-/* En-tête sur la carte : marque (ou « Modifier ») à gauche, actions et Recentrer à droite. */
+body.lg-chauffeur .pl-tt-hint {
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: #545458;
+  text-align: center;
+  position: relative;
+  z-index: 1;
+}
+
+body.lg-chauffeur[data-ch-ecran="home"] {
+  --ch-top: clamp(130px, 31vh, 268px);
+}
+
+/* En-tête sur la carte : marque (ou « Modifier ») à gauche, actions, Actualiser et Recentrer à droite. */
 body.lg-chauffeur .app-header {
   justify-content: flex-start;
   gap: 8px;
-}
-
-body.lg-chauffeur .app-header > .map-recenter {
-  position: static;
-  margin-left: auto;
-  flex: none;
-}
-
-body.lg-chauffeur .app-header > .glass-bar__button--label + .glass-bar__button--label {
-  margin-left: auto;
-}
-
-body.lg-chauffeur .app-header > .glass-bar__button--label ~ .map-recenter {
-  margin-left: 0;
 }
 
 /* ------------------------------------------------------------------ Tournée prête */
@@ -1297,6 +1373,10 @@ body.lg-chauffeur .ch-cal-row__prevu {
   color: #545458;
 }
 
+body.lg-chauffeur .sheet.history-sheet.ch-cal-planned {
+  top: clamp(150px, 35.5vh, 300px);
+}
+
 body.lg-chauffeur .ch-cal-open {
   flex: none;
   height: 34px;
@@ -1440,7 +1520,7 @@ body.lg-chauffeur .pl-ps__backdrop { background: rgba(0, 0, 0, .16); }
 
 body.lg-chauffeur .pl-ps {
   max-width: 430px;
-  max-height: calc(100% - var(--ch-bas) - 70px);
+  max-height: calc(100dvh - var(--ch-bas) - 70px);
   padding-bottom: 6px;
   border-radius: 24px;
   font-family: var(--ch-font);

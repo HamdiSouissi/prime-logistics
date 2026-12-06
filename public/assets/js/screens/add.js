@@ -589,6 +589,7 @@ function singleTab(state) {
         return;
       }
       // Coordonnées directes du carnet, IGN ou Photon : aucun second géocodage.
+      void import('../map.js').then((m) => m.setProvisionalPin(null));
       setState({
         singleQuery: input.value,
         singleStatus: 'found',
@@ -609,8 +610,12 @@ function singleTab(state) {
       getPlaces: placesProvider,
       onPlacesChanged: invalidatePlaces,
       onExplicit: (text) => {
+        void import('../map.js').then((m) => m.setProvisionalPin(null));
         setState({ singleQuery: text });
         void search(getState());
+      },
+      onPreview: (best) => {
+        void import('../map.js').then((m) => m.setProvisionalPin(best));
       },
     }
   );

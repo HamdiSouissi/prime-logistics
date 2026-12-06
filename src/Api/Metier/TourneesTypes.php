@@ -11,6 +11,7 @@ use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -18,6 +19,7 @@ use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
@@ -62,9 +64,15 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         Response::error('INVALID_TOURTYPE', 'La tournée type doit avoir un nom.', 400);
     }
     $pdo = $pdoDeSession($session);
-    $lieux = new LieuxRepository($pdo, (string) $session['entreprise_id']);
-    $tourtypes = new TourneesTypesRepository($pdo, (string) $session['entreprise_id']);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $lieux = new LieuxRepository($pdo, $entrepriseId);
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
     $id = is_string($raw['id'] ?? null) ? (string) $raw['id'] : Repository::uuid();
+    $avantSauvegarde = $tourtypes->findAvecLieux($id);
+    $idsAvant = array_map(
+        static fn (array $l): string => (string) ($l['id'] ?? ''),
+        $avantSauvegarde['lieux'] ?? []
+    );
     // Audit ARC-01 : création/renommage, lieux et ordre enregistrés d'un seul bloc.
     $pdo->beginTransaction();
     try {
@@ -118,6 +126,27 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         throw $erreur;
     }
     $avecLieux = $tourtypes->findAvecLieux($id);
+    $idsApres = array_map(
+        static fn (array $l): string => (string) ($l['id'] ?? ''),
+        $avecLieux['lieux'] ?? []
+    );
+    if ($avantSauvegarde !== null && $idsAvant !== $idsApres) {
+        $affStmt = $pdo->prepare(
+            "SELECT id, chauffeur_id, date FROM affectations
+             WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
+        );
+        $affStmt->execute([$entrepriseId, $id]);
+        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+        foreach ($affStmt->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
+            $notifService->notifier(
+                (string) $aff['chauffeur_id'],
+                'modifiee',
+                (string) $aff['id'],
+                (string) $aff['date'],
+                $nom
+            );
+        }
+    }
     Response::success([
         'tourtype' => [
             'id' => $id,
@@ -144,11 +173,31 @@ $router->register('tourtypes.move_places', static function (Request $request) us
     if ($placeIds === []) {
         Response::error('INVALID_PAYLOAD', 'Indiquez au moins un identifiant de point valide.', 400);
     }
-    $tourtypes = new TourneesTypesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
-    if ($tourtypes->find($to) === null) {
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
+    $cible = $tourtypes->find($to);
+    if ($cible === null) {
         Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
     }
     $result = $tourtypes->movePlaces($to, $placeIds);
+    $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+    $notifierType = static function (string $ttId, string $ttNom) use ($pdo, $entrepriseId, $notifService): void {
+        $stmt = $pdo->prepare(
+            "SELECT id, chauffeur_id, date FROM affectations
+             WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
+        );
+        $stmt->execute([$entrepriseId, $ttId]);
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
+            $notifService->notifier((string) $aff['chauffeur_id'], 'modifiee', (string) $aff['id'], (string) $aff['date'], $ttNom);
+        }
+    };
+    $notifierType($to, (string) ($cible['nom'] ?? 'Tournée'));
+    foreach ($result['removed_from'] as $removed) {
+        if ($removed['future_dates'] !== []) {
+            $notifierType((string) $removed['id'], (string) $removed['nom']);
+        }
+    }
     $joursFr = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
     $warnings = [];
     foreach ($result['removed_from'] as $removed) {

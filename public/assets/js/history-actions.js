@@ -48,6 +48,8 @@ export function openHistory() {
   setState({
     screen: SCREENS.HISTORY,
     historyDetail: null,
+    historyPlanned: null,
+    historyPlannedEdit: null,
     historyDay: null,
     historyView: 'semaine',
     historyWeek: 0,
@@ -95,19 +97,38 @@ export function goToCurrentMonth() {
 }
 
 export function selectHistoryDay(key) {
-  setState({ historyDay: key, historyDetail: null, highlightedStopId: null });
+  setState({ historyDay: key, historyDetail: null, historyPlanned: null, historyPlannedEdit: null, highlightedStopId: null });
 }
 
 export function openHistoryDetail(tour) {
   setState({
     historyDetail: tour,
+    historyPlanned: null,
+    historyPlannedEdit: null,
     highlightedStopId: null,
     fitToken: getState().fitToken + 1,
   });
 }
 
 export function closeHistoryDetail() {
-  setState({ historyDetail: null, highlightedStopId: null, fitToken: getState().fitToken + 1 });
+  setState({
+    historyDetail: null,
+    historyPlanned: null,
+    historyPlannedEdit: null,
+    mapPreview: null,
+    highlightedStopId: null,
+    fitToken: getState().fitToken + 1,
+  });
+}
+
+export function openPlannedDetail(affectation, depot = null) {
+  setState({
+    historyDetail: null,
+    historyPlanned: { affectation, depot },
+    historyPlannedEdit: null,
+    highlightedStopId: null,
+    fitToken: getState().fitToken + 1,
+  });
 }
 
 /** Suppression définitive, toujours confirmée. */

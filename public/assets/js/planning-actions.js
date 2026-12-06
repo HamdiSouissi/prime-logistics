@@ -226,6 +226,7 @@ export async function enregistrerAffectation() {
   patchAffectation({ saving: true, error: null });
   try {
     await apiRequest('planning.assign', {
+      affectation_id: sheet.affectationId ?? null,
       date: sheet.date,
       tourtype_id: sheet.tourtypeId,
       chauffeur_id: sheet.chauffeurId,

@@ -5,42 +5,52 @@ import { activateUpdateAndReload } from './pwa.js';
 import { showToast } from './ui/toast.js';
 
 /** Ouvre l'alerte d'actualisation de l'application. */
-export function openRefreshSheet() {
+export function openRefreshSheet({ onStart = null, onEnd = null } = {}) {
   ouvrirAlerte({
     icone: 'refresh',
     titre: 'Actualiser l’application ?',
     message: 'La dernière version sera chargée. Votre tournée et vos données sont conservées.',
     boutons: [
-      { libelle: 'Plus tard', role: 'cancel' },
+      {
+        libelle: 'Plus tard',
+        role: 'cancel',
+        onClick: () => { onEnd?.(); },
+      },
       {
         libelle: 'Actualiser',
         role: 'default',
-        onClick: async ({ fermer, bouton }) => {
+        onClick: async ({ bouton }) => {
+          onStart?.();
           if (bouton) {
             bouton.disabled = true;
             const spinner = el('span', { className: 'lg-spinner', attrs: { 'aria-hidden': 'true' } });
             bouton.replaceChildren(spinner, document.createTextNode('Actualisation…'));
           }
           try {
+            if ('caches' in window) {
+              const keys = await caches.keys();
+              await Promise.all(keys.map((key) => caches.delete(key)));
+            }
+          } catch {
+            // Cache Storage indisponible : on poursuit la vérification SW et le rechargement.
+          }
+          try {
             const reg = await navigator.serviceWorker?.getRegistration?.();
             if (reg) {
               await reg.update().catch(() => undefined);
-              if (reg.waiting || reg.installing) {
+              if (reg.waiting) {
                 await activateUpdateAndReload();
                 return false;
               }
-              fermer();
-              const version = document.body.dataset.assetVersion || '';
-              showToast(version ? `Prime Logistics est à jour (${version})` : 'Prime Logistics est à jour');
-              return false;
             }
           } catch {
-            // Rechargement de secours si le service worker est indisponible.
+            // Service worker indisponible : on recharge la page directement.
           }
-          await activateUpdateAndReload();
+          window.location.replace(`${window.location.pathname}?r=${Date.now()}`);
           return false;
         },
       },
     ],
+    onDismiss: () => { onEnd?.(); },
   });
 }

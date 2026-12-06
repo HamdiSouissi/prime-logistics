@@ -86,7 +86,7 @@ function installRoutes(page) {
   page.route(/action=planning\.week/, (route) => {
     const passe = {};
     if (aujourdhui > 0) passe[0] = [AFFECTATION_PASSEE];
-    const jourActif = Math.min(aujourdhui, 5);
+    const jourActif = aujourdhui;
     passe[jourActif] = [AFFECTATION_KARIM, AFFECTATION_LEA, AFFECTATION_LEA_T2];
     route.fulfill({
       status: 200, contentType: 'application/json',
@@ -181,7 +181,7 @@ async function main() {
     const semLbl = await page.locator('#planning-screen .pl-weeknav__lbl').textContent();
     check('planning : « Semaine N » dans la barre', /^Semaine \d+$/.test(semLbl || ''), semLbl);
     check('planning : boutons ‹ / › présents', (await page.locator('#planning-screen .pl-weeknav__btn').count()) === 2);
-    check('planning : 6 jours Lun.–Sam.', (await page.locator('#planning-screen .day').count()) === 6);
+    check('planning : 7 jours Lun.–Dim.', (await page.locator('#planning-screen .day').count()) === 7);
 
     const statsVals = await page.locator('#planning-screen .planning-stat__val').allTextContents();
     check('planning : chiffres 3 tournées · 3 affectées · 2 à régler', statsVals.join('/') === '3/3/2', statsVals.join('/'));
@@ -209,7 +209,7 @@ async function main() {
       await page.waitForTimeout(300);
       check('planning : toucher une affectation passée n’ouvre pas Affecter', (await page.locator('#affectation-screen:not([hidden])').count()) === 0);
       // Revenir sur le jour actif pour la capture.
-      await page.locator('#planning-screen .day').nth(Math.min(aujourdhui, 5)).tap();
+      await page.locator('#planning-screen .day').nth(aujourdhui).tap();
       await page.waitForTimeout(250);
     } else {
       check('planning : semaine commençant lundi, pas de journée passée', true);
@@ -391,12 +391,8 @@ async function main() {
         await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 15000 });
         await page.waitForSelector('#planning-screen .planning-list .row', { timeout: 10000 });
 
-        if (aujourdhui < 6) {
-          check('réel : affectation du jour « Tournée 1 » visible', (await page.locator('#planning-screen .planning-row__title', { hasText: 'Tournée 1' }).count()) === 1);
-          check('réel : chauffeur « Karim B. » affiché', (await page.locator('#planning-screen .planning-row__driver', { hasText: 'Karim B.' }).count()) >= 1);
-        } else {
-          check('réel : dimanche hors bande Lun.–Sam.', true);
-        }
+        check('réel : affectation du jour « Tournée 1 » visible', (await page.locator('#planning-screen .planning-row__title', { hasText: 'Tournée 1' }).count()) === 1);
+        check('réel : chauffeur « Karim B. » affiché', (await page.locator('#planning-screen .planning-row__driver', { hasText: 'Karim B.' }).count()) >= 1);
 
         const marqueurDepot = await page.locator('#map .leaflet-marker-icon').count();
         check('réel : carte « dépôt seul » (un seul marqueur)', marqueurDepot === 1, String(marqueurDepot));
@@ -406,17 +402,15 @@ async function main() {
           JSON.stringify(vue));
         await page.screenshot({ path: join(OUT, 'planning-reel-390x844.png') });
 
-        // Feuille pré-remplie depuis le serveur (si aujourd'hui est Lun.–Sam.).
-        if (aujourdhui < 6) {
-          await page.locator('#planning-screen .planning-list button.row', { hasText: 'Karim B.' }).first().tap();
-          await page.waitForSelector('#affectation-screen:not([hidden])', { timeout: 10000 });
-          await page.waitForSelector('#affectation-screen .affecter-types .opt.sel', { timeout: 10000 });
-          check('réel : feuille pré-remplie (Tournée 1 choisie)', (await page.locator('#affectation-screen .affecter-types .opt.sel').textContent()).includes('Tournée 1'));
-          check('réel : feuille pré-remplie (Karim B. choisi)', (await page.locator('#affectation-screen .affecter-drivers .opt.sel').textContent()).includes('Karim B.'));
-          check('réel : départ pré-rempli 05:00', (await page.locator('#affectation-depart').inputValue()) === '05:00');
-          await page.locator('#affectation-screen .affecter-cancel').tap();
-          await page.waitForFunction(() => document.querySelector('#affectation-screen')?.hidden === true, null, { timeout: 10000 });
-        }
+        // Feuille pré-remplie depuis le serveur (Lun.–Dim.).
+        await page.locator('#planning-screen .planning-list button.row', { hasText: 'Karim B.' }).first().tap();
+        await page.waitForSelector('#affectation-screen:not([hidden])', { timeout: 10000 });
+        await page.waitForSelector('#affectation-screen .affecter-types .opt.sel', { timeout: 10000 });
+        check('réel : feuille pré-remplie (Tournée 1 choisie)', (await page.locator('#affectation-screen .affecter-types .opt.sel').textContent()).includes('Tournée 1'));
+        check('réel : feuille pré-remplie (Karim B. choisi)', (await page.locator('#affectation-screen .affecter-drivers .opt.sel').textContent()).includes('Karim B.'));
+        check('réel : départ pré-rempli 05:00', (await page.locator('#affectation-depart').inputValue()) === '05:00');
+        await page.locator('#affectation-screen .affecter-cancel').tap();
+        await page.waitForFunction(() => document.querySelector('#affectation-screen')?.hidden === true, null, { timeout: 10000 });
 
         // Création réelle sur la semaine suivante (toujours future quel que soit le jour).
         await page.locator('#planning-screen button[aria-label="Semaine suivante"]').tap();

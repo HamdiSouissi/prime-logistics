@@ -85,10 +85,21 @@ final class AffectationsRepository extends Repository
     {
         $existing = $this->findByJourChauffeur($date, $chauffeurId);
         if ($existing !== null) {
-            $this->run(
-                'UPDATE affectations SET tournee_type_id = ?, depart_prevu = ? WHERE entreprise_id = ? AND id = ?',
-                [$tourneeTypeId, $departPrevu, $this->entreprise(), $existing['id']]
-            );
+            $memeType = (string) $existing['tournee_type_id'] === $tourneeTypeId;
+            if ($memeType) {
+                $this->run(
+                    'UPDATE affectations SET depart_prevu = ? WHERE entreprise_id = ? AND id = ?',
+                    [$departPrevu, $this->entreprise(), $existing['id']]
+                );
+            } else {
+                $this->run(
+                    'UPDATE affectations
+                     SET tournee_type_id = ?, depart_prevu = ?,
+                         ordre_chauffeur_json = NULL, ordre_modifie_par_chauffeur = 0, ordre_modifie_le = NULL
+                     WHERE entreprise_id = ? AND id = ?',
+                    [$tourneeTypeId, $departPrevu, $this->entreprise(), $existing['id']]
+                );
+            }
 
             return $existing['id'];
         }
@@ -175,5 +186,61 @@ final class AffectationsRepository extends Repository
             'UPDATE affectations SET statut = ? WHERE entreprise_id = ? AND id = ?',
             [$statut, $this->entreprise(), $id]
         );
+    }
+
+    /**
+     * Enregistre l'ordre choisi par le chauffeur sur son affectation future (non démarrée).
+     *
+     * @param list<string> $placeIds
+     */
+    public function sauvegarderOrdreChauffeur(string $id, string $chauffeurId, array $placeIds): bool
+    {
+        $json = json_encode(array_values($placeIds), JSON_THROW_ON_ERROR);
+        $statement = $this->run(
+            "UPDATE affectations
+             SET ordre_chauffeur_json = ?, ordre_modifie_par_chauffeur = 1, ordre_modifie_le = NOW()
+             WHERE entreprise_id = ? AND id = ? AND chauffeur_id = ? AND statut = 'prevue'",
+            [$json, $this->entreprise(), $id, $chauffeurId]
+        );
+
+        return $statement->rowCount() > 0;
+    }
+
+    /**
+     * Applique l'ordre personnalisé du chauffeur sur une liste de lieux de tournée type.
+     *
+     * @param list<array<string, mixed>> $lieux
+     * @return list<array<string, mixed>>
+     */
+    public static function appliquerOrdreChauffeur(array $lieux, ?string $ordreJson): array
+    {
+        if ($ordreJson === null || $ordreJson === '' || $lieux === []) {
+            return $lieux;
+        }
+        $ordre = json_decode($ordreJson, true);
+        if (!is_array($ordre) || $ordre === []) {
+            return $lieux;
+        }
+        $parId = [];
+        foreach ($lieux as $lieu) {
+            $parId[(string) ($lieu['id'] ?? '')] = $lieu;
+        }
+        $resultat = [];
+        $vus = [];
+        foreach ($ordre as $placeId) {
+            if (!is_string($placeId) || !isset($parId[$placeId]) || isset($vus[$placeId])) {
+                continue;
+            }
+            $resultat[] = $parId[$placeId];
+            $vus[$placeId] = true;
+        }
+        foreach ($lieux as $lieu) {
+            $id = (string) ($lieu['id'] ?? '');
+            if (!isset($vus[$id])) {
+                $resultat[] = $lieu;
+            }
+        }
+
+        return $resultat;
     }
 }
