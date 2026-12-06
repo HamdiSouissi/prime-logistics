@@ -15,7 +15,8 @@ import { cityOf, dayLabel, primaryButton, secondaryButton, sectionTitle, sheetHe
 import { show } from '../ui/island.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { deltaFromOptimal, deltaLabel, evaluateOrder, moveItem, sameOrder } from '../tour-reorder.js';
-import { ENSEIGNES } from '../v11.js';
+import { ENSEIGNES, nomArret } from '../v11.js';
+import { dateTitre } from '../chauffeur-lg.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
@@ -231,8 +232,8 @@ function buildSteps(state) {
     const eta = tour.eta?.[id] ?? tour.prediction?.etaAt?.[index];
     rows.push(orderRow({
       dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(tour.lateStops ?? []).includes(id) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
-      label: stop.label,
-      name: stop.nom,
+      label: nomArret(stop).adresse,
+      name: nomArret(stop).nom,
       eta,
       leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
       // V1.1.2 D3 : toucher la ligne ouvre la fiche ; jamais depuis la poignée de Réorganiser.
@@ -294,29 +295,66 @@ export function renderTour(root, state) {
   const custom = Boolean(tour.custom);
   const tourTypeName = state.loadedTourType?.name ?? null;
   const settings = state.settings ?? {};
+  // V1.3.2 (maquette chauffeur Liquid Glass) : barre de titre « Tournée » + date en rouge.
   const header = sheetHeader({
-    title: tourTypeName ?? 'Votre tournée',
-    subtitle: `${dayLabel()} · ${tour.order.length} arrêt${tour.order.length > 1 ? 's' : ''}`,
-    badge: custom
-      ? el('span', { className: 'pl-badge pl-badge--custom' }, [icon('reorder', 13, { stroke: 2.4 }), document.createTextNode('Ordre personnalisé')])
-      : el('span', { className: 'pl-badge pl-badge--success' }, [icon('check2', 12, { stroke: 3 }), document.createTextNode('Optimisée')]),
+    title: 'Tournée',
+    info: dateTitre(state.departAt ? new Date(state.departAt) : new Date()),
   });
 
-  const optimalDelta = custom && tour.optimal ? deltaFromOptimal(evaluateOrder(tour, tour.order, editContext(state)), evaluateOrder(tour, tour.optimal.order, editContext(state))) : null;
-  const fixed = el('div', { className: 'pl-fixed' }, [
-    arrivalCard(state, tour),
-    lateBanner(state, tour),
+  // Carte de la tournée : pastille, nom, badge, chiffres, fourchette et trafic.
+  const end = tour.endAtPredicted ?? tour.prediction?.endAtPredicted ?? tour.endTime ?? null;
+  const [low, high] = end ? predictionRange(end, state.departAt) : [null, null];
+  const delay = Math.round((Number(tour.trafficDelayS) || 0) / 60);
+  const liveTraffic = Boolean(tour.traffic?.used);
+  const badge = custom
+    ? el('span', { className: 'pl-badge pl-badge--custom' }, [icon('reorder', 13, { stroke: 2.4 }), document.createTextNode('Ordre personnalisé')])
+    : el('span', { className: 'pl-badge pl-badge--success' }, [document.createTextNode('Optimisée')]);
+  const card = el('div', { className: 'ch-tour-card' }, [
+    el('div', { className: 'ch-tour-card__head' }, [
+      el('span', { className: 'ch-tour-card__dot', attrs: { 'aria-hidden': 'true' } }),
+      el('div', { className: 'ch-tour-card__copy' }, [
+        el('strong', { className: 'ch-tour-card__name', text: tourTypeName ?? 'Tournée du jour' }),
+      ]),
+      badge,
+    ]),
     createStats([
       { label: 'Départ', node: departNode(state) },
+      { label: 'Arrêts', value: String(tour.order.length) },
       { label: 'Distance', value: formatDistance(tour.total_distance_m) },
-      { label: 'Conduite', value: formatDuration(tour.drivingS || tour.total_duration_s) },
-      { label: 'Arrêts', value: formatDuration(tour.serviceS) },
+      { label: 'Fin prévue', value: end ? `~${clockLabel(end)}` : '—' },
     ]),
+    end ? el('div', { className: 'ch-tour-card__range' }, [
+      el('span', { text: `Entre ${clockLabel(low)} et ${clockLabel(high)}` }),
+      el('span', {
+        className: `pl-traffic${liveTraffic ? '' : ' pl-traffic--off'}`,
+        text: liveTraffic ? `Trafic +${delay} min${peakLabel(state.departAt, end)}` : 'Sans trafic en direct',
+      }),
+    ]) : null,
+  ]);
+
+  const fixed = el('div', { className: 'pl-fixed' }, [
+    card,
+    lateBanner(state, tour),
     orderSection(state, custom, settings),
   ]);
 
+  // Ordre de passage : le dépôt d'abord (départ), puis les arrêts et le retour.
+  const depotCity = cityOf(state.depot?.label);
+  const depotRow = state.depot ? orderRow({
+    dot: el('span', { className: 'pl-tile pl-tile--sm ch-depot-tile' }, [icon('houseFill', 12, { fill: true })]),
+    label: tour.returnToDepot !== false ? 'Départ et retour' : 'Départ',
+    name: `Dépôt${depotCity ? ` ${depotCity}` : ''}`,
+    eta: state.departAt,
+    exact: true,
+    className: 'ch-depot-row',
+  }) : null;
+  const steps = buildSteps(state);
+  if (depotRow) steps.prepend(depotRow);
+
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
-    buildSteps(state),
+    steps,
+    // Retour au dépôt (pour cette tournée) et domicile : conservés sous la liste.
+    arrivalCard(state, tour),
     // V1.3 (mode compte) : une ligne discrète pour la transparence, tournée seulement.
     getUtilisateur() !== null
       ? el('p', {
@@ -331,11 +369,14 @@ export function renderTour(root, state) {
     { iconName: 'play', onClick: () => void startLiveTour() },
   );
   startButton.querySelector('svg')?.setAttribute('fill', 'currentColor');
+  const addButton = secondaryButton('Ajouter', {
+    onClick: () => void import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({ context: 'day' })),
+  });
 
   const sheet = el('section', {
     className: 'sheet tour-sheet pl-sheet',
     attrs: { 'aria-label': 'Résultat de la tournée' },
-  }, [header, fixed, content, el('div', { className: 'sheet-footer pl-footer' }, [startButton])]);
+  }, [header, fixed, content, el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton])]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
@@ -359,7 +400,7 @@ function orderSection(state, custom, settings = {}) {
   const tour = state.tour;
   const canEdit = tour.order.length > 1 && state.liveTour?.status !== 'in_progress';
   const left = el('div', { className: 'pl-section__stack' }, [
-    el('span', { className: 'pl-section__title', text: custom ? 'Votre ordre' : 'Ordre optimisé' }),
+    el('span', { className: 'pl-section__title', text: custom ? 'Votre ordre' : `Ordre de passage · ${tour.order.length} arrêt${tour.order.length > 1 ? 's' : ''}` }),
     custom
       ? el('button', { className: 'pl-link', text: 'Revenir à l’ordre optimisé', attrs: { type: 'button' }, on: { click: () => void resetToOptimal() } })
       : el('span', { className: 'pl-section__aside pl-section__aside--left', text: aside }),

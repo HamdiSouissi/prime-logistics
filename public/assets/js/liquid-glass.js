@@ -10,6 +10,8 @@ import { openPlanning } from './planning-actions.js';
 import { ouvrirEquipe } from './equipe-actions.js';
 import { invalidateMapSize, recadrerPointsBureau } from './map.js';
 import { initFenetresBureau } from './lg-windows.js';
+import { majBandeauApercu, ouvrirSelecteurApercu } from './voir-en-tant-que.js';
+import { majChauffeurLg } from './chauffeur-lg.js';
 import { SCREENS, setState } from './state.js';
 import {
   animerEntreeNotification,
@@ -60,21 +62,24 @@ const GLYPHES = {
   stats: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1" fill="#fff"/><rect x="10" y="7" width="4" height="13" rx="1" fill="#fff"/><rect x="16" y="4" width="4" height="16" rx="1" fill="#fff"/></svg>',
   points: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9v11H4z" fill="#fff"/><path d="M10 20v-5h4v5" fill="#F59E0B"/></svg>',
   importer: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" fill="#fff"/><path d="M9 12h6M9 15h6M9 18h4" stroke="#1E9E43" stroke-width="1.6"/></svg>',
-  matournee: '<svg width="30" height="24" viewBox="0 0 44 30" aria-hidden="true"><path d="M3 6h22v15H3zM25 11h8l6 6v4H25z" fill="none" stroke="#0A0A0A" stroke-width="2.6" stroke-linejoin="round"/><circle cx="11" cy="23" r="3.4" fill="#E5202E"/><circle cx="32" cy="23" r="3.4" fill="#E5202E"/></svg>',
+  voir: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.8 12C4 7.6 7.7 5.2 12 5.2s8 2.4 10.2 6.8C20 16.4 16.3 18.8 12 18.8S4 16.4 1.8 12z" fill="#fff"/><circle cx="12" cy="12" r="3.9" fill="#0E8F9C"/><circle cx="12" cy="12" r="1.7" fill="#fff"/></svg>',
   reglages: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>',
 };
 
+// Ordre demandé le 05/12 : Points, Tournées, Planning, Répartir, En direct, Équipe,
+// Statistiques, Importer, Réglages ; puis, après un séparateur, « Voir en tant que »
+// (remplace « Ma tournée »).
 const DESTINATIONS = [
+  { cle: 'points', nom: 'Points', ecran: SCREENS.POINTS },
+  { cle: 'tournees', nom: 'Tournées', ecran: SCREENS.TOURTYPES },
   { cle: 'planning', nom: 'Planning', ecran: SCREENS.PLANNING },
   { cle: 'repartition', nom: 'Répartir', ecran: SCREENS.REPARTITION },
   { cle: 'endirect', nom: 'En direct', ecran: SCREENS.EN_DIRECT },
-  { cle: 'tournees', nom: 'Tournées', ecran: SCREENS.TOURTYPES },
   { cle: 'equipe', nom: 'Équipe', ecran: SCREENS.EQUIPE },
   { cle: 'stats', nom: 'Statistiques', ecran: SCREENS.STATISTIQUES },
-  { cle: 'points', nom: 'Points', ecran: SCREENS.POINTS },
   { cle: 'importer', nom: 'Importer', ecran: SCREENS.IMPORTREVIEW },
-  { cle: 'matournee', nom: 'Ma tournée', ecran: SCREENS.HOME },
   { cle: 'reglages', nom: 'Réglages', ecran: SCREENS.SETTINGS },
+  { cle: 'voir', nom: 'Voir en tant que', ecran: null, separe: true },
 ];
 
 let dock = null;
@@ -169,6 +174,7 @@ function construireDock() {
   if (!bureauRoot) return;
   dock = el('nav', { className: 'lg dock', attrs: { id: 'lg-dock', 'aria-label': 'Dock' } });
   for (const destination of DESTINATIONS) {
+    if (destination.separe) dock.append(el('span', { className: 'dock-sep', attrs: { 'aria-hidden': 'true' } }));
     const ic = el('span', { className: `ic ic--${destination.cle}` });
     ic.innerHTML = GLYPHES[destination.cle];
     const item = el('button', {
@@ -178,6 +184,10 @@ function construireDock() {
       attrs: { 'aria-label': destination.nom },
       on: {
         click: () => {
+          if (destination.cle === 'voir') {
+            void ouvrirSelecteurApercu();
+            return;
+          }
           if (destination.cle === 'planning') {
             openPlanning();
             return;
@@ -269,6 +279,7 @@ export function initLiquidGlass() {
 
 /** Applique l'isolation #bureau-root, le masquage chauffeur, les classes et le Dock. */
 export function majModeBureau(state) {
+  majBandeauApercu();
   const userBureau = estBureau();
   const bureau = userBureau && ECRANS_BUREAU.has(state.screen);
   const auth = state.screen === SCREENS.LOGIN || state.screen === SCREENS.PASSWORD;
@@ -303,6 +314,8 @@ export function majModeBureau(state) {
   }
 
   synchroniserDomChauffeur(bureau || auth);
+  // V1.3.2 : interface chauffeur Liquid Glass (Dock, fenêtre de verre) hors bureau et connexion.
+  majChauffeurLg(state, !bureau && !auth);
 
   if (etaitBureau !== bureau) {
     etaitBureau = bureau;

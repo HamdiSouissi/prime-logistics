@@ -191,6 +191,8 @@ export function renderSummary(root, state) {
     title: 'Tournée terminée',
     // V1.1 L8 : « Tournée 1 · lun. 30 nov. · 05:02 → 09:48 » (nom de la tournée type si connu).
     subtitle: `${tour.tourTypeName ?? 'Tournée du jour'} · ${day} · ${clock(tour.startedAt)} → ${clock(tour.endedAt)}`,
+    // V1.3.2 : « 05:02 → 10:51 » dans la barre de titre de la fenêtre.
+    info: el('span', { className: 'pl-head__info pl-head__info--muted', text: `${clock(tour.startedAt)} → ${clock(tour.endedAt)}` }),
     onClose: leaveSummary,
   });
 

@@ -270,7 +270,7 @@ function sectionsSession() {
   ];
 }
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 
 function tile(name, tone) {
   return el('span', { className: `settings-tile settings-tile--${tone}` }, [icon(name, 18)]);
@@ -680,9 +680,10 @@ function navSegment() {
     caption.textContent = `Itinéraires ouverts avec ${NAV_APPS.find((app) => app.id === id)?.label ?? 'le téléphone'}`;
   };
   NAV_APPS.forEach((app) => {
+    const texte = !estBureau(); // V1.3.2 : « Waze | Plans | Google Maps » côté chauffeur
     control.append(el('button', {
       type: 'button',
-      className: 'pl-segment__item pl-segment__item--icon',
+      className: `pl-segment__item${texte ? ' pl-segment__item--text' : ' pl-segment__item--icon'}`,
       dataset: { id: app.id },
       attrs: { role: 'radio', 'aria-label': app.label, title: app.label },
       on: {
@@ -691,7 +692,7 @@ function navSegment() {
           paint(app.id);
         },
       },
-    }, [icon(app.glyph, 20, app.glyph === 'navigate' ? { fill: true } : { stroke: 2 })]));
+    }, [texte ? document.createTextNode(app.label) : icon(app.glyph, 20, app.glyph === 'navigate' ? { fill: true } : { stroke: 2 })]));
   });
   control.addEventListener('keydown', (event) => {
     if (!['ArrowRight', 'ArrowLeft'].includes(event.key)) return;
@@ -760,99 +761,109 @@ export function renderSettings(root) {
   const reglagesEntreprise = entreprise?.reglages ?? null;
   const estChauffeur = utilisateur?.role === 'chauffeur';
 
+  // V1.3.2 (maquette chauffeur Liquid Glass) : profil · navigation · tournée · application ·
+  // se déconnecter. Les autres réglages (dépôt sans compte, données, sauvegarde) sont conservés.
+  const groupeDuree = [
+    !estChauffeur
+      ? v11Row({
+        glyph: 'basket', tone: 'blue', title: 'Magasin', detail: 'Durée d’un arrêt',
+        right: stepperControl(reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin, changeDuration('durationMagasin'), 'Magasin'),
+      })
+      : v11Row({
+        glyph: 'basket', tone: 'blue', title: 'Durée · magasin',
+        detail: `${reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin} min`, chevron: false,
+      }),
+    !estChauffeur
+      ? v11Row({
+        glyph: 'box', tone: 'dark', title: 'Boutique', detail: 'Durée d’un arrêt',
+        right: stepperControl(reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique, changeDuration('durationBoutique'), 'Boutique'),
+      })
+      : v11Row({
+        glyph: 'box', tone: 'dark', title: 'Durée · boutique',
+        detail: `${reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique} min`, chevron: false,
+      }),
+  ];
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
-    ...(utilisateur === null ? [] : sectionsSession()),
-    // V1.1 — Section DÉPÔT, en tête des Réglages (V1.2 : valeur de l'entreprise).
-    sectionTitle('Dépôt'),
+    // Profil (compte connecté) : initiales, nom, « Chauffeur · e-mail ».
+    utilisateur !== null
+      ? el('div', { className: 'pl-group ch-profil' }, [
+        el('div', { className: 'pl-vrow settings-compte-row' }, [
+          rondInitiales(utilisateur.nom),
+          el('span', { className: 'pl-vrow__copy' }, [
+            el('span', { className: 'pl-vrow__title', text: String(utilisateur.nom ?? '') }),
+            el('span', { className: 'pl-vrow__sub', text: `${ROLES[utilisateur.role] ?? utilisateur.role} · ${utilisateur.email ?? ''}` }),
+          ]),
+        ]),
+      ])
+      : null,
+    sectionTitle('Application de navigation'),
+    ...navSegment(),
+    sectionTitle('Tournée'),
     el('div', { className: 'pl-group' }, [
+      settings.home
+        ? v11Row({
+          glyph: 'house', tone: 'black', title: 'Domicile',
+          detail: settings.home.label || [homeStreet, homeCity].filter(Boolean).join(', '), onActivate: openHome,
+        })
+        : v11Row({
+          glyph: 'house', tone: 'black', title: 'Ajouter mon domicile',
+          detail: 'Fin de tournée, jamais compté', onActivate: openHome,
+        }),
+      // Dépôt : réglé par le responsable (compte) ; modifiable sans compte (V1.1).
       v11Row({
         glyph: 'building', tone: 'black', title: 'Dépôt',
         detail: utilisateur === null
           ? (settings.depot ? settings.depot.label : 'Régler le dépôt')
-          : ((reglagesEntreprise?.depotLabel ? reglagesEntreprise.depotLabel : (settings.depot ? settings.depot.label : 'Régler le dépôt'))),
+          : ((reglagesEntreprise?.depotLabel ? reglagesEntreprise.depotLabel : (settings.depot ? settings.depot.label : 'Réglé par votre responsable'))),
         chevron: !estChauffeur,
         onActivate: estChauffeur ? null : openDepot,
       }),
       v11Row({
-        glyph: 'arrowToBar', tone: 'red', title: 'Retour au dépôt', last: true, chevron: false,
+        glyph: 'arrowToBar', tone: 'red', title: 'Retour au dépôt', chevron: false,
         right: switchControl(settings.returnToDepot !== false, (on) => {
           const next = saveSettings(environment(), { returnToDepot: on });
           setState({ settings: next, tour: null });
         }, 'Retour au dépôt'),
       }),
-    ]),
-    el('p', { className: 'pl-vrow-note', text: 'Désactivé : la tournée finit au dernier arrêt choisi par l’optimiseur.' }),
-    ...(estChauffeur ? [el('p', { className: 'pl-vrow-note', text: 'Réglé par votre responsable.' })] : []),
-    // V1.1 — Section DOMICILE.
-    sectionTitle('Domicile'),
-    el('div', { className: 'pl-group' }, [
-      settings.home
-        ? v11Row({
-          glyph: 'house', tone: 'black', title: homeStreet || settings.home.label,
-          detail: `${homeCity || 'Ville'} · affiché, jamais compté`, onActivate: openHome, last: true,
-        })
-        : v11Row({
-          glyph: 'house', tone: 'black', title: 'Ajouter mon domicile',
-          detail: 'Fin de tournée, jamais compté', onActivate: openHome, last: true,
-        }),
-    ]),
-    // V1.1 — Section DURÉE D'ARRÊT PAR TYPE.
-    sectionTitle('Durée d’arrêt par type'),
-    el('div', { className: 'pl-group' }, [
-      !estChauffeur
-        ? v11Row({
-          glyph: 'basket', tone: 'blue', title: 'Magasin',
-          right: stepperControl(reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin, changeDuration('durationMagasin'), 'Magasin'),
-        })
-        : v11Row({
-          glyph: 'basket', tone: 'blue', title: 'Magasin',
-          detail: `${reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin} min`, chevron: false,
-        }),
-      !estChauffeur
-        ? v11Row({
-          glyph: 'box', tone: 'dark', title: 'Boutique', last: true,
-          right: stepperControl(reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique, changeDuration('durationBoutique'), 'Boutique'),
-        })
-        : v11Row({
-          glyph: 'box', tone: 'dark', title: 'Boutique', last: true,
-          detail: `${reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique} min`, chevron: false,
-        }),
-    ]),
-    el('p', { className: 'pl-vrow-note', text: 'Affinées ensuite lieu par lieu avec vos tournées.' }),
-    ...(estChauffeur ? [el('p', { className: 'pl-vrow-note', text: 'Réglé par votre responsable.' })] : []),
-    sectionTitle('Application de navigation'),
-    ...navSegment(),
-    sectionTitle('Tournée'),
-    el('div', { className: 'pl-group' }, [
+      ...groupeDuree,
       settingRow({ glyph: 'clock2', tone: 'black', label: 'Heure de départ habituelle', value: settings.departTime, onActivate: editDepartTime }),
-    ]),
-    el('p', { className: 'pl-set-note', text: 'Utilisée pour prédire l’heure de fin. Ajustée automatiquement avec vos tournées.' }),
-    sectionTitle('Données sur ce téléphone'),
-    el('div', { className: 'pl-group' }, [
-      placesRow,
-      settingRow({ glyph: 'downloadTray', tone: 'green', label: 'Exporter la sauvegarde', onActivate: () => openExportBackup() }),
-      settingRow({ glyph: 'uploadTray', tone: 'dark', label: 'Importer une sauvegarde', onActivate: () => openImportBackup() }),
-      ...(['admin', 'dispatcher'].includes(getUtilisateur()?.role)
-        ? [settingRow({ glyph: 'uploadTray', tone: 'green', label: 'Importer les données de ce téléphone', onActivate: () => importerDonneesTelephone() })]
+      ...(utilisateur !== null
+        ? [v11Row({
+          glyph: 'pinOutline', tone: 'blue', title: 'Position partagée',
+          detail: 'Seulement pendant une tournée démarrée', chevron: false, last: true,
+        })]
         : []),
     ]),
+    el('p', { className: 'pl-vrow-note', text: estChauffeur ? 'Dépôt et durées réglés par votre responsable.' : 'Durées affinées ensuite lieu par lieu avec vos tournées.' }),
     sectionTitle('Application'),
     el('div', { className: 'pl-group' }, [
       settingRow({
-        glyph: 'refresh2', tone: 'dark', label: 'Actualiser l’application',
+        glyph: 'refresh2', tone: 'green', label: 'Actualiser l’application',
         onActivate: async (event) => {
           await playIconFeedback(event.currentTarget, 'icon-button--refreshing', 600);
           openRefreshSheet();
         },
       }),
       settingRow({ glyph: 'info2', tone: 'gray', label: 'À propos', value: `Version ${VERSION}`, onActivate: openAbout }),
+      ...(utilisateur !== null
+        ? [
+          v11Row({ glyph: 'refresh2', tone: 'dark', title: 'Synchronisation', detail: sousLigneSynchronisation(), chevron: false }),
+          v11Row({ glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation', onActivate: () => setState({ screen: SCREENS.RGPD }) }),
+          v11Row({ glyph: 'downloadTray', tone: 'green', title: 'Exporter l’historique · CSV / Excel', onActivate: () => void exportHistory() }),
+        ]
+        : []),
     ]),
-    // V1.2 Design LG : rappel du Dock (encadrement seulement).
-    estBureau()
-      ? el('p', {
-        className: 'pl-set-note pl-set-note--center',
-        text: 'Faites glisser le Dock vers la gauche pour voir toutes les icônes.',
-      })
+    sectionTitle('Données sur ce téléphone'),
+    el('div', { className: 'pl-group' }, [
+      placesRow,
+      settingRow({ glyph: 'downloadTray', tone: 'green', label: 'Exporter la sauvegarde', onActivate: () => openExportBackup() }),
+      settingRow({ glyph: 'uploadTray', tone: 'dark', label: 'Importer une sauvegarde', onActivate: () => openImportBackup() }),
+      ...(['admin', 'dispatcher'].includes(utilisateur?.role)
+        ? [settingRow({ glyph: 'uploadTray', tone: 'green', label: 'Importer les données de ce téléphone', onActivate: () => importerDonneesTelephone() })]
+        : []),
+    ]),
+    utilisateur !== null
+      ? el('button', { type: 'button', className: 'ch-logout', text: 'Se déconnecter', on: { click: deconnexion } })
       : null,
     el('p', { className: 'pl-credit', text: 'Développé par Prime Vision Solutions · 2026' }),
   ]);

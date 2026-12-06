@@ -209,6 +209,62 @@ $router->register('auth.me', static function (Request $request) use ($buildAuth)
         'utilisateur' => $session['utilisateur'],
         'entreprise' => $session['entreprise'],
         'csrf' => $session['csrf'],
+        'apercu' => $session['apercu'] ?? null,
+    ]);
+});
+
+// V1.3.1 « Voir en tant que » : comptes visibles par la personne réellement connectée.
+$router->register('auth.apercu.comptes', static function (Request $request) use ($buildAuth): void {
+    $auth = $buildAuth();
+    if ($auth === null) {
+        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+    }
+    $session = authentifie($auth, $request);
+    $reel = $session['reel'];
+    if (!in_array($reel['role'], ['admin', 'dispatcher'], true)) {
+        Response::error('FORBIDDEN', 'Action non autorisée pour votre rôle.', 403);
+    }
+    Response::success(['comptes' => $auth->comptesVisibles($reel + ['entreprise_id' => $session['entreprise_id']])]);
+});
+
+// Démarre l'aperçu (lecture seule) : l'application s'affiche comme pour ce compte.
+$router->register('auth.apercu.start', static function (Request $request) use ($buildAuth): void {
+    $auth = $buildAuth();
+    if ($auth === null) {
+        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+    }
+    $session = authentifie($auth, $request);
+    verifieCsrf($session, $request);
+    $cibleId = is_string($request->json()['utilisateur_id'] ?? null) ? (string) $request->json()['utilisateur_id'] : '';
+    try {
+        $auth->demarrerApercu((string) $session['token'], (string) $session['reel']['id'], $cibleId);
+    } catch (DomainException $error) {
+        Response::error('APERCU_REFUSE', $error->getMessage(), 403);
+    }
+    $nouvelle = authentifie($auth, $request);
+    Response::success([
+        'utilisateur' => $nouvelle['utilisateur'],
+        'entreprise' => $nouvelle['entreprise'],
+        'csrf' => $nouvelle['csrf'],
+        'apercu' => $nouvelle['apercu'],
+    ]);
+});
+
+// Termine l'aperçu : retour au compte de la personne connectée.
+$router->register('auth.apercu.stop', static function (Request $request) use ($buildAuth): void {
+    $auth = $buildAuth();
+    if ($auth === null) {
+        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+    }
+    $session = authentifie($auth, $request);
+    verifieCsrf($session, $request);
+    $auth->arreterApercu((string) $session['token']);
+    $nouvelle = authentifie($auth, $request);
+    Response::success([
+        'utilisateur' => $nouvelle['utilisateur'],
+        'entreprise' => $nouvelle['entreprise'],
+        'csrf' => $nouvelle['csrf'],
+        'apercu' => null,
     ]);
 });
 
@@ -1030,6 +1086,14 @@ if ($action !== 'ping') {
                 && $action !== 'auth.me' && $action !== 'auth.password' && $action !== 'auth.logout'
             ) {
                 Response::error('PASSWORD_CHANGE_REQUIRED', 'Choisissez votre mot de passe pour continuer.', 403);
+            }
+            // V1.3.1 « Voir en tant que » : lecture seule, seul le retour est permis en écriture.
+            if (!empty($session['apercu']) && Roles::ecrit($action) && $action !== 'auth.apercu.stop') {
+                Response::error(
+                    'APERCU_LECTURE_SEULE',
+                    'Mode « Voir en tant que » : lecture seule. Touchez « Revenir » pour agir avec votre compte.',
+                    403
+                );
             }
             // V1.2 M3 : droits côté serveur, table action → rôles.
             if (!Roles::permis($action, (string) $session['utilisateur']['role'])) {

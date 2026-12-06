@@ -48,7 +48,8 @@ import { closeHistoryDetail, openHistory, prepareHistory } from './history-actio
 import { consumeReloadNotice, initPwa } from './pwa.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { openShareSheet } from './share.js';
-import { initInstall, offerInstall, openGuideFromQr } from './install.js';
+import { initInstall, offerInstall, openGuideFromQr, openInstallGuide } from './install.js';
+import { configurerDockChauffeur } from './chauffeur-lg.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
@@ -110,6 +111,9 @@ installButtonFeedback();
 initKeyboardViewport();
 initLiquidGlass();
 onSheetPositionChange(() => refreshMapInsets());
+// V1.3.2 : Dock chauffeur (calendrier, installation) et recadrage de la carte quand la fenêtre change.
+configurerDockChauffeur({ ouvrirCalendrier: openHistory, installer: openInstallGuide });
+window.addEventListener('prime:chauffeur-geometrie', () => refreshMapInsets());
 
 // Diagnostic temporaire : le message reste visible dans la capsule, y compris en production.
 window.onerror = (message) => {
@@ -518,6 +522,7 @@ function render() {
   roots.login.hidden = state.screen !== SCREENS.LOGIN;
   roots.password.hidden = state.screen !== SCREENS.PASSWORD;
   masquerSiNonSortant(roots.planning, state.screen !== SCREENS.PLANNING && state.screen !== SCREENS.AFFECTATION);
+  masquerSiNonSortant(roots.repartition, state.screen !== SCREENS.REPARTITION); // V1.3.1
   if (!fermerFeuilleAffecter) {
     masquerSiNonSortant(roots.affectation, state.screen !== SCREENS.AFFECTATION);
   }

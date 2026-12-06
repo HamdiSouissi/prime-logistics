@@ -114,6 +114,36 @@ export function proposePlaceName(place) {
   return normalizePlaceName(shop ? `${shop} ${streetName(label)}` : addressStreet(label));
 }
 
+const comparable = (text) => String(text ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * V1.3.2 : nom et adresse d'un arrêt, quelle que soit sa provenance.
+ * - planning / ajout : `nom` = nom du point, `label` = adresse ;
+ * - tournée type (carnet) : `label` = nom du point, `secondary` = adresse ;
+ * - point sans vrai nom (nom = adresse) : enseigne + rue, sinon la rue, et la ville dessous.
+ */
+export function nomArret(stop) {
+  const label = String(stop?.label ?? '').trim();
+  const secondary = String(stop?.secondary ?? '').trim();
+  let nom = normalizePlaceName(stop?.nom);
+  let adresse = label;
+  if (!nom && secondary && comparable(secondary) !== comparable(label)) {
+    nom = normalizePlaceName(label);
+    adresse = secondary;
+  }
+  const n = comparable(nom);
+  const a = comparable(adresse);
+  if (nom && (n === a || (n.length >= 6 && a.startsWith(n) && /^\d/.test(n)))) nom = '';
+  if (!nom) {
+    nom = proposePlaceName({ ...stop, nom: '', label: adresse });
+    if (comparable(nom) === comparable(addressStreet(adresse))) {
+      const comma = adresse.indexOf(',');
+      adresse = comma > 0 ? adresse.slice(comma + 1).trim() : '';
+    }
+  }
+  return { nom: nom || adresse || 'Arrêt', adresse: nom ? adresse : '' };
+}
+
 /**
  * Complète un lieu du carnet : sans type → magasin, enseigne vide, créneau vide.
  * Rien n'est perdu : les champs existants (serviceSamples, pinned…) sont conservés.

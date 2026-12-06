@@ -112,14 +112,106 @@ final class AuthService
             return null;
         }
 
-        return [
+        $resultat = [
             'token' => $token,
             'utilisateur' => $this->profil($utilisateur),
             'entreprise' => $this->entreprise((string) $utilisateur['entreprise_id']),
             'csrf' => self::csrf($token),
             'entreprise_id' => (string) $utilisateur['entreprise_id'],
             'refreshCookie' => $refreshCookie,
+            'reel' => $this->profil($utilisateur),
+            'apercu' => null,
         ];
+
+        // V1.3.1 « Voir en tant que » : la session affiche un autre compte, en lecture seule.
+        // Les droits sont revérifiés à chaque requête (rôle, entreprise, compte actif).
+        $apercuId = $sessions->lireApercu(self::hash($token));
+        if ($apercuId !== null) {
+            $cible = $this->compteVisible($utilisateur, $apercuId);
+            if ($cible === null) {
+                $sessions->ecrireApercu(self::hash($token), null);
+            } else {
+                $profilCible = $this->profil($cible);
+                $profilCible['doitChangerMdp'] = false;
+                $resultat['utilisateur'] = $profilCible;
+                $resultat['apercu'] = [
+                    'par' => $this->profil($utilisateur),
+                    'compte' => $profilCible,
+                ];
+            }
+        }
+
+        return $resultat;
+    }
+
+    /** Qui peut voir l'application en tant que qui : l'admin tous les rôles, le dispatcher les chauffeurs. */
+    public static function peutVoirEnTantQue(string $roleReel, string $roleCible): bool
+    {
+        return match ($roleReel) {
+            'admin' => in_array($roleCible, ['admin', 'dispatcher', 'chauffeur'], true),
+            'dispatcher' => $roleCible === 'chauffeur',
+            default => false,
+        };
+    }
+
+    /** Compte cible s'il est actif, de la même entreprise, autre que soi et permis ; sinon null. */
+    private function compteVisible(array $reel, string $cibleId): ?array
+    {
+        if ($cibleId === (string) $reel['id']) {
+            return null;
+        }
+        $statement = $this->pdo->prepare(
+            'SELECT * FROM utilisateurs WHERE id = ? AND entreprise_id = ? AND actif = 1'
+        );
+        $statement->execute([$cibleId, $reel['entreprise_id']]);
+        $cible = $statement->fetch(\PDO::FETCH_ASSOC);
+        if ($cible === false || !self::peutVoirEnTantQue((string) $reel['role'], (string) $cible['role'])) {
+            return null;
+        }
+
+        return $cible;
+    }
+
+    /** Comptes que la personne connectée (réelle) peut afficher, triés par rôle puis nom. */
+    public function comptesVisibles(array $reel): array
+    {
+        $statement = $this->pdo->prepare(
+            "SELECT id, nom, email, role FROM utilisateurs
+             WHERE entreprise_id = ? AND actif = 1 AND id <> ?
+             ORDER BY FIELD(role, 'chauffeur', 'dispatcher', 'admin'), nom"
+        );
+        $statement->execute([$reel['entreprise_id'], $reel['id']]);
+        $comptes = [];
+        foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $u) {
+            if (self::peutVoirEnTantQue((string) $reel['role'], (string) $u['role'])) {
+                $comptes[] = [
+                    'id' => (string) $u['id'],
+                    'nom' => (string) $u['nom'],
+                    'email' => (string) $u['email'],
+                    'role' => (string) $u['role'],
+                ];
+            }
+        }
+
+        return $comptes;
+    }
+
+    /** Démarre l'aperçu ; lève DomainException si le compte n'est pas permis. */
+    public function demarrerApercu(string $token, string $reelId, string $cibleId): void
+    {
+        $statement = $this->pdo->prepare('SELECT * FROM utilisateurs WHERE id = ? AND actif = 1');
+        $statement->execute([$reelId]);
+        $reel = $statement->fetch(\PDO::FETCH_ASSOC);
+        if ($reel === false || $this->compteVisible($reel, $cibleId) === null) {
+            throw new \DomainException('Vous ne pouvez pas afficher ce compte.');
+        }
+        (new SessionsRepository($this->pdo, ''))->ecrireApercu(self::hash($token), $cibleId);
+    }
+
+    /** Termine l'aperçu : la session redevient celle de la personne connectée. */
+    public function arreterApercu(string $token): void
+    {
+        (new SessionsRepository($this->pdo, ''))->ecrireApercu(self::hash($token), null);
     }
 
     /** Déconnexion : suppression en base puis invalidation du cookie côté appelant. */

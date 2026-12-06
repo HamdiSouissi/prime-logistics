@@ -204,7 +204,7 @@ async function main() {
     check('connexion : titre « Prime Logistics »', (await page.locator('#login-screen .login-title').textContent()) === 'Prime Logistics');
     check('connexion : sous-titre exact', (await page.locator('#login-screen .login-sub').textContent()) === 'Connectez-vous à votre espace');
     check('connexion : icône présente', await page.locator('#login-screen .login-icon').isVisible()
-      && (await page.locator('#login-screen .login-icon').getAttribute('aria-label')) === 'Icône Prime Logistics');
+      && (await page.locator('#login-screen .login-icon').getAttribute('alt')) === 'Icône Prime Logistics');
     check('connexion : lien mot de passe oublié exact', (await page.locator('#login-screen .login-forgot-link').textContent()) === 'Mot de passe oublié ?');
     check('connexion : carte rôles présente', await page.locator('#login-screen .login-roles').isVisible()
       && (await page.locator('#login-screen .login-roles').textContent()).includes('Un seul compte, trois rôles'));

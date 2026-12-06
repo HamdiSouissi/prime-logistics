@@ -71,6 +71,8 @@ function offsetFor(position) {
 }
 
 function writeGeometry(entry) {
+  // V1.3.2 : côté chauffeur Liquid Glass, la fenêtre a une géométrie fixe (chauffeur-lg.js).
+  if (document.body.classList.contains('lg-chauffeur')) return;
   const height = entry.keyboardOpen ? entry.keyboardHeight : fullHeight();
   const offset = entry.keyboardOpen ? 0 : entry.offset;
   entry.sheet.style.setProperty('--sheet-height', `${Math.round(height)}px`);

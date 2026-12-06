@@ -20,7 +20,8 @@ import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { clearLocalState } from '../storage.js';
 import { formatDistance } from '../ui/format.js';
 import { clockLabel, plannedDeparture } from '../core/prediction.js';
-import { predictionInputs } from '../core/learning.js';
+import { predictionInputs } from '../core/learning.js';
+import { dateTitre } from '../chauffeur-lg.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let currentState = null;
@@ -471,8 +472,10 @@ export function renderHome(root, state) {
     : 'Définissez d’abord le dépôt';
 
   const header = sheetHeader({
-    title: 'Ma tournée',
+    title: 'Tournée',
     subtitle: `${dayLabel()} · ${state.stops.length === 0 ? 'aucun arrêt' : `${state.stops.length} arrêt${plural(state.stops.length)}`}`,
+    // V1.3.2 : date du jour en rouge dans la barre de titre.
+    info: dateTitre(),
     reducedSubtitle: reducedText,
     chevron: true,
   });

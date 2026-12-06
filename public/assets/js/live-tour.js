@@ -63,6 +63,8 @@ export function toStop(stop, order) {
     id: String(stop.id ?? `stop-${order}`),
     order,
     label: String(stop.label ?? `Arrêt ${order + 1}`).slice(0, 200),
+    // V1.3.2 : adresse d'un point de tournée type (le libellé y est le nom du point).
+    secondary: String(stop.secondary ?? '').trim().slice(0, 200),
     // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
     ...stopDetails(stop),
     lat: Number(stop.lat),

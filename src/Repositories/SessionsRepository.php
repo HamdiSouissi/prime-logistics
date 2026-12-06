@@ -96,6 +96,30 @@ final class SessionsRepository
         $this->pdo->prepare('DELETE FROM sessions WHERE utilisateur_id = ?')->execute([$utilisateurId]);
     }
 
+    /**
+     * V1.3.1 « Voir en tant que » : compte affiché par cette session (null = soi-même).
+     * Sans la migration 005, la colonne manque : on répond null sans rien casser.
+     */
+    public function lireApercu(string $tokenHash): ?string
+    {
+        try {
+            $statement = $this->pdo->prepare('SELECT apercu_utilisateur_id FROM sessions WHERE token_hash = ? LIMIT 1');
+            $statement->execute([$tokenHash]);
+            $valeur = $statement->fetchColumn();
+        } catch (\PDOException) {
+            return null;
+        }
+
+        return is_string($valeur) && $valeur !== '' ? $valeur : null;
+    }
+
+    /** Fixe (ou retire avec null) le compte affiché par cette session. */
+    public function ecrireApercu(string $tokenHash, ?string $utilisateurId): void
+    {
+        $this->pdo->prepare('UPDATE sessions SET apercu_utilisateur_id = ? WHERE token_hash = ?')
+            ->execute([$utilisateurId, $tokenHash]);
+    }
+
     public function deleteExpired(): void
     {
         $this->pdo->prepare('DELETE FROM sessions WHERE expire_le <= NOW()')->execute();

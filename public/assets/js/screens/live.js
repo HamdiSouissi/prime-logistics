@@ -3,6 +3,7 @@ import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, windowLabel } from '../ui/format.js';
 import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
+import { chronoTournee } from '../chauffeur-lg.js';
 import { recalculateLive } from '../core/prediction.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen, openNavigationTo,
@@ -15,6 +16,7 @@ import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { loadNavProvider } from '../storage.js';
 import { fitCurrentBounds } from '../map.js';
+import { nomArret } from '../v11.js';
 import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
 
 /** Recadre la carte quand l'animation d'entrée du panneau est finie : la géométrie est alors stable. */
@@ -164,7 +166,6 @@ function nextStopHead(stop, tour, position) {
   const durationS = Number(stats.durationS);
   const distanceM = Number(stats.distanceM);
   const hasStats = Number.isFinite(durationS) && Number.isFinite(distanceM);
-  const [street, city] = splitLabel(stop.label);
   // « en route depuis » : dernier départ connu (navigation, arrêt précédent ou début de tournée).
   const previous = tour.stops
     .map((item) => item.doneAt ?? item.failedAt ?? item.skippedAt)
@@ -179,8 +180,8 @@ function nextStopHead(stop, tour, position) {
   return el('div', { className: 'pl-next' }, [
     el('div', { className: 'pl-next__main' }, [
       el('span', { className: 'pl-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
-      el('h2', { className: 'pl-next__address', attrs: { title: stop.label }, text: stop.nom || street }),
-      el('span', { className: 'pl-next__sub', text: [stop.nom ? stop.label : city, since].filter(Boolean).join(' · ') }),
+      el('h2', { className: 'pl-next__address', attrs: { title: stop.label }, text: nomArret(stop).nom }),
+      el('span', { className: 'pl-next__sub', text: [nomArret(stop).adresse, since].filter(Boolean).join(' · ') }),
     ]),
     el('div', { className: 'pl-next__side' }, [
       el('strong', { className: 'pl-next__time', text: hasStats ? formatDuration(durationS) : '—' }),
@@ -254,7 +255,7 @@ function stopLine(stop, { active, eta }) {
       el('div', {
         className: `pl-order__label${struck ? ' is-struck' : ''}${active ? ' is-strong' : ''}`,
         attrs: { title: stop.label },
-      }, stopLabelContent(stop.label, stop.nom)),
+      }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
       el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: right }),
     ]),
   ]);
@@ -293,28 +294,28 @@ export function renderLive(root, state) {
   const settled = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
   const forecast = recalculateLive(tour);
 
-  // V1.1 L7 : pilule « ❚❚ Pause » à droite du titre, à la place du bouton fermer.
-  const header = el('div', { className: 'sheet-drag-header pl-head pl-head--live' }, [
-    sheetHandle(),
-    current
-      ? nextStopHead(current, tour, position)
-      : depotHead(tour),
-    tour.status === 'in_progress'
-      ? el('button', {
-        type: 'button',
-        className: 'pl-pause-pill',
-        attrs: { 'aria-label': 'Mettre la tournée en pause' },
-        on: { click: () => void pauseLiveTour('Déjeuner') },
-      }, [
-        // V1.1.1 C5 : pilule texte seule, sans pastille verte.
-        el('span', { text: '❚❚ Pause' }),
-      ])
-      : null,
-  ]);
+  // V1.3.2 (maquette chauffeur Liquid Glass) : barre de titre « Tournée 1 » + compteur ;
+  // le prochain arrêt ouvre le contenu de la fenêtre.
+  const header = sheetHeader({
+    title: tour.tourTypeName ?? 'Tournée',
+    info: chronoTournee(tour),
+  });
+  const pausePill = tour.status === 'in_progress'
+    ? el('button', {
+      type: 'button',
+      className: 'pl-pause-pill',
+      attrs: { 'aria-label': 'Mettre la tournée en pause' },
+      on: { click: () => void pauseLiveTour('Déjeuner') },
+    }, [
+      // V1.1.1 C5 : pilule texte seule, sans pastille verte.
+      el('span', { text: '❚❚ Pause' }),
+    ])
+    : null;
 
   const delayMin = Math.round((Number(tour.plan?.traffic?.delayS ?? tour.trafficDelayS) || 0) / 60);
   const liveTraffic = Boolean(tour.plan?.traffic?.used);
   const controls = el('div', { className: 'pl-fixed pl-fixed--always' }, [
+    current ? nextStopHead(current, tour, position) : depotHead(tour),
     el('div', { className: 'pl-open-only' }, [predictionStats(tour, forecast)]),
     current ? actionsRow(current) : depotActions(tour),
     el('div', { className: 'pl-navrow' }, [
@@ -355,12 +356,16 @@ export function renderLive(root, state) {
 
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [el('div', { className: 'pl-group' }, rows)]);
   if (tour.status === 'in_progress') {
-    content.append(el('button', {
-      type: 'button',
-      className: 'pl-btn pl-btn--finish',
-      text: 'Fin de tournée',
-      on: { click: () => void finishLiveTour() },
-    }));
+    // « ❚❚ Pause » et « Fin de tournée » côte à côte, sous la liste.
+    content.append(el('div', { className: 'ch-live-end' }, [
+      pausePill,
+      el('button', {
+        type: 'button',
+        className: 'pl-btn pl-btn--finish',
+        text: 'Fin de tournée',
+        on: { click: () => void finishLiveTour() },
+      }),
+    ]));
   }
 
   const sheet = el('section', {
@@ -500,7 +505,6 @@ function renderLiveEditor(root, state) {
   edit.order.forEach((id, index) => {
     const stop = byId.get(id);
     if (!stop) return;
-    const [street] = splitLabel(stop.label);
     const leg = evaluation.legs[index];
     rows.push(el('div', {
       className: `pl-order pl-order--editable${changed.has(id) ? ' is-moved' : ''}`,
@@ -508,12 +512,12 @@ function renderLiveEditor(root, state) {
     }, [
       el('span', { className: `pl-dot ${index === 0 ? 'pl-dot--stop' : 'pl-dot--next'} pl-dot--sm`, text: String(locked.length + index + 1) }),
       el('div', { className: 'pl-order__body' }, [
-        el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, stopLabelContent(stop.label, stop.nom)),
+        el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
         el('div', { className: 'pl-order__times' }, [
           el('div', { className: 'pl-order__eta', text: evaluation.eta[id] ? `~${clock(evaluation.eta[id])}` : '' }),
           el('div', { className: 'pl-order__leg', text: leg ? formatDuration(leg.duration_s) : '' }),
         ]),
-        gripButton(stop.nom || street, index, edit.order.length),
+        gripButton(nomArret(stop).nom, index, edit.order.length),
       ]),
     ]));
   });

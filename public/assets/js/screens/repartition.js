@@ -16,6 +16,7 @@ import {
   notifierBureau,
 } from '../liquid-glass.js';
 import { enregistrerGardeFermeture } from '../lg-windows.js';
+import { estMouvementReduit } from '../lg-animations.js';
 import {
   clearRepartitionLayer,
   getMapInstance,
@@ -126,7 +127,8 @@ function creerEtatInitial() {
     selectedChauffeurIds: [],
     afficherEstimation: false,
     date: demainIso(),
-    heureDepart: '05:00',
+    heureDepart: '05:30', // départ du dépôt
+    chargementMin: 30, // chargement du camion avant le départ, compté dans la durée
     dureeMaxMin: 420,
     calculEnCours: false,
     affectationEnCours: false,
@@ -146,6 +148,111 @@ let rootCourant = null;
 let overlayLasso = null;
 let desabonnerTraces = null;
 let gardeEnregistree = false;
+/** Accordéon à animer au prochain rendu : index de la tournée qui s'ouvre. */
+let accordeonAOuvrir = null;
+
+// Courbe « ressort » façon iOS pour l'accordéon des tournées.
+const EASE_APPLE = 'cubic-bezier(.32, .72, 0, 1)';
+
+const ICONE_CHEVRON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
+
+// Étapes affichées pendant le calcul (le serveur ne renvoie pas de progression : on fait défiler).
+const ETAPES_CALCUL = [
+  'Calcul des temps de trajet…',
+  'Regroupement des points par zone…',
+  'Équilibrage des tournées…',
+  'Optimisation de l’ordre de passage…',
+  'Estimation du trafic et des heures…',
+];
+let minuterieCalcul = 0;
+let debutCalcul = 0; // instant de début du calcul (le voile reprend à la bonne étape s'il est redessiné)
+
+/** Voile de calcul en verre : indicateur façon iOS, titre, étape en cours et barre de progression. */
+function voileCalcul(miseAJour) {
+  window.clearInterval(minuterieCalcul);
+  const etape = el('p', {
+    className: 'rep-calc__step',
+    text: miseAJour ? 'Recalcul des tournées modifiées…' : ETAPES_CALCUL[0],
+    attrs: { 'aria-live': 'polite' },
+  });
+  const spinner = el('span', { className: 'rep-spinner', attrs: { 'aria-hidden': 'true' } });
+  for (let i = 0; i < 8; i++) spinner.append(el('i'));
+  const voile = el('div', { className: 'rep-calc', attrs: { role: 'status' } }, [
+    el('div', { className: 'rep-calc__card' }, [
+      spinner,
+      el('strong', { className: 'rep-calc__title', text: miseAJour ? 'Mise à jour…' : 'Calcul des tournées' }),
+      etape,
+      el('span', { className: 'rep-calc__bar', attrs: { 'aria-hidden': 'true' } }, [el('i')]),
+    ]),
+  ]);
+  if (!miseAJour) {
+    if (debutCalcul === 0) debutCalcul = Date.now();
+    const majEtape = () => {
+      const i = Math.min(Math.floor((Date.now() - debutCalcul) / 1300), ETAPES_CALCUL.length - 1);
+      etape.textContent = ETAPES_CALCUL[i];
+    };
+    majEtape();
+    minuterieCalcul = window.setInterval(() => {
+      if (!etape.isConnected) {
+        window.clearInterval(minuterieCalcul);
+        return;
+      }
+      majEtape();
+    }, 400);
+  }
+  return voile;
+}
+
+/** Ferme en douceur la liste d'arrêts ouverte (hauteur + fondu), puis appelle `fin`. */
+function fermerAccordeon(carte, fin) {
+  const liste = carte?.querySelector('.rep-stops-list');
+  const chevron = carte?.querySelector('.rep-tour-card__chev');
+  if (!liste || estMouvementReduit() || typeof liste.animate !== 'function') {
+    fin();
+    return;
+  }
+  const hauteur = liste.offsetHeight;
+  liste.style.overflow = 'hidden';
+  chevron?.animate([{ transform: 'rotate(90deg)' }, { transform: 'rotate(0deg)' }], {
+    duration: 240, easing: EASE_APPLE, fill: 'forwards',
+  });
+  const anim = liste.animate([
+    { height: `${hauteur}px`, opacity: 1, marginTop: '4px', paddingTop: '6px' },
+    { height: '0px', opacity: 0, marginTop: '-6px', paddingTop: '0px' },
+  ], { duration: 240, easing: EASE_APPLE, fill: 'forwards' });
+  let fait = false;
+  const terminer = () => {
+    if (fait) return;
+    fait = true;
+    fin();
+  };
+  anim.onfinish = terminer;
+  anim.oncancel = terminer;
+}
+
+/** Ouvre en douceur la liste d'arrêts qui vient d'être rendue (hauteur, fondu, arrêts en cascade). */
+function ouvrirAccordeon(root, idx) {
+  const carte = root.querySelector(`.rep-tour-card[data-idx="${idx}"]`);
+  const liste = carte?.querySelector('.rep-stops-list');
+  if (!liste || estMouvementReduit() || typeof liste.animate !== 'function') return;
+  const hauteur = liste.scrollHeight;
+  liste.style.overflow = 'hidden';
+  carte.querySelector('.rep-tour-card__chev')?.animate(
+    [{ transform: 'rotate(0deg)' }, { transform: 'rotate(90deg)' }],
+    { duration: 340, easing: EASE_APPLE },
+  );
+  const anim = liste.animate([
+    { height: '0px', opacity: 0, marginTop: '-6px', paddingTop: '0px' },
+    { height: `${hauteur}px`, opacity: 1, marginTop: '4px', paddingTop: '6px' },
+  ], { duration: 340, easing: EASE_APPLE });
+  anim.onfinish = () => { liste.style.overflow = ''; };
+  [...liste.children].slice(0, 14).forEach((ligne, i) => {
+    ligne.animate([
+      { opacity: 0, transform: 'translateY(-4px)' },
+      { opacity: 1, transform: 'none' },
+    ], { duration: 260, delay: 40 + i * 18, easing: EASE_APPLE, fill: 'backwards' });
+  });
+}
 
 function travailEnCours() {
   return rep.selectedPointIds.size > 0 || rep.etape > 1 || rep.resultat !== null;
@@ -170,6 +277,7 @@ async function demanderAbandon() {
 }
 
 function reinitialiser() {
+  etapeAfficheeBarre = 1;
   desactiverLasso();
   clearRepartitionLayer();
   rep = creerEtatInitial();
@@ -488,20 +596,39 @@ function dessinerCarteRepartition() {
 
 /* ----------------------------------------------------------- Étapes UI */
 
+const ICONE_COCHE_ETAPE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+let etapeAfficheeBarre = 1; // dernière étape dessinée, pour animer la progression
+
+/** Barre d'étapes façon assistant Apple : pastilles reliées, coche sur les étapes faites. */
 function barreEtapes() {
-  const wrap = el('div', { className: 'rep-steps', attrs: { role: 'navigation', 'aria-label': 'Étapes' } });
-  ETAPES.forEach((et, idx) => {
-    if (idx > 0) wrap.append(el('span', { className: 'rep-steps__sep', text: '·', attrs: { 'aria-hidden': 'true' } }));
+  const nb = ETAPES.length;
+  const progression = (rep.etape - 1) / (nb - 1);
+  const remplissage = el('span', { className: 'rep-etapes__fill' });
+  remplissage.style.transform = `scaleX(${progression})`;
+  const wrap = el('nav', { className: 'rep-etapes', attrs: { 'aria-label': 'Étapes de la répartition' } }, [
+    el('span', { className: 'rep-etapes__track', attrs: { 'aria-hidden': 'true' } }, [remplissage]),
+  ]);
+
+  ETAPES.forEach((et) => {
     const courante = rep.etape === et.num;
-    const faite = et.num < rep.etape || (et.num <= rep.etapeMaxAtteinte && et.num < 4 && rep.etape === 4);
-    const cliquable = faite && !courante && !rep.calculEnCours && !rep.affectationEnCours;
-    const cls = `rep-step ${courante ? 'is-current' : ''} ${faite ? 'is-done' : ''}`;
-    const contenu = faite ? `✓ ${et.num} ${et.label}` : `${et.num} ${et.label}`;
-    if (cliquable) {
-      wrap.append(el('button', {
+    const faite = !courante && (et.num < rep.etape || (et.num <= rep.etapeMaxAtteinte && rep.etape === 4));
+    const cliquable = faite && !rep.calculEnCours && !rep.affectationEnCours;
+    const etat = courante ? 'is-current' : (faite ? 'is-done' : 'is-todo');
+
+    const pastille = el('span', { className: 'rep-etape__dot', attrs: { 'aria-hidden': 'true' } });
+    if (faite) pastille.innerHTML = ICONE_COCHE_ETAPE; // SVG statique
+    else pastille.textContent = String(et.num);
+
+    const contenu = [pastille, el('span', { className: 'rep-etape__lbl', text: et.label })];
+    const attrs = {
+      'aria-label': `Étape ${et.num} sur ${nb} : ${et.label}${faite ? ', terminée' : ''}`,
+      ...(courante ? { 'aria-current': 'step' } : {}),
+    };
+    wrap.append(cliquable
+      ? el('button', {
         type: 'button',
-        className: cls,
-        text: contenu,
+        className: `rep-etape ${etat}`,
+        attrs: { type: 'button', ...attrs },
         on: {
           click: () => {
             rep.etape = et.num;
@@ -511,26 +638,52 @@ function barreEtapes() {
             rafraichir();
           },
         },
-      }));
-    } else {
-      wrap.append(el('span', { className: cls, text: contenu }));
-    }
+      }, contenu)
+      : el('span', { className: `rep-etape ${etat}`, attrs }, contenu));
   });
+
+  // Animation : la ligne se remplit (ou se vide) et la nouvelle étape « éclot ».
+  if (etapeAfficheeBarre !== rep.etape && !estMouvementReduit() && typeof remplissage.animate === 'function') {
+    const avant = (etapeAfficheeBarre - 1) / (nb - 1);
+    remplissage.animate(
+      [{ transform: `scaleX(${avant})` }, { transform: `scaleX(${progression})` }],
+      { duration: 420, easing: EASE_APPLE },
+    );
+    const dot = wrap.querySelector('.rep-etape.is-current .rep-etape__dot');
+    dot?.animate(
+      [{ transform: 'scale(.7)', opacity: .4 }, { transform: 'scale(1.08)', opacity: 1, offset: .6 }, { transform: 'scale(1)' }],
+      { duration: 420, delay: 160, easing: EASE_APPLE, fill: 'backwards' },
+    );
+  }
+  etapeAfficheeBarre = rep.etape;
   return wrap;
 }
+
+const ICONE_LASSO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4c4.7 0 8.5 2.3 8.5 5.2S16.7 14.4 12 14.4 3.5 12.1 3.5 9.2 7.3 4 12 4z" stroke-dasharray="2.6 2.4"/><path d="M7.2 13.4c-1.3 1.4-1.2 3.4.4 4.1 1.4.6 2.5-.3 2.2-1.5"/><path d="M9.8 16c.3 1.8-.4 3.3-1.8 4"/></svg>';
+const ICONE_AJOUT_CHAUFFEUR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.5" cy="8" r="3.6"/><path d="M3 19.5c.7-3.4 3.3-5.3 6.5-5.3s5.8 1.9 6.5 5.3"/><path d="M19 8v6M16 11h6"/></svg>';
+const ICONE_RECALCULER = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5v4.6h-4.6"/></svg>';
+const ICONE_EFFACER = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
 
 function renduEtape1(body) {
   if (!rep.placesChargees && !rep.placesChargement && !rep.placesErreur) {
     void chargerDonneesEtape1();
   }
 
-  // Actions carte : lasso + effacer zone.
-  const barreOutils = el('div', { className: 'rep-toolbar' }, [
+  // Actions carte : lasso + effacer zone (boutons façon Apple, icône + libellé).
+  const iconeOutil = (svg) => {
+    const span = el('span', { className: 'rep-tool__ic', attrs: { 'aria-hidden': 'true' } });
+    span.innerHTML = svg; // SVG statique, aucune donnée utilisateur
+    return span;
+  };
+  const barreOutils = el('div', { className: 'rep-toolbar rep-toolbar--zone' }, [
     el('button', {
       type: 'button',
-      className: `pill ${rep.lassoActif ? 'pk' : 'pg'} rep-btn-lasso`,
-      text: rep.lassoActif ? 'Zone en cours…' : '◌ Dessiner une zone',
-      attrs: { disabled: rep.placesChargement || rep.places.length === 0 },
+      className: `rep-tool rep-tool--lasso${rep.lassoActif ? ' is-active' : ''}`,
+      attrs: {
+        type: 'button',
+        disabled: rep.placesChargement || rep.places.length === 0,
+        'aria-pressed': String(Boolean(rep.lassoActif)),
+      },
       on: {
         click: () => {
           if (rep.lassoActif) desactiverLasso();
@@ -538,21 +691,25 @@ function renduEtape1(body) {
           rafraichir();
         },
       },
-    }),
-  ]);
-  if (rep.zonePolygone) {
-    barreOutils.append(el('button', {
+    }, [
+      iconeOutil(ICONE_LASSO),
+      el('span', { text: rep.lassoActif ? 'Annuler le tracé' : 'Dessiner une zone' }),
+    ]),
+    el('button', {
       type: 'button',
-      className: 'pill pg',
-      text: 'Effacer la zone',
+      className: 'rep-tool rep-tool--clear',
+      attrs: { type: 'button', disabled: !rep.zonePolygone },
       on: {
         click: () => {
           rep.zonePolygone = null;
           rafraichir();
         },
       },
-    }));
-  }
+    }, [
+      iconeOutil(ICONE_EFFACER),
+      el('span', { text: 'Effacer la zone' }),
+    ]),
+  ]);
   body.append(barreOutils);
 
   // Résumé sélection.
@@ -707,8 +864,8 @@ function renduEtape1(body) {
       const labelType = p.type === 'boutique' ? 'Boutique' : 'Magasin';
       const ligne = el('label', { className: 'rep-check-row' }, [
         el('input', {
-          type: 'checkbox',
-          attrs: { checked: coche },
+          className: 'rep-cb',
+          attrs: { type: 'checkbox', checked: coche, 'aria-label': `Sélectionner ${String(p.nom || 'ce point')}` },
           on: {
             change: (e) => {
               if (e.target.checked) rep.selectedPointIds.add(pid);
@@ -769,6 +926,33 @@ function renduEtape2(body) {
     }));
   }
 
+  // En-tête de liste : « Tout sélectionner » parmi les chauffeurs libres (10 au plus).
+  const libres = rep.chauffeurs.filter((c) => !c.deja_affecte).map((c) => String(c.id));
+  if (!rep.chauffeursChargement && !rep.chauffeursErreur && libres.length > 0) {
+    const tousSelectionnes = libres.slice(0, 10).every((id) => rep.selectedChauffeurIds.includes(id));
+    body.append(el('div', { className: 'rep-list-head' }, [
+      el('p', { className: 'cap', text: `CHAUFFEURS LIBRES (${libres.length})` }),
+      el('button', {
+        type: 'button',
+        className: 'rep-link-btn',
+        text: tousSelectionnes ? 'Tout désélectionner' : 'Tout sélectionner',
+        on: {
+          click: () => {
+            if (tousSelectionnes) {
+              rep.selectedChauffeurIds = [];
+            } else {
+              rep.selectedChauffeurIds = libres.slice(0, 10);
+              if (libres.length > 10) {
+                notifierBureau('10 chauffeurs maximum : les 10 premiers sont sélectionnés.');
+              }
+            }
+            rafraichir();
+          },
+        },
+      }),
+    ]));
+  }
+
   const liste = el('div', { className: 'gc rep-drivers-list' });
   if (rep.chauffeursChargement) {
     liste.append(el('div', { className: 'rep-empty', text: 'Chargement des disponibilités…' }));
@@ -802,8 +986,8 @@ function renduEtape2(body) {
           sous ? el('span', { className: 'rep-driver-row__sub', text: sous }) : null,
         ]),
         el('input', {
-          type: 'checkbox',
-          attrs: { checked: coche, disabled: occupe },
+          className: 'rep-cb',
+          attrs: { type: 'checkbox', checked: coche, disabled: occupe, 'aria-label': `Sélectionner ${String(ch.nom || 'ce chauffeur')}` },
           on: {
             change: (e) => {
               if (e.target.checked) {
@@ -829,9 +1013,8 @@ function renduEtape3(body) {
     el('label', { className: 'rep-param-row' }, [
       el('span', { className: 'rep-param-row__lbl', text: 'Date des tournées' }),
       el('input', {
-        type: 'date',
         className: 'rep-input',
-        attrs: { value: rep.date, min: minDate },
+        attrs: { type: 'date', value: rep.date, min: minDate },
         on: {
           change: (e) => {
             const nouvelle = e.target.value;
@@ -848,17 +1031,47 @@ function renduEtape3(body) {
       }),
     ]),
     el('label', { className: 'rep-param-row' }, [
-      el('span', { className: 'rep-param-row__lbl', text: 'Heure de départ' }),
+      el('span', { className: 'rep-param-row__lbl', text: 'Départ du dépôt' }),
       el('input', {
-        type: 'time',
         className: 'rep-input',
-        attrs: { value: rep.heureDepart },
+        attrs: { type: 'time', value: rep.heureDepart },
         on: {
           change: (e) => {
-            rep.heureDepart = e.target.value || '05:00';
+            rep.heureDepart = e.target.value || '05:30';
+            rafraichir();
           },
         },
       }),
+    ]),
+    el('div', { className: 'rep-param-row' }, [
+      el('span', { className: 'rep-param-row__lbl', text: 'Chargement au dépôt' }),
+      el('div', { className: 'rep-stepper' }, [
+        el('button', {
+          type: 'button',
+          className: 'pill pg rep-stepper__btn',
+          text: '−',
+          attrs: { type: 'button', 'aria-label': 'Réduire de 5 minutes', disabled: rep.chargementMin <= 0 },
+          on: {
+            click: () => {
+              rep.chargementMin = Math.max(0, rep.chargementMin - 5);
+              rafraichir();
+            },
+          },
+        }),
+        el('span', { className: 'num rep-stepper__val', text: `${rep.chargementMin} min` }),
+        el('button', {
+          type: 'button',
+          className: 'pill pg rep-stepper__btn',
+          text: '+',
+          attrs: { type: 'button', 'aria-label': 'Augmenter de 5 minutes', disabled: rep.chargementMin >= 90 },
+          on: {
+            click: () => {
+              rep.chargementMin = Math.min(90, rep.chargementMin + 5);
+              rafraichir();
+            },
+          },
+        }),
+      ]),
     ]),
     el('div', { className: 'rep-param-row' }, [
       el('span', { className: 'rep-param-row__lbl', text: 'Durée maximale' }),
@@ -896,13 +1109,20 @@ function renduEtape3(body) {
     carte,
     el('p', {
       className: 'rep-hint',
+      text: `Prise de poste à ${heureMoins(rep.heureDepart, rep.chargementMin)} : le chargement compte dans la durée de chaque tournée.`,
+    }),
+    el('p', {
+      className: 'rep-hint',
       text: `Au-delà de ${formaterDureeMin(rep.dureeMaxMin)} : alerte jaune jusqu’à ${formaterDureeMin(maxJaune)}, rouge après.`,
     }),
   );
+}
 
-  if (rep.calculEnCours) {
-    body.append(el('div', { className: 'rep-loading', text: 'Calcul en cours…' }));
-  }
+/** « 05:30 » moins 30 min → « 05:00 » (passe minuit si besoin). */
+function heureMoins(hhmm, minutes) {
+  const [h, m] = String(hhmm || '05:30').split(':').map(Number);
+  const total = ((((h || 0) * 60 + (m || 0) - minutes) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
 /* ----------------------------------------------------- Actions étape 3/4 */
@@ -937,6 +1157,7 @@ async function lancerCalcul(avecConfirmation = false) {
       date: rep.date,
       heure_depart: rep.heureDepart,
       duree_max: rep.dureeMaxMin,
+      chargement_min: rep.chargementMin,
     });
     rep.resultat = res;
     rep.deplacementsManuels = false;
@@ -971,6 +1192,7 @@ async function reevaluerTournees(tourneesModifieesIndices) {
       date: rep.date,
       heure_depart: rep.heureDepart,
       duree_max: rep.dureeMaxMin,
+      chargement_min: rep.chargementMin,
       tournees: payloadTournees,
       modifiees: tourneesModifieesIndices,
     });
@@ -1105,29 +1327,37 @@ function renduEtape4(body) {
     }));
   }
 
-  // Barre d'outils résultat (+ Ajouter un chauffeur, Recalculer).
-  const actionsHaut = el('div', { className: 'rep-toolbar' });
-  if (libres.length > 0 && rep.selectedChauffeurIds.length < 10) {
-    actionsHaut.append(el('button', {
+  // Barre d'outils résultat (Ajouter un chauffeur, Recalculer) : boutons en verre avec icône.
+  const boutonOutil = (classe, svg, libelle, attrs, onClick) => {
+    const ic = el('span', { className: 'rep-tool__ic', attrs: { 'aria-hidden': 'true' } });
+    ic.innerHTML = svg; // SVG statique
+    return el('button', {
       type: 'button',
-      className: 'pill pg',
-      text: '+ Ajouter un chauffeur',
-      attrs: { disabled: rep.calculEnCours },
-      on: {
-        click: () => {
-          rep.menuAjoutChauffeur = !rep.menuAjoutChauffeur;
-          rafraichir();
-        },
+      className: `rep-tool rep-tool--glass ${classe}`,
+      attrs: { type: 'button', ...attrs },
+      on: { click: onClick },
+    }, [ic, el('span', { text: libelle })]);
+  };
+  const actionsHaut = el('div', { className: 'rep-toolbar rep-toolbar--resultat' });
+  if (libres.length > 0 && rep.selectedChauffeurIds.length < 10) {
+    actionsHaut.append(boutonOutil(
+      `rep-tool--ajout${rep.menuAjoutChauffeur ? ' is-active' : ''}`,
+      ICONE_AJOUT_CHAUFFEUR,
+      'Ajouter un chauffeur',
+      { disabled: rep.calculEnCours, 'aria-expanded': String(Boolean(rep.menuAjoutChauffeur)) },
+      () => {
+        rep.menuAjoutChauffeur = !rep.menuAjoutChauffeur;
+        rafraichir();
       },
-    }));
+    ));
   }
-  actionsHaut.append(el('button', {
-    type: 'button',
-    className: 'pill pg',
-    text: 'Recalculer',
-    attrs: { disabled: rep.calculEnCours },
-    on: { click: () => void lancerCalcul(true) },
-  }));
+  actionsHaut.append(boutonOutil(
+    'rep-tool--recalcul',
+    ICONE_RECALCULER,
+    'Recalculer',
+    { disabled: rep.calculEnCours },
+    () => void lancerCalcul(true),
+  ));
   body.append(actionsHaut);
 
   // Sélecteur verre pour ajouter un chauffeur libre.
@@ -1151,9 +1381,6 @@ function renduEtape4(body) {
     body.append(choix);
   }
 
-  if (rep.calculEnCours) {
-    body.append(el('div', { className: 'rep-loading', text: 'Mise à jour en cours…' }));
-  }
 
   // Cartes de tournée.
   const plafondJauge = rep.dureeMaxMin + 120;
@@ -1187,12 +1414,16 @@ function renduEtape4(body) {
         document.createTextNode(`Tournée ${tIdx + 1} · `),
         btnChauffeur,
       ]),
-      el('span', { className: 'rep-tour-card__chev', text: depliee ? '▾' : '▸' }),
+      (() => {
+        const chev = el('span', { className: 'rep-tour-card__chev', attrs: { 'aria-hidden': 'true' } });
+        chev.innerHTML = ICONE_CHEVRON; // SVG statique
+        return chev;
+      })(),
     ]);
 
     const resumeLigne = el('div', {
       className: 'rep-tour-card__meta',
-      text: `${formaterDureeMin(t.duree_min)} · ${arrets.length} arrêt${arrets.length > 1 ? 's' : ''} · ${t.distance_km} km · Fin ~${t.fin_prevue}`,
+      text: `${formaterDureeMin(t.duree_min)} · ${arrets.length} arrêt${arrets.length > 1 ? 's' : ''} · ${t.distance_km} km · ${t.debut || t.depart} → ~${t.fin_prevue}`,
     });
 
     const jauge = el('div', { className: 'rep-gauge' }, [
@@ -1219,10 +1450,26 @@ function renduEtape4(body) {
 
     const carte = el('div', {
       className: `gc rep-tour-card ${depliee ? 'is-expanded' : ''}`,
+      dataset: { idx: tIdx },
+      attrs: { 'aria-expanded': String(depliee) },
       on: {
-        click: () => {
-          rep.tourneeDeplieeIdx = depliee ? null : tIdx;
-          rafraichir();
+        click: (event) => {
+          const carteCourante = event.currentTarget;
+          if (carteCourante.dataset.anim === '1') return;
+          const suivant = depliee ? null : tIdx;
+          const appliquer = () => {
+            rep.tourneeDeplieeIdx = suivant;
+            accordeonAOuvrir = suivant;
+            rafraichir();
+          };
+          // Une tournée déjà ouverte (celle-ci ou une autre) se referme d'abord en douceur.
+          const ouverte = rootCourant?.querySelector('.rep-tour-card.is-expanded');
+          if (ouverte) {
+            carteCourante.dataset.anim = '1';
+            fermerAccordeon(ouverte, appliquer);
+          } else {
+            appliquer();
+          }
         },
       },
     }, [entete, resumeLigne, jauge, tags.childElementCount > 0 ? tags : null]);
@@ -1359,8 +1606,8 @@ function renduEtape4(body) {
   const blocTypes = el('div', { className: 'gc rep-save-types' }, [
     el('label', { className: 'rep-check-row' }, [
       el('input', {
-        type: 'checkbox',
-        attrs: { checked: rep.enregistrerTypes },
+        className: 'rep-cb',
+        attrs: { type: 'checkbox', checked: rep.enregistrerTypes },
         on: {
           change: (e) => {
             rep.enregistrerTypes = Boolean(e.target.checked);
@@ -1378,9 +1625,8 @@ function renduEtape4(body) {
       blocTypes.append(el('div', { className: 'rep-type-name-row' }, [
         el('span', { className: 'rep-type-name-row__lbl', text: `Tournée ${idx + 1}` }),
         el('input', {
-          type: 'text',
           className: 'rep-input',
-          attrs: { value: rep.nomsTournees[idx], maxlength: 80 },
+          attrs: { type: 'text', value: rep.nomsTournees[idx], maxlength: 80 },
           on: {
             input: (e) => {
               rep.nomsTournees[idx] = e.target.value;
@@ -1406,6 +1652,9 @@ export function quitterRepartition() {
 export function renderRepartition(root) {
   rootCourant = root;
   assurerGarde();
+  // Garde la position de défilement entre deux rendus de la même étape.
+  const ancienCorps = root.querySelector('.rep-body');
+  const defilement = ancienCorps && Number(root.dataset.etape) === rep.etape ? ancienCorps.scrollTop : 0;
   clear(root);
   root.dataset.etape = String(rep.etape);
 
@@ -1495,5 +1744,17 @@ export function renderRepartition(root) {
   ]);
 
   root.append(header, stepsBar, body, pied);
+  if (rep.calculEnCours) {
+    root.append(voileCalcul(rep.etape === 4 && rep.resultat !== null));
+  } else {
+    window.clearInterval(minuterieCalcul);
+    debutCalcul = 0;
+  }
+  if (defilement > 0) body.scrollTop = defilement;
+  if (accordeonAOuvrir !== null) {
+    const idx = accordeonAOuvrir;
+    accordeonAOuvrir = null;
+    ouvrirAccordeon(root, idx);
+  }
   dessinerCarteRepartition();
 }

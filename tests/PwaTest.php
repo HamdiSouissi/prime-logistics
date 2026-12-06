@@ -180,7 +180,7 @@ $check('anciens lockups supprimés et non référencés', $obsolete === [], impl
 
 $tokensCss = (string) file_get_contents($root . '/public/assets/css/tokens.css');
 $check(
-    'nouveau rouge, arrêts rouges et chargeur noir',
+    'nouveau rouge, arrêts rouges et chargeur clair',
     str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon.svg'), '#E5202E')
         && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon-maskable.svg'), '#E5202E')
         && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-logo.svg'), '#E5202E')
@@ -188,11 +188,12 @@ $check(
         && str_contains($tokensCss, '--color-brand-red: #E5202E')
         && str_contains($tokensCss, '--color-logo-red: var(--color-brand-red)')
         && str_contains($tokensCss, '--color-stop: #D11F2B')
-        && str_contains($html, 'assets/brand/prime-logo-white.svg')
-        && str_contains($html, 'content="#0A0A0A" id="theme-color"')
+        && str_contains($html, 'class="app-loader__logo" src="assets/brand/prime-logo.svg"')
+        && str_contains($html, 'content="#F6F6F8" id="theme-color"')
+        && substr_count($html, 'class="app-loader__stop"') === 5
         && str_contains($html, 'name="apple-mobile-web-app-capable" content="yes"')
         && str_contains($html, 'name="apple-mobile-web-app-status-bar-style" content="black-translucent"')
-        && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"background_color": "#0A0A0A"')
+        && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"background_color": "#F6F6F8"')
         && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"display": "standalone"')
         && !str_contains($html, 'app-loader__end')
 );

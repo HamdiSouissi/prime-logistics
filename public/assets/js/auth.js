@@ -22,6 +22,8 @@ let ecranPrecedent = null;
 // Garde-fou anti-boucle : auth.me terminé, une expiration ne bascule qu'une fois.
 let demarre = false;
 let modeCompte = false;
+// V1.3.1 « Voir en tant que » : { par, compte } quand la session affiche un autre compte.
+let apercu = null;
 
 /** Rappel d'api.js : une réponse 401 UNAUTHENTICATED en cours d'utilisation. */
 function sessionExpiree() {
@@ -57,6 +59,7 @@ export function initAuth() {
       modeCompte = true;
       utilisateur = data?.utilisateur ?? null;
       entreprise = data?.entreprise ?? null;
+      apercu = data?.apercu && typeof data.apercu === 'object' ? data.apercu : null;
       setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
       return { outcome: 'session', utilisateur, entreprise };
     })
@@ -76,6 +79,11 @@ export function initAuth() {
 
 export function estModeCompte() {
   return modeCompte;
+}
+
+/** V1.3.1 : aperçu « Voir en tant que » en cours ({ par, compte }) ou null. */
+export function getApercu() {
+  return apercu;
 }
 
 /** Profil courant (ou null en mode sans compte / déconnecté). */

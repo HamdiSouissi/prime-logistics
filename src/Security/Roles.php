@@ -26,6 +26,8 @@ final class Roles
         'planning.assign' => self::ENCADREMENT,
         'planning.unassign' => self::ENCADREMENT,
         'planning.copy_previous_week' => self::ENCADREMENT,
+        // V1.3.2 : calendrier du chauffeur, ses propres affectations (lecture seule).
+        'planning.mine' => ['chauffeur'],
         'tours.today' => self::TOUS,
         'tours.sync' => self::TOUS,
         // V1.3 suivi en direct : position de sa propre tournée, lecture encadrement.
@@ -52,6 +54,8 @@ final class Roles
     /** Actions qui écrivent : jeton CSRF exigé dans X-CSRF-Token. */
     public const ECRITURE = [
         'auth.password',
+        'auth.apercu.start',
+        'auth.apercu.stop',
         'places.save',
         'places.archive',
         'tourtypes.save',

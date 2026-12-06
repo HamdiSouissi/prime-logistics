@@ -1,11 +1,10 @@
-/* Écran de chargement : noir dès le premier rendu, visible avant tout module JS. */
+/* Écran de chargement — style clair (validé le 06/12/2026, canevas « Loader clair »).
+   Fond blanc doux + halos pâles très flous qui dérivent lentement + grain fin,
+   logo noir et piste de 180 px. Visible dès le premier rendu, avant tout module JS. */
 
-html:has(.app-loader:not([hidden])) {
-  background: var(--color-ink);
-}
-
+html:has(.app-loader:not([hidden])),
 body:has(.app-loader:not([hidden])) {
-  background: var(--color-ink);
+  background: #F6F6F8;
 }
 
 .app-loader {
@@ -16,9 +15,12 @@ body:has(.app-loader:not([hidden])) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   padding: calc(var(--safe-top) + var(--space-6)) var(--space-6)
     calc(var(--safe-bottom) + var(--space-8));
-  background: var(--color-ink);
+  background: #F6F6F8;
+  color: #0A0A0A;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-sans), system-ui, sans-serif;
   transition: opacity var(--duration-exit) var(--ease-out),
     transform var(--duration-exit) var(--ease-out);
 }
@@ -29,14 +31,59 @@ body:has(.app-loader:not([hidden])) {
   pointer-events: none;
 }
 
-/* Logo et ligne partagent exactement la même largeur affichée. */
+/* Fond : 4 halos flous (bleu, lavande, vert, touche du rouge du logo) + grain. */
+.app-loader__bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.app-loader__blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(70px);
+  will-change: transform;
+}
+
+.app-loader__blob--1 { left: -140px; top: -120px; width: 420px; height: 420px; background: #DFE6F2; animation: loader-drift 18s ease-in-out infinite; }
+.app-loader__blob--2 { right: -160px; top: 22%; width: 360px; height: 360px; background: #EDE7F6; animation: loader-drift 22s ease-in-out infinite reverse; }
+.app-loader__blob--3 { left: -120px; bottom: -60px; width: 380px; height: 380px; background: #E6EFE7; animation: loader-drift 26s ease-in-out infinite; }
+.app-loader__blob--4 { right: -110px; bottom: -130px; width: 340px; height: 340px; background: rgba(209, 31, 43, .13); filter: blur(80px); animation: loader-drift 22s ease-in-out infinite reverse; }
+
+.app-loader__grain {
+  position: absolute;
+  inset: 0;
+  opacity: .35;
+  mix-blend-mode: soft-light;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, .9) .6px, transparent .7px),
+    radial-gradient(rgba(0, 0, 0, .08) .6px, transparent .7px);
+  background-size: 3px 3px, 5px 5px;
+  background-position: 0 0, 1px 2px;
+}
+
+/* Halo rouge très discret derrière le logo. */
+.app-loader__glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 520px;
+  height: 520px;
+  margin: -260px 0 0 -260px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(209, 31, 43, .12), rgba(209, 31, 43, .03) 55%, transparent);
+  animation: loader-glow 2.4s ease-in-out infinite;
+}
+
+/* Logo et piste partagent la même largeur affichée : 180 px. */
 .app-loader__stage {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 32px;
-  width: 260px;
-  max-width: 80vw;
+  gap: 24px;
+  width: 180px;
+  max-width: 60vw;
 }
 
 .app-loader__logo {
@@ -46,58 +93,106 @@ body:has(.app-loader:not([hidden])) {
 }
 
 .app-loader__track {
-  position: relative;
-  width: 100%;
-  height: 2px;
-  background: var(--color-loader-track);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
 }
 
-.app-loader__fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0%;
-  background: var(--color-card);
-}
-
-.app-loader__vehicle {
-  position: absolute;
-  bottom: 0;
-  /* La course est la largeur du rail moins celle du véhicule : aucun bord n'est franchi. */
-  left: calc((100% - 32px) * var(--progress, 0) / 100);
-  width: 32px;
-  height: 20px;
-  transition: left var(--duration-fast) linear;
-}
-
-.app-loader__vehicle svg {
+.app-loader__route {
   display: block;
   width: 100%;
-  height: 100%;
-  animation: loader-bob 240ms ease-in-out infinite alternate;
+  height: auto;
+  overflow: visible;
+}
+
+.app-loader__rest {
+  fill: none;
+  stroke: #AEAEB2;
+  stroke-width: 2;
+  stroke-dasharray: 1 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-loader__done {
+  fill: none;
+  stroke: #0A0A0A;
+  stroke-width: 2;
+  stroke-dasharray: 0 100;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-loader__stop {
+  fill: #C7C7CC;
+  stroke: #FFFFFF;
+  stroke-width: 2;
+  transition: fill 180ms ease-out;
+}
+
+.app-loader__stop.is-reached {
+  fill: #D11F2B;
+}
+
+.app-loader__van {
+  animation: loader-bob 260ms ease-in-out infinite alternate;
+}
+
+.app-loader__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .app-loader__percent {
-  align-self: center;
-  margin-top: 12px;
-  color: var(--color-card);
-  font-family: var(--font-sans);
   font-size: 13px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  letter-spacing: .2px;
   line-height: 1;
 }
 
+.app-loader__status {
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: #6E6E73;
+}
+
+/* Mention en pastille de verre clair. */
 .app-loader__credit {
   position: absolute;
-  bottom: calc(var(--safe-bottom) + var(--space-4));
+  bottom: calc(var(--safe-bottom) + 30px);
   margin: 0;
-  color: var(--color-loader-muted);
-  font-size: var(--text-caption);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .7), rgba(248, 248, 250, .52));
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border: .5px solid rgba(255, 255, 255, .8);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .08), inset 0 1px 0 rgba(255, 255, 255, .95);
+  color: #4A4A50;
+  font-size: 11px;
+  line-height: 1.2;
   text-align: center;
+  white-space: nowrap;
 }
 
 @keyframes loader-bob {
   from { transform: translateY(0); }
-  to { transform: translateY(-2px); }
+  to { transform: translateY(-1.5px); }
+}
+
+@keyframes loader-glow {
+  0%, 100% { opacity: .5; }
+  50% { opacity: .9; }
+}
+
+@keyframes loader-drift {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(24px, -18px) scale(1.08); }
+  100% { transform: translate(0, 0) scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -105,11 +200,13 @@ body:has(.app-loader:not([hidden])) {
     transition: opacity var(--duration-exit) linear;
   }
 
-  .app-loader__vehicle {
-    left: 0 !important;
+  .app-loader__blob,
+  .app-loader__glow,
+  .app-loader__van {
+    animation: none;
   }
 
-  .app-loader__vehicle svg {
-    animation: none;
+  .app-loader__stop {
+    transition: none;
   }
 }

@@ -1,4 +1,6 @@
-// V1.3 — Fenêtres du bureau façon macOS (ordinateur uniquement, ≥ 1024 × 600).
+// V1.3 — Fenêtres du bureau façon macOS (ordinateur ≥ 1024 × 600 ; pastilles aussi sur mobile en V1.3.1).
+// Mobile (admin, dispatcher) : réduire = barre de titre au-dessus du Dock, agrandir = toute la hauteur,
+// fermer = comme sur ordinateur (rouverte par le Dock) ; ni déplacement ni redimensionnement.
 // - Toutes les fenêtres partagent la même géométrie : 392 px de large, à gauche
 //   (16 px du bord, 44 px du haut), au-dessus du Dock.
 // - Pastilles rouge / jaune / verte : fermer, réduire dans le Dock, agrandir.
@@ -21,7 +23,8 @@ const INTERACTIFS = 'button, a, input, select, textarea, label, summary, [role="
 
 let geo = null; // { x, y, w, h } en px, null = position d'origine
 let agrandie = false;
-let actif = false;
+let actif = false; // ordinateur : déplacement, redimensionnement, réduction dans le Dock
+let agrandieMobile = false;
 let onRecadrer = () => {};
 const observes = new WeakSet();
 const gardesFermeture = new Map();
@@ -122,7 +125,8 @@ function pastille(type, label, onClick) {
 }
 
 function construireChrome(win) {
-  if (win.querySelector(':scope > .lg-tl') && win.querySelectorAll(':scope > .lg-win-resize').length === 8) return;
+  const poigneesAttendues = actif ? 8 : 0;
+  if (win.querySelector(':scope > .lg-tl') && win.querySelectorAll(':scope > .lg-win-resize').length === poigneesAttendues) return;
   retirerChrome(win);
   const tl = document.createElement('div');
   tl.className = 'lg-tl';
@@ -133,6 +137,7 @@ function construireChrome(win) {
     pastille('fermer', 'Fermer', fermer),
   );
   win.prepend(tl);
+  if (!actif) return; // mobile : pas de poignées
   // Poignées de redimensionnement sur les 4 bords et les 4 coins (comme macOS).
   for (const dir of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
     const poignee = document.createElement('div');
@@ -158,8 +163,29 @@ function cacher(win) {
 }
 
 function montrer(win) {
-  win.classList.remove('lg-win-cache');
+  win.classList.remove('lg-win-cache', 'lg-win-reduite');
   win.removeAttribute('aria-hidden');
+}
+
+/** Mobile : replie la fenêtre en barre de titre au-dessus du Dock (ou la déplie). */
+function basculerReduiteMobile(win) {
+  if (!win) return;
+  const avant = geoActuelle(win);
+  const reduite = win.classList.toggle('lg-win-reduite');
+  win.setAttribute('aria-expanded', String(!reduite));
+  animerEntreRects(win, avant);
+  onRecadrer();
+}
+
+/** Mobile : fenêtre sur toute la hauteur (le Dock reste visible), ou retour à sa taille. */
+function basculerAgrandirMobile(win) {
+  if (!win) return;
+  const avant = geoActuelle(win);
+  win.classList.remove('lg-win-reduite');
+  agrandieMobile = !agrandieMobile;
+  racine()?.classList.toggle('lg-win-max-mob', agrandieMobile);
+  animerEntreRects(win, avant);
+  onRecadrer();
 }
 
 async function fermer(win) {
@@ -185,6 +211,10 @@ async function fermer(win) {
 
 function reduire(win) {
   if (!win) return;
+  if (!actif) {
+    basculerReduiteMobile(win);
+    return;
+  }
   const icone = iconeDockActive()?.querySelector('.ic');
   if (estMouvementReduit() || !icone || typeof win.animate !== 'function') {
     cacher(win);
@@ -235,6 +265,10 @@ function animerEntreRects(win, avant) {
 
 function basculerAgrandir(win) {
   if (!win) return;
+  if (!actif) {
+    basculerAgrandirMobile(win);
+    return;
+  }
   const avant = geoActuelle(win);
   agrandie = !agrandie;
   appliquer();
@@ -350,6 +384,13 @@ function brancher(win) {
   if (observes.has(win)) return;
   observes.add(win);
   win.addEventListener('pointerdown', (event) => demarrerDeplacement(event, win));
+  // Mobile : toucher la barre d'une fenêtre réduite la déplie.
+  win.addEventListener('click', (event) => {
+    if (!win.classList.contains('lg-win-reduite') || event.target.closest?.('.lg-tl')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    basculerReduiteMobile(win);
+  }, true);
   win.addEventListener('dblclick', (event) => {
     if (!actif) return;
     const barre = event.target?.closest?.('.tb, .pl-head');
@@ -360,8 +401,8 @@ function brancher(win) {
     for (const m of mutations) {
       if (m.type === 'attributes' && m.attributeName === 'hidden' && !win.hidden) montrer(win);
     }
-    // Un rendu d'écran remplace le contenu : on remet pastilles et poignée (bureau seulement).
-    if (actif && estDansBureau(win)) construireChrome(win);
+    // Un rendu d'écran remplace le contenu : on remet pastilles (et poignées sur ordinateur).
+    if (estDansBureau(win)) construireChrome(win);
   });
   obs.observe(win, { childList: true, attributes: true, attributeFilter: ['hidden'] });
 }
@@ -372,9 +413,15 @@ function estDansBureau(win) {
 
 function synchroniser() {
   actif = estOrdinateur();
+  if (actif) {
+    // Passage en ordinateur : on oublie l'état mobile (réduite, toute la hauteur).
+    agrandieMobile = false;
+    racine()?.classList.remove('lg-win-max-mob');
+    for (const w of document.querySelectorAll('#bureau-root > .win.lg-win-reduite')) w.classList.remove('lg-win-reduite');
+  }
   for (const win of document.querySelectorAll('section.screen.win')) {
     brancher(win);
-    if (actif && estDansBureau(win)) construireChrome(win);
+    if (estDansBureau(win)) construireChrome(win);
     else {
       retirerChrome(win);
       montrer(win);

@@ -1,4 +1,5 @@
 // Invitation et guide d'installation : Android, iPhone/Safari, autres navigateurs iOS et ordinateur.
+import { estChauffeurLg } from './chauffeur-lg.js';
 import { el, icon } from './ui/dom.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { copyText } from './ui/toast.js';
@@ -161,6 +162,8 @@ export function openInstallGuide() {
 
 /** Invitation à installer : capsule haute (A2), masquée trois jours après « Plus tard ». */
 export function offerInstall() {
+  // V1.3.2 : côté chauffeur, l'icône « Installer » du Dock remplace la capsule d'invitation.
+  if (estChauffeurLg()) return;
   if (!canShowInstallPrompt()) return;
 
   show({

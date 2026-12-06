@@ -17,7 +17,7 @@ export function splitLabel(label) {
  */
 export function stopLabelContent(label, name = '') {
   const nom = String(name ?? '').trim();
-  if (nom) return [document.createTextNode(nom), el('span', { className: 'pl-order__addr', text: label })];
+  if (nom) return [document.createTextNode(nom), label ? el('span', { className: 'pl-order__addr', text: label }) : null];
   const [street, city] = splitLabel(label);
   return [document.createTextNode(`${street} `), city ? el('span', { className: 'pl-order__city', text: city }) : null];
 }
@@ -38,8 +38,10 @@ export function dayLabel(date = new Date()) {
  * En-tête de panneau : poignée, titre 22 px, sous-titre gris, et à droite
  * un badge, un bouton fermer (rond gris) ou le chevron réduire/agrandir.
  */
-export function sheetHeader({ title, subtitle = '', reducedSubtitle = null, badge = null, onClose = null, chevron = false, eyebrow = null }) {
+export function sheetHeader({ title, subtitle = '', reducedSubtitle = null, badge = null, onClose = null, chevron = false, eyebrow = null, info = null }) {
   const right = [];
+  // V1.3.2 : information de la barre de titre (date en rouge, compteur…), à droite.
+  if (info) right.push(typeof info === 'string' ? el('span', { className: 'pl-head__info', text: info }) : info);
   if (badge) right.push(badge);
   if (onClose) {
     right.push(el('button', {

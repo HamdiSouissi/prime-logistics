@@ -5,7 +5,7 @@
 // Événements émis sur window : « pl-sync » { enAttente, envoyes }.
 
 import { apiRequest } from './api.js';
-import { getUtilisateur } from './auth.js';
+import { getApercu, getUtilisateur } from './auth.js';
 
 const BASE = 'prime-sync';
 const STORE = 'file';
@@ -97,7 +97,8 @@ export function arretPourSync(tour, stopId) {
  * @param {{type: string, tourId: string, stopId?: string|null, data?: object|null, position?: {lat: number, lng: number}|null}} event
  */
 export async function enregistrerEvenement({ type, tourId, stopId = null, data = null, position = null }) {
-  if (getUtilisateur() === null || typeof tourId !== 'string' || tourId === '') return;
+  // « Voir en tant que » : lecture seule, rien n'est enregistré ni envoyé.
+  if (getUtilisateur() === null || getApercu() !== null || typeof tourId !== 'string' || tourId === '') return;
   const evenement = {
     id: identifiant(),
     seq: prochainSeq(),
@@ -168,7 +169,7 @@ async function lireFile() {
 /** Envoie la file par lots de 50, dans l'ordre, et retire les événements acquittés. */
 export function synchroniser() {
   if (envoiEnCours) return envoiEnCours;
-  if (getUtilisateur() === null || globalThis.navigator?.onLine === false) return Promise.resolve();
+  if (getUtilisateur() === null || getApercu() !== null || globalThis.navigator?.onLine === false) return Promise.resolve();
   envoiEnCours = (async () => {
     const file = await lireFile();
     let envoyes = 0;

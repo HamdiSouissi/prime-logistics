@@ -6,7 +6,7 @@
 // simplement remplacée par la suivante.
 
 import { apiRequest } from './api.js';
-import { getUtilisateur } from './auth.js';
+import { getApercu, getUtilisateur } from './auth.js';
 import { getPosition } from './geo.js';
 import { getState } from './state.js';
 
@@ -32,6 +32,7 @@ function distanceM(a, b) {
 /** Vrai si la position peut être partagée : compte connecté, tournée en cours (ou en pause). */
 function tournesPartageable() {
   return getUtilisateur() !== null
+    && getApercu() === null // « Voir en tant que » : aucune position envoyée
     && Boolean(getState().liveTour)
     && ['in_progress', 'paused'].includes(getState().liveTour.status);
 }

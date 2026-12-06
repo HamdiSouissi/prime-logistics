@@ -709,6 +709,40 @@ $router->register('tours.today', static function (Request $request) use ($sessio
     Response::success(['today' => $aujourdhui, 'tours' => $result]);
 });
 
+// V1.3.2 : calendrier du chauffeur — SES affectations de la semaine (lecture seule).
+$router->register('planning.mine', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $payload = $request->json();
+    $date = is_string($payload['date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $payload['date']) === 1
+        ? (string) $payload['date']
+        : date('Y-m-d');
+    $lundi = $lundiDe($date);
+    $dimanche = date('Y-m-d', strtotime($lundi) + 6 * 86400);
+    $pdo = $pdoDeSession($session);
+    $statement = $pdo->prepare(
+        'SELECT a.id, a.date, a.depart_prevu, a.statut, tt.nom AS tournee_nom,
+                (SELECT COUNT(*) FROM tournees_types_lieux ttl
+                 WHERE ttl.tournee_type_id = a.tournee_type_id AND ttl.archive = 0) AS points
+         FROM affectations a
+         JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
+         WHERE a.entreprise_id = ? AND a.chauffeur_id = ? AND a.date BETWEEN ? AND ?
+         ORDER BY a.date, a.depart_prevu'
+    );
+    $statement->execute([(string) $session['entreprise_id'], (string) $session['utilisateur']['id'], $lundi, $dimanche]);
+    $affectations = [];
+    foreach ($statement->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+        $affectations[] = [
+            'id' => (string) $row['id'],
+            'date' => (string) $row['date'],
+            'tournee_nom' => (string) $row['tournee_nom'],
+            'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
+            'statut' => (string) $row['statut'],
+            'points' => (int) $row['points'],
+        ];
+    }
+    Response::success(['lundi' => $lundi, 'affectations' => $affectations]);
+});
+
 $router->register('tours.sync', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
@@ -1296,6 +1330,9 @@ $router->register('repartition.calculer', static function (Request $request) use
     $dureeMax = isset($payload['duree_max']) && is_numeric($payload['duree_max'])
         ? (int) $payload['duree_max']
         : RepartitionService::DEFAULT_DUREE_MAX;
+    $chargement = isset($payload['chargement_min']) && is_numeric($payload['chargement_min'])
+        ? (int) $payload['chargement_min']
+        : RepartitionService::DEFAULT_CHARGEMENT;
 
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
@@ -1355,7 +1392,8 @@ $router->register('repartition.calculer', static function (Request $request) use
             $entreprise,
             $date,
             $heureDepart,
-            $dureeMax
+            $dureeMax,
+            $chargement
         );
     } catch (InvalidArgumentException $error) {
         Response::error('INVALID_REPARTITION', $error->getMessage(), 400);
@@ -1381,6 +1419,9 @@ $router->register('repartition.evaluer', static function (Request $request) use 
     $dureeMax = isset($payload['duree_max']) && is_numeric($payload['duree_max'])
         ? (int) $payload['duree_max']
         : RepartitionService::DEFAULT_DUREE_MAX;
+    $chargement = isset($payload['chargement_min']) && is_numeric($payload['chargement_min'])
+        ? (int) $payload['chargement_min']
+        : RepartitionService::DEFAULT_CHARGEMENT;
     $tourneesRaw = is_array($payload['tournees'] ?? null) ? array_values($payload['tournees']) : [];
     $modifiees = is_array($payload['modifiees'] ?? null) ? array_values($payload['modifiees']) : [];
 
@@ -1424,7 +1465,8 @@ $router->register('repartition.evaluer', static function (Request $request) use 
             $date,
             $heureDepart,
             $dureeMax,
-            $modifiees
+            $modifiees,
+            $chargement
         );
     } catch (InvalidArgumentException $error) {
         Response::error('INVALID_REPARTITION', $error->getMessage(), 400);

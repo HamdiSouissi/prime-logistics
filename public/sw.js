@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v75';
-const ASSET_VERSION = 'v75';
+const VERSION = 'prime-v87';
+const ASSET_VERSION = 'v87';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -31,6 +31,7 @@ const SHELL_ASSETS = [
   '/assets/css/phase7bis.css',
   '/assets/css/clarte.css',
   '/assets/css/liquid-glass.css',
+  '/assets/css/chauffeur-lg.css',
   '/assets/js/ui/clarte.js',
   '/assets/css/debug.css',
   '/assets/fonts/geist-latin-400-800.woff2',
@@ -63,6 +64,8 @@ const SHELL_ASSETS = [
   '/assets/js/app.js',
   '/assets/js/lg-animations.js',
   '/assets/js/lg-windows.js',
+  '/assets/js/voir-en-tant-que.js',
+  '/assets/js/chauffeur-lg.js',
   '/assets/js/road-routes.js',
   '/assets/js/liquid-glass.js',
   '/assets/js/core/learning.js',

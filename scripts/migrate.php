@@ -55,6 +55,8 @@ $pdo->exec(
         PRIMARY KEY (version)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
 );
+// V1.3.2 : les noms de migration dépassent 20 caractères (« 004_repartition_ponctuelle »).
+$pdo->exec('ALTER TABLE schema_migrations MODIFY version VARCHAR(100) NOT NULL');
 
 $applied = $pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
 
@@ -84,6 +86,16 @@ foreach ($files as $file) {
         $statement->execute([$version]);
         echo $version . " — appliquée\n";
     } catch (Throwable $e) {
+        // Changement déjà présent dans la base (migration appliquée mais non enregistrée,
+        // par exemple après l'ancienne limite de 20 caractères) : on l'enregistre et on continue.
+        // 1050 table, 1060 colonne, 1061 index, 1826 clé étrangère déjà existants.
+        $code = $e instanceof PDOException ? (int) ($e->errorInfo[1] ?? 0) : 0;
+        if (in_array($code, [1050, 1060, 1061, 1826], true)) {
+            $statement = $pdo->prepare('INSERT IGNORE INTO schema_migrations (version) VALUES (?)');
+            $statement->execute([$version]);
+            echo $version . " — déjà présente dans la base, enregistrée\n";
+            continue;
+        }
         fwrite(STDERR, $version . " — ÉCHEC : " . $e->getMessage() . "\n");
         exit(1);
     }
