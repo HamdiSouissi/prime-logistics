@@ -548,6 +548,104 @@ export function animerFermetureFeuille(sheetEl, backdropEl = null, onDone = null
   }
 }
 
+/** Alerte Apple : fondu du voile (160 ms) et ressort de la carte (.92 → 1 en 260 ms). */
+export function animerOuvertureAlerte(alertEl, backdropEl = null) {
+  terminerNavigationEnCours();
+  if (estMouvementReduit()) {
+    if (backdropEl) {
+      lancerAnimation(backdropEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' }, { props: ['opacity'], groupe: 'nav' });
+    }
+    if (alertEl) {
+      lancerAnimation(alertEl, [{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' }, { props: ['opacity'], groupe: 'nav' });
+    }
+    return;
+  }
+
+  if (backdropEl) {
+    lancerAnimation(
+      backdropEl,
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 160, easing: 'ease-out' },
+      { props: ['opacity'], groupe: 'nav' },
+    );
+  }
+  if (alertEl) {
+    lancerAnimation(
+      alertEl,
+      [
+        { transform: 'scale(.92)', opacity: 0 },
+        { transform: 'scale(1)', opacity: 1 },
+      ],
+      { duration: 260, easing: 'cubic-bezier(.2, 1.1, .3, 1)' },
+      { props: ['transform', 'opacity'], groupe: 'nav' },
+    );
+  }
+}
+
+/** Alerte Apple : fermeture (140 ms ease-in, ou fondu 120 ms en reduced-motion). */
+export function animerFermetureAlerte(alertEl, backdropEl = null, onDone = null) {
+  terminerNavigationEnCours();
+  if (!alertEl && !backdropEl) {
+    onDone?.();
+    return;
+  }
+
+  const duree = estMouvementReduit() ? 120 : 140;
+  let fait = false;
+  const finir = (anim) => {
+    if (!fait) {
+      fait = true;
+      onDone?.();
+    }
+    try {
+      anim?.cancel();
+    } catch {
+      // déjà annulée
+    }
+  };
+
+  if (backdropEl) {
+    lancerAnimation(
+      backdropEl,
+      [{ opacity: 1 }, { opacity: 0 }],
+      { duration: duree, easing: 'ease-in', fill: 'forwards' },
+      {
+        props: ['opacity'],
+        groupe: 'nav',
+        onDone: (anim) => {
+          if (!alertEl) finir(anim);
+          else {
+            try {
+              anim?.cancel();
+            } catch {
+              // déjà annulée
+            }
+          }
+        },
+      },
+    );
+  }
+
+  if (alertEl) {
+    const keyframes = estMouvementReduit()
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : [
+        { transform: 'scale(1)', opacity: 1 },
+        { transform: 'scale(.96)', opacity: 0 },
+      ];
+    lancerAnimation(
+      alertEl,
+      keyframes,
+      { duration: duree, easing: 'ease-in', fill: 'forwards' },
+      {
+        props: estMouvementReduit() ? ['opacity'] : ['transform', 'opacity'],
+        groupe: 'nav',
+        onDone: finir,
+      },
+    );
+  }
+}
+
 /** B5 : Entrée d'une notification Liquid Glass. */
 export function animerEntreeNotification(notifEl) {
   if (!notifEl) return;

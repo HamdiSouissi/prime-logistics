@@ -2,7 +2,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
-import { animerFermetureFeuille, animerOuvertureFeuille } from '../lg-animations.js';
+import { animerFermetureAlerte, animerOuvertureAlerte } from '../lg-animations.js';
 import {
   clearTourTypePickerLayer,
   getMapInstance,
@@ -1092,6 +1092,58 @@ async function executerAjoutPoints(tourType, placeIds, root) {
   }
 }
 
+function iconeAlerteSvg() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'tt-alert__icon');
+  svg.setAttribute('viewBox', '0 0 52 52');
+  svg.setAttribute('width', '52');
+  svg.setAttribute('height', '52');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  const grad = document.createElementNS(SVG_NS, 'linearGradient');
+  grad.setAttribute('id', 'tt-alert-grad');
+  grad.setAttribute('x1', '0');
+  grad.setAttribute('y1', '0');
+  grad.setAttribute('x2', '0');
+  grad.setAttribute('y2', '1');
+
+  const stop1 = document.createElementNS(SVG_NS, 'stop');
+  stop1.setAttribute('offset', '0%');
+  stop1.setAttribute('stop-color', '#FFB340');
+  const stop2 = document.createElementNS(SVG_NS, 'stop');
+  stop2.setAttribute('offset', '100%');
+  stop2.setAttribute('stop-color', '#FF9F0A');
+  grad.append(stop1, stop2);
+  defs.append(grad);
+
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'M26 6.5c1.6 0 3 .8 3.8 2.2l17.4 30.2c1.7 3-.4 6.6-3.8 6.6H8.6c-3.4 0-5.5-3.6-3.8-6.6L22.2 8.7c.8-1.4 2.2-2.2 3.8-2.2z');
+  path.setAttribute('fill', 'url(#tt-alert-grad)');
+
+  const rect = document.createElementNS(SVG_NS, 'rect');
+  rect.setAttribute('x', '24');
+  rect.setAttribute('y', '18');
+  rect.setAttribute('width', '4');
+  rect.setAttribute('height', '14');
+  rect.setAttribute('rx', '2');
+  rect.setAttribute('fill', '#fff');
+
+  const circle = document.createElementNS(SVG_NS, 'circle');
+  circle.setAttribute('cx', '26');
+  circle.setAttribute('cy', '37.5');
+  circle.setAttribute('r', '2.4');
+  circle.setAttribute('fill', '#fff');
+
+  svg.append(defs, path, rect, circle);
+  return svg;
+}
+
+function libelleArticleTournee(nom) {
+  const n = String(nom ?? '').trim();
+  return /^tourn/i.test(n) ? `la ${n}` : `« ${n} »`;
+}
+
 function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
   nettoyerFeuilleConflit?.();
   document.querySelector('.tt-conflict-backdrop')?.remove();
@@ -1123,13 +1175,15 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
   const decisions = decisionsGarder();
   const estUnique = conflits.length === 1;
   let fermee = false;
+  let focusInitial = null;
+  let onEnter = null;
 
   const fermer = (resultat = decisionsGarder()) => {
     if (fermee) return;
     fermee = true;
     window.removeEventListener('keydown', onKey);
     nettoyerFeuilleConflit = null;
-    animerFermetureFeuille(sheet, backdrop, () => {
+    animerFermetureAlerte(sheet, backdrop, () => {
       backdrop.remove();
       onDecision?.(resultat);
       restaurerFocus();
@@ -1137,11 +1191,17 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
   };
 
   const onKey = (event) => {
-    if (event.key === 'Escape') fermer(decisionsGarder());
+    if (event.key === 'Escape') {
+      fermer(decisionsGarder());
+      return;
+    }
+    if (event.key === 'Enter' && onEnter) {
+      onEnter(event);
+    }
   };
   window.addEventListener('keydown', onKey);
 
-  const sheet = el('div', { className: 'lg tt-conflict-sheet' });
+  const sheet = el('div', { className: estUnique ? 'tt-alert' : 'lg tt-conflict-sheet' });
   const backdrop = el('div', {
     className: 'tt-conflict-backdrop',
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tt-conflict-title' },
@@ -1154,39 +1214,61 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
 
   if (estUnique) {
     const { place, autre } = conflits[0];
+    const nomTour = String(autre.name ?? '').trim();
+    const avecLa = /^tourn/i.test(nomTour);
+    const btnGarder = el('button', {
+      className: 'tt-alert__btn tt-alert__btn--sec',
+      attrs: { type: 'button', 'aria-label': `Garder sur ${autre.name}` },
+      text: 'Garder',
+      on: {
+        click: () => {
+          decisions.set(place.id, 'garder');
+          fermer(decisions);
+        },
+      },
+    });
+    const btnDeplacer = el('button', {
+      className: 'tt-alert__btn tt-alert__btn--pri',
+      attrs: { type: 'button', 'aria-label': `Déplacer vers ${tourType.name}` },
+      text: 'Déplacer',
+      on: {
+        click: () => {
+          decisions.set(place.id, 'deplacer');
+          fermer(decisions);
+        },
+      },
+    });
+    focusInitial = btnDeplacer;
+    onEnter = (event) => {
+      if (document.activeElement === btnGarder) return;
+      event.preventDefault();
+      decisions.set(place.id, 'deplacer');
+      fermer(decisions);
+    };
+
     sheet.append(
+      iconeAlerteSvg(),
       el('h2', {
-        className: 'tt-conflict-title',
+        className: 'tt-alert__title',
         attrs: { id: 'tt-conflict-title' },
-        text: `Ce point est déjà ${libelleDansTournee(autre.name)}`,
-      }),
-      el('p', {
-        className: 'tt-conflict-sub',
-        text: place.adresse ? `${place.nom} · ${place.adresse}` : place.nom,
-      }),
-      el('div', { className: 'tt-conflict-actions' }, [
-        el('button', {
-          className: 'pill pg',
-          attrs: { type: 'button' },
-          text: `Garder sur ${autre.name}`,
-          on: {
-            click: () => {
-              decisions.set(place.id, 'garder');
-              fermer(decisions);
-            },
-          },
+      }, [
+        document.createTextNode(avecLa ? 'Ce point est déjà dans la ' : 'Ce point est déjà dans « '),
+        el('i', { className: 'tt-alert__dot', style: { background: autre.color }, attrs: { 'aria-hidden': 'true' } }),
+        document.createTextNode(avecLa ? nomTour : `${nomTour} »`),
+      ]),
+      el('p', { className: 'tt-alert__msg' }, [
+        el('span', {
+          className: 'tt-alert__place',
+          text: place.adresse ? `${place.nom} · ${place.adresse}` : place.nom,
         }),
-        el('button', {
-          className: 'pill pk',
-          attrs: { type: 'button' },
-          text: `Déplacer vers ${tourType.name}`,
-          on: {
-            click: () => {
-              decisions.set(place.id, 'deplacer');
-              fermer(decisions);
-            },
-          },
+        el('span', {
+          className: 'tt-alert__hint',
+          text: `Le déplacer le retirera de ${libelleArticleTournee(autre.name)}.`,
         }),
+      ]),
+      el('div', { className: 'tt-alert__actions' }, [
+        btnGarder,
+        btnDeplacer,
       ]),
     );
   } else {
@@ -1289,8 +1371,8 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
   };
 
   hote.append(backdrop);
-  animerOuvertureFeuille(sheet, backdrop);
-  sheet.querySelector('button')?.focus({ preventScroll: true });
+  animerOuvertureAlerte(sheet, backdrop);
+  (focusInitial ?? sheet.querySelector('button'))?.focus({ preventScroll: true });
 }
 
 function appliquerDecisionsConflit(decisions) {
