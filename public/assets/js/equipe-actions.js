@@ -4,10 +4,11 @@
 // users.reset_password, users.deactivate) ; le mot de passe temporaire est
 // affiché une seule fois, jamais persisté.
 
-import { apiRequest } from './api.js';
+import { apiRequest, formaterErreurApi } from './api.js';
 import { confirmDialog } from './ui/dialog.js';
 import { show } from './ui/island.js';
 import { showToast } from './ui/toast.js';
+import { notifierBureau } from './liquid-glass.js';
 import { getState, setState, SCREENS } from './state.js';
 import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
 
@@ -18,16 +19,17 @@ export const ROLE_LABELS = {
   admin: 'Administrateur',
 };
 
-/** Ouvre l'écran Équipe (admin) : première charge de la liste. */
+/** Ouvre l'écran Équipe (admin) : conserve les données si déjà chargées et rafraîchit. */
 export function ouvrirEquipe() {
-  setState({ screen: SCREENS.EQUIPE, compteSheet: null, equipeUsers: null, equipeError: false });
+  setState({ screen: SCREENS.EQUIPE, compteSheet: null, equipeError: null });
   chargerEquipe();
 }
 
 /** Recharge la liste des comptes (users.list). */
 export function chargerEquipe() {
-  setState({ equipeLoading: true, equipeError: false });
-  demarrerRebondDock('equipe');
+  const dejaCharge = Array.isArray(getState().equipeUsers);
+  setState({ equipeLoading: true, equipeError: null });
+  if (!dejaCharge) demarrerRebondDock('equipe');
   // V1.3 : la semaine (planning.week) et les tournées types (tourtypes.stats) enrichissent
   // les lignes et la fiche ; leur échec ne bloque jamais la liste des comptes.
   const semaine = apiRequest('planning.week', {}).catch(() => null);
@@ -39,14 +41,20 @@ export function chargerEquipe() {
         equipeSemaine: Array.isArray(week?.days) ? week.days : null,
         equipeTourStats: Array.isArray(tt?.stats) ? tt.stats : null,
         equipeLoading: false,
-        equipeError: false,
+        equipeError: null,
       });
     })
-    .catch(() => {
-      setState({ equipeLoading: false, equipeError: true });
+    .catch((error) => {
+      const motif = formaterErreurApi(error);
+      if (Array.isArray(getState().equipeUsers)) {
+        setState({ equipeLoading: false, equipeError: null });
+        notifierBureau(motif, { ton: 'warning', duree: 3500 });
+      } else {
+        setState({ equipeLoading: false, equipeError: motif });
+      }
     })
     .finally(() => {
-      arreterRebondDock('equipe');
+      if (!dejaCharge) arreterRebondDock('equipe');
     });
 }
 

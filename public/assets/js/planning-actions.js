@@ -4,35 +4,85 @@
 // gris + « Réessayer », jamais de donnée inventée.
 
 import { SCREENS, getState, setState } from './state.js';
-import { apiRequest } from './api.js';
+import { apiRequest, formaterErreurApi, invaliderCacheApi } from './api.js';
 import { getUtilisateur, getEntreprise } from './auth.js';
 import { show } from './ui/island.js';
 import { notifierBureau } from './liquid-glass.js';
 import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
+
+const planningWeekCache = new Map(); // lundi ISO -> réponse planning.week
+let planningGeneration = 0;
+
+function ajouterJoursIso(dateIso, jours) {
+  const date = new Date(`${dateIso}T12:00:00`);
+  date.setDate(date.getDate() + jours);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function lundiDeIso(dateIso) {
+  const date = new Date(`${dateIso}T12:00:00`);
+  const ecart = (date.getDay() + 6) % 7;
+  date.setDate(date.getDate() - ecart);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** Vide le cache des semaines (à appeler lors d'une déconnexion ou d'un changement de compte). */
+export function viderCachePlanning() {
+  planningWeekCache.clear();
+  planningGeneration += 1;
+}
 
 /** Lundi de la semaine affichée : date ISO du jour affiché (toute la semaine). */
 export function dateSemaineAffichee() {
   return getState().planningDate ?? new Date().toISOString().slice(0, 10);
 }
 
-/** Décale la semaine affichée de `delta` semaines et recharge. */
+function prechargerSemaineSilencieuse(lundi) {
+  if (planningWeekCache.has(lundi)) return;
+  void apiRequest('planning.week', { date: lundi })
+    .then((data) => {
+      if (data && Array.isArray(data.days)) {
+        planningWeekCache.set(data.lundi || lundi, data);
+      }
+    })
+    .catch(() => {
+      // Préchargement silencieux : aucun message en cas d'échec.
+    });
+}
+
+function prechargerVoisines(lundi) {
+  prechargerSemaineSilencieuse(ajouterJoursIso(lundi, -7));
+  prechargerSemaineSilencieuse(ajouterJoursIso(lundi, 7));
+}
+
+/** Décale la semaine affichée de `delta` semaines : affichage immédiat si en cache, puis rafraîchissement. */
 export function changerSemaine(delta) {
-  const date = new Date(`${dateSemaineAffichee()}T12:00:00`);
-  date.setDate(date.getDate() + delta * 7);
-  const iso = date.toISOString().slice(0, 10);
-  setState({ planningDate: iso });
+  const iso = ajouterJoursIso(dateSemaineAffichee(), delta * 7);
+  const lundi = lundiDeIso(iso);
+  const enCache = planningWeekCache.get(lundi) ?? null;
+  if (enCache) {
+    setState({ planningDate: iso, planningWeek: enCache, planningLoading: false, planningError: null });
+    prechargerVoisines(enCache.lundi || lundi);
+    void chargerPlanning(true, { silencieux: true });
+    return;
+  }
+  setState({ planningDate: iso, planningError: null });
   void chargerPlanning(true);
 }
 
 /** Ouvre l'écran Planning (barre de l'accueil, encadrement). */
 export function openPlanning() {
   const state = getState();
+  const iso = state.planningDate ?? new Date().toISOString().slice(0, 10);
+  const lundi = lundiDeIso(iso);
+  const enCache = planningWeekCache.get(lundi) ?? state.planningWeek ?? null;
   setState({
     screen: SCREENS.PLANNING,
-    planningDate: state.planningDate ?? new Date().toISOString().slice(0, 10),
+    planningDate: iso,
+    planningWeek: enCache,
     planningError: null,
   });
-  void chargerPlanning(Boolean(state.planningWeek));
+  void chargerPlanning(true, { silencieux: Boolean(enCache) });
 }
 
 /** Charge les statistiques des tournées types, avec repli sur tourtypes.list. */
@@ -58,18 +108,32 @@ async function chargerTourTypesStats() {
 }
 
 /** Charge `planning.week` (et les stats de tournées types) pour la semaine affichée. */
-export async function chargerPlanning(force = false) {
+export async function chargerPlanning(force = false, { silencieux = false } = {}) {
   const state = getState();
-  if (state.planningLoading) return;
-  if (!force && state.planningWeek) return;
-  setState({ planningLoading: true, planningError: null });
-  demarrerRebondDock('planning');
+  const iso = dateSemaineAffichee();
+  const lundi = lundiDeIso(iso);
+  const enCache = planningWeekCache.get(lundi) ?? null;
+
+  if (!force && state.planningWeek && !silencieux) return;
+  const gen = ++planningGeneration;
+
+  const dejaAffiche = Boolean(state.planningWeek || enCache);
+  if (!dejaAffiche && !silencieux) {
+    setState({ planningLoading: true, planningError: null });
+    demarrerRebondDock('planning');
+  }
+
   try {
     const [weekData, stats] = await Promise.all([
-      apiRequest('planning.week', { date: dateSemaineAffichee() }),
+      apiRequest('planning.week', { date: iso }),
       chargerTourTypesStats().catch(() => getState().planningStats),
     ]);
-    const patch = { planningWeek: weekData, planningLoading: false };
+    if (weekData && Array.isArray(weekData.days)) {
+      planningWeekCache.set(weekData.lundi || lundi, weekData);
+      prechargerVoisines(weekData.lundi || lundi);
+    }
+    if (gen !== planningGeneration) return;
+    const patch = { planningWeek: weekData, planningLoading: false, planningError: null };
     if (Array.isArray(stats)) {
       patch.planningStats = stats;
       const points = {};
@@ -77,25 +141,44 @@ export async function chargerPlanning(force = false) {
       patch.planningPoints = points;
     }
     setState(patch);
-  } catch {
-    setState({ planningLoading: false, planningError: true });
+  } catch (error) {
+    if (gen !== planningGeneration) return;
+    const motif = formaterErreurApi(error);
+    if (getState().planningWeek) {
+      setState({ planningLoading: false, planningError: null });
+      notifierBureau(motif, { ton: 'warning', duree: 3500 });
+    } else {
+      setState({ planningLoading: false, planningError: motif });
+    }
   } finally {
-    arreterRebondDock('planning');
+    if (!dejaAffiche && !silencieux) {
+      arreterRebondDock('planning');
+    }
   }
 }
 
 /** Recharge silencieux après une écriture (assign / unassign / copie). */
 async function rechargerSemaine() {
+  const iso = dateSemaineAffichee();
+  const lundi = lundiDeIso(iso);
   try {
     const [data, stats] = await Promise.all([
-      apiRequest('planning.week', { date: dateSemaineAffichee() }),
+      apiRequest('planning.week', { date: iso }),
       chargerTourTypesStats().catch(() => null),
     ]);
-    const patch = { planningWeek: data };
+    if (data && Array.isArray(data.days)) {
+      planningWeekCache.set(data.lundi || lundi, data);
+    }
+    const patch = { planningWeek: data, planningError: null };
     if (Array.isArray(stats)) patch.planningStats = stats;
     setState(patch);
-  } catch {
-    setState({ planningError: true });
+  } catch (error) {
+    const motif = formaterErreurApi(error);
+    if (getState().planningWeek) {
+      notifierBureau(motif, { ton: 'warning', duree: 3500 });
+    } else {
+      setState({ planningError: motif });
+    }
   }
 }
 
@@ -219,11 +302,70 @@ export function bandeauxDuJour() {
   return bandeaux;
 }
 
-/** « Enregistrer » : `planning.assign`, puis retour au planning rechargé. */
+function clonerSemaine(week) {
+  if (!week || !Array.isArray(week.days)) return week;
+  return {
+    ...week,
+    days: week.days.map((d) => ({
+      ...d,
+      affectations: Array.isArray(d.affectations) ? d.affectations.map((a) => ({ ...a })) : [],
+    })),
+  };
+}
+
+function appliquerAffectationOptimiste(week, sheet, options) {
+  if (!week || !Array.isArray(week.days)) return week;
+  const tourtype = (options?.tourtypes ?? []).find((t) => String(t.id) === String(sheet.tourtypeId));
+  const chauffeur = (options?.comptes ?? []).find((c) => String(c.id) === String(sheet.chauffeurId));
+  const suivante = clonerSemaine(week);
+  const jour = suivante.days.find((d) => d.date === sheet.date);
+  if (!jour) return suivante;
+
+  const existante = jour.affectations.find((a) =>
+    (sheet.affectationId && String(a.id) === String(sheet.affectationId))
+    || String(a.chauffeur_id) === String(sheet.chauffeurId)
+  );
+  jour.affectations = jour.affectations.filter((a) =>
+    !(sheet.affectationId && String(a.id) === String(sheet.affectationId))
+    && String(a.chauffeur_id) !== String(sheet.chauffeurId)
+  );
+  jour.affectations.push({
+    id: sheet.affectationId ?? existante?.id ?? `tmp-${Date.now()}`,
+    tourtype_id: String(sheet.tourtypeId),
+    tourtype_nom: tourtype?.nom ?? existante?.tourtype_nom ?? 'Tournée',
+    chauffeur_id: String(sheet.chauffeurId),
+    chauffeur_nom: chauffeur?.nom ?? existante?.chauffeur_nom ?? '',
+    depart_prevu: sheet.depart ? sheet.depart.slice(0, 5) : null,
+    statut: existante?.statut ?? 'prevue',
+    ordre_modifie_par_chauffeur: Boolean(existante?.ordre_modifie_par_chauffeur),
+  });
+  return suivante;
+}
+
+function appliquerRetraitOptimiste(week, affectationId) {
+  if (!week || !Array.isArray(week.days)) return week;
+  const suivante = clonerSemaine(week);
+  for (const jour of suivante.days) {
+    jour.affectations = jour.affectations.filter((a) => String(a.id) !== String(affectationId));
+  }
+  return suivante;
+}
+
+/** « Enregistrer » : mise à jour optimiste immédiate, `planning.assign`, puis un seul rechargement silencieux. */
 export async function enregistrerAffectation() {
-  const sheet = getState().affectationSheet;
+  const state = getState();
+  const sheet = state.affectationSheet;
   if (!sheet || !sheet.tourtypeId || !sheet.chauffeurId || sheet.saving) return;
-  patchAffectation({ saving: true, error: null });
+
+  const snapshot = state.planningWeek ? clonerSemaine(state.planningWeek) : null;
+  const optimiste = snapshot ? appliquerAffectationOptimiste(snapshot, sheet, state.affectationOptions) : null;
+  const lundiSnapshot = snapshot?.lundi ?? lundiDeIso(sheet.date);
+  if (optimiste) {
+    planningWeekCache.set(lundiSnapshot, optimiste);
+    setState({ planningWeek: optimiste });
+  }
+  fermerAffectation();
+
   try {
     await apiRequest('planning.assign', {
       affectation_id: sheet.affectationId ?? null,
@@ -232,26 +374,44 @@ export async function enregistrerAffectation() {
       chauffeur_id: sheet.chauffeurId,
       depart_prevu: sheet.depart || null,
     });
-    fermerAffectation();
+    invaliderCacheApi('tourtypes.stats');
     await rechargerSemaine();
   } catch (error) {
-    patchAffectation({ saving: false, error: error?.message ?? 'Enregistrement impossible. Réessayez.' });
+    if (snapshot) {
+      planningWeekCache.set(lundiSnapshot, snapshot);
+      setState({ planningWeek: snapshot });
+    }
+    notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 4000 });
   }
 }
 
-/** « Retirer » : `planning.unassign`, notification, retour au planning rechargé. */
+/** « Retirer » : mise à jour optimiste immédiate, `planning.unassign`, notification et rechargement silencieux. */
 export async function retirerAffectation() {
-  const sheet = getState().affectationSheet;
+  const state = getState();
+  const sheet = state.affectationSheet;
   if (!sheet?.affectationId || sheet.saving) return;
-  patchAffectation({ saving: true, error: null });
+
+  const snapshot = state.planningWeek ? clonerSemaine(state.planningWeek) : null;
+  const optimiste = snapshot ? appliquerRetraitOptimiste(snapshot, sheet.affectationId) : null;
+  const lundiSnapshot = snapshot?.lundi ?? lundiDeIso(sheet.date);
+  if (optimiste) {
+    planningWeekCache.set(lundiSnapshot, optimiste);
+    setState({ planningWeek: optimiste });
+  }
+  fermerAffectation();
+
   try {
     await apiRequest('planning.unassign', { id: sheet.affectationId });
-    fermerAffectation();
+    invaliderCacheApi('tourtypes.stats');
     void show({ icon: 'check', title: 'Affectation retirée' });
     notifierBureau('Affectation retirée');
     await rechargerSemaine();
   } catch (error) {
-    patchAffectation({ saving: false, error: error?.message ?? 'Retrait impossible. Réessayez.' });
+    if (snapshot) {
+      planningWeekCache.set(lundiSnapshot, snapshot);
+      setState({ planningWeek: snapshot });
+    }
+    notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 4000 });
   }
 }
 

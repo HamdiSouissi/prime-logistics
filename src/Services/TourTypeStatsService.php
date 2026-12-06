@@ -39,6 +39,7 @@ final class TourTypeStatsService
         $joursMap = $this->joursHabituelsParType($entrepriseId);
         $chauffeursMap = $this->chauffeursHabituelsParType($entrepriseId);
         $actifsMap = $this->pointsActifsOrdonnes($entrepriseId);
+        $historiqueMap = $this->dureesHistoriquesParType($entrepriseId);
 
         $out = [];
         foreach ($types as $type) {
@@ -48,7 +49,7 @@ final class TourTypeStatsService
             $joursIso = $joursMap[$id] ?? [];
             $joursLabels = array_values(array_map(static fn (int $j): string => self::JOURS_COURTS[$j], $joursIso));
 
-            $estimation = $this->estimerDuree($entrepriseId, $id, $entreprise, $actifsMap[$id] ?? []);
+            $estimation = $this->estimerDuree($entreprise, $actifsMap[$id] ?? [], $historiqueMap[$id] ?? []);
 
             $out[] = [
                 'id' => $id,
@@ -212,30 +213,51 @@ final class TourTypeStatsService
     }
 
     /**
+     * Charge en une seule requête les 4 dernières durées réelles par tournée type (évite le N+1).
+     *
+     * @return array<string, list<int>>
+     */
+    private function dureesHistoriquesParType(string $entrepriseId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT tournee_type_id, TIMESTAMPDIFF(SECOND, depart_reel, fin_reelle) AS duree_s
+             FROM tournees
+             WHERE entreprise_id = ?
+               AND tournee_type_id IS NOT NULL
+               AND depart_reel IS NOT NULL
+               AND fin_reelle IS NOT NULL
+               AND fin_reelle > depart_reel
+             ORDER BY tournee_type_id, date DESC, fin_reelle DESC'
+        );
+        $stmt->execute([$entrepriseId]);
+        $map = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $tid = (string) $row['tournee_type_id'];
+            $dureeS = (int) $row['duree_s'];
+            if ($dureeS <= 0) {
+                continue;
+            }
+            if (!isset($map[$tid])) {
+                $map[$tid] = [];
+            }
+            if (count($map[$tid]) < 4) {
+                $map[$tid][] = $dureeS;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
      * Moyenne des 4 dernières tournées réelles terminées ; sinon calcul
      * (durées sur place + trajets dépôt → points → dépôt × 1,3 à 25 km/h).
      *
      * @param list<array{lat: float, lng: float, type: string}> $points
+     * @param list<int> $hist
      * @return array{duree_s: int, source: string}
      */
-    private function estimerDuree(string $entrepriseId, string $tourneeTypeId, array $entreprise, array $points): array
+    private function estimerDuree(array $entreprise, array $points, array $hist): array
     {
-        $stmt = $this->pdo->prepare(
-            'SELECT TIMESTAMPDIFF(SECOND, depart_reel, fin_reelle) AS duree_s
-             FROM tournees
-             WHERE entreprise_id = ?
-               AND tournee_type_id = ?
-               AND depart_reel IS NOT NULL
-               AND fin_reelle IS NOT NULL
-               AND fin_reelle > depart_reel
-             ORDER BY date DESC, fin_reelle DESC
-             LIMIT 4'
-        );
-        $stmt->execute([$entrepriseId, $tourneeTypeId]);
-        $hist = array_values(array_filter(
-            array_map(static fn (array $r): int => (int) $r['duree_s'], $stmt->fetchAll(\PDO::FETCH_ASSOC)),
-            static fn (int $s): bool => $s > 0
-        ));
         if ($hist !== []) {
             return [
                 'duree_s' => (int) round(array_sum($hist) / count($hist)),

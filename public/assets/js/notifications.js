@@ -97,6 +97,7 @@ function afficherNotification(notif) {
 /** Récupère les notifications non lues du chauffeur et met à jour la pastille du Dock. */
 export async function verifierNotifications({ silencieuse = false } = {}) {
   if (enCours || !estChauffeurConnecte() || globalThis.navigator?.onLine === false) return;
+  if (globalThis.document?.visibilityState !== 'visible') return;
   enCours = true;
   try {
     const data = await apiRequest('notifications.unread', {});

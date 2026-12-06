@@ -4,9 +4,10 @@
 // Rafraîchi toutes les 20 s UNIQUEMENT quand l'écran est ouvert et la page visible.
 
 import { clear, el, icon } from './ui/dom.js';
-import { apiRequest } from './api.js';
+import { apiRequest, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
+import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
 import { pointsOf } from './route-style.js';
@@ -30,6 +31,7 @@ const repliees = new Set();    // tournées terminées repliées par l'utilisate
 const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
 const echecsAcquittes = new Set(); // échecs déjà fermés ou ouverts par l'utilisateur
 let dernierSuccesLf = '--:--';
+let dejaCharge = false;
 
 function couleurPour(tour) {
   return couleurTournee(tour?.tournee_type?.nom);
@@ -620,11 +622,31 @@ export async function chargerEnDirect({ fenetre, onClickTour, initial = false })
     }
     const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour });
     fenetre.replaceChildren(...contenu);
+    dejaCharge = true;
     dessinerCarte(liste, gen, hasNotif, onClickTour);
-  } catch {
+  } catch (error) {
     if (gen !== generation) return;
-    if (!fenetre.querySelector('.sd-offline')) {
-      fenetre.prepend(bandeauHorsLigne());
+    const motif = formaterErreurApi(error);
+    if (dejaCharge) {
+      if (!fenetre.querySelector('.sd-offline')) {
+        fenetre.prepend(bandeauHorsLigne());
+      }
+      notifierBureau(motif, { ton: 'warning', duree: 3500 });
+    } else {
+      fenetre.replaceChildren(
+        el('div', { className: 'win-body planning-error' }, [
+          el('div', { className: 'notice notice--warning' }, [
+            icon('warning', 16),
+            el('span', { text: motif }),
+          ]),
+          el('button', {
+            type: 'button',
+            className: 'pill pg',
+            text: 'Réessayer',
+            on: { click: () => void chargerEnDirect({ fenetre, onClickTour, initial: true }) },
+          }),
+        ]),
+      );
     }
   } finally {
     if (initial) arreterRebondDock('endirect');
@@ -633,7 +655,7 @@ export async function chargerEnDirect({ fenetre, onClickTour, initial = false })
 
 /** Reprise immédiate au retour au premier plan, sans appel en arrière-plan. */
 function quandVisibilite() {
-  if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre) return;
+  if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre?.isConnected) return;
   void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
 }
 
@@ -645,7 +667,7 @@ export function demarrerEnDirect({ fenetre, onClickTour }) {
   void chargerEnDirect({ fenetre, onClickTour, initial: true });
 
   minuteur = globalThis.setInterval(() => {
-    if (globalThis.document?.visibilityState !== 'visible') return;
+    if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre?.isConnected) return;
     void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
   }, 20000);
 
@@ -655,6 +677,7 @@ export function demarrerEnDirect({ fenetre, onClickTour }) {
 /** Arrêt en quittant l'écran (aucun appel en arrière-plan). */
 export function arreterEnDirect() {
   generation += 1;
+  dejaCharge = false;
   if (minuteur) clearInterval(minuteur);
   minuteur = 0;
   globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);

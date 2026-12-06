@@ -31,12 +31,16 @@ use PrimeLogistics\Services\TspSolver;
  */
 
 /** Session valide, avec le rôle exigé (sinon 403) et l'entreprise de la session. */
-$sessionOuRefusee = static function (array $roles = []) use ($buildAuth, $request): array {
-    $auth = $buildAuth();
-    if ($auth === null) {
-        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+$sessionOuRefusee = static function (array $roles = []) use ($buildAuth, $request, &$sessionCourante): array {
+    $session = $sessionCourante;
+    if ($session === null) {
+        $auth = $buildAuth();
+        if ($auth === null) {
+            Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+        }
+        $session = authentifie($auth, $request);
+        $sessionCourante = $session;
     }
-    $session = authentifie($auth, $request);
     if ($roles !== [] && !in_array((string) $session['utilisateur']['role'], $roles, true)) {
         Response::error('FORBIDDEN', 'Action réservée à votre responsable.', 403);
     }

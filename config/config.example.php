@@ -30,8 +30,8 @@ return [
         // Audit SEC-10 : CF-Connecting-IP n'est lu que derrière un proxy local de confiance
         // (tunnel cloudflared sur la machine). null = vrai en dev, faux en prod.
         'trust_cf_header' => null,
-        // Audit SEC-03 : X-Forwarded-Proto / CF-Visitor pris en compte même si le proxy
-        // n'est pas sur la machine (reverse proxy IONOS/Cloudflare qui termine HTTPS).
+        // Audit SEC-03 : X-Forwarded-Proto / CF-Visitor (HTTPS) et X-Forwarded-For (1re IP client)
+        // pris en compte même si le reverse proxy n'est pas sur la machine (IONOS / Cloudflare).
         'trust_proxy_headers' => false,
         // Audit QUA-05 : le plafond d'arrêts est optimizer.max_stops (ancienne clé app.max_stops retirée).
         // URL publique utilisée par le QR code ; vide en dev, on prend l'origine courante.
@@ -125,21 +125,27 @@ return [
         'gemini' => ['api_key' => '', 'model' => 'gemini-3.5-flash-lite'],
     ],
     'rate_limit' => [
-        'geocode'         => 30,               // requêtes par minute et par IP
+        // Clé : id utilisateur pour toute requête authentifiée, IP pour les actions publiques (auth.login…).
+        // Plafonds par défaut pour les actions internes sans règle dédiée :
+        'default_read'    => 240,              // lectures internes authentifiées (planning.week, tourtypes.list, users.list…)
+        'default_write'   => 60,               // écritures internes authentifiées (planning.assign, tourtypes.save…)
+        // Limites strictes sur les actions publiques, coûteuses (IA, géocodage, routage) ou exposées :
+        'auth'            => [
+            'login'       => 20,               // par IP
+            'logout'      => 30,
+        ],
+        'geocode'         => 30,               // requêtes par minute
         'reverse-geocode' => 20,               // géocodage inverse depuis le dépôt
         'autocomplete'    => 30,               // suggestions pendant la frappe (Photon seul)
         'search_addresses'=> 30,               // recherche fusionnée IGN + Photon
         'resolve_address' => 20,               // validation explicite uniquement, jamais pendant la frappe
-        'scan_address'    => 10,               // lectures d'étiquette par minute et par IP
+        'scan_address'    => 10,               // lectures d'étiquette par minute
         'optimize'        => 10,
         'predict'         => 10,               // prévision étape par étape
-        'route'           => 20,               // retour domicile, coordonnées seules
+        'route'           => 20,               // retour domicile, coordonnées seules (route.legs : 60/min par défaut)
         // Suivi en direct (V1.3) : clés lues par segments (rate_limit.tours.position).
         'tours'           => [
-            'position'    => 10,               // une position par minute au plus
-        ],
-        'live'            => [
-            'today'       => 30,               // suivi de l'encadrement
+            'position'    => 10,               // positions GPS chauffeur
         ],
         'repartition'     => [
             'disponibles' => 10,
@@ -148,6 +154,8 @@ return [
             'affecter'    => 5,
         ],
         'ai'              => 10,
+        'parse-addresses' => 10,
+        'summary'         => 10,
     ],
     // Audit PERF-06 : sauvegarde MySQL (scripts/backup-db.php, tâche planifiée).
     'backup' => [

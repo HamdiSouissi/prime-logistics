@@ -319,12 +319,15 @@ function squelettePlanning() {
 function corpsPlanning(state) {
   const semaine = state.planningWeek;
 
-  if (state.planningError) {
+  if (!semaine && state.planningError) {
+    const motif = typeof state.planningError === 'string'
+      ? state.planningError
+      : 'Erreur serveur, réessayez';
     return {
       corps: el('div', { className: 'win-body planning-scroll planning-error' }, [
         el('div', { className: 'notice notice--warning' }, [
           icon('warning', 16),
-          el('span', { text: 'Planning indisponible. Vérifiez votre connexion puis réessayez.' }),
+          el('span', { text: motif }),
         ]),
         el('button', {
           type: 'button',

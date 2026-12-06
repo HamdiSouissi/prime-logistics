@@ -242,7 +242,10 @@ function planningDemainModifie(avant, apres) {
 }
 
 if (globalThis.window) {
-  globalThis.setInterval(() => { chargerToursAujourdhui(true).catch(() => {}); }, DUREE_RAFRAICHISSEMENT_MS);
+  globalThis.setInterval(() => {
+    if (globalThis.document?.visibilityState !== 'visible' || getState().screen !== SCREENS.HOME) return;
+    chargerToursAujourdhui(true).catch(() => {});
+  }, DUREE_RAFRAICHISSEMENT_MS);
 }
 
 /** Ligne « Demain : … » (une seule ligne, entrées séparées par des virgules). */

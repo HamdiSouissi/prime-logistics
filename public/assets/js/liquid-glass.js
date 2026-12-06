@@ -161,7 +161,7 @@ export function notifierBureau(message, { ton = 'success', detail = '', duree = 
     window.clearTimeout(notificationTimer);
     notificationTimer = 0;
   }
-  const estDanger = ton === 'danger';
+  const estDanger = ton === 'danger' || ton === 'warning';
   const badge = el('span', { className: 'lg-notification__badge', attrs: { 'aria-hidden': 'true' } });
   badge.innerHTML = estDanger
     ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 7v7M12 17.5h.01"/></svg>'

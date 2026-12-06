@@ -1,11 +1,11 @@
 // V1.1 — Écran « Tournées types » : gestion en un niveau sous l'accueil (maquette T1).
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
-import { barreTitre, estBureau } from '../liquid-glass.js';
+import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
 import { ouvrirPanneau } from '../ui/lg-panel.js';
 import { creerSvgIconeTournee, fondIconeTournee } from '../ui/icones-dock.js';
 import { arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
-import { apiRequest } from '../api.js';
+import { apiRequest, formaterErreurApi } from '../api.js';
 import {
   couleurTournee,
   formaterDureeEstimee,
@@ -489,10 +489,12 @@ function sousTitreTournee(places, stat) {
   return parties.join(' · ');
 }
 
+let dernierCacheBureau = null;
+
 function renderTourTypesBureau(root) {
   clear(root);
 
-  let listeTournees = [];
+  let listeTournees = dernierCacheBureau?.tourTypes ?? [];
   const btnNouvelle = el('button', {
     className: 'tt-new-btn',
     attrs: { type: 'button', 'aria-label': 'Nouvelle tournée type' },
@@ -517,36 +519,149 @@ function renderTourTypesBureau(root) {
   ]);
 
   const zoneListe = el('div');
-  zoneListe.append(
-    el('p', { className: 'cap', text: 'TOURNÉES TYPES' }),
-    lignesChargement(5),
-  );
-
   body.append(champRecherche, zoneListe);
   root.append(tb, body);
 
+  const afficherDonnees = (tourTypes, statsList, lieux, resolveParId, recherche = '') => {
+    const statsParId = new Map(statsList.map((item) => [String(item.id), item]));
+    const nbLieux = lieux.length;
+    const nomsTries = tourTypes.map((t) => t.name);
+    clear(zoneListe);
+    const filtrees = tourTypes.filter((tt) => correspond(tt, resolveParId.get(String(tt.id)) ?? [], recherche));
+    const n = filtrees.length;
+    zoneListe.append(el('p', {
+      className: 'cap',
+      text: `${n} TOURNÉE${n > 1 ? 'S' : ''} TYPE${n > 1 ? 'S' : ''}`,
+    }));
+
+    const carteTournees = el('div', { className: 'gc' });
+    if (n === 0) {
+      carteTournees.append(el('p', {
+        className: 'tt-empty',
+        text: tourTypes.length === 0 ? 'Aucune tournée type pour l’instant.' : 'Aucune tournée ne correspond à cette recherche.',
+      }));
+    } else {
+      for (const tt of filtrees) {
+        const stat = statsParId.get(String(tt.id)) ?? null;
+        const places = resolveParId.get(String(tt.id)) ?? [];
+        const duree = formaterDureeEstimee(stat?.duree_estimee_s);
+        const couleur = couleurTournee(tt.name, nomsTries);
+        carteTournees.append(el('button', {
+          type: 'button',
+          className: 'row',
+          dataset: { tourtypeId: String(tt.id) },
+          attrs: { 'aria-label': `Ouvrir ${tt.name}` },
+          on: { click: () => void openTourTypeDetail(tt.id) },
+        }, [
+          el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+          el('span', { className: 'tt-row__body' }, [
+            el('span', { className: 'tt-row__name', text: tt.name }),
+            el('span', { className: 'sub ell tt-row__sub', text: sousTitreTournee(places, stat) }),
+          ]),
+          duree !== '' ? el('span', { className: 'num sub', text: duree }) : null,
+          svgChevron(),
+        ]));
+      }
+    }
+    zoneListe.append(carteTournees);
+
+    zoneListe.append(el('p', { className: 'cap', text: 'POINTS DE LIVRAISON' }));
+    zoneListe.append(el('div', { className: 'gc' }, [
+      el('button', {
+        type: 'button',
+        className: 'row tt-link-row',
+        attrs: { 'aria-label': 'Tous les points' },
+        on: { click: () => setState({ screen: SCREENS.POINTS }) },
+      }, [
+        el('span', { className: 'sq sq--points', attrs: { 'aria-hidden': 'true' } }, [svgMagasin()]),
+        el('span', { className: 'tt-link-row__label', text: 'Tous les points' }),
+        el('span', { className: 'num sub', text: String(nbLieux) }),
+        svgChevron(),
+      ]),
+      el('button', {
+        type: 'button',
+        className: 'row tt-link-row',
+        attrs: { 'aria-label': 'Importer une liste' },
+        on: { click: () => setState({ screen: SCREENS.IMPORTREVIEW }) },
+      }, [
+        el('span', { className: 'sq sq--import', attrs: { 'aria-hidden': 'true' } }, [svgDocument()]),
+        el('span', { className: 'tt-link-row__label', text: 'Importer une liste' }),
+        el('span', { className: 'sub', text: 'Excel, CSV' }),
+        svgChevron(),
+      ]),
+    ]));
+  };
+
+  if (dernierCacheBureau) {
+    afficherDonnees(
+      dernierCacheBureau.tourTypes,
+      dernierCacheBureau.statsList,
+      dernierCacheBureau.lieux,
+      dernierCacheBureau.resolveParId,
+      ''
+    );
+    inputRecherche.oninput = (event) => {
+      if (!dernierCacheBureau) return;
+      afficherDonnees(
+        dernierCacheBureau.tourTypes,
+        dernierCacheBureau.statsList,
+        dernierCacheBureau.lieux,
+        dernierCacheBureau.resolveParId,
+        event.currentTarget.value ?? ''
+      );
+    };
+  } else {
+    zoneListe.append(
+      el('p', { className: 'cap', text: 'TOURNÉES TYPES' }),
+      lignesChargement(5),
+    );
+  }
+
   void (async () => {
-    demarrerRebondDock('tournees');
+    const dejaAffiche = Boolean(dernierCacheBureau);
+    if (!dejaAffiche) demarrerRebondDock('tournees');
     let tourTypes = [];
     let statsResp = null;
     let placesResp = null;
+    let erreurPrincipale = null;
     try {
       [tourTypes, statsResp, placesResp] = await Promise.all([
         getTourTypesAffichage(),
-        apiRequest('tourtypes.stats', {}).catch(() => null),
-        apiRequest('places.list', {}).catch(() => null),
+        apiRequest('tourtypes.stats', {}).catch((err) => { erreurPrincipale = erreurPrincipale ?? err; return null; }),
+        apiRequest('places.list', {}).catch((err) => { erreurPrincipale = erreurPrincipale ?? err; return null; }),
       ]);
+    } catch (err) {
+      erreurPrincipale = err;
     } finally {
-      arreterRebondDock('tournees');
+      if (!dejaAffiche) arreterRebondDock('tournees');
     }
     if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
 
+    if (statsResp === null && placesResp === null && erreurPrincipale) {
+      const motif = formaterErreurApi(erreurPrincipale);
+      if (dernierCacheBureau) {
+        notifierBureau(motif, { ton: 'warning', duree: 3500 });
+        return;
+      }
+      clear(zoneListe);
+      zoneListe.append(
+        el('div', { className: 'notice notice--warning' }, [
+          icon('warning', 16),
+          el('span', { text: motif }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'pill pg',
+          text: 'Réessayer',
+          on: { click: () => renderTourTypesBureau(root) },
+        }),
+      );
+      return;
+    }
+
     listeTournees = tourTypes;
     const statsList = Array.isArray(statsResp?.stats) ? statsResp.stats : (statsResp?.tourtypes ?? []);
-    const statsParId = new Map(statsList.map((item) => [String(item.id), item]));
     const lieux = Array.isArray(placesResp?.places) ? placesResp.places : [];
-    const nbLieux = lieux.length;
-    const nomsTries = tourTypes.map((t) => t.name);
 
     const resolveParId = new Map();
     await Promise.all(tourTypes.map(async (tt) => {
@@ -554,76 +669,10 @@ function renderTourTypesBureau(root) {
     }));
     if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
 
-    const afficher = (recherche = '') => {
-      clear(zoneListe);
-      const filtrees = tourTypes.filter((tt) => correspond(tt, resolveParId.get(String(tt.id)) ?? [], recherche));
-      const n = filtrees.length;
-      zoneListe.append(el('p', {
-        className: 'cap',
-        text: `${n} TOURNÉE${n > 1 ? 'S' : ''} TYPE${n > 1 ? 'S' : ''}`,
-      }));
-
-      const carteTournees = el('div', { className: 'gc' });
-      if (n === 0) {
-        carteTournees.append(el('p', {
-          className: 'tt-empty',
-          text: tourTypes.length === 0 ? 'Aucune tournée type pour l’instant.' : 'Aucune tournée ne correspond à cette recherche.',
-        }));
-      } else {
-        for (const tt of filtrees) {
-          const stat = statsParId.get(String(tt.id)) ?? null;
-          const places = resolveParId.get(String(tt.id)) ?? [];
-          const duree = formaterDureeEstimee(stat?.duree_estimee_s);
-          const couleur = couleurTournee(tt.name, nomsTries);
-          carteTournees.append(el('button', {
-            type: 'button',
-            className: 'row',
-            dataset: { tourtypeId: String(tt.id) },
-            attrs: { 'aria-label': `Ouvrir ${tt.name}` },
-            on: { click: () => void openTourTypeDetail(tt.id) },
-          }, [
-            el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
-            el('span', { className: 'tt-row__body' }, [
-              el('span', { className: 'tt-row__name', text: tt.name }),
-              el('span', { className: 'sub ell tt-row__sub', text: sousTitreTournee(places, stat) }),
-            ]),
-            duree !== '' ? el('span', { className: 'num sub', text: duree }) : null,
-            svgChevron(),
-          ]));
-        }
-      }
-      zoneListe.append(carteTournees);
-
-      zoneListe.append(el('p', { className: 'cap', text: 'POINTS DE LIVRAISON' }));
-      zoneListe.append(el('div', { className: 'gc' }, [
-        el('button', {
-          type: 'button',
-          className: 'row tt-link-row',
-          attrs: { 'aria-label': 'Tous les points' },
-          on: { click: () => setState({ screen: SCREENS.POINTS }) },
-        }, [
-          el('span', { className: 'sq sq--points', attrs: { 'aria-hidden': 'true' } }, [svgMagasin()]),
-          el('span', { className: 'tt-link-row__label', text: 'Tous les points' }),
-          el('span', { className: 'num sub', text: String(nbLieux) }),
-          svgChevron(),
-        ]),
-        el('button', {
-          type: 'button',
-          className: 'row tt-link-row',
-          attrs: { 'aria-label': 'Importer une liste' },
-          on: { click: () => setState({ screen: SCREENS.IMPORTREVIEW }) },
-        }, [
-          el('span', { className: 'sq sq--import', attrs: { 'aria-hidden': 'true' } }, [svgDocument()]),
-          el('span', { className: 'tt-link-row__label', text: 'Importer une liste' }),
-          el('span', { className: 'sub', text: 'Excel, CSV' }),
-          svgChevron(),
-        ]),
-      ]));
+    dernierCacheBureau = { tourTypes, statsList, lieux, resolveParId };
+    inputRecherche.oninput = (event) => {
+      afficherDonnees(tourTypes, statsList, lieux, resolveParId, event.currentTarget.value ?? '');
     };
-
-    inputRecherche.addEventListener('input', (event) => {
-      afficher(event.currentTarget.value ?? '');
-    });
-    afficher('');
+    afficherDonnees(tourTypes, statsList, lieux, resolveParId, inputRecherche.value ?? '');
   })();
 }

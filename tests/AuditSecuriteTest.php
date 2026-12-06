@@ -122,6 +122,11 @@ Config::load($configTest(['env' => 'prod', 'trust_cf_header' => true]));
 $check('SEC-10 : CF-Connecting-IP lu si trust_cf_header', (new Request())->ip() === '198.51.100.7');
 Config::load($configTest(['env' => 'dev']));
 $check('SEC-10 : CF-Connecting-IP lu en dev (tunnel local)', (new Request())->ip() === '198.51.100.7');
+Config::load($configTest(['env' => 'prod', 'trust_proxy_headers' => false]));
+$_SERVER = ['REMOTE_ADDR' => '203.0.113.10', 'HTTP_X_FORWARDED_FOR' => '198.51.100.42, 10.0.0.1'];
+$check('SEC-10 : X-Forwarded-For ignoré si trust_proxy_headers = false', (new Request())->ip() === '203.0.113.10', (new Request())->ip());
+Config::load($configTest(['env' => 'prod', 'trust_proxy_headers' => true]));
+$check('SEC-10 : X-Forwarded-For (1re IP) lu si trust_proxy_headers = true', (new Request())->ip() === '198.51.100.42', (new Request())->ip());
 $_SERVER = $sauvegardeServeur;
 
 // ---------------------------------------------------------------- QUA-02

@@ -75,14 +75,27 @@ final class Request
     }
 
     /**
-     * IP du client. Derrière le proxy local (tunnel Cloudflare), toutes les requêtes
-     * arrivent de 127.0.0.1 : on utilise alors CF-Connecting-IP, mais seulement si
-     * ce proxy est déclaré de confiance (audit SEC-10) : `app.trust_cf_header`
-     * (vrai par défaut en dev, faux par défaut en prod).
+     * IP du client.
+     * - Si `app.trust_proxy_headers = true` (reverse proxy IONOS/Cloudflare), lit
+     *   d'abord la première IP de `X-Forwarded-For` si elle est valide.
+     * - Derrière un proxy local (tunnel Cloudflare, 127.0.0.1 / ::1), lit
+     *   `CF-Connecting-IP` si `app.trust_cf_header` est actif (audit SEC-10).
+     * - Sinon, retourne `REMOTE_ADDR`.
      */
     public function ip(): string
     {
         $remote = trim((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+
+        if ((bool) Config::get('app.trust_proxy_headers', false)) {
+            $xff = $this->header('X-Forwarded-For');
+            if (is_string($xff) && $xff !== '') {
+                $first = trim(explode(',', $xff)[0]);
+                if (filter_var($first, FILTER_VALIDATE_IP) !== false) {
+                    return $first;
+                }
+            }
+        }
+
         if ($remote !== '127.0.0.1' && $remote !== '::1') {
             return $remote;
         }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace PrimeLogistics\Http;
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Support\Logger;
+use PrimeLogistics\Support\RequestTiming;
 
 /** Réponses JSON homogènes et en-têtes de sécurité applicables à toute requête. */
 final class Response
@@ -66,6 +68,20 @@ final class Response
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
+        if (RequestTiming::isStarted()) {
+            $totalMs = RequestTiming::totalMs();
+            header('Server-Timing: ' . RequestTiming::headerValue());
+            if ($totalMs > 300.0) {
+                (new Logger(__DIR__ . '/../../storage/logs'))->log('warning', 'Requête API lente', [
+                    'action' => RequestTiming::action(),
+                    'status' => $status,
+                    'total_ms' => $totalMs,
+                    'db_ms' => RequestTiming::dbMs(),
+                    'auth_ms' => RequestTiming::authMs(),
+                    'queries' => RequestTiming::queryCount(),
+                ]);
+            }
+        }
         echo json_encode(
             $payload,
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE

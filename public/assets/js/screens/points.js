@@ -1,14 +1,14 @@
 // V1.3 Design LG — écran « Points de livraison » (liste + fiche d'édition/création).
 // Sans maquette dédiée : utilise les composants exacts de TourneesTypes / TourneeType / Utilisateur.
 
-import { apiRequest } from '../api.js';
+import { apiRequest, formaterErreurApi } from '../api.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getEntreprise } from '../auth.js';
 import { invaliderPointsCarte, setProvisionalPin } from '../map.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
-import { clear, el } from '../ui/dom.js';
+import { clear, el, icon } from '../ui/dom.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneColor, enseigneLabel } from '../v11.js';
@@ -392,11 +392,13 @@ function renderFichePoint(root, lieuInitial, onRetour) {
   root.append(tb, body);
 }
 
+let derniersLieux = null;
+
 /** Construit l'écran « Points de livraison » (V1.3 Lot D). */
 export function renderPoints(root) {
   clear(root);
 
-  let lieux = [];
+  let lieux = derniersLieux ?? [];
   const ouvrirFiche = (lieu = null) => {
     renderFichePoint(root, lieu, () => {
       renderPoints(root);
@@ -428,68 +430,94 @@ export function renderPoints(root) {
   ]);
 
   const zoneListe = el('div');
-  zoneListe.append(
-    el('p', { className: 'cap', text: 'POINTS' }),
-    lignesChargement(5),
-  );
-
   const body = el('div', { className: 'win-body' }, [champRecherche, zoneListe]);
   root.append(tb, body);
 
+  const afficher = (recherche = '') => {
+    clear(zoneListe);
+    const q = recherche.trim().toLowerCase();
+    const visibles = q === ''
+      ? lieux
+      : lieux.filter((l) => [l.nom, l.adresse, l.enseigne ? enseigneLabel(l.enseigne) : '']
+        .some((val) => String(val ?? '').toLowerCase().includes(q)));
+
+    zoneListe.append(el('p', {
+      className: 'cap',
+      text: `${visibles.length} POINT${visibles.length > 1 ? 'S' : ''}`,
+    }));
+
+    const carte = el('div', { className: 'gc' });
+    if (visibles.length === 0) {
+      carte.append(el('p', {
+        className: 'pt-empty',
+        text: lieux.length === 0 ? 'Aucun point enregistré pour l’instant.' : 'Aucun point ne correspond à cette recherche.',
+      }));
+    } else {
+      for (const lieu of visibles) {
+        const couleur = enseigneColor(lieu);
+        carte.append(el('button', {
+          type: 'button',
+          className: 'row',
+          on: { click: () => ouvrirFiche(lieu) },
+        }, [
+          el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+          el('span', { className: 'pt-row__body' }, [
+            el('span', { className: 'pt-row__name ell', text: lieu.nom }),
+            el('span', { className: 'sub ell pt-row__sub', text: sousLignePoint(lieu) }),
+          ]),
+          svgChevron(),
+        ]));
+      }
+    }
+    zoneListe.append(carte);
+  };
+
+  if (derniersLieux !== null) {
+    afficher('');
+    inputRecherche.oninput = (event) => { afficher(event.currentTarget.value ?? ''); };
+  } else {
+    zoneListe.append(
+      el('p', { className: 'cap', text: 'POINTS' }),
+      lignesChargement(5),
+    );
+  }
+
   void (async () => {
-    demarrerRebondDock('points');
+    const dejaAffiche = derniersLieux !== null;
+    if (!dejaAffiche) demarrerRebondDock('points');
     try {
       const data = await apiRequest('places.list', {});
       lieux = Array.isArray(data?.places) ? data.places : [];
-    } catch {
-      lieux = [];
+      derniersLieux = lieux;
+    } catch (error) {
+      if (!root.isConnected || getState().screen !== SCREENS.POINTS) return;
+      const motif = formaterErreurApi(error);
+      if (derniersLieux !== null) {
+        notifierBureau(motif, { ton: 'warning', duree: 3500 });
+        return;
+      }
+      clear(zoneListe);
+      zoneListe.append(
+        el('div', { className: 'notice notice--warning' }, [
+          icon('warning', 16),
+          el('span', { text: motif }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'pill pg',
+          text: 'Réessayer',
+          on: { click: () => renderPoints(root) },
+        }),
+      );
+      return;
     } finally {
-      arreterRebondDock('points');
+      if (!dejaAffiche) arreterRebondDock('points');
     }
     if (!root.isConnected || getState().screen !== SCREENS.POINTS) return;
 
-    const afficher = (recherche = '') => {
-      clear(zoneListe);
-      const q = recherche.trim().toLowerCase();
-      const visibles = q === ''
-        ? lieux
-        : lieux.filter((l) => [l.nom, l.adresse, l.enseigne ? enseigneLabel(l.enseigne) : '']
-          .some((val) => String(val ?? '').toLowerCase().includes(q)));
-
-      zoneListe.append(el('p', {
-        className: 'cap',
-        text: `${visibles.length} POINT${visibles.length > 1 ? 'S' : ''}`,
-      }));
-
-      const carte = el('div', { className: 'gc' });
-      if (visibles.length === 0) {
-        carte.append(el('p', {
-          className: 'pt-empty',
-          text: lieux.length === 0 ? 'Aucun point enregistré pour l’instant.' : 'Aucun point ne correspond à cette recherche.',
-        }));
-      } else {
-        for (const lieu of visibles) {
-          const couleur = enseigneColor(lieu);
-          carte.append(el('button', {
-            type: 'button',
-            className: 'row',
-            on: { click: () => ouvrirFiche(lieu) },
-          }, [
-            el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
-            el('span', { className: 'pt-row__body' }, [
-              el('span', { className: 'pt-row__name ell', text: lieu.nom }),
-              el('span', { className: 'sub ell pt-row__sub', text: sousLignePoint(lieu) }),
-            ]),
-            svgChevron(),
-          ]));
-        }
-      }
-      zoneListe.append(carte);
-    };
-
-    inputRecherche.addEventListener('input', (event) => {
+    inputRecherche.oninput = (event) => {
       afficher(event.currentTarget.value ?? '');
-    });
-    afficher('');
+    };
+    afficher(inputRecherche.value ?? '');
   })();
 }

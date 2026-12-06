@@ -16,6 +16,7 @@ $router->register('notifications.unread', static function (Request $request) use
     $repo = new NotificationsRepository($pdo, (string) $session['entreprise_id']);
     $userId = (string) $session['utilisateur']['id'];
     $rows = $repo->nonLues($userId);
+    $count = count($rows) < 30 ? count($rows) : $repo->compterNonLues($userId);
 
     Response::success([
         'notifications' => array_map(static fn (array $r): array => [
@@ -26,7 +27,7 @@ $router->register('notifications.unread', static function (Request $request) use
             'message' => (string) $r['message'],
             'cree_le' => (string) $r['cree_le'],
         ], $rows),
-        'count' => $repo->compterNonLues($userId),
+        'count' => $count,
     ]);
 });
 

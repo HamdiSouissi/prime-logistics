@@ -1,5 +1,14 @@
 # Changelog — Prime Logistics
 
+## [1.3.2-2] — 2026-12-06
+
+Limiteur par utilisateur, erreurs claires et performances (Lots A, B, C). Cache `prime-v106` / `v106`.
+Migration à appliquer : `database/migrations/009_index_performance_v13.sql`.
+
+- **Lot A — Limiteur & proxy** : clé `user:<id>` pour toute requête authentifiée (`ip:<ip>` en public), défauts à `240/min` (lectures internes) et `60/min` (écritures internes), limites strictes conservées + en-tête `Retry-After` ; `Request::ip()` lit la première IP de `X-Forwarded-For` quand `app.trust_proxy_headers = true` ; `config.example.php` mis à jour.
+- **Lot B — Erreurs claires sans écran bloquant** : nouvel essai automatique unique sur les lectures (`429` avec `Retry-After` ou 2 s, réseau/5xx après 800 ms), dédoublonnage des appels identiques en cours, conservation des données déjà affichées avec notification Liquid Glass (`Trop de requêtes, nouvel essai…`, `Hors ligne`, `Session expirée`, `Erreur serveur, réessayez`) sur Planning, Tournées types, Équipe, Points, En direct et Calendrier chauffeur.
+- **Lot C — Performances** : en-tête `Server-Timing` (`total`, `db`, `auth`) et journalisation > 300 ms dans `storage/logs/` ; une seule résolution de session et une seule requête `findValide` jointe + mise à jour `derniere_activite` bornée à 1 fois / 5 min ; `$marquerNonFaites` sur le PDO de session avec marqueur journalier ; suppression des N+1 (`TourTypeStatsService::dureesHistoriquesParType`, `AffectationsRepository::copySemaineInterne`, `notifications.unread`) ; migration `009_index_performance_v13.sql` ; cache client par semaine avec préchargement ±1 semaine, mise à jour optimiste sur assign/unassign, cache 5 min `tourtypes.stats` / `users.list`, pollings uniquement écran visible et onglet au premier plan ; `.htaccess` avec compression Brotli/Deflate et `Cache-Control` `immutable` sur `?v=` / `no-cache` sur `index.php` et `sw.js`.
+
 ## [1.3.2-1] — 2026-12-06
 
 Correctifs sur `1.3.2` : vérification réseau (délai max 4 s) avant vidage du cache `-shell` seul dans `refresh.js` (préservation du cache `-tiles` et notification hors ligne), mémorisation locale des 200 dernières notifications affichées (`pl_notif_vues`) et acquittement automatique (`notifications.read` `{ all: true }`) à l'ouverture du Calendrier chauffeur. Cache `prime-v105` / `v105`.

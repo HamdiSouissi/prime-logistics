@@ -46,23 +46,46 @@ final class SessionsRepository
         ]);
     }
 
-    /** Session valide, avec l'utilisateur, son entreprise et la dernière activité. */
+    /** Session valide, avec l'utilisateur, son entreprise et l'éventuel aperçu, en une requête. */
     public function findValide(string $tokenHash): ?array
     {
-        $statement = $this->pdo->prepare(
-            'SELECT s.id, s.utilisateur_id, s.derniere_activite, s.expire_le, u.nom, u.email, u.role, u.actif,
-                    u.doit_changer_mdp, u.entreprise_id
+        $baseSelect = 'SELECT s.id, s.utilisateur_id, s.derniere_activite, s.expire_le,
+                    %s
+                    u.nom, u.email, u.role, u.actif, u.doit_changer_mdp, u.entreprise_id,
+                    e.nom AS entreprise_nom, e.depot_label, e.depot_lat, e.depot_lng,
+                    e.retour_depot_defaut, e.duree_magasin_min, e.duree_boutique_min, e.heure_depart_habituelle
              FROM sessions s
              JOIN utilisateurs u ON u.id = s.utilisateur_id
+             JOIN entreprises e ON e.id = u.entreprise_id
              WHERE s.token_hash = ? AND s.expire_le > NOW() AND u.actif = 1
                AND s.cree_le > DATE_SUB(NOW(), INTERVAL ? DAY)
-             LIMIT 1'
-        );
-        // Audit SEC-11 : au-delà de 90 jours après la connexion, la session expire même glissante.
-        $statement->execute([$tokenHash, \PrimeLogistics\Services\AuthService::DUREE_ABSOLUE_JOURS]);
-        $row = $statement->fetch(\PDO::FETCH_ASSOC);
+             LIMIT 1';
+        try {
+            $statement = $this->pdo->prepare(sprintf($baseSelect, 's.apercu_utilisateur_id,'));
+            // Audit SEC-11 : au-delà de 90 jours après la connexion, la session expire même glissante.
+            $statement->execute([$tokenHash, \PrimeLogistics\Services\AuthService::DUREE_ABSOLUE_JOURS]);
+            $row = $statement->fetch(\PDO::FETCH_ASSOC);
+        } catch (\PDOException) {
+            // Repli si la migration 005 (colonne apercu_utilisateur_id) n'a pas encore tourné.
+            $statement = $this->pdo->prepare(sprintf($baseSelect, 'NULL AS apercu_utilisateur_id,'));
+            $statement->execute([$tokenHash, \PrimeLogistics\Services\AuthService::DUREE_ABSOLUE_JOURS]);
+            $row = $statement->fetch(\PDO::FETCH_ASSOC);
+        }
 
         return $row === false ? null : $row;
+    }
+
+    /** Met à jour la dernière activité (et glisse de 30 jours si la session est persistante). */
+    public function touchActivite(string $tokenHash, bool $glisserExpiration): void
+    {
+        if ($glisserExpiration) {
+            $this->touch($tokenHash);
+
+            return;
+        }
+        $this->pdo->prepare(
+            'UPDATE sessions SET derniere_activite = NOW() WHERE token_hash = ?'
+        )->execute([$tokenHash]);
     }
 
     /** Glissement : 30 jours à partir de l'activité la plus récente. */

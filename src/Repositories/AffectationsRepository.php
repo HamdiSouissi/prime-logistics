@@ -137,6 +137,15 @@ final class AffectationsRepository extends Repository
              WHERE entreprise_id = ? AND date >= ? AND date < DATE_ADD(?, INTERVAL 7 DAY)',
             [$this->entreprise(), $lundiSource, $lundiSource]
         );
+        $existantes = $this->fetchAll(
+            'SELECT date, chauffeur_id FROM affectations
+             WHERE entreprise_id = ? AND date >= ? AND date < DATE_ADD(?, INTERVAL 7 DAY)',
+            [$this->entreprise(), $lundiCible, $lundiCible]
+        );
+        $dejaSet = [];
+        foreach ($existantes as $ex) {
+            $dejaSet[(string) $ex['date'] . '|' . (string) $ex['chauffeur_id']] = true;
+        }
         $statement = $this->pdo->prepare(
             'INSERT INTO affectations (id, entreprise_id, date, tournee_type_id, chauffeur_id, depart_prevu)
              VALUES (?, ?, DATE_ADD(?, INTERVAL ? DAY), ?, ?, ?)'
@@ -151,10 +160,12 @@ final class AffectationsRepository extends Repository
             if ($cible < $aujourdhui) {
                 continue; // journées passées : jamais recopiées, ni comptées
             }
-            if ($this->findByJourChauffeur($cible, $row['chauffeur_id']) !== null) {
+            $cle = $cible . '|' . (string) $row['chauffeur_id'];
+            if (isset($dejaSet[$cle])) {
                 $deja++;
                 continue;
             }
+            $dejaSet[$cle] = true;
             $statement->execute([
                 self::uuid(),
                 $this->entreprise(),

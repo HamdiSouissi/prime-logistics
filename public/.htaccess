@@ -43,20 +43,23 @@ RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
     Header set Cache-Control "no-store" env=API_REQUEST
 </IfModule>
 
-# Assets versionnés : cache long, sans must-revalidate inutile.
+# Assets versionnés (?v=...) : cache long et immuable ; sans ?v=, pas d'immutable abusif.
+<IfModule mod_rewrite.c>
+    RewriteCond %{QUERY_STRING} (?:^|&)v=
+    RewriteRule \.(?:css|js|woff2|png|svg|ico)$ - [E=VERSIONED_ASSET:1]
+</IfModule>
 <IfModule mod_expires.c>
     ExpiresActive On
     ExpiresByType text/css "access plus 1 year"
     ExpiresByType application/javascript "access plus 1 year"
+    ExpiresByType text/javascript "access plus 1 year"
     ExpiresByType font/woff2 "access plus 1 year"
     ExpiresByType image/png "access plus 1 year"
     ExpiresByType image/svg+xml "access plus 1 year"
     ExpiresByType application/manifest+json "access plus 1 hour"
 </IfModule>
 <IfModule mod_headers.c>
-    <FilesMatch "\.(css|js|woff2|png|svg|ico)$">
-        Header set Cache-Control "public, max-age=31536000, immutable"
-    </FilesMatch>
+    Header set Cache-Control "public, max-age=31536000, immutable" env=VERSIONED_ASSET
     <FilesMatch "manifest\.json$">
         Header set Cache-Control "public, max-age=3600"
     </FilesMatch>
@@ -69,12 +72,12 @@ RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
     </IfModule>
 </FilesMatch>
 
-# Audit PERF-02 : compression des ressources texte (≈ 459 Ko de CSS et 1,4 Mo de JS non minifiés).
+# Audit PERF-02 : compression des ressources texte (HTML, CSS, JS, JSON, SVG).
 <IfModule mod_brotli.c>
-    AddOutputFilterByType BROTLI_COMPRESS text/html text/css application/javascript application/json application/manifest+json image/svg+xml
+    AddOutputFilterByType BROTLI_COMPRESS text/html text/css application/javascript text/javascript application/json application/manifest+json image/svg+xml
 </IfModule>
 <IfModule mod_deflate.c>
-    AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json application/manifest+json image/svg+xml
+    AddOutputFilterByType DEFLATE text/html text/css application/javascript text/javascript application/json application/manifest+json image/svg+xml
 </IfModule>
 
 AddType application/manifest+json .json

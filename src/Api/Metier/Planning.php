@@ -51,15 +51,26 @@ $plusJours = static fn (string $date, int $jours): string => (new DateTimeImmuta
 $ecartJours = static fn (string $de, string $a): int => (int) (new DateTimeImmutable(substr($de, 0, 10)))
     ->diff(new DateTimeImmutable(substr($a, 0, 10)))->format('%r%a');
 
-/** Passe à « non_faite » toute affectation passée jamais démarrée (M3). */
+/** Passe à « non_faite » toute affectation passée jamais démarrée (M3), au plus 1 fois/jour/entreprise. */
 // Audit SEC-09 : jamais d'écriture en mode « Voir en tant que » (lecture seule).
 // La même mise à jour tourne aussi chaque nuit via scripts/purge.php.
-$marquerNonFaites = static function (array $session): void {
+$marquerNonFaites = static function (array $session) use ($pdoDeSession): void {
     if (!empty($session['apercu'])) {
         return;
     }
-    $affectations = new AffectationsRepository(Database::get(Config::all()), (string) $session['entreprise_id']);
-    $affectations->marquerNonFaites(date('Y-m-d'));
+    $entrepriseId = (string) $session['entreprise_id'];
+    $aujourdHui = date('Y-m-d');
+    $cacheDir = dirname(__DIR__, 3) . '/storage/cache';
+    $dbCle = (string) Config::get('db.host', '') . '|' . (string) Config::get('db.name', '');
+    $markerFile = $cacheDir . '/non-faites-' . hash('sha256', $dbCle . '|' . $entrepriseId) . '.txt';
+    if (is_file($markerFile) && trim((string) @file_get_contents($markerFile)) === $aujourdHui) {
+        return;
+    }
+    $affectations = new AffectationsRepository($pdoDeSession($session), $entrepriseId);
+    $affectations->marquerNonFaites($aujourdHui);
+    if (is_dir($cacheDir) || (@mkdir($cacheDir, 0775, true) || is_dir($cacheDir))) {
+        @file_put_contents($markerFile, $aujourdHui, LOCK_EX);
+    }
 };
 
 $router->register('planning.week', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $marquerNonFaites, $plusJours, $ecartJours): void {

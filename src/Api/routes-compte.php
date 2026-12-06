@@ -93,12 +93,17 @@ $router->register('auth.logout', static function (Request $request) use ($buildA
 });
 
 // Profil courant : utilisateur, rôle, entreprise, réglages, jeton CSRF.
-$router->register('auth.me', static function (Request $request) use ($buildAuth): void {
-    $auth = $buildAuth();
-    if ($auth === null) {
-        Response::success(['sansCompte' => true]); // Mode V1.1 : pas de session.
+$router->register('auth.me', static function (Request $request) use ($buildAuth, &$sessionCourante): void {
+    if ($sessionCourante !== null) {
+        $session = $sessionCourante;
+    } else {
+        $auth = $buildAuth();
+        if ($auth === null) {
+            Response::success(['sansCompte' => true]); // Mode V1.1 : pas de session.
+        }
+        $session = authentifie($auth, $request);
+        $sessionCourante = $session;
     }
-    $session = authentifie($auth, $request);
     Response::success([
         'utilisateur' => $session['utilisateur'],
         'entreprise' => $session['entreprise'],
@@ -108,12 +113,12 @@ $router->register('auth.me', static function (Request $request) use ($buildAuth)
 });
 
 // V1.3.1 « Voir en tant que » : comptes visibles par la personne réellement connectée.
-$router->register('auth.apercu.comptes', static function (Request $request) use ($buildAuth): void {
+$router->register('auth.apercu.comptes', static function (Request $request) use ($buildAuth, &$sessionCourante): void {
     $auth = $buildAuth();
     if ($auth === null) {
         Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
     }
-    $session = authentifie($auth, $request);
+    $session = $sessionCourante ?? authentifie($auth, $request);
     $reel = $session['reel'];
     if (!in_array($reel['role'], ['admin', 'dispatcher'], true)) {
         Response::error('FORBIDDEN', 'Action non autorisée pour votre rôle.', 403);
@@ -122,12 +127,12 @@ $router->register('auth.apercu.comptes', static function (Request $request) use 
 });
 
 // Démarre l'aperçu (lecture seule) : l'application s'affiche comme pour ce compte.
-$router->register('auth.apercu.start', static function (Request $request) use ($buildAuth): void {
+$router->register('auth.apercu.start', static function (Request $request) use ($buildAuth, &$sessionCourante): void {
     $auth = $buildAuth();
     if ($auth === null) {
         Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
     }
-    $session = authentifie($auth, $request);
+    $session = $sessionCourante ?? authentifie($auth, $request);
     verifieCsrf($session, $request);
     $cibleId = is_string($request->json()['utilisateur_id'] ?? null) ? (string) $request->json()['utilisateur_id'] : '';
     try {
@@ -145,12 +150,12 @@ $router->register('auth.apercu.start', static function (Request $request) use ($
 });
 
 // Termine l'aperçu : retour au compte de la personne connectée.
-$router->register('auth.apercu.stop', static function (Request $request) use ($buildAuth): void {
+$router->register('auth.apercu.stop', static function (Request $request) use ($buildAuth, &$sessionCourante): void {
     $auth = $buildAuth();
     if ($auth === null) {
         Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
     }
-    $session = authentifie($auth, $request);
+    $session = $sessionCourante ?? authentifie($auth, $request);
     verifieCsrf($session, $request);
     $auth->arreterApercu((string) $session['token']);
     $nouvelle = authentifie($auth, $request);
@@ -163,12 +168,12 @@ $router->register('auth.apercu.stop', static function (Request $request) use ($b
 });
 
 // Changement de mot de passe : action qui écrit → jeton CSRF exigé.
-$router->register('auth.password', static function (Request $request) use ($buildAuth): void {
+$router->register('auth.password', static function (Request $request) use ($buildAuth, &$sessionCourante): void {
     $auth = $buildAuth();
     if ($auth === null) {
         Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
     }
-    $session = authentifie($auth, $request);
+    $session = $sessionCourante ?? authentifie($auth, $request);
     verifieCsrf($session, $request);
     $payload = $request->json();
     $actuel = is_string($payload['current'] ?? null) ? (string) $payload['current'] : '';

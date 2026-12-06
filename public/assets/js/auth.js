@@ -10,7 +10,8 @@
 // le rappel d'expiration via onSessionExpired() de api.js ; api.js ne
 // connaît pas auth.js, il appelle seulement le rappel sur HTTP 401.
 
-import { apiRequest, onSessionExpired, setCsrfToken } from './api.js';
+import { apiRequest, invaliderCacheApi, onSessionExpired, setCsrfToken } from './api.js';
+import { viderCachePlanning } from './planning-actions.js';
 import { getState, setState, SCREENS } from './state.js';
 
 let utilisateur = null;
@@ -37,6 +38,8 @@ function sessionExpiree() {
   utilisateur = null;
   entreprise = null;
   setCsrfToken(null);
+  invaliderCacheApi();
+  viderCachePlanning();
   // Aucun état local touché : stops, dépôt, tournée en cours, réglages
   // restent en mémoire et dans les stockages ; l'écran revient après reconnexion.
   setState({ screen: SCREENS.LOGIN });
@@ -152,6 +155,8 @@ export function apresDeconnexion() {
   ecranPrecedent = null;
   apercu = null; // Audit SEC-06 : aucun aperçu « Voir en tant que » ne survit à la déconnexion.
   setCsrfToken(null);
+  invaliderCacheApi();
+  viderCachePlanning();
   for (const node of document.querySelectorAll('.lg-alert-backdrop, .lg-panel-backdrop')) {
     node.remove();
   }
@@ -272,5 +277,7 @@ export function applyAuthOutcome(outcome) {
   utilisateur = null;
   entreprise = null;
   setCsrfToken(null);
+  invaliderCacheApi();
+  viderCachePlanning();
   setState({ screen: SCREENS.LOGIN });
 }

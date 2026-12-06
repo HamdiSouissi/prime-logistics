@@ -10,7 +10,7 @@ import {
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { createStats } from '../ui/stats.js';
 import { primaryButton, secondaryButton, sectionTitle, sheetHeader, stopLabelContent } from '../ui/clarte.js';
-import { apiRequest } from '../api.js';
+import { apiRequest, formaterErreurApi } from '../api.js';
 import { getUtilisateur } from '../auth.js';
 import { couleurTournee } from '../bureau-format.js';
 import { nomArret } from '../v11.js';
@@ -234,7 +234,8 @@ export async function ouvrirDateCalendrier(dateIso) {
   const lundiCible = lundiDe(cible);
   const diffSemaines = Math.round((lundiCible.getTime() - lundiActuel.getTime()) / (7 * 86400000));
   const cleLundi = dayKey(lundiCible);
-  planningParSemaine.delete(cleLundi);
+  const precedemmentPret = planningParSemaine.get(cleLundi)?.etat === 'pret' ? planningParSemaine.get(cleLundi) : null;
+  if (!precedemmentPret) planningParSemaine.delete(cleLundi);
   setState({
     screen: SCREENS.HISTORY,
     historyView: 'semaine',
@@ -252,15 +253,21 @@ export async function ouvrirDateCalendrier(dateIso) {
     const affectations = Array.isArray(data?.affectations) ? data.affectations : [];
     appliquerReordersCache(affectations);
     const depot = data?.depot ?? null;
-    planningParSemaine.set(cleLundi, { etat: 'pret', depot, affectations });
+    planningParSemaine.set(cleLundi, { etat: 'pret', depot, affectations, erreur: null });
     const aff = affectations.find((a) => a.date === dateIso);
     if (aff && Array.isArray(aff.places) && aff.places.length > 0 && dateIso >= dayKey(new Date())) {
       ouvrirVuePlanifiee(aff, depot ?? getState().depot);
       return;
     }
     if (getState().screen === SCREENS.HISTORY) setState({ historyPlanningRev: Date.now() });
-  } catch {
-    // Le calendrier affiche déjà la semaine demandée.
+  } catch (error) {
+    const motif = formaterErreurApi(error);
+    if (precedemmentPret) {
+      showIsland({ icon: 'warning', tone: 'error', title: motif, duration: 3500 });
+    } else {
+      planningParSemaine.set(cleLundi, { etat: 'erreur', depot: null, affectations: [], erreur: motif });
+      if (getState().screen === SCREENS.HISTORY) setState({ historyPlanningRev: Date.now() });
+    }
   }
 }
 
@@ -315,7 +322,7 @@ function planningSemaine(lundi) {
   const cle = dayKey(lundi);
   const connu = planningParSemaine.get(cle);
   if (connu) return connu;
-  const entree = { etat: 'chargement', depot: null, affectations: [] };
+  const entree = { etat: 'chargement', depot: null, affectations: [], erreur: null };
   planningParSemaine.set(cle, entree);
   void Promise.all([
     apiRequest('planning.mine', { date: cle }),
@@ -327,9 +334,11 @@ function planningSemaine(lundi) {
       entree.affectations = liste;
       entree.depot = data?.depot ?? null;
       entree.etat = 'pret';
+      entree.erreur = null;
     })
-    .catch(() => {
+    .catch((error) => {
       entree.etat = 'erreur';
+      entree.erreur = formaterErreurApi(error);
     })
     .finally(() => {
       if (getState().screen === SCREENS.HISTORY) setState({ historyPlanningRev: Date.now() });
@@ -514,7 +523,22 @@ function semaine(state) {
     ]),
   ]);
   if (planning?.etat === 'erreur') {
-    contenu.insertBefore(el('p', { className: 'pl-set-note', text: 'Planning du bureau indisponible pour le moment.' }), contenu.children[2]);
+    const cle = dayKey(lundi);
+    const note = el('p', { className: 'pl-set-note' }, [
+      el('span', { text: `${planning.erreur || 'Erreur serveur, réessayez'} · ` }),
+      el('button', {
+        type: 'button',
+        className: 'pl-link',
+        text: 'Réessayer',
+        on: {
+          click: () => {
+            planningParSemaine.delete(cle);
+            setState({ historyPlanningRev: Date.now() });
+          },
+        },
+      }),
+    ]);
+    contenu.insertBefore(note, contenu.children[2]);
   }
   void indexChoisi;
   return { contenu, lundi };

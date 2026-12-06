@@ -1,6 +1,42 @@
 // Client de l'API interne. Les erreurs métier conservent leurs détails structurés.
 const BASE_URL = 'api/?action=';
 
+// Actions qui écrivent ou déclenchent un traitement non idempotent : jamais de nouvel essai auto.
+const WRITE_ACTIONS = new Set([
+  'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop',
+  'places.save', 'places.archive',
+  'tourtypes.save', 'tourtypes.move_places', 'tourtypes.delete',
+  'planning.assign', 'planning.unassign', 'planning.copy_previous_week',
+  'affectations.reorder', 'notifications.read',
+  'tours.sync', 'tours.position',
+  'users.create', 'users.update', 'users.reset_password', 'users.deactivate',
+  'settings.company.save',
+  'repartition.disponibles', 'repartition.calculer', 'repartition.evaluer', 'repartition.affecter',
+  'migration.import_device',
+  'import', 'export', 'model', 'scan_address', 'optimize', 'predict', 'parse-addresses', 'summary',
+]);
+
+// Cache mémoire court (5 min) pour les listes de référence peu volatiles.
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHED_ACTIONS = new Set(['tourtypes.stats', 'users.list']);
+const INVALIDATION_RULES = {
+  'tourtypes.save': ['tourtypes.stats'],
+  'tourtypes.move_places': ['tourtypes.stats'],
+  'tourtypes.delete': ['tourtypes.stats'],
+  'places.save': ['tourtypes.stats'],
+  'places.archive': ['tourtypes.stats'],
+  'users.create': ['users.list'],
+  'users.update': ['users.list'],
+  'users.reset_password': ['users.list'],
+  'users.deactivate': ['users.list'],
+};
+const SESSION_RESET_ACTIONS = new Set([
+  'auth.login', 'auth.logout', 'auth.apercu.start', 'auth.apercu.stop',
+]);
+
+const inFlight = new Map();
+const responseCache = new Map();
+
 // V1.2 M4a : point unique du jeton CSRF côté client. posé par auth.js après
 // auth.me / auth.login ; apiRequest ajoute l'en-tête X-CSRF-Token dès qu'un
 // jeton est connu (mode sans compte : aucun en-tête). Toute écriture passe
@@ -18,62 +54,163 @@ export function onSessionExpired(handler) {
   sessionExpiredHandler = typeof handler === 'function' ? handler : null;
 }
 
+/** Invalide tout le cache API ou uniquement les entrées d'une action donnée. */
+export function invaliderCacheApi(action = null) {
+  if (!action) {
+    responseCache.clear();
+    return;
+  }
+  const prefix = `${action}|`;
+  for (const key of responseCache.keys()) {
+    if (key.startsWith(prefix)) responseCache.delete(key);
+  }
+}
+
+/** Libellé court et fidèle d'une erreur API pour bannière, notice ou écran de repli. */
+export function formaterErreurApi(error) {
+  const status = Number(error?.status || 0);
+  const code = String(error?.code || '');
+  if (status === 429 || code === 'RATE_LIMITED') return 'Trop de requêtes, nouvel essai…';
+  if (status === 401 || code === 'UNAUTHENTICATED') return 'Session expirée';
+  if (code === 'NETWORK_ERROR' || status === 0) {
+    return error?.message && error.message !== 'Vous êtes hors ligne. Vérifiez votre connexion puis réessayez.'
+      ? error.message
+      : 'Hors ligne';
+  }
+  if (status >= 500) return 'Erreur serveur, réessayez';
+  return error?.message || 'Erreur serveur, réessayez';
+}
+
+function cacheKeyFor(action, payload) {
+  try {
+    return `${action}|${JSON.stringify(payload ?? {})}`;
+  } catch {
+    return `${action}|{}`;
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => { globalThis.setTimeout(resolve, ms); });
+}
+
+function retryAfterMs(response) {
+  const raw = response?.headers?.get?.('Retry-After');
+  const sec = raw !== null && raw !== undefined ? Number(raw) : NaN;
+  if (Number.isFinite(sec) && sec > 0) {
+    return Math.min(10_000, Math.max(1000, Math.round(sec * 1000)));
+  }
+  return 2000;
+}
+
+async function executerRequete(action, payload, signal) {
+  const estLecture = !WRITE_ACTIONS.has(action);
+  const maxTentatives = estLecture ? 2 : 1;
+
+  for (let tentative = 1; tentative <= maxTentatives; tentative += 1) {
+    let response;
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'PrimeLogistics',
+      };
+      if (csrfToken !== null) headers['X-CSRF-Token'] = csrfToken;
+      response = await fetch(BASE_URL + encodeURIComponent(action), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        signal: signal ?? null,
+      });
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      if (estLecture && tentative < maxTentatives) {
+        await sleep(800);
+        continue;
+      }
+      throw new ApiError('NETWORK_ERROR', 'Hors ligne', 0);
+    }
+
+    if (estLecture && tentative < maxTentatives && (response.status === 429 || response.status >= 500)) {
+      const delai = response.status === 429 ? retryAfterMs(response) : 800;
+      await sleep(delai);
+      continue;
+    }
+
+    let body;
+    try {
+      body = await response.json();
+    } catch {
+      throw new ApiError('BAD_RESPONSE', 'Le service a renvoyé une réponse inattendue. Réessayez.', response.status);
+    }
+
+    if (!response.ok || body?.ok === false) {
+      const detail = body?.error ?? {};
+      // Session expirée en cours d'utilisation : prévient auth.js (une seule
+      // bascule, gérée de son côté) sans interrompre la propagation de l'erreur.
+      if (response.status === 401 && detail.code === 'UNAUTHENTICATED' && sessionExpiredHandler) {
+        sessionExpiredHandler();
+      }
+      throw new ApiError(
+        detail.code ?? 'REQUEST_FAILED',
+        detail.message ?? 'Une erreur est survenue. Réessayez.',
+        response.status,
+        detail.details ?? null
+      );
+    }
+
+    // V1.2 M4d : heure de la dernière réponse serveur réussie (ligne
+    // « Synchronisation » des Réglages). Timestamp banal, pas une donnée
+    // personnelle : il ne quitte pas ce téléphone.
+    try { localStorage.setItem('pl-derniere-synchro', String(Date.now())); } catch { /* stockage indisponible */ }
+
+    // Audit SEC-11 : le serveur fait tourner le jeton de session (ex. auth.password) ;
+    // le nouveau jeton CSRF qui en dérive remplace immédiatement l'ancien.
+    if (action === 'auth.password' && typeof body?.data?.csrf === 'string') {
+      setCsrfToken(body.data.csrf);
+    }
+
+    return body.data;
+  }
+}
+
 /** Appelle une action JSON et normalise les erreurs en messages français. */
 export async function apiRequest(action, payload = {}, options = {}) {
-  let response;
+  const key = cacheKeyFor(action, payload);
+  const useCache = CACHED_ACTIONS.has(action) && !options.bypassCache;
 
-  try {
-    const headers = {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'PrimeLogistics',
-    };
-    if (csrfToken !== null) headers['X-CSRF-Token'] = csrfToken;
-    response = await fetch(BASE_URL + encodeURIComponent(action), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
-      signal: options.signal ?? null,
-    });
-  } catch (error) {
-    if (error?.name === 'AbortError') throw error;
-    throw new ApiError('NETWORK_ERROR', 'Vous êtes hors ligne. Vérifiez votre connexion puis réessayez.');
-  }
-
-  let body;
-  try {
-    body = await response.json();
-  } catch {
-    throw new ApiError('BAD_RESPONSE', 'Le service a renvoyé une réponse inattendue. Réessayez.');
-  }
-
-  if (!response.ok || body?.ok === false) {
-    const detail = body?.error ?? {};
-    // Session expirée en cours d'utilisation : prévient auth.js (une seule
-    // bascule, gérée de son côté) sans interrompre la propagation de l'erreur.
-    if (response.status === 401 && detail.code === 'UNAUTHENTICATED' && sessionExpiredHandler) {
-      sessionExpiredHandler();
+  if (useCache) {
+    const hit = responseCache.get(key);
+    if (hit && (Date.now() - hit.at) < CACHE_TTL_MS) {
+      return hit.data;
     }
-    throw new ApiError(
-      detail.code ?? 'REQUEST_FAILED',
-      detail.message ?? 'Une erreur est survenue. Réessayez.',
-      response.status,
-      detail.details ?? null
-    );
   }
 
-  // V1.2 M4d : heure de la dernière réponse serveur réussie (ligne
-  // « Synchronisation » des Réglages). Timestamp banal, pas une donnée
-  // personnelle : il ne quitte pas ce téléphone.
-  if (response.ok) {
-    try { localStorage.setItem('pl-derniere-synchro', String(Date.now())); } catch { /* stockage indisponible */ }
-  }
-  // Audit SEC-11 : le serveur fait tourner le jeton de session (ex. auth.password) ;
-  // le nouveau jeton CSRF qui en dérive remplace immédiatement l'ancien.
-  if (action === 'auth.password' && typeof body?.data?.csrf === 'string') {
-    setCsrfToken(body.data.csrf);
+  // Dédoublonnage des appels identiques en cours (sauf si un AbortSignal propre est fourni).
+  const canDedupe = !options.signal;
+  if (canDedupe && inFlight.has(key)) {
+    return inFlight.get(key);
   }
 
-  return body.data;
+  const promesse = (async () => {
+    const data = await executerRequete(action, payload, options.signal ?? null);
+    if (CACHED_ACTIONS.has(action)) {
+      responseCache.set(key, { at: Date.now(), data });
+    }
+    if (SESSION_RESET_ACTIONS.has(action)) {
+      responseCache.clear();
+    } else if (INVALIDATION_RULES[action]) {
+      for (const cible of INVALIDATION_RULES[action]) invaliderCacheApi(cible);
+    }
+    return data;
+  })();
+
+  if (canDedupe) {
+    inFlight.set(key, promesse);
+    promesse.finally(() => {
+      if (inFlight.get(key) === promesse) inFlight.delete(key);
+    });
+  }
+
+  return promesse;
 }
 
 /** V1.2 M4d : heure de la dernière réponse serveur réussie, ou null. */

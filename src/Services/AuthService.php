@@ -105,50 +105,72 @@ final class AuthService
         if (!is_string($token) || $token === '' || !ctype_xdigit($token) || strlen($token) !== 64) {
             return null;
         }
+        $tokenHash = self::hash($token);
         $sessions = new SessionsRepository($this->pdo, '');
-        $session = $sessions->findValide(self::hash($token));
+        $session = $sessions->findValide($tokenHash);
         if ($session === null) {
             return null;
         }
+        $now = time();
+        $derniereActivite = strtotime((string) $session['derniere_activite']);
+        $ageActivite = $derniereActivite !== false ? ($now - $derniereActivite) : 0;
         // Glissement : uniquement pour les sessions persistantes (30 jours) ;
         // une session courte (12 h, « Rester connecté » décoché) reste bornée à 12 h.
-        $persistante = (strtotime((string) $session['expire_le']) - strtotime((string) $session['derniere_activite'])) > 86400;
-        $refreshCookie = $persistante && (time() - strtotime((string) $session['derniere_activite'])) > 3600;
-        if ($refreshCookie) {
-            $sessions->touch(self::hash($token));
+        $persistante = $derniereActivite !== false && (strtotime((string) $session['expire_le']) - $derniereActivite) > 86400;
+        // Aucune écriture en base à chaque requête : mise à jour au plus une fois toutes les 5 min.
+        if ($ageActivite >= 300) {
+            $sessions->touchActivite($tokenHash, $persistante);
         }
+        $refreshCookie = $persistante && $ageActivite > 3600;
 
-        $user = $this->pdo->prepare('SELECT * FROM utilisateurs WHERE id = ? AND actif = 1');
-        $user->execute([$session['utilisateur_id']]);
-        $utilisateur = $user->fetch(\PDO::FETCH_ASSOC);
-        if ($utilisateur === false) {
-            return null;
-        }
+        $utilisateur = [
+            'id' => $session['utilisateur_id'],
+            'nom' => $session['nom'],
+            'email' => $session['email'],
+            'role' => $session['role'],
+            'doit_changer_mdp' => $session['doit_changer_mdp'],
+            'entreprise_id' => $session['entreprise_id'],
+        ];
+        $entreprise = [
+            'id' => (string) $session['entreprise_id'],
+            'nom' => (string) ($session['entreprise_nom'] ?? ''),
+            'reglages' => [
+                'depotLabel' => $session['depot_label'] ?? null,
+                'depotLat' => ($session['depot_lat'] ?? null) !== null ? (float) $session['depot_lat'] : null,
+                'depotLng' => ($session['depot_lng'] ?? null) !== null ? (float) $session['depot_lng'] : null,
+                'retourDepotDefaut' => (bool) ($session['retour_depot_defaut'] ?? false),
+                'dureeMagasinMin' => (int) ($session['duree_magasin_min'] ?? 20),
+                'dureeBoutiqueMin' => (int) ($session['duree_boutique_min'] ?? 10),
+                'heureDepartHabituelle' => $session['heure_depart_habituelle'] ?? null,
+            ],
+        ];
+        $profilReel = $this->profil($utilisateur);
 
         $resultat = [
             'token' => $token,
-            'utilisateur' => $this->profil($utilisateur),
-            'entreprise' => $this->entreprise((string) $utilisateur['entreprise_id']),
+            'utilisateur' => $profilReel,
+            'entreprise' => $entreprise,
             'csrf' => self::csrf($token),
-            'entreprise_id' => (string) $utilisateur['entreprise_id'],
+            'entreprise_id' => (string) $session['entreprise_id'],
             'refreshCookie' => $refreshCookie,
-            'reel' => $this->profil($utilisateur),
+            'reel' => $profilReel,
             'apercu' => null,
         ];
 
         // V1.3.1 « Voir en tant que » : la session affiche un autre compte, en lecture seule.
         // Les droits sont revérifiés à chaque requête (rôle, entreprise, compte actif).
-        $apercuId = $sessions->lireApercu(self::hash($token));
+        $apercuRaw = $session['apercu_utilisateur_id'] ?? null;
+        $apercuId = is_string($apercuRaw) && $apercuRaw !== '' ? $apercuRaw : null;
         if ($apercuId !== null) {
             $cible = $this->compteVisible($utilisateur, $apercuId);
             if ($cible === null) {
-                $sessions->ecrireApercu(self::hash($token), null);
+                $sessions->ecrireApercu($tokenHash, null);
             } else {
                 $profilCible = $this->profil($cible);
                 $profilCible['doitChangerMdp'] = false;
                 $resultat['utilisateur'] = $profilCible;
                 $resultat['apercu'] = [
-                    'par' => $this->profil($utilisateur),
+                    'par' => $profilReel,
                     'compte' => $profilCible,
                 ];
             }

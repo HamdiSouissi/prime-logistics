@@ -242,9 +242,10 @@ function renderListe(root) {
 
   corps.append(filtreEquipe(filtre, equipeUsers));
 
-  if (equipeError) {
+  if (!equipeUsers && equipeError) {
+    const motif = typeof equipeError === 'string' ? equipeError : 'Erreur serveur, réessayez';
     corps.append(
-      el('p', { className: 'sub eq-erreur', text: 'Équipe indisponible. Vérifiez votre connexion puis réessayez.' }),
+      el('p', { className: 'sub eq-erreur', text: motif }),
       el('button', { type: 'button', className: 'eq-renvoyer eq-reessayer', text: 'Réessayer', on: { click: () => chargerEquipe() } }),
     );
   } else if (equipeUsers === null) {
