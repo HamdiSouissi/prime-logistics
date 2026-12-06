@@ -7189,7 +7189,7 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
 
 .vtq-sheet {
   width: min(440px, 100%);
-  max-height: min(78vh, 640px);
+  max-height: min(82dvh, 640px);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -7214,6 +7214,7 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
 }
 
 .vtq-head {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -7242,6 +7243,7 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
 .vtq-close__ic, .vtq-row__chev, .vtq-revenir__ic { display: inline-flex; }
 
 .vtq-sub, .vtq-erreur {
+  flex: 0 0 auto;
   margin: 0;
   font-size: 13px;
   line-height: 1.35;
@@ -7251,6 +7253,7 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
 .vtq-erreur { color: #C2312B; font-weight: 600; }
 
 .vtq-search {
+  flex: 0 0 auto;
   height: 38px;
   padding: 0 12px;
   border: 0;
@@ -7261,18 +7264,26 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
   outline: none;
 }
 
+.vtq-search[hidden] {
+  display: none;
+}
+
 .vtq-search:focus-visible { box-shadow: 0 0 0 3px rgba(10, 132, 255, .4); }
 
 .vtq-list {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin: 0 -2px;
-  padding: 0 2px 2px;
+  padding: 0 2px 8px;
 }
 
 .vtq-state {
+  flex: 0 0 auto;
   padding: 18px 8px;
   text-align: center;
   font-size: 14px;
@@ -7282,6 +7293,7 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
 .vtq-state.is-error { color: #C2312B; }
 
 .vtq-cap {
+  flex: 0 0 auto;
   margin: 8px 4px 0;
   font-size: 12px;
   font-weight: 600;
@@ -7290,6 +7302,7 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
 }
 
 .vtq-card {
+  flex: 0 0 auto;
   border-radius: 14px;
   overflow: hidden;
   background: rgba(255, 255, 255, .62);
@@ -9492,6 +9505,7 @@ body.role-bureau .lg-edit-shared-ico {
 }
 
 .lg-panel__card {
+  flex: 0 0 auto;
   background: rgba(255, 255, 255, .65);
   border-radius: 12px;
   border: .5px solid rgba(0, 0, 0, .06);
