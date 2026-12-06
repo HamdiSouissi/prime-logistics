@@ -4,6 +4,7 @@ import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
 import { estMouvementReduit } from '../lg-animations.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { ouvrirModificationPoint } from '../ui/lg-edit-place.js';
 import {
   clearTourTypePickerLayer,
   getMapInstance,
@@ -858,7 +859,7 @@ function libelleCourtPoint(place) {
 }
 
 function lancerModificationPoint(tourType, place) {
-  editPlaceContact(tourType, place);
+  ouvrirModificationPoint(place, tourType);
 }
 
 async function lancerSautPoint(tourType, place, skipped) {

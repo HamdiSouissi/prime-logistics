@@ -250,6 +250,7 @@ const DUREE_TOURTYPES_MS = 60_000;
 function placeDuServeur(place) {
   return {
     id: place.id,
+    nom: place.nom ?? '',
     label: place.nom,
     secondary: place.adresse ?? '',
     searchKey: undefined,
@@ -257,6 +258,10 @@ function placeDuServeur(place) {
     lng: place.lng,
     type: place.type,
     enseigne: place.enseigne,
+    telephone: place.telephone ?? '',
+    email: place.email ?? '',
+    informations: place.informations ?? '',
+    favori: Boolean(place.favori),
     window: place.creneau_debut || place.creneau_fin
       ? { start: place.creneau_debut ?? null, end: place.creneau_fin ?? null }
       : null,
