@@ -25,6 +25,7 @@ import {
   nomCourt,
 } from '../bureau-format.js';
 import {
+  chargerTourtypesEntreprise,
   getTourTypesAffichage,
   enseigneColor, enseigneLabel, isUnusualPhone, isValidEmail, learnedDurationMin, normalizeContact, normalizePlaceName,
   resolveTourTypePlaces, stopDurationMin,
@@ -802,6 +803,7 @@ const picker = {
   placeToTourType: new Map(), // placeId -> { id, name, color }
   existingIds: new Set(),
   selectedIds: new Set(),
+  aDeplacer: new Set(),
   recherche: '',
   lassoActif: false,
   carteCadree: false,
@@ -816,12 +818,16 @@ let nettoyerFeuilleConflit = null;
 const pickerLasso = creerControleurLasso({
   getMap: getMapInstance,
   onPolygon: (polyLatLng) => {
+    const idsLasso = [];
     for (const point of picker.places) {
       if (picker.existingIds.has(point.id)) continue;
       if (Number.isFinite(point.lat) && Number.isFinite(point.lng)
         && pointDansPolygone(point.lat, point.lng, polyLatLng)) {
-        picker.selectedIds.add(point.id);
+        idsLasso.push(point.id);
       }
+    }
+    if (idsLasso.length > 0) {
+      selectionnerPoints(idsLasso, { source: 'lasso' });
     }
   },
   onStateChange: (actif) => {
@@ -848,6 +854,7 @@ function reinitialiserPicker() {
   picker.placeToTourType = new Map();
   picker.existingIds = new Set();
   picker.selectedIds = new Set();
+  picker.aDeplacer = new Set();
   picker.recherche = '';
   picker.lassoActif = false;
   picker.carteCadree = false;
@@ -882,12 +889,15 @@ function normaliserPointPicker(raw) {
   };
 }
 
-function iconePinPicker({ couleurBord, selectionne, existant }) {
+function iconePinPicker({ couleurBord, selectionne, existant, anneauDeplacement = null }) {
   const node = el('div', {
-    className: `tt-pick-pin${selectionne ? ' is-selected' : ''}${existant ? ' is-existing' : ''}`,
+    className: `tt-pick-pin${selectionne ? ' is-selected' : ''}${selectionne && anneauDeplacement ? ' is-moving' : ''}${existant ? ' is-existing' : ''}`,
     style: selectionne ? {} : { borderColor: couleurBord || '#AEAEB2' },
     attrs: { 'aria-hidden': 'true' },
   });
+  if (selectionne && anneauDeplacement) {
+    node.style.setProperty('--tt-move-ring', anneauDeplacement);
+  }
   if (selectionne) {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('width', '12');
@@ -929,20 +939,25 @@ function dessinerCartePicker() {
     const selectionne = picker.selectedIds.has(point.id);
     const autre = picker.placeToTourType.get(point.id) ?? null;
     const couleurBord = existant ? couleurCourante : (autre?.color ?? '#AEAEB2');
+    const anneauDeplacement = (selectionne && picker.aDeplacer.has(point.id) && autre) ? autre.color : null;
 
     const marker = window.L.marker(ll, {
-      icon: iconePinPicker({ couleurBord, selectionne, existant }),
+      icon: iconePinPicker({ couleurBord, selectionne, existant, anneauDeplacement }),
       zIndexOffset: selectionne ? 650 : (existant ? 350 : 500),
       keyboard: !existant,
       interactive: !existant,
     });
     if (!existant) {
       marker.on('click', () => {
-        if (picker.selectedIds.has(point.id)) picker.selectedIds.delete(point.id);
-        else picker.selectedIds.add(point.id);
-        dessinerCartePicker();
-        if (picker.root && picker.tourType) {
-          rendreModeAjout(picker.root, picker.tourType);
+        if (picker.selectedIds.has(point.id)) {
+          picker.selectedIds.delete(point.id);
+          picker.aDeplacer.delete(point.id);
+          dessinerCartePicker();
+          if (picker.root && picker.tourType) {
+            rendreModeAjout(picker.root, picker.tourType);
+          }
+        } else {
+          selectionnerPoints([point.id], { source: 'carte' });
         }
       });
     }
@@ -955,6 +970,29 @@ function dessinerCartePicker() {
   }
 }
 
+function mettreAJourAppartenancesPicker(tourTypes, tourType) {
+  const nomsTries = tourTypes.map((t) => t.name);
+  const cible = tourTypes.find((t) => String(t.id) === String(tourType.id));
+  const existingIds = new Set((cible?.placeIds ?? tourType.placeIds ?? []).map((id) => String(id)));
+  const placeToTourType = new Map();
+
+  for (const tt of tourTypes) {
+    if (String(tt.id) === String(tourType.id)) {
+      for (const pid of tt.placeIds ?? []) existingIds.add(String(pid));
+      continue;
+    }
+    const couleur = couleurTournee(tt.name, nomsTries);
+    for (const pid of tt.placeIds ?? []) {
+      placeToTourType.set(String(pid), { id: String(tt.id), name: tt.name, color: couleur });
+    }
+  }
+
+  picker.tourTypes = tourTypes;
+  picker.nomsTries = nomsTries;
+  picker.existingIds = existingIds;
+  picker.placeToTourType = placeToTourType;
+}
+
 async function ouvrirModeAjout(tourType, root) {
   picker.actif = true;
   picker.tourTypeId = tourType.id;
@@ -964,6 +1002,7 @@ async function ouvrirModeAjout(tourType, root) {
   picker.chargement = true;
   picker.erreur = null;
   picker.selectedIds = new Set();
+  picker.aDeplacer = new Set();
   picker.recherche = '';
   picker.carteCadree = false;
   picker.enCours = false;
@@ -978,24 +1017,7 @@ async function ouvrirModeAjout(tourType, root) {
     ]);
     if (!picker.actif || String(picker.tourTypeId) !== String(tourType.id)) return;
 
-    const nomsTries = tourTypes.map((t) => t.name);
-    const existingIds = new Set((tourType.placeIds ?? []).map((id) => String(id)));
-    const placeToTourType = new Map();
-    for (const tt of tourTypes) {
-      if (String(tt.id) === String(tourType.id)) {
-        for (const pid of tt.placeIds ?? []) existingIds.add(String(pid));
-        continue;
-      }
-      const couleur = couleurTournee(tt.name, nomsTries);
-      for (const pid of tt.placeIds ?? []) {
-        placeToTourType.set(String(pid), { id: String(tt.id), name: tt.name, color: couleur });
-      }
-    }
-
-    picker.tourTypes = tourTypes;
-    picker.nomsTries = nomsTries;
-    picker.existingIds = existingIds;
-    picker.placeToTourType = placeToTourType;
+    mettreAJourAppartenancesPicker(tourTypes, tourType);
     picker.places = placesBrutes.map(normaliserPointPicker).filter((p) => p.id !== '');
     picker.chargement = false;
     rendreModeAjout(root, tourType);
@@ -1070,7 +1092,7 @@ async function executerAjoutPoints(tourType, placeIds, root) {
   }
 }
 
-function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
+function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
   nettoyerFeuilleConflit?.();
   document.querySelector('.tt-conflict-backdrop')?.remove();
 
@@ -1097,24 +1119,25 @@ function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
     }
   };
 
-  const decisions = new Map(conflits.map((c) => [c.place.id, 'garder']));
+  const decisionsGarder = () => new Map(conflits.map((c) => [c.place.id, 'garder']));
+  const decisions = decisionsGarder();
   const estUnique = conflits.length === 1;
   let fermee = false;
 
-  const fermer = (onClosed = null) => {
+  const fermer = (resultat = decisionsGarder()) => {
     if (fermee) return;
     fermee = true;
     window.removeEventListener('keydown', onKey);
     nettoyerFeuilleConflit = null;
     animerFermetureFeuille(sheet, backdrop, () => {
       backdrop.remove();
-      onClosed?.();
+      onDecision?.(resultat);
       restaurerFocus();
     });
   };
 
   const onKey = (event) => {
-    if (event.key === 'Escape') fermer();
+    if (event.key === 'Escape') fermer(decisionsGarder());
   };
   window.addEventListener('keydown', onKey);
 
@@ -1124,7 +1147,7 @@ function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tt-conflict-title' },
     on: {
       click: (event) => {
-        if (event.target === backdrop) fermer();
+        if (event.target === backdrop) fermer(decisionsGarder());
       },
     },
   }, [sheet]);
@@ -1148,15 +1171,8 @@ function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
           text: `Garder sur ${autre.name}`,
           on: {
             click: () => {
-              picker.selectedIds.delete(place.id);
-              fermer(() => {
-                if (libres.length > 0) {
-                  void executerAjoutPoints(tourType, libres, root);
-                } else {
-                  dessinerCartePicker();
-                  rendreModeAjout(root, tourType);
-                }
-              });
+              decisions.set(place.id, 'garder');
+              fermer(decisions);
             },
           },
         }),
@@ -1166,9 +1182,8 @@ function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
           text: `Déplacer vers ${tourType.name}`,
           on: {
             click: () => {
-              fermer(() => {
-                void executerAjoutPoints(tourType, [...libres, place.id], root);
-              });
+              decisions.set(place.id, 'deplacer');
+              fermer(decisions);
             },
           },
         }),
@@ -1253,33 +1268,13 @@ function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
           className: 'pill pg',
           attrs: { type: 'button' },
           text: 'Annuler',
-          on: { click: () => fermer() },
+          on: { click: () => fermer(decisionsGarder()) },
         }),
         el('button', {
           className: 'pill pk',
           attrs: { type: 'button' },
           text: 'Valider',
-          on: {
-            click: () => {
-              const aDeplacer = [];
-              for (const c of conflits) {
-                if (decisions.get(c.place.id) === 'deplacer') {
-                  aDeplacer.push(c.place.id);
-                } else {
-                  picker.selectedIds.delete(c.place.id);
-                }
-              }
-              const finalIds = [...libres, ...aDeplacer];
-              fermer(() => {
-                if (finalIds.length > 0) {
-                  void executerAjoutPoints(tourType, finalIds, root);
-                } else {
-                  dessinerCartePicker();
-                  rendreModeAjout(root, tourType);
-                }
-              });
-            },
-          },
+          on: { click: () => fermer(decisions) },
         }),
       ]),
     );
@@ -1298,14 +1293,28 @@ function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
   sheet.querySelector('button')?.focus({ preventScroll: true });
 }
 
-function validerSelectionPicker(tourType, root) {
-  const ids = [...picker.selectedIds].filter((id) => !picker.existingIds.has(id));
-  if (ids.length === 0) return;
+function appliquerDecisionsConflit(decisions) {
+  for (const [id, choix] of decisions) {
+    if (choix === 'deplacer') {
+      picker.selectedIds.add(id);
+      picker.aDeplacer.add(id);
+    } else {
+      picker.selectedIds.delete(id);
+      picker.aDeplacer.delete(id);
+    }
+  }
+}
+
+function selectionnerPoints(ids, { source } = {}) {
+  void source;
+  if (!picker.actif || !picker.tourType) return;
 
   const byId = new Map(picker.places.map((p) => [p.id, p]));
   const libres = [];
   const conflits = [];
-  for (const id of ids) {
+  for (const rawId of ids) {
+    const id = String(rawId ?? '');
+    if (!id || picker.existingIds.has(id) || picker.selectedIds.has(id)) continue;
     const autre = picker.placeToTourType.get(id);
     const place = byId.get(id);
     if (autre && place) {
@@ -1315,17 +1324,107 @@ function validerSelectionPicker(tourType, root) {
     }
   }
 
+  for (const id of libres) {
+    picker.selectedIds.add(id);
+  }
+
   if (conflits.length === 0) {
-    void executerAjoutPoints(tourType, libres, root);
+    if (libres.length > 0) {
+      dessinerCartePicker();
+      if (picker.root && picker.tourType) {
+        rendreModeAjout(picker.root, picker.tourType);
+      }
+    }
     return;
   }
-  ouvrirFeuilleConflit(tourType, libres, conflits, root);
+
+  if (libres.length > 0) {
+    dessinerCartePicker();
+    if (picker.root && picker.tourType) {
+      rendreModeAjout(picker.root, picker.tourType);
+    }
+  }
+
+  ouvrirFeuilleConflit(picker.tourType, conflits, {
+    onDecision: (decisions) => {
+      appliquerDecisionsConflit(decisions);
+      dessinerCartePicker();
+      if (picker.root && picker.tourType) {
+        rendreModeAjout(picker.root, picker.tourType);
+      }
+    },
+  });
+}
+
+async function validerSelectionPicker(tourType, root) {
+  if (picker.enCours) return;
+  const idsInitiaux = [...picker.selectedIds].filter((id) => !picker.existingIds.has(id));
+  if (idsInitiaux.length === 0) return;
+
+  picker.enCours = true;
+  rendreModeAjout(root, tourType);
+
+  try {
+    if (getUtilisateur() !== null) {
+      const frais = await chargerTourtypesEntreprise(true);
+      if (!picker.actif || String(picker.tourTypeId) !== String(tourType.id)) return;
+      if (Array.isArray(frais)) {
+        mettreAJourAppartenancesPicker(frais, tourType);
+      }
+    }
+
+    const idsActuels = [...picker.selectedIds].filter((id) => !picker.existingIds.has(id));
+    const byId = new Map(picker.places.map((p) => [p.id, p]));
+    const nouveauxConflits = [];
+    for (const id of idsActuels) {
+      if (picker.aDeplacer.has(id)) continue;
+      const autre = picker.placeToTourType.get(id);
+      const place = byId.get(id);
+      if (autre && place) {
+        nouveauxConflits.push({ place, autre });
+      }
+    }
+
+    picker.enCours = false;
+
+    if (nouveauxConflits.length > 0) {
+      dessinerCartePicker();
+      rendreModeAjout(root, tourType);
+      ouvrirFeuilleConflit(tourType, nouveauxConflits, {
+        onDecision: (decisions) => {
+          appliquerDecisionsConflit(decisions);
+          const idsFinaux = [...picker.selectedIds].filter((id) => !picker.existingIds.has(id));
+          if (idsFinaux.length > 0) {
+            void executerAjoutPoints(tourType, idsFinaux, root);
+          } else {
+            dessinerCartePicker();
+            rendreModeAjout(root, tourType);
+          }
+        },
+      });
+      return;
+    }
+
+    if (idsActuels.length > 0) {
+      await executerAjoutPoints(tourType, idsActuels, root);
+    } else {
+      dessinerCartePicker();
+      rendreModeAjout(root, tourType);
+    }
+  } catch (err) {
+    picker.enCours = false;
+    rendreModeAjout(root, tourType);
+    notifierBureau(err?.message || 'Impossible de vérifier les points.', { ton: 'danger' });
+  }
 }
 
 function rendreModeAjout(root, tourType) {
   const ancienCorps = root.querySelector('.tt-pick-body');
   const defilement = ancienCorps ? ancienCorps.scrollTop : 0;
   const focusSearch = document.activeElement?.id === 'tt-pick-search';
+  const focusPlaceId = document.activeElement?.classList?.contains('tt-pick-cb')
+    ? document.activeElement.dataset?.placeId ?? null
+    : null;
 
   clear(root);
 
@@ -1400,6 +1499,7 @@ function rendreModeAjout(root, tourType) {
           on: {
             click: () => {
               picker.selectedIds.clear();
+              picker.aDeplacer.clear();
               dessinerCartePicker();
               rendreModeAjout(root, tourType);
             },
@@ -1466,6 +1566,7 @@ function rendreModeAjout(root, tourType) {
           className: 'rep-cb tt-pick-cb',
           attrs: {
             type: 'checkbox',
+            'data-place-id': p.id,
             checked: selectionne ? 'checked' : null,
             disabled: existant ? 'disabled' : null,
             'aria-label': p.nom,
@@ -1478,8 +1579,15 @@ function rendreModeAjout(root, tourType) {
         if (p.adresse) subParts.push(el('span', { className: 'ell', text: p.adresse }));
         if (existant) {
           subParts.push(el('span', { className: 'tt-pick-badge-cur', text: 'Déjà dans cette tournée' }));
+        } else if (autre && picker.aDeplacer.has(p.id)) {
+          subParts.push(el('span', { className: 'tt-pick-badge-move' }, [
+            document.createTextNode('Sera déplacé de '),
+            el('i', { className: 'dot', style: { background: autre.color }, attrs: { 'aria-hidden': 'true' } }),
+            document.createTextNode(autre.name),
+          ]));
         } else if (autre) {
           subParts.push(el('span', { className: 'tt-pick-badge-other' }, [
+            document.createTextNode('Actuellement : '),
             el('i', { className: 'dot', style: { background: autre.color }, attrs: { 'aria-hidden': 'true' } }),
             document.createTextNode(autre.name),
           ]));
@@ -1497,14 +1605,13 @@ function rendreModeAjout(root, tourType) {
 
         if (!existant) {
           cb.addEventListener('change', () => {
-            if (cb.checked) picker.selectedIds.add(p.id);
-            else picker.selectedIds.delete(p.id);
-            dessinerCartePicker();
-            const btnValider = root.querySelector('.tt-pick-submit');
-            if (btnValider) {
-              const n = picker.selectedIds.size;
-              btnValider.textContent = `Ajouter ${n} point${n > 1 ? 's' : ''}`;
-              btnValider.disabled = n === 0 || picker.enCours;
+            if (cb.checked) {
+              selectionnerPoints([p.id], { source: 'liste' });
+            } else {
+              picker.selectedIds.delete(p.id);
+              picker.aDeplacer.delete(p.id);
+              dessinerCartePicker();
+              rendreModeAjout(root, tourType);
             }
           });
         }
@@ -1554,5 +1661,9 @@ function rendreModeAjout(root, tourType) {
       const len = inp.value.length;
       inp.setSelectionRange?.(len, len);
     }
+  } else if (focusPlaceId && !document.querySelector('.tt-conflict-backdrop')) {
+    const cb = [...root.querySelectorAll('.tt-pick-cb')]
+      .find((elCb) => elCb.dataset?.placeId === focusPlaceId);
+    cb?.focus({ preventScroll: true });
   }
 }

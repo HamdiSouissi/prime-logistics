@@ -7318,6 +7318,22 @@ body.role-bureau [data-ecran="tourneetype"] .tt-pick-badge-other .dot {
   border-radius: 50%;
 }
 
+body.role-bureau [data-ecran="tourneetype"] .tt-pick-badge-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #C77700;
+}
+
+body.role-bureau [data-ecran="tourneetype"] .tt-pick-badge-move .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
 body.role-bureau [data-ecran="tourneetype"] .tt-foot .pill:disabled {
   opacity: .4;
   cursor: default;
@@ -7341,6 +7357,10 @@ body.role-bureau [data-ecran="tourneetype"] .tt-foot .pill:disabled {
   background: #0A0A0A;
   border-color: #0A0A0A;
   transform: scale(1.1);
+}
+
+.tt-pick-pin.is-selected.is-moving {
+  box-shadow: 0 0 0 2px var(--tt-move-ring, #C77700), 0 2px 6px rgba(0, 0, 0, .24);
 }
 
 .tt-pick-pin.is-existing {
