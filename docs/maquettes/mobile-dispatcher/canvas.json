@@ -1,0 +1,23 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-03T15:20:00Z"},"title":"Prime Logistics — Dispatcher et admin mobile","launch":{"view":"canvas"},"pages":[],
+"boards":{
+"Main.dc.html":{"x":0,"y":0,"w":390,"h":844,"title":"Connexion (commune aux 3 rôles)","is_interactive":true},
+"Planning.dc.html":{"x":470,"y":0,"w":390,"h":844,"title":"Planning · jour","is_interactive":true},
+"Affecter.dc.html":{"x":940,"y":0,"w":390,"h":844,"title":"Affecter une tournée","is_interactive":true},
+"SuiviDirect.dc.html":{"x":0,"y":1244,"w":390,"h":844,"title":"Suivi en direct","is_interactive":true},
+"SuiviDetail.dc.html":{"x":470,"y":1244,"w":390,"h":844,"title":"Suivi · détail d'une tournée","is_interactive":true},
+"TourneesTypes.dc.html":{"x":0,"y":2488,"w":390,"h":844,"title":"Tournées types","is_interactive":true},
+"TourneeType.dc.html":{"x":470,"y":2488,"w":390,"h":844,"title":"Tournée type · détail","is_interactive":true},
+"Equipe.dc.html":{"x":940,"y":2488,"w":390,"h":844,"title":"Équipe","is_interactive":true},
+"Utilisateur.dc.html":{"x":1410,"y":2488,"w":390,"h":844,"title":"Fiche utilisateur (admin)","is_interactive":true},
+"Plus.dc.html":{"x":0,"y":3732,"w":390,"h":844,"title":"Réglages","is_interactive":true},
+"Statistiques.dc.html":{"x":470,"y":3732,"w":390,"h":844,"title":"Statistiques et recommandations IA","is_interactive":true}
+},
+"order":["Main.dc.html","Planning.dc.html","Affecter.dc.html","SuiviDirect.dc.html","SuiviDetail.dc.html","TourneesTypes.dc.html","TourneeType.dc.html","Equipe.dc.html","Utilisateur.dc.html","Plus.dc.html","Statistiques.dc.html"],
+"notes":{
+"t1":{"x":0,"y":-300,"text":"Dispatcher / admin mobile · Accès et planning","kind":"title1","maxW":1330},
+"t2":{"x":0,"y":944,"text":"Suivi en direct","kind":"title1","maxW":860},
+"t3":{"x":0,"y":2188,"text":"Tournées types et équipe","kind":"title1","maxW":1800},
+"t4":{"x":0,"y":3432,"text":"Statistiques et réglages","kind":"title1","maxW":860},
+"n1":{"x":1410,"y":0,"w":380,"size":"m","fill":"gray","text":"Style macOS · Liquid Glass (comme la version ordinateur) : carte en fond plein écran, fenêtres en verre translucide, notifications macOS, Dock en verre.\n\nDock défilable (sans barre de défilement) : Planning · En direct · Tournées · Équipe · Statistiques · Points · Importer · Ma tournée · Réglages.\n\nAdministrateur : tout.\nDispatcher : même écrans, mais Équipe en lecture seule (pas d'invitation, pas de changement de rôle).\nChauffeur : garde l'appli mobile actuelle (D · Clarté iOS).\n\nDispatcher et admin peuvent faire une tournée : l'icône Ma tournée du Dock ouvre l'écran chauffeur.\n\nCouleurs des tournées types : T1 rouge #D11F2B · T2 bleu #0A84FF · T3 vert #248A3D · T4 orange #C77700 · T5 violet #8E5CF5."}
+},
+"designSystems":[]}

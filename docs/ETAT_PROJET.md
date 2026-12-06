@@ -1,10 +1,79 @@
-# État du projet — Prime Logistics (mis à jour : 2026-11-30)
+# État du projet — Prime Logistics (mis à jour : 2026-12-03, V1.2.0)
 
 ## En bref
 
-PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet, sans base de données ni framework. Une seule page, API JSON sans état dans `public/api/`.
+PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet. Une seule page, API JSON sans état dans `public/api/`. V1.2 ajoute la base MySQL (comptes, sessions, CSRF, limitation) et, en M4, les écrans connectés : accueil chauffeur, planning, affectation, équipe, réglages enrichis et RGPD.
 
 ## Avancement
+
+### V1.2.0 — Fin de version (2026-12-03) — branche `v1.2`, aucun push
+
+Les 9 lots de la V1.2 sont livrés : M1 base MySQL (migrations, dépôts, `create-admin.php`), M2 sessions cookie + CSRF + limitation, M3 API métier, M4 écrans connectés, M5 file hors ligne et `tours.sync` idempotent (capsules « Hors ligne » / « Synchronisé »), M6 reprise des données du téléphone (lieux, tournées types, historique ; jamais le domicile), M7 import Excel/CSV en base et export d'historique filtré (chauffeur, période), M8 IONOS (`check-server.php`, `purge.php`, guide), M9 finition (version 1.2.0, cache `prime-v39`, documentation). Lot R : contact des lieux en base.
+
+Derniers commits : `a6317ff` (M6, reprise des tournées types et de l'historique), `3d0a054` (M7, export de l'historique filtré), puis M9 (CHANGELOG 1.2.0 et documentation). Reste hors développement : tests PHP / Node / Playwright et captures (à lancer par Claude), déploiement IONOS (Hamdi avec Claude), validation iPhone réel.
+
+### V1.2 M4 — Écrans (2026-12-02) — branche `v1.2`, aucun push
+
+Quatre lots développés puis corrigés en recette, un commit par lot : M4a `2eea361` (connexion + mot de passe, CSRF, expiration de session), M4b `54edd5f` + correctifs `f50ae8f` (accueil chauffeur « AUJOURD'HUI », affectations du jour, tournée prête avec contrat optimize réel), M4c `aed8a12` + correctifs `ab04a11` (planning 7 jours, feuille affectation avec bandeaux de conflit, jours passés en lecture seule côté client et serveur, carte centrée sur le dépôt), M4d `f664b48` + correctifs de recette `e967313` (équipe : création de comptes avec mot de passe temporaire affiché une fois, réinitialisation, désactivation ; réglages admin/chauffeur ; écran « Données et géolocalisation » ; purge serveur des positions > 12 mois via `scripts/purge.php`).
+
+Bug de créneaux corrigé en recette : l'attente avant une fenêtre horaire était placée au départ au lieu de l'arrêt concerné (fenêtres passées à `predict()` dans l'ordre du plan, attente affichée « attente 1 h 27 » sur l'arrêt). Scénario réel `v12-home` exécuté avec OSRM public (repli stub local :5059) : le TSP reste le solveur PHP réel, OSRM sert aux trajets.
+
+Suites : PHP toutes vertes (PwaTest 110, TimeWindow 46, Purge 8, ImportExport 19, AddressRecognition 32, SearchScan 34, AiService 18, Autocomplete 15, TspSolver, Traffic 29, Auth 25, Permissions 113, Sync 19, Migrate 16, ApiIntegration 22) ; Node v12-auth 70, v12-home 112, v12-planning 53, v12-equipe 69, v11-journey, v11-import — toutes vertes. Captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.2/` (capsule d'installation masquée).
+
+Écarts notés à Hamdi (décisions) : titre « Nouveau mot de passe » au lieu de « Choisissez votre mot de passe » (spec) ; « Importer les données de ce téléphone » masquée jusqu'à M6 ; journées passées sans affectation sans groupe vide (légende + « Aucune tournée »).
+
+Restent : M5 (file d'actions en attente / capsule hors ligne), M6 (rapprochement serveur des données locales), M7/M8 (sauvegardes, purge planifiée), validation iPhone réelle.
+
+### V1.2 M4f — Dépôt unique sur la carte (2026-12-03) — branche `v1.2`, aucun push
+
+Correctif de recette ciblé, un commit « V1.2 M4f — dépôt unique sur la carte, spec alignée » :
+- **Spec** : la mention du sous-titre « Nouveautés V1.2 : compte, équipe, planning » est retirée de `docs/SPEC-V1.2.md` (il n'existe plus depuis M4e).
+- **Carte « Tournée prête » / « Tournée en cours »** : `renderMap` ne dessine que le dépôt réel de la tournée chargée (`archiveTour.depot`, `liveTour.depot`, `tour.depot`) ; le dépôt du téléphone n'apparaît que sans tournée chargée (Accueil). Cadrage inchangé : dépôt de la tournée + tous les arrêts, marge basse = panneau visible (70 %) + bord du marqueur.
+- **Test** : nouveau scénario `depot-unique-tournee` dans `v12-home` (dépôt téléphone ≠ dépôt entreprise) : 1 seul marqueur dépôt, 12 arrêts, coordonnées du dépôt d'entreprise ; capture `tournee-prete-depot-unique-390x844.png` (tuiles réelles).
+
+Tests : V12-HOME 118 ✓ (tuiles réelles pour la capture).
+
+### V1.2 M4e — Retouches de recette (2026-12-03) — branche `v1.2`, aucun push
+
+Quatre retouches de recette M4c/M4d, un commit « V1.2 M4e — retouches de recette » :
+- **Réglages** (tous rôles) : sous-titre « Nouveautés V1.2… » supprimé (le mode sans compte garde le sous-titre V1.1) ; « Exporter l'historique · CSV / Excel » devient une ligne du groupe DONNÉES sous « Données et géolocalisation » (icône téléchargement à gauche, chevron à droite) — plus de pied fixe qui recouvre la section DÉPÔT.
+- **Carte Tournée prête / en cours** : le dépôt réellement utilisé par le calcul (entreprise ou téléphone) est attaché à la tournée, dessiné et cadré avec tous les arrêts, même s'il diffère du dépôt des Réglages ; `fitBounds` avec marge basse = panneau visible (70 %) + bord du marqueur, bornée à la carte ; le marqueur dépôt (maison noire) reste visible.
+- **Fin de tournée** : heure de fin + pastille d'écart regroupées dans une carte blanche ; ligne grise 13 px « dont 1 h 13 d'attente (créneau) » sous l'heure quand des créneaux créent de l'attente (aucune ligne sinon).
+- **RGPD / déploiement** : texte de l'écran marqué « Texte en attente de validation » ; note de déploiement cron `scripts/purge.php` quotidien (effacement des positions > 12 mois, obligatoire) ; doublon de titre V1.1.1 C retiré.
+
+Tests : PHP — PwaTest 110 ✓, TimeWindow 46 ✓, Purge 8 ✓, ImportExport 19 ✓, AddressRecognition 32 ✓, SearchScan 34 ✓, AiService 18 ✓, Autocomplete 15 ✓, TspSolver ✓, Traffic 29 ✓, Auth 25 ✓, Permissions 113 ✓, Sync 19 ✓, Migrate 16 ✓, ApiIntegration 22 ✓. Node — V12-HOME 112 ✓, V12-PLANNING 53 ✓, V12-EQUIPE 69 ✓ (v12-auth 70 inchangée). Captures refaites 390 × 844 : `reglages-admin-390x844.png`, `tournee-prete-reel-optimize-390x844.png`, `planning-reel-390x844.png` — tuiles réelles (CARTO/OSM) pour les cartes, capsule masquée, `#app-loader` disparu ; les captures d'accueil ont été régénérées de la même façon.
+
+Au déploiement : planifier `php scripts/purge.php` (tâche cron IONOS, 1 fois par jour) — obligatoire, l'écran Données et géolocalisation promet l'effacement des positions après 12 mois.
+
+### V1.1.2 D — Route réelle, position en direct, fiche du point (2026-12-03) — branche `v1.1`, aucun push
+
+- D1 : tracé réel par tronçon (OSRM `steps=true`, sinon `legs[].points` TomTom), stocké dans le plan ; dernier recours en pointillés gris + capsule « Tracé approximatif, réseau indisponible ».
+- D2 : `watchPosition` du « Démarrer » à « Terminer la tournée » (repris à la réouverture, suspendu en arrière-plan) ; bouton localisation avec mode « Suivi » ; capsule unique « Position indisponible · Activez la localisation pour Safari dans Réglages ».
+- D3 : « Nom du point » obligatoire et contact facultatif (téléphone, e-mail, informations) dans la popup, le carnet, les tournées types, l'import/export et le scan ; migration `schemaVersion` 3 ; listes nom puis adresse ; fiche du point (marqueur ou ligne) avec Appeler, Écrire et « Y aller ».
+
+Version **1.1.2**, cache `prime-v38` / `v38`. Tests : voir `docs/TESTS.md` (nouveaux `RouteGeometryTest.php` et `tests/v112-lot-d.test.mjs`). Captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.1.2/`.
+
+### V1.1.1 C — Correctifs de recette (2026-12-02) — branche `v1.1`, aucun push
+
+Lot C de la recette V1.1, huit correctifs C1 → C8 :
+- C1 : récapitulatif sans carte « Retour au dépôt » ; `tour.plan.returnToDepot` relu par le récap, l'historique et l'export ; carte Domicile visible sans défiler en 390 × 844 ; notes exactes « Départ du dernier arrêt (pas de retour au dépôt) · trajet non compté ».
+- C2 : créneau des points conservé au chargement d'une tournée type (`loadTourType`) ; ligne d'arrêt nom 16 px / sous-ligne 13 px sous le nom ; `windowLabel()` partagé (« avant 7h », « 7h–10h »).
+- C3 : cause racine des pastilles d'enseigne trouvée (`el()` ignorait `style`) et corrigée ; champ de recherche blanc.
+- C4 : titre du détail d'une tournée type à 22 px / 700, chevron 22 px `#AEAEB2`.
+- C5 : Dynamic Island « MM:SS · fin prévue décalée » ; plus de point vert pendant la pause ; « APRÈS LA PAUSE » au-dessus d'une ligne pleine largeur avec « ~09:31 » et la durée du tronçon.
+- C6 : `LegTimer` convertit les `RuntimeException` réseau de TomTom en repli OSRM — `optimize` et `predict` répondent 200, `traffic.source` = `tomtom` / `osrm`.
+- C7 : la migration recopie le dépôt même si `schemaVersion` vaut déjà 2 ; T8 de `layout-responsive` indépendant de l'ordre des suites ; captures à refaire après disparition de `#app-loader`.
+- C8 : `tmp-smoke-l3` et les six suites V1.0 périmées supprimées, tableau de reprise dans `TESTS.md`, `git worktree prune` exécuté.
+
+Version **1.1.1**, cache `prime-v37` / `v37`. Suites exécutées dans la session de développement : PHP PwaTest 110, TimeWindow 41, ImportExport 19, AddressRecognition 32, SearchScan 34, Traffic 28, AiService 18, ApiIntegration 22, TspSolver 19, Autocomplete 15 ; Node v11-model 41, live-tour 14, phase10 9, place-book 8, route-style 8, history 7, backup 4 — toutes vertes. Suites Playwright et captures relancées par le relecteur (le bac à sable de développement bloque le lancement du navigateur).
+
+### V1.1 (2026-11-30 → 2026-12-02) — LIVRÉE en local, branche `v1.1`, aucun push
+
+Neuf lots développés puis relus, un commit par lot : L1 `80d6b40` (modèle de données + Réglages), L2 `274fed1` (moteur : créneaux, durées par type, fin ouverte), L3 `29d24d0` (Accueil + tournées types), L4 `13f6952` (popup « Ajouter un point »), L5 `fc513ec` (écran Tournée prête avec créneaux), L6 `bae2fe7` (import/export Excel et CSV), L7 `403fa5d` (pause : écran, motif, Dynamic Island, pauses exclues des calculs), L8 `e898f56` (fin de tournée : récap avec Pauses, trajet domicile, export), L9 (finition : ce lot).
+
+Finition L9 : version `1.1` dans Réglages › À propos ; cache `prime-v36` / `v36` aligné dans `public/index.php` et `public/sw.js` (`screens/failure.js`, `backup.js`, `state-demo.js` ajoutés au précache) ; correctif réel `loadTourType` qui transportait le créneau (`window`) ; feuille Navigation en lignes pleine largeur (`result-choice`, l'ancien `row-button` écrasait le texte en pastilles 44 px) ; nouveau test de parcours complet `tests/v11-journey.test.mjs` (48 contrôles verts) et test d'import CSV/XLSX `tests/v11-import.test.mjs` (fixtures dans `tests/fixtures/`) ; `tests/layout-responsive.test.mjs` réécrit pour le design Clarté V1.1 (170 assertions, 0 échec) ; `tests/v11-model.test.mjs` 40 contrôles verts ; suites PHP toutes vertes (PwaTest 110, TimeWindow 41, ImportExport 19) ; 22 captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.1/` ; docs mises à jour (`SPEC-V1.1.md` copie du brief, `TESTS.md`, `JOURNAL.md`, `CHANGELOG.md`). Échecs restants : six suites V1.0 périmées (design et flux remplacés en V1.1), comportement vérifié **identique** sur le worktree base `1ba90ab` — détail dans `docs/TESTS.md`. Restent hors vérification locale : iPhone réel (recouvrements, safe-area), TomTom avec vraie clé, mise en ligne IONOS (décision client).
+
+Étape précédente : reprise tour 2 — suivi
 
 ### Reprise tour 2 — suivi
 - [x] T1 — Libellé « Échec » rouge lisible, test de contraste fidèle au DOM, version `prime-v26` / `v26` alignée (QA VALIDÉ).
@@ -31,7 +100,9 @@ Action finale : commit unique « Phase 10 — Tournée, trafic, prédiction, dom
 
 ## Prochaine action
 
-V1.1 — dépôt dans les Réglages avec option retour au dépôt, ajout des points en popup avec créneau horaire optionnel, optimisation sous contraintes horaires (spécification à venir).
+V1.1.2 livrée en local (branche `v1.1`). Restent : relancer les suites Playwright sous WebKit sur le poste (reprise faite sous Chromium), validation iPhone, puis report du lot D dans `v1.2` (commit séparé, cache `v39`, colonnes `lieux.nom`/`telephone`/`email`/`informations`, API et sync, `docs/RGPD.md`, contrôle M4f V12-HOME relancé).
+
+Historique : V1.1 livrée en local (branche `v1.1`, commits L1 → L9, aucun push). Restent, sur accord de Hamdi : validation iPhone réelle, clés TomTom réelles, mise en ligne IONOS, nettoyage ou réécriture des six suites V1.0 périmées, puis V1.2 (MySQL, selon `docs/SCHEMA-MySQL.sql`).
 
 ## Décisions clés (ne pas remettre en cause sans raison)
 

@@ -82,6 +82,54 @@ foreach ($precached as $pathPart) {
 }
 $check('toutes les ressources précachées existent', $missing === [], implode(', ', $missing));
 
+// V1.3 : cache à v51 et chaque module JS importé par l'appli présent dans
+// SHELL_ASSETS (sinon l'appli ne démarre plus hors ligne).
+$viewHtml = (string) file_get_contents($root . '/public/index.php');
+$check(
+    'même version de cache dans sw.js et index.php',
+    preg_match('/^v(\d+)$/', $swAssetVersion) === 1 && $swVersion === 'prime-' . $swAssetVersion
+        && str_contains($viewHtml, "\$assetVersion = '" . $swAssetVersion . "';"),
+    $swVersion . ' / ' . $swAssetVersion
+);
+$check(
+    'design et suivi en direct précachés',
+    in_array('/assets/css/liquid-glass.css', $precached, true)
+        && in_array('/assets/js/lg-animations.js', $precached, true)
+        && in_array('/assets/js/liquid-glass.js', $precached, true)
+        && in_array('/assets/js/screens/bureau.js', $precached, true)
+        && in_array('/assets/js/live-direct.js', $precached, true)
+        && in_array('/assets/js/live-position.js', $precached, true)
+);
+$importsVus = [];
+$todo = [realpath($root . '/public/assets/js/app.js')];
+while ($todo !== []) {
+    $chemin = array_pop($todo);
+    if ($chemin === null || $chemin === false || isset($importsVus[$chemin])) continue;
+    $importsVus[$chemin] = true;
+    if (!is_file($chemin)) continue;
+    $source = (string) file_get_contents($chemin);
+    preg_match_all("~from\s+'([^']+)'~", $source, $m);
+    foreach ($m[1] as $spec) {
+        if ($spec === '' || $spec[0] !== '.') continue;
+        $cible = realpath(dirname($chemin) . '/' . preg_replace('/\.js$/', '', $spec) . '.js');
+        if ($cible !== false) $todo[] = $cible;
+    }
+}
+$manquants = [];
+$prefixeSlash = str_replace('\\', '/', $root) . '/public/';
+foreach (array_keys($importsVus) as $chemin) {
+    $realSlash = str_replace('\\', '/', $chemin);
+    if (strpos($realSlash, $prefixeSlash) !== 0) {
+        $manquants[] = $chemin;
+        continue;
+    }
+    $url = '/' . substr($realSlash, strlen($prefixeSlash));
+    if (!in_array($url, $precached, true)) {
+        $manquants[] = $url;
+    }
+}
+$check('tous les modules importés sont précachés', $manquants === [], implode(', ', $manquants));
+
 $html = (string) file_get_contents($root . '/public/index.php');
 $check(
     'balises d’installation présentes',
@@ -132,7 +180,7 @@ $check('anciens lockups supprimés et non référencés', $obsolete === [], impl
 
 $tokensCss = (string) file_get_contents($root . '/public/assets/css/tokens.css');
 $check(
-    'nouveau rouge, arrêts rouges et chargeur noir',
+    'nouveau rouge, arrêts rouges et chargeur clair',
     str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon.svg'), '#E5202E')
         && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon-maskable.svg'), '#E5202E')
         && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-logo.svg'), '#E5202E')
@@ -140,11 +188,12 @@ $check(
         && str_contains($tokensCss, '--color-brand-red: #E5202E')
         && str_contains($tokensCss, '--color-logo-red: var(--color-brand-red)')
         && str_contains($tokensCss, '--color-stop: #D11F2B')
-        && str_contains($html, 'assets/brand/prime-logo-white.svg')
-        && str_contains($html, 'content="#0A0A0A" id="theme-color"')
+        && str_contains($html, 'class="app-loader__logo" src="assets/brand/prime-logo.svg"')
+        && str_contains($html, 'content="#F6F6F8" id="theme-color"')
+        && substr_count($html, 'class="app-loader__stop"') === 5
         && str_contains($html, 'name="apple-mobile-web-app-capable" content="yes"')
         && str_contains($html, 'name="apple-mobile-web-app-status-bar-style" content="black-translucent"')
-        && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"background_color": "#0A0A0A"')
+        && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"background_color": "#F6F6F8"')
         && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"display": "standalone"')
         && !str_contains($html, 'app-loader__end')
 );
@@ -315,7 +364,11 @@ $check(
         && str_contains($liveScreenJs, 'launchNavigation(stop.id)')
         && !str_contains($liveScreenJs, 'chooserShown: true')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
-        && !str_contains($liveScreenJs, 'setInterval')
+        // V1.1 L7 : le chrono de l'écran « En pause » est le seul compteur autorisé.
+        && (static function ($js): bool {
+            $pos = strpos($js, 'V1.1 L7');
+            return $pos !== false ? !str_contains(substr($js, 0, $pos), 'setInterval') : !str_contains($js, 'setInterval');
+        })($liveScreenJs)
 );
 $check(
     'navigation par coordonnées avec choix mémorisé',
@@ -664,7 +717,12 @@ $check(
     str_contains($html, 'id="settings-screen"')
         && str_contains($settingsJs, "label: 'Actualiser l’application'")
         && str_contains($settingsJs, "label: 'À propos'")
-        && substr_count($settingsJs, 'settingRow({') >= 9
+        // V1.1 : « Durée moyenne d'un arrêt » remplacée par les durées par type (steppers v11Row).
+        && substr_count($settingsJs, 'settingRow({') >= 5
+        && substr_count($settingsJs, 'v11Row({') >= 5
+        && str_contains($settingsJs, "title: 'Retour au dépôt'")
+        && str_contains($settingsJs, 'pl-switch')
+        && str_contains($settingsJs, 'pl-stepper')
         && str_contains($settingsJs, 'settings-row--soon')
         && str_contains($settingsJs, "badge ?? 'Bientôt'")
         && str_contains($settingsJs, 'active: false')
@@ -698,12 +756,13 @@ $check(
 );
 $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
-    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css'], true)) continue;
+    // liquid-glass.css : thème Liquid Glass V1.2 (design validé) avec ses propres couleurs.
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css et clarte.css', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css, clarte.css et liquid-glass.css', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {
@@ -718,7 +777,8 @@ $check('aucune trace de #FF4F00 dans public', $orangeFiles === [], implode(', ',
 $geoJs = (string) file_get_contents($root . '/public/assets/js/geo.js');
 $loaderJs = (string) file_get_contents($root . '/public/assets/js/loader.js');
 $storageJs = (string) file_get_contents($root . '/public/assets/js/storage.js');
-$apiPhp = (string) file_get_contents($root . '/public/api/index.php');
+// Audit ARC-02 : les routes vivent dans src/Api/ ; on lit l'ensemble de l'API.
+$apiPhp = implode("\n", array_map('file_get_contents', [$root . '/public/api/index.php', ...(glob($root . '/src/Api/*.php') ?: [])]));
 $responsePhp = (string) file_get_contents($root . '/src/Http/Response.php');
 $nominatimPhp = (string) file_get_contents($root . '/src/Services/NominatimClient.php');
 $htaccess = (string) file_get_contents($root . '/public/.htaccess');
@@ -830,11 +890,11 @@ $check(
         && str_contains($nominatimPhp, 'geocode-reverse-v1')
 );
 $check(
-    'permission demandée seulement en HTTPS avec les options imposées',
-    str_contains($geoJs, "location.protocol === 'https:'")
+    'permission demandée seulement en contexte sécurisé avec les options imposées (V1.1.2 D2)',
+    str_contains($geoJs, 'globalThis.isSecureContext')
         && str_contains($geoJs, 'enableHighAccuracy: true')
-        && str_contains($geoJs, 'timeout: 10000')
-        && str_contains($geoJs, 'maximumAge: 60000')
+        && str_contains($geoJs, 'maximumAge: 5000')
+        && str_contains($geoJs, 'timeout: 20000')
 );
 $check(
     'aucune position automatiquement enregistrée ni envoyée',
@@ -843,12 +903,17 @@ $check(
         && str_contains($storageJs, "STORAGE_PREFIX}:geo:")
         && !preg_match('/geoStorageKey\([^)]*\).{0,200}(lat|lng)/s', $storageJs)
 );
+$liveActionsJs = (string) file_get_contents($root . '/public/assets/js/live-actions.js');
+$appJsGeo = (string) file_get_contents($root . '/public/assets/js/app.js');
 $check(
-    'permission demandée au premier Démarrer, sans suivi continu',
+    'suivi continu seulement pendant la tournée, suspendu en arrière-plan (V1.1.2 D2)',
     str_contains($geoJs, 'Prépare la géolocalisation sans rien demander')
         && str_contains($geoJs, 'export function requestCurrentPosition')
-        && !str_contains($geoJs, 'watchPosition')
-        && !str_contains($geoJs, 'addEventListener(\'visibilitychange\'')
+        && str_contains($geoJs, 'watchPosition(')
+        && str_contains($geoJs, "addEventListener('visibilitychange'")
+        && str_contains($liveActionsJs, 'startPositionWatch()')
+        && str_contains($liveActionsJs, 'stopPositionWatch()')
+        && !str_contains($appJsGeo, 'requestCurrentPosition().catch')
         && !str_contains($geoJs, 'requestInitial')
 );
 $check(
@@ -991,7 +1056,7 @@ $check(
     str_contains($autocompleteJs, "suggestion.source === 'landmark'") && str_contains($autocompleteJs, "'Repère'")
 );
 
-$apiJs = (string) file_get_contents($root . '/public/api/index.php');
+$apiJs = implode("\n", array_map('file_get_contents', [$root . '/public/api/index.php', ...(glob($root . '/src/Api/*.php') ?: [])]));
 $resolverPhp = (string) file_get_contents($root . '/src/Services/ExplicitAddressResolver.php');
 $check(
     'nominatim conforme : action de résolution explicite distincte',

@@ -291,8 +291,35 @@ function advance(requeue = false, skipDismiss = false) {
  *   onAction?:Function,duration?:number,role?:string,spinner?:boolean,tone?:string}} options
  * @returns {Function} ferme cette notification (affichée ou en attente)
  */
+/**
+ * Audit PERF-01 : en mode bureau, #island-root est masqué ; la notification
+ * (mise à jour PWA, hors ligne, synchronisation, erreurs) part alors dans les
+ * notifications Liquid Glass du bureau au lieu d'être perdue.
+ */
+function versBureau(item) {
+  let fermer = null;
+  let fermeeAvant = false;
+  const texte = item.detail ? `${item.title} — ${item.detail}` : item.title;
+  import('../liquid-glass.js').then(({ notifierBureau }) => {
+    if (fermeeAvant) return;
+    fermer = notifierBureau(texte, {
+      ton: item.role === 'alert' || item.icon === 'warning' ? 'danger' : 'neutre',
+      duree: item.duration,
+      actionLabel: item.action?.label ?? null,
+      onAction: item.action ? () => item.action.onClick() : null,
+    });
+  }).catch(() => undefined);
+  return () => {
+    fermeeAvant = true;
+    if (typeof fermer === 'function') fermer();
+  };
+}
+
 export function show(options = {}) {
   const item = normalize(options);
+  if (document.body?.classList.contains('role-bureau') && document.getElementById('bureau-root')) {
+    return versBureau(item);
+  }
   const dismiss = () => {
     item.dismissed = true;
     if (active?.item === item) advance(false, true);
@@ -323,6 +350,12 @@ export function show(options = {}) {
   queue.push(item);
   schedule();
   return dismiss;
+}
+
+/** Met à jour le détail de la notification affichée (ex. chrono de pause). */
+export function updateIslandDetail(text) {
+  const detail = active?.node.querySelector('.island__detail');
+  if (detail) detail.textContent = String(text);
 }
 
 /** Vide la capsule et la file d'attente, sans déclencher d'action. */

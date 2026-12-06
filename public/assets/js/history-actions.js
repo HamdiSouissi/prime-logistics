@@ -49,6 +49,8 @@ export function openHistory() {
     screen: SCREENS.HISTORY,
     historyDetail: null,
     historyDay: null,
+    historyView: 'semaine',
+    historyWeek: 0,
     historyError: null,
     highlightedStopId: null,
     fitToken: getState().fitToken + 1,

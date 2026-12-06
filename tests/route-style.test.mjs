@@ -98,8 +98,8 @@ test('sans géométrie de leg, les extrémités reconstruisent chaque polyligne'
   assert.equal(styles.length, 5);
   assert.deepEqual(styles[0].points, [[45.770, 4.830], [45.764, 4.835]]);
   assert.deepEqual(styles[4].points, [[45.752, 4.850], [45.770, 4.830]]);
-  assert.equal(styles[0].kind, 'done');
-  assert.equal(styles[1].kind, 'current');
+  assert.equal(styles[0].kind, 'approximate');
+  assert.equal(styles[1].kind, 'approximate');
 });
 
 test('après rechargement, la restauration des statuts redonne les mêmes couleurs', () => {

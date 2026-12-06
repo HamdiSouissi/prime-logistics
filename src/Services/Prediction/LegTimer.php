@@ -51,6 +51,7 @@ final class LegTimer
                 'delayS' => (float) ($cached['delayS'] ?? 0),
                 'source' => (string) $cached['source'],
                 'reason' => isset($cached['reason']) ? (string) $cached['reason'] : null,
+                'geometry' => is_array($cached['geometry'] ?? null) ? $cached['geometry'] : [],
                 'cached' => true,
             ];
         }
@@ -67,10 +68,16 @@ final class LegTimer
                     'delayS' => $route['delayS'],
                     'source' => 'tomtom',
                     'reason' => null,
+                    // V1.1.2 D1 : tracé réel du tronçon (`legs[].points` de TomTom).
+                    'geometry' => is_array($route['geometry'] ?? null) ? $route['geometry'] : [],
                     'cached' => false,
                 ];
             } catch (TrafficUnavailableException $error) {
                 $result = $this->fromOsrm($from, $to, $moment, $error->reason());
+            } catch (RuntimeException) {
+                // V1.1.1 C6 : réseau coupé ou réponse illisible côté TomTom → repli OSRM,
+                // jamais une erreur 5xx pour la prévision.
+                $result = $this->fromOsrm($from, $to, $moment, TrafficUnavailableException::ERROR);
             }
         }
 
@@ -82,7 +89,7 @@ final class LegTimer
         return $result;
     }
 
-    /** @return array{durationS: float, distanceM: float, delayS: float, source: string, reason: ?string, cached: bool} */
+    /** @return array{durationS: float, distanceM: float, delayS: float, source: string, reason: ?string, geometry: list<array{0: float, 1: float}>, cached: bool} */
     private function fromOsrm(array $from, array $to, DateTimeImmutable $moment, ?string $reason = null): array
     {
         $route = $this->osrm->route([$from, $to]);
@@ -94,6 +101,7 @@ final class LegTimer
             'delayS' => 0.0,
             'source' => 'osrm-coef',
             'reason' => $reason,
+            'geometry' => is_array($route['geometry'] ?? null) ? $route['geometry'] : [],
             'cached' => false,
         ];
     }

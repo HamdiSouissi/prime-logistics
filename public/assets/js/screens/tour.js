@@ -1,19 +1,23 @@
 import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
-import { formatDistance, formatDuration, formatLeg } from '../ui/format.js';
+import { formatDistance, formatDuration, formatLeg, windowLabel } from '../ui/format.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
+import { getUtilisateur } from '../auth.js';
 import { clearLocalState } from '../storage.js';
 import { startLiveTour } from '../live-actions.js';
 import { clockLabel, predictionRange } from '../core/prediction.js';
 import { planTour } from './home.js';
-import { cityOf, dayLabel, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel } from '../ui/clarte.js';
+import { cityOf, dayLabel, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
 import { show } from '../ui/island.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { deltaFromOptimal, deltaLabel, evaluateOrder, moveItem, sameOrder } from '../tour-reorder.js';
+import { ENSEIGNES, nomArret } from '../v11.js';
+import { dateTitre } from '../chauffeur-lg.js';
+import { ouvrirHeureDepart } from '../ui/lg-depart.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
@@ -47,6 +51,87 @@ async function loadSummary(tour, state, slot) {
     // Aucune alerte : le résumé n'est pas indispensable à la tournée.
   }
   tourSummaries.set(tour, null);
+}
+
+/** Carte « Fin de tournée » (maquette L5) : heure, domicile, retour au dépôt. */
+function arrivalCard(state, tour) {
+  const end = tour.endTime ?? tour.endAtPredicted ?? tour.prediction?.endAtPredicted;
+  const home = state.settings?.home ?? null;
+  const homeLeg = tour.homeLeg ?? null;
+  const homeLine = home && homeLeg
+    ? [
+      icon('houseFill', 16, { fill: true }),
+      el('span', { text: `Retour domicile +${homeLeg.duration_min} min · arrivée ~${clockLabel(homeLeg.arrival)}` }),
+    ]
+    : home && !homeLeg
+      ? [icon('houseFill', 16, { fill: true }), el('span', { text: 'Retour domicile' })]
+      : [el('button', {
+        className: 'pl-link pl-link--inline',
+        attrs: { type: 'button' },
+        on: { click: () => setState({ screen: SCREENS.SETTINGS, returnScreen: SCREENS.TOUR }) },
+      }, [el('span', { text: 'Ajouter mon domicile' })])];
+  const checked = state.tourReturnToDepot ?? state.settings?.returnToDepot !== false;
+
+  return el('div', { className: 'pl-arrival-card' }, [
+    el('div', { className: 'pl-arrival-card__row' }, [
+      el('span', { className: 'pl-arrival-card__label', text: 'Fin de tournée' }),
+      el('strong', { className: 'pl-arrival-card__time', text: end ? `~${clockLabel(end)}` : '—' }),
+    ]),
+    el('div', { className: 'pl-arrival-card__home' }, homeLine),
+    el('div', { className: 'pl-arrival-card__sep', attrs: { role: 'presentation' } }),
+    el('div', { className: 'pl-arrival-card__depot' }, [
+      el('div', { className: 'pl-arrival-card__depot-copy' }, [
+        el('span', { className: 'pl-arrival-card__depot-title', text: 'Retour au dépôt' }),
+        el('span', { className: 'pl-arrival-card__depot-note', text: 'Pour cette tournée seulement' }),
+      ]),
+      v11Switch(checked, (value) => {
+        // planTour gère lui-même l'indicateur de chargement (il refuse si loading est déjà posé).
+        setState({ tourReturnToDepot: value, tour: null, fitToken: getState().fitToken + 1 });
+        void planTour();
+      }),
+    ]),
+  ]);
+}
+
+/** Switch V1.1 compacte (iOS). */
+function v11Switch(checked, onChange) {
+  const button = el('button', {
+    type: 'button',
+    className: `pl-switch${checked ? ' is-on' : ''}`,
+    attrs: { role: 'switch', 'aria-checked': String(checked), 'aria-label': 'Retour au dépôt pour cette tournée' },
+    on: { click: () => onChange(!checked) },
+  });
+  button.append(el('span', { className: 'pl-switch__knob' }));
+  return button;
+}
+
+/** Bandeau d'alerte quand un créneau est dépassé (maquette L5). */
+function lateBanner(state, tour) {
+  const lateIds = tour.lateStops ?? [];
+  if (lateIds.length === 0) return null;
+  const detailById = new Map((tour.arrivals ?? []).map((item) => [item.id, item]));
+  const lateStops = lateIds
+    .map((id) => state.stops.find((stop) => stop.id === id))
+    .filter(Boolean)
+    .map((stop) => ({ stop, detail: detailById.get(stop.id) }));
+  if (lateStops.length === 0) return null;
+  const [first] = lateStops;
+  const win = first.stop.window ?? {};
+  const others = lateStops.length - 1;
+  return el('div', { className: 'pl-late-banner', attrs: { role: 'alert' } }, [
+    el('p', { className: 'pl-late-banner__text' }, [
+      el('strong', { text: `${first.stop.enseigne ? `${enseigneLabel(first.stop.enseigne)} · ` : ''}${splitLabel(first.stop.label)[0]}` }),
+      document.createTextNode(` : arrivée ~${clockLabel(first.detail?.arrival ?? '')}, créneau ${windowLabel(win)} dépassé de ${first.detail?.late_min ?? 0} min. `),
+      document.createTextNode('Ordre retenu : le moins de retard au total.'),
+    ]),
+    others > 0 ? el('p', { className: 'pl-late-banner__more', text: `et ${others} autre${others > 1 ? 's' : ''}` }) : null,
+  ]);
+}
+
+/** « Carrefour City » — libellé d'enseigne (source unique v11.js). */
+function enseigneLabel(id) {
+  if (id === 'boutique') return 'Boutique';
+  return ENSEIGNES.find((item) => item.id === id)?.label ?? 'Autre';
 }
 
 /** Carte « Fin prévue » : heure, fourchette et état du trafic (maquette D5). */
@@ -85,70 +170,129 @@ function peakLabel(start, end) {
   return '';
 }
 
-function orderRow({ dot, label, eta, leg, last = false, tail = null, className = '', dataset = {}, exact = false }) {
-  const [street, city] = splitLabel(label);
-  return el('div', { className: `pl-order ${className}`.trim(), dataset }, [
+function openSheetFromRow(event, stop, etaAt) {
+  if (event.target.closest('.pl-grip') || getState().tourEdit) return;
+  void import('../point-sheet.js').then((module) => module.openPointSheet(stop, { etaAt }));
+}
+
+function orderRow({ dot, label, name = '', eta, leg, last = false, tail = null, tailExtra = null, className = '', dataset = {}, exact = false, on = {} }) {
+  return el('div', { className: `pl-order ${className}`.trim(), dataset, on }, [
     dot,
     el('div', { className: `pl-order__body${last ? ' pl-order__body--last' : ''}` }, [
-      el('div', { className: 'pl-order__label', attrs: { title: label } }, [
-        document.createTextNode(`${street} `),
-        city ? el('span', { className: 'pl-order__city', text: city }) : null,
+      el('div', { className: 'pl-order__main' }, [
+        el('div', { className: 'pl-order__label', attrs: { title: label } }, stopLabelContent(label, name)),
+        tail,
       ]),
       el('div', { className: 'pl-order__times' }, [
         el('div', { className: 'pl-order__eta', text: eta ? `${exact ? '' : '~'}${clockLabel(eta)}` : '' }),
         el('div', { className: 'pl-order__leg', text: leg ?? '' }),
       ]),
-      tail,
+      tailExtra,
     ]),
   ]);
+}
+
+/** Attente avant créneau en minutes → « 1 h 27 » ou « 45 min » (recette M4d). */
+function formatWait(minutes) {
+  const total = Math.max(0, Math.round(Number(minutes) || 0));
+  if (total < 60) return `${total} min`;
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest}`;
+}
+
+/** Sous-ligne d'un arrêt : type, attente ou retard de créneau (maquette L5). */
+function stopSubline(stop, detail) {
+  const typeLabel = stop.type === 'boutique' ? 'Boutique' : 'Magasin';
+  const bits = [typeLabel];
+  if (detail) {
+    const win = stop.window ?? {};
+    if (detail.late_min > 0) {
+      bits.push(el('span', { className: 'pl-stop__late', text: `créneau ${windowLabel(win)} dépassé de ${detail.late_min} min` }));
+    } else if (detail.wait_min > 0) {
+      // Recette M4d : l'attente est celle de l'arrêt qui porte le créneau.
+      bits.push(el('span', { className: 'pl-stop__wait', text: `attente ${formatWait(detail.wait_min)}` }));
+    } else if (win.end && !win.start) {
+      bits.push(`${windowLabel(win)} ✓`);
+    } else if (win.start && win.end) {
+      bits.push(`créneau ${windowLabel(win)} ✓`);
+    }
+  }
+  // V1.1.1 C2 : « Magasin · avant 7h ✓ » (séparateur entre les morceaux).
+  return bits.flatMap((bit, index) => (index === 0 ? [bit] : [' · ', bit]));
 }
 
 function buildSteps(state) {
   const tour = state.tour;
   const rows = [];
+  const detailById = new Map((tour.arrivals ?? []).map((item) => [item.id, item]));
   tour.order.forEach((id, index) => {
     const stop = state.stops.find((item) => item.id === id);
     if (!stop) return;
     const leg = tour.legs[index];
     const eta = tour.eta?.[id] ?? tour.prediction?.etaAt?.[index];
     rows.push(orderRow({
-      dot: el('span', { className: 'pl-dot pl-dot--stop pl-dot--sm', text: String(index + 1) }),
-      label: stop.label,
+      dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(tour.lateStops ?? []).includes(id) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
+      label: nomArret(stop).adresse,
+      name: nomArret(stop).nom,
       eta,
-      leg: leg ? formatDuration(leg.duration_s) : null,
+      leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
+      // V1.1.2 D3 : toucher la ligne ouvre la fiche ; jamais depuis la poignée de Réorganiser.
+      on: { click: (event) => openSheetFromRow(event, stop, detailById.get(id)?.arrival ?? tour.eta?.[id]) },
+      tail: el('div', { className: 'pl-order__sub' }, stopSubline(stop, detailById.get(id))),
     }));
   });
-  const lastLeg = tour.legs[tour.legs.length - 1];
-  const depotCity = cityOf(state.depot?.label);
-  rows.push(orderRow({
-    dot: el('span', { className: 'pl-tile pl-tile--sm' }, [icon('houseFill', 12, { fill: true })]),
-    label: `Retour au dépôt${depotCity ? `, ${depotCity}` : ''}`,
-    eta: tour.endAtPredicted ?? tour.prediction?.endAtPredicted,
-    leg: lastLeg ? formatDuration(lastLeg.duration_s) : null,
-    last: true,
-  }));
+  if (tour.returnToDepot !== false) {
+    const lastLeg = tour.legs[tour.legs.length - 1];
+    const depotCity = cityOf(state.depot?.label);
+    rows.push(orderRow({
+      dot: el('span', { className: 'pl-tile pl-tile--sm' }, [icon('houseFill', 12, { fill: true })]),
+      label: `Retour au dépôt${depotCity ? `, ${depotCity}` : ''}`,
+      eta: tour.endTime ?? tour.endAtPredicted ?? tour.prediction?.endAtPredicted,
+      leg: lastLeg ? `trajet ${formatDuration(lastLeg.duration_s)}` : null,
+      last: true,
+    }));
+  }
   return el('div', { className: 'pl-group' }, rows);
 }
 
 function departNode(state) {
-  const input = el('input', {
-    attrs: { type: 'time', id: 'tour-depart-time', value: clockLabel(state.departAt), 'aria-label': 'Heure de départ', step: '60' },
+  const courant = clockLabel(state.departAt);
+  const end = state.tour?.endAtPredicted ?? state.tour?.prediction?.endAtPredicted ?? state.tour?.endTime ?? null;
+  const oldStart = Date.parse(state.departAt ?? '');
+  const oldEnd = Date.parse(end ?? '');
+  const date = (state.departAt ?? new Date().toISOString()).slice(0, 10);
+
+  const calculerFinPrevue = Number.isFinite(oldStart) && Number.isFinite(oldEnd)
+    ? (hhmm) => {
+      const newStart = Date.parse(`${date}T${hhmm}:00`);
+      if (!Number.isFinite(newStart)) return null;
+      return `Fin prévue ~${clockLabel(new Date(oldEnd + (newStart - oldStart)).toISOString())}`;
+    }
+    : null;
+
+  const btn = el('button', {
+    className: 'stat__value stat__value--editable',
+    attrs: { type: 'button', id: 'tour-depart-time', 'aria-label': `Heure de départ ${courant}, modifier` },
+    text: courant,
     on: {
-      change: (event) => {
-        const value = event.target.value;
-        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return;
-        const date = (state.departAt ?? new Date().toISOString()).slice(0, 10);
-        updateQuietly({ departAt: `${date}T${value}:00` });
-        setState({ tour: null, fitToken: state.fitToken + 1 });
-        void planTour();
+      click: () => {
+        ouvrirHeureDepart({
+          titre: 'Heure de départ',
+          valeur: clockLabel(getState().departAt),
+          calculerFinPrevue,
+          onValider: (value) => {
+            const actuel = getState();
+            const jour = (actuel.departAt ?? new Date().toISOString()).slice(0, 10);
+            updateQuietly({ departAt: `${jour}T${value}:00` });
+            setState({ tour: null, fitToken: actuel.fitToken + 1 });
+            void planTour();
+          },
+        });
       },
     },
   });
-  input.className = 'stat__input';
-  return el('span', { className: 'stat__time-wrap' }, [
-    el('span', { className: 'stat__value stat__value--editable stat__value--time', text: clockLabel(state.departAt), attrs: { 'aria-hidden': 'true' } }),
-    input,
-  ]);
+  return el('span', { className: 'stat__time-wrap' }, [btn]);
 }
 
 /** Construit l'écran « Tournée prête » (maquette D5). */
@@ -168,40 +312,90 @@ export function renderTour(root, state) {
   }
 
   const custom = Boolean(tour.custom);
+  const tourTypeName = state.loadedTourType?.name ?? null;
+  const settings = state.settings ?? {};
+  // V1.3.2 (maquette chauffeur Liquid Glass) : barre de titre « Tournée » + date en rouge.
   const header = sheetHeader({
-    title: custom ? 'Votre tournée' : 'Tournée optimisée',
-    subtitle: `${dayLabel()} · ${tour.order.length} arrêt${tour.order.length > 1 ? 's' : ''}`,
-    badge: custom
-      ? el('span', { className: 'pl-badge pl-badge--custom' }, [icon('reorder', 13, { stroke: 2.4 }), document.createTextNode('Ordre personnalisé')])
-      : el('span', { className: 'pl-badge pl-badge--success' }, [icon('check2', 12, { stroke: 3 }), document.createTextNode('Optimisée')]),
+    title: 'Tournée',
+    info: dateTitre(state.departAt ? new Date(state.departAt) : new Date()),
   });
 
-  const optimalDelta = custom && tour.optimal ? deltaFromOptimal(evaluateOrder(tour, tour.order, editContext(state)), evaluateOrder(tour, tour.optimal.order, editContext(state))) : null;
-  const fixed = el('div', { className: 'pl-fixed' }, [
-    predictionCard(tour, state.departAt, optimalDelta && optimalDelta.minutes !== 0
-      ? { pill: deltaLabel(optimalDelta).replace(/ · [^ ]+ km/, ''), pillClass: `pl-traffic${optimalDelta.minutes < 0 ? ' pl-traffic--better' : ''}` }
-      : null),
+  // Carte de la tournée : pastille, nom, badge, chiffres, fourchette et trafic.
+  const end = tour.endAtPredicted ?? tour.prediction?.endAtPredicted ?? tour.endTime ?? null;
+  const [low, high] = end ? predictionRange(end, state.departAt) : [null, null];
+  const delay = Math.round((Number(tour.trafficDelayS) || 0) / 60);
+  const liveTraffic = Boolean(tour.traffic?.used);
+  const badge = custom
+    ? el('span', { className: 'pl-badge pl-badge--custom' }, [icon('reorder', 13, { stroke: 2.4 }), document.createTextNode('Ordre personnalisé')])
+    : el('span', { className: 'pl-badge pl-badge--success' }, [document.createTextNode('Optimisée')]);
+  const card = el('div', { className: 'ch-tour-card' }, [
+    el('div', { className: 'ch-tour-card__head' }, [
+      el('span', { className: 'ch-tour-card__dot', attrs: { 'aria-hidden': 'true' } }),
+      el('div', { className: 'ch-tour-card__copy' }, [
+        el('strong', { className: 'ch-tour-card__name', text: tourTypeName ?? 'Tournée du jour' }),
+      ]),
+      badge,
+    ]),
     createStats([
       { label: 'Départ', node: departNode(state) },
+      { label: 'Arrêts', value: String(tour.order.length) },
       { label: 'Distance', value: formatDistance(tour.total_distance_m) },
-      { label: 'Conduite', value: formatDuration(tour.drivingS || tour.total_duration_s) },
-      { label: 'Arrêts', value: formatDuration(tour.serviceS) },
+      { label: 'Fin prévue', value: end ? `~${clockLabel(end)}` : '—' },
     ]),
-    orderSection(state, custom),
+    end ? el('div', { className: 'ch-tour-card__range' }, [
+      el('span', { text: `Entre ${clockLabel(low)} et ${clockLabel(high)}` }),
+      el('span', {
+        className: `pl-traffic${liveTraffic ? '' : ' pl-traffic--off'}`,
+        text: liveTraffic ? `Trafic +${delay} min${peakLabel(state.departAt, end)}` : 'Sans trafic en direct',
+      }),
+    ]) : null,
   ]);
 
-  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [buildSteps(state)]);
+  const fixed = el('div', { className: 'pl-fixed' }, [
+    card,
+    lateBanner(state, tour),
+    orderSection(state, custom, settings),
+  ]);
+
+  // Ordre de passage : le dépôt d'abord (départ), puis les arrêts et le retour.
+  const depotCity = cityOf(state.depot?.label);
+  const depotRow = state.depot ? orderRow({
+    dot: el('span', { className: 'pl-tile pl-tile--sm ch-depot-tile' }, [icon('houseFill', 12, { fill: true })]),
+    label: tour.returnToDepot !== false ? 'Départ et retour' : 'Départ',
+    name: `Dépôt${depotCity ? ` ${depotCity}` : ''}`,
+    eta: state.departAt,
+    exact: true,
+    className: 'ch-depot-row',
+  }) : null;
+  const steps = buildSteps(state);
+  if (depotRow) steps.prepend(depotRow);
+
+  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
+    steps,
+    // Retour au dépôt (pour cette tournée) et domicile : conservés sous la liste.
+    arrivalCard(state, tour),
+    // V1.3 (mode compte) : une ligne discrète pour la transparence, tournée seulement.
+    getUtilisateur() !== null
+      ? el('p', {
+        className: 'pl-vrow-note',
+        text: 'Votre position est partagée avec le bureau pendant la tournée, et seulement pendant la tournée.',
+      })
+      : null,
+  ]);
 
   const startButton = primaryButton(
     state.liveTour?.status === 'in_progress' ? 'Reprendre la tournée' : 'Démarrer la tournée',
     { iconName: 'play', onClick: () => void startLiveTour() },
   );
   startButton.querySelector('svg')?.setAttribute('fill', 'currentColor');
+  const addButton = secondaryButton('Ajouter', {
+    onClick: () => void import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({ context: 'day' })),
+  });
 
   const sheet = el('section', {
     className: 'sheet tour-sheet pl-sheet',
     attrs: { 'aria-label': 'Résultat de la tournée' },
-  }, [header, fixed, content, el('div', { className: 'sheet-footer pl-footer' }, [startButton])]);
+  }, [header, fixed, content, el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton])]);
 
   initSheet(sheet, { header, scroller: content });
   root.append(sheet);
@@ -219,12 +413,13 @@ function editContext(state) {
 }
 
 /** Titre de la liste + bouton « ⇅ Réorganiser » et, si l'ordre est personnalisé, le lien de retour. */
-function orderSection(state, custom) {
-  const aside = state.learning?.tours >= 5 ? 'durées apprises' : `${Math.round((Number(state.settings?.serviceS) || 1200) / 60)} min sur place par arrêt`;
+function orderSection(state, custom, settings = {}) {
+  const durations = `magasin ${settings.durationMagasin ?? 20} min · boutique ${settings.durationBoutique ?? 5} min`;
+  const aside = `${durations}`;
   const tour = state.tour;
   const canEdit = tour.order.length > 1 && state.liveTour?.status !== 'in_progress';
   const left = el('div', { className: 'pl-section__stack' }, [
-    el('span', { className: 'pl-section__title', text: custom ? 'Votre ordre' : 'Ordre optimisé' }),
+    el('span', { className: 'pl-section__title', text: custom ? 'Votre ordre' : `Ordre de passage · ${tour.order.length} arrêt${tour.order.length > 1 ? 's' : ''}` }),
     custom
       ? el('button', { className: 'pl-link', text: 'Revenir à l’ordre optimisé', attrs: { type: 'button' }, on: { click: () => void resetToOptimal() } })
       : el('span', { className: 'pl-section__aside pl-section__aside--left', text: aside }),
@@ -308,24 +503,26 @@ function renderEditor(root, state) {
   ]);
 
   const rows = [lockedRow(state, 'Départ du dépôt', state.departAt, null, false, true)];
+  const detailById = new Map((evaluation.detail ?? []).map((item) => [item.id, item]));
   edit.order.forEach((id, index) => {
     const stop = state.stops.find((item) => item.id === id);
     if (!stop) return;
     const leg = evaluation.legs[index];
     const handle = gripButton(splitLabel(stop.label)[0], index, edit.order.length);
     const row = orderRow({
-      dot: el('span', { className: 'pl-dot pl-dot--stop pl-dot--sm', text: String(index + 1) }),
+      dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(evaluation.detail ?? []).some((item) => item.id === id && item.late_min > 0) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
       label: stop.label,
       eta: evaluation.eta[id],
-      leg: leg ? formatDuration(leg.duration_s) : null,
+      leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
       className: `pl-order--editable${changedIds.has(id) ? ' is-moved' : ''}`,
       dataset: { stopId: id, index: String(index) },
-      tail: handle,
+      tail: stopSubline(stop, detailById.get(id)) ? el('div', { className: 'pl-order__sub' }, stopSubline(stop, detailById.get(id))) : null,
+      tailExtra: handle,
     });
     rows.push(row);
   });
   const lastLeg = evaluation.legs[evaluation.legs.length - 1];
-  rows.push(lockedRow(state, 'Retour au dépôt', evaluation.endAt, lastLeg ? formatDuration(lastLeg.duration_s) : null, true));
+  rows.push(lockedRow(state, 'Retour au dépôt', evaluation.endAt, lastLeg ? `trajet ${formatDuration(lastLeg.duration_s)}` : null, true));
   const list = el('div', { className: 'pl-group pl-group--editing' }, rows);
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [list]);
 

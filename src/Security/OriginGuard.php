@@ -73,8 +73,13 @@ final class OriginGuard
             return false;
         }
         $originHost = strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : '');
+        if ($originHost !== $host) {
+            return false;
+        }
+        // Audit SEC-14 : même hôte mais schéma différent (http:// vers un site HTTPS) refusé.
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
 
-        return $originHost === $host;
+        return $scheme === (\PrimeLogistics\Http\Request::estHttps() ? 'https' : 'http');
     }
 
     /** Ramène une URL ou une origine à son couple scheme://hôte:port. */

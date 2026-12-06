@@ -1,0 +1,29 @@
+# Fichiers que l'agent ne doit pas lire (bruit = tokens perdus, ou secrets)
+# Même syntaxe que .gitignore
+
+# Secrets
+config/config.php
+.env*
+
+# Archives et preuves anciennes
+docs/preuves/
+docs/captures/avant-refonte/
+tests/output/
+tools/
+
+# Dépendances et bibliothèques tierces
+node_modules/
+public/assets/vendor/
+playwright-report/
+test-results/
+
+# Générés
+storage/
+tmp/
+*.log
+*.zip
+
+# Binaires (les PNG restent lisibles : maquettes et captures de comparaison)
+public/assets/fonts/
+public/assets/icons/
+*.woff2

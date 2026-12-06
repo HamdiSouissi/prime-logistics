@@ -41,7 +41,7 @@ async function capture(page, name, width, height) {
 
 async function captureBoth(browser, stateFn, name) {
   for (const vp of VIEWPORTS) {
-    const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
     const page = await context.newPage();
     attachErrors(page);
     await stateFn(page, vp);
@@ -185,6 +185,22 @@ async function assertMarkerAboveSheet(page, name) {
         uncovered: Boolean(hit) && (hit === marker || marker.contains(hit) || hit.contains(marker)),
       }];
     });
+    // V1.1 : la popup « Ajouter un point » couvre 70 % de la carte ; le champ
+    // focalisé peut ouvrir le clavier et décaler le panneau (offset visuel du
+    // navigateur). On vérifie que l'épingle est visible et non recouverte.
+    const apPin = document.querySelector('#map .marker-ap__pin');
+    if (apPin) {
+      const r = apPin.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      const pin = {
+        ok: Boolean(hit) && (hit === apPin || apPin.contains(hit) || (hit.classList?.contains('marker-ap__core'))),
+        top: Math.round(r.top), bottom: Math.round(r.bottom), barsBottom: Math.round(barsBottom),
+        sheetTop: Math.round(sheetRect.top), total: markers.length,
+      };
+      return pin;
+    }
     return {
       ok: candidates.some((candidate) => candidate.uncovered),
       total: markers.length,
@@ -280,16 +296,18 @@ async function mainFlow(page, captureNamePrefix = null, vp = { width: 390, heigh
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-01-accueil`, vp.width, vp.height);
   await assertMarkerAboveSheet(page, 'Accueil');
 
+  // V1.1 : le champ de recherche ouvre la popup « Ajouter un point ».
   const searchBtn = page.locator('button[aria-label="Rechercher une adresse"]').first();
   await tap(page, searchBtn, 'Rechercher une adresse');
-  check('Ecran Ajouter ouvert', await page.locator('#add-screen:not([hidden])').isVisible());
-  check('Titre Ajouter visible', await page.locator('#add-screen h2', { hasText: 'Ajouter' }).isVisible());
+  check('Popup Ajouter un point ouverte', await page.locator('#addpoint-screen:not([hidden]) .pl-ap__input').isVisible());
+  check('Titre Ajouter un point visible', await page.locator('#addpoint-screen h2', { hasText: 'Ajouter un point' }).isVisible());
+  await page.waitForTimeout(500);
   await assertMarkerAboveSheet(page, 'Ajouter');
   if (captureNamePrefix) await capture(page, `${captureNamePrefix}-02-ajouter`, vp.width, vp.height);
 
-  const closeAdd = page.locator('#add-screen button[aria-label="Fermer"]').first();
-  check('Bouton Fermer Ajouter présent', await closeAdd.count() === 1);
-  await tap(page, closeAdd, 'Fermer Ajouter');
+  const closeAdd = page.locator('#addpoint-screen button[aria-label="Fermer"]').first();
+  check('Bouton Fermer popup présent', await closeAdd.count() === 1);
+  await tap(page, closeAdd, 'Fermer popup');
   check('Retour accueil après fermer', await page.locator('#home-screen:not([hidden])').isVisible());
 
   const planBtn = page.locator('#home-screen .btn--plan, button:has-text("Planifier ma tournée")').first();
@@ -403,14 +421,14 @@ test('parcours complet bigpickle - vrais taps', { timeout: 240000 }, async () =>
   mkdirSync(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true, executablePath: chromium.executablePath() });
   try {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
     const page = await context.newPage();
     attachErrors(page);
 
     await mainFlow(page, 'flow', { width: 390, height: 844 });
     await context.close();
 
-    const ctx360 = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const ctx360 = await browser.newContext({ viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
     const p360 = await ctx360.newPage();
     attachErrors(p360);
     await mainFlow(p360, 'flow', { width: 360, height: 780 });

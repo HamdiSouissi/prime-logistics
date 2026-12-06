@@ -18,3 +18,18 @@ export function formatDuration(seconds) {
 export function formatLeg(seconds) {
   return `+ ${formatDuration(seconds)}`;
 }
+
+/**
+ * Créneau d'un arrêt en forme courte : « 7h–10h », « avant 10h », « après 7h ».
+ * Source unique de tous les écrans (V1.1.1 C2).
+ * @param {{start?: ?string, end?: ?string}|null} win
+ */
+export function windowLabel(win) {
+  if (!win) return '';
+  const short = (time) => String(time).replace(/^(\d{2}):(\d{2})$/, (all, h, m) => (m === '00' ? `${Number(h)}h` : `${Number(h)}h${m}`));
+  const start = win.start ? short(win.start) : null;
+  const end = win.end ? short(win.end) : null;
+  if (start && end) return `${start}–${end}`;
+  if (end) return `avant ${end}`;
+  return start ? `après ${start}` : '';
+}

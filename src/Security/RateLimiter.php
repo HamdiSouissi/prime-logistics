@@ -15,7 +15,9 @@ final class RateLimiter
     /** Consomme un jeton et indique si la requête est autorisée. */
     public function allows(string $action, string $ip, int $limit): bool
     {
-        if ($limit <= 0 || preg_match('/^[a-z0-9_-]+$/', $action) !== 1) {
+        // V1.2 M2 : le point est admis (actions « auth.login »…) ; le nom sert
+        // de préfixe de fichier, les autres caractères restent interdits.
+        if ($limit <= 0 || preg_match('/^[a-z0-9._-]+$/', $action) !== 1) {
             return false;
         }
 

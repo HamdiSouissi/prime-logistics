@@ -1,6 +1,7 @@
 // Clavier mobile : le champ actif reste visible dans son panneau, jamais en faisant glisser la page.
 
-const SCROLL_CONTAINERS = '.sheet-scroll, .add-sheet__body, .action-sheet__body';
+// Audit QUA-07 : fenêtres et panneaux Liquid Glass du bureau inclus.
+const SCROLL_CONTAINERS = '.sheet-scroll, .add-sheet__body, .action-sheet__body, .lg-panel__body, .lg-install-sheet, .tt-alert__list';
 const EDITABLE_FIELDS = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, [contenteditable="true"]';
 const VISIBLE_MARGIN = 12;
 

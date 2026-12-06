@@ -55,7 +55,37 @@ export async function activateUpdateAndReload() {
     // HTTP ou navigateur sans service worker : on recharge quand même.
   }
 
-  window.setTimeout(reloadOnce, 250);
+  // Audit PERF-05 : on attend que le nouveau service worker prenne la main
+  // (controllerchange → reloadOnce, voir initPwa) ; iOS Safari peut mettre plus
+  // de 250 ms à activer la version : repli au bout de 3 s seulement.
+  if (!navigator.serviceWorker?.controller) {
+    window.setTimeout(reloadOnce, 250);
+    return;
+  }
+  window.setTimeout(reloadOnce, 3000);
+}
+
+/** Audit PERF-05 : supprime les bases IndexedDB de l'application (réinitialisation totale). */
+async function supprimerBasesLocales() {
+  const noms = ['prime-sync', 'prime-logistics-history', 'prime-logistics-places'];
+  try {
+    const listees = await globalThis.indexedDB?.databases?.();
+    (listees ?? []).forEach((base) => {
+      if (typeof base?.name === 'string' && base.name.startsWith('prime') && !noms.includes(base.name)) noms.push(base.name);
+    });
+  } catch { /* databases() indisponible (anciens Safari) : liste connue seulement */ }
+  await Promise.all(noms.map((nom) => new Promise((resolve) => {
+    try {
+      const requete = globalThis.indexedDB?.deleteDatabase(nom);
+      if (!requete) { resolve(); return; }
+      requete.onsuccess = () => resolve();
+      requete.onerror = () => resolve();
+      // Connexion encore ouverte dans cette page : le rechargement la libère.
+      requete.onblocked = () => resolve();
+    } catch {
+      resolve();
+    }
+  })));
 }
 
 /** Efface données, caches et service worker, puis recharge avec un état vierge. */
@@ -74,6 +104,7 @@ export async function clearAllAndReload() {
   }
 
   try { localStorage.clear(); } catch { /* stockage indisponible */ }
+  await supprimerBasesLocales();
   try {
     const names = await caches.keys();
     await Promise.all(names.map((name) => caches.delete(name)));
@@ -147,7 +178,17 @@ export function initPwa() {
 
   if ('serviceWorker' in navigator) {
     return navigator.serviceWorker.register('/sw.js', { scope: '/' })
-      .then(watchUpdates)
+      .then((registration) => {
+        watchUpdates(registration);
+        // Audit PERF-05 : une PWA iOS reste des jours en mémoire ; on cherche une
+        // nouvelle version à chaque retour au premier plan (au plus toutes les 30 min).
+        let derniereVerification = Date.now();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState !== 'visible' || Date.now() - derniereVerification < 30 * 60000) return;
+          derniereVerification = Date.now();
+          registration.update().catch(() => undefined);
+        });
+      })
       .catch(() => undefined);
   }
   return Promise.resolve();

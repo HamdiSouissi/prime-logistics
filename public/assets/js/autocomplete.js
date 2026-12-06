@@ -15,13 +15,20 @@ const DEDUPE_RADIUS_M = 50;
  * Aucun état global n'est modifié pendant la frappe, pour préserver le focus.
  */
 export function createAutocomplete(input, container, onSelect, getBias, options = {}) {
+  const allowFree = options.allowFree !== false;
+  const disableSwipeActions = options.disableSwipeActions === true;
+  const maxResults = Number.isInteger(options.maxResults) && options.maxResults > 0 ? options.maxResults : null;
+  const idPrefix = options.idPrefix || 'address-suggestions';
+  const optionIdPrefix = options.idPrefix ? `${options.idPrefix}-option` : 'address-suggestion';
+  const statusId = `${idPrefix}-status`;
+
   const status = el('p', {
     className: 'autocomplete__status',
-    attrs: { id: 'address-suggestions-status', role: 'status' },
+    attrs: { id: statusId, role: 'status' },
   });
   const list = el('ul', {
     className: 'autocomplete__list',
-    attrs: { id: 'address-suggestions', role: 'listbox', 'aria-label': 'Adresses suggérées' },
+    attrs: { id: idPrefix, role: 'listbox', 'aria-label': 'Adresses suggérées' },
   });
   container.replaceChildren(status, list);
   container.hidden = true;
@@ -29,8 +36,8 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
   input.setAttribute('aria-expanded', 'false');
-  input.setAttribute('aria-controls', 'address-suggestions');
-  input.setAttribute('aria-describedby', 'address-hint address-suggestions-status');
+  input.setAttribute('aria-controls', idPrefix);
+  input.setAttribute('aria-describedby', options.ariaDescribedBy ?? `address-hint ${statusId}`);
 
   let timer = null;
   let controller = null;
@@ -114,7 +121,7 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
       option.setAttribute('aria-selected', String(selected));
     });
     scrollWithin(list, list.children[activeIndex]);
-    input.setAttribute('aria-activedescendant', `address-suggestion-${activeIndex}`);
+    input.setAttribute('aria-activedescendant', `${optionIdPrefix}-${activeIndex}`);
   }
 
   /** Validation explicite : seul ce chemin peut déclencher le géocodage final. */
@@ -204,10 +211,13 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
     suggestions = [
       ...known,
       ...remote,
-      ...(query.length >= MIN_LENGTH
+      ...(allowFree && query.length >= MIN_LENGTH
         ? [{ kind: 'free', label: `Utiliser « ${query} »`, free: true, source: 'free' }]
         : []),
     ];
+    if (maxResults !== null) {
+      suggestions = suggestions.slice(0, maxResults);
+    }
 
     list.replaceChildren();
     suggestions.forEach((suggestion, index) => {
@@ -244,7 +254,7 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
       const children = [lead, el('span', { className: 'autocomplete__body' }, [copy, meta])];
       let swipe = null;
 
-      if (suggestion.kind === 'known') {
+      if (suggestion.kind === 'known' && !disableSwipeActions) {
         const place = suggestion.place;
         const actions = el('div', { className: 'autocomplete__actions' }, [
           el('button', {
@@ -338,7 +348,7 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
       const option = el('li', {
         className: `autocomplete__option autocomplete__option--${suggestion.kind}`,
         attrs: {
-          id: `address-suggestion-${index}`,
+          id: `${optionIdPrefix}-${index}`,
           role: 'option',
           'aria-selected': 'false',
         },
@@ -394,7 +404,13 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
       if (token !== generation) return;
       const results = Array.isArray(data?.results) ? data.results : [];
       network = results.slice(0, MAX_NETWORK);
-      setMessage(results.length === 0 ? 'Aucun résultat réseau — la saisie libre reste possible.' : '');
+      if (results.length === 0) {
+        setMessage(allowFree
+          ? 'Aucun résultat réseau — la saisie libre reste possible.'
+          : (local.length === 0 ? 'Aucun résultat' : ''));
+      } else {
+        setMessage('');
+      }
       render();
     } catch (error) {
       if (error?.name === 'AbortError' || token !== generation) return;
@@ -458,6 +474,9 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
       generation += 1;
       abort();
       window.clearTimeout(timer);
+      if (!container.hidden) {
+        event.stopPropagation();
+      }
       close();
     }
   }

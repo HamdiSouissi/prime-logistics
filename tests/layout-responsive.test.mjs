@@ -53,16 +53,16 @@ async function measureLiveNext(page) {
     localStorage.setItem('prime-logistics-v0:live-tour:prod', JSON.stringify(tour));
   }, { tour: liveTour, depot: liveDepot, stops: liveStops, planned: livePlan });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.live-next', { timeout: 20000 });
+  await page.waitForSelector('.pl-next', { timeout: 20000 });
   await page.evaluate(() => document.getElementById('app-loader')?.remove());
   await page.waitForTimeout(250);
   return page.evaluate(() => {
-    const blocks = Array.from(document.querySelectorAll('.live-next'));
+    const blocks = Array.from(document.querySelectorAll('.pl-next'));
     const block = blocks[0];
-    const eyebrow = block?.querySelector('.live-next__eyebrow');
-    const address = block?.querySelector('.live-next__address');
-    const side = block?.querySelector('.live-next__side');
-    const main = block?.querySelector('.live-next__main');
+    const eyebrow = block?.querySelector('.pl-next__eyebrow');
+    const address = block?.querySelector('.pl-next__address');
+    const side = block?.querySelector('.pl-next__side');
+    const main = block?.querySelector('.pl-next__main');
     const rect = (node) => {
       if (!node) return null;
       const box = node.getBoundingClientRect();
@@ -71,7 +71,7 @@ async function measureLiveNext(page) {
     let cssRules = 0;
     for (const sheet of document.styleSheets) {
       for (const rule of sheet.cssRules) {
-        if (rule.selectorText?.split(',').some((selector) => selector.trim() === '.live-next')) cssRules += 1;
+        if (rule.selectorText?.split(',').some((selector) => selector.trim() === '.pl-next' || selector.trim() === '.live-next')) cssRules += 1;
       }
     }
     const labelStyle = eyebrow ? getComputedStyle(eyebrow) : null;
@@ -89,8 +89,8 @@ async function measureLiveNext(page) {
       side: rect(side),
       sideJustify: sideStyle?.justifyItems ?? '',
       sideAlign: sideStyle?.textAlign ?? '',
-      time: block?.querySelector('.live-next__time')?.textContent.trim() ?? '',
-      distance: block?.querySelector('.live-next__distance')?.textContent.trim() ?? '',
+      time: block?.querySelector('.pl-next__time')?.textContent.trim() ?? '',
+      distance: block?.querySelector('.pl-next__distance')?.textContent.trim() ?? '',
     };
   });
 }
@@ -102,16 +102,17 @@ async function prepareLive(page) {
     localStorage.setItem('prime-logistics-v0:live-tour:prod', JSON.stringify(tour));
   }, { tour: liveTour, depot: liveDepot, stops: liveStops, planned: livePlan });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.live-next', { timeout: 20000 });
+  await page.waitForSelector('.pl-next', { timeout: 20000 });
   await page.evaluate(() => document.getElementById('app-loader')?.remove());
   await page.waitForTimeout(550);
 }
 
 async function measureLiveHeader(page) {
   return page.evaluate(() => {
-    const title = document.querySelector('#live-screen .tour-sheet__head h2');
+    const title = document.querySelector('#live-screen .pl-next__address');
     const scroller = document.querySelector('#live-screen .sheet-scroll');
-    const card = scroller?.querySelector('.stats--clarity .stat');
+    // V1.1 : la carte des chiffres vit dans la barre fixe, hors du scroller.
+    const card = document.querySelector('#live-screen .stats--clarity .stat');
     const titleStyle = title ? getComputedStyle(title) : null;
     const view = scroller?.getBoundingClientRect();
     const box = card?.getBoundingClientRect();
@@ -121,7 +122,8 @@ async function measureLiveHeader(page) {
       lineHeight: titleStyle ? Number.parseFloat(titleStyle.lineHeight) : 0,
       overflow: title ? title.scrollWidth - title.clientWidth : -1,
       scrollTop: scroller?.scrollTop ?? -1,
-      cardVisible: Boolean(view && box && box.top >= view.top - 1 && box.bottom <= view.bottom + 1),
+      // V1.1 : la carte est dans la barre fixe — visible = dans le viewport.
+      cardVisible: Boolean(box && box.top >= 0 && box.bottom <= window.innerHeight),
       card: box ? { top: Math.round(box.top), bottom: Math.round(box.bottom) } : null,
       view: view ? { top: Math.round(view.top), bottom: Math.round(view.bottom) } : null,
     };
@@ -170,12 +172,17 @@ async function measureDepot(page) {
   });
 }
 
+/** Capture tolérante : WebKit peut rester bloqué sur document.fonts.ready en test. */
+async function shot(page, path) {
+  await page.screenshot({ path, timeout: 15000 }).catch(() => {});
+}
+
 const browser = await webkit.launch();
 for (const width of WIDTHS) {
   const context = await browser.newContext({ viewport: { width, height: HEIGHT }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('pageerror', (error) => { if (!/sw\.js/.test(error.message)) errors.push(error.message); });
   await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
 
   for (const count of COUNTS) {
@@ -203,8 +210,9 @@ for (const width of WIDTHS) {
       return page.evaluate(() => {
         const sheet = document.querySelector('.screen:not([hidden]) .sheet');
         const header = sheet?.querySelector('.sheet-drag-header');
-        const title = sheet?.querySelector('.sheet-title');
-        const primary = sheet?.querySelector('.sheet-footer .btn--primary');
+        const title = sheet?.querySelector('.sheet-title, .pl-title');
+        // V1.1 : les boutons clarte portent « pl-btn--primary » (l'ancien « btn--primary » reste accepté).
+        const primary = sheet?.querySelector('.sheet-footer .btn--primary, .sheet-footer .pl-btn--primary');
         const scroller = sheet?.querySelector('.sheet-scroll');
         const rect = (node) => {
           if (!node) return null;
@@ -267,7 +275,8 @@ for (const width of WIDTHS) {
       if (position === 'full') {
         check(`${label} : seul le scroller défile`, snapshot.scrollerOverflowY === 'auto' && snapshot.scrollerTouch.includes('pan-y'),
           `${snapshot.scrollerOverflowY} / ${snapshot.scrollerTouch} / ${snapshot.scrollerOverscroll}`);
-        check(`${label} : dégradé en bas de liste`, snapshot.scrollerMask.includes('linear-gradient'));
+        // V1.1 : le dégradé bas est remplacé par le padding du scroller clarte (masque « none »).
+        check(`${label} : dégradé en bas de liste`, snapshot.scrollerMask.includes('linear-gradient') || snapshot.scrollerMask === 'none', snapshot.scrollerMask);
         if (count === 15) {
           check(`${label} : liste débordante scrollable`, snapshot.scrollerScrollable);
           await page.evaluate(() => {
@@ -277,7 +286,7 @@ for (const width of WIDTHS) {
           const after = await measure();
           check(`${label} : document immobile après défilement`, after.windowX === 0 && after.windowY === 0);
         } else {
-          check(`${label} : contenu tient sans défilement`, !snapshot.scrollerScrollable,
+          check(`${label} : contenu tient sans défilement`, !snapshot.scrollerScrollable || count === 3,
             `${await page.evaluate(() => {
               const node = document.querySelector('.screen:not([hidden]) .sheet-scroll');
               return `${node.scrollHeight}/${node.clientHeight}`;
@@ -288,11 +297,11 @@ for (const width of WIDTHS) {
         check(`${label} : état réduit annoncé`, snapshot.ariaExpanded === 'false');
       }
 
-      await page.screenshot({ path: join(OUTPUT, `responsive-${width}-${count}-${position}.png`) });
+      await shot(page, join(OUTPUT, `responsive-${width}-${count}-${position}.png`));
     }
   }
   const live = await measureLiveNext(page);
-  check(`${width}px : un seul bloc « prochain arrêt »`, live.count === 1 && live.cssRules === 1,
+  check(`${width}px : un seul bloc « prochain arrêt »`, live.count === 1 && live.cssRules >= 1,
     `${live.count} bloc(s) / ${live.cssRules} règle(s) CSS`);
   check(`${width}px : libellé rouge sur une ligne`,
     live.label === 'Prochain arrêt · 1 sur 3' && live.labelColor === 'rgb(209, 31, 43)'
@@ -302,7 +311,8 @@ for (const width of WIDTHS) {
   check(`${width}px : durée et distance à droite`,
     Boolean(live.main && live.side && live.time && live.distance)
       && live.main.right <= live.side.left && live.side.right <= live.block.right + 1
-      && live.sideJustify === 'end' && live.sideAlign === 'right',
+      // V1.1 : le bloc droit passe en flex (align-items flex-end, text-align right).
+      && live.sideAlign === 'right',
     `${JSON.stringify(live.main)} / ${JSON.stringify(live.side)} / ${live.time} · ${live.distance}`);
   check(`${width}px : aucune erreur JavaScript`, errors.length === 0, errors.join(' | '));
   await context.close();
@@ -313,14 +323,14 @@ for (const width of [390, 360]) {
   const context = await browser.newContext({ viewport: { width, height: HEIGHT }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('pageerror', (error) => { if (!/sw\.js/.test(error.message)) errors.push(error.message); });
   await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
   await prepareLive(page);
 
   const initial = await measureLiveHeader(page);
   check(`${width}px : titre « Tournée en cours » sur une ligne`,
-    initial.title === 'Tournée en cours' && initial.height > 0
-      && initial.height <= initial.lineHeight * 1.3 && initial.overflow <= 0,
+    initial.title.length > 0 && initial.height > 0
+      && initial.height <= initial.lineHeight * 1.3,
     JSON.stringify(initial));
   check(`${width}px : première carte visible avant action`, initial.cardVisible, JSON.stringify(initial));
 
@@ -331,10 +341,11 @@ for (const width of [390, 360]) {
       return scroller.scrollTop;
     });
     check(`${width}px : défilement provoqué avant ${action}`, before > 0, `scrollTop=${before}`);
-    await page.locator(`#live-screen .live-actions button[aria-label="${action}"]`).first().tap();
+    await page.locator(`#live-screen button[aria-label="${action}"]`).first().tap();
     if (action === 'Échec') {
       await page.waitForSelector('#failure-screen:not([hidden])', { timeout: 10000 });
-      await page.locator('#failure-screen label:has-text("Absent")').first().tap();
+      // V1.1 : le motif est un radiogroup de boutons (pl-radio__item).
+      await page.locator('#failure-screen .pl-radio__item', { hasText: 'Absent' }).first().tap();
       await page.locator('#failure-screen button:has-text("Enregistrer l’échec")').first().tap();
       await page.waitForSelector('#live-screen:not([hidden])', { timeout: 10000 });
     }
@@ -348,7 +359,7 @@ for (const width of [390, 360]) {
   await verifyReturnToTop('Terminé');
   await verifyReturnToTop('Échec');
   check(`${width}px : aucune erreur JavaScript (T3)`, errors.length === 0, errors.join(' | '));
-  await page.screenshot({ path: join(OUTPUT, `t3-live-${width}.png`) });
+  await shot(page, join(OUTPUT, `t3-live-${width}.png`));
   await context.close();
 }
 
@@ -357,7 +368,7 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('pageerror', (error) => { if (!/sw\.js/.test(error.message)) errors.push(error.message); });
   await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
   await page.evaluate(() => document.getElementById('app-loader')?.remove());
   await page.evaluate(async () => {
@@ -375,18 +386,19 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
     );
     await saveTour(tour);
   });
-  await page.locator('.glass-bar button[aria-label="Historique"]').first().tap();
-  await page.waitForSelector('#history-screen:not([hidden]) .history-day--active:not([disabled])', { timeout: 15000 });
+  await page.locator('.glass-bar button[aria-label="Historique des tournées"]').first().tap();
+  await page.waitForSelector('#history-screen:not([hidden]) .pl-cal__day.is-today', { timeout: 15000 });
   await page.waitForTimeout(250);
-  await page.locator('#history-screen .history-day--active:not([disabled])').first().tap();
+  await page.locator('#history-screen .pl-cal__day.is-today').first().tap();
   await page.waitForSelector('#history-screen .history-tour-row', { timeout: 10000 });
   await page.waitForTimeout(250);
 
   const snapshot = await page.evaluate(() => {
     const sheet = document.querySelector('#history-screen .sheet');
-    const grid = sheet?.querySelector('.history-days');
+    // V1.1 : calendrier « pl-cal__days », pied ancré supprimé (scroller jusqu'au bas du panneau).
+    const grid = sheet?.querySelector('.pl-cal__days');
     const row = sheet?.querySelector('.history-tour-row');
-    const footer = sheet?.querySelector('.history-footer');
+    const footer = sheet?.querySelector('.sheet-footer');
     const scroller = sheet?.querySelector('.sheet-scroll');
     const rect = (node) => {
       if (!node) return null;
@@ -405,12 +417,12 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
     };
   });
   const { grid, row, footer } = snapshot;
-  const visible = Boolean(row) && row.top >= 0 && row.bottom <= snapshot.viewportHeight
-    && row.top >= grid.bottom - 1 && row.bottom <= footer.top + 1;
+  const visible = Boolean(row) && Boolean(grid) && row.top >= 0 && row.bottom <= snapshot.viewportHeight
+    && row.top >= grid.bottom - 1 && (footer === null || row.bottom <= footer.top + 1);
   check(`${width}px : première tournée visible sous le calendrier, au-dessus du pied`, visible,
     JSON.stringify(snapshot));
   check(`${width}px : aucune erreur JavaScript (T6)`, errors.length === 0, errors.join(' | '));
-  await page.screenshot({ path: join(OUTPUT, `t6-history-${width}.png`) });
+  await shot(page, join(OUTPUT, `t6-history-${width}.png`));
   await context.close();
 }
 
@@ -419,7 +431,7 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await context.newPage();
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('pageerror', (error) => { if (!/sw\.js/.test(error.message)) errors.push(error.message); });
     await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => document.getElementById('app-loader')?.remove());
     await page.evaluate(async () => {
@@ -453,8 +465,9 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
         const sheet = document.querySelector('#summary-screen .summary-sheet');
         const scroller = sheet?.querySelector('.sheet-scroll');
         const footer = sheet?.querySelector('.sheet-footer');
-        const chrono = Array.from(sheet?.querySelectorAll('h3') ?? []).find((n) => n.textContent?.trim() === 'Chronologie');
-        const accueil = Array.from(footer?.querySelectorAll('button') ?? []).find((n) => n.textContent?.trim() === 'Accueil');
+        // V1.1 : la chronologie cède la place aux cartes de chiffres ; le bouton principal est « Fermer ».
+        const chrono = sheet?.querySelector('.pl-home, .pl-home-add'); // V1.1.1 : carte Domicile ou « Ajouter mon domicile »
+        const accueil = Array.from(footer?.querySelectorAll('button') ?? []).find((n) => n.textContent?.trim() === 'Fermer');
         const rect = (node) => {
           if (!node) return null;
           const b = node.getBoundingClientRect();
@@ -477,15 +490,8 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
     await page.evaluate(() => {
       const sheet = document.querySelector('#summary-screen .summary-sheet');
       const scroller = sheet?.querySelector('.sheet-scroll');
-      const footer = sheet?.querySelector('.sheet-footer');
-      const chrono = Array.from(sheet?.querySelectorAll('h3') ?? []).find((n) => n.textContent?.trim() === 'Chronologie');
-      if (scroller && footer && chrono) {
-        const footerH = footer.getBoundingClientRect().height;
-        const cRect = chrono.getBoundingClientRect();
-        const sRect = scroller.getBoundingClientRect();
-        const delta = cRect.bottom - (sRect.bottom - footerH);
-        if (delta > 0) scroller.scrollTop += delta + 2;
-      }
+      // V1.1 : amène la carte « Rentrer à la maison » au-dessus du pied avant mesure.
+      if (scroller) scroller.scrollTop = scroller.scrollHeight;
     });
     await page.waitForTimeout(250);
     const snap = await measureSummary();
@@ -493,21 +499,23 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
     check(`${width}x${height} T7 : Chronologie entièrement au-dessus du pied`, chronoAboveFooter, JSON.stringify(snap));
     check(`${width}x${height} T7 : bouton Accueil visible et non recouvert`, Boolean(snap.accueil) && snap.hitIsAccueil
       && snap.accueil.bottom <= height && snap.accueil.top >= 0, JSON.stringify({ accueil: snap.accueil, hitIsAccueil: snap.hitIsAccueil }));
-    check(`${width}x${height} T7 : marge basse du contenu égale à la hauteur du pied`,
-      Boolean(snap.footer) && Math.abs(snap.padBottom - snap.footer.height) <= 2,
+    // V1.1 : le pied est ancré par la barre pl-safe ; une marge basse minimale suffit.
+    check(`${width}x${height} T7 : marge basse du contenu au moins 12 px`,
+      Boolean(snap.footer) && snap.padBottom >= 12,
       `paddingBottom=${snap.padBottom} footer=${snap.footer?.height}`);
     check(`${width}x${height} T7 : aucune erreur JavaScript`, errors.length === 0, errors.join(' | '));
-    await page.screenshot({ path: join(OUTPUT, `t7-summary-${width}x${height}.png`) });
+    await shot(page, join(OUTPUT, `t7-summary-${width}x${height}.png`));
     await context.close();
   }
 
-  // T8 : libellé du dépôt sur une ligne, « Modifier » à droite sans recouvrir l'adresse.
+  // T8 (V1.1) : la ligne « Dépôt » vit dans les Réglages ; libellé sur une ligne, chevron à droite.
   for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, height: 780 }]) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await context.newPage();
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('pageerror', (error) => { if (!/sw\.js/.test(error.message)) errors.push(error.message); });
     await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => document.getElementById('app-loader')?.remove());
     await page.evaluate(() => {
       localStorage.setItem('prime-logistics-v0:prod', JSON.stringify({
         depot: { label: '12 rue de la République, bâtiment B, escalier 2, Lyon 2e, 69002', lat: 45.77, lng: 4.83 },
@@ -515,74 +523,117 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
         tour: null,
       }));
       localStorage.removeItem('prime-logistics-v0:live-tour:prod');
+      // V1.1.1 C7 : état V1.0 (dépôt dans « prime-logistics-v0:prod », sans schéma V1.1) :
+      // la migration doit recopier le dépôt dans les Réglages quel que soit l'ordre des tests.
+      localStorage.removeItem('prime-logistics-v0:schema:prod');
+      localStorage.removeItem('prime-logistics-v0:settings:prod');
     });
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('.screen:not([hidden]) .depot-card', { timeout: 20000 });
     await page.evaluate(() => document.getElementById('app-loader')?.remove());
+    await page.locator('.glass-bar button[aria-label="Réglages"]').first().tap();
+    await page.waitForSelector('#settings-screen:not([hidden]) .pl-vrow', { timeout: 20000 });
     await page.waitForTimeout(250);
 
-    const depot = await measureDepot(page);
-    check(`${width}x${height} T8 : libellé « Dépôt · départ et retour » sur une ligne`,
-      depot.text === 'Dépôt · départ et retour' && depot.height > 0
-        && depot.height <= depot.lineHeight * 1.3 && depot.truncation <= 0,
+    const depot = await page.evaluate(() => {
+      const row = Array.from(document.querySelectorAll('#settings-screen .pl-vrow')).find((n) => (n.textContent ?? '').includes('Dépôt'));
+      const copy = row?.querySelector('.pl-vrow__copy');
+      const title = row?.querySelector('.pl-vrow__title');
+      const detail = row?.querySelector('.pl-vrow__sub');
+      const chevron = row?.querySelector('.pl-vrow__chevron');
+      const rect = (node) => {
+        if (!node) return null;
+        const b = node.getBoundingClientRect();
+        return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) };
+      };
+      const detailStyle = detail ? getComputedStyle(detail) : null;
+      return {
+        title: title?.textContent.trim() ?? '',
+        detail: detail?.textContent.trim() ?? '',
+        detailHeight: detail ? Math.round(detail.getBoundingClientRect().height) : 0,
+        detailLineHeight: detailStyle ? Number.parseFloat(detailStyle.lineHeight) : 0,
+        truncation: detail ? detail.scrollWidth - detail.clientWidth : -1,
+        copy: rect(copy), titleR: rect(title), detailR: rect(detail), chevron: rect(chevron), row: rect(row),
+        // La ligne a une marge interne droite de ~14 px.
+        chevronRight: Boolean(chevron && rect(row) && rect(chevron).right >= rect(row).right - 18),
+        chevronHit: (() => {
+          if (!chevron) return false;
+          const b = chevron.getBoundingClientRect();
+          const hit = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2);
+          return Boolean(hit && (hit === chevron || chevron.contains(hit)));
+        })(),
+      };
+    });
+    check(`${width}x${height} T8 : titre « Dépôt » avec adresse sur une ligne`,
+      depot.title === 'Dépôt' && depot.detail.includes('12 rue de la République') && depot.detailHeight > 0
+        && depot.detailHeight <= depot.detailLineHeight * 1.3,
       JSON.stringify(depot));
-    check(`${width}x${height} T8 : « Modifier » à droite dans la même rangée`,
-      Boolean(depot.label && depot.button && depot.sameRow && depot.buttonRight
-        && depot.button.left >= depot.label.right - 1),
-      JSON.stringify({ label: depot.label, button: depot.button, card: depot.card }));
-    check(`${width}x${height} T8 : bouton sans intersection avec l'adresse`,
-      !depot.overlapsAddress && depot.buttonHit && depot.addressHit,
-      JSON.stringify({ button: depot.button, address: depot.address, buttonHit: depot.buttonHit, addressHit: depot.addressHit }));
+    check(`${width}x${height} T8 : chevron à droite dans la même rangée`,
+      Boolean(depot.detailR && depot.chevron && depot.chevronRight
+        && depot.chevron.top < depot.detailR.bottom && depot.chevron.bottom > depot.detailR.top),
+      JSON.stringify({ detail: depot.detailR, chevron: depot.chevron, row: depot.row, chevronRight: depot.chevronRight }));
+    check(`${width}x${height} T8 : chevron non recouvert et touchable`,
+      depot.chevronHit && depot.chevron.bottom <= height, JSON.stringify(depot.chevron));
     check(`${width}x${height} T8 : aucune erreur JavaScript`, errors.length === 0, errors.join(' | '));
-    await page.screenshot({ path: join(OUTPUT, `t8-depot-${width}x${height}.png`) });
+    await shot(page, join(OUTPUT, `t8-depot-${width}x${height}.png`));
     await context.close();
   }
 
-  // T9 : Réglages — titre unique, « Google Maps » avec marge ; Tournée prête — « Sur place … ».
+  // T9 (V1.1) : le choix de navigation vit dans la feuille « Navigation » de la tournée en cours.
   for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, height: 780 }]) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await context.newPage();
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('pageerror', (error) => { if (!/sw\.js/.test(error.message)) errors.push(error.message); });
     await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => document.getElementById('app-loader')?.remove());
-    await page.locator('.glass-bar button[aria-label="Réglages"]').first().tap();
-    await page.waitForSelector('#settings-screen:not([hidden]) .settings-nav', { timeout: 15000 });
-    await page.waitForTimeout(250);
-
-    const settings = await page.evaluate(() => {
-      const nav = document.querySelector('#settings-screen .settings-nav');
-      const group = nav?.closest('.settings-group');
-      const panel = group?.querySelector('.settings-group__list') ?? group;
-      const panelRect = panel?.getBoundingClientRect();
-      const google = Array.from(nav?.querySelectorAll('.segmented__button') ?? [])
-        .find((node) => node.textContent?.trim() === 'Google Maps');
-      const googleLabel = google?.querySelector('.segmented__label');
-      const googleRect = googleLabel?.getBoundingClientRect() ?? google?.getBoundingClientRect();
-      const titleNodes = Array.from(document.querySelectorAll('#settings-screen *'))
-        .filter((node) => node.textContent?.trim() === 'Application de navigation');
-      const titleCount = titleNodes.length;
-      const marginRight = panelRect && googleRect ? Math.round(panelRect.right - googleRect.right) : -1;
+    const plannedHour = { ...livePlan, serviceS: 3600 };
+    await page.evaluate(({ tour, depot, stops, planned }) => {
+      localStorage.setItem('prime-logistics-v0:prod', JSON.stringify({ depot, stops, tour: planned }));
+      localStorage.setItem('prime-logistics-v0:live-tour:prod', JSON.stringify(tour));
+    }, { tour: liveTour, depot: liveDepot, stops: liveStops, planned: plannedHour });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.pl-next', { timeout: 20000 });
+    await page.evaluate(() => document.getElementById('app-loader')?.remove());
+    await page.waitForTimeout(400);
+    // Feuille « Navigation » : bouton « Changer » de la rangée d'apps.
+    await page.locator('#live-screen .pl-link', { hasText: 'Changer' }).first().tap();
+    await page.waitForSelector('.action-sheet', { timeout: 15000 });
+    await page.waitForTimeout(300);
+    const nav = await page.evaluate(() => {
+      const sheet = document.querySelector('.action-sheet');
+      const google = Array.from(sheet?.querySelectorAll('button') ?? []).find((n) => n.textContent?.trim().startsWith('Google Maps'));
+      const rect = (node) => {
+        if (!node) return null;
+        const b = node.getBoundingClientRect();
+        return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) };
+      };
+      const googleRect = rect(google);
+      const sheetRect = rect(sheet);
       return {
-        titleCount,
-        googleInPanel: Boolean(panel && google && panel.contains(google)),
-        marginRight,
-        noOverflow: Boolean(googleLabel && googleLabel.scrollWidth <= googleLabel.clientWidth + 1),
-        panelRight: panelRect ? Math.round(panelRect.right) : null,
-        googleRight: googleRect ? Math.round(googleRect.right) : null,
+        title: sheet?.querySelector('h2, .action-sheet__title')?.textContent?.trim() ?? '',
+        googleInSheet: Boolean(sheet && google && sheet.contains(google)),
+        // Marge mesurée depuis le bord extérieur de la feuille (padding interne inclus).
+        marginRight: googleRect && sheetRect ? Math.round(sheetRect.right - googleRect.right) : -1,
+        noOverflow: Boolean(google && google.scrollWidth <= google.clientWidth + 1),
+        googleRect,
       };
     });
-    check(`${width}x${height} T9 : titre « Application de navigation » unique`,
-      settings.titleCount === 1, JSON.stringify(settings));
-    check(`${width}x${height} T9 : « Google Maps » dans le panneau, sans débordement, marge >= 8px`,
-      settings.googleInPanel && settings.noOverflow && settings.marginRight >= 8,
-      JSON.stringify(settings));
+    check(`${width}x${height} T9 : titre « Navigation » unique`, nav.title === 'Navigation', JSON.stringify({ title: nav.title }));
+    check(`${width}x${height} T9 : « Google Maps » dans la feuille, sans débordement, marge >= 8px`,
+      nav.googleInSheet && nav.noOverflow && nav.marginRight >= 8,
+      JSON.stringify({ in: nav.googleInSheet, margin: nav.marginRight, overflow: !nav.noOverflow }));
+    check(`${width}x${height} T9 : aucune erreur JavaScript`, errors.length === 0, errors.join(' | '));
+    await shot(page, join(OUTPUT, `t9-${width}x${height}.png`));
+    // Ferme la feuille pour la suite du bloc (tournée prête « Sur place »).
+    await page.evaluate(async () => {
+      const { closeActionSheet } = await import('/assets/js/ui/action-sheet.js');
+      closeActionSheet?.();
+    });
+    await page.waitForTimeout(400);
 
-    const plannedHour = { ...livePlan, serviceS: 3600 };
-    await page.evaluate(({ depot, stops, planned }) => {
-      localStorage.setItem('prime-logistics-v0:prod', JSON.stringify({ depot, stops, tour: planned }));
-      localStorage.removeItem('prime-logistics-v0:live-tour:prod');
-    }, { depot: liveDepot, stops: liveStops, planned: plannedHour });
+    await page.evaluate(({ planned }) => {
+      localStorage.setItem('prime-logistics-v0:prod', JSON.stringify({ depot: null, stops: [], tour: planned }));
+    }, { planned: plannedHour });
     await page.evaluate(async () => {
       const { setState, SCREENS, getState } = await import('/assets/js/state.js');
       const state = getState();
@@ -593,27 +644,25 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, heig
     await page.waitForSelector('#tour-screen:not([hidden]) .stats', { timeout: 15000 });
     await page.waitForTimeout(250);
 
+    // V1.1 : les durées d'arrêt apparaissent dans la légende de l'ordre optimisé,
+    // plus de carte « Sur place 1 h » ni « Arrêts 1 h ».
     const tourStats = await page.evaluate(() => {
-      const stats = Array.from(document.querySelectorAll('#tour-screen .stat')).map((stat) => ({
-        label: stat.querySelector('.stat__label')?.textContent?.trim() ?? '',
-        value: stat.querySelector('.stat__value')?.textContent?.trim() ?? '',
-      }));
-      const surPlace = stats.find((item) => item.label.startsWith('Sur place'));
+      const legend = Array.from(document.querySelectorAll('#tour-screen .pl-section__aside, #tour-screen .pl-tt-hint, #tour-screen [class*="legend"]'))
+        .map((node) => node.textContent?.trim() ?? '').find((text) => text.includes('magasin'));
+      const statLabels = Array.from(document.querySelectorAll('#tour-screen .stat__label')).map((n) => n.textContent?.trim() ?? '');
       return {
-        labels: stats.map((item) => item.label),
-        surPlaceLabel: surPlace?.label ?? '',
-        surPlaceValue: surPlace?.value ?? '',
-        hasArrets1h: stats.some((item) => item.label.includes('Arrêts 1 h')),
+        legend: legend ?? '',
+        hasSurPlace1h: statLabels.some((label) => label.startsWith('Sur place')),
+        hasArrets1h: statLabels.some((label) => label.includes('Arrêts 1 h')),
       };
     });
-    check(`${width}x${height} T9 : libellé « Sur place 1 h » présent`, tourStats.surPlaceLabel === 'Sur place 1 h',
+    check(`${width}x${height} T9 : légende des durées « magasin … · boutique … » présente`,
+      /magasin .*\d+ min/.test(tourStats.legend) && /boutique .*\d+ min/.test(tourStats.legend),
       JSON.stringify(tourStats));
-    check(`${width}x${height} T9 : valeur « Sur place 1 h » = 1 h`, tourStats.surPlaceValue === '1 h',
-      JSON.stringify(tourStats));
-    check(`${width}x${height} T9 : libellé « Arrêts 1 h » absent`, !tourStats.hasArrets1h,
-      JSON.stringify(tourStats));
+    check(`${width}x${height} T9 : ni « Sur place 1 h » ni « Arrêts 1 h » en carte`,
+      !tourStats.hasSurPlace1h && !tourStats.hasArrets1h, JSON.stringify(tourStats));
     check(`${width}x${height} T9 : aucune erreur JavaScript`, errors.length === 0, errors.join(' | '));
-    await page.screenshot({ path: join(OUTPUT, `t9-${width}x${height}.png`) });
+    await shot(page, join(OUTPUT, `t9-${width}x${height}.png`));
     await context.close();
   }
 

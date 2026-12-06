@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Http;
 
+use PrimeLogistics\Config;
+
 /** Accès normalisé à la requête entrante, sans suppléance de session. */
 final class Request
 {
@@ -14,6 +16,14 @@ final class Request
     public function query(string $key, mixed $default = null): mixed
     {
         return $_GET[$key] ?? $default;
+    }
+
+    /** Lit un cookie sous forme de chaîne, sinon null. */
+    public function cookie(string $name): ?string
+    {
+        $value = $_COOKIE[$name] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
     }
 
     /** Lit un en-tête quelle que soit la façon dont PHP l'expose. */
@@ -37,14 +47,50 @@ final class Request
         return is_string($value) ? $value : null;
     }
 
+    /** La requête arrive-t-elle d'un proxy local (tunnel Cloudflare, reverse proxy sur la machine) ? */
+    public static function depuisProxyLocal(): bool
+    {
+        $remote = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+
+        return $remote === '127.0.0.1' || $remote === '::1';
+    }
+
+    /**
+     * Audit SEC-03 / SEC-14 : le visiteur est-il en HTTPS ? Vrai si Apache voit
+     * HTTPS, ou si un proxy de confiance (local, ou `app.trust_proxy_headers`)
+     * annonce HTTPS via X-Forwarded-Proto ou CF-Visitor (TLS terminé au proxy).
+     */
+    public static function estHttps(): bool
+    {
+        if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+            return true;
+        }
+        if (!self::depuisProxyLocal() && !(bool) Config::get('app.trust_proxy_headers', false)) {
+            return false;
+        }
+        $proto = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
+        $visitor = (string) ($_SERVER['HTTP_CF_VISITOR'] ?? '');
+
+        return $proto === 'https' || str_contains($visitor, '"https"');
+    }
+
     /**
      * IP du client. Derrière le proxy local (tunnel Cloudflare), toutes les requêtes
-     * arrivent de 127.0.0.1 : on utilise alors CF-Connecting-IP, jamais ailleurs.
+     * arrivent de 127.0.0.1 : on utilise alors CF-Connecting-IP, mais seulement si
+     * ce proxy est déclaré de confiance (audit SEC-10) : `app.trust_cf_header`
+     * (vrai par défaut en dev, faux par défaut en prod).
      */
     public function ip(): string
     {
         $remote = trim((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
         if ($remote !== '127.0.0.1' && $remote !== '::1') {
+            return $remote;
+        }
+        $confiance = Config::get('app.trust_cf_header');
+        if ($confiance === null) {
+            $confiance = Config::get('app.env', 'dev') !== 'prod';
+        }
+        if (!(bool) $confiance) {
             return $remote;
         }
 

@@ -1,6 +1,28 @@
 // État applicatif en mémoire. Aucune donnée factice n'est chargée ici : le module de démo reste optionnel.
 export const SCREENS = {
   HOME: 'home', ADD: 'add', TOUR: 'tour', LIVE: 'live', SUMMARY: 'summary', HISTORY: 'history', SETTINGS: 'settings', FAILURE: 'failure',
+  // V1.1 : gestion des tournées types.
+  TOURTYPES: 'tourtypes', TOURTYPE: 'tourtype',
+  // V1.1 : popup « Ajouter un point ».
+  ADDPOINT: 'addpoint',
+  // V1.1 : vérifier l'import (L6).
+  IMPORTREVIEW: 'importreview',
+  // V1.2 M4a : connexion et changement de mot de passe obligatoire.
+  LOGIN: 'login',
+  PASSWORD: 'password',
+  // V1.2 M4c : planning de la semaine et feuille « Affectation ».
+  PLANNING: 'planning',
+  AFFECTATION: 'affectation',
+  // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
+  EQUIPE: 'equipe',
+  RGPD: 'rgpd',
+  SHARE: 'share',
+  // V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points).
+  EN_DIRECT: 'endirect',
+  STATISTIQUES: 'stats',
+  POINTS: 'points',
+  // V1.3.1 : répartition automatique.
+  REPARTITION: 'repartition',
 };
 
 let demoTour = null;
@@ -42,6 +64,9 @@ function initialState() {
     historyMonth: null,
     historyDay: null,
     historyDetail: null,
+    // V1.3.2 : Calendrier chauffeur — vue « semaine » (par défaut) ou « mois », semaine affichée.
+    historyView: 'semaine',
+    historyWeek: 0,
     historyLoading: false,
     historyError: null,
     addMode: 'addresses',
@@ -58,6 +83,47 @@ function initialState() {
     pinnedPoint: null,
     failureDraft: null,
     learning: { tours: 0 },
+    // V1.1 — Tournées types : tournée affichée en détail, et trace de la dernière chargée
+    // (bord noir sur l'accueil, « tourTypeId »/« tourTypeName » gardés dans l'historique).
+    tourTypeDetail: null,
+    tourTypeLoading: false,
+    loadedTourType: null,
+    mapPreview: null,
+    // V1.1 : popup « Ajouter un point » (type, enseigne, créneau, sélection).
+    addPoint: null,
+    // V1.1 : vérifier l'import (L6).
+    importReview: null,
+    // Import en cours (barre de progression) : { filename, phase: 'lecture'|'localisation', done, total }.
+    importProgress: null,
+    // Écran d'où a été ouverte une tournée type ('planning' ou null) : pour le bouton retour.
+    tourTypeOrigine: null,
+    // V1.2 M4b : affectations du jour (`tours.today`) pour la section « AUJOURD'HUI ».
+    todayTours: null,
+    // V1.2 M4c : planning de la semaine et feuille « Affectation ».
+    planningDate: null,
+    planningWeek: null,
+    planningLoading: false,
+    planningError: false,
+    planningCopyLoading: false,
+    // V1.2 Design LG : jour affiché du planning et nombre de points par tournée type.
+    planningDay: null,
+    planningPoints: null,
+    planningStats: null,
+    // V1.2 Design LG (Lot 5) : distance réelle connue d'une tournée type (optimize).
+    tourTypeDistanceM: null,
+    affectationSheet: null,
+    affectationOptions: null,
+    affectationLoading: false,
+    // V1.2 Design LG (Lot 5) : changement volontaire du mot de passe (Réglages).
+    passwordChange: false,
+    // V1.2 M4d : Équipe (liste des comptes) et feuille d'un compte.
+    equipeUsers: null,
+    equipeLoading: false,
+    equipeError: false,
+    // V1.2 Design LG : filtre Tous · Chauffeurs · Bureau.
+    equipeFiltre: 'tous',
+    enDirectDetailId: null, // V1.3 : détail d'une tournée en cours (écran En direct)
+    compteSheet: null,
     loading: null,
     error: null,
     offline: false,
@@ -98,8 +164,15 @@ export function setState(patch) {
   }
 
   if ('liveTour' in nextPatch && !nextPatch.liveTour && !('liveEdit' in nextPatch)) nextPatch.liveEdit = null;
+  // V1.1 : une modification du dépôt ou des arrêts ne ferme pas la trace de tournée type
+  // (le bord noir sur l'accueil suit la dernière tournée chargée, pas la liste du jour).
   // Une tournée effacée ou recalculée ferme le mode réorganisation.
   if ('tour' in nextPatch && nextPatch.tour !== state.tour && !('tourEdit' in nextPatch)) nextPatch.tourEdit = null;
+  // V1.2 M4b (correctif C4) : un setState au même patch d'affectations (succès OU
+  // échec avec section « indisponibles ») doit quand même redessiner l'accueil.
+  if ('todayTours' in nextPatch && nextPatch.todayTours === state.todayTours) {
+    nextPatch.todayTours = Array.isArray(nextPatch.todayTours) ? [...nextPatch.todayTours] : null;
+  }
 
   state = { ...state, ...nextPatch };
   for (const listener of listeners) listener(state);

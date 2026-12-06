@@ -1,0 +1,358 @@
+// V1.3 Design LG — socle « Liquid Glass » de l'encadrement (admin, dispatcher).
+// Isole l'interface bureau dans #bureau-root, masque le DOM chauffeur,
+// construit la barre de titre .tb et le Dock exact de Planning.html.
+// Le chauffeur et le mode sans compte gardent le design V1.1 (« Clarté »).
+
+import { el } from './ui/dom.js';
+import { ICONE_TOURNEES_SVG } from './ui/icones-dock.js';
+import { clearIsland } from './ui/island.js';
+import { estModeCompte, getUtilisateur } from './auth.js';
+// Audit ARC-04 : import dynamique (planning-actions importe déjà ce module : plus de cycle).
+const openPlanning = () => import('./planning-actions.js').then((m) => m.openPlanning());
+import { ouvrirEquipe } from './equipe-actions.js';
+import { invalidateMapSize, recadrerPointsBureau } from './map.js';
+import { initFenetresBureau } from './lg-windows.js';
+import { majBandeauApercu, ouvrirSelecteurApercu } from './voir-en-tant-que.js';
+import { majChauffeurLg } from './chauffeur-lg.js';
+import { SCREENS, setState } from './state.js';
+import {
+  animerEntreeNotification,
+  animerSortieNotification,
+  attacherInteractionsDock,
+} from './lg-animations.js';
+
+/** Écrans présentés dans la fenêtre « bureau » (design LG). */
+export const ECRANS_BUREAU = new Set([
+  SCREENS.PLANNING,
+  SCREENS.AFFECTATION,
+  SCREENS.TOURTYPES,
+  SCREENS.TOURTYPE,
+  SCREENS.ADDPOINT,
+  SCREENS.IMPORTREVIEW,
+  SCREENS.EQUIPE,
+  SCREENS.RGPD,
+  SCREENS.SETTINGS,
+  SCREENS.EN_DIRECT,
+  SCREENS.STATISTIQUES,
+  SCREENS.POINTS,
+  SCREENS.REPARTITION,
+]);
+
+/** Écrans partagés entre chauffeur et bureau (déplacés dans #bureau-root au besoin). */
+const ECRANS_PARTAGES = [
+  'tourtypes-screen',
+  'tourtype-screen',
+  'addpoint-screen',
+  'importreview-screen',
+  'rgpd-screen',
+  'settings-screen',
+];
+
+/** L'utilisateur connecté est un administrateur ou un dispatcher. */
+export function estBureau() {
+  const utilisateur = getUtilisateur();
+  return utilisateur !== null && utilisateur.role !== 'chauffeur';
+}
+
+/** Icônes SVG copiées mot pour mot depuis Planning.html (lignes 70-78). */
+const GLYPHES = {
+  planning: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3.5" fill="#fff"/><path d="M3 9.5h18" stroke="#0A6CE0" stroke-width="1.6"/><g fill="#0A6CE0"><rect x="6" y="12" width="3" height="3" rx=".8"/><rect x="10.5" y="12" width="3" height="3" rx=".8"/><rect x="15" y="12" width="3" height="3" rx=".8"/><rect x="6" y="16" width="3" height="3" rx=".8"/><rect x="10.5" y="16" width="3" height="3" rx=".8"/></g></svg>',
+  repartition: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.3" fill="#fff"/><path d="M7.5 12h3.5c2 0 3-5.5 6.5-5.5H19M7.5 12H19M7.5 12h3.5c2 0 3 5.5 6.5 5.5H19" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="6.5" r="1.8" fill="#fff"/><circle cx="19" cy="12" r="1.8" fill="#fff"/><circle cx="19" cy="17.5" r="1.8" fill="#fff"/></svg>',
+  endirect: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z" fill="#fff"/><circle cx="12" cy="10" r="2.6" fill="#D11F2B"/></svg>',
+  tournees: ICONE_TOURNEES_SVG,
+  equipe: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4" fill="#fff"/><path d="M2.5 20c.6-3.8 3.2-5.6 6.5-5.6s5.9 1.8 6.5 5.6z" fill="#fff"/><circle cx="17" cy="9.5" r="2.7" fill="#fff" opacity=".85"/><path d="M16 14.5c3 .1 5 1.9 5.5 5.5h-4.2c-.3-2.2-1.2-4-2.6-5z" fill="#fff" opacity=".85"/></svg>',
+  stats: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1" fill="#fff"/><rect x="10" y="7" width="4" height="13" rx="1" fill="#fff"/><rect x="16" y="4" width="4" height="16" rx="1" fill="#fff"/></svg>',
+  points: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9v11H4z" fill="#fff"/><path d="M10 20v-5h4v5" fill="#F59E0B"/></svg>',
+  importer: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" fill="#fff"/><path d="M9 12h6M9 15h6M9 18h4" stroke="#1E9E43" stroke-width="1.6"/></svg>',
+  voir: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M1.8 12C4 7.6 7.7 5.2 12 5.2s8 2.4 10.2 6.8C20 16.4 16.3 18.8 12 18.8S4 16.4 1.8 12z" fill="#fff"/><circle cx="12" cy="12" r="3.9" fill="#0E8F9C"/><circle cx="12" cy="12" r="1.7" fill="#fff"/></svg>',
+  reglages: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>',
+};
+
+// Ordre demandé le 05/12 : Points, Tournées, Planning, Répartir, En direct, Équipe,
+// Statistiques, Importer, Réglages ; puis, après un séparateur, « Voir en tant que »
+// (remplace « Ma tournée »).
+const DESTINATIONS = [
+  { cle: 'points', nom: 'Points', ecran: SCREENS.POINTS },
+  { cle: 'tournees', nom: 'Tournées', ecran: SCREENS.TOURTYPES },
+  { cle: 'planning', nom: 'Planning', ecran: SCREENS.PLANNING },
+  { cle: 'repartition', nom: 'Répartir', ecran: SCREENS.REPARTITION },
+  { cle: 'endirect', nom: 'En direct', ecran: SCREENS.EN_DIRECT },
+  { cle: 'equipe', nom: 'Équipe', ecran: SCREENS.EQUIPE },
+  { cle: 'stats', nom: 'Statistiques', ecran: SCREENS.STATISTIQUES },
+  { cle: 'importer', nom: 'Importer', ecran: SCREENS.IMPORTREVIEW },
+  { cle: 'reglages', nom: 'Réglages', ecran: SCREENS.SETTINGS },
+  { cle: 'voir', nom: 'Voir en tant que', ecran: null, separe: true },
+];
+
+let dock = null;
+let depotDock = true;
+let dernierEcranBureau = SCREENS.PLANNING;
+let etaitBureau = null;
+
+/** Clé d'icône du Dock associée à un écran bureau. */
+export function cleDockPourEcran(ecran) {
+  if (ecran === SCREENS.AFFECTATION) return 'planning';
+  if (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT) return 'tournees';
+  if (ecran === SCREENS.RGPD) return 'reglages';
+  return DESTINATIONS.find((d) => d.ecran === ecran)?.cle ?? null;
+}
+
+/** Élément DOM du Dock bureau (ou null s'il n'est pas encore monté). */
+export function getDockElement() {
+  return dock;
+}
+
+/** Barre de titre .tb des fenêtres du bureau (46 px, titre 17 px 700, sans bouton ×). */
+export function barreTitre({ titre, droite = null }) {
+  return el('div', { className: 'tb' }, [
+    el('span', { className: 'tb-title', text: titre }),
+    droite,
+  ]);
+}
+
+/** Retourne au dernier écran bureau ouvert (depuis « Ma tournée »). */
+export function revenirAuBureau() {
+  setState({ screen: dernierEcranBureau || SCREENS.PLANNING });
+}
+
+/** Bouton verre « ‹ Bureau » affiché en haut à gauche dans « Ma tournée ». */
+export function boutonRetourBureau() {
+  const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  chev.setAttribute('width', '18');
+  chev.setAttribute('height', '18');
+  chev.setAttribute('viewBox', '0 0 24 24');
+  chev.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M15 5l-7 7 7 7');
+  path.setAttribute('stroke', '#0A0A0A');
+  path.setAttribute('stroke-width', '2.4');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke-linecap', 'round');
+  chev.append(path);
+  return el('button', {
+    type: 'button',
+    className: 'lg pill lg-back-bureau',
+    attrs: { 'aria-label': 'Retour au bureau' },
+    on: { click: revenirAuBureau },
+  }, [chev, document.createTextNode('Bureau')]);
+}
+
+function marquerFenetres() {
+  for (const section of document.querySelectorAll('section.screen')) {
+    if (section.id === 'login-screen' || section.id === 'affectation-screen') continue;
+    section.classList.add('win');
+  }
+}
+
+let notificationTimer = 0;
+
+/**
+ * Affiche une notification Liquid Glass dans #bureau-root.
+ * duree = 0 : reste affichée jusqu'à l'action ou la fermeture par l'appelant.
+ * Renvoie une fonction qui ferme la notification.
+ */
+export function notifierBureau(message, { ton = 'neutre', duree = 4000, actionLabel = null, onAction = null } = {}) {
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot) return () => {};
+  const existante = bureauRoot.querySelector('.lg-notification[data-bureau-toast="1"]');
+  existante?.remove();
+  if (notificationTimer) {
+    window.clearTimeout(notificationTimer);
+    notificationTimer = 0;
+  }
+  const children = [
+    el('span', { className: 'lg-notification__text', text: String(message ?? '') }),
+  ];
+  let carte;
+  const fermerNotification = () => {
+    if (notificationTimer) {
+      window.clearTimeout(notificationTimer);
+      notificationTimer = 0;
+    }
+    animerSortieNotification(carte, () => carte.remove());
+  };
+  if (actionLabel && typeof onAction === 'function') {
+    children.push(el('button', {
+      className: 'lg-notification__action',
+      attrs: { type: 'button' },
+      text: String(actionLabel),
+      on: {
+        click: () => {
+          fermerNotification();
+          void onAction();
+        },
+      },
+    }));
+  }
+  carte = el('div', {
+    className: `lg lg-notification${ton === 'danger' ? ' lg-notification--danger' : ''}`,
+    dataset: { bureauToast: '1' },
+    attrs: { role: 'status', 'aria-live': 'polite' },
+  }, children);
+  bureauRoot.append(carte);
+  animerEntreeNotification(carte);
+  if (Number(duree) === 0) return fermerNotification;
+  notificationTimer = window.setTimeout(() => {
+    notificationTimer = 0;
+    animerSortieNotification(carte, () => carte.remove());
+  }, Math.max(1000, Number(duree) || 4000));
+  return fermerNotification;
+}
+
+function construireDock() {
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot) return;
+  dock = el('nav', { className: 'lg dock', attrs: { id: 'lg-dock', 'aria-label': 'Dock' } });
+  for (const destination of DESTINATIONS) {
+    if (destination.separe) dock.append(el('span', { className: 'dock-sep', attrs: { 'aria-hidden': 'true' } }));
+    const ic = el('span', { className: `ic ic--${destination.cle}` });
+    ic.innerHTML = GLYPHES[destination.cle];
+    const item = el('button', {
+      type: 'button',
+      className: 'di',
+      dataset: { cle: destination.cle },
+      attrs: { 'aria-label': destination.nom },
+      on: {
+        click: () => {
+          if (destination.cle === 'voir') {
+            void ouvrirSelecteurApercu();
+            return;
+          }
+          if (destination.cle === 'planning') {
+            openPlanning();
+            return;
+          }
+          if (destination.cle === 'endirect') {
+            setState({ screen: SCREENS.EN_DIRECT, enDirectDetailId: null });
+            return;
+          }
+          if (destination.cle === 'equipe') {
+            ouvrirEquipe();
+            return;
+          }
+          setState({ screen: destination.ecran });
+        },
+      },
+    }, [
+      ic,
+      document.createTextNode(destination.nom),
+      el('i', { className: 'di__dot', attrs: { 'aria-hidden': 'true' } }),
+    ]);
+    dock.append(item);
+  }
+  bureauRoot.append(dock);
+  attacherInteractionsDock(dock);
+}
+
+function majDock(ecran) {
+  if (dock === null) return;
+  const cleNom = cleDockPourEcran(ecran);
+  const cle = cleNom ? DESTINATIONS.find((d) => d.cle === cleNom) ?? null : null;
+  for (const item of dock.querySelectorAll('.di')) {
+    const actif = cle !== null && item.dataset.cle === cle.cle;
+    if (actif) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  }
+  const actif = cle === null ? null : dock.querySelector(`.di[data-cle="${cle.cle}"]`);
+  if (actif === null) return;
+  const gauche = actif.offsetLeft;
+  const droite = gauche + actif.offsetWidth;
+  const visibleDebut = dock.scrollLeft + 14;
+  const visibleFin = dock.scrollLeft + dock.clientWidth - 14;
+  if (gauche < visibleDebut || droite > visibleFin) {
+    const cible = gauche - (dock.clientWidth - actif.offsetWidth) / 2;
+    const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    dock.scrollTo({ left: Math.max(0, cible), behavior: depotDock || reduit ? 'auto' : 'smooth' });
+  }
+  depotDock = false;
+}
+
+/** Place les écrans partagés dans #bureau-root en mode bureau, ou dans body en mode chauffeur. */
+function synchroniserConteneurEcrans(bureau) {
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot) return;
+  for (const id of ECRANS_PARTAGES) {
+    const node = document.getElementById(id);
+    if (!node) continue;
+    if (bureau) {
+      if (node.parentElement !== bureauRoot) {
+        if (dock && dock.parentElement === bureauRoot) bureauRoot.insertBefore(node, dock);
+        else bureauRoot.append(node);
+      }
+    } else if (node.parentElement === bureauRoot) {
+      bureauRoot.parentElement?.insertBefore(node, bureauRoot);
+    }
+  }
+}
+
+/** Masque ou rétablit les éléments chauffeur (en dehors de #bureau-root). */
+function synchroniserDomChauffeur(masquer) {
+  for (const id of ['app-header', 'install-root', 'island-root']) {
+    const node = document.getElementById(id);
+    if (node) node.hidden = masquer;
+  }
+  const pointSheet = document.getElementById('point-sheet-root');
+  if (pointSheet && masquer) pointSheet.hidden = true;
+  const offline = document.getElementById('offline-banner');
+  if (offline && masquer) offline.hidden = true;
+  const demo = document.getElementById('demo-root');
+  if (demo) demo.hidden = masquer || estModeCompte() || getUtilisateur() !== null;
+  if (masquer) clearIsland();
+}
+
+export function initLiquidGlass() {
+  marquerFenetres();
+  construireDock();
+  // Ordinateur : fenêtres déplaçables, réductibles et redimensionnables (façon macOS).
+  initFenetresBureau({ recadrer: () => window.requestAnimationFrame(recadrerPointsBureau) });
+}
+
+/** Applique l'isolation #bureau-root, le masquage chauffeur, les classes et le Dock. */
+export function majModeBureau(state) {
+  majBandeauApercu();
+  const userBureau = estBureau();
+  const bureau = userBureau && ECRANS_BUREAU.has(state.screen);
+  const auth = state.screen === SCREENS.LOGIN || state.screen === SCREENS.PASSWORD;
+
+  if (bureau && state.screen !== SCREENS.AFFECTATION) {
+    dernierEcranBureau = state.screen;
+  }
+
+  document.body.classList.toggle('role-bureau', bureau);
+  document.body.classList.toggle('lg-auth', state.screen === SCREENS.LOGIN);
+  document.body.classList.toggle('bureau-chauffeur', userBureau && !bureau && !auth);
+
+  const bureauRoot = document.getElementById('bureau-root');
+  if (bureauRoot) {
+    synchroniserConteneurEcrans(bureau);
+    bureauRoot.hidden = !bureau;
+  }
+
+  const enDirect = document.getElementById('endirect-screen');
+  if (enDirect) enDirect.dataset.ecran = state.enDirectDetailId ? 'suividetail' : 'endirect';
+  const equipe = document.getElementById('equipe-screen');
+  if (equipe) equipe.dataset.ecran = state.compteSheet ? 'utilisateur' : 'equipe';
+  if (bureauRoot) {
+    const floatBar = bureauRoot.querySelector('.tt-float-bar');
+    if (floatBar) floatBar.hidden = !bureau || state.screen !== SCREENS.TOURTYPE;
+    const sdBack = bureauRoot.querySelector('.sd-float-back');
+    if (sdBack) sdBack.hidden = !bureau || state.screen !== SCREENS.EN_DIRECT || !state.enDirectDetailId;
+    const sdNotif = bureauRoot.querySelector('.sd-notif');
+    if (sdNotif && (!bureau || state.screen !== SCREENS.EN_DIRECT || Boolean(state.enDirectDetailId))) {
+      sdNotif.hidden = true;
+    }
+  }
+
+  synchroniserDomChauffeur(bureau || auth);
+  // V1.3.2 : interface chauffeur Liquid Glass (Dock, fenêtre de verre) hors bureau et connexion.
+  majChauffeurLg(state, !bureau && !auth);
+
+  if (etaitBureau !== bureau) {
+    etaitBureau = bureau;
+    invalidateMapSize();
+  }
+
+  if (bureau) {
+    majDock(state.screen);
+  }
+}

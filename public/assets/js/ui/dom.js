@@ -14,6 +14,7 @@ const ICON_PATHS = {
   recenter: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M12 2v3', 'M12 19v3', 'M2 12h3', 'M19 12h3'],
   check: ['M4 12.5 9 17.5 20 6.5'],
   warning: ['M12 3 2.5 20h19L12 3Z', 'M12 9v5', 'M12 17.2h.01'],
+  power: ['M12 3v8', 'M6.2 6.6a8 8 0 1 0 11.6 0'],
   search: ['M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z', 'M17 17l4 4'],
   offline: ['M2 8.5a15 15 0 0 1 4-2.4', 'M2 3l20 18', 'M8.5 12.5a7 7 0 0 1 7 0.5', 'M5 9.5a11 11 0 0 1 3-1.4', 'M12 19h.01'],
   info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 11v6', 'M12 7.5h.01'],
@@ -38,6 +39,7 @@ const ICON_PATHS = {
   checkCircle: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M7.5 12.5l3 3 6-6.5"],
   xCircle: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9 9l6 6M15 9l-6 6"],
   play: ["M7 4v16l13-8z"],
+  pause: ["M9 5v14", "M15 5v14"],
   houseFill: ["M3 21V10l9-6 9 6v11z"],
   house: ["M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"],
   refresh2: ["M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"],
@@ -56,8 +58,15 @@ const ICON_PATHS = {
   search2: ["M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M20 20l-3.5-3.5"],
   camera2: ["M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z", "M8.5 13a3.5 3.5 0 1 0 7.0 0a3.5 3.5 0 1 0 -7.0 0"],
   reorder: ['M7 4v16', 'M3 8l4-4 4 4', 'M17 20V4', 'M13 16l4 4 4-4'],
+  building: ['M5 21V4h9v17', 'M14 9h5v12', 'M3 21h18', 'M8 8h.01', 'M8 12h.01', 'M8 16h.01'],
+  arrowToBar: ['M4 12h12', 'M12 8l4 4-4 4', 'M20 5v14'],
+  basket: ['M5 11l1.8-5h10.4L19 11', 'M3.5 11h17', 'M5 11l1 8h12l1-8', 'M10 14v2', 'M14 14v2'],
+  box: ['M3 8l9-4 9 4-9 4-9-4z', 'M3 8v8l9 4 9-4V8', 'M12 12v8'],
   grip: ['M9 6h.01', 'M15 6h.01', 'M9 12h.01', 'M15 12h.01', 'M9 18h.01', 'M15 18h.01'],
   routeLine: ["M4 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M16 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M8 18h6a4 4 0 000-8h-4a4 4 0 010-8h6"],
+  tag: ['M3 12V4a1 1 0 011-1h8l9 9-9 9-9-9z', 'M7.5 7.5h.01'],
+  phone: ["M7 3h3l1.5 4-2 1.5a11 11 0 006 6l1.5-2 4 1.5v3a2 2 0 01-2 2A17 17 0 015 5a2 2 0 012-2z"],
+  mail: ["M4 6h16v12H4z", "M4 7l8 6 8-6"],
 };
 
 /** Amène un élément dans son conteneur défilant sans toucher au document ni aux ancêtres. */
@@ -92,6 +101,10 @@ export function el(tag, options = {}, children = []) {
 
   for (const [name, value] of Object.entries(options.dataset ?? {})) {
     node.dataset[name] = String(value);
+  }
+
+  for (const [name, value] of Object.entries(options.style ?? {})) {
+    if (value !== null && value !== undefined) node.style.setProperty(name, String(value));
   }
 
   for (const [eventName, handler] of Object.entries(options.on ?? {})) {

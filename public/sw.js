@@ -1,17 +1,18 @@
-/* Service worker prime-v35 : une seule version de fichiers par lot, HTML réseau d'abord.
+/* Service worker prime-v46 : une seule version de fichiers par lot, HTML réseau d'abord.
    Les CSS/JS sont appelés avec ?v=v32 côté HTML ; le cache les range sous une clé
    canonique sans paramètre, donc même un import sans paramètre sert la bonne version.
    AUCUNE recherche n'est faite dans les autres caches : un ancien prime-v*-shell
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v35';
-const ASSET_VERSION = 'v35';
+const VERSION = 'prime-v103';
+const ASSET_VERSION = 'v103';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
 const VERSIONED_PREFIX = /^\/assets\/(?:css|js)\//;
 
+// Audit PERF-07 : debug.css et ui/debug.js (dev seulement, ?debug=1) ne sont plus précachés.
 const SHELL_ASSETS = [
   '/',
   '/offline.html',
@@ -30,8 +31,9 @@ const SHELL_ASSETS = [
   '/assets/css/loader.css',
   '/assets/css/phase7bis.css',
   '/assets/css/clarte.css',
+  '/assets/css/liquid-glass.css',
+  '/assets/css/chauffeur-lg.css',
   '/assets/js/ui/clarte.js',
-  '/assets/css/debug.css',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
   '/assets/brand/prime-icon.svg',
@@ -46,8 +48,27 @@ const SHELL_ASSETS = [
   '/assets/icons/favicon-16.png',
   '/assets/vendor/qrcode/qrcode.js',
   '/assets/js/abbreviations.js',
+  '/assets/js/affectations.js',
+  '/assets/js/auth.js',
+  '/assets/js/bureau-format.js',
+  '/assets/js/equipe-actions.js',
+  '/assets/js/planning-actions.js',
+  '/assets/js/screens/affectation.js',
+  '/assets/js/screens/equipe.js',
+  '/assets/js/screens/login.js',
+  '/assets/js/screens/password.js',
+  '/assets/js/screens/planning.js',
+  '/assets/js/screens/points.js',
+  '/assets/js/screens/rgpd.js',
+  '/assets/js/screens/share.js',
   '/assets/js/api.js',
   '/assets/js/app.js',
+  '/assets/js/lg-animations.js',
+  '/assets/js/lg-windows.js',
+  '/assets/js/voir-en-tant-que.js',
+  '/assets/js/chauffeur-lg.js',
+  '/assets/js/road-routes.js',
+  '/assets/js/liquid-glass.js',
   '/assets/js/core/learning.js',
   '/assets/js/core/prediction.js',
   '/assets/js/ai-sanitize.js',
@@ -58,7 +79,10 @@ const SHELL_ASSETS = [
   '/assets/js/install.js',
   '/assets/js/loader.js',
   '/assets/js/live-actions.js',
+  '/assets/js/live-direct.js',
+  '/assets/js/live-position.js',
   '/assets/js/live-tour.js',
+  '/assets/js/map-lasso.js',
   '/assets/js/map.js',
   '/assets/js/pwa.js',
   '/assets/js/refresh.js',
@@ -66,6 +90,20 @@ const SHELL_ASSETS = [
   '/assets/js/share.js',
   '/assets/js/state.js',
   '/assets/js/storage.js',
+  '/assets/js/v11.js',
+  '/assets/js/point-sheet.js',
+  '/assets/js/sync-queue.js',
+  '/assets/js/tourtype-actions.js',
+  '/assets/js/screens/tourtypes.js',
+  '/assets/js/screens/tourtype.js',
+  '/assets/js/screens/addpoint.js',
+  '/assets/js/screens/importreview.js',
+  '/assets/js/screens/bureau.js',
+  '/assets/js/screens/repartition.js',
+  '/assets/js/screens/failure.js',
+  '/assets/js/backup.js',
+  '/assets/js/state-demo.js',
+  '/assets/js/import-actions.js',
   '/assets/js/tour-model.js',
   '/assets/js/tour-reorder.js',
   '/assets/js/ui/reorder-list.js',
@@ -77,13 +115,17 @@ const SHELL_ASSETS = [
   '/assets/js/screens/summary.js',
   '/assets/js/screens/tour.js',
   '/assets/js/ui/action-sheet.js',
-  '/assets/js/ui/debug.js',
   '/assets/js/ui/dialog.js',
   '/assets/js/ui/dom.js',
   '/assets/js/ui/focus-trap.js',
   '/assets/js/ui/format.js',
+  '/assets/js/ui/icones-dock.js',
   '/assets/js/ui/island.js',
   '/assets/js/ui/keyboard.js',
+  '/assets/js/ui/lg-alert.js',
+  '/assets/js/ui/lg-depart.js',
+  '/assets/js/ui/lg-panel.js',
+  '/assets/js/ui/lg-edit-place.js',
   '/assets/js/ui/motion.js',
   '/assets/js/ui/overlay.js',
   '/assets/js/ui/scan.js',
@@ -171,7 +213,7 @@ self.addEventListener('fetch', (event) => {
 
 function isTile(url) {
   const tileHost = /(^|\.)(openstreetmap\.org|cartocdn\.com)$/i.test(url.hostname);
-  return tileHost && /^\/\d+\/\d+\/\d+(?:@2x)?\.png$/i.test(url.pathname);
+  return tileHost && /\/\d+\/\d+\/\d+(?:@2x)?\.png$/i.test(url.pathname);
 }
 
 async function shellFirst(request) {

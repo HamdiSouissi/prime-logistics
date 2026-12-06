@@ -4,7 +4,8 @@
 import { recalculateLive } from './core/prediction.js';
 
 export const STOP_STATUSES = ['pending', 'en_route', 'arrived', 'done', 'failed', 'skipped'];
-export const TOUR_STATUSES = ['planned', 'in_progress', 'completed'];
+// V1.1 L7 : « paused » = tournée en pause (la file d'actions terrain est gelée).
+export const TOUR_STATUSES = ['planned', 'in_progress', 'paused', 'completed'];
 const MAX_STOPS = 25;
 
 function makeId() {
@@ -41,11 +42,31 @@ export function toPos(position) {
   };
 }
 
-function toStop(stop, order) {
+/** Champs D3 d'un arrêt, bornés : nom, contact, type, enseigne et créneau. */
+function stopDetails(stop) {
+  const window = stop.window && typeof stop.window === 'object'
+    ? { start: stop.window.start ?? null, end: stop.window.end ?? null }
+    : null;
+  return {
+    nom: String(stop.nom ?? '').trim().slice(0, 60),
+    telephone: String(stop.telephone ?? '').trim().slice(0, 40),
+    email: String(stop.email ?? '').trim().slice(0, 120),
+    informations: String(stop.informations ?? '').trim().slice(0, 500),
+    type: stop.type === 'boutique' ? 'boutique' : (stop.type === 'magasin' ? 'magasin' : null),
+    enseigne: typeof stop.enseigne === 'string' ? stop.enseigne.slice(0, 40) : null,
+    window,
+  };
+}
+
+export function toStop(stop, order) {
   return {
     id: String(stop.id ?? `stop-${order}`),
     order,
     label: String(stop.label ?? `Arrêt ${order + 1}`).slice(0, 200),
+    // V1.3.2 : adresse d'un point de tournée type (le libellé y est le nom du point).
+    secondary: String(stop.secondary ?? '').trim().slice(0, 200),
+    // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
+    ...stopDetails(stop),
     lat: Number(stop.lat),
     lon: Number(stop.lon ?? stop.lng),
     status: 'pending',
@@ -79,6 +100,8 @@ function planSnapshot(plan) {
     prediction: plan.prediction && typeof plan.prediction === 'object' ? plan.prediction : null,
     // Matrice OSRM : recalcul local quand le livreur réorganise les arrêts restants.
     matrix: plan.matrix && Array.isArray(plan.matrix.ids) ? plan.matrix : null,
+    // V1.1.1 C1 : le récapitulatif sait si la tournée revenait au dépôt.
+    returnToDepot: plan.returnToDepot !== false && plan.return_to_depot !== false,
   };
 }
 
@@ -108,6 +131,11 @@ export function createTour({ depot, plan, stops }, options = {}) {
     id: options.id ?? makeId(),
     createdAt: iso(now),
     status: 'planned',
+    // V1.1 : la tournée de l'historique garde la tournée type du jour (nullable).
+    tourTypeId: typeof options.tourTypeId === 'string' ? options.tourTypeId : null,
+    tourTypeName: typeof options.tourTypeName === 'string' ? options.tourTypeName : null,
+    // V1.2 M4b : l'affectation du planning dont vient la tournée (nullable).
+    affectationId: typeof options.affectationId === 'string' ? options.affectationId : null,
     depot: depot && Number.isFinite(Number(depot.lat)) && Number.isFinite(Number(depot.lng ?? depot.lon))
       ? { label: String(depot.label ?? 'Dépôt'), lat: Number(depot.lat), lon: Number(depot.lng ?? depot.lon) }
       : null,
@@ -122,6 +150,7 @@ export function createTour({ depot, plan, stops }, options = {}) {
       etaAt: stop.etaAt ?? plan?.eta?.[stop.id] ?? null,
       serviceSPredicted: stop.serviceSPredicted ?? 1200,
     }, index + 1)),
+    pauses: { count: 0, totalS: 0, history: [], current: null },
     totals: {
       plannedDurationS: Number(plan?.total_duration_s ?? plan?.duration_s) || 0,
       plannedDistanceM: Number(plan?.total_distance_m ?? plan?.distance_m) || 0,
@@ -146,19 +175,86 @@ export function recomputeTotals(tour, options = {}) {
     return sum + msBetween(stop.arrivedAt, stop.doneAt) / 1000;
   }, 0);
   const plannedDurationS = Number(tour.totals?.plannedDurationS) || 0;
+  // V1.1 L7 : le temps de pause est exclu de Conduite et Sur place.
+  const pauses = tour.pauses ?? {};
+  const pauseS = (Number(pauses.totalS) || 0)
+    + (pauses.current?.startedAt ? Math.max(0, msBetween(pauses.current.startedAt, end) / 1000) : 0);
+  const effectiveS = Math.max(0, realS - pauseS);
+  const onSiteEffectiveS = Math.min(Math.max(0, onSiteS), effectiveS);
 
   return {
     ...tour,
     totals: {
       ...tour.totals,
       realS: Math.round(realS),
-      onSiteS: Math.round(onSiteS),
-      drivingS: Math.max(0, Math.round(realS - onSiteS)),
-      deltaS: Math.round(realS - plannedDurationS),
+      onSiteS: Math.round(onSiteEffectiveS),
+      drivingS: Math.max(0, Math.round(effectiveS - onSiteEffectiveS)),
+      pauseS: Math.round(pauseS),
+      deltaS: Math.round(effectiveS - plannedDurationS),
       delivered: tour.stops.filter((stop) => stop.status === 'done').length,
       failed: tour.stops.filter((stop) => stop.status === 'failed').length,
     },
   };
+}
+
+/**
+ * V1.1 L7 : met la tournée en pause (motif figé, modifiable pendant la pause).
+ * L'heure de début est enregistrée : la pause survit à la fermeture de l'appli.
+ */
+export function pauseTour(tour, reason = 'Déjeuner', options = {}) {
+  if (!tour || tour.status !== 'in_progress') return tour;
+  const safeReason = PAUSE_REASONS.includes(reason) ? reason : 'Autre';
+  return recomputeTotals({
+    ...tour,
+    status: 'paused',
+    pauses: {
+      ...(tour.pauses ?? { count: 0, totalS: 0, history: [] }),
+      current: { id: options.pauseId ?? null, reason: safeReason, startedAt: iso(options.now ?? Date.now()) },
+    },
+  }, options);
+}
+
+/** Change le motif pendant une pause en cours. */
+export function setPauseReason(tour, reason) {
+  if (!tour || tour.status !== 'paused') return tour;
+  const safeReason = PAUSE_REASONS.includes(reason) ? reason : 'Autre';
+  return recomputeTotals({
+    ...tour,
+    pauses: { ...(tour.pauses ?? {}), current: { id: tour.pauses.current?.id ?? null, reason: safeReason, startedAt: tour.pauses.current?.startedAt ?? iso(Date.now()) } },
+  });
+}
+
+/** Reprend la tournée : la pause devient une entrée d'historique (motif, début, durée). */
+export function resumeTour(tour, options = {}) {
+  if (!tour || tour.status !== 'paused') return tour;
+  const now = options.now ?? Date.now();
+  const pauses = tour.pauses ?? { count: 0, totalS: 0, history: [] };
+  const startedAt = pauses.current?.startedAt ?? null;
+  const durationS = startedAt ? Math.max(0, Math.round(msBetween(startedAt, iso(now)) / 1000)) : 0;
+  const history = [
+    ...(pauses.history ?? []),
+    ...(startedAt ? [{
+      reason: pauses.current?.reason ?? 'Autre',
+      startedAt,
+      endedAt: iso(now),
+      durationS,
+    }] : []),
+  ];
+  return startTourInPlace({
+    ...recomputeTotals(tour, { now }),
+    status: 'in_progress',
+    pauses: {
+      count: history.length,
+      totalS: history.reduce((sum, item) => sum + item.durationS, 0),
+      history,
+      current: null,
+    },
+  }, options);
+}
+
+/** Reprend « in_progress » sans toucher à startedAt ni à la position de départ. */
+function startTourInPlace(tour, options = {}) {
+  return recomputeTotals(tour, options);
 }
 
 /** Démarre la tournée ; la permission GPS est gérée par l'appelant, jamais ici. */
@@ -218,6 +314,8 @@ export function restoreTour(raw) {
       id: String(stop.id ?? `stop-${index + 1}`),
       order: Number.isInteger(stop.order) ? stop.order : index + 1,
       label: String(stop.label ?? `Arrêt ${index + 1}`).slice(0, 200),
+        // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
+        ...stopDetails(stop),
       lat: Number(stop.lat),
       lon: Number(stop.lon ?? stop.lng),
       status: stop.status,
@@ -245,13 +343,42 @@ export function restoreTour(raw) {
     depot: raw.depot && typeof raw.depot === 'object' ? raw.depot : null,
     plan: planSnapshot(raw.plan),
     prediction: predictionSnapshot({ prediction: raw.prediction ?? raw.plan?.prediction }),
+    tourTypeId: typeof raw.tourTypeId === 'string' ? raw.tourTypeId : null,
+    tourTypeName: typeof raw.tourTypeName === 'string' ? raw.tourTypeName : null,
+    affectationId: typeof raw.affectationId === 'string' ? raw.affectationId : null,
     startedAt: isIso(raw.startedAt) ? raw.startedAt : null,
     startPos: toPos(raw.startPos),
     endedAt: isIso(raw.endedAt) ? raw.endedAt : null,
     endPos: toPos(raw.endPos),
     stops,
+    pauses: pausesSnapshot(raw.pauses),
     totals: raw.totals && typeof raw.totals === 'object' ? raw.totals : {},
   });
+}
+
+/** Motifs de pause autorisés (segmenté L7). */
+export const PAUSE_REASONS = ['Déjeuner', 'Essence', 'Autre'];
+
+/** Structure des pauses (V1.1 L7) : motif, début, durée ; conservée en IndexedDB. */
+function pausesSnapshot(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const history = (Array.isArray(source.history) ? source.history : [])
+    .filter((item) => item && typeof item === 'object' && isIso(item.startedAt))
+    .slice(0, 50)
+    .map((item) => ({
+      reason: PAUSE_REASONS.includes(item.reason) ? item.reason : 'Autre',
+      startedAt: item.startedAt,
+      endedAt: isIso(item.endedAt) ? item.endedAt : null,
+      durationS: Number.isFinite(Number(item.durationS)) ? Math.max(0, Number(item.durationS)) : 0,
+    }));
+  return {
+    count: history.length,
+    totalS: history.reduce((sum, item) => sum + item.durationS, 0),
+    history,
+    current: source.current && PAUSE_REASONS.includes(source.current.reason) && isIso(source.current.startedAt)
+      ? { id: typeof source.current.id === 'string' ? source.current.id : null, reason: source.current.reason, startedAt: source.current.startedAt }
+      : null,
+  };
 }
 
 /**

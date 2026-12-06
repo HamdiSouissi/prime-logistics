@@ -20,16 +20,22 @@ DirectoryIndex index.php
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "DENY"
-    Header always set Referrer-Policy "strict-origin-when-cross-origin"
-    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+    # Alignés sur src/Http/Response.php (audit SEC-07) : la caméra sert au scan d'étiquette.
+    Header always set Referrer-Policy "same-origin"
+    Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(self)"
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
 </IfModule>
 
 # Fichiers sensibles et dossiers internes jamais servis.
-<FilesMatch "^(config|composer\.json|\.env|\.htaccess)">
+<FilesMatch "^(config(\..*)?|composer\.(json|lock)|package(-lock)?\.json|\.env.*|\.htaccess|\.user\.ini|\.git.*)$">
     Require all denied
 </FilesMatch>
-RewriteRule ^(?:config|src|storage|docs|scripts|tests|vendor)(?:/|$) - [R=404,L]
+<FilesMatch "\.(sql|log|lock|md|bak|ini|sh|bat)$">
+    Require all denied
+</FilesMatch>
+<IfModule mod_rewrite.c>
+    RewriteRule ^(?:\.git|\.agents|config|database|src|storage|docs|scripts|tests|tools|vendor|node_modules)(?:/|$) - [R=404,L]
+</IfModule>
 
 # API : jamais de cache (Response.php pose aussi l'en-tête, ceci couvre les erreurs serveur).
 RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
@@ -62,6 +68,14 @@ RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
         Header set Cache-Control "no-cache"
     </IfModule>
 </FilesMatch>
+
+# Audit PERF-02 : compression des ressources texte (≈ 459 Ko de CSS et 1,4 Mo de JS non minifiés).
+<IfModule mod_brotli.c>
+    AddOutputFilterByType BROTLI_COMPRESS text/html text/css application/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json application/manifest+json image/svg+xml
+</IfModule>
 
 AddType application/manifest+json .json
 AddType application/javascript .js

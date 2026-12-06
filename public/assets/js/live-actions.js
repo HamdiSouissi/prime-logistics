@@ -3,17 +3,24 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
+import { arretPourSync, enregistrerEvenement, retirerEvenement } from './sync-queue.js';
+import { arreterPartagePosition, demarrerPartagePosition } from './live-position.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
-  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour,
+  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour, toStop,
+  pauseTour,
+  resumeTour,
+  setPauseReason,
 } from './live-tour.js';
 import { saveTour } from './history-store.js';
-import { canUsePosition, requestCurrentPosition } from './geo.js';
 import {
-  loadNavProvider, saveNavProvider,
+  canUsePosition, getPosition, requestCurrentPosition, startPositionWatch, stopPositionWatch,
+} from './geo.js';
+import {
+  loadNavProvider, makeId, saveNavProvider,
 } from './storage.js';
 import { showToast } from './ui/toast.js';
-import { show } from './ui/island.js';
+import { clearIsland, show, updateIslandDetail } from './ui/island.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { el, icon } from './ui/dom.js';
@@ -67,6 +74,9 @@ export async function startLiveTour() {
   if (!state.tour) return;
 
   if (state.liveTour?.status === 'in_progress') {
+    // V1.1.2 D2 : la reprise depuis l'accueil relance aussi le suivi continu.
+    startPositionWatch();
+    demarrerPartagePosition();
     setState({ screen: SCREENS.LIVE, highlightedStopId: nextStop(state.liveTour)?.id ?? null });
     return;
   }
@@ -79,6 +89,12 @@ export async function startLiveTour() {
     depot: state.depot,
     plan: state.tour,
     stops,
+  }, {
+    // V1.1 : la tournée type du jour accompagne l'historique.
+    tourTypeId: state.loadedTourType?.id ?? null,
+    tourTypeName: state.loadedTourType?.name ?? null,
+    // V1.2 M4b : l'affectation du planning suit la tournée (carte « En cours », sync en M5).
+    affectationId: state.tour?.affectationId ?? null,
   }), position);
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
@@ -90,12 +106,53 @@ export async function startLiveTour() {
     factors
   );
 
+  // V1.2 M5 : l'événement part vers la file d'envoi (compte connecté).
+  // V1.3 : le plan prévu (durée, distance, géométries par trajet) et les ETA accompagnent le départ.
+  const planLegs = (Array.isArray(liveTour.plan?.legs) ? liveTour.plan.legs : [])
+    .filter((leg) => !leg?.approximate)
+    .map((leg) => {
+      const brut = Array.isArray(leg.geometry) ? leg.geometry : leg.geometry?.coordinates;
+      if (!Array.isArray(brut)) return null;
+      const coords = brut
+        .map((pt) => (Array.isArray(pt) && pt.length >= 2 && Number.isFinite(Number(pt[0])) && Number.isFinite(Number(pt[1]))
+          ? [Math.round(Number(pt[0]) * 100000) / 100000, Math.round(Number(pt[1]) * 100000) / 100000]
+          : null))
+        .filter(Boolean);
+      if (coords.length < 2) return null;
+      return { from: leg.from ?? null, to: leg.to ?? null, geometry: coords };
+    })
+    .filter(Boolean);
+
+  await enregistrerEvenement({
+    type: 'depart',
+    tourId: liveTour.id,
+    data: {
+      affectationId: liveTour.affectationId ?? null,
+      plan: {
+        duree_s: Math.round(Number(liveTour.totals?.plannedDurationS) || 0),
+        distance_m: Math.round(Number(liveTour.totals?.plannedDistanceM) || 0),
+        ...(planLegs.length > 0 ? { legs: planLegs } : {}),
+      },
+      // Tous les arrêts prévus : le serveur les crée dès le départ, ETA compris.
+      stops: (liveTour.stops ?? []).map((item) => ({
+        stopId: item.id,
+        etaAt: item.etaAt ?? null,
+        ...arretPourSync(liveTour, item.id),
+      })),
+    },
+    position,
+  });
+
   setState({
     liveTour,
     screen: SCREENS.LIVE,
     highlightedStopId: nextStop(liveTour)?.id ?? null,
     fitToken: state.fitToken + 1,
   });
+  // V1.1.2 D2 : le suivi continu démarre au « Démarrer la tournée ».
+  startPositionWatch();
+  // V1.3 : le partage de position vers le bureau (RGPD : tournée en cours seulement).
+  demarrerPartagePosition();
   void acquireWakeLock();
 }
 
@@ -108,6 +165,110 @@ export function leaveLiveScreen() {
   });
 }
 
+/** V1.1 L7 : pause de la tournée (l'écran « En pause » prend le relais). */
+let pauseIslandDismiss = null;
+let pauseIslandTimer = 0;
+/**
+ * V1.2 M5 : point ajouté pendant une tournée en cours. L'événement part en file avant la mise à jour de l'écran.
+ * `place` : lieu avec id, nom, telephone, email, informations, adresse, lat, lng, type, enseigne, window.
+ */
+export async function ajouterPointTourneeEnCours(place) {
+  const tour = getState().liveTour;
+  if (tour?.status !== 'in_progress') return null;
+  const position = tour.stops.length + 1;
+  const stop = toStop({ ...place, id: makeId(), label: place.label || place.nom }, position);
+  const lieu = {
+    id: place.id ?? null,
+    nom: place.nom,
+    telephone: place.telephone ?? null,
+    email: place.email ?? null,
+    informations: place.informations ?? null,
+    adresse: place.adresse ?? place.label ?? null,
+    lat: place.lat,
+    lng: place.lng,
+    type: place.type ?? null,
+    enseigne: place.enseigne ?? null,
+    creneau_debut: place.window?.start ?? null,
+    creneau_fin: place.window?.end ?? null,
+  };
+  await enregistrerEvenement({
+    type: 'point_ajoute',
+    tourId: tour.id,
+    stopId: stop.id,
+    data: { place: lieu, position },
+  });
+  const current = getState().liveTour;
+  if (!current) return null;
+  setState({ liveTour: { ...current, stops: [...current.stops, stop] } });
+  return stop;
+}
+
+export async function pauseLiveTour(reason) {
+  const state = getState();
+  const pauseId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}`;
+  const updated = pauseTour(state.liveTour, reason, { pauseId });
+  if (updated === state.liveTour) return;
+  await enregistrerEvenement({
+    type: 'pause',
+    tourId: state.liveTour?.id,
+    data: { pause_id: pauseId, motif: updated.pauses?.current?.reason ?? 'Autre' },
+  });
+  setState({ liveTour: updated, fitToken: state.fitToken + 1 });
+  window.clearInterval(pauseIslandTimer);
+  // Island persistante (maquette L7) : rond 38 px à barres orange, « Reprendre » à droite.
+  // V1.1.1 C5 : le temps de pause ouvre le détail, la fin prévue décalée suit.
+  const pauseS = updated.pauses?.current?.startedAt
+    ? Math.max(0, Math.floor((Date.now() - Date.parse(updated.pauses.current.startedAt)) / 1000))
+    : 0;
+  const pauseClock = `${String(Math.floor(pauseS / 60)).padStart(2, '0')}:${String(pauseS % 60).padStart(2, '0')}`;
+  clearIsland();
+  pauseIslandDismiss?.();
+  pauseIslandDismiss = show({
+    tone: 'pause',
+    icon: 'pause',
+    title: `Pause · ${updated.pauses?.current?.reason ?? 'Déjeuner'}`,
+    detail: `${pauseClock} · fin prévue décalée`,
+    duration: 0,
+    action: { label: 'Reprendre', onClick: () => void resumeLiveTour() },
+  });
+  // Le détail compte comme la pastille de l'écran « En pause ».
+  pauseIslandTimer = window.setInterval(() => {
+    const started = getState().liveTour?.pauses?.current?.startedAt;
+    if (!started) return;
+    const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(started)) / 1000));
+    updateIslandDetail(`${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')} · fin prévue décalée`);
+  }, 1000);
+}
+
+/** V1.1 L7 : reprise après pause ; les arrivées repartent de l'heure réelle. */
+export async function resumeLiveTour() {
+  const state = getState();
+  const updated = resumeTour(state.liveTour);
+  if (updated === state.liveTour) return;
+  await enregistrerEvenement({
+    type: 'reprise',
+    tourId: state.liveTour?.id,
+    data: { pause_id: state.liveTour?.pauses?.current?.id ?? null },
+  });
+  startPositionWatch();
+  // V1.3 : le partage de position vers le bureau reprend à la reprise de la pause.
+  demarrerPartagePosition();
+  setState({ liveTour: updated, fitToken: state.fitToken + 1 });
+  window.clearInterval(pauseIslandTimer);
+  pauseIslandTimer = 0;
+  pauseIslandDismiss?.();
+  pauseIslandDismiss = null;
+  show({ icon: 'play', title: 'Tournée reprise', duration: 3000 });
+}
+
+/** V1.1 L7 : change le motif pendant la pause (segmenté de l'écran « En pause »). */
+export function changePauseReason(reason) {
+  const state = getState();
+  const updated = setPauseReason(state.liveTour, reason);
+  if (updated === state.liveTour) return;
+  setState({ liveTour: updated });
+}
+
 /** Remet à zéro la tournée affichée, sur confirmation. */
 export async function discardLiveTour() {
   const confirmed = await confirmDialog({
@@ -117,6 +278,9 @@ export async function discardLiveTour() {
   });
   if (!confirmed) return false;
   releaseWakeLock();
+  stopPositionWatch();
+  // V1.3 : RGPD — l'envoi de la position s'arrête immédiatement à l'abandon.
+  arreterPartagePosition();
   setState({
     liveTour: null,
     screen: SCREENS.HOME,
@@ -211,6 +375,7 @@ export async function launchNavigation(stopId, options = {}) {
 
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'navigate');
+  await enregistrerEvenement({ type: 'y_aller', tourId: liveTour.id, stopId, position: null });
   setState({ liveTour: updated });
   window.location.assign(navigationUrl(stop.lat, stop.lon, provider));
   return snapshot;
@@ -292,6 +457,7 @@ export async function markArrived(stopId) {
   const position = await capturePosition();
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'arrive', { position });
+  await enregistrerEvenement({ type: 'arrivee', tourId: liveTour.id, stopId, data: arretPourSync(liveTour, stopId), position });
   setState({ liveTour: updated });
 
   const gap = distanceM(position, stop);
@@ -302,13 +468,37 @@ export async function markArrived(stopId) {
 }
 
 /** Termine l'arrêt ; l'annulation du toast restaure l'objet exact d'avant l'action. */
-export function markDone(stopId) {
+export async function markDone(stopId) {
   const current = getState();
   const snapshot = current.liveTour;
   const updated = applyStopAction(snapshot, stopId, 'done');
   if (updated === snapshot) return;
+  const fait = updated.stops.find((item) => item.id === stopId);
+  const dureeS = fait?.arrivedAt && fait?.doneAt
+    ? Math.max(0, Math.round((Date.parse(fait.doneAt) - Date.parse(fait.arrivedAt)) / 1000))
+    : null;
+  await enregistrerEvenement({
+    type: 'fin_sur_place',
+    tourId: snapshot.id,
+    stopId,
+    data: { ...arretPourSync(snapshot, stopId), duree_s: dureeS },
+    position: null,
+  });
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
-  showToast('Arrêt terminé', { actionLabel: 'Annuler', duration: 5000, onAction: () => setState({ liveTour: snapshot }) });
+  // V1.1.2 D3 : la capsule nomme le point livré.
+  const name = snapshot.stops.find((item) => item.id === stopId)?.nom ?? '';
+  showToast('Arrêt terminé', {
+    detail: name, actionLabel: 'Annuler', duration: 5000, onAction: () => annulerFinSurPlace(snapshot, stopId),
+  });
+}
+
+/** Annule « Terminé » : retire l'événement s'il n'est pas encore parti, sinon envoie une annulation. */
+async function annulerFinSurPlace(snapshot, stopId) {
+  const retires = await retirerEvenement({ type: 'fin_sur_place', tourId: snapshot.id, stopId });
+  if (retires === 0) {
+    await enregistrerEvenement({ type: 'annulation', tourId: snapshot.id, stopId, data: { de: 'fin_sur_place' } });
+  }
+  setState({ liveTour: snapshot });
 }
 
 const FAILURE_REASONS = [
@@ -350,7 +540,8 @@ export function openNavigationSettings() {
       options.forEach(([value, label, detail]) => {
         const button = el('button', {
           type: 'button',
-          className: 'row-button',
+          // V1.1 : ligne pleine largeur (row-button est un bouton rond d'icône).
+          className: 'result-choice',
           attrs: { 'aria-pressed': String(current === value) },
           on: {
             click: () => {
@@ -360,7 +551,9 @@ export function openNavigationSettings() {
             },
           },
         }, [
-          el('span', { className: 'truncate', text: label }),
+          el('span', { className: 'result-choice__label' }, [
+            el('span', { className: 'truncate', text: label }),
+          ]),
           el('span', { className: 'parsed-row__status', text: detail }),
         ]);
         list.append(button);
@@ -440,14 +633,17 @@ async function replanRemaining({ fixedOrder = null } = {}) {
     const byId = new Map(split.movable.map((stop) => [stop.id, stop]));
     remaining = fixedOrder.map((id) => byId.get(id)).filter(Boolean);
     const arrived = prefix.find((stop) => stop.status === 'arrived');
-    const position = arrived ? null : (canUsePosition() ? await requestCurrentPosition().catch(() => null) : null);
+    // V1.1.2 D2 : le suivi continu nourrit déjà la position ; réenregistrer ne doit jamais
+    // attendre une requête GPS qui peut rester en suspens derrière le watchPosition.
+    const position = arrived ? null : getPosition();
     origin = arrived ?? position ?? split.origin;
   } else {
     const first = tour.stops.findIndex((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status));
     if (first < 0) return null;
     prefix = tour.stops.slice(0, first);
     remaining = tour.stops.slice(first);
-    const position = canUsePosition() ? await requestCurrentPosition().catch(() => null) : null;
+    // Sans position connue, le calcul repart du dépôt sans requête GPS bloquante.
+    const position = getPosition();
     origin = position ?? tour.depot;
   }
   if (!origin || remaining.length === 0) return null;
@@ -572,6 +768,7 @@ export async function saveLiveOrder(order, fallback) {
       ...(tour.prediction?.legs ?? []).slice(0, prefixLength).map((leg) => ({ ...leg, durationS: 0, distanceM: 0, source: 'done' })),
       ...localLegs.map((leg, index) => ({ from: prefixLength + index, to: prefixLength + index + 1, durationS: leg.duration_s, distanceM: leg.distance_m, source: 'local' })),
     ];
+    await enregistrerEvenement({ type: 'reorganiser', tourId: tour.id, data: { order } });
     setState({
       liveTour: {
         ...tour,
@@ -611,12 +808,34 @@ export async function finishLiveTour() {
 
   const position = await capturePosition();
   releaseWakeLock();
+  stopPositionWatch();
+  // V1.3 : RGPD — l'envoi de la position s'arrête immédiatement à la fin.
+  arreterPartagePosition();
   const completed = completeTour(liveTour, position);
+  await enregistrerEvenement({
+    type: 'fin_tournee',
+    tourId: liveTour.id,
+    data: {
+      distance_m: Math.round(Number(completed.totals?.plannedDistanceM) || 0),
+      conduite_s: completed.totals?.drivingS ?? null,
+      sur_place_s: completed.totals?.onSiteS ?? null,
+      pauses_s: completed.totals?.pauseS ?? 0,
+      retour_depot: completed.plan?.returnToDepot !== false,
+    },
+    position,
+  });
   try {
     await learnFromTour(completed);
     setState({ learning: { tours: (getState().learning?.tours ?? 0) + 1 } });
   } catch {
     // L'apprentissage reste local et facultatif : la clôture ne dépend pas de lui.
+  }
+
+  // V1.2 M4b : une affectation du planning dont la tournée est clôturée est
+  // notée « Terminée » sur ce téléphone (le statut serveur suivra en M5).
+  if (typeof completed.affectationId === 'string' && completed.affectationId !== '') {
+    const { marquerTerminee } = await import('./affectations.js');
+    marquerTerminee(completed.affectationId);
   }
 
   // L'archivage n'est jamais bloquant : sans IndexedDB, le récapitulatif reste en mémoire.
@@ -636,9 +855,18 @@ export async function finishLiveTour() {
     highlightedStopId: null,
     fitToken: current.fitToken + 1,
   });
-  showToast(archived
-    ? 'Tournée enregistrée'
-    : 'Tournée terminée — récapitulatif conservé sur ce téléphone');
+  // V1.1 L8 : Island « Tournée enregistrée » à coche verte, sous-titre avec le nom de la tournée.
+  if (archived) {
+    show({
+      tone: 'success',
+      icon: 'check',
+      title: 'Tournée enregistrée',
+      detail: `${completed.tourTypeName ?? 'Tournée du jour'} · disponible dans l'historique`,
+      duration: 4500,
+    });
+  } else {
+    showToast('Tournée terminée — récapitulatif conservé sur ce téléphone');
+  }
   return true;
 }
 

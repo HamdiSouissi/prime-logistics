@@ -1,6 +1,7 @@
 import { clear, el, icon } from './ui/dom.js';
 import {
   initMap, renderMap, fitCurrentBounds, setUserLocation, centerOnUser, refreshMapInsets,
+  startFollowUser, stopFollowUser, isFollowingUser, getPosition,
   latLngFromPointer,
 } from './map.js';
 import {
@@ -18,17 +19,48 @@ import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
 import { renderHistory } from './screens/history.js';
 import { renderSettings } from './screens/settings.js';
+import { renderEquipe } from './screens/equipe.js';
+import { renderRgpd } from './screens/rgpd.js';
+import { renderShare } from './screens/share.js';
 import { renderFailure, cancelFailure } from './screens/failure.js';
+import { renderTourTypes } from './screens/tourtypes.js';
+import { renderTourTypeDetail } from './screens/tourtype.js';
+import { renderAddPoint } from './screens/addpoint.js';
+import { renderImportReview } from './screens/importreview.js';
+import { renderLogin } from './screens/login.js';
+import { renderPassword } from './screens/password.js';
+import { renderPlanning } from './screens/planning.js';
+import { renderAffectation } from './screens/affectation.js';
+import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
+import { quitterRepartition, renderRepartition } from './screens/repartition.js';
+import {
+  initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
+  cleDockPourEcran, getDockElement,
+} from './liquid-glass.js';
+import {
+  animerContenuFenetre, animerEntreeBureau, animerFermetureFeuille,
+  animerOuvertureEchelle, animerOuvertureFeuille, animerTransitionDock,
+  consommerEntreeDepuisConnexion, estEnSortieBureau, terminerNavigationEnCours,
+} from './lg-animations.js';
+import {
+  animerTransitionSousPageReglages, estChauffeurLg, estSousPageReglages,
+  memoriserScrollReglages, restaurerScrollReglages,
+} from './chauffeur-lg.js';
+import { chargerPlanning, openPlanning } from './planning-actions.js';
+import { applyAuthOutcome, estModeCompte, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
-import { openShareSheet } from './share.js';
-import { initInstall, offerInstall, openGuideFromQr } from './install.js';
+import { ouvrirPartage } from './share.js';
+import { initInstall, offerInstall, openGuideFromQr, openInstallGuide } from './install.js';
+import { configurerDockChauffeur } from './chauffeur-lg.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
-import { canUsePosition, initGeolocation, requestCurrentPosition } from './geo.js';
+import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
+import { arreterEnDirect } from './live-direct.js';
+import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
 
 const roots = {
@@ -41,13 +73,36 @@ const roots = {
   history: document.getElementById('history-screen'),
   settings: document.getElementById('settings-screen'),
   failure: document.getElementById('failure-screen'),
+  tourtypes: document.getElementById('tourtypes-screen'),
+  tourtype: document.getElementById('tourtype-screen'),
+  addpoint: document.getElementById('addpoint-screen'),
+  importreview: document.getElementById('importreview-screen'),
+  // V1.2 M4a : connexion et choisir son mot de passe (plein écran, sans carte).
+  login: document.getElementById('login-screen'),
+  password: document.getElementById('password-screen'),
+  // V1.2 M4c : planning de la semaine et feuille « Affectation ».
+  planning: document.getElementById('planning-screen'),
+  repartition: document.getElementById('repartition-screen'),
+  affectation: document.getElementById('affectation-screen'),
+  // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
+  equipe: document.getElementById('equipe-screen'),
+  rgpd: document.getElementById('rgpd-screen'),
+  share: document.getElementById('share-screen'),
+  // V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points).
+  endirect: document.getElementById('endirect-screen'),
+  stats: document.getElementById('stats-screen'),
+  points: document.getElementById('points-screen'),
   offline: document.getElementById('offline-banner'),
+  install: document.getElementById('install-root'),
+  island: document.getElementById('island-root'),
+  pointSheet: document.getElementById('point-sheet-root'),
   loading: document.getElementById('loading-root'),
   demo: document.getElementById('demo-root'),
 };
 
 const dataset = document.body.dataset;
 let lastRecenterAt = 0;
+let actionsEnAttente = 0; // V1.2 M5 : file d'envoi, lue par la capsule hors ligne
 
 startLoader();
 
@@ -60,7 +115,11 @@ if (dataset.debug === '1' && dataset.env === 'dev') {
 
 installButtonFeedback();
 initKeyboardViewport();
+initLiquidGlass();
 onSheetPositionChange(() => refreshMapInsets());
+// V1.3.2 : Dock chauffeur (calendrier, installation) et recadrage de la carte quand la fenêtre change.
+configurerDockChauffeur({ ouvrirCalendrier: openHistory, installer: openInstallGuide });
+window.addEventListener('prime:chauffeur-geometrie', () => refreshMapInsets());
 
 // Diagnostic temporaire : le message reste visible dans la capsule, y compris en production.
 window.onerror = (message) => {
@@ -71,6 +130,11 @@ window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason;
   const message = reason instanceof Error ? reason.message : String(reason ?? 'Erreur inattendue');
   show({ icon: 'warning', title: message, duration: 8000, role: 'alert' });
+});
+
+// V1.1.2 D2 : le bouton localisation suit l'état « Suivi » (flèche pleine bleue / vide noire).
+document.addEventListener('prime:follow-change', () => {
+  document.querySelectorAll('.map-recenter').forEach((button) => paintRecenter(button));
 });
 
 initMap({
@@ -93,6 +157,8 @@ function cancelLongPress() {
 
 if (mapElement) {
   mapElement.addEventListener('pointerdown', (event) => {
+    const screen = getState().screen;
+    if ((estBureau() && ECRANS_BUREAU.has(screen)) || screen === SCREENS.LOGIN || screen === SCREENS.PASSWORD) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     cancelLongPress();
     longPressFired = false;
@@ -138,14 +204,23 @@ if (mapElement) {
   });
 }
 
+/** V1.1.2 D2 : flèche pleine bleue en mode Suivi, flèche vide noire sinon. */
+function paintRecenter(button) {
+  const following = isFollowingUser() && getState().screen === SCREENS.LIVE;
+  button.classList.toggle('is-following', following);
+  button.setAttribute('aria-pressed', String(following));
+  button.setAttribute('aria-label', following ? 'Suivi de ma position activé' : 'Me localiser');
+  button.setAttribute('title', following ? 'Suivi de ma position activé' : 'Me localiser');
+  button.replaceChildren(icon('navigate', 20, following ? { fill: true } : {}));
+}
+
 /** Bouton flottant au-dessus du panneau : sa position suit la hauteur visible écrite par sheet.js. */
 function recenterButton() {
-  return el('button', {
+  const button = el('button', {
     type: 'button',
     className: 'icon-button map-recenter',
-    attrs: { 'aria-label': 'Recentrer la carte', title: 'Recentrer la carte' },
     on: {
-      click: (event) => {
+      click: async (event) => {
         playIconFeedback(event.currentTarget, 'icon-button--recentering', 420);
         const current = getState();
         const hasAddresses = Boolean(current.depot || current.stops.length > 0);
@@ -153,16 +228,35 @@ function recenterButton() {
 
         // Second appui rapide : on cadre le dépôt et les arrêts au lieu de la position.
         if (hasAddresses && now - lastRecenterAt < 1500) {
+          stopFollowUser();
           fitCurrentBounds();
           lastRecenterAt = 0;
           return;
         }
 
-        lastRecenterAt = centerOnUser() ? now : 0;
-        if (lastRecenterAt === 0) fitCurrentBounds();
+        // Accueil et Tournée prête : une seule position, demandée par ce toucher.
+        let position = getPosition();
+        if (!position) {
+          try {
+            position = await requestCurrentPosition();
+          } catch {
+            fitCurrentBounds();
+            return;
+          }
+        }
+        setUserLocation(position);
+        if (!centerOnUser()) {
+          fitCurrentBounds();
+          return;
+        }
+        lastRecenterAt = now;
+        // En tournée, le premier toucher passe en mode « Suivi » : la carte suit le point bleu.
+        if (getState().screen === SCREENS.LIVE) startFollowUser();
       },
     },
-  }, [icon('navigate', 20)]);
+  }, []);
+  paintRecenter(button);
+  return button;
 }
 
 function glassButton(label, glyph, onClick) {
@@ -209,21 +303,36 @@ function liveChrono(state) {
   const done = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
   const clockText = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--');
   const elapsed = el('span', { className: 'chrono-pill__time' });
+  const pauses = tour.pauses ?? {};
+  // V1.1 L7 : pendant la pause, la pastille montre le temps de pause courant.
   const tick = () => {
     const end = tour.endedAt ? Date.parse(tour.endedAt) : Date.now();
     const total = tour.startedAt ? Math.max(0, Math.floor((end - Date.parse(tour.startedAt)) / 1000)) : 0;
     const h = Math.floor(total / 3600);
     const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
     const sec = String(total % 60).padStart(2, '0');
-    elapsed.textContent = `${h}:${m}:${sec}`;
+    if (tour.status === 'paused' && pauses.current?.startedAt) {
+      const pausedS = Math.max(0, Math.floor((Date.now() - Date.parse(pauses.current.startedAt)) / 1000));
+      const pm = String(Math.floor((pausedS % 3600) / 60)).padStart(2, '0');
+      const ps = String(pausedS % 60).padStart(2, '0');
+      elapsed.textContent = `❚❚ ${pm}:${ps}`;
+      elapsed.classList.add('chrono-pill__time--pause');
+    } else {
+      elapsed.textContent = `${h}:${m}:${sec}`;
+      elapsed.classList.remove('chrono-pill__time--pause');
+    }
   };
   tick();
   window.clearInterval(chronoTimer);
-  if (tour.status === 'in_progress') chronoTimer = window.setInterval(tick, 1000);
+  if (tour.status === 'in_progress' || tour.status === 'paused') chronoTimer = window.setInterval(tick, 1000);
   return el('div', { className: 'chrono-pill', attrs: { role: 'status', 'aria-label': 'Suivi de la tournée' } }, [
     el('span', { className: 'chrono-pill__muted', text: `Départ ${clockText(tour.startedAt)}` }),
     el('span', { className: 'chrono-pill__sep', attrs: { 'aria-hidden': 'true' } }),
-    el('span', { className: 'chrono-pill__live' }, [el('span', { className: 'chrono-pill__dot', attrs: { 'aria-hidden': 'true' } }), elapsed]),
+    // V1.1.1 C5 : pendant la pause, pas de pastille verte devant le chrono.
+    el('span', { className: 'chrono-pill__live' }, [
+      tour.status === 'paused' ? null : el('span', { className: 'chrono-pill__dot', attrs: { 'aria-hidden': 'true' } }),
+      elapsed,
+    ]),
     el('span', { className: 'chrono-pill__sep', attrs: { 'aria-hidden': 'true' } }),
     el('span', { text: `${done}/${tour.stops.length}` }),
   ]);
@@ -236,13 +345,22 @@ function renderHeader(state) {
   roots.header.dataset.screen = screen;
 
   if (screen === SCREENS.HOME) {
-    roots.header.append(brandPill());
+    roots.header.append(estBureau() ? boutonRetourBureau() : brandPill());
     const actions = el('div', { className: 'glass-bar', attrs: { role: 'group', 'aria-label': 'Actions de l’application' } });
-    actions.append(glassButton('Historique des tournées', 'calendar', openHistory));
+    // V1.2 M4b : l'encadrement (dispatcher, administrateur) a une barre à 4 boutons :
+    // Planning (M4c), Historique (horloge), Réglages, Partager. Le chauffeur garde
+    // la barre V1.1 (Historique au calendrier).
+    const encadrement = getUtilisateur() !== null && getUtilisateur().role !== 'chauffeur';
+    if (encadrement) {
+      actions.append(glassButton('Planning de la semaine', 'calendar', openPlanning));
+      actions.append(glassButton('Historique des tournées', 'clock2', openHistory));
+    } else {
+      actions.append(glassButton('Historique des tournées', 'calendar', openHistory));
+    }
     actions.append(glassButton('Réglages', 'gear', () => setState({ screen: SCREENS.SETTINGS })));
     actions.append(glassButton("Partager l'application", 'share', async (event) => {
       await playIconFeedback(event.currentTarget.closest('button'), 'icon-button--sharing', 420);
-      openShareSheet();
+      ouvrirPartage();
     }));
     roots.header.append(actions);
   } else if (screen === SCREENS.TOUR && state.tourEdit) {
@@ -282,16 +400,44 @@ function renderHeader(state) {
     }
   } else if (screen === SCREENS.SETTINGS) {
     roots.header.append(brandPill());
+  } else if (screen === SCREENS.EQUIPE) {
+    // V1.2 M4d : capsule « ‹ Réglages » (retour aux réglages).
+    roots.header.append(glassButtonLabel('Réglages', 'chevronLeft', () => {
+      setState({ screen: SCREENS.SETTINGS, compteSheet: null });
+    }));
+  } else if (screen === SCREENS.RGPD || screen === SCREENS.SHARE) {
+    roots.header.append(glassButtonLabel('Réglages', 'chevronLeft', () => {
+      setState({ screen: SCREENS.SETTINGS });
+    }));
+  } else if (screen === SCREENS.TOURTYPES) {
+    // Capsule « ‹ Ma tournée » : retour à l'accueil (maquette T1).
+    roots.header.append(glassButtonLabel('Ma tournée', 'chevronLeft', () => {
+      setState({ screen: SCREENS.HOME, fitToken: state.fitToken + 1 });
+    }));
+  } else if (screen === SCREENS.TOURTYPE) {
+    roots.header.append(glassButtonLabel('Tournées types', 'chevronLeft', () => {
+      setState({ screen: SCREENS.TOURTYPES, fitToken: state.fitToken + 1 });
+    }));
+  } else if (screen === SCREENS.IMPORTREVIEW) {
+    roots.header.append(glassButtonLabel('Tournées types', 'chevronLeft', () => {
+      setState({ screen: SCREENS.TOURTYPES, importReview: null, fitToken: state.fitToken + 1 });
+    }));
   }
   // Écrans Ajouter et Fin de tournée : rien sur la carte (le panneau a son bouton fermer).
 
-  if (screen === SCREENS.HOME) roots.header.append(recenterButton());
+  // V1.1.2 D2 : bouton localisation sur l'Accueil, la Tournée prête et la Tournée en cours.
+  // Écrans Connexion et Choisir son mot de passe : aucun en-tête (V1.2 M4a).
+  if ([SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE].includes(screen)) roots.header.append(recenterButton());
 }
 
 function renderDemoPanel(state) {
   if (!roots.demo) return;
   clear(roots.demo);
-  if (dataset.env !== 'dev') return;
+  if (dataset.env !== 'dev' || estModeCompte() || getUtilisateur() !== null) {
+    roots.demo.hidden = true;
+    return;
+  }
+  roots.demo.hidden = false;
 
   const panel = el('div', { className: 'demo-panel' });
   panel.append(el('button', {
@@ -323,6 +469,18 @@ function renderDemoPanel(state) {
 
 const RENDER_ERROR_MESSAGE = "Une erreur est survenue, retour à l'accueil";
 let recoveringFromRenderError = false;
+let prevCompteSheet = null;
+let prevEnDirectDetailId = null;
+
+function masquerSiNonSortant(node, cacher) {
+  if (!node) return;
+  if (!cacher) {
+    node.classList.remove('lg-anim-exit');
+    node.hidden = false;
+  } else if (!estEnSortieBureau(node)) {
+    node.hidden = true;
+  }
+}
 
 /** Un rendu défaillant ramène à l'accueil sans laisser l'écran figé. */
 function safeRender(render) {
@@ -341,10 +499,23 @@ function safeRender(render) {
 function render() {
   const state = getState();
   const previousScreen = document.body.dataset.screen;
+  const etaitEnMaTournee = document.body.classList.contains('bureau-chauffeur');
+  const bureauActif = estBureau();
+  const fermerFeuilleAffecter = bureauActif
+    && previousScreen === SCREENS.AFFECTATION
+    && state.screen === SCREENS.PLANNING
+    && !roots.affectation.hidden;
   document.body.dataset.screen = state.screen;
   if (previousScreen !== state.screen) {
     window.dispatchEvent(new CustomEvent('prime:screen-change', { detail: { screen: state.screen } }));
+    if (state.screen !== SCREENS.LIVE) stopFollowUser();
     if (state.screen !== SCREENS.HOME) releaseSheet();
+    terminerNavigationEnCours();
+  }
+
+  const chauffeurLg = estChauffeurLg();
+  if (chauffeurLg && previousScreen === SCREENS.SETTINGS && estSousPageReglages(state.screen)) {
+    memoriserScrollReglages();
   }
 
   roots.home.hidden = state.screen !== SCREENS.HOME;
@@ -353,9 +524,26 @@ function render() {
   roots.live.hidden = state.screen !== SCREENS.LIVE;
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
-  roots.settings.hidden = state.screen !== SCREENS.SETTINGS;
+  masquerSiNonSortant(roots.settings, state.screen !== SCREENS.SETTINGS);
   roots.failure.hidden = state.screen !== SCREENS.FAILURE;
-  roots.offline.hidden = !state.offline;
+  masquerSiNonSortant(roots.tourtypes, state.screen !== SCREENS.TOURTYPES);
+  masquerSiNonSortant(roots.tourtype, state.screen !== SCREENS.TOURTYPE);
+  masquerSiNonSortant(roots.addpoint, state.screen !== SCREENS.ADDPOINT);
+  masquerSiNonSortant(roots.importreview, state.screen !== SCREENS.IMPORTREVIEW);
+  roots.login.hidden = state.screen !== SCREENS.LOGIN;
+  roots.password.hidden = state.screen !== SCREENS.PASSWORD;
+  masquerSiNonSortant(roots.planning, state.screen !== SCREENS.PLANNING && state.screen !== SCREENS.AFFECTATION);
+  masquerSiNonSortant(roots.repartition, state.screen !== SCREENS.REPARTITION); // V1.3.1
+  if (!fermerFeuilleAffecter) {
+    masquerSiNonSortant(roots.affectation, state.screen !== SCREENS.AFFECTATION);
+  }
+  masquerSiNonSortant(roots.equipe, state.screen !== SCREENS.EQUIPE);
+  masquerSiNonSortant(roots.rgpd, state.screen !== SCREENS.RGPD);
+  masquerSiNonSortant(roots.share, state.screen !== SCREENS.SHARE);
+  masquerSiNonSortant(roots.endirect, state.screen !== SCREENS.EN_DIRECT);
+  masquerSiNonSortant(roots.stats, state.screen !== SCREENS.STATISTIQUES);
+  masquerSiNonSortant(roots.points, state.screen !== SCREENS.POINTS);
+  roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
   if (state.loading === 'optimize' || state.loading === 'reorder') {
@@ -381,13 +569,114 @@ function render() {
   if (state.screen === SCREENS.LIVE) safeRender(() => renderLive(roots.live, state));
   if (state.screen === SCREENS.SUMMARY) safeRender(() => renderSummary(roots.summary, state));
   if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
-  if (state.screen === SCREENS.SETTINGS) safeRender(() => renderSettings(roots.settings, state));
+  if (state.screen === SCREENS.SETTINGS) {
+    safeRender(() => renderSettings(roots.settings, state));
+    if (chauffeurLg && estSousPageReglages(previousScreen)) restaurerScrollReglages();
+  }
   if (state.screen === SCREENS.FAILURE) safeRender(() => renderFailure(roots.failure, state));
+  if (state.screen === SCREENS.TOURTYPES) safeRender(() => renderTourTypes(roots.tourtypes, state));
+  if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
+  if (state.screen === SCREENS.ADDPOINT) safeRender(() => renderAddPoint(roots.addpoint, state));
+  if (state.screen === SCREENS.IMPORTREVIEW) safeRender(() => renderImportReview(roots.importreview, state));
+  if (state.screen === SCREENS.LOGIN) safeRender(() => renderLogin(roots.login, state));
+  else if (roots.login.childElementCount > 0) clear(roots.login);
+  if (state.screen === SCREENS.PASSWORD) safeRender(() => renderPassword(roots.password, state));
+  else if (roots.password.childElementCount > 0) clear(roots.password);
+  if (state.screen === SCREENS.EQUIPE) safeRender(() => renderEquipe(roots.equipe, state));
+  if (state.screen === SCREENS.RGPD) safeRender(() => renderRgpd(roots.rgpd, state));
+  if (state.screen === SCREENS.SHARE) safeRender(() => renderShare(roots.share, state));
+  if (state.screen === SCREENS.EN_DIRECT) safeRender(() => renderEnDirect(roots.endirect, state));
+  if (state.screen !== SCREENS.EN_DIRECT) arreterEnDirect(); // V1.3 : aucun appel en arrière-plan.
+  if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));
+  if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
+  if (state.screen === SCREENS.REPARTITION) safeRender(() => renderRepartition(roots.repartition, state));
+  if (state.screen !== SCREENS.REPARTITION) quitterRepartition();
+  if (state.screen === SCREENS.PLANNING || state.screen === SCREENS.AFFECTATION) {
+    safeRender(() => renderPlanning(roots.planning, state));
+  }
+  if (state.screen === SCREENS.AFFECTATION) safeRender(() => renderAffectation(roots.affectation, state));
+
+  // V1.2 Design LG : mode de présentation (admin, dispatcher) et Dock.
+  majModeBureau(state);
+
+  if (bureauActif && ECRANS_BUREAU.has(state.screen)) {
+    const dock = getDockElement();
+    const newRoot = roots[state.screen] ?? null;
+    const newCle = cleDockPourEcran(state.screen);
+    if (consommerEntreeDepuisConnexion()) {
+      animerEntreeBureau(dock, newRoot, newCle);
+    } else if (previousScreen !== state.screen) {
+      if (previousScreen === SCREENS.PLANNING && state.screen === SCREENS.AFFECTATION) {
+        terminerNavigationEnCours();
+        animerOuvertureFeuille(
+          roots.affectation.querySelector('.affecter-dialog'),
+          roots.affectation.querySelector('.affecter-voile'),
+        );
+      } else if (fermerFeuilleAffecter) {
+        roots.affectation.hidden = false;
+        roots.affectation.classList.add('lg-anim-exit');
+        animerFermetureFeuille(
+          roots.affectation.querySelector('.affecter-dialog'),
+          roots.affectation.querySelector('.affecter-voile'),
+          () => {
+            roots.affectation.classList.remove('lg-anim-exit');
+            roots.affectation.hidden = true;
+          },
+        );
+      } else if (previousScreen && ECRANS_BUREAU.has(previousScreen)) {
+        const oldCle = cleDockPourEcran(previousScreen);
+        const oldRoot = previousScreen === SCREENS.AFFECTATION ? roots.planning : (roots[previousScreen] ?? null);
+        if (previousScreen === SCREENS.AFFECTATION) {
+          roots.affectation.classList.remove('lg-anim-exit');
+          roots.affectation.hidden = true;
+        }
+        if (oldCle && oldCle === newCle) {
+          const estRetour = (previousScreen === SCREENS.TOURTYPE && state.screen === SCREENS.TOURTYPES)
+            || (previousScreen === SCREENS.ADDPOINT && state.screen === SCREENS.TOURTYPE)
+            || (previousScreen === SCREENS.RGPD && state.screen === SCREENS.SETTINGS);
+          animerContenuFenetre(newRoot, estRetour ? 'retour' : 'avant');
+        } else {
+          animerTransitionDock({ dock, oldRoot, oldCle, newRoot, newCle });
+        }
+      } else if (etaitEnMaTournee) {
+        terminerNavigationEnCours();
+        animerOuvertureEchelle(newRoot, dock, newCle);
+      }
+    } else if (state.screen === SCREENS.EQUIPE && Boolean(prevCompteSheet) !== Boolean(state.compteSheet)) {
+      animerContenuFenetre(roots.equipe, state.compteSheet ? 'avant' : 'retour');
+    } else if (state.screen === SCREENS.EN_DIRECT && Boolean(prevEnDirectDetailId) !== Boolean(state.enDirectDetailId)) {
+      animerContenuFenetre(roots.endirect, state.enDirectDetailId ? 'avant' : 'retour');
+    }
+  } else if (previousScreen !== state.screen) {
+    terminerNavigationEnCours();
+    if (chauffeurLg) {
+      if (previousScreen === SCREENS.SETTINGS && estSousPageReglages(state.screen)) {
+        animerTransitionSousPageReglages({ sens: 'avant', entrant: roots[state.screen] });
+      } else if (estSousPageReglages(previousScreen) && state.screen === SCREENS.SETTINGS) {
+        animerTransitionSousPageReglages({
+          sens: 'retour',
+          entrant: roots.settings,
+          sortant: roots[previousScreen],
+        });
+      }
+    }
+  }
+
+  prevCompteSheet = state.compteSheet ?? null;
+  prevEnDirectDetailId = state.enDirectDetailId ?? null;
+
+  if (previousScreen !== SCREENS.PLANNING && state.screen === SCREENS.PLANNING && estBureau()) {
+    void chargerPlanning(false);
+  }
 
   safeRender(() => renderMap(state));
 }
 
 const environment = dataset.env === 'prod' ? 'prod' : 'dev';
+
+// V1.2 M4a : la séance de session démarre avant boot(stored) ; le #app-loader
+// couvre l'attente (auth.me part immédiatement, résultat appliqué après).
+const authOutcome = initAuth();
 
 subscribe(() => {
   const state = getState();
@@ -399,6 +688,50 @@ subscribe(() => {
 window.addEventListener('online', () => setState({ offline: false }));
 window.addEventListener('offline', () => setState({ offline: true }));
 
+// V1.2 M5 : Dynamic Island après un envoi réussi depuis la file.
+window.addEventListener('pl-sync', async (event) => {
+  const { enAttente = 0, envoyes = 0, refuses = 0 } = event.detail ?? {};
+  if (refuses > 0) {
+    // Audit QUA-03 : un refus du serveur est signalé, jamais avalé en silence.
+    const { show } = await import('./ui/island.js');
+    show({
+      icon: 'warning',
+      title: refuses > 1 ? `${refuses} actions refusées par le serveur` : '1 action refusée par le serveur',
+      detail: 'Prévenez votre responsable si la tournée semble incomplète.',
+      duration: 6000,
+    });
+  }
+  if (envoyes <= 0) return;
+  const { show } = await import('./ui/island.js');
+  const titre = enAttente === 0 ? 'Synchronisé' : `${envoyes} action${envoyes > 1 ? 's' : ''} envoyée${envoyes > 1 ? 's' : ''}`;
+  show({ icon: 'check', title: titre, duration: 3000 });
+});
+
+// V1.2 M5 : la bannière hors ligne indique les actions restées dans la file.
+/** V1.2 M5 : capsule « Hors ligne » visible hors réseau ou quand la file n'est pas vide. */
+let fermerHorsLigneBureau = null;
+async function majCapsuleHorsLigne() {
+  const { nombreEnAttente } = await import('./sync-queue.js');
+  actionsEnAttente = await nombreEnAttente();
+  const texte = roots.offline.querySelector('.offline-capsule__text');
+  if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} action${actionsEnAttente > 1 ? 's' : ''} en attente` : 'Hors ligne';
+  roots.offline.hidden = !getState().offline && actionsEnAttente === 0;
+  // Audit PERF-01 : la capsule est masquée en mode bureau → notification de verre persistante.
+  const bureau = document.body.classList.contains('role-bureau');
+  if (bureau && getState().offline && fermerHorsLigneBureau === null) {
+    const { notifierBureau } = await import('./liquid-glass.js');
+    fermerHorsLigneBureau = notifierBureau('Hors ligne — les données affichées peuvent ne plus être à jour.', { ton: 'danger', duree: 0 });
+  } else if ((!bureau || !getState().offline) && fermerHorsLigneBureau !== null) {
+    fermerHorsLigneBureau();
+    fermerHorsLigneBureau = null;
+  }
+}
+window.addEventListener('offline', majCapsuleHorsLigne);
+window.addEventListener('online', majCapsuleHorsLigne);
+window.addEventListener('pl-sync', majCapsuleHorsLigne);
+window.setInterval(majCapsuleHorsLigne, 10000);
+majCapsuleHorsLigne();
+
 // Aucun compteur : les durées affichées sont recalculées au retour dans l'application.
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
@@ -408,7 +741,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-function boot(stored) {
+function boot(stored, outcome) {
   const liveTour = restoreTour(loadLiveTour(environment));
   const settings = loadSettings(environment);
   const initial = {
@@ -416,6 +749,8 @@ function boot(stored) {
     tour: stored.tour ?? liveTour?.plan ?? null,
     liveTour,
     settings,
+    // V1.1 : le dépôt vit dans les Réglages ; l'ancien état local reste un repli.
+    depot: settings.depot ?? stored.depot ?? null,
     departAt: plannedDeparture(new Date(), settings.departTime),
     learning: { tours: 0 },
   };
@@ -425,7 +760,7 @@ function boot(stored) {
       setState({ learning: { tours: Number(record.tours) || 0 } });
     }
   }).catch(() => undefined);
-  const resume = liveTour?.status === 'in_progress'
+  const resume = (liveTour?.status === 'in_progress' || liveTour?.status === 'paused')
     ? { screen: SCREENS.LIVE, highlightedStopId: null }
     : liveTour?.status === 'completed'
       ? {
@@ -436,13 +771,19 @@ function boot(stored) {
       }
       : {};
 
-  if (stored.depot || stored.stops.length > 0) {
-    setState({ ...initial, ...resume, depot: stored.depot, stops: stored.stops });
-  } else if (environment === 'dev' && !liveTour) {
+  if (initial.depot || stored.stops.length > 0) {
+    setState({ ...initial, ...resume, stops: stored.stops });
+  } else if (outcome?.outcome === 'sansCompte' && environment === 'dev' && !liveTour) {
     setState(initial);
     applyDemoScenario('default');
   } else {
     setState({ ...initial, ...resume });
+  }
+  // V1.1.2 D2 : une tournée en cours rouverte reprend le suivi de position.
+  // V1.3 : le partage de position vers le bureau reprend aussi (peu importe la pause).
+  if (['in_progress', 'paused'].includes(liveTour?.status)) {
+    startPositionWatch();
+    demarrerPartagePosition();
   }
   markLoaderTask('state');
 }
@@ -450,10 +791,17 @@ function boot(stored) {
 initInstall();
 initPwa().then(() => markLoaderTask('worker'));
 
-// Le module de démonstration n'est même pas téléchargé en production.
-const ready = environment === 'dev'
-  ? import('./state-demo.js').then(() => boot(loadLocalState(environment)))
-  : Promise.resolve(boot(loadLocalState(environment)));
+// V1.1 : migration schemaVersion 2 au premier lancement, avant tout chargement d'état.
+const migration = import('./v11.js')
+  .then(({ migrateIfNeeded }) => migrateIfNeeded(environment))
+  .catch(() => ({ migrated: false, placesUpdated: 0, depotMigrated: false }));
+
+// Le module de démonstration n'est téléchargé que sans compte en environnement dev.
+const ready = Promise.all([migration, authOutcome]).then(([, outcome]) => (
+  outcome?.outcome === 'sansCompte' && environment === 'dev'
+    ? import('./state-demo.js').then(() => boot(loadLocalState(environment), outcome))
+    : boot(loadLocalState(environment), outcome)
+));
 
 ready.then(() => {
   prepareHistory();
@@ -461,14 +809,16 @@ ready.then(() => {
   openGuideFromQr();
   offerInstall();
 
+  // V1.2 M4a : après la fin du loader seulement, bascule vers « Connexion »
+  // ou « Choisir son mot de passe » si la session l'exige ; mode sans compte :
+  // rien ne change (flux V1.1 strictement inchangé).
   onLoaderDone(() => {
-    let centered = false;
-    initGeolocation(environment, (position) => {
-      setUserLocation(position);
-      // Un seul recentrage : les mises à jour suivantes ne déplacent pas la carte sous le doigt.
-      if (!centered && [SCREENS.HOME, SCREENS.ADD].includes(getState().screen)) centered = centerOnUser();
-    });
-    // Au lancement, la carte se centre sur la position actuelle (zoom rue).
-    if (canUsePosition()) requestCurrentPosition().catch(() => undefined);
+    void Promise.resolve(authOutcome).then(applyAuthOutcome);
+  });
+
+  onLoaderDone(() => {
+    // V1.1.2 D2 : aucune demande de position au lancement ; le point bleu apparaît après
+    // un toucher du bouton localisation ou au départ de la tournée (suivi continu).
+    initGeolocation(environment, (position) => setUserLocation(position));
   });
 });

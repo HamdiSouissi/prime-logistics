@@ -1,0 +1,147 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Security;
+
+/**
+ * Contrôle des droits côté serveur : table action → rôles autorisés, et liste
+ * des actions qui écrivent (jeton CSRF exigé). Vérifié sur chaque requête
+ * authentifiée par la garde de public/api/index.php.
+ */
+final class Roles
+{
+    public const TOUS = ['admin', 'dispatcher', 'chauffeur'];
+    public const ENCADREMENT = ['admin', 'dispatcher'];
+
+    /**
+     * Actions sans session (garde sautée) : santé, connexion, déconnexion.
+     * Elles restent soumises à OriginGuard et au RateLimiter.
+     */
+    public const PUBLIQUES = ['ping', 'auth.login', 'auth.logout'];
+
+    /**
+     * Audit SEC-04 : TOUTE action routée doit figurer ici. Une action absente
+     * est refusée (fail-closed) — un oubli lors d'un ajout de route ne peut
+     * plus exposer une action d'administration aux chauffeurs.
+     *
+     * @var array<string, list<string>>
+     */
+    public const ACTIONS = [
+        // Compte et session (public/api/index.php). Pour « Voir en tant que »,
+        // le rôle réellement connecté est vérifié dans le gestionnaire.
+        'ping' => self::TOUS,
+        'auth.login' => self::TOUS,
+        'auth.logout' => self::TOUS,
+        'auth.me' => self::TOUS,
+        'auth.password' => self::TOUS,
+        'auth.apercu.comptes' => self::TOUS,
+        'auth.apercu.start' => self::TOUS,
+        'auth.apercu.stop' => self::TOUS,
+        // Géographie, routage et IA (proxys serveur : clés jamais exposées).
+        'geocode' => self::TOUS,
+        'reverse-geocode' => self::TOUS,
+        'autocomplete' => self::TOUS,
+        'search_addresses' => self::TOUS,
+        'resolve_address' => self::TOUS,
+        'scan_address' => self::TOUS,
+        'optimize' => self::TOUS,
+        'predict' => self::TOUS,
+        'route' => self::TOUS,
+        'parse-addresses' => self::TOUS,
+        'summary' => self::TOUS,
+        // Import / export de fichiers de tournées (mise en forme côté serveur).
+        'import' => self::TOUS,
+        'model' => self::TOUS,
+        'export' => self::TOUS,
+        'places.list' => self::ENCADREMENT,
+        'places.save' => self::ENCADREMENT,
+        'places.archive' => self::ENCADREMENT,
+        'tourtypes.list' => self::ENCADREMENT,
+        'tourtypes.stats' => self::ENCADREMENT,
+        'tourtypes.save' => self::ENCADREMENT,
+        'tourtypes.move_places' => self::ENCADREMENT,
+        'tourtypes.delete' => self::ENCADREMENT,
+        'planning.week' => self::ENCADREMENT,
+        'planning.assign' => self::ENCADREMENT,
+        'planning.unassign' => self::ENCADREMENT,
+        'planning.copy_previous_week' => self::ENCADREMENT,
+        // V1.3.2 : calendrier du chauffeur, ses propres affectations (lecture seule).
+        'planning.mine' => ['chauffeur'],
+        'tours.today' => self::TOUS,
+        'tours.sync' => self::TOUS,
+        // V1.3 suivi en direct : position de sa propre tournée, lecture encadrement.
+        'tours.position' => self::TOUS,
+        'live.today' => self::ENCADREMENT,
+        // Tracé routier des tronçons (OSRM, lecture seule) : cartes de toute l'application.
+        'route.legs' => self::TOUS,
+        'history.list' => self::TOUS,
+        'users.list' => ['admin'],
+        'users.create' => ['admin'],
+        'users.update' => ['admin'],
+        'users.reset_password' => ['admin'],
+        'users.deactivate' => ['admin'],
+        'settings.company.save' => self::ENCADREMENT,
+        // V1.3.1 : répartition automatique (admin et dispatcher).
+        'repartition.disponibles' => self::ENCADREMENT,
+        'repartition.calculer' => self::ENCADREMENT,
+        'repartition.evaluer' => self::ENCADREMENT,
+        'repartition.affecter' => self::ENCADREMENT,
+        // Actions M6 : import du téléphone, réservé à l'encadrement.
+        'migration.import_device' => self::ENCADREMENT,
+    ];
+
+    /** Actions qui écrivent : jeton CSRF exigé dans X-CSRF-Token. */
+    public const ECRITURE = [
+        // Audit SEC-09 : la déconnexion modifie l'état serveur → CSRF exigé
+        // (le cookie est retiré même si la session a déjà expiré).
+        'auth.logout',
+        'auth.password',
+        'auth.apercu.start',
+        'auth.apercu.stop',
+        'places.save',
+        'places.archive',
+        'tourtypes.save',
+        'tourtypes.move_places',
+        'tourtypes.delete',
+        'planning.assign',
+        'planning.unassign',
+        'planning.copy_previous_week',
+        'tours.sync',
+        'tours.position',
+        'users.create',
+        'users.update',
+        'users.reset_password',
+        'users.deactivate',
+        'settings.company.save',
+        'repartition.disponibles',
+        'repartition.calculer',
+        'repartition.evaluer',
+        'repartition.affecter',
+        'migration.import_device',
+    ];
+
+    public static function permis(string $action, string $role): bool
+    {
+        $roles = self::ACTIONS[$action] ?? null;
+        if ($roles === null) {
+            return false; // Fail-closed : toute action non déclarée est refusée.
+        }
+
+        return in_array($role, $roles, true);
+    }
+
+    public static function declaree(string $action): bool
+    {
+        return array_key_exists($action, self::ACTIONS);
+    }
+
+    public static function publique(string $action): bool
+    {
+        return in_array($action, self::PUBLIQUES, true);
+    }
+
+    public static function ecrit(string $action): bool
+    {
+        return in_array($action, self::ECRITURE, true);
+    }
+}

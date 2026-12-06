@@ -10,7 +10,7 @@ import './support/app-server.mjs';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const APP_URL = process.env.PRIME_APP_URL || 'http://192.168.0.33:8000/';
-const OUTPUT_DIR = resolve(PROJECT_ROOT, 'docs/preuves/bigpickle');
+const OUTPUT_DIR = resolve(PROJECT_ROOT, 'tests/output/bigpickle');
 const BASE_TIME = new Date('2026-11-29T12:00:00Z');
 const DAY_MS = 24 * 60 * 60 * 1000;
 

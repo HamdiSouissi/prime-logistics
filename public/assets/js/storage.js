@@ -88,7 +88,7 @@ function settingsKey(environment) {
   return `${STORAGE_PREFIX}:settings:${environment === 'prod' ? 'prod' : 'dev'}`;
 }
 
-/** Valeurs par défaut ; `home` reste vide tant que l'utilisateur ne l'a pas renseigné. */
+/** Valeurs par défaut ; `home` et `depot` restent vides tant que l'utilisateur ne les a pas renseignés. */
 export function loadSettings(environment) {
   try {
     const parsed = JSON.parse(localStorage.getItem(settingsKey(environment)) ?? '{}');
@@ -102,24 +102,57 @@ export function loadSettings(environment) {
         lng: Number(parsed.home.lng ?? parsed.home.lon),
       }
       : null;
+    const depot = parsed?.depot && Number.isFinite(Number(parsed.depot.lat))
+      && Number.isFinite(Number(parsed.depot.lng ?? parsed.depot.lon))
+      ? {
+        label: String(parsed.depot.label ?? 'Dépôt').slice(0, 200),
+        lat: Number(parsed.depot.lat),
+        lng: Number(parsed.depot.lng ?? parsed.depot.lon),
+      }
+      : null;
+    const minutes = (value, fallback) => {
+      const rounded = Math.round(Number(value));
+      return Number.isFinite(rounded) ? Math.max(1, Math.min(90, rounded)) : fallback;
+    };
     return {
       departTime: time,
       serviceS: Number.isFinite(serviceS) ? Math.max(300, Math.min(7200, serviceS)) : 1200,
       home,
+      // V1.1 : dépôt déplacé des Réglages, retour au dépôt (activé par défaut), durées par type.
+      depot,
+      returnToDepot: parsed?.returnToDepot !== false,
+      durationMagasin: minutes(parsed?.durationMagasin, 20),
+      durationBoutique: minutes(parsed?.durationBoutique, 5),
+      notifEchecs: parsed?.notifEchecs !== false,
+      notifRetards: parsed?.notifRetards !== false,
     };
   } catch {
-    return { departTime: '05:00', serviceS: 1200, home: null };
+    return {
+      departTime: '05:00', serviceS: 1200, home: null,
+      depot: null, returnToDepot: true, durationMagasin: 20, durationBoutique: 5,
+      notifEchecs: true, notifRetards: true,
+    };
   }
 }
 
 export function saveSettings(environment, settings) {
   const current = loadSettings(environment);
   const next = { ...current, ...(settings ?? {}) };
+  const minutes = (value, fallback) => {
+    const rounded = Math.round(Number(value));
+    return Number.isFinite(rounded) ? Math.max(1, Math.min(90, rounded)) : fallback;
+  };
   try {
     localStorage.setItem(settingsKey(environment), JSON.stringify({
       departTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(next.departTime)) ? next.departTime : '05:00',
       serviceS: Math.max(300, Math.min(7200, Number(next.serviceS) || 1200)),
       home: next.home ?? null,
+      depot: next.depot ?? null,
+      returnToDepot: next.returnToDepot !== false,
+      durationMagasin: minutes(next.durationMagasin, 20),
+      durationBoutique: minutes(next.durationBoutique, 5),
+      notifEchecs: next.notifEchecs !== false,
+      notifRetards: next.notifRetards !== false,
     }));
   } catch {
     // Voir write().
@@ -229,7 +262,8 @@ export function distanceMeters(a, b) {
   return 2 * radius * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function makeId() {
+/** Identifiant unique (UUID quand disponible), partagé par les lieux et les tournées types. */
+export function makeId() {
   return globalThis.crypto?.randomUUID?.()
     ?? `p-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
@@ -240,6 +274,7 @@ export function makePlace(input) {
   return {
     id: input.id || makeId(),
     label,
+    nom: String(input.nom ?? '').trim().slice(0, 60),
     secondary: String(input.secondary ?? '').trim(),
     searchKey: normalizeSearchKey(`${label} ${input.secondary ?? ''}`),
     lat: Number(input.lat),
@@ -248,6 +283,9 @@ export function makePlace(input) {
     useCount: Number.isFinite(input.useCount) ? input.useCount : 1,
     lastUsedAt: input.lastUsedAt || new Date().toISOString(),
     pinned: input.pinned === true,
+    telephone: String(input.telephone ?? '').trim().slice(0, 40),
+    email: String(input.email ?? '').trim().slice(0, 120),
+    informations: String(input.informations ?? '').trim().slice(0, 500),
     serviceSamples: Array.isArray(input.serviceSamples) ? input.serviceSamples : [],
   };
 }
@@ -288,6 +326,7 @@ export function mergePlace(existing, incoming) {
   return makePlace({
     ...existing,
     label: place.label || existing.label,
+    nom: place.nom || existing.nom || '',
     secondary: place.secondary || existing.secondary,
     lat: place.lat,
     lng: place.lng,
@@ -295,6 +334,9 @@ export function mergePlace(existing, incoming) {
     useCount: (existing.useCount || 0) + 1,
     lastUsedAt: place.lastUsedAt,
     pinned: existing.pinned === true || place.pinned === true,
+    telephone: place.telephone || existing.telephone || '',
+    email: place.email || existing.email || '',
+    informations: place.informations || existing.informations || '',
     serviceSamples: existing.serviceSamples ?? [],
   });
 }
@@ -361,9 +403,11 @@ async function withPlacesStore(name, mode, action) {
       let result = null;
       const request = action(store);
       if (request) request.onsuccess = () => { result = request.result; };
-      transaction.oncomplete = () => { db.close(); resolve(result); };
-      transaction.onerror = () => { db.close(); reject(transaction.error ?? new Error('Écriture impossible')); };
-      transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error('Écriture interrompue')); };
+      // La connexion reste ouverte : elle est partagée par tous les appels,
+      // la fermer à la fin d'une transaction casse les appels parallèles.
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () => reject(transaction.error ?? new Error('Écriture impossible'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('Écriture interrompue'));
     });
   } catch {
     usingMemory = true;
@@ -420,10 +464,22 @@ export async function getRecord(store, id) {
     ? withPlacesStore(store, 'readonly', (objectStore) => objectStore.get(id)) : null;
 }
 
+/** Tous les enregistrements d'un store (tournées types, apprentissage…). */
+export async function getAllRecords(store) {
+  if (!PLACES_STORES.includes(store)) return [];
+  const result = await withPlacesStore(store, 'readonly', (objectStore) => objectStore.getAll());
+  return Array.isArray(result) ? result : [];
+}
+
 export async function putRecord(store, record) {
   if (!PLACES_STORES.includes(store)) return null;
   await withPlacesStore(store, 'readwrite', (objectStore) => objectStore.put(record));
   return record;
+}
+
+export async function deleteRecord(store, id) {
+  if (!PLACES_STORES.includes(store)) return;
+  await withPlacesStore(store, 'readwrite', (objectStore) => objectStore.delete(id));
 }
 
 /** Persistance durable : demande sans blocage, refusée silencieusement. */

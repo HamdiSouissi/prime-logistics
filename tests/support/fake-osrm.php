@@ -83,11 +83,31 @@ if (preg_match('#^/route/v1/[a-z]+/(.+)$#', $path, $match) === 1) {
     $points = fakeParsePoints($match[1]);
     $distance = 0.0;
     $coordinates = [];
-    for ($i = 0; $i < count($points); $i++) {
-        $coordinates[] = [$points[$i][0], $points[$i][1]];
-        if ($i > 0) {
-            $distance += fakeDistance($points[$i - 1], $points[$i]) * FAKE_FACTOR;
+    $legs = [];
+    for ($i = 1; $i < count($points); $i++) {
+        $legDistance = fakeDistance($points[$i - 1], $points[$i]) * FAKE_FACTOR;
+        $distance += $legDistance;
+        // D1 : chaque tronçon suit des « rues » en escalier (12 points), découpé en deux étapes
+        // comme une réponse OSRM `steps=true`. Le tracé global est la concaténation des tronçons.
+        $path = fakeStreetPath($points[$i - 1], $points[$i]);
+        $half = intdiv(count($path), 2);
+        $legs[] = [
+            'distance' => round($legDistance, 1),
+            'duration' => round($legDistance / FAKE_SPEED_MPS, 1),
+            'steps' => [
+                ['geometry' => ['type' => 'LineString', 'coordinates' => array_slice($path, 0, $half + 1)]],
+                ['geometry' => ['type' => 'LineString', 'coordinates' => array_slice($path, $half)]],
+            ],
+        ];
+        foreach ($path as $index => $pair) {
+            if ($index === 0 && $coordinates !== []) {
+                continue;
+            }
+            $coordinates[] = $pair;
         }
+    }
+    if ($coordinates === [] && $points !== []) {
+        $coordinates[] = $points[0];
     }
     fakeSend([
         'code' => 'Ok',
@@ -95,9 +115,27 @@ if (preg_match('#^/route/v1/[a-z]+/(.+)$#', $path, $match) === 1) {
             'distance' => round($distance, 1),
             'duration' => round($distance / FAKE_SPEED_MPS, 1),
             'geometry' => ['type' => 'LineString', 'coordinates' => $coordinates],
+            'legs' => $legs,
         ]],
     ]);
     exit;
+}
+
+/** Chemin en escalier entre deux points [lng, lat] : 12 points, extrémités exactes. */
+function fakeStreetPath(array $from, array $to): array
+{
+    $path = [[$from[0], $from[1]]];
+    $stairs = 5;
+    for ($k = 1; $k <= $stairs; $k++) {
+        $lng = $from[0] + ($to[0] - $from[0]) * $k / $stairs;
+        $latPrevious = $from[1] + ($to[1] - $from[1]) * ($k - 1) / $stairs;
+        $lat = $from[1] + ($to[1] - $from[1]) * $k / $stairs;
+        $path[] = [round($lng, 6), round($latPrevious, 6)];
+        $path[] = [round($lng, 6), round($lat, 6)];
+    }
+    $path[] = [$to[0], $to[1]];
+
+    return $path;
 }
 
 fakeSend(['code' => 'NotFound', 'message' => 'Unknown route'], 404);

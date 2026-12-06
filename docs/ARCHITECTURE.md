@@ -1,6 +1,25 @@
-# Architecture — Prime Logistics V0
+# Architecture — Prime Logistics V1.3.1
 
-## Principe
+## Principe (V1.3.1)
+
+- **Serveur** : PHP 8.3 natif, MySQL via PDO (requêtes préparées, `src/Repositories/` imposent `entreprise_id`).
+  Mode sans base (bloc `db` absent) = fonctionnement V1.1 sur le téléphone seul.
+- **Point d'entrée API** : `public/api/index.php` — en-têtes de sécurité, routeur, garde unique
+  (OriginGuard → méthode POST → action déclarée → session → mot de passe temporaire → lecture seule
+  « Voir en tant que » → rôle `Roles::ACTIONS` (fail-closed) → CSRF `Roles::ECRITURE` → RateLimiter).
+- **Routes par domaine** (audit ARC-02), hors de la racine web :
+  `src/Api/routes-compte.php`, `routes-geo.php`, `routes-routage.php`, `routes-ia.php`, `routes-fichiers.php`
+  et l'API métier `src/Api/Metier/` (Lieux, Migration, TourneesTypes, Planning, Tournees, Suivi,
+  Historique, Comptes, Reglages, Repartition ; aides partagées dans `Commun.php`).
+- **Écritures multi-tables** en transaction (`Repository::enTransaction`, réentrant) : synchronisation,
+  tournées types, copie de semaine, reprise du téléphone.
+- **Base injoignable** : réponse `503 DATABASE_UNAVAILABLE` (plus de bascule en mode sans compte).
+- **Tâches planifiées** : `scripts/backup-db.php` (sauvegarde chiffrable) et `scripts/purge.php` (RGPD + fichiers).
+- **Client** : modules ES natifs, état en mémoire + `localStorage`/IndexedDB, purgés à la déconnexion.
+
+Les sections suivantes décrivent les flux historiques (V0 → V1.1), toujours en place.
+
+## Principe (V0, historique)
 
 API JSON sans état côté serveur ; tout l'état utilisateur reste dans `localStorage`. Le serveur ne conserve ni tournée ni donnée personnelle. Les dépendances vont toujours du handler HTTP vers les services, jamais l'inverse.
 
@@ -174,3 +193,15 @@ sw.js prime-v5
 - Recette client sur téléphone réel et mise en ligne (Phase 8 prête, configuration de production à renseigner).
 - Montée en charge : remplacer OSRM public par une instance dédiée via `osrm.base_url`, sans toucher au solveur.
 - Remplacer le résumé IA par un modèle local embarqué sans changer le contrat `summary`.
+
+## V1.2 : base, sessions, synchronisation
+
+**MySQL et migrations.** Le bloc `db` de `config/config.php` active le mode compte ; absent, l'application reste en V1.1 sans compte. Connexion PDO unique (`src/Support/Database.php` : exceptions, `EMULATE_PREPARES` false, `utf8mb4`), requêtes préparées uniquement. Schéma dans `database/migrations/*.sql`, rejouables dans l'ordre et tracées dans `schema_migrations` (`php scripts/migrate.php`) : `entreprises`, `utilisateurs`, `sessions`, `tentatives_connexion`, `lieux`, `tournees_types`, `tournees_types_lieux`, `affectations`, `tournees`, `arrets`, `pauses`, `evenements`. Un dépôt par agrégat dans `src/Repositories/` reçoit l'`entreprise_id` de la session et l'impose dans chaque requête (isolation par entreprise, jamais déduite d'une entrée du client).
+
+**Sessions par cookie et CSRF.** `auth.login` pose le cookie `pl_session` (jeton aléatoire 32 octets, `HttpOnly`, `Secure` hors localhost, `SameSite=Lax`) ; seul son hash SHA-256 est stocké, expiration 30 jours glissants avec rafraîchissement d'activité. Toute écriture exige l'en-tête `X-CSRF-Token` (jeton de session renvoyé par `auth.me`). Limitation : 5 échecs par e-mail ou par IP en 15 minutes. `.htaccess` refuse le web hors `public/`.
+
+**Rôles.** `admin`, `dispatcher`, `chauffeur`, vérifiés côté serveur sur chaque action (table action → rôles dans `business.php`) : le chauffeur ne voit que ses affectations, ses tournées et les lieux de ses tournées ; `users.*` est réservé à l'admin (qui ne peut ni se désactiver lui-même ni désactiver le dernier admin actif).
+
+**File d'envoi hors ligne et `tours.sync` idempotent.** Chaque action terrain écrit un événement `{ id: UUID, type, tourId, stopId, at, lat, lng, data }` dans une file IndexedDB **avant** la mise à jour de l'écran. Envoi par `tours.sync` (lots de 50, dans l'ordre) au retour du réseau, à l'ouverture et toutes les 60 s ; le serveur ignore les UUID déjà reçus mais les accuse, accepte les événements en retard et reconstruit `tournees` / `arrets` / `pauses`, le statut de l'affectation et les durées apprises. Conflit : le terrain l'emporte sur ce qui s'est passé, le planning sur ce qui est prévu. Aucune donnée personnelle n'est mise en cache par le service worker (IndexedDB seulement).
+
+**Import des données du téléphone.** « Importer les données de ce téléphone » (admin, dispatcher) envoie l'export JSON V1.1 (`places`, `tourTypes`, `tours` — jamais le domicile) à `migration.import_device` : rapprochement des lieux à 50 m (même nom ou adresse), UUID du téléphone conservés ou dérivés de façon stable, tournées rattachées à l'utilisateur connecté, arrêts et pauses reconstruits ; un rejeu ne crée aucun doublon.

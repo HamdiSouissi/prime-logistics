@@ -1,67 +1,46 @@
-// Actualisation de l'application : recharge doux ou effacement complet après confirmation.
-import { el, icon } from './ui/dom.js';
-import { openActionSheet } from './ui/action-sheet.js';
-import { confirmDialog } from './ui/dialog.js';
-import { activateUpdateAndReload, clearAllAndReload } from './pwa.js';
+// Actualisation de l'application : alerte Apple avec vérification du service worker.
+import { el } from './ui/dom.js';
+import { ouvrirAlerte } from './ui/lg-alert.js';
+import { activateUpdateAndReload } from './pwa.js';
+import { showToast } from './ui/toast.js';
 
-/** Ouvre la feuille d'actualisation depuis le bouton de l'en-tête. */
+/** Ouvre l'alerte d'actualisation de l'application. */
 export function openRefreshSheet() {
-  openActionSheet({
-    title: "Actualiser l'application",
-    build: (body, close) => {
-      body.append(el('button', {
-        type: 'button',
-        className: 'btn btn--primary btn--block',
-        text: "Recharger l'application",
-        on: {
-          click: async () => {
-            close();
-            await activateUpdateAndReload();
-          },
+  ouvrirAlerte({
+    icone: 'refresh',
+    titre: 'Actualiser l’application ?',
+    message: 'La dernière version sera chargée. Votre tournée et vos données sont conservées.',
+    boutons: [
+      { libelle: 'Plus tard', role: 'cancel' },
+      {
+        libelle: 'Actualiser',
+        role: 'default',
+        onClick: async ({ fermer, bouton }) => {
+          if (bouton) {
+            bouton.disabled = true;
+            const spinner = el('span', { className: 'lg-spinner', attrs: { 'aria-hidden': 'true' } });
+            bouton.replaceChildren(spinner, document.createTextNode('Actualisation…'));
+          }
+          try {
+            const reg = await navigator.serviceWorker?.getRegistration?.();
+            if (reg) {
+              await reg.update().catch(() => undefined);
+              if (reg.waiting || reg.installing) {
+                await activateUpdateAndReload();
+                return false;
+              }
+              fermer();
+              const version = document.body.dataset.assetVersion || '';
+              showToast(version ? `Prime Logistics est à jour (${version})` : 'Prime Logistics est à jour');
+              return false;
+            }
+          } catch {
+            // Rechargement de secours si le service worker est indisponible.
+          }
+          await activateUpdateAndReload();
+          return false;
         },
-      }));
-
-      body.append(el('p', {
-        className: 'field-hint',
-        text: 'Vérifie la version disponible, puis recharge en conservant vos données.',
-      }));
-
-      body.append(el('button', {
-        type: 'button',
-        className: 'btn btn--danger btn--block',
-        text: 'Tout effacer et recharger',
-        on: {
-          click: async () => {
-            close();
-            const confirmed = await confirmDialog({
-              title: 'Cette action est définitive',
-              message: 'Le dépôt, les adresses et la tournée seront supprimés de ce téléphone.',
-              confirmLabel: 'Tout effacer',
-            });
-            if (confirmed) await clearAllAndReload();
-          },
-        },
-      }));
-
-      body.append(el('p', {
-        className: 'field-hint field-hint--danger',
-        text: 'Supprime le dépôt, les adresses et la tournée enregistrés sur ce téléphone.',
-      }));
-
-      body.append(el('button', {
-        type: 'button',
-        className: 'btn btn--quiet btn--block',
-        text: 'Annuler',
-        on: { click: close },
-      }));
-    },
+      },
+    ],
   });
-
-  // Icône discrète en tête de feuille, sans duplicate de texte accessible.
-  const title = document.querySelector('.action-sheet__title');
-  if (title) {
-    const glyph = icon('refresh', 16);
-    glyph.setAttribute('aria-hidden', 'true');
-    title.prepend(glyph);
-  }
 }

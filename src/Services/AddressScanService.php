@@ -81,6 +81,8 @@ final class AddressScanService
             'found' => true,
             'rawText' => $raw,
             'address' => $address,
+            // V1.1.2 D3 : nom du commerce ou de l'entreprise destinataire, jamais d'une personne.
+            'pointName' => mb_substr($this->clean((string) ($response['pointName'] ?? '')), 0, 60),
             'corrected' => ($response['corrected'] ?? false) === true,
             'confidence' => $confidence,
             'alternatives' => $alternatives,

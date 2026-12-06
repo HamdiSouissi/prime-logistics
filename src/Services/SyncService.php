@@ -1,0 +1,404 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Services;
+
+use PrimeLogistics\Repositories\ArretsRepository;
+use PrimeLogistics\Repositories\AffectationsRepository;
+use PrimeLogistics\Repositories\EvenementsRepository;
+use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\PausesRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
+
+/**
+ * Reconstruction de la tournée depuis la file d'événements du téléphone (M3/M5).
+ *
+ * Le serveur est idempotent : un UUID déjà reçu est ignoré mais accusé. Les
+ * événements en retard sont acceptés. Le terrain l'emporte pour ce qui s'est
+ * passé (heures, statuts) ; le planning l'emporte pour ce qui est prévu.
+ *
+ * Événements attendus : {id (UUID téléphone), type, tourId, stopId, at (ISO),
+ * lat, lng, data}. Types : depart, arrivee, fin_sur_place, echec, pause,
+ * reprise, reorganiser, point_ajoute, fin_tournee.
+ */
+final class SyncService
+{
+    public function __construct(
+        private readonly \PDO $pdo,
+        private readonly string $entrepriseId,
+        private readonly EvenementsRepository $evenements,
+        private readonly TourneesRepository $tournees,
+        private readonly ArretsRepository $arrets,
+        private readonly PausesRepository $pauses,
+        private readonly AffectationsRepository $affectations,
+        private readonly LieuxRepository $lieux,
+        private readonly DureesApprises $durees
+    ) {
+    }
+
+    /**
+     * Traite un événement ; renvoie 'recu', 'doublon' ou 'refuse'.
+     * Audit ARC-01 : tout l'événement (journal + tournée, arrêts, pauses, lieux)
+     * est appliqué dans une transaction. En cas d'erreur, rien n'est enregistré :
+     * le téléphone le renverra et il ne sera pas pris pour un « doublon ».
+     */
+    public function process(array $event, string $utilisateurId): string
+    {
+        try {
+            return \PrimeLogistics\Repositories\Repository::enTransaction(
+                $this->pdo,
+                fn (): string => $this->processInterne($event, $utilisateurId)
+            );
+        } catch (\PrimeLogistics\Repositories\IdentifiantPrisException) {
+            return 'refuse'; // audit SEC-13 : identifiant d'une autre entreprise
+        }
+    }
+
+    private function processInterne(array $event, string $utilisateurId): string
+    {
+        $id = $event['id'] ?? null;
+        $type = $event['type'] ?? null;
+        $tourId = is_string($event['tourId'] ?? null) ? (string) $event['tourId'] : '';
+        if (!is_string($id) || !preg_match('/^[0-9a-f-]{36}$/i', $id)
+            || !is_string($type) || $type === ''
+        ) {
+            return 'refuse';
+        }
+        // Une tournée existante n'appartient qu'à son chauffeur : un autre compte
+        // ne peut ni la modifier ni y rattacher d'événements.
+        if ($tourId !== '') {
+            $existante = $this->tournees->find($tourId);
+            if ($existante !== null && (string) ($existante['chauffeur_id'] ?? '') !== $utilisateurId) {
+                return 'refuse';
+            }
+        }
+        $at = $this->at($event);
+        // tournee_id posé à NULL : la FK exige une tournée déjà reconstruite ;
+        // le rattachement se fait juste après (rattacher).
+        $nouveau = $this->evenements->insert($id, null, $type, $this->contenu($event), $at);
+        $this->evenements->setUtilisateur($id, $utilisateurId);
+        if (!$nouveau) {
+            return 'doublon'; // déjà reçu : ignoré mais accusé
+        }
+        if (!in_array($type, self::TYPES, true) || $tourId === '') {
+            return 'refuse';
+        }
+        // Tout événement d'une tournée la crée si besoin (UUID du téléphone) :
+        // il reste ainsi rattaché et peut être rejoué si son arrêt ou sa pause
+        // arrive plus tard (événements dans le désordre).
+        $this->assurerTournee($tourId, $at, $utilisateurId);
+        $this->evenements->setTournee($id, $tourId);
+
+        return $this->appliquer($event, $id, $type, $tourId, $at, $utilisateurId);
+    }
+
+    /** Types d'événements reconnus. */
+    private const TYPES = ['depart', 'arrivee', 'fin_sur_place', 'echec', 'pause',
+        'reprise', 'reorganiser', 'point_ajoute', 'fin_tournee', 'y_aller', 'annulation'];
+
+    /** Types qui dépendent d'un arrêt ou d'une pause créés par un autre événement. */
+    private const DEPENDANTS = ['fin_sur_place', 'echec', 'reprise', 'reorganiser'];
+
+    /** Effet d'un événement sur la tournée ; renvoie 'recu' ou 'refuse'. */
+    private function appliquer(array $event, string $id, string $type, string $tourId, string $at, string $utilisateurId): string
+    {
+        switch ($type) {
+            case 'depart':
+                // V1.3 : le plan du téléphone (durée / distance prédites) et les ETA
+                // de chaque arrêt alimentent le suivi en direct du bureau.
+                $plan = is_array($event['data']['plan'] ?? null) ? $event['data']['plan'] : [];
+                $this->tournees->setStatut($tourId, ['depart_reel' => $at] +
+                    (isset($plan['duree_s']) && (int) $plan['duree_s'] > 0 ? ['duree_prevue_s' => (int) $plan['duree_s']] : []) +
+                    (isset($plan['distance_m']) && (int) $plan['distance_m'] > 0 ? ['distance_prevue_m' => (int) $plan['distance_m']] : []));
+                // Le départ porte la liste des arrêts prévus : tous existent en base dès le
+                // départ, y compris ceux qui ne seront jamais visités.
+                foreach (is_array($event['data']['stops'] ?? null) ? array_values($event['data']['stops']) : [] as $position => $arret) {
+                    if (!is_array($arret) || !is_string($arret['stopId'] ?? null) || $arret['stopId'] === '') {
+                        continue;
+                    }
+                    $this->assurerArret($tourId, (string) $arret['stopId'], ['data' => [
+                        'place' => $arret['place'] ?? null,
+                        'position' => $arret['position'] ?? $position,
+                    ]]);
+                    // ETA du plan, si connu (V1.3). ETA illisible = pas renseigné.
+                    if (is_string($arret['etaAt'] ?? null) && $arret['etaAt'] !== '') {
+                        try {
+                            // V1.3 : l'ISO « Z » du téléphone devient une heure de l'appli.
+                            $etaAt = (new \DateTimeImmutable((string) $arret['etaAt']))
+                                ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+                                ->format('Y-m-d H:i:s');
+                            $this->arrets->maj($tourId, (string) $arret['stopId'], ['arrivee_prevue' => $etaAt]);
+                        } catch (\Exception) {
+                            // pas d'invention de valeur : arrivee_prevue reste vide.
+                        }
+                    }
+                }
+                $this->majAffectation($utilisateurId, $at, 'en_cours');
+
+                return 'recu';
+
+            case 'arrivee':
+            case 'point_ajoute':
+                $lieuId = $this->lieuDeLEvenement($event);
+                $stopId = (string) ($event['stopId'] ?? ($type === 'point_ajoute' ? $id : ''));
+                if ($stopId === '' || $lieuId === null) {
+                    return 'refuse';
+                }
+                $this->arrets->upsert($tourId, $stopId, $lieuId, (int) ($event['data']['position'] ?? 0));
+                if ($type === 'arrivee') {
+                    $this->arrets->maj($tourId, $stopId, [
+                        'arrivee_reelle' => $at,
+                        'arrivee_lat' => isset($event['lat']) ? (float) $event['lat'] : null,
+                        'arrivee_lng' => isset($event['lng']) ? (float) $event['lng'] : null,
+                    ]);
+                }
+                $this->rejouer($tourId, $utilisateurId);
+
+                return 'recu';
+
+            case 'y_aller':
+                return 'recu'; // trajet vers l'arrêt : journal seulement
+
+            case 'annulation':
+                return $this->annuler($event, $tourId);
+
+            case 'fin_sur_place':
+                $stopId = (string) ($event['stopId'] ?? '');
+                if ($stopId === '') {
+                    return 'refuse';
+                }
+                $this->assurerArret($tourId, $stopId, $event);
+                $this->arrets->maj($tourId, $stopId, [
+                    'statut' => 'fait',
+                    'fin_sur_place' => $at,
+                    'fin_lat' => isset($event['lat']) ? (float) $event['lat'] : null,
+                    'fin_lng' => isset($event['lng']) ? (float) $event['lng'] : null,
+                    'duree_s' => isset($event['data']['duree_s']) ? (int) $event['data']['duree_s'] : null,
+                ]);
+                $arret = $this->arrets->find($tourId, $stopId);
+                if ($arret !== null) {
+                    $this->durees->majLieu((string) $arret['lieu_id']);
+                }
+
+                return 'recu'; // arrêt encore inconnu : rejoué à son « arrivee »
+
+            case 'echec':
+                $stopId = (string) ($event['stopId'] ?? '');
+                if ($stopId === '') {
+                    return 'refuse';
+                }
+                $this->assurerArret($tourId, $stopId, $event);
+                $this->arrets->maj($tourId, $stopId, [
+                    'statut' => 'echec',
+                    'motif_echec' => isset($event['data']['motif']) ? (string) $event['data']['motif'] : 'Échec',
+                ]);
+
+                return 'recu';
+
+            case 'pause':
+                $this->pauses->upsert(
+                    $tourId,
+                    (string) ($event['data']['pause_id'] ?? $id),
+                    (string) ($event['data']['motif'] ?? 'autre'),
+                    $at
+                );
+                $this->rejouer($tourId, $utilisateurId);
+
+                return 'recu';
+
+            case 'reprise':
+                $pauseId = (string) ($event['data']['pause_id'] ?? '');
+                if ($pauseId === '') {
+                    return 'refuse';
+                }
+                $pause = $this->pauses->find($tourId, $pauseId);
+                if ($pause !== null) {
+                    $this->pauses->setFin($tourId, $pauseId, $at, max(0, strtotime($at) - strtotime((string) $pause['debut'])));
+                }
+
+                return 'recu'; // pause encore inconnue : rejouée à son « pause »
+
+            case 'reorganiser':
+                if (!is_array($event['data']['order'] ?? null)) {
+                    return 'refuse';
+                }
+                foreach (array_values($event['data']['order']) as $position => $stopId) {
+                    if (is_string($stopId)) {
+                        $this->arrets->setPosition($tourId, $stopId, $position);
+                    }
+                }
+
+                return 'recu';
+
+            case 'fin_tournee':
+                $this->tournees->setStatut($tourId, [
+                    'fin_reelle' => $at,
+                    'distance_m' => isset($event['data']['distance_m']) ? (int) $event['data']['distance_m'] : null,
+                    'conduite_s' => isset($event['data']['conduite_s']) ? (int) $event['data']['conduite_s'] : null,
+                    'sur_place_s' => isset($event['data']['sur_place_s']) ? (int) $event['data']['sur_place_s'] : null,
+                    'pauses_s' => isset($event['data']['pauses_s']) ? (int) $event['data']['pauses_s'] : 0,
+                    'retour_depot' => !empty($event['data']['retour_depot']) ? 1 : 0,
+                    // RGPD V1.3 : la dernière position est effacée en fin de tournée.
+                    'derniere_lat' => null,
+                    'derniere_lng' => null,
+                    'derniere_position_le' => null,
+                ]);
+                $this->majAffectation($utilisateurId, $at, 'terminee');
+
+                return 'recu';
+        }
+
+        return 'refuse';
+    }
+
+    /**
+     * Rejoue, dans l'ordre des heures du téléphone, les événements déjà reçus
+     * qui dépendent d'un arrêt ou d'une pause (effets idempotents).
+     */
+    private function rejouer(string $tourId, string $utilisateurId): void
+    {
+        foreach ($this->evenements->pourTournee($tourId, self::DEPENDANTS) as $stocke) {
+            $event = $stocke['contenu'];
+            $type = (string) ($event['type'] ?? '');
+            $this->appliquer($event, $stocke['id'], $type, $tourId, $this->at($event), $utilisateurId);
+        }
+    }
+
+    /**
+     * Crée l'arrêt s'il est inconnu et que l'événement décrit son lieu (`data.place`) ;
+     * sans lieu, l'événement reste stocké et sera rejoué à l'arrivée de l'arrêt.
+     */
+    private function assurerArret(string $tourId, string $stopId, array $event): void
+    {
+        if ($this->arrets->find($tourId, $stopId) !== null) {
+            return;
+        }
+        $lieuId = $this->lieuDeLEvenement($event);
+        if ($lieuId !== null) {
+            $this->arrets->upsert($tourId, $stopId, $lieuId, (int) ($event['data']['position'] ?? 0));
+        }
+    }
+
+    /** Tournée créée si absente (UUID fourni par le téléphone). */
+    private function assurerTournee(string $tourId, string $at, string $utilisateurId): void
+    {
+        $date = substr($at, 0, 10);
+        $this->tournees->ensure($tourId, $date, $utilisateurId, $this->affectationId($utilisateurId, $date));
+    }
+
+    private function affectationId(string $utilisateurId, string $date): ?string
+    {
+        $affectation = $this->affectations->findByJourChauffeur($date, $utilisateurId);
+
+        return $affectation === null ? null : (string) $affectation['id'];
+    }
+
+    /** Met à jour le statut de l'affectation du jour, si elle existe. */
+    private function majAffectation(string $utilisateurId, string $at, string $statut): void
+    {
+        $affectationId = $this->affectationId($utilisateurId, substr($at, 0, 10));
+        if ($affectationId !== null) {
+            $this->affectations->setStatut($affectationId, $statut);
+        }
+    }
+
+    /** Lieu de l'événement : identifié par le téléphone, rapproché à 50 m, sinon créé. */
+    private function lieuDeLEvenement(array $event): ?string
+    {
+        $data = is_array($event['data'] ?? null) ? $event['data'] : [];
+        // Le client envoie le lieu sous « place » (V1.2 M5) ; « lieu » reste accepté.
+        $lieu = is_array($data['place'] ?? $data['lieu'] ?? null) ? ($data['place'] ?? $data['lieu']) : null;
+        if ($lieu === null) {
+            return null;
+        }
+        $id = $lieu['id'] ?? null;
+        if (is_string($id) && preg_match('/^[0-9a-f-]{36}$/i', $id) === 1
+            && $this->lieux->find($id) !== null
+        ) {
+            return $id;
+        }
+        $lat = isset($lieu['lat']) && is_numeric($lieu['lat']) ? (float) $lieu['lat'] : null;
+        $lng = isset($lieu['lng']) && is_numeric($lieu['lng']) ? (float) $lieu['lng'] : null;
+        if ($lat === null || $lng === null) {
+            return null;
+        }
+        $nom = is_string($lieu['nom'] ?? null) ? (string) $lieu['nom'] : null;
+        $adresse = is_string($lieu['adresse'] ?? null) ? (string) $lieu['adresse'] : null;
+        $proche = $this->lieux->findProche($lat, $lng, $nom, $adresse);
+        if ($proche !== null) {
+            return (string) $proche['id'];
+        }
+
+        return $this->lieux->save([
+            'nom' => mb_substr($nom ?? 'Point ajouté', 0, 60),
+            'telephone' => $this->texte($lieu['telephone'] ?? null, 40),
+            'email' => $this->texte($lieu['email'] ?? null, 120),
+            'informations' => $this->texte($lieu['informations'] ?? null, 500),
+            'adresse' => $adresse,
+            'lat' => $lat,
+            'lng' => $lng,
+            'type' => (($lieu['type'] ?? null) === 'boutique') ? 'boutique' : 'magasin',
+            'enseigne' => is_string($lieu['enseigne'] ?? null) ? $lieu['enseigne'] : null,
+            'creneau_debut' => is_string($lieu['creneau_debut'] ?? null) ? $lieu['creneau_debut'] : null,
+            'creneau_fin' => is_string($lieu['creneau_fin'] ?? null) ? $lieu['creneau_fin'] : null,
+        ]);
+    }
+
+    /** R : texte facultatif du contact d'un lieu, tronqué à la longueur de la base. */
+    private function texte(mixed $value, int $max): ?string
+    {
+        $texte = is_string($value) ? trim($value) : '';
+
+        return $texte === '' ? null : mb_substr($texte, 0, $max);
+    }
+
+    /** Annule le dernier état d'un arrêt (fin sur place, échec ou arrivée) saisi par erreur. */
+    private function annuler(array $event, string $tourId): string
+    {
+        $stopId = (string) ($event['stopId'] ?? '');
+        $de = (string) ($event['data']['de'] ?? '');
+        if ($stopId === '' || $this->arrets->find($tourId, $stopId) === null) {
+            return 'refuse';
+        }
+        if ($de === 'fin_sur_place' || $de === 'echec') {
+            $this->arrets->maj($tourId, $stopId, [
+                'statut' => 'prevu', 'fin_sur_place' => null, 'fin_lat' => null,
+                'fin_lng' => null, 'duree_s' => null, 'motif_echec' => null,
+            ]);
+        } elseif ($de === 'arrivee') {
+            $this->arrets->maj($tourId, $stopId, [
+                'arrivee_reelle' => null, 'arrivee_lat' => null, 'arrivee_lng' => null,
+            ]);
+        } else {
+            return 'refuse';
+        }
+
+        return 'recu';
+    }
+
+    /** Heure du téléphone, au format base (heure de l'appli — les ISO sont en « Z »). */
+    private function at(array $event): string
+    {
+        $at = is_string($event['at'] ?? null) ? (string) $event['at'] : '';
+        try {
+            return (new \DateTimeImmutable($at))
+                ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+                ->format('Y-m-d H:i:s');
+        } catch (\Exception) {
+            return date('Y-m-d H:i:s');
+        }
+    }
+
+    private function contenu(array $event): ?array
+    {
+        return [
+            'type' => $event['type'] ?? null,
+            'tourId' => $event['tourId'] ?? null,
+            'stopId' => $event['stopId'] ?? null,
+            'at' => $event['at'] ?? null,
+            'lat' => $event['lat'] ?? null,
+            'lng' => $event['lng'] ?? null,
+            'data' => $event['data'] ?? null,
+        ];
+    }
+}

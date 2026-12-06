@@ -17,6 +17,41 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 }
 .brand-pill__name { font-size: 16px; font-weight: 600; letter-spacing: -.3px; }
 
+/* V1.2 M5 : capsule « Hors ligne », sous la pastille, sans bloquer les gestes */
+.offline-capsule {
+  position: fixed;
+  top: 104px;
+  left: 12px;
+  z-index: 510;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.offline-capsule[hidden] {
+  display: none;
+}
+
+.offline-capsule__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--offline-capsule-dot);
+}
+
 .glass-bar {
   height: 44px;
   padding: 0;
@@ -283,8 +318,9 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
   padding: 0 10px;
   border: 0;
   border-radius: 10px;
-  background: var(--color-fill);
-  color: #8E8E93;
+  border: 1px solid var(--color-separator);
+  background: #FFFFFF;
+  color: var(--color-secondary);
   font-size: 17px;
   text-align: left;
 }
@@ -446,6 +482,8 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
   border-bottom: 1px solid var(--color-separator);
 }
 .pl-order__body--last { border-bottom: 0; }
+/* V1.1.1 C2 : nom sur 16 px, sous-ligne 13 px (type puis créneau) sous le nom. */
+.pl-order__main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .pl-order__label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; line-height: 21px; color: var(--color-label); }
 .pl-order__city { font-size: 14px; color: var(--color-secondary); }
 .pl-order__times { flex: none; text-align: right; }
@@ -533,6 +571,10 @@ label.pl-section.pl-label { display: block; margin: 14px 0 6px; padding: 0 14px;
 .pl-endline { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: #FFFFFF; font-size: 15px; color: var(--color-label); }
 .pl-endline b { font-weight: 600; }
 .pl-endline__muted { color: var(--color-secondary); }
+/* Recette M4e : la carte de fin regroupe l'heure et la ligne d'attente créneau. */
+.pl-endline-card { background: #FFFFFF; border-radius: 12px; }
+.pl-endline-card .pl-endline { border-radius: 12px 12px 0 0; }
+.pl-endline__wait { margin: 0 14px 10px; font-size: 13px; color: var(--color-secondary); }
 .pl-endline__pill { display: flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 13px; background: var(--color-traffic-bg); color: var(--color-traffic-text); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .summary-sheet .pl-section { margin-top: 14px; }
 .pl-home { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 12px; background: #FFFFFF; }
@@ -668,6 +710,7 @@ label.pl-section.pl-label { display: block; margin: 14px 0 6px; padding: 0 14px;
 .pl-set__tile--green { background: var(--color-success); }
 .pl-set__tile--dark { background: #3A3A3C; }
 .pl-set__tile--gray { background: #8E8E93; }
+.pl-set__tile--cyan { background: linear-gradient(180deg, #5AD8E6, #0E8F9C); }
 .pl-set__body { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 46px; padding-right: 14px; border-bottom: 1px solid var(--color-separator); }
 .pl-set:last-child .pl-set__body { border-bottom: 0; }
 .pl-set__label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; color: var(--color-label); }
@@ -907,3 +950,868 @@ button.pl-chevron { padding: 0; border: 0; }
 /* Tournée en cours · Réorganiser : point « Votre position » (bleu iOS, comme sur la carte). */
 .pl-dot--me { width: 16px; height: 16px; margin: 0 5px; border-radius: 8px; background: var(--color-user); box-shadow: 0 0 0 3px #FFFFFF, 0 0 0 4px rgba(0, 122, 255, .25); }
 .live-sheet.is-editing .pl-live-row.is-active { background: var(--color-stop-soft); }
+
+/* ---------- V1.1 : Réglages (dépôt, domicile, durées) ---------- */
+.pl-vrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  background: #FFFFFF;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.pl-vrow[disabled] { color: var(--color-secondary); }
+.pl-vrow__tile { width: 30px; height: 30px; border-radius: 7px; }
+.pl-set__tile--blue { background: #1F5FAD; }
+.pl-vrow__copy { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.pl-vrow__title { font-size: 16px; font-weight: 500; line-height: 20px; color: var(--color-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-vrow__sub { font-size: 13px; line-height: 16px; color: var(--color-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-vrow__chevron { flex: none; display: flex; color: var(--color-tertiary-light); }
+.pl-vrow--last .pl-vrow__chevron { color: var(--color-tertiary-light); }
+
+/* Séparateur bas sur toutes les lignes sauf la dernière du groupe. */
+.pl-group .pl-vrow:not(.pl-vrow--last)::after { content: none; }
+.pl-vrow__copy::after { content: none; }
+.pl-group > .pl-vrow:not(.pl-vrow--last) { box-shadow: inset 0 -1px 0 var(--color-separator); }
+
+/* Note sous un groupe : 13 px gris, marge 6 px 4 px 0. */
+.pl-vrow-note { margin: 6px 4px 0; font-size: 13px; line-height: 17px; color: var(--color-secondary); }
+
+/* Switch iOS 51 × 31 : actif vert #248A3D, bouton blanc 27 px. */
+.pl-switch {
+  position: relative;
+  flex: none;
+  width: 51px;
+  height: 31px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--color-fill);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+.pl-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .2);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.pl-switch.is-on { background: var(--color-success); }
+.pl-switch.is-on::after { transform: translateX(20px); }
+.pl-switch:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .pl-switch, .pl-switch::after { transition: none; }
+}
+
+/* Stepper − / + : fond #E3E3E8, boutons 36 × 32, trait vertical entre eux. */
+.pl-stepper__wrap { flex: none; display: flex; align-items: center; gap: 8px; }
+.pl-stepper__value { font-size: 16px; color: var(--color-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pl-stepper {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+  background: var(--color-fill);
+  overflow: hidden;
+}
+.pl-stepper__button {
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-label);
+  font-size: 18px;
+  line-height: 1;
+}
+.pl-stepper__button:active { background: rgba(0, 0, 0, .06); }
+.pl-stepper__button:focus-visible { outline: 2px solid var(--color-ink); outline-offset: -2px; }
+.pl-stepper__button:disabled { color: var(--color-handle); }
+.pl-stepper__button + .pl-stepper__button { box-shadow: inset 1px 0 0 var(--color-handle); }
+
+/* ---------- V1.1 L3 : Accueil et tournées types ---------- */
+/* Rangée de cartes 132 × 76, défilement horizontal avec snap, sans barre visible. */
+.pl-tt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  margin: 10px 2px 0;
+}
+.pl-tt-head__legend { margin: 0; }
+.pl-tt-head__manage {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.2px;
+}
+.pl-tt-head__manage::after { content: ''; position: absolute; inset: 0; }
+.pl-tt-head__manage { position: relative; }
+
+.pl-tt-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.pl-tt-row::-webkit-scrollbar { display: none; }
+
+.pl-tt-chip {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 132px;
+  height: 76px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  text-align: left;
+  scroll-snap-align: start;
+  font: inherit;
+}
+.pl-tt-chip.is-loaded {
+  border: 2px solid var(--color-ink);
+  padding: 10px;
+}
+.pl-tt-chip__name {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -.2px;
+  color: var(--color-label);
+}
+.pl-tt-chip__count { margin-top: 1px; font-size: 13px; color: var(--color-secondary); }
+.pl-tt-chip__dots { display: flex; align-items: center; gap: 4px; }
+.pl-tt-chip__dot { width: 8px; height: 8px; border-radius: 4px; }
+.pl-tt-chip--create {
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--color-handle);
+  background: transparent;
+  color: var(--color-secondary);
+  font-size: 15px;
+}
+.pl-tt-hint { margin: 6px 2px 0; font-size: 13px; color: var(--color-secondary); }
+
+/* Ligne « Régler le dépôt » (56 px de haut minimum). */
+.pl-group--depot .pl-vrow { min-height: 56px; }
+
+/* Grande carte « première tournée type ». */
+.pl-tt-first-section { margin: 18px 2px 6px; }
+.pl-tt-first__open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 0;
+  background: #FFFFFF;
+  text-align: left;
+  font: inherit;
+}
+.pl-tt-first__plus {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: var(--color-sheet);
+  color: var(--color-ink);
+}
+.pl-tt-first__copy { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.pl-tt-first__title { font-size: 16px; font-weight: 600; color: var(--color-label); }
+.pl-tt-first__sub { font-size: 13px; color: var(--color-secondary); }
+
+/* Bouton « Tout effacer » sous la liste du jour. */
+.pl-clear-all {
+  display: block;
+  width: 100%;
+  margin: 10px 0 2px;
+  padding: 10px;
+  border: 0;
+  background: none;
+  color: var(--color-danger);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---------- Écran « Tournées types » ---------- */
+.pl-tt .pl-section { margin-top: 14px; }
+.pl-tt .pl-section:first-child { margin-top: 4px; }
+.pl-tt-list { display: flex; flex-direction: column; gap: 10px; }
+.pl-tt-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+.pl-tt-card.is-loaded { border-color: var(--color-ink); }
+.pl-tt-card__open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+}
+.pl-tt-card__name { font-size: 17px; font-weight: 600; color: var(--color-label); }
+.pl-tt-card__detail { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; }
+.pl-tt-card__counts,
+.pl-tt-card__meta {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--color-secondary);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pl-tt-card__actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.pl-tt-empty { margin: 4px 0 0; font-size: 15px; color: var(--color-secondary); }
+.pl-tt-files { display: flex; gap: 10px; }
+.pl-tt-file {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  color: var(--color-label);
+  font-size: 15px;
+  font-weight: 600;
+}
+.pl-tt-file--model { flex: none; width: 120px; }
+.pl-pill-sm { height: 44px; min-height: 44px; width: auto; padding: 0 16px; border-radius: 22px; font-size: 15px; }
+.pl-pill-sm--gray { padding: 0 14px; }
+
+/* ---------- Détail d'une tournée type ---------- */
+.pl-tp-hint { margin: 12px 2px 8px; font-size: 13px; color: var(--color-secondary); }
+.pl-tp-wrap { position: relative; overflow: hidden; }
+.pl-tp__actions {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  width: 172px;
+  pointer-events: none;
+}
+.pl-tp__action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 86px;
+  padding: 0;
+  border: 0;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: auto;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pl-tp__action--skip { background: #8E8E93; }
+.pl-tp__action--remove { background: var(--color-danger); }
+.pl-tp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 14px;
+  background: #FFFFFF;
+  position: relative;
+}
+.pl-group > .pl-tp-wrap:not(:last-child) .pl-tp { box-shadow: inset 0 -1px 0 var(--color-separator); }
+.pl-tp--last { border-bottom: 0; }
+.pl-tp__dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  background: var(--color-stop);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pl-tp__dot--skipped { background: #B9B9BE; }
+.pl-tp__copy { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.pl-tp__name { font-size: 16px; font-weight: 600; color: var(--color-label); }
+.pl-tp__address,
+.pl-tp__meta { font-size: 13px; line-height: 16px; color: var(--color-secondary); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pl-tp__right { flex: none; display: flex; }
+.pl-label-chip {
+  display: inline-block;
+  margin: 3px 8px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--color-sheet);
+  color: #3A3A3C;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pl-tp.is-skipped { background: #FAFAFA; }
+.pl-tp.is-skipped .pl-tp__name { color: var(--color-tertiary); text-decoration: line-through; }
+.pl-tp__restore {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 10px 4px;
+  color: var(--color-ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.pl-title-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  /* V1.1.1 C4 : même titre que les autres en-têtes (22 px / 700) et chevron gris 22 px. */
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.4px;
+  line-height: 28px;
+}
+.pl-title-button svg { flex: none; width: 22px; height: 22px; color: #AEAEB2; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- V1.1 L4 : popup « Ajouter un point » ---------- */
+.pl-ap { padding-bottom: 8px; }
+.pl-ap__label { margin: 6px 2px 6px 2px; font-size: 13px; color: var(--color-secondary); }
+.pl-ap__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 6px 0 12px;
+  border: 2px solid var(--color-ink);
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+.pl-ap__field svg:first-child { flex: none; color: #8E8E93; }
+.pl-ap__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 17px;
+  color: var(--color-label);
+}
+.pl-ap__input:focus { outline: none; }
+.pl-ap__camera {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-sheet);
+  color: var(--color-ink);
+}
+.pl-ap__found {
+  margin: 6px 2px 0;
+  font-size: 13px;
+  color: var(--color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-ap__found-label { color: var(--color-label); font-weight: 700; }
+.pl-ap__segment { margin: 0; }
+.pl-ap__enseigne-section { margin-top: 14px; }
+.pl-ap__enseigne-section[hidden] { display: none; }
+
+/* Puces : 32 px, choisie noire ; pastille d'enseigne 9 px à bordure blanche. */
+.pl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin: 0 0 0 11px;
+  padding: 0 12px;
+  border: 1px solid var(--color-separator);
+  border-radius: 16px;
+  background: #FFFFFF;
+  color: var(--color-label);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.pl-chip:first-child { margin-left: 0; }
+.pl-chip.is-chosen {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+.pl-chip__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 5px;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .08);
+}
+
+/* Champs heure « Début » / « Fin » côte à côte. */
+.pl-ap__custom { display: flex; gap: 10px; margin: 10px 0 0; }
+.pl-ap__custom-field { display: flex; align-items: center; gap: 8px; flex: 1; }
+.pl-ap__custom-label { font-size: 13px; color: var(--color-secondary); }
+.pl-ap__custom-field input[type='time'] {
+  flex: 1;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--color-separator);
+  border-radius: 12px;
+  background: #FFFFFF;
+  font: inherit;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-label);
+}
+
+/* Épingle de la popup : rouge #D11F2B, contour blanc 2,5 px, rond blanc, halo 16 %.
+   Hauteur fixe = taille d'icône Leaflet (220 × 74, ancre bas-centre) : le bas du
+   contenu coïncide toujours avec le point géographique, bulle présente ou non. */
+.marker-ap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 220px;
+  height: 74px;
+}
+.marker-ap__bubble {
+  max-width: 220px;
+  margin: 0 10px 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+  color: var(--color-label);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.marker-ap__pin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2.5px solid #FFFFFF;
+  border-radius: 15px;
+  background: var(--color-stop);
+  box-shadow: 0 0 0 6px var(--color-stop-halo), var(--shadow-float);
+}
+.marker-ap__core {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: #FFFFFF;
+}
+
+/* ---------- V1.1 L5 : écran « Tournée prête » avec créneaux ---------- */
+/* Carte « Fin de tournée » : ligne 1, retour domicile, retour au dépôt. */
+.pl-arrival-card { padding: 12px 14px 0; }
+.pl-arrival-card__row { display: flex; align-items: baseline; justify-content: space-between; }
+.pl-arrival-card__label { font-size: 15px; color: var(--color-secondary); }
+.pl-arrival-card__time { font-size: 26px; font-weight: 700; letter-spacing: -0.4px; color: var(--color-label); font-variant-numeric: tabular-nums; }
+.pl-arrival-card__home {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--color-secondary);
+}
+.pl-arrival-card__home svg { flex: none; }
+.pl-link--inline { font-size: 14px; }
+.pl-arrival-card__sep { height: 1px; margin-top: 10px; background: var(--color-separator); }
+.pl-arrival-card__depot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+}
+.pl-arrival-card__depot-copy { display: flex; flex-direction: column; flex: 1; }
+.pl-arrival-card__depot-title { font-size: 16px; color: var(--color-label); }
+.pl-arrival-card__depot-note { margin-top: 2px; font-size: 13px; color: var(--color-secondary); }
+
+/* Bandeau d'alerte créneau dépassé. */
+.pl-late-banner {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #FFF6E5;
+  color: #7A4A00;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pl-late-banner__text strong { font-weight: 700; }
+.pl-late-banner__more { margin: 4px 0 0; font-size: 12px; opacity: 0.85; }
+
+/* Sous-ligne d'arrêt : type, attente, retard. */
+.pl-order__sub {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-order__sub .pl-stop__late { color: #7A4A00; font-weight: 600; }
+
+/* Numéro d'arrêt en retard : orange, chiffre noir. */
+.pl-dot--late { background: #F5A623 !important; color: #1C1C1E !important; }
+.marker-stop--late { background: #F5A623 !important; color: #1C1C1E !important; }
+
+/* ---------- V1.1 L6 : « Vérifier l'import » ---------- */
+.pl-ir { padding-bottom: 8px; }
+.pl-ir__stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+  text-align: center;
+}
+.pl-ir__stat { display: flex; flex-direction: column; gap: 2px; }
+.pl-ir__value { font-size: 20px; font-weight: 700; }
+.pl-ir__value--ok { color: var(--color-success-text); }
+.pl-ir__value--warn { color: #7A4A00; }
+.pl-ir__value--bad { color: var(--color-danger-text); }
+.pl-ir__label { font-size: 13px; color: var(--color-secondary); }
+.pl-ir__col { margin: 8px 2px 0; font-size: 13px; color: var(--color-secondary); }
+.pl-ir__col strong { color: var(--color-label); }
+.pl-ir__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 12px;
+}
+.pl-ir__row + .pl-ir__row { border-top: 1px solid var(--color-separator); }
+.pl-ir__body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pl-ir__name { font-size: 15px; font-weight: 700; color: var(--color-label); }
+.pl-ir__reason {
+  margin-top: 1px;
+  font-size: 13px;
+  color: var(--color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-ir__dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1C1C1E;
+}
+.pl-ir__dot--ok { background: var(--color-success-soft); color: var(--color-success-text); }
+.pl-ir__dot--warn { background: #F5A623; }
+.pl-ir__dot--bad { background: var(--color-danger); color: #FFFFFF; }
+.pl-ir__link { flex: none; }
+.pl-ir__link--bad { color: var(--color-danger-text); }
+.pl-ir__option { text-align: left; }
+
+/* ---------- V1.1 L7 : pause ---------- */
+/* Pilule « ❚❚ Pause » de l'en-tête live (à la place du bouton fermer). */
+.pl-pause-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-left: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--color-fill);
+  color: var(--color-label);
+  font-size: 14px;
+  font-weight: 600;
+  flex: none;
+}
+.pl-pause-pill:active { opacity: 0.7; }
+
+/* Pastille chrono : temps de pause en orange-brun. */
+.chrono-pill__time--pause { color: #7A4A00; }
+
+/* Écran « En pause » : chrono 48 px, motif, chiffres, prochain arrêt. */
+.pl-pause { padding-bottom: 8px; }
+.pl-pause__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 12px;
+  padding: 18px 14px 16px;
+  text-align: center;
+}
+.pl-pause__chrono {
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-label);
+}
+.pl-pause__note { margin-top: 4px; font-size: 15px; color: var(--color-secondary); }
+.pl-pause__next { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 0 12px; background: #FFF4F4; }
+.pl-pause__after { padding: 0 14px; }
+.pl-pause__after .pl-section { margin: 16px 0 6px; padding: 0 2px; }
+.pl-pause__next-copy { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pl-pause__next-name { font-size: 16px; font-weight: 700; color: var(--color-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-pause__next-type { margin-top: 1px; font-size: 13px; color: var(--color-secondary); }
+.pl-stat__value--late { color: #7A4A00; }
+
+/* Island persistante de pause : rond 38 px fond #3A2A00, barres orange. */
+.island .island__icon--info svg.lucide-pause { color: #F5A623; }
+.island__icon--pause {
+  background: #3A2A00;
+  color: #F5A623;
+}
+.island--pause { min-height: 62px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.pl-pause .pl-segment { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* V1.1 L8 : étiquette de fin réelle — orange si en retard, vert si en avance. */
+.pl-endline__pill--late { background: #FFF6E5; color: #7A4A00; }
+.pl-endline__pill--early { background: #E6F4EA; color: #1E6B32; }
+
+/* V1.1 L8 : dernier arrêt visité sur la carte de fin — rond noir, numéro blanc. */
+.marker-last {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  background: #0A0A0A;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+}
+
+/* ---------- V1.1.2 D2 : bouton localisation, mode « Suivi » ---------- */
+.map-recenter.is-following { color: var(--color-user); }
+
+/* ---------- V1.1.2 D3 : nom et contact dans « Ajouter un point » ---------- */
+.pl-ap__name-group { margin-top: 2px; }
+.pl-ap__name-field { border-width: 1px; border-color: var(--color-separator); }
+.pl-ap__name-field:focus-within { border-color: var(--color-ink); }
+.pl-ap__name-input,
+.pl-ap__contact-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 17px;
+  color: var(--color-label);
+}
+.pl-ap__name-input:focus,
+.pl-ap__contact-input:focus { outline: none; }
+.pl-ap__name-field:has(.is-invalid) { border-color: var(--color-danger); }
+.pl-ap__error { margin: 6px 2px 0; font-size: 13px; font-weight: 600; color: var(--color-danger); }
+.pl-ap__error[hidden],
+.pl-ap__hint[hidden] { display: none; }
+.pl-ap__hint { margin: 4px 2px 0; font-size: 13px; color: var(--color-tertiary); }
+.pl-ap__contact { margin-top: 4px; }
+.pl-ap__contact .pl-ap__field { height: 44px; border-width: 1px; border-color: var(--color-separator); }
+.pl-ap__contact .pl-ap__field:focus-within { border-color: var(--color-ink); }
+.pl-ap__notes {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-separator);
+  border-radius: 12px;
+  background: #FFFFFF;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--color-label);
+  resize: none;
+}
+.pl-ap__notes:focus { outline: none; border-color: var(--color-ink); }
+.pl-btn.is-disabled { background: #D1D1D6; color: #6C6C70; }
+
+/* ---------- V1.1.2 D3 : fiche du point (par-dessus le panneau) ---------- */
+#point-sheet-root {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+#point-sheet-root[hidden] { display: none; }
+.pl-ps__backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(10, 10, 10, .32);
+}
+.pl-ps {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 540px;
+  max-height: 86vh;
+  border-radius: 28px 28px 0 0;
+  background: var(--color-sheet);
+  box-shadow: 0 -10px 40px rgba(10, 10, 10, .18);
+  padding-bottom: var(--safe-bottom);
+  transition: transform 260ms cubic-bezier(.32, .72, 0, 1);
+}
+.pl-ps.is-dragging { transition: none; }
+.pl-ps__head { padding: 8px 20px 4px; touch-action: none; }
+.pl-ps__handle {
+  display: block;
+  width: 36px;
+  height: 5px;
+  margin: 0 auto 12px;
+  border-radius: 3px;
+  background: var(--color-handle);
+}
+.pl-ps__head-row { display: flex; align-items: flex-start; gap: 12px; }
+.pl-ps__titles { flex: 1; min-width: 0; }
+.pl-ps__title { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; color: var(--color-label); }
+.pl-ps__subtitle { margin: 4px 0 0; font-size: 15px; color: var(--color-secondary); }
+.pl-ps__close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--color-fill);
+  color: var(--color-secondary);
+}
+.pl-ps__body { overflow-y: auto; padding: 4px 16px 8px; }
+.pl-ps__group { margin-top: 16px; }
+.pl-ps__group-title {
+  margin: 0 4px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  color: var(--color-secondary);
+}
+.pl-ps__card { border-radius: 12px; background: var(--color-card); padding: 0 14px; }
+.pl-ps__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-separator);
+}
+.pl-ps__row:last-child { border-bottom: 0; }
+.pl-ps__label { flex: none; width: 112px; font-size: 15px; color: var(--color-secondary); }
+.pl-ps__value {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--color-label);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.pl-ps__round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--color-ink);
+  color: #FFFFFF;
+  text-decoration: none;
+}
+.pl-ps__footer { padding: 12px 16px 16px; }
+.pl-ps__go { width: 100%; gap: 8px; }
+
+/* ---------- V1.1.2 D3 : ligne d'arrêt « nom » puis « adresse » ---------- */
+.pl-order__addr {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 17px;
+  color: var(--color-secondary);
+}
+.pl-order__label.is-struck .pl-order__addr { text-decoration: none; }

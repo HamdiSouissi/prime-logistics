@@ -105,14 +105,32 @@ export function recalculateLive(tour, now = new Date(), factors = {}) {
     }
   }
 
+  // V1.1 L7 : le temps de pause ne compte pas comme retard. La référence
+  // figée au départ est décalée du total des pauses, et les arrivées futures
+  // sont décalées de la pause en cours.
+  const pauses = tour.pauses ?? {};
+  const currentPauseS = pauses.current?.startedAt
+    ? Math.max(0, (now.getTime() - Date.parse(pauses.current.startedAt)) / 1000)
+    : 0;
+  const completedPauseS = Number(pauses.totalS) || 0;
   const reference = prediction.endAtPredicted ? new Date(prediction.endAtPredicted).getTime() : null;
-  const diffS = reference === null ? 0 : Math.round((time.getTime() - reference) / 1000);
+  const rawDiffS = reference === null ? 0 : Math.round((time.getTime() - reference) / 1000);
+  const diffS = rawDiffS - Math.round(completedPauseS);
+
+  const shiftedEtaAt = Object.fromEntries(
+    Object.entries(etaAt).map(([id, value]) => {
+      const ms = Date.parse(value ?? '');
+      if (!Number.isFinite(ms)) return [id, value];
+      return [id, new Date(ms + currentPauseS * 1000).toISOString()];
+    })
+  );
 
   return {
-    endAt: time.toISOString(),
-    etaAt,
+    endAt: new Date(time.getTime() + currentPauseS * 1000).toISOString(),
+    etaAt: shiftedEtaAt,
     drivingS,
     serviceS,
+    pauseS: Math.round(currentPauseS),
     diffS,
   };
 }

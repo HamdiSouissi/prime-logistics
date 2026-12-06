@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use DateTimeImmutable;
 use PrimeLogistics\Services\Prediction\PredictionService;
 use RuntimeException;
 
@@ -23,6 +24,9 @@ final class OptimizationService
      * @param array<string, float> $legFactors Facteurs appris transmis par le téléphone.
      * @param bool $liveTraffic False en mode économie : les 3 ordres sont jugés sans TomTom.
      * @param list<int>|null $fixedOrder Ordre choisi par le livreur (indices d'entrée) : aucune optimisation.
+     * @param list<array{start: ?string, end: ?string}> $windows Créneau par arrêt (indices d'entrée), V1.1.
+     * @param bool $returnToDepot False : départ du dépôt, fin au dernier arrêt choisi par l'optimiseur.
+     * @param array{lat: float, lng: float}|null $home Domicile : trajet de retour calculé à part, hors totaux.
      * @return array<string, mixed>
      */
     public function optimize(
@@ -32,30 +36,59 @@ final class OptimizationService
         array $serviceS = [],
         array $legFactors = [],
         bool $liveTraffic = true,
-        ?array $fixedOrder = null
-    ): array
-    {
+        ?array $fixedOrder = null,
+        array $windows = [],
+        bool $returnToDepot = true,
+        ?array $home = null
+    ): array {
+        $started = hrtime(true);
         $points = array_merge([$depot], $stops);
         $matrix = $this->provider->matrix($points);
         $this->assertReachable($matrix, $stops);
+        $depart = $departAt !== null ? new DateTimeImmutable($departAt) : null;
+        // Créneaux normalisés : un par arrêt, tableaux complets (l'API peut envoyer un tableau creux).
+        $windows = array_map(static function ($window): array {
+            return ['start' => is_array($window) ? ($window['start'] ?? null) : null, 'end' => is_array($window) ? ($window['end'] ?? null) : null];
+        }, array_pad($windows, count($stops), null));
+        $windowed = $this->hasConstraint($windows);
+
+        $simulate = static function (array $order) use ($matrix, $windows, $serviceS, $depart, $legFactors): ?array {
+            if ($depart === null) {
+                return null;
+            }
+            $planner = new TimeWindowPlanner($matrix['durations'], $windows, $serviceS, $depart, $legFactors);
+
+            return $planner->simulate($order);
+        };
 
         if ($fixedOrder !== null) {
             // « Réorganiser » : l'ordre du livreur est respecté tel quel, seule la prévision est recalculée.
             $solution = [
                 'order' => $fixedOrder,
-                'cost' => $this->sequenceTotal($matrix['durations'], $fixedOrder),
-                'distance' => $this->sequenceTotal($matrix['distances'], $fixedOrder),
+                'cost' => $this->sequenceTotal($matrix['durations'], $fixedOrder, $returnToDepot),
+                'distance' => $this->sequenceTotal($matrix['distances'], $fixedOrder, $returnToDepot),
                 'method' => 'manual',
                 'computation_ms' => 0.0,
             ];
         } elseif (count($stops) === 1) {
-            // Un seul arrêt : pas d'optimisation, simple aller-retour.
+            // Un seul arrêt : pas d'optimisation.
             $solution = [
                 'order' => [0],
-                'cost' => 2 * (float) $matrix['durations'][0][1],
-                'distance' => 2 * (float) $matrix['distances'][0][1],
+                'cost' => ($returnToDepot ? 2 : 1) * (float) $matrix['durations'][0][1],
+                'distance' => ($returnToDepot ? 2 : 1) * (float) $matrix['distances'][0][1],
                 'method' => 'single',
                 'computation_ms' => 0.0,
+            ];
+        } elseif ($windowed || !$returnToDepot) {
+            // V1.1 : planification sous créneaux / chemin ouvert ; trois ordres candidats.
+            $candidates = $this->plan($matrix, $windows, $serviceS, $depart, $legFactors);
+            $solution = [
+                'order' => $candidates[0]['order'],
+                'cost' => $candidates[0]['cost'],
+                'distance' => $this->sequenceTotal($matrix['distances'], $candidates[0]['order'], $returnToDepot),
+                'method' => 'windowed',
+                'computation_ms' => (hrtime(true) - $started) / 1_000_000,
+                'candidates' => $candidates,
             ];
         } else {
             $solution = $this->solver->solve($matrix['durations'], $matrix['distances']);
@@ -63,72 +96,169 @@ final class OptimizationService
 
         // L'ordre retenu est celui qui finit le plus tôt, pas seulement le plus court.
         $forecast = null;
-        if ($fixedOrder !== null && $departAt !== null && $this->prediction !== null) {
+        if ($fixedOrder !== null && $depart !== null && $this->prediction !== null) {
             $forecast = $this->predictCandidate(
-                $fixedOrder, $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic
+                $fixedOrder, $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
             );
-        } elseif ($departAt !== null && $this->prediction !== null && $stops !== []) {
+        } elseif ($depart !== null && $this->prediction !== null && $stops !== []) {
             $bestOrder = $solution['order'];
-            foreach ($this->solver->topOrders($matrix['durations'], $matrix['distances']) as $candidate) {
-                $trial = $this->predictCandidate(
-                    $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic
-                );
-                if ($forecast === null || strcmp($trial['endAt'], $forecast['endAt']) < 0) {
-                    $forecast = $trial;
-                    $bestOrder = $candidate['order'];
+            $candidates = $solution['candidates'] ?? null;
+            if ($candidates !== null) {
+                // Créneaux : les trois ordres candidats sont jugés par la prévision, puis
+                // retenu : le moins de retard (créneaux réels), puis la fin la plus tôt.
+                foreach ($candidates as $candidate) {
+                    $sim = $simulate($candidate['order']);
+                    $trial = $this->predictCandidate(
+                        $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
+                    );
+                    $score = $trial;
+                    $score['late_total_min'] = $sim !== null ? (int) round($sim['lateTotalS'] / 60) : 0;
+                    if ($forecast === null
+                        || $score['late_total_min'] < $forecast['late_total_min']
+                        || ($score['late_total_min'] === $forecast['late_total_min'] && strcmp($trial['endAt'], $forecast['endAt']) < 0)) {
+                        $forecast = $score;
+                        $bestOrder = $candidate['order'];
+                    }
+                }
+            } else {
+                foreach ($this->solver->topOrders($matrix['durations'], $matrix['distances']) as $candidate) {
+                    $trial = $this->predictCandidate(
+                        $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
+                    );
+                    if ($forecast === null || strcmp($trial['endAt'], $forecast['endAt']) < 0) {
+                        $forecast = $trial;
+                        $bestOrder = $candidate['order'];
+                    }
                 }
             }
             $solution['order'] = $bestOrder;
             if (!$liveTraffic) {
                 // Économie : TomTom une seule fois, sur l'ordre déjà retenu avec OSRM.
                 $forecast = $this->predictCandidate(
-                    $bestOrder, $depot, $stops, $departAt, $serviceS, $legFactors, true
+                    $bestOrder, $depot, $stops, $departAt, $serviceS, $legFactors, true, $returnToDepot, $windows, $windowed
                 );
             }
         }
 
+        $order = $solution['order'];
         $orderedStops = [];
         $routePoints = [$depot];
         $sequence = ['depot'];
-        foreach ($solution['order'] as $index) {
+        foreach ($order as $index) {
             $orderedStops[] = $stops[$index];
             $routePoints[] = $stops[$index];
             $sequence[] = $stops[$index]['id'];
         }
-        $routePoints[] = $depot;
-        $sequence[] = 'depot';
+        if ($returnToDepot) {
+            $routePoints[] = $depot;
+            $sequence[] = 'depot';
+        }
 
-        $route = $this->provider->route($routePoints);
-        $legs = $this->buildLegs($matrix, $sequence, $solution['order']);
+        // V1.1.2 D1 : chaque tronçon porte son tracé réel. Ordre de préférence : étapes OSRM
+        // (`steps=true`), tracé TomTom de la prévision (`legs[].points`), puis, en dernier
+        // recours seulement, une droite signalée « approximate » (pointillés gris côté téléphone).
+        $straight = static fn (array $point): array => [$point['lng'], $point['lat']];
+        try {
+            $route = $this->provider->route($routePoints);
+        } catch (\RuntimeException) {
+            $route = [
+                'distance' => (float) $solution['distance'],
+                'duration' => (float) $solution['cost'],
+                'geometry' => [],
+                'legs' => [],
+            ];
+        }
         $eta = [];
+        $arrivals = [];
+        $sim = $simulate($order);
         if ($forecast !== null) {
             foreach ($orderedStops as $index => $stop) {
                 $eta[$stop['id']] = $forecast['etaAt'][$index] ?? null;
             }
+            $arrivals = $this->arrivalDetail($forecast, $order, $windows, $orderedStops);
+        } elseif ($sim !== null) {
+            foreach ($orderedStops as $index => $stop) {
+                $eta[$stop['id']] = $depart->modify(sprintf('+%d seconds', (int) ceil($sim['arrivalS'][$index])))->format(DATE_ATOM);
+            }
+            $arrivals = $this->simArrivalDetail($sim, $orderedStops, $depart);
         }
+        $legs = $this->buildLegs($matrix, $sequence, $order, $returnToDepot);
+        $routeLegs = is_array($route['legs'] ?? null) && count($route['legs']) === count($legs) ? $route['legs'] : [];
+        $forecastLegs = is_array($forecast['legs'] ?? null) && count($forecast['legs']) === count($legs) ? $forecast['legs'] : [];
+        $geometryApproximate = false;
+        $geometrySource = null;
         foreach ($legs as $index => $leg) {
-            $legs[$index]['geometry'] = [
-                [$routePoints[$index]['lng'], $routePoints[$index]['lat']],
-                [$routePoints[$index + 1]['lng'], $routePoints[$index + 1]['lat']],
-            ];
+            $legGeometry = $routeLegs[$index]['geometry'] ?? [];
+            $source = $route['geometry_source'] ?? 'osrm-steps';
+            if (!is_array($legGeometry) || count($legGeometry) < 2) {
+                $legGeometry = $forecastLegs[$index]['geometry'] ?? [];
+                $source = 'tomtom-points';
+            }
+            $approximate = !is_array($legGeometry) || count($legGeometry) < 2;
+            if ($approximate) {
+                $legGeometry = [$straight($routePoints[$index]), $straight($routePoints[$index + 1])];
+                $geometryApproximate = true;
+            } elseif ($geometrySource === null) {
+                $geometrySource = $source;
+            }
+            $legs[$index]['geometry'] = $legGeometry;
+            $legs[$index]['approximate'] = $approximate;
+        }
+        // Tracé d'ensemble (cadrage, historique) : concaténation des tronçons, dans l'ordre du plan.
+        $routeGeometry = [];
+        foreach ($legs as $leg) {
+            foreach ($leg['geometry'] as $pair) {
+                if ($routeGeometry === [] || $routeGeometry[count($routeGeometry) - 1] !== $pair) {
+                    $routeGeometry[] = $pair;
+                }
+            }
+        }
+
+        $lateTotalMin = 0;
+        $lateStops = [];
+        foreach ($arrivals as $detail) {
+            if ($detail['late_min'] > 0) {
+                $lateStops[] = $detail['id'];
+            }
+            $lateTotalMin += $detail['late_min'];
+        }
+        $endTime = $forecast['endAt']
+            ?? ($sim !== null && $depart !== null
+                ? $depart->modify(sprintf('+%d seconds', (int) ceil($sim['endS'])))->format(DATE_ATOM)
+                : null);
+
+        $homeLeg = null;
+        $osrmCalls = 2;
+        if ($home !== null && $endTime !== null) {
+            $homeLeg = $this->homeLeg($routePoints, $home, $endTime, $legFactors);
+            $osrmCalls += 1;
         }
 
         return [
-            'order' => $solution['order'],
+            'order' => $order,
             'sequence' => $sequence,
             'stops' => $orderedStops,
             'legs' => $legs,
             'distance' => $route['distance'],
             'duration' => $route['duration'],
-            'geometry' => $route['geometry'],
+            'geometry' => is_array($route['geometry'] ?? null) && count($route['geometry']) >= 2 ? $route['geometry'] : $routeGeometry,
             'method' => $solution['method'],
             'computation_ms' => $solution['computation_ms'],
             'estimated_duration' => $solution['cost'],
             'estimated_distance' => $solution['distance'],
             'eta' => $eta,
+            // V1.1 : créneaux horaires — arrivée effective, attente, retard, fenêtre respectée.
+            'arrivals' => $arrivals,
+            'late_total_min' => $lateTotalMin,
+            'late_stops' => $lateStops,
+            'end_time' => $endTime,
+            'return_to_depot' => $returnToDepot,
+            'home_leg' => $homeLeg,
             'traffic' => [
                 'used' => $forecast !== null && $forecast['source'] === 'tomtom',
                 'provider' => $forecast === null ? null : $forecast['source'],
+                // V1.1.1 C6 : contrat public stable, « tomtom » ou « osrm » (le détail reste provider).
+                'source' => $forecast === null ? null : ($forecast['source'] === 'tomtom' ? 'tomtom' : 'osrm'),
                 'delayS' => $forecast === null ? 0 : (int) round($forecast['trafficDelayS']),
                 'reason' => $forecast['reason'] ?? null,
             ],
@@ -140,9 +270,29 @@ final class OptimizationService
                 'durations' => $this->roundMatrix($matrix['durations']),
                 'distances' => $this->roundMatrix($matrix['distances']),
             ],
-            'osrm_calls' => 2,
-            'leg_geometry_source' => 'endpoints',
+            'osrm_calls' => $osrmCalls,
+            'leg_geometry_source' => $geometrySource ?? 'endpoints',
+            'geometry_approximate' => $geometryApproximate,
         ];
+    }
+
+    /**
+     * Trois ordres candidats sous créneaux (ou chemin ouvert), par coût croissant.
+     * Sans heure de départ, la matrice brute arbitre et aucun ordre n'est refusé.
+     *
+     * @return list<array{order: list<int>, cost: float, lateS: float, endS: float}>
+     */
+    private function plan(array $matrix, array $windows, array $serviceS, ?DateTimeImmutable $depart, array $legFactors): array
+    {
+        $stopCount = count($matrix['durations']) - 1;
+        if ($depart === null) {
+            $order = range(0, $stopCount - 1);
+            $cost = $this->sequenceTotal($matrix['durations'], $order, true);
+
+            return [['order' => $order, 'cost' => $cost, 'lateS' => 0.0, 'endS' => $cost]];
+        }
+
+        return (new TimeWindowPlanner($matrix['durations'], $windows, $serviceS, $depart, $legFactors))->bestOrders();
     }
 
     /**
@@ -158,16 +308,148 @@ final class OptimizationService
         string $departAt,
         array $serviceS,
         array $legFactors,
-        bool $live
+        bool $live,
+        bool $returnToDepot = true,
+        array $windows = [],
+        bool $windowed = false
     ): array {
         $ordered = array_map(static fn (int $index): array => $stops[$index], $order);
-        $points = array_merge([$depot], $ordered, [$depot]);
+        $points = $returnToDepot ? array_merge([$depot], $ordered, [$depot]) : array_merge([$depot], $ordered);
         $durations = array_map(
             static fn (int $index): int => max(0, (int) ($serviceS[$index] ?? 1200)),
             $order
         );
+        // Créneaux réordonnés comme les arrêts : PredictionService les lit par
+        // position dans la tournée, jamais dans l'ordre d'entrée.
+        $orderedWindows = array_map(
+            static fn (int $index): array => $windows[$index] ?? ['start' => null, 'end' => null],
+            $order
+        );
 
-        return $this->prediction->predict($points, $departAt, $durations, $legFactors, $live);
+        // Chemin ouvert : le service du dernier arrêt est compté après son arrivée.
+        return $this->prediction->predict(
+            $points,
+            $departAt,
+            $durations,
+            $legFactors,
+            $live,
+            $orderedWindows,
+            !$returnToDepot
+        );
+    }
+
+    /**
+     * Détail d'arrivée par arrêt : prévision réelle (TomTom) puis créneau appliqué.
+     *
+     * @param array<string, mixed> $forecast
+     * @return list<array{id: string, arrival: string, wait_min: int, late_min: int, window_ok: bool}>
+     */
+    private function arrivalDetail(array $forecast, array $order, array $windows, array $orderedStops): array
+    {
+        $detail = [];
+        // Recette M4d : l'attente/retard vient de la prévision (créneaux déjà
+        // alignés sur l'ordre par predictCandidate) ; le tronçon « arriveAt »
+        // porte l'arrivée APRÈS attente, le recalcul local ne peut pas la retrouver.
+        $prevus = is_array($forecast['arrivals'] ?? null) ? array_values($forecast['arrivals']) : [];
+        foreach ($orderedStops as $index => $stop) {
+            $window = $windows[$order[$index]] ?? null;
+            $reach = $forecast['legs'][$index]['arriveAt'] ?? null;
+            if ($reach === null) {
+                continue;
+            }
+            $reachTime = new DateTimeImmutable($reach);
+            $wait = 0.0;
+            $late = 0.0;
+            if ($window !== null) {
+                $start = $this->limit($window['start'] ?? null, $reachTime);
+                if ($start !== null && $reachTime < $start) {
+                    $wait = $start->getTimestamp() - $reachTime->getTimestamp();
+                    $reachTime = $start;
+                }
+                $end = $this->limit($window['end'] ?? null, $reachTime);
+                if ($end !== null && $reachTime > $end) {
+                    $late = $reachTime->getTimestamp() - $end->getTimestamp();
+                }
+            }
+            $prevu = $prevus[$index] ?? null;
+            $detail[] = [
+                'id' => $stop['id'],
+                'arrival' => $reachTime->format(DATE_ATOM),
+                'wait_min' => is_array($prevu) && isset($prevu['wait_min']) ? (int) $prevu['wait_min'] : (int) round($wait / 60),
+                'late_min' => is_array($prevu) && isset($prevu['late_min']) ? (int) $prevu['late_min'] : (int) round($late / 60),
+                'window_ok' => is_array($prevu) && isset($prevu['window_ok']) ? (bool) $prevu['window_ok'] : ($late === 0.0),
+            ];
+        }
+
+        return $detail;
+    }
+
+    /** Détail d'arrivée d'après la simulation (sans prévision). */
+    private function simArrivalDetail(array $sim, array $orderedStops, ?DateTimeImmutable $depart): array
+    {
+        $detail = [];
+        foreach ($orderedStops as $index => $stop) {
+            $detail[] = [
+                'id' => $stop['id'],
+                'arrival' => $depart !== null
+                    ? $depart->modify(sprintf('+%d seconds', (int) ceil($sim['arrivalS'][$index])))->format(DATE_ATOM)
+                    : null,
+                'wait_min' => (int) round($sim['waitS'][$index] / 60),
+                'late_min' => (int) round($sim['lateS'][$index] / 60),
+                'window_ok' => $sim['windowOk'][$index],
+            ];
+        }
+
+        return $detail;
+    }
+
+    /**
+     * Trajet vers le domicile depuis la fin de tournée : toujours calculé à part,
+     * hors optimisation et hors totaux ; le domicile n'est ni enregistré ni journalisé.
+     *
+     * @param list<array{label: string, lat: float, lng: float}> $routePoints
+     * @param array{lat: float, lng: float} $home
+     */
+    private function homeLeg(array $routePoints, array $home, string $endTime, array $legFactors): array
+    {
+        // Fin de tournée = retour au dépôt (dernier point) ou dernier arrêt (dernier point).
+        $end = $routePoints[count($routePoints) - 1];
+        $route = $this->provider->route([['lat' => $end['lat'], 'lng' => $end['lng']], ['lat' => $home['lat'], 'lng' => $home['lng']]]);
+        $time = new DateTimeImmutable($endTime);
+        $bucket = ((int) $time->format('N') <= 5 ? 'weekday' : 'weekend') . '-' . $time->format('H:00');
+        $factorValue = $legFactors[$bucket] ?? 1.0;
+        $factor = is_numeric($factorValue) && (float) $factorValue > 0 && (float) $factorValue < 4 ? (float) $factorValue : 1.0;
+        $durationS = max(0.0, (float) $route['duration'] * $factor);
+        $arrival = $time->modify(sprintf('+%d seconds', (int) ceil($durationS)));
+
+        return [
+            'duration_min' => (int) round($durationS / 60),
+            'distance_km' => round((float) $route['distance'] / 1000, 1),
+            'arrival' => $arrival->format(DATE_ATOM),
+        ];
+    }
+
+    /** Créneau limité converti en DateTimeImmutable le jour du passage. */
+    private function limit(?string $time, DateTimeImmutable $reference): ?DateTimeImmutable
+    {
+        if ($time === null || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) {
+            return null;
+        }
+        [$hour, $minute] = array_map('intval', explode(':', $time));
+
+        return $reference->setTime($hour, $minute);
+    }
+
+    /** Vrai si au moins un arrêt porte une contrainte horaire réelle. */
+    private function hasConstraint(array $windows): bool
+    {
+        foreach ($windows as $window) {
+            if (($window['start'] ?? null) !== null || ($window['end'] ?? null) !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -177,9 +459,12 @@ final class OptimizationService
      * @param list<int> $order
      * @return list<array{from: string, to: string, duration_s: float, distance_m: float, geometry: list<array{0: float, 1: float}>}>
      */
-    private function buildLegs(array $matrix, array $sequence, array $order): array
+    private function buildLegs(array $matrix, array $sequence, array $order, bool $returnToDepot = true): array
     {
-        $pointIndexes = array_merge([0], array_map(static fn (int $index): int => $index + 1, $order), [0]);
+        $pointIndexes = array_merge([0], array_map(static fn (int $index): int => $index + 1, $order));
+        if ($returnToDepot) {
+            $pointIndexes[] = 0;
+        }
         $legs = [];
 
         for ($position = 0; $position < count($sequence) - 1; $position++) {
@@ -202,9 +487,12 @@ final class OptimizationService
      * @param list<list<float|int|null>> $values
      * @param list<int> $order
      */
-    private function sequenceTotal(array $values, array $order): float
+    private function sequenceTotal(array $values, array $order, bool $returnToDepot = true): float
     {
-        $indexes = array_merge([0], array_map(static fn (int $index): int => $index + 1, $order), [0]);
+        $indexes = array_merge([0], array_map(static fn (int $index): int => $index + 1, $order));
+        if ($returnToDepot) {
+            $indexes[] = 0;
+        }
         $total = 0.0;
         for ($position = 0; $position < count($indexes) - 1; $position++) {
             $total += (float) $values[$indexes[$position]][$indexes[$position + 1]];

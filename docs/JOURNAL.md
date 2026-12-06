@@ -1,5 +1,127 @@
 # Journal de bord
 
+## V1.2 M4f — dépôt unique sur la carte (2026-12-03)
+
+**Objectif :** correctif de recette ciblé — le dépôt du téléphone ne doit plus apparaître sur « Tournée prête » / « Tournée en cours » quand le calcul a utilisé un autre dépôt ; spec alignée. Commit « V1.2 M4f — dépôt unique sur la carte, spec alignée », aucun push.
+
+**Réalisé :**
+- `docs/SPEC-V1.2.md` : bullet du sous-titre « Nouveautés V1.2 : compte, équipe, planning » retiré (déjà supprimé à l'écran en M4e).
+- `map.js` : le dépôt dessiné vient uniquement de la tournée chargée (`archiveTour.depot`, `liveTour.depot`, `tour.depot`) ; `state.depot` (téléphone) ne sert que sans tournée, sur l'Accueil. `lastDepotPoint` expose le point réel à `cartePourTest()` ; cadrage inchangé (dépôt + tous les arrêts, marge basse 70 % + bord du marqueur).
+- `tests/v12-home.test.mjs` : scénario `depot-unique-tournee` — dépôt téléphone (Perrache) ≠ dépôt entreprise (Terreaux), 1 marqueur dépôt, 12 arrêts, coordonnées du dépôt d'entreprise ; capture `tournee-prete-depot-unique-390x844.png` avec tuiles réelles.
+
+**Tests exécutés :** V12-HOME 118 ✓ (0 échec), tuiles réelles pour la capture ; les autres suites ne touchent pas ce code.
+
+## V1.2 M4e — retouches de recette (2026-12-03)
+
+## V1.2 M4e — retouches de recette (2026-12-03)
+
+**Objectif :** quatre retouches de recette M4c/M4d (réglages, carte, fin de tournée, docs) — commit « V1.2 M4e — retouches de recette », aucun push.
+
+**Réalisé :**
+- **Réglages** (tous rôles) : sous-titre « Nouveautés V1.2 : compte, équipe, planning » supprimé (le mode sans compte garde le sous-titre V1.1) ; « Exporter l'historique · CSV / Excel » n'est plus un bouton fixe en bas du panneau mais une ligne du groupe DONNÉES, sous « Données et géolocalisation » (icône téléchargement à gauche, chevron à droite) — plus de pied fixe qui recouvre la section DÉPÔT.
+- **Carte « Tournée prête » / « Tournée en cours »** : `planTour` attache à la tournée le dépôt réellement utilisé par le calcul (entreprise ou téléphone) ; `renderMap` le dessine et l'inclut dans `lastBounds` avec tous les arrêts, même s'il diffère du dépôt des Réglages. `fitBounds` avec marge basse = panneau visible (70 %) + bord du marqueur, bornée à la carte, marqueur dépôt (maison noire) visible.
+- **Fin de tournée** : la ligne « Fin réelle … · prévue … » et la pastille d'écart sont regroupées dans une carte blanche ; quand des créneaux créent de l'attente, une ligne grise 13 px « dont 1 h 13 d'attente (créneau) » s'affiche sous l'heure (total des `wait_min` des arrivées, aucune ligne si zéro).
+- **RGPD / déploiement / docs** : texte de l'écran marqué « Texte en attente de validation » ; note de déploiement ajoutée (cron `scripts/purge.php` quotidien, effacement des positions > 12 mois) ; doublon de titre V1.1.1 C retiré ; ETAT/TESTS mis à jour.
+- **Suites** : `v12-home` mocke `planning.week` dans le scénario d'encadrement (sans session, 401 → Connexion) et réduit les animations pour des captures stables ; `v12-equipe` vérifie l'absence de sous-titre, la ligne d'export dans DONNÉES et l'absence de pied fixe (69 contrôles).
+- **Captures refaites** : `reglages-admin-390x844.png`, `tournee-prete-reel-optimize-390x844.png`, `planning-reel-390x844.png` (390 × 844, capsule masquée, `#app-loader` disparu) ; les autres captures d'accueil ont été régénérées par `v12-home`. Pour les cartes, tuiles réelles CARTO/OSM : `installerTuilesLocales` laisse passer les requêtes avec `PRIME_TILES_REELS=1`, le stub gris restant le défaut des suites.
+
+**Tests exécutés :** PHP — PwaTest 110 ✓, TimeWindow 46 ✓, Purge 8 ✓, ImportExport 19 ✓, AddressRecognition 32 ✓, SearchScan 34 ✓, AiService 18 ✓, Autocomplete 15 ✓, TspSolver ✓, Traffic 29 ✓, Auth 25 ✓, Permissions 113 ✓, Sync 19 ✓, Migrate 16 ✓, ApiIntegration 22 ✓. Node — V12-HOME 112 ✓, V12-PLANNING 53 ✓, V12-EQUIPE 69 ✓ (v12-auth 70 inchangée).
+
+## V1.2 M4d — Correctifs de recette (2026-12-02)
+
+**Objectif :** recette M4c-correctifs + M4d par Hamdi (8 points), commit « V1.2 M4d — correctifs de recette » (`e967313`).
+
+**Réalisé :**
+- **Créneaux** (bug prioritaire) : `predictCandidate` (OptimizationService) réordonnait arrêts et durées mais pas les créneaux — PredictionService les relisait par position et l'attente du créneau finissait au départ sans être affichée. Les fenêtres sont maintenant passées à `predict()` dans l'ordre du plan, et `arrivalDetail` récupère `wait_min`/`late_min`/`window_ok` depuis la prévision (plus de recalcul local qui perdait l'attente). Écran : l'attente s'affiche sur l'arrêt à créneau (« Magasin · attente 1 h 13 », gris 13 px), les tronçons sont préfixés « trajet X min », le choix de l'ordre conserve la fin la plus tôt.
+- **TimeWindowTest** : `TimeWindowFakeHttp` (OSRM haversine/47 km/h déterministe, TomTom en échec) et cas 13 « créneau déplacé » avec dépôt Gerland et coordonnées réelles (Bellecour/Bouchut/Garibaldi, créneau 07:00–10:00) — 46 assertions, fin 07:24, attente 89 min sur le bon arrêt.
+- **Honnêteté OSRM** : le scénario réel de `v12-home` utilise OSRM public (`router.project-osrm.org`, joignable, avec repli stub local sur le port 5059) — capture refaite `tournee-prete-reel-optimize-390x844.png` (départ 05:00, premier arrêt ~05:09 = départ + trajet 10 min, attente 1 h 13 sur Garibaldi, fin ~07:32, tracé routier réel).
+- **Base de test** : `home-fixture.php` déplace le dépôt à Gerland (45.7350, 4.8420) ; la carte du planning réel est centrée sur le dépôt.
+- **RGPD** : `docs/RGPD.md` réécrit avec les moments exacts d'enregistrement de la position (d'après `SyncService` : départ, arrivée, fin sur place, échec, pause, reprise, réorganiser, point ajouté, fin de tournée) ; purge serveur réelle via `scripts/purge.php` (CLI : positions > 12 mois mises à NULL, position retirée du JSON des événements anciens, sessions expirées et tentatives > 30 jours supprimées) + `tests/PurgeTest.php` (8 assertions, base dédiée). Écran RGPD restructuré (« Ce qui est enregistré / Qui le voit / Combien de temps / Ce qui n'est jamais conservé »).
+- **Feuille « Nouveau compte »** : étiquettes visibles « Nom » / « E-mail » (style écran Connexion), mot de passe temporaire en police monospace système sans caractères ambigus (0 O o 1 l I déjà exclus), pied « Terminé » (noir, actif) après création qui ferme la feuille et recharge la liste.
+- **Réglages** : ligne « Importer les données de ce téléphone » masquée jusqu'à M6 (plus de ligne inactive avec chevron).
+- **Planning** : journée passée sans affectation → « Aucune tournée » (gris 13 px) sous la légende, sans groupe cliquable.
+- Ajustements de suites aux nouveaux comportements : `v12-planning` (index du groupe du jour recalculé — les jours passés vides n'ont plus de groupe), `v12-equipe` (sélecteurs `auth-field__input`, attentes RGPD mot à mot, contrôles « Terminé »).
+
+**Tests exécutés dans la session de développement :** PHP — PwaTest 110 ✓, TimeWindow 46 ✓, Purge 8 ✓, ImportExport 19 ✓, AddressRecognition 32 ✓, SearchScan 34 ✓, AiService 18 ✓, Autocomplete 15 ✓, TspSolver ✓, Traffic 29 ✓, Auth 25 ✓, Permissions 113 ✓, Sync 19 ✓, Migrate 16 ✓, ApiIntegration 22 ✓. Node — v12-home 112 ✓, v12-auth 70 ✓, v12-planning 53 ✓, v12-equipe 66 ✓, v11-journey ✓, v11-import ✓.
+
+## V1.2 M4 — Écrans (2026-12-02)
+
+**Objectif :** M4a→M4d de la spec (« M4 — Écrans ») : écrans de connexion, accueil chauffeur, planning/affectation, équipe, réglages et RGPD.
+
+**Réalisé (un commit par lot, aucun push) :**
+- **M4a** (`2eea361`) : écrans Connexion (CSRF, message « E-mail ou mot de passe incorrect. », limitation) et mot de passe (« Nouveau mot de passe », champs `#password-new`/`#password-confirm`, minimum 10 caractères, confirmation), expiration de session 401 → retour à la connexion ; `tests/v12-auth.test.mjs`, serveur sans base `tests/support/config-sans-db.php`.
+- **M4b** (`54edd5f`, correctifs `f50ae8f`) : accueil chauffeur « AUJOURD'HUI », `affectations.js`, `chargerTourtypesEntreprise()`, contrat optimize réel vérifié dans `v12-home` ; corrections A1–A4, B5–B6, C2–C4.
+- **M4c** (`aed8a12`, correctifs `ab04a11`) : écrans Planning et Affectation (`planning-actions.js`, `screens/planning.js`, `screens/affectation.js`) ; tournée prête réelle (heures calculées depuis les durées + géométrie, exécution avec vrai optimize), carte « dépôt seul » centrée sur le dépôt, capsule d'installation masquée dans les captures, jours passés en lecture seule (client + serveur PAST_DATE 400) ; bandeaux de conflit exacts, copie de semaine « 3 affectations copiées · 2 déjà affectées » ; `tests/v12-planning.test.mjs`. Tuiles de fond de carte remplacées par un PNG gris local dans toutes les suites Playwright (`tests/support/tiles.mjs`) — le CDN CARTO était instable et bloquait le chargement.
+- **M4d** (`f664b48`) : écran Équipe (liste avec initiales, badge « Désactivé », feuille compte : rôle segmenté, création avec mot de passe temporaire affiché une fois, réinitialisation, désactivation avec confirmation, copie du mot de passe) ; Réglages enrichis (Compte, Synchronisation « À jour · HH:MM », Équipe admin, Données, durées magasin/boutique enregistrées) ; écran « Données et géolocalisation » (`docs/RGPD.md`) ; `tests/v12-equipe.test.mjs` dont scénario réel : admin crée Nina P. → première connexion → changement de mot de passe → accueil → re-déconnexion → reconnexion → visible côté admin.
+
+**Décisions « À valider par Hamdi » (M4) :** titre « Nouveau mot de passe » (différent de « Choisissez votre mot de passe » dans la spec) ; captures avec fond de carte uni (tuiles grises locales, pas le CDN CARTO) ; les journées passées sans affectation n'affichent plus de groupe vide ; « Importer les données de ce téléphone » masquée jusqu'à M6.
+
+## V1.2 M2b — Durcissement des sessions (2026-12-02)
+
+**Objectif :** corrections demandées par le testeur (Claude) avant M3.
+
+**Réalisé :**
+- Cookie persistant : échéance navigateur = 30 jours (plus un cookie de session navigateur) — la PWA iPhone ne perd plus la session à la fermeture ; le cookie est re-datiné à chaque session valide résolue, au maximum une fois par heure (le déclencheur est l'ancienneté de `derniere_activite`, la base reste l'autorité avec l'expiration).
+- Mot de passe temporaire bloquant : avec `doit_changer_mdp = 1`, la garde refuse toute action sauf `auth.me`, `auth.password` et `auth.logout` avec 403 `PASSWORD_CHANGE_REQUIRED` « Choisissez votre mot de passe pour continuer. »
+- Changement de mot de passe : toutes les autres sessions de l'utilisateur sont supprimées, la session courante survit ; `SessionsRepository::deleteAllForUser(utilisateurId, ?exceptHash)` servira aussi à `users.reset_password` et `users.deactivate` (là, sans exception).
+- Hygiène des commits : plus de captures `docs/preuves/` dans un commit de lot, sauf si le lot modifie un écran ; les captures V1.2 se font en M9.
+
+**Tests exécutés dans la session de développement :** `AuthTest.php` **25 ✓** (dont : cookie ≈ 30,0 jours, optimize avec mot de passe temporaire 403 PASSWORD_CHANGE_REQUIRED, auth.me 200, CSRF manquant 403, changement avec CSRF 200, session courante valide, autre session 401) ; `MigrateTest` 16 ✓, `PwaTest` 110 ✓, `TrafficTest` 29 ✓, `ApiIntegrationTest` 22 ✓.
+
+## V1.2 M2 — Connexion, sessions, sécurité (2026-12-02)
+
+## V1.2 M2 — Connexion, sessions, sécurité (2026-12-02)
+
+**Objectif :** comptes obligatoires dès que la base est configurée, sessions glissantes, CSRF, limitation des tentatives, droits côté serveur.
+
+**Réalisé :**
+- `src/Services/AuthService.php` : connexion (`password_hash`/`password_verify`/`password_needs_rehash`, minimum 10 caractères), sessions (jeton aléatoire 32 octets dans le cookie `pl_session` — `HttpOnly`, `Secure` hors localhost, `SameSite=Lax`, `Path=/` —, seul son hash SHA-256 en base, 30 jours glissants à chaque requête, nouveau jeton à chaque connexion), déconnexion = suppression en base, changement de mot de passe (vérifie l'actuel, met `doit_changer_mdp` à 0).
+- CSRF : jeton dérivé du jeton de session (seul le serveur peut le recalculer), renvoyé par `auth.me`, exigé dans l'en-tête `X-CSRF-Token` pour toute action qui écrit (`auth.password`, actions M3 à venir) — `hash_equals` + 403 sinon.
+- `src/Security/LoginThrottle.php` : 5 échecs par e-mail OU par IP en 15 minutes → « Trop de tentatives. Réessayez dans 15 minutes. » ; chaque tentative journalisée dans `tentatives_connexion` (jamais le mot de passe).
+- Actions API : `auth.login`, `auth.logout`, `auth.me` (utilisateur, rôle, entreprise, réglages, jeton CSRF), `auth.password`. Garde globale : dès que le bloc `db` existe, toute action sauf `ping` et `auth.login` exige une session valide (401 sinon) — sans bloc `db`, l'application reste en mode V1.1 sans compte. Table action → rôles posée pour M3.
+- `.htaccess` racine : accès web refusé à `src/`, `config/`, `database/`, `storage/`, `scripts/`, `tests/` (et aux fichiers `.sql`/`.log`/`.lock`) ; `public/` reste seul servi.
+- Correctif : `RateLimiter` refusait tout nom d'action contenant un point (`auth.login` → 429 systématique) ; motif élargi aux lettres, chiffres, points, tirets et underscores.
+
+**Tests exécutés dans la session de développement :** `AuthTest.php` **19 ✓** (connexion, mauvais mot de passe, session expirée, déconnexion, changement obligatoire, minimum 10 caractères, limitation, serveur HTTP réel : optimize sans session 401, auth.login refusé/accepté, auth.me, CSRF manquant 403, auth.password avec CSRF 200, déconnexion puis 401) ; `MigrateTest` 16 ✓, `PwaTest` 110 ✓, `TrafficTest` 29 ✓, `TimeWindowTest` 41 ✓, `AutocompleteTest` 15 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- Le jeton CSRF est dérivé du jeton de session (`sha256('pl-csrf|' . jeton)`) plutôt que stocké dans une colonne : impossible à recalculer sans le cookie, aucune migration supplémentaire.
+- La recherche de connexion regarde l'e-mail dans toutes les entreprises (5 candidats max, premier mot de passe correct) : en V1.2 mono-entreprise cela revient à la bonne entreprise, et plusieurs entreprises avec le même e-mail resteront gérables plus tard.
+- Le cookie n'est pas `Secure` en HTTP local (Laragon) : la bascule automatique se fait sur `HTTPS` et un hôte non-localhost.
+
+## V1.2 M1b — Corrections de schéma (2026-12-02)
+
+**Objectif :** corrections demandées par le testeur (Claude) avant M2.
+
+**Réalisé :**
+- `affectations` : la clé unique `(entreprise_id, date, chauffeur_id)` devient l'index simple `idx_affectation_chauffeur (entreprise_id, chauffeur_id, date)` — un chauffeur peut avoir plusieurs affectations le même jour ; l'interface affichera seulement l'avertissement « Karim B. a déjà Tournée 1 ce jour-là. » et l'enregistrement restera possible.
+- `affectations.date` et `tournees.date` passent de `DATETIME` à `DATE` (décision antérieure refusée) ; les dépôts et la copie de semaine restent compatibles.
+- `arrets` : ajout de `arrivee_lat`, `arrivee_lng`, `fin_lat`, `fin_lng` (position au moment de « Arrivé » et « Terminé »).
+- La purge à 12 mois (M8) mettra ces 4 colonnes de position à `NULL` et supprimera les `evenements` de plus de 12 mois (les heures et statuts des arrêts restent).
+- Bloc `db` ajouté dans `config/config.example.php` (valeurs d'exemple uniquement).
+- `scripts/create-admin.php` : mot de passe masqué (PowerShell `Read-Host -AsSecureString` sous Windows en terminal interactif, `stty -echo` ailleurs), demandé deux fois et vérifié identique.
+- Base locale `prime_logistics` supprimée et recréée, `migrate.php` puis `create-admin.php` relancés.
+
+**Décision validée par Hamdi :** l'`entreprise_id` reste passé explicitement à chaque requête des dépôts.
+
+## V1.2 M1 — Base MySQL et accès aux données (2026-12-02)
+
+**Objectif :** base MySQL de l'entreprise, migrations versionnées, accès PDO préparé uniquement, dépôts cloisonnés par entreprise, scripts d'exploitation.
+
+**Réalisé :**
+- `database/migrations/001_init.sql` : `entreprises` (avec réglages : dépôt, retour au dépôt par défaut, durées magasin/boutique, heure de départ habituelle), `utilisateurs` (e-mail unique par entreprise, rôle, actif, `doit_changer_mdp`), `sessions` (hash du jeton uniquement), `tentatives_connexion`, `lieux`, `tournees_types` / `tournees_types_lieux`, `affectations` (statut `prevue|en_cours|terminee|non_faite`), `tournees`, `arrets`, `pauses`, `evenements` (UUID du téléphone = clé primaire, contenu JSON). `schema_migrations` est créée par le script de migration. InnoDB, `utf8mb4_unicode_ci`, `CHAR(36)`, clés étrangères et index sur `entreprise_id` + dates.
+- `scripts/migrate.php` : applique les migrations manquantes dans l'ordre, rejouable (`--name=` pour la base de test) ; refuse l'exécution web.
+- `src/Support/Database.php` : PDO unique (`ERRMODE_EXCEPTION`, `EMULATE_PREPARES=false`, `utf8mb4`) ; `Database::available()` dit si le bloc `db` existe — absent, l'application garde le fonctionnement V1.1 sans compte.
+- `src/Repositories/` : un dépôt par agrégat (Entreprises, Utilisateurs, Sessions, Lieux, TourneesTypes, Affectations, Tournees, Arrets, Pauses, Evenements), chacun construit avec l'`entreprise_id` de la session et l'impose dans chaque requête ; UUID v4 côté serveur.
+- `config.example.php` : bloc `db` (`host`, `port`, `name`, `user`, `password`). `config/config.php` : seul ajout = bloc `db` local Laragon (`127.0.0.1`, `3306`, `prime_logistics`, `root`, mot de passe vide).
+- `scripts/create-admin.php` : crée l'entreprise si absente puis l'administrateur (nom, e-mail, mot de passe masqué, minimum 10 caractères) ; refuse l'exécution web.
+
+**Tests exécutés dans la session de développement :** `MigrateTest.php` **12 ✓** (base vide → toutes les migrations, tables et `entreprise_id` partout, `utf8mb4`, rejeu sans erreur) ; fumée des dépôts (création compte/lieu/tournée type/affectation/tournée/arrêt/pause, rapprochement 50 m, idempotence des événements) **✓** ; `PwaTest` **110 ✓** et `TrafficTest` **29 ✓** (aucune régression, le mode sans compte reste intact).
+
+**Décisions « À valider par Hamdi » :**
+- Les dépôts n'injectent pas l'`entreprise_id` automatiquement : chaque requête l'écrit explicitement en premier paramètre (`WHERE entreprise_id = ?`), pour que l'ordre des paramètres reste lisible et vérifiable.
+- Le rapprochement 50 m de M6 compare lat/lng ± 0,0005° et le nom ou l'adresse.
+
 ## Phase 1 — Fondations (2026-11-27)
 
 **Objectif :** poser les bases exécutables sans framework : configuration, autoload, API JSON, sécurité, documentation.
@@ -691,3 +813,268 @@
 **Correctifs inclus :** 16 fichiers modifiés hors de la liste initiale (le compte rendu précédent annonçait 17 par erreur) : `README.md`, `docs/ETAT_PROJET.md`, `public/assets/css/screens.css`, `public/assets/js/{autocomplete,geo,pwa}.js`, `public/assets/js/ui/sheet.js`, `public/assets/js/screens/{add,failure,history,summary}.js`, `src/Security/OriginGuard.php`, `src/Services/TomTomClient.php`, `src/Support/{ErrorHandler,HttpClient,HttpMultiClient}.php`. `public/assets/js/ui/clarte.js`, initialement non suivi, est chargé par huit écrans et précaché par `sw.js` : il est inclus. `docs/app-2026-11-29.log` est exclu et ignoré via `docs/*.log`.
 
 **Tests (30/11/2026) :** `php -l` 8/8 sans erreur ; `node --check` 26 JS à 0 erreur ; 8 suites PHP vertes (19, 24, 34, 15, 110, 20, 18, 32 assertions, 0 échec) ; `reorder-island.test.mjs` `pass 1, fail 0` ; `full-journey.test.mjs` `212 assertions, 0 échec(s)`. Les attentes figées `v28` de `PwaTest` ont été remplacées par une lecture de la version dans `sw.js` (v35) ; les deux suites Node ont été alignées sur la V1.0 et exécutées avec un serveur sur `127.0.0.1:8123`. Verdict QA : VALIDÉ. Détails dans `docs/TESTS.md`.
+
+## V1.1 L1 — Modèle de données et Réglages (2026-12-01)
+
+**Objectif :** lieux vs arrêts, tournées types, migration schemaVersion 2, écran Réglages avec dépôt, retour, domicile et durées par type.
+
+**Réalisé :** nouveau module `public/assets/js/v11.js` (types magasin/boutique, enseignes avec couleurs, créneau facultatif, `entrepriseId: null`, `normalizeTourType`, durées apprise ≥ 3 passages > durée du type, migration idempotente `migrateIfNeeded` au démarrage dans `app.js`) ; réglages étendus dans `storage.js` (`depot`, `returnToDepot` activé par défaut, `durationMagasin` 20, `durationBoutique` 5, bornes 1–90) ; Réglages : trois nouvelles sections en tête (Dépôt + retour au dépôt avec switch, Domicile, Durée d'arrêt par type avec steppers), sous-titre « Nouveautés V1.1 : dépôt, retour, durées », pied « Exporter l'historique · CSV / Excel » (intermédiaire : toast « Disponible à la prochaine mise à jour. » jusqu'au lot L6), suppression de « Durée moyenne d'un arrêt » ; le dépôt enregistré passe désormais par les Réglages (`add.js`) et revient à l'écran appelant ; `docs/SCHEMA-MySQL.sql` (référence V1.2, non branchée) ; CSS `clarte.css` : lignes `pl-vrow`, switch `pl-switch` 51 × 31, stepper `pl-stepper`, icônes building/arrowToBar/basket/box ; `v11.js` ajouté au précache `sw.js` (version inchangée, incrément complet au lot L9).
+
+**Tests :** nouveau `tests/v11-model.test.mjs` — 40 assertions, 0 échec (migration complète, idempotence, durées, bornes, tournées types). Régression : PwaTest 110 ✓ (garde-fou « réglages » mis à jour pour la V1.1 : ligne retirée, switch et steppers vérifiés), SearchScan 34 ✓, Traffic 24 ✓, TspSolver 19 ✓, AddressRecognition 32 ✓, AiService 18 ✓, suites Node unitaires vertes. `node --check` vert sur tous les fichiers modifiés.
+
+**Décisions « À valider par Hamdi » :**
+- pied des Réglages : le bouton d'export affiche un toast intermédiaire jusqu'au lot L6 ;
+- ligne Domicile non renseignée : « Ajouter mon domicile » sans sous-ligne (non couvert par la spécification) ;
+- la sous-ligne « … · affiché, jamais compté » utilise la ville reconnue du libellé, sinon « Ville ».
+
+**Blocs environnement (signalés) :** sous-agents désactivés dans DeepAI Code (rôles développeur/testeur joués par la même session) ; `npm install` refusé par le sandbox (réseau) → suites Playwright et `ApiIntegrationTest` non exécutables ; serveur local borné à des exécutions de test.
+
+**Serveur local de test :** `php -S 127.0.0.1:8011 -t public` (origine ajoutée à `app.allowed_origins` du `config/config.php` copié, seule modification autorisée).
+
+**Relance des suites Playwright et ApiIntegrationTest après installation par Hamdi (2026-12-01)** — comparaison systématique avec la base `1ba90ab` (worktree temporaire) : verts — button-contrast 51 ✓, explicit-geocode 6 ✓, webkit-sheet 45 ✓, touch-sheet CDP 390 18 ✓, full-journey 1/0 ✓, install-capsule 1/0 ✓, reorder-island 36 ✓, ApiIntegrationTest 20 ✓ ; échecs **pré-existants identiques sur la base** (donc non causés par L1, environnement/suite) — add-phase9 6/13 (caméra 44 px non mesurée en WebKit, réseau fusionné, scan IA), address-layout 4, depot-touch 8 (bouton « Annuler » absent, double CTA dépôt), known-place-swipe (timeout clic), layout-responsive (TypeError), route-map (timeout « Voir la dernière tournée »), visual-phase8bis (timeout waitForFunction). Ces 7 suites seront revues au lot L9. ApiIntegrationTest est suspendu sur sortie pipe dans ce sandbox, vert en sortie fichier.
+
+## V1.1 L2 — Moteur d'optimisation : créneaux, durée par type, fin ouverte (2026-12-01)
+
+**Objectif :** créneaux horaires par arrêt, service_min par type, retour au dépôt désactivable, trajet domicile hors totaux.
+
+**Réalisé :** nouveau `src/Services/TimeWindowPlanner.php` (simulation chronologique en secondes purs — sans objet date par tronçon —, coût = retard total × 10 + durée totale, construction par insertion la moins coûteuse en partant des créneaux les plus serrés, 2-opt/Or-opt, plafond de 5 départs alternatifs, 3 candidats) ; `OptimizationService::optimize()` étendu sans casser l'existant (`windows`, `return_to_depot`, `home`, ordre = retard minimal puis fin la plus tôt, chemin ouvert sans retour au dépôt, `home_leg` depuis la fin de tournée, hors optimisation et hors totaux, `osrm_calls` 2→3 avec domicile) ; `PredictionService::predict()` accepte `windows` et `finalService` (service du dernier arrêt compté après son arrivée en chemin ouvert) et renvoie `arrivals`/`lateS` ; API `optimize` : `return_to_depot`, `service_min` (min) par arrêt, `window` {start,end} validée « HH:MM » ou null, `home` transient, alias `start_time` ; API `predict` : `windows` et `return_to_depot` ; réponse enrichie `arrivals`, `late_total_min`, `late_stops`, `end_time`, `return_to_depot`, `home_leg`.
+
+**Tests :** nouveau `tests/TimeWindowTest.php` (fournisseur factice, aucun réseau) — 41 assertions, 0 échec : créneau respecté, attente 58 min comptée, créneau impossible → retard minimal 42 min et calcul rendu, chemin ouvert (dernier arrêt change s2→s1), service 5 vs 20 min, rétrocompatibilité (method exact, ordre imposé), domicile hors totaux, 25 arrêts en 0,46 s, « Avant 7h », facteurs horaires, cellule nulle. Régression : ApiIntegrationTest 20 ✓ (sans les nouveaux champs), PwaTest 110 ✓, TrafficTest 24 ✓, TspSolver 19 ✓, SearchScan 34 ✓, AddressRecognition 32 ✓, AiService 18 ✓, v11-model 40 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- départs alternatifs du planificateur plafonnés à 5 (la spec ne fixe pas ce nombre ; 25 arrêts restent sous la seconde) ;
+- `end_time` en chemin ouvert inclut le service du dernier arrêt (fin = travail terminé) ;
+- `arrivals` est renvoyé aussi sans créneau (attente/retard à 0) plutôt qu'absent — le front L5 l'utilise tel quel.
+
+## V1.1 L3 — Accueil et tournées types (2026-12-01)
+
+**Objectif :** le chauffeur choisit sa tournée en un toucher depuis l'accueil ; gestion rangée derrière « Gérer › ».
+
+**Réalisé :** module `tourtype-actions.js` (charger avec confirmation si la liste du jour n'est pas vide, créer, sauter aujourd'hui/rétablir, retirer avec annulation, renommer, supprimer, aperçu de carte, statistiques d'historique) ; accueil réécrit (maquette D1 V1.1) : sous-titre « … · aucun arrêt / N arrêts », ligne « Régler le dépôt » (ouvre les Réglages) tant que le dépôt manque, section TOURNÉES TYPES avec « Gérer › », rangée de cartes 132 × 76 à défilement horizontal avec pastilles d'enseignes et bord noir sur la dernière chargée, carte « + Créer » en pointillés, texte « Touchez une tournée pour la charger et la calculer. », liste du jour sans dépôt avec « Tout effacer », champ de recherche, pied « Planifier ma tournée » désactivé sans point ; écran « Tournées types » (T1) : cartes avec « N points · 8 magasins · 4 boutiques », durée moyenne et dernière date de l'historique (« jamais faite » sinon), « Modifier » / « Charger », section FICHIERS (import et Modèle : intermédiaire « à la prochaine mise à jour » jusqu'au lot L6), pied « Créer une tournée type » avec champ pré-rempli « Tournée N » ; écran détail (T2) : titre touchable (Renommer / Supprimer), aide au glissement, lignes avec numéro à la couleur d'enseigne, « Magasin · 20 min » (+ « appris : X min ») ou « Boutique · 5 min », étiquette de créneau, glisser à gauche → « Pas aujourd'hui » (#8E8E93) et « Retirer de la tournée » (#C2312B, confirmé), point sauté grisé barré avec « Rétablir », bouton « Actions » accessible au clavier/lecteur d'écran, pied « Ajouter un point » + « Charger · N » ; carte : marqueurs numérotés à la couleur d'enseigne, dépôt noir, point sauté grisé ; l'historique conserve désormais `tourTypeId`/`tourTypeName` (`live-tour.js`, `live-actions.js`) ; CSS `clarte.css` (pl-tt-*, pl-tp-*, pl-label-chip, pl-vrow dépôt 56 px) ; nouveaux modules ajoutés au précache `sw.js`.
+
+**Tests :** smoke Playwright WebKit 390 × 844 (17 contrôles verts : accueil première utilisation, création « Tournée 1 », détail, ajout de point via l'écran Ajout vers la tournée type, rangée de cartes, chargement) ; `full-journey` 1/0 ✓ ; `button-contrast` 51 ✓ ; `webkit-sheet` 45 ✓ ; `explicit-geocode` 6 ✓ ; suites Node unitaires vertes ; `depot-touch` réécrit pour le nouveau parcours (dépôt via Réglages) : 28 assertions, 2 échecs **pré-existants** (feuille à 34 px sous la safe-bottom simulée, déjà en échec sur `1ba90ab`) ; PwaTest 110 ✓ ; correction en cours de lot : la mise à jour de `tourTypeDetail` se fait sur identifiant et non plus sur écran courant (le détail restait périmé après un ajout depuis l'écran Ajout).
+
+**Décisions « À valider par Hamdi » :**
+- le bouton secondaire « Voir la tournée optimisée » reste dans le pied de l'accueil quand une tournée est calculée (comportement V1.0 conservé ; la spec ne le mentionne pas) ;
+- « Importer Excel / CSV » et « Modèle » affichent un toast intermédiaire jusqu'au lot L6 ;
+- « Ajouter un point » du détail passe encore par l'écran Ajout V1.0 (la popup L4 prendra le relais) ;
+- `loadTourType` sans dépôt réglé charge la liste mais ne lance pas le calcul (comportement de `planTour`).
+
+## V1.1 L4 — Popup « Ajouter un point » (2026-12-01)
+
+**Objectif :** un seul formulaire pour saisir un point, où qu'on soit : type, enseigne, créneau facultatif.
+
+**Réalisé :** nouveau module `screens/addpoint.js` et écran `ADDPOINT` (section `#addpoint-screen`, carte assombrie à 18 %) ; champ de recherche actif (bordure 2 px noir, bouton caméra conservé → écran Ajout en mode scan) avec la combobox V1.0 ; ligne « adresse trouvée · N km/m du dépôt » sous les suggestions ; segmenté « Magasin · 20 min / Boutique · 5 min » (durées venues des Réglages) ; puces d'enseigne avec pastille à la couleur (Carrefour City, Franprix, Monoprix, Intermarché, G20, Auchan, Autre), masquées si Boutique ; puces de créneau (Aucun, Avant 7h, Avant 10h, 7h–10h, Personnalisé → champs Début/Fin, fin requise, début facultatif) ; pré-remplissage type/enseigne/créneau du lieu connu choisi dans les suggestions ; épingle rouge #D11F2B (contour blanc 2,5 px, rond blanc, halo 16 %) avec bulle blanche du nom sur la carte, le dépôt reste en noir ; pied à deux boutons depuis une tournée type (« Juste aujourd'hui » → liste du jour, « À la tournée type » → carnet + `placeIds`), un seul bouton « Ajouter à la tournée » ailleurs ; sous-titre « Tournée 1 · lundi 1 déc. » en tournée type, « Tournée du jour » sinon ; le lieu enregistré porte type/enseigne/créneau pour l'apprentissage. Entrées : champ de recherche de l'accueil, « Ajouter un point » du détail, (L6 : « Corriger › »). Saisies 100 % via `updateQuietly` : aucune re-rendu ne casse le focus pendant la frappe. Précaché `sw.js`.
+
+**Bug pré-existant corrigé (storage.js) :** `withPlacesStore` fermait la connexion IndexedDB à la fin de CHAQUE transaction ; les appels parallèles du démarrage tombaient sur « database connection is closing » et le carnet basculait silencieusement en mémoire (tours/places jamais persistées dans le navigateur). La connexion reste ouverte désormais ; vérifié : la tournée type et les lieux s'écrivent bien dans IndexedDB après correction.
+
+**Tests :** smoke L4 WebKit (390 × 844, 375 × 667) et Chromium : 9 contrôles verts (ouverture depuis l'accueil, enseigne choisie, focus conservé pendant les puces, boutique masque l'enseigne, champs Début/Fin personnalisés, adresse géocodée, garde-fou sans adresse) ; smoke L4 bis : épingle + bulle visibles, point ajouté au jour, caméra → écran Ajout, popup depuis le détail (sous-titre « Tournée 1 »), pied à deux boutons, lieu ajouté à la tournée type (IndexedDB vérifié) ; `full-journey` 212 assertions 0 échec (parcours mis à jour : la recherche ouvre la popup, la caméra mène à l'écran Ajout) ; `explicit-geocode` 6 ✓, `add-phase9` 6/13 (échecs identiques à la base, à revoir en L9), `known-place-swipe` timeout (comme la base) ; `depot-touch` 28 assertions / 2 échecs pré-existants (safe-bottom) ; Node unitaires vertes ; PwaTest 110 ✓ ; TimeWindowTest 41 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- pas d'auto-focus du champ à l'ouverture : le clavier virtuel relevait le panneau et masquait l'épingle sous les barres du haut ; l'utilisateur touche le champ pour taper (carte et épingle lisibles dès l'ouverture) ;
+- l'épingle se place au centre de la carte (les insets de recadrage la gardent dans la bande visible) et suit l'adresse choisie quand elle existe ;
+- saisie libre validée (Entrée ou « Utiliser ») : géocodage direct de la saisie via `resolve_address`, sans passer par la liste du jour.
+
+## V1.1 L5 — Écran « Tournée prête » avec créneaux (2026-12-01)
+
+**Objectif :** l'écran « Tournée prête » affiche les arrivées, les attentes et les retards de créneaux, et laisse choisir le retour au dépôt pour la tournée.
+
+**Réalisé :** en-tête : titre = nom de la tournée type chargée (sinon « Votre tournée »), sous-titre « Lundi 1 déc. · N arrêts », étiquette « ✓ Optimisée » / « Ordre personnalisé » ; carte « Fin de tournée » (heure 26 px à droite, ligne domicile : « Retour domicile +24 min · arrivée ~10:06 » via `home_leg`, lien « Ajouter mon domicile » si absent) ; ligne « Retour au dépôt / Pour cette tournée seulement » avec switch (valeur initiale = Réglages, le changement relance le calcul) ; bandeau d'alerte orange quand un créneau est dépassé (premier retard nommé, « et N autres ») ; grille de 4 chiffres inchangée ; légende « Ordre optimisé · magasin 20 min · boutique 5 min » (durées des Réglages) ; lignes d'arrêts : numéro rond rouge, nom, sous-ligne type « Magasin · 20 min / Boutique · 5 min » + « · avant 7h ✓ », « · attente 6 min (ouvre 06:00) » ou « · créneau 7h–10h dépassé de 25 min » (en #7A4A00), à droite l'arrivée en gras et le trajet en dessous ; carte : arrêts en retard en orange #F5A623 avec chiffre noir ; sans retour au dépôt : aucune ligne ni tronçon vers le dépôt ; pied : un seul bouton « ▶ Démarrer la tournée » ; Réorganiser : la simulation locale (`tour-reorder.js`) évalue désormais attentes et retards (`evaluateOrder` renvoie `detail` + `lateTotalMin`) et les affiche dans les lignes de l'éditeur. `planTour` envoie `service_min` (apprentissage puis durées des Réglages), `window`, `return_to_depot`, `home` ; `tour-model.js` transporte `arrivals`, `late_stops`, `late_total_min`, `end_time`, `return_to_depot`, `home_leg`.
+
+**Tests :** smoke L5 (WebKit 390 × 844, tactile) : titre/badge, carte Fin de tournée, lien domicile, ligne retour au dépôt + switch, bannière de retard, légende des durées, numéros 1..3, sous-lignes type, pied à un bouton, switch → recalcul sans ligne « Retour au dépôt » — tout vert ; `full-journey` 212 assertions 0 échec ; `depot-touch` 2 échecs pré-existants ; PwaTest 110 ✓ ; TimeWindowTest 41 ✓ ; AddressRecognition 32 ✓ ; TspSolver vert ; SearchScan 34 ✓ ; Traffic 24 ✓ ; AiService 18 ✓ ; Node unitaires toutes vertes ; correction en cours de lot : la switch remettait `tourReturnToDepot` à zéro au recalcul (le retour repart des Réglages uniquement pour une NOUVELLE tournée : bouton « Planifier » et chargement d'une tournée type).
+
+**Décisions « À valider par Hamdi » :**
+- la carte de prévision « Fin prévue · fourchette · trafic » (D5) est remplacée par la carte « Fin de tournée » de la spec L5 ; l'information trafic n'apparaît plus sur cet écran (les données restent calculées) ;
+- la fin affichée est `end_time` du serveur (inclut le service du dernier arrêt) ;
+- `window_ok: false` peut s'afficher avec « dépassé de 0 min » quand l'arrivée dépasse la fin de moins de 30 s (arrondi minute) ;
+- la simulation locale du Réorganiser utilise les durées apprises (`serviceById`) comme V1.0 ; l'écart éventuel avec le calcul serveur (durées par type) est signalé si l'enregistrement passe par le réseau.
+
+## V1.1 L6 — Import / export Excel et CSV (2026-12-01)
+
+**Objectif :** lire un fichier Excel/CSV de tournées, vérifier les points localisés, exporter l'historique, une tournée terminée ou une tournée type.
+
+**Réalisé :**
+- serveur (`ScheduleFileService.php` + actions `import`, `model`, `export`) : CSV `;` ou `,` détecté, UTF-8 avec/sans BOM, Windows-1252 converti ; XLSX natif ZipArchive + SimpleXML (sharedStrings, première feuille, heures en fraction de jour → HH:MM) ; bornes 2 Mo / 500 lignes ; type Magasin/Boutique insensible à la casse (vide → Magasin), enseigne inconnue → Autre, créneaux « 7h », « 7h30 », « 07:30 » ; modèle téléchargeable avec 2 lignes d'exemple (CSV toujours, XLSX si ZipArchive) ; export CSV `;` UTF-8 avec BOM (dates JJ/MM/AAAA, heures HH:MM) ou XLSX natif, en téléchargement direct ;
+- téléphone : « Importer Excel / CSV » ouvre le sélecteur de fichier ; « Lecture du fichier… » puis « Localisation x/n » ; localisation ligne par ligne — carnet d'abord (`matchPlaces`, correspondances proches < 50 m), puis `resolve_address` (cache serveur existant), 250 ms entre les appels ; statuts Trouvé (1 résultat fiable), Douteux (plusieurs résultats non regroupés ou numéro manquant), Introuvable (0 résultat ou réseau indisponible) ; aucune ligne n'est enregistrée avant la confirmation ;
+- écran « Vérifier l'import » (carte voilée 12 %) : grille Trouvés (vert 20 px) / Douteux (#7A4A00) / Introuvable (#C2312B), texte « Colonne « Tournée » : Tournée 9 · type et créneaux lus pour N lignes », groupe À VÉRIFIER (rond orange 26 px « ! » + raison + « Choisir › » qui liste les résultats possibles ; rond rouge à croix blanche + « Corriger › » en rouge qui ouvre « Ajouter un point » pré-rempli — adresse, type, enseigne, créneau — et ramène la ligne en « trouvé »), groupe TROUVÉS (rond vert à coche, « N points localisés », « Voir la liste › »), pied « Annuler » + « Ajouter N points » ; chaque nom de la colonne « Tournée » crée ou complète une tournée type sans doublon de lieu (< 50 m) ; sans colonne « Tournée » → ajout à la tournée du jour ;
+- exports : Réglages → « Exporter l'historique · CSV / Excel » (feuille CSV/Excel, une ligne par arrêt : Date, Tournée, Ordre, Nom, Adresse, Type, Enseigne, Créneau, Arrivée prévue/réelle, Fin sur place, Statut, Motif d'échec, Retard (min) ; type/enseigne/créneau enrichis depuis le carnet via `placeId`) ; récapitulatif → « Exporter » (secondaire) au pied ; tournée type → feuille du titre « Exporter » (format du modèle, réimportable) ;
+- `tests/ImportExportTest.php` : 19 assertions 0 échec (séparateur, BOM, Windows-1252, normalisation, bornes, BOM d'export, guillemets, modèle, XLSX écrit/relu, fraction de jour → 07:00).
+
+**Tests :** smoke L6 (WebKit, SW bloqué, réseau simulé) : revue 1/1/1 → colonne Tournée « Tournée 9 », douteux « Choisir › », introuvable « Corriger › », pied « Annuler | Ajouter 1 point », choix → 2/0/1, confirmation → tournée type « Tournée 9 » complétée avec 2 lieux (doublon < 50 m évité) ; smoke L6 bis : « Corriger › » ouvre la popup pré-remplie (adresse, Magasin, Franprix, 7h–10h), confirmation → revue 1/0/0 ; export CSV vérifié par curl (BOM + guillemets + en-têtes) ; régressions : full-journey 0 échec, explicit-geocode 6 ✓, depot-touch 2 échecs pré-existants, Node unitaires vertes, PwaTest 110 ✓, TimeWindowTest 41 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- la localisation se fait depuis le téléphone (carnet puis `resolve_address`) : le serveur ne géocode jamais les lignes lui-même (les données restent locales, la petite pause est côté client) ;
+- « Modèle » télécharge le CSV par défaut ; l'XLSX du modèle dépend de ZipArchive (actif sur ce serveur de test ; sur un serveur sans Zip, message dédié) ;
+- « Corriger › » enregistre le lieu corrigé dans le carnet puis marque la ligne « trouvé » ; la ligne reste modifiable jusqu'à « Ajouter N points » ;
+- l'export XLSX écrit toutes les cellules en texte (heures « HH:MM », créneaux « 07:00–10:00 ») : Excel les lit telles quelles ;
+- l'export de l'historique n'a pas d'Arrivée prévue par arrêt quand la prévision n'a pas été persistée avec la tournée (colonne vide).
+
+## V1.1 L7 — Pause (2026-12-01)
+
+**Objectif :** mettre la tournée en pause (déjeuner, essence, autre), exclure ce temps de la tournée, reprendre sans perdre la file.
+
+**Réalisé :** pilule « ❚❚ Pause » à droite de l'en-tête live (pause immédiate, motif « Déjeuner » par défaut) ; écran « En pause » (carte de chrono 48 px qui tourne chaque seconde, « Temps de pause, exclu de la tournée », segmenté Motif Déjeuner / Essence / Autre modifiable pendant la pause, chiffres Fin prévue ~ / Décalage +N min (brun #7A4A00) / Pauses « n · m min », ligne « Après la pause » avec le prochain arrêt et son arrivée repoussée, pied « ▶ Reprendre la tournée ») ; l'arrêt sur lequel on vient d'arriver n'est pas interrompu — la pause part de l'heure du clic ; Dynamic Island persistante (fond #3A2A00, barres orange #F5A623, « Pause · Motif / fin prévue décalée », bouton « Reprendre » à droite) qui reste au-dessus de la file des notifications jusqu'à la reprise ; Island « Tournée reprise » 3 s après reprise ; capsule de carte : le chrono affiche « ❚❚ m:ss » en brun pendant la pause ; données : `pauses { count, totalS, history[{ reason, startedAt, endedAt, durationS }], current }` dans la tournée, persistées (la pause survit à la fermeture de l'appli ; au boot, l'écran LIVE s'ouvre aussi quand la tournée est `paused`) ; motifs limités à la liste PAUSE_REASONS (tout motif inconnu → « Autre ») ; historique plafonné à 50 pauses ; calculs : `recomputeTotals` ajoute `pauseS` et exclut le temps de pause de Conduite et Sur place (effectif = réel − pauses), le « delta » fin prévue est recalé sur le temps effectif ; `recalculateLive` décale la fin prévue ET les arrivées futures de la pause en cours (les échéances glissent pendant la pause, « Pour cette tournée seulement » respecté) ; reprise : la pause finie devient une entrée d'historique et les prévisions repartent de l'heure réelle de reprise.
+
+**Tests :** smoke L7 (WebKit 390 × 844, tactile, SW bloqué) : 18 contrôles verts — pilule visible, titre « En pause » + sous-titre « depuis … · 1 arrêt sur 3 fait », chrono qui tourne, note, motif présélectionné, grille des 3 chiffres avec décalage +N min, ligne « Après la pause », pied « Reprendre la tournée », Island « Pause · Déjeuner / fin prévue décalée / Reprendre », capsule « ❚❚ » brun, motif modifiable pendant la pause (Essence), pause survit au rechargement, reprise → statut `in_progress` + historique (motif, durée ≥ 1 s) + Island « Tournée reprise », aucun échec JS. `full-journey` 212 assertions 0 échec ; `live-tour` 14 tests (4 nouveaux : motifs, pause idempotente, reprise → historique, `recomputeTotals` exclut les pauses) ; `history`, `phase10`, `reorder-island`, `route-style`, `touch-sheet`, `webkit-sheet`, `place-book`, `backup`, `install-capsule`, `button-contrast`, `explicit-geocode` vertes ; suites PHP toutes vertes (PwaTest 110, TimeWindow 41, ImportExport 19, AddressRecognition 32, SearchScan 34, Traffic 24, AiService 18, ApiIntegration ✓) ; échecs pré-existants inchangés (route-map, layout-responsive, address-layout, visual-phase8bis, add-phase9, known-place-swipe — re-vérifiés sur le worktree base `1ba90ab`) ; `v11-model` : même sortie que la base (déjà faux avant, repris au L9).
+
+**Adaptation de test :** PwaTest interdisait tout `setInterval` dans `live.js` (règle « aucun compteur » de V1.0, valable pour la tournée en cours). Le chrono de l'écran « En pause » (spec L7) est un compteur légitime : la règle interdit désormais tout `setInterval` AVANT la section marquée « V1.1 L7 » du fichier (le chrono de pause est le seul compteur autorisé).
+
+**Décisions « À valider par Hamdi » :**
+- « Mettre en pause » démarre sur le motif « Déjeuner » (le plus fréquent), modifiable d'un geste pendant la pause ; aucune boîte de motif à l'entrée (plus rapide sur le terrain) ;
+- le décalage affiché (« Décalage +N min ») mesure le glissement total de la fin prévue (pauses + retard accumulé), cohérent avec la carte « Fin de tournée » ;
+- la fenêtre de la Dynamic Island se ferme au glissement horizontal comme une notification courte, mais revient après la notification en cours ; elle disparaît définitivement à la reprise ;
+- les pauses restent dans l'historique exporté au L6 ? Non : l'export d'arrêts n'inclut pas les pauses (une ligne par arrêt). À décider pour V1.2 si utile.
+
+## V1.1 L8 — Fin de tournée (2026-12-01)
+
+**Objectif :** récapitulatif « Tournée terminée » conforme à la maquette L8, avec le temps de pause et le trajet domicile.
+
+**Réalisé :** Island « Tournée enregistrée » à coche verte (#30D158 sur rond #1E3A24) avec le sous-titre « Tournée du jour (ou nom de la tournée type) · disponible dans l'historique » au moment de la clôture (l'archivage reste non bloquant) ; sous-titre de l'écran : « Tournée 1 · lun. 30 nov. · 05:02 → 09:48 » (nom de la tournée type si connu, sinon « Tournée du jour ») ; deuxième grille de chiffres : Livrées (vert) / Échecs (rouge) / **Pauses** (« 21 min », remplace « Non visités ») ; ligne « Fin réelle **09:48** · prévue 09:42 » avec étiquette « +6 min » colorée : orange #FFF6E5/#7A4A00 si en retard, vert #E6F4EA/#1E6B32 si en avance ; la référence « prévue » est décalée du total des pauses (règle L7 : le temps de pause ne compte pas comme retard) ; carte : la tournée reste visible (tronçons faits gris, reste en pointillés) PLUS le trajet domicile en pointillés noirs sur halo blanc, dernier arrêt visité en **rond noir 14 px à numéro blanc** (nouveau marqueur `.marker-last`), maison en rond blanc cerclé de noir ; carte « Retour au dépôt » affichée seulement si la tournée prévoyait le retour au dépôt (`plan.returnToDepot`) ; carte « Rentrer à la maison » : « Domicile », durée 24 px + « 22,6 km · arrivée ~10:19 », boutons « Y aller » / « Plus tard », note « Départ du dépôt (ou de votre position à plus de 1 km) · trajet non compté » ; pied « Exporter » (secondaire, flèche vers le haut) + « Fermer » (principal) — le pied manquait dans la branche normale de `renderSummary` (seule la branche « aucun récapitulatif » en avait un).
+
+**Tests :** smoke L8 (WebKit 390 × 844, tactile, SW bloqué) : 15 contrôles verts — Island titre + détail nom, titre/sous-titre, grille Temps total/Conduite/Sur place, grille Livrées/Échecs/Pauses (valeur « 21 min » injectée, pause réelle de 1 s conservée dans l'historique), ligne Fin réelle, étiquette colorée, cartes Domicile, mention « trajet non compté », pied Exporter/Fermer, dernier arrêt rond noir sur la carte, trajet domicile en pointillés, aucun échec JS. `full-journey` 212 assertions 0 échec ; `live-tour`, `history`, `phase10`, `route-style`, `reorder-island` vertes ; PwaTest 110 ✓, TimeWindow 41 ✓, ImportExport 19 ✓, `v11-model` 40 ✓.
+
+**Décisions « À valider par Hamdi » :**
+- « Non visités » disparaît de la deuxième grille au profit de « Pauses » (maquette L8) ; le décompte des arrêts non visités reste visible dans la timeline et le toast de confirmation de fin ;
+- une tournée sans tournée type nommée s'affiche « Tournée du jour » dans l'Island et le sous-titre (la maquette suppose une tournée type nommée « Tournée 1 ») ;
+- la carte de la fin de tournée montre maintenant la tournée ET le trajet domicile (V1.0 ne montrait que le retour domicile) — conforme à la maquette L8.
+
+## V1.1 L9 — Finition (2026-12-02)
+
+**Objectif :** version, cache, tests de parcours complets, captures, documentation.
+
+**Réalisé :**
+- Version **1.1** (`settings.js VERSION`) affichée dans Réglages › À propos ; cache `prime-v36` / `ASSET_VERSION v36` alignés dans `public/sw.js` et `public/index.php` ; `screens/failure.js`, `backup.js`, `state-demo.js` ajoutés au précache (précache vérifié par script : tous les fichiers existent).
+- Correctif réel : `tourtype-actions.js` `loadTourType` perdait le créneau du point (`window ?? null` manquant) — le créneau sautait à chaque chargement d'une tournée type.
+- Correctif réel (découvert par le T9 de `layout-responsive`) : la feuille **Navigation** écrasait ses libellés en pastilles de 44 px (`row-button` est un bouton rond d'icône) ; remplacé par des lignes pleine largeur `result-choice` avec label tronqué et détail grisé. Vérifié à 390 × 844 : rangées pleine largeur, sélection surlignée, aucun débordement.
+- Nouveau test de parcours complet **`tests/v11-journey.test.mjs`** (390 × 844 tactile, SW bloqué, `elementFromPoint` sur chaque bouton touché, aucune erreur console/pageerror) : accueil vide (ligne « Régler le dépôt › », grande carte « Créez votre première tournée type », « Planifier ma tournée » désactivé) → Réglages (dépôt, retour dépôt désactivé, domicile, durées) → création « Tournée test » → popup Ajouter un point ×2 (magasin « Avant 7h » via Entrée, boutique) → tournée prête (retour domicile, pas de tronçon dépôt) → Démarrer → pause 61 s (chrono, motif) → Reprendre → terminer → récap avec carte domicile → Exporter CSV → accueil : « Tournée test » au bord noir. **48 contrôles verts.**
+- Nouveau test d'import **`tests/v11-import.test.mjs`** avec fixtures `tests/fixtures/import-modele.csv` (242 o) et `.xlsx` (2 107 o, générées par `ScheduleFileService`) ; mock de géocodage lisant le **POST body** (`postDataJSON().query`) ; écran « Vérifier l'import ». **11 contrôles verts.**
+- **`tests/layout-responsive.test.mjs` réécrit pour le design Clarté V1.1** (les anciens sélecteurs V1.0 ne décrivaient plus l'interface) : barre de stats dans la barre fixe, radio d'échec `.pl-radio__item`, titre live tronqué, calendrier `.pl-cal__days`, pied T6 `sheet-footer`, T7 (chrono d'accueil) et T8 (ligne Dépôt dans Réglages via `.pl-vrow`, retrait `app-loader` après rechargement) réécrits, T9 (feuille Navigation sans débordement + légende des durées « magasin 20 min · boutique 5 min » qui remplace l'ancienne carte « Sur place 1 h »). **170 assertions, 0 échec.**
+- **`tests/route-map.test.mjs` réparé** (69 contrôles verts) : sélecteur « Voir la tournée optimisée » et cadrage sans marge de 20 px.
+- 22 captures 390 × 844 et 360 × 780 dans `docs/preuves/v1.1/` (accueil première utilisation, tournées types, détail, ajout de point, tournée prête, en pause, terminée, import, réglages).
+- Documentation : `docs/SPEC-V1.1.md` (copie des parties 2 et 3 du brief), `docs/TESTS.md` (état des suites et pièges), `docs/ETAT_PROJET.md`, ce journal, `CHANGELOG.md` (`## [1.1.0]`).
+
+**Tests :** `v11-journey` 48 ✓, `v11-import` 11 ✓, `v11-model` 40 ✓, `layout-responsive` 170 ✓, `route-map` 69 ✓, `full-journey` 212 ✓, `reorder-island` 36 ✓, `webkit-sheet` 45 ✓, `button-contrast` 51 ✓, `install-capsule` 14 ✓, `explicit-geocode` 6 ✓, `live-tour` 14 ✓ ; PHP PwaTest 110 ✓, TimeWindow 41 ✓, ImportExport 19 ✓ ; `php -l`, `node --check`, `git diff --check` OK.
+
+**Échecs restants (pré-existants, identiques sur la base `1ba90ab`) :** `add-phase9` (crash, écran Ajouter V1.0), `depot-touch` (3 OK / 9 échecs des deux côtés), `known-place-swipe` (timeout identique), `address-layout` (4/4 identique), `visual-phase8bis` (7/2 identique), `touch-sheet` (crash « Application non prête » identique) — suites V1.0 périmées par le design Clarté V1.1, équivalents couverts par les suites V1.1 ; nettoyage à décider pour V1.2. Détails dans `docs/TESTS.md`.
+
+**Pièges de test documentés :** `apiRequest` en POST JSON (mock via `postDataJSON().query`) ; champ « Ajouter un point » n'agit qu'à l'Entrée ; vider le store `tours` d'IndexedDB entre deux runs ; retirer `#app-loader` après rechargement avant le premier tap ; WebKit headless peut figer les captures sur les feuilles animées (vérifier par le DOM) ; `.pl-switch` instable au `tap()` pendant l'animation (cliquer via `evaluate`).
+
+**Décisions « À valider par Hamdi » :**
+- les six suites V1.0 périmées restent en échec dans le dépôt (à supprimer ou réécrire en V1.2) ;
+- les fixtures d'import sont commitées dans `tests/fixtures/` ;
+- « Sur place 1 h » (V1.0) n'existe plus : les durées d'arrêt sont dans la légende de l'ordre optimisé.
+
+## V1.1.1 C — Correctifs de recette V1.1 (2026-12-02)
+
+**Objectif :** corriger les écarts constatés à la recette de la V1.1 (partie 2 du brief V1.2), sans changer le design ni les flux.
+
+**Réalisé :**
+- **C1 — Fin de tournée** (`screens/summary.js`) : carte « Retour au dépôt » supprimée ; `returnToDepot` lu depuis `tour.plan.returnToDepot` (ou `return_to_depot`) et transporté par `planSnapshot()` de `live-tour.js` ; une seule carte « Rentrer à la maison », visible sans défiler en 390 × 844 ; notes exactes « Départ du dernier arrêt (pas de retour au dépôt) · trajet non compté », « Départ du dépôt · trajet non compté », « Départ de votre position · trajet non compté » (le « dans la tournée » est retiré).
+- **C2 — Tournée prête** : cause racine du créneau perdu trouvée dans `tourtype-actions.js` (`loadTourType` ne recopiait pas `place.window`) — corrigée ; nouvelle fonction partagée `windowLabel()` (`ui/format.js`) qui produit « avant 7h », « 7h–10h », « 7h30–10h » et sert à `tour.js`, `tourtype.js` et `live.js` ; ligne d'arrêt restructurée (`pl-order__main`) : nom 16 px, sous-ligne 13 px grise **sous** le nom (type seul, durée retirée).
+- **C3 — Accueil** : cause racine des pastilles invisibles = `el()` (`ui/dom.js`) ignorait la clé `style` ; la boucle ajoutée, les pastilles d'enseigne réapparaissent (4 au maximum, Boutique et Autre comprises) ; champ « Rechercher une adresse » sur fond blanc `#FFFFFF` avec liseré `--color-separator`.
+- **C4 — Détail d'une tournée type** : `.pl-title-button` à 22 px / 700 / −0,4 px / 28 px et chevron 22 px `#AEAEB2` (`tourtype.js` passe l'icône de 14 à 22 px).
+- **C5 — En pause** : Dynamic Island « MM:SS · fin prévue décalée » rafraîchie chaque seconde (`updateIslandDetail` dans `ui/island.js`, minuteur stoppé à la reprise) ; plus de point vert devant le chrono de la capsule pendant la pause (`app.js`) ; pilule « ❚❚ Pause » sans barres décoratives ; « APRÈS LA PAUSE » en légende au-dessus d'une ligne pleine largeur, avec à droite « ~09:31 » et la durée du tronçon dessous.
+- **C6 — Repli OSRM** (`src/Services/Prediction/LegTimer.php`) : toute `RuntimeException` réseau des clients convertie en `TrafficUnavailableException` → repli OSRM `osrm-coef` avec motif `error` ; `OptimizationService` et `public/api/index.php?action=predict` exposent `traffic.source` normalisé `tomtom`/`osrm`.
+- **C7 — Captures et tests** : `migrateIfNeeded()` (`v11.js`) recopie désormais le dépôt V1.0 dans les Réglages **même si `schemaVersion` vaut déjà 2`, puis retourne `{ migrated: false, depotMigrated }` ; `layout-responsive` T8 repart d'un état V1.0 propre ; attente obligatoire de la disparition de `#app-loader` avant chaque capture.
+- **C8 — Ménage** : `tests/tmp-smoke-l3.mjs` et les six suites V1.0 périmées supprimés ; `git worktree prune` exécuté ; tableau de reprise dans `docs/TESTS.md`.
+- **Version** : **1.1.1** (Réglages › À propos), cache `prime-v37` / `v37`.
+
+**C6 complété dans `TomTomClient`** (l'action `route` répondait 500 sans TomTom), séparateur « · » de la sous-ligne, attente du chargement pour les captures 360, sélecteur T7 ; suites Playwright lancées par Claude sous Chrome : v11-journey 53/53, layout-responsive 170/170, v11-import 11/11, route-map 69/69, reorder-island 34/34, full-journey 211/212 (tuiles de carte uniquement).
+
+**Tests exécutés dans la session de développement :** `TrafficTest.php` **29 ✓** (nouvelles assertions : « TomTomClient lève TrafficUnavailableException quand le client HTTP lève RuntimeException », « TomTom injoignable => repli OSRM sans trafic en direct », « optimize expose traffic.source = osrm en repli », « optimize reste calculé quand TomTom est injoignable », « optimize expose traffic.source = tomtom quand le direct fonctionne ») (nouvelles assertions : « TomTom injoignable => repli OSRM sans trafic en direct », « optimize expose traffic.source = osrm en repli », « optimize reste calculé quand TomTom est injoignable », « optimize expose traffic.source = tomtom quand le direct fonctionne ») ; `v11-model.test.mjs` **41 ✓** (« dépôt recopié même si le schéma est déjà en 2 », « reprise du dépôt sans effet une fois le dépôt en place ») ; `PwaTest.php` **110 ✓**.
+
+**Non exécuté ici :** les suites Playwright (WebKit et Chromium échouent au lancement avec `spawn EPERM` : le bac à sable de la session bloque la création du sous-processus) et donc les captures de `docs/preuves/v1.1/`. Elles sont lancées et les captures refaites par le relecteur, hors de la session de développement. Assertions ajoutées en attente de cette exécution : récap 360 « Départ du dernier arrêt (pas de retour au dépôt) · trajet non compté », carte Domicile entière visible à 390 × 844, absence de carte « Retour au dépôt », ligne d'arrêt 16 px / 13 px empilée avec créneau « avant 7h ».
+
+**Décisions « À valider par Hamdi » :**
+- `traffic.source` est normalisé en `tomtom` / `osrm` dans les réponses publiques, alors que `LegTimer` garde en interne `osrm-coef` (détail du coefficient horaire) : contrat stable pour le téléphone sans changer le moteur.
+- `returnToDepot` est transmis au téléphone par `planSnapshot()` et accepté sous les deux graphies (`returnToDepot` / `return_to_depot`) pour ne pas casser les tournées déjà enregistrées.
+- Le dossier du worktree `%TEMP%\pl-base` est retiré de Git mais n'a pas pu être effacé (droits Windows hors espace de travail) : `git worktree list` ne le référence plus, le dossier peut être supprimé à la main.
+
+## V1.1.2 — Lot D : route réelle, position en direct, fiche du point (2026-12-03)
+
+**Objectif :** terminer le Lot D commencé par DeepAI (arrêté avant le commit) : D1 tracé routier réel par tronçon, D2 position en temps réel, D3 nom obligatoire, contact et fiche du point.
+
+**Réalisé :** reprise du travail non commité laissé sur `v1.1` (fichiers modifiés après le commit M4f), revue et nettoyage (indentation, traces de débogage `console.error` qui faisaient échouer `reorder-island`, essai non demandé sur le glisser de Réorganiser annulé, styles déplacés dans `clarte.css` avec les jetons de couleur). Compléments : tracé TomTom en secours d'OSRM dans `optimize`, trajet domicile approximatif signalé, capsule « Tracé approximatif » (au lieu d'une pastille sur la carte), suivi GPS repris à la réouverture d'une tournée et point bleu affiché dès le lancement, perte de signal passagère tolérée 10 s, nom/contact recopiés dans les arrêts des tournées types et de la liste du jour, type/enseigne/créneau conservés dans la tournée en cours, modification du nom et du contact depuis une tournée type, export des colonnes de contact, enregistrement du nom à l'import, lignes « nom puis adresse » sur deux lignes, fiche du point réécrite (heures HH:MM, enseigne lisible, carnet de lieux en complément, glisser pour fermer), bogue `getState` absent dans `map.js` corrigé.
+
+**Tests :** PHP toutes vertes (PwaTest 110, RouteGeometry 13, ImportExport 22, TimeWindow 41, Traffic 29, ApiIntegration 22, AddressRecognition 32, SearchScan 34, AiService 18, Autocomplete 15, TspSolver) ; Node et navigateur vertes (v112-lot-d 91, full-journey 212, layout-responsive 170, route-map 69, webkit-sheet 45, button-contrast 51, v11-model 41, v11-journey, v11-import, install-capsule 14, explicit-geocode 6, live-tour, history, phase10, place-book, route-style, backup). Exécutées sous Chromium mobile (WebKit indisponible dans l'environnement de reprise) avec le faux OSRM local : `reorder-island` garde 2 contrôles de glisser propres à Chromium (même résultat sur la base `2053b0e`), à relancer sous WebKit.
+
+**Reste à faire :** relancer les suites Playwright sous WebKit sur le poste, validation iPhone, report du lot dans `v1.2` (colonnes `lieux.nom`, `telephone`, `email`, `informations`, API, sync, RGPD, cache v39) en gardant le contrôle M4f V12-HOME.
+
+
+## V1.2 — lots R, M5, M8 (en cours)
+
+- **Fusion v1.1 → v1.2** (`Merge v1.1 dans v1.2`) : titres de `ETAT_PROJET.md` et `TESTS.md` pris dans la version v1.2 ; sections des deux côtés conservées. Fichiers de tests en conflit éventuels à lister à la relecture.
+- **Lot R** (`database/migrations/002_lieux_contact.sql`) : nom des lieux obligatoire (60 car.) ; téléphone (40), e-mail (120, validé), informations (500). Les noms vides existants reçoivent enseigne + adresse, sinon « Point ». Mention RGPD ajoutée.
+- **Lot M5** (`public/assets/js/sync-queue.js`) : file IndexedDB, envoi par lots de 50, retrait après accusé (`recu`, `doublon`, `refuse`). Les `refuse` sont retirés pour ne pas bloquer la file. Non fait : cache des affectations (`tours.today`), émission de `reorganiser` et `point_ajoute`, cache de l'écran hors ligne, notification de planning modifié.
+- **Lot M8** : `scripts/check-server.php` (OK/ÉCHEC, sans clé affichée), `docs/DEPLOIEMENT-IONOS.md`. `scripts/purge.php` était déjà présent et conforme.
+
+**Décisions « À valider par Hamdi » (V1.2) :** migration 002 et repli de nom « Point » ; compte rendu de la fiche de lieu enregistré via `places.save` en mode compte ; `refuse` retiré de la file ; `check-server.php` exige PHP 8.2 (la spec), alors que le projet annonce 8.1+ ; `docs/ETAT_PROJET.md` garde la mention historique « cache v38 » de la v1.1.2.
+
+**Reste à faire :** M6 (import des données du téléphone, `migration.import_device`), M7 (import/export serveur, filtre chauffeur), M9 (version 1.2.0, CHANGELOG, tests et captures, décisions finales), M5 compléments listés ci-dessus.
+
+## V1.2 — lots M6, M7 et M9 (partiels)
+
+- **M6** : `migration.import_device` (admin, dispatcher) reprend les lieux de l'export local, sans domicile. Rapprochement par `findProche` (boîte d'environ 50 m, même nom ou adresse) ; rejeu sans doublon. Bouton « Importer les données de ce téléphone » dans Réglages. Tournées types et historique non repris.
+- **M7** : sur compte, l'import Excel/CSV écrit les tournées types et les lieux via `tourtypes.save` (réservé à admin et dispatcher). Non fait : filtre « Chauffeur » et période dans l'export d'historique.
+- **M9** : version 1.2.0 dans Réglages › À propos. CHANGELOG `[1.2.0]` non rédigé tant que M7 n'est pas complet.
+
+**À valider par Hamdi (M6, M7)** : rapprochement des lieux par nom et boîte de 0,0005° (au lieu d'un rayon strict de 50 m) ; import Excel sur compte sans colonne « Tournée » : le point reste ajouté à la tournée du jour en local ; `tourtypes.save` crée les lieux nouveaux sans id (rapprochement côté serveur).
+
+**Reste à faire :** M7 (filtre chauffeur et période à l'export), M6 (tournées types et historique), M9 (CHANGELOG 1.2.0, documentation finale).
+
+## V1.2 — tests serveur et correctifs (Claude)
+
+Bugs trouvés par les tests serveur, corrigés :
+
+- **`places.save` en HTTP 500** pour admin et dispatcher : `$contactDe` manquait dans les variables importées par la fonction.
+- **Contrat de synchronisation** : l'arrivée, la fin sur place et l'échec étaient refusés par le serveur (aucun lieu envoyé), puis retirés de la file : les arrêts étaient perdus. Le téléphone envoie maintenant le lieu de l'arrêt (`arretPourSync`) ; le départ porte tous les arrêts prévus et le serveur les crée dès le départ (un arrêt jamais visité reste « prevu ») ; l'échec et la fin sur place créent l'arrêt s'il manque. La fin de tournée envoie ses totaux.
+- **Contact absent de `tours.today` et `tourtypes.list`** : `findAvecLieux` ne lisait ni téléphone, ni e-mail, ni informations.
+- **Reprise de l'historique** : les points inconnus du carnet gardent leur nom et leur adresse (avant : nom = adresse, adresse vide).
+- **Migration 002** : un lieu d'enseigne « Autre » sans nom ne reçoit plus le préfixe « Autre ».
+- Cache PWA `v40`.
+
+Nouvelle suite `tests/V12ServeurTest.php` (59 assertions, voir `docs/TESTS.md`). Restent : refonte du design dispatcher/admin, puis tests d'interface et captures en une seule passe.
+
+
+## V1.2 — Design Liquid Glass (admin/dispatcher)
+
+Application du design « Liquid Glass » (docs/DESIGN-Mobile-Dispatcher-LiquidGlass.md) aux écrans admin et dispatcher en 4 lots, un commit par lot. Le chauffeur garde exactement le design « Clarté » ; le mode sans compte n'est pas touché ; aucune action de l'API, de `src/` ni de la base n'a changé.
+
+- **Lot 1 — socle** (`8c5aa58`) : `public/assets/css/liquid-glass.css` (variables, `.win` fenêtre, `.lg` verre, cartes et listes, boutons pilules, lentille, notification, Dock ; repli opaque sans `backdrop-filter`, `prefers-reduced-motion` respecté) ; `public/assets/js/liquid-glass.js` (classes `role-bureau` / `lg-auth`, Dock des 9 icônes avec noms, point actif et défilé vers l'icône active) ; carte Leaflet en fond derrière la fenêtre ; Connexion en Liquid Glass (les trois rôles) ; cache `prime-v41` / `v41`.
+- **Lot 2 — Planning · jour** (`c76951a`) : « Planning » + « ‹ Semaine 49 › », bande des jours Lun.–Sam. (aujourd'hui en rouge, choisi en rond noir, points des tournées, point rouge de conflit), chiffres Tournées · Affectées · À régler, liste du jour (pastille couleur, « 12 points · 05:00 », initiales + nom), lignes rosées « Karim B. a déjà la Tournée 1 », « Affecter », « Dupliquer la semaine ». Feuille « Affecter une tournée » sur la fenêtre assombrie : TOURNÉE TYPE en lentille, CHAUFFEUR avec état réel, « Annuler » / « Affecter à Mehdi R. », phrase « Mehdi trouvera sa tournée prête vendredi matin. ». Aucun bouton « Publier le planning ».
+- **Lot 3 — Tournées types, détail, Points, Importer** (`6a10e41`) : recherche « Tournée, magasin, adresse », « Nouvelle », « POINTS DE LIVRAISON » (« Tous les points », « Importer une liste ») ; détail avec chiffres Départ · Durée · Distance · Fin, ligne de point enrichie (enseigne) et sautés estompés, « Optimiser l'ordre » (`optimize` puis `tourtypes.save`) et « Ajouter un point » ; écran « Points » = carnet des lieux (nom, téléphone, e-mail, informations) ; « Vérifier l'import » restylé.
+- **Lot 4 — Équipe, fiche, Réglages** (`f867148`) : filtre « Tous · Chauffeurs · Bureau », lecture seule pour le dispatcher, « Inviter » (création de compte avec mot de passe temporaire, aucune « invitation en attente »), fiche utilisateur « Ce que … peut faire » + rappel géolocalisation ; Réglages : profil avec e-mail, rappel du Dock ; « Ma tournée » ouvre les écrans chauffeur (Clarté), « En direct » et « Statistiques » = écrans vides annonçant V1.3 / V1.4, sans chiffres.
+- **Lot 5 — corrections** : `liquid-glass.js` et `screens/bureau.js` ajoutés au précache du service worker (aujourd'hui indispensables au démarrage hors ligne) ; ligne « Mot de passe » dans les Réglages (admin, dispatcher) avec champ « Mot de passe actuel » et bouton « Annuler » ; case « Distance » masquée quand elle est inconnue (affichée en km après « Optimiser l'ordre ») ; cache `v42`.
+
+**À valider par Hamdi** : l'accueil de l'encadrement démarre sur le Planning ; case « Rester connecté » non ajoutée (session déjà de 30 jours, aucun champ côté serveur) ; « Dupliquer la semaine » garde l'action actuelle (copie de la semaine précédente) ; l'heure de fin estimée, la distance et les « chauffeurs et jours habituels » ne sont pas affichés (aucune donnée fiable côté client) ; « À régler » compte les conflits du jour ; réglages sans « Notifications » (aucun réglage existant) — le « Mot de passe » est ajouté dès le Lot 5 ; hauteur de fenêtre tenue compte de l'encoche (`safe-top` + 54 px plutôt que 54 px).
+
+## V1.3 — Suivi en direct (mobile)
+
+Suivi des tournées du jour sur le téléphone de l'admin / dispatcher (design Liquid Glass déjà validé ; chauffeur inchangé, design « Clarté »). 4 lots, un commit par lot. `docs/SPEC-V1.3.md` détaille les actions ; `docs/RGPD.md` précise le traitement de la position.
+
+- **Lot 1 — serveur** (`6dd0eb1`) : migration `003_suivi_direct.sql` (`tournees.duree_prevue_s`, `distance_prevue_m`, `fin_prevue`, `derniere_lat`, `derniere_lng`, `derniere_position_le`, `utilisateurs.telephone`) ; `SyncService` enregistre le plan du départ (`data.plan`, ETA `etaAt` → `arrets.arrivee_prevue`) et efface la dernière position en `fin_tournee` ; `tours.position` (dernière position de SA tournée démarrée non terminée, 10/min, sans rejeu) ; `live.today` (admin + dispatcher : tournées, affectations non démarrées, compteurs, pause, fin prévue / planifiée, écart, position ≤ 10 min, arrêts détaillés) ; `users.*` téléphone (40 caractères) ; limites dans `config/config.example.php` ; `docs/SPEC-V1.3.md`.
+- **Lot 2 — téléphone du chauffeur** (`57f0d27`) : départ envoyé avec `data.plan = { duree_s, distance_m }` et `etaAt` par arrêt ; `live-position.js` envoie la position (60 s ou 150 m, min 20 s) avec `fin_prevue` et `en_pause`, en ligne seulement, sans file d'attente, arrêt immédiat fin / abandon ; ligne discrète sur « Tournée prête » : « Votre position est partagée avec le bureau pendant la tournée, et seulement pendant la tournée. » ; champ « Téléphone » dans la fiche utilisateur (admin).
+- **Lot 3 — écran « En direct »** (`d66e947`) : carte Leaflet en fond (tracé par tournée en cours — partie faite en trait plein, reste en pointillés — via `route`, cache par tournée + liste d'arrêts, repli en ligne droite), camion rond + initiales (gris en pause, absent si position inconnue) ; fenêtre basse : En cours · Livrées · Échecs · Retards (écart > 5 min), carte par tournée (« Tournée N · Karim B. », barre de progression, « 8/12 livrés · fin prévue ~10:52 », pastille « En retard de X min » / « En avance de X min » / « À l'heure » / « En pause · X min »), tournées pas parties en bas (`Départ prévu 05:00`), terminées repliées (`Terminée à 09:48`) ; rafraîchissement 20 s selon `document.visibilityState`, bandeau « Hors ligne · données de HH:MM » ; sans bascule « Plan | Trafic » (aucune couche trafic sur la carte).
+- **Lot 4 — détail + notification + docs** (à suivre — hash rappelé dans le compte rendu) : détail « ‹ En direct », carte centrée, « Tournée 1 · Karim B. » + pastille, Livrés · Fin prévue · Écart, « Appeler Karim » (`tel:`, seulement si téléphone connu) et « Centrer », « TOUS LES ARRÊTS » (livrés barrés + heure verte, échec rouge + motif, suivant « En route » rosé, à venir `~HH:MM`) ; notification « Livraison échouée · Tournée 1 » (nouvel échec entre deux rafraîchissements seulement, « Voir » → détail, disparaît après 8 s) ; `docs/RGPD.md` ; cache `prime-v43` / `v43` (+ précache `live-direct.js`, `live-position.js`).
+
+**À valider par Hamdi** : `tours.position` accepte mais n'enregistre pas `en_pause` (la pause vient des événements `pause` / `reprise` de `tours.sync`) ; tournées sans tournée type affichées « Tournée · Nom » ; pas de bascule « Plan | Trafic » (aucune couche trafic disponible sur la carte) ; la notification d'échec mentionne le dernier échec connu (le serveur ne remonte pas l'arrêt fautif précis, seuls les compteurs et la liste des arrêts sont servis) ; la distance « parcourue » de 150 m est mesurée à vol d'oiseau depuis la dernière position envoyée (indicateur simple de déplacement).
+
+## V1.3 — Refonte du design selon la maquette
+- Lots A à G achevés sur 1.3 : socle Liquid Glass isolé dans #bureau-root, masquage strict du DOM chauffeur côté bureau/connexion et colonne centrée 430 px sur fond #DCD8CF.
+- Écrans refondus selon docs/maquettes/mobile-dispatcher/*.html : Connexion, Planning, Affecter (Lot C), Tournées types, Tournée type · détail, Points, Importer (Lot D), Suivi en direct, Détail d'une tournée et cartes Leaflet CARTO Voyager (Lots E, E-bis), Équipe, Fiche utilisateur, Réglages, Statistiques (Lot F).
+- Animations façon macOS en Web Animations API dans public/assets/js/lg-animations.js (Lot B : Échelle, Génie, feuilles, glissements, grossissement Dock, prefers-reduced-motion).
+- Contrôle final Lot G (51) : 11/11 écrans à 0 écart sur 13-maquette.test.mjs en Chromium et WebKit, compare-*.png (WebKit 390×844) et *-desktop.png (1440×900) conformes, 13-animations OK, 18 suites PHP vertes.
+
+## V1.3.1 — Répartition automatique
+
+Planificateur automatique multi-chauffeurs pour l'admin et le dispatcher (sur la branche 1.3.1, 4 lots). docs/SPEC-V1.3.md décrit les 4 actions API.
+
+- **Lot 1 — moteur & API** ( 634c09) : RepartitionService (matrice OSRM unique, 1–99 points, 1–10 chauffeurs, durée max 120–720 min, 12 secteurs angulaires de charge équilibrée, recherche locale sur 8 plus proches voisins + 2-opt, ordonnancement final TimeWindowPlanner / TspSolver, fin prévue via TomTomClient ou coefficients horaires OSRM), actions epartition.disponibles, epartition.calculer, epartition.evaluer (admin/dispatcher, CSRF, 10/min), limites dans config/config.example.php.
+- **Lot 2 — fenêtre « Répartition automatique »** (d6c01c) : écran screens/repartition.js en 4 étapes (Points + lasso ray-casting + pastilles tournées types + recherche sans accents, Chauffeurs disponibles + estimation locale, Date/charge, Résultat avec tracés oute.legs, alertes, jauge, dépliage, menu arrêt epartition.evaluer, échange/ajout de chauffeur, recalcul et affectation), accès depuis le Planning et le Dock (« Répartir »), garde d'abandon à la fermeture.
+- **Lot 3 — affectation au planning & migration** (7da3a33) : migration  04_repartition_ponctuelle.sql (	ournees_types.ponctuelle), filtrage ponctuelle = 0 dans TourneesTypesRepository::list() et TourTypeStatsService, action epartition.affecter (5/min, transaction PDO unique, revérification disponibilité -> 409), version appli 1.3.1.
+- **Lot 4 — correctifs et finitions** : import surTracesRoutiers corrigé dans epartition.js, calque carte dédié getRepartitionLayer / clearRepartitionLayer dans map.js, blocage hors ligne (« La répartition nécessite une connexion »), budget temps équitable par angle (4 s / 12) dans RepartitionService::calculer, suppression automatique des tournées ponctuelles orphelines dans planning.unassign, cache PWA prime-v75 / 75.
+
+**Choix faits seul** : utilisation d'une colonne 	ournees_types.ponctuelle plutôt que de rendre ffectations.tournee_type_id nullable (compatibilité immédiate avec Planning, Suivi en direct et tournée chauffeur sans modification des jointures existantes) ; échange de chauffeur à l'étape 4 parmi les chauffeurs libres de la date en affichage seul ; pas de bouton ni d'écran modifié côté chauffeur.
+
+**Limites** : aucune suite de tests exécutée ou ajoutée dans cette mission (contrôle limité à php -l, 
+ode --check et vérification des imports ES) ; la migration database/migrations/004_repartition_ponctuelle.sql doit être appliquée avant la recette.

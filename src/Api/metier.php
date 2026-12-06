@@ -1,0 +1,23 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * V1.2 M3 — API métier : lieux, tournées types, planning, tournées,
+ * synchronisation, historique, comptes, réglages d’entreprise, répartition.
+ * Audit ARC-02 / SEC-15 : ce code vit sous src/ (plus appelable directement
+ * depuis le web) et est découpé par domaine. Inclus par public/api/index.php ;
+ * attend $router, $buildAuth, $buildRouting et $request. Le contrôle des rôles
+ * est la table Roles::ACTIONS, appliquée par la garde.
+ */
+
+require __DIR__ . '/Metier/Commun.php';
+require __DIR__ . '/Metier/Lieux.php';
+require __DIR__ . '/Metier/Migration.php';
+require __DIR__ . '/Metier/TourneesTypes.php';
+require __DIR__ . '/Metier/Planning.php';
+require __DIR__ . '/Metier/Tournees.php';
+require __DIR__ . '/Metier/Suivi.php';
+require __DIR__ . '/Metier/Historique.php';
+require __DIR__ . '/Metier/Comptes.php';
+require __DIR__ . '/Metier/Reglages.php';
+require __DIR__ . '/Metier/Repartition.php';

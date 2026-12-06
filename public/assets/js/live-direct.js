@@ -1,0 +1,665 @@
+// V1.3 — Écran « En direct » (admin, dispatcher) : carte des tournées du jour
+// et fenêtre basse d'avancement. Données : live.today (rate_limit 30/min), et
+// géométries déjà enregistrées dans le plan de la tournée (aucun appel route).
+// Rafraîchi toutes les 20 s UNIQUEMENT quand l'écran est ouvert et la page visible.
+
+import { clear, el, icon } from './ui/dom.js';
+import { apiRequest } from './api.js';
+import { getEntreprise } from './auth.js';
+import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
+import { setState } from './state.js';
+import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
+import { pointsOf } from './route-style.js';
+import { tronconRoutier } from './road-routes.js';
+import { loadSettings } from './storage.js';
+import {
+  animerEntreeNotification,
+  animerSortieNotification,
+  arreterRebondDock,
+  attacherGlisserNotification,
+  demarrerRebondDock,
+} from './lg-animations.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+let minuteur = 0;
+let hoteFenetre = null;          // nœud .win-body de la fenêtre basse à mettre à jour
+let clickTour = null;            // rappel de clic sur une carte de tournée
+let generation = 0;              // invalide les appels asynchrones après sortie de l'écran
+const repliees = new Set();    // tournées terminées repliées par l'utilisateur
+const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
+const echecsAcquittes = new Set(); // échecs déjà fermés ou ouverts par l'utilisateur
+let dernierSuccesLf = '--:--';
+
+function couleurPour(tour) {
+  return couleurTournee(tour?.tournee_type?.nom);
+}
+
+function trierTournees(liste) {
+  return [...(liste ?? [])].sort((a, b) =>
+    String(a?.tournee_type?.nom ?? '').localeCompare(String(b?.tournee_type?.nom ?? ''), 'fr', { numeric: true }));
+}
+
+function svgCroixBlanche() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M2.5 2.5l7 7M9.5 2.5l-7 7');
+  p.setAttribute('stroke', '#fff');
+  p.setAttribute('stroke-width', '2');
+  p.setAttribute('stroke-linecap', 'round');
+  svg.append(p);
+  return svg;
+}
+
+/** Instant réel d'une date serveur sans fuseau : lue comme heure de l'appli (Paris). */
+function lireDateParis(dh) {
+  const texte = typeof dh === 'string' ? dh : '';
+  if (texte.length < 19) return null;
+  // Les heures stockées côté serveur sont déjà des heures de Paris (conversions
+  // du fuseau faites au stockage) : on les interprète comme heure de Paris.
+  const brut = `${texte.slice(0, 19).replace(' ', 'T')}Z`;
+  const fauxUtc = new Date(brut);
+  if (Number.isNaN(fauxUtc.getTime())) return null;
+  return new Date(fauxUtc.getTime() - offsetParisMs(fauxUtc));
+}
+
+function offsetParisMs(instant) {
+  const nom = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', timeZoneName: 'longOffset' })
+    .formatToParts(instant)
+    .find((partie) => partie.type === 'timeZoneName')?.value ?? 'GMT+00:00';
+  const decoupe = /^GMT([+-])(\d{2})(?::(\d{2}))?$/.exec(nom);
+  if (!decoupe) return 0;
+  return (decoupe[1] === '-' ? -1 : 1) * (Number(decoupe[2]) * 3600000 + Number(decoupe[3] ?? '0') * 60000);
+}
+
+/** Heure courte « 10:52 » (les heures serveur sont déjà en heure de Paris). */
+function heureCourte(dh) {
+  const texte = typeof dh === 'string' ? dh : '';
+  return texte.length >= 16 ? texte.slice(11, 16) : '—';
+}
+
+function minutes(numero) {
+  return `${Math.round(Math.abs(Number(numero) || 0))} min`;
+}
+
+/** Chiffres En cours · Livrées · Échecs · Retards (retard = écart > 5 min). */
+function chiffresDirect(tours) {
+  let enCours = 0;
+  let livrees = 0;
+  let echecs = 0;
+  let retards = 0;
+  for (const tour of tours ?? []) {
+    if (tour.statut === 'en_cours') enCours += 1;
+    livrees += Number(tour.compteurs?.livres || 0);
+    echecs += Number(tour.compteurs?.echecs || 0);
+    if (Number(tour.ecart_min) > 5) retards += 1;
+  }
+  return { enCours, livrees, echecs, retards };
+}
+
+function barreProgression(tour) {
+  const total = Number(tour.compteurs?.total || 0);
+  const faits = Number(tour.compteurs?.livres || 0) + Number(tour.compteurs?.echecs || 0) + Number(tour.compteurs?.sautes || 0);
+  const ratio = total > 0 ? Math.min(1, faits / total) : 0;
+  return el('div', { className: 'bar' }, [
+    el('div', {
+      className: `bar__fill${tour.en_pause ? ' is-pause' : ''}`,
+      style: { width: `${Math.round(ratio * 100)}%` },
+    }),
+  ]);
+}
+
+/** Pastille d'écart : en retard / en avance / à l'heure / en pause. */
+function pastilleEcart(tour) {
+  if (tour.en_pause) {
+    const depuis = tour.pause_depuis
+      ? Math.round((Date.now() - (lireDateParis(tour.pause_depuis)?.getTime() ?? Date.now())) / 60000)
+      : null;
+    return el('span', { className: 'tag tag--pause', text: depuis !== null ? `En pause · ${minutes(depuis)}` : 'En pause' });
+  }
+  const ecart = tour.ecart_min;
+  if (ecart === null || ecart === undefined) return null;
+  if (Number(ecart) > 5) return el('span', { className: 'tag tag--late', text: `En retard de ${minutes(ecart)}` });
+  if (Number(ecart) < -5) return el('span', { className: 'tag tag--ok', text: `En avance de ${minutes(ecart)}` });
+  return el('span', { className: 'tag tag--ok', text: 'À l\u2019heure' });
+}
+
+/** Carte d'une tournée : pastille, nom, état, barre de progression, compteurs. */
+function carteTournee(tour, lignesStatut, onClick) {
+  const couleur = couleurPour(tour);
+  const total = Number(tour.compteurs?.total || 0);
+  const livres = Number(tour.compteurs?.livres || 0);
+  const echecs = Number(tour.compteurs?.echecs || 0);
+  const enRetard = !tour.en_pause && tour.statut === 'en_cours' && Number(tour.ecart_min) > 5;
+  const chauffeur = nomCourt(tour.chauffeur?.nom) || '—';
+
+  let sousTexte = '';
+  if (tour.statut === 'terminee') {
+    sousTexte = `Terminée à ${heureCourte(tour.fin_reelle)}`;
+  } else if (total > 0) {
+    const parties = [`${livres}/${total} livrés`];
+    if (echecs > 0) parties.push(`${echecs} échec${echecs > 1 ? 's' : ''}`);
+    if (tour.fin_prevue) parties.push(`fin prévue ~${heureCourte(tour.fin_prevue)}`);
+    sousTexte = parties.join(' · ');
+  } else if (tour.depart_prevu) {
+    sousTexte = `Départ prévu ${heureCourte(tour.depart_prevu)}`;
+  }
+
+  const corps = [
+    el('div', { className: 'sd-card__top' }, [
+      el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+      el('span', { className: 'sd-card__title ell', text: `${tour.tournee_type?.nom ?? 'Tournée'} · ${chauffeur}` }),
+      tour.statut === 'terminee'
+        ? el('span', { className: 'tag tag--ok', text: `Terminée` })
+        : pastilleEcart(tour),
+    ]),
+    barreProgression(tour),
+    sousTexte !== '' ? el('div', { className: 'sub num ell', text: sousTexte }) : null,
+    ...lignesStatut,
+  ];
+
+  const classes = `gc sd-card lg-live-card${enRetard ? ' sd-card--late' : ''}${onClick ? '' : ' sd-card--static'}`;
+  return el('button', {
+    type: 'button',
+    className: classes,
+    on: onClick ? { click: onClick } : {},
+  }, corps);
+}
+
+// Tracés routiers demandés au serveur (route.legs, OSRM) quand le plan n'a pas de géométrie :
+// clé = coordonnées arrondies des deux extrémités ; valeur = polyligne [lat, lng][].
+const tracesRoutiers = new Map();
+const demandesEnCours = new Set();
+const demandesEchouees = new Map();
+const demandesFaites = new Set(); // tournées déjà tracées : pas de nouvelle demande, même si un tronçon manque
+
+function cleTroncon(a, b) {
+  return `${Number(a[0]).toFixed(5)},${Number(a[1]).toFixed(5)}>${Number(b[0]).toFixed(5)},${Number(b[1]).toFixed(5)}`;
+}
+
+/** Vrai si chaque tronçon de la suite de points a déjà un tracé (plan ou serveur). */
+function traceComplet(tour, noeuds) {
+  // Le tracé du plan n'est pas pris pour acquis (il peut être simplifié, ex. données de démonstration) :
+  // seul le tracé routier reçu du serveur compte.
+  for (let i = 0; i < noeuds.length - 1; i += 1) {
+    if (!tracesRoutiers.has(cleTroncon(noeuds[i].pt, noeuds[i + 1].pt)) && !tronconRoutier(noeuds[i].pt, noeuds[i + 1].pt)) return false;
+  }
+  return true;
+}
+
+/**
+ * Demande au serveur le tracé routier des tronçons dépôt → arrêts (dans l'ordre) d'une tournée,
+ * puis appelle onPret() pour redessiner. Sans effet si tout est déjà connu ou en cours.
+ */
+export function demanderTraceTournee(tour, depotPt, onPret) {
+  const arrets = (tour?.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
+  if (arrets.length === 0 || !Array.isArray(depotPt)) return;
+  // Dépôt → arrêts → retour au dépôt (le détail dessine aussi le retour).
+  const noeuds = [{ id: 'depot', pt: depotPt }, ...arrets.map((a) => ({ id: a.id, pt: [a.lat, a.lng] })), { id: 'depot', pt: depotPt }];
+  if (traceComplet(tour, noeuds)) return;
+  const cleTour = noeuds.map((n) => cleTroncon(n.pt, n.pt)).join('|');
+  if (demandesEnCours.has(cleTour) || demandesFaites.has(cleTour)) return;
+  const echec = demandesEchouees.get(cleTour);
+  if (echec && Date.now() - echec < 120000) return; // nouvel essai au plus toutes les 2 min
+  demandesEnCours.add(cleTour);
+
+  // Morceaux de 40 points au plus (limite du serveur), qui se chevauchent d'un point.
+  const morceaux = [];
+  for (let debut = 0; debut < noeuds.length - 1; debut += 39) {
+    morceaux.push(noeuds.slice(debut, Math.min(noeuds.length, debut + 40)));
+  }
+  void Promise.all(morceaux.map(async (morceau) => {
+    const data = await apiRequest('route.legs', { points: morceau.map((n) => ({ lat: n.pt[0], lng: n.pt[1] })) });
+    const legs = Array.isArray(data?.legs) ? data.legs : [];
+    legs.forEach((leg, i) => {
+      const pts = pointsOf(leg?.geometry);
+      if (pts.length >= 2 && morceau[i + 1]) tracesRoutiers.set(cleTroncon(morceau[i].pt, morceau[i + 1].pt), pts);
+    });
+  })).then(() => {
+    demandesEchouees.delete(cleTour);
+    demandesFaites.add(cleTour);
+    onPret?.();
+  }).catch(() => {
+    demandesEchouees.set(cleTour, Date.now());
+  }).finally(() => {
+    demandesEnCours.delete(cleTour);
+  });
+}
+
+/** Géométrie enregistrée dans le plan pour un trajet (repli en ligne droite). */
+export function geometrieLeg(plan, fromId, toId, fromPt, toPt) {
+  // 1. Tracé routier réel reçu du serveur (route.legs, OSRM) : toujours prioritaire.
+  if (fromPt && toPt) {
+    const route = tracesRoutiers.get(cleTroncon(fromPt, toPt)) ?? tronconRoutier(fromPt, toPt);
+    if (route) return route;
+  }
+  // 2. Tracé enregistré dans le plan de la tournée, en attendant.
+  const legs = Array.isArray(plan?.legs) ? plan.legs : [];
+  const f = String(fromId ?? '');
+  const t = String(toId ?? '');
+  const leg = legs.find((item) => !item?.approximate
+    && String(item?.from ?? '') === f
+    && String(item?.to ?? '') === t);
+  if (leg) {
+    const pts = pointsOf(leg.geometry);
+    if (pts.length >= 2) return pts;
+  }
+  // 3. Ligne droite : dernier recours le temps de recevoir le tracé.
+  return fromPt && toPt ? [fromPt, toPt] : [];
+}
+
+/** Concatène des segments [lat, lng] sans doublonner les jonctions. */
+export function joindreSegments(segments) {
+  const out = [];
+  for (const seg of segments) {
+    if (!Array.isArray(seg)) continue;
+    for (const pt of seg) {
+      if (!Array.isArray(pt) || pt.length < 2) continue;
+      const last = out[out.length - 1];
+      if (!last || last[0] !== pt[0] || last[1] !== pt[1]) {
+        out.push(pt);
+      }
+    }
+  }
+  return out;
+}
+
+/** Découpe une polyligne [lat, lng][] à la projection d'un point (position du camion). */
+export function couperAuPoint(pts, pos) {
+  if (!Array.isArray(pts) || pts.length < 2 || !Array.isArray(pos)) {
+    return { avant: pts ?? [], apres: pts ?? [] };
+  }
+  const [py, px] = pos;
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  let bestProj = pts[0];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const [ay, ax] = pts[i];
+    const [by, bx] = pts[i + 1];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+    const proj = [ay + dy * t, ax + dx * t];
+    const d2 = (py - proj[0]) ** 2 + (px - proj[1]) ** 2;
+    if (d2 < bestDist) {
+      bestDist = d2;
+      bestIdx = i;
+      bestProj = proj;
+    }
+  }
+  const avant = joindreSegments([pts.slice(0, bestIdx + 1), [bestProj]]);
+  const apres = joindreSegments([[bestProj], pts.slice(bestIdx + 1)]);
+  return { avant, apres };
+}
+
+/** Cadre la carte sur la zone visible AU-DESSUS de la fenêtre basse (.win). */
+export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = null, animate = false } = {}) {
+  if (!carte || !window.L || !Array.isArray(points) || points.length === 0) return;
+  const mapRect = carte.getContainer()?.getBoundingClientRect();
+  let paddingBottom = 120;
+  if (mapRect && fenetreEl) {
+    const winRect = fenetreEl.getBoundingClientRect();
+    if (winRect.top > 0) {
+      paddingBottom = Math.max(120, Math.round(mapRect.bottom - winRect.top) + 20);
+    }
+  }
+  let paddingTop = 40;
+  if (mapRect && hautEl && !hautEl.hidden && !hautEl.closest('[hidden]')) {
+    const hautRect = hautEl.getBoundingClientRect();
+    if (hautRect.height > 0) {
+      paddingTop = Math.max(40, Math.round(hautRect.bottom - mapRect.top) + 14);
+    }
+  }
+  // Ordinateur : fenêtre flottante (déplaçable) ; on cadre dans la plus grande zone libre à côté, au-dessus du Dock.
+  let paddingLeft = 40;
+  let paddingRight = 40;
+  if (mapRect && fenetreEl && window.matchMedia?.('(min-width: 1024px) and (min-height: 600px)')?.matches) {
+    const winRect = fenetreEl.getBoundingClientRect();
+    if (winRect.width > 0 && winRect.width < mapRect.width * 0.75) {
+      const libreGauche = winRect.left - mapRect.left;
+      const libreDroite = mapRect.right - winRect.right;
+      if (libreDroite >= libreGauche) paddingLeft = Math.round(winRect.right - mapRect.left) + 40;
+      else paddingRight = Math.round(mapRect.right - winRect.left) + 40;
+      paddingBottom = 130;
+      paddingTop = Math.max(60, paddingTop);
+    }
+  }
+  carte.fitBounds(window.L.latLngBounds(points), {
+    paddingTopLeft: [paddingLeft, paddingTop],
+    paddingBottomRight: [paddingRight, paddingBottom],
+    maxZoom: 15,
+    animate: Boolean(animate),
+  });
+}
+
+function depotEntrepriseLatLng() {
+  const r = getEntreprise()?.reglages ?? null;
+  if (Number.isFinite(r?.depotLat) && Number.isFinite(r?.depotLng)) {
+    return [Number(r.depotLat), Number(r.depotLng)];
+  }
+  return [45.7390, 4.8700];
+}
+
+export function iconeCamion(tour, couleur) {
+  const enRetard = !tour?.en_pause && Number(tour?.ecart_min) > 5;
+  const fond = tour?.en_pause ? '#8E8E93' : couleur;
+  const initiales = tour?.chauffeur?.initiales || initialesNom(tour?.chauffeur?.nom);
+  const halo = enRetard
+    ? el('span', { className: 'sd-truck-halo', style: { background: couleur } })
+    : null;
+  const cercle = el('span', {
+    className: 'sd-truck',
+    style: { background: fond },
+    text: initiales,
+  });
+  const wrap = el('div', { className: 'sd-truck-wrap' }, [halo, cercle]);
+  return window.L.divIcon({
+    className: '',
+    html: wrap.outerHTML,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+  });
+}
+
+function dessinerCarte(tours, gen, hasNotif, onClickTour) {
+  const carte = getMapInstance();
+  const calque = getBureauLiveLayer();
+  if (!carte || !calque || !window.L || gen !== generation) return;
+  calque.clearLayers();
+  const depotPoint = depotEntrepriseLatLng();
+  const boundsPts = [depotPoint];
+  const actives = trierTournees(tours.filter((tour) => tour.statut === 'en_cours'));
+  for (const tour of actives) {
+    const couleur = couleurPour(tour);
+    const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
+    const faits = arrets.filter((a) => a.statut !== 'a_venir');
+    const restants = arrets.filter((a) => a.statut === 'a_venir');
+    const pos = tour.position && Number.isFinite(tour.position.lat) && Number.isFinite(tour.position.lng)
+      ? [tour.position.lat, tour.position.lng]
+      : null;
+
+    const noeudsFaits = [{ id: 'depot', pt: depotPoint }, ...faits.map((a) => ({ id: a.id, pt: [a.lat, a.lng] }))];
+    const segmentsFaits = [];
+    for (let i = 0; i < noeudsFaits.length - 1; i += 1) {
+      segmentsFaits.push(geometrieLeg(tour.plan, noeudsFaits[i].id, noeudsFaits[i + 1].id, noeudsFaits[i].pt, noeudsFaits[i + 1].pt));
+    }
+    const dernierFait = noeudsFaits[noeudsFaits.length - 1];
+    const prochain1 = restants[0] ?? null;
+    const prochain2 = restants[1] ?? null;
+    const segmentsReste = [];
+
+    if (pos && prochain1) {
+      const legCourant = geometrieLeg(tour.plan, dernierFait.id, prochain1.id, dernierFait.pt, [prochain1.lat, prochain1.lng]);
+      const { avant, apres } = couperAuPoint(legCourant, pos);
+      segmentsFaits.push(avant);
+      segmentsReste.push(apres);
+      if (prochain2) {
+        segmentsReste.push(geometrieLeg(tour.plan, prochain1.id, prochain2.id, [prochain1.lat, prochain1.lng], [prochain2.lat, prochain2.lng]));
+      }
+    } else if (pos) {
+      segmentsFaits.push([dernierFait.pt, pos]);
+    } else if (prochain1) {
+      segmentsReste.push(geometrieLeg(tour.plan, dernierFait.id, prochain1.id, dernierFait.pt, [prochain1.lat, prochain1.lng]));
+      if (prochain2) {
+        segmentsReste.push(geometrieLeg(tour.plan, prochain1.id, prochain2.id, [prochain1.lat, prochain1.lng], [prochain2.lat, prochain2.lng]));
+      }
+    }
+
+    const ligneFaite = joindreSegments(segmentsFaits);
+    if (ligneFaite.length >= 2) {
+      window.L.polyline(ligneFaite, {
+        color: couleur,
+        weight: 4,
+        opacity: 0.95,
+        lineCap: 'round',
+        lineJoin: 'round',
+        interactive: false,
+      }).addTo(calque);
+      boundsPts.push(...ligneFaite);
+    }
+
+    const ligneReste = joindreSegments(segmentsReste);
+    if (ligneReste.length >= 2) {
+      window.L.polyline(ligneReste, {
+        color: couleur,
+        weight: 4,
+        opacity: 0.75,
+        dashArray: '2 8',
+        lineCap: 'round',
+        lineJoin: 'round',
+        interactive: false,
+      }).addTo(calque);
+      boundsPts.push(...ligneReste);
+    }
+
+    if (pos) {
+      const marqueur = window.L.marker(pos, {
+        icon: iconeCamion(tour, couleur),
+        zIndexOffset: !tour.en_pause && Number(tour.ecart_min) > 5 ? 300 : 200,
+      }).addTo(calque);
+      if (onClickTour) marqueur.on('click', () => onClickTour(tour));
+      boundsPts.push(pos);
+    }
+  }
+
+  cadrerFenetreBureau(carte, boundsPts, {
+    fenetreEl: document.getElementById('endirect-screen'),
+    hautEl: hasNotif ? document.querySelector('#bureau-root .sd-notif') : null,
+    animate: false,
+  });
+  for (const tour of actives) {
+    demanderTraceTournee(tour, depotPoint, () => {
+      if (gen === generation) dessinerCarte(tours, gen, hasNotif, onClickTour);
+    });
+  }
+}
+
+function bandeauHorsLigne() {
+  return el('div', { className: 'sd-offline' }, [
+    icon('alert', 16, { stroke: 2 }),
+    document.createTextNode(` Hors ligne · données de ${dernierSuccesLf}`),
+  ]);
+}
+
+/** Corps de la fenêtre basse : chiffres + cartes des tournées. */
+function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
+  const chiffres = chiffresDirect(liste);
+  const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
+  const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
+  const terminees = trierTournees(liste.filter((tour) => tour.statut === 'terminee'));
+
+  const cartes = [];
+  enCours.forEach((tour) => cartes.push(carteTournee(tour, [], onClickTour ? () => onClickTour(tour) : null)));
+  pasParties.forEach((tour) => cartes.push(carteTournee(tour, [], null)));
+  terminees.forEach((tour) => {
+    const replie = repliees.has(tour.id);
+    cartes.push(carteTournee(tour,
+      replie ? [] : [el('div', { className: 'sub num', text: `Terminée à ${heureCourte(tour.fin_reelle)}` })],
+      () => {
+        if (repliees.has(tour.id)) repliees.delete(tour.id); else repliees.add(tour.id);
+      }));
+  });
+
+  const kpis = el('div', { className: 'gc sd-kpis' }, [
+    el('div', { className: 'sd-kpi' }, [
+      el('div', { className: 'sub sd-kpi__lbl', text: 'En cours' }),
+      el('div', { className: 'num sd-kpi__val', text: String(chiffres.enCours) }),
+    ]),
+    el('div', { className: 'sd-kpi' }, [
+      el('div', { className: 'sub sd-kpi__lbl', text: 'Livrées' }),
+      el('div', { className: 'num sd-kpi__val is-ok', text: String(chiffres.livrees) }),
+    ]),
+    el('div', { className: 'sd-kpi' }, [
+      el('div', { className: 'sub sd-kpi__lbl', text: 'Échecs' }),
+      el('div', { className: 'num sd-kpi__val is-fail', text: String(chiffres.echecs) }),
+    ]),
+    el('div', { className: 'sd-kpi' }, [
+      el('div', { className: 'sub sd-kpi__lbl', text: 'Retards' }),
+      el('div', { className: 'num sd-kpi__val', text: String(chiffres.retards) }),
+    ]),
+  ]);
+
+  const listWrap = el('div', { className: 'sd-list' }, cartes.length > 0
+    ? cartes
+    : [el('div', { className: 'gc sd-empty', text: 'Aucune tournée prévue pour aujourd’hui.' })]);
+
+  return [kpis, horsLigne ? bandeauHorsLigne() : null, listWrap].filter(Boolean);
+}
+
+/** Accès à une tournée du dernier chargement (écran de détail). */
+export function obtenirTour(id) {
+  return toursParId.get(String(id)) ?? null;
+}
+
+function cacherNotificationEchec() {
+  const node = document.querySelector('#bureau-root .sd-notif');
+  if (node) node.hidden = true;
+}
+
+function afficherNotificationEchec(echecs) {
+  const env = globalThis.document?.body?.dataset?.env === 'prod' ? 'prod' : 'dev';
+  if (loadSettings(env).notifEchecs === false) {
+    cacherNotificationEchec();
+    return false;
+  }
+  const bureauRoot = document.getElementById('bureau-root');
+  if (!bureauRoot || echecs.length === 0) {
+    cacherNotificationEchec();
+    return false;
+  }
+  const dernier = echecs[echecs.length - 1];
+  const nomTour = dernier.tour.tournee_type?.nom ?? 'Tournée';
+  const nomChauffeur = nomCourt(dernier.tour.chauffeur?.nom) || '—';
+  const heure = heureCourte(dernier.arret.fin_sur_place ?? dernier.arret.arrivee_reelle);
+  const titre = echecs.length > 1
+    ? `${echecs.length} échecs · ${nomTour} · ${nomChauffeur}`
+    : `Échec · ${nomTour} · ${nomChauffeur}`;
+  const detailParties = [
+    dernier.arret.nom ?? 'Arrêt',
+    dernier.arret.motif_echec ?? 'Échec',
+    heure !== '—' ? heure : '',
+  ].filter(Boolean);
+
+  let notif = bureauRoot.querySelector('.sd-notif');
+  const etaitCache = !notif || notif.hidden;
+  if (!notif) {
+    notif = el('div', { className: 'lg sd-notif', attrs: { role: 'status' } });
+    const dock = bureauRoot.querySelector('#lg-dock');
+    if (dock) bureauRoot.insertBefore(notif, dock);
+    else bureauRoot.append(notif);
+  }
+  const acquitter = () => {
+    for (const e of echecs) echecsAcquittes.add(String(e.arret.id));
+  };
+  clear(notif);
+  notif.hidden = false;
+  notif.append(
+    el('span', { className: 'sd-notif__ic', attrs: { 'aria-hidden': 'true' } }, [svgCroixBlanche()]),
+    el('span', { className: 'sd-notif__body' }, [
+      el('span', { className: 'sd-notif__meta' }, [
+        el('span', { text: 'PRIME LOGISTICS' }),
+        el('span', { text: 'maintenant' }),
+      ]),
+      el('span', { className: 'sd-notif__title', text: titre }),
+      el('span', { className: 'sd-notif__detail', text: detailParties.join(' · ') }),
+    ]),
+    el('button', {
+      type: 'button',
+      className: 'lens sd-notif__btn',
+      text: 'Voir',
+      on: {
+        click: () => {
+          acquitter();
+          animerSortieNotification(notif, () => { notif.hidden = true; });
+          setState({ enDirectDetailId: String(dernier.tour.id) });
+        },
+      },
+    }),
+  );
+  attacherGlisserNotification(notif, () => {
+    acquitter();
+    notif.hidden = true;
+  });
+  if (etaitCache) {
+    animerEntreeNotification(notif);
+  }
+  return true;
+}
+
+/** Charge live.today et met à jour fenêtre + carte (un seul appel). */
+export async function chargerEnDirect({ fenetre, onClickTour, initial = false }) {
+  const gen = generation;
+  if (initial) demarrerRebondDock('endirect');
+  try {
+    const data = await apiRequest('live.today');
+    if (gen !== generation) return;
+    const liste = Array.isArray(data?.tours) ? data.tours : [];
+    toursParId.clear();
+    for (const tour of liste) {
+      toursParId.set(String(tour.id), tour);
+    }
+
+    const echecsNonAcquittes = [];
+    for (const tour of liste) {
+      for (const arret of tour.arrets ?? []) {
+        if (arret.statut === 'echec' && !echecsAcquittes.has(String(arret.id))) {
+          echecsNonAcquittes.push({ tour, arret });
+        }
+      }
+    }
+    const hasNotif = afficherNotificationEchec(echecsNonAcquittes);
+
+    const horsLigne = globalThis.navigator?.onLine === false;
+    if (!horsLigne) {
+      dernierSuccesLf = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    }
+    const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour });
+    fenetre.replaceChildren(...contenu);
+    dessinerCarte(liste, gen, hasNotif, onClickTour);
+  } catch {
+    if (gen !== generation) return;
+    if (!fenetre.querySelector('.sd-offline')) {
+      fenetre.prepend(bandeauHorsLigne());
+    }
+  } finally {
+    if (initial) arreterRebondDock('endirect');
+  }
+}
+
+/** Reprise immédiate au retour au premier plan, sans appel en arrière-plan. */
+function quandVisibilite() {
+  if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre) return;
+  void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
+}
+
+/** Démarre le rafraîchissement (20 s) : écran ouvert ET page visible seulement. */
+export function demarrerEnDirect({ fenetre, onClickTour }) {
+  arreterEnDirect();
+  hoteFenetre = fenetre;
+  clickTour = onClickTour ?? null;
+  void chargerEnDirect({ fenetre, onClickTour, initial: true });
+
+  minuteur = globalThis.setInterval(() => {
+    if (globalThis.document?.visibilityState !== 'visible') return;
+    void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
+  }, 20000);
+
+  globalThis.document?.addEventListener('visibilitychange', quandVisibilite);
+}
+
+/** Arrêt en quittant l'écran (aucun appel en arrière-plan). */
+export function arreterEnDirect() {
+  generation += 1;
+  if (minuteur) clearInterval(minuteur);
+  minuteur = 0;
+  globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);
+  hoteFenetre = null;
+  clickTour = null;
+  cacherNotificationEchec();
+  clearBureauLiveLayer();
+}

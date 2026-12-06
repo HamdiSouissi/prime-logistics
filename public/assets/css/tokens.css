@@ -26,6 +26,7 @@
   --color-danger: #C2312B;
   --color-danger-deep: #7A1E1A;
   --color-warning: #F5A623;
+  --offline-capsule-dot: var(--color-warning);
   --color-traffic-bg: #FFF6E5;
   --color-traffic-text: #7A4A00;
   --color-user: #007AFF;        /* uniquement le point « ma position » */

@@ -137,10 +137,18 @@ body:has(.sheet) #map::after {
 
 /* Écrans de saisie : carte assombrie de 15 % sans masquer les marqueurs. */
 body[data-screen='add'] #map::after,
+body[data-screen='addpoint'] #map::after,
+body[data-screen='importreview'] #map::after,
 body[data-screen='settings'] #map::after,
 body[data-screen='failure'] #map::after {
   background: var(--map-dim);
 }
+
+/* V1.1 : popup « Ajouter un point » — voile noir à 18 % au-dessus des 15 %. */
+body[data-screen='addpoint'] #map::after { background: rgba(10, 10, 10, .18); }
+
+/* V1.1 : « Vérifier l'import » — voile de 12 % seulement. */
+body[data-screen='importreview'] #map::after { background: rgba(10, 10, 10, .12); }
 
 .icon-button {
   display: grid;
@@ -173,33 +181,6 @@ body[data-screen='failure'] #map::after {
   background: transparent;
   box-shadow: none;
   color: var(--color-muted);
-}
-
-/* Bandeau hors ligne */
-.offline-banner {
-  position: fixed;
-  top: calc(var(--safe-top) + 72px);
-  left: 0;
-  right: 0;
-  margin-inline: auto;
-  z-index: 510;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: max-content;
-  max-width: calc(100% - 2 * var(--space-5));
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-warning-bg);
-  color: var(--color-warning-text);
-  font-size: var(--text-caption);
-  font-weight: 600;
-  box-shadow: var(--shadow-float);
-}
-
-.offline-banner svg {
-  width: 14px;
-  height: 14px;
 }
 
 /* Installation PWA : discret, jamais bloquant */

@@ -1,0 +1,117 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Repositories;
+
+final class ArretsRepository extends Repository
+{
+    public function find(string $tourneeId, string $arretId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT a.* FROM arrets a
+             WHERE a.entreprise_id = ? AND a.tournee_id = ? AND a.id = ?',
+            [$this->entreprise(), $tourneeId, $arretId]
+        );
+    }
+
+    public function pourTournee(string $tourneeId): array
+    {
+        return $this->fetchAll(
+            'SELECT a.* FROM arrets a
+             WHERE a.entreprise_id = ? AND a.tournee_id = ?
+             ORDER BY a.position',
+            [$this->entreprise(), $tourneeId]
+        );
+    }
+
+    /** Arrêts de plusieurs tournées pour l'export : lieux joints, ordre par tournée. */
+    public function pourExport(array $tourneeIds): array
+    {
+        if ($tourneeIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($tourneeIds), '?'));
+
+        return $this->fetchAll(
+            "SELECT a.id AS arret_id, a.tournee_id, a.position, a.statut, a.arrivee_prevue,
+                    a.arrivee_reelle, a.fin_sur_place, a.motif_echec, a.note,
+                    l.id AS lieu_id, l.nom, l.adresse, l.type, l.enseigne, l.lat, l.lng,
+                    l.creneau_debut, l.creneau_fin, l.telephone, l.email, l.informations
+             FROM arrets a
+             INNER JOIN lieux l ON l.id = a.lieu_id AND l.entreprise_id = a.entreprise_id
+             WHERE a.entreprise_id = ? AND a.tournee_id IN ($marques)
+             ORDER BY a.tournee_id, a.position",
+            [$this->entreprise(), ...$tourneeIds]
+        );
+    }
+
+    public function upsert(string $tourneeId, string $arretId, string $lieuId, int $position): void
+    {
+        if ($this->find($tourneeId, $arretId) !== null) {
+            return;
+        }
+        if (self::uuidPris($this->pdo, 'arrets', $arretId)) {
+            throw new IdentifiantPrisException('Identifiant d’arrêt indisponible.');
+        }
+        $this->run(
+            'INSERT INTO arrets (id, entreprise_id, tournee_id, lieu_id, position)
+             VALUES (?, ?, ?, ?, ?)',
+            [$arretId, $this->entreprise(), $tourneeId, $lieuId, $position]
+        );
+    }
+
+    /**
+     * Mise à jour d'un arrêt depuis les événements terrain : seul le terrain
+     * l'emporte, chaque champ est conservé s'il est déjà renseigné (COALESCE).
+     * @param array<string, mixed> $fields
+     */
+    public function maj(string $tourneeId, string $arretId, array $fields): void
+    {
+        $colonnes = ['statut', 'arrivee_prevue', 'arrivee_reelle', 'arrivee_lat', 'arrivee_lng',
+            'fin_sur_place', 'fin_lat', 'fin_lng', 'duree_s', 'motif_echec'];
+        $sets = [];
+        $params = [];
+        foreach ($colonnes as $colonne) {
+            if (array_key_exists($colonne, $fields) && $fields[$colonne] !== null) {
+                $sets[] = $colonne . ' = ?';
+                $params[] = $fields[$colonne];
+            }
+        }
+        if ($sets === []) {
+            return;
+        }
+        $this->run(
+            'UPDATE arrets SET ' . implode(', ', $sets)
+            . ' WHERE entreprise_id = ? AND tournee_id = ? AND id = ?',
+            [...$params, $this->entreprise(), $tourneeId, $arretId]
+        );
+    }
+
+    /** Réorganiser : nouvelle position d'un arrêt. */
+    public function setPosition(string $tourneeId, string $arretId, int $position): void
+    {
+        $this->run(
+            'UPDATE arrets SET position = ? WHERE entreprise_id = ? AND tournee_id = ? AND id = ?',
+            [$position, $this->entreprise(), $tourneeId, $arretId]
+        );
+    }
+
+    /**
+     * Compteurs du suivi en direct (V1.3) : nombre d'arrêts par statut, par tournée.
+     * Lignes [tournee_id, statut, total].
+     */
+    public function compteursParTournee(array $tourneeIds): array
+    {
+        if ($tourneeIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($tourneeIds), '?'));
+
+        return $this->fetchAll(
+            "SELECT tournee_id, statut, COUNT(*) AS total FROM arrets
+             WHERE entreprise_id = ? AND tournee_id IN ($marques)
+             GROUP BY tournee_id, statut",
+            [$this->entreprise(), ...$tourneeIds]
+        );
+    }
+}

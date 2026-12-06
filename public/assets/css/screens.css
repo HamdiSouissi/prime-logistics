@@ -15,10 +15,13 @@
 
 /* Écrans 1 et 3 — panneaux à deux crans : la hauteur visible change, le translateY suit le doigt. */
 .home-sheet,
+.addpoint-sheet,
 .tour-sheet,
 .live-sheet,
 .summary-sheet,
 .history-sheet,
+.planning-sheet,
+.affectation-sheet,
 .settings-sheet {
   /* Hauteur et décalage écrits en pixels par sheet.js, sans dvh. */
   height: var(--sheet-height, 70vh);
@@ -31,6 +34,8 @@
 .live-sheet .sheet-scroll,
 .summary-sheet .sheet-scroll,
 .history-sheet .sheet-scroll,
+.planning-sheet .sheet-scroll,
+.affectation-sheet .sheet-scroll,
 .settings-scroll {
   /* Le pied est dans le flux : la hauteur disponible est réservée par le flex,
      sans constante de pixels qui laisse la liste recouvrir le bouton. */
@@ -60,7 +65,9 @@
 .tour-sheet .sheet-footer,
 .live-sheet .sheet-footer,
 .summary-sheet .sheet-footer,
-.history-sheet .sheet-footer {
+.history-sheet .sheet-footer,
+.planning-sheet .sheet-footer,
+.affectation-sheet .sheet-footer {
   margin-bottom: calc(-1 * var(--space-5));
   z-index: 2;
   background: var(--color-surface);
@@ -1536,4 +1543,653 @@
   font-size: var(--text-caption);
   color: var(--color-tertiary);
   font-weight: 500;
+}
+
+/* ---------- V1.2 M4a : Connexion et Choisir son mot de passe ---------- */
+/* Plein écran : couvre carte, barre du haut et feuille ; aucune interaction
+   possible derrière. Fond jeton --color-sheet , colonne centrée,
+   marges latérales 24 px. */
+.auth-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 24px;
+  background: var(--color-sheet);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.auth-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  flex: 1;
+}
+
+.auth-logo {
+  width: 180px;
+  height: auto;
+  margin-top: 96px;
+  flex: none;
+}
+
+.auth-title {
+  margin: 32px 0 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  color: var(--color-ink);
+  text-align: center;
+}
+
+.auth-subtitle {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--color-secondary);
+  text-align: center;
+}
+
+/* Groupe blanc de lignes de 50 px, séparateur et rayon habituels du design. */
+.auth-group {
+  width: 100%;
+  margin-top: 20px;
+  background: var(--color-card);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.auth-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 50px;
+  padding: 0 16px;
+}
+
+.auth-row + .auth-row {
+  border-top: 1px solid var(--color-separator);
+}
+
+.auth-field__label {
+  font-size: 13px;
+  color: var(--color-secondary);
+  line-height: 1.3;
+}
+
+.auth-field {
+  display: flex;
+  align-items: center;
+}
+
+.auth-field__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 17px;
+  color: var(--color-label);
+  outline: none;
+}
+
+.auth-field__input::placeholder {
+  color: var(--color-tertiary-light);
+}
+
+/* Lien « Afficher » / « Masquer » à droite de la ligne (15 px, gras 600). */
+.auth-field__toggle {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 44px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+/* Bandeau d'alerte (spec V1.1) : uniquement en cas d'erreur. */
+.auth-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--color-warning-bg);
+}
+
+.auth-alert[hidden] {
+  display: none;
+}
+
+.auth-alert__badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-warning);
+  color: var(--color-label);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.auth-alert__text {
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--color-warning-text);
+}
+
+/* Bouton principal pleine largeur (marge haute 20 px). */
+.auth-submit {
+  margin-top: 20px;
+  height: var(--cta-height);
+  flex: none;
+}
+
+.auth-note {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--color-secondary);
+  text-align: center;
+}
+
+.auth-footer {
+  margin: 24px 0 34px;
+  font-size: 12px;
+  color: var(--color-tertiary-light);
+  text-align: center;
+  flex: none;
+}
+
+/* ---------- V1.2 M4b : section « AUJOURD'HUI » de l'accueil ---------- */
+
+.day-section {
+ display: flex;
+ flex-direction: column;
+ width: 100%;
+}
+
+/* Une carte par affectation : groupe blanc, hauteur min 76 px,
+   marge interne 12 px 14 px, écart 12 px entre cartes. */
+.day-cards {
+ display: flex;
+ flex-direction: column;
+ gap: 12px;
+ width: 100%;
+}
+
+.day-card {
+ display: flex;
+ align-items: center;
+ gap: 12px;
+ min-height: 76px;
+ padding: 12px 14px;
+ background: var(--color-card);
+ border-radius: var(--radius-card);
+}
+
+.day-card__copy {
+ display: flex;
+ flex-direction: column;
+ align-items: flex-start;
+ flex: 1;
+ min-width: 0;
+}
+
+.day-card__name {
+ font-size: 17px;
+ font-weight: 600;
+ line-height: 1.25;
+ color: var(--color-ink);
+}
+
+.day-card__meta {
+ margin-top: 2px;
+ font-size: 13px;
+ line-height: 1.3;
+ color: var(--color-secondary);
+}
+
+/* Pastilles d'enseigne : 8 px, écart 4 px, marge haute 6 px. */
+.day-card__dots {
+ display: flex;
+ gap: 4px;
+ margin-top: 6px;
+}
+
+.day-card__dot {
+ width: 8px;
+ height: 8px;
+ border-radius: 4px;
+ flex: none;
+}
+
+/* Petit bouton pilule noir « Préparer » / « Reprendre ». */
+.day-card__pill {
+ flex: none;
+ height: 32px;
+ padding: 0 14px;
+ border: 0;
+ border-radius: 16px;
+ background: var(--color-ink);
+ color: var(--color-card);
+ font-family: var(--font-sans);
+ font-size: 14px;
+ font-weight: 600;
+}
+
+/* Tournée terminée : étiquette verte, plus de bouton. */
+.day-card__badge {
+ flex: none;
+ display: inline-flex;
+ align-items: center;
+ height: 26px;
+ padding: 0 9px;
+ border-radius: 13px;
+ background: var(--color-success-soft);
+ color: var(--color-success-text);
+ font-size: 13px;
+ font-weight: 600;
+ white-space: nowrap;
+}
+
+/* Sans affectation : texte 15 px gris. */
+.day-empty {
+ width: 100%;
+ margin: 0;
+ font-size: 15px;
+ color: var(--color-secondary);
+}
+
+/* Ligne « Demain : … » : 13 px gris, marge 8 px 2px 0. */
+.day-tomorrow {
+ margin: 8px 2px 0;
+ font-size: 13px;
+ color: var(--color-secondary);
+}
+
+/* ---------- V1.2 M4b correctifs : échec de chargement des tournées du jour ---------- */
+
+/* Ligne grise « Tournées du jour indisponibles » + lien « Réessayer » : jamais
+   « Aucune tournée prévue » sans réponse reçue. */
+.day-unavailable {
+ display: flex;
+ align-items: baseline;
+ justify-content: space-between;
+ gap: 12px;
+ width: 100%;
+ margin: 0;
+}
+
+.day-unavailable__text {
+ font-size: 15px;
+ color: var(--color-secondary);
+}
+
+.day-unavailable__retry {
+ border: 0;
+ padding: 0;
+ background: transparent;
+ font-family: var(--font-sans);
+ font-size: 15px;
+ font-weight: 600;
+ color: var(--color-ink);
+ flex: none;
+}
+
+/* ---------- V1.2 M4c : planning de la semaine et feuille « Affectation » ---------- */
+
+/* Capsule de retour « ‹ Ma tournée » au-dessus de l'en-tête du Planning. */
+.planning-fixed {
+ display: flex;
+ flex-direction: column;
+ gap: 10px;
+ padding: 8px 16px 0;
+}
+
+.planning-back {
+ display: inline-flex;
+ align-items: center;
+ gap: 4px;
+ align-self: flex-start;
+ height: 32px;
+ padding: 0 12px;
+ border: 0;
+ border-radius: 16px;
+ background: var(--color-fill);
+ color: var(--color-label);
+ font-family: var(--font-sans);
+ font-size: 13px;
+ font-weight: 600;
+}
+
+.planning-depot {
+ margin: 0;
+ padding: 12px 14px;
+}
+
+.planning-depot__label {
+ font-size: 15px;
+ font-weight: 600;
+ color: var(--color-ink);
+}
+
+/* Navigation de semaine : ‹ Préc. / « 7 – 13 déc. » / Suiv. › */
+.planning-nav {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 10px;
+ margin-top: 12px;
+}
+
+.planning-nav__pill {
+ height: 32px;
+ padding: 0 12px;
+ border-radius: 16px;
+ border: 0;
+ background: var(--color-fill);
+ color: var(--color-label);
+ font-family: var(--font-sans);
+ font-size: 13px;
+ font-weight: 600;
+}
+
+.planning-nav__label {
+ font-size: 15px;
+ font-weight: 600;
+ color: var(--color-ink);
+}
+
+/* Légende de jour « LUNDI 7 DÉC. » / « AUJOURD'HUI · MERCREDI 9 DÉC. » */
+.planning-day-legend {
+ display: block;
+ font-size: 12px;
+ font-weight: 700;
+ letter-spacing: .04em;
+ color: var(--color-secondary);
+ text-transform: uppercase;
+}
+
+.planning-days {
+ display: flex;
+ flex-direction: column;
+ gap: 4px;
+ padding-bottom: 8px;
+}
+
+/* Ligne d'affectation : titre 16 px, sous-ligne 13 px, étiquette à droite. */
+.planning-row {
+ display: flex;
+ align-items: center;
+ gap: 10px;
+ width: 100%;
+ padding: 12px 14px;
+ border: 0;
+ border-bottom: 1px solid var(--color-separator);
+ background: transparent;
+ text-align: left;
+ font-family: var(--font-sans);
+}
+
+.planning-group .planning-row:last-child {
+ border-bottom: 0;
+}
+
+.planning-row__copy {
+ display: flex;
+ flex-direction: column;
+ gap: 2px;
+ min-width: 0;
+ flex: 1;
+}
+
+.planning-row__title {
+ font-size: 16px;
+ font-weight: 600;
+ color: var(--color-ink);
+ overflow: hidden;
+ text-overflow: ellipsis;
+ white-space: nowrap;
+}
+
+.planning-row__sub {
+ font-size: 13px;
+ color: var(--color-secondary);
+}
+
+.planning-row--add {
+ padding-top: 13px;
+ padding-bottom: 13px;
+ font-size: 15px;
+ font-weight: 600;
+ color: var(--color-ink);
+}
+
+/* Étiquettes d'état : Prévue / En cours / Terminée / Non faite. */
+.planning-badge {
+ flex: none;
+ display: inline-flex;
+ align-items: center;
+ height: 26px;
+ padding: 0 9px;
+ border-radius: 13px;
+ font-size: 13px;
+ font-weight: 600;
+ white-space: nowrap;
+}
+
+.planning-badge--prevue {
+ background: var(--color-sheet);
+ color: var(--color-label);
+}
+
+.planning-badge--encours {
+ background: var(--color-traffic-bg);
+ color: var(--color-traffic-text);
+}
+
+.planning-badge--terminee {
+ background: var(--color-success-soft);
+ color: var(--color-success-text);
+}
+
+.planning-badge--nonfaite {
+ background: var(--color-error-soft);
+ color: var(--color-danger);
+}
+
+/* Pied de l'écran Planning : « Copier la semaine précédente ». */
+.planning-foot {
+ padding: 12px 16px 0;
+}
+
+.planning-foot .pl-btn {
+ width: 100%;
+}
+
+/* Feuille « Affectation » : légendes, puces, champ départ, pied. */
+.affectation-body {
+ display: flex;
+ flex-direction: column;
+ gap: 6px;
+ padding-bottom: 8px;
+}
+
+.affectation-depart {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 12px;
+ padding: 12px 14px;
+}
+
+.affectation-depart__label {
+ font-size: 13px;
+ color: var(--color-secondary);
+}
+
+.affectation-depart__input {
+ height: 34px;
+ border: 0;
+ border-radius: 10px;
+ background: var(--color-fill);
+ color: var(--color-ink);
+ font-family: var(--font-sans);
+ font-size: 17px;
+ padding: 0 10px;
+}
+
+.affectation-conflit,
+.affectation-erreur {
+ margin-top: 8px;
+}
+
+.affectation-foot {
+ display: flex;
+ gap: 10px;
+ padding: 12px 16px 0;
+}
+
+.affectation-foot .pl-btn {
+ flex: 1;
+}
+
+.affectation-foot__remove {
+ color: var(--color-danger);
+}
+
+/* Journée passée : ligne en lecture seule (Terminée / Non faite, pas d'action). */
+.planning-row--passe {
+ cursor: default;
+}
+
+/* ---------- V1.2 M4d : Équipe, Données et géolocalisation, Réglages ---------- */
+
+/* La géométrie à deux crans s'applique aux nouveaux panneaux. */
+.equipe-sheet,
+.equipe-compte-sheet,
+.rgpd-sheet {
+  height: var(--sheet-height, 70vh);
+  max-height: var(--sheet-height, 70vh);
+  transform: translateY(var(--sheet-hidden-offset, 0px));
+}
+
+.equipe-sheet .sheet-scroll,
+.equipe-compte-sheet .sheet-scroll,
+.rgpd-sheet .sheet-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to bottom, var(--color-ink) calc(100% - 24px), transparent);
+  padding-bottom: var(--space-3);
+}
+
+.equipe-sheet .sheet-footer,
+.equipe-compte-sheet .sheet-footer {
+  margin-bottom: calc(-1 * var(--space-5));
+  z-index: 2;
+  background: var(--color-surface);
+  transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
+}
+
+/* Rond d'initiales 30 px (var(--color-fill)), lettres 13 px gras 700 var(--color-label). */
+.equipe-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--color-fill);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-label);
+}
+
+/* Étiquette « Désactivé » (var(--color-surface) / var(--color-secondary)). */
+.equipe-badge-off {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-secondary);
+}
+
+/* Segmenté des rôles : 3 colonnes, texte 14 px. Spécificité supérieure :
+   clarte.css (chargé après screens.css) règle .pl-segment sur 2 colonnes. */
+.pl-group .equipe-role-segment {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 14px 12px;
+  height: 36px;
+}
+.pl-group .equipe-role-segment .pl-segment__item { font-size: 14px; }
+
+/* Formulaire de compte : la carte blanche .auth-group est réutilisée telle
+   quelle ; seule la marge basse s'aligne sur les groupes V1.1. */
+.equipe-form { margin-bottom: 16px; }
+
+/* Lignes d'action du compte existant. */
+.equipe-action .pl-vrow__title { color: var(--color-label); }
+.equipe-action--danger .pl-vrow__title { color: var(--color-danger); }
+
+/* Groupe « Mot de passe temporaire » : valeur 20 px monospace + « Copier ». */
+.equipe-mdp { padding-bottom: 12px; }
+.equipe-mdp__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 0;
+}
+.equipe-mdp__valeur {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 20px;
+  letter-spacing: .5px;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+/* Texte de « Données et géolocalisation » : 15 px, interligne 1,4. */
+.rgpd-scroll { padding: 0 16px; }
+.rgpd-paragraphe {
+  margin: 0 0 14px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--color-ink);
+}
+.rgpd-paragraphe:last-child { margin-bottom: 0; }
+
+/* Ligne « Se déconnecter » : titre rouge (spec Réglages V1.2). */
+.pl-vrow--danger .pl-vrow__title { color: var(--color-danger); }
+
+/* Attente avant créneau sous l'heure d'arrivée (gris, 13 px — recette M4d). */
+.pl-stop__wait { color: var(--color-secondary); }
+
+/* Journée passée sans affectation : « Aucune tournée » (gris, 13 px). */
+.planning-day-empty {
+  margin: 0 2px 4px;
+  font-size: 13px;
+  color: var(--color-secondary);
 }

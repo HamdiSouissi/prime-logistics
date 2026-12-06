@@ -15,6 +15,10 @@ import { pickAddressPhoto, readAddressFromFile, readAddressFromCamera } from '..
 import { canUsePosition, getGeocodeBias, requestCurrentPosition } from '../geo.js';
 import { wait } from '../ui/motion.js';
 import { saveSettings } from '../storage.js';
+
+function environment() {
+  return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
+}
 import { primaryButton, secondaryButton, sectionTitle, splitLabel } from '../ui/clarte.js';
 import { distanceMeters } from '../storage.js';
 
@@ -193,10 +197,14 @@ async function confirmSingle(state) {
   }
 
   if (state.addMode === 'depot') {
+    // V1.1 : le dépôt vit dans les Réglages ; on revient à l'écran appelant.
+    const nextSettings = saveSettings(environment(), { depot: point });
     setState({
       depot: point,
+      settings: nextSettings,
       tour: null,
-      screen: SCREENS.HOME,
+      screen: state.returnScreen ?? SCREENS.HOME,
+      returnScreen: null,
       singleQuery: '',
       singleResults: [],
       singleStatus: 'idle',
@@ -205,6 +213,31 @@ async function confirmSingle(state) {
       error: null,
     });
     showToast('Dépôt enregistré');
+    return;
+  }
+
+  // V1.1 : « Ajouter un point » depuis un détail de tournée type → le lieu rejoint la tournée type.
+  if (state.returnScreen === SCREENS.TOURTYPE && state.tourTypeDetail) {
+    const saved = await rememberPlace({
+      label: point.label,
+      secondary: point.secondary ?? '',
+      lat: point.lat,
+      lng: point.lng,
+      source: 'pin',
+    });
+    const { addPlaceToTourType } = await import('../tourtype-actions.js');
+    await addPlaceToTourType(state.tourTypeDetail, saved.place);
+    setState({
+      screen: SCREENS.TOURTYPE,
+      returnScreen: null,
+      singleQuery: '',
+      singleResults: [],
+      singleStatus: 'idle',
+      selectedResult: null,
+      scan: null,
+      error: null,
+    });
+    showToast('Adresse ajoutée');
     return;
   }
 
@@ -443,6 +476,24 @@ async function startScan(state, file = null) {
 
 /** Le meilleur résultat est présélectionné ; l'ajout reste un geste explicite. */
 async function addScannedAddress(state) {
+  // V1.1.2 D3 : depuis l'accueil, un scan ouvre « Ajouter un point » pré-rempli (adresse et
+  // nom proposé du commerce ou de l'entreprise), jamais un ajout direct : tout reste corrigeable.
+  // Ouvert depuis la popup d'une tournée type, le scan y revient avec le même contexte.
+  const origin = state.addPoint;
+  if (state.addMode === 'addresses' || origin) {
+    const scan = state.scan;
+    clearIsland();
+    setState({ scan: null, loading: null });
+    const { openAddPoint } = await import('./addpoint.js');
+    await openAddPoint({
+      context: origin?.context ?? 'day',
+      tourType: origin?.tourTypeId ? { id: origin.tourTypeId, name: origin.tourTypeName } : null,
+      importIndex: origin?.importIndex ?? null,
+      initialQuery: scan?.address ?? state.singleQuery,
+      initialName: scan?.pointName ?? '',
+    });
+    return;
+  }
   await search(state, { preselectFirst: true });
   const next = getState();
   if (next.singleResults.length === 0) {

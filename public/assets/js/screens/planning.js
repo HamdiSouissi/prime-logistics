@@ -1,0 +1,456 @@
+// V1.3 Design LG — écran « Planning » fidèle à docs/maquettes/mobile-dispatcher/Planning.html.
+
+import { SCREENS, getState, setState } from '../state.js';
+import { clear, el, icon } from '../ui/dom.js';
+import { barreTitre, notifierBureau } from '../liquid-glass.js';
+import {
+  couleurTournee,
+  heureFinEstimee,
+  initialesNom,
+  nomCourt,
+} from '../bureau-format.js';
+import {
+  chargerPlanning,
+  changerSemaine,
+  copierSemainePrecedente,
+  dateSemaineAffichee,
+  ouvrirAffectation,
+} from '../planning-actions.js';
+
+const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function aujourdHuiIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function estPassee(dateIso) {
+  return dateIso < aujourdHuiIso();
+}
+
+/** Numéro de semaine ISO pour la barre de titre. */
+function numeroSemaine(lundiIso) {
+  const date = new Date(`${lundiIso}T12:00:00`);
+  const jour = date.getDay() || 7;
+  date.setDate(date.getDate() + 4 - jour);
+  const debut = new Date(date.getFullYear(), 0, 1);
+  return Math.ceil(((date - debut) / 86400000 + 1) / 7);
+}
+
+/** « VENDREDI 4 DÉCEMBRE » pour la légende de section. */
+function legendeJourMajuscules(dateIso) {
+  const date = new Date(`${dateIso}T12:00:00`);
+  return new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+    .format(date)
+    .toLocaleUpperCase('fr-FR');
+}
+
+function ariaLabelJour(dateIso) {
+  const date = new Date(`${dateIso}T12:00:00`);
+  const texte = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+  return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
+/**
+ * Conflits du jour : même chauffeur affecté à plusieurs tournées le même jour
+ * (la première reste en place, les suivantes sont marquées en conflit).
+ */
+function conflitsDuJour(affectations) {
+  const parChauffeur = new Map();
+  for (const affectation of affectations) {
+    const cle = String(affectation.chauffeur_id);
+    const liste = parChauffeur.get(cle) ?? [];
+    liste.push(affectation);
+    parChauffeur.set(cle, liste);
+  }
+  const parId = {};
+  for (const liste of parChauffeur.values()) {
+    if (liste.length < 2) continue;
+    const [premiere, ...autres] = liste;
+    for (const autre of autres) {
+      parId[String(autre.id)] = {
+        motif: `${nomCourt(autre.chauffeur_nom)} a déjà la ${premiere.tourtype_nom}`,
+      };
+    }
+  }
+  return { parId, total: Object.keys(parId).length };
+}
+
+function jourSelection(semaine) {
+  const courant = getState().planningDay;
+  if (courant && semaine.days.some((j) => j.date === courant)) return courant;
+  const today = aujourdHuiIso();
+  return semaine.days.slice(0, 6).find((j) => j.date === today)?.date ?? semaine.days[0].date;
+}
+
+function chevronSvg(d) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('stroke', '#0A0A0A');
+  path.setAttribute('stroke-width', '2.6');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke-linecap', 'round');
+  svg.append(path);
+  return svg;
+}
+
+function navigationSemaine(semaine) {
+  const num = numeroSemaine(semaine ? semaine.lundi : dateSemaineAffichee());
+  return el('div', { className: 'pl-weeknav' }, [
+    el('button', {
+      type: 'button',
+      className: 'pill pg pl-weeknav__btn',
+      attrs: { 'aria-label': 'Semaine précédente' },
+      on: { click: () => changerSemaine(-1) },
+    }, [chevronSvg('M15 5l-7 7 7 7')]),
+    el('span', { className: 'num pl-weeknav__lbl', text: `Semaine ${num}` }),
+    el('button', {
+      type: 'button',
+      className: 'pill pg pl-weeknav__btn',
+      attrs: { 'aria-label': 'Semaine suivante' },
+      on: { click: () => changerSemaine(1) },
+    }, [chevronSvg('M9 5l7 7-7 7')]),
+  ]);
+}
+
+function bandeDesJours(semaine, conflitsParJour) {
+  const choisi = jourSelection(semaine);
+  const today = aujourdHuiIso();
+  const bande = el('div', { className: 'gc planning-days', attrs: { role: 'tablist', 'aria-label': 'Jours de la semaine' } });
+
+  for (const [index, jour] of semaine.days.slice(0, 6).entries()) {
+    const date = new Date(`${jour.date}T12:00:00`);
+    const estAujourdhui = jour.date === today;
+    const estChoisi = jour.date === choisi;
+    const nbConflits = conflitsParJour[jour.date] ?? 0;
+
+    const dots = el('span', { className: 'day-dots', attrs: { 'aria-hidden': 'true' } });
+    const nbAffectations = jour.affectations.length;
+    if (nbAffectations > 0) {
+      const conflits = conflitsDuJour(jour.affectations).parId;
+      for (const aff of jour.affectations) {
+        const estEnConflit = Boolean(conflits[String(aff.id)]);
+        dots.append(el('i', { className: `day-dot${estEnConflit ? ' day-dot--conflict' : ''}` }));
+      }
+    }
+
+    const attrs = {
+      role: 'tab',
+      'aria-selected': String(estChoisi),
+      'aria-label': ariaLabelJour(jour.date),
+    };
+    if (estChoisi) attrs['aria-current'] = 'date';
+
+    bande.append(el('button', {
+      type: 'button',
+      className: `day${estAujourdhui ? ' is-today' : ''}${estChoisi ? ' is-chosen' : ''}`,
+      dataset: {
+        date: jour.date,
+        conflit: nbConflits > 0 ? '1' : '0',
+      },
+      attrs,
+      on: { click: () => setState({ planningDay: jour.date }) },
+    }, [
+      el('span', { className: 'day-name', text: JOURS_BANDE[index] }),
+      el('span', { className: 'num day-num', text: String(date.getDate()) }),
+      dots,
+    ]));
+  }
+  return bande;
+}
+
+/** Construit la liste ordonnée des tournées types du jour (affectées ou sans chauffeur). */
+function lignesTourneesDuJour(affectations, statsListe) {
+  const statsTries = [...(Array.isArray(statsListe) ? statsListe : [])]
+    .sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr', { numeric: true }));
+
+  const parType = new Map();
+  for (const aff of affectations) {
+    const tid = String(aff.tourtype_id);
+    const arr = parType.get(tid) ?? [];
+    arr.push(aff);
+    parType.set(tid, arr);
+  }
+
+  const lignes = [];
+  const typesVus = new Set();
+
+  for (const tt of statsTries) {
+    const tid = String(tt.id);
+    typesVus.add(tid);
+    const affs = parType.get(tid) ?? [];
+    if (affs.length > 0) {
+      for (const aff of affs) lignes.push({ tourtype: tt, affectation: aff });
+    } else {
+      lignes.push({ tourtype: tt, affectation: null });
+    }
+  }
+
+  for (const aff of affectations) {
+    const tid = String(aff.tourtype_id);
+    if (!typesVus.has(tid)) {
+      lignes.push({
+        tourtype: { id: tid, nom: aff.tourtype_nom, points_actifs: 0, duree_estimee_s: 0 },
+        affectation: aff,
+      });
+    }
+  }
+
+  return lignes;
+}
+
+function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nomsTries }) {
+  const couleur = couleurTournee(tourtype.nom, nomsTries);
+  const nbPoints = Number(tourtype.points_actifs) || 0;
+  const dureeS = Number(tourtype.duree_estimee_s) || 0;
+  const prefixPoints = nbPoints > 0 ? `${nbPoints} point${nbPoints > 1 ? 's' : ''} · ` : '';
+
+  if (!affectation) {
+    const sous = `${prefixPoints}sans chauffeur`;
+    const btnAffecter = !passee
+      ? el('button', {
+        type: 'button',
+        className: 'pill pk planning-row__assign',
+        text: 'Affecter',
+        on: {
+          click: (event) => {
+            event.stopPropagation();
+            void ouvrirAffectation(dateIso, null, tourtype.id);
+          },
+        },
+      })
+      : null;
+
+    return el('div', {
+      className: `row planning-row--empty planning-row--link${passee ? ' is-past' : ''}`,
+    }, [
+      el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+      el('div', { className: 'planning-row__body' }, [
+        boutonOuvrirTournee(tourtype),
+        el('div', { className: 'sub', text: sous }),
+      ]),
+      btnAffecter,
+    ]);
+  }
+
+  const depart = affectation.depart_prevu ? String(affectation.depart_prevu).slice(0, 5) : '—';
+  const fin = heureFinEstimee(depart, dureeS);
+  const resume = fin !== '' ? `${prefixPoints}${depart} → ${fin}` : `${prefixPoints}${depart}`;
+  const driverCourt = nomCourt(affectation.chauffeur_nom);
+
+  const contenu = [
+    el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+    el('div', { className: 'planning-row__body' }, [
+      boutonOuvrirTournee(tourtype),
+      conflit
+        ? el('div', { className: 'ell planning-row__conflict', text: conflit.motif })
+        : el('div', { className: 'sub num ell', text: resume }),
+    ]),
+  ];
+  const avatar = [
+    el('span', {
+      className: `av${conflit ? ' av--conflict' : ''}`,
+      attrs: { 'aria-hidden': 'true' },
+      text: initialesNom(affectation.chauffeur_nom),
+    }),
+    el('span', { className: 'planning-row__driver', text: driverCourt }),
+  ];
+  // Le chauffeur reste modifiable : son nom ouvre l'affectation (le reste de la ligne ouvre la tournée).
+  if (passee) contenu.push(el('span', { className: 'planning-row__who' }, avatar));
+  else {
+    contenu.push(el('button', {
+      type: 'button',
+      className: 'planning-row__who',
+      attrs: { 'aria-label': `Changer l’affectation de ${tourtype.nom} (${driverCourt || 'chauffeur'})` },
+      on: { click: (event) => { event.stopPropagation(); void ouvrirAffectation(dateIso, affectation); } },
+    }, avatar));
+  }
+
+  const classes = `row planning-row--link${conflit ? ' planning-row--conflict' : ''}${passee ? ' is-past' : ''}`;
+  return el('div', { className: classes }, contenu);
+}
+
+/** Nom de la tournée : ouvre sa page (toute la ligne est cliquable grâce à ::after). */
+function boutonOuvrirTournee(tourtype) {
+  return el('button', {
+    type: 'button',
+    className: 'planning-row__title planning-row__open',
+    attrs: { 'aria-label': `Ouvrir ${tourtype.nom}` },
+    text: tourtype.nom,
+    on: {
+      click: async () => {
+        const { openTourTypeDetail } = await import('../tourtype-actions.js');
+        setState({ tourTypeOrigine: 'planning' });
+        await openTourTypeDetail(tourtype.id);
+      },
+    },
+  });
+}
+
+/** 5 lignes .row grisées pendant le chargement de planning.week (A6). */
+function squelettePlanning() {
+  const lignes = [];
+  for (let i = 0; i < 5; i += 1) {
+    lignes.push(el('div', { className: 'row lg-skel-row' }, [
+      el('span', { className: 'lg-skel-dot' }),
+      el('div', { className: 'lg-skel-lines' }, [
+        el('span', { className: 'lg-skel-bar lg-skel-bar--title' }),
+        el('span', { className: 'lg-skel-bar lg-skel-bar--sub' }),
+      ]),
+      el('span', { className: 'lg-skel-av' }),
+    ]));
+  }
+  return el('div', { className: 'win-body planning-scroll' }, [
+    el('div', { className: 'gc', attrs: { 'aria-label': 'Chargement du planning' } }, lignes),
+  ]);
+}
+
+function corpsPlanning(state) {
+  const semaine = state.planningWeek;
+
+  if (state.planningError) {
+    return {
+      corps: el('div', { className: 'win-body planning-scroll planning-error' }, [
+        el('div', { className: 'notice notice--warning' }, [
+          icon('warning', 16),
+          el('span', { text: 'Planning indisponible. Vérifiez votre connexion puis réessayez.' }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'pill pg',
+          text: 'Réessayer',
+          on: { click: () => void chargerPlanning(true) },
+        }),
+      ]),
+      aRegler: 0,
+    };
+  }
+
+  if (!semaine) return { corps: squelettePlanning(), aRegler: 0 };
+
+  const conflitsParJour = {};
+  for (const jour of semaine.days) {
+    conflitsParJour[jour.date] = conflitsDuJour(jour.affectations).total;
+  }
+
+  const jourChoisi = jourSelection(semaine);
+  const jour = semaine.days.find((item) => item.date === jourChoisi) ?? semaine.days[0];
+  const affectations = jour.affectations;
+  const conflits = conflitsDuJour(affectations);
+  const statsListe = Array.isArray(state.planningStats) ? state.planningStats : [];
+  const nomsTries = statsListe.map((t) => t.nom);
+  const lignes = lignesTourneesDuJour(affectations, statsListe);
+
+  const nbTournees = statsListe.length > 0 ? statsListe.length : affectations.length;
+  const nbAffectees = affectations.filter((a) => a.chauffeur_nom).length;
+  const nbSansChauffeur = lignes.filter((l) => l.affectation === null).length;
+  const aRegler = conflits.total + nbSansChauffeur;
+
+  const stats = el('div', { className: 'gc planning-stats' }, [
+    el('div', { className: 'planning-stat' }, [
+      el('div', { className: 'planning-stat__lbl', text: 'Tournées' }),
+      el('div', { className: 'num planning-stat__val', text: String(nbTournees) }),
+    ]),
+    el('div', { className: 'planning-stat' }, [
+      el('div', { className: 'planning-stat__lbl', text: 'Affectées' }),
+      el('div', { className: 'num planning-stat__val', text: String(nbAffectees) }),
+    ]),
+    el('div', { className: 'planning-stat' }, [
+      el('div', { className: 'planning-stat__lbl', text: 'À régler' }),
+      el('div', { className: 'num planning-stat__val planning-stat__val--danger', text: String(aRegler) }),
+    ]),
+  ]);
+
+  const passee = estPassee(jour.date);
+  const liste = el('div', { className: 'gc planning-list' });
+  if (lignes.length === 0) {
+    liste.append(el('div', { className: 'planning-empty-note', text: 'Aucune tournée type enregistrée.' }));
+  } else {
+    for (const item of lignes) {
+      liste.append(ligneAffectation({
+        tourtype: item.tourtype,
+        affectation: item.affectation,
+        conflit: item.affectation ? (conflits.parId[String(item.affectation.id)] ?? null) : null,
+        dateIso: jour.date,
+        passee,
+        nomsTries,
+      }));
+    }
+  }
+
+  const barreRepartir = el('div', { className: 'planning-tools' }, [
+    el('button', {
+      className: 'planning-repartir-btn',
+      attrs: {
+        type: 'button',
+        'aria-label': 'Répartir automatiquement les points entre les chauffeurs',
+      },
+      on: { click: () => setState({ screen: SCREENS.REPARTITION }) },
+    }, [
+      el('span', { className: 'planning-repartir-btn__star', attrs: { 'aria-hidden': 'true' }, text: '✦' }),
+      document.createTextNode('Répartir automatiquement'),
+    ]),
+  ]);
+
+  return {
+    corps: el('div', { className: 'win-body planning-scroll' }, [
+      barreRepartir,
+      bandeDesJours(semaine, conflitsParJour),
+      stats,
+      el('p', { className: 'cap', text: legendeJourMajuscules(jour.date) }),
+      liste,
+    ]),
+    aRegler,
+  };
+}
+
+export function renderPlanning(root, state) {
+  clear(root);
+  if (!state.planningWeek && !state.planningLoading && !state.planningError) {
+    void chargerPlanning(false);
+  }
+
+  const header = barreTitre({
+    titre: 'Planning',
+    droite: navigationSemaine(state.planningWeek),
+  });
+
+  const { corps, aRegler } = corpsPlanning(state);
+
+  const publier = () => {
+    if (!state.planningWeek) return;
+    if (aRegler > 0) {
+      const premier = root.querySelector('.planning-row--conflict, .planning-row--empty');
+      premier?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      notifierBureau(`Réglez ${aRegler} point${aRegler > 1 ? 's' : ''} avant de publier`, { ton: 'danger' });
+      return;
+    }
+    const num = numeroSemaine(state.planningWeek.lundi);
+    notifierBureau(`Planning de la semaine ${num} publié · les chauffeurs voient leurs tournées`);
+  };
+
+  const pied = el('div', { className: 'planning-foot' }, [
+    el('button', {
+      type: 'button',
+      className: 'pill pg planning-foot__btn',
+      text: 'Dupliquer la semaine',
+      attrs: { disabled: Boolean(state.planningCopyLoading) || !state.planningWeek },
+      on: { click: () => void copierSemainePrecedente() },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'pill pk planning-foot__btn',
+      text: 'Publier le planning',
+      attrs: { disabled: !state.planningWeek },
+      on: { click: publier },
+    }),
+  ]);
+
+  root.append(header, corps, pied);
+}

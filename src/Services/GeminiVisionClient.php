@@ -10,7 +10,7 @@ use RuntimeException;
 final class GeminiVisionClient
 {
     private const SYSTEM_PROMPT = <<<'PROMPT'
-Tu lis une étiquette de livraison. Extrais UNIQUEMENT l'adresse du destinataire (repères : « Destinataire », « Livrer à », « Ship to », bloc principal), jamais celle de l'expéditeur. Corrige les erreurs évidentes de lecture et les abréviations, mais n'invente aucune partie manquante. Ne renvoie aucun nom ni numéro de téléphone. Réponds uniquement en JSON : {"found":true,"rawText":"...","address":"...","corrected":true,"confidence":0.0,"alternatives":[]} ou {"found":false,"reason":"unreadable|no_address"}.
+Tu lis une étiquette de livraison. Extrais UNIQUEMENT l'adresse du destinataire (repères : « Destinataire », « Livrer à », « Ship to », bloc principal), jamais celle de l'expéditeur. Corrige les erreurs évidentes de lecture et les abréviations, mais n'invente aucune partie manquante. Ne renvoie aucun nom de personne ni numéro de téléphone. Tu peux proposer dans « pointName » le nom du commerce ou de l'entreprise destinataire visible sur l'étiquette, jamais un nom de personne. Réponds uniquement en JSON : {"found":true,"rawText":"...","address":"...","pointName":"...","corrected":true,"confidence":0.0,"alternatives":[]} ou {"found":false,"reason":"unreadable|no_address"}.
 PROMPT;
 
     /** @param array<string, mixed> $config */

@@ -6,6 +6,8 @@
 !/storage/cache/.gitkeep
 /storage/logs/*
 !/storage/logs/.gitkeep
+# Sauvegardes locales (scripts/relocaliser-points-idf.php) : adresses de la base, jamais versionnées
+/storage/backups/
 
 # Tests navigateur
 /node_modules/
@@ -19,3 +21,6 @@ Thumbs.db
 # Outils de test et logs locaux (wrapper PHP WASM, diagnostics)
 /tmp/
 /docs/*.log
+
+# Captures de parcours des suites Node (les preuves sont recapturées à la main)
+/tests/output/

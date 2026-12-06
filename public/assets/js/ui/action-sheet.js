@@ -5,7 +5,7 @@ import { trapFocus } from './focus-trap.js';
 let openId = 0;
 
 /** Feuille du bas générique, fermable par Échap, par le fond ou par le bouton de fermeture. */
-export function openActionSheet({ title, description = '', build, onClose = null }) {
+export function openActionSheet({ title, description = '', build, onClose = null, className = '' }) {
   const root = document.getElementById('dialog-root');
   if (!root) return () => undefined;
 
@@ -18,7 +18,9 @@ export function openActionSheet({ title, description = '', build, onClose = null
     sheet.removeEventListener('dialogclose', onDialogClose);
     releaseFocus?.();
     closeOverlay(root, () => {
-      root.replaceChildren();
+      // Ne retire QUE cette feuille : une feuille ouverte juste après (enchaînement) reste affichée.
+      backdrop.remove();
+      sheet.remove();
       if (typeof onClose === 'function') onClose();
     });
   };
@@ -26,7 +28,7 @@ export function openActionSheet({ title, description = '', build, onClose = null
   const onDialogClose = () => close();
 
   const sheet = el('section', {
-    className: 'action-sheet',
+    className: `action-sheet${className ? ` ${className}` : ''}`,
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id },
   }, [
     el('div', { className: 'action-sheet__grip', attrs: { 'aria-hidden': 'true' } }),

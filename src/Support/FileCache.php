@@ -57,6 +57,62 @@ final class FileCache
         rename($temporary, $file);
     }
 
+    /**
+     * Audit PERF-04 : supprime les entrées expirées et les fichiers temporaires
+     * orphelins d'un dossier de cache (appelé par scripts/purge.php).
+     * Renvoie le nombre de fichiers supprimés.
+     */
+    public static function purgerExpires(string $directory): int
+    {
+        if (!is_dir($directory)) {
+            return 0;
+        }
+        $supprimes = 0;
+        $maintenant = time();
+        foreach (new \DirectoryIterator($directory) as $fichier) {
+            if (!$fichier->isFile()) {
+                continue;
+            }
+            $chemin = $fichier->getPathname();
+            $nom = $fichier->getFilename();
+            if (str_ends_with($nom, '.tmp')) {
+                if ($fichier->getMTime() < $maintenant - 3600 && @unlink($chemin)) {
+                    $supprimes++;
+                }
+                continue;
+            }
+            if (!str_ends_with($nom, '.json')) {
+                continue;
+            }
+            $entree = json_decode((string) @file_get_contents($chemin), true);
+            $expire = is_array($entree) && isset($entree['expires_at']) ? (int) $entree['expires_at'] : 0;
+            if ($expire <= $maintenant && @unlink($chemin)) {
+                $supprimes++;
+            }
+        }
+
+        return $supprimes;
+    }
+
+    /** Supprime les fichiers d'un dossier plus anciens que $ageSecondes (filtre d'extension). */
+    public static function purgerAnciens(string $directory, int $ageSecondes, string $extension): int
+    {
+        if (!is_dir($directory)) {
+            return 0;
+        }
+        $supprimes = 0;
+        $limite = time() - $ageSecondes;
+        foreach (new \DirectoryIterator($directory) as $fichier) {
+            if ($fichier->isFile() && str_ends_with($fichier->getFilename(), $extension)
+                && $fichier->getMTime() < $limite && @unlink($fichier->getPathname())
+            ) {
+                $supprimes++;
+            }
+        }
+
+        return $supprimes;
+    }
+
     private function filePath(string $key): string
     {
         return $this->directory . DIRECTORY_SEPARATOR . hash('sha256', $key) . '.json';

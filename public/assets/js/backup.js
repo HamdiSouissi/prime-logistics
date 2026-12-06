@@ -7,13 +7,43 @@ import {
   putPlace, putRecord, saveNavProvider, saveSettings,
 } from './storage.js';
 import { deleteTour, listTours, saveTour } from './history-store.js';
+import { getTourTypes } from './v11.js';
 import { restoreTour } from './live-tour.js';
-import { refreshHistory } from './history-actions.js';
+// Audit ARC-04 : import dynamique (history-actions importe déjà ce module : plus de cycle).
+const refreshHistory = async () => (await import('./history-actions.js')).refreshHistory();
 import { showToast } from './ui/toast.js';
-import { confirmDialog } from './ui/dialog.js';
-import { openActionSheet } from './ui/action-sheet.js';
+import { ouvrirAlerte } from './ui/lg-alert.js';
+import { creerControleSegmente, ouvrirPanneau } from './ui/lg-panel.js';
 import { el } from './ui/dom.js';
 import { setState } from './state.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function iconeDocument() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '28');
+  svg.setAttribute('height', '28');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p1 = document.createElementNS(SVG_NS, 'path');
+  p1.setAttribute('d', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z');
+  const p2 = document.createElementNS(SVG_NS, 'path');
+  p2.setAttribute('d', 'M14 2v6h6M8 13h8M8 17h5');
+  svg.append(p1, p2);
+  return svg;
+}
+
+function formaterDateSauvegarde(iso) {
+  if (!iso) return 'Date inconnue';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Date inconnue';
+  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+}
 
 const BACKUP_ID = 'local';
 
@@ -23,9 +53,10 @@ function environment() {
 
 /** Charge utile d'export : historique + carnet + apprentissage + réglages. */
 export async function buildBackupPayload() {
-  const [tours, places, learning, settings] = await Promise.all([
+  const [tours, places, tourTypes, learning, settings] = await Promise.all([
     listTours(),
     getPlaces(),
+    getTourTypes(),
     getRecord('learning', BACKUP_ID),
     loadSettings(environment()),
   ]);
@@ -35,6 +66,7 @@ export async function buildBackupPayload() {
     exportedAt: new Date().toISOString(),
     tours: tours.map(restoreTour).filter(Boolean),
     places: places ?? [],
+    tourTypes: tourTypes ?? [],
     learning: learning && typeof learning === 'object' ? learning : { id: BACKUP_ID, serviceSamples: [], legFactors: {}, tours: 0 },
     settings: {
       departTime: settings.departTime,
@@ -126,9 +158,20 @@ export function summaryText(summary) {
   return parts.join(' · ');
 }
 
+/** Audit QUA-04 : taille maximale d'une sauvegarde JSON importée. */
+const MAX_SAUVEGARDE_OCTETS = 5 * 1024 * 1024;
+
+/** Lit le fichier choisi en refusant ce qui dépasse 5 Mo (jamais tout en mémoire). */
+async function lireFichierBorne(file) {
+  if (!file || Number(file.size) > MAX_SAUVEGARDE_OCTETS) {
+    throw new Error('Sauvegarde trop volumineuse (5 Mo au maximum).');
+  }
+  return file.text();
+}
+
 /** Import : fusion par id — un doublon remplace l'existant, jamais de doublon. */
 export async function applyBackup(parsed) {
-  const environment = environment();
+  // Audit QUA-04 : plus de « const environment = environment() » (ReferenceError TDZ).
   const result = { tours: 0, places: 0, learning: false, settings: false };
 
   if (Array.isArray(parsed.tours)) {
@@ -174,74 +217,238 @@ export async function applyBackup(parsed) {
   return result;
 }
 
-/** Feuille d'export complet (Réglages / Historique). */
+/** Panneau d'export complet (Réglages / Historique). */
 export function openExportBackup() {
-  openActionSheet({
-    title: 'Exporter la sauvegarde',
-    description: 'Historique, carnet, apprentissage et réglages — aucune donnée envoyée.',
-    build(body, close) {
-      body.append(el('button', {
-        type: 'button',
-        className: 'btn btn--primary btn--block',
-        text: 'Télécharger le JSON',
-        on: {
-          click: async () => {
-            await exportBackupDownload();
-            close();
-          },
-        },
+  let payloadPret = null;
+  ouvrirPanneau({
+    titre: 'Exporter une sauvegarde',
+    largeur: 400,
+    action: {
+      libelle: 'Exporter',
+      role: 'default',
+      desactive: true,
+      onClick: async (api) => {
+        if (!payloadPret) return;
+        api.majAction({ chargement: true });
+        const json = JSON.stringify(payloadPret, null, 2);
+        const nomFichier = `prime-logistics-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+        const blob = new Blob([json], { type: 'application/json' });
+        let partage = false;
+        if (typeof File === 'function' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
+          try {
+            const fichier = new File([blob], nomFichier, { type: 'application/json' });
+            if (navigator.canShare({ files: [fichier] })) {
+              await navigator.share({ files: [fichier], title: 'Sauvegarde Prime Logistics' });
+              partage = true;
+            }
+          } catch (err) {
+            if (err?.name === 'AbortError') {
+              api.majAction({ chargement: false, desactive: false });
+              return;
+            }
+          }
+        }
+        if (!partage) {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = nomFichier;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          URL.revokeObjectURL(url);
+        }
+        showToast('Sauvegarde exportée');
+        api.fermer();
+      },
+    },
+    construire(corps, api) {
+      const lignes = [
+        ['Tournées types', '…'],
+        ['Lieux connus', '…'],
+        ['Historique', '…'],
+        ['Réglages', 'Inclus'],
+      ];
+      const valeurs = [];
+      const carte = el('div', { className: 'lg-panel__card' }, lignes.map(([libelle, val]) => {
+        const valNode = el('span', { className: 'lg-panel__row-val', text: val });
+        valeurs.push(valNode);
+        return el('div', { className: 'lg-panel__row' }, [
+          el('span', { text: libelle }),
+          valNode,
+        ]);
       }));
-      body.append(el('p', {
-        className: 'field-hint',
-        text: 'Le fichier contient toutes les données de ce téléphone ; gardez-le précieusement.',
-      }));
+      corps.append(
+        el('p', { className: 'lg-panel__label', text: 'Contenu' }),
+        carte,
+        el('p', {
+          className: 'lg-panel__hint',
+          text: 'Fichier .json à garder en lieu sûr. Il permet de tout retrouver sur un autre téléphone.',
+        }),
+      );
+
+      void buildBackupPayload().then((payload) => {
+        payloadPret = payload;
+        valeurs[0].textContent = String(payload.tourTypes?.length ?? 0);
+        valeurs[1].textContent = String(payload.places?.length ?? 0);
+        valeurs[2].textContent = String(payload.tours?.length ?? 0);
+        api.majAction({ desactive: false });
+      }).catch(() => {
+        showToast('Chargement impossible');
+      });
     },
   });
 }
 
-/** Feuille d'import complet : résumé de pré-validation puis fusion par id. */
+/** Panneau d'import complet : glisser-déposer, résumé de pré-validation, fusion ou remplacement. */
 export function openImportBackupSheet() {
-  const input = el('input', {
-    className: 'input',
-    attrs: { type: 'file', accept: 'application/json,.json', 'aria-label': 'Fichier JSON de sauvegarde' },
-  });
-  const summary = el('p', {
-    className: 'field-hint field-hint--source',
-    attrs: { role: 'status' },
-    text: 'Choisissez un fichier, le résumé apparaîtra avant l’import.',
-  });
+  let parsedPret = null;
+  let mode = 'merge';
 
-  openActionSheet({
-    title: 'Importer une sauvegarde',
-    description: 'Fusion par identifiant : les doublons remplacent les données existantes.',
-    build(body, close) {
-      input.addEventListener('change', async () => {
-        const file = input.files?.[0];
-        if (!file) return;
-        try {
-          const parsed = parseBackupPayload(await file.text());
-          summary.textContent = summaryText(parsed.summary);
-        } catch (error) {
-          summary.textContent = error.message ?? 'Import impossible.';
+  const executerImport = async (api) => {
+    if (!parsedPret) return;
+    api.majAction({ chargement: true });
+    try {
+      if (mode === 'replace') await wipeLocalData();
+      const result = await applyBackup(parsedPret);
+      setState({ settings: loadSettings(environment()), historyLoading: true });
+      await refreshHistory();
+      showToast(`Sauvegarde importée : ${result.tours} tournées, ${result.places} lieux`);
+      api.fermer();
+    } catch (error) {
+      api.majAction({ chargement: false, desactive: false });
+      showToast(error?.message ?? 'Import impossible.');
+    }
+  };
+
+  ouvrirPanneau({
+    titre: 'Importer une sauvegarde',
+    largeur: 420,
+    action: {
+      libelle: 'Importer',
+      role: 'default',
+      desactive: true,
+      onClick: (api) => {
+        if (!parsedPret) return;
+        if (mode === 'replace') {
+          ouvrirAlerte({
+            icone: 'warning',
+            titre: 'Remplacer toutes vos données ?',
+            message: 'Les données actuelles de ce téléphone seront effacées.',
+            boutons: [
+              { libelle: 'Annuler', role: 'cancel' },
+              {
+                libelle: 'Remplacer',
+                role: 'destructive',
+                onClick: async () => {
+                  await executerImport(api);
+                },
+              },
+            ],
+          });
+          return;
         }
+        void executerImport(api);
+      },
+    },
+    construire(corps, api) {
+      const input = el('input', {
+        attrs: { type: 'file', accept: 'application/json,.json', 'aria-label': 'Fichier JSON de sauvegarde', hidden: 'hidden' },
       });
-      const validate = el('button', {
-        type: 'button',
-        className: 'btn btn--primary btn--block',
-        text: 'Importer',
-        on: {
-          click: async () => {
-            const file = input.files?.[0];
-            if (!file) {
-              showToast('Choisissez un fichier JSON.');
-              return;
-            }
-            const result = await importBackupFromFile(file);
-            if (result) close();
-          },
+
+      const zone = el('div', { className: 'lg-dropzone' }, [
+        el('span', { className: 'lg-dropzone__ico' }, [iconeDocument()]),
+        el('button', {
+          className: 'lg-dropzone__btn',
+          attrs: { type: 'button' },
+          text: 'Choisir un fichier .json',
+          on: { click: () => input.click() },
+        }),
+        el('span', { className: 'lg-dropzone__hint', text: 'ou déposez-le ici' }),
+      ]);
+
+      const erreurNode = el('p', { className: 'lg-panel__error', attrs: { role: 'alert' } });
+      erreurNode.hidden = true;
+
+      const nomFichierNode = el('span', { className: 'lg-panel__row-val' });
+      const dateNode = el('span', { className: 'lg-panel__row-val' });
+      const detailsNode = el('div', { className: 'lg-panel__row lg-import-summary' });
+      const carteResume = el('div', { className: 'lg-panel__card' }, [
+        el('div', { className: 'lg-panel__row' }, [el('span', { text: 'Fichier' }), nomFichierNode]),
+        el('div', { className: 'lg-panel__row' }, [el('span', { text: 'Date' }), dateNode]),
+        detailsNode,
+      ]);
+
+      const aideMode = el('p', {
+        className: 'lg-panel__hint',
+        text: 'Ajoute les nouvelles données et met à jour les éléments déjà présents.',
+      });
+      const seg = creerControleSegmente({
+        options: [
+          { id: 'merge', label: 'Fusionner' },
+          { id: 'replace', label: 'Remplacer' },
+        ],
+        valeur: 'merge',
+        ariaLabel: 'Mode d’importation',
+        onChange: (val) => {
+          mode = val;
+          aideMode.textContent = val === 'replace'
+            ? 'Efface les données actuelles de ce téléphone avant d’importer.'
+            : 'Ajoute les nouvelles données et met à jour les éléments déjà présents.';
         },
       });
-      body.append(input, summary, validate);
+
+      const blocResume = el('div', { className: 'lg-import-ready' }, [
+        el('p', { className: 'lg-panel__label', text: 'Sauvegarde détectée' }),
+        carteResume,
+        el('p', { className: 'lg-panel__label', text: 'Mode d’import' }),
+        seg,
+        aideMode,
+      ]);
+      blocResume.hidden = true;
+
+      const lireFichier = async (file) => {
+        if (!file) return;
+        parsedPret = null;
+        erreurNode.hidden = true;
+        blocResume.hidden = true;
+        api.majAction({ desactive: true });
+        try {
+          const parsed = parseBackupPayload(await lireFichierBorne(file));
+          parsedPret = parsed;
+          const nbTourTypes = Array.isArray(parsed.payload?.tourTypes) ? parsed.payload.tourTypes.length : 0;
+          const nbLieux = parsed.summary.places.valid;
+          const nbTours = parsed.summary.tours.valid;
+          nomFichierNode.textContent = file.name;
+          dateNode.textContent = formaterDateSauvegarde(parsed.payload?.exportedAt);
+          detailsNode.textContent = `${nbTourTypes} tournée${nbTourTypes > 1 ? 's' : ''} · ${nbLieux} lieu${nbLieux > 1 ? 'x' : ''} · ${nbTours} tournée${nbTours > 1 ? 's' : ''} d’historique`;
+          blocResume.hidden = false;
+          api.majAction({ desactive: false });
+        } catch (error) {
+          erreurNode.textContent = error?.message ?? 'Fichier de sauvegarde invalide.';
+          erreurNode.hidden = false;
+        }
+      };
+
+      input.addEventListener('change', () => {
+        void lireFichier(input.files?.[0]);
+      });
+
+      zone.addEventListener('dragover', (event) => {
+        event.preventDefault();
+        zone.classList.add('is-dragover');
+      });
+      zone.addEventListener('dragleave', () => {
+        zone.classList.remove('is-dragover');
+      });
+      zone.addEventListener('drop', (event) => {
+        event.preventDefault();
+        zone.classList.remove('is-dragover');
+        const file = event.dataTransfer?.files?.[0];
+        if (file) void lireFichier(file);
+      });
+
+      corps.append(input, zone, erreurNode, blocResume);
     },
   });
 }
@@ -264,11 +471,18 @@ export async function exportBackupDownload() {
 
 /** Import total : validation, confirmation, fusion par id, rafraîchissement. */
 export async function importBackupFromFile(file) {
-  const parsed = parseBackupPayload(await file.text());
-  const confirmed = await confirmDialog({
-    title: 'Importer cette sauvegarde ?',
-    message: `${summaryText(parsed.summary)}. Les éléments déjà sur ce téléphone seront remplacés s'ils portent le même identifiant.`,
-    confirmLabel: 'Importer',
+  const parsed = parseBackupPayload(await lireFichierBorne(file));
+  const confirmed = await new Promise((resolve) => {
+    ouvrirAlerte({
+      icone: 'warning',
+      titre: 'Importer cette sauvegarde ?',
+      message: `${summaryText(parsed.summary)}. Les éléments déjà sur ce téléphone seront remplacés s'ils portent le même identifiant.`,
+      boutons: [
+        { libelle: 'Annuler', role: 'cancel', onClick: () => resolve(false) },
+        { libelle: 'Importer', role: 'default', onClick: () => resolve(true) },
+      ],
+      onFermer: () => resolve(false),
+    });
   });
   if (!confirmed) return null;
 

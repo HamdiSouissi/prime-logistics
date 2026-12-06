@@ -1,10 +1,14 @@
 // Invitation et guide d'installation : Android, iPhone/Safari, autres navigateurs iOS et ordinateur.
+import { estChauffeurLg } from './chauffeur-lg.js';
 import { el, icon } from './ui/dom.js';
-import { openActionSheet } from './ui/action-sheet.js';
+import { trapFocus } from './ui/focus-trap.js';
+import { animerFermetureFeuille, animerOuvertureFeuille } from './lg-animations.js';
 import { copyText } from './ui/toast.js';
 import { clearIsland, show } from './ui/island.js';
 import { appendShareBlock } from './share.js';
 import { getInstallPrompt, isStandalone, triggerInstallPrompt } from './pwa.js';
+import { estBureau } from './liquid-glass.js';
+import { getState, SCREENS } from './state.js';
 
 const LATER_KEY = 'prime-logistics-v0:install-later';
 const INSTALLED_KEY = 'prime-logistics-v0:installed';
@@ -39,6 +43,10 @@ function markDismissed() {
 }
 
 function canShowInstallPrompt() {
+  const screen = getState().screen;
+  if (estBureau() || screen === SCREENS.LOGIN || screen === SCREENS.PASSWORD) {
+    return false;
+  }
   return !(installed || isStandalone() || dismissedRecently());
 }
 
@@ -69,92 +77,154 @@ function isAndroidLike() {
 }
 
 function step(number, label, iconName) {
-  return el('li', { className: 'install-step' }, [
-    el('span', { className: 'install-step__icon' }, [icon(iconName, 20)]),
-    el('span', { className: 'install-step__number', text: String(number) }),
+  return el('li', { className: 'lg-install-sheet__step' }, [
+    el('span', { className: 'lg-install-sheet__num', attrs: { 'aria-hidden': 'true' }, text: String(number) }),
+    el('span', { className: 'lg-install-sheet__ic', attrs: { 'aria-hidden': 'true' } }, [icon(iconName, 20)]),
     el('span', { text: label }),
   ]);
 }
 
-function androidGuide(body, close) {
-  if (getInstallPrompt()) {
-    body.append(el('button', {
-      type: 'button',
-      className: 'btn btn--primary btn--block',
-      text: 'Installer',
-      on: {
-        click: async () => {
+function construireContenuGuide(close) {
+  if (isIos()) {
+    if (iosUsesOtherBrowser()) {
+      return {
+        subtitle: IOS_OTHER_TEXT,
+        content: null,
+        primaryLabel: 'Copier le lien',
+        onPrimary: () => {
+          void copyText(window.location.href);
+        },
+      };
+    }
+    return {
+      subtitle: 'Ajoutez l’application sur votre écran d’accueil depuis Safari.',
+      content: el('ol', { className: 'lg-install-sheet__steps' }, [
+        step(1, 'Touchez « Partager »', 'share'),
+        step(2, '« Sur l’écran d’accueil »', 'plus'),
+        step(3, '« Ajouter »', 'check'),
+      ]),
+      primaryLabel: 'Compris',
+      onPrimary: () => close(),
+    };
+  }
+
+  if (isAndroidLike() || /Mobi/.test(navigator.userAgent)) {
+    if (getInstallPrompt()) {
+      return {
+        subtitle: 'Ajoutez Prime Logistics sur votre écran d’accueil pour l’ouvrir en un geste.',
+        content: null,
+        primaryLabel: 'Installer',
+        onPrimary: async () => {
           const accepted = await triggerInstallPrompt();
           close();
           if (accepted) markInstalled();
         },
-      },
-    }));
-    return;
+      };
+    }
+    return {
+      subtitle: 'Menu ⋮ → Installer l’application / Ajouter à l’écran d’accueil',
+      content: el('ol', { className: 'lg-install-sheet__steps' }, [
+        step(1, 'Ouvrez le menu du navigateur', 'share'),
+        step(2, 'Installez l’application', 'download'),
+        step(3, 'Ajoutez-la à l’écran d’accueil', 'plus'),
+      ]),
+      primaryLabel: 'Compris',
+      onPrimary: () => close(),
+    };
   }
 
-  body.append(el('p', {
-    className: 'action-sheet__description',
-    text: 'Menu ⋮ → Installer l’application / Ajouter à l’écran d’accueil',
-  }));
-  const list = el('ol', { className: 'install-steps' }, [
-    step(1, 'Ouvrez le menu du navigateur', 'share'),
-    step(2, 'Installez l’application', 'download'),
-    step(3, 'Ajoutez-la à l’écran d’accueil', 'plus'),
-  ]);
-  body.append(list);
-}
-
-function iosGuide(body) {
-  const list = el('ol', { className: 'install-steps' }, [
-    step(1, 'Touchez « Partager »', 'share'),
-    step(2, '« Sur l’écran d’accueil »', 'plus'),
-    step(3, '« Ajouter »', 'check'),
-  ]);
-  body.append(list);
-}
-
-function iosOtherGuide(body) {
-  body.append(el('p', { className: 'action-sheet__description', text: IOS_OTHER_TEXT }));
-  body.append(el('button', {
-    type: 'button',
-    className: 'btn btn--primary btn--block',
-    text: 'Copier le lien',
-    on: { click: () => copyText(window.location.href) },
-  }));
-}
-
-function desktopGuide(body) {
-  body.append(el('p', { className: 'action-sheet__description', text: DESKTOP_TEXT }));
-  void appendShareBlock(body);
+  const shareWrap = el('div', { className: 'lg-install-share' });
+  void appendShareBlock(shareWrap);
+  return {
+    subtitle: DESKTOP_TEXT,
+    content: shareWrap,
+    primaryLabel: 'Compris',
+    onPrimary: () => close(),
+  };
 }
 
 /** Ouvre le guide adapté, sauf si l'application est déjà installée. */
 export function openInstallGuide() {
   if (installed || isStandalone()) return;
 
-  openActionSheet({
-    title: 'Installer Prime Logistics',
-    build: (body, close) => {
-      const logo = el('img', {
-        className: 'action-sheet__logo',
-        attrs: { src: 'assets/brand/prime-logo.svg', alt: 'Prime Logistics', width: '180' },
-      });
-      body.append(logo);
-      if (isIos()) {
-        if (iosUsesOtherBrowser()) iosOtherGuide(body);
-        else iosGuide(body);
-      } else if (isAndroidLike() || /Mobi/.test(navigator.userAgent)) {
-        androidGuide(body, close);
-      } else {
-        desktopGuide(body);
-      }
+  const hote = document.getElementById('dialog-root') ?? document.body;
+  hote.querySelector('.lg-install-backdrop')?.remove();
+
+  let fermee = false;
+  let backdrop = null;
+  let sheet = null;
+  let libererFocus = null;
+
+  const onKey = (event) => {
+    if (event.key === 'Escape') close();
+  };
+
+  function close() {
+    if (fermee) return;
+    fermee = true;
+    window.removeEventListener('keydown', onKey);
+    libererFocus?.();
+    animerFermetureFeuille(sheet, backdrop, () => {
+      backdrop?.remove();
+    });
+  }
+
+  const { subtitle, content, primaryLabel, onPrimary } = construireContenuGuide(close);
+
+  sheet = el('div', { className: 'lg lg-install-sheet' }, [
+    el('img', {
+      className: 'lg-install-sheet__icon',
+      attrs: { src: 'assets/brand/prime-icon.svg', alt: 'Prime Logistics', width: '64', height: '64' },
+    }),
+    el('h2', {
+      className: 'lg-install-sheet__title',
+      attrs: { id: 'lg-install-title' },
+      text: 'Installer Prime Logistics',
+    }),
+    el('p', { className: 'lg-install-sheet__sub', text: subtitle }),
+    content,
+    el('button', {
+      className: 'lg-install-sheet__primary',
+      attrs: { type: 'button' },
+      text: primaryLabel,
+      on: { click: () => onPrimary() },
+    }),
+    el('button', {
+      className: 'lg-install-sheet__later',
+      attrs: { type: 'button' },
+      text: 'Plus tard',
+      on: {
+        click: () => {
+          markDismissed();
+          close();
+        },
+      },
+    }),
+  ]);
+
+  backdrop = el('div', {
+    className: 'lg-install-backdrop',
+    attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lg-install-title' },
+    on: {
+      click: (event) => {
+        if (event.target === backdrop) close();
+      },
     },
-  });
+  }, [sheet]);
+
+  window.addEventListener('keydown', onKey);
+  hote.append(backdrop);
+  animerOuvertureFeuille(sheet, backdrop);
+  // Audit QUA-07 : le clavier reste dans le guide et revient à son point de départ à la fermeture.
+  sheet.setAttribute('tabindex', '-1');
+  libererFocus = trapFocus(sheet);
+  sheet.addEventListener('dialogclose', () => close());
 }
 
 /** Invitation à installer : capsule haute (A2), masquée trois jours après « Plus tard ». */
 export function offerInstall() {
+  // V1.3.2 : côté chauffeur, l'icône « Installer » du Dock remplace la capsule d'invitation.
+  if (estChauffeurLg()) return;
   if (!canShowInstallPrompt()) return;
 
   show({

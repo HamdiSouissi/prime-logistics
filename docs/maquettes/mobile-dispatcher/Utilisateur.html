@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Fiche utilisateur</title>
+
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;color:#1C1C1E}
+*{box-sizing:border-box}
+a{color:#0A0A0A}
+.lg{position:relative;background:linear-gradient(160deg,rgba(255,255,255,.6),rgba(255,255,255,.2) 55%,rgba(255,255,255,.36));-webkit-backdrop-filter:blur(16px) saturate(190%) brightness(1.04);backdrop-filter:blur(16px) saturate(190%) brightness(1.04);box-shadow:inset 0 1px 1px rgba(255,255,255,.95),inset 0 -1px 1px rgba(255,255,255,.35),inset 0 0 0 .5px rgba(255,255,255,.7),inset 0 0 20px rgba(255,255,255,.22),0 8px 28px rgba(0,0,0,.14),0 0 0 .5px rgba(0,0,0,.07)}
+.win{position:absolute;left:8px;right:8px;top:54px;bottom:109px;border-radius:24px;overflow:hidden;display:flex;flex-direction:column;background:linear-gradient(160deg,rgba(248,248,250,.6),rgba(240,240,245,.46));-webkit-backdrop-filter:blur(30px) saturate(200%);backdrop-filter:blur(30px) saturate(200%);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),inset 0 0 0 .5px rgba(255,255,255,.7),0 24px 60px rgba(0,0,0,.2),0 0 0 .5px rgba(0,0,0,.08)}
+.gc{background:rgba(255,255,255,.5);border-radius:14px;box-shadow:inset 0 1px 1px rgba(255,255,255,.9);overflow:hidden}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 12px;border:0;border-bottom:.5px solid rgba(0,0,0,.1);width:100%;background:none;font-family:inherit;text-align:left;color:#1C1C1E;font-size:15px}
+.row:last-child{border-bottom:0}
+.cap{font-size:12px;font-weight:600;color:#545458;letter-spacing:.3px;margin:12px 4px 6px}
+.sub{font-size:13px;color:#545458}
+.lens{background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.62));box-shadow:inset 0 1px 1px #fff,0 2px 8px rgba(0,0,0,.14)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:15px;background:rgba(255,255,255,.7);box-shadow:0 0 0 .5px rgba(0,0,0,.1);font-size:13px;font-weight:600}
+.di{width:66px;display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:#1C1C1E;font-size:12px;font-weight:500}
+.ic{width:50px;height:50px;border-radius:13.5px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 1px rgba(255,255,255,.55),0 4px 10px rgba(0,0,0,.22)}
+.ic svg{filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.28))}
+.dock{scrollbar-width:none;-ms-overflow-style:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}.dock::-webkit-scrollbar{display:none}.dock .di{flex:0 0 66px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;position:relative;overflow:hidden;background:#ECE8DF">
+<svg width="390" height="844" aria-hidden="true" style="position:absolute;left:0;top:0"><path d="M250 -10 C220 200 330 330 280 470 C240 590 300 700 260 860" fill="none" stroke="#B9D7EE" stroke-width="34"/><rect x="30" y="300" width="120" height="90" rx="14" fill="#D7E8CC"/><g stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round"><path d="M-10 150 L400 210"/><path d="M-10 470 Q190 420 400 500"/><path d="M-10 690 L400 650"/><path d="M110 -10 L170 860"/><path d="M330 -10 L300 860"/></g></svg>
+<div class="win">
+<div style="flex:0 0 46px;display:flex;align-items:center;padding:0 8px;border-bottom:.5px solid rgba(0,0,0,.08);position:relative"><a href="Equipe.dc.html" style="height:44px;display:flex;align-items:center;gap:2px;padding:0 6px;font-size:15px;font-weight:600;text-decoration:none"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="#0A0A0A" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>Équipe</a><span style="position:absolute;left:50%;transform:translateX(-50%);font-size:15px;font-weight:700">Karim B.</span></div>
+<div style="flex:1;overflow:hidden;padding:12px 12px 0">
+<div style="display:flex;align-items:center;gap:12px"><span style="flex:0 0 56px;height:56px;border-radius:28px;background:rgba(120,120,128,.2);font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center">KB</span><div><div style="font-size:19px;font-weight:700">Karim Benali</div><div class="sub">karim.b@prime-logistics.fr · actif</div></div></div>
+<p class="cap">RÔLE</p>
+<div class="lg" role="radiogroup" aria-label="Rôle" style="border-radius:20px;padding:3px;display:flex"><button role="radio" aria-checked="false" style="flex:1;height:34px;border:0;background:none;font-family:inherit;font-size:13px;font-weight:600">Administrateur</button><button role="radio" aria-checked="false" style="flex:1;height:34px;border:0;background:none;font-family:inherit;font-size:13px;font-weight:600">Dispatcher</button><button role="radio" aria-checked="true" class="lens" style="flex:1;height:34px;border:0;border-radius:17px;font-family:inherit;font-size:13px;font-weight:600">Chauffeur</button></div>
+<p class="cap">CE QUE KARIM PEUT FAIRE</p>
+<div class="gc">
+<div class="row"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" stroke="#248A3D" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Voir et faire sa tournée du jour</div>
+<div class="row"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" stroke="#248A3D" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Voir son historique, régler son domicile</div>
+<div class="row" style="color:#6C6C70"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" stroke="#8E8E93" stroke-width="2.4" stroke-linecap="round"/></svg>Planning, tournées types, équipe</div>
+</div>
+<p class="cap">TOURNÉES HABITUELLES</p>
+<div class="gc"><div class="row" style="gap:6px"><span class="chip"><i style="width:10px;height:10px;border-radius:5px;background:#D11F2B"></i>Tournée 1</span><span class="chip"><i style="width:10px;height:10px;border-radius:5px;background:#248A3D"></i>Tournée 3</span><span style="flex:1"></span><a href="#" style="font-size:15px;font-weight:600">Modifier</a></div></div>
+<div class="gc" style="margin-top:10px;padding:10px 12px;display:flex;gap:10px"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 20px"><path d="M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z" fill="none" stroke="#545458" stroke-width="2"/><circle cx="12" cy="10" r="2.4" fill="#545458"/></svg><p class="sub" style="margin:0;line-height:1.4">Position partagée seulement pendant une tournée démarrée. Karim en a été informé à sa première connexion.</p></div>
+<div class="gc" style="margin-top:10px">
+<button class="row" style="font-weight:600">Réinitialiser le mot de passe</button>
+<button class="row" style="font-weight:600;color:#C2312B">Désactiver le compte</button>
+</div>
+</div>
+</div>
+<nav class="lg dock" aria-label="Dock" style="position:absolute;left:10px;right:10px;bottom:10px;border-radius:30px;padding:8px 10px 5px;display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;background:linear-gradient(160deg,rgba(255,255,255,.34),rgba(255,255,255,.08) 55%,rgba(255,255,255,.2))">
+<a class="di" href="Planning.dc.html"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#5AB0FF,#0A6CE0)"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3.5" fill="#fff"/><path d="M3 9.5h18" stroke="#0A6CE0" stroke-width="1.6"/><g fill="#0A6CE0"><rect x="6" y="12" width="3" height="3" rx=".8"/><rect x="10.5" y="12" width="3" height="3" rx=".8"/><rect x="15" y="12" width="3" height="3" rx=".8"/><rect x="6" y="16" width="3" height="3" rx=".8"/><rect x="10.5" y="16" width="3" height="3" rx=".8"/></g></svg></span>Planning<i style="width:4px;height:4px"></i></a>
+<a class="di" href="SuiviDirect.dc.html"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#FF6B6B,#D11F2B 60%,#B3141F)"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z" fill="#fff"/><circle cx="12" cy="10" r="2.6" fill="#D11F2B"/></svg></span>En direct<i style="width:4px;height:4px"></i></a>
+<a class="di" href="TourneesTypes.dc.html"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#4A4A4F,#111113)"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h9a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="6" cy="18" r="2.6" fill="#FF3B30"/><circle cx="18" cy="6" r="2.6" fill="#fff"/></svg></span>Tournées<i style="width:4px;height:4px"></i></a>
+<a class="di" href="Equipe.dc.html" aria-current="page"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#8E8CF5,#5856D6)"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4" fill="#fff"/><path d="M2.5 20c.6-3.8 3.2-5.6 6.5-5.6s5.9 1.8 6.5 5.6z" fill="#fff"/><circle cx="17" cy="9.5" r="2.7" fill="#fff" opacity=".85"/><path d="M16 14.5c3 .1 5 1.9 5.5 5.5h-4.2c-.3-2.2-1.2-4-2.6-5z" fill="#fff" opacity=".85"/></svg></span>Équipe<i style="width:4px;height:4px;border-radius:2px;background:#0A0A0A"></i></a>
+<a class="di" href="Statistiques.dc.html"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#5AD8E6,#0E8F9C)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1" fill="#fff"/><rect x="10" y="7" width="4" height="13" rx="1" fill="#fff"/><rect x="16" y="4" width="4" height="16" rx="1" fill="#fff"/></svg></span>Statistiques<i style="width:4px;height:4px"></i></a>
+<a class="di" href="#"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#FFD866,#F59E0B)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9v11H4z" fill="#fff"/><path d="M10 20v-5h4v5" fill="#F59E0B"/></svg></span>Points<i style="width:4px;height:4px"></i></a>
+<a class="di" href="#"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#5FDB7E,#1E9E43)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" fill="#fff"/><path d="M9 12h6M9 15h6M9 18h4" stroke="#1E9E43" stroke-width="1.6"/></svg></span>Importer<i style="width:4px;height:4px"></i></a>
+<a class="di" href="#"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#FFFFFF,#E7E9EE)"><svg width="30" height="24" viewBox="0 0 44 30" aria-hidden="true"><path d="M3 6h22v15H3zM25 11h8l6 6v4H25z" fill="none" stroke="#0A0A0A" stroke-width="2.6" stroke-linejoin="round"/><circle cx="11" cy="23" r="3.4" fill="#E5202E"/><circle cx="32" cy="23" r="3.4" fill="#E5202E"/></svg></span>Ma tournée<i style="width:4px;height:4px"></i></a>
+<a class="di" href="Plus.dc.html"><span class="ic" style="background:linear-gradient(180deg,rgba(255,255,255,.36),transparent 50%),linear-gradient(180deg,#C7C7CC,#7C7C82)"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg></span>Réglages<i style="width:4px;height:4px"></i></a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

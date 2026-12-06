@@ -1,0 +1,1479 @@
+/* V1.3.2 — Chauffeur « Liquid Glass » (maquette validée le 05/12/2026, 390 × 844).
+   Chargée en dernier ; tout est limité à body.lg-chauffeur (le bureau n'est jamais touché).
+   Écrans à fenêtre : home, tour, live, summary, history, settings, tourtypes, tourtype, importreview, rgpd.
+   Feuilles (sans pastilles) : failure, add, addpoint. */
+
+body.lg-chauffeur {
+  --ch-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  --ch-top: clamp(150px, 35.5vh, 300px);
+  --ch-bas: calc(109px + env(safe-area-inset-bottom, 0px));
+  --ch-glass: linear-gradient(160deg, rgba(255, 255, 255, .6), rgba(255, 255, 255, .2) 55%, rgba(255, 255, 255, .36));
+  --ch-glass-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), inset 0 -1px 1px rgba(255, 255, 255, .3), 0 8px 28px rgba(0, 0, 0, .14);
+  --ch-card: rgba(255, 255, 255, .5);
+  --ch-sep: rgba(0, 0, 0, .1);
+  --ch-cap: #545458;
+  background: #ECE8DF;
+}
+
+body.lg-chauffeur[data-ch-ecran="summary"] { --ch-top: clamp(120px, 29.6vh, 250px); }
+body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"]) {
+  --ch-top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
+}
+
+/* ------------------------------------------------------------------ Fenêtre de verre */
+
+body.lg-chauffeur .sheet.pl-sheet {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  top: var(--ch-top);
+  bottom: var(--ch-bas);
+  width: auto;
+  height: auto !important;
+  max-height: none !important;
+  transform: none !important;
+  padding: 0;
+  border-radius: 24px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--ch-font);
+  color: #1C1C1E;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  background: linear-gradient(160deg, rgba(248, 248, 250, .62), rgba(240, 240, 245, .5));
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  backdrop-filter: blur(30px) saturate(200%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 24px 60px rgba(0, 0, 0, .2);
+  transition: none;
+  z-index: 400;
+}
+
+/* Ordinateur / tablette : la fenêtre et le Dock gardent la largeur d'un téléphone. */
+@media (min-width: 501px) {
+  body.lg-chauffeur .sheet.pl-sheet,
+  body.lg-chauffeur .ch-dock,
+  body.lg-chauffeur .ch-ferme {
+    left: max(8px, calc(50% - 207px));
+    right: max(8px, calc(50% - 207px));
+  }
+}
+
+/* Feuilles (Échec, Ajouter) : verre .lg, left/right 14, top 96, hauteur du contenu. */
+body.lg-chauffeur:is([data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .sheet.pl-sheet {
+  left: 14px;
+  right: 14px;
+  top: max(96px, calc(env(safe-area-inset-top, 0px) + 50px));
+  bottom: auto;
+  max-height: calc(100% - max(96px, calc(env(safe-area-inset-top, 0px) + 50px)) - var(--ch-bas) + 90px) !important;
+  background: var(--ch-glass), rgba(248, 248, 250, .55);
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  box-shadow: var(--ch-glass-shadow);
+}
+
+body.lg-chauffeur[data-ch-ecran="failure"] #map {
+  filter: brightness(.84);
+}
+
+/* Sur l'écran Échec, la fenêtre de la tournée reste derrière, assombrie avec la carte. */
+body.lg-chauffeur[data-ch-ecran="failure"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 399;
+  background: rgba(0, 0, 0, .16);
+  pointer-events: none;
+}
+
+/* Contenu qui défile à l'intérieur de la fenêtre. */
+body.lg-chauffeur .sheet.pl-sheet .sheet-scroll.pl-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 12px 8px;
+  -webkit-mask-image: none;
+  mask-image: none;
+  background: transparent;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-fixed {
+  padding: 0 12px;
+}
+
+/* Pied fixe : padding 8 12 12, boutons sur une ligne. */
+body.lg-chauffeur .sheet.pl-sheet .sheet-footer.pl-footer {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px 12px;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  transform: none !important;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .sheet-footer.pl-footer--split,
+body.lg-chauffeur .sheet.pl-sheet .sheet-footer.ch-foot-row {
+  flex-direction: row;
+}
+
+body.lg-chauffeur .pl-safe {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ Barre de titre */
+
+body.lg-chauffeur .pl-head .sheet-handle,
+body.lg-chauffeur .pl-chevron {
+  display: none;
+}
+
+body.lg-chauffeur:not([data-ch-ecran="failure"]):not([data-ch-ecran="add"]):not([data-ch-ecran="addpoint"]) .sheet.pl-sheet > .pl-head {
+  flex: none;
+  height: 46px;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px 0 16px;
+  border-bottom: .5px solid rgba(0, 0, 0, .08);
+  cursor: default;
+  touch-action: auto;
+}
+
+body.lg-chauffeur:not([data-ch-ecran="failure"]):not([data-ch-ecran="add"]):not([data-ch-ecran="addpoint"]) .sheet.pl-sheet > .pl-head .pl-head__row {
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet > .pl-head .pl-head__row.has-back {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet > .pl-head .pl-head__row.has-back .pl-head__copy {
+  text-align: center;
+  min-width: 0;
+}
+
+body.lg-chauffeur .ch-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px 0 0;
+  margin-left: -6px;
+  border: 0;
+  background: none;
+  color: #1C1C1E;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.lg-chauffeur .ch-back:active {
+  opacity: .5;
+}
+
+body.lg-chauffeur .ch-back svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+body.lg-chauffeur .ch-anim-exit {
+  pointer-events: none;
+}
+
+body.lg-chauffeur .ch-anim-exit .sheet.pl-sheet {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  z-index: 401;
+}
+
+body.lg-chauffeur .ch-anim-exit .pl-head {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+body.lg-chauffeur .ch-anim-exit :is(.ch-back, .ch-tl) {
+  visibility: hidden;
+}
+
+body.lg-chauffeur:not([data-ch-ecran="failure"]):not([data-ch-ecran="add"]):not([data-ch-ecran="addpoint"]) .sheet.pl-sheet > .pl-head .pl-head__copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+body.lg-chauffeur:not([data-ch-ecran="failure"]):not([data-ch-ecran="add"]):not([data-ch-ecran="addpoint"]) .sheet.pl-sheet > .pl-head .pl-title {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: -.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #1C1C1E;
+}
+
+body.lg-chauffeur:not([data-ch-ecran="failure"]):not([data-ch-ecran="add"]):not([data-ch-ecran="addpoint"]) .sheet.pl-sheet > .pl-head :is(.pl-subtitle, .pl-eyebrow) {
+  display: none;
+}
+
+body.lg-chauffeur .sheet.pl-sheet > .pl-head .pl-head__right {
+  min-width: 0;
+  gap: 8px;
+}
+
+body.lg-chauffeur .pl-head__info {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #C2312B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lg-chauffeur .pl-head__info--muted {
+  color: #3A3A3C;
+  font-weight: 500;
+}
+
+/* Bouton fermer des fenêtres : remplacé par la pastille rouge. */
+body.lg-chauffeur:not([data-ch-ecran="failure"]):not([data-ch-ecran="add"]):not([data-ch-ecran="addpoint"]) .sheet.pl-sheet > .pl-head .pl-close {
+  display: none;
+}
+
+/* Feuilles : titre 20 px, bouton fermer rond 32 px. */
+body.lg-chauffeur:is([data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .sheet.pl-sheet > .pl-head {
+  padding: 16px 14px 6px;
+}
+
+body.lg-chauffeur:is([data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .pl-title {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 25px;
+  letter-spacing: -.3px;
+}
+
+body.lg-chauffeur:is([data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .pl-subtitle {
+  font-size: 14px;
+  line-height: 19px;
+  color: #545458;
+}
+
+body.lg-chauffeur .pl-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  background: rgba(118, 118, 128, .14);
+  color: #3A3A3C;
+}
+
+/* Pastilles réduire / agrandir / fermer (symboles toujours visibles, zone tactile 28 × 44). */
+body.lg-chauffeur .ch-tl {
+  display: flex;
+  flex: none;
+  margin-right: -8px;
+}
+
+body.lg-chauffeur .ch-tl__b {
+  width: 28px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.lg-chauffeur .ch-tl__b i {
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .2);
+  transition: transform .16s cubic-bezier(.32, .72, 0, 1), filter .16s ease-out;
+}
+
+body.lg-chauffeur .ch-tl__sym {
+  display: inline-flex;
+}
+
+body.lg-chauffeur .ch-tl__b:active i {
+  transform: scale(.85);
+  filter: brightness(.9);
+}
+
+body.lg-chauffeur .ch-tl__b:focus-visible {
+  outline: none;
+}
+
+body.lg-chauffeur .ch-tl__b:focus-visible i {
+  outline: 2px solid #0A84FF;
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ États de la fenêtre */
+
+/* Réduite : barre de titre + ligne essentielle, posée au-dessus du Dock. */
+body.lg-chauffeur.ch-win-reduite .sheet.pl-sheet {
+  top: auto;
+  height: auto !important;
+}
+
+body.lg-chauffeur.ch-win-reduite .sheet.pl-sheet > :not(.pl-head):not(.ch-reduit) {
+  display: none !important;
+}
+
+body.lg-chauffeur.ch-win-reduite .sheet.pl-sheet > .pl-head {
+  border-bottom: 0;
+}
+
+body.lg-chauffeur.ch-win-reduite .sheet.pl-sheet > .ch-reduit + * {
+  display: none;
+}
+
+body.lg-chauffeur .ch-reduit {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 14px;
+  border-top: .5px solid rgba(0, 0, 0, .08);
+}
+
+body.lg-chauffeur .ch-reduit__num {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: #D11F2B;
+}
+
+body.lg-chauffeur .ch-reduit__txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.lg-chauffeur .ch-reduit__txt strong {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lg-chauffeur .ch-reduit__txt span {
+  font-size: 13px;
+  color: #545458;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lg-chauffeur .ch-reduit__go {
+  flex: none;
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 19px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(10, 10, 10, .9);
+  cursor: pointer;
+}
+
+body.lg-chauffeur .ch-reduit__go-ic { display: inline-flex; }
+
+/* Agrandie : marges du Dock, haut 54 px, le Dock reste visible. */
+body.lg-chauffeur.ch-win-agrandie .sheet.pl-sheet {
+  left: 10px;
+  right: 10px;
+  top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
+}
+
+@media (min-width: 501px) {
+  body.lg-chauffeur.ch-win-agrandie .sheet.pl-sheet {
+    left: max(10px, calc(50% - 205px));
+    right: max(10px, calc(50% - 205px));
+  }
+}
+
+/* Fermée : la fenêtre disparaît ; la pastille au-dessus du Dock la rouvre. */
+body.lg-chauffeur.ch-win-fermee .sheet.pl-sheet {
+  display: none !important;
+}
+
+body.lg-chauffeur .ch-ferme {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(119px + env(safe-area-inset-bottom, 0px));
+  z-index: 440;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 0 16px;
+  border-radius: 26px;
+  font-family: var(--ch-font);
+  font-size: 15px;
+  color: #1C1C1E;
+  background: var(--ch-glass);
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  box-shadow: var(--ch-glass-shadow);
+  animation: chMontee .36s cubic-bezier(.32, .72, 0, 1) both;
+}
+
+body.lg-chauffeur .ch-ferme__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: #D11F2B;
+}
+
+body.lg-chauffeur .ch-ferme__txt {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lg-chauffeur .ch-ferme__open {
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 20px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .62));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
+  cursor: pointer;
+}
+
+/* ------------------------------------------------------------------ Dock chauffeur */
+
+.ch-dock { display: none; }
+
+body.lg-chauffeur .ch-dock {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  z-index: 450;
+  display: flex;
+  justify-content: space-around;
+  padding: 8px 10px 5px;
+  border-radius: 30px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, .08) 55%, rgba(255, 255, 255, .2));
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  box-shadow: var(--ch-glass-shadow);
+}
+
+body.lg-chauffeur .ch-dock[hidden] { display: none; }
+
+body.lg-chauffeur .ch-di {
+  width: 66px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--ch-font);
+  font-size: 12px;
+  font-weight: 500;
+  color: #1C1C1E;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.lg-chauffeur .ch-di[hidden] { display: none; }
+
+body.lg-chauffeur .ch-ic {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  border-radius: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .55), 0 4px 10px rgba(0, 0, 0, .22);
+  transition: transform .18s cubic-bezier(.32, .72, 0, 1);
+}
+
+body.lg-chauffeur .ch-ic svg {
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .28));
+}
+
+body.lg-chauffeur .ch-di:active .ch-ic { transform: scale(.9); }
+
+body.lg-chauffeur .ch-di:focus-visible { outline: none; }
+body.lg-chauffeur .ch-di:focus-visible .ch-ic { outline: 3px solid rgba(10, 132, 255, .55); outline-offset: 2px; }
+
+body.lg-chauffeur .ch-di__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+body.lg-chauffeur .ch-di[aria-current="page"] .ch-di__dot { background: #1C1C1E; }
+
+/* ------------------------------------------------------------------ En-tête sur la carte */
+
+body.lg-chauffeur .app-header .glass-bar,
+body.lg-chauffeur[data-ch-ecran="live"] .app-header :is(.glass-icon, .chrono-pill),
+body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"], [data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .app-header,
+body.lg-chauffeur.ch-win-agrandie .app-header {
+  display: none !important;
+}
+
+/* La barre « Modifier / Recalculer » de la tournée prête reste disponible. */
+body.lg-chauffeur[data-ch-ecran="tour"] .app-header .glass-bar,
+body.lg-chauffeur .app-header .glass-bar__button--label {
+  display: inline-flex !important;
+}
+
+body.lg-chauffeur .app-header {
+  top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
+  left: 12px;
+  right: 12px;
+}
+
+body.lg-chauffeur .app-header :is(.brand-pill, .glass-bar__button--label, .glass-bar),
+body.lg-chauffeur .map-recenter {
+  background: var(--ch-glass);
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  box-shadow: var(--ch-glass-shadow);
+  border: 0;
+}
+
+body.lg-chauffeur .brand-pill { height: 44px; border-radius: 22px; font-family: var(--ch-font); }
+body.lg-chauffeur .brand-pill__name { font-size: 15px; font-weight: 600; }
+
+body.lg-chauffeur .map-recenter {
+  position: fixed;
+  top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
+  right: 12px;
+  bottom: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+}
+
+/* Recentrer reste visible en tournée, hors fenêtre agrandie. */
+body.lg-chauffeur.ch-win-agrandie .map-recenter { display: none; }
+
+/* « Installer » : l'icône du Dock remplace la capsule d'invitation. */
+body.lg-chauffeur #install-root { display: none; }
+
+/* Capsule « Hors ligne » sous la pastille de la marque. */
+body.lg-chauffeur .offline-capsule { top: max(106px, calc(env(safe-area-inset-top, 0px) + 60px)); }
+
+/* « Voir en tant que » : le bouton « Revenir » occupe la bande du haut. */
+body.lg-chauffeur.apercu-actif .app-header,
+body.lg-chauffeur.apercu-actif .map-recenter {
+  top: max(58px, calc(env(safe-area-inset-top, 0px) + 52px));
+}
+
+/* ------------------------------------------------------------------ Notifications : carte de verre */
+
+body.lg-chauffeur #island-root {
+  top: max(12px, calc(env(safe-area-inset-top, 0px) + 6px));
+  left: 10px;
+  right: 10px;
+}
+
+body.lg-chauffeur.apercu-actif #island-root {
+  top: max(54px, calc(env(safe-area-inset-top, 0px) + 50px));
+}
+
+body.lg-chauffeur .island {
+  width: auto;
+  max-width: none;
+  min-height: 66px;
+  margin: 0;
+  padding: 12px;
+  gap: 12px;
+  border-radius: 24px;
+  font-family: var(--ch-font);
+  color: #1C1C1E;
+  background: var(--ch-glass), rgba(250, 250, 252, .5);
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  box-shadow: var(--ch-glass-shadow);
+}
+
+body.lg-chauffeur .island__seed { display: none; }
+
+body.lg-chauffeur .island__icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(180deg, #4A4A4F, #1C1C1E);
+}
+
+body.lg-chauffeur .island__icon--success { background: linear-gradient(180deg, #5FDB7E, #1E9E43); }
+body.lg-chauffeur .island__icon--error { background: linear-gradient(180deg, #FF6B6B, #D11F2B); }
+
+body.lg-chauffeur .island__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+body.lg-chauffeur .island__copy::before {
+  content: "PRIME LOGISTICS · maintenant";
+  display: block;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 400;
+  color: #545458;
+}
+
+body.lg-chauffeur .island__title {
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+  color: #1C1C1E;
+}
+
+body.lg-chauffeur .island__detail {
+  font-size: 13px;
+  line-height: 17px;
+  color: #3A3A3C;
+}
+
+body.lg-chauffeur .island__action {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .62));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
+}
+
+body.lg-chauffeur .island__close {
+  color: #6C6C70;
+  background: rgba(118, 118, 128, .14);
+}
+
+body.lg-chauffeur .island__timer { background: rgba(0, 0, 0, .12); }
+
+/* ------------------------------------------------------------------ Composants : cartes, légendes, pilules */
+
+body.lg-chauffeur .sheet.pl-sheet :is(.pl-group, .stats.stats--clarity, .pl-endline-card, .pl-arrival, .pl-card) {
+  background: var(--ch-card);
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+body.lg-chauffeur .sheet.pl-sheet :is(.pl-row, .pl-order, .pl-vrow) {
+  background: transparent;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-group > * + * {
+  border-top-color: var(--ch-sep);
+}
+
+body.lg-chauffeur .sheet.pl-sheet :is(.pl-section__title, .pl-label) {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ch-cap);
+  text-transform: uppercase;
+  letter-spacing: .3px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-section {
+  margin: 14px 4px 6px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-fixed .pl-section {
+  margin: 14px 4px 6px;
+}
+
+/* Chiffres : libellé 12 px gris, valeur 18 px 700, une seule ligne. */
+body.lg-chauffeur .sheet.pl-sheet .stats.stats--clarity {
+  padding: 0;
+  margin-top: 10px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .stats--clarity .stat {
+  padding: 8px 10px;
+  border-right: 0;
+  border-left: .5px solid var(--ch-sep);
+}
+
+body.lg-chauffeur .sheet.pl-sheet .stats--clarity .stat:first-child { border-left: 0; }
+
+body.lg-chauffeur .sheet.pl-sheet .stats--clarity .stat__label {
+  font-size: 12px;
+  color: var(--ch-cap);
+}
+
+body.lg-chauffeur .sheet.pl-sheet .stats--clarity .stat__value {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* Pilules 44 px : principale noire, secondaire en verre. */
+body.lg-chauffeur .sheet.pl-sheet .pl-btn {
+  height: 44px;
+  min-height: 44px;
+  border-radius: 22px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-btn--primary { background: rgba(10, 10, 10, .9); color: #fff; }
+
+body.lg-chauffeur .sheet.pl-sheet :is(.pl-btn--secondary, .pl-btn--gray) {
+  background: rgba(255, 255, 255, .5);
+  color: #1C1C1E;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-btn--danger { background: #C2312B; color: #fff; }
+
+body.lg-chauffeur .sheet.pl-sheet .pl-btn:disabled {
+  background: rgba(120, 120, 128, .2);
+  color: rgba(60, 60, 67, .6);
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-footer--split > .pl-btn--secondary,
+body.lg-chauffeur .sheet.pl-sheet .ch-foot-row > .pl-btn--secondary {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 0 22px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-footer--split > .pl-btn--primary,
+body.lg-chauffeur .sheet.pl-sheet .ch-foot-row > .pl-btn--primary {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-footer__note {
+  margin: 0;
+  font-size: 13px;
+  color: #545458;
+}
+
+/* Recherche et champs. */
+body.lg-chauffeur .sheet.pl-sheet :is(.pl-search, .pl-textarea, .pl-input) {
+  background: var(--ch-card);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-badge--success {
+  color: #1E6B32;
+  background: rgba(230, 244, 234, .9);
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-traffic {
+  color: #7A4A00;
+  background: rgba(255, 246, 229, .95);
+}
+
+/* ------------------------------------------------------------------ Animations */
+
+@keyframes chMontee {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.lg-chauffeur .ch-ferme { animation: none; }
+  body.lg-chauffeur :is(.ch-tl__b i, .ch-ic) { transition: none; }
+}
+
+/* ------------------------------------------------------------------ Carte : toujours sous la fenêtre */
+
+body.lg-chauffeur #map {
+  isolation: isolate;
+  z-index: 0;
+}
+
+/* En-tête sur la carte : marque (ou « Modifier ») à gauche, actions et Recentrer à droite. */
+body.lg-chauffeur .app-header {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+body.lg-chauffeur .app-header > .map-recenter {
+  position: static;
+  margin-left: auto;
+  flex: none;
+}
+
+body.lg-chauffeur .app-header > .glass-bar__button--label + .glass-bar__button--label {
+  margin-left: auto;
+}
+
+body.lg-chauffeur .app-header > .glass-bar__button--label ~ .map-recenter {
+  margin-left: 0;
+}
+
+/* ------------------------------------------------------------------ Tournée prête */
+
+body.lg-chauffeur .ch-tour-card {
+  margin-top: 10px;
+  border-radius: 14px;
+  background: var(--ch-card);
+  overflow: hidden;
+}
+
+body.lg-chauffeur .ch-tour-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 8px 12px;
+}
+
+body.lg-chauffeur .ch-tour-card__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: #D11F2B;
+}
+
+body.lg-chauffeur .ch-tour-card__copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.lg-chauffeur .ch-tour-card__name {
+  font-size: 17px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lg-chauffeur .ch-tour-card .pl-badge {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .ch-tour-card .stats.stats--clarity {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  border-top: .5px solid var(--ch-sep);
+}
+
+body.lg-chauffeur .ch-tour-card__range {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-top: .5px solid var(--ch-sep);
+  font-size: 13px;
+  color: #3A3A3C;
+}
+
+body.lg-chauffeur .ch-tour-card__range .pl-traffic {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .ch-depot-tile {
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: #1C1C1E;
+  color: #fff;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-arrival-card {
+  margin-top: 12px;
+  border-radius: 14px;
+  background: var(--ch-card);
+  box-shadow: none;
+}
+
+/* ------------------------------------------------------------------ Tournée en cours */
+
+body.lg-chauffeur .sheet.pl-sheet .pl-next {
+  padding: 10px 4px 2px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-next__eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  color: #C2312B;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-next__address {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 27px;
+  letter-spacing: -.3px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-next__sub {
+  font-size: 13px;
+  color: #545458;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-next__time {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-next__distance {
+  font-size: 13px;
+  color: #545458;
+}
+
+/* 4 boutons 64 px rayon 16 : Y aller noir, les autres en verre. */
+body.lg-chauffeur .sheet.pl-sheet .pl-actions {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-action {
+  height: 64px;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, .5);
+  color: #1C1C1E;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-action--go {
+  background: rgba(10, 10, 10, .9);
+  color: #fff;
+  box-shadow: none;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-action.is-disabled { opacity: .45; }
+
+body.lg-chauffeur .sheet.pl-sheet .pl-live-row.is-active {
+  background: rgba(255, 228, 228, .55);
+}
+
+body.lg-chauffeur .ch-live-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+body.lg-chauffeur .ch-live-end .pl-pause-pill {
+  flex: none;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+  background: rgba(255, 255, 255, .5);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+body.lg-chauffeur .ch-live-end .pl-btn--finish {
+  flex: 1;
+  margin: 0;
+  height: 44px;
+  border-radius: 22px;
+  color: #C2312B;
+  background: rgba(255, 255, 255, .5);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+/* Compteur de la barre de titre : « ● 0:51:24 · 2/12 ». */
+body.lg-chauffeur .ch-chrono {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1C1C1E;
+  background: rgba(255, 255, 255, .55);
+  white-space: nowrap;
+}
+
+body.lg-chauffeur .ch-chrono__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: #D11F2B;
+}
+
+body.lg-chauffeur .ch-chrono.is-paused .ch-chrono__dot { background: #8E8E93; }
+
+/* ------------------------------------------------------------------ Défilement : toute la fenêtre
+   Le contenu défile À L'INTÉRIEUR de la fenêtre (maquette) : barre de titre collée en haut,
+   pied collé en bas ; la liste n'est jamais écrasée par les blocs fixes. */
+
+body.lg-chauffeur .sheet.pl-sheet {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+body.lg-chauffeur .sheet.pl-sheet::-webkit-scrollbar { display: none; }
+
+body.lg-chauffeur .sheet.pl-sheet > .pl-head {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: rgba(244, 244, 247, .82);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+body.lg-chauffeur .sheet.pl-sheet > .pl-fixed {
+  flex: none;
+}
+
+body.lg-chauffeur .sheet.pl-sheet > .sheet-scroll.pl-scroll {
+  flex: 1 0 auto;
+  min-height: auto;
+  overflow: visible;
+}
+
+body.lg-chauffeur .sheet.pl-sheet > .sheet-footer.pl-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  margin-top: auto;
+  background: rgba(244, 244, 247, .82);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+}
+
+/* Fenêtre réduite : pas de défilement. */
+body.lg-chauffeur.ch-win-reduite .sheet.pl-sheet { overflow: hidden; }
+
+/* ------------------------------------------------------------------ Calendrier */
+
+body.lg-chauffeur .ch-cal-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+body.lg-chauffeur .ch-cal-nav__b,
+body.lg-chauffeur .ch-cal-back {
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #1C1C1E;
+  background: rgba(255, 255, 255, .55);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08);
+  cursor: pointer;
+}
+
+body.lg-chauffeur .ch-cal-back {
+  gap: 2px;
+  padding: 0 12px 0 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+body.lg-chauffeur .ch-cal-nav__t {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+body.lg-chauffeur .ch-cal-card {
+  margin-top: 10px;
+  padding: 8px 4px 6px;
+  border-radius: 14px;
+  background: var(--ch-card);
+}
+
+body.lg-chauffeur .ch-cal-band {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+body.lg-chauffeur .ch-cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  color: #1C1C1E;
+  cursor: pointer;
+}
+
+body.lg-chauffeur .ch-cal-day__nom {
+  font-size: 12px;
+  color: #545458;
+}
+
+body.lg-chauffeur .ch-cal-day__num {
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+body.lg-chauffeur .ch-cal-day.is-today .ch-cal-day__nom,
+body.lg-chauffeur .ch-cal-day.is-today .ch-cal-day__num { color: #C2312B; }
+
+body.lg-chauffeur .ch-cal-day.is-selected .ch-cal-day__num {
+  color: #fff;
+  background: #1C1C1E;
+}
+
+body.lg-chauffeur .ch-cal-day__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 3px;
+  background: transparent;
+}
+
+body.lg-chauffeur .ch-cal-list { margin-top: 0; }
+
+body.lg-chauffeur .ch-cal-row {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 0;
+  border-top: .5px solid var(--ch-sep);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  color: #1C1C1E;
+}
+
+body.lg-chauffeur .ch-cal-row:first-child { border-top: 0; }
+body.lg-chauffeur button.ch-cal-row { cursor: pointer; }
+body.lg-chauffeur .ch-cal-row.is-today { background: rgba(255, 228, 228, .55); }
+body.lg-chauffeur .ch-cal-row.is-rest { min-height: 44px; color: #545458; }
+
+body.lg-chauffeur .ch-cal-row__dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 5px;
+  background: #D11F2B;
+}
+
+body.lg-chauffeur .ch-cal-row__dot.is-empty {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #C7C7CC;
+}
+
+body.lg-chauffeur .ch-cal-row__txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.lg-chauffeur .ch-cal-row__txt strong {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lg-chauffeur .ch-cal-row.is-rest .ch-cal-row__txt strong { font-weight: 500; }
+
+body.lg-chauffeur .ch-cal-row__txt span {
+  font-size: 13px;
+  color: #545458;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lg-chauffeur .ch-cal-row__side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+body.lg-chauffeur .ch-cal-row__delta {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1C1C1E;
+}
+
+body.lg-chauffeur .ch-cal-row__delta.is-late { color: #C2312B; }
+body.lg-chauffeur .ch-cal-row__delta.is-early { color: #248A3D; }
+body.lg-chauffeur .ch-cal-row__delta.is-planned { font-weight: 600; color: #3A3A3C; }
+
+body.lg-chauffeur .ch-cal-row__prevu {
+  font-size: 12px;
+  color: #545458;
+}
+
+body.lg-chauffeur .ch-cal-open {
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 17px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(10, 10, 10, .9);
+  cursor: pointer;
+}
+
+body.lg-chauffeur .ch-cal-all {
+  gap: 8px;
+  min-height: 48px;
+}
+
+body.lg-chauffeur .ch-cal-all__t { flex: 1; font-size: 15px; }
+body.lg-chauffeur .ch-cal-all__m { font-size: 13px; color: #545458; }
+
+/* ------------------------------------------------------------------ Réglages */
+
+body.lg-chauffeur .sheet.pl-sheet .ch-profil { margin-top: 10px; }
+
+body.lg-chauffeur .sheet.pl-sheet .ch-profil .settings-compte-row { min-height: 64px; }
+
+body.lg-chauffeur .sheet.pl-sheet .ch-profil .pl-vrow__title { font-size: 17px; font-weight: 600; }
+
+/* Navigation : capsule de verre, choix actif en lentille. */
+body.lg-chauffeur .sheet.pl-sheet .pl-segment--nav {
+  padding: 3px;
+  border-radius: 22px;
+  background: var(--ch-glass);
+  box-shadow: var(--ch-glass-shadow);
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-segment--nav .pl-segment__item {
+  height: 38px;
+  border-radius: 19px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: #1C1C1E;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-segment--nav .pl-segment__item[aria-checked="true"] {
+  font-weight: 600;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .62));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
+}
+
+body.lg-chauffeur .ch-logout {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  color: #D11F2B;
+  background: rgba(255, 255, 255, .65);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08);
+  cursor: pointer;
+}
+
+body.lg-chauffeur .sheet.pl-sheet .pl-credit {
+  width: max-content;
+  max-width: 100%;
+  margin: 14px auto 6px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  font-size: 12px;
+  color: #3A3A3C;
+  background: rgba(255, 255, 255, .5);
+}
+
+/* Lignes à glisser (« Supprimer ») : le contenu reste opaque pour masquer l'action dessous. */
+body.lg-chauffeur .sheet.pl-sheet .pl-swipe { background: transparent; }
+body.lg-chauffeur .sheet.pl-sheet .pl-swipe__content { background: #F6F6F8; }
+body.lg-chauffeur .sheet.pl-sheet .pl-group:has(.pl-swipe) { background: #F6F6F8; }
+
+/* Pied et barre de titre collés : assez opaques pour ne pas laisser lire la liste dessous. */
+body.lg-chauffeur .sheet.pl-sheet > .sheet-footer.pl-footer,
+body.lg-chauffeur .sheet.pl-sheet > .pl-head {
+  background: rgba(243, 243, 246, .94);
+}
+
+/* Feuilles : toujours au-dessus du Dock (le bas s'arrête au Dock, le contenu défile). */
+body.lg-chauffeur:is([data-ch-ecran="failure"], [data-ch-ecran="addpoint"]) .sheet.pl-sheet {
+  bottom: var(--ch-bas);
+  max-height: none !important;
+}
+
+/* « Ajouter des adresses » / « Mon domicile » / dépôt : même feuille de verre. */
+body.lg-chauffeur .add-sheet.pl-addsheet {
+  left: 14px;
+  right: 14px;
+  top: max(96px, calc(env(safe-area-inset-top, 0px) + 50px));
+  bottom: var(--ch-bas);
+  width: auto;
+  height: auto;
+  max-height: none;
+  padding: 14px 14px 12px;
+  border-radius: 24px;
+  font-family: var(--ch-font);
+  color: #1C1C1E;
+  background: var(--ch-glass), rgba(248, 248, 250, .55);
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  box-shadow: var(--ch-glass-shadow);
+  transform: none;
+}
+
+@media (min-width: 501px) {
+  body.lg-chauffeur .add-sheet.pl-addsheet {
+    left: max(14px, calc(50% - 201px));
+    right: max(14px, calc(50% - 201px));
+  }
+}
+
+body.lg-chauffeur .add-sheet .pl-addsheet__grab { display: none; }
+
+body.lg-chauffeur .add-sheet .add-sheet__footer {
+  background: transparent;
+  padding-bottom: 0;
+}
+
+/* Fiche du point : feuille de verre posée au-dessus du Dock. */
+body.lg-chauffeur #point-sheet-root {
+  padding: 0 10px var(--ch-bas);
+}
+
+body.lg-chauffeur .pl-ps__backdrop { background: rgba(0, 0, 0, .16); }
+
+body.lg-chauffeur .pl-ps {
+  max-width: 430px;
+  max-height: calc(100% - var(--ch-bas) - 70px);
+  padding-bottom: 6px;
+  border-radius: 24px;
+  font-family: var(--ch-font);
+  background: var(--ch-glass), rgba(248, 248, 250, .7);
+  -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
+  box-shadow: var(--ch-glass-shadow);
+}
+
+body.lg-chauffeur .pl-ps__handle { display: none; }
+body.lg-chauffeur .pl-ps__head { padding: 16px 16px 4px; }
+body.lg-chauffeur .pl-ps__title { font-size: 20px; }
+body.lg-chauffeur .pl-ps__close { width: 32px; height: 32px; border-radius: 16px; background: rgba(118, 118, 128, .14); }
+body.lg-chauffeur .pl-ps__card { background: var(--ch-card); border-radius: 14px; }
+
+/* Ordinateur / tablette : Dock et pastille « fermée » à la largeur d'un téléphone (après les règles de base). */
+@media (min-width: 501px) {
+  body.lg-chauffeur .ch-dock,
+  body.lg-chauffeur .ch-ferme {
+    left: max(10px, calc(50% - 205px));
+    right: max(10px, calc(50% - 205px));
+  }
+}
+
+/* Guide d'installation Liquid Glass (chauffeur) */
+body.lg-chauffeur .lg-install-backdrop {
+  z-index: 950;
+}
+
+body.lg-chauffeur .lg-install-sheet {
+  font-family: var(--ch-font);
+  background: var(--ch-glass), rgba(248, 248, 250, .72);
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: var(--ch-glass-shadow);
+}
