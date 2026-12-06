@@ -16,6 +16,9 @@ import { nomArret } from './v11.js';
 const STORAGE_KEY = 'pl.chauffeur.fenetres.v1';
 const EASE_APPLE = 'cubic-bezier(.32, .72, 0, 1)';
 
+const SOUS_PAGES_REGLAGES = new Set([SCREENS.RGPD]);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
 /** Écrans présentés dans une fenêtre (avec pastilles). */
 const ECRANS_FENETRE = new Set([
   SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY,
@@ -50,6 +53,8 @@ let ecranCourant = null;
 let minuterieChrono = 0;
 let actionsDock = { calendrier: null, installer: null };
 let derniereCouverture = -1;
+let scrollReglages = 0;
+let animsSousPage = [];
 
 function svgNode(html, className) {
   const span = el('span', { className, attrs: { 'aria-hidden': 'true' } });
@@ -132,6 +137,7 @@ function appliquerEtat() {
   body.classList.toggle('ch-win-agrandie', etat === 'agrandie');
   body.classList.toggle('ch-win-fermee', etat === 'fermee');
   majPastilles(etat);
+  majBoutonRetour();
   majLigneReduite(etat);
   majPastilleFermee(etat);
   majMargesCarte(etat);
@@ -204,6 +210,173 @@ function majPastilles(etat) {
   }
   const vert = groupe.querySelector('.ch-tl__b--agrandir');
   vert?.setAttribute('aria-label', etat === 'agrandie' ? 'Taille normale' : 'Agrandir');
+}
+
+function creerChevronRetour() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '17');
+  svg.setAttribute('height', '17');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.4');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M15 5l-7 7 7 7');
+  svg.append(p);
+  return svg;
+}
+
+function brancherGesteRetour(fenetre) {
+  if (!fenetre || fenetre.dataset.chSwipeInit === '1') return;
+  fenetre.dataset.chSwipeInit = '1';
+  let suivi = null;
+
+  fenetre.addEventListener('pointerdown', (event) => {
+    if (!actif || !SOUS_PAGES_REGLAGES.has(ecranCourant)) return;
+    if (event.button && event.button !== 0) return;
+    const rect = fenetre.getBoundingClientRect();
+    const depuisBord = event.clientX <= 24 || (event.clientX - rect.left) <= 24;
+    if (!depuisBord) return;
+    suivi = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0 };
+  });
+
+  fenetre.addEventListener('pointermove', (event) => {
+    if (!suivi || suivi.id !== event.pointerId) return;
+    const dx = event.clientX - suivi.x;
+    const dy = Math.abs(event.clientY - suivi.y);
+    if (dy > 30 && dy > Math.abs(dx)) {
+      suivi = null;
+      return;
+    }
+    suivi.dx = dx;
+  });
+
+  const terminer = (event) => {
+    if (!suivi || suivi.id !== event.pointerId) return;
+    const { dx, y } = suivi;
+    const dy = Math.abs(event.clientY - y);
+    suivi = null;
+    if (dx >= 60 && dy < dx * 0.85 && SOUS_PAGES_REGLAGES.has(ecranCourant)) {
+      setState({ screen: SCREENS.SETTINGS });
+    }
+  };
+  fenetre.addEventListener('pointerup', terminer);
+  fenetre.addEventListener('pointercancel', terminer);
+}
+
+function majBoutonRetour() {
+  const fenetre = racineEcran();
+  if (!fenetre) return;
+  const rangee = fenetre.querySelector('.pl-head .pl-head__row') ?? fenetre.querySelector('.pl-head');
+  if (!rangee) return;
+  const existant = rangee.querySelector(':scope > .ch-back');
+  const afficher = actif && SOUS_PAGES_REGLAGES.has(ecranCourant);
+
+  if (!afficher) {
+    existant?.remove();
+    rangee.classList.remove('has-back');
+    return;
+  }
+
+  rangee.classList.add('has-back');
+  if (!existant) {
+    const bouton = el('button', {
+      className: 'ch-back',
+      attrs: { type: 'button', 'aria-label': 'Retour aux Réglages' },
+      on: {
+        click: (event) => {
+          event.stopPropagation();
+          setState({ screen: SCREENS.SETTINGS });
+        },
+        pointerdown: (event) => event.stopPropagation(),
+      },
+    }, [
+      creerChevronRetour(),
+      el('span', { className: 'ch-back__txt', text: 'Réglages' }),
+    ]);
+    rangee.prepend(bouton);
+  }
+  brancherGesteRetour(fenetre);
+}
+
+export function estSousPageReglages(ecran) {
+  return SOUS_PAGES_REGLAGES.has(ecran);
+}
+
+export function memoriserScrollReglages() {
+  const scroller = document.querySelector('#screen-settings .pl-scroll');
+  if (scroller) scrollReglages = scroller.scrollTop;
+}
+
+export function restaurerScrollReglages() {
+  const scroller = document.querySelector('#screen-settings .pl-scroll');
+  if (!scroller) return;
+  scroller.scrollTop = scrollReglages;
+  window.requestAnimationFrame(() => {
+    if (scroller.isConnected) scroller.scrollTop = scrollReglages;
+  });
+}
+
+function terminerAnimsSousPage() {
+  for (const fn of animsSousPage) fn();
+  animsSousPage = [];
+}
+
+/** Animation iOS des sous-pages de Réglages (translateX 28 px + fondu, 240 ms ease-out). */
+export function animerTransitionSousPageReglages({ sens, entrant, sortant = null }) {
+  terminerAnimsSousPage();
+  const reduit = mouvementReduit();
+  const duree = reduit ? 160 : 240;
+
+  if (entrant) {
+    const cibles = [
+      entrant.querySelector('.pl-scroll'),
+      entrant.querySelector('.pl-head__copy'),
+    ].filter(Boolean);
+    const dx = sens === 'retour' ? '-28px' : '28px';
+    const keyframes = reduit
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [{ transform: `translateX(${dx})`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }];
+    for (const cible of cibles) {
+      if (typeof cible.animate !== 'function') continue;
+      const anim = cible.animate(keyframes, { duration: duree, easing: 'ease-out' });
+      animsSousPage.push(() => {
+        try { anim.cancel(); } catch { /* noop */ }
+      });
+    }
+  }
+
+  if (sortant && sens === 'retour') {
+    sortant.classList.add('ch-anim-exit');
+    sortant.hidden = false;
+    const ciblesSortie = [
+      sortant.querySelector('.pl-scroll'),
+      sortant.querySelector('.pl-head__copy'),
+    ].filter(Boolean);
+    const keyframesSortie = reduit
+      ? [{ opacity: 1 }, { opacity: 0 }]
+      : [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(28px)', opacity: 0 }];
+    let fini = false;
+    const nettoyer = () => {
+      if (fini) return;
+      fini = true;
+      sortant.classList.remove('ch-anim-exit');
+      sortant.hidden = true;
+    };
+    const premiereCible = ciblesSortie[0];
+    if (premiereCible && typeof premiereCible.animate === 'function') {
+      ciblesSortie.forEach((cible, idx) => {
+        const anim = cible.animate(keyframesSortie, { duration: reduit ? 140 : 220, easing: 'ease-out', fill: 'forwards' });
+        if (idx === 0) anim.addEventListener('finish', nettoyer, { once: true });
+      });
+      animsSousPage.push(nettoyer);
+    } else {
+      nettoyer();
+    }
+  }
 }
 
 function surPastille(cle) {

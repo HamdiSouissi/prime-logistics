@@ -41,6 +41,10 @@ import {
   animerOuvertureEchelle, animerOuvertureFeuille, animerTransitionDock,
   consommerEntreeDepuisConnexion, estEnSortieBureau, terminerNavigationEnCours,
 } from './lg-animations.js';
+import {
+  animerTransitionSousPageReglages, estChauffeurLg, estSousPageReglages,
+  memoriserScrollReglages, restaurerScrollReglages,
+} from './chauffeur-lg.js';
 import { chargerPlanning, openPlanning } from './planning-actions.js';
 import { applyAuthOutcome, estModeCompte, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
@@ -507,6 +511,11 @@ function render() {
     terminerNavigationEnCours();
   }
 
+  const chauffeurLg = estChauffeurLg();
+  if (chauffeurLg && previousScreen === SCREENS.SETTINGS && estSousPageReglages(state.screen)) {
+    memoriserScrollReglages();
+  }
+
   roots.home.hidden = state.screen !== SCREENS.HOME;
   roots.add.hidden = state.screen !== SCREENS.ADD;
   roots.tour.hidden = state.screen !== SCREENS.TOUR;
@@ -557,7 +566,10 @@ function render() {
   if (state.screen === SCREENS.LIVE) safeRender(() => renderLive(roots.live, state));
   if (state.screen === SCREENS.SUMMARY) safeRender(() => renderSummary(roots.summary, state));
   if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
-  if (state.screen === SCREENS.SETTINGS) safeRender(() => renderSettings(roots.settings, state));
+  if (state.screen === SCREENS.SETTINGS) {
+    safeRender(() => renderSettings(roots.settings, state));
+    if (chauffeurLg && estSousPageReglages(previousScreen)) restaurerScrollReglages();
+  }
   if (state.screen === SCREENS.FAILURE) safeRender(() => renderFailure(roots.failure, state));
   if (state.screen === SCREENS.TOURTYPES) safeRender(() => renderTourTypes(roots.tourtypes, state));
   if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
@@ -633,6 +645,17 @@ function render() {
     }
   } else if (previousScreen !== state.screen) {
     terminerNavigationEnCours();
+    if (chauffeurLg) {
+      if (previousScreen === SCREENS.SETTINGS && estSousPageReglages(state.screen)) {
+        animerTransitionSousPageReglages({ sens: 'avant', entrant: roots[state.screen] });
+      } else if (estSousPageReglages(previousScreen) && state.screen === SCREENS.SETTINGS) {
+        animerTransitionSousPageReglages({
+          sens: 'retour',
+          entrant: roots.settings,
+          sortant: roots[previousScreen],
+        });
+      }
+    }
   }
 
   prevCompteSheet = state.compteSheet ?? null;
