@@ -7,7 +7,7 @@ import { apiRequest } from './api.js';
 import { getUtilisateur, getEntreprise } from './auth.js';
 import { plannedDeparture } from './core/prediction.js';
 import {
-  deleteTourType, getTourType, getTourTypesAffichage, putTourType, resolveTourTypePlaces,
+  deleteTourType, getTourType, getTourTypes, getTourTypesAffichage, putTourType, resolveTourTypePlaces,
 } from './v11.js';
 import { SCREENS, getState, setState } from './state.js';
 import { enseigneColor, placeContact } from './v11.js';
@@ -29,7 +29,7 @@ export async function confirmReplaceIfNeeded() {
 }
 
 /** Aperçu de carte commun aux écrans « Tournées types » et détail. */
-async function buildPreview(tourType = null) {
+export async function buildPreview(tourType = null) {
   const state = getState();
   const depot = state.settings?.depot ?? state.depot;
   const source = tourType ?? state.loadedTourType ?? null;
@@ -90,14 +90,97 @@ export async function openTourTypeDetail(id) {
   setState({ mapPreview: await buildPreview(tourType) });
 }
 
+/** Calcule « Tournée N » où N = plus grand numéro existant + 1. */
+export function prochainNomTournee(tourTypes = []) {
+  let max = 0;
+  for (const item of tourTypes) {
+    const m = /(\d+)/.exec(String(item?.name ?? item?.nom ?? ''));
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n) && n > max) max = n;
+    }
+  }
+  const base = Math.max(max, Array.isArray(tourTypes) ? tourTypes.length : 0);
+  return `Tournée ${base + 1}`;
+}
+
+/** Invalide les caches du Planning et de la Répartition après création/modification de tournée. */
+export function invaliderVuesTourtypes() {
+  setState({ planningWeek: null, planningStats: null, affectationOptions: null });
+  void import('./screens/repartition.js').then((m) => m.invaliderCacheRepartition?.());
+}
+
 /** Nouvelle tournée type « Tournée N » puis ouverture du détail vide. */
 export async function createTourType(name) {
   const existing = await getTourTypesAffichage();
-  const record = await putTourType({ id: makeId(), name });
-  void existing;
+  const nom = (typeof name === 'string' && name.trim() !== '') ? name.trim() : prochainNomTournee(existing);
+  if (getUtilisateur() !== null) {
+    try {
+      const data = await apiRequest('tourtypes.save', { tourtype: { nom, places: [] } });
+      const created = data?.tourtype;
+      const { chargerTourtypesEntreprise } = await import('./v11.js');
+      await chargerTourtypesEntreprise(true);
+      invaliderVuesTourtypes();
+      const record = { id: created?.id, name: created?.nom ?? nom, placeIds: [] };
+      await openTourTypeDetail(record.id);
+      show({ icon: 'check', title: `${record.name} créée`, duration: 3000 });
+      return record;
+    } catch (error) {
+      show({ icon: 'warning', title: error?.message ?? 'Création impossible', duration: 4000 });
+      return null;
+    }
+  }
+  const record = await putTourType({ id: makeId(), name: nom });
   await openTourTypeDetail(record.id);
   show({ icon: 'check', title: `${record.name} créée`, duration: 3000 });
   return record;
+}
+
+/**
+ * Ajoute (ou déplace depuis une autre tournée) une liste d'identifiants de points vers `tourType`.
+ * Côté serveur, tout se fait dans une seule transaction via `tourtypes.move_places`.
+ */
+export async function movePlacesToTourType(tourType, placeIds) {
+  const ids = [...new Set((placeIds ?? []).map((id) => String(id)).filter(Boolean))];
+  if (ids.length === 0) {
+    return { addedCount: 0, removedFrom: [], warnings: [] };
+  }
+  if (getUtilisateur() !== null) {
+    const data = await apiRequest('tourtypes.move_places', { to: tourType.id, places: ids });
+    const { chargerTourtypesEntreprise } = await import('./v11.js');
+    await chargerTourtypesEntreprise(true);
+    invaliderVuesTourtypes();
+    return {
+      tourtype: data?.tourtype ?? null,
+      addedCount: Number(data?.added_count ?? ids.length),
+      removedFrom: Array.isArray(data?.removed_from) ? data.removed_from : [],
+      warnings: Array.isArray(data?.warnings) ? data.warnings : [],
+    };
+  }
+  // Mode local sans compte : retire des autres tournées locales puis ajoute à la cible.
+  const toutes = await getTourTypes();
+  const aRetirer = new Set(ids);
+  const removedFrom = [];
+  for (const autre of toutes) {
+    if (autre.id === tourType.id) continue;
+    const avant = autre.placeIds ?? [];
+    const apres = avant.filter((pid) => !aRetirer.has(String(pid)));
+    if (apres.length !== avant.length) {
+      await putTourType({ ...autre, placeIds: apres, updatedAt: new Date().toISOString() });
+      removedFrom.push({ id: autre.id, nom: autre.name, count: avant.length - apres.length, future_dates: [] });
+    }
+  }
+  const cible = await getTourType(tourType.id);
+  const existants = new Set((cible?.placeIds ?? []).map((pid) => String(pid)));
+  const ajouts = ids.filter((pid) => !existants.has(pid));
+  if (cible) {
+    await putTourType({
+      ...cible,
+      placeIds: [...(cible.placeIds ?? []), ...ajouts],
+      updatedAt: new Date().toISOString(),
+    });
+  }
+  return { addedCount: ajouts.length, removedFrom, warnings: [] };
 }
 
 /**
@@ -336,6 +419,7 @@ export async function renameTourType(tourType, name) {
       const data = await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom, places: [] } });
       const { chargerTourtypesEntreprise } = await import('./v11.js');
       await chargerTourtypesEntreprise(true);
+      invaliderVuesTourtypes();
       return { ...tourType, name: data?.tourtype?.nom ?? nom };
     } catch (error) {
       const { show } = await import('./ui/island.js');
@@ -362,6 +446,7 @@ export async function removeTourType(tourType) {
     }
     const { chargerTourtypesEntreprise } = await import('./v11.js');
     await chargerTourtypesEntreprise(true);
+    invaliderVuesTourtypes();
   } else {
     await deleteTourType(tourType.id);
   }
@@ -436,6 +521,7 @@ export async function optimiserOrdreTourType(tourType) {
     await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places: ordre } });
     const { chargerTourtypesEntreprise } = await import('./v11.js');
     await chargerTourtypesEntreprise(true);
+    invaliderVuesTourtypes();
     const record = { ...tourType, placeIds: ordre.map((place) => place.id) };
     setState({
       tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,

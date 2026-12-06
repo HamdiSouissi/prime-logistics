@@ -19,7 +19,7 @@ import {
   getTourTypesAffichage, resolveTourTypePlaces,
 } from '../v11.js';
 import {
-  createTourType, openTourTypeDetail, tourTypeStats,
+  createTourType, openTourTypeDetail, prochainNomTournee, tourTypeStats,
 } from '../tourtype-actions.js';
 
 /** « ~4 h 10 » depuis les secondes. */
@@ -51,19 +51,30 @@ function countsLabel(places) {
 }
 
 /** Feuille de création : champ « Nom de la tournée », pré-rempli « Tournée N ». */
-export function openCreateTourTypeSheet(existingCount) {
+export function openCreateTourTypeSheet(existingOrCount) {
   import('../ui/action-sheet.js').then(({ openActionSheet }) => {
     openActionSheet({
       title: 'Créer une tournée type',
       build(body, close) {
-        const name = `Tournée ${existingCount + 1}`;
+        const name = Array.isArray(existingOrCount)
+          ? prochainNomTournee(existingOrCount)
+          : `Tournée ${Number(existingOrCount || 0) + 1}`;
         const input = el('input', {
           className: 'input',
           attrs: { type: 'text', id: 'tourtype-name', value: name, maxlength: '60' },
         });
+        let modifie = false;
+        input.addEventListener('input', () => { modifie = true; });
+        if (!Array.isArray(existingOrCount)) {
+          void getTourTypesAffichage().then((liste) => {
+            if (!modifie && input.isConnected && Array.isArray(liste)) {
+              input.value = prochainNomTournee(liste);
+            }
+          });
+        }
         const save = el('button', {
-          type: 'button',
           className: 'btn btn--primary btn--block',
+          attrs: { type: 'button' },
           text: 'Créer',
           on: {
             click: async () => {
@@ -267,7 +278,7 @@ export function renderTourTypes(root, state) {
     }
 
     footer.append(primaryButton(estBureau() ? 'Nouvelle' : 'Créer une tournée type', {
-      onClick: () => openCreateTourTypeSheet(tourTypes.length),
+      onClick: () => openCreateTourTypeSheet(tourTypes),
     }));
   })();
 
@@ -387,12 +398,11 @@ function sousTitreTournee(places, stat) {
 function renderTourTypesBureau(root) {
   clear(root);
 
-  let nbTournees = 0;
+  let listeTournees = [];
   const btnNouvelle = el('button', {
-    type: 'button',
     className: 'tt-new-btn',
-    attrs: { 'aria-label': 'Nouvelle tournée type' },
-    on: { click: () => openCreateTourTypeSheet(nbTournees) },
+    attrs: { type: 'button', 'aria-label': 'Nouvelle tournée type' },
+    on: { click: () => openCreateTourTypeSheet(listeTournees.length > 0 ? listeTournees : 0) },
   }, [svgPlus(), document.createTextNode('Nouvelle')]);
 
   const tb = barreTitre({ titre: 'Tournées types', droite: btnNouvelle });
@@ -437,7 +447,7 @@ function renderTourTypesBureau(root) {
     }
     if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
 
-    nbTournees = tourTypes.length;
+    listeTournees = tourTypes;
     const statsList = Array.isArray(statsResp?.stats) ? statsResp.stats : (statsResp?.tourtypes ?? []);
     const statsParId = new Map(statsList.map((item) => [String(item.id), item]));
     const lieux = Array.isArray(placesResp?.places) ? placesResp.places : [];

@@ -1,7 +1,15 @@
 // V1.1 — Détail d'une tournée type : glisser pour sauter/retirer, charger, renommer (maquette T2).
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
-import { estBureau } from '../liquid-glass.js';
+import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
+import { animerFermetureFeuille, animerOuvertureFeuille } from '../lg-animations.js';
+import {
+  clearTourTypePickerLayer,
+  getMapInstance,
+  getTourTypePickerLayer,
+} from '../map.js';
+import { creerControleurLasso, pointDansPolygone } from '../map-lasso.js';
+import { cadrerFenetreBureau } from '../live-direct.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { show } from '../ui/island.js';
@@ -21,12 +29,12 @@ import {
   enseigneColor, enseigneLabel, isUnusualPhone, isValidEmail, learnedDurationMin, normalizeContact, normalizePlaceName,
   resolveTourTypePlaces, stopDurationMin,
 } from '../v11.js';
-import { loadSettings, putPlace } from '../storage.js';
+import { getPlaces, loadSettings, putPlace } from '../storage.js';
 import { apiRequest } from '../api.js';
 import { getUtilisateur } from '../auth.js';
 import { windowLabel } from '../ui/format.js';
 import {
-  loadTourType, openTourTypeDetail, optimiserOrdreTourType, removeFromTourType, renameTourType, removeTourType,
+  loadTourType, movePlacesToTourType, openTourTypeDetail, optimiserOrdreTourType, removeFromTourType, renameTourType, removeTourType,
   restoreTourTypePlaceToday, skipTourTypePlaceToday, tourTypeStats, undoRemoveFromTourType,
 } from '../tourtype-actions.js';
 import { getEntreprise } from '../auth.js';
@@ -616,8 +624,18 @@ function renderTourTypeDetailBureau(root, state) {
   clear(root);
   const tourType = state.tourTypeDetail;
   if (!tourType) {
+    reinitialiserPicker();
     setState({ screen: SCREENS.TOURTYPES });
     return;
+  }
+  assurerNettoyageNavigationPicker();
+  if (picker.actif && String(picker.tourTypeId) === String(tourType.id)) {
+    monterBarreFlottante(tourType);
+    rendreModeAjout(root, tourType);
+    return;
+  }
+  if (picker.actif) {
+    reinitialiserPicker();
   }
   monterBarreFlottante(tourType);
 
@@ -692,15 +710,12 @@ function renderTourTypeDetailBureau(root, state) {
       },
     }),
     el('button', {
-      type: 'button',
       className: 'pill pk',
+      attrs: { type: 'button' },
       text: 'Ajouter un point',
       on: {
         click: () => {
-          import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({
-            context: 'tourtype',
-            tourType: getState().tourTypeDetail ?? tourType,
-          }));
+          void ouvrirModeAjout(getState().tourTypeDetail ?? tourType, root);
         },
       },
     }),
@@ -771,4 +786,735 @@ function renderTourTypeDetailBureau(root, state) {
     }
     valDistance.textContent = '—';
   })();
+}
+
+/* ------------------------------------------- Mode « Ajouter des points » (V1.3.1) */
+
+const picker = {
+  actif: false,
+  tourTypeId: null,
+  onglet: 'carte', // 'carte' | 'liste'
+  chargement: false,
+  erreur: null,
+  places: [],
+  tourTypes: [],
+  nomsTries: [],
+  placeToTourType: new Map(), // placeId -> { id, name, color }
+  existingIds: new Set(),
+  selectedIds: new Set(),
+  recherche: '',
+  lassoActif: false,
+  carteCadree: false,
+  enCours: false,
+  root: null,
+  tourType: null,
+};
+
+let navigationPickerEcoute = false;
+
+const pickerLasso = creerControleurLasso({
+  getMap: getMapInstance,
+  onPolygon: (polyLatLng) => {
+    for (const point of picker.places) {
+      if (picker.existingIds.has(point.id)) continue;
+      if (Number.isFinite(point.lat) && Number.isFinite(point.lng)
+        && pointDansPolygone(point.lat, point.lng, polyLatLng)) {
+        picker.selectedIds.add(point.id);
+      }
+    }
+  },
+  onStateChange: (actif) => {
+    picker.lassoActif = actif;
+    if (picker.actif && picker.root && picker.tourType) {
+      rendreModeAjout(picker.root, picker.tourType);
+      dessinerCartePicker();
+    }
+  },
+});
+
+function reinitialiserPicker() {
+  pickerLasso.desactiver({ silent: true });
+  clearTourTypePickerLayer();
+  picker.actif = false;
+  picker.tourTypeId = null;
+  picker.onglet = 'carte';
+  picker.chargement = false;
+  picker.erreur = null;
+  picker.places = [];
+  picker.tourTypes = [];
+  picker.nomsTries = [];
+  picker.placeToTourType = new Map();
+  picker.existingIds = new Set();
+  picker.selectedIds = new Set();
+  picker.recherche = '';
+  picker.lassoActif = false;
+  picker.carteCadree = false;
+  picker.enCours = false;
+  picker.root = null;
+  picker.tourType = null;
+}
+
+function assurerNettoyageNavigationPicker() {
+  if (navigationPickerEcoute) return;
+  navigationPickerEcoute = true;
+  window.addEventListener('prime:screen-change', () => {
+    if (picker.actif && getState().screen !== SCREENS.TOURTYPE) {
+      reinitialiserPicker();
+    }
+  });
+}
+
+function normaliserPointPicker(raw) {
+  const lat = Number(raw?.lat);
+  const lng = Number(raw?.lng ?? raw?.lon);
+  const adresse = String(raw?.adresse ?? raw?.secondary ?? raw?.label ?? '').trim();
+  const nom = String(raw?.nom ?? '').trim() || splitLabel(adresse)[0] || 'Point';
+  return {
+    id: String(raw?.id ?? ''),
+    nom,
+    adresse,
+    enseigne: raw?.enseigne ? String(raw.enseigne) : '',
+    type: raw?.type === 'boutique' ? 'boutique' : 'magasin',
+    lat: Number.isFinite(lat) ? lat : null,
+    lng: Number.isFinite(lng) ? lng : null,
+  };
+}
+
+function iconePinPicker({ couleurBord, selectionne, existant }) {
+  const node = el('div', {
+    className: `tt-pick-pin${selectionne ? ' is-selected' : ''}${existant ? ' is-existing' : ''}`,
+    style: selectionne ? {} : { borderColor: couleurBord || '#AEAEB2' },
+    attrs: { 'aria-hidden': 'true' },
+  });
+  if (selectionne) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', '#FFFFFF');
+    svg.setAttribute('stroke-width', '3.4');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
+    svg.append(path);
+    node.append(svg);
+  }
+  return window.L.divIcon({
+    html: node,
+    className: '',
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+  });
+}
+
+function dessinerCartePicker() {
+  const carte = getMapInstance();
+  const calque = getTourTypePickerLayer();
+  if (!carte || !calque || !window.L || !picker.actif) return;
+
+  calque.clearLayers();
+  const couleurCourante = couleurTournee(picker.tourType?.name ?? '', picker.nomsTries);
+  const coords = [];
+
+  for (const point of picker.places) {
+    if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) continue;
+    const ll = [point.lat, point.lng];
+    coords.push(ll);
+
+    const existant = picker.existingIds.has(point.id);
+    const selectionne = picker.selectedIds.has(point.id);
+    const autre = picker.placeToTourType.get(point.id) ?? null;
+    const couleurBord = existant ? couleurCourante : (autre?.color ?? '#AEAEB2');
+
+    const marker = window.L.marker(ll, {
+      icon: iconePinPicker({ couleurBord, selectionne, existant }),
+      zIndexOffset: selectionne ? 650 : (existant ? 350 : 500),
+      keyboard: !existant,
+      interactive: !existant,
+    });
+    if (!existant) {
+      marker.on('click', () => {
+        if (picker.selectedIds.has(point.id)) picker.selectedIds.delete(point.id);
+        else picker.selectedIds.add(point.id);
+        dessinerCartePicker();
+        if (picker.root && picker.tourType) {
+          rendreModeAjout(picker.root, picker.tourType);
+        }
+      });
+    }
+    marker.addTo(calque);
+  }
+
+  if (!picker.carteCadree && coords.length > 0 && picker.root) {
+    picker.carteCadree = true;
+    cadrerFenetreBureau(carte, coords, { fenetreEl: picker.root, animate: false });
+  }
+}
+
+async function ouvrirModeAjout(tourType, root) {
+  picker.actif = true;
+  picker.tourTypeId = tourType.id;
+  picker.tourType = tourType;
+  picker.root = root;
+  picker.onglet = 'carte';
+  picker.chargement = true;
+  picker.erreur = null;
+  picker.selectedIds = new Set();
+  picker.recherche = '';
+  picker.carteCadree = false;
+  picker.enCours = false;
+  rendreModeAjout(root, tourType);
+
+  try {
+    const [tourTypes, placesBrutes] = await Promise.all([
+      getTourTypesAffichage(),
+      getUtilisateur() !== null
+        ? apiRequest('places.list', {}).then((r) => (Array.isArray(r?.places) ? r.places : []))
+        : getPlaces(),
+    ]);
+    if (!picker.actif || String(picker.tourTypeId) !== String(tourType.id)) return;
+
+    const nomsTries = tourTypes.map((t) => t.name);
+    const existingIds = new Set((tourType.placeIds ?? []).map((id) => String(id)));
+    const placeToTourType = new Map();
+    for (const tt of tourTypes) {
+      if (String(tt.id) === String(tourType.id)) {
+        for (const pid of tt.placeIds ?? []) existingIds.add(String(pid));
+        continue;
+      }
+      const couleur = couleurTournee(tt.name, nomsTries);
+      for (const pid of tt.placeIds ?? []) {
+        placeToTourType.set(String(pid), { id: String(tt.id), name: tt.name, color: couleur });
+      }
+    }
+
+    picker.tourTypes = tourTypes;
+    picker.nomsTries = nomsTries;
+    picker.existingIds = existingIds;
+    picker.placeToTourType = placeToTourType;
+    picker.places = placesBrutes.map(normaliserPointPicker).filter((p) => p.id !== '');
+    picker.chargement = false;
+    rendreModeAjout(root, tourType);
+    dessinerCartePicker();
+  } catch (err) {
+    if (!picker.actif) return;
+    picker.chargement = false;
+    picker.erreur = err?.message || 'Impossible de charger les points.';
+    rendreModeAjout(root, tourType);
+  }
+}
+
+function fermerModeAjout(root, tourType) {
+  reinitialiserPicker();
+  void openTourTypeDetail(tourType.id);
+}
+
+function iconeLassoSvg() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'M7 22a5 5 0 0 1-2-4c0-2.5 2-4.5 5-4.5s6 1.5 8.5-.5c2.2-1.8 2.5-5.5 0-7.5-3-2.3-9-2-12.5 1-3 2.6-3.2 6.8-.5 9.2');
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', '7');
+  dot.setAttribute('cy', '18');
+  dot.setAttribute('r', '2');
+  svg.append(path, dot);
+  return svg;
+}
+
+function libelleDansTournee(nom) {
+  const n = String(nom ?? '').trim();
+  return /^tourn/i.test(n) ? `dans la ${n}` : `dans « ${n} »`;
+}
+
+async function executerAjoutPoints(tourType, placeIds, root) {
+  if (placeIds.length === 0 || picker.enCours) return;
+  picker.enCours = true;
+  rendreModeAjout(root, tourType);
+  try {
+    const result = await movePlacesToTourType(tourType, placeIds);
+    const n = result.addedCount;
+    const parts = [`${n} point${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} à ${tourType.name}`];
+    if (result.warnings.length > 0) {
+      const avertisNoms = new Set();
+      for (const rem of result.removedFrom) {
+        if (rem.future_dates?.length > 0) avertisNoms.add(rem.nom);
+        else parts.push(`${rem.count} retiré${rem.count > 1 ? 's' : ''} de ${rem.nom}`);
+      }
+      parts.push(...result.warnings);
+      void avertisNoms;
+    } else {
+      for (const rem of result.removedFrom) {
+        parts.push(`${rem.count} retiré${rem.count > 1 ? 's' : ''} de ${rem.nom}`);
+      }
+    }
+    reinitialiserPicker();
+    await openTourTypeDetail(tourType.id);
+    notifierBureau(parts.join(' · '));
+  } catch (err) {
+    picker.enCours = false;
+    rendreModeAjout(root, tourType);
+    notifierBureau(err?.message || 'Impossible d’ajouter ces points.', { ton: 'danger' });
+  }
+}
+
+function ouvrirFeuilleConflit(tourType, libres, conflits, root) {
+  const hote = document.getElementById('bureau-root') ?? document.body;
+  const existante = hote.querySelector('.tt-conflict-backdrop');
+  existante?.remove();
+
+  const decisions = new Map(conflits.map((c) => [c.place.id, 'garder']));
+  const estUnique = conflits.length === 1;
+
+  const fermer = (onClosed = null) => {
+    window.removeEventListener('keydown', onKey);
+    animerFermetureFeuille(sheet, backdrop, () => {
+      backdrop.remove();
+      onClosed?.();
+    });
+  };
+
+  const onKey = (event) => {
+    if (event.key === 'Escape') fermer();
+  };
+  window.addEventListener('keydown', onKey);
+
+  const sheet = el('div', { className: 'lg tt-conflict-sheet' });
+  const backdrop = el('div', {
+    className: 'tt-conflict-backdrop',
+    attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tt-conflict-title' },
+    on: {
+      click: (event) => {
+        if (event.target === backdrop) fermer();
+      },
+    },
+  }, [sheet]);
+
+  if (estUnique) {
+    const { place, autre } = conflits[0];
+    sheet.append(
+      el('h2', {
+        className: 'tt-conflict-title',
+        attrs: { id: 'tt-conflict-title' },
+        text: `Ce point est déjà ${libelleDansTournee(autre.name)}`,
+      }),
+      el('p', {
+        className: 'tt-conflict-sub',
+        text: place.adresse ? `${place.nom} · ${place.adresse}` : place.nom,
+      }),
+      el('div', { className: 'tt-conflict-actions' }, [
+        el('button', {
+          className: 'pill pg',
+          attrs: { type: 'button' },
+          text: `Garder sur ${autre.name}`,
+          on: {
+            click: () => {
+              picker.selectedIds.delete(place.id);
+              fermer(() => {
+                if (libres.length > 0) {
+                  void executerAjoutPoints(tourType, libres, root);
+                } else {
+                  dessinerCartePicker();
+                  rendreModeAjout(root, tourType);
+                }
+              });
+            },
+          },
+        }),
+        el('button', {
+          className: 'pill pk',
+          attrs: { type: 'button' },
+          text: `Déplacer vers ${tourType.name}`,
+          on: {
+            click: () => {
+              fermer(() => {
+                void executerAjoutPoints(tourType, [...libres, place.id], root);
+              });
+            },
+          },
+        }),
+      ]),
+    );
+  } else {
+    const segButtons = new Map();
+    const majSegment = (placeId, choix) => {
+      decisions.set(placeId, choix);
+      const pair = segButtons.get(placeId);
+      if (!pair) return;
+      pair.garder.classList.toggle('is-active', choix === 'garder');
+      pair.garder.setAttribute('aria-pressed', String(choix === 'garder'));
+      pair.deplacer.classList.toggle('is-active', choix === 'deplacer');
+      pair.deplacer.setAttribute('aria-pressed', String(choix === 'deplacer'));
+    };
+
+    const liste = el('div', { className: 'tt-conflict-list' });
+    for (const { place, autre } of conflits) {
+      const btnGarder = el('button', {
+        className: 'tt-conflict-seg__btn is-active',
+        attrs: { type: 'button', 'aria-pressed': 'true' },
+        text: 'Garder',
+        on: { click: () => majSegment(place.id, 'garder') },
+      });
+      const btnDeplacer = el('button', {
+        className: 'tt-conflict-seg__btn',
+        attrs: { type: 'button', 'aria-pressed': 'false' },
+        text: 'Déplacer',
+        on: { click: () => majSegment(place.id, 'deplacer') },
+      });
+      segButtons.set(place.id, { garder: btnGarder, deplacer: btnDeplacer });
+
+      liste.append(el('div', { className: 'tt-conflict-item' }, [
+        el('div', { className: 'tt-conflict-item__info' }, [
+          el('span', { className: 'ell tt-conflict-item__name', text: place.nom }),
+          el('span', { className: 'tt-conflict-item__cur' }, [
+            document.createTextNode('Actuellement : '),
+            el('i', { className: 'dot', style: { background: autre.color }, attrs: { 'aria-hidden': 'true' } }),
+            document.createTextNode(autre.name),
+          ]),
+        ]),
+        el('div', { className: 'tt-conflict-seg', attrs: { role: 'group', 'aria-label': `Choix pour ${place.nom}` } }, [
+          btnGarder,
+          btnDeplacer,
+        ]),
+      ]));
+    }
+
+    sheet.append(
+      el('h2', {
+        className: 'tt-conflict-title',
+        attrs: { id: 'tt-conflict-title' },
+        text: 'Points déjà dans une autre tournée',
+      }),
+      el('div', { className: 'tt-conflict-bulk' }, [
+        el('button', {
+          className: 'tt-conflict-link',
+          attrs: { type: 'button' },
+          text: 'Tout garder',
+          on: {
+            click: () => {
+              for (const c of conflits) majSegment(c.place.id, 'garder');
+            },
+          },
+        }),
+        el('span', { className: 'tt-conflict-sep', attrs: { 'aria-hidden': 'true' }, text: '·' }),
+        el('button', {
+          className: 'tt-conflict-link',
+          attrs: { type: 'button' },
+          text: 'Tout déplacer',
+          on: {
+            click: () => {
+              for (const c of conflits) majSegment(c.place.id, 'deplacer');
+            },
+          },
+        }),
+      ]),
+      liste,
+      el('div', { className: 'tt-conflict-actions' }, [
+        el('button', {
+          className: 'pill pg',
+          attrs: { type: 'button' },
+          text: 'Annuler',
+          on: { click: () => fermer() },
+        }),
+        el('button', {
+          className: 'pill pk',
+          attrs: { type: 'button' },
+          text: 'Valider',
+          on: {
+            click: () => {
+              const aDeplacer = [];
+              for (const c of conflits) {
+                if (decisions.get(c.place.id) === 'deplacer') {
+                  aDeplacer.push(c.place.id);
+                } else {
+                  picker.selectedIds.delete(c.place.id);
+                }
+              }
+              const finalIds = [...libres, ...aDeplacer];
+              fermer(() => {
+                if (finalIds.length > 0) {
+                  void executerAjoutPoints(tourType, finalIds, root);
+                } else {
+                  dessinerCartePicker();
+                  rendreModeAjout(root, tourType);
+                }
+              });
+            },
+          },
+        }),
+      ]),
+    );
+  }
+
+  hote.append(backdrop);
+  animerOuvertureFeuille(sheet, backdrop);
+}
+
+function validerSelectionPicker(tourType, root) {
+  const ids = [...picker.selectedIds].filter((id) => !picker.existingIds.has(id));
+  if (ids.length === 0) return;
+
+  const byId = new Map(picker.places.map((p) => [p.id, p]));
+  const libres = [];
+  const conflits = [];
+  for (const id of ids) {
+    const autre = picker.placeToTourType.get(id);
+    const place = byId.get(id);
+    if (autre && place) {
+      conflits.push({ place, autre });
+    } else {
+      libres.push(id);
+    }
+  }
+
+  if (conflits.length === 0) {
+    void executerAjoutPoints(tourType, libres, root);
+    return;
+  }
+  ouvrirFeuilleConflit(tourType, libres, conflits, root);
+}
+
+function rendreModeAjout(root, tourType) {
+  const ancienCorps = root.querySelector('.tt-pick-body');
+  const defilement = ancienCorps ? ancienCorps.scrollTop : 0;
+  const focusSearch = document.activeElement?.id === 'tt-pick-search';
+
+  clear(root);
+
+  const couleur = couleurTournee(tourType.name, picker.nomsTries);
+  const tb = el('div', { className: 'tb' }, [
+    el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+    el('span', { className: 'tb-title', text: 'Ajouter des points' }),
+    el('span', { className: 'sub tt-tb-counts', text: tourType.name }),
+  ]);
+
+  const onglets = el('div', { className: 'tt-pick-tabs', attrs: { role: 'tablist', 'aria-label': 'Mode de sélection' } }, [
+    el('button', {
+      className: `tt-pick-tab${picker.onglet === 'carte' ? ' is-active' : ''}`,
+      attrs: { type: 'button', role: 'tab', 'aria-selected': String(picker.onglet === 'carte') },
+      text: 'Sur la carte',
+      on: {
+        click: () => {
+          if (picker.onglet === 'carte') return;
+          picker.onglet = 'carte';
+          rendreModeAjout(root, tourType);
+          dessinerCartePicker();
+        },
+      },
+    }),
+    el('button', {
+      className: `tt-pick-tab${picker.onglet === 'liste' ? ' is-active' : ''}`,
+      attrs: { type: 'button', role: 'tab', 'aria-selected': String(picker.onglet === 'liste') },
+      text: 'Dans la liste',
+      on: {
+        click: () => {
+          if (picker.onglet === 'liste') return;
+          pickerLasso.desactiver({ silent: true });
+          picker.lassoActif = false;
+          picker.onglet = 'liste';
+          rendreModeAjout(root, tourType);
+        },
+      },
+    }),
+  ]);
+
+  const body = el('div', { className: 'win-body tt-pick-body' }, [onglets]);
+
+  if (picker.chargement) {
+    body.append(el('p', { className: 'tt-empty', text: 'Chargement des points…' }));
+  } else if (picker.erreur) {
+    body.append(el('p', { className: 'tt-empty', text: picker.erreur }));
+  } else if (picker.onglet === 'carte') {
+    const nbSel = picker.selectedIds.size;
+    const barreCarte = el('div', { className: 'tt-pick-mapbar' }, [
+      el('button', {
+        className: `pill pg tt-pick-lasso${picker.lassoActif ? ' is-active' : ''}`,
+        attrs: { type: 'button', 'aria-pressed': String(Boolean(picker.lassoActif)) },
+        on: {
+          click: () => {
+            if (picker.lassoActif) pickerLasso.desactiver();
+            else pickerLasso.activer();
+          },
+        },
+      }, [
+        iconeLassoSvg(),
+        el('span', { text: picker.lassoActif ? 'Annuler le lasso' : 'Lasso' }),
+      ]),
+      el('span', {
+        className: 'sub tt-pick-count',
+        text: nbSel > 0 ? `${nbSel} sélectionné${nbSel > 1 ? 's' : ''}` : 'Aucun sélectionné',
+      }),
+      nbSel > 0
+        ? el('button', {
+          className: 'tt-conflict-link',
+          attrs: { type: 'button' },
+          text: 'Tout effacer',
+          on: {
+            click: () => {
+              picker.selectedIds.clear();
+              dessinerCartePicker();
+              rendreModeAjout(root, tourType);
+            },
+          },
+        })
+        : null,
+    ]);
+    body.append(
+      barreCarte,
+      el('div', { className: 'gc tt-pick-hint-card' }, [
+        el('p', {
+          className: 'tt-pick-hint',
+          text: 'Touchez les points sur la carte ou tracez une zone avec le lasso pour les sélectionner.',
+        }),
+        el('div', { className: 'tt-pick-legend' }, [
+          el('span', { className: 'tt-pick-legend__item' }, [
+            el('i', { className: 'tt-pick-dot tt-pick-dot--free', attrs: { 'aria-hidden': 'true' } }),
+            document.createTextNode('Sans tournée'),
+          ]),
+          el('span', { className: 'tt-pick-legend__item' }, [
+            el('i', { className: 'tt-pick-dot tt-pick-dot--other', attrs: { 'aria-hidden': 'true' } }),
+            document.createTextNode('Autre tournée'),
+          ]),
+          el('span', { className: 'tt-pick-legend__item' }, [
+            el('i', { className: 'tt-pick-dot tt-pick-dot--sel', attrs: { 'aria-hidden': 'true' } }),
+            document.createTextNode('Sélectionné'),
+          ]),
+        ]),
+      ]),
+    );
+  } else {
+    const inputRecherche = el('input', {
+      className: 'tt-search__input',
+      attrs: {
+        type: 'search',
+        id: 'tt-pick-search',
+        placeholder: 'Nom, enseigne, adresse',
+        'aria-label': 'Rechercher un point',
+        value: picker.recherche,
+      },
+    });
+    inputRecherche.value = picker.recherche;
+    const zoneListe = el('div', { className: 'gc tt-pick-list' });
+
+    const remplirListe = () => {
+      clear(zoneListe);
+      const q = picker.recherche.trim().toLowerCase();
+      const filtres = picker.places.filter((p) => {
+        if (q === '') return true;
+        const autre = picker.placeToTourType.get(p.id)?.name ?? '';
+        return [p.nom, p.enseigne, p.adresse, autre]
+          .some((champ) => String(champ ?? '').toLowerCase().includes(q));
+      });
+      if (filtres.length === 0) {
+        zoneListe.append(el('p', { className: 'tt-empty', text: 'Aucun point trouvé.' }));
+        return;
+      }
+      for (const p of filtres) {
+        const existant = picker.existingIds.has(p.id);
+        const selectionne = existant || picker.selectedIds.has(p.id);
+        const autre = !existant ? (picker.placeToTourType.get(p.id) ?? null) : null;
+
+        const cb = el('input', {
+          className: 'rep-cb tt-pick-cb',
+          attrs: {
+            type: 'checkbox',
+            checked: selectionne ? 'checked' : null,
+            disabled: existant ? 'disabled' : null,
+            'aria-label': p.nom,
+          },
+        });
+        cb.checked = selectionne;
+        cb.disabled = existant;
+
+        const subParts = [];
+        if (p.adresse) subParts.push(el('span', { className: 'ell', text: p.adresse }));
+        if (existant) {
+          subParts.push(el('span', { className: 'tt-pick-badge-cur', text: 'Déjà dans cette tournée' }));
+        } else if (autre) {
+          subParts.push(el('span', { className: 'tt-pick-badge-other' }, [
+            el('i', { className: 'dot', style: { background: autre.color }, attrs: { 'aria-hidden': 'true' } }),
+            document.createTextNode(autre.name),
+          ]));
+        }
+
+        const row = el('label', {
+          className: `row tt-pick-row${existant ? ' is-existing' : ''}`,
+        }, [
+          cb,
+          el('span', { className: 'tt-stop-body' }, [
+            el('span', { className: 'ell tt-stop-name', text: p.nom }),
+            subParts.length > 0 ? el('span', { className: 'sub tt-pick-sub' }, subParts) : null,
+          ]),
+        ]);
+
+        if (!existant) {
+          cb.addEventListener('change', () => {
+            if (cb.checked) picker.selectedIds.add(p.id);
+            else picker.selectedIds.delete(p.id);
+            dessinerCartePicker();
+            const btnValider = root.querySelector('.tt-pick-submit');
+            if (btnValider) {
+              const n = picker.selectedIds.size;
+              btnValider.textContent = `Ajouter ${n} point${n > 1 ? 's' : ''}`;
+              btnValider.disabled = n === 0 || picker.enCours;
+            }
+          });
+        }
+        zoneListe.append(row);
+      }
+    };
+
+    inputRecherche.addEventListener('input', () => {
+      picker.recherche = inputRecherche.value;
+      remplirListe();
+    });
+
+    remplirListe();
+    body.append(
+      el('label', { className: 'tt-search', attrs: { for: 'tt-pick-search' } }, [
+        el('span', { className: 'tt-pick-search-ic', attrs: { 'aria-hidden': 'true' } }, [icon('search', 16)]),
+        inputRecherche,
+      ]),
+      zoneListe,
+    );
+  }
+
+  const nbSelectionnes = picker.selectedIds.size;
+  const foot = el('div', { className: 'tt-foot' }, [
+    el('button', {
+      className: 'pill pg',
+      attrs: { type: 'button', disabled: picker.enCours ? 'disabled' : null },
+      text: 'Annuler',
+      on: { click: () => fermerModeAjout(root, tourType) },
+    }),
+    el('button', {
+      className: 'pill pk tt-pick-submit',
+      attrs: { type: 'button', disabled: (nbSelectionnes === 0 || picker.enCours) ? 'disabled' : null },
+      text: picker.enCours
+        ? 'Ajout…'
+        : `Ajouter ${nbSelectionnes} point${nbSelectionnes > 1 ? 's' : ''}`,
+      on: { click: () => validerSelectionPicker(tourType, root) },
+    }),
+  ]);
+
+  root.append(tb, body, foot);
+  if (defilement > 0) body.scrollTop = defilement;
+  if (focusSearch) {
+    const inp = root.querySelector('#tt-pick-search');
+    if (inp) {
+      inp.focus({ preventScroll: true });
+      const len = inp.value.length;
+      inp.setSelectionRange?.(len, len);
+    }
+  }
 }

@@ -512,6 +512,58 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
     ]);
 });
 
+$router->register('tourtypes.move_places', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $to = is_string($payload['to'] ?? null) ? trim((string) $payload['to']) : '';
+    $rawPlaces = $payload['places'] ?? null;
+    if ($to === '' || !is_array($rawPlaces) || $rawPlaces === []) {
+        Response::error('INVALID_PAYLOAD', 'Indiquez la tournée cible et au moins un point.', 400);
+    }
+    $placeIds = [];
+    foreach ($rawPlaces as $pid) {
+        if (is_string($pid) && trim($pid) !== '') {
+            $placeIds[] = trim($pid);
+        }
+    }
+    if ($placeIds === []) {
+        Response::error('INVALID_PAYLOAD', 'Indiquez au moins un identifiant de point valide.', 400);
+    }
+    $tourtypes = new TourneesTypesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    if ($tourtypes->find($to) === null) {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
+    }
+    $result = $tourtypes->movePlaces($to, $placeIds);
+    $joursFr = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+    $warnings = [];
+    foreach ($result['removed_from'] as $removed) {
+        if ($removed['future_dates'] === []) {
+            continue;
+        }
+        $ts = strtotime((string) $removed['future_dates'][0]);
+        $jour = $ts !== false ? $joursFr[(int) date('w', $ts)] : (string) $removed['future_dates'][0];
+        $count = (int) $removed['count'];
+        $warnings[] = sprintf(
+            '%s : %d %s retiré%s, déjà au planning de %s',
+            (string) $removed['nom'],
+            $count,
+            $count > 1 ? 'points' : 'point',
+            $count > 1 ? 's' : '',
+            $jour
+        );
+    }
+    Response::success([
+        'tourtype' => [
+            'id' => (string) $result['tourtype']['id'],
+            'nom' => (string) $result['tourtype']['nom'],
+            'places' => array_map($lieuPublic, $result['tourtype']['lieux'] ?? []),
+        ],
+        'added_count' => $result['added_count'],
+        'removed_from' => $result['removed_from'],
+        'warnings' => $warnings,
+    ]);
+});
+
 $router->register('tourtypes.delete', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();

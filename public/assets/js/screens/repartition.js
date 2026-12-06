@@ -22,6 +22,7 @@ import {
   getMapInstance,
   getRepartitionLayer,
 } from '../map.js';
+import { creerControleurLasso, pointDansPolygone } from '../map-lasso.js';
 import { cadrerFenetreBureau } from '../live-direct.js';
 import { chargerPlanning } from '../planning-actions.js';
 import { SCREENS, getState, setState } from '../state.js';
@@ -87,21 +88,6 @@ function formaterJjMm(dateIso) {
   return m ? `${m[2]}/${m[1]}` : '';
 }
 
-/** Test point-dans-polygone (algorithme ray-casting écrit à la main). */
-function pointDansPolygone(lat, lng, polygone) {
-  let dedans = false;
-  for (let i = 0, j = polygone.length - 1; i < polygone.length; j = i++) {
-    const xi = polygone[i][0];
-    const yi = polygone[i][1];
-    const xj = polygone[j][0];
-    const yj = polygone[j][1];
-    const coupe = ((yi > lng) !== (yj > lng))
-      && (lat < ((xj - xi) * (lng - yi)) / ((yj - yi) || 1e-12) + xi);
-    if (coupe) dedans = !dedans;
-  }
-  return dedans;
-}
-
 function estHorsLigne() {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
@@ -145,7 +131,6 @@ function creerEtatInitial() {
 
 let rep = creerEtatInitial();
 let rootCourant = null;
-let overlayLasso = null;
 let desabonnerTraces = null;
 let gardeEnregistree = false;
 /** Accordéon à animer au prochain rendu : index de la tournée qui s'ouvre. */
@@ -367,105 +352,36 @@ async function chargerChauffeursDisponibles(date, notifierSiRetrait = false) {
 
 /* ------------------------------------------------------------------ Lasso */
 
-function desactiverLasso() {
-  const carte = getMapInstance();
-  if (carte) {
-    carte.dragging?.enable();
-  }
-  if (overlayLasso) {
-    overlayLasso.remove();
-    overlayLasso = null;
-  }
-  window.removeEventListener('keydown', onEchapLasso);
-  rep.lassoActif = false;
-}
-
-function onEchapLasso(event) {
-  if (event.key === 'Escape' && rep.lassoActif) {
-    desactiverLasso();
+const controleurLasso = creerControleurLasso({
+  getMap: getMapInstance,
+  onPolygon: (polyLatLng) => {
+    rep.zonePolygone = polyLatLng;
+    for (const point of rep.places) {
+      if (pointDansPolygone(Number(point.lat), Number(point.lng), polyLatLng)) {
+        rep.selectedPointIds.add(String(point.id));
+      }
+    }
+  },
+  onStateChange: (actif) => {
+    rep.lassoActif = actif;
     rafraichir();
-  }
+  },
+});
+
+function desactiverLasso() {
+  rep.lassoActif = false;
+  controleurLasso.desactiver({ silent: true });
 }
 
 function activerLasso() {
-  const carte = getMapInstance();
-  const container = carte?.getContainer();
-  if (!carte || !container) return;
+  controleurLasso.activer();
+}
 
-  rep.lassoActif = true;
-  carte.dragging?.disable();
-  window.addEventListener('keydown', onEchapLasso);
-
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('class', 'rep-lasso-svg');
-  const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-  poly.setAttribute('class', 'rep-lasso-shape');
-  svg.append(poly);
-
-  const capsule = el('div', {
-    className: 'lg rep-lasso-capsule',
-    text: 'Entourez les points · Échap pour annuler',
-  });
-
-  const wrap = el('div', { className: 'rep-lasso-overlay' }, [svg, capsule]);
-  container.append(wrap);
-  overlayLasso = wrap;
-
-  let trace = [];
-  let actifId = null;
-
-  const majPoly = () => {
-    poly.setAttribute('points', trace.map((p) => `${p.x},${p.y}`).join(' '));
-  };
-
-  const coord = (event) => {
-    const r = wrap.getBoundingClientRect();
-    return { x: event.clientX - r.left, y: event.clientY - r.top };
-  };
-
-  wrap.addEventListener('pointerdown', (event) => {
-    if (event.button && event.button !== 0) return;
-    event.preventDefault();
-    actifId = event.pointerId;
-    wrap.setPointerCapture?.(actifId);
-    trace = [coord(event)];
-    majPoly();
-  });
-
-  wrap.addEventListener('pointermove', (event) => {
-    if (actifId !== event.pointerId) return;
-    const pt = coord(event);
-    const prev = trace[trace.length - 1];
-    if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 4) {
-      trace.push(pt);
-      majPoly();
-    }
-  });
-
-  const terminer = (event) => {
-    if (actifId !== event.pointerId) return;
-    actifId = null;
-    if (trace.length >= 3) {
-      const polyLatLng = trace.map((p) => {
-        const ll = carte.containerPointToLatLng(window.L.point(p.x, p.y));
-        return [ll.lat, ll.lng];
-      });
-      rep.zonePolygone = polyLatLng;
-      for (const point of rep.places) {
-        if (pointDansPolygone(Number(point.lat), Number(point.lng), polyLatLng)) {
-          rep.selectedPointIds.add(String(point.id));
-        }
-      }
-    }
-    desactiverLasso();
-    rafraichir();
-  };
-
-  wrap.addEventListener('pointerup', terminer);
-  wrap.addEventListener('pointercancel', () => {
-    desactiverLasso();
-    rafraichir();
-  });
+/** Oublie les points en cache si aucune répartition n'est en cours (après création/modif de tournée type). */
+export function invaliderCacheRepartition() {
+  if (!travailEnCours()) {
+    rep.placesChargees = false;
+  }
 }
 
 /* ------------------------------------------------------------------ Carte */
@@ -686,9 +602,8 @@ function renduEtape1(body) {
       },
       on: {
         click: () => {
-          if (rep.lassoActif) desactiverLasso();
+          if (rep.lassoActif) controleurLasso.desactiver();
           else activerLasso();
-          rafraichir();
         },
       },
     }, [
