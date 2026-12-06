@@ -2,10 +2,39 @@
 import { el } from './dom.js';
 import { estMouvementReduit } from '../lg-animations.js';
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
 let compteurPanneau = 0;
 
-function estMobile() {
-  return Boolean(globalThis.window?.matchMedia?.('(max-width: 600px)')?.matches);
+function creerSvgCroixFermeture() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 10 10');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke-width', '1.6');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p1 = document.createElementNS(SVG_NS, 'path');
+  p1.setAttribute('d', 'M2.2 2.2l5.6 5.6');
+  const p2 = document.createElementNS(SVG_NS, 'path');
+  p2.setAttribute('d', 'M7.8 2.2l-5.6 5.6');
+  svg.append(p1, p2);
+  return svg;
+}
+
+function creerSvgChevronRetour() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 17 17');
+  svg.setAttribute('width', '17');
+  svg.setAttribute('height', '17');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M10.75 3.5L5.75 8.5l5 5');
+  svg.append(p);
+  return svg;
 }
 
 function animerEntree(panelEl, backdropEl) {
@@ -17,22 +46,19 @@ function animerEntree(panelEl, backdropEl) {
     );
   }
   if (typeof panelEl?.animate === 'function') {
-    const mobile = estMobile();
     const keyframes = reduit
       ? [{ opacity: 0 }, { opacity: 1 }]
-      : mobile
-        ? [{ transform: 'translateY(100%)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }]
-        : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }];
+      : [{ transform: 'scale(.92)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }];
     panelEl.animate(keyframes, {
-      duration: reduit ? 120 : 240,
+      duration: reduit ? 120 : 260,
       easing: reduit ? 'ease-out' : 'cubic-bezier(.2, 1.1, .3, 1)',
     });
   }
 }
 
-function animerSortie(panelEl, backdropEl, onDone) {
+function animerSortie(panelEl, backdropEl, { glisserDroite = false } = {}, onDone) {
   const reduit = estMouvementReduit();
-  const duration = reduit ? 120 : 140;
+  const duration = reduit ? 120 : glisserDroite ? 200 : 140;
   let fini = false;
   const terminer = () => {
     if (fini) return;
@@ -46,12 +72,10 @@ function animerSortie(panelEl, backdropEl, onDone) {
     );
   }
   if (typeof panelEl?.animate === 'function') {
-    const mobile = estMobile();
-    const depart = panelEl.style.transform || (mobile ? 'translateY(0)' : 'scale(1)');
     const keyframes = reduit
       ? [{ opacity: 1 }, { opacity: 0 }]
-      : mobile
-        ? [{ transform: depart, opacity: 1 }, { transform: 'translateY(100%)', opacity: 0 }]
+      : glisserDroite
+        ? [{ transform: 'translateX(0)', opacity: 1 }, { transform: 'translateX(28px)', opacity: 0 }]
         : [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }];
     const anim = panelEl.animate(keyframes, { duration, easing: 'ease-in', fill: 'forwards' });
     anim.addEventListener('finish', terminer, { once: true });
@@ -129,14 +153,15 @@ export function creerControleSegmente({ options = [], valeur, ariaLabel = '', on
 }
 
 /**
- * Ouvre un panneau Apple Liquid Glass centré (ordinateur) ou en feuille du bas (mobile).
- * Toujours ajouté dans `document.body` avec `pointer-events: auto`.
+ * Ouvre une fenêtre Apple Liquid Glass centrée sur tous les écrans.
+ * Toujours ajoutée dans `document.body` avec `pointer-events: auto`.
  */
 export function ouvrirPanneau({
   titre,
   sousTitre = '',
+  grandTitre = false,
   largeur = 440,
-  annuler = 'Fermer',
+  retour = null,
   action = null,
   onFermer = null,
   construire,
@@ -146,18 +171,40 @@ export function ouvrirPanneau({
 
   let fermee = false;
 
-  const btnAnnuler = el('button', {
-    className: 'lg-panel__cancel',
-    attrs: { type: 'button' },
-    text: annuler,
-    on: { click: () => fermer() },
-  });
+  const headLeft = retour
+    ? el('button', {
+      className: 'lg-panel__back',
+      attrs: {
+        type: 'button',
+        'aria-label': retour.ariaLabel ?? retour.libelle ?? 'Retour',
+      },
+      on: {
+        click: () => {
+          if (fermee) return;
+          if (typeof retour.onClick === 'function') {
+            retour.onClick(api);
+          } else {
+            fermer({ glisserDroite: true });
+          }
+        },
+      },
+    }, [creerSvgChevronRetour(), el('span', { text: retour.libelle ?? 'Retour' })])
+    : el('span', { className: 'lg-panel__head-slot', attrs: { 'aria-hidden': 'true' } });
 
-  const titreNode = el('h2', {
-    className: 'lg-panel__title',
-    attrs: { id: titleId },
-    text: titre ?? '',
-  });
+  const titreTexte = String(titre ?? '');
+  const titreLong = titreTexte.length > 22 ? ' lg-panel__title--long' : '';
+  const titreNode = grandTitre
+    ? el('span', {
+      className: `lg-panel__title lg-panel__title--fade${titreLong}`,
+      attrs: { 'aria-hidden': 'true' },
+      text: titreTexte,
+    })
+    : el('h2', {
+      className: `lg-panel__title${titreLong}`,
+      attrs: { id: titleId },
+      text: titreTexte,
+    });
+
   const sousTitreNode = el('p', {
     className: 'lg-panel__sub',
     text: sousTitre ?? '',
@@ -169,12 +216,47 @@ export function ouvrirPanneau({
     sousTitreNode,
   ]);
 
+  const btnFermer = el('button', {
+    className: 'lg-panel__close',
+    attrs: { type: 'button', 'aria-label': 'Fermer' },
+    on: { click: () => fermer() },
+  }, [
+    el('span', { className: 'lg-panel__close-dot', attrs: { 'aria-hidden': 'true' } }, [
+      creerSvgCroixFermeture(),
+    ]),
+  ]);
+
+  const head = el('header', { className: 'lg-panel__head' }, [
+    headLeft,
+    headCenter,
+    btnFermer,
+  ]);
+
+  const corps = el('div', { className: 'lg-panel__body' });
+  if (grandTitre) {
+    corps.append(el('h2', {
+      className: 'lg-panel__large-title',
+      attrs: { id: titleId },
+      text: titreTexte,
+    }));
+    corps.addEventListener('scroll', () => {
+      head.classList.toggle('is-scrolled', corps.scrollTop > 30);
+    }, { passive: true });
+  }
+
   let btnAction = null;
   let actionTexte = null;
   let actionSpinner = null;
-  let actionCfg = action ? { ...action } : null;
+  let pied = null;
+  const actionCfg = action ? { ...action } : null;
 
   if (actionCfg) {
+    const btnAnnuler = el('button', {
+      className: 'lg-panel__btn-cancel',
+      attrs: { type: 'button' },
+      text: 'Annuler',
+      on: { click: () => fermer() },
+    });
     actionSpinner = el('span', { className: 'lg-spinner', attrs: { 'aria-hidden': 'true' } });
     actionSpinner.hidden = true;
     actionTexte = el('span', { text: actionCfg.libelle ?? 'OK' });
@@ -190,35 +272,41 @@ export function ouvrirPanneau({
       },
     }, [actionSpinner, actionTexte]);
     btnAction.disabled = Boolean(actionCfg.desactive);
+    pied = el('footer', { className: 'lg-panel__foot' }, [btnAnnuler, btnAction]);
   }
-
-  const headRight = btnAction ?? el('span', { className: 'lg-panel__spacer', attrs: { 'aria-hidden': 'true' } });
-
-  const handleZone = el('div', {
-    className: 'lg-panel__handle-zone',
-    attrs: { 'aria-hidden': 'true' },
-  }, [el('div', { className: 'lg-panel__handle' })]);
-
-  const corps = el('div', { className: 'lg-panel__body' });
 
   const panel = el('div', {
     className: 'lg-panel',
     style: largeur ? { width: `${largeur}px` } : undefined,
     attrs: { tabindex: '-1' },
   }, [
-    handleZone,
-    el('header', { className: 'lg-panel__head' }, [
-      btnAnnuler,
-      headCenter,
-      headRight,
-    ]),
+    head,
     corps,
+    pied,
   ]);
 
-  const fermer = (sansAnimation = false) => {
+  const vv = globalThis.window?.visualViewport ?? null;
+  const ajusterViewport = () => {
+    if (!vv || fermee) return;
+    backdrop.style.top = `${vv.offsetTop}px`;
+    backdrop.style.height = `${vv.height}px`;
+    backdrop.style.bottom = 'auto';
+    panel.style.maxHeight = `${Math.max(200, Math.round(vv.height - 32))}px`;
+  };
+  let timerFocus = 0;
+
+  const fermer = (option = false) => {
     if (fermee) return;
     fermee = true;
+    const opts = typeof option === 'object' && option !== null
+      ? option
+      : { sansAnimation: Boolean(option) };
     window.removeEventListener('keydown', onKey, true);
+    window.clearTimeout(timerFocus);
+    if (vv) {
+      vv.removeEventListener('resize', ajusterViewport);
+      vv.removeEventListener('scroll', ajusterViewport);
+    }
     onFermer?.();
     const restituer = () => {
       backdrop.remove();
@@ -226,11 +314,11 @@ export function ouvrirPanneau({
         precedent.focus({ preventScroll: true });
       }
     };
-    if (sansAnimation) {
+    if (opts.sansAnimation) {
       restituer();
       return;
     }
-    animerSortie(panel, backdrop, restituer);
+    animerSortie(panel, backdrop, { glisserDroite: Boolean(opts.glisserDroite) }, restituer);
   };
 
   const majAction = ({ libelle, desactive, chargement } = {}) => {
@@ -251,46 +339,16 @@ export function ouvrirPanneau({
 
   const api = { fermer, majAction, majSousTitre, element: panel };
 
-  // Glisser la poignée vers le bas sur mobile.
-  let dragStartY = 0;
-  let dragStartTime = 0;
-  let dragDy = 0;
-  let dragPointerId = null;
-
-  handleZone.addEventListener('pointerdown', (event) => {
-    if (!estMobile()) return;
-    dragPointerId = event.pointerId;
-    dragStartY = event.clientY;
-    dragStartTime = event.timeStamp;
-    dragDy = 0;
-    panel.style.transition = '';
-    handleZone.setPointerCapture?.(event.pointerId);
+  corps.addEventListener('focusin', (event) => {
+    const cible = event.target;
+    if (!(cible instanceof HTMLElement)) return;
+    if (!cible.matches('input, textarea, select')) return;
+    window.clearTimeout(timerFocus);
+    timerFocus = window.setTimeout(() => {
+      ajusterViewport();
+      cible.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 90);
   });
-
-  handleZone.addEventListener('pointermove', (event) => {
-    if (dragPointerId !== event.pointerId) return;
-    dragDy = Math.max(0, event.clientY - dragStartY);
-    panel.style.transform = `translateY(${dragDy}px)`;
-  });
-
-  const finGlisser = (event) => {
-    if (dragPointerId !== event.pointerId) return;
-    handleZone.releasePointerCapture?.(event.pointerId);
-    dragPointerId = null;
-    const dt = Math.max(1, event.timeStamp - dragStartTime);
-    const vitesse = dragDy / dt;
-    if (dragDy > 80 || (dragDy > 32 && vitesse > 0.45)) {
-      fermer();
-      return;
-    }
-    panel.style.transition = estMouvementReduit() ? '' : 'transform 200ms cubic-bezier(.2, 1, .3, 1)';
-    panel.style.transform = '';
-    window.setTimeout(() => {
-      if (!fermee) panel.style.transition = '';
-    }, 220);
-  };
-  handleZone.addEventListener('pointerup', finGlisser);
-  handleZone.addEventListener('pointercancel', finGlisser);
 
   const backdrop = el('div', {
     className: 'lg-panel-backdrop',
@@ -333,17 +391,22 @@ export function ouvrirPanneau({
     }
   };
   window.addEventListener('keydown', onKey, true);
+  if (vv) {
+    vv.addEventListener('resize', ajusterViewport);
+    vv.addEventListener('scroll', ajusterViewport);
+  }
 
   construire?.(corps, api);
 
   document.body.append(backdrop);
+  ajusterViewport();
   animerEntree(panel, backdrop);
 
   const premierChamp = corps.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
   if (premierChamp instanceof HTMLElement) {
     premierChamp.focus({ preventScroll: true });
   } else {
-    btnAnnuler.focus({ preventScroll: true });
+    btnFermer.focus({ preventScroll: true });
   }
 
   return api;

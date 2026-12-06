@@ -198,7 +198,6 @@ function feuilleImportTelephone(resultat) {
   ouvrirPanneau({
     titre: 'Données importées',
     largeur: 360,
-    annuler: 'Fermer',
     construire(corps) {
       corps.append(createStats([
         { label: 'Lieux', value: String(resultat?.lieux ?? 0) },
@@ -408,7 +407,6 @@ function openAbout() {
   ouvrirPanneau({
     titre: 'À propos',
     largeur: 360,
-    annuler: 'Fermer',
     construire(corps, api) {
       const entete = el('div', { className: 'lg-about__head' }, [
         el('img', {
@@ -463,7 +461,6 @@ function editDepartTime() {
   ouvrirPanneau({
     titre: 'Heure de départ habituelle',
     largeur: 360,
-    annuler: 'Annuler',
     action: {
       libelle: 'Enregistrer',
       role: 'default',
@@ -500,7 +497,6 @@ function manageHome() {
   ouvrirPanneau({
     titre: 'Mon domicile',
     largeur: 420,
-    annuler: 'Annuler',
     action: {
       libelle: 'Enregistrer',
       role: 'default',
@@ -599,7 +595,6 @@ function managePlaces() {
     titre: 'Lieux connus',
     sousTitre: 'Chargement…',
     largeur: 480,
-    annuler: 'Fermer',
     construire(corps, api) {
       let tousLieux = [];
       let filtre = 'all';
@@ -1278,7 +1273,6 @@ function exportHistory() {
   ouvrirPanneau({
     titre: 'Exporter l’historique',
     largeur: 420,
-    annuler: 'Annuler',
     action: {
       libelle: 'Exporter',
       role: 'default',
@@ -1509,7 +1503,6 @@ function openDepotBureau({ depotLabel, settings }) {
   ouvrirPanneau({
     titre: 'Dépôt',
     largeur: 400,
-    annuler: 'Fermer',
     construire(corps, api) {
       const retourLigne = el('div', { className: 'lg-panel__row' }, [
         el('div', {}, [
@@ -1551,7 +1544,6 @@ function openDepotAdresseBureau({ depotLabel }) {
   ouvrirPanneau({
     titre: 'Adresse du dépôt',
     largeur: 440,
-    annuler: 'Annuler',
     action: {
       libelle: 'Enregistrer',
       role: 'default',
@@ -1655,7 +1647,6 @@ function openMotDePasseBureau() {
     titre: 'Changer le mot de passe',
     sousTitre: 'Au moins 10 caractères.',
     largeur: 400,
-    annuler: 'Annuler',
     action: {
       libelle: 'Enregistrer',
       role: 'default',
@@ -1733,7 +1724,6 @@ function openNotificationsBureau() {
   ouvrirPanneau({
     titre: 'Notifications',
     largeur: 380,
-    annuler: 'Fermer',
     construire(corps) {
       const grp = el('div', { className: 'lg-panel__card' }, [
         el('div', { className: 'lg-panel__row' }, [
@@ -1764,7 +1754,6 @@ function editDepartTimeBureau(departActuel) {
   ouvrirPanneau({
     titre: 'Heure de départ habituelle',
     largeur: 360,
-    annuler: 'Annuler',
     action: {
       libelle: 'Enregistrer',
       role: 'default',

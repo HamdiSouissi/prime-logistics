@@ -229,7 +229,6 @@ export function ouvrirPartage() {
     ouvrirPanneau({
       titre: 'Partager l’application',
       largeur: 380,
-      annuler: 'Fermer',
       construire(corps) {
         void construireContenuPartage(corps);
       },

@@ -211,7 +211,6 @@ export function openExportBackup() {
   ouvrirPanneau({
     titre: 'Exporter une sauvegarde',
     largeur: 400,
-    annuler: 'Fermer',
     action: {
       libelle: 'Exporter',
       role: 'default',
@@ -313,7 +312,6 @@ export function openImportBackupSheet() {
   ouvrirPanneau({
     titre: 'Importer une sauvegarde',
     largeur: 420,
-    annuler: 'Annuler',
     action: {
       libelle: 'Importer',
       role: 'default',
