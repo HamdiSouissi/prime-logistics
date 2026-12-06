@@ -21,6 +21,7 @@ import { renderHistory } from './screens/history.js';
 import { renderSettings } from './screens/settings.js';
 import { renderEquipe } from './screens/equipe.js';
 import { renderRgpd } from './screens/rgpd.js';
+import { renderShare } from './screens/share.js';
 import { renderFailure, cancelFailure } from './screens/failure.js';
 import { renderTourTypes } from './screens/tourtypes.js';
 import { renderTourTypeDetail } from './screens/tourtype.js';
@@ -51,7 +52,7 @@ import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
-import { openShareSheet } from './share.js';
+import { ouvrirPartage } from './share.js';
 import { initInstall, offerInstall, openGuideFromQr, openInstallGuide } from './install.js';
 import { configurerDockChauffeur } from './chauffeur-lg.js';
 import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
@@ -86,6 +87,7 @@ const roots = {
   // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
   equipe: document.getElementById('equipe-screen'),
   rgpd: document.getElementById('rgpd-screen'),
+  share: document.getElementById('share-screen'),
   // V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points).
   endirect: document.getElementById('endirect-screen'),
   stats: document.getElementById('stats-screen'),
@@ -358,7 +360,7 @@ function renderHeader(state) {
     actions.append(glassButton('Réglages', 'gear', () => setState({ screen: SCREENS.SETTINGS })));
     actions.append(glassButton("Partager l'application", 'share', async (event) => {
       await playIconFeedback(event.currentTarget.closest('button'), 'icon-button--sharing', 420);
-      openShareSheet();
+      ouvrirPartage();
     }));
     roots.header.append(actions);
   } else if (screen === SCREENS.TOUR && state.tourEdit) {
@@ -403,7 +405,7 @@ function renderHeader(state) {
     roots.header.append(glassButtonLabel('Réglages', 'chevronLeft', () => {
       setState({ screen: SCREENS.SETTINGS, compteSheet: null });
     }));
-  } else if (screen === SCREENS.RGPD) {
+  } else if (screen === SCREENS.RGPD || screen === SCREENS.SHARE) {
     roots.header.append(glassButtonLabel('Réglages', 'chevronLeft', () => {
       setState({ screen: SCREENS.SETTINGS });
     }));
@@ -537,6 +539,7 @@ function render() {
   }
   masquerSiNonSortant(roots.equipe, state.screen !== SCREENS.EQUIPE);
   masquerSiNonSortant(roots.rgpd, state.screen !== SCREENS.RGPD);
+  masquerSiNonSortant(roots.share, state.screen !== SCREENS.SHARE);
   masquerSiNonSortant(roots.endirect, state.screen !== SCREENS.EN_DIRECT);
   masquerSiNonSortant(roots.stats, state.screen !== SCREENS.STATISTIQUES);
   masquerSiNonSortant(roots.points, state.screen !== SCREENS.POINTS);
@@ -581,6 +584,7 @@ function render() {
   else if (roots.password.childElementCount > 0) clear(roots.password);
   if (state.screen === SCREENS.EQUIPE) safeRender(() => renderEquipe(roots.equipe, state));
   if (state.screen === SCREENS.RGPD) safeRender(() => renderRgpd(roots.rgpd, state));
+  if (state.screen === SCREENS.SHARE) safeRender(() => renderShare(roots.share, state));
   if (state.screen === SCREENS.EN_DIRECT) safeRender(() => renderEnDirect(roots.endirect, state));
   if (state.screen !== SCREENS.EN_DIRECT) arreterEnDirect(); // V1.3 : aucun appel en arrière-plan.
   if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));

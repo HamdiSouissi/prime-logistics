@@ -16,19 +16,19 @@ import { nomArret } from './v11.js';
 const STORAGE_KEY = 'pl.chauffeur.fenetres.v1';
 const EASE_APPLE = 'cubic-bezier(.32, .72, 0, 1)';
 
-const SOUS_PAGES_REGLAGES = new Set([SCREENS.RGPD]);
+const SOUS_PAGES_REGLAGES = new Set([SCREENS.RGPD, SCREENS.SHARE]);
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Écrans présentés dans une fenêtre (avec pastilles). */
 const ECRANS_FENETRE = new Set([
   SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY,
-  SCREENS.SETTINGS, SCREENS.TOURTYPES, SCREENS.TOURTYPE, SCREENS.IMPORTREVIEW, SCREENS.RGPD,
+  SCREENS.SETTINGS, SCREENS.TOURTYPES, SCREENS.TOURTYPE, SCREENS.IMPORTREVIEW, SCREENS.RGPD, SCREENS.SHARE,
 ]);
 
 /** Icône du Dock allumée pour chaque écran. */
 function cleDock(ecran) {
   if (ecran === SCREENS.HISTORY) return 'calendrier';
-  if (ecran === SCREENS.SETTINGS || ecran === SCREENS.RGPD) return 'reglages';
+  if (ecran === SCREENS.SETTINGS || ecran === SCREENS.RGPD || ecran === SCREENS.SHARE) return 'reglages';
   return 'tournee';
 }
 

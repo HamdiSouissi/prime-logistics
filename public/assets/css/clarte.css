@@ -710,6 +710,7 @@ label.pl-section.pl-label { display: block; margin: 14px 0 6px; padding: 0 14px;
 .pl-set__tile--green { background: var(--color-success); }
 .pl-set__tile--dark { background: #3A3A3C; }
 .pl-set__tile--gray { background: #8E8E93; }
+.pl-set__tile--cyan { background: linear-gradient(180deg, #5AD8E6, #0E8F9C); }
 .pl-set__body { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 46px; padding-right: 14px; border-bottom: 1px solid var(--color-separator); }
 .pl-set:last-child .pl-set__body { border-bottom: 0; }
 .pl-set__label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 17px; color: var(--color-label); }

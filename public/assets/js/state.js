@@ -16,6 +16,7 @@ export const SCREENS = {
   // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
   EQUIPE: 'equipe',
   RGPD: 'rgpd',
+  SHARE: 'share',
   // V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points).
   EN_DIRECT: 'endirect',
   STATISTIQUES: 'stats',

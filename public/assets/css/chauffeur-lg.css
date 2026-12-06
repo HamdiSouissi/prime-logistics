@@ -16,7 +16,7 @@ body.lg-chauffeur {
 }
 
 body.lg-chauffeur[data-ch-ecran="summary"] { --ch-top: clamp(120px, 29.6vh, 250px); }
-body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"]) {
+body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"]) {
   --ch-top: max(54px, calc(env(safe-area-inset-top, 0px) + 8px));
 }
 

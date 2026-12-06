@@ -32,7 +32,7 @@ import {
 import { nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 import { estBureau } from '../liquid-glass.js';
 import { openInstallGuide } from '../install.js';
-import { openShareSheet } from '../share.js';
+import { ouvrirPartage } from '../share.js';
 import { isStandalone } from '../pwa.js';
 import { initialesNom } from '../bureau-format.js';
 
@@ -394,7 +394,7 @@ function openAbout() {
         }),
         ligne('Partager l’application', () => {
           api.fermer(true);
-          openShareSheet();
+          ouvrirPartage();
         }),
       ];
 
@@ -1130,6 +1130,7 @@ export function renderSettings(root) {
         },
       }),
       settingRow({ glyph: 'info2', tone: 'gray', label: 'À propos', value: `Version ${VERSION}`, onActivate: openAbout }),
+      settingRow({ glyph: 'share', tone: 'cyan', label: 'Partager l’application', onActivate: () => ouvrirPartage() }),
       ...(utilisateur !== null
         ? [
           v11Row({ glyph: 'refresh2', tone: 'dark', title: 'Synchronisation', detail: sousLigneSynchronisation(), chevron: false }),
@@ -1429,6 +1430,7 @@ const SVG_RG_NOTIF = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidde
 const SVG_RG_HORLOGE = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M12 7v5l3 2" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const SVG_RG_CADENAS = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2.5" fill="#fff"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="#fff" stroke-width="2.2"/></svg>';
 const SVG_RG_INFO = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M12 11v6M12 7.5v.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
+const SVG_RG_PARTAGER = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SVG_RG_EXPORT = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SVG_RG_CHEVRON = '<svg class="rg-chev" width="9" height="14" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" stroke="#8E8E93" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>';
 const SVG_RG_ECRAN = '<svg class="rg-astuce__ic" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="#545458" stroke-width="2"/><path d="M8 20h8M12 16v4" stroke="#545458" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -1827,6 +1829,12 @@ function renderSettingsBureau(root) {
         titre: 'À propos',
         valeur: `Version ${VERSION}`,
         onClick: () => openAbout(),
+      }),
+      ligneReglageBureau({
+        svg: SVG_RG_PARTAGER,
+        ton: 'partager',
+        titre: 'Partager l’application',
+        onClick: () => ouvrirPartage(),
       }),
       ligneReglageBureau({
         svg: SVG_RG_EXPORT,

@@ -60,6 +60,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/planning.js',
   '/assets/js/screens/points.js',
   '/assets/js/screens/rgpd.js',
+  '/assets/js/screens/share.js',
   '/assets/js/api.js',
   '/assets/js/app.js',
   '/assets/js/lg-animations.js',
