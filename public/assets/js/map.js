@@ -255,6 +255,11 @@ function resolveBureauTiles(dataset) {
   };
 }
 
+/** Retourne l'URL et l'attribution des tuiles du bureau (avec clé CARTO si configurée). */
+export function tuilesBureau() {
+  return resolveBureauTiles(document.body?.dataset ?? {});
+}
+
 /** Initialise la carte avec le fond configuré par PHP (CARTO avec clé, sinon OSM). */
 export function initMap(dataset) {
   const tilesUrl = dataset.tilesUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';

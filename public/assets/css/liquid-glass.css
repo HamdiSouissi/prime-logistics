@@ -8476,7 +8476,7 @@ body.role-bureau .lg-edit-map-wrap {
   width: 100%;
   border-radius: 12px;
   overflow: hidden;
-  background: #ECECEF;
+  background: #ECE8DF;
 }
 
 body.role-bureau .lg-edit-map-wrap::after {
@@ -8492,6 +8492,19 @@ body.role-bureau .lg-edit-map-wrap::after {
 body.role-bureau .lg-edit-map {
   width: 100%;
   height: 100%;
+  background: #ECE8DF;
+}
+
+body.role-bureau .lg-edit-map-attr {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  z-index: 1060;
+  font-size: 9px;
+  line-height: 1.2;
+  color: rgba(0, 0, 0, .45);
+  pointer-events: none;
+  text-shadow: 0 0 2px rgba(255, 255, 255, .8);
 }
 
 body.role-bureau .lg-edit-map.is-adjusting {

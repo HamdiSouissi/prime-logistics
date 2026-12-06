@@ -6,13 +6,13 @@ import { createAutocomplete } from '../autocomplete.js';
 import { apiRequest } from '../api.js';
 import { getEntreprise, getUtilisateur } from '../auth.js';
 import { notifierBureau } from '../liquid-glass.js';
+import { tuilesBureau } from '../map.js';
 import { getState } from '../state.js';
 import { getPlaces, putPlace } from '../storage.js';
 import { openTourTypeDetail } from '../tourtype-actions.js';
 import { ENSEIGNES, chargerTourtypesEntreprise, getTourTypesAffichage } from '../v11.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
 
 let modaleActive = null;
 
@@ -325,6 +325,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     className: 'lg-edit-map',
     attrs: { 'aria-label': 'Aperçu de la position sur la carte' },
   });
+  const mapAttr = el('span', { className: 'lg-edit-map-attr', text: '© OpenStreetMap © CARTO' });
   const icoAjuster = el('span', { className: 'lg-edit-map-btn-ico', attrs: { 'aria-hidden': 'true' } }, [svgDeplacer()]);
   const labelAjuster = el('span', { text: 'Ajuster l’épingle' });
   const btnAjusterCarte = el('button', {
@@ -580,6 +581,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     ]),
     el('div', { className: 'lg-edit-map-wrap lg-edit-f-map' }, [
       mapBox,
+      mapAttr,
       btnAjusterCarte,
     ]),
     notePartage,
@@ -858,7 +860,13 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       boxZoom: false,
       keyboard: false,
     });
-    L.tileLayer(TILES_URL, { subdomains: 'abcd', maxZoom: 19 }).addTo(miniMap);
+    const tuiles = tuilesBureau();
+    mapAttr.textContent = tuiles.attribution || '© OpenStreetMap © CARTO';
+    L.tileLayer(tuiles.url, {
+      subdomains: tuiles.url.includes('{s}') ? 'abcd' : '',
+      maxZoom: 19,
+      crossOrigin: true,
+    }).addTo(miniMap);
     marker = L.marker([etat.lat, etat.lng], {
       icon: L.divIcon({
         className: 'lg-edit-pin',
