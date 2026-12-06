@@ -7970,7 +7970,7 @@ body.role-bureau .lg-edit-modal {
     0 0 0 .5px rgba(0, 0, 0, .08);
 }
 
-body.role-bureau .lg-edit-handle {
+body.role-bureau .lg-edit-handle-zone {
   display: none;
 }
 
@@ -8612,21 +8612,83 @@ body.role-bureau .lg-edit-shared-ico {
   body.role-bureau .lg-edit-backdrop {
     align-items: flex-end;
     padding: 0;
+    background: rgba(0, 0, 0, .18);
   }
   body.role-bureau .lg-edit-modal {
     width: 100%;
     max-width: 100%;
     max-height: calc(100dvh - 40px);
     border-radius: 18px 18px 0 0;
+    box-shadow:
+      inset 0 0 0 .5px rgba(255, 255, 255, .8),
+      0 -10px 40px rgba(0, 0, 0, .18),
+      0 0 0 .5px rgba(0, 0, 0, .08);
+  }
+  body.role-bureau .lg-edit-handle-zone {
+    display: flex;
+    justify-content: center;
+    padding: 7px 0 3px;
+    touch-action: none;
+    flex: 0 0 auto;
+    cursor: grab;
   }
   body.role-bureau .lg-edit-handle {
     display: block;
     width: 36px;
     height: 5px;
-    margin: 8px auto 0;
     border-radius: 999px;
     background: rgba(60, 60, 67, .3);
-    flex: 0 0 auto;
+  }
+  body.role-bureau .lg-edit-head {
+    flex: 0 0 48px;
+    height: 48px;
+  }
+  body.role-bureau .lg-edit-cancel,
+  body.role-bureau .lg-edit-save {
+    height: 34px;
+  }
+  body.role-bureau .lg-edit-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 11px;
+    padding: 14px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+  body.role-bureau .lg-edit-col-left,
+  body.role-bureau .lg-edit-col-right {
+    display: contents;
+  }
+  body.role-bureau .lg-edit-error--global {
+    order: 0;
+  }
+  body.role-bureau .lg-edit-f-nom {
+    order: 1;
+  }
+  body.role-bureau .lg-edit-f-type-ens {
+    order: 2;
+  }
+  body.role-bureau .lg-edit-f-tel-time {
+    order: 3;
+  }
+  body.role-bureau .lg-edit-f-adresse {
+    order: 4;
+  }
+  body.role-bureau .lg-edit-f-map {
+    order: 5;
+    height: 110px;
+  }
+  body.role-bureau .lg-edit-f-infos {
+    order: 6;
+  }
+  body.role-bureau .lg-edit-f-shared {
+    order: 7;
+  }
+  body.role-bureau .lg-edit-input,
+  body.role-bureau .lg-edit-seg {
+    height: 40px;
+  }
+  body.role-bureau .lg-edit-textarea {
+    height: 62px;
   }
 }
 

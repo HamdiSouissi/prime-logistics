@@ -135,6 +135,10 @@ function formaterListeTournees(autres) {
   return `${labels.slice(0, -1).join(', ')} et ${labels[labels.length - 1]}`;
 }
 
+function estMobile() {
+  return Boolean(globalThis.window?.matchMedia?.('(max-width: 600px)')?.matches);
+}
+
 function animerEntreeModale(modalEl, backdropEl) {
   const reduit = estMouvementReduit();
   if (typeof backdropEl?.animate === 'function') {
@@ -144,9 +148,12 @@ function animerEntreeModale(modalEl, backdropEl) {
     );
   }
   if (typeof modalEl?.animate === 'function') {
+    const mobile = estMobile();
     const keyframes = reduit
       ? [{ opacity: 0 }, { opacity: 1 }]
-      : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }];
+      : mobile
+        ? [{ transform: 'translateY(100%)', opacity: 0 }, { transform: 'translateY(0)', opacity: 1 }]
+        : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }];
     modalEl.animate(keyframes, {
       duration: reduit ? 120 : 240,
       easing: reduit ? 'ease-out' : 'cubic-bezier(.2, 1.1, .3, 1)',
@@ -170,9 +177,13 @@ function animerSortieModale(modalEl, backdropEl, onDone) {
     );
   }
   if (typeof modalEl?.animate === 'function') {
+    const mobile = estMobile();
+    const departTransform = modalEl.style.transform || (mobile ? 'translateY(0)' : 'scale(1)');
     const keyframes = reduit
       ? [{ opacity: 1 }, { opacity: 0 }]
-      : [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }];
+      : mobile
+        ? [{ transform: departTransform, opacity: 1 }, { transform: 'translateY(100%)', opacity: 0 }]
+        : [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }];
     const anim = modalEl.animate(keyframes, { duration, easing: 'ease-in', fill: 'forwards' });
     anim.addEventListener('finish', terminer, { once: true });
     anim.addEventListener('cancel', terminer, { once: true });
@@ -243,6 +254,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   let marker = null;
   let ac = null;
   let carteTimer = 0;
+  let focusTimer = 0;
 
   // --- Champs ---
   const inputNom = el('input', {
@@ -579,8 +591,15 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     colRight,
   ]);
 
+  const handleZone = el('div', {
+    className: 'lg-edit-handle-zone',
+    attrs: { 'aria-hidden': 'true' },
+  }, [
+    el('div', { className: 'lg-edit-handle' }),
+  ]);
+
   const modal = el('div', { className: 'lg-edit-modal' }, [
-    el('div', { className: 'lg-edit-handle', attrs: { 'aria-hidden': 'true' } }),
+    handleZone,
     el('header', { className: 'lg-edit-head' }, [
       btnAnnuler,
       headCenter,
@@ -589,10 +608,81 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     bodyEl,
   ]);
 
+  // --- Glisser la poignée vers le bas (mobile) ---
+  let dragStartY = 0;
+  let dragStartTime = 0;
+  let dragDy = 0;
+  let dragPointerId = null;
+
+  handleZone.addEventListener('pointerdown', (event) => {
+    if (!estMobile() || etat.saving || alerteAbandonOuverte) return;
+    dragPointerId = event.pointerId;
+    dragStartY = event.clientY;
+    dragStartTime = event.timeStamp;
+    dragDy = 0;
+    modal.style.transition = '';
+    handleZone.setPointerCapture?.(event.pointerId);
+  });
+
+  handleZone.addEventListener('pointermove', (event) => {
+    if (dragPointerId !== event.pointerId) return;
+    dragDy = Math.max(0, event.clientY - dragStartY);
+    modal.style.transform = `translateY(${dragDy}px)`;
+  });
+
+  const finGlisser = (event) => {
+    if (dragPointerId !== event.pointerId) return;
+    handleZone.releasePointerCapture?.(event.pointerId);
+    dragPointerId = null;
+    const dt = Math.max(1, event.timeStamp - dragStartTime);
+    const vitesse = dragDy / dt;
+    if (dragDy > 80 || (dragDy > 32 && vitesse > 0.45)) {
+      if (estModifie()) {
+        modal.style.transition = estMouvementReduit() ? '' : 'transform 180ms ease-out';
+        modal.style.transform = '';
+      }
+      tenterFermer();
+      if (!estModifie()) return;
+      window.setTimeout(() => {
+        if (!fermee) modal.style.transition = '';
+      }, 200);
+      return;
+    }
+    modal.style.transition = estMouvementReduit() ? '' : 'transform 200ms cubic-bezier(.2, 1, .3, 1)';
+    modal.style.transform = '';
+    window.setTimeout(() => {
+      if (!fermee) modal.style.transition = '';
+    }, 220);
+  };
+  handleZone.addEventListener('pointerup', finGlisser);
+  handleZone.addEventListener('pointercancel', finGlisser);
+
+  // --- Clavier virtuel mobile : garder le champ actif visible ---
+  bodyEl.addEventListener('focusin', (event) => {
+    if (!estMobile()) return;
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement)) {
+      return;
+    }
+    if (focusTimer) window.clearTimeout(focusTimer);
+    focusTimer = window.setTimeout(() => {
+      focusTimer = 0;
+      if (fermee || !target.isConnected) return;
+      target.scrollIntoView({
+        block: 'center',
+        behavior: estMouvementReduit() ? 'auto' : 'smooth',
+      });
+    }, 120);
+  });
+
   const nettoyerRessources = () => {
     if (carteTimer) {
       window.clearTimeout(carteTimer);
       carteTimer = 0;
+    }
+    if (focusTimer) {
+      window.clearTimeout(focusTimer);
+      focusTimer = 0;
     }
     window.removeEventListener('keydown', onKey, true);
     ac?.destroy();
