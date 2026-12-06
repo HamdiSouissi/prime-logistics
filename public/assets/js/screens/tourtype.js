@@ -1126,6 +1126,64 @@ async function lancerRetraitPoint(tourType, place, { rowEl = null, promessePlann
   });
 }
 
+/** Fenêtre Apple Liquid Glass centrée d'actions sur un point de la tournée (bureau). */
+function ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onRetirer }) {
+  const libelleSaut = skipped ? 'Remettre aujourd’hui' : 'Pas aujourd’hui';
+  ouvrirPanneau({
+    titre: nom,
+    sousTitre: sousTxt,
+    pointCouleur: skipped ? '#8E8E93' : couleur,
+    largeur: 360,
+    construire(body, api) {
+      const btnModifier = el('button', {
+        className: 'lg-panel__row lg-tt-action-row',
+        attrs: { type: 'button' },
+        on: {
+          click: () => {
+            api.fermer({ sansAnimation: true });
+            onModifier();
+          },
+        },
+      }, [
+        svgIconeAction(ICONE_CRAYON, { size: 17 }),
+        el('span', { text: 'Modifier le point' }),
+      ]);
+
+      const btnSaut = el('button', {
+        className: 'lg-panel__row lg-tt-action-row',
+        attrs: { type: 'button' },
+        on: {
+          click: () => {
+            api.fermer();
+            onSaut();
+          },
+        },
+      }, [
+        svgIconeAction(skipped ? ICONE_RETOUR : ICONE_LUNE, { size: 17 }),
+        el('span', { text: libelleSaut }),
+      ]);
+
+      const carteActions = el('div', { className: 'lg-panel__card' }, [btnModifier, btnSaut]);
+
+      const carteRetirer = el('div', { className: 'lg-panel__card lg-tt-danger-card' }, [
+        el('button', {
+          className: 'lg-panel__row lg-tt-danger-row',
+          attrs: { type: 'button' },
+          text: 'Retirer de la tournée',
+          on: {
+            click: () => {
+              api.fermer({ sansAnimation: true });
+              onRetirer();
+            },
+          },
+        }),
+      ]);
+
+      body.append(carteActions, carteRetirer);
+    },
+  });
+}
+
 function renderTourTypeDetailBureau(root, state) {
   clear(root);
   masquerInfobulle();
@@ -1356,7 +1414,7 @@ function renderTourTypeDetailBureau(root, state) {
           el('button', {
             className: 'tt-stop-main',
             attrs: { type: 'button' },
-            on: { click: () => chooseAction(tourType, place) },
+            on: { click: () => ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onRetirer }) },
           }, [
             el('span', {
               className: 'n',

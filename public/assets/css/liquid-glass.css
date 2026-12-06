@@ -9684,6 +9684,18 @@ button.lg-panel__row:active {
   outline: none;
 }
 
+button.lg-panel__row.lg-tt-action-row {
+  justify-content: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+button.lg-panel__row.lg-tt-action-row svg {
+  color: #6E6E73;
+  flex: none;
+}
+
 .lg-tt-danger-card {
   margin-top: 6px;
 }
