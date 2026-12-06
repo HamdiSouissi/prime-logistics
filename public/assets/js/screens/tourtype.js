@@ -1183,9 +1183,9 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
     fermee = true;
     window.removeEventListener('keydown', onKey);
     nettoyerFeuilleConflit = null;
+    onDecision?.(resultat);
     animerFermetureAlerte(sheet, backdrop, () => {
       backdrop.remove();
-      onDecision?.(resultat);
       restaurerFocus();
     });
   };
@@ -1527,6 +1527,8 @@ async function validerSelectionPicker(tourType, root) {
 }
 
 function rendreModeAjout(root, tourType) {
+  picker.root = root;
+  picker.tourType = tourType;
   const ancienCorps = root.querySelector('.tt-pick-body');
   const defilement = ancienCorps ? ancienCorps.scrollTop : 0;
   const focusSearch = document.activeElement?.id === 'tt-pick-search';
@@ -1715,6 +1717,7 @@ function rendreModeAjout(root, tourType) {
           cb.addEventListener('change', () => {
             if (cb.checked) {
               selectionnerPoints([p.id], { source: 'liste' });
+              if (!picker.selectedIds.has(p.id)) cb.checked = false;
             } else {
               picker.selectedIds.delete(p.id);
               picker.aDeplacer.delete(p.id);
