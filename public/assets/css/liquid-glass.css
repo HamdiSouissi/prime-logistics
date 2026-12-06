@@ -686,7 +686,13 @@ body.role-bureau [data-ecran="planning"] .planning-foot {
 }
 
 body.role-bureau [data-ecran="planning"] .planning-foot__btn {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 10px;
+  font-size: clamp(12px, 3.3vw, 14px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-error {
