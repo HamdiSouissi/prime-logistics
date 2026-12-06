@@ -7927,8 +7927,11 @@ body.role-bureau .tt-alert__actions--end .tt-alert__btn {
   body.role-bureau .tt-alert__seg-thumb,
   body.role-bureau .tt-alert__seg-btn,
   body.role-bureau .tt-alert__btn,
+  body.role-bureau .lg-edit-cancel,
   body.role-bureau .lg-edit-save,
-  body.role-bureau .lg-edit-input {
+  body.role-bureau .lg-edit-input,
+  body.role-bureau .lg-edit-seg-btn,
+  body.role-bureau .lg-edit-map-btn {
     transition: none;
   }
   body.role-bureau .lg-edit-spinner {
