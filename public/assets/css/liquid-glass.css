@@ -7674,9 +7674,179 @@ body.role-bureau .tt-alert__btn--pri:active {
   }
 }
 
+body.role-bureau .tt-alert.tt-alert--multi {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+}
+
+body.role-bureau .tt-alert__list {
+  margin: 14px 0 0;
+  background: rgba(255, 255, 255, .6);
+  border-radius: 12px;
+  border: .5px solid rgba(0, 0, 0, .06);
+  max-height: 220px;
+  overflow-y: auto;
+  text-align: left;
+  scrollbar-width: none;
+}
+
+body.role-bureau .tt-alert__list::-webkit-scrollbar {
+  display: none;
+}
+
+body.role-bureau .tt-alert__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-bottom: .5px solid rgba(0, 0, 0, .08);
+}
+
+body.role-bureau .tt-alert__row:last-child {
+  border-bottom: 0;
+}
+
+body.role-bureau .tt-alert__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+body.role-bureau .tt-alert__name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1C1C1E;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.role-bureau .tt-alert__tour {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #6E6E73;
+}
+
+body.role-bureau .tt-alert__tour-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+body.role-bureau .tt-alert__seg {
+  position: relative;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: 26px;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(118, 118, 128, .14);
+}
+
+body.role-bureau .tt-alert__seg-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  height: 22px;
+  border-radius: 5px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .14);
+  pointer-events: none;
+  transition: transform 180ms cubic-bezier(.2, .9, .3, 1), background-color 180ms ease;
+}
+
+body.role-bureau .tt-alert__seg.is-move .tt-alert__seg-thumb {
+  transform: translateX(100%);
+  background: #0A0A0A;
+}
+
+body.role-bureau .tt-alert__seg-btn {
+  position: relative;
+  z-index: 1;
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6E6E73;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 180ms ease;
+}
+
+body.role-bureau .tt-alert__seg-btn.is-active {
+  color: #1C1C1E;
+}
+
+body.role-bureau .tt-alert__seg.is-move .tt-alert__seg-btn.is-active {
+  color: #FFFFFF;
+}
+
+body.role-bureau .tt-alert__seg-btn:focus-visible {
+  outline: 2px solid rgba(10, 10, 10, .5);
+  outline-offset: 1px;
+  border-radius: 5px;
+}
+
+body.role-bureau .tt-alert__bulk {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+body.role-bureau .tt-alert__link {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #0A0A0A;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+body.role-bureau .tt-alert__link:hover,
+body.role-bureau .tt-alert__link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+body.role-bureau .tt-alert__sep {
+  font-size: 12.5px;
+  color: #6E6E73;
+}
+
+body.role-bureau .tt-alert__actions--end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+body.role-bureau .tt-alert__actions--end .tt-alert__btn {
+  min-width: 78px;
+  padding: 0 14px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   body.role-bureau [data-ecran="tourneetype"] .tt-pick-tab,
-  .tt-pick-pin {
+  .tt-pick-pin,
+  body.role-bureau .tt-alert__seg-thumb,
+  body.role-bureau .tt-alert__seg-btn,
+  body.role-bureau .tt-alert__btn {
     transition: none;
   }
 }

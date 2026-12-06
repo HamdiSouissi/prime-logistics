@@ -1201,7 +1201,7 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
   };
   window.addEventListener('keydown', onKey);
 
-  const sheet = el('div', { className: estUnique ? 'tt-alert' : 'lg tt-conflict-sheet' });
+  const sheet = el('div', { className: estUnique ? 'tt-alert' : 'tt-alert tt-alert--multi' });
   const backdrop = el('div', {
     className: 'tt-conflict-backdrop',
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tt-conflict-title' },
@@ -1277,53 +1277,90 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
       decisions.set(placeId, choix);
       const pair = segButtons.get(placeId);
       if (!pair) return;
+      pair.seg.classList.toggle('is-move', choix === 'deplacer');
       pair.garder.classList.toggle('is-active', choix === 'garder');
       pair.garder.setAttribute('aria-pressed', String(choix === 'garder'));
       pair.deplacer.classList.toggle('is-active', choix === 'deplacer');
       pair.deplacer.setAttribute('aria-pressed', String(choix === 'deplacer'));
     };
 
-    const liste = el('div', { className: 'tt-conflict-list' });
+    const liste = el('div', { className: 'tt-alert__list' });
     for (const { place, autre } of conflits) {
       const btnGarder = el('button', {
-        className: 'tt-conflict-seg__btn is-active',
+        className: 'tt-alert__seg-btn is-active',
         attrs: { type: 'button', 'aria-pressed': 'true' },
         text: 'Garder',
         on: { click: () => majSegment(place.id, 'garder') },
       });
       const btnDeplacer = el('button', {
-        className: 'tt-conflict-seg__btn',
+        className: 'tt-alert__seg-btn',
         attrs: { type: 'button', 'aria-pressed': 'false' },
         text: 'Déplacer',
         on: { click: () => majSegment(place.id, 'deplacer') },
       });
-      segButtons.set(place.id, { garder: btnGarder, deplacer: btnDeplacer });
+      const seg = el('div', {
+        className: 'tt-alert__seg',
+        attrs: { role: 'group', 'aria-label': `Choix pour ${place.nom}` },
+      }, [
+        el('span', { className: 'tt-alert__seg-thumb', attrs: { 'aria-hidden': 'true' } }),
+        btnGarder,
+        btnDeplacer,
+      ]);
+      segButtons.set(place.id, { seg, garder: btnGarder, deplacer: btnDeplacer });
 
-      liste.append(el('div', { className: 'tt-conflict-item' }, [
-        el('div', { className: 'tt-conflict-item__info' }, [
-          el('span', { className: 'ell tt-conflict-item__name', text: place.nom }),
-          el('span', { className: 'tt-conflict-item__cur' }, [
-            document.createTextNode('Actuellement : '),
-            el('i', { className: 'dot', style: { background: autre.color }, attrs: { 'aria-hidden': 'true' } }),
+      liste.append(el('div', { className: 'tt-alert__row' }, [
+        el('div', { className: 'tt-alert__info' }, [
+          el('span', { className: 'tt-alert__name', text: place.nom }),
+          el('span', { className: 'tt-alert__tour' }, [
+            el('i', { className: 'tt-alert__tour-dot', style: { background: autre.color }, attrs: { 'aria-hidden': 'true' } }),
             document.createTextNode(autre.name),
           ]),
         ]),
-        el('div', { className: 'tt-conflict-seg', attrs: { role: 'group', 'aria-label': `Choix pour ${place.nom}` } }, [
-          btnGarder,
-          btnDeplacer,
-        ]),
+        seg,
       ]));
     }
 
+    const btnAnnuler = el('button', {
+      className: 'tt-alert__btn tt-alert__btn--sec',
+      attrs: { type: 'button' },
+      text: 'Annuler',
+      on: { click: () => fermer(decisionsGarder()) },
+    });
+    const btnValider = el('button', {
+      className: 'tt-alert__btn tt-alert__btn--pri',
+      attrs: { type: 'button' },
+      text: 'Valider',
+      on: { click: () => fermer(decisions) },
+    });
+    focusInitial = btnValider;
+    onEnter = (event) => {
+      const actif = document.activeElement;
+      if (
+        actif === btnAnnuler
+        || actif?.classList?.contains('tt-alert__seg-btn')
+        || actif?.classList?.contains('tt-alert__link')
+      ) {
+        return;
+      }
+      event.preventDefault();
+      fermer(decisions);
+    };
+
     sheet.append(
+      iconeAlerteSvg(),
       el('h2', {
-        className: 'tt-conflict-title',
+        className: 'tt-alert__title',
         attrs: { id: 'tt-conflict-title' },
-        text: 'Points déjà dans une autre tournée',
+        text: `${conflits.length} points sont déjà dans d'autres tournées`,
       }),
-      el('div', { className: 'tt-conflict-bulk' }, [
+      el('p', {
+        className: 'tt-alert__msg',
+        text: `Choisissez ceux à déplacer vers ${libelleArticleTournee(tourType.name)}. Les autres resteront dans leur tournée.`,
+      }),
+      liste,
+      el('div', { className: 'tt-alert__bulk' }, [
         el('button', {
-          className: 'tt-conflict-link',
+          className: 'tt-alert__link',
           attrs: { type: 'button' },
           text: 'Tout garder',
           on: {
@@ -1332,9 +1369,9 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
             },
           },
         }),
-        el('span', { className: 'tt-conflict-sep', attrs: { 'aria-hidden': 'true' }, text: '·' }),
+        el('span', { className: 'tt-alert__sep', attrs: { 'aria-hidden': 'true' }, text: '·' }),
         el('button', {
-          className: 'tt-conflict-link',
+          className: 'tt-alert__link',
           attrs: { type: 'button' },
           text: 'Tout déplacer',
           on: {
@@ -1344,20 +1381,9 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
           },
         }),
       ]),
-      liste,
-      el('div', { className: 'tt-conflict-actions' }, [
-        el('button', {
-          className: 'pill pg',
-          attrs: { type: 'button' },
-          text: 'Annuler',
-          on: { click: () => fermer(decisionsGarder()) },
-        }),
-        el('button', {
-          className: 'pill pk',
-          attrs: { type: 'button' },
-          text: 'Valider',
-          on: { click: () => fermer(decisions) },
-        }),
+      el('div', { className: 'tt-alert__actions tt-alert__actions--end' }, [
+        btnAnnuler,
+        btnValider,
       ]),
     );
   }
