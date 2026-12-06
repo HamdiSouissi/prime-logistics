@@ -202,6 +202,70 @@ function heureValide(val) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(s) ? s : '';
 }
 
+function formaterSaisieHeure(raw, estSuppression = false) {
+  const texte = String(raw ?? '');
+  if (!estSuppression) {
+    const court = texte.trim().match(/^(\d):(\d{0,2})$/);
+    if (court) return `0${court[1]}:${court[2]}`;
+  }
+  const digits = texte.replace(/\D/g, '').slice(0, 4);
+  if (digits.length === 0) return '';
+  if (estSuppression) {
+    return digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
+  }
+  if (digits.length === 1) {
+    return Number(digits) >= 3 ? `0${digits}:` : digits;
+  }
+  if (digits.length === 2) {
+    return `${digits}:`;
+  }
+  return `${digits.slice(0, 2)}:${digits.slice(2, 4)}`;
+}
+
+function normaliserHeureBlur(raw) {
+  const s = String(raw ?? '').trim();
+  if (s === '') return { valide: true, valeur: '' };
+  const heureSeule = s.match(/^(\d{1,2}):?$/);
+  if (heureSeule) {
+    const h = Number(heureSeule[1]);
+    if (h >= 0 && h <= 23) {
+      return { valide: true, valeur: `${String(h).padStart(2, '0')}:00` };
+    }
+    return { valide: false, valeur: s };
+  }
+  const court = s.match(/^(\d):(\d{2})$/);
+  if (court) {
+    const h = Number(court[1]);
+    const m = Number(court[2]);
+    if (h >= 0 && h <= 9 && m >= 0 && m <= 59) {
+      return { valide: true, valeur: `0${h}:${court[2]}` };
+    }
+    return { valide: false, valeur: s };
+  }
+  const complet = s.match(/^(\d{2}):(\d{2})$/);
+  if (complet) {
+    const h = Number(complet[1]);
+    const m = Number(complet[2]);
+    if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+      return { valide: true, valeur: s };
+    }
+  }
+  return { valide: false, valeur: s };
+}
+
+function decalerHeure(raw, deltaMin, defautMinutes) {
+  const norm = normaliserHeureBlur(raw);
+  let total = defautMinutes;
+  if (norm.valide && norm.valeur !== '') {
+    const [hh, mm] = norm.valeur.split(':').map(Number);
+    total = hh * 60 + mm;
+  }
+  const next = ((total + deltaMin) % 1440 + 1440) % 1440;
+  const h = String(Math.floor(next / 60)).padStart(2, '0');
+  const m = String(next % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
 function depotRef() {
   const reglages = getEntreprise()?.reglages ?? null;
   if (Number.isFinite(Number(reglages?.depotLat)) && Number.isFinite(Number(reglages?.depotLng))) {
@@ -344,13 +408,29 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   // --- Livraison ---
   const inputDebut = el('input', {
     className: 'lg-edit-input lg-edit-time',
-    attrs: { id: 'lg-edit-deb', type: 'time', lang: 'fr', 'aria-label': 'Heure de début' },
+    attrs: {
+      id: 'lg-edit-deb',
+      type: 'text',
+      inputmode: 'numeric',
+      autocomplete: 'off',
+      maxlength: '5',
+      placeholder: '--:--',
+      'aria-label': 'Heure de début',
+    },
   });
   inputDebut.value = debutInitial;
 
   const inputFin = el('input', {
     className: 'lg-edit-input lg-edit-time',
-    attrs: { id: 'lg-edit-fin', type: 'time', lang: 'fr', 'aria-label': 'Heure de fin' },
+    attrs: {
+      id: 'lg-edit-fin',
+      type: 'text',
+      inputmode: 'numeric',
+      autocomplete: 'off',
+      maxlength: '5',
+      placeholder: '--:--',
+      'aria-label': 'Heure de fin',
+    },
   });
   inputFin.value = finInitial;
 
@@ -400,11 +480,21 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     text: 'Annuler',
   });
 
+  const etatCreneau = () => {
+    const rDeb = normaliserHeureBlur(inputDebut.value);
+    const rFin = normaliserHeureBlur(inputFin.value);
+    const debOk = rDeb.valide;
+    const finOk = rFin.valide;
+    const ordreOk = !(debOk && finOk && rDeb.valeur !== '' && rFin.valeur !== '' && rDeb.valeur >= rFin.valeur);
+    return { rDeb, rFin, debOk, finOk, ordreOk, valide: debOk && finOk && ordreOk };
+  };
+
   const estModifie = () => {
     const nom = inputNom.value.trim();
     const tel = inputTel.value.trim();
-    const deb = heureValide(inputDebut.value);
-    const fin = heureValide(inputFin.value);
+    const { rDeb, rFin } = etatCreneau();
+    const deb = rDeb.valide ? rDeb.valeur : inputDebut.value.trim();
+    const fin = rFin.valide ? rFin.valeur : inputFin.value.trim();
     const infos = inputInfos.value.trim();
     if (nom !== nomInitial) return true;
     if (etat.type !== typeInitial) return true;
@@ -429,11 +519,65 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
 
   const majEtatBouton = () => {
     const nomVide = inputNom.value.trim() === '';
-    btnEnregistrer.disabled = etat.saving || nomVide || !estModifie();
+    const creneauOk = etatCreneau().valide;
+    btnEnregistrer.disabled = etat.saving || nomVide || !creneauOk || !estModifie();
     btnEffacerAdresse.hidden = inputAdresse.value === '';
     const texteAdresse = inputAdresse.value.trim();
     aideAdresse.hidden = texteAdresse === '' || texteAdresse === etat.adresse;
     compteurInfos.textContent = `${inputInfos.value.length} / 500`;
+  };
+
+  const validerCreneau = () => {
+    const rDeb = normaliserHeureBlur(inputDebut.value);
+    const rFin = normaliserHeureBlur(inputFin.value);
+    if (rDeb.valide) inputDebut.value = rDeb.valeur;
+    if (rFin.valide) inputFin.value = rFin.valeur;
+    inputDebut.classList.toggle('is-invalid', !rDeb.valide);
+    inputFin.classList.toggle('is-invalid', !rFin.valide);
+    if (!rDeb.valide || !rFin.valide) {
+      errCreneau.textContent = 'Heure invalide (ex. 05:30)';
+      errCreneau.hidden = false;
+      majEtatBouton();
+      return false;
+    }
+    if (rDeb.valeur !== '' && rFin.valeur !== '' && rDeb.valeur >= rFin.valeur) {
+      inputDebut.classList.add('is-invalid');
+      inputFin.classList.add('is-invalid');
+      errCreneau.textContent = 'La fin doit être après le début';
+      errCreneau.hidden = false;
+      majEtatBouton();
+      return false;
+    }
+    errCreneau.hidden = true;
+    errCreneau.textContent = '';
+    majEtatBouton();
+    return true;
+  };
+
+  const gererSaisieHeure = (input, autre, event) => {
+    const estSuppression = Boolean(event?.inputType?.startsWith('delete'));
+    input.value = formaterSaisieHeure(input.value, estSuppression);
+    input.classList.remove('is-invalid');
+    const c = etatCreneau();
+    if (c.debOk && c.finOk && !c.ordreOk) {
+      inputDebut.classList.add('is-invalid');
+      inputFin.classList.add('is-invalid');
+      errCreneau.textContent = 'La fin doit être après le début';
+      errCreneau.hidden = false;
+    } else if (!autre.classList.contains('is-invalid')) {
+      errCreneau.hidden = true;
+      errCreneau.textContent = '';
+    }
+    majEtatBouton();
+  };
+
+  const gererFlechesHeure = (input, defautMinutes, event) => {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const pas = event.shiftKey ? 60 : 15;
+    const delta = event.key === 'ArrowUp' ? pas : -pas;
+    input.value = decalerHeure(input.value, delta, defautMinutes);
+    validerCreneau();
   };
 
   const setType = (nouveauType) => {
@@ -464,22 +608,17 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     inputTel.classList.remove('is-invalid');
     majEtatBouton();
   });
-  inputDebut.addEventListener('input', () => {
-    errCreneau.hidden = true;
-    inputDebut.classList.remove('is-invalid');
-    inputFin.classList.remove('is-invalid');
-    majEtatBouton();
-  });
-  inputFin.addEventListener('input', () => {
-    errCreneau.hidden = true;
-    inputDebut.classList.remove('is-invalid');
-    inputFin.classList.remove('is-invalid');
-    majEtatBouton();
-  });
+  inputDebut.addEventListener('input', (event) => gererSaisieHeure(inputDebut, inputFin, event));
+  inputDebut.addEventListener('blur', validerCreneau);
+  inputDebut.addEventListener('keydown', (event) => gererFlechesHeure(inputDebut, 8 * 60, event));
+  inputFin.addEventListener('input', (event) => gererSaisieHeure(inputFin, inputDebut, event));
+  inputFin.addEventListener('blur', validerCreneau);
+  inputFin.addEventListener('keydown', (event) => gererFlechesHeure(inputFin, 12 * 60, event));
   btnAucunCreneau.addEventListener('click', () => {
     inputDebut.value = '';
     inputFin.value = '';
     errCreneau.hidden = true;
+    errCreneau.textContent = '';
     inputDebut.classList.remove('is-invalid');
     inputFin.classList.remove('is-invalid');
     majEtatBouton();
@@ -541,12 +680,12 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       ]),
       el('div', { className: 'lg-edit-field' }, [
         el('div', { className: 'lg-edit-lbl-row' }, [
-          el('span', { className: 'lg-edit-lbl', attrs: { id: 'lg-edit-time-lbl' }, text: 'Horaire de livraison' }),
+          el('span', { className: 'lg-edit-lbl', attrs: { id: 'lg-edit-time-lbl' }, text: 'Créneau' }),
           btnAucunCreneau,
         ]),
         el('div', {
           className: 'lg-edit-time-pair',
-          attrs: { role: 'group', 'aria-labelledby': 'lg-edit-time-lbl' },
+          attrs: { role: 'group', 'aria-label': 'Créneau de livraison' },
         }, [
           inputDebut,
           el('span', { className: 'lg-edit-time-sep', attrs: { 'aria-hidden': 'true' }, text: 'à' }),
@@ -961,12 +1100,13 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       afficherErreurChamp('Choisissez une adresse dans la liste pour la localiser.');
       return;
     }
-    const debut = heureValide(inputDebut.value);
-    const fin = heureValide(inputFin.value);
-    if (debut !== '' && fin !== '' && debut > fin) {
-      afficherErreurChamp('L’heure de fin doit suivre l’heure de début.');
+    if (!validerCreneau()) {
+      const firstInvalid = inputDebut.classList.contains('is-invalid') ? inputDebut : inputFin;
+      firstInvalid.focus({ preventScroll: true });
       return;
     }
+    const debut = heureValide(inputDebut.value);
+    const fin = heureValide(inputFin.value);
     const tel = inputTel.value.trim();
     const infos = inputInfos.value.trim();
 

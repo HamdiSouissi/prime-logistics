@@ -8150,7 +8150,7 @@ body.role-bureau .lg-edit-grid2 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
-  align-items: end;
+  align-items: start;
 }
 
 body.role-bureau .lg-edit-grid2--contact {
@@ -8159,18 +8159,24 @@ body.role-bureau .lg-edit-grid2--contact {
 
 body.role-bureau .lg-edit-lbl-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  height: 16px;
 }
 
 body.role-bureau .lg-edit-lbl {
+  display: block;
+  height: 16px;
+  line-height: 16px;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: .2px;
   text-transform: uppercase;
   color: #6E6E73;
-  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.role-bureau .lg-edit-counter {
@@ -8306,10 +8312,6 @@ body.role-bureau .lg-edit-time {
   padding: 0 4px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-}
-
-body.role-bureau .lg-edit-time::-webkit-calendar-picker-indicator {
-  display: none;
 }
 
 body.role-bureau .lg-edit-time-sep {
