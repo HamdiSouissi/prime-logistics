@@ -17,6 +17,7 @@ import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { deltaFromOptimal, deltaLabel, evaluateOrder, moveItem, sameOrder } from '../tour-reorder.js';
 import { ENSEIGNES, nomArret } from '../v11.js';
 import { dateTitre } from '../chauffeur-lg.js';
+import { ouvrirHeureDepart } from '../ui/lg-depart.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
@@ -256,24 +257,42 @@ function buildSteps(state) {
 }
 
 function departNode(state) {
-  const input = el('input', {
-    attrs: { type: 'time', id: 'tour-depart-time', value: clockLabel(state.departAt), 'aria-label': 'Heure de départ', step: '60' },
+  const courant = clockLabel(state.departAt);
+  const end = state.tour?.endAtPredicted ?? state.tour?.prediction?.endAtPredicted ?? state.tour?.endTime ?? null;
+  const oldStart = Date.parse(state.departAt ?? '');
+  const oldEnd = Date.parse(end ?? '');
+  const date = (state.departAt ?? new Date().toISOString()).slice(0, 10);
+
+  const calculerFinPrevue = Number.isFinite(oldStart) && Number.isFinite(oldEnd)
+    ? (hhmm) => {
+      const newStart = Date.parse(`${date}T${hhmm}:00`);
+      if (!Number.isFinite(newStart)) return null;
+      return `Fin prévue ~${clockLabel(new Date(oldEnd + (newStart - oldStart)).toISOString())}`;
+    }
+    : null;
+
+  const btn = el('button', {
+    className: 'stat__value stat__value--editable',
+    attrs: { type: 'button', id: 'tour-depart-time', 'aria-label': `Heure de départ ${courant}, modifier` },
+    text: courant,
     on: {
-      change: (event) => {
-        const value = event.target.value;
-        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return;
-        const date = (state.departAt ?? new Date().toISOString()).slice(0, 10);
-        updateQuietly({ departAt: `${date}T${value}:00` });
-        setState({ tour: null, fitToken: state.fitToken + 1 });
-        void planTour();
+      click: () => {
+        ouvrirHeureDepart({
+          titre: 'Heure de départ',
+          valeur: clockLabel(getState().departAt),
+          calculerFinPrevue,
+          onValider: (value) => {
+            const actuel = getState();
+            const jour = (actuel.departAt ?? new Date().toISOString()).slice(0, 10);
+            updateQuietly({ departAt: `${jour}T${value}:00` });
+            setState({ tour: null, fitToken: actuel.fitToken + 1 });
+            void planTour();
+          },
+        });
       },
     },
   });
-  input.className = 'stat__input';
-  return el('span', { className: 'stat__time-wrap' }, [
-    el('span', { className: 'stat__value stat__value--editable stat__value--time', text: clockLabel(state.departAt), attrs: { 'aria-hidden': 'true' } }),
-    input,
-  ]);
+  return el('span', { className: 'stat__time-wrap' }, [btn]);
 }
 
 /** Construit l'écran « Tournée prête » (maquette D5). */

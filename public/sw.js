@@ -124,6 +124,7 @@ const SHELL_ASSETS = [
   '/assets/js/ui/island.js',
   '/assets/js/ui/keyboard.js',
   '/assets/js/ui/lg-alert.js',
+  '/assets/js/ui/lg-depart.js',
   '/assets/js/ui/lg-panel.js',
   '/assets/js/ui/lg-edit-place.js',
   '/assets/js/ui/motion.js',

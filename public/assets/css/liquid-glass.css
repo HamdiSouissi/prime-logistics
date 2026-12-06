@@ -9915,3 +9915,100 @@ button.lg-panel__row:active {
 .lg-share__btn:active {
   transform: scale(.985);
 }
+
+/* === Sélecteur centré « Heure de départ » (ui/lg-depart.js) === */
+
+button.stat__value--editable {
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.lg-depart {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 4px 0 2px;
+}
+
+.lg-depart__input {
+  width: 100%;
+  height: 58px;
+  padding: 0 12px;
+  border: .5px solid rgba(0, 0, 0, .14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .82);
+  font-family: inherit;
+  font-size: 28px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+  text-align: center;
+  color: #1C1C1E;
+  box-sizing: border-box;
+}
+
+.lg-depart__input:focus {
+  outline: 2px solid rgba(10, 10, 10, .35);
+  outline-offset: 0;
+}
+
+.lg-depart__input.is-invalid {
+  border-color: #D11F2B;
+  outline-color: rgba(209, 31, 43, .35);
+}
+
+.lg-depart__pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.lg-depart__pill {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .06);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #1C1C1E;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, transform 100ms ease;
+}
+
+.lg-depart__pill:hover {
+  background: rgba(0, 0, 0, .1);
+}
+
+.lg-depart__pill:active {
+  transform: scale(.96);
+}
+
+.lg-depart__pill.is-active {
+  background: #0A0A0A;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.lg-depart__pill:focus-visible {
+  outline: 2px solid rgba(10, 10, 10, .45);
+  outline-offset: 2px;
+}
+
+.lg-depart__hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #6E6E73;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.lg-depart__hint[hidden] {
+  display: none;
+}

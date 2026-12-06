@@ -22,6 +22,7 @@ import { formatDistance } from '../ui/format.js';
 import { clockLabel, plannedDeparture } from '../core/prediction.js';
 import { predictionInputs } from '../core/learning.js';
 import { dateTitre } from '../chauffeur-lg.js';
+import { ouvrirHeureDepart } from '../ui/lg-depart.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let currentState = null;
@@ -156,31 +157,41 @@ function todayLabel() {
 /** Carte des quatre chiffres de l'accueil (A14, DESIGN §5.1).
  *  « Départ » est modifiable et souligné dans la carte elle-même. */
 function homeStats(state) {
-  const input = el('input', {
-    attrs: {
-      type: 'time',
-      id: 'depart-time',
-      value: clockLabel(state.departAt),
-      'aria-label': 'Heure de départ',
-      step: '60',
-    },
+  const courant = clockLabel(state.departAt);
+  const end = state.tour?.endAtPredicted ?? null;
+  const oldStart = Date.parse(state.departAt ?? '');
+  const oldEnd = Date.parse(end ?? '');
+  const date = (state.departAt ?? new Date().toISOString()).slice(0, 10);
+
+  const calculerFinPrevue = Number.isFinite(oldStart) && Number.isFinite(oldEnd)
+    ? (hhmm) => {
+      const newStart = Date.parse(`${date}T${hhmm}:00`);
+      if (!Number.isFinite(newStart)) return null;
+      return `Fin prévue ~${clockLabel(new Date(oldEnd + (newStart - oldStart)).toISOString())}`;
+    }
+    : null;
+
+  const btn = el('button', {
+    className: 'stat__value stat__value--editable',
+    attrs: { type: 'button', id: 'depart-time', 'aria-label': `Heure de départ ${courant}, modifier` },
+    text: courant,
     on: {
-      change: (event) => {
-        const value = event.target.value;
-        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return;
-        const date = (state.departAt ?? new Date().toISOString()).slice(0, 10);
-        updateQuietly({ departAt: `${date}T${value}:00` });
-        setState({ tour: null });
+      click: () => {
+        ouvrirHeureDepart({
+          titre: 'Heure de départ',
+          valeur: clockLabel(getState().departAt),
+          calculerFinPrevue,
+          onValider: (value) => {
+            const actuel = getState();
+            const jour = (actuel.departAt ?? new Date().toISOString()).slice(0, 10);
+            updateQuietly({ departAt: `${jour}T${value}:00` });
+            setState({ tour: null });
+          },
+        });
       },
     },
   });
-  input.className = 'stat__input';
-  const value = el('span', {
-    className: 'stat__value stat__value--editable stat__value--time',
-    text: clockLabel(state.departAt),
-    attrs: { 'aria-hidden': 'true' },
-  });
-  const departNode = el('span', { className: 'stat__time-wrap' }, [value, input]);
+  const departNode = el('span', { className: 'stat__time-wrap' }, [btn]);
 
   return createStats([
     { label: 'Arrêts', value: String(state.stops.length) },

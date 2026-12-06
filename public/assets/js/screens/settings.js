@@ -5,6 +5,7 @@ import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { createStats } from '../ui/stats.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { creerControleSegmente, ouvrirPanneau } from '../ui/lg-panel.js';
+import { ouvrirHeureDepart } from '../ui/lg-depart.js';
 import { playIconFeedback } from '../ui/motion.js';
 import { show } from '../ui/island.js';
 import { showToast } from '../ui/toast.js';
@@ -406,7 +407,7 @@ function openAbout() {
 
   ouvrirPanneau({
     titre: 'À propos',
-    largeur: 360,
+    largeur: 340,
     construire(corps, api) {
       const entete = el('div', { className: 'lg-about__head' }, [
         el('img', {
@@ -457,34 +458,14 @@ function environment() {
 /** Heure de départ habituelle, avec validation explicite du champ. */
 function editDepartTime() {
   const settings = loadSettings(environment());
-  let inputNode = null;
-  ouvrirPanneau({
-    titre: 'Heure de départ habituelle',
-    largeur: 360,
-    action: {
-      libelle: 'Enregistrer',
-      role: 'default',
-      onClick: (api) => {
-        if (!inputNode || !/^([01]\d|2[0-3]):[0-5]\d$/.test(inputNode.value)) {
-          showToast('Choisissez une heure valide.');
-          return;
-        }
-        const next = saveSettings(environment(), { departTime: inputNode.value });
-        setState({ settings: next, departAt: plannedDeparture(new Date(), next.departTime), tour: null });
-        show({ icon: 'check', title: `Départ ${inputNode.value}`, duration: 3000 });
-        api.fermer();
-      },
-    },
-    construire(corps) {
-      inputNode = el('input', {
-        className: 'lg-panel__input',
-        attrs: { type: 'time', id: 'setting-depart', value: settings.departTime },
-      });
-      corps.append(
-        el('label', { className: 'lg-panel__label', attrs: { for: 'setting-depart' }, text: 'Départ' }),
-        inputNode,
-        el('p', { className: 'lg-panel__hint', text: 'Pré-remplit le champ Départ de l’accueil.' }),
-      );
+  ouvrirHeureDepart({
+    titre: 'Heure de départ',
+    valeur: settings.departTime,
+    aide: 'Pré-remplit le champ Départ de l’accueil.',
+    onValider: (heure) => {
+      const next = saveSettings(environment(), { departTime: heure });
+      setState({ settings: next, departAt: plannedDeparture(new Date(), next.departTime), tour: null });
+      show({ icon: 'check', title: `Départ ${heure}`, duration: 3000 });
     },
   });
 }
@@ -594,7 +575,7 @@ function managePlaces() {
   ouvrirPanneau({
     titre: 'Lieux connus',
     sousTitre: 'Chargement…',
-    largeur: 480,
+    largeur: 460,
     construire(corps, api) {
       let tousLieux = [];
       let filtre = 'all';
@@ -1272,7 +1253,7 @@ function exportHistory() {
 
   ouvrirPanneau({
     titre: 'Exporter l’historique',
-    largeur: 420,
+    largeur: 400,
     action: {
       libelle: 'Exporter',
       role: 'default',
@@ -1750,36 +1731,16 @@ function openNotificationsBureau() {
 }
 
 function editDepartTimeBureau(departActuel) {
-  let inputNode = null;
-  ouvrirPanneau({
-    titre: 'Heure de départ habituelle',
-    largeur: 360,
-    action: {
-      libelle: 'Enregistrer',
-      role: 'default',
-      onClick: (api) => {
-        if (!inputNode || !/^([01]\d|2[0-3]):[0-5]\d$/.test(inputNode.value)) {
-          showToast('Choisissez une heure valide.');
-          return;
-        }
-        const next = saveSettings(environment(), { departTime: inputNode.value });
-        setState({ settings: next, departAt: plannedDeparture(new Date(), next.departTime), tour: null });
-        apiRequest('settings.company.save', { heure_depart_habituelle: inputNode.value })
-          .then(() => majEntrepriseReglages({ heureDepartHabituelle: inputNode.value }))
-          .catch(() => undefined);
-        api.fermer();
-      },
-    },
-    construire(corps) {
-      inputNode = el('input', {
-        className: 'lg-panel__input',
-        attrs: { type: 'time', id: 'setting-depart-bureau', value: departActuel },
-      });
-      corps.append(
-        el('label', { className: 'lg-panel__label', attrs: { for: 'setting-depart-bureau' }, text: 'Départ' }),
-        inputNode,
-        el('p', { className: 'lg-panel__hint', text: 'Heure proposée par défaut pour les tournées de l’entreprise.' }),
-      );
+  ouvrirHeureDepart({
+    titre: 'Heure de départ',
+    valeur: departActuel,
+    aide: 'Heure proposée par défaut pour les tournées de l’entreprise.',
+    onValider: (heure) => {
+      const next = saveSettings(environment(), { departTime: heure });
+      setState({ settings: next, departAt: plannedDeparture(new Date(), next.departTime), tour: null });
+      apiRequest('settings.company.save', { heure_depart_habituelle: heure })
+        .then(() => majEntrepriseReglages({ heureDepartHabituelle: heure }))
+        .catch(() => undefined);
     },
   });
 }
