@@ -1174,6 +1174,7 @@ body.role-bureau [data-ecran="affecter"] .affecter-skel-bar {
   left: 12px;
   right: 12px;
   z-index: 60;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1183,6 +1184,11 @@ body.role-bureau [data-ecran="affecter"] .affecter-skel-bar {
   backdrop-filter: var(--lg-verre-filtre);
   -webkit-backdrop-filter: var(--lg-verre-filtre);
   box-shadow: var(--lg-verre-ombre);
+}
+
+.lg-notification__text {
+  flex: 1;
+  min-width: 0;
 }
 
 .lg-notification__icon {
@@ -1206,6 +1212,7 @@ body.role-bureau [data-ecran="affecter"] .affecter-skel-bar {
   font-size: 14px;
   font-weight: 600;
   color: var(--lg-ink);
+  cursor: pointer;
 }
 
 .lg-notification__detail {
@@ -1224,6 +1231,7 @@ body.role-bureau [data-ecran="affecter"] .affecter-skel-bar {
   font-size: 14px;
   font-weight: 600;
   color: var(--lg-ink);
+  cursor: pointer;
 }
 
 /* ----------------------------------------------------------------------- Dock (Planning.html l.31-34 & 69-79) */

@@ -31,7 +31,7 @@ import {
   enseigneColor, enseigneLabel, isUnusualPhone, isValidEmail, learnedDurationMin, normalizeContact, normalizePlaceName,
   resolveTourTypePlaces, stopDurationMin,
 } from '../v11.js';
-import { getPlaces, loadSettings, putPlace } from '../storage.js';
+import { distanceMeters, getPlaces, loadSettings, putPlace } from '../storage.js';
 import { apiRequest } from '../api.js';
 import { getUtilisateur } from '../auth.js';
 import { windowLabel } from '../ui/format.js';
@@ -792,20 +792,143 @@ function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onRet
   menu.querySelector('button')?.focus({ preventScroll: true });
 }
 
+function dateLocaleIso(decalageJours = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + decalageJours);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+async function prochainJourPlanifie(tourTypeId) {
+  if (getUtilisateur() === null) return null;
+  const aujourdhui = dateLocaleIso(0);
+  const cibleId = String(tourTypeId);
+  const semaines = [aujourdhui, dateLocaleIso(7)];
+  try {
+    for (const dateRef of semaines) {
+      const resp = await apiRequest('planning.week', { date: dateRef }).catch(() => null);
+      const days = Array.isArray(resp?.days) ? resp.days : [];
+      for (const day of days) {
+        if (!day?.date || day.date < aujourdhui) continue;
+        const affs = Array.isArray(day.affectations) ? day.affectations : [];
+        const trouvee = affs.some((a) => String(a.tourtype_id) === cibleId && a.statut !== 'annulee');
+        if (trouvee) {
+          return day.date === aujourdhui ? 'aujourd’hui' : String(day.label ?? '').toLowerCase();
+        }
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function animerSortieLignePoint(rowEl) {
+  if (!rowEl || !rowEl.isConnected) return Promise.resolve();
+  if (estMouvementReduit() || typeof rowEl.animate !== 'function') {
+    if (typeof rowEl.animate === 'function') {
+      return new Promise((resolve) => {
+        const anim = rowEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-in', fill: 'forwards' });
+        anim.addEventListener('finish', () => resolve(), { once: true });
+        anim.addEventListener('cancel', () => resolve(), { once: true });
+      });
+    }
+    return Promise.resolve();
+  }
+  const hauteur = rowEl.getBoundingClientRect().height;
+  rowEl.style.overflow = 'hidden';
+  return new Promise((resolve) => {
+    const anim = rowEl.animate(
+      [
+        { height: `${hauteur}px`, opacity: 1, paddingTop: '6px', paddingBottom: '6px' },
+        { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' },
+      ],
+      { duration: 220, easing: 'ease-in', fill: 'forwards' },
+    );
+    anim.addEventListener('finish', () => resolve(), { once: true });
+    anim.addEventListener('cancel', () => resolve(), { once: true });
+  });
+}
+
+function libelleCourtPoint(place) {
+  const [street] = splitLabel(place?.label ?? '');
+  return place?.nom || street || place?.label || 'Ce point';
+}
+
 function lancerModificationPoint(tourType, place) {
   editPlaceContact(tourType, place);
 }
 
 async function lancerSautPoint(tourType, place, skipped) {
+  const nom = libelleCourtPoint(place);
   if (skipped) {
-    await restoreTourTypePlaceToday(tourType, place.id);
-  } else {
-    await skipTourTypePlaceToday(tourType, place.id);
+    const record = await restoreTourTypePlaceToday(tourType, place.id);
+    if (record) notifierBureau(`${nom} remis aujourd’hui`);
+    return;
   }
+  ouvrirAlerte({
+    icone: 'moon',
+    titre: `Ne pas livrer ${nom} aujourd’hui ?`,
+    message: `Le point reste dans ${libelleArticleTournee(tourType.name)} et revient automatiquement demain.`,
+    boutons: [
+      { libelle: 'Annuler', role: 'cancel' },
+      {
+        libelle: 'Pas aujourd’hui',
+        role: 'default',
+        onClick: async () => {
+          const record = await skipTourTypePlaceToday(tourType, place.id);
+          if (record) notifierBureau(`${nom} : pas aujourd’hui`);
+        },
+      },
+    ],
+  });
 }
 
-async function lancerRetraitPoint(tourType, place) {
-  await removeWithUndo(tourType, place);
+async function lancerRetraitPoint(tourType, place, { rowEl = null, promessePlanning = null } = {}) {
+  const nom = libelleCourtPoint(place);
+  const jourPrevu = promessePlanning ? await promessePlanning : await prochainJourPlanifie(tourType.id);
+  const libTournee = libelleArticleTournee(tourType.name);
+  const lignes = [
+    el('span', {
+      className: 'tt-alert__hint',
+      text: 'Le point reste enregistré dans vos Points. Vous pourrez l’ajouter de nouveau.',
+    }),
+  ];
+  if (jourPrevu) {
+    lignes.push(el('span', {
+      className: 'tt-alert__hint',
+      text: `Cette tournée est prévue ${jourPrevu}.`,
+    }));
+  }
+
+  ouvrirAlerte({
+    icone: 'trash',
+    titre: `Retirer ${nom} de ${libTournee} ?`,
+    message: lignes,
+    boutons: [
+      { libelle: 'Annuler', role: 'cancel' },
+      {
+        libelle: 'Retirer',
+        role: 'destructive',
+        onClick: async ({ fermer }) => {
+          fermer();
+          await animerSortieLignePoint(rowEl);
+          const record = await removeFromTourType(tourType, place.id);
+          if (record) {
+            notifierBureau(`Retiré de ${libTournee}`, {
+              duree: 5000,
+              actionLabel: 'Annuler',
+              onAction: async () => {
+                await undoRemoveFromTourType(record, place.id);
+              },
+            });
+          }
+        },
+      },
+    ],
+  });
 }
 
 function renderTourTypeDetailBureau(root, state) {
@@ -914,6 +1037,7 @@ function renderTourTypeDetailBureau(root, state) {
   root.append(tb, body, foot);
 
   void (async () => {
+    const promessePlanning = prochainJourPlanifie(tourType.id);
     const [tourTypes, statsResp, resolvedRaw] = await Promise.all([
       getTourTypesAffichage(),
       apiRequest('tourtypes.stats', {}).catch(() => null),
@@ -941,6 +1065,26 @@ function renderTourTypeDetailBureau(root, state) {
     valJours.textContent = joursTxt !== '' ? joursTxt : 'Aucun';
 
     const skippedSet = new Set(tourType.skippedToday ?? []);
+    const depotRef = Number.isFinite(Number(reglages?.depotLat)) && Number.isFinite(Number(reglages?.depotLng))
+      ? { lat: Number(reglages.depotLat), lng: Number(reglages.depotLng) }
+      : (settings.depot && Number.isFinite(Number(settings.depot.lat)) && Number.isFinite(Number(settings.depot.lng))
+        ? { lat: Number(settings.depot.lat), lng: Number(settings.depot.lng) }
+        : null);
+    const pointsActifs = resolved
+      .filter((p) => !skippedSet.has(p.id) && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+    const etapes = [
+      ...(depotRef ? [depotRef] : []),
+      ...pointsActifs,
+      ...(depotRef && settings.returnToDepot !== false ? [depotRef] : []),
+    ];
+    let distanceM = 0;
+    if (pointsActifs.length > 0 && etapes.length >= 2) {
+      for (let i = 0; i < etapes.length - 1; i += 1) {
+        distanceM += distanceMeters(etapes[i], etapes[i + 1]);
+      }
+    }
+    valDistance.textContent = distanceM > 0 ? formatDistance(distanceM) : '—';
+
     clear(listePoints);
     if (resolved.length === 0) {
       listePoints.append(el('p', { className: 'tt-empty', text: 'Aucun point dans cette tournée type.' }));
@@ -954,9 +1098,10 @@ function renderTourTypeDetailBureau(root, state) {
         const sousTxt = [typeTxt, adresse].filter(Boolean).join(' · ');
         const tagTxt = !skipped ? libelleCreneauCourt(place.window) : '';
 
+        let rowEl = null;
         const onModifier = () => lancerModificationPoint(tourType, place);
         const onSaut = () => { void lancerSautPoint(tourType, place, skipped); };
-        const onRetirer = () => { void lancerRetraitPoint(tourType, place); };
+        const onRetirer = () => { void lancerRetraitPoint(tourType, place, { rowEl, promessePlanning }); };
 
         const btnModifier = el('button', {
           className: 'tt-stop-act',
@@ -1009,7 +1154,7 @@ function renderTourTypeDetailBureau(root, state) {
           },
         }, [svgIconeAction(ICONE_POINTS)]);
 
-        listePoints.append(el('div', {
+        rowEl = el('div', {
           className: `row tt-stop-row${skipped ? ' is-skipped' : ''}`,
           dataset: { placeId: String(place.id) },
         }, [
@@ -1033,10 +1178,10 @@ function renderTourTypeDetailBureau(root, state) {
           ]),
           el('div', { className: 'tt-stop-actions' }, [btnModifier, btnSaut, btnRetirer]),
           btnMore,
-        ]));
+        ]);
+        listePoints.append(rowEl);
       });
     }
-    valDistance.textContent = '—';
   })();
 }
 

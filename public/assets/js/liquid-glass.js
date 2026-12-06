@@ -144,8 +144,8 @@ function marquerFenetres() {
 
 let notificationTimer = 0;
 
-/** Affiche une notification Liquid Glass dans #bureau-root (4 s). */
-export function notifierBureau(message, { ton = 'neutre' } = {}) {
+/** Affiche une notification Liquid Glass dans #bureau-root. */
+export function notifierBureau(message, { ton = 'neutre', duree = 4000, actionLabel = null, onAction = null } = {}) {
   const bureauRoot = document.getElementById('bureau-root');
   if (!bureauRoot) return;
   const existante = bureauRoot.querySelector('.lg-notification[data-bureau-toast="1"]');
@@ -154,19 +154,41 @@ export function notifierBureau(message, { ton = 'neutre' } = {}) {
     window.clearTimeout(notificationTimer);
     notificationTimer = 0;
   }
-  const carte = el('div', {
+  const children = [
+    el('span', { className: 'lg-notification__text', text: String(message ?? '') }),
+  ];
+  let carte;
+  const fermerNotification = () => {
+    if (notificationTimer) {
+      window.clearTimeout(notificationTimer);
+      notificationTimer = 0;
+    }
+    animerSortieNotification(carte, () => carte.remove());
+  };
+  if (actionLabel && typeof onAction === 'function') {
+    children.push(el('button', {
+      className: 'lg-notification__action',
+      attrs: { type: 'button' },
+      text: String(actionLabel),
+      on: {
+        click: () => {
+          fermerNotification();
+          void onAction();
+        },
+      },
+    }));
+  }
+  carte = el('div', {
     className: `lg lg-notification${ton === 'danger' ? ' lg-notification--danger' : ''}`,
     dataset: { bureauToast: '1' },
     attrs: { role: 'status', 'aria-live': 'polite' },
-  }, [
-    el('span', { className: 'lg-notification__text', text: String(message ?? '') }),
-  ]);
+  }, children);
   bureauRoot.append(carte);
   animerEntreeNotification(carte);
   notificationTimer = window.setTimeout(() => {
     notificationTimer = 0;
     animerSortieNotification(carte, () => carte.remove());
-  }, 4000);
+  }, Math.max(1000, Number(duree) || 4000));
 }
 
 function construireDock() {
