@@ -348,8 +348,14 @@ function lastStopIcon(number) {
 }
 
 function homeIcon() {
+  const chauffeurLg = document.body.classList.contains('lg-chauffeur');
   const node = el('div', { className: 'marker-home' }, [icon('houseFill', 14, { fill: true })]);
-  return L.divIcon({ html: node.outerHTML, className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
+  return L.divIcon({
+    html: node.outerHTML,
+    className: '',
+    iconSize: chauffeurLg ? [28, 28] : [34, 34],
+    iconAnchor: chauffeurLg ? [14, 14] : [17, 17],
+  });
 }
 
 /** Épingle rouge du point proposé, bulle du nom au-dessus (popup « Ajouter un point », maquette P1). */
@@ -941,13 +947,22 @@ export function renderMap(state) {
     else lastBounds = L.latLngBounds([[stop.lat, stop.lng]]);
   });
 
-  // Domicile : visible sur l'accueil et à la fin de tournée, avec le trajet de retour en pointillés.
+  // Domicile : visible sur tous les écrans chauffeur dont la carte est visible (sous les arrêts numérotés).
+  // Le trajet de retour en pointillés reste réservé à l'écran de fin de tournée.
   const home = state.settings?.home;
-  if (home && Number.isFinite(Number(home.lat)) && Number.isFinite(Number(home.lng))
-    && (state.screen === 'home' || state.screen === 'summary')) {
+  const carteVisibleChauffeur = !modeBureauCarte && !['login', 'password'].includes(state.screen);
+  if (home && Number.isFinite(Number(home.lat)) && Number.isFinite(Number(home.lng)) && carteVisibleChauffeur) {
     const homePoint = [Number(home.lat), Number(home.lng)];
-    L.marker(homePoint, { icon: homeIcon(), keyboard: false, zIndexOffset: 300 }).addTo(markersLayer);
-    if (state.screen === 'summary') {
+    const markerHome = L.marker(homePoint, { icon: homeIcon(), keyboard: false, zIndexOffset: -50 }).addTo(markersLayer);
+    const popupHome = el('div', { className: 'ch-home-popup__body' }, [
+      el('strong', { className: 'ch-home-popup__title', text: 'Domicile' }),
+      home.label ? el('span', { className: 'ch-home-popup__addr', text: String(home.label) }) : null,
+    ]);
+    markerHome.bindPopup(popupHome, { closeButton: false, className: 'ch-home-popup', offset: [0, -10] });
+
+    if (state.screen === 'home' && !state.tour && state.stops.length === 0) {
+      lastBounds = lastBounds ? lastBounds.extend(homePoint) : L.latLngBounds([homePoint]);
+    } else if (state.screen === 'summary') {
       const routeRetour = !homeRoute?.coordinates?.length && depot ? cheminRoutier([[depot.lat, depotLng], homePoint]) : null;
       const coords = homeRoute?.coordinates?.length
         ? homeRoute.coordinates.map(([lng, lat]) => [lat, lng])
@@ -990,10 +1005,11 @@ export function renderMap(state) {
     }
   }
 
-  if (document.body.classList.contains('role-bureau') && state.screen === 'tourtype' && preview) {
+  const previewPlanifieeChauffeur = state.screen === 'history' && Boolean(state.historyPlanned) && Boolean(preview);
+  if ((document.body.classList.contains('role-bureau') && state.screen === 'tourtype' && preview) || previewPlanifieeChauffeur) {
     clearSegments();
     const actifs = orderedStops.filter((stop) => !stop.skipped && Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
-    const couleur = preview.tourColor ?? '#D11F2B';
+    const couleur = preview.tourColor ?? (previewPlanifieeChauffeur ? '#0A0A0A' : '#D11F2B');
     const hasDepot = depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng);
     const retourDepot = state.settings?.returnToDepot !== false;
     let coords = [];
@@ -1044,7 +1060,8 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${state.historyPlanned?.affectation?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
+  const homeKey = (state.screen === 'home' || state.screen === 'summary') && home ? `${home.lat},${home.lng}` : '';
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${state.historyPlanned?.affectation?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${homeKey}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
   const screenChanged = lastScreen !== state.screen;
   if (state.screen === 'addpoint' && addPointPoint) {
     // V1.1.2 D3 : formulaire plus haut ; l'épingle reste au centre de la bande de carte libre.
@@ -1059,7 +1076,9 @@ export function renderMap(state) {
   } else if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     lastFitKey = fitKey;
     const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
-    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged && !isBureauTourType });
+    const centreActuel = typeof map.getCenter === 'function' ? map.getCenter() : null;
+    const grandSaut = !centreActuel || centreActuel.distanceTo(lastBounds.getCenter()) > 20000;
+    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged && !isBureauTourType && !grandSaut });
   } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
     lastFitKey = fitKey;

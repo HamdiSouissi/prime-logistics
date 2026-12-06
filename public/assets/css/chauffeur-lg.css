@@ -16,9 +16,6 @@ body.lg-chauffeur {
 }
 
 body.lg-chauffeur[data-ch-ecran="summary"] { --ch-top: clamp(120px, 29.6vh, 250px); }
-body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"]) {
-  --ch-top: max(102px, calc(env(safe-area-inset-top, 0px) + 56px));
-}
 
 /* ------------------------------------------------------------------ Fenêtre de verre */
 
@@ -330,6 +327,49 @@ body.lg-chauffeur .ch-tl__b:focus-visible i {
   outline-offset: 2px;
 }
 
+/* ------------------------------------------------------------------ Domicile sur la carte */
+
+body.lg-chauffeur .marker-home {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #1C1C1E;
+  color: #FFFFFF;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .28);
+  box-sizing: border-box;
+}
+
+body.lg-chauffeur .marker-home svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ch-home-popup .leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  padding: 2px 4px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #1C1C1E;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+}
+
+.ch-home-popup__title {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.ch-home-popup__addr {
+  display: block;
+  font-size: 12px;
+  color: #545458;
+  margin-top: 2px;
+}
+
 /* ------------------------------------------------------------------ États de la fenêtre */
 
 /* Réduite : barre de titre + ligne essentielle, posée au-dessus du Dock. */
@@ -344,6 +384,7 @@ body.lg-chauffeur.ch-win-reduite .sheet.pl-sheet > :not(.pl-head):not(.ch-reduit
 
 body.lg-chauffeur.ch-win-reduite .sheet.pl-sheet > .pl-head {
   border-bottom: 0;
+  cursor: pointer;
 }
 
 body.lg-chauffeur.ch-win-reduite .sheet.pl-sheet > .ch-reduit + * {

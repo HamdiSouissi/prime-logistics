@@ -1,5 +1,12 @@
 # Changelog — Prime Logistics
 
+## [1.3.2-7] — 2026-12-06
+
+Correctifs interface chauffeur : pastilles des écrans pleine hauteur et domicile visible sur la carte. Cache `prime-v111` / `v111`.
+
+- **Pastilles réduire / agrandir (`chauffeur-lg.js`, `chauffeur-lg.css`, `map.js`)** : suppression du `--ch-top` forcé en dur pour les 6 écrans pleine hauteur (`history`, `settings`, `rgpd`, `share`, `tourtypes`, `importreview`) au profit d'un état par défaut `agrandie` ; bascule vert `agrandie` ↔ `normale` (`aria-label` « Taille normale » / « Agrandir ») et jaune vers `reduite` (réouverture au toucher de la barre de titre dans l'état précédent, persistance `pl.chauffeur.fenetres.v1`, recadrage carte avec tracé et points numérotés sur la tournée planifiée du Calendrier).
+- **Domicile sur la carte (`map.js`, `chauffeur-lg.css`)** : marqueur `.marker-home` rond 28 px (`#1C1C1E`, contour blanc 2 px, maison blanche 14 px, `zIndexOffset: -50` sous les arrêts) affiché sur tous les écrans chauffeur dont la carte est visible, bulle « Domicile » avec l'adresse au toucher, cadrage accueil incluant domicile + dépôt sans élargir les tournées (hors fin de tournée), recadrage immédiat sans animation cassée lors d'un saut de plus de 20 km.
+
 ## [1.3.2-6] — 2026-12-06
 
 Correctifs archivage réversible, file hors ligne et migration 010. Cache `prime-v110` / `v110`.

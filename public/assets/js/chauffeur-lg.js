@@ -25,6 +25,15 @@ const ECRANS_FENETRE = new Set([
   SCREENS.SETTINGS, SCREENS.TOURTYPES, SCREENS.TOURTYPE, SCREENS.IMPORTREVIEW, SCREENS.RGPD, SCREENS.SHARE,
 ]);
 
+/** Écrans qui s'ouvrent en pleine hauteur par défaut (peuvent passer à normale ou réduite). */
+const ECRANS_PLEINE_HAUTEUR = new Set([
+  SCREENS.HISTORY, SCREENS.SETTINGS, SCREENS.RGPD, SCREENS.SHARE, SCREENS.TOURTYPES, SCREENS.IMPORTREVIEW,
+]);
+
+function etatDefaut(ecran = ecranCourant) {
+  return ECRANS_PLEINE_HAUTEUR.has(ecran) ? 'agrandie' : 'normale';
+}
+
 /** Icône du Dock allumée pour chaque écran. */
 function cleDock(ecran) {
   if (ecran === SCREENS.HISTORY) return 'calendrier';
@@ -56,6 +65,8 @@ let derniereCouverture = -1;
 let scrollReglages = 0;
 let animsSousPage = [];
 let badgeCalendrierCount = 0;
+const avantReduction = {};
+const avantFermeture = {};
 
 function svgNode(html, className) {
   const span = el('span', { className, attrs: { 'aria-hidden': 'true' } });
@@ -106,31 +117,46 @@ export function configurerDockChauffeur({ ouvrirCalendrier, installer } = {}) {
 /* ------------------------------------------------------------------ Fenêtre active */
 
 function racineEcran() {
-  return document.querySelector('main.screen:not([hidden]) .pl-sheet, section.screen:not([hidden]) .pl-sheet');
+  if (ecranCourant) {
+    const specifique = document.querySelector(`#${ecranCourant}-screen:not([hidden]):not(.ch-anim-exit) .pl-sheet`);
+    if (specifique) return specifique;
+  }
+  return document.querySelector('main.screen:not([hidden]):not(.ch-anim-exit) .pl-sheet, section.screen:not([hidden]):not(.ch-anim-exit) .pl-sheet');
 }
 
 function etatFenetre(ecran = ecranCourant) {
   const etat = etats[ecran];
-  return ['reduite', 'agrandie', 'fermee'].includes(etat) ? etat : 'normale';
+  return ['normale', 'reduite', 'agrandie', 'fermee'].includes(etat) ? etat : etatDefaut(ecran);
 }
 
 function changerEtat(ecran, etat, { animer = true } = {}) {
+  const precedent = etatFenetre(ecran);
+  if (etat === 'reduite' && precedent !== 'reduite') {
+    avantReduction[ecran] = precedent;
+  } else if (etat === 'fermee' && precedent !== 'fermee') {
+    avantFermeture[ecran] = precedent;
+  }
   const fenetre = racineEcran();
   const avant = fenetre?.getBoundingClientRect() ?? null;
-  if (etat === 'normale') delete etats[ecran];
+  if (etat === etatDefaut(ecran)) delete etats[ecran];
   else etats[ecran] = etat;
   ecrireEtats();
 
   if (animer && etat === 'fermee' && fenetre) {
-    animerFermeture(fenetre, () => appliquerEtat());
+    animerFermeture(fenetre, () => appliquerEtat({ forcerCarte: true }));
     return;
   }
-  appliquerEtat();
+  appliquerEtat({ forcerCarte: true });
   const apres = racineEcran();
-  if (animer && avant && apres && etat !== 'fermee') animerEntreRects(apres, avant);
+  if (animer && avant && apres && etat !== 'fermee') {
+    const anim = animerEntreRects(apres, avant);
+    if (anim) {
+      anim.addEventListener('finish', () => majMargesCarte(etat, { forcer: true }), { once: true });
+    }
+  }
 }
 
-function appliquerEtat() {
+function appliquerEtat({ forcerCarte = false } = {}) {
   const body = document.body;
   const fenetre = actif && ECRANS_FENETRE.has(ecranCourant);
   const etat = fenetre ? etatFenetre() : 'normale';
@@ -141,15 +167,15 @@ function appliquerEtat() {
   majBoutonRetour();
   majLigneReduite(etat);
   majPastilleFermee(etat);
-  majMargesCarte(etat);
+  majMargesCarte(etat, { forcer: forcerCarte });
 }
 
 /** Animation « zoom » entre deux rectangles (transform seulement). */
 function animerEntreRects(node, avant) {
-  if (mouvementReduit() || typeof node.animate !== 'function') return;
+  if (mouvementReduit() || typeof node.animate !== 'function') return null;
   const apres = node.getBoundingClientRect();
-  if (!apres.width || !apres.height) return;
-  node.animate([
+  if (!apres.width || !apres.height) return null;
+  return node.animate([
     { transformOrigin: '0 0', transform: `translate(${avant.left - apres.left}px, ${avant.top - apres.top}px) scale(${avant.width / apres.width}, ${avant.height / apres.height})` },
     { transformOrigin: '0 0', transform: 'none' },
   ], { duration: 380, easing: EASE_APPLE });
@@ -211,6 +237,16 @@ function majPastilles(etat) {
   }
   const vert = groupe.querySelector('.ch-tl__b--agrandir');
   vert?.setAttribute('aria-label', etat === 'agrandie' ? 'Taille normale' : 'Agrandir');
+
+  const head = fenetre.querySelector(':scope > .pl-head');
+  if (head && head.dataset.chHeadTapInit !== '1') {
+    head.dataset.chHeadTapInit = '1';
+    head.addEventListener('click', (event) => {
+      if (!actif || etatFenetre() !== 'reduite') return;
+      if (event.target instanceof Element && event.target.closest('button, a, input')) return;
+      changerEtat(ecranCourant, avantReduction[ecranCourant] ?? etatDefaut(ecranCourant));
+    });
+  }
 }
 
 function creerChevronRetour() {
@@ -383,8 +419,8 @@ export function animerTransitionSousPageReglages({ sens, entrant, sortant = null
 function surPastille(cle) {
   const etat = etatFenetre();
   if (cle === 'fermer') changerEtat(ecranCourant, 'fermee');
-  else if (cle === 'reduire') changerEtat(ecranCourant, etat === 'reduite' ? 'normale' : 'reduite');
-  else changerEtat(ecranCourant, etat === 'agrandie' || etat === 'reduite' ? 'normale' : 'agrandie');
+  else if (cle === 'reduire') changerEtat(ecranCourant, etat === 'reduite' ? (avantReduction[ecranCourant] ?? etatDefaut(ecranCourant)) : 'reduite');
+  else changerEtat(ecranCourant, etat === 'agrandie' ? 'normale' : 'agrandie');
 }
 
 /* ------------------------------------------------------------------ Réduite : ligne essentielle */
@@ -459,7 +495,7 @@ function majPastilleFermee(etat) {
       className: 'ch-ferme__open',
       text: 'Ouvrir',
       attrs: { type: 'button' },
-      on: { click: () => changerEtat(ecranCourant, 'normale') },
+      on: { click: () => changerEtat(ecranCourant, avantFermeture[ecranCourant] ?? avantReduction[ecranCourant] ?? etatDefaut(ecranCourant)) },
     }),
   ];
   if (!pastilleFermee) {
@@ -471,7 +507,7 @@ function majPastilleFermee(etat) {
 
 /* ------------------------------------------------------------------ Carte : zone couverte */
 
-function majMargesCarte(etat) {
+function majMargesCarte(etat, { forcer = false } = {}) {
   if (!actif) return;
   const vh = window.visualViewport?.height || window.innerHeight || 844;
   let couvert = 0;
@@ -483,8 +519,8 @@ function majMargesCarte(etat) {
   }
   const valeur = Math.round(couvert);
   document.documentElement.style.setProperty('--sheet-visible-height', `${valeur}px`);
-  // Recadrage de la carte seulement quand la zone couverte change (pas à chaque rendu).
-  if (valeur !== derniereCouverture) {
+  // Recadrage de la carte seulement quand la zone couverte change (ou après bascule de taille).
+  if (forcer || valeur !== derniereCouverture) {
     derniereCouverture = valeur;
     window.dispatchEvent(new CustomEvent('prime:chauffeur-geometrie'));
   }
@@ -506,8 +542,14 @@ function surDock(cle) {
     return;
   }
   // Toucher l'icône de l'écran ouvert rouvre sa fenêtre fermée ou réduite.
-  if (cleDock(s.screen) === cle && etatFenetre(s.screen) !== 'normale') {
-    changerEtat(s.screen, 'normale');
+  const etatCourant = etatFenetre(s.screen);
+  if (cleDock(s.screen) === cle && (etatCourant === 'fermee' || etatCourant === 'reduite')) {
+    changerEtat(
+      s.screen,
+      etatCourant === 'fermee'
+        ? (avantFermeture[s.screen] ?? avantReduction[s.screen] ?? etatDefaut(s.screen))
+        : (avantReduction[s.screen] ?? etatDefaut(s.screen)),
+    );
     return;
   }
   if (cle === 'tournee') {
