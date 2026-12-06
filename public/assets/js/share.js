@@ -2,8 +2,6 @@
 import { clear, el, icon } from './ui/dom.js';
 import { ouvrirPanneau } from './ui/lg-panel.js';
 import { copyText } from './ui/toast.js';
-import { estBureau } from './liquid-glass.js';
-import { SCREENS, setState } from './state.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SHARE_TEXT = "Scannez avec l'appareil photo de votre téléphone pour ouvrir et installer Prime Logistics (iPhone et Android).";
@@ -223,19 +221,23 @@ export async function appendShareBlock(container) {
   }
 }
 
-/** Ouvre la page « Partager l’application » (panneau Apple côté bureau, sous-page Réglages côté chauffeur). */
+/** Ouvre la fenêtre centrée « Partager l’application » (chauffeur & bureau). */
 export function ouvrirPartage() {
-  if (estBureau()) {
-    ouvrirPanneau({
-      titre: 'Partager l’application',
-      largeur: 380,
-      construire(corps) {
-        void construireContenuPartage(corps);
-      },
-    });
-    return;
-  }
-  setState({ screen: SCREENS.SHARE });
+  ouvrirPanneau({
+    titre: 'Partager l’application',
+    grandTitre: true,
+    largeur: 360,
+    retour: {
+      libelle: 'Réglages',
+      ariaLabel: 'Retour aux Réglages',
+      onClick: (api) => api.fermer({ glisserDroite: true }),
+    },
+    construire(corps) {
+      const zone = el('div');
+      corps.append(zone);
+      void construireContenuPartage(zone);
+    },
+  });
 }
 
 /** Compatibilité : redirige vers la nouvelle page « Partager l'application ». */

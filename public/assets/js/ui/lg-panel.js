@@ -233,15 +233,21 @@ export function ouvrirPanneau({
   ]);
 
   const corps = el('div', { className: 'lg-panel__body' });
+  let largeTitle = null;
+  let majScroll = null;
   if (grandTitre) {
-    corps.append(el('h2', {
+    largeTitle = el('h2', {
       className: 'lg-panel__large-title',
       attrs: { id: titleId },
       text: titreTexte,
-    }));
-    corps.addEventListener('scroll', () => {
-      head.classList.toggle('is-scrolled', corps.scrollTop > 30);
-    }, { passive: true });
+    });
+    corps.append(largeTitle);
+    majScroll = (forcer = false) => {
+      const actif = forcer || corps.scrollTop > 30;
+      head.classList.toggle('is-scrolled', actif);
+      titreNode.setAttribute('aria-hidden', String(!actif));
+    };
+    corps.addEventListener('scroll', () => majScroll(), { passive: true });
   }
 
   let btnAction = null;
@@ -295,6 +301,7 @@ export function ouvrirPanneau({
   };
   let timerFocus = 0;
 
+  let observateurTitre = null;
   const fermer = (option = false) => {
     if (fermee) return;
     fermee = true;
@@ -303,6 +310,7 @@ export function ouvrirPanneau({
       : { sansAnimation: Boolean(option) };
     window.removeEventListener('keydown', onKey, true);
     window.clearTimeout(timerFocus);
+    observateurTitre?.disconnect();
     if (vv) {
       vv.removeEventListener('resize', ajusterViewport);
       vv.removeEventListener('scroll', ajusterViewport);
@@ -397,6 +405,18 @@ export function ouvrirPanneau({
   }
 
   construire?.(corps, api);
+  if (largeTitle && !largeTitle.isConnected) {
+    corps.prepend(largeTitle);
+  }
+  if (largeTitle && typeof IntersectionObserver === 'function') {
+    observateurTitre = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const cacheEnHaut = !entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0) + 4;
+      majScroll?.(cacheEnHaut);
+    }, { root: corps, threshold: 0 });
+    observateurTitre.observe(largeTitle);
+  }
 
   document.body.append(backdrop);
   ajusterViewport();

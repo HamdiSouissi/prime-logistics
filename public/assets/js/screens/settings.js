@@ -6,6 +6,7 @@ import { createStats } from '../ui/stats.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { creerControleSegmente, ouvrirPanneau } from '../ui/lg-panel.js';
 import { ouvrirHeureDepart } from '../ui/lg-depart.js';
+import { ouvrirRgpd } from './rgpd.js';
 import { playIconFeedback } from '../ui/motion.js';
 import { show } from '../ui/island.js';
 import { showToast } from '../ui/toast.js';
@@ -352,7 +353,7 @@ function sectionsSession() {
     el('div', { className: 'pl-group' }, [
       v11Row({
         glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation',
-        onActivate: () => setState({ screen: SCREENS.RGPD }),
+        onActivate: () => ouvrirRgpd(),
       }),
       // Recette M4e : l'export d'historique quitte le pied fixe pour devenir
       // une ligne du groupe DONNÉES (rien ne recouvre plus la section DÉPÔT).
@@ -431,7 +432,7 @@ function openAbout() {
       const lignes = [
         ligne('Données et géolocalisation', () => {
           api.fermer(true);
-          setState({ screen: SCREENS.RGPD });
+          ouvrirRgpd();
         }),
         ligne('Partager l’application', () => {
           api.fermer(true);
@@ -1152,7 +1153,7 @@ export function renderSettings(root) {
       ...(utilisateur !== null
         ? [
           v11Row({ glyph: 'refresh2', tone: 'dark', title: 'Synchronisation', detail: sousLigneSynchronisation(), chevron: false }),
-          v11Row({ glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation', onActivate: () => setState({ screen: SCREENS.RGPD }) }),
+          v11Row({ glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation', onActivate: () => ouvrirRgpd() }),
           v11Row({ glyph: 'downloadTray', tone: 'green', title: 'Exporter l’historique · CSV / Excel', onActivate: () => void exportHistory() }),
         ]
         : []),
