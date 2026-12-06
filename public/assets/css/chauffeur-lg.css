@@ -474,16 +474,12 @@ body.lg-chauffeur .ch-ic {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, .22);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .55), 0 4px 10px rgba(0, 0, 0, .22);
   transition: transform .18s cubic-bezier(.32, .72, 0, 1);
 }
 
-body.lg-chauffeur .ch-ic::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .36), transparent 50%);
-  pointer-events: none;
+body.lg-chauffeur .ch-ic svg {
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .28));
 }
 
 body.lg-chauffeur .ch-di:active .ch-ic { transform: scale(.9); }

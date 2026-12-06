@@ -4,6 +4,7 @@
 // Le chauffeur et le mode sans compte gardent le design V1.1 (« Clarté »).
 
 import { el } from './ui/dom.js';
+import { ICONE_TOURNEES_SVG } from './ui/icones-dock.js';
 import { clearIsland } from './ui/island.js';
 import { estModeCompte, getUtilisateur } from './auth.js';
 import { openPlanning } from './planning-actions.js';
@@ -57,7 +58,7 @@ const GLYPHES = {
   planning: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3.5" fill="#fff"/><path d="M3 9.5h18" stroke="#0A6CE0" stroke-width="1.6"/><g fill="#0A6CE0"><rect x="6" y="12" width="3" height="3" rx=".8"/><rect x="10.5" y="12" width="3" height="3" rx=".8"/><rect x="15" y="12" width="3" height="3" rx=".8"/><rect x="6" y="16" width="3" height="3" rx=".8"/><rect x="10.5" y="16" width="3" height="3" rx=".8"/></g></svg>',
   repartition: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.3" fill="#fff"/><path d="M7.5 12h3.5c2 0 3-5.5 6.5-5.5H19M7.5 12H19M7.5 12h3.5c2 0 3 5.5 6.5 5.5H19" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="6.5" r="1.8" fill="#fff"/><circle cx="19" cy="12" r="1.8" fill="#fff"/><circle cx="19" cy="17.5" r="1.8" fill="#fff"/></svg>',
   endirect: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z" fill="#fff"/><circle cx="12" cy="10" r="2.6" fill="#D11F2B"/></svg>',
-  tournees: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18h9a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="6" cy="18" r="2.6" fill="#FF3B30"/><circle cx="18" cy="6" r="2.6" fill="#fff"/></svg>',
+  tournees: ICONE_TOURNEES_SVG,
   equipe: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4" fill="#fff"/><path d="M2.5 20c.6-3.8 3.2-5.6 6.5-5.6s5.9 1.8 6.5 5.6z" fill="#fff"/><circle cx="17" cy="9.5" r="2.7" fill="#fff" opacity=".85"/><path d="M16 14.5c3 .1 5 1.9 5.5 5.5h-4.2c-.3-2.2-1.2-4-2.6-5z" fill="#fff" opacity=".85"/></svg>',
   stats: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" rx="1" fill="#fff"/><rect x="10" y="7" width="4" height="13" rx="1" fill="#fff"/><rect x="16" y="4" width="4" height="16" rx="1" fill="#fff"/></svg>',
   points: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9v11H4z" fill="#fff"/><path d="M10 20v-5h4v5" fill="#F59E0B"/></svg>',

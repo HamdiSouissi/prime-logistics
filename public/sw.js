@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v93';
-const ASSET_VERSION = 'v93';
+const VERSION = 'prime-v94';
+const ASSET_VERSION = 'v94';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -119,6 +119,7 @@ const SHELL_ASSETS = [
   '/assets/js/ui/dom.js',
   '/assets/js/ui/focus-trap.js',
   '/assets/js/ui/format.js',
+  '/assets/js/ui/icones-dock.js',
   '/assets/js/ui/island.js',
   '/assets/js/ui/keyboard.js',
   '/assets/js/ui/lg-alert.js',

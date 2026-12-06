@@ -6,6 +6,7 @@
 // « fenêtre fermée », ligne de la fenêtre réduite) et les marges de la carte.
 
 import { el } from './ui/dom.js';
+import { ICONE_TOURNEES_SVG, REFLET_ICONE_DOCK, FOND_ICONE_TOURNEES } from './ui/icones-dock.js';
 import { SCREENS, getState, setState } from './state.js';
 import { isStandalone } from './pwa.js';
 import { nextStop } from './live-tour.js';
@@ -29,10 +30,10 @@ function cleDock(ecran) {
 }
 
 const ICONES = {
-  tournee: { fond: 'linear-gradient(180deg,#FFFFFF,#E7E9EE)', svg: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8h10.5v8.5H2.5z"/><path d="M13 11h3.8l3 3v2.5H13"/><circle cx="6.2" cy="17.4" r="1.8" fill="#fff"/><circle cx="16.4" cy="17.4" r="1.8" fill="#fff"/><circle cx="5" cy="4.6" r="1.3" fill="#D11F2B" stroke="none"/><circle cx="9" cy="4.6" r="1.3" fill="#D11F2B" stroke="none"/></svg>' },
-  calendrier: { fond: 'linear-gradient(180deg,#5AB0FF,#0A6CE0)', svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>' },
-  installer: { fond: 'linear-gradient(180deg,#8E8CF5,#5856D6)', svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4.5 15.5v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/></svg>' },
-  reglages: { fond: 'linear-gradient(180deg,#C7C7CC,#7C7C82)', svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.3"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg>' },
+  tournee: { fond: FOND_ICONE_TOURNEES, svg: ICONE_TOURNEES_SVG },
+  calendrier: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #5AB0FF, #0A6CE0)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>' },
+  installer: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #8E8CF5, #5856D6)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4.5 15.5v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/></svg>' },
+  reglages: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #C7C7CC, #7C7C82)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.3"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg>' },
 };
 
 const PASTILLES = {
