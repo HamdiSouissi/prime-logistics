@@ -442,7 +442,7 @@ export async function removeTourType(tourType) {
     } catch (error) {
       const { show } = await import('./ui/island.js');
       show({ icon: 'warning', title: error?.message ?? 'Suppression impossible', duration: 4000 });
-      return;
+      return false;
     }
     const { chargerTourtypesEntreprise } = await import('./v11.js');
     await chargerTourtypesEntreprise(true);
@@ -454,6 +454,7 @@ export async function removeTourType(tourType) {
     setState({ loadedTourType: null });
   }
   await openTourTypes();
+  return true;
 }
 
 /** Statistiques d'une tournée type depuis l'historique (durée moyenne, dernière date). */

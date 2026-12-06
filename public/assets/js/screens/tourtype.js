@@ -4,6 +4,7 @@ import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
 import { estMouvementReduit } from '../lg-animations.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { ouvrirPanneau } from '../ui/lg-panel.js';
 import { ouvrirModificationPoint } from '../ui/lg-edit-place.js';
 import {
   clearTourTypePickerLayer,
@@ -95,6 +96,199 @@ function exportTourType(tourType) {
 /** Nom de fichier sûr. */
 function index0(name) {
   return String(name ?? 'tournee').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'tournee';
+}
+
+/** Fenêtre Apple Liquid Glass centrée « Modifier la tournée » (bureau). */
+function ouvrirModifierTournee(tourType) {
+  const nbPoints = Array.isArray(tourType.placeIds) ? tourType.placeIds.length : 0;
+  const nomInitial = String(tourType.name ?? '').trim();
+  let listeExistante = [];
+  let enCours = false;
+  let alerteAbandonOuverte = false;
+  let jourPrevuPromise = prochainJourPlanifie(tourType.id);
+
+  let panneauApi = null;
+  let inputNom = null;
+  let erreurMsg = null;
+
+  const estDoublon = (val) => {
+    const cible = val.toLowerCase();
+    return listeExistante.some(
+      (item) => String(item.id) !== String(tourType.id)
+        && String(item?.name ?? item?.nom ?? '').trim().toLowerCase() === cible,
+    );
+  };
+
+  const aModifie = () => {
+    if (!inputNom) return false;
+    return inputNom.value.trim() !== nomInitial;
+  };
+
+  const majEtat = () => {
+    if (!panneauApi || !inputNom || !erreurMsg) return;
+    const val = inputNom.value.trim();
+    const doublon = val !== '' && estDoublon(val);
+    erreurMsg.hidden = !doublon;
+    inputNom.setAttribute('aria-invalid', String(doublon));
+    const valide = val.length >= 1 && val !== nomInitial && !doublon;
+    panneauApi.majAction({ desactive: enCours || !valide });
+  };
+
+  const enregistrer = async () => {
+    if (enCours || !panneauApi || !inputNom) return;
+    const val = inputNom.value.trim();
+    if (val.length < 1 || val === nomInitial || estDoublon(val)) return;
+    enCours = true;
+    panneauApi.majAction({ chargement: true });
+    const maj = await renameTourType(tourType, val);
+    enCours = false;
+    if (maj) {
+      setState({ tourTypeDetail: { ...(getState().tourTypeDetail ?? {}), name: maj.name } });
+      notifierBureau('Tournée enregistrée');
+      panneauApi.fermer({ forcer: true });
+    } else {
+      panneauApi.majAction({ chargement: false });
+      majEtat();
+    }
+  };
+
+  const ouvrirSuppression = async () => {
+    const jourPrevu = await jourPrevuPromise;
+    const titreSuppr = `Supprimer ${/^tournée\b/i.test(nomInitial) ? `la ${nomInitial}` : nomInitial} ?`;
+    let msgPoints = 'Cette tournée ne contient aucun point.';
+    if (nbPoints === 1) msgPoints = 'Son point reste dans vos Points.';
+    else if (nbPoints > 1) msgPoints = `Ses ${nbPoints} points restent dans vos Points.`;
+    if (jourPrevu) {
+      msgPoints += jourPrevu === 'aujourd’hui'
+        ? ' Elle est prévue au planning aujourd’hui.'
+        : ` Elle est prévue au planning ${jourPrevu}.`;
+    }
+    ouvrirAlerte({
+      icone: 'trash',
+      titre: titreSuppr,
+      message: msgPoints,
+      boutons: [
+        { libelle: 'Annuler', role: 'cancel' },
+        {
+          libelle: 'Supprimer',
+          role: 'destructive',
+          onClick: async () => {
+            const ok = await removeTourType(tourType);
+            if (ok) panneauApi?.fermer({ forcer: true });
+          },
+        },
+      ],
+    });
+  };
+
+  const construire = (body, api) => {
+    panneauApi = api;
+
+    const lblNom = el('label', {
+      className: 'lg-panel__label',
+      attrs: { for: 'lg-tt-edit-name' },
+      text: 'NOM',
+    });
+
+    inputNom = el('input', {
+      className: 'lg-tt-inline-input',
+      attrs: {
+        type: 'text',
+        id: 'lg-tt-edit-name',
+        value: nomInitial,
+        maxlength: '60',
+        autocomplete: 'off',
+      },
+    });
+    inputNom.addEventListener('input', majEtat);
+    inputNom.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      void enregistrer();
+    });
+
+    const carteNom = el('div', { className: 'lg-panel__card' }, [
+      el('div', { className: 'lg-panel__row' }, [inputNom]),
+    ]);
+
+    erreurMsg = el('p', {
+      className: 'lg-tt-field-error',
+      attrs: { role: 'alert' },
+      text: 'Ce nom existe déjà',
+    });
+    erreurMsg.hidden = true;
+
+    const lblFichier = el('p', { className: 'lg-panel__label', text: 'FICHIER' });
+    const btnExporter = el('button', {
+      className: 'lg-panel__row',
+      attrs: { type: 'button' },
+      on: {
+        click: () => {
+          void exportTourType(getState().tourTypeDetail ?? tourType);
+        },
+      },
+    }, [
+      el('span', { text: 'Exporter la tournée' }),
+      el('span', { className: 'lg-panel__row-val', text: 'JSON' }),
+    ]);
+    const carteFichier = el('div', { className: 'lg-panel__card' }, [btnExporter]);
+
+    const carteSuppr = el('div', { className: 'lg-panel__card lg-tt-danger-card' }, [
+      el('button', {
+        className: 'lg-panel__row lg-tt-danger-row',
+        attrs: { type: 'button' },
+        text: 'Supprimer la tournée',
+        on: { click: () => void ouvrirSuppression() },
+      }),
+    ]);
+
+    body.append(lblNom, carteNom, erreurMsg, lblFichier, carteFichier, carteSuppr);
+    majEtat();
+
+    void getTourTypesAffichage().then((liste) => {
+      if (!inputNom?.isConnected || !Array.isArray(liste)) return;
+      listeExistante = liste;
+      const nomsTries = liste.map((t) => t.name);
+      const couleur = couleurTournee(nomInitial, nomsTries);
+      api.majSousTitre(`${nomInitial} · ${nbPoints} point${nbPoints > 1 ? 's' : ''}`, couleur);
+      majEtat();
+    });
+  };
+
+  ouvrirPanneau({
+    titre: 'Modifier la tournée',
+    sousTitre: `${nomInitial} · ${nbPoints} point${nbPoints > 1 ? 's' : ''}`,
+    pointCouleur: couleurTournee(nomInitial),
+    largeur: 420,
+    action: {
+      libelle: 'Enregistrer',
+      desactive: true,
+      onClick: enregistrer,
+    },
+    avantFermer: (api) => {
+      if (!aModifie()) return true;
+      if (alerteAbandonOuverte) return false;
+      alerteAbandonOuverte = true;
+      ouvrirAlerte({
+        icone: 'warning',
+        titre: 'Abandonner les modifications ?',
+        message: 'Vos changements non enregistrés seront perdus.',
+        onFermer: () => { alerteAbandonOuverte = false; },
+        boutons: [
+          { libelle: 'Continuer', role: 'cancel' },
+          {
+            libelle: 'Abandonner',
+            role: 'destructive',
+            onClick: () => {
+              api.fermer({ forcer: true });
+            },
+          },
+        ],
+      });
+      return false;
+    },
+    construire,
+  });
 }
 
 /** Feuille du titre : renommer, supprimer. */
@@ -618,7 +812,7 @@ function monterBarreFlottante(tourType) {
       type: 'button',
       className: 'lg pill tt-float-edit',
       text: 'Modifier',
-      on: { click: () => openTitleSheet(getState().tourTypeDetail ?? tourType) },
+      on: { click: () => ouvrirModifierTournee(getState().tourTypeDetail ?? tourType) },
     }),
   );
 }

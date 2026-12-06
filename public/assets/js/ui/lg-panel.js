@@ -159,10 +159,12 @@ export function creerControleSegmente({ options = [], valeur, ariaLabel = '', on
 export function ouvrirPanneau({
   titre,
   sousTitre = '',
+  pointCouleur = null,
   grandTitre = false,
   largeur = 440,
   retour = null,
   action = null,
+  avantFermer = null,
   onFermer = null,
   construire,
 } = {}) {
@@ -205,10 +207,16 @@ export function ouvrirPanneau({
       text: titreTexte,
     });
 
+  const sousTitreDot = el('span', {
+    className: 'lg-panel__sub-dot',
+    style: pointCouleur ? { background: pointCouleur } : undefined,
+    attrs: { 'aria-hidden': 'true' },
+  });
+  sousTitreDot.hidden = !pointCouleur;
+  const sousTitreTexte = el('span', { text: sousTitre ?? '' });
   const sousTitreNode = el('p', {
     className: 'lg-panel__sub',
-    text: sousTitre ?? '',
-  });
+  }, [sousTitreDot, sousTitreTexte]);
   sousTitreNode.hidden = !sousTitre;
 
   const headCenter = el('div', { className: 'lg-panel__head-center' }, [
@@ -304,10 +312,13 @@ export function ouvrirPanneau({
   let observateurTitre = null;
   const fermer = (option = false) => {
     if (fermee) return;
-    fermee = true;
     const opts = typeof option === 'object' && option !== null
       ? option
       : { sansAnimation: Boolean(option) };
+    if (!opts.forcer && typeof avantFermer === 'function' && avantFermer(api) === false) {
+      return;
+    }
+    fermee = true;
     window.removeEventListener('keydown', onKey, true);
     window.clearTimeout(timerFocus);
     observateurTitre?.disconnect();
@@ -339,9 +350,15 @@ export function ouvrirPanneau({
     }
   };
 
-  const majSousTitre = (texte) => {
+  const majSousTitre = (texte, couleur) => {
     const val = String(texte ?? '').trim();
-    sousTitreNode.textContent = val;
+    sousTitreTexte.textContent = val;
+    if (couleur === null) {
+      sousTitreDot.hidden = true;
+    } else if (typeof couleur === 'string' && couleur !== '') {
+      sousTitreDot.style.background = couleur;
+      sousTitreDot.hidden = false;
+    }
     sousTitreNode.hidden = val === '';
   };
 

@@ -2,6 +2,8 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau } from '../liquid-glass.js';
+import { ouvrirPanneau } from '../ui/lg-panel.js';
+import { creerSvgIconeTournee, fondIconeTournee } from '../ui/icones-dock.js';
 import { arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { apiRequest } from '../api.js';
 import {
@@ -50,51 +52,143 @@ function countsLabel(places) {
   return parts.join(' · ');
 }
 
-/** Feuille de création : champ « Nom de la tournée », pré-rempli « Tournée N ». */
+/** Fenêtre centrée de création : aperçu dock, champ prérempli sélectionné, validation doublon. */
 export function openCreateTourTypeSheet(existingOrCount) {
-  import('../ui/action-sheet.js').then(({ openActionSheet }) => {
-    openActionSheet({
-      title: 'Créer une tournée type',
-      build(body, close) {
-        const name = Array.isArray(existingOrCount)
-          ? prochainNomTournee(existingOrCount)
-          : `Tournée ${Number(existingOrCount || 0) + 1}`;
-        const input = el('input', {
-          className: 'input',
-          attrs: { type: 'text', id: 'tourtype-name', value: name, maxlength: '60' },
-        });
-        let modifie = false;
-        input.addEventListener('input', () => { modifie = true; });
-        if (!Array.isArray(existingOrCount)) {
-          void getTourTypesAffichage().then((liste) => {
-            if (!modifie && input.isConnected && Array.isArray(liste)) {
-              input.value = prochainNomTournee(liste);
-            }
-          });
-        }
-        const save = el('button', {
-          className: 'btn btn--primary btn--block',
-          attrs: { type: 'button' },
-          text: 'Créer',
-          on: {
-            click: async () => {
-              const value = input.value.trim();
-              if (value.length < 1) {
-                showToast('Donnez un nom à la tournée.');
-                return;
-              }
-              close();
-              await createTourType(value);
-            },
-          },
-        });
-        body.append(
-          el('label', { className: 'field-label', attrs: { for: 'tourtype-name' }, text: 'Nom de la tournée' }),
-          input,
-          save,
-        );
+  let listeExistante = Array.isArray(existingOrCount) ? existingOrCount : [];
+  const nomInitial = Array.isArray(existingOrCount)
+    ? prochainNomTournee(existingOrCount)
+    : `Tournée ${Number(existingOrCount || 0) + 1}`;
+
+  let panneauApi = null;
+  let enCours = false;
+
+  const construire = (body, api) => {
+    panneauApi = api;
+
+    const apercuIc = el('div', {
+      className: 'lg-tt-preview-ic',
+      attrs: { 'aria-hidden': 'true' },
+    }, [creerSvgIconeTournee(30)]);
+    const apercuWrap = el('div', { className: 'lg-tt-preview-wrap' }, [apercuIc]);
+
+    const label = el('label', {
+      className: 'lg-panel__label',
+      attrs: { for: 'tourtype-name' },
+      text: 'NOM',
+    });
+
+    const input = el('input', {
+      className: 'lg-panel__input',
+      attrs: {
+        type: 'text',
+        id: 'tourtype-name',
+        value: nomInitial,
+        maxlength: '60',
+        autocomplete: 'off',
       },
     });
+
+    const erreurMsg = el('p', {
+      className: 'lg-tt-field-error',
+      attrs: { role: 'alert' },
+      text: 'Ce nom existe déjà',
+    });
+    erreurMsg.hidden = true;
+
+    const aide = el('p', {
+      className: 'lg-tt-hint',
+      text: 'Vous ajouterez les points juste après.',
+    });
+
+    const nomsExistants = () => listeExistante
+      .map((item) => String(item?.name ?? item?.nom ?? '').trim())
+      .filter(Boolean);
+
+    const estDoublon = (val) => {
+      const cible = val.toLowerCase();
+      return nomsExistants().some((n) => n.toLowerCase() === cible);
+    };
+
+    const majEtat = () => {
+      const val = input.value.trim();
+      const doublon = val !== '' && estDoublon(val);
+      erreurMsg.hidden = !doublon;
+      input.setAttribute('aria-invalid', String(doublon));
+
+      const nomsPourCouleur = nomsExistants();
+      const nomCouleur = val !== '' ? val : nomInitial;
+      if (!nomsPourCouleur.some((n) => n.toLowerCase() === nomCouleur.toLowerCase())) {
+        nomsPourCouleur.push(nomCouleur);
+      }
+      const couleur = couleurTournee(nomCouleur, nomsPourCouleur);
+      apercuIc.style.background = fondIconeTournee(couleur);
+
+      api.majAction({ desactive: enCours || val.length < 1 || doublon });
+    };
+
+    let modifie = false;
+    input.addEventListener('input', () => {
+      modifie = true;
+      majEtat();
+    });
+
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      void soumettre();
+    });
+
+    body.append(apercuWrap, label, input, erreurMsg, aide);
+    majEtat();
+
+    requestAnimationFrame(() => {
+      if (!input.isConnected) return;
+      input.focus({ preventScroll: true });
+      input.select();
+    });
+
+    if (!Array.isArray(existingOrCount)) {
+      void getTourTypesAffichage().then((liste) => {
+        if (!input.isConnected || !Array.isArray(liste)) return;
+        listeExistante = liste;
+        if (!modifie) {
+          input.value = prochainNomTournee(liste);
+          input.select();
+        }
+        majEtat();
+      });
+    }
+  };
+
+  const soumettre = async () => {
+    if (enCours || !panneauApi) return;
+    const input = panneauApi.element.querySelector('#tourtype-name');
+    if (!(input instanceof HTMLInputElement)) return;
+    const value = input.value.trim();
+    const doublon = listeExistante
+      .some((item) => String(item?.name ?? item?.nom ?? '').trim().toLowerCase() === value.toLowerCase());
+    if (value.length < 1 || doublon) return;
+
+    enCours = true;
+    panneauApi.majAction({ chargement: true });
+    const created = await createTourType(value);
+    enCours = false;
+    if (created) {
+      panneauApi.fermer();
+    } else {
+      panneauApi.majAction({ chargement: false, desactive: false });
+    }
+  };
+
+  ouvrirPanneau({
+    titre: 'Nouvelle tournée',
+    largeur: 360,
+    action: {
+      libelle: 'Créer',
+      desactive: false,
+      onClick: soumettre,
+    },
+    construire,
   });
 }
 
