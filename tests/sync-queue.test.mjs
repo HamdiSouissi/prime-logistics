@@ -93,9 +93,17 @@ console.warn = (...args) => { avertissements.push(args.join(' ')); };
 let reponseSync = () => ({ results: [] });
 let lotsEnvoyes = [];
 let reseauCoupe = false;
+let statutHttpForce = null;
 let apercuActif = false;
 globalThis.fetch = async (url, options) => {
   if (reseauCoupe) throw new TypeError('Failed to fetch');
+  if (statutHttpForce !== null) {
+    return {
+      ok: false,
+      status: statutHttpForce,
+      json: async () => ({ ok: false, error: { code: 'SERVER_ERROR', message: `HTTP ${statutHttpForce}` } }),
+    };
+  }
   const action = decodeURIComponent(String(url).split('action=')[1] ?? '');
   const corps = JSON.parse(options?.body ?? '{}');
   let data;
@@ -109,6 +117,9 @@ globalThis.fetch = async (url, options) => {
   } else if (action === 'tours.sync') {
     lotsEnvoyes.push(corps.events);
     data = reponseSync(corps.events);
+  } else if (action === 'compte.domicile' || action === 'affectations.reorder' || action === 'affectations.reorder.reset') {
+    lotsEnvoyes.push([{ action, corps }]);
+    data = { ok: true };
   }
   return { ok: true, status: 200, json: async () => ({ ok: true, data }) };
 };
@@ -179,6 +190,88 @@ await file.enregistrerEvenement({ type: 'depart', tourId: 't2' });
 await file.synchroniser();
 await attendre();
 check('aperçu : aucun événement enregistré ni envoyé', await file.nombreEnAttente() === 0 && lotsEnvoyes.length === 0);
+
+// 8. 20 échecs réseau sur compte_domicile : l'événement reste toujours dans la file (pas dans refus).
+apercuActif = false;
+await auth.initAuth();
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'compte_domicile', tourId: 'compte', data: { label: 'Maison', lat: 48.85, lng: 2.35 } });
+for (let i = 0; i < 20; i += 1) {
+  await file.synchroniser();
+}
+await attendre();
+check('20 échecs réseau : compte_domicile toujours en file', await file.nombreEnAttente() === 1 && file.lireRefus().length === 0);
+
+// 9. 10 erreurs serveur HTTP 500 en moins de 24 h : l'événement reste toujours dans la file.
+reseauCoupe = false;
+statutHttpForce = 500;
+for (let i = 0; i < 10; i += 1) {
+  await file.synchroniser();
+}
+await attendre();
+check('10 erreurs serveur < 24 h : événement toujours en file', await file.nombreEnAttente() === 1 && file.lireRefus().length === 0);
+
+// 10. 10 erreurs serveur et `at` vieux de 25 h : retiré de la file et listé dans les refus.
+statutHttpForce = null;
+// Remplace l'événement en file par un événement âgé de 25 h déjà à 9 tentatives.
+const db = await new Promise((resolve, reject) => {
+  const r = globalThis.indexedDB.open('prime-sync', 2);
+  r.onsuccess = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+});
+const evts = await new Promise((resolve) => {
+  const tx = db.transaction('file', 'readonly');
+  const req = tx.objectStore('file').getAll();
+  tx.oncomplete = () => resolve(req.result);
+});
+await new Promise((resolve) => {
+  const tx = db.transaction('file', 'readwrite');
+  const s = tx.objectStore('file');
+  for (const e of evts) {
+    s.put({ ...e, at: new Date(Date.now() - 25 * 3600 * 1000).toISOString(), tentatives: 9 });
+  }
+  tx.oncomplete = resolve;
+});
+statutHttpForce = 500;
+await file.synchroniser();
+await attendre();
+statutHttpForce = null;
+check(
+  '10 erreurs serveur et > 24 h : événement évacué vers refus',
+  await file.nombreEnAttente() === 0 && file.lireRefus().some((r) => r.type === 'compte_domicile')
+);
+
+// 11. 10 erreurs serveur `tours.sync` en moins de 24 h : conservé ; puis > 24 h : évacué vers refus.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 't3', stopId: 's1' });
+reseauCoupe = false;
+reponseSync = (events) => ({ results: events.map((e) => ({ id: e.id, status: 'erreur' })) });
+for (let i = 0; i < 10; i += 1) {
+  await file.synchroniser();
+}
+await attendre();
+check('tours.sync 10 erreurs < 24 h : conservé en file', await file.nombreEnAttente() === 1 && file.lireRefus().length === 0);
+const evtsSync = await new Promise((resolve) => {
+  const tx = db.transaction('file', 'readonly');
+  const req = tx.objectStore('file').getAll();
+  tx.oncomplete = () => resolve(req.result);
+});
+await new Promise((resolve) => {
+  const tx = db.transaction('file', 'readwrite');
+  const s = tx.objectStore('file');
+  for (const e of evtsSync) {
+    s.put({ ...e, at: new Date(Date.now() - 25 * 3600 * 1000).toISOString(), tentatives: 9 });
+  }
+  tx.oncomplete = resolve;
+});
+await file.synchroniser();
+await attendre();
+check(
+  'tours.sync 10 erreurs et > 24 h : évacué vers refus',
+  await file.nombreEnAttente() === 0 && file.lireRefus().some((r) => r.type === 'arrivee')
+);
 
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);
 process.exit(failures === 0 ? 0 : 1);

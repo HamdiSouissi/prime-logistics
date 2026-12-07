@@ -19,7 +19,8 @@ const INTERVALLE_MS = 60000;
 const BACKOFF_MAX_MS = 15 * 60000;
 const CLE_REFUS = 'pl-sync-refus';
 const MAX_REFUS_GARDES = 50;
-const MAX_TENTATIVES_EVENEMENT = 5;
+const MAX_TENTATIVES_EVENEMENT = 10;
+const DUREE_MIN_AVANT_ABANDON_MS = 24 * 3600 * 1000;
 const STATUTS_ACQUITTES = ['recu', 'doublon', 'refuse'];
 
 let dbPromise = null;
@@ -60,6 +61,7 @@ function ouvrir() {
   dbPromise = new Promise((resolve, reject) => {
     const requete = globalThis.indexedDB?.open(BASE, 2);
     if (!requete) {
+      dbPromise = null;
       reject(new Error('IndexedDB indisponible'));
       return;
     }
@@ -69,7 +71,10 @@ function ouvrir() {
       if (!db.objectStoreNames.contains(STORE_CACHE)) db.createObjectStore(STORE_CACHE, { keyPath: 'cle' });
     };
     requete.onsuccess = () => resolve(requete.result);
-    requete.onerror = () => reject(requete.error);
+    requete.onerror = () => {
+      dbPromise = null;
+      reject(requete.error);
+    };
   });
   return dbPromise;
 }
@@ -201,23 +206,45 @@ export async function nombreEnAttente() {
   }
 }
 
+/** Vrai si au moins un événement du type donné attend encore dans la file. */
+export async function aEvenementEnAttente(type) {
+  if (typeof type !== 'string' || type === '') return false;
+  try {
+    const file = await lireFile();
+    return file.some((e) => e.type === type);
+  } catch {
+    return false;
+  }
+}
+
 async function lireFile() {
   const file = (await transaction('readonly', (store) => store.getAll())) ?? [];
   return file.sort((a, b) => a.seq - b.seq);
 }
 
+function estErreurServeur(err) {
+  const status = Number(err?.status) || 0;
+  return status >= 500;
+}
+
 /**
- * Enregistre une tentative échouée sur une liste d'événements ; au bout de 5 tentatives,
- * l'événement quitte la file principale vers `refuses` pour ne plus bloquer les suivants.
+ * Enregistre une tentative échouée (réponse serveur >= 500 ou résultat en erreur).
+ * Un événement n'est évacué vers `refuses` qu'à partir de 10 tentatives ET plus de 24 h d'âge.
  */
 async function marquerEchecEvenements(evenements, motif, refuses) {
+  const maintenant = Date.now();
   const aGarder = [];
   const aAbandonner = [];
   for (const ev of evenements) {
     const tentatives = (Number(ev.tentatives) || 0) + 1;
+    const creeLe = Date.parse(ev.at);
+    const ageMs = Number.isFinite(creeLe) ? (maintenant - creeLe) : 0;
     const maj = { ...ev, tentatives, derniereErreur: motif };
-    if (tentatives >= MAX_TENTATIVES_EVENEMENT) aAbandonner.push(maj);
-    else aGarder.push(maj);
+    if (tentatives >= MAX_TENTATIVES_EVENEMENT && ageMs > DUREE_MIN_AVANT_ABANDON_MS) {
+      aAbandonner.push(maj);
+    } else {
+      aGarder.push(maj);
+    }
   }
   await transaction('readwrite', (store) => {
     let req = null;
@@ -226,6 +253,7 @@ async function marquerEchecEvenements(evenements, motif, refuses) {
     return req;
   });
   refuses.push(...aAbandonner);
+  return aAbandonner.length;
 }
 
 /**
@@ -252,8 +280,12 @@ export function synchroniser({ automatique = false } = {}) {
         if (status >= 400 && status < 500 && status !== 429) {
           refuses.push(evt);
           await transaction('readwrite', (store) => store.delete(evt.id));
-        } else {
+        } else if (estErreurServeur(err)) {
           await marquerEchecEvenements([evt], err?.message || `HTTP ${status}`, refuses);
+          incident = true;
+          break;
+        } else {
+          // Erreur réseau / délai dépassé / 429 : ne compte jamais comme tentative.
           incident = true;
           break;
         }
@@ -278,8 +310,12 @@ export function synchroniser({ automatique = false } = {}) {
           if (status >= 400 && status < 500 && status !== 429) {
             refuses.push(evt);
             await transaction('readwrite', (store) => store.delete(evt.id));
-          } else {
+          } else if (estErreurServeur(err)) {
             await marquerEchecEvenements([evt], err?.message || `HTTP ${status}`, refuses);
+            incident = true;
+            break;
+          } else {
+            // Erreur réseau / délai dépassé / 429 : ne compte jamais comme tentative.
             incident = true;
             break;
           }
@@ -290,7 +326,17 @@ export function synchroniser({ automatique = false } = {}) {
     if (!incident) {
       for (let i = 0; i < syncFile.length; i += LOT) {
         const lot = syncFile.slice(i, i + LOT);
-        const reponse = await apiRequest('tours.sync', { events: lot });
+        let reponse;
+        try {
+          reponse = await apiRequest('tours.sync', { events: lot });
+        } catch (err) {
+          if (estErreurServeur(err)) {
+            const status = Number(err?.status) || 0;
+            await marquerEchecEvenements(lot, err?.message || `HTTP ${status}`, refuses);
+          }
+          incident = true;
+          break;
+        }
         const resultats = Array.isArray(reponse?.results) ? reponse.results : [];
         const parId = new Map(resultats.map((item) => [item?.id, item]));
         const acquittes = [];
@@ -318,15 +364,15 @@ export function synchroniser({ automatique = false } = {}) {
         }
         if (enEchec.length > 0) {
           incident = true;
-          await marquerEchecEvenements(
+          const abandonnes = await marquerEchecEvenements(
             enEchec.map((x) => x.ev),
             enEchec[0].motif,
             refuses
           );
-          if (acquittes.length === 0) {
-            // Si tout le lot a été évacué après 5 tentatives, on peut continuer sur le lot suivant.
+          if (acquittes.length === 0 && abandonnes === enEchec.length) {
+            // Si tout le lot a été évacué après 10 tentatives et > 24 h, on peut continuer sur le lot suivant.
             const restants = await nombreEnAttente();
-            if (restants > 0 && enEchec.every((x) => (Number(x.ev.tentatives) || 0) + 1 >= MAX_TENTATIVES_EVENEMENT)) {
+            if (restants > 0) {
               incident = false;
               continue;
             }

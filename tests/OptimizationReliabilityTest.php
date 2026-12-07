@@ -177,6 +177,59 @@ $avecCreneauxLarges = $optService->optimize(
 );
 $check('Créneaux larges 6h-12h : ordre identique à sans créneaux', $sansCreneaux['order'] === $avecCreneauxLarges['order']);
 
+// 3b. Départ à 05:30 avec créneaux 07:00-12:00 sur tous les points (attente devant le 1er magasin, aucun retard) : ordre identique à sans créneaux
+$sansCreneaux0530 = $optService->optimize($depot, $stops8, '2026-12-07T05:30:00+01:00', array_fill(0, 8, 600), [], false, null, [], true);
+$avecAttente0700 = $optService->optimize(
+    $depot,
+    $stops8,
+    '2026-12-07T05:30:00+01:00',
+    array_fill(0, 8, 600),
+    [],
+    false,
+    null,
+    array_fill(0, 8, ['start' => '07:00', 'end' => '12:00']),
+    true
+);
+$check('Départ 05h30 + créneaux 07h-12h (attente sans retard) : ordre identique à sans créneaux', $sansCreneaux0530['order'] === $avecAttente0700['order']);
+
+// 3c. Un seul magasin avec créneau 07h-10h, départ 05h30, où le placer en premier provoque 4 min d'attente (< 5 min) : ordre TSP gardé
+// Matrice 3 arrêts : trajet dépôt -> arrêt 0 = 5160 s (86 min -> arrivée 06h56, attente 240 s = 4 min avant 07h00),
+// ordre TSP optimal [0, 1, 2], alors qu'inverser vers [1, 0, 2] ou similaire supprimerait les 4 min d'attente (gain < 300 s).
+$matAttente4m = [
+    'durations' => [
+        [0.0, 5160.0, 5280.0, 6000.0],
+        [5160.0, 0.0, 300.0, 600.0],
+        [5280.0, 300.0, 0.0, 300.0],
+        [6000.0, 600.0, 300.0, 0.0],
+    ],
+    'distances' => [
+        [0.0, 50000.0, 52000.0, 60000.0],
+        [50000.0, 0.0, 3000.0, 6000.0],
+        [52000.0, 3000.0, 0.0, 3000.0],
+        [60000.0, 6000.0, 3000.0, 0.0],
+    ],
+];
+$providerAttente4m = new class($matAttente4m) implements RoutingProvider {
+    public function __construct(private readonly array $m) {}
+    public function matrix(array $points): array { return $this->m + ['source' => 'osrm']; }
+    public function route(array $points): array { return ['distance' => 1000.0, 'duration' => 100.0, 'geometry' => [], 'legs' => []]; }
+};
+$stops3 = array_slice($stops8, 0, 3);
+$optAttente4m = new OptimizationService($providerAttente4m, $solver14);
+$sansCreneau4m = $optAttente4m->optimize($depot, $stops3, '2026-12-07T05:30:00+01:00', [600, 600, 600], [], false, null, [], true);
+$avecAttente4m = $optAttente4m->optimize(
+    $depot,
+    $stops3,
+    '2026-12-07T05:30:00+01:00',
+    [600, 600, 600],
+    [],
+    false,
+    null,
+    [['start' => '07:00', 'end' => '10:00'], null, null],
+    true
+);
+$check('Attente 4 min (< min_gain_s 5 min) sur 1er arrêt : ordre TSP conservé', $sansCreneau4m['order'] === $avecAttente4m['order']);
+
 // 4. Multi-OSRM : panne du 1er serveur → bascule sur le 2e + cache 2e appel + double panne -> approx
 $tmpDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pl_osrm_test_' . bin2hex(random_bytes(4));
 $cacheDir = $tmpDir . DIRECTORY_SEPARATOR . 'cache';

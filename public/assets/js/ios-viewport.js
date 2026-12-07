@@ -27,7 +27,7 @@ function demarrerSonde() {
   sonde.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;pointer-events:none;visibility:hidden;';
 
   const attacherSonde = () => {
-    const parent = document.body || document.documentElement;
+    const parent = document.documentElement;
     if (parent && !sonde.isConnected) parent.appendChild(sonde);
   };
   attacherSonde();

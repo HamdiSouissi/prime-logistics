@@ -101,26 +101,43 @@ final class OptimizationService
                 $solution['method'] = 'windowed';
                 if ($depart !== null) {
                     $baseSim = $simulate($solution['order']);
-                    $hasWait = $baseSim !== null && array_sum($baseSim['waitS']) > 0.0;
-                    if ($baseSim !== null && ($baseSim['lateTotalS'] > 0.0 || $hasWait)) {
+                    $totalWaitS = $baseSim !== null ? (float) array_sum($baseSim['waitS']) : 0.0;
+                    if ($baseSim !== null && ($baseSim['lateTotalS'] > 0.0 || $totalWaitS >= (float) $this->minGainS)) {
+                        $finTotale = static function (array $order, float $endS) use ($matrix, $returnToDepot): float {
+                            if (!$returnToDepot || $order === []) {
+                                return $endS;
+                            }
+                            $last = $order[count($order) - 1];
+
+                            return $endS + (float) ($matrix['durations'][$last + 1][0] ?? 0.0);
+                        };
                         $planner = new TimeWindowPlanner($matrix['durations'], $windows, $serviceS, $depart, $legFactors);
                         $seeded = $planner->localSearchFrom($solution['order']);
                         $candidates = array_merge($seeded, $planner->bestOrders());
                         usort($candidates, static fn (array $a, array $b): int => $a['cost'] <=> $b['cost']);
                         $bestCand = $candidates[0];
-                        $cleanOrder = $this->solver->removeCrossings($bestCand['order'], $matrix['durations'], $returnToDepot);
-                        $cleanSim = $simulate($cleanOrder);
-                        if ($cleanSim !== null && $cleanSim['cost'] <= $bestCand['cost'] + 1e-6) {
-                            $bestCand['order'] = $cleanOrder;
+                        $baseEnd = $finTotale($solution['order'], (float) $baseSim['endS']);
+                        $candEnd = $finTotale($bestCand['order'], (float) $bestCand['endS']);
+                        $amelioreRetard = $bestCand['lateS'] < $baseSim['lateTotalS'] - 1e-6;
+                        $gainFinSuffisant = $bestCand['lateS'] <= $baseSim['lateTotalS'] + 1e-6
+                            && ($baseEnd - $candEnd) >= (float) $this->minGainS;
+                        if ($amelioreRetard || $gainFinSuffisant) {
+                            $cleanOrder = $this->solver->removeCrossings($bestCand['order'], $matrix['durations'], $returnToDepot);
+                            $cleanSim = $simulate($cleanOrder);
+                            if ($cleanSim !== null
+                                && $cleanSim['lateTotalS'] <= $bestCand['lateS'] + 1e-6
+                                && $finTotale($cleanOrder, (float) $cleanSim['endS']) <= $candEnd + 1e-6) {
+                                $bestCand['order'] = $cleanOrder;
+                            }
+                            $solution = [
+                                'order' => $bestCand['order'],
+                                'cost' => $this->sequenceTotal($matrix['durations'], $bestCand['order'], $returnToDepot),
+                                'distance' => $this->sequenceTotal($matrix['distances'], $bestCand['order'], $returnToDepot),
+                                'method' => 'windowed',
+                                'computation_ms' => (hrtime(true) - $started) / 1_000_000,
+                                'candidates' => array_slice($candidates, 0, 3),
+                            ];
                         }
-                        $solution = [
-                            'order' => $bestCand['order'],
-                            'cost' => $this->sequenceTotal($matrix['durations'], $bestCand['order'], $returnToDepot),
-                            'distance' => $this->sequenceTotal($matrix['distances'], $bestCand['order'], $returnToDepot),
-                            'method' => 'windowed',
-                            'computation_ms' => (hrtime(true) - $started) / 1_000_000,
-                            'candidates' => array_slice($candidates, 0, 3),
-                        ];
                     }
                 }
             }

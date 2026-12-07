@@ -3,12 +3,13 @@ import { el } from './ui/dom.js';
 import { ouvrirAlerte } from './ui/lg-alert.js';
 import { activateUpdateAndReload } from './pwa.js';
 import { show as showIsland } from './ui/island.js';
+import { estEnLigne } from './connectivite.js';
 
 const SERVER_CHECK_TIMEOUT_MS = 4000;
 const OFFLINE_MESSAGE = 'Pas de réseau · Actualisation impossible pour le moment';
 
 async function verifierServeurDisponible() {
-  if (globalThis.navigator?.onLine === false) return false;
+  if (!estEnLigne()) return false;
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller
     ? window.setTimeout(() => controller.abort(), SERVER_CHECK_TIMEOUT_MS)
@@ -53,7 +54,7 @@ export function openRefreshSheet({ onStart = null, onEnd = null } = {}) {
         libelle: 'Actualiser',
         role: 'default',
         onClick: async ({ fermer, bouton }) => {
-          if (globalThis.navigator?.onLine === false) {
+          if (!estEnLigne()) {
             notifierHorsLigne(fermer, onEnd);
             return false;
           }

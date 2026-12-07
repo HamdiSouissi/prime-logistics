@@ -5,6 +5,7 @@ import { show as showIsland } from './ui/island.js';
 import { majBadgeCalendrier } from './chauffeur-lg.js';
 import { ouvrirDateCalendrier } from './screens/history.js';
 import { SCREENS, getState } from './state.js';
+import { estEnLigne } from './connectivite.js';
 
 const POLL_MS = 60000;
 const STORAGE_KEY = 'pl_notif_vues';
@@ -63,7 +64,7 @@ async function marquerLue(id) {
 
 async function marquerToutesLues() {
   majBadgeCalendrier(0);
-  if (getApercu() !== null || globalThis.navigator?.onLine === false) return;
+  if (getApercu() !== null || !estEnLigne()) return;
   try {
     const res = await apiRequest('notifications.read', { all: true });
     majBadgeCalendrier(Number(res?.count) || 0);
@@ -96,7 +97,7 @@ function afficherNotification(notif) {
 
 /** Récupère les notifications non lues du chauffeur et met à jour la pastille du Dock. */
 export async function verifierNotifications({ silencieuse = false } = {}) {
-  if (enCours || !estChauffeurConnecte() || globalThis.navigator?.onLine === false) return;
+  if (enCours || !estChauffeurConnecte() || !estEnLigne()) return;
   if (globalThis.document?.visibilityState !== 'visible') return;
   enCours = true;
   try {

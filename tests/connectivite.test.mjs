@@ -128,14 +128,35 @@ await conn.verifierReseau({ retryDelayMs: 5 });
 assert.equal(conn.estEnLigne(), true);
 assert.equal(getState().offline, false);
 
-// 4. Événement jamais acquitté quitte la file après 5 tentatives
+// 4. Événement jamais acquitté : conservé < 24 h même après 10 tentatives, puis évacué si > 24 h
 await auth.initAuth();
 await sync.enregistrerEvenement({ type: 'pause', tourId: 't-bloque' });
-await sync.synchroniser(); // tentative 1 (ou fin de celle lancée par enregistrerEvenement)
-for (let i = 0; i < 4; i += 1) {
+await sync.synchroniser();
+for (let i = 0; i < 9; i += 1) {
   await sync.synchroniser();
 }
-assert.equal(await sync.nombreEnAttente(), 0, 'la file doit être vidée après 5 non-acquittements');
+assert.equal(await sync.nombreEnAttente(), 1, 'la file doit conserver l’événement tant que 24 h ne sont pas dépassées');
+
+const dbConn = await new Promise((resolve, reject) => {
+  const r = globalThis.indexedDB.open('prime-sync', 2);
+  r.onsuccess = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+});
+const evtsConn = await new Promise((resolve) => {
+  const tx = dbConn.transaction('file', 'readonly');
+  const req = tx.objectStore('file').getAll();
+  tx.oncomplete = () => resolve(req.result);
+});
+await new Promise((resolve) => {
+  const tx = dbConn.transaction('file', 'readwrite');
+  const s = tx.objectStore('file');
+  for (const e of evtsConn) {
+    s.put({ ...e, at: new Date(Date.now() - 25 * 3600 * 1000).toISOString() });
+  }
+  tx.oncomplete = resolve;
+});
+await sync.synchroniser();
+assert.equal(await sync.nombreEnAttente(), 0, 'la file doit être vidée après >= 10 tentatives et > 24 h');
 assert.ok(sync.lireRefus().some((r) => r.tourId === 't-bloque'), 'l’événement bloqué doit être tracé dans refus');
 
 console.log('OK connectivite.test.mjs');

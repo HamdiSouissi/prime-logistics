@@ -53,13 +53,25 @@ function authEnv() {
 
 /**
  * Synchronise le domicile entre le compte serveur et les réglages locaux.
- * Protège un téléphone partagé grâce à `homeOwnerId`.
+ * Protège un téléphone partagé grâce à `homeOwnerId`, adopte un domicile
+ * d'avant cette version (`homeOwnerId` null) et préserve une modification
+ * locale encore en attente dans la file hors ligne.
  */
-export function synchroniserDomicileSession(serverDomicile, userId, { estApercu = false } = {}) {
+export async function synchroniserDomicileSession(serverDomicile, userId, { estApercu = false } = {}) {
   if (estApercu || typeof userId !== 'string' || userId === '') return;
+  const { aEvenementEnAttente, enregistrerEvenement } = await import('./sync-queue.js');
+  if (await aEvenementEnAttente('compte_domicile')) return;
+
   const env = authEnv();
-  const local = loadSettings(env);
+  let local = loadSettings(env);
   let next = null;
+
+  // Domicile enregistré avant la mise à jour (sans homeOwnerId) : adopté pour le compte connecté.
+  if (local.home && (local.homeOwnerId === null || local.homeOwnerId === undefined || local.homeOwnerId === '')) {
+    next = saveSettings(env, { homeOwnerId: userId });
+    local = next;
+  }
+
   if (serverDomicile && Number.isFinite(Number(serverDomicile.lat)) && Number.isFinite(Number(serverDomicile.lng))) {
     next = saveSettings(env, {
       home: {
@@ -71,9 +83,11 @@ export function synchroniserDomicileSession(serverDomicile, userId, { estApercu 
     });
   } else if (local.home && local.homeOwnerId === userId) {
     // Migration douce d'un domicile déjà enregistré localement pour cet utilisateur.
-    void apiRequest('compte.domicile', local.home).catch(() => {});
-  } else if (local.home && local.homeOwnerId !== userId) {
-    // Téléphone partagé : le domicile local appartient à un autre compte (ou propriétaire inconnu).
+    void apiRequest('compte.domicile', local.home).catch(() => {
+      void enregistrerEvenement({ type: 'compte_domicile', tourId: 'compte', data: local.home });
+    });
+  } else if (local.home && local.homeOwnerId && local.homeOwnerId !== userId) {
+    // Téléphone partagé : le domicile local appartient à un autre compte.
     next = saveSettings(env, { home: null, homeOwnerId: null });
   }
   if (next && getState().settings) {
@@ -89,7 +103,7 @@ export function synchroniserDomicileSession(serverDomicile, userId, { estApercu 
 export function initAuth() {
   onSessionExpired(sessionExpiree);
   return apiRequest('auth.me')
-    .then((data) => {
+    .then(async (data) => {
       if (data?.sansCompte === true) {
         // Mode V1.1 sans compte : aucun écran de connexion, comportement inchangé.
         modeCompte = false;
@@ -101,7 +115,7 @@ export function initAuth() {
       apercu = data?.apercu && typeof data.apercu === 'object' ? data.apercu : null;
       setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
       if (utilisateur?.id) {
-        synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: apercu !== null });
+        await synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: apercu !== null });
       }
       return { outcome: 'session', utilisateur, entreprise };
     })
@@ -158,7 +172,7 @@ export function apresConnexion(data, motDePasseSaisi) {
   entreprise = data?.entreprise ?? null;
   setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
   if (utilisateur?.id) {
-    synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: false });
+    void synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: false });
   }
   if (utilisateur?.doitChangerMdp) {
     motDePasseTemporaire = typeof motDePasseSaisi === 'string' ? motDePasseSaisi : null;

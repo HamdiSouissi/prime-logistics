@@ -15,6 +15,7 @@ import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
 import { loadSettings } from './storage.js';
+import { estEnLigne } from './connectivite.js';
 import {
   animerEntreeNotification,
   animerSortieNotification,
@@ -627,7 +628,7 @@ export async function chargerEnDirect({ fenetre, onClickTour, initial = false })
     }
     const hasNotif = afficherNotificationEchec(echecsNonAcquittes);
 
-    const horsLigne = globalThis.navigator?.onLine === false;
+    const horsLigne = !estEnLigne();
     if (!horsLigne) {
       dernierSuccesLf = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     }

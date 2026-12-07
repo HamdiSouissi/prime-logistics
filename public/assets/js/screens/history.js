@@ -20,7 +20,6 @@ import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { lireCache } from '../sync-queue.js';
 import { enregistrerOrdreAffectation } from '../affectations.js';
 import { show as showIsland } from '../ui/island.js';
-import { afficherCapsuleActivite, creerTimeoutAbort } from '../ui/lg-activity.js';
 
 const WEEKDAYS = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 
@@ -631,13 +630,15 @@ async function sauvegarderOrdrePlanifiee(aff, depot, stops, order) {
     historyPlannedEdit: null,
     mapPreview: construirePreviewPlanifiee(aff, depot, orderedStops),
   });
-  showIsland({
-    icon: 'check',
-    tone: 'success',
-    title: horsLigne ? 'Ordre enregistré hors ligne' : 'Ordre enregistré',
-    detail: horsLigne ? 'Sera synchronisé dès le retour du réseau' : '',
-    duration: 2200,
-  });
+  if (res.queued) {
+    showIsland({
+      icon: 'check',
+      tone: 'success',
+      title: 'Ordre enregistré hors ligne',
+      detail: 'Sera synchronisé dès le retour du réseau',
+      duration: 2200,
+    });
+  }
 }
 
 function renderPlannedView(root, state) {

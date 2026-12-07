@@ -3,6 +3,7 @@
 // en 4 étapes : 1 Points · 2 Chauffeurs · 3 Date · 4 Résultat.
 
 import { apiRequest } from '../api.js';
+import { estEnLigne } from '../connectivite.js';
 import { getEntreprise } from '../auth.js';
 import { couleurTournee, initialesNom, nomCourt } from '../bureau-format.js';
 import {
@@ -135,7 +136,7 @@ function formaterJjMm(dateIso) {
 }
 
 function estHorsLigne() {
-  return typeof navigator !== 'undefined' && navigator.onLine === false;
+  return !estEnLigne();
 }
 
 function creerEtatInitial() {

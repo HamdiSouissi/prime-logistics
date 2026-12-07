@@ -17,6 +17,7 @@ import { SCREENS, getState, setState } from './state.js';
 import { makeId } from './storage.js';
 import { enseigneColor, placeContact } from './v11.js';
 import { ecrireCache, enregistrerEvenement, lireCache } from './sync-queue.js';
+import { estEnLigne } from './connectivite.js';
 
 const DUREE_CACHE_MS = 60_000; // rafraîchissement au plus une fois par minute
 
@@ -250,7 +251,7 @@ export async function enregistrerOrdreAffectation(affectationId, placeIds, { aff
     if (item) item.ordre_modifie_par_chauffeur = false;
   }
 
-  let horsLigne = globalThis.navigator?.onLine === false;
+  let horsLigne = !estEnLigne();
   let capsule = null;
   let timeout = null;
   if (!horsLigne) {
@@ -360,7 +361,7 @@ export async function preparerAffectation(affectation) {
   }
 
   // V1.2 M5 : hors ligne, un calcul déjà fait pour cette affectation reste valable.
-  if (navigator.onLine === false && state.tour?.affectationId === affectation.affectation_id) return true;
+  if (!estEnLigne() && state.tour?.affectationId === affectation.affectation_id) return true;
 
   // Priorité au cache local `planning_reorders` s'il contient un ordre plus récent non encore synchronisé.
   let placesOrdonnees = affectation.places ?? [];
@@ -399,7 +400,7 @@ export async function preparerAffectation(affectation) {
       ? { departAt: `${affectation.date}T${affectation.depart_prevu}:00` }
       : {}),
   });
-  if (navigator.onLine === false) {
+  if (!estEnLigne()) {
     // Pas de calcul sans réseau : l'ordre de la tournée type est gardé.
     const { show } = await import('./ui/island.js');
     show({ icon: 'warning', title: 'Hors ligne : ordre de la tournée type, sans calcul. Recalculez dès que le réseau revient.', duration: 8000 });

@@ -9,6 +9,7 @@ import { apiRequest } from './api.js';
 import { getApercu, getUtilisateur } from './auth.js';
 import { getPosition } from './geo.js';
 import { getState } from './state.js';
+import { estEnLigne } from './connectivite.js';
 
 const PAS_MS = 20000;        // cadence du contrôle (au plus une fois toutes les 20 s)
 const PERIODE_MS = 60000;    // envoi automatique toutes les 60 s
@@ -44,7 +45,7 @@ function pas() {
     return;
   }
   // Uniquement en ligne ; hors ligne, on laissera le prochain pas reprendre.
-  if (globalThis.navigator?.onLine === false) return;
+  if (!estEnLigne()) return;
 
   const position = getPosition();
   if (!position || !Number.isFinite(position.lat) || !Number.isFinite(position.lng)) return;

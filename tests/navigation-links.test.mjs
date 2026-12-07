@@ -135,11 +135,33 @@ assert.equal(typeof fakeTimerCb, 'function');
 fakeTimerCb();
 assert.equal(fakeWin.location.href, 'https://waze.com/ul?ll=48.85,2.35&navigate=yes');
 
+// Un blur (ex. alerte iOS « adresse invalide ») ne doit PAS empêcher le repli web
+fakeTimerCb = null;
+cleared = false;
+listenersDoc.clear();
+listenersWin.clear();
+fakeWin.location.href = '';
+fakeDoc.visibilityState = 'visible';
+ouvrirNavigation(
+  { app: 'waze://?ll=48.85,2.35&navigate=yes', web: 'https://waze.com/ul?ll=48.85,2.35&navigate=yes' },
+  {
+    window: fakeWin,
+    document: fakeDoc,
+    setTimeout: (cb) => { fakeTimerCb = cb; return 43; },
+    clearTimeout: () => { cleared = true; },
+  },
+);
+for (const cb of listenersWin.get('blur') ?? []) cb();
+assert.equal(cleared, false, 'Un blur ne doit pas annuler le minuteur de repli');
+fakeTimerCb();
+assert.equal(fakeWin.location.href, 'https://waze.com/ul?ll=48.85,2.35&navigate=yes');
+
 // Annulation sur passage en arrière-plan
 fakeTimerCb = null;
 cleared = false;
 listenersDoc.clear();
 listenersWin.clear();
+fakeDoc.visibilityState = 'visible';
 ouvrirNavigation(
   { app: 'waze://?ll=48.85,2.35&navigate=yes', web: 'https://waze.com/ul?ll=48.85,2.35&navigate=yes' },
   {

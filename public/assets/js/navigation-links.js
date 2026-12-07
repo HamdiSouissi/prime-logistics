@@ -78,7 +78,6 @@ export function ouvrirNavigation({ app, web }, deps = {}) {
     }
     doc?.removeEventListener?.('visibilitychange', onVisibility);
     win.removeEventListener?.('pagehide', cleanup);
-    win.removeEventListener?.('blur', cleanup);
   };
 
   const onVisibility = () => {
@@ -87,7 +86,6 @@ export function ouvrirNavigation({ app, web }, deps = {}) {
 
   doc?.addEventListener?.('visibilitychange', onVisibility);
   win.addEventListener?.('pagehide', cleanup);
-  win.addEventListener?.('blur', cleanup);
 
   timerId = setTimer(() => {
     const visible = !doc || doc.visibilityState === 'visible';
