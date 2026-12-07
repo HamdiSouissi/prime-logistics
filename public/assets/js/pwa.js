@@ -1,14 +1,14 @@
-// PWA : mises à jour proposées, recharge contrôlé, nettoyage total et prompt d'installation.
-import { showToast } from './ui/toast.js';
+// PWA : mises à jour automatiques fiables, rechargement différé si saisie en cours, réinitialisation.
 import { show as showIsland } from './ui/island.js';
 import { STORAGE_PREFIX } from './storage.js';
 
 const RELOAD_NOTICE_KEY = 'prime-logistics-v0:reload-notice';
+const INTERVALLE_VERIF_MS = 5 * 60000;
 
 let deferredPrompt = null;
-let waitingWorker = null;
 let reloadRequested = false;
 let reloadScheduled = false;
+let reloadPending = false;
 
 export function isStandalone() {
   return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -34,11 +34,11 @@ function reloadOnce() {
   window.location.reload();
 }
 
-/** Active une version en attente, recharge, puis affiche « Application à jour ». */
+/** Active une version en attente, recharge, puis affiche « Application mise à jour ». */
 export async function activateUpdateAndReload() {
   reloadRequested = true;
   try {
-    sessionStorage.setItem(RELOAD_NOTICE_KEY, 'Application à jour');
+    sessionStorage.setItem(RELOAD_NOTICE_KEY, 'Application mise à jour');
   } catch {
     // Stockage indisponible : le rechargement reste utile sans message.
   }
@@ -55,9 +55,6 @@ export async function activateUpdateAndReload() {
     // HTTP ou navigateur sans service worker : on recharge quand même.
   }
 
-  // Audit PERF-05 : on attend que le nouveau service worker prenne la main
-  // (controllerchange → reloadOnce, voir initPwa) ; iOS Safari peut mettre plus
-  // de 250 ms à activer la version : repli au bout de 3 s seulement.
   if (!navigator.serviceWorker?.controller) {
     window.setTimeout(reloadOnce, 250);
     return;
@@ -123,41 +120,87 @@ export function consumeReloadNotice() {
     const message = sessionStorage.getItem(RELOAD_NOTICE_KEY);
     if (!message) return;
     sessionStorage.removeItem(RELOAD_NOTICE_KEY);
-    showToast(message);
+    showIsland({ icon: 'check', title: message, duration: 3000 });
   } catch {
     // Rien à afficher si le stockage est indisponible.
   }
 }
 
-function offerUpdate(worker) {
-  if (waitingWorker === worker) return;
-  // Première visite : aucune ancienne version ne contrôle la page, rien à mettre à jour.
-  if (!navigator.serviceWorker?.controller) return;
-  waitingWorker = worker;
-
-  showIsland({
-    icon: 'refresh',
-    title: 'Nouvelle version disponible',
-    detail: 'Prête à être installée',
-    action: {
-      label: 'Mettre à jour',
-      onClick: () => { void activateUpdateAndReload(); },
-    },
-    duration: 0,
+function estSaisieEnCours() {
+  const actif = document.activeElement;
+  if (actif && actif.tagName) {
+    const tag = actif.tagName.toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || actif.isContentEditable) {
+      return true;
+    }
+  }
+  const fenetresEdition = [
+    '.affecter-dialog',
+    '.lg-edit-modal',
+    '[data-ecran="addpoint"]:not([hidden])',
+    '[data-ecran="tourneelibre"]:not([hidden])',
+  ];
+  return fenetresEdition.some((sel) => {
+    const node = document.querySelector(sel);
+    return Boolean(node && !node.closest('[hidden]'));
   });
 }
 
-function watchUpdates(registration) {
-  if (registration.waiting) offerUpdate(registration.waiting);
+function rechargerDesQuePossible() {
+  try {
+    if (!sessionStorage.getItem(RELOAD_NOTICE_KEY)) {
+      sessionStorage.setItem(RELOAD_NOTICE_KEY, 'Application mise à jour');
+    }
+  } catch {
+    // Stockage indisponible : le rechargement reste utile sans message.
+  }
 
-  registration.addEventListener('updatefound', () => {
-    const installing = registration.installing;
-    if (!installing) return;
-    installing.addEventListener('statechange', () => {
-      if (installing.state === 'installed' && registration.waiting) {
-        offerUpdate(registration.waiting);
+  if (!estSaisieEnCours()) {
+    reloadOnce();
+    return;
+  }
+  if (reloadPending) return;
+  reloadPending = true;
+
+  const verifier = () => {
+    if (estSaisieEnCours()) return;
+    document.removeEventListener('focusout', surFocusOut);
+    document.removeEventListener('visibilitychange', surVisibilite);
+    document.removeEventListener('click', surClic);
+    reloadOnce();
+  };
+  const surFocusOut = () => window.setTimeout(verifier, 50);
+  const surClic = () => window.setTimeout(verifier, 80);
+  const surVisibilite = () => {
+    if (document.visibilityState === 'visible') verifier();
+  };
+  document.addEventListener('focusout', surFocusOut);
+  document.addEventListener('click', surClic);
+  document.addEventListener('visibilitychange', surVisibilite);
+}
+
+/** Interroge le service worker actif pour connaître sa version exacte. */
+export async function lireVersionServiceWorker(timeoutMs = 1500) {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker) return null;
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timer = window.setTimeout(() => resolve(null), timeoutMs);
+    channel.port1.onmessage = (event) => {
+      window.clearTimeout(timer);
+      const data = event.data;
+      if (!data || typeof data.version !== 'string') {
+        resolve(null);
+        return;
       }
-    });
+      resolve({ version: data.version, assetVersion: String(data.assetVersion || '') });
+    };
+    try {
+      worker.postMessage({ type: 'VERSION' }, [channel.port2]);
+    } catch {
+      window.clearTimeout(timer);
+      resolve(null);
+    }
   });
 }
 
@@ -172,19 +215,21 @@ export function initPwa() {
     deferredPrompt = null;
   });
 
+  let controleurCourant = navigator.serviceWorker?.controller ?? null;
   navigator.serviceWorker?.addEventListener('controllerchange', () => {
-    if (reloadRequested) reloadOnce();
+    const precedent = controleurCourant;
+    controleurCourant = navigator.serviceWorker?.controller ?? null;
+    if (!precedent && !reloadRequested) return;
+    rechargerDesQuePossible();
   });
 
   if ('serviceWorker' in navigator) {
     return navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((registration) => {
-        watchUpdates(registration);
-        // Audit PERF-05 : une PWA iOS reste des jours en mémoire ; on cherche une
-        // nouvelle version à chaque retour au premier plan (au plus toutes les 30 min).
+        registration.update().catch(() => undefined);
         let derniereVerification = Date.now();
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState !== 'visible' || Date.now() - derniereVerification < 30 * 60000) return;
+          if (document.visibilityState !== 'visible' || Date.now() - derniereVerification < INTERVALLE_VERIF_MS) return;
           derniereVerification = Date.now();
           registration.update().catch(() => undefined);
         });

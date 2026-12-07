@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v116';
-const ASSET_VERSION = 'v116';
+const VERSION = 'prime-v117';
+const ASSET_VERSION = 'v117';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -128,6 +128,7 @@ const SHELL_ASSETS = [
   '/assets/js/ui/dom.js',
   '/assets/js/ui/focus-trap.js',
   '/assets/js/ui/format.js',
+  '/assets/js/ui/heure-24h.js',
   '/assets/js/ui/icones-dock.js',
   '/assets/js/ui/island.js',
   '/assets/js/ui/keyboard.js',
@@ -169,8 +170,7 @@ async function precache() {
 }
 
 self.addEventListener('install', (event) => {
-  // Pas de skipWaiting ici : la mise à jour est proposée à l'utilisateur, jamais imposée.
-  event.waitUntil(precache());
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -187,7 +187,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'VERSION') {
-    event.source?.postMessage({ type: 'VERSION', version: VERSION, assetVersion: ASSET_VERSION });
+    const cible = event.ports?.[0] || event.source;
+    cible?.postMessage({ type: 'VERSION', version: VERSION, assetVersion: ASSET_VERSION });
     return;
   }
   if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -254,7 +255,7 @@ async function cacheFirst(request) {
   const cached = await cache.match(key);
   if (cached) return cached;
 
-  const response = await fetch(request);
+  const response = await fetch(request, { cache: 'no-cache' });
   if (response.ok) await cache.put(key, response.clone());
   return response;
 }
@@ -262,7 +263,7 @@ async function cacheFirst(request) {
 async function tileFirst(request) {
   const cache = await caches.open(TILE_CACHE);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response.ok) {
       await cache.put(request, response.clone());
       await trimTiles(cache);

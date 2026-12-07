@@ -8,7 +8,7 @@ const WRITE_ACTIONS = new Set([
   'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
   'places.save', 'places.archive', 'places.delete',
   'tourtypes.save', 'tourtypes.move_places', 'tourtypes.delete',
-  'planning.assign', 'planning.unassign', 'planning.copy_previous_week',
+  'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week',
   'affectations.reorder', 'affectations.reorder.reset', 'notifications.read', 'push.abonner', 'push.desabonner',
   'tours.sync', 'tours.position', 'tours.reopen',
   'users.create', 'users.update', 'users.reset_password', 'users.deactivate',

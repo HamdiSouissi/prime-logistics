@@ -3,12 +3,13 @@
 // `planning.unassign`, `planning.copy_previous_week`) ; échec réseau : message
 // gris + « Réessayer », jamais de donnée inventée.
 
-import { SCREENS, getState, setState } from './state.js';
+import { SCREENS, getState, setState, updateQuietly } from './state.js';
 import { apiRequest, formaterErreurApi, invaliderCacheApi } from './api.js';
 import { getUtilisateur, getEntreprise } from './auth.js';
 import { show } from './ui/island.js';
 import { notifierBureau } from './liquid-glass.js';
 import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
+import { prenomDe } from './bureau-format.js';
 
 const planningWeekCache = new Map(); // lundi ISO -> réponse planning.week
 let planningGeneration = 0;
@@ -193,15 +194,22 @@ export async function ouvrirAffectation(date, affectation = null, tourtypeIdPres
     ? entreprise.reglages.heureDepartHabituelle.slice(0, 5)
     : '05:00';
   const tourtypeId = affectation?.tourtype_id ? String(affectation.tourtype_id) : (tourtypeIdPreselection ? String(tourtypeIdPreselection) : null);
+  const departInitial = affectation?.depart_prevu ? String(affectation.depart_prevu).slice(0, 5) : departDefaut;
   setState({
     screen: SCREENS.AFFECTATION,
     affectationSheet: {
       date,
-      affectationId: affectation?.id ?? null,
+      affectationId: affectation?.id ? String(affectation.id) : null,
       tourtypeId,
+      tourtypeNom: affectation?.tourtype_nom ? String(affectation.tourtype_nom) : '',
+      statut: affectation?.statut ? String(affectation.statut) : 'prevue',
       chauffeurId: affectation?.chauffeur_id ? String(affectation.chauffeur_id) : null,
-      depart: affectation?.depart_prevu ?? departDefaut,
+      depart: departInitial,
       departDefaut,
+      initialDate: date,
+      initialChauffeurId: affectation?.chauffeur_id ? String(affectation.chauffeur_id) : null,
+      initialDepart: departInitial,
+      chauffeurPickerOpen: false,
       saving: false,
       error: null,
     },
@@ -209,6 +217,36 @@ export async function ouvrirAffectation(date, affectation = null, tourtypeIdPres
     affectationLoading: true,
   });
   await rechargerOptions();
+}
+
+/** Charge en silence la semaine contenant `dateIso` si absente du cache local. */
+export async function assurerSemaineEnCache(dateIso) {
+  const lundi = lundiDeIso(dateIso);
+  if (planningWeekCache.has(lundi)) return planningWeekCache.get(lundi);
+  try {
+    const data = await apiRequest('planning.week', { date: lundi });
+    if (data && Array.isArray(data.days)) {
+      planningWeekCache.set(data.lundi || lundi, data);
+      const courant = getState().affectationSheet;
+      if (courant && courant.date === dateIso) {
+        setState({ affectationSheet: { ...courant } });
+      }
+      return data;
+    }
+  } catch {
+    // Silencieux : la liste des chauffeurs reste utilisable sans mention d'occupation.
+  }
+  return null;
+}
+
+/** Retourne les affectations connues pour `dateIso` (semaine courante ou cache). */
+export function affectationsPourDate(dateIso) {
+  const semaineActive = getState().planningWeek;
+  const jourActif = semaineActive?.days?.find((d) => d.date === dateIso);
+  if (jourActif) return jourActif.affectations ?? [];
+  const enCache = planningWeekCache.get(lundiDeIso(dateIso));
+  const jourCache = enCache?.days?.find((d) => d.date === dateIso);
+  return jourCache?.affectations ?? [];
 }
 
 /** Charge les options de la feuille (`tourtypes.stats` + `users.list` actifs). */
@@ -262,6 +300,12 @@ export function patchAffectation(patch) {
   // setState (pas updateQuietly) : les puces et le bandeau de conflit sont
   // redessinés à chaque sélection.
   setState({ affectationSheet: { ...courant, ...patch } });
+}
+
+export function patchAffectationSilencieux(patch) {
+  const courant = getState().affectationSheet;
+  if (!courant) return;
+  updateQuietly({ affectationSheet: { ...courant, ...patch } });
 }
 
 export function fermerAffectation() {
@@ -351,12 +395,97 @@ function appliquerRetraitOptimiste(week, affectationId) {
   return suivante;
 }
 
-/** « Enregistrer » : mise à jour optimiste immédiate, `planning.assign`, puis un seul rechargement silencieux. */
+function appliquerModificationOptimiste(week, sheet, options, serveurAffectation = null) {
+  if (!week || !Array.isArray(week.days)) return week;
+  const suivante = clonerSemaine(week);
+  let existante = null;
+  for (const jour of suivante.days) {
+    const trouve = jour.affectations.find((a) => String(a.id) === String(sheet.affectationId));
+    if (trouve) existante = trouve;
+    jour.affectations = jour.affectations.filter((a) => String(a.id) !== String(sheet.affectationId));
+  }
+  const jourCible = suivante.days.find((d) => d.date === sheet.date);
+  if (!jourCible) return suivante;
+
+  const chauffeur = (options?.comptes ?? []).find((c) => String(c.id) === String(sheet.chauffeurId));
+  const item = serveurAffectation
+    ? { ...serveurAffectation }
+    : {
+      id: String(sheet.affectationId),
+      tourtype_id: String(sheet.tourtypeId ?? existante?.tourtype_id ?? ''),
+      tourtype_nom: sheet.tourtypeNom || existante?.tourtype_nom || 'Tournée',
+      ponctuelle: Boolean(existante?.ponctuelle),
+      chauffeur_id: String(sheet.chauffeurId),
+      chauffeur_nom: chauffeur?.nom ?? existante?.chauffeur_nom ?? '',
+      depart_prevu: sheet.depart ? sheet.depart.slice(0, 5) : null,
+      statut: existante?.statut ?? 'prevue',
+      ordre_modifie_par_chauffeur: Boolean(existante?.ordre_modifie_par_chauffeur)
+        && sheet.date === sheet.initialDate
+        && String(sheet.chauffeurId) === String(sheet.initialChauffeurId),
+    };
+  jourCible.affectations.push(item);
+  jourCible.affectations.sort((a, b) => String(a.depart_prevu ?? '').localeCompare(String(b.depart_prevu ?? '')));
+  return suivante;
+}
+
+/** « Enregistrer » : modification (`planning.modifier`) ou création (`planning.assign`), sans recharger toute la page. */
 export async function enregistrerAffectation() {
   const state = getState();
   const sheet = state.affectationSheet;
-  if (!sheet || !sheet.tourtypeId || !sheet.chauffeurId || sheet.saving) return;
+  if (!sheet || !sheet.chauffeurId || sheet.saving) return;
 
+  if (sheet.affectationId) {
+    const snapshot = state.planningWeek ? clonerSemaine(state.planningWeek) : null;
+    const optimiste = snapshot ? appliquerModificationOptimiste(snapshot, sheet, state.affectationOptions) : null;
+    const lundiSnapshot = snapshot?.lundi ?? lundiDeIso(sheet.initialDate || sheet.date);
+    if (optimiste) {
+      planningWeekCache.set(lundiSnapshot, optimiste);
+      setState({ planningWeek: optimiste });
+    }
+    const optionsSnapshot = state.affectationOptions;
+    fermerAffectation();
+
+    try {
+      const res = await apiRequest('planning.modifier', {
+        affectation_id: sheet.affectationId,
+        date: sheet.date,
+        depart_prevu: sheet.depart,
+        chauffeur_id: sheet.chauffeurId,
+      });
+      const affServeur = res?.affectation ?? null;
+      if (snapshot && affServeur) {
+        const miseAJour = appliquerModificationOptimiste(snapshot, sheet, optionsSnapshot, affServeur);
+        planningWeekCache.set(lundiSnapshot, miseAJour);
+        setState({ planningWeek: miseAJour });
+      }
+      const lundiCible = lundiDeIso(sheet.date);
+      if (lundiCible !== lundiSnapshot) {
+        planningWeekCache.delete(lundiCible);
+      }
+
+      const ancienCh = optionsSnapshot?.comptes?.find((c) => String(c.id) === String(sheet.initialChauffeurId));
+      const nouveauCh = optionsSnapshot?.comptes?.find((c) => String(c.id) === String(sheet.chauffeurId));
+      const prenomAncien = prenomDe(ancienCh?.nom) || 'Ancien chauffeur';
+      const prenomNouveau = prenomDe(nouveauCh?.nom || affServeur?.chauffeur_nom) || 'Chauffeur';
+      const chauffeurChange = String(sheet.chauffeurId) !== String(sheet.initialChauffeurId);
+      const message = chauffeurChange
+        ? `Tournée modifiée · ${prenomAncien} et ${prenomNouveau} prévenus`
+        : `Tournée modifiée · ${prenomNouveau} prévenu`;
+      notifierBureau(message, res?.conflit ? { detail: res.conflit, duree: 3500 } : undefined);
+
+      invaliderCacheApi('tourtypes.stats');
+      await rechargerSemaine();
+    } catch (error) {
+      if (snapshot) {
+        planningWeekCache.set(lundiSnapshot, snapshot);
+        setState({ planningWeek: snapshot });
+      }
+      notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 4000 });
+    }
+    return;
+  }
+
+  if (!sheet.tourtypeId) return;
   const snapshot = state.planningWeek ? clonerSemaine(state.planningWeek) : null;
   const optimiste = snapshot ? appliquerAffectationOptimiste(snapshot, sheet, state.affectationOptions) : null;
   const lundiSnapshot = snapshot?.lundi ?? lundiDeIso(sheet.date);
@@ -368,7 +497,7 @@ export async function enregistrerAffectation() {
 
   try {
     await apiRequest('planning.assign', {
-      affectation_id: sheet.affectationId ?? null,
+      affectation_id: null,
       date: sheet.date,
       tourtype_id: sheet.tourtypeId,
       chauffeur_id: sheet.chauffeurId,

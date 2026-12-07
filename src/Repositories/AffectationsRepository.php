@@ -132,6 +132,49 @@ final class AffectationsRepository extends Repository
     }
 
     /**
+     * Met à jour une affectation prévue sur la même ligne (date, heure, chauffeur).
+     * Réinitialise l'ordre personnalisé du chauffeur uniquement si le chauffeur ou le jour change.
+     */
+    public function modifier(
+        string $id,
+        string $date,
+        string $departPrevu,
+        string $chauffeurId,
+        bool $reinitialiserOrdre
+    ): void {
+        if ($reinitialiserOrdre) {
+            $this->run(
+                "UPDATE affectations
+                 SET date = ?, depart_prevu = ?, chauffeur_id = ?,
+                     ordre_chauffeur_json = NULL, ordre_modifie_par_chauffeur = 0, ordre_modifie_le = NULL
+                 WHERE entreprise_id = ? AND id = ? AND statut = 'prevue'",
+                [$date, $departPrevu, $chauffeurId, $this->entreprise(), $id]
+            );
+            return;
+        }
+        $this->run(
+            "UPDATE affectations
+             SET date = ?, depart_prevu = ?, chauffeur_id = ?
+             WHERE entreprise_id = ? AND id = ? AND statut = 'prevue'",
+            [$date, $departPrevu, $chauffeurId, $this->entreprise(), $id]
+        );
+    }
+
+    /** Cherche une autre affectation du même chauffeur le même jour (avertissement non bloquant). */
+    public function autreDuJourChauffeur(string $date, string $chauffeurId, string $exclureId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT a.id, a.depart_prevu, tt.nom AS tournee_type_nom
+             FROM affectations a
+             JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
+             WHERE a.entreprise_id = ? AND a.date = ? AND a.chauffeur_id = ? AND a.id <> ?
+             ORDER BY a.depart_prevu
+             LIMIT 1',
+            [$this->entreprise(), $date, $chauffeurId, $exclureId]
+        );
+    }
+
+    /**
      * Copie de la semaine précédente : ajoute seulement les affectations
      * absentes (n'écrase jamais), ignore les journées passées.
      * @return array{0: int, 1: int} [copiées, déjà affectées]

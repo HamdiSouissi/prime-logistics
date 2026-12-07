@@ -65,7 +65,7 @@ $activateStart = strpos($sw, "addEventListener('activate'");
 $installBlock = $installStart !== false && $activateStart !== false
     ? substr($sw, $installStart, $activateStart - $installStart)
     : '';
-$check('mise à jour non forcée à l’installation', !str_contains($installBlock, 'self.skipWaiting()'));
+$check('activation immédiate à l’installation (skipWaiting)', str_contains($installBlock, 'self.skipWaiting()'));
 
 preg_match('/const SHELL_ASSETS = \[(.*?)\];/s', $sw, $assetBlock);
 preg_match_all("/'([^']+)'/", $assetBlock[1] ?? '', $matches);
@@ -832,6 +832,14 @@ $check(
         && str_contains($sw, 'await cache.match(key)')
         && !str_contains($sw, 'caches.match(request)')
         && str_contains($sw, '.filter((name) => name !== SHELL_CACHE && name !== TILE_CACHE)')
+        && str_contains($sw, "fetch(request, { cache: 'no-cache' })")
+);
+$check(
+    'cache HTTP sans ?v= en no-cache et sans Expires 1 an sur CSS/JS',
+    !str_contains($htaccess, 'ExpiresByType text/css')
+        && !str_contains($htaccess, 'ExpiresByType application/javascript')
+        && !str_contains($htaccess, 'ExpiresByType text/javascript')
+        && str_contains($htaccess, 'Header set Cache-Control "no-cache" env=UNVERSIONED_ASSET')
 );
 $shellStart = strpos($sw, 'async function shellFirst');
 $shellBlock = $shellStart === false ? '' : substr($sw, $shellStart, strpos($sw, 'async function cacheFirst') - $shellStart);

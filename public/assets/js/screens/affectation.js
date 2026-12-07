@@ -3,6 +3,9 @@
 import { getState } from '../state.js';
 import { getUtilisateur } from '../auth.js';
 import { clear, el, icon } from '../ui/dom.js';
+import { creerChampHeure, validerHeure24 } from '../ui/heure-24h.js';
+import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { notifierBureau } from '../liquid-glass.js';
 import {
   couleurTournee,
   formaterDureeEstimee,
@@ -12,9 +15,12 @@ import {
   prenomDe,
 } from '../bureau-format.js';
 import {
+  affectationsPourDate,
+  assurerSemaineEnCache,
   enregistrerAffectation,
   fermerAffectation,
   patchAffectation,
+  patchAffectationSilencieux,
   rechargerOptions,
   retirerAffectation,
 } from '../planning-actions.js';
@@ -25,6 +31,34 @@ function libelleDateComplete(dateIso) {
   const date = new Date(`${dateIso}T12:00:00`);
   const texte = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
   return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
+function formaterDateCourte(dateIso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateIso ?? ''))) return '';
+  return new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
+    .format(new Date(`${dateIso}T12:00:00`));
+}
+
+function aujourdHuiIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function svgChevronDroit() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'M9 5l7 7-7 7');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2.4');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
 }
 
 function iconeCoche() {
@@ -184,18 +218,64 @@ export function renderAffectation(root, state) {
   const jour = sheet ? jours.find((d) => d.date === sheet.date) : null;
   const affectationsJour = jour?.affectations ?? [];
   const conflitsSet = conflitsParAffectationId(affectationsJour);
+  const estModification = Boolean(sheet?.affectationId);
+  const estLectureSeule = estModification && Boolean(sheet?.statut && sheet.statut !== 'prevue');
 
   const enfants = [
-    el('h2', { className: 'affecter-title', attrs: { id: 'affecter-ttl' }, text: 'Affecter une tournée' }),
-    el('p', { className: 'sub affecter-date', text: sheet ? libelleDateComplete(sheet.date) : '' }),
+    el('h2', {
+      className: 'affecter-title',
+      attrs: { id: 'affecter-ttl' },
+      text: estModification ? 'Modifier la tournée' : 'Affecter une tournée',
+    }),
+    el('p', {
+      className: 'sub affecter-date',
+      text: estModification
+        ? (sheet?.tourtypeNom || '')
+        : (sheet ? libelleDateComplete(sheet.date) : ''),
+    }),
   ];
 
-  if (chargement) {
+  if (estLectureSeule) {
+    const chauffeurNom = nomCourt(options?.comptes?.find((c) => c.id === String(sheet?.chauffeurId))?.nom || '');
+    const msgStatut = sheet.statut === 'en_cours'
+      ? `Tournée commencée à ${sheet.depart || '—'}`
+      : (sheet.statut === 'terminee' ? 'Tournée terminée' : 'Tournée non faite');
     enfants.push(
-      el('p', { className: 'cap', text: 'TOURNÉE TYPE' }),
-      lignesChargement(3),
-      el('p', { className: 'cap', text: 'CHAUFFEUR' }),
-      lignesChargement(4),
+      el('div', { className: 'notice notice--warning affecter-error' }, [
+        icon('warning', 16),
+        el('span', { text: msgStatut }),
+      ]),
+      el('div', { className: 'gc affecter-mod-gc' }, [
+        el('div', { className: 'opt affecter-mod-row' }, [
+          el('span', { className: 'affecter-depart-label', text: 'Date' }),
+          el('span', { className: 'sub num', text: formaterDateCourte(sheet.date) }),
+        ]),
+        el('div', { className: 'opt affecter-mod-row' }, [
+          el('span', { className: 'affecter-depart-label', text: 'Départ' }),
+          el('span', { className: 'sub num', text: sheet.depart || '—' }),
+        ]),
+        chauffeurNom ? el('div', { className: 'opt affecter-mod-row' }, [
+          el('span', { className: 'affecter-depart-label', text: 'Chauffeur' }),
+          el('span', { className: 'sub', text: chauffeurNom }),
+        ]) : null,
+      ].filter(Boolean)),
+      el('div', { className: 'affecter-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'pill pk affecter-submit',
+          text: 'Fermer',
+          on: { click: () => fermerAffectation() },
+        }),
+      ]),
+    );
+  } else if (chargement) {
+    enfants.push(
+      el('p', { className: 'cap', text: estModification ? 'PARAMÈTRES' : 'TOURNÉE TYPE' }),
+      lignesChargement(estModification ? 3 : 3),
+      ...(estModification ? [] : [
+        el('p', { className: 'cap', text: 'CHAUFFEUR' }),
+        lignesChargement(4),
+      ]),
     );
   } else if (!options) {
     enfants.push(
@@ -207,6 +287,194 @@ export function renderAffectation(root, state) {
         el('button', { type: 'button', className: 'pill pg affecter-cancel', text: 'Annuler', on: { click: () => fermerAffectation() } }),
         el('button', { type: 'button', className: 'pill pk affecter-submit', text: 'Réessayer', on: { click: () => void rechargerOptions() } }),
       ]),
+    );
+  } else if (estModification) {
+    const tourtypeSelectionne = options.tourtypes.find((t) => String(t.id) === String(sheet?.tourtypeId)) ?? null;
+    if (!sheet.tourtypeNom && tourtypeSelectionne?.nom) {
+      enfants[1].textContent = tourtypeSelectionne.nom;
+    }
+    const chauffeursActifs = options.comptes.filter((c) => c.role === 'chauffeur' || String(c.id) === String(sheet?.chauffeurId));
+    const chauffeurSel = options.comptes.find((c) => c.id === String(sheet?.chauffeurId));
+    const affectationsDateCible = affectationsPourDate(sheet.date);
+    const aujourdhui = aujourdHuiIso();
+
+    const inputDateCache = el('input', {
+      className: 'tl-date-native',
+      attrs: {
+        id: 'affectation-date',
+        type: 'date',
+        value: sheet.date,
+        min: aujourdhui,
+        'aria-label': 'Date de la tournée',
+      },
+      on: {
+        change: (e) => {
+          const val = e.target.value;
+          if (!val || val < aujourdhui) {
+            notifierBureau('Choisissez une date à partir d’aujourd’hui.', { ton: 'danger' });
+            e.target.value = sheet.date;
+            return;
+          }
+          if (val !== sheet.date) {
+            patchAffectation({ date: val });
+            void assurerSemaineEnCache(val);
+          }
+        },
+      },
+    });
+
+    const btnDate = el('button', {
+      type: 'button',
+      className: 'affecter-mod-val',
+      text: formaterDateCourte(sheet.date),
+      on: {
+        click: () => {
+          if (typeof inputDateCache.showPicker === 'function') {
+            try {
+              inputDateCache.showPicker();
+              return;
+            } catch {
+              // Repli clic/focus.
+            }
+          }
+          inputDateCache.focus();
+          inputDateCache.click();
+        },
+      },
+    });
+
+    let btnSubmit = null;
+    const calculerDesactive = (departVal) => {
+      const aChange = sheet.date !== sheet.initialDate
+        || departVal !== sheet.initialDepart
+        || String(sheet.chauffeurId ?? '') !== String(sheet.initialChauffeurId ?? '');
+      return !aChange || !sheet.chauffeurId || !validerHeure24(departVal) || Boolean(sheet.saving);
+    };
+
+    const champHeure = creerChampHeure({
+      valeur: sheet.depart ?? '05:00',
+      id: 'affectation-depart',
+      ariaLabel: 'Heure de départ',
+      className: 'pt-input pt-input--time num affecter-depart-inp',
+      onInput: (val) => {
+        patchAffectationSilencieux({ depart: val });
+        if (btnSubmit) btnSubmit.disabled = calculerDesactive(val);
+      },
+      onChange: (val) => {
+        patchAffectation({ depart: val });
+      },
+    });
+
+    const carteModif = el('div', { className: 'gc affecter-mod-gc' }, [
+      el('div', { className: 'opt affecter-mod-row affecter-mod-date-wrap' }, [
+        el('label', { className: 'affecter-depart-label', attrs: { for: 'affectation-date' }, text: 'Date' }),
+        btnDate,
+        inputDateCache,
+      ]),
+      el('label', { className: 'opt affecter-mod-row', attrs: { for: 'affectation-depart' } }, [
+        el('span', { className: 'affecter-depart-label', text: 'Départ' }),
+        champHeure,
+      ]),
+      el('button', {
+        type: 'button',
+        className: 'opt affecter-mod-row affecter-mod-driver-btn',
+        attrs: { 'aria-expanded': String(Boolean(sheet.chauffeurPickerOpen)) },
+        on: { click: () => patchAffectation({ chauffeurPickerOpen: !sheet.chauffeurPickerOpen }) },
+      }, [
+        el('span', { className: 'affecter-depart-label', text: 'Chauffeur' }),
+        el('span', { className: 'affecter-mod-driver-val' }, [
+          el('span', { text: nomCourt(chauffeurSel?.nom) || 'Choisir' }),
+          svgChevronDroit(),
+        ]),
+      ]),
+    ]);
+
+    let listeChauffeurs = null;
+    if (sheet.chauffeurPickerOpen) {
+      listeChauffeurs = el('div', {
+        className: 'gc affecter-drivers affecter-mod-drivers',
+        attrs: { role: 'radiogroup', 'aria-label': 'Chauffeur' },
+      });
+      const comptesTries = [...chauffeursActifs].sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr'));
+      for (const compte of comptesTries) {
+        const sel = String(compte.id) === String(sheet?.chauffeurId);
+        const autre = affectationsDateCible.find((a) => String(a.chauffeur_id) === String(compte.id)
+          && String(a.id) !== String(sheet.affectationId));
+        const mentionOccupe = autre
+          ? `A déjà ${autre.tourtype_nom}${autre.depart_prevu ? ` · ${String(autre.depart_prevu).slice(0, 5)}` : ''}`
+          : '';
+        const radio = el('input', {
+          className: 'rep-cb',
+          attrs: {
+            type: 'radio',
+            name: 'affecter-chauffeur',
+            value: String(compte.id),
+            checked: sel,
+            'aria-label': nomCourt(compte.nom),
+          },
+          on: {
+            change: () => {
+              patchAffectation({ chauffeurId: String(compte.id) });
+            },
+          },
+        });
+        listeChauffeurs.append(el('label', { className: `opt${sel ? ' sel' : ''}` }, [
+          el('span', { className: 'av', attrs: { 'aria-hidden': 'true' }, text: initialesNom(compte.nom) }),
+          el('span', { className: 'affecter-opt__body' }, [
+            el('span', { className: 'affecter-opt__title', text: nomCourt(compte.nom) }),
+            mentionOccupe ? el('span', { className: 'sub num', text: mentionOccupe }) : null,
+          ]),
+          radio,
+        ]));
+      }
+    }
+
+    btnSubmit = el('button', {
+      type: 'button',
+      className: 'pill pk affecter-submit',
+      text: 'Enregistrer',
+      attrs: { disabled: calculerDesactive(sheet.depart) },
+      on: { click: () => void enregistrerAffectation() },
+    });
+
+    enfants.push(
+      carteModif,
+      listeChauffeurs,
+      sheet?.error
+        ? el('div', { className: 'notice notice--error affecter-error' }, [icon('warning', 16), el('span', { text: sheet.error })])
+        : null,
+      el('div', { className: 'affecter-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'pill pg affecter-cancel',
+          text: 'Annuler',
+          on: { click: () => fermerAffectation() },
+        }),
+        btnSubmit,
+      ]),
+      el('button', {
+        type: 'button',
+        className: 'pill affecter-remove',
+        text: 'Retirer du planning',
+        attrs: { disabled: Boolean(sheet?.saving) },
+        on: {
+          click: () => {
+            ouvrirAlerte({
+              icone: 'trash',
+              titre: 'Retirer du planning ?',
+              message: `${sheet.tourtypeNom || 'Cette tournée'} sera retirée du ${formaterDateCourte(sheet.date)}.`,
+              boutons: [
+                { libelle: 'Annuler', role: 'cancel' },
+                {
+                  libelle: 'Retirer',
+                  role: 'destructive',
+                  onClick: () => { void retirerAffectation(); },
+                },
+              ],
+            });
+          },
+        },
+      }),
     );
   } else {
     const nomsTries = options.tourtypes.map((t) => t.nom);
@@ -276,24 +544,13 @@ export function renderAffectation(root, state) {
       el('div', { className: 'opt' }, [
         el('label', { className: 'affecter-depart-label', attrs: { for: 'affectation-depart' }, text: 'Heure de départ' }),
         fin !== '' ? el('span', { className: 'num sub affecter-depart-fin', text: `fin ${fin}` }) : null,
-        el('input', {
-          className: 'num affecter-depart-inp',
-          attrs: {
-            id: 'affectation-depart',
-            type: 'text',
-            inputmode: 'numeric',
-            maxlength: '5',
-            size: '5',
-            value: sheet?.depart ?? '05:00',
-            'aria-label': 'Heure de départ',
-          },
-          on: {
-            change: (event) => {
-              const val = event.currentTarget.value.trim();
-              const ok = /^([01]\d|2[0-3]):[0-5]\d$/.test(val);
-              patchAffectation({ depart: ok ? val : (sheet?.departDefaut ?? '05:00') });
-            },
-          },
+        creerChampHeure({
+          valeur: sheet?.depart ?? '05:00',
+          id: 'affectation-depart',
+          ariaLabel: 'Heure de départ',
+          className: 'pt-input pt-input--time num affecter-depart-inp',
+          onInput: (val) => patchAffectationSilencieux({ depart: val }),
+          onChange: (val) => patchAffectation({ depart: val }),
         }),
       ]),
     ]);

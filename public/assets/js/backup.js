@@ -15,6 +15,7 @@ import { showToast } from './ui/toast.js';
 import { ouvrirAlerte } from './ui/lg-alert.js';
 import { creerControleSegmente, ouvrirPanneau } from './ui/lg-panel.js';
 import { el } from './ui/dom.js';
+import { formatHeure24 } from './ui/format.js';
 import { setState } from './state.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -42,7 +43,8 @@ function formaterDateSauvegarde(iso) {
   if (!iso) return 'Date inconnue';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return 'Date inconnue';
-  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+  const datePart = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' }).format(d);
+  return `${datePart} ${formatHeure24(d)}`;
 }
 
 const BACKUP_ID = 'local';

@@ -3,7 +3,7 @@
 
 import { el, icon } from './ui/dom.js';
 import { splitLabel } from './ui/clarte.js';
-import { windowLabel } from './ui/format.js';
+import { formatHeure24, windowLabel } from './ui/format.js';
 import { enseigneLabel, nomArret, stopDurationMin } from './v11.js';
 import { getPlaces, loadSettings } from './storage.js';
 import { openNavigationTo } from './live-actions.js';
@@ -26,10 +26,7 @@ function environment() {
 
 /** « 07:42 » depuis une date ISO ; texte vide si la date est absente ou invalide. */
 function clock(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return formatHeure24(value);
 }
 
 function close() {

@@ -10,7 +10,8 @@ import { ouvrirRgpd } from './rgpd.js';
 import { playIconFeedback } from '../ui/motion.js';
 import { show } from '../ui/island.js';
 import { showToast } from '../ui/toast.js';
-import { openRefreshSheet } from '../refresh.js';
+import { lancerMiseAJourSilencieuse, openRefreshSheet } from '../refresh.js';
+import { lireVersionServiceWorker } from '../pwa.js';
 import { dayKey, listTours } from '../history-store.js';
 import { exportRows, historyExportTable } from '../import-actions.js';
 import { apiRequest, derniereSynchro } from '../api.js';
@@ -33,6 +34,7 @@ import {
 } from '../ui/clarte.js';
 import { enregistrerEvenement, nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 import { estBureau } from '../liquid-glass.js';
+import { formatHeure24 } from '../ui/format.js';
 import { openInstallGuide } from '../install.js';
 import {
   activerNotifications, desactiverNotifications, endpointPushActuel,
@@ -193,7 +195,7 @@ function rondInitiales(nom) {
 function sousLigneSynchronisation() {
   const moment = derniereSynchro();
   if (moment === null) return 'À jour';
-  const heure = new Date(moment).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const heure = formatHeure24(moment);
   return `À jour · ${heure}`;
 }
 
@@ -413,22 +415,33 @@ function group(title, rows) {
 }
 
 function openAbout() {
-  const cacheTag = (document.body.dataset.assetVersion || '').trim();
-  const versionTexte = cacheTag ? `Version ${VERSION} (${cacheTag})` : `Version ${VERSION}`;
+  const pageTag = (document.body.dataset.assetVersion || '').trim();
+  const versionTexte = pageTag ? `Version ${VERSION} (${pageTag})` : `Version ${VERSION}`;
 
   ouvrirPanneau({
     titre: 'À propos',
     largeur: 340,
     construire(corps, api) {
+      const versionEl = el('p', { className: 'lg-about__ver', text: versionTexte });
       const entete = el('div', { className: 'lg-about__head' }, [
         el('img', {
           className: 'lg-about__icon',
           attrs: { src: 'assets/brand/prime-icon.svg', alt: 'Prime Logistics', width: '64', height: '64' },
         }),
         el('h3', { className: 'lg-about__name', text: 'Prime Logistics' }),
-        el('p', { className: 'lg-about__ver', text: versionTexte }),
+        versionEl,
         el('p', { className: 'lg-about__credit', text: 'Développé par Prime Vision Solutions · 2026' }),
       ]);
+
+      void lireVersionServiceWorker().then((swInfo) => {
+        if (!versionEl.isConnected || !swInfo?.assetVersion) return;
+        if (pageTag && swInfo.assetVersion !== pageTag) {
+          versionEl.textContent = `Version ${VERSION} (page ${pageTag} · cache ${swInfo.assetVersion}) · Mise à jour en cours…`;
+          void lancerMiseAJourSilencieuse();
+        } else {
+          versionEl.textContent = `Version ${VERSION} (${swInfo.assetVersion})`;
+        }
+      });
 
       const ligne = (libelle, onClick) => el('button', {
         className: 'lg-panel__row',

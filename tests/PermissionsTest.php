@@ -333,6 +333,7 @@ $matrice = [
     'tourtypes.delete' => ['admin', 'dispatcher'],
     'planning.week' => ['admin', 'dispatcher'],
     'planning.assign' => ['admin', 'dispatcher'],
+    'planning.modifier' => ['admin', 'dispatcher'],
     'planning.unassign' => ['admin', 'dispatcher'],
     'planning.copy_previous_week' => ['admin', 'dispatcher'],
     'tours.today' => ['admin', 'dispatcher', 'chauffeur'],
@@ -363,6 +364,9 @@ $payloads = [
     'tourtypes.save' => static fn (): array => ['tourtype' => ['nom' => 'Perm Type', 'places' => []]],
     'planning.week' => static fn (): array => ['date' => $today],
     'planning.assign' => static fn (): array => ['date' => date('Y-m-d', strtotime($today) + 2 * 86400), 'tourtype_id' => $T2, 'chauffeur_id' => $KARIM2_A, 'depart_prevu' => '05:30'],
+    'planning.modifier' => static function () use (&$affPermId, $today, $KARIM2_A): array {
+        return ['affectation_id' => $affPermId ?? '', 'date' => date('Y-m-d', strtotime($today) + 2 * 86400), 'chauffeur_id' => $KARIM2_A, 'depart_prevu' => '05:45'];
+    },
     'planning.copy_previous_week' => static fn (): array => ['date' => $today],
     'tours.today' => static fn (): array => [],
     'tours.sync' => static fn (): array => ['events' => [$eventSync]],
@@ -417,6 +421,7 @@ $ecriture = [
     'tourtypes.save' => ['tourtype' => ['nom' => 'Sans CSRF', 'places' => []]],
     'tourtypes.delete' => ['id' => $ttPermId],
     'planning.assign' => ['date' => $today, 'tourtype_id' => $T1, 'chauffeur_id' => $KARIM_A],
+    'planning.modifier' => ['affectation_id' => $AFF_TODAY, 'date' => $today, 'chauffeur_id' => $KARIM_A, 'depart_prevu' => '05:30'],
     'planning.unassign' => ['id' => $AFF_TODAY],
     'planning.copy_previous_week' => ['date' => $today],
     'tours.sync' => ['events' => [$eventSync]],
@@ -688,6 +693,7 @@ foreach ([
     ['tours.sync', ['events' => [['id' => Repository::uuid(), 'type' => 'depart', 'tourId' => Repository::uuid(), 'at' => date('c')]]]],
     ['places.save', ['place' => ['nom' => 'Aperçu', 'lat' => 45.7, 'lng' => 4.8]]],
     ['places.delete', ['id' => $L_DC]],
+    ['planning.modifier', ['affectation_id' => $AFF_TODAY, 'date' => $today, 'chauffeur_id' => $KARIM_A, 'depart_prevu' => '05:30']],
     ['auth.password', ['current' => 'MotDePasseAdminA', 'password' => 'NeDoitPasPasser1']],
     ['users.create', ['nom' => 'Pirate', 'email' => 'pirate@test.fr', 'role' => 'admin']],
 ] as [$actionEcrite, $corps]) {

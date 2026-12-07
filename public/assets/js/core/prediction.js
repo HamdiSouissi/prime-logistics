@@ -2,6 +2,8 @@
 // Les durées des tronçons viennent de la planification ; elles sont seulement
 // réévaluées selon la tranche horaire après chaque action terrain.
 
+import { formatHeure24 } from '../ui/format.js';
+
 const COEFFICIENTS = [
   ['00:00', 1.00], ['06:30', 1.15], ['07:00', 1.45],
   ['09:30', 1.20], ['16:00', 1.45], ['19:30', 1.05],
@@ -26,12 +28,10 @@ export function plannedDeparture(now = new Date(), habitual = '05:00') {
   return rounded.toISOString();
 }
 
-/** Libellé court « HH:MM » dans le fuseau du téléphone. */
+/** Libellé court « HH:MM » en 24 h (fuseau Europe/Paris). */
 export function clockLabel(iso) {
   if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(date);
+  return formatHeure24(iso) || '—';
 }
 
 /**

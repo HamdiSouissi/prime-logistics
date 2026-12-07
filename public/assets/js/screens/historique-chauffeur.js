@@ -3,7 +3,7 @@ import { clear, el, icon } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
 import { couleurTournee } from '../bureau-format.js';
-import { formatDistance, formatDuration } from '../ui/format.js';
+import { formatDistance, formatDuration, formatHeure24 } from '../ui/format.js';
 import { listTours } from '../history-store.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { sheetHeader } from '../ui/clarte.js';
@@ -54,7 +54,7 @@ function heureCourt(iso) {
   if (!iso) return '—';
   const ts = Date.parse(String(iso).replace(' ', 'T'));
   if (!Number.isFinite(ts)) return '—';
-  return new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return formatHeure24(ts) || '—';
 }
 
 function dateCleTournee(tour) {

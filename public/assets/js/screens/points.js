@@ -12,6 +12,7 @@ import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
 import { clear, el, icon } from '../ui/dom.js';
+import { creerChampHeure } from '../ui/heure-24h.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneColor, enseigneLabel, synchroniserCarnetLieux } from '../v11.js';
 import {
@@ -300,13 +301,17 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     acAdresse.handleInput(inputAdresse.value);
   });
 
-  const inputDebut = el('input', {
-    className: 'pt-input pt-input--time',
-    attrs: { id: 'pt-deb', type: 'time', value: etat.creneau_debut },
+  const inputDebut = creerChampHeure({
+    valeur: etat.creneau_debut,
+    id: 'pt-deb',
+    ariaLabel: 'Début du créneau',
+    autoriserVide: true,
   });
-  const inputFin = el('input', {
-    className: 'pt-input pt-input--time',
-    attrs: { id: 'pt-fin', type: 'time', value: etat.creneau_fin },
+  const inputFin = creerChampHeure({
+    valeur: etat.creneau_fin,
+    id: 'pt-fin',
+    ariaLabel: 'Fin du créneau',
+    autoriserVide: true,
   });
   const inputTel = el('input', {
     className: 'pt-input',

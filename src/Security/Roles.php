@@ -67,6 +67,7 @@ final class Roles
         'tourtypes.delete' => self::ENCADREMENT,
         'planning.week' => self::ENCADREMENT,
         'planning.assign' => self::ENCADREMENT,
+        'planning.modifier' => self::ENCADREMENT,
         'planning.unassign' => self::ENCADREMENT,
         'planning.copy_previous_week' => self::ENCADREMENT,
         // V1.3.2 : calendrier du chauffeur, ses propres affectations + réorganisation.
@@ -127,6 +128,7 @@ final class Roles
         'tourtypes.move_places',
         'tourtypes.delete',
         'planning.assign',
+        'planning.modifier',
         'planning.unassign',
         'planning.copy_previous_week',
         'affectations.reorder',

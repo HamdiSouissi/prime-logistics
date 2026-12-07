@@ -2,6 +2,7 @@
 // Ouverte depuis l'accueil, le détail d'une tournée type et « Corriger › » de l'import.
 // Toutes les saisies passent par updateQuietly : aucune re-rendu ne casse la frappe.
 import { clear, el, icon } from '../ui/dom.js';
+import { creerChampHeure } from '../ui/heure-24h.js';
 import { initSheet } from '../ui/sheet.js';
 import { estBureau } from '../liquid-glass.js';
 import { createAutocomplete } from '../autocomplete.js';
@@ -553,16 +554,26 @@ export function renderAddPoint(root, state) {
     customRow.append(
       el('label', { className: 'pl-ap__custom-field' }, [
         el('span', { className: 'pl-ap__custom-label', text: 'Début' }),
-        el('input', {
-          attrs: { type: 'time', value: win.start ?? '' },
-          on: { change: (event) => patchAddPoint({ window: { ...(current.window ?? {}), start: event.target.value || null } }) },
+        creerChampHeure({
+          valeur: win.start ?? '',
+          ariaLabel: 'Début du créneau',
+          autoriserVide: true,
+          onInput: (val, ok) => {
+            if (ok) patchAddPoint({ window: { ...(getState().addPoint?.window ?? {}), start: val || null } });
+          },
+          onChange: (val) => patchAddPoint({ window: { ...(getState().addPoint?.window ?? {}), start: val || null } }),
         }),
       ]),
       el('label', { className: 'pl-ap__custom-field' }, [
         el('span', { className: 'pl-ap__custom-label', text: 'Fin' }),
-        el('input', {
-          attrs: { type: 'time', value: win.end ?? '' },
-          on: { change: (event) => patchAddPoint({ window: { ...(current.window ?? {}), end: event.target.value || null } }) },
+        creerChampHeure({
+          valeur: win.end ?? '',
+          ariaLabel: 'Fin du créneau',
+          autoriserVide: true,
+          onInput: (val, ok) => {
+            if (ok) patchAddPoint({ window: { ...(getState().addPoint?.window ?? {}), end: val || null } });
+          },
+          onChange: (val) => patchAddPoint({ window: { ...(getState().addPoint?.window ?? {}), end: val || null } }),
         }),
       ]),
     );

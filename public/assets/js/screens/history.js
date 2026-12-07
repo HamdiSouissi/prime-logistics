@@ -1,6 +1,6 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
-import { formatDistance, formatDuration, windowLabel } from '../ui/format.js';
+import { formatDistance, formatDuration, formatHeure24, windowLabel } from '../ui/format.js';
 import { recomputeTotals } from '../live-tour.js';
 import { dayKey, monthGrid, monthLabel } from '../history-store.js';
 import {
@@ -32,7 +32,7 @@ function stat(value, label) {
 
 function clock(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return formatHeure24(iso) || '—';
 }
 
 function tourDay(tour) {

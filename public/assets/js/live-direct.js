@@ -4,6 +4,7 @@
 // Rafraîchi toutes les 20 s UNIQUEMENT quand l'écran est ouvert et la page visible.
 
 import { clear, el, icon } from './ui/dom.js';
+import { formatHeure24 } from './ui/format.js';
 import { apiRequest, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
@@ -630,7 +631,7 @@ export async function chargerEnDirect({ fenetre, onClickTour, initial = false })
 
     const horsLigne = !estEnLigne();
     if (!horsLigne) {
-      dernierSuccesLf = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      dernierSuccesLf = formatHeure24(new Date());
     }
     const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour });
     fenetre.replaceChildren(...contenu);

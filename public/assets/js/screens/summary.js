@@ -1,6 +1,6 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
-import { formatDistance, formatDuration } from '../ui/format.js';
+import { formatDistance, formatDuration, formatHeure24 } from '../ui/format.js';
 import { distanceM, recomputeTotals } from '../live-tour.js';
 import { leaveSummary, openNavigationTo, retrySummaryArchive } from '../live-actions.js';
 import { openHistory } from '../history-actions.js';
@@ -21,7 +21,7 @@ function stat(value, label, variant = '') {
 
 function clock(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return formatHeure24(iso) || '—';
 }
 
 function signedDuration(seconds) {

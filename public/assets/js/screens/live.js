@@ -1,6 +1,6 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
-import { formatDistance, formatDuration, windowLabel } from '../ui/format.js';
+import { formatDistance, formatDuration, formatHeure24, windowLabel } from '../ui/format.js';
 import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import { chronoTournee } from '../chauffeur-lg.js';
@@ -50,7 +50,7 @@ window.addEventListener('prime:screen-change', (event) => {
 
 function clock(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return formatHeure24(iso) || '—';
 }
 
 function environment() {

@@ -2,6 +2,7 @@
 // Création ponctuelle, réutilisation depuis l'Historique et alerte de renommage.
 
 import { clear, el } from '../ui/dom.js';
+import { creerChampHeure } from '../ui/heure-24h.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { getEntreprise } from '../auth.js';
 import { initialesNom, prenomDe } from '../bureau-format.js';
@@ -577,18 +578,17 @@ function construireGroupeQuand(majPied) {
     }),
   ]);
 
-  const inputHeure = el('input', {
-    className: 'pt-input pt-input--time num',
-    attrs: { id: 'tl-heure', type: 'time', value: tl.heureDepart },
-    on: {
-      change: (e) => {
-        tl.heureDepart = e.target.value || HEURE_DEFAUT;
-        majPied();
-      },
-      input: (e) => {
-        tl.heureDepart = e.target.value;
-        majPied();
-      },
+  const inputHeure = creerChampHeure({
+    valeur: tl.heureDepart,
+    id: 'tl-heure',
+    ariaLabel: 'Heure de départ',
+    onInput: (val) => {
+      tl.heureDepart = val;
+      majPied();
+    },
+    onChange: (val) => {
+      tl.heureDepart = val || HEURE_DEFAUT;
+      majPied();
     },
   });
 

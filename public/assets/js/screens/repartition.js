@@ -30,6 +30,7 @@ import { chargerPlanning } from '../planning-actions.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { clear, el } from '../ui/dom.js';
+import { creerChampHeure } from '../ui/heure-24h.js';
 import { creerSvgIconeTournee, fondIconeTournee } from '../ui/icones-dock.js';
 import { synchroniserCarnetLieux } from '../v11.js';
 import {
@@ -1151,14 +1152,14 @@ function renduEtape3(body) {
     ]),
     el('label', { className: 'rep-param-row' }, [
       el('span', { className: 'rep-param-row__lbl', text: 'Départ du dépôt' }),
-      el('input', {
-        className: 'rep-input',
-        attrs: { type: 'time', value: rep.heureDepart },
-        on: {
-          change: (e) => {
-            rep.heureDepart = e.target.value || '05:30';
-            rafraichir();
-          },
+      creerChampHeure({
+        valeur: rep.heureDepart,
+        ariaLabel: 'Départ du dépôt',
+        className: 'rep-input pt-input--time num',
+        onInput: (val, ok) => { if (ok) rep.heureDepart = val; },
+        onChange: (val) => {
+          rep.heureDepart = val || '05:30';
+          rafraichir();
         },
       }),
     ]),

@@ -69,6 +69,7 @@ import { arreterEnDirect } from './live-direct.js';
 import { demarrerConnectivite, estEnLigne, surConnectivite } from './connectivite.js';
 import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
+import { formatHeure24 } from './ui/format.js';
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -328,7 +329,7 @@ function liveChrono(state) {
   const tour = state.liveTour;
   if (!tour || !Array.isArray(tour.stops)) return null;
   const done = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
-  const clockText = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--');
+  const clockText = (iso) => (iso ? (formatHeure24(iso) || '--:--') : '--:--');
   const elapsed = el('span', { className: 'chrono-pill__time' });
   const pauses = tour.pauses ?? {};
   // V1.1 L7 : pendant la pause, la pastille montre le temps de pause courant.

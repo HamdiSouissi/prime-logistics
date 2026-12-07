@@ -190,6 +190,108 @@ $router->register('planning.assign', static function (Request $request) use ($se
     Response::success(['id' => $id, 'conflit' => $conflit]);
 });
 
+$router->register('planning.modifier', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $affectationId = is_string($payload['affectation_id'] ?? null) ? trim((string) $payload['affectation_id']) : '';
+    $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
+    $departPrevu = is_string($payload['depart_prevu'] ?? null) ? trim((string) $payload['depart_prevu']) : '';
+    $chauffeurId = is_string($payload['chauffeur_id'] ?? null) ? trim((string) $payload['chauffeur_id']) : '';
+
+    if ($affectationId === '' || $date === '' || $departPrevu === '' || $chauffeurId === '') {
+        Response::error('INVALID_MODIFIER', 'Renseignez l’affectation, la date, l’heure de départ et le chauffeur.', 400);
+    }
+    $dateObj = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    if ($dateObj === false || $dateObj->format('Y-m-d') !== $date) {
+        Response::error('INVALID_DATE', 'Date invalide (format AAAA-MM-JJ).', 400);
+    }
+    if ($date < date('Y-m-d')) {
+        Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
+    }
+    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $departPrevu)) {
+        Response::error('INVALID_TIME', 'Heure de départ invalide (format HH:MM).', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $affectations = new AffectationsRepository($pdo, $entrepriseId);
+    $utilisateurs = new UtilisateursRepository($pdo, $entrepriseId);
+
+    $ancienne = $affectations->find($affectationId);
+    if ($ancienne === null) {
+        Response::error('AFFECTATION_NOT_FOUND', 'Affectation introuvable.', 404);
+    }
+    if ((string) $ancienne['statut'] !== 'prevue') {
+        Response::error('TOUR_ALREADY_STARTED', 'Tournée déjà commencée : modification impossible', 409);
+    }
+
+    $chauffeur = $utilisateurs->find($chauffeurId);
+    if ($chauffeur === null || (int) $chauffeur['actif'] !== 1 || (string) $chauffeur['role'] !== 'chauffeur') {
+        Response::error('CHAUFFEUR_NOT_FOUND', 'Chauffeur inconnu ou désactivé.', 404);
+    }
+
+    $ancienChauffeurId = (string) $ancienne['chauffeur_id'];
+    $ancienneDate = (string) $ancienne['date'];
+    $ancienDepart = $ancienne['depart_prevu'] !== null ? substr((string) $ancienne['depart_prevu'], 0, 5) : '';
+    $chauffeurChange = $ancienChauffeurId !== $chauffeurId;
+    $dateChange = $ancienneDate !== $date;
+    $heureChange = $ancienDepart !== $departPrevu;
+    $reinitialiserOrdre = $chauffeurChange || $dateChange;
+
+    $pdo->beginTransaction();
+    try {
+        $affectations->modifier($affectationId, $date, $departPrevu, $chauffeurId, $reinitialiserOrdre);
+        $pdo->commit();
+    } catch (\Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
+
+    if ($chauffeurChange || $dateChange || $heureChange) {
+        $tourneeNom = (string) ($ancienne['tournee_type_nom'] ?? 'Tournée');
+        try {
+            $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+            if ($chauffeurChange) {
+                $notifService->notifier($ancienChauffeurId, 'supprimee', null, $ancienneDate, $tourneeNom);
+                $notifService->notifier($chauffeurId, 'planifiee', $affectationId, $date, $tourneeNom);
+            } else {
+                $notifService->notifier($chauffeurId, 'modifiee', $affectationId, $date, $tourneeNom);
+            }
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'planning.modifier : échec notification post-commit', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    $maj = $affectations->find($affectationId) ?? $ancienne;
+    $autre = $affectations->autreDuJourChauffeur($date, $chauffeurId, $affectationId);
+    $conflit = null;
+    if ($autre !== null) {
+        $heureAutre = $autre['depart_prevu'] !== null ? ' · ' . substr((string) $autre['depart_prevu'], 0, 5) : '';
+        $conflit = (string) $chauffeur['nom'] . ' a déjà ' . (string) $autre['tournee_type_nom'] . $heureAutre . ' ce jour-là.';
+    }
+
+    Response::success([
+        'affectation' => [
+            'id' => (string) $maj['id'],
+            'date' => (string) $maj['date'],
+            'tourtype_id' => (string) $maj['tournee_type_id'],
+            'tourtype_nom' => (string) $maj['tournee_type_nom'],
+            'ponctuelle' => !empty($maj['tournee_type_ponctuelle']),
+            'chauffeur_id' => (string) $maj['chauffeur_id'],
+            'chauffeur_nom' => (string) $maj['chauffeur_nom'],
+            'depart_prevu' => $maj['depart_prevu'] !== null ? substr((string) $maj['depart_prevu'], 0, 5) : null,
+            'statut' => (string) $maj['statut'],
+            'ordre_modifie_par_chauffeur' => !empty($maj['ordre_modifie_par_chauffeur']),
+        ],
+        'conflit' => $conflit,
+    ]);
+});
+
 $router->register('planning.unassign', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();

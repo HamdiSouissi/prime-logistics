@@ -43,16 +43,15 @@ RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
     Header set Cache-Control "no-store" env=API_REQUEST
 </IfModule>
 
-# Assets versionnés (?v=...) : cache long et immuable ; sans ?v=, pas d'immutable abusif.
+# Assets versionnés (?v=...) : cache long et immuable ; CSS/JS sans ?v= : revalidation systématique.
 <IfModule mod_rewrite.c>
     RewriteCond %{QUERY_STRING} (?:^|&)v=
     RewriteRule \.(?:css|js|woff2|png|svg|ico)$ - [E=VERSIONED_ASSET:1]
+    RewriteCond %{QUERY_STRING} !(?:^|&)v=
+    RewriteRule \.(?:css|js)$ - [E=UNVERSIONED_ASSET:1]
 </IfModule>
 <IfModule mod_expires.c>
     ExpiresActive On
-    ExpiresByType text/css "access plus 1 year"
-    ExpiresByType application/javascript "access plus 1 year"
-    ExpiresByType text/javascript "access plus 1 year"
     ExpiresByType font/woff2 "access plus 1 year"
     ExpiresByType image/png "access plus 1 year"
     ExpiresByType image/svg+xml "access plus 1 year"
@@ -60,6 +59,7 @@ RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
 </IfModule>
 <IfModule mod_headers.c>
     Header set Cache-Control "public, max-age=31536000, immutable" env=VERSIONED_ASSET
+    Header set Cache-Control "no-cache" env=UNVERSIONED_ASSET
     <FilesMatch "manifest\.json$">
         Header set Cache-Control "public, max-age=3600"
     </FilesMatch>
