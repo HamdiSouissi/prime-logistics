@@ -10,11 +10,62 @@ use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\NotificationService;
+use PrimeLogistics\Support\Logger;
 
 /**
- * API métier — tournées libres (ponctuelles) : création, réutilisation, suppression.
+ * API métier — tournées libres (ponctuelles) : création, réutilisation, renommage, suppression.
  * Rôles : admin et dispatcher uniquement (Roles::ACTIONS).
  */
+
+$nettoyerNomLibre = static function (mixed $brut, bool $obligatoire): ?string {
+    if (!is_string($brut)) {
+        if ($obligatoire) {
+            Response::error('INVALID_NAME', 'Le nom doit faire entre 1 et 60 caractères.', 400);
+        }
+
+        return null;
+    }
+    $propre = trim((string) preg_replace('/[\r\n\t\x00-\x1F\x7F]+/', ' ', $brut));
+    if ($propre === '') {
+        if ($obligatoire) {
+            Response::error('INVALID_NAME', 'Le nom doit faire entre 1 et 60 caractères.', 400);
+        }
+
+        return null;
+    }
+    $len = mb_strlen($propre, 'UTF-8');
+    if ($len < 1 || $len > 60) {
+        Response::error('INVALID_NAME', 'Le nom doit faire entre 1 et 60 caractères.', 400);
+    }
+
+    return $propre;
+};
+
+$validerPointsActifs = static function (array $rawIds, \PDO $pdo, string $entrepriseId): array {
+    $pointsById = [];
+    foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
+        $pointsById[(string) $lieu['id']] = $lieu;
+    }
+
+    $pointIds = [];
+    $vus = [];
+    foreach ($rawIds as $rawPid) {
+        $pid = is_string($rawPid) ? trim((string) $rawPid) : '';
+        if ($pid === '' || isset($vus[$pid])) {
+            continue;
+        }
+        if (!isset($pointsById[$pid])) {
+            Response::error('POINT_NOT_FOUND', 'Un des points sélectionnés est introuvable.', 404);
+        }
+        if (!empty($pointsById[$pid]['archive'])) {
+            Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être inclus dans une répartition.', 409);
+        }
+        $vus[$pid] = true;
+        $pointIds[] = $pid;
+    }
+
+    return $pointIds;
+};
 
 $validerBaseTourneeLibre = static function (array $payload, \PDO $pdo, string $entrepriseId): array {
     $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
@@ -70,9 +121,10 @@ $enregistrerTourneeLibre = static function (
     string $jjmm,
     string $heureDepart,
     string $chauffeurId,
-    array $pointIds
+    array $pointIds,
+    ?string $nomPersonnalise = null
 ) use ($formaterAffectationLibre): array {
-    $nom = 'Tournée libre ' . $jjmm;
+    $nom = $nomPersonnalise !== null && $nomPersonnalise !== '' ? $nomPersonnalise : 'Tournée libre ' . $jjmm;
     $tourtypesRepo = new TourneesTypesRepository($pdo, $entrepriseId);
     $affectationsRepo = new AffectationsRepository($pdo, $entrepriseId);
 
@@ -93,12 +145,30 @@ $enregistrerTourneeLibre = static function (
         throw $error;
     }
 
-    (new NotificationService(new NotificationsRepository($pdo, $entrepriseId)))
-        ->notifier($chauffeurId, 'planifiee', $affectationId, $date, $nom);
+    try {
+        (new NotificationService(new NotificationsRepository($pdo, $entrepriseId)))
+            ->notifier($chauffeurId, 'planifiee', $affectationId, $date, $nom);
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'tourneelibre : échec notification post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
+    }
 
-    $row = $affectationsRepo->find($affectationId);
+    $row = null;
+    try {
+        $row = $affectationsRepo->find($affectationId);
+        if ($row !== null) {
+            return $formaterAffectationLibre($row);
+        }
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'tourneelibre : échec relecture post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
+    }
 
-    return $row !== null ? $formaterAffectationLibre($row) : [
+    return [
         'id' => $affectationId,
         'date' => $date,
         'tourtype_id' => $tourTypeId,
@@ -114,7 +184,9 @@ $enregistrerTourneeLibre = static function (
 $router->register('tourneelibre.creer', static function (Request $request) use (
     $sessionOuRefusee,
     $pdoDeSession,
+    $nettoyerNomLibre,
     $validerBaseTourneeLibre,
+    $validerPointsActifs,
     $enregistrerTourneeLibre
 ): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
@@ -122,43 +194,26 @@ $router->register('tourneelibre.creer', static function (Request $request) use (
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
 
+    $nomPersonnalise = $nettoyerNomLibre($payload['nom'] ?? null, false);
     [$date, $jjmm, $heureDepart, $chauffeurId] = $validerBaseTourneeLibre($payload, $pdo, $entrepriseId);
 
-    $pointsById = [];
-    foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
-        $pointsById[(string) $lieu['id']] = $lieu;
-    }
-
     $rawIds = is_array($payload['point_ids'] ?? null) ? array_values($payload['point_ids']) : [];
-    $pointIds = [];
-    $vus = [];
-    foreach ($rawIds as $rawPid) {
-        $pid = is_string($rawPid) ? trim((string) $rawPid) : '';
-        if ($pid === '' || isset($vus[$pid])) {
-            continue;
-        }
-        if (!isset($pointsById[$pid])) {
-            Response::error('POINT_NOT_FOUND', 'Un des points sélectionnés est introuvable.', 404);
-        }
-        if (!empty($pointsById[$pid]['archive'])) {
-            Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être inclus dans une répartition.', 409);
-        }
-        $vus[$pid] = true;
-        $pointIds[] = $pid;
-    }
+    $pointIds = $validerPointsActifs($rawIds, $pdo, $entrepriseId);
 
     if ($pointIds === [] || count($pointIds) > 50) {
         Response::error('INVALID_POINTS', 'Sélectionnez entre 1 et 50 points.', 400);
     }
 
-    $affectation = $enregistrerTourneeLibre($pdo, $entrepriseId, $date, $jjmm, $heureDepart, $chauffeurId, $pointIds);
+    $affectation = $enregistrerTourneeLibre($pdo, $entrepriseId, $date, $jjmm, $heureDepart, $chauffeurId, $pointIds, $nomPersonnalise);
     Response::success(['affectation' => $affectation]);
 });
 
 $router->register('tourneelibre.reutiliser', static function (Request $request) use (
     $sessionOuRefusee,
     $pdoDeSession,
+    $nettoyerNomLibre,
     $validerBaseTourneeLibre,
+    $validerPointsActifs,
     $enregistrerTourneeLibre
 ): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
@@ -186,50 +241,112 @@ $router->register('tourneelibre.reutiliser', static function (Request $request) 
         Response::error('TOUR_NOT_FINISHED', 'Seule une tournée terminée peut être réutilisée.', 409);
     }
 
+    $nomPersonnalise = $nettoyerNomLibre($payload['nom'] ?? null, false);
     [$date, $jjmm, $heureDepart, $chauffeurId] = $validerBaseTourneeLibre($payload, $pdo, $entrepriseId);
 
-    if (!empty($tournee['tt_existe'])) {
-        $ptsStmt = $pdo->prepare(
-            'SELECT lieu_id FROM tournees_types_lieux WHERE tournee_type_id = ? ORDER BY position ASC'
-        );
-        $ptsStmt->execute([(string) $tournee['tt_existe']]);
-    } else {
-        $ptsStmt = $pdo->prepare(
-            'SELECT lieu_id FROM arrets WHERE entreprise_id = ? AND tournee_id = ? ORDER BY position ASC'
-        );
-        $ptsStmt->execute([$entrepriseId, $tourneeId]);
-    }
-    $origineIds = $ptsStmt->fetchAll(\PDO::FETCH_COLUMN);
-
-    $pointsActifs = [];
-    foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
-        if (empty($lieu['archive'])) {
-            $pointsActifs[(string) $lieu['id']] = true;
-        }
-    }
-
-    $pointIds = [];
-    $vus = [];
     $ignores = 0;
-    foreach ($origineIds as $rawId) {
-        $pid = is_string($rawId) ? trim($rawId) : '';
-        if ($pid === '' || !isset($pointsActifs[$pid])) {
-            $ignores++;
-            continue;
+    if (is_array($payload['point_ids'] ?? null)) {
+        $pointIds = $validerPointsActifs(array_values($payload['point_ids']), $pdo, $entrepriseId);
+        if ($pointIds === [] || count($pointIds) > 50) {
+            Response::error('INVALID_POINTS', 'Sélectionnez entre 1 et 50 points.', 400);
         }
-        if (isset($vus[$pid])) {
-            continue;
+    } else {
+        if (!empty($tournee['tt_existe'])) {
+            $ptsStmt = $pdo->prepare(
+                'SELECT lieu_id FROM tournees_types_lieux WHERE tournee_type_id = ? ORDER BY position ASC'
+            );
+            $ptsStmt->execute([(string) $tournee['tt_existe']]);
+        } else {
+            $ptsStmt = $pdo->prepare(
+                'SELECT lieu_id FROM arrets WHERE entreprise_id = ? AND tournee_id = ? ORDER BY position ASC'
+            );
+            $ptsStmt->execute([$entrepriseId, $tourneeId]);
         }
-        $vus[$pid] = true;
-        $pointIds[] = $pid;
+        $origineIds = $ptsStmt->fetchAll(\PDO::FETCH_COLUMN);
+
+        $pointsActifs = [];
+        foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
+            if (empty($lieu['archive'])) {
+                $pointsActifs[(string) $lieu['id']] = true;
+            }
+        }
+
+        $pointIds = [];
+        $vus = [];
+        foreach ($origineIds as $rawId) {
+            $pid = is_string($rawId) ? trim($rawId) : '';
+            if ($pid === '' || !isset($pointsActifs[$pid])) {
+                $ignores++;
+                continue;
+            }
+            if (isset($vus[$pid])) {
+                continue;
+            }
+            $vus[$pid] = true;
+            $pointIds[] = $pid;
+        }
+
+        if ($pointIds === []) {
+            Response::error('NO_POINTS_AVAILABLE', 'Aucun point de cette tournée n’est encore disponible.', 409);
+        }
     }
 
-    if ($pointIds === []) {
-        Response::error('NO_POINTS_AVAILABLE', 'Aucun point de cette tournée n’est encore disponible.', 409);
-    }
-
-    $affectation = $enregistrerTourneeLibre($pdo, $entrepriseId, $date, $jjmm, $heureDepart, $chauffeurId, $pointIds);
+    $affectation = $enregistrerTourneeLibre($pdo, $entrepriseId, $date, $jjmm, $heureDepart, $chauffeurId, $pointIds, $nomPersonnalise);
     Response::success(['affectation' => $affectation, 'ignores' => $ignores]);
+});
+
+$router->register('tourneelibre.renommer', static function (Request $request) use (
+    $sessionOuRefusee,
+    $pdoDeSession,
+    $nettoyerNomLibre
+): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $nom = $nettoyerNomLibre($payload['nom'] ?? null, true);
+
+    $tourtypeId = is_string($payload['tourtype_id'] ?? null) ? trim((string) $payload['tourtype_id']) : '';
+    $tourneeId = is_string($payload['tournee_id'] ?? null) ? trim((string) $payload['tournee_id']) : '';
+    if ($tourtypeId === '' && $tourneeId === '') {
+        Response::error('INVALID_TARGET', 'Indiquez la tournée libre à renommer.', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $tourtypesRepo = new TourneesTypesRepository($pdo, $entrepriseId);
+
+    if ($tourneeId !== '') {
+        $stmt = $pdo->prepare(
+            'SELECT t.id, t.tournee_type_id, tt.ponctuelle
+             FROM tournees t
+             LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
+             WHERE t.entreprise_id = ? AND t.id = ?'
+        );
+        $stmt->execute([$entrepriseId, $tourneeId]);
+        $tournee = $stmt->fetch(\PDO::FETCH_ASSOC);
+        if (!is_array($tournee)) {
+            Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
+        }
+        $ttId = is_string($tournee['tournee_type_id'] ?? null) ? (string) $tournee['tournee_type_id'] : '';
+        if ($ttId === '' || empty($tournee['ponctuelle'])) {
+            Response::error('NOT_PONCTUELLE', 'Seule une tournée libre peut être renommée ici.', 409);
+        }
+        $pdo->prepare('UPDATE tournees SET tournee_type_nom = ? WHERE entreprise_id = ? AND id = ?')
+            ->execute([$nom, $entrepriseId, $tourneeId]);
+        $tourtypesRepo->rename($ttId, $nom);
+
+        Response::success(['nom' => $nom, 'tournee_id' => $tourneeId, 'tourtype_id' => $ttId]);
+    }
+
+    $tt = $tourtypesRepo->find($tourtypeId);
+    if ($tt === null) {
+        Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    if (empty($tt['ponctuelle'])) {
+        Response::error('NOT_PONCTUELLE', 'Seule une tournée libre peut être renommée ici.', 409);
+    }
+    $tourtypesRepo->rename($tourtypeId, $nom);
+
+    Response::success(['nom' => $nom, 'tourtype_id' => $tourtypeId]);
 });
 
 $router->register('tourneelibre.supprimer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {

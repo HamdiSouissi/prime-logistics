@@ -60,7 +60,9 @@ final class TourneesRepository extends Repository
     {
         $allowed = ['depart_reel', 'fin_reelle', 'distance_m', 'conduite_s', 'sur_place_s', 'pauses_s', 'retour_depot',
             // V1.3 suivi en direct : prévisions du plan + dernière position (effacée à la fin).
-            'duree_prevue_s', 'distance_prevue_m', 'fin_prevue', 'derniere_lat', 'derniere_lng', 'derniere_position_le'];
+            'duree_prevue_s', 'distance_prevue_m', 'fin_prevue', 'derniere_lat', 'derniere_lng', 'derniere_position_le',
+            // V1.3.x : réouverture d'une tournée terminée (admin / dispatcher).
+            'rouverte_le', 'rouverte_par'];
         $sets = [];
         $params = [];
         foreach ($allowed as $column) {
@@ -100,7 +102,7 @@ final class TourneesRepository extends Repository
     }
 
     /** Historique : le chauffeur voit les siennes, dispatcher/admin toutes. */
-    public function parChauffeur(string $chauffeurId, ?string $depuis = null, ?string $jusquA = null): array
+    public function parChauffeur(string $chauffeurId, ?string $depuis = null, ?string $jusquA = null, ?int $limite = null): array
     {
         $sql = 'SELECT t.*, u.nom AS chauffeur_nom
                 FROM tournees t
@@ -115,11 +117,15 @@ final class TourneesRepository extends Repository
             $sql .= ' AND t.date <= ?';
             $params[] = $jusquA;
         }
+        $sql .= ' ORDER BY t.date DESC';
+        if ($limite !== null) {
+            $sql .= ' LIMIT ' . max(1, min(500, $limite));
+        }
 
-        return $this->fetchAll($sql . ' ORDER BY t.date DESC', $params);
+        return $this->fetchAll($sql, $params);
     }
 
-    public function toutes(?string $depuis = null, ?string $jusquA = null): array
+    public function toutes(?string $depuis = null, ?string $jusquA = null, ?int $limite = null): array
     {
         $sql = 'SELECT t.*, u.nom AS chauffeur_nom
                 FROM tournees t
@@ -134,7 +140,11 @@ final class TourneesRepository extends Repository
             $sql .= ' AND t.date <= ?';
             $params[] = $jusquA;
         }
+        $sql .= ' ORDER BY t.date DESC';
+        if ($limite !== null) {
+            $sql .= ' LIMIT ' . max(1, min(500, $limite));
+        }
 
-        return $this->fetchAll($sql . ' ORDER BY t.date DESC', $params);
+        return $this->fetchAll($sql, $params);
     }
 }

@@ -11248,15 +11248,51 @@ body.role-bureau [data-ecran="historique"] .hi-arret__duree { font-size: 11px; c
 
 /* === Tournée libre (V1.3.x) === */
 
+body.role-bureau [data-ecran="tourneelibre"] .tl-handle,
+.tl-pts-win .tl-pts-handle {
+  display: none;
+}
+
+@media (max-width: 1023px), (max-height: 599px) {
+  body.role-bureau [data-ecran="tourneelibre"].win:not([hidden]) {
+    top: max(12px, env(safe-area-inset-top, 12px));
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border-radius: 20px 20px 0 0;
+  }
+
+  body.role-bureau [data-ecran="tourneelibre"] .tl-handle,
+  .tl-pts-win.is-mobile .tl-pts-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(60, 60, 67, .28);
+    margin: 8px auto 0;
+    flex: 0 0 auto;
+  }
+}
+
 body.role-bureau [data-ecran="tourneelibre"] .win-body {
-  padding: 10px 12px 12px;
-  gap: 12px;
+  padding: 16px;
+  gap: 20px;
 }
 
 body.role-bureau [data-ecran="tourneelibre"] .tl-section {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .cap {
+  font-size: 12px;
+  font-weight: 600;
+  color: #545458;
+  letter-spacing: .3px;
+  margin: 0 4px;
+  line-height: normal;
+  text-transform: uppercase;
 }
 
 body.role-bureau [data-ecran="tourneelibre"] .tl-head {
@@ -11271,87 +11307,174 @@ body.role-bureau [data-ecran="tourneelibre"] .tl-count {
   color: #545458;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .gc {
+body.role-bureau [data-ecran="tourneelibre"] .gc,
+.tl-pts-win .gc {
   background: rgba(255, 255, 255, .5);
   border-radius: 14px;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9);
   overflow: hidden;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-field-row,
-body.role-bureau [data-ecran="tourneelibre"] .tl-point-row,
-body.role-bureau [data-ecran="tourneelibre"] .tl-result-row,
-body.role-bureau [data-ecran="tourneelibre"] .tl-driver-row {
+body.role-bureau [data-ecran="tourneelibre"] .row,
+.tl-pts-win .row {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 0 14px;
   border-bottom: .5px solid rgba(0, 0, 0, .06);
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-field-row:last-child,
-body.role-bureau [data-ecran="tourneelibre"] .tl-point-row:last-child,
-body.role-bureau [data-ecran="tourneelibre"] .tl-result-row:last-child,
-body.role-bureau [data-ecran="tourneelibre"] .tl-driver-row:last-child {
+body.role-bureau [data-ecran="tourneelibre"] .row:last-child,
+.tl-pts-win .row:last-child {
   border-bottom: 0;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-field-row {
-  justify-content: space-between;
+/* Groupe NOM */
+body.role-bureau [data-ecran="tourneelibre"] .tl-name-row {
+  min-height: 50px;
+  cursor: text;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-field-lbl {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1C1C1E;
-}
-
-body.role-bureau [data-ecran="tourneelibre"] .tl-input,
-body.role-bureau [data-ecran="tourneelibre"] .tl-input--time {
-  border: .5px solid rgba(0, 0, 0, .12);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, .8);
-  padding: 6px 10px;
-  font-family: inherit;
-  font-size: 14px;
-  color: #1C1C1E;
-}
-
-body.role-bureau [data-ecran="tourneelibre"] .tl-search {
-  height: 40px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, .55);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-}
-
-body.role-bureau [data-ecran="tourneelibre"] .tl-search__input {
+body.role-bureau [data-ecran="tourneelibre"] .tl-name-input {
   flex: 1;
   min-width: 0;
   border: 0;
-  background: none;
+  background: transparent;
+  padding: 10px 0;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 17px;
+  font-weight: 600;
   color: #1C1C1E;
   outline: 0;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-results {
-  max-height: 200px;
-  overflow-y: auto;
+body.role-bureau [data-ecran="tourneelibre"] .tl-name-icon {
+  flex: 0 0 auto;
+  color: #8E8E93;
+  display: inline-flex;
+  align-items: center;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-result-row {
-  width: 100%;
-  border-left: 0;
-  border-right: 0;
-  border-top: 0;
+/* Groupe QUAND */
+body.role-bureau [data-ecran="tourneelibre"] .tl-quand-row {
+  min-height: 50px;
+  justify-content: space-between;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-field-lbl {
+  font-size: 15px;
+  font-weight: 500;
+  color: #1C1C1E;
+  flex: 0 0 auto;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-date-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-date-native {
+  position: absolute;
+  inset: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-seg,
+.tl-pts-win .tl-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(120, 120, 128, .12);
+  gap: 2px;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-seg__btn,
+.tl-pts-win .tl-seg__btn {
+  border: 0;
   background: transparent;
-  text-align: left;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #545458;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-seg__btn.is-active,
+.tl-pts-win .tl-seg__btn.is-active {
+  background: #fff;
+  color: #1C1C1E;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .pt-input--time {
+  border: 0;
+  border-radius: 10px;
+  background: rgba(120, 120, 128, .12);
+  padding: 6px 10px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Groupe POINTS */
+body.role-bureau [data-ecran="tourneelibre"] .tl-ignores-banner {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .65);
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .08);
+  font-size: 13px;
+  color: #545458;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-empty--points {
+  padding: 22px 16px 16px;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-empty__ico {
+  color: #8E8E93;
+  display: inline-flex;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-empty__titre {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-empty__sub {
+  font-size: 13px;
+  color: #545458;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-point-row {
+  min-height: 56px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-point-num {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #D11F2B;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 body.role-bureau [data-ecran="tourneelibre"] .tl-point-txt {
@@ -11363,13 +11486,13 @@ body.role-bureau [data-ecran="tourneelibre"] .tl-point-txt {
 }
 
 body.role-bureau [data-ecran="tourneelibre"] .tl-point-nom {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: #1C1C1E;
 }
 
 body.role-bureau [data-ecran="tourneelibre"] .tl-point-adr {
-  font-size: 12px;
+  font-size: 13px;
   color: #545458;
 }
 
@@ -11389,105 +11512,408 @@ body.role-bureau [data-ecran="tourneelibre"] .tl-remove-btn {
   cursor: pointer;
 }
 
+body.role-bureau [data-ecran="tourneelibre"] .tl-add-points-btn {
+  width: 100%;
+  min-height: 48px;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0A84FF;
+  cursor: pointer;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+/* Groupe CHAUFFEUR */
 body.role-bureau [data-ecran="tourneelibre"] .tl-driver-row {
+  min-height: 54px;
   cursor: pointer;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-radio {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: #0A0A0A;
-}
-
-body.role-bureau [data-ecran="tourneelibre"] .av {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
-  border-radius: 15px;
-  background: rgba(120, 120, 128, .18);
+body.role-bureau [data-ecran="tourneelibre"] .tl-av {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #8E8E93;
+  color: #fff;
   font-size: 12px;
   font-weight: 700;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-driver-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 body.role-bureau [data-ecran="tourneelibre"] .tl-driver-nom {
-  flex: 1;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
   color: #1C1C1E;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-empty {
-  padding: 14px 12px;
+body.role-bureau [data-ecran="tourneelibre"] .tl-driver-sub {
+  font-size: 12px;
+  color: #545458;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .rep-cb,
+.tl-pts-win .rep-cb {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(60, 60, 67, .32);
+  background: rgba(255, 255, 255, .75) center / 13px 13px no-repeat;
+  cursor: pointer;
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .rep-cb:checked,
+.tl-pts-win .rep-cb:checked {
+  border-color: #0A84FF;
+  background-color: #0A84FF;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+
+body.role-bureau [data-ecran="tourneelibre"] .tl-empty,
+.tl-pts-win .tl-empty {
+  padding: 18px 14px;
   font-size: 13px;
   color: #545458;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   text-align: center;
 }
 
+/* Pied de fenêtre */
 body.role-bureau [data-ecran="tourneelibre"] .tl-foot {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
-  border-top: .5px solid rgba(0, 0, 0, .06);
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: .5px solid rgba(0, 0, 0, .08);
+  background: rgba(248, 248, 250, .45);
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .tl-foot__back {
-  border: 0;
-  background: transparent;
-  padding: 8px 6px;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  color: #3A3A3C;
-  cursor: pointer;
+body.role-bureau [data-ecran="tourneelibre"] .tl-foot__resume {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: #545458;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .pill {
-  height: 36px;
-  padding: 0 18px;
-  border-radius: 18px;
+body.role-bureau [data-ecran="tourneelibre"] .tl-submit-btn {
+  width: 100%;
+  height: 48px;
+  border-radius: 24px;
   border: 0;
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   cursor: pointer;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .pill:disabled {
-  opacity: .42;
+body.role-bureau [data-ecran="tourneelibre"] .tl-submit-btn:disabled {
+  opacity: .35;
   cursor: default;
 }
 
-body.role-bureau [data-ecran="tourneelibre"] .pk {
+body.role-bureau [data-ecran="tourneelibre"] .pk,
+.tl-pts-win .pk {
   background: rgba(10, 10, 10, .9);
   color: #fff;
 }
 
+/* Marqueurs carte Tournée libre & sélecteur de points */
+.tl-map-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #D11F2B;
+  border: 2px solid #fff;
+  color: #fff;
+  font: 700 11px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .3);
+}
+
+.tl-map-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #8E8E93;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+}
+
+.tl-map-dot.is-selected {
+  width: 16px;
+  height: 16px;
+  background: #D11F2B;
+  border: 2.5px solid #fff;
+}
+
+/* === Mini-fenêtre Ajouter des points (Lot D) === */
+body.role-bureau #bureau-root > .tl-pts-win {
+  position: fixed;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  overflow: hidden;
+  background: linear-gradient(160deg, rgba(248, 248, 250, .72), rgba(240, 240, 245, .58));
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  backdrop-filter: blur(30px) saturate(200%);
+  box-shadow: var(--lg-fenetre-lisere), var(--lg-fenetre-ombre);
+  pointer-events: auto;
+}
+
+.tl-pts-win.is-mobile {
+  left: 0 !important;
+  right: 0 !important;
+  top: auto !important;
+  bottom: 0 !important;
+  width: auto !important;
+  height: 90vh !important;
+  height: 90dvh !important;
+  border-radius: 20px 20px 0 0 !important;
+  z-index: 20 !important;
+}
+
+.tl-pts-win .tl-pts-tb {
+  position: relative;
+  flex: 0 0 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+
+.tl-pts-win .tl-pts-close {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  background: #FF5F57;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .14);
+}
+
+.tl-pts-win .tl-pts-close::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.tl-pts-win .tl-pts-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tl-pts-win .tt-search {
+  flex: 0 0 auto;
+  height: 40px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, .62);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  color: #8E8E93;
+}
+
+.tl-pts-win .tt-search__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  color: #1C1C1E;
+  outline: 0;
+}
+
+.tl-pts-win .tl-pts-seg {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.tl-pts-win .tl-pts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tl-pts-win .tl-pts-letter {
+  position: sticky;
+  top: -8px;
+  z-index: 2;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #545458;
+  background: rgba(244, 244, 247, .82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border-radius: 6px;
+}
+
+.tl-pts-win .rep-check-row {
+  min-height: 56px;
+  padding: 8px 12px;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: 56px;
+}
+
+.tl-pts-win .tl-pts-dot {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.tl-pts-win .rep-check-row__txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tl-pts-win .rep-check-row__nom {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tl-pts-win .rep-check-row__adr {
+  font-size: 13px;
+  color: #545458;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tl-pts-win .tl-pts-more {
+  border: 0;
+  background: rgba(255, 255, 255, .6);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0A84FF;
+  cursor: pointer;
+}
+
+.tl-pts-win .tl-pts-foot {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: .5px solid rgba(0, 0, 0, .08);
+  background: rgba(248, 248, 250, .55);
+}
+
+.tl-pts-win .tl-pts-foot__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tl-pts-win .tl-pts-count {
+  font-size: 13px;
+  color: #545458;
+  white-space: nowrap;
+}
+
+.tl-pts-win .tl-pts-clear {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0A84FF;
+  cursor: pointer;
+}
+
+.tl-pts-win .tl-pts-valider {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 19px;
+  border: 0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tl-pts-win .tl-pts-valider:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
 body.role-bureau [data-ecran="historique"] .hi-libre-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 16px;
 }
 
+body.role-bureau [data-ecran="historique"] .hi-btn--renommer,
 body.role-bureau [data-ecran="historique"] .hi-btn--reutiliser {
   flex: 1;
   margin-top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+body.role-bureau [data-ecran="historique"] .hi-btn--renommer {
+  background: rgba(255, 255, 255, .75);
+  color: var(--txt);
+  box-shadow: inset 0 1px 1px #fff, 0 0 0 .5px rgba(0, 0, 0, .08);
 }
 
 body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
@@ -11496,6 +11922,58 @@ body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
   background: rgba(255, 255, 255, .75);
   color: #D11F2B;
   box-shadow: inset 0 1px 1px #fff, 0 0 0 .5px rgba(0, 0, 0, .08);
+}
+
+.tl-rename-box {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.tl-rename-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sep);
+  background: rgba(255, 255, 255, .78);
+  color: var(--txt);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+}
+
+.tl-rename-input:focus {
+  border-color: var(--blue);
+}
+
+.tl-rename-err {
+  margin: 0;
+  font-size: 12px;
+  color: var(--red);
+}
+
+.tl-planning-actions {
+  margin-top: 12px;
+  text-align: left;
+}
+
+.tl-planning-act {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--txt);
+  cursor: pointer;
+  justify-content: flex-start;
+  padding: 0 14px;
+  min-height: 44px;
 }
 
 @media (prefers-reduced-motion: reduce) {

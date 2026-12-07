@@ -39,7 +39,14 @@ final class NotificationService
         $message = sprintf('%s : %s · %s', $prefix, $tourneeNom, $libelleDate);
 
         $id = $this->repo->creer($userId, $type, $affectationId, $dateTournee, $message);
-        $this->planifierPushChauffeur($id, $userId, $prefix, $tourneeNom, $libelleDate, $dateTournee, $affectationId);
+        try {
+            $this->planifierPushChauffeur($id, $userId, $prefix, $tourneeNom, $libelleDate, $dateTournee, $affectationId);
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../storage/logs'))->log('error', 'NotificationService : échec planification push', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+        }
 
         return $id;
     }
@@ -60,7 +67,7 @@ final class NotificationService
         if (empty($pushConfig['enabled']) && $this->push === null) {
             return;
         }
-        $entrepriseId = $this->repo->entreprise();
+        $entrepriseId = $this->repo->entrepriseId();
         $pushService = $this->push;
         $topic = $affectationId !== null && $affectationId !== ''
             ? 'aff-' . substr(preg_replace('/[^a-zA-Z0-9]/', '', $affectationId), 0, 12)

@@ -13,7 +13,7 @@ final class AffectationsRepository extends Repository
     public function find(string $id): ?array
     {
         return $this->fetchOne(
-            'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom
+            'SELECT a.*, tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
@@ -26,7 +26,7 @@ final class AffectationsRepository extends Repository
     public function semaine(string $lundi): array
     {
         return $this->fetchAll(
-            'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom
+            'SELECT a.*, tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id

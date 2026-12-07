@@ -194,6 +194,30 @@ function creerIconeAlerte(type) {
     return svg;
   }
 
+  if (type === 'pencil') {
+    stop1.setAttribute('stop-color', '#5AC8FA');
+    stop2.setAttribute('stop-color', '#0A6CE0');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const crayon = document.createElementNS(SVG_NS, 'path');
+    crayon.setAttribute('d', 'M19.5 32.5l1.2-4.6L30.2 18.4a1.8 1.8 0 0 1 2.6 0l.8.8a1.8 1.8 0 0 1 0 2.6l-9.5 9.5-4.6 1.2z');
+    crayon.setAttribute('fill', 'none');
+    crayon.setAttribute('stroke', '#fff');
+    crayon.setAttribute('stroke-width', '2.2');
+    crayon.setAttribute('stroke-linecap', 'round');
+    crayon.setAttribute('stroke-linejoin', 'round');
+
+    svg.append(defs, bg, crayon);
+    return svg;
+  }
+
   stop1.setAttribute('stop-color', '#FFB340');
   stop2.setAttribute('stop-color', '#FF9F0A');
   grad.append(stop1, stop2);

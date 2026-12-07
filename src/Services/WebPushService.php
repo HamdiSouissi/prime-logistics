@@ -20,6 +20,7 @@ final class WebPushService
     /** @var callable */
     private $transport;
     private static ?string $acteurCourantId = null;
+    private static ?\Closure $planificateurTest = null;
 
     /**
      * @param array<string, mixed> $config Section `push` de la configuration.
@@ -238,11 +239,22 @@ final class WebPushService
         $this->envoyerAbonnements($abonnements, $message);
     }
 
+    /** Permet d'intercepter la planification dans les tests unitaires. */
+    public static function setPlanificateur(?callable $fn = null): void
+    {
+        self::$planificateurTest = $fn !== null ? \Closure::fromCallable($fn) : null;
+    }
+
     /**
      * Planifie l'exécution après l'envoi de la réponse HTTP (`fastcgi_finish_request()` si disponible).
      */
     public static function planifier(callable $fn): void
     {
+        if (self::$planificateurTest !== null) {
+            (self::$planificateurTest)($fn);
+
+            return;
+        }
         if (PHP_SAPI === 'cli') {
             return; // En CLI / tests unitaires, les appels explicites contrôlent l'exécution.
         }

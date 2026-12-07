@@ -14,7 +14,7 @@ import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { formaterDuree, styleEcart, texteEcart } from '../ui/ecart.js';
 import { pointsOf } from '../route-style.js';
-import { ouvrirReutilisationTournee } from './tournee-libre.js';
+import { ouvrirReutilisationTournee, ouvrirRenommageTourneeLibre } from './tournee-libre.js';
 
 const PERIODES = [
   ['aujourdhui', 'Aujourd’hui'],
@@ -246,6 +246,41 @@ function confirmerReouverture(detail) {
         },
       },
     ],
+  });
+}
+
+function iconeCrayon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.1');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z');
+  svg.append(p);
+  return svg;
+}
+
+function renommerTourneeLibre(detail) {
+  ouvrirRenommageTourneeLibre({
+    nomInitial: detail?.tournee?.nom ?? '',
+    onValider: async (nom) => {
+      await apiRequest('tourneelibre.renommer', { tournee_id: detail.id, nom });
+      if (etat.detail?.ligne?.tournee) {
+        etat.detail.ligne.tournee.nom = nom;
+      }
+      if (etat.detail?.donnees?.tournee) {
+        etat.detail.donnees.tournee.nom = nom;
+      }
+      notifierBureau('Tournée renommée');
+      rafraichir();
+      void charger();
+    },
   });
 }
 
@@ -697,6 +732,11 @@ function blocDetail() {
   if (d.type === 'tournee' && d.statut === 'terminee') {
     if (d.tournee?.ponctuelle) {
       blocs.push(el('div', { className: 'hi-libre-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'hi-btn hi-btn--renommer',
+          on: { click: () => renommerTourneeLibre(d) },
+        }, [iconeCrayon(), document.createTextNode(' Renommer')]),
         el('button', {
           type: 'button',
           className: 'hi-btn hi-btn--reutiliser',

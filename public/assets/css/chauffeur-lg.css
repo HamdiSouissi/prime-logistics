@@ -552,7 +552,9 @@ body.lg-chauffeur .ch-dock[hidden] { display: none; }
 
 body.lg-chauffeur .ch-di {
   position: relative;
-  width: 66px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 72px;
   padding: 0;
   border: 0;
   background: none;
@@ -561,11 +563,22 @@ body.lg-chauffeur .ch-di {
   align-items: center;
   gap: 3px;
   font-family: var(--ch-font);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   color: #1C1C1E;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+body.lg-chauffeur .ch-dock--4 .ch-di {
+  max-width: 82px;
+}
+
+body.lg-chauffeur .ch-di__nom {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.lg-chauffeur .ch-di[hidden] { display: none; }
@@ -630,7 +643,7 @@ body.lg-chauffeur .ch-di__badge[hidden] { display: none; }
 
 body.lg-chauffeur .app-header .glass-bar,
 body.lg-chauffeur[data-ch-ecran="live"] .app-header :is(.glass-icon, .chrono-pill),
-body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"], [data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .app-header > :not(.map-refresh):not(.map-recenter),
+body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="historiquechauffeur"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"], [data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .app-header > :not(.map-refresh):not(.map-recenter),
 body.lg-chauffeur.ch-win-agrandie .app-header > :not(.map-refresh):not(.map-recenter) {
   display: none !important;
 }
@@ -1598,4 +1611,196 @@ body.lg-chauffeur .lg-install-sheet {
   -webkit-backdrop-filter: blur(30px) saturate(180%);
   backdrop-filter: blur(30px) saturate(180%);
   box-shadow: var(--ch-glass-shadow);
+}
+
+/* ------------------------------------------------------------------ Page Historique chauffeur (Lot E) */
+
+body.lg-chauffeur .ch-hist-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 14px 20px;
+}
+
+body.lg-chauffeur .ch-hist-offline {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 11px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(120, 120, 128, .16);
+  color: var(--ch-cap);
+}
+
+body.lg-chauffeur .ch-hist-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(120, 120, 128, .12);
+}
+
+body.lg-chauffeur .ch-hist-seg__btn {
+  border: 0;
+  background: transparent;
+  border-radius: 9px;
+  padding: 6px 4px;
+  font-family: var(--ch-font);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ch-cap);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.lg-chauffeur .ch-hist-seg__btn.is-active {
+  background: #fff;
+  color: #1C1C1E;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+}
+
+body.lg-chauffeur .ch-hist-sheet .gc {
+  background: var(--ch-card);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9);
+}
+
+body.lg-chauffeur .ch-hist-resume {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 12px 6px;
+}
+
+body.lg-chauffeur .ch-hist-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 4px;
+  border-right: .5px solid var(--ch-sep);
+}
+
+body.lg-chauffeur .ch-hist-stat:last-child {
+  border-right: 0;
+}
+
+body.lg-chauffeur .ch-hist-stat__val {
+  font-size: clamp(14px, 4.4vw, 20px);
+  font-weight: 700;
+  color: #1C1C1E;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+body.lg-chauffeur .ch-hist-stat__lbl {
+  font-size: 11px;
+  color: var(--ch-cap);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+body.lg-chauffeur .ch-hist-day-title {
+  margin: 4px 4px -8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ch-cap);
+  letter-spacing: .3px;
+  text-transform: uppercase;
+}
+
+body.lg-chauffeur .ch-hist-row {
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: .5px solid var(--ch-sep);
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--ch-font);
+}
+
+body.lg-chauffeur .ch-hist-row:last-child {
+  border-bottom: 0;
+}
+
+body.lg-chauffeur .ch-hist-row__dot {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+body.lg-chauffeur .ch-hist-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+body.lg-chauffeur .ch-hist-row__nom {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+}
+
+body.lg-chauffeur .ch-hist-row__sub {
+  font-size: 13px;
+  color: var(--ch-cap);
+}
+
+body.lg-chauffeur .ch-hist-row__fail {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(255, 59, 48, .12);
+  color: #FF3B30;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+body.lg-chauffeur .ch-hist-row__chev {
+  flex: 0 0 auto;
+  color: var(--ch-cap);
+}
+
+body.lg-chauffeur .ch-hist-empty {
+  padding: 36px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+body.lg-chauffeur .ch-hist-empty__ico {
+  color: var(--ch-cap);
+  display: inline-flex;
+}
+
+body.lg-chauffeur .ch-hist-empty__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1C1C1E;
+}
+
+body.lg-chauffeur .ch-hist-empty__sub {
+  font-size: 13px;
+  color: var(--ch-cap);
 }

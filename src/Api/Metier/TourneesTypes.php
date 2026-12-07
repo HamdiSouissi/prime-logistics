@@ -6,6 +6,7 @@ use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Support\Database;
+use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Repositories\AffectationsRepository;
 use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
@@ -163,20 +164,27 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         $avecLieux['lieux'] ?? []
     );
     if ($avantSauvegarde !== null && $idsAvant !== $idsApres) {
-        $affStmt = $pdo->prepare(
-            "SELECT id, chauffeur_id, date FROM affectations
-             WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
-        );
-        $affStmt->execute([$entrepriseId, $id]);
-        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
-        foreach ($affStmt->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
-            $notifService->notifier(
-                (string) $aff['chauffeur_id'],
-                'modifiee',
-                (string) $aff['id'],
-                (string) $aff['date'],
-                $nom
+        try {
+            $affStmt = $pdo->prepare(
+                "SELECT id, chauffeur_id, date FROM affectations
+                 WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
             );
+            $affStmt->execute([$entrepriseId, $id]);
+            $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+            foreach ($affStmt->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
+                $notifService->notifier(
+                    (string) $aff['chauffeur_id'],
+                    'modifiee',
+                    (string) $aff['id'],
+                    (string) $aff['date'],
+                    $nom
+                );
+            }
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'tourtypes.save : échec notification post-commit', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
         }
     }
     Response::success([
@@ -218,22 +226,29 @@ $router->register('tourtypes.move_places', static function (Request $request) us
         Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
     }
     $result = $tourtypes->movePlaces($to, $placeIds);
-    $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
-    $notifierType = static function (string $ttId, string $ttNom) use ($pdo, $entrepriseId, $notifService): void {
-        $stmt = $pdo->prepare(
-            "SELECT id, chauffeur_id, date FROM affectations
-             WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
-        );
-        $stmt->execute([$entrepriseId, $ttId]);
-        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
-            $notifService->notifier((string) $aff['chauffeur_id'], 'modifiee', (string) $aff['id'], (string) $aff['date'], $ttNom);
+    try {
+        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+        $notifierType = static function (string $ttId, string $ttNom) use ($pdo, $entrepriseId, $notifService): void {
+            $stmt = $pdo->prepare(
+                "SELECT id, chauffeur_id, date FROM affectations
+                 WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
+            );
+            $stmt->execute([$entrepriseId, $ttId]);
+            foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
+                $notifService->notifier((string) $aff['chauffeur_id'], 'modifiee', (string) $aff['id'], (string) $aff['date'], $ttNom);
+            }
+        };
+        $notifierType($to, (string) ($cible['nom'] ?? 'Tournée'));
+        foreach ($result['removed_from'] as $removed) {
+            if ($removed['future_dates'] !== []) {
+                $notifierType((string) $removed['id'], (string) $removed['nom']);
+            }
         }
-    };
-    $notifierType($to, (string) ($cible['nom'] ?? 'Tournée'));
-    foreach ($result['removed_from'] as $removed) {
-        if ($removed['future_dates'] !== []) {
-            $notifierType((string) $removed['id'], (string) $removed['nom']);
-        }
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'tourtypes.move_places : échec notification post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
     }
     $joursFr = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
     $warnings = [];

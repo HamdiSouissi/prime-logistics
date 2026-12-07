@@ -6,6 +6,7 @@ use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Support\Database;
+use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Repositories\AffectationsRepository;
 use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
@@ -67,7 +68,10 @@ $router->register('repartition.disponibles', static function (Request $request) 
     foreach ($affectations as $aff) {
         $cid = (string) $aff['chauffeur_id'];
         if (!isset($parChauffeur[$cid])) {
-            $parChauffeur[$cid] = (string) $aff['tournee_type_nom'];
+            $parChauffeur[$cid] = [
+                'nom' => (string) $aff['tournee_type_nom'],
+                'depart_prevu' => $aff['depart_prevu'] !== null ? substr((string) $aff['depart_prevu'], 0, 5) : null,
+            ];
         }
     }
 
@@ -83,7 +87,8 @@ $router->register('repartition.disponibles', static function (Request $request) 
             'nom' => (string) $u['nom'],
             'initiales' => RepartitionService::initiales((string) $u['nom']),
             'deja_affecte' => $dejaAffecte,
-            'tournee_nom' => $dejaAffecte ? $parChauffeur[$id] : null,
+            'tournee_nom' => $dejaAffecte ? $parChauffeur[$id]['nom'] : null,
+            'depart_prevu' => $dejaAffecte ? $parChauffeur[$id]['depart_prevu'] : null,
         ];
     }
 
@@ -394,7 +399,6 @@ $router->register('repartition.affecter', static function (Request $request) use
         }
 
         $creees = [];
-        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
         foreach ($tournees as $t) {
             $tourTypeId = Repository::uuid();
             $tourtypesRepo->create($tourTypeId, $t['nom'], !$enregistrerTypes);
@@ -403,7 +407,6 @@ $router->register('repartition.affecter', static function (Request $request) use
                 array_map(static fn (string $pid): array => ['id' => $pid, 'archive' => false], $t['point_ids'])
             );
             $affectationId = $affectationsRepo->upsert($date, $tourTypeId, $t['chauffeur_id'], $heureDepart);
-            $notifService->notifier($t['chauffeur_id'], 'planifiee', $affectationId, $date, $t['nom']);
             $creees[] = [
                 'affectation_id' => $affectationId,
                 'tournee_type_id' => $tourTypeId,
@@ -418,6 +421,18 @@ $router->register('repartition.affecter', static function (Request $request) use
             $pdo->rollBack();
         }
         throw $error;
+    }
+
+    try {
+        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+        foreach ($creees as $c) {
+            $notifService->notifier($c['chauffeur_id'], 'planifiee', $c['affectation_id'], $date, $c['nom']);
+        }
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'repartition.affecter : échec notification post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
     }
 
     Response::success([

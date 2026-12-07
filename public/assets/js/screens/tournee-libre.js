@@ -1,4 +1,6 @@
-// V1.3.x — Écran « Tournée libre » (admin, dispatcher) : création ponctuelle et réutilisation depuis l'Historique.
+// V1.3.x — Lot C : fenêtre « Tournée libre » style Apple (admin, dispatcher).
+// Création ponctuelle, réutilisation depuis l'Historique et alerte de renommage.
+
 import { clear, el } from '../ui/dom.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { getEntreprise } from '../auth.js';
@@ -8,30 +10,97 @@ import { clearRepartitionLayer, getMapInstance, getRepartitionLayer } from '../m
 import { chargerPlanning, viderCachePlanning } from '../planning-actions.js';
 import { getState, SCREENS, setState } from '../state.js';
 import { nomArret } from '../v11.js';
+import { creerIndicateurActivite } from '../ui/lg-activity.js';
+import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { fermerSelecteurPoints, ouvrirSelecteurPoints } from './tournee-libre-points.js';
 
 const MAX_POINTS = 50;
 const HEURE_DEFAUT = '05:30';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function aujourdHuiIso() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function normaliserTexte(texte) {
-  return String(texte ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim();
+function ajouterJoursIso(dateIso, jours) {
+  const d = new Date(`${dateIso}T12:00:00`);
+  d.setDate(d.getDate() + jours);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function nomDefautPourDate(dateIso) {
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(dateIso ?? ''));
+  if (!m) return 'Tournée libre';
+  return `Tournée libre ${m[2]}/${m[1]}`;
+}
+
+function formaterDateCourte(dateIso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateIso ?? ''))) return '';
+  const d = new Date(`${dateIso}T12:00:00`);
+  return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 function libellePoint(point) {
-  const base = {
+  return nomArret({
     nom: point?.nom ?? '',
     label: point?.adresse ?? point?.label ?? '',
     enseigne: point?.enseigne ?? '',
-  };
-  return nomArret(base);
+  });
+}
+
+function svgCrayon() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z');
+  svg.append(p);
+  return svg;
+}
+
+function svgEpingle() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '28');
+  svg.setAttribute('height', '28');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M12 21s-6-5.6-6-10.5a6 6 0 1 1 12 0C18 15.4 12 21 12 21z');
+  const c = document.createElementNS(SVG_NS, 'circle');
+  c.setAttribute('cx', '12');
+  c.setAttribute('cy', '10.5');
+  c.setAttribute('r', '2.2');
+  svg.append(p, c);
+  return svg;
+}
+
+function svgPlus() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '17');
+  svg.setAttribute('height', '17');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.4');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', 'M12 5v14M5 12h14');
+  svg.append(p);
+  return svg;
 }
 
 /** Vérifie si les 4 champs obligatoires d'une tournée libre sont renseignés. */
@@ -48,38 +117,60 @@ export function estFormulaireValide(etatForm, aujourdHui = aujourdHuiIso()) {
 
 /** Construit l'action et le payload API pour « Affecter ». */
 export function construirePayload(etatForm) {
+  const nomNettoye = typeof etatForm?.nom === 'string'
+    ? etatForm.nom.replace(/[\r\n\t]+/g, ' ').trim()
+    : '';
+
   if (etatForm?.mode === 'reutiliser') {
+    const payload = {
+      tournee_id: String(etatForm.tourneeId ?? ''),
+      date: String(etatForm.date ?? ''),
+      heure_depart: String(etatForm.heureDepart ?? HEURE_DEFAUT),
+      chauffeur_id: String(etatForm.chauffeurId ?? ''),
+    };
+    if (nomNettoye !== '') {
+      payload.nom = nomNettoye;
+    }
+    const pts = Array.isArray(etatForm?.points) ? etatForm.points : [];
+    const tousReels = pts.length > 0 && pts.every((p) => p?.id && !String(p.id).startsWith('reutil-'));
+    if (etatForm?.pointsModifies && tousReels) {
+      payload.point_ids = pts.map((p) => String(p.id));
+    }
     return {
       action: 'tourneelibre.reutiliser',
-      payload: {
-        tournee_id: String(etatForm.tourneeId ?? ''),
-        date: String(etatForm.date ?? ''),
-        heure_depart: String(etatForm.heureDepart ?? HEURE_DEFAUT),
-        chauffeur_id: String(etatForm.chauffeurId ?? ''),
-      },
+      payload,
     };
+  }
+
+  const payload = {
+    date: String(etatForm?.date ?? ''),
+    heure_depart: String(etatForm?.heureDepart ?? HEURE_DEFAUT),
+    chauffeur_id: String(etatForm?.chauffeurId ?? ''),
+    point_ids: (etatForm?.points ?? []).map((p) => String(p.id)),
+  };
+  if (nomNettoye !== '') {
+    payload.nom = nomNettoye;
   }
   return {
     action: 'tourneelibre.creer',
-    payload: {
-      date: String(etatForm?.date ?? ''),
-      heure_depart: String(etatForm?.heureDepart ?? HEURE_DEFAUT),
-      chauffeur_id: String(etatForm?.chauffeurId ?? ''),
-      point_ids: (etatForm?.points ?? []).map((p) => String(p.id)),
-    },
+    payload,
   };
 }
 
-function creerEtatInitial() {
+function creerEtatInitial(dateInit = aujourdHuiIso()) {
   return {
     mode: 'creer', // 'creer' | 'reutiliser'
     tourneeId: null,
     ecranRetour: SCREENS.PLANNING,
-    date: aujourdHuiIso(),
+    nom: '',
+    nomModifie: false,
+    nomDejaSelectionne: false,
+    date: dateInit,
     heureDepart: HEURE_DEFAUT,
     chauffeurId: '',
     points: [],
-    recherche: '',
+    pointsModifies: false,
+    ignores: 0,
     places: [],
     placesChargees: false,
     placesChargement: false,
@@ -88,6 +179,7 @@ function creerEtatInitial() {
     chauffeursChargement: false,
     chauffeursErreur: null,
     envoiEnCours: false,
+    selecteurOuvert: false,
   };
 }
 
@@ -116,6 +208,27 @@ async function chargerPlaces() {
   }
 }
 
+async function chargerPointsReutilisation(tourTypeId) {
+  if (!tourTypeId) return;
+  try {
+    const data = await apiRequest('tourtypes.get', { id: tourTypeId });
+    const places = Array.isArray(data?.tourtype?.places) ? data.tourtype.places : [];
+    if (places.length > 0 && tl.mode === 'reutiliser' && !tl.pointsModifies) {
+      const actives = places.filter((p) => !p?.archive);
+      const nbIgnores = places.length - actives.length;
+      if (actives.length > 0) {
+        tl.points = actives;
+      }
+      if (nbIgnores > 0) {
+        tl.ignores = Math.max(tl.ignores, nbIgnores);
+      }
+      rafraichir();
+    }
+  } catch {
+    // La liste issue du détail reste affichée en repli.
+  }
+}
+
 async function chargerChauffeurs(date) {
   tl.chauffeursChargement = true;
   tl.chauffeursErreur = null;
@@ -131,6 +244,7 @@ async function chargerChauffeurs(date) {
 }
 
 function dessinerCarteTourneeLibre() {
+  if (tl.selecteurOuvert) return;
   const carte = getMapInstance();
   const calque = getRepartitionLayer();
   if (!carte || !calque || !window.L) return;
@@ -141,27 +255,33 @@ function dessinerCarteTourneeLibre() {
   if (Number.isFinite(Number(reglages?.depotLat)) && Number.isFinite(Number(reglages?.depotLng))) {
     coords.push([Number(reglages.depotLat), Number(reglages.depotLng)]);
   }
-  for (const pt of tl.points) {
+  tl.points.forEach((pt, idx) => {
     const lat = Number(pt?.lat);
     const lng = Number(pt?.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     const ll = [lat, lng];
     coords.push(ll);
     window.L.marker(ll, {
       icon: window.L.divIcon({
         className: '',
-        html: '<div class="rep-map-dot is-selected"></div>',
-        iconSize: [16, 16],
-        iconAnchor: [8, 8],
+        html: `<span class="tl-map-num">${idx + 1}</span>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
       }),
-      zIndexOffset: 200,
+      zIndexOffset: 220,
       keyboard: false,
       interactive: false,
     }).addTo(calque);
-  }
+  });
   if (coords.length >= 2) {
     try {
       carte.fitBounds(window.L.latLngBounds(coords), { padding: [50, 50], maxZoom: 13, animate: false });
+    } catch {
+      // Carte non prête.
+    }
+  } else if (coords.length === 1) {
+    try {
+      carte.panTo(coords[0], { animate: false });
     } catch {
       // Carte non prête.
     }
@@ -174,10 +294,10 @@ export function ouvrirTourneeLibre({ date } = {}) {
   const dateInit = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= aujourdhui
     ? date
     : aujourdhui;
-  tl = creerEtatInitial();
+  tl = creerEtatInitial(dateInit);
   tl.mode = 'creer';
+  tl.nom = nomDefautPourDate(dateInit);
   tl.ecranRetour = SCREENS.PLANNING;
-  tl.date = dateInit;
   setState({ screen: SCREENS.TOURNEE_LIBRE });
   void chargerPlaces();
   void chargerChauffeurs(tl.date);
@@ -185,142 +305,431 @@ export function ouvrirTourneeLibre({ date } = {}) {
 
 /** Ouvre la fenêtre « Réutiliser la tournée » depuis le détail d'une tournée ponctuelle terminée. */
 export function ouvrirReutilisationTournee(detail) {
-  tl = creerEtatInitial();
+  const aujourdhui = aujourdHuiIso();
+  tl = creerEtatInitial(aujourdhui);
   tl.mode = 'reutiliser';
   tl.tourneeId = String(detail?.id ?? '');
   tl.ecranRetour = SCREENS.HISTORIQUE;
-  tl.date = aujourdHuiIso();
-  tl.points = (Array.isArray(detail?.arrets) ? detail.arrets : []).map((a, idx) => ({
-    id: `reutil-${idx}`,
-    nom: a?.nom ?? '',
-    adresse: a?.adresse ?? '',
-    lat: a?.lat ?? null,
-    lng: a?.lng ?? null,
-    supprime: Boolean(a?.supprime),
-  }));
+  tl.nom = String(detail?.tournee?.nom ?? '').trim() || nomDefautPourDate(aujourdhui);
+  const arretsBruts = Array.isArray(detail?.arrets) ? detail.arrets : [];
+  let supprimes = 0;
+  tl.points = [];
+  arretsBruts.forEach((a, idx) => {
+    if (a?.supprime) {
+      supprimes++;
+      return;
+    }
+    tl.points.push({
+      id: a?.lieu_id ? String(a.lieu_id) : `reutil-${idx}`,
+      nom: a?.nom ?? '',
+      adresse: a?.adresse ?? '',
+      lat: a?.lat ?? null,
+      lng: a?.lng ?? null,
+    });
+  });
+  tl.ignores = supprimes;
   setState({ screen: SCREENS.TOURNEE_LIBRE });
+  void chargerPlaces();
+  void chargerPointsReutilisation(detail?.tournee?.id);
   void chargerChauffeurs(tl.date);
 }
 
-/** Nettoie les marqueurs temporaires quand on quitte l'écran. */
+/** Nettoie les marqueurs temporaires et ferme le sélecteur quand on quitte l'écran. */
 export function quitterTourneeLibre() {
+  tl.selecteurOuvert = false;
+  fermerSelecteurPoints();
   clearRepartitionLayer();
 }
 
-function construireBlocPoints(majBoutonAffecter) {
-  const estReutil = tl.mode === 'reutiliser';
-  const bloc = el('div', { className: 'tl-section' });
-  const titrePts = el('div', { className: 'tl-head' }, [
-    el('p', { className: 'cap', text: 'POINTS' }),
-    el('span', { className: 'tl-count num', text: `${tl.points.length} point${tl.points.length > 1 ? 's' : ''}` }),
-  ]);
-  bloc.append(titrePts);
+/** Ouvre l'alerte Liquid Glass de renommage d'une tournée libre. */
+export function ouvrirRenommageTourneeLibre({ nomInitial = '', onValider } = {}) {
+  const input = el('input', {
+    className: 'tl-rename-input',
+    attrs: {
+      type: 'text',
+      maxlength: '60',
+      value: String(nomInitial ?? ''),
+      placeholder: 'Nom de la tournée',
+      'aria-label': 'Nom de la tournée libre',
+      autocomplete: 'off',
+    },
+  });
+  const erreurEl = el('p', { className: 'tl-rename-err', attrs: { hidden: true } });
 
-  if (!estReutil) {
-    const resultatsBox = el('div', { className: 'gc tl-results', attrs: { hidden: true } });
-    const inputRecherche = el('input', {
-      className: 'tl-search__input',
-      attrs: {
-        id: 'tl-point-search',
-        type: 'search',
-        placeholder: 'Rechercher un point',
-        value: tl.recherche,
-        autocomplete: 'off',
-        'aria-label': 'Rechercher un point',
+  ouvrirAlerte({
+    icone: 'pencil',
+    titre: 'Renommer la tournée',
+    corps: el('div', { className: 'tl-rename-box' }, [input, erreurEl]),
+    boutons: [
+      { libelle: 'Annuler', role: 'cancel' },
+      {
+        libelle: 'Renommer',
+        role: 'default',
+        onClick: async ({ fermer, bouton }) => {
+          const nom = String(input.value ?? '').replace(/[\r\n\t]+/g, ' ').trim();
+          if (nom.length < 1 || nom.length > 60) {
+            erreurEl.textContent = 'Le nom doit faire entre 1 et 60 caractères.';
+            erreurEl.hidden = false;
+            input.focus();
+            return false;
+          }
+          erreurEl.hidden = true;
+          if (bouton) {
+            bouton.disabled = true;
+            bouton.replaceChildren(creerIndicateurActivite({ taille: 16 }), document.createTextNode(' Enregistrement…'));
+          }
+          try {
+            await onValider?.(nom);
+            fermer();
+          } catch (err) {
+            if (bouton) {
+              bouton.disabled = false;
+              bouton.textContent = 'Renommer';
+            }
+            erreurEl.textContent = formaterErreurApi(err, 'Impossible de renommer.');
+            erreurEl.hidden = false;
+          }
+          return false;
+        },
       },
-    });
-    const majResultats = () => {
-      clear(resultatsBox);
-      const q = normaliserTexte(tl.recherche);
-      if (tl.placesChargement) {
-        resultatsBox.hidden = false;
-        resultatsBox.append(el('div', { className: 'tl-empty', text: 'Chargement des points…' }));
-        return;
-      }
-      if (tl.placesErreur) {
-        resultatsBox.hidden = false;
-        resultatsBox.append(el('div', { className: 'tl-empty', text: tl.placesErreur }));
-        return;
-      }
-      if (q === '') {
-        resultatsBox.hidden = true;
-        return;
-      }
-      const deja = new Set(tl.points.map((p) => String(p.id)));
-      const matches = tl.places.filter((p) => {
-        if (deja.has(String(p.id))) return false;
-        return normaliserTexte(p.nom).includes(q)
-          || normaliserTexte(p.adresse).includes(q)
-          || normaliserTexte(p.enseigne).includes(q);
-      }).slice(0, 12);
-      resultatsBox.hidden = false;
-      if (matches.length === 0) {
-        resultatsBox.append(el('div', { className: 'tl-empty', text: 'Aucun point trouvé.' }));
-        return;
-      }
-      for (const p of matches) {
-        const { nom, adresse } = libellePoint(p);
-        resultatsBox.append(el('button', {
-          type: 'button',
-          className: 'row tl-result-row',
-          on: {
-            click: () => {
-              if (tl.points.length >= MAX_POINTS) {
-                notifierBureau(`Maximum ${MAX_POINTS} points par tournée libre.`, { ton: 'danger' });
-                return;
-              }
-              tl.points.push(p);
-              tl.recherche = '';
-              rafraichir();
-            },
-          },
-        }, [
-          el('div', { className: 'tl-point-txt' }, [
-            el('strong', { className: 'tl-point-nom ell', text: nom }),
-            adresse ? el('span', { className: 'tl-point-adr ell', text: adresse }) : null,
-          ]),
-        ]));
-      }
-    };
-    inputRecherche.addEventListener('input', (e) => {
-      tl.recherche = e.target.value;
-      majResultats();
-    });
-    bloc.append(el('label', { className: 'tl-search', attrs: { for: 'tl-point-search' } }, [inputRecherche]), resultatsBox);
-    if (tl.recherche.trim() !== '' || tl.placesErreur) majResultats();
+    ],
+  });
+
+  window.setTimeout(() => {
+    input.focus();
+    input.select();
+  }, 40);
+}
+
+async function ouvrirMiniFenetrePoints() {
+  if (!tl.placesChargees && !tl.placesChargement) {
+    await chargerPlaces();
+  }
+  if (tl.placesErreur) {
+    notifierBureau(tl.placesErreur, { ton: 'danger' });
+    return;
+  }
+  tl.selecteurOuvert = true;
+  ouvrirSelecteurPoints({
+    places: tl.places,
+    selectionInitiale: tl.points,
+    ancreEl: rootCourant,
+    onValider: (nouveauxPoints) => {
+      tl.selecteurOuvert = false;
+      tl.points = nouveauxPoints;
+      tl.pointsModifies = true;
+      rafraichir();
+    },
+    onFermer: () => {
+      tl.selecteurOuvert = false;
+      dessinerCarteTourneeLibre();
+    },
+  });
+}
+
+function attacherGlisserSupprimer(row, onRetirer) {
+  let startX = 0;
+  let startY = 0;
+  let actif = false;
+  row.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    actif = true;
+    row.style.transition = 'none';
+  }, { passive: true });
+  row.addEventListener('touchmove', (e) => {
+    if (!actif || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = Math.abs(e.touches[0].clientY - startY);
+    if (dy > 24 && Math.abs(dx) < dy) {
+      actif = false;
+      row.style.transform = '';
+      return;
+    }
+    if (dx < 0) {
+      row.style.transform = `translateX(${Math.max(-96, dx)}px)`;
+    }
+  }, { passive: true });
+  row.addEventListener('touchend', (e) => {
+    if (!actif) return;
+    actif = false;
+    const dx = (e.changedTouches[0]?.clientX ?? startX) - startX;
+    row.style.transition = 'transform 160ms ease-out';
+    if (dx <= -64) {
+      row.style.transform = 'translateX(-100%)';
+      window.setTimeout(onRetirer, 130);
+    } else {
+      row.style.transform = '';
+    }
+  }, { passive: true });
+}
+
+function construireGroupeNom() {
+  const inputNom = el('input', {
+    className: 'tl-name-input',
+    attrs: {
+      id: 'tl-nom',
+      type: 'text',
+      maxlength: '60',
+      value: tl.nom,
+      placeholder: nomDefautPourDate(tl.date),
+      autocomplete: 'off',
+      'aria-label': 'Nom de la tournée libre',
+    },
+    on: {
+      focus: () => {
+        if (!tl.nomDejaSelectionne) {
+          tl.nomDejaSelectionne = true;
+          window.setTimeout(() => inputNom.select(), 0);
+        }
+      },
+      input: (e) => {
+        tl.nom = e.target.value;
+        tl.nomModifie = true;
+      },
+    },
+  });
+
+  return el('div', { className: 'tl-section' }, [
+    el('p', { className: 'cap', text: 'NOM' }),
+    el('div', { className: 'gc' }, [
+      el('label', { className: 'row tl-name-row', attrs: { for: 'tl-nom' } }, [
+        inputNom,
+        el('span', { className: 'tl-name-icon', attrs: { 'aria-hidden': 'true' } }, [svgCrayon()]),
+      ]),
+    ]),
+  ]);
+}
+
+function construireGroupeQuand(majPied) {
+  const aujourdhui = aujourdHuiIso();
+  const demain = ajouterJoursIso(aujourdhui, 1);
+  const estAuj = tl.date === aujourdhui;
+  const estDem = tl.date === demain;
+  const estAutre = !estAuj && !estDem;
+
+  const inputDateCache = el('input', {
+    className: 'tl-date-native',
+    attrs: {
+      type: 'date',
+      value: tl.date,
+      min: aujourdhui,
+      'aria-label': 'Choisir une autre date',
+    },
+    on: {
+      change: (e) => {
+        const val = e.target.value;
+        if (!val || val < aujourdhui) {
+          notifierBureau('Choisissez une date à partir d’aujourd’hui.', { ton: 'danger' });
+          e.target.value = tl.date;
+          return;
+        }
+        changerDate(val);
+      },
+    },
+  });
+
+  function changerDate(nouvelleDate) {
+    if (nouvelleDate === tl.date) return;
+    tl.date = nouvelleDate;
+    if (!tl.nomModifie && tl.mode === 'creer') {
+      tl.nom = nomDefautPourDate(nouvelleDate);
+    }
+    void chargerChauffeurs(nouvelleDate);
+    rafraichir();
   }
 
-  const listeCarte = el('div', { className: 'gc tl-points-card' });
-  if (tl.points.length === 0) {
-    listeCarte.append(el('div', { className: 'tl-empty', text: 'Aucun point sélectionné.' }));
+  const segDate = el('div', { className: 'tl-seg tl-date-seg', attrs: { role: 'group', 'aria-label': 'Date de la tournée' } }, [
+    el('button', {
+      type: 'button',
+      className: `tl-seg__btn${estAuj ? ' is-active' : ''}`,
+      text: 'Aujourd’hui',
+      attrs: { 'aria-pressed': String(estAuj) },
+      on: { click: () => changerDate(aujourdhui) },
+    }),
+    el('button', {
+      type: 'button',
+      className: `tl-seg__btn${estDem ? ' is-active' : ''}`,
+      text: 'Demain',
+      attrs: { 'aria-pressed': String(estDem) },
+      on: { click: () => changerDate(demain) },
+    }),
+    el('button', {
+      type: 'button',
+      className: `tl-seg__btn tl-seg__btn--autre${estAutre ? ' is-active' : ''}`,
+      text: estAutre ? formaterDateCourte(tl.date) : 'Autre…',
+      attrs: { 'aria-pressed': String(estAutre) },
+      on: {
+        click: () => {
+          if (typeof inputDateCache.showPicker === 'function') {
+            try {
+              inputDateCache.showPicker();
+              return;
+            } catch {
+              // Repli sur clic / focus.
+            }
+          }
+          inputDateCache.focus();
+          inputDateCache.click();
+        },
+      },
+    }),
+  ]);
+
+  const inputHeure = el('input', {
+    className: 'pt-input pt-input--time num',
+    attrs: { id: 'tl-heure', type: 'time', value: tl.heureDepart },
+    on: {
+      change: (e) => {
+        tl.heureDepart = e.target.value || HEURE_DEFAUT;
+        majPied();
+      },
+      input: (e) => {
+        tl.heureDepart = e.target.value;
+        majPied();
+      },
+    },
+  });
+
+  return el('div', { className: 'tl-section' }, [
+    el('p', { className: 'cap', text: 'QUAND' }),
+    el('div', { className: 'gc' }, [
+      el('div', { className: 'row tl-quand-row' }, [
+        el('span', { className: 'tl-field-lbl', text: 'Date' }),
+        el('div', { className: 'tl-date-wrap' }, [segDate, inputDateCache]),
+      ]),
+      el('label', { className: 'row tl-quand-row', attrs: { for: 'tl-heure' } }, [
+        el('span', { className: 'tl-field-lbl', text: 'Départ' }),
+        inputHeure,
+      ]),
+    ]),
+  ]);
+}
+
+function construireGroupePoints() {
+  const n = tl.points.length;
+  const bloc = el('div', { className: 'tl-section' }, [
+    el('div', { className: 'tl-head' }, [
+      el('p', { className: 'cap', text: 'POINTS' }),
+      el('span', { className: 'tl-count num', text: `${n} point${n > 1 ? 's' : ''}` }),
+    ]),
+  ]);
+
+  if (tl.mode === 'reutiliser' && tl.ignores > 0) {
+    bloc.append(el('div', {
+      className: 'tl-ignores-banner',
+      text: `${tl.ignores} point${tl.ignores > 1 ? 's' : ''} n’existent plus et ont été retirés`,
+    }));
+  }
+
+  const carte = el('div', { className: 'gc tl-points-card' });
+  if (n === 0) {
+    carte.append(el('div', { className: 'tl-empty tl-empty--points' }, [
+      el('span', { className: 'tl-empty__ico', attrs: { 'aria-hidden': 'true' } }, [svgEpingle()]),
+      el('strong', { className: 'tl-empty__titre', text: 'Aucun point' }),
+      el('span', { className: 'tl-empty__sub', text: 'Ajoutez les magasins à livrer' }),
+    ]));
   } else {
-    for (const p of tl.points) {
+    tl.points.forEach((p, idx) => {
       const { nom, adresse } = libellePoint(p);
-      listeCarte.append(el('div', { className: 'row tl-point-row' }, [
+      const retirer = () => {
+        tl.points = tl.points.filter((item) => String(item.id) !== String(p.id));
+        tl.pointsModifies = true;
+        rafraichir();
+      };
+      const row = el('div', { className: 'row tl-point-row' }, [
+        el('span', { className: 'tl-point-num num', text: String(idx + 1), attrs: { 'aria-hidden': 'true' } }),
         el('div', { className: 'tl-point-txt' }, [
           el('strong', { className: 'tl-point-nom ell', text: nom }),
           adresse ? el('span', { className: 'tl-point-adr ell', text: adresse }) : null,
         ]),
-        !estReutil
-          ? el('button', {
-            type: 'button',
-            className: 'tl-remove-btn',
-            attrs: { 'aria-label': `Retirer ${nom}` },
-            text: '×',
-            on: {
-              click: () => {
-                tl.points = tl.points.filter((item) => String(item.id) !== String(p.id));
-                majBoutonAffecter();
-                rafraichir();
-              },
-            },
-          })
-          : null,
+        el('button', {
+          type: 'button',
+          className: 'tl-remove-btn',
+          attrs: { 'aria-label': `Retirer ${nom}` },
+          text: '×',
+          on: { click: retirer },
+        }),
+      ]);
+      attacherGlisserSupprimer(row, retirer);
+      carte.append(row);
+    });
+  }
+
+  carte.append(el('button', {
+    type: 'button',
+    className: 'row tl-add-points-btn',
+    on: { click: () => { void ouvrirMiniFenetrePoints(); } },
+  }, [
+    svgPlus(),
+    el('span', { text: 'Ajouter des points' }),
+  ]));
+
+  bloc.append(carte);
+  return bloc;
+}
+
+function construireGroupeChauffeur(majPied) {
+  const listeChauffeurs = el('div', {
+    className: 'gc tl-drivers-card',
+    attrs: { role: 'radiogroup', 'aria-label': 'Chauffeur' },
+  });
+
+  if (tl.chauffeursChargement) {
+    listeChauffeurs.append(el('div', { className: 'tl-empty', text: 'Chargement des chauffeurs…' }));
+  } else if (tl.chauffeursErreur) {
+    listeChauffeurs.append(el('div', { className: 'tl-empty' }, [
+      el('span', { text: tl.chauffeursErreur }),
+      el('button', {
+        type: 'button',
+        className: 'pill pg',
+        text: 'Réessayer',
+        on: { click: () => { void chargerChauffeurs(tl.date); } },
+      }),
+    ]));
+  } else if (tl.chauffeurs.length === 0) {
+    listeChauffeurs.append(el('div', { className: 'tl-empty', text: 'Aucun chauffeur actif trouvé.' }));
+  } else {
+    for (const ch of tl.chauffeurs) {
+      const cid = String(ch.id);
+      const coche = tl.chauffeurId === cid;
+      const sous = ch.deja_affecte && ch.tournee_nom
+        ? `A déjà ${ch.tournee_nom}${ch.depart_prevu ? ` · ${ch.depart_prevu}` : ''}`
+        : '';
+
+      const radio = el('input', {
+        className: 'rep-cb tl-driver-cb',
+        attrs: {
+          type: 'radio',
+          name: 'tl-chauffeur',
+          value: cid,
+          checked: coche,
+          'aria-label': String(ch.nom || ''),
+        },
+        on: {
+          change: () => {
+            tl.chauffeurId = cid;
+            majPied();
+          },
+        },
+      });
+
+      listeChauffeurs.append(el('label', { className: 'row tl-driver-row' }, [
+        el('span', { className: 'tl-av', text: String(ch.initiales || initialesNom(ch.nom)), attrs: { 'aria-hidden': 'true' } }),
+        el('span', { className: 'tl-driver-info' }, [
+          el('span', { className: 'tl-driver-nom ell', text: String(ch.nom || '') }),
+          sous ? el('span', { className: 'tl-driver-sub ell', text: sous }) : null,
+        ]),
+        radio,
       ]));
     }
   }
-  bloc.append(listeCarte);
-  return bloc;
+
+  return el('div', { className: 'tl-section' }, [
+    el('p', { className: 'cap', text: 'CHAUFFEUR' }),
+    listeChauffeurs,
+  ]);
 }
 
 async function envoyerTourneeLibre() {
@@ -333,12 +742,14 @@ async function envoyerTourneeLibre() {
     const data = await apiRequest(action, payload);
     const chauffeur = tl.chauffeurs.find((c) => String(c.id) === String(tl.chauffeurId));
     const prenom = prenomDe(chauffeur?.nom || data?.affectation?.chauffeur_nom || 'le chauffeur');
+    const nomEffectif = data?.affectation?.tourtype_nom || tl.nom.trim() || nomDefautPourDate(tl.date);
     const ignores = Number(data?.ignores ?? 0);
     const detail = ignores > 0
       ? `${ignores} point${ignores > 1 ? 's' : ''} n’existent plus et ont été retirés.`
       : undefined;
-    notifierBureau(`Tournée libre affectée à ${prenom}`, detail ? { detail } : {});
+    notifierBureau(`${nomEffectif} affectée à ${prenom}`, detail ? { detail } : {});
 
+    fermerSelecteurPoints();
     const retour = tl.ecranRetour || SCREENS.PLANNING;
     tl = creerEtatInitial();
     viderCachePlanning();
@@ -359,146 +770,49 @@ export function renderTourneeLibre(root) {
   const defilement = ancienCorps ? ancienCorps.scrollTop : 0;
 
   clear(root);
-  const header = barreTitre({ titre: estReutil ? 'Réutiliser la tournée' : 'Tournée libre' });
-  const minDate = aujourdHuiIso();
 
+  const poignee = el('div', { className: 'tl-handle', attrs: { 'aria-hidden': 'true' } });
+  const header = barreTitre({ titre: estReutil ? 'Réutiliser la tournée' : 'Tournée libre' });
+
+  const resumePied = el('p', { className: 'tl-foot__resume num' });
   const btnAffecter = el('button', {
     type: 'button',
     className: 'pill pk tl-submit-btn',
-    text: tl.envoiEnCours ? 'Affectation…' : 'Affecter',
-    attrs: { disabled: tl.envoiEnCours || !estFormulaireValide(tl) },
     on: { click: () => { void envoyerTourneeLibre(); } },
   });
-  const majBoutonAffecter = () => {
+
+  const majPied = () => {
+    const ch = tl.chauffeurs.find((c) => String(c.id) === String(tl.chauffeurId));
+    const prenom = ch ? prenomDe(ch.nom) : '';
+    const morceauPoints = tl.points.length > 0 ? `${tl.points.length} point${tl.points.length > 1 ? 's' : ''}` : '';
+    const morceauDate = tl.date ? formaterDateCourte(tl.date) : '';
+    const morceauHeure = /^([01]\d|2[0-3]):([0-5]\d)$/.test(String(tl.heureDepart ?? '')) ? tl.heureDepart : '';
+    const morceaux = [morceauPoints, prenom, morceauDate, morceauHeure].filter(Boolean);
+    resumePied.textContent = morceaux.join(' · ');
+    resumePied.hidden = morceaux.length === 0;
+
     btnAffecter.disabled = tl.envoiEnCours || !estFormulaireValide(tl);
+    if (tl.envoiEnCours) {
+      btnAffecter.replaceChildren(
+        creerIndicateurActivite({ taille: 16, clair: true }),
+        document.createTextNode(' Affectation…'),
+      );
+    } else {
+      btnAffecter.textContent = prenom ? `Affecter à ${prenom}` : 'Affecter';
+    }
   };
 
-  // 1. Date
-  const inputDate = el('input', {
-    className: 'tl-input',
-    attrs: { id: 'tl-date', type: 'date', value: tl.date, min: minDate },
-    on: {
-      change: (e) => {
-        const val = e.target.value;
-        if (!val || val < minDate) {
-          notifierBureau('Choisissez une date à partir d’aujourd’hui.', { ton: 'danger' });
-          e.target.value = tl.date;
-          return;
-        }
-        tl.date = val;
-        majBoutonAffecter();
-      },
-    },
-  });
-  const blocDate = el('div', { className: 'tl-section' }, [
-    el('p', { className: 'cap', text: 'DATE' }),
-    el('div', { className: 'gc' }, [
-      el('label', { className: 'row tl-field-row', attrs: { for: 'tl-date' } }, [
-        el('span', { className: 'tl-field-lbl', text: 'Date' }),
-        inputDate,
-      ]),
-    ]),
-  ]);
-
-  // 2. Points
-  const blocPoints = construireBlocPoints(majBoutonAffecter);
-
-  // 3. Heure de départ (composant 24 h identique à CRÉNEAU)
-  const inputHeure = el('input', {
-    className: 'pt-input pt-input--time tl-input--time',
-    attrs: { id: 'tl-heure', type: 'time', value: tl.heureDepart },
-    on: {
-      change: (e) => {
-        tl.heureDepart = e.target.value || HEURE_DEFAUT;
-        majBoutonAffecter();
-      },
-      input: (e) => {
-        tl.heureDepart = e.target.value;
-        majBoutonAffecter();
-      },
-    },
-  });
-  const blocHeure = el('div', { className: 'tl-section' }, [
-    el('p', { className: 'cap', text: 'HEURE DE DÉPART' }),
-    el('div', { className: 'gc' }, [
-      el('label', { className: 'row tl-field-row', attrs: { for: 'tl-heure' } }, [
-        el('span', { className: 'tl-field-lbl', text: 'Départ' }),
-        inputHeure,
-      ]),
-    ]),
-  ]);
-
-  // 4. Chauffeur (boutons radio)
-  const listeChauffeurs = el('div', { className: 'gc tl-drivers-card', attrs: { role: 'radiogroup', 'aria-label': 'Chauffeur' } });
-  if (tl.chauffeursChargement) {
-    listeChauffeurs.append(el('div', { className: 'tl-empty', text: 'Chargement des chauffeurs…' }));
-  } else if (tl.chauffeursErreur) {
-    listeChauffeurs.append(el('div', { className: 'tl-empty' }, [
-      el('span', { text: tl.chauffeursErreur }),
-      el('button', {
-        type: 'button',
-        className: 'pill pg',
-        text: 'Réessayer',
-        on: { click: () => { void chargerChauffeurs(tl.date); } },
-      }),
-    ]));
-  } else if (tl.chauffeurs.length === 0) {
-    listeChauffeurs.append(el('div', { className: 'tl-empty', text: 'Aucun chauffeur actif trouvé.' }));
-  } else {
-    for (const ch of tl.chauffeurs) {
-      const cid = String(ch.id);
-      const coche = tl.chauffeurId === cid;
-      listeChauffeurs.append(el('label', { className: 'row tl-driver-row' }, [
-        el('input', {
-          className: 'tl-radio',
-          attrs: {
-            type: 'radio',
-            name: 'tl-chauffeur',
-            value: cid,
-            checked: coche,
-          },
-          on: {
-            change: () => {
-              tl.chauffeurId = cid;
-              majBoutonAffecter();
-            },
-          },
-        }),
-        el('span', { className: 'av', text: String(ch.initiales || initialesNom(ch.nom)) }),
-        el('span', { className: 'tl-driver-nom ell', text: String(ch.nom || '') }),
-      ]));
-    }
-  }
-  const blocChauffeur = el('div', { className: 'tl-section' }, [
-    el('p', { className: 'cap', text: 'CHAUFFEUR' }),
-    listeChauffeurs,
-  ]);
-
   const body = el('div', { className: 'win-body tl-body' }, [
-    blocDate,
-    blocPoints,
-    blocHeure,
-    blocChauffeur,
+    construireGroupeNom(),
+    construireGroupeQuand(majPied),
+    construireGroupePoints(),
+    construireGroupeChauffeur(majPied),
   ]);
 
-  const pied = el('div', { className: 'tl-foot' }, [
-    el('button', {
-      type: 'button',
-      className: 'tl-foot__back',
-      text: 'Annuler',
-      attrs: { disabled: tl.envoiEnCours },
-      on: {
-        click: () => {
-          const retour = tl.ecranRetour || SCREENS.PLANNING;
-          tl = creerEtatInitial();
-          setState({ screen: retour });
-        },
-      },
-    }),
-    btnAffecter,
-  ]);
+  const pied = el('div', { className: 'tl-foot' }, [resumePied, btnAffecter]);
+  majPied();
 
-  root.append(header, body, pied);
+  root.append(poignee, header, body, pied);
   if (defilement > 0) body.scrollTop = defilement;
   dessinerCarteTourneeLibre();
 }

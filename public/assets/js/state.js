@@ -27,6 +27,8 @@ export const SCREENS = {
   TOURNEE_LIBRE: 'tourneelibre',
   // V1.3.x : historique des tournées de l'encadrement.
   HISTORIQUE: 'historique',
+  // V1.3.x : page Historique dédiée au chauffeur.
+  HISTORIQUE_CHAUFFEUR: 'historiquechauffeur',
 };
 
 let demoTour = null;
@@ -73,6 +75,7 @@ function initialState() {
     // V1.3.2 : Calendrier chauffeur — vue « semaine » (par défaut) ou « mois », semaine affichée.
     historyView: 'semaine',
     historyWeek: 0,
+    historyReturnScreen: null,
     historyLoading: false,
     historyError: null,
     addMode: 'addresses',

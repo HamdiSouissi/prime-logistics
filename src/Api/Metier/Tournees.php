@@ -271,30 +271,37 @@ $router->register('tours.sync', static function (Request $request) use ($session
     }
     $pushConfig = (array) Config::get('push', []);
     if ($echecsRecus !== [] && !empty($pushConfig['enabled'])) {
-        $auteurId = (string) ($session['reel']['id'] ?? $session['utilisateur']['id']);
-        $chauffeurNom = (string) ($session['utilisateur']['nom'] ?? 'Chauffeur');
-        \PrimeLogistics\Services\WebPushService::planifier(static function () use ($pdo, $entrepriseId, $pushConfig, $auteurId, $chauffeurNom, $echecsRecus): void {
-            $pushService = new WebPushService(
-                new PushAbonnementsRepository($pdo, $entrepriseId),
-                $pushConfig,
-                null,
-                new \PrimeLogistics\Support\Logger(__DIR__ . '/../../storage/logs')
-            );
-            foreach ($echecsRecus as $ev) {
-                $tourId = (string) ($ev['tourId'] ?? '');
-                $pointNom = (string) ($ev['data']['place']['nom'] ?? $ev['data']['place']['adresse'] ?? 'Point de livraison');
-                $motif = (string) ($ev['data']['motif'] ?? 'Échec');
-                $topic = 'echec-' . substr(preg_replace('/[^a-zA-Z0-9]/', '', (string) ($ev['id'] ?? '')), 0, 12);
-                $pushService->envoyerEncadrementEchec($auteurId, [
-                    'id' => (string) ($ev['id'] ?? ''),
-                    'title' => 'Échec de livraison',
-                    'body' => sprintf('%s · %s · %s', $chauffeurNom, $pointNom, $motif),
-                    'url' => '/?ecran=endirect' . ($tourId !== '' ? '&tournee=' . rawurlencode($tourId) : ''),
-                    'tag' => $topic,
-                    'topic' => $topic,
-                ]);
-            }
-        });
+        try {
+            $auteurId = (string) ($session['reel']['id'] ?? $session['utilisateur']['id']);
+            $chauffeurNom = (string) ($session['utilisateur']['nom'] ?? 'Chauffeur');
+            \PrimeLogistics\Services\WebPushService::planifier(static function () use ($pdo, $entrepriseId, $pushConfig, $auteurId, $chauffeurNom, $echecsRecus): void {
+                $pushService = new WebPushService(
+                    new PushAbonnementsRepository($pdo, $entrepriseId),
+                    $pushConfig,
+                    null,
+                    new \PrimeLogistics\Support\Logger(__DIR__ . '/../../storage/logs')
+                );
+                foreach ($echecsRecus as $ev) {
+                    $tourId = (string) ($ev['tourId'] ?? '');
+                    $pointNom = (string) ($ev['data']['place']['nom'] ?? $ev['data']['place']['adresse'] ?? 'Point de livraison');
+                    $motif = (string) ($ev['data']['motif'] ?? 'Échec');
+                    $topic = 'echec-' . substr(preg_replace('/[^a-zA-Z0-9]/', '', (string) ($ev['id'] ?? '')), 0, 12);
+                    $pushService->envoyerEncadrementEchec($auteurId, [
+                        'id' => (string) ($ev['id'] ?? ''),
+                        'title' => 'Échec de livraison',
+                        'body' => sprintf('%s · %s · %s', $chauffeurNom, $pointNom, $motif),
+                        'url' => '/?ecran=endirect' . ($tourId !== '' ? '&tournee=' . rawurlencode($tourId) : ''),
+                        'tag' => $topic,
+                        'topic' => $topic,
+                    ]);
+                }
+            });
+        } catch (Throwable $erreurPush) {
+            (new \PrimeLogistics\Support\Logger(__DIR__ . '/../../storage/logs'))->log('error', 'tours.sync : échec planification push', [
+                'type' => get_class($erreurPush),
+                'message' => $erreurPush->getMessage(),
+            ]);
+        }
     }
     Response::success(['results' => $results]);
 });

@@ -6,7 +6,13 @@
 // « fenêtre fermée », ligne de la fenêtre réduite) et les marges de la carte.
 
 import { el } from './ui/dom.js';
-import { ICONE_TOURNEES_SVG, REFLET_ICONE_DOCK, FOND_ICONE_TOURNEES } from './ui/icones-dock.js';
+import {
+  ICONE_TOURNEES_SVG,
+  REFLET_ICONE_DOCK,
+  FOND_ICONE_TOURNEES,
+  ICONE_HISTORIQUE_SVG,
+  FOND_ICONE_HISTORIQUE,
+} from './ui/icones-dock.js';
 import { SCREENS, getState, setState } from './state.js';
 import { isStandalone } from './pwa.js';
 import { nextStop } from './live-tour.js';
@@ -22,12 +28,13 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Écrans présentés dans une fenêtre (avec pastilles). */
 const ECRANS_FENETRE = new Set([
   SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY,
+  SCREENS.HISTORIQUE_CHAUFFEUR,
   SCREENS.SETTINGS, SCREENS.TOURTYPES, SCREENS.TOURTYPE, SCREENS.IMPORTREVIEW, SCREENS.RGPD, SCREENS.SHARE,
 ]);
 
 /** Écrans qui s'ouvrent en pleine hauteur par défaut (peuvent passer à normale ou réduite). */
 const ECRANS_PLEINE_HAUTEUR = new Set([
-  SCREENS.HISTORY, SCREENS.SETTINGS, SCREENS.RGPD, SCREENS.SHARE, SCREENS.TOURTYPES, SCREENS.IMPORTREVIEW,
+  SCREENS.HISTORY, SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.SETTINGS, SCREENS.RGPD, SCREENS.SHARE, SCREENS.TOURTYPES, SCREENS.IMPORTREVIEW,
 ]);
 
 function etatDefaut(ecran = ecranCourant) {
@@ -36,6 +43,8 @@ function etatDefaut(ecran = ecranCourant) {
 
 /** Icône du Dock allumée pour chaque écran. */
 function cleDock(ecran) {
+  if (ecran === SCREENS.HISTORIQUE_CHAUFFEUR) return 'historique';
+  if (ecran === SCREENS.HISTORY && getState().historyReturnScreen === SCREENS.HISTORIQUE_CHAUFFEUR) return 'historique';
   if (ecran === SCREENS.HISTORY) return 'calendrier';
   if (ecran === SCREENS.SETTINGS || ecran === SCREENS.RGPD || ecran === SCREENS.SHARE) return 'reglages';
   return 'tournee';
@@ -44,6 +53,7 @@ function cleDock(ecran) {
 const ICONES = {
   tournee: { fond: FOND_ICONE_TOURNEES, svg: ICONE_TOURNEES_SVG },
   calendrier: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #5AB0FF, #0A6CE0)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>' },
+  historique: { fond: FOND_ICONE_HISTORIQUE, svg: ICONE_HISTORIQUE_SVG },
   installer: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #8E8CF5, #5856D6)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4.5 15.5v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/></svg>' },
   reglages: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #C7C7CC, #7C7C82)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.3"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg>' },
 };
@@ -557,18 +567,28 @@ function surDock(cle) {
     if (cible.screen === s.screen) return;
     setState(cible);
   } else if (cle === 'calendrier') {
-    if (s.screen === SCREENS.HISTORY) return;
+    if (s.screen === SCREENS.HISTORY && !s.historyReturnScreen) return;
     if (actionsDock.calendrier) actionsDock.calendrier();
-    else setState({ screen: SCREENS.HISTORY });
+    else setState({ screen: SCREENS.HISTORY, historyReturnScreen: null });
+  } else if (cle === 'historique') {
+    if (s.screen === SCREENS.HISTORIQUE_CHAUFFEUR) return;
+    setState({ screen: SCREENS.HISTORIQUE_CHAUFFEUR, historyDetail: null, historyReturnScreen: null });
   } else if (cle === 'reglages') {
     if (s.screen !== SCREENS.SETTINGS) setState({ screen: SCREENS.SETTINGS });
   }
 }
 
+export const ENTREES_DOCK_CHAUFFEUR = [
+  ['tournee', 'Tournée'],
+  ['calendrier', 'Calendrier'],
+  ['historique', 'Historique'],
+  ['reglages', 'Réglages'],
+  ['installer', 'Installer'],
+];
+
 function construireDock() {
   dock = el('nav', { className: 'lg ch-dock', attrs: { id: 'ch-dock', 'aria-label': 'Navigation' } });
-  const entrees = [['tournee', 'Tournée'], ['calendrier', 'Calendrier'], ['installer', 'Installer'], ['reglages', 'Réglages']];
-  for (const [cle, nom] of entrees) {
+  for (const [cle, nom] of ENTREES_DOCK_CHAUFFEUR) {
     const ic = el('span', { className: 'ch-ic', style: { background: ICONES[cle].fond } });
     ic.innerHTML = ICONES[cle].svg;
     const badge = cle === 'calendrier'
@@ -592,7 +612,7 @@ function majDock() {
   const installee = isStandalone();
   const installer = dock.querySelector('.ch-di[data-cle="installer"]');
   if (installer) installer.hidden = installee;
-  dock.classList.toggle('ch-dock--3', installee);
+  dock.classList.toggle('ch-dock--4', installee);
   const allume = cleDock(ecranCourant);
   for (const item of dock.querySelectorAll('.ch-di')) {
     if (item.dataset.cle === allume) item.setAttribute('aria-current', 'page');

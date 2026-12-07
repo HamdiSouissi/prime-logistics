@@ -264,6 +264,59 @@ try {
     $hist = $post('historique.tournees', ['periode' => '7j'], $disp);
     $histIds = array_column($hist['body']['data']['lignes'] ?? [], 'id');
     $check('supprimer : tournée absente de historique.tournees', !in_array($TOUR_FINIE, $histIds, true), json_encode($histIds));
+
+    // 7. Lot B : Création avec nom personnalisé et renommage (prévue + historique + refus).
+    $rPerso = $post('tourneelibre.creer', [
+        'date' => $demain,
+        'heure_depart' => '11:30',
+        'chauffeur_id' => $CHAUF_A2,
+        'point_ids' => [$L1],
+        'nom' => '  Livraison   Express Est  ',
+    ], $disp);
+    $affPerso = $rPerso['body']['data']['affectation'] ?? [];
+    $check('creer avec nom personnalisé : HTTP 200 et nom conservé', $rPerso['status'] === 200 && ($affPerso['tourtype_nom'] ?? '') === 'Livraison   Express Est', json_encode($rPerso));
+
+    // Renommer une tournée libre prévue via tourtype_id (aucune notif chauffeur).
+    $notifsAvant = (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE user_id = '$CHAUF_A2'")->fetchColumn();
+    $rRenPrevue = $post('tourneelibre.renommer', [
+        'tourtype_id' => (string) ($affPerso['tourtype_id'] ?? ''),
+        'nom' => 'Tournée Express Sud',
+    ], $disp);
+    $notifsApres = (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE user_id = '$CHAUF_A2'")->fetchColumn();
+    $nomMaj = $pdo->query('SELECT nom FROM tournees_types WHERE id = ' . $pdo->quote((string) ($affPerso['tourtype_id'] ?? '')))->fetchColumn();
+    $check('renommer tournée prévue : HTTP 200 et nom mis à jour sans notification', $rRenPrevue['status'] === 200 && $nomMaj === 'Tournée Express Sud' && $notifsAvant === $notifsApres, json_encode($rRenPrevue));
+
+    // Renommer une tournée libre de l'historique via tournee_id.
+    $TT_HIST = 'ffff3333-3333-4333-8333-333333333333';
+    $TOUR_HIST = 'cccc3333-3333-4333-8333-333333333333';
+    $pdo->prepare('INSERT INTO tournees_types (id, entreprise_id, nom, ponctuelle) VALUES (?, ?, ?, 1)')->execute([$TT_HIST, $ENT_A, 'Ancien nom libre']);
+    $pdo->prepare('INSERT INTO tournees (id, entreprise_id, chauffeur_id, tournee_type_id, tournee_type_nom, date, depart_reel, fin_reelle) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([$TOUR_HIST, $ENT_A, $CHAUF_A, $TT_HIST, 'Ancien nom libre', $hier, $hier . ' 07:00:00', $hier . ' 10:00:00']);
+    $rRenHist = $post('tourneelibre.renommer', [
+        'tournee_id' => $TOUR_HIST,
+        'nom' => 'Renfort Vendredi',
+    ], $disp);
+    $nomTourHist = $pdo->query('SELECT tournee_type_nom FROM tournees WHERE id = ' . $pdo->quote($TOUR_HIST))->fetchColumn();
+    $nomTtHist = $pdo->query('SELECT nom FROM tournees_types WHERE id = ' . $pdo->quote($TT_HIST))->fetchColumn();
+    $check('renommer tournée historique : met à jour tournees.tournee_type_nom et tournees_types.nom', $rRenHist['status'] === 200 && $nomTourHist === 'Renfort Vendredi' && $nomTtHist === 'Renfort Vendredi', json_encode($rRenHist));
+
+    // Refus 409 sur tournée type normale.
+    $rRenNormale = $post('tourneelibre.renommer', [
+        'tourtype_id' => $TT_EXISTANT,
+        'nom' => 'Nouveau nom interdit',
+    ], $disp);
+    $check('renommer tournée type normale → 409', $rRenNormale['status'] === 409, 'HTTP ' . $rRenNormale['status']);
+
+    // Refus 400 si nom vide ou > 60 caractères.
+    $rRenVide = $post('tourneelibre.renommer', [
+        'tourtype_id' => $TT_HIST,
+        'nom' => '   ',
+    ], $disp);
+    $rRenLong = $post('tourneelibre.renommer', [
+        'tourtype_id' => $TT_HIST,
+        'nom' => str_repeat('a', 61),
+    ], $disp);
+    $check('renommer nom vide ou > 60 car. → 400', $rRenVide['status'] === 400 && $rRenLong['status'] === 400, json_encode([$rRenVide['status'], $rRenLong['status']]));
 } catch (Throwable $e) {
     $failures++;
     echo 'Erreur : ' . $e->getMessage() . PHP_EOL;

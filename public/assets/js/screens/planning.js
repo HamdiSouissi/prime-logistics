@@ -9,14 +9,17 @@ import {
   initialesNom,
   nomCourt,
 } from '../bureau-format.js';
+import { apiRequest } from '../api.js';
 import {
   chargerPlanning,
   changerSemaine,
   copierSemainePrecedente,
   dateSemaineAffichee,
   ouvrirAffectation,
+  viderCachePlanning,
 } from '../planning-actions.js';
-import { ouvrirTourneeLibre } from './tournee-libre.js';
+import { ouvrirRenommageTourneeLibre, ouvrirTourneeLibre } from './tournee-libre.js';
+import { ouvrirAlerte } from '../ui/lg-alert.js';
 
 const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -197,7 +200,13 @@ function lignesTourneesDuJour(affectations, statsListe) {
     const tid = String(aff.tourtype_id);
     if (!typesVus.has(tid)) {
       lignes.push({
-        tourtype: { id: tid, nom: aff.tourtype_nom, points_actifs: 0, duree_estimee_s: 0 },
+        tourtype: {
+          id: tid,
+          nom: aff.tourtype_nom,
+          ponctuelle: Boolean(aff.ponctuelle),
+          points_actifs: 0,
+          duree_estimee_s: 0,
+        },
         affectation: aff,
       });
     }
@@ -252,7 +261,7 @@ function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nom
   const contenu = [
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('div', { className: 'planning-row__body' }, [
-      boutonOuvrirTournee(tourtype),
+      boutonOuvrirTournee(tourtype, affectation, dateIso, passee),
       conflit
         ? el('div', { className: 'ell planning-row__conflict', text: conflit.motif })
         : el('div', { className: 'sub num ell', text: resume }),
@@ -282,15 +291,76 @@ function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nom
   return el('div', { className: classes }, contenu);
 }
 
+/** Actions rapides sur une tournée libre non commencée depuis le planning. */
+function ouvrirActionsTourneeLibrePlanning(tourtype, affectation, dateIso) {
+  let alerte = null;
+  const liste = el('div', { className: 'gc tl-planning-actions' }, [
+    el('button', {
+      type: 'button',
+      className: 'row tl-planning-act',
+      text: 'Renommer',
+      on: {
+        click: () => {
+          alerte?.fermer(true);
+          ouvrirRenommageTourneeLibre({
+            nomInitial: tourtype.nom,
+            onValider: async (nom) => {
+              await apiRequest('tourneelibre.renommer', { tourtype_id: tourtype.id, nom });
+              notifierBureau('Tournée renommée');
+              viderCachePlanning();
+              await chargerPlanning(true);
+            },
+          });
+        },
+      },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'row tl-planning-act',
+      text: 'Changer l’affectation',
+      on: {
+        click: () => {
+          alerte?.fermer(true);
+          void ouvrirAffectation(dateIso, affectation);
+        },
+      },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'row tl-planning-act',
+      text: 'Voir les points',
+      on: {
+        click: async () => {
+          alerte?.fermer(true);
+          const { openTourTypeDetail } = await import('../tourtype-actions.js');
+          setState({ tourTypeOrigine: 'planning' });
+          await openTourTypeDetail(tourtype.id);
+        },
+      },
+    }),
+  ]);
+  alerte = ouvrirAlerte({
+    icone: 'pencil',
+    titre: tourtype.nom,
+    corps: liste,
+    boutons: [{ libelle: 'Annuler', role: 'cancel' }],
+  });
+}
+
 /** Nom de la tournée : ouvre sa page (toute la ligne est cliquable grâce à ::after). */
-function boutonOuvrirTournee(tourtype) {
+function boutonOuvrirTournee(tourtype, affectation = null, dateIso = '', passee = false) {
+  const libreNonCommencee = Boolean((affectation?.ponctuelle || tourtype?.ponctuelle) && affectation?.statut === 'prevue' && !passee);
   return el('button', {
     type: 'button',
     className: 'planning-row__title planning-row__open',
-    attrs: { 'aria-label': `Ouvrir ${tourtype.nom}` },
+    attrs: { 'aria-label': libreNonCommencee ? `Actions pour ${tourtype.nom}` : `Ouvrir ${tourtype.nom}` },
     text: tourtype.nom,
     on: {
       click: async () => {
+        if (libreNonCommencee) {
+          ouvrirActionsTourneeLibrePlanning(tourtype, affectation, dateIso);
+          return;
+        }
         const { openTourTypeDetail } = await import('../tourtype-actions.js');
         setState({ tourTypeOrigine: 'planning' });
         await openTourTypeDetail(tourtype.id);

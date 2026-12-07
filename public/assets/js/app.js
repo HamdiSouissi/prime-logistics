@@ -18,6 +18,7 @@ import { renderTour } from './screens/tour.js';
 import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
 import { renderHistory } from './screens/history.js';
+import { renderHistoriqueChauffeur } from './screens/historique-chauffeur.js';
 import { renderSettings } from './screens/settings.js';
 import { renderEquipe } from './screens/equipe.js';
 import { renderRgpd } from './screens/rgpd.js';
@@ -77,6 +78,7 @@ const roots = {
   live: document.getElementById('live-screen'),
   summary: document.getElementById('summary-screen'),
   history: document.getElementById('history-screen'),
+  historiqueChauffeur: document.getElementById('historiquechauffeur-screen'),
   settings: document.getElementById('settings-screen'),
   failure: document.getElementById('failure-screen'),
   tourtypes: document.getElementById('tourtypes-screen'),
@@ -412,8 +414,15 @@ function renderHeader(state) {
     if (chrono) roots.header.append(chrono);
   } else if (screen === SCREENS.HISTORY) {
     roots.header.append(appIconButton('Retour à l’accueil', () => {
-      if (state.historyDetail) closeHistoryDetail();
-      else setState({ screen: SCREENS.HOME, highlightedStopId: null });
+      if (state.historyDetail) {
+        if (state.historyReturnScreen === SCREENS.HISTORIQUE_CHAUFFEUR) {
+          setState({ screen: SCREENS.HISTORIQUE_CHAUFFEUR, historyDetail: null, historyReturnScreen: null, mapPreview: null, highlightedStopId: null });
+        } else {
+          closeHistoryDetail();
+        }
+      } else {
+        setState({ screen: SCREENS.HOME, highlightedStopId: null });
+      }
     }));
     if (state.historyDetail) {
       const detail = state.historyDetail;
@@ -551,6 +560,7 @@ function render() {
   roots.live.hidden = state.screen !== SCREENS.LIVE;
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
+  if (roots.historiqueChauffeur) roots.historiqueChauffeur.hidden = state.screen !== SCREENS.HISTORIQUE_CHAUFFEUR;
   masquerSiNonSortant(roots.settings, state.screen !== SCREENS.SETTINGS);
   roots.failure.hidden = state.screen !== SCREENS.FAILURE;
   masquerSiNonSortant(roots.tourtypes, state.screen !== SCREENS.TOURTYPES);
@@ -590,6 +600,9 @@ function render() {
   if (state.screen === SCREENS.LIVE) safeRender(() => renderLive(roots.live, state));
   if (state.screen === SCREENS.SUMMARY) safeRender(() => renderSummary(roots.summary, state));
   if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
+  if (state.screen === SCREENS.HISTORIQUE_CHAUFFEUR && roots.historiqueChauffeur) {
+    safeRender(() => renderHistoriqueChauffeur(roots.historiqueChauffeur, state));
+  }
   if (state.screen === SCREENS.SETTINGS) {
     safeRender(() => renderSettings(roots.settings, state));
     if (chauffeurLg && estSousPageReglages(previousScreen)) restaurerScrollReglages();

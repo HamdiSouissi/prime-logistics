@@ -6,6 +6,7 @@ use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Support\Database;
+use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Repositories\AffectationsRepository;
 use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
@@ -99,6 +100,7 @@ $router->register('planning.week', static function (Request $request) use ($sess
             'id' => (string) $row['id'],
             'tourtype_id' => (string) $row['tournee_type_id'],
             'tourtype_nom' => (string) $row['tournee_type_nom'],
+            'ponctuelle' => !empty($row['tournee_type_ponctuelle']),
             'chauffeur_id' => (string) $row['chauffeur_id'],
             'chauffeur_nom' => (string) $row['chauffeur_nom'],
             'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
@@ -143,13 +145,20 @@ $router->register('planning.assign', static function (Request $request) use ($se
     $ancienne = $affectationIdParam !== '' ? $affectations->find($affectationIdParam) : null;
     if ($ancienne !== null && (string) $ancienne['chauffeur_id'] !== $chauffeurId && (string) $ancienne['statut'] === 'prevue') {
         $affectations->unassign((string) $ancienne['id']);
-        $notifService->notifier(
-            (string) $ancienne['chauffeur_id'],
-            'supprimee',
-            null,
-            (string) $ancienne['date'],
-            (string) ($ancienne['tournee_type_nom'] ?? $ttRow['nom'])
-        );
+        try {
+            $notifService->notifier(
+                (string) $ancienne['chauffeur_id'],
+                'supprimee',
+                null,
+                (string) $ancienne['date'],
+                (string) ($ancienne['tournee_type_nom'] ?? $ttRow['nom'])
+            );
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'planning.assign : échec notification suppression', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 
     $conflit = null;
@@ -161,14 +170,21 @@ $router->register('planning.assign', static function (Request $request) use ($se
     }
     $id = $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart);
 
-    if ($existant === null) {
-        $notifService->notifier($chauffeurId, 'planifiee', $id, $date, (string) $ttRow['nom']);
-    } else {
-        $departAncien = $existant['depart_prevu'] !== null ? substr((string) $existant['depart_prevu'], 0, 5) : null;
-        $departNouveau = $depart !== null ? substr($depart, 0, 5) : null;
-        if ((string) $existant['tournee_type_id'] !== $tourTypeId || $departAncien !== $departNouveau) {
-            $notifService->notifier($chauffeurId, 'modifiee', $id, $date, (string) $ttRow['nom']);
+    try {
+        if ($existant === null) {
+            $notifService->notifier($chauffeurId, 'planifiee', $id, $date, (string) $ttRow['nom']);
+        } else {
+            $departAncien = $existant['depart_prevu'] !== null ? substr((string) $existant['depart_prevu'], 0, 5) : null;
+            $departNouveau = $depart !== null ? substr($depart, 0, 5) : null;
+            if ((string) $existant['tournee_type_id'] !== $tourTypeId || $departAncien !== $departNouveau) {
+                $notifService->notifier($chauffeurId, 'modifiee', $id, $date, (string) $ttRow['nom']);
+            }
         }
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'planning.assign : échec notification post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
     }
 
     Response::success(['id' => $id, 'conflit' => $conflit]);
@@ -204,10 +220,6 @@ $router->register('planning.unassign', static function (Request $request) use ($
     $pdo->beginTransaction();
     try {
         (new AffectationsRepository($pdo, $entrepriseId))->unassign($id);
-        if ($chauffeurId !== '' && $date !== '') {
-            (new NotificationService(new NotificationsRepository($pdo, $entrepriseId)))
-                ->notifier($chauffeurId, 'supprimee', null, $date, $tourneeNom);
-        }
         if ($tourneeTypeId !== '') {
             $resteStmt = $pdo->prepare(
                 'SELECT COUNT(*) FROM affectations WHERE entreprise_id = ? AND tournee_type_id = ?'
@@ -226,6 +238,18 @@ $router->register('planning.unassign', static function (Request $request) use ($
             $pdo->rollBack();
         }
         throw $error;
+    }
+
+    if ($chauffeurId !== '' && $date !== '') {
+        try {
+            (new NotificationService(new NotificationsRepository($pdo, $entrepriseId)))
+                ->notifier($chauffeurId, 'supprimee', null, $date, $tourneeNom);
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'planning.unassign : échec notification post-commit', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 
     Response::success(['removed' => true]);
@@ -249,17 +273,24 @@ $router->register('planning.copy_previous_week', static function (Request $reque
     [$copied, $deja] = $affectations->copySemaine($lundiSource, $lundiCible);
 
     if ($copied > 0) {
-        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
-        foreach ($affectations->semaine($lundiCible) as $row) {
-            if (!isset($idsAvant[(string) $row['id']])) {
-                $notifService->notifier(
-                    (string) $row['chauffeur_id'],
-                    'planifiee',
-                    (string) $row['id'],
-                    (string) $row['date'],
-                    (string) $row['tournee_type_nom']
-                );
+        try {
+            $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+            foreach ($affectations->semaine($lundiCible) as $row) {
+                if (!isset($idsAvant[(string) $row['id']])) {
+                    $notifService->notifier(
+                        (string) $row['chauffeur_id'],
+                        'planifiee',
+                        (string) $row['id'],
+                        (string) $row['date'],
+                        (string) $row['tournee_type_nom']
+                    );
+                }
             }
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'planning.copy_previous_week : échec notification post-commit', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
         }
     }
     Response::success(['copied' => $copied, 'deja_affectees' => $deja]);

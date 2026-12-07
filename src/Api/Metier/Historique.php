@@ -62,10 +62,13 @@ $router->register('history.list', static function (Request $request) use ($sessi
             default => [null, null],
         };
     }
+    $limite = isset($payload['limite']) && is_numeric($payload['limite'])
+        ? max(1, min(500, (int) $payload['limite']))
+        : 200;
     $tournees = new TourneesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
     $rows = $chauffeurId !== null
-        ? $tournees->parChauffeur($chauffeurId, $depuis, $jusquA)
-        : $tournees->toutes($depuis, $jusquA);
+        ? $tournees->parChauffeur($chauffeurId, $depuis, $jusquA, $limite)
+        : $tournees->toutes($depuis, $jusquA, $limite);
     // Arrêts et lieux des tournées : colonnes de l'export (V1.1.2).
     $arretsParTournee = [];
     $ids = array_map(static fn (array $row): string => (string) $row['id'], $rows);
@@ -91,8 +94,11 @@ $router->register('history.list', static function (Request $request) use ($sessi
                 'etaAt' => $arret['arrivee_prevue'],
                 'arrivedAt' => $arret['arrivee_reelle'],
                 'doneAt' => $arret['fin_sur_place'],
+                'failedAt' => $arret['statut'] === 'echec' ? $arret['fin_sur_place'] : null,
                 'status' => $statuts[(string) $arret['statut']] ?? 'pending',
                 'failReason' => $arret['motif_echec'],
+                'lat' => $arret['lat'] !== null ? (float) $arret['lat'] : null,
+                'lng' => $arret['lng'] !== null ? (float) $arret['lng'] : null,
                 'telephone' => $arret['telephone'],
                 'email' => $arret['email'],
                 'informations' => $arret['informations'],
@@ -111,6 +117,7 @@ $router->register('history.list', static function (Request $request) use ($sessi
             'sur_place_s' => $row['sur_place_s'] !== null ? (int) $row['sur_place_s'] : null,
             'pauses_s' => (int) $row['pauses_s'],
             'startedAt' => $row['depart_reel'],
+            'endedAt' => $row['fin_reelle'],
             'tourTypeName' => $row['tournee_type_nom'],
             'stops' => $stops,
         ];

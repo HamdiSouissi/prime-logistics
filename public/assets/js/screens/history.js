@@ -166,21 +166,31 @@ function detail(state) {
     sectionTitle('Chronologie'),
     el('div', { className: 'pl-group' }, tour.stops.map((stop, index) => {
       const tone = stop.status === 'done' ? 'success' : stop.status === 'failed' ? 'danger' : '';
-      const time = stop.doneAt ?? stop.failedAt;
+      const timeFin = stop.doneAt ?? stop.failedAt;
+      const timeDebut = stop.arrivedAt;
+      const horaires = timeDebut && timeFin
+        ? ` · ${clock(timeDebut)} → ${clock(timeFin)}`
+        : (timeFin ? ` · ${clock(timeFin)}` : (timeDebut ? ` · ${clock(timeDebut)}` : ''));
+      const libelleEtat = `${stateText[stop.status] ?? 'En cours'}${horaires}`;
       return el('div', { className: 'pl-order' }, [
         el('span', { className: `pl-dot pl-dot--sm ${stop.status === 'done' ? 'pl-dot--done' : stop.status === 'failed' ? 'pl-dot--failed' : 'pl-dot--skipped'}`, text: String(stop.order) }),
         el('div', { className: `pl-order__body${index === tour.stops.length - 1 ? ' pl-order__body--last' : ''}` }, [
           el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
-          el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: `${stateText[stop.status] ?? 'En cours'}${time ? ` ${clock(time)}` : ''}` }),
+          el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: libelleEtat }),
+          stop.status === 'failed' && stop.failReason
+            ? el('div', { className: 'pl-live-row__state pl-live-row__state--danger', text: stop.failReason })
+            : null,
         ]),
       ]);
     })),
-    el('button', {
-      type: 'button',
-      className: 'pl-btn pl-btn--finish',
-      text: 'Supprimer la tournée',
-      on: { click: () => void removeHistoryTour(state.historyDetail) },
-    }),
+    tour.source === 'serveur'
+      ? null
+      : el('button', {
+        type: 'button',
+        className: 'pl-btn pl-btn--finish',
+        text: 'Supprimer la tournée',
+        on: { click: () => void removeHistoryTour(state.historyDetail) },
+      }),
   ]);
 }
 
@@ -520,7 +530,7 @@ function semaine(state) {
       el('button', {
         type: 'button',
         className: 'pl-row ch-cal-all',
-        on: { click: () => setState({ historyView: 'mois', historyDay: null }) },
+        on: { click: () => setState({ screen: SCREENS.HISTORIQUE_CHAUFFEUR, historyDetail: null, historyReturnScreen: null }) },
       }, [
         el('span', { className: 'ch-cal-all__t', text: 'Toutes mes tournées' }),
         el('span', { className: 'ch-cal-all__m', text: monthLabel(maintenant.getFullYear(), maintenant.getMonth()) }),
@@ -778,11 +788,25 @@ export function renderHistory(root, state) {
 
   const isDetail = Boolean(state.historyDetail);
   const detailTour = state.historyDetail;
+  const retourVersHistorique = isDetail && state.historyReturnScreen === SCREENS.HISTORIQUE_CHAUFFEUR;
+  const fermerDetail = () => {
+    if (retourVersHistorique) {
+      setState({
+        screen: SCREENS.HISTORIQUE_CHAUFFEUR,
+        historyDetail: null,
+        historyReturnScreen: null,
+        mapPreview: null,
+        highlightedStopId: null,
+      });
+      return;
+    }
+    closeHistoryDetail();
+  };
   // V1.3.2 : « Calendrier » — semaine par défaut, mois via « Toutes mes tournées », puis détail.
   const vueSemaine = !isDetail && (state.historyView ?? 'semaine') === 'semaine' && !state.historyError;
   const calSemaine = vueSemaine ? semaine(state) : null;
   const info = isDetail
-    ? boutonRetour('Retour', closeHistoryDetail)
+    ? boutonRetour(retourVersHistorique ? 'Historique' : 'Retour', fermerDetail)
     : vueSemaine
       ? navigationSemaine(state, calSemaine.lundi)
       : boutonRetour('Semaine', () => setState({ historyView: 'semaine', historyDay: null }));
@@ -790,9 +814,9 @@ export function renderHistory(root, state) {
     title: isDetail ? `${clock(detailTour.startedAt)} → ${clock(detailTour.endedAt)}` : 'Calendrier',
     subtitle: isDetail ? tourDay(detailTour) : '',
     info,
-    onClose: isDetail ? closeHistoryDetail : () => setState({ screen: SCREENS.HOME }),
+    onClose: isDetail ? fermerDetail : () => setState({ screen: SCREENS.HOME }),
   });
-  header.querySelector('.pl-close')?.setAttribute('aria-label', isDetail ? 'Retour au calendrier' : 'Fermer le calendrier');
+  header.querySelector('.pl-close')?.setAttribute('aria-label', isDetail ? (retourVersHistorique ? 'Retour à l’historique' : 'Retour au calendrier') : 'Fermer le calendrier');
 
   let content;
   if (state.historyError) {

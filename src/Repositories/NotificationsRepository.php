@@ -6,6 +6,11 @@ namespace PrimeLogistics\Repositories;
 /** Notifications chauffeur en base (planification, modification, suppression). */
 final class NotificationsRepository extends Repository
 {
+    public function entrepriseId(): string
+    {
+        return $this->entreprise();
+    }
+
     public function creer(
         string $userId,
         string $type,
