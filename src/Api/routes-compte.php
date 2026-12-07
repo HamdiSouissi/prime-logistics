@@ -5,6 +5,8 @@ use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Http\Router;
+use PrimeLogistics\Repositories\PushAbonnementsRepository;
+use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Security\LoginThrottle;
 use PrimeLogistics\Security\OriginGuard;
 use PrimeLogistics\Security\RateLimiter;
@@ -71,10 +73,17 @@ $router->register('auth.login', static function (Request $request) use ($buildAu
         $auth->deconnexion($ancien);
     }
     AuthService::poserCookie($result['token'], $resterConnecte);
+    $domicile = null;
+    $entrepriseId = (string) ($result['entreprise']['id'] ?? '');
+    $userId = (string) ($result['utilisateur']['id'] ?? '');
+    if ($entrepriseId !== '' && $userId !== '') {
+        $domicile = (new UtilisateursRepository(Database::get(Config::all()), $entrepriseId))->domicileDe($userId);
+    }
     Response::success([
         'utilisateur' => $result['utilisateur'],
         'entreprise' => $result['entreprise'],
         'csrf' => $result['csrf'],
+        'domicile' => $domicile,
     ]);
 });
 
@@ -86,6 +95,17 @@ $router->register('auth.logout', static function (Request $request) use ($buildA
     $session = $auth === null ? null : $auth->resoudre($request->cookie(AuthService::COOKIE));
     if ($auth !== null && $session !== null) {
         verifieCsrf($session, $request);
+        $payload = $request->json();
+        $pushEndpoint = is_string($payload['push_endpoint'] ?? null) ? trim((string) $payload['push_endpoint']) : '';
+        if ($pushEndpoint !== '' && ($session['apercu'] ?? null) === null) {
+            try {
+                $pdo = Database::get(Config::all());
+                (new PushAbonnementsRepository($pdo, (string) $session['entreprise_id']))
+                    ->supprimerParEndpoint($pushEndpoint, (string) $session['reel']['id']);
+            } catch (\Throwable) {
+                // La déconnexion reste prioritaire.
+            }
+        }
         $auth->deconnexion($session['token']);
     }
     AuthService::retirerCookie();
@@ -104,11 +124,17 @@ $router->register('auth.me', static function (Request $request) use ($buildAuth,
         $session = authentifie($auth, $request);
         $sessionCourante = $session;
     }
+    $domicile = null;
+    if (($session['apercu'] ?? null) === null) {
+        $domicile = (new UtilisateursRepository(Database::get(Config::all()), (string) $session['entreprise_id']))
+            ->domicileDe((string) $session['reel']['id']);
+    }
     Response::success([
         'utilisateur' => $session['utilisateur'],
         'entreprise' => $session['entreprise'],
         'csrf' => $session['csrf'],
         'apercu' => $session['apercu'] ?? null,
+        'domicile' => $domicile,
     ]);
 });
 
@@ -194,4 +220,43 @@ $router->register('auth.password', static function (Request $request) use ($buil
     $nouveauJeton = $auth->tournerJeton((string) $session['token'], (string) $session['reel']['id']);
     AuthService::poserCookie($nouveauJeton);
     Response::success(['changed' => true, 'csrf' => AuthService::csrf($nouveauJeton)]);
+});
+
+// Domicile personnel : lu et modifié uniquement par l'utilisateur réellement connecté (jamais journalisé).
+$router->register('compte.domicile', static function (Request $request) use ($buildAuth, &$sessionCourante): void {
+    $auth = $buildAuth();
+    if ($auth === null) {
+        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+    }
+    $session = $sessionCourante ?? authentifie($auth, $request);
+    verifieCsrf($session, $request);
+    if (($session['apercu'] ?? null) !== null) {
+        Response::error('APERCU_LECTURE_SEULE', 'Modification impossible en mode « Voir en tant que ».', 403);
+    }
+
+    $payload = $request->json();
+    $repo = new UtilisateursRepository(Database::get(Config::all()), (string) $session['entreprise_id']);
+    $userId = (string) $session['reel']['id'];
+
+    if (!empty($payload['supprimer'])) {
+        $repo->supprimerDomicile($userId);
+        Response::success(['domicile' => null]);
+    }
+
+    try {
+        $label = Validator::text($payload['label'] ?? null, 'Adresse du domicile', 200);
+        $lat = Validator::latitude($payload['lat'] ?? null, 'Latitude');
+        $lng = Validator::longitude($payload['lng'] ?? null, 'Longitude');
+    } catch (InvalidArgumentException $error) {
+        Response::error('INVALID_HOME', $error->getMessage(), 400);
+    }
+
+    $repo->enregistrerDomicile($userId, $label, $lat, $lng);
+    Response::success([
+        'domicile' => [
+            'label' => $label,
+            'lat' => $lat,
+            'lng' => $lng,
+        ],
+    ]);
 });

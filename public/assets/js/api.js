@@ -1,14 +1,16 @@
 // Client de l'API interne. Les erreurs métier conservent leurs détails structurés.
+import { estEnLigne, signalerEchecReseau, signalerSuccesReseau } from './connectivite.js';
+
 const BASE_URL = 'api/?action=';
 
 // Actions qui écrivent ou déclenchent un traitement non idempotent : jamais de nouvel essai auto.
 const WRITE_ACTIONS = new Set([
-  'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop',
+  'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
   'places.save', 'places.archive', 'places.delete',
   'tourtypes.save', 'tourtypes.move_places', 'tourtypes.delete',
   'planning.assign', 'planning.unassign', 'planning.copy_previous_week',
-  'affectations.reorder', 'notifications.read',
-  'tours.sync', 'tours.position',
+  'affectations.reorder', 'affectations.reorder.reset', 'notifications.read', 'push.abonner', 'push.desabonner',
+  'tours.sync', 'tours.position', 'tours.reopen',
   'users.create', 'users.update', 'users.reset_password', 'users.deactivate',
   'settings.company.save',
   'repartition.disponibles', 'repartition.calculer', 'repartition.evaluer', 'repartition.affecter',
@@ -74,9 +76,10 @@ export function formaterErreurApi(error) {
   if (status === 429 || code === 'RATE_LIMITED') return 'Trop de requêtes, nouvel essai…';
   if (status === 401 || code === 'UNAUTHENTICATED') return 'Session expirée';
   if (code === 'NETWORK_ERROR' || status === 0) {
-    return error?.message && error.message !== 'Vous êtes hors ligne. Vérifiez votre connexion puis réessayez.'
+    if (!estEnLigne()) return 'Hors ligne';
+    return error?.message && error.message !== 'Vous êtes hors ligne. Vérifiez votre connexion puis réessayez.' && error.message !== 'Hors ligne'
       ? error.message
-      : 'Hors ligne';
+      : 'Connexion lente, nouvel essai…';
   }
   if (status >= 500) return 'Erreur serveur, réessayez';
   return error?.message || 'Erreur serveur, réessayez';
@@ -127,7 +130,8 @@ async function executerRequete(action, payload, signal) {
         await sleep(800);
         continue;
       }
-      throw new ApiError('NETWORK_ERROR', 'Hors ligne', 0);
+      signalerEchecReseau();
+      throw new ApiError('NETWORK_ERROR', estEnLigne() ? 'Connexion lente, nouvel essai…' : 'Hors ligne', 0);
     }
 
     if (estLecture && tentative < maxTentatives && (response.status === 429 || response.status >= 500)) {
@@ -169,6 +173,7 @@ async function executerRequete(action, payload, signal) {
       setCsrfToken(body.data.csrf);
     }
 
+    signalerSuccesReseau();
     return body.data;
   }
 }

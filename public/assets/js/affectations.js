@@ -16,15 +16,50 @@ import { getEntreprise, getUtilisateur } from './auth.js';
 import { SCREENS, getState, setState } from './state.js';
 import { makeId } from './storage.js';
 import { enseigneColor, placeContact } from './v11.js';
-import { ecrireCache, lireCache } from './sync-queue.js';
+import { ecrireCache, enregistrerEvenement, lireCache } from './sync-queue.js';
 
 const DUREE_CACHE_MS = 60_000; // rafraîchissement au plus une fois par minute
 
 let cache = null; // liste brute de tours.today
 let cacheAt = 0;
 let enCours = false;
-// Affectations terminées pendant cette séance (tournée clôturée sur ce téléphone).
-const termineesLocalement = new Set();
+// Affectations terminées sur ce téléphone (tournée clôturée). V1.3.x : gardées dans
+// localStorage pour survivre à un rechargement hors ligne : une tournée terminée ne
+// doit jamais redevenir « Préparer ». Seul l'encadrement peut la rouvrir (serveur).
+const CLE_TERMINEES = 'pl-affectations-terminees';
+const termineesLocalement = new Set(lireTerminees());
+
+function lireTerminees() {
+  try {
+    const brut = JSON.parse(globalThis.localStorage?.getItem(CLE_TERMINEES) ?? '[]');
+    return Array.isArray(brut) ? brut.filter((id) => typeof id === 'string').slice(-60) : [];
+  } catch {
+    return [];
+  }
+}
+
+function ecrireTerminees() {
+  try {
+    globalThis.localStorage?.setItem(CLE_TERMINEES, JSON.stringify([...termineesLocalement].slice(-60)));
+  } catch {
+    // Stockage indisponible : la mémoire de séance suffit.
+  }
+}
+
+/** Vrai si l'encadrement a rouvert la tournée de cette affectation (serveur). */
+function estRouverte(affectation) {
+  return Boolean(affectation?.tournee_rouverte_le) && !affectation?.tournee_fin_reelle
+    && affectation?.statut !== 'terminee';
+}
+
+/** Réconcilie la mémoire locale avec le serveur (tournée rouverte = plus « terminée »). */
+function reconcilierTerminees(liste) {
+  let change = false;
+  for (const affectation of liste ?? []) {
+    if (estRouverte(affectation) && termineesLocalement.delete(affectation.affectation_id)) change = true;
+  }
+  if (change) ecrireTerminees();
+}
 
 /** Cache du jour seulement : une liste d'hier ne doit pas s'afficher comme actuelle. */
 function cacheDuJour() {
@@ -48,6 +83,7 @@ export async function chargerToursAujourdhui(force = false) {
     const avant = cache;
     cache = Array.isArray(data?.tours) ? data.tours : [];
     cacheAt = Date.now();
+    reconcilierTerminees(cache);
     ecrireCache('tours.today', { at: cacheAt, tours: cache }).catch(() => {});
     if (avant !== null && planningDemainModifie(avant, cache)) {
       const { show } = await import('./ui/island.js');
@@ -77,7 +113,31 @@ export function toursAujourdhui() {
 
 /** Note une affectation terminée pendant cette séance (appelé à la clôture). */
 export function marquerTerminee(affectationId) {
-  if (typeof affectationId === 'string' && affectationId !== '') termineesLocalement.add(affectationId);
+  if (typeof affectationId === 'string' && affectationId !== '') {
+    termineesLocalement.add(affectationId);
+    ecrireTerminees();
+  }
+}
+
+/** Vrai si l'affectation est terminée (serveur ou ce téléphone) et non rouverte. */
+export function affectationTerminee(affectationId) {
+  if (typeof affectationId !== 'string' || affectationId === '') return false;
+  const affectation = (cache ?? []).find((item) => item.affectation_id === affectationId);
+  if (affectation && estRouverte(affectation)) return false;
+  return termineesLocalement.has(affectationId)
+    || affectation?.statut === 'terminee'
+    || Boolean(affectation?.tournee_fin_reelle);
+}
+
+/** Message unique quand le chauffeur tente de relancer une tournée terminée. */
+export async function signalerTourneeTerminee() {
+  const { show } = await import('./ui/island.js');
+  show({
+    icon: 'lock',
+    title: 'Tournée terminée',
+    detail: 'Seul votre responsable peut la rouvrir.',
+    duration: 4500,
+  });
 }
 
 /** État d'une carte : « prevue », « encours » (avec avancement) ou « terminee ». */
@@ -92,10 +152,14 @@ export function etatAffectation(affectation) {
       total: live.stops.length,
     };
   }
+  if (estRouverte(affectation)) {
+    return { etat: 'rouverte' };
+  }
   if (affectation.statut === 'terminee'
+    || Boolean(affectation.tournee_fin_reelle)
     || termineesLocalement.has(affectation.affectation_id)
     || state.summaryTour?.affectationId === affectation.affectation_id) {
-    return { etat: 'terminee' };
+    return { etat: 'terminee', fin: affectation.tournee_fin_reelle ?? null };
   }
   return { etat: 'prevue' };
 }
@@ -126,6 +190,115 @@ export function purgerCachePourTest() {
 }
 
 /**
+ * Applique un ordre de `placeId` sur une liste de lieux (conserve les points non listés à la fin).
+ */
+function appliquerOrdrePlaces(places, orderIds) {
+  if (!Array.isArray(orderIds) || orderIds.length === 0 || !Array.isArray(places)) return places;
+  const parId = new Map(places.map((p) => [String(p.id), p]));
+  const tries = [];
+  const vus = new Set();
+  for (const id of orderIds) {
+    const key = String(id);
+    const place = parId.get(key);
+    if (place && !vus.has(key)) {
+      tries.push(place);
+      vus.add(key);
+    }
+  }
+  for (const place of places) {
+    const key = String(place.id);
+    if (!vus.has(key)) tries.push(place);
+  }
+  return tries;
+}
+
+/** Vérifie si deux listes contiennent exactement le même ensemble d'identifiants. */
+function memeEnsembleIds(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  const setA = new Set(a.map(String));
+  if (setA.size !== b.length) return false;
+  return b.every((id) => setA.has(String(id)));
+}
+
+/**
+ * Enregistre (ou réinitialise si `placeIds === null`) l'ordre du chauffeur pour une affectation :
+ * cache local `planning_reorders` + cache mémoire `tours.today` + serveur (ou file hors ligne).
+ */
+export async function enregistrerOrdreAffectation(affectationId, placeIds, { afficherCapsule = false } = {}) {
+  if (typeof affectationId !== 'string' || affectationId === '') return { ok: false };
+  const reset = placeIds === null;
+  const order = reset ? null : placeIds.map(String);
+
+  try {
+    const memo = await lireCache('planning_reorders').catch(() => null);
+    const byId = memo && typeof memo.byId === 'object' && memo.byId !== null ? { ...memo.byId } : {};
+    if (reset) delete byId[affectationId];
+    else byId[affectationId] = order;
+    await ecrireCache('planning_reorders', { byId }).catch(() => undefined);
+  } catch {
+    // Cache IndexedDB indisponible : la requête serveur ou la file continue.
+  }
+
+  if (Array.isArray(cache) && !reset) {
+    const item = cache.find((a) => String(a.affectation_id) === affectationId);
+    if (item && Array.isArray(item.places)) {
+      item.places = appliquerOrdrePlaces(item.places, order);
+      item.ordre_modifie_par_chauffeur = true;
+    }
+  } else if (Array.isArray(cache) && reset) {
+    const item = cache.find((a) => String(a.affectation_id) === affectationId);
+    if (item) item.ordre_modifie_par_chauffeur = false;
+  }
+
+  let horsLigne = globalThis.navigator?.onLine === false;
+  let capsule = null;
+  let timeout = null;
+  if (!horsLigne) {
+    if (afficherCapsule) {
+      const { afficherCapsuleActivite } = await import('./ui/lg-activity.js');
+      capsule = afficherCapsuleActivite({
+        titre: 'Enregistrement de l’ordre…',
+        detail: `${order ? order.length : 0} arrêt${(order?.length ?? 0) > 1 ? 's' : ''}`,
+      });
+    }
+    const { creerTimeoutAbort } = await import('./ui/lg-activity.js');
+    timeout = creerTimeoutAbort(20_000);
+    try {
+      if (reset) {
+        await apiRequest('affectations.reorder.reset', { affectation_id: affectationId }, { signal: timeout.signal });
+      } else {
+        await apiRequest('affectations.reorder', { affectation_id: affectationId, place_ids: order }, { signal: timeout.signal });
+      }
+      if (capsule) await capsule.succes('Ordre enregistré');
+      return { ok: true };
+    } catch (err) {
+      if (capsule) await capsule.fermer();
+      const { show } = await import('./ui/island.js');
+      if (timeout.estTimeout() || err?.name === 'AbortError') {
+        show({ icon: 'warning', tone: 'error', title: 'Optimisation trop longue, réessayez', duration: 4000 });
+        return { ok: false, timeout: true };
+      }
+      const status = Number(err?.status) || 0;
+      if (status >= 400 && status < 500 && status !== 429) {
+        show({ icon: 'warning', tone: 'error', title: err?.message || 'Modification refusée', duration: 3500 });
+        return { ok: false, refused: true };
+      }
+      horsLigne = true;
+    } finally {
+      timeout?.nettoyer();
+    }
+  }
+  if (horsLigne) {
+    await enregistrerEvenement({
+      type: 'affectation_reorder',
+      tourId: affectationId,
+      data: { order, reset },
+    });
+  }
+  return { ok: true, queued: horsLigne };
+}
+
+/**
  * « Préparer » : charge les lieux de l'affectation dans la liste du jour
  * (créneaux compris), règle l'heure de départ prévue, puis calcule →
  * écran « Tournée prête ». Dépôt : celui de l'entreprise (Réglages du
@@ -133,6 +306,20 @@ export function purgerCachePourTest() {
  */
 export async function preparerAffectation(affectation) {
   const state = getState();
+  // V1.3.x : une tournée terminée ne se relance jamais depuis le téléphone.
+  if (affectationTerminee(affectation?.affectation_id)) {
+    await signalerTourneeTerminee();
+    return false;
+  }
+  // Si cette affectation est déjà préparée avec les mêmes points, ne rien recalculer :
+  // on réaffiche directement « Tournée prête » en conservant l'ordre du chauffeur.
+  const placeIdsAff = (affectation?.places ?? []).map((p) => String(p.id));
+  const placeIdsCourants = (state.stops ?? []).map((s) => String(s.placeId ?? ''));
+  if (state.tour?.affectationId === affectation?.affectation_id
+    && memeEnsembleIds(placeIdsAff, placeIdsCourants)) {
+    setState({ screen: SCREENS.TOUR, fitToken: state.fitToken + 1 });
+    return true;
+  }
   // La liste du jour déjà remplie n'est pas écrasée sans confirmation ;
   // sauf si c'est déjà cette même affectation (relance « Préparer »).
   if (state.stops.length > 0 && state.tour?.affectationId !== affectation.affectation_id
@@ -175,7 +362,17 @@ export async function preparerAffectation(affectation) {
   // V1.2 M5 : hors ligne, un calcul déjà fait pour cette affectation reste valable.
   if (navigator.onLine === false && state.tour?.affectationId === affectation.affectation_id) return true;
 
-  const stops = (affectation.places ?? []).map((place) => ({
+  // Priorité au cache local `planning_reorders` s'il contient un ordre plus récent non encore synchronisé.
+  let placesOrdonnees = affectation.places ?? [];
+  let ordrePersonnalise = Boolean(affectation.ordre_modifie_par_chauffeur);
+  const memoReorders = await lireCache('planning_reorders').catch(() => null);
+  const ordreCache = memoReorders?.byId?.[String(affectation.affectation_id)];
+  if (Array.isArray(ordreCache) && ordreCache.length > 0 && memeEnsembleIds(ordreCache, placeIdsAff)) {
+    placesOrdonnees = appliquerOrdrePlaces(placesOrdonnees, ordreCache);
+    ordrePersonnalise = true;
+  }
+
+  const stops = placesOrdonnees.map((place) => ({
     id: makeId(),
     placeId: place.id,
     ...placeContact(place),
@@ -211,6 +408,7 @@ export async function preparerAffectation(affectation) {
   const { planTour } = await import('./screens/home.js');
   await planTour({
     affectationId: affectation.affectation_id,
+    ...(ordrePersonnalise ? { fixedOrder: stops.map((s) => s.id) } : {}),
     // Le dépôt de l'entreprise sert au calcul, sans toucher à celui du téléphone.
     ...(depotEntreprise ? { depot: depotEntreprise } : {}),
   });
@@ -260,4 +458,41 @@ export function ligneDemain() {
 /** Retour à la tournée en cours depuis la carte (bouton « Reprendre »). */
 export function reprendreAffectation() {
   setState({ screen: SCREENS.LIVE, highlightedStopId: null });
+}
+
+/**
+ * V1.3.x — Reprise d'une tournée rouverte par l'encadrement : la tournée archivée
+ * sur ce téléphone redevient « en cours » (arrêts faits conservés, arrêts « non
+ * visités » à la clôture remis à faire). Sans archive locale (autre téléphone),
+ * la tournée est préparée de nouveau depuis l'affectation.
+ */
+export async function reprendreTourneeRouverte(affectation) {
+  const { getTour, deleteTour } = await import('./history-store.js');
+  const archive = affectation?.tournee_id ? await getTour(affectation.tournee_id).catch(() => null) : null;
+  if (!archive) {
+    return preparerAffectation(affectation);
+  }
+  const { restoreTour, recomputeTotals } = await import('./live-tour.js');
+  const restauree = restoreTour({
+    ...archive,
+    status: 'in_progress',
+    endedAt: null,
+    endPos: null,
+    stops: (archive.stops ?? []).map((stop) => (stop.status === 'skipped' && stop.skippedAt
+      ? { ...stop, status: 'pending', skippedAt: null }
+      : stop)),
+  });
+  if (!restauree) return preparerAffectation(affectation);
+  await deleteTour(archive.id).catch(() => {});
+  setState({
+    liveTour: recomputeTotals(restauree),
+    summaryTour: null,
+    screen: SCREENS.LIVE,
+    highlightedStopId: null,
+  });
+  const { startPositionWatchIfLive } = await import('./live-actions.js');
+  startPositionWatchIfLive?.();
+  const { show } = await import('./ui/island.js');
+  show({ tone: 'success', icon: 'check', title: 'Tournée rouverte', detail: 'Reprenez là où vous vous étiez arrêté.', duration: 4000 });
+  return true;
 }

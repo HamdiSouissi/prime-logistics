@@ -11,6 +11,7 @@ import {
   surTracesRoutiers,
   tronconRoutier,
 } from '../road-routes.js';
+import { obtenirCoucheFleches } from '../route-arrows.js';
 import {
   barreTitre,
   notifierBureau,
@@ -513,6 +514,8 @@ function dessinerCarteRepartition() {
   }
 
   const tousPoints = [depot];
+  const arrowSegs = [];
+  const arrowStops = [depot];
   const focusIdx = rep.tourneeDeplieeIdx;
 
   rep.resultat.tournees.forEach((t, tIdx) => {
@@ -544,10 +547,14 @@ function dessinerCarteRepartition() {
       lineJoin: 'round',
       interactive: false,
     }).addTo(calque);
+    if (tousRoutiers && chemin.length >= 2) {
+      arrowSegs.push({ points: chemin, done: false });
+    }
 
     arrets.forEach((arret, aIdx) => {
       const ll = [Number(arret.lat), Number(arret.lng)];
       tousPoints.push(ll);
+      arrowStops.push(ll);
       const marker = window.L.marker(ll, {
         icon: window.L.divIcon({
           className: '',
@@ -574,6 +581,7 @@ function dessinerCarteRepartition() {
   if (tousPoints.length > 0) {
     cadrerFenetreBureau(carte, tousPoints, { fenetreEl: rootCourant, animate: false });
   }
+  obtenirCoucheFleches(carte).maj(arrowSegs, arrowStops);
 }
 
 /* ----------------------------------------------------------- Étapes UI */

@@ -9,9 +9,11 @@ import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
+import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
 import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
 import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
+import { obtenirCoucheFleches } from './route-arrows.js';
 import { loadSettings } from './storage.js';
 import {
   animerEntreeNotification,
@@ -85,7 +87,7 @@ function heureCourte(dh) {
 }
 
 function minutes(numero) {
-  return `${Math.round(Math.abs(Number(numero) || 0))} min`;
+  return formaterDuree(numero);
 }
 
 /** Chiffres En cours · Livrées · Échecs · Retards (retard = écart > 5 min). */
@@ -98,7 +100,7 @@ function chiffresDirect(tours) {
     if (tour.statut === 'en_cours') enCours += 1;
     livrees += Number(tour.compteurs?.livres || 0);
     echecs += Number(tour.compteurs?.echecs || 0);
-    if (Number(tour.ecart_min) > 5) retards += 1;
+    if (tour.statut === 'en_cours' && !tour.en_pause && estEnRetard(tour.ecart_min)) retards += 1;
   }
   return { enCours, livrees, echecs, retards };
 }
@@ -125,9 +127,11 @@ function pastilleEcart(tour) {
   }
   const ecart = tour.ecart_min;
   if (ecart === null || ecart === undefined) return null;
-  if (Number(ecart) > 5) return el('span', { className: 'tag tag--late', text: `En retard de ${minutes(ecart)}` });
-  if (Number(ecart) < -5) return el('span', { className: 'tag tag--ok', text: `En avance de ${minutes(ecart)}` });
-  return el('span', { className: 'tag tag--ok', text: 'À l\u2019heure' });
+  return el('span', {
+    className: `tag tag--ecart${estEnRetard(ecart) ? ' tag--late' : ''}`,
+    style: styleEcart(ecart),
+    text: texteEcart(ecart),
+  });
 }
 
 /** Carte d'une tournée : pastille, nom, état, barre de progression, compteurs. */
@@ -136,7 +140,7 @@ function carteTournee(tour, lignesStatut, onClick) {
   const total = Number(tour.compteurs?.total || 0);
   const livres = Number(tour.compteurs?.livres || 0);
   const echecs = Number(tour.compteurs?.echecs || 0);
-  const enRetard = !tour.en_pause && tour.statut === 'en_cours' && Number(tour.ecart_min) > 5;
+  const enRetard = !tour.en_pause && tour.statut === 'en_cours' && couleurHaloEcart(tour.ecart_min) !== null;
   const chauffeur = nomCourt(tour.chauffeur?.nom) || '—';
 
   let sousTexte = '';
@@ -348,11 +352,11 @@ function depotEntrepriseLatLng() {
 }
 
 export function iconeCamion(tour, couleur) {
-  const enRetard = !tour?.en_pause && Number(tour?.ecart_min) > 5;
+  const couleurHalo = tour?.en_pause ? null : couleurHaloEcart(tour?.ecart_min);
   const fond = tour?.en_pause ? '#8E8E93' : couleur;
   const initiales = tour?.chauffeur?.initiales || initialesNom(tour?.chauffeur?.nom);
-  const halo = enRetard
-    ? el('span', { className: 'sd-truck-halo', style: { background: couleur } })
+  const halo = couleurHalo
+    ? el('span', { className: 'sd-truck-halo', style: { background: couleurHalo } })
     : null;
   const cercle = el('span', {
     className: 'sd-truck',
@@ -376,6 +380,8 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
   const depotPoint = depotEntrepriseLatLng();
   const boundsPts = [depotPoint];
   const actives = trierTournees(tours.filter((tour) => tour.statut === 'en_cours'));
+  const arrowSegs = [];
+  const arrowStops = [depotPoint];
   for (const tour of actives) {
     const couleur = couleurPour(tour);
     const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
@@ -437,12 +443,16 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
         interactive: false,
       }).addTo(calque);
       boundsPts.push(...ligneReste);
+      arrowSegs.push({ points: ligneReste, done: false });
+    }
+    for (const a of arrets) {
+      arrowStops.push([a.lat, a.lng]);
     }
 
     if (pos) {
       const marqueur = window.L.marker(pos, {
         icon: iconeCamion(tour, couleur),
-        zIndexOffset: !tour.en_pause && Number(tour.ecart_min) > 5 ? 300 : 200,
+        zIndexOffset: !tour.en_pause && estEnRetard(tour.ecart_min) ? 300 : 200,
       }).addTo(calque);
       if (onClickTour) marqueur.on('click', () => onClickTour(tour));
       boundsPts.push(pos);
@@ -454,6 +464,7 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
     hautEl: hasNotif ? document.querySelector('#bureau-root .sd-notif') : null,
     animate: false,
   });
+  obtenirCoucheFleches(carte).maj(arrowSegs, arrowStops);
   for (const tour of actives) {
     demanderTraceTournee(tour, depotPoint, () => {
       if (gen === generation) dessinerCarte(tours, gen, hasNotif, onClickTour);

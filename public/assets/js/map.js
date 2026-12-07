@@ -1,7 +1,11 @@
 import { el, icon } from './ui/dom.js';
 import { getEntreprise } from './auth.js';
 import { apiRequest } from './api.js';
-import { cheminRoutier, demanderTracesRoutiers, surTracesRoutiers, tronconRoutier } from './road-routes.js';
+import {
+  cheminRoutier, demanderTracesRoutiers, reessayerTraces, statutTraces,
+  surTracesRoutiers, tronconRoutier, tronconsRoutiers,
+} from './road-routes.js';
+import { obtenirCoucheFleches } from './route-arrows.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
 const MAP_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
@@ -30,7 +34,8 @@ const segmentLines = [];
 const segmentKeys = [];
 const haloLines = [];
 const haloKeys = [];
-let approximateNoticeKey = null;
+let traceCapsuleDismiss = null;
+let traceCapsuleMode = null;
 let followUser = false;
 let programmaticMove = false;
 let programmaticTimer = 0;
@@ -190,7 +195,7 @@ function mapInsets() {
       const barRect = barEl.getBoundingClientRect();
       if (barRect.height > 0) top = Math.max(40, Math.round(barRect.bottom - mapRect.top) + 8);
     }
-    let bottom = Math.max(120, Math.round(window.innerHeight - 236 + 16));
+    let bottom = Math.max(120, Math.round((document.body.getBoundingClientRect().height || window.innerHeight) - 236 + 16));
     if (mapRect && winEl && !winEl.hidden) {
       const winRect = winEl.getBoundingClientRect();
       if (winRect.top > 0) bottom = Math.max(120, Math.round(mapRect.bottom - winRect.top) + 16);
@@ -325,6 +330,7 @@ export function initMap(dataset) {
     if (!programmaticMove) stopFollowUser();
   });
   window.addEventListener('resize', () => map?.invalidateSize());
+  window.addEventListener('pl-ios-gap', () => map?.invalidateSize());
   // L'arrivée ou le retrait de la capsule change l'inset haut : recadrer sans attendre un changement d'écran.
   const islandRoot = document.getElementById('island-root');
   if (islandRoot) new MutationObserver(() => refreshMapInsets()).observe(islandRoot, { childList: true });
@@ -436,34 +442,77 @@ function stopVisualState(stop, upcoming = false) {
   return upcoming ? 'next' : 'pending';
 }
 
+function fermerCapsuleTrace() {
+  if (traceCapsuleDismiss) {
+    traceCapsuleDismiss();
+    traceCapsuleDismiss = null;
+  }
+  traceCapsuleMode = null;
+}
+
+function majCapsuleTrace(suite) {
+  if (!suite || suite.length < 2) {
+    fermerCapsuleTrace();
+    return;
+  }
+  const statut = statutTraces(suite);
+  if (statut === 'pret') {
+    fermerCapsuleTrace();
+    return;
+  }
+  if (traceCapsuleMode === statut) return;
+  fermerCapsuleTrace();
+  traceCapsuleMode = statut;
+  void import('./ui/island.js').then(({ show }) => {
+    if (traceCapsuleMode !== statut) return;
+    if (statut === 'chargement') {
+      traceCapsuleDismiss = show({ icon: 'refresh2', title: 'Tracé en cours…', duration: 0 });
+    } else if (statut === 'indisponible') {
+      traceCapsuleDismiss = show({
+        icon: 'warning',
+        title: 'Tracé indisponible',
+        action: { label: 'Réessayer', onClick: () => reessayerTraces(suite) },
+        duration: 0,
+      });
+    }
+  });
+}
+
 function clearSegments() {
   segmentLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
   haloLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
   routeLayer?.clearLayers();
   segmentKeys.length = 0;
   haloKeys.length = 0;
+  obtenirCoucheFleches(map).vider();
+  fermerCapsuleTrace();
 }
 
-/** Tracé découpé : parcouru gris, en cours noir sur halo blanc, reste en pointillés. */
+/** Tracé découpé : parcouru gris, en cours noir sur halo blanc, reste en pointillés ; jamais de ligne droite hors édition. */
 function drawSegments(plan, stops, tour, depot) {
   const styles = segmentStyles(plan, stops, tour, depot, { roadLeg: tronconRoutier });
-  // Tronçons encore en ligne droite : on demande leur tracé routier (la carte se redessine à l'arrivée).
-  if (!plan?.draft && styles.some((seg) => seg.kind === 'approximate' && seg.points.length === 2)) {
-    const suite = [];
+  const aDesManquants = !plan?.draft && styles.some((seg) => seg.kind === 'approximate');
+  const suite = [];
+  if (aDesManquants) {
     for (const seg of styles) {
       if (seg.points.length < 2) continue;
       if (suite.length === 0) suite.push(seg.points[0]);
       suite.push(seg.points[seg.points.length - 1]);
     }
     demanderTracesRoutiers(suite);
+    majCapsuleTrace(suite);
+  } else {
+    fermerCapsuleTrace();
   }
 
+  const arrowSegments = [];
   styles.forEach((segment, index) => {
-    const key = JSON.stringify(segment.points);
+    const omettre = !plan?.draft && segment.kind === 'approximate';
+    const key = omettre ? '' : JSON.stringify(segment.points);
     let line = segmentLines[index];
     let halo = haloLines[index];
 
-    if (segment.points.length < 2) {
+    if (omettre || segment.points.length < 2) {
       if (line) routeLayer.removeLayer(line);
       if (halo) routeLayer.removeLayer(halo);
       segmentLines[index] = undefined;
@@ -471,6 +520,10 @@ function drawSegments(plan, stops, tour, depot) {
       haloLines[index] = undefined;
       haloKeys[index] = undefined;
       return;
+    }
+
+    if (!plan?.draft) {
+      arrowSegments.push({ points: segment.points, done: segment.kind === 'done' });
     }
 
     if (segment.halo) {
@@ -537,6 +590,14 @@ function drawSegments(plan, stops, tour, depot) {
   segmentKeys.length = styles.length;
   haloLines.length = styles.length;
   haloKeys.length = styles.length;
+
+  const arretsPts = (Array.isArray(stops) ? stops : [])
+    .filter((s) => Number.isFinite(Number(s?.lat)) && Number.isFinite(Number(s?.lng ?? s?.lon)))
+    .map((s) => [Number(s.lat), Number(s.lng ?? s.lon)]);
+  if (depot && Number.isFinite(Number(depot.lat)) && Number.isFinite(Number(depot.lng ?? depot.lon))) {
+    arretsPts.push([Number(depot.lat), Number(depot.lng ?? depot.lon)]);
+  }
+  obtenirCoucheFleches(map).maj(arrowSegments, arretsPts);
 }
 
 /** Point bleu cerclé de blanc, distinct du dépôt noir et des arrêts rouges. */
@@ -733,14 +794,15 @@ export function renderMap(state) {
   setMapInteractive(!modeBureauCarte || bureauInteractif || estBureauOrdinateur());
 
   markersLayer.clearLayers();
-  if (!modeBureauCarte || state.screen === 'tourtype' || state.screen === 'endirect' || state.screen === 'repartition') placesLayer?.clearLayers();
+  // V1.3.x : l'Historique dessine son propre tracé (comme En direct) : pas de points enregistrés.
+  if (!modeBureauCarte || state.screen === 'tourtype' || state.screen === 'endirect' || state.screen === 'historique' || state.screen === 'repartition') placesLayer?.clearLayers();
   stopMarkers.clear();
   lastDepotPoint = null;
   lastBounds = null;
   let addPointPoint = null;
 
   if (modeBureauCarte) {
-    if (state.screen !== 'endirect') {
+    if (state.screen !== 'endirect' && state.screen !== 'historique') {
       clearBureauLiveLayer();
     }
     if (state.screen !== 'repartition') {
@@ -761,13 +823,14 @@ export function renderMap(state) {
         L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
         lastDepotPoint = { lat: depotPoint[0], lng: depotPoint[1] };
         lastBounds = L.latLngBounds([depotPoint]);
-        if (state.screen !== 'endirect' && state.screen !== 'repartition' && lastScreen !== state.screen) {
+        if (state.screen !== 'endirect' && state.screen !== 'historique' && state.screen !== 'repartition' && lastScreen !== state.screen) {
           map.setView(depotPoint, 13, { animate: false });
         }
       }
       // Par défaut : tous les points enregistrés sur la carte (sauf En direct et Répartition, qui ont leurs propres tracés).
       const ecranAvecPoints = document.body.classList.contains('role-bureau')
         && state.screen !== 'endirect'
+        && state.screen !== 'historique'
         && state.screen !== 'repartition';
       if (ecranAvecPoints) {
         const depotPourCadre = lastDepotPoint ? [lastDepotPoint.lat, lastDepotPoint.lng] : null;
@@ -964,14 +1027,10 @@ export function renderMap(state) {
       lastBounds = lastBounds ? lastBounds.extend(homePoint) : L.latLngBounds([homePoint]);
     } else if (state.screen === 'summary') {
       const routeRetour = !homeRoute?.coordinates?.length && depot ? cheminRoutier([[depot.lat, depotLng], homePoint]) : null;
-      const coords = homeRoute?.coordinates?.length
+      const coords = homeRoute?.coordinates?.length && !homeRoute?.approximate
         ? homeRoute.coordinates.map(([lng, lat]) => [lat, lng])
-        : (routeRetour ?? (depot ? [[depot.lat, depotLng], homePoint] : null));
-      // V1.1.2 D1 : sans tracé réel (réseau indisponible), pointillés gris sans halo.
-      const approximate = (!homeRoute?.coordinates?.length && !(routeRetour && routeRetour.length > 2)) || homeRoute?.approximate === true;
-      if (coords && approximate) {
-        L.polyline(coords, { color: '#B9B9BE', weight: 4, opacity: 0.9, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(markersLayer);
-      } else if (coords) {
+        : (routeRetour && routeRetour.length >= 2 ? routeRetour : null);
+      if (coords) {
         L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, interactive: false }).addTo(markersLayer);
         L.polyline(coords, { color: '#0A0A0A', weight: 4, opacity: 1, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(markersLayer);
       }
@@ -1012,23 +1071,37 @@ export function renderMap(state) {
     const couleur = preview.tourColor ?? (previewPlanifieeChauffeur ? '#0A0A0A' : '#D11F2B');
     const hasDepot = depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng);
     const retourDepot = state.settings?.returnToDepot !== false;
-    let coords = [];
+    let polylignes = [];
+    let suitePreview = [];
     if (Array.isArray(preview.geometry?.coordinates) && preview.geometry.coordinates.length >= 2) {
-      coords = preview.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      polylignes = [preview.geometry.coordinates.map(([lng, lat]) => [lat, lng])];
     } else if (hasDepot && actifs.length > 0) {
-      const suite = [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng])];
-      if (retourDepot) suite.push([depot.lat, depotLng]);
-      coords = cheminRoutier(suite); // sur les routes (ligne droite seulement en attendant le tracé)
+      suitePreview = [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng])];
+      if (retourDepot) suitePreview.push([depot.lat, depotLng]);
+      polylignes = tronconsRoutiers(suitePreview);
     } else if (actifs.length >= 2) {
-      coords = cheminRoutier(actifs.map((s) => [s.lat, s.lng]));
+      suitePreview = actifs.map((s) => [s.lat, s.lng]);
+      polylignes = tronconsRoutiers(suitePreview);
     }
-    if (coords.length >= 2) {
+    if (suitePreview.length >= 2) majCapsuleTrace(suitePreview);
+    for (const coords of polylignes) {
+      if (coords.length < 2) continue;
       L.polyline(coords, {
         color: '#FFFFFF', weight: 10, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
       }).addTo(routeLayer);
       L.polyline(coords, {
         color: couleur, weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
       }).addTo(routeLayer);
+    }
+    if (polylignes.length > 0) {
+      const arretsPreview = [
+        ...actifs.map((s) => [s.lat, s.lng]),
+        ...(hasDepot ? [[depot.lat, depotLng]] : []),
+      ];
+      obtenirCoucheFleches(map).maj(
+        polylignes.map((points) => ({ points, done: false })),
+        arretsPreview,
+      );
     }
   } else if (showPlan && activePlan) {
     if (!activePlan.legs?.length && activePlan.geometry?.coordinates?.length) {
@@ -1038,17 +1111,6 @@ export function renderMap(state) {
     } else {
       drawSegments(activePlan, orderedStops, tourForSegments, depot);
     }
-    // V1.1.2 D1 : un tronçon sans tracé réel est dessiné en pointillés gris ; la capsule
-    // le signale une fois par plan (jamais pendant l'édition de Réorganiser).
-    const approximate = !preview && !editing && !liveDraft
-      && (Array.isArray(activePlan?.legs) ? activePlan.legs : []).some((leg) => leg?.approximate);
-    const noticeKey = approximate ? JSON.stringify(activePlan.order ?? []) : null;
-    if (noticeKey && noticeKey !== approximateNoticeKey) {
-      void import('./ui/island.js').then(({ show }) => show({
-        icon: 'warning', title: 'Tracé approximatif, réseau indisponible', duration: 5000,
-      }));
-    }
-    approximateNoticeKey = noticeKey;
     if (activePlan.geometry?.coordinates?.length) {
       const points = activePlan.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const routeBounds = L.latLngBounds(points);

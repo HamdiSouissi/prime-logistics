@@ -18,9 +18,12 @@ import { deltaFromOptimal, deltaLabel, evaluateOrder, moveItem, sameOrder } from
 import { ENSEIGNES, nomArret } from '../v11.js';
 import { dateTitre } from '../chauffeur-lg.js';
 import { ouvrirHeureDepart } from '../ui/lg-depart.js';
+import { enregistrerOrdreAffectation } from '../affectations.js';
+import { estEnLigne } from '../connectivite.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
+const approxRetries = new WeakSet();
 
 /** Remplit l'emplacement réservé, sans jamais bloquer l'affichage de la tournée. */
 function showSummary(slot, text) {
@@ -120,7 +123,7 @@ function lateBanner(state, tour) {
   const others = lateStops.length - 1;
   return el('div', { className: 'pl-late-banner', attrs: { role: 'alert' } }, [
     el('p', { className: 'pl-late-banner__text' }, [
-      el('strong', { text: `${first.stop.enseigne ? `${enseigneLabel(first.stop.enseigne)} · ` : ''}${splitLabel(first.stop.label)[0]}` }),
+      el('strong', { text: `${first.stop.enseigne ? `${enseigneLabel(first.stop.enseigne)} · ` : ''}${nomArret(first.stop).nom}` }),
       document.createTextNode(` : arrivée ~${clockLabel(first.detail?.arrival ?? '')}, créneau ${windowLabel(win)} dépassé de ${first.detail?.late_min ?? 0} min. `),
       document.createTextNode('Ordre retenu : le moins de retard au total.'),
     ]),
@@ -353,9 +356,30 @@ export function renderTour(root, state) {
 
   const fixed = el('div', { className: 'pl-fixed' }, [
     card,
+    tour.matrixSource === 'approx'
+      ? el('div', { className: 'notice notice--warning', attrs: { role: 'status' } }, [
+        icon('warning', 16),
+        el('span', { text: 'Ordre approximatif, réseau de calcul indisponible' }),
+        el('button', {
+          type: 'button',
+          className: 'notice__action',
+          text: 'Recalculer',
+          on: {
+            click: () => void planTour({ affectationId: tour.affectationId ?? null, depot: tour.depot ?? null }),
+          },
+        }),
+      ])
+      : null,
     lateBanner(state, tour),
     orderSection(state, custom, settings),
   ]);
+
+  if (tour.matrixSource === 'approx' && !tour.custom && !state.offline && estEnLigne() && !state.loading && !approxRetries.has(tour)) {
+    approxRetries.add(tour);
+    queueMicrotask(() => {
+      void planTour({ affectationId: tour.affectationId ?? null, depot: tour.depot ?? null });
+    });
+  }
 
   // Ordre de passage : le dépôt d'abord (départ), puis les arrêts et le retour.
   const depotCity = cityOf(state.depot?.label);
@@ -508,10 +532,12 @@ function renderEditor(root, state) {
     const stop = state.stops.find((item) => item.id === id);
     if (!stop) return;
     const leg = evaluation.legs[index];
-    const handle = gripButton(splitLabel(stop.label)[0], index, edit.order.length);
+    const { nom, adresse } = nomArret(stop);
+    const handle = gripButton(nom, index, edit.order.length);
     const row = orderRow({
       dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(evaluation.detail ?? []).some((item) => item.id === id && item.late_min > 0) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
-      label: stop.label,
+      label: adresse,
+      name: nom,
       eta: evaluation.eta[id],
       leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
       className: `pl-order--editable${changedIds.has(id) ? ' is-moved' : ''}`,
@@ -580,16 +606,19 @@ async function saveOrder() {
   const previousTour = state.tour;
   const optimizedTour = state.optimizedTour ?? (previousTour.custom ? null : previousTour);
   const optimal = previousTour.optimal ?? null;
+  const affectationId = previousTour.affectationId ?? null;
+  const depot = previousTour.depot ?? null;
 
   if (optimal?.order && sameOrder(edit.order, optimal.order) && optimizedTour) {
     finishSave(optimizedTour, previousTour, optimizedTour);
+    if (affectationId) void enregistrerOrdreAffectation(affectationId, null);
     return;
   }
 
   let saved = null;
   if (!state.offline) {
     try {
-      saved = await planTour({ fixedOrder: edit.order, optimal });
+      saved = await planTour({ fixedOrder: edit.order, optimal, affectationId, depot });
     } catch {
       saved = null;
     }
@@ -599,6 +628,11 @@ async function saveOrder() {
     show({ icon: 'info', title: 'Ordre enregistré hors ligne', detail: 'Durées estimées sur l’appareil', duration: 3000 });
   }
   finishSave(saved, previousTour, optimizedTour);
+  if (affectationId) {
+    const byId = new Map(getState().stops.map((s) => [s.id, s]));
+    const placeIds = edit.order.map((id) => byId.get(id)?.placeId).filter(Boolean);
+    if (placeIds.length > 0) void enregistrerOrdreAffectation(affectationId, placeIds);
+  }
 }
 
 function finishSave(tour, previousTour, optimizedTour) {
@@ -631,10 +665,14 @@ function finishSave(tour, previousTour, optimizedTour) {
 /** « Revenir à l'ordre optimisé » : instantané si l'optimisation est en mémoire, sinon nouveau calcul. */
 async function resetToOptimal() {
   const state = getState();
+  const affectationId = state.tour?.affectationId ?? null;
+  const depot = state.tour?.depot ?? null;
   if (state.optimizedTour && !state.optimizedTour.custom) {
     finishSave(state.optimizedTour, state.tour, state.optimizedTour);
+    if (affectationId) void enregistrerOrdreAffectation(affectationId, null);
     return;
   }
   setState({ fitToken: state.fitToken + 1 });
-  await planTour();
+  await planTour({ affectationId, depot });
+  if (affectationId) void enregistrerOrdreAffectation(affectationId, null);
 }

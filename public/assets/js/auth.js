@@ -13,6 +13,8 @@
 import { apiRequest, invaliderCacheApi, onSessionExpired, setCsrfToken } from './api.js';
 import { viderCachePlanning } from './planning-actions.js';
 import { getState, setState, SCREENS } from './state.js';
+import { loadSettings, saveSettings } from './storage.js';
+import { proposerNotificationsSiPertinent, synchroniserAbonnementPush } from './push.js';
 
 let utilisateur = null;
 let entreprise = null;
@@ -45,6 +47,40 @@ function sessionExpiree() {
   setState({ screen: SCREENS.LOGIN });
 }
 
+function authEnv() {
+  return globalThis.document?.body?.dataset?.env === 'prod' ? 'prod' : 'dev';
+}
+
+/**
+ * Synchronise le domicile entre le compte serveur et les réglages locaux.
+ * Protège un téléphone partagé grâce à `homeOwnerId`.
+ */
+export function synchroniserDomicileSession(serverDomicile, userId, { estApercu = false } = {}) {
+  if (estApercu || typeof userId !== 'string' || userId === '') return;
+  const env = authEnv();
+  const local = loadSettings(env);
+  let next = null;
+  if (serverDomicile && Number.isFinite(Number(serverDomicile.lat)) && Number.isFinite(Number(serverDomicile.lng))) {
+    next = saveSettings(env, {
+      home: {
+        label: String(serverDomicile.label ?? 'Domicile').slice(0, 200),
+        lat: Number(serverDomicile.lat),
+        lng: Number(serverDomicile.lng),
+      },
+      homeOwnerId: userId,
+    });
+  } else if (local.home && local.homeOwnerId === userId) {
+    // Migration douce d'un domicile déjà enregistré localement pour cet utilisateur.
+    void apiRequest('compte.domicile', local.home).catch(() => {});
+  } else if (local.home && local.homeOwnerId !== userId) {
+    // Téléphone partagé : le domicile local appartient à un autre compte (ou propriétaire inconnu).
+    next = saveSettings(env, { home: null, homeOwnerId: null });
+  }
+  if (next && getState().settings) {
+    setState({ settings: next });
+  }
+}
+
 /**
  * Appelé dans la chaîne de démarrage d'app.js avant boot(stored).
  * Renvoie une promesse de résultat : « sansCompte », « session »,
@@ -64,6 +100,9 @@ export function initAuth() {
       entreprise = data?.entreprise ?? null;
       apercu = data?.apercu && typeof data.apercu === 'object' ? data.apercu : null;
       setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
+      if (utilisateur?.id) {
+        synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: apercu !== null });
+      }
       return { outcome: 'session', utilisateur, entreprise };
     })
     .catch((error) => {
@@ -118,6 +157,9 @@ export function apresConnexion(data, motDePasseSaisi) {
   utilisateur = data?.utilisateur ?? null;
   entreprise = data?.entreprise ?? null;
   setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
+  if (utilisateur?.id) {
+    synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: false });
+  }
   if (utilisateur?.doitChangerMdp) {
     motDePasseTemporaire = typeof motDePasseSaisi === 'string' ? motDePasseSaisi : null;
     if (ecranPrecedent === null && getState().screen === SCREENS.LOGIN) {
@@ -128,6 +170,8 @@ export function apresConnexion(data, motDePasseSaisi) {
   }
   motDePasseTemporaire = null;
   revenirALApplication();
+  void synchroniserAbonnementPush();
+  void proposerNotificationsSiPertinent();
   return 'app';
 }
 
@@ -136,6 +180,8 @@ export function apresChangementMdp() {
   motDePasseTemporaire = null;
   if (utilisateur) utilisateur.doitChangerMdp = false;
   revenirALApplication();
+  void synchroniserAbonnementPush();
+  void proposerNotificationsSiPertinent();
 }
 
 /** Mot de passe temporaire de la séance (jamais persisté), ou null. */

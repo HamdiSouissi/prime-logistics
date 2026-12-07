@@ -9,6 +9,7 @@
 
 import { apiRequest } from './api.js';
 import { getApercu, getUtilisateur } from './auth.js';
+import { estEnLigne, surConnectivite } from './connectivite.js';
 
 const BASE = 'prime-sync';
 const STORE = 'file';
@@ -18,6 +19,7 @@ const INTERVALLE_MS = 60000;
 const BACKOFF_MAX_MS = 15 * 60000;
 const CLE_REFUS = 'pl-sync-refus';
 const MAX_REFUS_GARDES = 50;
+const MAX_TENTATIVES_EVENEMENT = 5;
 const STATUTS_ACQUITTES = ['recu', 'doublon', 'refuse'];
 
 let dbPromise = null;
@@ -145,6 +147,8 @@ export async function enregistrerEvenement({ type, tourId, stopId = null, data =
     lat: Number.isFinite(position?.lat) ? position.lat : null,
     lng: Number.isFinite(position?.lng) ? position.lng : null,
     data,
+    tentatives: 0,
+    derniereErreur: null,
   };
   try {
     await transaction('readwrite', (store) => store.put(evenement));
@@ -203,25 +207,44 @@ async function lireFile() {
 }
 
 /**
+ * Enregistre une tentative échouée sur une liste d'événements ; au bout de 5 tentatives,
+ * l'événement quitte la file principale vers `refuses` pour ne plus bloquer les suivants.
+ */
+async function marquerEchecEvenements(evenements, motif, refuses) {
+  const aGarder = [];
+  const aAbandonner = [];
+  for (const ev of evenements) {
+    const tentatives = (Number(ev.tentatives) || 0) + 1;
+    const maj = { ...ev, tentatives, derniereErreur: motif };
+    if (tentatives >= MAX_TENTATIVES_EVENEMENT) aAbandonner.push(maj);
+    else aGarder.push(maj);
+  }
+  await transaction('readwrite', (store) => {
+    let req = null;
+    for (const ev of aGarder) req = store.put(ev);
+    for (const ev of aAbandonner) req = store.delete(ev.id);
+    return req;
+  });
+  refuses.push(...aAbandonner);
+}
+
+/**
  * Envoie la file par lots de 50, dans l'ordre, et retire les événements acquittés.
  * @param {{automatique?: boolean}} [options] automatique = minuterie : respecte le backoff.
  */
 export function synchroniser({ automatique = false } = {}) {
   if (envoiEnCours) return envoiEnCours;
-  if (getUtilisateur() === null || getApercu() !== null || globalThis.navigator?.onLine === false) return Promise.resolve();
+  if (getUtilisateur() === null || getApercu() !== null || !estEnLigne()) return Promise.resolve();
   if (automatique && Date.now() < prochainEssai) return Promise.resolve();
   envoiEnCours = (async () => {
     const file = await lireFile();
     let envoyes = 0;
     const refuses = [];
     let incident = false;
-    const reorders = file.filter((e) => e.type === 'affectation_reorder');
-    for (const evt of reorders) {
+    const domiciles = file.filter((e) => e.type === 'compte_domicile');
+    for (const evt of domiciles) {
       try {
-        await apiRequest('affectations.reorder', {
-          affectation_id: evt.tourId,
-          place_ids: Array.isArray(evt.data?.order) ? evt.data.order : [],
-        });
+        await apiRequest('compte.domicile', evt.data ?? {});
         await transaction('readwrite', (store) => store.delete(evt.id));
         envoyes += 1;
       } catch (err) {
@@ -230,33 +253,95 @@ export function synchroniser({ automatique = false } = {}) {
           refuses.push(evt);
           await transaction('readwrite', (store) => store.delete(evt.id));
         } else {
+          await marquerEchecEvenements([evt], err?.message || `HTTP ${status}`, refuses);
           incident = true;
           break;
         }
       }
     }
-    const syncFile = file.filter((e) => e.type !== 'affectation_reorder');
+    const reorders = file.filter((e) => e.type === 'affectation_reorder');
+    if (!incident) {
+      for (const evt of reorders) {
+        try {
+          if (evt.data?.reset === true || evt.data?.order === null) {
+            await apiRequest('affectations.reorder.reset', { affectation_id: evt.tourId });
+          } else {
+            await apiRequest('affectations.reorder', {
+              affectation_id: evt.tourId,
+              place_ids: Array.isArray(evt.data?.order) ? evt.data.order : [],
+            });
+          }
+          await transaction('readwrite', (store) => store.delete(evt.id));
+          envoyes += 1;
+        } catch (err) {
+          const status = Number(err?.status) || 0;
+          if (status >= 400 && status < 500 && status !== 429) {
+            refuses.push(evt);
+            await transaction('readwrite', (store) => store.delete(evt.id));
+          } else {
+            await marquerEchecEvenements([evt], err?.message || `HTTP ${status}`, refuses);
+            incident = true;
+            break;
+          }
+        }
+      }
+    }
+    const syncFile = file.filter((e) => e.type !== 'affectation_reorder' && e.type !== 'compte_domicile');
     if (!incident) {
       for (let i = 0; i < syncFile.length; i += LOT) {
         const lot = syncFile.slice(i, i + LOT);
         const reponse = await apiRequest('tours.sync', { events: lot });
-        const resultats = reponse?.results ?? [];
-        const acquittes = resultats.filter((item) => STATUTS_ACQUITTES.includes(item?.status)).map((item) => item.id);
-        const idsRefuses = new Set(resultats.filter((item) => item?.status === 'refuse').map((item) => item.id));
+        const resultats = Array.isArray(reponse?.results) ? reponse.results : [];
+        const parId = new Map(resultats.map((item) => [item?.id, item]));
+        const acquittes = [];
+        const idsRefuses = new Set();
+        const enEchec = [];
+
+        for (const ev of lot) {
+          const item = parId.get(ev.id);
+          if (item && STATUTS_ACQUITTES.includes(item.status)) {
+            acquittes.push(ev.id);
+            if (item.status === 'refuse') idsRefuses.add(ev.id);
+          } else {
+            enEchec.push({ ev, motif: item?.status || 'non_acquitte' });
+          }
+        }
+
         refuses.push(...lot.filter((e) => idsRefuses.has(e.id)));
-        if (resultats.some((item) => item?.status === 'erreur')) incident = true;
         if (acquittes.length > 0) {
           envoyes += acquittes.length - idsRefuses.size;
           await transaction('readwrite', (store) => {
-            acquittes.forEach((id) => store.delete(id));
+            let req = null;
+            acquittes.forEach((id) => { req = store.delete(id); });
+            return req;
           });
         }
-        // Incident serveur : on n'envoie pas la suite (ordre chronologique), essai plus tard.
-        if (incident || acquittes.length === 0) break;
+        if (enEchec.length > 0) {
+          incident = true;
+          await marquerEchecEvenements(
+            enEchec.map((x) => x.ev),
+            enEchec[0].motif,
+            refuses
+          );
+          if (acquittes.length === 0) {
+            // Si tout le lot a été évacué après 5 tentatives, on peut continuer sur le lot suivant.
+            const restants = await nombreEnAttente();
+            if (restants > 0 && enEchec.every((x) => (Number(x.ev.tentatives) || 0) + 1 >= MAX_TENTATIVES_EVENEMENT)) {
+              incident = false;
+              continue;
+            }
+          }
+          break;
+        }
       }
     }
     memoriserRefus(refuses);
-    if (incident) throw new Error('Incident serveur passager');
+    if (incident) {
+      if (refuses.length > 0) {
+        notifier({ enAttente: await nombreEnAttente(), envoyes: Math.max(0, envoyes), refuses: refuses.length });
+      }
+      throw new Error('Incident serveur passager');
+    }
     echecsConsecutifs = 0;
     prochainEssai = 0;
     if (envoyes > 0 || refuses.length > 0) {
@@ -273,9 +358,11 @@ export function synchroniser({ automatique = false } = {}) {
 }
 
 if (globalThis.window) {
-  globalThis.addEventListener('online', () => {
-    prochainEssai = 0;
-    synchroniser();
+  surConnectivite((online) => {
+    if (online) {
+      prochainEssai = 0;
+      void synchroniser();
+    }
   });
   globalThis.setInterval(() => { synchroniser({ automatique: true }); }, INTERVALLE_MS);
 }

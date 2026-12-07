@@ -4,16 +4,22 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services;
 
 use DateTimeImmutable;
+use PrimeLogistics\Config;
 use PrimeLogistics\Repositories\NotificationsRepository;
+use PrimeLogistics\Repositories\PushAbonnementsRepository;
+use PrimeLogistics\Support\Database;
+use PrimeLogistics\Support\Logger;
 
-/** Génère et formate les notifications métier destinées aux chauffeurs. */
+/** Génère et formate les notifications métier destinées aux chauffeurs (in-app + Web Push). */
 final class NotificationService
 {
     private const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
     private const MOIS = ['', 'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
-    public function __construct(private readonly NotificationsRepository $repo)
-    {
+    public function __construct(
+        private readonly NotificationsRepository $repo,
+        private readonly ?WebPushService $push = null
+    ) {
     }
 
     public function notifier(
@@ -32,7 +38,52 @@ final class NotificationService
         };
         $message = sprintf('%s : %s · %s', $prefix, $tourneeNom, $libelleDate);
 
-        return $this->repo->creer($userId, $type, $affectationId, $dateTournee, $message);
+        $id = $this->repo->creer($userId, $type, $affectationId, $dateTournee, $message);
+        $this->planifierPushChauffeur($id, $userId, $prefix, $tourneeNom, $libelleDate, $dateTournee, $affectationId);
+
+        return $id;
+    }
+
+    private function planifierPushChauffeur(
+        string $notifId,
+        string $userId,
+        string $title,
+        string $tourneeNom,
+        string $libelleDate,
+        string $dateTournee,
+        ?string $affectationId
+    ): void {
+        if ($userId === '' || $userId === WebPushService::acteurCourant()) {
+            return;
+        }
+        $pushConfig = (array) Config::get('push', []);
+        if (empty($pushConfig['enabled']) && $this->push === null) {
+            return;
+        }
+        $entrepriseId = $this->repo->entreprise();
+        $pushService = $this->push;
+        $topic = $affectationId !== null && $affectationId !== ''
+            ? 'aff-' . substr(preg_replace('/[^a-zA-Z0-9]/', '', $affectationId), 0, 12)
+            : 'aff-' . substr(preg_replace('/[^a-zA-Z0-9]/', '', $notifId), 0, 12);
+
+        $payload = [
+            'id' => $notifId,
+            'title' => $title,
+            'body' => sprintf('%s · %s', $tourneeNom, $libelleDate),
+            'url' => '/?ecran=calendrier&date=' . rawurlencode($dateTournee),
+            'tag' => $topic,
+            'topic' => $topic,
+        ];
+
+        WebPushService::planifier(static function () use ($pushService, $entrepriseId, $pushConfig, $userId, $payload): void {
+            $service = $pushService ?? new WebPushService(
+                new PushAbonnementsRepository(Database::get(Config::all()), $entrepriseId),
+                $pushConfig,
+                null,
+                new Logger(__DIR__ . '/../../storage/logs')
+            );
+            $service->envoyer($userId, $payload);
+        });
     }
 
     public static function formaterDate(string $dateIso): string

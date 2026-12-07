@@ -62,9 +62,14 @@ return [
         'timeout'    => 10,
     ],
     'osrm' => [
+        'base_urls' => [
+            'https://routing.openstreetmap.de/routed-car',
+            'https://router.project-osrm.org',
+        ],
         'base_url' => 'https://router.project-osrm.org',
         'profile'  => 'driving',
-        'timeout'  => 10,
+        'timeout'  => 8,
+        'matrix_cache_ttl' => 604800,
         // Le serveur de démonstration demande aussi de ne pas dépasser une requête par seconde.
         'global_min_interval_s' => 1.0,
     ],
@@ -91,6 +96,15 @@ return [
         'max_stops'     => 50,             // garde-fou contre les charges abusives
         'two_opt_passes' => 12,            // passes maximales de l'alternance 2-opt / Or-opt
         'multi_starts'  => 10,             // départs plus proche voisin : dépôt + arrêts répartis
+        'min_gain_s'    => 300,            // gain TomTom minimum (5 min) pour changer l'ordre de référence
+    ],
+    'push' => [
+        'enabled'     => false,
+        'vapid_public'  => '',             // base64url, 65 octets
+        'vapid_private' => '',             // PEM, jamais dans le dépôt
+        'subject'     => 'mailto:contact@primevisionsolutions.fr',
+        'ttl_s'       => 86400,
+        'timeout_s'   => 5,
     ],
     'map' => [
         'tiles_url'    => 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',

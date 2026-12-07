@@ -120,7 +120,8 @@ $buildRouting = static function (): array {
     $prediction = (array) Config::get('prediction', []);
     $throttle = new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle');
     $http = new HttpClient();
-    $osrm = new OsrmClient($http, $throttle, (array) Config::get('osrm', []));
+    $osrmCache = new FileCache(__DIR__ . '/../../storage/cache/osrm-matrix');
+    $osrm = new OsrmClient($http, $throttle, (array) Config::get('osrm', []), $osrmCache);
     $quota = new TrafficQuota(
         __DIR__ . '/../../storage/cache/traffic',
         (string) Config::get('app.timezone', 'Europe/Paris')

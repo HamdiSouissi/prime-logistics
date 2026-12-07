@@ -10,6 +10,7 @@ import {
   getMotDePasseTemporaire,
   purgerDonneesLocales,
 } from '../auth.js';
+import { endpointPushActuel } from '../push.js';
 import {
   animerEntreeNotification,
   animerSortieNotification,
@@ -285,7 +286,8 @@ export function renderPassword(root) {
           return;
         }
         try {
-          await apiRequest('auth.logout', {});
+          const pushEndpoint = await endpointPushActuel().catch(() => null);
+          await apiRequest('auth.logout', pushEndpoint ? { push_endpoint: pushEndpoint } : {});
         } catch {
           // Déconnexion locale garantie même hors ligne.
         }

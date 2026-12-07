@@ -11,6 +11,10 @@ use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\NotificationsRepository;
+use PrimeLogistics\Repositories\PushAbonnementsRepository;
+use PrimeLogistics\Services\NotificationService;
+use PrimeLogistics\Services\WebPushService;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -50,11 +54,11 @@ $router->register('tours.today', static function (Request $request) use ($sessio
     if ($rows !== []) {
         $marques = implode(', ', array_fill(0, count($rows), '?'));
         $tournee = $pdo->prepare(
-            "SELECT affectation_id, id FROM tournees WHERE entreprise_id = ? AND affectation_id IN ($marques) ORDER BY cree_le ASC"
+            "SELECT affectation_id, id, fin_reelle, rouverte_le FROM tournees WHERE entreprise_id = ? AND affectation_id IN ($marques) ORDER BY cree_le ASC"
         );
         $tournee->execute([$entrepriseId, ...array_map(static fn (array $row): string => (string) $row['id'], $rows)]);
         foreach ($tournee->fetchAll(\PDO::FETCH_ASSOC) as $ligne) {
-            $tourneeParAffectation[(string) $ligne['affectation_id']] = (string) $ligne['id']; // la plus récente l'emporte
+            $tourneeParAffectation[(string) $ligne['affectation_id']] = $ligne; // la plus récente l'emporte
         }
     }
     foreach ($rows as $row) {
@@ -64,7 +68,7 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             isset($row['ordre_chauffeur_json']) ? (string) $row['ordre_chauffeur_json'] : null
         );
         // Tournée déjà démarrée ce jour-là pour cette affectation ?
-        $tourneeId = $tourneeParAffectation[(string) $row['id']] ?? false;
+        $tourneeLigne = $tourneeParAffectation[(string) $row['id']] ?? null;
         $result[] = [
             'affectation_id' => (string) $row['id'],
             'date' => (string) $row['date'],
@@ -73,7 +77,10 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
             'statut' => (string) $row['statut'],
             'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
-            'tournee_id' => $tourneeId !== false ? (string) $tourneeId : null,
+            'tournee_id' => $tourneeLigne !== null ? (string) $tourneeLigne['id'] : null,
+            // V1.3.x : tournée terminée (verrouillée) ou rouverte par l'encadrement.
+            'tournee_fin_reelle' => $tourneeLigne['fin_reelle'] ?? null,
+            'tournee_rouverte_le' => $tourneeLigne['rouverte_le'] ?? null,
             'places' => array_map($lieuPublic, $lieuxOrdonnes),
         ];
     }
@@ -189,6 +196,37 @@ $router->register('affectations.reorder', static function (Request $request) use
     ]);
 });
 
+// V1.3.x : réinitialisation de l'ordre personnalisé du chauffeur (retour à l'ordre optimisé).
+$router->register('affectations.reorder.reset', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $payload = $request->json();
+    $affectationId = is_string($payload['affectation_id'] ?? null) ? trim((string) $payload['affectation_id']) : '';
+    if ($affectationId === '') {
+        Response::error('INVALID_ORDER', 'Affectation invalide.', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $affectations = new AffectationsRepository($pdo, $entrepriseId);
+    $aff = $affectations->find($affectationId);
+    if ($aff === null) {
+        Response::error('AFFECTATION_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    if ((string) $aff['chauffeur_id'] !== (string) $session['utilisateur']['id']) {
+        Response::error('FORBIDDEN', 'Vous ne pouvez modifier que vos propres tournées.', 403);
+    }
+    if ((string) $aff['statut'] !== 'prevue') {
+        Response::error('TOUR_ALREADY_STARTED', 'Impossible de modifier une tournée déjà démarrée ou terminée.', 400);
+    }
+
+    $affectations->reinitialiserOrdreChauffeur($affectationId, (string) $session['utilisateur']['id']);
+
+    Response::success([
+        'reset' => true,
+        'affectation_id' => $affectationId,
+    ]);
+});
+
 $router->register('tours.sync', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
@@ -210,10 +248,16 @@ $router->register('tours.sync', static function (Request $request) use ($session
         new DureesApprises($pdo, new LieuxRepository($pdo, $entrepriseId), $entrepriseId)
     );
     $results = [];
+    $echecsRecus = [];
     foreach ($events as $event) {
         $id = is_array($event) ? (string) ($event['id'] ?? '') : '';
         try {
-            $results[] = ['id' => $id, 'status' => $service->process(is_array($event) ? $event : [], (string) $session['utilisateur']['id'])];
+            $statut = $service->process(is_array($event) ? $event : [], (string) $session['utilisateur']['id']);
+            $results[] = ['id' => $id, 'status' => $statut]
+                + ($statut === 'refuse' && $service->dernierMotif !== null ? ['motif' => $service->dernierMotif] : []);
+            if ($statut === 'recu' && is_array($event) && ($event['type'] ?? '') === 'echec') {
+                $echecsRecus[] = $event;
+            }
         } catch (Throwable $erreur) {
             // Audit QUA-03 : erreur passagère (base, verrou) ≠ refus définitif.
             // Rien n'a été enregistré (transaction) : le téléphone garde l'événement et réessaie.
@@ -225,5 +269,81 @@ $router->register('tours.sync', static function (Request $request) use ($session
             $results[] = ['id' => $id, 'status' => 'erreur'];
         }
     }
+    $pushConfig = (array) Config::get('push', []);
+    if ($echecsRecus !== [] && !empty($pushConfig['enabled'])) {
+        $auteurId = (string) ($session['reel']['id'] ?? $session['utilisateur']['id']);
+        $chauffeurNom = (string) ($session['utilisateur']['nom'] ?? 'Chauffeur');
+        \PrimeLogistics\Services\WebPushService::planifier(static function () use ($pdo, $entrepriseId, $pushConfig, $auteurId, $chauffeurNom, $echecsRecus): void {
+            $pushService = new WebPushService(
+                new PushAbonnementsRepository($pdo, $entrepriseId),
+                $pushConfig,
+                null,
+                new \PrimeLogistics\Support\Logger(__DIR__ . '/../../storage/logs')
+            );
+            foreach ($echecsRecus as $ev) {
+                $tourId = (string) ($ev['tourId'] ?? '');
+                $pointNom = (string) ($ev['data']['place']['nom'] ?? $ev['data']['place']['adresse'] ?? 'Point de livraison');
+                $motif = (string) ($ev['data']['motif'] ?? 'Échec');
+                $topic = 'echec-' . substr(preg_replace('/[^a-zA-Z0-9]/', '', (string) ($ev['id'] ?? '')), 0, 12);
+                $pushService->envoyerEncadrementEchec($auteurId, [
+                    'id' => (string) ($ev['id'] ?? ''),
+                    'title' => 'Échec de livraison',
+                    'body' => sprintf('%s · %s · %s', $chauffeurNom, $pointNom, $motif),
+                    'url' => '/?ecran=endirect' . ($tourId !== '' ? '&tournee=' . rawurlencode($tourId) : ''),
+                    'tag' => $topic,
+                    'topic' => $topic,
+                ]);
+            }
+        });
+    }
     Response::success(['results' => $results]);
+});
+
+// V1.3.x : réouverture d'une tournée terminée (admin / dispatcher). Le chauffeur
+// reprend là où il s'était arrêté ; les arrêts déjà faits restent faits.
+$router->register('tours.reopen', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $tourId = is_string($payload['id'] ?? null) ? trim((string) $payload['id']) : '';
+    if ($tourId === '') {
+        Response::error('TOUR_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $tournees = new TourneesRepository($pdo, $entrepriseId);
+    $affectations = new AffectationsRepository($pdo, $entrepriseId);
+    $tournee = $tournees->find($tourId);
+    if ($tournee === null) {
+        Response::error('TOUR_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    if ($tournee['fin_reelle'] === null) {
+        Response::error('TOUR_NOT_FINISHED', 'Cette tournée n’est pas terminée.', 409);
+    }
+    $maintenant = (new DateTimeImmutable('now', new DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'))))->format('Y-m-d H:i:s');
+    $affectation = $tournee['affectation_id'] !== null ? $affectations->find((string) $tournee['affectation_id']) : null;
+    Repository::enTransaction($pdo, static function () use ($tournees, $affectations, $affectation, $tourId, $maintenant, $session): void {
+        $tournees->setStatut($tourId, [
+            'fin_reelle' => null,
+            'rouverte_le' => $maintenant,
+            'rouverte_par' => (string) ($session['reel']['id'] ?? $session['utilisateur']['id']),
+        ]);
+        if ($affectation !== null) {
+            $affectations->setStatut((string) $affectation['id'], 'en_cours');
+        }
+    });
+    if ($tournee['chauffeur_id'] !== null) {
+        $nom = (string) ($affectation['tournee_type_nom'] ?? $tournee['tournee_type_nom'] ?? 'Tournée');
+        if ($affectation !== null && empty($affectation['tournee_type_nom'])) {
+            $type = (new TourneesTypesRepository($pdo, $entrepriseId))->find((string) $affectation['tournee_type_id']);
+            $nom = $type !== null ? (string) $type['nom'] : $nom;
+        }
+        (new NotificationsRepository($pdo, $entrepriseId))->creer(
+            (string) $tournee['chauffeur_id'],
+            'modifiee',
+            $affectation !== null ? (string) $affectation['id'] : null,
+            (string) $tournee['date'],
+            sprintf('Tournée rouverte : %s · %s', $nom, NotificationService::formaterDate((string) $tournee['date']))
+        );
+    }
+    Response::success(['reopened' => true, 'id' => $tourId]);
 });

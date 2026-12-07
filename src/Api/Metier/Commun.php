@@ -22,6 +22,7 @@ use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
 use PrimeLogistics\Services\TspSolver;
+use PrimeLogistics\Services\WebPushService;
 
 /**
  * API métier — aides partagées (session, PDO, formats).
@@ -44,6 +45,7 @@ $sessionOuRefusee = static function (array $roles = []) use ($buildAuth, $reques
     if ($roles !== [] && !in_array((string) $session['utilisateur']['role'], $roles, true)) {
         Response::error('FORBIDDEN', 'Action réservée à votre responsable.', 403);
     }
+    WebPushService::setActeurCourant((string) ($session['reel']['id'] ?? ''));
 
     return $session;
 };

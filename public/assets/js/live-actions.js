@@ -17,7 +17,7 @@ import {
   canUsePosition, getPosition, requestCurrentPosition, startPositionWatch, stopPositionWatch,
 } from './geo.js';
 import {
-  loadNavProvider, makeId, saveNavProvider,
+  loadNavProvider, makeId, saveLiveTour, saveNavProvider,
 } from './storage.js';
 import { showToast } from './ui/toast.js';
 import { clearIsland, show, updateIslandDetail } from './ui/island.js';
@@ -26,8 +26,26 @@ import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { el, icon } from './ui/dom.js';
 import { formatDistance } from './ui/format.js';
+import { nomArret } from './v11.js';
+import { isAppleDevice, navigationLinks, ouvrirNavigation } from './navigation-links.js';
 
 let wakeLock = null;
+
+/**
+ * Durée totale prévue de la tournée en secondes, figée au départ : fin prévue figée
+ * (prévision relancée à l'heure réelle de départ) − heure de départ. À défaut,
+ * conduite prévue + durées d'arrêt prévues.
+ */
+function dureePrevueFigeeS(tour) {
+  const debut = Date.parse(tour?.startedAt ?? '');
+  const fin = Date.parse(tour?.prediction?.endAtPredicted ?? '');
+  if (Number.isFinite(debut) && Number.isFinite(fin) && fin > debut) {
+    return Math.round((fin - debut) / 1000);
+  }
+  const conduite = Number(tour?.totals?.plannedDurationS) || 0;
+  const arrets = (tour?.stops ?? []).reduce((somme, arret) => somme + (Number(arret.serviceSPredicted) || 1200), 0);
+  return Math.round(conduite + arrets);
+}
 
 function environment() {
   return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
@@ -70,9 +88,26 @@ async function capturePosition() {
 }
 
 /** Démarre ou reprend la tournée ; la permission GPS est demandée ici, au premier clic. */
+/** V1.3.x : relance GPS, partage de position et écran allumé d'une tournée rouverte. */
+export function startPositionWatchIfLive() {
+  const live = getState().liveTour;
+  if (!live || !['in_progress', 'paused'].includes(live.status)) return;
+  startPositionWatch();
+  demarrerPartagePosition();
+  void acquireWakeLock();
+}
+
 export async function startLiveTour() {
   const state = getState();
   if (!state.tour) return;
+  // V1.3.x : une tournée terminée (serveur ou ce téléphone) ne redémarre jamais.
+  if (state.liveTour?.status !== 'in_progress' && state.tour.affectationId) {
+    const { affectationTerminee, signalerTourneeTerminee } = await import('./affectations.js');
+    if (affectationTerminee(state.tour.affectationId)) {
+      await signalerTourneeTerminee();
+      return;
+    }
+  }
 
   if (state.liveTour?.status === 'in_progress') {
     // V1.1.2 D2 : la reprise depuis l'accueil relance aussi le suivi continu.
@@ -130,7 +165,9 @@ export async function startLiveTour() {
     data: {
       affectationId: liveTour.affectationId ?? null,
       plan: {
-        duree_s: Math.round(Number(liveTour.totals?.plannedDurationS) || 0),
+        // Durée TOTALE prévue (conduite + arrêts + chargement), figée au départ :
+        // c'est la référence de l'écart « En avance / En retard » au bureau.
+        duree_s: dureePrevueFigeeS(liveTour),
         distance_m: Math.round(Number(liveTour.totals?.plannedDistanceM) || 0),
         ...(planLegs.length > 0 ? { legs: planLegs } : {}),
       },
@@ -291,35 +328,16 @@ export async function discardLiveTour() {
   return true;
 }
 
-function navigationUrl(lat, lon, provider) {
-  if (provider === 'waze') {
-    return `https://waze.com/ul?ll=${lat},${lon}&navigate=yes`;
-  }
-  if (provider === 'apple') {
-    return `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`;
-  }
-  if (provider === 'google') {
-    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
-  }
-  return /iPhone|iPad|iPod/i.test(navigator.userAgent)
-    ? `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`
-    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
-}
-
 function resolvedProvider() {
   const saved = loadNavProvider(environment());
   if (saved !== 'auto') return saved;
   return isAppleDevice() ? 'apple' : 'google';
 }
 
-/** Ouvre le navigateur choisi pour une destination ponctuelle (domicile). */
+/** Ouvre le navigateur choisi pour une destination ponctuelle (domicile, fiche du point). */
 export function openNavigationTo(lat, lon) {
   const provider = resolvedProvider();
-  window.location.assign(navigationUrl(lat, lon, provider));
-}
-
-function isAppleDevice() {
-  return /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  ouvrirNavigation(navigationLinks(lat, lon, provider));
 }
 
 const NAV_PROVIDERS = [
@@ -357,8 +375,8 @@ function navProviderMark(provider) {
   });
 }
 
-/** Ouvre le navigateur choisi après avoir sauvegardé `navLaunchedAt`. */
-export async function launchNavigation(stopId, options = {}) {
+/** Ouvre le navigateur choisi de façon synchrone après avoir mis à jour `navLaunchedAt`. */
+export function launchNavigation(stopId, options = {}) {
   const current = getState();
   const liveTour = current.liveTour;
   if (liveTour?.status !== 'in_progress') return;
@@ -376,9 +394,9 @@ export async function launchNavigation(stopId, options = {}) {
 
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'navigate');
-  await enregistrerEvenement({ type: 'y_aller', tourId: liveTour.id, stopId, position: null });
   setState({ liveTour: updated });
-  window.location.assign(navigationUrl(stop.lat, stop.lon, provider));
+  ouvrirNavigation(navigationLinks(stop.lat, stop.lon, provider));
+  void enregistrerEvenement({ type: 'y_aller', tourId: liveTour.id, stopId, position: null }).catch(() => {});
   return snapshot;
 }
 
@@ -400,8 +418,8 @@ export function openNavigationChooser(stopId) {
         text: 'Y aller',
         on: {
           click: () => {
+            launchNavigation(stopId, { provider: selected, remember, chooserShown: true });
             close();
-            void launchNavigation(stopId, { provider: selected, remember });
           },
         },
       });
@@ -487,7 +505,8 @@ export async function markDone(stopId) {
   });
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
   // V1.1.2 D3 : la capsule nomme le point livré.
-  const name = snapshot.stops.find((item) => item.id === stopId)?.nom ?? '';
+  const stopDone = snapshot.stops.find((item) => item.id === stopId);
+  const name = stopDone ? nomArret(stopDone).nom : '';
   showToast('Arrêt terminé', {
     detail: name, actionLabel: 'Annuler', duration: 5000, onAction: () => annulerFinSurPlace(snapshot, stopId),
   });
@@ -716,6 +735,7 @@ async function replanRemaining({ fixedOrder = null, signal = null } = {}) {
     },
     prediction,
   };
+  saveLiveTour(environment(), liveTour);
   setState({
     liveTour,
     liveEdit: null,
@@ -805,13 +825,15 @@ export async function saveLiveOrder(order, fallback) {
       ...localLegs.map((leg, index) => ({ from: prefixLength + index, to: prefixLength + index + 1, durationS: leg.duration_s, distanceM: leg.distance_m, source: 'local' })),
     ];
     await enregistrerEvenement({ type: 'reorganiser', tourId: tour.id, data: { order } });
+    const updatedLiveTour = {
+      ...tour,
+      stops,
+      plan: { ...tour.plan, order: stops.map((stop) => stop.id), legs: [...doneLegs, ...localLegs], geometry: null },
+      prediction: tour.prediction ? { ...tour.prediction, legs: predictionLegs } : tour.prediction,
+    };
+    saveLiveTour(environment(), updatedLiveTour);
     setState({
-      liveTour: {
-        ...tour,
-        stops,
-        plan: { ...tour.plan, order: stops.map((stop) => stop.id), legs: [...doneLegs, ...localLegs], geometry: null },
-        prediction: tour.prediction ? { ...tour.prediction, legs: predictionLegs } : tour.prediction,
-      },
+      liveTour: updatedLiveTour,
       liveEdit: null,
       highlightedStopId: stops.find((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status))?.id ?? null,
     });
@@ -887,6 +909,9 @@ export async function finishLiveTour() {
     liveTour: archived ? null : completed,
     summaryTour: completed,
     summaryArchived: archived,
+    // V1.3.x : la tournée planifiée est vidée : plus de « Démarrer » possible
+    // sur la même liste après la fin (seul l'encadrement peut la rouvrir).
+    ...(completed.affectationId ? { tour: null, stops: [], loadedTourType: null } : { tour: null }),
     screen: SCREENS.SUMMARY,
     highlightedStopId: null,
     fitToken: current.fitToken + 1,

@@ -509,7 +509,7 @@ function majPastilleFermee(etat) {
 
 function majMargesCarte(etat, { forcer = false } = {}) {
   if (!actif) return;
-  const vh = window.visualViewport?.height || window.innerHeight || 844;
+  const vh = document.body.getBoundingClientRect().height || window.innerHeight || 844;
   let couvert = 0;
   const fenetre = racineEcran();
   if (etat === 'fermee') couvert = 170;

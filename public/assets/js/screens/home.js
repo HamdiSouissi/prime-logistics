@@ -1,5 +1,5 @@
 import { clear, el, icon } from '../ui/dom.js';
-import { enseigneColor, stopDurationMin } from '../v11.js';
+import { enseigneColor, nomArret, stopDurationMin } from '../v11.js';
 import { openTourTypes, confirmReplaceIfNeeded, loadTourType } from '../tourtype-actions.js';
 import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
@@ -12,7 +12,7 @@ import { apiRequest } from '../api.js';
 import { getEntreprise, getUtilisateur } from '../auth.js';
 import {
   chargerToursAujourdhui, etatAffectation, ligneDemain, listeAffichable,
-  preparerAffectation, reprendreAffectation,
+  preparerAffectation, reprendreAffectation, reprendreTourneeRouverte,
 } from '../affectations.js';
 import { toTourModel } from '../tour-model.js';
 import { dayLabel, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
@@ -20,7 +20,8 @@ import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { clearLocalState } from '../storage.js';
 import { formatDistance } from '../ui/format.js';
 import { clockLabel, plannedDeparture } from '../core/prediction.js';
-import { predictionInputs } from '../core/learning.js';
+import { predictionInputs } from '../core/learning.js';
+
 import { dateTitre } from '../chauffeur-lg.js';
 import { ouvrirHeureDepart } from '../ui/lg-depart.js';
 import { afficherCapsuleActivite, creerTimeoutAbort } from '../ui/lg-activity.js';
@@ -85,7 +86,7 @@ export async function planTour(options = {}) {
       ...(fixedOrder ? { fixed_order: fixedOrder } : {}),
     }, { signal: timeout.signal });
     const serviceById = Object.fromEntries(state.stops.map((stop, index) => [stop.id, learned.serviceS[index]]));
-    const tour = toTourModel(result, state.stops, { serviceById, optimal: options.optimal ?? null });
+    const tour = toTourModel(result, state.stops, { serviceById, optimal: options.optimal ?? null, depot });
     // V1.2 M4b : la tournée calculée porte son affectation (statut de la carte, sync en M5).
     tour.affectationId = typeof options.affectationId === 'string' ? options.affectationId : null;
     // Recette M4e : le dépôt réellement utilisé (entreprise ou téléphone) suit la
@@ -219,7 +220,7 @@ function homeStats(state) {
 /** Ligne d'arrêt : glisser vers la gauche révèle « Supprimer » (geste iOS). */
 function stopRow(stop, index, state) {
   const status = findStopStatus(stop);
-  const [street, city] = splitLabel(stop.label);
+  const { nom, adresse } = nomArret(stop);
   const highlighted = state.highlightedStopId === stop.id;
   const last = index === state.stops.length - 1;
 
@@ -227,20 +228,20 @@ function stopRow(stop, index, state) {
     type: 'button',
     className: 'pl-swipe__delete',
     text: 'Supprimer',
-    attrs: { 'aria-label': `Supprimer ${stop.label}`, tabindex: '-1' },
+    attrs: { 'aria-label': `Supprimer ${nom}`, tabindex: '-1' },
   });
 
   const content = el('button', {
     type: 'button',
     className: `pl-row pl-swipe__content${highlighted ? ' is-highlighted' : ''}`,
-    attrs: { 'aria-label': `${index + 1}. ${stop.nom || stop.label}, ${status.text}` },
+    attrs: { 'aria-label': `${index + 1}. ${nom}, ${status.text}` },
   }, [
     badgeDot(status.tone === 'warning' ? 'warning' : 'stop', index + 1),
     el('span', { className: `pl-row__body${last ? ' pl-row__body--last' : ''}` }, [
       el('span', { className: 'pl-row__text' }, [
         // V1.1.2 D3 : ligne 1 = nom du point, ligne 2 = adresse.
-        el('span', { className: 'pl-row__title', text: stop.nom || street }),
-        (stop.nom ? stop.label : city) ? el('span', { className: 'pl-row__sub', text: stop.nom ? stop.label : city }) : null,
+        el('span', { className: 'pl-row__title', text: nom }),
+        adresse ? el('span', { className: 'pl-row__sub', text: adresse }) : null,
       ]),
       el('span', { className: `pl-row__status pl-row__status--${status.tone}`, text: status.text }),
     ]),
@@ -392,6 +393,15 @@ function dayCard(affectation) {
       attrs: { 'aria-label': `Reprendre ${affectation.tourtype_nom}` },
       on: { click: () => reprendreAffectation() },
     });
+  } else if (etat.etat === 'rouverte') {
+    // V1.3.x : tournée rouverte par le responsable → reprise là où elle s'était arrêtée.
+    action = el('button', {
+      type: 'button',
+      className: 'day-card__pill',
+      text: 'Reprendre',
+      attrs: { 'aria-label': `Reprendre ${affectation.tourtype_nom}, rouverte par votre responsable` },
+      on: { click: () => void reprendreTourneeRouverte(affectation) },
+    });
   } else if (etat.etat === 'prevue') {
     action = el('button', {
       type: 'button',
@@ -401,7 +411,9 @@ function dayCard(affectation) {
       on: { click: () => void preparerAffectation(affectation) },
     });
   } else {
-    action = el('span', { className: 'day-card__badge', text: 'Terminée' });
+    // V1.3.x : tournée terminée en lecture seule (aucun bouton de relance).
+    const heureFin = typeof etat.fin === 'string' && etat.fin.length >= 16 ? etat.fin.slice(11, 16) : '';
+    action = el('span', { className: 'day-card__badge', text: heureFin ? `Terminée à ${heureFin}` : 'Terminée' });
   }
 
   return el('div', { className: 'day-card' }, [copy, action]);

@@ -143,3 +143,10 @@ button:disabled {
     scroll-behavior: auto !important;
   }
 }
+
+html.ios-gap body {
+  bottom: calc(-1 * var(--ios-gap, 0px));
+  /* Un body transformé devient le repère de tous les éléments position: fixed :
+     carte, Dock, fenêtres et notifications descendent avec lui jusqu'au bas de l'écran. */
+  transform: translateZ(0);
+}

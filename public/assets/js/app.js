@@ -33,6 +33,7 @@ import { renderPlanning } from './screens/planning.js';
 import { renderAffectation } from './screens/affectation.js';
 import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
 import { quitterRepartition, renderRepartition } from './screens/repartition.js';
+import { quitterHistorique, renderHistorique } from './screens/historique.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
   cleDockPourEcran, getDockElement,
@@ -53,6 +54,7 @@ import { closeHistoryDetail, openHistory, prepareHistory } from './history-actio
 import { consumeReloadNotice, initPwa } from './pwa.js';
 import { openRefreshSheet } from './refresh.js';
 import { synchroniserNotificationsChauffeur } from './notifications.js';
+import { initialiserPush, proposerNotificationsSiPertinent, synchroniserAbonnementPush } from './push.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { ouvrirPartage } from './share.js';
 import { initInstall, offerInstall, openGuideFromQr, openInstallGuide } from './install.js';
@@ -62,6 +64,7 @@ import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
 import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
 import { arreterEnDirect } from './live-direct.js';
+import { demarrerConnectivite, estEnLigne, surConnectivite } from './connectivite.js';
 import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
 
@@ -93,6 +96,7 @@ const roots = {
   // V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points).
   endirect: document.getElementById('endirect-screen'),
   stats: document.getElementById('stats-screen'),
+  historique: document.getElementById('historique-screen'),
   points: document.getElementById('points-screen'),
   offline: document.getElementById('offline-banner'),
   install: document.getElementById('install-root'),
@@ -563,6 +567,7 @@ function render() {
   masquerSiNonSortant(roots.share, state.screen !== SCREENS.SHARE);
   masquerSiNonSortant(roots.endirect, state.screen !== SCREENS.EN_DIRECT);
   masquerSiNonSortant(roots.stats, state.screen !== SCREENS.STATISTIQUES);
+  if (roots.historique) masquerSiNonSortant(roots.historique, state.screen !== SCREENS.HISTORIQUE);
   masquerSiNonSortant(roots.points, state.screen !== SCREENS.POINTS);
   roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
@@ -601,6 +606,8 @@ function render() {
   if (state.screen === SCREENS.EN_DIRECT) safeRender(() => renderEnDirect(roots.endirect, state));
   if (state.screen !== SCREENS.EN_DIRECT) arreterEnDirect(); // V1.3 : aucun appel en arrière-plan.
   if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));
+  if (state.screen === SCREENS.HISTORIQUE && roots.historique) safeRender(() => renderHistorique(roots.historique, state));
+  if (state.screen !== SCREENS.HISTORIQUE) quitterHistorique();
   if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
   if (state.screen === SCREENS.REPARTITION) safeRender(() => renderRepartition(roots.repartition, state));
   if (state.screen !== SCREENS.REPARTITION) quitterRepartition();
@@ -699,8 +706,7 @@ subscribe(() => {
   render();
 });
 
-window.addEventListener('online', () => setState({ offline: false }));
-window.addEventListener('offline', () => setState({ offline: true }));
+demarrerConnectivite();
 
 // V1.2 M5 : Dynamic Island après un envoi réussi depuis la file.
 window.addEventListener('pl-sync', async (event) => {
@@ -721,27 +727,56 @@ window.addEventListener('pl-sync', async (event) => {
   show({ icon: 'check', title: titre, duration: 3000 });
 });
 
-// V1.2 M5 : la bannière hors ligne indique les actions restées dans la file.
-/** V1.2 M5 : capsule « Hors ligne » visible hors réseau ou quand la file n'est pas vide. */
+// V1.2 M5 : la bannière hors ligne n'apparaît que si la sonde confirme la coupure.
 let fermerHorsLigneBureau = null;
+let attenteSyncDepuis = null;
 async function majCapsuleHorsLigne() {
-  const { nombreEnAttente } = await import('./sync-queue.js');
+  const { nombreEnAttente, synchroniser } = await import('./sync-queue.js');
   actionsEnAttente = await nombreEnAttente();
+  const offline = !estEnLigne() || getState().offline;
   const texte = roots.offline.querySelector('.offline-capsule__text');
-  if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} action${actionsEnAttente > 1 ? 's' : ''} en attente` : 'Hors ligne';
-  roots.offline.hidden = !getState().offline && actionsEnAttente === 0;
+  let iconeSync = roots.offline.querySelector('.offline-capsule__spin');
+
+  if (offline) {
+    attenteSyncDepuis = null;
+    roots.offline.classList.remove('is-syncing');
+    if (iconeSync) iconeSync.hidden = true;
+    if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} action${actionsEnAttente > 1 ? 's' : ''} en attente` : 'Hors ligne';
+    roots.offline.hidden = false;
+  } else if (actionsEnAttente > 0) {
+    if (attenteSyncDepuis === null) attenteSyncDepuis = Date.now();
+    void synchroniser();
+    if (Date.now() - attenteSyncDepuis >= 30000) {
+      roots.offline.classList.add('is-syncing');
+      if (!iconeSync) {
+        iconeSync = icon('refresh2', 13, { stroke: 2.2 });
+        iconeSync.classList.add('offline-capsule__spin');
+        roots.offline.prepend(iconeSync);
+      }
+      iconeSync.hidden = false;
+      if (texte) texte.textContent = `Synchronisation · ${actionsEnAttente} en attente`;
+      roots.offline.hidden = false;
+    } else {
+      roots.offline.hidden = true;
+    }
+  } else {
+    attenteSyncDepuis = null;
+    roots.offline.classList.remove('is-syncing');
+    if (iconeSync) iconeSync.hidden = true;
+    roots.offline.hidden = true;
+  }
+
   // Audit PERF-01 : la capsule est masquée en mode bureau → notification de verre persistante.
   const bureau = document.body.classList.contains('role-bureau');
-  if (bureau && getState().offline && fermerHorsLigneBureau === null) {
+  if (bureau && offline && fermerHorsLigneBureau === null) {
     const { notifierBureau } = await import('./liquid-glass.js');
     fermerHorsLigneBureau = notifierBureau('Hors ligne — les données affichées peuvent ne plus être à jour.', { ton: 'danger', duree: 0 });
-  } else if ((!bureau || !getState().offline) && fermerHorsLigneBureau !== null) {
+  } else if ((!bureau || !offline) && fermerHorsLigneBureau !== null) {
     fermerHorsLigneBureau();
     fermerHorsLigneBureau = null;
   }
 }
-window.addEventListener('offline', majCapsuleHorsLigne);
-window.addEventListener('online', majCapsuleHorsLigne);
+surConnectivite(() => { void majCapsuleHorsLigne(); });
 window.addEventListener('pl-sync', majCapsuleHorsLigne);
 window.setInterval(majCapsuleHorsLigne, 10000);
 majCapsuleHorsLigne();
@@ -759,7 +794,7 @@ function boot(stored, outcome) {
   const liveTour = restoreTour(loadLiveTour(environment));
   const settings = loadSettings(environment);
   const initial = {
-    offline: !navigator.onLine,
+    offline: !estEnLigne(),
     tour: stored.tour ?? liveTour?.plan ?? null,
     liveTour,
     settings,
@@ -821,13 +856,20 @@ ready.then(() => {
   prepareHistory();
   consumeReloadNotice();
   openGuideFromQr();
+  initialiserPush();
   offerInstall();
 
   // V1.2 M4a : après la fin du loader seulement, bascule vers « Connexion »
   // ou « Choisir son mot de passe » si la session l'exige ; mode sans compte :
   // rien ne change (flux V1.1 strictement inchangé).
   onLoaderDone(() => {
-    void Promise.resolve(authOutcome).then(applyAuthOutcome);
+    void Promise.resolve(authOutcome).then((outcome) => {
+      applyAuthOutcome(outcome);
+      if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
+        void synchroniserAbonnementPush();
+        void proposerNotificationsSiPertinent();
+      }
+    });
   });
 
   onLoaderDone(() => {

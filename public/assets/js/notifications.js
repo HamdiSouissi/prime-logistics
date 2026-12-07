@@ -28,7 +28,7 @@ function lireVues() {
   }
 }
 
-function enregistrerVue(id) {
+export function enregistrerVue(id) {
   if (!id) return;
   const liste = lireVues().filter((item) => item !== id);
   liste.push(String(id));

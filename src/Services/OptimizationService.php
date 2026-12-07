@@ -14,7 +14,8 @@ final class OptimizationService
     public function __construct(
         private readonly RoutingProvider $provider,
         private readonly TspSolver $solver,
-        private readonly ?PredictionService $prediction = null
+        private readonly ?PredictionService $prediction = null,
+        private readonly int $minGainS = 300
     ) {
     }
 
@@ -58,6 +59,7 @@ final class OptimizationService
                 'stops' => count($stops),
             ]);
         }
+        $matrixSource = $localFallback ? 'approx' : (string) ($matrix['source'] ?? 'osrm');
         $depart = $departAt !== null ? new DateTimeImmutable($departAt) : null;
         // Créneaux normalisés : un par arrêt, tableaux complets (l'API peut envoyer un tableau creux).
         $windows = array_map(static function ($window): array {
@@ -92,23 +94,39 @@ final class OptimizationService
                 'method' => 'single',
                 'computation_ms' => 0.0,
             ];
-        } elseif ($windowed || !$returnToDepot) {
-            // V1.1 : planification sous créneaux / chemin ouvert ; trois ordres candidats.
-            $candidates = $this->plan($matrix, $windows, $serviceS, $depart, $legFactors);
-            $solution = [
-                'order' => $candidates[0]['order'],
-                'cost' => $candidates[0]['cost'],
-                'distance' => $this->sequenceTotal($matrix['distances'], $candidates[0]['order'], $returnToDepot),
-                'method' => 'windowed',
-                'computation_ms' => (hrtime(true) - $started) / 1_000_000,
-                'candidates' => $candidates,
-            ];
         } else {
-            $solution = $this->solver->solve($matrix['durations'], $matrix['distances']);
+            // Solveur unique (circuit fermé et chemin ouvert) sur la matrice des durées.
+            $solution = $this->solver->solve($matrix['durations'], $matrix['distances'], $returnToDepot);
+            if ($windowed) {
+                $solution['method'] = 'windowed';
+                if ($depart !== null) {
+                    $baseSim = $simulate($solution['order']);
+                    $hasWait = $baseSim !== null && array_sum($baseSim['waitS']) > 0.0;
+                    if ($baseSim !== null && ($baseSim['lateTotalS'] > 0.0 || $hasWait)) {
+                        $planner = new TimeWindowPlanner($matrix['durations'], $windows, $serviceS, $depart, $legFactors);
+                        $seeded = $planner->localSearchFrom($solution['order']);
+                        $candidates = array_merge($seeded, $planner->bestOrders());
+                        usort($candidates, static fn (array $a, array $b): int => $a['cost'] <=> $b['cost']);
+                        $bestCand = $candidates[0];
+                        $cleanOrder = $this->solver->removeCrossings($bestCand['order'], $matrix['durations'], $returnToDepot);
+                        $cleanSim = $simulate($cleanOrder);
+                        if ($cleanSim !== null && $cleanSim['cost'] <= $bestCand['cost'] + 1e-6) {
+                            $bestCand['order'] = $cleanOrder;
+                        }
+                        $solution = [
+                            'order' => $bestCand['order'],
+                            'cost' => $this->sequenceTotal($matrix['durations'], $bestCand['order'], $returnToDepot),
+                            'distance' => $this->sequenceTotal($matrix['distances'], $bestCand['order'], $returnToDepot),
+                            'method' => 'windowed',
+                            'computation_ms' => (hrtime(true) - $started) / 1_000_000,
+                            'candidates' => array_slice($candidates, 0, 3),
+                        ];
+                    }
+                }
+            }
         }
 
-        // L'ordre retenu est celui qui finit le plus tôt, pas seulement le plus court.
-        // Budget temps borné (10 s) et tolérance d'erreur réseau pour éviter les timeouts en prod.
+        // L'ordre de référence est conservé sauf gain TomTom ≥ min_gain_s (300 s) sans retard supplémentaire.
         $forecast = null;
         $elapsedS = static fn (): float => (hrtime(true) - $started) / 1_000_000_000;
         if (!$localFallback && $fixedOrder !== null && $depart !== null && $this->prediction !== null) {
@@ -123,35 +141,44 @@ final class OptimizationService
             $bestOrder = $solution['order'];
             $candidates = $solution['candidates'] ?? null;
             try {
-                if ($candidates !== null) {
-                    foreach ($candidates as $candidate) {
-                        if ($elapsedS() > 10.0) {
-                            break;
-                        }
-                        $sim = $simulate($candidate['order']);
-                        $trial = $this->predictCandidate(
-                            $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
-                        );
-                        $score = $trial;
-                        $score['late_total_min'] = $sim !== null ? (int) round($sim['lateTotalS'] / 60) : 0;
-                        if ($forecast === null
-                            || $score['late_total_min'] < $forecast['late_total_min']
-                            || ($score['late_total_min'] === $forecast['late_total_min'] && strcmp($trial['endAt'], $forecast['endAt']) < 0)) {
-                            $forecast = $score;
-                            $bestOrder = $candidate['order'];
-                        }
+                $refSim = $simulate($bestOrder);
+                $refForecast = $this->predictCandidate(
+                    $bestOrder, $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
+                );
+                $refForecast['late_total_min'] = $refSim !== null ? (int) round($refSim['lateTotalS'] / 60) : 0;
+                $forecast = $refForecast;
+                $refEndTs = strtotime((string) ($refForecast['endAt'] ?? '')) ?: 0;
+                $bestEndTs = $refEndTs;
+                $refLateMin = $refForecast['late_total_min'];
+
+                $altCandidates = $candidates ?? $this->solver->topOrders($matrix['durations'], $matrix['distances'], 3, $returnToDepot);
+                foreach ($altCandidates as $candidate) {
+                    if ($candidate['order'] === $solution['order']) {
+                        continue;
                     }
-                } else {
-                    foreach ($this->solver->topOrders($matrix['durations'], $matrix['distances']) as $candidate) {
-                        if ($elapsedS() > 10.0) {
-                            break;
-                        }
-                        $trial = $this->predictCandidate(
-                            $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
-                        );
-                        if ($forecast === null || strcmp($trial['endAt'], $forecast['endAt']) < 0) {
-                            $forecast = $trial;
-                            $bestOrder = $candidate['order'];
+                    if ($elapsedS() > 10.0) {
+                        break;
+                    }
+                    $sim = $simulate($candidate['order']);
+                    $trial = $this->predictCandidate(
+                        $candidate['order'], $depot, $stops, $departAt, $serviceS, $legFactors, $liveTraffic, $returnToDepot, $windows, $windowed
+                    );
+                    $trialLateMin = $sim !== null ? (int) round($sim['lateTotalS'] / 60) : 0;
+                    $trial['late_total_min'] = $trialLateMin;
+                    $trialEndTs = strtotime((string) ($trial['endAt'] ?? '')) ?: 0;
+                    $gainVsRef = $refEndTs > 0 && $trialEndTs > 0 ? ($refEndTs - $trialEndTs) : 0;
+
+                    $betterLate = $trialLateMin < $forecast['late_total_min'];
+                    $enoughGain = $trialLateMin <= $refLateMin
+                        && $trialLateMin <= $forecast['late_total_min']
+                        && $gainVsRef >= $this->minGainS
+                        && ($bestEndTs === 0 || $trialEndTs < $bestEndTs);
+
+                    if ($betterLate || $enoughGain) {
+                        $forecast = $trial;
+                        $bestOrder = $candidate['order'];
+                        if ($trialEndTs > 0) {
+                            $bestEndTs = $trialEndTs;
                         }
                     }
                 }
@@ -310,6 +337,7 @@ final class OptimizationService
                 'distances' => $this->roundMatrix($matrix['distances']),
             ],
             'osrm_calls' => $osrmCalls,
+            'matrix_source' => $matrixSource,
             'leg_geometry_source' => $geometrySource ?? 'endpoints',
             'geometry_approximate' => $geometryApproximate,
         ];

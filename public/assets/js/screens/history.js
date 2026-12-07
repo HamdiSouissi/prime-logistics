@@ -17,7 +17,8 @@ import { nomArret } from '../v11.js';
 import { clockLabel } from '../core/prediction.js';
 import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
-import { ecrireCache, enregistrerEvenement, lireCache } from '../sync-queue.js';
+import { lireCache } from '../sync-queue.js';
+import { enregistrerOrdreAffectation } from '../affectations.js';
 import { show as showIsland } from '../ui/island.js';
 import { afficherCapsuleActivite, creerTimeoutAbort } from '../ui/lg-activity.js';
 
@@ -489,7 +490,12 @@ function semaine(state) {
           couleur: couleurTournee(aff.tournee_nom),
           titre: `${libelle} · ${aff.tournee_nom}`,
           sous: `${aff.points} point${aff.points > 1 ? 's' : ''}${aff.depart_prevu ? ` · départ ${aff.depart_prevu}` : ''}${aff.ordre_modifie_par_chauffeur ? ' · ordre modifié' : ''}`,
-          droite: { texte: 'Prévue', classe: 'is-planned' },
+          // V1.3.x : statut réel (une tournée terminée n'est plus « Prévue »).
+          droite: aff.statut === 'terminee'
+            ? { texte: 'Terminée', classe: 'is-done' }
+            : aff.statut === 'en_cours'
+              ? { texte: 'En cours', classe: 'is-planned' }
+              : { texte: 'Prévue', classe: 'is-planned' },
           aujourdhui: cle === cleAujourdhui,
           onClick: cliquable ? () => ouvrirVuePlanifiee(aff, planning?.depot ?? state.depot) : null,
         }));
@@ -573,6 +579,7 @@ function plannedStopsFromAff(aff) {
   return (Array.isArray(aff?.places) ? aff.places : []).map((p) => ({
     id: String(p.id),
     label: p.adresse || p.label || p.nom || 'Point',
+    nom: p.nom || '',
     name: p.nom || p.label || '',
     lat: Number(p.lat),
     lng: Number(p.lng ?? p.lon),
@@ -613,41 +620,11 @@ function majPreviewPlanifiee(aff, depot, stops, order) {
 async function sauvegarderOrdrePlanifiee(aff, depot, stops, order) {
   const byId = new Map(stops.map((s) => [s.id, s]));
   const originalPlaces = new Map((aff.places ?? []).map((p) => [String(p.id), p]));
-  const nouveauxPlaces = order.map((id) => originalPlaces.get(String(id))).filter(Boolean);
-  aff.places = nouveauxPlaces;
+  aff.places = order.map((id) => originalPlaces.get(String(id))).filter(Boolean);
   aff.ordre_modifie_par_chauffeur = true;
-  const cache = await chargerReordersLocaux();
-  cache[String(aff.id)] = [...order];
-  await ecrireCache('planning_reorders', { byId: cache }).catch(() => undefined);
-
-  let horsLigne = globalThis.navigator?.onLine === false;
-  if (!horsLigne) {
-    const capsule = afficherCapsuleActivite({
-      titre: 'Enregistrement de l’ordre…',
-      detail: `${order.length} arrêt${order.length > 1 ? 's' : ''}`,
-    });
-    const timeout = creerTimeoutAbort(20_000);
-    try {
-      await apiRequest('affectations.reorder', { affectation_id: aff.id, place_ids: order }, { signal: timeout.signal });
-      await capsule.succes('Ordre enregistré');
-    } catch (err) {
-      await capsule.fermer();
-      if (timeout.estTimeout() || err?.name === 'AbortError') {
-        showIsland({ icon: 'warning', tone: 'error', title: 'Optimisation trop longue, réessayez', duration: 4000 });
-        return;
-      }
-      if (Number(err?.status) >= 400 && Number(err?.status) < 500) {
-        showIsland({ icon: 'warning', tone: 'error', title: err?.message || 'Modification refusée', duration: 3000 });
-        return;
-      }
-      horsLigne = true;
-    } finally {
-      timeout.nettoyer();
-    }
-  }
-  if (horsLigne) {
-    await enregistrerEvenement({ type: 'affectation_reorder', tourId: aff.id, data: { order } });
-  }
+  if (reordersLocaux) reordersLocaux[String(aff.id)] = [...order];
+  const res = await enregistrerOrdreAffectation(String(aff.id), order.map(String), { afficherCapsule: true });
+  if (!res.ok) return;
   const orderedStops = order.map((id) => byId.get(id)).filter(Boolean);
   setState({
     historyPlanned: { affectation: aff, depot },
@@ -702,17 +679,18 @@ function renderPlannedView(root, state) {
     if (!stop) return;
     const winTxt = stop.window ? windowLabel(stop.window) : '';
     const etaIso = evaluation.eta[id];
+    const { nom, adresse } = nomArret(stop);
     const rowChildren = [
       el('span', { className: 'pl-dot pl-dot--stop pl-dot--sm', text: String(index + 1) }),
       el('div', { className: 'pl-order__body' }, [
         el('div', { className: 'pl-order__main' }, [
-          el('div', { className: 'pl-order__label' }, stopLabelContent(stop.label, stop.name)),
+          el('div', { className: 'pl-order__label' }, stopLabelContent(adresse, nom)),
           winTxt ? el('div', { className: 'pl-order__sub', text: winTxt }) : null,
         ]),
         el('span', { className: 'pl-order__eta', text: etaIso ? `~${clockLabel(etaIso)}` : '—' }),
       ]),
     ];
-    if (edit) rowChildren.push(gripButton(stop.name || stop.label, index, order.length));
+    if (edit) rowChildren.push(gripButton(nom, index, order.length));
     rows.push(el('div', {
       className: `pl-order${edit ? ' pl-order--editable' : ''}`,
       dataset: { stopId: id, index: String(index) },

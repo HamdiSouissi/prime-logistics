@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v111';
+$assetVersion = 'v113';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -160,6 +160,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
         <section id="affectation-screen" class="screen" data-ecran="affecter" aria-label="Affectation" hidden></section>
         <section id="equipe-screen" class="screen" data-ecran="equipe" aria-label="Équipe" hidden></section>
         <section id="endirect-screen" class="screen" data-ecran="endirect" aria-label="Suivi en direct" hidden></section>
+        <section id="historique-screen" class="screen" data-ecran="historique" aria-label="Historique des tournées" hidden></section>
         <section id="stats-screen" class="screen" data-ecran="statistiques" aria-label="Statistiques" hidden></section>
         <section id="points-screen" class="screen" data-ecran="points" aria-label="Points de livraison" hidden></section>
     </div>
@@ -179,6 +180,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     </noscript>
 
     <script src="assets/vendor/leaflet/leaflet.js?v=<?= $e($assetVersion) ?>"></script>
+    <script type="module" src="assets/js/ios-viewport.js?v=<?= $e($assetVersion) ?>"></script>
     <script type="module" src="assets/js/app.js?v=<?= $e($assetVersion) ?>"></script>
 </body>
 </html>

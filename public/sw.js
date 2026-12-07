@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v111';
-const ASSET_VERSION = 'v111';
+const VERSION = 'prime-v113';
+const ASSET_VERSION = 'v113';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -51,6 +51,7 @@ const SHELL_ASSETS = [
   '/assets/js/affectations.js',
   '/assets/js/auth.js',
   '/assets/js/bureau-format.js',
+  '/assets/js/connectivite.js',
   '/assets/js/equipe-actions.js',
   '/assets/js/planning-actions.js',
   '/assets/js/screens/affectation.js',
@@ -77,6 +78,7 @@ const SHELL_ASSETS = [
   '/assets/js/history-actions.js',
   '/assets/js/history-store.js',
   '/assets/js/install.js',
+  '/assets/js/ios-viewport.js',
   '/assets/js/loader.js',
   '/assets/js/live-actions.js',
   '/assets/js/live-direct.js',
@@ -84,9 +86,12 @@ const SHELL_ASSETS = [
   '/assets/js/live-tour.js',
   '/assets/js/map-lasso.js',
   '/assets/js/map.js',
+  '/assets/js/navigation-links.js',
   '/assets/js/notifications.js',
+  '/assets/js/push.js',
   '/assets/js/pwa.js',
   '/assets/js/refresh.js',
+  '/assets/js/route-arrows.js',
   '/assets/js/route-style.js',
   '/assets/js/share.js',
   '/assets/js/state.js',
@@ -100,6 +105,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/addpoint.js',
   '/assets/js/screens/importreview.js',
   '/assets/js/screens/bureau.js',
+  '/assets/js/screens/historique.js',
   '/assets/js/screens/repartition.js',
   '/assets/js/screens/failure.js',
   '/assets/js/backup.js',
@@ -124,6 +130,7 @@ const SHELL_ASSETS = [
   '/assets/js/ui/island.js',
   '/assets/js/ui/keyboard.js',
   '/assets/js/ui/lg-activity.js',
+  '/assets/js/ui/ecart.js',
   '/assets/js/ui/lg-alert.js',
   '/assets/js/ui/lg-archived-places.js',
   '/assets/js/ui/lg-depart.js',
@@ -191,6 +198,11 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+
+  // Sonde réseau : jamais interceptée ni mise en cache.
+  if (url.origin === self.location.origin && url.pathname === '/ping.txt') {
+    return;
+  }
 
   // Aucune réponse API ne passe par le cache, en ligne comme hors ligne.
   if (url.origin === self.location.origin && (url.pathname === '/api' || url.pathname.startsWith('/api/'))) {
@@ -267,3 +279,88 @@ async function trimTiles(cache) {
     await cache.delete(keys[index]);
   }
 }
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = {};
+  }
+  const title = typeof payload?.title === 'string' && payload.title.trim() !== ''
+    ? payload.title.trim()
+    : 'Prime Logistics';
+  const body = typeof payload?.body === 'string' && payload.body.trim() !== ''
+    ? payload.body.trim()
+    : 'Nouvelle notification';
+  const url = typeof payload?.url === 'string' && payload.url.startsWith('/')
+    ? payload.url
+    : '/';
+  const tag = typeof payload?.tag === 'string' && payload.tag !== ''
+    ? payload.tag
+    : 'prime-notif';
+  const id = typeof payload?.id === 'string' ? payload.id : '';
+
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, {
+      body,
+      icon: '/assets/icons/icon-192.png',
+      badge: '/assets/icons/icon-192.png',
+      tag,
+      renotify: true,
+      data: { url, id },
+      lang: 'fr',
+    });
+    if (self.navigator?.setAppBadge) {
+      await self.navigator.setAppBadge().catch(() => {});
+    }
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl = event.notification?.data?.url || '/';
+  const notifId = event.notification?.data?.id || '';
+  let targetUrl = self.location.origin + '/';
+  try {
+    const parsed = new URL(String(rawUrl), self.location.origin);
+    if (parsed.origin === self.location.origin) {
+      targetUrl = parsed.href;
+    }
+  } catch {
+    targetUrl = self.location.origin + '/';
+  }
+
+  event.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of list) {
+      if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+        await client.focus();
+        client.postMessage({ type: 'pl-notif-open', url: targetUrl, id: notifId });
+        return;
+      }
+    }
+    if (self.clients.openWindow) {
+      await self.clients.openWindow(targetUrl);
+    }
+  })());
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const options = event.oldSubscription?.options;
+      if (!options?.applicationServerKey) return;
+      const sub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: options.applicationServerKey,
+      });
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of list) {
+        client.postMessage({ type: 'pl-push-resubscribed', subscription: sub.toJSON() });
+      }
+    } catch {
+      // Sera resynchronisé au prochain lancement de l'application.
+    }
+  })());
+});

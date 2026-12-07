@@ -108,6 +108,35 @@ function creerIconeAlerte(type) {
     return svg;
   }
 
+  if (type === 'download') {
+    // V1.3.x : export de l'Historique (flèche vers le bas sur fond bleu).
+    stop1.setAttribute('stop-color', '#5AC8FA');
+    stop2.setAttribute('stop-color', '#0A6CE0');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('fill', 'none');
+    g.setAttribute('stroke', '#fff');
+    g.setAttribute('stroke-width', '2.6');
+    g.setAttribute('stroke-linecap', 'round');
+    g.setAttribute('stroke-linejoin', 'round');
+    const fleche = document.createElementNS(SVG_NS, 'path');
+    fleche.setAttribute('d', 'M26 15v15M20 24.5l6 6 6-6');
+    const socle = document.createElementNS(SVG_NS, 'path');
+    socle.setAttribute('d', 'M17.5 35.5h17');
+    g.append(fleche, socle);
+
+    svg.append(defs, bg, g);
+    return svg;
+  }
+
   if (type === 'power') {
     stop1.setAttribute('stop-color', '#FF6B6B');
     stop2.setAttribute('stop-color', '#D11F2B');
@@ -131,6 +160,35 @@ function creerIconeAlerte(type) {
     const line = document.createElementNS(SVG_NS, 'path');
     line.setAttribute('d', 'M26 15v9.5');
     g.append(arc, line);
+
+    svg.append(defs, bg, g);
+    return svg;
+  }
+
+  if (type === 'bell') {
+    stop1.setAttribute('stop-color', '#3498FF');
+    stop2.setAttribute('stop-color', '#0A84FF');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('fill', 'none');
+    g.setAttribute('stroke', '#fff');
+    g.setAttribute('stroke-width', '2.2');
+    g.setAttribute('stroke-linecap', 'round');
+    g.setAttribute('stroke-linejoin', 'round');
+
+    const cloche = document.createElementNS(SVG_NS, 'path');
+    cloche.setAttribute('d', 'M26 15a7 7 0 0 0-7 7v4.5l-2 3h18l-2-3V22a7 7 0 0 0-7-7z');
+    const battant = document.createElementNS(SVG_NS, 'path');
+    battant.setAttribute('d', 'M23.5 32.5a2.5 2.5 0 0 0 5 0');
+    g.append(cloche, battant);
 
     svg.append(defs, bg, g);
     return svg;

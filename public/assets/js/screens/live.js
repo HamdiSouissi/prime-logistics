@@ -5,6 +5,7 @@ import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import { chronoTournee } from '../chauffeur-lg.js';
 import { recalculateLive } from '../core/prediction.js';
+import { formaterDuree, niveauEcart } from '../ui/ecart.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen, openNavigationTo,
   markArrived, markDone, markFailed, openNavigationSettings, pauseLiveTour,
@@ -87,10 +88,11 @@ function stopState(stop) {
 function predictionStats(tour, forecast) {
   const current = nextStop(tour);
   const diffS = Math.round(forecast?.diffS ?? 0);
-  const late = diffS > 0;
-  const diffMin = Math.round(Math.abs(diffS) / 60);
-  const diffLabel = diffMin === 0 ? 'À l’heure' : late ? 'En retard de' : 'En avance de';
-  const diffValue = diffMin === 0 ? '0 min' : formatDuration(Math.abs(diffS));
+  const ecartMin = Math.round(diffS / 60);
+  const niveau = niveauEcart(ecartMin) ?? 'heure';
+  const diffLabel = niveau === 'heure' ? 'À l’heure' : niveau === 'avance' ? 'En avance de' : 'En retard de';
+  const diffValue = niveau === 'heure' ? '0 min' : formaterDuree(ecartMin);
+  const diffTone = { heure: '', avance: 'success', retard: 'warning', retard_fort: 'orange', retard_critique: 'danger' }[niveau];
   // Plus d'arrêt : l'arrivée prévue est celle au dépôt (maintenant + dernier tronçon).
   const lastLeg = (tour.plan?.legs ?? []).at(-1);
   const depotEta = !current && tour.status !== 'completed' && lastLeg
@@ -103,7 +105,7 @@ function predictionStats(tour, forecast) {
   return createStats([
     { label: current?.status === 'arrived' ? 'Arrivé à' : 'Arrivée prévue', value: nextArrival },
     { label: 'Fin prévue', value: forecast?.endAt ? `~${clock(forecast.endAt)}` : depotEta ? `~${clock(depotEta)}` : '—' },
-    { label: diffLabel, value: diffValue, tone: diffMin === 0 ? '' : late ? 'danger' : 'success' },
+    { label: diffLabel, value: diffValue, tone: diffTone },
   ]);
 }
 
@@ -180,7 +182,7 @@ function nextStopHead(stop, tour, position) {
   return el('div', { className: 'pl-next' }, [
     el('div', { className: 'pl-next__main' }, [
       el('span', { className: 'pl-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
-      el('h2', { className: 'pl-next__address', attrs: { title: stop.label }, text: nomArret(stop).nom }),
+      el('h2', { className: 'pl-next__address', attrs: { title: nomArret(stop).nom }, text: nomArret(stop).nom }),
       el('span', { className: 'pl-next__sub', text: [nomArret(stop).adresse, since].filter(Boolean).join(' · ') }),
     ]),
     el('div', { className: 'pl-next__side' }, [
@@ -254,7 +256,7 @@ function stopLine(stop, { active, eta }) {
     el('div', { className: 'pl-order__body' }, [
       el('div', {
         className: `pl-order__label${struck ? ' is-struck' : ''}${active ? ' is-strong' : ''}`,
-        attrs: { title: stop.label },
+        attrs: { title: nomArret(stop).nom },
       }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
       el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: right }),
     ]),
@@ -512,7 +514,7 @@ function renderLiveEditor(root, state) {
     }, [
       el('span', { className: `pl-dot ${index === 0 ? 'pl-dot--stop' : 'pl-dot--next'} pl-dot--sm`, text: String(locked.length + index + 1) }),
       el('div', { className: 'pl-order__body' }, [
-        el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
+        el('div', { className: 'pl-order__label', attrs: { title: nomArret(stop).nom } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
         el('div', { className: 'pl-order__times' }, [
           el('div', { className: 'pl-order__eta', text: evaluation.eta[id] ? `~${clock(evaluation.eta[id])}` : '' }),
           el('div', { className: 'pl-order__leg', text: leg ? formatDuration(leg.duration_s) : '' }),
@@ -634,11 +636,12 @@ function renderPaused(root, state) {
   const afterLegS = afterIndex >= 0
     ? (tour.plan?.legs?.[afterIndex]?.duration_s ?? tour.prediction?.legs?.[afterIndex]?.durationS ?? null)
     : null;
+  const afterNom = afterNode ? nomArret(afterNode).nom : '';
   const afterRow = afterNode
     ? el('div', { className: 'pl-pause__next' }, [
       el('span', { className: 'pl-dot pl-dot--stop pl-dot--sm', text: String(tour.stops.indexOf(afterNode) + 1) }),
       el('div', { className: 'pl-pause__next-copy' }, [
-        el('span', { className: 'pl-pause__next-name', text: afterNode.label, attrs: { title: afterNode.label } }),
+        el('span', { className: 'pl-pause__next-name', text: afterNom, attrs: { title: afterNom } }),
         el('span', { className: 'pl-pause__next-type', text: pauseNextType(afterNode) }),
       ]),
       el('div', { className: 'pl-order__times' }, [

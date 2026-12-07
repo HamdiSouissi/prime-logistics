@@ -14,7 +14,7 @@ import { openRefreshSheet } from '../refresh.js';
 import { dayKey, listTours } from '../history-store.js';
 import { exportRows, historyExportTable } from '../import-actions.js';
 import { apiRequest, derniereSynchro } from '../api.js';
-import { getUtilisateur, getEntreprise, majEntrepriseReglages, apresDeconnexion, purgerDonneesLocales } from '../auth.js';
+import { getUtilisateur, getEntreprise, getApercu, majEntrepriseReglages, apresDeconnexion, purgerDonneesLocales } from '../auth.js';
 import { ouvrirEquipe } from '../equipe-actions.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
@@ -31,9 +31,13 @@ import {
 import {
   sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
-import { nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
+import { enregistrerEvenement, nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 import { estBureau } from '../liquid-glass.js';
 import { openInstallGuide } from '../install.js';
+import {
+  activerNotifications, desactiverNotifications, endpointPushActuel,
+  etatPush, synchroniserAbonnementPush,
+} from '../push.js';
 import { ouvrirPartage } from '../share.js';
 import { isStandalone } from '../pwa.js';
 import { initialesNom } from '../bureau-format.js';
@@ -239,7 +243,8 @@ async function deconnexion() {
   const tourneeEnCours = Boolean(live && ['in_progress', 'paused'].includes(live.status));
 
   const executerDeconnexion = async () => {
-    await apiRequest('auth.logout').catch(() => undefined);
+    const pushEndpoint = await endpointPushActuel().catch(() => null);
+    await apiRequest('auth.logout', pushEndpoint ? { push_endpoint: pushEndpoint } : {}).catch(() => undefined);
     await viderCache().catch(() => undefined);
     // Audit SEC-06 : domicile, tournées, carnet, historique et file retirés de ce navigateur.
     await purgerDonneesLocales().catch(() => undefined);
@@ -476,7 +481,18 @@ function editDepartTime() {
   });
 }
 
-/** Domicile : carnet puis recherche explicite, jamais de géocodage pendant la frappe. */
+function synchroniserDomicileServeur(payload) {
+  const user = getUtilisateur();
+  if (!user || getApercu() !== null) return;
+  void apiRequest('compte.domicile', payload).catch((err) => {
+    const status = Number(err?.status) || 0;
+    if (status === 0 || err?.code === 'NETWORK_ERROR' || status >= 500) {
+      void enregistrerEvenement({ type: 'compte_domicile', tourId: 'compte', data: payload });
+    }
+  });
+}
+
+/** Domicile : enregistrement local immédiat puis synchronisation serveur et carnet en arrière-plan. */
 function manageHome() {
   const current = loadSettings(environment()).home;
   let inputNode = null;
@@ -504,25 +520,26 @@ function manageHome() {
           showToast('Choisissez une adresse dans les suggestions.');
           return;
         }
-        api.majAction({ chargement: true });
-        const place = await rememberPlace({
-          label: address.full_label ?? address.label,
-          secondary: address.secondary ?? '',
-          lat: address.lat,
-          lng: address.lng,
-          source: 'home',
-          pinned: true,
-        });
-        const next = saveSettings(environment(), {
-          home: {
-            label: place.place.label,
-            lat: place.place.lat,
-            lng: place.place.lng,
-          },
-        });
+        const home = {
+          label: String(address.full_label ?? address.label ?? 'Domicile').trim().slice(0, 200),
+          lat: Number(address.lat),
+          lng: Number(address.lng),
+        };
+        const ownerId = getUtilisateur()?.id ?? null;
+        const next = saveSettings(environment(), { home, homeOwnerId: ownerId });
         setState({ settings: next });
         show({ icon: 'home', title: 'Domicile enregistré', duration: 3000 });
         api.fermer();
+
+        synchroniserDomicileServeur(home);
+        void rememberPlace({
+          label: home.label,
+          secondary: address.secondary ?? '',
+          lat: home.lat,
+          lng: home.lng,
+          source: 'home',
+          pinned: true,
+        }).catch(() => {});
       },
     },
     construire(corps, api) {
@@ -539,7 +556,7 @@ function manageHome() {
       }, getGeocodeBias);
 
       corps.append(
-        el('p', { className: 'lg-panel__hint', text: 'Adresse de retour en fin de tournée, conservée sur ce téléphone.' }),
+        el('p', { className: 'lg-panel__hint', text: 'Adresse de retour en fin de tournée, associée à votre compte.' }),
         inputNode,
         suggestions,
       );
@@ -561,9 +578,11 @@ function manageHome() {
                     libelle: 'Supprimer',
                     role: 'destructive',
                     onClick: () => {
-                      const next = saveSettings(environment(), { home: null });
+                      const next = saveSettings(environment(), { home: null, homeOwnerId: null });
                       setState({ settings: next });
+                      show({ icon: 'home', title: 'Domicile supprimé', duration: 3000 });
                       api.fermer();
+                      synchroniserDomicileServeur({ supprimer: true });
                     },
                   },
                 ],
@@ -1157,6 +1176,7 @@ export function renderSettings(root) {
       settingRow({ glyph: 'share', tone: 'cyan', label: 'Partager l’application', onActivate: () => ouvrirPartage() }),
       ...(utilisateur !== null
         ? [
+          construireLignePushChauffeur(),
           v11Row({ glyph: 'refresh2', tone: 'dark', title: 'Synchronisation', detail: sousLigneSynchronisation(), chevron: false }),
           v11Row({ glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation', onActivate: () => ouvrirRgpd() }),
           v11Row({ glyph: 'downloadTray', tone: 'green', title: 'Exporter l’historique · CSV / Excel', onActivate: () => void exportHistory() }),
@@ -1706,18 +1726,137 @@ function openMotDePasseBureau() {
   });
 }
 
+function construireLignePushChauffeur() {
+  const sw = switchControl(false, async (on) => {
+    sw.disabled = true;
+    if (on) {
+      const res = await activerNotifications();
+      sw.classList.toggle('is-on', res.ok);
+      sw.setAttribute('aria-checked', String(res.ok));
+      if (res.reason === 'denied') {
+        detailNode.textContent = 'Refusées dans les réglages du téléphone';
+        sw.style.opacity = '0.45';
+        return;
+      }
+    } else {
+      await desactiverNotifications();
+    }
+    sw.disabled = false;
+  }, 'Recevoir les notifications sur ce téléphone');
+  const detailNode = el('span', { className: 'pl-vrow__sub', text: 'Recevoir les notifications sur ce téléphone' });
+  const copy = el('span', { className: 'pl-vrow__copy' }, [
+    el('span', { className: 'pl-vrow__title', text: 'Notifications' }),
+    detailNode,
+  ]);
+  const rightSlot = el('span', { className: 'pl-vrow__push-slot' }, [sw]);
+  const row = el('div', { className: 'pl-vrow' }, [
+    el('span', { className: 'pl-set__tile pl-vrow__tile pl-set__tile--red' }, [icon('bell', 16, { stroke: 2.2 })]),
+    copy,
+    rightSlot,
+  ]);
+
+  void etatPush().then((etat) => {
+    if (etat.iosNonInstalle) {
+      detailNode.textContent = 'Installez l’application pour recevoir les notifications';
+      const aide = el('button', {
+        type: 'button',
+        className: 'pl-link pl-link--inline',
+        text: 'Installer',
+        on: { click: () => openInstallGuide() },
+      });
+      rightSlot.replaceChildren(aide);
+      return;
+    }
+    if (etat.permission === 'denied') {
+      detailNode.textContent = 'Refusées dans les réglages du téléphone';
+      sw.disabled = true;
+      sw.style.opacity = '0.45';
+      sw.classList.remove('is-on');
+      sw.setAttribute('aria-checked', 'false');
+      return;
+    }
+    if (!etat.disponible || !etat.enabled) {
+      detailNode.textContent = !etat.disponible
+        ? 'Indisponibles sur ce navigateur'
+        : 'Notifications push désactivées';
+      sw.disabled = true;
+      sw.style.opacity = '0.45';
+      return;
+    }
+    sw.classList.toggle('is-on', etat.abonne);
+    sw.setAttribute('aria-checked', String(etat.abonne));
+  });
+
+  return row;
+}
+
 function openNotificationsBureau() {
   const courant = loadSettings(environment());
   ouvrirPanneau({
     titre: 'Notifications',
-    largeur: 380,
+    largeur: 400,
     construire(corps) {
+      const pushRow = el('div', { className: 'lg-panel__row' });
+      const pushHint = el('span', { className: 'lg-panel__hint', text: 'Vérification…' });
+      const pushTitle = el('div', { className: 'pl-vrow__copy' }, [
+        el('span', { text: 'Recevoir les notifications sur ce téléphone' }),
+        pushHint,
+      ]);
+      const pushSwitch = switchControl(false, async (on) => {
+        pushSwitch.disabled = true;
+        if (on) {
+          const res = await activerNotifications({ echecs: loadSettings(environment()).notifEchecs !== false });
+          pushSwitch.classList.toggle('is-on', res.ok);
+          pushSwitch.setAttribute('aria-checked', String(res.ok));
+          if (res.reason === 'denied') {
+            pushHint.textContent = 'Refusées dans les réglages du téléphone';
+            pushSwitch.style.opacity = '0.45';
+            return;
+          }
+        } else {
+          await desactiverNotifications();
+        }
+        pushSwitch.disabled = false;
+      }, 'Recevoir les notifications sur ce téléphone');
+      pushRow.append(pushTitle, pushSwitch);
+
+      void etatPush().then((etat) => {
+        if (etat.iosNonInstalle) {
+          pushHint.textContent = 'Installez l’application pour recevoir les notifications';
+          const aide = el('button', {
+            type: 'button',
+            className: 'pl-link pl-link--inline',
+            text: 'Installer',
+            on: { click: () => openInstallGuide() },
+          });
+          pushRow.replaceChildren(pushTitle, aide);
+          return;
+        }
+        if (etat.permission === 'denied') {
+          pushHint.textContent = 'Refusées dans les réglages du téléphone';
+          pushSwitch.disabled = true;
+          pushSwitch.style.opacity = '0.45';
+          return;
+        }
+        if (!etat.disponible || !etat.enabled) {
+          pushHint.textContent = !etat.disponible ? 'Indisponibles sur ce navigateur' : 'Non activées sur le serveur';
+          pushSwitch.disabled = true;
+          pushSwitch.style.opacity = '0.45';
+          return;
+        }
+        pushHint.textContent = etat.abonne ? 'Activées sur cet appareil' : 'Désactivées';
+        pushSwitch.classList.toggle('is-on', etat.abonne);
+        pushSwitch.setAttribute('aria-checked', String(etat.abonne));
+      });
+
       const grp = el('div', { className: 'lg-panel__card' }, [
+        pushRow,
         el('div', { className: 'lg-panel__row' }, [
           el('span', { text: 'Échecs de livraison' }),
           switchControl(courant.notifEchecs !== false, (on) => {
             const next = saveSettings(environment(), { notifEchecs: on });
             setState({ settings: next });
+            void synchroniserAbonnementPush({ echecs: on });
           }, 'Notifications d’échecs'),
         ]),
         el('div', { className: 'lg-panel__row' }, [
@@ -1729,7 +1868,7 @@ function openNotificationsBureau() {
         ]),
       ]);
       corps.append(
-        el('p', { className: 'lg-panel__hint', text: 'Alertes affichées sur cet appareil dans En direct.' }),
+        el('p', { className: 'lg-panel__hint', text: 'Alertes affichées sur cet appareil et notifications push.' }),
         grp,
       );
     },

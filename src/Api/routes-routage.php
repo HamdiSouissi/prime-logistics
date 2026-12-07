@@ -191,7 +191,8 @@ $router->register('optimize', static function (Request $request) use ($buildRout
             (int) Config::get('optimizer.two_opt_passes', 12),
             (int) Config::get('optimizer.multi_starts', 10)
         ),
-        $routing['prediction']
+        $routing['prediction'],
+        (int) Config::get('optimizer.min_gain_s', 300)
     );
 
     $useLiveTraffic = $routing['quota']->shouldUseLive(

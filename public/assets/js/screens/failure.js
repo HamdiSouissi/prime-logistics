@@ -11,6 +11,7 @@ import { applyStopAction } from '../live-tour.js';
 import { arretPourSync, enregistrerEvenement, retirerEvenement } from '../sync-queue.js';
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
+import { nomArret } from '../v11.js';
 
 export const FAILURE_REASONS = [
   { id: 'absent', label: 'Absent' },
@@ -61,9 +62,10 @@ export function renderFailure(root, state) {
     return;
   }
 
+  const { nom } = nomArret(stop);
   const header = sheetHeader({
     title: 'Échec de livraison',
-    subtitle: `Arrêt ${stop.order ?? ''} · ${stop.label}`,
+    subtitle: `Arrêt ${stop.order ?? ''} · ${nom}`,
     onClose: () => cancelFailure(),
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Annuler l’échec');

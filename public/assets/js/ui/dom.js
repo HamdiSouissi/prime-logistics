@@ -67,6 +67,7 @@ const ICON_PATHS = {
   tag: ['M3 12V4a1 1 0 011-1h8l9 9-9 9-9-9z', 'M7.5 7.5h.01'],
   phone: ["M7 3h3l1.5 4-2 1.5a11 11 0 006 6l1.5-2 4 1.5v3a2 2 0 01-2 2A17 17 0 015 5a2 2 0 012-2z"],
   mail: ["M4 6h16v12H4z", "M4 7l8 6 8-6"],
+  bell: ["M12 3a6 6 0 00-6 6v4l-2 3h16l-2-3V9a6 6 0 00-6-6z", "M10 19a2 2 0 004 0"],
 };
 
 /** Amène un élément dans son conteneur défilant sans toucher au document ni aux ancêtres. */

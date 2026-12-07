@@ -99,4 +99,53 @@ final class UtilisateursRepository extends Repository
             [$this->entreprise(), $id]
         );
     }
+
+    /**
+     * Retourne l'adresse de domicile de l'utilisateur courant uniquement, ou null.
+     *
+     * @return array{label: string, lat: float, lng: float}|null
+     */
+    public function domicileDe(string $userId): ?array
+    {
+        try {
+            $row = $this->fetchOne(
+                'SELECT domicile_libelle, domicile_lat, domicile_lng
+                 FROM utilisateurs WHERE entreprise_id = ? AND id = ?',
+                [$this->entreprise(), $userId]
+            );
+        } catch (\PDOException) {
+            return null; // Base pas encore migrée (012) : dégradation douce.
+        }
+        if ($row === null || $row['domicile_libelle'] === null
+            || $row['domicile_lat'] === null || $row['domicile_lng'] === null
+        ) {
+            return null;
+        }
+
+        return [
+            'label' => (string) $row['domicile_libelle'],
+            'lat' => (float) $row['domicile_lat'],
+            'lng' => (float) $row['domicile_lng'],
+        ];
+    }
+
+    public function enregistrerDomicile(string $userId, string $label, float $lat, float $lng): void
+    {
+        $this->run(
+            'UPDATE utilisateurs
+             SET domicile_libelle = ?, domicile_lat = ?, domicile_lng = ?, domicile_modifie_le = NOW()
+             WHERE entreprise_id = ? AND id = ?',
+            [$label, $lat, $lng, $this->entreprise(), $userId]
+        );
+    }
+
+    public function supprimerDomicile(string $userId): void
+    {
+        $this->run(
+            'UPDATE utilisateurs
+             SET domicile_libelle = NULL, domicile_lat = NULL, domicile_lng = NULL, domicile_modifie_le = NOW()
+             WHERE entreprise_id = ? AND id = ?',
+            [$this->entreprise(), $userId]
+        );
+    }
 }

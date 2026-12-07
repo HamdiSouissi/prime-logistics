@@ -31,7 +31,7 @@ final class TspSolver
      * @param list<list<float>> $distances
      * @return array{order: list<int>, cost: float, distance: float, method: string, computation_ms: float}
      */
-    public function solve(array $durations, array $distances): array
+    public function solve(array $durations, array $distances, bool $returnToDepot = true): array
     {
         $started = hrtime(true);
         $size = count($durations);
@@ -45,6 +45,7 @@ final class TspSolver
             }
         }
 
+        $solverDurations = $returnToDepot ? $durations : $this->openPathMatrix($durations);
         $stopCount = $size - 1;
         if ($stopCount === 0) {
             $order = [];
@@ -53,20 +54,59 @@ final class TspSolver
             $order = [0];
             $method = 'single';
         } elseif ($stopCount <= $this->exactMax) {
-            $order = $this->exact($durations, $stopCount);
+            $order = $this->exact($solverDurations, $stopCount);
             $method = 'exact';
         } else {
-            $order = $this->heuristic($durations, $stopCount);
+            $order = $this->heuristic($solverDurations, $stopCount);
             $method = 'heuristic';
+        }
+
+        if ($stopCount >= 3) {
+            $order = $this->removeCrossings($order, $durations, $returnToDepot);
         }
 
         return [
             'order' => $order,
-            'cost' => $this->tourCost($durations, $order),
-            'distance' => $this->tourCost($distances, $order),
+            'cost' => $this->tourCost($durations, $order, $returnToDepot),
+            'distance' => $this->tourCost($distances, $order, $returnToDepot),
             'method' => $method,
             'computation_ms' => (hrtime(true) - $started) / 1_000_000,
         ];
+    }
+
+    /**
+     * Passe finale de suppression des croisements (2-opt jusqu'à stabilité).
+     *
+     * @param list<int> $order
+     * @param list<list<float>> $durations
+     * @return list<int>
+     */
+    public function removeCrossings(array $order, array $durations, bool $returnToDepot = true): array
+    {
+        if (count($order) < 3) {
+            return $order;
+        }
+        $eval = $returnToDepot ? $durations : $this->openPathMatrix($durations);
+        $tour = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $order));
+        for ($guard = 0; $guard < 500; $guard++) {
+            if (!$this->improveTwoOpt($tour, $eval)) {
+                break;
+            }
+        }
+
+        return array_map(static fn (int $point): int => $point - 1, array_slice($tour, 1));
+    }
+
+    /** @param list<list<float>> $durations @return list<list<float>> */
+    private function openPathMatrix(array $durations): array
+    {
+        $open = $durations;
+        $size = count($open);
+        for ($i = 1; $i < $size; $i++) {
+            $open[$i][0] = 0.0;
+        }
+
+        return $open;
     }
 
     /**
@@ -77,10 +117,10 @@ final class TspSolver
      * @param list<list<float>> $distances
      * @return list<array{order: list<int>, cost: float, distance: float}>
      */
-    public function topOrders(array $durations, array $distances, int $k = 3): array
+    public function topOrders(array $durations, array $distances, int $k = 3, bool $returnToDepot = true): array
     {
         $k = max(1, min(5, $k));
-        $best = $this->solve($durations, $distances);
+        $best = $this->solve($durations, $distances, $returnToDepot);
         $stopCount = count($durations) - 1;
         if ($stopCount < 2) {
             return [[
@@ -90,13 +130,14 @@ final class TspSolver
             ]];
         }
 
+        $eval = $returnToDepot ? $durations : $this->openPathMatrix($durations);
         $orders = [$best['order']];
         foreach ($this->startPoints($stopCount) as $start) {
-            $nearest = $this->nearestNeighbor($durations, $stopCount, $start);
+            $nearest = $this->nearestNeighbor($eval, $stopCount, $start);
             $tour = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $nearest));
             $orders[] = array_map(
                 static fn (int $point): int => $point - 1,
-                array_slice($this->localSearch($tour, $durations), 1)
+                array_slice($this->localSearch($tour, $eval), 1)
             );
         }
         for ($left = 0; $left < $stopCount - 1; $left++) {
@@ -118,8 +159,8 @@ final class TspSolver
             $seen[$signature] = true;
             $unique[] = [
                 'order' => $order,
-                'cost' => $this->tourCost($durations, $order),
-                'distance' => $this->tourCost($distances, $order),
+                'cost' => $this->tourCost($durations, $order, $returnToDepot),
+                'distance' => $this->tourCost($distances, $order, $returnToDepot),
             ];
             if (count($unique) >= $k) {
                 break;
@@ -348,10 +389,16 @@ final class TspSolver
     }
 
     /** @param list<int> $order Index des arrêts dans l'ordre de passage. */
-    private function tourCost(array $matrix, array $order): float
+    private function tourCost(array $matrix, array $order, bool $returnToDepot = true): float
     {
         $points = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $order));
-        return $this->tourCostByPoints($matrix, $points);
+        $total = $this->tourCostByPoints($matrix, $points);
+        if (!$returnToDepot && count($points) > 1) {
+            $last = $points[count($points) - 1];
+            $total -= (float) $matrix[$last][0];
+        }
+
+        return $total;
     }
 
     /** @param list<int> $points Points déjà indexés, dépôt en première position. */

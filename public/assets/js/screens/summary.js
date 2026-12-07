@@ -10,6 +10,7 @@ import { SCREENS, getState, setState } from '../state.js';
 import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
+import { nomArret } from '../v11.js';
 
 function stat(value, label, variant = '') {
   return el('div', { className: `stat${variant ? ` stat--${variant}` : ''}` }, [
@@ -61,10 +62,11 @@ function timeline(stop) {
     ].filter(Boolean).join(' · ');
   }
 
+  const { nom } = nomArret(stop);
   return el('li', { className: `steps__item steps__item--${stop.status}` }, [
     el('span', { className: 'stop-row__index', text: String(stop.order) }),
-    el('div', { className: 'route-label', attrs: { title: stop.label } }, [
-      el('span', { text: stop.nom || stop.label }),
+    el('div', { className: 'route-label', attrs: { title: nom } }, [
+      el('span', { text: nom }),
       detail ? el('span', { className: 'steps__meta', text: detail }) : null,
     ]),
     el('span', { className: 'live-stop__state', text: STOP_LABELS[stop.status] ?? stop.status }),

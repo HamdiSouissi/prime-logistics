@@ -217,6 +217,19 @@ final class AffectationsRepository extends Repository
         return $statement->rowCount() > 0;
     }
 
+    /** Réinitialise l'ordre personnalisé du chauffeur sur une affectation future (retour à l'ordre optimisé). */
+    public function reinitialiserOrdreChauffeur(string $id, string $chauffeurId): bool
+    {
+        $statement = $this->run(
+            "UPDATE affectations
+             SET ordre_chauffeur_json = NULL, ordre_modifie_par_chauffeur = 0, ordre_modifie_le = NULL
+             WHERE entreprise_id = ? AND id = ? AND chauffeur_id = ? AND statut = 'prevue'",
+            [$this->entreprise(), $id, $chauffeurId]
+        );
+
+        return $statement->rowCount() > 0;
+    }
+
     /**
      * Applique l'ordre personnalisé du chauffeur sur une liste de lieux de tournée type.
      *
