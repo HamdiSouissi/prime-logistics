@@ -195,7 +195,7 @@ function mapInsets() {
       const barRect = barEl.getBoundingClientRect();
       if (barRect.height > 0) top = Math.max(40, Math.round(barRect.bottom - mapRect.top) + 8);
     }
-    let bottom = Math.max(120, Math.round((document.body.getBoundingClientRect().height || window.innerHeight) - 236 + 16));
+    let bottom = Math.max(120, Math.round((document.documentElement.clientHeight || window.innerHeight) - 236 + 16));
     if (mapRect && winEl && !winEl.hidden) {
       const winRect = winEl.getBoundingClientRect();
       if (winRect.top > 0) bottom = Math.max(120, Math.round(mapRect.bottom - winRect.top) + 16);
@@ -330,7 +330,6 @@ export function initMap(dataset) {
     if (!programmaticMove) stopFollowUser();
   });
   window.addEventListener('resize', () => map?.invalidateSize());
-  window.addEventListener('pl-ios-gap', () => map?.invalidateSize());
   // L'arrivée ou le retrait de la capsule change l'inset haut : recadrer sans attendre un changement d'écran.
   const islandRoot = document.getElementById('island-root');
   if (islandRoot) new MutationObserver(() => refreshMapInsets()).observe(islandRoot, { childList: true });

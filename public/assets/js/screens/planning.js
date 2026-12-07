@@ -16,6 +16,7 @@ import {
   dateSemaineAffichee,
   ouvrirAffectation,
 } from '../planning-actions.js';
+import { ouvrirTourneeLibre } from './tournee-libre.js';
 
 const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -393,6 +394,16 @@ function corpsPlanning(state) {
   }
 
   const barreRepartir = el('div', { className: 'planning-tools' }, [
+    el('button', {
+      className: 'planning-repartir-btn',
+      attrs: {
+        type: 'button',
+        'aria-label': 'Créer une tournée libre',
+      },
+      on: { click: () => ouvrirTourneeLibre({ date: jour.date }) },
+    }, [
+      document.createTextNode('＋ Tournée libre'),
+    ]),
     el('button', {
       className: 'planning-repartir-btn',
       attrs: {

@@ -23,6 +23,10 @@ export const SCREENS = {
   POINTS: 'points',
   // V1.3.1 : répartition automatique.
   REPARTITION: 'repartition',
+  // V1.3.x : tournée libre ponctuelle.
+  TOURNEE_LIBRE: 'tourneelibre',
+  // V1.3.x : historique des tournées de l'encadrement.
+  HISTORIQUE: 'historique',
 };
 
 let demoTour = null;

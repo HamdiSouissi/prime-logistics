@@ -33,6 +33,7 @@ import { renderPlanning } from './screens/planning.js';
 import { renderAffectation } from './screens/affectation.js';
 import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
 import { quitterRepartition, renderRepartition } from './screens/repartition.js';
+import { quitterTourneeLibre, renderTourneeLibre } from './screens/tournee-libre.js';
 import { quitterHistorique, renderHistorique } from './screens/historique.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
@@ -88,6 +89,7 @@ const roots = {
   // V1.2 M4c : planning de la semaine et feuille « Affectation ».
   planning: document.getElementById('planning-screen'),
   repartition: document.getElementById('repartition-screen'),
+  tourneelibre: document.getElementById('tourneelibre-screen'),
   affectation: document.getElementById('affectation-screen'),
   // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
   equipe: document.getElementById('equipe-screen'),
@@ -559,6 +561,7 @@ function render() {
   roots.password.hidden = state.screen !== SCREENS.PASSWORD;
   masquerSiNonSortant(roots.planning, state.screen !== SCREENS.PLANNING && state.screen !== SCREENS.AFFECTATION);
   masquerSiNonSortant(roots.repartition, state.screen !== SCREENS.REPARTITION); // V1.3.1
+  if (roots.tourneelibre) masquerSiNonSortant(roots.tourneelibre, state.screen !== SCREENS.TOURNEE_LIBRE);
   if (!fermerFeuilleAffecter) {
     masquerSiNonSortant(roots.affectation, state.screen !== SCREENS.AFFECTATION);
   }
@@ -611,6 +614,8 @@ function render() {
   if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
   if (state.screen === SCREENS.REPARTITION) safeRender(() => renderRepartition(roots.repartition, state));
   if (state.screen !== SCREENS.REPARTITION) quitterRepartition();
+  if (state.screen === SCREENS.TOURNEE_LIBRE && roots.tourneelibre) safeRender(() => renderTourneeLibre(roots.tourneelibre, state));
+  if (state.screen !== SCREENS.TOURNEE_LIBRE) quitterTourneeLibre();
   if (state.screen === SCREENS.PLANNING || state.screen === SCREENS.AFFECTATION) {
     safeRender(() => renderPlanning(roots.planning, state));
   }

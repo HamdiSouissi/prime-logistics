@@ -62,7 +62,7 @@ body.lg-chauffeur:is([data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-
   right: 14px;
   top: max(96px, calc(env(safe-area-inset-top, 0px) + 50px));
   bottom: auto;
-  max-height: calc(100dvh - max(96px, calc(env(safe-area-inset-top, 0px) + 50px)) - var(--ch-bas) + 90px) !important;
+  max-height: calc(var(--app-vh) - max(96px, calc(env(safe-area-inset-top, 0px) + 50px)) - var(--ch-bas) + 90px) !important;
   background: var(--ch-glass), rgba(248, 248, 250, .55);
   -webkit-backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
   backdrop-filter: blur(16px) saturate(190%) brightness(1.04);
@@ -1408,6 +1408,7 @@ body.lg-chauffeur .ch-cal-row__delta {
 body.lg-chauffeur .ch-cal-row__delta.is-late { color: #C2312B; }
 body.lg-chauffeur .ch-cal-row__delta.is-early { color: #248A3D; }
 body.lg-chauffeur .ch-cal-row__delta.is-planned { font-weight: 600; color: #3A3A3C; }
+body.lg-chauffeur .ch-cal-row__delta.is-done { font-weight: 600; color: #1E7B34; }
 
 body.lg-chauffeur .ch-cal-row__prevu {
   font-size: 12px;
@@ -1561,7 +1562,7 @@ body.lg-chauffeur .pl-ps__backdrop { background: rgba(0, 0, 0, .16); }
 
 body.lg-chauffeur .pl-ps {
   max-width: 430px;
-  max-height: calc(100dvh - var(--ch-bas) - 70px);
+  max-height: calc(var(--app-vh) - var(--ch-bas) - 70px);
   padding-bottom: 6px;
   border-radius: 24px;
   font-family: var(--ch-font);

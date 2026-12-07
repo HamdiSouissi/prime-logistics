@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v114';
-const ASSET_VERSION = 'v114';
+const VERSION = 'prime-v115';
+const ASSET_VERSION = 'v115';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -78,7 +78,6 @@ const SHELL_ASSETS = [
   '/assets/js/history-actions.js',
   '/assets/js/history-store.js',
   '/assets/js/install.js',
-  '/assets/js/ios-viewport.js',
   '/assets/js/loader.js',
   '/assets/js/live-actions.js',
   '/assets/js/live-direct.js',
@@ -107,6 +106,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/bureau.js',
   '/assets/js/screens/historique.js',
   '/assets/js/screens/repartition.js',
+  '/assets/js/screens/tournee-libre.js',
   '/assets/js/screens/failure.js',
   '/assets/js/backup.js',
   '/assets/js/state-demo.js',

@@ -14,6 +14,7 @@ const WRITE_ACTIONS = new Set([
   'users.create', 'users.update', 'users.reset_password', 'users.deactivate',
   'settings.company.save',
   'repartition.disponibles', 'repartition.calculer', 'repartition.evaluer', 'repartition.affecter',
+  'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.supprimer',
   'migration.import_device',
   'import', 'export', 'model', 'scan_address', 'optimize', 'predict', 'parse-addresses', 'summary',
 ]);

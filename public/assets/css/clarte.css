@@ -613,7 +613,7 @@ label.pl-section.pl-label { display: block; margin: 14px 0 6px; padding: 0 14px;
   flex-direction: column;
   height: 70vh;
   height: 70dvh;
-  max-height: calc(100dvh - var(--safe-top) - 56px);
+  max-height: calc(var(--app-vh) - var(--safe-top) - 56px);
   padding: 0;
   border-radius: 22px 22px 0 0;
   background: var(--color-sheet);

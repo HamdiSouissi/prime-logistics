@@ -27,23 +27,27 @@
   box-sizing: border-box;
 }
 
-html {
-  height: 100lvh;
+html,
+body {
+  margin: 0;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
-@supports not (height: 100lvh) {
-  html {
-    height: calc(100% + env(safe-area-inset-top, 0px));
+/* Appli installée (iOS, Android, ordinateur) : racine en 100vh, dans le flux normal.
+   Sur iPhone, c'est ce qui fait passer l'appli à la pleine hauteur de l'écran. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
   }
 }
 
-html,
-body {
-  position: fixed;
-  inset: 0;
-  margin: 0;
-  overflow: hidden;
-  overscroll-behavior: none;
+:root { --app-vh: 100dvh; }
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root { --app-vh: 100vh; }
 }
 
 body {
@@ -142,11 +146,4 @@ button:disabled {
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-html.ios-gap body {
-  bottom: calc(-1 * var(--ios-gap, 0px));
-  /* Un body transformé devient le repère de tous les éléments position: fixed :
-     carte, Dock, fenêtres et notifications descendent avec lui jusqu'au bas de l'écran. */
-  transform: translateZ(0);
 }

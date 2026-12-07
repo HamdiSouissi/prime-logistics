@@ -494,9 +494,12 @@ $check(
 );
 $check(
     'page et carte sans défilement ni effet élastique',
-    preg_match('/html,\s*body\s*\{[^}]*position:\s*fixed[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
-        && str_contains($baseCss, 'inset: 0;')
-        && str_contains($baseCss, 'height: 100lvh;')
+    preg_match('/html,\s*body\s*\{[^}]*height:\s*100dvh[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
+        && !str_contains($baseCss, '100lvh')
+        && !preg_match('/html,\s*body\s*\{[^}]*position:\s*fixed/s', $baseCss)
+        && str_contains($baseCss, '@media (display-mode: standalone), (display-mode: fullscreen)')
+        && str_contains($baseCss, '--app-vh: 100dvh')
+        && str_contains($baseCss, '--app-vh: 100vh')
         && str_contains($screensCss, 'inset: 0;')
         && str_contains($screensCss, '.sheet.is-reduced .sheet-scroll')
         && str_contains($screensCss, 'display: none;')
@@ -504,14 +507,14 @@ $check(
 $dynamicHeights = $baseCss . $componentsCss . $screensCss . $phaseCss;
 $sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
 $check(
-    'feuilles sans dvh pour les panneaux, repli vh conservé ailleurs',
+    'feuilles sans dvh pour les panneaux, --app-vh conservé ailleurs',
     !str_contains($screensCss, 'sheet-height-dvh')
         && !str_contains($screensCss, 'sheet-hidden-offset-dvh')
         && str_contains($screensCss, 'height: var(--sheet-height, 70vh);')
         && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px));')
-        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
-        && str_contains($dynamicHeights, 'max-height: calc(100dvh - var(--safe-top) - 48px)')
+        && str_contains($dynamicHeights, 'max-height: calc(var(--app-vh) - var(--safe-top) - 88px)')
+        && str_contains($dynamicHeights, 'height: calc(var(--app-vh) - var(--safe-top) - 56px)')
+        && str_contains($dynamicHeights, 'max-height: calc(var(--app-vh) - var(--safe-top) - 48px)')
 );
 $check(
     'hauteur du panneau calculée en pixels depuis visualViewport',

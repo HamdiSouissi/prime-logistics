@@ -290,7 +290,7 @@ body[data-screen='importreview'] #map::after { background: rgba(10, 10, 10, .12)
   background: var(--color-sheet);
   box-shadow: var(--sheet-shadow);
   transition: transform var(--duration-sheet) var(--ease-sheet);
-  max-height: calc(100dvh - var(--safe-top) - 88px);
+  max-height: calc(var(--app-vh) - var(--safe-top) - 88px);
   display: flex;
   flex-direction: column;
 }

@@ -22,5 +22,6 @@ require __DIR__ . '/Metier/HistoriqueEncadrement.php';
 require __DIR__ . '/Metier/Comptes.php';
 require __DIR__ . '/Metier/Reglages.php';
 require __DIR__ . '/Metier/Repartition.php';
+require __DIR__ . '/Metier/TourneeLibre.php';
 require __DIR__ . '/Metier/Notifications.php';
 require __DIR__ . '/Metier/Push.php';

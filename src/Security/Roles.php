@@ -102,6 +102,10 @@ final class Roles
         'repartition.calculer' => self::ENCADREMENT,
         'repartition.evaluer' => self::ENCADREMENT,
         'repartition.affecter' => self::ENCADREMENT,
+        // V1.3.x : tournée libre ponctuelle (admin et dispatcher).
+        'tourneelibre.creer' => self::ENCADREMENT,
+        'tourneelibre.reutiliser' => self::ENCADREMENT,
+        'tourneelibre.supprimer' => self::ENCADREMENT,
         // Actions M6 : import du téléphone, réservé à l'encadrement.
         'migration.import_device' => self::ENCADREMENT,
     ];
@@ -141,6 +145,9 @@ final class Roles
         'repartition.calculer',
         'repartition.evaluer',
         'repartition.affecter',
+        'tourneelibre.creer',
+        'tourneelibre.reutiliser',
+        'tourneelibre.supprimer',
         'migration.import_device',
     ];
 

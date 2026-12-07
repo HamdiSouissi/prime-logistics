@@ -113,6 +113,19 @@ final class AffectationsRepository extends Repository
         return $id;
     }
 
+    /** Crée toujours une nouvelle affectation (tournée libre ajoutée au planning du jour). */
+    public function creerLibre(string $date, string $tourneeTypeId, string $chauffeurId, ?string $departPrevu): string
+    {
+        $id = self::uuid();
+        $this->run(
+            'INSERT INTO affectations (id, entreprise_id, date, tournee_type_id, chauffeur_id, depart_prevu)
+             VALUES (?, ?, ?, ?, ?, ?)',
+            [$id, $this->entreprise(), $date, $tourneeTypeId, $chauffeurId, $departPrevu]
+        );
+
+        return $id;
+    }
+
     public function unassign(string $id): void
     {
         $this->run('DELETE FROM affectations WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $id]);
