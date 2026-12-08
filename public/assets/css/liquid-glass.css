@@ -473,6 +473,12 @@ body.role-bureau [data-ecran="planning"] .planning-row__conflict {
   font-weight: 600;
 }
 
+body.role-bureau [data-ecran="planning"] .planning-row__overlap {
+  font-size: 13px;
+  color: #8A5300;
+  font-weight: 600;
+}
+
 body.role-bureau [data-ecran="planning"] .planning-row__badge {
   display: inline-block;
   margin-top: 3px;
@@ -12302,12 +12308,6 @@ body.role-bureau [data-ecran="problemes"] .prob-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-body.role-bureau [data-ecran="problemes"] .prob-back-btn {
-  height: 30px;
-  padding: 0 12px;
-  font-size: 13px;
 }
 
 body.role-bureau [data-ecran="problemes"] .prob-subtitle {

@@ -13,6 +13,9 @@ final class TourTypeStatsService
     private const FACTEUR_DETOUR = 1.3;
     private const VITESSE_URBAINE_KMH = 25.0;
 
+    /** @var array<string, array<string, mixed>> */
+    private array $entreprisesCache = [];
+
     public function __construct(private readonly \PDO $pdo)
     {
     }
@@ -68,6 +71,81 @@ final class TourTypeStatsService
     }
 
     /**
+     * Durées estimées de plusieurs tournées types en 2 requêtes SQL groupées (+ entreprise mémorisée).
+     *
+     * @param list<string> $tourTypeIds
+     * @return array<string, int>
+     */
+    public function dureesEstimeesTourneesTypes(string $entrepriseId, array $tourTypeIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map(static fn (mixed $v): string => is_string($v) ? trim($v) : (string) $v, $tourTypeIds),
+            static fn (string $v): bool => $v !== ''
+        )));
+        if ($ids === []) {
+            return [];
+        }
+
+        $entreprise = $this->entreprise($entrepriseId);
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $params = array_merge([$entrepriseId], $ids);
+
+        $histStmt = $this->pdo->prepare(
+            "SELECT tournee_type_id, TIMESTAMPDIFF(SECOND, depart_reel, fin_reelle) AS duree_s
+             FROM tournees
+             WHERE entreprise_id = ?
+               AND tournee_type_id IN ($placeholders)
+               AND depart_reel IS NOT NULL
+               AND fin_reelle IS NOT NULL
+               AND fin_reelle > depart_reel
+             ORDER BY tournee_type_id, date DESC, fin_reelle DESC"
+        );
+        $histStmt->execute($params);
+        $histParType = [];
+        foreach ($histStmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $tid = (string) $row['tournee_type_id'];
+            $s = (int) $row['duree_s'];
+            if ($s <= 0) {
+                continue;
+            }
+            if (!isset($histParType[$tid])) {
+                $histParType[$tid] = [];
+            }
+            if (count($histParType[$tid]) < 4) {
+                $histParType[$tid][] = $s;
+            }
+        }
+
+        $ptsStmt = $this->pdo->prepare(
+            "SELECT ttl.tournee_type_id, l.lat, l.lng, l.type
+             FROM tournees_types_lieux ttl
+             JOIN tournees_types tt ON tt.id = ttl.tournee_type_id
+             JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = tt.entreprise_id
+             WHERE tt.entreprise_id = ?
+               AND ttl.tournee_type_id IN ($placeholders)
+               AND ttl.archive = 0
+               AND l.archive = 0
+             ORDER BY ttl.tournee_type_id, ttl.position ASC"
+        );
+        $ptsStmt->execute($params);
+        $pointsParType = [];
+        foreach ($ptsStmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $pointsParType[(string) $row['tournee_type_id']][] = [
+                'lat' => (float) $row['lat'],
+                'lng' => (float) $row['lng'],
+                'type' => (string) $row['type'],
+            ];
+        }
+
+        $out = [];
+        foreach ($ids as $tid) {
+            $out[$tid] = $this->estimerDuree($entreprise, $pointsParType[$tid] ?? [], $histParType[$tid] ?? [])['duree_s'];
+        }
+
+        return $out;
+    }
+
+    /**
      * Durée estimée d'une tournée type (régulière ou ponctuelle / libre), en secondes.
      * Utilise l'historique des 4 dernières tournées si disponible, sinon durées d'arrêt + conduite.
      */
@@ -76,47 +154,8 @@ final class TourTypeStatsService
         if ($tourTypeId === '') {
             return 0;
         }
-        $entreprise = $this->entreprise($entrepriseId);
 
-        $histStmt = $this->pdo->prepare(
-            'SELECT TIMESTAMPDIFF(SECOND, depart_reel, fin_reelle) AS duree_s
-             FROM tournees
-             WHERE entreprise_id = ?
-               AND tournee_type_id = ?
-               AND depart_reel IS NOT NULL
-               AND fin_reelle IS NOT NULL
-               AND fin_reelle > depart_reel
-             ORDER BY date DESC, fin_reelle DESC
-             LIMIT 4'
-        );
-        $histStmt->execute([$entrepriseId, $tourTypeId]);
-        $hist = [];
-        foreach ($histStmt->fetchAll(\PDO::FETCH_COLUMN) as $val) {
-            $s = (int) $val;
-            if ($s > 0) {
-                $hist[] = $s;
-            }
-        }
-
-        $ptsStmt = $this->pdo->prepare(
-            'SELECT l.lat, l.lng, l.type
-             FROM tournees_types_lieux ttl
-             JOIN tournees_types tt ON tt.id = ttl.tournee_type_id
-             JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = tt.entreprise_id
-             WHERE tt.entreprise_id = ? AND ttl.tournee_type_id = ? AND ttl.archive = 0 AND l.archive = 0
-             ORDER BY ttl.position ASC'
-        );
-        $ptsStmt->execute([$entrepriseId, $tourTypeId]);
-        $points = [];
-        foreach ($ptsStmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-            $points[] = [
-                'lat' => (float) $row['lat'],
-                'lng' => (float) $row['lng'],
-                'type' => (string) $row['type'],
-            ];
-        }
-
-        return $this->estimerDuree($entreprise, $points, $hist)['duree_s'];
+        return $this->dureesEstimeesTourneesTypes($entrepriseId, [$tourTypeId])[$tourTypeId] ?? 0;
     }
 
     /**
@@ -158,6 +197,9 @@ final class TourTypeStatsService
 
     private function entreprise(string $entrepriseId): array
     {
+        if (isset($this->entreprisesCache[$entrepriseId])) {
+            return $this->entreprisesCache[$entrepriseId];
+        }
         $stmt = $this->pdo->prepare(
             'SELECT depot_lat, depot_lng, duree_magasin_min, duree_boutique_min
              FROM entreprises WHERE id = ? LIMIT 1'
@@ -165,12 +207,15 @@ final class TourTypeStatsService
         $stmt->execute([$entrepriseId]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
 
-        return $row !== false ? $row : [
+        $data = $row !== false ? $row : [
             'depot_lat' => null,
             'depot_lng' => null,
             'duree_magasin_min' => 20,
             'duree_boutique_min' => 10,
         ];
+        $this->entreprisesCache[$entrepriseId] = $data;
+
+        return $data;
     }
 
     /** @return array<string, array{actifs: int, sautes: int}> */

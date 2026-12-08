@@ -68,16 +68,6 @@ final class ConflitHoraireService
             ? substr(trim($departPrevu), 0, 5)
             : self::HEURE_DEFAUT;
 
-        $dureeS = 0;
-        if ($tourTypeId !== null && $tourTypeId !== '') {
-            $dureeS = $stats->dureeEstimeeTourneeType($entrepriseId, $tourTypeId);
-        } elseif ($pointIds !== null && $pointIds !== []) {
-            $dureeS = $stats->dureeEstimeePoints($entrepriseId, $pointIds);
-        }
-
-        $debut1 = self::heureEnMinutes($debutStr);
-        $fin1 = $debut1 + max(0, (int) round($dureeS / 60));
-
         $sql = "SELECT a.id, a.tournee_type_id, a.depart_prevu, a.statut, tt.nom AS tournee_type_nom
                 FROM affectations a
                 JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
@@ -96,13 +86,32 @@ final class ConflitHoraireService
         $stmt->execute($params);
         $existantes = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
+        $ttIds = [];
+        if ($tourTypeId !== null && $tourTypeId !== '') {
+            $ttIds[] = $tourTypeId;
+        }
+        foreach ($existantes as $row) {
+            $ttIds[] = (string) $row['tournee_type_id'];
+        }
+        $dureesMap = $stats->dureesEstimeesTourneesTypes($entrepriseId, $ttIds);
+
+        $dureeS = 0;
+        if ($tourTypeId !== null && $tourTypeId !== '') {
+            $dureeS = $dureesMap[$tourTypeId] ?? 0;
+        } elseif ($pointIds !== null && $pointIds !== []) {
+            $dureeS = $stats->dureeEstimeePoints($entrepriseId, $pointIds);
+        }
+
+        $debut1 = self::heureEnMinutes($debutStr);
+        $fin1 = $debut1 + max(0, (int) round($dureeS / 60));
+
         $autres = [];
         $aChevauchement = false;
         foreach ($existantes as $row) {
             $debutAutre = $row['depart_prevu'] !== null && $row['depart_prevu'] !== ''
                 ? substr((string) $row['depart_prevu'], 0, 5)
                 : self::HEURE_DEFAUT;
-            $dureeAutreS = $stats->dureeEstimeeTourneeType($entrepriseId, (string) $row['tournee_type_id']);
+            $dureeAutreS = $dureesMap[(string) $row['tournee_type_id']] ?? 0;
             $debut2 = self::heureEnMinutes($debutAutre);
             $fin2 = $debut2 + max(0, (int) round($dureeAutreS / 60));
 
@@ -177,18 +186,17 @@ final class ConflitHoraireService
         }
 
         $stats = $this->statsService();
-        $dureesCache = [];
+        $ttIds = array_map(static fn (array $r): string => (string) $r['tournee_type_id'], $rows);
+        $dureesCache = $stats->dureesEstimeesTourneesTypes($entrepriseId, $ttIds);
         $items = [];
         foreach ($rows as $row) {
             $ttId = (string) $row['tournee_type_id'];
-            if (!isset($dureesCache[$ttId])) {
-                $dureesCache[$ttId] = $stats->dureeEstimeeTourneeType($entrepriseId, $ttId);
-            }
+            $dureeS = $dureesCache[$ttId] ?? 0;
             $debutStr = $row['depart_prevu'] !== null && $row['depart_prevu'] !== ''
                 ? substr((string) $row['depart_prevu'], 0, 5)
                 : self::HEURE_DEFAUT;
             $debutMin = self::heureEnMinutes($debutStr);
-            $finMin = $debutMin + max(0, (int) round($dureesCache[$ttId] / 60));
+            $finMin = $debutMin + max(0, (int) round($dureeS / 60));
 
             $items[] = [
                 'id' => (string) $row['id'],

@@ -2,7 +2,8 @@
 import { SCREENS, getState, setState } from '../state.js';
 import { apiRequest, formaterErreurApi, invaliderCacheApi } from '../api.js';
 import { clear, el } from '../ui/dom.js';
-import { barreTitre, notifierBureau } from '../liquid-glass.js';
+import { barreTitre, appliquerCompteursDock, notifierBureau } from '../liquid-glass.js';
+import { enregistrerGardeFermeture } from '../lg-windows.js';
 import { couleurTournee, initialesNom, nomCourt, prenomDe } from '../bureau-format.js';
 import { creerChampHeure, validerHeure24 } from '../ui/heure-24h.js';
 import { creerIndicateurActivite } from '../ui/lg-activity.js';
@@ -194,10 +195,10 @@ function retirerLocalementEtRafraichir(probId) {
         problemes: restants,
       },
     });
+    appliquerCompteursDock({ problemes: restants.length });
   }
   viderCachePlanning();
   invaliderCacheApi('tourtypes.stats');
-  void chargerProblemes().catch(() => undefined);
   void chargerPlanning(true, { silencieux: true });
 }
 
@@ -613,14 +614,15 @@ export function renderProblemes(root, state) {
   const total = Number(state.planningProblemes?.total ?? liste.length ?? 0);
   const nomsTries = (Array.isArray(state.planningStats) ? state.planningStats : []).map((t) => t.nom);
 
-  const btnRetour = el('button', {
-    type: 'button',
-    className: 'pill pg prob-back-btn',
-    text: 'Planning',
-    on: { click: () => setState({ screen: SCREENS.PLANNING }) },
+  enregistrerGardeFermeture('problemes-screen', () => {
+    if (getState().problemesOrigine === SCREENS.PLANNING) {
+      setState({ screen: SCREENS.PLANNING, problemesOrigine: null });
+      return false;
+    }
+    return true;
   });
 
-  const header = barreTitre({ titre: 'Problèmes à régler', droite: btnRetour });
+  const header = barreTitre({ titre: 'Problèmes à régler' });
   const corps = el('div', { className: 'win-body prob-body' });
 
   if (total === 0) {

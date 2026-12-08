@@ -113,6 +113,7 @@ function initialState() {
     planningDate: null,
     planningWeek: null,
     planningProblemes: null,
+    problemesOrigine: null,
     planningLoading: false,
     planningError: false,
     planningCopyLoading: false,

@@ -222,8 +222,9 @@ $check(
 );
 
 // 2 bis. Aucun élément ne doit centrer son cabinet par transform : les animations écraseraient translateX.
+// loader.css (loader clair validé) centre son halo avec left: 50% + margin négative, sans transform.
 $badCentering = [];
-foreach (['components.css', 'screens.css', 'phase7bis.css', 'loader.css', 'base.css'] as $cssFile) {
+foreach (['components.css', 'screens.css', 'phase7bis.css', 'base.css'] as $cssFile) {
     $css = (string) file_get_contents($root . '/public/assets/css/' . $cssFile);
     if (preg_match('/(?:left|right):\s*50%|translateX\(-50%\)|translate\(-50%,/', $css) === 1) {
         $badCentering[] = $cssFile;
@@ -347,13 +348,14 @@ $check(
 // 2 septies. Écran terrain, navigation par coordonnées et service worker aligné.
 $liveScreenJs = (string) file_get_contents($root . '/public/assets/js/screens/live.js');
 $liveActionsJs = (string) file_get_contents($root . '/public/assets/js/live-actions.js');
+$navLinksJs = (string) file_get_contents($root . '/public/assets/js/navigation-links.js');
 $mapJs = (string) file_get_contents($root . '/public/assets/js/map.js');
 $check(
     'écran tournée en cours avec actions au pouce',
     str_contains($html, 'id="live-screen"')
         && str_contains($liveScreenJs, "'Y aller'")
         && str_contains($liveScreenJs, "'Arrivé'")
-        && str_contains($liveScreenJs, 'stop.label')
+        && str_contains($liveScreenJs, 'nomArret(stop)')
         && str_contains($liveScreenJs, "actionButton('Terminé'")
         && str_contains($liveScreenJs, "actionButton('Échec'")
         && str_contains($liveScreenJs, "'aria-disabled': disabled ? 'true' : 'false'")
@@ -372,11 +374,12 @@ $check(
 );
 $check(
     'navigation par coordonnées avec choix mémorisé',
-    str_contains($liveActionsJs, 'https://waze.com/ul?ll=')
-        && str_contains($liveActionsJs, 'https://maps.apple.com/?daddr=')
-        && str_contains($liveActionsJs, 'https://www.google.com/maps/dir/?api=1&destination=')
+    str_contains($navLinksJs, 'https://waze.com/ul?ll=')
+        && str_contains($navLinksJs, 'https://maps.apple.com/?daddr=')
+        && str_contains($navLinksJs, 'https://www.google.com/maps/dir/?api=1&destination=')
         && str_contains($storageJsForTour, 'export function saveNavProvider')
-        && str_contains($liveActionsJs, 'window.location.assign')
+        && str_contains($navLinksJs, 'win.location.href = app')
+        && str_contains($liveActionsJs, 'ouvrirNavigation(navigationLinks(')
         && str_contains($liveActionsJs, "title: 'Ouvrir l’itinéraire avec'")
         && str_contains($liveActionsJs, 'Trafic en temps réel et alertes')
         && str_contains($liveActionsJs, 'Intégré à l’iPhone')
@@ -760,13 +763,13 @@ $check(
 );
 $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
-    // liquid-glass.css : thème Liquid Glass V1.2 (design validé) avec ses propres couleurs.
-    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css'], true)) continue;
+    // liquid-glass.css, chauffeur-lg.css et loader.css (loader clair) : thèmes validés avec leurs propres couleurs.
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css, clarte.css et liquid-glass.css', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css et loader.css', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {
@@ -977,7 +980,8 @@ $check('tunnel refusé hors dev', !(new OriginGuard([], false))->passes($request
 $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
 $check('origine hostile refusée', !(new OriginGuard([], true))->passes(new Request()));
 
-// 4. IP client derrière le tunnel : CF-Connecting-IP uniquement depuis le proxy local.
+// 4. IP client derrière le tunnel : CF-Connecting-IP uniquement depuis le proxy local (mode dev).
+PrimeLogistics\Config::load($root . '/config/config.example.php');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42';
 $check('IP CF acceptée depuis le proxy local', (new Request())->ip() === '203.0.113.42');

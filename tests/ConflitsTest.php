@@ -366,6 +366,68 @@ try {
         && ($cpt['problemes'] ?? -1) === 2,
         json_encode($cpt)
     );
+
+    // === v119 : Performance listerProblemes sur 150 affectations / 30 jours ===
+    if (!class_exists('CountingPdo')) {
+        eval('final class CountingPdo extends \PDO {
+            public int $requetes = 0;
+            public function prepare(string $query, array $options = []): \PDOStatement|false {
+                $this->requetes++;
+                return parent::prepare($query, $options);
+            }
+            public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): \PDOStatement|false {
+                $this->requetes++;
+                return $fetchMode === null ? parent::query($query) : parent::query($query, $fetchMode, ...$fetchModeArgs);
+            }
+        }');
+    }
+
+    $ponctuellesIds = [];
+    $insTtPonc = $pdo->prepare('INSERT INTO tournees_types (id, entreprise_id, nom, ponctuelle) VALUES (?, ?, ?, 1)');
+    $insLinkPonc = $pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive) VALUES (?, ?, 0, 0)');
+    for ($k = 1; $k <= 30; $k++) {
+        $ttId = sprintf('bbbb1111-1111-4111-8111-%012d', $k);
+        $ponctuellesIds[] = $ttId;
+        $insTtPonc->execute([$ttId, $ENT, "Ponctuelle $k"]);
+        $insLinkPonc->execute([$ttId, $L1]);
+    }
+    $tousTtIds = array_merge([$T1, $T2, $T_MATIN, $T_SANS_PT], $ponctuellesIds);
+    for ($idx = 0; $idx < 150; $idx++) {
+        $jourOffset = ($idx % 25) + 5; // dans la fenêtre [aujourd'hui, +30 jours]
+        $dateIso = date('Y-m-d', strtotime("+{$jourOffset} days"));
+        $ttId = $tousTtIds[$idx % count($tousTtIds)];
+        $chauffeurId = ($idx % 2 === 0) ? $CH_KARIM : $CH_SARA;
+        $heure = sprintf('%02d:00:00', 5 + (($idx * 3) % 12));
+        $affId = sprintf('cccc9999-9999-4999-8999-%012d', $idx + 1);
+        $insAff->execute([$affId, $ENT, $dateIso, $ttId, $chauffeurId, $heure, 'prevue']);
+    }
+
+    $countingPdo = new \CountingPdo(
+        'mysql:dbname=' . $testDb . ';charset=utf8mb4',
+        (string) ($rootConfig['db']['user'] ?? 'root'),
+        (string) ($rootConfig['db']['password'] ?? ''),
+        [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]
+    );
+    $conflitPerf = new \PrimeLogistics\Services\ConflitHoraireService($countingPdo);
+    $countingPdo->requetes = 0;
+    $resPerf = $conflitPerf->listerProblemes($ENT);
+    $nbRequetes = $countingPdo->requetes;
+    $check('listerProblemes sur 150+ affectations utilise au plus 6 requêtes SQL',
+        $nbRequetes <= 6 && ($resPerf['total'] ?? 0) > 0,
+        "requetes=$nbRequetes, total=" . ($resPerf['total'] ?? 0)
+    );
+
+    // Vérifie l'équivalence exacte entre calcul groupé et calcul unitaire historique.
+    $statsRef = new \PrimeLogistics\Services\TourTypeStatsService($pdo);
+    $dureesGroupees = $statsRef->dureesEstimeesTourneesTypes($ENT, $tousTtIds);
+    $identique = true;
+    foreach ($tousTtIds as $tid) {
+        if (($dureesGroupees[$tid] ?? -1) !== $statsRef->dureeEstimeeTourneeType($ENT, $tid)) {
+            $identique = false;
+            break;
+        }
+    }
+    $check('dureesEstimeesTourneesTypes identique au calcul unitaire pour chaque tournée type', $identique);
 } finally {
     if (isset($server)) {
         testServerStop($server);

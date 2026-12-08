@@ -66,6 +66,38 @@ function urlBase64ToUint8Array(base64String) {
   return out;
 }
 
+function octetsDepuisBuffer(val) {
+  if (!val) return null;
+  if (val instanceof Uint8Array) return val;
+  if (ArrayBuffer.isView(val)) return new Uint8Array(val.buffer, val.byteOffset, val.byteLength);
+  if (val instanceof ArrayBuffer) return new Uint8Array(val);
+  return null;
+}
+
+function clesApplicationEgales(sub, clePubliqueAttendue) {
+  const existante = octetsDepuisBuffer(sub?.options?.applicationServerKey);
+  if (!existante || existante.length === 0) return false;
+  const attendue = urlBase64ToUint8Array(clePubliqueAttendue);
+  if (existante.length !== attendue.length) return false;
+  for (let i = 0; i < existante.length; i += 1) {
+    if (existante[i] !== attendue[i]) return false;
+  }
+  return true;
+}
+
+async function renouvelerAbonnementPush(reg, subExistant, clePublique) {
+  if (subExistant) {
+    if (getUtilisateur() && getApercu() === null && subExistant.endpoint) {
+      await apiRequest('push.desabonner', { endpoint: subExistant.endpoint }).catch(() => {});
+    }
+    await subExistant.unsubscribe().catch(() => {});
+  }
+  return reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(clePublique),
+  });
+}
+
 async function lireCleServeur() {
   try {
     const res = await apiRequest('push.cle', {});
@@ -140,11 +172,8 @@ export async function activerNotifications({ echecs = null } = {}) {
   try {
     const reg = await globalThis.navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(cle.publicKey),
-      });
+    if (!sub || !clesApplicationEgales(sub, cle.publicKey)) {
+      sub = await renouvelerAbonnementPush(reg, sub, cle.publicKey);
     }
     const json = sub.toJSON();
     const prefEchecs = echecs !== null ? Boolean(echecs) : (loadSettings(environment()).notifEchecs !== false);
@@ -227,11 +256,8 @@ export async function synchroniserAbonnementPush({ echecs = null, forcer = false
     const reg = await globalThis.navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     let recree = false;
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(cle.publicKey),
-      });
+    if (!sub || !clesApplicationEgales(sub, cle.publicKey)) {
+      sub = await renouvelerAbonnementPush(reg, sub, cle.publicKey);
       recree = true;
     }
     const json = sub.toJSON();
@@ -285,12 +311,7 @@ function extraireRaisonRefus(body) {
   return texte.slice(0, 140);
 }
 
-/**
- * Envoie une notification de test à l'utilisateur courant et formate le résultat lisiblement.
- * @returns {Promise<{ ok: boolean, message: string, brut?: object }>}
- */
-export async function testerNotificationPush() {
-  const res = await apiRequest('push.test', {});
+function formaterResultatTest(res, { renouvele = false } = {}) {
   const appareils = Number(res?.appareils ?? 0);
   if (appareils === 0) {
     return {
@@ -302,9 +323,10 @@ export async function testerNotificationPush() {
   const resultats = Array.isArray(res?.resultats) ? res.resultats : [];
   const nbOk = resultats.filter((r) => Number(r.status) >= 200 && Number(r.status) < 300).length;
   if (nbOk === resultats.length && nbOk > 0) {
+    const base = `Notification envoyée à ${nbOk} appareil${nbOk > 1 ? 's' : ''}`;
     return {
       ok: true,
-      message: `Notification envoyée à ${nbOk} appareil${nbOk > 1 ? 's' : ''}`,
+      message: renouvele ? `Abonnement renouvelé. ${base}` : base,
       brut: res,
     };
   }
@@ -316,6 +338,43 @@ export async function testerNotificationPush() {
     message: `Refusée par ${fournisseur} : ${raison}`,
     brut: res,
   };
+}
+
+/**
+ * Envoie une notification de test à l'utilisateur courant et formate le résultat lisiblement.
+ * En cas de refus 403/404/410, renouvelle automatiquement l'abonnement de ce téléphone et relance une fois.
+ * @returns {Promise<{ ok: boolean, message: string, brut?: object }>}
+ */
+export async function testerNotificationPush() {
+  const res = await apiRequest('push.test', {});
+  const resultats = Array.isArray(res?.resultats) ? res.resultats : [];
+  const doitRenouveler = resultats.some((r) => [403, 404, 410].includes(Number(r.status)));
+
+  if (doitRenouveler && pushDisponible() && globalThis.Notification?.permission === 'granted' && getApercu() === null) {
+    const cle = await lireCleServeur();
+    if (cle?.enabled && cle?.publicKey) {
+      try {
+        const reg = await globalThis.navigator.serviceWorker.ready;
+        const ancienSub = await reg.pushManager.getSubscription();
+        const nouveauSub = await renouvelerAbonnementPush(reg, ancienSub, cle.publicKey);
+        const json = nouveauSub.toJSON();
+        const prefEchecs = loadSettings(environment()).notifEchecs !== false;
+        await apiRequest('push.abonner', {
+          endpoint: json.endpoint,
+          keys: json.keys ?? {},
+          appareil: nomAppareil(),
+          echecs: prefEchecs,
+        });
+        memoriserDerniereSynchro(getUtilisateur()?.id, json.endpoint, prefEchecs);
+        const res2 = await apiRequest('push.test', {});
+        return formaterResultatTest(res2, { renouvele: true });
+      } catch {
+        // Repli sur l'erreur initiale si le renouvellement échoue.
+      }
+    }
+  }
+
+  return formaterResultatTest(res);
 }
 
 /** Ouvre l'écran interne visé par une notification push (jamais d'URL externe). */

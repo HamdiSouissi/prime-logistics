@@ -57,28 +57,74 @@ function ariaLabelJour(dateIso) {
 }
 
 /**
- * Conflits du jour : même chauffeur affecté à plusieurs tournées le même jour
- * (la première reste en place, les suivantes sont marquées en conflit).
+ * Indexe les problèmes retournés par `planning.problemes` (une seule source de vérité).
  */
-function conflitsDuJour(affectations) {
-  const parChauffeur = new Map();
-  for (const affectation of affectations) {
-    const cle = String(affectation.chauffeur_id);
-    const liste = parChauffeur.get(cle) ?? [];
-    liste.push(affectation);
-    parChauffeur.set(cle, liste);
-  }
-  const parId = {};
-  for (const liste of parChauffeur.values()) {
-    if (liste.length < 2) continue;
-    const [premiere, ...autres] = liste;
-    for (const autre of autres) {
-      parId[String(autre.id)] = {
-        motif: `${nomCourt(autre.chauffeur_nom)} a déjà la ${premiere.tourtype_nom}`,
-      };
+function indexerProblemes(planningProblemes) {
+  const liste = Array.isArray(planningProblemes?.problemes) ? planningProblemes.problemes : [];
+  const chevauchementParAffId = new Map();
+  const problemesParAffId = new Map();
+  const problemesParDate = new Map();
+
+  for (const p of liste) {
+    const date = String(p?.date || '');
+    if (date !== '') {
+      problemesParDate.set(date, (problemesParDate.get(date) ?? 0) + 1);
+    }
+    const affs = Array.isArray(p?.affectations) ? p.affectations : [];
+    for (const aff of affs) {
+      const id = String(aff?.id ?? '');
+      if (id === '') continue;
+      if (p.type === 'chevauchement') {
+        const autre = affs.find((a) => String(a?.id ?? '') !== id) ?? null;
+        if (!chevauchementParAffId.has(id)) {
+          chevauchementParAffId.set(id, { probleme: p, autre });
+        }
+        problemesParAffId.set(id, p);
+      } else if (!problemesParAffId.has(id)) {
+        problemesParAffId.set(id, p);
+      }
     }
   }
-  return { parId, total: Object.keys(parId).length };
+
+  return {
+    liste,
+    total: Number(planningProblemes?.total ?? liste.length ?? 0),
+    chevauchementParAffId,
+    problemesParAffId,
+    problemesParDate,
+  };
+}
+
+/**
+ * Pour un jour donné, repère les autres tournées actives du même chauffeur
+ * (affichage gris discret « Aussi … » quand il n'y a pas de chevauchement).
+ */
+function autresTourneesMemeJour(affectations) {
+  const parChauffeur = new Map();
+  for (const aff of affectations) {
+    if (aff?.statut && aff.statut !== 'prevue' && aff.statut !== 'en_cours') continue;
+    const cid = String(aff?.chauffeur_id ?? '');
+    if (cid === '') continue;
+    const liste = parChauffeur.get(cid) ?? [];
+    liste.push(aff);
+    parChauffeur.set(cid, liste);
+  }
+  const parId = new Map();
+  for (const liste of parChauffeur.values()) {
+    if (liste.length < 2) continue;
+    for (const aff of liste) {
+      const autre = liste.find((a) => String(a.id) !== String(aff.id));
+      if (!autre) continue;
+      const dep = autre.depart_prevu ? String(autre.depart_prevu).slice(0, 5) : '05:00';
+      const fin = autre.fin_estimee || heureFinEstimee(dep, Number(autre.duree_estimee_s) || 0);
+      const plage = fin !== '' ? `${dep} → ${fin}` : dep;
+      parId.set(String(aff.id), {
+        nom: String(autre.tourtype_nom || ''),
+        plage,
+      });
+    }
+  }
+  return parId;
 }
 
 function jourSelection(semaine) {
@@ -148,7 +194,7 @@ function navigationSemaine(semaine) {
   ]);
 }
 
-function bandeDesJours(semaine, conflitsParJour) {
+function bandeDesJours(semaine, problemesParDate, problemesParAffId) {
   const choisi = jourSelection(semaine);
   const today = aujourdHuiIso();
   const bande = el('div', { className: 'gc planning-days', attrs: { role: 'tablist', 'aria-label': 'Jours de la semaine' } });
@@ -157,14 +203,12 @@ function bandeDesJours(semaine, conflitsParJour) {
     const date = new Date(`${jour.date}T12:00:00`);
     const estAujourdhui = jour.date === today;
     const estChoisi = jour.date === choisi;
-    const nbConflits = conflitsParJour[jour.date] ?? 0;
+    const nbConflits = problemesParDate.get(jour.date) ?? 0;
 
     const dots = el('span', { className: 'day-dots', attrs: { 'aria-hidden': 'true' } });
-    const nbAffectations = jour.affectations.length;
-    if (nbAffectations > 0) {
-      const conflits = conflitsDuJour(jour.affectations).parId;
+    if (jour.affectations.length > 0) {
       for (const aff of jour.affectations) {
-        const estEnConflit = Boolean(conflits[String(aff.id)]);
+        const estEnConflit = problemesParAffId.has(String(aff.id));
         dots.append(el('i', { className: `day-dot${estEnConflit ? ' day-dot--conflict' : ''}` }));
       }
     }
@@ -240,7 +284,7 @@ function lignesTourneesDuJour(affectations, statsListe) {
   return lignes;
 }
 
-function ligneAffectation({ tourtype, affectation, conflit, probleme, dateIso, passee, nomsTries }) {
+function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour, probleme, dateIso, passee, nomsTries }) {
   const couleur = couleurTournee(tourtype.nom, nomsTries);
   const nbPoints = Number(tourtype.points_actifs) || 0;
   const dureeS = Number(tourtype.duree_estimee_s) || 0;
@@ -283,19 +327,32 @@ function ligneAffectation({ tourtype, affectation, conflit, probleme, dateIso, p
     ? el('span', { className: 'planning-row__badge', text: 'Ordre modifié par le chauffeur' })
     : null;
 
+  let mention = null;
+  if (chevauchement) {
+    const autre = chevauchement.autre;
+    const texteChevauche = autre
+      ? `Chevauche ${autre.nom} · ${autre.debut} → ${autre.fin}`
+      : String(chevauchement.probleme?.message || 'Chevauchement d’horaires');
+    mention = el('div', { className: 'ell num planning-row__overlap', text: texteChevauche });
+  } else if (autreMemeJour) {
+    mention = el('div', {
+      className: 'sub num ell planning-row__also',
+      text: `Aussi ${autreMemeJour.nom} · ${autreMemeJour.plage}`,
+    });
+  }
+
   const contenu = [
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('div', { className: 'planning-row__body' }, [
       boutonOuvrirTournee(tourtype, affectation, dateIso, passee),
-      conflit
-        ? el('div', { className: 'ell planning-row__conflict', text: conflit.motif })
-        : el('div', { className: 'sub num ell', text: resume }),
+      el('div', { className: 'sub num ell', text: resume }),
+      mention,
       badgeModifie,
-    ]),
+    ].filter(Boolean)),
   ];
   const avatar = [
     el('span', {
-      className: `av${conflit ? ' av--conflict' : ''}`,
+      className: `av${chevauchement ? ' av--conflict' : ''}`,
       attrs: { 'aria-hidden': 'true' },
       text: initialesNom(affectation.chauffeur_nom),
     }),
@@ -319,7 +376,7 @@ function ligneAffectation({ tourtype, affectation, conflit, probleme, dateIso, p
     }, [svgTriangleProbleme(14)])
     : null;
 
-  const classes = `row planning-row--link${conflit ? ' planning-row--conflict' : ''}${passee ? ' is-past' : ''}`;
+  const classes = `row planning-row--link${chevauchement ? ' planning-row--conflict' : ''}${passee ? ' is-past' : ''}`;
   return el('div', { className: classes }, [...contenu, badgeProbleme].filter(Boolean));
 }
 
@@ -445,15 +502,17 @@ function corpsPlanning(state) {
 
   if (!semaine) return { corps: squelettePlanning(), aRegler: 0 };
 
-  const conflitsParJour = {};
-  for (const jour of semaine.days) {
-    conflitsParJour[jour.date] = conflitsDuJour(jour.affectations).total;
-  }
+  const {
+    total: nbProblemes,
+    chevauchementParAffId,
+    problemesParAffId,
+    problemesParDate,
+  } = indexerProblemes(state.planningProblemes);
 
   const jourChoisi = jourSelection(semaine);
   const jour = semaine.days.find((item) => item.date === jourChoisi) ?? semaine.days[0];
   const affectations = jour.affectations;
-  const conflits = conflitsDuJour(affectations);
+  const memeJourParAffId = autresTourneesMemeJour(affectations);
   const statsListe = Array.isArray(state.planningStats) ? state.planningStats : [];
   const nomsTries = statsListe.map((t) => t.nom);
   const lignes = lignesTourneesDuJour(affectations, statsListe);
@@ -461,7 +520,8 @@ function corpsPlanning(state) {
   const nbTournees = statsListe.length > 0 ? statsListe.length : affectations.length;
   const nbAffectees = affectations.filter((a) => a.chauffeur_nom).length;
   const nbSansChauffeur = lignes.filter((l) => l.affectation === null).length;
-  const aRegler = conflits.total + nbSansChauffeur;
+  const nbProblemesJour = problemesParDate.get(jour.date) ?? 0;
+  const aRegler = nbSansChauffeur + nbProblemesJour;
 
   const stats = el('div', { className: 'gc planning-stats' }, [
     el('div', { className: 'planning-stat' }, [
@@ -478,28 +538,21 @@ function corpsPlanning(state) {
     ]),
   ]);
 
-  const listeProblemes = Array.isArray(state.planningProblemes?.problemes) ? state.planningProblemes.problemes : [];
-  const problemesParAffId = new Map();
-  for (const p of listeProblemes) {
-    for (const aff of (p.affectations ?? [])) {
-      if (!problemesParAffId.has(String(aff.id))) {
-        problemesParAffId.set(String(aff.id), p);
-      }
-    }
-  }
-  const nbProblemes = Number(state.planningProblemes?.total ?? listeProblemes.length ?? 0);
-
   const passee = estPassee(jour.date);
   const liste = el('div', { className: 'gc planning-list' });
   if (lignes.length === 0) {
     liste.append(el('div', { className: 'planning-empty-note', text: 'Aucune tournée type enregistrée.' }));
   } else {
     for (const item of lignes) {
+      const affId = item.affectation ? String(item.affectation.id) : null;
+      const chevauchement = affId ? (chevauchementParAffId.get(affId) ?? null) : null;
+      const autreMemeJour = affId && !chevauchement ? (memeJourParAffId.get(affId) ?? null) : null;
       liste.append(ligneAffectation({
         tourtype: item.tourtype,
         affectation: item.affectation,
-        conflit: item.affectation ? (conflits.parId[String(item.affectation.id)] ?? null) : null,
-        probleme: item.affectation ? (problemesParAffId.get(String(item.affectation.id)) ?? null) : null,
+        chevauchement,
+        autreMemeJour,
+        probleme: affId ? (problemesParAffId.get(affId) ?? null) : null,
         dateIso: jour.date,
         passee,
         nomsTries,
@@ -515,7 +568,7 @@ function corpsPlanning(state) {
           type: 'button',
           'aria-label': `Régler les problèmes (${nbProblemes})`,
         },
-        on: { click: () => setState({ screen: SCREENS.PROBLEMES }) },
+        on: { click: () => setState({ screen: SCREENS.PROBLEMES, problemesOrigine: SCREENS.PLANNING }) },
       }, [
         svgTriangleProbleme(14),
         document.createTextNode(`Régler les problèmes (${nbProblemes})`),
@@ -547,7 +600,7 @@ function corpsPlanning(state) {
   return {
     corps: el('div', { className: 'win-body planning-scroll' }, [
       barreRepartir,
-      bandeDesJours(semaine, conflitsParJour),
+      bandeDesJours(semaine, problemesParDate, problemesParAffId),
       stats,
       el('p', { className: 'cap', text: legendeJourMajuscules(jour.date) }),
       liste,

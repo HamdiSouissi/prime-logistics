@@ -85,7 +85,8 @@ $router->register('planning.week', static function (Request $request) use ($sess
     $rows = $affectations->semaine($lundi);
     $statsService = new TourTypeStatsService($pdoDeSession($session));
     $entrepriseId = (string) $session['entreprise_id'];
-    $dureesCache = [];
+    $ttIds = array_map(static fn (array $r): string => (string) $r['tournee_type_id'], $rows);
+    $dureesCache = $statsService->dureesEstimeesTourneesTypes($entrepriseId, $ttIds);
     $jours = [];
     for ($i = 0; $i < 7; $i++) {
         $jourDate = $plusJours($lundi, $i);
@@ -101,11 +102,8 @@ $router->register('planning.week', static function (Request $request) use ($sess
             continue;
         }
         $ttId = (string) $row['tournee_type_id'];
-        if (!isset($dureesCache[$ttId])) {
-            $dureesCache[$ttId] = $statsService->dureeEstimeeTourneeType($entrepriseId, $ttId);
-        }
         $departStr = $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null;
-        $dureeS = $dureesCache[$ttId];
+        $dureeS = $dureesCache[$ttId] ?? 0;
         $finEstimee = null;
         if ($departStr !== null && $dureeS > 0) {
             $finMin = ConflitHoraireService::heureEnMinutes($departStr) + (int) round($dureeS / 60);

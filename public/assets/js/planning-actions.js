@@ -7,13 +7,14 @@ import { SCREENS, getState, setState, updateQuietly } from './state.js';
 import { apiRequest, formaterErreurApi, invaliderCacheApi } from './api.js';
 import { getUtilisateur, getEntreprise } from './auth.js';
 import { show } from './ui/island.js';
-import { notifierBureau } from './liquid-glass.js';
+import { appliquerCompteursDock, notifierBureau } from './liquid-glass.js';
 import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
 import { prenomDe } from './bureau-format.js';
 import { ouvrirAlerteConflitHoraire, pulserElement } from './ui/conflit-horaire.js';
 
 const planningWeekCache = new Map(); // lundi ISO -> réponse planning.week
 let planningGeneration = 0;
+let problemesEnVol = null;
 
 function ajouterJoursIso(dateIso, jours) {
   const date = new Date(`${dateIso}T12:00:00`);
@@ -129,7 +130,7 @@ export async function chargerPlanning(force = false, { silencieux = false } = {}
     const [weekData, stats, problemes] = await Promise.all([
       apiRequest('planning.week', { date: iso }),
       chargerTourTypesStats().catch(() => getState().planningStats),
-      apiRequest('planning.problemes', {}).catch(() => getState().planningProblemes),
+      chargerProblemes().catch(() => getState().planningProblemes),
     ]);
     if (weekData && Array.isArray(weekData.days)) {
       planningWeekCache.set(weekData.lundi || lundi, weekData);
@@ -171,7 +172,7 @@ async function rechargerSemaine() {
     const [data, stats, problemes] = await Promise.all([
       apiRequest('planning.week', { date: iso }),
       chargerTourTypesStats().catch(() => null),
-      apiRequest('planning.problemes', {}).catch(() => null),
+      chargerProblemes().catch(() => null),
     ]);
     if (data && Array.isArray(data.days)) {
       planningWeekCache.set(data.lundi || lundi, data);
@@ -190,11 +191,23 @@ async function rechargerSemaine() {
   }
 }
 
-/** Recharge la liste « Problèmes à régler ». */
-export async function chargerProblemes() {
-  const res = await apiRequest('planning.problemes', {});
-  setState({ planningProblemes: res });
-  return res;
+/** Recharge la liste « Problèmes à régler » (un seul appel partagé si déjà en vol). */
+export function chargerProblemes() {
+  if (problemesEnVol) return problemesEnVol;
+  problemesEnVol = apiRequest('planning.problemes', {})
+    .then((res) => {
+      if (res && Array.isArray(res.problemes)) {
+        setState({ planningProblemes: res });
+        appliquerCompteursDock({
+          problemes: Number(res.total ?? res.problemes.length ?? 0),
+        });
+      }
+      return res;
+    })
+    .finally(() => {
+      problemesEnVol = null;
+    });
+  return problemesEnVol;
 }
 
 /**
