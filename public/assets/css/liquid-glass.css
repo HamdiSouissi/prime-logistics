@@ -5093,13 +5093,6 @@ body.role-bureau [data-ecran="statistiques"] .st-reco__texte {
     zoom: .875;
   }
 
-  /* Conserve une cible ⋯ de 30 × 30 px mesurée à l'écran malgré le zoom .875. */
-  body.role-bureau [data-ecran="planning"] .planning-row__more {
-    flex: 0 0 calc(30px / .875);
-    width: calc(30px / .875);
-    height: calc(30px / .875);
-  }
-
   body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .win > * {
     zoom: .9;
   }
@@ -5561,6 +5554,15 @@ body.role-bureau [data-ecran="planning"] .planning-row__more {
   justify-content: center;
   cursor: pointer;
   transition: background 150ms ease-out;
+}
+
+@media (min-width: 1024px) and (min-height: 600px) {
+  /* Conserve une cible ⋯ de 30 × 30 px mesurée à l'écran malgré le zoom .875. */
+  body.role-bureau [data-ecran="planning"] .planning-row__more {
+    flex: 0 0 calc(30px / .875);
+    width: calc(30px / .875);
+    height: calc(30px / .875);
+  }
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__more:hover,
