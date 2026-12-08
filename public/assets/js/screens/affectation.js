@@ -5,6 +5,8 @@ import { getUtilisateur } from '../auth.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { creerChampHeure, validerHeure24 } from '../ui/heure-24h.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { creerIndicateurActivite } from '../ui/lg-activity.js';
+import { estLibreSurCreneau } from '../ui/conflit-horaire.js';
 import { notifierBureau } from '../liquid-glass.js';
 import {
   couleurTournee,
@@ -126,12 +128,21 @@ function raisonTourneeType(tt, affectationsJour, conflitsSet) {
   return { texte: `Déjà affectée à ${nomCourt(affs[0].chauffeur_nom)}`, priorite: 3 };
 }
 
-function etatChauffeur(compte, sheet, affectationsJour, tourtypeSelectionne, moi) {
+function libelleOccupationChauffeur(aff, statsListe) {
+  if (!aff) return '';
+  const debut = aff.depart_prevu ? String(aff.depart_prevu).slice(0, 5) : '';
+  const tt = Array.isArray(statsListe) ? statsListe.find((t) => String(t.id) === String(aff.tourtype_id)) : null;
+  const dureeS = Number(aff.duree_estimee_s || tt?.duree_estimee_s || 0);
+  const fin = aff.fin_estimee || (debut && dureeS > 0 ? heureFinEstimee(debut, dureeS) : '');
+  return `A déjà ${aff.tourtype_nom}${debut ? ` · ${debut}${fin ? ` → ${fin}` : ''}` : ''}`;
+}
+
+function etatChauffeur(compte, sheet, affectationsJour, tourtypeSelectionne, moi, statsListe) {
   const autre = affectationsJour.find((a) => String(a.chauffeur_id) === String(compte.id)
     && String(a.id) !== String(sheet.affectationId ?? ''));
   if (autre) {
     return {
-      texte: `Déjà sur la ${autre.tourtype_nom}`,
+      texte: libelleOccupationChauffeur(autre, statsListe),
       classe: 'affecter-opt__state--brown',
       priorite: 3,
       estMoi: false,
@@ -395,14 +406,29 @@ export function renderAffectation(root, state) {
         className: 'gc affecter-drivers affecter-mod-drivers',
         attrs: { role: 'radiogroup', 'aria-label': 'Chauffeur' },
       });
-      const comptesTries = [...chauffeursActifs].sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr'));
-      for (const compte of comptesTries) {
+      const statsListe = options.tourtypes ?? [];
+      const creneau = sheet.trierLibresSurCreneau ? sheet.creneauConflit : null;
+      const comptesTries = [...chauffeursActifs]
+        .map((compte) => {
+          const affs = affectationsDateCible.filter((a) => String(a.chauffeur_id) === String(compte.id)
+            && String(a.id) !== String(sheet.affectationId)
+            && (a.statut === 'prevue' || a.statut === 'en_cours'));
+          const plages = affs.map((a) => {
+            const d = a.depart_prevu ? String(a.depart_prevu).slice(0, 5) : '05:00';
+            const tt = statsListe.find((t) => String(t.id) === String(a.tourtype_id));
+            const f = a.fin_estimee || heureFinEstimee(d, Number(a.duree_estimee_s || tt?.duree_estimee_s || 0)) || d;
+            return { debut: d, fin: f };
+          });
+          const libre = creneau ? estLibreSurCreneau(plages, creneau.debut, creneau.fin) : false;
+          return { compte, autre: affs[0] ?? null, libre };
+        })
+        .sort((a, b) => {
+          if (creneau && a.libre !== b.libre) return Number(b.libre) - Number(a.libre);
+          return String(a.compte.nom).localeCompare(String(b.compte.nom), 'fr');
+        });
+      for (const { compte, autre, libre } of comptesTries) {
         const sel = String(compte.id) === String(sheet?.chauffeurId);
-        const autre = affectationsDateCible.find((a) => String(a.chauffeur_id) === String(compte.id)
-          && String(a.id) !== String(sheet.affectationId));
-        const mentionOccupe = autre
-          ? `A déjà ${autre.tourtype_nom}${autre.depart_prevu ? ` · ${String(autre.depart_prevu).slice(0, 5)}` : ''}`
-          : '';
+        const mentionOccupe = autre ? libelleOccupationChauffeur(autre, statsListe) : '';
         const radio = el('input', {
           className: 'rep-cb',
           attrs: {
@@ -418,11 +444,14 @@ export function renderAffectation(root, state) {
             },
           },
         });
+        const sousNode = creneau && libre
+          ? el('span', { className: 'pl-libre-creneau', text: 'Libre sur ce créneau' })
+          : (mentionOccupe ? el('span', { className: 'sub num', text: mentionOccupe }) : null);
         listeChauffeurs.append(el('label', { className: `opt${sel ? ' sel' : ''}` }, [
           el('span', { className: 'av', attrs: { 'aria-hidden': 'true' }, text: initialesNom(compte.nom) }),
           el('span', { className: 'affecter-opt__body' }, [
             el('span', { className: 'affecter-opt__title', text: nomCourt(compte.nom) }),
-            mentionOccupe ? el('span', { className: 'sub num', text: mentionOccupe }) : null,
+            sousNode,
           ]),
           radio,
         ]));
@@ -432,10 +461,11 @@ export function renderAffectation(root, state) {
     btnSubmit = el('button', {
       type: 'button',
       className: 'pill pk affecter-submit',
-      text: 'Enregistrer',
       attrs: { disabled: calculerDesactive(sheet.depart) },
       on: { click: () => void enregistrerAffectation() },
-    });
+    }, sheet?.saving
+      ? [creerIndicateurActivite({ taille: 16, clair: true }), document.createTextNode(' Enregistrement…')]
+      : [document.createTextNode('Enregistrer')]);
 
     enfants.push(
       carteModif,
@@ -507,9 +537,24 @@ export function renderAffectation(root, state) {
     }
 
     const tourtypeSelectionne = options.tourtypes.find((t) => String(t.id) === String(sheet?.tourtypeId)) ?? null;
+    const creneau = sheet?.trierLibresSurCreneau ? sheet?.creneauConflit : null;
     const comptesOrdonnes = [...options.comptes]
-      .map((c) => ({ compte: c, etat: etatChauffeur(c, sheet, affectationsJour, tourtypeSelectionne, moi) }))
+      .map((c) => {
+        const etat = etatChauffeur(c, sheet, affectationsJour, tourtypeSelectionne, moi, options.tourtypes);
+        const affs = affectationsJour.filter((a) => String(a.chauffeur_id) === String(c.id)
+          && String(a.id) !== String(sheet.affectationId ?? '')
+          && (a.statut === 'prevue' || a.statut === 'en_cours'));
+        const plages = affs.map((a) => {
+          const d = a.depart_prevu ? String(a.depart_prevu).slice(0, 5) : '05:00';
+          const tt = options.tourtypes.find((t) => String(t.id) === String(a.tourtype_id));
+          const f = a.fin_estimee || heureFinEstimee(d, Number(a.duree_estimee_s || tt?.duree_estimee_s || 0)) || d;
+          return { debut: d, fin: f };
+        });
+        const libre = creneau ? estLibreSurCreneau(plages, creneau.debut, creneau.fin) : false;
+        return { compte: c, etat, libre };
+      })
       .sort((a, b) => {
+        if (creneau && a.libre !== b.libre) return Number(b.libre) - Number(a.libre);
         const selA = String(a.compte.id) === String(sheet?.chauffeurId) ? 0 : 1;
         const selB = String(b.compte.id) === String(sheet?.chauffeurId) ? 0 : 1;
         if (selA !== selB) return selA - selB;
@@ -518,7 +563,7 @@ export function renderAffectation(root, state) {
       });
 
     const chGroupe = el('div', { className: 'gc affecter-drivers', attrs: { role: 'radiogroup', 'aria-label': 'Chauffeur' } });
-    for (const { compte, etat } of comptesOrdonnes) {
+    for (const { compte, etat, libre } of comptesOrdonnes) {
       const sel = String(compte.id) === String(sheet?.chauffeurId);
       const nomAffiche = `${nomCourt(compte.nom)}${etat.estMoi ? ' (vous)' : ''}`;
       chGroupe.append(el('button', {
@@ -530,7 +575,9 @@ export function renderAffectation(root, state) {
         el('span', { className: 'av', attrs: { 'aria-hidden': 'true' }, text: initialesNom(compte.nom) }),
         el('span', { className: 'affecter-opt__body' }, [
           el('span', { className: 'affecter-opt__title', text: nomAffiche }),
-          el('span', { className: etat.classe, text: etat.texte }),
+          creneau && libre
+            ? el('span', { className: 'pl-libre-creneau', text: 'Libre sur ce créneau' })
+            : el('span', { className: etat.classe, text: etat.texte }),
         ]),
         sel ? iconeCoche() : null,
       ]));
@@ -580,10 +627,11 @@ export function renderAffectation(root, state) {
         el('button', {
           type: 'button',
           className: 'pill pk affecter-submit',
-          text: libelleSubmit,
           attrs: { disabled: !sheet?.tourtypeId || !sheet?.chauffeurId || Boolean(sheet?.saving) },
           on: { click: () => void enregistrerAffectation() },
-        }),
+        }, sheet?.saving
+          ? [creerIndicateurActivite({ taille: 16, clair: true }), document.createTextNode(' Vérification…')]
+          : [document.createTextNode(libelleSubmit)]),
       ]),
       sheet?.affectationId
         ? el('button', {

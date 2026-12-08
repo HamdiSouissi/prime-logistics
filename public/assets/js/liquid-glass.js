@@ -4,6 +4,7 @@
 // Le chauffeur et le mode sans compte gardent le design V1.1 (« Clarté »).
 
 import { el } from './ui/dom.js';
+import { apiRequest } from './api.js';
 import { ICONE_TOURNEES_SVG } from './ui/icones-dock.js';
 import { clearIsland } from './ui/island.js';
 import { estModeCompte, getUtilisateur } from './auth.js';
@@ -26,6 +27,7 @@ import {
 export const ECRANS_BUREAU = new Set([
   SCREENS.PLANNING,
   SCREENS.AFFECTATION,
+  SCREENS.PROBLEMES,
   SCREENS.TOURTYPES,
   SCREENS.TOURTYPE,
   SCREENS.ADDPOINT,
@@ -94,10 +96,86 @@ let dock = null;
 let depotDock = true;
 let dernierEcranBureau = SCREENS.PLANNING;
 let etaitBureau = null;
+let compteursBureau = { points: null, tournees: null, problemes: null };
+let timerCompteursDock = null;
+
+const PASTILLES_DOCK = {
+  planning: 'rouge',
+  points: 'gris',
+  tournees: 'gris',
+};
+
+/** Formate un compteur de pastille du Dock (plafonné à « 999+ »). */
+export function formaterPastilleDock(valeur) {
+  const n = Math.max(0, Math.floor(Number(valeur) || 0));
+  if (n <= 0) return '';
+  return n > 999 ? '999+' : String(n);
+}
+
+function mettreAJourPastille(cle, nomBase, valeur, nomSingulier, nomPluriel) {
+  if (!dock) return;
+  const item = dock.querySelector(`.di[data-cle="${cle}"]`);
+  const badge = item?.querySelector('.dock-badge');
+  if (!item || !badge) return;
+
+  const n = Math.max(0, Math.floor(Number(valeur) || 0));
+  const texte = formaterPastilleDock(n);
+  const precedent = badge.dataset.valeur ?? '';
+
+  if (n > 0) {
+    badge.textContent = texte;
+    badge.hidden = false;
+    badge.dataset.valeur = String(n);
+    const libelle = nomSingulier
+      ? `${nomBase} (${n} ${n > 1 ? nomPluriel : nomSingulier})`
+      : `${nomBase} (${n})`;
+    item.setAttribute('aria-label', libelle);
+
+    if (precedent !== '' && precedent !== String(n)) {
+      badge.classList.remove('dock-badge--pop');
+      void badge.offsetWidth;
+      badge.classList.add('dock-badge--pop');
+    }
+  } else {
+    badge.textContent = '';
+    badge.hidden = true;
+    badge.dataset.valeur = '0';
+    item.setAttribute('aria-label', nomBase);
+  }
+}
+
+/** Applique les compteurs `{ points, tournees, problemes }` aux 3 pastilles du Dock bureau. */
+export function appliquerCompteursDock(compteurs) {
+  if (!compteurs || typeof compteurs !== 'object') return;
+  if ('problemes' in compteurs) {
+    compteursBureau.problemes = Number(compteurs.problemes) || 0;
+    mettreAJourPastille('planning', 'Planning', compteursBureau.problemes, 'problème', 'problèmes');
+  }
+  if ('points' in compteurs) {
+    compteursBureau.points = Number(compteurs.points) || 0;
+    mettreAJourPastille('points', 'Points', compteursBureau.points, null, null);
+  }
+  if ('tournees' in compteurs) {
+    compteursBureau.tournees = Number(compteurs.tournees) || 0;
+    mettreAJourPastille('tournees', 'Tournées', compteursBureau.tournees, null, null);
+  }
+}
+
+/** Recharge les compteurs du Dock bureau depuis `bureau.compteurs`. */
+export async function rafraichirCompteursDock() {
+  if (!estBureau()) return null;
+  try {
+    const data = await apiRequest('bureau.compteurs', {});
+    appliquerCompteursDock(data);
+    return data;
+  } catch {
+    return null;
+  }
+}
 
 /** Clé d'icône du Dock associée à un écran bureau. */
 export function cleDockPourEcran(ecran) {
-  if (ecran === SCREENS.AFFECTATION || ecran === SCREENS.TOURNEE_LIBRE) return 'planning';
+  if (ecran === SCREENS.AFFECTATION || ecran === SCREENS.TOURNEE_LIBRE || ecran === SCREENS.PROBLEMES) return 'planning';
   if (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT) return 'tournees';
   if (ecran === SCREENS.RGPD) return 'reglages';
   return DESTINATIONS.find((d) => d.ecran === ecran)?.cle ?? null;
@@ -221,6 +299,13 @@ function construireDock() {
     if (destination.separe) dock.append(el('span', { className: 'dock-sep', attrs: { 'aria-hidden': 'true' } }));
     const ic = el('span', { className: `ic ic--${destination.cle}` });
     ic.innerHTML = GLYPHES[destination.cle];
+    const tonPastille = PASTILLES_DOCK[destination.cle];
+    if (tonPastille) {
+      ic.append(el('span', {
+        className: `dock-badge dock-badge--${tonPastille}`,
+        attrs: { hidden: 'hidden', 'aria-hidden': 'true' },
+      }));
+    }
     const item = el('button', {
       type: 'button',
       className: 'di',
@@ -323,6 +408,20 @@ export function initLiquidGlass() {
   construireDock();
   // Ordinateur : fenêtres déplaçables, réductibles et redimensionnables (façon macOS).
   initFenetresBureau({ recadrer: () => window.requestAnimationFrame(recadrerPointsBureau) });
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pl:compteurs-dirty', () => {
+      if (estBureau()) void rafraichirCompteursDock();
+    });
+    if (!timerCompteursDock) {
+      timerCompteursDock = window.setInterval(() => {
+        if (estBureau() && document.visibilityState === 'visible') {
+          void rafraichirCompteursDock();
+        }
+      }, 60_000);
+      timerCompteursDock?.unref?.();
+    }
+  }
 }
 
 /** Applique l'isolation #bureau-root, le masquage chauffeur, les classes et le Dock. */
@@ -368,6 +467,9 @@ export function majModeBureau(state) {
   if (etaitBureau !== bureau) {
     etaitBureau = bureau;
     invalidateMapSize();
+    if (bureau) {
+      void rafraichirCompteursDock();
+    }
   }
 
   if (bureau) {

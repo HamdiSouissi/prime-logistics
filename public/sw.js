@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v117';
-const ASSET_VERSION = 'v117';
+const VERSION = 'prime-v118';
+const ASSET_VERSION = 'v118';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -108,6 +108,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/repartition.js',
   '/assets/js/screens/tournee-libre.js',
   '/assets/js/screens/tournee-libre-points.js',
+  '/assets/js/screens/problemes.js',
   '/assets/js/screens/historique-chauffeur.js',
   '/assets/js/screens/failure.js',
   '/assets/js/backup.js',
@@ -135,6 +136,7 @@ const SHELL_ASSETS = [
   '/assets/js/ui/lg-activity.js',
   '/assets/js/ui/ecart.js',
   '/assets/js/ui/lg-alert.js',
+  '/assets/js/ui/conflit-horaire.js',
   '/assets/js/ui/lg-archived-places.js',
   '/assets/js/ui/lg-depart.js',
   '/assets/js/ui/lg-panel.js',

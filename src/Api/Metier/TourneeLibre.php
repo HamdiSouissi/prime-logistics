@@ -9,6 +9,7 @@ use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
+use PrimeLogistics\Services\ConflitHoraireService;
 use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Support\Logger;
 
@@ -137,6 +138,7 @@ $enregistrerTourneeLibre = static function (
             array_map(static fn (string $pid): array => ['id' => $pid, 'archive' => false], $pointIds)
         );
         $affectationId = $affectationsRepo->creerLibre($date, $tourTypeId, $chauffeurId, $heureDepart);
+        $affectationsRepo->reinitialiserConflitsIgnores($date, $chauffeurId);
         $pdo->commit();
     } catch (\Throwable $error) {
         if ($pdo->inTransaction()) {
@@ -202,6 +204,13 @@ $router->register('tourneelibre.creer', static function (Request $request) use (
 
     if ($pointIds === [] || count($pointIds) > 50) {
         Response::error('INVALID_POINTS', 'Sélectionnez entre 1 et 50 points.', 400);
+    }
+
+    if (empty($payload['confirmer_conflit'])) {
+        $verif = (new ConflitHoraireService($pdo))->verifier($entrepriseId, $date, $chauffeurId, $heureDepart, null, $pointIds);
+        if ($verif['niveau'] === 'chevauchement') {
+            Response::error('CONFLIT_HORAIRE', 'Conflit d’horaires détecté pour ce chauffeur.', 409, $verif);
+        }
     }
 
     $affectation = $enregistrerTourneeLibre($pdo, $entrepriseId, $date, $jjmm, $heureDepart, $chauffeurId, $pointIds, $nomPersonnalise);
@@ -288,6 +297,13 @@ $router->register('tourneelibre.reutiliser', static function (Request $request) 
 
         if ($pointIds === []) {
             Response::error('NO_POINTS_AVAILABLE', 'Aucun point de cette tournée n’est encore disponible.', 409);
+        }
+    }
+
+    if (empty($payload['confirmer_conflit'])) {
+        $verif = (new ConflitHoraireService($pdo))->verifier($entrepriseId, $date, $chauffeurId, $heureDepart, null, $pointIds);
+        if ($verif['niveau'] === 'chevauchement') {
+            Response::error('CONFLIT_HORAIRE', 'Conflit d’horaires détecté pour ce chauffeur.', 409, $verif);
         }
     }
 

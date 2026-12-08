@@ -615,29 +615,9 @@ body.lg-chauffeur .ch-di__dot {
 body.lg-chauffeur .ch-di[aria-current="page"] .ch-di__dot { background: #1C1C1E; }
 
 body.lg-chauffeur .ch-di__badge {
-  position: absolute;
   top: -4px;
   right: 4px;
-  z-index: 2;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #FF3B30;
-  color: #FFFFFF;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  border: 1.5px solid rgba(255, 255, 255, .92);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, .24);
-  pointer-events: none;
 }
-
-body.lg-chauffeur .ch-di__badge[hidden] { display: none; }
 
 /* ------------------------------------------------------------------ En-tête sur la carte */
 

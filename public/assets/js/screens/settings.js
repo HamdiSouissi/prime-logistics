@@ -14,7 +14,7 @@ import { lancerMiseAJourSilencieuse, openRefreshSheet } from '../refresh.js';
 import { lireVersionServiceWorker } from '../pwa.js';
 import { dayKey, listTours } from '../history-store.js';
 import { exportRows, historyExportTable } from '../import-actions.js';
-import { apiRequest, derniereSynchro } from '../api.js';
+import { apiRequest, derniereSynchro, formaterErreurApi } from '../api.js';
 import { getUtilisateur, getEntreprise, getApercu, majEntrepriseReglages, apresDeconnexion, purgerDonneesLocales } from '../auth.js';
 import { ouvrirEquipe } from '../equipe-actions.js';
 import { createAutocomplete } from '../autocomplete.js';
@@ -38,8 +38,9 @@ import { formatHeure24 } from '../ui/format.js';
 import { openInstallGuide } from '../install.js';
 import {
   activerNotifications, desactiverNotifications, endpointPushActuel,
-  etatPush, synchroniserAbonnementPush,
+  etatPush, synchroniserAbonnementPush, testerNotificationPush,
 } from '../push.js';
+import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { ouvrirPartage } from '../share.js';
 import { isStandalone } from '../pwa.js';
 import { initialesNom } from '../bureau-format.js';
@@ -1739,67 +1740,184 @@ function openMotDePasseBureau() {
   });
 }
 
-function construireLignePushChauffeur() {
-  const sw = switchControl(false, async (on) => {
-    sw.disabled = true;
-    if (on) {
-      const res = await activerNotifications();
-      sw.classList.toggle('is-on', res.ok);
-      sw.setAttribute('aria-checked', String(res.ok));
-      if (res.reason === 'denied') {
-        detailNode.textContent = 'Refusées dans les réglages du téléphone';
-        sw.style.opacity = '0.45';
-        return;
-      }
-    } else {
-      await desactiverNotifications();
-    }
-    sw.disabled = false;
-  }, 'Recevoir les notifications sur ce téléphone');
-  const detailNode = el('span', { className: 'pl-vrow__sub', text: 'Recevoir les notifications sur ce téléphone' });
-  const copy = el('span', { className: 'pl-vrow__copy' }, [
-    el('span', { className: 'pl-vrow__title', text: 'Notifications' }),
-    detailNode,
-  ]);
-  const rightSlot = el('span', { className: 'pl-vrow__push-slot' }, [sw]);
-  const row = el('div', { className: 'pl-vrow' }, [
-    el('span', { className: 'pl-set__tile pl-vrow__tile pl-set__tile--red' }, [icon('bell', 16, { stroke: 2.2 })]),
-    copy,
-    rightSlot,
+function libelleAutorisationPush(etat) {
+  if (!etat?.disponible || etat?.iosNonInstalle) return 'Non disponible (installez l’application)';
+  if (etat.permission === 'granted') return 'Accordée';
+  if (etat.permission === 'denied') return 'Refusée';
+  return 'Pas encore demandée';
+}
+
+function construireBlocEtatEtTestPush() {
+  const valAuth = el('span', { className: 'lg-push-row__val', text: 'Vérification…' });
+  const valAbo = el('span', { className: 'lg-push-row__val', text: '…' });
+  const valServeur = el('span', { className: 'lg-push-row__val', text: '…' });
+
+  const sectionCap = el('p', { className: 'lg-panel__cap cap', text: 'ÉTAT' });
+  const carteEtat = el('div', { className: 'lg-panel__card gc' }, [
+    el('div', { className: 'lg-panel__row row' }, [
+      el('span', { className: 'lg-push-row__lbl', text: 'Autorisation' }),
+      valAuth,
+    ]),
+    el('div', { className: 'lg-panel__row row' }, [
+      el('span', { className: 'lg-push-row__lbl', text: 'Abonnement de ce téléphone' }),
+      valAbo,
+    ]),
+    el('div', { className: 'lg-panel__row row' }, [
+      el('span', { className: 'lg-push-row__lbl', text: 'Serveur' }),
+      valServeur,
+    ]),
   ]);
 
+  const majEtat = (etat) => {
+    valAuth.textContent = libelleAutorisationPush(etat);
+    valAbo.textContent = etat?.abonne ? 'Actif' : 'Absent';
+    valServeur.textContent = etat?.enabled ? 'Prêt' : 'Non configuré';
+  };
+
+  let enCours = false;
+  const btnTest = el('button', {
+    type: 'button',
+    className: 'pill pg lg-push-test-btn',
+    text: 'Envoyer une notification de test',
+    on: {
+      click: async () => {
+        if (enCours) return;
+        enCours = true;
+        btnTest.disabled = true;
+        btnTest.replaceChildren(
+          creerIndicateurActivite({ taille: 16 }),
+          document.createTextNode(' Envoi du test…'),
+        );
+        try {
+          const res = await testerNotificationPush();
+          ouvrirAlerte({
+            icone: res.ok ? 'bell' : 'warning',
+            titre: 'Notification de test',
+            message: res.message,
+            boutons: [{ libelle: 'OK', role: 'default' }],
+          });
+        } catch (err) {
+          ouvrirAlerte({
+            icone: 'warning',
+            titre: 'Notification de test',
+            message: formaterErreurApi(err),
+            boutons: [{ libelle: 'OK', role: 'default' }],
+          });
+        } finally {
+          enCours = false;
+          btnTest.disabled = false;
+          btnTest.textContent = 'Envoyer une notification de test';
+          void etatPush().then(majEtat);
+        }
+      },
+    },
+  });
+
+  return { sectionCap, carteEtat, btnTest, majEtat };
+}
+
+function construireSwitchPushPanneau(onMajEtat, echecsPref = null) {
+  const pushRow = el('div', { className: 'lg-panel__row' });
+  const pushHint = el('span', { className: 'lg-panel__hint', text: 'Vérification…' });
+  const pushTitle = el('div', { className: 'pl-vrow__copy' }, [
+    el('span', { text: 'Recevoir les notifications sur ce téléphone' }),
+    pushHint,
+  ]);
+  const pushSwitch = switchControl(false, async (on) => {
+    pushSwitch.disabled = true;
+    if (on) {
+      const opts = echecsPref === null ? {} : { echecs: echecsPref() };
+      const res = await activerNotifications(opts);
+      pushSwitch.classList.toggle('is-on', res.ok);
+      pushSwitch.setAttribute('aria-checked', String(res.ok));
+      if (res.reason === 'denied') {
+        pushHint.textContent = 'Refusées dans les réglages du téléphone';
+        pushSwitch.style.opacity = '0.45';
+        void etatPush().then((et) => onMajEtat?.(et));
+        return;
+      }
+      pushHint.textContent = res.ok ? 'Activées sur cet appareil' : 'Désactivées';
+    } else {
+      await desactiverNotifications();
+      pushHint.textContent = 'Désactivées';
+    }
+    pushSwitch.disabled = false;
+    void etatPush().then((et) => onMajEtat?.(et));
+  }, 'Recevoir les notifications sur ce téléphone');
+  pushRow.append(pushTitle, pushSwitch);
+
   void etatPush().then((etat) => {
+    onMajEtat?.(etat);
     if (etat.iosNonInstalle) {
-      detailNode.textContent = 'Installez l’application pour recevoir les notifications';
+      pushHint.textContent = 'Installez l’application pour recevoir les notifications';
       const aide = el('button', {
         type: 'button',
         className: 'pl-link pl-link--inline',
         text: 'Installer',
         on: { click: () => openInstallGuide() },
       });
-      rightSlot.replaceChildren(aide);
+      pushRow.replaceChildren(pushTitle, aide);
       return;
     }
     if (etat.permission === 'denied') {
-      detailNode.textContent = 'Refusées dans les réglages du téléphone';
-      sw.disabled = true;
-      sw.style.opacity = '0.45';
-      sw.classList.remove('is-on');
-      sw.setAttribute('aria-checked', 'false');
+      pushHint.textContent = 'Refusées dans les réglages du téléphone';
+      pushSwitch.disabled = true;
+      pushSwitch.style.opacity = '0.45';
       return;
     }
     if (!etat.disponible || !etat.enabled) {
-      detailNode.textContent = !etat.disponible
-        ? 'Indisponibles sur ce navigateur'
-        : 'Notifications push désactivées';
-      sw.disabled = true;
-      sw.style.opacity = '0.45';
+      pushHint.textContent = !etat.disponible ? 'Indisponibles sur ce navigateur' : 'Non activées sur le serveur';
+      pushSwitch.disabled = true;
+      pushSwitch.style.opacity = '0.45';
       return;
     }
-    sw.classList.toggle('is-on', etat.abonne);
-    sw.setAttribute('aria-checked', String(etat.abonne));
+    pushHint.textContent = etat.abonne ? 'Activées sur cet appareil' : 'Désactivées';
+    pushSwitch.classList.toggle('is-on', etat.abonne);
+    pushSwitch.setAttribute('aria-checked', String(etat.abonne));
   });
 
+  return pushRow;
+}
+
+function openNotificationsChauffeur(onFermer) {
+  ouvrirPanneau({
+    titre: 'Notifications',
+    largeur: 400,
+    onFermer,
+    construire(corps) {
+      const blocEtat = construireBlocEtatEtTestPush();
+      const pushRow = construireSwitchPushPanneau((et) => blocEtat.majEtat(et));
+      corps.append(
+        el('p', { className: 'lg-panel__hint', text: 'Soyez prévenu dès qu’une tournée est planifiée ou modifiée.' }),
+        el('div', { className: 'lg-panel__card' }, [pushRow]),
+        blocEtat.sectionCap,
+        blocEtat.carteEtat,
+        blocEtat.btnTest,
+      );
+    },
+  });
+}
+
+function construireLignePushChauffeur() {
+  const row = v11Row({
+    glyph: 'bell',
+    tone: 'red',
+    title: 'Notifications',
+    detail: 'Vérification…',
+    chevron: true,
+    onActivate: () => openNotificationsChauffeur(() => { void actualiserResume(); }),
+  });
+  const detailNode = row.querySelector('.pl-vrow__sub');
+  const actualiserResume = async () => {
+    const etat = await etatPush();
+    if (!detailNode) return;
+    if (etat.iosNonInstalle) detailNode.textContent = 'Installez l’application pour recevoir les notifications';
+    else if (etat.permission === 'denied') detailNode.textContent = 'Refusées dans les réglages du téléphone';
+    else if (!etat.disponible) detailNode.textContent = 'Indisponibles sur ce navigateur';
+    else if (!etat.enabled) detailNode.textContent = 'Non configurées sur le serveur';
+    else detailNode.textContent = etat.abonne ? 'Activées sur cet appareil' : 'Désactivées';
+  };
+  void actualiserResume();
   return row;
 }
 
@@ -1809,58 +1927,11 @@ function openNotificationsBureau() {
     titre: 'Notifications',
     largeur: 400,
     construire(corps) {
-      const pushRow = el('div', { className: 'lg-panel__row' });
-      const pushHint = el('span', { className: 'lg-panel__hint', text: 'Vérification…' });
-      const pushTitle = el('div', { className: 'pl-vrow__copy' }, [
-        el('span', { text: 'Recevoir les notifications sur ce téléphone' }),
-        pushHint,
-      ]);
-      const pushSwitch = switchControl(false, async (on) => {
-        pushSwitch.disabled = true;
-        if (on) {
-          const res = await activerNotifications({ echecs: loadSettings(environment()).notifEchecs !== false });
-          pushSwitch.classList.toggle('is-on', res.ok);
-          pushSwitch.setAttribute('aria-checked', String(res.ok));
-          if (res.reason === 'denied') {
-            pushHint.textContent = 'Refusées dans les réglages du téléphone';
-            pushSwitch.style.opacity = '0.45';
-            return;
-          }
-        } else {
-          await desactiverNotifications();
-        }
-        pushSwitch.disabled = false;
-      }, 'Recevoir les notifications sur ce téléphone');
-      pushRow.append(pushTitle, pushSwitch);
-
-      void etatPush().then((etat) => {
-        if (etat.iosNonInstalle) {
-          pushHint.textContent = 'Installez l’application pour recevoir les notifications';
-          const aide = el('button', {
-            type: 'button',
-            className: 'pl-link pl-link--inline',
-            text: 'Installer',
-            on: { click: () => openInstallGuide() },
-          });
-          pushRow.replaceChildren(pushTitle, aide);
-          return;
-        }
-        if (etat.permission === 'denied') {
-          pushHint.textContent = 'Refusées dans les réglages du téléphone';
-          pushSwitch.disabled = true;
-          pushSwitch.style.opacity = '0.45';
-          return;
-        }
-        if (!etat.disponible || !etat.enabled) {
-          pushHint.textContent = !etat.disponible ? 'Indisponibles sur ce navigateur' : 'Non activées sur le serveur';
-          pushSwitch.disabled = true;
-          pushSwitch.style.opacity = '0.45';
-          return;
-        }
-        pushHint.textContent = etat.abonne ? 'Activées sur cet appareil' : 'Désactivées';
-        pushSwitch.classList.toggle('is-on', etat.abonne);
-        pushSwitch.setAttribute('aria-checked', String(etat.abonne));
-      });
+      const blocEtat = construireBlocEtatEtTestPush();
+      const pushRow = construireSwitchPushPanneau(
+        (et) => blocEtat.majEtat(et),
+        () => loadSettings(environment()).notifEchecs !== false,
+      );
 
       const grp = el('div', { className: 'lg-panel__card' }, [
         pushRow,
@@ -1869,7 +1940,7 @@ function openNotificationsBureau() {
           switchControl(courant.notifEchecs !== false, (on) => {
             const next = saveSettings(environment(), { notifEchecs: on });
             setState({ settings: next });
-            void synchroniserAbonnementPush({ echecs: on });
+            void synchroniserAbonnementPush({ echecs: on, forcer: true });
           }, 'Notifications d’échecs'),
         ]),
         el('div', { className: 'lg-panel__row' }, [
@@ -1883,7 +1954,99 @@ function openNotificationsBureau() {
       corps.append(
         el('p', { className: 'lg-panel__hint', text: 'Alertes affichées sur cet appareil et notifications push.' }),
         grp,
+        blocEtat.sectionCap,
+        blocEtat.carteEtat,
+        blocEtat.btnTest,
       );
+    },
+  });
+}
+
+function formaterDateDiagnostic(isoDate) {
+  if (!isoDate) return 'Jamais envoyé';
+  const d = new Date(String(isoDate).replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return String(isoDate);
+  return d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function ligneControleDiagnostic(libelle, ok) {
+  return el('div', { className: 'lg-panel__row row' }, [
+    el('span', { className: 'lg-push-row__lbl', text: libelle }),
+    el('span', {
+      className: `lg-diag-mark ${ok ? 'is-ok' : 'is-ko'}`,
+      text: ok ? '✓' : '✕',
+      attrs: { 'aria-label': ok ? 'OK' : 'Échec' },
+    }),
+  ]);
+}
+
+function openDiagnosticPushAdmin() {
+  ouvrirPanneau({
+    titre: 'Diagnostic des notifications',
+    largeur: 440,
+    construire(corps) {
+      const chargement = el('div', { className: 'lg-diag-loading' }, [
+        creerIndicateurActivite({ taille: 20 }),
+        el('span', { text: 'Vérification du serveur…' }),
+      ]);
+      corps.append(chargement);
+
+      void apiRequest('push.diagnostic', {}).then((diag) => {
+        corps.replaceChildren();
+        const cfg = diag?.config ?? {};
+        const controles = el('div', { className: 'lg-panel__card gc' }, [
+          ligneControleDiagnostic('Configuration activée', Boolean(cfg.enabled)),
+          ligneControleDiagnostic('Clé publique VAPID valide', Boolean(cfg.cle_publique_valide)),
+          ligneControleDiagnostic('Clé privée VAPID valide', Boolean(cfg.cle_privee_valide)),
+          ligneControleDiagnostic('OpenSSL P-256 disponible', Boolean(diag?.openssl_ec)),
+          ligneControleDiagnostic('Client cURL disponible', Boolean(diag?.curl)),
+          ligneControleDiagnostic('Envoi en arrière-plan (fastcgi)', Boolean(diag?.fastcgi_finish_request)),
+          el('div', { className: 'lg-panel__row row' }, [
+            el('span', { className: 'lg-push-row__lbl', text: 'Expéditeur VAPID' }),
+            el('span', { className: 'lg-push-row__val ell', text: String(cfg.subject || '—') }),
+          ]),
+        ]);
+
+        const listeAbos = Array.isArray(diag?.abonnements) ? diag.abonnements : [];
+        const carteAbos = el('div', { className: 'lg-panel__card gc' });
+        if (listeAbos.length === 0) {
+          carteAbos.append(el('div', { className: 'lg-panel__row row' }, [
+            el('span', { className: 'lg-push-row__val', text: 'Aucun appareil abonné' }),
+          ]));
+        } else {
+          for (const abo of listeAbos) {
+            const nb = Number(abo.nombre ?? 0);
+            const domaines = Array.isArray(abo.appareils)
+              ? [...new Set(abo.appareils.map((a) => a.domaine).filter(Boolean))].join(', ')
+              : '';
+            carteAbos.append(el('div', { className: 'lg-panel__row row' }, [
+              el('div', { className: 'pl-vrow__copy' }, [
+                el('span', { className: 'lg-push-row__lbl', text: String(abo.nom || 'Utilisateur') }),
+                el('span', {
+                  className: 'lg-panel__hint',
+                  style: { margin: '2px 0 0' },
+                  text: `Dernier succès : ${formaterDateDiagnostic(abo.vu_le)}${domaines ? ` · ${domaines}` : ''}`,
+                }),
+              ]),
+              el('span', {
+                className: 'lg-push-row__val num',
+                text: `${nb} appareil${nb > 1 ? 's' : ''}`,
+              }),
+            ]));
+          }
+        }
+
+        corps.append(
+          el('p', { className: 'lg-panel__cap cap', text: 'CONTRÔLES SERVEUR' }),
+          controles,
+          el('p', { className: 'lg-panel__cap cap', text: 'UTILISATEURS ABONNÉS' }),
+          carteAbos,
+        );
+      }).catch((err) => {
+        corps.replaceChildren(
+          el('p', { className: 'lg-panel__error', text: formaterErreurApi(err) }),
+        );
+      });
     },
   });
 }
@@ -1957,6 +2120,14 @@ function renderSettingsBureau(root) {
         valeur: resumeNotifications(settings),
         onClick: () => openNotificationsBureau(),
       }),
+      ...(utilisateur?.role === 'admin'
+        ? [ligneReglageBureau({
+          svg: SVG_RG_NOTIF,
+          ton: 'notif',
+          titre: 'Diagnostic des notifications',
+          onClick: () => openDiagnosticPushAdmin(),
+        })]
+        : []),
       ligneReglageBureau({
         svg: SVG_RG_HORLOGE,
         ton: 'depart',

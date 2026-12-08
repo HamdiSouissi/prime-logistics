@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v117';
+$assetVersion = 'v118';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -157,6 +157,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <!-- V1.3 Design LG : conteneur isolé du bureau (admin, dispatcher) au-dessus de la carte. -->
     <div id="bureau-root" hidden>
         <section id="planning-screen" class="screen" data-ecran="planning" aria-label="Planning de la semaine" hidden></section>
+        <section id="problemes-screen" class="screen" data-ecran="problemes" aria-label="Problèmes à régler" hidden></section>
         <section id="repartition-screen" class="screen" data-ecran="repartition" aria-label="Répartition automatique" hidden></section>
         <section id="tourneelibre-screen" class="screen" data-ecran="tourneelibre" aria-label="Tournée libre" hidden></section>
         <section id="affectation-screen" class="screen" data-ecran="affecter" aria-label="Affectation" hidden></section>

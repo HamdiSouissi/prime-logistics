@@ -116,6 +116,12 @@ final class AffectationsRepository extends Repository
     /** Crée toujours une nouvelle affectation (tournée libre ajoutée au planning du jour). */
     public function creerLibre(string $date, string $tourneeTypeId, string $chauffeurId, ?string $departPrevu): string
     {
+        return $this->creer($date, $tourneeTypeId, $chauffeurId, $departPrevu);
+    }
+
+    /** Insère toujours une nouvelle affectation sans écraser les autres tournées du même jour. */
+    public function creer(string $date, string $tourneeTypeId, string $chauffeurId, ?string $departPrevu): string
+    {
         $id = self::uuid();
         $this->run(
             'INSERT INTO affectations (id, entreprise_id, date, tournee_type_id, chauffeur_id, depart_prevu)
@@ -124,6 +130,42 @@ final class AffectationsRepository extends Repository
         );
 
         return $id;
+    }
+
+    public function findByJourChauffeurEtType(string $date, string $chauffeurId, string $tourneeTypeId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT * FROM affectations WHERE entreprise_id = ? AND date = ? AND chauffeur_id = ? AND tournee_type_id = ?',
+            [$this->entreprise(), $date, $chauffeurId, $tourneeTypeId]
+        );
+    }
+
+    /** Remet à 0 le marqueur `conflit_ignore` pour toutes les affectations de ce chauffeur ce jour-là. */
+    public function reinitialiserConflitsIgnores(string $date, string $chauffeurId): void
+    {
+        $this->run(
+            'UPDATE affectations SET conflit_ignore = 0 WHERE entreprise_id = ? AND date = ? AND chauffeur_id = ? AND conflit_ignore = 1',
+            [$this->entreprise(), $date, $chauffeurId]
+        );
+    }
+
+    /**
+     * Marque les affectations comme ignorées (« Garder ainsi »).
+     *
+     * @param list<string> $affectationIds
+     */
+    public function ignorerConflits(array $affectationIds): int
+    {
+        $ids = array_values(array_unique(array_filter($affectationIds, static fn (string $v): bool => $v !== '')));
+        if ($ids === []) {
+            return 0;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->run(
+            "UPDATE affectations SET conflit_ignore = 1 WHERE entreprise_id = ? AND id IN ($placeholders)",
+            array_merge([$this->entreprise()], $ids)
+        );
+        return $stmt->rowCount();
     }
 
     public function unassign(string $id): void

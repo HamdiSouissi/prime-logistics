@@ -8,8 +8,8 @@ const WRITE_ACTIONS = new Set([
   'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
   'places.save', 'places.archive', 'places.delete',
   'tourtypes.save', 'tourtypes.move_places', 'tourtypes.delete',
-  'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week',
-  'affectations.reorder', 'affectations.reorder.reset', 'notifications.read', 'push.abonner', 'push.desabonner',
+  'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week', 'planning.ignorer_probleme',
+  'affectations.reorder', 'affectations.reorder.reset', 'notifications.read', 'push.abonner', 'push.desabonner', 'push.test',
   'tours.sync', 'tours.position', 'tours.reopen',
   'users.create', 'users.update', 'users.reset_password', 'users.deactivate',
   'settings.company.save',
@@ -17,6 +17,15 @@ const WRITE_ACTIONS = new Set([
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.renommer', 'tourneelibre.supprimer',
   'migration.import_device',
   'import', 'export', 'model', 'scan_address', 'optimize', 'predict', 'parse-addresses', 'summary',
+]);
+
+// Actions qui modifient les compteurs du Dock bureau (Points, Tournées, Problèmes).
+const COUNTER_DIRTY_ACTIONS = new Set([
+  'places.save', 'places.archive', 'places.delete',
+  'tourtypes.save', 'tourtypes.delete',
+  'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week', 'planning.ignorer_probleme',
+  'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.supprimer',
+  'repartition.affecter',
 ]);
 
 // Cache mémoire court (5 min) pour les listes de référence peu volatiles.
@@ -206,6 +215,9 @@ export async function apiRequest(action, payload = {}, options = {}) {
       responseCache.clear();
     } else if (INVALIDATION_RULES[action]) {
       for (const cible of INVALIDATION_RULES[action]) invaliderCacheApi(cible);
+    }
+    if (COUNTER_DIRTY_ACTIONS.has(action) && typeof globalThis.window?.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function') {
+      globalThis.window.dispatchEvent(new globalThis.CustomEvent('pl:compteurs-dirty', { detail: { action } }));
     }
     return data;
   })();

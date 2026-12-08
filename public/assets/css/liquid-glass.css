@@ -1385,6 +1385,8 @@ body.role-bureau #lg-dock.dock .di {
 }
 
 body.role-bureau #lg-dock.dock .ic {
+  position: relative;
+  overflow: visible;
   width: 50px;
   height: 50px;
   border-radius: 13.5px;
@@ -12029,4 +12031,623 @@ body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
 @media (prefers-reduced-motion: reduce) {
   body.role-bureau [data-ecran="historique"] .hi-seg__b,
   body.role-bureau [data-ecran="historique"] .hi-tr { transition: none; }
+}
+
+/* === Lot A — État & diagnostic notifications push === */
+
+.lg-push-row__lbl {
+  font-size: 15px;
+  color: #1C1C1E;
+}
+
+.lg-push-row__val {
+  font-size: 15px;
+  color: #8E8E93;
+  text-align: right;
+  max-width: 58%;
+}
+
+.lg-panel .lg-push-test-btn {
+  width: 100%;
+  height: 44px;
+  border-radius: 22px;
+  border: 0;
+  padding: 0 16px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, .65);
+  color: #1C1C1E;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08);
+  cursor: pointer;
+}
+
+.lg-panel .lg-push-test-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .85);
+}
+
+.lg-panel .lg-push-test-btn:disabled {
+  opacity: .65;
+  cursor: default;
+}
+
+.lg-diag-mark {
+  font-size: 16px;
+  font-weight: 700;
+  flex: 0 0 auto;
+}
+
+.lg-diag-mark.is-ok {
+  color: #34C759;
+}
+
+.lg-diag-mark.is-ko {
+  color: #FF3B30;
+}
+
+.lg-diag-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 0;
+  color: #6E6E73;
+  font-size: 14px;
+}
+
+/* === Lot B — Alertes Apple conflits d'horaires, mini frise et pulsation === */
+
+.tt-alert--apple {
+  padding: 20px 16px 0;
+  overflow: hidden;
+}
+
+.tt-alert--apple .tt-alert__icon {
+  margin: 0 auto 10px;
+}
+
+.tt-alert--apple .tt-alert__title {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+
+.tt-alert--apple .tt-alert__msg {
+  font-size: 13px;
+  line-height: 1.38;
+  color: #3A3A3C;
+}
+
+.tt-alert__actions--stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 16px -16px 0;
+  border-top: .5px solid rgba(0, 0, 0, .12);
+}
+
+.tt-alert__actions--split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin: 16px -16px 0;
+  border-top: .5px solid rgba(0, 0, 0, .12);
+}
+
+.tt-alert__actions--stack .tt-alert__btn,
+.tt-alert__actions--split .tt-alert__btn {
+  height: 44px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 15px;
+  padding: 0 10px;
+}
+
+.tt-alert__actions--stack .tt-alert__btn + .tt-alert__btn {
+  border-top: .5px solid rgba(0, 0, 0, .12);
+}
+
+.tt-alert__actions--split .tt-alert__btn + .tt-alert__btn {
+  border-left: .5px solid rgba(0, 0, 0, .12);
+}
+
+.tt-alert__actions--stack .tt-alert__btn:hover:not(:disabled),
+.tt-alert__actions--split .tt-alert__btn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, .04);
+}
+
+.lg-alert__btn--sys {
+  color: #007AFF;
+  font-weight: 400;
+}
+
+.lg-alert__btn--sys-bold {
+  color: #007AFF;
+  font-weight: 600;
+}
+
+.lg-alert__btn--destr-txt {
+  color: #FF3B30;
+  font-weight: 500;
+}
+
+.pl-conflit-corps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pl-frise {
+  width: 100%;
+  height: 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.pl-frise__track {
+  position: relative;
+  height: 18px;
+  border-radius: 6px;
+  background: rgba(118, 118, 128, .12);
+  overflow: hidden;
+}
+
+.pl-frise__bar {
+  position: absolute;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.pl-frise__bar--exist {
+  top: 2px;
+  background: #AEAEB2;
+}
+
+.pl-frise__bar--new {
+  bottom: 2px;
+  background: #0A0A0A;
+}
+
+.pl-frise__overlap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(255, 159, 10, .35);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.pl-frise__labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  line-height: 1;
+  color: #8E8E93;
+}
+
+.pl-libre-creneau {
+  color: #248A3D;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@keyframes plPulseFocus {
+  0% { box-shadow: 0 0 0 0 rgba(0, 122, 255, .65); }
+  50% { box-shadow: 0 0 0 2px #007AFF; }
+  100% { box-shadow: 0 0 0 0 rgba(0, 122, 255, 0); }
+}
+
+.pl-pulse-focus {
+  animation: plPulseFocus 600ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-pulse-focus {
+    animation: none;
+    outline: 2px solid #007AFF;
+  }
+}
+
+/* === Lot C — Bouton Planning, badge ligne et fenêtre « Problèmes à régler » === */
+
+body.role-bureau [data-ecran="planning"] .planning-problemes-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 15px;
+  background: rgba(255, 159, 10, .15);
+  color: #8A5300;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  align-self: center;
+  transition: background-color 140ms ease, transform 80ms ease;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-problemes-btn:hover {
+  background: rgba(255, 159, 10, .24);
+}
+
+body.role-bureau [data-ecran="planning"] .planning-problemes-btn:active {
+  transform: scale(.97);
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row--link {
+  position: relative;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__prob-ic {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: inline-flex;
+  line-height: 0;
+  z-index: 3;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-back-btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-subtitle {
+  margin: 0 4px;
+  font-size: 13px;
+  color: #8E8E93;
+}
+
+body.role-bureau [data-ecran="problemes"] .cap {
+  font-size: 12px;
+  font-weight: 600;
+  color: #545458;
+  letter-spacing: .3px;
+  margin: 8px 4px 2px;
+}
+
+body.role-bureau [data-ecran="problemes"] .gc {
+  background: rgba(255, 255, 255, .64);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .06);
+  overflow: hidden;
+}
+
+body.role-bureau [data-ecran="problemes"] .row {
+  min-height: 44px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: .5px solid rgba(0, 0, 0, .06);
+}
+
+body.role-bureau [data-ecran="problemes"] .row:last-child {
+  border-bottom: 0;
+}
+
+body.role-bureau [data-ecran="problemes"] .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  flex: 0 0 10px;
+}
+
+body.role-bureau [data-ecran="problemes"] .av {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, .08);
+  color: #1C1C1E;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+}
+
+body.role-bureau [data-ecran="problemes"] .pill {
+  height: 30px;
+  border-radius: 15px;
+  border: 0;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+body.role-bureau [data-ecran="problemes"] .pk {
+  background: rgba(10, 10, 10, .9);
+  color: #FFFFFF;
+}
+
+body.role-bureau [data-ecran="problemes"] .pg {
+  background: rgba(255, 255, 255, .65);
+  color: #1C1C1E;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08);
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-card {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-card__ic {
+  flex: 0 0 auto;
+  padding-top: 1px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-card__titles {
+  min-width: 0;
+  flex: 1;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-card__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-card__msg {
+  font-size: 13px;
+  color: #8E8E93;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-tours {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .52);
+  border: .5px solid rgba(0, 0, 0, .06);
+  overflow: hidden;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-tour-row__nom {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-tour-row__hor {
+  font-size: 13px;
+  color: #6E6E73;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-frise-wrap {
+  padding: 2px 0;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-act-btn.is-active {
+  background: #0A0A0A;
+  color: #FFFFFF;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-link {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-link--gris {
+  color: #8E8E93;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-link--rouge {
+  color: #FF3B30;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-edit {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: .5px solid rgba(0, 0, 0, .08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-edit__target {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-edit__lbl {
+  font-size: 12px;
+  font-weight: 600;
+  color: #545458;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-drivers {
+  max-height: 210px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .55);
+  border: .5px solid rgba(0, 0, 0, .06);
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-driver-row {
+  cursor: pointer;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-driver-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-driver-nom {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .65);
+  border: .5px solid rgba(0, 0, 0, .06);
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-field-lbl {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-date-input {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: .5px solid rgba(0, 0, 0, .14);
+  background: rgba(255, 255, 255, .9);
+  font-family: inherit;
+  font-size: 14px;
+  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-edit__err {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #FF3B30;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-edit__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-drivers__load {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  font-size: 13px;
+  color: #6E6E73;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-empty {
+  margin: auto;
+  padding: 40px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-empty__titre {
+  font-size: 17px;
+  font-weight: 600;
+  color: #1C1C1E;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-empty__sub {
+  margin: 0;
+  font-size: 13px;
+  color: #8E8E93;
+}
+
+/* === Lot D — Pastilles partagées des Docks (bureau + chauffeur) === */
+
+.dock-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  z-index: 2;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  border: 1.5px solid rgba(255, 255, 255, .92);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .24);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.dock-badge[hidden] {
+  display: none;
+}
+
+.dock-badge--rouge {
+  background: #FF3B30;
+}
+
+.dock-badge--gris {
+  background: var(--color-tertiary, #8E8E93);
+}
+
+@keyframes dockBadgePop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+.dock-badge--pop {
+  animation: dockBadgePop 300ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-badge--pop {
+    animation: none;
+  }
 }

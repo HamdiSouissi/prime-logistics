@@ -67,6 +67,95 @@ final class TourTypeStatsService
         return $out;
     }
 
+    /**
+     * Durée estimée d'une tournée type (régulière ou ponctuelle / libre), en secondes.
+     * Utilise l'historique des 4 dernières tournées si disponible, sinon durées d'arrêt + conduite.
+     */
+    public function dureeEstimeeTourneeType(string $entrepriseId, string $tourTypeId): int
+    {
+        if ($tourTypeId === '') {
+            return 0;
+        }
+        $entreprise = $this->entreprise($entrepriseId);
+
+        $histStmt = $this->pdo->prepare(
+            'SELECT TIMESTAMPDIFF(SECOND, depart_reel, fin_reelle) AS duree_s
+             FROM tournees
+             WHERE entreprise_id = ?
+               AND tournee_type_id = ?
+               AND depart_reel IS NOT NULL
+               AND fin_reelle IS NOT NULL
+               AND fin_reelle > depart_reel
+             ORDER BY date DESC, fin_reelle DESC
+             LIMIT 4'
+        );
+        $histStmt->execute([$entrepriseId, $tourTypeId]);
+        $hist = [];
+        foreach ($histStmt->fetchAll(\PDO::FETCH_COLUMN) as $val) {
+            $s = (int) $val;
+            if ($s > 0) {
+                $hist[] = $s;
+            }
+        }
+
+        $ptsStmt = $this->pdo->prepare(
+            'SELECT l.lat, l.lng, l.type
+             FROM tournees_types_lieux ttl
+             JOIN tournees_types tt ON tt.id = ttl.tournee_type_id
+             JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = tt.entreprise_id
+             WHERE tt.entreprise_id = ? AND ttl.tournee_type_id = ? AND ttl.archive = 0 AND l.archive = 0
+             ORDER BY ttl.position ASC'
+        );
+        $ptsStmt->execute([$entrepriseId, $tourTypeId]);
+        $points = [];
+        foreach ($ptsStmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $points[] = [
+                'lat' => (float) $row['lat'],
+                'lng' => (float) $row['lng'],
+                'type' => (string) $row['type'],
+            ];
+        }
+
+        return $this->estimerDuree($entreprise, $points, $hist)['duree_s'];
+    }
+
+    /**
+     * Durée estimée d'une liste ordonnée de points (tournée libre non encore enregistrée), en secondes.
+     *
+     * @param list<string> $pointIds
+     */
+    public function dureeEstimeePoints(string $entrepriseId, array $pointIds): int
+    {
+        if ($pointIds === []) {
+            return 0;
+        }
+        $entreprise = $this->entreprise($entrepriseId);
+        $placeHolders = implode(',', array_fill(0, count($pointIds), '?'));
+        $stmt = $this->pdo->prepare(
+            "SELECT id, lat, lng, type
+             FROM lieux
+             WHERE entreprise_id = ? AND archive = 0 AND id IN ($placeHolders)"
+        );
+        $stmt->execute(array_merge([$entrepriseId], array_values($pointIds)));
+        $byId = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $byId[(string) $row['id']] = [
+                'lat' => (float) $row['lat'],
+                'lng' => (float) $row['lng'],
+                'type' => (string) $row['type'],
+            ];
+        }
+
+        $points = [];
+        foreach ($pointIds as $pid) {
+            if (isset($byId[$pid])) {
+                $points[] = $byId[$pid];
+            }
+        }
+
+        return $this->estimerDuree($entreprise, $points, [])['duree_s'];
+    }
+
     private function entreprise(string $entrepriseId): array
     {
         $stmt = $this->pdo->prepare(

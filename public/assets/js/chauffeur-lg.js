@@ -592,7 +592,7 @@ function construireDock() {
     const ic = el('span', { className: 'ch-ic', style: { background: ICONES[cle].fond } });
     ic.innerHTML = ICONES[cle].svg;
     const badge = cle === 'calendrier'
-      ? el('span', { className: 'ch-di__badge', attrs: { hidden: 'hidden', 'aria-hidden': 'true' } })
+      ? el('span', { className: 'dock-badge dock-badge--rouge ch-di__badge', attrs: { hidden: 'hidden', 'aria-hidden': 'true' } })
       : null;
     dock.append(el('button', {
       type: 'button',

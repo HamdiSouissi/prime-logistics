@@ -548,7 +548,7 @@ $statut->execute([$AFF_PAST]);
 $check('affectation d’hier jamais démarrée → non_faite', $statut->fetchColumn() === 'non_faite');
 
 // Conflit d'affectation : « X a déjà Tournée N ce jour-là. »
-$r = $post('planning.assign', ['date' => $d5, 'tourtype_id' => $T2, 'chauffeur_id' => $C3_A, 'depart_prevu' => '06:30'], $admin);
+$r = $post('planning.assign', ['date' => $d5, 'tourtype_id' => $T2, 'chauffeur_id' => $C3_A, 'depart_prevu' => '06:30', 'confirmer_conflit' => true], $admin);
 $conflit = $r['body']['data']['conflit']['message'] ?? '';
 $check('planning.assign : avertissement d’occupation exact', $r['status'] === 200
     && $conflit === 'Chauffeur Trois a déjà Tournée 1 ce jour-là.', $conflit);

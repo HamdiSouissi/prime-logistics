@@ -88,6 +88,31 @@ function jourSelection(semaine) {
   return semaine.days.find((j) => j.date === today)?.date ?? semaine.days[0].date;
 }
 
+function svgTriangleProbleme(taille = 14) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(taille));
+  svg.setAttribute('height', String(taille));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'M12 3.2 2.4 20h19.2L12 3.2Z');
+  path.setAttribute('fill', '#FF9F0A');
+  const bar = document.createElementNS(SVG_NS, 'rect');
+  bar.setAttribute('x', '11.1');
+  bar.setAttribute('y', '9.5');
+  bar.setAttribute('width', '1.8');
+  bar.setAttribute('height', '5.5');
+  bar.setAttribute('rx', '0.9');
+  bar.setAttribute('fill', '#FFFFFF');
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', '12');
+  dot.setAttribute('cy', '17.3');
+  dot.setAttribute('r', '1');
+  dot.setAttribute('fill', '#FFFFFF');
+  svg.append(path, bar, dot);
+  return svg;
+}
+
 function chevronSvg(d) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', '14');
@@ -215,7 +240,7 @@ function lignesTourneesDuJour(affectations, statsListe) {
   return lignes;
 }
 
-function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nomsTries }) {
+function ligneAffectation({ tourtype, affectation, conflit, probleme, dateIso, passee, nomsTries }) {
   const couleur = couleurTournee(tourtype.nom, nomsTries);
   const nbPoints = Number(tourtype.points_actifs) || 0;
   const dureeS = Number(tourtype.duree_estimee_s) || 0;
@@ -287,8 +312,15 @@ function ligneAffectation({ tourtype, affectation, conflit, dateIso, passee, nom
     }, avatar));
   }
 
+  const badgeProbleme = probleme
+    ? el('span', {
+      className: 'planning-row__prob-ic',
+      attrs: { title: String(probleme.message || 'Problème à régler'), 'aria-label': String(probleme.message || 'Problème à régler') },
+    }, [svgTriangleProbleme(14)])
+    : null;
+
   const classes = `row planning-row--link${conflit ? ' planning-row--conflict' : ''}${passee ? ' is-past' : ''}`;
-  return el('div', { className: classes }, contenu);
+  return el('div', { className: classes }, [...contenu, badgeProbleme].filter(Boolean));
 }
 
 /** Actions rapides sur une tournée libre non commencée depuis le planning. */
@@ -446,6 +478,17 @@ function corpsPlanning(state) {
     ]),
   ]);
 
+  const listeProblemes = Array.isArray(state.planningProblemes?.problemes) ? state.planningProblemes.problemes : [];
+  const problemesParAffId = new Map();
+  for (const p of listeProblemes) {
+    for (const aff of (p.affectations ?? [])) {
+      if (!problemesParAffId.has(String(aff.id))) {
+        problemesParAffId.set(String(aff.id), p);
+      }
+    }
+  }
+  const nbProblemes = Number(state.planningProblemes?.total ?? listeProblemes.length ?? 0);
+
   const passee = estPassee(jour.date);
   const liste = el('div', { className: 'gc planning-list' });
   if (lignes.length === 0) {
@@ -456,6 +499,7 @@ function corpsPlanning(state) {
         tourtype: item.tourtype,
         affectation: item.affectation,
         conflit: item.affectation ? (conflits.parId[String(item.affectation.id)] ?? null) : null,
+        probleme: item.affectation ? (problemesParAffId.get(String(item.affectation.id)) ?? null) : null,
         dateIso: jour.date,
         passee,
         nomsTries,
@@ -464,6 +508,19 @@ function corpsPlanning(state) {
   }
 
   const barreRepartir = el('div', { className: 'planning-tools' }, [
+    nbProblemes > 0
+      ? el('button', {
+        className: 'planning-problemes-btn',
+        attrs: {
+          type: 'button',
+          'aria-label': `Régler les problèmes (${nbProblemes})`,
+        },
+        on: { click: () => setState({ screen: SCREENS.PROBLEMES }) },
+      }, [
+        svgTriangleProbleme(14),
+        document.createTextNode(`Régler les problèmes (${nbProblemes})`),
+      ])
+      : null,
     el('button', {
       className: 'planning-repartir-btn',
       attrs: {

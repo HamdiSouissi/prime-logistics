@@ -11,7 +11,9 @@ import { ouvrirAlerte } from './ui/lg-alert.js';
 
 const CLE_INVITE_FAITE = 'pl-push-invite-done';
 const CLE_INVITE_REPORTEE = 'pl-push-invite-later';
+const CLE_DERNIERE_SYNCHRO = 'pl-push-last-sync';
 const DELAI_REPORTE_MS = 7 * 24 * 3600 * 1000;
+const DELAI_SYNCHRO_MS = 24 * 3600 * 1000;
 
 let initialise = false;
 let propositionEnCours = false;
@@ -152,6 +154,7 @@ export async function activerNotifications({ echecs = null } = {}) {
       appareil: nomAppareil(),
       echecs: prefEchecs,
     });
+    memoriserDerniereSynchro(getUtilisateur()?.id, json.endpoint, prefEchecs);
     try { globalThis.localStorage?.setItem(CLE_INVITE_FAITE, '1'); } catch { /* noop */ }
     show({ icon: 'check', title: 'Notifications activées', duration: 3000 });
     return { ok: true };
@@ -172,42 +175,147 @@ export async function desactiverNotifications() {
       }
       await sub.unsubscribe().catch(() => {});
     }
+    effacerDerniereSynchro();
     show({ icon: 'info', title: 'Notifications désactivées', duration: 3000 });
   } catch {
     // Silencieux si déjà révoqué.
   }
 }
 
+function lireDerniereSynchro() {
+  try {
+    const raw = globalThis.localStorage?.getItem(CLE_DERNIERE_SYNCHRO);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function memoriserDerniereSynchro(userId, endpoint, echecs) {
+  try {
+    globalThis.localStorage?.setItem(CLE_DERNIERE_SYNCHRO, JSON.stringify({
+      ts: Date.now(),
+      userId: String(userId ?? ''),
+      endpoint: String(endpoint ?? ''),
+      echecs: Boolean(echecs),
+    }));
+  } catch {
+    // stockage indisponible
+  }
+}
+
+function effacerDerniereSynchro() {
+  try {
+    globalThis.localStorage?.removeItem(CLE_DERNIERE_SYNCHRO);
+  } catch {
+    // noop
+  }
+}
+
 /**
- * Synchronise l'abonnement existant au démarrage et à la connexion si la permission est déjà accordée
- * (couvre Safari sans événement pushsubscriptionchange et le changement de compte sur téléphone partagé).
+ * Synchronise l'abonnement existant au démarrage et à la connexion si la permission est déjà accordée.
+ * Recrée l'abonnement s'il a disparu et renvoie à `push.abonner` (au plus 1 fois/jour si inchangé).
  */
-export async function synchroniserAbonnementPush({ echecs = null } = {}) {
-  if (!pushDisponible() || !getUtilisateur() || getApercu() !== null) return;
-  if (globalThis.Notification?.permission !== 'granted') return;
+export async function synchroniserAbonnementPush({ echecs = null, forcer = false } = {}) {
+  const user = getUtilisateur();
+  if (!pushDisponible() || !user || getApercu() !== null) return { synced: false };
+  if (globalThis.Notification?.permission !== 'granted') return { synced: false };
   const cle = await lireCleServeur();
-  if (!cle?.enabled || !cle?.publicKey) return;
+  if (!cle?.enabled || !cle?.publicKey) return { synced: false };
 
   try {
     const reg = await globalThis.navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
+    let recree = false;
     if (!sub) {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(cle.publicKey),
       });
+      recree = true;
     }
     const json = sub.toJSON();
     const prefEchecs = echecs !== null ? Boolean(echecs) : (loadSettings(environment()).notifEchecs !== false);
+
+    if (!forcer && !recree) {
+      const prec = lireDerniereSynchro();
+      if (prec
+        && prec.userId === String(user.id ?? '')
+        && prec.endpoint === String(json.endpoint ?? '')
+        && prec.echecs === prefEchecs
+        && (Date.now() - Number(prec.ts || 0)) < DELAI_SYNCHRO_MS) {
+        return { synced: false, skipped: true };
+      }
+    }
+
     await apiRequest('push.abonner', {
       endpoint: json.endpoint,
       keys: json.keys ?? {},
       appareil: nomAppareil(),
       echecs: prefEchecs,
     });
+    memoriserDerniereSynchro(user.id, json.endpoint, prefEchecs);
+    return { synced: true, recreated: recree };
   } catch {
     // Reprise silencieuse au prochain lancement.
+    return { synced: false };
   }
+}
+
+function fournisseurPourDomaine(domaine) {
+  const d = String(domaine || '').toLowerCase();
+  if (d.includes('apple.com')) return 'Apple';
+  if (d.includes('googleapis.com')) return 'Google';
+  if (d.includes('mozilla.com')) return 'Mozilla';
+  if (d.includes('windows.com')) return 'Microsoft';
+  return d || 'le service push';
+}
+
+function extraireRaisonRefus(body) {
+  const texte = String(body || '').trim();
+  if (texte === '') return '';
+  try {
+    const parsed = JSON.parse(texte);
+    if (parsed && typeof parsed.reason === 'string' && parsed.reason.trim() !== '') {
+      return parsed.reason.trim();
+    }
+  } catch {
+    // texte brut
+  }
+  return texte.slice(0, 140);
+}
+
+/**
+ * Envoie une notification de test à l'utilisateur courant et formate le résultat lisiblement.
+ * @returns {Promise<{ ok: boolean, message: string, brut?: object }>}
+ */
+export async function testerNotificationPush() {
+  const res = await apiRequest('push.test', {});
+  const appareils = Number(res?.appareils ?? 0);
+  if (appareils === 0) {
+    return {
+      ok: false,
+      message: 'Aucun appareil abonné. Activez les notifications ci-dessus.',
+      brut: res,
+    };
+  }
+  const resultats = Array.isArray(res?.resultats) ? res.resultats : [];
+  const nbOk = resultats.filter((r) => Number(r.status) >= 200 && Number(r.status) < 300).length;
+  if (nbOk === resultats.length && nbOk > 0) {
+    return {
+      ok: true,
+      message: `Notification envoyée à ${nbOk} appareil${nbOk > 1 ? 's' : ''}`,
+      brut: res,
+    };
+  }
+  const echec = resultats.find((r) => Number(r.status) < 200 || Number(r.status) >= 300) ?? resultats[0];
+  const fournisseur = fournisseurPourDomaine(echec?.domaine);
+  const raison = extraireRaisonRefus(echec?.body) || `HTTP ${Number(echec?.status ?? 0)}`;
+  return {
+    ok: false,
+    message: `Refusée par ${fournisseur} : ${raison}`,
+    brut: res,
+  };
 }
 
 /** Ouvre l'écran interne visé par une notification push (jamais d'URL externe). */
@@ -235,16 +343,18 @@ export async function ouvrirLienNotification(rawUrl, notifId = null) {
   }
 }
 
-/** Carte d'invitation unique après connexion d'un chauffeur en appli installée. */
+/** Carte d'invitation unique après connexion en appli installée si permission encore `default`. */
 export async function proposerNotificationsSiPertinent() {
   if (propositionEnCours) return;
   const user = getUtilisateur();
-  if (!user || user.role !== 'chauffeur' || getApercu() !== null) return;
+  if (!user || getApercu() !== null) return;
+  if (user.role !== 'chauffeur' && !estApplicationInstallee()) return;
   if (!pushDisponible()) return;
   if (globalThis.Notification?.permission !== 'default') return;
 
   try {
-    if (globalThis.localStorage?.getItem(CLE_INVITE_FAITE) === '1') return;
+    // Si la permission est encore `default`, on ne bloque pas sur CLE_INVITE_FAITE
+    // (cas d'une mise à jour depuis < v118) ; seul le report de 7 jours reste respecté.
     const report = Number(globalThis.localStorage?.getItem(CLE_INVITE_REPORTEE) || 0);
     if (report > 0 && Date.now() - report < DELAI_REPORTE_MS) return;
   } catch {

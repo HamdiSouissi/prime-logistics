@@ -13,6 +13,7 @@ export const SCREENS = {
   // V1.2 M4c : planning de la semaine et feuille « Affectation ».
   PLANNING: 'planning',
   AFFECTATION: 'affectation',
+  PROBLEMES: 'problemes',
   // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
   EQUIPE: 'equipe',
   RGPD: 'rgpd',
@@ -111,6 +112,7 @@ function initialState() {
     // V1.2 M4c : planning de la semaine et feuille « Affectation ».
     planningDate: null,
     planningWeek: null,
+    planningProblemes: null,
     planningLoading: false,
     planningError: false,
     planningCopyLoading: false,

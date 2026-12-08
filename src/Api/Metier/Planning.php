@@ -19,6 +19,7 @@ use PrimeLogistics\Repositories\SessionsRepository;
 use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
+use PrimeLogistics\Services\ConflitHoraireService;
 use PrimeLogistics\Services\DureesApprises;
 use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Services\RepartitionService;
@@ -82,6 +83,9 @@ $router->register('planning.week', static function (Request $request) use ($sess
     $lundi = $lundiDe($date);
     $affectations = new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']);
     $rows = $affectations->semaine($lundi);
+    $statsService = new TourTypeStatsService($pdoDeSession($session));
+    $entrepriseId = (string) $session['entreprise_id'];
+    $dureesCache = [];
     $jours = [];
     for ($i = 0; $i < 7; $i++) {
         $jourDate = $plusJours($lundi, $i);
@@ -96,14 +100,27 @@ $router->register('planning.week', static function (Request $request) use ($sess
         if ($index < 0 || $index > 6) {
             continue;
         }
+        $ttId = (string) $row['tournee_type_id'];
+        if (!isset($dureesCache[$ttId])) {
+            $dureesCache[$ttId] = $statsService->dureeEstimeeTourneeType($entrepriseId, $ttId);
+        }
+        $departStr = $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null;
+        $dureeS = $dureesCache[$ttId];
+        $finEstimee = null;
+        if ($departStr !== null && $dureeS > 0) {
+            $finMin = ConflitHoraireService::heureEnMinutes($departStr) + (int) round($dureeS / 60);
+            $finEstimee = '~' . ConflitHoraireService::minutesEnHeure($finMin);
+        }
         $jours[$index]['affectations'][] = [
             'id' => (string) $row['id'],
-            'tourtype_id' => (string) $row['tournee_type_id'],
+            'tourtype_id' => $ttId,
             'tourtype_nom' => (string) $row['tournee_type_nom'],
             'ponctuelle' => !empty($row['tournee_type_ponctuelle']),
             'chauffeur_id' => (string) $row['chauffeur_id'],
             'chauffeur_nom' => (string) $row['chauffeur_nom'],
-            'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
+            'depart_prevu' => $departStr,
+            'duree_estimee_s' => $dureeS,
+            'fin_estimee' => $finEstimee,
             'statut' => (string) $row['statut'],
             'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
         ];
@@ -143,8 +160,28 @@ $router->register('planning.assign', static function (Request $request) use ($se
     // Cas modification d'une affectation existante avec éventuel changement de chauffeur.
     $affectationIdParam = is_string($payload['affectation_id'] ?? null) ? trim((string) $payload['affectation_id']) : '';
     $ancienne = $affectationIdParam !== '' ? $affectations->find($affectationIdParam) : null;
+    $memeTypeExistant = $affectations->findByJourChauffeurEtType($date, $chauffeurId, $tourTypeId);
+    $exclureId = $ancienne !== null
+        ? (string) $ancienne['id']
+        : ($memeTypeExistant !== null ? (string) $memeTypeExistant['id'] : null);
+
+    $confirmerConflit = !empty($payload['confirmer_conflit']);
+    $verif = (new ConflitHoraireService($pdo))->verifier(
+        $entrepriseId,
+        $date,
+        $chauffeurId,
+        $depart !== null && $depart !== '' ? $depart : '05:00',
+        $tourTypeId,
+        null,
+        $exclureId
+    );
+    if (!$confirmerConflit && $verif['niveau'] === 'chevauchement') {
+        Response::error('CONFLIT_HORAIRE', 'Conflit d’horaires détecté pour ce chauffeur.', 409, $verif);
+    }
+
     if ($ancienne !== null && (string) $ancienne['chauffeur_id'] !== $chauffeurId && (string) $ancienne['statut'] === 'prevue') {
         $affectations->unassign((string) $ancienne['id']);
+        $affectations->reinitialiserConflitsIgnores((string) $ancienne['date'], (string) $ancienne['chauffeur_id']);
         try {
             $notifService->notifier(
                 (string) $ancienne['chauffeur_id'],
@@ -168,7 +205,10 @@ $router->register('planning.assign', static function (Request $request) use ($se
         $nom = $typePrecedent !== null ? (string) $typePrecedent['nom'] : 'une autre tournée';
         $conflit = ['message' => $chauffeur['nom'] . ' a déjà ' . $nom . ' ce jour-là.'];
     }
-    $id = $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart);
+    $id = $memeTypeExistant !== null
+        ? $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart)
+        : $affectations->creer($date, $tourTypeId, $chauffeurId, $depart);
+    $affectations->reinitialiserConflitsIgnores($date, $chauffeurId);
 
     try {
         if ($existant === null) {
@@ -238,9 +278,27 @@ $router->register('planning.modifier', static function (Request $request) use ($
     $heureChange = $ancienDepart !== $departPrevu;
     $reinitialiserOrdre = $chauffeurChange || $dateChange;
 
+    $confirmerConflit = !empty($payload['confirmer_conflit']);
+    $verif = (new ConflitHoraireService($pdo))->verifier(
+        $entrepriseId,
+        $date,
+        $chauffeurId,
+        $departPrevu,
+        (string) $ancienne['tournee_type_id'],
+        null,
+        $affectationId
+    );
+    if (!$confirmerConflit && $verif['niveau'] === 'chevauchement') {
+        Response::error('CONFLIT_HORAIRE', 'Conflit d’horaires détecté pour ce chauffeur.', 409, $verif);
+    }
+
     $pdo->beginTransaction();
     try {
         $affectations->modifier($affectationId, $date, $departPrevu, $chauffeurId, $reinitialiserOrdre);
+        if ($chauffeurChange || $dateChange || $heureChange) {
+            $affectations->reinitialiserConflitsIgnores($ancienneDate, $ancienChauffeurId);
+            $affectations->reinitialiserConflitsIgnores($date, $chauffeurId);
+        }
         $pdo->commit();
     } catch (\Throwable $error) {
         if ($pdo->inTransaction()) {
@@ -396,4 +454,99 @@ $router->register('planning.copy_previous_week', static function (Request $reque
         }
     }
     Response::success(['copied' => $copied, 'deja_affectees' => $deja]);
+});
+
+$router->register('planning.verifier', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+
+    $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
+    $chauffeurId = is_string($payload['chauffeur_id'] ?? null) ? trim((string) $payload['chauffeur_id']) : '';
+    $departPrevu = is_string($payload['depart_prevu'] ?? null) ? trim((string) $payload['depart_prevu']) : '';
+    $tourTypeId = is_string($payload['tourtype_id'] ?? null) && trim((string) $payload['tourtype_id']) !== ''
+        ? trim((string) $payload['tourtype_id'])
+        : null;
+    $affectationId = is_string($payload['affectation_id'] ?? null) && trim((string) $payload['affectation_id']) !== ''
+        ? trim((string) $payload['affectation_id'])
+        : null;
+    $pointIds = is_array($payload['point_ids'] ?? null)
+        ? array_values(array_filter(array_map(static fn (mixed $v): string => is_string($v) ? trim($v) : '', $payload['point_ids']), static fn (string $v): bool => $v !== ''))
+        : null;
+
+    if ($date === '' || $chauffeurId === '') {
+        Response::error('INVALID_VERIF', 'Renseignez la date et le chauffeur.', 400);
+    }
+    if ($departPrevu === '' || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $departPrevu) !== 1) {
+        $departPrevu = '05:00';
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+
+    if ($tourTypeId === null && $pointIds === null && $affectationId !== null) {
+        $aff = (new AffectationsRepository($pdo, $entrepriseId))->find($affectationId);
+        if ($aff !== null) {
+            $tourTypeId = (string) $aff['tournee_type_id'];
+        }
+    }
+
+    $resultat = (new ConflitHoraireService($pdo))->verifier(
+        $entrepriseId,
+        $date,
+        $chauffeurId,
+        $departPrevu,
+        $tourTypeId,
+        $pointIds,
+        $affectationId
+    );
+
+    Response::success($resultat);
+});
+
+$router->register('planning.problemes', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $res = (new ConflitHoraireService($pdo))->listerProblemes($entrepriseId);
+    Response::success($res);
+});
+
+$router->register('planning.ignorer_probleme', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $rawIds = is_array($payload['affectation_ids'] ?? null) ? $payload['affectation_ids'] : [];
+    $ids = array_values(array_unique(array_filter(
+        array_map(static fn (mixed $v): string => is_string($v) ? trim($v) : '', $rawIds),
+        static fn (string $v): bool => $v !== ''
+    )));
+    if ($ids === []) {
+        Response::error('INVALID_IDS', 'Précisez les affectations concernées.', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $repo = new AffectationsRepository($pdo, (string) $session['entreprise_id']);
+    $maj = $repo->ignorerConflits($ids);
+    Response::success(['ignored' => true, 'updated' => $maj]);
+});
+
+$router->register('bureau.compteurs', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+
+    $stmtPts = $pdo->prepare('SELECT COUNT(*) FROM lieux WHERE entreprise_id = ? AND archive = 0');
+    $stmtPts->execute([$entrepriseId]);
+    $points = (int) $stmtPts->fetchColumn();
+
+    $stmtTt = $pdo->prepare('SELECT COUNT(*) FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0');
+    $stmtTt->execute([$entrepriseId]);
+    $tournees = (int) $stmtTt->fetchColumn();
+
+    $problemes = (new ConflitHoraireService($pdo))->listerProblemes($entrepriseId)['total'];
+
+    Response::success([
+        'points' => $points,
+        'tournees' => $tournees,
+        'problemes' => $problemes,
+    ]);
 });

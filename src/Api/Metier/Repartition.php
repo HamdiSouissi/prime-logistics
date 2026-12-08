@@ -21,6 +21,7 @@ use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
 use PrimeLogistics\Services\NotificationService;
+use PrimeLogistics\Services\ConflitHoraireService;
 use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
@@ -63,14 +64,34 @@ $router->register('repartition.disponibles', static function (Request $request) 
     $entrepriseId = (string) $session['entreprise_id'];
     $utilisateurs = (new UtilisateursRepository($pdo, $entrepriseId))->listActifs();
     $affectations = (new AffectationsRepository($pdo, $entrepriseId))->duJour($date);
+    $statsService = new TourTypeStatsService($pdo);
+    $dureesCache = [];
 
     $parChauffeur = [];
     foreach ($affectations as $aff) {
         $cid = (string) $aff['chauffeur_id'];
+        $ttId = (string) $aff['tournee_type_id'];
+        if (!isset($dureesCache[$ttId])) {
+            $dureesCache[$ttId] = $statsService->dureeEstimeeTourneeType($entrepriseId, $ttId);
+        }
+        $debutStr = $aff['depart_prevu'] !== null ? substr((string) $aff['depart_prevu'], 0, 5) : '05:00';
+        $finMin = ConflitHoraireService::heureEnMinutes($debutStr) + (int) round($dureesCache[$ttId] / 60);
+        $finStr = '~' . ConflitHoraireService::minutesEnHeure($finMin);
+
         if (!isset($parChauffeur[$cid])) {
             $parChauffeur[$cid] = [
                 'nom' => (string) $aff['tournee_type_nom'],
-                'depart_prevu' => $aff['depart_prevu'] !== null ? substr((string) $aff['depart_prevu'], 0, 5) : null,
+                'depart_prevu' => $aff['depart_prevu'] !== null ? $debutStr : null,
+                'fin_estimee' => $finStr,
+                'affectations' => [],
+            ];
+        }
+        if ((string) ($aff['statut'] ?? 'prevue') === 'prevue' || (string) ($aff['statut'] ?? '') === 'en_cours') {
+            $parChauffeur[$cid]['affectations'][] = [
+                'id' => (string) $aff['id'],
+                'nom' => (string) $aff['tournee_type_nom'],
+                'debut' => $debutStr,
+                'fin' => $finStr,
             ];
         }
     }
@@ -89,6 +110,8 @@ $router->register('repartition.disponibles', static function (Request $request) 
             'deja_affecte' => $dejaAffecte,
             'tournee_nom' => $dejaAffecte ? $parChauffeur[$id]['nom'] : null,
             'depart_prevu' => $dejaAffecte ? $parChauffeur[$id]['depart_prevu'] : null,
+            'fin_estimee' => $dejaAffecte ? $parChauffeur[$id]['fin_estimee'] : null,
+            'affectations' => $dejaAffecte ? $parChauffeur[$id]['affectations'] : [],
         ];
     }
 

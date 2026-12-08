@@ -52,6 +52,44 @@ final class WebPushService
             && trim((string) ($this->config['vapid_private'] ?? '')) !== '';
     }
 
+    /**
+     * Contrôle complet de la configuration VAPID sans jamais exposer les clés.
+     *
+     * @param array<string, mixed> $config
+     * @return array{enabled: bool, cle_publique_valide: bool, cle_privee_valide: bool, subject: string}
+     */
+    public static function diagnosticConfig(array $config): array
+    {
+        $public = trim((string) ($config['vapid_public'] ?? ''));
+        $private = trim((string) ($config['vapid_private'] ?? ''));
+        $enabled = !empty($config['enabled']) && $public !== '' && $private !== '';
+
+        $rawPub = $public !== '' ? self::base64UrlDecode($public) : '';
+        $clePubliqueValide = strlen($rawPub) === 65 && $rawPub[0] === "\x04";
+
+        $clePriveeValide = false;
+        if ($private !== '') {
+            $privKey = @openssl_pkey_get_private($private);
+            if ($privKey !== false) {
+                $der = '';
+                $clePriveeValide = @openssl_sign('prime-logistics-diagnostic', $der, $privKey, OPENSSL_ALGO_SHA256) === true
+                    && $der !== '';
+            }
+        }
+
+        return [
+            'enabled' => $enabled,
+            'cle_publique_valide' => $clePubliqueValide,
+            'cle_privee_valide' => $clePriveeValide,
+            'subject' => trim((string) ($config['subject'] ?? '')) ?: 'mailto:contact@primevisionsolutions.fr',
+        ];
+    }
+
+    public static function opensslEcDisponible(): bool
+    {
+        return self::nouvelleCleP256() !== false;
+    }
+
     public static function base64UrlEncode(string $bin): string
     {
         return rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
@@ -271,13 +309,38 @@ final class WebPushService
     }
 
     /**
+     * Envoie immédiatement une notification de test aux appareils d'un utilisateur
+     * (sans exclusion de l'auteur et sans report en fin de requête).
+     *
+     * @param array{id?: string, title: string, body: string, url?: string, tag?: string, topic?: string} $message
+     * @return array{appareils: int, resultats: list<array{domaine: string, status: int, body: string}>}
+     */
+    public function envoyerTestUtilisateur(string $userId, array $message): array
+    {
+        if (!$this->estActif() || $userId === '') {
+            return ['appareils' => 0, 'resultats' => []];
+        }
+        $abonnements = $this->repo->pourUtilisateur($userId);
+        if ($abonnements === []) {
+            return ['appareils' => 0, 'resultats' => []];
+        }
+        $resultats = $this->envoyerAbonnements($abonnements, $message);
+
+        return [
+            'appareils' => count($resultats),
+            'resultats' => $resultats,
+        ];
+    }
+
+    /**
      * @param list<array<string, mixed>> $abonnements
      * @param array{id?: string, title: string, body: string, url?: string, tag?: string, topic?: string} $message
+     * @return list<array{domaine: string, status: int, body: string}>
      */
-    public function envoyerAbonnements(array $abonnements, array $message): void
+    public function envoyerAbonnements(array $abonnements, array $message): array
     {
         if (!$this->estActif() || $abonnements === []) {
-            return;
+            return [];
         }
         $payloadJson = json_encode([
             'id' => (string) ($message['id'] ?? ''),
@@ -287,7 +350,7 @@ final class WebPushService
             'tag' => (string) ($message['tag'] ?? 'prime-notif'),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (!is_string($payloadJson)) {
-            return;
+            return [];
         }
 
         $ttl = max(60, (int) ($this->config['ttl_s'] ?? 86400));
@@ -296,6 +359,7 @@ final class WebPushService
         $topic = isset($message['topic']) ? preg_replace('/[^a-zA-Z0-9._-]/', '', (string) $message['topic']) : '';
         $requests = [];
         $parCle = [];
+        $resultats = [];
 
         foreach ($abonnements as $abo) {
             $id = (string) ($abo['id'] ?? '');
@@ -310,6 +374,11 @@ final class WebPushService
                 $jwt = $this->signatureVapid($endpoint);
             } catch (\Throwable $err) {
                 $this->journaliser('warning', 'WebPush : chiffrement/signature impossible', $endpoint, $err->getMessage());
+                $resultats[] = [
+                    'domaine' => (string) (parse_url($endpoint, PHP_URL_HOST) ?: 'inconnu'),
+                    'status' => 0,
+                    'body' => mb_substr($err->getMessage(), 0, 300),
+                ];
                 continue;
             }
             $headers = [
@@ -332,28 +401,48 @@ final class WebPushService
         }
 
         if ($requests === []) {
-            return;
+            return $resultats;
         }
 
         try {
             $responses = ($this->transport)($requests);
         } catch (\Throwable $err) {
             $this->journaliser('error', 'WebPush : échec transport parallèle', '', $err->getMessage());
-            return;
+            return $resultats;
         }
 
+        $statuts = [];
         foreach ($responses as $id => $resp) {
             $status = (int) ($resp['status'] ?? 0);
             $endpoint = $parCle[(string) $id] ?? '';
+            $domaine = $endpoint !== '' ? (string) (parse_url($endpoint, PHP_URL_HOST) ?: 'inconnu') : 'inconnu';
+            $bodyBrut = is_string($resp['body'] ?? null) ? trim($resp['body']) : '';
+            $bodyCourt = mb_substr((string) preg_replace('/[\r\n\t]+/', ' ', $bodyBrut), 0, 300);
+            $statuts[] = $status;
+
             if ($status === 404 || $status === 410) {
                 $this->repo->supprimer((string) $id);
+                $this->journaliser('warning', 'WebPush : refus service push', $endpoint, "HTTP $status", $bodyCourt);
             } elseif ($status >= 200 && $status < 300) {
                 $this->repo->marquerSucces((string) $id);
             } else {
                 $this->repo->marquerEchec((string) $id);
-                $this->journaliser('warning', 'WebPush : refus service push', $endpoint, "HTTP $status");
+                $this->journaliser('warning', 'WebPush : refus service push', $endpoint, "HTTP $status", $bodyCourt);
             }
+
+            $resultats[] = [
+                'domaine' => $domaine,
+                'status' => $status,
+                'body' => ($status >= 200 && $status < 300) ? '' : $bodyCourt,
+            ];
         }
+
+        $this->logger?->log('info', 'WebPush envoyé', [
+            'appareils' => count($requests),
+            'statuts' => $statuts,
+        ]);
+
+        return $resultats;
     }
 
     private function signatureVapid(string $endpoint): string
@@ -386,13 +475,17 @@ final class WebPushService
         return $signingInput . '.' . self::base64UrlEncode($rawRs);
     }
 
-    private function journaliser(string $niveau, string $message, string $endpoint, string $detail): void
+    private function journaliser(string $niveau, string $message, string $endpoint, string $detail, string $body = ''): void
     {
         $domaine = $endpoint !== '' ? (string) (parse_url($endpoint, PHP_URL_HOST) ?: 'inconnu') : '';
-        $this->logger?->log($niveau, $message, [
+        $ctx = [
             'domaine' => $domaine,
             'detail' => $detail,
-        ]);
+        ];
+        if ($body !== '') {
+            $ctx['reponse'] = mb_substr($body, 0, 300);
+        }
+        $this->logger?->log($niveau, $message, $ctx);
     }
 
     /** @return \OpenSSLAsymmetricKey|false */

@@ -10,6 +10,7 @@ import { show } from './ui/island.js';
 import { notifierBureau } from './liquid-glass.js';
 import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
 import { prenomDe } from './bureau-format.js';
+import { ouvrirAlerteConflitHoraire, pulserElement } from './ui/conflit-horaire.js';
 
 const planningWeekCache = new Map(); // lundi ISO -> réponse planning.week
 let planningGeneration = 0;
@@ -125,9 +126,10 @@ export async function chargerPlanning(force = false, { silencieux = false } = {}
   }
 
   try {
-    const [weekData, stats] = await Promise.all([
+    const [weekData, stats, problemes] = await Promise.all([
       apiRequest('planning.week', { date: iso }),
       chargerTourTypesStats().catch(() => getState().planningStats),
+      apiRequest('planning.problemes', {}).catch(() => getState().planningProblemes),
     ]);
     if (weekData && Array.isArray(weekData.days)) {
       planningWeekCache.set(weekData.lundi || lundi, weekData);
@@ -135,6 +137,9 @@ export async function chargerPlanning(force = false, { silencieux = false } = {}
     }
     if (gen !== planningGeneration) return;
     const patch = { planningWeek: weekData, planningLoading: false, planningError: null };
+    if (problemes && Array.isArray(problemes.problemes)) {
+      patch.planningProblemes = problemes;
+    }
     if (Array.isArray(stats)) {
       patch.planningStats = stats;
       const points = {};
@@ -163,15 +168,17 @@ async function rechargerSemaine() {
   const iso = dateSemaineAffichee();
   const lundi = lundiDeIso(iso);
   try {
-    const [data, stats] = await Promise.all([
+    const [data, stats, problemes] = await Promise.all([
       apiRequest('planning.week', { date: iso }),
       chargerTourTypesStats().catch(() => null),
+      apiRequest('planning.problemes', {}).catch(() => null),
     ]);
     if (data && Array.isArray(data.days)) {
       planningWeekCache.set(data.lundi || lundi, data);
     }
     const patch = { planningWeek: data, planningError: null };
     if (Array.isArray(stats)) patch.planningStats = stats;
+    if (problemes && Array.isArray(problemes.problemes)) patch.planningProblemes = problemes;
     setState(patch);
   } catch (error) {
     const motif = formaterErreurApi(error);
@@ -181,6 +188,13 @@ async function rechargerSemaine() {
       setState({ planningError: motif });
     }
   }
+}
+
+/** Recharge la liste « Problèmes à régler ». */
+export async function chargerProblemes() {
+  const res = await apiRequest('planning.problemes', {});
+  setState({ planningProblemes: res });
+  return res;
 }
 
 /**
@@ -210,6 +224,8 @@ export async function ouvrirAffectation(date, affectation = null, tourtypeIdPres
       initialChauffeurId: affectation?.chauffeur_id ? String(affectation.chauffeur_id) : null,
       initialDepart: departInitial,
       chauffeurPickerOpen: false,
+      creneauConflit: null,
+      trierLibresSurCreneau: false,
       saving: false,
       error: null,
     },
@@ -367,11 +383,11 @@ function appliquerAffectationOptimiste(week, sheet, options) {
 
   const existante = jour.affectations.find((a) =>
     (sheet.affectationId && String(a.id) === String(sheet.affectationId))
-    || String(a.chauffeur_id) === String(sheet.chauffeurId)
+    || (String(a.chauffeur_id) === String(sheet.chauffeurId) && String(a.tourtype_id) === String(sheet.tourtypeId))
   );
   jour.affectations = jour.affectations.filter((a) =>
     !(sheet.affectationId && String(a.id) === String(sheet.affectationId))
-    && String(a.chauffeur_id) !== String(sheet.chauffeurId)
+    && !(String(a.chauffeur_id) === String(sheet.chauffeurId) && String(a.tourtype_id) === String(sheet.tourtypeId))
   );
   jour.affectations.push({
     id: sheet.affectationId ?? existante?.id ?? `tmp-${Date.now()}`,
@@ -428,11 +444,63 @@ function appliquerModificationOptimiste(week, sheet, options, serveurAffectation
   return suivante;
 }
 
-/** « Enregistrer » : modification (`planning.modifier`) ou création (`planning.assign`), sans recharger toute la page. */
-export async function enregistrerAffectation() {
+/** « Enregistrer » : modification (`planning.modifier`) ou création (`planning.assign`), avec contrôle conflit Lot B. */
+export async function enregistrerAffectation({ confirmerConflit = false } = {}) {
   const state = getState();
   const sheet = state.affectationSheet;
   if (!sheet || !sheet.chauffeurId || sheet.saving) return;
+
+  const ouvrirConflitDepuisFeuille = (verif, prenom) => {
+    ouvrirAlerteConflitHoraire({
+      prenom,
+      resultat: verif,
+      onChangerChauffeur: () => {
+        patchAffectation({
+          chauffeurPickerOpen: true,
+          creneauConflit: verif?.nouvelle ?? null,
+          trierLibresSurCreneau: true,
+          saving: false,
+        });
+        window.requestAnimationFrame(() => {
+          const liste = document.querySelector('#affectation-screen .affecter-drivers');
+          pulserElement(liste);
+        });
+      },
+      onChangerDateHeure: () => {
+        patchAffectation({ saving: false });
+        window.requestAnimationFrame(() => {
+          const zone = document.querySelector('#affectation-screen .affecter-mod-gc, #affectation-screen .affecter-depart-gc');
+          pulserElement(zone, { focusTarget: document.getElementById('affectation-depart') });
+        });
+      },
+      onConfirmer: () => {
+        void enregistrerAffectation({ confirmerConflit: true });
+      },
+    });
+  };
+
+  if (!confirmerConflit) {
+    patchAffectation({ saving: true, error: null });
+    const ch = state.affectationOptions?.comptes?.find((c) => String(c.id) === String(sheet.chauffeurId));
+    const prenom = prenomDe(ch?.nom) || 'Ce chauffeur';
+    let verif = null;
+    try {
+      verif = await apiRequest('planning.verifier', {
+        date: sheet.date,
+        chauffeur_id: sheet.chauffeurId,
+        depart_prevu: sheet.depart || '05:00',
+        ...(sheet.tourtypeId ? { tourtype_id: sheet.tourtypeId } : {}),
+        ...(sheet.affectationId ? { affectation_id: sheet.affectationId } : {}),
+      });
+    } catch {
+      verif = null;
+    }
+    if (verif && (verif.niveau === 'chevauchement' || verif.niveau === 'meme_jour')) {
+      patchAffectation({ saving: false });
+      ouvrirConflitDepuisFeuille(verif, prenom);
+      return;
+    }
+  }
 
   if (sheet.affectationId) {
     const snapshot = state.planningWeek ? clonerSemaine(state.planningWeek) : null;
@@ -451,6 +519,7 @@ export async function enregistrerAffectation() {
         date: sheet.date,
         depart_prevu: sheet.depart,
         chauffeur_id: sheet.chauffeurId,
+        ...(confirmerConflit ? { confirmer_conflit: true } : {}),
       });
       const affServeur = res?.affectation ?? null;
       if (snapshot && affServeur) {
@@ -502,6 +571,7 @@ export async function enregistrerAffectation() {
       tourtype_id: sheet.tourtypeId,
       chauffeur_id: sheet.chauffeurId,
       depart_prevu: sheet.depart || null,
+      ...(confirmerConflit ? { confirmer_conflit: true } : {}),
     });
     invaliderCacheApi('tourtypes.stats');
     await rechargerSemaine();

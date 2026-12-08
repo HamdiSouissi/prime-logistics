@@ -108,4 +108,22 @@ class PushAbonnementsRepository extends Repository
     {
         $this->run('DELETE FROM push_abonnements WHERE id = ?', [$id]);
     }
+
+    /**
+     * Liste les abonnements de l'entreprise avec les infos utilisateur pour le diagnostic admin.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listerPourDiagnostic(): array
+    {
+        return $this->fetchAll(
+            'SELECT p.id, p.user_id, u.nom AS user_nom, u.role AS user_role,
+                    p.endpoint, p.appareil, p.vu_le, p.erreurs
+             FROM push_abonnements p
+             JOIN utilisateurs u ON u.id = p.user_id AND u.entreprise_id = p.entreprise_id
+             WHERE p.entreprise_id = ?
+             ORDER BY u.nom ASC, p.vu_le DESC',
+            [$this->entreprise()]
+        );
+    }
 }

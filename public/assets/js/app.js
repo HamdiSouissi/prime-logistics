@@ -31,6 +31,7 @@ import { renderImportReview } from './screens/importreview.js';
 import { renderLogin } from './screens/login.js';
 import { renderPassword } from './screens/password.js';
 import { renderPlanning } from './screens/planning.js';
+import { renderProblemes } from './screens/problemes.js';
 import { renderAffectation } from './screens/affectation.js';
 import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
 import { quitterRepartition, renderRepartition } from './screens/repartition.js';
@@ -91,6 +92,7 @@ const roots = {
   password: document.getElementById('password-screen'),
   // V1.2 M4c : planning de la semaine et feuille « Affectation ».
   planning: document.getElementById('planning-screen'),
+  problemes: document.getElementById('problemes-screen'),
   repartition: document.getElementById('repartition-screen'),
   tourneelibre: document.getElementById('tourneelibre-screen'),
   affectation: document.getElementById('affectation-screen'),
@@ -571,6 +573,7 @@ function render() {
   roots.login.hidden = state.screen !== SCREENS.LOGIN;
   roots.password.hidden = state.screen !== SCREENS.PASSWORD;
   masquerSiNonSortant(roots.planning, state.screen !== SCREENS.PLANNING && state.screen !== SCREENS.AFFECTATION);
+  if (roots.problemes) masquerSiNonSortant(roots.problemes, state.screen !== SCREENS.PROBLEMES);
   masquerSiNonSortant(roots.repartition, state.screen !== SCREENS.REPARTITION); // V1.3.1
   if (roots.tourneelibre) masquerSiNonSortant(roots.tourneelibre, state.screen !== SCREENS.TOURNEE_LIBRE);
   if (!fermerFeuilleAffecter) {
@@ -633,6 +636,7 @@ function render() {
   if (state.screen === SCREENS.PLANNING || state.screen === SCREENS.AFFECTATION) {
     safeRender(() => renderPlanning(roots.planning, state));
   }
+  if (state.screen === SCREENS.PROBLEMES && roots.problemes) safeRender(() => renderProblemes(roots.problemes, state));
   if (state.screen === SCREENS.AFFECTATION) safeRender(() => renderAffectation(roots.affectation, state));
 
   // V1.2 Design LG : mode de présentation (admin, dispatcher) et Dock.

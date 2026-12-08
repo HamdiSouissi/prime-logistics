@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/../src/bootstrap.php';
 
 use PrimeLogistics\Repositories\PushAbonnementsRepository;
+use PrimeLogistics\Security\Roles;
 use PrimeLogistics\Services\WebPushService;
 
 $checks = 0;
@@ -186,6 +187,65 @@ preg_match('/Authorization: vapid t=([^,]+),/', $hdrs, $mJwt);
 $jwtParts = explode('.', $mJwt[1] ?? '');
 $check('JWT VAPID ES256 à 3 parties et signature 64 octets',
     count($jwtParts) === 3 && strlen(WebPushService::base64UrlDecode($jwtParts[2])) === 64
+);
+
+// 5. Lot A : diagnostic VAPID, push.test sans abonnement, refus 403 BadJwtToken, rôles
+$diagOk = WebPushService::diagnosticConfig([
+    'enabled' => true,
+    'vapid_public' => WebPushService::base64UrlEncode($asPublicRaw),
+    'vapid_private' => $asPrivatePem,
+    'subject' => 'mailto:contact@primevisionsolutions.fr',
+]);
+$check('diagnosticConfig : clés valides reconnues',
+    $diagOk['enabled'] === true && $diagOk['cle_publique_valide'] === true && $diagOk['cle_privee_valide'] === true
+);
+
+$diagBad = WebPushService::diagnosticConfig([
+    'enabled' => true,
+    'vapid_public' => 'mauvaise-cle',
+    'vapid_private' => 'pas-une-cle-pem',
+]);
+$check('diagnosticConfig : clés invalides détectées',
+    $diagBad['cle_publique_valide'] === false && $diagBad['cle_privee_valide'] === false
+);
+
+$resVide = $service->envoyerTestUtilisateur('u-sans-abo', [
+    'title' => 'Prime Logistics',
+    'body' => 'Notification de test',
+]);
+$check('push.test sans abonnement → appareils = 0', ($resVide['appareils'] ?? -1) === 0);
+
+$service403 = new WebPushService(
+    $fakeRepo,
+    [
+        'enabled' => true,
+        'vapid_public' => WebPushService::base64UrlEncode($asPublicRaw),
+        'vapid_private' => $asPrivatePem,
+        'subject' => 'mailto:contact@primevisionsolutions.fr',
+    ],
+    static function (array $requests): array {
+        $out = [];
+        foreach ($requests as $id => $_req) {
+            $out[$id] = ['status' => 403, 'body' => '{"reason":"BadJwtToken"}'];
+        }
+        return $out;
+    }
+);
+$res403 = $service403->envoyerTestUtilisateur('u-1', [
+    'title' => 'Prime Logistics',
+    'body' => 'Notification de test',
+]);
+$check('push.test 403 Apple → statut 403 et raison BadJwtToken renvoyés',
+    ($res403['appareils'] ?? 0) >= 1
+    && ($res403['resultats'][0]['status'] ?? 0) === 403
+    && str_contains((string) ($res403['resultats'][0]['body'] ?? ''), 'BadJwtToken')
+);
+
+$check('push.diagnostic refusé au chauffeur, autorisé à l’admin',
+    !Roles::permis('push.diagnostic', 'chauffeur')
+    && !Roles::permis('push.diagnostic', 'dispatcher')
+    && Roles::permis('push.diagnostic', 'admin')
+    && Roles::permis('push.test', 'chauffeur')
 );
 
 echo PHP_EOL . "$checks contrôle(s), $failures échec(s)" . PHP_EOL;

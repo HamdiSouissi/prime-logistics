@@ -7,6 +7,7 @@ use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\PushAbonnementsRepository;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Services\WebPushService;
+use PrimeLogistics\Support\Logger;
 
 /**
  * API métier — notifications Web Push (clé publique VAPID, abonnement, désabonnement).
@@ -78,4 +79,71 @@ $router->register('push.desabonner', static function (Request $request) use ($se
     $repo->supprimerParEndpoint($endpoint, (string) $session['reel']['id']);
 
     Response::success(['unsubscribed' => true]);
+});
+
+$router->register('push.diagnostic', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin']);
+    $push = (array) Config::get('push', []);
+    $pdo = $pdoDeSession($session);
+    $repo = new PushAbonnementsRepository($pdo, (string) $session['entreprise_id']);
+
+    $parUtilisateur = [];
+    foreach ($repo->listerPourDiagnostic() as $row) {
+        $uid = (string) $row['user_id'];
+        if (!isset($parUtilisateur[$uid])) {
+            $parUtilisateur[$uid] = [
+                'user_id' => $uid,
+                'nom' => (string) $row['user_nom'],
+                'role' => (string) $row['user_role'],
+                'nombre' => 0,
+                'vu_le' => null,
+                'appareils' => [],
+            ];
+        }
+        $parUtilisateur[$uid]['nombre']++;
+        $vuLe = $row['vu_le'] !== null ? (string) $row['vu_le'] : null;
+        if ($vuLe !== null && ($parUtilisateur[$uid]['vu_le'] === null || $vuLe > $parUtilisateur[$uid]['vu_le'])) {
+            $parUtilisateur[$uid]['vu_le'] = $vuLe;
+        }
+        $domaine = (string) (parse_url((string) $row['endpoint'], PHP_URL_HOST) ?: 'inconnu');
+        $parUtilisateur[$uid]['appareils'][] = [
+            'appareil' => (string) ($row['appareil'] ?? ''),
+            'vu_le' => $vuLe,
+            'erreurs' => (int) ($row['erreurs'] ?? 0),
+            'domaine' => $domaine,
+        ];
+    }
+
+    Response::success([
+        'config' => WebPushService::diagnosticConfig($push),
+        'openssl_ec' => WebPushService::opensslEcDisponible(),
+        'curl' => function_exists('curl_multi_init') && function_exists('curl_init'),
+        'fastcgi_finish_request' => function_exists('fastcgi_finish_request'),
+        'abonnements' => array_values($parUtilisateur),
+    ]);
+});
+
+$router->register('push.test', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    if (($session['apercu'] ?? null) !== null) {
+        Response::error('APERCU_LECTURE_SEULE', 'Test impossible en mode « Voir en tant que ».', 403);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $repo = new PushAbonnementsRepository($pdo, (string) $session['entreprise_id']);
+    $logger = new Logger(__DIR__ . '/../../../storage/logs');
+    $service = new WebPushService($repo, (array) Config::get('push', []), null, $logger);
+
+    $res = $service->envoyerTestUtilisateur((string) $session['reel']['id'], [
+        'title' => 'Prime Logistics',
+        'body' => 'Notification de test',
+        'url' => '/',
+        'tag' => 'prime-test',
+    ]);
+
+    if ((int) ($res['appareils'] ?? 0) === 0) {
+        Response::success(['appareils' => 0]);
+    }
+
+    Response::success($res);
 });

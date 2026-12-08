@@ -5,14 +5,18 @@ import { animerFermetureAlerte, animerOuvertureAlerte } from '../lg-animations.j
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let compteurId = 0;
 
-function creerIconeAlerte(type) {
+function creerIconeAlerte(type, taille = 52) {
   compteurId += 1;
   const uid = `lg-alert-grad-${compteurId}`;
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', `tt-alert__icon lg-alert__icon--${type}`);
   svg.setAttribute('viewBox', '0 0 52 52');
-  svg.setAttribute('width', '52');
-  svg.setAttribute('height', '52');
+  svg.setAttribute('width', String(taille));
+  svg.setAttribute('height', String(taille));
+  if (taille !== 52) {
+    svg.style.width = `${taille}px`;
+    svg.style.height = `${taille}px`;
+  }
   svg.setAttribute('aria-hidden', 'true');
 
   const defs = document.createElementNS(SVG_NS, 'defs');
@@ -194,6 +198,36 @@ function creerIconeAlerte(type) {
     return svg;
   }
 
+  if (type === 'info') {
+    stop1.setAttribute('stop-color', '#3498FF');
+    stop2.setAttribute('stop-color', '#007AFF');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', '26');
+    dot.setAttribute('cy', '18');
+    dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', '#fff');
+
+    const bar = document.createElementNS(SVG_NS, 'rect');
+    bar.setAttribute('x', '23.8');
+    bar.setAttribute('y', '24');
+    bar.setAttribute('width', '4.4');
+    bar.setAttribute('height', '13');
+    bar.setAttribute('rx', '2.2');
+    bar.setAttribute('fill', '#fff');
+
+    svg.append(defs, bg, dot, bar);
+    return svg;
+  }
+
   if (type === 'pencil') {
     stop1.setAttribute('stop-color', '#5AC8FA');
     stop2.setAttribute('stop-color', '#0A6CE0');
@@ -247,6 +281,9 @@ function creerIconeAlerte(type) {
 
 function classeBouton(role) {
   if (role === 'destructive') return 'tt-alert__btn lg-alert__btn--destructive';
+  if (role === 'destructive-text') return 'tt-alert__btn lg-alert__btn--destr-txt';
+  if (role === 'system') return 'tt-alert__btn lg-alert__btn--sys';
+  if (role === 'system-bold') return 'tt-alert__btn lg-alert__btn--sys-bold';
   if (role === 'default') return 'tt-alert__btn tt-alert__btn--pri';
   return 'tt-alert__btn tt-alert__btn--sec';
 }
@@ -265,12 +302,15 @@ function contenuNoeuds(valeur) {
  */
 export function ouvrirAlerte({
   icone = 'warning',
+  iconeTaille = 52,
   titre,
   message = null,
   corps = null,
   boutons = [],
   largeur = 300,
   actionsAlign = 'grid',
+  variante = '',
+  fermerSurBackdropSansAction = false,
   onFermer = null,
   onAvantEntree = null,
   restaurerFocus = null,
@@ -334,9 +374,11 @@ export function ouvrirAlerte({
       boutonAnnuler = cfg;
       btnAnnulerNode = node;
     }
-    if (cfg.role === 'default' && !boutonDefaut) {
-      boutonDefaut = cfg;
-      btnDefautNode = node;
+    if (cfg.role === 'default' || cfg.role === 'system-bold') {
+      if (!boutonDefaut) {
+        boutonDefaut = cfg;
+        btnDefautNode = node;
+      }
     }
     return node;
   });
@@ -355,17 +397,25 @@ export function ouvrirAlerte({
 
   const actionsClass = actionsAlign === 'end'
     ? 'tt-alert__actions tt-alert__actions--end'
-    : 'tt-alert__actions';
+    : actionsAlign === 'stack'
+      ? 'tt-alert__actions tt-alert__actions--stack'
+      : actionsAlign === 'split'
+        ? 'tt-alert__actions tt-alert__actions--split'
+        : 'tt-alert__actions';
   const actionsNode = boutonsNodes.length > 0
     ? el('div', { className: actionsClass }, boutonsNodes)
     : null;
 
-  const sheetClass = largeur > 300 ? 'tt-alert tt-alert--multi' : 'tt-alert';
+  const sheetClass = [
+    'tt-alert',
+    largeur > 300 ? 'tt-alert--multi' : '',
+    variante === 'apple' ? 'tt-alert--apple' : '',
+  ].filter(Boolean).join(' ');
   const sheet = el('div', {
     className: sheetClass,
     style: largeur && largeur !== 300 ? { width: `${largeur}px` } : undefined,
   }, [
-    creerIconeAlerte(icone),
+    creerIconeAlerte(icone, iconeTaille),
     titreNode,
     msgNode,
     ...corpsNoeuds,
@@ -373,7 +423,7 @@ export function ouvrirAlerte({
   ]);
 
   const annuler = () => {
-    if (boutonAnnuler) {
+    if (!fermerSurBackdropSansAction && boutonAnnuler) {
       void declencherBouton(boutonAnnuler);
     } else {
       fermer();

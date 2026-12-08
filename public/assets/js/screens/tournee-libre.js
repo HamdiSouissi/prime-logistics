@@ -13,6 +13,7 @@ import { getState, SCREENS, setState } from '../state.js';
 import { nomArret } from '../v11.js';
 import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { estLibreSurCreneau, ouvrirAlerteConflitHoraire, pulserElement } from '../ui/conflit-horaire.js';
 import { fermerSelecteurPoints, ouvrirSelecteurPoints } from './tournee-libre-points.js';
 
 const MAX_POINTS = 50;
@@ -181,6 +182,7 @@ function creerEtatInitial(dateInit = aujourdHuiIso()) {
     chauffeursErreur: null,
     envoiEnCours: false,
     selecteurOuvert: false,
+    trierLibresSurCreneau: null,
   };
 }
 
@@ -594,7 +596,7 @@ function construireGroupeQuand(majPied) {
 
   return el('div', { className: 'tl-section' }, [
     el('p', { className: 'cap', text: 'QUAND' }),
-    el('div', { className: 'gc' }, [
+    el('div', { className: 'gc tl-quand-card' }, [
       el('div', { className: 'row tl-quand-row' }, [
         el('span', { className: 'tl-field-lbl', text: 'Date' }),
         el('div', { className: 'tl-date-wrap' }, [segDate, inputDateCache]),
@@ -691,11 +693,20 @@ function construireGroupeChauffeur(majPied) {
   } else if (tl.chauffeurs.length === 0) {
     listeChauffeurs.append(el('div', { className: 'tl-empty', text: 'Aucun chauffeur actif trouvé.' }));
   } else {
-    for (const ch of tl.chauffeurs) {
+    const creneau = tl.trierLibresSurCreneau;
+    const listeTriee = [...tl.chauffeurs].map((ch) => ({
+      ch,
+      libre: creneau ? estLibreSurCreneau(ch.affectations, creneau.debut, creneau.fin) : !ch.deja_affecte,
+    }));
+    if (creneau) {
+      listeTriee.sort((a, b) => Number(b.libre) - Number(a.libre));
+    }
+
+    for (const { ch, libre } of listeTriee) {
       const cid = String(ch.id);
       const coche = tl.chauffeurId === cid;
       const sous = ch.deja_affecte && ch.tournee_nom
-        ? `A déjà ${ch.tournee_nom}${ch.depart_prevu ? ` · ${ch.depart_prevu}` : ''}`
+        ? `A déjà ${ch.tournee_nom}${ch.depart_prevu ? ` · ${ch.depart_prevu}${ch.fin_estimee ? ` → ${ch.fin_estimee}` : ''}` : ''}`
         : '';
 
       const radio = el('input', {
@@ -715,11 +726,15 @@ function construireGroupeChauffeur(majPied) {
         },
       });
 
+      const subNode = creneau && libre
+        ? el('span', { className: 'pl-libre-creneau ell', text: 'Libre sur ce créneau' })
+        : (sous ? el('span', { className: 'tl-driver-sub ell', text: sous }) : null);
+
       listeChauffeurs.append(el('label', { className: 'row tl-driver-row' }, [
         el('span', { className: 'tl-av', text: String(ch.initiales || initialesNom(ch.nom)), attrs: { 'aria-hidden': 'true' } }),
         el('span', { className: 'tl-driver-info' }, [
           el('span', { className: 'tl-driver-nom ell', text: String(ch.nom || '') }),
-          sous ? el('span', { className: 'tl-driver-sub ell', text: sous }) : null,
+          subNode,
         ]),
         radio,
       ]));
@@ -732,22 +747,66 @@ function construireGroupeChauffeur(majPied) {
   ]);
 }
 
-async function envoyerTourneeLibre() {
+async function envoyerTourneeLibre({ confirmerConflit = false } = {}) {
   if (tl.envoiEnCours || !estFormulaireValide(tl)) return;
   tl.envoiEnCours = true;
   rafraichir();
 
   try {
-    const { action, payload } = construirePayload(tl);
-    const data = await apiRequest(action, payload);
     const chauffeur = tl.chauffeurs.find((c) => String(c.id) === String(tl.chauffeurId));
-    const prenom = prenomDe(chauffeur?.nom || data?.affectation?.chauffeur_nom || 'le chauffeur');
+    const prenom = prenomDe(chauffeur?.nom || 'le chauffeur');
+
+    if (!confirmerConflit) {
+      const pointIdsReels = (tl.points ?? [])
+        .map((p) => String(p?.id ?? ''))
+        .filter((id) => id !== '' && !id.startsWith('reutil-'));
+      let verif = null;
+      try {
+        verif = await apiRequest('planning.verifier', {
+          date: tl.date,
+          chauffeur_id: tl.chauffeurId,
+          depart_prevu: tl.heureDepart,
+          ...(pointIdsReels.length > 0 ? { point_ids: pointIdsReels } : {}),
+        });
+      } catch {
+        verif = null;
+      }
+      if (verif && (verif.niveau === 'chevauchement' || verif.niveau === 'meme_jour')) {
+        tl.envoiEnCours = false;
+        rafraichir();
+        ouvrirAlerteConflitHoraire({
+          prenom,
+          resultat: verif,
+          onChangerChauffeur: () => {
+            tl.trierLibresSurCreneau = verif.nouvelle;
+            rafraichir();
+            window.requestAnimationFrame(() => {
+              pulserElement(rootCourant?.querySelector('.tl-drivers-card'));
+            });
+          },
+          onChangerDateHeure: () => {
+            window.requestAnimationFrame(() => {
+              pulserElement(rootCourant?.querySelector('.tl-quand-card'), {
+                focusTarget: document.getElementById('tl-heure'),
+              });
+            });
+          },
+          onConfirmer: () => {
+            void envoyerTourneeLibre({ confirmerConflit: true });
+          },
+        });
+        return;
+      }
+    }
+
+    const { action, payload } = construirePayload(tl);
+    const data = await apiRequest(action, confirmerConflit ? { ...payload, confirmer_conflit: true } : payload);
     const nomEffectif = data?.affectation?.tourtype_nom || tl.nom.trim() || nomDefautPourDate(tl.date);
     const ignores = Number(data?.ignores ?? 0);
     const detail = ignores > 0
       ? `${ignores} point${ignores > 1 ? 's' : ''} n’existent plus et ont été retirés.`
       : undefined;
-    notifierBureau(`${nomEffectif} affectée à ${prenom}`, detail ? { detail } : {});
+    notifierBureau(`${nomEffectif} affectée à ${prenomDe(chauffeur?.nom || data?.affectation?.chauffeur_nom || 'le chauffeur')}`, detail ? { detail } : {});
 
     fermerSelecteurPoints();
     const retour = tl.ecranRetour || SCREENS.PLANNING;
@@ -757,6 +816,28 @@ async function envoyerTourneeLibre() {
     if (retour === SCREENS.PLANNING) void chargerPlanning(true);
   } catch (err) {
     tl.envoiEnCours = false;
+    if (err?.code === 'CONFLIT_HORAIRE' && err?.details) {
+      const chauffeur = tl.chauffeurs.find((c) => String(c.id) === String(tl.chauffeurId));
+      rafraichir();
+      ouvrirAlerteConflitHoraire({
+        prenom: prenomDe(chauffeur?.nom || 'le chauffeur'),
+        resultat: err.details,
+        onChangerChauffeur: () => {
+          tl.trierLibresSurCreneau = err.details.nouvelle;
+          rafraichir();
+          window.requestAnimationFrame(() => pulserElement(rootCourant?.querySelector('.tl-drivers-card')));
+        },
+        onChangerDateHeure: () => {
+          window.requestAnimationFrame(() => pulserElement(rootCourant?.querySelector('.tl-quand-card'), {
+            focusTarget: document.getElementById('tl-heure'),
+          }));
+        },
+        onConfirmer: () => {
+          void envoyerTourneeLibre({ confirmerConflit: true });
+        },
+      });
+      return;
+    }
     notifierBureau(formaterErreurApi(err, 'Impossible d’affecter la tournée.'), { ton: 'danger', duree: 4500 });
     rafraichir();
   }
