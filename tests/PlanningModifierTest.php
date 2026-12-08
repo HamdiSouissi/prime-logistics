@@ -76,7 +76,7 @@ $hier = date('Y-m-d', strtotime('-1 day'));
 
 $pdo->prepare('INSERT INTO entreprises (id, nom) VALUES (?, ?)')->execute([$entId, 'Prime PlanMod']);
 $hash = password_hash('MotDePasseAdmin1', PASSWORD_DEFAULT);
-$uStmt = $pdo->prepare('INSERT INTO utilisateurs (id, entreprise_id, nom, email, mot_de_passe, role, actif) VALUES (?, ?, ?, ?, ?, ?, 1)');
+$uStmt = $pdo->prepare('INSERT INTO utilisateurs (id, entreprise_id, nom, email, password_hash, role, actif) VALUES (?, ?, ?, ?, ?, ?, 1)');
 $uStmt->execute([$adminId, $entId, 'Admin Plan', 'admin.pm@test.fr', $hash, 'admin']);
 $uStmt->execute([$ch1Id, $entId, 'Karim Benali', 'karim.pm@test.fr', $hash, 'chauffeur']);
 $uStmt->execute([$ch2Id, $entId, 'Mehdi Rossi', 'mehdi.pm@test.fr', $hash, 'chauffeur']);
@@ -185,7 +185,7 @@ $r = $httpPost('planning.modifier', [
     'depart_prevu' => '05:15',
     'chauffeur_id' => $ch1Id,
 ], $admin);
-$notifs = $pdo->query("SELECT utilisateur_id, type FROM notifications ORDER BY cree_le")->fetchAll();
+$notifs = $pdo->query("SELECT user_id, type FROM notifications ORDER BY cree_le")->fetchAll();
 $check(
     'heure seule changée : même id, ordre conservé, 1 notif modifiee',
     $r['status'] === 200
@@ -194,7 +194,7 @@ $check(
         && ($r['body']['data']['affectation']['ordre_modifie_par_chauffeur'] ?? false) === true
         && count($notifs) === 1
         && $notifs[0]['type'] === 'modifiee'
-        && $notifs[0]['utilisateur_id'] === $ch1Id,
+        && $notifs[0]['user_id'] === $ch1Id,
     json_encode($r['body'])
 );
 
@@ -207,7 +207,7 @@ $r = $httpPost('planning.modifier', [
     'chauffeur_id' => $ch1Id,
 ], $admin);
 $aff2Apres = $pdo->query("SELECT id, date, chauffeur_id FROM affectations WHERE id = '{$aff2Id}'")->fetch();
-$notifs = $pdo->query("SELECT utilisateur_id, type FROM notifications ORDER BY cree_le")->fetchAll();
+$notifs = $pdo->query("SELECT user_id, type FROM notifications ORDER BY cree_le")->fetchAll();
 $check(
     'date changée : même id, aff2 intacte, conflit signalé, ordre réinitialisé',
     $r['status'] === 200
@@ -229,10 +229,10 @@ $r = $httpPost('planning.modifier', [
     'depart_prevu' => '05:30',
     'chauffeur_id' => $ch2Id,
 ], $admin);
-$notifs = $pdo->query("SELECT utilisateur_id, type FROM notifications")->fetchAll();
+$notifs = $pdo->query("SELECT user_id, type FROM notifications")->fetchAll();
 $typesParUser = [];
 foreach ($notifs as $n) {
-    $typesParUser[$n['utilisateur_id']] = $n['type'];
+    $typesParUser[$n['user_id']] = $n['type'];
 }
 $check(
     'chauffeur changé : 2 notifications (supprimee + planifiee)',

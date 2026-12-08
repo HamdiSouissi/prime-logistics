@@ -1088,8 +1088,8 @@ export function renderSettings(root) {
     if (utilisateur !== null) {
       const champ = champEntreprise[kind];
       apiRequest('settings.company.save', { [champ === 'dureeMagasinMin' ? 'duree_magasin_min' : 'duree_boutique_min']: clamped })
-        .then(() => {
-          majEntrepriseReglages({ [champ]: clamped });
+        .then((res) => {
+          if (res?.reglages) majEntrepriseReglages(res.reglages);
           setState({}); // l'affichage suit la valeur enregistrée
         })
         .catch(() => undefined);
@@ -1537,7 +1537,9 @@ function openDepotBureau({ depotLabel, settings }) {
           const next = saveSettings(environment(), { returnToDepot: on });
           setState({ settings: next, tour: null });
           apiRequest('settings.company.save', { retour_depot_defaut: on })
-            .then(() => majEntrepriseReglages({ retourDepotDefaut: on }))
+            .then((res) => {
+              if (res?.reglages) majEntrepriseReglages(res.reglages);
+            })
             .catch(() => undefined);
         }, 'Retour au dépôt'),
       ]);
@@ -1576,8 +1578,8 @@ function openDepotAdresseBureau({ depotLabel }) {
         if (!choix) return;
         api.majAction({ chargement: true });
         try {
-          await apiRequest('settings.company.save', { depot_label: choix.label, depot_lat: choix.lat, depot_lng: choix.lng });
-          majEntrepriseReglages({ depotLabel: choix.label, depotLat: choix.lat, depotLng: choix.lng });
+          const res = await apiRequest('settings.company.save', { depot_label: choix.label, depot_lat: choix.lat, depot_lng: choix.lng });
+          if (res?.reglages) majEntrepriseReglages(res.reglages);
           setState({ fitToken: getState().fitToken + 1 });
           api.fermer();
           showToast('Adresse du dépôt enregistrée');
@@ -2063,7 +2065,9 @@ function editDepartTimeBureau(departActuel) {
       const next = saveSettings(environment(), { departTime: heure });
       setState({ settings: next, departAt: plannedDeparture(new Date(), next.departTime), tour: null });
       apiRequest('settings.company.save', { heure_depart_habituelle: heure })
-        .then(() => majEntrepriseReglages({ heureDepartHabituelle: heure }))
+        .then((res) => {
+          if (res?.reglages) majEntrepriseReglages(res.reglages);
+        })
         .catch(() => undefined);
     },
   });
