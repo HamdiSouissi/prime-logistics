@@ -282,4 +282,19 @@ if ($action !== 'ping') {
     }
 }
 
-$router->dispatch();
+try {
+    $router->dispatch();
+} catch (Throwable $error) {
+    (new Logger(__DIR__ . '/../../storage/logs'))->log('error', 'Exception non gérée dans une action API', [
+        'action' => $action,
+        'type' => get_class($error),
+        'message' => $error->getMessage(),
+        'file' => $error->getFile(),
+        'line' => $error->getLine(),
+    ]);
+    Response::error(
+        'SERVER_ERROR',
+        'Erreur serveur, la tournée n’a pas été enregistrée. Réessayez.',
+        500
+    );
+}

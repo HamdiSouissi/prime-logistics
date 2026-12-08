@@ -80,7 +80,7 @@ export function invaliderCacheApi(action = null) {
 }
 
 /** Libellé court et fidèle d'une erreur API pour bannière, notice ou écran de repli. */
-export function formaterErreurApi(error) {
+export function formaterErreurApi(error, repli = null) {
   const status = Number(error?.status || 0);
   const code = String(error?.code || '');
   if (status === 429 || code === 'RATE_LIMITED') return 'Trop de requêtes, nouvel essai…';
@@ -91,8 +91,8 @@ export function formaterErreurApi(error) {
       ? error.message
       : 'Connexion lente, nouvel essai…';
   }
-  if (status >= 500) return 'Erreur serveur, réessayez';
-  return error?.message || 'Erreur serveur, réessayez';
+  if (status >= 500) return repli || 'Erreur serveur, réessayez';
+  return error?.message || repli || 'Erreur serveur, réessayez';
 }
 
 function cacheKeyFor(action, payload) {
@@ -166,7 +166,7 @@ async function executerRequete(action, payload, signal) {
       }
       throw new ApiError(
         detail.code ?? 'REQUEST_FAILED',
-        detail.message ?? 'Une erreur est survenue. Réessayez.',
+        detail.message ?? 'Erreur serveur, réessayez',
         response.status,
         detail.details ?? null
       );

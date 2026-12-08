@@ -36,6 +36,8 @@ final class ErrorHandler
 
         set_exception_handler(function (Throwable $error): void {
             $this->logger->log('error', $error->getMessage(), [
+                'action' => (string) ($_GET['action'] ?? ''),
+                'type' => get_class($error),
                 'file' => $error->getFile(),
                 'line' => $error->getLine(),
             ]);
@@ -47,7 +49,7 @@ final class ErrorHandler
             }
 
             if (!headers_sent()) {
-                Response::error('INTERNAL_ERROR', 'Une erreur interne est survenue.', 500);
+                Response::error('SERVER_ERROR', 'Erreur serveur, la tournée n’a pas été enregistrée. Réessayez.', 500);
             }
         });
 

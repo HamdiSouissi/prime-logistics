@@ -747,14 +747,20 @@ function construireGroupeChauffeur(majPied) {
   ]);
 }
 
-async function envoyerTourneeLibre({ confirmerConflit = false } = {}) {
+async function envoyerTourneeLibre({ confirmerConflit = false, alerteConflit = null } = {}) {
   if (tl.envoiEnCours || !estFormulaireValide(tl)) return;
   tl.envoiEnCours = true;
-  rafraichir();
+  if (alerteConflit) {
+    alerteConflit.setErreur(null);
+    alerteConflit.setEnvoi(true);
+  } else {
+    rafraichir();
+  }
 
   try {
     const chauffeur = tl.chauffeurs.find((c) => String(c.id) === String(tl.chauffeurId));
     const prenom = prenomDe(chauffeur?.nom || 'le chauffeur');
+    const nomTournee = tl.nom.trim() || nomDefautPourDate(tl.date);
 
     if (!confirmerConflit) {
       const pointIdsReels = (tl.points ?? [])
@@ -776,6 +782,8 @@ async function envoyerTourneeLibre({ confirmerConflit = false } = {}) {
         rafraichir();
         ouvrirAlerteConflitHoraire({
           prenom,
+          date: tl.date,
+          nomNouvelle: nomTournee,
           resultat: verif,
           onChangerChauffeur: () => {
             tl.trierLibresSurCreneau = verif.nouvelle;
@@ -791,8 +799,8 @@ async function envoyerTourneeLibre({ confirmerConflit = false } = {}) {
               });
             });
           },
-          onConfirmer: () => {
-            void envoyerTourneeLibre({ confirmerConflit: true });
+          onConfirmer: (alerte) => {
+            void envoyerTourneeLibre({ confirmerConflit: true, alerteConflit: alerte });
           },
         });
         return;
@@ -801,11 +809,12 @@ async function envoyerTourneeLibre({ confirmerConflit = false } = {}) {
 
     const { action, payload } = construirePayload(tl);
     const data = await apiRequest(action, confirmerConflit ? { ...payload, confirmer_conflit: true } : payload);
-    const nomEffectif = data?.affectation?.tourtype_nom || tl.nom.trim() || nomDefautPourDate(tl.date);
+    const nomEffectif = data?.affectation?.tourtype_nom || nomTournee;
     const ignores = Number(data?.ignores ?? 0);
     const detail = ignores > 0
       ? `${ignores} point${ignores > 1 ? 's' : ''} n’existent plus et ont été retirés.`
       : undefined;
+    alerteConflit?.fermer();
     notifierBureau(`${nomEffectif} affectée à ${prenomDe(chauffeur?.nom || data?.affectation?.chauffeur_nom || 'le chauffeur')}`, detail ? { detail } : {});
 
     fermerSelecteurPoints();
@@ -817,10 +826,14 @@ async function envoyerTourneeLibre({ confirmerConflit = false } = {}) {
   } catch (err) {
     tl.envoiEnCours = false;
     if (err?.code === 'CONFLIT_HORAIRE' && err?.details) {
+      alerteConflit?.fermer();
       const chauffeur = tl.chauffeurs.find((c) => String(c.id) === String(tl.chauffeurId));
+      const nomTournee = tl.nom.trim() || nomDefautPourDate(tl.date);
       rafraichir();
       ouvrirAlerteConflitHoraire({
         prenom: prenomDe(chauffeur?.nom || 'le chauffeur'),
+        date: tl.date,
+        nomNouvelle: nomTournee,
         resultat: err.details,
         onChangerChauffeur: () => {
           tl.trierLibresSurCreneau = err.details.nouvelle;
@@ -832,14 +845,20 @@ async function envoyerTourneeLibre({ confirmerConflit = false } = {}) {
             focusTarget: document.getElementById('tl-heure'),
           }));
         },
-        onConfirmer: () => {
-          void envoyerTourneeLibre({ confirmerConflit: true });
+        onConfirmer: (alerte) => {
+          void envoyerTourneeLibre({ confirmerConflit: true, alerteConflit: alerte });
         },
       });
       return;
     }
-    notifierBureau(formaterErreurApi(err, 'Impossible d’affecter la tournée.'), { ton: 'danger', duree: 4500 });
-    rafraichir();
+    const msg = formaterErreurApi(err, 'Impossible d’affecter la tournée.');
+    if (alerteConflit) {
+      alerteConflit.setEnvoi(false);
+      alerteConflit.setErreur(msg);
+    } else {
+      notifierBureau(msg, { ton: 'danger', duree: 4500 });
+      rafraichir();
+    }
   }
 }
 

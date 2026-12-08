@@ -179,7 +179,14 @@ $router->register('planning.assign', static function (Request $request) use ($se
 
     if ($ancienne !== null && (string) $ancienne['chauffeur_id'] !== $chauffeurId && (string) $ancienne['statut'] === 'prevue') {
         $affectations->unassign((string) $ancienne['id']);
-        $affectations->reinitialiserConflitsIgnores((string) $ancienne['date'], (string) $ancienne['chauffeur_id']);
+        try {
+            $affectations->reinitialiserConflitsIgnores((string) $ancienne['date'], (string) $ancienne['chauffeur_id']);
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'planning.assign : échec réinitialisation conflits ignorés', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+        }
         try {
             $notifService->notifier(
                 (string) $ancienne['chauffeur_id'],
@@ -206,7 +213,14 @@ $router->register('planning.assign', static function (Request $request) use ($se
     $id = $memeTypeExistant !== null
         ? $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart)
         : $affectations->creer($date, $tourTypeId, $chauffeurId, $depart);
-    $affectations->reinitialiserConflitsIgnores($date, $chauffeurId);
+    try {
+        $affectations->reinitialiserConflitsIgnores($date, $chauffeurId);
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'planning.assign : échec réinitialisation conflits ignorés', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
+    }
 
     try {
         if ($existant === null) {
@@ -293,16 +307,24 @@ $router->register('planning.modifier', static function (Request $request) use ($
     $pdo->beginTransaction();
     try {
         $affectations->modifier($affectationId, $date, $departPrevu, $chauffeurId, $reinitialiserOrdre);
-        if ($chauffeurChange || $dateChange || $heureChange) {
-            $affectations->reinitialiserConflitsIgnores($ancienneDate, $ancienChauffeurId);
-            $affectations->reinitialiserConflitsIgnores($date, $chauffeurId);
-        }
         $pdo->commit();
     } catch (\Throwable $error) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $error;
+    }
+
+    if ($chauffeurChange || $dateChange || $heureChange) {
+        try {
+            $affectations->reinitialiserConflitsIgnores($ancienneDate, $ancienChauffeurId);
+            $affectations->reinitialiserConflitsIgnores($date, $chauffeurId);
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'planning.modifier : échec réinitialisation conflits ignorés post-commit', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 
     if ($chauffeurChange || $dateChange || $heureChange) {

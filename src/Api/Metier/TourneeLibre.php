@@ -138,13 +138,21 @@ $enregistrerTourneeLibre = static function (
             array_map(static fn (string $pid): array => ['id' => $pid, 'archive' => false], $pointIds)
         );
         $affectationId = $affectationsRepo->creerLibre($date, $tourTypeId, $chauffeurId, $heureDepart);
-        $affectationsRepo->reinitialiserConflitsIgnores($date, $chauffeurId);
         $pdo->commit();
     } catch (\Throwable $error) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $error;
+    }
+
+    try {
+        $affectationsRepo->reinitialiserConflitsIgnores($date, $chauffeurId);
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'tourneelibre : échec réinitialisation conflits ignorés post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
     }
 
     try {
