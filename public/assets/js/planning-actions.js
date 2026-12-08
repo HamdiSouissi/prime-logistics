@@ -458,15 +458,22 @@ function appliquerModificationOptimiste(week, sheet, options, serveurAffectation
 }
 
 /** « Enregistrer » : modification (`planning.modifier`) ou création (`planning.assign`), avec contrôle conflit Lot B. */
-export async function enregistrerAffectation({ confirmerConflit = false } = {}) {
+export async function enregistrerAffectation({ confirmerConflit = false, alerteConflit = null } = {}) {
   const state = getState();
   const sheet = state.affectationSheet;
   if (!sheet || !sheet.chauffeurId || sheet.saving) return;
 
+  const tourtypeTrouve = state.affectationOptions?.tourtypes?.find((t) => String(t.id) === String(sheet.tourtypeId));
+  const nomTournee = sheet.tourtypeNom || tourtypeTrouve?.nom || 'Tournée';
+  const nomsTries = (state.affectationOptions?.tourtypes ?? []).map((t) => String(t.nom ?? '')).filter(Boolean);
+
   const ouvrirConflitDepuisFeuille = (verif, prenom) => {
     ouvrirAlerteConflitHoraire({
       prenom,
+      date: sheet.date,
+      nomNouvelle: nomTournee,
       resultat: verif,
+      nomsTries,
       onChangerChauffeur: () => {
         patchAffectation({
           chauffeurPickerOpen: true,
@@ -486,8 +493,8 @@ export async function enregistrerAffectation({ confirmerConflit = false } = {}) 
           pulserElement(zone, { focusTarget: document.getElementById('affectation-depart') });
         });
       },
-      onConfirmer: () => {
-        void enregistrerAffectation({ confirmerConflit: true });
+      onConfirmer: (alerte) => {
+        void enregistrerAffectation({ confirmerConflit: true, alerteConflit: alerte });
       },
     });
   };
@@ -515,16 +522,21 @@ export async function enregistrerAffectation({ confirmerConflit = false } = {}) 
     }
   }
 
+  if (alerteConflit) {
+    alerteConflit.setErreur(null);
+    alerteConflit.setEnvoi(true);
+  }
+
   if (sheet.affectationId) {
     const snapshot = state.planningWeek ? clonerSemaine(state.planningWeek) : null;
     const optimiste = snapshot ? appliquerModificationOptimiste(snapshot, sheet, state.affectationOptions) : null;
     const lundiSnapshot = snapshot?.lundi ?? lundiDeIso(sheet.initialDate || sheet.date);
-    if (optimiste) {
+    if (!alerteConflit && optimiste) {
       planningWeekCache.set(lundiSnapshot, optimiste);
       setState({ planningWeek: optimiste });
     }
     const optionsSnapshot = state.affectationOptions;
-    fermerAffectation();
+    if (!alerteConflit) fermerAffectation();
 
     try {
       const res = await apiRequest('planning.modifier', {
@@ -534,6 +546,10 @@ export async function enregistrerAffectation({ confirmerConflit = false } = {}) 
         chauffeur_id: sheet.chauffeurId,
         ...(confirmerConflit ? { confirmer_conflit: true } : {}),
       });
+      if (alerteConflit) {
+        alerteConflit.fermer();
+        fermerAffectation();
+      }
       const affServeur = res?.affectation ?? null;
       if (snapshot && affServeur) {
         const miseAJour = appliquerModificationOptimiste(snapshot, sheet, optionsSnapshot, affServeur);
@@ -562,7 +578,13 @@ export async function enregistrerAffectation({ confirmerConflit = false } = {}) 
         planningWeekCache.set(lundiSnapshot, snapshot);
         setState({ planningWeek: snapshot });
       }
-      notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 4000 });
+      const msg = formaterErreurApi(error, 'Impossible de modifier la tournée.');
+      if (alerteConflit) {
+        alerteConflit.setEnvoi(false);
+        alerteConflit.setErreur(msg);
+      } else {
+        notifierBureau(msg, { ton: 'warning', duree: 4000 });
+      }
     }
     return;
   }
@@ -571,11 +593,11 @@ export async function enregistrerAffectation({ confirmerConflit = false } = {}) 
   const snapshot = state.planningWeek ? clonerSemaine(state.planningWeek) : null;
   const optimiste = snapshot ? appliquerAffectationOptimiste(snapshot, sheet, state.affectationOptions) : null;
   const lundiSnapshot = snapshot?.lundi ?? lundiDeIso(sheet.date);
-  if (optimiste) {
+  if (!alerteConflit && optimiste) {
     planningWeekCache.set(lundiSnapshot, optimiste);
     setState({ planningWeek: optimiste });
   }
-  fermerAffectation();
+  if (!alerteConflit) fermerAffectation();
 
   try {
     await apiRequest('planning.assign', {
@@ -586,6 +608,10 @@ export async function enregistrerAffectation({ confirmerConflit = false } = {}) 
       depart_prevu: sheet.depart || null,
       ...(confirmerConflit ? { confirmer_conflit: true } : {}),
     });
+    if (alerteConflit) {
+      alerteConflit.fermer();
+      fermerAffectation();
+    }
     invaliderCacheApi('tourtypes.stats');
     await rechargerSemaine();
   } catch (error) {
@@ -593,7 +619,13 @@ export async function enregistrerAffectation({ confirmerConflit = false } = {}) 
       planningWeekCache.set(lundiSnapshot, snapshot);
       setState({ planningWeek: snapshot });
     }
-    notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 4000 });
+    const msg = formaterErreurApi(error, 'Impossible d’affecter la tournée.');
+    if (alerteConflit) {
+      alerteConflit.setEnvoi(false);
+      alerteConflit.setErreur(msg);
+    } else {
+      notifierBureau(msg, { ton: 'warning', duree: 4000 });
+    }
   }
 }
 
