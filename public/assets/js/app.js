@@ -39,7 +39,7 @@ import { quitterTourneeLibre, renderTourneeLibre } from './screens/tournee-libre
 import { quitterHistorique, renderHistorique } from './screens/historique.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
-  cleDockPourEcran, getDockElement,
+  cleDockPourEcran, getDockElement, rafraichirCompteursDock,
 } from './liquid-glass.js';
 import {
   animerContenuFenetre, animerEntreeBureau, animerFermetureFeuille,
@@ -708,8 +708,17 @@ function render() {
   prevCompteSheet = state.compteSheet ?? null;
   prevEnDirectDetailId = state.enDirectDetailId ?? null;
 
-  if (previousScreen !== SCREENS.PLANNING && state.screen === SCREENS.PLANNING && estBureau()) {
-    void chargerPlanning(false);
+  if (previousScreen !== state.screen && estBureau()) {
+    if (state.screen === SCREENS.PLANNING) {
+      void chargerPlanning(false);
+    }
+    if (
+      state.screen === SCREENS.PLANNING
+      || state.screen === SCREENS.POINTS
+      || state.screen === SCREENS.TOURTYPES
+    ) {
+      void rafraichirCompteursDock();
+    }
   }
 
   safeRender(() => renderMap(state));
@@ -889,6 +898,7 @@ ready.then(() => {
     void Promise.resolve(authOutcome).then((outcome) => {
       applyAuthOutcome(outcome);
       if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
+        if (estBureau()) void rafraichirCompteursDock();
         void synchroniserAbonnementPush();
         void proposerNotificationsSiPertinent();
       }

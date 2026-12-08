@@ -441,6 +441,13 @@ export function initLiquidGlass() {
     window.addEventListener('pl:compteurs-dirty', () => {
       if (estBureau()) void rafraichirCompteursDock();
     });
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && estBureau()) {
+          void rafraichirCompteursDock();
+        }
+      });
+    }
     if (!timerCompteursDock) {
       timerCompteursDock = window.setInterval(() => {
         if (estBureau() && document.visibilityState === 'visible') {

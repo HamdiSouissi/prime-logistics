@@ -184,6 +184,9 @@ export function apresConnexion(data, motDePasseSaisi) {
   }
   motDePasseTemporaire = null;
   revenirALApplication();
+  if (utilisateur !== null && utilisateur.role !== 'chauffeur') {
+    void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
+  }
   void synchroniserAbonnementPush();
   void proposerNotificationsSiPertinent();
   return 'app';
@@ -194,6 +197,9 @@ export function apresChangementMdp() {
   motDePasseTemporaire = null;
   if (utilisateur) utilisateur.doitChangerMdp = false;
   revenirALApplication();
+  if (utilisateur !== null && utilisateur.role !== 'chauffeur') {
+    void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
+  }
   void synchroniserAbonnementPush();
   void proposerNotificationsSiPertinent();
 }
@@ -328,6 +334,10 @@ export function applyAuthOutcome(outcome) {
       && utilisateur !== null && utilisateur.role !== 'chauffeur') {
       // V1.2 Design LG : au démarrage, l'encadrement démarre sur le Planning.
       setState({ screen: SCREENS.PLANNING });
+    }
+    if (outcome.outcome === 'session' && !utilisateur?.doitChangerMdp
+      && utilisateur !== null && utilisateur.role !== 'chauffeur') {
+      void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
     }
     return;
   }

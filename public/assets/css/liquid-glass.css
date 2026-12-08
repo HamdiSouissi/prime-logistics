@@ -1366,7 +1366,7 @@ body.role-bureau #lg-dock.dock {
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: 40;
   border-radius: 30px;
-  padding: 10px 10px 5px;
+  padding: 12px 10px 5px;
   display: flex;
   gap: 4px;
   overflow-x: auto;
@@ -1389,6 +1389,7 @@ body.role-bureau #lg-dock.dock .di {
   padding: 0;
   margin: 0;
   border: 0;
+  overflow: visible;
   background: transparent;
   display: flex;
   flex-direction: column;
@@ -5292,7 +5293,7 @@ body.role-bureau [data-ecran="statistiques"] .st-reco__texte {
     translate: -50% 0;
     max-width: calc(100% - 32px);
     gap: 12px;
-    padding: 9px 13px 5px;
+    padding: 11px 13px 5px;
     overflow: visible;
     -webkit-mask-image: none;
     mask-image: none;
@@ -12947,11 +12948,6 @@ body.role-bureau [data-ecran="problemes"] .prob-empty__sub {
 }
 
 /* === Lot D — Pastilles partagées des Docks (bureau + chauffeur) === */
-
-body.role-bureau #lg-dock.dock .dock-badge {
-  top: -2px;
-  right: -2px;
-}
 
 .dock-badge {
   position: absolute;
