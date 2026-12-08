@@ -11,6 +11,13 @@ import { appliquerCompteursDock, notifierBureau } from './liquid-glass.js';
 import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
 import { prenomDe } from './bureau-format.js';
 import { ouvrirAlerteConflitHoraire, pulserElement } from './ui/conflit-horaire.js';
+import { ouvrirAlerte } from './ui/lg-alert.js';
+
+function formaterJourDateCourtActions(dateIso) {
+  const dt = new Date(`${dateIso}T12:00:00`);
+  if (Number.isNaN(dt.getTime())) return dateIso;
+  return new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(dt);
+}
 
 const planningWeekCache = new Map(); // lundi ISO -> réponse planning.week
 let planningGeneration = 0;
@@ -229,8 +236,10 @@ export async function ouvrirAffectation(date, affectation = null, tourtypeIdPres
       affectationId: affectation?.id ? String(affectation.id) : null,
       tourtypeId,
       tourtypeNom: affectation?.tourtype_nom ? String(affectation.tourtype_nom) : '',
+      ponctuelle: Boolean(affectation?.ponctuelle),
       statut: affectation?.statut ? String(affectation.statut) : 'prevue',
       chauffeurId: affectation?.chauffeur_id ? String(affectation.chauffeur_id) : null,
+      chauffeurNom: affectation?.chauffeur_nom ? String(affectation.chauffeur_nom) : '',
       depart: departInitial,
       departDefaut,
       initialDate: date,
@@ -627,6 +636,40 @@ export async function enregistrerAffectation({ confirmerConflit = false, alerteC
       notifierBureau(msg, { ton: 'warning', duree: 4000 });
     }
   }
+}
+
+/** Confirmation Apple avant retrait ou suppression d'une affectation depuis le Planning ou la feuille d'affectation. */
+export function ouvrirConfirmationSuppressionPlanning(tourtype, affectation, dateIso, { onConfirme } = {}) {
+  const estLibre = Boolean(affectation?.ponctuelle || tourtype?.ponctuelle);
+  const prenom = prenomDe(affectation?.chauffeur_nom) || 'Le chauffeur';
+  const jourDate = formaterJourDateCourtActions(dateIso);
+  const nomTournee = tourtype?.nom || 'cette tournée';
+
+  ouvrirAlerte({
+    icone: 'trash',
+    variante: 'apple',
+    actionsAlign: 'split',
+    titre: estLibre ? `Supprimer ${nomTournee} ?` : `Retirer ${nomTournee} du ${jourDate} ?`,
+    message: estLibre
+      ? `Cette tournée libre sera supprimée. ${prenom} sera prévenu.`
+      : `La tournée type reste disponible. ${prenom} sera prévenu.`,
+    boutons: [
+      { libelle: 'Annuler', role: 'cancel' },
+      {
+        libelle: estLibre ? 'Supprimer' : 'Retirer',
+        role: 'destructive-text',
+        onClick: () => {
+          onConfirme?.();
+          void retirerAffectation({
+            affectationId: affectation.id,
+            date: dateIso,
+            tourtypeNom: nomTournee,
+            ponctuelle: estLibre,
+          });
+        },
+      },
+    ],
+  });
 }
 
 /** « Retirer » : mise à jour optimiste immédiate, `planning.unassign`, notification et rechargement silencieux. */

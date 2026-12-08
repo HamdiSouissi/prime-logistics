@@ -17,7 +17,7 @@ import {
   copierSemainePrecedente,
   dateSemaineAffichee,
   ouvrirAffectation,
-  retirerAffectation,
+  ouvrirConfirmationSuppressionPlanning,
   viderCachePlanning,
 } from '../planning-actions.js';
 import { ouvrirRenommageTourneeLibre, ouvrirTourneeLibre } from './tournee-libre.js';
@@ -453,38 +453,6 @@ function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour,
 
   const classes = `row planning-row--link${chevauchement ? ' planning-row--conflict' : ''}${passee ? ' is-past' : ''}`;
   return el('div', { className: classes }, [...contenu, badgeProbleme, boutonMenu].filter(Boolean));
-}
-
-/** Confirmation Apple avant retrait ou suppression d'une affectation depuis le Planning. */
-function ouvrirConfirmationSuppressionPlanning(tourtype, affectation, dateIso) {
-  const estLibre = Boolean(affectation?.ponctuelle || tourtype?.ponctuelle);
-  const prenom = prenomDe(affectation?.chauffeur_nom) || 'Le chauffeur';
-  const jourDate = formaterJourDateCourt(dateIso);
-
-  ouvrirAlerte({
-    icone: 'trash',
-    variante: 'apple',
-    actionsAlign: 'split',
-    titre: estLibre ? `Supprimer ${tourtype.nom} ?` : `Retirer ${tourtype.nom} du ${jourDate} ?`,
-    message: estLibre
-      ? `Cette tournée libre sera supprimée. ${prenom} sera prévenu.`
-      : `La tournée type reste disponible. ${prenom} sera prévenu.`,
-    boutons: [
-      { libelle: 'Annuler', role: 'cancel' },
-      {
-        libelle: estLibre ? 'Supprimer' : 'Retirer',
-        role: 'destructive-text',
-        onClick: () => {
-          void retirerAffectation({
-            affectationId: affectation.id,
-            date: dateIso,
-            tourtypeNom: tourtype.nom,
-            ponctuelle: estLibre,
-          });
-        },
-      },
-    ],
-  });
 }
 
 /** Menu d'actions rapide (⋯) sur une affectation prévue du Planning (types et libres). */

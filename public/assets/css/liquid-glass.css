@@ -456,8 +456,9 @@ body.role-bureau [data-ecran="planning"] .planning-row--conflict {
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__body {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__title {
@@ -465,6 +466,9 @@ body.role-bureau [data-ecran="planning"] .planning-row__title {
   font-weight: 600;
   line-height: normal;
   color: #1C1C1E;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__conflict {
@@ -481,6 +485,7 @@ body.role-bureau [data-ecran="planning"] .planning-row__overlap {
 
 body.role-bureau [data-ecran="planning"] .planning-row__badge {
   display: inline-block;
+  max-width: 100%;
   margin-top: 3px;
   padding: 2px 8px;
   border-radius: 999px;
@@ -488,6 +493,9 @@ body.role-bureau [data-ecran="planning"] .planning-row__badge {
   font-weight: 600;
   color: #0A6CE0;
   background: rgba(10, 108, 224, .12);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__driver {
@@ -575,10 +583,10 @@ body.role-bureau [data-ecran="planning"] .pl-weeknav__lbl {
 }
 
 body.role-bureau [data-ecran="planning"] .av {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
-  border-radius: 15px;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
   background: rgba(120, 120, 128, .18);
   font-size: 12px;
   font-weight: 700;
@@ -1225,7 +1233,7 @@ body.role-bureau [data-ecran="affecter"] .affecter-remove {
   width: 100%;
   margin-top: 8px;
   background: transparent;
-  color: #C2312B;
+  color: #FF3B30;
   height: 40px;
 }
 
@@ -5084,6 +5092,13 @@ body.role-bureau [data-ecran="statistiques"] .st-reco__texte {
     zoom: .875;
   }
 
+  /* Conserve une cible ⋯ de 30 × 30 px mesurée à l'écran malgré le zoom .875. */
+  body.role-bureau [data-ecran="planning"] .planning-row__more {
+    flex: 0 0 calc(30px / .875);
+    width: calc(30px / .875);
+    height: calc(30px / .875);
+  }
+
   body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .win > * {
     zoom: .9;
   }
@@ -5528,21 +5543,21 @@ body.role-bureau [data-ecran="planning"] .planning-row__who,
 body.role-bureau [data-ecran="planning"] .planning-row__assign,
 body.role-bureau [data-ecran="planning"] .planning-row__more {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__more {
+  flex: 0 0 30px;
   width: 30px;
   height: 30px;
   padding: 0;
-  margin-left: 2px;
+  margin-left: 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
   cursor: pointer;
   transition: background 150ms ease-out;
 }
@@ -5558,12 +5573,13 @@ body.role-bureau [data-ecran="planning"] .planning-row__more:focus-visible {
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__who {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 36px;
-  margin: -4px -6px -4px 0;
-  padding: 2px 8px 2px 4px;
+  margin: 0;
+  padding: 2px 4px;
   border: 0;
   border-radius: 18px;
   background: transparent;
@@ -5571,6 +5587,12 @@ body.role-bureau [data-ecran="planning"] .planning-row__who {
   color: inherit;
   cursor: pointer;
   transition: background 160ms ease-out;
+}
+
+@media (max-width: 480px) {
+  body.role-bureau [data-ecran="planning"] .planning-row__driver {
+    display: none;
+  }
 }
 
 body.role-bureau [data-ecran="planning"] button.planning-row__who:hover {
@@ -12598,12 +12620,15 @@ body.role-bureau [data-ecran="planning"] .planning-row--link {
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__prob-ic {
-  position: absolute;
-  top: 6px;
-  right: 8px;
+  position: relative;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
   line-height: 0;
-  z-index: 3;
+  z-index: 2;
 }
 
 body.role-bureau [data-ecran="problemes"] .prob-body {

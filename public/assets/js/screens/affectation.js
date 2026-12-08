@@ -4,7 +4,6 @@ import { getState } from '../state.js';
 import { getUtilisateur } from '../auth.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { creerChampHeure, validerHeure24 } from '../ui/heure-24h.js';
-import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { estLibreSurCreneau } from '../ui/conflit-horaire.js';
 import { notifierBureau } from '../liquid-glass.js';
@@ -21,10 +20,10 @@ import {
   assurerSemaineEnCache,
   enregistrerAffectation,
   fermerAffectation,
+  ouvrirConfirmationSuppressionPlanning,
   patchAffectation,
   patchAffectationSilencieux,
   rechargerOptions,
-  retirerAffectation,
 } from '../planning-actions.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -490,23 +489,16 @@ export function renderAffectation(root, state) {
       el('button', {
         type: 'button',
         className: 'pill affecter-remove',
-        text: 'Retirer du planning',
+        text: 'Supprimer du planning',
         attrs: { disabled: Boolean(sheet?.saving) },
         on: {
           click: () => {
-            ouvrirAlerte({
-              icone: 'trash',
-              titre: 'Retirer du planning ?',
-              message: `${sheet.tourtypeNom || 'Cette tournée'} sera retirée du ${formaterDateCourte(sheet.date)}.`,
-              boutons: [
-                { libelle: 'Annuler', role: 'cancel' },
-                {
-                  libelle: 'Retirer',
-                  role: 'destructive',
-                  onClick: () => { void retirerAffectation(); },
-                },
-              ],
-            });
+            ouvrirConfirmationSuppressionPlanning(
+              { id: sheet.tourtypeId, nom: sheet.tourtypeNom, ponctuelle: Boolean(sheet.ponctuelle) },
+              { id: sheet.affectationId, chauffeur_nom: sheet.chauffeurNom || '', ponctuelle: Boolean(sheet.ponctuelle) },
+              sheet.date,
+              { onConfirme: () => fermerAffectation() },
+            );
           },
         },
       }),
@@ -642,9 +634,20 @@ export function renderAffectation(root, state) {
         ? el('button', {
           type: 'button',
           className: 'pill affecter-remove',
-          text: 'Retirer l’affectation',
+          text: 'Supprimer du planning',
           attrs: { disabled: Boolean(sheet?.saving) },
-          on: { click: () => void retirerAffectation() },
+          on: {
+            click: () => {
+              const tt = options.tourtypes.find((t) => String(t.id) === String(sheet.tourtypeId));
+              const ch = options.chauffeurs.find((c) => String(c.id) === String(sheet.chauffeurId));
+              ouvrirConfirmationSuppressionPlanning(
+                { id: sheet.tourtypeId, nom: sheet.tourtypeNom || tt?.nom || 'cette tournée', ponctuelle: Boolean(sheet.ponctuelle || tt?.ponctuelle) },
+                { id: sheet.affectationId, chauffeur_nom: sheet.chauffeurNom || ch?.nom || '', ponctuelle: Boolean(sheet.ponctuelle || tt?.ponctuelle) },
+                sheet.date,
+                { onConfirme: () => fermerAffectation() },
+              );
+            },
+          },
         })
         : null,
       note !== '' ? el('p', { className: 'sub affecter-note', text: note }) : null,
