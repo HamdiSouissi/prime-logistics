@@ -10,7 +10,8 @@ import {
   nomCourt,
   prenomDe,
 } from '../bureau-format.js';
-import { apiRequest } from '../api.js';
+import { apiRequest, formaterErreurApi } from '../api.js';
+import { estMouvementReduit } from '../lg-animations.js';
 import {
   chargerPlanning,
   changerSemaine,
@@ -24,7 +25,20 @@ import { ouvrirRenommageTourneeLibre, ouvrirTourneeLibre } from './tournee-libre
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 
 const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
+const JOURS_SINGULIER = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const JOURS_PLURIEL = ['dimanches', 'lundis', 'mardis', 'mercredis', 'jeudis', 'vendredis', 'samedis'];
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const joursExcluesOuverts = new Set();
+
+function jourSingulier(dateIso) {
+  const d = new Date(`${dateIso}T12:00:00`);
+  return JOURS_SINGULIER[d.getDay()] ?? '';
+}
+
+function jourPluriel(dateIso) {
+  const d = new Date(`${dateIso}T12:00:00`);
+  return JOURS_PLURIEL[d.getDay()] ?? '';
+}
 
 function aujourdHuiIso() {
   const d = new Date();
@@ -71,6 +85,64 @@ function creerIconeMenuTroisPoints() {
 
 function creerIconeActionMenu(type) {
   if (type === 'rename') return icon('lines', 17);
+  if (type === 'person-plus') {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '17');
+    svg.setAttribute('height', '17');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 8v6M23 11h-6');
+    svg.append(path);
+    return svg;
+  }
+  if (type === 'minus-circle') {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '17');
+    svg.setAttribute('height', '17');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.setAttribute('cx', '12');
+    circle.setAttribute('cy', '12');
+    circle.setAttribute('r', '9');
+    const line = document.createElementNS(SVG_NS, 'path');
+    line.setAttribute('d', 'M8.5 12h7');
+    svg.append(circle, line);
+    return svg;
+  }
+  if (type === 'repeat') {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '17');
+    svg.setAttribute('height', '17');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const p1 = document.createElementNS(SVG_NS, 'path');
+    p1.setAttribute('d', 'M17 2l4 4-4 4');
+    const p2 = document.createElementNS(SVG_NS, 'path');
+    p2.setAttribute('d', 'M3 11V9a4 4 0 0 1 4-4h14');
+    const p3 = document.createElementNS(SVG_NS, 'path');
+    p3.setAttribute('d', 'M7 22l-4-4 4-4');
+    const p4 = document.createElementNS(SVG_NS, 'path');
+    p4.setAttribute('d', 'M21 13v2a4 4 0 0 1-4 4H3');
+    svg.append(p1, p2, p3, p4);
+    return svg;
+  }
   if (type === 'points') {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('width', '17');
@@ -299,8 +371,8 @@ function bandeDesJours(semaine, problemesParDate, problemesParAffId) {
   return bande;
 }
 
-/** Construit la liste ordonnée des tournées types du jour (affectées ou sans chauffeur). */
-function lignesTourneesDuJour(affectations, statsListe) {
+/** Construit la liste ordonnée des tournées types du jour (affectées ou sans chauffeur non exclues). */
+function lignesTourneesDuJour(affectations, statsListe, excluesParType = new Map()) {
   const statsTries = [...(Array.isArray(statsListe) ? statsListe : [])]
     .sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr', { numeric: true }));
 
@@ -321,7 +393,7 @@ function lignesTourneesDuJour(affectations, statsListe) {
     const affs = parType.get(tid) ?? [];
     if (affs.length > 0) {
       for (const aff of affs) lignes.push({ tourtype: tt, affectation: aff });
-    } else {
+    } else if (!excluesParType.has(tid)) {
       lignes.push({ tourtype: tt, affectation: null });
     }
   }
@@ -367,7 +439,22 @@ function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour,
       })
       : null;
 
-    return el('div', {
+    let ligneEl = null;
+    const btnPlus = !passee
+      ? el('button', {
+        type: 'button',
+        className: 'planning-row__more',
+        attrs: { 'aria-label': `Actions pour ${tourtype.nom}` },
+        on: {
+          click: (event) => {
+            event.stopPropagation();
+            ouvrirActionsSansChauffeur(tourtype, dateIso, ligneEl);
+          },
+        },
+      }, [creerIconeMenuTroisPoints()])
+      : null;
+
+    ligneEl = el('div', {
       className: `row planning-row--empty planning-row--link${passee ? ' is-past' : ''}`,
     }, [
       el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
@@ -376,7 +463,9 @@ function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour,
         el('div', { className: 'sub', text: sous }),
       ]),
       btnAffecter,
-    ]);
+      btnPlus,
+    ].filter(Boolean));
+    return ligneEl;
   }
 
   const depart = affectation.depart_prevu ? String(affectation.depart_prevu).slice(0, 5) : '—';
@@ -518,6 +607,126 @@ function ouvrirActionsAffectationPlanning(tourtype, affectation, dateIso, dureeS
   });
 }
 
+function animerSortieLignePlanning(rowEl) {
+  if (!rowEl || !rowEl.isConnected || typeof rowEl.animate !== 'function') return Promise.resolve();
+  if (estMouvementReduit()) {
+    return new Promise((resolve) => {
+      const anim = rowEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-in', fill: 'forwards' });
+      anim.addEventListener('finish', () => resolve(), { once: true });
+      anim.addEventListener('cancel', () => resolve(), { once: true });
+    });
+  }
+  const hauteur = rowEl.getBoundingClientRect().height;
+  const style = window.getComputedStyle(rowEl);
+  const padTop = style.paddingTop;
+  const padBot = style.paddingBottom;
+  rowEl.style.overflow = 'hidden';
+  return new Promise((resolve) => {
+    const anim = rowEl.animate(
+      [
+        { height: `${hauteur}px`, minHeight: `${hauteur}px`, opacity: 1, paddingTop: padTop, paddingBottom: padBot },
+        { height: '0px', minHeight: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' },
+      ],
+      { duration: 200, easing: 'ease-in', fill: 'forwards' },
+    );
+    anim.addEventListener('finish', () => resolve(), { once: true });
+    anim.addEventListener('cancel', () => resolve(), { once: true });
+  });
+}
+
+async function retablirTourneePlanning(tourtype, dateIso, repetition) {
+  try {
+    await apiRequest('planning.retablir', { tourtype_id: tourtype.id, date: dateIso, repetition });
+    viderCachePlanning();
+    await chargerPlanning(true, { silencieux: true });
+    window.dispatchEvent(new Event('pl:compteurs-dirty'));
+  } catch (error) {
+    notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 4000 });
+  }
+}
+
+async function exclureTourneePlanning(tourtype, dateIso, repetition, rowEl) {
+  try {
+    await apiRequest('planning.exclure', { tourtype_id: tourtype.id, date: dateIso, repetition });
+    await animerSortieLignePlanning(rowEl);
+    viderCachePlanning();
+    await chargerPlanning(true, { silencieux: true });
+    window.dispatchEvent(new Event('pl:compteurs-dirty'));
+    const message = repetition === 'hebdo'
+      ? `${tourtype.nom} retirée tous les ${jourPluriel(dateIso)}`
+      : `${tourtype.nom} retirée du ${formaterJourDateCourt(dateIso)}`;
+    notifierBureau(message, {
+      duree: 5000,
+      actionLabel: 'Annuler',
+      onAction: () => void retablirTourneePlanning(tourtype, dateIso, repetition),
+    });
+  } catch (error) {
+    notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 4000 });
+  }
+}
+
+/** Menu d'actions rapide (⋯) sur une tournée non affectée du Planning. */
+function ouvrirActionsSansChauffeur(tourtype, dateIso, rowEl) {
+  let alerte = null;
+  const pluriel = jourPluriel(dateIso);
+  const singulier = jourSingulier(dateIso);
+  const sousTitre = `Sans chauffeur · ${formaterJourDateCourt(dateIso)}`;
+
+  const creerLigne = (libelle, iconeType, onClick, danger = false) => el('button', {
+    type: 'button',
+    className: `row tl-planning-act${danger ? ' tl-planning-act--danger' : ''}`,
+    on: { click: onClick },
+  }, [
+    el('span', { className: 'tl-planning-act__ic', attrs: { 'aria-hidden': 'true' } }, [creerIconeActionMenu(iconeType)]),
+    el('span', { text: libelle }),
+  ]);
+
+  const lignes = [
+    creerLigne('Affecter', 'person-plus', () => {
+      alerte?.fermer(true);
+      void ouvrirAffectation(dateIso, null, tourtype.id);
+    }),
+    creerLigne('Retirer de ce jour', 'minus-circle', () => {
+      alerte?.fermer(true);
+      void exclureTourneePlanning(tourtype, dateIso, 'jour', rowEl);
+    }, true),
+    creerLigne(`Retirer tous les ${pluriel}`, 'repeat', () => {
+      alerte?.fermer(true);
+      ouvrirAlerte({
+        icone: 'warning',
+        variante: 'apple',
+        actionsAlign: 'split',
+        titre: `Retirer ${tourtype.nom} tous les ${pluriel} ?`,
+        message: `Elle n'apparaîtra plus le ${singulier} sans chauffeur. Vous pourrez la remettre à tout moment.`,
+        boutons: [
+          { libelle: 'Annuler', role: 'cancel' },
+          {
+            libelle: 'Retirer',
+            role: 'destructive-text',
+            onClick: () => {
+              void exclureTourneePlanning(tourtype, dateIso, 'hebdo', rowEl);
+            },
+          },
+        ],
+      });
+    }, true),
+  ];
+
+  const corps = el('div', {}, [
+    el('p', { className: 'tl-planning-sub', text: sousTitre }),
+    el('div', { className: 'gc tl-planning-actions' }, lignes),
+  ]);
+
+  alerte = ouvrirAlerte({
+    icone: 'pencil',
+    variante: 'apple',
+    actionsAlign: 'stack',
+    titre: tourtype.nom,
+    corps,
+    boutons: [{ libelle: 'Annuler', role: 'cancel' }],
+  });
+}
+
 /** Nom de la tournée : ouvre sa fiche (toute la ligne est cliquable grâce à ::after). */
 function boutonOuvrirTournee(tourtype) {
   return el('button', {
@@ -589,12 +798,22 @@ function corpsPlanning(state) {
   const jourChoisi = jourSelection(semaine);
   const jour = semaine.days.find((item) => item.date === jourChoisi) ?? semaine.days[0];
   const affectations = jour.affectations;
+  const affecteesIds = new Set(affectations.map((a) => String(a.tourtype_id)));
+  const excluesParType = new Map();
+  for (const ex of (Array.isArray(jour.exclues) ? jour.exclues : [])) {
+    const tid = String(ex?.tourtype_id ?? '');
+    if (tid !== '' && !affecteesIds.has(tid)) {
+      excluesParType.set(tid, ex?.repetition === 'hebdo' ? 'hebdo' : 'jour');
+    }
+  }
   const memeJourParAffId = autresTourneesMemeJour(affectations);
   const statsListe = Array.isArray(state.planningStats) ? state.planningStats : [];
   const nomsTries = statsListe.map((t) => t.nom);
-  const lignes = lignesTourneesDuJour(affectations, statsListe);
+  const lignes = lignesTourneesDuJour(affectations, statsListe, excluesParType);
 
-  const nbTournees = statsListe.length > 0 ? statsListe.length : affectations.length;
+  const nbTournees = statsListe.length > 0
+    ? statsListe.filter((tt) => !excluesParType.has(String(tt.id))).length
+    : affectations.length;
   const nbAffectees = affectations.filter((a) => a.chauffeur_nom).length;
   const nbSansChauffeur = lignes.filter((l) => l.affectation === null).length;
   const nbProblemesJour = problemesParDate.get(jour.date) ?? 0;
@@ -656,6 +875,90 @@ function corpsPlanning(state) {
     }
   }
 
+  const statsParId = new Map(statsListe.map((tt) => [String(tt.id), tt]));
+  const excluesResolues = [...excluesParType.entries()]
+    .map(([tid, repetition]) => ({ tourtype: statsParId.get(tid), repetition }))
+    .filter((item) => Boolean(item.tourtype))
+    .sort((a, b) => String(a.tourtype.nom).localeCompare(String(b.tourtype.nom), 'fr', { numeric: true }));
+
+  if (excluesResolues.length === 0) {
+    joursExcluesOuverts.delete(jour.date);
+  }
+
+  let blocExclues = null;
+  if (excluesResolues.length > 0) {
+    const n = excluesResolues.length;
+    const ouvert = joursExcluesOuverts.has(jour.date);
+    const barreExclues = el('div', { className: 'planning-exclues-bar' }, [
+      document.createTextNode(`${n} tournée${n > 1 ? 's' : ''} retirée${n > 1 ? 's' : ''} de ce jour · `),
+      el('button', {
+        type: 'button',
+        className: 'planning-exclues-toggle',
+        text: ouvert ? 'Masquer' : 'Afficher',
+        on: {
+          click: () => {
+            if (joursExcluesOuverts.has(jour.date)) joursExcluesOuverts.delete(jour.date);
+            else joursExcluesOuverts.add(jour.date);
+            setState({ planningDay: jour.date });
+          },
+        },
+      }),
+    ]);
+
+    let listeExclues = null;
+    if (ouvert) {
+      const pluriel = jourPluriel(jour.date);
+      listeExclues = el('div', { className: 'gc planning-list planning-exclues-list' });
+      for (const { tourtype, repetition } of excluesResolues) {
+        const couleur = couleurTournee(tourtype.nom, nomsTries);
+        const nbPoints = Number(tourtype.points_actifs) || 0;
+        const prefixPoints = nbPoints > 0 ? `${nbPoints} point${nbPoints > 1 ? 's' : ''} · ` : '';
+        const sousTexte = repetition === 'hebdo'
+          ? `Retirée tous les ${pluriel}`
+          : `${prefixPoints}retirée de ce jour`;
+
+        listeExclues.append(el('div', { className: 'row planning-row--excluded' }, [
+          el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+          el('div', { className: 'planning-row__body' }, [
+            el('div', { className: 'planning-row__title', text: tourtype.nom }),
+            el('div', { className: 'sub', text: sousTexte }),
+          ]),
+          el('button', {
+            type: 'button',
+            className: 'planning-exclues-restore',
+            text: 'Remettre',
+            on: {
+              click: () => {
+                if (repetition === 'hebdo') {
+                  ouvrirAlerte({
+                    icone: 'refresh',
+                    variante: 'apple',
+                    actionsAlign: 'split',
+                    titre: `Remettre ${tourtype.nom} tous les ${pluriel} ?`,
+                    boutons: [
+                      { libelle: 'Annuler', role: 'cancel' },
+                      {
+                        libelle: 'Remettre',
+                        role: 'system-bold',
+                        onClick: () => {
+                          void retablirTourneePlanning(tourtype, jour.date, 'hebdo');
+                        },
+                      },
+                    ],
+                  });
+                } else {
+                  void retablirTourneePlanning(tourtype, jour.date, 'jour');
+                }
+              },
+            },
+          }),
+        ]));
+      }
+    }
+
+    blocExclues = el('div', { className: 'planning-exclues-wrap' }, [barreExclues, listeExclues].filter(Boolean));
+  }
+
   const barreRepartir = el('div', { className: 'planning-tools' }, [
     nbProblemes > 0
       ? el('button', {
@@ -701,7 +1004,8 @@ function corpsPlanning(state) {
       ligneProblemesJour,
       el('p', { className: 'cap', text: legendeJourMajuscules(jour.date) }),
       liste,
-    ]),
+      blocExclues,
+    ].filter(Boolean)),
     aRegler,
   };
 }

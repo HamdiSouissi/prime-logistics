@@ -564,6 +564,7 @@ body.role-bureau [data-ecran="planning"] .pg {
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__assign {
+  flex: 0 0 auto;
   height: 36px;
   padding: 0 14px;
   cursor: pointer;
@@ -13031,4 +13032,43 @@ body.role-bureau [data-ecran="problemes"] .prob-empty__sub {
   .dock-badge--pop {
     animation: none;
   }
+}
+
+/* === V1.3.x — Tournées non affectées retirées du Planning === */
+
+body.role-bureau [data-ecran="planning"] .planning-exclues-bar {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #8E8E93;
+  text-align: center;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-exclues-toggle {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: #0A84FF;
+  cursor: pointer;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-exclues-list {
+  margin-top: 8px;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row--excluded {
+  opacity: .55;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-exclues-restore {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  padding: 6px 4px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0A84FF;
+  cursor: pointer;
 }
