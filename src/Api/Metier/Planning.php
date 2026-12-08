@@ -14,6 +14,7 @@ use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
 use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
+use PrimeLogistics\Repositories\PlanningExclusionsRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
 use PrimeLogistics\Repositories\TourneesRepository;
@@ -94,14 +95,17 @@ $router->register('planning.week', static function (Request $request) use ($sess
             'date' => $jourDate,
             'label' => ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'][$i],
             'affectations' => [],
+            'exclues' => [],
         ];
     }
+    $affecteesParJour = [];
     foreach ($rows as $row) {
         $index = $ecartJours($lundi, (string) $row['date']);
         if ($index < 0 || $index > 6) {
             continue;
         }
         $ttId = (string) $row['tournee_type_id'];
+        $affecteesParJour[$index][$ttId] = true;
         $departStr = $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null;
         $dureeS = $dureesCache[$ttId] ?? 0;
         $finEstimee = null;
@@ -122,6 +126,32 @@ $router->register('planning.week', static function (Request $request) use ($sess
             'statut' => (string) $row['statut'],
             'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
         ];
+    }
+    $exclusionsRepo = new PlanningExclusionsRepository($pdoDeSession($session), $entrepriseId);
+    $exclusions = $exclusionsRepo->pourSemaine($lundi);
+    for ($i = 0; $i < 7; $i++) {
+        $jourDate = $jours[$i]['date'];
+        $jourIso = $i + 1;
+        $parType = [];
+        foreach ($exclusions as $ex) {
+            $ttId = (string) $ex['tournee_type_id'];
+            if (!empty($affecteesParJour[$i][$ttId])) {
+                continue; // L'affectation gagne : la tournée reste affichée normalement.
+            }
+            if ($ex['date'] !== null && (string) $ex['date'] === $jourDate) {
+                if (!isset($parType[$ttId])) {
+                    $parType[$ttId] = 'jour';
+                }
+            } elseif ($ex['jour_semaine'] !== null && (int) $ex['jour_semaine'] === $jourIso) {
+                $parType[$ttId] = 'hebdo';
+            }
+        }
+        foreach ($parType as $ttId => $repetition) {
+            $jours[$i]['exclues'][] = [
+                'tourtype_id' => $ttId,
+                'repetition' => $repetition,
+            ];
+        }
     }
     Response::success(['lundi' => $lundi, 'days' => $jours]);
 });
@@ -433,6 +463,77 @@ $router->register('planning.unassign', static function (Request $request) use ($
     }
 
     Response::success(['removed' => true]);
+});
+
+$router->register('planning.exclure', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $tourTypeId = is_string($payload['tourtype_id'] ?? null) ? trim((string) $payload['tourtype_id']) : '';
+    $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
+    $repetition = is_string($payload['repetition'] ?? null) ? trim((string) $payload['repetition']) : '';
+
+    $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    $dateValide = $dt !== false && $dt->format('Y-m-d') === $date;
+    if ($tourTypeId === '' || !$dateValide || !in_array($repetition, ['jour', 'hebdo'], true)) {
+        Response::error('INVALID_EXCLUSION', 'Renseignez la tournée type, la date et le type de répétition.', 400);
+    }
+    if ($date < date('Y-m-d')) {
+        Response::error('PAST_DATE', 'Impossible de retirer une tournée sur une journée passée.', 422);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    if ((new TourneesTypesRepository($pdo, $entrepriseId))->find($tourTypeId) === null) {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
+    }
+    if ((new AffectationsRepository($pdo, $entrepriseId))->findByJourType($date, $tourTypeId) !== null) {
+        Response::error('ALREADY_ASSIGNED', 'Cette tournée a déjà un chauffeur ce jour-là', 409);
+    }
+
+    $exclusions = new PlanningExclusionsRepository($pdo, $entrepriseId);
+    $creePar = isset($session['utilisateur']['id']) ? (string) $session['utilisateur']['id'] : null;
+    if ($repetition === 'jour') {
+        $exclusions->ajouter($tourTypeId, $date, null, $creePar);
+    } else {
+        $exclusions->ajouter($tourTypeId, null, (int) $dt->format('N'), $creePar);
+    }
+
+    Response::success([
+        'excluded' => true,
+        'tourtype_id' => $tourTypeId,
+        'date' => $date,
+        'repetition' => $repetition,
+    ]);
+});
+
+$router->register('planning.retablir', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $tourTypeId = is_string($payload['tourtype_id'] ?? null) ? trim((string) $payload['tourtype_id']) : '';
+    $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
+    $repetition = is_string($payload['repetition'] ?? null) ? trim((string) $payload['repetition']) : '';
+
+    $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    $dateValide = $dt !== false && $dt->format('Y-m-d') === $date;
+    if ($tourTypeId === '' || !$dateValide || !in_array($repetition, ['jour', 'hebdo'], true)) {
+        Response::error('INVALID_EXCLUSION', 'Renseignez la tournée type, la date et le type de répétition.', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $exclusions = new PlanningExclusionsRepository($pdo, $entrepriseId);
+    if ($repetition === 'jour') {
+        $exclusions->retirer($tourTypeId, $date, null);
+    } else {
+        $exclusions->retirer($tourTypeId, null, (int) $dt->format('N'));
+    }
+
+    Response::success([
+        'restored' => true,
+        'tourtype_id' => $tourTypeId,
+        'date' => $date,
+        'repetition' => $repetition,
+    ]);
 });
 
 $router->register('planning.copy_previous_week', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $plusJours): void {

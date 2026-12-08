@@ -78,7 +78,7 @@ return [
         'auth' => ['login' => 100],
         'places' => ['list' => 100, 'usage' => 100, 'save' => 100, 'archive' => 100, 'delete' => 100],
         'tourtypes' => ['list' => 100, 'stats' => 100, 'save' => 100, 'delete' => 100],
-        'planning' => ['week' => 100, 'assign' => 100, 'unassign' => 100, 'copy_previous_week' => 100],
+        'planning' => ['week' => 100, 'assign' => 100, 'unassign' => 100, 'exclure' => 100, 'retablir' => 100, 'copy_previous_week' => 100],
         'tours' => ['today' => 100, 'sync' => 100],
         'history' => ['list' => 100],
         'users' => ['list' => 100, 'create' => 100, 'update' => 100, 'reset_password' => 100, 'deactivate' => 100],
@@ -335,6 +335,8 @@ $matrice = [
     'planning.assign' => ['admin', 'dispatcher'],
     'planning.modifier' => ['admin', 'dispatcher'],
     'planning.unassign' => ['admin', 'dispatcher'],
+    'planning.exclure' => ['admin', 'dispatcher'],
+    'planning.retablir' => ['admin', 'dispatcher'],
     'planning.copy_previous_week' => ['admin', 'dispatcher'],
     'tours.today' => ['admin', 'dispatcher', 'chauffeur'],
     'tours.sync' => ['admin', 'dispatcher', 'chauffeur'],
@@ -367,6 +369,8 @@ $payloads = [
     'planning.modifier' => static function () use (&$affPermId, $today, $KARIM2_A): array {
         return ['affectation_id' => $affPermId ?? '', 'date' => date('Y-m-d', strtotime($today) + 2 * 86400), 'chauffeur_id' => $KARIM2_A, 'depart_prevu' => '05:45'];
     },
+    'planning.exclure' => static fn (): array => ['tourtype_id' => $T1, 'date' => date('Y-m-d', strtotime($today) + 4 * 86400), 'repetition' => 'jour'],
+    'planning.retablir' => static fn (): array => ['tourtype_id' => $T1, 'date' => date('Y-m-d', strtotime($today) + 4 * 86400), 'repetition' => 'jour'],
     'planning.copy_previous_week' => static fn (): array => ['date' => $today],
     'tours.today' => static fn (): array => [],
     'tours.sync' => static fn (): array => ['events' => [$eventSync]],

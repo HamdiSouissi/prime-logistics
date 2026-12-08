@@ -72,6 +72,8 @@ final class Roles
         'planning.assign' => self::ENCADREMENT,
         'planning.modifier' => self::ENCADREMENT,
         'planning.unassign' => self::ENCADREMENT,
+        'planning.exclure' => self::ENCADREMENT,
+        'planning.retablir' => self::ENCADREMENT,
         'planning.copy_previous_week' => self::ENCADREMENT,
         'bureau.compteurs' => self::ENCADREMENT,
         // V1.3.2 : calendrier du chauffeur, ses propres affectations + réorganisation.
@@ -136,6 +138,8 @@ final class Roles
         'planning.assign',
         'planning.modifier',
         'planning.unassign',
+        'planning.exclure',
+        'planning.retablir',
         'planning.copy_previous_week',
         'planning.ignorer_probleme',
         'affectations.reorder',
