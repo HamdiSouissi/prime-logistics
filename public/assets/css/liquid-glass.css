@@ -1358,7 +1358,7 @@ body.role-bureau #lg-dock.dock {
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   z-index: 40;
   border-radius: 30px;
-  padding: 8px 10px 5px;
+  padding: 10px 10px 5px;
   display: flex;
   gap: 4px;
   overflow-x: auto;
@@ -12922,6 +12922,11 @@ body.role-bureau [data-ecran="problemes"] .prob-empty__sub {
 }
 
 /* === Lot D — Pastilles partagées des Docks (bureau + chauffeur) === */
+
+body.role-bureau #lg-dock.dock .dock-badge {
+  top: -2px;
+  right: -2px;
+}
 
 .dock-badge {
   position: absolute;

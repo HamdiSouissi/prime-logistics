@@ -194,6 +194,17 @@ try {
     $stmt = $pdo->prepare('SELECT COUNT(*) FROM affectations WHERE id = ? AND entreprise_id = ?');
     $stmt->execute([$affId, $ENT]);
     $check('affectation enregistrée en base après commit', (int) $stmt->fetchColumn() === 1);
+
+    // Vérifie que bureau.compteurs ne bloque pas Points, Tournées et Problèmes sans conflit_ignore.
+    $compteurs = $post('bureau.compteurs', [], $session);
+    $check(
+        'bureau.compteurs renvoie points, tournees et problemes sans conflit_ignore',
+        $compteurs['status'] === 200
+        && ($compteurs['json']['data']['points'] ?? null) === 1
+        && ($compteurs['json']['data']['tournees'] ?? null) === 1
+        && is_int($compteurs['json']['data']['problemes'] ?? null),
+        json_encode($compteurs['json'], JSON_UNESCAPED_UNICODE)
+    );
 } finally {
     // Rétablit la colonne de migration 015 dans la base jetable par cohérence.
     $colCheck = $pdo->query("SHOW COLUMNS FROM affectations LIKE 'conflit_ignore'")->fetchAll();

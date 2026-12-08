@@ -144,31 +144,59 @@ function mettreAJourPastille(cle, nomBase, valeur, nomSingulier, nomPluriel) {
   }
 }
 
+let timerReessaiCompteurs = null;
+
 /** Applique les compteurs `{ points, tournees, problemes }` aux 3 pastilles du Dock bureau. */
 export function appliquerCompteursDock(compteurs) {
   if (!compteurs || typeof compteurs !== 'object') return;
   if ('problemes' in compteurs) {
-    compteursBureau.problemes = Number(compteurs.problemes) || 0;
-    mettreAJourPastille('planning', 'Planning', compteursBureau.problemes, 'problème', 'problèmes');
+    if (compteurs.problemes === null) {
+      compteursBureau.problemes = 0;
+      mettreAJourPastille('planning', 'Planning', 0, 'problème', 'problèmes');
+    } else {
+      compteursBureau.problemes = Number(compteurs.problemes) || 0;
+      mettreAJourPastille('planning', 'Planning', compteursBureau.problemes, 'problème', 'problèmes');
+    }
   }
   if ('points' in compteurs) {
-    compteursBureau.points = Number(compteurs.points) || 0;
-    mettreAJourPastille('points', 'Points', compteursBureau.points, null, null);
+    if (compteurs.points === null) {
+      compteursBureau.points = 0;
+      mettreAJourPastille('points', 'Points', 0, null, null);
+    } else {
+      compteursBureau.points = Number(compteurs.points) || 0;
+      mettreAJourPastille('points', 'Points', compteursBureau.points, null, null);
+    }
   }
   if ('tournees' in compteurs) {
-    compteursBureau.tournees = Number(compteurs.tournees) || 0;
-    mettreAJourPastille('tournees', 'Tournées', compteursBureau.tournees, null, null);
+    if (compteurs.tournees === null) {
+      compteursBureau.tournees = 0;
+      mettreAJourPastille('tournees', 'Tournées', 0, null, null);
+    } else {
+      compteursBureau.tournees = Number(compteurs.tournees) || 0;
+      mettreAJourPastille('tournees', 'Tournées', compteursBureau.tournees, null, null);
+    }
   }
 }
 
 /** Recharge les compteurs du Dock bureau depuis `bureau.compteurs`. */
-export async function rafraichirCompteursDock() {
+export async function rafraichirCompteursDock(estReessai = false) {
   if (!estBureau()) return null;
+  if (timerReessaiCompteurs !== null) {
+    window.clearTimeout(timerReessaiCompteurs);
+    timerReessaiCompteurs = null;
+  }
   try {
     const data = await apiRequest('bureau.compteurs', {});
     appliquerCompteursDock(data);
     return data;
-  } catch {
+  } catch (erreur) {
+    console.warn('[Dock] compteurs indisponibles', erreur);
+    if (!estReessai) {
+      timerReessaiCompteurs = window.setTimeout(() => {
+        timerReessaiCompteurs = null;
+        void rafraichirCompteursDock(true);
+      }, 15000);
+    }
     return null;
   }
 }

@@ -10,11 +10,37 @@ namespace PrimeLogistics\Services;
 final class ConflitHoraireService
 {
     private const HEURE_DEFAUT = '05:00';
+    private static ?bool $colonneConflitIgnore = null;
+
+    public static function reinitialiserCacheSchema(): void
+    {
+        self::$colonneConflitIgnore = null;
+    }
 
     public function __construct(
         private readonly \PDO $pdo,
         private readonly ?TourTypeStatsService $stats = null
     ) {
+    }
+
+    private function aColonneConflitIgnore(): bool
+    {
+        if (self::$colonneConflitIgnore !== null) {
+            return self::$colonneConflitIgnore;
+        }
+        try {
+            $stmt = $this->pdo->query(
+                "SELECT 1 FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'affectations'
+                   AND COLUMN_NAME = 'conflit_ignore'
+                 LIMIT 1"
+            );
+            self::$colonneConflitIgnore = $stmt !== false && $stmt->fetchColumn() !== false;
+        } catch (\Throwable) {
+            self::$colonneConflitIgnore = false;
+        }
+        return self::$colonneConflitIgnore;
     }
 
     public static function heureEnMinutes(string $hhmm): int
@@ -158,9 +184,13 @@ final class ConflitHoraireService
         $debutFenetre = $aujourdhui !== null && $aujourdhui !== '' ? $aujourdhui : date('Y-m-d');
         $finFenetre = (new \DateTimeImmutable($debutFenetre))->modify('+30 days')->format('Y-m-d');
 
+        $colConflitIgnore = $this->aColonneConflitIgnore()
+            ? 'a.conflit_ignore'
+            : '0 AS conflit_ignore';
+
         $stmt = $this->pdo->prepare(
             "SELECT a.id, a.date, a.tournee_type_id, a.chauffeur_id, a.depart_prevu, a.statut,
-                    a.conflit_ignore,
+                    {$colConflitIgnore},
                     tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle,
                     u.nom AS chauffeur_nom, u.actif AS chauffeur_actif,
                     (SELECT COUNT(*)

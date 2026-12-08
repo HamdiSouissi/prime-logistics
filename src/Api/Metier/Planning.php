@@ -553,16 +553,41 @@ $router->register('bureau.compteurs', static function (Request $request) use ($s
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
+    $logger = new Logger(__DIR__ . '/../../../storage/logs');
 
-    $stmtPts = $pdo->prepare('SELECT COUNT(*) FROM lieux WHERE entreprise_id = ? AND archive = 0');
-    $stmtPts->execute([$entrepriseId]);
-    $points = (int) $stmtPts->fetchColumn();
+    $points = null;
+    try {
+        $stmtPts = $pdo->prepare('SELECT COUNT(*) FROM lieux WHERE entreprise_id = ? AND archive = 0');
+        $stmtPts->execute([$entrepriseId]);
+        $points = (int) $stmtPts->fetchColumn();
+    } catch (\Throwable $e) {
+        $logger->log('error', 'bureau.compteurs : échec calcul points', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
+    }
 
-    $stmtTt = $pdo->prepare('SELECT COUNT(*) FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0');
-    $stmtTt->execute([$entrepriseId]);
-    $tournees = (int) $stmtTt->fetchColumn();
+    $tournees = null;
+    try {
+        $stmtTt = $pdo->prepare('SELECT COUNT(*) FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0');
+        $stmtTt->execute([$entrepriseId]);
+        $tournees = (int) $stmtTt->fetchColumn();
+    } catch (\Throwable $e) {
+        $logger->log('error', 'bureau.compteurs : échec calcul tournées', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
+    }
 
-    $problemes = (new ConflitHoraireService($pdo))->listerProblemes($entrepriseId)['total'];
+    $problemes = null;
+    try {
+        $problemes = (new ConflitHoraireService($pdo))->listerProblemes($entrepriseId)['total'];
+    } catch (\Throwable $e) {
+        $logger->log('error', 'bureau.compteurs : échec calcul problèmes', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
+    }
 
     Response::success([
         'points' => $points,
