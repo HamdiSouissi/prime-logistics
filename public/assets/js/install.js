@@ -11,21 +11,11 @@ import { estBureau } from './liquid-glass.js';
 import { getState, SCREENS } from './state.js';
 
 const LATER_KEY = 'prime-logistics-v0:install-later';
-const INSTALLED_KEY = 'prime-logistics-v0:installed';
 const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
 
 const IOS_OTHER_TEXT = 'Ouvrez ce lien dans Safari pour installer l’application';
+const ANDROID_WEBVIEW_TEXT = 'Ouvrez ce lien dans Chrome pour installer l’application';
 const DESKTOP_TEXT = 'Prime Logistics est conçue pour le téléphone';
-
-let installed = isStandalone() || readInstalled();
-
-function readInstalled() {
-  try {
-    return localStorage.getItem(INSTALLED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
 
 function dismissedRecently() {
   try {
@@ -47,12 +37,10 @@ function canShowInstallPrompt() {
   if (estBureau() || screen === SCREENS.LOGIN || screen === SCREENS.PASSWORD) {
     return false;
   }
-  return !(installed || isStandalone() || dismissedRecently());
+  return !(isStandalone() || dismissedRecently());
 }
 
 function markInstalled() {
-  installed = true;
-  try { localStorage.setItem(INSTALLED_KEY, '1'); } catch { /* stockage indisponible */ }
   document.getElementById('dialog-root')?.replaceChildren();
   clearIsland();
 }
@@ -121,12 +109,35 @@ function construireContenuGuide(close) {
         },
       };
     }
+    const ua = navigator.userAgent;
+    if (/(?:; wv\)|FBAN|FBAV|Instagram)/.test(ua)) {
+      return {
+        subtitle: ANDROID_WEBVIEW_TEXT,
+        content: null,
+        primaryLabel: 'Copier le lien',
+        onPrimary: () => {
+          void copyText(window.location.href);
+        },
+      };
+    }
+    if (/SamsungBrowser/.test(ua)) {
+      return {
+        subtitle: 'Ajoutez l’application depuis le menu de Samsung Internet.',
+        content: el('ol', { className: 'lg-install-sheet__steps' }, [
+          step(1, 'Touchez le menu ≡ en bas', 'lines'),
+          step(2, 'Ajouter page à', 'plus'),
+          step(3, 'Écran d’accueil', 'check'),
+        ]),
+        primaryLabel: 'Compris',
+        onPrimary: () => close(),
+      };
+    }
     return {
-      subtitle: 'Menu ⋮ → Installer l’application / Ajouter à l’écran d’accueil',
+      subtitle: 'Ajoutez l’application depuis le menu du navigateur.',
       content: el('ol', { className: 'lg-install-sheet__steps' }, [
-        step(1, 'Ouvrez le menu du navigateur', 'share'),
-        step(2, 'Installez l’application', 'download'),
-        step(3, 'Ajoutez-la à l’écran d’accueil', 'plus'),
+        step(1, 'Touchez le menu ⋮ en haut à droite', 'lines'),
+        step(2, 'Installer l’application ou Ajouter à l’écran d’accueil', 'download'),
+        step(3, 'Installer', 'check'),
       ]),
       primaryLabel: 'Compris',
       onPrimary: () => close(),
@@ -145,7 +156,7 @@ function construireContenuGuide(close) {
 
 /** Ouvre le guide adapté, sauf si l'application est déjà installée. */
 export function openInstallGuide() {
-  if (installed || isStandalone()) return;
+  if (isStandalone()) return;
 
   const hote = document.getElementById('dialog-root') ?? document.body;
   hote.querySelector('.lg-install-backdrop')?.remove();
@@ -154,6 +165,8 @@ export function openInstallGuide() {
   let backdrop = null;
   let sheet = null;
   let libererFocus = null;
+  let contenuCourant = null;
+  let actionPrincipale = null;
 
   const onKey = (event) => {
     if (event.key === 'Escape') close();
@@ -163,6 +176,7 @@ export function openInstallGuide() {
     if (fermee) return;
     fermee = true;
     window.removeEventListener('keydown', onKey);
+    window.removeEventListener('prime:install-disponible', onInstallDisponible);
     libererFocus?.();
     animerFermetureFeuille(sheet, backdrop, () => {
       backdrop?.remove();
@@ -170,6 +184,30 @@ export function openInstallGuide() {
   }
 
   const { subtitle, content, primaryLabel, onPrimary } = construireContenuGuide(close);
+  contenuCourant = content;
+  actionPrincipale = onPrimary;
+
+  const subEl = el('p', { className: 'lg-install-sheet__sub', text: subtitle });
+  const primaryBtn = el('button', {
+    className: 'lg-install-sheet__primary',
+    attrs: { type: 'button' },
+    text: primaryLabel,
+    on: { click: () => actionPrincipale() },
+  });
+
+  function onInstallDisponible() {
+    if (fermee) return;
+    const maj = construireContenuGuide(close);
+    subEl.textContent = maj.subtitle;
+    if (contenuCourant) {
+      contenuCourant.replaceWith(...(maj.content ? [maj.content] : []));
+    } else if (maj.content) {
+      subEl.after(maj.content);
+    }
+    contenuCourant = maj.content;
+    primaryBtn.textContent = maj.primaryLabel;
+    actionPrincipale = maj.onPrimary;
+  }
 
   sheet = el('div', { className: 'lg lg-install-sheet' }, [
     el('img', {
@@ -181,14 +219,9 @@ export function openInstallGuide() {
       attrs: { id: 'lg-install-title' },
       text: 'Installer Prime Logistics',
     }),
-    el('p', { className: 'lg-install-sheet__sub', text: subtitle }),
-    content,
-    el('button', {
-      className: 'lg-install-sheet__primary',
-      attrs: { type: 'button' },
-      text: primaryLabel,
-      on: { click: () => onPrimary() },
-    }),
+    subEl,
+    contenuCourant,
+    primaryBtn,
     el('button', {
       className: 'lg-install-sheet__later',
       attrs: { type: 'button' },
@@ -213,6 +246,7 @@ export function openInstallGuide() {
   }, [sheet]);
 
   window.addEventListener('keydown', onKey);
+  window.addEventListener('prime:install-disponible', onInstallDisponible);
   hote.append(backdrop);
   animerOuvertureFeuille(sheet, backdrop);
   // Audit QUA-07 : le clavier reste dans le guide et revient à son point de départ à la fermeture.
@@ -242,7 +276,7 @@ export function offerInstall() {
 
 /** Ouvre directement le guide quand le lien vient du QR code. */
 export function openGuideFromQr() {
-  if (installed || isStandalone()) return;
+  if (isStandalone()) return;
   const params = new URLSearchParams(window.location.search);
   if (params.get('src') === 'qr') openInstallGuide();
 }

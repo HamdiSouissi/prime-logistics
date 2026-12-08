@@ -1142,6 +1142,9 @@ export function renderSettings(root) {
     ...navSegment(),
     sectionTitle('Tournée'),
     el('div', { className: 'pl-group' }, [
+      ...(!isStandalone()
+        ? [settingRow({ glyph: 'downloadTray', tone: 'blue', label: 'Installer l’application', onActivate: () => openInstallGuide() })]
+        : []),
       settings.home
         ? v11Row({
           glyph: 'house', tone: 'black', title: 'Domicile',
@@ -2106,6 +2109,14 @@ function renderSettingsBureau(root) {
       ]),
     ]),
     el('div', { className: 'gc' }, [
+      ...(!isStandalone()
+        ? [ligneReglageBureau({
+          svg: SVG_RG_EXPORT,
+          ton: 'depart',
+          titre: 'Installer l’application',
+          onClick: () => openInstallGuide(),
+        })]
+        : []),
       ligneReglageBureau({
         svg: SVG_RG_DEPOT,
         ton: 'depot',

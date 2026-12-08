@@ -209,6 +209,8 @@ export function initPwa() {
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     deferredPrompt = event;
+    try { localStorage.removeItem('prime-logistics-v0:installed'); } catch { /* stockage indisponible */ }
+    window.dispatchEvent(new Event('prime:install-disponible'));
   });
 
   window.addEventListener('appinstalled', () => {
