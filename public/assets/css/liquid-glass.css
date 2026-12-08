@@ -1092,6 +1092,12 @@ body.role-bureau [data-ecran="affecter"] .affecter-opt__state--brown {
   color: #7A4A00;
 }
 
+body.role-bureau [data-ecran="affecter"] .affecter-opt__state--overlap {
+  font-size: 13px;
+  font-weight: 600;
+  color: #8A5300;
+}
+
 body.role-bureau [data-ecran="affecter"] .affecter-depart-gc {
   margin-top: 10px;
 }
@@ -12152,6 +12158,8 @@ body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
   box-shadow: none;
   font-size: 15px;
   padding: 0 10px;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .tt-alert__actions--stack .tt-alert__btn + .tt-alert__btn {
@@ -12531,16 +12539,36 @@ body.role-bureau [data-ecran="problemes"] .prob-field-row {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 12px;
+  min-height: 44px;
+  padding: 8px 14px;
   border-radius: 12px;
   background: rgba(255, 255, 255, .65);
   border: .5px solid rgba(0, 0, 0, .06);
 }
 
 body.role-bureau [data-ecran="problemes"] .prob-field-lbl {
-  font-size: 14px;
-  font-weight: 500;
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 400;
   color: #1C1C1E;
+  white-space: nowrap;
+}
+
+body.role-bureau [data-ecran="problemes"] .prob-heure-inp {
+  flex: 0 0 auto;
+  width: 48px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: normal;
+  color: #1C1C1E;
+  text-decoration: underline;
+  text-align: right;
+  cursor: pointer;
 }
 
 body.role-bureau [data-ecran="problemes"] .prob-date-input {

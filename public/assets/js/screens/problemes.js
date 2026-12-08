@@ -288,6 +288,7 @@ function construireZoneEdition(prob, ed, carte, rafraichirCarte) {
       valeur: ed.heure || cibleAff.debut || '05:00',
       id: `prob-heure-${prob.id}`,
       ariaLabel: 'Nouvelle heure de départ',
+      className: 'pt-input pt-input--time num prob-heure-inp',
       onInput: (v) => {
         ed.heure = v;
         ed.erreur = '';
@@ -296,7 +297,7 @@ function construireZoneEdition(prob, ed, carte, rafraichirCarte) {
         ed.heure = v || cibleAff.debut || '05:00';
       },
     });
-    contenuSpecifique = el('div', { className: 'prob-field-row' }, [
+    contenuSpecifique = el('div', { className: 'row prob-field-row' }, [
       el('label', { className: 'prob-field-lbl', attrs: { for: `prob-heure-${prob.id}` }, text: 'Nouveau départ' }),
       champH,
     ]);
@@ -318,14 +319,15 @@ function construireZoneEdition(prob, ed, carte, rafraichirCarte) {
         },
       },
     });
-    contenuSpecifique = el('div', { className: 'prob-field-row' }, [
+    contenuSpecifique = el('div', { className: 'row prob-field-row' }, [
       el('label', { className: 'prob-field-lbl', attrs: { for: `prob-date-${prob.id}` }, text: 'Nouvelle date' }),
       inpDate,
     ]);
   }
 
-  const erreurNode = ed.erreur
-    ? el('p', { className: 'prob-edit__err', text: ed.erreur, attrs: { role: 'alert' } })
+  const texteErreur = typeof ed.erreur === 'string' ? ed.erreur.trim() : '';
+  const erreurNode = texteErreur !== ''
+    ? el('p', { className: 'prob-edit__err', text: texteErreur, attrs: { role: 'alert' } })
     : null;
 
   const btnValider = el('button', {
@@ -400,9 +402,9 @@ function construireZoneEdition(prob, ed, carte, rafraichirCarte) {
     ? [creerIndicateurActivite({ taille: 16, clair: true }), document.createTextNode(' Validation…')]
     : [document.createTextNode('Valider')]);
 
+  if (contenuSpecifique) zone.append(contenuSpecifique);
+  if (erreurNode) zone.append(erreurNode);
   zone.append(
-    contenuSpecifique,
-    erreurNode,
     el('div', { className: 'prob-edit__foot' }, [
       el('button', {
         type: 'button',

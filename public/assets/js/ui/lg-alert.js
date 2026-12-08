@@ -464,6 +464,21 @@ export function ouvrirAlerte({
   window.addEventListener('keydown', onKey, true);
 
   document.body.append(backdrop);
+  if (actionsAlign === 'split' && actionsNode && boutonsNodes.length === 2) {
+    const deborde = boutonsNodes.some((btn) => {
+      if (btn.scrollWidth > btn.clientWidth + 1) return true;
+      if (typeof document.createRange !== 'function' || !btn.firstChild) return false;
+      const cs = window.getComputedStyle(btn);
+      const padH = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const range = document.createRange();
+      range.selectNodeContents(btn);
+      return range.getBoundingClientRect().width + padH > btn.clientWidth + 1;
+    });
+    if (deborde) {
+      actionsNode.classList.remove('tt-alert__actions--split');
+      actionsNode.classList.add('tt-alert__actions--stack');
+    }
+  }
   animerOuvertureAlerte(sheet, backdrop);
 
   const focusInitial = btnDefautNode ?? btnAnnulerNode ?? boutonsNodes[0] ?? null;

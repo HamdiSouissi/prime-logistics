@@ -80,22 +80,20 @@ function iconeCoche() {
   return svg;
 }
 
-function conflitsParAffectationId(affectations) {
-  const parChauffeur = new Map();
-  for (const aff of affectations) {
-    const k = String(aff.chauffeur_id);
-    const arr = parChauffeur.get(k) ?? [];
-    arr.push(aff);
-    parChauffeur.set(k, arr);
-  }
-  const set = new Set();
-  for (const arr of parChauffeur.values()) {
-    if (arr.length < 2) continue;
-    for (let i = 1; i < arr.length; i += 1) {
-      set.add(String(arr[i].id));
+function chevauchementsParAffectationId(planningProblemes) {
+  const liste = Array.isArray(planningProblemes?.problemes) ? planningProblemes.problemes : [];
+  const map = new Map();
+  for (const p of liste) {
+    if (p?.type !== 'chevauchement') continue;
+    const affs = Array.isArray(p.affectations) ? p.affectations : [];
+    for (const aff of affs) {
+      const id = String(aff?.id ?? '');
+      if (id === '' || map.has(id)) continue;
+      const autre = affs.find((a) => String(a?.id ?? '') !== id) ?? null;
+      map.set(id, { probleme: p, autre });
     }
   }
-  return set;
+  return map;
 }
 
 function phrasePret(sheet, options) {
@@ -111,7 +109,7 @@ function phrasePret(sheet, options) {
   return `${nom} trouvera sa tournée prête ${quand}.`;
 }
 
-function raisonTourneeType(tt, affectationsJour, conflitsSet) {
+function raisonTourneeType(tt, affectationsJour, chevauchementParAffId) {
   const affs = affectationsJour.filter((a) => String(a.tourtype_id) === String(tt.id));
   const nbPoints = Number(tt.points_actifs) || 0;
   const duree = formaterDureeEstimee(tt.duree_estimee_s);
@@ -120,12 +118,19 @@ function raisonTourneeType(tt, affectationsJour, conflitsSet) {
     if (nbPoints > 0) morceaux.push(`${nbPoints} point${nbPoints > 1 ? 's' : ''}`);
     if (duree !== '') morceaux.push(duree);
     morceaux.push('sans chauffeur');
-    return { texte: morceaux.join(' · '), priorite: 1 };
+    return { texte: morceaux.join(' · '), priorite: 1, classe: 'sub num' };
   }
-  if (affs.some((a) => conflitsSet.has(String(a.id)))) {
-    return { texte: 'À régler · conflit de chauffeur', priorite: 2 };
+  for (const aff of affs) {
+    const chevauchement = chevauchementParAffId.get(String(aff.id));
+    if (chevauchement) {
+      const autre = chevauchement.autre;
+      const texte = autre
+        ? `Chevauche ${autre.nom} · ${autre.debut} → ${autre.fin}`
+        : String(chevauchement.probleme?.message || 'Chevauchement d’horaires');
+      return { texte, priorite: 2, classe: 'affecter-opt__state--overlap num' };
+    }
   }
-  return { texte: `Déjà affectée à ${nomCourt(affs[0].chauffeur_nom)}`, priorite: 3 };
+  return { texte: `Déjà affectée à ${nomCourt(affs[0].chauffeur_nom)}`, priorite: 3, classe: 'sub num' };
 }
 
 function libelleOccupationChauffeur(aff, statsListe) {
@@ -228,7 +233,7 @@ export function renderAffectation(root, state) {
   const jours = state.planningWeek?.days ?? [];
   const jour = sheet ? jours.find((d) => d.date === sheet.date) : null;
   const affectationsJour = jour?.affectations ?? [];
-  const conflitsSet = conflitsParAffectationId(affectationsJour);
+  const chevauchementParAffId = chevauchementsParAffectationId(state.planningProblemes);
   const estModification = Boolean(sheet?.affectationId);
   const estLectureSeule = estModification && Boolean(sheet?.statut && sheet.statut !== 'prevue');
 
@@ -509,7 +514,7 @@ export function renderAffectation(root, state) {
   } else {
     const nomsTries = options.tourtypes.map((t) => t.nom);
     const tourtypesOrdonnes = [...options.tourtypes]
-      .map((tt) => ({ tt, info: raisonTourneeType(tt, affectationsJour, conflitsSet) }))
+      .map((tt) => ({ tt, info: raisonTourneeType(tt, affectationsJour, chevauchementParAffId) }))
       .sort((a, b) => {
         const selA = String(a.tt.id) === String(sheet?.tourtypeId) ? 0 : 1;
         const selB = String(b.tt.id) === String(sheet?.tourtypeId) ? 0 : 1;
@@ -530,7 +535,7 @@ export function renderAffectation(root, state) {
         el('i', { className: 'dot', style: { background: couleurTournee(tt.nom, nomsTries) }, attrs: { 'aria-hidden': 'true' } }),
         el('span', { className: 'affecter-opt__body' }, [
           el('span', { className: 'affecter-opt__title', text: tt.nom }),
-          el('span', { className: 'sub num', text: info.texte }),
+          el('span', { className: info.classe || 'sub num', text: info.texte }),
         ]),
         sel ? iconeCoche() : null,
       ]));
