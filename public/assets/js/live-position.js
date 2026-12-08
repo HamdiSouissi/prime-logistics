@@ -10,6 +10,7 @@ import { getApercu, getUtilisateur } from './auth.js';
 import { getPosition } from './geo.js';
 import { getState } from './state.js';
 import { estEnLigne } from './connectivite.js';
+import { recalculateLive } from './core/prediction.js';
 
 const PAS_MS = 20000;        // cadence du contrôle (au plus une fois toutes les 20 s)
 const PERIODE_MS = 60000;    // envoi automatique toutes les 60 s
@@ -28,6 +29,17 @@ function distanceM(a, b) {
   const h = Math.sin(dLat / 2) ** 2
     + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * rayon * Math.asin(Math.sqrt(h));
+}
+
+/** Fin projetée actuelle de la tournée (ISO), ou la référence figée à défaut. */
+function finProjetee(liveTour) {
+  try {
+    const prevision = recalculateLive(liveTour);
+    if (prevision?.endAt) return prevision.endAt;
+  } catch {
+    // Prévision impossible (plan incomplet) : on retombe sur la référence.
+  }
+  return liveTour.prediction?.endAtPredicted ?? null;
 }
 
 /** Vrai si la position peut être partagée : compte connecté, tournée en cours (ou en pause). */
@@ -64,8 +76,10 @@ function pas() {
     lat: position.lat,
     lng: position.lng,
     at: new Date().toISOString(),
-    // La prédiction existante du téléphone fournit la fin prévue ; valable si elle existe.
-    fin_prevue: liveTour.prediction?.endAtPredicted ?? null,
+    // Fin projetée MAINTENANT (arrêts restants + durées d'arrêt), et non la référence
+    // figée au départ : le bureau compare cette projection à la prévision figée
+    // (depart_reel + duree_prevue_s envoyée au départ) pour afficher l'écart.
+    fin_prevue: finProjetee(liveTour),
     en_pause: Boolean(liveTour.pauses?.current),
   };
 

@@ -21,6 +21,7 @@ import {
   obtenirTour,
 } from '../live-direct.js';
 import { barreTitre } from '../liquid-glass.js';
+import { estEnRetard, styleEcart, texteEcart } from '../ui/ecart.js';
 import { getBureauLiveLayer, getMapInstance } from '../map.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -128,17 +129,19 @@ function renderDetailTournee(root, tour) {
   const ecart = tour.ecart_min;
   const ecartNum = ecart === null || ecart === undefined ? null : Math.round(Number(ecart));
 
-  let tagClasse = 'tag--ok';
-  let tagTexte = 'À l\u2019heure';
+  let tagClasse = 'tag--ecart';
+  let tagTexte = ecartNum === null ? 'À l\u2019heure' : texteEcart(ecartNum);
+  let tagStyle = ecartNum === null ? {} : styleEcart(ecartNum);
   if (tour.en_pause) {
     tagClasse = 'tag--pause';
     tagTexte = 'En pause';
-  } else if (ecartNum !== null && ecartNum > 5) {
-    tagClasse = 'tag--late';
-    tagTexte = `En retard de ${Math.abs(ecartNum)} min`;
-  } else if (ecartNum !== null && ecartNum < -5) {
+    tagStyle = {};
+  } else if (tour.statut === 'terminee') {
     tagClasse = 'tag--ok';
-    tagTexte = `En avance de ${Math.abs(ecartNum)} min`;
+    tagTexte = ecartNum === null ? 'Terminée' : `Terminée · ${texteEcart(ecartNum)}`;
+    tagStyle = ecartNum === null ? {} : styleEcart(ecartNum);
+  } else if (estEnRetard(ecartNum)) {
+    tagClasse = 'tag--ecart tag--late';
   }
 
   // Retour à la liste du suivi en direct, dans la barre de titre (en plus du bouton sur la carte et d'Échap).
@@ -153,7 +156,7 @@ function renderDetailTournee(root, tour) {
     btnRetour,
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('span', { className: 'tb-title ell', text: `${nomTour} · ${nomChauffeur}` }),
-    el('span', { className: `tag ${tagClasse}`, text: tagTexte }),
+    el('span', { className: `tag ${tagClasse}`, style: tagStyle, text: tagTexte }),
   ]);
 
   const ecartTexte = ecartNum === null ? '—' : `${ecartNum > 0 ? '+' : ''}${ecartNum} min`;

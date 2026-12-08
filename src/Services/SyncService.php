@@ -23,6 +23,9 @@ use PrimeLogistics\Repositories\TourneesRepository;
  */
 final class SyncService
 {
+    /** Motif du dernier refus (ex. « TOUR_TERMINEE »), null sinon. */
+    public ?string $dernierMotif = null;
+
     public function __construct(
         private readonly \PDO $pdo,
         private readonly string $entrepriseId,
@@ -56,6 +59,7 @@ final class SyncService
 
     private function processInterne(array $event, string $utilisateurId): string
     {
+        $this->dernierMotif = null;
         $id = $event['id'] ?? null;
         $type = $event['type'] ?? null;
         $tourId = is_string($event['tourId'] ?? null) ? (string) $event['tourId'] : '';
@@ -66,6 +70,7 @@ final class SyncService
         }
         // Une tournée existante n'appartient qu'à son chauffeur : un autre compte
         // ne peut ni la modifier ni y rattacher d'événements.
+        $existante = null;
         if ($tourId !== '') {
             $existante = $this->tournees->find($tourId);
             if ($existante !== null && (string) ($existante['chauffeur_id'] ?? '') !== $utilisateurId) {
@@ -81,6 +86,14 @@ final class SyncService
             return 'doublon'; // déjà reçu : ignoré mais accusé
         }
         if (!in_array($type, self::TYPES, true) || $tourId === '') {
+            return 'refuse';
+        }
+        // V1.3.x : une tournée terminée est verrouillée. Le chauffeur ne peut ni la
+        // redémarrer ni la modifier ; seuls l'admin et le dispatcher la rouvrent
+        // (tours.reopen). Un événement daté d'avant la fin (envoyé en retard par la
+        // file hors ligne) reste accepté : il décrit ce qui s'est vraiment passé.
+        if ($this->tourneeVerrouillee($existante, $type, $at, $utilisateurId)) {
+            $this->dernierMotif = 'TOUR_TERMINEE';
             return 'refuse';
         }
         // Tout événement d'une tournée la crée si besoin (UUID du téléphone) :
@@ -231,6 +244,10 @@ final class SyncService
                 return 'recu';
 
             case 'fin_tournee':
+                $tourneeAvant = $this->tournees->find($tourId);
+                if ($tourneeAvant !== null && $tourneeAvant['fin_reelle'] !== null) {
+                    return 'recu'; // déjà terminée : la première fin fait foi
+                }
                 $this->tournees->setStatut($tourId, [
                     'fin_reelle' => $at,
                     'distance_m' => isset($event['data']['distance_m']) ? (int) $event['data']['distance_m'] : null,
@@ -280,6 +297,28 @@ final class SyncService
     }
 
     /** Tournée créée si absente (UUID fourni par le téléphone). */
+    /** Vrai si l'événement viserait une tournée terminée (ou en recréerait une le même jour). */
+    private function tourneeVerrouillee(?array $existante, string $type, string $at, string $utilisateurId): bool
+    {
+        if ($existante !== null && $existante['fin_reelle'] !== null) {
+            if ($type === 'fin_tournee') {
+                return false; // une seconde fin ne change rien (la première fait foi)
+            }
+            // Tout ce qui est daté d'APRÈS la fin (redémarrage, nouvel arrêt…) est refusé ;
+            // ce qui est daté d'avant (même un départ reçu en retard) reste accepté.
+            return $at > (string) $existante['fin_reelle'];
+        }
+        // Nouvelle tournée (UUID inconnu) : refusée si l'affectation du jour est déjà terminée.
+        if ($existante === null && $type === 'depart') {
+            $affectation = $this->affectations->findByJourChauffeur(substr($at, 0, 10), $utilisateurId);
+            if ($affectation !== null && (string) ($affectation['statut'] ?? '') === 'terminee') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function assurerTournee(string $tourId, string $at, string $utilisateurId): void
     {
         $date = substr($at, 0, 10);

@@ -156,11 +156,8 @@ $router->register('live.today', static function (Request $request) use ($session
         if ($base !== null && (int) ($t['duree_prevue_s'] ?? 0) > 0) {
             $finPlanifiee = date('Y-m-d H:i:s', $base + (int) $t['duree_prevue_s'] + $pausesTermineesS);
         }
-        $ecartMin = null;
-        $finPrevueAt = $enSecondes($t['fin_prevue'] !== null ? (string) $t['fin_prevue'] : null);
-        if ($finPrevueAt !== null && $finPlanifiee !== null) {
-            $ecartMin = (int) round(($finPrevueAt - strtotime($finPlanifiee)) / 60);
-        }
+        // Écart (min) : règle commune (EcartTournee) — > 0 = en retard, < 0 = en avance.
+        $ecartMin = \PrimeLogistics\Services\EcartTournee::minutes($t, $pausesTermineesS, $pauseEnCours, $maintenant->getTimestamp());
         // Position : la dernière seulement, datée de moins de dix minutes.
         $position = null;
         if ($t['derniere_lat'] !== null && $t['derniere_lng'] !== null && $t['derniere_position_le'] !== null) {

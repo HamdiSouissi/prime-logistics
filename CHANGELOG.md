@@ -1,5 +1,17 @@
 # Changelog — Prime Logistics
 
+## [1.3.2-8] — 2026-12-06
+
+Tournée terminée verrouillée, page Historique de l'encadrement et écart « En direct » corrigé. Cache `prime-v112` / `v112`.
+Migration à appliquer : `database/migrations/011_tournees_reouverture_historique.sql` (idempotente).
+
+- **Écart En direct faux (« En retard +285 min » pour une tournée en avance)** : le serveur comparait la référence figée au départ (`fin_prevue`) à `depart_reel + duree_prevue_s`, où `duree_prevue_s` ne contenait que la conduite (sans les ~20 min par arrêt ni le chargement) ; l'écart valait donc toujours « temps d'arrêt total », quelle que soit l'avance réelle. Désormais le téléphone envoie au départ la durée TOTALE prévue (`live-actions.js`, `dureePrevueFigeeS`) et, avec chaque position, la fin projetée actuelle (`live-position.js`, `recalculateLive`). Règle commune `src/Services/EcartTournee.php` (projection − prévision figée, pauses neutralisées, fin réelle pour une tournée terminée), utilisée par `live.today` et l'Historique.
+- **Format et couleurs de l'écart (`ui/ecart.js`)** : `formaterDuree` (45 → « 45 min », 130 → « 2 h 10 min »), texte « À l'heure / En avance de … / En retard de … » sans signe, couleurs Apple : gris (±5 min), vert (avance), jaune (< 1 h), orange (1 h – 2 h), rouge (> 2 h) ; halo du camion orange / rouge seulement au-delà d'1 h ; compteur « Retards » limité aux vrais retards. Appliqué à En direct, au détail de suivi et à l'appli chauffeur ; `formatDuration` affiche aussi « 2 h 10 min ».
+- **Tournée terminée verrouillée (`SyncService.php`, `affectations.js`, `live-actions.js`, `home.js`)** : tout événement daté d'après la fin est refusé (`motif: TOUR_TERMINEE`), une 2e fin ne déplace pas l'heure, aucune nouvelle tournée le même jour sur une affectation terminée ; côté téléphone, la liste et la tournée planifiée sont vidées à la fin, « Préparer » / « Démarrer » refusés, carte « Terminée à HH:MM », mémoire locale persistante, statut réel dans le Calendrier chauffeur.
+- **Réouverture (`tours.reopen`, admin / dispatcher)** : efface la fin, trace `rouverte_le` / `rouverte_par`, repasse l'affectation « en cours » et notifie le chauffeur ; le chauffeur voit « Reprendre » et retrouve sa tournée archivée là où il s'était arrêté.
+- **Page Historique (`screens/historique.js`, `historique.tournees`, `historique.detail`)** : icône Dock après « En direct » ; filtres période / chauffeur / tournée (dont ponctuelles) / statut / point ; totaux ; liste en cartes ou tableau triable selon la largeur de la fenêtre (container query) ; regroupement par chauffeur ou par tournée ; pagination par 50 ; détail avec carte (tracé et arrêts numérotés), chronologie, pauses, prévu / réel et « Rouvrir la tournée » ; export CSV (UTF-8 avec BOM, « ; ») par tournée ou avec le détail des arrêts.
+- **Tests** : `tests/HistoriqueEncadrementTest.php` (37), `tests/EcartTest.php` (11), `tests/ecart.test.mjs` (16).
+
 ## [1.3.2-7] — 2026-12-06
 
 Correctifs interface chauffeur : pastilles des écrans pleine hauteur et domicile visible sur la carte. Cache `prime-v111` / `v111`.

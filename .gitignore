@@ -24,3 +24,6 @@ Thumbs.db
 
 # Captures de parcours des suites Node (les preuves sont recapturées à la main)
 /tests/output/
+
+# Graphe de connaissances local (graphify)
+/graphify-out/
