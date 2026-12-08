@@ -184,7 +184,7 @@ async function main() {
     check('planning : 7 jours Lun.–Dim.', (await page.locator('#planning-screen .day').count()) === 7);
 
     const statsVals = await page.locator('#planning-screen .planning-stat__val').allTextContents();
-    check('planning : chiffres 3 tournées · 3 affectées · 2 à régler', statsVals.join('/') === '3/3/2', statsVals.join('/'));
+    check('planning : chiffres 3 tournées · 3 affectées · 1 sans chauffeur', statsVals.join('/') === '3/3/1', statsVals.join('/'));
 
     const cap = await page.locator('#planning-screen .cap').textContent();
     check('planning : légende jour en majuscules', /^[A-ZÀÂÉÈÊËÎÏÔÙÛÜÇ]+ \d+ [A-ZÀÂÉÈÊËÎÏÔÙÛÜÇ]+$/.test(cap || ''), cap);

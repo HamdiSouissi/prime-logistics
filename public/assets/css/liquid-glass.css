@@ -693,11 +693,11 @@ body.role-bureau [data-ecran="planning"] .planning-stat + .planning-stat {
 
 body.role-bureau [data-ecran="planning"] .planning-stat__lbl {
   font-size: 12px;
-  color: #545458;
+  color: #8E8E93;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-stat__val {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   line-height: normal;
   color: #1C1C1E;
@@ -705,6 +705,37 @@ body.role-bureau [data-ecran="planning"] .planning-stat__val {
 
 body.role-bureau [data-ecran="planning"] .planning-stat__val--danger {
   color: #C2312B;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-problemes-jour {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #FF9500;
+  transition: background-color 140ms ease, transform 80ms ease;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-problemes-jour:hover {
+  background: rgba(255, 255, 255, .68);
+}
+
+body.role-bureau [data-ecran="planning"] .planning-problemes-jour:active {
+  transform: scale(.99);
+}
+
+body.role-bureau [data-ecran="planning"] .planning-problemes-jour__chev {
+  margin-left: auto;
+  flex: 0 0 auto;
+  opacity: .75;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-foot {

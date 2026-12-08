@@ -195,7 +195,7 @@ function jourSelection(semaine) {
   return semaine.days.find((j) => j.date === today)?.date ?? semaine.days[0].date;
 }
 
-function svgTriangleProbleme(taille = 14) {
+function svgTriangleProbleme(taille = 14, couleur = '#FF9F0A') {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', String(taille));
   svg.setAttribute('height', String(taille));
@@ -203,7 +203,7 @@ function svgTriangleProbleme(taille = 14) {
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(SVG_NS, 'path');
   path.setAttribute('d', 'M12 3.2 2.4 20h19.2L12 3.2Z');
-  path.setAttribute('fill', '#FF9F0A');
+  path.setAttribute('fill', couleur);
   const bar = document.createElementNS(SVG_NS, 'rect');
   bar.setAttribute('x', '11.1');
   bar.setAttribute('y', '9.5');
@@ -220,7 +220,7 @@ function svgTriangleProbleme(taille = 14) {
   return svg;
 }
 
-function chevronSvg(d) {
+function chevronSvg(d, couleur = '#0A0A0A') {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', '14');
   svg.setAttribute('height', '14');
@@ -228,7 +228,7 @@ function chevronSvg(d) {
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(SVG_NS, 'path');
   path.setAttribute('d', d);
-  path.setAttribute('stroke', '#0A0A0A');
+  path.setAttribute('stroke', couleur);
   path.setAttribute('stroke-width', '2.6');
   path.setAttribute('fill', 'none');
   path.setAttribute('stroke-linecap', 'round');
@@ -610,10 +610,29 @@ function corpsPlanning(state) {
       el('div', { className: 'num planning-stat__val', text: String(nbAffectees) }),
     ]),
     el('div', { className: 'planning-stat' }, [
-      el('div', { className: 'planning-stat__lbl', text: 'À régler' }),
-      el('div', { className: 'num planning-stat__val planning-stat__val--danger', text: String(aRegler) }),
+      el('div', { className: 'planning-stat__lbl', text: 'Sans chauffeur' }),
+      el('div', { className: 'num planning-stat__val', text: String(nbSansChauffeur) }),
     ]),
   ]);
+
+  let ligneProblemesJour = null;
+  if (nbProblemesJour > 0) {
+    const libelleProblemes = `${nbProblemesJour} problème${nbProblemesJour > 1 ? 's' : ''} à régler`;
+    const chev = chevronSvg('M9 5l7 7-7 7', '#FF9500');
+    chev.classList.add('planning-problemes-jour__chev');
+    ligneProblemesJour = el('button', {
+      className: 'gc planning-problemes-jour',
+      attrs: {
+        type: 'button',
+        'aria-label': libelleProblemes,
+      },
+      on: { click: () => setState({ screen: SCREENS.PROBLEMES, problemesOrigine: SCREENS.PLANNING }) },
+    }, [
+      svgTriangleProbleme(14, '#FF9500'),
+      el('span', { text: libelleProblemes }),
+      chev,
+    ]);
+  }
 
   const passee = estPassee(jour.date);
   const liste = el('div', { className: 'gc planning-list' });
@@ -679,6 +698,7 @@ function corpsPlanning(state) {
       barreRepartir,
       bandeDesJours(semaine, problemesParDate, problemesParAffId),
       stats,
+      ligneProblemesJour,
       el('p', { className: 'cap', text: legendeJourMajuscules(jour.date) }),
       liste,
     ]),
