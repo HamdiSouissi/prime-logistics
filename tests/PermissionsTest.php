@@ -527,6 +527,9 @@ $check('planning.assign sur une date passée → refus PAST_DATE', $r['status'] 
 $r = $post('planning.unassign', ['id' => $AFF_PAST], $admin);
 $check('planning.unassign sur une affectation passée → refus PAST_DATE', $r['status'] === 400
     && ($r['body']['error']['code'] ?? '') === 'PAST_DATE', 'HTTP ' . $r['status']);
+$r = $post('planning.unassign', ['id' => $AFF_FUTURE], $sessions['chauffeur']);
+$check('planning.unassign appelé par un chauffeur → 403 FORBIDDEN', $r['status'] === 403
+    && ($r['body']['error']['code'] ?? '') === 'FORBIDDEN', 'HTTP ' . $r['status']);
 $r = $post('planning.copy_previous_week', ['date' => $today], $admin);
 if ($indexJour > 0) {
     $check('copy_previous_week : les journées passées sont ignorées', $r['status'] === 200

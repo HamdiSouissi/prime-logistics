@@ -8,6 +8,7 @@ import {
   heureFinEstimee,
   initialesNom,
   nomCourt,
+  prenomDe,
 } from '../bureau-format.js';
 import { apiRequest } from '../api.js';
 import {
@@ -16,6 +17,7 @@ import {
   copierSemainePrecedente,
   dateSemaineAffichee,
   ouvrirAffectation,
+  retirerAffectation,
   viderCachePlanning,
 } from '../planning-actions.js';
 import { ouvrirRenommageTourneeLibre, ouvrirTourneeLibre } from './tournee-libre.js';
@@ -50,10 +52,69 @@ function legendeJourMajuscules(dateIso) {
     .toLocaleUpperCase('fr-FR');
 }
 
+function creerIconeMenuTroisPoints() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', '#6E6E73');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const cx of [5, 12, 19]) {
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', String(cx));
+    c.setAttribute('cy', '12');
+    c.setAttribute('r', '1.8');
+    svg.append(c);
+  }
+  return svg;
+}
+
+function creerIconeActionMenu(type) {
+  if (type === 'rename') return icon('lines', 17);
+  if (type === 'points') {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '17');
+    svg.setAttribute('height', '17');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01');
+    svg.append(path);
+    return svg;
+  }
+  if (type === 'trash') {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '17');
+    svg.setAttribute('height', '17');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6');
+    svg.append(path);
+    return svg;
+  }
+  return icon('pencil', 17);
+}
+
 function ariaLabelJour(dateIso) {
   const date = new Date(`${dateIso}T12:00:00`);
   const texte = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
   return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
+function formaterJourDateCourt(dateIso) {
+  const dt = new Date(`${dateIso}T12:00:00`);
+  if (Number.isNaN(dt.getTime())) return dateIso;
+  return new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(dt);
 }
 
 /**
@@ -376,80 +437,128 @@ function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour,
     }, [svgTriangleProbleme(14)])
     : null;
 
+  const boutonMenu = !passee && affectation.statut === 'prevue'
+    ? el('button', {
+      type: 'button',
+      className: 'planning-row__more',
+      attrs: { 'aria-label': `Actions pour ${tourtype.nom}` },
+      on: {
+        click: (event) => {
+          event.stopPropagation();
+          ouvrirActionsAffectationPlanning(tourtype, affectation, dateIso, dureeS);
+        },
+      },
+    }, [creerIconeMenuTroisPoints()])
+    : null;
+
   const classes = `row planning-row--link${chevauchement ? ' planning-row--conflict' : ''}${passee ? ' is-past' : ''}`;
-  return el('div', { className: classes }, [...contenu, badgeProbleme].filter(Boolean));
+  return el('div', { className: classes }, [...contenu, badgeProbleme, boutonMenu].filter(Boolean));
 }
 
-/** Actions rapides sur une tournée libre non commencée depuis le planning. */
-function ouvrirActionsTourneeLibrePlanning(tourtype, affectation, dateIso) {
-  let alerte = null;
-  const liste = el('div', { className: 'gc tl-planning-actions' }, [
-    el('button', {
-      type: 'button',
-      className: 'row tl-planning-act',
-      text: 'Renommer',
-      on: {
-        click: () => {
-          alerte?.fermer(true);
-          ouvrirRenommageTourneeLibre({
-            nomInitial: tourtype.nom,
-            onValider: async (nom) => {
-              await apiRequest('tourneelibre.renommer', { tourtype_id: tourtype.id, nom });
-              notifierBureau('Tournée renommée');
-              viderCachePlanning();
-              await chargerPlanning(true);
-            },
+/** Confirmation Apple avant retrait ou suppression d'une affectation depuis le Planning. */
+function ouvrirConfirmationSuppressionPlanning(tourtype, affectation, dateIso) {
+  const estLibre = Boolean(affectation?.ponctuelle || tourtype?.ponctuelle);
+  const prenom = prenomDe(affectation?.chauffeur_nom) || 'Le chauffeur';
+  const jourDate = formaterJourDateCourt(dateIso);
+
+  ouvrirAlerte({
+    icone: 'trash',
+    variante: 'apple',
+    actionsAlign: 'split',
+    titre: estLibre ? `Supprimer ${tourtype.nom} ?` : `Retirer ${tourtype.nom} du ${jourDate} ?`,
+    message: estLibre
+      ? `Cette tournée libre sera supprimée. ${prenom} sera prévenu.`
+      : `La tournée type reste disponible. ${prenom} sera prévenu.`,
+    boutons: [
+      { libelle: 'Annuler', role: 'cancel' },
+      {
+        libelle: estLibre ? 'Supprimer' : 'Retirer',
+        role: 'destructive-text',
+        onClick: () => {
+          void retirerAffectation({
+            affectationId: affectation.id,
+            date: dateIso,
+            tourtypeNom: tourtype.nom,
+            ponctuelle: estLibre,
           });
         },
       },
-    }),
-    el('button', {
-      type: 'button',
-      className: 'row tl-planning-act',
-      text: 'Changer l’affectation',
-      on: {
-        click: () => {
-          alerte?.fermer(true);
-          void ouvrirAffectation(dateIso, affectation);
-        },
-      },
-    }),
-    el('button', {
-      type: 'button',
-      className: 'row tl-planning-act',
-      text: 'Voir les points',
-      on: {
-        click: async () => {
-          alerte?.fermer(true);
-          const { openTourTypeDetail } = await import('../tourtype-actions.js');
-          setState({ tourTypeOrigine: 'planning' });
-          await openTourTypeDetail(tourtype.id);
-        },
-      },
-    }),
+    ],
+  });
+}
+
+/** Menu d'actions rapide (⋯) sur une affectation prévue du Planning (types et libres). */
+function ouvrirActionsAffectationPlanning(tourtype, affectation, dateIso, dureeS = 0) {
+  let alerte = null;
+  const estLibre = Boolean(affectation?.ponctuelle || tourtype?.ponctuelle);
+  const prenom = prenomDe(affectation?.chauffeur_nom) || 'Chauffeur';
+  const depart = affectation?.depart_prevu ? String(affectation.depart_prevu).slice(0, 5) : '—';
+  const fin = heureFinEstimee(depart, dureeS);
+  const horaire = fin !== '' ? `${depart} → ${fin}` : depart;
+  const sousTitre = `${prenom} · ${formaterJourDateCourt(dateIso)} · ${horaire}`;
+
+  const creerLigne = (libelle, iconeType, onClick, danger = false) => el('button', {
+    type: 'button',
+    className: `row tl-planning-act${danger ? ' tl-planning-act--danger' : ''}`,
+    on: { click: onClick },
+  }, [
+    el('span', { className: 'tl-planning-act__ic', attrs: { 'aria-hidden': 'true' } }, [creerIconeActionMenu(iconeType)]),
+    el('span', { text: libelle }),
   ]);
+
+  const lignes = [
+    creerLigne('Modifier', 'pencil', () => {
+      alerte?.fermer(true);
+      void ouvrirAffectation(dateIso, affectation);
+    }),
+    estLibre
+      ? creerLigne('Renommer', 'rename', () => {
+        alerte?.fermer(true);
+        ouvrirRenommageTourneeLibre({
+          nomInitial: tourtype.nom,
+          onValider: async (nom) => {
+            await apiRequest('tourneelibre.renommer', { tourtype_id: tourtype.id, nom });
+            notifierBureau('Tournée renommée');
+            viderCachePlanning();
+            await chargerPlanning(true);
+          },
+        });
+      })
+      : null,
+    creerLigne('Voir les points', 'points', async () => {
+      alerte?.fermer(true);
+      const { openTourTypeDetail } = await import('../tourtype-actions.js');
+      setState({ tourTypeOrigine: 'planning' });
+      await openTourTypeDetail(tourtype.id);
+    }),
+    creerLigne('Supprimer du planning', 'trash', () => {
+      alerte?.fermer(true);
+      ouvrirConfirmationSuppressionPlanning(tourtype, affectation, dateIso);
+    }, true),
+  ].filter(Boolean);
+
+  const corps = el('div', {}, [
+    el('p', { className: 'tl-planning-sub', text: sousTitre }),
+    el('div', { className: 'gc tl-planning-actions' }, lignes),
+  ]);
+
   alerte = ouvrirAlerte({
     icone: 'pencil',
     titre: tourtype.nom,
-    corps: liste,
+    corps,
     boutons: [{ libelle: 'Annuler', role: 'cancel' }],
   });
 }
 
-/** Nom de la tournée : ouvre sa page (toute la ligne est cliquable grâce à ::after). */
-function boutonOuvrirTournee(tourtype, affectation = null, dateIso = '', passee = false) {
-  const libreNonCommencee = Boolean((affectation?.ponctuelle || tourtype?.ponctuelle) && affectation?.statut === 'prevue' && !passee);
+/** Nom de la tournée : ouvre sa fiche (toute la ligne est cliquable grâce à ::after). */
+function boutonOuvrirTournee(tourtype) {
   return el('button', {
     type: 'button',
     className: 'planning-row__title planning-row__open',
-    attrs: { 'aria-label': libreNonCommencee ? `Actions pour ${tourtype.nom}` : `Ouvrir ${tourtype.nom}` },
+    attrs: { 'aria-label': `Ouvrir ${tourtype.nom}` },
     text: tourtype.nom,
     on: {
       click: async () => {
-        if (libreNonCommencee) {
-          ouvrirActionsTourneeLibrePlanning(tourtype, affectation, dateIso);
-          return;
-        }
         const { openTourTypeDetail } = await import('../tourtype-actions.js');
         setState({ tourTypeOrigine: 'planning' });
         await openTourTypeDetail(tourtype.id);

@@ -243,7 +243,7 @@ $router->register('planning.assign', static function (Request $request) use ($se
 });
 
 $router->register('planning.modifier', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
-    $session = $sessionOuRefusee();
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
     $payload = $request->json();
     $affectationId = is_string($payload['affectation_id'] ?? null) ? trim((string) $payload['affectation_id']) : '';
     $date = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
@@ -371,7 +371,7 @@ $router->register('planning.modifier', static function (Request $request) use ($
 });
 
 $router->register('planning.unassign', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
-    $session = $sessionOuRefusee();
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
     $payload = $request->json();
     $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
     if ($id === '') {

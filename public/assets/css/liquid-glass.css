@@ -5525,9 +5525,36 @@ body.role-bureau [data-ecran="planning"] .planning-row__open:focus-visible::afte
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__who,
-body.role-bureau [data-ecran="planning"] .planning-row__assign {
+body.role-bureau [data-ecran="planning"] .planning-row__assign,
+body.role-bureau [data-ecran="planning"] .planning-row__more {
   position: relative;
   z-index: 1;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__more {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  margin-left: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 150ms ease-out;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__more:hover,
+body.role-bureau [data-ecran="planning"] .planning-row__more:active {
+  background: rgba(0, 0, 0, .06);
+}
+
+body.role-bureau [data-ecran="planning"] .planning-row__more:focus-visible {
+  outline: 2px solid #0A84FF;
+  outline-offset: 1px;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__who {
@@ -12021,6 +12048,14 @@ body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
   color: var(--red);
 }
 
+.tl-planning-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #6E6E73;
+  text-align: center;
+}
+
 .tl-planning-actions {
   margin-top: 12px;
   text-align: left;
@@ -12036,8 +12071,22 @@ body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
   color: var(--txt);
   cursor: pointer;
   justify-content: flex-start;
+  gap: 10px;
   padding: 0 14px;
   min-height: 44px;
+}
+
+.tl-planning-act__ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #6E6E73;
+}
+
+.tl-planning-act--danger,
+.tl-planning-act--danger .tl-planning-act__ic {
+  color: #FF3B30;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -12187,7 +12236,7 @@ body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
 
 .lg-alert__btn--destr-txt {
   color: #FF3B30;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .pl-conflit-corps {

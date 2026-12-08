@@ -630,25 +630,32 @@ export async function enregistrerAffectation({ confirmerConflit = false, alerteC
 }
 
 /** « Retirer » : mise à jour optimiste immédiate, `planning.unassign`, notification et rechargement silencieux. */
-export async function retirerAffectation() {
+export async function retirerAffectation(cible = null) {
   const state = getState();
+  const depuisFeuille = !cible;
   const sheet = state.affectationSheet;
-  if (!sheet?.affectationId || sheet.saving) return;
+  const affectationId = cible?.affectationId ?? sheet?.affectationId;
+  const dateCible = cible?.date ?? sheet?.date;
+  if (!affectationId || (depuisFeuille && sheet?.saving)) return;
 
   const snapshot = state.planningWeek ? clonerSemaine(state.planningWeek) : null;
-  const optimiste = snapshot ? appliquerRetraitOptimiste(snapshot, sheet.affectationId) : null;
-  const lundiSnapshot = snapshot?.lundi ?? lundiDeIso(sheet.date);
+  const optimiste = snapshot ? appliquerRetraitOptimiste(snapshot, affectationId) : null;
+  const lundiSnapshot = snapshot?.lundi ?? lundiDeIso(dateCible);
   if (optimiste) {
     planningWeekCache.set(lundiSnapshot, optimiste);
     setState({ planningWeek: optimiste });
   }
-  fermerAffectation();
+  if (depuisFeuille) fermerAffectation();
 
   try {
-    await apiRequest('planning.unassign', { id: sheet.affectationId });
+    await apiRequest('planning.unassign', { id: affectationId });
     invaliderCacheApi('tourtypes.stats');
-    void show({ icon: 'check', title: 'Affectation retirée' });
-    notifierBureau('Affectation retirée');
+    const nomTournee = String(cible?.tourtypeNom ?? sheet?.tourtypeNom ?? '').trim();
+    const libelleNotif = nomTournee !== ''
+      ? (cible?.ponctuelle ? `${nomTournee} supprimée` : `${nomTournee} retirée du planning`)
+      : 'Affectation retirée';
+    if (depuisFeuille) void show({ icon: 'check', title: libelleNotif });
+    notifierBureau(libelleNotif);
     await rechargerSemaine();
   } catch (error) {
     if (snapshot) {
@@ -656,6 +663,10 @@ export async function retirerAffectation() {
       setState({ planningWeek: snapshot });
     }
     notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 4000 });
+  } finally {
+    if (typeof window?.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event('pl:compteurs-dirty'));
+    }
   }
 }
 
