@@ -506,6 +506,14 @@ export async function markDone(stopId) {
     position: null,
   });
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
+  // Clôture automatique (V1.3.x) : le dernier point non annulé est validé → la
+  // tournée passe « Terminée » sans cliquer sur « Fin de tournée » ni recharger la
+  // page. Pas de capsule « Annuler » sur le dernier point : aucun retour en arrière
+  // depuis terminee (seul l'encadrement peut la rouvrir).
+  if (nextStop(updated) === null) {
+    await finishLiveTour();
+    return;
+  }
   // V1.1.2 D3 : la capsule nomme le point livré.
   const stopDone = snapshot.stops.find((item) => item.id === stopId);
   const name = stopDone ? nomArret(stopDone).nom : '';

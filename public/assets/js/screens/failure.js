@@ -7,7 +7,8 @@ import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { formatDuration } from '../ui/format.js';
 import { clockLabel } from '../core/prediction.js';
-import { applyStopAction } from '../live-tour.js';
+import { applyStopAction, nextStop } from '../live-tour.js';
+import { finishLiveTour } from '../live-actions.js';
 import { arretPourSync, enregistrerEvenement, retirerEvenement } from '../sync-queue.js';
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
@@ -142,6 +143,13 @@ export async function confirmFailure(reasonId, note) {
     highlightedStopId: null,
     fitToken: current.fitToken + 1,
   });
+  // Clôture automatique (V1.3.x) : dernier point non annulé traité → la tournée
+  // passe « Terminée » (pas de « Fin de tournée » à cliquer, sans rechargement).
+  // Pas de capsule « Annuler » : aucun retour en arrière depuis terminee.
+  if (nextStop(updated) === null) {
+    await finishLiveTour();
+    return;
+  }
   showToast(`Échec enregistré · ${reason?.label ?? ''}`.trim(), {
     actionLabel: 'Annuler',
     duration: 5000,

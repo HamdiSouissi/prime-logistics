@@ -42,6 +42,9 @@ $router->register('tours.today', static function (Request $request) use ($sessio
     $marquerNonFaites($session);
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
+    // Filet de sécurité (V1.3.x) : l'onglet Tournée chauffeur/clôture les tournées
+    // des jours précédents restées ouvertes (pas de cron). Idempotent.
+    (new StatutTourneeService($pdo, $entrepriseId))->cloturerPassees(StatutTourneeService::aujourdhuiParis());
     $affectations = new AffectationsRepository($pdo, $entrepriseId);
     $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
     $tournees = new TourneesRepository($pdo, $entrepriseId);

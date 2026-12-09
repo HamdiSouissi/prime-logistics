@@ -125,6 +125,7 @@ function km(metres) {
 
 function libelleStatut(ligne) {
   if (ligne.statut === 'non_faite') return 'Non faite';
+  if (ligne.statut === 'incomplete') return 'Incomplète';
   if (ligne.statut === 'en_cours') return ligne.rouverte ? 'Rouverte · en cours' : 'En cours';
   if (ligne.statut === 'pas_partie') return 'Pas partie';
   return ligne.rouverte ? 'Terminée · rouverte' : 'Terminée';
@@ -729,7 +730,7 @@ function blocDetail() {
       el('div', { className: 'hi-arret__heures num', text: p.duree_s ? dureeS(p.duree_s) : '' }),
     ]))));
   }
-  if (d.type === 'tournee' && d.statut === 'terminee') {
+  if (d.type === 'tournee' && (d.statut === 'terminee' || d.statut === 'incomplete')) {
     if (d.tournee?.ponctuelle) {
       blocs.push(el('div', { className: 'hi-libre-actions' }, [
         el('button', {

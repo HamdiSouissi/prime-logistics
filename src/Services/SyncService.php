@@ -251,21 +251,29 @@ final class SyncService
 
             case 'fin_tournee':
                 $tourneeAvant = $this->tournees->find($tourId);
-                if ($tourneeAvant !== null
+                $dejaTerminee = $tourneeAvant !== null
                     && ((string) ($tourneeAvant['statut'] ?? '') === StatutTourneeService::TERMINEE
-                        || $tourneeAvant['fin_reelle'] !== null)
-                ) {
-                    return 'recu'; // déjà terminée : la première fin fait foi
-                }
-                // Statut unique : terminee + date_fin (fin_reelle) dans la même transaction ;
-                // l'affectation liée suit (miroir). RGPD : la dernière position est effacée.
-                $this->statuts->changerStatut($tourId, StatutTourneeService::TERMINEE, [
-                    'fin_reelle' => $at,
+                        || $tourneeAvant['fin_reelle'] !== null);
+                $totaux = [
                     'distance_m' => isset($event['data']['distance_m']) ? (int) $event['data']['distance_m'] : null,
                     'conduite_s' => isset($event['data']['conduite_s']) ? (int) $event['data']['conduite_s'] : null,
                     'sur_place_s' => isset($event['data']['sur_place_s']) ? (int) $event['data']['sur_place_s'] : null,
                     'pauses_s' => isset($event['data']['pauses_s']) ? (int) $event['data']['pauses_s'] : 0,
                     'retour_depot' => !empty($event['data']['retour_depot']) ? 1 : 0,
+                ];
+                if ($dejaTerminee) {
+                    // Déjà terminée (clôture automatique sur le dernier point) : la première
+                    // fin fait foi pour le statut et la date_fin ; on complète seulement les
+                    // totaux terrain (distance, durées, retour au dépôt).
+                    $this->tournees->setStatut($tourId, $totaux);
+
+                    return 'recu';
+                }
+                // Statut unique : terminee + date_fin (fin_reelle) dans la même transaction ;
+                // l'affectation liée suit (miroir). RGPD : la dernière position est effacée.
+                $this->statuts->changerStatut($tourId, StatutTourneeService::TERMINEE, [
+                    'fin_reelle' => $at,
+                    ...$totaux,
                     'derniere_lat' => null,
                     'derniere_lng' => null,
                     'derniere_position_le' => null,
@@ -415,6 +423,14 @@ final class SyncService
             ]);
         } else {
             return 'refuse';
+        }
+
+        // Un point repassé « prevu » après une clôture automatique : la tournée
+        // terminée devient « Incomplète » (elle ne rouvre pas — aucun retour en
+        // arrière depuis terminee).
+        $tournee = $this->tournees->find($tourId);
+        if ($tournee !== null && (string) ($tournee['statut'] ?? '') === StatutTourneeService::TERMINEE) {
+            $this->statuts->marquerIncomplete($tourId);
         }
 
         return 'recu';

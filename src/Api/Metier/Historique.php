@@ -19,6 +19,7 @@ use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
 use PrimeLogistics\Services\RepartitionService;
+use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
 use PrimeLogistics\Services\TspSolver;
@@ -65,6 +66,10 @@ $router->register('history.list', static function (Request $request) use ($sessi
     $limite = isset($payload['limite']) && is_numeric($payload['limite'])
         ? max(1, min(500, (int) $payload['limite']))
         : 200;
+    // Filet de sécurité (V1.3.x) : l'historique chauffeur clôture les tournées des
+    // jours précédents restées ouvertes (pas de cron). Idempotent.
+    (new StatutTourneeService($pdoDeSession($session), (string) $session['entreprise_id']))
+        ->cloturerPassees(StatutTourneeService::aujourdhuiParis());
     $tournees = new TourneesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
     $rows = $chauffeurId !== null
         ? $tournees->parChauffeur($chauffeurId, $depuis, $jusquA, $limite)

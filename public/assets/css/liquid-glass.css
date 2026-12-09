@@ -11249,6 +11249,8 @@ body.role-bureau [data-ecran="historique"] .hi-statut {
 }
 body.role-bureau [data-ecran="historique"] .hi-statut.is-en_cours { background: rgba(10, 132, 255, .14); color: #0A60C8; }
 body.role-bureau [data-ecran="historique"] .hi-statut.is-non_faite { background: rgba(255, 59, 48, .12); color: #C4271D; }
+/* Tournée clôturée avec des points non réglés (filet de sécurité / script 018). */
+body.role-bureau [data-ecran="historique"] .hi-statut.is-incomplete { background: rgba(255, 159, 10, .16); color: #8A5300; }
 body.role-bureau [data-ecran="historique"] .hi-statut.is-rouverte { box-shadow: inset 0 0 0 1px rgba(88, 86, 214, .5); }
 
 body.role-bureau [data-ecran="historique"] .hi-ecart {

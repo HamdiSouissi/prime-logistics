@@ -9,6 +9,7 @@ use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\HistoriqueRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Services\EcartTournee;
+use PrimeLogistics\Services\StatutTourneeService;
 
 /**
  * V1.3.x — Page Historique de l'encadrement (admin, dispatcher).
@@ -61,6 +62,9 @@ $router->register('historique.tournees', static function (Request $request) use 
     ];
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
+    // Filet de sécurité (V1.3.x) : clôture les tournées des jours précédents restées
+    // ouvertes avant d'afficher l'historique (pas de cron). Idempotent.
+    (new StatutTourneeService($pdo, $entrepriseId))->cloturerPassees(StatutTourneeService::aujourdhuiParis());
     $repo = new HistoriqueRepository($pdo, $entrepriseId);
     $maintenant = time();
 
@@ -75,10 +79,13 @@ $router->register('historique.tournees', static function (Request $request) use 
             $c = $compteurs[$id] ?? [];
             // Statut unique : lu depuis tournees.statut (seule source de vérité) ;
             // fin_reelle / depart_reel restent en repli pour les tournées écrites
-            // avant la migration 017.
+            // avant la migration 017. « incomplete » = terminée avec des points non réglés.
             $statutTournee = (string) ($t['statut'] ?? '');
             $terminee = $statutTournee === 'terminee' || $t['fin_reelle'] !== null;
-            $etat = $terminee ? 'terminee' : ($statutTournee === 'en_cours' || $t['depart_reel'] !== null ? 'en_cours' : 'pas_partie');
+            $incomplete = $terminee && (int) ($t['incomplete'] ?? 0) === 1;
+            $etat = $incomplete
+                ? 'incomplete'
+                : ($terminee ? 'terminee' : ($statutTournee === 'en_cours' || $t['depart_reel'] !== null ? 'en_cours' : 'pas_partie'));
             if ($statut === 'terminees' && !$terminee) {
                 continue;
             }
@@ -273,6 +280,7 @@ $router->register('historique.detail', static function (Request $request) use ($
     // Statut unique : lu depuis tournees.statut (repli fin_reelle avant migration 017).
     $statutTournee = (string) ($t['statut'] ?? '');
     $terminee = $statutTournee === 'terminee' || $t['fin_reelle'] !== null;
+    $incomplete = $terminee && (int) ($t['incomplete'] ?? 0) === 1;
     $statuts = ['fait' => 'livre', 'echec' => 'echec', 'saute' => 'non_visite', 'prevu' => $terminee ? 'non_visite' : 'a_venir'];
     // Ordre réel de passage : arrivées réelles d'abord (chronologie), puis le reste dans l'ordre prévu.
     usort($arrets, static function (array $a, array $b): int {
@@ -291,7 +299,7 @@ $router->register('historique.detail', static function (Request $request) use ($
         'type' => 'tournee',
         'id' => $id,
         'date' => (string) $t['date'],
-        'statut' => $terminee ? 'terminee' : ($statutTournee === 'en_cours' || $t['depart_reel'] !== null ? 'en_cours' : 'pas_partie'),
+        'statut' => $incomplete ? 'incomplete' : ($terminee ? 'terminee' : ($statutTournee === 'en_cours' || $t['depart_reel'] !== null ? 'en_cours' : 'pas_partie')),
         'rouverte_le' => $t['rouverte_le'] ?? null,
         'rouverte_par' => $t['rouverte_par_nom'] ?? null,
         'chauffeur' => ['id' => $t['chauffeur_id'], 'nom' => $t['chauffeur_nom']],

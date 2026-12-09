@@ -127,6 +127,8 @@ export function affectationTerminee(affectationId) {
   if (affectation && estRouverte(affectation)) return false;
   return termineesLocalement.has(affectationId)
     || affectation?.statut === 'terminee'
+    // Statut unique (V1.3.x) : le statut stocké sur la tournée fait foi.
+    || affectation?.tournee_statut === 'terminee'
     || Boolean(affectation?.tournee_fin_reelle);
 }
 
@@ -145,22 +147,26 @@ export async function signalerTourneeTerminee() {
 export function etatAffectation(affectation) {
   const state = getState();
   const live = state.liveTour;
-  if (live?.affectationId === affectation.affectation_id
+  // Statut unique (V1.3.x) : une tournée terminée côté serveur reste terminée, même
+  // si le téléphone garderait une tournée « en cours » (filet de sécurité, appareil
+  // précédent). Vérifiée avant « encours » pour ne jamais rouvrir une tournée finie.
+  if (affectation?.tournee_statut === 'terminee'
+    || affectation?.statut === 'terminee'
+    || Boolean(affectation?.tournee_fin_reelle)
+    || termineesLocalement.has(affectation?.affectation_id)
+    || state.summaryTour?.affectationId === affectation?.affectation_id) {
+    return { etat: 'terminee', fin: affectation?.tournee_fin_reelle ?? null };
+  }
+  if (estRouverte(affectation)) {
+    return { etat: 'rouverte' };
+  }
+  if (live?.affectationId === affectation?.affectation_id
     && (live.status === 'in_progress' || live.status === 'paused')) {
     return {
       etat: 'encours',
       faits: live.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length,
       total: live.stops.length,
     };
-  }
-  if (estRouverte(affectation)) {
-    return { etat: 'rouverte' };
-  }
-  if (affectation.statut === 'terminee'
-    || Boolean(affectation.tournee_fin_reelle)
-    || termineesLocalement.has(affectation.affectation_id)
-    || state.summaryTour?.affectationId === affectation.affectation_id) {
-    return { etat: 'terminee', fin: affectation.tournee_fin_reelle ?? null };
   }
   return { etat: 'prevue' };
 }

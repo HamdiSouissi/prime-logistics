@@ -24,6 +24,7 @@ use PrimeLogistics\Services\ConflitHoraireService;
 use PrimeLogistics\Services\DureesApprises;
 use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Services\RepartitionService;
+use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
 use PrimeLogistics\Services\TspSolver;
@@ -79,6 +80,10 @@ $marquerNonFaites = static function (array $session) use ($pdoDeSession): void {
 $router->register('planning.week', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $marquerNonFaites, $plusJours, $ecartJours): void {
     $session = $sessionOuRefusee();
     $marquerNonFaites($session);
+    // Filet de sécurité (V1.3.x) : clôture les tournées des jours précédents restées
+    // ouvertes (pas de cron ; hébergement mutualisé). Idempotent.
+    (new StatutTourneeService($pdoDeSession($session), (string) $session['entreprise_id']))
+        ->cloturerPassees(StatutTourneeService::aujourdhuiParis());
     $payload = $request->json();
     $date = is_string($payload['date'] ?? null) && trim((string) $payload['date']) !== '' ? (string) $payload['date'] : date('Y-m-d');
     $lundi = $lundiDe($date);

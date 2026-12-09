@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Config;
 use PrimeLogistics\Repositories\Repository;
 
 /**
@@ -47,6 +48,12 @@ final class StatutTourneeService
         private readonly \PDO $pdo,
         private readonly string $entrepriseId,
     ) {
+    }
+
+    /** Journée courante (AAAA-MM-JJ) en Europe/Paris — borne du filet de sécurité. */
+    public static function aujourdhuiParis(): string
+    {
+        return (new \DateTimeImmutable('now', new \DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'))))->format('Y-m-d');
     }
 
     /**
@@ -120,5 +127,77 @@ final class StatutTourneeService
         $this->pdo
             ->prepare('UPDATE affectations SET statut = ? WHERE entreprise_id = ? AND id = ?')
             ->execute([$miroir, $this->entrepriseId, (string) $affectationId]);
+    }
+
+    /**
+     * Filet de sécurité (hébergement mutualisé, pas de cron) : appelé au chargement
+     * du planning, de l'historique et de l'onglet Tournée. Clôture les tournées
+     * antérieures à `$avantDate` (AAAA-MM-JJ, Europe/Paris) restées en_cours /
+     * preparee :
+     *  - tous les points réglés (fait / echec / saute) → terminee, incomplete = 0 ;
+     *  - sinon → terminee, incomplete = 1 (badge « Incomplète » côté admin).
+     * `fin_reelle` (= date_fin) = heure du dernier point validé, sinon le départ réel,
+     * sinon l'heure courante. Renvoie le nombre de tournées clôturées.
+     */
+    public function cloturerPassees(string $avantDate): int
+    {
+        return Repository::enTransaction($this->pdo, function () use ($avantDate): int {
+            $stmt = $this->pdo->prepare(
+                "SELECT id, depart_reel FROM tournees
+                  WHERE entreprise_id = ? AND date < ? AND statut IN ('en_cours', 'preparee')"
+            );
+            $stmt->execute([$this->entrepriseId, $avantDate]);
+            $tournees = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            $nb = 0;
+            foreach ($tournees as $tournee) {
+                $id = (string) $tournee['id'];
+                $restants = $this->compteArrets($id, 'prevu');
+                $fin = $this->derniereFinSurPlace($id)
+                    ?? ($tournee['depart_reel'] !== null ? (string) $tournee['depart_reel'] : date('Y-m-d H:i:s'));
+                $ok = $this->changerStatut($id, self::TERMINEE, [
+                    'fin_reelle' => $fin,
+                    'incomplete' => $restants > 0 ? 1 : 0,
+                    // RGPD : la dernière position connue est effacée en fin de tournée.
+                    'derniere_lat' => null,
+                    'derniere_lng' => null,
+                    'derniere_position_le' => null,
+                ]);
+                if ($ok) {
+                    $nb += 1;
+                }
+            }
+
+            return $nb;
+        });
+    }
+
+    /**
+     * Marque une tournée terminée comme « Incomplète » : un point est repassé
+     * « prevu » après la clôture (annulation terrain reçue en retard). Sans effet
+     * si la tournée n'est pas terminée.
+     */
+    public function marquerIncomplete(string $idTournee): void
+    {
+        $this->pdo
+            ->prepare('UPDATE tournees SET incomplete = 1 WHERE entreprise_id = ? AND id = ? AND statut = ?')
+            ->execute([$this->entrepriseId, $idTournee, self::TERMINEE]);
+    }
+
+    private function compteArrets(string $idTournee, string $statut): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM arrets WHERE entreprise_id = ? AND tournee_id = ? AND statut = ?');
+        $stmt->execute([$this->entrepriseId, $idTournee, $statut]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    private function derniereFinSurPlace(string $idTournee): ?string
+    {
+        $stmt = $this->pdo->prepare('SELECT MAX(fin_sur_place) FROM arrets WHERE entreprise_id = ? AND tournee_id = ?');
+        $stmt->execute([$this->entrepriseId, $idTournee]);
+        $valeur = $stmt->fetchColumn();
+
+        return $valeur === false || $valeur === null ? null : (string) $valeur;
     }
 }
