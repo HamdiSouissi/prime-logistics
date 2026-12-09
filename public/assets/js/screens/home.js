@@ -29,6 +29,12 @@ import { afficherCapsuleActivite, creerTimeoutAbort } from '../ui/lg-activity.js
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let currentState = null;
 
+/** Date du jour (AAAA-MM-JJ) en heure locale — jamais en UTC (frontière 23 h / 1 h). */
+function dateDuJourLocale() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function openAdd(mode) {
   setState({ screen: SCREENS.ADD, addMode: mode, addTab: 'single', error: null });
 }
@@ -369,6 +375,11 @@ function dayCard(affectation) {
     if (!colors.includes(color)) colors.push(color);
   }
 
+  // Cartes distinguées : tournée en cours (bordure vive + fond teinté + pulsation),
+  // tournée terminée du jour (style atténué). Le titre « En cours · x/y » est conservé.
+  const modificateur = etat.etat === 'encours' ? ' day-card--encours'
+    : etat.etat === 'terminee' ? ' day-card--terminee' : '';
+
   const copy = el('span', { className: 'day-card__copy' });
   if (etat.etat === 'encours') {
     copy.append(el('span', {
@@ -416,7 +427,7 @@ function dayCard(affectation) {
     action = el('span', { className: 'day-card__badge', text: heureFin ? `Terminée à ${heureFin}` : 'Terminée' });
   }
 
-  return el('div', { className: 'day-card' }, [copy, action]);
+  return el('div', { className: `day-card${modificateur}` }, [copy, action]);
 }
 
 /**
@@ -432,9 +443,13 @@ function daySection(state) {
   void chargerToursAujourdhui(); // charge au premier rendu, rafraîchi si le cache a plus d'une minute
   // Correctif C4 : seule une réponse du jour s'affiche ; sans réponse, la
   // section reste « Tournées du jour indisponibles » (jamais « Aucune… »).
+  // Le filtrage « aujourd'hui » est fait en SQL (tours.today → duJourChauffeur,
+  // fuseau Europe/Paris). Le filtre client n'est qu'un filet de sécurité contre un
+  // cache ANTÉRIEUR au correctif : il masque une affectation d'un autre jour, en
+  // calculant la date en heure locale (et non en UTC) pour la frontière 23 h / 1 h.
   const liste = listeAffichable();
   const aujourdhui = liste !== null
-    ? liste.filter((affectation) => affectation.date === new Date().toISOString().slice(0, 10))
+    ? liste.filter((affectation) => affectation.date === dateDuJourLocale())
     : null;
   if (!remplace && (liste === null || aujourdhui.length === 0)) return null; // encadrement : rien sans affectation
 

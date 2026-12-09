@@ -447,7 +447,7 @@ $r = $post('history.list', ['chauffeur_id' => $KARIM2_A], $karim);
 $ids = array_map(static fn (array $t): string => (string) $t['id'], $r['body']['data']['tours'] ?? []);
 $check('chauffeur : history.list limité à ses tournées', $r['status'] === 200 && $ids === [$TOUR_A], implode(',', $ids));
 
-// tours.today : seules SES affectations d'aujourd'hui et demain (celles de
+// tours.today : seules SES affectations d'AUJOURD'HUI (jour uniquement ; celles de
 // Karim Deux restent invisibles ; AFF_FUTURE, à +10 jours, hors fenêtre).
 $r = $post('tours.today', [], $karim);
 $idsToday = array_map(static fn (array $t): string => (string) $t['affectation_id'], $r['body']['data']['tours'] ?? []);

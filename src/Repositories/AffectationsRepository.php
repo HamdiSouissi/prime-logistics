@@ -50,17 +50,20 @@ final class AffectationsRepository extends Repository
         );
     }
 
-    /** Affectations d'un chauffeur pour aujourd'hui et demain (M3 tours.today). */
-    public function deuxJours(string $chauffeurId, string $aujourdhui): array
+    /**
+     * Affectations d'un chauffeur pour une journée donnée — jour uniquement (M3 tours.today).
+     * Le filtrage « aujourd'hui » se fait ici (SQL), pas côté client. Tri : tournée en cours
+     * d'abord, puis celles à venir (heure de départ croissante), puis terminées / non faites.
+     */
+    public function duJourChauffeur(string $chauffeurId, string $date): array
     {
         return $this->fetchAll(
             'SELECT a.*, tt.nom AS tournee_type_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
-             WHERE a.entreprise_id = ? AND a.chauffeur_id = ?
-               AND a.date >= ? AND a.date < DATE_ADD(?, INTERVAL 2 DAY)
-             ORDER BY a.date',
-            [$this->entreprise(), $chauffeurId, $aujourdhui, $aujourdhui]
+             WHERE a.entreprise_id = ? AND a.chauffeur_id = ? AND a.date = ?
+             ORDER BY CASE a.statut WHEN \'en_cours\' THEN 0 WHEN \'prevue\' THEN 1 ELSE 2 END, a.depart_prevu',
+            [$this->entreprise(), $chauffeurId, $date]
         );
     }
 

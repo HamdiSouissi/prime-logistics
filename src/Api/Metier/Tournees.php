@@ -45,9 +45,11 @@ $router->register('tours.today', static function (Request $request) use ($sessio
     $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
     $tournees = new TourneesRepository($pdo, $entrepriseId);
     $arrets = new ArretsRepository($pdo, $entrepriseId);
-    $aujourdhui = date('Y-m-d');
+    // Journée « aujourd'hui » calculée explicitement en Europe/Paris : le fuseau du
+    // serveur MySQL ne doit pas décaler la frontière du jour après 23 h / avant 1 h.
+    $aujourdhui = (new DateTimeImmutable('now', new DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'))))->format('Y-m-d');
     $result = [];
-    $rows = $affectations->deuxJours((string) $session['utilisateur']['id'], $aujourdhui);
+    $rows = $affectations->duJourChauffeur((string) $session['utilisateur']['id'], $aujourdhui);
     // Audit PERF-03 : lieux et tournées démarrées chargés en une requête chacun.
     $lieuxParTournee = $tourtypes->lieuxParTournees(array_map(static fn (array $row): string => (string) $row['tournee_type_id'], $rows));
     $tourneeParAffectation = [];

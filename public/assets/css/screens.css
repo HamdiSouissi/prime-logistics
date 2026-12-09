@@ -1808,6 +1808,34 @@
  white-space: nowrap;
 }
 
+/* Tournée en cours : bordure vive + fond teinté vert, titre « En cours » vif et
+   légère pulsation (désactivée si prefers-reduced-motion). */
+.day-card--encours {
+ border: 1.5px solid var(--color-success);
+ background: var(--color-success-soft);
+ animation: day-card-encours-pulse 2400ms ease-in-out infinite;
+}
+
+.day-card--encours .day-card__name {
+ color: var(--color-success-deep);
+}
+
+@keyframes day-card-encours-pulse {
+ 0%, 100% { box-shadow: 0 0 0 0 rgba(36, 138, 61, .30); }
+ 50% { box-shadow: 0 0 0 4px rgba(36, 138, 61, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+ .day-card--encours {
+  animation: none;
+ }
+}
+
+/* Tournée terminée du jour : style atténué (placée en dernier par le tri SQL). */
+.day-card--terminee {
+ opacity: .7;
+}
+
 /* Sans affectation : texte 15 px gris. */
 .day-empty {
  width: 100%;
