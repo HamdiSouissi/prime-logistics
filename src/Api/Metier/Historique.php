@@ -33,6 +33,66 @@ use PrimeLogistics\Services\TspSolver;
 
 // ------------------------------------------------------------ historique ---
 
+/**
+ * Construit une ligne d'historique (tournée + ses arrêts) au format attendu par
+ * le client — partagée par `history.list` et `history.detail` (une seule forme,
+ * aucune duplication). `chauffeur_nom` peut manquer (requête sans JOIN) : repli null.
+ *
+ * @param list<array<string, mixed>> $arrets arrêts de la tournée (ArretsRepository::pourExport)
+ * @return array<string, mixed>
+ */
+function ligneTourneeHistorique(array $row, array $arrets): array
+{
+    $statuts = ['prevu' => 'pending', 'fait' => 'done', 'echec' => 'failed', 'saute' => 'skipped'];
+    $stops = [];
+    foreach ($arrets as $arret) {
+        $stops[] = [
+            'id' => (string) $arret['arret_id'],
+            'order' => (int) $arret['position'],
+            'nom' => $arret['nom'],
+            'label' => $arret['adresse'],
+            'type' => $arret['type'],
+            'enseigne' => $arret['enseigne'],
+            'window' => $arret['creneau_debut'] || $arret['creneau_fin']
+                ? ['start' => $arret['creneau_debut'], 'end' => $arret['creneau_fin']]
+                : null,
+            'etaAt' => $arret['arrivee_prevue'],
+            'arrivedAt' => $arret['arrivee_reelle'],
+            'doneAt' => $arret['fin_sur_place'],
+            'failedAt' => $arret['statut'] === 'echec' ? $arret['fin_sur_place'] : null,
+            'status' => $statuts[(string) $arret['statut']] ?? 'pending',
+            'failReason' => $arret['motif_echec'],
+            'lat' => $arret['lat'] !== null ? (float) $arret['lat'] : null,
+            'lng' => $arret['lng'] !== null ? (float) $arret['lng'] : null,
+            'telephone' => $arret['telephone'],
+            'email' => $arret['email'],
+            'informations' => $arret['informations'],
+            'placeId' => $arret['lieu_id'] !== null ? (string) $arret['lieu_id'] : null,
+        ];
+    }
+
+    return [
+        'id' => (string) $row['id'],
+        'date' => (string) $row['date'],
+        // Statut unique : lu depuis tournees.statut (seule source de vérité).
+        'statut' => (string) ($row['statut'] ?? 'planifiee'),
+        'incomplete' => (int) ($row['incomplete'] ?? 0),
+        'chauffeur_id' => $row['chauffeur_id'] !== null ? (string) $row['chauffeur_id'] : null,
+        'chauffeur_nom' => $row['chauffeur_nom'] ?? null,
+        'tournee_type_nom' => $row['tournee_type_nom'],
+        'depart_reel' => $row['depart_reel'],
+        'fin_reelle' => $row['fin_reelle'],
+        'distance_m' => $row['distance_m'] !== null ? (int) $row['distance_m'] : null,
+        'conduite_s' => $row['conduite_s'] !== null ? (int) $row['conduite_s'] : null,
+        'sur_place_s' => $row['sur_place_s'] !== null ? (int) $row['sur_place_s'] : null,
+        'pauses_s' => (int) $row['pauses_s'],
+        'startedAt' => $row['depart_reel'],
+        'endedAt' => $row['fin_reelle'],
+        'tourTypeName' => $row['tournee_type_nom'],
+        'stops' => $stops,
+    ];
+}
+
 $router->register('history.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
@@ -80,54 +140,34 @@ $router->register('history.list', static function (Request $request) use ($sessi
     foreach ((new ArretsRepository($pdoDeSession($session), (string) $session['entreprise_id']))->pourExport($ids) as $arret) {
         $arretsParTournee[(string) $arret['tournee_id']][] = $arret;
     }
-    $statuts = ['prevu' => 'pending', 'fait' => 'done', 'echec' => 'failed', 'saute' => 'skipped'];
     $list = [];
     foreach ($rows as $row) {
-        $id = (string) $row['id'];
-        $stops = [];
-        foreach ($arretsParTournee[$id] ?? [] as $arret) {
-            $stops[] = [
-                'id' => (string) $arret['arret_id'],
-                'order' => (int) $arret['position'],
-                'nom' => $arret['nom'],
-                'label' => $arret['adresse'],
-                'type' => $arret['type'],
-                'enseigne' => $arret['enseigne'],
-                'window' => $arret['creneau_debut'] || $arret['creneau_fin']
-                    ? ['start' => $arret['creneau_debut'], 'end' => $arret['creneau_fin']]
-                    : null,
-                'etaAt' => $arret['arrivee_prevue'],
-                'arrivedAt' => $arret['arrivee_reelle'],
-                'doneAt' => $arret['fin_sur_place'],
-                'failedAt' => $arret['statut'] === 'echec' ? $arret['fin_sur_place'] : null,
-                'status' => $statuts[(string) $arret['statut']] ?? 'pending',
-                'failReason' => $arret['motif_echec'],
-                'lat' => $arret['lat'] !== null ? (float) $arret['lat'] : null,
-                'lng' => $arret['lng'] !== null ? (float) $arret['lng'] : null,
-                'telephone' => $arret['telephone'],
-                'email' => $arret['email'],
-                'informations' => $arret['informations'],
-                'placeId' => $arret['lieu_id'] !== null ? (string) $arret['lieu_id'] : null,
-            ];
-        }
-        $list[] = [
-            'id' => $id,
-            'date' => (string) $row['date'],
-            // Statut unique : lu depuis tournees.statut (seule source de vérité).
-            'statut' => (string) ($row['statut'] ?? 'planifiee'),
-            'chauffeur_nom' => $row['chauffeur_nom'],
-            'tournee_type_nom' => $row['tournee_type_nom'],
-            'depart_reel' => $row['depart_reel'],
-            'fin_reelle' => $row['fin_reelle'],
-            'distance_m' => $row['distance_m'] !== null ? (int) $row['distance_m'] : null,
-            'conduite_s' => $row['conduite_s'] !== null ? (int) $row['conduite_s'] : null,
-            'sur_place_s' => $row['sur_place_s'] !== null ? (int) $row['sur_place_s'] : null,
-            'pauses_s' => (int) $row['pauses_s'],
-            'startedAt' => $row['depart_reel'],
-            'endedAt' => $row['fin_reelle'],
-            'tourTypeName' => $row['tournee_type_nom'],
-            'stops' => $stops,
-        ];
+        $list[] = ligneTourneeHistorique($row, $arretsParTournee[(string) $row['id']] ?? []);
     }
     Response::success(['tours' => $list]);
+});
+
+// V1.3.x : détail d'une tournée par identifiant — lecture seule (onglet Tournée et
+// Historique du chauffeur ; la page Historique de l'encadrement utilise `historique.detail`).
+// Droits vérifiés côté serveur : un chauffeur n'ouvre que SES tournées.
+$router->register('history.detail', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? trim((string) $payload['id']) : '';
+    if ($id === '' || preg_match('/^[0-9a-f-]{36}$/i', $id) !== 1) {
+        Response::error('INVALID_ID', 'Identifiant de tournée invalide.', 400);
+    }
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $row = (new TourneesRepository($pdo, $entrepriseId))->find($id);
+    if ($row === null) {
+        Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    // Un chauffeur ne voit que ses propres tournées (contrôle serveur obligatoire).
+    if ((string) $session['utilisateur']['role'] === 'chauffeur'
+        && (string) ($row['chauffeur_id'] ?? '') !== (string) $session['utilisateur']['id']) {
+        Response::error('FORBIDDEN', 'Vous ne pouvez consulter que vos propres tournées.', 403);
+    }
+    $arrets = (new ArretsRepository($pdo, $entrepriseId))->pourExport([$id]);
+    Response::success(['tour' => ligneTourneeHistorique($row, $arrets)]);
 });

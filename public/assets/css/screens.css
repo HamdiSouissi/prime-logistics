@@ -1836,6 +1836,15 @@
  opacity: .7;
 }
 
+/* Carte « Terminée » cliquable : ouvre le détail en historique (lecture seule). */
+.day-card--ouverte {
+ cursor: pointer;
+}
+.day-card--ouverte:focus-visible {
+ outline: 2px solid var(--color-ink);
+ outline-offset: 2px;
+}
+
 /* Sans affectation : texte 15 px gris. */
 .day-empty {
  width: 100%;

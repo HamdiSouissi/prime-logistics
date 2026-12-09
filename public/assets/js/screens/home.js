@@ -14,6 +14,7 @@ import {
   chargerToursAujourdhui, etatAffectation, ligneDemain, listeAffichable,
   preparerAffectation, reprendreAffectation, reprendreTourneeRouverte,
 } from '../affectations.js';
+import { ouvrirDetailTourneeHistorique } from './historique-chauffeur.js';
 import { toTourModel } from '../tour-model.js';
 import { dayLabel, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
@@ -364,6 +365,18 @@ async function tourTypesSection(state, tourTypes) {
  * nom 17 px gras 600, sous-ligne « N points · départ HH:MM » 13 px gris,
  * pastilles d'enseigne 8 px ; à droite bouton pilule noir ou étiquette verte.
  */
+/** Ouvre le détail (lecture seule) d'une tournée terminée depuis la carte « AUJOURD'HUI ». */
+async function ouvrirDetailTourneeTerminee(tourneeId) {
+  if (!tourneeId) return;
+  try {
+    const data = await apiRequest('history.detail', { id: tourneeId });
+    const tour = data?.tour ?? null;
+    if (tour) ouvrirDetailTourneeHistorique(tour);
+  } catch {
+    // Détail indisponible : on reste sur l'accueil (aucune erreur bloquante).
+  }
+}
+
 function dayCard(affectation) {
   const etat = etatAffectation(affectation);
   const points = (affectation.places ?? []).length;
@@ -427,7 +440,25 @@ function dayCard(affectation) {
     action = el('span', { className: 'day-card__badge', text: heureFin ? `Terminée à ${heureFin}` : 'Terminée' });
   }
 
-  return el('div', { className: `day-card${modificateur}` }, [copy, action]);
+  const carte = el('div', { className: `day-card${modificateur}` }, [copy, action]);
+  // Tournée terminée : au clic, ouvre son détail en historique (lecture seule) —
+  // jamais l'écran de préparation ou de démarrage. Accessible au clavier.
+  if (etat.etat === 'terminee' && affectation.tournee_id) {
+    const tourneeId = String(affectation.tournee_id);
+    carte.classList.add('day-card--ouverte');
+    carte.setAttribute('role', 'button');
+    carte.setAttribute('tabindex', '0');
+    carte.setAttribute('aria-label', `Voir le détail de ${affectation.tourtype_nom} (terminée)`);
+    const ouvrir = () => { void ouvrirDetailTourneeTerminee(tourneeId); };
+    carte.addEventListener('click', ouvrir);
+    carte.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        ouvrir();
+      }
+    });
+  }
+  return carte;
 }
 
 /**

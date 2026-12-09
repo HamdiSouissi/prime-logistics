@@ -97,6 +97,8 @@ final class Roles
         // Tracé routier des tronçons (OSRM, lecture seule) : cartes de toute l'application.
         'route.legs' => self::TOUS,
         'history.list' => self::TOUS,
+        // V1.3.x : détail d'une tournée par id (chauffeur : les siennes ; encadrement : toutes).
+        'history.detail' => self::TOUS,
         // V1.3.x : page Historique de l'encadrement (filtres, détail, export).
         'historique.tournees' => self::ENCADREMENT,
         'historique.detail' => self::ENCADREMENT,
