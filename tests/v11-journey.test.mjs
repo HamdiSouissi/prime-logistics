@@ -255,7 +255,12 @@ async function main() {
     });
     await page.waitForTimeout(500);
   }
-  await page.locator('#live-screen .pl-btn--finish').tap();
+  // Clôture automatique (V1.3.x) : valider le dernier point ferme la tournée
+  // (récapitulatif affiché). « Fin de tournée » n'est touché que s'il reste visible.
+  const boutonFin = page.locator('#live-screen .pl-btn--finish');
+  if (await boutonFin.isVisible().catch(() => false)) {
+    await boutonFin.tap();
+  }
   await page.waitForSelector('#summary-screen:not([hidden])', { timeout: 30000 });
   await page.waitForTimeout(2000);
 
@@ -412,7 +417,12 @@ async function main() {
       });
       await page2.waitForTimeout(400);
     }
-    await page2.locator('#live-screen .pl-btn--finish').tap();
+    // Clôture automatique (V1.3.x) : le dernier point validé ferme la tournée ;
+    // « Fin de tournée » n'est touché que s'il reste visible.
+    const boutonFin2 = page2.locator('#live-screen .pl-btn--finish');
+    if (await boutonFin2.isVisible().catch(() => false)) {
+      await boutonFin2.tap();
+    }
     await page2.waitForSelector('#summary-screen:not([hidden])', { timeout: 30000 });
     await page2.waitForTimeout(1500);
     // V1.1.1 C1 : sans retour au dépôt, le domicile part du dernier arrêt.
