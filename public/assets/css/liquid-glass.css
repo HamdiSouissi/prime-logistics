@@ -11400,12 +11400,19 @@ body.role-bureau [data-ecran="tourneelibre"] .tl-handle,
 }
 
 @media (max-width: 1023px), (max-height: 599px) {
+  /* Feuille « Tournée libre » à hauteur fixe (85 dvh, repli 85 vh) : l'en-tête et le
+     pied sont figés, seule la zone POINTS/CHAUFFEUR défile. Le pied reste au-dessus
+     du Dock (masqué tant que la feuille est ouverte — voir body.tournee-libre-ouverte). */
   body.role-bureau [data-ecran="tourneelibre"].win:not([hidden]) {
-    top: max(12px, env(safe-area-inset-top, 12px));
+    top: auto;
     left: 0;
     right: 0;
     bottom: 0;
+    height: 85vh;
+    height: 85dvh;
+    max-height: 85dvh;
     border-radius: 20px 20px 0 0;
+    z-index: 50; /* au-dessus du Dock (40) tant que la feuille est ouverte */
   }
 
   body.role-bureau [data-ecran="tourneelibre"] .tl-handle,
@@ -11418,11 +11425,32 @@ body.role-bureau [data-ecran="tourneelibre"] .tl-handle,
     margin: 8px auto 0;
     flex: 0 0 auto;
   }
+
+  /* La barre de navigation du bas disparaît tant que la feuille est ouverte. */
+  body.tournee-libre-ouverte #lg-dock.dock {
+    display: none;
+  }
+
+  /* « Agrandir » (pastille verte) : la feuille reprend toute la hauteur disponible. */
+  body.role-bureau #bureau-root.lg-win-max-mob > [data-ecran="tourneelibre"].win:not([hidden]) {
+    height: auto;
+  }
+}
+
+/* En-tête figé de la feuille : titre + champs de la tournée (nom, date, départ). */
+body.role-bureau [data-ecran="tourneelibre"] .tl-entete {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 16px 0;
+  border-bottom: .5px solid rgba(0, 0, 0, .08);
 }
 
 body.role-bureau [data-ecran="tourneelibre"] .win-body {
   padding: 16px;
   gap: 20px;
+  overscroll-behavior: contain; /* le défilement de la liste ne se propage pas à la page */
 }
 
 body.role-bureau [data-ecran="tourneelibre"] .tl-section {
@@ -11674,6 +11702,11 @@ body.role-bureau [data-ecran="tourneelibre"] .tl-add-points-btn {
   gap: 8px;
 }
 
+/* Dans le pied figé, le bouton d'ajout est centré comme les autres actions. */
+body.role-bureau [data-ecran="tourneelibre"] .tl-foot .tl-add-points-btn {
+  justify-content: center;
+}
+
 /* Groupe CHAUFFEUR */
 body.role-bureau [data-ecran="tourneelibre"] .tl-driver-row {
   min-height: 54px;
@@ -11846,7 +11879,7 @@ body.role-bureau #bureau-root > .tl-pts-win {
   height: 90vh !important;
   height: 90dvh !important;
   border-radius: 20px 20px 0 0 !important;
-  z-index: 20 !important;
+  z-index: 55 !important; /* au-dessus de la feuille « Tournée libre » (50) et du Dock masqué */
 }
 
 .tl-pts-win .tl-pts-tb {

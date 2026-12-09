@@ -14,6 +14,7 @@ import { nomArret } from '../v11.js';
 import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { estLibreSurCreneau, ouvrirAlerteConflitHoraire, pulserElement } from '../ui/conflit-horaire.js';
+import { enregistrerGardeFermeture } from '../lg-windows.js';
 import { fermerSelecteurPoints, ouvrirSelecteurPoints } from './tournee-libre-points.js';
 
 const MAX_POINTS = 50;
@@ -342,6 +343,8 @@ export function quitterTourneeLibre() {
   tl.selecteurOuvert = false;
   fermerSelecteurPoints();
   clearRepartitionLayer();
+  // La feuille n'est plus ouverte : le Dock réapparaît (mobile).
+  document.body.classList.remove('tournee-libre-ouverte');
 }
 
 /** Ouvre l'alerte Liquid Glass de renommage d'une tournée libre. */
@@ -422,11 +425,25 @@ async function ouvrirMiniFenetrePoints() {
       tl.points = nouveauxPoints;
       tl.pointsModifies = true;
       rafraichir();
+      definirFocusSurDernierPoint();
     },
     onFermer: () => {
       tl.selecteurOuvert = false;
       dessinerCarteTourneeLibre();
     },
+  });
+}
+
+/** Amène le dernier point ajouté dans la zone défilante et lui donne le focus. */
+function definirFocusSurDernierPoint() {
+  if (tl.points.length === 0) return;
+  window.requestAnimationFrame(() => {
+    const lignes = rootCourant?.querySelectorAll('.tl-point-row');
+    const derniere = lignes?.[lignes.length - 1];
+    if (!derniere) return;
+    derniere.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    derniere.setAttribute('tabindex', '-1');
+    derniere.focus({ preventScroll: true });
   });
 }
 
@@ -659,17 +676,20 @@ function construireGroupePoints() {
     });
   }
 
-  carte.append(el('button', {
+  bloc.append(carte);
+  return bloc;
+}
+
+/** Bouton « Ajouter des points » — désormais dans le pied figé de la feuille. */
+function construireBoutonAjouterPoints() {
+  return el('button', {
     type: 'button',
     className: 'row tl-add-points-btn',
     on: { click: () => { void ouvrirMiniFenetrePoints(); } },
   }, [
     svgPlus(),
     el('span', { text: 'Ajouter des points' }),
-  ]));
-
-  bloc.append(carte);
-  return bloc;
+  ]);
 }
 
 function construireGroupeChauffeur(majPied) {
@@ -871,6 +891,17 @@ export function renderTourneeLibre(root) {
 
   clear(root);
 
+  // Mobile : le Dock (nav du bas) est masqué tant que la feuille est ouverte.
+  document.body.classList.add('tournee-libre-ouverte');
+  // La pastille rouge de fermeture doit ramener à l'écran précédent : sans Dock
+  // visible, masquer la feuille laisserait la carte seule à l'écran (piège).
+  enregistrerGardeFermeture('tourneelibre-screen', () => {
+    const ordinateur = window.matchMedia?.('(min-width: 1024px) and (min-height: 600px)')?.matches === true;
+    if (ordinateur) return true; // Ordinateur : comportement actuel (la fenêtre se cache, le Dock reste).
+    setState({ screen: tl.ecranRetour || SCREENS.PLANNING });
+    return false;
+  });
+
   const poignee = el('div', { className: 'tl-handle', attrs: { 'aria-hidden': 'true' } });
   const header = barreTitre({ titre: estReutil ? 'Réutiliser la tournée' : 'Tournée libre' });
 
@@ -902,17 +933,27 @@ export function renderTourneeLibre(root) {
     }
   };
 
-  const body = el('div', { className: 'win-body tl-body' }, [
+  // En-tête figé : titre + champs de la tournée (nom, date, départ).
+  const entete = el('div', { className: 'tl-entete' }, [
     construireGroupeNom(),
     construireGroupeQuand(majPied),
+  ]);
+
+  // Seule zone qui défile : liste des points, puis choix du chauffeur.
+  const body = el('div', { className: 'win-body tl-body' }, [
     construireGroupePoints(),
     construireGroupeChauffeur(majPied),
   ]);
 
-  const pied = el('div', { className: 'tl-foot' }, [resumePied, btnAffecter]);
+  // Pied figé : résumé, bouton d'ajout de points, action principale.
+  const pied = el('div', { className: 'tl-foot' }, [
+    resumePied,
+    construireBoutonAjouterPoints(),
+    btnAffecter,
+  ]);
   majPied();
 
-  root.append(poignee, header, body, pied);
+  root.append(poignee, header, entete, body, pied);
   if (defilement > 0) body.scrollTop = defilement;
   dessinerCarteTourneeLibre();
 }
