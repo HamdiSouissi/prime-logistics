@@ -181,6 +181,10 @@ $router->register('affectations.reorder', static function (Request $request) use
     if ((string) $aff['chauffeur_id'] !== (string) $session['utilisateur']['id']) {
         Response::error('FORBIDDEN', 'Vous ne pouvez modifier que vos propres tournées.', 403);
     }
+    // Une tournée terminée est en lecture seule (contrôle serveur).
+    if ((string) $aff['statut'] === 'terminee') {
+        Response::error('TOUR_TERMINEE', 'Cette tournée est terminée.', 409);
+    }
     if ((string) $aff['statut'] !== 'prevue') {
         Response::error('TOUR_ALREADY_STARTED', 'Impossible de réorganiser une tournée déjà démarrée ou terminée.', 400);
     }
@@ -224,6 +228,10 @@ $router->register('affectations.reorder.reset', static function (Request $reques
     }
     if ((string) $aff['chauffeur_id'] !== (string) $session['utilisateur']['id']) {
         Response::error('FORBIDDEN', 'Vous ne pouvez modifier que vos propres tournées.', 403);
+    }
+    // Une tournée terminée est en lecture seule (contrôle serveur).
+    if ((string) $aff['statut'] === 'terminee') {
+        Response::error('TOUR_TERMINEE', 'Cette tournée est terminée.', 409);
     }
     if ((string) $aff['statut'] !== 'prevue') {
         Response::error('TOUR_ALREADY_STARTED', 'Impossible de modifier une tournée déjà démarrée ou terminée.', 400);

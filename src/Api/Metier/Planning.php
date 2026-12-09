@@ -198,6 +198,12 @@ $router->register('planning.assign', static function (Request $request) use ($se
         ? (string) $ancienne['id']
         : ($memeTypeExistant !== null ? (string) $memeTypeExistant['id'] : null);
 
+    // Une tournée terminée est en lecture seule : on ne la réaffecte pas (contrôle serveur).
+    if (($ancienne !== null && (string) $ancienne['statut'] === 'terminee')
+        || ($memeTypeExistant !== null && (string) $memeTypeExistant['statut'] === 'terminee')) {
+        Response::error('TOUR_TERMINEE', 'Cette tournée est terminée.', 409);
+    }
+
     $confirmerConflit = !empty($payload['confirmer_conflit']);
     $verif = (new ConflitHoraireService($pdo))->verifier(
         $entrepriseId,
@@ -308,6 +314,10 @@ $router->register('planning.modifier', static function (Request $request) use ($
     if ($ancienne === null) {
         Response::error('AFFECTATION_NOT_FOUND', 'Affectation introuvable.', 404);
     }
+    // Une tournée terminée est en lecture seule (contrôle serveur).
+    if ((string) $ancienne['statut'] === 'terminee') {
+        Response::error('TOUR_TERMINEE', 'Cette tournée est terminée.', 409);
+    }
     if ((string) $ancienne['statut'] !== 'prevue') {
         Response::error('TOUR_ALREADY_STARTED', 'Tournée déjà commencée : modification impossible', 409);
     }
@@ -417,7 +427,7 @@ $router->register('planning.unassign', static function (Request $request) use ($
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
     $affStmt = $pdo->prepare(
-        'SELECT a.date, a.tournee_type_id, a.chauffeur_id, tt.nom AS tournee_nom
+        'SELECT a.date, a.tournee_type_id, a.chauffeur_id, a.statut, tt.nom AS tournee_nom
          FROM affectations a
          LEFT JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
          WHERE a.entreprise_id = ? AND a.id = ?'
@@ -428,6 +438,10 @@ $router->register('planning.unassign', static function (Request $request) use ($
     $tourneeTypeId = is_array($affRow) ? (string) ($affRow['tournee_type_id'] ?? '') : '';
     $chauffeurId = is_array($affRow) ? (string) ($affRow['chauffeur_id'] ?? '') : '';
     $tourneeNom = is_array($affRow) ? (string) ($affRow['tournee_nom'] ?? 'Tournée') : 'Tournée';
+    // Une tournée terminée est en lecture seule : son affectation ne se retire pas.
+    if (is_array($affRow) && (string) ($affRow['statut'] ?? '') === 'terminee') {
+        Response::error('TOUR_TERMINEE', 'Cette tournée est terminée.', 409);
+    }
     if ($date !== '' && $date < date('Y-m-d')) {
         Response::error('PAST_DATE', 'Impossible de modifier une journée passée.', 400);
     }
