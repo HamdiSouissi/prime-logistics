@@ -835,6 +835,14 @@ button.pl-chevron { padding: 0; border: 0; }
   padding: 16px 16px calc(12px + max(22px, var(--safe-bottom)));
 }
 .pl-depot-actions { display: grid; grid-template-columns: 1fr; }
+/* Dépôt sans adresse configurée : bouton désactivé + explication visible (jamais gris muet). */
+.pl-depot-missing {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--color-secondary);
+}
 .pl-btn--danger-text { color: var(--color-danger); }
 
 /* ===== Dynamic Island : animations rapides et file d'attente (29/11/2026) ===== */

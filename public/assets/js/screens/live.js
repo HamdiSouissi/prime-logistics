@@ -216,13 +216,19 @@ function depotHead(tour) {
 function depotActions(tour) {
   const lat = Number(tour.depot?.lat);
   const lng = Number(tour.depot?.lon ?? tour.depot?.lng);
+  const depotConfigure = Number.isFinite(lat) && Number.isFinite(lng);
   const go = el('button', {
     type: 'button',
     className: 'pl-btn pl-btn--primary',
-    attrs: { disabled: !Number.isFinite(lat) || !Number.isFinite(lng) },
+    attrs: { disabled: !depotConfigure },
     on: { click: () => openNavigationTo(lat, lng) },
   }, [icon('navigate', 19, { fill: true }), document.createTextNode('Y aller au dépôt')]);
-  return el('div', { className: 'pl-depot-actions' }, [go]);
+  const actions = [go];
+  if (!depotConfigure) {
+    // Jamais grisé sans explication : le dépôt n'a pas d'adresse configurée.
+    actions.push(el('p', { className: 'pl-depot-missing', text: 'Adresse du dépôt non configurée' }));
+  }
+  return el('div', { className: 'pl-depot-actions' }, actions);
 }
 
 /** Une ligne de la liste « Tous les arrêts ». */

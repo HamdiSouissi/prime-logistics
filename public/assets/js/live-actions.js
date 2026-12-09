@@ -122,7 +122,9 @@ export async function startLiveTour() {
     .filter(Boolean);
   const position = await capturePosition();
   const started = startTour(createTour({
-    depot: state.depot,
+    // Le dépôt réellement utilisé pour le calcul (entreprise ou téléphone) suit la tournée ;
+    // sinon le bouton « Y aller au dépôt » de fin de tournée serait désactivé à tort.
+    depot: state.tour?.depot ?? state.depot,
     plan: state.tour,
     stops,
   }, {
