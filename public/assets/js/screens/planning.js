@@ -981,7 +981,9 @@ function corpsPlanning(state) {
       },
       on: { click: () => ouvrirTourneeLibre({ date: jour.date }) },
     }, [
-      document.createTextNode('＋ Tournée libre'),
+      el('span', { className: 'planning-repartir-btn__ic', attrs: { 'aria-hidden': 'true' }, text: '＋' }),
+      el('span', { className: 'planning-repartir-btn__lbl', text: 'Tournée libre' }),
+      el('span', { className: 'planning-repartir-btn__lbl-short', text: 'Libre' }),
     ]),
     el('button', {
       className: 'planning-repartir-btn',
@@ -992,7 +994,8 @@ function corpsPlanning(state) {
       on: { click: () => setState({ screen: SCREENS.REPARTITION }) },
     }, [
       el('span', { className: 'planning-repartir-btn__star', attrs: { 'aria-hidden': 'true' }, text: '✦' }),
-      document.createTextNode('Répartir automatiquement'),
+      el('span', { className: 'planning-repartir-btn__lbl', text: 'Répartir automatiquement' }),
+      el('span', { className: 'planning-repartir-btn__lbl-short', text: 'Auto' }),
     ]),
   ]);
 

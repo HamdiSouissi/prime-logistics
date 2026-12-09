@@ -7766,30 +7766,36 @@ body.role-bureau [data-ecran="planning"] .tb .pl-weeknav {
   gap: 4px;
 }
 
-/* « Répartir automatiquement » et « Tournée libre » : pilules noires compactes alignées à droite. */
+/* « Répartir automatiquement » et « Tournée libre » : pilules noires compactes, toujours
+   côte à côte sur une seule ligne (320 px → desktop), largeur partagée à parts égales. */
 body.role-bureau [data-ecran="planning"] .planning-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   gap: 8px;
   margin: 2px 0 8px;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-repartir-btn {
+  flex: 1 1 0;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 34px;
-  min-height: 34px;
-  padding: 0 14px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 17px;
+  border-radius: 22px;
   background: #0A0A0A;
   color: #FFFFFF;
   font-family: inherit;
-  font-size: 14px;
+  font-size: clamp(12px, 3.6vw, 15px);
   font-weight: 600;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: 0 4px 12px rgba(0, 0, 0, .18);
   cursor: pointer;
   transition: transform 80ms ease, background-color 140ms ease;
@@ -7797,6 +7803,37 @@ body.role-bureau [data-ecran="planning"] .planning-repartir-btn {
 
 body.role-bureau [data-ecran="planning"] .planning-repartir-btn__star {
   color: #D11F2B;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-repartir-btn__ic,
+body.role-bureau [data-ecran="planning"] .planning-repartir-btn__star {
+  flex: 0 0 auto;
+}
+
+body.role-bureau [data-ecran="planning"] .planning-repartir-btn__lbl,
+body.role-bureau [data-ecran="planning"] .planning-repartir-btn__lbl-short {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Le libellé court est masqué par défaut ; il prend le relais sous 360 px
+   (l'aria-label du bouton conserve toujours le libellé complet). */
+body.role-bureau [data-ecran="planning"] .planning-repartir-btn__lbl-short {
+  display: none;
+}
+
+@media (max-width: 359.98px) {
+  body.role-bureau [data-ecran="planning"] .planning-repartir-btn {
+    padding: 0 8px;
+  }
+
+  body.role-bureau [data-ecran="planning"] .planning-repartir-btn__lbl {
+    display: none;
+  }
+
+  body.role-bureau [data-ecran="planning"] .planning-repartir-btn__lbl-short {
+    display: inline;
+  }
 }
 
 @media (hover: hover) {
