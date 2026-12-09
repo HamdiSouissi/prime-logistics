@@ -20,6 +20,7 @@ final class HistoriqueRepository extends Repository
     public function tournees(array $f): array
     {
         $sql = "SELECT t.id, t.date, t.chauffeur_id, t.affectation_id, t.depart_reel, t.fin_reelle, t.rouverte_le,
+                       t.statut, t.incomplete,
                        t.distance_m, t.distance_prevue_m, t.conduite_s, t.sur_place_s, t.pauses_s,
                        t.duree_prevue_s, t.fin_prevue,
                        COALESCE(t.depart_prevu, a.depart_prevu) AS depart_prevu,

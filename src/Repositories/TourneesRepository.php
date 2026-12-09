@@ -43,13 +43,15 @@ final class TourneesRepository extends Repository
         if ($this->find($id) !== null) {
             return false;
         }
+        // Statut initial déduit de l'historique importé (source de vérité : tournees.statut).
+        $statut = $temps['fin_reelle'] !== null ? 'terminee' : ($temps['depart_reel'] !== null ? 'en_cours' : 'planifiee');
         $this->run(
             'INSERT INTO tournees (id, entreprise_id, chauffeur_id, tournee_type_id, tournee_type_nom, date,
-                                   depart_reel, fin_reelle, conduite_s, sur_place_s, pauses_s)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                                   statut, depart_reel, fin_reelle, conduite_s, sur_place_s, pauses_s)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 $id, $this->entreprise(), $chauffeurId, $tourneeTypeId, $tourneeTypeNom, $date,
-                $temps['depart_reel'], $temps['fin_reelle'], $temps['conduite_s'], $temps['sur_place_s'], $temps['pauses_s'],
+                $statut, $temps['depart_reel'], $temps['fin_reelle'], $temps['conduite_s'], $temps['sur_place_s'], $temps['pauses_s'],
             ]
         );
 

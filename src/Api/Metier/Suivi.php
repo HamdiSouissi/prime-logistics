@@ -122,7 +122,13 @@ $router->register('live.today', static function (Request $request) use ($session
         'saute' => 'saute', 'prevu' => 'a_venir'];
     $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant): array {
         $id = (string) $t['id'];
-        $statut = $t['fin_reelle'] !== null ? 'terminee' : ($t['depart_reel'] !== null ? 'en_cours' : 'pas_partie');
+        // Statut unique : lu depuis tournees.statut (seule source de vérité) ;
+        // le vocabulaire de sortie du suivi en direct est conservé.
+        $statut = match ((string) ($t['statut'] ?? '')) {
+            'terminee' => 'terminee',
+            'en_cours' => 'en_cours',
+            default => 'pas_partie',
+        };
         $compte = $compteurs[$id] ?? [];
         $somme = static function (array $compte, array $statuts): int {
             $total = 0;

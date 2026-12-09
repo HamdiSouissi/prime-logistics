@@ -73,8 +73,12 @@ $router->register('historique.tournees', static function (Request $request) use 
         foreach ($tournees as $t) {
             $id = (string) $t['id'];
             $c = $compteurs[$id] ?? [];
-            $terminee = $t['fin_reelle'] !== null;
-            $etat = $terminee ? 'terminee' : ($t['depart_reel'] !== null ? 'en_cours' : 'pas_partie');
+            // Statut unique : lu depuis tournees.statut (seule source de vérité) ;
+            // fin_reelle / depart_reel restent en repli pour les tournées écrites
+            // avant la migration 017.
+            $statutTournee = (string) ($t['statut'] ?? '');
+            $terminee = $statutTournee === 'terminee' || $t['fin_reelle'] !== null;
+            $etat = $terminee ? 'terminee' : ($statutTournee === 'en_cours' || $t['depart_reel'] !== null ? 'en_cours' : 'pas_partie');
             if ($statut === 'terminees' && !$terminee) {
                 continue;
             }
@@ -266,7 +270,9 @@ $router->register('historique.detail', static function (Request $request) use ($
     $pausesInfo = $repo->pauses([$id])[$id] ?? ['terminees_s' => 0, 'en_cours' => null];
     $arrets = (new ArretsRepository($pdo, $entrepriseId))->pourExport([$id]);
     $plan = (new EvenementsRepository($pdo, $entrepriseId))->plansParTournees([$id])[$id] ?? null;
-    $terminee = $t['fin_reelle'] !== null;
+    // Statut unique : lu depuis tournees.statut (repli fin_reelle avant migration 017).
+    $statutTournee = (string) ($t['statut'] ?? '');
+    $terminee = $statutTournee === 'terminee' || $t['fin_reelle'] !== null;
     $statuts = ['fait' => 'livre', 'echec' => 'echec', 'saute' => 'non_visite', 'prevu' => $terminee ? 'non_visite' : 'a_venir'];
     // Ordre réel de passage : arrivées réelles d'abord (chronologie), puis le reste dans l'ordre prévu.
     usort($arrets, static function (array $a, array $b): int {
@@ -285,7 +291,7 @@ $router->register('historique.detail', static function (Request $request) use ($
         'type' => 'tournee',
         'id' => $id,
         'date' => (string) $t['date'],
-        'statut' => $terminee ? 'terminee' : ($t['depart_reel'] !== null ? 'en_cours' : 'pas_partie'),
+        'statut' => $terminee ? 'terminee' : ($statutTournee === 'en_cours' || $t['depart_reel'] !== null ? 'en_cours' : 'pas_partie'),
         'rouverte_le' => $t['rouverte_le'] ?? null,
         'rouverte_par' => $t['rouverte_par_nom'] ?? null,
         'chauffeur' => ['id' => $t['chauffeur_id'], 'nom' => $t['chauffeur_nom']],

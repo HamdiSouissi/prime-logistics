@@ -26,6 +26,9 @@ final class SyncService
     /** Motif du dernier refus (ex. « TOUR_TERMINEE »), null sinon. */
     public ?string $dernierMotif = null;
 
+    /** Cycle de vie : seul point d'entrée des changements de statut (V1.3.x). */
+    private readonly StatutTourneeService $statuts;
+
     public function __construct(
         private readonly \PDO $pdo,
         private readonly string $entrepriseId,
@@ -37,6 +40,7 @@ final class SyncService
         private readonly LieuxRepository $lieux,
         private readonly DureesApprises $durees
     ) {
+        $this->statuts = new StatutTourneeService($pdo, $entrepriseId);
     }
 
     /**
@@ -146,7 +150,9 @@ final class SyncService
                         }
                     }
                 }
-                $this->majAffectation($utilisateurId, $at, 'en_cours');
+                // Statut unique : la tournée passe en_cours ; l'affectation liée suit
+                // (miroir dans StatutTourneeService), plus de UPDATE éparpillé.
+                $this->statuts->changerStatut($tourId, StatutTourneeService::EN_COURS);
 
                 return 'recu';
 
@@ -245,22 +251,25 @@ final class SyncService
 
             case 'fin_tournee':
                 $tourneeAvant = $this->tournees->find($tourId);
-                if ($tourneeAvant !== null && $tourneeAvant['fin_reelle'] !== null) {
+                if ($tourneeAvant !== null
+                    && ((string) ($tourneeAvant['statut'] ?? '') === StatutTourneeService::TERMINEE
+                        || $tourneeAvant['fin_reelle'] !== null)
+                ) {
                     return 'recu'; // déjà terminée : la première fin fait foi
                 }
-                $this->tournees->setStatut($tourId, [
+                // Statut unique : terminee + date_fin (fin_reelle) dans la même transaction ;
+                // l'affectation liée suit (miroir). RGPD : la dernière position est effacée.
+                $this->statuts->changerStatut($tourId, StatutTourneeService::TERMINEE, [
                     'fin_reelle' => $at,
                     'distance_m' => isset($event['data']['distance_m']) ? (int) $event['data']['distance_m'] : null,
                     'conduite_s' => isset($event['data']['conduite_s']) ? (int) $event['data']['conduite_s'] : null,
                     'sur_place_s' => isset($event['data']['sur_place_s']) ? (int) $event['data']['sur_place_s'] : null,
                     'pauses_s' => isset($event['data']['pauses_s']) ? (int) $event['data']['pauses_s'] : 0,
                     'retour_depot' => !empty($event['data']['retour_depot']) ? 1 : 0,
-                    // RGPD V1.3 : la dernière position est effacée en fin de tournée.
                     'derniere_lat' => null,
                     'derniere_lng' => null,
                     'derniere_position_le' => null,
                 ]);
-                $this->majAffectation($utilisateurId, $at, 'terminee');
 
                 return 'recu';
         }
@@ -300,7 +309,12 @@ final class SyncService
     /** Vrai si l'événement viserait une tournée terminée (ou en recréerait une le même jour). */
     private function tourneeVerrouillee(?array $existante, string $type, string $at, string $utilisateurId): bool
     {
-        if ($existante !== null && $existante['fin_reelle'] !== null) {
+        // Verrou sur le statut stocké (source de vérité) ; `fin_reelle` reste accepté
+        // en repli pour les tournées écrites avant la migration 017.
+        if ($existante !== null
+            && ((string) ($existante['statut'] ?? '') === StatutTourneeService::TERMINEE
+                || $existante['fin_reelle'] !== null)
+        ) {
             if ($type === 'fin_tournee') {
                 return false; // une seconde fin ne change rien (la première fait foi)
             }
@@ -330,15 +344,6 @@ final class SyncService
         $affectation = $this->affectations->findByJourChauffeur($date, $utilisateurId);
 
         return $affectation === null ? null : (string) $affectation['id'];
-    }
-
-    /** Met à jour le statut de l'affectation du jour, si elle existe. */
-    private function majAffectation(string $utilisateurId, string $at, string $statut): void
-    {
-        $affectationId = $this->affectationId($utilisateurId, substr($at, 0, 10));
-        if ($affectationId !== null) {
-            $this->affectations->setStatut($affectationId, $statut);
-        }
     }
 
     /** Lieu de l'événement : identifié par le téléphone, rapproché à 50 m, sinon créé. */

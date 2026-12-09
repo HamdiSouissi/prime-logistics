@@ -108,6 +108,8 @@ $router->register('history.list', static function (Request $request) use ($sessi
         $list[] = [
             'id' => $id,
             'date' => (string) $row['date'],
+            // Statut unique : lu depuis tournees.statut (seule source de vérité).
+            'statut' => (string) ($row['statut'] ?? 'planifiee'),
             'chauffeur_nom' => $row['chauffeur_nom'],
             'tournee_type_nom' => $row['tournee_type_nom'],
             'depart_reel' => $row['depart_reel'],

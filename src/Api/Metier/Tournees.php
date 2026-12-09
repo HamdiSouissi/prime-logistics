@@ -23,6 +23,7 @@ use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
 use PrimeLogistics\Services\RepartitionService;
+use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
 use PrimeLogistics\Services\TspSolver;
@@ -56,7 +57,7 @@ $router->register('tours.today', static function (Request $request) use ($sessio
     if ($rows !== []) {
         $marques = implode(', ', array_fill(0, count($rows), '?'));
         $tournee = $pdo->prepare(
-            "SELECT affectation_id, id, fin_reelle, rouverte_le FROM tournees WHERE entreprise_id = ? AND affectation_id IN ($marques) ORDER BY cree_le ASC"
+            "SELECT affectation_id, id, fin_reelle, rouverte_le, statut, incomplete FROM tournees WHERE entreprise_id = ? AND affectation_id IN ($marques) ORDER BY cree_le ASC"
         );
         $tournee->execute([$entrepriseId, ...array_map(static fn (array $row): string => (string) $row['id'], $rows)]);
         foreach ($tournee->fetchAll(\PDO::FETCH_ASSOC) as $ligne) {
@@ -83,6 +84,10 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             // V1.3.x : tournée terminée (verrouillée) ou rouverte par l'encadrement.
             'tournee_fin_reelle' => $tourneeLigne['fin_reelle'] ?? null,
             'tournee_rouverte_le' => $tourneeLigne['rouverte_le'] ?? null,
+            // V1.3.x cycle de vie : statut stocké sur la tournée (seule source de vérité)
+            // + indicateur « Incomplète » (clôture avec des points non réglés).
+            'tournee_statut' => $tourneeLigne !== null ? (string) $tourneeLigne['statut'] : null,
+            'tournee_incomplete' => $tourneeLigne !== null ? (int) $tourneeLigne['incomplete'] : 0,
             'places' => array_map($lieuPublic, $lieuxOrdonnes),
         ];
     }
@@ -330,15 +335,16 @@ $router->register('tours.reopen', static function (Request $request) use ($sessi
     }
     $maintenant = (new DateTimeImmutable('now', new DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'))))->format('Y-m-d H:i:s');
     $affectation = $tournee['affectation_id'] !== null ? $affectations->find((string) $tournee['affectation_id']) : null;
-    Repository::enTransaction($pdo, static function () use ($tournees, $affectations, $affectation, $tourId, $maintenant, $session): void {
+    $statuts = new StatutTourneeService($pdo, $entrepriseId);
+    Repository::enTransaction($pdo, static function () use ($tournees, $statuts, $tourId, $maintenant, $session): void {
         $tournees->setStatut($tourId, [
             'fin_reelle' => null,
             'rouverte_le' => $maintenant,
             'rouverte_par' => (string) ($session['reel']['id'] ?? $session['utilisateur']['id']),
         ]);
-        if ($affectation !== null) {
-            $affectations->setStatut((string) $affectation['id'], 'en_cours');
-        }
+        // Statut unique : la réouverture (encadrement) autorise terminee → en_cours ;
+        // l'affectation liée suit dans la même transaction (miroir du service).
+        $statuts->changerStatut($tourId, StatutTourneeService::EN_COURS, [], true);
     });
     if ($tournee['chauffeur_id'] !== null) {
         $nom = (string) ($affectation['tournee_type_nom'] ?? $tournee['tournee_type_nom'] ?? 'Tournée');
