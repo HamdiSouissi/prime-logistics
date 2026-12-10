@@ -778,8 +778,13 @@ async function majCapsuleHorsLigne() {
     attenteSyncDepuis = null;
     roots.offline.classList.remove('is-syncing');
     if (iconeSync) iconeSync.hidden = true;
-    if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} action${actionsEnAttente > 1 ? 's' : ''} en attente` : 'Hors ligne';
-    if (boutonReconnexion) boutonReconnexion.hidden = false;
+    // V1.28 correctif : texte court quand le bouton « Reconnecter » est visible
+    // (la capsule tiendrait sinon sur un iPhone de 375 points de large).
+    if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} en attente` : 'Hors ligne';
+    if (boutonReconnexion) {
+      boutonReconnexion.hidden = false;
+      roots.offline.classList.add('avec-bouton');
+    }
     roots.offline.hidden = false;
   } else if (actionsEnAttente > 0) {
     if (attenteSyncDepuis === null) attenteSyncDepuis = Date.now();
@@ -793,7 +798,10 @@ async function majCapsuleHorsLigne() {
       }
       iconeSync.hidden = false;
       if (texte) texte.textContent = `Synchronisation · ${actionsEnAttente} en attente`;
-      if (boutonReconnexion) boutonReconnexion.hidden = true;
+      if (boutonReconnexion) {
+        boutonReconnexion.hidden = true;
+        roots.offline.classList.remove('avec-bouton');
+      }
       roots.offline.hidden = false;
     } else {
       roots.offline.hidden = true;
@@ -802,7 +810,10 @@ async function majCapsuleHorsLigne() {
     attenteSyncDepuis = null;
     roots.offline.classList.remove('is-syncing');
     if (iconeSync) iconeSync.hidden = true;
-    if (boutonReconnexion) boutonReconnexion.hidden = true;
+    if (boutonReconnexion) {
+      boutonReconnexion.hidden = true;
+      roots.offline.classList.remove('avec-bouton');
+    }
     roots.offline.hidden = true;
   }
 

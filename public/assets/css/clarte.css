@@ -38,7 +38,15 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
   font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
+  /* V1.28 correctif : jamais plus large que l'écran (marge de 12 px de chaque côté). */
+  max-width: calc(100vw - 24px);
 }
+
+/* V1.28 correctif : capsule avec le bouton « Reconnecter » — padding droit 2 px
+   (le bouton de 28 px reste centré dans la capsule de 32 px) et texte coupé
+   avec « … » quand la place manque ; le bouton, en flex: none, ne rétrécit jamais. */
+.offline-capsule.avec-bouton { padding-right: 2px; }
+.offline-capsule__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .offline-capsule[hidden] {
   display: none;

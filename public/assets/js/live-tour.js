@@ -440,7 +440,12 @@ export function restoreTour(raw) {
   if (restauree && ['in_progress', 'paused'].includes(restauree.status)) {
     const prediction = predictionLocale(restauree);
     if (prediction && prediction !== restauree.prediction) {
-      return { ...restauree, prediction };
+      // V1.28 correctif : predictionLocale() couvre TOUTES les jambes et TOUS les
+      // arrêts, y compris ceux déjà livrés. La référence est figée sur ce qui RESTE
+      // à faire (freezePrediction recalcule endAtPredicted via recalculateLive sur
+      // les arrêts restants) : l'écart démarre donc à 0 à la restauration, puis
+      // évolue normalement. freezePrediction est dans ce fichier — pas d'import.
+      return freezePrediction({ ...restauree, prediction }, new Date());
     }
   }
   return restauree;

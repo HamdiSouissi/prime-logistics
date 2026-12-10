@@ -700,8 +700,20 @@ body.lg-chauffeur.ch-win-agrandie .map-recenter { display: none; }
 /* « Installer » : l'icône du Dock remplace la capsule d'invitation. */
 body.lg-chauffeur #install-root { display: none; }
 
-/* Capsule « Hors ligne » sous la pastille de la marque. */
+/* Capsule « Hors ligne » : la position d'origine (sous la pastille de la marque)
+   recouvrait la barre de titre de la fenêtre agrandie. V1.28 correctif : elle
+   rejoint la bande libre sous la barre d'état, avec une largeur maximale qui
+   s'arrête 8 px avant le bouton rond « Actualiser » en haut à droite de
+   l'en-tête carte (Recentrer 40 + écart 8 + Actualiser 40 + marge 12 + 8).
+   Exceptions — la bande n'y est pas libre, position d'origine conservée :
+   Accueil (pastille de la marque à gauche), « Tournée prête » (« ‹ Modifier »
+   à gauche) et « Voir en tant que » (bouton « Revenir » centré dans la bande). */
 body.lg-chauffeur .offline-capsule { top: max(106px, calc(env(safe-area-inset-top, 0px) + 60px)); }
+body.lg-chauffeur:not([data-ch-ecran="home"]):not([data-ch-ecran="tour"]):not(.apercu-actif) .offline-capsule {
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: 12px;
+  max-width: calc(100vw - 120px);
+}
 
 /* « Voir en tant que » : le bouton « Revenir » occupe la bande du haut. */
 body.lg-chauffeur.apercu-actif .app-header,
