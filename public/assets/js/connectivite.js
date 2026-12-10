@@ -1,16 +1,24 @@
 // Source unique de vérité de l'état réseau (sonde /ping.txt, tolérante aux faux
 // `navigator.onLine === false` sur iPhone lors du retour en avant-plan ou changement Wi-Fi/4G).
+// V1.28 lot 1 : détection tolérante — 3 essais avant de passer hors ligne, attente de 2 s au
+// retour au premier plan, résultat négatif ignoré page cachée (iOS qui suspend), cycle de
+// 10 s hors ligne et page visible, sonde bloquée plus de 20 s abandonnée.
 
 import { setState } from './state.js';
 
 const SONDE_URL = '/ping.txt';
-const DELAI_SONDE_MS = 4000;
-const DELAI_REESSAI_MS = 1500;
-const INTERVALLE_HORS_LIGNE_MS = 30000;
+const DELAI_SONDE_MS = 6000; // délai par essai de sonde
+const DELAIS_AVANT_ESSAI_MS = [0, 2000, 4000]; // 3 essais : immédiatement, puis 2 s et 4 s
+const ATTENTE_RETOUR_MS = 2000; // au retour au premier plan, attendre 2 s avant la première sonde
+const INTERVALLE_HORS_LIGNE_MS = 10000; // hors ligne ET page visible : nouvelle sonde toutes les 10 s
+const DUREE_MAX_VERIFICATION_MS = 20000; // une vérification bloquée (suspension iOS) est abandonnée
 
 let enLigne = true;
 let verificationEnCours = null;
+let verificationDebut = 0;
+let generationVerification = 0; // une vérification abandonnée ne doit plus appliquer d'état
 let timerHorsLigne = null;
+let timerRetourPremierPlan = null;
 let demarre = false;
 const abonnes = new Set();
 
@@ -33,7 +41,9 @@ function appliquerEtat(nouveau) {
       timerHorsLigne = null;
     }
   } else if (timerHorsLigne === null && globalThis.setInterval) {
+    // V1.28 lot 1 : cycle de 10 s, mais seulement page visible (point 4).
     timerHorsLigne = globalThis.setInterval(() => {
+      if (globalThis.document?.visibilityState === 'hidden') return;
       void verifierReseau();
     }, INTERVALLE_HORS_LIGNE_MS);
   }
@@ -77,35 +87,138 @@ async function pingUnique(fetchFn, timeoutMs) {
 }
 
 /**
- * Sonde `/ping.txt` (timeout 4 s). En cas d'échec, réessaie une fois après 1,5 s ;
- * ne bascule hors ligne qu'après deux échecs consécutifs.
+ * Sonde `/ping.txt` (V1.28 lot 1) : 3 essais (délais avant essai 0 s, 2 s, 4 s ;
+ * 6 s de délai par essai). Ne bascule hors ligne qu'après 3 échecs consécutifs,
+ * jamais page cachée (le résultat négatif est ignoré), et une vérification
+ * bloquée plus de 20 s (promesse suspendue par iOS) est abandonnée au profit
+ * d'une nouvelle.
  */
 export function verifierReseau(deps = {}) {
-  if (verificationEnCours) return verificationEnCours;
+  const dureeMaxMs = deps.dureeMaxMs ?? DUREE_MAX_VERIFICATION_MS;
+  // Point 5 : une vérification en cours depuis trop longtemps est abandonnée.
+  if (verificationEnCours && (Date.now() - verificationDebut) < dureeMaxMs) {
+    return verificationEnCours;
+  }
   const fetchFn = deps.fetch ?? globalThis.fetch;
   if (typeof fetchFn !== 'function') {
     return Promise.resolve(enLigne);
   }
   const timeoutMs = deps.timeoutMs ?? DELAI_SONDE_MS;
-  const retryDelayMs = deps.retryDelayMs ?? DELAI_REESSAI_MS;
+  const delaisAvantEssai = Array.isArray(deps.delaisAvantEssaiMs)
+    ? deps.delaisAvantEssaiMs
+    : DELAIS_AVANT_ESSAI_MS;
 
-  verificationEnCours = (async () => {
-    const premier = await pingUnique(fetchFn, timeoutMs);
-    if (premier) {
-      appliquerEtat(true);
-      return true;
+  const generation = ++generationVerification;
+  verificationDebut = Date.now();
+  const promesse = (async () => {
+    let resultat = false;
+    for (let essai = 0; essai < delaisAvantEssai.length; essai += 1) {
+      const attente = Number(delaisAvantEssai[essai]) || 0;
+      if (attente > 0) {
+        await new Promise((resolve) => globalThis.setTimeout(resolve, attente));
+      }
+      resultat = await pingUnique(fetchFn, timeoutMs);
+      if (resultat) break;
     }
-    if (retryDelayMs > 0) {
-      await new Promise((r) => globalThis.setTimeout(r, retryDelayMs));
+    // Vérification abandonnée (une plus récente a pris le relais) : rien n'est appliqué.
+    if (generation !== generationVerification) return enLigne;
+    // Point 3 : lancée page cachée, une sonde négative ne prouve rien → état inchangé.
+    if (!resultat && globalThis.document?.visibilityState === 'hidden') return enLigne;
+    appliquerEtat(resultat);
+    return resultat;
+  })();
+  verificationEnCours = promesse;
+  void promesse.finally(() => {
+    if (verificationEnCours === promesse) verificationEnCours = null;
+  });
+  return promesse;
+}
+
+/**
+ * V1.28 lot 1 point 1 : au retour au premier plan (visibilitychange, pageshow,
+ * événement online), attendre 2 000 ms avant la première sonde — iOS met quelques
+ * secondes à rendre le réseau à la PWA. Les rappels rapprochés se dédupliquent.
+ */
+function verifierAuRetourAuPremierPlan() {
+  if (timerRetourPremierPlan !== null) globalThis.clearTimeout(timerRetourPremierPlan);
+  timerRetourPremierPlan = globalThis.setTimeout(() => {
+    timerRetourPremierPlan = null;
+    // Point 4 : au retour au premier plan, le cycle hors ligne repart aussitôt
+    // (le minuteur gelé en arrière-plan ne compte pas).
+    if (!enLigne && timerHorsLigne !== null) {
+      globalThis.clearInterval(timerHorsLigne);
+      timerHorsLigne = null;
     }
-    const second = await pingUnique(fetchFn, timeoutMs);
-    appliquerEtat(second);
-    return second;
-  })().finally(() => {
-    verificationEnCours = null;
+    void verifierReseau();
+  }, ATTENTE_RETOUR_MS);
+}
+
+/**
+ * V1.28 lot 3 : le bouton « Reconnecter » de la capsule hors ligne. Deux preuves
+ * réseau en parallèle — sonde `/ping.txt` (8 s, sans attente initiale) et lecture
+ * API légère (`auth.me`) — la première qui répond fait repasser l'appli en ligne
+ * (une réponse HTTP, même 4xx/5xx, prouve que le réseau marche : lot 2).
+ * En cas de succès : envoi forcé de la file (backoff ignoré), puis recalcul
+ * silencieux de la prévision locale/estimée avec le trafic (lot 4).
+ * Renvoie vrai si l'appli est en ligne à la fin.
+ */
+export async function forcerReconnexion(deps = {}) {
+  const fetchFn = deps.fetch ?? globalThis.fetch;
+  const timeoutMs = deps.timeoutMs ?? 8000;
+
+  await new Promise((resolve) => {
+    let termine = false;
+    let deadline = null;
+    const finir = () => {
+      if (termine) return;
+      termine = true;
+      if (deadline !== null) globalThis.clearTimeout(deadline);
+      resolve();
+    };
+    deadline = globalThis.setTimeout(finir, timeoutMs + 1500);
+
+    void pingUnique(fetchFn, timeoutMs).then((ok) => {
+      if (ok) {
+        appliquerEtat(true);
+        finir();
+      }
+    });
+
+    void (async () => {
+      let ctrl = null;
+      let timer = null;
+      try {
+        if (typeof AbortController === 'function') ctrl = new AbortController();
+        if (ctrl) timer = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
+        const { apiRequest } = await import('./api.js');
+        await apiRequest('auth.me', {}, ctrl ? { signal: ctrl.signal } : {});
+        finir(); // réponse 2xx : api.js a déjà signalé le succès réseau.
+      } catch (erreur) {
+        // Exception de fetch (pas de réponse) : pas une preuve — l'autre sonde peut
+        // encore répondre, c'est le délai global qui tranchera. Une erreur HTTP
+        // (statut > 0) prouve pourtant le réseau : api.js l'a déjà signalée (lot 2).
+        if (Number(erreur?.status) > 0) finir();
+      } finally {
+        if (timer !== null) globalThis.clearTimeout(timer);
+      }
+    })();
   });
 
-  return verificationEnCours;
+  if (!enLigne) return false;
+
+  try {
+    const { synchroniser } = await import('./sync-queue.js');
+    await synchroniser({ force: true });
+  } catch {
+    // La file reste intacte ; la capsule la retiérera au prochain cycle.
+  }
+  try {
+    const { recalculTraficSilencieux } = await import('./live-actions.js');
+    void recalculTraficSilencieux(); // silencieux : ni capsule ni toast (lot 4).
+  } catch {
+    // On garde la prévision locale.
+  }
+  return true;
 }
 
 /** Démarre la surveillance réseau (à appeler une fois au boot de l'application). */
@@ -113,18 +226,26 @@ export function demarrerConnectivite() {
   if (demarre) return;
   demarre = true;
   void verifierReseau();
-  globalThis.window?.addEventListener?.('online', () => { void verifierReseau(); });
+  // V1.28 lot 1 : au retour au premier plan, attendre 2 s puis sonder (iOS rend
+  // le réseau à la PWA quelques secondes après le réveil).
+  globalThis.window?.addEventListener?.('online', () => { verifierAuRetourAuPremierPlan(); });
   globalThis.window?.addEventListener?.('offline', () => { void verifierReseau(); });
   globalThis.document?.addEventListener?.('visibilitychange', () => {
-    if (globalThis.document.visibilityState === 'visible') void verifierReseau();
+    if (globalThis.document.visibilityState === 'visible') verifierAuRetourAuPremierPlan();
   });
-  globalThis.window?.addEventListener?.('pageshow', () => { void verifierReseau(); });
+  globalThis.window?.addEventListener?.('pageshow', () => { verifierAuRetourAuPremierPlan(); });
 }
 
 /** Réservé aux tests. */
 export function reinitialiserConnectivitePourTest(valeur = true) {
   enLigne = valeur;
   verificationEnCours = null;
+  verificationDebut = 0;
+  generationVerification += 1; // abandonne toute vérification en cours
+  if (timerRetourPremierPlan !== null) {
+    globalThis.clearTimeout?.(timerRetourPremierPlan);
+    timerRetourPremierPlan = null;
+  }
   if (timerHorsLigne !== null) {
     globalThis.clearInterval?.(timerHorsLigne);
     timerHorsLigne = null;

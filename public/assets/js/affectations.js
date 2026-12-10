@@ -406,19 +406,37 @@ export async function preparerAffectation(affectation) {
       ? { departAt: `${affectation.date}T${affectation.depart_prevu}:00` }
       : {}),
   });
-  if (!estEnLigne()) {
-    // Pas de calcul sans réseau : l'ordre de la tournée type est gardé.
-    const { show } = await import('./ui/island.js');
-    show({ icon: 'warning', title: 'Hors ligne : ordre de la tournée type, sans calcul. Recalculez dès que le réseau revient.', duration: 8000 });
-    return true;
-  }
   const { planTour } = await import('./screens/home.js');
-  await planTour({
+  const optionsPlan = {
     affectationId: affectation.affectation_id,
     ...(ordrePersonnalise ? { fixedOrder: stops.map((s) => s.id) } : {}),
     // Le dépôt de l'entreprise sert au calcul, sans toucher à celui du téléphone.
     ...(depotEntreprise ? { depot: depotEntreprise } : {}),
-  });
+  };
+  if (!estEnLigne()) {
+    // V1.28 lot 2 : la sonde peut avoir tort (iOS rend le réseau à la PWA avec
+    // du retard) — le calcul est tenté quand même, 15 s maximum. Seul un échec
+    // confirmé garde le comportement actuel : ordre de la tournée type, sans calcul.
+    const delaiMax = new Promise((_, rejeter) => {
+      globalThis.setTimeout(() => rejeter(new Error('DELAI_PREPARATION')), 15000);
+    });
+    let calculee = null;
+    try {
+      // planTour renvoie la tournée calculée, ou undefined s'il a échoué sans
+      // relancer (chemin sans ordre imposé) ; le délai de 15 s rejette, lui.
+      calculee = await Promise.race([planTour({ ...optionsPlan, tenterMalgreHorsLigne: true }), delaiMax]);
+    } catch {
+      calculee = null;
+    }
+    if (calculee) return true;
+    // Échec confirmé : repli actuel. Le calcul tenté peut avoir laissé un état
+    // d'erreur derrière lui — il est effacé avant d'afficher l'avertissement.
+    setState({ loading: null, error: null });
+    const { show } = await import('./ui/island.js');
+    show({ icon: 'warning', title: 'Hors ligne : ordre de la tournée type, sans calcul. Recalculez dès que le réseau revient.', duration: 8000 });
+    return true;
+  }
+  await planTour(optionsPlan);
   return true;
 }
 

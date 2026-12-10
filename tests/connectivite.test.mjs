@@ -69,9 +69,15 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
 
 let pingMode = 'ok';
+let pingEchecsRestants = 0; // V1.28 : nombre d'échecs de sonde imposés avant succès
+let appelsToursSync = 0;    // V1.28 : requêtes tours.sync réellement tentées
 globalThis.fetch = async (url, options) => {
   const sUrl = String(url);
   if (sUrl.includes('/ping.txt')) {
+    if (pingEchecsRestants > 0) {
+      pingEchecsRestants -= 1;
+      throw new TypeError('Network glitch');
+    }
     if (pingMode === 'ok') return { ok: true, status: 200 };
     if (pingMode === 'flaky') {
       pingMode = 'ok';
@@ -91,6 +97,7 @@ globalThis.fetch = async (url, options) => {
     };
   }
   if (action === 'tours.sync') {
+    appelsToursSync += 1;
     // Le serveur ne reconnaît jamais l'événement (results vide)
     return { ok: true, status: 200, json: async () => ({ ok: true, data: { results: [] } }) };
   }
@@ -104,29 +111,51 @@ const sync = await import('../public/assets/js/sync-queue.js');
 
 // 1. navigator.onLine = false mais /ping.txt OK → reste en ligne
 pingMode = 'ok';
-const ok1 = await conn.verifierReseau({ retryDelayMs: 5 });
+const ok1 = await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
 assert.equal(ok1, true);
 assert.equal(conn.estEnLigne(), true);
 assert.equal(getState().offline, false);
 
-// 2. 1er échec puis 2e succès → reste en ligne
+// 2. V1.28 lot 1 : 1er échec puis succès au 2e essai sur 3 → reste en ligne
 pingMode = 'flaky';
-const ok2 = await conn.verifierReseau({ retryDelayMs: 5 });
+const ok2 = await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
 assert.equal(ok2, true);
 assert.equal(conn.estEnLigne(), true);
 
-// 3. 2 échecs consécutifs → hors ligne
+// 2 bis. V1.28 lot 1 : 2 échecs puis succès au 3e essai → reste en ligne
+// (hors ligne seulement après 3 échecs consécutifs).
+pingEchecsRestants = 2;
+const okPresque = await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
+assert.equal(okPresque, true);
+assert.equal(conn.estEnLigne(), true);
+
+// 3. V1.28 lot 1 : 3 échecs consécutifs → hors ligne
 pingMode = 'down';
-const ok3 = await conn.verifierReseau({ retryDelayMs: 5 });
+const ok3 = await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
 assert.equal(ok3, false);
 assert.equal(conn.estEnLigne(), false);
 assert.equal(getState().offline, true);
 
 // Retour réseau
 pingMode = 'ok';
-await conn.verifierReseau({ retryDelayMs: 5 });
+await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
 assert.equal(conn.estEnLigne(), true);
 assert.equal(getState().offline, false);
+
+// 3 bis. V1.28 lot 1 point 3 : sonde lancée page cachée → le résultat négatif
+// est ignoré, l'appli ne bascule jamais hors ligne depuis l'arrière-plan.
+globalThis.document = { visibilityState: 'hidden' };
+pingMode = 'down';
+const cachee = await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
+assert.equal(cachee, true, 'une sonde négative page cachée ne fait pas basculer hors ligne');
+assert.equal(conn.estEnLigne(), true);
+assert.equal(getState().offline, false);
+delete globalThis.document;
+
+// Retour réseau après la sonde cachée
+pingMode = 'ok';
+await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
+assert.equal(conn.estEnLigne(), true);
 
 // 4. Événement jamais acquitté : conservé < 24 h même après 10 tentatives, puis évacué si > 24 h
 await auth.initAuth();
@@ -158,6 +187,18 @@ await new Promise((resolve) => {
 await sync.synchroniser();
 assert.equal(await sync.nombreEnAttente(), 0, 'la file doit être vidée après >= 10 tentatives et > 24 h');
 assert.ok(sync.lireRefus().some((r) => r.tourId === 't-bloque'), 'l’événement bloqué doit être tracé dans refus');
+
+// 5. V1.28 lot 2 : hors ligne, synchroniser() tente quand même l'envoi (page visible).
+// La réponse serveur (200) prouve que le réseau est revenu : l'appli repasse en ligne.
+pingMode = 'down';
+await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
+assert.equal(conn.estEnLigne(), false);
+appelsToursSync = 0;
+await sync.enregistrerEvenement({ type: 'arrivee', tourId: 't-reseau', stopId: 's1' });
+await sync.synchroniser();
+assert.equal(appelsToursSync >= 1, true, "l'envoi est tenté même hors ligne");
+assert.equal(conn.estEnLigne(), true, "la réponse 200 de tours.sync repasse l'appli en ligne");
+assert.equal(await sync.nombreEnAttente(), 1, 'événement non acquitté (results vide) : gardé dans la file');
 
 console.log('OK connectivite.test.mjs');
 process.exit(0);

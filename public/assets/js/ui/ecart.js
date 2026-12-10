@@ -71,3 +71,22 @@ export function styleEcart(ecartMin) {
   const c = COULEURS_ECART[niveau];
   return { background: c.fond, color: c.texte };
 }
+
+/**
+ * V1.28 lot 4 : ligne « écart » d'un écran de tournée à partir de la prévision
+ * recalculée (recalculateLive). Sans prévision exploitable (forecast null),
+ * jamais « À l'heure · 0 min » par défaut : le libellé devient « Écart » et la
+ * valeur « — ».
+ * @param {{diffS?: number}|null} forecast résultat de recalculateLive() (ou null)
+ * @returns {{label: string, value: string, tone: string}}
+ */
+export function statsEcart(forecast) {
+  if (!forecast) return { label: 'Écart', value: '—', tone: '' };
+  const diffS = Math.round(forecast.diffS ?? 0);
+  const ecartMin = Math.round(diffS / 60);
+  const niveau = niveauEcart(ecartMin) ?? 'heure';
+  const label = niveau === 'heure' ? 'À l’heure' : niveau === 'avance' ? 'En avance de' : 'En retard de';
+  const value = niveau === 'heure' ? '0 min' : formaterDuree(ecartMin);
+  const tone = { heure: '', avance: 'success', retard: 'warning', retard_fort: 'orange', retard_critique: 'danger' }[niveau];
+  return { label, value, tone };
+}

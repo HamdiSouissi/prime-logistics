@@ -44,7 +44,7 @@ function openAdd(mode) {
  * Calcule la tournée. Avec `fixedOrder` (« Réorganiser »), l'ordre du livreur est conservé et
  * seule la prévision est recalculée ; en cas d'échec la promesse est rejetée et la tournée
  * affichée reste intacte.
- * @param {{fixedOrder?:Array<string>, optimal?:object|null, affectationId?:string|null, depot?:object|null}} options
+ * @param {{fixedOrder?:Array<string>, optimal?:object|null, affectationId?:string|null, depot?:object|null, tenterMalgreHorsLigne?:boolean}} options
  */
 export async function planTour(options = {}) {
   // État courant (et non le dernier rendu de l'accueil) : planTour est aussi appelé depuis la tournée.
@@ -52,7 +52,10 @@ export async function planTour(options = {}) {
   // V1.2 M4b : le dépôt de l'affectation (entreprise) remplace celui du téléphone
   // pour le calcul, sans toucher aux Réglages du téléphone.
   const depot = options.depot ?? state.depot;
-  if (!state || state.loading || state.offline || !depot || state.stops.length === 0) return;
+  // V1.28 lot 2 : `tenterMalgreHorsLigne` (préparation d'une affectation pendant
+  // que la sonde croit l'appli hors ligne) tente le calcul quand même ; une réponse
+  // serveur, même une erreur, prouve que le réseau fonctionne (cf. api.js).
+  if (!state || state.loading || (state.offline && options.tenterMalgreHorsLigne !== true) || !depot || state.stops.length === 0) return;
   const fixedOrder = Array.isArray(options.fixedOrder) ? options.fixedOrder : null;
 
   if (fixedOrder) setState({ loading: 'reorder', error: null });

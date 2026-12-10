@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v127';
+$assetVersion = 'v128';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -128,6 +128,11 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <div id="offline-banner" class="offline-capsule" role="status" hidden>
         <span class="offline-capsule__dot" aria-hidden="true"></span>
         <span class="offline-capsule__text">Hors ligne</span>
+        <!-- V1.28 lot 3 : sécurité manuelle, visible seulement à l'état « Hors ligne ». -->
+        <button type="button" class="offline-capsule__btn" aria-label="Reconnecter maintenant" hidden>
+            <svg class="offline-capsule__btn-icone" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"></path></svg>
+            <span class="offline-capsule__btn-texte">Reconnecter</span>
+        </button>
     </div>
 
     <main id="home-screen" class="screen" aria-label="Accueil"></main>

@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  applyStopAction, completeTour, createTour, distanceM, nextStop, PAUSE_REASONS,
-  pauseTour, recomputeTotals, restoreTour, resumeTour, setPauseReason, startTour, toPos,
+  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, PAUSE_REASONS,
+  pauseTour, predictionLocale, recomputeTotals, restoreTour, resumeTour, setPauseReason, startTour, toPos,
 } from '../public/assets/js/live-tour.js';
+import { recalculateLive } from '../public/assets/js/core/prediction.js';
 
 const plan = {
   order: ['s1', 's2'],
@@ -237,4 +238,74 @@ test('recomputeTotals exclut le temps de pause de la conduite et du décalage', 
   assert.equal(resumed.totals.pauseS, 120);
   assert.equal(resumed.totals.realS, 360);
   assert.equal(resumed.totals.drivingS, 240);
+});
+
+/* ===== V1.28 lot 4 — prévision locale de repli ===== */
+
+test('predictionLocale construit une prévision « local » à partir des jambes du plan', () => {
+  const tour = startTour(createTour({
+    depot,
+    plan: {
+      order: ['s1', 's2'],
+      legs: [
+        { duration_s: 600, distance_m: 3000 },
+        { duration_s: 600, distance_m: 3000 },
+        { duration_s: 600, distance_m: 3000 },
+      ],
+      total_duration_s: 1800,
+      total_distance_m: 9000,
+    },
+    stops,
+  }, { now: t0, id: 'tour-locale' }), null, { now: t0 });
+
+  assert.equal(tour.prediction, null);
+  const prediction = predictionLocale(tour);
+  assert.equal(prediction.source, 'local');
+  assert.equal(prediction.legs.length, 3);
+  assert.equal(prediction.legs[0].durationS, 600);
+  assert.equal(prediction.legs[0].distanceM, 3000);
+  assert.ok(Number.isFinite(Date.parse(prediction.endAtPredicted)));
+  // freezePrediction puis recalculateLive peuvent s'en servir : fin prévue réelle.
+  const figee = freezePrediction({ ...tour, prediction }, new Date(t0));
+  assert.ok(figee.prediction.endAtPredicted);
+  const forecast = recalculateLive(figee, new Date(t0));
+  assert.ok(forecast, 'recalculateLive produit une prévision');
+  assert.ok(Number.isFinite(Date.parse(forecast.endAt)));
+});
+
+test('predictionLocale estime au vol d’oiseau (× 1,4 à 25 km/h) quand le plan n’a pas de jambes', () => {
+  const tour = startTour(createTour({
+    depot,
+    plan: { order: ['s1', 's2'], legs: [], total_duration_s: 0, total_distance_m: 0 },
+    stops,
+  }, { now: t0, id: 'tour-estimee' }), null, { now: t0 });
+
+  const prediction = predictionLocale(tour);
+  assert.equal(prediction.source, 'estimation');
+  // Dépôt → s1 → s2 → dépôt (retour au dépôt par défaut) : 3 jambes.
+  assert.equal(prediction.legs.length, 3);
+  for (const leg of prediction.legs) {
+    assert.ok(leg.distanceM > 0);
+    assert.equal(leg.durationS, Math.round((leg.distanceM * 3600) / (25 * 1000)));
+  }
+  assert.ok(Number.isFinite(Date.parse(prediction.endAtPredicted)));
+});
+
+test('predictionLocale laisse intacte une prévision existante à 2 jambes ou plus', () => {
+  const prediction = { source: 'tomtom', legs: [{ durationS: 600 }, { durationS: 600 }], endAtPredicted: null };
+  const tour = { ...startTour(planned(), null, { now: t0 }), prediction };
+  assert.equal(predictionLocale(tour), prediction);
+});
+
+test('restoreTour donne une prévision locale aux tournées en cours sans prévision', () => {
+  const brut = JSON.parse(JSON.stringify(startTour(planned(), null, { now: t0 })));
+  const restauree = restoreTour(brut);
+  assert.equal(restauree.status, 'in_progress');
+  assert.ok(restauree.prediction, 'une tournée en cours sans prévision reçoit la prévision locale');
+  assert.ok(['local', 'estimation'].includes(restauree.prediction.source));
+  // Les tournées terminées ne sont pas touchées.
+  const terminee = completeTour(startTour(planned(), null, { now: t0 }), null, { now: t0 + 1000 });
+  const restaureeTerminee = restoreTour(JSON.parse(JSON.stringify(terminee)));
+  assert.equal(restaureeTerminee.status, 'completed');
+  assert.equal(restaureeTerminee.prediction, null);
 });

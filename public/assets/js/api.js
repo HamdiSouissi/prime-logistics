@@ -144,6 +144,11 @@ async function executerRequete(action, payload, signal) {
       throw new ApiError('NETWORK_ERROR', estEnLigne() ? 'Connexion lente, nouvel essai…' : 'Hors ligne', 0);
     }
 
+    // V1.28 lot 2 : TOUTE réponse HTTP reçue (2xx, 4xx ou 5xx) prouve que le
+    // réseau fonctionne — seule une exception de fetch (pas de réponse) compte
+    // comme échec réseau. L'appli repasse donc en ligne dès la première réponse.
+    signalerSuccesReseau();
+
     if (estLecture && tentative < maxTentatives && (response.status === 429 || response.status >= 500)) {
       const delai = response.status === 429 ? retryAfterMs(response) : 800;
       await sleep(delai);
@@ -183,7 +188,7 @@ async function executerRequete(action, payload, signal) {
       setCsrfToken(body.data.csrf);
     }
 
-    signalerSuccesReseau();
+    // V1.28 lot 2 : le succès réseau a déjà été signalé dès la réponse reçue.
     return body.data;
   }
 }

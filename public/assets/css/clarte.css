@@ -65,6 +65,57 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
   to { transform: rotate(360deg); }
 }
 
+/* V1.28 lot 3 : bouton « Reconnecter » dans la capsule hors ligne. La capsule a
+   pointer-events: none (gestes traversants) : le bouton le réactive pour rester
+   cliquable. La zone de toucher 44 × 44 px vient d'un pseudo-élément invisible,
+   sans agrandir la capsule. */
+.offline-capsule__btn {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 28px;
+  margin-left: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  background: #1C1C1E;
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.offline-capsule__btn::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 44px;
+  transform: translateY(-50%);
+}
+.offline-capsule__btn:active { transform: scale(0.96); }
+.offline-capsule__btn[disabled] { cursor: default; opacity: .75; }
+.offline-capsule__btn[hidden] { display: none; }
+.offline-capsule__btn-icone { flex: none; }
+
+/* Mouvement réduit : l'icône de reconnexion ne tourne pas, opacité seulement. */
+@media (prefers-reduced-motion: reduce) {
+  .offline-capsule__btn-icone.offline-capsule__spin {
+    animation: pl-offline-pulsation 1.2s ease-in-out infinite;
+  }
+}
+@keyframes pl-offline-pulsation {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+
 .glass-bar {
   height: 44px;
   padding: 0;

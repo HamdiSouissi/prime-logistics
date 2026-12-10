@@ -7,11 +7,13 @@ import { arretPourSync, enregistrerEvenement, retirerEvenement } from './sync-qu
 import { arreterPartagePosition, demarrerPartagePosition } from './live-position.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
-  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour, toStop,
+  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, predictionLocale,
+  restoreTour, startTour, toStop,
   pauseTour,
   resumeTour,
   setPauseReason,
 } from './live-tour.js';
+import { surConnectivite } from './connectivite.js';
 import { saveTour } from './history-store.js';
 import {
   canUsePosition, getPosition, requestCurrentPosition, startPositionWatch, stopPositionWatch,
@@ -121,7 +123,7 @@ export async function startLiveTour() {
     .map((id) => state.stops.find((stop) => stop.id === id))
     .filter(Boolean);
   const position = await capturePosition();
-  const started = startTour(createTour({
+  const demarree = startTour(createTour({
     // Le dépôt réellement utilisé pour le calcul (entreprise ou téléphone) suit la tournée ;
     // sinon le bouton « Y aller au dépôt » de fin de tournée serait désactivé à tort.
     depot: state.tour?.depot ?? state.depot,
@@ -137,6 +139,13 @@ export async function startLiveTour() {
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
   // référence figée (endAtPredicted) pour l'écart affiché pendant la tournée.
+  // V1.28 lot 4 : démarrée hors ligne (aucune prévision serveur exploitable), la
+  // prévision locale de repli devient la référence figée — « Fin prévue » existe
+  // dès le démarrage, même sans réseau.
+  const predictionLocalee = predictionLocale(demarree);
+  const started = predictionLocalee && predictionLocalee !== demarree.prediction
+    ? { ...demarree, prediction: predictionLocalee }
+    : demarree;
   const factors = await predictionInputs(state.settings ?? {}, started.stops);
   const liveTour = freezePrediction(
     started,
@@ -966,5 +975,46 @@ export function leaveSummary() {
     liveTour: state.summaryArchived ? null : state.liveTour,
     highlightedStopId: null,
     fitToken: state.fitToken + 1,
+  });
+}
+
+/* ===== V1.28 lot 4 : recalcul silencieux avec le trafic au retour en ligne ===== */
+
+// UNE seule tentative par tournée : après l'échec ou le succès, la prévision
+// locale/estimée n'est pas relancée automatiquement (le bouton « Recalculer »
+// reste disponible pour l'utilisateur).
+let dernierRecalculSilencieuxId = null;
+
+/**
+ * Dès que l'appli repasse en ligne, une tournée en cours dont la prévision vient
+ * du téléphone (« local » ou « estimation ») est recalculée UNE fois avec le
+ * trafic, SANS changer l'ordre des arrêts restants (replanRemaining avec
+ * fixedOrder — jamais recalculateTraffic(), qui réoptimise l'ordre).
+ * Silencieux : ni capsule ni toast. En cas d'échec, la prévision locale est gardée.
+ */
+export async function recalculTraficSilencieux() {
+  const tour = getState().liveTour;
+  if (!tour || tour.status !== 'in_progress') return false;
+  const source = tour.prediction?.source;
+  if (source !== 'local' && source !== 'estimation') return false;
+  if (tour.id === dernierRecalculSilencieuxId) return false;
+  const { movable } = liveSplit(tour);
+  const fixedOrder = movable.map((stop) => stop.id);
+  if (fixedOrder.length === 0) return false;
+  dernierRecalculSilencieuxId = tour.id;
+  const timeout = creerTimeoutAbort(20_000);
+  try {
+    const done = await replanRemaining({ fixedOrder, signal: timeout.signal });
+    return Boolean(done);
+  } catch {
+    return false; // échec : on garde la prévision locale
+  } finally {
+    timeout.nettoyer();
+  }
+}
+
+if (globalThis.window) {
+  surConnectivite((online) => {
+    if (online) void recalculTraficSilencieux();
   });
 }

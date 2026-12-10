@@ -258,12 +258,18 @@ async function marquerEchecEvenements(evenements, motif, refuses) {
 
 /**
  * Envoie la file par lots de 50, dans l'ordre, et retire les événements acquittés.
- * @param {{automatique?: boolean}} [options] automatique = minuterie : respecte le backoff.
+ * V1.28 lot 2 : ne plus jamais s'interdire d'essayer — hors ligne, l'envoi est tenté
+ * quand la page est visible (une réponse serveur, même une erreur, prouve que le
+ * réseau est revenu ; cf. api.js). Le backoff reste respecté pour les essais
+ * automatiques ; l'option `force` (bouton « Reconnecter », lot 3) l'ignore.
+ * @param {{automatique?: boolean, force?: boolean}} [options] automatique = minuterie : respecte le backoff.
  */
-export function synchroniser({ automatique = false } = {}) {
+export function synchroniser({ automatique = false, force = false } = {}) {
   if (envoiEnCours) return envoiEnCours;
-  if (getUtilisateur() === null || getApercu() !== null || !estEnLigne()) return Promise.resolve();
-  if (automatique && Date.now() < prochainEssai) return Promise.resolve();
+  if (getUtilisateur() === null || getApercu() !== null) return Promise.resolve();
+  const pageVisible = globalThis.document?.visibilityState !== 'hidden';
+  if (!estEnLigne() && !force && !pageVisible) return Promise.resolve();
+  if (!force && automatique && Date.now() < prochainEssai) return Promise.resolve();
   envoiEnCours = (async () => {
     const file = await lireFile();
     let envoyes = 0;

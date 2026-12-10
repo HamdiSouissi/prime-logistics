@@ -67,7 +67,7 @@ import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
 import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
 import { arreterEnDirect } from './live-direct.js';
-import { demarrerConnectivite, estEnLigne, surConnectivite } from './connectivite.js';
+import { demarrerConnectivite, estEnLigne, forcerReconnexion, surConnectivite } from './connectivite.js';
 import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
 import { formatHeure24 } from './ui/format.js';
@@ -767,13 +767,19 @@ async function majCapsuleHorsLigne() {
   actionsEnAttente = await nombreEnAttente();
   const offline = !estEnLigne() || getState().offline;
   const texte = roots.offline.querySelector('.offline-capsule__text');
-  let iconeSync = roots.offline.querySelector('.offline-capsule__spin');
+  // L'icône de synchro préfixée porte seule .offline-capsule__spin ; celle du bouton
+  // « Reconnecter » porte aussi .offline-capsule__btn-icone (elle tourne pendant la
+  // reconnexion) : on l'exclut pour ne jamais la masquer ni la réutiliser.
+  let iconeSync = roots.offline.querySelector('.offline-capsule__spin:not(.offline-capsule__btn-icone)');
+  // V1.28 lot 3 : le bouton « Reconnecter » est visible seulement à l'état hors ligne.
+  const boutonReconnexion = roots.offline.querySelector('.offline-capsule__btn');
 
   if (offline) {
     attenteSyncDepuis = null;
     roots.offline.classList.remove('is-syncing');
     if (iconeSync) iconeSync.hidden = true;
     if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} action${actionsEnAttente > 1 ? 's' : ''} en attente` : 'Hors ligne';
+    if (boutonReconnexion) boutonReconnexion.hidden = false;
     roots.offline.hidden = false;
   } else if (actionsEnAttente > 0) {
     if (attenteSyncDepuis === null) attenteSyncDepuis = Date.now();
@@ -787,6 +793,7 @@ async function majCapsuleHorsLigne() {
       }
       iconeSync.hidden = false;
       if (texte) texte.textContent = `Synchronisation · ${actionsEnAttente} en attente`;
+      if (boutonReconnexion) boutonReconnexion.hidden = true;
       roots.offline.hidden = false;
     } else {
       roots.offline.hidden = true;
@@ -795,6 +802,7 @@ async function majCapsuleHorsLigne() {
     attenteSyncDepuis = null;
     roots.offline.classList.remove('is-syncing');
     if (iconeSync) iconeSync.hidden = true;
+    if (boutonReconnexion) boutonReconnexion.hidden = true;
     roots.offline.hidden = true;
   }
 
@@ -812,6 +820,61 @@ surConnectivite(() => { void majCapsuleHorsLigne(); });
 window.addEventListener('pl-sync', majCapsuleHorsLigne);
 window.setInterval(majCapsuleHorsLigne, 10000);
 majCapsuleHorsLigne();
+
+// V1.28 lot 3 : bouton « Reconnecter » de la capsule hors ligne — sécurité manuelle
+// quand la détection automatique tarde (iOS qui rend le réseau au retard).
+// forcerReconnexion() (connectivite.js) tente en parallèle une sonde /ping.txt et
+// une lecture API légère ; la première qui répond fait repasser l'appli en ligne,
+// puis la file est envoyée (force : backoff ignoré) et la prévision locale est
+// recalculée avec le trafic (lot 4, silencieux).
+let reconnexionEnCours = false;
+
+async function reconnecterManuellement() {
+  if (reconnexionEnCours) return;
+  reconnexionEnCours = true;
+  const bouton = roots.offline.querySelector('.offline-capsule__btn');
+  const icone = bouton?.querySelector('.offline-capsule__btn-icone');
+  const texte = bouton?.querySelector('.offline-capsule__btn-texte');
+  const debut = Date.now();
+  if (bouton) {
+    bouton.disabled = true; // pas de double appui
+    bouton.setAttribute('aria-label', 'Reconnexion en cours');
+    if (icone) icone.classList.add('offline-capsule__spin');
+    if (texte) texte.textContent = 'Reconnexion…';
+  }
+  let enAttenteAvant = 0;
+  let enLigneApres = false;
+  try {
+    const { nombreEnAttente } = await import('./sync-queue.js');
+    enAttenteAvant = await nombreEnAttente();
+    enLigneApres = await forcerReconnexion();
+  } catch {
+    enLigneApres = estEnLigne();
+  }
+  // Affiché au moins 800 ms même si la reconnexion est très rapide.
+  const restant = 800 - (Date.now() - debut);
+  if (restant > 0) await new Promise((resolve) => globalThis.setTimeout(resolve, restant));
+  if (bouton) {
+    bouton.disabled = false;
+    bouton.setAttribute('aria-label', 'Reconnecter maintenant');
+    if (icone) icone.classList.remove('offline-capsule__spin');
+    if (texte) texte.textContent = 'Reconnecter';
+  }
+  reconnexionEnCours = false;
+  if (enLigneApres) {
+    // La capsule disparaît ; pl-sync affiche « Synchronisé » ou « N actions envoyées »
+    // quand des actions sont parties. Si aucune n'était en attente : « Reconnecté ».
+    if (enAttenteAvant === 0) show({ icon: 'check', title: 'Reconnecté', duration: 3000 });
+    void majCapsuleHorsLigne();
+  } else {
+    // Les actions restent en attente, rien n'est perdu.
+    show({ icon: 'warning', title: 'Toujours hors ligne · Réessayez dans un instant', duration: 4000 });
+  }
+}
+
+roots.offline.querySelector('.offline-capsule__btn')?.addEventListener('click', () => {
+  void reconnecterManuellement();
+});
 
 // Aucun compteur : les durées affichées sont recalculées au retour dans l'application.
 document.addEventListener('visibilitychange', () => {

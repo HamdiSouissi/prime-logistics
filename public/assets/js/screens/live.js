@@ -5,7 +5,7 @@ import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import { chronoTournee } from '../chauffeur-lg.js';
 import { recalculateLive } from '../core/prediction.js';
-import { formaterDuree, niveauEcart } from '../ui/ecart.js';
+import { statsEcart } from '../ui/ecart.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen, openNavigationTo,
   markArrived, markDone, markFailed, openNavigationSettings, pauseLiveTour,
@@ -87,12 +87,9 @@ function stopState(stop) {
 /** Écart affiché par rapport à la prévision figée au départ (maquette D2). */
 function predictionStats(tour, forecast) {
   const current = nextStop(tour);
-  const diffS = Math.round(forecast?.diffS ?? 0);
-  const ecartMin = Math.round(diffS / 60);
-  const niveau = niveauEcart(ecartMin) ?? 'heure';
-  const diffLabel = niveau === 'heure' ? 'À l’heure' : niveau === 'avance' ? 'En avance de' : 'En retard de';
-  const diffValue = niveau === 'heure' ? '0 min' : formaterDuree(ecartMin);
-  const diffTone = { heure: '', avance: 'success', retard: 'warning', retard_fort: 'orange', retard_critique: 'danger' }[niveau];
+  // V1.28 lot 4 : sans prévision exploitable, « Écart · — » — jamais
+  // « À l'heure · 0 min » par défaut (fin « — » déjà gérée plus bas).
+  const { label: diffLabel, value: diffValue, tone: diffTone } = statsEcart(forecast);
   // Plus d'arrêt : l'arrivée prévue est celle au dépôt (maintenant + dernier tronçon).
   const lastLeg = (tour.plan?.legs ?? []).at(-1);
   const depotEta = !current && tour.status !== 'completed' && lastLeg
