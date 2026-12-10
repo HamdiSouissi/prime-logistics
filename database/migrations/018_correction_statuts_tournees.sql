@@ -1,5 +1,7 @@
 -- Prime Logistics V1.3.x — Script 018 : CORRECTION DES DONNÉES (à lancer à la main).
 --
+-- Vérifier d'abord SELECT NOW(), CURDATE(); (fuseau du serveur MySQL = Europe/Paris)
+--
 -- À exécuter APRÈS la migration 017 (colonnes `statut` / `incomplete`).
 -- NE PAS mettre en place en boucle (cron) : le filet de sécurité de l'application
 -- (StatutTourneeService::cloturerPassees, appelé au chargement du planning, de
@@ -30,12 +32,19 @@ SET t.statut = 'terminee',
           WHERE a.tournee_id = t.id AND a.fin_sur_place IS NOT NULL),
         t.depart_reel,
         NOW()
-    )
+    ),
+    -- RGPD : aligné sur StatutTourneeService::cloturerPassees — la dernière position
+    -- connue est effacée à la clôture.
+    t.derniere_lat = NULL,
+    t.derniere_lng = NULL,
+    t.derniere_position_le = NULL
 WHERE t.statut IN ('en_cours', 'preparee')
   AND (
         t.date < CURDATE()                                   -- jours précédents
      OR (t.date = CURDATE()                                  -- aujourd'hui : uniquement
-         AND NOT EXISTS (SELECT 1 FROM arrets a              -- les tournées entièrement traitées
+         AND EXISTS (SELECT 1 FROM arrets a2                 -- une tournée avec des points
+                      WHERE a2.tournee_id = t.id)            -- (jamais une tournée en cours vide)
+         AND NOT EXISTS (SELECT 1 FROM arrets a              -- entièrement traitée
                           WHERE a.tournee_id = t.id AND a.statut = 'prevu'))
   );
 
