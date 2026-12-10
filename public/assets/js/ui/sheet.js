@@ -104,6 +104,14 @@ export function releaseSheet() {
   activeSheet = null;
 }
 
+/**
+ * V1.29 : cran du panneau actif ('reduced' ou 'full'), ou null s'il n'y en a aucun.
+ * Sert à restaurer la position quand un écran reconstruit sa fenêtre.
+ */
+export function getPositionPanneau() {
+  return activeSheet?.position ?? null;
+}
+
 function handleViewportResize() {
   const entry = activeSheet;
   const height = viewportHeight();
@@ -280,19 +288,23 @@ export function sheetHandle() {
 /**
  * Installe le panneau : poignée bouton, glissement depuis l'en-tête et la liste,
  * clavier et retour du clavier virtuel.
+ * V1.29 : `position` démarre le panneau directement au cran demandé (celui
+ * mémorisé avant une reconstruction), sans animation.
  */
-export function initSheet(sheet, { header, scroller } = {}) {
+export function initSheet(sheet, { header, scroller, position } = {}) {
   const handle = sheet.querySelector('.sheet-handle');
   if (!handle) return null;
+
+  const positionInitiale = POSITIONS.includes(position) ? position : DEFAULT_POSITION;
 
   const entry = {
     sheet,
     handle,
     header: header ?? handle.parentElement,
     scroller: scroller ?? sheet.querySelector('.sheet-scroll'),
-    position: DEFAULT_POSITION,
-    previous: DEFAULT_POSITION,
-    offset: offsetFor(DEFAULT_POSITION),
+    position: positionInitiale,
+    previous: positionInitiale,
+    offset: offsetFor(positionInitiale),
     keyboardOpen: false,
     keyboardHeight: fullHeight(),
     baselineViewport: viewportHeight(),
@@ -302,7 +314,7 @@ export function initSheet(sheet, { header, scroller } = {}) {
 
   activeSheet = entry;
   lastViewportHeight = entry.baselineViewport;
-  applyPosition(entry, DEFAULT_POSITION, false);
+  applyPosition(entry, positionInitiale, false);
   handle.setAttribute('aria-label', 'Agrandir ou réduire le panneau');
 
   handle.addEventListener('click', () => {

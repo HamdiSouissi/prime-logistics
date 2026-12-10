@@ -1,6 +1,6 @@
 import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
-import { initSheet, sheetHandle } from '../ui/sheet.js';
+import { getPositionPanneau, initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatLeg, windowLabel } from '../ui/format.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
@@ -298,8 +298,61 @@ function departNode(state) {
   return el('span', { className: 'stat__time-wrap' }, [btn]);
 }
 
+/* ===== V1.29 : rendu conditionnel de la fenêtre « Tournée prête » =====
+   La fenêtre n'est reconstruite que si une donnée qu'elle affiche change.
+   Les références d'objets suffisent : setState remplace toujours les objets
+   modifiés, et connectivite.js n'écrit plus state.offline sans changement de
+   valeur (sinon chaque réponse API reconstruisait l'écran complet).
+   Retouche 2 : le compteur d'entrées sur l'écran (prime:screen-change, émis par
+   app.js avant chaque rendu du nouvel écran) fait partie de la clé — à chaque
+   entrée sur l'écran la fenêtre est reconstruite UNE fois (initSheet rappelé,
+   donc activeSheet, --sheet-visible-height et marges de la carte corrects) ;
+   tant qu'on reste sur l'écran, la règle actuelle s'applique. */
+
+let derniereCleRenduTour = null;
+let dernierTourAnime = null;
+let entreesSurEcranTour = 0;
+
+window.addEventListener('prime:screen-change', (event) => {
+  if (event.detail?.screen === SCREENS.TOUR) entreesSurEcranTour += 1;
+});
+
+function cleDeRenduTour(state) {
+  return [
+    entreesSurEcranTour,
+    state.tour,
+    state.tourEdit,
+    state.stops,
+    state.depot,
+    state.departAt,
+    state.loading,
+    state.offline,
+    state.settings,
+    state.loadedTourType,
+    state.liveTour,
+    state.tourReturnToDepot,
+  ];
+}
+
+function memeCleRendu(a, b) {
+  return Array.isArray(a) && Array.isArray(b)
+    && a.length === b.length
+    && a.every((valeur, index) => valeur === b[index]);
+}
+
 /** Construit l'écran « Tournée prête » (maquette D5). */
 export function renderTour(root, state) {
+  const cle = cleDeRenduTour(state);
+  // Clé identique et fenêtre déjà présente : rien de neuf à afficher — on ne
+  // touche pas au DOM (position du panneau, défilement et chiffres intacts).
+  if (memeCleRendu(cle, derniereCleRenduTour) && root.children?.length) return;
+  derniereCleRenduTour = cle;
+
+  // Quand une reconstruction est nécessaire, le cran du panneau et le défilement
+  // de la liste d'avant sont conservés.
+  const positionAvant = getPositionPanneau();
+  const scrollTopAvant = root.querySelector?.('.sheet-scroll')?.scrollTop ?? 0;
+
   clear(root);
   const tour = state.tour;
   if (!tour) {
@@ -310,7 +363,7 @@ export function renderTour(root, state) {
   }
 
   if (state.tourEdit) {
-    renderEditor(root, state);
+    renderEditor(root, state, positionAvant);
     return;
   }
 
@@ -421,9 +474,15 @@ export function renderTour(root, state) {
     attrs: { 'aria-label': 'Résultat de la tournée' },
   }, [header, fixed, content, el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton])]);
 
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
-  animateCounters(sheet);
+  content.scrollTop = scrollTopAvant;
+  // V1.29 : les chiffres ne recomptent que pour une NOUVELLE tournée (référence
+  // différente de la dernière animée), jamais sur une simple mise à jour.
+  if (tour !== dernierTourAnime) {
+    dernierTourAnime = tour;
+    animateCounters(sheet);
+  }
 }
 
 /* ===== « Réorganiser la tournée » (maquettes R1–R4, validées le 29/11/2026) ===== */
@@ -487,7 +546,7 @@ function lockedRow(state, label, eta, leg, last, exact = false) {
 }
 
 /** Écran d'édition : même panneau, poignées ⠿, chiffres recalculés en direct. */
-function renderEditor(root, state) {
+function renderEditor(root, state, positionAvant = null) {
   const tour = state.tour;
   const edit = state.tourEdit;
   const ctx = editContext(state);
@@ -563,7 +622,7 @@ function renderEditor(root, state) {
     attrs: { 'aria-label': 'Réorganiser la tournée' },
   }, [header, fixed, content, footer]);
 
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
   content.scrollTop = editScrollTop;
   attachDrag(list, content, { getOrder: () => getState().tourEdit?.order ?? [], apply: applyOrder });

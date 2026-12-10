@@ -39,6 +39,15 @@ let traceCapsuleMode = null;
 let followUser = false;
 let programmaticMove = false;
 let programmaticTimer = 0;
+// V1.29 : après un glisser/zoom manuel, plus de recadrage automatique jusqu'au
+// prochain changement de fitToken ou d'écran, ou un appui sur « Recentrer ».
+let cadrageBloqueParUtilisateur = false;
+let dernierFitTokenVvu = null;
+let dernierSurlignageVvu = null;
+// Marges hautes/basses au dernier cadrage — pour le recadrage unique anti-rebond.
+let dernierCadrageHaut = null;
+let dernierCadrageBas = null;
+let timerRecadrageMarges = 0;
 
 function token(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -48,9 +57,11 @@ function token(name, fallback) {
 const MARKER_EDGE = 18;
 const TOP_INSET_FALLBACK = 96;
 
-/** Bas réel des barres hautes : capsule d'installation et en-tête, y compris la barre en verre. */
+/** Bas réel des barres hautes : capsule d'installation et en-tête, y compris la barre en verre.
+ *  V1.29 : les notifications temporaires (#island-root .island) ne sont plus comptées —
+ *  leur arrivée et leur départ recadraient la carte à chaque fois. */
 function topCovered(mapRect) {
-  const bars = [document.getElementById('app-header'), document.querySelector('#island-root .island')];
+  const bars = [document.getElementById('app-header')];
   const bottom = bars.reduce((max, node) => {
     if (!node || node.closest('[hidden]')) return max;
     const rect = node.getBoundingClientRect();
@@ -251,11 +262,50 @@ export function latLngFromPointer(event) {
   return { lat: latLng.lat, lng: latLng.lng };
 }
 
-/** Recalcule les marges après un changement de cran et recadre si une zone est connue. */
+/** Mémorise les marges utilisées au dernier cadrage réel de la carte. */
+function marquerCadrage(insets) {
+  dernierCadrageHaut = insets.paddingTopLeft[1];
+  dernierCadrageBas = insets.paddingBottomRight[1];
+}
+
+/** Vrai si la marge haute ou basse a bougé de plus de 24 px depuis le dernier cadrage. */
+function margesOntChange(insets) {
+  if (dernierCadrageHaut === null || dernierCadrageBas === null) return true;
+  return Math.abs(insets.paddingTopLeft[1] - dernierCadrageHaut) > 24
+    || Math.abs(insets.paddingBottomRight[1] - dernierCadrageBas) > 24;
+}
+
+/**
+ * V1.29 : quand les marges changent (fenêtre qui s'ouvre, se réduit, s'agrandit),
+ * recadrer une seule fois quand elles sont stables — anti-rebond de 350 ms après
+ * le dernier changement, et seulement si la marge haute ou basse a bougé de plus
+ * de 24 px depuis le dernier cadrage. Un seul fitBounds animé (0,35 s).
+ */
+function planifierRecadrageMarges() {
+  if (!map || !lastBounds || cadrageBloqueParUtilisateur) return;
+  if (!margesOntChange(mapInsets())) return;
+  window.clearTimeout(timerRecadrageMarges);
+  timerRecadrageMarges = window.setTimeout(() => {
+    timerRecadrageMarges = 0;
+    if (!map || !lastBounds || cadrageBloqueParUtilisateur) return;
+    const ins = mapInsets();
+    if (!margesOntChange(ins)) return;
+    const fluide = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    mouvementProgramme(() => map.fitBounds(lastBounds, {
+      ...ins,
+      maxZoom: 15,
+      animate: fluide,
+      duration: 0.35,
+    }));
+    marquerCadrage(ins);
+  }, 350);
+}
+
+/** Recalcule les marges après un changement de cran ; recadrage unique une fois stabilisées. */
 export function refreshMapInsets() {
   if (!map) return;
   map.invalidateSize({ animate: false, pan: false });
-  if (lastBounds) fitCurrentBounds();
+  planifierRecadrageMarges();
 }
 
 /** Configuration unique des tuiles partagée par chauffeur et bureau. */
@@ -325,12 +375,22 @@ export function initMap(dataset) {
 
   // V1.1.2 D2 : déplacer ou zoomer la carte à la main quitte le mode « Suivi » ;
   // les recentrages programmés du suivi lui-même ne le quittent pas.
-  map.on('dragstart', () => stopFollowUser());
+  // V1.29 : un geste manuel bloque aussi tout recadrage automatique jusqu'au
+  // prochain changement de fitToken/d'écran ou un appui sur « Recentrer ».
+  map.on('dragstart', () => {
+    stopFollowUser();
+    cadrageBloqueParUtilisateur = true;
+  });
   map.on('zoomstart', () => {
-    if (!programmaticMove) stopFollowUser();
+    if (!programmaticMove) {
+      stopFollowUser();
+      cadrageBloqueParUtilisateur = true;
+    }
   });
   window.addEventListener('resize', () => map?.invalidateSize());
-  // L'arrivée ou le retrait de la capsule change l'inset haut : recadrer sans attendre un changement d'écran.
+  // V1.29 : l'îlot ne compte plus dans l'inset haut (topCovered) — son arrivée et
+  // son retrait ne recadrent plus la carte ; l'observateur ne rafraîchit que la
+  // géométrie, le recadrage anti-rebond ne partant que si une marge a bougé.
   const islandRoot = document.getElementById('island-root');
   if (islandRoot) new MutationObserver(() => refreshMapInsets()).observe(islandRoot, { childList: true });
   return map;
@@ -385,6 +445,19 @@ export function setHomeRoute(route) {
   }
 }
 
+/**
+ * V1.29 : marque un mouvement de carte comme programmé — le drapeau couvre toute
+ * l'animation (zoomstart peut arriver après) et le geste ne compte pas comme
+ * manuel : ni « Suivi » quitté, ni recadrage automatique bloqué.
+ */
+function mouvementProgramme(deplacer) {
+  programmaticMove = true;
+  window.clearTimeout(programmaticTimer);
+  deplacer();
+  map.once('moveend', () => { programmaticMove = false; });
+  programmaticTimer = window.setTimeout(() => { programmaticMove = false; }, 900);
+}
+
 /** Centre un point dans la partie de carte visible au-dessus du panneau. */
 function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
   const insets = mapInsets();
@@ -392,7 +465,7 @@ function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
   const shiftX = (insets.paddingBottomRight[0] - insets.paddingTopLeft[0]) / 2;
   const shiftY = (insets.paddingBottomRight[1] - insets.paddingTopLeft[1]) / 2;
   const center = map.unproject(L.point(projected.x + shiftX, projected.y + shiftY), zoom);
-  map.setView(center, zoom, { animate, duration: animate ? 0.5 : 0 });
+  mouvementProgramme(() => map.setView(center, zoom, { animate, duration: animate ? 0.5 : 0 }));
 }
 
 /** Marqueur numéroté compact pour le bureau (TourneeType.html : 22 px + bordure 2,5 px). */
@@ -1122,12 +1195,20 @@ export function renderMap(state) {
 
   const insets = mapInsets();
   const homeKey = (state.screen === 'home' || state.screen === 'summary') && home ? `${home.lat},${home.lng}` : '';
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${state.historyPlanned?.affectation?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${homeKey}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
+  // V1.29 : les marges ne font plus partie de la clé — l'ouverture, la réduction
+  // ou l'agrandissement d'une fenêtre ne déclenchent plus de recadrage ici ;
+  // planifierRecadrageMarges() s'en charge une fois les marges stabilisées.
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${state.historyPlanned?.affectation?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${homeKey}`;
   const screenChanged = lastScreen !== state.screen;
+  const fitTokenChanged = dernierFitTokenVvu !== state.fitToken;
+  // Un changement de fitToken ou d'écran lève le blocage laissé par un geste manuel.
+  if (screenChanged || fitTokenChanged) cadrageBloqueParUtilisateur = false;
+  let vientDeCadre = false;
   if (state.screen === 'addpoint' && addPointPoint) {
     // V1.1.2 D3 : formulaire plus haut ; l'épingle reste au centre de la bande de carte libre.
     lastFitKey = fitKey;
     panToVisible(L.latLng(addPointPoint), 15, !screenChanged);
+    vientDeCadre = true;
     // La feuille finit de monter après le premier cadrage : recadrage une fois en place.
     if (screenChanged) {
       window.setTimeout(() => {
@@ -1136,23 +1217,37 @@ export function renderMap(state) {
     }
   } else if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     lastFitKey = fitKey;
-    const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
-    const centreActuel = typeof map.getCenter === 'function' ? map.getCenter() : null;
-    const grandSaut = !centreActuel || centreActuel.distanceTo(lastBounds.getCenter()) > 20000;
-    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged && !isBureauTourType && !grandSaut });
+    // Geste manuel en cours : aucun recadrage automatique (la clé reste synchronisée
+    // pour éviter un second cadrage à la levée du blocage).
+    if (!(cadrageBloqueParUtilisateur && !screenChanged)) {
+      const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
+      const centreActuel = typeof map.getCenter === 'function' ? map.getCenter() : null;
+      const grandSaut = !centreActuel || centreActuel.distanceTo(lastBounds.getCenter()) > 20000;
+      mouvementProgramme(() => map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged && !isBureauTourType && !grandSaut }));
+      vientDeCadre = true;
+      marquerCadrage(insets);
+    }
   } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
-    // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
     lastFitKey = fitKey;
-    // Aucun point : la carte se centre sur la position actuelle (zoom rue), sinon sur Paris.
-    if (lastUserPosition) panToVisible(L.latLng(lastUserPosition.lat, lastUserPosition.lng), 15, false);
-    else map.setView([48.8566, 2.3522], 12, { animate: false });
+    if (!(cadrageBloqueParUtilisateur && !screenChanged)) {
+      // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
+      // Aucun point : la carte se centre sur la position actuelle (zoom rue), sinon sur Paris.
+      if (lastUserPosition) panToVisible(L.latLng(lastUserPosition.lat, lastUserPosition.lng), 15, false);
+      else map.setView([48.8566, 2.3522], 12, { animate: false });
+      vientDeCadre = true;
+    }
   }
 
   lastScreen = state.screen;
+  dernierFitTokenVvu = state.fitToken;
 
   // À l'entrée d'un écran, le surlignage ne doit pas écraser le cadrage de la tournée
   // en centrant le marqueur sous le panneau : le recentrage manuel reste disponible.
-  if (state.highlightedStopId && !screenChanged) {
+  // V1.29 : le recentrage sur l'arrêt surligné n'a lieu que quand le surlignage CHANGE
+  // par rapport au rendu précédent, et jamais dans un rendu qui vient de faire un fitBounds.
+  const surlignageChange = state.highlightedStopId !== dernierSurlignageVvu;
+  dernierSurlignageVvu = state.highlightedStopId;
+  if (state.highlightedStopId && !screenChanged && surlignageChange && !vientDeCadre) {
     const marker = stopMarkers.get(state.highlightedStopId);
     if (marker) {
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1171,14 +1266,19 @@ export function cartePourTest() {
  };
 }
 
-/** Recentrage manuel demandé par le bouton flottant, avec un glissement doux. */
+/** Recentrage manuel demandé par le bouton flottant, avec un glissement doux.
+ *  V1.29 : appui sur « Recentrer » — lève le blocage laissé par un geste manuel
+ *  et mémorise les marges utilisées pour le prochain cadrage anti-rebond. */
 export function fitCurrentBounds() {
   if (!lastBounds || !map) return;
+  cadrageBloqueParUtilisateur = false;
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  map.fitBounds(lastBounds, {
-    ...mapInsets(),
+  const insets = mapInsets();
+  mouvementProgramme(() => map.fitBounds(lastBounds, {
+    ...insets,
     maxZoom: 15,
     animate: smooth,
     duration: smooth ? 0.6 : 0,
-  });
+  }));
+  marquerCadrage(insets);
 }

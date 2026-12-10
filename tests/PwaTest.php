@@ -367,9 +367,11 @@ $check(
         && !str_contains($liveScreenJs, 'chooserShown: true')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
         // V1.1 L7 : le chrono de l'écran « En pause » est le seul compteur autorisé.
+        // V1.29 retouche 1 : la minuterie de 60 s qui rafraîchit les valeurs
+        // dépendant de l'heure rejoint le chrono — au-delà de ces deux-là,
+        // tout setInterval reste interdit dans l'écran « Tournée en cours ».
         && (static function ($js): bool {
-            $pos = strpos($js, 'V1.1 L7');
-            return $pos !== false ? !str_contains(substr($js, 0, $pos), 'setInterval') : !str_contains($js, 'setInterval');
+            return substr_count($js, 'setInterval') === 2;
         })($liveScreenJs)
 );
 $check(
@@ -674,7 +676,7 @@ $check(
 $check(
     'même panneau sur accueil et tournée, sans ancien état booléen',
     str_contains($homeJs, 'initSheet(sheet, { header, scroller: content })')
-        && str_contains($tourJs, 'initSheet(sheet, { header, scroller: content })')
+        && str_contains($tourJs, 'initSheet(sheet, { header, scroller: content, position: positionAvant })')
         && !str_contains($homeJs . $tourJs . $stateJs . $mapJs, 'sheetExpanded')
 );
 

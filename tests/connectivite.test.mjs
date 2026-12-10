@@ -104,7 +104,7 @@ globalThis.fetch = async (url, options) => {
   return { ok: true, status: 200, json: async () => ({ ok: true, data: {} }) };
 };
 
-const { getState } = await import('../public/assets/js/state.js');
+const { getState, subscribe } = await import('../public/assets/js/state.js');
 const conn = await import('../public/assets/js/connectivite.js');
 const auth = await import('../public/assets/js/auth.js');
 const sync = await import('../public/assets/js/sync-queue.js');
@@ -199,6 +199,28 @@ await sync.synchroniser();
 assert.equal(appelsToursSync >= 1, true, "l'envoi est tenté même hors ligne");
 assert.equal(conn.estEnLigne(), true, "la réponse 200 de tours.sync repasse l'appli en ligne");
 assert.equal(await sync.nombreEnAttente(), 1, 'événement non acquitté (results vide) : gardé dans la file');
+
+// 6. V1.29 : appliquerEtat() n'écrit state.offline que si la valeur change.
+// signalerSuccesReseau() arrive sur chaque réponse API : le même appel répété
+// ne doit plus déclencher de setState (donc aucun redraw complet de l'écran).
+let ecrituresEtat = 0;
+const desabonnerEtat = subscribe(() => { ecrituresEtat += 1; });
+conn.signalerSuccesReseau();
+conn.signalerSuccesReseau();
+assert.equal(getState().offline, false);
+assert.equal(ecrituresEtat, 0, 'rester en ligne n’écrit pas l’état');
+pingMode = 'down';
+await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
+assert.equal(getState().offline, true);
+assert.equal(ecrituresEtat, 1, 'le passage hors ligne n’écrit l’état qu’une fois');
+pingMode = 'ok';
+await conn.verifierReseau({ delaisAvantEssaiMs: [0, 5, 5] });
+assert.equal(getState().offline, false);
+assert.equal(ecrituresEtat, 2, 'le retour en ligne n’écrit l’état qu’une fois');
+conn.signalerSuccesReseau();
+conn.signalerSuccesReseau();
+assert.equal(ecrituresEtat, 2, 'une réponse API de plus en ligne n’écrit rien');
+desabonnerEtat();
 
 console.log('OK connectivite.test.mjs');
 process.exit(0);

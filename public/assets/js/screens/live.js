@@ -1,5 +1,5 @@
 import { clear, el, icon } from '../ui/dom.js';
-import { initSheet, sheetHandle } from '../ui/sheet.js';
+import { getPositionPanneau, initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatHeure24, windowLabel } from '../ui/format.js';
 import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
@@ -45,7 +45,19 @@ function fitAfterEntryAnimation() {
 }
 
 window.addEventListener('prime:screen-change', (event) => {
-  if (event.detail?.screen === 'live') fitAfterEntryAnimation();
+  const ecran = event.detail?.screen;
+  if (ecran === 'live') {
+    // V1.29 retouche 2 : entrée sur l'écran → la clé de rendu change → la
+    // fenêtre sera reconstruite une fois (initSheet rappelé).
+    entreesSurEcranLive += 1;
+    fitAfterEntryAnimation();
+    // Les valeurs viennent d'être rendues : la première mise à jour aura lieu
+    // 60 s plus tard (pas d'immédiate à l'entrée).
+    demarrMinuterieValeurs(false);
+  } else {
+    // V1.29 retouche 1 : on quitte l'écran → minuterie arrêtée.
+    arretMinuterieValeurs();
+  }
 });
 
 function clock(iso) {
@@ -84,8 +96,12 @@ function stopState(stop) {
   return 'pending';
 }
 
-/** Écart affiché par rapport à la prévision figée au départ (maquette D2). */
-function predictionStats(tour, forecast) {
+/**
+ * Les trois chiffres de l'écran live (prochain arrêt, fin, écart), calculés depuis
+ * la prévision courante. V1.29 retouche 1 : partagé entre la construction
+ * (createStats) et le rafraîchissement de 60 s — les deux doivent rester identiques.
+ */
+function itemsStatsLive(tour, forecast) {
   const current = nextStop(tour);
   // V1.28 lot 4 : sans prévision exploitable, « Écart · — » — jamais
   // « À l'heure · 0 min » par défaut (fin « — » déjà gérée plus bas).
@@ -99,11 +115,16 @@ function predictionStats(tour, forecast) {
     ? '—'
     : current.status === 'arrived' ? clock(current.arrivedAt) : `~${clock(forecast?.etaAt?.[current.id])}`;
 
-  return createStats([
+  return [
     { label: current?.status === 'arrived' ? 'Arrivé à' : 'Arrivée prévue', value: nextArrival },
     { label: 'Fin prévue', value: forecast?.endAt ? `~${clock(forecast.endAt)}` : depotEta ? `~${clock(depotEta)}` : '—' },
     { label: diffLabel, value: diffValue, tone: diffTone },
-  ]);
+  ];
+}
+
+/** Écart affiché par rapport à la prévision figée au départ (maquette D2). */
+function predictionStats(tour, forecast) {
+  return createStats(itemsStatsLive(tour, forecast));
 }
 
 /** Bouton d'action : icône au-dessus du libellé (64 px), désactivé = estompé. */
@@ -266,8 +287,120 @@ function stopLine(stop, { active, eta }) {
   ]);
 }
 
+/* ===== V1.29 : rendu conditionnel de la fenêtre « Tournée en cours » =====
+   Seules la tournée en cours et l'édition d'ordre affichée méritent une
+   reconstruction : tout autre setState (connectivité, synchro, réglages…)
+   laisse la fenêtre intacte — position, défilement et chiffres intacts.
+   Retouche 2 : le compteur d'entrées sur l'écran (prime:screen-change, émis par
+   app.js avant chaque rendu du nouvel écran) fait partie de la clé — à chaque
+   entrée sur l'écran la fenêtre est reconstruite UNE fois (initSheet rappelé,
+   donc activeSheet, --sheet-visible-height et marges de la carte corrects) ;
+   tant qu'on reste, la règle actuelle s'applique. */
+
+let derniereCleRenduLive = null;
+let entreesSurEcranLive = 0;
+
+function cleDeRenduLive(state) {
+  return [entreesSurEcranLive, state.liveTour, state.liveEdit];
+}
+
+function memeCleRendu(a, b) {
+  return Array.isArray(a) && Array.isArray(b)
+    && a.length === b.length
+    && a.every((valeur, index) => valeur === b[index]);
+}
+
+/* ===== V1.29 retouche 1 : valeurs qui dépendent de l'heure =====
+   Tant que l'écran est affiché ET la page visible, une minuterie de 60 s
+   réécrit uniquement les textes concernés (cartes de chiffres, heures de la
+   liste) SANS reconstruire la fenêtre : pas d'initSheet rappelé (donc pas de
+   doublons d'écouteurs), position du panneau et défilement intacts. */
+
+const INTERVALLE_VALEURS_MS = 60000;
+let minuterieValeursLive = 0;
+// Nœuds capturés au dernier rendu de la fenêtre principale : { tour, cartes,
+// lignesEta, depotEta }. Mis à null dès qu'une autre variante est rendue.
+let refsTemporelles = null;
+
+function arretMinuterieValeurs() {
+  window.clearInterval(minuterieValeursLive);
+  minuterieValeursLive = 0;
+}
+
+/** Réécrit une carte de chiffres exactement comme createStats le construit. */
+function majCarteStat(carte, item) {
+  if (!carte) return;
+  const label = carte.querySelector('.stat__label');
+  const valeur = carte.querySelector('.stat__value');
+  if (label) {
+    label.textContent = String(item.label ?? '');
+    label.setAttribute('title', String(item.label ?? ''));
+  }
+  if (!valeur) return;
+  const texte = String(item.value ?? '—');
+  valeur.textContent = texte;
+  valeur.className = `stat__value${item.tone ? ` stat__value--${item.tone}` : ''}`;
+  valeur.dataset.n = String(Math.max(4, texte.length));
+  valeur.style.setProperty('--n', valeur.dataset.n);
+  valeur.setAttribute('title', texte);
+}
+
+function rafraichirValeursTemporelles() {
+  if (document.visibilityState === 'hidden') return;
+  if (getState().screen !== 'live' || !refsTemporelles) return;
+  const { tour, cartes, lignesEta, depotEta } = refsTemporelles;
+  // La tournée capturée est celle affichée : toute action terrain la remplace
+  // et reconstruit la fenêtre (nouvelles références capturées au rendu).
+  const forecast = recalculateLive(tour);
+  const items = itemsStatsLive(tour, forecast);
+  const rangsCartes = cartes.querySelectorAll?.('.stat') ?? [];
+  items.forEach((item, index) => majCarteStat(rangsCartes[index], item));
+  const current = nextStop(tour);
+  for (const [stopId, span] of lignesEta) {
+    if (!span) continue;
+    const stop = tour.stops.find((item) => item.id === stopId);
+    if (!stop || ['done', 'failed', 'skipped'].includes(stop.status)) continue;
+    if (stop.id === current?.id) continue; // « En route » / « Arrivé à » : horaires absolus
+    const eta = forecast?.etaAt?.[stop.id] ?? stop.etaAt;
+    span.textContent = eta ? `~${clock(eta)}` : '';
+  }
+  if (depotEta) depotEta.textContent = forecast?.endAt ? `~${clock(forecast.endAt)}` : '';
+}
+
+function demarrMinuterieValeurs(miseAJourImmediante) {
+  arretMinuterieValeurs();
+  if (miseAJourImmediante) rafraichirValeursTemporelles();
+  // Minuterie active seulement page visible ; arrêtée sinon (visibilitychange).
+  if (document.visibilityState !== 'hidden') {
+    minuterieValeursLive = window.setInterval(rafraichirValeursTemporelles, INTERVALLE_VALEURS_MS);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') {
+    arretMinuterieValeurs();
+    return;
+  }
+  // Retour au premier plan : reprise de la minuterie avec une mise à jour immédiate.
+  if (getState().screen === 'live') demarrMinuterieValeurs(true);
+});
+
 /** Construit l'écran « Tournée en cours » (maquette D2). */
 export function renderLive(root, state) {
+  const cle = cleDeRenduLive(state);
+  // Clé identique et fenêtre déjà présente : on ne touche pas au DOM.
+  if (memeCleRendu(cle, derniereCleRenduLive) && root.children?.length) return;
+  derniereCleRenduLive = cle;
+  // Toute reconstruction repart de références neuves ; les branches sans fenêtre
+  // principale (pause, édition, aucune tournée) laissent null : la minuterie
+  // de 60 s ne fait alors rien.
+  refsTemporelles = null;
+
+  // Quand une reconstruction est nécessaire, le cran du panneau et le défilement
+  // de la liste d'avant sont conservés.
+  const positionAvant = getPositionPanneau();
+  const scrollTopAvant = root.querySelector?.('.sheet-scroll')?.scrollTop ?? 0;
+
   clear(root);
 
   if (!state.liveTour) {
@@ -283,13 +416,13 @@ export function renderLive(root, state) {
   }
 
   if (state.liveEdit && state.liveTour.status === 'in_progress') {
-    renderLiveEditor(root, state);
+    renderLiveEditor(root, state, positionAvant);
     return;
   }
 
   // V1.1 L7 : pendant la pause, la tournée devient l'écran « En pause ».
   if (state.liveTour.status === 'paused') {
-    renderPaused(root, state);
+    renderPaused(root, state, positionAvant);
     return;
   }
 
@@ -319,9 +452,11 @@ export function renderLive(root, state) {
 
   const delayMin = Math.round((Number(tour.plan?.traffic?.delayS ?? tour.trafficDelayS) || 0) / 60);
   const liveTraffic = Boolean(tour.plan?.traffic?.used);
+  // V1.29 retouche 1 : la grille de chiffres est capturée pour la minuterie de 60 s.
+  const cartesStats = predictionStats(tour, forecast);
   const controls = el('div', { className: 'pl-fixed pl-fixed--always' }, [
     current ? nextStopHead(current, tour, position) : depotHead(tour),
-    el('div', { className: 'pl-open-only' }, [predictionStats(tour, forecast)]),
+    el('div', { className: 'pl-open-only' }, [cartesStats]),
     current ? actionsRow(current) : depotActions(tour),
     el('div', { className: 'pl-navrow' }, [
       el('span', { className: 'pl-navrow__app' }, [
@@ -341,13 +476,21 @@ export function renderLive(root, state) {
     liveSection(tour, settled),
   ]);
 
-  const rows = tour.stops.map((stop) => stopLine(stop, {
-    active: stop.id === current?.id,
-    eta: forecast?.etaAt?.[stop.id] ?? stop.etaAt,
-  }));
+  // V1.29 retouche 1 : les lignes « ~HH:MM » sont capturées (par identifiant
+  // d'arrêt) pour la minuterie de 60 s.
+  const lignesEta = new Map();
+  const rows = tour.stops.map((stop) => {
+    const ligne = stopLine(stop, {
+      active: stop.id === current?.id,
+      eta: forecast?.etaAt?.[stop.id] ?? stop.etaAt,
+    });
+    lignesEta.set(stop.id, ligne.querySelector('.pl-live-row__state'));
+    return ligne;
+  });
+  let ligneDepotEta = null;
   if (tour.depot) {
     const city = cityOf(tour.depot.label);
-    rows.push(el('div', { className: 'pl-order' }, [
+    const ligneRetour = el('div', { className: 'pl-order' }, [
       el('span', { className: 'pl-tile pl-tile--sm' }, [icon('houseFill', 12, { fill: true })]),
       el('div', { className: 'pl-order__body pl-order__body--last' }, [
         el('div', { className: 'pl-order__label' }, [
@@ -356,7 +499,9 @@ export function renderLive(root, state) {
         ]),
         el('span', { className: 'pl-live-row__state', text: forecast?.endAt ? `~${clock(forecast.endAt)}` : '' }),
       ]),
-    ]));
+    ]);
+    ligneDepotEta = ligneRetour.querySelector('.pl-live-row__state');
+    rows.push(ligneRetour);
   }
 
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [el('div', { className: 'pl-group' }, rows)]);
@@ -379,12 +524,13 @@ export function renderLive(root, state) {
   }, [header, controls, content, el('div', { className: 'pl-safe' })]);
   sheet.dataset.reducedHeight = current ? '262' : '200';
 
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
-
-  requestAnimationFrame(() => {
-    if (content.isConnected) content.scrollTop = 0;
-  });
+  // V1.29 : la liste garde son défilement (elle était remise en haut à chaque
+  // rendu) ; premier affichage d'une tournée, scrollTopAvant vaut 0.
+  if (scrollTopAvant > 0) content.scrollTop = scrollTopAvant;
+  // V1.29 retouche 1 : références capturées pour le rafraîchissement de 60 s.
+  refsTemporelles = { tour, cartes: cartesStats, lignesEta, depotEta: ligneDepotEta };
 }
 
 
@@ -448,7 +594,7 @@ function lockTail() {
 }
 
 /** Écran « Tournée en cours · Réorganiser » : seuls les arrêts restants bougent. */
-function renderLiveEditor(root, state) {
+function renderLiveEditor(root, state, positionAvant = null) {
   const tour = recomputeTotals(state.liveTour);
   const edit = state.liveEdit;
   const evaluation = liveEvaluation(tour, edit.order, edit.initial);
@@ -553,7 +699,7 @@ function renderLiveEditor(root, state) {
     className: 'sheet live-sheet pl-sheet is-editing',
     attrs: { 'aria-label': 'Réorganiser la tournée en cours' },
   }, [header, fixed, content, footer]);
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
   content.scrollTop = liveScrollTop;
   attachDrag(list, content, {
@@ -581,7 +727,7 @@ function pauseClock(startedAt, now = Date.now()) {
 }
 
 /** Écran « En pause » : chrono, motif, chiffres, prochain arrêt, reprise. */
-function renderPaused(root, state) {
+function renderPaused(root, state, positionAvant = null) {
   clear(root);
   const tour = recomputeTotals(state.liveTour);
   const paused = tour.pauses ?? {};
@@ -681,7 +827,7 @@ function renderPaused(root, state) {
     }),
   ])]);
   sheet.querySelector('svg')?.setAttribute('fill', 'currentColor');
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
 }
 

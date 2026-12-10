@@ -4,7 +4,7 @@
 // retour au premier plan, résultat négatif ignoré page cachée (iOS qui suspend), cycle de
 // 10 s hors ligne et page visible, sonde bloquée plus de 20 s abandonnée.
 
-import { setState } from './state.js';
+import { getState, setState } from './state.js';
 
 const SONDE_URL = '/ping.txt';
 const DELAI_SONDE_MS = 6000; // délai par essai de sonde
@@ -47,7 +47,11 @@ function appliquerEtat(nouveau) {
       void verifierReseau();
     }, INTERVALLE_HORS_LIGNE_MS);
   }
-  setState({ offline: !enLigne });
+  // V1.29 : signalerSuccesReseau() arrive sur CHAQUE réponse API et chaque sonde
+  // positive. Écrire state.offline inconditionnellement déclenchait un redraw
+  // complet de l'écran affiché à chaque fois ; on ne notifie l'état que si la
+  // valeur réellement change.
+  if (getState().offline !== !enLigne) setState({ offline: !enLigne });
   if (change) notifier();
 }
 
