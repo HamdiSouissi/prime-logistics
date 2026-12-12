@@ -1,5 +1,9 @@
 # Changelog — Prime Logistics
 
+## [1.3.3] — 2026-12-12
+
+Barre de menus macOS du bureau (admin / dispatcher, ordinateur). Cache `prime-v133` / `v133`.
+
 ## [1.3.2-8] — 2026-12-06
 
 Tournée terminée verrouillée, page Historique de l'encadrement et écart « En direct » corrigé. Cache `prime-v112` / `v112`.
