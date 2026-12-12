@@ -25,3 +25,4 @@ require __DIR__ . '/Metier/Repartition.php';
 require __DIR__ . '/Metier/TourneeLibre.php';
 require __DIR__ . '/Metier/Notifications.php';
 require __DIR__ . '/Metier/Push.php';
+require __DIR__ . '/Metier/Meteo.php';

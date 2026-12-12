@@ -144,6 +144,12 @@ return [
         // gemini-2.5-flash est déprécié pour les nouveaux projets depuis le 01/12/2026.
         'gemini' => ['api_key' => '', 'model' => 'gemini-3.5-flash-lite'],
     ],
+    'meteo' => [
+        // Clé OpenWeatherMap (offre gratuite). Vide = météo masquée dans la barre.
+        // Hamdi vérifie les conditions d'usage commercial avant de la renseigner.
+        'openweathermap_key' => '',
+        'cache_ttl_s'        => 1800,
+    ],
     'rate_limit' => [
         // Clé : id utilisateur pour toute requête authentifiée, IP pour les actions publiques (auth.login…).
         // Plafonds par défaut pour les actions internes sans règle dédiée :
@@ -166,6 +172,9 @@ return [
         // Suivi en direct (V1.3) : clés lues par segments (rate_limit.tours.position).
         'tours'           => [
             'position'    => 10,               // positions GPS chauffeur
+        ],
+        'meteo'           => [
+            'depot'       => 20,
         ],
         'repartition'     => [
             'disponibles' => 10,

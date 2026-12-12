@@ -94,6 +94,7 @@ final class Roles
         // V1.3 suivi en direct : position de sa propre tournée, lecture encadrement.
         'tours.position' => self::TOUS,
         'live.today' => self::ENCADREMENT,
+        'meteo.depot' => self::ENCADREMENT,
         // Tracé routier des tronçons (OSRM, lecture seule) : cartes de toute l'application.
         'route.legs' => self::TOUS,
         'history.list' => self::TOUS,

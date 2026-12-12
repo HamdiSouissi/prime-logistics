@@ -2,6 +2,7 @@
 // Menus de gauche, raccourcis clavier et fenêtres d'aide.
 
 import { el } from './ui/dom.js';
+import { apiRequest } from './api.js';
 import { trapFocus } from './ui/focus-trap.js';
 import { getApercu, getEntreprise } from './auth.js';
 import { SCREENS, getState, setState } from './state.js';
@@ -30,6 +31,15 @@ const SVG_EPINGLE_APROPOS = '<svg aria-hidden="true" width="36" height="36" view
 const SVG_ECHEC = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></svg>';
 const SVG_TRAFIC = '<svg aria-hidden="true" width="9" height="15" viewBox="0 0 9 15"><rect x=".5" y=".5" width="8" height="14" rx="3" fill="#2c2c2e"/><circle cx="4.5" cy="4" r="1.6" fill="#FF3B30"/><circle cx="4.5" cy="7.5" r="1.6" fill="#FFB020"/><circle cx="4.5" cy="11" r="1.6" fill="#555"/></svg>';
 const SVG_ANNEAU = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="rgba(0,0,0,.14)" stroke-width="2.4"/><circle class="pl-mb-anneau-ok" cx="8" cy="8" r="6" fill="none" stroke="#248A3D" stroke-width="2.4" stroke-dasharray="0 40" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>';
+const METEO_PATHS = {
+  pluie: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 18 9a3 3 0 0 1 0 6z"/><path d="M9 18l-1 2M13 18l-1 2M17 18l-1 2"/>',
+  nuages: '<path d="M7 18a4.5 4.5 0 1 1 1.2-8.8A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18z"/>',
+  eclaircies: '<path d="M8 3v1.5M3.5 8H2M4.2 4.2l1 1M12.5 5.2l1-1"/><path d="M5.6 10.5A3.5 3.5 0 0 1 11.4 6"/><path d="M8 20a3.5 3.5 0 1 1 .9-6.9A4.5 4.5 0 0 1 17.5 14 3 3 0 0 1 17 20z"/>',
+  soleil: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  neige: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 18 9a3 3 0 0 1 0 6z"/><path d="M9 18.5h.01M13 18.5h.01M17 18.5h.01M11 21h.01M15 21h.01"/>',
+  orage: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 18 9a3 3 0 0 1 0 6z"/><path d="M13 15l-2 3.5h3L12 22"/>',
+  brouillard: '<path d="M4 9h16M3 13h18M5 17h14"/>',
+};
 const CLE_ALERTES_COUPEES = 'pl.bureau.alertesCoupees.v1';
 
 let nav = null;
@@ -41,6 +51,8 @@ let derniersCompteurs = { points: null, tournees: null, problemes: null };
 let dernierResume = resumeLive([]);
 let dernierRecuLe = 0;
 let minuteurDirectMaj = 0;
+let minuteurMeteo = 0;
+let dernierFetchMeteo = 0;
 let uiDroite = null;
 const entreesMenusGauche = []; // [{ id, wrap, bouton, panneau, def }]
 
@@ -1250,6 +1262,14 @@ function construireDroite() {
     attrs: { role: 'img', hidden: 'hidden', 'aria-label': 'Trafic fluide' },
   }, [traficIc, traficTxt]);
 
+  // 6.2 Météo
+  const meteoIc = el('span', { attrs: { style: 'display:inline-flex;align-items:center;', 'aria-hidden': 'true' } });
+  const meteoTxt = el('span', { text: '' });
+  const meteoSpan = el('span', {
+    className: 'pl-mi pl-mi--info pl-mb-meteo',
+    attrs: { role: 'img', hidden: 'hidden' },
+  }, [meteoIc, meteoTxt]);
+
   uiDroite = {
     directBtn, directDot, directTxt, directSep, directRetard,
     directPanneau, directMaj, kpiEnCours, kpiLivrees, kpiEchecs, kpiRetard, directListe,
@@ -1257,9 +1277,10 @@ function construireDroite() {
     livresBtn, livresArc, livresNum, livresTot,
     echecsBtn, echecsNum,
     traficSpan, traficSvg, traficTxt,
+    meteoSpan, meteoIc, meteoTxt,
   };
 
-  zoneDroite.append(directWrap, livresBtn, echecsBtn, traficSpan);
+  zoneDroite.append(directWrap, livresBtn, echecsBtn, traficSpan, meteoSpan);
   const dernier = getDernierLive();
   if (dernier?.data) {
     dernierRecuLe = dernier.recuLe;
@@ -1268,11 +1289,52 @@ function construireDroite() {
   majIndicateursDirect();
 }
 
+function majAffichageMeteo(data) {
+  if (!uiDroite) return;
+  if (!data || data.disponible !== true) {
+    uiDroite.meteoSpan.hidden = true;
+    return;
+  }
+  const paths = METEO_PATHS[data.icone] ?? METEO_PATHS.nuages;
+  uiDroite.meteoIc.innerHTML = `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+  const temp = Number(data.temperature);
+  uiDroite.meteoTxt.textContent = `${temp}°`;
+  const detail = data.prevision || data.description || '';
+  const lib = detail ? `Météo : ${temp} degrés, ${detail}` : `Météo : ${temp} degrés`;
+  uiDroite.meteoSpan.setAttribute('aria-label', lib);
+  uiDroite.meteoSpan.setAttribute('title', lib);
+  uiDroite.meteoSpan.hidden = false;
+}
+
+async function chargerMeteoBarre() {
+  if (!estBarreVisible() || document.visibilityState === 'hidden') return;
+  dernierFetchMeteo = Date.now();
+  try {
+    const data = await apiRequest('meteo.depot', {});
+    majAffichageMeteo(data);
+  } catch {
+    majAffichageMeteo({ disponible: false });
+  }
+}
+
 function synchroniserCycleBarre() {
   if (estBarreVisible()) {
     demarrerLiveBarre(estBarreVisible);
+    if (!minuteurMeteo) {
+      minuteurMeteo = window.setInterval(() => {
+        void chargerMeteoBarre();
+      }, 1_800_000);
+      minuteurMeteo?.unref?.();
+    }
+    if (Date.now() - dernierFetchMeteo >= 1_800_000) {
+      void chargerMeteoBarre();
+    }
   } else {
     arreterLiveBarre();
+    if (minuteurMeteo) {
+      clearInterval(minuteurMeteo);
+      minuteurMeteo = 0;
+    }
   }
 }
 
