@@ -75,10 +75,16 @@ function topCovered(mapRect) {
   return Math.round(bottom);
 }
 
+function bodyHasClass(cls) {
+  return typeof document !== 'undefined'
+    && typeof document.body?.classList?.contains === 'function'
+    && document.body.classList.contains(cls);
+}
+
 /** Ordinateur : la fenêtre du bureau flotte (déplaçable) ; on cadre la carte dans la plus grande zone libre à côté. */
 const BUREAU_DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 function estBureauOrdinateur() {
-  return document.body.classList.contains('role-bureau')
+  return bodyHasClass('role-bureau')
     && Boolean(window.matchMedia?.(BUREAU_DESKTOP_QUERY)?.matches);
 }
 
@@ -130,7 +136,7 @@ function appliquerVisibiliteTrace(layer) {
   const appliquer = () => {
     const node = layer.getElement?.() ?? layer._path;
     if (node) {
-      node.style.display = afficherTracesCarte || !document.body.classList.contains('role-bureau') ? '' : 'none';
+      node.style.display = afficherTracesCarte || !bodyHasClass('role-bureau') ? '' : 'none';
     }
   };
   appliquer();
@@ -141,7 +147,7 @@ function appliquerVisibiliteTrace(layer) {
 export function setAffichageCarte({ points, traces } = {}) {
   if (typeof points === 'boolean') afficherPointsCarte = points;
   if (typeof traces === 'boolean') afficherTracesCarte = traces;
-  const estBureau = document.body.classList.contains('role-bureau');
+  const estBureau = bodyHasClass('role-bureau');
   if (map && placesLayer) {
     if (estBureau && !afficherPointsCarte) {
       if (map.hasLayer(placesLayer)) map.removeLayer(placesLayer);
@@ -164,7 +170,7 @@ export function getAffichageCarte() {
 /** Active ou masque les points archivés sur la carte du bureau et rafraîchit le calque. */
 export function setAfficherArchivesCarte(actif) {
   afficherArchivesCarte = Boolean(actif);
-  if (placesCache && map && placesLayer && document.body.classList.contains('role-bureau')) {
+  if (placesCache && map && placesLayer && bodyHasClass('role-bureau')) {
     const depot = lastDepotPoint ? [lastDepotPoint.lat, lastDepotPoint.lng] : null;
     afficherPlaces(placesCache, depot);
   }
@@ -229,7 +235,7 @@ function afficherPlaces(places, depotPoint) {
 
 /** Recadre sur tous les points enregistrés (après un déplacement ou un redimensionnement de fenêtre). */
 export function recadrerPointsBureau() {
-  if (!map || !lastBounds || !document.body.classList.contains('role-bureau')) return;
+  if (!map || !lastBounds || !bodyHasClass('role-bureau')) return;
   const screen = document.body.dataset.screen;
   if (screen === 'endirect' || screen === 'tourtype' || screen === 'repartition') return;
   const insets = estBureauOrdinateur()
@@ -240,7 +246,7 @@ export function recadrerPointsBureau() {
 
 /** Marge de cadrage : bas réel des barres en haut, seule la partie visible du panneau en bas. */
 function mapInsets() {
-  if (document.body.classList.contains('role-bureau') && document.body.dataset.screen === 'tourtype') {
+  if (bodyHasClass('role-bureau') && document.body?.dataset?.screen === 'tourtype') {
     const mapRect = map?.getContainer().getBoundingClientRect();
     const winEl = document.getElementById('tourtype-screen');
     const barEl = document.querySelector('#bureau-root .tt-float-bar');
@@ -352,7 +358,7 @@ export function refreshMapInsets() {
 }
 
 /** Configuration unique des tuiles partagée par chauffeur et bureau. */
-export function resolveTiles(dataset = document.body?.dataset ?? {}) {
+export function resolveTiles(dataset = (typeof document !== 'undefined' ? document.body?.dataset : null) ?? {}) {
   const raw = String(dataset?.tilesUrl || '');
   try {
     const parsed = new URL(raw.replace('{s}', 'a'));
@@ -411,7 +417,7 @@ export function initMap(dataset) {
   repartitionLayer = L.layerGroup().addTo(map);
   tourTypePickerLayer = L.layerGroup().addTo(map);
   placesLayer = L.layerGroup();
-  if (!document.body.classList.contains('role-bureau') || afficherPointsCarte) {
+  if (!bodyHasClass('role-bureau') || afficherPointsCarte) {
     placesLayer.addTo(map);
   }
   provisionalLayer = L.layerGroup().addTo(map);
@@ -460,7 +466,7 @@ function lastStopIcon(number) {
 }
 
 function homeIcon() {
-  const chauffeurLg = document.body.classList.contains('lg-chauffeur');
+  const chauffeurLg = bodyHasClass('lg-chauffeur');
   const node = el('div', { className: 'marker-home' }, [icon('houseFill', 14, { fill: true })]);
   return L.divIcon({
     html: node.outerHTML,
@@ -833,7 +839,7 @@ function setMapInteractive(enabled) {
   }
 }
 
-function syncTileLayer(modeBureauCarte = document.body.classList.contains('role-bureau')) {
+function syncTileLayer(modeBureauCarte = bodyHasClass('role-bureau')) {
   if (!map || !sharedTileLayer) return;
   if (!map.hasLayer(sharedTileLayer)) sharedTileLayer.addTo(map);
   if (!modeBureauCarte && trafficLayerActif) {
@@ -885,7 +891,7 @@ function assurerTrafficTileLayer() {
 /** Active ou masque le calque Traffic Flow TomTom sur la carte du bureau. */
 export function setTraficCarte(actif, { onIndisponible } = {}) {
   if (typeof onIndisponible === 'function') trafficIndisponibleCb = onIndisponible;
-  const vouloir = Boolean(actif) && document.body.classList.contains('role-bureau');
+  const vouloir = Boolean(actif) && bodyHasClass('role-bureau');
   trafficLayerActif = vouloir;
   if (trafficRefreshTimer) {
     window.clearInterval(trafficRefreshTimer);
@@ -896,7 +902,7 @@ export function setTraficCarte(actif, { onIndisponible } = {}) {
     const couche = assurerTrafficTileLayer();
     if (couche && !map.hasLayer(couche)) couche.addTo(map);
     trafficRefreshTimer = window.setInterval(() => {
-      if (!trafficLayerActif || !trafficTileLayer || !map || !document.body.classList.contains('role-bureau')) return;
+      if (!trafficLayerActif || !trafficTileLayer || !map || !bodyHasClass('role-bureau')) return;
       if (document.visibilityState === 'visible') trafficTileLayer.redraw();
     }, 120_000);
     trafficRefreshTimer?.unref?.();
@@ -977,8 +983,8 @@ export function setProvisionalPin(point) {
 export function renderMap(state) {
   if (!map) return;
 
-  const modeBureauCarte = document.body.classList.contains('role-bureau')
-    || document.body.classList.contains('lg-auth');
+  const modeBureauCarte = bodyHasClass('role-bureau')
+    || bodyHasClass('lg-auth');
   map.options.zoomSnap = modeBureauCarte ? 0.1 : 1;
   syncTileLayer(modeBureauCarte);
 
@@ -1020,7 +1026,7 @@ export function renderMap(state) {
         }
       }
       // Par défaut : tous les points enregistrés sur la carte (sauf En direct et Répartition, qui ont leurs propres tracés).
-      const ecranAvecPoints = document.body.classList.contains('role-bureau')
+      const ecranAvecPoints = bodyHasClass('role-bureau')
         && state.screen !== 'endirect'
         && state.screen !== 'historique'
         && state.screen !== 'repartition';
@@ -1032,7 +1038,7 @@ export function renderMap(state) {
           else if (placesCache.length > 0) lastBounds = L.latLngBounds([...(depotPourCadre ? [depotPourCadre] : []), ...placesCache.map((p) => [p.lat, p.lng])]);
         } else {
           void chargerPlaces().then((places) => {
-            if (document.body.dataset.screen !== ecranDemande || !document.body.classList.contains('role-bureau')) return;
+            if (document.body?.dataset?.screen !== ecranDemande || !bodyHasClass('role-bureau')) return;
             afficherPlaces(places, depotPourCadre);
           });
         }
@@ -1169,7 +1175,7 @@ export function renderMap(state) {
     // V1.1 : arrêt en retard sur son créneau = marqueur orange, chiffre noir.
     const lateHere = state.screen === 'tour' && Array.isArray(state.tour?.lateStops)
       && state.tour.lateStops.includes(stop.id);
-    const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
+    const isBureauTourType = bodyHasClass('role-bureau') && state.screen === 'tourtype';
     const marker = L.marker([stop.lat, stop.lng], {
       icon: isBureauTourType
         ? bureauTourTypeStopIcon(stop.order ?? index + 1, stop.tourColor ?? '#D11F2B', Boolean(stop.skipped))
@@ -1257,7 +1263,7 @@ export function renderMap(state) {
   }
 
   const previewPlanifieeChauffeur = state.screen === 'history' && Boolean(state.historyPlanned) && Boolean(preview);
-  if ((document.body.classList.contains('role-bureau') && state.screen === 'tourtype' && preview) || previewPlanifieeChauffeur) {
+  if ((bodyHasClass('role-bureau') && state.screen === 'tourtype' && preview) || previewPlanifieeChauffeur) {
     clearSegments();
     const actifs = orderedStops.filter((stop) => !stop.skipped && Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
     const couleur = preview.tourColor ?? (previewPlanifieeChauffeur ? '#0A0A0A' : '#D11F2B');
@@ -1340,7 +1346,7 @@ export function renderMap(state) {
     // Geste manuel en cours : aucun recadrage automatique (la clé reste synchronisée
     // pour éviter un second cadrage à la levée du blocage).
     if (!(cadrageBloqueParUtilisateur && !screenChanged)) {
-      const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
+      const isBureauTourType = bodyHasClass('role-bureau') && state.screen === 'tourtype';
       const centreActuel = typeof map.getCenter === 'function' ? map.getCenter() : null;
       const grandSaut = !centreActuel || centreActuel.distanceTo(lastBounds.getCenter()) > 20000;
       mouvementProgramme(() => map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged && !isBureauTourType && !grandSaut }));
