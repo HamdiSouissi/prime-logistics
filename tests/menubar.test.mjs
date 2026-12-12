@@ -128,11 +128,12 @@ check(
   resumeLive([{ statut: 'en_cours', compteurs: {}, plan: { legs: [], trafficDelayS: 540 } }]).traficMin === 9,
 );
 
-// C3 : heureCourte et pastille pas_partie (datetime, TIME, null)
+// C3 : heureCourte et pastille pas_partie (datetime, TIME, null / vide)
 const resPasPartie = resumeLive([
   { id: 'p1', statut: 'pas_partie', depart_prevu: '2026-12-12 06:30:00', compteurs: {}, tournee_type: { nom: 'Tournée 1' } },
-  { id: 'p2', statut: 'pas_partie', depart_prevu: '06:30:00', compteurs: {}, tournee_type: { nom: 'Tournée 2' } },
+  { id: 'p2', statut: 'pas_partie', depart_prevu: '05:30:00', compteurs: {}, tournee_type: { nom: 'Tournée 2' } },
   { id: 'p3', statut: 'pas_partie', depart_prevu: null, compteurs: {}, tournee_type: { nom: 'Tournée 3' } },
+  { id: 'p4', statut: 'pas_partie', depart_prevu: '', compteurs: {}, tournee_type: { nom: 'Tournée 4' } },
 ]);
 check(
   'pas_partie datetime → Départ 06:30',
@@ -140,8 +141,8 @@ check(
   JSON.stringify(resPasPartie.lignes.find((l) => l.id === 'p1')?.etat),
 );
 check(
-  'pas_partie TIME → Départ 06:30',
-  resPasPartie.lignes.find((l) => l.id === 'p2')?.etat?.texte === 'Départ 06:30',
+  'pas_partie TIME (05:30:00) → Départ 05:30',
+  resPasPartie.lignes.find((l) => l.id === 'p2')?.etat?.texte === 'Départ 05:30',
   JSON.stringify(resPasPartie.lignes.find((l) => l.id === 'p2')?.etat),
 );
 const etatSansHeure = resPasPartie.lignes.find((l) => l.id === 'p3')?.etat;
@@ -149,6 +150,11 @@ check(
   'pas_partie null → Pas partie avec mêmes couleurs',
   etatSansHeure?.texte === 'Pas partie' && etatSansHeure?.couleur === '#6E6E73' && etatSansHeure?.fond === 'rgba(0, 0, 0, .05)',
   JSON.stringify(etatSansHeure),
+);
+check(
+  'pas_partie vide → Pas partie',
+  resPasPartie.lignes.find((l) => l.id === 'p4')?.etat?.texte === 'Pas partie',
+  JSON.stringify(resPasPartie.lignes.find((l) => l.id === 'p4')?.etat),
 );
 
 // 5. Notifications : dédoublonnage, retard 1x/jour, limite 50, purge 48 h

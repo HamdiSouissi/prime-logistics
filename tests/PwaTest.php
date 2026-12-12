@@ -982,6 +982,23 @@ $check('tunnel refusé hors dev', !(new OriginGuard([], false))->passes($request
 $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
 $check('origine hostile refusée', !(new OriginGuard([], true))->passes(new Request()));
 
+// 3 bis. OriginGuard::passesImage() (requêtes d'images / tuiles proxy sans Content-Type JSON).
+$saveServer = $_SERVER;
+unset($_SERVER['CONTENT_TYPE'], $_SERVER['HTTP_X_REQUESTED_WITH'], $_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER']);
+$_SERVER['HTTP_HOST'] = 'app.exemple.test';
+$_SERVER['HTTPS'] = 'on';
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
+$check('passesImage accepte Sec-Fetch-Site: same-origin', (new OriginGuard([], false))->passesImage(new Request()));
+$check('passes (JSON) continue de refuser sans Content-Type ni X-Requested-With', !(new OriginGuard([], false))->passes(new Request()));
+
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'cross-site';
+$check('passesImage refuse Sec-Fetch-Site: cross-site', !(new OriginGuard([], false))->passesImage(new Request()));
+
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
+$_SERVER['HTTP_REFERER'] = 'https://evil.example/page';
+$check('passesImage refuse une origine étrangère', !(new OriginGuard([], false))->passesImage(new Request()));
+$_SERVER = $saveServer;
+
 // 4. IP client derrière le tunnel : CF-Connecting-IP uniquement depuis le proxy local (mode dev).
 PrimeLogistics\Config::load($root . '/config/config.example.php');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';

@@ -185,7 +185,7 @@ $login = static function (string $email, string $password): string {
     return $cookie;
 };
 
-$getTile = static function (int $z, int $x, int $y, ?string $cookie = null): int {
+$getTileFull = static function (int $z, int $x, int $y, ?string $cookie = null): array {
     $headers = [
         'Referer: http://127.0.0.1:' . TILE_TEST_PORT . '/',
         'Sec-Fetch-Site: same-origin',
@@ -196,14 +196,16 @@ $getTile = static function (int $z, int $x, int $y, ?string $cookie = null): int
     $h = curl_init('http://127.0.0.1:' . TILE_TEST_PORT . "/api/index.php?action=traffic.tile&z={$z}&x={$x}&y={$y}");
     curl_setopt_array($h, [
         CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HEADER => true,
         CURLOPT_TIMEOUT => 10,
         CURLOPT_HTTPHEADER => $headers,
     ]);
-    curl_exec($h);
+    $raw = (string) curl_exec($h);
     $status = (int) curl_getinfo($h, CURLINFO_RESPONSE_CODE);
     curl_close($h);
-    return $status;
+    return ['status' => $status, 'raw' => $raw];
 };
+$getTile = static fn (int $z, int $x, int $y, ?string $cookie = null): int => $getTileFull($z, $x, $y, $cookie)['status'];
 
 $cookieAdmin = $login('admin@test.fr', 'MotDePasseAdmin');
 $cookieChauffeur = $login('karim@test.fr', 'MotDePasseKarim');
@@ -217,8 +219,15 @@ $check('HTTP chauffeur → 403 refusé', $sChauffeur === 403, 'HTTP ' . $sChauff
 $sZoom9 = $getTile(9, 250, 180, $cookieAdmin);
 $check('HTTP admin zoom 9 → 400', $sZoom9 === 400, 'HTTP ' . $sZoom9);
 
-$sSansCle = $getTile(12, 2100, 1460, $cookieAdmin);
-$check('HTTP admin sans clé TomTom → 204', $sSansCle === 204, 'HTTP ' . $sSansCle);
+$sZoom19 = $getTile(19, 100, 100, $cookieAdmin);
+$check('HTTP admin zoom 19 → 400', $sZoom19 === 400, 'HTTP ' . $sZoom19);
+
+$sXHorsLimite = $getTile(10, 1024, 0, $cookieAdmin);
+$check('HTTP admin x hors limite (z=10, x=1024) → 400', $sXHorsLimite === 400, 'HTTP ' . $sXHorsLimite);
+
+$repSansCle = $getTileFull(12, 2100, 1460, $cookieAdmin);
+$check('HTTP admin sans clé TomTom → 204', $repSansCle['status'] === 204, 'HTTP ' . $repSansCle['status']);
+$check('réponse HTTP ne fuit aucune clé TomTom', !str_contains($repSansCle['raw'], 'tomtom_key') && !str_contains($repSansCle['raw'], 'cle-tomtom-test'));
 
 echo PHP_EOL . $checks . ' assertions, ' . $failures . ' échec(s)' . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
