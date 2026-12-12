@@ -3,6 +3,14 @@
 ## [1.3.3] — 2026-12-12
 
 Barre de menus macOS du bureau (admin / dispatcher, ordinateur). Cache `prime-v133` / `v133`.
+Aucune migration.
+
+- **Structure, style et comportement macOS (`menubar.css`, `menubar.js`, `liquid-glass.js`, `index.php`, `sw.js`, `version.js`)** : barre fixe 32 px en verre dépoli en haut du bureau ordinateur (`>= 1024 × 600`), un seul panneau ouvert à la fois, lentille au clic, survol continu des titres de menus, navigation clavier complète et masquage en mode mobile, chauffeur, connexion et « Voir en tant que ».
+- **8 menus, raccourcis clavier et fenêtres d'aide (`menubar.js`, `lg-windows.js`, `planning.js`, `settings.js`, `importreview.js`)** : menus Prime Logistics, Fichier, Planning, Tournées, Points, Affichage, Fenêtre et Aide reliés aux actions existantes (entrées absentes grisées), raccourcis Mac/Windows (`⌘K`, `⌘2`, `⇧⌘R`, etc.) et dialogues « À propos », « Raccourcis clavier » et « Nouveautés de la version 1.3.3 ».
+- **Suivi en direct, livraisons, échecs et trafic (`menubar-donnees.js`, `live-direct.js`)** : réutilisation unique de `live.today` sans interrogation en double, pastille animée et panneau Suivi en direct (4 chiffres, progression, actions et coupure des alertes 1 h), compteur Livrés du jour, Échecs et retard trafic moyen issu du plan.
+- **Météo du dépôt (`src/Services/MeteoService.php`, `src/Api/Metier/Meteo.php`, `Roles.php`, `config.example.php`)** : action `meteo.depot` via OpenWeatherMap (offre gratuite) avec cache fichier serveur 30 min (`FileCache`) et repli silencieux sans clé ou en cas d'erreur.
+- **Synchro, centre de notifications, recherche, utilisateur et date (`connectivite.js`, `menubar-notifs.js`)** : état en ligne / hors ligne avec file d'attente et reconnexion manuelle, cloche et panneau de notifications dédoublonnées depuis `live.today` (plafond 50, purge 48 h), recherche rapide `⌘K`, menu utilisateur avec initiales et horloge 24 h calée sur la minute.
+- **Décalages, largeurs et tests (`lg-windows.js`, `liquid-glass.css`, `tests/menubar.test.mjs`, `tests/MeteoTest.php`)** : `HAUT_MIN = 40`, notifications sous la barre, masquage progressif à 1279 / 1179 / 1099 px, tests unitaires JS (27) et PHP (13) et vérification Playwright multi-largeurs.
 
 ## [1.3.2-8] — 2026-12-06
 

@@ -14,11 +14,6 @@ import {
 import { nombreEnAttente } from './sync-queue.js';
 import { SCREENS, getState, setState } from './state.js';
 import { openPlanning, changerSemaine, planningAutorise } from './planning-actions.js';
-import { ouvrirTourneeLibre } from './screens/tournee-libre.js';
-import { ouvrirHistorique } from './screens/historique.js';
-import { publierPlanningActuel } from './screens/planning.js';
-import { deconnexion } from './screens/settings.js';
-import { exporterDonnees } from './screens/importreview.js';
 import { reinitialiserFenetres } from './lg-windows.js';
 import { estMouvementReduit } from './lg-animations.js';
 import { getMapInstance } from './map.js';
@@ -125,7 +120,7 @@ export function texteRaccourci(spec) {
 
 export function estBarreVisible() {
   if (!nav || nav.hidden) return false;
-  if (!document.body?.classList.contains('role-bureau')) return false;
+  if (!document.body?.classList?.contains?.('role-bureau')) return false;
   return Boolean(window.matchMedia?.(DESKTOP_QUERY)?.matches);
 }
 
@@ -337,11 +332,12 @@ function actionChangerSemaine(delta) {
 }
 
 function actionPublierPlanning() {
+  const publier = () => void import('./screens/planning.js').then((m) => m.publierPlanningActuel());
   if (getState().screen !== SCREENS.PLANNING) {
     openPlanning();
-    window.requestAnimationFrame(() => publierPlanningActuel());
+    window.requestAnimationFrame(publier);
   } else {
-    publierPlanningActuel();
+    publier();
   }
 }
 
@@ -411,7 +407,7 @@ function itemsMenuAppli() {
     {
       libelle: 'Se déconnecter',
       spec: { label: 'Q', key: 'q', shift: true },
-      action: () => void deconnexion(),
+      action: () => void import('./screens/settings.js').then((m) => m.deconnexion()),
     },
   ];
 }
@@ -424,7 +420,7 @@ function itemsMenuFichier() {
       {
         libelle: 'Nouvelle tournée libre',
         spec: { label: 'N', key: 'n' },
-        action: () => ouvrirTourneeLibre(),
+        action: () => void import('./screens/tournee-libre.js').then((m) => m.ouvrirTourneeLibre()),
       },
       {
         libelle: 'Nouveau point',
@@ -439,7 +435,7 @@ function itemsMenuFichier() {
       },
       {
         libelle: 'Exporter les points…',
-        action: () => void exporterDonnees('xlsx'),
+        action: () => void import('./screens/importreview.js').then((m) => m.exporterDonnees('xlsx')),
       },
       {
         libelle: 'Exporter le planning…',
@@ -520,7 +516,7 @@ function itemsMenuTournees() {
   items.push({
     libelle: 'Historique',
     spec: { label: 'Y', key: 'y' },
-    action: () => ouvrirHistorique(),
+    action: () => void import('./screens/historique.js').then((m) => m.ouvrirHistorique()),
   });
   return items;
 }
@@ -706,8 +702,14 @@ function itemsActifsMenu(panneau) {
   return [...panneau.querySelectorAll('.pl-menu__item:not([aria-disabled="true"])')];
 }
 
+function viderNoeud(noeud) {
+  if (!noeud) return;
+  if (typeof noeud.replaceChildren === 'function') noeud.replaceChildren();
+  else if (Array.isArray(noeud.children)) noeud.children.length = 0;
+}
+
 export function construireContenuMenu(panneau, items) {
-  panneau.replaceChildren();
+  viderNoeud(panneau);
   for (const item of items) {
     if (item.sep) {
       panneau.append(el('div', { className: 'pl-menu__sep', attrs: { role: 'separator' } }));
@@ -811,7 +813,7 @@ export function gererClavierMenu(event, panneau, { avecMenusVoisins = false } = 
 
 function construireMenusGauche() {
   entreesMenusGauche.length = 0;
-  zoneGauche.replaceChildren();
+  viderNoeud(zoneGauche);
   for (const def of MENUS_GAUCHE) {
     const iconeAppli = def.gras ? el('span', { className: 'pl-mb-app-ic', attrs: { 'aria-hidden': 'true' } }) : null;
     if (iconeAppli) iconeAppli.innerHTML = SVG_EPINGLE_APPLI;
@@ -953,7 +955,8 @@ export function initBarreMenus() {
 
   construireMenusGauche();
   construireDroite();
-  bureauRoot.prepend(nav);
+  if (typeof bureauRoot.prepend === 'function') bureauRoot.prepend(nav);
+  else bureauRoot.append(nav);
 
   abonnerLive(({ data, recuLe }) => {
     dernierRecuLe = recuLe;
@@ -1021,7 +1024,7 @@ function remplirPanneauDirect() {
   uiDroite.kpiRetard.textContent = String(r.retards);
 
   const listeEl = uiDroite.directListe;
-  listeEl.replaceChildren();
+  viderNoeud(listeEl);
   if (r.lignes.length === 0) {
     listeEl.append(el('div', { className: 'pl-mb-direct__vide', text: 'Aucune tournée aujourd’hui' }));
   } else {
@@ -1092,7 +1095,7 @@ function remplirPanneauNotifs() {
   if (!uiDroite) return;
   const items = etatNotifs.items;
   uiDroite.notifsClearBtn.hidden = items.length === 0;
-  uiDroite.notifsListe.replaceChildren();
+  viderNoeud(uiDroite.notifsListe);
 
   if (items.length === 0) {
     uiDroite.notifsListe.append(el('div', { className: 'pl-mb-notifs__vide', text: 'Aucune notification' }));
@@ -1196,7 +1199,7 @@ function itemsMenuUtilisateur() {
     {
       libelle: 'Se déconnecter',
       spec: { label: 'Q', key: 'q', shift: true },
-      action: () => void deconnexion(),
+      action: () => void import('./screens/settings.js').then((m) => m.deconnexion()),
     },
   ];
 }
@@ -1246,8 +1249,10 @@ function majIndicateursDirect() {
     uiDroite.livresNum.textContent = String(r.livres);
     uiDroite.livresTot.textContent = `/${r.total}`;
     const rempli = Math.round((37.7 * r.livres / r.total) * 10) / 10;
-    uiDroite.livresArc.style.display = r.livres === 0 ? 'none' : '';
-    uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+    if (uiDroite.livresArc) {
+      uiDroite.livresArc.style.display = r.livres === 0 ? 'none' : '';
+      uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+    }
     uiDroite.livresBtn.setAttribute(
       'aria-label',
       `${r.livres} livraison${r.livres > 1 ? 's' : ''} sur ${r.total} effectuée${r.livres > 1 ? 's' : ''}`,
@@ -1271,7 +1276,7 @@ function majIndicateursDirect() {
     const fluide = r.traficMin < 1;
     uiDroite.traficTxt.textContent = fluide ? 'Fluide' : `+${r.traficMin} min`;
     uiDroite.traficTxt.classList.toggle('pl-mb-trafic-txt--fluide', fluide);
-    const cercles = uiDroite.traficSvg.querySelectorAll('circle');
+    const cercles = uiDroite.traficSvg?.querySelectorAll('circle') ?? [];
     if (cercles.length === 3) {
       cercles[0].setAttribute('fill', fluide ? '#555' : '#FF3B30');
       cercles[1].setAttribute('fill', fluide ? '#555' : '#FFB020');
@@ -1285,7 +1290,7 @@ function majIndicateursDirect() {
 }
 
 function construireDroite() {
-  zoneDroite.replaceChildren();
+  viderNoeud(zoneDroite);
 
   // 5.3 Direct + panneau
   const directDot = el('span', { className: 'pl-mb-dot', attrs: { 'aria-hidden': 'true' } });
@@ -1659,19 +1664,19 @@ async function chargerMeteoBarre() {
 function arreterMinuteursDroite() {
   arreterLiveBarre();
   if (minuteurMeteo) {
-    clearInterval(minuteurMeteo);
+    globalThis.clearInterval?.(minuteurMeteo);
     minuteurMeteo = 0;
   }
   if (minuteurSynchro) {
-    clearInterval(minuteurSynchro);
+    globalThis.clearInterval?.(minuteurSynchro);
     minuteurSynchro = 0;
   }
   if (minuteurDateTimeout) {
-    clearTimeout(minuteurDateTimeout);
+    globalThis.clearTimeout?.(minuteurDateTimeout);
     minuteurDateTimeout = 0;
   }
   if (minuteurDateInterval) {
-    clearInterval(minuteurDateInterval);
+    globalThis.clearInterval?.(minuteurDateInterval);
     minuteurDateInterval = 0;
   }
 }
@@ -1729,7 +1734,7 @@ export function majBarreMenus(state = null, compteurs = null) {
     }
   }
 
-  const bureau = Boolean(document.body?.classList.contains('role-bureau'));
+  const bureau = Boolean(document.body?.classList?.contains?.('role-bureau'));
   const apercu = getApercu() !== null;
   const afficher = bureau && !apercu;
   nav.hidden = !afficher;
