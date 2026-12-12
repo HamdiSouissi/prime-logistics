@@ -171,6 +171,13 @@ export async function startLiveTour() {
     })
     .filter(Boolean);
 
+  const brutTrafic = [
+    liveTour.prediction?.trafficDelayS,
+    liveTour.plan?.traffic?.delayS,
+    liveTour.trafficDelayS,
+  ].find((v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)));
+  const traficRetardS = brutTrafic !== undefined ? Math.round(Number(brutTrafic)) : null;
+
   await enregistrerEvenement({
     type: 'depart',
     tourId: liveTour.id,
@@ -181,6 +188,7 @@ export async function startLiveTour() {
         // c'est la référence de l'écart « En avance / En retard » au bureau.
         duree_s: dureePrevueFigeeS(liveTour),
         distance_m: Math.round(Number(liveTour.totals?.plannedDistanceM) || 0),
+        ...(traficRetardS !== null ? { trafic_retard_s: traficRetardS } : {}),
         ...(planLegs.length > 0 ? { legs: planLegs } : {}),
       },
       // Tous les arrêts prévus : le serveur les crée dès le départ, ETA compris.

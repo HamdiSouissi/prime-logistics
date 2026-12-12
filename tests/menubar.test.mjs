@@ -123,6 +123,10 @@ check(
   res.lignes.map((l) => l.nomTournee).join(','),
 );
 check('resumeLive sans trafficDelayS → traficMin null', resumeLive([{ statut: 'en_cours', compteurs: {} }]).traficMin === null);
+check(
+  'resumeLive plan { legs: [], trafficDelayS: 540 } → traficMin = 9',
+  resumeLive([{ statut: 'en_cours', compteurs: {}, plan: { legs: [], trafficDelayS: 540 } }]).traficMin === 9,
+);
 
 // C3 : heureCourte et pastille pas_partie (datetime, TIME, null)
 const resPasPartie = resumeLive([

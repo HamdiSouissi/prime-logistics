@@ -84,9 +84,9 @@ final class EvenementsRepository extends Repository
     }
 
     /**
-     * Géométrie par trajet du plan enregistré au départ (V1.3 Lot E-bis).
+     * Géométrie par trajet et retard trafic du plan enregistré au départ (V1.3 Lot E-bis + V1.3.3).
      * @param list<string> $tourneeIds
-     * @return array<string, array{legs: list<array<string, mixed>>}>
+     * @return array<string, array{legs: list<array<string, mixed>>, trafficDelayS?: int}>
      */
     public function plansParTournees(array $tourneeIds): array
     {
@@ -107,9 +107,19 @@ final class EvenementsRepository extends Repository
                 continue;
             }
             $contenu = json_decode((string) ($row['contenu'] ?? ''), true);
-            $legs = $contenu['data']['plan']['legs'] ?? null;
-            if (is_array($legs) && $legs !== []) {
-                $plans[$tid] = ['legs' => array_values($legs)];
+            $planData = is_array($contenu['data']['plan'] ?? null) ? $contenu['data']['plan'] : [];
+            $legsRaw = $planData['legs'] ?? null;
+            $legs = is_array($legsRaw) && $legsRaw !== [] ? array_values($legsRaw) : [];
+            $traficRaw = $planData['trafic_retard_s'] ?? null;
+            $hasTrafic = is_int($traficRaw) || is_float($traficRaw)
+                || (is_string($traficRaw) && is_numeric($traficRaw));
+
+            if ($legs !== [] || $hasTrafic) {
+                $plan = ['legs' => $legs];
+                if ($hasTrafic) {
+                    $plan['trafficDelayS'] = (int) round((float) $traficRaw);
+                }
+                $plans[$tid] = $plan;
             }
         }
 
