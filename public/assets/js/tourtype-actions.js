@@ -588,7 +588,7 @@ export async function optimiserOrdreTourType(tourType, options = {}) {
       depart_at: plannedDeparture(new Date(), settings.departTime),
       service_s: places.map(() => 1200),
       leg_factors: {},
-      return_to_depot: false,
+      return_to_depot: true,
     }, { signal: timeout.signal });
     const parId = new Map(places.map((place) => [String(place.id), place]));
     const ordre = (result.stops ?? [])

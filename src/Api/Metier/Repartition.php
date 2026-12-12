@@ -50,7 +50,8 @@ $creerRepartitionService = static function () use ($buildRouting): RepartitionSe
         $routing['tomtom'],
         $tsp,
         (array) Config::get('prediction', []),
-        (string) Config::get('app.timezone', 'Europe/Paris')
+        (string) Config::get('app.timezone', 'Europe/Paris'),
+        (array) Config::get('optimizer', [])
     );
 };
 
