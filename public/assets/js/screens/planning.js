@@ -1013,6 +1013,13 @@ function corpsPlanning(state) {
   };
 }
 
+let dernierPublier = null;
+
+/** Déclenche la publication du planning en cours (même action que le bouton). */
+export function publierPlanningActuel() {
+  dernierPublier?.();
+}
+
 export function renderPlanning(root, state) {
   clear(root);
   if (!state.planningWeek && !state.planningLoading && !state.planningError) {
@@ -1037,6 +1044,7 @@ export function renderPlanning(root, state) {
     const num = numeroSemaine(state.planningWeek.lundi);
     notifierBureau(`Planning de la semaine ${num} publié · les chauffeurs voient leurs tournées`);
   };
+  dernierPublier = publier;
 
   const pied = el('div', { className: 'planning-foot' }, [
     el('button', {

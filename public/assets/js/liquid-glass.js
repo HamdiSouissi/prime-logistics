@@ -147,6 +147,11 @@ function mettreAJourPastille(cle, nomBase, valeur, nomSingulier, nomPluriel) {
 
 let timerReessaiCompteurs = null;
 
+/** Derniers compteurs reçus pour les pastilles du Dock. */
+export function getCompteursBureau() {
+  return { ...compteursBureau };
+}
+
 /** Applique les compteurs `{ points, tournees, problemes }` aux 3 pastilles du Dock bureau. */
 export function appliquerCompteursDock(compteurs) {
   if (!compteurs || typeof compteurs !== 'object') return;
@@ -177,6 +182,7 @@ export function appliquerCompteursDock(compteurs) {
       mettreAJourPastille('tournees', 'Tournées', compteursBureau.tournees, null, null);
     }
   }
+  majBarreMenus(null, compteursBureau);
 }
 
 /** Recharge les compteurs du Dock bureau depuis `bureau.compteurs`. */
@@ -512,5 +518,5 @@ export function majModeBureau(state) {
   if (bureau) {
     majDock(state.screen);
   }
-  majBarreMenus(state);
+  majBarreMenus(state, compteursBureau);
 }

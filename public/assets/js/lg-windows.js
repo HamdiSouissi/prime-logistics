@@ -452,6 +452,25 @@ function brancherDock() {
   });
 }
 
+/** Remet les fenêtres du bureau à leur position et taille par défaut. */
+export function reinitialiserFenetres() {
+  const win = fenetreVisible();
+  const avant = win ? geoActuelle(win) : null;
+  try {
+    window.localStorage?.removeItem(STORAGE_KEY);
+  } catch {
+    // stockage indisponible
+  }
+  geo = null;
+  agrandie = false;
+  appliquer();
+  if (win) {
+    montrer(win);
+    if (avant && !estMouvementReduit()) animerEntreRects(win, avant);
+  }
+  onRecadrer();
+}
+
 /**
  * Active les fenêtres façon macOS.
  * @param {{ recadrer?: () => void }} options recadrer : appelé après un déplacement, une fermeture…

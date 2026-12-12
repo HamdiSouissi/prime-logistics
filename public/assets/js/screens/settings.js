@@ -240,7 +240,7 @@ async function importerDonneesTelephone() {
   }
 }
 
-async function deconnexion() {
+export async function deconnexion() {
   const enAttente = await nombreEnAttente();
   const live = getState().liveTour;
   const tourneeEnCours = Boolean(live && ['in_progress', 'paused'].includes(live.status));
