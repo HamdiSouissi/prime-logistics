@@ -77,8 +77,9 @@ return [
         // 'tomtom' utilise la clé ci-dessous ; 'none' désactive tout appel payant.
         'provider'      => 'none',
         // Clé API TomTom : côté serveur uniquement, jamais dans le dépôt ni les réponses.
-        'tomtom_key'    => '',
-        'monthly_quota' => 18000,          // limite mensuelle lue sur le tableau de bord TomTom
+        'tomtom_key'        => '',
+        'monthly_quota'     => 18000,      // limite mensuelle lue sur le tableau de bord TomTom
+        'tiles_daily_limit' => 6000,       // plafond journalier des tuiles Traffic Flow (hors cache)
     ],
     'prediction' => [
         // Repli sans trafic en direct : multiplicateur appliqué aux durées OSRM.

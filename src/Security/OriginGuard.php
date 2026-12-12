@@ -35,13 +35,32 @@ final class OriginGuard
             return false;
         }
 
+        return $this->originAutorisee($rawOrigin);
+    }
+
+    /** Vérifie une requête d'image (tuiles proxy) sans exiger Content-Type JSON ni X-Requested-With. */
+    public function passesImage(Request $request): bool
+    {
+        $secFetchSite = strtolower((string) $request->header('Sec-Fetch-Site'));
+        if ($secFetchSite !== '' && $secFetchSite !== 'same-origin' && $secFetchSite !== 'none') {
+            return false;
+        }
+
+        $rawOrigin = $request->header('Origin') ?? $request->header('Referer');
+        if ($rawOrigin !== null && $rawOrigin !== '') {
+            return $this->originAutorisee($rawOrigin);
+        }
+
+        return $secFetchSite === 'same-origin';
+    }
+
+    private function originAutorisee(string $rawOrigin): bool
+    {
         $origin = $this->normalize($rawOrigin);
         if ($origin === '') {
             return false;
         }
 
-        // Même origine que le site lui-même (page et API sur le même domaine) : toujours acceptée,
-        // pour que la mise en ligne ne dépende pas d'une liste à tenir à jour dans config.php.
         if ($this->isSameHost($origin)) {
             return true;
         }
@@ -52,13 +71,8 @@ final class OriginGuard
             }
         }
 
-        if ($this->allowTestTunnels
-            && preg_match('/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i', $origin) === 1
-        ) {
-            return true;
-        }
-
-        return false;
+        return $this->allowTestTunnels
+            && preg_match('/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i', $origin) === 1;
     }
 
     /** Vrai si l'origine appelante a le même hôte (et port) que la requête reçue. */

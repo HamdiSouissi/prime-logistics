@@ -16,7 +16,7 @@ import { SCREENS, getState, setState } from './state.js';
 import { openPlanning, changerSemaine, planningAutorise } from './planning-actions.js';
 import { reinitialiserFenetres } from './lg-windows.js';
 import { estMouvementReduit } from './lg-animations.js';
-import { getMapInstance } from './map.js';
+import { getMapInstance, setTraficCarte } from './map.js';
 import { VERSION_APPLI } from './version.js';
 import {
   abonnerLive,
@@ -95,6 +95,62 @@ let premierChargementNotif = true;
 let etatNotifs = { items: [], cles: [] };
 let uiDroite = null;
 const entreesMenusGauche = []; // [{ id, wrap, bouton, panneau, def }]
+const CLE_AFFICHAGE_BUREAU = 'pl.bureau.affichage.v1';
+let prefsAffichage = { trafic: false, points: true, traces: true };
+let traficIndisponible = false;
+
+function lirePrefsAffichage() {
+  try {
+    const brut = window.localStorage?.getItem(CLE_AFFICHAGE_BUREAU);
+    if (!brut) return { trafic: false, points: true, traces: true };
+    const obj = JSON.parse(brut);
+    return {
+      trafic: Boolean(obj?.trafic),
+      points: obj?.points !== false,
+      traces: obj?.traces !== false,
+    };
+  } catch {
+    return { trafic: false, points: true, traces: true };
+  }
+}
+
+function ecrirePrefsAffichage() {
+  try {
+    window.localStorage?.setItem(CLE_AFFICHAGE_BUREAU, JSON.stringify(prefsAffichage));
+  } catch {
+    // Stockage indisponible : on conserve l'état en mémoire.
+  }
+}
+
+function gererTraficIndisponible() {
+  if (traficIndisponible) return;
+  traficIndisponible = true;
+  prefsAffichage = { ...prefsAffichage, trafic: false };
+  ecrirePrefsAffichage();
+  setTraficCarte(false);
+  if (panneauOuvert?.id === 'menu:affichage') {
+    const entree = entreesMenusGauche.find((e) => e.id === 'affichage');
+    if (entree) construireContenuMenu(entree.panneau, entree.def.items());
+  }
+  void import('./liquid-glass.js').then(({ notifierBureau }) => {
+    notifierBureau('Trafic indisponible pour le moment', { ton: 'warning' });
+  });
+}
+
+function activerTraficCarte(actif) {
+  if (actif && traficIndisponible) return;
+  prefsAffichage = { ...prefsAffichage, trafic: Boolean(actif) };
+  ecrirePrefsAffichage();
+  appliquerPrefsAffichageCarte();
+}
+
+function appliquerPrefsAffichageCarte() {
+  if (!estBarreVisible()) {
+    setTraficCarte(false);
+    return;
+  }
+  setTraficCarte(prefsAffichage.trafic && !traficIndisponible, { onIndisponible: gererTraficIndisponible });
+}
 
 export function estMac() {
   const plate = navigator.userAgentData?.platform || navigator.platform || '';
@@ -544,9 +600,19 @@ function itemsMenuPoints() {
 
 function itemsMenuAffichage() {
   const enPleinEcran = Boolean(document.fullscreenElement);
+  const traficActif = prefsAffichage.trafic && !traficIndisponible;
   return [
-    { libelle: 'Plan', coche: true, disabled: true },
-    { libelle: 'Trafic', disabled: true },
+    {
+      libelle: 'Plan',
+      coche: !traficActif,
+      action: () => activerTraficCarte(false),
+    },
+    {
+      libelle: traficIndisponible ? 'Trafic (indisponible)' : 'Trafic',
+      coche: traficActif,
+      disabled: traficIndisponible,
+      action: () => activerTraficCarte(true),
+    },
     { sep: true },
     { libelle: 'Afficher tous les points', coche: true, disabled: true },
     { libelle: 'Afficher les tracés des tournées', coche: true, disabled: true },
@@ -953,6 +1019,7 @@ export function initBarreMenus() {
     },
   }, [zoneGauche, zoneDroite]);
 
+  prefsAffichage = lirePrefsAffichage();
   construireMenusGauche();
   construireDroite();
   if (typeof bureauRoot.prepend === 'function') bureauRoot.prepend(nav);
@@ -988,7 +1055,10 @@ export function initBarreMenus() {
   });
 
   const mq = window.matchMedia?.(DESKTOP_QUERY);
-  mq?.addEventListener?.('change', () => synchroniserCycleBarre());
+  mq?.addEventListener?.('change', () => {
+    synchroniserCycleBarre();
+    appliquerPrefsAffichageCarte();
+  });
 
   // Clic ailleurs (y compris sur la carte) : ferme le panneau ouvert.
   document.addEventListener('pointerdown', (event) => {
@@ -1752,4 +1822,5 @@ export function majBarreMenus(state = null, compteurs = null) {
     fermerDialogue();
   }
   synchroniserCycleBarre();
+  appliquerPrefsAffichageCarte();
 }

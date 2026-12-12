@@ -13,6 +13,11 @@ const MAP_TILES_ATTRIBUTION = '© OpenStreetMap © CARTO';
 
 let map = null;
 let sharedTileLayer = null;
+let trafficTileLayer = null;
+let trafficLayerActif = false;
+let trafficRefreshTimer = 0;
+let trafficIndisponibleCb = null;
+let trafficProbeEnCours = false;
 let markersLayer = null;
 let routeLayer = null;
 let userLayer = null;
@@ -786,9 +791,71 @@ function setMapInteractive(enabled) {
   }
 }
 
-function syncTileLayer() {
+function syncTileLayer(modeBureauCarte = document.body.classList.contains('role-bureau')) {
   if (!map || !sharedTileLayer) return;
   if (!map.hasLayer(sharedTileLayer)) sharedTileLayer.addTo(map);
+  if (!modeBureauCarte && trafficLayerActif) {
+    setTraficCarte(false);
+  }
+}
+
+function assurerTrafficTileLayer() {
+  if (trafficTileLayer || typeof L === 'undefined') return trafficTileLayer;
+  trafficTileLayer = L.tileLayer('/api/index.php?action=traffic.tile&z={z}&x={x}&y={y}', {
+    opacity: 0.75,
+    zIndex: 5,
+    minZoom: 10,
+    maxZoom: 18,
+    updateWhenIdle: true,
+  });
+  trafficTileLayer.on('tileerror', (ev) => {
+    if (!trafficLayerActif || trafficProbeEnCours) return;
+    const url = ev?.tile?.src;
+    if (!url) return;
+    trafficProbeEnCours = true;
+    void fetch(url, { credentials: 'same-origin' })
+      .then((res) => {
+        if (res.status === 204 && trafficLayerActif) {
+          const cb = trafficIndisponibleCb;
+          setTraficCarte(false);
+          cb?.();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        trafficProbeEnCours = false;
+      });
+  });
+  return trafficTileLayer;
+}
+
+/** Active ou masque le calque Traffic Flow TomTom sur la carte du bureau. */
+export function setTraficCarte(actif, { onIndisponible } = {}) {
+  if (typeof onIndisponible === 'function') trafficIndisponibleCb = onIndisponible;
+  const vouloir = Boolean(actif) && document.body.classList.contains('role-bureau');
+  trafficLayerActif = vouloir;
+  if (trafficRefreshTimer) {
+    window.clearInterval(trafficRefreshTimer);
+    trafficRefreshTimer = 0;
+  }
+  if (!map) return trafficLayerActif;
+  if (vouloir) {
+    const couche = assurerTrafficTileLayer();
+    if (couche && !map.hasLayer(couche)) couche.addTo(map);
+    trafficRefreshTimer = window.setInterval(() => {
+      if (!trafficLayerActif || !trafficTileLayer || !map || !document.body.classList.contains('role-bureau')) return;
+      if (document.visibilityState === 'visible') trafficTileLayer.redraw();
+    }, 120_000);
+    trafficRefreshTimer?.unref?.();
+  } else if (trafficTileLayer && map.hasLayer(trafficTileLayer)) {
+    map.removeLayer(trafficTileLayer);
+  }
+  return trafficLayerActif;
+}
+
+/** Indique si le calque trafic est actif sur la carte du bureau. */
+export function getTraficCarte() {
+  return trafficLayerActif;
 }
 
 export function getMapInstance() {

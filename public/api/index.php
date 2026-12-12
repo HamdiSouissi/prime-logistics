@@ -203,7 +203,10 @@ if ($action !== 'ping') {
         (array) Config::get('app.allowed_origins', []),
         (bool) Config::get('app.allow_test_tunnels', false)
     );
-    if (!$originGuard->passes($request)) {
+    $originPasses = $action === 'traffic.tile'
+        ? $originGuard->passesImage($request)
+        : $originGuard->passes($request);
+    if (!$originPasses) {
         Response::error('FORBIDDEN', 'Requête refusée.', 403);
     }
 

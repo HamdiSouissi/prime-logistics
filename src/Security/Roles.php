@@ -95,6 +95,7 @@ final class Roles
         'tours.position' => self::TOUS,
         'live.today' => self::ENCADREMENT,
         'meteo.depot' => self::ENCADREMENT,
+        'traffic.tile' => self::ENCADREMENT,
         // Tracé routier des tronçons (OSRM, lecture seule) : cartes de toute l'application.
         'route.legs' => self::TOUS,
         'history.list' => self::TOUS,
