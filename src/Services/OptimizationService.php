@@ -63,6 +63,10 @@ final class OptimizationService
         $matrixSource = $localFallback ? 'approx' : (string) ($matrix['source'] ?? 'osrm');
         $distanceWeightSPerKm = (float) ($this->tuning['distance_weight_s_per_km'] ?? 30);
         $costMatrix = RouteCostMatrix::build($matrix['durations'], $matrix['distances'], $distanceWeightSPerKm);
+        $legibility = new TourLegibility(
+            (float) ($this->tuning['visual_tolerance_ratio'] ?? 0.015),
+            (float) ($this->tuning['visual_tolerance_s'] ?? 60.0)
+        );
         $depart = $departAt !== null ? new DateTimeImmutable($departAt) : null;
         // Créneaux normalisés : un par arrêt, tableaux complets (l'API peut envoyer un tableau creux).
         $windows = array_map(static function ($window): array {
@@ -101,6 +105,11 @@ final class OptimizationService
             // Solveur unique (circuit fermé et chemin ouvert) sur la matrice de coût d'ordonnancement.
             $solution = $this->solver->solve($costMatrix, $matrix['distances'], $returnToDepot);
             $solution['cost'] = $this->sequenceTotal($matrix['durations'], $solution['order'], $returnToDepot);
+            if (count($stops) >= 3) {
+                $solution['order'] = $legibility->clean($points, $solution['order'], $costMatrix, $returnToDepot);
+                $solution['cost'] = $this->sequenceTotal($matrix['durations'], $solution['order'], $returnToDepot);
+                $solution['distance'] = $this->sequenceTotal($matrix['distances'], $solution['order'], $returnToDepot);
+            }
             if ($windowed) {
                 $solution['method'] = 'windowed';
                 if ($depart !== null) {
@@ -126,7 +135,7 @@ final class OptimizationService
                         $gainFinSuffisant = $bestCand['lateS'] <= $baseSim['lateTotalS'] + 1e-6
                             && ($baseEnd - $candEnd) >= (float) $this->minGainS;
                         if ($amelioreRetard || $gainFinSuffisant) {
-                            $cleanOrder = $this->solver->removeCrossings($bestCand['order'], $matrix['durations'], $returnToDepot);
+                            $cleanOrder = $legibility->clean($points, $bestCand['order'], $costMatrix, $returnToDepot);
                             $cleanSim = $simulate($cleanOrder);
                             if ($cleanSim !== null
                                 && $cleanSim['lateTotalS'] <= $bestCand['lateS'] + 1e-6
@@ -361,6 +370,7 @@ final class OptimizationService
             'matrix_source' => $matrixSource,
             'leg_geometry_source' => $geometrySource ?? 'endpoints',
             'geometry_approximate' => $geometryApproximate,
+            'crossings' => $legibility->crossings($points, $order, $returnToDepot),
         ];
     }
 

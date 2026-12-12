@@ -61,10 +61,6 @@ final class TspSolver
             $method = 'heuristic';
         }
 
-        if ($stopCount >= 3) {
-            $order = $this->removeCrossings($order, $durations, $returnToDepot);
-        }
-
         return [
             'order' => $order,
             'cost' => $this->tourCost($durations, $order, $returnToDepot),
