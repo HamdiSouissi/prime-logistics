@@ -52,6 +52,7 @@ $pdo = null;
 try {
     $root = new PDO('mysql:host=127.0.0.1;port=3306;charset=utf8mb4', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $testDb = 'prime_logistics_domicile_test';
+    $root->exec("DROP DATABASE IF EXISTS `{$testDb}`");
     $root->exec("CREATE DATABASE IF NOT EXISTS `{$testDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     $pdo = new PDO(
         "mysql:host=127.0.0.1;port=3306;dbname={$testDb};charset=utf8mb4",

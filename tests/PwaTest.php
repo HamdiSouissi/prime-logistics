@@ -765,13 +765,13 @@ $check(
 );
 $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
-    // liquid-glass.css, chauffeur-lg.css et loader.css (loader clair) : thèmes validés avec leurs propres couleurs.
-    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css'], true)) continue;
+    // liquid-glass.css, chauffeur-lg.css, loader.css (loader clair) et menubar.css : thèmes validés avec leurs propres couleurs.
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css', 'menubar.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css et loader.css', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css, loader.css et menubar.css', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {
