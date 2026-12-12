@@ -62,30 +62,32 @@ final class QualityFakeRoutingProvider implements RoutingProvider
     }
 }
 
-/** Transport HTTP factice pour le Test C : favorise tout ordre différent de l'ordre optimal du Test A. */
+/** Transport HTTP factice pour le Test C : favorise les ordres non propres (zigzags) face aux ordres propres. */
 final class QualityFakeTrafficHttp implements HttpClientInterface
 {
     public int $tomtomCalls = 0;
 
     /** @var array<string, true> */
-    private array $referenceLegs = [];
+    private array $cleanLegs = [];
 
     /**
      * @param list<array{lat: float, lng: float}> $points Dépôt (0) + arrêts (1..n).
-     * @param list<int> $referenceOrder Indices d'arrêts (0..n-1).
+     * @param list<list<int>> $cleanOrders Ordres propres (indices d'arrêts 0..n-1) qui conservent 600 s par tronçon.
      */
-    public function __construct(array $points, array $referenceOrder)
+    public function __construct(array $points, array $cleanOrders)
     {
-        $sequence = [0];
-        foreach ($referenceOrder as $stopIndex) {
-            $sequence[] = $stopIndex + 1;
-        }
-        $sequence[] = 0;
-        for ($i = 0; $i < count($sequence) - 1; $i++) {
-            $a = $points[$sequence[$i]];
-            $b = $points[$sequence[$i + 1]];
-            $this->referenceLegs[self::pairKey($a['lat'], $a['lng'], $b['lat'], $b['lng'])] = true;
-            $this->referenceLegs[self::pairKey($b['lat'], $b['lng'], $a['lat'], $a['lng'])] = true;
+        foreach ($cleanOrders as $order) {
+            $sequence = [0];
+            foreach ($order as $stopIndex) {
+                $sequence[] = $stopIndex + 1;
+            }
+            $sequence[] = 0;
+            for ($i = 0; $i < count($sequence) - 1; $i++) {
+                $a = $points[$sequence[$i]];
+                $b = $points[$sequence[$i + 1]];
+                $this->cleanLegs[self::pairKey($a['lat'], $a['lng'], $b['lat'], $b['lng'])] = true;
+                $this->cleanLegs[self::pairKey($b['lat'], $b['lng'], $a['lat'], $a['lng'])] = true;
+            }
         }
     }
 
@@ -101,7 +103,7 @@ final class QualityFakeTrafficHttp implements HttpClientInterface
             if (count($parts) === 2) {
                 [$lat1, $lng1] = array_map('floatval', explode(',', $parts[0], 2));
                 [$lat2, $lng2] = array_map('floatval', explode(',', $parts[1], 2));
-                if (isset($this->referenceLegs[self::pairKey($lat1, $lng1, $lat2, $lng2)])) {
+                if (isset($this->cleanLegs[self::pairKey($lat1, $lng1, $lat2, $lng2)])) {
                     $travelTimeS = 600;
                 }
             }
@@ -351,7 +353,8 @@ $check(
 // ------------------------------------------------------------------ Test C ---
 $dirC = $makeDir();
 $bestOrderA = array_map(static fn (int $num): int => $num - 1, $expectedA);
-$httpC = new QualityFakeTrafficHttp($pointsA, $bestOrderA);
+$cleanNeighborA = array_map(static fn (int $num): int => $num - 1, [9, 10, 11, 12, 13, 8, 7, 6, 5, 4, 3, 2, 1]);
+$httpC = new QualityFakeTrafficHttp($pointsA, [$bestOrderA, $cleanNeighborA]);
 $throttleC = new GlobalThrottle($dirC . DIRECTORY_SEPARATOR . 'throttle');
 $quotaC = new TrafficQuota($dirC . DIRECTORY_SEPARATOR . 'quota', 'UTC');
 $osrmC = new OsrmClient($httpC, $throttleC, ['base_url' => 'https://router.project-osrm.org', 'global_min_interval_s' => 0.0, 'timeout' => 1]);

@@ -181,9 +181,23 @@ final class OptimizationService
                 $bestEndTs = $refEndTs;
                 $refLateMin = $refForecast['late_total_min'];
 
+                $refCost = $this->sequenceTotal($costMatrix, $solution['order'], $returnToDepot);
+                $refCrossings = $legibility->crossings($points, $solution['order'], $returnToDepot);
+                $refDriveS = $this->sequenceTotal($matrix['durations'], $solution['order'], $returnToDepot);
+                $altMaxCostRatio = (float) ($this->tuning['alt_max_cost_ratio'] ?? 1.03);
+                $altMinGainRatio = (float) ($this->tuning['alt_min_gain_ratio'] ?? 0.03);
+                $minGain = max((float) $this->minGainS, $refDriveS * $altMinGainRatio);
+
                 $altCandidates = $candidates ?? $this->solver->topOrders($costMatrix, $matrix['distances'], 3, $returnToDepot);
                 foreach ($altCandidates as $candidate) {
+                    $candidate['order'] = $legibility->clean($points, $candidate['order'], $costMatrix, $returnToDepot);
                     if ($candidate['order'] === $solution['order']) {
+                        continue;
+                    }
+                    if ($this->sequenceTotal($costMatrix, $candidate['order'], $returnToDepot) > $refCost * $altMaxCostRatio + 1e-9) {
+                        continue;
+                    }
+                    if ($legibility->crossings($points, $candidate['order'], $returnToDepot) > $refCrossings) {
                         continue;
                     }
                     if ($elapsedS() > 10.0) {
@@ -201,7 +215,7 @@ final class OptimizationService
                     $betterLate = $trialLateMin < $forecast['late_total_min'];
                     $enoughGain = $trialLateMin <= $refLateMin
                         && $trialLateMin <= $forecast['late_total_min']
-                        && $gainVsRef >= $this->minGainS
+                        && $gainVsRef >= $minGain
                         && ($bestEndTs === 0 || $trialEndTs < $bestEndTs);
 
                     if ($betterLate || $enoughGain) {
