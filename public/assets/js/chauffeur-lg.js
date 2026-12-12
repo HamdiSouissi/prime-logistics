@@ -707,6 +707,8 @@ export function majChauffeurLg(state, chauffeur) {
 }
 
 /** Recalcule les marges de la carte (rotation, clavier, redimensionnement). */
-window.addEventListener('resize', () => {
-  if (actif) majMargesCarte(ECRANS_FENETRE.has(ecranCourant) ? etatFenetre() : 'normale');
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', () => {
+    if (actif) majMargesCarte(ECRANS_FENETRE.has(ecranCourant) ? etatFenetre() : 'normale');
+  });
+}
