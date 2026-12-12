@@ -7,7 +7,13 @@
 import { clear, el } from '../ui/dom.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
-import { couleurTournee, nomCourt } from '../bureau-format.js';
+import {
+  couleurTournee, nomCourt, prenomDe,
+  lignePrevenirChauffeur, texteCompteurSelection, texteDejaSupprimees,
+  texteMessageSuppressionSelection, texteNotificationSuppression,
+  texteSuppressionDetail, texteTitreSuppressionSelection,
+} from '../bureau-format.js';
+import { estMouvementReduit } from '../lg-animations.js';
 import { setState, SCREENS } from '../state.js';
 import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from '../map.js';
 import { creerIndicateurActivite } from '../ui/lg-activity.js';
@@ -60,6 +66,7 @@ const etat = {
   generation: 0,
   detail: null, // { ligne, donnees, chargement, erreur }
   replies: new Set(),
+  selection: { active: false, ids: new Map() }, // clé `${type}:${id}` → ligne
   version: 0,
   versionRendue: -1,
   rechercheMinuteur: 0,
@@ -92,6 +99,84 @@ function ecrireFiltres() {
 function rafraichir() {
   etat.version += 1;
   setState({ historiqueVersion: etat.version });
+}
+
+// ------------------------------------------------------------------ sélection (V1.3.x)
+
+let minuteurSortieBarre = 0;
+
+function cleSelection(ligne) {
+  return `${ligne.type}:${ligne.id}`;
+}
+
+function ligneSelectionnee(ligne) {
+  return etat.selection.ids.has(cleSelection(ligne));
+}
+
+/** Toutes les lignes CHARGÉES sont-elles cochées ? */
+function toutesCochees() {
+  return etat.lignes.length > 0 && etat.lignes.every(ligneSelectionnee);
+}
+
+function dateDuJour() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function surToucheEchapSelection(event) {
+  if (event.key === 'Escape') sortirModeSelection();
+}
+
+function entrerModeSelection() {
+  if (etat.selection.active) return;
+  window.clearTimeout(minuteurSortieBarre);
+  minuteurSortieBarre = 0;
+  etat.selection.active = true;
+  etat.selection.ids.clear();
+  window.addEventListener('keydown', surToucheEchapSelection);
+  rafraichir();
+}
+
+/** Sortie immédiate du mode sélection, sans rendu (l'appelant rafraîchit). */
+function reinitialiserSelection() {
+  etat.selection.active = false;
+  etat.selection.ids.clear();
+  window.removeEventListener('keydown', surToucheEchapSelection);
+}
+
+function sortirModeSelection({ anime = true } = {}) {
+  if (!etat.selection.active) return;
+  const barre = anime && !estMouvementReduit()
+    ? document.querySelector('[data-ecran="historique"] .hi-barre-selection')
+    : null;
+  if (barre) {
+    barre.classList.add('is-sortie');
+    window.clearTimeout(minuteurSortieBarre);
+    minuteurSortieBarre = window.setTimeout(() => {
+      minuteurSortieBarre = 0;
+      reinitialiserSelection();
+      rafraichir();
+    }, 210);
+    return;
+  }
+  reinitialiserSelection();
+  rafraichir();
+}
+
+function basculerSelection(ligne) {
+  const cle = cleSelection(ligne);
+  if (etat.selection.ids.has(cle)) etat.selection.ids.delete(cle);
+  else etat.selection.ids.set(cle, ligne);
+  rafraichir();
+}
+
+function basculerSelectionComplete() {
+  if (toutesCochees()) {
+    etat.selection.ids.clear();
+  } else {
+    etat.selection.ids = new Map(etat.lignes.map((l) => [cleSelection(l), l]));
+  }
+  rafraichir();
 }
 
 // ------------------------------------------------------------------ formats
@@ -190,6 +275,7 @@ async function charger({ suite = false } = {}) {
 }
 
 function changerFiltre(patch, { recharger = true } = {}) {
+  reinitialiserSelection();
   etat.filtres = { ...etat.filtres, ...patch };
   ecrireFiltres();
   if (recharger) void charger();
@@ -197,6 +283,7 @@ function changerFiltre(patch, { recharger = true } = {}) {
 }
 
 async function ouvrirDetail(ligne) {
+  reinitialiserSelection();
   etat.detail = { ligne, donnees: null, chargement: true, erreur: null };
   rafraichir();
   try {
@@ -285,15 +372,39 @@ function renommerTourneeLibre(detail) {
   });
 }
 
-function confirmerSuppressionTourneeLibre(detail) {
+/** Anime la sortie des lignes supprimées (hauteur → 0 + fondu, 200 ms). */
+function animerSortieLignes(cles) {
+  const noeuds = [...document.querySelectorAll('[data-ecran="historique"] .hi-tr[data-cle]')]
+    .filter((node) => cles.has(node.dataset.cle));
+  if (noeuds.length === 0 || estMouvementReduit()) return Promise.resolve();
+  for (const node of noeuds) {
+    node.style.height = `${node.offsetHeight}px`;
+    node.style.overflow = 'hidden';
+  }
+  void document.body.offsetHeight;
+  for (const node of noeuds) node.classList.add('is-supprimee');
+  return new Promise((resolve) => window.setTimeout(resolve, 200));
+}
+
+function notifierSuppression(nombre, introuvables) {
+  notifierBureau(texteNotificationSuppression(nombre), {
+    detail: introuvables > 0 ? texteDejaSupprimees(introuvables) : '',
+  });
+}
+
+function confirmerSuppressionSelection() {
+  const lignes = [...etat.selection.ids.values()];
+  if (lignes.length === 0) return;
+  const aujourdhui = dateDuJour();
+  const aVenir = lignes.filter((ligne) => lignePrevenirChauffeur(ligne, aujourdhui)).length;
   ouvrirAlerte({
     icone: 'trash',
-    titre: 'Supprimer cette tournée ?',
-    message: 'Elle sera retirée de l’historique.',
+    titre: texteTitreSuppressionSelection(lignes.length),
+    message: texteMessageSuppressionSelection(lignes.length, aVenir),
     boutons: [
       { libelle: 'Annuler', role: 'cancel' },
       {
-        libelle: 'Supprimer',
+        libelle: 'Confirmer',
         role: 'destructive',
         onClick: async ({ fermer, bouton }) => {
           if (bouton) {
@@ -301,11 +412,55 @@ function confirmerSuppressionTourneeLibre(detail) {
             bouton.replaceChildren(creerIndicateurActivite({ taille: 16 }), document.createTextNode(' Suppression…'));
           }
           try {
-            await apiRequest('tourneelibre.supprimer', { tournee_id: detail.id });
+            const data = await apiRequest('historique.supprimer', {
+              elements: lignes.map((ligne) => ({ type: ligne.type, id: ligne.id })),
+            });
+            fermer();
+            notifierSuppression(lignes.length, Number(data?.introuvables) || 0);
+            await animerSortieLignes(new Set(lignes.map(cleSelection)));
+            reinitialiserSelection();
+            void charger();
+            window.dispatchEvent(new Event('pl:compteurs-dirty'));
+          } catch (error) {
+            fermer();
+            notifierBureau('Suppression impossible', { ton: 'danger', detail: formaterErreurApi(error, 'Réessayez.'), duree: 4000 });
+          }
+          return false;
+        },
+      },
+    ],
+  });
+}
+
+function confirmerSuppressionDetail(ligne, donnees) {
+  const nom = donnees?.tournee?.nom ?? ligne.tournee?.nom ?? 'Tournée';
+  const prevenir = lignePrevenirChauffeur(ligne, dateDuJour());
+  ouvrirAlerte({
+    icone: 'trash',
+    titre: 'Voulez-vous supprimer cette tournée ?',
+    message: texteSuppressionDetail({
+      nom,
+      date: dateCourte(ligne.date),
+      prenom: prevenir ? prenomDe(ligne.chauffeur?.nom) : '',
+      prevenir,
+    }),
+    boutons: [
+      { libelle: 'Annuler', role: 'cancel' },
+      {
+        libelle: 'Confirmer',
+        role: 'destructive',
+        onClick: async ({ fermer, bouton }) => {
+          if (bouton) {
+            bouton.disabled = true;
+            bouton.replaceChildren(creerIndicateurActivite({ taille: 16 }), document.createTextNode(' Suppression…'));
+          }
+          try {
+            await apiRequest('historique.supprimer', { elements: [{ type: ligne.type, id: ligne.id }] });
             fermer();
             fermerDetail();
             notifierBureau('Tournée supprimée');
             void charger();
+            window.dispatchEvent(new Event('pl:compteurs-dirty'));
           } catch (error) {
             fermer();
             notifierBureau('Suppression impossible', { ton: 'danger', detail: formaterErreurApi(error, 'Réessayez.'), duree: 4000 });
@@ -492,18 +647,49 @@ function enteteTableau() {
   }));
 }
 
+function iconeCocheSelection() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', '#fff');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M2.5 6.2 4.9 8.6 9.5 3.7');
+  svg.append(path);
+  return svg;
+}
+
+/** Rond de sélection 22 px (le rôle checkbox est porté par la ligne). */
+function rondSelection(cochee) {
+  return el('span', {
+    className: `hi-sel-rond${cochee ? ' is-cochee' : ''}`,
+    attrs: { 'aria-hidden': 'true' },
+  }, cochee ? [iconeCocheSelection()] : []);
+}
+
 function ligneResultat(l) {
   const couleur = couleurTournee(l.tournee?.nom);
   const nonFaite = l.statut === 'non_faite';
+  const selection = etat.selection.active;
+  const cochee = selection && ligneSelectionnee(l);
   const compte = nonFaite
     ? `${l.total} point${l.total > 1 ? 's' : ''} non visité${l.total > 1 ? 's' : ''}`
     : `${l.livres} livré${l.livres > 1 ? 's' : ''} · ${l.echecs} échec${l.echecs > 1 ? 's' : ''}${l.non_visites ? ` · ${l.non_visites} non visité${l.non_visites > 1 ? 's' : ''}` : ''}${l.restants ? ` · ${l.restants} restant${l.restants > 1 ? 's' : ''}` : ''}`;
+  const classe = `hi-tr${nonFaite ? ' is-nonfaite' : ''}${selection ? ' is-selection' : ''}${cochee ? ' is-cochee' : ''}`;
   return el('button', {
     type: 'button',
-    className: `hi-tr${nonFaite ? ' is-nonfaite' : ''}`,
-    attrs: { role: 'row', 'aria-label': `${dateCourte(l.date)}, ${l.tournee?.nom ?? 'Tournée'}, ${l.chauffeur?.nom ?? 'sans chauffeur'}, ${libelleStatut(l)}` },
-    on: { click: () => void ouvrirDetail(l) },
+    className: classe,
+    attrs: selection
+      ? { role: 'checkbox', 'aria-checked': cochee ? 'true' : 'false', 'aria-label': `${dateCourte(l.date)}, ${l.tournee?.nom ?? 'Tournée'}, ${l.chauffeur?.nom ?? 'sans chauffeur'}, ${libelleStatut(l)}`, 'data-cle': cleSelection(l) }
+      : { role: 'row', 'aria-label': `${dateCourte(l.date)}, ${l.tournee?.nom ?? 'Tournée'}, ${l.chauffeur?.nom ?? 'sans chauffeur'}, ${libelleStatut(l)}`, 'data-cle': cleSelection(l) },
+    on: { click: () => (selection ? basculerSelection(l) : void ouvrirDetail(l)) },
   }, [
+    selection ? rondSelection(cochee) : null,
     el('span', { className: 'hi-td hi-td--date num', text: dateCourte(l.date) }),
     el('span', { className: 'hi-td hi-td--tournee' }, [
       el('i', { className: 'hi-dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
@@ -744,12 +930,6 @@ function blocDetail() {
           text: 'Réutiliser',
           on: { click: () => ouvrirReutilisationTournee(d) },
         }),
-        el('button', {
-          type: 'button',
-          className: 'hi-btn hi-btn--supprimer',
-          text: 'Supprimer',
-          on: { click: () => confirmerSuppressionTourneeLibre(d) },
-        }),
       ]));
     }
     blocs.push(el('button', {
@@ -759,16 +939,78 @@ function blocDetail() {
       on: { click: () => confirmerReouverture(d) },
     }));
   }
+  blocs.push(el('button', {
+    type: 'button',
+    className: 'hi-btn hi-btn--supprimer',
+    text: 'Supprimer la tournée',
+    on: { click: () => confirmerSuppressionDetail(ligne, d) },
+  }));
   return blocs;
 }
 
 // ------------------------------------------------------------------ rendu principal
+
+function actionsTitreListe() {
+  return el('div', { className: 'hi-tb-actions' }, [
+    el('button', {
+      type: 'button',
+      className: 'hi-export',
+      text: 'Sélectionner',
+      on: { click: entrerModeSelection },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'hi-export',
+      attrs: { 'aria-label': 'Exporter en CSV' },
+      on: { click: ouvrirMenuExport },
+    }, [el('span', { text: 'Exporter' })]),
+  ]);
+}
+
+function actionsTitreSelection() {
+  return el('div', { className: 'hi-tb-actions' }, [
+    el('button', {
+      type: 'button',
+      className: 'hi-tout',
+      text: toutesCochees() ? 'Tout désélectionner' : 'Tout sélectionner',
+      on: { click: basculerSelectionComplete },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'hi-termine',
+      text: 'Terminé',
+      on: { click: () => sortirModeSelection() },
+    }),
+  ]);
+}
+
+function barreActionSelection() {
+  const nombre = etat.selection.ids.size;
+  return el('div', {
+    className: 'hi-barre-selection',
+    attrs: { role: 'region', 'aria-label': 'Sélection' },
+  }, [
+    el('span', {
+      className: 'hi-barre-selection__compte num',
+      attrs: { 'aria-live': 'polite' },
+      text: texteCompteurSelection(nombre),
+    }),
+    el('button', {
+      type: 'button',
+      className: 'hi-barre-selection__supprimer',
+      text: 'Supprimer',
+      attrs: nombre === 0 ? { disabled: true } : {},
+      on: { click: () => { if (nombre > 0) confirmerSuppressionSelection(); } },
+    }),
+  ]);
+}
 
 /** Rendu de l'écran Historique (appelé par app.js quand l'écran est actif). */
 export function renderHistorique(root) {
   root.dataset.ecran = 'historique';
   // Détail ouvert : sur mobile, la fenêtre descend pour laisser voir la carte.
   root.classList.toggle('hi-detail-ouvert', Boolean(etat.detail));
+  root.classList.toggle('hi-selection', etat.selection.active && !etat.detail);
   if (etat.premierChargement) {
     etat.premierChargement = false;
     void charger();
@@ -782,17 +1024,19 @@ export function renderHistorique(root) {
   const actif = document.activeElement;
   const rechercheActive = actif instanceof HTMLInputElement && actif.classList.contains('hi-search__input');
   const curseur = rechercheActive ? actif.selectionStart : null;
+  // Le rendu reconstruit les lignes : on rend le focus à la ligne cochée au clavier
+  // (sinon une 2e pression sur Espace / Entrée ne fait plus rien).
+  const ligneFocus = etat.selection.active && actif instanceof HTMLElement && actif.classList.contains('hi-tr')
+    ? actif.dataset.cle ?? null
+    : null;
   const ancienCorps = root.querySelector('.win-body');
   const defilement = ancienCorps ? ancienCorps.scrollTop : 0;
   etat.versionRendue = etat.version;
   clear(root);
 
-  const droite = etat.detail ? null : el('button', {
-    type: 'button',
-    className: 'hi-export',
-    attrs: { 'aria-label': 'Exporter en CSV' },
-    on: { click: ouvrirMenuExport },
-  }, [el('span', { text: 'Exporter' })]);
+  const droite = etat.detail
+    ? null
+    : (etat.selection.active ? actionsTitreSelection() : actionsTitreListe());
   const corps = el('div', { className: 'win-body hi-body' });
   if (etat.detail) {
     corps.append(...blocDetail());
@@ -812,6 +1056,10 @@ export function renderHistorique(root) {
     clearBureauLiveLayer();
     corps.scrollTop = defilement;
   }
+  if (etat.selection.active && !etat.detail) root.append(barreActionSelection());
+  if (ligneFocus) {
+    root.querySelector(`.hi-tr[data-cle="${CSS.escape(ligneFocus)}"]`)?.focus({ preventScroll: true });
+  }
   if (rechercheActive) {
     const champ = root.querySelector('.hi-search__input');
     if (champ) {
@@ -823,6 +1071,7 @@ export function renderHistorique(root) {
 
 /** Ouvre l'Historique (Dock). */
 export function ouvrirHistorique() {
+  reinitialiserSelection();
   etat.detail = null;
   rafraichir();
   setState({ screen: SCREENS.HISTORIQUE });
@@ -831,6 +1080,9 @@ export function ouvrirHistorique() {
 
 /** Quitte l'écran : la carte est rendue au reste de l'application. */
 export function quitterHistorique() {
+  window.clearTimeout(minuteurSortieBarre);
+  minuteurSortieBarre = 0;
+  reinitialiserSelection();
   if (etat.detail) {
     etat.detail = null;
     etat.cadree = null;

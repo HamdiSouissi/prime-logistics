@@ -62,3 +62,56 @@ export function heureFinEstimee(departHhMm, dureeS) {
   const mm = totalMin % 60;
   return `~${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
+
+// ------------------------------------------------------------------ V1.3.x suppression depuis l'Historique
+
+/** Compteur de la barre d'action du mode sélection. */
+export function texteCompteurSelection(n) {
+  const nombre = Number.isFinite(Number(n)) ? Math.max(0, Math.trunc(Number(n))) : 0;
+  if (nombre === 0) return 'Aucune tournée sélectionnée';
+  if (nombre === 1) return '1 tournée sélectionnée';
+  return `${nombre} tournées sélectionnées`;
+}
+
+/** Titre de la confirmation de suppression multiple (singulier/pluriel). */
+export function texteTitreSuppressionSelection(n) {
+  return Number(n) > 1 ? `Voulez-vous supprimer les ${n} tournées sélectionnées ?` : 'Voulez-vous supprimer la tournée sélectionnée ?';
+}
+
+/** Message de la confirmation multiple ; aVenir = éléments qui préviendront leur chauffeur. */
+export function texteMessageSuppressionSelection(n, aVenir = 0) {
+  const base = Number(n) > 1
+    ? 'Elles seront définitivement retirées de l’historique.'
+    : 'Elle sera définitivement retirée de l’historique.';
+  if (Number(aVenir) <= 0) return base;
+  const avertissement = Number(aVenir) > 1
+    ? `${aVenir} en cours ou à venir : les chauffeurs seront prévenus.`
+    : '1 en cours ou à venir : le chauffeur sera prévenu.';
+  return `${base} ${avertissement}`;
+}
+
+/** Notification de réussite : « Tournée supprimée » / « N tournées supprimées ». */
+export function texteNotificationSuppression(n) {
+  return Number(n) > 1 ? `${n} tournées supprimées` : 'Tournée supprimée';
+}
+
+/** Détail « déjà supprimée(s) » quand le serveur ignore des éléments. */
+export function texteDejaSupprimees(n) {
+  return Number(n) > 1 ? `${n} déjà supprimées` : '1 déjà supprimée';
+}
+
+/** Message de la confirmation de suppression depuis le détail d'une tournée. */
+export function texteSuppressionDetail({ nom, date, prenom = '', prevenir = false }) {
+  const base = `${nom || 'Tournée'} · ${date || '—'} sera définitivement retirée de l’historique.`;
+  return prevenir && prenom ? `${base} ${prenom} sera prévenu.` : base;
+}
+
+/**
+ * Vrai si la suppression préviendra le chauffeur : tournée en cours, pas partie
+ * ou à venir (date >= aujourd'hui), hors tournée clôturée. Même règle que le serveur.
+ */
+export function lignePrevenirChauffeur(ligne, aujourdhui = '') {
+  if (!ligne || !ligne.chauffeur?.id) return false;
+  if (ligne.statut === 'terminee' || ligne.statut === 'incomplete') return false;
+  return String(ligne.date ?? '').slice(0, 10) >= String(aujourdhui ?? '');
+}

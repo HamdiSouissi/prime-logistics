@@ -6,8 +6,8 @@ PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet. U
 
 ## Tâche en cours — Suppression depuis l'Historique (2026-12-12, V1.3.x, v130 → v131)
 
-Branche `v1.3.1`, HEAD `d5d3d7d`. Consigne complète : `docs/TACHE-SUPPRESSION-HISTORIQUE.md`.
-Trois lots, un commit local par lot, aucun push : [ ] Lot 1 serveur (`historique.supprimer`, service de suppression) · [ ] Lot 2 interface (sélection multiple, barre d'action, détail) · [ ] Lot 3 chauffeur (tournée supprimée pendant la tournée). Contrôles de fin et compte rendu à faire.
+Branche `v1.3.1`. Consigne complète : `docs/TACHE-SUPPRESSION-HISTORIQUE.md`.
+Trois lots, un commit local par lot, aucun push : [x] Lot 1 serveur (`historique.supprimer`, service de suppression — commit `7e69b11`) · [x] Lot 2 interface (sélection multiple, barre d'action, détail) · [ ] Lot 3 chauffeur (tournée supprimée pendant la tournée). Contrôles de fin et compte rendu à faire.
 
 ## Avancement
 

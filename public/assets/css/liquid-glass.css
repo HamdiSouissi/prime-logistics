@@ -11217,7 +11217,7 @@ body.role-bureau [data-ecran="historique"] .hi-tr {
   font-family: inherit;
   color: #1C1C1E;
   cursor: pointer;
-  transition: background .15s ease;
+  transition: background .15s ease, height .2s ease, padding .2s ease, opacity .2s ease, border-bottom-width .2s ease;
 }
 body.role-bureau [data-ecran="historique"] .hi-tr:hover { background: rgba(255, 255, 255, .45); }
 body.role-bureau [data-ecran="historique"] .hi-tr:focus-visible { outline: 2px solid #0A84FF; outline-offset: -2px; }
@@ -11237,6 +11237,124 @@ body.role-bureau [data-ecran="historique"] .hi-td--dep::before { content: "Dépa
 body.role-bureau [data-ecran="historique"] .hi-td--fin::before { content: "Fin "; }
 
 body.role-bureau [data-ecran="historique"] .hi-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; }
+
+/* Sélection (V1.3.x) : rond 22 px, ligne cochée, glissement de la barre d'action. */
+body.role-bureau [data-ecran="historique"] .hi-tr.is-selection {
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "sel tournee ecart"
+    "sel chauffeur date"
+    "sel compte compte"
+    "sel dep fin";
+}
+body.role-bureau [data-ecran="historique"] .hi-tr.is-cochee { background: rgba(10, 132, 255, .08); }
+body.role-bureau [data-ecran="historique"] .hi-sel-rond {
+  grid-area: sel;
+  align-self: center;
+  justify-self: center;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #C7C7CC;
+  border-radius: 50%;
+}
+body.role-bureau [data-ecran="historique"] .hi-sel-rond.is-cochee { background: #0A84FF; border-color: #0A84FF; }
+body.role-bureau [data-ecran="historique"] .hi-sel-rond svg { display: block; animation: hi-coche-selection 160ms ease-out; }
+body.role-bureau [data-ecran="historique"] .hi-tr.is-supprimee {
+  height: 0 !important;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom-width: 0;
+  opacity: 0;
+  overflow: hidden;
+}
+
+body.role-bureau [data-ecran="historique"] .hi-tb-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body.role-bureau [data-ecran="historique"] .hi-tout,
+body.role-bureau [data-ecran="historique"] .hi-termine {
+  height: 30px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0A84FF;
+  cursor: pointer;
+  white-space: nowrap;
+}
+body.role-bureau [data-ecran="historique"] .hi-termine { font-weight: 600; }
+
+body.role-bureau [data-ecran="historique"].hi-selection .hi-thead { display: none; }
+body.role-bureau [data-ecran="historique"].hi-selection .hi-body { padding-bottom: 86px; }
+
+body.role-bureau [data-ecran="historique"] .hi-barre-selection {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08), 0 10px 26px rgba(0, 0, 0, .16);
+  animation: hi-barre-selection-entree 220ms ease-out;
+}
+body.role-bureau [data-ecran="historique"] .hi-barre-selection.is-sortie {
+  animation: hi-barre-selection-sortie 200ms ease-in forwards;
+}
+body.role-bureau [data-ecran="historique"] .hi-barre-selection__compte {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: #1C1C1E;
+}
+body.role-bureau [data-ecran="historique"] .hi-barre-selection__supprimer {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 18px;
+  background: #FF3B30;
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+body.role-bureau [data-ecran="historique"] .hi-barre-selection__supprimer:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+@keyframes hi-coche-selection {
+  from { transform: scale(.6); }
+  to { transform: scale(1); }
+}
+@keyframes hi-barre-selection-entree {
+  from { transform: translateY(120%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes hi-barre-selection-sortie {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(120%); opacity: 0; }
+}
 
 body.role-bureau [data-ecran="historique"] .hi-statut {
   flex: 0 0 auto;
@@ -11292,6 +11410,12 @@ body.role-bureau [data-ecran="historique"] .hi-ecart.is-vide { color: #8E8E93; }
   body.role-bureau [data-ecran="historique"] .hi-th--tri { cursor: pointer; }
   body.role-bureau [data-ecran="historique"] .hi-th--tri.is-actif { color: #1C1C1E; }
   body.role-bureau [data-ecran="historique"] .hi-tr > .hi-td { grid-area: auto; justify-self: start; }
+  /* Mode sélection : une colonne de plus pour le rond, en tête. */
+  body.role-bureau [data-ecran="historique"] .hi-tr.is-selection {
+    grid-template-columns: 22px 92px minmax(150px, 1.4fr) minmax(110px, 1fr) 104px 104px 84px minmax(150px, 1.2fr) 70px 150px;
+    grid-template-areas: none;
+  }
+  body.role-bureau [data-ecran="historique"] .hi-tr.is-selection > .hi-sel-rond { grid-area: auto; }
   body.role-bureau [data-ecran="historique"] .hi-td--duree,
   body.role-bureau [data-ecran="historique"] .hi-td--dist { display: block; }
   body.role-bureau [data-ecran="historique"] .hi-td--dep::before,
@@ -12137,10 +12261,10 @@ body.role-bureau [data-ecran="historique"] .hi-btn--renommer {
 }
 
 body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
-  flex: 1;
-  margin-top: 0;
+  width: 100%;
+  margin-top: 10px;
   background: rgba(255, 255, 255, .75);
-  color: #D11F2B;
+  color: #FF3B30;
   box-shadow: inset 0 1px 1px #fff, 0 0 0 .5px rgba(0, 0, 0, .08);
 }
 
@@ -12221,6 +12345,9 @@ body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
 @media (prefers-reduced-motion: reduce) {
   body.role-bureau [data-ecran="historique"] .hi-seg__b,
   body.role-bureau [data-ecran="historique"] .hi-tr { transition: none; }
+  body.role-bureau [data-ecran="historique"] .hi-sel-rond svg,
+  body.role-bureau [data-ecran="historique"] .hi-barre-selection,
+  body.role-bureau [data-ecran="historique"] .hi-barre-selection.is-sortie { animation: none; }
 }
 
 /* === Lot A — État & diagnostic notifications push === */
