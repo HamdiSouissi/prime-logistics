@@ -39,8 +39,10 @@ export function lireDateParis(dh) {
 }
 
 function heureCourte(dh) {
-  const texte = typeof dh === 'string' ? dh : '';
-  return texte.length >= 16 ? texte.slice(11, 16) : '—';
+  const texte = typeof dh === 'string' ? dh.trim() : '';
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(texte)) return texte.slice(11, 16);
+  if (/^\d{2}:\d{2}(?::\d{2})?$/.test(texte)) return texte.slice(0, 5);
+  return null;
 }
 
 /** « Tournée 1 » → « T1 », sinon tronqué à 14 caractères avec « … ». */
@@ -103,9 +105,10 @@ function etatLigne(tour, maintenant) {
     return { type: 'terminee', texte: 'Terminée', couleur: '#3A3A3C', fond: 'rgba(0, 0, 0, .07)' };
   }
   if (tour?.statut === 'pas_partie') {
+    const h = heureCourte(tour.depart_prevu);
     return {
       type: 'pas_partie',
-      texte: `Départ ${heureCourte(tour.depart_prevu)}`,
+      texte: h ? `Départ ${h}` : 'Pas partie',
       couleur: '#6E6E73',
       fond: 'rgba(0, 0, 0, .05)',
     };

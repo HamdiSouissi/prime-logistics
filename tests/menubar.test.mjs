@@ -124,6 +124,29 @@ check(
 );
 check('resumeLive sans trafficDelayS → traficMin null', resumeLive([{ statut: 'en_cours', compteurs: {} }]).traficMin === null);
 
+// C3 : heureCourte et pastille pas_partie (datetime, TIME, null)
+const resPasPartie = resumeLive([
+  { id: 'p1', statut: 'pas_partie', depart_prevu: '2026-12-12 06:30:00', compteurs: {}, tournee_type: { nom: 'Tournée 1' } },
+  { id: 'p2', statut: 'pas_partie', depart_prevu: '06:30:00', compteurs: {}, tournee_type: { nom: 'Tournée 2' } },
+  { id: 'p3', statut: 'pas_partie', depart_prevu: null, compteurs: {}, tournee_type: { nom: 'Tournée 3' } },
+]);
+check(
+  'pas_partie datetime → Départ 06:30',
+  resPasPartie.lignes.find((l) => l.id === 'p1')?.etat?.texte === 'Départ 06:30',
+  JSON.stringify(resPasPartie.lignes.find((l) => l.id === 'p1')?.etat),
+);
+check(
+  'pas_partie TIME → Départ 06:30',
+  resPasPartie.lignes.find((l) => l.id === 'p2')?.etat?.texte === 'Départ 06:30',
+  JSON.stringify(resPasPartie.lignes.find((l) => l.id === 'p2')?.etat),
+);
+const etatSansHeure = resPasPartie.lignes.find((l) => l.id === 'p3')?.etat;
+check(
+  'pas_partie null → Pas partie avec mêmes couleurs',
+  etatSansHeure?.texte === 'Pas partie' && etatSansHeure?.couleur === '#6E6E73' && etatSansHeure?.fond === 'rgba(0, 0, 0, .05)',
+  JSON.stringify(etatSansHeure),
+);
+
 // 5. Notifications : dédoublonnage, retard 1x/jour, limite 50, purge 48 h
 const t0 = Date.UTC(2026, 11, 12, 10, 0, 0);
 const tourNotif = [
