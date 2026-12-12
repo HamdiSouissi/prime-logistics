@@ -72,6 +72,7 @@ const SHELL_ASSETS = [
   '/assets/js/road-routes.js',
   '/assets/js/liquid-glass.js',
   '/assets/js/menubar.js',
+  '/assets/js/menubar-donnees.js',
   '/assets/js/core/learning.js',
   '/assets/js/core/prediction.js',
   '/assets/js/ai-sanitize.js',

@@ -15,11 +15,22 @@ import { reinitialiserFenetres } from './lg-windows.js';
 import { estMouvementReduit } from './lg-animations.js';
 import { getMapInstance } from './map.js';
 import { VERSION_APPLI } from './version.js';
+import {
+  abonnerLive,
+  arreterLiveBarre,
+  demarrerLiveBarre,
+  getDernierLive,
+  resumeLive,
+} from './menubar-donnees.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
 const SVG_EPINGLE_APPLI = '<svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="#fff"><path d="M12 22s-7-6.3-7-12a7 7 0 0 1 14 0c0 5.7-7 12-7 12z"/></svg>';
 const SVG_EPINGLE_APROPOS = '<svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="#fff"><path d="M12 22s-7-6.3-7-12a7 7 0 0 1 14 0c0 5.7-7 12-7 12z"/></svg>';
+const SVG_ECHEC = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></svg>';
+const SVG_TRAFIC = '<svg aria-hidden="true" width="9" height="15" viewBox="0 0 9 15"><rect x=".5" y=".5" width="8" height="14" rx="3" fill="#2c2c2e"/><circle cx="4.5" cy="4" r="1.6" fill="#FF3B30"/><circle cx="4.5" cy="7.5" r="1.6" fill="#FFB020"/><circle cx="4.5" cy="11" r="1.6" fill="#555"/></svg>';
+const SVG_ANNEAU = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="rgba(0,0,0,.14)" stroke-width="2.4"/><circle class="pl-mb-anneau-ok" cx="8" cy="8" r="6" fill="none" stroke="#248A3D" stroke-width="2.4" stroke-dasharray="0 40" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>';
+const CLE_ALERTES_COUPEES = 'pl.bureau.alertesCoupees.v1';
 
 let nav = null;
 let zoneGauche = null;
@@ -27,6 +38,10 @@ let zoneDroite = null;
 let panneauOuvert = null; // { id, bouton, panneau, estMenuGauche, onFermer }
 let dialogueOuvert = null; // { backdrop, cleanupFocus }
 let derniersCompteurs = { points: null, tournees: null, problemes: null };
+let dernierResume = resumeLive([]);
+let dernierRecuLe = 0;
+let minuteurDirectMaj = 0;
+let uiDroite = null;
 const entreesMenusGauche = []; // [{ id, wrap, bouton, panneau, def }]
 
 export function estMac() {
@@ -880,7 +895,21 @@ export function initBarreMenus() {
   }, [zoneGauche, zoneDroite]);
 
   construireMenusGauche();
+  construireDroite();
   bureauRoot.prepend(nav);
+
+  abonnerLive(({ data, recuLe }) => {
+    dernierRecuLe = recuLe;
+    dernierResume = resumeLive(data?.tours);
+    majIndicateursDirect();
+    if (panneauOuvert?.id === 'direct') {
+      remplirPanneauDirect();
+    }
+  });
+  enregistrerFournisseurLive(() => dernierResume);
+
+  const mq = window.matchMedia?.(DESKTOP_QUERY);
+  mq?.addEventListener?.('change', () => synchroniserCycleBarre());
 
   // Clic ailleurs (y compris sur la carte) : ferme le panneau ouvert.
   document.addEventListener('pointerdown', (event) => {
@@ -890,6 +919,361 @@ export function initBarreMenus() {
   }, true);
 
   document.addEventListener('keydown', gererRaccourcis);
+}
+
+function alertesCoupeesJusquaLocal() {
+  try {
+    const brut = window.localStorage?.getItem(CLE_ALERTES_COUPEES);
+    const fin = Number(brut);
+    if (Number.isFinite(fin) && fin > Date.now()) return fin;
+    if (brut) window.localStorage?.removeItem(CLE_ALERTES_COUPEES);
+  } catch {
+    // stockage indisponible
+  }
+  return 0;
+}
+
+function basculerAlertesCoupeesLocal() {
+  try {
+    if (alertesCoupeesJusquaLocal() > 0) {
+      window.localStorage?.removeItem(CLE_ALERTES_COUPEES);
+    } else {
+      window.localStorage?.setItem(CLE_ALERTES_COUPEES, String(Date.now() + 3_600_000));
+    }
+  } catch {
+    // stockage indisponible
+  }
+}
+
+function texteMisAJourDirect() {
+  if (!dernierRecuLe) return "mis à jour à l'instant";
+  const sec = Math.max(0, Math.floor((Date.now() - dernierRecuLe) / 1000));
+  if (sec < 10) return "mis à jour à l'instant";
+  if (sec < 60) return `mis à jour il y a ${sec} s`;
+  return `mis à jour il y a ${Math.floor(sec / 60)} min`;
+}
+
+function aRetardsGeolocalises() {
+  return dernierResume.lignes.some(
+    (l) => l.enCours && l.enRetard && l.position && Number.isFinite(l.position.lat) && Number.isFinite(l.position.lng),
+  );
+}
+
+function remplirPanneauDirect() {
+  if (!uiDroite) return;
+  const r = dernierResume;
+  uiDroite.directMaj.textContent = texteMisAJourDirect();
+  uiDroite.kpiEnCours.textContent = String(r.enCours);
+  uiDroite.kpiLivrees.textContent = String(r.livres);
+  uiDroite.kpiEchecs.textContent = String(r.echecs);
+  uiDroite.kpiRetard.textContent = String(r.retards);
+
+  const listeEl = uiDroite.directListe;
+  listeEl.replaceChildren();
+  if (r.lignes.length === 0) {
+    listeEl.append(el('div', { className: 'pl-mb-direct__vide', text: 'Aucune tournée aujourd’hui' }));
+  } else {
+    for (const l of r.lignes) {
+      const pct = l.total > 0 ? Math.min(100, Math.round((l.faits / l.total) * 100)) : 0;
+      const row = el('button', {
+        type: 'button',
+        className: 'pl-mb-direct__row',
+        on: {
+          click: (event) => {
+            event.stopPropagation();
+            fermerPanneauBarre();
+            actionSuiviEnDirect(l.cliquable ? String(l.id) : null);
+          },
+        },
+      }, [
+        el('span', { className: 'pl-mb-direct__pastille', style: { background: l.couleur }, attrs: { 'aria-hidden': 'true' } }),
+        el('span', { className: 'pl-mb-direct__centre' }, [
+          el('span', { className: 'pl-mb-direct__l1' }, [
+            el('span', { className: 'pl-mb-direct__nom', text: `${l.nomTournee} · ${l.nomChauffeur}` }),
+            el('span', { className: 'pl-mb-direct__ratio', text: `${l.faits}/${l.total}` }),
+          ]),
+          el('span', { className: 'pl-mb-direct__barre', attrs: { 'aria-hidden': 'true' } }, [
+            el('span', { className: 'pl-mb-direct__rempli', style: { width: `${pct}%`, background: l.couleur } }),
+          ]),
+        ]),
+        el('span', {
+          className: 'pl-mb-direct__tag',
+          style: { color: l.etat.couleur, background: l.etat.fond },
+          text: l.etat.texte,
+        }),
+      ]);
+      listeEl.append(row);
+    }
+  }
+
+  const peutCentrerRetards = aRetardsGeolocalises();
+  if (peutCentrerRetards) uiDroite.btnCentrerRetards.removeAttribute('aria-disabled');
+  else uiDroite.btnCentrerRetards.setAttribute('aria-disabled', 'true');
+
+  const coupeesJusqua = alertesCoupeesJusquaLocal();
+  if (coupeesJusqua > 0) {
+    const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(coupeesJusqua));
+    uiDroite.alertesLib.textContent = 'Réactiver les alertes';
+    uiDroite.alertesDroit.textContent = `jusqu’à ${heure}`;
+  } else {
+    uiDroite.alertesLib.textContent = 'Couper les alertes pendant 1 h';
+    uiDroite.alertesDroit.textContent = '';
+  }
+}
+
+function majIndicateursDirect() {
+  if (!uiDroite) return;
+  const r = dernierResume;
+  const aucune = r.lignes.length === 0;
+
+  uiDroite.directDot.classList.toggle('pl-mb-dot--live', r.enCours > 0);
+  if (aucune) {
+    uiDroite.directTxt.textContent = 'Aucune tournée';
+    uiDroite.directTxt.classList.remove('pl-mb-bold');
+    uiDroite.directSep.hidden = true;
+    uiDroite.directRetard.hidden = true;
+    uiDroite.directBtn.setAttribute('aria-label', 'Suivi en direct : aucune tournée');
+  } else {
+    uiDroite.directTxt.textContent = `${r.enCours} en cours`;
+    uiDroite.directTxt.classList.add('pl-mb-bold');
+    const aRetard = r.retards > 0;
+    uiDroite.directSep.hidden = !aRetard;
+    uiDroite.directRetard.hidden = !aRetard;
+    if (aRetard) {
+      uiDroite.directRetard.textContent = `${r.retards} retard${r.retards > 1 ? 's' : ''}`;
+      uiDroite.directBtn.setAttribute(
+        'aria-label',
+        `Suivi en direct : ${r.enCours} tournée${r.enCours > 1 ? 's' : ''} en cours, ${r.retards} en retard`,
+      );
+    } else {
+      uiDroite.directBtn.setAttribute(
+        'aria-label',
+        `Suivi en direct : ${r.enCours} tournée${r.enCours > 1 ? 's' : ''} en cours`,
+      );
+    }
+  }
+
+  // Livrés du jour
+  uiDroite.livresBtn.hidden = r.total === 0;
+  if (r.total > 0) {
+    uiDroite.livresNum.textContent = String(r.livres);
+    uiDroite.livresTot.textContent = `/${r.total}`;
+    const rempli = Math.round((37.7 * r.livres / r.total) * 10) / 10;
+    uiDroite.livresArc.style.display = r.livres === 0 ? 'none' : '';
+    uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+    uiDroite.livresBtn.setAttribute(
+      'aria-label',
+      `${r.livres} livraison${r.livres > 1 ? 's' : ''} sur ${r.total} effectuée${r.livres > 1 ? 's' : ''}`,
+    );
+  }
+
+  // Échecs
+  uiDroite.echecsBtn.hidden = r.echecs === 0;
+  if (r.echecs > 0) {
+    uiDroite.echecsNum.textContent = String(r.echecs);
+    uiDroite.echecsBtn.setAttribute(
+      'aria-label',
+      `${r.echecs} ${r.echecs > 1 ? 'échecs' : 'échec'} aujourd’hui`,
+    );
+  }
+
+  // Trafic
+  const affTrafic = r.enCours > 0 && r.traficMin !== null;
+  uiDroite.traficSpan.hidden = !affTrafic;
+  if (affTrafic) {
+    const fluide = r.traficMin < 1;
+    uiDroite.traficTxt.textContent = fluide ? 'Fluide' : `+${r.traficMin} min`;
+    uiDroite.traficTxt.classList.toggle('pl-mb-trafic-txt--fluide', fluide);
+    const cercles = uiDroite.traficSvg.querySelectorAll('circle');
+    if (cercles.length === 3) {
+      cercles[0].setAttribute('fill', fluide ? '#555' : '#FF3B30');
+      cercles[1].setAttribute('fill', fluide ? '#555' : '#FFB020');
+      cercles[2].setAttribute('fill', fluide ? '#34C759' : '#555');
+    }
+    uiDroite.traficSpan.setAttribute(
+      'aria-label',
+      fluide ? 'Trafic fluide' : `Trafic : ${r.traficMin} minute${r.traficMin > 1 ? 's' : ''} de plus en moyenne`,
+    );
+  }
+}
+
+function construireDroite() {
+  zoneDroite.replaceChildren();
+
+  // 5.3 Direct + panneau
+  const directDot = el('span', { className: 'pl-mb-dot', attrs: { 'aria-hidden': 'true' } });
+  const directTxt = el('span', { text: 'Aucune tournée' });
+  const directSep = el('span', { className: 'pl-mb-sep-dot', text: '·', attrs: { hidden: 'hidden', 'aria-hidden': 'true' } });
+  const directRetard = el('span', { className: 'pl-mb-retard', attrs: { hidden: 'hidden' } });
+
+  const directMaj = el('span', { className: 'pl-mb-direct__maj', text: "mis à jour à l'instant" });
+  const kpiEnCours = el('div', { className: 'pl-mb-direct__kpi-val', text: '0' });
+  const kpiLivrees = el('div', { className: 'pl-mb-direct__kpi-val', style: { color: '#248A3D' }, text: '0' });
+  const kpiEchecs = el('div', { className: 'pl-mb-direct__kpi-val', style: { color: '#B42318' }, text: '0' });
+  const kpiRetard = el('div', { className: 'pl-mb-direct__kpi-val', style: { color: '#9A5200' }, text: '0' });
+  const directListe = el('div', { className: 'pl-mb-direct__liste' });
+
+  const btnCentrerRetards = el('button', {
+    type: 'button',
+    className: 'pl-mi pl-mb-direct__act',
+    attrs: { 'aria-disabled': 'true' },
+    on: {
+      click: (event) => {
+        event.stopPropagation();
+        if (btnCentrerRetards.getAttribute('aria-disabled') === 'true') return;
+        fermerPanneauBarre();
+        actionCentrerRetards();
+      },
+    },
+  }, [
+    el('span', { text: 'Centrer la carte sur les retards' }),
+    el('span', { className: 'pl-menu__raccourci', text: texteRaccourci({ label: 'R', shift: true }) }),
+  ]);
+
+  const alertesLib = el('span', { text: 'Couper les alertes pendant 1 h' });
+  const alertesDroit = el('span', { className: 'pl-menu__raccourci' });
+  const btnAlertes = el('button', {
+    type: 'button',
+    className: 'pl-mi pl-mb-direct__act',
+    on: {
+      click: (event) => {
+        event.stopPropagation();
+        basculerAlertesCoupeesLocal();
+        remplirPanneauDirect();
+      },
+    },
+  }, [alertesLib, alertesDroit]);
+
+  const directPanneau = el('div', {
+    className: 'pl-mb-direct pl-verre',
+    attrs: { role: 'dialog', 'aria-label': 'Suivi en direct', hidden: 'hidden' },
+  }, [
+    el('div', { className: 'pl-mb-direct__tete' }, [
+      el('span', { className: 'pl-mb-direct__titre', text: 'Suivi en direct' }),
+      directMaj,
+    ]),
+    el('div', { className: 'pl-mb-direct__kpis' }, [
+      el('div', { className: 'pl-mb-direct__kpi' }, [kpiEnCours, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'En cours' })]),
+      el('div', { className: 'pl-mb-direct__kpi' }, [kpiLivrees, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Livrées' })]),
+      el('div', { className: 'pl-mb-direct__kpi' }, [kpiEchecs, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Échecs' })]),
+      el('div', { className: 'pl-mb-direct__kpi' }, [kpiRetard, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Retard' })]),
+    ]),
+    directListe,
+    el('div', { className: 'pl-mb-direct__sep', attrs: { 'aria-hidden': 'true' } }),
+    el('button', {
+      type: 'button',
+      className: 'pl-mi pl-mb-direct__act',
+      on: {
+        click: (event) => {
+          event.stopPropagation();
+          fermerPanneauBarre();
+          actionSuiviEnDirect();
+        },
+      },
+    }, [
+      el('span', { text: 'Ouvrir le Suivi en direct' }),
+      el('span', { className: 'pl-menu__raccourci', text: texteRaccourci({ label: '2' }) }),
+    ]),
+    btnCentrerRetards,
+    btnAlertes,
+  ]);
+
+  const directBtn = el('button', {
+    type: 'button',
+    className: 'pl-mi',
+    attrs: {
+      'aria-haspopup': 'dialog',
+      'aria-expanded': 'false',
+      'aria-label': 'Suivi en direct : aucune tournée',
+    },
+    on: {
+      click: (event) => {
+        event.stopPropagation();
+        ouvrirPanneauBarre({
+          id: 'direct',
+          bouton: directBtn,
+          panneau: directPanneau,
+          onOuvrir: () => {
+            remplirPanneauDirect();
+            if (minuteurDirectMaj) clearInterval(minuteurDirectMaj);
+            minuteurDirectMaj = window.setInterval(() => {
+              if (panneauOuvert?.id === 'direct' && uiDroite) {
+                uiDroite.directMaj.textContent = texteMisAJourDirect();
+              }
+            }, 1000);
+          },
+          onFermer: () => {
+            if (minuteurDirectMaj) {
+              clearInterval(minuteurDirectMaj);
+              minuteurDirectMaj = 0;
+            }
+          },
+        });
+      },
+    },
+  }, [directDot, directTxt, directSep, directRetard]);
+
+  const directWrap = el('div', { className: 'pl-mb-wrap' }, [directBtn, directPanneau]);
+
+  // 5.4 Livrés du jour
+  const anneauWrap = el('span', { attrs: { style: 'display:inline-flex;align-items:center;', 'aria-hidden': 'true' } });
+  anneauWrap.innerHTML = SVG_ANNEAU;
+  const livresArc = anneauWrap.querySelector('.pl-mb-anneau-ok');
+  const livresNum = el('span', { className: 'pl-mb-bold', text: '0' });
+  const livresTot = el('span', { text: '/0' });
+  const livresLbl = el('span', { className: 'pl-mb-livres-lbl', text: ' livrés' });
+  const livresBtn = el('button', {
+    type: 'button',
+    className: 'pl-mi pl-mb-livres',
+    attrs: { hidden: 'hidden', 'aria-label': '0 livraisons sur 0 effectuées' },
+    on: { click: () => actionSuiviEnDirect() },
+  }, [anneauWrap, el('span', {}, [livresNum, livresTot, livresLbl])]);
+
+  // 5.5 Échecs
+  const echecIc = el('span', { attrs: { style: 'display:inline-flex;align-items:center;', 'aria-hidden': 'true' } });
+  echecIc.innerHTML = SVG_ECHEC;
+  const echecsNum = el('span', { className: 'pl-mb-echec', text: '0' });
+  const echecsBtn = el('button', {
+    type: 'button',
+    className: 'pl-mi pl-mb-echecs',
+    attrs: { hidden: 'hidden', 'aria-label': "0 échec aujourd'hui" },
+    on: { click: () => actionSuiviEnDirect() },
+  }, [echecIc, echecsNum]);
+
+  // 5.6 Trafic
+  const traficIc = el('span', { attrs: { style: 'display:inline-flex;align-items:center;', 'aria-hidden': 'true' } });
+  traficIc.innerHTML = SVG_TRAFIC;
+  const traficSvg = traficIc.querySelector('svg');
+  const traficTxt = el('span', { className: 'pl-mb-trafic-txt', text: '' });
+  const traficSpan = el('span', {
+    className: 'pl-mi pl-mi--info pl-mb-trafic',
+    attrs: { role: 'img', hidden: 'hidden', 'aria-label': 'Trafic fluide' },
+  }, [traficIc, traficTxt]);
+
+  uiDroite = {
+    directBtn, directDot, directTxt, directSep, directRetard,
+    directPanneau, directMaj, kpiEnCours, kpiLivrees, kpiEchecs, kpiRetard, directListe,
+    btnCentrerRetards, alertesLib, alertesDroit,
+    livresBtn, livresArc, livresNum, livresTot,
+    echecsBtn, echecsNum,
+    traficSpan, traficSvg, traficTxt,
+  };
+
+  zoneDroite.append(directWrap, livresBtn, echecsBtn, traficSpan);
+  const dernier = getDernierLive();
+  if (dernier?.data) {
+    dernierRecuLe = dernier.recuLe;
+    dernierResume = resumeLive(dernier.data?.tours);
+  }
+  majIndicateursDirect();
+}
+
+function synchroniserCycleBarre() {
+  if (estBarreVisible()) {
+    demarrerLiveBarre(estBarreVisible);
+  } else {
+    arreterLiveBarre();
+  }
 }
 
 /** Met à jour la visibilité et l'état de la barre de menus. */
@@ -912,4 +1296,5 @@ export function majBarreMenus(state = null, compteurs = null) {
     fermerPanneauBarre();
     fermerDialogue();
   }
+  synchroniserCycleBarre();
 }

@@ -17,6 +17,7 @@ import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
 import { loadSettings } from './storage.js';
 import { estEnLigne } from './connectivite.js';
+import { publierLive, signalerEnDirectActif } from './menubar-donnees.js';
 import {
   animerEntreeNotification,
   animerSortieNotification,
@@ -613,6 +614,7 @@ export async function chargerEnDirect({ fenetre, onClickTour, initial = false })
   try {
     const data = await apiRequest('live.today');
     if (gen !== generation) return;
+    publierLive(data);
     const liste = Array.isArray(data?.tours) ? data.tours : [];
     toursParId.clear();
     for (const tour of liste) {
@@ -675,6 +677,7 @@ function quandVisibilite() {
 /** Démarre le rafraîchissement (20 s) : écran ouvert ET page visible seulement. */
 export function demarrerEnDirect({ fenetre, onClickTour }) {
   arreterEnDirect();
+  signalerEnDirectActif(true);
   hoteFenetre = fenetre;
   clickTour = onClickTour ?? null;
   void chargerEnDirect({ fenetre, onClickTour, initial: true });
@@ -689,6 +692,7 @@ export function demarrerEnDirect({ fenetre, onClickTour }) {
 
 /** Arrêt en quittant l'écran (aucun appel en arrière-plan). */
 export function arreterEnDirect() {
+  signalerEnDirectActif(false);
   generation += 1;
   dejaCharge = false;
   if (minuteur) clearInterval(minuteur);
