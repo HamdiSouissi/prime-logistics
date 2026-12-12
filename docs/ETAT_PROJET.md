@@ -4,6 +4,11 @@
 
 PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet. Une seule page, API JSON sans état dans `public/api/`. V1.2 ajoute la base MySQL (comptes, sessions, CSRF, limitation) et, en M4, les écrans connectés : accueil chauffeur, planning, affectation, équipe, réglages enrichis et RGPD.
 
+## Tâche en cours — Suppression depuis l'Historique (2026-12-12, V1.3.x, v130 → v131)
+
+Branche `v1.3.1`, HEAD `d5d3d7d`. Consigne complète : `docs/TACHE-SUPPRESSION-HISTORIQUE.md`.
+Trois lots, un commit local par lot, aucun push : [ ] Lot 1 serveur (`historique.supprimer`, service de suppression) · [ ] Lot 2 interface (sélection multiple, barre d'action, détail) · [ ] Lot 3 chauffeur (tournée supprimée pendant la tournée). Contrôles de fin et compte rendu à faire.
+
 ## Avancement
 
 ### V1.2.0 — Fin de version (2026-12-03) — branche `v1.2`, aucun push
