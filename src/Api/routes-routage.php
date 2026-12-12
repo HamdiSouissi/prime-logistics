@@ -189,7 +189,8 @@ $router->register('optimize', static function (Request $request) use ($buildRout
         new TspSolver(
             (int) Config::get('optimizer.exact_max', 14),
             (int) Config::get('optimizer.two_opt_passes', 12),
-            (int) Config::get('optimizer.multi_starts', 10)
+            (int) Config::get('optimizer.multi_starts', 10),
+            (int) Config::get('optimizer.time_budget_ms', 1500)
         ),
         $routing['prediction'],
         (int) Config::get('optimizer.min_gain_s', 300),

@@ -41,7 +41,8 @@ $creerRepartitionService = static function () use ($buildRouting): RepartitionSe
     $tsp = new TspSolver(
         (int) Config::get('optimizer.exact_max', 14),
         (int) Config::get('optimizer.two_opt_passes', 12),
-        (int) Config::get('optimizer.multi_starts', 10)
+        (int) Config::get('optimizer.multi_starts', 10),
+        (int) Config::get('optimizer.time_budget_ms', 1500)
     );
 
     return new RepartitionService(

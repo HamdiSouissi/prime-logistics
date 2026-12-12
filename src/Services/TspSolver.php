@@ -11,16 +11,22 @@ final class TspSolver
     private const MAX_EXACT_STOPS = 16;
     private const MAX_OR_OPT_SEGMENT = 3;
 
+    private int $startedNs = 0;
+
     public function __construct(
         private readonly int $exactMax = 14,
         private readonly int $twoOptPasses = 12,
-        private readonly int $multiStarts = 10
+        private readonly int $multiStarts = 10,
+        private readonly int $timeBudgetMs = 1500
     ) {
         if ($this->exactMax < 1 || $this->exactMax > self::MAX_EXACT_STOPS) {
             throw new InvalidArgumentException('Le seuil exact doit être compris entre 1 et 16.');
         }
         if ($this->twoOptPasses < 1 || $this->multiStarts < 1) {
             throw new InvalidArgumentException('Les passes et les départs doivent être positifs.');
+        }
+        if ($this->timeBudgetMs < 100) {
+            throw new InvalidArgumentException('Le budget de temps doit être d’au moins 100 ms.');
         }
     }
 
@@ -34,6 +40,7 @@ final class TspSolver
     public function solve(array $durations, array $distances, bool $returnToDepot = true): array
     {
         $started = hrtime(true);
+        $this->startedNs = $started;
         $size = count($durations);
         if ($size < 1 || count($distances) !== $size) {
             throw new InvalidArgumentException('Les matrices de coûts sont incohérentes.');
@@ -258,6 +265,39 @@ final class TspSolver
             }
         }
 
+        // Recherche locale itérée (double-bridge) tant que le budget de temps le permet et que la solution progresse.
+        if ($bestTour !== null && count($bestTour) >= 5) {
+            mt_srand(20261211);
+            $length = count($bestTour);
+            $stagnation = 0;
+            while (!$this->budgetExceeded() && $stagnation < 40) {
+                $cuts = [];
+                while (count($cuts) < 3) {
+                    $pos = mt_rand(1, $length - 1);
+                    if (!in_array($pos, $cuts, true)) {
+                        $cuts[] = $pos;
+                    }
+                }
+                sort($cuts);
+                [$a, $b, $c] = $cuts;
+                $perturbed = array_merge(
+                    array_slice($bestTour, 0, $a),
+                    array_slice($bestTour, $c),
+                    array_slice($bestTour, $b, $c - $b),
+                    array_slice($bestTour, $a, $b - $a)
+                );
+                $candidate = $this->localSearch($perturbed, $durations);
+                $candidateCost = $this->tourCostByPoints($durations, $candidate);
+                if ($candidateCost < $bestCost - 1e-9) {
+                    $bestCost = $candidateCost;
+                    $bestTour = $candidate;
+                    $stagnation = 0;
+                } else {
+                    $stagnation++;
+                }
+            }
+        }
+
         return array_map(
             static fn (int $point): int => $point - 1,
             array_slice($bestTour ?? [0], 1)
@@ -318,11 +358,17 @@ final class TspSolver
         return $order;
     }
 
-    /** Alterne 2-opt et Or-opt tant qu'une amélioration est trouvée. */
+    /** Alterne 2-opt et Or-opt tant qu'une amélioration est trouvée et que le budget de temps tient. */
     private function localSearch(array $tour, array $durations): array
     {
-        for ($pass = 0; $pass < $this->twoOptPasses; $pass++) {
+        for ($pass = 0; $pass < 2000; $pass++) {
+            if ($this->budgetExceeded()) {
+                break;
+            }
             $twoOpt = $this->improveTwoOpt($tour, $durations);
+            if ($this->budgetExceeded()) {
+                break;
+            }
             $orOpt = $this->improveOrOpt($tour, $durations);
             if (!$twoOpt && !$orOpt) {
                 break;
@@ -330,6 +376,15 @@ final class TspSolver
         }
 
         return $tour;
+    }
+
+    private function budgetExceeded(): bool
+    {
+        if ($this->startedNs <= 0) {
+            return false;
+        }
+
+        return (hrtime(true) - $this->startedNs) >= $this->timeBudgetMs * 1_000_000;
     }
 
     /** Applique la première amélioration 2-opt trouvée ; retourne false si la tournée est stable. */
@@ -376,6 +431,15 @@ final class TspSolver
                     if ($cost < $bestCost - 1e-9) {
                         $tour = $candidate;
                         return true;
+                    }
+                    if ($length > 1) {
+                        $reversed = $remaining;
+                        array_splice($reversed, $to, 0, array_reverse($segment));
+                        $revCost = $this->tourCostByPoints($durations, $reversed);
+                        if ($revCost < $bestCost - 1e-9) {
+                            $tour = $reversed;
+                            return true;
+                        }
                     }
                 }
             }
