@@ -14,6 +14,7 @@ use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\ConflitHoraireService;
 use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Services\OrdreTourneeService;
+use PrimeLogistics\Services\SuppressionHistoriqueService;
 use PrimeLogistics\Services\TspSolver;
 use PrimeLogistics\Support\Logger;
 
@@ -461,59 +462,13 @@ $router->register('tourneelibre.supprimer', static function (Request $request) u
         Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
     }
 
+    // Compatibilité : même service que historique.supprimer, sans restriction de statut.
     $pdo = $pdoDeSession($session);
-    $entrepriseId = (string) $session['entreprise_id'];
-
-    $stmt = $pdo->prepare(
-        'SELECT t.id, t.tournee_type_id, t.fin_reelle, tt.ponctuelle
-         FROM tournees t
-         LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
-         WHERE t.entreprise_id = ? AND t.id = ?'
-    );
-    $stmt->execute([$entrepriseId, $tourneeId]);
-    $tournee = $stmt->fetch(\PDO::FETCH_ASSOC);
-    if (!is_array($tournee)) {
+    $resultat = (new SuppressionHistoriqueService($pdo, (string) $session['entreprise_id']))
+        ->supprimer([['type' => 'tournee', 'id' => $tourneeId]]);
+    if ($resultat['introuvables'] > 0) {
         Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
     }
-    if ($tournee['fin_reelle'] === null || empty($tournee['ponctuelle'])) {
-        Response::error('CANNOT_DELETE', 'Seule une tournée libre terminée peut être supprimée.', 409);
-    }
 
-    $tourneeTypeId = is_string($tournee['tournee_type_id'] ?? null) ? (string) $tournee['tournee_type_id'] : '';
-
-    $pdo->beginTransaction();
-    try {
-        $pdo->prepare('DELETE FROM evenements WHERE entreprise_id = ? AND tournee_id = ?')
-            ->execute([$entrepriseId, $tourneeId]);
-        $pdo->prepare('DELETE FROM pauses WHERE entreprise_id = ? AND tournee_id = ?')
-            ->execute([$entrepriseId, $tourneeId]);
-        $pdo->prepare('DELETE FROM arrets WHERE entreprise_id = ? AND tournee_id = ?')
-            ->execute([$entrepriseId, $tourneeId]);
-        $pdo->prepare('DELETE FROM tournees WHERE entreprise_id = ? AND id = ?')
-            ->execute([$entrepriseId, $tourneeId]);
-
-        if ($tourneeTypeId !== '') {
-            $affStmt = $pdo->prepare(
-                'SELECT COUNT(*) FROM affectations WHERE entreprise_id = ? AND tournee_type_id = ?'
-            );
-            $affStmt->execute([$entrepriseId, $tourneeTypeId]);
-            $tourStmt = $pdo->prepare(
-                'SELECT COUNT(*) FROM tournees WHERE entreprise_id = ? AND tournee_type_id = ?'
-            );
-            $tourStmt->execute([$entrepriseId, $tourneeTypeId]);
-
-            if ((int) $affStmt->fetchColumn() === 0 && (int) $tourStmt->fetchColumn() === 0) {
-                $pdo->prepare('DELETE FROM tournees_types WHERE entreprise_id = ? AND id = ? AND ponctuelle = 1')
-                    ->execute([$entrepriseId, $tourneeTypeId]);
-            }
-        }
-        $pdo->commit();
-    } catch (\Throwable $error) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        throw $error;
-    }
-
-    Response::success(['removed' => true]);
+    Response::success(['removed' => true] + $resultat);
 });

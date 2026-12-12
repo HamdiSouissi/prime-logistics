@@ -534,6 +534,13 @@ $check('planning.unassign sur une affectation passée → refus PAST_DATE', $r['
 $r = $post('planning.unassign', ['id' => $AFF_FUTURE], $sessions['chauffeur']);
 $check('planning.unassign appelé par un chauffeur → 403 FORBIDDEN', $r['status'] === 403
     && ($r['body']['error']['code'] ?? '') === 'FORBIDDEN', 'HTTP ' . $r['status']);
+// V1.3.x : suppression depuis l'Historique réservée à l'encadrement (action en écriture, CSRF).
+$r = $post('historique.supprimer', ['elements' => [['type' => 'tournee', 'id' => $TOUR_A]]], $karim);
+$check('historique.supprimer appelé par un chauffeur → 403 FORBIDDEN', $r['status'] === 403
+    && ($r['body']['error']['code'] ?? '') === 'FORBIDDEN', 'HTTP ' . $r['status']);
+$check('Roles : historique.supprimer encadrement et écriture',
+    Roles::permis('historique.supprimer', 'admin') && Roles::permis('historique.supprimer', 'dispatcher')
+    && !Roles::permis('historique.supprimer', 'chauffeur') && Roles::ecrit('historique.supprimer'));
 $r = $post('planning.copy_previous_week', ['date' => $today], $admin);
 if ($indexJour > 0) {
     $check('copy_previous_week : les journées passées sont ignorées', $r['status'] === 200

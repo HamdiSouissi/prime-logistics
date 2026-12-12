@@ -102,6 +102,8 @@ final class Roles
         // V1.3.x : page Historique de l'encadrement (filtres, détail, export).
         'historique.tournees' => self::ENCADREMENT,
         'historique.detail' => self::ENCADREMENT,
+        // V1.3.x : suppression d'une ou plusieurs tournées depuis l'Historique.
+        'historique.supprimer' => self::ENCADREMENT,
         'users.list' => ['admin'],
         'users.create' => ['admin'],
         'users.update' => ['admin'],
@@ -166,6 +168,7 @@ final class Roles
         'tourneelibre.reutiliser',
         'tourneelibre.renommer',
         'tourneelibre.supprimer',
+        'historique.supprimer',
         'migration.import_device',
     ];
 

@@ -253,9 +253,9 @@ try {
     $ptsReutil = $pdo->query('SELECT lieu_id FROM tournees_types_lieux WHERE tournee_type_id = ' . $pdo->quote((string) ($affReutil['tourtype_id'] ?? '')))->fetchAll(PDO::FETCH_COLUMN);
     $check('reutiliser : nouveaux points repris (L1 uniquement)', $ptsReutil === [$L1], json_encode($ptsReutil));
 
-    // 5. Supprimer une tournée non terminée → 409.
+    // 5. Supprimer une tournée non terminée → 200 (restriction « terminée seulement » retirée).
     $r = $post('tourneelibre.supprimer', ['tournee_id' => $TOUR_EN_COURS], $disp);
-    $check('supprimer tournée non terminée → 409', $r['status'] === 409, 'HTTP ' . $r['status']);
+    $check('supprimer tournée non terminée → 200', $r['status'] === 200 && !empty($r['body']['data']['removed']), json_encode($r));
 
     // 6. Supprimer la tournée terminée → disparaît de historique.tournees.
     $r = $post('tourneelibre.supprimer', ['tournee_id' => $TOUR_FINIE], $disp);

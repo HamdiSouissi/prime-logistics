@@ -10,6 +10,7 @@ use PrimeLogistics\Repositories\HistoriqueRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Services\EcartTournee;
 use PrimeLogistics\Services\StatutTourneeService;
+use PrimeLogistics\Services\SuppressionHistoriqueService;
 
 /**
  * V1.3.x — Page Historique de l'encadrement (admin, dispatcher).
@@ -340,4 +341,26 @@ $router->register('historique.detail', static function (Request $request) use ($
         ], $pausesBrutes),
         'plan' => $plan,
     ]]);
+});
+
+$router->register('historique.supprimer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $elements = $payload['elements'] ?? null;
+    if (!is_array($elements) || $elements === [] || count($elements) > 200) {
+        Response::error('INVALID_ELEMENTS', 'Sélection invalide.', 422);
+    }
+    $propres = [];
+    foreach ($elements as $element) {
+        $type = is_array($element) && is_string($element['type'] ?? null) ? $element['type'] : '';
+        $id = is_array($element) && is_string($element['id'] ?? null) ? trim($element['id']) : '';
+        if (($type !== 'tournee' && $type !== 'affectation') || $id === '') {
+            Response::error('INVALID_ELEMENTS', 'Sélection invalide.', 422);
+        }
+        $propres[] = ['type' => $type, 'id' => $id];
+    }
+    $pdo = $pdoDeSession($session);
+    $resultat = (new SuppressionHistoriqueService($pdo, (string) $session['entreprise_id']))->supprimer($propres);
+
+    Response::success($resultat);
 });
