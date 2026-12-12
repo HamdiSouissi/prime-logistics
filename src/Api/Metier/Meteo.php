@@ -8,6 +8,7 @@ use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Services\MeteoService;
 use PrimeLogistics\Support\FileCache;
 use PrimeLogistics\Support\HttpClient;
+use PrimeLogistics\Support\Logger;
 
 /**
  * API métier — météo du dépôt (OpenWeatherMap, cache serveur 30 min).
@@ -16,7 +17,7 @@ $router->register('meteo.depot', static function (Request $request) use ($sessio
     $session = $sessionOuRefusee();
     $cle = trim((string) Config::get('meteo.openweathermap_key', ''));
     if ($cle === '') {
-        Response::success(['disponible' => false]);
+        Response::success(['disponible' => false, 'raison' => 'sans_cle']);
         return;
     }
 
@@ -26,12 +27,18 @@ $router->register('meteo.depot', static function (Request $request) use ($sessio
     $lng = isset($entreprise['depot_lng']) && is_numeric($entreprise['depot_lng']) ? (float) $entreprise['depot_lng'] : null;
 
     if ($lat === null || $lng === null) {
-        Response::success(['disponible' => false]);
+        Response::success(['disponible' => false, 'raison' => 'sans_depot']);
         return;
     }
 
-    $cacheDir = dirname(__DIR__, 3) . '/storage/cache/meteo';
+    $baseStorage = dirname(__DIR__, 3) . '/storage';
     $ttl = (int) Config::get('meteo.cache_ttl_s', 1800);
-    $service = new MeteoService(new HttpClient(), new FileCache($cacheDir), $cle, $ttl);
+    $service = new MeteoService(
+        new HttpClient(),
+        new FileCache($baseStorage . '/cache/meteo'),
+        $cle,
+        $ttl,
+        new Logger($baseStorage . '/logs')
+    );
     Response::success($service->pourDepot($lat, $lng));
 });

@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PrimeLogistics\Support\FileCache;
 use PrimeLogistics\Support\HttpClientInterface;
+use PrimeLogistics\Support\Logger;
 use Throwable;
 
 /** Météo du dépôt via OpenWeatherMap (offre gratuite), avec cache partagé. */
@@ -23,15 +24,19 @@ final class MeteoService
         private readonly FileCache $cache,
         private readonly string $apiKey,
         private readonly int $cacheTtlS = 1800,
+        private readonly ?Logger $logger = null,
     ) {
     }
 
-    /** Retourne la météo du dépôt (ou ['disponible' => false] sans jamais lever d'erreur 500). */
+    /** Retourne la météo du dépôt (ou ['disponible' => false, 'raison' => ...] sans jamais lever d'erreur 500). */
     public function pourDepot(?float $lat, ?float $lng): array
     {
         $cle = trim($this->apiKey);
-        if ($cle === '' || $lat === null || $lng === null || !is_finite($lat) || !is_finite($lng)) {
-            return ['disponible' => false];
+        if ($cle === '') {
+            return ['disponible' => false, 'raison' => 'sans_cle'];
+        }
+        if ($lat === null || $lng === null || !is_finite($lat) || !is_finite($lng)) {
+            return ['disponible' => false, 'raison' => 'sans_depot'];
         }
 
         $cacheKey = 'meteo:' . number_format(round($lat, 2), 2, '.', '') . ':' . number_format(round($lng, 2), 2, '.', '');
@@ -44,6 +49,24 @@ final class MeteoService
         $ttl = ($resultat['disponible'] ?? false) === true ? max(60, $this->cacheTtlS) : self::TTL_ECHEC_S;
         $this->cache->set($cacheKey, $resultat, $ttl);
         return $resultat;
+    }
+
+    /** Convertit un statut HTTP OpenWeatherMap en raison normalisée. */
+    public static function raisonDepuisStatut(int $statut): string
+    {
+        return match ($statut) {
+            401 => 'cle_refusee',
+            429 => 'quota',
+            default => 'http_' . $statut,
+        };
+    }
+
+    /** Retire l'identifiant d'API (`appid=...`) d'un message d'erreur réseau. */
+    public static function nettoyerMessage(string $message): string
+    {
+        $nettoye = preg_replace('/appid=.*$/is', '', $message);
+
+        return trim($nettoye ?? $message);
     }
 
     public static function iconeDepuisCode(int $code): string
@@ -81,20 +104,21 @@ final class MeteoService
 
         try {
             $repActuelle = $this->http->get(self::URL_ACTUELLE . '?' . $query, [], self::TIMEOUT_S);
-        } catch (Throwable) {
-            return ['disponible' => false];
+        } catch (Throwable $erreur) {
+            return $this->echec('reseau', 0, self::nettoyerMessage($erreur->getMessage()));
         }
-        if (($repActuelle['status'] ?? 0) !== 200) {
-            return ['disponible' => false];
+        $statut = (int) ($repActuelle['status'] ?? 0);
+        if ($statut !== 200) {
+            return $this->echec(self::raisonDepuisStatut($statut), $statut);
         }
         $actuelle = json_decode((string) ($repActuelle['body'] ?? ''), true);
         if (!is_array($actuelle) || !isset($actuelle['main']['temp']) || !is_numeric($actuelle['main']['temp'])) {
-            return ['disponible' => false];
+            return $this->echec('reponse_invalide', $statut);
         }
 
         $weather = $actuelle['weather'][0] ?? null;
         if (!is_array($weather) || !isset($weather['id']) || !is_numeric($weather['id'])) {
-            return ['disponible' => false];
+            return $this->echec('reponse_invalide', $statut);
         }
 
         $temperature = (int) round((float) $actuelle['main']['temp']);
@@ -154,5 +178,17 @@ final class MeteoService
         }
 
         return null;
+    }
+
+    /** @return array{disponible: false, raison: string} */
+    private function echec(string $raison, int $statut, ?string $message = null): array
+    {
+        $contexte = ['raison' => $raison, 'statut' => $statut];
+        if ($message !== null && $message !== '') {
+            $contexte['message'] = $message;
+        }
+        $this->logger?->log('warning', 'meteo indisponible', $contexte);
+
+        return ['disponible' => false, 'raison' => $raison];
     }
 }

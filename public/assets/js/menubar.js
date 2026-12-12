@@ -1723,6 +1723,9 @@ function majAffichageMeteo(data) {
   if (!uiDroite) return;
   if (!data || data.disponible !== true) {
     uiDroite.meteoSpan.hidden = true;
+    if (document.body?.dataset?.env === 'dev') {
+      console.info('[Barre] météo indisponible :', data?.raison ?? 'inconnue');
+    }
     return;
   }
   const paths = METEO_PATHS[data.icone] ?? METEO_PATHS.nuages;
@@ -1743,7 +1746,7 @@ async function chargerMeteoBarre() {
     const data = await apiRequest('meteo.depot', {});
     majAffichageMeteo(data);
   } catch {
-    majAffichageMeteo({ disponible: false });
+    majAffichageMeteo({ disponible: false, raison: 'reseau' });
   }
 }
 
