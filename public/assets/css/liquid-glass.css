@@ -5290,6 +5290,10 @@ body.role-bureau [data-ecran="statistiques"] .st-reco__texte {
     width: 360px;
   }
 
+  body.role-bureau .lg-notification {
+    top: 40px;
+  }
+
   /* Points enregistrés sur la carte (par défaut). */
   .marker-place {
     width: 14px;

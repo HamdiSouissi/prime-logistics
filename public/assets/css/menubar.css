@@ -823,5 +823,25 @@
   font-size: 13px;
 }
 
+/* --- Largeurs réactives (< 1280 px) --- */
+
+@media (max-width: 1279px) {
+  .pl-mi.pl-mb-meteo {
+    display: none;
+  }
+}
+
+@media (max-width: 1179px) {
+  .pl-mi.pl-mb-trafic {
+    display: none;
+  }
+}
+
+@media (max-width: 1099px) {
+  .pl-mb-livres-lbl {
+    display: none;
+  }
+}
+
 
 

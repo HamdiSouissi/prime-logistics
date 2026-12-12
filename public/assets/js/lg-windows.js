@@ -15,7 +15,7 @@ const STORAGE_KEY = 'pl.bureau.fenetre.v1';
 const LARGEUR_DEFAUT = 392;
 const LARGEUR_MIN = 340;
 const MARGE = 16;
-const HAUT_MIN = 8;
+const HAUT_MIN = 40;
 const BAS_RESERVE = 100; // place du Dock
 const EASE_APPLE = 'cubic-bezier(.32, .72, 0, 1)';
 
