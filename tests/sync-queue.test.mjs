@@ -106,13 +106,16 @@ globalThis.fetch = async (url, options) => {
   } catch {
     corps = {};
   }
-  const statutForce = statutParRequete ? statutParRequete(action, corps) : null;
+  // statutParRequete peut renvoyer un nombre (statut seul) ou { status, code } (code d'erreur explicite).
+  const forceRequete = statutParRequete ? statutParRequete(action, corps) : null;
+  const statutForce = typeof forceRequete === 'object' && forceRequete !== null ? forceRequete.status : forceRequete;
+  const codeForce = typeof forceRequete === 'object' && forceRequete !== null ? forceRequete.code : null;
   const statut = statutForce ?? statutHttpForce;
   if (statut !== null) {
     return {
       ok: false,
       status: statut,
-      json: async () => ({ ok: false, error: { code: 'SERVER_ERROR', message: `HTTP ${statut}` } }),
+      json: async () => ({ ok: false, error: { code: codeForce ?? 'SERVER_ERROR', message: `HTTP ${statut}` } }),
     };
   }
   let data;
@@ -298,19 +301,34 @@ await file.retirerOperationsTournee({ tourId: 'tB' });
 check('suppression : file vidée après purge de la dernière tournée', await file.nombreEnAttente() === 0);
 reseauCoupe = false;
 
-// 13. V1.3.x — 404 pour une tournée : opération retirée de la file et suppression signalée.
+// 13. V1.3.x — 404 AVEC le code AFFECTATION_NOT_FOUND : opération retirée et suppression signalée.
 localStorage.removeItem('pl-sync-refus');
 reseauCoupe = true;
 await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'aff404', data: { order: [], reset: false } });
+await attendre();
+reseauCoupe = false;
+statutParRequete = (action) => (action.startsWith('affectations.reorder') ? { status: 404, code: 'AFFECTATION_NOT_FOUND' } : null);
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('404 AFFECTATION_NOT_FOUND : opération de la tournée retirée de la file', await file.nombreEnAttente() === 0);
+check('404 AFFECTATION_NOT_FOUND : tournée signalée supprimée (pl-tournee-supprimee)', evenementsFenetre.some((d) => d?.affectationId === 'aff404'));
+check('404 AFFECTATION_NOT_FOUND : aucun refus journalisé', file.lireRefus().length === 0);
+statutParRequete = null;
+
+// 13 bis. V1.3.x — 404 SANS code (fichier absent, page de l'hébergeur) : JAMAIS pris pour une
+// suppression — la tournée locale n'est pas abandonnée, l'opération suit la règle des autres 4xx.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'affNu', data: { order: [], reset: false } });
 await attendre();
 reseauCoupe = false;
 statutParRequete = (action) => (action.startsWith('affectations.reorder') ? 404 : null);
 evenementsFenetre.length = 0;
 await file.synchroniser();
 await attendre();
-check('404 : opération de la tournée retirée de la file', await file.nombreEnAttente() === 0);
-check('404 : tournée signalée supprimée (pl-tournee-supprimee)', evenementsFenetre.some((d) => d?.affectationId === 'aff404'));
-check('404 : aucun refus journalisé', file.lireRefus().length === 0);
+check('404 sans code : aucune suppression signalée', !evenementsFenetre.some((d) => d?.affectationId === 'affNu' || d?.tourId === 'affNu'));
+check('404 sans code : traité comme un refus 4xx (journalisé, jamais perdu en silence)', file.lireRefus().some((r) => r.tourId === 'affNu'));
 statutParRequete = null;
 
 // 14. V1.3.x — 500 pour la même opération : rien n'est supprimé, l'opération est conservée.
@@ -328,6 +346,34 @@ check('500 : aucune suppression signalée', !evenementsFenetre.some((d) => d?.af
 statutParRequete = null;
 await file.retirerOperationsTournee({ tourId: 'aff500' });
 check('500 puis purge explicite : file vidée', await file.nombreEnAttente() === 0);
+
+// 15. V1.3.x — tours.sync refuse avec le motif TOUR_NOT_FOUND (tournée supprimée au bureau) :
+// opération retirée, pas de refus journalisé, suppression signalée avec le tourId.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 'tSupp', stopId: 's9', data: { affectationId: 'affSupp' } });
+await attendre();
+reseauCoupe = false;
+reponseSync = (events) => ({ results: events.map((e) => ({ id: e.id, status: 'refuse', motif: 'TOUR_NOT_FOUND' })) });
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('TOUR_NOT_FOUND : opération retirée de la file', await file.nombreEnAttente() === 0);
+check('TOUR_NOT_FOUND : suppression signalée (tourId + affectationId)', evenementsFenetre.some((d) => d?.tourId === 'tSupp' && d?.affectationId === 'affSupp'));
+check('TOUR_NOT_FOUND : aucun refus journalisé', file.lireRefus().length === 0);
+
+// 16. Un refus TOUR_TERMINEE reste un refus métier (journalisé), jamais une suppression.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 'tFin', stopId: 's10' });
+await attendre();
+reseauCoupe = false;
+reponseSync = (events) => ({ results: events.map((e) => ({ id: e.id, status: 'refuse', motif: 'TOUR_TERMINEE' })) });
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('TOUR_TERMINEE : refus journalisé', file.lireRefus().some((r) => r.tourId === 'tFin'));
+check('TOUR_TERMINEE : aucune suppression signalée', !evenementsFenetre.some((d) => d?.tourId === 'tFin'));
 
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);
 process.exit(failures === 0 ? 0 : 1);

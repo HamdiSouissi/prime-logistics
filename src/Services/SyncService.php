@@ -26,6 +26,9 @@ final class SyncService
     /** Motif du dernier refus (ex. « TOUR_TERMINEE »), null sinon. */
     public ?string $dernierMotif = null;
 
+    /** null = pas encore vérifié ; false = table `elements_supprimes` absente. */
+    private ?bool $tableSupprimes = null;
+
     /** Cycle de vie : seul point d'entrée des changements de statut (V1.3.x). */
     private readonly StatutTourneeService $statuts;
 
@@ -80,6 +83,13 @@ final class SyncService
             if ($existante !== null && (string) ($existante['chauffeur_id'] ?? '') !== $utilisateurId) {
                 return 'refuse';
             }
+        }
+        // V1.3.x : une tournée (ou son affectation) supprimée depuis l'Historique ne doit
+        // JAMAIS être recréée par la file du téléphone. Refus avant toute écriture.
+        if ($existante === null && $this->elementSupprime($tourId, $event)) {
+            $this->dernierMotif = 'TOUR_NOT_FOUND';
+
+            return 'refuse';
         }
         $at = $this->at($event);
         // tournee_id posé à NULL : la FK exige une tournée déjà reconstruite ;
@@ -434,6 +444,57 @@ final class SyncService
         }
 
         return 'recu';
+    }
+
+    /**
+     * V1.3.x : la tournée de l'événement (ou l'affectation qu'il porte dans
+     * data.affectationId) a-t-elle été supprimée au bureau ? Toute erreur ou table
+     * absente (migration 019 non appliquée) est traitée comme « non supprimée » :
+     * la synchronisation garde son comportement d'avant.
+     */
+    private function elementSupprime(string $tourId, array $event): bool
+    {
+        if (!$this->tableSupprimesExiste()) {
+            return false;
+        }
+        $data = is_array($event['data'] ?? null) ? $event['data'] : [];
+        $affectationId = is_string($data['affectationId'] ?? null) ? (string) $data['affectationId'] : '';
+        if ($tourId === '' && $affectationId === '') {
+            return false;
+        }
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT 1 FROM elements_supprimes
+                 WHERE entreprise_id = ?
+                   AND ((type = 'tournee' AND element_id = ?) OR (type = 'affectation' AND element_id = ?))
+                 LIMIT 1"
+            );
+            $stmt->execute([$this->entrepriseId, $tourId, $affectationId]);
+
+            return $stmt->fetchColumn() !== false;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** Vrai si la table `elements_supprimes` existe (migration 019 appliquée). */
+    private function tableSupprimesExiste(): bool
+    {
+        if ($this->tableSupprimes !== null) {
+            return $this->tableSupprimes;
+        }
+        try {
+            $stmt = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?'
+            );
+            $stmt->execute(['elements_supprimes']);
+            $this->tableSupprimes = (int) $stmt->fetchColumn() > 0;
+        } catch (\Throwable) {
+            $this->tableSupprimes = false;
+        }
+
+        return $this->tableSupprimes;
     }
 
     /** Heure du téléphone, au format base (heure de l'appli — les ISO sont en « Z »). */

@@ -16,9 +16,17 @@ use PrimeLogistics\Support\Logger;
  * le lot. La notification « supprimée » du chauffeur est envoyée APRÈS le
  * commit, comme planning.unassign, et son échec n'annule pas la suppression.
  * Une tournée type ponctuelle n'est supprimée que si plus rien ne la référence.
+ *
+ * V1.3.x : chaque tournée et chaque affectation supprimées sont aussi inscrites
+ * dans `elements_supprimes` (même transaction) pour que la synchronisation du
+ * téléphone ne puisse jamais les recréer. Si la migration 019 n'est pas appliquée,
+ * la suppression continue normalement, sans enregistrement.
  */
 final class SuppressionHistoriqueService
 {
+    /** null = pas encore vérifié ; false = table `elements_supprimes` absente. */
+    private ?bool $tableSupprimes = null;
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly string $entrepriseId
@@ -208,6 +216,7 @@ final class SuppressionHistoriqueService
             ->execute([$this->entrepriseId, $id]);
         $this->pdo->prepare('DELETE FROM tournees WHERE entreprise_id = ? AND id = ?')
             ->execute([$this->entrepriseId, $id]);
+        $this->memoriserSuppression('tournee', $id);
 
         if ($affectationId !== '' && $this->tourneesDeAffectation($affectationId) === []) {
             $this->supprimerAffectation($affectationId);
@@ -256,6 +265,52 @@ final class SuppressionHistoriqueService
             ->execute([$this->entrepriseId, $id]);
         $this->pdo->prepare('DELETE FROM affectations WHERE entreprise_id = ? AND id = ?')
             ->execute([$this->entrepriseId, $id]);
+        $this->memoriserSuppression('affectation', $id);
+    }
+
+    /**
+     * Inscrit un élément supprimé pour que SyncService refuse de le recréer.
+     * Silencieux si la migration 019 n'est pas appliquée : une suppression ne doit
+     * jamais échouer faute de cette table.
+     */
+    private function memoriserSuppression(string $type, string $id): void
+    {
+        if ($id === '' || !$this->tableSupprimesExiste()) {
+            return;
+        }
+        try {
+            $this->pdo->prepare(
+                'INSERT IGNORE INTO elements_supprimes (entreprise_id, type, element_id, supprime_le)
+                 VALUES (?, ?, ?, NOW())'
+            )->execute([$this->entrepriseId, $type, $id]);
+        } catch (\Throwable $e) {
+            // Table disparue ou schéma inattendu : on continue la suppression.
+            $this->tableSupprimes = false;
+            (new Logger(__DIR__ . '/../../storage/logs'))->log('error', 'historique.supprimer : élément non mémorisé', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /** Vrai si la table `elements_supprimes` existe (migration 019 appliquée). */
+    private function tableSupprimesExiste(): bool
+    {
+        if ($this->tableSupprimes !== null) {
+            return $this->tableSupprimes;
+        }
+        try {
+            $stmt = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?'
+            );
+            $stmt->execute(['elements_supprimes']);
+            $this->tableSupprimes = (int) $stmt->fetchColumn() > 0;
+        } catch (\Throwable) {
+            $this->tableSupprimes = false;
+        }
+
+        return $this->tableSupprimes;
     }
 
     /** Même règle que tourneelibre.supprimer : jamais une tournée type normale. */

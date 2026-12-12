@@ -249,16 +249,20 @@ function estErreurServeur(err) {
   return status >= 500;
 }
 
-/** Codes d'erreur qui signifient que la tournée n'existe plus côté serveur (supprimée au bureau). */
-const CODES_TOURNEE_SUPPRIMEE = ['NOT_FOUND', 'AFFECTATION_NOT_FOUND', 'TOUR_NOT_FOUND', 'TOURNEE_INTROUVABLE'];
+/**
+ * Codes d'erreur qui signifient que la tournée n'existe plus côté serveur (supprimée au bureau).
+ * V1.3.x : jamais le seul statut HTTP 404 — un fichier absent (dépôt incomplet, page d'erreur
+ * d'hébergeur) effacerait sinon la tournée en cours du chauffeur. Seul un code explicite compte.
+ */
+const CODES_TOURNEE_SUPPRIMEE = ['AFFECTATION_NOT_FOUND', 'TOUR_NOT_FOUND', 'TOURNEE_INTROUVABLE'];
 
 function estCodeSuppression(code) {
   return CODES_TOURNEE_SUPPRIMEE.includes(String(code ?? ''));
 }
 
-/** Vrai si l'erreur signifie « tournée supprimée » (404 / NOT_FOUND). */
+/** Vrai si l'erreur porte un code explicite « tournée supprimée » (jamais un 404 nu). */
 function estTourneeSupprimee(err) {
-  return Number(err?.status) === 404 || estCodeSuppression(err?.code);
+  return estCodeSuppression(err?.code);
 }
 
 /**

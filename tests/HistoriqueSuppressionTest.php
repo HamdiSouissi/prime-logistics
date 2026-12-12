@@ -367,6 +367,63 @@ try {
     $check('tourneelibre.supprimer sans restriction de statut → 200', $r['status'] === 200 && !empty($r['body']['data']['removed']), json_encode($r['body']));
     $r = $post('tourneelibre.supprimer', ['tournee_id' => $T_L2], $disp);
     $check('tourneelibre.supprimer d\'un id déjà supprimé → 404', $r['status'] === 404, 'HTTP ' . $r['status']);
+
+    // --- 9. Correctif v132 : la synchronisation du chauffeur ne recrée JAMAIS une tournée supprimée.
+    // ($T_ENCOURS et $AFF_ENCOURS ont été supprimés au point 3.)
+    $check('mémoire : tournée supprimée inscrite dans elements_supprimes', $compte(
+        "SELECT COUNT(*) FROM elements_supprimes WHERE entreprise_id = ? AND type = 'tournee' AND element_id = ?",
+        [$ENT_A, $T_ENCOURS]
+    ) === 1);
+    $check('mémoire : affectation supprimée inscrite dans elements_supprimes', $compte(
+        "SELECT COUNT(*) FROM elements_supprimes WHERE entreprise_id = ? AND type = 'affectation' AND element_id = ?",
+        [$ENT_A, $AFF_ENCOURS]
+    ) === 1);
+    $uuid = static fn (): string => sprintf('%04x%04x-%04x-4%03x-8%03x-%04x%04x%04x',
+        random_int(0, 0xffff), random_int(0, 0xffff), random_int(0, 0xffff), random_int(0, 0xfff),
+        random_int(0, 0xfff), random_int(0, 0xffff), random_int(0, 0xffff), random_int(0, 0xffff));
+    $resultatSync = static function (array $r): array {
+        return is_array($r['body']['data']['results'][0] ?? null) ? $r['body']['data']['results'][0] : [];
+    };
+
+    // 9a. Événement neuf (nouvel UUID) portant le tourId supprimé → refusé, rien d'écrit.
+    $EV1 = $uuid();
+    $r = $post('tours.sync', ['events' => [[
+        'id' => $EV1, 'type' => 'arrivee', 'tourId' => $T_ENCOURS, 'stopId' => 'stop-1',
+        'at' => gmdate('Y-m-d\TH:i:s\Z'), 'data' => ['affectationId' => $AFF_ENCOURS],
+    ]]], $chauf);
+    $res = $resultatSync($r);
+    $check('synchro tournée supprimée → refuse + motif TOUR_NOT_FOUND', ($res['status'] ?? '') === 'refuse'
+        && ($res['motif'] ?? '') === 'TOUR_NOT_FOUND', json_encode($r['body']));
+    $check('synchro tournée supprimée : aucune tournée recréée', $compte('SELECT COUNT(*) FROM tournees WHERE id = ?', [$T_ENCOURS]) === 0);
+    $check('synchro tournée supprimée : aucun événement enregistré', $compte('SELECT COUNT(*) FROM evenements WHERE id = ?', [$EV1]) === 0);
+
+    // 9b. tourId neuf mais affectation supprimée (data.affectationId) → refusé aussi.
+    $T_NEUVE = $uuid();
+    $EV2 = $uuid();
+    $r = $post('tours.sync', ['events' => [[
+        'id' => $EV2, 'type' => 'depart', 'tourId' => $T_NEUVE,
+        'at' => gmdate('Y-m-d\TH:i:s\Z'), 'data' => ['affectationId' => $AFF_ENCOURS],
+    ]]], $chauf);
+    $res = $resultatSync($r);
+    $check('synchro affectation supprimée → refuse + motif TOUR_NOT_FOUND', ($res['status'] ?? '') === 'refuse'
+        && ($res['motif'] ?? '') === 'TOUR_NOT_FOUND', json_encode($r['body']));
+    $check('synchro affectation supprimée : aucune tournée créée', $compte('SELECT COUNT(*) FROM tournees WHERE id = ?', [$T_NEUVE]) === 0
+        && $compte('SELECT COUNT(*) FROM evenements WHERE id = ?', [$EV2]) === 0);
+
+    // 9c. Une tournée jamais supprimée est toujours créée normalement (jour sans affectation).
+    $T_SAINE = $uuid();
+    $r = $post('tours.sync', ['events' => [[
+        'id' => $uuid(), 'type' => 'depart', 'tourId' => $T_SAINE,
+        'at' => gmdate('Y-m-d\T06:00:00\Z', strtotime('+2 days')), 'data' => [],
+    ]]], $chauf);
+    $res = $resultatSync($r);
+    $check('synchro tournée jamais supprimée → recu et tournée créée', ($res['status'] ?? '') === 'recu'
+        && $compte('SELECT COUNT(*) FROM tournees WHERE id = ?', [$T_SAINE]) === 1, json_encode($r['body']));
+
+    // 9d. Rien ne réapparaît dans l'Historique.
+    $ids = $idsHistorique();
+    $check('après synchro, la tournée supprimée reste absente de l\'Historique', !in_array($T_ENCOURS, $ids, true)
+        && !in_array($T_NEUVE, $ids, true), json_encode($ids));
 } catch (Throwable $e) {
     $failures++;
     echo 'Erreur : ' . $e->getMessage() . PHP_EOL;
