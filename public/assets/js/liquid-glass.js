@@ -15,6 +15,7 @@ import { invalidateMapSize, recadrerPointsBureau } from './map.js';
 import { initFenetresBureau } from './lg-windows.js';
 import { majBandeauApercu, ouvrirSelecteurApercu } from './voir-en-tant-que.js';
 import { majChauffeurLg } from './chauffeur-lg.js';
+import { initBarreMenus, majBarreMenus } from './menubar.js';
 import { SCREENS, setState } from './state.js';
 import {
   animerEntreeNotification,
@@ -436,6 +437,7 @@ export function initLiquidGlass() {
   construireDock();
   // Ordinateur : fenêtres déplaçables, réductibles et redimensionnables (façon macOS).
   initFenetresBureau({ recadrer: () => window.requestAnimationFrame(recadrerPointsBureau) });
+  initBarreMenus();
 
   if (typeof window !== 'undefined') {
     window.addEventListener('pl:compteurs-dirty', () => {
@@ -510,4 +512,5 @@ export function majModeBureau(state) {
   if (bureau) {
     majDock(state.screen);
   }
+  majBarreMenus(state);
 }
