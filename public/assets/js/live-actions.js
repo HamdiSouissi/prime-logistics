@@ -3,7 +3,7 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
-import { arretPourSync, enregistrerEvenement, retirerEvenement } from './sync-queue.js';
+import { arretPourSync, enregistrerEvenement, retirerEvenement, retirerOperationsTournee } from './sync-queue.js';
 import { arreterPartagePosition, demarrerPartagePosition } from './live-position.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
@@ -19,8 +19,9 @@ import {
   canUsePosition, getPosition, requestCurrentPosition, startPositionWatch, stopPositionWatch,
 } from './geo.js';
 import {
-  loadNavProvider, makeId, saveLiveTour, saveNavProvider,
+  clearLiveTour, loadLiveTour, loadNavProvider, makeId, saveLiveTour, saveNavProvider,
 } from './storage.js';
+import { chargerToursAujourdhui } from './affectations.js';
 import { showToast } from './ui/toast.js';
 import { clearIsland, show, updateIslandDetail } from './ui/island.js';
 import { afficherCapsuleActivite, creerTimeoutAbort, verrouillerBoutonActivite } from './ui/lg-activity.js';
@@ -337,6 +338,55 @@ export async function discardLiveTour() {
     fitToken: getState().fitToken + 1,
   });
   return true;
+}
+
+/**
+ * V1.3.x — la tournée ouverte (ou conservée sur ce téléphone) a été supprimée au bureau :
+ * purge la file de ses opérations, efface le stockage local, ramène le chauffeur à l'accueil
+ * et affiche la notification de verre. Renvoie true si la tournée concernait ce téléphone.
+ */
+export async function abandonnerTourneeSupprimee({ tourId = '', affectationId = '' } = {}) {
+  const ouverte = getState().liveTour;
+  const stockee = loadLiveTour(environment());
+  const locale = ouverte ?? stockee;
+  const correspond = (tour) => Boolean(tour)
+    && ((tourId !== '' && tour.id === tourId)
+      || (affectationId !== '' && tour.affectationId === affectationId));
+  const concerne = correspond(ouverte) || correspond(stockee);
+
+  // La file est purgée même si la tournée n'est plus affichée : ses opérations sont mortes.
+  await retirerOperationsTournee({
+    tourId: tourId || (concerne ? String(locale?.id ?? '') : ''),
+    affectationId: affectationId || (concerne ? String(locale?.affectationId ?? '') : ''),
+  });
+  if (!concerne) return false;
+
+  releaseWakeLock();
+  stopPositionWatch();
+  arreterPartagePosition();
+  clearLiveTour(environment());
+  setState({
+    liveTour: null,
+    screen: SCREENS.HOME,
+    highlightedStopId: null,
+    fitToken: getState().fitToken + 1,
+  });
+  show({
+    icon: 'warning',
+    tone: 'error',
+    title: 'Cette tournée a été supprimée par le bureau.',
+    duration: 6000,
+  });
+  // L'accueil ne doit plus proposer la tournée supprimée.
+  void chargerToursAujourdhui(true);
+  return true;
+}
+
+// La file d'envoi prévient ici qu'un 404 / NOT_FOUND a été reçu pour une tournée.
+if (globalThis.window) {
+  globalThis.window.addEventListener('pl-tournee-supprimee', (event) => {
+    void abandonnerTourneeSupprimee(event?.detail ?? {});
+  });
 }
 
 function resolvedProvider() {

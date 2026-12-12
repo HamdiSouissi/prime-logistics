@@ -6,6 +6,7 @@ import { majBadgeCalendrier } from './chauffeur-lg.js';
 import { ouvrirDateCalendrier } from './screens/history.js';
 import { SCREENS, getState } from './state.js';
 import { estEnLigne } from './connectivite.js';
+import { loadLiveTour } from './storage.js';
 
 const POLL_MS = 60000;
 const STORAGE_KEY = 'pl_notif_vues';
@@ -78,6 +79,26 @@ function ouvrirNotification(notif) {
   void marquerLue(notif.id);
 }
 
+function environment() {
+  return globalThis.document?.body?.dataset.env === 'prod' ? 'prod' : 'dev';
+}
+
+/**
+ * V1.3.x — la notification « supprimée » concerne-t-elle la tournée de ce téléphone ?
+ * Dans ce cas la file et le reste de l'application sont prévenus (retour accueil, message),
+ * et la notification générique n'est pas affichée.
+ */
+function signalerTourneeSupprimee(notif) {
+  if (notif?.type !== 'supprimee') return false;
+  const locale = getState().liveTour ?? loadLiveTour(environment());
+  const affectationId = String(notif.affectation_id ?? '');
+  if (!locale || affectationId === '' || String(locale.affectationId ?? '') !== affectationId) return false;
+  globalThis.dispatchEvent?.(new CustomEvent('pl-tournee-supprimee', {
+    detail: { tourId: String(locale.id ?? ''), affectationId },
+  }));
+  return true;
+}
+
 function afficherNotification(notif) {
   if (!notif?.id || estDejaVue(notif.id)) return;
   enregistrerVue(notif.id);
@@ -107,6 +128,11 @@ export async function verifierNotifications({ silencieuse = false } = {}) {
     majBadgeCalendrier(count);
     if (!silencieuse) {
       for (const notif of liste) {
+        // V1.3.x : tournée supprimée au bureau pendant qu'elle est ouverte sur ce téléphone.
+        if (!estDejaVue(notif.id) && signalerTourneeSupprimee(notif)) {
+          enregistrerVue(notif.id);
+          continue;
+        }
         afficherNotification(notif);
       }
     }

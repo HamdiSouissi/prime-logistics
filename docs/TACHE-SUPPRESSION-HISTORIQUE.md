@@ -123,7 +123,7 @@ CONTRÔLES DE FIN (à faire toi-même, puis compte rendu)
 
 ## Suivi
 
-- [ ] Lot 1 — serveur
-- [ ] Lot 2 — interface Historique
-- [ ] Lot 3 — chauffeur
-- [ ] Contrôles de fin et compte rendu
+- [x] Lot 1 — serveur
+- [x] Lot 2 — interface Historique
+- [x] Lot 3 — chauffeur
+- [x] Contrôles de fin et compte rendu

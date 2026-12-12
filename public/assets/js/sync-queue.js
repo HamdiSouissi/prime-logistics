@@ -183,6 +183,28 @@ export async function retirerEvenement({ type, tourId, stopId = null }) {
   }
 }
 
+/**
+ * V1.3.x : retire de la file toutes les opérations d'une tournée supprimée par le bureau
+ * (identifiant de tournée et/ou d'affectation) — elles ne doivent jamais être rejouées,
+ * sinon le serveur recréerait la tournée à partir du téléphone.
+ */
+export async function retirerOperationsTournee({ tourId = '', affectationId = '' } = {}) {
+  const cibles = new Set([tourId, affectationId].filter((valeur) => typeof valeur === 'string' && valeur !== ''));
+  if (cibles.size === 0) return 0;
+  try {
+    const file = await lireFile();
+    const aRetirer = file.filter((ev) => cibles.has(String(ev.tourId ?? '')));
+    if (aRetirer.length === 0) return 0;
+    await transaction('readwrite', (store) => {
+      aRetirer.forEach((ev) => store.delete(ev.id));
+    });
+    notifier({ enAttente: await nombreEnAttente() });
+    return aRetirer.length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Cache hors ligne (IndexedDB seulement, jamais le Cache API). */
 export async function lireCache(cle) {
   return (await transaction('readonly', (store) => store.get(cle), STORE_CACHE)) ?? null;
@@ -225,6 +247,28 @@ async function lireFile() {
 function estErreurServeur(err) {
   const status = Number(err?.status) || 0;
   return status >= 500;
+}
+
+/** Codes d'erreur qui signifient que la tournée n'existe plus côté serveur (supprimée au bureau). */
+const CODES_TOURNEE_SUPPRIMEE = ['NOT_FOUND', 'AFFECTATION_NOT_FOUND', 'TOUR_NOT_FOUND', 'TOURNEE_INTROUVABLE'];
+
+function estCodeSuppression(code) {
+  return CODES_TOURNEE_SUPPRIMEE.includes(String(code ?? ''));
+}
+
+/** Vrai si l'erreur signifie « tournée supprimée » (404 / NOT_FOUND). */
+function estTourneeSupprimee(err) {
+  return Number(err?.status) === 404 || estCodeSuppression(err?.code);
+}
+
+/**
+ * V1.3.x : prévient le reste de l'application qu'une tournée a été supprimée au bureau,
+ * pour qu'il efface son stockage local, vide la file et ramène le chauffeur à l'accueil.
+ */
+function signalerTourneeSupprimee({ tourId = '', affectationId = '' } = {}) {
+  globalThis.dispatchEvent?.(new CustomEvent('pl-tournee-supprimee', {
+    detail: { tourId: String(tourId ?? ''), affectationId: String(affectationId ?? '') },
+  }));
 }
 
 /**
@@ -312,6 +356,13 @@ export function synchroniser({ automatique = false, force = false } = {}) {
           await transaction('readwrite', (store) => store.delete(evt.id));
           envoyes += 1;
         } catch (err) {
+          if (estTourneeSupprimee(err)) {
+            // V1.3.x : la tournée a été supprimée au bureau — l'opération est morte,
+            // on la retire de la file au lieu de la rejouer indéfiniment.
+            await transaction('readwrite', (store) => store.delete(evt.id));
+            signalerTourneeSupprimee({ affectationId: String(evt.tourId ?? '') });
+            continue;
+          }
           const status = Number(err?.status) || 0;
           if (status >= 400 && status < 500 && status !== 429) {
             refuses.push(evt);
@@ -347,21 +398,32 @@ export function synchroniser({ automatique = false, force = false } = {}) {
         const parId = new Map(resultats.map((item) => [item?.id, item]));
         const acquittes = [];
         const idsRefuses = new Set();
+        const supprimees = [];
         const enEchec = [];
 
         for (const ev of lot) {
           const item = parId.get(ev.id);
           if (item && STATUTS_ACQUITTES.includes(item.status)) {
             acquittes.push(ev.id);
-            if (item.status === 'refuse') idsRefuses.add(ev.id);
+            if (item.status === 'refuse') {
+              // V1.3.x : refus « NOT_FOUND » = tournée supprimée, pas un refus métier.
+              if (estCodeSuppression(item.motif)) supprimees.push(ev);
+              else idsRefuses.add(ev.id);
+            }
           } else {
             enEchec.push({ ev, motif: item?.status || 'non_acquitte' });
           }
         }
 
+        for (const ev of supprimees) {
+          signalerTourneeSupprimee({
+            tourId: String(ev.tourId ?? ''),
+            affectationId: String(ev.data?.affectationId ?? ''),
+          });
+        }
         refuses.push(...lot.filter((e) => idsRefuses.has(e.id)));
         if (acquittes.length > 0) {
-          envoyes += acquittes.length - idsRefuses.size;
+          envoyes += acquittes.length - idsRefuses.size - supprimees.length;
           await transaction('readwrite', (store) => {
             let req = null;
             acquittes.forEach((id) => { req = store.delete(id); });

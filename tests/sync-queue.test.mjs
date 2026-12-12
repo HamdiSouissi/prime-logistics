@@ -94,18 +94,27 @@ let reponseSync = () => ({ results: [] });
 let lotsEnvoyes = [];
 let reseauCoupe = false;
 let statutHttpForce = null;
+// V1.3.x : statut HTTP ciblé par action (404 sur une seule tournée, 500 sur une autre…).
+let statutParRequete = null;
 let apercuActif = false;
 globalThis.fetch = async (url, options) => {
   if (reseauCoupe) throw new TypeError('Failed to fetch');
-  if (statutHttpForce !== null) {
+  const action = decodeURIComponent(String(url).split('action=')[1] ?? '');
+  let corps = {};
+  try {
+    corps = JSON.parse(options?.body ?? '{}');
+  } catch {
+    corps = {};
+  }
+  const statutForce = statutParRequete ? statutParRequete(action, corps) : null;
+  const statut = statutForce ?? statutHttpForce;
+  if (statut !== null) {
     return {
       ok: false,
-      status: statutHttpForce,
-      json: async () => ({ ok: false, error: { code: 'SERVER_ERROR', message: `HTTP ${statutHttpForce}` } }),
+      status: statut,
+      json: async () => ({ ok: false, error: { code: 'SERVER_ERROR', message: `HTTP ${statut}` } }),
     };
   }
-  const action = decodeURIComponent(String(url).split('action=')[1] ?? '');
-  const corps = JSON.parse(options?.body ?? '{}');
   let data;
   if (action === 'auth.me') {
     data = {
@@ -272,6 +281,53 @@ check(
   'tours.sync 10 erreurs et > 24 h : évacué vers refus',
   await file.nombreEnAttente() === 0 && file.lireRefus().some((r) => r.type === 'arrivee')
 );
+
+// 12. V1.3.x — suppression au bureau : la purge retire toutes les opérations de la tournée.
+localStorage.removeItem('pl-sync-refus');
+statutParRequete = null;
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 'tA', stopId: 's1' });
+await file.enregistrerEvenement({ type: 'fin_sur_place', tourId: 'tA', stopId: 's1' });
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 'tB', stopId: 's2' });
+await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'affA', data: { order: [], reset: false } });
+await attendre();
+const purgees = await file.retirerOperationsTournee({ tourId: 'tA', affectationId: 'affA' });
+check('suppression : opérations de la tournée et de son affectation retirées', purgees === 3, String(purgees));
+check('suppression : opérations des autres tournées conservées', await file.nombreEnAttente() === 1);
+await file.retirerOperationsTournee({ tourId: 'tB' });
+check('suppression : file vidée après purge de la dernière tournée', await file.nombreEnAttente() === 0);
+reseauCoupe = false;
+
+// 13. V1.3.x — 404 pour une tournée : opération retirée de la file et suppression signalée.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'aff404', data: { order: [], reset: false } });
+await attendre();
+reseauCoupe = false;
+statutParRequete = (action) => (action.startsWith('affectations.reorder') ? 404 : null);
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('404 : opération de la tournée retirée de la file', await file.nombreEnAttente() === 0);
+check('404 : tournée signalée supprimée (pl-tournee-supprimee)', evenementsFenetre.some((d) => d?.affectationId === 'aff404'));
+check('404 : aucun refus journalisé', file.lireRefus().length === 0);
+statutParRequete = null;
+
+// 14. V1.3.x — 500 pour la même opération : rien n'est supprimé, l'opération est conservée.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'aff500', data: { order: [], reset: false } });
+await attendre();
+reseauCoupe = false;
+statutParRequete = (action) => (action.startsWith('affectations.reorder') ? 500 : null);
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('500 : opération de la tournée conservée en file', await file.nombreEnAttente() === 1);
+check('500 : aucune suppression signalée', !evenementsFenetre.some((d) => d?.affectationId === 'aff500'));
+statutParRequete = null;
+await file.retirerOperationsTournee({ tourId: 'aff500' });
+check('500 puis purge explicite : file vidée', await file.nombreEnAttente() === 0);
 
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);
 process.exit(failures === 0 ? 0 : 1);
