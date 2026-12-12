@@ -1,9 +1,11 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\AffectationsRepository;
+use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
 use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\Repository;
@@ -11,6 +13,8 @@ use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\ConflitHoraireService;
 use PrimeLogistics\Services\NotificationService;
+use PrimeLogistics\Services\OrdreTourneeService;
+use PrimeLogistics\Services\TspSolver;
 use PrimeLogistics\Support\Logger;
 
 /**
@@ -191,12 +195,81 @@ $enregistrerTourneeLibre = static function (
     ];
 };
 
+$optimiserPointsLibres = static function (\PDO $pdo, string $entrepriseId, array $pointIds) use ($buildRouting): array {
+    if (count($pointIds) < 3) {
+        return $pointIds;
+    }
+
+    $logger = new Logger(__DIR__ . '/../../../storage/logs');
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    if ($entreprise === null
+        || !is_numeric($entreprise['depot_lat'] ?? null)
+        || !is_numeric($entreprise['depot_lng'] ?? null)) {
+        $logger->log('warning', 'tourneelibre : ordre non optimisé', [
+            'raison' => 'depot_absent',
+            'points' => count($pointIds),
+        ]);
+
+        return $pointIds;
+    }
+    $depot = [
+        'lat' => (float) $entreprise['depot_lat'],
+        'lng' => (float) $entreprise['depot_lng'],
+    ];
+
+    $lieuxParId = [];
+    foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
+        $lieuxParId[(string) $lieu['id']] = $lieu;
+    }
+
+    $points = [];
+    foreach ($pointIds as $pid) {
+        $lieu = $lieuxParId[$pid] ?? null;
+        if ($lieu === null
+            || !is_numeric($lieu['lat'] ?? null)
+            || !is_numeric($lieu['lng'] ?? null)) {
+            $logger->log('warning', 'tourneelibre : ordre non optimisé', [
+                'raison' => 'coordonnees_invalides',
+                'points' => count($pointIds),
+            ]);
+
+            return $pointIds;
+        }
+        $points[] = [
+            'id' => $pid,
+            'lat' => (float) $lieu['lat'],
+            'lng' => (float) $lieu['lng'],
+        ];
+    }
+
+    try {
+        $routing = $buildRouting();
+        $tsp = new TspSolver(
+            (int) Config::get('optimizer.exact_max', 14),
+            (int) Config::get('optimizer.two_opt_passes', 12),
+            (int) Config::get('optimizer.multi_starts', 10),
+            (int) Config::get('optimizer.time_budget_ms', 1500)
+        );
+        $service = new OrdreTourneeService($routing['osrm'], $tsp, (array) Config::get('optimizer', []));
+
+        return $service->ordonner($depot, $points);
+    } catch (\Throwable $error) {
+        $logger->log('warning', 'tourneelibre : ordre non optimisé', [
+            'raison' => get_class($error),
+            'points' => count($pointIds),
+        ]);
+
+        return $pointIds;
+    }
+};
+
 $router->register('tourneelibre.creer', static function (Request $request) use (
     $sessionOuRefusee,
     $pdoDeSession,
     $nettoyerNomLibre,
     $validerBaseTourneeLibre,
     $validerPointsActifs,
+    $optimiserPointsLibres,
     $enregistrerTourneeLibre
 ): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
@@ -221,6 +294,7 @@ $router->register('tourneelibre.creer', static function (Request $request) use (
         }
     }
 
+    $pointIds = $optimiserPointsLibres($pdo, $entrepriseId, $pointIds);
     $affectation = $enregistrerTourneeLibre($pdo, $entrepriseId, $date, $jjmm, $heureDepart, $chauffeurId, $pointIds, $nomPersonnalise);
     Response::success(['affectation' => $affectation]);
 });
@@ -231,6 +305,7 @@ $router->register('tourneelibre.reutiliser', static function (Request $request) 
     $nettoyerNomLibre,
     $validerBaseTourneeLibre,
     $validerPointsActifs,
+    $optimiserPointsLibres,
     $enregistrerTourneeLibre
 ): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
@@ -262,7 +337,8 @@ $router->register('tourneelibre.reutiliser', static function (Request $request) 
     [$date, $jjmm, $heureDepart, $chauffeurId] = $validerBaseTourneeLibre($payload, $pdo, $entrepriseId);
 
     $ignores = 0;
-    if (is_array($payload['point_ids'] ?? null)) {
+    $pointsFournis = is_array($payload['point_ids'] ?? null);
+    if ($pointsFournis) {
         $pointIds = $validerPointsActifs(array_values($payload['point_ids']), $pdo, $entrepriseId);
         if ($pointIds === [] || count($pointIds) > 50) {
             Response::error('INVALID_POINTS', 'Sélectionnez entre 1 et 50 points.', 400);
@@ -313,6 +389,10 @@ $router->register('tourneelibre.reutiliser', static function (Request $request) 
         if ($verif['niveau'] === 'chevauchement') {
             Response::error('CONFLIT_HORAIRE', 'Conflit d’horaires détecté pour ce chauffeur.', 409, $verif);
         }
+    }
+
+    if ($pointsFournis) {
+        $pointIds = $optimiserPointsLibres($pdo, $entrepriseId, $pointIds);
     }
 
     $affectation = $enregistrerTourneeLibre($pdo, $entrepriseId, $date, $jjmm, $heureDepart, $chauffeurId, $pointIds, $nomPersonnalise);

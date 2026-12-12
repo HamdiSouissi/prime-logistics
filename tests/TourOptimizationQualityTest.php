@@ -4,6 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/../src/bootstrap.php';
 
 use PrimeLogistics\Services\OptimizationService;
+use PrimeLogistics\Services\OrdreTourneeService;
 use PrimeLogistics\Services\OsrmClient;
 use PrimeLogistics\Services\Prediction\LegTimer;
 use PrimeLogistics\Services\Prediction\PredictionService;
@@ -402,6 +403,60 @@ $check(
     'Test D — grande tournée (35 arrêts) : 0 croisement et < 2500 ms',
     $croisementsD === 0 && $elapsedMsD < 2500.0,
     sprintf('croisements=%d, temps=%.1f ms', $croisementsD, $elapsedMsD)
+);
+
+// ------------------------------------------------------------------ Test E ---
+$shuffledLabels = [
+    1 => 'Alpha', 2 => 'Charlie', 3 => 'Hotel', 4 => 'Lima',
+    5 => 'Bravo', 6 => 'Mike', 7 => 'India', 8 => 'Delta',
+    9 => 'Juliet', 10 => 'Echo', 11 => 'Kilo', 12 => 'Foxtrot',
+    13 => 'Golf',
+];
+$shuffledStopsE = [];
+foreach ($stopsA as $stop) {
+    $shuffledStopsE[] = [
+        'id' => $stop['id'],
+        'name' => $shuffledLabels[(int) $stop['id']],
+        'lat' => $stop['lat'],
+        'lng' => $stop['lng'],
+    ];
+}
+usort($shuffledStopsE, static fn (array $a, array $b): int => strcmp($a['name'], $b['name']));
+$pointsE = array_merge([$depotA], $shuffledStopsE);
+$matrixE = matriceDepuisCoordonnees($pointsE);
+$ordreServiceE = new OrdreTourneeService(
+    new QualityFakeRoutingProvider($matrixE['durations'], $matrixE['distances']),
+    new TspSolver(14, 12, 10)
+);
+$resultIdsE = array_map('intval', $ordreServiceE->ordonner($depotA, $shuffledStopsE));
+$check(
+    'Test E — OrdreTourneeService sur points mélangés : retrouve l’ordre du Test A',
+    $resultIdsE === $expectedA || $resultIdsE === $expectedARev,
+    'ordre=' . implode(',', $resultIdsE)
+);
+
+// ------------------------------------------------------------------ Test F ---
+$failingProvider = new class implements RoutingProvider {
+    public function matrix(array $points): array
+    {
+        throw new RuntimeException('OSRM indisponible');
+    }
+
+    public function route(array $points): array
+    {
+        throw new RuntimeException('OSRM indisponible');
+    }
+};
+$ordreServiceF = new OrdreTourneeService($failingProvider, new TspSolver(14, 12, 10));
+$threwF = false;
+try {
+    $ordreServiceF->ordonner($depotA, $shuffledStopsE);
+} catch (RuntimeException) {
+    $threwF = true;
+}
+$check(
+    'Test F — OrdreTourneeService lève RuntimeException si le routage échoue',
+    $threwF
 );
 
 printf("\n%d assertions, %d échec(s)\n", $assertions, count($failures));
