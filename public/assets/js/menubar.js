@@ -4,7 +4,14 @@
 import { el } from './ui/dom.js';
 import { apiRequest } from './api.js';
 import { trapFocus } from './ui/focus-trap.js';
-import { getApercu, getEntreprise } from './auth.js';
+import { getApercu, getEntreprise, getUtilisateur } from './auth.js';
+import {
+  derniereReussiteReseau,
+  estEnLigne,
+  forcerReconnexion,
+  surConnectivite,
+} from './connectivite.js';
+import { nombreEnAttente } from './sync-queue.js';
 import { SCREENS, getState, setState } from './state.js';
 import { openPlanning, changerSemaine, planningAutorise } from './planning-actions.js';
 import { ouvrirTourneeLibre } from './screens/tournee-libre.js';
@@ -20,9 +27,22 @@ import {
   abonnerLive,
   arreterLiveBarre,
   demarrerLiveBarre,
+  formaterDateAria,
+  formaterDateBarre,
+  formaterIlYa,
   getDernierLive,
   resumeLive,
 } from './menubar-donnees.js';
+import {
+  alertesCoupeesJusqua,
+  basculerAlertesCoupees,
+  effacerToutesNotifs,
+  enregistrerDepuisLive,
+  initialesUtilisateur,
+  lireNotifs,
+  marquerNotifLue,
+  marquerToutLu,
+} from './menubar-notifs.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
@@ -40,7 +60,24 @@ const METEO_PATHS = {
   orage: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 18 9a3 3 0 0 1 0 6z"/><path d="M13 15l-2 3.5h3L12 22"/>',
   brouillard: '<path d="M4 9h16M3 13h18M5 17h14"/>',
 };
-const CLE_ALERTES_COUPEES = 'pl.bureau.alertesCoupees.v1';
+const SVG_SYNCHRO_OK = '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 1 1 1.2-8.8A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18z" stroke="#1d1d1f"/><path d="M9.5 13.5l2 2 3.5-3.5" stroke="#248A3D"/></svg>';
+const SVG_SYNCHRO_HL = '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#B25E00" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4.5 4.5 0 1 1 1.2-8.8A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18z"/><path d="M4 4l16 16"/></svg>';
+const SVG_CLOCHE = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="#1d1d1f"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0z"/></svg>';
+const SVG_LOUPE = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1d1d1f" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.5-4.5"/></svg>';
+const NOTIF_STYLES = {
+  echec: {
+    fond: 'linear-gradient(180deg,#FF6B6B,#B3141F)',
+    svg: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7L7 17"/></svg>',
+  },
+  retard: {
+    fond: 'linear-gradient(180deg,#FFD866,#F59E0B)',
+    svg: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/></svg>',
+  },
+  terminee: {
+    fond: 'linear-gradient(180deg,#5FDB7E,#1E9E43)',
+    svg: '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5l4 4 8-9"/></svg>',
+  },
+};
 
 let nav = null;
 let zoneGauche = null;
@@ -52,7 +89,15 @@ let dernierResume = resumeLive([]);
 let dernierRecuLe = 0;
 let minuteurDirectMaj = 0;
 let minuteurMeteo = 0;
+let minuteurSynchro = 0;
+let minuteurDateTimeout = 0;
+let minuteurDateInterval = 0;
+let minuteurNotifLu = 0;
 let dernierFetchMeteo = 0;
+let synchroEnCours = false;
+let dernierUserIdNotif = null;
+let premierChargementNotif = true;
+let etatNotifs = { items: [], cles: [] };
 let uiDroite = null;
 const entreesMenusGauche = []; // [{ id, wrap, bouton, panneau, def }]
 
@@ -917,8 +962,27 @@ export function initBarreMenus() {
     if (panneauOuvert?.id === 'direct') {
       remplirPanneauDirect();
     }
+    const uid = String(getUtilisateur()?.id ?? 'anon');
+    if (uid !== dernierUserIdNotif) {
+      dernierUserIdNotif = uid;
+      premierChargementNotif = true;
+    }
+    etatNotifs = enregistrerDepuisLive(uid, data?.tours, premierChargementNotif);
+    premierChargementNotif = false;
+    majBadgeNotifs();
+    if (panneauOuvert?.id === 'notifs') {
+      remplirPanneauNotifs();
+    }
   });
   enregistrerFournisseurLive(() => dernierResume);
+
+  surConnectivite(() => {
+    void majAffichageSynchro();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    synchroniserCycleBarre();
+  });
 
   const mq = window.matchMedia?.(DESKTOP_QUERY);
   mq?.addEventListener?.('change', () => synchroniserCycleBarre());
@@ -931,30 +995,6 @@ export function initBarreMenus() {
   }, true);
 
   document.addEventListener('keydown', gererRaccourcis);
-}
-
-function alertesCoupeesJusquaLocal() {
-  try {
-    const brut = window.localStorage?.getItem(CLE_ALERTES_COUPEES);
-    const fin = Number(brut);
-    if (Number.isFinite(fin) && fin > Date.now()) return fin;
-    if (brut) window.localStorage?.removeItem(CLE_ALERTES_COUPEES);
-  } catch {
-    // stockage indisponible
-  }
-  return 0;
-}
-
-function basculerAlertesCoupeesLocal() {
-  try {
-    if (alertesCoupeesJusquaLocal() > 0) {
-      window.localStorage?.removeItem(CLE_ALERTES_COUPEES);
-    } else {
-      window.localStorage?.setItem(CLE_ALERTES_COUPEES, String(Date.now() + 3_600_000));
-    }
-  } catch {
-    // stockage indisponible
-  }
 }
 
 function texteMisAJourDirect() {
@@ -1022,7 +1062,7 @@ function remplirPanneauDirect() {
   if (peutCentrerRetards) uiDroite.btnCentrerRetards.removeAttribute('aria-disabled');
   else uiDroite.btnCentrerRetards.setAttribute('aria-disabled', 'true');
 
-  const coupeesJusqua = alertesCoupeesJusquaLocal();
+  const coupeesJusqua = alertesCoupeesJusqua();
   if (coupeesJusqua > 0) {
     const heure = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(coupeesJusqua));
     uiDroite.alertesLib.textContent = 'Réactiver les alertes';
@@ -1031,6 +1071,141 @@ function remplirPanneauDirect() {
     uiDroite.alertesLib.textContent = 'Couper les alertes pendant 1 h';
     uiDroite.alertesDroit.textContent = '';
   }
+}
+
+function userIdCourant() {
+  return String(getUtilisateur()?.id ?? 'anon');
+}
+
+function majBadgeNotifs() {
+  if (!uiDroite) return;
+  const nonLues = etatNotifs.items.filter((it) => !it.lu).length;
+  uiDroite.notifBadge.hidden = nonLues === 0;
+  uiDroite.notifBadge.textContent = nonLues > 9 ? '9+' : (nonLues > 0 ? String(nonLues) : '');
+  uiDroite.notifBtn.setAttribute(
+    'aria-label',
+    nonLues > 0 ? `Notifications, ${nonLues} non lue${nonLues > 1 ? 's' : ''}` : 'Notifications',
+  );
+}
+
+function remplirPanneauNotifs() {
+  if (!uiDroite) return;
+  const items = etatNotifs.items;
+  uiDroite.notifsClearBtn.hidden = items.length === 0;
+  uiDroite.notifsListe.replaceChildren();
+
+  if (items.length === 0) {
+    uiDroite.notifsListe.append(el('div', { className: 'pl-mb-notifs__vide', text: 'Aucune notification' }));
+    return;
+  }
+
+  const maintenant = Date.now();
+  for (const item of items) {
+    const st = NOTIF_STYLES[item.type] ?? NOTIF_STYLES.terminee;
+    const ic = el('span', {
+      className: 'pl-mb-notifs__ic',
+      style: { background: st.fond },
+      attrs: { 'aria-hidden': 'true' },
+    });
+    ic.innerHTML = st.svg;
+
+    const card = el('button', {
+      type: 'button',
+      className: 'pl-mb-notifs__card',
+      on: {
+        click: (event) => {
+          event.stopPropagation();
+          etatNotifs = marquerNotifLue(userIdCourant(), item.id);
+          majBadgeNotifs();
+          fermerPanneauBarre();
+          actionSuiviEnDirect(item.tourId || null);
+        },
+      },
+    }, [
+      ic,
+      el('span', { className: 'pl-mb-notifs__body' }, [
+        el('span', { className: 'pl-mb-notifs__l1' }, [
+          el('span', { className: 'pl-mb-notifs__titre-wrap' }, [
+            !item.lu ? el('span', { className: 'pl-mb-notifs__nonlu', attrs: { 'aria-hidden': 'true' } }) : null,
+            el('span', { className: 'pl-mb-notifs__titre-txt', text: item.titre }),
+          ]),
+          el('span', { className: 'pl-mb-notifs__temps', text: formaterIlYa(maintenant - item.creeLe) }),
+        ]),
+        el('div', { className: 'pl-mb-notifs__detail', text: item.detail }),
+      ]),
+    ]);
+    uiDroite.notifsListe.append(card);
+  }
+}
+
+async function majAffichageSynchro() {
+  if (!uiDroite) return;
+  if (estEnLigne()) {
+    uiDroite.synchroIc.innerHTML = SVG_SYNCHRO_OK;
+    uiDroite.synchroTxt.hidden = true;
+    uiDroite.synchroTxt.textContent = '';
+    const derniere = derniereReussiteReseau();
+    let lib = 'Synchronisé';
+    if (derniere !== null) {
+      const age = Math.max(0, Date.now() - derniere);
+      lib = age < 60_000
+        ? `Synchronisé il y a ${Math.floor(age / 1000)} s`
+        : `Synchronisé il y a ${Math.floor(age / 60_000)} min`;
+    }
+    uiDroite.synchroBtn.setAttribute('aria-label', lib);
+    uiDroite.synchroBtn.setAttribute('title', lib);
+  } else {
+    uiDroite.synchroIc.innerHTML = SVG_SYNCHRO_HL;
+    const n = await nombreEnAttente().catch(() => 0);
+    uiDroite.synchroTxt.hidden = false;
+    uiDroite.synchroTxt.textContent = n > 0 ? `Hors ligne · ${n}` : 'Hors ligne';
+    const lib = n > 0
+      ? `Hors ligne, ${n} modification${n > 1 ? 's' : ''} en attente`
+      : 'Hors ligne';
+    uiDroite.synchroBtn.setAttribute('aria-label', lib);
+    uiDroite.synchroBtn.setAttribute('title', lib);
+  }
+}
+
+function majIndicateursUtilisateur() {
+  if (!uiDroite) return;
+  const user = getUtilisateur();
+  const nom = String(user?.nom ?? '').trim() || 'Compte';
+  const roleBrut = user?.role === 'admin' ? 'administrateur' : 'dispatcher';
+  uiDroite.userAvatar.textContent = initialesUtilisateur(nom);
+  uiDroite.userBtn.setAttribute('aria-label', `${nom}, ${roleBrut}`);
+}
+
+function itemsMenuUtilisateur() {
+  const user = getUtilisateur();
+  const nom = String(user?.nom ?? '').trim() || 'Compte';
+  const roleTitre = user?.role === 'admin' ? 'Administrateur' : 'Dispatcher';
+  return [
+    {
+      enTete: [
+        el('div', { className: 'pl-menu__entete-nom', text: nom }),
+        el('div', { className: 'pl-menu__entete-role', text: roleTitre }),
+      ],
+    },
+    { sep: true },
+    {
+      libelle: 'Réglages…',
+      spec: { label: ',', key: ',', code: 'Comma' },
+      action: () => setState({ screen: SCREENS.SETTINGS }),
+    },
+    {
+      libelle: 'Se déconnecter',
+      spec: { label: 'Q', key: 'q', shift: true },
+      action: () => void deconnexion(),
+    },
+  ];
+}
+
+function majDateBarre() {
+  if (!uiDroite) return;
+  const maintenant = new Date();
+  uiDroite.dateSpan.textContent = formaterDateBarre(maintenant);
+  uiDroite.dateSpan.setAttribute('aria-label', formaterDateAria(maintenant));
 }
 
 function majIndicateursDirect() {
@@ -1150,7 +1325,7 @@ function construireDroite() {
     on: {
       click: (event) => {
         event.stopPropagation();
-        basculerAlertesCoupeesLocal();
+        basculerAlertesCoupees();
         remplirPanneauDirect();
       },
     },
@@ -1270,6 +1445,149 @@ function construireDroite() {
     attrs: { role: 'img', hidden: 'hidden' },
   }, [meteoIc, meteoTxt]);
 
+  // 7.1 Synchro
+  const synchroIc = el('span', { className: 'pl-mb-synchro-ic', attrs: { 'aria-hidden': 'true' } });
+  synchroIc.innerHTML = SVG_SYNCHRO_OK;
+  const synchroTxt = el('span', { className: 'pl-mb-synchro-hl', attrs: { hidden: 'hidden' } });
+  const synchroBtn = el('button', {
+    type: 'button',
+    className: 'pl-mi pl-mb-synchro',
+    attrs: { 'aria-label': 'Synchronisé', title: 'Synchronisé' },
+    on: {
+      click: async () => {
+        if (synchroEnCours) return;
+        synchroEnCours = true;
+        synchroBtn.setAttribute('aria-busy', 'true');
+        try {
+          await forcerReconnexion();
+          await majAffichageSynchro();
+        } finally {
+          synchroEnCours = false;
+          synchroBtn.removeAttribute('aria-busy');
+        }
+      },
+    },
+  }, [synchroIc, synchroTxt]);
+
+  // 7.2 Filet
+  const filet = el('span', { className: 'pl-mb-filet', attrs: { 'aria-hidden': 'true' } });
+
+  // 7.3 Notifications
+  const notifIc = el('span', { attrs: { style: 'display:inline-flex;align-items:center;', 'aria-hidden': 'true' } });
+  notifIc.innerHTML = SVG_CLOCHE;
+  const notifBadge = el('span', { className: 'pl-mb-notif-badge', attrs: { hidden: 'hidden', 'aria-hidden': 'true' } });
+  const notifsClearBtn = el('button', {
+    type: 'button',
+    className: 'pl-mb-notifs__clear',
+    text: 'Tout effacer',
+    on: {
+      click: (event) => {
+        event.stopPropagation();
+        etatNotifs = effacerToutesNotifs(userIdCourant());
+        majBadgeNotifs();
+        remplirPanneauNotifs();
+      },
+    },
+  });
+  const notifsListe = el('div');
+  const notifsPanneau = el('div', {
+    className: 'pl-mb-notifs pl-verre',
+    attrs: { role: 'dialog', 'aria-label': 'Notifications', hidden: 'hidden' },
+  }, [
+    el('div', { className: 'pl-mb-notifs__tete' }, [
+      el('span', { className: 'pl-mb-notifs__titre', text: 'Notifications' }),
+      notifsClearBtn,
+    ]),
+    notifsListe,
+  ]);
+  const notifBtn = el('button', {
+    type: 'button',
+    className: 'pl-mi pl-mb-notif-btn',
+    attrs: { 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': 'Notifications' },
+    on: {
+      click: (event) => {
+        event.stopPropagation();
+        ouvrirPanneauBarre({
+          id: 'notifs',
+          bouton: notifBtn,
+          panneau: notifsPanneau,
+          onOuvrir: () => {
+            remplirPanneauNotifs();
+            if (minuteurNotifLu) clearTimeout(minuteurNotifLu);
+            minuteurNotifLu = window.setTimeout(() => {
+              minuteurNotifLu = 0;
+              etatNotifs = marquerToutLu(userIdCourant());
+              majBadgeNotifs();
+              if (panneauOuvert?.id === 'notifs') remplirPanneauNotifs();
+            }, 1000);
+          },
+          onFermer: () => {
+            if (minuteurNotifLu) {
+              clearTimeout(minuteurNotifLu);
+              minuteurNotifLu = 0;
+            }
+          },
+        });
+      },
+    },
+  }, [notifIc, notifBadge]);
+  const notifWrap = el('div', { className: 'pl-mb-wrap' }, [notifBtn, notifsPanneau]);
+
+  // 7.4 Recherche
+  const searchIc = el('span', { attrs: { style: 'display:inline-flex;align-items:center;', 'aria-hidden': 'true' } });
+  searchIc.innerHTML = SVG_LOUPE;
+  const searchBtn = el('button', {
+    type: 'button',
+    className: 'pl-mi',
+    attrs: { 'aria-label': estMac() ? 'Rechercher (Commande K)' : 'Rechercher (Ctrl+K)' },
+    on: {
+      click: () => {
+        fermerPanneauBarre();
+        actionRechercherPoint();
+      },
+    },
+  }, [searchIc]);
+
+  // 7.5 Pastille utilisateur
+  const userAvatar = el('span', { className: 'pl-mb-avatar', attrs: { 'aria-hidden': 'true' }, text: '?' });
+  const userPanneau = el('div', {
+    className: 'pl-menu pl-menu--droite pl-verre',
+    attrs: { role: 'menu', 'aria-label': 'Compte utilisateur', hidden: 'hidden' },
+    on: {
+      keydown: (event) => gererClavierMenu(event, userPanneau, { avecMenusVoisins: false }),
+    },
+  });
+  const ouvrirMenuUtilisateur = (focusPremier = false) => {
+    ouvrirPanneauBarre({
+      id: 'utilisateur',
+      bouton: userBtn,
+      panneau: userPanneau,
+      onOuvrir: (p) => construireContenuMenu(p, itemsMenuUtilisateur()),
+      focusPremier,
+    });
+  };
+  const userBtn = el('button', {
+    type: 'button',
+    className: 'pl-mi pl-mb-user-btn',
+    attrs: { 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'Compte' },
+    on: {
+      click: (event) => {
+        event.stopPropagation();
+        ouvrirMenuUtilisateur(false);
+      },
+      keydown: (event) => {
+        if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
+          event.preventDefault();
+          ouvrirMenuUtilisateur(true);
+        }
+      },
+    },
+  }, [userAvatar]);
+  const userWrap = el('div', { className: 'pl-mb-wrap' }, [userBtn, userPanneau]);
+
+  // 7.6 Date et heure
+  const dateSpan = el('span', { className: 'pl-mi pl-mi--info pl-mb-date' });
+
   uiDroite = {
     directBtn, directDot, directTxt, directSep, directRetard,
     directPanneau, directMaj, kpiEnCours, kpiLivrees, kpiEchecs, kpiRetard, directListe,
@@ -1278,15 +1596,36 @@ function construireDroite() {
     echecsBtn, echecsNum,
     traficSpan, traficSvg, traficTxt,
     meteoSpan, meteoIc, meteoTxt,
+    synchroBtn, synchroIc, synchroTxt,
+    notifBtn, notifBadge, notifsPanneau, notifsClearBtn, notifsListe,
+    userBtn, userAvatar, userPanneau,
+    dateSpan,
   };
 
-  zoneDroite.append(directWrap, livresBtn, echecsBtn, traficSpan, meteoSpan);
+  zoneDroite.append(
+    directWrap,
+    livresBtn,
+    echecsBtn,
+    traficSpan,
+    meteoSpan,
+    synchroBtn,
+    filet,
+    notifWrap,
+    searchBtn,
+    userWrap,
+    dateSpan,
+  );
   const dernier = getDernierLive();
   if (dernier?.data) {
     dernierRecuLe = dernier.recuLe;
     dernierResume = resumeLive(dernier.data?.tours);
   }
+  etatNotifs = lireNotifs(userIdCourant());
   majIndicateursDirect();
+  majBadgeNotifs();
+  majIndicateursUtilisateur();
+  majDateBarre();
+  void majAffichageSynchro();
 }
 
 function majAffichageMeteo(data) {
@@ -1317,8 +1656,44 @@ async function chargerMeteoBarre() {
   }
 }
 
+function arreterMinuteursDroite() {
+  arreterLiveBarre();
+  if (minuteurMeteo) {
+    clearInterval(minuteurMeteo);
+    minuteurMeteo = 0;
+  }
+  if (minuteurSynchro) {
+    clearInterval(minuteurSynchro);
+    minuteurSynchro = 0;
+  }
+  if (minuteurDateTimeout) {
+    clearTimeout(minuteurDateTimeout);
+    minuteurDateTimeout = 0;
+  }
+  if (minuteurDateInterval) {
+    clearInterval(minuteurDateInterval);
+    minuteurDateInterval = 0;
+  }
+}
+
+function demarrerMinuteurDate() {
+  majDateBarre();
+  if (minuteurDateTimeout || minuteurDateInterval) return;
+  const maintenant = new Date();
+  const msRestantes = (60 - maintenant.getSeconds()) * 1000 - maintenant.getMilliseconds() + 50;
+  minuteurDateTimeout = window.setTimeout(() => {
+    minuteurDateTimeout = 0;
+    majDateBarre();
+    if (!estBarreVisible() || document.visibilityState === 'hidden') return;
+    minuteurDateInterval = window.setInterval(() => {
+      majDateBarre();
+    }, 60_000);
+    minuteurDateInterval?.unref?.();
+  }, Math.max(100, msRestantes));
+}
+
 function synchroniserCycleBarre() {
-  if (estBarreVisible()) {
+  if (estBarreVisible() && document.visibilityState !== 'hidden') {
     demarrerLiveBarre(estBarreVisible);
     if (!minuteurMeteo) {
       minuteurMeteo = window.setInterval(() => {
@@ -1329,12 +1704,16 @@ function synchroniserCycleBarre() {
     if (Date.now() - dernierFetchMeteo >= 1_800_000) {
       void chargerMeteoBarre();
     }
-  } else {
-    arreterLiveBarre();
-    if (minuteurMeteo) {
-      clearInterval(minuteurMeteo);
-      minuteurMeteo = 0;
+    if (!minuteurSynchro) {
+      void majAffichageSynchro();
+      minuteurSynchro = window.setInterval(() => {
+        void majAffichageSynchro();
+      }, 10_000);
+      minuteurSynchro?.unref?.();
     }
+    demarrerMinuteurDate();
+  } else {
+    arreterMinuteursDroite();
   }
 }
 
@@ -1354,7 +1733,16 @@ export function majBarreMenus(state = null, compteurs = null) {
   const apercu = getApercu() !== null;
   const afficher = bureau && !apercu;
   nav.hidden = !afficher;
-  if (!afficher) {
+  if (afficher) {
+    const uid = userIdCourant();
+    if (uid !== dernierUserIdNotif) {
+      dernierUserIdNotif = uid;
+      premierChargementNotif = true;
+      etatNotifs = lireNotifs(uid);
+      majBadgeNotifs();
+    }
+    majIndicateursUtilisateur();
+  } else {
     fermerPanneauBarre();
     fermerDialogue();
   }

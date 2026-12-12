@@ -18,6 +18,7 @@ import { obtenirCoucheFleches } from './route-arrows.js';
 import { loadSettings } from './storage.js';
 import { estEnLigne } from './connectivite.js';
 import { publierLive, signalerEnDirectActif } from './menubar-donnees.js';
+import { alertesCoupees } from './menubar-notifs.js';
 import {
   animerEntreeNotification,
   animerSortieNotification,
@@ -538,6 +539,10 @@ function cacherNotificationEchec() {
 }
 
 function afficherNotificationEchec(echecs) {
+  if (alertesCoupees()) {
+    cacherNotificationEchec();
+    return false;
+  }
   const env = globalThis.document?.body?.dataset?.env === 'prod' ? 'prod' : 'dev';
   if (loadSettings(env).notifEchecs === false) {
     cacherNotificationEchec();

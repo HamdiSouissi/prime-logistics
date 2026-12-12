@@ -14,6 +14,7 @@ const INTERVALLE_HORS_LIGNE_MS = 10000; // hors ligne ET page visible : nouvelle
 const DUREE_MAX_VERIFICATION_MS = 20000; // une vérification bloquée (suspension iOS) est abandonnée
 
 let enLigne = true;
+let derniereReussiteMs = null;
 let verificationEnCours = null;
 let verificationDebut = 0;
 let generationVerification = 0; // une vérification abandonnée ne doit plus appliquer d'état
@@ -59,6 +60,10 @@ export function estEnLigne() {
   return enLigne;
 }
 
+export function derniereReussiteReseau() {
+  return derniereReussiteMs;
+}
+
 export function surConnectivite(cb) {
   abonnes.add(cb);
   return () => abonnes.delete(cb);
@@ -66,6 +71,7 @@ export function surConnectivite(cb) {
 
 /** Toute réponse API réussie prouve que le réseau fonctionne. */
 export function signalerSuccesReseau() {
+  derniereReussiteMs = Date.now();
   appliquerEtat(true);
 }
 
