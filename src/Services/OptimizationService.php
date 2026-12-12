@@ -15,7 +15,8 @@ final class OptimizationService
         private readonly RoutingProvider $provider,
         private readonly TspSolver $solver,
         private readonly ?PredictionService $prediction = null,
-        private readonly int $minGainS = 300
+        private readonly int $minGainS = 300,
+        private readonly array $tuning = []
     ) {
     }
 
@@ -60,6 +61,8 @@ final class OptimizationService
             ]);
         }
         $matrixSource = $localFallback ? 'approx' : (string) ($matrix['source'] ?? 'osrm');
+        $distanceWeightSPerKm = (float) ($this->tuning['distance_weight_s_per_km'] ?? 30);
+        $costMatrix = RouteCostMatrix::build($matrix['durations'], $matrix['distances'], $distanceWeightSPerKm);
         $depart = $departAt !== null ? new DateTimeImmutable($departAt) : null;
         // Créneaux normalisés : un par arrêt, tableaux complets (l'API peut envoyer un tableau creux).
         $windows = array_map(static function ($window): array {
@@ -95,8 +98,9 @@ final class OptimizationService
                 'computation_ms' => 0.0,
             ];
         } else {
-            // Solveur unique (circuit fermé et chemin ouvert) sur la matrice des durées.
-            $solution = $this->solver->solve($matrix['durations'], $matrix['distances'], $returnToDepot);
+            // Solveur unique (circuit fermé et chemin ouvert) sur la matrice de coût d'ordonnancement.
+            $solution = $this->solver->solve($costMatrix, $matrix['distances'], $returnToDepot);
+            $solution['cost'] = $this->sequenceTotal($matrix['durations'], $solution['order'], $returnToDepot);
             if ($windowed) {
                 $solution['method'] = 'windowed';
                 if ($depart !== null) {
@@ -168,7 +172,7 @@ final class OptimizationService
                 $bestEndTs = $refEndTs;
                 $refLateMin = $refForecast['late_total_min'];
 
-                $altCandidates = $candidates ?? $this->solver->topOrders($matrix['durations'], $matrix['distances'], 3, $returnToDepot);
+                $altCandidates = $candidates ?? $this->solver->topOrders($costMatrix, $matrix['distances'], 3, $returnToDepot);
                 foreach ($altCandidates as $candidate) {
                     if ($candidate['order'] === $solution['order']) {
                         continue;

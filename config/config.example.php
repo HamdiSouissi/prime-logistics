@@ -97,6 +97,12 @@ return [
         'two_opt_passes' => 12,            // passes maximales de l'alternance 2-opt / Or-opt
         'multi_starts'  => 10,             // départs plus proche voisin : dépôt + arrêts répartis
         'min_gain_s'    => 300,            // gain TomTom minimum (5 min) pour changer l'ordre de référence
+        'distance_weight_s_per_km' => 30,
+        'visual_tolerance_ratio'   => 0.015,
+        'visual_tolerance_s'       => 60,
+        'alt_max_cost_ratio'       => 1.03,
+        'alt_min_gain_ratio'       => 0.03,
+        'time_budget_ms'           => 1500,
     ],
     'push' => [
         'enabled'     => false,
