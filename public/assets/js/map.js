@@ -108,6 +108,8 @@ let placesCache = null;
 let placesChargeLe = 0;
 let placesEnCours = null;
 let afficherArchivesCarte = false;
+let afficherPointsCarte = true;
+let afficherTracesCarte = true;
 
 function placeIcon(archive = false) {
   return L.divIcon({
@@ -123,6 +125,42 @@ export function getAfficherArchivesCarte() {
   return afficherArchivesCarte;
 }
 
+function appliquerVisibiliteTrace(layer) {
+  if (!layer || typeof L === 'undefined' || !(layer instanceof L.Polyline)) return;
+  const appliquer = () => {
+    const node = layer.getElement?.() ?? layer._path;
+    if (node) {
+      node.style.display = afficherTracesCarte || !document.body.classList.contains('role-bureau') ? '' : 'none';
+    }
+  };
+  appliquer();
+  layer.once?.('add', appliquer);
+}
+
+/** Active ou masque les points enregistrés et les tracés des tournées sur la carte du bureau. */
+export function setAffichageCarte({ points, traces } = {}) {
+  if (typeof points === 'boolean') afficherPointsCarte = points;
+  if (typeof traces === 'boolean') afficherTracesCarte = traces;
+  const estBureau = document.body.classList.contains('role-bureau');
+  if (map && placesLayer) {
+    if (estBureau && !afficherPointsCarte) {
+      if (map.hasLayer(placesLayer)) map.removeLayer(placesLayer);
+    } else if (!map.hasLayer(placesLayer)) {
+      placesLayer.addTo(map);
+    }
+  }
+  bureauLiveLayer?.eachLayer?.((layer) => appliquerVisibiliteTrace(layer));
+  const arrowsPane = map?.getPane?.('route-arrows');
+  if (arrowsPane) {
+    arrowsPane.style.display = !estBureau || afficherTracesCarte ? '' : 'none';
+  }
+  return getAffichageCarte();
+}
+
+/** Retourne l'état courant des bascules d'affichage de la carte du bureau. */
+export function getAffichageCarte() {
+  return { points: afficherPointsCarte, traces: afficherTracesCarte };
+}
 /** Active ou masque les points archivés sur la carte du bureau et rafraîchit le calque. */
 export function setAfficherArchivesCarte(actif) {
   afficherArchivesCarte = Boolean(actif);
@@ -368,10 +406,14 @@ export function initMap(dataset) {
   routeLayer = L.layerGroup().addTo(map);
   // Couche séparée : le marqueur GPS survit aux redessins liés aux adresses.
   userLayer = L.layerGroup().addTo(map);
-  bureauLiveLayer = L.layerGroup().addTo(map);
+  bureauLiveLayer = L.featureGroup().addTo(map);
+  bureauLiveLayer.on('layeradd', ({ layer }) => appliquerVisibiliteTrace(layer));
   repartitionLayer = L.layerGroup().addTo(map);
   tourTypePickerLayer = L.layerGroup().addTo(map);
-  placesLayer = L.layerGroup().addTo(map);
+  placesLayer = L.layerGroup();
+  if (!document.body.classList.contains('role-bureau') || afficherPointsCarte) {
+    placesLayer.addTo(map);
+  }
   provisionalLayer = L.layerGroup().addTo(map);
   // Un tracé routier vient d'arriver : la carte se redessine (sans recadrage).
   surTracesRoutiers(() => {
@@ -796,6 +838,17 @@ function syncTileLayer(modeBureauCarte = document.body.classList.contains('role-
   if (!map.hasLayer(sharedTileLayer)) sharedTileLayer.addTo(map);
   if (!modeBureauCarte && trafficLayerActif) {
     setTraficCarte(false);
+  }
+  if (placesLayer) {
+    if (modeBureauCarte && !afficherPointsCarte) {
+      if (map.hasLayer(placesLayer)) map.removeLayer(placesLayer);
+    } else if (!map.hasLayer(placesLayer)) {
+      placesLayer.addTo(map);
+    }
+  }
+  const arrowsPane = map?.getPane?.('route-arrows');
+  if (arrowsPane && !modeBureauCarte) {
+    arrowsPane.style.display = '';
   }
 }
 

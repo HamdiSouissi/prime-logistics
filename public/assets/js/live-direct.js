@@ -11,7 +11,7 @@ import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
-import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
+import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance } from './map.js';
 import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
@@ -468,7 +468,7 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
     hautEl: hasNotif ? document.querySelector('#bureau-root .sd-notif') : null,
     animate: false,
   });
-  obtenirCoucheFleches(carte).maj(arrowSegs, arrowStops);
+  obtenirCoucheFleches(carte).maj(getAffichageCarte().traces ? arrowSegs : [], arrowStops);
   for (const tour of actives) {
     demanderTraceTournee(tour, depotPoint, () => {
       if (gen === generation) dessinerCarte(tours, gen, hasNotif, onClickTour);

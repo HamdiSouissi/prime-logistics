@@ -16,7 +16,7 @@ import { SCREENS, getState, setState } from './state.js';
 import { openPlanning, changerSemaine, planningAutorise } from './planning-actions.js';
 import { reinitialiserFenetres } from './lg-windows.js';
 import { estMouvementReduit } from './lg-animations.js';
-import { getMapInstance, setTraficCarte } from './map.js';
+import { getMapInstance, setAffichageCarte, setTraficCarte } from './map.js';
 import { VERSION_APPLI } from './version.js';
 import {
   abonnerLive,
@@ -144,12 +144,20 @@ function activerTraficCarte(actif) {
   appliquerPrefsAffichageCarte();
 }
 
+function basculerOptionCarte(cle) {
+  prefsAffichage = { ...prefsAffichage, [cle]: !prefsAffichage[cle] };
+  ecrirePrefsAffichage();
+  appliquerPrefsAffichageCarte();
+}
+
 function appliquerPrefsAffichageCarte() {
   if (!estBarreVisible()) {
     setTraficCarte(false);
+    setAffichageCarte({ points: true, traces: true });
     return;
   }
   setTraficCarte(prefsAffichage.trafic && !traficIndisponible, { onIndisponible: gererTraficIndisponible });
+  setAffichageCarte({ points: prefsAffichage.points, traces: prefsAffichage.traces });
 }
 
 export function estMac() {
@@ -614,8 +622,16 @@ function itemsMenuAffichage() {
       action: () => activerTraficCarte(true),
     },
     { sep: true },
-    { libelle: 'Afficher tous les points', coche: true, disabled: true },
-    { libelle: 'Afficher les tracés des tournées', coche: true, disabled: true },
+    {
+      libelle: 'Afficher tous les points',
+      coche: prefsAffichage.points,
+      action: () => basculerOptionCarte('points'),
+    },
+    {
+      libelle: 'Afficher les tracés des tournées',
+      coche: prefsAffichage.traces,
+      action: () => basculerOptionCarte('traces'),
+    },
     {
       libelle: 'Centrer sur le dépôt',
       spec: { label: '0', key: '0', code: 'Digit0' },
