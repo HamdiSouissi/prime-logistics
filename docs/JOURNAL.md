@@ -1089,3 +1089,6 @@ ode --check et vérification des imports ES) ; la migration database/migrations/
 
 Branche `v1.3.3` ouverte depuis `v1.3.1` (après push de `v1.3.1`). Ajout de la barre de menus fixe 32 px en haut du bureau ordinateur (admin / dispatcher uniquement) : 8 menus macOS reliés aux actions existantes, raccourcis clavier Mac/Windows, fenêtres À propos / Raccourcis / Nouveautés, indicateurs Direct (avec panneau et coupure alertes 1 h), Livrés, Échecs, Trafic, Météo du dépôt OpenWeatherMap (`meteo.depot`, cache serveur 30 min), Synchro, centre de notifications local (`menubar-notifs.js`), Recherche, Pastille utilisateur et Date/heure 24 h. Décalages `HAUT_MIN = 40` et `.lg-notification { top: 40px }`. Tests : `tests/menubar.test.mjs` (27/27) et `tests/MeteoTest.php` (13/13), contrôle visuel Playwright multi-largeurs OK. Cache `prime-v133` / `v133`. Aucune migration.
 
+
+## 2026-12-13 — V1.4.0 Livraison & preuves (Lots 1 à 11)
+- Branche `v1.4` : migration `020_livraison_preuves.sql` (idempotente), rôles `preparateur`, protocoles configurables Magasin/Boutique/Chargement, catalogue produits avec scan hors ligne `zxing-wasm@2`, préparation commande, chargement dépôt, feuilles terrain + signature, stockage IndexedDB `prime-livraison`, fiches mobile & bureau 720 px + export PDF, purge médias `scripts/purge-medias.php`.

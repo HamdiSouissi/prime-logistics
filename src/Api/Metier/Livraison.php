@@ -325,6 +325,8 @@ $router->register('chargement.enregistrer', static function (Request $request) u
             Response::error('CHARGEMENT_VALIDE', 'Le chargement est déjà validé.', 409);
         }
         $id = (string) $existant['id'];
+    } elseif ($chargRepo->trouverParId($id) !== null) {
+        Response::error('CHARGEMENT_CONFLICT', 'Identifiant de chargement déjà utilisé.', 409);
     }
 
     $cagettes = [];
@@ -399,12 +401,14 @@ $router->register('livraison.enregistrer', static function (Request $request) us
         Response::error('PROTOCOL_NOT_FOUND', 'Protocole introuvable.', 404);
     }
 
-    $existante = $repo->trouverParArret($arretId) ?? $repo->trouverParId($id);
+    $existante = $repo->trouverParArret($arretId);
     if ($existante !== null) {
         if ((string) $existante['statut'] === 'verrouillee') {
             Response::error('LIVRAISON_VERROUILLEE', 'La livraison est verrouillée et ne peut plus être modifiée.', 409);
         }
         $id = (string) $existante['id'];
+    } elseif ($repo->trouverParId($id) !== null) {
+        Response::error('DELIVERY_CONFLICT', 'Identifiant de livraison déjà utilisé.', 409);
     }
 
     $etapesValidees = [];

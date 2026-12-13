@@ -23,7 +23,7 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        array $mediasDeclares = []
+        ?array $mediasDeclares = null
     ): bool {
         return self::actionsManquantesEtape($def, $etape, $reponses, $lignes, $arretsTournee, $mediasDeclares) === [];
     }
@@ -44,7 +44,7 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        array $mediasDeclares = []
+        ?array $mediasDeclares = null
     ): array {
         $etapeDef = self::trouverEtape($def, $etape);
         if ($etapeDef === null) {
@@ -87,7 +87,7 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        array $mediasDeclares = []
+        ?array $mediasDeclares = null
     ): array {
         $manquantes = [];
         $valideesSet = array_flip($etapesValidees);
@@ -128,7 +128,7 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        array $mediasDeclares = []
+        ?array $mediasDeclares = null
     ): bool {
         return self::verifierVerrouillage($def, $etapesValidees, $reponses, $lignes, $arretsTournee, $mediasDeclares)['ok'];
     }
@@ -146,7 +146,7 @@ final class MoteurProtocole
         array $val,
         array $lignes,
         array $arretsTournee,
-        array $mediasDeclares
+        ?array $mediasDeclares
     ): bool {
         switch ($bloc) {
             case 'photo':
@@ -156,7 +156,7 @@ final class MoteurProtocole
                     return false;
                 }
 
-                return $mediasDeclares === [] || isset($mediasDeclares[$mediaId]);
+                return $mediasDeclares === null || isset($mediasDeclares[$mediaId]);
 
             case 'compteur_par_point':
                 $min = (int) ($action['min'] ?? 0);

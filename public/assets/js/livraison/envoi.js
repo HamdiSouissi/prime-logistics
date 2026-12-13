@@ -105,7 +105,7 @@ async function televerserPhoto(photo) {
   const ext = photo.type === 'signature' ? 'png' : 'jpg';
   form.append('fichier', photo.blob, photo.type === 'signature' ? `signature.${ext}` : `photo.${ext}`);
 
-  const headers = {};
+  const headers = { 'X-Requested-With': 'PrimeLogistics' };
   const csrf = getCsrfToken();
   if (csrf) headers['X-CSRF-Token'] = csrf;
 
@@ -119,9 +119,10 @@ async function televerserPhoto(photo) {
   if (res.ok) return;
   let data = null;
   try { data = await res.json(); } catch {}
-  const err = new Error(data?.message || `HTTP ${res.status}`);
+  const apiErr = data?.error || data || {};
+  const err = new Error(apiErr.message || `HTTP ${res.status}`);
   err.status = res.status;
-  err.code = data?.code || null;
+  err.code = apiErr.code || null;
   throw err;
 }
 

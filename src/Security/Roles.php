@@ -128,7 +128,7 @@ final class Roles
         // Actions M6 : import du téléphone, réservé à l'encadrement.
         'migration.import_device' => self::ENCADREMENT,
         // V1.4 : livraison & preuves, catalogue produits, préparation.
-        'livraison.config' => self::TOUS,
+        'livraison.config' => self::SESSION_BASE,
         'activite.choisir' => ['admin'],
         'protocoles.parametres' => ['admin'],
         'protocoles.parametres.save' => ['admin'],

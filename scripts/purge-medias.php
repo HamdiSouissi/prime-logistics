@@ -93,21 +93,25 @@ if (!defined('PRIME_PURGE_GLOBALE')) {
         }
     }
 
-    $dsnOverride = null;
+    $configPath = __DIR__ . '/../config/config.php';
+    if (!is_file($configPath)) {
+        fwrite(STDERR, "config/config.php absent.\n");
+        exit(1);
+    }
+    $config = require $configPath;
+    if (!Database::available($config)) {
+        fwrite(STDERR, "Base de données non configurée.\n");
+        exit(0);
+    }
+
+    $pdo = Database::get($config);
     if ($nameArg !== '') {
         if (preg_match('/^[A-Za-z0-9_]{1,64}$/', $nameArg) !== 1) {
             fwrite(STDERR, "Nom de base invalide : {$nameArg}\n");
             exit(1);
         }
-        $dsnOverride = sprintf(
-            'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
-            PrimeLogistics\Config::get('db.host'),
-            PrimeLogistics\Config::get('db.port'),
-            $nameArg
-        );
+        $pdo->exec('USE `' . str_replace('`', '', $nameArg) . '`');
     }
-
-    $pdo = Database::connection($dsnOverride);
     $mediaRacine = dirname(__DIR__) . '/storage/medias';
     $res = plPurgerMedias($pdo, $mediaRacine, $essai);
 

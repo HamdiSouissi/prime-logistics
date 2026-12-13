@@ -2,7 +2,17 @@
 
 ## [1.4.0] — 2026-12-13
 
-Livraison & preuves : protocole de livraison configurable, chargement, périmés, BL modifiable, signature, rôle Préparateur, catalogue produits. Cache `prime-v134` / `v134`. Migration : `database/migrations/020_livraison_preuves.sql`.
+Livraison & preuves : protocole de livraison configurable par type d'activité, chargement au dépôt, périmés, bon de livraison modifiable, signature électronique, rôle Préparateur et catalogue produits. Cache `prime-v134` / `v134`.
+Migration à appliquer : `database/migrations/020_livraison_preuves.sql` (idempotente).
+
+- **Base et droits (`020_livraison_preuves.sql`, `Roles.php`, `Comptes.php`, `equipe.js`)** : tables `protocoles`, `produits`, `produits_imports`, `preparations`, `chargements`, `chargements_cagettes`, `livraisons`, `livraisons_lignes`, `livraisons_reponses`, `medias` + colonnes sur `entreprises` et `lieux` ; nouveau rôle `preparateur` et permissions `PREPARATION` / `CATALOGUE`.
+- **Services et API (`Protocoles.php`, `MoteurProtocole.php`, `Livraison.php`, `Medias.php`, `api.js`)** : moteur de validation des protocoles (Magasin, Boutique, Chargement), sauvegarde instantanée et verrouillage, téléversement multipart des photos et signatures (`OriginGuard`, `X-CSRF-Token`).
+- **Composants et lecteur de codes-barres (`livraison.css`, `moteur.js`, `ui.js`, `scan.js`, `zxing-wasm@2`)** : système de feuilles et tuiles Liquid Glass, scanner caméra hors ligne avec `zxing-wasm` (`'wasm-unsafe-eval'` CSP) et saisie manuelle de repli.
+- **Configuration admin (`activite.js`, `parametres-livraison.js`, `settings.js`, `auth.js`)** : choix d'activité « Produits frais en magasin », paramétrage des obligations par étape, motifs d'écart du BL et durée de conservation des photos.
+- **Catalogue et numéro de magasin (`Produits.php`, `produits.js`, `LieuxRepository.php`, `ScheduleFileService.php`)** : colonne `lieux.numero`, import Excel/CSV catalogue, recherche hors ligne, création sur place au scan et icône Dock « Produits ».
+- **Rôle Préparateur (`Preparation.php`, `preparation.js`, `chauffeur-lg.js`, `planning.js`)** : application dédiée à 3 icônes (Préparation, Produits, Réglages), préparation semaine par point et pastille d'avancement sur le Planning.
+- **Chargement et feuilles terrain (`chargement.js`, `feuille-livraison.js`, `signature.js`, `live-actions.js`, `prediction.js`)** : chargement obligatoire au dépôt (30 min incluses dans la prévision), étapes Magasin (A–D) et Boutique (A–C), pré-remplissage BL, motifs d'écart, résumé et signature sur toile HiDPI.
+- **Hors ligne et fiches (`stockage.js`, `photo.js`, `envoi.js`, `fiche.js`, `purge-medias.php`)** : base IndexedDB `prime-livraison`, redimensionnement photo (1600 px), file FIFO avec backoff et compteur en attente, fiches mobile et bureau 720 px avec export PDF, purge automatique via `scripts/purge-medias.php`.
 
 ## [1.3.3] — 2026-12-12
 
