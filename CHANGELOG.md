@@ -1,5 +1,9 @@
 # Changelog — Prime Logistics
 
+## [1.4.0] — 2026-12-13
+
+Livraison & preuves : protocole de livraison configurable, chargement, périmés, BL modifiable, signature, rôle Préparateur, catalogue produits. Cache `prime-v134` / `v134`. Migration : `database/migrations/020_livraison_preuves.sql`.
+
 ## [1.3.3] — 2026-12-12
 
 Barre de menus macOS du bureau (admin / dispatcher, ordinateur). Cache `prime-v133` / `v133`.

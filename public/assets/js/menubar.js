@@ -297,14 +297,14 @@ function ouvrirDialogueApropos() {
 
 function ouvrirDialogueNouveautes() {
   const puces = [
-    'Barre de menus façon macOS avec raccourcis clavier.',
-    'Suivi en direct, livraisons, échecs, trafic et météo visibles en permanence.',
-    'Centre de notifications du bureau.',
+    'Déroulé de livraison avec photos, périmés, BL modifiable et signature.',
+    'Nouveau rôle Préparateur et catalogue de produits.',
+    'Fiche de livraison consultable par le chauffeur et le dispatcher.',
   ];
   ouvrirDialogue({
     largeurClasse: 'pl-mb-nouv',
     titreId: 'pl-mb-nouv-titre',
-    titreTexte: `Nouveautés de la version ${VERSION_APPLI}`,
+    titreTexte: 'Nouveautés de la version 1.4',
     construireContenu(enfants) {
       const ul = el('ul', { className: 'pl-mb-nouv__liste' }, puces.map((texte) =>
         el('li', {}, [

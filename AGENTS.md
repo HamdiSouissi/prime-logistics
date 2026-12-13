@@ -1,7 +1,7 @@
 # Prime Logistics (V1.1 → V1.3) — règles de l'agent (toujours actives)
 
 ## Projet
-PWA de tournées de livraison. PHP 8.3 natif + MySQL/PDO + JS natif (modules ES) + Leaflet. Aucun framework, ni Composer, ni bundler. 3 rôles : chauffeur (design mobile « Clarté iOS »), admin et dispatcher (design « Liquid Glass » façon macOS). Windows + Laragon, PowerShell. Branche de travail actuelle : `v1.3`.
+PWA de tournées de livraison. PHP 8.3 natif + MySQL/PDO + JS natif (modules ES) + Leaflet. Aucun framework, ni Composer, ni bundler. 3 rôles : chauffeur (design mobile « Clarté iOS »), admin et dispatcher (design « Liquid Glass » façon macOS). Windows + Laragon, PowerShell. Branche de travail actuelle : `v1.4`.
 
 ## Carte (ne pas re-explorer le dépôt à chaque tâche)
 - `public/index.php` coquille + CSP · `public/sw.js` service worker (`SHELL_ASSETS`) · `public/api/index.php` (garde + routeur) + `src/Api/` (routes par domaine, `Metier/` = API métier) API JSON
