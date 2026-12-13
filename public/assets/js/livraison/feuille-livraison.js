@@ -430,6 +430,129 @@ export async function ouvrirFeuilleLivraison(stop) {
     });
   }
 
+  let minuterieCommentaire = 0;
+  let flushCommentaire = null;
+
+  async function capturerPhotoLibre(codeEtape) {
+    if (liv.statut === 'verrouillee') return;
+    const rep = reponseEtape(codeEtape);
+    const ids = Array.isArray(rep._photos_libres?.media_ids) ? rep._photos_libres.media_ids : [];
+    if (ids.length >= 4) return;
+
+    const modPhoto = await modulePhoto();
+    if (!modPhoto?.capturerPhoto) {
+      show({ icon: 'warning', title: 'Appareil photo indisponible sur ce module.', duration: 3000 });
+      return;
+    }
+    const capture = await modPhoto.capturerPhoto({
+      parentType: 'livraison',
+      parentId: liv.id,
+      etape: codeEtape,
+      action: 'photo_libre',
+    });
+    if (!capture) return;
+
+    const url = URL.createObjectURL(capture.blob);
+    mediasUrls.set(capture.id, url);
+    liv.medias = liv.medias ?? [];
+    liv.medias.push({
+      id: capture.id,
+      etape: codeEtape,
+      action: 'photo_libre',
+      type: 'photo',
+      temperature: null,
+      pris_le: capture.pris_le,
+      lat: capture.lat,
+      lng: capture.lng,
+      blobUrl: url,
+    });
+    rep._photos_libres = { media_ids: [...ids, capture.id] };
+    await sauverLivraisonLocale(liv);
+    dessiner();
+  }
+
+  async function supprimerPhotoLibre(codeEtape, mediaId) {
+    if (liv.statut === 'verrouillee' || !mediaId) return;
+    const rep = reponseEtape(codeEtape);
+    const ids = Array.isArray(rep._photos_libres?.media_ids) ? rep._photos_libres.media_ids : [];
+    const restants = ids.filter((id) => id !== mediaId);
+    if (restants.length > 0) rep._photos_libres = { media_ids: restants };
+    else delete rep._photos_libres;
+
+    liv.medias = (liv.medias ?? []).filter((m) => m.id !== mediaId);
+    const url = mediasUrls.get(mediaId);
+    if (url && String(url).startsWith('blob:')) URL.revokeObjectURL(url);
+    mediasUrls.delete(mediaId);
+    const modPhoto = await modulePhoto();
+    await modPhoto?.supprimerPhotoLocale?.(mediaId);
+    await sauverLivraisonLocale(liv);
+    dessiner();
+  }
+
+  function ouvrirVisionneusePhotoLibre(codeEtape, mediaId) {
+    const media = trouverMedia(mediaId);
+    if (!media) return;
+    void modulePhoto().then((mod) => {
+      if (!mod?.ouvrirVisionneuse) return;
+      const url = mediasUrls.get(mediaId) || media.blobUrl;
+      const infos = [
+        'Photo en plus',
+        formaterHeure(media.pris_le),
+        formaterCoords(media.lat, media.lng),
+      ].filter(Boolean).join(' · ');
+      mod.ouvrirVisionneuse({
+        url,
+        legende: infos,
+        peutReprendre: false,
+      });
+    });
+  }
+
+  function sectionPhotosLibres(codeEtape) {
+    const frag = document.createDocumentFragment();
+    const rep = reponseEtape(codeEtape);
+    const ids = Array.isArray(rep._photos_libres?.media_ids) ? rep._photos_libres.media_ids : [];
+    const verrouillee = liv.statut === 'verrouillee';
+
+    frag.append(el('div', { className: 'lv-cap' }, [
+      el('span', { text: 'PHOTOS EN PLUS · FACULTATIF' }),
+      el('span', { text: `${ids.length} / 4` }),
+    ]));
+
+    const grille = el('div', { className: 'lv-shots c3' });
+    for (const mediaId of ids) {
+      const media = trouverMedia(mediaId);
+      const url = media ? (mediasUrls.get(mediaId) || media.blobUrl || null) : null;
+      if (media && !url) {
+        void chargerUrlMedia(mediaId).then((loaded) => { if (loaded) dessiner(); });
+      }
+      const tuile = tuilePhoto({
+        libelle: 'Photo en plus',
+        media,
+        src: url,
+        heure: media ? formaterHeure(media.pris_le) : '',
+        enAttente: mediaEnAttente(media),
+        vide: false,
+        tailleIcone: 22,
+        surClic: () => ouvrirVisionneusePhotoLibre(codeEtape, mediaId),
+        surSupprimer: !verrouillee ? () => void supprimerPhotoLibre(codeEtape, mediaId) : null,
+      });
+      grille.append(tuile);
+    }
+    if (!verrouillee && ids.length < 4) {
+      const tuileAjout = tuilePhoto({
+        libelle: 'Ajouter une photo',
+        vide: true,
+        tailleIcone: 22,
+        surClic: () => void capturerPhotoLibre(codeEtape),
+      });
+      tuileAjout.style.fontSize = '11px';
+      grille.append(tuileAjout);
+    }
+    frag.append(grille);
+    return frag;
+  }
+
   function ouvrirRechercheAjoutBl() {
     const conteneur = el('div', { className: 'lv-sheet-inner' });
     conteneur.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
@@ -624,6 +747,7 @@ export async function ouvrirFeuilleLivraison(stop) {
       }
     }
 
+    frag.append(sectionPhotosLibres(etapeDef.code));
     return frag;
   }
 
@@ -845,6 +969,7 @@ export async function ouvrirFeuilleLivraison(stop) {
       }
     }
     frag.append(carteLignes);
+    frag.append(sectionPhotosLibres(etapeDef.code));
     return frag;
   }
 
@@ -1082,6 +1207,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     carteBl.append(rowAjout);
 
     frag.append(carteBl);
+    frag.append(sectionPhotosLibres(etapeDef.code));
     return frag;
   }
 
@@ -1161,10 +1287,58 @@ export async function ouvrirFeuilleLivraison(stop) {
     cardBl.append(totalBlRow);
     frag.append(cardBl);
 
+    const repResume = reponseEtape(etapeDef.code);
+    const valInitCom = String(repResume._commentaire?.texte || '');
+    const compteurCom = el('span', { text: `${valInitCom.length} / 500` });
+    frag.append(el('div', { className: 'lv-cap' }, [
+      el('span', { text: 'COMMENTAIRE · FACULTATIF' }),
+      compteurCom,
+    ]));
+    const taCom = el('textarea', {
+      attrs: {
+        rows: '3',
+        maxlength: '500',
+        placeholder: 'Ex. : quai encombré, responsable absent à l’arrivée, produit abîmé…',
+        'aria-label': 'Commentaire sur la livraison (facultatif)',
+      },
+    });
+    taCom.style.cssText = 'width:100%;box-sizing:border-box;border:0;background:transparent;font:inherit;font-size:15px;color:#1C1C1E;padding:10px 12px;resize:none;outline:none;min-height:76px';
+    taCom.value = valInitCom;
+    const sauverCommentaire = () => {
+      const texte = taCom.value.trim().slice(0, 500);
+      if (texte) reponseEtape(etapeDef.code)._commentaire = { texte };
+      else delete reponseEtape(etapeDef.code)._commentaire;
+      void sauverLivraisonLocale(liv);
+    };
+    flushCommentaire = () => {
+      if (minuterieCommentaire) {
+        window.clearTimeout(minuterieCommentaire);
+        minuterieCommentaire = 0;
+        sauverCommentaire();
+      }
+    };
+    taCom.addEventListener('input', () => {
+      compteurCom.textContent = `${taCom.value.length} / 500`;
+      window.clearTimeout(minuterieCommentaire);
+      minuterieCommentaire = window.setTimeout(() => {
+        minuterieCommentaire = 0;
+        sauverCommentaire();
+      }, 400);
+    });
+    frag.append(el('div', { className: 'lv-card' }, [taCom]));
+
+    frag.append(sectionPhotosLibres(etapeDef.code));
     return frag;
   }
 
   function construireEtapeSignature(etapeDef) {
+    const frag = document.createDocumentFragment();
+    const texteCom = String(reponseEtape(etapeDef.code)._commentaire?.texte || '').trim();
+    if (texteCom) {
+      const ligneCom = el('div', { className: 'lv-sub', text: `Commentaire : ${texteCom}` });
+      ligneCom.style.fontSize = '13px';
+      frag.append(ligneCom);
+    }
     const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
     vueSignature?.detruire?.();
     vueSignature = construireVueSignature({
@@ -1181,7 +1355,8 @@ export async function ouvrirFeuilleLivraison(stop) {
         majBoutonsPied();
       },
     });
-    return vueSignature.element;
+    frag.append(vueSignature.element);
+    return frag;
   }
 
   let btnPrincipalPied = null;
@@ -1354,6 +1529,7 @@ export async function ouvrirFeuilleLivraison(stop) {
           className: 'lv-pill k',
           on: {
             click: () => {
+              flushCommentaire?.();
               sousVueCloture = 'signature';
               dessiner();
             },

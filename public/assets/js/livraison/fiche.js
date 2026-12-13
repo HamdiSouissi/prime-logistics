@@ -119,6 +119,28 @@ async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeCh
           libelle: libBase,
         });
       }
+      const libresIds = reponses?.[etape.code]?._photos_libres?.media_ids;
+      if (Array.isArray(libresIds)) {
+        for (const mediaId of libresIds) {
+          const media = (mediaId && parId.get(mediaId)) || null;
+          if (!media && !mediaId) continue;
+          const libBase = `${etape.code} · Photo en plus`;
+          if (!media && mediaId && estValideOuVerrouillee) {
+            tuiles.push({ purgee: true, conservationJ, libelle: libBase });
+            continue;
+          }
+          const src = await resoudreSrcMedia(media, blobsLocaux);
+          tuiles.push({
+            purgee: false,
+            enAttente: !src,
+            src,
+            media,
+            temperature: null,
+            heure: media?.pris_le ? formaterHeure(media.pris_le) : '',
+            libelle: libBase,
+          });
+        }
+      }
     }
   } else {
     for (const m of medias || []) {
@@ -226,6 +248,27 @@ function construireCarteStats(lignes, inclutPerimes) {
     el('div', {}, [el('small', { text: 'Périmés retirés' }), bPer]),
     blocLiv,
   ]);
+}
+
+function extraireCommentaire(liv) {
+  const reponses = liv?.reponses;
+  if (!reponses || typeof reponses !== 'object') return '';
+  for (const rep of Object.values(reponses)) {
+    const txt = rep?._commentaire?.texte;
+    if (typeof txt === 'string' && txt.trim() !== '') return txt.trim();
+  }
+  return '';
+}
+
+function construireBlocCommentaire(liv) {
+  const texte = extraireCommentaire(liv);
+  if (!texte) return null;
+  const frag = document.createDocumentFragment();
+  frag.append(el('div', { className: 'lv-cap' }, [el('span', { text: 'COMMENTAIRE DU CHAUFFEUR' })]));
+  const ligne = el('div', { className: 'lv-row', text: texte });
+  ligne.style.cssText = 'font-size:14px;white-space:pre-wrap;min-height:0;padding:10px 12px';
+  frag.append(el('div', { className: 'lv-card' }, [ligne]));
+  return frag;
 }
 
 async function construireBlocSignature(fiche, blobsLocaux, { w = 120, h = 56, complet = true } = {}) {
@@ -450,6 +493,8 @@ async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
   cardEcarts.append(rowLien);
   corps.append(cardEcarts, zoneDetail);
 
+  const blocCom = construireBlocCommentaire(liv);
+  if (blocCom) corps.append(blocCom);
   const cardSig = await construireBlocSignature(fiche, blobsLocaux, { w: 120, h: 56, complet: true });
   if (cardSig) corps.append(cardSig);
 
@@ -556,6 +601,15 @@ async function lancerImpressionPdf(fiche, blobsLocaux) {
       wrap.append(img);
     }
     wrap.append(el('p', { text: `Responsable : ${liv?.responsable_nom || '—'}` }));
+    const commentairePdf = extraireCommentaire(liv);
+    if (commentairePdf) {
+      wrap.append(el('p', { text: `Commentaire : ${commentairePdf}` }));
+    }
+  } else {
+    const commentairePdf = extraireCommentaire(liv);
+    if (commentairePdf) {
+      wrap.append(el('p', { text: `Commentaire : ${commentairePdf}` }));
+    }
   }
 
   document.body.append(wrap);
@@ -664,6 +718,8 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
     for (const t of tuilesLiv) gLiv.append(creerTuileDom(t, { ratio: '4/3', tempTop: '20%', tempSize: '14px' }));
     colG.append(gLiv);
   }
+  const blocComBureau = construireBlocCommentaire(liv);
+  if (blocComBureau) colG.append(blocComBureau);
   const cardSig = await construireBlocSignature(fiche, blobsLocaux, { w: 110, h: 50, complet: false });
   if (cardSig) colG.append(cardSig);
 
