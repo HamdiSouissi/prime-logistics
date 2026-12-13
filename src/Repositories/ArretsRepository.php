@@ -37,6 +37,7 @@ final class ArretsRepository extends Repository
                     a.arrivee_reelle, a.fin_sur_place, a.motif_echec, a.note,
                     a.lieu_id AS lieu_id,
                     COALESCE(l.nom, a.lieu_nom, 'Point supprimé') AS nom,
+                    l.numero AS numero,
                     COALESCE(l.adresse, a.lieu_adresse) AS adresse,
                     COALESCE(l.type, 'magasin') AS type,
                     l.enseigne, l.lat, l.lng,

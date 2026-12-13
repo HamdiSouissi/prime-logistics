@@ -38,7 +38,7 @@ final class OriginGuard
         return $this->originAutorisee($rawOrigin);
     }
 
-    /** Vérifie une requête d'image (tuiles proxy) sans exiger Content-Type JSON ni X-Requested-With. */
+    /** Vérifie une requête d'image (tuiles proxy, médias) sans exiger Content-Type JSON ni X-Requested-With. */
     public function passesImage(Request $request): bool
     {
         $secFetchSite = strtolower((string) $request->header('Sec-Fetch-Site'));
@@ -52,6 +52,26 @@ final class OriginGuard
         }
 
         return $secFetchSite === 'same-origin';
+    }
+
+    /** Vérifie un envoi multipart/form-data (photos, signatures, imports Excel/CSV). */
+    public function passesMultipart(Request $request): bool
+    {
+        $contentType = strtolower((string) $request->header('Content-Type'));
+        if (!str_starts_with($contentType, 'multipart/form-data')) {
+            return false;
+        }
+
+        if ($request->header('X-Requested-With') !== 'PrimeLogistics') {
+            return false;
+        }
+
+        $rawOrigin = $request->header('Origin') ?? $request->header('Referer');
+        if ($rawOrigin === null || $rawOrigin === '') {
+            return false;
+        }
+
+        return $this->originAutorisee($rawOrigin);
     }
 
     private function originAutorisee(string $rawOrigin): bool

@@ -11,6 +11,7 @@ use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -112,9 +113,12 @@ $router->register('live.today', static function (Request $request) use ($session
         $pauses[(string) $pause['tournee_id']][] = $pause;
     }
     $arretsParTournee = [];
+    $tousArretIds = [];
     foreach ($arretsRepo->pourExport($ids) as $arret) {
         $arretsParTournee[(string) $arret['tournee_id']][] = $arret;
+        $tousArretIds[] = (string) $arret['arret_id'];
     }
+    $livraisonsParArret = (new LivraisonsRepository($pdo, $entrepriseId))->statutsParArrets($tousArretIds);
     $plansParTournee = $evenementsRepo->plansParTournees($ids);
 
     $statutsArrets = ['fait' => 'livre', 'deja_fait' => 'livre',
@@ -180,9 +184,11 @@ $router->register('live.today', static function (Request $request) use ($session
         }
         $arrets = [];
         foreach ($arretsParTournee[$id] ?? [] as $arret) {
+            $aid = (string) $arret['arret_id'];
             $arrets[] = [
-                'id' => (string) $arret['arret_id'],
+                'id' => $aid,
                 'position' => (int) $arret['position'],
+                'numero' => isset($arret['numero']) && $arret['numero'] !== '' ? (string) $arret['numero'] : null,
                 'nom' => (string) $arret['nom'],
                 'adresse' => (string) $arret['adresse'],
                 'lat' => $arret['lat'] !== null ? (float) $arret['lat'] : null,
@@ -192,6 +198,7 @@ $router->register('live.today', static function (Request $request) use ($session
                 'arrivee_reelle' => $arret['arrivee_reelle'],
                 'fin_sur_place' => $arret['fin_sur_place'],
                 'motif_echec' => $arret['motif_echec'],
+                'livraison' => $livraisonsParArret[$aid] ?? null,
             ];
         }
         return [

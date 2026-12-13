@@ -1,0 +1,249 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Services\Livraison;
+
+/**
+ * Définitions par défaut et validation des protocoles de livraison (V1.4).
+ */
+final class Protocoles
+{
+    public const ACTIVITE_PRODUITS_FRAIS = 'produits_frais';
+
+    public const BLOCS_CONNUS = [
+        'photo',
+        'compteur_par_point',
+        'saisie_produits',
+        'liste_bl_modifiable',
+        'resume',
+        'texte',
+        'signature',
+    ];
+
+    public const BLOCS_MODIFIABLES_OBLIGATOIRE = [
+        'photo',
+        'compteur_par_point',
+        'saisie_produits',
+        'liste_bl_modifiable',
+    ];
+
+    public const MOTIFS_BL_DEFAUT = [
+        'Produit manquant',
+        'Étagère trop pleine',
+        'Refus magasin',
+        'Autre',
+    ];
+
+    public const MOTIF_RESERVE = 'Ajouté sur place';
+
+    public const MOTIFS_COURTS = [
+        'Produit manquant' => 'Manquant',
+        'Étagère trop pleine' => 'Étagère',
+        'Refus magasin' => 'Refus',
+        'Autre' => 'Autre',
+        'Ajouté sur place' => 'Ajouté',
+    ];
+
+    public const CONSERVATIONS_AUTORISEES = [30, 90, 180, 365];
+
+    /**
+     * Définition par défaut d'un des 3 protocoles livrés en V1.4.
+     *
+     * @return array<string, mixed>
+     */
+    public static function defaut(string $code): array
+    {
+        return match ($code) {
+            'chargement_depot' => [
+                'code' => 'chargement_depot',
+                'nom' => 'Chargement au dépôt',
+                'aide' => null,
+                'aide_etapes' => [],
+                'etapes' => [
+                    [
+                        'code' => 'CH',
+                        'nom' => 'Chargement',
+                        'regle' => 'ouverture',
+                        'actions' => [
+                            ['code' => 'cagettes', 'bloc' => 'compteur_par_point', 'libelle' => 'Cagettes trouvées par point', 'obligatoire' => true, 'min' => 0],
+                            ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température camion', 'libelle_court' => 'Température camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
+                            ['code' => 'photo_cagettes', 'bloc' => 'photo', 'libelle' => 'Cagettes chargées', 'libelle_court' => 'Cagettes chargées', 'libelle_fiche' => 'Cagettes', 'obligatoire' => true, 'temperature' => false],
+                            ['code' => 'photo_plaque', 'bloc' => 'photo', 'libelle' => "Plaque d'immatriculation", 'libelle_court' => "Plaque d'immatriculation", 'libelle_fiche' => 'Plaque', 'obligatoire' => true, 'temperature' => false],
+                        ],
+                    ],
+                ],
+            ],
+            'produits_frais_magasin' => [
+                'code' => 'produits_frais_magasin',
+                'nom' => 'Produits frais',
+                'aide' => "B et C dans l'ordre de votre choix, puis D pour terminer.",
+                'aide_etapes' => ['A'],
+                'etapes' => [
+                    [
+                        'code' => 'A',
+                        'nom' => 'Arrivée',
+                        'regle' => 'ouverture',
+                        'actions' => [
+                            ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température du camion', 'libelle_court' => 'Temp. camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
+                        ],
+                    ],
+                    [
+                        'code' => 'B',
+                        'nom' => 'Périmés',
+                        'regle' => 'groupe_libre',
+                        'actions' => [
+                            ['code' => 'photo_temp_vitrine', 'bloc' => 'photo', 'libelle' => 'Température vitrine', 'libelle_court' => 'Temp. vitrine', 'libelle_fiche' => 'Vitrine', 'obligatoire' => true, 'temperature' => true],
+                            ['code' => 'photo_vitrine_avant', 'bloc' => 'photo', 'libelle' => 'Vitrine avant', 'libelle_court' => 'Vitrine avant', 'libelle_fiche' => 'Avant', 'obligatoire' => true, 'temperature' => false],
+                            ['code' => 'photo_vitrine_apres_retrait', 'bloc' => 'photo', 'libelle' => 'Vitrine après retrait', 'libelle_court' => 'Après retrait', 'libelle_fiche' => 'Après retrait', 'obligatoire' => true, 'temperature' => false],
+                            ['code' => 'photo_cagette_perimes', 'bloc' => 'photo', 'libelle' => 'Cagette de périmés', 'libelle_court' => 'Cagette de périmés', 'libelle_fiche' => 'Périmés', 'obligatoire' => false, 'temperature' => false],
+                            ['code' => 'saisie_perimes', 'bloc' => 'saisie_produits', 'libelle' => 'Saisie des périmés', 'obligatoire' => true],
+                        ],
+                    ],
+                    [
+                        'code' => 'C',
+                        'nom' => 'Mise en rayon',
+                        'regle' => 'groupe_libre',
+                        'actions' => [
+                            ['code' => 'photo_rayon', 'bloc' => 'photo', 'libelle' => 'Vitrine après mise en rayon', 'libelle_court' => 'Mise en rayon', 'libelle_fiche' => 'Mise en rayon', 'obligatoire' => true, 'temperature' => false],
+                            ['code' => 'bl', 'bloc' => 'liste_bl_modifiable', 'libelle' => 'Bon de livraison', 'obligatoire' => true],
+                        ],
+                    ],
+                    [
+                        'code' => 'D',
+                        'nom' => 'Clôture',
+                        'regle' => 'cloture',
+                        'actions' => [
+                            ['code' => 'resume', 'bloc' => 'resume', 'tableaux' => ['perimes', 'bl']],
+                            ['code' => 'responsable', 'bloc' => 'texte', 'libelle' => 'Responsable du magasin', 'obligatoire' => true],
+                            ['code' => 'signature', 'bloc' => 'signature', 'obligatoire' => true],
+                        ],
+                    ],
+                ],
+            ],
+            'depose_boutique' => [
+                'code' => 'depose_boutique',
+                'nom' => 'Dépose',
+                'aide' => 'Ordre imposé : A, B puis C. Retour à B possible avant la signature.',
+                'aide_etapes' => ['B'],
+                'etapes' => [
+                    [
+                        'code' => 'A',
+                        'nom' => 'Arrivée',
+                        'regle' => 'ouverture',
+                        'actions' => [
+                            ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température du camion', 'libelle_court' => 'Temp. camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
+                        ],
+                    ],
+                    [
+                        'code' => 'B',
+                        'nom' => 'Dépose',
+                        'regle' => 'sequence',
+                        'actions' => [
+                            ['code' => 'photo_cartons', 'bloc' => 'photo', 'libelle' => 'Photo des cartons', 'libelle_court' => 'Cartons', 'libelle_fiche' => 'Cartons', 'obligatoire' => true, 'temperature' => false],
+                            ['code' => 'bl', 'bloc' => 'liste_bl_modifiable', 'libelle' => 'Bon de livraison', 'obligatoire' => true],
+                        ],
+                    ],
+                    [
+                        'code' => 'C',
+                        'nom' => 'Signature',
+                        'regle' => 'cloture',
+                        'actions' => [
+                            ['code' => 'resume', 'bloc' => 'resume', 'tableaux' => ['bl']],
+                            ['code' => 'responsable', 'bloc' => 'texte', 'libelle' => 'Responsable de la boutique', 'obligatoire' => true],
+                            ['code' => 'signature', 'bloc' => 'signature', 'obligatoire' => true],
+                        ],
+                    ],
+                ],
+            ],
+            default => throw new \InvalidArgumentException('Protocole inconnu : ' . $code),
+        };
+    }
+
+    /**
+     * Valide la cohérence structurelle d'une définition de protocole.
+     *
+     * @param array<string, mixed> $def
+     */
+    public static function valider(array $def): void
+    {
+        $etapes = $def['etapes'] ?? null;
+        if (!is_array($etapes) || $etapes === []) {
+            throw new \InvalidArgumentException('Le protocole doit contenir au moins une étape.');
+        }
+
+        if (($etapes[0]['regle'] ?? null) !== 'ouverture') {
+            throw new \InvalidArgumentException('La première étape doit avoir la règle ouverture.');
+        }
+
+        $estChargement = ($def['code'] ?? null) === 'chargement_depot' && count($etapes) === 1;
+        $codesEtapes = [];
+        $nbCloture = 0;
+        $derniereCloture = false;
+
+        foreach ($etapes as $idx => $etape) {
+            if (!is_array($etape)) {
+                throw new \InvalidArgumentException('Étape invalide.');
+            }
+            $codeEtape = (string) ($etape['code'] ?? '');
+            if ($codeEtape === '' || isset($codesEtapes[$codeEtape])) {
+                throw new \InvalidArgumentException('Code d’étape manquant ou en double : ' . $codeEtape);
+            }
+            $codesEtapes[$codeEtape] = true;
+
+            $regle = (string) ($etape['regle'] ?? '');
+            if ($regle === 'cloture') {
+                $nbCloture++;
+                $derniereCloture = ($idx === count($etapes) - 1);
+            }
+
+            $actions = $etape['actions'] ?? null;
+            if (!is_array($actions) || $actions === []) {
+                throw new \InvalidArgumentException('Chaque étape doit contenir au moins une action.');
+            }
+            $codesActions = [];
+            foreach ($actions as $action) {
+                if (!is_array($action)) {
+                    throw new \InvalidArgumentException('Action invalide.');
+                }
+                $codeAction = (string) ($action['code'] ?? '');
+                if ($codeAction === '' || isset($codesActions[$codeAction])) {
+                    throw new \InvalidArgumentException('Code d’action manquant ou en double : ' . $codeAction);
+                }
+                $codesActions[$codeAction] = true;
+                $bloc = (string) ($action['bloc'] ?? '');
+                if (!in_array($bloc, self::BLOCS_CONNUS, true)) {
+                    throw new \InvalidArgumentException('Bloc inconnu : ' . $bloc);
+                }
+            }
+        }
+
+        if (!$estChargement && ($nbCloture !== 1 || !$derniereCloture)) {
+            throw new \InvalidArgumentException('Le protocole doit se terminer par exactement une étape cloture.');
+        }
+    }
+
+    /** @return list<string> */
+    public static function motifsPourEntreprise(array $entreprise): array
+    {
+        $raw = $entreprise['motifs_bl'] ?? null;
+        if (is_string($raw) && $raw !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded) && $decoded !== []) {
+                return array_values(array_map('strval', $decoded));
+            }
+        } elseif (is_array($raw) && $raw !== []) {
+            return array_values(array_map('strval', $raw));
+        }
+
+        return self::MOTIFS_BL_DEFAUT;
+    }
+
+    public static function motifCourt(?string $motif): ?string
+    {
+        if ($motif === null || $motif === '') {
+            return null;
+        }
+
+        return self::MOTIFS_COURTS[$motif] ?? $motif;
+    }
+}

@@ -67,6 +67,48 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             $tourneeParAffectation[(string) $ligne['affectation_id']] = $ligne; // la plus récente l'emporte
         }
     }
+    $prepsParAffLieu = [];
+    if ($rows !== []) {
+        $affIds = array_map(static fn (array $row): string => (string) $row['id'], $rows);
+        $marquesAff = implode(', ', array_fill(0, count($affIds), '?'));
+        $stmtPrep = $pdo->prepare(
+            "SELECT p.id, p.affectation_id, p.lieu_id, p.cagettes, p.prepare_le, u.nom AS prepare_par
+             FROM preparations p
+             LEFT JOIN utilisateurs u ON u.id = p.prepare_par AND u.entreprise_id = p.entreprise_id
+             WHERE p.entreprise_id = ? AND p.date = ? AND p.statut = 'prepare' AND p.affectation_id IN ($marquesAff)"
+        );
+        $stmtPrep->execute([$entrepriseId, $aujourdhui, ...$affIds]);
+        $preps = $stmtPrep->fetchAll(\PDO::FETCH_ASSOC);
+        $lignesParPrep = [];
+        if ($preps !== []) {
+            $prepIds = array_map(static fn (array $p): string => (string) $p['id'], $preps);
+            $marquesPrep = implode(', ', array_fill(0, count($prepIds), '?'));
+            $stmtPl = $pdo->prepare(
+                "SELECT preparation_id, produit_id, code_barres, libelle, quantite
+                 FROM preparation_lignes
+                 WHERE preparation_id IN ($marquesPrep)
+                 ORDER BY position ASC"
+            );
+            $stmtPl->execute($prepIds);
+            foreach ($stmtPl->fetchAll(\PDO::FETCH_ASSOC) as $pl) {
+                $lignesParPrep[(string) $pl['preparation_id']][] = [
+                    'produit_id' => $pl['produit_id'],
+                    'code_barres' => $pl['code_barres'],
+                    'libelle' => (string) $pl['libelle'],
+                    'quantite' => (int) $pl['quantite'],
+                ];
+            }
+        }
+        foreach ($preps as $p) {
+            $pid = (string) $p['id'];
+            $prepsParAffLieu[(string) $p['affectation_id'] . '|' . (string) $p['lieu_id']] = [
+                'lignes' => $lignesParPrep[$pid] ?? [],
+                'cagettes' => $p['cagettes'] !== null ? (int) $p['cagettes'] : null,
+                'prepare_par' => $p['prepare_par'] !== null ? (string) $p['prepare_par'] : null,
+                'prepare_le' => $p['prepare_le'] !== null ? (string) $p['prepare_le'] : null,
+            ];
+        }
+    }
     foreach ($rows as $row) {
         $lieuxBruts = $lieuxParTournee[(string) $row['tournee_type_id']] ?? [];
         $lieuxOrdonnes = AffectationsRepository::appliquerOrdreChauffeur(
@@ -91,7 +133,12 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             // + indicateur « Incomplète » (clôture avec des points non réglés).
             'tournee_statut' => $tourneeLigne !== null ? (string) $tourneeLigne['statut'] : null,
             'tournee_incomplete' => $tourneeLigne !== null ? (int) $tourneeLigne['incomplete'] : 0,
-            'places' => array_map($lieuPublic, $lieuxOrdonnes),
+            'places' => array_map(static function (array $lieu) use ($lieuPublic, $prepsParAffLieu, $row): array {
+                $out = $lieuPublic($lieu);
+                $out['preparation'] = $prepsParAffLieu[(string) $row['id'] . '|' . (string) $lieu['id']] ?? null;
+
+                return $out;
+            }, $lieuxOrdonnes),
         ];
     }
     Response::success(['today' => $aujourdhui, 'tours' => $result]);

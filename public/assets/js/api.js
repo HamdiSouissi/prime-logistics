@@ -16,6 +16,10 @@ const WRITE_ACTIONS = new Set([
   'repartition.disponibles', 'repartition.calculer', 'repartition.evaluer', 'repartition.affecter',
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.renommer', 'tourneelibre.supprimer',
   'migration.import_device',
+  'activite.choisir', 'protocoles.parametres.save',
+  'chargement.enregistrer', 'livraison.enregistrer', 'livraison.verrouiller', 'medias.upload',
+  'produits.save', 'produits.desactiver', 'produits.import.analyser', 'produits.import.valider',
+  'preparation.point.save',
   'import', 'export', 'model', 'scan_address', 'optimize', 'predict', 'parse-addresses', 'summary',
 ]);
 
@@ -60,6 +64,11 @@ let sessionExpiredHandler = null;
 /** Enregistre (ou retire, jeton falsy) le jeton CSRF de la session courante. */
 export function setCsrfToken(token) {
   csrfToken = typeof token === 'string' && token !== '' ? token : null;
+}
+
+/** Retourne le jeton CSRF courant (pour les appels multipart). */
+export function getCsrfToken() {
+  return csrfToken;
 }
 
 /** Enregistre le rappel de session expirée (401 en cours d'utilisation). */

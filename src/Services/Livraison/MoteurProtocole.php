@@ -1,0 +1,231 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Services\Livraison;
+
+/**
+ * Moteur serveur d'évaluation des obligations d'un protocole de livraison (V1.4).
+ */
+final class MoteurProtocole
+{
+    /**
+     * Vérifie si toutes les actions obligatoires d'une étape sont satisfaites.
+     *
+     * @param array<string, mixed> $def
+     * @param array<string, array<string, mixed>> $reponses Indexées par [etape][action]
+     * @param list<array<string, mixed>> $lignes
+     * @param list<string> $arretsTournee Identifiants des arrêts de la tournée (pour compteur_par_point)
+     * @param array<string, bool> $mediasDeclares Ensemble des media_id déclarés en base (facultatif)
+     */
+    public static function obligationsSatisfaites(
+        array $def,
+        string $etape,
+        array $reponses,
+        array $lignes,
+        array $arretsTournee = [],
+        array $mediasDeclares = []
+    ): bool {
+        return self::actionsManquantesEtape($def, $etape, $reponses, $lignes, $arretsTournee, $mediasDeclares) === [];
+    }
+
+    /**
+     * Retourne la liste des actions obligatoires non satisfaites pour une étape.
+     *
+     * @param array<string, mixed> $def
+     * @param array<string, array<string, mixed>> $reponses
+     * @param list<array<string, mixed>> $lignes
+     * @param list<string> $arretsTournee
+     * @param array<string, bool> $mediasDeclares
+     * @return list<array{etape: string, action: string}>
+     */
+    public static function actionsManquantesEtape(
+        array $def,
+        string $etape,
+        array $reponses,
+        array $lignes,
+        array $arretsTournee = [],
+        array $mediasDeclares = []
+    ): array {
+        $etapeDef = self::trouverEtape($def, $etape);
+        if ($etapeDef === null) {
+            return [];
+        }
+
+        $manquantes = [];
+        $repEtape = is_array($reponses[$etape] ?? null) ? $reponses[$etape] : [];
+
+        foreach ($etapeDef['actions'] ?? [] as $action) {
+            if (empty($action['obligatoire'])) {
+                continue;
+            }
+            $code = (string) ($action['code'] ?? '');
+            $bloc = (string) ($action['bloc'] ?? '');
+            $val = is_array($repEtape[$code] ?? null) ? $repEtape[$code] : [];
+
+            if (!self::actionSatisfaite($bloc, $action, $val, $lignes, $arretsTournee, $mediasDeclares)) {
+                $manquantes[] = ['etape' => $etape, 'action' => $code];
+            }
+        }
+
+        return $manquantes;
+    }
+
+    /**
+     * Vérifie si la livraison peut être verrouillée et retourne les éventuels manquements.
+     *
+     * @param array<string, mixed> $def
+     * @param list<string> $etapesValidees
+     * @param array<string, array<string, mixed>> $reponses
+     * @param list<array<string, mixed>> $lignes
+     * @param list<string> $arretsTournee
+     * @param array<string, bool> $mediasDeclares
+     * @return array{ok: bool, manquantes: list<array{etape: string, action: string}>}
+     */
+    public static function verifierVerrouillage(
+        array $def,
+        array $etapesValidees,
+        array $reponses,
+        array $lignes,
+        array $arretsTournee = [],
+        array $mediasDeclares = []
+    ): array {
+        $manquantes = [];
+        $valideesSet = array_flip($etapesValidees);
+
+        foreach ($def['etapes'] ?? [] as $etape) {
+            $code = (string) ($etape['code'] ?? '');
+            $regle = (string) ($etape['regle'] ?? '');
+
+            $manqEtape = self::actionsManquantesEtape($def, $code, $reponses, $lignes, $arretsTournee, $mediasDeclares);
+            foreach ($manqEtape as $m) {
+                $manquantes[] = $m;
+            }
+
+            // Toutes les étapes hors clôture doivent déjà être validées ;
+            // la clôture peut être soit déjà validée soit en cours de validation par verrouiller.
+            if ($regle !== 'cloture' && !isset($valideesSet[$code]) && $manqEtape === []) {
+                $manquantes[] = ['etape' => $code, 'action' => '_validation_etape'];
+            }
+        }
+
+        return [
+            'ok' => $manquantes === [],
+            'manquantes' => $manquantes,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $def
+     * @param list<string> $etapesValidees
+     * @param array<string, array<string, mixed>> $reponses
+     * @param list<array<string, mixed>> $lignes
+     * @param list<string> $arretsTournee
+     * @param array<string, bool> $mediasDeclares
+     */
+    public static function peutVerrouiller(
+        array $def,
+        array $etapesValidees,
+        array $reponses,
+        array $lignes,
+        array $arretsTournee = [],
+        array $mediasDeclares = []
+    ): bool {
+        return self::verifierVerrouillage($def, $etapesValidees, $reponses, $lignes, $arretsTournee, $mediasDeclares)['ok'];
+    }
+
+    /**
+     * @param array<string, mixed> $action
+     * @param array<string, mixed> $val
+     * @param list<array<string, mixed>> $lignes
+     * @param list<string> $arretsTournee
+     * @param array<string, bool> $mediasDeclares
+     */
+    private static function actionSatisfaite(
+        string $bloc,
+        array $action,
+        array $val,
+        array $lignes,
+        array $arretsTournee,
+        array $mediasDeclares
+    ): bool {
+        switch ($bloc) {
+            case 'photo':
+            case 'signature':
+                $mediaId = is_string($val['media_id'] ?? null) ? trim($val['media_id']) : '';
+                if ($mediaId === '') {
+                    return false;
+                }
+
+                return $mediasDeclares === [] || isset($mediasDeclares[$mediaId]);
+
+            case 'compteur_par_point':
+                $min = (int) ($action['min'] ?? 0);
+                if ($arretsTournee === []) {
+                    return false;
+                }
+                foreach ($arretsTournee as $arretId) {
+                    if (!array_key_exists($arretId, $val) || !is_numeric($val[$arretId])) {
+                        return false;
+                    }
+                    if ((int) $val[$arretId] < $min) {
+                        return false;
+                    }
+                }
+
+                return true;
+
+            case 'saisie_produits':
+                if (($val['aucun'] ?? false) === true) {
+                    return true;
+                }
+                foreach ($lignes as $l) {
+                    if (($l['type'] ?? null) === 'perime') {
+                        return true;
+                    }
+                }
+
+                return false;
+
+            case 'liste_bl_modifiable':
+                $nbBl = 0;
+                foreach ($lignes as $l) {
+                    if (($l['type'] ?? null) !== 'bl') {
+                        continue;
+                    }
+                    $nbBl++;
+                    $qteInit = $l['qte_initiale'] ?? null;
+                    $qteFin = (int) ($l['qte_finale'] ?? 0);
+                    if ($qteInit !== null && $qteFin !== (int) $qteInit) {
+                        $motif = trim((string) ($l['motif'] ?? ''));
+                        if ($motif === '') {
+                            return false;
+                        }
+                        if ($motif === 'Autre' && trim((string) ($l['note'] ?? '')) === '') {
+                            return false;
+                        }
+                    }
+                }
+
+                return $nbBl > 0;
+
+            case 'texte':
+                return trim((string) ($val['texte'] ?? '')) !== '';
+
+            case 'resume':
+            default:
+                return true;
+        }
+    }
+
+    /** @param array<string, mixed> $def */
+    private static function trouverEtape(array $def, string $code): ?array
+    {
+        foreach ($def['etapes'] ?? [] as $etape) {
+            if (($etape['code'] ?? null) === $code) {
+                return $etape;
+            }
+        }
+
+        return null;
+    }
+}

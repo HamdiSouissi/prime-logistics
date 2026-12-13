@@ -8,6 +8,8 @@
 !/storage/logs/.gitkeep
 # Sauvegardes locales (scripts/relocaliser-points-idf.php) : adresses de la base, jamais versionnées
 /storage/backups/
+# Photos et signatures V1.4
+/storage/medias/
 
 # Tests navigateur
 /node_modules/

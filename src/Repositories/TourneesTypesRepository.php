@@ -56,7 +56,7 @@ final class TourneesTypesRepository extends Repository
         }
         $marques = implode(', ', array_fill(0, count($ids), '?'));
         $lignes = $this->fetchAll(
-            "SELECT ttl.tournee_type_id, ttl.position, ttl.lieu_id, l.id, l.nom, l.telephone, l.email, l.informations, l.adresse,
+            "SELECT ttl.tournee_type_id, ttl.position, ttl.lieu_id, l.id, l.nom, l.numero, l.telephone, l.email, l.informations, l.adresse,
                     l.lat, l.lng, l.type, l.favori, l.archive, l.enseigne, l.creneau_debut, l.creneau_fin, l.duree_apprise_min
              FROM tournees_types_lieux ttl
              JOIN tournees_types tt ON tt.id = ttl.tournee_type_id AND tt.entreprise_id = ?

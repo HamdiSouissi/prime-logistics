@@ -50,4 +50,25 @@ final class EntreprisesRepository extends Repository
     {
         $this->run('INSERT INTO entreprises (id, nom) VALUES (?, ?)', [$id, $nom]);
     }
+
+    public function definirActivite(string $activite): void
+    {
+        $this->run(
+            'UPDATE entreprises SET activite = ? WHERE id = ?',
+            [$activite, $this->entreprise()]
+        );
+    }
+
+    /** @param list<string> $motifsBl */
+    public function saveParametresLivraison(array $motifsBl, int $photosConservationJ): void
+    {
+        $this->run(
+            'UPDATE entreprises SET motifs_bl = ?, photos_conservation_j = ? WHERE id = ?',
+            [
+                json_encode(array_values($motifsBl), JSON_UNESCAPED_UNICODE),
+                $photosConservationJ,
+                $this->entreprise(),
+            ]
+        );
+    }
 }

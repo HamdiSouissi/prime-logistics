@@ -95,6 +95,7 @@ $lieuPublic = static function (array $row): array {
     return [
         'id' => (string) $row['id'],
         'nom' => (string) $row['nom'],
+        'numero' => isset($row['numero']) && $row['numero'] !== '' ? (string) $row['numero'] : null,
         'telephone' => $row['telephone'] ?? null,
         'email' => $row['email'] ?? null,
         'informations' => $row['informations'] ?? null,
