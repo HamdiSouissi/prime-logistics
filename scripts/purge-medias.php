@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Purge automatique des photos et signatures expirées selon `entreprises.photos_conservation_j` (V1.4, Lot 11).
+ * Conserve toujours les livraisons, leurs lignes et leurs réponses.
+ *
+ * Usage : php scripts/purge-medias.php [--name=prime_logistics_test] [--essai]
+ * (ligne de commande uniquement ; refuse l'exécution web).
+ */
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Accès refusé : script en ligne de commande uniquement.');
+}
+
+use PrimeLogistics\Support\Database;
+
+if (!function_exists('plPurgerMedias')) {
+    /**
+     * Supprime les fichiers et lignes `medias` plus anciens que la durée de conservation de chaque entreprise.
+     *
+     * @return array{fichiers: int, octets: int, lignes: int}
+     */
+    function plPurgerMedias(\PDO $pdo, string $mediaRacine, bool $essai = false): array
+    {
+        $fichiersSupprimes = 0;
+        $octetsSupprimes = 0;
+        $lignesSupprimees = 0;
+
+        $entreprises = $pdo->query(
+            'SELECT id, COALESCE(photos_conservation_j, 90) AS retention_j FROM entreprises'
+        )->fetchAll(\PDO::FETCH_ASSOC);
+
+        $racineReelle = is_dir($mediaRacine) ? realpath($mediaRacine) : false;
+
+        $stmtSelect = $pdo->prepare(
+            'SELECT id, chemin
+             FROM medias
+             WHERE entreprise_id = ?
+               AND pris_le < DATE_SUB(NOW(), INTERVAL ? DAY)'
+        );
+        $stmtDelete = $pdo->prepare('DELETE FROM medias WHERE entreprise_id = ? AND id = ?');
+
+        foreach ($entreprises as $ent) {
+            $entrepriseId = (string) $ent['id'];
+            $retentionJ = max(1, (int) $ent['retention_j']);
+
+            $stmtSelect->execute([$entrepriseId, $retentionJ]);
+            $rows = $stmtSelect->fetchAll(\PDO::FETCH_ASSOC);
+
+            foreach ($rows as $row) {
+                $cheminRelatif = ltrim((string) ($row['chemin'] ?? ''), "/\\");
+                $cible = $cheminRelatif !== '' ? ($mediaRacine . DIRECTORY_SEPARATOR . $cheminRelatif) : '';
+                if ($cible !== '' && is_file($cible)) {
+                    $cibleReelle = realpath($cible);
+                    if ($cibleReelle !== false && $racineReelle !== false
+                        && str_starts_with($cibleReelle, $racineReelle . DIRECTORY_SEPARATOR)) {
+                        $taille = (int) (filesize($cibleReelle) ?: 0);
+                        if ($essai || @unlink($cibleReelle)) {
+                            $fichiersSupprimes++;
+                            $octetsSupprimes += $taille;
+                        }
+                    }
+                }
+
+                if (!$essai) {
+                    $stmtDelete->execute([$entrepriseId, (string) $row['id']]);
+                    $lignesSupprimees += $stmtDelete->rowCount();
+                } else {
+                    $lignesSupprimees++;
+                }
+            }
+        }
+
+        return [
+            'fichiers' => $fichiersSupprimes,
+            'octets' => $octetsSupprimes,
+            'lignes' => $lignesSupprimees,
+        ];
+    }
+}
+
+if (!defined('PRIME_PURGE_GLOBALE')) {
+    require __DIR__ . '/../src/bootstrap.php';
+
+    $nameArg = '';
+    $essai = false;
+    foreach (array_slice($argv, 1) as $arg) {
+        if (str_starts_with($arg, '--name=')) {
+            $nameArg = substr($arg, 7);
+        } elseif ($arg === '--essai') {
+            $essai = true;
+        }
+    }
+
+    $dsnOverride = null;
+    if ($nameArg !== '') {
+        if (preg_match('/^[A-Za-z0-9_]{1,64}$/', $nameArg) !== 1) {
+            fwrite(STDERR, "Nom de base invalide : {$nameArg}\n");
+            exit(1);
+        }
+        $dsnOverride = sprintf(
+            'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
+            PrimeLogistics\Config::get('db.host'),
+            PrimeLogistics\Config::get('db.port'),
+            $nameArg
+        );
+    }
+
+    $pdo = Database::connection($dsnOverride);
+    $mediaRacine = dirname(__DIR__) . '/storage/medias';
+    $res = plPurgerMedias($pdo, $mediaRacine, $essai);
+
+    printf(
+        "Purge médias (%s) — %d fichier(s), %d octet(s), %d ligne(s) en base%s.\n",
+        $essai ? 'essai sans suppression' : 'effectuée',
+        $res['fichiers'],
+        $res['octets'],
+        $res['lignes'],
+        $essai ? ' (simulés)' : ''
+    );
+}
