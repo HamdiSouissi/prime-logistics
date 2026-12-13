@@ -13,6 +13,7 @@ Migration à appliquer : `database/migrations/020_livraison_preuves.sql` (idempo
 - **Rôle Préparateur (`Preparation.php`, `preparation.js`, `chauffeur-lg.js`, `planning.js`)** : application dédiée à 3 icônes (Préparation, Produits, Réglages), préparation semaine par point et pastille d'avancement sur le Planning.
 - **Chargement et feuilles terrain (`chargement.js`, `feuille-livraison.js`, `signature.js`, `live-actions.js`, `prediction.js`)** : chargement obligatoire au dépôt (30 min incluses dans la prévision), étapes Magasin (A–D) et Boutique (A–C), pré-remplissage BL, motifs d'écart, résumé et signature sur toile HiDPI.
 - **Hors ligne et fiches (`stockage.js`, `photo.js`, `envoi.js`, `fiche.js`, `purge-medias.php`)** : base IndexedDB `prime-livraison`, redimensionnement photo (1600 px), file FIFO avec backoff et compteur en attente, fiches mobile et bureau 720 px avec export PDF, purge automatique via `scripts/purge-medias.php`.
+- **Retours terrain n°2** : BL toujours rempli par la préparation, totaux corrigés, icône de scan visible, photos en plus et commentaire facultatifs, textes d'aide par étape, espace Envois chauffeur, fiche dispatcher en fenêtre libre, état d'envoi des photos dans le suivi en direct. Cache `prime-v146` / `v146`.
 
 ## [1.3.3] — 2026-12-12
 
