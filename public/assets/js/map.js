@@ -1059,6 +1059,7 @@ export function renderMap(state) {
   // V1.1 : aperçu des tournées types ou tournée à venir du calendrier chauffeur.
   const preview = state.screen === 'tourtypes'
     || state.screen === 'tourtype'
+    || state.screen === 'preparation'
     || (state.screen === 'history' && Boolean(state.historyPlanned))
     ? state.mapPreview
     : null;

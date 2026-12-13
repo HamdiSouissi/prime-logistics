@@ -149,6 +149,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 
     <section id="history-screen" class="screen" aria-label="Historique des tournées" hidden></section>
     <section id="historiquechauffeur-screen" class="screen" data-ecran="historiquechauffeur" aria-label="Historique" hidden></section>
+    <section id="preparation-screen" class="screen" data-ecran="preparation" aria-label="Préparation" hidden></section>
 
     <section id="settings-screen" class="screen" data-ecran="reglages" aria-label="Réglages" hidden></section>
 

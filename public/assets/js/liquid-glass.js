@@ -55,12 +55,13 @@ const ECRANS_PARTAGES = [
   'importreview-screen',
   'rgpd-screen',
   'settings-screen',
+  'produits-screen',
 ];
 
 /** L'utilisateur connecté est un administrateur ou un dispatcher. */
 export function estBureau() {
   const utilisateur = getUtilisateur();
-  return utilisateur !== null && utilisateur.role !== 'chauffeur';
+  return utilisateur !== null && (utilisateur.role === 'admin' || utilisateur.role === 'dispatcher');
 }
 
 /** Icônes SVG copiées mot pour mot depuis Planning.html (lignes 70-78). */

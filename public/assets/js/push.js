@@ -396,7 +396,7 @@ export async function ouvrirLienNotification(rawUrl, notifId = null) {
     await ouvrirDateCalendrier(date || new Date().toISOString().slice(0, 10));
   } else if (ecran === 'endirect') {
     const user = getUtilisateur();
-    if (user && user.role !== 'chauffeur') {
+    if (user && ['admin', 'dispatcher'].includes(user.role)) {
       setState({ screen: SCREENS.EN_DIRECT });
     }
   }
@@ -407,7 +407,7 @@ export async function proposerNotificationsSiPertinent() {
   if (propositionEnCours) return;
   const user = getUtilisateur();
   if (!user || getApercu() !== null) return;
-  if (user.role !== 'chauffeur' && !estApplicationInstallee()) return;
+  if (!['chauffeur', 'preparateur'].includes(user.role) && !estApplicationInstallee()) return;
   if (!pushDisponible()) return;
   if (globalThis.Notification?.permission !== 'default') return;
 

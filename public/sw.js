@@ -70,6 +70,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/activite.js',
   '/assets/js/screens/parametres-livraison.js',
   '/assets/js/screens/produits.js',
+  '/assets/js/screens/preparation.js',
   '/assets/js/screens/points.js',
   '/assets/js/screens/rgpd.js',
   '/assets/js/screens/share.js',

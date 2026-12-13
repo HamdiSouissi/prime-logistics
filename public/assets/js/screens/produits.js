@@ -564,7 +564,11 @@ function dessiner(root) {
 
   majListe();
   corps.append(zoneListe);
-  root.append(tb, corps);
+  if (estPreparateur) {
+    root.append(el('section', { className: 'sheet pl-sheet', attrs: { 'aria-label': 'Produits' } }, [tb, corps]));
+  } else {
+    root.append(tb, corps);
+  }
 }
 
 export function renderProduits(root) {

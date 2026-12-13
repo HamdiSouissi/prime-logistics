@@ -1,6 +1,7 @@
 // V1.3 Design LG — écran « Planning » fidèle à docs/maquettes/mobile-dispatcher/Planning.html.
 
 import { SCREENS, getState, setState } from '../state.js';
+import { getConfigLivraison } from '../auth.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import {
@@ -494,7 +495,10 @@ function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour,
   const contenu = [
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('div', { className: 'planning-row__body' }, [
-      boutonOuvrirTournee(tourtype, affectation, dateIso, passee),
+      el('div', { style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' } }, [
+        boutonOuvrirTournee(tourtype, affectation, dateIso, passee),
+        tagPreparation(affectation),
+      ].filter(Boolean)),
       el('div', { className: 'sub num ell', text: resume }),
       mention,
       badgeModifie,
@@ -728,6 +732,21 @@ function ouvrirActionsSansChauffeur(tourtype, dateIso, rowEl) {
 }
 
 /** Nom de la tournée : ouvre sa fiche (toute la ligne est cliquable grâce à ::after). */
+function tagPreparation(affectation) {
+  if (!getConfigLivraison()?.activite) return null;
+  const prep = affectation?.preparation;
+  if (!prep || !Number.isFinite(Number(prep.total))) return null;
+  const prepares = Number(prep.prepares || 0);
+  const total = Number(prep.total || 0);
+  if (total > 0 && prepares === total) {
+    return el('span', { className: 'lv-tag t-g', text: 'Prête' });
+  }
+  if (prepares > 0) {
+    return el('span', { className: 'lv-tag t-o', text: `En prépa · ${prepares}/${total}` });
+  }
+  return el('span', { className: 'lv-tag t-n', text: 'À préparer' });
+}
+
 function boutonOuvrirTournee(tourtype) {
   return el('button', {
     type: 'button',

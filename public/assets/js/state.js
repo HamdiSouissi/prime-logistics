@@ -34,6 +34,7 @@ export const SCREENS = {
   ACTIVITE: 'activite',
   PARAMETRES_LIVRAISON: 'parametreslivraison',
   PRODUITS: 'produits',
+  PREPARATION: 'preparation',
 };
 
 let demoTour = null;

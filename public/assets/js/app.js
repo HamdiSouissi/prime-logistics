@@ -40,6 +40,7 @@ import { quitterHistorique, renderHistorique } from './screens/historique.js';
 import { renderActivite } from './screens/activite.js';
 import { renderParametresLivraison } from './screens/parametres-livraison.js';
 import { renderProduits } from './screens/produits.js';
+import { renderPreparation } from './screens/preparation.js';
 import { demarrerSynchroCatalogue } from './livraison/produits.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
@@ -85,6 +86,7 @@ const roots = {
   summary: document.getElementById('summary-screen'),
   history: document.getElementById('history-screen'),
   historiqueChauffeur: document.getElementById('historiquechauffeur-screen'),
+  preparation: document.getElementById('preparation-screen'),
   settings: document.getElementById('settings-screen'),
   failure: document.getElementById('failure-screen'),
   tourtypes: document.getElementById('tourtypes-screen'),
@@ -387,7 +389,7 @@ function renderHeader(state) {
     // V1.2 M4b : l'encadrement (dispatcher, administrateur) a une barre à 4 boutons :
     // Planning (M4c), Historique (horloge), Réglages, Partager. Le chauffeur garde
     // la barre V1.1 (Historique au calendrier).
-    const encadrement = getUtilisateur() !== null && getUtilisateur().role !== 'chauffeur';
+    const encadrement = getUtilisateur() !== null && ['admin', 'dispatcher'].includes(getUtilisateur().role);
     if (encadrement) {
       actions.append(glassButton('Planning de la semaine', 'calendar', openPlanning));
       actions.append(glassButton('Historique des tournées', 'clock2', openHistory));
@@ -571,6 +573,7 @@ function render() {
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
   if (roots.historiqueChauffeur) roots.historiqueChauffeur.hidden = state.screen !== SCREENS.HISTORIQUE_CHAUFFEUR;
+  if (roots.preparation) roots.preparation.hidden = state.screen !== SCREENS.PREPARATION;
   masquerSiNonSortant(roots.settings, state.screen !== SCREENS.SETTINGS);
   roots.failure.hidden = state.screen !== SCREENS.FAILURE;
   masquerSiNonSortant(roots.tourtypes, state.screen !== SCREENS.TOURTYPES);
@@ -616,6 +619,9 @@ function render() {
   if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
   if (state.screen === SCREENS.HISTORIQUE_CHAUFFEUR && roots.historiqueChauffeur) {
     safeRender(() => renderHistoriqueChauffeur(roots.historiqueChauffeur, state));
+  }
+  if (state.screen === SCREENS.PREPARATION && roots.preparation) {
+    safeRender(() => renderPreparation(roots.preparation));
   }
   if (state.screen === SCREENS.SETTINGS) {
     safeRender(() => renderSettings(roots.settings, state));

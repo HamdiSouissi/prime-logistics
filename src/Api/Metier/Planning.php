@@ -15,6 +15,7 @@ use PrimeLogistics\Repositories\LieuxRepository;
 use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\PlanningExclusionsRepository;
+use PrimeLogistics\Repositories\PreparationsRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
 use PrimeLogistics\Repositories\TourneesRepository;
@@ -87,12 +88,24 @@ $router->register('planning.week', static function (Request $request) use ($sess
     $payload = $request->json();
     $date = is_string($payload['date'] ?? null) && trim((string) $payload['date']) !== '' ? (string) $payload['date'] : date('Y-m-d');
     $lundi = $lundiDe($date);
-    $affectations = new AffectationsRepository($pdoDeSession($session), (string) $session['entreprise_id']);
-    $rows = $affectations->semaine($lundi);
-    $statsService = new TourTypeStatsService($pdoDeSession($session));
+    $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
+    $affectations = new AffectationsRepository($pdo, $entrepriseId);
+    $rows = $affectations->semaine($lundi);
+    $statsService = new TourTypeStatsService($pdo);
     $ttIds = array_map(static fn (array $r): string => (string) $r['tournee_type_id'], $rows);
     $dureesCache = $statsService->dureesEstimeesTourneesTypes($entrepriseId, $ttIds);
+
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    $activiteActive = !empty($entreprise['activite']);
+    $lieuxParTourneePrep = [];
+    $prepsSemaine = [];
+    if ($activiteActive && $rows !== []) {
+        $lieuxParTourneePrep = (new TourneesTypesRepository($pdo, $entrepriseId))->lieuxParTournees($ttIds);
+        $prepsSemaine = (new PreparationsRepository($pdo, $entrepriseId))->parAffectations(
+            array_map(static fn (array $r): string => (string) $r['id'], $rows)
+        );
+    }
     $jours = [];
     for ($i = 0; $i < 7; $i++) {
         $jourDate = $plusJours($lundi, $i);
@@ -118,6 +131,17 @@ $router->register('planning.week', static function (Request $request) use ($sess
             $finMin = ConflitHoraireService::heureEnMinutes($departStr) + (int) round($dureeS / 60);
             $finEstimee = '~' . ConflitHoraireService::minutesEnHeure($finMin);
         }
+        $prepInfo = null;
+        if ($activiteActive) {
+            $lieuxAff = $lieuxParTourneePrep[$ttId] ?? [];
+            $prepares = 0;
+            foreach ($lieuxAff as $lieu) {
+                if (isset($prepsSemaine[(string) $row['id'] . '|' . (string) $lieu['id']])) {
+                    $prepares++;
+                }
+            }
+            $prepInfo = ['prepares' => $prepares, 'total' => count($lieuxAff)];
+        }
         $jours[$index]['affectations'][] = [
             'id' => (string) $row['id'],
             'tourtype_id' => $ttId,
@@ -130,6 +154,7 @@ $router->register('planning.week', static function (Request $request) use ($sess
             'fin_estimee' => $finEstimee,
             'statut' => (string) $row['statut'],
             'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
+            'preparation' => $prepInfo,
         ];
     }
     $exclusionsRepo = new PlanningExclusionsRepository($pdoDeSession($session), $entrepriseId);

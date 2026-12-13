@@ -1103,9 +1103,7 @@ export function renderSettings(root) {
   const entreprise = getEntreprise();
   const reglagesEntreprise = entreprise?.reglages ?? null;
   const estChauffeur = utilisateur?.role === 'chauffeur';
-
-  // V1.3.2 (maquette chauffeur Liquid Glass) : profil · navigation · tournée · application ·
-  // se déconnecter. Les autres réglages (dépôt sans compte, données, sauvegarde) sont conservés.
+  const estPreparateur = utilisateur?.role === 'preparateur';
   const groupeDuree = [
     !estChauffeur
       ? v11Row({
@@ -1126,7 +1124,33 @@ export function renderSettings(root) {
         detail: `${reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique} min`, chevron: false,
       }),
   ];
-  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
+
+  const content = estPreparateur
+    ? el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
+      el('div', { className: 'pl-group ch-profil' }, [
+        el('div', { className: 'pl-vrow settings-compte-row' }, [
+          rondInitiales(utilisateur.nom),
+          el('span', { className: 'pl-vrow__copy' }, [
+            el('span', { className: 'pl-vrow__title', text: String(utilisateur.nom ?? '') }),
+            el('span', { className: 'pl-vrow__sub', text: `${ROLES[utilisateur.role] ?? utilisateur.role} · ${utilisateur.email ?? ''}` }),
+          ]),
+        ]),
+        v11Row({
+          glyph: 'lock', tone: 'gray', title: 'Mot de passe', last: true,
+          onActivate: () => openMotDePasseBureau(),
+        }),
+      ]),
+      sectionTitle('Application'),
+      el('div', { className: 'pl-group' }, [
+        ...(!isStandalone()
+          ? [settingRow({ glyph: 'downloadTray', tone: 'blue', label: 'Installer l’application', onActivate: () => openInstallGuide() })]
+          : []),
+        construireLignePushChauffeur(),
+        settingRow({ glyph: 'info2', tone: 'gray', label: 'À propos', value: `Version ${VERSION}`, onActivate: openAbout }),
+      ]),
+      el('button', { attrs: { type: 'button' }, className: 'ch-logout', text: 'Se déconnecter', on: { click: () => void deconnexion() } }),
+    ])
+    : el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
     // Profil (compte connecté) : initiales, nom, « Chauffeur · e-mail ».
     utilisateur !== null
       ? el('div', { className: 'pl-group ch-profil' }, [

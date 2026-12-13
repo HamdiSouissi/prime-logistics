@@ -222,7 +222,7 @@ export function apresConnexion(data, motDePasseSaisi) {
   }
   motDePasseTemporaire = null;
   revenirALApplication();
-  if (utilisateur !== null && utilisateur.role !== 'chauffeur') {
+  if (utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
     void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
   }
   void chargerConfigLivraison({ proposerSiAdmin: true });
@@ -237,7 +237,7 @@ export function apresChangementMdp() {
   motDePasseTemporaire = null;
   if (utilisateur) utilisateur.doitChangerMdp = false;
   revenirALApplication();
-  if (utilisateur !== null && utilisateur.role !== 'chauffeur') {
+  if (utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
     void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
   }
   void chargerConfigLivraison({ proposerSiAdmin: true });
@@ -264,6 +264,7 @@ export function apresDeconnexion() {
   apercu = null; // Audit SEC-06 : aucun aperçu « Voir en tant que » ne survit à la déconnexion.
   configLivraison = null;
   void import('./livraison/produits.js').then((m) => m.arreterSynchroCatalogue());
+  void import('./screens/preparation.js').then((m) => m.reinitialiserPreparation());
   setCsrfToken(null);
   invaliderCacheApi();
   viderCachePlanning();
@@ -345,7 +346,8 @@ export async function purgerDonneesLocales() {
 
 /** V1.2 Design LG : l'encadrement (admin, dispatcher) atterrit sur le Planning. */
 function ecranAccueil() {
-  return utilisateur !== null && utilisateur.role !== 'chauffeur' ? SCREENS.PLANNING : SCREENS.HOME;
+  if (utilisateur?.role === 'preparateur') return SCREENS.PREPARATION;
+  return utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role) ? SCREENS.PLANNING : SCREENS.HOME;
 }
 
 /** Rouvre l'application sur l'écran d'avant la bascule (accueil par défaut). */
@@ -376,11 +378,11 @@ export function applyAuthOutcome(outcome) {
       }
     } else if (outcome.outcome === 'session' && getState().screen === SCREENS.HOME
       && utilisateur !== null && utilisateur.role !== 'chauffeur') {
-      // V1.2 Design LG : au démarrage, l'encadrement démarre sur le Planning.
-      setState({ screen: SCREENS.PLANNING });
+      // V1.2 Design LG : au démarrage, l'encadrement démarre sur le Planning et le préparateur sur Préparation.
+      setState({ screen: utilisateur.role === 'preparateur' ? SCREENS.PREPARATION : SCREENS.PLANNING });
     }
     if (outcome.outcome === 'session' && !utilisateur?.doitChangerMdp
-      && utilisateur !== null && utilisateur.role !== 'chauffeur') {
+      && utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
       void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
     }
     return;

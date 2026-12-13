@@ -28,13 +28,14 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Écrans présentés dans une fenêtre (avec pastilles). */
 const ECRANS_FENETRE = new Set([
   SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY,
-  SCREENS.HISTORIQUE_CHAUFFEUR,
+  SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.PREPARATION, SCREENS.PRODUITS,
   SCREENS.SETTINGS, SCREENS.TOURTYPES, SCREENS.TOURTYPE, SCREENS.IMPORTREVIEW, SCREENS.RGPD, SCREENS.SHARE,
 ]);
 
 /** Écrans qui s'ouvrent en pleine hauteur par défaut (peuvent passer à normale ou réduite). */
 const ECRANS_PLEINE_HAUTEUR = new Set([
-  SCREENS.HISTORY, SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.SETTINGS, SCREENS.RGPD, SCREENS.SHARE, SCREENS.TOURTYPES, SCREENS.IMPORTREVIEW,
+  SCREENS.HISTORY, SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.PREPARATION, SCREENS.PRODUITS,
+  SCREENS.SETTINGS, SCREENS.RGPD, SCREENS.SHARE, SCREENS.TOURTYPES, SCREENS.IMPORTREVIEW,
 ]);
 
 function etatDefaut(ecran = ecranCourant) {
@@ -43,6 +44,8 @@ function etatDefaut(ecran = ecranCourant) {
 
 /** Icône du Dock allumée pour chaque écran. */
 function cleDock(ecran) {
+  if (ecran === SCREENS.PREPARATION) return 'preparation';
+  if (ecran === SCREENS.PRODUITS) return 'produits';
   if (ecran === SCREENS.HISTORIQUE_CHAUFFEUR) return 'historique';
   if (ecran === SCREENS.HISTORY && getState().historyReturnScreen === SCREENS.HISTORIQUE_CHAUFFEUR) return 'historique';
   if (ecran === SCREENS.HISTORY) return 'calendrier';
@@ -51,6 +54,14 @@ function cleDock(ecran) {
 }
 
 const ICONES = {
+  preparation: {
+    fond: `${REFLET_ICONE_DOCK}, linear-gradient(160deg,#5AD07A,#1E8E3E)`,
+    svg: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l9-4 9 4-9 4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M12 12v8"/></svg>',
+  },
+  produits: {
+    fond: `${REFLET_ICONE_DOCK}, linear-gradient(160deg,#FFB35A,#E0690C)`,
+    svg: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12"/></svg>',
+  },
   tournee: { fond: FOND_ICONE_TOURNEES, svg: ICONE_TOURNEES_SVG },
   calendrier: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #5AB0FF, #0A6CE0)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>' },
   historique: { fond: FOND_ICONE_HISTORIQUE, svg: ICONE_HISTORIQUE_SVG },
@@ -115,7 +126,7 @@ export function estChauffeurLg() {
   const ecran = getState().screen;
   if (ecran === SCREENS.LOGIN || ecran === SCREENS.PASSWORD) return false;
   const utilisateur = getUtilisateur();
-  return utilisateur === null || utilisateur.role === 'chauffeur';
+  return utilisateur === null || utilisateur.role === 'chauffeur' || utilisateur.role === 'preparateur';
 }
 
 /** Branche les actions du Dock qui vivent dans d'autres modules (évite les dépendances circulaires). */
@@ -570,6 +581,10 @@ function surDock(cle) {
     if (s.screen === SCREENS.HISTORY && !s.historyReturnScreen) return;
     if (actionsDock.calendrier) actionsDock.calendrier();
     else setState({ screen: SCREENS.HISTORY, historyReturnScreen: null });
+  } else if (cle === 'preparation') {
+    if (s.screen !== SCREENS.PREPARATION) setState({ screen: SCREENS.PREPARATION });
+  } else if (cle === 'produits') {
+    if (s.screen !== SCREENS.PRODUITS) setState({ screen: SCREENS.PRODUITS });
   } else if (cle === 'historique') {
     if (s.screen === SCREENS.HISTORIQUE_CHAUFFEUR) return;
     setState({ screen: SCREENS.HISTORIQUE_CHAUFFEUR, historyDetail: null, historyReturnScreen: null });
@@ -586,15 +601,26 @@ export const ENTREES_DOCK_CHAUFFEUR = [
   ['installer', 'Installer'],
 ];
 
-function construireDock() {
-  dock = el('nav', { className: 'lg ch-dock', attrs: { id: 'ch-dock', 'aria-label': 'Navigation' } });
-  for (const [cle, nom] of ENTREES_DOCK_CHAUFFEUR) {
+const ENTREES_DOCK_PREPARATEUR = [
+  ['preparation', 'Préparation'],
+  ['produits', 'Produits'],
+  ['reglages', 'Réglages'],
+];
+
+let dockEstPreparateur = null;
+
+function remplirBoutonsDock(estPrep) {
+  if (!dock) return;
+  dockEstPreparateur = estPrep;
+  const entrees = estPrep ? ENTREES_DOCK_PREPARATEUR : ENTREES_DOCK_CHAUFFEUR;
+  const noeuds = [];
+  for (const [cle, nom] of entrees) {
     const ic = el('span', { className: 'ch-ic', style: { background: ICONES[cle].fond } });
     ic.innerHTML = ICONES[cle].svg;
     const badge = cle === 'calendrier'
       ? el('span', { className: 'dock-badge dock-badge--rouge ch-di__badge', attrs: { hidden: 'hidden', 'aria-hidden': 'true' } })
       : null;
-    dock.append(el('button', {
+    noeuds.push(el('button', {
       type: 'button',
       className: 'ch-di',
       dataset: { cle },
@@ -602,6 +628,12 @@ function construireDock() {
       on: { click: () => surDock(cle) },
     }, [ic, badge, el('span', { className: 'ch-di__nom', text: nom }), el('i', { className: 'ch-di__dot', attrs: { 'aria-hidden': 'true' } })]));
   }
+  dock.replaceChildren(...noeuds);
+}
+
+function construireDock() {
+  dock = el('nav', { className: 'lg ch-dock', attrs: { id: 'ch-dock', 'aria-label': 'Navigation' } });
+  remplirBoutonsDock(getUtilisateur()?.role === 'preparateur');
   document.body.append(dock);
   window.addEventListener('appinstalled', () => majDock());
 }
@@ -609,10 +641,14 @@ function construireDock() {
 function majDock() {
   if (!dock) return;
   dock.hidden = !actif;
+  const estPrep = getUtilisateur()?.role === 'preparateur';
+  if (dockEstPreparateur !== estPrep) {
+    remplirBoutonsDock(estPrep);
+  }
   const installee = isStandalone();
   const installer = dock.querySelector('.ch-di[data-cle="installer"]');
   if (installer) installer.hidden = installee;
-  dock.classList.toggle('ch-dock--4', installee);
+  dock.classList.toggle('ch-dock--4', !estPrep && installee);
   const allume = cleDock(ecranCourant);
   for (const item of dock.querySelectorAll('.ch-di')) {
     if (item.dataset.cle === allume) item.setAttribute('aria-current', 'page');
