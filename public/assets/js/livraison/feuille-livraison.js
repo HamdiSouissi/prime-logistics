@@ -3,7 +3,7 @@
 
 import { el } from '../ui/dom.js';
 import { getState } from '../state.js';
-import { getConfigLivraison } from '../auth.js';
+import { getConfigLivraison, getUtilisateur } from '../auth.js';
 import { estEnLigne } from '../connectivite.js';
 import { apiRequest } from '../api.js';
 import { nomArret } from '../v11.js';
@@ -42,6 +42,28 @@ const livraisonsMemo = new Map();
 const mediasUrls = new Map();
 const responsablesMemo = {};
 let minuterieEnvoi = 0;
+let envoiEnAttente = null;
+
+function viderEnvoiEnAttente() {
+  if (minuterieEnvoi) {
+    window.clearTimeout(minuterieEnvoi);
+    minuterieEnvoi = 0;
+  }
+  const fn = envoiEnAttente;
+  envoiEnAttente = null;
+  if (fn) void fn();
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') viderEnvoiEnAttente();
+  });
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    viderEnvoiEnAttente();
+  });
+}
 
 function genererUuid() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -90,10 +112,18 @@ async function sauverLivraisonLocale(liv, { immediateEnvoi = false } = {}) {
   });
   if (immediateEnvoi) {
     window.clearTimeout(minuterieEnvoi);
+    minuterieEnvoi = 0;
+    envoiEnAttente = null;
     await envoyer();
   } else {
     window.clearTimeout(minuterieEnvoi);
-    minuterieEnvoi = window.setTimeout(() => { void envoyer(); }, 2000);
+    envoiEnAttente = envoyer;
+    minuterieEnvoi = window.setTimeout(() => {
+      minuterieEnvoi = 0;
+      const fn = envoiEnAttente;
+      envoiEnAttente = null;
+      if (fn) void fn();
+    }, 2000);
   }
 }
 
@@ -1416,6 +1446,7 @@ export async function ouvrirFeuilleLivraison(stop) {
         type: 'signature',
         livraison_id: liv.id,
         chargement_id: null,
+        utilisateur_id: getUtilisateur()?.id ?? null,
         etape: etapeDef.code,
         action: actSig?.code || 'signature',
         pris_le: maintenantIso,

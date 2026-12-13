@@ -41,6 +41,7 @@ function sessionExpiree() {
   ecranPrecedent = screen;
   utilisateur = null;
   entreprise = null;
+  void import('./livraison/envoi.js').then((m) => m.arreterEnvoiLivraison());
   setCsrfToken(null);
   invaliderCacheApi();
   viderCachePlanning();

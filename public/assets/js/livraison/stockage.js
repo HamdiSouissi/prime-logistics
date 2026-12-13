@@ -121,6 +121,10 @@ export async function sauverChargement(ch) {
 
 export const ecrireChargement = sauverChargement;
 
+export async function listerChargements() {
+  return execStore('chargements', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('chargements').values()));
+}
+
 export async function lireLivraison(arretId) {
   if (!arretId) return null;
   return execStore('livraisons', 'readonly', (s) => s.get(arretId), () => memoire.get('livraisons').get(arretId) ?? null);
@@ -165,7 +169,7 @@ export async function listerPhotosEnAttente() {
 
 export async function compterPhotosEnAttente() {
   const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
-  return (toutes || []).filter((p) => p && p.envoye === false && p.blob).length;
+  return (toutes || []).filter((p) => p && p.envoye === false && p.rejetee !== true && p.blob).length;
 }
 
 export async function purgerPhotosEnvoyeesAnciennes(maxAgeMs = 24 * 3600 * 1000) {

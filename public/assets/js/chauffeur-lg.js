@@ -16,7 +16,7 @@ import {
 import { SCREENS, getState, setState } from './state.js';
 import { isStandalone } from './pwa.js';
 import { nextStop } from './live-tour.js';
-import { getUtilisateur } from './auth.js';
+import { getConfigLivraison, getUtilisateur } from './auth.js';
 import { nomArret } from './v11.js';
 
 const STORAGE_KEY = 'pl.chauffeur.fenetres.v1';
@@ -28,13 +28,13 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Écrans présentés dans une fenêtre (avec pastilles). */
 const ECRANS_FENETRE = new Set([
   SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY,
-  SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.PREPARATION, SCREENS.PRODUITS,
+  SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.ENVOIS, SCREENS.PREPARATION, SCREENS.PRODUITS,
   SCREENS.SETTINGS, SCREENS.TOURTYPES, SCREENS.TOURTYPE, SCREENS.IMPORTREVIEW, SCREENS.RGPD, SCREENS.SHARE,
 ]);
 
 /** Écrans qui s'ouvrent en pleine hauteur par défaut (peuvent passer à normale ou réduite). */
 const ECRANS_PLEINE_HAUTEUR = new Set([
-  SCREENS.HISTORY, SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.PREPARATION, SCREENS.PRODUITS,
+  SCREENS.HISTORY, SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.ENVOIS, SCREENS.PREPARATION, SCREENS.PRODUITS,
   SCREENS.SETTINGS, SCREENS.RGPD, SCREENS.SHARE, SCREENS.TOURTYPES, SCREENS.IMPORTREVIEW,
 ]);
 
@@ -48,6 +48,7 @@ function cleDock(ecran) {
   if (ecran === SCREENS.PRODUITS) return 'produits';
   if (ecran === SCREENS.HISTORIQUE_CHAUFFEUR) return 'historique';
   if (ecran === SCREENS.HISTORY && getState().historyReturnScreen === SCREENS.HISTORIQUE_CHAUFFEUR) return 'historique';
+  if (ecran === SCREENS.ENVOIS) return 'envois';
   if (ecran === SCREENS.HISTORY) return 'calendrier';
   if (ecran === SCREENS.SETTINGS || ecran === SCREENS.RGPD || ecran === SCREENS.SHARE) return 'reglages';
   return 'tournee';
@@ -65,6 +66,10 @@ const ICONES = {
   tournee: { fond: FOND_ICONE_TOURNEES, svg: ICONE_TOURNEES_SVG },
   calendrier: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #5AB0FF, #0A6CE0)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>' },
   historique: { fond: FOND_ICONE_HISTORIQUE, svg: ICONE_HISTORIQUE_SVG },
+  envois: {
+    fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #4FD1C5, #0E8F86)`,
+    svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a3.5 3.5 0 0 0 .4-6.98A5.5 5.5 0 0 0 7.3 10.1 4.2 4.2 0 0 0 7 18.5z"/><path class="ch-ic__arrow" d="M12 16.5v-6M9.6 12.6 12 10.2l2.4 2.4"/></svg>',
+  },
   installer: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #8E8CF5, #5856D6)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4.5 15.5v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/></svg>' },
   reglages: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #C7C7CC, #7C7C82)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.3"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg>' },
 };
@@ -86,6 +91,8 @@ let derniereCouverture = -1;
 let scrollReglages = 0;
 let animsSousPage = [];
 let badgeCalendrierCount = 0;
+let minuterieEnvois = 0;
+let modulesEnvoisPromise = null;
 const avantReduction = {};
 const avantFermeture = {};
 
@@ -588,6 +595,9 @@ function surDock(cle) {
   } else if (cle === 'historique') {
     if (s.screen === SCREENS.HISTORIQUE_CHAUFFEUR) return;
     setState({ screen: SCREENS.HISTORIQUE_CHAUFFEUR, historyDetail: null, historyReturnScreen: null });
+  } else if (cle === 'envois') {
+    if (s.screen === SCREENS.ENVOIS) return;
+    setState({ screen: SCREENS.ENVOIS });
   } else if (cle === 'reglages') {
     if (s.screen !== SCREENS.SETTINGS) setState({ screen: SCREENS.SETTINGS });
   }
@@ -597,6 +607,7 @@ export const ENTREES_DOCK_CHAUFFEUR = [
   ['tournee', 'Tournée'],
   ['calendrier', 'Calendrier'],
   ['historique', 'Historique'],
+  ['envois', 'Envois'],
   ['reglages', 'Réglages'],
   ['installer', 'Installer'],
 ];
@@ -617,7 +628,7 @@ function remplirBoutonsDock(estPrep) {
   for (const [cle, nom] of entrees) {
     const ic = el('span', { className: 'ch-ic', style: { background: ICONES[cle].fond } });
     ic.innerHTML = ICONES[cle].svg;
-    const badge = cle === 'calendrier'
+    const badge = (cle === 'calendrier' || cle === 'envois')
       ? el('span', { className: 'dock-badge dock-badge--rouge ch-di__badge', attrs: { hidden: 'hidden', 'aria-hidden': 'true' } })
       : null;
     noeuds.push(el('button', {
@@ -631,11 +642,89 @@ function remplirBoutonsDock(estPrep) {
   dock.replaceChildren(...noeuds);
 }
 
+function chargerModulesEnvois() {
+  if (!modulesEnvoisPromise) {
+    modulesEnvoisPromise = Promise.all([
+      import('./livraison/stockage.js'),
+      import('./livraison/envoi.js'),
+      import('./sync-queue.js'),
+    ]);
+  }
+  return modulesEnvoisPromise;
+}
+
+function appartientUtilisateurCourant(item, userId) {
+  if (!userId) return true;
+  if (item?.utilisateur_id === undefined || item?.utilisateur_id === null || item?.utilisateur_id === '') return true;
+  return String(item.utilisateur_id) === String(userId);
+}
+
+async function rafraichirBadgeEnvois() {
+  if (!dock || dock.hidden || dockEstPreparateur) return;
+  const btn = dock.querySelector('.ch-di[data-cle="envois"]');
+  if (!btn || btn.hidden) return;
+  const badge = btn.querySelector('.ch-di__badge');
+  if (!badge) return;
+
+  try {
+    const [stockage, envoi, syncQueue] = await chargerModulesEnvois();
+    const userId = getUtilisateur()?.id ? String(getUtilisateur().id) : null;
+    const [ops, toutesPhotos, opsRejeteesMeta, evenements] = await Promise.all([
+      stockage.listerOperations().catch(() => []),
+      stockage.listerToutesPhotos().catch(() => []),
+      stockage.lireMeta('operations_rejetees').catch(() => []),
+      syncQueue.nombreEnAttente().catch(() => 0),
+    ]);
+
+    const opsUser = (Array.isArray(ops) ? ops : []).filter((o) => appartientUtilisateurCourant(o, userId));
+    const photosUser = (Array.isArray(toutesPhotos) ? toutesPhotos : []).filter((p) => p && appartientUtilisateurCourant(p, userId));
+    const photosAttente = photosUser.filter((p) => p.envoye === false && p.rejetee !== true && p.blob);
+    const photosRefusees = photosUser.filter((p) => p.rejetee === true);
+    const opsRejetees = (Array.isArray(opsRejeteesMeta) ? opsRejeteesMeta : []).filter((o) => appartientUtilisateurCourant(o, userId));
+
+    const stFile = envoi.etatFile();
+    const enAttente = opsUser.length + photosAttente.length + (Number(evenements) || 0);
+    const aProbleme = opsRejetees.length > 0
+      || photosRefusees.length > 0
+      || opsUser.some((o) => (Number(o.essais) || 0) >= 3)
+      || photosAttente.some((p) => (Number(p.essais) || 0) >= 3)
+      || Boolean(stFile.blocage);
+
+    if (aProbleme) {
+      badge.textContent = '!';
+      badge.classList.remove('dock-badge--bleu');
+      badge.classList.add('dock-badge--rouge');
+      badge.hidden = false;
+      btn.setAttribute('aria-label', 'Envois (problème à régler)');
+    } else if (enAttente > 0) {
+      badge.textContent = enAttente > 99 ? '99+' : String(enAttente);
+      badge.classList.remove('dock-badge--rouge');
+      badge.classList.add('dock-badge--bleu');
+      badge.hidden = false;
+      btn.setAttribute('aria-label', `Envois (${enAttente} en attente)`);
+    } else {
+      badge.textContent = '';
+      badge.hidden = true;
+      btn.setAttribute('aria-label', 'Envois');
+    }
+    btn.classList.toggle('is-syncing', Boolean(stFile.enCours));
+  } catch {
+    // Ne jamais bloquer le Dock si IndexedDB échoue.
+  }
+}
+
 function construireDock() {
   dock = el('nav', { className: 'lg ch-dock', attrs: { id: 'ch-dock', 'aria-label': 'Navigation' } });
   remplirBoutonsDock(getUtilisateur()?.role === 'preparateur');
   document.body.append(dock);
   window.addEventListener('appinstalled', () => majDock());
+  window.addEventListener('pl:livraison-config', () => majDock());
+  window.addEventListener('pl-livraison-sync', () => {
+    if (actif && !dock?.hidden) void rafraichirBadgeEnvois();
+  });
+  window.addEventListener('pl-sync', () => {
+    if (actif && !dock?.hidden) void rafraichirBadgeEnvois();
+  });
 }
 
 function majDock() {
@@ -646,15 +735,34 @@ function majDock() {
     remplirBoutonsDock(estPrep);
   }
   const installee = isStandalone();
+  const activiteActive = Boolean(getConfigLivraison()?.activite);
   const installer = dock.querySelector('.ch-di[data-cle="installer"]');
   if (installer) installer.hidden = installee;
-  dock.classList.toggle('ch-dock--4', !estPrep && installee);
+  const envois = dock.querySelector('.ch-di[data-cle="envois"]');
+  if (envois) envois.hidden = estPrep || !activiteActive;
+
+  const nbVisibles = Array.from(dock.querySelectorAll('.ch-di')).filter((b) => !b.hidden).length;
+  dock.classList.toggle('ch-dock--4', !estPrep && nbVisibles <= 4);
+  dock.classList.toggle('ch-dock--6', !estPrep && nbVisibles >= 6);
+
   const allume = cleDock(ecranCourant);
   for (const item of dock.querySelectorAll('.ch-di')) {
     if (item.dataset.cle === allume) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   }
   appliquerBadgeCalendrier();
+
+  if (actif && !estPrep && activiteActive) {
+    if (!minuterieEnvois) {
+      minuterieEnvois = window.setInterval(() => {
+        if (actif && !dock?.hidden) void rafraichirBadgeEnvois();
+      }, 5000);
+    }
+    void rafraichirBadgeEnvois();
+  } else if (minuterieEnvois) {
+    window.clearInterval(minuterieEnvois);
+    minuterieEnvois = 0;
+  }
 }
 
 function appliquerBadgeCalendrier() {

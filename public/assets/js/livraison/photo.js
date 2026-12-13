@@ -3,6 +3,7 @@
 import { el } from '../ui/dom.js';
 import { show } from '../ui/island.js';
 import { getPosition } from '../geo.js';
+import { getUtilisateur } from '../auth.js';
 import { iconeLv } from './ui.js';
 import { lirePhotoBlob, sauverPhotoBlob, supprimerPhotoBlob } from './stockage.js';
 
@@ -139,6 +140,7 @@ export async function capturerPhoto({
     action: action || '',
     livraison_id: parentType === 'livraison' ? parentId : null,
     chargement_id: parentType === 'chargement' ? parentId : null,
+    utilisateur_id: getUtilisateur()?.id ?? null,
     temperature: temperature ?? null,
     pris_le: prisLe,
     lat,

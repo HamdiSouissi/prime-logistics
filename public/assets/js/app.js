@@ -19,6 +19,7 @@ import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
 import { renderHistory } from './screens/history.js';
 import { renderHistoriqueChauffeur } from './screens/historique-chauffeur.js';
+import { renderEnvois } from './screens/envois.js';
 import { renderSettings } from './screens/settings.js';
 import { renderEquipe } from './screens/equipe.js';
 import { renderRgpd } from './screens/rgpd.js';
@@ -86,6 +87,7 @@ const roots = {
   summary: document.getElementById('summary-screen'),
   history: document.getElementById('history-screen'),
   historiqueChauffeur: document.getElementById('historiquechauffeur-screen'),
+  envois: document.getElementById('envois-screen'),
   preparation: document.getElementById('preparation-screen'),
   settings: document.getElementById('settings-screen'),
   failure: document.getElementById('failure-screen'),
@@ -573,6 +575,7 @@ function render() {
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
   if (roots.historiqueChauffeur) roots.historiqueChauffeur.hidden = state.screen !== SCREENS.HISTORIQUE_CHAUFFEUR;
+  if (roots.envois) roots.envois.hidden = state.screen !== SCREENS.ENVOIS;
   if (roots.preparation) roots.preparation.hidden = state.screen !== SCREENS.PREPARATION;
   masquerSiNonSortant(roots.settings, state.screen !== SCREENS.SETTINGS);
   roots.failure.hidden = state.screen !== SCREENS.FAILURE;
@@ -619,6 +622,9 @@ function render() {
   if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
   if (state.screen === SCREENS.HISTORIQUE_CHAUFFEUR && roots.historiqueChauffeur) {
     safeRender(() => renderHistoriqueChauffeur(roots.historiqueChauffeur, state));
+  }
+  if (state.screen === SCREENS.ENVOIS && roots.envois) {
+    safeRender(() => renderEnvois(roots.envois, state));
   }
   if (state.screen === SCREENS.PREPARATION && roots.preparation) {
     safeRender(() => renderPreparation(roots.preparation));

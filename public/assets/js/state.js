@@ -30,6 +30,8 @@ export const SCREENS = {
   HISTORIQUE: 'historique',
   // V1.3.x : page Historique dédiée au chauffeur.
   HISTORIQUE_CHAUFFEUR: 'historiquechauffeur',
+  // V1.4 : page Envois dédiée au chauffeur.
+  ENVOIS: 'envois',
   // V1.4 : configuration livraison (admin).
   ACTIVITE: 'activite',
   PARAMETRES_LIVRAISON: 'parametreslivraison',

@@ -12,7 +12,7 @@ import {
   recalculateTraffic, openLiveEditor, closeLiveEditor, saveLiveOrder, liveSplit,
   changePauseReason, resumeLiveTour,
 } from '../live-actions.js';
-import { getState, setState } from '../state.js';
+import { SCREENS, getState, setState } from '../state.js';
 import { getConfigLivraison } from '../auth.js';
 import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
@@ -480,7 +480,7 @@ export function renderLive(root, state) {
       attrs: { 'aria-label': 'Voir les envois' },
       on: {
         click: () => {
-          void import('../livraison/etat-envois.js').then((m) => m.ouvrirFeuilleEnvois(tour));
+          setState({ screen: SCREENS.ENVOIS });
         },
       },
     });

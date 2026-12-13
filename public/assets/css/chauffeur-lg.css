@@ -574,6 +574,46 @@ body.lg-chauffeur .ch-dock--4 .ch-di {
   max-width: 82px;
 }
 
+body.lg-chauffeur .ch-dock--6 {
+  padding: 8px 6px 5px;
+  gap: 2px;
+}
+
+body.lg-chauffeur .ch-dock--6 .ch-di {
+  max-width: 60px;
+  gap: 2px;
+  font-size: 10px;
+}
+
+body.lg-chauffeur .ch-dock--6 .ch-ic {
+  width: 46px;
+  height: 46px;
+  border-radius: 12.5px;
+}
+
+body.lg-chauffeur .ch-dock--6 .ch-di__badge {
+  right: 1px;
+}
+
+.dock-badge--bleu {
+  background: #0A84FF;
+}
+
+@keyframes ch-dock-upload {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+body.lg-chauffeur .ch-di.is-syncing .ch-ic__arrow {
+  animation: ch-dock-upload 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.lg-chauffeur .ch-di.is-syncing .ch-ic__arrow {
+    animation: none;
+  }
+}
+
 body.lg-chauffeur .ch-di__nom {
   max-width: 100%;
   white-space: nowrap;
@@ -623,7 +663,7 @@ body.lg-chauffeur .ch-di__badge {
 
 body.lg-chauffeur .app-header .glass-bar,
 body.lg-chauffeur[data-ch-ecran="live"] .app-header :is(.glass-icon, .chrono-pill),
-body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="historiquechauffeur"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"], [data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .app-header > :not(.map-refresh):not(.map-recenter),
+body.lg-chauffeur:is([data-ch-ecran="history"], [data-ch-ecran="historiquechauffeur"], [data-ch-ecran="envois"], [data-ch-ecran="settings"], [data-ch-ecran="rgpd"], [data-ch-ecran="share"], [data-ch-ecran="tourtypes"], [data-ch-ecran="importreview"], [data-ch-ecran="failure"], [data-ch-ecran="add"], [data-ch-ecran="addpoint"]) .app-header > :not(.map-refresh):not(.map-recenter),
 body.lg-chauffeur.ch-win-agrandie .app-header > :not(.map-refresh):not(.map-recenter) {
   display: none !important;
 }
