@@ -55,9 +55,9 @@ export async function enregistrerOperation({ type, action, payload } = {}) {
   const act = action || type;
   if (!act || !payload) return;
 
-  if (act === 'livraison.enregistrer' && payload.id) {
+  if ((act === 'livraison.enregistrer' || act === 'livraison.verrouiller') && payload.id) {
     const existantes = await listerOperations();
-    const precedente = existantes.find((o) => o.action === 'livraison.enregistrer' && o.payload?.id === payload.id);
+    const precedente = existantes.find((o) => o.action === act && o.payload?.id === payload.id);
     if (precedente) {
       await majOperation({ ...precedente, payload, cree_le: new Date().toISOString() });
       notifierChangement();
@@ -249,6 +249,9 @@ export function traiterFileLivraison() {
             continue;
           }
           if (status === 409 && code === 'OBLIGATIONS_MANQUANTES') {
+            await archiverOperationRejetee(op, err);
+            await supprimerOperation(op.op_id);
+            notifierChangement();
             const key = op.payload?.id || String(op.op_id);
             if (!alertesObligations.has(key)) {
               alertesObligations.add(key);
