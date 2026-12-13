@@ -155,19 +155,19 @@ export async function supprimerPhotoBlob(id) {
 
 export async function listerPhotosEnAttente() {
   const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
-  return (toutes || []).filter((p) => p && p.envoye === false && p.blob);
+  return (toutes || []).filter((p) => p && p.envoye === false && p.rejetee !== true && p.blob);
 }
 
 export async function compterPhotosEnAttente() {
-  const liste = await listerPhotosEnAttente();
-  return liste.length;
+  const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
+  return (toutes || []).filter((p) => p && p.envoye === false && p.blob).length;
 }
 
 export async function purgerPhotosEnvoyeesAnciennes(maxAgeMs = 24 * 3600 * 1000) {
   const maintenant = Date.now();
   const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
   for (const p of toutes || []) {
-    if (!p?.envoye) continue;
+    if (!p?.envoye || p.rejetee) continue;
     const refMs = Date.parse(p.envoye_le || p.pris_le || '');
     if (Number.isFinite(refMs) && maintenant - refMs >= maxAgeMs) {
       await supprimerPhotoBlob(p.id);

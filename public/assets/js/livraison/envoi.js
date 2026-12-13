@@ -3,13 +3,16 @@
 import { apiRequest, getCsrfToken } from '../api.js';
 import { getApercu, getUtilisateur } from '../auth.js';
 import { estEnLigne, surConnectivite } from '../connectivite.js';
+import { nombreEnAttente, synchroniser } from '../sync-queue.js';
 import { show } from '../ui/island.js';
 import {
   ajouterOperation,
   compterOperationsEnAttente,
   compterPhotosEnAttente,
+  ecrireMeta,
   lireChargement,
   lireLivraison,
+  lireMeta,
   listerOperations,
   listerPhotosEnAttente,
   majOperation,
@@ -22,6 +25,8 @@ import {
 
 const PALIERS_RETRY_MS = [5000, 15000, 60000];
 const PERIODE_SURVEILLANCE_MS = 30000;
+const CODES_404_TRANSITOIRES = new Set(['TOUR_NOT_FOUND', 'STOP_NOT_FOUND', 'DELIVERY_NOT_FOUND']);
+const MAX_OPERATIONS_REJETEES = 50;
 
 let enCours = null;
 let minuterieRetry = 0;
@@ -142,6 +147,19 @@ async function parentEstDeclare(photo) {
   return false;
 }
 
+async function archiverOperationRejetee(op, err) {
+  const existantes = await lireMeta('operations_rejetees').catch(() => null);
+  const liste = Array.isArray(existantes) ? [...existantes] : [];
+  liste.push({
+    action: op.action,
+    payload: op.payload,
+    code: err?.code ?? null,
+    message: err?.message ?? '',
+    rejete_le: new Date().toISOString(),
+  });
+  await ecrireMeta('operations_rejetees', liste.slice(-MAX_OPERATIONS_REJETEES));
+}
+
 /** Exécute séquentiellement les opérations en attente puis les photos/signatures. */
 export function traiterFileLivraison() {
   if (enCours) return enCours;
@@ -150,9 +168,21 @@ export function traiterFileLivraison() {
       if (!estEnLigne()) return;
       if (getUtilisateur() === null || getApercu() !== null) return;
 
+      if ((await nombreEnAttente()) > 0) {
+        void synchroniser();
+        planifierReessai(0);
+        return;
+      }
+
       const ops = await listerOperations();
+      const livraisonsSautees = new Set();
       for (const op of ops) {
         if (!estEnLigne()) return;
+        const idLiv = (op.action === 'livraison.enregistrer' || op.action === 'livraison.verrouiller')
+          ? op.payload?.id
+          : null;
+        if (idLiv && livraisonsSautees.has(idLiv)) continue;
+
         try {
           await apiRequest(op.action, op.payload);
           if (op.action === 'chargement.enregistrer' && op.payload?.tournee_id) {
@@ -180,9 +210,18 @@ export function traiterFileLivraison() {
               alertesObligations.add(key);
               show({ icon: 'warning', title: 'Livraison incomplète : rouvrez le point', duration: 5000 });
             }
-            return;
+            if (op.payload?.id) livraisonsSautees.add(op.payload.id);
+            continue;
+          }
+          if (status === 404 && CODES_404_TRANSITOIRES.has(code)) {
+            const essais = (Number(op.essais) || 0) + 1;
+            await majOperation({ ...op, essais });
+            planifierReessai(essais - 1);
+            if (idLiv) livraisonsSautees.add(idLiv);
+            continue;
           }
           if (status >= 400 && status < 500 && status !== 429) {
+            await archiverOperationRejetee(op, err);
             console.warn('[livraison]', op.action, err);
             await supprimerOperation(op.op_id);
             notifierChangement();
@@ -213,7 +252,11 @@ export function traiterFileLivraison() {
           }
           if (status >= 400 && status < 500 && status !== 429) {
             console.warn('[livraison] medias.upload', err);
-            await sauverPhotoBlob({ ...photo, envoye: true, envoye_le: new Date().toISOString() });
+            await sauverPhotoBlob({
+              ...photo,
+              rejetee: true,
+              rejet_code: code || `HTTP_${status}`,
+            });
             notifierChangement();
             continue;
           }
