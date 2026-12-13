@@ -11,7 +11,7 @@ import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { createStats } from '../ui/stats.js';
 import { primaryButton, secondaryButton, sectionTitle, sheetHeader, stopLabelContent } from '../ui/clarte.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
-import { getUtilisateur } from '../auth.js';
+import { getConfigLivraison, getUtilisateur } from '../auth.js';
 import { couleurTournee } from '../bureau-format.js';
 import { nomArret } from '../v11.js';
 import { clockLabel } from '../core/prediction.js';
@@ -172,7 +172,25 @@ function detail(state) {
         ? ` · ${clock(timeDebut)} → ${clock(timeFin)}`
         : (timeFin ? ` · ${clock(timeFin)}` : (timeDebut ? ` · ${clock(timeDebut)}` : ''));
       const libelleEtat = `${stateText[stop.status] ?? 'En cours'}${horaires}`;
-      return el('div', { className: 'pl-order' }, [
+      const peutOuvrirFiche = Boolean(stop.livraison)
+        || (Boolean(getConfigLivraison()?.activite) && (stop.status === 'done' || stop.status === 'failed'));
+      const row = el('div', {
+        className: 'pl-order',
+        ...(peutOuvrirFiche ? {
+          attrs: { role: 'button', tabindex: '0', style: 'cursor:pointer' },
+          on: {
+            click: () => void import('../livraison/fiche.js').then((m) =>
+              m.ouvrirFicheLivraison({ arretId: stop.id, stop, tour })),
+            keydown: (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                void import('../livraison/fiche.js').then((m) =>
+                  m.ouvrirFicheLivraison({ arretId: stop.id, stop, tour }));
+              }
+            },
+          },
+        } : {}),
+      }, [
         el('span', { className: `pl-dot pl-dot--sm ${stop.status === 'done' ? 'pl-dot--done' : stop.status === 'failed' ? 'pl-dot--failed' : 'pl-dot--skipped'}`, text: String(stop.order) }),
         el('div', { className: `pl-order__body${index === tour.stops.length - 1 ? ' pl-order__body--last' : ''}` }, [
           el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
@@ -182,6 +200,7 @@ function detail(state) {
             : null,
         ]),
       ]);
+      return row;
     })),
     tour.source === 'serveur'
       ? null

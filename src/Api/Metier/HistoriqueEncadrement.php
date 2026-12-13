@@ -7,6 +7,7 @@ use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\HistoriqueRepository;
+use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Services\EcartTournee;
 use PrimeLogistics\Services\StatutTourneeService;
@@ -296,6 +297,8 @@ $router->register('historique.detail', static function (Request $request) use ($
         return (int) $a['position'] <=> (int) $b['position'];
     });
     $reference = EcartTournee::referenceFin($t, $pausesInfo['terminees_s']);
+    $livraisonsParArret = (new LivraisonsRepository($pdo, $entrepriseId))
+        ->statutsParArrets(array_map(static fn (array $a): string => (string) $a['arret_id'], $arrets));
     Response::success(['detail' => [
         'type' => 'tournee',
         'id' => $id,
@@ -314,12 +317,16 @@ $router->register('historique.detail', static function (Request $request) use ($
         'sur_place_s' => $t['sur_place_s'] !== null ? (int) $t['sur_place_s'] : null,
         'pauses_s' => (int) $t['pauses_s'],
         'ecart_min' => EcartTournee::minutes($t, $pausesInfo['terminees_s'], $pausesInfo['en_cours']),
-        'arrets' => array_map(static function (array $a) use ($statuts): array {
+        'arrets' => array_map(static function (array $a) use ($statuts, $livraisonsParArret): array {
             $duree = ($a['arrivee_reelle'] !== null && $a['fin_sur_place'] !== null)
                 ? max(0, (int) strtotime((string) $a['fin_sur_place']) - (int) strtotime((string) $a['arrivee_reelle']))
                 : null;
+            $aid = (string) $a['arret_id'];
             return [
+                'id' => $aid,
                 'ordre_prevu' => (int) $a['position'] + 1,
+                'numero' => $a['numero'] ?? null,
+                'type' => $a['type'] ?? 'magasin',
                 'nom' => (string) $a['nom'],
                 'adresse' => $a['adresse'],
                 'lat' => $a['lat'] !== null ? (float) $a['lat'] : null,
@@ -332,6 +339,7 @@ $router->register('historique.detail', static function (Request $request) use ($
                 'duree_sur_place_s' => $duree,
                 'motif_echec' => $a['motif_echec'],
                 'note' => $a['note'],
+                'livraison' => $livraisonsParArret[$aid] ?? null,
             ];
         }, $arrets),
         'pauses' => array_map(static fn (array $p): array => [

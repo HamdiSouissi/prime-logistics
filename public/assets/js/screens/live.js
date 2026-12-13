@@ -268,7 +268,7 @@ function depotActions(tour) {
 }
 
 /** Une ligne de la liste « Tous les arrêts ». */
-function stopLine(stop, { active, eta }) {
+function stopLine(stop, { active, eta, tour }) {
   const state = stopState(stop);
   let dot; let right; let tone = '';
   if (state === 'done') {
@@ -290,11 +290,16 @@ function stopLine(stop, { active, eta }) {
   const struck = ['done', 'failed', 'skipped'].includes(state);
   return el('div', {
     className: `pl-order pl-live-row${active ? ' is-active' : ''}`,
-    // V1.4 : toucher un arrêt avec livraison en cours rouvre la feuille à son étape.
+    // V1.4 : toucher un arrêt livré/échec ouvre la fiche, un arrêt en cours rouvre la feuille.
     on: {
       click: () => {
         if (stop.status === 'arrived' && protocolePourArret(stop)) {
           void ouvrirFeuilleLivraison(stop);
+          return;
+        }
+        if ((state === 'done' || state === 'failed') && protocolePourArret(stop)) {
+          void import('../livraison/fiche.js').then((m) =>
+            m.ouvrirFicheLivraison({ arretId: stop.id, stop, tour }));
           return;
         }
         void import('../point-sheet.js').then((module) => module.openPointSheet(stop));
@@ -527,6 +532,7 @@ export function renderLive(root, state) {
     const ligne = stopLine(stop, {
       active: stop.id === current?.id,
       eta: forecast?.etaAt?.[stop.id] ?? stop.etaAt,
+      tour,
     });
     lignesEta.set(stop.id, ligne.querySelector('.pl-live-row__state'));
     return ligne;

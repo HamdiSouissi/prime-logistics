@@ -76,4 +76,17 @@
 .lv-stats b{font-size:18px;white-space:nowrap}
 .lv-dot{width:10px;height:10px;border-radius:5px;flex:none}
 .lv-link{font-size:14px;font-weight:600;color:#0A6CE0;background:none;border:0;padding:0;cursor:pointer}
+.lv-shot.purged{background:rgba(120,120,128,.25);color:#545458;font-size:11px;justify-content:center;align-items:center;text-align:center;cursor:default}
 @media (prefers-reduced-motion:reduce){.lv-sw::after{transition:none}}
+@media print{
+  @page{size:A4 portrait;margin:12mm}
+  body.lv-impression>*:not(#lv-impression){display:none!important}
+  body.lv-impression #lv-impression{display:block!important;background:#fff;color:#000;font-size:11pt;line-height:1.4;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  #lv-impression h1{font-size:16pt;margin:0 0 6px}
+  #lv-impression h2{font-size:12pt;margin:14px 0 6px;border-bottom:1px solid #ccc;padding-bottom:2px}
+  #lv-impression table{width:100%;border-collapse:collapse;margin-top:6px;font-size:10pt}
+  #lv-impression th,#lv-impression td{border-bottom:1px solid #e0e0e0;padding:4px 6px;text-align:left}
+  #lv-impression .imp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+  #lv-impression .imp-shot{break-inside:avoid;border:1px solid #ddd;border-radius:6px;padding:4px;text-align:center;font-size:9pt}
+  #lv-impression .imp-shot img{width:100%;max-height:150px;object-fit:cover;display:block}
+}

@@ -6,6 +6,8 @@
 
 import { clear, el } from '../ui/dom.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
+import { getConfigLivraison } from '../auth.js';
+import { ouvrirFicheLivraison } from '../livraison/fiche.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import {
   couleurTournee, nomCourt, prenomDe,
@@ -894,20 +896,38 @@ function blocDetail() {
   }
   const statutsPoint = { livre: 'Livré', echec: 'Échec', non_visite: 'Non visité', a_venir: 'À venir' };
   blocs.push(el('p', { className: 'cap', text: d.type === 'tournee' ? 'CHRONOLOGIE DES ARRÊTS' : 'POINTS PRÉVUS' }));
-  blocs.push(el('div', { className: 'gc hi-chrono' }, (d.arrets ?? []).map((a, index) => el('div', { className: `hi-arret is-${a.statut}` }, [
-    el('span', { className: 'hi-arret__num num', text: String(index + 1) }),
-    el('div', { className: 'hi-arret__corps' }, [
-      el('div', { className: 'hi-arret__nom ell', text: `${a.nom}${a.supprime ? ' (point supprimé)' : ''}` }),
-      a.adresse ? el('div', { className: 'hi-arret__adr ell', text: a.adresse }) : null,
-      a.statut === 'echec' && (a.motif_echec || a.note)
-        ? el('div', { className: 'hi-arret__echec', text: [a.motif_echec, a.note].filter(Boolean).join(' · ') })
-        : null,
-    ]),
-    el('div', { className: 'hi-arret__heures num' }, [
-      el('div', { text: a.arrivee_reelle ? `${heure(a.arrivee_reelle)} → ${heure(a.fin_sur_place)}` : statutsPoint[a.statut] ?? '' }),
-      a.duree_sur_place_s ? el('div', { className: 'hi-arret__duree', text: `${dureeS(a.duree_sur_place_s)} sur place` }) : null,
-    ]),
-  ]))));
+  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  blocs.push(el('div', { className: 'gc hi-chrono' }, (d.arrets ?? []).map((a, index) => {
+    const ouvrable = Boolean(a.livraison || (activiteActive && a.id && (a.statut === 'livre' || a.statut === 'echec')));
+    const ligne = el('div', { className: `hi-arret is-${a.statut}` }, [
+      el('span', { className: 'hi-arret__num num', text: String(index + 1) }),
+      el('div', { className: 'hi-arret__corps' }, [
+        el('div', { className: 'hi-arret__nom ell', text: `${a.nom}${a.supprime ? ' (point supprimé)' : ''}` }),
+        a.adresse ? el('div', { className: 'hi-arret__adr ell', text: a.adresse }) : null,
+        a.statut === 'echec' && (a.motif_echec || a.note)
+          ? el('div', { className: 'hi-arret__echec', text: [a.motif_echec, a.note].filter(Boolean).join(' · ') })
+          : null,
+      ]),
+      el('div', { className: 'hi-arret__heures num' }, [
+        el('div', { text: a.arrivee_reelle ? `${heure(a.arrivee_reelle)} → ${heure(a.fin_sur_place)}` : statutsPoint[a.statut] ?? '' }),
+        a.duree_sur_place_s ? el('div', { className: 'hi-arret__duree', text: `${dureeS(a.duree_sur_place_s)} sur place` }) : null,
+      ]),
+    ]);
+    if (ouvrable) {
+      ligne.style.cursor = 'pointer';
+      ligne.setAttribute('role', 'button');
+      ligne.setAttribute('tabindex', '0');
+      const ouvrir = () => void ouvrirFicheLivraison({ arretId: a.id, stop: a, tour: d });
+      ligne.addEventListener('click', ouvrir);
+      ligne.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          ouvrir();
+        }
+      });
+    }
+    return ligne;
+  })));
   if ((d.pauses ?? []).length > 0) {
     blocs.push(el('p', { className: 'cap', text: 'PAUSES' }));
     blocs.push(el('div', { className: 'gc hi-chrono' }, d.pauses.map((p) => el('div', { className: 'hi-arret' }, [

@@ -11,6 +11,7 @@ use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -41,18 +42,21 @@ use PrimeLogistics\Services\TspSolver;
  * @param list<array<string, mixed>> $arrets arrêts de la tournée (ArretsRepository::pourExport)
  * @return array<string, mixed>
  */
-function ligneTourneeHistorique(array $row, array $arrets): array
+function ligneTourneeHistorique(array $row, array $arrets, array $livraisonsParArret = []): array
 {
     $statuts = ['prevu' => 'pending', 'fait' => 'done', 'echec' => 'failed', 'saute' => 'skipped'];
     $stops = [];
     foreach ($arrets as $arret) {
+        $aid = (string) $arret['arret_id'];
         $stops[] = [
-            'id' => (string) $arret['arret_id'],
+            'id' => $aid,
             'order' => (int) $arret['position'],
+            'numero' => $arret['numero'] ?? null,
             'nom' => $arret['nom'],
             'label' => $arret['adresse'],
             'type' => $arret['type'],
             'enseigne' => $arret['enseigne'],
+            'livraison' => $livraisonsParArret[$aid] ?? null,
             'window' => $arret['creneau_debut'] || $arret['creneau_fin']
                 ? ['start' => $arret['creneau_debut'], 'end' => $arret['creneau_fin']]
                 : null,
@@ -137,12 +141,16 @@ $router->register('history.list', static function (Request $request) use ($sessi
     // Arrêts et lieux des tournées : colonnes de l'export (V1.1.2).
     $arretsParTournee = [];
     $ids = array_map(static fn (array $row): string => (string) $row['id'], $rows);
+    $tousArrets = [];
     foreach ((new ArretsRepository($pdoDeSession($session), (string) $session['entreprise_id']))->pourExport($ids) as $arret) {
         $arretsParTournee[(string) $arret['tournee_id']][] = $arret;
+        $tousArrets[] = (string) $arret['arret_id'];
     }
+    $livraisonsParArret = (new LivraisonsRepository($pdoDeSession($session), (string) $session['entreprise_id']))
+        ->statutsParArrets($tousArrets);
     $list = [];
     foreach ($rows as $row) {
-        $list[] = ligneTourneeHistorique($row, $arretsParTournee[(string) $row['id']] ?? []);
+        $list[] = ligneTourneeHistorique($row, $arretsParTournee[(string) $row['id']] ?? [], $livraisonsParArret);
     }
     Response::success(['tours' => $list]);
 });
@@ -169,5 +177,7 @@ $router->register('history.detail', static function (Request $request) use ($ses
         Response::error('FORBIDDEN', 'Vous ne pouvez consulter que vos propres tournées.', 403);
     }
     $arrets = (new ArretsRepository($pdo, $entrepriseId))->pourExport([$id]);
-    Response::success(['tour' => ligneTourneeHistorique($row, $arrets)]);
+    $livraisonsParArret = (new LivraisonsRepository($pdo, $entrepriseId))
+        ->statutsParArrets(array_map(static fn (array $a): string => (string) $a['arret_id'], $arrets));
+    Response::success(['tour' => ligneTourneeHistorique($row, $arrets, $livraisonsParArret)]);
 });

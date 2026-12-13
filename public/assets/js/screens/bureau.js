@@ -5,7 +5,9 @@
 
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
-import { getEntreprise } from '../auth.js';
+import { getConfigLivraison, getEntreprise } from '../auth.js';
+import { badgeNumero } from '../livraison/ui.js';
+import { fermerFicheBureau, ouvrirFicheLivraison } from '../livraison/fiche.js';
 import { couleurTournee, nomCourt, prenomDe } from '../bureau-format.js';
 import { showToast } from '../ui/toast.js';
 import { getState, SCREENS, setState } from '../state.js';
@@ -200,8 +202,22 @@ function renderDetailTournee(root, tour) {
     }, [svgCentrer(), document.createTextNode('Centrer')]),
   ]);
 
+  const activiteActive = Boolean(getConfigLivraison()?.activite);
   const arrets = tour.arrets ?? [];
   const suivantIndex = arrets.findIndex((arret) => arret.statut === 'a_venir');
+  let ligneSelectionnee = null;
+  const selectionnerLigne = (row) => {
+    if (ligneSelectionnee && ligneSelectionnee !== row) {
+      ligneSelectionnee.style.background = '';
+      ligneSelectionnee.style.boxShadow = '';
+    }
+    ligneSelectionnee = row;
+    if (row) {
+      row.style.background = 'rgba(10,132,255,.12)';
+      row.style.boxShadow = 'inset 3px 0 0 #0A84FF';
+    }
+  };
+
   const lignesArrets = arrets.map((arret, index) => {
     const num = String(index + 1);
     const livree = arret.statut === 'livre';
@@ -209,6 +225,54 @@ function renderDetailTournee(root, tour) {
     const suivant = index === suivantIndex && tour.statut === 'en_cours';
     const heureDone = heureCourte(arret.fin_sur_place ?? arret.arrivee_reelle);
     const heurePrevue = heureCourte(arret.arrivee_prevue);
+    const liv = arret.livraison || null;
+
+    if (activiteActive) {
+      const badgeNum = badgeNumero(arret);
+      badgeNum.style.minWidth = '48px';
+      let droite = null;
+      if (liv?.statut === 'verrouillee' || (livree && !liv)) {
+        droite = el('span', { className: 'lv-tag t-g', text: heureDone !== '—' ? heureDone : 'Livrée' });
+      } else if (liv?.statut === 'en_cours') {
+        droite = el('span', { className: 'lv-tag t-o', text: `Étape ${liv.etape_courante || 'A'}` });
+      } else if (echec || liv?.statut === 'echec') {
+        droite = el('span', { className: 'lv-tag t-r', text: 'Échec' });
+      } else {
+        droite = el('span', { className: 'lv-sub num', text: heurePrevue !== '—' ? `~${heurePrevue}` : '—' });
+      }
+
+      const ouvrable = Boolean(liv || livree || echec);
+      const row = el('div', { className: `row${suivant ? ' sd-row--current' : ''}` }, [
+        badgeNum,
+        el('span', { className: 'sd-stop-body' }, [
+          el('span', { className: `ell sd-stop-name${livree ? ' sd-stop-name--done' : (suivant ? ' sd-stop-name--current' : '')}`, text: arret.nom || `Arrêt ${num}` }),
+          echec && arret.motif_echec ? el('span', { className: 'sub ell sd-stop-sub sd-stop-sub--fail', text: arret.motif_echec }) : null,
+        ]),
+        droite,
+      ]);
+      if (ouvrable) {
+        row.style.cursor = 'pointer';
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        const activer = () => {
+          selectionnerLigne(row);
+          void ouvrirFicheLivraison({
+            arretId: arret.id,
+            stop: arret,
+            tour,
+            surFermer: () => selectionnerLigne(null),
+          });
+        };
+        row.addEventListener('click', activer);
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            activer();
+          }
+        });
+      }
+      return row;
+    }
 
     if (livree) {
       return el('div', { className: 'row' }, [
@@ -441,6 +505,7 @@ export function renderEnDirect(root, state) {
     renderDetailTournee(root, detail);
     return;
   }
+  fermerFicheBureau();
   clear(root);
   root.dataset.ecran = 'endirect';
 
