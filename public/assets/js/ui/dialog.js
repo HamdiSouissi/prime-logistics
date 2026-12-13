@@ -1,9 +1,13 @@
 import { el } from './dom.js';
 import { closeOverlay } from './overlay.js';
 import { trapFocus } from './focus-trap.js';
+import { ileBureauActive, confirmerIleBooleen } from './ile-bureau.js';
 
 /** Dialogue de confirmation centré, fermable par Échap et par clic extérieur. */
 export function confirmDialog({ title, message, confirmLabel = 'Confirmer', cancelLabel = 'Annuler', danger = false }) {
+  if (ileBureauActive()) {
+    return confirmerIleBooleen({ titre: title, message, libelleConfirmer: confirmLabel, libelleAnnuler: cancelLabel, danger });
+  }
   return new Promise((resolve) => {
     const root = document.getElementById('dialog-root');
     if (!root) {

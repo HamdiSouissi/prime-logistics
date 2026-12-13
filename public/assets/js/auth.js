@@ -15,6 +15,7 @@ import { viderCachePlanning } from './planning-actions.js';
 import { getState, setState, SCREENS } from './state.js';
 import { loadSettings, saveSettings } from './storage.js';
 import { proposerNotificationsSiPertinent, synchroniserAbonnementPush } from './push.js';
+import { viderIle } from './ui/ile-bureau.js';
 
 let utilisateur = null;
 let entreprise = null;
@@ -292,6 +293,7 @@ export function apresDeconnexion() {
   for (const node of document.querySelectorAll('.lg-alert-backdrop, .lg-panel-backdrop')) {
     node.remove();
   }
+  viderIle();
   setState({ screen: SCREENS.LOGIN });
 }
 

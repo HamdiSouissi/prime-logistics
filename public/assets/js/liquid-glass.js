@@ -7,6 +7,7 @@ import { el } from './ui/dom.js';
 import { apiRequest } from './api.js';
 import { ICONE_TOURNEES_SVG } from './ui/icones-dock.js';
 import { clearIsland } from './ui/island.js';
+import { ileBureauActive, notifierIle, viderIle } from './ui/ile-bureau.js';
 import { estModeCompte, getConfigLivraison, getUtilisateur } from './auth.js';
 // Audit ARC-04 : import dynamique (planning-actions importe déjà ce module : plus de cycle).
 const openPlanning = () => import('./planning-actions.js').then((m) => m.openPlanning());
@@ -277,6 +278,19 @@ let notificationTimer = 0;
  * Renvoie une fonction qui ferme la notification.
  */
 export function notifierBureau(message, { ton = 'success', detail = '', duree = 2200, actionLabel = null, onAction = null } = {}) {
+  if (ileBureauActive()) {
+    const estDanger = ton === 'danger' || ton === 'warning';
+    const tonIle = estDanger ? 'erreur' : ton === 'success' ? 'succes' : 'info';
+    const avecAction = Boolean(actionLabel && typeof onAction === 'function');
+    return notifierIle({
+      type: avecAction ? 'action' : tonIle,
+      ton: avecAction ? tonIle : undefined,
+      titre: String(message ?? ''),
+      detail: detail ? String(detail) : '',
+      duree: Number(duree) === 0 ? 0 : (avecAction ? Math.max(1000, Number(duree) || 5000) : Math.max(1000, Number(duree) || 2200)),
+      action: avecAction ? { libelle: String(actionLabel), onClick: () => { void onAction(); } } : null,
+    });
+  }
   const bureauRoot = document.getElementById('bureau-root');
   if (!bureauRoot) return () => {};
   const existante = bureauRoot.querySelector('.lg-notification[data-bureau-toast="1"]');
@@ -451,6 +465,7 @@ function synchroniserDomChauffeur(masquer) {
   const demo = document.getElementById('demo-root');
   if (demo) demo.hidden = masquer || estModeCompte() || getUtilisateur() !== null;
   if (masquer) clearIsland();
+  else viderIle();
 }
 
 export function initLiquidGlass() {

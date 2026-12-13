@@ -1,5 +1,6 @@
 // Indicateur d'activité iOS et capsule de verre partagés (Liquid Glass).
 import { el } from './dom.js';
+import { ileBureauActive, activiteIle } from './ile-bureau.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const DELAI_APPARITION_MS = 150;
@@ -129,6 +130,9 @@ export function afficherCapsuleActivite({
   delaiMs = DELAI_APPARITION_MS,
   dureeMinMs = DUREE_MIN_AFFICHAGE_MS,
 } = {}) {
+  if (ileBureauActive()) {
+    return activiteIle({ titre, detail, delaiMs, dureeMinMs });
+  }
   let annulee = false;
   let affichee = false;
   let fermee = false;

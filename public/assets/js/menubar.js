@@ -18,6 +18,8 @@ import { reinitialiserFenetres } from './lg-windows.js';
 import { estMouvementReduit } from './lg-animations.js';
 import { getMapInstance, setAffichageCarte, setTraficCarte } from './map.js';
 import { VERSION_APPLI } from './version.js';
+import { notifierIle, ileBureauActive } from './ui/ile-bureau.js';
+import { couleurTournee } from './bureau-format.js';
 import {
   abonnerLive,
   arreterLiveBarre,
@@ -26,9 +28,11 @@ import {
   formaterDateBarre,
   formaterIlYa,
   getDernierLive,
+  nomCourtTournee,
   resumeLive,
 } from './menubar-donnees.js';
 import {
+  alertesCoupees,
   alertesCoupeesJusqua,
   basculerAlertesCoupees,
   effacerToutesNotifs,
@@ -1130,8 +1134,13 @@ export function initBarreMenus() {
       dernierUserIdNotif = uid;
       premierChargementNotif = true;
     }
+    const idsAvant = new Set((lireNotifs(uid).items ?? []).map((it) => it.id));
+    const premier = premierChargementNotif;
     etatNotifs = enregistrerDepuisLive(uid, data?.tours, premierChargementNotif);
     premierChargementNotif = false;
+    if (!premier && !alertesCoupees()) {
+      annoncerNouvellesNotifs(etatNotifs.items.filter((it) => !idsAvant.has(it.id) && !it.lu), data?.tours, uid);
+    }
     majBadgeNotifs();
     if (panneauOuvert?.id === 'notifs') {
       remplirPanneauNotifs();
@@ -1241,6 +1250,34 @@ function remplirPanneauDirect() {
 
 function userIdCourant() {
   return String(getUtilisateur()?.id ?? 'anon');
+}
+
+/** Montre dans l'île les nouveaux événements en direct (3 au plus, du plus ancien au plus récent). */
+function annoncerNouvellesNotifs(nouvelles, tours, uid) {
+  if (!ileBureauActive() || nouvelles.length === 0) return;
+  for (const item of nouvelles.slice(0, 3).reverse()) {
+    const tour = (Array.isArray(tours) ? tours : []).find((t) => String(t?.id ?? '') === item.tourId) ?? null;
+    notifierIle({
+      type: 'evenement',
+      important: item.type === 'echec' || item.type === 'retard',
+      duree: item.type === 'terminee' ? 4000 : 6000,
+      tournee: {
+        code: nomCourtTournee(tour?.tournee_type?.nom),
+        couleur: couleurTournee(tour?.tournee_type?.nom),
+      },
+      titre: item.titre,
+      detail: item.detail,
+      heure: formaterIlYa(Date.now() - item.creeLe),
+      action: {
+        libelle: 'Voir',
+        onClick: () => {
+          etatNotifs = marquerNotifLue(uid, item.id);
+          majBadgeNotifs();
+          actionSuiviEnDirect(item.tourId || null);
+        },
+      },
+    });
+  }
 }
 
 function majBadgeNotifs() {

@@ -11,6 +11,7 @@
 // - une notification qui attend une action (installer, spinner…) cède la place puis revient ;
 // - glisser la capsule vers le haut la ferme.
 import { el, icon } from './dom.js';
+import { notifierIle, ileBureauActive } from './ile-bureau.js';
 
 const DEFAULT_DURATION = 2200;
 const QUEUED_DURATION = 1400;
@@ -304,6 +305,24 @@ function advance(requeue = false, skipDismiss = false) {
  * (mise à jour PWA, hors ligne, synchronisation, erreurs) part alors dans les
  * notifications Liquid Glass du bureau au lieu d'être perdue.
  */
+/** Ordinateur (admin / dispatcher) : le message part dans l'île de notifications. */
+function versIle(item) {
+  const erreur = item.role === 'alert' || item.icon === 'warning' || item.tone === 'error';
+  const ton = erreur ? 'erreur' : item.tone === 'success' ? 'succes' : 'info';
+  const type = item.spinner ? 'chargement' : item.action ? 'action' : ton;
+  return notifierIle({
+    type,
+    ton: type === 'action' ? ton : undefined,
+    titre: item.title,
+    detail: item.detail,
+    duree: item.spinner ? 0 : item.duration,
+    action: item.action ? { libelle: item.action.label, onClick: item.action.onClick } : null,
+    onTap: item.onTap,
+    onFermer: item.onDismiss,
+    quand: item.when,
+  });
+}
+
 function versBureau(item) {
   let fermer = null;
   let fermeeAvant = false;
@@ -331,7 +350,7 @@ function versBureau(item) {
 export function show(options = {}) {
   const item = normalize(options);
   if (document.body?.classList.contains('role-bureau') && document.getElementById('bureau-root')) {
-    return versBureau(item);
+    return ileBureauActive() ? versIle(item) : versBureau(item);
   }
   const dismiss = () => {
     item.dismissed = true;

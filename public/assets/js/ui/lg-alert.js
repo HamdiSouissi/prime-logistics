@@ -1,11 +1,12 @@
 // Composant d'alerte Apple Liquid Glass partagé (bureau).
 import { el } from './dom.js';
 import { animerFermetureAlerte, animerOuvertureAlerte } from '../lg-animations.js';
+import { ileBureauActive, confirmerIle } from './ile-bureau.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let compteurId = 0;
 
-function creerIconeAlerte(type, taille = 52) {
+export function creerIconeAlerte(type, taille = 52) {
   compteurId += 1;
   const uid = `lg-alert-grad-${compteurId}`;
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -315,6 +316,9 @@ export function ouvrirAlerte({
   onAvantEntree = null,
   restaurerFocus = null,
 } = {}) {
+  if (ileBureauActive() && (corps === null || corps === undefined) && boutons.length >= 1 && boutons.length <= 2) {
+    return confirmerIle({ icone, titre, message, boutons, onFermer, restaurerFocus });
+  }
   const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const titleId = `lg-alert-title-${++compteurId}`;
 

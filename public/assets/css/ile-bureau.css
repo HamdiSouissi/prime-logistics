@@ -1,0 +1,278 @@
+/* Île de notifications — bureau (admin / dispatcher, ordinateur). Design validé le 13/12/2026. */
+#ile-bureau-root {
+  position: fixed;
+  top: 5px;
+  left: 50%;
+  width: 0;
+  height: 0;
+  z-index: 1200;
+  pointer-events: none;
+}
+
+.ile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: 380px;
+  height: 56px;
+  border-radius: 28px;
+  overflow: hidden;
+  pointer-events: auto;
+  color: #1D1D1F;
+  font-family: inherit;
+  transform-origin: 50% 0;
+  transform: translateX(-50%) translateY(0) scale(1);
+  opacity: 1;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, .10) 55%, rgba(255, 255, 255, .22));
+  -webkit-backdrop-filter: blur(7px) saturate(190%) brightness(1.08);
+  backdrop-filter: blur(7px) saturate(190%) brightness(1.08);
+  box-shadow:
+    inset 1.5px 1.5px 1px rgba(255, 255, 255, .95),
+    inset -1px -1px 1px rgba(255, 255, 255, .45),
+    inset 0 0 22px rgba(255, 255, 255, .35),
+    0 0 0 .5px rgba(0, 0, 0, .12),
+    0 16px 40px rgba(0, 0, 0, .16),
+    0 2px 6px rgba(0, 0, 0, .08);
+  transition:
+    width .56s cubic-bezier(.32, 1.32, .42, 1),
+    height .56s cubic-bezier(.32, 1.32, .42, 1),
+    border-radius .5s cubic-bezier(.32, 1.32, .42, 1),
+    transform .52s cubic-bezier(.32, 1.32, .42, 1),
+    opacity .18s ease;
+}
+
+/* Pilule de départ / d'arrivée, cachée dans la barre de menus. */
+.ile.is-ferme {
+  width: 150px !important;
+  height: 28px !important;
+  border-radius: 14px !important;
+  opacity: 0;
+  transform: translateX(-50%) translateY(-14px) scale(.55, .6);
+  pointer-events: none;
+}
+
+/* Disparition : rétrécit en accélérant et remonte. */
+.ile.is-sortie {
+  transition:
+    width .34s cubic-bezier(.55, 0, .7, .2),
+    height .34s cubic-bezier(.55, 0, .7, .2),
+    border-radius .3s ease,
+    transform .34s cubic-bezier(.55, 0, .7, .2),
+    opacity .26s ease .08s;
+}
+
+.ile.is-survol:not(.ile--confirmation) {
+  transform: translateX(-50%) translateY(0) scale(1.03);
+}
+
+.ile__contenu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 0 12px;
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+  transition: opacity .26s ease, filter .26s ease, transform .3s cubic-bezier(.3, 1.3, .5, 1);
+}
+
+.ile__contenu.is-cache {
+  opacity: 0;
+  filter: blur(6px);
+  transform: scale(.96);
+  transition-duration: .12s, .12s, .12s;
+}
+
+.ile__icone {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.ile__icone--info { background: #0A84FF; }
+.ile__icone--succes { background: #30D158; }
+.ile__icone--erreur { background: #FF453A; }
+.ile__icone--neutre { background: #8E8E93; }
+.ile__icone--chargement { background: #3A3A3C; }
+.ile__icone--tournee { border-radius: 9px; } /* fond = couleur de la tournée, en style en ligne */
+
+.ile__textes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ile__titre {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1D1D1F;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ile__detail {
+  font-size: 12.5px;
+  color: #5E5E63;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ile__heure {
+  flex: none;
+  font-size: 12px;
+  color: #6E6E73;
+  font-variant-numeric: tabular-nums;
+}
+
+.ile__btn {
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 15px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: rgba(0, 0, 0, .06);
+  color: #1D1D1F;
+  transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), background .2s ease;
+}
+.ile__btn:hover { background: rgba(0, 0, 0, .10); }
+.ile__btn:active { transform: scale(.94); }
+.ile__btn--lien { color: #0A84FF; }
+.ile__btn--bleu { background: #0A84FF; color: #fff; }
+.ile__btn--bleu:hover { background: #0077ED; }
+.ile__btn--rouge { background: #FF453A; color: #fff; }
+.ile__btn--rouge:hover { background: #F0362B; }
+
+.ile__fermer {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: rgba(0, 0, 0, .06);
+  color: #6E6E73;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ile__fermer:hover { background: rgba(0, 0, 0, .10); }
+.ile__btn:focus-visible,
+.ile__fermer:focus-visible {
+  outline: 2px solid #0A84FF;
+  outline-offset: 2px;
+}
+
+.ile__anneau {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  transform: rotate(-90deg);
+}
+.ile__anneau-piste { stroke: rgba(0, 0, 0, .10); }
+.ile__anneau-reste { stroke: #FF9F0A; stroke-linecap: round; }
+.ile.is-survol .ile__anneau-reste { animation-play-state: paused; }
+
+@keyframes ile-anneau { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 69.12; } }
+@keyframes ile-tourne { to { transform: rotate(360deg); } }
+.ile__spinner { animation: ile-tourne .9s linear infinite; }
+
+/* Confirmation */
+.ile--confirmation { border-radius: 30px; }
+.ile__contenu--confirmation {
+  height: auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 18px 18px 16px;
+  text-align: center;
+}
+.ile__contenu--confirmation .tt-alert__icon { flex: none; margin: 0; }
+.ile__conf-titre {
+  margin: 4px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1D1D1F;
+}
+.ile__conf-message {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #5E5E63;
+}
+.ile__conf-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+}
+.ile__conf-actions .ile__btn {
+  flex: 1;
+  height: 34px;
+  border-radius: 17px;
+}
+
+/* Pastille « +N » : messages en attente, à 8 px à droite de l'île. */
+.ile-plus {
+  position: absolute;
+  top: 16px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1D1D1F;
+  white-space: nowrap;
+  pointer-events: none;
+  background: rgba(255, 255, 255, .7);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 4px 12px rgba(0, 0, 0, .12);
+}
+.ile-plus[hidden] { display: none; }
+
+/* Léger voile sous une confirmation. */
+.ile-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 1190;
+  background: rgba(0, 0, 0, .10);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .3s ease;
+}
+.ile-voile.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ile,
+  .ile.is-sortie,
+  .ile__contenu,
+  .ile-voile { transition: opacity .15s ease !important; }
+  .ile.is-ferme { transform: translateX(-50%); }
+  .ile.is-survol:not(.ile--confirmation) { transform: translateX(-50%); }
+  .ile__contenu.is-cache { filter: none; transform: none; }
+  .ile__spinner { animation-duration: 1.8s; }
+}
