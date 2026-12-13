@@ -929,10 +929,10 @@ export function construireContenuMenu(panneau, items) {
         click: (event) => {
           event.stopPropagation();
           if (disabled) return;
-          // macOS : l'élément choisi clignote, puis le menu s'efface.
+          // macOS : l'élément choisi clignote pendant le délai avant la fermeture.
           const reduit = mouvementReduitMenu();
-          if (!reduit) btn.classList.add('pl-menu__item--choisi');
           fermerPanneauBarre({ delai: reduit ? 0 : DUREE_CLIGNOTEMENT_MENU });
+          if (!reduit) btn.classList.add('pl-menu__item--choisi');
           item.action?.();
         },
       },
