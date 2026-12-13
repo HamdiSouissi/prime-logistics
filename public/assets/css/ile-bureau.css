@@ -266,6 +266,40 @@
   pointer-events: auto;
 }
 
+/* Menus d'actions (⋯) dans l'île. */
+.ile__menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  margin-top: 10px;
+}
+.ile__menu-item {
+  height: 36px;
+  border: 0;
+  border-radius: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0066CC;
+  background: rgba(255, 255, 255, .55);
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .06);
+  cursor: pointer;
+  transition: background .15s ease, transform .2s cubic-bezier(.3, 1.4, .5, 1);
+}
+.ile__menu-item:hover { background: rgba(255, 255, 255, .85); }
+.ile__menu-item:active { transform: scale(.97); }
+.ile__menu-item:focus-visible { outline: 2px solid #0A84FF; outline-offset: 2px; }
+.ile__menu-item--danger { color: #D70015; }
+.ile__menu-ic { display: flex; width: 17px; height: 17px; }
+.ile__menu-ic svg { width: 17px; height: 17px; }
+.ile__conf-actions--pile { flex-direction: column; }
+.ile__conf-actions--pile .ile__btn { flex: none; width: 100%; }
+
 @media (prefers-reduced-motion: reduce) {
   .ile,
   .ile.is-sortie,

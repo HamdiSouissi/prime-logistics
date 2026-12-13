@@ -184,6 +184,9 @@ function creerItem(o) {
     // Confirmation uniquement :
     icone: o.icone ?? 'warning',
     message: o.message ?? null,
+    sousTitre: o.sousTitre ? String(o.sousTitre) : '',
+    menu: Array.isArray(o.menu) && o.menu.length > 0 ? o.menu : null,
+    empile: Boolean(o.empile),
     boutons: Array.isArray(o.boutons) ? o.boutons : [],
     restaurerFocus: typeof o.restaurerFocus === 'function' ? o.restaurerFocus : null,
     annuler: () => {},
@@ -276,11 +279,27 @@ function construireConfirmation(item) {
     return node;
   });
   const messageNoeuds = noeuds(item.message);
+  const menu = item.menu
+    ? el('div', { className: 'ile__menu' }, item.menu.map((action) => {
+      const bouton = el('button', {
+        type: 'button',
+        className: `ile__menu-item${action.danger ? ' ile__menu-item--danger' : ''}`,
+      }, [
+        action.icone ? el('span', { className: 'ile__menu-ic', attrs: { 'aria-hidden': 'true' } }, [action.icone]) : null,
+        el('span', { text: action.libelle ?? '' }),
+      ]);
+      bouton.addEventListener('click', () => action.onClick?.());
+      return bouton;
+    }))
+    : null;
+  const empiler = item.empile || item.boutons.length > 2;
   return el('div', { className: 'ile__contenu ile__contenu--confirmation', style: { width: `${VARIANTES.confirmation.largeur}px` } }, [
     creerIconeAlerte(item.icone, 44),
     el('h2', { className: 'ile__conf-titre', attrs: { id: titreId } }, noeuds(item.titre)),
+    item.sousTitre ? el('p', { className: 'ile__conf-message', text: item.sousTitre }) : null,
     messageNoeuds.length > 0 ? el('p', { className: 'ile__conf-message' }, messageNoeuds) : null,
-    boutons.length > 0 ? el('div', { className: 'ile__conf-actions' }, boutons) : null,
+    menu,
+    boutons.length > 0 ? el('div', { className: `ile__conf-actions${empiler ? ' ile__conf-actions--pile' : ''}` }, boutons) : null,
   ]);
 }
 
@@ -550,8 +569,8 @@ export function notifierIle(options = {}) {
  * onClick qui renvoie false = l'île reste ouverte.
  * @returns {{ fermer: () => void }}
  */
-export function confirmerIle({ icone = 'warning', titre, message = null, boutons = [], onFermer = null, restaurerFocus: rendreFocus = null } = {}) {
-  const item = creerItem({ type: 'confirmation', icone, titre, message, boutons, restaurerFocus: rendreFocus });
+export function confirmerIle({ icone = 'warning', titre, message = null, sousTitre = '', menu = null, empile = false, boutons = [], onFermer = null, restaurerFocus: rendreFocus = null } = {}) {
+  const item = creerItem({ type: 'confirmation', icone, titre, message, sousTitre, menu, empile, boutons, restaurerFocus: rendreFocus });
   let fini = false;
   const fermerConf = () => {
     if (fini) return;
@@ -597,6 +616,26 @@ export function confirmerIleBooleen({ titre, message, libelleConfirmer = 'Confir
       onFermer: () => resolve(reponse),
     });
   });
+}
+
+/**
+ * Menu d'actions dans l'île (menus « ⋯ ») : icône, titre, sous-titre, une pilule par action, puis Annuler.
+ * actions : [{ libelle, icone?: Node, danger?: boolean, onClick }]
+ * @returns {{ fermer: () => void }}
+ */
+export function menuIle({ icone = 'pencil', titre, sousTitre = '', actions = [], libelleAnnuler = 'Annuler' } = {}) {
+  let api = null;
+  const menu = actions.filter(Boolean).map((action) => ({
+    libelle: action.libelle,
+    icone: action.icone ?? null,
+    danger: Boolean(action.danger),
+    onClick: () => {
+      api?.fermer();
+      action.onClick?.();
+    },
+  }));
+  api = confirmerIle({ icone, titre, sousTitre, menu, boutons: [{ libelle: libelleAnnuler, role: 'cancel' }] });
+  return api;
 }
 
 /**

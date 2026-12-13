@@ -316,8 +316,8 @@ export function ouvrirAlerte({
   onAvantEntree = null,
   restaurerFocus = null,
 } = {}) {
-  if (ileBureauActive() && (corps === null || corps === undefined) && boutons.length >= 1 && boutons.length <= 2) {
-    return confirmerIle({ icone, titre, message, boutons, onFermer, restaurerFocus });
+  if (ileBureauActive() && (corps === null || corps === undefined) && boutons.length >= 1) {
+    return confirmerIle({ icone, titre, message, boutons, onFermer, restaurerFocus, empile: actionsAlign === 'stack' });
   }
   const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const titleId = `lg-alert-title-${++compteurId}`;

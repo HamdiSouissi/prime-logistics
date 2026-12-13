@@ -24,6 +24,7 @@ import {
 } from '../planning-actions.js';
 import { ouvrirRenommageTourneeLibre, ouvrirTourneeLibre } from './tournee-libre.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { ileBureauActive, menuIle } from '../ui/ile-bureau.js';
 
 const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 const JOURS_SINGULIER = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -567,36 +568,64 @@ function ouvrirActionsAffectationPlanning(tourtype, affectation, dateIso, dureeS
     el('span', { text: libelle }),
   ]);
 
-  const lignes = [
-    creerLigne('Modifier', 'pencil', () => {
-      alerte?.fermer(true);
-      void ouvrirAffectation(dateIso, affectation);
-    }),
+  const actions = [
+    {
+      libelle: 'Modifier',
+      type: 'pencil',
+      danger: false,
+      onClick: () => {
+        void ouvrirAffectation(dateIso, affectation);
+      },
+    },
     estLibre
-      ? creerLigne('Renommer', 'rename', () => {
-        alerte?.fermer(true);
-        ouvrirRenommageTourneeLibre({
-          nomInitial: tourtype.nom,
-          onValider: async (nom) => {
-            await apiRequest('tourneelibre.renommer', { tourtype_id: tourtype.id, nom });
-            notifierBureau('Tournée renommée');
-            viderCachePlanning();
-            await chargerPlanning(true);
-          },
-        });
-      })
+      ? {
+        libelle: 'Renommer',
+        type: 'rename',
+        danger: false,
+        onClick: () => {
+          ouvrirRenommageTourneeLibre({
+            nomInitial: tourtype.nom,
+            onValider: async (nom) => {
+              await apiRequest('tourneelibre.renommer', { tourtype_id: tourtype.id, nom });
+              notifierBureau('Tournée renommée');
+              viderCachePlanning();
+              await chargerPlanning(true);
+            },
+          });
+        },
+      }
       : null,
-    creerLigne('Voir les points', 'points', async () => {
-      alerte?.fermer(true);
-      const { openTourTypeDetail } = await import('../tourtype-actions.js');
-      setState({ tourTypeOrigine: 'planning' });
-      await openTourTypeDetail(tourtype.id);
-    }),
-    creerLigne('Supprimer du planning', 'trash', () => {
-      alerte?.fermer(true);
-      ouvrirConfirmationSuppressionPlanning(tourtype, affectation, dateIso);
-    }, true),
+    {
+      libelle: 'Voir les points',
+      type: 'points',
+      danger: false,
+      onClick: async () => {
+        const { openTourTypeDetail } = await import('../tourtype-actions.js');
+        setState({ tourTypeOrigine: 'planning' });
+        await openTourTypeDetail(tourtype.id);
+      },
+    },
+    {
+      libelle: 'Supprimer du planning',
+      type: 'trash',
+      danger: true,
+      onClick: () => {
+        ouvrirConfirmationSuppressionPlanning(tourtype, affectation, dateIso);
+      },
+    },
   ].filter(Boolean);
+
+  if (ileBureauActive()) {
+    menuIle({
+      icone: 'pencil',
+      titre: tourtype.nom,
+      sousTitre,
+      actions: actions.map((a) => ({ libelle: a.libelle, danger: a.danger, icone: creerIconeActionMenu(a.type), onClick: a.onClick })),
+    });
+    return;
+  }
+
+  const lignes = actions.map((a) => creerLigne(a.libelle, a.type, () => { alerte?.fermer(true); a.onClick(); }, a.danger));
 
   const corps = el('div', {}, [
     el('p', { className: 'tl-planning-sub', text: sousTitre }),
@@ -685,36 +714,60 @@ function ouvrirActionsSansChauffeur(tourtype, dateIso, rowEl) {
     el('span', { text: libelle }),
   ]);
 
-  const lignes = [
-    creerLigne('Affecter', 'person-plus', () => {
-      alerte?.fermer(true);
-      void ouvrirAffectation(dateIso, null, tourtype.id);
-    }),
-    creerLigne('Retirer de ce jour', 'minus-circle', () => {
-      alerte?.fermer(true);
-      void exclureTourneePlanning(tourtype, dateIso, 'jour', rowEl);
-    }, true),
-    creerLigne(`Retirer tous les ${pluriel}`, 'repeat', () => {
-      alerte?.fermer(true);
-      ouvrirAlerte({
-        icone: 'warning',
-        variante: 'apple',
-        actionsAlign: 'split',
-        titre: `Retirer ${tourtype.nom} tous les ${pluriel} ?`,
-        message: `Elle n'apparaîtra plus le ${singulier} sans chauffeur. Vous pourrez la remettre à tout moment.`,
-        boutons: [
-          { libelle: 'Annuler', role: 'cancel' },
-          {
-            libelle: 'Retirer',
-            role: 'destructive-text',
-            onClick: () => {
-              void exclureTourneePlanning(tourtype, dateIso, 'hebdo', rowEl);
+  const actions = [
+    {
+      libelle: 'Affecter',
+      type: 'person-plus',
+      danger: false,
+      onClick: () => {
+        void ouvrirAffectation(dateIso, null, tourtype.id);
+      },
+    },
+    {
+      libelle: 'Retirer de ce jour',
+      type: 'minus-circle',
+      danger: true,
+      onClick: () => {
+        void exclureTourneePlanning(tourtype, dateIso, 'jour', rowEl);
+      },
+    },
+    {
+      libelle: `Retirer tous les ${pluriel}`,
+      type: 'repeat',
+      danger: true,
+      onClick: () => {
+        ouvrirAlerte({
+          icone: 'warning',
+          variante: 'apple',
+          actionsAlign: 'split',
+          titre: `Retirer ${tourtype.nom} tous les ${pluriel} ?`,
+          message: `Elle n'apparaîtra plus le ${singulier} sans chauffeur. Vous pourrez la remettre à tout moment.`,
+          boutons: [
+            { libelle: 'Annuler', role: 'cancel' },
+            {
+              libelle: 'Retirer',
+              role: 'destructive-text',
+              onClick: () => {
+                void exclureTourneePlanning(tourtype, dateIso, 'hebdo', rowEl);
+              },
             },
-          },
-        ],
-      });
-    }, true),
+          ],
+        });
+      },
+    },
   ];
+
+  if (ileBureauActive()) {
+    menuIle({
+      icone: 'pencil',
+      titre: tourtype.nom,
+      sousTitre,
+      actions: actions.map((a) => ({ libelle: a.libelle, danger: a.danger, icone: creerIconeActionMenu(a.type), onClick: a.onClick })),
+    });
+    return;
+  }
+
+  const lignes = actions.map((a) => creerLigne(a.libelle, a.type, () => { alerte?.fermer(true); a.onClick(); }, a.danger));
 
   const corps = el('div', {}, [
     el('p', { className: 'tl-planning-sub', text: sousTitre }),
