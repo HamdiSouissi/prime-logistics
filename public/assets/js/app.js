@@ -56,7 +56,7 @@ import {
   memoriserScrollReglages, restaurerScrollReglages,
 } from './chauffeur-lg.js';
 import { chargerPlanning, openPlanning } from './planning-actions.js';
-import { applyAuthOutcome, chargerConfigLivraison, estModeCompte, getUtilisateur, initAuth } from './auth.js';
+import { applyAuthOutcome, chargerConfigLivraison, estModeCompte, getApercu, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
