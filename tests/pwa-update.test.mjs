@@ -127,9 +127,9 @@ async function testerMiseAJourChromium() {
     }
 
     if (pathName === '/' || pathName === '/index.php') {
-      const html = baseHtml
-        .replace(/v117/g, versionActive)
-        .replace(/v116/g, versionActive);
+      // Version servie lue dans la page réelle (plus de numéro figé : v117 ne correspondait plus à v133).
+      const versionServie = baseHtml.match(/data-asset-version="(v\d+)"/)?.[1] ?? 'v117';
+      const html = baseHtml.split(versionServie).join(versionActive);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(html);
       return;

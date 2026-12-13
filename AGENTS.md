@@ -31,6 +31,8 @@ PWA de tournées de livraison. PHP 8.3 natif + MySQL/PDO + JS natif (modules ES)
 - Clés API uniquement côté serveur ; services externes gratuits et sans carte bancaire.
 - Tout CSS/JS servi qui change = version +1 : `$assetVersion` dans `public/index.php` ET `ASSET_VERSION` dans `public/sw.js` (identiques) ; nouveau fichier ajouté à `SHELL_ASSETS`.
 - Tests : base de TEST uniquement, jamais la base principale. Ne jamais affaiblir un test.
+- Tests pendant le développement d'une version : on n'écrit, ne modifie ni ne lance aucun test. Tout se fait dans la phase de tests, une fois le développement complet de la version terminé, avec `node scripts/tests-complets.mjs`.
+- `tests/archive/` : suites anciennes, ne jamais les lancer ni les corriger.
 - Côté chauffeur : aucun changement visuel sans demande explicite.
 - Git : un commit par lot ; ne JAMAIS pousser (`git push`) : Hamdi pousse lui-même.
 - En cas de doute sur une décision métier : s'arrêter et poser UNE question courte.

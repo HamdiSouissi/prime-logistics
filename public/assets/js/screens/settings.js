@@ -35,6 +35,7 @@ import {
 import { enregistrerEvenement, nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 import { estBureau } from '../liquid-glass.js';
 import { formatHeure24 } from '../ui/format.js';
+import { VERSION_APPLI } from '../version.js';
 import { openInstallGuide } from '../install.js';
 import {
   activerNotifications, desactiverNotifications, endpointPushActuel,
@@ -381,7 +382,7 @@ function sectionsSession() {
   ];
 }
 
-const VERSION = '1.3.2';
+const VERSION = VERSION_APPLI;
 
 function tile(name, tone) {
   return el('span', { className: `settings-tile settings-tile--${tone}` }, [icon(name, 18)]);
