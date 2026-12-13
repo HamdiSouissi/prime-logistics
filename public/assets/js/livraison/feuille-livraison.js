@@ -1433,26 +1433,37 @@ export async function ouvrirFeuilleLivraison(stop) {
     const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
     const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
     const sigId = genererUuid();
+
+    const stock = await moduleStockage();
+    const envoi = await moduleEnvoi();
+    if (stock?.sauverPhotoBlob) {
+      try {
+        await stock.sauverPhotoBlob({
+          id: sigId,
+          blob: pngBlob,
+          mime: 'image/png',
+          type: 'signature',
+          livraison_id: liv.id,
+          chargement_id: null,
+          utilisateur_id: getUtilisateur()?.id ?? null,
+          etape: etapeDef.code,
+          action: actSig?.code || 'signature',
+          pris_le: maintenantIso,
+          envoye: false,
+        });
+      } catch {
+        await stock.supprimerPhotoBlob?.(sigId).catch(() => {});
+        show({ icon: 'warning', title: 'Photo non enregistrée sur le téléphone, reprenez-la', duration: 4000 });
+        await envoi?.journaliserErreurStockage?.('écriture photo refusée');
+        enValidationFinale = false;
+        majBoutonsPied();
+        return;
+      }
+    }
+
     const repCloture = reponseEtape(etapeDef.code);
     if (actTexte) repCloture[actTexte.code] = { texte: nom };
     if (actSig) repCloture[actSig.code] = { media_id: sigId };
-
-    const stock = await moduleStockage();
-    if (stock?.sauverPhotoBlob) {
-      await stock.sauverPhotoBlob({
-        id: sigId,
-        blob: pngBlob,
-        mime: 'image/png',
-        type: 'signature',
-        livraison_id: liv.id,
-        chargement_id: null,
-        utilisateur_id: getUtilisateur()?.id ?? null,
-        etape: etapeDef.code,
-        action: actSig?.code || 'signature',
-        pris_le: maintenantIso,
-        envoye: false,
-      }).catch(() => {});
-    }
 
     liv.medias = (liv.medias ?? []).filter((m) => m.action !== (actSig?.code || 'signature'));
     liv.medias.push({
@@ -1477,11 +1488,10 @@ export async function ouvrirFeuilleLivraison(stop) {
     await sauverNomResponsableMemo(arret.placeId, nom);
     await sauverLivraisonLocale(liv, { immediateEnvoi: true });
 
-    const envoi = await moduleEnvoi();
     if (envoi?.enregistrerOperation) {
       await envoi.enregistrerOperation({
         type: 'livraison.verrouiller',
-        payload: { id: liv.id, verrouille_le: maintenantIso },
+        payload: { id: liv.id, arret_id: liv.arret_id, verrouille_le: maintenantIso },
       });
     }
 

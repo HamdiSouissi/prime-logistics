@@ -282,8 +282,14 @@ function svgPoubelle(taille) {
   return s;
 }
 
-/** Petit popup de verre « Supprimer cette photo ? ». Résout true si l'utilisateur confirme. */
-export function confirmerSuppressionPhoto() {
+/** Boîte de confirmation Apple en verre. Résout true si l'utilisateur confirme. */
+export function confirmerAction({
+  titre,
+  texte = '',
+  labelConfirmer = 'Confirmer',
+  labelAnnuler = 'Annuler',
+  danger = true,
+} = {}) {
   return new Promise((resolve) => {
     const voile = el('div', { className: 'lv-confirm-voile' });
     let releaseFocus = null;
@@ -301,11 +307,16 @@ export function confirmerSuppressionPhoto() {
       className: 'lv-confirm lv-glass',
       attrs: { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'lv-confirm-titre', 'aria-describedby': 'lv-confirm-texte' },
     }, [
-      el('h2', { className: 'lv-confirm__titre', attrs: { id: 'lv-confirm-titre' }, text: 'Supprimer cette photo ?' }),
-      el('p', { className: 'lv-confirm__texte', attrs: { id: 'lv-confirm-texte' }, text: 'Elle sera retirée. Vous pourrez en prendre une autre.' }),
+      el('h2', { className: 'lv-confirm__titre', attrs: { id: 'lv-confirm-titre' }, text: titre || 'Confirmer ?' }),
+      texte ? el('p', { className: 'lv-confirm__texte', attrs: { id: 'lv-confirm-texte' }, text: texte }) : null,
       el('div', { className: 'lv-confirm__actions' }, [
-        el('button', { type: 'button', className: 'lv-pill w', text: 'Annuler', on: { click: () => fin(false) } }),
-        el('button', { type: 'button', className: 'lv-pill lv-pill--danger', text: 'Supprimer', on: { click: () => fin(true) } }),
+        el('button', { type: 'button', className: 'lv-pill w', text: labelAnnuler, on: { click: () => fin(false) } }),
+        el('button', {
+          type: 'button',
+          className: `lv-pill ${danger ? 'lv-pill--danger' : 'k'}`,
+          text: labelConfirmer,
+          on: { click: () => fin(true) },
+        }),
       ]),
     ]);
     voile.addEventListener('click', () => fin(false));
@@ -313,6 +324,17 @@ export function confirmerSuppressionPhoto() {
     document.addEventListener('keydown', surTouche, true);
     try { releaseFocus = trapFocusLocal(boite); } catch { releaseFocus = null; }
     boite.querySelector('button')?.focus();
+  });
+}
+
+/** Petit popup de verre « Supprimer cette photo ? ». Résout true si l'utilisateur confirme. */
+export function confirmerSuppressionPhoto() {
+  return confirmerAction({
+    titre: 'Supprimer cette photo ?',
+    texte: 'Elle sera retirée. Vous pourrez en prendre une autre.',
+    labelConfirmer: 'Supprimer',
+    labelAnnuler: 'Annuler',
+    danger: true,
   });
 }
 

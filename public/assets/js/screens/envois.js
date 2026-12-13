@@ -13,18 +13,22 @@ import {
   etatFile,
   lireCompteurEnvois,
   lireJournalEnvois,
+  renvoyerOperationRejetee,
+  retirerOperationRejetee,
   traiterFileLivraison,
 } from '../livraison/envoi.js';
 import { ouvrirFeuilleLivraison } from '../livraison/feuille-livraison.js';
 import { ouvrirVisionneuse } from '../livraison/photo.js';
 import {
+  etatStockage,
+  lireConfig,
   lireMeta,
   listerChargements,
   listerLivraisons,
   listerOperations,
   listerToutesPhotos,
 } from '../livraison/stockage.js';
-import { badgeNumero, iconeLv } from '../livraison/ui.js';
+import { badgeNumero, confirmerAction, iconeLv } from '../livraison/ui.js';
 
 const VINGT_QUATRE_H_MS = 24 * 3600 * 1000;
 const INTERVALLE_RAFRAICHISSEMENT_MS = 3000;
@@ -122,9 +126,10 @@ function libelleMedia(photo) {
   return act ? `Photo${etape} · ${act}` : `Photo${etape}`;
 }
 
-function decrireErreur({ code, status }) {
+function decrireErreur({ code, status, estRejetee = false }) {
   const c = String(code || '').toUpperCase();
-  const st = Number(status || 0);
+  const statusAbsent = status === undefined || status === null || status === '' || (estRejetee && Number(status) === 0 && c !== 'NETWORK_ERROR');
+  const st = statusAbsent ? 0 : Number(status);
 
   if (c === 'UNAUTHENTICATED' || st === 401 || c === 'CSRF_INVALID' || (st === 403 && c.includes('CSRF'))) {
     return {
@@ -168,7 +173,7 @@ function decrireErreur({ code, status }) {
       codeAffiche: null,
     };
   }
-  if (c === 'NETWORK_ERROR' || st === 0) {
+  if (!statusAbsent && (c === 'NETWORK_ERROR' || st === 0)) {
     return {
       texte: 'Réseau trop faible, nouvel essai automatique.',
       action: null,
@@ -231,7 +236,7 @@ function estDansDernieres24h(iso, maintenant) {
 function formaterLigneJournal(entry) {
   const heure = formaterHeureSec(entry?.at, true) || '--:--:--';
   const action = entry?.action || 'file';
-  if (entry?.resultat === 'ok') return `${heure} · ${action} · OK`;
+  if (entry?.resultat === 'ok') return `${heure} · ${action} · ${entry?.detail || 'OK'}`;
   if (entry?.resultat === 'arret') return `${heure} · file arrêtée : ${entry?.detail || 'raison inconnue'}`;
   if (entry?.resultat === 'ignore') return `${heure} · ${action} · ignoré (${entry?.detail || ''})`;
   const infos = [entry?.status ? String(entry.status) : '', entry?.code || '', entry?.detail || '']
@@ -240,12 +245,54 @@ function formaterLigneJournal(entry) {
   return `${heure} · ${action} · ${infos || 'erreur'}`;
 }
 
+function construireIndexLibellesProtocole(configLiv) {
+  const parCle = new Map();
+  const parCode = new Map();
+  const protos = configLiv?.protocoles;
+  if (!protos || typeof protos !== 'object') return { parCle, parCode };
+  for (const proto of Object.values(protos)) {
+    for (const etape of proto?.definition?.etapes || []) {
+      for (const act of etape?.actions || []) {
+        if (!act?.code) continue;
+        const lib = act.libelle || LABELS_ACTIONS[act.code] || null;
+        if (!lib) continue;
+        if (etape.code) parCle.set(`${etape.code}:${act.code}`, lib);
+        if (!parCode.has(act.code)) parCode.set(act.code, lib);
+      }
+    }
+  }
+  return { parCle, parCode };
+}
+
+function formaterManquantes(manquantes, indexProto) {
+  if (!Array.isArray(manquantes) || manquantes.length === 0) return '';
+  const labels = [];
+  const vus = new Set();
+  for (const m of manquantes) {
+    const etape = String(m?.etape || '');
+    const action = String(m?.action || '');
+    if (!action) continue;
+    let lib = indexProto.parCle.get(`${etape}:${action}`)
+      || indexProto.parCode.get(action)
+      || LABELS_ACTIONS[action]
+      || (action === '_validation_etape' ? `validation étape ${etape || ''}`.trim() : action);
+    lib = String(lib).trim();
+    if (!lib) continue;
+    const min = lib.charAt(0).toLowerCase() + lib.slice(1);
+    if (!vus.has(min)) {
+      vus.add(min);
+      labels.push(min);
+    }
+  }
+  return labels.length > 0 ? `Manque : ${labels.join(', ')}` : '';
+}
+
 async function construireDonnees() {
   const userId = getUtilisateur()?.id ? String(getUtilisateur().id) : null;
   const maintenant = Date.now();
   const state = getState();
 
-  const [ops, toutesPhotos, livs, chs, opsRejeteesMeta, compteur, journal, evenements, toursHist] = await Promise.all([
+  const [ops, toutesPhotos, livs, chs, opsRejeteesMeta, compteur, journal, evenements, toursHist, configLiv] = await Promise.all([
     listerOperations().catch(() => []),
     listerToutesPhotos().catch(() => []),
     listerLivraisons().catch(() => []),
@@ -255,11 +302,15 @@ async function construireDonnees() {
     lireJournalEnvois(),
     nombreEnAttente().catch(() => 0),
     listTours({ limit: 30 }).catch(() => []),
+    lireConfig().catch(() => null),
   ]);
 
   const opsUser = (Array.isArray(ops) ? ops : []).filter((o) => appartientAUtilisateur(o, userId));
   const photosUser = (Array.isArray(toutesPhotos) ? toutesPhotos : []).filter((p) => p && appartientAUtilisateur(p, userId));
-  const opsRejetees = (Array.isArray(opsRejeteesMeta) ? opsRejeteesMeta : []).filter((o) => appartientAUtilisateur(o, userId));
+  const opsRejetees = (Array.isArray(opsRejeteesMeta) ? opsRejeteesMeta : [])
+    .map((o, idx) => (o && typeof o === 'object' ? { ...o, _idxRaw: idx } : null))
+    .filter((o) => o && appartientAUtilisateur(o, userId));
+  const indexProto = construireIndexLibellesProtocole(configLiv);
   const livsListe = Array.isArray(livs) ? livs : [];
   const chsListe = Array.isArray(chs) ? chs : [];
 
@@ -321,7 +372,9 @@ async function construireDonnees() {
       tourId,
       nom,
       point: { numero, type },
-      stopCourant: state.liveTour?.stops?.find((s) => s.id === aid) || null,
+      stopCourant: state.liveTour?.status === 'in_progress'
+        ? (state.liveTour?.stops?.find((s) => s.id === aid) || null)
+        : null,
     };
   };
 
@@ -346,18 +399,28 @@ async function construireDonnees() {
   }
 
   for (const opR of opsRejetees) {
-    const err = opR.derniere_erreur || { code: opR.code, status: opR.status, message: opR.message };
-    const desc = decrireErreur(err);
+    const err = opR.derniere_erreur || { code: opR.code, status: opR.status, message: opR.message, details: opR.details };
+    const desc = decrireErreur({ ...err, estRejetee: true });
     const estCharg = opR.action === 'chargement.enregistrer';
     const infoPt = estCharg ? null : infoPointParLiv(opR.payload?.id, opR.payload?.arret_id);
     const cible = estCharg ? 'Chargement au dépôt' : infoPt.nom;
+    const manquantes = opR.details?.manquantes || opR.derniere_erreur?.details?.manquantes || [];
+    const manqueTexte = formaterManquantes(manquantes, indexProto);
+    const estFicheRejetee = ['livraison.enregistrer', 'livraison.verrouiller', 'chargement.enregistrer'].includes(opR.action);
+    const codeErr = String(err?.code || opR.code || '').toUpperCase();
+    const actionPrincipale = codeErr === 'OBLIGATIONS_MANQUANTES'
+      ? (infoPt?.stopCourant ? 'rouvrir' : 'renvoyer')
+      : (estFicheRejetee ? 'renvoyer' : desc.action);
     problemes.push({
       titre: `Fiche livraison — ${cible}`,
       texte: desc.texte,
+      manqueTexte,
       codeAffiche: desc.codeAffiche,
       derniereTentative: opR.derniere_tentative || opR.rejete_le || null,
       essais: Number(opR.essais) || 1,
-      action: desc.action,
+      action: actionPrincipale,
+      peutRetirer: estFicheRejetee,
+      opRejetee: opR,
       stopCourant: infoPt?.stopCourant || null,
     });
   }
@@ -566,7 +629,10 @@ async function construireDonnees() {
     && nbEnvoyes === 0
     && !dernierSucces;
 
+  const stockageFragile = Boolean(etatStockage().fragile);
+
   const digest = JSON.stringify({
+    stockageFragile,
     enLigne,
     enCours: stFile.enCours,
     nbPhotosAttente,
@@ -575,7 +641,7 @@ async function construireDonnees() {
     nbRefuses,
     nbEnvoyes,
     dernierSucces,
-    probs: problemes.map((p) => `${p.titre}|${p.texte}|${p.essais}|${p.derniereTentative}`),
+    probs: problemes.map((p) => `${p.titre}|${p.texte}|${p.manqueTexte || ''}|${p.essais}|${p.derniereTentative}`),
     att: Array.from(groupesAttenteMap.entries()).map(([k, g]) => [
       k,
       g.chargement ? `${g.chargement.opsCount}:${g.chargement.photos.map((p) => `${p.id}-${p.essais || 0}`).join(',')}` : '',
@@ -588,6 +654,7 @@ async function construireDonnees() {
 
   return {
     digest,
+    stockageFragile,
     estVide,
     enLigne,
     enCours: stFile.enCours,
@@ -605,6 +672,22 @@ async function construireDonnees() {
     photosEnvoyees24h,
     journalLignes,
   };
+}
+
+function construireCarteStockageFragile() {
+  const rond = el('span', { className: 'lv-env-rond', style: { background: '#FF9500' }, text: '!' });
+  return el('div', { className: 'lv-card lv-env-fragile' }, [
+    el('div', { className: 'lv-row' }, [
+      rond,
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'lv-ttl', text: 'Photos non protégées sur ce téléphone' }),
+        el('div', {
+          className: 'lv-sub',
+          text: 'Navigation privée ou stockage plein : les photos sont perdues si vous fermez ou actualisez la page. Ouvrez l’application installée ou un onglet normal.',
+        }),
+      ]),
+    ]),
+  ]);
 }
 
 function construireCarteEtat(d) {
@@ -695,6 +778,9 @@ function construireSectionProblemes(problemes) {
       el('div', { className: 'lv-env-prob__ttl', text: prob.titre }),
       el('div', { className: 'lv-env-prob__msg', text: prob.texte }),
     ];
+    if (prob.manqueTexte) {
+      corps.push(el('div', { className: 'lv-env-prob__manque', text: prob.manqueTexte }));
+    }
     if (prob.codeAffiche) {
       corps.push(el('div', { className: 'lv-env-prob__code', text: `(${prob.codeAffiche})` }));
     }
@@ -706,9 +792,9 @@ function construireSectionProblemes(problemes) {
       corps.push(el('div', { className: 'lv-env-meta', text: infos.join(' · ') }));
     }
 
-    let bouton = null;
+    const actionsBtns = [];
     if (prob.action === 'reessayer') {
-      bouton = el('button', {
+      actionsBtns.push(el('button', {
         type: 'button',
         className: 'lv-pill w sm',
         text: 'Réessayer',
@@ -719,9 +805,9 @@ function construireSectionProblemes(problemes) {
             void rafraichirContenu(true);
           },
         },
-      });
+      }));
     } else if (prob.action === 'rouvrir' && prob.stopCourant) {
-      bouton = el('button', {
+      actionsBtns.push(el('button', {
         type: 'button',
         className: 'lv-pill w sm',
         text: 'Rouvrir le point',
@@ -730,9 +816,21 @@ function construireSectionProblemes(problemes) {
             void ouvrirFeuilleLivraison(prob.stopCourant);
           },
         },
-      });
+      }));
+    } else if (prob.action === 'renvoyer' && prob.opRejetee) {
+      actionsBtns.push(el('button', {
+        type: 'button',
+        className: 'lv-pill w sm',
+        text: 'Renvoyer',
+        on: {
+          click: async () => {
+            await renvoyerOperationRejetee(prob.opRejetee).catch(() => {});
+            void rafraichirContenu(true);
+          },
+        },
+      }));
     } else if (prob.action === 'reconnecter') {
-      bouton = el('button', {
+      actionsBtns.push(el('button', {
         type: 'button',
         className: 'lv-pill w sm',
         text: 'Me reconnecter',
@@ -742,9 +840,34 @@ function construireSectionProblemes(problemes) {
             apresDeconnexion();
           },
         },
-      });
+      }));
     }
-    if (bouton) corps.push(el('div', { className: 'lv-env-prob__act' }, [bouton]));
+
+    if (prob.peutRetirer && prob.opRejetee) {
+      actionsBtns.push(el('button', {
+        type: 'button',
+        className: 'lv-env-btn-retirer',
+        text: 'Retirer',
+        on: {
+          click: async () => {
+            const ok = await confirmerAction({
+              titre: 'Retirer ce refus de la liste ?',
+              texte: 'Les données déjà reçues par le bureau ne changent pas.',
+              labelConfirmer: 'Retirer',
+              labelAnnuler: 'Annuler',
+              danger: true,
+            });
+            if (!ok) return;
+            await retirerOperationRejetee(prob.opRejetee).catch(() => {});
+            void rafraichirContenu(true);
+          },
+        },
+      }));
+    }
+
+    if (actionsBtns.length > 0) {
+      corps.push(el('div', { className: 'lv-env-prob__act' }, actionsBtns));
+    }
 
     noeuds.push(el('div', { className: 'lv-card lv-env-prob' }, corps));
   }
@@ -978,6 +1101,9 @@ async function rafraichirContenu(forcer = false) {
     const scrollCorps = corpsCourant.scrollTop;
 
     const fragments = [];
+    if (d.stockageFragile) {
+      fragments.push(construireCarteStockageFragile());
+    }
     if (d.estVide) {
       fragments.push(el('div', { className: 'lv-env-empty' }, [
         iconeNuageGrise(),

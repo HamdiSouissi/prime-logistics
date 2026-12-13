@@ -24,6 +24,7 @@ import {
   sauverLivraison,
   sauverPhotoBlob,
   supprimerOperation,
+  testerStockage,
 } from './stockage.js';
 
 const PALIERS_RETRY_MS = [5000, 15000, 60000];
@@ -35,6 +36,7 @@ const CLE_META_JOURNAL = 'journal_envois';
 const CLE_META_COMPTEUR = 'compteur_envois';
 
 let enCours = null;
+let opEnVolId = null;
 let relancerApres = false;
 let derniereErreur = null;
 let dernierSuccesMemo = null;
@@ -76,6 +78,11 @@ function ecrireJournal({ action = 'file', resultat = 'ok', code = null, status =
     }
   });
   return journalChain;
+}
+
+/** Journalise une erreur de stockage local (photo ou signature refusée par le téléphone). */
+export function journaliserErreurStockage(detail = 'écriture photo refusée') {
+  return ecrireJournal({ action: 'stockage', resultat: 'erreur', detail });
 }
 
 function lireCompteurNormalise(brut) {
@@ -199,7 +206,7 @@ async function propagerIdServeur(ancienId, idServeur, arretId, opCouranteId, ops
   const photos = await listerToutesPhotos();
   for (const photo of photos) {
     if (photo?.livraison_id === ancienId) {
-      await sauverPhotoBlob({ ...photo, livraison_id: idServeur });
+      await sauverPhotoBlob({ ...photo, livraison_id: idServeur }).catch(() => {});
     }
   }
 
@@ -247,7 +254,8 @@ export async function enregistrerOperation({ type, action, payload } = {}, { dec
   if ((act === 'livraison.enregistrer' || act === 'livraison.verrouiller') && payload.id) {
     const existantes = await listerOperations();
     const precedente = existantes.find((o) =>
-      o.action === act
+      o.op_id !== opEnVolId
+      && o.action === act
       && o.payload?.id === payload.id
       && (!utilisateurId || appartientAUtilisateur(o, utilisateurId))
     );
@@ -269,7 +277,8 @@ export async function enregistrerOperation({ type, action, payload } = {}, { dec
   if (act === 'chargement.enregistrer' && payload.tournee_id) {
     const existantes = await listerOperations();
     const precedente = existantes.find((o) =>
-      o.action === 'chargement.enregistrer'
+      o.op_id !== opEnVolId
+      && o.action === 'chargement.enregistrer'
       && o.payload?.tournee_id === payload.tournee_id
       && (!utilisateurId || appartientAUtilisateur(o, utilisateurId))
     );
@@ -389,6 +398,7 @@ async function archiverOperationRejetee(op, err, { essais = null, now = null } =
   const status = Number(err?.status || 0);
   const code = err?.code ?? null;
   const message = err?.message ?? '';
+  const details = err?.details ?? null;
   liste.push({
     action: op.action,
     payload: op.payload,
@@ -396,12 +406,90 @@ async function archiverOperationRejetee(op, err, { essais = null, now = null } =
     code,
     status,
     message,
+    details,
     essais: essais ?? ((Number(op.essais) || 0) + 1),
     derniere_tentative: horodatage,
-    derniere_erreur: { code, status, message },
+    derniere_erreur: { code, status, message, details },
     rejete_le: horodatage,
   });
   await ecrireMeta('operations_rejetees', liste.slice(-MAX_OPERATIONS_REJETEES));
+}
+
+function memeRefus(a, b) {
+  if (!a || !b) return false;
+  return (a.rejete_le || null) === (b.rejete_le || null)
+    && a.action === b.action
+    && (a.payload?.id || null) === (b.payload?.id || null)
+    && (a.payload?.arret_id || null) === (b.payload?.arret_id || null)
+    && (a.payload?.tournee_id || null) === (b.payload?.tournee_id || null);
+}
+
+/** Retire une entrée de la liste des opérations rejetées sans modifier les données serveur. */
+export async function retirerOperationRejetee(entry) {
+  if (!entry) return;
+  const existantes = await lireMeta('operations_rejetees').catch(() => null);
+  if (!Array.isArray(existantes) || existantes.length === 0) return;
+  const idx = Number.isInteger(entry._idxRaw) && memeRefus(existantes[entry._idxRaw], entry)
+    ? entry._idxRaw
+    : existantes.findIndex((item) => memeRefus(item, entry));
+  if (idx < 0) return;
+  const suivantes = existantes.filter((_, i) => i !== idx);
+  await ecrireMeta('operations_rejetees', suivantes);
+  notifierChangement();
+}
+
+/** Ré-enfile une opération refusée à partir des données locales les plus récentes, puis lance l'envoi. */
+export async function renvoyerOperationRejetee(entry) {
+  if (!entry?.action) return;
+  if (entry.action === 'livraison.enregistrer' || entry.action === 'livraison.verrouiller') {
+    const arretId = entry.payload?.arret_id ?? null;
+    const livId = entry.payload?.id ?? null;
+    let liv = arretId ? await lireLivraison(arretId) : null;
+    if (!liv && livId) {
+      const toutes = await listerLivraisons();
+      liv = toutes.find((l) => l.id === livId) || null;
+    }
+    if (entry.action === 'livraison.verrouiller') {
+      if (liv) {
+        await enregistrerOperation({
+          action: 'livraison.enregistrer',
+          payload: construirePayloadLivraison(liv),
+        }, { declencher: false });
+        await enregistrerOperation({
+          action: 'livraison.verrouiller',
+          payload: {
+            id: liv.id,
+            arret_id: liv.arret_id,
+            verrouille_le: entry.payload?.verrouille_le || liv.cloturee_le || new Date().toISOString(),
+          },
+        }, { declencher: false });
+      } else if (entry.payload) {
+        await enregistrerOperation({ action: 'livraison.verrouiller', payload: entry.payload }, { declencher: false });
+      }
+    } else if (liv) {
+      await enregistrerOperation({
+        action: 'livraison.enregistrer',
+        payload: construirePayloadLivraison(liv),
+      }, { declencher: false });
+    } else if (entry.payload) {
+      await enregistrerOperation({ action: 'livraison.enregistrer', payload: entry.payload }, { declencher: false });
+    }
+  } else if (entry.action === 'chargement.enregistrer') {
+    const tourneeId = entry.payload?.tournee_id ?? null;
+    const ch = tourneeId ? await lireChargement(tourneeId) : null;
+    if (ch) {
+      await enfilerChargement(ch, { declencher: false });
+    } else if (entry.payload) {
+      await enregistrerOperation({ action: 'chargement.enregistrer', payload: entry.payload }, { declencher: false });
+    }
+  } else if (entry.payload) {
+    await enregistrerOperation({ action: entry.action, payload: entry.payload }, { declencher: false });
+  }
+
+  await retirerOperationRejetee(entry);
+  if (estEnLigne()) {
+    await traiterFileLivraison();
+  }
 }
 
 async function oublierRefusDe(op) {
@@ -500,9 +588,24 @@ export function traiterFileLivraison() {
       }
       const userId = String(utilisateur.id);
 
-      if ((await nombreEnAttente()) > 0) {
+      let envoyes = 0;
+      const [nbMisesAJour, opsInit, photosInit] = await Promise.all([
+        nombreEnAttente(),
+        listerOperations(),
+        listerPhotosEnAttente(),
+      ]);
+      const nbInfos = opsInit.filter((o) => appartientAUtilisateur(o, userId)).length;
+      const nbPhotos = photosInit.filter((p) => appartientAUtilisateur(p, userId)).length;
+      await ecrireJournal({
+        action: 'file',
+        resultat: 'ok',
+        detail: `début · ${nbInfos} informations · ${nbPhotos} photos · ${nbMisesAJour} mises à jour de tournée`,
+      });
+
+      if (nbMisesAJour > 0) {
         await synchroniser();
         const nbRestant = await nombreEnAttente();
+        envoyes += Math.max(0, nbMisesAJour - nbRestant);
         if (nbRestant > 0) {
           await enregistrerSortieAnticipee(
             `${nbRestant} mise${nbRestant > 1 ? 's' : ''} à jour de tournée encore en attente`,
@@ -528,6 +631,7 @@ export function traiterFileLivraison() {
 
         const now = new Date().toISOString();
         const essais = (Number(op.essais) || 0) + 1;
+        opEnVolId = op.op_id;
         try {
           const resultat = await apiRequest(op.action, op.payload);
           derniereErreur = null;
@@ -551,6 +655,7 @@ export function traiterFileLivraison() {
           }
           await oublierRefusDe(op);
           await supprimerOperation(op.op_id);
+          envoyes += 1;
           await incrementerCompteurEnvois('operations');
           await ecrireJournal({ action: op.action, resultat: 'ok', status: 200, detail: 'OK' });
           notifierChangement();
@@ -621,6 +726,8 @@ export function traiterFileLivraison() {
           );
           planifierReessai(essais - 1);
           return;
+        } finally {
+          opEnVolId = null;
         }
       }
 
@@ -648,7 +755,8 @@ export function traiterFileLivraison() {
             essais,
             derniere_tentative: now,
             derniere_erreur: null,
-          });
+          }).catch(() => {});
+          envoyes += 1;
           await incrementerCompteurEnvois('photos');
           await ecrireJournal({ action: 'medias.upload', resultat: 'ok', status: 200, detail: 'OK' });
           notifierChangement();
@@ -662,7 +770,7 @@ export function traiterFileLivraison() {
           };
           if (status === 401 || code === 'UNAUTHENTICATED' || status === 403) {
             derniereErreur = `Photo : ${code || `HTTP ${status}`} — ${err?.message || ''}`.trim();
-            await sauverPhotoBlob({ ...photo, essais, derniere_tentative: now, derniere_erreur: derniereErreurObj });
+            await sauverPhotoBlob({ ...photo, essais, derniere_tentative: now, derniere_erreur: derniereErreurObj }).catch(() => {});
             await ecrireJournal({ action: 'medias.upload', resultat: 'erreur', code, status, detail: err?.message || code || `HTTP ${status}` });
             await enregistrerSortieAnticipee(code || `HTTP ${status}`, { cle: `media_${code || status}`, compterBlocage: true, action: 'medias.upload', code, status });
             return;
@@ -676,7 +784,7 @@ export function traiterFileLivraison() {
               essais_media: essaisMedia,
               derniere_tentative: now,
               derniere_erreur: derniereErreurObj,
-            });
+            }).catch(() => {});
             await ecrireJournal({ action: 'medias.upload', resultat: 'erreur', code, status, detail: code });
             if (photo.livraison_id) {
               const livs = await listerLivraisons();
@@ -710,13 +818,13 @@ export function traiterFileLivraison() {
               derniere_erreur: derniereErreurObj,
               rejetee: true,
               rejet_code: code || `HTTP_${status}`,
-            });
+            }).catch(() => {});
             await ecrireJournal({ action: 'medias.upload', resultat: 'erreur', code: code || `HTTP_${status}`, status, detail: err?.message || code || `HTTP ${status}` });
             notifierChangement();
             continue;
           }
           derniereErreur = `Photo : ${code || `HTTP ${status || 'réseau'}`} — ${err?.message || ''}`.trim();
-          await sauverPhotoBlob({ ...photo, essais, derniere_tentative: now, derniere_erreur: derniereErreurObj });
+          await sauverPhotoBlob({ ...photo, essais, derniere_tentative: now, derniere_erreur: derniereErreurObj }).catch(() => {});
           await ecrireJournal({ action: 'medias.upload', resultat: 'erreur', code: code || null, status, detail: err?.message || (status === 0 ? 'erreur réseau' : `HTTP ${status}`) });
           await enregistrerSortieAnticipee(
             status === 0 ? 'erreur réseau' : (code || `HTTP ${status}`),
@@ -728,6 +836,11 @@ export function traiterFileLivraison() {
       }
 
       reinitialiserBlocageFile();
+      await ecrireJournal({
+        action: 'file',
+        resultat: 'ok',
+        detail: `fin · ${envoyes} envoyés`,
+      });
       await purgerPhotosEnvoyeesAnciennes(24 * 3600 * 1000);
     } finally {
       enCours = null;
@@ -818,6 +931,9 @@ function surVisibilite() {
 export function demarrerEnvoiLivraison() {
   if (demarre) return;
   demarre = true;
+  void testerStockage().then((st) => {
+    if (st?.fragile) notifierChangement();
+  }).catch(() => {});
   void lireCompteurEnvois();
   desabonnerConnectivite = surConnectivite((enLigne) => {
     if (enLigne) void traiterFileLivraison();

@@ -132,21 +132,29 @@ export async function capturerPhoto({
   const id = genererUuid();
   const prisLe = new Date().toISOString();
 
-  await sauverPhotoBlob({
-    id,
-    blob,
-    type: 'photo',
-    etape: etape || '',
-    action: action || '',
-    livraison_id: parentType === 'livraison' ? parentId : null,
-    chargement_id: parentType === 'chargement' ? parentId : null,
-    utilisateur_id: getUtilisateur()?.id ?? null,
-    temperature: temperature ?? null,
-    pris_le: prisLe,
-    lat,
-    lng,
-    envoye: false,
-  });
+  try {
+    await sauverPhotoBlob({
+      id,
+      blob,
+      mime: blob.type || 'image/jpeg',
+      type: 'photo',
+      etape: etape || '',
+      action: action || '',
+      livraison_id: parentType === 'livraison' ? parentId : null,
+      chargement_id: parentType === 'chargement' ? parentId : null,
+      utilisateur_id: getUtilisateur()?.id ?? null,
+      temperature: temperature ?? null,
+      pris_le: prisLe,
+      lat,
+      lng,
+      envoye: false,
+    });
+  } catch {
+    await supprimerPhotoBlob(id).catch(() => {});
+    show({ icon: 'warning', title: 'Photo non enregistrée sur le téléphone, reprenez-la', duration: 4000 });
+    void import('./envoi.js').then((m) => m.journaliserErreurStockage?.('écriture photo refusée')).catch(() => {});
+    return null;
+  }
 
   if (remplacerMediaId) {
     const ancien = await lirePhotoBlob(remplacerMediaId).catch(() => null);

@@ -78,10 +78,23 @@ async function resoudreSrcMedia(media, blobsLocaux) {
   return null;
 }
 
+function estAuDelaConservation(dateIso, conservationJ = 90) {
+  if (!dateIso) return false;
+  const ms = Date.parse(dateIso);
+  if (!Number.isFinite(ms)) return false;
+  const jours = Math.max(1, Number(conservationJ) || 90);
+  return (Date.now() - ms) > jours * 86400 * 1000;
+}
+
+function numeroArret(arret) {
+  const p = Number(arret?.position);
+  return Number.isFinite(p) ? String(p + 1) : '';
+}
+
 /**
  * Reconstruit une liste ordonnée des tuiles photos attendues selon le protocole + médias reçus/purgés.
  */
-async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeChargement = false, estValideOuVerrouillee = false, conservationJ = 90 } = {}) {
+async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeChargement = false, estValideOuVerrouillee = false, conservationJ = 90, dateRef = null } = {}) {
   const tuiles = [];
   const parId = new Map((medias || []).map((m) => [m.id, m]));
   const parAction = new Map((medias || []).map((m) => [`${m.etape}:${m.action}`, m]));
@@ -106,7 +119,7 @@ async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeCh
           ? (libellesChargement[action.code] || action.libelle_fiche || action.libelle_court || action.libelle)
           : `${etape.code} · ${action.libelle_fiche || action.libelle_court || action.libelle}`;
 
-        if (!media && mediaId && estValideOuVerrouillee) {
+        if (!media && mediaId && estValideOuVerrouillee && estAuDelaConservation(dateRef, conservationJ)) {
           tuiles.push({ purgee: true, conservationJ, libelle: libBase });
           continue;
         }
@@ -127,7 +140,7 @@ async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeCh
           const media = (mediaId && parId.get(mediaId)) || null;
           if (!media && !mediaId) continue;
           const libBase = `${etape.code} · Photo en plus`;
-          if (!media && mediaId && estValideOuVerrouillee) {
+          if (!media && mediaId && estValideOuVerrouillee && estAuDelaConservation(dateRef, conservationJ)) {
             tuiles.push({ purgee: true, conservationJ, libelle: libBase });
             continue;
           }
@@ -292,11 +305,19 @@ async function construireBlocSignature(fiche, blobsLocaux, { w = 120, h = 56, co
     visuel = el('img', { attrs: { src: srcSig, alt: 'Signature' } });
     visuel.style.cssText = `width:${w}px;height:${h}px;object-fit:contain;flex:none;background:#fff;border-radius:8px;border:.5px solid rgba(0,0,0,.1)`;
   } else if (liv.statut === 'verrouillee') {
-    visuel = el('div', {
-      className: 'lv-sub',
-      text: `Signature supprimée (conservation ${fiche.photos_conservation_j ?? 90} jours)`,
-    });
-    visuel.style.cssText = `width:${w}px;font-size:11px;flex:none`;
+    const conservationJ = fiche.photos_conservation_j ?? 90;
+    if (!sigMedia && estAuDelaConservation(liv.verrouille_le, conservationJ)) {
+      visuel = el('div', {
+        className: 'lv-sub',
+        text: `Signature supprimée (conservation ${conservationJ} jours)`,
+      });
+      visuel.style.cssText = `width:${w}px;font-size:11px;flex:none`;
+    } else {
+      const ico = iconeLv('fleche-haut', { taille: 12, couleur: '#6C6C70', epaisseur: 2.4 });
+      ico.classList.add('lv-sync-arrow');
+      visuel = el('div', { className: 'lv-sub' }, [ico, document.createTextNode('Envoi en cours…')]);
+      visuel.style.cssText = `width:${w}px;font-size:11px;flex:none;display:inline-flex;align-items:center;gap:4px`;
+    }
   }
 
   const card = el('div', { className: 'lv-card' }, [
@@ -390,7 +411,7 @@ async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
     dur !== null ? `${dur} min` : '',
   ].filter(Boolean).join(' · ');
 
-  const entete = enteteFeuille(`Livraison · arrêt ${arret.position ?? ''}`, {
+  const entete = enteteFeuille(`Livraison · arrêt ${numeroArret(arret)}`, {
     tag: construireStatutTag(liv, arret),
     fermer: () => {
       fermerFeuille(feuille);
@@ -424,6 +445,7 @@ async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
     {
       estValideOuVerrouillee: liv?.statut === 'verrouillee',
       conservationJ: fiche.photos_conservation_j ?? 90,
+      dateRef: liv?.verrouille_le || liv?.cloturee_le || null,
     },
   );
   if (tuiles.length > 0) {
@@ -582,6 +604,7 @@ async function lancerImpressionPdf(fiche, blobsLocaux) {
   const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
     estValideOuVerrouillee: liv?.statut === 'verrouillee',
     conservationJ: fiche.photos_conservation_j ?? 90,
+    dateRef: liv?.verrouille_le || liv?.cloturee_le || null,
   });
   if (tuiles.length > 0) {
     wrap.append(el('h2', { text: 'Photos' }));
@@ -656,7 +679,7 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
   });
   btnPdf.style.flex = 'none';
 
-  const titre = el('span', { className: 'tb-title ell', text: `${point.nom || 'Point'} · arrêt ${arret.position ?? ''}` });
+  const titre = el('span', { className: 'tb-title ell', text: `${point.nom || 'Point'} · arrêt ${numeroArret(arret)}` });
   const tb = el('div', { className: 'tb' }, [
     badgeNum,
     titre,
@@ -677,7 +700,10 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
       el('span', { text: `CHARGEMENT · ${hDeb || '—'}${hFinC ? ` → ${hFinC}` : ''}` }),
       el('span', { text: charg.cagettes !== null && charg.cagettes !== undefined ? `${charg.cagettes} CAGETTE${charg.cagettes > 1 ? 'S' : ''}` : '' }),
     ]));
-    const tuilesCh = await preparerTuilesPhotos(null, {}, charg.medias || [], blobsLocaux, { modeChargement: true });
+    const tuilesCh = await preparerTuilesPhotos(null, {}, charg.medias || [], blobsLocaux, {
+      modeChargement: true,
+      dateRef: charg?.fin || charg?.debut || null,
+    });
     if (tuilesCh.length > 0) {
       const gCh = el('div', { className: 'lv-shots c3' });
       for (const t of tuilesCh) gCh.append(creerTuileDom(t, { ratio: '4/3', tempTop: '20%', tempSize: '14px' }));
@@ -690,6 +716,7 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
   const tuilesLiv = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
     estValideOuVerrouillee: liv?.statut === 'verrouillee',
     conservationJ: fiche.photos_conservation_j ?? 90,
+    dateRef: liv?.verrouille_le || liv?.cloturee_le || null,
   });
   colG.append(el('div', { className: 'lv-cap' }, [
     el('span', { text: `LIVRAISON · ${hArr || '—'}${hFin ? ` → ${hFin}` : ''}` }),
@@ -821,7 +848,7 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
   fenetreBureauActive = win;
   rendreFenetreLibre(win, {
     cleGeo: 'pl.bureau.fiche.v1',
-    titreReduit: `${point.nom || 'Point'} · arrêt ${arret.position ?? ''}`,
+    titreReduit: `${point.nom || 'Point'} · arrêt ${numeroArret(arret)}`,
     geoDefaut: () => ({ x: 424, y: 44, w: Math.min(720, window.innerWidth - 440), h: window.innerHeight - 144 }),
     surFermer: fermerFicheBureau,
   });
@@ -871,7 +898,7 @@ export async function ouvrirFicheLivraison({ arretId, stop = null, tour = null, 
           },
           arret: {
             id: arretId,
-            position: stop?.order ?? 1,
+            position: Number.isInteger(stop?.order) ? Math.max(0, stop.order - 1) : 0,
             arrivee_reelle: stop?.arrivedAt ?? livLocale.ouverte_le,
             fin_sur_place: stop?.doneAt ?? stop?.failedAt ?? livLocale.cloturee_le,
             statut: stop?.status === 'failed' ? 'echec' : 'livre',

@@ -8,10 +8,13 @@ const VERSION_BASE = 1;
 const STORES = ['config', 'chargements', 'livraisons', 'photos', 'produits', 'meta', 'operations'];
 
 const memoire = new Map(STORES.map((s) => [s, new Map()]));
+const metaMemoOnly = new Set();
 let dbPromise = null;
 let idbIndisponible = false;
 let avertissementAffiche = false;
 let autoIncMemo = 1;
+let stockageFragile = false;
+let raisonStockageFragile = null;
 
 function avertirStockageIndispo() {
   idbIndisponible = true;
@@ -72,31 +75,131 @@ function ouvrirDb() {
   return dbPromise;
 }
 
-async function execStore(storeName, mode, fn, fallback) {
+const supprimesMemo = new Map(STORES.map((s) => [s, new Set()]));
+
+async function execStoreResult(storeName, mode, fn) {
   try {
     const db = await ouvrirDb();
-    if (!db) return fallback();
+    if (!db) return { ok: false, error: new Error('IDB_UNAVAILABLE') };
     return await new Promise((resolve) => {
+      let settled = false;
+      const succeed = (value) => {
+        if (settled) return;
+        settled = true;
+        resolve({ ok: true, value });
+      };
+      const fail = (error) => {
+        if (settled) return;
+        settled = true;
+        resolve({ ok: false, error: error || new Error('IDB_TX_FAILED') });
+      };
       try {
         const tx = db.transaction(storeName, mode);
         const store = tx.objectStore(storeName);
+        let reqResult = undefined;
+        let hasReq = false;
+        tx.onerror = () => fail(tx.error);
+        tx.onabort = () => fail(tx.error || new Error('IDB_TX_ABORTED'));
         const res = fn(store);
         if (res && typeof res.onsuccess !== 'undefined') {
-          res.onsuccess = () => resolve(res.result);
-          res.onerror = () => resolve(fallback());
+          hasReq = true;
+          res.onsuccess = () => {
+            reqResult = res.result;
+            if (mode !== 'readwrite') succeed(reqResult);
+          };
+          res.onerror = () => fail(res.error);
+          if (mode === 'readwrite') {
+            tx.oncomplete = () => succeed(reqResult);
+          }
         } else {
-          tx.oncomplete = () => resolve(res);
-          tx.onerror = () => resolve(fallback());
+          tx.oncomplete = () => succeed(hasReq ? reqResult : res);
         }
-      } catch {
+      } catch (err) {
         avertirStockageIndispo();
-        resolve(fallback());
+        fail(err);
       }
     });
-  } catch {
+  } catch (err) {
     avertirStockageIndispo();
-    return fallback();
+    return { ok: false, error: err };
   }
+}
+
+async function execStore(storeName, mode, fn, fallback) {
+  const res = await execStoreResult(storeName, mode, fn);
+  return res.ok ? res.value : fallback();
+}
+
+function fusionnerParCle(storeName, listeIdb, mapMemo, getKey) {
+  const suppr = supprimesMemo.get(storeName);
+  const fusion = new Map();
+  for (const item of listeIdb || []) {
+    const cle = getKey(item);
+    if (cle === undefined || cle === null || suppr?.has(cle)) continue;
+    fusion.set(cle, item);
+  }
+  for (const [cle, item] of mapMemo.entries()) {
+    if (cle === undefined || cle === null || suppr?.has(cle)) continue;
+    fusion.set(cle, item);
+  }
+  return Array.from(fusion.values());
+}
+
+function reconstruirePhoto(rec) {
+  if (!rec || typeof rec !== 'object') return rec;
+  if (rec.blob instanceof Blob) return rec;
+  if (rec.donnees instanceof ArrayBuffer || ArrayBuffer.isView(rec.donnees)) {
+    const mime = rec.mime || (rec.type === 'signature' ? 'image/png' : 'image/jpeg');
+    return { ...rec, blob: new Blob([rec.donnees], { type: mime }) };
+  }
+  return rec;
+}
+
+export function etatStockage() {
+  return { fragile: stockageFragile, raison: raisonStockageFragile };
+}
+
+export async function testerStockage() {
+  const cleTest = '__test_stockage__';
+  const attendu = new Uint8Array(16);
+  for (let i = 0; i < 16; i += 1) attendu[i] = i + 1;
+
+  stockageFragile = false;
+  raisonStockageFragile = null;
+
+  const ecrit = await execStoreResult('meta', 'readwrite', (s) => s.put(attendu.buffer.slice(0), cleTest));
+  if (!ecrit.ok) {
+    stockageFragile = true;
+    raisonStockageFragile = 'ecriture_refusee';
+  } else {
+    const relu = await execStoreResult('meta', 'readonly', (s) => s.get(cleTest));
+    let valide = false;
+    if (relu.ok && relu.value) {
+      let vue = null;
+      if (relu.value instanceof ArrayBuffer) vue = new Uint8Array(relu.value);
+      else if (ArrayBuffer.isView(relu.value)) vue = new Uint8Array(relu.value.buffer, relu.value.byteOffset, relu.value.byteLength);
+      if (vue && vue.length === 16) {
+        valide = vue.every((b, idx) => b === attendu[idx]);
+      }
+    }
+    if (!valide) {
+      stockageFragile = true;
+      raisonStockageFragile = 'lecture_invalide';
+    }
+    await execStoreResult('meta', 'readwrite', (s) => s.delete(cleTest));
+  }
+
+  if (!stockageFragile && typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+    try {
+      const est = await navigator.storage.estimate();
+      if (typeof est?.quota === 'number' && est.quota > 0 && est.quota < 50 * 1024 * 1024) {
+        stockageFragile = true;
+        raisonStockageFragile = 'quota_faible';
+      }
+    } catch {}
+  }
+
+  return etatStockage();
 }
 
 export async function lireConfig() {
@@ -110,7 +213,10 @@ export async function sauverConfig(cfg) {
 
 export async function lireChargement(tourneeId) {
   if (!tourneeId) return null;
-  return execStore('chargements', 'readonly', (s) => s.get(tourneeId), () => memoire.get('chargements').get(tourneeId) ?? null);
+  if (memoire.get('chargements').has(tourneeId)) {
+    return memoire.get('chargements').get(tourneeId) ?? null;
+  }
+  return execStore('chargements', 'readonly', (s) => s.get(tourneeId), () => null);
 }
 
 export async function sauverChargement(ch) {
@@ -122,12 +228,16 @@ export async function sauverChargement(ch) {
 export const ecrireChargement = sauverChargement;
 
 export async function listerChargements() {
-  return execStore('chargements', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('chargements').values()));
+  const idb = await execStore('chargements', 'readonly', (s) => s.getAll(), () => []);
+  return fusionnerParCle('chargements', idb, memoire.get('chargements'), (c) => c?.tournee_id);
 }
 
 export async function lireLivraison(arretId) {
   if (!arretId) return null;
-  return execStore('livraisons', 'readonly', (s) => s.get(arretId), () => memoire.get('livraisons').get(arretId) ?? null);
+  if (memoire.get('livraisons').has(arretId)) {
+    return memoire.get('livraisons').get(arretId) ?? null;
+  }
+  return execStore('livraisons', 'readonly', (s) => s.get(arretId), () => null);
 }
 
 export async function sauverLivraison(liv) {
@@ -137,45 +247,83 @@ export async function sauverLivraison(liv) {
 }
 
 export async function listerLivraisons() {
-  return execStore('livraisons', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('livraisons').values()));
+  const idb = await execStore('livraisons', 'readonly', (s) => s.getAll(), () => []);
+  return fusionnerParCle('livraisons', idb, memoire.get('livraisons'), (l) => l?.arret_id);
 }
 
 export async function lirePhotoBlob(id) {
-  if (!id) return null;
-  return execStore('photos', 'readonly', (s) => s.get(id), () => memoire.get('photos').get(id) ?? null);
+  if (!id || supprimesMemo.get('photos').has(id)) return null;
+  if (memoire.get('photos').has(id)) {
+    return reconstruirePhoto(memoire.get('photos').get(id) ?? null);
+  }
+  const brut = await execStore('photos', 'readonly', (s) => s.get(id), () => null);
+  return brut ? reconstruirePhoto(brut) : null;
 }
 
 export async function sauverPhotoBlob(rec) {
   if (!rec?.id) return;
-  memoire.get('photos').set(rec.id, rec);
-  return execStore('photos', 'readwrite', (s) => s.put(rec), () => undefined);
+  const mime = rec.mime || (rec.blob instanceof Blob && rec.blob.type) || (rec.type === 'signature' ? 'image/png' : 'image/jpeg');
+  let donnees = null;
+  let taille = 0;
+
+  if (rec.donnees instanceof ArrayBuffer) {
+    donnees = rec.donnees;
+    taille = Number.isFinite(Number(rec.taille)) ? Number(rec.taille) : donnees.byteLength;
+  } else if (ArrayBuffer.isView(rec.donnees)) {
+    donnees = rec.donnees.buffer.slice(rec.donnees.byteOffset, rec.donnees.byteOffset + rec.donnees.byteLength);
+    taille = Number.isFinite(Number(rec.taille)) ? Number(rec.taille) : donnees.byteLength;
+  } else if (rec.blob instanceof Blob) {
+    donnees = await rec.blob.arrayBuffer();
+    taille = Number.isFinite(Number(rec.taille)) ? Number(rec.taille) : rec.blob.size;
+  } else if (rec.blob instanceof ArrayBuffer) {
+    donnees = rec.blob;
+    taille = donnees.byteLength;
+  } else if (ArrayBuffer.isView(rec.blob)) {
+    donnees = rec.blob.buffer.slice(rec.blob.byteOffset, rec.blob.byteOffset + rec.blob.byteLength);
+    taille = donnees.byteLength;
+  } else {
+    throw new Error('PHOTO_EMPTY');
+  }
+
+  const recIdb = { ...rec, donnees, mime, taille };
+  delete recIdb.blob;
+  const recMemo = { ...recIdb, blob: rec.blob instanceof Blob ? rec.blob : new Blob([donnees], { type: mime }) };
+
+  supprimesMemo.get('photos').delete(rec.id);
+  memoire.get('photos').set(rec.id, recMemo);
+
+  const res = await execStoreResult('photos', 'readwrite', (s) => s.put(recIdb));
+  if (!res.ok) {
+    throw (res.error || new Error('IDB_PHOTO_WRITE_FAILED'));
+  }
 }
 
 export async function supprimerPhotoBlob(id) {
   if (!id) return;
+  supprimesMemo.get('photos').add(id);
   memoire.get('photos').delete(id);
   return execStore('photos', 'readwrite', (s) => s.delete(id), () => undefined);
 }
 
 export async function listerToutesPhotos() {
-  const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
-  return toutes || [];
+  const idb = await execStore('photos', 'readonly', (s) => s.getAll(), () => []);
+  return fusionnerParCle('photos', idb, memoire.get('photos'), (p) => p?.id).map(reconstruirePhoto);
 }
 
 export async function listerPhotosEnAttente() {
-  const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
-  return (toutes || []).filter((p) => p && p.envoye === false && p.rejetee !== true && p.blob);
+  const toutes = await listerToutesPhotos();
+  return toutes.filter((p) => p && p.envoye === false && p.rejetee !== true && p.blob);
 }
 
 export async function compterPhotosEnAttente() {
-  const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
-  return (toutes || []).filter((p) => p && p.envoye === false && p.rejetee !== true && p.blob).length;
+  const toutes = await listerPhotosEnAttente();
+  return toutes.length;
 }
 
 export async function purgerPhotosEnvoyeesAnciennes(maxAgeMs = 24 * 3600 * 1000) {
   const maintenant = Date.now();
-  const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
-  for (const p of toutes || []) {
+  const toutes = await listerToutesPhotos();
+  for (const p of toutes) {
     if (!p?.envoye || p.rejetee) continue;
     const refMs = Date.parse(p.envoye_le || p.pris_le || '');
     if (Number.isFinite(refMs) && maintenant - refMs >= maxAgeMs) {
@@ -186,21 +334,32 @@ export async function purgerPhotosEnvoyeesAnciennes(maxAgeMs = 24 * 3600 * 1000)
 
 export async function lireMeta(cle) {
   if (!cle) return null;
-  return execStore('meta', 'readonly', (s) => s.get(cle), () => memoire.get('meta').get(cle) ?? null);
+  if (metaMemoOnly.has(cle)) {
+    return memoire.get('meta').get(cle) ?? null;
+  }
+  const res = await execStoreResult('meta', 'readonly', (s) => s.get(cle));
+  if (res.ok && res.value !== undefined) {
+    return res.value;
+  }
+  return memoire.get('meta').get(cle) ?? null;
 }
 
 export async function ecrireMeta(cle, val) {
   if (!cle) return;
   memoire.get('meta').set(cle, val);
-  return execStore('meta', 'readwrite', (s) => s.put(val, cle), () => undefined);
+  const res = await execStoreResult('meta', 'readwrite', (s) => s.put(val, cle));
+  if (res.ok) metaMemoOnly.delete(cle);
+  else metaMemoOnly.add(cle);
 }
 
 export async function lireTousProduits() {
-  return execStore('produits', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('produits').values()));
+  const idb = await execStore('produits', 'readonly', (s) => s.getAll(), () => []);
+  return fusionnerParCle('produits', idb, memoire.get('produits'), (p) => p?.id);
 }
 
 export async function sauverProduit(prod) {
   if (!prod?.id) return;
+  supprimesMemo.get('produits').delete(prod.id);
   memoire.get('produits').set(prod.id, prod);
   return execStore('produits', 'readwrite', (s) => s.put(prod), () => undefined);
 }
@@ -208,7 +367,10 @@ export async function sauverProduit(prod) {
 export async function sauverLotProduits(liste) {
   if (!Array.isArray(liste) || liste.length === 0) return;
   for (const p of liste) {
-    if (p?.id) memoire.get('produits').set(p.id, p);
+    if (p?.id) {
+      supprimesMemo.get('produits').delete(p.id);
+      memoire.get('produits').set(p.id, p);
+    }
   }
   try {
     const db = await ouvrirDb();
@@ -222,6 +384,7 @@ export async function sauverLotProduits(liste) {
         }
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
       } catch {
         resolve();
       }
@@ -231,32 +394,51 @@ export async function sauverLotProduits(liste) {
 
 export async function supprimerProduitLocal(id) {
   if (!id) return;
+  supprimesMemo.get('produits').add(id);
   memoire.get('produits').delete(id);
   return execStore('produits', 'readwrite', (s) => s.delete(id), () => undefined);
 }
 
 export async function listerOperations() {
-  const ops = await execStore('operations', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('operations').values()));
-  return (ops || []).sort((a, b) => (a.op_id ?? 0) - (b.op_id ?? 0));
+  const idb = await execStore('operations', 'readonly', (s) => s.getAll(), () => []);
+  const fusion = fusionnerParCle('operations', idb, memoire.get('operations'), (o) => o?.op_id);
+  return fusion.sort((a, b) => {
+    const cmp = String(a.cree_le || '').localeCompare(String(b.cree_le || ''));
+    if (cmp !== 0) return cmp;
+    return (a.op_id ?? 0) - (b.op_id ?? 0);
+  });
 }
 
 export async function ajouterOperation(op) {
   const enreg = { ...op, cree_le: op.cree_le || new Date().toISOString(), essais: Number(op.essais) || 0 };
-  const memoKey = autoIncMemo++;
+  const res = await execStoreResult('operations', 'readwrite', (s) => s.add(enreg));
+  if (res.ok && res.value !== undefined && res.value !== null) {
+    supprimesMemo.get('operations').delete(res.value);
+    memoire.get('operations').set(res.value, { ...enreg, op_id: res.value });
+    return res.value;
+  }
+  const memoKey = -(autoIncMemo++);
+  supprimesMemo.get('operations').delete(memoKey);
   memoire.get('operations').set(memoKey, { ...enreg, op_id: memoKey });
-  return execStore('operations', 'readwrite', (s) => s.add(enreg), () => memoKey);
+  return memoKey;
 }
 
 export async function majOperation(op) {
-  if (!op?.op_id) return;
+  if (op?.op_id === undefined || op?.op_id === null) return;
+  supprimesMemo.get('operations').delete(op.op_id);
   memoire.get('operations').set(op.op_id, op);
-  return execStore('operations', 'readwrite', (s) => s.put(op), () => undefined);
+  if (Number(op.op_id) > 0) {
+    return execStore('operations', 'readwrite', (s) => s.put(op), () => undefined);
+  }
 }
 
 export async function supprimerOperation(opId) {
   if (opId === undefined || opId === null) return;
+  supprimesMemo.get('operations').add(opId);
   memoire.get('operations').delete(opId);
-  return execStore('operations', 'readwrite', (s) => s.delete(opId), () => undefined);
+  if (Number(opId) > 0) {
+    return execStore('operations', 'readwrite', (s) => s.delete(opId), () => undefined);
+  }
 }
 
 export async function compterOperationsEnAttente() {

@@ -211,6 +211,18 @@ export function majEntrepriseReglages(patch) {
  * puis bascule vers « Choisir son mot de passe » ou rouvre l'application
  * exactement là où elle était (tournée en cours, arrêts saisis, etc.).
  */
+let persistDemande = false;
+
+/** Demande la persistance du stockage une fois après connexion d'un chauffeur (silencieux si refusé). */
+export function demanderStockagePersistant() {
+  if (persistDemande) return;
+  if (utilisateur?.role !== 'chauffeur' || apercu !== null) return;
+  persistDemande = true;
+  try {
+    void navigator.storage?.persist?.().catch(() => {});
+  } catch {}
+}
+
 export function apresConnexion(data, motDePasseSaisi) {
   utilisateur = data?.utilisateur ?? null;
   entreprise = data?.entreprise ?? null;
@@ -231,6 +243,7 @@ export function apresConnexion(data, motDePasseSaisi) {
   if (utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
     void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
   }
+  demanderStockagePersistant();
   void chargerConfigLivraison({ proposerSiAdmin: true });
   void import('./livraison/produits.js').then((m) => m.demarrerSynchroCatalogue());
   void synchroniserAbonnementPush();
@@ -246,6 +259,7 @@ export function apresChangementMdp() {
   if (utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
     void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
   }
+  demanderStockagePersistant();
   void chargerConfigLivraison({ proposerSiAdmin: true });
   void import('./livraison/produits.js').then((m) => m.demarrerSynchroCatalogue());
   void synchroniserAbonnementPush();
