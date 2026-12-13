@@ -83,6 +83,8 @@ export function toStop(stop, order) {
     serviceSPredicted: Number(stop.serviceSPredicted ?? stop.service_s) || 1200,
     etaAt: isIso(stop.etaAt) ? stop.etaAt : null,
     placeId: stop.placeId ?? null,
+    numero: stop.numero ?? null,
+    preparation: stop.preparation ?? null,
   };
 }
 
@@ -143,6 +145,8 @@ export function createTour({ depot, plan, stops }, options = {}) {
     prediction: predictionSnapshot(plan),
     startedAt: null,
     startPos: null,
+    loadingPlannedS: Number(options.loadingPlannedS) || 0,
+    loadingDoneAt: null,
     endedAt: null,
     endPos: null,
     stops: ordered.map((stop, index) => toStop({
@@ -428,6 +432,8 @@ export function restoreTour(raw) {
     affectationId: typeof raw.affectationId === 'string' ? raw.affectationId : null,
     startedAt: isIso(raw.startedAt) ? raw.startedAt : null,
     startPos: toPos(raw.startPos),
+    loadingPlannedS: Number(raw.loadingPlannedS) || 0,
+    loadingDoneAt: isIso(raw.loadingDoneAt) ? raw.loadingDoneAt : null,
     endedAt: isIso(raw.endedAt) ? raw.endedAt : null,
     endPos: toPos(raw.endPos),
     stops,

@@ -3,6 +3,12 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
+import { getConfigLivraison } from './auth.js';
+import {
+  demarrerChargementSiRequis,
+  estChargementRequisNonValide,
+  ouvrirFeuilleChargement,
+} from './livraison/chargement.js';
 import { arretPourSync, enregistrerEvenement, retirerEvenement, retirerOperationsTournee } from './sync-queue.js';
 import { arreterPartagePosition, demarrerPartagePosition } from './live-position.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
@@ -136,6 +142,7 @@ export async function startLiveTour() {
     tourTypeName: state.loadedTourType?.name ?? null,
     // V1.2 M4b : l'affectation du planning suit la tournée (carte « En cours », sync en M5).
     affectationId: state.tour?.affectationId ?? null,
+    loadingPlannedS: getConfigLivraison()?.activite ? 1800 : 0,
   }), position);
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
@@ -212,6 +219,7 @@ export async function startLiveTour() {
   // V1.3 : le partage de position vers le bureau (RGPD : tournée en cours seulement).
   demarrerPartagePosition();
   void acquireWakeLock();
+  void demarrerChargementSiRequis(liveTour);
 }
 
 /** Retour à l'accueil sans perdre la tournée en cours. */
@@ -451,6 +459,12 @@ export function launchNavigation(stopId, options = {}) {
   if (liveTour?.status !== 'in_progress') return;
   const stop = liveTour.stops.find((item) => item.id === stopId);
   if (!stop) return;
+
+  if (estChargementRequisNonValide(liveTour)) {
+    void ouvrirFeuilleChargement(liveTour);
+    show({ icon: 'warning', title: 'Validez d’abord le chargement', duration: 2800 });
+    return;
+  }
 
   const saved = loadNavProvider(environment());
   const provider = options.provider ?? saved;

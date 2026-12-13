@@ -389,6 +389,8 @@ export async function preparerAffectation(affectation) {
     lng: place.lng,
     type: place.type,
     enseigne: place.enseigne,
+    numero: place.numero ?? null,
+    preparation: place.preparation ?? null,
     color: enseigneColor(place),
     window: place.creneau_debut && place.creneau_fin
       ? { start: place.creneau_debut, end: place.creneau_fin }

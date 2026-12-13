@@ -80,6 +80,18 @@ export function recalculateLive(tour, now = new Date(), factors = {}) {
   let drivingS = 0;
   let serviceS = 0;
 
+  // V1.4 : chargement au dépôt (30 min par défaut si l'activité est choisie), tant qu'il n'est pas validé.
+  if (Number(tour?.loadingPlannedS) > 0 && !tour?.loadingDoneAt && firstIndex === 0 && stops[0]?.status === 'pending') {
+    const elapsedLoadingS = tour.startedAt
+      ? Math.max(0, (now.getTime() - Date.parse(tour.startedAt)) / 1000)
+      : 0;
+    const remainingLoadingS = Math.max(0, Number(tour.loadingPlannedS) - elapsedLoadingS);
+    if (remainingLoadingS > 0) {
+      serviceS += remainingLoadingS;
+      time = new Date(time.getTime() + remainingLoadingS * 1000);
+    }
+  }
+
   for (let index = startIndex; index < legs.length; index += 1) {
     const leg = legs[index];
     const date = new Date(time);

@@ -996,7 +996,12 @@ ready.then(() => {
       applyAuthOutcome(outcome);
       if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
         if (estBureau()) void rafraichirCompteursDock();
-        void chargerConfigLivraison({ proposerSiAdmin: true });
+        void chargerConfigLivraison({ proposerSiAdmin: true }).then(() => {
+          const lt = getState().liveTour;
+          if (lt?.status === 'in_progress') {
+            void import('./livraison/chargement.js').then((m) => m.rouvrirChargementSiEnCours(lt));
+          }
+        });
         demarrerSynchroCatalogue();
         void synchroniserAbonnementPush();
         void proposerNotificationsSiPertinent();

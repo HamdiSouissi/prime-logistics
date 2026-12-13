@@ -16,6 +16,8 @@ import { getState, setState } from '../state.js';
 import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { loadNavProvider } from '../storage.js';
+import { estChargementRequisNonValide } from '../livraison/chargement.js';
+import { iconeLv } from '../livraison/ui.js';
 import { fitCurrentBounds } from '../map.js';
 import { nomArret } from '../v11.js';
 import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
@@ -140,15 +142,22 @@ function actionButton(label, { variant, glyph, disabled, disabledHint, onActivat
 }
 
 /** Les quatre boutons sur une seule ligne. « Échec » est possible dès « En route ». */
-function actionsRow(stop) {
+function actionsRow(stop, tour) {
   const arrived = stop.status === 'arrived';
   const settled = ['done', 'failed', 'skipped'].includes(stop.status);
+  const chargementBloque = !settled && estChargementRequisNonValide(tour);
+  const goBtn = actionButton('Y aller', {
+    variant: 'go', glyph: 'navigate', iconOptions: { fill: true },
+    disabled: settled, disabledHint: 'Arrêt déjà traité',
+    onActivate: () => void launchNavigation(stop.id),
+  });
+  if (chargementBloque) {
+    goBtn.style.opacity = '0.5';
+    const labelSpan = goBtn.querySelector('span');
+    if (labelSpan) labelSpan.prepend(iconeLv('cadenas', { taille: 14 }), ' ');
+  }
   return el('div', { className: 'pl-actions' }, [
-    actionButton('Y aller', {
-      variant: 'go', glyph: 'navigate', iconOptions: { fill: true },
-      disabled: settled, disabledHint: 'Arrêt déjà traité',
-      onActivate: () => void launchNavigation(stop.id),
-    }),
+    goBtn,
     actionButton('Arrivé', {
       variant: 'plain', glyph: 'pinOutline', iconOptions: { stroke: 2 },
       disabled: arrived || settled, disabledHint: arrived ? 'Déjà enregistrée' : 'Arrêt déjà traité',
@@ -457,7 +466,7 @@ export function renderLive(root, state) {
   const controls = el('div', { className: 'pl-fixed pl-fixed--always' }, [
     current ? nextStopHead(current, tour, position) : depotHead(tour),
     el('div', { className: 'pl-open-only' }, [cartesStats]),
-    current ? actionsRow(current) : depotActions(tour),
+    current ? actionsRow(current, tour) : depotActions(tour),
     el('div', { className: 'pl-navrow' }, [
       el('span', { className: 'pl-navrow__app' }, [
         document.createTextNode(`${providerLabel()} · `),
