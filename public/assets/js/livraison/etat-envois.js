@@ -41,7 +41,6 @@ export async function lireEtatEnvois(tour) {
 
   const operations = opsListe.length;
   const photos = photosEnAttente.length;
-  const refus = photosRefusees.length + opsRejetees.length;
 
   const chId = charg?.id ?? null;
   const chDonnees = tour?.id
@@ -67,10 +66,7 @@ export async function lireEtatEnvois(tour) {
 
   const livParArret = new Map((livs || []).map((l) => [l.arret_id, l]));
   const parArret = new Map();
-  const idsArrets = new Set([
-    ...(tour?.stops || []).map((s) => s.id),
-    ...livParArret.keys(),
-  ]);
+  const idsArrets = new Set((tour?.stops || []).map((s) => s.id));
 
   for (const arretId of idsArrets) {
     if (!arretId) continue;
@@ -98,6 +94,9 @@ export async function lireEtatEnvois(tour) {
       refus: rCount,
     });
   }
+
+  let refus = chargement.refus;
+  for (const s of (tour?.stops || [])) refus += parArret.get(s.id)?.refus ?? 0;
 
   return {
     enLigne,

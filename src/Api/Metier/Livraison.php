@@ -354,9 +354,11 @@ $router->register('chargement.enregistrer', static function (Request $request) u
         'statut' => $statut,
     ], $cagettes);
 
+    $mediasRepo = new MediasRepository($pdo, $entrepriseId);
     if ($medias !== []) {
-        (new MediasRepository($pdo, $entrepriseId))->declarerLot($medias, null, $id);
+        $mediasRepo->declarerLot($medias, null, $id);
     }
+    $mediasRepo->retirerNonRecusAbsents(null, $id, array_map(static fn (array $m): string => (string) $m['id'], $medias));
 
     Response::success(['id' => $id, 'statut' => $statut]);
 });
@@ -494,9 +496,11 @@ $router->register('livraison.enregistrer', static function (Request $request) us
         'responsable_nom' => $responsable,
     ], $reponses, $lignes);
 
+    $mediasRepo = new MediasRepository($pdo, $entrepriseId);
     if ($medias !== []) {
-        (new MediasRepository($pdo, $entrepriseId))->declarerLot($medias, $id, null);
+        $mediasRepo->declarerLot($medias, $id, null);
     }
+    $mediasRepo->retirerNonRecusAbsents($id, null, array_map(static fn (array $m): string => (string) $m['id'], $medias));
 
     Response::success(['id' => $id, 'statut' => $statut]);
 });
@@ -587,7 +591,7 @@ $router->register('livraison.verrouiller', static function (Request $request) us
 $router->register('livraison.preparation', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonUuidValide): void {
     $session = $sessionOuRefusee(['chauffeur']);
     $pdo = $pdoDeSession($session);
-    $entrepriseId = (string) $session['entreprise']['id'];
+    $entrepriseId = (string) $session['entreprise_id'];
     $chauffeurId = (string) $session['utilisateur']['id'];
 
     $payload = $request->json();

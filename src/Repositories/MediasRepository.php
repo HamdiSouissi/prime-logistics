@@ -93,4 +93,40 @@ final class MediasRepository extends Repository
             [$chemin, $octets, $this->entreprise(), $id]
         );
     }
+
+    /**
+     * Supprime les médias non encore reçus (recu_le IS NULL) d'un parent qui ne figurent plus dans $idsGardes.
+     *
+     * @param list<string> $idsGardes
+     */
+    public function retirerNonRecusAbsents(?string $livraisonId, ?string $chargementId, array $idsGardes): int
+    {
+        if ($livraisonId !== null) {
+            $col = 'livraison_id';
+            $parentId = $livraisonId;
+        } elseif ($chargementId !== null) {
+            $col = 'chargement_id';
+            $parentId = $chargementId;
+        } else {
+            return 0;
+        }
+
+        $ids = array_values(array_unique(array_filter(
+            array_map(static fn (mixed $v): string => (string) $v, $idsGardes),
+            static fn (string $v): bool => $v !== ''
+        )));
+
+        if ($ids === []) {
+            return $this->run(
+                "DELETE FROM medias WHERE entreprise_id = ? AND $col = ? AND recu_le IS NULL",
+                [$this->entreprise(), $parentId]
+            )->rowCount();
+        }
+
+        $marques = implode(', ', array_fill(0, count($ids), '?'));
+        return $this->run(
+            "DELETE FROM medias WHERE entreprise_id = ? AND $col = ? AND recu_le IS NULL AND id NOT IN ($marques)",
+            [$this->entreprise(), $parentId, ...$ids]
+        )->rowCount();
+    }
 }

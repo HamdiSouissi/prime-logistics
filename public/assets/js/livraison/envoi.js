@@ -160,6 +160,27 @@ async function archiverOperationRejetee(op, err) {
   await ecrireMeta('operations_rejetees', liste.slice(-MAX_OPERATIONS_REJETEES));
 }
 
+async function oublierRefusDe(op) {
+  try {
+    if (op?.action !== 'livraison.enregistrer' && op?.action !== 'chargement.enregistrer') return;
+    const existantes = await lireMeta('operations_rejetees');
+    if (!Array.isArray(existantes) || existantes.length === 0) return;
+    const p = op.payload || {};
+    const filtrees = existantes.filter((entry) => {
+      const ep = entry?.payload || {};
+      if (p.id && ep.id === p.id) return false;
+      if (op.action === 'livraison.enregistrer' && p.arret_id && ep.arret_id === p.arret_id) return false;
+      if (op.action === 'chargement.enregistrer' && p.tournee_id && ep.tournee_id === p.tournee_id) return false;
+      return true;
+    });
+    if (filtrees.length !== existantes.length) {
+      await ecrireMeta('operations_rejetees', filtrees);
+    }
+  } catch {
+    // une erreur ne doit jamais bloquer la file
+  }
+}
+
 /** Indique si la file de livraison est en cours de traitement. */
 export function envoiEnCours() {
   return enCours !== null;
@@ -199,6 +220,7 @@ export function traiterFileLivraison() {
             const liv = await lireLivraison(op.payload.arret_id);
             if (liv) await sauverLivraison({ ...liv, envoye: true });
           }
+          await oublierRefusDe(op);
           await supprimerOperation(op.op_id);
           notifierChangement();
         } catch (err) {
