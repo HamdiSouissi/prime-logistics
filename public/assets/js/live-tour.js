@@ -416,6 +416,8 @@ export function restoreTour(raw) {
       serviceSPredicted: Number.isFinite(Number(stop.serviceSPredicted)) ? Math.max(0, Number(stop.serviceSPredicted)) : 1200,
       etaAt: isIso(stop.etaAt) ? stop.etaAt : null,
       placeId: stop.placeId ?? null,
+      numero: stop.numero ?? null,
+      preparation: stop.preparation ?? null,
     };
   });
   if (stops.some((stop) => stop === null)) return null;
