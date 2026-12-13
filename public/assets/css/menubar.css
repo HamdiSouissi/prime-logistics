@@ -834,17 +834,18 @@
   font-size: 13px;
 }
 
-/* --- Largeurs réactives (< 1280 px) --- */
+/* --- Largeurs réactives (< 1366 px) --- */
 
-@media (max-width: 1279px) {
-  .pl-mi.pl-mb-meteo {
+@media (max-width: 1365px) {
+  .pl-mi.pl-mb-meteo,
+  .pl-mb-livres-lbl {
     display: none;
   }
 }
 
 @media (max-width: 1179px) {
   .pl-mi.pl-mb-trafic,
-  .pl-mb-livres-lbl {
+  .pl-mb-encours-lbl {
     display: none;
   }
   .pl-mi {
@@ -853,9 +854,15 @@
 }
 
 @media (max-width: 1099px) {
-  .pl-mb-sep-dot,
-  .pl-mb-retard {
-    display: none;
+  .pl-menubar {
+    padding: 0 6px;
+  }
+  .pl-mb-droite {
+    gap: 0;
+  }
+  .pl-mi {
+    padding: 0 4px;
+    gap: 4px;
   }
 }
 

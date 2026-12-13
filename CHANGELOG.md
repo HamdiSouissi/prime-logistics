@@ -22,6 +22,7 @@ Migration à appliquer : `database/migrations/020_livraison_preuves.sql` (idempo
   - Correction du suivi en direct ouvert depuis la barre de menus ou une notification (`data-ecran` géré par `bureau.js`, attente du premier chargement `pl-endirect-charge`, tournées terminées cliquables dans le panneau Direct).
   - Refonte complète du PDF de la fiche de livraison (A4 portrait, en-tête avec logo et statut, cartes Point/Tournée, bandeau chiffres, tableaux BL/périmés avec code-barres et écarts, chargement, grille photos 3 colonnes, commentaire/signature, pied de page fixe et nom de fichier `Fiche-livraison_...`).
   - Ajout du menu « Produits » dans la barre de menus (⌘5, ajout, import/modèle grisés sans droit `PREPARATION`, recherche, raccourcis clavier et nouveautés). Cache `prime-v153` / `v153`.
+- **Barre de menus — retards toujours visibles (`menubar.js`, `menubar.css`)** : masquage du mot « en cours » (`.pl-mb-encours-lbl`) sous `1180 px` tout en conservant `N · M retards`, déplacement du seuil météo et « livrés » à `1365 px`, et compactage sous `1100 px` (zéro chevauchement de 1024 à 1440 px avec données longues). Cache `prime-v154` / `v154`.
 
 ## [1.3.3] — 2026-12-12
 

@@ -1387,7 +1387,10 @@ function majIndicateursDirect() {
     uiDroite.directRetard.hidden = true;
     uiDroite.directBtn.setAttribute('aria-label', 'Suivi en direct : aucune tournée');
   } else {
-    uiDroite.directTxt.textContent = `${r.enCours} en cours`;
+    uiDroite.directTxt.replaceChildren(
+      document.createTextNode(String(r.enCours)),
+      el('span', { className: 'pl-mb-encours-lbl', text: ' en cours' }),
+    );
     uiDroite.directTxt.classList.add('pl-mb-bold');
     const aRetard = r.retards > 0;
     uiDroite.directSep.hidden = !aRetard;
