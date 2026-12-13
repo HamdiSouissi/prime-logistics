@@ -90,7 +90,7 @@ if (class_exists(ZipArchive::class)) {
 $service = new ScheduleFileService();
 $csv = $service->buildCsv([
     ScheduleFileService::HEADERS,
-    ['Tournée 1', '=HYPERLINK("http://x","clic")', '1 rue A, Lyon', 'Magasin', '', '', '', '+33 6 12 34 56 78', '@SUM(A1)', "-2+3"],
+    ['Tournée 1', '=HYPERLINK("http://x","clic")', '', '1 rue A, Lyon', 'Magasin', '', '', '', '+33 6 12 34 56 78', '@SUM(A1)', "-2+3"],
 ]);
 $check('SEC-05 : =formule neutralisée', str_contains($csv, "\"'=HYPERLINK(\"\"http://x\"\",\"\"clic\"\")\""));
 $check('SEC-05 : + - @ neutralisés', str_contains($csv, "'+33 6 12 34 56 78") && str_contains($csv, "'@SUM(A1)") && str_contains($csv, "'-2+3"));

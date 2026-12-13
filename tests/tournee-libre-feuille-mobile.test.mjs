@@ -141,6 +141,8 @@ async function connexion(page) {
   await page.locator('#login-email').fill('admin@prime.test');
   await page.locator('#login-password').fill('MotDePasseAdmin1');
   await page.locator('#login-screen .login-submit').tap();
+  await page.waitForSelector('#tourtypes-screen:not([hidden])', { timeout: 15000 });
+  await page.locator('#lg-dock .di[data-cle="planning"]').tap();
   await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 15000 });
   await page.waitForTimeout(500);
 }

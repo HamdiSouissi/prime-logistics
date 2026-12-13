@@ -168,6 +168,8 @@ async function main() {
       });
 
       await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#tourtypes-screen:not([hidden])', { timeout: 20000 });
+      await page.locator('#lg-dock .di[data-cle="planning"]').click();
       await page.waitForSelector('#planning-screen:not([hidden]) .planning-row__who', { timeout: 20000 });
 
       // 1. Ouvrir « Modifier la tournée » en touchant l'affectation de Karim B.
@@ -205,6 +207,10 @@ async function main() {
       );
 
       // Vérifier que Tournée Nord n'est plus dans aujourd'hui (sans chauffeur) mais bien dans cibleValide !
+      if (jourSem === 0) {
+        await page.locator('#planning-screen button[aria-label="Semaine suivante"]').click();
+        await page.waitForSelector(`#planning-screen .day[data-date="${cibleValide}"]`, { timeout: 5000 });
+      }
       await page.locator(`#planning-screen .day[data-date="${cibleValide}"]`).click();
       await page.waitForTimeout(200);
       const presentSurNouveauJour = await page.locator('#planning-screen .planning-row__who', { hasText: 'Karim B.' }).count();

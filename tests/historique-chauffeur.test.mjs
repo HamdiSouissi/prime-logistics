@@ -34,13 +34,13 @@ const {
 } = await import('../public/assets/js/screens/historique-chauffeur.js');
 
 describe('Historique chauffeur — Dock, périodes, résumé et détail', () => {
-  it('Dock à 4 icônes principales dans l’ordre Tournée · Calendrier · Historique · Réglages + Installer en 5e', () => {
+  it('Dock à 5 icônes principales dans l’ordre Tournée · Calendrier · Historique · Envois · Réglages + Installer en 6e', () => {
     assert.deepEqual(
       ENTREES_DOCK_CHAUFFEUR.map(([, label]) => label),
-      ['Tournée', 'Calendrier', 'Historique', 'Réglages', 'Installer'],
+      ['Tournée', 'Calendrier', 'Historique', 'Envois', 'Réglages', 'Installer'],
     );
     const installe = ENTREES_DOCK_CHAUFFEUR.filter(([cle]) => cle !== 'installer').map(([, label]) => label);
-    assert.deepEqual(installe, ['Tournée', 'Calendrier', 'Historique', 'Réglages']);
+    assert.deepEqual(installe, ['Tournée', 'Calendrier', 'Historique', 'Envois', 'Réglages']);
   });
 
   it('envoie la période choisie à history.list (ou sans période pour Tout avec limite 200)', () => {

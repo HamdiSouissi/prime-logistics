@@ -97,9 +97,12 @@ async function testPoint2(wk) {
     page.route(/action=tourtypes\.stats/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OK({ stats: [] })) }));
     page.route(/action=tourtypes\.list/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OK({ tourtypes: [] })) }));
     page.route(/action=users\.list/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OK({ users: [] })) }));
+    const label = `P2 ${largeur}px`;
     try {
       await boot(page, '#login-screen:not([hidden])');
-      await connexion(page, 'admin@prime.test', 'MotDePasseAdmin1', '#planning-screen:not([hidden])');
+      await connexion(page, 'admin@prime.test', 'MotDePasseAdmin1', '#tourtypes-screen:not([hidden])');
+      await page.locator('#lg-dock .di[data-cle="planning"]').tap();
+      await page.waitForSelector('#planning-screen:not([hidden])', { timeout: 15000 });
       await page.waitForSelector('#planning-screen .planning-repartir-btn', { timeout: 15000 });
       await page.waitForTimeout(300);
       const mesure = await page.evaluate(() => {
@@ -120,7 +123,6 @@ async function testPoint2(wk) {
         return { nb: boutons.length, vb, infos };
       });
       const [a, b] = mesure.infos;
-      const label = `P2 ${largeur}px`;
       check(`${label} — deux boutons présents`, mesure.nb === 2, String(mesure.nb));
       check(`${label} — même ligne (même Y)`, a && b && Math.abs(a.y - b.y) <= 1, `y ${a?.y} vs ${b?.y}`);
       check(`${label} — côte à côte sans chevauchement`, a && b && b.x >= a.droite - 1, `b.x ${b?.x} < a.droite ${a?.droite}`);
