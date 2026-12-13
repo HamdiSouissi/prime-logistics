@@ -47,7 +47,7 @@ final class Response
             "object-src 'none'",
             "frame-ancestors 'none'",
             "form-action 'self'",
-            "script-src 'self'",
+            "script-src 'self' 'wasm-unsafe-eval'",
             "worker-src 'self'",
             "style-src 'self' 'unsafe-inline'",
             "font-src 'self' data:",

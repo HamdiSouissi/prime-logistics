@@ -68,6 +68,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <link rel="stylesheet" href="assets/css/liquid-glass.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/menubar.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/chauffeur-lg.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/livraison.css?v=<?= $e($assetVersion) ?>">
     <?php if ($debugMode): ?>
         <link rel="stylesheet" href="assets/css/debug.css?v=<?= $e($assetVersion) ?>">
     <?php endif; ?>

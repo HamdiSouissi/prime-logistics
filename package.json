@@ -9,6 +9,7 @@
     "test:complet": "node scripts/tests-complets.mjs"
   },
   "devDependencies": {
-    "playwright": "1.65.1"
+    "playwright": "1.65.1",
+    "zxing-wasm": "^2.2.4"
   }
 }
