@@ -1078,3 +1078,17 @@ Planificateur automatique multi-chauffeurs pour l'admin et le dispatcher (sur la
 
 **Limites** : aucune suite de tests exécutée ou ajoutée dans cette mission (contrôle limité à php -l, 
 ode --check et vérification des imports ES) ; la migration database/migrations/004_repartition_ponctuelle.sql doit être appliquée avant la recette.
+
+## 2026-12-12 — Correctif Optimisation des tournées (V1.3.x)
+
+- **Causes corrigées** : tournées libres enregistrées dans l'ordre alphabétique des cases cochées ; « Optimiser l'ordre » d'une tournée type envoyé avec eturn_to_depot: false ; solveur basé sur les seules durées OSRM (favorisant des rocades en zigzag) ; emoveCrossings() sans contrôle géométrique ; arbitrage TomTom acceptant un alternatif dès 300 s de gain sans plafond de distance ni de croisements ; heuristique > 14 arrêts limitée à 12 passes ; RepartitionService basé sur les durées seules.
+- **Décisions appliquées** : routes réelles d'abord (matrice OSRM durée + 30 s/km dans RouteCostMatrix, utilisé uniquement pour ordonner) ; suppression géométrique des croisements (TourLegibility) dans la tolérance de coût routier (max 1,5 % ou 60 s) ; arbitrage TomTom encadré (lt_max_cost_ratio = 1.03, croisements <= référence, gain >= max(300 s, 3 %)) ; heuristique renforcée par recherche locale itérée double-bridge + Or-opt inversé (	ime_budget_ms = 1500, arrêt à 40 stagnations) ; optimisation automatique des tournées libres à la création et réutilisation avec point_ids (OrdreTourneeService, sans TomTom, repli non bloquant) ; retour au dépôt forcé côté tournées types et coût commun dans RepartitionService.
+- **Fichiers créés / modifiés** : src/Services/RouteCostMatrix.php, src/Services/TourLegibility.php, src/Services/OrdreTourneeService.php, src/Services/OptimizationService.php, src/Services/TspSolver.php, src/Services/RepartitionService.php, src/Api/routes-routage.php, src/Api/Metier/Repartition.php, src/Api/Metier/TourneeLibre.php, public/assets/js/tourtype-actions.js, public/index.php, public/sw.js, config/config.example.php, 	ests/TourOptimizationQualityTest.php, scripts/comparer-ordres.php.
+
+## 2026-12-12 — V1.3.3 : Barre de menus macOS du bureau
+
+Branche `v1.3.3` ouverte depuis `v1.3.1` (après push de `v1.3.1`). Ajout de la barre de menus fixe 32 px en haut du bureau ordinateur (admin / dispatcher uniquement) : 8 menus macOS reliés aux actions existantes, raccourcis clavier Mac/Windows, fenêtres À propos / Raccourcis / Nouveautés, indicateurs Direct (avec panneau et coupure alertes 1 h), Livrés, Échecs, Trafic, Météo du dépôt OpenWeatherMap (`meteo.depot`, cache serveur 30 min), Synchro, centre de notifications local (`menubar-notifs.js`), Recherche, Pastille utilisateur et Date/heure 24 h. Décalages `HAUT_MIN = 40` et `.lg-notification { top: 40px }`. Tests : `tests/menubar.test.mjs` (27/27) et `tests/MeteoTest.php` (13/13), contrôle visuel Playwright multi-largeurs OK. Cache `prime-v133` / `v133`. Aucune migration.
+
+
+## 2026-12-13 — V1.4.0 Livraison & preuves (Lots 1 à 11)
+- Branche `v1.4` : migration `020_livraison_preuves.sql` (idempotente), rôles `preparateur`, protocoles configurables Magasin/Boutique/Chargement, catalogue produits avec scan hors ligne `zxing-wasm@2`, préparation commande, chargement dépôt, feuilles terrain + signature, stockage IndexedDB `prime-livraison`, fiches mobile & bureau 720 px + export PDF, purge médias `scripts/purge-medias.php`.

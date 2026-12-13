@@ -36,9 +36,11 @@ use PrimeLogistics\Support\GlobalThrottle;
 use PrimeLogistics\Support\HttpClient;
 use PrimeLogistics\Support\HttpMultiClient;
 use PrimeLogistics\Support\Logger;
+use PrimeLogistics\Support\RequestTiming;
 
 require __DIR__ . '/../../src/bootstrap.php';
 
+RequestTiming::start();
 Response::applySecurityHeaders();
 
 $request = new Request();
@@ -50,7 +52,12 @@ $router = new Router($request);
  */
 function authentifie(AuthService $auth, Request $request): array
 {
-    $session = $auth->resoudre($request->cookie(AuthService::COOKIE));
+    RequestTiming::startAuth();
+    try {
+        $session = $auth->resoudre($request->cookie(AuthService::COOKIE));
+    } finally {
+        RequestTiming::stopAuth();
+    }
     if ($session === null) {
         Response::error('UNAUTHENTICATED', 'Connectez-vous pour continuer.', 401);
     }
@@ -113,7 +120,8 @@ $buildRouting = static function (): array {
     $prediction = (array) Config::get('prediction', []);
     $throttle = new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle');
     $http = new HttpClient();
-    $osrm = new OsrmClient($http, $throttle, (array) Config::get('osrm', []));
+    $osrmCache = new FileCache(__DIR__ . '/../../storage/cache/osrm-matrix');
+    $osrm = new OsrmClient($http, $throttle, (array) Config::get('osrm', []), $osrmCache);
     $quota = new TrafficQuota(
         __DIR__ . '/../../storage/cache/traffic',
         (string) Config::get('app.timezone', 'Europe/Paris')
@@ -177,6 +185,7 @@ $action = $request->query('action');
 if (!is_string($action) || !$router->has($action)) {
     Response::error('UNKNOWN_ACTION', 'Action inconnue.', 400);
 }
+RequestTiming::setAction($action);
 // Audit SEC-08 : méthode HTTP imposée (POST pour toute action sauf ping).
 if (!$router->methodAllowed($action)) {
     header('Allow: ' . implode(', ', $router->allowedMethods($action)));
@@ -187,12 +196,19 @@ if (!Roles::declaree($action)) {
     Response::error('FORBIDDEN', 'Action non autorisée.', 403);
 }
 
+$sessionCourante = null;
+
 if ($action !== 'ping') {
     $originGuard = new OriginGuard(
         (array) Config::get('app.allowed_origins', []),
         (bool) Config::get('app.allow_test_tunnels', false)
     );
-    if (!$originGuard->passes($request)) {
+    $originPasses = match ($action) {
+        'traffic.tile', 'medias.get' => $originGuard->passesImage($request),
+        'medias.upload', 'produits.import.analyser' => $originGuard->passesMultipart($request),
+        default => $originGuard->passes($request),
+    };
+    if (!$originPasses) {
         Response::error('FORBIDDEN', 'Requête refusée.', 403);
     }
 
@@ -205,6 +221,7 @@ if ($action !== 'ping') {
             Response::error('DATABASE_UNAVAILABLE', 'Service temporairement indisponible.', 503);
         }
         $session = authentifie($auth, $request);
+        $sessionCourante = $session;
         // V1.2 M2b : les 30 jours glissants côté navigateur aussi — cookie
         // re-datiné au maximum une fois par heure (la base est l'autorité).
         if (!empty($session['refreshCookie'])) {
@@ -236,21 +253,53 @@ if ($action !== 'ping') {
     }
 
     $rateLimiter = new RateLimiter(__DIR__ . '/../../storage/cache/rate-limit');
-    // Valeurs par défaut alignées sur config.example.php, même si la configuration locale est ancienne.
-    $defaultLimits = [
-        'autocomplete' => 30, 'search_addresses' => 30, 'resolve_address' => 20,
-        'scan_address' => 10, 'predict' => 10, 'route' => 20, 'auth.login' => 20, 'auth.me' => 60,
-        'tours.position' => 10, 'live.today' => 30, 'tourtypes.stats' => 60, 'route.legs' => 60,
-        'repartition.disponibles' => 10, 'repartition.calculer' => 10, 'repartition.evaluer' => 10, 'repartition.affecter' => 5,
+    // Limites strictes uniquement pour ce qui coûte (IA, géocodage, routage, répartition)
+    // ou peut être abusé (auth.login, scan). Les lectures internes montent à 240/min par
+    // utilisateur et les écritures internes à 60/min par utilisateur.
+    $strictLimits = [
+        'auth.login' => 20, 'auth.logout' => 30,
+        'geocode' => 30, 'reverse-geocode' => 20, 'autocomplete' => 30,
+        'search_addresses' => 30, 'resolve_address' => 20,
+        'scan_address' => 10, 'ai' => 10, 'parse-addresses' => 10, 'summary' => 10,
+        'predict' => 10, 'optimize' => 10, 'route' => 20, 'route.legs' => 60,
+        'tours.position' => 10,
+        'repartition.disponibles' => 10, 'repartition.calculer' => 10,
+        'repartition.evaluer' => 10, 'repartition.affecter' => 5,
     ];
-    $limit = (int) Config::get('rate_limit.' . $action, $defaultLimits[$action] ?? 10);
-    if (!$rateLimiter->allows($action, $request->ip(), $limit)) {
+    $defaultInternal = Roles::ecrit($action)
+        ? (int) Config::get('rate_limit.default_write', 60)
+        : (int) Config::get('rate_limit.default_read', 240);
+    $fallbackLimit = $strictLimits[$action] ?? $defaultInternal;
+    $configuredLimit = Config::get('rate_limit.' . $action);
+    $limit = is_int($configuredLimit) || is_float($configuredLimit) || (is_string($configuredLimit) && is_numeric($configuredLimit))
+        ? (int) $configuredLimit
+        : $fallbackLimit;
+    $rateKey = $sessionCourante !== null
+        ? 'user:' . (string) ($sessionCourante['reel']['id'] ?? $sessionCourante['utilisateur']['id'])
+        : 'ip:' . $request->ip();
+    if (!$rateLimiter->allows($action, $rateKey, $limit)) {
+        header('Retry-After: ' . $rateLimiter->lastRetryAfter());
         Response::error(
             'RATE_LIMITED',
-            'Trop de requêtes. Veuillez patienter une minute avant de réessayer.',
+            'Trop de requêtes. Veuillez patienter un instant avant de réessayer.',
             429
         );
     }
 }
 
-$router->dispatch();
+try {
+    $router->dispatch();
+} catch (Throwable $error) {
+    (new Logger(__DIR__ . '/../../storage/logs'))->log('error', 'Exception non gérée dans une action API', [
+        'action' => $action,
+        'type' => get_class($error),
+        'message' => $error->getMessage(),
+        'file' => $error->getFile(),
+        'line' => $error->getLine(),
+    ]);
+    Response::error(
+        'SERVER_ERROR',
+        'Erreur serveur, la tournée n’a pas été enregistrée. Réessayez.',
+        500
+    );
+}

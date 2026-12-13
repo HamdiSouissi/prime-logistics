@@ -10,8 +10,12 @@
 // le rappel d'expiration via onSessionExpired() de api.js ; api.js ne
 // connaît pas auth.js, il appelle seulement le rappel sur HTTP 401.
 
-import { apiRequest, onSessionExpired, setCsrfToken } from './api.js';
+import { apiRequest, invaliderCacheApi, onSessionExpired, setCsrfToken } from './api.js';
+import { viderCachePlanning } from './planning-actions.js';
 import { getState, setState, SCREENS } from './state.js';
+import { loadSettings, saveSettings } from './storage.js';
+import { proposerNotificationsSiPertinent, synchroniserAbonnementPush } from './push.js';
+import { viderIle } from './ui/ile-bureau.js';
 
 let utilisateur = null;
 let entreprise = null;
@@ -24,6 +28,8 @@ let demarre = false;
 let modeCompte = false;
 // V1.3.1 « Voir en tant que » : { par, compte } quand la session affiche un autre compte.
 let apercu = null;
+// V1.4 : configuration livraison en mémoire (activite, protocoles, motifs_bl, photos_conservation_j).
+let configLivraison = null;
 
 /** Rappel d'api.js : une réponse 401 UNAUTHENTICATED en cours d'utilisation. */
 function sessionExpiree() {
@@ -36,10 +42,61 @@ function sessionExpiree() {
   ecranPrecedent = screen;
   utilisateur = null;
   entreprise = null;
+  void import('./livraison/envoi.js').then((m) => m.arreterEnvoiLivraison());
   setCsrfToken(null);
+  invaliderCacheApi();
+  viderCachePlanning();
   // Aucun état local touché : stops, dépôt, tournée en cours, réglages
   // restent en mémoire et dans les stockages ; l'écran revient après reconnexion.
   setState({ screen: SCREENS.LOGIN });
+}
+
+function authEnv() {
+  return globalThis.document?.body?.dataset?.env === 'prod' ? 'prod' : 'dev';
+}
+
+/**
+ * Synchronise le domicile entre le compte serveur et les réglages locaux.
+ * Protège un téléphone partagé grâce à `homeOwnerId`, adopte un domicile
+ * d'avant cette version (`homeOwnerId` null) et préserve une modification
+ * locale encore en attente dans la file hors ligne.
+ */
+export async function synchroniserDomicileSession(serverDomicile, userId, { estApercu = false } = {}) {
+  if (estApercu || typeof userId !== 'string' || userId === '') return;
+  const { aEvenementEnAttente, enregistrerEvenement } = await import('./sync-queue.js');
+  if (await aEvenementEnAttente('compte_domicile')) return;
+
+  const env = authEnv();
+  let local = loadSettings(env);
+  let next = null;
+
+  // Domicile enregistré avant la mise à jour (sans homeOwnerId) : adopté pour le compte connecté.
+  if (local.home && (local.homeOwnerId === null || local.homeOwnerId === undefined || local.homeOwnerId === '')) {
+    next = saveSettings(env, { homeOwnerId: userId });
+    local = next;
+  }
+
+  if (serverDomicile && Number.isFinite(Number(serverDomicile.lat)) && Number.isFinite(Number(serverDomicile.lng))) {
+    next = saveSettings(env, {
+      home: {
+        label: String(serverDomicile.label ?? 'Domicile').slice(0, 200),
+        lat: Number(serverDomicile.lat),
+        lng: Number(serverDomicile.lng),
+      },
+      homeOwnerId: userId,
+    });
+  } else if (local.home && local.homeOwnerId === userId) {
+    // Migration douce d'un domicile déjà enregistré localement pour cet utilisateur.
+    void apiRequest('compte.domicile', local.home).catch(() => {
+      void enregistrerEvenement({ type: 'compte_domicile', tourId: 'compte', data: local.home });
+    });
+  } else if (local.home && local.homeOwnerId && local.homeOwnerId !== userId) {
+    // Téléphone partagé : le domicile local appartient à un autre compte.
+    next = saveSettings(env, { home: null, homeOwnerId: null });
+  }
+  if (next && getState().settings) {
+    setState({ settings: next });
+  }
 }
 
 /**
@@ -50,7 +107,7 @@ function sessionExpiree() {
 export function initAuth() {
   onSessionExpired(sessionExpiree);
   return apiRequest('auth.me')
-    .then((data) => {
+    .then(async (data) => {
       if (data?.sansCompte === true) {
         // Mode V1.1 sans compte : aucun écran de connexion, comportement inchangé.
         modeCompte = false;
@@ -61,6 +118,9 @@ export function initAuth() {
       entreprise = data?.entreprise ?? null;
       apercu = data?.apercu && typeof data.apercu === 'object' ? data.apercu : null;
       setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
+      if (utilisateur?.id) {
+        await synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: apercu !== null });
+      }
       return { outcome: 'session', utilisateur, entreprise };
     })
     .catch((error) => {
@@ -95,6 +155,47 @@ export function getEntreprise() {
   return entreprise;
 }
 
+export function getConfigLivraison() {
+  return configLivraison;
+}
+
+export function setConfigLivraison(cfg) {
+  configLivraison = cfg && typeof cfg === 'object' ? cfg : null;
+  window.dispatchEvent(new CustomEvent('pl:livraison-config', { detail: configLivraison }));
+}
+
+export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
+  try {
+    const cfg = await apiRequest('livraison.config', {});
+    setConfigLivraison(cfg);
+    void import('./livraison/stockage.js').then((m) => m.sauverConfig(cfg)).catch(() => {});
+    if (
+      proposerSiAdmin
+      && utilisateur?.role === 'admin'
+      && !apercu
+      && cfg?.activite === null
+    ) {
+      let dejaPropose = false;
+      try {
+        dejaPropose = window.sessionStorage?.getItem('pl.activite.propose') === '1';
+        if (!dejaPropose) window.sessionStorage?.setItem('pl.activite.propose', '1');
+      } catch {
+        // sessionStorage indisponible
+      }
+      if (!dejaPropose) {
+        setState({ screen: SCREENS.ACTIVITE });
+      }
+    }
+    return cfg;
+  } catch {
+    if (!configLivraison) {
+      const enCache = await import('./livraison/stockage.js').then((m) => m.lireConfig()).catch(() => null);
+      if (enCache) setConfigLivraison(enCache);
+    }
+    return configLivraison;
+  }
+}
+
 /**
  * V1.2 M4d — Mise à jour locale des réglages d'entreprise (durées d'arrêt
  * modifiées par l'encadrement) : l'objet en mémoire reflète immédiatement
@@ -111,10 +212,25 @@ export function majEntrepriseReglages(patch) {
  * puis bascule vers « Choisir son mot de passe » ou rouvre l'application
  * exactement là où elle était (tournée en cours, arrêts saisis, etc.).
  */
+let persistDemande = false;
+
+/** Demande la persistance du stockage une fois après connexion d'un chauffeur (silencieux si refusé). */
+export function demanderStockagePersistant() {
+  if (persistDemande) return;
+  if (utilisateur?.role !== 'chauffeur' || apercu !== null) return;
+  persistDemande = true;
+  try {
+    void navigator.storage?.persist?.().catch(() => {});
+  } catch {}
+}
+
 export function apresConnexion(data, motDePasseSaisi) {
   utilisateur = data?.utilisateur ?? null;
   entreprise = data?.entreprise ?? null;
   setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
+  if (utilisateur?.id) {
+    void synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: false });
+  }
   if (utilisateur?.doitChangerMdp) {
     motDePasseTemporaire = typeof motDePasseSaisi === 'string' ? motDePasseSaisi : null;
     if (ecranPrecedent === null && getState().screen === SCREENS.LOGIN) {
@@ -125,6 +241,14 @@ export function apresConnexion(data, motDePasseSaisi) {
   }
   motDePasseTemporaire = null;
   revenirALApplication();
+  if (utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
+    void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
+  }
+  demanderStockagePersistant();
+  void chargerConfigLivraison({ proposerSiAdmin: true });
+  void import('./livraison/produits.js').then((m) => m.demarrerSynchroCatalogue());
+  void synchroniserAbonnementPush();
+  void proposerNotificationsSiPertinent();
   return 'app';
 }
 
@@ -133,6 +257,14 @@ export function apresChangementMdp() {
   motDePasseTemporaire = null;
   if (utilisateur) utilisateur.doitChangerMdp = false;
   revenirALApplication();
+  if (utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
+    void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
+  }
+  demanderStockagePersistant();
+  void chargerConfigLivraison({ proposerSiAdmin: true });
+  void import('./livraison/produits.js').then((m) => m.demarrerSynchroCatalogue());
+  void synchroniserAbonnementPush();
+  void proposerNotificationsSiPertinent();
 }
 
 /** Mot de passe temporaire de la séance (jamais persisté), ou null. */
@@ -151,10 +283,17 @@ export function apresDeconnexion() {
   motDePasseTemporaire = null;
   ecranPrecedent = null;
   apercu = null; // Audit SEC-06 : aucun aperçu « Voir en tant que » ne survit à la déconnexion.
+  configLivraison = null;
+  void import('./livraison/produits.js').then((m) => m.arreterSynchroCatalogue());
+  void import('./livraison/envoi.js').then((m) => m.arreterEnvoiLivraison());
+  void import('./screens/preparation.js').then((m) => m.reinitialiserPreparation());
   setCsrfToken(null);
+  invaliderCacheApi();
+  viderCachePlanning();
   for (const node of document.querySelectorAll('.lg-alert-backdrop, .lg-panel-backdrop')) {
     node.remove();
   }
+  viderIle();
   setState({ screen: SCREENS.LOGIN });
 }
 
@@ -163,7 +302,7 @@ export function apresDeconnexion() {
 // historique, file d'envoi et cache hors ligne. Restent seulement des
 // préférences sans donnée personnelle (position des fenêtres, invitation
 // d'installation de la PWA).
-const BASES_PERSONNELLES = ['prime-sync', 'prime-logistics-history', 'prime-logistics-places'];
+const BASES_PERSONNELLES = ['prime-sync', 'prime-logistics-history', 'prime-logistics-places', 'prime-livraison'];
 const CLES_CONSERVEES = [
   'prime-logistics-v0:install-later',
   'prime-logistics-v0:installed',
@@ -228,9 +367,10 @@ export async function purgerDonneesLocales() {
   await Promise.all(BASES_PERSONNELLES.map((nom) => viderBase(nom)));
 }
 
-/** V1.2 Design LG : l'encadrement (admin, dispatcher) atterrit sur le Planning. */
+/** V1.4 : l'encadrement (admin, dispatcher) atterrit sur l'onglet Tournées (tracés de chaque tournée). */
 function ecranAccueil() {
-  return utilisateur !== null && utilisateur.role !== 'chauffeur' ? SCREENS.PLANNING : SCREENS.HOME;
+  if (utilisateur?.role === 'preparateur') return SCREENS.PREPARATION;
+  return utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role) ? SCREENS.TOURTYPES : SCREENS.HOME;
 }
 
 /** Rouvre l'application sur l'écran d'avant la bascule (accueil par défaut). */
@@ -261,8 +401,12 @@ export function applyAuthOutcome(outcome) {
       }
     } else if (outcome.outcome === 'session' && getState().screen === SCREENS.HOME
       && utilisateur !== null && utilisateur.role !== 'chauffeur') {
-      // V1.2 Design LG : au démarrage, l'encadrement démarre sur le Planning.
-      setState({ screen: SCREENS.PLANNING });
+      // V1.4 : au démarrage, l'encadrement démarre sur l'onglet Tournées et le préparateur sur Préparation.
+      setState({ screen: utilisateur.role === 'preparateur' ? SCREENS.PREPARATION : SCREENS.TOURTYPES });
+    }
+    if (outcome.outcome === 'session' && !utilisateur?.doitChangerMdp
+      && utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
+      void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
     }
     return;
   }
@@ -272,5 +416,7 @@ export function applyAuthOutcome(outcome) {
   utilisateur = null;
   entreprise = null;
   setCsrfToken(null);
+  invaliderCacheApi();
+  viderCachePlanning();
   setState({ screen: SCREENS.LOGIN });
 }

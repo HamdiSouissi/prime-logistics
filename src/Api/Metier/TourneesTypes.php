@@ -6,11 +6,13 @@ use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Support\Database;
+use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Repositories\AffectationsRepository;
 use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -18,6 +20,7 @@ use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
@@ -47,6 +50,28 @@ $router->register('tourtypes.list', static function (Request $request) use ($ses
     Response::success(['tourtypes' => $list]);
 });
 
+$router->register('tourtypes.get', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lieuPublic): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $id = is_string($payload['id'] ?? null) ? trim((string) $payload['id']) : '';
+    if ($id === '') {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    $tourtypes = new TourneesTypesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $row = $tourtypes->findAvecLieux($id);
+    if ($row === null) {
+        Response::error('TOURTYPE_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    Response::success([
+        'tourtype' => [
+            'id' => (string) $row['id'],
+            'nom' => (string) $row['nom'],
+            'ponctuelle' => !empty($row['ponctuelle']),
+            'places' => array_map($lieuPublic, $row['lieux'] ?? []),
+        ],
+    ]);
+});
+
 $router->register('tourtypes.stats', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $service = new TourTypeStatsService($pdoDeSession($session));
@@ -62,9 +87,15 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         Response::error('INVALID_TOURTYPE', 'La tournée type doit avoir un nom.', 400);
     }
     $pdo = $pdoDeSession($session);
-    $lieux = new LieuxRepository($pdo, (string) $session['entreprise_id']);
-    $tourtypes = new TourneesTypesRepository($pdo, (string) $session['entreprise_id']);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $lieux = new LieuxRepository($pdo, $entrepriseId);
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
     $id = is_string($raw['id'] ?? null) ? (string) $raw['id'] : Repository::uuid();
+    $avantSauvegarde = $tourtypes->findAvecLieux($id);
+    $idsAvant = array_map(
+        static fn (array $l): string => (string) ($l['id'] ?? ''),
+        $avantSauvegarde['lieux'] ?? []
+    );
     // Audit ARC-01 : création/renommage, lieux et ordre enregistrés d'un seul bloc.
     $pdo->beginTransaction();
     try {
@@ -83,11 +114,21 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
             continue;
         }
         $placeId = is_string($place['id'] ?? null) ? (string) $place['id'] : null;
-        if ($placeId === null || $lieux->find($placeId) === null) {
+        $existingPlace = $placeId !== null ? $lieux->find($placeId) : null;
+        if ($existingPlace !== null && !empty($existingPlace['archive'])) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            Response::error('PLACE_ARCHIVED', 'Impossible d’ajouter un point archivé à une tournée.', 409);
+        }
+        if ($placeId === null || $existingPlace === null) {
             // Lieu envoyé sans identifiant serveur : création ou rapprochement 50 m.
             try {
                 $contact = $contactDe($place);
             } catch (InvalidArgumentException $error) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
                 Response::error('INVALID_PLACE', $error->getMessage(), 400);
             }
             $nomLieu = trim((string) ($place['nom'] ?? ''));
@@ -118,10 +159,39 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         throw $erreur;
     }
     $avecLieux = $tourtypes->findAvecLieux($id);
+    $idsApres = array_map(
+        static fn (array $l): string => (string) ($l['id'] ?? ''),
+        $avecLieux['lieux'] ?? []
+    );
+    if ($avantSauvegarde !== null && $idsAvant !== $idsApres) {
+        try {
+            $affStmt = $pdo->prepare(
+                "SELECT id, chauffeur_id, date FROM affectations
+                 WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
+            );
+            $affStmt->execute([$entrepriseId, $id]);
+            $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+            foreach ($affStmt->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
+                $notifService->notifier(
+                    (string) $aff['chauffeur_id'],
+                    'modifiee',
+                    (string) $aff['id'],
+                    (string) $aff['date'],
+                    $nom
+                );
+            }
+        } catch (\Throwable $e) {
+            (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'tourtypes.save : échec notification post-commit', [
+                'type' => get_class($e),
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
     Response::success([
         'tourtype' => [
             'id' => $id,
             'nom' => $nom,
+            'ponctuelle' => !empty($avecLieux['ponctuelle']),
             'places' => array_map($lieuPublic, $avecLieux['lieux'] ?? []),
         ],
     ]);
@@ -144,11 +214,42 @@ $router->register('tourtypes.move_places', static function (Request $request) us
     if ($placeIds === []) {
         Response::error('INVALID_PAYLOAD', 'Indiquez au moins un identifiant de point valide.', 400);
     }
-    $tourtypes = new TourneesTypesRepository($pdoDeSession($session), (string) $session['entreprise_id']);
-    if ($tourtypes->find($to) === null) {
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $lieux = new LieuxRepository($pdo, $entrepriseId);
+    if ($lieux->findArchivesParmi($placeIds) !== []) {
+        Response::error('PLACE_ARCHIVED', 'Impossible d’ajouter un point archivé à une tournée.', 409);
+    }
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
+    $cible = $tourtypes->find($to);
+    if ($cible === null) {
         Response::error('TOURTYPE_NOT_FOUND', 'Tournée type inconnue.', 404);
     }
     $result = $tourtypes->movePlaces($to, $placeIds);
+    try {
+        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+        $notifierType = static function (string $ttId, string $ttNom) use ($pdo, $entrepriseId, $notifService): void {
+            $stmt = $pdo->prepare(
+                "SELECT id, chauffeur_id, date FROM affectations
+                 WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
+            );
+            $stmt->execute([$entrepriseId, $ttId]);
+            foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
+                $notifService->notifier((string) $aff['chauffeur_id'], 'modifiee', (string) $aff['id'], (string) $aff['date'], $ttNom);
+            }
+        };
+        $notifierType($to, (string) ($cible['nom'] ?? 'Tournée'));
+        foreach ($result['removed_from'] as $removed) {
+            if ($removed['future_dates'] !== []) {
+                $notifierType((string) $removed['id'], (string) $removed['nom']);
+            }
+        }
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'tourtypes.move_places : échec notification post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
+    }
     $joursFr = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
     $warnings = [];
     foreach ($result['removed_from'] as $removed) {

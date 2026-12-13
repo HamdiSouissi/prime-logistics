@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  applyStopAction, completeTour, createTour, distanceM, nextStop, PAUSE_REASONS,
-  pauseTour, recomputeTotals, restoreTour, resumeTour, setPauseReason, startTour, toPos,
+  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, PAUSE_REASONS,
+  pauseTour, predictionLocale, recomputeTotals, restoreTour, resumeTour, setPauseReason, startTour, toPos,
 } from '../public/assets/js/live-tour.js';
+import { recalculateLive } from '../public/assets/js/core/prediction.js';
 
 const plan = {
   order: ['s1', 's2'],
@@ -237,4 +238,112 @@ test('recomputeTotals exclut le temps de pause de la conduite et du décalage', 
   assert.equal(resumed.totals.pauseS, 120);
   assert.equal(resumed.totals.realS, 360);
   assert.equal(resumed.totals.drivingS, 240);
+});
+
+/* ===== V1.28 lot 4 — prévision locale de repli ===== */
+
+test('predictionLocale construit une prévision « local » à partir des jambes du plan', () => {
+  const tour = startTour(createTour({
+    depot,
+    plan: {
+      order: ['s1', 's2'],
+      legs: [
+        { duration_s: 600, distance_m: 3000 },
+        { duration_s: 600, distance_m: 3000 },
+        { duration_s: 600, distance_m: 3000 },
+      ],
+      total_duration_s: 1800,
+      total_distance_m: 9000,
+    },
+    stops,
+  }, { now: t0, id: 'tour-locale' }), null, { now: t0 });
+
+  assert.equal(tour.prediction, null);
+  const prediction = predictionLocale(tour);
+  assert.equal(prediction.source, 'local');
+  assert.equal(prediction.legs.length, 3);
+  assert.equal(prediction.legs[0].durationS, 600);
+  assert.equal(prediction.legs[0].distanceM, 3000);
+  assert.ok(Number.isFinite(Date.parse(prediction.endAtPredicted)));
+  // freezePrediction puis recalculateLive peuvent s'en servir : fin prévue réelle.
+  const figee = freezePrediction({ ...tour, prediction }, new Date(t0));
+  assert.ok(figee.prediction.endAtPredicted);
+  const forecast = recalculateLive(figee, new Date(t0));
+  assert.ok(forecast, 'recalculateLive produit une prévision');
+  assert.ok(Number.isFinite(Date.parse(forecast.endAt)));
+});
+
+test('predictionLocale estime au vol d’oiseau (× 1,4 à 25 km/h) quand le plan n’a pas de jambes', () => {
+  const tour = startTour(createTour({
+    depot,
+    plan: { order: ['s1', 's2'], legs: [], total_duration_s: 0, total_distance_m: 0 },
+    stops,
+  }, { now: t0, id: 'tour-estimee' }), null, { now: t0 });
+
+  const prediction = predictionLocale(tour);
+  assert.equal(prediction.source, 'estimation');
+  // Dépôt → s1 → s2 → dépôt (retour au dépôt par défaut) : 3 jambes.
+  assert.equal(prediction.legs.length, 3);
+  for (const leg of prediction.legs) {
+    assert.ok(leg.distanceM > 0);
+    assert.equal(leg.durationS, Math.round((leg.distanceM * 3600) / (25 * 1000)));
+  }
+  assert.ok(Number.isFinite(Date.parse(prediction.endAtPredicted)));
+});
+
+test('predictionLocale laisse intacte une prévision existante à 2 jambes ou plus', () => {
+  const prediction = { source: 'tomtom', legs: [{ durationS: 600 }, { durationS: 600 }], endAtPredicted: null };
+  const tour = { ...startTour(planned(), null, { now: t0 }), prediction };
+  assert.equal(predictionLocale(tour), prediction);
+});
+
+test('restoreTour donne une prévision locale aux tournées en cours sans prévision', () => {
+  const brut = JSON.parse(JSON.stringify(startTour(planned(), null, { now: t0 })));
+  const restauree = restoreTour(brut);
+  assert.equal(restauree.status, 'in_progress');
+  assert.ok(restauree.prediction, 'une tournée en cours sans prévision reçoit la prévision locale');
+  assert.ok(['local', 'estimation'].includes(restauree.prediction.source));
+  // Les tournées terminées ne sont pas touchées.
+  const terminee = completeTour(startTour(planned(), null, { now: t0 }), null, { now: t0 + 1000 });
+  const restaureeTerminee = restoreTour(JSON.parse(JSON.stringify(terminee)));
+  assert.equal(restaureeTerminee.status, 'completed');
+  assert.equal(restaureeTerminee.prediction, null);
+});
+
+test('restoreTour fige la référence sur ce qui reste : écart ≈ 0 avec 2 arrêts déjà livrés', () => {
+  let tour = startTour(createTour({
+    depot,
+    plan: {
+      order: ['s1', 's2', 's3', 's4'],
+      legs: [
+        { duration_s: 600, distance_m: 3000 },
+        { duration_s: 600, distance_m: 3000 },
+        { duration_s: 600, distance_m: 3000 },
+        { duration_s: 600, distance_m: 3000 },
+        { duration_s: 600, distance_m: 3000 },
+      ],
+      total_duration_s: 3000,
+      total_distance_m: 15000,
+    },
+    stops: [
+      { id: 's1', label: 'A', lat: 45.76, lng: 4.83 },
+      { id: 's2', label: 'B', lat: 45.765, lng: 4.835 },
+      { id: 's3', label: 'C', lat: 45.77, lng: 4.84 },
+      { id: 's4', label: 'D', lat: 45.775, lng: 4.845 },
+    ],
+  }, { now: t0, id: 'tour-4-arrets' }), null, { now: t0 });
+  tour = applyStopAction(tour, 's1', 'arrive', { now: t0 + 600000 });
+  tour = applyStopAction(tour, 's1', 'done', { now: t0 + 1200000 });
+  tour = applyStopAction(tour, 's2', 'arrive', { now: t0 + 1260000 });
+  tour = applyStopAction(tour, 's2', 'done', { now: t0 + 1860000 });
+
+  const restauree = restoreTour(JSON.parse(JSON.stringify(tour)));
+  assert.equal(restauree.status, 'in_progress');
+  assert.equal(restauree.prediction?.source, 'local');
+  const forecast = recalculateLive(restauree);
+  assert.ok(forecast, 'la « Fin prévue » existe après restauration');
+  assert.ok(Number.isFinite(Date.parse(forecast.endAt)));
+  // Sans le figeage sur les arrêts restants, predictionLocale couvrait toutes les
+  // jambes (y compris s1/s2 déjà livrées) et l'écart afficherait un faux « En avance ».
+  assert.ok(Math.abs(forecast.diffS) < 60, `l'écart démarre à 0 (diffS = ${forecast.diffS} s)`);
 });

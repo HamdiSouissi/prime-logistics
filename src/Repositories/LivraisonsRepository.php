@@ -1,0 +1,315 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Repositories;
+
+use PrimeLogistics\Services\Livraison\Protocoles;
+
+/**
+ * Dépôt des protocoles et livraisons (V1.4).
+ */
+final class LivraisonsRepository extends Repository
+{
+    /** @return array<string, array<string, mixed>> Indexés par code */
+    public function protocolesActifs(): array
+    {
+        $rows = $this->fetchAll(
+            'SELECT id, code, nom, version, definition
+             FROM protocoles
+             WHERE entreprise_id = ? AND actif = 1',
+            [$this->entreprise()]
+        );
+        $parCode = [];
+        foreach ($rows as $row) {
+            $parCode[(string) $row['code']] = [
+                'id' => (string) $row['id'],
+                'code' => (string) $row['code'],
+                'nom' => (string) $row['nom'],
+                'version' => (int) $row['version'],
+                'definition' => json_decode((string) $row['definition'], true) ?: [],
+            ];
+        }
+
+        return $parCode;
+    }
+
+    /** @return array<string, string> type_point => protocole_code */
+    public function rattachementsTypesPoints(): array
+    {
+        $rows = $this->fetchAll(
+            'SELECT type_point, protocole_code
+             FROM protocoles_types_points
+             WHERE entreprise_id = ?',
+            [$this->entreprise()]
+        );
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(string) $row['type_point']] = (string) $row['protocole_code'];
+        }
+
+        return $map;
+    }
+
+    public function trouverProtocoleParId(string $id): ?array
+    {
+        $row = $this->fetchOne(
+            'SELECT id, code, nom, version, definition, actif
+             FROM protocoles
+             WHERE entreprise_id = ? AND id = ?',
+            [$this->entreprise(), $id]
+        );
+        if ($row === null) {
+            return null;
+        }
+        $row['version'] = (int) $row['version'];
+        $row['actif'] = (int) $row['actif'];
+        $row['definition'] = json_decode((string) $row['definition'], true) ?: [];
+
+        return $row;
+    }
+
+    /** Initialise les 3 protocoles par défaut en v1 si l'entreprise n'en a encore aucun. */
+    public function initialiserProtocolesDefaut(): void
+    {
+        $existants = $this->fetchOne(
+            'SELECT COUNT(*) AS total FROM protocoles WHERE entreprise_id = ?',
+            [$this->entreprise()]
+        );
+        if ((int) ($existants['total'] ?? 0) > 0) {
+            return;
+        }
+
+        self::enTransaction($this->pdo, function (): void {
+            foreach (['chargement_depot', 'produits_frais_magasin', 'depose_boutique'] as $code) {
+                $def = Protocoles::defaut($code);
+                $this->run(
+                    'INSERT INTO protocoles (id, entreprise_id, code, nom, version, definition, actif)
+                     VALUES (?, ?, ?, ?, 1, ?, 1)',
+                    [
+                        self::uuid(),
+                        $this->entreprise(),
+                        $code,
+                        (string) $def['nom'],
+                        json_encode($def, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    ]
+                );
+            }
+
+            $this->run(
+                "INSERT IGNORE INTO protocoles_types_points (entreprise_id, type_point, protocole_code)
+                 VALUES (?, 'magasin', 'produits_frais_magasin'), (?, 'boutique', 'depose_boutique')",
+                [$this->entreprise(), $this->entreprise()]
+            );
+        });
+    }
+
+    /** Crée une nouvelle version active d'un protocole et désactive les versions précédentes. */
+    public function creerNouvelleVersion(string $code, int $version, array $definition): string
+    {
+        $id = self::uuid();
+        self::enTransaction($this->pdo, function () use ($id, $code, $version, $definition): void {
+            $this->run(
+                'UPDATE protocoles SET actif = 0 WHERE entreprise_id = ? AND code = ? AND actif = 1',
+                [$this->entreprise(), $code]
+            );
+            $this->run(
+                'INSERT INTO protocoles (id, entreprise_id, code, nom, version, definition, actif)
+                 VALUES (?, ?, ?, ?, ?, ?, 1)',
+                [
+                    $id,
+                    $this->entreprise(),
+                    $code,
+                    (string) ($definition['nom'] ?? $code),
+                    $version,
+                    json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                ]
+            );
+        });
+
+        return $id;
+    }
+
+    public function trouverParId(string $id): ?array
+    {
+        return $this->fetchOne(
+            'SELECT * FROM livraisons WHERE entreprise_id = ? AND id = ?',
+            [$this->entreprise(), $id]
+        );
+    }
+
+    public function trouverParArret(string $arretId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT * FROM livraisons WHERE entreprise_id = ? AND arret_id = ?',
+            [$this->entreprise(), $arretId]
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function reponsesDe(string $livraisonId): array
+    {
+        return $this->fetchAll(
+            'SELECT etape, action, valeur, maj_le
+             FROM livraison_reponses
+             WHERE livraison_id = ?',
+            [$livraisonId]
+        );
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function lignesDe(string $livraisonId): array
+    {
+        return $this->fetchAll(
+            'SELECT id, type, produit_id, code_barres, libelle, qte_initiale, qte_finale, motif, note, source, position
+             FROM livraison_lignes
+             WHERE livraison_id = ?
+             ORDER BY type, position',
+            [$livraisonId]
+        );
+    }
+
+    /**
+     * Enregistre l'instantané complet d'une livraison en transaction.
+     *
+     * @param array<string, mixed> $livraison
+     * @param array<string, array<string, mixed>> $reponses
+     * @param list<array<string, mixed>> $lignes
+     */
+    public function enregistrerInstantane(array $livraison, array $reponses, array $lignes): void
+    {
+        self::enTransaction($this->pdo, function () use ($livraison, $reponses, $lignes): void {
+            $id = (string) $livraison['id'];
+            $existante = $this->trouverParId($id);
+            $etapesJson = json_encode(array_values($livraison['etapes_validees']), JSON_UNESCAPED_UNICODE);
+
+            if ($existante === null) {
+                $this->run(
+                    'INSERT INTO livraisons
+                        (id, entreprise_id, arret_id, protocole_id, protocole_version, statut, etape_courante, etapes_validees, ouverte_le, responsable_nom)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [
+                        $id,
+                        $this->entreprise(),
+                        $livraison['arret_id'],
+                        $livraison['protocole_id'],
+                        $livraison['protocole_version'],
+                        $livraison['statut'],
+                        $livraison['etape_courante'],
+                        $etapesJson,
+                        $livraison['ouverte_le'],
+                        $livraison['responsable_nom'],
+                    ]
+                );
+            } else {
+                $this->run(
+                    'UPDATE livraisons
+                     SET statut = ?, etape_courante = ?, etapes_validees = ?, responsable_nom = ?
+                     WHERE entreprise_id = ? AND id = ?',
+                    [
+                        $livraison['statut'],
+                        $livraison['etape_courante'],
+                        $etapesJson,
+                        $livraison['responsable_nom'],
+                        $this->entreprise(),
+                        $id,
+                    ]
+                );
+            }
+
+            $this->run('DELETE FROM livraison_reponses WHERE livraison_id = ?', [$id]);
+            foreach ($reponses as $etape => $actions) {
+                if (!is_array($actions)) {
+                    continue;
+                }
+                foreach ($actions as $action => $valeur) {
+                    $this->run(
+                        'INSERT INTO livraison_reponses (livraison_id, etape, action, valeur)
+                         VALUES (?, ?, ?, ?)',
+                        [
+                            $id,
+                            (string) $etape,
+                            (string) $action,
+                            json_encode($valeur, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                        ]
+                    );
+                }
+            }
+
+            $this->run('DELETE FROM livraison_lignes WHERE livraison_id = ?', [$id]);
+            foreach ($lignes as $ligne) {
+                $this->run(
+                    'INSERT INTO livraison_lignes
+                        (id, livraison_id, type, produit_id, code_barres, libelle, qte_initiale, qte_finale, motif, note, source, position)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [
+                        $ligne['id'],
+                        $id,
+                        $ligne['type'],
+                        $ligne['produit_id'],
+                        $ligne['code_barres'],
+                        $ligne['libelle'],
+                        $ligne['qte_initiale'],
+                        $ligne['qte_finale'],
+                        $ligne['motif'],
+                        $ligne['note'],
+                        $ligne['source'],
+                        $ligne['position'],
+                    ]
+                );
+            }
+        });
+    }
+
+    /** @param list<string> $etapesValidees */
+    public function verrouiller(string $id, string $verrouilleLe, array $etapesValidees): void
+    {
+        $this->run(
+            "UPDATE livraisons
+             SET statut = 'verrouillee', verrouille_le = ?, etapes_validees = ?
+             WHERE entreprise_id = ? AND id = ?",
+            [
+                $verrouilleLe,
+                json_encode(array_values($etapesValidees), JSON_UNESCAPED_UNICODE),
+                $this->entreprise(),
+                $id,
+            ]
+        );
+    }
+
+    /**
+     * État synthétique des livraisons pour une liste d'arrêts (live.today).
+     *
+     * @param list<string> $arretIds
+     * @return array<string, array{statut: string, etape_courante: string, medias_declares: int, medias_recus: int, dernier_recu: ?string}>
+     */
+    public function statutsParArrets(array $arretIds): array
+    {
+        if ($arretIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($arretIds), '?'));
+        $rows = $this->fetchAll(
+            "SELECT l.arret_id, l.statut, l.etape_courante,
+                    COUNT(m.id) AS medias_declares,
+                    COALESCE(SUM(m.recu_le IS NOT NULL), 0) AS medias_recus,
+                    MAX(m.recu_le) AS dernier_recu
+             FROM livraisons l
+             LEFT JOIN medias m ON m.livraison_id = l.id AND m.entreprise_id = l.entreprise_id
+             WHERE l.entreprise_id = ? AND l.arret_id IN ($marques)
+             GROUP BY l.arret_id, l.statut, l.etape_courante",
+            [$this->entreprise(), ...$arretIds]
+        );
+        $parArret = [];
+        foreach ($rows as $row) {
+            $parArret[(string) $row['arret_id']] = [
+                'statut' => (string) $row['statut'],
+                'etape_courante' => (string) $row['etape_courante'],
+                'medias_declares' => (int) $row['medias_declares'],
+                'medias_recus' => (int) $row['medias_recus'],
+                'dernier_recu' => $row['dernier_recu'] !== null ? (string) $row['dernier_recu'] : null,
+            ];
+        }
+
+        return $parArret;
+    }
+}

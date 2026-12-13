@@ -12,6 +12,9 @@ final class Roles
 {
     public const TOUS = ['admin', 'dispatcher', 'chauffeur'];
     public const ENCADREMENT = ['admin', 'dispatcher'];
+    public const PREPARATION = ['admin', 'dispatcher', 'preparateur'];
+    public const CATALOGUE = ['admin', 'dispatcher', 'preparateur', 'chauffeur'];
+    private const SESSION_BASE = ['admin', 'dispatcher', 'chauffeur', 'preparateur'];
 
     /**
      * Actions sans session (garde sautée) : santé, connexion, déconnexion.
@@ -29,11 +32,12 @@ final class Roles
     public const ACTIONS = [
         // Compte et session (public/api/index.php). Pour « Voir en tant que »,
         // le rôle réellement connecté est vérifié dans le gestionnaire.
-        'ping' => self::TOUS,
-        'auth.login' => self::TOUS,
-        'auth.logout' => self::TOUS,
-        'auth.me' => self::TOUS,
-        'auth.password' => self::TOUS,
+        'ping' => self::SESSION_BASE,
+        'auth.login' => self::SESSION_BASE,
+        'auth.logout' => self::SESSION_BASE,
+        'auth.me' => self::SESSION_BASE,
+        'auth.password' => self::SESSION_BASE,
+        'compte.domicile' => self::TOUS,
         'auth.apercu.comptes' => self::TOUS,
         'auth.apercu.start' => self::TOUS,
         'auth.apercu.stop' => self::TOUS,
@@ -54,27 +58,57 @@ final class Roles
         'model' => self::TOUS,
         'export' => self::TOUS,
         'places.list' => self::ENCADREMENT,
+        'places.usage' => self::ENCADREMENT,
         'places.save' => self::ENCADREMENT,
         'places.archive' => self::ENCADREMENT,
+        'places.delete' => self::ENCADREMENT,
         'tourtypes.list' => self::ENCADREMENT,
+        'tourtypes.get' => self::ENCADREMENT,
         'tourtypes.stats' => self::ENCADREMENT,
         'tourtypes.save' => self::ENCADREMENT,
         'tourtypes.move_places' => self::ENCADREMENT,
         'tourtypes.delete' => self::ENCADREMENT,
         'planning.week' => self::ENCADREMENT,
+        'planning.verifier' => self::ENCADREMENT,
+        'planning.problemes' => self::ENCADREMENT,
+        'planning.ignorer_probleme' => self::ENCADREMENT,
         'planning.assign' => self::ENCADREMENT,
+        'planning.modifier' => self::ENCADREMENT,
         'planning.unassign' => self::ENCADREMENT,
+        'planning.exclure' => self::ENCADREMENT,
+        'planning.retablir' => self::ENCADREMENT,
         'planning.copy_previous_week' => self::ENCADREMENT,
-        // V1.3.2 : calendrier du chauffeur, ses propres affectations (lecture seule).
+        'bureau.compteurs' => self::ENCADREMENT,
+        // V1.3.2 : calendrier du chauffeur, ses propres affectations + réorganisation.
         'planning.mine' => ['chauffeur'],
+        'affectations.reorder' => ['chauffeur'],
+        'affectations.reorder.reset' => ['chauffeur'],
+        'notifications.unread' => ['chauffeur'],
+        'notifications.read' => ['chauffeur'],
+        'push.cle' => self::SESSION_BASE,
+        'push.abonner' => self::SESSION_BASE,
+        'push.desabonner' => self::SESSION_BASE,
+        'push.diagnostic' => ['admin'],
+        'push.test' => self::SESSION_BASE,
         'tours.today' => self::TOUS,
         'tours.sync' => self::TOUS,
+        // V1.3.x : réouverture d'une tournée terminée (jamais par le chauffeur).
+        'tours.reopen' => self::ENCADREMENT,
         // V1.3 suivi en direct : position de sa propre tournée, lecture encadrement.
         'tours.position' => self::TOUS,
         'live.today' => self::ENCADREMENT,
+        'meteo.depot' => self::ENCADREMENT,
+        'traffic.tile' => self::ENCADREMENT,
         // Tracé routier des tronçons (OSRM, lecture seule) : cartes de toute l'application.
         'route.legs' => self::TOUS,
         'history.list' => self::TOUS,
+        // V1.3.x : détail d'une tournée par id (chauffeur : les siennes ; encadrement : toutes).
+        'history.detail' => self::TOUS,
+        // V1.3.x : page Historique de l'encadrement (filtres, détail, export).
+        'historique.tournees' => self::ENCADREMENT,
+        'historique.detail' => self::ENCADREMENT,
+        // V1.3.x : suppression d'une ou plusieurs tournées depuis l'Historique.
+        'historique.supprimer' => self::ENCADREMENT,
         'users.list' => ['admin'],
         'users.create' => ['admin'],
         'users.update' => ['admin'],
@@ -86,8 +120,35 @@ final class Roles
         'repartition.calculer' => self::ENCADREMENT,
         'repartition.evaluer' => self::ENCADREMENT,
         'repartition.affecter' => self::ENCADREMENT,
+        // V1.3.x : tournée libre ponctuelle (admin et dispatcher).
+        'tourneelibre.creer' => self::ENCADREMENT,
+        'tourneelibre.reutiliser' => self::ENCADREMENT,
+        'tourneelibre.renommer' => self::ENCADREMENT,
+        'tourneelibre.supprimer' => self::ENCADREMENT,
         // Actions M6 : import du téléphone, réservé à l'encadrement.
         'migration.import_device' => self::ENCADREMENT,
+        // V1.4 : livraison & preuves, catalogue produits, préparation.
+        'livraison.config' => self::SESSION_BASE,
+        'activite.choisir' => ['admin'],
+        'protocoles.parametres' => ['admin'],
+        'protocoles.parametres.save' => ['admin'],
+        'chargement.enregistrer' => ['chauffeur'],
+        'livraison.enregistrer' => ['chauffeur'],
+        'livraison.verrouiller' => ['chauffeur'],
+        'livraison.preparation' => ['chauffeur'],
+        'livraison.fiche' => self::TOUS,
+        'medias.upload' => ['chauffeur'],
+        'medias.get' => self::TOUS,
+        'produits.catalogue' => self::CATALOGUE,
+        'produits.save' => self::CATALOGUE,
+        'produits.desactiver' => self::PREPARATION,
+        'produits.import.analyser' => self::PREPARATION,
+        'produits.import.valider' => self::PREPARATION,
+        'produits.modele' => self::PREPARATION,
+        'produits.dernier_import' => self::PREPARATION,
+        'preparation.semaine' => self::PREPARATION,
+        'preparation.point' => self::PREPARATION,
+        'preparation.point.save' => self::PREPARATION,
     ];
 
     /** Actions qui écrivent : jeton CSRF exigé dans X-CSRF-Token. */
@@ -96,18 +157,31 @@ final class Roles
         // (le cookie est retiré même si la session a déjà expiré).
         'auth.logout',
         'auth.password',
+        'compte.domicile',
         'auth.apercu.start',
         'auth.apercu.stop',
         'places.save',
         'places.archive',
+        'places.delete',
         'tourtypes.save',
         'tourtypes.move_places',
         'tourtypes.delete',
         'planning.assign',
+        'planning.modifier',
         'planning.unassign',
+        'planning.exclure',
+        'planning.retablir',
         'planning.copy_previous_week',
+        'planning.ignorer_probleme',
+        'affectations.reorder',
+        'affectations.reorder.reset',
+        'notifications.read',
+        'push.abonner',
+        'push.desabonner',
+        'push.test',
         'tours.sync',
         'tours.position',
+        'tours.reopen',
         'users.create',
         'users.update',
         'users.reset_password',
@@ -117,7 +191,23 @@ final class Roles
         'repartition.calculer',
         'repartition.evaluer',
         'repartition.affecter',
+        'tourneelibre.creer',
+        'tourneelibre.reutiliser',
+        'tourneelibre.renommer',
+        'tourneelibre.supprimer',
+        'historique.supprimer',
         'migration.import_device',
+        'activite.choisir',
+        'protocoles.parametres.save',
+        'chargement.enregistrer',
+        'livraison.enregistrer',
+        'livraison.verrouiller',
+        'medias.upload',
+        'produits.save',
+        'produits.desactiver',
+        'produits.import.analyser',
+        'produits.import.valider',
+        'preparation.point.save',
     ];
 
     public static function permis(string $action, string $role): bool

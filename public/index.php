@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v103';
+$assetVersion = 'v167';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -66,7 +66,10 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <link rel="stylesheet" href="assets/css/phase7bis.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/clarte.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/liquid-glass.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/menubar.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/ile-bureau.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/chauffeur-lg.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/livraison.css?v=<?= $e($assetVersion) ?>">
     <?php if ($debugMode): ?>
         <link rel="stylesheet" href="assets/css/debug.css?v=<?= $e($assetVersion) ?>">
     <?php endif; ?>
@@ -128,6 +131,11 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <div id="offline-banner" class="offline-capsule" role="status" hidden>
         <span class="offline-capsule__dot" aria-hidden="true"></span>
         <span class="offline-capsule__text">Hors ligne</span>
+        <!-- V1.28 lot 3 : sécurité manuelle, visible seulement à l'état « Hors ligne ». -->
+        <button type="button" class="offline-capsule__btn" aria-label="Reconnecter maintenant" hidden>
+            <svg class="offline-capsule__btn-icone" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 11-2.3-5.6M20 4v5h-5"></path></svg>
+            <span class="offline-capsule__btn-texte">Reconnecter</span>
+        </button>
     </div>
 
     <main id="home-screen" class="screen" aria-label="Accueil"></main>
@@ -141,6 +149,9 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <section id="summary-screen" class="screen" aria-label="Récapitulatif de tournée" hidden></section>
 
     <section id="history-screen" class="screen" aria-label="Historique des tournées" hidden></section>
+    <section id="historiquechauffeur-screen" class="screen" data-ecran="historiquechauffeur" aria-label="Historique" hidden></section>
+    <section id="envois-screen" class="screen" data-ecran="envois" aria-label="Envois" hidden></section>
+    <section id="preparation-screen" class="screen" data-ecran="preparation" aria-label="Préparation" hidden></section>
 
     <section id="settings-screen" class="screen" data-ecran="reglages" aria-label="Réglages" hidden></section>
 
@@ -149,19 +160,25 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <section id="addpoint-screen" class="screen" data-ecran="addpoint" aria-label="Ajouter un point" hidden></section>
     <section id="importreview-screen" class="screen" data-ecran="importer" aria-label="Vérifier l'import" hidden></section>
     <section id="login-screen" class="screen" data-ecran="connexion" aria-label="Connexion" hidden></section>
-    <section id="password-screen" class="screen" aria-label="Choisir son mot de passe" hidden></section>
+    <section id="password-screen" class="screen" data-ecran="motdepasse" aria-label="Choisir son mot de passe" hidden></section>
     <section id="rgpd-screen" class="screen" data-ecran="rgpd" aria-label="Données et géolocalisation" hidden></section>
     <section id="share-screen" class="screen" data-ecran="partager" aria-label="Partager l'application" hidden></section>
 
     <!-- V1.3 Design LG : conteneur isolé du bureau (admin, dispatcher) au-dessus de la carte. -->
     <div id="bureau-root" hidden>
         <section id="planning-screen" class="screen" data-ecran="planning" aria-label="Planning de la semaine" hidden></section>
+        <section id="problemes-screen" class="screen" data-ecran="problemes" aria-label="Problèmes à régler" hidden></section>
         <section id="repartition-screen" class="screen" data-ecran="repartition" aria-label="Répartition automatique" hidden></section>
+        <section id="tourneelibre-screen" class="screen" data-ecran="tourneelibre" aria-label="Tournée libre" hidden></section>
         <section id="affectation-screen" class="screen" data-ecran="affecter" aria-label="Affectation" hidden></section>
         <section id="equipe-screen" class="screen" data-ecran="equipe" aria-label="Équipe" hidden></section>
         <section id="endirect-screen" class="screen" data-ecran="endirect" aria-label="Suivi en direct" hidden></section>
+        <section id="historique-screen" class="screen" data-ecran="historique" aria-label="Historique des tournées" hidden></section>
         <section id="stats-screen" class="screen" data-ecran="statistiques" aria-label="Statistiques" hidden></section>
         <section id="points-screen" class="screen" data-ecran="points" aria-label="Points de livraison" hidden></section>
+        <section id="activite-screen" class="screen win" data-ecran="activite" aria-label="Type d'activité" hidden></section>
+        <section id="parametreslivraison-screen" class="screen win" data-ecran="parametreslivraison" aria-label="Paramètres de livraison" hidden></section>
+        <section id="produits-screen" class="screen win" data-ecran="produits" aria-label="Produits" hidden></section>
     </div>
 
     <section id="failure-screen" class="screen" aria-label="Échec de livraison" hidden></section>

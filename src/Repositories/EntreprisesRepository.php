@@ -10,30 +10,65 @@ final class EntreprisesRepository extends Repository
         return $this->fetchOne('SELECT * FROM entreprises WHERE id = ?', [$this->entreprise()]);
     }
 
+    private const COLONNES_REGLAGES = [
+        'depot_label',
+        'depot_lat',
+        'depot_lng',
+        'retour_depot_defaut',
+        'duree_magasin_min',
+        'duree_boutique_min',
+        'heure_depart_habituelle',
+    ];
+
     /** Réglages de l'entreprise (dépôt, durées, heure de départ habituelle). */
     public function saveSettings(array $settings): void
     {
+        $sets = [];
+        $params = [];
+        foreach (self::COLONNES_REGLAGES as $col) {
+            if (!array_key_exists($col, $settings)) {
+                continue;
+            }
+            $sets[] = "{$col} = ?";
+            $params[] = match ($col) {
+                'retour_depot_defaut' => !empty($settings[$col]) ? 1 : 0,
+                'duree_magasin_min', 'duree_boutique_min' => (int) $settings[$col],
+                default => $settings[$col],
+            };
+        }
+        if ($sets === []) {
+            return;
+        }
+        $params[] = $this->entreprise();
         $this->run(
-            'UPDATE entreprises SET
-                depot_label = ?, depot_lat = ?, depot_lng = ?,
-                retour_depot_defaut = ?, duree_magasin_min = ?,
-                duree_boutique_min = ?, heure_depart_habituelle = ?
-             WHERE id = ?',
-            [
-                $settings['depot_label'] ?? null,
-                $settings['depot_lat'] ?? null,
-                $settings['depot_lng'] ?? null,
-                !empty($settings['retour_depot_defaut']) ? 1 : 0,
-                (int) ($settings['duree_magasin_min'] ?? 20),
-                (int) ($settings['duree_boutique_min'] ?? 10),
-                $settings['heure_depart_habituelle'] ?? null,
-                $this->entreprise(),
-            ]
+            'UPDATE entreprises SET ' . implode(', ', $sets) . ' WHERE id = ?',
+            $params
         );
     }
 
     public function create(string $id, string $nom): void
     {
         $this->run('INSERT INTO entreprises (id, nom) VALUES (?, ?)', [$id, $nom]);
+    }
+
+    public function definirActivite(string $activite): void
+    {
+        $this->run(
+            'UPDATE entreprises SET activite = ? WHERE id = ?',
+            [$activite, $this->entreprise()]
+        );
+    }
+
+    /** @param list<string> $motifsBl */
+    public function saveParametresLivraison(array $motifsBl, int $photosConservationJ): void
+    {
+        $this->run(
+            'UPDATE entreprises SET motifs_bl = ?, photos_conservation_j = ? WHERE id = ?',
+            [
+                json_encode(array_values($motifsBl), JSON_UNESCAPED_UNICODE),
+                $photosConservationJ,
+                $this->entreprise(),
+            ]
+        );
     }
 }

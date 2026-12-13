@@ -28,9 +28,12 @@ final class HttpClient implements HttpClientInterface
         array $headers,
         int $timeout
     ): array {
+        if (!function_exists('curl_init')) {
+            throw new RuntimeException('Extension PHP cURL indisponible sur le serveur.');
+        }
         $handle = curl_init($url);
         if ($handle === false) {
-            throw new RuntimeException('Appel sortant impossible.');
+            throw new RuntimeException('Appel sortant impossible (initialisation cURL).');
         }
 
         $responseHeaders = [];
@@ -66,7 +69,7 @@ final class HttpClient implements HttpClientInterface
         $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
 
         if ($responseBody === false || $error !== '') {
-            throw new RuntimeException('Appel sortant impossible.');
+            throw new RuntimeException($error !== '' ? 'Erreur réseau sortant : ' . $error : 'Appel sortant impossible.');
         }
 
         return ['status' => $status, 'body' => $responseBody, 'headers' => $responseHeaders];

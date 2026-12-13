@@ -22,6 +22,7 @@ use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
 use PrimeLogistics\Services\TspSolver;
+use PrimeLogistics\Services\WebPushService;
 
 /**
  * API métier — aides partagées (session, PDO, formats).
@@ -31,15 +32,20 @@ use PrimeLogistics\Services\TspSolver;
  */
 
 /** Session valide, avec le rôle exigé (sinon 403) et l'entreprise de la session. */
-$sessionOuRefusee = static function (array $roles = []) use ($buildAuth, $request): array {
-    $auth = $buildAuth();
-    if ($auth === null) {
-        Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+$sessionOuRefusee = static function (array $roles = []) use ($buildAuth, $request, &$sessionCourante): array {
+    $session = $sessionCourante;
+    if ($session === null) {
+        $auth = $buildAuth();
+        if ($auth === null) {
+            Response::error('NO_DATABASE', 'Le serveur n’est pas configuré pour les comptes.', 503);
+        }
+        $session = authentifie($auth, $request);
+        $sessionCourante = $session;
     }
-    $session = authentifie($auth, $request);
     if ($roles !== [] && !in_array((string) $session['utilisateur']['role'], $roles, true)) {
         Response::error('FORBIDDEN', 'Action réservée à votre responsable.', 403);
     }
+    WebPushService::setActeurCourant((string) ($session['reel']['id'] ?? ''));
 
     return $session;
 };
@@ -89,6 +95,7 @@ $lieuPublic = static function (array $row): array {
     return [
         'id' => (string) $row['id'],
         'nom' => (string) $row['nom'],
+        'numero' => isset($row['numero']) && $row['numero'] !== '' ? (string) $row['numero'] : null,
         'telephone' => $row['telephone'] ?? null,
         'email' => $row['email'] ?? null,
         'informations' => $row['informations'] ?? null,
@@ -101,5 +108,6 @@ $lieuPublic = static function (array $row): array {
         'creneau_fin' => $row['creneau_fin'] !== null ? substr((string) $row['creneau_fin'], 0, 5) : null,
         'duree_apprise_min' => $row['duree_apprise_min'] !== null ? (int) $row['duree_apprise_min'] : null,
         'favori' => (bool) $row['favori'],
+        'archive' => !empty($row['archive']),
     ];
 };

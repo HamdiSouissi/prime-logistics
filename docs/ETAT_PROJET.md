@@ -4,6 +4,13 @@
 
 PWA mobile de planification de tournées, PHP 8.1+ natif / JS natif / Leaflet. Une seule page, API JSON sans état dans `public/api/`. V1.2 ajoute la base MySQL (comptes, sessions, CSRF, limitation) et, en M4, les écrans connectés : accueil chauffeur, planning, affectation, équipe, réglages enrichis et RGPD.
 
+## Tâche en cours — Suppression depuis l'Historique (2026-12-12, V1.3.x, v130 → v131)
+
+Branche `v1.3.1`. Consigne complète : `docs/TACHE-SUPPRESSION-HISTORIQUE.md`.
+Trois lots, un commit local par lot, aucun push : [x] Lot 1 serveur (`historique.supprimer`, service de suppression — commit `7e69b11`) · [x] Lot 2 interface (sélection multiple, barre d'action, détail — commit `ac2b46e`) · [x] Lot 3 chauffeur (tournée supprimée pendant la tournée). Contrôles de fin et compte rendu faits.
+
+Correctif v131 → v132 (2026-12-12) : une tournée supprimée n'est plus recréée par la synchronisation du chauffeur. Migration `019_tournees_supprimees.sql` (table `elements_supprimes`, à appliquer AVANT le dépôt des fichiers) ; `SuppressionHistoriqueService` y inscrit chaque tournée/affectation supprimée ; `SyncService` refuse alors l'événement avec le motif `TOUR_NOT_FOUND`, sans rien écrire ; `sync-queue.js` ne prend plus un 404 sans code pour une suppression. Tests : `sync-queue.test.mjs` (33 contrôles) et section 9 de `HistoriqueSuppressionTest.php`.
+
 ## Avancement
 
 ### V1.2.0 — Fin de version (2026-12-03) — branche `v1.2`, aucun push

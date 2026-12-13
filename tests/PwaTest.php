@@ -65,7 +65,7 @@ $activateStart = strpos($sw, "addEventListener('activate'");
 $installBlock = $installStart !== false && $activateStart !== false
     ? substr($sw, $installStart, $activateStart - $installStart)
     : '';
-$check('mise à jour non forcée à l’installation', !str_contains($installBlock, 'self.skipWaiting()'));
+$check('activation immédiate à l’installation (skipWaiting)', str_contains($installBlock, 'self.skipWaiting()'));
 
 preg_match('/const SHELL_ASSETS = \[(.*?)\];/s', $sw, $assetBlock);
 preg_match_all("/'([^']+)'/", $assetBlock[1] ?? '', $matches);
@@ -222,8 +222,9 @@ $check(
 );
 
 // 2 bis. Aucun élément ne doit centrer son cabinet par transform : les animations écraseraient translateX.
+// loader.css (loader clair validé) centre son halo avec left: 50% + margin négative, sans transform.
 $badCentering = [];
-foreach (['components.css', 'screens.css', 'phase7bis.css', 'loader.css', 'base.css'] as $cssFile) {
+foreach (['components.css', 'screens.css', 'phase7bis.css', 'base.css'] as $cssFile) {
     $css = (string) file_get_contents($root . '/public/assets/css/' . $cssFile);
     if (preg_match('/(?:left|right):\s*50%|translateX\(-50%\)|translate\(-50%,/', $css) === 1) {
         $badCentering[] = $cssFile;
@@ -319,7 +320,7 @@ $check(
     'autocomplétion sans redessin ni géocodage à la frappe',
     str_contains($addJs, 'createAutocomplete(')
         && str_contains($addJs, 'getGeocodeBias')
-        && str_contains($autocompleteJs, 'const DEBOUNCE_MS = 300')
+        && str_contains($autocompleteJs, 'const DEBOUNCE_MS = 350')
         && str_contains($autocompleteJs, 'const MIN_LENGTH = 3')
         && str_contains($autocompleteJs, 'new AbortController()')
         && str_contains($autocompleteJs, "role: 'listbox'")
@@ -347,13 +348,14 @@ $check(
 // 2 septies. Écran terrain, navigation par coordonnées et service worker aligné.
 $liveScreenJs = (string) file_get_contents($root . '/public/assets/js/screens/live.js');
 $liveActionsJs = (string) file_get_contents($root . '/public/assets/js/live-actions.js');
+$navLinksJs = (string) file_get_contents($root . '/public/assets/js/navigation-links.js');
 $mapJs = (string) file_get_contents($root . '/public/assets/js/map.js');
 $check(
     'écran tournée en cours avec actions au pouce',
     str_contains($html, 'id="live-screen"')
         && str_contains($liveScreenJs, "'Y aller'")
         && str_contains($liveScreenJs, "'Arrivé'")
-        && str_contains($liveScreenJs, 'stop.label')
+        && str_contains($liveScreenJs, 'nomArret(stop)')
         && str_contains($liveScreenJs, "actionButton('Terminé'")
         && str_contains($liveScreenJs, "actionButton('Échec'")
         && str_contains($liveScreenJs, "'aria-disabled': disabled ? 'true' : 'false'")
@@ -365,18 +367,21 @@ $check(
         && !str_contains($liveScreenJs, 'chooserShown: true')
         && str_contains((string) file_get_contents($root . '/public/assets/css/screens.css'), '.live-sheet')
         // V1.1 L7 : le chrono de l'écran « En pause » est le seul compteur autorisé.
+        // V1.29 retouche 1 : la minuterie de 60 s qui rafraîchit les valeurs
+        // dépendant de l'heure rejoint le chrono — au-delà de ces deux-là,
+        // tout setInterval reste interdit dans l'écran « Tournée en cours ».
         && (static function ($js): bool {
-            $pos = strpos($js, 'V1.1 L7');
-            return $pos !== false ? !str_contains(substr($js, 0, $pos), 'setInterval') : !str_contains($js, 'setInterval');
+            return substr_count($js, 'setInterval') === 2;
         })($liveScreenJs)
 );
 $check(
     'navigation par coordonnées avec choix mémorisé',
-    str_contains($liveActionsJs, 'https://waze.com/ul?ll=')
-        && str_contains($liveActionsJs, 'https://maps.apple.com/?daddr=')
-        && str_contains($liveActionsJs, 'https://www.google.com/maps/dir/?api=1&destination=')
+    str_contains($navLinksJs, 'https://waze.com/ul?ll=')
+        && str_contains($navLinksJs, 'https://maps.apple.com/?daddr=')
+        && str_contains($navLinksJs, 'https://www.google.com/maps/dir/?api=1&destination=')
         && str_contains($storageJsForTour, 'export function saveNavProvider')
-        && str_contains($liveActionsJs, 'window.location.assign')
+        && str_contains($navLinksJs, 'win.location.href = app')
+        && str_contains($liveActionsJs, 'ouvrirNavigation(navigationLinks(')
         && str_contains($liveActionsJs, "title: 'Ouvrir l’itinéraire avec'")
         && str_contains($liveActionsJs, 'Trafic en temps réel et alertes')
         && str_contains($liveActionsJs, 'Intégré à l’iPhone')
@@ -494,23 +499,27 @@ $check(
 );
 $check(
     'page et carte sans défilement ni effet élastique',
-    preg_match('/html,\s*body\s*\{[^}]*position:\s*fixed[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
-        && str_contains($baseCss, 'height: 100%;')
-        && str_contains($screensCss, 'height: 100%;')
+    preg_match('/html,\s*body\s*\{[^}]*height:\s*100dvh[^}]*overflow:\s*hidden[^}]*overscroll-behavior:\s*none/s', $baseCss) === 1
+        && !str_contains($baseCss, '100lvh')
+        && !preg_match('/html,\s*body\s*\{[^}]*position:\s*fixed/s', $baseCss)
+        && str_contains($baseCss, '@media (display-mode: standalone), (display-mode: fullscreen)')
+        && str_contains($baseCss, '--app-vh: 100dvh')
+        && str_contains($baseCss, '--app-vh: 100vh')
+        && str_contains($screensCss, 'inset: 0;')
         && str_contains($screensCss, '.sheet.is-reduced .sheet-scroll')
         && str_contains($screensCss, 'display: none;')
 );
 $dynamicHeights = $baseCss . $componentsCss . $screensCss . $phaseCss;
 $sheetJs = (string) file_get_contents($root . '/public/assets/js/ui/sheet.js');
 $check(
-    'feuilles sans dvh pour les panneaux, repli vh conservé ailleurs',
+    'feuilles sans dvh pour les panneaux, --app-vh conservé ailleurs',
     !str_contains($screensCss, 'sheet-height-dvh')
         && !str_contains($screensCss, 'sheet-hidden-offset-dvh')
         && str_contains($screensCss, 'height: var(--sheet-height, 70vh);')
         && str_contains($screensCss, 'transform: translateY(var(--sheet-hidden-offset, 0px));')
-        && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 88px)')
-        && str_contains($dynamicHeights, 'height: calc(100dvh - var(--safe-top) - 56px)')
-        && str_contains($dynamicHeights, 'max-height: calc(100vh - var(--safe-top) - 48px)')
+        && str_contains($dynamicHeights, 'max-height: calc(var(--app-vh) - var(--safe-top) - 88px)')
+        && str_contains($dynamicHeights, 'height: calc(var(--app-vh) - var(--safe-top) - 56px)')
+        && str_contains($dynamicHeights, 'max-height: calc(var(--app-vh) - var(--safe-top) - 48px)')
 );
 $check(
     'hauteur du panneau calculée en pixels depuis visualViewport',
@@ -667,7 +676,7 @@ $check(
 $check(
     'même panneau sur accueil et tournée, sans ancien état booléen',
     str_contains($homeJs, 'initSheet(sheet, { header, scroller: content })')
-        && str_contains($tourJs, 'initSheet(sheet, { header, scroller: content })')
+        && str_contains($tourJs, 'initSheet(sheet, { header, scroller: content, position: positionAvant })')
         && !str_contains($homeJs . $tourJs . $stateJs . $mapJs, 'sheetExpanded')
 );
 
@@ -756,13 +765,13 @@ $check(
 );
 $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
-    // liquid-glass.css : thème Liquid Glass V1.2 (design validé) avec ses propres couleurs.
-    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css'], true)) continue;
+    // liquid-glass.css, chauffeur-lg.css, loader.css (loader clair), menubar.css, ile-bureau.css et livraison.css : thèmes/modules validés avec leurs propres couleurs.
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css', 'menubar.css', 'ile-bureau.css', 'livraison.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css, clarte.css et liquid-glass.css', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css, loader.css, menubar.css, ile-bureau.css et livraison.css', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {
@@ -828,6 +837,14 @@ $check(
         && str_contains($sw, 'await cache.match(key)')
         && !str_contains($sw, 'caches.match(request)')
         && str_contains($sw, '.filter((name) => name !== SHELL_CACHE && name !== TILE_CACHE)')
+        && str_contains($sw, "fetch(request, { cache: 'no-cache' })")
+);
+$check(
+    'cache HTTP sans ?v= en no-cache et sans Expires 1 an sur CSS/JS',
+    !str_contains($htaccess, 'ExpiresByType text/css')
+        && !str_contains($htaccess, 'ExpiresByType application/javascript')
+        && !str_contains($htaccess, 'ExpiresByType text/javascript')
+        && str_contains($htaccess, 'Header set Cache-Control "no-cache" env=UNVERSIONED_ASSET')
 );
 $shellStart = strpos($sw, 'async function shellFirst');
 $shellBlock = $shellStart === false ? '' : substr($sw, $shellStart, strpos($sw, 'async function cacheFirst') - $shellStart);
@@ -965,7 +982,25 @@ $check('tunnel refusé hors dev', !(new OriginGuard([], false))->passes($request
 $_SERVER['HTTP_ORIGIN'] = 'https://evil.example';
 $check('origine hostile refusée', !(new OriginGuard([], true))->passes(new Request()));
 
-// 4. IP client derrière le tunnel : CF-Connecting-IP uniquement depuis le proxy local.
+// 3 bis. OriginGuard::passesImage() (requêtes d'images / tuiles proxy sans Content-Type JSON).
+$saveServer = $_SERVER;
+unset($_SERVER['CONTENT_TYPE'], $_SERVER['HTTP_X_REQUESTED_WITH'], $_SERVER['HTTP_ORIGIN'], $_SERVER['HTTP_REFERER']);
+$_SERVER['HTTP_HOST'] = 'app.exemple.test';
+$_SERVER['HTTPS'] = 'on';
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
+$check('passesImage accepte Sec-Fetch-Site: same-origin', (new OriginGuard([], false))->passesImage(new Request()));
+$check('passes (JSON) continue de refuser sans Content-Type ni X-Requested-With', !(new OriginGuard([], false))->passes(new Request()));
+
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'cross-site';
+$check('passesImage refuse Sec-Fetch-Site: cross-site', !(new OriginGuard([], false))->passesImage(new Request()));
+
+$_SERVER['HTTP_SEC_FETCH_SITE'] = 'same-origin';
+$_SERVER['HTTP_REFERER'] = 'https://evil.example/page';
+$check('passesImage refuse une origine étrangère', !(new OriginGuard([], false))->passesImage(new Request()));
+$_SERVER = $saveServer;
+
+// 4. IP client derrière le tunnel : CF-Connecting-IP uniquement depuis le proxy local (mode dev).
+PrimeLogistics\Config::load($root . '/config/config.example.php');
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_CF_CONNECTING_IP'] = '203.0.113.42';
 $check('IP CF acceptée depuis le proxy local', (new Request())->ip() === '203.0.113.42');
@@ -1044,7 +1079,7 @@ $check(
         && str_contains($addJs, 'suggestion.lat')
         && str_contains($addJs, 'suggestion.lng')
         && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'new AbortController()')
-        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'DEBOUNCE_MS = 300')
+        && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), 'DEBOUNCE_MS = 350')
         && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), "kind: 'known'")
         && str_contains((string) file_get_contents($root . '/public/assets/js/autocomplete.js'), "kind: 'network'")
         && str_contains($componentsCss, '.autocomplete__badge')

@@ -30,8 +30,8 @@ return [
         // Audit SEC-10 : CF-Connecting-IP n'est lu que derrière un proxy local de confiance
         // (tunnel cloudflared sur la machine). null = vrai en dev, faux en prod.
         'trust_cf_header' => null,
-        // Audit SEC-03 : X-Forwarded-Proto / CF-Visitor pris en compte même si le proxy
-        // n'est pas sur la machine (reverse proxy IONOS/Cloudflare qui termine HTTPS).
+        // Audit SEC-03 : X-Forwarded-Proto / CF-Visitor (HTTPS) et X-Forwarded-For (dernière IP, proxy)
+        // pris en compte même si le reverse proxy n'est pas sur la machine (IONOS / Cloudflare).
         'trust_proxy_headers' => false,
         // Audit QUA-05 : le plafond d'arrêts est optimizer.max_stops (ancienne clé app.max_stops retirée).
         // URL publique utilisée par le QR code ; vide en dev, on prend l'origine courante.
@@ -62,9 +62,14 @@ return [
         'timeout'    => 10,
     ],
     'osrm' => [
+        'base_urls' => [
+            'https://routing.openstreetmap.de/routed-car',
+            'https://router.project-osrm.org',
+        ],
         'base_url' => 'https://router.project-osrm.org',
         'profile'  => 'driving',
-        'timeout'  => 10,
+        'timeout'  => 8,
+        'matrix_cache_ttl' => 604800,
         // Le serveur de démonstration demande aussi de ne pas dépasser une requête par seconde.
         'global_min_interval_s' => 1.0,
     ],
@@ -72,8 +77,9 @@ return [
         // 'tomtom' utilise la clé ci-dessous ; 'none' désactive tout appel payant.
         'provider'      => 'none',
         // Clé API TomTom : côté serveur uniquement, jamais dans le dépôt ni les réponses.
-        'tomtom_key'    => '',
-        'monthly_quota' => 18000,          // limite mensuelle lue sur le tableau de bord TomTom
+        'tomtom_key'        => '',
+        'monthly_quota'     => 18000,      // limite mensuelle lue sur le tableau de bord TomTom
+        'tiles_daily_limit' => 6000,       // plafond journalier des tuiles Traffic Flow (hors cache)
     ],
     'prediction' => [
         // Repli sans trafic en direct : multiplicateur appliqué aux durées OSRM.
@@ -91,6 +97,21 @@ return [
         'max_stops'     => 50,             // garde-fou contre les charges abusives
         'two_opt_passes' => 12,            // passes maximales de l'alternance 2-opt / Or-opt
         'multi_starts'  => 10,             // départs plus proche voisin : dépôt + arrêts répartis
+        'min_gain_s'    => 300,            // gain TomTom minimum (5 min) pour changer l'ordre de référence
+        'distance_weight_s_per_km' => 30,
+        'visual_tolerance_ratio'   => 0.015,
+        'visual_tolerance_s'       => 60,
+        'alt_max_cost_ratio'       => 1.03,
+        'alt_min_gain_ratio'       => 0.03,
+        'time_budget_ms'           => 1500,
+    ],
+    'push' => [
+        'enabled'     => false,
+        'vapid_public'  => '',             // base64url, 65 octets
+        'vapid_private' => '',             // PEM, jamais dans le dépôt
+        'subject'     => 'mailto:contact@primevisionsolutions.fr',
+        'ttl_s'       => 86400,
+        'timeout_s'   => 5,
     ],
     'map' => [
         'tiles_url'    => 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
@@ -124,22 +145,37 @@ return [
         // gemini-2.5-flash est déprécié pour les nouveaux projets depuis le 01/12/2026.
         'gemini' => ['api_key' => '', 'model' => 'gemini-3.5-flash-lite'],
     ],
+    'meteo' => [
+        // Clé OpenWeatherMap (offre gratuite). Vide = météo masquée dans la barre.
+        // Hamdi vérifie les conditions d'usage commercial avant de la renseigner.
+        'openweathermap_key' => '',
+        'cache_ttl_s'        => 1800,
+    ],
     'rate_limit' => [
-        'geocode'         => 30,               // requêtes par minute et par IP
+        // Clé : id utilisateur pour toute requête authentifiée, IP pour les actions publiques (auth.login…).
+        // Plafonds par défaut pour les actions internes sans règle dédiée :
+        'default_read'    => 240,              // lectures internes authentifiées (planning.week, tourtypes.list, users.list…)
+        'default_write'   => 60,               // écritures internes authentifiées (planning.assign, tourtypes.save…)
+        // Limites strictes sur les actions publiques, coûteuses (IA, géocodage, routage) ou exposées :
+        'auth'            => [
+            'login'       => 20,               // par IP
+            'logout'      => 30,
+        ],
+        'geocode'         => 30,               // requêtes par minute
         'reverse-geocode' => 20,               // géocodage inverse depuis le dépôt
         'autocomplete'    => 30,               // suggestions pendant la frappe (Photon seul)
         'search_addresses'=> 30,               // recherche fusionnée IGN + Photon
         'resolve_address' => 20,               // validation explicite uniquement, jamais pendant la frappe
-        'scan_address'    => 10,               // lectures d'étiquette par minute et par IP
+        'scan_address'    => 10,               // lectures d'étiquette par minute
         'optimize'        => 10,
         'predict'         => 10,               // prévision étape par étape
-        'route'           => 20,               // retour domicile, coordonnées seules
+        'route'           => 20,               // retour domicile, coordonnées seules (route.legs : 60/min par défaut)
         // Suivi en direct (V1.3) : clés lues par segments (rate_limit.tours.position).
         'tours'           => [
-            'position'    => 10,               // une position par minute au plus
+            'position'    => 10,               // positions GPS chauffeur
         ],
-        'live'            => [
-            'today'       => 30,               // suivi de l'encadrement
+        'meteo'           => [
+            'depot'       => 20,
         ],
         'repartition'     => [
             'disponibles' => 10,
@@ -148,6 +184,8 @@ return [
             'affecter'    => 5,
         ],
         'ai'              => 10,
+        'parse-addresses' => 10,
+        'summary'         => 10,
     ],
     // Audit PERF-06 : sauvegarde MySQL (scripts/backup-db.php, tâche planifiée).
     'backup' => [

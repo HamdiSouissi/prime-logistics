@@ -420,6 +420,7 @@ async function rememberImportPlace(row) {
   await putPlace({
     ...saved.place,
     nom,
+    numero: row.place?.numero || row.numero || null,
     ...contact,
     type: row.type,
     enseigne: row.enseigne,
@@ -437,7 +438,7 @@ async function rememberImportPlace(row) {
  */
 export function historyExportTable(tours, placesById = new Map(), options = {}) {
   const headers = [
-    'Date', 'Tournée', 'Ordre', 'Nom', 'Adresse', 'Type', 'Enseigne',
+    'Date', 'Tournée', 'Ordre', 'Nom', 'numero', 'Adresse', 'Type', 'Enseigne',
     'Créneau', 'Arrivée prévue', 'Arrivée réelle', 'Fin sur place',
     'Statut', 'Motif d\'échec', 'Retard (min)', 'Téléphone', 'E-mail', 'Informations',
   ];
@@ -456,6 +457,7 @@ export function historyExportTable(tours, placesById = new Map(), options = {}) 
         tour.tourTypeName ?? 'Tournée du jour',
         String(stop.order ?? ''),
         stop.nom || known?.nom || splitLabel(stop.label ?? '')[0],
+        stop.numero || known?.numero || '',
         stop.label ?? '',
         (known?.type ?? stop.type) === 'boutique' ? 'Boutique' : 'Magasin',
         known?.enseigne ?? stop.enseigne ?? '',

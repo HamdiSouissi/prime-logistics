@@ -230,6 +230,7 @@ $evenementDepart = [
         'plan' => [
             'duree_s' => 5400,
             'distance_m' => 23400,
+            'trafic_retard_s' => 540,
             'legs' => [
                 ['from' => 'depot', 'to' => $S1, 'geometry' => [[4.8300, 45.7270], [4.8400, 45.7380], [4.8480, 45.7480]]],
                 ['from' => $S1, 'to' => $S2, 'geometry' => [[4.8480, 45.7480], [4.8400, 45.7530], [4.8320, 45.7577]]],
@@ -299,6 +300,8 @@ $check('live.today : deux arrêts détaillés avec arrivee_prevue', count($t['ar
     && ($t['arrets'][0]['arrivee_prevue'] ?? '') === $today . ' 06:10:00', json_encode($t['arrets'] ?? null));
 $check('live.today : géométrie de plan exposée (plan.legs)', count($t['plan']['legs'] ?? []) === 2
     && count($t['plan']['legs'][0]['geometry'] ?? []) === 3, json_encode($t['plan'] ?? null));
+$check('live.today : retard trafic exposé (plan.trafficDelayS = 540)', ($t['plan']['trafficDelayS'] ?? null) === 540,
+    json_encode($t['plan'] ?? null));
 
 // Non-doublon si affectation_id NULL mais même couple (tournee_type_id, chauffeur_id).
 $pdo->prepare('UPDATE tournees SET affectation_id = NULL WHERE id = ?')->execute([$TOUR]);
@@ -330,6 +333,32 @@ $check('users.update : téléphone tronqué à 40 caractères', strlen((string) 
 $rB = $post('live.today', [], $adminB);
 $check('live.today : admin B ne voit aucune tournée de A', $rB['status'] === 200 && ($rB['body']['data']['tours'] ?? []) === [],
     'nb=' . count($rB['body']['data']['tours'] ?? []));
+
+// ---------------------------------------------------------- live.today : trafic_retard_s sans legs.
+$tourSansLegs = $uuid();
+$pdo->prepare('INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectation_id, tournee_type_id, tournee_type_nom, date, depart_reel, fin_reelle) VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, NULL)')
+    ->execute([$tourSansLegs, $ENT, $KARIM, 'Sans Legs', $today, $departureAt]);
+$rDepartSansLegs = $post('tours.sync', ['events' => [[
+    'id' => $uuid(), 'seq' => 1, 'type' => 'depart', 'tourId' => $tourSansLegs,
+    'at' => $iso('05:05'), 'lat' => 45.7270, 'lng' => 4.8300,
+    'data' => ['plan' => ['duree_s' => 3600, 'distance_m' => 12000, 'trafic_retard_s' => 540], 'stops' => []],
+]]], $karim);
+$check('tours.sync depart sans legs accepté', $rDepartSansLegs['status'] === 200, 'HTTP ' . $rDepartSansLegs['status']);
+$rLive2 = $post('live.today', [], $admin);
+$tourTrouve = null;
+foreach ($rLive2['body']['data']['tours'] ?? [] as $cand) {
+    if (($cand['id'] ?? '') === $tourSansLegs) {
+        $tourTrouve = $cand;
+        break;
+    }
+}
+$check(
+    'live.today : trafic_retard_s sans legs → plan.trafficDelayS = 540 et plan.legs = []',
+    is_array($tourTrouve)
+        && ($tourTrouve['plan']['trafficDelayS'] ?? null) === 540
+        && ($tourTrouve['plan']['legs'] ?? null) === [],
+    json_encode($tourTrouve['plan'] ?? null)
+);
 
 echo PHP_EOL . $checks . ' assertions, ' . $failures . ' échec(s)' . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

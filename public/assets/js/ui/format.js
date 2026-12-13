@@ -11,7 +11,7 @@ export function formatDuration(seconds) {
 
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes}`;
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
 }
 
 /** Formate le temps d'un tronçon avec un signe « + ». */
@@ -32,4 +32,28 @@ export function windowLabel(win) {
   if (start && end) return `${start}–${end}`;
   if (end) return `avant ${end}`;
   return start ? `après ${start}` : '';
+}
+
+const HEURE_24_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Paris',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  hourCycle: 'h23',
+});
+
+/** Formate une date ou chaîne ISO en heure 24 h « HH:MM » (fuseau Europe/Paris), indépendante de la langue. */
+export function formatHeure24(input) {
+  if (input === null || input === undefined || input === '') return '';
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = HEURE_24_FORMATTER.formatToParts(date);
+  let hh = '';
+  let mm = '';
+  for (const p of parts) {
+    if (p.type === 'hour') hh = p.value;
+    else if (p.type === 'minute') mm = p.value;
+  }
+  if (hh === '24') hh = '00';
+  return `${hh.padStart(2, '0')}:${mm.padStart(2, '0')}`;
 }

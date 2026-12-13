@@ -3,15 +3,17 @@
 import {
   clearPlaces, getPlaces, makeId, rememberPlace,
 } from './storage.js';
-import { apiRequest } from './api.js';
+import { apiRequest, invaliderCacheApi } from './api.js';
 import { getUtilisateur, getEntreprise } from './auth.js';
 import { plannedDeparture } from './core/prediction.js';
+import { viderCachePlanning } from './planning-actions.js';
 import {
-  deleteTourType, getTourType, getTourTypes, getTourTypesAffichage, putTourType, resolveTourTypePlaces,
+  deleteTourType, getTourType, getTourTypes, getTourTypesAffichage, invaliderCacheTourtypesEntreprise, putTourType, resolveTourTypePlaces,
 } from './v11.js';
 import { SCREENS, getState, setState } from './state.js';
 import { enseigneColor, placeContact } from './v11.js';
 import { show } from './ui/island.js';
+import { afficherCapsuleActivite, creerTimeoutAbort, verrouillerBoutonActivite } from './ui/lg-activity.js';
 
 /**
  * Chargement d'une tournée type quand la liste du jour n'est pas vide :
@@ -104,10 +106,14 @@ export function prochainNomTournee(tourTypes = []) {
   return `Tournée ${base + 1}`;
 }
 
-/** Invalide les caches du Planning et de la Répartition après création/modification de tournée. */
+/** Invalide les caches du Planning, des tournées types et de la Répartition après création/modification de tournée. */
 export function invaliderVuesTourtypes() {
+  invaliderCacheTourtypesEntreprise();
+  invaliderCacheApi('tourtypes.stats');
+  viderCachePlanning();
   setState({ planningWeek: null, planningStats: null, affectationOptions: null });
   void import('./screens/repartition.js').then((m) => m.invaliderCacheRepartition?.());
+  void import('./map.js').then((m) => m.invaliderTracesTourTypes?.());
 }
 
 /** Nouvelle tournée type « Tournée N » puis ouverture du détail vide. */
@@ -269,23 +275,25 @@ export async function removeFromTourType(tourType, placeId) {
   // V1.2 M4b : compte connecté = retrait d'un lieu sur le serveur
   // (tourtypes.save sans ce lieu, les autres gardés dans l'ordre).
   if (getUtilisateur() !== null) {
-    const { chargerTourtypesEntreprise } = await import('./v11.js');
-    const liste = await chargerTourtypesEntreprise();
-    const source = (liste ?? []).find((item) => item.id === tourType.id);
-    if (!source) return null;
+    let record;
     try {
       const detail = await getTourTypeDetailServeur(tourType.id);
-      const restants = (detail?.places ?? [])
+      if (!detail) return null;
+      const restants = (detail.places ?? [])
         .filter((place) => place.id !== placeId)
         .map((place) => ({ ...place, archive: false }));
-      await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places: restants } });
+      await apiRequest('tourtypes.save', {
+        tourtype: { id: tourType.id, nom: detail.nom || tourType.name, places: restants },
+      });
+      invaliderVuesTourtypes();
+      const { chargerTourtypesEntreprise } = await import('./v11.js');
       await chargerTourtypesEntreprise(true);
+      record = { ...detail, placeIds: restants.map((place) => String(place.id)), places: restants };
     } catch (error) {
       const { show } = await import('./ui/island.js');
       show({ icon: 'warning', title: error?.message ?? 'Retrait impossible', duration: 4000 });
       return null;
     }
-    const record = { ...source, placeIds: (source.placeIds ?? []).filter((id) => id !== placeId) };
     setState({
       tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
       mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
@@ -311,21 +319,25 @@ export async function removeFromTourType(tourType, placeId) {
 export async function undoRemoveFromTourType(tourType, placeId) {
   // V1.2 M4b : compte connecté = rétablissement sur le serveur (tourtypes.save).
   if (getUtilisateur() !== null) {
+    let record;
     try {
       const detail = await getTourTypeDetailServeur(tourType.id);
       if (!detail) return null;
       const restants = (detail.places ?? []).map((place) => ({ ...place, archive: false }));
       const lieu = restants.find((place) => place.id === placeId) ?? null;
       const places = lieu ? restants : [...restants, { id: placeId }];
-      await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places } });
+      await apiRequest('tourtypes.save', {
+        tourtype: { id: tourType.id, nom: detail.nom || tourType.name, places },
+      });
+      invaliderVuesTourtypes();
       const { chargerTourtypesEntreprise } = await import('./v11.js');
       await chargerTourtypesEntreprise(true);
+      record = { ...detail, placeIds: [...(detail.placeIds ?? []), placeId] };
     } catch (error) {
       const { show } = await import('./ui/island.js');
       show({ icon: 'warning', title: error?.message ?? 'Rétablissement impossible', duration: 4000 });
       return null;
     }
-    const record = { ...tourType, placeIds: [...(tourType.placeIds ?? []), placeId] };
     setState({
       tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
       mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
@@ -352,13 +364,15 @@ export async function addPlaceToTourType(tourType, place) {
   // V1.2 M4b : compte connecté = ajout sur le serveur (le lieu est créé ou
   // rapproché à 50 m par tourtypes.save), puis rafraîchissement.
   if (getUtilisateur() !== null) {
+    let record;
     try {
       const detail = await getTourTypeDetailServeur(tourType.id);
-      const existants = (detail?.places ?? []).map((item) => ({ ...item, archive: false }));
-      await apiRequest('tourtypes.save', {
+      if (!detail) return null;
+      const existants = (detail.places ?? []).map((item) => ({ ...item, archive: false }));
+      const saved = await apiRequest('tourtypes.save', {
         tourtype: {
           id: tourType.id,
-          nom: tourType.name,
+          nom: detail.nom || tourType.name,
           places: [...existants, {
             id: /^[0-9a-f-]{36}$/i.test(place.id ?? '') ? place.id : null,
             nom: (place.nom || place.label || 'Point').slice(0, 60),
@@ -375,14 +389,20 @@ export async function addPlaceToTourType(tourType, place) {
           }],
         },
       });
+      invaliderVuesTourtypes();
       const { chargerTourtypesEntreprise } = await import('./v11.js');
       await chargerTourtypesEntreprise(true);
+      const placesApres = Array.isArray(saved?.tourtype?.places) ? saved.tourtype.places : [...existants, place];
+      record = {
+        ...detail,
+        places: placesApres,
+        placeIds: placesApres.map((p) => String(p.id)),
+      };
     } catch (error) {
       const { show } = await import('./ui/island.js');
       show({ icon: 'warning', title: error?.message ?? 'Ajout impossible', duration: 4000 });
       return null;
     }
-    const record = { ...tourType, placeIds: [...(tourType.placeIds ?? []), place.id] };
     setState({
       tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
       mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
@@ -403,11 +423,34 @@ export async function addPlaceToTourType(tourType, place) {
   return record;
 }
 
-/** Lieux d'une tournée type du serveur (tourtypes.list déjà chargé). */
+/** Lecture directe d'une tournée (normale ou ponctuelle) depuis le serveur, sans cache liste. */
 async function getTourTypeDetailServeur(id) {
-  const { chargerTourtypesEntreprise } = await import('./v11.js');
-  const liste = await chargerTourtypesEntreprise();
-  return (liste ?? []).find((item) => item.id === id) ?? null;
+  if (!id) return null;
+  try {
+    const data = await apiRequest('tourtypes.get', { id: String(id) });
+    const tt = data?.tourtype;
+    if (!tt) return null;
+    const places = Array.isArray(tt.places) ? tt.places : [];
+    return {
+      id: String(tt.id),
+      name: String(tt.nom),
+      nom: String(tt.nom),
+      ponctuelle: Boolean(tt.ponctuelle),
+      places,
+      placeIds: places.map((place) => String(place.id)),
+      archivedPlaceIds: [],
+      skippedToday: [],
+      lastLoadedAt: null,
+      createdAt: String(tt.id),
+      updatedAt: String(tt.id),
+      entrepriseId: null,
+    };
+  } catch (error) {
+    if (error?.status === 404 || error?.code === 'TOURTYPE_NOT_FOUND') {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function renameTourType(tourType, name) {
@@ -477,24 +520,58 @@ export async function tourTypeStats(tourType) {
 /**
  * V1.2 Design LG — « Optimiser l'ordre » d'une tournée type : `optimize` sur
  * ses lieux, puis `tourtypes.save` dans l'ordre renvoyé. Aucun autre changement.
- * Renvoie la nouvelle liste d'identifiants, ou null si l'ordre n'a pas changé.
+ * Renvoie la nouvelle liste d'identifiants, ou null si erreur.
  */
-export async function optimiserOrdreTourType(tourType) {
-  if (getUtilisateur() === null) return null;
+export async function optimiserOrdreTourType(tourType, options = {}) {
+  if (getUtilisateur() === null) {
+    show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : session expirée', duration: 4000 });
+    return null;
+  }
   const state = getState();
+  const bouton = options?.bouton ?? null;
+  const conteneurVerrou = options?.conteneurVerrou ?? null;
+  const deverrouillerBouton = verrouillerBoutonActivite(bouton, 'Optimisation…');
+  if (conteneurVerrou) conteneurVerrou.classList.add('tt-optimizing-lock');
+  let capsule = null;
+  const timeout = creerTimeoutAbort(20_000);
   try {
-    const detail = await getTourTypeDetailServeur(tourType.id);
-    const places = (detail?.places ?? []).map((item) => ({ ...item, archive: false }));
-    if (places.length < 2) return null;
+    const detail = await getTourTypeDetailServeur(tourType?.id);
+    if (!detail) {
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : tournée introuvable, actualisez la page', duration: 4000 });
+      return null;
+    }
+    const places = (detail.places ?? []).filter((item) => !item?.archive).map((item) => ({ ...item, archive: false }));
+    if (places.length < 2) {
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : au moins 2 points requis', duration: 4000 });
+      return null;
+    }
+    const sansPosition = places.filter((p) =>
+      p.lat === null || p.lat === undefined || p.lng === null || p.lng === undefined
+      || !Number.isFinite(Number(p.lat)) || !Number.isFinite(Number(p.lng))
+      || (Number(p.lat) === 0 && Number(p.lng) === 0)
+    );
+    if (sansPosition.length > 0) {
+      show({
+        icon: 'warning',
+        tone: 'error',
+        title: `Optimisation impossible : ${sansPosition.length} point${sansPosition.length > 1 ? 's' : ''} sans position, corrigez leur adresse`,
+        duration: 4000,
+      });
+      return null;
+    }
     const reglages = getEntreprise()?.reglages ?? null;
     const depot = Number.isFinite(reglages?.depotLat) && Number.isFinite(reglages?.depotLng)
       ? { lat: reglages.depotLat, lng: reglages.depotLng }
       : (state.settings?.depot ?? state.depot);
     if (!depot || !Number.isFinite(Number(depot.lat)) || !Number.isFinite(Number(depot.lng ?? depot.lon))) {
-      void show({ icon: 'warning', title: 'Aucun dépôt défini', duration: 4000 });
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : aucun dépôt défini', duration: 4000 });
       return null;
     }
     const settings = state.settings ?? {};
+    capsule = afficherCapsuleActivite({
+      titre: 'Optimisation de l’ordre…',
+      detail: `${places.length} point${places.length > 1 ? 's' : ''} · calcul avec le trafic`,
+    });
     const result = await apiRequest('optimize', {
       depot: { lat: Number(depot.lat), lng: Number(depot.lng ?? depot.lon) },
       stops: places.map((place) => ({
@@ -512,27 +589,80 @@ export async function optimiserOrdreTourType(tourType) {
       depart_at: plannedDeparture(new Date(), settings.departTime),
       service_s: places.map(() => 1200),
       leg_factors: {},
-      return_to_depot: false,
-    });
+      return_to_depot: true,
+    }, { signal: timeout.signal });
     const parId = new Map(places.map((place) => [String(place.id), place]));
     const ordre = (result.stops ?? [])
       .map((stop) => parId.get(String(stop.id)))
       .filter(Boolean);
-    if (ordre.length !== places.length) return null;
-    await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: tourType.name, places: ordre } });
+    if (ordre.length !== places.length) {
+      await capsule.fermer();
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation impossible : réponse serveur incomplète', duration: 4000 });
+      return null;
+    }
+    await apiRequest('tourtypes.save', {
+      tourtype: { id: detail.id, nom: detail.nom || tourType.name, places: ordre },
+    }, { signal: timeout.signal });
+    invaliderVuesTourtypes();
     const { chargerTourtypesEntreprise } = await import('./v11.js');
     await chargerTourtypesEntreprise(true);
-    invaliderVuesTourtypes();
-    const record = { ...tourType, placeIds: ordre.map((place) => place.id) };
+    const record = { ...detail, places: ordre, placeIds: ordre.map((place) => String(place.id)) };
     setState({
       tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
       mapPreview: getState().mapPreview?.stops ? await buildPreview(record) : getState().mapPreview,
       // Distance réelle renvoyée par `optimize`, affichée si elle est connue.
-      tourTypeDistanceM: { id: tourType.id, distanceM: Number(result.distance) || 0 },
+      tourTypeDistanceM: { id: detail.id, distanceM: Number(result.distance) || 0 },
     });
+    await capsule.succes('Ordre optimisé');
     return record.placeIds;
   } catch (error) {
-    void show({ icon: 'warning', title: error?.message ?? 'Optimisation impossible', duration: 4000 });
+    await capsule?.fermer();
+    if (timeout.estTimeout() || error?.name === 'AbortError') {
+      show({ icon: 'warning', tone: 'error', title: 'Optimisation trop longue, réessayez', duration: 4500 });
+      return null;
+    }
+    const raison = error?.message || 'Service de routage indisponible';
+    show({ icon: 'warning', tone: 'error', title: `Optimisation impossible : ${raison}`, duration: 4500 });
     return null;
+  } finally {
+    timeout.nettoyer();
+    if (conteneurVerrou) conteneurVerrou.classList.remove('tt-optimizing-lock');
+    deverrouillerBouton();
+  }
+}
+
+/** Enregistre un ordre manuel des points d'une tournée type et met à jour l'aperçu carte. */
+export async function sauvegarderOrdreTourType(tourType, orderedIds, placesSource = null) {
+  const cleanIds = orderedIds.map((id) => String(id));
+  const record = { ...tourType, placeIds: cleanIds };
+  setState({
+    tourTypeDetail: getState().tourTypeDetail?.id === record.id ? record : getState().tourTypeDetail,
+    mapPreview: await buildPreview(record),
+  });
+  if (getUtilisateur() === null) {
+    await putTourType(record);
+    return cleanIds;
+  }
+  const capsule = afficherCapsuleActivite({
+    titre: 'Enregistrement de l’ordre…',
+    detail: `${cleanIds.length} point${cleanIds.length > 1 ? 's' : ''}`,
+  });
+  try {
+    const detail = placesSource ? { places: placesSource, nom: tourType.name } : await getTourTypeDetailServeur(tourType.id);
+    const byId = new Map((detail?.places ?? []).map((p) => [String(p.id), p]));
+    const places = cleanIds.map((id) => byId.get(id)).filter(Boolean).map((p) => ({ ...p, archive: false }));
+    if (places.length !== cleanIds.length) {
+      await capsule.fermer();
+      return null;
+    }
+    await apiRequest('tourtypes.save', { tourtype: { id: tourType.id, nom: detail?.nom || tourType.name, places } });
+    invaliderVuesTourtypes();
+    const { chargerTourtypesEntreprise } = await import('./v11.js');
+    await chargerTourtypesEntreprise(true);
+    await capsule.succes('Ordre enregistré');
+    return cleanIds;
+  } catch (err) {
+    await capsule.fermer();
+    throw err;
   }
 }

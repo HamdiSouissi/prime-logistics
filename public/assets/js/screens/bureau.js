@@ -5,7 +5,9 @@
 
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
-import { getEntreprise } from '../auth.js';
+import { getConfigLivraison, getEntreprise } from '../auth.js';
+import { iconeLv } from '../livraison/ui.js';
+import { fermerFicheBureau, ouvrirFicheLivraison } from '../livraison/fiche.js';
 import { couleurTournee, nomCourt, prenomDe } from '../bureau-format.js';
 import { showToast } from '../ui/toast.js';
 import { getState, SCREENS, setState } from '../state.js';
@@ -21,6 +23,7 @@ import {
   obtenirTour,
 } from '../live-direct.js';
 import { barreTitre } from '../liquid-glass.js';
+import { estEnRetard, styleEcart, texteEcart } from '../ui/ecart.js';
 import { getBureauLiveLayer, getMapInstance } from '../map.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -128,17 +131,19 @@ function renderDetailTournee(root, tour) {
   const ecart = tour.ecart_min;
   const ecartNum = ecart === null || ecart === undefined ? null : Math.round(Number(ecart));
 
-  let tagClasse = 'tag--ok';
-  let tagTexte = 'À l\u2019heure';
+  let tagClasse = 'tag--ecart';
+  let tagTexte = ecartNum === null ? 'À l\u2019heure' : texteEcart(ecartNum);
+  let tagStyle = ecartNum === null ? {} : styleEcart(ecartNum);
   if (tour.en_pause) {
     tagClasse = 'tag--pause';
     tagTexte = 'En pause';
-  } else if (ecartNum !== null && ecartNum > 5) {
-    tagClasse = 'tag--late';
-    tagTexte = `En retard de ${Math.abs(ecartNum)} min`;
-  } else if (ecartNum !== null && ecartNum < -5) {
+    tagStyle = {};
+  } else if (tour.statut === 'terminee') {
     tagClasse = 'tag--ok';
-    tagTexte = `En avance de ${Math.abs(ecartNum)} min`;
+    tagTexte = ecartNum === null ? 'Terminée' : `Terminée · ${texteEcart(ecartNum)}`;
+    tagStyle = ecartNum === null ? {} : styleEcart(ecartNum);
+  } else if (estEnRetard(ecartNum)) {
+    tagClasse = 'tag--ecart tag--late';
   }
 
   // Retour à la liste du suivi en direct, dans la barre de titre (en plus du bouton sur la carte et d'Échap).
@@ -153,7 +158,7 @@ function renderDetailTournee(root, tour) {
     btnRetour,
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('span', { className: 'tb-title ell', text: `${nomTour} · ${nomChauffeur}` }),
-    el('span', { className: `tag ${tagClasse}`, text: tagTexte }),
+    el('span', { className: `tag ${tagClasse}`, style: tagStyle, text: tagTexte }),
   ]);
 
   const ecartTexte = ecartNum === null ? '—' : `${ecartNum > 0 ? '+' : ''}${ecartNum} min`;
@@ -197,8 +202,22 @@ function renderDetailTournee(root, tour) {
     }, [svgCentrer(), document.createTextNode('Centrer')]),
   ]);
 
+  const activiteActive = Boolean(getConfigLivraison()?.activite);
   const arrets = tour.arrets ?? [];
   const suivantIndex = arrets.findIndex((arret) => arret.statut === 'a_venir');
+  let ligneSelectionnee = null;
+  const selectionnerLigne = (row) => {
+    if (ligneSelectionnee && ligneSelectionnee !== row) {
+      ligneSelectionnee.style.background = '';
+      ligneSelectionnee.style.boxShadow = '';
+    }
+    ligneSelectionnee = row;
+    if (row) {
+      row.style.background = 'rgba(10,132,255,.12)';
+      row.style.boxShadow = 'inset 3px 0 0 #0A84FF';
+    }
+  };
+
   const lignesArrets = arrets.map((arret, index) => {
     const num = String(index + 1);
     const livree = arret.statut === 'livre';
@@ -206,6 +225,98 @@ function renderDetailTournee(root, tour) {
     const suivant = index === suivantIndex && tour.statut === 'en_cours';
     const heureDone = heureCourte(arret.fin_sur_place ?? arret.arrivee_reelle);
     const heurePrevue = heureCourte(arret.arrivee_prevue);
+    const liv = arret.livraison || null;
+
+    if (activiteActive) {
+      const estEchec = echec || liv?.statut === 'echec';
+      const estLivree = !estEchec && (liv?.statut === 'verrouillee' || livree);
+      const estEnCoursLiv = !estEchec && !estLivree && liv?.statut === 'en_cours';
+      const estCourant = estEnCoursLiv || (!estEchec && !estLivree && suivant);
+
+      let rond = null;
+      let nomClasse = 'ell sd-stop-name';
+      let droite = null;
+      let subReste = '';
+      let subFail = false;
+
+      if (estLivree) {
+        rond = el('span', { className: 'n n--done', text: '✓', attrs: { 'aria-hidden': 'true' } });
+        nomClasse = 'ell sd-stop-name sd-stop-name--done';
+        droite = el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `Livrée ${heureDone}` : 'Livrée' });
+      } else if (estEnCoursLiv) {
+        rond = el('span', { className: 'n n--current', style: { background: couleur }, text: num });
+        nomClasse = 'ell sd-stop-name sd-stop-name--current';
+        subReste = `Sur place · étape ${liv.etape_courante || 'A'}`;
+        droite = el('span', { className: 'sd-stop-status-fail', text: 'Sur place' });
+      } else if (estEchec) {
+        rond = el('span', { className: 'n n--fail', text: '✕', attrs: { 'aria-hidden': 'true' } });
+        subReste = arret.motif_echec || '';
+        subFail = Boolean(arret.motif_echec);
+        droite = el('span', { className: 'num sd-stop-status-fail', text: heureDone !== '—' ? `Échec ${heureDone}` : 'Échec' });
+      } else if (suivant) {
+        rond = el('span', { className: 'n n--current', style: { background: couleur }, text: num });
+        nomClasse = 'ell sd-stop-name sd-stop-name--current';
+        subReste = heurePrevue !== '—' ? `arrivée ~${heurePrevue}` : 'Prochain arrêt';
+        droite = el('span', { className: 'sd-stop-status-fail', text: 'En route' });
+      } else {
+        rond = el('span', { className: 'n n--upcoming', text: num });
+        droite = el('span', { className: 'num sub sd-stop-time', text: heurePrevue !== '—' ? `~${heurePrevue}` : '—' });
+      }
+
+      const numMag = arret.numero ? `N° ${arret.numero}` : '';
+      const subFinal = [numMag, subReste].filter(Boolean).join(' · ');
+      const nbSync = liv ? Math.max(0, Number(liv.medias_declares || 0) - Number(liv.medias_recus || 0)) : 0;
+      const syncLigne = nbSync > 0
+        ? el('span', { className: 'sd-stop-sync' }, [
+          (() => {
+            const ico = iconeLv('fleche-haut', { taille: 11, couleur: '#0A6CE0', epaisseur: 2.4 });
+            ico.classList.add('sd-sync-arrow');
+            return ico;
+          })(),
+          document.createTextNode(`${nbSync} photo${nbSync > 1 ? 's' : ''} en cours d'envoi`),
+        ])
+        : null;
+
+      const ouvrable = Boolean(liv || livree || echec);
+      const contenu = [
+        rond,
+        el('span', { className: 'sd-stop-body' }, [
+          el('span', { className: nomClasse, text: arret.nom || `Arrêt ${num}` }),
+          syncLigne,
+          subFinal !== ''
+            ? el('span', { className: `sub ell sd-stop-sub${subFail ? ' sd-stop-sub--fail' : ''}`, text: subFinal })
+            : null,
+        ]),
+        droite,
+      ];
+      if (ouvrable) {
+        contenu.push(iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E' }));
+      }
+
+      const row = el('div', { className: `row${estCourant ? ' sd-row--current' : ''}` }, contenu);
+      if (ouvrable) {
+        row.style.cursor = 'pointer';
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        const activer = () => {
+          selectionnerLigne(row);
+          void ouvrirFicheLivraison({
+            arretId: arret.id,
+            stop: arret,
+            tour,
+            surFermer: () => selectionnerLigne(null),
+          });
+        };
+        row.addEventListener('click', activer);
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            activer();
+          }
+        });
+      }
+      return row;
+    }
 
     if (livree) {
       return el('div', { className: 'row' }, [
@@ -430,14 +541,21 @@ function brancherEchapDetail() {
   });
 }
 
+// Tournée demandée avant le chargement initial de la liste En direct.
+let detailEnAttente = null;
+
 /** « Suivi en direct » (V1.3 — SuiviDirect.html). */
 export function renderEnDirect(root, state) {
   brancherEchapDetail();
-  const detail = state?.enDirectDetailId ? obtenirTour(state.enDirectDetailId) : null;
+  const idDemande = state?.enDirectDetailId ? String(state.enDirectDetailId) : null;
+  const detail = idDemande ? obtenirTour(idDemande) : null;
   if (detail) {
+    detailEnAttente = null;
     renderDetailTournee(root, detail);
     return;
   }
+  detailEnAttente = idDemande;
+  fermerFicheBureau();
   clear(root);
   root.dataset.ecran = 'endirect';
 
@@ -466,6 +584,16 @@ export function renderEnDirect(root, state) {
   demarrerEnDirect({
     fenetre,
     onClickTour: (tourClique) => setState({ enDirectDetailId: String(tourClique.id) }),
+    onCharge: () => {
+      if (!detailEnAttente || getState().screen !== SCREENS.EN_DIRECT) return;
+      const cibleId = detailEnAttente;
+      detailEnAttente = null;
+      if (obtenirTour(cibleId)) {
+        setState({ enDirectDetailId: cibleId });
+      } else {
+        setState({ enDirectDetailId: null });
+      }
+    },
   });
 }
 

@@ -1,12 +1,24 @@
-# Tests — Prime Logistics (état après V1.3 Design Lot G, 05/12/2026)
+# Tests — Prime Logistics (état V1.4, 13/12/2026)
 
 ## Comment lancer
 
+- **Passe complète (phase de tests uniquement)** : `node scripts/tests-complets.mjs` — toutes les suites PHP puis JS, 4 min max par suite (`--delai=`), résumé dans `tests/output/tests-complets.txt`. Options : `--php`, `--js`, un nom de suite. `tests/archive/` (14 anciennes suites V1.1–V1.3, design dépassé) n'est jamais lancé.
 - Serveur de test : `$env:PRIME_LOGISTICS_CONFIG = (Resolve-Path 'tests/support/config-sans-db.php').Path; php -S 127.0.0.1:8011 -t public` (PowerShell/Laragon ; `PRIME_LOGISTICS_CONFIG` doit être un chemin absolu avec `php -S -t public` ; config sans base → mode V1.1 ou écrans M4 moqués).
 - Suites Node (Playwright WebKit, tactile) : `PRIME_APP_URL=http://127.0.0.1:8011/ node tests/<suite>.test.mjs`.
 - Suites PHP : `php tests/<Suite>Test.php` (style PHPUnit maison du dépôt).
 - Scénario réel avec base : `php tests/support/home-fixture.php setup` (comptes `admin@test.fr` / `karim@test.fr`, dépôt Gerland, base dédiée) puis relancer la suite ; nettoyer avec `cleanup`.
 - Purge : `php scripts/purge.php` (CLI uniquement ; `--name=` pour une autre base, `--mois=` pour la limite).
+
+## Suites V1.4 (13/12/2026 — passe complète : 74 suites, 74 OK, 0 échec)
+
+| Suite | Commande | Résultat |
+|---|---|---|
+| `tests/LivraisonPreuvesTest.php` | `php tests/LivraisonPreuvesTest.php` (base test dédiée) | 63 assertions, 0 échec — migration 020 idempotente, chargement, protocoles Magasin/Boutique + verrouillage, médias, Préparateur, catalogue produits, droits & isolation UUID |
+| `tests/ile-bureau.test.mjs` | `node tests/ile-bureau.test.mjs` (1440×900, 390×844, reduced-motion) | 17 contrôles, 0 échec — `#ile-bureau-root .ile`, file `+2`/`+1`, `ouvrirAlerte`, `menuIle`, `confirmDialog`, `afficherCapsuleActivite`, repli mobile |
+| `tests/tournees-accueil.test.mjs` | `node tests/tournees-accueil.test.mjs` | 5 contrôles, 0 échec — accueil admin/préparateur/chauffeur, tracés colorés et bascule « Afficher les tracés des tournées » |
+| `tests/tournees-selection.test.mjs` | `node tests/tournees-selection.test.mjs` | 7 contrôles, 0 échec — sélection multiple, recherche + Tout sélectionner, Échap, suppression partielle avec `TOURTYPE_PLANNED` |
+| `tests/menubar.test.mjs` | `node tests/menubar.test.mjs` | 36 contrôles, 0 échec — fonctions pures, notifications + animations `pl-anim-entree` / `pl-menu__item--choisi` et `prefers-reduced-motion` |
+| `tests/en-direct-terminees.test.mjs` | `node tests/en-direct-terminees.test.mjs` | 3 contrôles, 0 échec — tournées terminées masquées de la liste, comptées dans « Livrées », message de fin de journée |
 
 ## Suites de l'audit V1.3.1 (06/12/2026)
 
@@ -123,3 +135,7 @@ Le worktree de comparaison `%TEMP%\pl-base` est retiré de Git (`git worktree pr
 - L'overlay `#app-loader` intercepte les pointeurs : le retirer APRÈS le rechargement, avant le premier tap.
 - WebKit headless peut figer les captures d'écran sur les écrans animés (feuille `position:fixed` + animation) : dans le doute, vérifier par le DOM (`getBoundingClientRect`, `getComputedStyle`).
 - `switch` `.pl-switch` jugée « unstable » par `tap()` Playwright quand la feuille s'anime : cliquer par `page.evaluate(click())`.
+
+## Suites archivées (13/12/2026)
+
+`tests/archive/` : full-journey, install-capsule, layout-responsive, reorder-island, route-map, v11-journey, v112-lot-d, v12-auth, v12-equipe, v12-home, v12-planning, v13-animations, v13-maquette, webkit-sheet. Elles vérifient le design d'avant les refontes V1.3 / V1.3.2 et échouaient déjà avant la 1.3.3 (même nombre d'échecs sur le commit 137bb3e) ; v12-home et v13-animations se bloquaient sans fin. Ne pas les lancer ni les corriger. Quand un écran est retravaillé, son test est réécrit pour le design actuel, en phase de tests. Pour en relancer une : la remettre dans `tests/` (ses imports `./support/` supposent ce dossier).

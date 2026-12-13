@@ -1,20 +1,25 @@
 import { clear, el, icon } from '../ui/dom.js';
-import { initSheet, sheetHandle } from '../ui/sheet.js';
-import { formatDistance, formatDuration, windowLabel } from '../ui/format.js';
+import { getPositionPanneau, initSheet, sheetHandle } from '../ui/sheet.js';
+import { formatDistance, formatDuration, formatHeure24, windowLabel } from '../ui/format.js';
 import { createStats } from '../ui/stats.js';
 import { nextStop, recomputeTotals } from '../live-tour.js';
 import { chronoTournee } from '../chauffeur-lg.js';
 import { recalculateLive } from '../core/prediction.js';
+import { statsEcart } from '../ui/ecart.js';
 import {
   discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen, openNavigationTo,
   markArrived, markDone, markFailed, openNavigationSettings, pauseLiveTour,
   recalculateTraffic, openLiveEditor, closeLiveEditor, saveLiveOrder, liveSplit,
   changePauseReason, resumeLiveTour,
 } from '../live-actions.js';
-import { getState, setState } from '../state.js';
+import { SCREENS, getState, setState } from '../state.js';
+import { getConfigLivraison } from '../auth.js';
 import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { loadNavProvider } from '../storage.js';
+import { estChargementRequisNonValide } from '../livraison/chargement.js';
+import { ouvrirFeuilleLivraison, protocolePourArret } from '../livraison/feuille-livraison.js';
+import { iconeLv } from '../livraison/ui.js';
 import { fitCurrentBounds } from '../map.js';
 import { nomArret } from '../v11.js';
 import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
@@ -44,12 +49,24 @@ function fitAfterEntryAnimation() {
 }
 
 window.addEventListener('prime:screen-change', (event) => {
-  if (event.detail?.screen === 'live') fitAfterEntryAnimation();
+  const ecran = event.detail?.screen;
+  if (ecran === 'live') {
+    // V1.29 retouche 2 : entrée sur l'écran → la clé de rendu change → la
+    // fenêtre sera reconstruite une fois (initSheet rappelé).
+    entreesSurEcranLive += 1;
+    fitAfterEntryAnimation();
+    // Les valeurs viennent d'être rendues : la première mise à jour aura lieu
+    // 60 s plus tard (pas d'immédiate à l'entrée).
+    demarrMinuterieValeurs(false);
+  } else {
+    // V1.29 retouche 1 : on quitte l'écran → minuterie arrêtée.
+    arretMinuterieValeurs();
+  }
 });
 
 function clock(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return formatHeure24(iso) || '—';
 }
 
 function environment() {
@@ -83,14 +100,16 @@ function stopState(stop) {
   return 'pending';
 }
 
-/** Écart affiché par rapport à la prévision figée au départ (maquette D2). */
-function predictionStats(tour, forecast) {
+/**
+ * Les trois chiffres de l'écran live (prochain arrêt, fin, écart), calculés depuis
+ * la prévision courante. V1.29 retouche 1 : partagé entre la construction
+ * (createStats) et le rafraîchissement de 60 s — les deux doivent rester identiques.
+ */
+function itemsStatsLive(tour, forecast) {
   const current = nextStop(tour);
-  const diffS = Math.round(forecast?.diffS ?? 0);
-  const late = diffS > 0;
-  const diffMin = Math.round(Math.abs(diffS) / 60);
-  const diffLabel = diffMin === 0 ? 'À l’heure' : late ? 'En retard de' : 'En avance de';
-  const diffValue = diffMin === 0 ? '0 min' : formatDuration(Math.abs(diffS));
+  // V1.28 lot 4 : sans prévision exploitable, « Écart · — » — jamais
+  // « À l'heure · 0 min » par défaut (fin « — » déjà gérée plus bas).
+  const { label: diffLabel, value: diffValue, tone: diffTone } = statsEcart(forecast);
   // Plus d'arrêt : l'arrivée prévue est celle au dépôt (maintenant + dernier tronçon).
   const lastLeg = (tour.plan?.legs ?? []).at(-1);
   const depotEta = !current && tour.status !== 'completed' && lastLeg
@@ -100,11 +119,16 @@ function predictionStats(tour, forecast) {
     ? '—'
     : current.status === 'arrived' ? clock(current.arrivedAt) : `~${clock(forecast?.etaAt?.[current.id])}`;
 
-  return createStats([
+  return [
     { label: current?.status === 'arrived' ? 'Arrivé à' : 'Arrivée prévue', value: nextArrival },
     { label: 'Fin prévue', value: forecast?.endAt ? `~${clock(forecast.endAt)}` : depotEta ? `~${clock(depotEta)}` : '—' },
-    { label: diffLabel, value: diffValue, tone: diffMin === 0 ? '' : late ? 'danger' : 'success' },
-  ]);
+    { label: diffLabel, value: diffValue, tone: diffTone },
+  ];
+}
+
+/** Écart affiché par rapport à la prévision figée au départ (maquette D2). */
+function predictionStats(tour, forecast) {
+  return createStats(itemsStatsLive(tour, forecast));
 }
 
 /** Bouton d'action : icône au-dessus du libellé (64 px), désactivé = estompé. */
@@ -120,21 +144,31 @@ function actionButton(label, { variant, glyph, disabled, disabledHint, onActivat
 }
 
 /** Les quatre boutons sur une seule ligne. « Échec » est possible dès « En route ». */
-function actionsRow(stop) {
+function actionsRow(stop, tour) {
   const arrived = stop.status === 'arrived';
   const settled = ['done', 'failed', 'skipped'].includes(stop.status);
+  const aProtocole = Boolean(protocolePourArret(stop));
+  const chargementBloque = !settled && estChargementRequisNonValide(tour);
+  const goBtn = actionButton('Y aller', {
+    variant: 'go', glyph: 'navigate', iconOptions: { fill: true },
+    disabled: settled, disabledHint: 'Arrêt déjà traité',
+    onActivate: () => void launchNavigation(stop.id),
+  });
+  if (chargementBloque) {
+    goBtn.style.opacity = '0.5';
+    const labelSpan = goBtn.querySelector('span');
+    if (labelSpan) labelSpan.prepend(iconeLv('cadenas', { taille: 14 }), ' ');
+  }
+  const arriveeDesactive = settled || (arrived && !aProtocole);
   return el('div', { className: 'pl-actions' }, [
-    actionButton('Y aller', {
-      variant: 'go', glyph: 'navigate', iconOptions: { fill: true },
-      disabled: settled, disabledHint: 'Arrêt déjà traité',
-      onActivate: () => void launchNavigation(stop.id),
-    }),
+    goBtn,
     actionButton('Arrivé', {
       variant: 'plain', glyph: 'pinOutline', iconOptions: { stroke: 2 },
-      disabled: arrived || settled, disabledHint: arrived ? 'Déjà enregistrée' : 'Arrêt déjà traité',
-      onActivate: () => void markArrived(stop.id),
+      disabled: arriveeDesactive,
+      disabledHint: arrived ? 'Déjà enregistrée' : 'Arrêt déjà traité',
+      onActivate: () => (arrived && aProtocole ? void ouvrirFeuilleLivraison(stop) : void markArrived(stop.id)),
     }),
-    actionButton('Terminé', {
+    aProtocole ? null : actionButton('Terminé', {
       variant: 'done', glyph: 'checkCircle', iconOptions: { stroke: 2.4 },
       disabled: !arrived, disabledHint: 'Disponible après Arrivé',
       onActivate: () => markDone(stop.id),
@@ -177,10 +211,10 @@ function nextStopHead(stop, tour, position) {
     ? `arrivé à ${clock(stop.arrivedAt)}`
     : leftAt ? `en route depuis ${clock(leftAt)}` : 'à venir';
 
-  return el('div', { className: 'pl-next' }, [
+  const bloc = el('div', { className: 'pl-next' }, [
     el('div', { className: 'pl-next__main' }, [
       el('span', { className: 'pl-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
-      el('h2', { className: 'pl-next__address', attrs: { title: stop.label }, text: nomArret(stop).nom }),
+      el('h2', { className: 'pl-next__address', attrs: { title: nomArret(stop).nom }, text: nomArret(stop).nom }),
       el('span', { className: 'pl-next__sub', text: [nomArret(stop).adresse, since].filter(Boolean).join(' · ') }),
     ]),
     el('div', { className: 'pl-next__side' }, [
@@ -188,6 +222,11 @@ function nextStopHead(stop, tour, position) {
       el('span', { className: 'pl-next__distance', text: hasStats ? formatDistance(distanceM) : '' }),
     ]),
   ]);
+  if (stop.status === 'arrived' && protocolePourArret(stop)) {
+    bloc.style.cursor = 'pointer';
+    bloc.addEventListener('click', () => void ouvrirFeuilleLivraison(stop));
+  }
+  return bloc;
 }
 
 /** Fin de parcours : prochaine étape = retour au dépôt (DESIGN §5.3, demande client). */
@@ -214,17 +253,23 @@ function depotHead(tour) {
 function depotActions(tour) {
   const lat = Number(tour.depot?.lat);
   const lng = Number(tour.depot?.lon ?? tour.depot?.lng);
+  const depotConfigure = Number.isFinite(lat) && Number.isFinite(lng);
   const go = el('button', {
     type: 'button',
     className: 'pl-btn pl-btn--primary',
-    attrs: { disabled: !Number.isFinite(lat) || !Number.isFinite(lng) },
+    attrs: { disabled: !depotConfigure },
     on: { click: () => openNavigationTo(lat, lng) },
   }, [icon('navigate', 19, { fill: true }), document.createTextNode('Y aller au dépôt')]);
-  return el('div', { className: 'pl-depot-actions' }, [go]);
+  const actions = [go];
+  if (!depotConfigure) {
+    // Jamais grisé sans explication : le dépôt n'a pas d'adresse configurée.
+    actions.push(el('p', { className: 'pl-depot-missing', text: 'Adresse du dépôt non configurée' }));
+  }
+  return el('div', { className: 'pl-depot-actions' }, actions);
 }
 
 /** Une ligne de la liste « Tous les arrêts ». */
-function stopLine(stop, { active, eta }) {
+function stopLine(stop, { active, eta, tour }) {
   const state = stopState(stop);
   let dot; let right; let tone = '';
   if (state === 'done') {
@@ -246,23 +291,155 @@ function stopLine(stop, { active, eta }) {
   const struck = ['done', 'failed', 'skipped'].includes(state);
   return el('div', {
     className: `pl-order pl-live-row${active ? ' is-active' : ''}`,
-    // V1.1.2 D3 : la ligne ouvre la fiche ; les boutons d'action restent sur l'écran principal.
-    on: { click: () => void import('../point-sheet.js').then((module) => module.openPointSheet(stop)) },
+    // V1.4 : toucher un arrêt livré/échec ouvre la fiche, un arrêt en cours rouvre la feuille.
+    on: {
+      click: () => {
+        if (stop.status === 'arrived' && protocolePourArret(stop)) {
+          void ouvrirFeuilleLivraison(stop);
+          return;
+        }
+        if ((state === 'done' || state === 'failed') && protocolePourArret(stop)) {
+          void import('../livraison/fiche.js').then((m) =>
+            m.ouvrirFicheLivraison({ arretId: stop.id, stop, tour }));
+          return;
+        }
+        void import('../point-sheet.js').then((module) => module.openPointSheet(stop));
+      },
+    },
     attrs: active ? { 'aria-current': 'step' } : {},
   }, [
     dot,
     el('div', { className: 'pl-order__body' }, [
       el('div', {
         className: `pl-order__label${struck ? ' is-struck' : ''}${active ? ' is-strong' : ''}`,
-        attrs: { title: stop.label },
+        attrs: { title: nomArret(stop).nom },
       }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
       el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: right }),
+      el('span', { className: 'pl-live-row__sync', attrs: { style: 'display:inline-flex;align-items:center;flex:none' } }),
     ]),
   ]);
 }
 
+/* ===== V1.29 : rendu conditionnel de la fenêtre « Tournée en cours » =====
+   Seules la tournée en cours et l'édition d'ordre affichée méritent une
+   reconstruction : tout autre setState (connectivité, synchro, réglages…)
+   laisse la fenêtre intacte — position, défilement et chiffres intacts.
+   Retouche 2 : le compteur d'entrées sur l'écran (prime:screen-change, émis par
+   app.js avant chaque rendu du nouvel écran) fait partie de la clé — à chaque
+   entrée sur l'écran la fenêtre est reconstruite UNE fois (initSheet rappelé,
+   donc activeSheet, --sheet-visible-height et marges de la carte corrects) ;
+   tant qu'on reste, la règle actuelle s'applique. */
+
+let derniereCleRenduLive = null;
+let entreesSurEcranLive = 0;
+
+function cleDeRenduLive(state) {
+  return [entreesSurEcranLive, state.liveTour, state.liveEdit, Boolean(getConfigLivraison()?.activite)];
+}
+
+window.addEventListener('pl:livraison-config', () => {
+  if (getState().screen !== 'live') return;
+  const root = document.getElementById('live-screen');
+  if (root) renderLive(root, getState());
+});
+
+function memeCleRendu(a, b) {
+  return Array.isArray(a) && Array.isArray(b)
+    && a.length === b.length
+    && a.every((valeur, index) => valeur === b[index]);
+}
+
+/* ===== V1.29 retouche 1 : valeurs qui dépendent de l'heure =====
+   Tant que l'écran est affiché ET la page visible, une minuterie de 60 s
+   réécrit uniquement les textes concernés (cartes de chiffres, heures de la
+   liste) SANS reconstruire la fenêtre : pas d'initSheet rappelé (donc pas de
+   doublons d'écouteurs), position du panneau et défilement intacts. */
+
+const INTERVALLE_VALEURS_MS = 60000;
+let minuterieValeursLive = 0;
+// Nœuds capturés au dernier rendu de la fenêtre principale : { tour, cartes,
+// lignesEta, depotEta }. Mis à null dès qu'une autre variante est rendue.
+let refsTemporelles = null;
+
+function arretMinuterieValeurs() {
+  window.clearInterval(minuterieValeursLive);
+  minuterieValeursLive = 0;
+}
+
+/** Réécrit une carte de chiffres exactement comme createStats le construit. */
+function majCarteStat(carte, item) {
+  if (!carte) return;
+  const label = carte.querySelector('.stat__label');
+  const valeur = carte.querySelector('.stat__value');
+  if (label) {
+    label.textContent = String(item.label ?? '');
+    label.setAttribute('title', String(item.label ?? ''));
+  }
+  if (!valeur) return;
+  const texte = String(item.value ?? '—');
+  valeur.textContent = texte;
+  valeur.className = `stat__value${item.tone ? ` stat__value--${item.tone}` : ''}`;
+  valeur.dataset.n = String(Math.max(4, texte.length));
+  valeur.style.setProperty('--n', valeur.dataset.n);
+  valeur.setAttribute('title', texte);
+}
+
+function rafraichirValeursTemporelles() {
+  if (document.visibilityState === 'hidden') return;
+  if (getState().screen !== 'live' || !refsTemporelles) return;
+  const { tour, cartes, lignesEta, depotEta } = refsTemporelles;
+  // La tournée capturée est celle affichée : toute action terrain la remplace
+  // et reconstruit la fenêtre (nouvelles références capturées au rendu).
+  const forecast = recalculateLive(tour);
+  const items = itemsStatsLive(tour, forecast);
+  const rangsCartes = cartes.querySelectorAll?.('.stat') ?? [];
+  items.forEach((item, index) => majCarteStat(rangsCartes[index], item));
+  const current = nextStop(tour);
+  for (const [stopId, span] of lignesEta) {
+    if (!span) continue;
+    const stop = tour.stops.find((item) => item.id === stopId);
+    if (!stop || ['done', 'failed', 'skipped'].includes(stop.status)) continue;
+    if (stop.id === current?.id) continue; // « En route » / « Arrivé à » : horaires absolus
+    const eta = forecast?.etaAt?.[stop.id] ?? stop.etaAt;
+    span.textContent = eta ? `~${clock(eta)}` : '';
+  }
+  if (depotEta) depotEta.textContent = forecast?.endAt ? `~${clock(forecast.endAt)}` : '';
+}
+
+function demarrMinuterieValeurs(miseAJourImmediante) {
+  arretMinuterieValeurs();
+  if (miseAJourImmediante) rafraichirValeursTemporelles();
+  // Minuterie active seulement page visible ; arrêtée sinon (visibilitychange).
+  if (document.visibilityState !== 'hidden') {
+    minuterieValeursLive = window.setInterval(rafraichirValeursTemporelles, INTERVALLE_VALEURS_MS);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') {
+    arretMinuterieValeurs();
+    return;
+  }
+  // Retour au premier plan : reprise de la minuterie avec une mise à jour immédiate.
+  if (getState().screen === 'live') demarrMinuterieValeurs(true);
+});
+
 /** Construit l'écran « Tournée en cours » (maquette D2). */
 export function renderLive(root, state) {
+  const cle = cleDeRenduLive(state);
+  // Clé identique et fenêtre déjà présente : on ne touche pas au DOM.
+  if (memeCleRendu(cle, derniereCleRenduLive) && root.children?.length) return;
+  derniereCleRenduLive = cle;
+  // Toute reconstruction repart de références neuves ; les branches sans fenêtre
+  // principale (pause, édition, aucune tournée) laissent null : la minuterie
+  // de 60 s ne fait alors rien.
+  refsTemporelles = null;
+
+  // Quand une reconstruction est nécessaire, le cran du panneau et le défilement
+  // de la liste d'avant sont conservés.
+  const positionAvant = getPositionPanneau();
+  const scrollTopAvant = root.querySelector?.('.sheet-scroll')?.scrollTop ?? 0;
+
   clear(root);
 
   if (!state.liveTour) {
@@ -278,13 +455,13 @@ export function renderLive(root, state) {
   }
 
   if (state.liveEdit && state.liveTour.status === 'in_progress') {
-    renderLiveEditor(root, state);
+    renderLiveEditor(root, state, positionAvant);
     return;
   }
 
   // V1.1 L7 : pendant la pause, la tournée devient l'écran « En pause ».
   if (state.liveTour.status === 'paused') {
-    renderPaused(root, state);
+    renderPaused(root, state, positionAvant);
     return;
   }
 
@@ -294,10 +471,25 @@ export function renderLive(root, state) {
   const settled = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
   const forecast = recalculateLive(tour);
 
-  // V1.3.2 (maquette chauffeur Liquid Glass) : barre de titre « Tournée 1 » + compteur ;
-  // le prochain arrêt ouvre le contenu de la fenêtre.
+  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  let badgeSync = null;
+  if (activiteActive) {
+    badgeSync = el('button', {
+      type: 'button',
+      className: 'lv-sync-pill',
+      attrs: { 'aria-label': 'Voir les envois' },
+      on: {
+        click: () => {
+          setState({ screen: SCREENS.ENVOIS });
+        },
+      },
+    });
+    badgeSync.hidden = true;
+  }
+
   const header = sheetHeader({
     title: tour.tourTypeName ?? 'Tournée',
+    badge: badgeSync,
     info: chronoTournee(tour),
   });
   const pausePill = tour.status === 'in_progress'
@@ -314,10 +506,12 @@ export function renderLive(root, state) {
 
   const delayMin = Math.round((Number(tour.plan?.traffic?.delayS ?? tour.trafficDelayS) || 0) / 60);
   const liveTraffic = Boolean(tour.plan?.traffic?.used);
+  // V1.29 retouche 1 : la grille de chiffres est capturée pour la minuterie de 60 s.
+  const cartesStats = predictionStats(tour, forecast);
   const controls = el('div', { className: 'pl-fixed pl-fixed--always' }, [
     current ? nextStopHead(current, tour, position) : depotHead(tour),
-    el('div', { className: 'pl-open-only' }, [predictionStats(tour, forecast)]),
-    current ? actionsRow(current) : depotActions(tour),
+    el('div', { className: 'pl-open-only' }, [cartesStats]),
+    current ? actionsRow(current, tour) : depotActions(tour),
     el('div', { className: 'pl-navrow' }, [
       el('span', { className: 'pl-navrow__app' }, [
         document.createTextNode(`${providerLabel()} · `),
@@ -327,7 +521,7 @@ export function renderLive(root, state) {
         type: 'button',
         className: `pl-traffic pl-traffic--button${liveTraffic ? '' : ' pl-traffic--off'}`,
         attrs: { 'aria-label': 'Recalculer avec le trafic actuel' },
-        on: { click: () => void recalculateTraffic() },
+        on: { click: (event) => void recalculateTraffic(event.currentTarget) },
       }, [
         icon('refresh2', 14, { stroke: 2.4 }),
         document.createTextNode(liveTraffic ? `+${delayMin} min trafic · Recalculer` : 'Recalculer avec le trafic'),
@@ -336,13 +530,83 @@ export function renderLive(root, state) {
     liveSection(tour, settled),
   ]);
 
-  const rows = tour.stops.map((stop) => stopLine(stop, {
-    active: stop.id === current?.id,
-    eta: forecast?.etaAt?.[stop.id] ?? stop.etaAt,
-  }));
+  // V1.29 retouche 1 : les lignes « ~HH:MM » sont capturées (par identifiant
+  // d'arrêt) pour la minuterie de 60 s.
+  const lignesEta = new Map();
+  const lignesSync = new Map();
+  const rows = tour.stops.map((stop) => {
+    const ligne = stopLine(stop, {
+      active: stop.id === current?.id,
+      eta: forecast?.etaAt?.[stop.id] ?? stop.etaAt,
+      tour,
+    });
+    lignesEta.set(stop.id, ligne.querySelector('.pl-live-row__state'));
+    const syncSlot = ligne.querySelector('.pl-live-row__sync');
+    if (syncSlot) {
+      syncSlot.hidden = true;
+      lignesSync.set(stop.id, syncSlot);
+    }
+    return ligne;
+  });
+
+  if (activiteActive && badgeSync) {
+    const majEtatEnvois = () => {
+      void import('../livraison/etat-envois.js').then((m) => m.lireEtatEnvois(tour)).then((etat) => {
+        if (!badgeSync.isConnected) return;
+        const n = etat.photos + etat.operations;
+        if (etat.refus > 0) {
+          badgeSync.textContent = `! ${etat.refus}`;
+          badgeSync.style.background = 'rgba(255,59,48,.14)';
+          badgeSync.style.color = '#C2312B';
+        } else if (!etat.enLigne) {
+          badgeSync.textContent = `Hors ligne · ${n}`;
+          badgeSync.style.background = 'rgba(255,149,0,.16)';
+          badgeSync.style.color = '#9A5200';
+        } else if (n > 0) {
+          badgeSync.textContent = `↑ ${n}`;
+          badgeSync.style.background = 'rgba(10,132,255,.14)';
+          badgeSync.style.color = '#0A6CE0';
+        } else {
+          badgeSync.textContent = '✓ Envoyé';
+          badgeSync.style.background = 'rgba(52,199,89,.16)';
+          badgeSync.style.color = '#1E6B32';
+        }
+        badgeSync.hidden = false;
+
+        for (const [stopId, slot] of lignesSync.entries()) {
+          if (!slot.isConnected) continue;
+          const info = etat.parArret.get(stopId);
+          const st = info?.etat || 'rien';
+          slot.replaceChildren();
+          if (st === 'en_cours') {
+            const ico = iconeLv('fleche-haut', { taille: 14, couleur: '#0A84FF', epaisseur: 2.4, ariaLabel: 'Envoi en cours' });
+            ico.classList.add('lv-sync-arrow');
+            slot.append(ico);
+            slot.hidden = false;
+          } else if (st === 'en_attente') {
+            slot.append(iconeLv('pause', { taille: 14, couleur: '#FF9500', epaisseur: 2.4, ariaLabel: "En attente d'envoi" }));
+            slot.hidden = false;
+          } else if (st === 'refuse') {
+            slot.append(iconeLv('alerte', { taille: 14, couleur: '#FF3B30', epaisseur: 2.2, ariaLabel: 'Envoi refusé' }));
+            slot.hidden = false;
+          } else {
+            slot.hidden = true;
+          }
+        }
+      }).catch(() => {});
+    };
+    if (window._plLivSyncHandler) window.removeEventListener('pl-livraison-sync', window._plLivSyncHandler);
+    window._plLivSyncHandler = majEtatEnvois;
+    window.addEventListener('pl-livraison-sync', majEtatEnvois);
+    requestAnimationFrame(majEtatEnvois);
+  } else if (window._plLivSyncHandler) {
+    window.removeEventListener('pl-livraison-sync', window._plLivSyncHandler);
+    window._plLivSyncHandler = null;
+  }
+  let ligneDepotEta = null;
   if (tour.depot) {
     const city = cityOf(tour.depot.label);
-    rows.push(el('div', { className: 'pl-order' }, [
+    const ligneRetour = el('div', { className: 'pl-order' }, [
       el('span', { className: 'pl-tile pl-tile--sm' }, [icon('houseFill', 12, { fill: true })]),
       el('div', { className: 'pl-order__body pl-order__body--last' }, [
         el('div', { className: 'pl-order__label' }, [
@@ -351,7 +615,9 @@ export function renderLive(root, state) {
         ]),
         el('span', { className: 'pl-live-row__state', text: forecast?.endAt ? `~${clock(forecast.endAt)}` : '' }),
       ]),
-    ]));
+    ]);
+    ligneDepotEta = ligneRetour.querySelector('.pl-live-row__state');
+    rows.push(ligneRetour);
   }
 
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [el('div', { className: 'pl-group' }, rows)]);
@@ -374,12 +640,13 @@ export function renderLive(root, state) {
   }, [header, controls, content, el('div', { className: 'pl-safe' })]);
   sheet.dataset.reducedHeight = current ? '262' : '200';
 
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
-
-  requestAnimationFrame(() => {
-    if (content.isConnected) content.scrollTop = 0;
-  });
+  // V1.29 : la liste garde son défilement (elle était remise en haut à chaque
+  // rendu) ; premier affichage d'une tournée, scrollTopAvant vaut 0.
+  if (scrollTopAvant > 0) content.scrollTop = scrollTopAvant;
+  // V1.29 retouche 1 : références capturées pour le rafraîchissement de 60 s.
+  refsTemporelles = { tour, cartes: cartesStats, lignesEta, depotEta: ligneDepotEta };
 }
 
 
@@ -443,7 +710,7 @@ function lockTail() {
 }
 
 /** Écran « Tournée en cours · Réorganiser » : seuls les arrêts restants bougent. */
-function renderLiveEditor(root, state) {
+function renderLiveEditor(root, state, positionAvant = null) {
   const tour = recomputeTotals(state.liveTour);
   const edit = state.liveEdit;
   const evaluation = liveEvaluation(tour, edit.order, edit.initial);
@@ -512,7 +779,7 @@ function renderLiveEditor(root, state) {
     }, [
       el('span', { className: `pl-dot ${index === 0 ? 'pl-dot--stop' : 'pl-dot--next'} pl-dot--sm`, text: String(locked.length + index + 1) }),
       el('div', { className: 'pl-order__body' }, [
-        el('div', { className: 'pl-order__label', attrs: { title: stop.label } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
+        el('div', { className: 'pl-order__label', attrs: { title: nomArret(stop).nom } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
         el('div', { className: 'pl-order__times' }, [
           el('div', { className: 'pl-order__eta', text: evaluation.eta[id] ? `~${clock(evaluation.eta[id])}` : '' }),
           el('div', { className: 'pl-order__leg', text: leg ? formatDuration(leg.duration_s) : '' }),
@@ -548,7 +815,7 @@ function renderLiveEditor(root, state) {
     className: 'sheet live-sheet pl-sheet is-editing',
     attrs: { 'aria-label': 'Réorganiser la tournée en cours' },
   }, [header, fixed, content, footer]);
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
   content.scrollTop = liveScrollTop;
   attachDrag(list, content, {
@@ -576,7 +843,7 @@ function pauseClock(startedAt, now = Date.now()) {
 }
 
 /** Écran « En pause » : chrono, motif, chiffres, prochain arrêt, reprise. */
-function renderPaused(root, state) {
+function renderPaused(root, state, positionAvant = null) {
   clear(root);
   const tour = recomputeTotals(state.liveTour);
   const paused = tour.pauses ?? {};
@@ -634,11 +901,12 @@ function renderPaused(root, state) {
   const afterLegS = afterIndex >= 0
     ? (tour.plan?.legs?.[afterIndex]?.duration_s ?? tour.prediction?.legs?.[afterIndex]?.durationS ?? null)
     : null;
+  const afterNom = afterNode ? nomArret(afterNode).nom : '';
   const afterRow = afterNode
     ? el('div', { className: 'pl-pause__next' }, [
       el('span', { className: 'pl-dot pl-dot--stop pl-dot--sm', text: String(tour.stops.indexOf(afterNode) + 1) }),
       el('div', { className: 'pl-pause__next-copy' }, [
-        el('span', { className: 'pl-pause__next-name', text: afterNode.label, attrs: { title: afterNode.label } }),
+        el('span', { className: 'pl-pause__next-name', text: afterNom, attrs: { title: afterNom } }),
         el('span', { className: 'pl-pause__next-type', text: pauseNextType(afterNode) }),
       ]),
       el('div', { className: 'pl-order__times' }, [
@@ -675,7 +943,7 @@ function renderPaused(root, state) {
     }),
   ])]);
   sheet.querySelector('svg')?.setAttribute('fill', 'currentColor');
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
 }
 

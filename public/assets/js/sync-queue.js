@@ -9,6 +9,7 @@
 
 import { apiRequest } from './api.js';
 import { getApercu, getUtilisateur } from './auth.js';
+import { estEnLigne, surConnectivite } from './connectivite.js';
 
 const BASE = 'prime-sync';
 const STORE = 'file';
@@ -18,6 +19,8 @@ const INTERVALLE_MS = 60000;
 const BACKOFF_MAX_MS = 15 * 60000;
 const CLE_REFUS = 'pl-sync-refus';
 const MAX_REFUS_GARDES = 50;
+const MAX_TENTATIVES_EVENEMENT = 10;
+const DUREE_MIN_AVANT_ABANDON_MS = 24 * 3600 * 1000;
 const STATUTS_ACQUITTES = ['recu', 'doublon', 'refuse'];
 
 let dbPromise = null;
@@ -58,6 +61,7 @@ function ouvrir() {
   dbPromise = new Promise((resolve, reject) => {
     const requete = globalThis.indexedDB?.open(BASE, 2);
     if (!requete) {
+      dbPromise = null;
       reject(new Error('IndexedDB indisponible'));
       return;
     }
@@ -67,7 +71,10 @@ function ouvrir() {
       if (!db.objectStoreNames.contains(STORE_CACHE)) db.createObjectStore(STORE_CACHE, { keyPath: 'cle' });
     };
     requete.onsuccess = () => resolve(requete.result);
-    requete.onerror = () => reject(requete.error);
+    requete.onerror = () => {
+      dbPromise = null;
+      reject(requete.error);
+    };
   });
   return dbPromise;
 }
@@ -145,6 +152,8 @@ export async function enregistrerEvenement({ type, tourId, stopId = null, data =
     lat: Number.isFinite(position?.lat) ? position.lat : null,
     lng: Number.isFinite(position?.lng) ? position.lng : null,
     data,
+    tentatives: 0,
+    derniereErreur: null,
   };
   try {
     await transaction('readwrite', (store) => store.put(evenement));
@@ -174,6 +183,28 @@ export async function retirerEvenement({ type, tourId, stopId = null }) {
   }
 }
 
+/**
+ * V1.3.x : retire de la file toutes les opérations d'une tournée supprimée par le bureau
+ * (identifiant de tournée et/ou d'affectation) — elles ne doivent jamais être rejouées,
+ * sinon le serveur recréerait la tournée à partir du téléphone.
+ */
+export async function retirerOperationsTournee({ tourId = '', affectationId = '' } = {}) {
+  const cibles = new Set([tourId, affectationId].filter((valeur) => typeof valeur === 'string' && valeur !== ''));
+  if (cibles.size === 0) return 0;
+  try {
+    const file = await lireFile();
+    const aRetirer = file.filter((ev) => cibles.has(String(ev.tourId ?? '')));
+    if (aRetirer.length === 0) return 0;
+    await transaction('readwrite', (store) => {
+      aRetirer.forEach((ev) => store.delete(ev.id));
+    });
+    notifier({ enAttente: await nombreEnAttente() });
+    return aRetirer.length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Cache hors ligne (IndexedDB seulement, jamais le Cache API). */
 export async function lireCache(cle) {
   return (await transaction('readonly', (store) => store.get(cle), STORE_CACHE)) ?? null;
@@ -197,43 +228,238 @@ export async function nombreEnAttente() {
   }
 }
 
+/** Vrai si au moins un événement du type donné attend encore dans la file. */
+export async function aEvenementEnAttente(type) {
+  if (typeof type !== 'string' || type === '') return false;
+  try {
+    const file = await lireFile();
+    return file.some((e) => e.type === type);
+  } catch {
+    return false;
+  }
+}
+
 async function lireFile() {
   const file = (await transaction('readonly', (store) => store.getAll())) ?? [];
   return file.sort((a, b) => a.seq - b.seq);
 }
 
+function estErreurServeur(err) {
+  const status = Number(err?.status) || 0;
+  return status >= 500;
+}
+
+/**
+ * Codes d'erreur qui signifient que la tournée n'existe plus côté serveur (supprimée au bureau).
+ * V1.3.x : jamais le seul statut HTTP 404 — un fichier absent (dépôt incomplet, page d'erreur
+ * d'hébergeur) effacerait sinon la tournée en cours du chauffeur. Seul un code explicite compte.
+ */
+const CODES_TOURNEE_SUPPRIMEE = ['AFFECTATION_NOT_FOUND', 'TOUR_NOT_FOUND', 'TOURNEE_INTROUVABLE'];
+
+function estCodeSuppression(code) {
+  return CODES_TOURNEE_SUPPRIMEE.includes(String(code ?? ''));
+}
+
+/** Vrai si l'erreur porte un code explicite « tournée supprimée » (jamais un 404 nu). */
+function estTourneeSupprimee(err) {
+  return estCodeSuppression(err?.code);
+}
+
+/**
+ * V1.3.x : prévient le reste de l'application qu'une tournée a été supprimée au bureau,
+ * pour qu'il efface son stockage local, vide la file et ramène le chauffeur à l'accueil.
+ */
+function signalerTourneeSupprimee({ tourId = '', affectationId = '' } = {}) {
+  globalThis.dispatchEvent?.(new CustomEvent('pl-tournee-supprimee', {
+    detail: { tourId: String(tourId ?? ''), affectationId: String(affectationId ?? '') },
+  }));
+}
+
+/**
+ * Enregistre une tentative échouée (réponse serveur >= 500 ou résultat en erreur).
+ * Un événement n'est évacué vers `refuses` qu'à partir de 10 tentatives ET plus de 24 h d'âge.
+ */
+async function marquerEchecEvenements(evenements, motif, refuses) {
+  const maintenant = Date.now();
+  const aGarder = [];
+  const aAbandonner = [];
+  for (const ev of evenements) {
+    const tentatives = (Number(ev.tentatives) || 0) + 1;
+    const creeLe = Date.parse(ev.at);
+    const ageMs = Number.isFinite(creeLe) ? (maintenant - creeLe) : 0;
+    const maj = { ...ev, tentatives, derniereErreur: motif };
+    if (tentatives >= MAX_TENTATIVES_EVENEMENT && ageMs > DUREE_MIN_AVANT_ABANDON_MS) {
+      aAbandonner.push(maj);
+    } else {
+      aGarder.push(maj);
+    }
+  }
+  await transaction('readwrite', (store) => {
+    let req = null;
+    for (const ev of aGarder) req = store.put(ev);
+    for (const ev of aAbandonner) req = store.delete(ev.id);
+    return req;
+  });
+  refuses.push(...aAbandonner);
+  return aAbandonner.length;
+}
+
 /**
  * Envoie la file par lots de 50, dans l'ordre, et retire les événements acquittés.
- * @param {{automatique?: boolean}} [options] automatique = minuterie : respecte le backoff.
+ * V1.28 lot 2 : ne plus jamais s'interdire d'essayer — hors ligne, l'envoi est tenté
+ * quand la page est visible (une réponse serveur, même une erreur, prouve que le
+ * réseau est revenu ; cf. api.js). Le backoff reste respecté pour les essais
+ * automatiques ; l'option `force` (bouton « Reconnecter », lot 3) l'ignore.
+ * @param {{automatique?: boolean, force?: boolean}} [options] automatique = minuterie : respecte le backoff.
  */
-export function synchroniser({ automatique = false } = {}) {
+export function synchroniser({ automatique = false, force = false } = {}) {
   if (envoiEnCours) return envoiEnCours;
-  if (getUtilisateur() === null || getApercu() !== null || globalThis.navigator?.onLine === false) return Promise.resolve();
-  if (automatique && Date.now() < prochainEssai) return Promise.resolve();
+  if (getUtilisateur() === null || getApercu() !== null) return Promise.resolve();
+  const pageVisible = globalThis.document?.visibilityState !== 'hidden';
+  if (!estEnLigne() && !force && !pageVisible) return Promise.resolve();
+  if (!force && automatique && Date.now() < prochainEssai) return Promise.resolve();
   envoiEnCours = (async () => {
     const file = await lireFile();
     let envoyes = 0;
     const refuses = [];
     let incident = false;
-    for (let i = 0; i < file.length; i += LOT) {
-      const lot = file.slice(i, i + LOT);
-      const reponse = await apiRequest('tours.sync', { events: lot });
-      const resultats = reponse?.results ?? [];
-      const acquittes = resultats.filter((item) => STATUTS_ACQUITTES.includes(item?.status)).map((item) => item.id);
-      const idsRefuses = new Set(resultats.filter((item) => item?.status === 'refuse').map((item) => item.id));
-      refuses.push(...lot.filter((e) => idsRefuses.has(e.id)));
-      if (resultats.some((item) => item?.status === 'erreur')) incident = true;
-      if (acquittes.length > 0) {
-        envoyes += acquittes.length - idsRefuses.size;
-        await transaction('readwrite', (store) => {
-          acquittes.forEach((id) => store.delete(id));
-        });
+    const domiciles = file.filter((e) => e.type === 'compte_domicile');
+    for (const evt of domiciles) {
+      try {
+        await apiRequest('compte.domicile', evt.data ?? {});
+        await transaction('readwrite', (store) => store.delete(evt.id));
+        envoyes += 1;
+      } catch (err) {
+        const status = Number(err?.status) || 0;
+        if (status >= 400 && status < 500 && status !== 429) {
+          refuses.push(evt);
+          await transaction('readwrite', (store) => store.delete(evt.id));
+        } else if (estErreurServeur(err)) {
+          await marquerEchecEvenements([evt], err?.message || `HTTP ${status}`, refuses);
+          incident = true;
+          break;
+        } else {
+          // Erreur réseau / délai dépassé / 429 : ne compte jamais comme tentative.
+          incident = true;
+          break;
+        }
       }
-      // Incident serveur : on n'envoie pas la suite (ordre chronologique), essai plus tard.
-      if (incident || acquittes.length === 0) break;
+    }
+    const reorders = file.filter((e) => e.type === 'affectation_reorder');
+    if (!incident) {
+      for (const evt of reorders) {
+        try {
+          if (evt.data?.reset === true || evt.data?.order === null) {
+            await apiRequest('affectations.reorder.reset', { affectation_id: evt.tourId });
+          } else {
+            await apiRequest('affectations.reorder', {
+              affectation_id: evt.tourId,
+              place_ids: Array.isArray(evt.data?.order) ? evt.data.order : [],
+            });
+          }
+          await transaction('readwrite', (store) => store.delete(evt.id));
+          envoyes += 1;
+        } catch (err) {
+          if (estTourneeSupprimee(err)) {
+            // V1.3.x : la tournée a été supprimée au bureau — l'opération est morte,
+            // on la retire de la file au lieu de la rejouer indéfiniment.
+            await transaction('readwrite', (store) => store.delete(evt.id));
+            signalerTourneeSupprimee({ affectationId: String(evt.tourId ?? '') });
+            continue;
+          }
+          const status = Number(err?.status) || 0;
+          if (status >= 400 && status < 500 && status !== 429) {
+            refuses.push(evt);
+            await transaction('readwrite', (store) => store.delete(evt.id));
+          } else if (estErreurServeur(err)) {
+            await marquerEchecEvenements([evt], err?.message || `HTTP ${status}`, refuses);
+            incident = true;
+            break;
+          } else {
+            // Erreur réseau / délai dépassé / 429 : ne compte jamais comme tentative.
+            incident = true;
+            break;
+          }
+        }
+      }
+    }
+    const syncFile = file.filter((e) => e.type !== 'affectation_reorder' && e.type !== 'compte_domicile');
+    if (!incident) {
+      for (let i = 0; i < syncFile.length; i += LOT) {
+        const lot = syncFile.slice(i, i + LOT);
+        let reponse;
+        try {
+          reponse = await apiRequest('tours.sync', { events: lot });
+        } catch (err) {
+          if (estErreurServeur(err)) {
+            const status = Number(err?.status) || 0;
+            await marquerEchecEvenements(lot, err?.message || `HTTP ${status}`, refuses);
+          }
+          incident = true;
+          break;
+        }
+        const resultats = Array.isArray(reponse?.results) ? reponse.results : [];
+        const parId = new Map(resultats.map((item) => [item?.id, item]));
+        const acquittes = [];
+        const idsRefuses = new Set();
+        const supprimees = [];
+        const enEchec = [];
+
+        for (const ev of lot) {
+          const item = parId.get(ev.id);
+          if (item && STATUTS_ACQUITTES.includes(item.status)) {
+            acquittes.push(ev.id);
+            if (item.status === 'refuse') {
+              // V1.3.x : refus « NOT_FOUND » = tournée supprimée, pas un refus métier.
+              if (estCodeSuppression(item.motif)) supprimees.push(ev);
+              else idsRefuses.add(ev.id);
+            }
+          } else {
+            enEchec.push({ ev, motif: item?.status || 'non_acquitte' });
+          }
+        }
+
+        for (const ev of supprimees) {
+          signalerTourneeSupprimee({
+            tourId: String(ev.tourId ?? ''),
+            affectationId: String(ev.data?.affectationId ?? ''),
+          });
+        }
+        refuses.push(...lot.filter((e) => idsRefuses.has(e.id)));
+        if (acquittes.length > 0) {
+          envoyes += acquittes.length - idsRefuses.size - supprimees.length;
+          await transaction('readwrite', (store) => {
+            let req = null;
+            acquittes.forEach((id) => { req = store.delete(id); });
+            return req;
+          });
+        }
+        if (enEchec.length > 0) {
+          incident = true;
+          const abandonnes = await marquerEchecEvenements(
+            enEchec.map((x) => x.ev),
+            enEchec[0].motif,
+            refuses
+          );
+          if (acquittes.length === 0 && abandonnes === enEchec.length) {
+            // Si tout le lot a été évacué après 10 tentatives et > 24 h, on peut continuer sur le lot suivant.
+            const restants = await nombreEnAttente();
+            if (restants > 0) {
+              incident = false;
+              continue;
+            }
+          }
+          break;
+        }
+      }
     }
     memoriserRefus(refuses);
-    if (incident) throw new Error('Incident serveur passager');
+    if (incident) {
+      if (refuses.length > 0) {
+        notifier({ enAttente: await nombreEnAttente(), envoyes: Math.max(0, envoyes), refuses: refuses.length });
+      }
+      throw new Error('Incident serveur passager');
+    }
     echecsConsecutifs = 0;
     prochainEssai = 0;
     if (envoyes > 0 || refuses.length > 0) {
@@ -250,9 +476,11 @@ export function synchroniser({ automatique = false } = {}) {
 }
 
 if (globalThis.window) {
-  globalThis.addEventListener('online', () => {
-    prochainEssai = 0;
-    synchroniser();
+  surConnectivite((online) => {
+    if (online) {
+      prochainEssai = 0;
+      void synchroniser();
+    }
   });
   globalThis.setInterval(() => { synchroniser({ automatique: true }); }, INTERVALLE_MS);
 }

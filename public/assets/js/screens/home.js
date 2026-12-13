@@ -1,5 +1,5 @@
 import { clear, el, icon } from '../ui/dom.js';
-import { enseigneColor, stopDurationMin } from '../v11.js';
+import { enseigneColor, nomArret, stopDurationMin } from '../v11.js';
 import { openTourTypes, confirmReplaceIfNeeded, loadTourType } from '../tourtype-actions.js';
 import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
@@ -12,20 +12,29 @@ import { apiRequest } from '../api.js';
 import { getEntreprise, getUtilisateur } from '../auth.js';
 import {
   chargerToursAujourdhui, etatAffectation, ligneDemain, listeAffichable,
-  preparerAffectation, reprendreAffectation,
+  preparerAffectation, reprendreAffectation, reprendreTourneeRouverte,
 } from '../affectations.js';
+import { ouvrirDetailTourneeHistorique } from './historique-chauffeur.js';
 import { toTourModel } from '../tour-model.js';
 import { dayLabel, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { clearLocalState } from '../storage.js';
 import { formatDistance } from '../ui/format.js';
 import { clockLabel, plannedDeparture } from '../core/prediction.js';
-import { predictionInputs } from '../core/learning.js';
+import { predictionInputs } from '../core/learning.js';
+
 import { dateTitre } from '../chauffeur-lg.js';
 import { ouvrirHeureDepart } from '../ui/lg-depart.js';
+import { afficherCapsuleActivite, creerTimeoutAbort } from '../ui/lg-activity.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let currentState = null;
+
+/** Date du jour (AAAA-MM-JJ) en heure locale — jamais en UTC (frontière 23 h / 1 h). */
+function dateDuJourLocale() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function openAdd(mode) {
   setState({ screen: SCREENS.ADD, addMode: mode, addTab: 'single', error: null });
@@ -35,7 +44,7 @@ function openAdd(mode) {
  * Calcule la tournée. Avec `fixedOrder` (« Réorganiser »), l'ordre du livreur est conservé et
  * seule la prévision est recalculée ; en cas d'échec la promesse est rejetée et la tournée
  * affichée reste intacte.
- * @param {{fixedOrder?:Array<string>, optimal?:object|null, affectationId?:string|null, depot?:object|null}} options
+ * @param {{fixedOrder?:Array<string>, optimal?:object|null, affectationId?:string|null, depot?:object|null, tenterMalgreHorsLigne?:boolean}} options
  */
 export async function planTour(options = {}) {
   // État courant (et non le dernier rendu de l'accueil) : planTour est aussi appelé depuis la tournée.
@@ -43,11 +52,20 @@ export async function planTour(options = {}) {
   // V1.2 M4b : le dépôt de l'affectation (entreprise) remplace celui du téléphone
   // pour le calcul, sans toucher aux Réglages du téléphone.
   const depot = options.depot ?? state.depot;
-  if (!state || state.loading || state.offline || !depot || state.stops.length === 0) return;
+  // V1.28 lot 2 : `tenterMalgreHorsLigne` (préparation d'une affectation pendant
+  // que la sonde croit l'appli hors ligne) tente le calcul quand même ; une réponse
+  // serveur, même une erreur, prouve que le réseau fonctionne (cf. api.js).
+  if (!state || state.loading || (state.offline && options.tenterMalgreHorsLigne !== true) || !depot || state.stops.length === 0) return;
   const fixedOrder = Array.isArray(options.fixedOrder) ? options.fixedOrder : null;
 
   if (fixedOrder) setState({ loading: 'reorder', error: null });
   else setState({ loading: 'optimize', error: null, tour: null });
+
+  const capsule = afficherCapsuleActivite({
+    titre: fixedOrder ? 'Enregistrement de votre ordre…' : 'Calcul de la meilleure tournée…',
+    detail: `${state.stops.length} point${state.stops.length > 1 ? 's' : ''} · calcul avec le trafic`,
+  });
+  const timeout = creerTimeoutAbort(20_000);
 
   try {
     const settings = state.settings ?? {};
@@ -76,14 +94,15 @@ export async function planTour(options = {}) {
       return_to_depot: state.tourReturnToDepot ?? settings.returnToDepot !== false,
       ...(settings.home ? { home: { lat: settings.home.lat, lng: settings.home.lng } } : {}),
       ...(fixedOrder ? { fixed_order: fixedOrder } : {}),
-    });
+    }, { signal: timeout.signal });
     const serviceById = Object.fromEntries(state.stops.map((stop, index) => [stop.id, learned.serviceS[index]]));
-    const tour = toTourModel(result, state.stops, { serviceById, optimal: options.optimal ?? null });
+    const tour = toTourModel(result, state.stops, { serviceById, optimal: options.optimal ?? null, depot });
     // V1.2 M4b : la tournée calculée porte son affectation (statut de la carte, sync en M5).
     tour.affectationId = typeof options.affectationId === 'string' ? options.affectationId : null;
     // Recette M4e : le dépôt réellement utilisé (entreprise ou téléphone) suit la
     // tournée, pour cadrer la carte sur le dépôt + tous les arrêts.
     tour.depot = depot;
+    await capsule.succes(fixedOrder ? 'Ordre enregistré' : 'Tournée optimisée');
     setState({
       loading: null,
       error: null,
@@ -95,9 +114,11 @@ export async function planTour(options = {}) {
     });
     return tour;
   } catch (error) {
+    await capsule.fermer();
+    const estTimeout = timeout.estTimeout() || error?.name === 'AbortError';
     if (fixedOrder) {
       setState({ loading: null });
-      throw error;
+      throw estTimeout ? new Error('Optimisation trop longue, réessayez') : error;
     }
     const details = error.details ?? null;
     const stopId = error.code === 'UNREACHABLE_ADDRESS'
@@ -109,10 +130,15 @@ export async function planTour(options = {}) {
     setState({
       screen: SCREENS.HOME,
       loading: null,
-      error: { code: error.code, message: error.message },
+      error: {
+        code: estTimeout ? 'TIMEOUT' : error.code,
+        message: estTimeout ? 'Optimisation trop longue, réessayez' : error.message,
+      },
       highlightedStopId: stopId,
       fitToken: stopId ? state.fitToken + 1 : state.fitToken,
     });
+  } finally {
+    timeout.nettoyer();
   }
 }
 
@@ -204,7 +230,7 @@ function homeStats(state) {
 /** Ligne d'arrêt : glisser vers la gauche révèle « Supprimer » (geste iOS). */
 function stopRow(stop, index, state) {
   const status = findStopStatus(stop);
-  const [street, city] = splitLabel(stop.label);
+  const { nom, adresse } = nomArret(stop);
   const highlighted = state.highlightedStopId === stop.id;
   const last = index === state.stops.length - 1;
 
@@ -212,20 +238,20 @@ function stopRow(stop, index, state) {
     type: 'button',
     className: 'pl-swipe__delete',
     text: 'Supprimer',
-    attrs: { 'aria-label': `Supprimer ${stop.label}`, tabindex: '-1' },
+    attrs: { 'aria-label': `Supprimer ${nom}`, tabindex: '-1' },
   });
 
   const content = el('button', {
     type: 'button',
     className: `pl-row pl-swipe__content${highlighted ? ' is-highlighted' : ''}`,
-    attrs: { 'aria-label': `${index + 1}. ${stop.nom || stop.label}, ${status.text}` },
+    attrs: { 'aria-label': `${index + 1}. ${nom}, ${status.text}` },
   }, [
     badgeDot(status.tone === 'warning' ? 'warning' : 'stop', index + 1),
     el('span', { className: `pl-row__body${last ? ' pl-row__body--last' : ''}` }, [
       el('span', { className: 'pl-row__text' }, [
         // V1.1.2 D3 : ligne 1 = nom du point, ligne 2 = adresse.
-        el('span', { className: 'pl-row__title', text: stop.nom || street }),
-        (stop.nom ? stop.label : city) ? el('span', { className: 'pl-row__sub', text: stop.nom ? stop.label : city }) : null,
+        el('span', { className: 'pl-row__title', text: nom }),
+        adresse ? el('span', { className: 'pl-row__sub', text: adresse }) : null,
       ]),
       el('span', { className: `pl-row__status pl-row__status--${status.tone}`, text: status.text }),
     ]),
@@ -342,6 +368,18 @@ async function tourTypesSection(state, tourTypes) {
  * nom 17 px gras 600, sous-ligne « N points · départ HH:MM » 13 px gris,
  * pastilles d'enseigne 8 px ; à droite bouton pilule noir ou étiquette verte.
  */
+/** Ouvre le détail (lecture seule) d'une tournée terminée depuis la carte « AUJOURD'HUI ». */
+async function ouvrirDetailTourneeTerminee(tourneeId) {
+  if (!tourneeId) return;
+  try {
+    const data = await apiRequest('history.detail', { id: tourneeId });
+    const tour = data?.tour ?? null;
+    if (tour) ouvrirDetailTourneeHistorique(tour);
+  } catch {
+    // Détail indisponible : on reste sur l'accueil (aucune erreur bloquante).
+  }
+}
+
 function dayCard(affectation) {
   const etat = etatAffectation(affectation);
   const points = (affectation.places ?? []).length;
@@ -352,6 +390,11 @@ function dayCard(affectation) {
     const color = enseigneColor(place);
     if (!colors.includes(color)) colors.push(color);
   }
+
+  // Cartes distinguées : tournée en cours (bordure vive + fond teinté + pulsation),
+  // tournée terminée du jour (style atténué). Le titre « En cours · x/y » est conservé.
+  const modificateur = etat.etat === 'encours' ? ' day-card--encours'
+    : etat.etat === 'terminee' ? ' day-card--terminee' : '';
 
   const copy = el('span', { className: 'day-card__copy' });
   if (etat.etat === 'encours') {
@@ -377,6 +420,15 @@ function dayCard(affectation) {
       attrs: { 'aria-label': `Reprendre ${affectation.tourtype_nom}` },
       on: { click: () => reprendreAffectation() },
     });
+  } else if (etat.etat === 'rouverte') {
+    // V1.3.x : tournée rouverte par le responsable → reprise là où elle s'était arrêtée.
+    action = el('button', {
+      type: 'button',
+      className: 'day-card__pill',
+      text: 'Reprendre',
+      attrs: { 'aria-label': `Reprendre ${affectation.tourtype_nom}, rouverte par votre responsable` },
+      on: { click: () => void reprendreTourneeRouverte(affectation) },
+    });
   } else if (etat.etat === 'prevue') {
     action = el('button', {
       type: 'button',
@@ -386,10 +438,30 @@ function dayCard(affectation) {
       on: { click: () => void preparerAffectation(affectation) },
     });
   } else {
-    action = el('span', { className: 'day-card__badge', text: 'Terminée' });
+    // V1.3.x : tournée terminée en lecture seule (aucun bouton de relance).
+    const heureFin = typeof etat.fin === 'string' && etat.fin.length >= 16 ? etat.fin.slice(11, 16) : '';
+    action = el('span', { className: 'day-card__badge', text: heureFin ? `Terminée à ${heureFin}` : 'Terminée' });
   }
 
-  return el('div', { className: 'day-card' }, [copy, action]);
+  const carte = el('div', { className: `day-card${modificateur}` }, [copy, action]);
+  // Tournée terminée : au clic, ouvre son détail en historique (lecture seule) —
+  // jamais l'écran de préparation ou de démarrage. Accessible au clavier.
+  if (etat.etat === 'terminee' && affectation.tournee_id) {
+    const tourneeId = String(affectation.tournee_id);
+    carte.classList.add('day-card--ouverte');
+    carte.setAttribute('role', 'button');
+    carte.setAttribute('tabindex', '0');
+    carte.setAttribute('aria-label', `Voir le détail de ${affectation.tourtype_nom} (terminée)`);
+    const ouvrir = () => { void ouvrirDetailTourneeTerminee(tourneeId); };
+    carte.addEventListener('click', ouvrir);
+    carte.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        ouvrir();
+      }
+    });
+  }
+  return carte;
 }
 
 /**
@@ -405,9 +477,13 @@ function daySection(state) {
   void chargerToursAujourdhui(); // charge au premier rendu, rafraîchi si le cache a plus d'une minute
   // Correctif C4 : seule une réponse du jour s'affiche ; sans réponse, la
   // section reste « Tournées du jour indisponibles » (jamais « Aucune… »).
+  // Le filtrage « aujourd'hui » est fait en SQL (tours.today → duJourChauffeur,
+  // fuseau Europe/Paris). Le filtre client n'est qu'un filet de sécurité contre un
+  // cache ANTÉRIEUR au correctif : il masque une affectation d'un autre jour, en
+  // calculant la date en heure locale (et non en UTC) pour la frontière 23 h / 1 h.
   const liste = listeAffichable();
   const aujourdhui = liste !== null
-    ? liste.filter((affectation) => affectation.date === new Date().toISOString().slice(0, 10))
+    ? liste.filter((affectation) => affectation.date === dateDuJourLocale())
     : null;
   if (!remplace && (liste === null || aujourdhui.length === 0)) return null; // encadrement : rien sans affectation
 

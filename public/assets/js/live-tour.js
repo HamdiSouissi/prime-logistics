@@ -83,6 +83,8 @@ export function toStop(stop, order) {
     serviceSPredicted: Number(stop.serviceSPredicted ?? stop.service_s) || 1200,
     etaAt: isIso(stop.etaAt) ? stop.etaAt : null,
     placeId: stop.placeId ?? null,
+    numero: stop.numero ?? null,
+    preparation: stop.preparation ?? null,
   };
 }
 
@@ -143,6 +145,8 @@ export function createTour({ depot, plan, stops }, options = {}) {
     prediction: predictionSnapshot(plan),
     startedAt: null,
     startPos: null,
+    loadingPlannedS: Number(options.loadingPlannedS) || 0,
+    loadingDoneAt: null,
     endedAt: null,
     endPos: null,
     stops: ordered.map((stop, index) => toStop({
@@ -301,6 +305,84 @@ export function freezePrediction(tour, now = new Date(), factors = {}) {
   };
 }
 
+/**
+ * V1.28 lot 4 : prévision de repli construite sur le téléphone quand la tournée
+ * démarre hors ligne (aucun calcul serveur) ou que la prévision est inexploitable.
+ * - `tour.plan.legs` exploitable (≥ 2 jambes) : durées et distances du plan
+ *   (`duration_s ?? durationS`, `distance_m ?? distanceM`), source « local » ;
+ * - sinon distances à vol d'oiseau entre les points du trajet × 1,4 à 25 km/h,
+ *   source « estimation ».
+ * Le service de chaque arrêt vient de `serviceSPredicted`. La forme est celle
+ * d'une predictionSnapshot() : recalculateLive() et freezePrediction() peuvent
+ * s'en servir comme référence figée. Renvoie la prévision existante si elle est
+ * déjà exploitable, null si rien ne peut être construit.
+ */
+export function predictionLocale(tour) {
+  if (!tour || !Array.isArray(tour.stops) || tour.stops.length === 0) return tour?.prediction ?? null;
+  const existante = tour.prediction;
+  if (existante && Array.isArray(existante.legs) && existante.legs.length >= 2) return existante;
+
+  const stops = tour.stops;
+  const depot = tour.depot && Number.isFinite(Number(tour.depot.lat)) ? tour.depot : null;
+  let legs = null;
+  let source = 'local';
+
+  const legsPlan = Array.isArray(tour.plan?.legs) ? tour.plan.legs : [];
+  if (legsPlan.length >= 2) {
+    legs = legsPlan.map((leg, index) => ({
+      from: Number.isInteger(leg?.from) ? leg.from : index,
+      to: Number.isInteger(leg?.to) ? leg.to : index + 1,
+      durationS: Math.max(0, Number(leg?.duration_s ?? leg?.durationS) || 0),
+      distanceM: Math.max(0, Number(leg?.distance_m ?? leg?.distanceM) || 0),
+      source: 'local',
+    }));
+  } else {
+    // Estimation : vol d'oiseau × 1,4 (facteur routier) à 25 km/h entre points
+    // consécutifs (dépôt compris quand il est connu), comme recalculateLive().
+    source = 'estimation';
+    const points = depot ? [depot, ...stops] : [...stops];
+    const retourDepot = Boolean(depot) && tour.plan?.returnToDepot !== false;
+    const pairs = retourDepot ? [...points, depot] : points;
+    legs = [];
+    for (let index = 0; index < pairs.length - 1; index += 1) {
+      const distance = distanceM(pairs[index], pairs[index + 1]);
+      const distanceRoutiere = distance === null ? 0 : Math.round(distance * 1.4);
+      legs.push({
+        from: index,
+        to: index + 1,
+        durationS: Math.round((distanceRoutiere * 3600) / (25 * 1000)), // 25 km/h
+        distanceM: distanceRoutiere,
+        source: 'estimation',
+      });
+    }
+  }
+  if (!legs || legs.length < 2) return existante ?? null;
+
+  const drivingS = legs.reduce((somme, leg) => somme + leg.durationS, 0);
+  const serviceS = stops.reduce((somme, stop) => somme + (Number(stop?.serviceSPredicted) || 0), 0);
+  // Fin prévue de référence : maintenant + conduite + service (même structure que
+  // recalculateLive : pas de service après la dernière jambe, retour dépôt compris).
+  let time = Date.now();
+  for (let index = 0; index < legs.length; index += 1) {
+    time += legs[index].durationS * 1000;
+    if (index < legs.length - 1 && stops[index]) {
+      time += (Number(stops[index].serviceSPredicted) || 0) * 1000;
+    }
+  }
+
+  return {
+    departAtPlanned: isIso(tour.startedAt) ? tour.startedAt : (existante?.departAtPlanned ?? null),
+    endAtPredicted: new Date(time).toISOString(),
+    endAtRange: [],
+    drivingS,
+    serviceS,
+    trafficDelayS: 0,
+    source,
+    model: null,
+    legs,
+  };
+}
+
 /** Demeure vrai après rechargement : une tournée commencée reste reprenable. */
 export function restoreTour(raw) {
   if (!raw || typeof raw !== 'object' || !TOUR_STATUSES.includes(raw.status)) return null;
@@ -314,7 +396,9 @@ export function restoreTour(raw) {
       id: String(stop.id ?? `stop-${index + 1}`),
       order: Number.isInteger(stop.order) ? stop.order : index + 1,
       label: String(stop.label ?? `Arrêt ${index + 1}`).slice(0, 200),
-        // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
+      // V1.3.2 : adresse d'un point de tournée type (le libellé y est le nom du point).
+      secondary: String(stop.secondary ?? '').trim().slice(0, 200),
+      // V1.1.2 D3 : nom, contact, type et créneau suivent l'arrêt (fiche du point, listes).
         ...stopDetails(stop),
       lat: Number(stop.lat),
       lon: Number(stop.lon ?? stop.lng),
@@ -332,11 +416,13 @@ export function restoreTour(raw) {
       serviceSPredicted: Number.isFinite(Number(stop.serviceSPredicted)) ? Math.max(0, Number(stop.serviceSPredicted)) : 1200,
       etaAt: isIso(stop.etaAt) ? stop.etaAt : null,
       placeId: stop.placeId ?? null,
+      numero: stop.numero ?? null,
+      preparation: stop.preparation ?? null,
     };
   });
   if (stops.some((stop) => stop === null)) return null;
 
-  return recomputeTotals({
+  const restauree = recomputeTotals({
     id: String(raw.id ?? makeId()),
     createdAt: isIso(raw.createdAt) ? raw.createdAt : iso(Date.now()),
     status: raw.status,
@@ -348,12 +434,29 @@ export function restoreTour(raw) {
     affectationId: typeof raw.affectationId === 'string' ? raw.affectationId : null,
     startedAt: isIso(raw.startedAt) ? raw.startedAt : null,
     startPos: toPos(raw.startPos),
+    loadingPlannedS: Number(raw.loadingPlannedS) || 0,
+    loadingDoneAt: isIso(raw.loadingDoneAt) ? raw.loadingDoneAt : null,
     endedAt: isIso(raw.endedAt) ? raw.endedAt : null,
     endPos: toPos(raw.endPos),
     stops,
     pauses: pausesSnapshot(raw.pauses),
     totals: raw.totals && typeof raw.totals === 'object' ? raw.totals : {},
   });
+  // V1.28 lot 4 : une tournée en cours sans prévision serveur exploitable (démarrée
+  // hors ligne) reçoit la prévision locale de repli — « Fin prévue » existe dès le
+  // démarrage, même sans réseau. Les tournées terminées ou planifiées ne sont pas touchées.
+  if (restauree && ['in_progress', 'paused'].includes(restauree.status)) {
+    const prediction = predictionLocale(restauree);
+    if (prediction && prediction !== restauree.prediction) {
+      // V1.28 correctif : predictionLocale() couvre TOUTES les jambes et TOUS les
+      // arrêts, y compris ceux déjà livrés. La référence est figée sur ce qui RESTE
+      // à faire (freezePrediction recalcule endAtPredicted via recalculateLive sur
+      // les arrêts restants) : l'écart démarre donc à 0 à la restauration, puis
+      // évolue normalement. freezePrediction est dans ce fichier — pas d'import.
+      return freezePrediction({ ...restauree, prediction }, new Date());
+    }
+  }
+  return restauree;
 }
 
 /** Motifs de pause autorisés (segmenté L7). */

@@ -15,7 +15,7 @@ const STORAGE_KEY = 'pl.bureau.fenetre.v1';
 const LARGEUR_DEFAUT = 392;
 const LARGEUR_MIN = 340;
 const MARGE = 16;
-const HAUT_MIN = 8;
+const HAUT_MIN = 40;
 const BAS_RESERVE = 100; // place du Dock
 const EASE_APPLE = 'cubic-bezier(.32, .72, 0, 1)';
 
@@ -450,6 +450,25 @@ function brancherDock() {
       onRecadrer();
     });
   });
+}
+
+/** Remet les fenêtres du bureau à leur position et taille par défaut. */
+export function reinitialiserFenetres() {
+  const win = fenetreVisible();
+  const avant = win ? geoActuelle(win) : null;
+  try {
+    window.localStorage?.removeItem(STORAGE_KEY);
+  } catch {
+    // stockage indisponible
+  }
+  geo = null;
+  agrandie = false;
+  appliquer();
+  if (win) {
+    montrer(win);
+    if (avant && !estMouvementReduit()) animerEntreRects(win, avant);
+  }
+  onRecadrer();
 }
 
 /**

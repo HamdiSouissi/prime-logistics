@@ -118,6 +118,7 @@ export function loadSettings(environment) {
       departTime: time,
       serviceS: Number.isFinite(serviceS) ? Math.max(300, Math.min(7200, serviceS)) : 1200,
       home,
+      homeOwnerId: typeof parsed?.homeOwnerId === 'string' && parsed.homeOwnerId !== '' ? parsed.homeOwnerId : null,
       // V1.1 : dépôt déplacé des Réglages, retour au dépôt (activé par défaut), durées par type.
       depot,
       returnToDepot: parsed?.returnToDepot !== false,
@@ -128,7 +129,7 @@ export function loadSettings(environment) {
     };
   } catch {
     return {
-      departTime: '05:00', serviceS: 1200, home: null,
+      departTime: '05:00', serviceS: 1200, home: null, homeOwnerId: null,
       depot: null, returnToDepot: true, durationMagasin: 20, durationBoutique: 5,
       notifEchecs: true, notifRetards: true,
     };
@@ -147,6 +148,7 @@ export function saveSettings(environment, settings) {
       departTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(next.departTime)) ? next.departTime : '05:00',
       serviceS: Math.max(300, Math.min(7200, Number(next.serviceS) || 1200)),
       home: next.home ?? null,
+      homeOwnerId: typeof next.homeOwnerId === 'string' && next.homeOwnerId !== '' ? next.homeOwnerId : null,
       depot: next.depot ?? null,
       returnToDepot: next.returnToDepot !== false,
       durationMagasin: minutes(next.durationMagasin, 20),
@@ -283,6 +285,7 @@ export function makePlace(input) {
     useCount: Number.isFinite(input.useCount) ? input.useCount : 1,
     lastUsedAt: input.lastUsedAt || new Date().toISOString(),
     pinned: input.pinned === true,
+    archive: input.archive === true,
     telephone: String(input.telephone ?? '').trim().slice(0, 40),
     email: String(input.email ?? '').trim().slice(0, 120),
     informations: String(input.informations ?? '').trim().slice(0, 500),
@@ -296,6 +299,7 @@ export function matchPlaces(places, query, limit = 3) {
   if (words.length === 0) return [];
 
   return places
+    .filter((place) => place && place.archive !== true)
     .map((place) => {
       const key = place.searchKey || normalizeSearchKey(`${place.label} ${place.secondary}`);
       const candidates = key.split(' ').filter(Boolean);
@@ -334,6 +338,7 @@ export function mergePlace(existing, incoming) {
     useCount: (existing.useCount || 0) + 1,
     lastUsedAt: place.lastUsedAt,
     pinned: existing.pinned === true || place.pinned === true,
+    archive: existing.archive === true,
     telephone: place.telephone || existing.telephone || '',
     email: place.email || existing.email || '',
     informations: place.informations || existing.informations || '',
@@ -451,11 +456,20 @@ export async function rememberPlace(input) {
   const places = await getPlaces();
   const nearby = places.find((known) => distanceMeters(known, place) < DEDUPE_RADIUS_M);
   const saved = nearby ? mergePlace(nearby, place) : place;
-  const pruned = prunePlaces(nearby
+  const candidate = nearby
     ? places.map((known) => (known.id === saved.id ? saved : known))
-    : [...places, saved]);
-  await clearPlaces();
-  for (const item of pruned) await putPlace(item);
+    : [...places, saved];
+  const pruned = prunePlaces(candidate);
+  const keptIds = new Set(pruned.map((item) => item.id));
+  const removedIds = candidate.filter((item) => !keptIds.has(item.id)).map((item) => item.id);
+
+  await withPlacesStore('places', 'readwrite', (store) => {
+    let lastReq = store.put(saved);
+    for (const id of removedIds) {
+      lastReq = store.delete(id);
+    }
+    return lastReq;
+  });
   return { place: saved, isNew: !nearby, fallback: usingMemory };
 }
 

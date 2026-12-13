@@ -1,22 +1,30 @@
 import { el, icon } from './ui/dom.js';
 import { getEntreprise } from './auth.js';
 import { apiRequest } from './api.js';
-import { cheminRoutier, demanderTracesRoutiers, surTracesRoutiers, tronconRoutier } from './road-routes.js';
+import {
+  cheminRoutier, demanderTracesRoutiers, reessayerTraces, statutTraces,
+  surTracesRoutiers, tronconRoutier, tronconsRoutiers,
+} from './road-routes.js';
+import { obtenirCoucheFleches } from './route-arrows.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
-const BUREAU_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
-const BUREAU_TILES_ATTRIBUTION = '© OpenStreetMap © CARTO';
+const MAP_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
+const MAP_TILES_ATTRIBUTION = '© OpenStreetMap © CARTO';
 
 let map = null;
-let driverTileLayer = null;
-let bureauTileLayer = null;
-let currentTileMode = 'driver';
+let sharedTileLayer = null;
+let trafficTileLayer = null;
+let trafficLayerActif = false;
+let trafficRefreshTimer = 0;
+let trafficIndisponibleCb = null;
+let trafficProbeEnCours = false;
 let markersLayer = null;
 let routeLayer = null;
 let userLayer = null;
 let bureauLiveLayer = null;
 let repartitionLayer = null;
 let tourTypePickerLayer = null;
+let provisionalLayer = null;
 let userMarker = null;
 let accuracyCircle = null;
 let lastBounds = null;
@@ -31,10 +39,20 @@ const segmentLines = [];
 const segmentKeys = [];
 const haloLines = [];
 const haloKeys = [];
-let approximateNoticeKey = null;
+let traceCapsuleDismiss = null;
+let traceCapsuleMode = null;
 let followUser = false;
 let programmaticMove = false;
 let programmaticTimer = 0;
+// V1.29 : après un glisser/zoom manuel, plus de recadrage automatique jusqu'au
+// prochain changement de fitToken ou d'écran, ou un appui sur « Recentrer ».
+let cadrageBloqueParUtilisateur = false;
+let dernierFitTokenVvu = null;
+let dernierSurlignageVvu = null;
+// Marges hautes/basses au dernier cadrage — pour le recadrage unique anti-rebond.
+let dernierCadrageHaut = null;
+let dernierCadrageBas = null;
+let timerRecadrageMarges = 0;
 
 function token(name, fallback) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -44,9 +62,11 @@ function token(name, fallback) {
 const MARKER_EDGE = 18;
 const TOP_INSET_FALLBACK = 96;
 
-/** Bas réel des barres hautes : capsule d'installation et en-tête, y compris la barre en verre. */
+/** Bas réel des barres hautes : capsule d'installation et en-tête, y compris la barre en verre.
+ *  V1.29 : les notifications temporaires (#island-root .island) ne sont plus comptées —
+ *  leur arrivée et leur départ recadraient la carte à chaque fois. */
 function topCovered(mapRect) {
-  const bars = [document.getElementById('app-header'), document.querySelector('#island-root .island')];
+  const bars = [document.getElementById('app-header')];
   const bottom = bars.reduce((max, node) => {
     if (!node || node.closest('[hidden]')) return max;
     const rect = node.getBoundingClientRect();
@@ -55,10 +75,16 @@ function topCovered(mapRect) {
   return Math.round(bottom);
 }
 
+function bodyHasClass(cls) {
+  return typeof document !== 'undefined'
+    && typeof document.body?.classList?.contains === 'function'
+    && document.body.classList.contains(cls);
+}
+
 /** Ordinateur : la fenêtre du bureau flotte (déplaçable) ; on cadre la carte dans la plus grande zone libre à côté. */
 const BUREAU_DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 function estBureauOrdinateur() {
-  return document.body.classList.contains('role-bureau')
+  return bodyHasClass('role-bureau')
     && Boolean(window.matchMedia?.(BUREAU_DESKTOP_QUERY)?.matches);
 }
 
@@ -87,14 +113,68 @@ let placesLayer = null;
 let placesCache = null;
 let placesChargeLe = 0;
 let placesEnCours = null;
+let afficherArchivesCarte = false;
+let afficherPointsCarte = true;
+let afficherTracesCarte = true;
 
-function placeIcon() {
+function placeIcon(archive = false) {
   return L.divIcon({
-    html: '<div class="marker-place" aria-hidden="true"></div>',
+    html: `<div class="${archive ? 'marker-place--archived' : 'marker-place'}" aria-hidden="true"></div>`,
     className: '',
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
+    iconSize: archive ? [10, 10] : [14, 14],
+    iconAnchor: archive ? [5, 5] : [7, 7],
   });
+}
+
+/** Indique si les points archivés sont affichés sur la carte du bureau (désactivé par défaut). */
+export function getAfficherArchivesCarte() {
+  return afficherArchivesCarte;
+}
+
+function appliquerVisibiliteTrace(layer) {
+  if (!layer || typeof L === 'undefined' || !(layer instanceof L.Polyline)) return;
+  const appliquer = () => {
+    const node = layer.getElement?.() ?? layer._path;
+    if (node) {
+      node.style.display = afficherTracesCarte || !bodyHasClass('role-bureau') ? '' : 'none';
+    }
+  };
+  appliquer();
+  layer.once?.('add', appliquer);
+}
+
+/** Active ou masque les points enregistrés et les tracés des tournées sur la carte du bureau. */
+export function setAffichageCarte({ points, traces } = {}) {
+  if (typeof points === 'boolean') afficherPointsCarte = points;
+  if (typeof traces === 'boolean') afficherTracesCarte = traces;
+  const estBureau = bodyHasClass('role-bureau');
+  if (map && placesLayer) {
+    if (estBureau && !afficherPointsCarte) {
+      if (map.hasLayer(placesLayer)) map.removeLayer(placesLayer);
+    } else if (!map.hasLayer(placesLayer)) {
+      placesLayer.addTo(map);
+    }
+  }
+  bureauLiveLayer?.eachLayer?.((layer) => appliquerVisibiliteTrace(layer));
+  tracesTourTypesLayer?.eachLayer?.((layer) => appliquerVisibiliteTrace(layer));
+  const arrowsPane = map?.getPane?.('route-arrows');
+  if (arrowsPane) {
+    arrowsPane.style.display = !estBureau || afficherTracesCarte ? '' : 'none';
+  }
+  return getAffichageCarte();
+}
+
+/** Retourne l'état courant des bascules d'affichage de la carte du bureau. */
+export function getAffichageCarte() {
+  return { points: afficherPointsCarte, traces: afficherTracesCarte };
+}
+/** Active ou masque les points archivés sur la carte du bureau et rafraîchit le calque. */
+export function setAfficherArchivesCarte(actif) {
+  afficherArchivesCarte = Boolean(actif);
+  if (placesCache && map && placesLayer && bodyHasClass('role-bureau')) {
+    const depot = lastDepotPoint ? [lastDepotPoint.lat, lastDepotPoint.lng] : null;
+    afficherPlaces(placesCache, depot);
+  }
 }
 
 /** Oublie le cache des points (après un ajout, une modification ou une archive). */
@@ -110,7 +190,13 @@ async function chargerPlaces() {
     try {
       const data = await apiRequest('places.list', {});
       placesCache = (Array.isArray(data?.places) ? data.places : [])
-        .map((p) => ({ nom: String(p?.nom ?? ''), adresse: String(p?.adresse ?? ''), lat: Number(p?.lat), lng: Number(p?.lng) }))
+        .map((p) => ({
+          nom: String(p?.nom ?? ''),
+          adresse: String(p?.adresse ?? ''),
+          lat: Number(p?.lat),
+          lng: Number(p?.lng),
+          archive: Boolean(p?.archive),
+        }))
         .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
       placesChargeLe = Date.now();
     } catch {
@@ -128,12 +214,16 @@ function afficherPlaces(places, depotPoint) {
   placesLayer.clearLayers();
   const coords = depotPoint ? [depotPoint] : [];
   for (const place of places) {
-    const marker = L.marker([place.lat, place.lng], { icon: placeIcon(), keyboard: false });
+    if (place.archive && !afficherArchivesCarte) continue;
+    const marker = L.marker([place.lat, place.lng], {
+      icon: placeIcon(Boolean(place.archive)),
+      keyboard: false,
+    });
     const bulle = document.createElement('span');
     bulle.textContent = place.nom || place.adresse;
     if (bulle.textContent) marker.bindTooltip(bulle, { direction: 'top', offset: [0, -8], className: 'place-tooltip' });
     marker.addTo(placesLayer);
-    coords.push([place.lat, place.lng]);
+    if (!place.archive) coords.push([place.lat, place.lng]);
   }
   if (coords.length > 1) {
     lastBounds = L.latLngBounds(coords);
@@ -146,7 +236,7 @@ function afficherPlaces(places, depotPoint) {
 
 /** Recadre sur tous les points enregistrés (après un déplacement ou un redimensionnement de fenêtre). */
 export function recadrerPointsBureau() {
-  if (!map || !lastBounds || !document.body.classList.contains('role-bureau')) return;
+  if (!map || !lastBounds || !bodyHasClass('role-bureau')) return;
   const screen = document.body.dataset.screen;
   if (screen === 'endirect' || screen === 'tourtype' || screen === 'repartition') return;
   const insets = estBureauOrdinateur()
@@ -157,7 +247,7 @@ export function recadrerPointsBureau() {
 
 /** Marge de cadrage : bas réel des barres en haut, seule la partie visible du panneau en bas. */
 function mapInsets() {
-  if (document.body.classList.contains('role-bureau') && document.body.dataset.screen === 'tourtype') {
+  if (bodyHasClass('role-bureau') && document.body?.dataset?.screen === 'tourtype') {
     const mapRect = map?.getContainer().getBoundingClientRect();
     const winEl = document.getElementById('tourtype-screen');
     const barEl = document.querySelector('#bureau-root .tt-float-bar');
@@ -166,7 +256,7 @@ function mapInsets() {
       const barRect = barEl.getBoundingClientRect();
       if (barRect.height > 0) top = Math.max(40, Math.round(barRect.bottom - mapRect.top) + 8);
     }
-    let bottom = Math.max(120, Math.round(window.innerHeight - 236 + 16));
+    let bottom = Math.max(120, Math.round((document.documentElement.clientHeight || window.innerHeight) - 236 + 16));
     if (mapRect && winEl && !winEl.hidden) {
       const winRect = winEl.getBoundingClientRect();
       if (winRect.top > 0) bottom = Math.max(120, Math.round(mapRect.bottom - winRect.top) + 16);
@@ -222,28 +312,68 @@ export function latLngFromPointer(event) {
   return { lat: latLng.lat, lng: latLng.lng };
 }
 
-/** Recalcule les marges après un changement de cran et recadre si une zone est connue. */
+/** Mémorise les marges utilisées au dernier cadrage réel de la carte. */
+function marquerCadrage(insets) {
+  dernierCadrageHaut = insets.paddingTopLeft[1];
+  dernierCadrageBas = insets.paddingBottomRight[1];
+}
+
+/** Vrai si la marge haute ou basse a bougé de plus de 24 px depuis le dernier cadrage. */
+function margesOntChange(insets) {
+  if (dernierCadrageHaut === null || dernierCadrageBas === null) return true;
+  return Math.abs(insets.paddingTopLeft[1] - dernierCadrageHaut) > 24
+    || Math.abs(insets.paddingBottomRight[1] - dernierCadrageBas) > 24;
+}
+
+/**
+ * V1.29 : quand les marges changent (fenêtre qui s'ouvre, se réduit, s'agrandit),
+ * recadrer une seule fois quand elles sont stables — anti-rebond de 350 ms après
+ * le dernier changement, et seulement si la marge haute ou basse a bougé de plus
+ * de 24 px depuis le dernier cadrage. Un seul fitBounds animé (0,35 s).
+ */
+function planifierRecadrageMarges() {
+  if (!map || !lastBounds || cadrageBloqueParUtilisateur) return;
+  if (!margesOntChange(mapInsets())) return;
+  window.clearTimeout(timerRecadrageMarges);
+  timerRecadrageMarges = window.setTimeout(() => {
+    timerRecadrageMarges = 0;
+    if (!map || !lastBounds || cadrageBloqueParUtilisateur) return;
+    const ins = mapInsets();
+    if (!margesOntChange(ins)) return;
+    const fluide = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    mouvementProgramme(() => map.fitBounds(lastBounds, {
+      ...ins,
+      maxZoom: 15,
+      animate: fluide,
+      duration: 0.35,
+    }));
+    marquerCadrage(ins);
+  }, 350);
+}
+
+/** Recalcule les marges après un changement de cran ; recadrage unique une fois stabilisées. */
 export function refreshMapInsets() {
   if (!map) return;
   map.invalidateSize({ animate: false, pan: false });
-  if (lastBounds) fitCurrentBounds();
+  planifierRecadrageMarges();
 }
 
-function resolveBureauTiles(dataset) {
+/** Configuration unique des tuiles partagée par chauffeur et bureau. */
+export function resolveTiles(dataset = (typeof document !== 'undefined' ? document.body?.dataset : null) ?? {}) {
   const raw = String(dataset?.tilesUrl || '');
   try {
     const parsed = new URL(raw.replace('{s}', 'a'));
     const key = parsed.searchParams.get('key');
     if (key) {
       return {
-        url: `${BUREAU_TILES_URL}?key=${encodeURIComponent(key)}`,
-        attribution: BUREAU_TILES_ATTRIBUTION,
+        url: `${MAP_TILES_URL}?key=${encodeURIComponent(key)}`,
+        attribution: MAP_TILES_ATTRIBUTION,
       };
     }
     if (parsed.hostname.endsWith('cartocdn.com')) {
       return {
-        url: BUREAU_TILES_URL,
-        attribution: BUREAU_TILES_ATTRIBUTION,
+        url: MAP_TILES_URL,
+        attribution: MAP_TILES_ATTRIBUTION,
       };
     }
   } catch {
@@ -251,20 +381,18 @@ function resolveBureauTiles(dataset) {
   }
   return {
     url: raw || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: dataset?.attribution || BUREAU_TILES_ATTRIBUTION,
+    attribution: dataset?.attribution || MAP_TILES_ATTRIBUTION,
   };
 }
 
-/** Retourne l'URL et l'attribution des tuiles du bureau (avec clé CARTO si configurée). */
+/** Retourne l'URL et l'attribution des tuiles (alias conservé pour les mini-cartes bureau). */
 export function tuilesBureau() {
-  return resolveBureauTiles(document.body?.dataset ?? {});
+  return resolveTiles(document.body?.dataset ?? {});
 }
 
-/** Initialise la carte avec le fond configuré par PHP (CARTO avec clé, sinon OSM). */
+/** Initialise la carte avec un fond unifié pour tous les rôles (CARTO Voyager avec clé, sinon OSM). */
 export function initMap(dataset) {
-  const tilesUrl = dataset.tilesUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-  const attribution = dataset.attribution || '© OpenStreetMap contributors';
-  const bureauTiles = resolveBureauTiles(dataset);
+  const tiles = resolveTiles(dataset);
 
   map = L.map('map', {
     zoomControl: false,
@@ -274,27 +402,28 @@ export function initMap(dataset) {
   }).setView([46.6, 2.4], 5);
   map.attributionControl?.setPrefix(false);
 
-  driverTileLayer = L.tileLayer(tilesUrl, {
-    attribution,
+  sharedTileLayer = L.tileLayer(tiles.url, {
+    attribution: tiles.attribution,
     maxZoom: 19,
-    subdomains: tilesUrl.includes('{s}') ? 'abcd' : '',
+    subdomains: tiles.url.includes('{s}') ? 'abcd' : '',
     crossOrigin: true,
   }).addTo(map);
-  bureauTileLayer = L.tileLayer(bureauTiles.url, {
-    attribution: bureauTiles.attribution,
-    maxZoom: 19,
-    subdomains: bureauTiles.url.includes('{s}') ? 'abcd' : '',
-    crossOrigin: true,
-  });
 
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
   // Couche séparée : le marqueur GPS survit aux redessins liés aux adresses.
   userLayer = L.layerGroup().addTo(map);
-  bureauLiveLayer = L.layerGroup().addTo(map);
+  bureauLiveLayer = L.featureGroup().addTo(map);
+  bureauLiveLayer.on('layeradd', ({ layer }) => appliquerVisibiliteTrace(layer));
+  tracesTourTypesLayer = L.featureGroup().addTo(map);
+  tracesTourTypesLayer.on('layeradd', ({ layer }) => appliquerVisibiliteTrace(layer));
   repartitionLayer = L.layerGroup().addTo(map);
   tourTypePickerLayer = L.layerGroup().addTo(map);
-  placesLayer = L.layerGroup().addTo(map);
+  placesLayer = L.layerGroup();
+  if (!bodyHasClass('role-bureau') || afficherPointsCarte) {
+    placesLayer.addTo(map);
+  }
+  provisionalLayer = L.layerGroup().addTo(map);
   // Un tracé routier vient d'arriver : la carte se redessine (sans recadrage).
   surTracesRoutiers(() => {
     import('./state.js').then(({ getState }) => renderMap(getState()));
@@ -302,12 +431,22 @@ export function initMap(dataset) {
 
   // V1.1.2 D2 : déplacer ou zoomer la carte à la main quitte le mode « Suivi » ;
   // les recentrages programmés du suivi lui-même ne le quittent pas.
-  map.on('dragstart', () => stopFollowUser());
+  // V1.29 : un geste manuel bloque aussi tout recadrage automatique jusqu'au
+  // prochain changement de fitToken/d'écran ou un appui sur « Recentrer ».
+  map.on('dragstart', () => {
+    stopFollowUser();
+    cadrageBloqueParUtilisateur = true;
+  });
   map.on('zoomstart', () => {
-    if (!programmaticMove) stopFollowUser();
+    if (!programmaticMove) {
+      stopFollowUser();
+      cadrageBloqueParUtilisateur = true;
+    }
   });
   window.addEventListener('resize', () => map?.invalidateSize());
-  // L'arrivée ou le retrait de la capsule change l'inset haut : recadrer sans attendre un changement d'écran.
+  // V1.29 : l'îlot ne compte plus dans l'inset haut (topCovered) — son arrivée et
+  // son retrait ne recadrent plus la carte ; l'observateur ne rafraîchit que la
+  // géométrie, le recadrage anti-rebond ne partant que si une marge a bougé.
   const islandRoot = document.getElementById('island-root');
   if (islandRoot) new MutationObserver(() => refreshMapInsets()).observe(islandRoot, { childList: true });
   return map;
@@ -330,8 +469,14 @@ function lastStopIcon(number) {
 }
 
 function homeIcon() {
+  const chauffeurLg = bodyHasClass('lg-chauffeur');
   const node = el('div', { className: 'marker-home' }, [icon('houseFill', 14, { fill: true })]);
-  return L.divIcon({ html: node.outerHTML, className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
+  return L.divIcon({
+    html: node.outerHTML,
+    className: '',
+    iconSize: chauffeurLg ? [28, 28] : [34, 34],
+    iconAnchor: chauffeurLg ? [14, 14] : [17, 17],
+  });
 }
 
 /** Épingle rouge du point proposé, bulle du nom au-dessus (popup « Ajouter un point », maquette P1). */
@@ -356,6 +501,19 @@ export function setHomeRoute(route) {
   }
 }
 
+/**
+ * V1.29 : marque un mouvement de carte comme programmé — le drapeau couvre toute
+ * l'animation (zoomstart peut arriver après) et le geste ne compte pas comme
+ * manuel : ni « Suivi » quitté, ni recadrage automatique bloqué.
+ */
+function mouvementProgramme(deplacer) {
+  programmaticMove = true;
+  window.clearTimeout(programmaticTimer);
+  deplacer();
+  map.once('moveend', () => { programmaticMove = false; });
+  programmaticTimer = window.setTimeout(() => { programmaticMove = false; }, 900);
+}
+
 /** Centre un point dans la partie de carte visible au-dessus du panneau. */
 function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
   const insets = mapInsets();
@@ -363,7 +521,7 @@ function panToVisible(latLng, zoom = map.getZoom(), animate = true) {
   const shiftX = (insets.paddingBottomRight[0] - insets.paddingTopLeft[0]) / 2;
   const shiftY = (insets.paddingBottomRight[1] - insets.paddingTopLeft[1]) / 2;
   const center = map.unproject(L.point(projected.x + shiftX, projected.y + shiftY), zoom);
-  map.setView(center, zoom, { animate, duration: animate ? 0.5 : 0 });
+  mouvementProgramme(() => map.setView(center, zoom, { animate, duration: animate ? 0.5 : 0 }));
 }
 
 /** Marqueur numéroté compact pour le bureau (TourneeType.html : 22 px + bordure 2,5 px). */
@@ -412,34 +570,77 @@ function stopVisualState(stop, upcoming = false) {
   return upcoming ? 'next' : 'pending';
 }
 
+function fermerCapsuleTrace() {
+  if (traceCapsuleDismiss) {
+    traceCapsuleDismiss();
+    traceCapsuleDismiss = null;
+  }
+  traceCapsuleMode = null;
+}
+
+function majCapsuleTrace(suite) {
+  if (!suite || suite.length < 2) {
+    fermerCapsuleTrace();
+    return;
+  }
+  const statut = statutTraces(suite);
+  if (statut === 'pret') {
+    fermerCapsuleTrace();
+    return;
+  }
+  if (traceCapsuleMode === statut) return;
+  fermerCapsuleTrace();
+  traceCapsuleMode = statut;
+  void import('./ui/island.js').then(({ show }) => {
+    if (traceCapsuleMode !== statut) return;
+    if (statut === 'chargement') {
+      traceCapsuleDismiss = show({ icon: 'refresh2', title: 'Tracé en cours…', duration: 0 });
+    } else if (statut === 'indisponible') {
+      traceCapsuleDismiss = show({
+        icon: 'warning',
+        title: 'Tracé indisponible',
+        action: { label: 'Réessayer', onClick: () => reessayerTraces(suite) },
+        duration: 0,
+      });
+    }
+  });
+}
+
 function clearSegments() {
   segmentLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
   haloLines.splice(0).forEach((line) => { if (line) routeLayer.removeLayer(line); });
   routeLayer?.clearLayers();
   segmentKeys.length = 0;
   haloKeys.length = 0;
+  obtenirCoucheFleches(map).vider();
+  fermerCapsuleTrace();
 }
 
-/** Tracé découpé : parcouru gris, en cours noir sur halo blanc, reste en pointillés. */
+/** Tracé découpé : parcouru gris, en cours noir sur halo blanc, reste en pointillés ; jamais de ligne droite hors édition. */
 function drawSegments(plan, stops, tour, depot) {
   const styles = segmentStyles(plan, stops, tour, depot, { roadLeg: tronconRoutier });
-  // Tronçons encore en ligne droite : on demande leur tracé routier (la carte se redessine à l'arrivée).
-  if (!plan?.draft && styles.some((seg) => seg.kind === 'approximate' && seg.points.length === 2)) {
-    const suite = [];
+  const aDesManquants = !plan?.draft && styles.some((seg) => seg.kind === 'approximate');
+  const suite = [];
+  if (aDesManquants) {
     for (const seg of styles) {
       if (seg.points.length < 2) continue;
       if (suite.length === 0) suite.push(seg.points[0]);
       suite.push(seg.points[seg.points.length - 1]);
     }
     demanderTracesRoutiers(suite);
+    majCapsuleTrace(suite);
+  } else {
+    fermerCapsuleTrace();
   }
 
+  const arrowSegments = [];
   styles.forEach((segment, index) => {
-    const key = JSON.stringify(segment.points);
+    const omettre = !plan?.draft && segment.kind === 'approximate';
+    const key = omettre ? '' : JSON.stringify(segment.points);
     let line = segmentLines[index];
     let halo = haloLines[index];
 
-    if (segment.points.length < 2) {
+    if (omettre || segment.points.length < 2) {
       if (line) routeLayer.removeLayer(line);
       if (halo) routeLayer.removeLayer(halo);
       segmentLines[index] = undefined;
@@ -447,6 +648,10 @@ function drawSegments(plan, stops, tour, depot) {
       haloLines[index] = undefined;
       haloKeys[index] = undefined;
       return;
+    }
+
+    if (!plan?.draft) {
+      arrowSegments.push({ points: segment.points, done: segment.kind === 'done' });
     }
 
     if (segment.halo) {
@@ -513,6 +718,14 @@ function drawSegments(plan, stops, tour, depot) {
   segmentKeys.length = styles.length;
   haloLines.length = styles.length;
   haloKeys.length = styles.length;
+
+  const arretsPts = (Array.isArray(stops) ? stops : [])
+    .filter((s) => Number.isFinite(Number(s?.lat)) && Number.isFinite(Number(s?.lng ?? s?.lon)))
+    .map((s) => [Number(s.lat), Number(s.lng ?? s.lon)]);
+  if (depot && Number.isFinite(Number(depot.lat)) && Number.isFinite(Number(depot.lng ?? depot.lon))) {
+    arretsPts.push([Number(depot.lat), Number(depot.lng ?? depot.lon)]);
+  }
+  obtenirCoucheFleches(map).maj(arrowSegments, arretsPts);
 }
 
 /** Point bleu cerclé de blanc, distinct du dépôt noir et des arrêts rouges. */
@@ -629,17 +842,82 @@ function setMapInteractive(enabled) {
   }
 }
 
-function syncTileLayer(modeBureau) {
-  if (!map || !driverTileLayer || !bureauTileLayer) return;
-  const target = modeBureau ? 'bureau' : 'driver';
-  if (target === 'bureau') {
-    if (map.hasLayer(driverTileLayer)) map.removeLayer(driverTileLayer);
-    if (!map.hasLayer(bureauTileLayer)) bureauTileLayer.addTo(map);
-  } else {
-    if (map.hasLayer(bureauTileLayer)) map.removeLayer(bureauTileLayer);
-    if (!map.hasLayer(driverTileLayer)) driverTileLayer.addTo(map);
+function syncTileLayer(modeBureauCarte = bodyHasClass('role-bureau')) {
+  if (!map || !sharedTileLayer) return;
+  if (!map.hasLayer(sharedTileLayer)) sharedTileLayer.addTo(map);
+  if (!modeBureauCarte && trafficLayerActif) {
+    setTraficCarte(false);
   }
-  currentTileMode = target;
+  if (placesLayer) {
+    if (modeBureauCarte && !afficherPointsCarte) {
+      if (map.hasLayer(placesLayer)) map.removeLayer(placesLayer);
+    } else if (!map.hasLayer(placesLayer)) {
+      placesLayer.addTo(map);
+    }
+  }
+  const arrowsPane = map?.getPane?.('route-arrows');
+  if (arrowsPane && !modeBureauCarte) {
+    arrowsPane.style.display = '';
+  }
+}
+
+function assurerTrafficTileLayer() {
+  if (trafficTileLayer || typeof L === 'undefined') return trafficTileLayer;
+  trafficTileLayer = L.tileLayer('/api/index.php?action=traffic.tile&z={z}&x={x}&y={y}', {
+    opacity: 0.75,
+    zIndex: 5,
+    minZoom: 10,
+    maxZoom: 18,
+    updateWhenIdle: true,
+  });
+  trafficTileLayer.on('tileerror', (ev) => {
+    if (!trafficLayerActif || trafficProbeEnCours) return;
+    const url = ev?.tile?.src;
+    if (!url) return;
+    trafficProbeEnCours = true;
+    void fetch(url, { credentials: 'same-origin' })
+      .then((res) => {
+        if (res.status === 204 && trafficLayerActif) {
+          const cb = trafficIndisponibleCb;
+          setTraficCarte(false);
+          cb?.();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        trafficProbeEnCours = false;
+      });
+  });
+  return trafficTileLayer;
+}
+
+/** Active ou masque le calque Traffic Flow TomTom sur la carte du bureau. */
+export function setTraficCarte(actif, { onIndisponible } = {}) {
+  if (typeof onIndisponible === 'function') trafficIndisponibleCb = onIndisponible;
+  const vouloir = Boolean(actif) && bodyHasClass('role-bureau');
+  trafficLayerActif = vouloir;
+  if (trafficRefreshTimer) {
+    window.clearInterval(trafficRefreshTimer);
+    trafficRefreshTimer = 0;
+  }
+  if (!map) return trafficLayerActif;
+  if (vouloir) {
+    const couche = assurerTrafficTileLayer();
+    if (couche && !map.hasLayer(couche)) couche.addTo(map);
+    trafficRefreshTimer = window.setInterval(() => {
+      if (!trafficLayerActif || !trafficTileLayer || !map || !bodyHasClass('role-bureau')) return;
+      if (document.visibilityState === 'visible') trafficTileLayer.redraw();
+    }, 120_000);
+    trafficRefreshTimer?.unref?.();
+  } else if (trafficTileLayer && map.hasLayer(trafficTileLayer)) {
+    map.removeLayer(trafficTileLayer);
+  }
+  return trafficLayerActif;
+}
+
+/** Indique si le calque trafic est actif sur la carte du bureau. */
+export function getTraficCarte() {
+  return trafficLayerActif;
 }
 
 export function getMapInstance() {
@@ -674,12 +952,124 @@ export function invalidateMapSize() {
   map?.invalidateSize({ animate: false, pan: false });
 }
 
+/** Place ou retire l'épingle provisoire sur la carte pendant la saisie d'adresse. */
+export function setProvisionalPin(point) {
+  if (!map || !provisionalLayer) return;
+  provisionalLayer.clearLayers();
+  const lat = Number(point?.lat);
+  const lng = Number(point?.lng ?? point?.lon);
+  if (!point || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const node = el('div', { className: 'pl-pin-provisional' }, [
+    el('span', { className: 'pl-pin-provisional__pulse' }),
+    el('span', { className: 'pl-pin-provisional__dot' }),
+  ]);
+  L.marker([lat, lng], {
+    icon: L.divIcon({
+      html: node.outerHTML,
+      className: '',
+      iconSize: [32, 32],
+      iconAnchor: [16, 16],
+    }),
+    interactive: false,
+    keyboard: false,
+    zIndexOffset: 1100,
+  }).addTo(provisionalLayer);
+  if (typeof map.flyTo === 'function') {
+    map.flyTo([lat, lng], 16, { duration: reduced ? 0 : 0.6 });
+  } else {
+    map.setView([lat, lng], 16);
+  }
+}
+
+// V1.4 — Accueil du bureau (onglet Tournées) : le tracé routier de chaque tournée type,
+// à la couleur de la tournée (même couleur que dans la liste), du dépôt au dépôt.
+let tracesTourTypesLayer = null;
+let tracesTourTypesDonnees = null; // [{ couleur, suite: [lat, lng][] }]
+let tracesTourTypesCle = '';
+let tracesTourTypesChargeLe = 0;
+let tracesTourTypesEnCours = null;
+const DUREE_TRACES_TOURTYPES_MS = 60_000;
+
+function chargerTracesTourTypes(depot, retourDepot, cle) {
+  if (tracesTourTypesEnCours) return tracesTourTypesEnCours;
+  tracesTourTypesEnCours = (async () => {
+    try {
+      const { getTourTypesAffichage, resolveTourTypePlaces } = await import('./v11.js');
+      const { couleurTournee } = await import('./bureau-format.js');
+      const tourTypes = await getTourTypesAffichage();
+      const noms = tourTypes.map((t) => t.name);
+      const donnees = [];
+      for (const tt of tourTypes) {
+        const lieux = (await resolveTourTypePlaces(tt))
+          .filter((p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+        if (lieux.length === 0) continue;
+        const suite = [[depot.lat, depot.lng], ...lieux.map((p) => [Number(p.lat), Number(p.lng)])];
+        if (retourDepot) suite.push([depot.lat, depot.lng]);
+        donnees.push({ couleur: couleurTournee(tt.name, noms), suite });
+      }
+      tracesTourTypesDonnees = donnees;
+      tracesTourTypesCle = cle;
+      tracesTourTypesChargeLe = Date.now();
+    } catch {
+      tracesTourTypesDonnees = tracesTourTypesDonnees ?? [];
+    } finally {
+      tracesTourTypesEnCours = null;
+    }
+  })();
+  return tracesTourTypesEnCours;
+}
+
+/** Halos blancs d'abord, puis les traits de couleur, pour qu'un tracé ne coupe pas les autres. */
+function dessinerTracesTourTypes() {
+  if (!tracesTourTypesLayer) return;
+  tracesTourTypesLayer.clearLayers();
+  if (!Array.isArray(tracesTourTypesDonnees)) return;
+  const lignes = [];
+  for (const { couleur, suite } of tracesTourTypesDonnees) {
+    for (const coords of tronconsRoutiers(suite)) {
+      if (coords.length >= 2) lignes.push({ couleur, coords });
+    }
+  }
+  for (const { coords } of lignes) {
+    L.polyline(coords, {
+      color: '#FFFFFF', weight: 8, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false,
+    }).addTo(tracesTourTypesLayer);
+  }
+  for (const { couleur, coords } of lignes) {
+    L.polyline(coords, {
+      color: couleur, weight: 4, opacity: 0.95, lineCap: 'round', lineJoin: 'round', interactive: false,
+    }).addTo(tracesTourTypesLayer);
+  }
+}
+
+function majTracesTourTypes(state, depot) {
+  const retourDepot = state.settings?.returnToDepot !== false;
+  const cle = `${depot.lat},${depot.lng},${retourDepot}`;
+  const perime = !tracesTourTypesDonnees
+    || cle !== tracesTourTypesCle
+    || lastScreen !== state.screen
+    || Date.now() - tracesTourTypesChargeLe > DUREE_TRACES_TOURTYPES_MS;
+  if (perime) {
+    void chargerTracesTourTypes(depot, retourDepot, cle).then(() => {
+      if (document.body?.dataset?.screen === 'tourtypes' && bodyHasClass('role-bureau')) dessinerTracesTourTypes();
+    });
+  }
+  dessinerTracesTourTypes();
+}
+
+/** Force la relecture des tracés des tournées types au prochain affichage de la carte. */
+export function invaliderTracesTourTypes() {
+  tracesTourTypesDonnees = null;
+  tracesTourTypesChargeLe = 0;
+}
+
 /** Redessine marqueurs et tracé selon l'écran courant. */
 export function renderMap(state) {
   if (!map) return;
 
-  const modeBureauCarte = document.body.classList.contains('role-bureau')
-    || document.body.classList.contains('lg-auth');
+  const modeBureauCarte = bodyHasClass('role-bureau')
+    || bodyHasClass('lg-auth');
   map.options.zoomSnap = modeBureauCarte ? 0.1 : 1;
   syncTileLayer(modeBureauCarte);
 
@@ -687,14 +1077,16 @@ export function renderMap(state) {
   setMapInteractive(!modeBureauCarte || bureauInteractif || estBureauOrdinateur());
 
   markersLayer.clearLayers();
-  if (!modeBureauCarte || state.screen === 'tourtype' || state.screen === 'endirect' || state.screen === 'repartition') placesLayer?.clearLayers();
+  if (!(modeBureauCarte && bodyHasClass('role-bureau') && state.screen === 'tourtypes')) tracesTourTypesLayer?.clearLayers();
+  // V1.3.x : l'Historique dessine son propre tracé (comme En direct) : pas de points enregistrés.
+  if (!modeBureauCarte || state.screen === 'tourtype' || state.screen === 'endirect' || state.screen === 'historique' || state.screen === 'repartition') placesLayer?.clearLayers();
   stopMarkers.clear();
   lastDepotPoint = null;
   lastBounds = null;
   let addPointPoint = null;
 
   if (modeBureauCarte) {
-    if (state.screen !== 'endirect') {
+    if (state.screen !== 'endirect' && state.screen !== 'historique') {
       clearBureauLiveLayer();
     }
     if (state.screen !== 'repartition') {
@@ -715,13 +1107,17 @@ export function renderMap(state) {
         L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
         lastDepotPoint = { lat: depotPoint[0], lng: depotPoint[1] };
         lastBounds = L.latLngBounds([depotPoint]);
-        if (state.screen !== 'endirect' && state.screen !== 'repartition' && lastScreen !== state.screen) {
+        if (state.screen !== 'endirect' && state.screen !== 'historique' && state.screen !== 'repartition' && lastScreen !== state.screen) {
           map.setView(depotPoint, 13, { animate: false });
+        }
+        if (state.screen === 'tourtypes' && bodyHasClass('role-bureau')) {
+          majTracesTourTypes(state, { lat: depot.lat, lng: depotLng });
         }
       }
       // Par défaut : tous les points enregistrés sur la carte (sauf En direct et Répartition, qui ont leurs propres tracés).
-      const ecranAvecPoints = document.body.classList.contains('role-bureau')
+      const ecranAvecPoints = bodyHasClass('role-bureau')
         && state.screen !== 'endirect'
+        && state.screen !== 'historique'
         && state.screen !== 'repartition';
       if (ecranAvecPoints) {
         const depotPourCadre = lastDepotPoint ? [lastDepotPoint.lat, lastDepotPoint.lng] : null;
@@ -731,7 +1127,7 @@ export function renderMap(state) {
           else if (placesCache.length > 0) lastBounds = L.latLngBounds([...(depotPourCadre ? [depotPourCadre] : []), ...placesCache.map((p) => [p.lat, p.lng])]);
         } else {
           void chargerPlaces().then((places) => {
-            if (document.body.dataset.screen !== ecranDemande || !document.body.classList.contains('role-bureau')) return;
+            if (document.body?.dataset?.screen !== ecranDemande || !bodyHasClass('role-bureau')) return;
             afficherPlaces(places, depotPourCadre);
           });
         }
@@ -749,8 +1145,13 @@ export function renderMap(state) {
 
   const historyTour = state.screen === 'history' ? state.historyDetail : null;
   const archiveTour = historyTour ?? state.summaryTour;
-  // V1.1 : aperçu des tournées types (dépôt + points aux couleurs des enseignes).
-  const preview = state.screen === 'tourtypes' || state.screen === 'tourtype' ? state.mapPreview : null;
+  // V1.1 : aperçu des tournées types ou tournée à venir du calendrier chauffeur.
+  const preview = state.screen === 'tourtypes'
+    || state.screen === 'tourtype'
+    || state.screen === 'preparation'
+    || (state.screen === 'history' && Boolean(state.historyPlanned))
+    ? state.mapPreview
+    : null;
   // V1.2 M4c : Planning et Affectation = carte « dépôt seul » — le marqueur du
   // dépôt de l'entreprise (ou celui du téléphone) est seul sur la carte, qui se
   // centre dessus. Aucun arrêt ni tracé de tournée sur ces écrans.
@@ -864,7 +1265,7 @@ export function renderMap(state) {
     // V1.1 : arrêt en retard sur son créneau = marqueur orange, chiffre noir.
     const lateHere = state.screen === 'tour' && Array.isArray(state.tour?.lateStops)
       && state.tour.lateStops.includes(stop.id);
-    const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
+    const isBureauTourType = bodyHasClass('role-bureau') && state.screen === 'tourtype';
     const marker = L.marker([stop.lat, stop.lng], {
       icon: isBureauTourType
         ? bureauTourTypeStopIcon(stop.order ?? index + 1, stop.tourColor ?? '#D11F2B', Boolean(stop.skipped))
@@ -897,22 +1298,27 @@ export function renderMap(state) {
     else lastBounds = L.latLngBounds([[stop.lat, stop.lng]]);
   });
 
-  // Domicile : visible sur l'accueil et à la fin de tournée, avec le trajet de retour en pointillés.
+  // Domicile : visible sur tous les écrans chauffeur dont la carte est visible (sous les arrêts numérotés).
+  // Le trajet de retour en pointillés reste réservé à l'écran de fin de tournée.
   const home = state.settings?.home;
-  if (home && Number.isFinite(Number(home.lat)) && Number.isFinite(Number(home.lng))
-    && (state.screen === 'home' || state.screen === 'summary')) {
+  const carteVisibleChauffeur = !modeBureauCarte && !['login', 'password'].includes(state.screen);
+  if (home && Number.isFinite(Number(home.lat)) && Number.isFinite(Number(home.lng)) && carteVisibleChauffeur) {
     const homePoint = [Number(home.lat), Number(home.lng)];
-    L.marker(homePoint, { icon: homeIcon(), keyboard: false, zIndexOffset: 300 }).addTo(markersLayer);
-    if (state.screen === 'summary') {
+    const markerHome = L.marker(homePoint, { icon: homeIcon(), keyboard: false, zIndexOffset: -50 }).addTo(markersLayer);
+    const popupHome = el('div', { className: 'ch-home-popup__body' }, [
+      el('strong', { className: 'ch-home-popup__title', text: 'Domicile' }),
+      home.label ? el('span', { className: 'ch-home-popup__addr', text: String(home.label) }) : null,
+    ]);
+    markerHome.bindPopup(popupHome, { closeButton: false, className: 'ch-home-popup', offset: [0, -10] });
+
+    if (state.screen === 'home' && !state.tour && state.stops.length === 0) {
+      lastBounds = lastBounds ? lastBounds.extend(homePoint) : L.latLngBounds([homePoint]);
+    } else if (state.screen === 'summary') {
       const routeRetour = !homeRoute?.coordinates?.length && depot ? cheminRoutier([[depot.lat, depotLng], homePoint]) : null;
-      const coords = homeRoute?.coordinates?.length
+      const coords = homeRoute?.coordinates?.length && !homeRoute?.approximate
         ? homeRoute.coordinates.map(([lng, lat]) => [lat, lng])
-        : (routeRetour ?? (depot ? [[depot.lat, depotLng], homePoint] : null));
-      // V1.1.2 D1 : sans tracé réel (réseau indisponible), pointillés gris sans halo.
-      const approximate = (!homeRoute?.coordinates?.length && !(routeRetour && routeRetour.length > 2)) || homeRoute?.approximate === true;
-      if (coords && approximate) {
-        L.polyline(coords, { color: '#B9B9BE', weight: 4, opacity: 0.9, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(markersLayer);
-      } else if (coords) {
+        : (routeRetour && routeRetour.length >= 2 ? routeRetour : null);
+      if (coords) {
         L.polyline(coords, { color: '#FFFFFF', weight: 10, opacity: 1, interactive: false }).addTo(markersLayer);
         L.polyline(coords, { color: '#0A0A0A', weight: 4, opacity: 1, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(markersLayer);
       }
@@ -946,29 +1352,44 @@ export function renderMap(state) {
     }
   }
 
-  if (document.body.classList.contains('role-bureau') && state.screen === 'tourtype' && preview) {
+  const previewPlanifieeChauffeur = state.screen === 'history' && Boolean(state.historyPlanned) && Boolean(preview);
+  if ((bodyHasClass('role-bureau') && state.screen === 'tourtype' && preview) || previewPlanifieeChauffeur) {
     clearSegments();
     const actifs = orderedStops.filter((stop) => !stop.skipped && Number.isFinite(stop.lat) && Number.isFinite(stop.lng));
-    const couleur = preview.tourColor ?? '#D11F2B';
+    const couleur = preview.tourColor ?? (previewPlanifieeChauffeur ? '#0A0A0A' : '#D11F2B');
     const hasDepot = depot && Number.isFinite(depot.lat) && Number.isFinite(depotLng);
     const retourDepot = state.settings?.returnToDepot !== false;
-    let coords = [];
+    let polylignes = [];
+    let suitePreview = [];
     if (Array.isArray(preview.geometry?.coordinates) && preview.geometry.coordinates.length >= 2) {
-      coords = preview.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      polylignes = [preview.geometry.coordinates.map(([lng, lat]) => [lat, lng])];
     } else if (hasDepot && actifs.length > 0) {
-      const suite = [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng])];
-      if (retourDepot) suite.push([depot.lat, depotLng]);
-      coords = cheminRoutier(suite); // sur les routes (ligne droite seulement en attendant le tracé)
+      suitePreview = [[depot.lat, depotLng], ...actifs.map((s) => [s.lat, s.lng])];
+      if (retourDepot) suitePreview.push([depot.lat, depotLng]);
+      polylignes = tronconsRoutiers(suitePreview);
     } else if (actifs.length >= 2) {
-      coords = cheminRoutier(actifs.map((s) => [s.lat, s.lng]));
+      suitePreview = actifs.map((s) => [s.lat, s.lng]);
+      polylignes = tronconsRoutiers(suitePreview);
     }
-    if (coords.length >= 2) {
+    if (suitePreview.length >= 2) majCapsuleTrace(suitePreview);
+    for (const coords of polylignes) {
+      if (coords.length < 2) continue;
       L.polyline(coords, {
         color: '#FFFFFF', weight: 10, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
       }).addTo(routeLayer);
       L.polyline(coords, {
         color: couleur, weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false,
       }).addTo(routeLayer);
+    }
+    if (polylignes.length > 0) {
+      const arretsPreview = [
+        ...actifs.map((s) => [s.lat, s.lng]),
+        ...(hasDepot ? [[depot.lat, depotLng]] : []),
+      ];
+      obtenirCoucheFleches(map).maj(
+        polylignes.map((points) => ({ points, done: false })),
+        arretsPreview,
+      );
     }
   } else if (showPlan && activePlan) {
     if (!activePlan.legs?.length && activePlan.geometry?.coordinates?.length) {
@@ -978,17 +1399,6 @@ export function renderMap(state) {
     } else {
       drawSegments(activePlan, orderedStops, tourForSegments, depot);
     }
-    // V1.1.2 D1 : un tronçon sans tracé réel est dessiné en pointillés gris ; la capsule
-    // le signale une fois par plan (jamais pendant l'édition de Réorganiser).
-    const approximate = !preview && !editing && !liveDraft
-      && (Array.isArray(activePlan?.legs) ? activePlan.legs : []).some((leg) => leg?.approximate);
-    const noticeKey = approximate ? JSON.stringify(activePlan.order ?? []) : null;
-    if (noticeKey && noticeKey !== approximateNoticeKey) {
-      void import('./ui/island.js').then(({ show }) => show({
-        icon: 'warning', title: 'Tracé approximatif, réseau indisponible', duration: 5000,
-      }));
-    }
-    approximateNoticeKey = noticeKey;
     if (activePlan.geometry?.coordinates?.length) {
       const points = activePlan.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
       const routeBounds = L.latLngBounds(points);
@@ -1000,12 +1410,21 @@ export function renderMap(state) {
   }
 
   const insets = mapInsets();
-  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${insets.paddingTopLeft[1]}:${insets.paddingBottomRight[1]}`;
+  const homeKey = (state.screen === 'home' || state.screen === 'summary') && home ? `${home.lat},${home.lng}` : '';
+  // V1.29 : les marges ne font plus partie de la clé — l'ouverture, la réduction
+  // ou l'agrandissement d'une fenêtre ne déclenchent plus de recadrage ici ;
+  // planifierRecadrageMarges() s'en charge une fois les marges stabilisées.
+  const fitKey = `${state.screen}:${state.fitToken}:${state.stops.length}:${state.tourTypeDetail?.id ?? ''}:${state.historyPlanned?.affectation?.id ?? ''}:${preview?.stops?.length ?? 0}:${preview?.tourColor ?? ''}:${archiveTour?.id ?? ''}:${homeKey}`;
   const screenChanged = lastScreen !== state.screen;
+  const fitTokenChanged = dernierFitTokenVvu !== state.fitToken;
+  // Un changement de fitToken ou d'écran lève le blocage laissé par un geste manuel.
+  if (screenChanged || fitTokenChanged) cadrageBloqueParUtilisateur = false;
+  let vientDeCadre = false;
   if (state.screen === 'addpoint' && addPointPoint) {
     // V1.1.2 D3 : formulaire plus haut ; l'épingle reste au centre de la bande de carte libre.
     lastFitKey = fitKey;
     panToVisible(L.latLng(addPointPoint), 15, !screenChanged);
+    vientDeCadre = true;
     // La feuille finit de monter après le premier cadrage : recadrage une fois en place.
     if (screenChanged) {
       window.setTimeout(() => {
@@ -1014,21 +1433,37 @@ export function renderMap(state) {
     }
   } else if (lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     lastFitKey = fitKey;
-    const isBureauTourType = document.body.classList.contains('role-bureau') && state.screen === 'tourtype';
-    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged && !isBureauTourType });
+    // Geste manuel en cours : aucun recadrage automatique (la clé reste synchronisée
+    // pour éviter un second cadrage à la levée du blocage).
+    if (!(cadrageBloqueParUtilisateur && !screenChanged)) {
+      const isBureauTourType = bodyHasClass('role-bureau') && state.screen === 'tourtype';
+      const centreActuel = typeof map.getCenter === 'function' ? map.getCenter() : null;
+      const grandSaut = !centreActuel || centreActuel.distanceTo(lastBounds.getCenter()) > 20000;
+      mouvementProgramme(() => map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: !screenChanged && !isBureauTourType && !grandSaut }));
+      vientDeCadre = true;
+      marquerCadrage(insets);
+    }
   } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
-    // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
     lastFitKey = fitKey;
-    // Aucun point : la carte se centre sur la position actuelle (zoom rue), sinon sur Paris.
-    if (lastUserPosition) panToVisible(L.latLng(lastUserPosition.lat, lastUserPosition.lng), 15, false);
-    else map.setView([48.8566, 2.3522], 12, { animate: false });
+    if (!(cadrageBloqueParUtilisateur && !screenChanged)) {
+      // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
+      // Aucun point : la carte se centre sur la position actuelle (zoom rue), sinon sur Paris.
+      if (lastUserPosition) panToVisible(L.latLng(lastUserPosition.lat, lastUserPosition.lng), 15, false);
+      else map.setView([48.8566, 2.3522], 12, { animate: false });
+      vientDeCadre = true;
+    }
   }
 
   lastScreen = state.screen;
+  dernierFitTokenVvu = state.fitToken;
 
   // À l'entrée d'un écran, le surlignage ne doit pas écraser le cadrage de la tournée
   // en centrant le marqueur sous le panneau : le recentrage manuel reste disponible.
-  if (state.highlightedStopId && !screenChanged) {
+  // V1.29 : le recentrage sur l'arrêt surligné n'a lieu que quand le surlignage CHANGE
+  // par rapport au rendu précédent, et jamais dans un rendu qui vient de faire un fitBounds.
+  const surlignageChange = state.highlightedStopId !== dernierSurlignageVvu;
+  dernierSurlignageVvu = state.highlightedStopId;
+  if (state.highlightedStopId && !screenChanged && surlignageChange && !vientDeCadre) {
     const marker = stopMarkers.get(state.highlightedStopId);
     if (marker) {
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1047,14 +1482,19 @@ export function cartePourTest() {
  };
 }
 
-/** Recentrage manuel demandé par le bouton flottant, avec un glissement doux. */
+/** Recentrage manuel demandé par le bouton flottant, avec un glissement doux.
+ *  V1.29 : appui sur « Recentrer » — lève le blocage laissé par un geste manuel
+ *  et mémorise les marges utilisées pour le prochain cadrage anti-rebond. */
 export function fitCurrentBounds() {
   if (!lastBounds || !map) return;
+  cadrageBloqueParUtilisateur = false;
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  map.fitBounds(lastBounds, {
-    ...mapInsets(),
+  const insets = mapInsets();
+  mouvementProgramme(() => map.fitBounds(lastBounds, {
+    ...insets,
     maxZoom: 15,
     animate: smooth,
     duration: smooth ? 0.6 : 0,
-  });
+  }));
+  marquerCadrage(insets);
 }

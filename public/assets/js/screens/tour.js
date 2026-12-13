@@ -1,6 +1,6 @@
 import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
-import { initSheet, sheetHandle } from '../ui/sheet.js';
+import { getPositionPanneau, initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatLeg, windowLabel } from '../ui/format.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
@@ -18,9 +18,12 @@ import { deltaFromOptimal, deltaLabel, evaluateOrder, moveItem, sameOrder } from
 import { ENSEIGNES, nomArret } from '../v11.js';
 import { dateTitre } from '../chauffeur-lg.js';
 import { ouvrirHeureDepart } from '../ui/lg-depart.js';
+import { enregistrerOrdreAffectation } from '../affectations.js';
+import { estEnLigne } from '../connectivite.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
+const approxRetries = new WeakSet();
 
 /** Remplit l'emplacement réservé, sans jamais bloquer l'affichage de la tournée. */
 function showSummary(slot, text) {
@@ -120,7 +123,7 @@ function lateBanner(state, tour) {
   const others = lateStops.length - 1;
   return el('div', { className: 'pl-late-banner', attrs: { role: 'alert' } }, [
     el('p', { className: 'pl-late-banner__text' }, [
-      el('strong', { text: `${first.stop.enseigne ? `${enseigneLabel(first.stop.enseigne)} · ` : ''}${splitLabel(first.stop.label)[0]}` }),
+      el('strong', { text: `${first.stop.enseigne ? `${enseigneLabel(first.stop.enseigne)} · ` : ''}${nomArret(first.stop).nom}` }),
       document.createTextNode(` : arrivée ~${clockLabel(first.detail?.arrival ?? '')}, créneau ${windowLabel(win)} dépassé de ${first.detail?.late_min ?? 0} min. `),
       document.createTextNode('Ordre retenu : le moins de retard au total.'),
     ]),
@@ -295,8 +298,61 @@ function departNode(state) {
   return el('span', { className: 'stat__time-wrap' }, [btn]);
 }
 
+/* ===== V1.29 : rendu conditionnel de la fenêtre « Tournée prête » =====
+   La fenêtre n'est reconstruite que si une donnée qu'elle affiche change.
+   Les références d'objets suffisent : setState remplace toujours les objets
+   modifiés, et connectivite.js n'écrit plus state.offline sans changement de
+   valeur (sinon chaque réponse API reconstruisait l'écran complet).
+   Retouche 2 : le compteur d'entrées sur l'écran (prime:screen-change, émis par
+   app.js avant chaque rendu du nouvel écran) fait partie de la clé — à chaque
+   entrée sur l'écran la fenêtre est reconstruite UNE fois (initSheet rappelé,
+   donc activeSheet, --sheet-visible-height et marges de la carte corrects) ;
+   tant qu'on reste sur l'écran, la règle actuelle s'applique. */
+
+let derniereCleRenduTour = null;
+let dernierTourAnime = null;
+let entreesSurEcranTour = 0;
+
+window.addEventListener('prime:screen-change', (event) => {
+  if (event.detail?.screen === SCREENS.TOUR) entreesSurEcranTour += 1;
+});
+
+function cleDeRenduTour(state) {
+  return [
+    entreesSurEcranTour,
+    state.tour,
+    state.tourEdit,
+    state.stops,
+    state.depot,
+    state.departAt,
+    state.loading,
+    state.offline,
+    state.settings,
+    state.loadedTourType,
+    state.liveTour,
+    state.tourReturnToDepot,
+  ];
+}
+
+function memeCleRendu(a, b) {
+  return Array.isArray(a) && Array.isArray(b)
+    && a.length === b.length
+    && a.every((valeur, index) => valeur === b[index]);
+}
+
 /** Construit l'écran « Tournée prête » (maquette D5). */
 export function renderTour(root, state) {
+  const cle = cleDeRenduTour(state);
+  // Clé identique et fenêtre déjà présente : rien de neuf à afficher — on ne
+  // touche pas au DOM (position du panneau, défilement et chiffres intacts).
+  if (memeCleRendu(cle, derniereCleRenduTour) && root.children?.length) return;
+  derniereCleRenduTour = cle;
+
+  // Quand une reconstruction est nécessaire, le cran du panneau et le défilement
+  // de la liste d'avant sont conservés.
+  const positionAvant = getPositionPanneau();
+  const scrollTopAvant = root.querySelector?.('.sheet-scroll')?.scrollTop ?? 0;
+
   clear(root);
   const tour = state.tour;
   if (!tour) {
@@ -307,7 +363,7 @@ export function renderTour(root, state) {
   }
 
   if (state.tourEdit) {
-    renderEditor(root, state);
+    renderEditor(root, state, positionAvant);
     return;
   }
 
@@ -353,9 +409,30 @@ export function renderTour(root, state) {
 
   const fixed = el('div', { className: 'pl-fixed' }, [
     card,
+    tour.matrixSource === 'approx'
+      ? el('div', { className: 'notice notice--warning', attrs: { role: 'status' } }, [
+        icon('warning', 16),
+        el('span', { text: 'Ordre approximatif, réseau de calcul indisponible' }),
+        el('button', {
+          type: 'button',
+          className: 'notice__action',
+          text: 'Recalculer',
+          on: {
+            click: () => void planTour({ affectationId: tour.affectationId ?? null, depot: tour.depot ?? null }),
+          },
+        }),
+      ])
+      : null,
     lateBanner(state, tour),
     orderSection(state, custom, settings),
   ]);
+
+  if (tour.matrixSource === 'approx' && !tour.custom && !state.offline && estEnLigne() && !state.loading && !approxRetries.has(tour)) {
+    approxRetries.add(tour);
+    queueMicrotask(() => {
+      void planTour({ affectationId: tour.affectationId ?? null, depot: tour.depot ?? null });
+    });
+  }
 
   // Ordre de passage : le dépôt d'abord (départ), puis les arrêts et le retour.
   const depotCity = cityOf(state.depot?.label);
@@ -397,9 +474,15 @@ export function renderTour(root, state) {
     attrs: { 'aria-label': 'Résultat de la tournée' },
   }, [header, fixed, content, el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton])]);
 
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
-  animateCounters(sheet);
+  content.scrollTop = scrollTopAvant;
+  // V1.29 : les chiffres ne recomptent que pour une NOUVELLE tournée (référence
+  // différente de la dernière animée), jamais sur une simple mise à jour.
+  if (tour !== dernierTourAnime) {
+    dernierTourAnime = tour;
+    animateCounters(sheet);
+  }
 }
 
 /* ===== « Réorganiser la tournée » (maquettes R1–R4, validées le 29/11/2026) ===== */
@@ -463,7 +546,7 @@ function lockedRow(state, label, eta, leg, last, exact = false) {
 }
 
 /** Écran d'édition : même panneau, poignées ⠿, chiffres recalculés en direct. */
-function renderEditor(root, state) {
+function renderEditor(root, state, positionAvant = null) {
   const tour = state.tour;
   const edit = state.tourEdit;
   const ctx = editContext(state);
@@ -508,10 +591,12 @@ function renderEditor(root, state) {
     const stop = state.stops.find((item) => item.id === id);
     if (!stop) return;
     const leg = evaluation.legs[index];
-    const handle = gripButton(splitLabel(stop.label)[0], index, edit.order.length);
+    const { nom, adresse } = nomArret(stop);
+    const handle = gripButton(nom, index, edit.order.length);
     const row = orderRow({
       dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(evaluation.detail ?? []).some((item) => item.id === id && item.late_min > 0) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
-      label: stop.label,
+      label: adresse,
+      name: nom,
       eta: evaluation.eta[id],
       leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
       className: `pl-order--editable${changedIds.has(id) ? ' is-moved' : ''}`,
@@ -537,7 +622,7 @@ function renderEditor(root, state) {
     attrs: { 'aria-label': 'Réorganiser la tournée' },
   }, [header, fixed, content, footer]);
 
-  initSheet(sheet, { header, scroller: content });
+  initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
   content.scrollTop = editScrollTop;
   attachDrag(list, content, { getOrder: () => getState().tourEdit?.order ?? [], apply: applyOrder });
@@ -580,16 +665,19 @@ async function saveOrder() {
   const previousTour = state.tour;
   const optimizedTour = state.optimizedTour ?? (previousTour.custom ? null : previousTour);
   const optimal = previousTour.optimal ?? null;
+  const affectationId = previousTour.affectationId ?? null;
+  const depot = previousTour.depot ?? null;
 
   if (optimal?.order && sameOrder(edit.order, optimal.order) && optimizedTour) {
     finishSave(optimizedTour, previousTour, optimizedTour);
+    if (affectationId) void enregistrerOrdreAffectation(affectationId, null);
     return;
   }
 
   let saved = null;
   if (!state.offline) {
     try {
-      saved = await planTour({ fixedOrder: edit.order, optimal });
+      saved = await planTour({ fixedOrder: edit.order, optimal, affectationId, depot });
     } catch {
       saved = null;
     }
@@ -599,6 +687,11 @@ async function saveOrder() {
     show({ icon: 'info', title: 'Ordre enregistré hors ligne', detail: 'Durées estimées sur l’appareil', duration: 3000 });
   }
   finishSave(saved, previousTour, optimizedTour);
+  if (affectationId) {
+    const byId = new Map(getState().stops.map((s) => [s.id, s]));
+    const placeIds = edit.order.map((id) => byId.get(id)?.placeId).filter(Boolean);
+    if (placeIds.length > 0) void enregistrerOrdreAffectation(affectationId, placeIds);
+  }
 }
 
 function finishSave(tour, previousTour, optimizedTour) {
@@ -631,10 +724,14 @@ function finishSave(tour, previousTour, optimizedTour) {
 /** « Revenir à l'ordre optimisé » : instantané si l'optimisation est en mémoire, sinon nouveau calcul. */
 async function resetToOptimal() {
   const state = getState();
+  const affectationId = state.tour?.affectationId ?? null;
+  const depot = state.tour?.depot ?? null;
   if (state.optimizedTour && !state.optimizedTour.custom) {
     finishSave(state.optimizedTour, state.tour, state.optimizedTour);
+    if (affectationId) void enregistrerOrdreAffectation(affectationId, null);
     return;
   }
   setState({ fitToken: state.fitToken + 1 });
-  await planTour();
+  await planTour({ affectationId, depot });
+  if (affectationId) void enregistrerOrdreAffectation(affectationId, null);
 }

@@ -6,11 +6,13 @@ use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Support\Database;
+use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Repositories\AffectationsRepository;
 use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -18,6 +20,8 @@ use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\NotificationService;
+use PrimeLogistics\Services\ConflitHoraireService;
 use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
@@ -37,7 +41,8 @@ $creerRepartitionService = static function () use ($buildRouting): RepartitionSe
     $tsp = new TspSolver(
         (int) Config::get('optimizer.exact_max', 14),
         (int) Config::get('optimizer.two_opt_passes', 12),
-        (int) Config::get('optimizer.multi_starts', 10)
+        (int) Config::get('optimizer.multi_starts', 10),
+        (int) Config::get('optimizer.time_budget_ms', 1500)
     );
 
     return new RepartitionService(
@@ -45,7 +50,8 @@ $creerRepartitionService = static function () use ($buildRouting): RepartitionSe
         $routing['tomtom'],
         $tsp,
         (array) Config::get('prediction', []),
-        (string) Config::get('app.timezone', 'Europe/Paris')
+        (string) Config::get('app.timezone', 'Europe/Paris'),
+        (array) Config::get('optimizer', [])
     );
 };
 
@@ -60,12 +66,35 @@ $router->register('repartition.disponibles', static function (Request $request) 
     $entrepriseId = (string) $session['entreprise_id'];
     $utilisateurs = (new UtilisateursRepository($pdo, $entrepriseId))->listActifs();
     $affectations = (new AffectationsRepository($pdo, $entrepriseId))->duJour($date);
+    $statsService = new TourTypeStatsService($pdo);
+    $dureesCache = [];
 
     $parChauffeur = [];
     foreach ($affectations as $aff) {
         $cid = (string) $aff['chauffeur_id'];
+        $ttId = (string) $aff['tournee_type_id'];
+        if (!isset($dureesCache[$ttId])) {
+            $dureesCache[$ttId] = $statsService->dureeEstimeeTourneeType($entrepriseId, $ttId);
+        }
+        $debutStr = $aff['depart_prevu'] !== null ? substr((string) $aff['depart_prevu'], 0, 5) : '05:00';
+        $finMin = ConflitHoraireService::heureEnMinutes($debutStr) + (int) round($dureesCache[$ttId] / 60);
+        $finStr = '~' . ConflitHoraireService::minutesEnHeure($finMin);
+
         if (!isset($parChauffeur[$cid])) {
-            $parChauffeur[$cid] = (string) $aff['tournee_type_nom'];
+            $parChauffeur[$cid] = [
+                'nom' => (string) $aff['tournee_type_nom'],
+                'depart_prevu' => $aff['depart_prevu'] !== null ? $debutStr : null,
+                'fin_estimee' => $finStr,
+                'affectations' => [],
+            ];
+        }
+        if ((string) ($aff['statut'] ?? 'prevue') === 'prevue' || (string) ($aff['statut'] ?? '') === 'en_cours') {
+            $parChauffeur[$cid]['affectations'][] = [
+                'id' => (string) $aff['id'],
+                'nom' => (string) $aff['tournee_type_nom'],
+                'debut' => $debutStr,
+                'fin' => $finStr,
+            ];
         }
     }
 
@@ -81,7 +110,10 @@ $router->register('repartition.disponibles', static function (Request $request) 
             'nom' => (string) $u['nom'],
             'initiales' => RepartitionService::initiales((string) $u['nom']),
             'deja_affecte' => $dejaAffecte,
-            'tournee_nom' => $dejaAffecte ? $parChauffeur[$id] : null,
+            'tournee_nom' => $dejaAffecte ? $parChauffeur[$id]['nom'] : null,
+            'depart_prevu' => $dejaAffecte ? $parChauffeur[$id]['depart_prevu'] : null,
+            'fin_estimee' => $dejaAffecte ? $parChauffeur[$id]['fin_estimee'] : null,
+            'affectations' => $dejaAffecte ? $parChauffeur[$id]['affectations'] : [],
         ];
     }
 
@@ -128,6 +160,9 @@ $router->register('repartition.calculer', static function (Request $request) use
         }
         if (!isset($pointsById[$pid])) {
             Response::error('POINT_NOT_FOUND', 'Un des points sélectionnés est introuvable.', 404);
+        }
+        if (!empty($pointsById[$pid]['archive'])) {
+            Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être inclus dans une répartition.', 409);
         }
         $vusPoints[$pid] = true;
         $points[] = $pointsById[$pid];
@@ -220,9 +255,16 @@ $router->register('repartition.evaluer', static function (Request $request) use 
         if (!is_array($item)) {
             Response::error('INVALID_REPARTITION', 'Format de tournée invalide.', 400);
         }
+        $pointIdsItem = is_array($item['point_ids'] ?? null) ? array_values($item['point_ids']) : [];
+        foreach ($pointIdsItem as $rawPid) {
+            $pid = is_string($rawPid) ? trim($rawPid) : '';
+            if ($pid !== '' && isset($pointsById[$pid]) && !empty($pointsById[$pid]['archive'])) {
+                Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être inclus dans une répartition.', 409);
+            }
+        }
         $tourneesInput[] = [
             'chauffeur_id' => is_string($item['chauffeur_id'] ?? null) ? (string) $item['chauffeur_id'] : '',
-            'point_ids' => is_array($item['point_ids'] ?? null) ? array_values($item['point_ids']) : [],
+            'point_ids' => $pointIdsItem,
         ];
     }
 
@@ -293,7 +335,7 @@ $router->register('repartition.affecter', static function (Request $request) use
 
     $pointsById = [];
     foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {
-        $pointsById[(string) $lieu['id']] = true;
+        $pointsById[(string) $lieu['id']] = $lieu;
     }
     $chauffeursById = [];
     foreach ((new UtilisateursRepository($pdo, $entrepriseId))->listActifs() as $u) {
@@ -328,6 +370,9 @@ $router->register('repartition.affecter', static function (Request $request) use
             }
             if (!isset($pointsById[$pid])) {
                 Response::error('POINT_NOT_FOUND', 'Un des points sélectionnés est introuvable.', 404);
+            }
+            if (!empty($pointsById[$pid]['archive'])) {
+                Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être inclus dans une répartition.', 409);
             }
             $vusPts[$pid] = true;
             $pointIds[] = $pid;
@@ -401,6 +446,18 @@ $router->register('repartition.affecter', static function (Request $request) use
             $pdo->rollBack();
         }
         throw $error;
+    }
+
+    try {
+        $notifService = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+        foreach ($creees as $c) {
+            $notifService->notifier($c['chauffeur_id'], 'planifiee', $c['affectation_id'], $date, $c['nom']);
+        }
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'repartition.affecter : échec notification post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
     }
 
     Response::success([

@@ -4,14 +4,22 @@
 // Rafraîchi toutes les 20 s UNIQUEMENT quand l'écran est ouvert et la page visible.
 
 import { clear, el, icon } from './ui/dom.js';
-import { apiRequest } from './api.js';
+import { iconeLv } from './livraison/ui.js';
+import { formatHeure24 } from './ui/format.js';
+import { apiRequest, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
+import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
-import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from './map.js';
+import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
+import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance } from './map.js';
 import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
+import { obtenirCoucheFleches } from './route-arrows.js';
 import { loadSettings } from './storage.js';
+import { estEnLigne } from './connectivite.js';
+import { publierLive, signalerEnDirectActif } from './menubar-donnees.js';
+import { alertesCoupees } from './menubar-notifs.js';
 import {
   animerEntreeNotification,
   animerSortieNotification,
@@ -25,11 +33,12 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 let minuteur = 0;
 let hoteFenetre = null;          // nœud .win-body de la fenêtre basse à mettre à jour
 let clickTour = null;            // rappel de clic sur une carte de tournée
+let surCharge = null;            // rappel après chargement réussi de live.today
 let generation = 0;              // invalide les appels asynchrones après sortie de l'écran
-const repliees = new Set();    // tournées terminées repliées par l'utilisateur
 const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
 const echecsAcquittes = new Set(); // échecs déjà fermés ou ouverts par l'utilisateur
 let dernierSuccesLf = '--:--';
+let dejaCharge = false;
 
 function couleurPour(tour) {
   return couleurTournee(tour?.tournee_type?.nom);
@@ -83,7 +92,7 @@ function heureCourte(dh) {
 }
 
 function minutes(numero) {
-  return `${Math.round(Math.abs(Number(numero) || 0))} min`;
+  return formaterDuree(numero);
 }
 
 /** Chiffres En cours · Livrées · Échecs · Retards (retard = écart > 5 min). */
@@ -96,7 +105,7 @@ function chiffresDirect(tours) {
     if (tour.statut === 'en_cours') enCours += 1;
     livrees += Number(tour.compteurs?.livres || 0);
     echecs += Number(tour.compteurs?.echecs || 0);
-    if (Number(tour.ecart_min) > 5) retards += 1;
+    if (tour.statut === 'en_cours' && !tour.en_pause && estEnRetard(tour.ecart_min)) retards += 1;
   }
   return { enCours, livrees, echecs, retards };
 }
@@ -123,9 +132,11 @@ function pastilleEcart(tour) {
   }
   const ecart = tour.ecart_min;
   if (ecart === null || ecart === undefined) return null;
-  if (Number(ecart) > 5) return el('span', { className: 'tag tag--late', text: `En retard de ${minutes(ecart)}` });
-  if (Number(ecart) < -5) return el('span', { className: 'tag tag--ok', text: `En avance de ${minutes(ecart)}` });
-  return el('span', { className: 'tag tag--ok', text: 'À l\u2019heure' });
+  return el('span', {
+    className: `tag tag--ecart${estEnRetard(ecart) ? ' tag--late' : ''}`,
+    style: styleEcart(ecart),
+    text: texteEcart(ecart),
+  });
 }
 
 /** Carte d'une tournée : pastille, nom, état, barre de progression, compteurs. */
@@ -134,7 +145,7 @@ function carteTournee(tour, lignesStatut, onClick) {
   const total = Number(tour.compteurs?.total || 0);
   const livres = Number(tour.compteurs?.livres || 0);
   const echecs = Number(tour.compteurs?.echecs || 0);
-  const enRetard = !tour.en_pause && tour.statut === 'en_cours' && Number(tour.ecart_min) > 5;
+  const enRetard = !tour.en_pause && tour.statut === 'en_cours' && couleurHaloEcart(tour.ecart_min) !== null;
   const chauffeur = nomCourt(tour.chauffeur?.nom) || '—';
 
   let sousTexte = '';
@@ -149,6 +160,21 @@ function carteTournee(tour, lignesStatut, onClick) {
     sousTexte = `Départ prévu ${heureCourte(tour.depart_prevu)}`;
   }
 
+  const enAttente = (tour.arrets ?? []).reduce((acc, a) => {
+    const l = a.livraison;
+    return acc + (l ? Math.max(0, Number(l.medias_declares || 0) - Number(l.medias_recus || 0)) : 0);
+  }, 0);
+  const ligneSync = enAttente > 0
+    ? el('div', { className: 'sd-card__sync' }, [
+      (() => {
+        const ico = iconeLv('fleche-haut', { taille: 12, couleur: '#0A6CE0', epaisseur: 2.4 });
+        ico.classList.add('sd-sync-arrow');
+        return ico;
+      })(),
+      document.createTextNode(`${enAttente} photo${enAttente > 1 ? 's' : ''} en cours d'envoi`),
+    ])
+    : null;
+
   const corps = [
     el('div', { className: 'sd-card__top' }, [
       el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
@@ -159,6 +185,7 @@ function carteTournee(tour, lignesStatut, onClick) {
     ]),
     barreProgression(tour),
     sousTexte !== '' ? el('div', { className: 'sub num ell', text: sousTexte }) : null,
+    ligneSync,
     ...lignesStatut,
   ];
 
@@ -346,11 +373,11 @@ function depotEntrepriseLatLng() {
 }
 
 export function iconeCamion(tour, couleur) {
-  const enRetard = !tour?.en_pause && Number(tour?.ecart_min) > 5;
+  const couleurHalo = tour?.en_pause ? null : couleurHaloEcart(tour?.ecart_min);
   const fond = tour?.en_pause ? '#8E8E93' : couleur;
   const initiales = tour?.chauffeur?.initiales || initialesNom(tour?.chauffeur?.nom);
-  const halo = enRetard
-    ? el('span', { className: 'sd-truck-halo', style: { background: couleur } })
+  const halo = couleurHalo
+    ? el('span', { className: 'sd-truck-halo', style: { background: couleurHalo } })
     : null;
   const cercle = el('span', {
     className: 'sd-truck',
@@ -374,6 +401,8 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
   const depotPoint = depotEntrepriseLatLng();
   const boundsPts = [depotPoint];
   const actives = trierTournees(tours.filter((tour) => tour.statut === 'en_cours'));
+  const arrowSegs = [];
+  const arrowStops = [depotPoint];
   for (const tour of actives) {
     const couleur = couleurPour(tour);
     const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
@@ -435,12 +464,16 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
         interactive: false,
       }).addTo(calque);
       boundsPts.push(...ligneReste);
+      arrowSegs.push({ points: ligneReste, done: false });
+    }
+    for (const a of arrets) {
+      arrowStops.push([a.lat, a.lng]);
     }
 
     if (pos) {
       const marqueur = window.L.marker(pos, {
         icon: iconeCamion(tour, couleur),
-        zIndexOffset: !tour.en_pause && Number(tour.ecart_min) > 5 ? 300 : 200,
+        zIndexOffset: !tour.en_pause && estEnRetard(tour.ecart_min) ? 300 : 200,
       }).addTo(calque);
       if (onClickTour) marqueur.on('click', () => onClickTour(tour));
       boundsPts.push(pos);
@@ -452,6 +485,7 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
     hautEl: hasNotif ? document.querySelector('#bureau-root .sd-notif') : null,
     animate: false,
   });
+  obtenirCoucheFleches(carte).maj(getAffichageCarte().traces ? arrowSegs : [], arrowStops);
   for (const tour of actives) {
     demanderTraceTournee(tour, depotPoint, () => {
       if (gen === generation) dessinerCarte(tours, gen, hasNotif, onClickTour);
@@ -471,19 +505,13 @@ function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
   const chiffres = chiffresDirect(liste);
   const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
   const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
-  const terminees = trierTournees(liste.filter((tour) => tour.statut === 'terminee'));
+  // V1.4 : une tournée terminée quitte « En direct » (elle reste dans l'Historique) ;
+  // ses livraisons et échecs restent comptés dans les chiffres du jour.
+  const toutesTerminees = liste.length > 0 && liste.every((tour) => tour.statut === 'terminee');
 
   const cartes = [];
   enCours.forEach((tour) => cartes.push(carteTournee(tour, [], onClickTour ? () => onClickTour(tour) : null)));
   pasParties.forEach((tour) => cartes.push(carteTournee(tour, [], null)));
-  terminees.forEach((tour) => {
-    const replie = repliees.has(tour.id);
-    cartes.push(carteTournee(tour,
-      replie ? [] : [el('div', { className: 'sub num', text: `Terminée à ${heureCourte(tour.fin_reelle)}` })],
-      () => {
-        if (repliees.has(tour.id)) repliees.delete(tour.id); else repliees.add(tour.id);
-      }));
-  });
 
   const kpis = el('div', { className: 'gc sd-kpis' }, [
     el('div', { className: 'sd-kpi' }, [
@@ -506,7 +534,10 @@ function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
 
   const listWrap = el('div', { className: 'sd-list' }, cartes.length > 0
     ? cartes
-    : [el('div', { className: 'gc sd-empty', text: 'Aucune tournée prévue pour aujourd’hui.' })]);
+    : [el('div', {
+      className: 'gc sd-empty',
+      text: toutesTerminees ? 'Toutes les tournées du jour sont terminées.' : 'Aucune tournée prévue pour aujourd’hui.',
+    })]);
 
   return [kpis, horsLigne ? bandeauHorsLigne() : null, listWrap].filter(Boolean);
 }
@@ -522,6 +553,10 @@ function cacherNotificationEchec() {
 }
 
 function afficherNotificationEchec(echecs) {
+  if (alertesCoupees()) {
+    cacherNotificationEchec();
+    return false;
+  }
   const env = globalThis.document?.body?.dataset?.env === 'prod' ? 'prod' : 'dev';
   if (loadSettings(env).notifEchecs === false) {
     cacherNotificationEchec();
@@ -576,7 +611,8 @@ function afficherNotificationEchec(echecs) {
         click: () => {
           acquitter();
           animerSortieNotification(notif, () => { notif.hidden = true; });
-          setState({ enDirectDetailId: String(dernier.tour.id) });
+          const tourId = String(dernier.tour.id);
+          setState({ enDirectDetailId: obtenirTour(tourId) ? tourId : null });
         },
       },
     }),
@@ -592,12 +628,13 @@ function afficherNotificationEchec(echecs) {
 }
 
 /** Charge live.today et met à jour fenêtre + carte (un seul appel). */
-export async function chargerEnDirect({ fenetre, onClickTour, initial = false }) {
+export async function chargerEnDirect({ fenetre, onClickTour, onCharge = surCharge, initial = false }) {
   const gen = generation;
   if (initial) demarrerRebondDock('endirect');
   try {
     const data = await apiRequest('live.today');
     if (gen !== generation) return;
+    publierLive(data);
     const liste = Array.isArray(data?.tours) ? data.tours : [];
     toursParId.clear();
     for (const tour of liste) {
@@ -614,17 +651,43 @@ export async function chargerEnDirect({ fenetre, onClickTour, initial = false })
     }
     const hasNotif = afficherNotificationEchec(echecsNonAcquittes);
 
-    const horsLigne = globalThis.navigator?.onLine === false;
+    const horsLigne = !estEnLigne();
     if (!horsLigne) {
-      dernierSuccesLf = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      dernierSuccesLf = formatHeure24(new Date());
     }
     const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour });
     fenetre.replaceChildren(...contenu);
+    dejaCharge = true;
     dessinerCarte(liste, gen, hasNotif, onClickTour);
-  } catch {
+    try {
+      onCharge?.(liste);
+    } catch {
+      // Un rappel en erreur n'interrompt pas la diffusion de l'événement.
+    }
+    globalThis.document?.dispatchEvent?.(new CustomEvent('pl-endirect-charge', { detail: { tours: liste } }));
+  } catch (error) {
     if (gen !== generation) return;
-    if (!fenetre.querySelector('.sd-offline')) {
-      fenetre.prepend(bandeauHorsLigne());
+    const motif = formaterErreurApi(error);
+    if (dejaCharge) {
+      if (!fenetre.querySelector('.sd-offline')) {
+        fenetre.prepend(bandeauHorsLigne());
+      }
+      notifierBureau(motif, { ton: 'warning', duree: 3500 });
+    } else {
+      fenetre.replaceChildren(
+        el('div', { className: 'win-body planning-error' }, [
+          el('div', { className: 'notice notice--warning' }, [
+            icon('warning', 16),
+            el('span', { text: motif }),
+          ]),
+          el('button', {
+            type: 'button',
+            className: 'pill pg',
+            text: 'Réessayer',
+            on: { click: () => void chargerEnDirect({ fenetre, onClickTour, initial: true }) },
+          }),
+        ]),
+      );
     }
   } finally {
     if (initial) arreterRebondDock('endirect');
@@ -633,20 +696,22 @@ export async function chargerEnDirect({ fenetre, onClickTour, initial = false })
 
 /** Reprise immédiate au retour au premier plan, sans appel en arrière-plan. */
 function quandVisibilite() {
-  if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre) return;
+  if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre?.isConnected) return;
   void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
 }
 
 /** Démarre le rafraîchissement (20 s) : écran ouvert ET page visible seulement. */
-export function demarrerEnDirect({ fenetre, onClickTour }) {
+export function demarrerEnDirect({ fenetre, onClickTour, onCharge }) {
   arreterEnDirect();
+  signalerEnDirectActif(true);
   hoteFenetre = fenetre;
   clickTour = onClickTour ?? null;
-  void chargerEnDirect({ fenetre, onClickTour, initial: true });
+  surCharge = typeof onCharge === 'function' ? onCharge : null;
+  void chargerEnDirect({ fenetre, onClickTour, onCharge: surCharge, initial: true });
 
   minuteur = globalThis.setInterval(() => {
-    if (globalThis.document?.visibilityState !== 'visible') return;
-    void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
+    if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre?.isConnected) return;
+    void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour, onCharge: surCharge });
   }, 20000);
 
   globalThis.document?.addEventListener('visibilitychange', quandVisibilite);
@@ -654,12 +719,15 @@ export function demarrerEnDirect({ fenetre, onClickTour }) {
 
 /** Arrêt en quittant l'écran (aucun appel en arrière-plan). */
 export function arreterEnDirect() {
+  signalerEnDirectActif(false);
   generation += 1;
+  dejaCharge = false;
   if (minuteur) clearInterval(minuteur);
   minuteur = 0;
   globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);
   hoteFenetre = null;
   clickTour = null;
+  surCharge = null;
   cacherNotificationEchec();
   clearBureauLiveLayer();
 }

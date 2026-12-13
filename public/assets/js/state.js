@@ -13,6 +13,7 @@ export const SCREENS = {
   // V1.2 M4c : planning de la semaine et feuille « Affectation ».
   PLANNING: 'planning',
   AFFECTATION: 'affectation',
+  PROBLEMES: 'problemes',
   // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
   EQUIPE: 'equipe',
   RGPD: 'rgpd',
@@ -23,6 +24,19 @@ export const SCREENS = {
   POINTS: 'points',
   // V1.3.1 : répartition automatique.
   REPARTITION: 'repartition',
+  // V1.3.x : tournée libre ponctuelle.
+  TOURNEE_LIBRE: 'tourneelibre',
+  // V1.3.x : historique des tournées de l'encadrement.
+  HISTORIQUE: 'historique',
+  // V1.3.x : page Historique dédiée au chauffeur.
+  HISTORIQUE_CHAUFFEUR: 'historiquechauffeur',
+  // V1.4 : page Envois dédiée au chauffeur.
+  ENVOIS: 'envois',
+  // V1.4 : configuration livraison (admin).
+  ACTIVITE: 'activite',
+  PARAMETRES_LIVRAISON: 'parametreslivraison',
+  PRODUITS: 'produits',
+  PREPARATION: 'preparation',
 };
 
 let demoTour = null;
@@ -64,9 +78,12 @@ function initialState() {
     historyMonth: null,
     historyDay: null,
     historyDetail: null,
+    historyPlanned: null,
+    historyPlannedEdit: null,
     // V1.3.2 : Calendrier chauffeur — vue « semaine » (par défaut) ou « mois », semaine affichée.
     historyView: 'semaine',
     historyWeek: 0,
+    historyReturnScreen: null,
     historyLoading: false,
     historyError: null,
     addMode: 'addresses',
@@ -102,6 +119,8 @@ function initialState() {
     // V1.2 M4c : planning de la semaine et feuille « Affectation ».
     planningDate: null,
     planningWeek: null,
+    planningProblemes: null,
+    problemesOrigine: null,
     planningLoading: false,
     planningError: false,
     planningCopyLoading: false,

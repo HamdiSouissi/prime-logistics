@@ -18,24 +18,34 @@ import { renderTour } from './screens/tour.js';
 import { renderLive } from './screens/live.js';
 import { renderSummary } from './screens/summary.js';
 import { renderHistory } from './screens/history.js';
+import { renderHistoriqueChauffeur } from './screens/historique-chauffeur.js';
+import { renderEnvois } from './screens/envois.js';
 import { renderSettings } from './screens/settings.js';
 import { renderEquipe } from './screens/equipe.js';
 import { renderRgpd } from './screens/rgpd.js';
 import { renderShare } from './screens/share.js';
 import { renderFailure, cancelFailure } from './screens/failure.js';
-import { renderTourTypes } from './screens/tourtypes.js';
+import { quitterTourTypes, renderTourTypes } from './screens/tourtypes.js';
 import { renderTourTypeDetail } from './screens/tourtype.js';
 import { renderAddPoint } from './screens/addpoint.js';
 import { renderImportReview } from './screens/importreview.js';
 import { renderLogin } from './screens/login.js';
 import { renderPassword } from './screens/password.js';
 import { renderPlanning } from './screens/planning.js';
+import { renderProblemes } from './screens/problemes.js';
 import { renderAffectation } from './screens/affectation.js';
 import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
 import { quitterRepartition, renderRepartition } from './screens/repartition.js';
+import { quitterTourneeLibre, renderTourneeLibre } from './screens/tournee-libre.js';
+import { quitterHistorique, renderHistorique } from './screens/historique.js';
+import { renderActivite } from './screens/activite.js';
+import { renderParametresLivraison } from './screens/parametres-livraison.js';
+import { renderProduits } from './screens/produits.js';
+import { renderPreparation } from './screens/preparation.js';
+import { demarrerSynchroCatalogue } from './livraison/produits.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
-  cleDockPourEcran, getDockElement,
+  cleDockPourEcran, getDockElement, rafraichirCompteursDock,
 } from './liquid-glass.js';
 import {
   animerContenuFenetre, animerEntreeBureau, animerFermetureFeuille,
@@ -47,10 +57,13 @@ import {
   memoriserScrollReglages, restaurerScrollReglages,
 } from './chauffeur-lg.js';
 import { chargerPlanning, openPlanning } from './planning-actions.js';
-import { applyAuthOutcome, estModeCompte, getUtilisateur, initAuth } from './auth.js';
+import { applyAuthOutcome, chargerConfigLivraison, demanderStockagePersistant, estModeCompte, getApercu, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
+import { openRefreshSheet } from './refresh.js';
+import { synchroniserNotificationsChauffeur } from './notifications.js';
+import { initialiserPush, proposerNotificationsSiPertinent, synchroniserAbonnementPush } from './push.js';
 import { markLoaderTask, onLoaderDone, startLoader } from './loader.js';
 import { ouvrirPartage } from './share.js';
 import { initInstall, offerInstall, openGuideFromQr, openInstallGuide } from './install.js';
@@ -60,8 +73,10 @@ import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
 import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
 import { arreterEnDirect } from './live-direct.js';
+import { demarrerConnectivite, estEnLigne, forcerReconnexion, surConnectivite } from './connectivite.js';
 import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
+import { formatHeure24 } from './ui/format.js';
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -71,6 +86,9 @@ const roots = {
   live: document.getElementById('live-screen'),
   summary: document.getElementById('summary-screen'),
   history: document.getElementById('history-screen'),
+  historiqueChauffeur: document.getElementById('historiquechauffeur-screen'),
+  envois: document.getElementById('envois-screen'),
+  preparation: document.getElementById('preparation-screen'),
   settings: document.getElementById('settings-screen'),
   failure: document.getElementById('failure-screen'),
   tourtypes: document.getElementById('tourtypes-screen'),
@@ -82,7 +100,9 @@ const roots = {
   password: document.getElementById('password-screen'),
   // V1.2 M4c : planning de la semaine et feuille « Affectation ».
   planning: document.getElementById('planning-screen'),
+  problemes: document.getElementById('problemes-screen'),
   repartition: document.getElementById('repartition-screen'),
+  tourneelibre: document.getElementById('tourneelibre-screen'),
   affectation: document.getElementById('affectation-screen'),
   // V1.2 M4d : Équipe (admin) et « Données et géolocalisation ».
   equipe: document.getElementById('equipe-screen'),
@@ -91,7 +111,11 @@ const roots = {
   // V1.2 Design LG : fenêtre de bureau (En direct, Statistiques, Points).
   endirect: document.getElementById('endirect-screen'),
   stats: document.getElementById('stats-screen'),
+  historique: document.getElementById('historique-screen'),
   points: document.getElementById('points-screen'),
+  activite: document.getElementById('activite-screen'),
+  parametreslivraison: document.getElementById('parametreslivraison-screen'),
+  produits: document.getElementById('produits-screen'),
   offline: document.getElementById('offline-banner'),
   install: document.getElementById('install-root'),
   island: document.getElementById('island-root'),
@@ -214,6 +238,23 @@ function paintRecenter(button) {
   button.replaceChildren(icon('navigate', 20, following ? { fill: true } : {}));
 }
 
+/** Bouton rond Actualiser en verre, toujours visible côté chauffeur à gauche de Recentrer. */
+function refreshButton() {
+  const button = el('button', {
+    type: 'button',
+    className: 'icon-button map-refresh',
+    attrs: { 'aria-label': 'Actualiser', title: 'Actualiser' },
+    on: {
+      click: () => {
+        openRefreshSheet({
+          onStart: () => button.classList.add('is-spinning'),
+          onEnd: () => button.classList.remove('is-spinning'),
+        });
+      },
+    },
+  }, [icon('refresh', 19)]);
+  return button;
+}
 /** Bouton flottant au-dessus du panneau : sa position suit la hauteur visible écrite par sheet.js. */
 function recenterButton() {
   const button = el('button', {
@@ -301,7 +342,7 @@ function liveChrono(state) {
   const tour = state.liveTour;
   if (!tour || !Array.isArray(tour.stops)) return null;
   const done = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
-  const clockText = (iso) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '--:--');
+  const clockText = (iso) => (iso ? (formatHeure24(iso) || '--:--') : '--:--');
   const elapsed = el('span', { className: 'chrono-pill__time' });
   const pauses = tour.pauses ?? {};
   // V1.1 L7 : pendant la pause, la pastille montre le temps de pause courant.
@@ -350,7 +391,7 @@ function renderHeader(state) {
     // V1.2 M4b : l'encadrement (dispatcher, administrateur) a une barre à 4 boutons :
     // Planning (M4c), Historique (horloge), Réglages, Partager. Le chauffeur garde
     // la barre V1.1 (Historique au calendrier).
-    const encadrement = getUtilisateur() !== null && getUtilisateur().role !== 'chauffeur';
+    const encadrement = getUtilisateur() !== null && ['admin', 'dispatcher'].includes(getUtilisateur().role);
     if (encadrement) {
       actions.append(glassButton('Planning de la semaine', 'calendar', openPlanning));
       actions.append(glassButton('Historique des tournées', 'clock2', openHistory));
@@ -387,8 +428,15 @@ function renderHeader(state) {
     if (chrono) roots.header.append(chrono);
   } else if (screen === SCREENS.HISTORY) {
     roots.header.append(appIconButton('Retour à l’accueil', () => {
-      if (state.historyDetail) closeHistoryDetail();
-      else setState({ screen: SCREENS.HOME, highlightedStopId: null });
+      if (state.historyDetail) {
+        if (state.historyReturnScreen === SCREENS.HISTORIQUE_CHAUFFEUR) {
+          setState({ screen: SCREENS.HISTORIQUE_CHAUFFEUR, historyDetail: null, historyReturnScreen: null, mapPreview: null, highlightedStopId: null });
+        } else {
+          closeHistoryDetail();
+        }
+      } else {
+        setState({ screen: SCREENS.HOME, highlightedStopId: null });
+      }
     }));
     if (state.historyDetail) {
       const detail = state.historyDetail;
@@ -425,8 +473,10 @@ function renderHeader(state) {
   }
   // Écrans Ajouter et Fin de tournée : rien sur la carte (le panneau a son bouton fermer).
 
-  // V1.1.2 D2 : bouton localisation sur l'Accueil, la Tournée prête et la Tournée en cours.
-  // Écrans Connexion et Choisir son mot de passe : aucun en-tête (V1.2 M4a).
+  // Bouton Actualiser toujours visible sur tous les écrans chauffeur ; Recentrer sur Accueil/Tournée/Live.
+  if (screen !== SCREENS.LOGIN && screen !== SCREENS.PASSWORD) {
+    roots.header.append(refreshButton());
+  }
   if ([SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE].includes(screen)) roots.header.append(recenterButton());
 }
 
@@ -524,6 +574,9 @@ function render() {
   roots.live.hidden = state.screen !== SCREENS.LIVE;
   roots.summary.hidden = state.screen !== SCREENS.SUMMARY;
   roots.history.hidden = state.screen !== SCREENS.HISTORY;
+  if (roots.historiqueChauffeur) roots.historiqueChauffeur.hidden = state.screen !== SCREENS.HISTORIQUE_CHAUFFEUR;
+  if (roots.envois) roots.envois.hidden = state.screen !== SCREENS.ENVOIS;
+  if (roots.preparation) roots.preparation.hidden = state.screen !== SCREENS.PREPARATION;
   masquerSiNonSortant(roots.settings, state.screen !== SCREENS.SETTINGS);
   roots.failure.hidden = state.screen !== SCREENS.FAILURE;
   masquerSiNonSortant(roots.tourtypes, state.screen !== SCREENS.TOURTYPES);
@@ -533,7 +586,9 @@ function render() {
   roots.login.hidden = state.screen !== SCREENS.LOGIN;
   roots.password.hidden = state.screen !== SCREENS.PASSWORD;
   masquerSiNonSortant(roots.planning, state.screen !== SCREENS.PLANNING && state.screen !== SCREENS.AFFECTATION);
+  if (roots.problemes) masquerSiNonSortant(roots.problemes, state.screen !== SCREENS.PROBLEMES);
   masquerSiNonSortant(roots.repartition, state.screen !== SCREENS.REPARTITION); // V1.3.1
+  if (roots.tourneelibre) masquerSiNonSortant(roots.tourneelibre, state.screen !== SCREENS.TOURNEE_LIBRE);
   if (!fermerFeuilleAffecter) {
     masquerSiNonSortant(roots.affectation, state.screen !== SCREENS.AFFECTATION);
   }
@@ -542,18 +597,14 @@ function render() {
   masquerSiNonSortant(roots.share, state.screen !== SCREENS.SHARE);
   masquerSiNonSortant(roots.endirect, state.screen !== SCREENS.EN_DIRECT);
   masquerSiNonSortant(roots.stats, state.screen !== SCREENS.STATISTIQUES);
+  if (roots.historique) masquerSiNonSortant(roots.historique, state.screen !== SCREENS.HISTORIQUE);
   masquerSiNonSortant(roots.points, state.screen !== SCREENS.POINTS);
+  if (roots.activite) masquerSiNonSortant(roots.activite, state.screen !== SCREENS.ACTIVITE);
+  if (roots.parametreslivraison) masquerSiNonSortant(roots.parametreslivraison, state.screen !== SCREENS.PARAMETRES_LIVRAISON);
+  if (roots.produits) masquerSiNonSortant(roots.produits, state.screen !== SCREENS.PRODUITS);
   roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
-  if (state.loading === 'optimize' || state.loading === 'reorder') {
-    roots.loading.append(el('div', { className: 'loading-overlay' }, [
-      el('div', { className: 'loading-overlay__card' }, [
-        el('span', { className: 'spinner' }),
-        el('span', { text: state.loading === 'reorder' ? 'Enregistrement de votre ordre…' : 'Calcul de la meilleure tournée…' }),
-      ]),
-    ]));
-  }
 
   safeRender(() => renderHeader(state));
   safeRender(() => renderDemoPanel(state));
@@ -569,12 +620,22 @@ function render() {
   if (state.screen === SCREENS.LIVE) safeRender(() => renderLive(roots.live, state));
   if (state.screen === SCREENS.SUMMARY) safeRender(() => renderSummary(roots.summary, state));
   if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
+  if (state.screen === SCREENS.HISTORIQUE_CHAUFFEUR && roots.historiqueChauffeur) {
+    safeRender(() => renderHistoriqueChauffeur(roots.historiqueChauffeur, state));
+  }
+  if (state.screen === SCREENS.ENVOIS && roots.envois) {
+    safeRender(() => renderEnvois(roots.envois, state));
+  }
+  if (state.screen === SCREENS.PREPARATION && roots.preparation) {
+    safeRender(() => renderPreparation(roots.preparation));
+  }
   if (state.screen === SCREENS.SETTINGS) {
     safeRender(() => renderSettings(roots.settings, state));
     if (chauffeurLg && estSousPageReglages(previousScreen)) restaurerScrollReglages();
   }
   if (state.screen === SCREENS.FAILURE) safeRender(() => renderFailure(roots.failure, state));
   if (state.screen === SCREENS.TOURTYPES) safeRender(() => renderTourTypes(roots.tourtypes, state));
+  if (state.screen !== SCREENS.TOURTYPES) quitterTourTypes();
   if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
   if (state.screen === SCREENS.ADDPOINT) safeRender(() => renderAddPoint(roots.addpoint, state));
   if (state.screen === SCREENS.IMPORTREVIEW) safeRender(() => renderImportReview(roots.importreview, state));
@@ -588,12 +649,24 @@ function render() {
   if (state.screen === SCREENS.EN_DIRECT) safeRender(() => renderEnDirect(roots.endirect, state));
   if (state.screen !== SCREENS.EN_DIRECT) arreterEnDirect(); // V1.3 : aucun appel en arrière-plan.
   if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));
+  if (state.screen === SCREENS.HISTORIQUE && roots.historique) safeRender(() => renderHistorique(roots.historique, state));
+  if (state.screen !== SCREENS.HISTORIQUE) quitterHistorique();
   if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
+  if (state.screen === SCREENS.ACTIVITE && roots.activite) safeRender(() => renderActivite(roots.activite));
+  if (state.screen === SCREENS.PARAMETRES_LIVRAISON && roots.parametreslivraison) {
+    safeRender(() => renderParametresLivraison(roots.parametreslivraison));
+  }
+  if (state.screen === SCREENS.PRODUITS && roots.produits) {
+    safeRender(() => renderProduits(roots.produits));
+  }
   if (state.screen === SCREENS.REPARTITION) safeRender(() => renderRepartition(roots.repartition, state));
   if (state.screen !== SCREENS.REPARTITION) quitterRepartition();
+  if (state.screen === SCREENS.TOURNEE_LIBRE && roots.tourneelibre) safeRender(() => renderTourneeLibre(roots.tourneelibre, state));
+  if (state.screen !== SCREENS.TOURNEE_LIBRE) quitterTourneeLibre();
   if (state.screen === SCREENS.PLANNING || state.screen === SCREENS.AFFECTATION) {
     safeRender(() => renderPlanning(roots.planning, state));
   }
+  if (state.screen === SCREENS.PROBLEMES && roots.problemes) safeRender(() => renderProblemes(roots.problemes, state));
   if (state.screen === SCREENS.AFFECTATION) safeRender(() => renderAffectation(roots.affectation, state));
 
   // V1.2 Design LG : mode de présentation (admin, dispatcher) et Dock.
@@ -644,8 +717,11 @@ function render() {
       }
     } else if (state.screen === SCREENS.EQUIPE && Boolean(prevCompteSheet) !== Boolean(state.compteSheet)) {
       animerContenuFenetre(roots.equipe, state.compteSheet ? 'avant' : 'retour');
-    } else if (state.screen === SCREENS.EN_DIRECT && Boolean(prevEnDirectDetailId) !== Boolean(state.enDirectDetailId)) {
-      animerContenuFenetre(roots.endirect, state.enDirectDetailId ? 'avant' : 'retour');
+    } else if (state.screen === SCREENS.EN_DIRECT) {
+      const afficheDetail = roots.endirect?.dataset.ecran === 'suividetail';
+      if (Boolean(prevEnDirectDetailId) !== afficheDetail) {
+        animerContenuFenetre(roots.endirect, afficheDetail ? 'avant' : 'retour');
+      }
     }
   } else if (previousScreen !== state.screen) {
     terminerNavigationEnCours();
@@ -663,13 +739,25 @@ function render() {
   }
 
   prevCompteSheet = state.compteSheet ?? null;
-  prevEnDirectDetailId = state.enDirectDetailId ?? null;
+  prevEnDirectDetailId = (state.screen === SCREENS.EN_DIRECT && roots.endirect?.dataset.ecran === 'suividetail')
+    ? (state.enDirectDetailId ?? null)
+    : null;
 
-  if (previousScreen !== SCREENS.PLANNING && state.screen === SCREENS.PLANNING && estBureau()) {
-    void chargerPlanning(false);
+  if (previousScreen !== state.screen && estBureau()) {
+    if (state.screen === SCREENS.PLANNING) {
+      void chargerPlanning(false);
+    }
+    if (
+      state.screen === SCREENS.PLANNING
+      || state.screen === SCREENS.POINTS
+      || state.screen === SCREENS.TOURTYPES
+    ) {
+      void rafraichirCompteursDock();
+    }
   }
 
   safeRender(() => renderMap(state));
+  synchroniserNotificationsChauffeur();
 }
 
 const environment = dataset.env === 'prod' ? 'prod' : 'dev';
@@ -685,8 +773,7 @@ subscribe(() => {
   render();
 });
 
-window.addEventListener('online', () => setState({ offline: false }));
-window.addEventListener('offline', () => setState({ offline: true }));
+demarrerConnectivite();
 
 // V1.2 M5 : Dynamic Island après un envoi réussi depuis la file.
 window.addEventListener('pl-sync', async (event) => {
@@ -707,30 +794,133 @@ window.addEventListener('pl-sync', async (event) => {
   show({ icon: 'check', title: titre, duration: 3000 });
 });
 
-// V1.2 M5 : la bannière hors ligne indique les actions restées dans la file.
-/** V1.2 M5 : capsule « Hors ligne » visible hors réseau ou quand la file n'est pas vide. */
+// V1.2 M5 : la bannière hors ligne n'apparaît que si la sonde confirme la coupure.
 let fermerHorsLigneBureau = null;
+let attenteSyncDepuis = null;
 async function majCapsuleHorsLigne() {
-  const { nombreEnAttente } = await import('./sync-queue.js');
+  const { nombreEnAttente, synchroniser } = await import('./sync-queue.js');
   actionsEnAttente = await nombreEnAttente();
+  const offline = !estEnLigne() || getState().offline;
   const texte = roots.offline.querySelector('.offline-capsule__text');
-  if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} action${actionsEnAttente > 1 ? 's' : ''} en attente` : 'Hors ligne';
-  roots.offline.hidden = !getState().offline && actionsEnAttente === 0;
+  // L'icône de synchro préfixée porte seule .offline-capsule__spin ; celle du bouton
+  // « Reconnecter » porte aussi .offline-capsule__btn-icone (elle tourne pendant la
+  // reconnexion) : on l'exclut pour ne jamais la masquer ni la réutiliser.
+  let iconeSync = roots.offline.querySelector('.offline-capsule__spin:not(.offline-capsule__btn-icone)');
+  // V1.28 lot 3 : le bouton « Reconnecter » est visible seulement à l'état hors ligne.
+  const boutonReconnexion = roots.offline.querySelector('.offline-capsule__btn');
+
+  if (offline) {
+    attenteSyncDepuis = null;
+    roots.offline.classList.remove('is-syncing');
+    if (iconeSync) iconeSync.hidden = true;
+    // V1.28 correctif : texte court quand le bouton « Reconnecter » est visible
+    // (la capsule tiendrait sinon sur un iPhone de 375 points de large).
+    if (texte) texte.textContent = actionsEnAttente > 0 ? `Hors ligne · ${actionsEnAttente} en attente` : 'Hors ligne';
+    if (boutonReconnexion) {
+      boutonReconnexion.hidden = false;
+      roots.offline.classList.add('avec-bouton');
+    }
+    roots.offline.hidden = false;
+  } else if (actionsEnAttente > 0) {
+    if (attenteSyncDepuis === null) attenteSyncDepuis = Date.now();
+    void synchroniser();
+    if (Date.now() - attenteSyncDepuis >= 30000) {
+      roots.offline.classList.add('is-syncing');
+      if (!iconeSync) {
+        iconeSync = icon('refresh2', 13, { stroke: 2.2 });
+        iconeSync.classList.add('offline-capsule__spin');
+        roots.offline.prepend(iconeSync);
+      }
+      iconeSync.hidden = false;
+      if (texte) texte.textContent = `Synchronisation · ${actionsEnAttente} en attente`;
+      if (boutonReconnexion) {
+        boutonReconnexion.hidden = true;
+        roots.offline.classList.remove('avec-bouton');
+      }
+      roots.offline.hidden = false;
+    } else {
+      roots.offline.hidden = true;
+    }
+  } else {
+    attenteSyncDepuis = null;
+    roots.offline.classList.remove('is-syncing');
+    if (iconeSync) iconeSync.hidden = true;
+    if (boutonReconnexion) {
+      boutonReconnexion.hidden = true;
+      roots.offline.classList.remove('avec-bouton');
+    }
+    roots.offline.hidden = true;
+  }
+
   // Audit PERF-01 : la capsule est masquée en mode bureau → notification de verre persistante.
   const bureau = document.body.classList.contains('role-bureau');
-  if (bureau && getState().offline && fermerHorsLigneBureau === null) {
+  if (bureau && offline && fermerHorsLigneBureau === null) {
     const { notifierBureau } = await import('./liquid-glass.js');
     fermerHorsLigneBureau = notifierBureau('Hors ligne — les données affichées peuvent ne plus être à jour.', { ton: 'danger', duree: 0 });
-  } else if ((!bureau || !getState().offline) && fermerHorsLigneBureau !== null) {
+  } else if ((!bureau || !offline) && fermerHorsLigneBureau !== null) {
     fermerHorsLigneBureau();
     fermerHorsLigneBureau = null;
   }
 }
-window.addEventListener('offline', majCapsuleHorsLigne);
-window.addEventListener('online', majCapsuleHorsLigne);
+surConnectivite(() => { void majCapsuleHorsLigne(); });
 window.addEventListener('pl-sync', majCapsuleHorsLigne);
 window.setInterval(majCapsuleHorsLigne, 10000);
 majCapsuleHorsLigne();
+
+// V1.28 lot 3 : bouton « Reconnecter » de la capsule hors ligne — sécurité manuelle
+// quand la détection automatique tarde (iOS qui rend le réseau au retard).
+// forcerReconnexion() (connectivite.js) tente en parallèle une sonde /ping.txt et
+// une lecture API légère ; la première qui répond fait repasser l'appli en ligne,
+// puis la file est envoyée (force : backoff ignoré) et la prévision locale est
+// recalculée avec le trafic (lot 4, silencieux).
+let reconnexionEnCours = false;
+
+async function reconnecterManuellement() {
+  if (reconnexionEnCours) return;
+  reconnexionEnCours = true;
+  const bouton = roots.offline.querySelector('.offline-capsule__btn');
+  const icone = bouton?.querySelector('.offline-capsule__btn-icone');
+  const texte = bouton?.querySelector('.offline-capsule__btn-texte');
+  const debut = Date.now();
+  if (bouton) {
+    bouton.disabled = true; // pas de double appui
+    bouton.setAttribute('aria-label', 'Reconnexion en cours');
+    if (icone) icone.classList.add('offline-capsule__spin');
+    if (texte) texte.textContent = 'Reconnexion…';
+  }
+  let enAttenteAvant = 0;
+  let enLigneApres = false;
+  try {
+    const { nombreEnAttente } = await import('./sync-queue.js');
+    enAttenteAvant = await nombreEnAttente();
+    enLigneApres = await forcerReconnexion();
+  } catch {
+    enLigneApres = estEnLigne();
+  }
+  // Affiché au moins 800 ms même si la reconnexion est très rapide.
+  const restant = 800 - (Date.now() - debut);
+  if (restant > 0) await new Promise((resolve) => globalThis.setTimeout(resolve, restant));
+  if (bouton) {
+    bouton.disabled = false;
+    bouton.setAttribute('aria-label', 'Reconnecter maintenant');
+    if (icone) icone.classList.remove('offline-capsule__spin');
+    if (texte) texte.textContent = 'Reconnecter';
+  }
+  reconnexionEnCours = false;
+  if (enLigneApres) {
+    // La capsule disparaît ; pl-sync affiche « Synchronisé » ou « N actions envoyées »
+    // quand des actions sont parties. Si aucune n'était en attente : « Reconnecté ».
+    if (enAttenteAvant === 0) show({ icon: 'check', title: 'Reconnecté', duration: 3000 });
+    void majCapsuleHorsLigne();
+  } else {
+    // Les actions restent en attente, rien n'est perdu.
+    show({ icon: 'warning', title: 'Toujours hors ligne · Réessayez dans un instant', duration: 4000 });
+  }
+}
+
+roots.offline.querySelector('.offline-capsule__btn')?.addEventListener('click', () => {
+  void reconnecterManuellement();
+});
 
 // Aucun compteur : les durées affichées sont recalculées au retour dans l'application.
 document.addEventListener('visibilitychange', () => {
@@ -745,7 +935,7 @@ function boot(stored, outcome) {
   const liveTour = restoreTour(loadLiveTour(environment));
   const settings = loadSettings(environment);
   const initial = {
-    offline: !navigator.onLine,
+    offline: !estEnLigne(),
     tour: stored.tour ?? liveTour?.plan ?? null,
     liveTour,
     settings,
@@ -807,13 +997,46 @@ ready.then(() => {
   prepareHistory();
   consumeReloadNotice();
   openGuideFromQr();
+  initialiserPush();
   offerInstall();
 
   // V1.2 M4a : après la fin du loader seulement, bascule vers « Connexion »
   // ou « Choisir son mot de passe » si la session l'exige ; mode sans compte :
   // rien ne change (flux V1.1 strictement inchangé).
   onLoaderDone(() => {
-    void Promise.resolve(authOutcome).then(applyAuthOutcome);
+    void import('./livraison/stockage.js').then(async ({ PONT_PRODUITS_LIVRAISON, PONT_BROUILLON_PREPARATION }) => {
+      const { brancherStockageProduits } = await import('./livraison/produits.js');
+      const { brancherBrouillonPreparation } = await import('./screens/preparation.js');
+      brancherStockageProduits(PONT_PRODUITS_LIVRAISON);
+      brancherBrouillonPreparation(PONT_BROUILLON_PREPARATION);
+    });
+    window.addEventListener('pl:livraison-config', () => {
+      if (getUtilisateur() !== null && getApercu() === null) {
+        void import('./livraison/envoi.js').then((m) => m.demarrerEnvoiLivraison());
+      }
+    });
+    void Promise.resolve(authOutcome).then((outcome) => {
+      applyAuthOutcome(outcome);
+      if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
+        if (estBureau()) void rafraichirCompteursDock();
+        void chargerConfigLivraison({ proposerSiAdmin: true }).then(async () => {
+          const lt = getState().liveTour;
+          if (lt?.status === 'in_progress') {
+            const { rouvrirChargementSiEnCours } = await import('./livraison/chargement.js');
+            const chOuvert = await rouvrirChargementSiEnCours(lt);
+            if (!chOuvert) {
+              const { rouvrirLivraisonSiEnCours } = await import('./livraison/feuille-livraison.js');
+              await rouvrirLivraisonSiEnCours(lt);
+            }
+          }
+        });
+        demarrerSynchroCatalogue();
+        demanderStockagePersistant();
+        void import('./livraison/envoi.js').then((m) => m.demarrerEnvoiLivraison());
+        void synchroniserAbonnementPush();
+        void proposerNotificationsSiPertinent();
+      }
+    });
   });
 
   onLoaderDone(() => {

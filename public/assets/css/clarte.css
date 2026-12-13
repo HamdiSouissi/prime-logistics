@@ -38,7 +38,15 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
   font-weight: 600;
   white-space: nowrap;
   pointer-events: none;
+  /* V1.28 correctif : jamais plus large que l'écran (marge de 12 px de chaque côté). */
+  max-width: calc(100vw - 24px);
 }
+
+/* V1.28 correctif : capsule avec le bouton « Reconnecter » — padding droit 2 px
+   (le bouton de 28 px reste centré dans la capsule de 32 px) et texte coupé
+   avec « … » quand la place manque ; le bouton, en flex: none, ne rétrécit jamais. */
+.offline-capsule.avec-bouton { padding-right: 2px; }
+.offline-capsule__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .offline-capsule[hidden] {
   display: none;
@@ -50,6 +58,70 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
   height: 8px;
   border-radius: 50%;
   background: var(--offline-capsule-dot);
+}
+
+.offline-capsule.is-syncing .offline-capsule__dot {
+  display: none;
+}
+
+.offline-capsule__spin {
+  flex: none;
+  animation: pl-spin-sync 1.2s linear infinite;
+}
+
+@keyframes pl-spin-sync {
+  to { transform: rotate(360deg); }
+}
+
+/* V1.28 lot 3 : bouton « Reconnecter » dans la capsule hors ligne. La capsule a
+   pointer-events: none (gestes traversants) : le bouton le réactive pour rester
+   cliquable. La zone de toucher 44 × 44 px vient d'un pseudo-élément invisible,
+   sans agrandir la capsule. */
+.offline-capsule__btn {
+  pointer-events: auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 28px;
+  margin-left: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 14px;
+  background: #1C1C1E;
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.offline-capsule__btn::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 44px;
+  transform: translateY(-50%);
+}
+.offline-capsule__btn:active { transform: scale(0.96); }
+.offline-capsule__btn[disabled] { cursor: default; opacity: .75; }
+.offline-capsule__btn[hidden] { display: none; }
+.offline-capsule__btn-icone { flex: none; }
+
+/* Mouvement réduit : l'icône de reconnexion ne tourne pas, opacité seulement. */
+@media (prefers-reduced-motion: reduce) {
+  .offline-capsule__btn-icone.offline-capsule__spin {
+    animation: pl-offline-pulsation 1.2s ease-in-out infinite;
+  }
+}
+@keyframes pl-offline-pulsation {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
 }
 
 .glass-bar {
@@ -290,6 +362,8 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 .stats--clarity .stat__value:is([title='—']) { color: var(--color-tertiary-light); }
 .stats--clarity .stat__value--success { color: var(--color-success); }
 .stats--clarity .stat__value--danger { color: var(--color-danger); }
+.stats--clarity .stat__value--warning { color: #A07800; }
+.stats--clarity .stat__value--orange { color: #E07800; }
 .stats--clarity .stat__time-wrap { position: relative; display: block; margin-top: 2px; }
 .stats--clarity .stat__time-wrap .stat__value { margin-top: 0; }
 .stats--clarity .stat__value--editable {
@@ -598,7 +672,7 @@ label.pl-section.pl-label { display: block; margin: 14px 0 6px; padding: 0 14px;
   flex-direction: column;
   height: 70vh;
   height: 70dvh;
-  max-height: calc(100dvh - var(--safe-top) - 56px);
+  max-height: calc(var(--app-vh) - var(--safe-top) - 56px);
   padding: 0;
   border-radius: 22px 22px 0 0;
   background: var(--color-sheet);
@@ -820,11 +894,19 @@ button.pl-chevron { padding: 0; border: 0; }
   padding: 16px 16px calc(12px + max(22px, var(--safe-bottom)));
 }
 .pl-depot-actions { display: grid; grid-template-columns: 1fr; }
+/* Dépôt sans adresse configurée : bouton désactivé + explication visible (jamais gris muet). */
+.pl-depot-missing {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--color-secondary);
+}
 .pl-btn--danger-text { color: var(--color-danger); }
 
 /* ===== Dynamic Island : animations rapides et file d'attente (29/11/2026) ===== */
 .island { touch-action: none; will-change: transform, opacity; }
-.island--in { animation: pl-island-pop 320ms cubic-bezier(.2, .9, .3, 1) both; }
+.island--in { animation: pl-island-pop 380ms cubic-bezier(.2, .9, .3, 1.2) both; }
 .island--in .island__seed { animation: island-seed 300ms var(--ease-out) both; }
 .island--in > .island__icon { animation: pl-island-icon 360ms 70ms cubic-bezier(.2, 1.25, .4, 1) both; }
 .island--in > .island__copy { animation: pl-island-text 240ms 110ms var(--ease-out) both; }
@@ -854,13 +936,12 @@ button.pl-chevron { padding: 0; border: 0; }
 }
 
 @keyframes pl-island-pop {
-  0% { opacity: 0; transform: translateY(-2px) scale(.32, .58); }
-  55% { opacity: 1; transform: translateY(0) scale(1.025, 1.04); }
+  0% { opacity: 0; transform: translateY(-20px) scale(.96); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes pl-island-out {
   from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(-6px) scale(.36, .6); }
+  to { opacity: 0; transform: translateY(-16px) scale(.96); }
 }
 @keyframes pl-island-breath {
   0% { transform: scale(1); }
@@ -885,8 +966,12 @@ button.pl-chevron { padding: 0; border: 0; }
   to { stroke-dashoffset: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .island, .island * { animation: none !important; }
+  .island--in { animation: pl-island-fade-in 160ms ease-out both !important; }
+  .island--out { animation: pl-island-fade-out 160ms ease-out both !important; }
+  .island > *, .island * { animation: none !important; }
 }
+@keyframes pl-island-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pl-island-fade-out { from { opacity: 1; } to { opacity: 0; } }
 
 /* ===== Réorganiser la tournée (maquettes R1–R4, 29/11/2026) ===== */
 .pl-section--reorder { align-items: center; min-height: 32px; }

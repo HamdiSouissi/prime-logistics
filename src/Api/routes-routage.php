@@ -45,7 +45,7 @@ use PrimeLogistics\Support\Logger;
  */
 
 // Optimisation côté serveur : matrice OSRM + tournée ordonnée par le solveur.
-$router->register('optimize', static function (Request $request) use ($buildRouting): void {
+$router->register('optimize', static function (Request $request) use ($buildRouting, &$sessionCourante): void {
     $payload = $request->json();
 
     try {
@@ -163,15 +163,38 @@ $router->register('optimize', static function (Request $request) use ($buildRout
         Response::error('INVALID_TOUR', $error->getMessage(), 400);
     }
 
+    if ($sessionCourante !== null) {
+        $placeIds = [];
+        foreach ($rawStops as $rawStop) {
+            if (is_array($rawStop) && is_string($rawStop['placeId'] ?? null) && trim($rawStop['placeId']) !== '') {
+                $placeIds[] = trim($rawStop['placeId']);
+            }
+        }
+        if ($placeIds !== []) {
+            try {
+                $pdo = Database::get(Config::all());
+                $lieuxRepo = new \PrimeLogistics\Repositories\LieuxRepository($pdo, (string) $sessionCourante['entreprise_id']);
+                if ($lieuxRepo->findArchivesParmi($placeIds) !== []) {
+                    Response::error('PLACE_ARCHIVED', 'Un point archivé ne peut pas être optimisé.', 409);
+                }
+            } catch (\Throwable) {
+                // Config sans base en mode V1.1 : ne pas bloquer l'optimisation.
+            }
+        }
+    }
+
     $routing = $buildRouting();
     $service = new OptimizationService(
         $routing['osrm'],
         new TspSolver(
             (int) Config::get('optimizer.exact_max', 14),
             (int) Config::get('optimizer.two_opt_passes', 12),
-            (int) Config::get('optimizer.multi_starts', 10)
+            (int) Config::get('optimizer.multi_starts', 10),
+            (int) Config::get('optimizer.time_budget_ms', 1500)
         ),
-        $routing['prediction']
+        $routing['prediction'],
+        (int) Config::get('optimizer.min_gain_s', 300),
+        (array) Config::get('optimizer', [])
     );
 
     $useLiveTraffic = $routing['quota']->shouldUseLive(
@@ -193,6 +216,10 @@ $router->register('optimize', static function (Request $request) use ($buildRout
             $home
         );
     } catch (UnreachableStopException $error) {
+        (new \PrimeLogistics\Support\Logger(__DIR__ . '/../../storage/logs'))->log('warning', 'optimize : arrêt inaccessible', [
+            'stop_id' => $stops[$error->stopIndex()]['id'] ?? null,
+            'message' => $error->getMessage(),
+        ]);
         Response::error(
             'UNREACHABLE_ADDRESS',
             $error->getMessage(),
@@ -202,10 +229,16 @@ $router->register('optimize', static function (Request $request) use ($buildRout
                 'stop_label' => $error->stopLabel(),
             ]
         );
-    } catch (RuntimeException) {
+    } catch (\Throwable $error) {
+        (new \PrimeLogistics\Support\Logger(__DIR__ . '/../../storage/logs'))->log('error', 'optimize : échec routage', [
+            'type' => get_class($error),
+            'message' => $error->getMessage(),
+            'file' => basename($error->getFile()) . ':' . $error->getLine(),
+            'stops' => count($stops),
+        ]);
         Response::error(
             'ROUTING_UNAVAILABLE',
-            'Le service de calcul d’itinéraire est momentanément indisponible. Réessayez dans un instant.',
+            $error->getMessage() !== '' ? $error->getMessage() : 'Le service de calcul d’itinéraire est momentanément indisponible.',
             503
         );
     }

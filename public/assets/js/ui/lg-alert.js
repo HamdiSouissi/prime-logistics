@@ -1,18 +1,23 @@
 // Composant d'alerte Apple Liquid Glass partagé (bureau).
 import { el } from './dom.js';
 import { animerFermetureAlerte, animerOuvertureAlerte } from '../lg-animations.js';
+import { ileBureauActive, confirmerIle } from './ile-bureau.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let compteurId = 0;
 
-function creerIconeAlerte(type) {
+export function creerIconeAlerte(type, taille = 52) {
   compteurId += 1;
   const uid = `lg-alert-grad-${compteurId}`;
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', `tt-alert__icon lg-alert__icon--${type}`);
   svg.setAttribute('viewBox', '0 0 52 52');
-  svg.setAttribute('width', '52');
-  svg.setAttribute('height', '52');
+  svg.setAttribute('width', String(taille));
+  svg.setAttribute('height', String(taille));
+  if (taille !== 52) {
+    svg.style.width = `${taille}px`;
+    svg.style.height = `${taille}px`;
+  }
   svg.setAttribute('aria-hidden', 'true');
 
   const defs = document.createElementNS(SVG_NS, 'defs');
@@ -108,6 +113,35 @@ function creerIconeAlerte(type) {
     return svg;
   }
 
+  if (type === 'download') {
+    // V1.3.x : export de l'Historique (flèche vers le bas sur fond bleu).
+    stop1.setAttribute('stop-color', '#5AC8FA');
+    stop2.setAttribute('stop-color', '#0A6CE0');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('fill', 'none');
+    g.setAttribute('stroke', '#fff');
+    g.setAttribute('stroke-width', '2.6');
+    g.setAttribute('stroke-linecap', 'round');
+    g.setAttribute('stroke-linejoin', 'round');
+    const fleche = document.createElementNS(SVG_NS, 'path');
+    fleche.setAttribute('d', 'M26 15v15M20 24.5l6 6 6-6');
+    const socle = document.createElementNS(SVG_NS, 'path');
+    socle.setAttribute('d', 'M17.5 35.5h17');
+    g.append(fleche, socle);
+
+    svg.append(defs, bg, g);
+    return svg;
+  }
+
   if (type === 'power') {
     stop1.setAttribute('stop-color', '#FF6B6B');
     stop2.setAttribute('stop-color', '#D11F2B');
@@ -133,6 +167,89 @@ function creerIconeAlerte(type) {
     g.append(arc, line);
 
     svg.append(defs, bg, g);
+    return svg;
+  }
+
+  if (type === 'bell') {
+    stop1.setAttribute('stop-color', '#3498FF');
+    stop2.setAttribute('stop-color', '#0A84FF');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('fill', 'none');
+    g.setAttribute('stroke', '#fff');
+    g.setAttribute('stroke-width', '2.2');
+    g.setAttribute('stroke-linecap', 'round');
+    g.setAttribute('stroke-linejoin', 'round');
+
+    const cloche = document.createElementNS(SVG_NS, 'path');
+    cloche.setAttribute('d', 'M26 15a7 7 0 0 0-7 7v4.5l-2 3h18l-2-3V22a7 7 0 0 0-7-7z');
+    const battant = document.createElementNS(SVG_NS, 'path');
+    battant.setAttribute('d', 'M23.5 32.5a2.5 2.5 0 0 0 5 0');
+    g.append(cloche, battant);
+
+    svg.append(defs, bg, g);
+    return svg;
+  }
+
+  if (type === 'info') {
+    stop1.setAttribute('stop-color', '#3498FF');
+    stop2.setAttribute('stop-color', '#007AFF');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', '26');
+    dot.setAttribute('cy', '18');
+    dot.setAttribute('r', '2.5');
+    dot.setAttribute('fill', '#fff');
+
+    const bar = document.createElementNS(SVG_NS, 'rect');
+    bar.setAttribute('x', '23.8');
+    bar.setAttribute('y', '24');
+    bar.setAttribute('width', '4.4');
+    bar.setAttribute('height', '13');
+    bar.setAttribute('rx', '2.2');
+    bar.setAttribute('fill', '#fff');
+
+    svg.append(defs, bg, dot, bar);
+    return svg;
+  }
+
+  if (type === 'pencil') {
+    stop1.setAttribute('stop-color', '#5AC8FA');
+    stop2.setAttribute('stop-color', '#0A6CE0');
+    grad.append(stop1, stop2);
+    defs.append(grad);
+
+    const bg = document.createElementNS(SVG_NS, 'circle');
+    bg.setAttribute('cx', '26');
+    bg.setAttribute('cy', '26');
+    bg.setAttribute('r', '22');
+    bg.setAttribute('fill', `url(#${uid})`);
+
+    const crayon = document.createElementNS(SVG_NS, 'path');
+    crayon.setAttribute('d', 'M19.5 32.5l1.2-4.6L30.2 18.4a1.8 1.8 0 0 1 2.6 0l.8.8a1.8 1.8 0 0 1 0 2.6l-9.5 9.5-4.6 1.2z');
+    crayon.setAttribute('fill', 'none');
+    crayon.setAttribute('stroke', '#fff');
+    crayon.setAttribute('stroke-width', '2.2');
+    crayon.setAttribute('stroke-linecap', 'round');
+    crayon.setAttribute('stroke-linejoin', 'round');
+
+    svg.append(defs, bg, crayon);
     return svg;
   }
 
@@ -165,6 +282,9 @@ function creerIconeAlerte(type) {
 
 function classeBouton(role) {
   if (role === 'destructive') return 'tt-alert__btn lg-alert__btn--destructive';
+  if (role === 'destructive-text') return 'tt-alert__btn lg-alert__btn--destr-txt';
+  if (role === 'system') return 'tt-alert__btn lg-alert__btn--sys';
+  if (role === 'system-bold') return 'tt-alert__btn lg-alert__btn--sys-bold';
   if (role === 'default') return 'tt-alert__btn tt-alert__btn--pri';
   return 'tt-alert__btn tt-alert__btn--sec';
 }
@@ -183,16 +303,22 @@ function contenuNoeuds(valeur) {
  */
 export function ouvrirAlerte({
   icone = 'warning',
+  iconeTaille = 52,
   titre,
   message = null,
   corps = null,
   boutons = [],
   largeur = 300,
   actionsAlign = 'grid',
+  variante = '',
+  fermerSurBackdropSansAction = false,
   onFermer = null,
   onAvantEntree = null,
   restaurerFocus = null,
 } = {}) {
+  if (ileBureauActive() && (corps === null || corps === undefined) && boutons.length >= 1) {
+    return confirmerIle({ icone, titre, message, boutons, onFermer, restaurerFocus, empile: actionsAlign === 'stack' });
+  }
   const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const titleId = `lg-alert-title-${++compteurId}`;
 
@@ -252,9 +378,11 @@ export function ouvrirAlerte({
       boutonAnnuler = cfg;
       btnAnnulerNode = node;
     }
-    if (cfg.role === 'default' && !boutonDefaut) {
-      boutonDefaut = cfg;
-      btnDefautNode = node;
+    if (cfg.role === 'default' || cfg.role === 'system-bold') {
+      if (!boutonDefaut) {
+        boutonDefaut = cfg;
+        btnDefautNode = node;
+      }
     }
     return node;
   });
@@ -273,17 +401,25 @@ export function ouvrirAlerte({
 
   const actionsClass = actionsAlign === 'end'
     ? 'tt-alert__actions tt-alert__actions--end'
-    : 'tt-alert__actions';
+    : actionsAlign === 'stack'
+      ? 'tt-alert__actions tt-alert__actions--stack'
+      : actionsAlign === 'split'
+        ? 'tt-alert__actions tt-alert__actions--split'
+        : 'tt-alert__actions';
   const actionsNode = boutonsNodes.length > 0
     ? el('div', { className: actionsClass }, boutonsNodes)
     : null;
 
-  const sheetClass = largeur > 300 ? 'tt-alert tt-alert--multi' : 'tt-alert';
+  const sheetClass = [
+    'tt-alert',
+    largeur > 300 ? 'tt-alert--multi' : '',
+    variante === 'apple' ? 'tt-alert--apple' : '',
+  ].filter(Boolean).join(' ');
   const sheet = el('div', {
     className: sheetClass,
     style: largeur && largeur !== 300 ? { width: `${largeur}px` } : undefined,
   }, [
-    creerIconeAlerte(icone),
+    creerIconeAlerte(icone, iconeTaille),
     titreNode,
     msgNode,
     ...corpsNoeuds,
@@ -291,7 +427,7 @@ export function ouvrirAlerte({
   ]);
 
   const annuler = () => {
-    if (boutonAnnuler) {
+    if (!fermerSurBackdropSansAction && boutonAnnuler) {
       void declencherBouton(boutonAnnuler);
     } else {
       fermer();
@@ -332,6 +468,21 @@ export function ouvrirAlerte({
   window.addEventListener('keydown', onKey, true);
 
   document.body.append(backdrop);
+  if (actionsAlign === 'split' && actionsNode && boutonsNodes.length === 2) {
+    const deborde = boutonsNodes.some((btn) => {
+      if (btn.scrollWidth > btn.clientWidth + 1) return true;
+      if (typeof document.createRange !== 'function' || !btn.firstChild) return false;
+      const cs = window.getComputedStyle(btn);
+      const padH = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const range = document.createRange();
+      range.selectNodeContents(btn);
+      return range.getBoundingClientRect().width + padH > btn.clientWidth + 1;
+    });
+    if (deborde) {
+      actionsNode.classList.remove('tt-alert__actions--split');
+      actionsNode.classList.add('tt-alert__actions--stack');
+    }
+  }
   animerOuvertureAlerte(sheet, backdrop);
 
   const focusInitial = btnDefautNode ?? btnAnnulerNode ?? boutonsNodes[0] ?? null;

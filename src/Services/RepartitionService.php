@@ -62,13 +62,15 @@ final class RepartitionService
         '19:30' => 1.05,
     ];
 
-    /** @param array<string, mixed> $predictionConfig Section `prediction` de la configuration. */
+    /** @param array<string, mixed> $predictionConfig Section `prediction` de la configuration.
+     * @param array<string, mixed> $tuning Section `optimizer` de la configuration. */
     public function __construct(
         private readonly OsrmClient $osrm,
         private readonly TomTomClient $tomtom,
         private readonly TspSolver $tsp,
         private readonly array $predictionConfig = [],
-        private readonly string $timezone = 'Europe/Paris'
+        private readonly string $timezone = 'Europe/Paris',
+        private readonly array $tuning = []
     ) {
     }
 
@@ -164,7 +166,8 @@ final class RepartitionService
                 $distances,
                 $serviceS,
                 $date,
-                $heureDepart
+                $heureDepart,
+                $depot
             );
             return $this->assemblerSortie(
                 [$ordre],
@@ -224,11 +227,12 @@ final class RepartitionService
                 $distances,
                 $serviceS,
                 $date,
-                $heureDepart
+                $heureDepart,
+                $depot
             );
             if (!$this->aDesCreneaux($secteur, $points)
-                && $this->dureeTourneeMinutes($secteur, $durations, $serviceS)
-                    < $this->dureeTourneeMinutes($complet, $durations, $serviceS) - 1e-6) {
+                && $this->coutOrdonnancement($secteur, $durations, $distances)
+                    < $this->coutOrdonnancement($complet, $durations, $distances) - 1e-6) {
                 $complet = array_values($secteur);
             }
             $ordresFinaux[] = $complet;
@@ -361,7 +365,8 @@ final class RepartitionService
                 $distances,
                 $serviceS,
                 $date,
-                $heureDepart
+                $heureDepart,
+                $depot
             );
         }
 
@@ -590,6 +595,15 @@ final class RepartitionService
      * @param list<int> $serviceS
      * @return list<int>
      */
+    /**
+     * @param list<int> $secteur
+     * @param list<array<string, mixed>> $points
+     * @param list<list<float>> $durations
+     * @param list<list<float>> $distances
+     * @param list<int> $serviceS
+     * @param array{lat: float, lng: float} $depot
+     * @return list<int>
+     */
     private function ordonnerSecteurComplet(
         array $secteur,
         array $points,
@@ -597,7 +611,8 @@ final class RepartitionService
         array $distances,
         array $serviceS,
         string $date,
-        string $heureDepart
+        string $heureDepart,
+        array $depot
     ): array {
         $count = count($secteur);
         if ($count <= 1) {
@@ -628,8 +643,21 @@ final class RepartitionService
             $candidates = $planner->bestOrders();
             $localOrder = $candidates[0]['order'] ?? range(0, $count - 1);
         } else {
-            $solved = $this->tsp->solve($subDur, $subDist);
-            $localOrder = $solved['order'];
+            $weight = (float) ($this->tuning['distance_weight_s_per_km'] ?? 30);
+            $subCost = RouteCostMatrix::build($subDur, $subDist, $weight);
+            $solved = $this->tsp->solve($subCost, $subDist);
+            $subPoints = [$depot];
+            foreach ($secteur as $ptIdx) {
+                $subPoints[] = [
+                    'lat' => (float) $points[$ptIdx]['lat'],
+                    'lng' => (float) $points[$ptIdx]['lng'],
+                ];
+            }
+            $legibility = new TourLegibility(
+                (float) ($this->tuning['visual_tolerance_ratio'] ?? 0.015),
+                (float) ($this->tuning['visual_tolerance_s'] ?? 60.0)
+            );
+            $localOrder = $legibility->clean($subPoints, $solved['order'], $subCost, true);
         }
 
         return array_values(array_map(static fn (int $pos): int => $secteur[$pos], $localOrder));
@@ -1193,6 +1221,27 @@ final class RepartitionService
         }
 
         return $tournees;
+    }
+
+    /** @param list<int> $ordre @param list<list<float>> $durations @param list<list<float>> $distances */
+    private function coutOrdonnancement(array $ordre, array $durations, array $distances): float
+    {
+        if ($ordre === []) {
+            return 0.0;
+        }
+        $weight = (float) ($this->tuning['distance_weight_s_per_km'] ?? 30);
+        $total = 0.0;
+        $courant = 0;
+        foreach ($ordre as $pt) {
+            $next = $pt + 1;
+            $total += (float) ($durations[$courant][$next] ?? 0.0)
+                + ((float) ($distances[$courant][$next] ?? 0.0) / 1000.0) * $weight;
+            $courant = $next;
+        }
+        $total += (float) ($durations[$courant][0] ?? 0.0)
+            + ((float) ($distances[$courant][0] ?? 0.0) / 1000.0) * $weight;
+
+        return $total;
     }
 
     /** @param list<int> $ordre @param list<list<float>> $durations @param list<int> $serviceS */

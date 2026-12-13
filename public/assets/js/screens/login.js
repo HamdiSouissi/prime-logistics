@@ -237,7 +237,7 @@ export function renderLogin(root) {
         rester_connecte: Boolean(keepCheckbox.checked),
       });
       window.clearTimeout(notifTimer);
-      if (data?.utilisateur && data.utilisateur.role !== 'chauffeur' && !data.utilisateur.doitChangerMdp) {
+      if (data?.utilisateur && ['admin', 'dispatcher'].includes(data.utilisateur.role) && !data.utilisateur.doitChangerMdp) {
         await animerSortieConnexion(win, credit);
       }
       apresConnexion(data, password);

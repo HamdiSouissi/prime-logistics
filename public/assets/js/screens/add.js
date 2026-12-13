@@ -15,6 +15,7 @@ import { pickAddressPhoto, readAddressFromFile, readAddressFromCamera } from '..
 import { canUsePosition, getGeocodeBias, requestCurrentPosition } from '../geo.js';
 import { wait } from '../ui/motion.js';
 import { saveSettings } from '../storage.js';
+import { estEnLigne } from '../connectivite.js';
 
 function environment() {
   return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
@@ -120,7 +121,7 @@ async function search(state, { preselectFirst = false } = {}) {
     return;
   }
 
-  if (state.offline || !navigator.onLine) {
+  if (state.offline || !estEnLigne()) {
     setState({
       singleStatus: 'error',
       singleResults: [],
@@ -257,7 +258,7 @@ async function confirmSingle(state) {
 
 /** Nettoyage local, analyse IA facultative puis géocodage séquentiel. */
 async function analyze(state) {
-  if (state.offline || !navigator.onLine) {
+  if (state.offline || !estEnLigne()) {
     setState({
       loading: null,
       error: {
@@ -589,6 +590,7 @@ function singleTab(state) {
         return;
       }
       // Coordonnées directes du carnet, IGN ou Photon : aucun second géocodage.
+      void import('../map.js').then((m) => m.setProvisionalPin(null));
       setState({
         singleQuery: input.value,
         singleStatus: 'found',
@@ -609,8 +611,12 @@ function singleTab(state) {
       getPlaces: placesProvider,
       onPlacesChanged: invalidatePlaces,
       onExplicit: (text) => {
+        void import('../map.js').then((m) => m.setProvisionalPin(null));
         setState({ singleQuery: text });
         void search(getState());
+      },
+      onPreview: (best) => {
+        void import('../map.js').then((m) => m.setProvisionalPin(best));
       },
     }
   );

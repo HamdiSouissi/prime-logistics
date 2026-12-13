@@ -10,11 +10,12 @@ import { ouvrirRgpd } from './rgpd.js';
 import { playIconFeedback } from '../ui/motion.js';
 import { show } from '../ui/island.js';
 import { showToast } from '../ui/toast.js';
-import { openRefreshSheet } from '../refresh.js';
+import { lancerMiseAJourSilencieuse, openRefreshSheet } from '../refresh.js';
+import { lireVersionServiceWorker } from '../pwa.js';
 import { dayKey, listTours } from '../history-store.js';
 import { exportRows, historyExportTable } from '../import-actions.js';
-import { apiRequest, derniereSynchro } from '../api.js';
-import { getUtilisateur, getEntreprise, majEntrepriseReglages, apresDeconnexion, purgerDonneesLocales } from '../auth.js';
+import { apiRequest, derniereSynchro, formaterErreurApi } from '../api.js';
+import { getUtilisateur, getEntreprise, getApercu, getConfigLivraison, majEntrepriseReglages, apresDeconnexion, purgerDonneesLocales } from '../auth.js';
 import { ouvrirEquipe } from '../equipe-actions.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
@@ -31,9 +32,16 @@ import {
 import {
   sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
-import { nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
+import { enregistrerEvenement, nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 import { estBureau } from '../liquid-glass.js';
+import { formatHeure24 } from '../ui/format.js';
+import { VERSION_APPLI } from '../version.js';
 import { openInstallGuide } from '../install.js';
+import {
+  activerNotifications, desactiverNotifications, endpointPushActuel,
+  etatPush, synchroniserAbonnementPush, testerNotificationPush,
+} from '../push.js';
+import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { ouvrirPartage } from '../share.js';
 import { isStandalone } from '../pwa.js';
 import { initialesNom } from '../bureau-format.js';
@@ -173,7 +181,7 @@ function stepperControl(value, onChange, label) {
 const NAV_LABEL = { auto: 'Navigation auto', waze: 'Waze', apple: 'Plans', google: 'Google Maps' };
 
 // V1.2 M4d — Étiquettes des rôles pour l'écran Réglages.
-const ROLES = { chauffeur: 'Chauffeur', dispatcher: 'Dispatcher', admin: 'Administrateur' };
+const ROLES = { chauffeur: 'Chauffeur', preparateur: 'Préparateur', dispatcher: 'Dispatcher', admin: 'Administrateur' };
 
 function rondInitiales(nom) {
   const initiales = String(nom ?? '')
@@ -189,7 +197,7 @@ function rondInitiales(nom) {
 function sousLigneSynchronisation() {
   const moment = derniereSynchro();
   if (moment === null) return 'À jour';
-  const heure = new Date(moment).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const heure = formatHeure24(moment);
   return `À jour · ${heure}`;
 }
 
@@ -233,13 +241,17 @@ async function importerDonneesTelephone() {
   }
 }
 
-async function deconnexion() {
+export async function deconnexion() {
   const enAttente = await nombreEnAttente();
+  const livAttente = await import('../livraison/envoi.js')
+    .then((m) => m.nombreDonneesLivraisonEnAttente())
+    .catch(() => ({ total: 0 }));
   const live = getState().liveTour;
   const tourneeEnCours = Boolean(live && ['in_progress', 'paused'].includes(live.status));
 
   const executerDeconnexion = async () => {
-    await apiRequest('auth.logout').catch(() => undefined);
+    const pushEndpoint = await endpointPushActuel().catch(() => null);
+    await apiRequest('auth.logout', pushEndpoint ? { push_endpoint: pushEndpoint } : {}).catch(() => undefined);
     await viderCache().catch(() => undefined);
     // Audit SEC-06 : domicile, tournées, carnet, historique et file retirés de ce navigateur.
     await purgerDonneesLocales().catch(() => undefined);
@@ -247,6 +259,25 @@ async function deconnexion() {
     // Mémoire de l'application repartie de zéro pour le compte suivant.
     globalThis.location?.reload();
   };
+
+  if (livAttente.total > 0) {
+    ouvrirAlerte({
+      icone: 'warning',
+      titre: 'Données en attente',
+      message: 'Des données ne sont pas encore envoyées. Se déconnecter quand même ?',
+      boutons: [
+        { libelle: 'Annuler', role: 'cancel' },
+        {
+          libelle: 'Se déconnecter',
+          role: 'destructive',
+          onClick: async () => {
+            await executerDeconnexion();
+          },
+        },
+      ],
+    });
+    return;
+  }
 
   const corps = [];
   if (enAttente > 0) {
@@ -373,7 +404,7 @@ function sectionsSession() {
   ];
 }
 
-const VERSION = '1.3.2';
+const VERSION = VERSION_APPLI;
 
 function tile(name, tone) {
   return el('span', { className: `settings-tile settings-tile--${tone}` }, [icon(name, 18)]);
@@ -408,22 +439,33 @@ function group(title, rows) {
 }
 
 function openAbout() {
-  const cacheTag = (document.body.dataset.assetVersion || '').trim();
-  const versionTexte = cacheTag ? `Version ${VERSION} (${cacheTag})` : `Version ${VERSION}`;
+  const pageTag = (document.body.dataset.assetVersion || '').trim();
+  const versionTexte = pageTag ? `Version ${VERSION} (${pageTag})` : `Version ${VERSION}`;
 
   ouvrirPanneau({
     titre: 'À propos',
     largeur: 340,
     construire(corps, api) {
+      const versionEl = el('p', { className: 'lg-about__ver', text: versionTexte });
       const entete = el('div', { className: 'lg-about__head' }, [
         el('img', {
           className: 'lg-about__icon',
           attrs: { src: 'assets/brand/prime-icon.svg', alt: 'Prime Logistics', width: '64', height: '64' },
         }),
         el('h3', { className: 'lg-about__name', text: 'Prime Logistics' }),
-        el('p', { className: 'lg-about__ver', text: versionTexte }),
+        versionEl,
         el('p', { className: 'lg-about__credit', text: 'Développé par Prime Vision Solutions · 2026' }),
       ]);
+
+      void lireVersionServiceWorker().then((swInfo) => {
+        if (!versionEl.isConnected || !swInfo?.assetVersion) return;
+        if (pageTag && swInfo.assetVersion !== pageTag) {
+          versionEl.textContent = `Version ${VERSION} (page ${pageTag} · cache ${swInfo.assetVersion}) · Mise à jour en cours…`;
+          void lancerMiseAJourSilencieuse();
+        } else {
+          versionEl.textContent = `Version ${VERSION} (${swInfo.assetVersion})`;
+        }
+      });
 
       const ligne = (libelle, onClick) => el('button', {
         className: 'lg-panel__row',
@@ -476,7 +518,18 @@ function editDepartTime() {
   });
 }
 
-/** Domicile : carnet puis recherche explicite, jamais de géocodage pendant la frappe. */
+function synchroniserDomicileServeur(payload) {
+  const user = getUtilisateur();
+  if (!user || getApercu() !== null) return;
+  void apiRequest('compte.domicile', payload).catch((err) => {
+    const status = Number(err?.status) || 0;
+    if (status === 0 || err?.code === 'NETWORK_ERROR' || status >= 500) {
+      void enregistrerEvenement({ type: 'compte_domicile', tourId: 'compte', data: payload });
+    }
+  });
+}
+
+/** Domicile : enregistrement local immédiat puis synchronisation serveur et carnet en arrière-plan. */
 function manageHome() {
   const current = loadSettings(environment()).home;
   let inputNode = null;
@@ -504,25 +557,26 @@ function manageHome() {
           showToast('Choisissez une adresse dans les suggestions.');
           return;
         }
-        api.majAction({ chargement: true });
-        const place = await rememberPlace({
-          label: address.full_label ?? address.label,
-          secondary: address.secondary ?? '',
-          lat: address.lat,
-          lng: address.lng,
-          source: 'home',
-          pinned: true,
-        });
-        const next = saveSettings(environment(), {
-          home: {
-            label: place.place.label,
-            lat: place.place.lat,
-            lng: place.place.lng,
-          },
-        });
+        const home = {
+          label: String(address.full_label ?? address.label ?? 'Domicile').trim().slice(0, 200),
+          lat: Number(address.lat),
+          lng: Number(address.lng),
+        };
+        const ownerId = getUtilisateur()?.id ?? null;
+        const next = saveSettings(environment(), { home, homeOwnerId: ownerId });
         setState({ settings: next });
         show({ icon: 'home', title: 'Domicile enregistré', duration: 3000 });
         api.fermer();
+
+        synchroniserDomicileServeur(home);
+        void rememberPlace({
+          label: home.label,
+          secondary: address.secondary ?? '',
+          lat: home.lat,
+          lng: home.lng,
+          source: 'home',
+          pinned: true,
+        }).catch(() => {});
       },
     },
     construire(corps, api) {
@@ -539,7 +593,7 @@ function manageHome() {
       }, getGeocodeBias);
 
       corps.append(
-        el('p', { className: 'lg-panel__hint', text: 'Adresse de retour en fin de tournée, conservée sur ce téléphone.' }),
+        el('p', { className: 'lg-panel__hint', text: 'Adresse de retour en fin de tournée, associée à votre compte.' }),
         inputNode,
         suggestions,
       );
@@ -561,9 +615,11 @@ function manageHome() {
                     libelle: 'Supprimer',
                     role: 'destructive',
                     onClick: () => {
-                      const next = saveSettings(environment(), { home: null });
+                      const next = saveSettings(environment(), { home: null, homeOwnerId: null });
                       setState({ settings: next });
+                      show({ icon: 'home', title: 'Domicile supprimé', duration: 3000 });
                       api.fermer();
+                      synchroniserDomicileServeur({ supprimer: true });
                     },
                   },
                 ],
@@ -1055,8 +1111,8 @@ export function renderSettings(root) {
     if (utilisateur !== null) {
       const champ = champEntreprise[kind];
       apiRequest('settings.company.save', { [champ === 'dureeMagasinMin' ? 'duree_magasin_min' : 'duree_boutique_min']: clamped })
-        .then(() => {
-          majEntrepriseReglages({ [champ]: clamped });
+        .then((res) => {
+          if (res?.reglages) majEntrepriseReglages(res.reglages);
           setState({}); // l'affichage suit la valeur enregistrée
         })
         .catch(() => undefined);
@@ -1069,9 +1125,7 @@ export function renderSettings(root) {
   const entreprise = getEntreprise();
   const reglagesEntreprise = entreprise?.reglages ?? null;
   const estChauffeur = utilisateur?.role === 'chauffeur';
-
-  // V1.3.2 (maquette chauffeur Liquid Glass) : profil · navigation · tournée · application ·
-  // se déconnecter. Les autres réglages (dépôt sans compte, données, sauvegarde) sont conservés.
+  const estPreparateur = utilisateur?.role === 'preparateur';
   const groupeDuree = [
     !estChauffeur
       ? v11Row({
@@ -1092,7 +1146,33 @@ export function renderSettings(root) {
         detail: `${reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique} min`, chevron: false,
       }),
   ];
-  const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
+
+  const content = estPreparateur
+    ? el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
+      el('div', { className: 'pl-group ch-profil' }, [
+        el('div', { className: 'pl-vrow settings-compte-row' }, [
+          rondInitiales(utilisateur.nom),
+          el('span', { className: 'pl-vrow__copy' }, [
+            el('span', { className: 'pl-vrow__title', text: String(utilisateur.nom ?? '') }),
+            el('span', { className: 'pl-vrow__sub', text: `${ROLES[utilisateur.role] ?? utilisateur.role} · ${utilisateur.email ?? ''}` }),
+          ]),
+        ]),
+        v11Row({
+          glyph: 'lock', tone: 'gray', title: 'Mot de passe', last: true,
+          onActivate: () => openMotDePasseBureau(),
+        }),
+      ]),
+      sectionTitle('Application'),
+      el('div', { className: 'pl-group' }, [
+        ...(!isStandalone()
+          ? [settingRow({ glyph: 'downloadTray', tone: 'blue', label: 'Installer l’application', onActivate: () => openInstallGuide() })]
+          : []),
+        construireLignePushChauffeur(),
+        settingRow({ glyph: 'info2', tone: 'gray', label: 'À propos', value: `Version ${VERSION}`, onActivate: openAbout }),
+      ]),
+      el('button', { attrs: { type: 'button' }, className: 'ch-logout', text: 'Se déconnecter', on: { click: () => void deconnexion() } }),
+    ])
+    : el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush pl-settings' }, [
     // Profil (compte connecté) : initiales, nom, « Chauffeur · e-mail ».
     utilisateur !== null
       ? el('div', { className: 'pl-group ch-profil' }, [
@@ -1109,6 +1189,9 @@ export function renderSettings(root) {
     ...navSegment(),
     sectionTitle('Tournée'),
     el('div', { className: 'pl-group' }, [
+      ...(!isStandalone()
+        ? [settingRow({ glyph: 'downloadTray', tone: 'blue', label: 'Installer l’application', onActivate: () => openInstallGuide() })]
+        : []),
       settings.home
         ? v11Row({
           glyph: 'house', tone: 'black', title: 'Domicile',
@@ -1157,6 +1240,7 @@ export function renderSettings(root) {
       settingRow({ glyph: 'share', tone: 'cyan', label: 'Partager l’application', onActivate: () => ouvrirPartage() }),
       ...(utilisateur !== null
         ? [
+          construireLignePushChauffeur(),
           v11Row({ glyph: 'refresh2', tone: 'dark', title: 'Synchronisation', detail: sousLigneSynchronisation(), chevron: false }),
           v11Row({ glyph: 'lock', tone: 'gray', title: 'Données et géolocalisation', onActivate: () => ouvrirRgpd() }),
           v11Row({ glyph: 'downloadTray', tone: 'green', title: 'Exporter l’historique · CSV / Excel', onActivate: () => void exportHistory() }),
@@ -1500,7 +1584,9 @@ function openDepotBureau({ depotLabel, settings }) {
           const next = saveSettings(environment(), { returnToDepot: on });
           setState({ settings: next, tour: null });
           apiRequest('settings.company.save', { retour_depot_defaut: on })
-            .then(() => majEntrepriseReglages({ retourDepotDefaut: on }))
+            .then((res) => {
+              if (res?.reglages) majEntrepriseReglages(res.reglages);
+            })
             .catch(() => undefined);
         }, 'Retour au dépôt'),
       ]);
@@ -1539,8 +1625,8 @@ function openDepotAdresseBureau({ depotLabel }) {
         if (!choix) return;
         api.majAction({ chargement: true });
         try {
-          await apiRequest('settings.company.save', { depot_label: choix.label, depot_lat: choix.lat, depot_lng: choix.lng });
-          majEntrepriseReglages({ depotLabel: choix.label, depotLat: choix.lat, depotLng: choix.lng });
+          const res = await apiRequest('settings.company.save', { depot_label: choix.label, depot_lat: choix.lat, depot_lng: choix.lng });
+          if (res?.reglages) majEntrepriseReglages(res.reglages);
           setState({ fitToken: getState().fitToken + 1 });
           api.fermer();
           showToast('Adresse du dépôt enregistrée');
@@ -1706,18 +1792,207 @@ function openMotDePasseBureau() {
   });
 }
 
+function libelleAutorisationPush(etat) {
+  if (!etat?.disponible || etat?.iosNonInstalle) return 'Non disponible (installez l’application)';
+  if (etat.permission === 'granted') return 'Accordée';
+  if (etat.permission === 'denied') return 'Refusée';
+  return 'Pas encore demandée';
+}
+
+function construireBlocEtatEtTestPush() {
+  const valAuth = el('span', { className: 'lg-push-row__val', text: 'Vérification…' });
+  const valAbo = el('span', { className: 'lg-push-row__val', text: '…' });
+  const valServeur = el('span', { className: 'lg-push-row__val', text: '…' });
+
+  const sectionCap = el('p', { className: 'lg-panel__cap cap', text: 'ÉTAT' });
+  const carteEtat = el('div', { className: 'lg-panel__card gc' }, [
+    el('div', { className: 'lg-panel__row row' }, [
+      el('span', { className: 'lg-push-row__lbl', text: 'Autorisation' }),
+      valAuth,
+    ]),
+    el('div', { className: 'lg-panel__row row' }, [
+      el('span', { className: 'lg-push-row__lbl', text: 'Abonnement de ce téléphone' }),
+      valAbo,
+    ]),
+    el('div', { className: 'lg-panel__row row' }, [
+      el('span', { className: 'lg-push-row__lbl', text: 'Serveur' }),
+      valServeur,
+    ]),
+  ]);
+
+  const majEtat = (etat) => {
+    valAuth.textContent = libelleAutorisationPush(etat);
+    valAbo.textContent = etat?.abonne ? 'Actif' : 'Absent';
+    valServeur.textContent = etat?.enabled ? 'Prêt' : 'Non configuré';
+  };
+
+  let enCours = false;
+  const btnTest = el('button', {
+    type: 'button',
+    className: 'pill pg lg-push-test-btn',
+    text: 'Envoyer une notification de test',
+    on: {
+      click: async () => {
+        if (enCours) return;
+        enCours = true;
+        btnTest.disabled = true;
+        btnTest.replaceChildren(
+          creerIndicateurActivite({ taille: 16 }),
+          document.createTextNode(' Envoi du test…'),
+        );
+        try {
+          const res = await testerNotificationPush();
+          ouvrirAlerte({
+            icone: res.ok ? 'bell' : 'warning',
+            titre: 'Notification de test',
+            message: res.message,
+            boutons: [{ libelle: 'OK', role: 'default' }],
+          });
+        } catch (err) {
+          ouvrirAlerte({
+            icone: 'warning',
+            titre: 'Notification de test',
+            message: formaterErreurApi(err),
+            boutons: [{ libelle: 'OK', role: 'default' }],
+          });
+        } finally {
+          enCours = false;
+          btnTest.disabled = false;
+          btnTest.textContent = 'Envoyer une notification de test';
+          void etatPush().then(majEtat);
+        }
+      },
+    },
+  });
+
+  return { sectionCap, carteEtat, btnTest, majEtat };
+}
+
+function construireSwitchPushPanneau(onMajEtat, echecsPref = null) {
+  const pushRow = el('div', { className: 'lg-panel__row' });
+  const pushHint = el('span', { className: 'lg-panel__hint', text: 'Vérification…' });
+  const pushTitle = el('div', { className: 'pl-vrow__copy' }, [
+    el('span', { text: 'Recevoir les notifications sur ce téléphone' }),
+    pushHint,
+  ]);
+  const pushSwitch = switchControl(false, async (on) => {
+    pushSwitch.disabled = true;
+    if (on) {
+      const opts = echecsPref === null ? {} : { echecs: echecsPref() };
+      const res = await activerNotifications(opts);
+      pushSwitch.classList.toggle('is-on', res.ok);
+      pushSwitch.setAttribute('aria-checked', String(res.ok));
+      if (res.reason === 'denied') {
+        pushHint.textContent = 'Refusées dans les réglages du téléphone';
+        pushSwitch.style.opacity = '0.45';
+        void etatPush().then((et) => onMajEtat?.(et));
+        return;
+      }
+      pushHint.textContent = res.ok ? 'Activées sur cet appareil' : 'Désactivées';
+    } else {
+      await desactiverNotifications();
+      pushHint.textContent = 'Désactivées';
+    }
+    pushSwitch.disabled = false;
+    void etatPush().then((et) => onMajEtat?.(et));
+  }, 'Recevoir les notifications sur ce téléphone');
+  pushRow.append(pushTitle, pushSwitch);
+
+  void etatPush().then((etat) => {
+    onMajEtat?.(etat);
+    if (etat.iosNonInstalle) {
+      pushHint.textContent = 'Installez l’application pour recevoir les notifications';
+      const aide = el('button', {
+        type: 'button',
+        className: 'pl-link pl-link--inline',
+        text: 'Installer',
+        on: { click: () => openInstallGuide() },
+      });
+      pushRow.replaceChildren(pushTitle, aide);
+      return;
+    }
+    if (etat.permission === 'denied') {
+      pushHint.textContent = 'Refusées dans les réglages du téléphone';
+      pushSwitch.disabled = true;
+      pushSwitch.style.opacity = '0.45';
+      return;
+    }
+    if (!etat.disponible || !etat.enabled) {
+      pushHint.textContent = !etat.disponible ? 'Indisponibles sur ce navigateur' : 'Non activées sur le serveur';
+      pushSwitch.disabled = true;
+      pushSwitch.style.opacity = '0.45';
+      return;
+    }
+    pushHint.textContent = etat.abonne ? 'Activées sur cet appareil' : 'Désactivées';
+    pushSwitch.classList.toggle('is-on', etat.abonne);
+    pushSwitch.setAttribute('aria-checked', String(etat.abonne));
+  });
+
+  return pushRow;
+}
+
+function openNotificationsChauffeur(onFermer) {
+  ouvrirPanneau({
+    titre: 'Notifications',
+    largeur: 400,
+    onFermer,
+    construire(corps) {
+      const blocEtat = construireBlocEtatEtTestPush();
+      const pushRow = construireSwitchPushPanneau((et) => blocEtat.majEtat(et));
+      corps.append(
+        el('p', { className: 'lg-panel__hint', text: 'Soyez prévenu dès qu’une tournée est planifiée ou modifiée.' }),
+        el('div', { className: 'lg-panel__card' }, [pushRow]),
+        blocEtat.sectionCap,
+        blocEtat.carteEtat,
+        blocEtat.btnTest,
+      );
+    },
+  });
+}
+
+function construireLignePushChauffeur() {
+  const row = v11Row({
+    glyph: 'bell',
+    tone: 'red',
+    title: 'Notifications',
+    detail: 'Vérification…',
+    chevron: true,
+    onActivate: () => openNotificationsChauffeur(() => { void actualiserResume(); }),
+  });
+  const detailNode = row.querySelector('.pl-vrow__sub');
+  const actualiserResume = async () => {
+    const etat = await etatPush();
+    if (!detailNode) return;
+    if (etat.iosNonInstalle) detailNode.textContent = 'Installez l’application pour recevoir les notifications';
+    else if (etat.permission === 'denied') detailNode.textContent = 'Refusées dans les réglages du téléphone';
+    else if (!etat.disponible) detailNode.textContent = 'Indisponibles sur ce navigateur';
+    else if (!etat.enabled) detailNode.textContent = 'Non configurées sur le serveur';
+    else detailNode.textContent = etat.abonne ? 'Activées sur cet appareil' : 'Désactivées';
+  };
+  void actualiserResume();
+  return row;
+}
+
 function openNotificationsBureau() {
   const courant = loadSettings(environment());
   ouvrirPanneau({
     titre: 'Notifications',
-    largeur: 380,
+    largeur: 400,
     construire(corps) {
+      const blocEtat = construireBlocEtatEtTestPush();
+      const pushRow = construireSwitchPushPanneau(
+        (et) => blocEtat.majEtat(et),
+        () => loadSettings(environment()).notifEchecs !== false,
+      );
+
       const grp = el('div', { className: 'lg-panel__card' }, [
+        pushRow,
         el('div', { className: 'lg-panel__row' }, [
           el('span', { text: 'Échecs de livraison' }),
           switchControl(courant.notifEchecs !== false, (on) => {
             const next = saveSettings(environment(), { notifEchecs: on });
             setState({ settings: next });
+            void synchroniserAbonnementPush({ echecs: on, forcer: true });
           }, 'Notifications d’échecs'),
         ]),
         el('div', { className: 'lg-panel__row' }, [
@@ -1729,9 +2004,101 @@ function openNotificationsBureau() {
         ]),
       ]);
       corps.append(
-        el('p', { className: 'lg-panel__hint', text: 'Alertes affichées sur cet appareil dans En direct.' }),
+        el('p', { className: 'lg-panel__hint', text: 'Alertes affichées sur cet appareil et notifications push.' }),
         grp,
+        blocEtat.sectionCap,
+        blocEtat.carteEtat,
+        blocEtat.btnTest,
       );
+    },
+  });
+}
+
+function formaterDateDiagnostic(isoDate) {
+  if (!isoDate) return 'Jamais envoyé';
+  const d = new Date(String(isoDate).replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return String(isoDate);
+  return d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+function ligneControleDiagnostic(libelle, ok) {
+  return el('div', { className: 'lg-panel__row row' }, [
+    el('span', { className: 'lg-push-row__lbl', text: libelle }),
+    el('span', {
+      className: `lg-diag-mark ${ok ? 'is-ok' : 'is-ko'}`,
+      text: ok ? '✓' : '✕',
+      attrs: { 'aria-label': ok ? 'OK' : 'Échec' },
+    }),
+  ]);
+}
+
+function openDiagnosticPushAdmin() {
+  ouvrirPanneau({
+    titre: 'Diagnostic des notifications',
+    largeur: 440,
+    construire(corps) {
+      const chargement = el('div', { className: 'lg-diag-loading' }, [
+        creerIndicateurActivite({ taille: 20 }),
+        el('span', { text: 'Vérification du serveur…' }),
+      ]);
+      corps.append(chargement);
+
+      void apiRequest('push.diagnostic', {}).then((diag) => {
+        corps.replaceChildren();
+        const cfg = diag?.config ?? {};
+        const controles = el('div', { className: 'lg-panel__card gc' }, [
+          ligneControleDiagnostic('Configuration activée', Boolean(cfg.enabled)),
+          ligneControleDiagnostic('Clé publique VAPID valide', Boolean(cfg.cle_publique_valide)),
+          ligneControleDiagnostic('Clé privée VAPID valide', Boolean(cfg.cle_privee_valide)),
+          ligneControleDiagnostic('OpenSSL P-256 disponible', Boolean(diag?.openssl_ec)),
+          ligneControleDiagnostic('Client cURL disponible', Boolean(diag?.curl)),
+          ligneControleDiagnostic('Envoi en arrière-plan (fastcgi)', Boolean(diag?.fastcgi_finish_request)),
+          el('div', { className: 'lg-panel__row row' }, [
+            el('span', { className: 'lg-push-row__lbl', text: 'Expéditeur VAPID' }),
+            el('span', { className: 'lg-push-row__val ell', text: String(cfg.subject || '—') }),
+          ]),
+        ]);
+
+        const listeAbos = Array.isArray(diag?.abonnements) ? diag.abonnements : [];
+        const carteAbos = el('div', { className: 'lg-panel__card gc' });
+        if (listeAbos.length === 0) {
+          carteAbos.append(el('div', { className: 'lg-panel__row row' }, [
+            el('span', { className: 'lg-push-row__val', text: 'Aucun appareil abonné' }),
+          ]));
+        } else {
+          for (const abo of listeAbos) {
+            const nb = Number(abo.nombre ?? 0);
+            const domaines = Array.isArray(abo.appareils)
+              ? [...new Set(abo.appareils.map((a) => a.domaine).filter(Boolean))].join(', ')
+              : '';
+            carteAbos.append(el('div', { className: 'lg-panel__row row' }, [
+              el('div', { className: 'pl-vrow__copy' }, [
+                el('span', { className: 'lg-push-row__lbl', text: String(abo.nom || 'Utilisateur') }),
+                el('span', {
+                  className: 'lg-panel__hint',
+                  style: { margin: '2px 0 0' },
+                  text: `Dernier succès : ${formaterDateDiagnostic(abo.vu_le)}${domaines ? ` · ${domaines}` : ''}`,
+                }),
+              ]),
+              el('span', {
+                className: 'lg-push-row__val num',
+                text: `${nb} appareil${nb > 1 ? 's' : ''}`,
+              }),
+            ]));
+          }
+        }
+
+        corps.append(
+          el('p', { className: 'lg-panel__cap cap', text: 'CONTRÔLES SERVEUR' }),
+          controles,
+          el('p', { className: 'lg-panel__cap cap', text: 'UTILISATEURS ABONNÉS' }),
+          carteAbos,
+        );
+      }).catch((err) => {
+        corps.replaceChildren(
+          el('p', { className: 'lg-panel__error', text: formaterErreurApi(err) }),
+        );
+      });
     },
   });
 }
@@ -1745,14 +2112,22 @@ function editDepartTimeBureau(departActuel) {
       const next = saveSettings(environment(), { departTime: heure });
       setState({ settings: next, departAt: plannedDeparture(new Date(), next.departTime), tour: null });
       apiRequest('settings.company.save', { heure_depart_habituelle: heure })
-        .then(() => majEntrepriseReglages({ heureDepartHabituelle: heure }))
+        .then((res) => {
+          if (res?.reglages) majEntrepriseReglages(res.reglages);
+        })
         .catch(() => undefined);
     },
   });
 }
 
-function ligneReglageBureau({ svg, ton, titre, valeur = '', onClick }) {
-  return el('button', { type: 'button', className: 'row', on: { click: onClick } }, [
+function ligneReglageBureau({ svg, ton, titre, valeur = '', disabled = false, onClick }) {
+  return el('button', {
+    type: 'button',
+    className: 'row',
+    style: disabled ? { opacity: '.45', cursor: 'default' } : undefined,
+    attrs: disabled ? { disabled: 'disabled', 'aria-disabled': 'true' } : {},
+    on: disabled ? {} : { click: onClick },
+  }, [
     el('span', { className: `sq rg-sq--${ton}`, attrs: { 'aria-hidden': 'true' } }, [svgReglage(svg)]),
     document.createTextNode(titre),
     valeur !== ''
@@ -1791,6 +2166,14 @@ function renderSettingsBureau(root) {
       ]),
     ]),
     el('div', { className: 'gc' }, [
+      ...(!isStandalone()
+        ? [ligneReglageBureau({
+          svg: SVG_RG_EXPORT,
+          ton: 'depart',
+          titre: 'Installer l’application',
+          onClick: () => openInstallGuide(),
+        })]
+        : []),
       ligneReglageBureau({
         svg: SVG_RG_DEPOT,
         ton: 'depot',
@@ -1805,6 +2188,14 @@ function renderSettingsBureau(root) {
         valeur: resumeNotifications(settings),
         onClick: () => openNotificationsBureau(),
       }),
+      ...(utilisateur?.role === 'admin'
+        ? [ligneReglageBureau({
+          svg: SVG_RG_NOTIF,
+          ton: 'notif',
+          titre: 'Diagnostic des notifications',
+          onClick: () => openDiagnosticPushAdmin(),
+        })]
+        : []),
       ligneReglageBureau({
         svg: SVG_RG_HORLOGE,
         ton: 'depart',
@@ -1813,6 +2204,31 @@ function renderSettingsBureau(root) {
         onClick: () => editDepartTimeBureau(departActuel),
       }),
     ]),
+    ...(utilisateur?.role === 'admin'
+      ? (() => {
+        const cfgLiv = getConfigLivraison();
+        const activiteChoisie = cfgLiv?.activite === 'produits_frais';
+        return [
+          el('p', { className: 'cap', style: { margin: '10px 4px -4px' }, text: 'LIVRAISON' }),
+          el('div', { className: 'gc' }, [
+            ligneReglageBureau({
+              svg: SVG_RG_DEPOT,
+              ton: 'export',
+              titre: 'Type d’activité',
+              valeur: activiteChoisie ? 'Produits frais en magasin' : 'À choisir',
+              onClick: () => setState({ screen: SCREENS.ACTIVITE }),
+            }),
+            ligneReglageBureau({
+              svg: SVG_RG_HORLOGE,
+              ton: 'gris',
+              titre: 'Paramètres de livraison',
+              disabled: !activiteChoisie,
+              onClick: () => setState({ screen: SCREENS.PARAMETRES_LIVRAISON }),
+            }),
+          ]),
+        ];
+      })()
+      : []),
     el('div', { className: 'gc' }, [
       ligneReglageBureau({
         svg: SVG_RG_CADENAS,

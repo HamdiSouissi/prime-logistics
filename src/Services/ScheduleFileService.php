@@ -25,8 +25,8 @@ final class ScheduleFileService
     /** Audit SEC-15 : XML sans accès réseau, sans bruit d'erreur, sans entités énormes. */
     private const XML_FLAGS = LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING;
 
-    /** En-têtes du modèle : Tournée ; Nom ; Adresse ; Type ; Enseigne ; Créneau début ; Créneau fin. */
-    public const HEADERS = ['Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin', 'Téléphone', 'E-mail', 'Informations'];
+    /** En-têtes du modèle : Tournée ; Nom ; numero ; Adresse ; Type ; Enseigne ; Créneau début ; Créneau fin. */
+    public const HEADERS = ['Tournée', 'Nom', 'numero', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin', 'Téléphone', 'E-mail', 'Informations'];
 
     /**
      * Exception dédiée quand le format demandé est indisponible (ZipArchive absent).
@@ -43,21 +43,32 @@ final class ScheduleFileService
      */
     public function parse(string $filename, string $bytes): array
     {
-        if (strlen($bytes) > self::MAX_BYTES) {
-            throw new InvalidArgumentException('Le fichier dépasse 2 Mo.');
-        }
-        $lower = mb_strtolower($filename);
-        if (str_ends_with($lower, '.xlsx')) {
-            $table = $this->readXlsx($bytes);
-        } else {
-            $table = $this->readCsv($bytes);
-        }
+        $table = $this->parseTable($filename, $bytes, self::MAX_BYTES);
         $rows = $this->normalize($table);
         if (count($rows) > self::MAX_ROWS) {
             throw new InvalidArgumentException('Le fichier contient plus de ' . self::MAX_ROWS . ' lignes.');
         }
 
         return ['rows' => $rows, 'count' => count($rows)];
+    }
+
+    /**
+     * Lit la table brute (lignes et cellules) d'un CSV ou XLSX (réutilisé par le catalogue produits).
+     *
+     * @return list<list<string>>
+     */
+    public function parseTable(string $filename, string $bytes, int $maxBytes = self::MAX_BYTES): array
+    {
+        if (strlen($bytes) > $maxBytes) {
+            $mo = max(1, (int) round($maxBytes / (1024 * 1024)));
+            throw new InvalidArgumentException("Le fichier dépasse {$mo} Mo.");
+        }
+        $lower = mb_strtolower($filename);
+        if (str_ends_with($lower, '.xlsx')) {
+            return $this->readXlsx($bytes);
+        }
+
+        return $this->readCsv($bytes);
     }
 
     /**
@@ -335,7 +346,9 @@ final class ScheduleFileService
         $columns = [];
         foreach ($table as $index => $row) {
             $headers = array_map(
-                static fn (string $cell): string => mb_strtolower(trim($cell, " \t\"")),
+                static fn (string $cell): string => strtr(mb_strtolower(trim($cell, " \t\"")), [
+                    'é' => 'e', 'è' => 'e', 'ê' => 'e', 'à' => 'a', 'ç' => 'c', 'ù' => 'u',
+                ]),
                 $row
             );
             $address = null;
@@ -370,9 +383,11 @@ final class ScheduleFileService
             $type = mb_strtolower(trim($get('type')));
             $type = str_contains($type, 'bout') ? 'boutique' : 'magasin';
             $enseigne = $this->normalizeEnseigne(trim($get('enseigne')));
+            $numero = mb_substr(trim($get('numero')), 0, 30);
             $rows[] = [
                 'tour' => trim($get('tour')) !== '' ? trim($get('tour')) : null,
                 'name' => mb_substr($name, 0, 60),
+                'numero' => $numero !== '' ? $numero : null,
                 'address' => $address,
                 'type' => $type,
                 'enseigne' => $enseigne,
@@ -397,14 +412,15 @@ final class ScheduleFileService
     private function mapColumns(array $headers): array
     {
         $aliases = [
-            'tour' => ['tournée', 'tournee', 'tour', 'tournée type'],
+            'tour' => ['tournee', 'tour', 'tournee type'],
             'name' => ['nom', 'name', 'lieu'],
+            'numero' => ['numero', 'n° magasin', 'numero magasin', 'numero_magasin', 'n°'],
             'address' => ['adresse', 'address'],
             'type' => ['type'],
             'enseigne' => ['enseigne'],
-            'window_start' => ['créneau début', 'creneau debut', 'début', 'debut'],
-            'window_end' => ['créneau fin', 'creneau fin', 'fin'],
-            'telephone' => ['téléphone', 'telephone', 'tél', 'tel', 'phone'],
+            'window_start' => ['creneau debut', 'debut'],
+            'window_end' => ['creneau fin', 'fin'],
+            'telephone' => ['telephone', 'tel', 'phone'],
             'email' => ['e-mail', 'email', 'mail', 'courriel'],
             'informations' => ['informations', 'information', 'infos', 'notes', 'commentaire'],
         ];
@@ -461,8 +477,8 @@ final class ScheduleFileService
     {
         return [
             self::HEADERS,
-            ['Tournée 1', 'Carrefour City Vitton', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00', '04 78 00 00 00', 'vitton@exemple.fr', 'Code porte 1234'],
-            ['Tournée 1', 'Boutique Bellecour', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', '', '', '', ''],
+            ['Tournée 1', 'Carrefour City Vitton', '1042', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00', '04 78 00 00 00', 'vitton@exemple.fr', 'Code porte 1234'],
+            ['Tournée 1', 'Boutique Bellecour', '', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', '', '', '', ''],
         ];
     }
 

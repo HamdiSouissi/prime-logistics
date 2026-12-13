@@ -8,6 +8,10 @@ export const REFLET_ICONE_DOCK = 'linear-gradient(180deg, rgba(255, 255, 255, .3
 
 export const FOND_ICONE_TOURNEES = `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #4A4A4F, #111113)`;
 
+export const ICONE_HISTORIQUE_SVG = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 12a7.4 7.4 0 1 0 2.2-5.3"/><path d="M4 4.2v4.3h4.3"/><path d="M12 8v4.4l3 1.8"/></svg>';
+
+export const FOND_ICONE_HISTORIQUE = `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #5C6B7A, #34414F)`;
+
 const DEGRADES_TOURNEES = {
   '#D11F2B': ['#FF5A64', '#D11F2B'],
   '#0A84FF': ['#5AC8FA', '#0A84FF'],

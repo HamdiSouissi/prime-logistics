@@ -76,9 +76,9 @@ return [
     // car Config::get lit « rate_limit.places.list » par segments.
     'rate_limit' => [
         'auth' => ['login' => 100],
-        'places' => ['list' => 100, 'save' => 100, 'archive' => 100],
+        'places' => ['list' => 100, 'usage' => 100, 'save' => 100, 'archive' => 100, 'delete' => 100],
         'tourtypes' => ['list' => 100, 'stats' => 100, 'save' => 100, 'delete' => 100],
-        'planning' => ['week' => 100, 'assign' => 100, 'unassign' => 100, 'copy_previous_week' => 100],
+        'planning' => ['week' => 100, 'assign' => 100, 'unassign' => 100, 'exclure' => 100, 'retablir' => 100, 'copy_previous_week' => 100],
         'tours' => ['today' => 100, 'sync' => 100],
         'history' => ['list' => 100],
         'users' => ['list' => 100, 'create' => 100, 'update' => 100, 'reset_password' => 100, 'deactivate' => 100],
@@ -127,6 +127,10 @@ $ADMIN_B2 = 'bbbbbbbb-bbbb-4bbb-8bbb-222222222222';
 $L1 = 'dddddddd-dddd-4ddd-8ddd-111111111111';
 $L2 = 'dddddddd-dddd-4ddd-8ddd-222222222222';
 $L3 = 'dddddddd-dddd-4ddd-8ddd-333333333333';
+$L_ARCH = 'dddddddd-dddd-4ddd-8ddd-444444444441';
+$L_DA = 'dddddddd-dddd-4ddd-8ddd-444444444442';
+$L_DB = 'dddddddd-dddd-4ddd-8ddd-444444444443';
+$L_DC = 'dddddddd-dddd-4ddd-8ddd-444444444444';
 $T1 = 'ffff1111-1111-4111-8111-111111111111';
 $T2 = 'ffff1111-1111-4111-8111-222222222222';
 $TB = 'ffff2222-2222-4222-8222-222222222222';
@@ -160,6 +164,13 @@ $insertLieu = $pdo->prepare(
 $insertLieu->execute([$L1, $ENT_A, 'Carrefour City Garibaldi', '12 Rue Garibaldi, 69007 Lyon', 45.7480, 4.8480, 'magasin']);
 $insertLieu->execute([$L2, $ENT_A, 'Franprix Pont', '3 Quai, 69009 Lyon', 45.7620, 4.8100, 'boutique']);
 $insertLieu->execute([$L3, $ENT_B, 'Lieu de B', '1 Rue de B', 45.7000, 4.7000, 'magasin']);
+$insertLieu->execute([$L_ARCH, $ENT_A, 'Lieu Archive Test', '9 Rue Test, 69007 Lyon', 45.7400, 4.8400, 'magasin']);
+$insertLieuArch = $pdo->prepare(
+    'INSERT INTO lieux (id, entreprise_id, nom, adresse, lat, lng, type, archive) VALUES (?, ?, ?, ?, ?, ?, ?, 1)'
+);
+$insertLieuArch->execute([$L_DA, $ENT_A, 'Jetable Lieu A', '10 Rue Test', 45.741, 4.841, 'magasin']);
+$insertLieuArch->execute([$L_DB, $ENT_A, 'Jetable Lieu B', '11 Rue Test', 45.742, 4.842, 'magasin']);
+$insertLieuArch->execute([$L_DC, $ENT_A, 'Jetable Lieu C', '12 Rue Test', 45.743, 4.843, 'magasin']);
 
 $pdo->prepare('INSERT INTO tournees_types (id, entreprise_id, nom) VALUES (?, ?, ?)')
     ->execute([$T1, $ENT_A, 'Tournée 1']);
@@ -312,15 +323,20 @@ $sessions = ['admin' => $admin, 'dispatcher' => $disp, 'chauffeur' => $karim];
 // pas encore implémentée) est exclue : elle répondrait 400 UNKNOWN_ACTION.
 $matrice = [
     'places.list' => ['admin', 'dispatcher'],
+    'places.usage' => ['admin', 'dispatcher'],
     'places.save' => ['admin', 'dispatcher'],
     'places.archive' => ['admin', 'dispatcher'],
+    'places.delete' => ['admin', 'dispatcher'],
     'tourtypes.list' => ['admin', 'dispatcher'],
     'tourtypes.stats' => ['admin', 'dispatcher'],
     'tourtypes.save' => ['admin', 'dispatcher'],
     'tourtypes.delete' => ['admin', 'dispatcher'],
     'planning.week' => ['admin', 'dispatcher'],
     'planning.assign' => ['admin', 'dispatcher'],
+    'planning.modifier' => ['admin', 'dispatcher'],
     'planning.unassign' => ['admin', 'dispatcher'],
+    'planning.exclure' => ['admin', 'dispatcher'],
+    'planning.retablir' => ['admin', 'dispatcher'],
     'planning.copy_previous_week' => ['admin', 'dispatcher'],
     'tours.today' => ['admin', 'dispatcher', 'chauffeur'],
     'tours.sync' => ['admin', 'dispatcher', 'chauffeur'],
@@ -342,13 +358,19 @@ $eventSync = ['id' => Repository::uuid(), 'type' => 'depart', 'tourId' => 'aaaa7
 $tempIdRef = '';
 $payloads = [
     'places.list' => static fn (): array => [],
+    'places.usage' => static fn (): array => ['id' => $L1],
     'places.save' => static fn (): array => ['place' => ['nom' => 'Perm Nouveau', 'lat' => 45.75, 'lng' => 4.85]],
-    'places.archive' => static fn (): array => ['id' => $L1],
+    'places.archive' => static fn (): array => ['id' => $L_ARCH],
     'tourtypes.list' => static fn (): array => [],
     'tourtypes.stats' => static fn (): array => [],
     'tourtypes.save' => static fn (): array => ['tourtype' => ['nom' => 'Perm Type', 'places' => []]],
     'planning.week' => static fn (): array => ['date' => $today],
     'planning.assign' => static fn (): array => ['date' => date('Y-m-d', strtotime($today) + 2 * 86400), 'tourtype_id' => $T2, 'chauffeur_id' => $KARIM2_A, 'depart_prevu' => '05:30'],
+    'planning.modifier' => static function () use (&$affPermId, $today, $KARIM2_A): array {
+        return ['affectation_id' => $affPermId ?? '', 'date' => date('Y-m-d', strtotime($today) + 2 * 86400), 'chauffeur_id' => $KARIM2_A, 'depart_prevu' => '05:45'];
+    },
+    'planning.exclure' => static fn (): array => ['tourtype_id' => $T1, 'date' => date('Y-m-d', strtotime($today) + 4 * 86400), 'repetition' => 'jour'],
+    'planning.retablir' => static fn (): array => ['tourtype_id' => $T1, 'date' => date('Y-m-d', strtotime($today) + 4 * 86400), 'repetition' => 'jour'],
     'planning.copy_previous_week' => static fn (): array => ['date' => $today],
     'tours.today' => static fn (): array => [],
     'tours.sync' => static fn (): array => ['events' => [$eventSync]],
@@ -362,6 +384,7 @@ foreach ($matrice as $action => $rolesAutorises) {
     foreach (['admin', 'dispatcher', 'chauffeur'] as $role) {
         $attendu = in_array($role, $rolesAutorises, true) ? 200 : 403;
         $body = match ($action) {
+            'places.delete' => ['id' => ['admin' => $L_DA, 'dispatcher' => $L_DB, 'chauffeur' => $L_DC][$role]],
             'tourtypes.delete' => ['id' => ['admin' => $TT_DA, 'dispatcher' => $TT_DB, 'chauffeur' => $TT_DC][$role]],
             'planning.unassign' => ['id' => ['admin' => $AFF_UA, 'dispatcher' => $AFF_UB, 'chauffeur' => $AFF_UC][$role]],
             'users.update' => ['id' => $tempIdRef, 'nom' => 'Temporaire Modifié'],
@@ -397,10 +420,12 @@ $check('matrice : compte temporaire créé avec mot de passe affiché une fois',
 $ecriture = [
     'auth.password' => ['current' => 'MotDePasseAdminA', 'password' => 'AutreMotDePasse1'],
     'places.save' => ['place' => ['nom' => 'Sans CSRF', 'lat' => 45.75, 'lng' => 4.85]],
-    'places.archive' => ['id' => $L1],
+    'places.archive' => ['id' => $L_ARCH],
+    'places.delete' => ['id' => $L_DC],
     'tourtypes.save' => ['tourtype' => ['nom' => 'Sans CSRF', 'places' => []]],
     'tourtypes.delete' => ['id' => $ttPermId],
     'planning.assign' => ['date' => $today, 'tourtype_id' => $T1, 'chauffeur_id' => $KARIM_A],
+    'planning.modifier' => ['affectation_id' => $AFF_TODAY, 'date' => $today, 'chauffeur_id' => $KARIM_A, 'depart_prevu' => '05:30'],
     'planning.unassign' => ['id' => $AFF_TODAY],
     'planning.copy_previous_week' => ['date' => $today],
     'tours.sync' => ['events' => [$eventSync]],
@@ -422,7 +447,7 @@ $r = $post('history.list', ['chauffeur_id' => $KARIM2_A], $karim);
 $ids = array_map(static fn (array $t): string => (string) $t['id'], $r['body']['data']['tours'] ?? []);
 $check('chauffeur : history.list limité à ses tournées', $r['status'] === 200 && $ids === [$TOUR_A], implode(',', $ids));
 
-// tours.today : seules SES affectations d'aujourd'hui et demain (celles de
+// tours.today : seules SES affectations d'AUJOURD'HUI (jour uniquement ; celles de
 // Karim Deux restent invisibles ; AFF_FUTURE, à +10 jours, hors fenêtre).
 $r = $post('tours.today', [], $karim);
 $idsToday = array_map(static fn (array $t): string => (string) $t['affectation_id'], $r['body']['data']['tours'] ?? []);
@@ -506,6 +531,16 @@ $check('planning.assign sur une date passée → refus PAST_DATE', $r['status'] 
 $r = $post('planning.unassign', ['id' => $AFF_PAST], $admin);
 $check('planning.unassign sur une affectation passée → refus PAST_DATE', $r['status'] === 400
     && ($r['body']['error']['code'] ?? '') === 'PAST_DATE', 'HTTP ' . $r['status']);
+$r = $post('planning.unassign', ['id' => $AFF_FUTURE], $sessions['chauffeur']);
+$check('planning.unassign appelé par un chauffeur → 403 FORBIDDEN', $r['status'] === 403
+    && ($r['body']['error']['code'] ?? '') === 'FORBIDDEN', 'HTTP ' . $r['status']);
+// V1.3.x : suppression depuis l'Historique réservée à l'encadrement (action en écriture, CSRF).
+$r = $post('historique.supprimer', ['elements' => [['type' => 'tournee', 'id' => $TOUR_A]]], $karim);
+$check('historique.supprimer appelé par un chauffeur → 403 FORBIDDEN', $r['status'] === 403
+    && ($r['body']['error']['code'] ?? '') === 'FORBIDDEN', 'HTTP ' . $r['status']);
+$check('Roles : historique.supprimer encadrement et écriture',
+    Roles::permis('historique.supprimer', 'admin') && Roles::permis('historique.supprimer', 'dispatcher')
+    && !Roles::permis('historique.supprimer', 'chauffeur') && Roles::ecrit('historique.supprimer'));
 $r = $post('planning.copy_previous_week', ['date' => $today], $admin);
 if ($indexJour > 0) {
     $check('copy_previous_week : les journées passées sont ignorées', $r['status'] === 200
@@ -518,13 +553,16 @@ if ($indexJour > 0) {
 }
 
 // Affectation d'hier jamais démarrée → non_faite (déclenché par planning.week).
+foreach (glob(__DIR__ . '/../storage/cache/non-faites-*.txt') ?: [] as $markerFile) {
+    @unlink($markerFile);
+}
 $post('planning.week', ['date' => $today], $admin);
 $statut = $pdo->prepare('SELECT statut FROM affectations WHERE id = ?');
 $statut->execute([$AFF_PAST]);
 $check('affectation d’hier jamais démarrée → non_faite', $statut->fetchColumn() === 'non_faite');
 
 // Conflit d'affectation : « X a déjà Tournée N ce jour-là. »
-$r = $post('planning.assign', ['date' => $d5, 'tourtype_id' => $T2, 'chauffeur_id' => $C3_A, 'depart_prevu' => '06:30'], $admin);
+$r = $post('planning.assign', ['date' => $d5, 'tourtype_id' => $T2, 'chauffeur_id' => $C3_A, 'depart_prevu' => '06:30', 'confirmer_conflit' => true], $admin);
 $conflit = $r['body']['data']['conflit']['message'] ?? '';
 $check('planning.assign : avertissement d’occupation exact', $r['status'] === 200
     && $conflit === 'Chauffeur Trois a déjà Tournée 1 ce jour-là.', $conflit);
@@ -668,6 +706,8 @@ $check('aperçu : lecture permise (tours.today → 200)', $r['status'] === 200, 
 foreach ([
     ['tours.sync', ['events' => [['id' => Repository::uuid(), 'type' => 'depart', 'tourId' => Repository::uuid(), 'at' => date('c')]]]],
     ['places.save', ['place' => ['nom' => 'Aperçu', 'lat' => 45.7, 'lng' => 4.8]]],
+    ['places.delete', ['id' => $L_DC]],
+    ['planning.modifier', ['affectation_id' => $AFF_TODAY, 'date' => $today, 'chauffeur_id' => $KARIM_A, 'depart_prevu' => '05:30']],
     ['auth.password', ['current' => 'MotDePasseAdminA', 'password' => 'NeDoitPasPasser1']],
     ['users.create', ['nom' => 'Pirate', 'email' => 'pirate@test.fr', 'role' => 'admin']],
 ] as [$actionEcrite, $corps]) {

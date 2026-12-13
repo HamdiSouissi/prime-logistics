@@ -3,30 +3,58 @@
 
 import { SCREENS, getState, setState } from './state.js';
 import { apiRequest } from './api.js';
-import { arretPourSync, enregistrerEvenement, retirerEvenement } from './sync-queue.js';
+import { getConfigLivraison } from './auth.js';
+import {
+  demarrerChargementSiRequis,
+  estChargementRequisNonValide,
+  ouvrirFeuilleChargement,
+} from './livraison/chargement.js';
+import { arretPourSync, enregistrerEvenement, retirerEvenement, retirerOperationsTournee } from './sync-queue.js';
 import { arreterPartagePosition, demarrerPartagePosition } from './live-position.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
-  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, restoreTour, startTour, toStop,
+  applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, predictionLocale,
+  restoreTour, startTour, toStop,
   pauseTour,
   resumeTour,
   setPauseReason,
 } from './live-tour.js';
+import { surConnectivite } from './connectivite.js';
 import { saveTour } from './history-store.js';
 import {
   canUsePosition, getPosition, requestCurrentPosition, startPositionWatch, stopPositionWatch,
 } from './geo.js';
 import {
-  loadNavProvider, makeId, saveNavProvider,
+  clearLiveTour, loadLiveTour, loadNavProvider, makeId, saveLiveTour, saveNavProvider,
 } from './storage.js';
+import { chargerToursAujourdhui } from './affectations.js';
 import { showToast } from './ui/toast.js';
 import { clearIsland, show, updateIslandDetail } from './ui/island.js';
+import { afficherCapsuleActivite, creerTimeoutAbort, verrouillerBoutonActivite } from './ui/lg-activity.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { el, icon } from './ui/dom.js';
 import { formatDistance } from './ui/format.js';
+import { nomArret } from './v11.js';
+import { isAppleDevice, navigationLinks, ouvrirNavigation } from './navigation-links.js';
 
 let wakeLock = null;
+
+/**
+ * Durée totale prévue de la tournée en secondes, figée au départ : fin prévue figée
+ * (prévision relancée à l'heure réelle de départ) − heure de départ. À défaut,
+ * conduite prévue + durées d'arrêt prévues.
+ */
+function dureePrevueFigeeS(tour) {
+  const debut = Date.parse(tour?.startedAt ?? '');
+  const fin = Date.parse(tour?.prediction?.endAtPredicted ?? '');
+  if (Number.isFinite(debut) && Number.isFinite(fin) && fin > debut) {
+    return Math.round((fin - debut) / 1000);
+  }
+  const conduite = Number(tour?.totals?.plannedDurationS) || 0;
+  const arrets = (tour?.stops ?? []).reduce((somme, arret) => somme + (Number(arret.serviceSPredicted) || 1200), 0);
+  return Math.round(conduite + arrets);
+}
 
 function environment() {
   return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
@@ -69,9 +97,26 @@ async function capturePosition() {
 }
 
 /** Démarre ou reprend la tournée ; la permission GPS est demandée ici, au premier clic. */
+/** V1.3.x : relance GPS, partage de position et écran allumé d'une tournée rouverte. */
+export function startPositionWatchIfLive() {
+  const live = getState().liveTour;
+  if (!live || !['in_progress', 'paused'].includes(live.status)) return;
+  startPositionWatch();
+  demarrerPartagePosition();
+  void acquireWakeLock();
+}
+
 export async function startLiveTour() {
   const state = getState();
   if (!state.tour) return;
+  // V1.3.x : une tournée terminée (serveur ou ce téléphone) ne redémarre jamais.
+  if (state.liveTour?.status !== 'in_progress' && state.tour.affectationId) {
+    const { affectationTerminee, signalerTourneeTerminee } = await import('./affectations.js');
+    if (affectationTerminee(state.tour.affectationId)) {
+      await signalerTourneeTerminee();
+      return;
+    }
+  }
 
   if (state.liveTour?.status === 'in_progress') {
     // V1.1.2 D2 : la reprise depuis l'accueil relance aussi le suivi continu.
@@ -85,8 +130,10 @@ export async function startLiveTour() {
     .map((id) => state.stops.find((stop) => stop.id === id))
     .filter(Boolean);
   const position = await capturePosition();
-  const started = startTour(createTour({
-    depot: state.depot,
+  const demarree = startTour(createTour({
+    // Le dépôt réellement utilisé pour le calcul (entreprise ou téléphone) suit la tournée ;
+    // sinon le bouton « Y aller au dépôt » de fin de tournée serait désactivé à tort.
+    depot: state.tour?.depot ?? state.depot,
     plan: state.tour,
     stops,
   }, {
@@ -95,10 +142,18 @@ export async function startLiveTour() {
     tourTypeName: state.loadedTourType?.name ?? null,
     // V1.2 M4b : l'affectation du planning suit la tournée (carte « En cours », sync en M5).
     affectationId: state.tour?.affectationId ?? null,
+    loadingPlannedS: getConfigLivraison()?.activite ? 1800 : 0,
   }), position);
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la
   // référence figée (endAtPredicted) pour l'écart affiché pendant la tournée.
+  // V1.28 lot 4 : démarrée hors ligne (aucune prévision serveur exploitable), la
+  // prévision locale de repli devient la référence figée — « Fin prévue » existe
+  // dès le démarrage, même sans réseau.
+  const predictionLocalee = predictionLocale(demarree);
+  const started = predictionLocalee && predictionLocalee !== demarree.prediction
+    ? { ...demarree, prediction: predictionLocalee }
+    : demarree;
   const factors = await predictionInputs(state.settings ?? {}, started.stops);
   const liveTour = freezePrediction(
     started,
@@ -123,14 +178,24 @@ export async function startLiveTour() {
     })
     .filter(Boolean);
 
+  const brutTrafic = [
+    liveTour.prediction?.trafficDelayS,
+    liveTour.plan?.traffic?.delayS,
+    liveTour.trafficDelayS,
+  ].find((v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)));
+  const traficRetardS = brutTrafic !== undefined ? Math.round(Number(brutTrafic)) : null;
+
   await enregistrerEvenement({
     type: 'depart',
     tourId: liveTour.id,
     data: {
       affectationId: liveTour.affectationId ?? null,
       plan: {
-        duree_s: Math.round(Number(liveTour.totals?.plannedDurationS) || 0),
+        // Durée TOTALE prévue (conduite + arrêts + chargement), figée au départ :
+        // c'est la référence de l'écart « En avance / En retard » au bureau.
+        duree_s: dureePrevueFigeeS(liveTour),
         distance_m: Math.round(Number(liveTour.totals?.plannedDistanceM) || 0),
+        ...(traficRetardS !== null ? { trafic_retard_s: traficRetardS } : {}),
         ...(planLegs.length > 0 ? { legs: planLegs } : {}),
       },
       // Tous les arrêts prévus : le serveur les crée dès le départ, ETA compris.
@@ -154,6 +219,7 @@ export async function startLiveTour() {
   // V1.3 : le partage de position vers le bureau (RGPD : tournée en cours seulement).
   demarrerPartagePosition();
   void acquireWakeLock();
+  void demarrerChargementSiRequis(liveTour);
 }
 
 /** Retour à l'accueil sans perdre la tournée en cours. */
@@ -290,19 +356,53 @@ export async function discardLiveTour() {
   return true;
 }
 
-function navigationUrl(lat, lon, provider) {
-  if (provider === 'waze') {
-    return `https://waze.com/ul?ll=${lat},${lon}&navigate=yes`;
-  }
-  if (provider === 'apple') {
-    return `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`;
-  }
-  if (provider === 'google') {
-    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
-  }
-  return /iPhone|iPad|iPod/i.test(navigator.userAgent)
-    ? `https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`
-    : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
+/**
+ * V1.3.x — la tournée ouverte (ou conservée sur ce téléphone) a été supprimée au bureau :
+ * purge la file de ses opérations, efface le stockage local, ramène le chauffeur à l'accueil
+ * et affiche la notification de verre. Renvoie true si la tournée concernait ce téléphone.
+ */
+export async function abandonnerTourneeSupprimee({ tourId = '', affectationId = '' } = {}) {
+  const ouverte = getState().liveTour;
+  const stockee = loadLiveTour(environment());
+  const locale = ouverte ?? stockee;
+  const correspond = (tour) => Boolean(tour)
+    && ((tourId !== '' && tour.id === tourId)
+      || (affectationId !== '' && tour.affectationId === affectationId));
+  const concerne = correspond(ouverte) || correspond(stockee);
+
+  // La file est purgée même si la tournée n'est plus affichée : ses opérations sont mortes.
+  await retirerOperationsTournee({
+    tourId: tourId || (concerne ? String(locale?.id ?? '') : ''),
+    affectationId: affectationId || (concerne ? String(locale?.affectationId ?? '') : ''),
+  });
+  if (!concerne) return false;
+
+  releaseWakeLock();
+  stopPositionWatch();
+  arreterPartagePosition();
+  clearLiveTour(environment());
+  setState({
+    liveTour: null,
+    screen: SCREENS.HOME,
+    highlightedStopId: null,
+    fitToken: getState().fitToken + 1,
+  });
+  show({
+    icon: 'warning',
+    tone: 'error',
+    title: 'Cette tournée a été supprimée par le bureau.',
+    duration: 6000,
+  });
+  // L'accueil ne doit plus proposer la tournée supprimée.
+  void chargerToursAujourdhui(true);
+  return true;
+}
+
+// La file d'envoi prévient ici qu'un 404 / NOT_FOUND a été reçu pour une tournée.
+if (globalThis.window) {
+  globalThis.window.addEventListener('pl-tournee-supprimee', (event) => {
+    void abandonnerTourneeSupprimee(event?.detail ?? {});
+  });
 }
 
 function resolvedProvider() {
@@ -311,14 +411,10 @@ function resolvedProvider() {
   return isAppleDevice() ? 'apple' : 'google';
 }
 
-/** Ouvre le navigateur choisi pour une destination ponctuelle (domicile). */
+/** Ouvre le navigateur choisi pour une destination ponctuelle (domicile, fiche du point). */
 export function openNavigationTo(lat, lon) {
   const provider = resolvedProvider();
-  window.location.assign(navigationUrl(lat, lon, provider));
-}
-
-function isAppleDevice() {
-  return /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  ouvrirNavigation(navigationLinks(lat, lon, provider));
 }
 
 const NAV_PROVIDERS = [
@@ -356,13 +452,19 @@ function navProviderMark(provider) {
   });
 }
 
-/** Ouvre le navigateur choisi après avoir sauvegardé `navLaunchedAt`. */
-export async function launchNavigation(stopId, options = {}) {
+/** Ouvre le navigateur choisi de façon synchrone après avoir mis à jour `navLaunchedAt`. */
+export function launchNavigation(stopId, options = {}) {
   const current = getState();
   const liveTour = current.liveTour;
   if (liveTour?.status !== 'in_progress') return;
   const stop = liveTour.stops.find((item) => item.id === stopId);
   if (!stop) return;
+
+  if (estChargementRequisNonValide(liveTour)) {
+    void ouvrirFeuilleChargement(liveTour);
+    show({ icon: 'warning', title: 'Validez d’abord le chargement', duration: 2800 });
+    return;
+  }
 
   const saved = loadNavProvider(environment());
   const provider = options.provider ?? saved;
@@ -375,9 +477,9 @@ export async function launchNavigation(stopId, options = {}) {
 
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'navigate');
-  await enregistrerEvenement({ type: 'y_aller', tourId: liveTour.id, stopId, position: null });
   setState({ liveTour: updated });
-  window.location.assign(navigationUrl(stop.lat, stop.lon, provider));
+  ouvrirNavigation(navigationLinks(stop.lat, stop.lon, provider));
+  void enregistrerEvenement({ type: 'y_aller', tourId: liveTour.id, stopId, position: null }).catch(() => {});
   return snapshot;
 }
 
@@ -399,8 +501,8 @@ export function openNavigationChooser(stopId) {
         text: 'Y aller',
         on: {
           click: () => {
+            launchNavigation(stopId, { provider: selected, remember, chooserShown: true });
             close();
-            void launchNavigation(stopId, { provider: selected, remember });
           },
         },
       });
@@ -454,6 +556,12 @@ export async function markArrived(stopId) {
   const stop = liveTour?.stops.find((item) => item.id === stopId);
   if (!stop) return null;
 
+  const { ouvrirFeuilleLivraison, protocolePourArret } = await import('./livraison/feuille-livraison.js');
+  if (stop.status === 'arrived' && protocolePourArret(stop)) {
+    await ouvrirFeuilleLivraison(stop);
+    return liveTour;
+  }
+
   const position = await capturePosition();
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'arrive', { position });
@@ -464,14 +572,18 @@ export async function markArrived(stopId) {
   if (gap !== null && gap > 300) {
     showToast(`À ${formatDistance(gap)} de l’adresse — arrivée enregistrée tout de même.`, { duration: 5000 });
   }
+  const misAJour = updated.stops.find((item) => item.id === stopId) ?? stop;
+  if (protocolePourArret(misAJour)) {
+    await ouvrirFeuilleLivraison(misAJour);
+  }
   return snapshot;
 }
 
 /** Termine l'arrêt ; l'annulation du toast restaure l'objet exact d'avant l'action. */
-export async function markDone(stopId) {
+export async function markDone(stopId, options = {}) {
   const current = getState();
   const snapshot = current.liveTour;
-  const updated = applyStopAction(snapshot, stopId, 'done');
+  const updated = applyStopAction(snapshot, stopId, 'done', { now: options.now });
   if (updated === snapshot) return;
   const fait = updated.stops.find((item) => item.id === stopId);
   const dureeS = fait?.arrivedAt && fait?.doneAt
@@ -485,8 +597,18 @@ export async function markDone(stopId) {
     position: null,
   });
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
+  // Clôture automatique (V1.3.x) : le dernier point non annulé est validé → la
+  // tournée passe « Terminée » sans cliquer sur « Fin de tournée » ni recharger la
+  // page. Pas de capsule « Annuler » sur le dernier point : aucun retour en arrière
+  // depuis terminee (seul l'encadrement peut la rouvrir).
+  if (nextStop(updated) === null) {
+    await finishLiveTour();
+    return;
+  }
+  if (options.verrouillee) return;
   // V1.1.2 D3 : la capsule nomme le point livré.
-  const name = snapshot.stops.find((item) => item.id === stopId)?.nom ?? '';
+  const stopDone = snapshot.stops.find((item) => item.id === stopId);
+  const name = stopDone ? nomArret(stopDone).nom : '';
   showToast('Arrêt terminé', {
     detail: name, actionLabel: 'Annuler', duration: 5000, onAction: () => annulerFinSurPlace(snapshot, stopId),
   });
@@ -619,7 +741,7 @@ function reorderedStops(tour, movableOrder) {
  * ordre choisi par le livreur, et l'écart « En avance / En retard » reste comparé à la
  * prévision figée au départ.
  */
-async function replanRemaining({ fixedOrder = null } = {}) {
+async function replanRemaining({ fixedOrder = null, signal = null } = {}) {
   const current = getState();
   const tour = current.liveTour;
   if (!tour || tour.status !== 'in_progress') return null;
@@ -658,7 +780,7 @@ async function replanRemaining({ fixedOrder = null } = {}) {
     service_s: learned.serviceS,
     leg_factors: learned.legFactors,
     ...(fixedOrder ? { fixed_order: remaining.map((stop) => stop.id) } : {}),
-  });
+  }, signal ? { signal } : {});
   const ordered = result.order.map((index) => remaining[index]).filter(Boolean);
   const serviceById = new Map(remaining.map((stop, index) => [stop.id, learned.serviceS[index]]));
   const hasArrived = prefix.some((stop) => stop.status === 'arrived');
@@ -715,6 +837,7 @@ async function replanRemaining({ fixedOrder = null } = {}) {
     },
     prediction,
   };
+  saveLiveTour(environment(), liveTour);
   setState({
     liveTour,
     liveEdit: null,
@@ -725,17 +848,37 @@ async function replanRemaining({ fixedOrder = null } = {}) {
 }
 
 /** Réoptimise les arrêts restants depuis la position actuelle, avec le trafic. */
-export async function recalculateTraffic() {
+export async function recalculateTraffic(bouton = null) {
+  const tour = getState().liveTour;
+  const restants = (tour?.stops ?? []).filter((s) => ['pending', 'en_route', 'arrived'].includes(s.status)).length;
+  const deverrouiller = verrouillerBoutonActivite(bouton, 'Recalcul…');
+  const capsule = afficherCapsuleActivite({
+    titre: 'Recalcul avec le trafic…',
+    detail: restants > 0 ? `${restants} arrêt${restants > 1 ? 's' : ''} · calcul avec le trafic` : 'Calcul avec le trafic',
+  });
+  const timeout = creerTimeoutAbort(20_000);
   try {
-    const done = await replanRemaining();
-    if (!done) return false;
+    const done = await replanRemaining({ signal: timeout.signal });
+    if (!done) {
+      await capsule.fermer();
+      return false;
+    }
+    await capsule.succes(done.result.traffic?.used ? 'Tournée recalculée' : 'Durées recalculées');
     showToast(done.result.traffic?.used
       ? 'Tournée recalculée avec le trafic actuel'
       : 'Durées estimées sans trafic en direct');
     return true;
-  } catch {
-    showToast('Recalcul indisponible : la tournée reste inchangée.', { duration: 5000 });
+  } catch (err) {
+    await capsule.fermer();
+    if (timeout.estTimeout() || err?.name === 'AbortError') {
+      showToast('Optimisation trop longue, réessayez', { duration: 4500 });
+    } else {
+      showToast('Recalcul indisponible : la tournée reste inchangée.', { duration: 5000 });
+    }
     return false;
+  } finally {
+    timeout.nettoyer();
+    deverrouiller();
   }
 }
 
@@ -748,14 +891,29 @@ export async function recalculateTraffic() {
 export async function saveLiveOrder(order, fallback) {
   const before = getState().liveTour;
   if (!before) return false;
-  const hide = show({ title: 'Enregistrement de votre ordre…', spinner: true, duration: 0 });
+  const capsule = afficherCapsuleActivite({
+    titre: 'Enregistrement de votre ordre…',
+    detail: `${order.length} arrêt${order.length > 1 ? 's' : ''} · calcul avec le trafic`,
+  });
+  const timeout = creerTimeoutAbort(20_000);
   let saved = null;
+  let timedOut = false;
   try {
-    saved = getState().offline ? null : await replanRemaining({ fixedOrder: order });
-  } catch {
+    saved = getState().offline ? null : await replanRemaining({ fixedOrder: order, signal: timeout.signal });
+  } catch (err) {
+    timedOut = timeout.estTimeout() || err?.name === 'AbortError';
     saved = null;
+  } finally {
+    timeout.nettoyer();
   }
-  hide();
+  if (saved) {
+    await capsule.succes('Ordre enregistré');
+  } else {
+    await capsule.fermer();
+  }
+  if (timedOut) {
+    showToast('Optimisation trop longue, réessayez', { duration: 4500 });
+  }
   let offline = false;
   if (!saved) {
     offline = true;
@@ -769,13 +927,15 @@ export async function saveLiveOrder(order, fallback) {
       ...localLegs.map((leg, index) => ({ from: prefixLength + index, to: prefixLength + index + 1, durationS: leg.duration_s, distanceM: leg.distance_m, source: 'local' })),
     ];
     await enregistrerEvenement({ type: 'reorganiser', tourId: tour.id, data: { order } });
+    const updatedLiveTour = {
+      ...tour,
+      stops,
+      plan: { ...tour.plan, order: stops.map((stop) => stop.id), legs: [...doneLegs, ...localLegs], geometry: null },
+      prediction: tour.prediction ? { ...tour.prediction, legs: predictionLegs } : tour.prediction,
+    };
+    saveLiveTour(environment(), updatedLiveTour);
     setState({
-      liveTour: {
-        ...tour,
-        stops,
-        plan: { ...tour.plan, order: stops.map((stop) => stop.id), legs: [...doneLegs, ...localLegs], geometry: null },
-        prediction: tour.prediction ? { ...tour.prediction, legs: predictionLegs } : tour.prediction,
-      },
+      liveTour: updatedLiveTour,
       liveEdit: null,
       highlightedStopId: stops.find((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status))?.id ?? null,
     });
@@ -851,6 +1011,9 @@ export async function finishLiveTour() {
     liveTour: archived ? null : completed,
     summaryTour: completed,
     summaryArchived: archived,
+    // V1.3.x : la tournée planifiée est vidée : plus de « Démarrer » possible
+    // sur la même liste après la fin (seul l'encadrement peut la rouvrir).
+    ...(completed.affectationId ? { tour: null, stops: [], loadedTourType: null } : { tour: null }),
     screen: SCREENS.SUMMARY,
     highlightedStopId: null,
     fitToken: current.fitToken + 1,
@@ -895,5 +1058,46 @@ export function leaveSummary() {
     liveTour: state.summaryArchived ? null : state.liveTour,
     highlightedStopId: null,
     fitToken: state.fitToken + 1,
+  });
+}
+
+/* ===== V1.28 lot 4 : recalcul silencieux avec le trafic au retour en ligne ===== */
+
+// UNE seule tentative par tournée : après l'échec ou le succès, la prévision
+// locale/estimée n'est pas relancée automatiquement (le bouton « Recalculer »
+// reste disponible pour l'utilisateur).
+let dernierRecalculSilencieuxId = null;
+
+/**
+ * Dès que l'appli repasse en ligne, une tournée en cours dont la prévision vient
+ * du téléphone (« local » ou « estimation ») est recalculée UNE fois avec le
+ * trafic, SANS changer l'ordre des arrêts restants (replanRemaining avec
+ * fixedOrder — jamais recalculateTraffic(), qui réoptimise l'ordre).
+ * Silencieux : ni capsule ni toast. En cas d'échec, la prévision locale est gardée.
+ */
+export async function recalculTraficSilencieux() {
+  const tour = getState().liveTour;
+  if (!tour || tour.status !== 'in_progress') return false;
+  const source = tour.prediction?.source;
+  if (source !== 'local' && source !== 'estimation') return false;
+  if (tour.id === dernierRecalculSilencieuxId) return false;
+  const { movable } = liveSplit(tour);
+  const fixedOrder = movable.map((stop) => stop.id);
+  if (fixedOrder.length === 0) return false;
+  dernierRecalculSilencieuxId = tour.id;
+  const timeout = creerTimeoutAbort(20_000);
+  try {
+    const done = await replanRemaining({ fixedOrder, signal: timeout.signal });
+    return Boolean(done);
+  } catch {
+    return false; // échec : on garde la prévision locale
+  } finally {
+    timeout.nettoyer();
+  }
+}
+
+if (globalThis.window) {
+  surConnectivite((online) => {
+    if (online) void recalculTraficSilencieux();
   });
 }

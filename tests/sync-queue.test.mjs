@@ -93,11 +93,31 @@ console.warn = (...args) => { avertissements.push(args.join(' ')); };
 let reponseSync = () => ({ results: [] });
 let lotsEnvoyes = [];
 let reseauCoupe = false;
+let statutHttpForce = null;
+// V1.3.x : statut HTTP ciblé par action (404 sur une seule tournée, 500 sur une autre…).
+let statutParRequete = null;
 let apercuActif = false;
 globalThis.fetch = async (url, options) => {
   if (reseauCoupe) throw new TypeError('Failed to fetch');
   const action = decodeURIComponent(String(url).split('action=')[1] ?? '');
-  const corps = JSON.parse(options?.body ?? '{}');
+  let corps = {};
+  try {
+    corps = JSON.parse(options?.body ?? '{}');
+  } catch {
+    corps = {};
+  }
+  // statutParRequete peut renvoyer un nombre (statut seul) ou { status, code } (code d'erreur explicite).
+  const forceRequete = statutParRequete ? statutParRequete(action, corps) : null;
+  const statutForce = typeof forceRequete === 'object' && forceRequete !== null ? forceRequete.status : forceRequete;
+  const codeForce = typeof forceRequete === 'object' && forceRequete !== null ? forceRequete.code : null;
+  const statut = statutForce ?? statutHttpForce;
+  if (statut !== null) {
+    return {
+      ok: false,
+      status: statut,
+      json: async () => ({ ok: false, error: { code: codeForce ?? 'SERVER_ERROR', message: `HTTP ${statut}` } }),
+    };
+  }
   let data;
   if (action === 'auth.me') {
     data = {
@@ -109,6 +129,9 @@ globalThis.fetch = async (url, options) => {
   } else if (action === 'tours.sync') {
     lotsEnvoyes.push(corps.events);
     data = reponseSync(corps.events);
+  } else if (action === 'compte.domicile' || action === 'affectations.reorder' || action === 'affectations.reorder.reset') {
+    lotsEnvoyes.push([{ action, corps }]);
+    data = { ok: true };
   }
   return { ok: true, status: 200, json: async () => ({ ok: true, data }) };
 };
@@ -179,6 +202,178 @@ await file.enregistrerEvenement({ type: 'depart', tourId: 't2' });
 await file.synchroniser();
 await attendre();
 check('aperçu : aucun événement enregistré ni envoyé', await file.nombreEnAttente() === 0 && lotsEnvoyes.length === 0);
+
+// 8. 20 échecs réseau sur compte_domicile : l'événement reste toujours dans la file (pas dans refus).
+apercuActif = false;
+await auth.initAuth();
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'compte_domicile', tourId: 'compte', data: { label: 'Maison', lat: 48.85, lng: 2.35 } });
+for (let i = 0; i < 20; i += 1) {
+  await file.synchroniser();
+}
+await attendre();
+check('20 échecs réseau : compte_domicile toujours en file', await file.nombreEnAttente() === 1 && file.lireRefus().length === 0);
+
+// 9. 10 erreurs serveur HTTP 500 en moins de 24 h : l'événement reste toujours dans la file.
+reseauCoupe = false;
+statutHttpForce = 500;
+for (let i = 0; i < 10; i += 1) {
+  await file.synchroniser();
+}
+await attendre();
+check('10 erreurs serveur < 24 h : événement toujours en file', await file.nombreEnAttente() === 1 && file.lireRefus().length === 0);
+
+// 10. 10 erreurs serveur et `at` vieux de 25 h : retiré de la file et listé dans les refus.
+statutHttpForce = null;
+// Remplace l'événement en file par un événement âgé de 25 h déjà à 9 tentatives.
+const db = await new Promise((resolve, reject) => {
+  const r = globalThis.indexedDB.open('prime-sync', 2);
+  r.onsuccess = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+});
+const evts = await new Promise((resolve) => {
+  const tx = db.transaction('file', 'readonly');
+  const req = tx.objectStore('file').getAll();
+  tx.oncomplete = () => resolve(req.result);
+});
+await new Promise((resolve) => {
+  const tx = db.transaction('file', 'readwrite');
+  const s = tx.objectStore('file');
+  for (const e of evts) {
+    s.put({ ...e, at: new Date(Date.now() - 25 * 3600 * 1000).toISOString(), tentatives: 9 });
+  }
+  tx.oncomplete = resolve;
+});
+statutHttpForce = 500;
+await file.synchroniser();
+await attendre();
+statutHttpForce = null;
+check(
+  '10 erreurs serveur et > 24 h : événement évacué vers refus',
+  await file.nombreEnAttente() === 0 && file.lireRefus().some((r) => r.type === 'compte_domicile')
+);
+
+// 11. 10 erreurs serveur `tours.sync` en moins de 24 h : conservé ; puis > 24 h : évacué vers refus.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 't3', stopId: 's1' });
+reseauCoupe = false;
+reponseSync = (events) => ({ results: events.map((e) => ({ id: e.id, status: 'erreur' })) });
+for (let i = 0; i < 10; i += 1) {
+  await file.synchroniser();
+}
+await attendre();
+check('tours.sync 10 erreurs < 24 h : conservé en file', await file.nombreEnAttente() === 1 && file.lireRefus().length === 0);
+const evtsSync = await new Promise((resolve) => {
+  const tx = db.transaction('file', 'readonly');
+  const req = tx.objectStore('file').getAll();
+  tx.oncomplete = () => resolve(req.result);
+});
+await new Promise((resolve) => {
+  const tx = db.transaction('file', 'readwrite');
+  const s = tx.objectStore('file');
+  for (const e of evtsSync) {
+    s.put({ ...e, at: new Date(Date.now() - 25 * 3600 * 1000).toISOString(), tentatives: 9 });
+  }
+  tx.oncomplete = resolve;
+});
+await file.synchroniser();
+await attendre();
+check(
+  'tours.sync 10 erreurs et > 24 h : évacué vers refus',
+  await file.nombreEnAttente() === 0 && file.lireRefus().some((r) => r.type === 'arrivee')
+);
+
+// 12. V1.3.x — suppression au bureau : la purge retire toutes les opérations de la tournée.
+localStorage.removeItem('pl-sync-refus');
+statutParRequete = null;
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 'tA', stopId: 's1' });
+await file.enregistrerEvenement({ type: 'fin_sur_place', tourId: 'tA', stopId: 's1' });
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 'tB', stopId: 's2' });
+await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'affA', data: { order: [], reset: false } });
+await attendre();
+const purgees = await file.retirerOperationsTournee({ tourId: 'tA', affectationId: 'affA' });
+check('suppression : opérations de la tournée et de son affectation retirées', purgees === 3, String(purgees));
+check('suppression : opérations des autres tournées conservées', await file.nombreEnAttente() === 1);
+await file.retirerOperationsTournee({ tourId: 'tB' });
+check('suppression : file vidée après purge de la dernière tournée', await file.nombreEnAttente() === 0);
+reseauCoupe = false;
+
+// 13. V1.3.x — 404 AVEC le code AFFECTATION_NOT_FOUND : opération retirée et suppression signalée.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'aff404', data: { order: [], reset: false } });
+await attendre();
+reseauCoupe = false;
+statutParRequete = (action) => (action.startsWith('affectations.reorder') ? { status: 404, code: 'AFFECTATION_NOT_FOUND' } : null);
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('404 AFFECTATION_NOT_FOUND : opération de la tournée retirée de la file', await file.nombreEnAttente() === 0);
+check('404 AFFECTATION_NOT_FOUND : tournée signalée supprimée (pl-tournee-supprimee)', evenementsFenetre.some((d) => d?.affectationId === 'aff404'));
+check('404 AFFECTATION_NOT_FOUND : aucun refus journalisé', file.lireRefus().length === 0);
+statutParRequete = null;
+
+// 13 bis. V1.3.x — 404 SANS code (fichier absent, page de l'hébergeur) : JAMAIS pris pour une
+// suppression — la tournée locale n'est pas abandonnée, l'opération suit la règle des autres 4xx.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'affNu', data: { order: [], reset: false } });
+await attendre();
+reseauCoupe = false;
+statutParRequete = (action) => (action.startsWith('affectations.reorder') ? 404 : null);
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('404 sans code : aucune suppression signalée', !evenementsFenetre.some((d) => d?.affectationId === 'affNu' || d?.tourId === 'affNu'));
+check('404 sans code : traité comme un refus 4xx (journalisé, jamais perdu en silence)', file.lireRefus().some((r) => r.tourId === 'affNu'));
+statutParRequete = null;
+
+// 14. V1.3.x — 500 pour la même opération : rien n'est supprimé, l'opération est conservée.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'affectation_reorder', tourId: 'aff500', data: { order: [], reset: false } });
+await attendre();
+reseauCoupe = false;
+statutParRequete = (action) => (action.startsWith('affectations.reorder') ? 500 : null);
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('500 : opération de la tournée conservée en file', await file.nombreEnAttente() === 1);
+check('500 : aucune suppression signalée', !evenementsFenetre.some((d) => d?.affectationId === 'aff500'));
+statutParRequete = null;
+await file.retirerOperationsTournee({ tourId: 'aff500' });
+check('500 puis purge explicite : file vidée', await file.nombreEnAttente() === 0);
+
+// 15. V1.3.x — tours.sync refuse avec le motif TOUR_NOT_FOUND (tournée supprimée au bureau) :
+// opération retirée, pas de refus journalisé, suppression signalée avec le tourId.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 'tSupp', stopId: 's9', data: { affectationId: 'affSupp' } });
+await attendre();
+reseauCoupe = false;
+reponseSync = (events) => ({ results: events.map((e) => ({ id: e.id, status: 'refuse', motif: 'TOUR_NOT_FOUND' })) });
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('TOUR_NOT_FOUND : opération retirée de la file', await file.nombreEnAttente() === 0);
+check('TOUR_NOT_FOUND : suppression signalée (tourId + affectationId)', evenementsFenetre.some((d) => d?.tourId === 'tSupp' && d?.affectationId === 'affSupp'));
+check('TOUR_NOT_FOUND : aucun refus journalisé', file.lireRefus().length === 0);
+
+// 16. Un refus TOUR_TERMINEE reste un refus métier (journalisé), jamais une suppression.
+localStorage.removeItem('pl-sync-refus');
+reseauCoupe = true;
+await file.enregistrerEvenement({ type: 'arrivee', tourId: 'tFin', stopId: 's10' });
+await attendre();
+reseauCoupe = false;
+reponseSync = (events) => ({ results: events.map((e) => ({ id: e.id, status: 'refuse', motif: 'TOUR_TERMINEE' })) });
+evenementsFenetre.length = 0;
+await file.synchroniser();
+await attendre();
+check('TOUR_TERMINEE : refus journalisé', file.lireRefus().some((r) => r.tourId === 'tFin'));
+check('TOUR_TERMINEE : aucune suppression signalée', !evenementsFenetre.some((d) => d?.tourId === 'tFin'));
 
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);
 process.exit(failures === 0 ? 0 : 1);

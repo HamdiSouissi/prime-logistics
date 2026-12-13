@@ -1,0 +1,812 @@
+<?php
+declare(strict_types=1);
+
+use PrimeLogistics\Config;
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Http\Response;
+use PrimeLogistics\Repositories\ChargementsRepository;
+use PrimeLogistics\Repositories\EntreprisesRepository;
+use PrimeLogistics\Repositories\LivraisonsRepository;
+use PrimeLogistics\Repositories\MediasRepository;
+use PrimeLogistics\Repositories\PreparationsRepository;
+use PrimeLogistics\Services\Livraison\MoteurProtocole;
+use PrimeLogistics\Services\Livraison\Protocoles;
+
+/**
+ * V1.4 — API métier : livraison & preuves (configuration, protocoles, chargement, livraisons, fiches).
+ */
+
+$livraisonFuseau = static fn (): \DateTimeZone => new \DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'));
+
+$livraisonDateSql = static function (mixed $brut, ?\DateTimeZone $tz = null) use ($livraisonFuseau): ?string {
+    if (!is_string($brut) || trim($brut) === '') {
+        return null;
+    }
+    try {
+        return (new \DateTimeImmutable(trim($brut)))->setTimezone($tz ?? $livraisonFuseau())->format('Y-m-d H:i:s');
+    } catch (\Throwable) {
+        return null;
+    }
+};
+
+$livraisonUuidValide = static function (mixed $val): ?string {
+    if (!is_string($val)) {
+        return null;
+    }
+    $clean = strtolower(trim($val));
+
+    return preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $clean) === 1
+        ? $clean
+        : null;
+};
+
+$livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId): array {
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    if ($entreprise === null) {
+        Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
+    }
+
+    $activite = $entreprise['activite'] ?? null;
+    $activite = is_string($activite) && $activite !== '' ? $activite : null;
+    $motifsBl = Protocoles::motifsPourEntreprise($entreprise);
+    $conservation = (int) ($entreprise['photos_conservation_j'] ?? 90);
+
+    if ($activite === null) {
+        return [
+            'activite' => null,
+            'protocoles' => null,
+            'motifs_bl' => $motifsBl,
+            'photos_conservation_j' => $conservation,
+        ];
+    }
+
+    $repo = new LivraisonsRepository($pdo, $entrepriseId);
+    $actifs = $repo->protocolesActifs();
+    $rattachements = $repo->rattachementsTypesPoints();
+
+    $formater = static function (?array $p): ?array {
+        if ($p === null) {
+            return null;
+        }
+
+        return [
+            'id' => $p['id'],
+            'version' => $p['version'],
+            'definition' => $p['definition'],
+        ];
+    };
+
+    $codeMagasin = $rattachements['magasin'] ?? 'produits_frais_magasin';
+    $codeBoutique = $rattachements['boutique'] ?? 'depose_boutique';
+
+    return [
+        'activite' => $activite,
+        'protocoles' => [
+            'chargement' => $formater($actifs['chargement_depot'] ?? null),
+            'magasin' => $formater($actifs[$codeMagasin] ?? null),
+            'boutique' => $formater($actifs[$codeBoutique] ?? null),
+        ],
+        'motifs_bl' => $motifsBl,
+        'photos_conservation_j' => $conservation,
+    ];
+};
+
+$livraisonValiderMedias = static function (mixed $rawMedias) use ($livraisonDateSql, $livraisonUuidValide): array {
+    if (!is_array($rawMedias)) {
+        return [];
+    }
+    $medias = [];
+    foreach ($rawMedias as $m) {
+        if (!is_array($m)) {
+            continue;
+        }
+        $id = $livraisonUuidValide($m['id'] ?? null);
+        $etape = is_string($m['etape'] ?? null) ? mb_substr(trim((string) $m['etape']), 0, 10) : '';
+        $action = is_string($m['action'] ?? null) ? mb_substr(trim((string) $m['action']), 0, 40) : '';
+        $type = ($m['type'] ?? null) === 'signature' ? 'signature' : 'photo';
+        $prisLe = $livraisonDateSql($m['pris_le'] ?? null) ?? date('Y-m-d H:i:s');
+        if ($id === null || $etape === '' || $action === '') {
+            continue;
+        }
+        $temp = null;
+        if (isset($m['temperature']) && $m['temperature'] !== '' && is_numeric($m['temperature'])) {
+            $t = round((float) $m['temperature'], 1);
+            if ($t >= -30.0 && $t <= 30.0) {
+                $temp = $t;
+            }
+        }
+        $lat = isset($m['lat']) && is_numeric($m['lat']) ? round((float) $m['lat'], 7) : null;
+        $lng = isset($m['lng']) && is_numeric($m['lng']) ? round((float) $m['lng'], 7) : null;
+
+        $medias[] = [
+            'id' => $id,
+            'etape' => $etape,
+            'action' => $action,
+            'type' => $type,
+            'temperature' => $temp,
+            'pris_le' => $prisLe,
+            'lat' => $lat,
+            'lng' => $lng,
+        ];
+    }
+
+    return $medias;
+};
+
+// ------------------------------------------------------------ configuration ---
+
+$router->register('livraison.config', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonConstruireConfig): void {
+    $session = $sessionOuRefusee();
+    $pdo = $pdoDeSession($session);
+    Response::success($livraisonConstruireConfig($pdo, (string) $session['entreprise_id']));
+});
+
+$router->register('activite.choisir', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonConstruireConfig): void {
+    $session = $sessionOuRefusee(['admin']);
+    $payload = $request->json();
+    $activite = is_string($payload['activite'] ?? null) ? trim((string) $payload['activite']) : '';
+    if ($activite !== Protocoles::ACTIVITE_PRODUITS_FRAIS) {
+        Response::error('INVALID_ACTIVITY', 'Type d’activité inconnu.', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    (new EntreprisesRepository($pdo, $entrepriseId))->definirActivite($activite);
+    (new LivraisonsRepository($pdo, $entrepriseId))->initialiserProtocolesDefaut();
+
+    Response::success($livraisonConstruireConfig($pdo, $entrepriseId));
+});
+
+$router->register('protocoles.parametres', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin']);
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    if ($entreprise === null) {
+        Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
+    }
+    $repo = new LivraisonsRepository($pdo, $entrepriseId);
+    $actifs = $repo->protocolesActifs();
+
+    Response::success([
+        'activite' => $entreprise['activite'] ?? null,
+        'protocoles' => [
+            'chargement_depot' => $actifs['chargement_depot'] ?? null,
+            'produits_frais_magasin' => $actifs['produits_frais_magasin'] ?? null,
+            'depose_boutique' => $actifs['depose_boutique'] ?? null,
+        ],
+        'motifs_bl' => Protocoles::motifsPourEntreprise($entreprise),
+        'photos_conservation_j' => (int) ($entreprise['photos_conservation_j'] ?? 90),
+    ]);
+});
+
+$router->register('protocoles.parametres.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin']);
+    $payload = $request->json();
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    if ($entreprise === null) {
+        Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
+    }
+    if (($entreprise['activite'] ?? null) === null) {
+        Response::error('ACTIVITY_NOT_SET', 'Choisissez d’abord un type d’activité.', 409);
+    }
+
+    // 1. Validation de photos_conservation_j
+    $conservation = (int) ($payload['photos_conservation_j'] ?? ($entreprise['photos_conservation_j'] ?? 90));
+    if (!in_array($conservation, Protocoles::CONSERVATIONS_AUTORISEES, true)) {
+        Response::error('INVALID_RETENTION', 'Durée de conservation invalide.', 400);
+    }
+
+    // 2. Validation des motifs_bl
+    $rawMotifs = $payload['motifs_bl'] ?? Protocoles::motifsPourEntreprise($entreprise);
+    if (!is_array($rawMotifs)) {
+        Response::error('INVALID_MOTIFS', 'Liste de motifs invalide.', 400);
+    }
+    $motifs = [];
+    $vus = [];
+    foreach ($rawMotifs as $rawM) {
+        if (!is_string($rawM)) {
+            Response::error('INVALID_MOTIFS', 'Motif invalide.', 400);
+        }
+        $propre = trim((string) preg_replace('/[\r\n\t\x00-\x1F\x7F]+/', ' ', $rawM));
+        $len = mb_strlen($propre, 'UTF-8');
+        if ($len < 1 || $len > 40) {
+            Response::error('INVALID_MOTIFS', 'Chaque motif doit faire entre 1 et 40 caractères.', 400);
+        }
+        if (mb_strtolower($propre, 'UTF-8') === mb_strtolower(Protocoles::MOTIF_RESERVE, 'UTF-8')) {
+            Response::error('RESERVED_MOTIF', 'Le motif « Ajouté sur place » est réservé.', 400);
+        }
+        $cle = mb_strtolower($propre, 'UTF-8');
+        if (isset($vus[$cle])) {
+            Response::error('DUPLICATE_MOTIF', 'Motif en double : ' . $propre, 400);
+        }
+        $vus[$cle] = true;
+        if ($cle === 'autre') {
+            continue;
+        }
+        $motifs[] = $propre;
+    }
+    $motifs[] = 'Autre';
+    if (count($motifs) < 1 || count($motifs) > 12) {
+        Response::error('INVALID_MOTIFS', 'Nombre de motifs autorisé : 1 à 12.', 400);
+    }
+
+    // 3. Mise à jour des protocoles modifiés (nouvelle version v + 1)
+    $repo = new LivraisonsRepository($pdo, $entrepriseId);
+    $actifs = $repo->protocolesActifs();
+    $obligatoires = is_array($payload['obligatoires'] ?? null) ? $payload['obligatoires'] : [];
+
+    foreach ($actifs as $code => $proto) {
+        if (!isset($obligatoires[$code]) || !is_array($obligatoires[$code])) {
+            continue;
+        }
+        $changements = $obligatoires[$code];
+        $def = $proto['definition'];
+        $modifie = false;
+        foreach ($def['etapes'] as $eIdx => $etape) {
+            foreach ($etape['actions'] as $aIdx => $action) {
+                $aCode = (string) ($action['code'] ?? '');
+                $bloc = (string) ($action['bloc'] ?? '');
+                if (!in_array($bloc, Protocoles::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
+                    continue;
+                }
+                if (array_key_exists($aCode, $changements)) {
+                    $nouveau = (bool) $changements[$aCode];
+                    $actuel = !empty($action['obligatoire']);
+                    if ($nouveau !== $actuel) {
+                        $def['etapes'][$eIdx]['actions'][$aIdx]['obligatoire'] = $nouveau;
+                        $modifie = true;
+                    }
+                }
+            }
+        }
+        if ($modifie) {
+            Protocoles::valider($def);
+            $repo->creerNouvelleVersion($code, (int) $proto['version'] + 1, $def);
+        }
+    }
+
+    (new EntreprisesRepository($pdo, $entrepriseId))->saveParametresLivraison($motifs, $conservation);
+
+    $actifsMaj = $repo->protocolesActifs();
+    Response::success([
+        'protocoles' => [
+            'chargement_depot' => $actifsMaj['chargement_depot'] ?? null,
+            'produits_frais_magasin' => $actifsMaj['produits_frais_magasin'] ?? null,
+            'depose_boutique' => $actifsMaj['depose_boutique'] ?? null,
+        ],
+        'motifs_bl' => $motifs,
+        'photos_conservation_j' => $conservation,
+    ]);
+});
+
+// --------------------------------------------------------------- chargement ---
+
+$router->register('chargement.enregistrer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonDateSql, $livraisonUuidValide, $livraisonValiderMedias): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $payload = $request->json();
+    $id = $livraisonUuidValide($payload['id'] ?? null);
+    $tourneeId = $livraisonUuidValide($payload['tournee_id'] ?? null);
+    $protocoleId = $livraisonUuidValide($payload['protocole_id'] ?? null);
+    $statut = ($payload['statut'] ?? null) === 'valide' ? 'valide' : (($payload['statut'] ?? null) === 'en_cours' ? 'en_cours' : '');
+    $debut = $livraisonDateSql($payload['debut'] ?? null);
+    $fin = $livraisonDateSql($payload['fin'] ?? null);
+
+    if ($id === null || $tourneeId === null || $protocoleId === null || $statut === '' || $debut === null) {
+        Response::error('INVALID_CHARGEMENT', 'Données de chargement invalides.', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $userId = (string) $session['utilisateur']['id'];
+
+    $stmtTour = $pdo->prepare('SELECT id, chauffeur_id FROM tournees WHERE entreprise_id = ? AND id = ?');
+    $stmtTour->execute([$entrepriseId, $tourneeId]);
+    $tournee = $stmtTour->fetch(\PDO::FETCH_ASSOC);
+    if ($tournee === false) {
+        Response::error('TOUR_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    if ((string) $tournee['chauffeur_id'] !== $userId) {
+        Response::error('FORBIDDEN', 'Cette tournée ne vous appartient pas.', 403);
+    }
+
+    $livRepo = new LivraisonsRepository($pdo, $entrepriseId);
+    $proto = $livRepo->trouverProtocoleParId($protocoleId);
+    if ($proto === null || $proto['code'] !== 'chargement_depot') {
+        Response::error('PROTOCOL_NOT_FOUND', 'Protocole de chargement introuvable.', 404);
+    }
+
+    $chargRepo = new ChargementsRepository($pdo, $entrepriseId);
+    $existant = $chargRepo->trouverParTournee($tourneeId);
+    if ($existant !== null) {
+        if ((string) $existant['statut'] === 'valide' && $statut === 'en_cours') {
+            Response::error('CHARGEMENT_VALIDE', 'Le chargement est déjà validé.', 409);
+        }
+        $id = (string) $existant['id'];
+    } elseif ($chargRepo->trouverParId($id) !== null) {
+        Response::error('CHARGEMENT_CONFLICT', 'Identifiant de chargement déjà utilisé.', 409);
+    }
+
+    $cagettes = [];
+    if (is_array($payload['cagettes'] ?? null)) {
+        $stmtArrets = $pdo->prepare('SELECT id FROM arrets WHERE entreprise_id = ? AND tournee_id = ?');
+        $stmtArrets->execute([$entrepriseId, $tourneeId]);
+        $arretsValides = array_flip(array_map('strval', $stmtArrets->fetchAll(\PDO::FETCH_COLUMN)));
+        foreach ($payload['cagettes'] as $arretId => $nombre) {
+            $aid = $livraisonUuidValide((string) $arretId);
+            if ($aid !== null && isset($arretsValides[$aid]) && is_numeric($nombre)) {
+                $cagettes[$aid] = max(0, min(65535, (int) $nombre));
+            }
+        }
+    }
+
+    $medias = $livraisonValiderMedias($payload['medias'] ?? []);
+
+    $chargRepo->enregistrerInstantane([
+        'id' => $id,
+        'tournee_id' => $tourneeId,
+        'protocole_id' => $protocoleId,
+        'debut' => $debut,
+        'fin' => $statut === 'valide' ? ($fin ?? date('Y-m-d H:i:s')) : null,
+        'statut' => $statut,
+    ], $cagettes);
+
+    $mediasRepo = new MediasRepository($pdo, $entrepriseId);
+    if ($medias !== []) {
+        $mediasRepo->declarerLot($medias, null, $id);
+    }
+    $mediasRepo->retirerNonRecusAbsents(null, $id, array_map(static fn (array $m): string => (string) $m['id'], $medias));
+
+    Response::success(['id' => $id, 'statut' => $statut]);
+});
+
+// ---------------------------------------------------------------- livraison ---
+
+$router->register('livraison.enregistrer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonDateSql, $livraisonUuidValide, $livraisonValiderMedias): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $payload = $request->json();
+    $id = $livraisonUuidValide($payload['id'] ?? null);
+    $arretId = $livraisonUuidValide($payload['arret_id'] ?? null);
+    $protocoleId = $livraisonUuidValide($payload['protocole_id'] ?? null);
+    $statut = ($payload['statut'] ?? null) === 'echec' ? 'echec' : (($payload['statut'] ?? null) === 'en_cours' ? 'en_cours' : '');
+    $etapeCourante = is_string($payload['etape_courante'] ?? null) ? mb_substr(trim((string) $payload['etape_courante']), 0, 10) : '';
+    $ouverteLe = $livraisonDateSql($payload['ouverte_le'] ?? null);
+
+    if ($id === null || $arretId === null || $protocoleId === null || $statut === '' || $etapeCourante === '' || $ouverteLe === null) {
+        Response::error('INVALID_DELIVERY', 'Données de livraison invalides.', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $userId = (string) $session['utilisateur']['id'];
+
+    $stmtArret = $pdo->prepare(
+        'SELECT a.id, a.tournee_id, t.chauffeur_id
+         FROM arrets a
+         JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
+         WHERE a.entreprise_id = ? AND a.id = ?'
+    );
+    $stmtArret->execute([$entrepriseId, $arretId]);
+    $arret = $stmtArret->fetch(\PDO::FETCH_ASSOC);
+    if ($arret === false) {
+        Response::error('STOP_NOT_FOUND', 'Arrêt introuvable.', 404);
+    }
+    if ((string) $arret['chauffeur_id'] !== $userId) {
+        Response::error('FORBIDDEN', 'Cet arrêt ne fait pas partie de vos tournées.', 403);
+    }
+
+    $repo = new LivraisonsRepository($pdo, $entrepriseId);
+    $proto = $repo->trouverProtocoleParId($protocoleId);
+    if ($proto === null) {
+        Response::error('PROTOCOL_NOT_FOUND', 'Protocole introuvable.', 404);
+    }
+
+    $existante = $repo->trouverParArret($arretId);
+    if ($existante !== null) {
+        if ((string) $existante['statut'] === 'verrouillee') {
+            Response::error('LIVRAISON_VERROUILLEE', 'La livraison est verrouillée et ne peut plus être modifiée.', 409);
+        }
+        $id = (string) $existante['id'];
+    } elseif ($repo->trouverParId($id) !== null) {
+        Response::error('DELIVERY_CONFLICT', 'Identifiant de livraison déjà utilisé.', 409);
+    }
+
+    $etapesValidees = [];
+    if (is_array($payload['etapes_validees'] ?? null)) {
+        foreach ($payload['etapes_validees'] as $e) {
+            if (is_string($e) && $e !== '') {
+                $etapesValidees[] = mb_substr($e, 0, 10);
+            }
+        }
+        $etapesValidees = array_values(array_unique($etapesValidees));
+    }
+
+    $reponses = [];
+    if (is_array($payload['reponses'] ?? null)) {
+        foreach ($payload['reponses'] as $etape => $actions) {
+            if (!is_string($etape) || !is_array($actions)) {
+                continue;
+            }
+            $eCode = mb_substr($etape, 0, 10);
+            foreach ($actions as $action => $valeur) {
+                if (!is_string($action)) {
+                    continue;
+                }
+                $reponses[$eCode][mb_substr($action, 0, 40)] = is_array($valeur) ? $valeur : ['valeur' => $valeur];
+            }
+        }
+    }
+
+    $lignes = [];
+    $sourcesAutorisees = ['scan', 'recherche', 'preparation', 'ajout'];
+    if (is_array($payload['lignes'] ?? null)) {
+        $pos = 0;
+        foreach ($payload['lignes'] as $rawL) {
+            if (!is_array($rawL)) {
+                continue;
+            }
+            $lId = $livraisonUuidValide($rawL['id'] ?? null) ?? \PrimeLogistics\Repositories\Repository::uuid();
+            $type = ($rawL['type'] ?? null) === 'perime' ? 'perime' : (($rawL['type'] ?? null) === 'bl' ? 'bl' : '');
+            $libelle = is_string($rawL['libelle'] ?? null) ? mb_substr(trim((string) $rawL['libelle']), 0, 160) : '';
+            if ($type === '' || $libelle === '') {
+                continue;
+            }
+            $source = in_array($rawL['source'] ?? null, $sourcesAutorisees, true) ? (string) $rawL['source'] : 'ajout';
+            $qteInit = isset($rawL['qte_initiale']) && is_numeric($rawL['qte_initiale']) ? max(0, min(65535, (int) $rawL['qte_initiale'])) : null;
+            $qteFin = isset($rawL['qte_finale']) && is_numeric($rawL['qte_finale']) ? max(0, min(65535, (int) $rawL['qte_finale'])) : 0;
+            $motif = is_string($rawL['motif'] ?? null) && trim((string) $rawL['motif']) !== '' ? mb_substr(trim((string) $rawL['motif']), 0, 60) : null;
+            $note = is_string($rawL['note'] ?? null) && trim((string) $rawL['note']) !== '' ? mb_substr(trim((string) $rawL['note']), 0, 200) : null;
+            $codeBarres = is_string($rawL['code_barres'] ?? null) && trim((string) $rawL['code_barres']) !== '' ? mb_substr(trim((string) $rawL['code_barres']), 0, 32) : null;
+
+            $lignes[] = [
+                'id' => $lId,
+                'type' => $type,
+                'produit_id' => $livraisonUuidValide($rawL['produit_id'] ?? null),
+                'code_barres' => $codeBarres,
+                'libelle' => $libelle,
+                'qte_initiale' => $qteInit,
+                'qte_finale' => $qteFin,
+                'motif' => $motif,
+                'note' => $note,
+                'source' => $source,
+                'position' => isset($rawL['position']) && is_numeric($rawL['position']) ? max(0, (int) $rawL['position']) : $pos,
+            ];
+            $pos++;
+        }
+    }
+
+    $responsable = is_string($payload['responsable_nom'] ?? null) && trim((string) $payload['responsable_nom']) !== ''
+        ? mb_substr(trim((string) $payload['responsable_nom']), 0, 120)
+        : null;
+
+    $medias = $livraisonValiderMedias($payload['medias'] ?? []);
+
+    $repo->enregistrerInstantane([
+        'id' => $id,
+        'arret_id' => $arretId,
+        'protocole_id' => $protocoleId,
+        'protocole_version' => (int) $proto['version'],
+        'statut' => $statut,
+        'etape_courante' => $etapeCourante,
+        'etapes_validees' => $etapesValidees,
+        'ouverte_le' => $ouverteLe,
+        'responsable_nom' => $responsable,
+    ], $reponses, $lignes);
+
+    $mediasRepo = new MediasRepository($pdo, $entrepriseId);
+    if ($medias !== []) {
+        $mediasRepo->declarerLot($medias, $id, null);
+    }
+    $mediasRepo->retirerNonRecusAbsents($id, null, array_map(static fn (array $m): string => (string) $m['id'], $medias));
+
+    Response::success(['id' => $id, 'statut' => $statut]);
+});
+
+$router->register('livraison.verrouiller', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonDateSql, $livraisonUuidValide): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $payload = $request->json();
+    $id = $livraisonUuidValide($payload['id'] ?? null);
+    if ($id === null) {
+        Response::error('INVALID_DELIVERY', 'Identifiant de livraison invalide.', 400);
+    }
+    $verrouilleLe = $livraisonDateSql($payload['verrouille_le'] ?? null) ?? date('Y-m-d H:i:s');
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $userId = (string) $session['utilisateur']['id'];
+
+    $repo = new LivraisonsRepository($pdo, $entrepriseId);
+    $livraison = $repo->trouverParId($id);
+    if ($livraison === null) {
+        Response::error('DELIVERY_NOT_FOUND', 'Livraison introuvable.', 404);
+    }
+
+    $stmtTour = $pdo->prepare(
+        'SELECT t.chauffeur_id, a.tournee_id
+         FROM arrets a
+         JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
+         WHERE a.entreprise_id = ? AND a.id = ?'
+    );
+    $stmtTour->execute([$entrepriseId, $livraison['arret_id']]);
+    $lien = $stmtTour->fetch(\PDO::FETCH_ASSOC);
+    if ($lien === false || (string) $lien['chauffeur_id'] !== $userId) {
+        Response::error('FORBIDDEN', 'Accès refusé à cette livraison.', 403);
+    }
+
+    if ((string) $livraison['statut'] === 'verrouillee') {
+        Response::success(['id' => $id, 'statut' => 'verrouillee', 'verrouille_le' => $livraison['verrouille_le']]);
+    }
+
+    $proto = $repo->trouverProtocoleParId((string) $livraison['protocole_id']);
+    if ($proto === null) {
+        Response::error('PROTOCOL_NOT_FOUND', 'Protocole introuvable.', 404);
+    }
+
+    $etapesValidees = json_decode((string) $livraison['etapes_validees'], true);
+    if (!is_array($etapesValidees)) {
+        $etapesValidees = [];
+    }
+
+    $reponses = [];
+    foreach ($repo->reponsesDe($id) as $row) {
+        $reponses[(string) $row['etape']][(string) $row['action']] = json_decode((string) $row['valeur'], true) ?: [];
+    }
+    $lignes = $repo->lignesDe($id);
+    $mediasDeclares = (new MediasRepository($pdo, $entrepriseId))->idsDeclaresPourLivraison($id);
+
+    $check = MoteurProtocole::verifierVerrouillage(
+        $proto['definition'],
+        $etapesValidees,
+        $reponses,
+        $lignes,
+        [],
+        $mediasDeclares
+    );
+
+    if (!$check['ok']) {
+        Response::error(
+            'OBLIGATIONS_MANQUANTES',
+            'Des actions obligatoires ne sont pas complètes.',
+            409,
+            ['manquantes' => $check['manquantes']]
+        );
+    }
+
+    foreach ($proto['definition']['etapes'] ?? [] as $etape) {
+        if (($etape['regle'] ?? null) === 'cloture') {
+            $codeCloture = (string) $etape['code'];
+            if (!in_array($codeCloture, $etapesValidees, true)) {
+                $etapesValidees[] = $codeCloture;
+            }
+        }
+    }
+
+    $repo->verrouiller($id, $verrouilleLe, $etapesValidees);
+    Response::success(['id' => $id, 'statut' => 'verrouillee', 'verrouille_le' => $verrouilleLe]);
+});
+
+$router->register('livraison.preparation', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonUuidValide): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $chauffeurId = (string) $session['utilisateur']['id'];
+
+    $payload = $request->json();
+    $affectationId = $livraisonUuidValide($payload['affectation_id'] ?? null);
+    $lieuId = $livraisonUuidValide($payload['lieu_id'] ?? null);
+    if ($affectationId === null || $lieuId === null) {
+        Response::error('INVALID_INPUT', 'Données invalides.', 400);
+    }
+
+    $aujourdhui = (new \DateTimeImmutable('now', new \DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'))))->format('Y-m-d');
+    $stAff = $pdo->prepare('SELECT id FROM affectations WHERE entreprise_id = ? AND id = ? AND chauffeur_id = ? AND date = ?');
+    $stAff->execute([$entrepriseId, $affectationId, $chauffeurId, $aujourdhui]);
+    if ($stAff->fetch() === false) {
+        Response::error('AFFECTATION_NOT_FOUND', 'Affectation introuvable.', 404);
+    }
+
+    $prepRepo = new PreparationsRepository($pdo, $entrepriseId);
+    $prep = $prepRepo->trouverPourAffectationLieuDate($affectationId, $lieuId, $aujourdhui);
+    if ($prep === null || (string) ($prep['statut'] ?? '') !== 'prepare') {
+        Response::success(['preparation' => null]);
+    }
+
+    $lignes = $prepRepo->lignesDe((string) $prep['id']);
+    Response::success(['preparation' => [
+        'lignes' => array_map(static fn (array $l): array => [
+            'produit_id' => $l['produit_id'],
+            'code_barres' => $l['code_barres'],
+            'libelle' => (string) $l['libelle'],
+            'quantite' => (int) $l['quantite'],
+        ], $lignes),
+        'cagettes' => $prep['cagettes'] !== null ? (int) $prep['cagettes'] : null,
+        'prepare_par' => $prep['prepare_par_nom'] !== null ? (string) $prep['prepare_par_nom'] : null,
+        'prepare_le' => $prep['prepare_le'] !== null ? (string) $prep['prepare_le'] : null,
+    ]]);
+});
+
+$router->register('livraison.fiche', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonUuidValide): void {
+    $session = $sessionOuRefusee();
+    $role = (string) $session['utilisateur']['role'];
+    if ($role === 'preparateur') {
+        Response::error('FORBIDDEN', 'Action non autorisée pour votre rôle.', 403);
+    }
+
+    $payload = $request->json();
+    $arretId = $livraisonUuidValide($payload['arret_id'] ?? null);
+    if ($arretId === null) {
+        Response::error('INVALID_STOP', 'Arrêt invalide.', 400);
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+
+    $stmt = $pdo->prepare(
+        "SELECT a.id AS arret_id, a.tournee_id, a.lieu_id, a.position, a.statut AS arret_statut,
+                a.arrivee_reelle, a.fin_sur_place, a.motif_echec, a.note AS arret_note,
+                COALESCE(l.nom, a.lieu_nom, 'Point supprimé') AS lieu_nom,
+                COALESCE(l.adresse, a.lieu_adresse) AS lieu_adresse,
+                l.numero AS lieu_numero,
+                COALESCE(l.type, 'magasin') AS lieu_type,
+                t.date AS tournee_date, t.affectation_id, t.chauffeur_id, t.tournee_type_id,
+                tt.nom AS tournee_nom,
+                u.nom AS chauffeur_nom
+         FROM arrets a
+         JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
+         LEFT JOIN lieux l ON l.id = a.lieu_id AND l.entreprise_id = a.entreprise_id
+         LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
+         LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
+         WHERE a.entreprise_id = ? AND a.id = ?"
+    );
+    $stmt->execute([$entrepriseId, $arretId]);
+    $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+    if ($row === false) {
+        Response::error('STOP_NOT_FOUND', 'Arrêt introuvable.', 404);
+    }
+
+    if ($role === 'chauffeur' && (string) $row['chauffeur_id'] !== (string) $session['utilisateur']['id']) {
+        Response::error('FORBIDDEN', 'Accès refusé à cette tournée.', 403);
+    }
+
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    $photosConservationJ = (int) ($entreprise['photos_conservation_j'] ?? 90);
+
+    $livRepo = new LivraisonsRepository($pdo, $entrepriseId);
+    $mediasRepo = new MediasRepository($pdo, $entrepriseId);
+    $livRow = $livRepo->trouverParArret($arretId);
+
+    $livraison = null;
+    if ($livRow !== null) {
+        $proto = $livRepo->trouverProtocoleParId((string) $livRow['protocole_id']);
+        $reponses = [];
+        foreach ($livRepo->reponsesDe((string) $livRow['id']) as $rep) {
+            $reponses[(string) $rep['etape']][(string) $rep['action']] = json_decode((string) $rep['valeur'], true) ?: [];
+        }
+        $lignes = array_map(static fn (array $l): array => [
+            'id' => (string) $l['id'],
+            'type' => (string) $l['type'],
+            'produit_id' => $l['produit_id'],
+            'code_barres' => $l['code_barres'],
+            'libelle' => (string) $l['libelle'],
+            'qte_initiale' => $l['qte_initiale'] !== null ? (int) $l['qte_initiale'] : null,
+            'qte_finale' => (int) $l['qte_finale'],
+            'motif' => $l['motif'],
+            'motif_court' => Protocoles::motifCourt($l['motif'] !== null ? (string) $l['motif'] : null),
+            'note' => $l['note'],
+            'source' => (string) $l['source'],
+            'position' => (int) $l['position'],
+        ], $livRepo->lignesDe((string) $livRow['id']));
+
+        $medias = array_map(static fn (array $m): array => [
+            'id' => (string) $m['id'],
+            'etape' => (string) $m['etape'],
+            'action' => (string) $m['action'],
+            'type' => (string) $m['type'],
+            'temperature' => $m['temperature'] !== null ? (float) $m['temperature'] : null,
+            'pris_le' => (string) $m['pris_le'],
+            'recu' => $m['recu_le'] !== null,
+        ], $mediasRepo->listerPourLivraison((string) $livRow['id']));
+
+        $livraison = [
+            'id' => (string) $livRow['id'],
+            'statut' => (string) $livRow['statut'],
+            'ouverte_le' => (string) $livRow['ouverte_le'],
+            'verrouille_le' => $livRow['verrouille_le'],
+            'responsable_nom' => $livRow['responsable_nom'],
+            'etape_courante' => (string) $livRow['etape_courante'],
+            'etapes_validees' => json_decode((string) $livRow['etapes_validees'], true) ?: [],
+            'protocole_version' => (int) $livRow['protocole_version'],
+            'definition' => $proto['definition'] ?? null,
+            'reponses' => $reponses,
+            'lignes' => $lignes,
+            'medias' => $medias,
+        ];
+    }
+
+    $chargRepo = new ChargementsRepository($pdo, $entrepriseId);
+    $chargRow = $chargRepo->trouverParTournee((string) $row['tournee_id']);
+    $chargement = null;
+    if ($chargRow !== null) {
+        $mediasCharg = array_map(static fn (array $m): array => [
+            'id' => (string) $m['id'],
+            'etape' => (string) $m['etape'],
+            'action' => (string) $m['action'],
+            'type' => (string) $m['type'],
+            'temperature' => $m['temperature'] !== null ? (float) $m['temperature'] : null,
+            'pris_le' => (string) $m['pris_le'],
+            'recu' => $m['recu_le'] !== null,
+        ], $mediasRepo->listerPourChargement((string) $chargRow['id']));
+        $chargement = [
+            'id' => (string) $chargRow['id'],
+            'debut' => (string) $chargRow['debut'],
+            'fin' => $chargRow['fin'],
+            'statut' => (string) $chargRow['statut'],
+            'cagettes' => $chargRepo->cagettesPourArret((string) $chargRow['id'], $arretId),
+            'medias' => $mediasCharg,
+        ];
+    }
+
+    $preparation = null;
+    if ($row['lieu_id'] !== null) {
+        $stmtPrep = $pdo->prepare(
+            "SELECT p.prepare_le, p.cagettes, u.nom AS prepare_par
+             FROM preparations p
+             LEFT JOIN utilisateurs u ON u.id = p.prepare_par AND u.entreprise_id = p.entreprise_id
+             WHERE p.entreprise_id = ? AND p.lieu_id = ? AND p.date = ?
+               AND (p.tournee_id = ? OR (? IS NOT NULL AND p.affectation_id = ?))
+               AND p.statut = 'prepare'
+             ORDER BY p.prepare_le DESC
+             LIMIT 1"
+        );
+        $affId = $row['affectation_id'] !== null ? (string) $row['affectation_id'] : null;
+        $stmtPrep->execute([
+            $entrepriseId,
+            (string) $row['lieu_id'],
+            (string) $row['tournee_date'],
+            (string) $row['tournee_id'],
+            $affId,
+            $affId,
+        ]);
+        $prepRow = $stmtPrep->fetch(\PDO::FETCH_ASSOC);
+        if ($prepRow !== false) {
+            $preparation = [
+                'prepare_par' => $prepRow['prepare_par'] !== null ? (string) $prepRow['prepare_par'] : null,
+                'prepare_le' => $prepRow['prepare_le'] !== null ? (string) $prepRow['prepare_le'] : null,
+                'cagettes' => $prepRow['cagettes'] !== null ? (int) $prepRow['cagettes'] : null,
+            ];
+        }
+    }
+
+    Response::success([
+        'photos_conservation_j' => $photosConservationJ,
+        'point' => [
+            'id' => $row['lieu_id'],
+            'numero' => $row['lieu_numero'],
+            'nom' => (string) $row['lieu_nom'],
+            'adresse' => $row['lieu_adresse'],
+            'type' => (string) $row['lieu_type'],
+        ],
+        'tournee' => [
+            'id' => (string) $row['tournee_id'],
+            'nom' => $row['tournee_nom'] ?? 'Tournée libre',
+            'date' => (string) $row['tournee_date'],
+            'chauffeur_id' => $row['chauffeur_id'],
+            'chauffeur_nom' => $row['chauffeur_nom'],
+        ],
+        'arret' => [
+            'id' => (string) $row['arret_id'],
+            'position' => (int) $row['position'],
+            'arrivee_reelle' => $row['arrivee_reelle'],
+            'fin_sur_place' => $row['fin_sur_place'],
+            'statut' => (string) $row['arret_statut'],
+            'motif_echec' => $row['motif_echec'],
+            'note' => $row['arret_note'],
+        ],
+        'livraison' => $livraison,
+        'chargement' => $chargement,
+        'preparation' => $preparation,
+    ]);
+});

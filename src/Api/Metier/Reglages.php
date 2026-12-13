@@ -35,6 +35,18 @@ use PrimeLogistics\Services\TspSolver;
 $router->register('settings.company.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
+
+    $clesDepot = ['depot_label', 'depot_lat', 'depot_lng'];
+    $nbDepotPresents = 0;
+    foreach ($clesDepot as $champ) {
+        if (array_key_exists($champ, $payload)) {
+            $nbDepotPresents++;
+        }
+    }
+    if ($nbDepotPresents > 0 && $nbDepotPresents < 3) {
+        Response::error('VALIDATION', 'Adresse du dépôt incomplète', 422);
+    }
+
     $reglages = [];
     foreach (['depot_label', 'heure_depart_habituelle'] as $champ) {
         if (array_key_exists($champ, $payload)) {
@@ -46,6 +58,16 @@ $router->register('settings.company.save', static function (Request $request) us
             $reglages[$champ] = is_numeric($payload[$champ]) ? (float) $payload[$champ] : null;
         }
     }
+    if ($nbDepotPresents === 3) {
+        $labelOk = $reglages['depot_label'] !== null;
+        $latOk = $reglages['depot_lat'] !== null;
+        $lngOk = $reglages['depot_lng'] !== null;
+        $tousRemplis = $labelOk && $latOk && $lngOk;
+        $tousNuls = !$labelOk && !$latOk && !$lngOk;
+        if (!$tousRemplis && !$tousNuls) {
+            Response::error('VALIDATION', 'Adresse du dépôt incomplète', 422);
+        }
+    }
     foreach (['duree_magasin_min', 'duree_boutique_min'] as $champ) {
         if (isset($payload[$champ]) && is_numeric($payload[$champ])) {
             $reglages[$champ] = max(0, min(720, (int) $payload[$champ]));
@@ -54,7 +76,21 @@ $router->register('settings.company.save', static function (Request $request) us
     if (array_key_exists('retour_depot_defaut', $payload)) {
         $reglages['retour_depot_defaut'] = !empty($payload['retour_depot_defaut']);
     }
-    (new EntreprisesRepository(Database::get(Config::all()), (string) $session['entreprise_id']))
-        ->saveSettings($reglages);
-    Response::success(['saved' => true]);
+
+    $repo = new EntreprisesRepository(Database::get(Config::all()), (string) $session['entreprise_id']);
+    $repo->saveSettings($reglages);
+    $entreprise = $repo->find();
+
+    Response::success([
+        'saved' => true,
+        'reglages' => [
+            'depotLabel' => $entreprise['depot_label'] ?? null,
+            'depotLat' => ($entreprise['depot_lat'] ?? null) !== null ? (float) $entreprise['depot_lat'] : null,
+            'depotLng' => ($entreprise['depot_lng'] ?? null) !== null ? (float) $entreprise['depot_lng'] : null,
+            'retourDepotDefaut' => (bool) ($entreprise['retour_depot_defaut'] ?? false),
+            'dureeMagasinMin' => (int) ($entreprise['duree_magasin_min'] ?? 20),
+            'dureeBoutiqueMin' => (int) ($entreprise['duree_boutique_min'] ?? 10),
+            'heureDepartHabituelle' => $entreprise['heure_depart_habituelle'] ?? null,
+        ],
+    ]);
 });

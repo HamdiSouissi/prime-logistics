@@ -120,6 +120,34 @@ final class TimeWindowPlanner
     }
 
     /**
+     * Amélioration locale sous créneaux à partir d'un ordre de départ donné (solveur TSP).
+     *
+     * @param list<int> $seedOrder
+     * @return list<array{order: list<int>, cost: float, lateS: float, endS: float}>
+     */
+    public function localSearchFrom(array $seedOrder): array
+    {
+        $best = [];
+        $remember = function (array $order) use (&$best): void {
+            foreach ($best as $candidate) {
+                if ($candidate['order'] === $order) {
+                    return;
+                }
+            }
+            $sim = $this->simulate($order);
+            $best[] = ['order' => $order, 'cost' => $sim['cost'], 'lateS' => $sim['lateTotalS'], 'endS' => $sim['endS']];
+            usort($best, static fn (array $a, array $b): int => $a['cost'] <=> $b['cost']);
+            $best = array_slice($best, 0, self::MAX_CANDIDATES);
+        };
+
+        $order = array_values($seedOrder);
+        $remember($order);
+        $this->localSearch($order, $remember);
+
+        return $best;
+    }
+
+    /**
      * Simulation chronologique d'un ordre : attente avant ouverture, retard après
      * fermeture, tout en secondes relatives au départ.
      *
@@ -217,10 +245,32 @@ final class TimeWindowPlanner
         for ($pass = 0; $pass < self::MAX_PASSES; $pass++) {
             $improved = $this->improveTwoOpt($order, $remember);
             $improved = $this->improveOrOpt($order, $remember) || $improved;
+            $improved = $this->improveSwap($order, $remember) || $improved;
             if (!$improved) {
                 return;
             }
         }
+    }
+
+    /** Échange de deux arrêts ; retourne false si aucune amélioration. */
+    private function improveSwap(array &$order, callable $remember): bool
+    {
+        $length = count($order);
+        $bestCost = $this->simulate($order)['cost'];
+        for ($i = 0; $i < $length - 1; $i++) {
+            for ($j = $i + 1; $j < $length; $j++) {
+                $candidate = $order;
+                [$candidate[$i], $candidate[$j]] = [$candidate[$j], $candidate[$i]];
+                $cost = $this->simulate($candidate)['cost'];
+                if ($cost < $bestCost - 1e-9) {
+                    $order = $candidate;
+                    $remember($order);
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /** Applique la première amélioration 2-opt trouvée ; retourne false si stable. */

@@ -1,15 +1,24 @@
 // V1.3 Design LG — écran « Points de livraison » (liste + fiche d'édition/création).
 // Sans maquette dédiée : utilise les composants exacts de TourneesTypes / TourneeType / Utilisateur.
 
-import { apiRequest } from '../api.js';
-import { invaliderPointsCarte } from '../map.js';
+import { apiRequest, formaterErreurApi } from '../api.js';
+import { createAutocomplete } from '../autocomplete.js';
+import { getEntreprise } from '../auth.js';
+import {
+  getAfficherArchivesCarte, invaliderPointsCarte, setAfficherArchivesCarte,
+  setProvisionalPin,
+} from '../map.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
-import { clear, el } from '../ui/dom.js';
-import { confirmDialog } from '../ui/dialog.js';
+import { clear, el, icon } from '../ui/dom.js';
+import { badgeNumero } from '../livraison/ui.js';
+import { creerChampHeure } from '../ui/heure-24h.js';
 import { showToast } from '../ui/toast.js';
-import { enseigneColor, enseigneLabel } from '../v11.js';
+import { enseigneColor, enseigneLabel, synchroniserCarnetLieux } from '../v11.js';
+import {
+  confirmerArchivagePoint, confirmerSuppressionPoint, construireSectionArchives, creerActionsArchive, reactiverPoint,
+} from '../ui/lg-archived-places.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -124,9 +133,11 @@ function lignesChargement(nb = 5) {
 function renderFichePoint(root, lieuInitial, onRetour) {
   clear(root);
   const estNouveau = !lieuInitial;
+  const estArchive = Boolean(lieuInitial?.archive);
   const etat = {
     id: lieuInitial?.id ?? null,
     nom: lieuInitial?.nom ?? '',
+    numero: lieuInitial?.numero ?? '',
     type: lieuInitial?.type === 'boutique' ? 'boutique' : 'magasin',
     enseigne: lieuInitial?.enseigne ?? 'autre',
     adresse: lieuInitial?.adresse ?? '',
@@ -139,12 +150,81 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     informations: lieuInitial?.informations ?? '',
   };
 
+  if (estArchive) {
+    const tbArchive = el('div', { className: 'tb pt-sheet-tb' }, [
+      el('button', {
+        type: 'button',
+        className: 'pt-back-btn',
+        attrs: { 'aria-label': 'Retour à la liste des points' },
+        on: { click: onRetour },
+      }, [svgRetour(), document.createTextNode('Points')]),
+      el('span', { className: 'pt-sheet-title ell', text: etat.nom || 'Point' }),
+      el('span', { className: 'lg-badge-archived', text: 'Archivé' }),
+    ]);
+
+    const details = [
+      ['Nom', etat.nom || '—'],
+      ['Type', etat.type === 'boutique' ? 'Boutique' : (etat.enseigne ? enseigneLabel(etat.enseigne) : 'Magasin')],
+      ['Adresse', etat.adresse || '—'],
+      libelleCreneau(etat) ? ['Créneau', libelleCreneau(etat)] : null,
+    ].filter(Boolean);
+
+    const bodyArchive = el('div', { className: 'win-body pt-sheet-body' }, [
+      el('p', { className: 'cap', text: 'POINT ARCHIVÉ (LECTURE SEULE)' }),
+      el('div', { className: 'gc lg-place-archived' }, details.map(([lbl, val]) => el('div', { className: 'row' }, [
+        el('span', { className: 'pt-field-lbl', text: lbl }),
+        el('span', { className: 'ell', text: val }),
+      ]))),
+      el('div', { className: 'gc pt-sheet-readonly-card' }, [
+        el('button', {
+          type: 'button',
+          className: 'row',
+          style: { color: '#0A84FF', fontWeight: '600', justifyContent: 'center' },
+          text: 'Réactiver',
+          on: {
+            click: () => {
+              void reactiverPoint(lieuInitial, {
+                onReactive: () => {
+                  derniersLieux = null;
+                  onRetour();
+                },
+              });
+            },
+          },
+        }),
+        el('button', {
+          type: 'button',
+          className: 'row pt-danger-row',
+          text: 'Supprimer définitivement',
+          on: {
+            click: () => {
+              confirmerSuppressionPoint(lieuInitial, {
+                onSupprime: () => {
+                  derniersLieux = null;
+                  onRetour();
+                },
+              });
+            },
+          },
+        }),
+      ]),
+    ]);
+    root.append(tbArchive, bodyArchive);
+    return;
+  }
+
+  const retourPropre = () => {
+    acAdresse?.destroy?.();
+    setProvisionalPin(null);
+    onRetour();
+  };
+
   const tb = el('div', { className: 'tb pt-sheet-tb' }, [
     el('button', {
       type: 'button',
       className: 'pt-back-btn',
       attrs: { 'aria-label': 'Retour à la liste des points' },
-      on: { click: onRetour },
+      on: { click: retourPropre },
     }, [svgRetour(), document.createTextNode('Points')]),
     el('span', { className: 'pt-sheet-title ell', text: estNouveau ? 'Nouveau point' : (etat.nom || 'Point') }),
   ]);
@@ -152,6 +232,17 @@ function renderFichePoint(root, lieuInitial, onRetour) {
   const inputNom = el('input', {
     className: 'pt-input',
     attrs: { id: 'pt-nom', type: 'text', maxlength: '60', placeholder: 'Nom du magasin ou client', value: etat.nom },
+  });
+  const inputNumero = el('input', {
+    className: 'pt-input',
+    attrs: {
+      id: 'pt-numero',
+      type: 'text',
+      maxlength: '30',
+      placeholder: 'Ex. 1042',
+      autocapitalize: 'characters',
+      value: etat.numero,
+    },
   });
 
   const btnMagasin = el('button', {
@@ -194,58 +285,46 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     className: 'pt-input',
     attrs: { id: 'pt-adresse', type: 'text', maxlength: '220', placeholder: 'Numéro, rue, ville', value: etat.adresse },
   });
-  const suggestionsBox = el('div', { className: 'gc pt-suggestions' });
-  suggestionsBox.hidden = true;
-  let timerAdresse = 0;
-
-  inputAdresse.addEventListener('input', () => {
-    const q = inputAdresse.value.trim();
-    window.clearTimeout(timerAdresse);
-    if (q.length < 4) {
-      suggestionsBox.hidden = true;
-      clear(suggestionsBox);
-      return;
+  const suggestionsBox = el('div', { className: 'autocomplete pt-suggestions' });
+  const getDepotBias = () => {
+    const r = getEntreprise()?.reglages;
+    return Number.isFinite(Number(r?.depotLat)) && Number.isFinite(Number(r?.depotLng))
+      ? { lat: Number(r.depotLat), lng: Number(r.depotLng) }
+      : null;
+  };
+  const acAdresse = createAutocomplete(
+    inputAdresse,
+    suggestionsBox,
+    (item) => {
+      inputAdresse.value = item.full_label || item.label || inputAdresse.value;
+      etat.lat = Number(item.lat);
+      etat.lng = Number(item.lng ?? item.lon);
+      setProvisionalPin(null);
+    },
+    getDepotBias,
+    {
+      allowFree: false,
+      disableSwipeActions: true,
+      maxResults: 4,
+      idPrefix: 'pt-addr',
+      onPreview: (best) => setProvisionalPin(best),
     }
-    timerAdresse = window.setTimeout(async () => {
-      try {
-        // Le serveur attend « query » (et non « q ») ; recherche fusionnée IGN + Photon, meilleure pour la France.
-        const res = await apiRequest('search_addresses', { query: q });
-        const liste = Array.isArray(res?.results) ? res.results.slice(0, 4) : [];
-        clear(suggestionsBox);
-        if (liste.length === 0) {
-          suggestionsBox.hidden = true;
-          return;
-        }
-        for (const item of liste) {
-          suggestionsBox.append(el('button', {
-            type: 'button',
-            className: 'row pt-suggestion',
-            on: {
-              click: () => {
-                inputAdresse.value = item.full_label || item.label || q;
-                etat.lat = Number(item.lat);
-                etat.lng = Number(item.lng ?? item.lon);
-                suggestionsBox.hidden = true;
-              },
-            },
-          }, [
-            el('span', { className: 'ell', text: item.full_label || item.label || q }),
-          ]));
-        }
-        suggestionsBox.hidden = false;
-      } catch {
-        suggestionsBox.hidden = true;
-      }
-    }, 280);
+  );
+  inputAdresse.addEventListener('input', () => {
+    acAdresse.handleInput(inputAdresse.value);
   });
 
-  const inputDebut = el('input', {
-    className: 'pt-input pt-input--time',
-    attrs: { id: 'pt-deb', type: 'time', value: etat.creneau_debut },
+  const inputDebut = creerChampHeure({
+    valeur: etat.creneau_debut,
+    id: 'pt-deb',
+    ariaLabel: 'Début du créneau',
+    autoriserVide: true,
   });
-  const inputFin = el('input', {
-    className: 'pt-input pt-input--time',
-    attrs: { id: 'pt-fin', type: 'time', value: etat.creneau_fin },
+  const inputFin = creerChampHeure({
+    valeur: etat.creneau_fin,
+    id: 'pt-fin',
+    ariaLabel: 'Fin du créneau',
+    autoriserVide: true,
   });
   const inputTel = el('input', {
     className: 'pt-input',
@@ -297,6 +376,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
             place: {
               id: etat.id,
               nom,
+              numero: inputNumero.value.trim() || null,
               type: etat.type,
               enseigne: etat.type === 'magasin' ? selectEnseigne.value : null,
               adresse: adresse || null,
@@ -309,8 +389,11 @@ function renderFichePoint(root, lieuInitial, onRetour) {
               informations: inputInfos.value.trim() || null,
             },
           });
-          notifierBureau(estNouveau ? 'Point ajouté' : 'Point enregistré');
-          onRetour();
+          notifierBureau(estNouveau ? 'Point ajouté' : 'Point enregistré', {
+            ton: 'success',
+            detail: inputNom.value.trim(),
+          });
+          retourPropre();
         } catch (err) {
           showToast(err?.message ?? 'Enregistrement impossible.');
         } finally {
@@ -326,6 +409,10 @@ function renderFichePoint(root, lieuInitial, onRetour) {
       el('div', { className: 'row' }, [
         el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-nom' }, text: 'Nom' }),
         inputNom,
+      ]),
+      el('div', { className: 'row' }, [
+        el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-numero' }, text: 'N° de magasin' }),
+        inputNumero,
       ]),
       rowEnseigne,
       el('div', { className: 'row' }, [
@@ -372,22 +459,13 @@ function renderFichePoint(root, lieuInitial, onRetour) {
         className: 'row pt-danger-row',
         text: 'Archiver le point',
         on: {
-          click: async () => {
-            const ok = await confirmDialog({
-              title: `Archiver ${etat.nom} ?`,
-              message: 'Ce point ne sera plus proposé lors des prochains ajouts.',
-              confirmLabel: 'Archiver',
-              danger: true,
+          click: () => {
+            void confirmerArchivagePoint({ id: etat.id, nom: etat.nom }, {
+              onArchive: () => {
+                derniersLieux = null;
+                onRetour();
+              },
             });
-            if (!ok) return;
-            try {
-              await apiRequest('places.archive', { id: etat.id });
-              invaliderPointsCarte();
-              notifierBureau('Point archivé');
-              onRetour();
-            } catch (err) {
-              showToast(err?.message ?? 'Archivage impossible.');
-            }
           },
         },
       }),
@@ -397,11 +475,14 @@ function renderFichePoint(root, lieuInitial, onRetour) {
   root.append(tb, body);
 }
 
+let derniersLieux = null;
+let archivesOuvertes = false;
+
 /** Construit l'écran « Points de livraison » (V1.3 Lot D). */
 export function renderPoints(root) {
   clear(root);
 
-  let lieux = [];
+  let lieux = derniersLieux ?? [];
   const ouvrirFiche = (lieu = null) => {
     renderFichePoint(root, lieu, () => {
       renderPoints(root);
@@ -432,69 +513,155 @@ export function renderPoints(root) {
     inputRecherche,
   ]);
 
-  const zoneListe = el('div');
-  zoneListe.append(
-    el('p', { className: 'cap', text: 'POINTS' }),
-    lignesChargement(5),
-  );
+  const btnFiltreArchives = el('button', {
+    type: 'button',
+    className: `lg-archived-filter${getAfficherArchivesCarte() ? ' is-active' : ''}`,
+    attrs: { 'aria-pressed': String(getAfficherArchivesCarte()) },
+    text: 'Afficher les archivés sur la carte',
+    on: {
+      click: () => {
+        const prochain = !getAfficherArchivesCarte();
+        setAfficherArchivesCarte(prochain);
+        btnFiltreArchives.classList.toggle('is-active', prochain);
+        btnFiltreArchives.setAttribute('aria-pressed', String(prochain));
+      },
+    },
+  });
 
-  const body = el('div', { className: 'win-body' }, [champRecherche, zoneListe]);
+  const zoneListe = el('div');
+  const body = el('div', { className: 'win-body' }, [
+    champRecherche,
+    el('div', { style: { marginBottom: '8px' } }, [btnFiltreArchives]),
+    zoneListe,
+  ]);
   root.append(tb, body);
 
-  void (async () => {
-    demarrerRebondDock('points');
-    try {
-      const data = await apiRequest('places.list', {});
-      lieux = Array.isArray(data?.places) ? data.places : [];
-    } catch {
-      lieux = [];
-    } finally {
-      arreterRebondDock('points');
-    }
-    if (!root.isConnected || getState().screen !== SCREENS.POINTS) return;
+  const afficher = (recherche = '') => {
+    clear(zoneListe);
+    const q = recherche.trim().toLowerCase();
+    const visibles = q === ''
+      ? lieux
+      : lieux.filter((l) => [l.nom, l.numero, l.adresse, l.enseigne ? enseigneLabel(l.enseigne) : '']
+        .some((val) => String(val ?? '').toLowerCase().includes(q)));
 
-    const afficher = (recherche = '') => {
-      clear(zoneListe);
-      const q = recherche.trim().toLowerCase();
-      const visibles = q === ''
-        ? lieux
-        : lieux.filter((l) => [l.nom, l.adresse, l.enseigne ? enseigneLabel(l.enseigne) : '']
-          .some((val) => String(val ?? '').toLowerCase().includes(q)));
+    const actifs = visibles.filter((l) => !l.archive);
+    const archives = visibles.filter((l) => Boolean(l.archive));
 
-      zoneListe.append(el('p', {
-        className: 'cap',
-        text: `${visibles.length} POINT${visibles.length > 1 ? 'S' : ''}`,
+    zoneListe.append(el('p', {
+      className: 'cap',
+      text: `${actifs.length} POINT${actifs.length > 1 ? 'S' : ''}`,
+    }));
+
+    const carte = el('div', { className: 'gc' });
+    if (actifs.length === 0) {
+      carte.append(el('p', {
+        className: 'pt-empty',
+        text: lieux.length === 0 ? 'Aucun point enregistré pour l’instant.' : 'Aucun point actif ne correspond à cette recherche.',
       }));
+    } else {
+      for (const lieu of actifs) {
+        const couleur = enseigneColor(lieu);
+        carte.append(el('button', {
+          type: 'button',
+          className: 'row',
+          on: { click: () => ouvrirFiche(lieu) },
+        }, [
+          el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+          lieu.numero ? badgeNumero(lieu) : null,
+          el('span', { className: 'pt-row__body' }, [
+            el('span', { className: 'pt-row__name ell', text: lieu.nom }),
+            el('span', { className: 'sub ell pt-row__sub', text: sousLignePoint(lieu) }),
+          ]),
+          svgChevron(),
+        ]));
+      }
+    }
+    zoneListe.append(carte);
 
-      const carte = el('div', { className: 'gc' });
-      if (visibles.length === 0) {
-        carte.append(el('p', {
-          className: 'pt-empty',
-          text: lieux.length === 0 ? 'Aucun point enregistré pour l’instant.' : 'Aucun point ne correspond à cette recherche.',
-        }));
-      } else {
-        for (const lieu of visibles) {
-          const couleur = enseigneColor(lieu);
-          carte.append(el('button', {
-            type: 'button',
-            className: 'row',
+    const sectionArchives = construireSectionArchives({
+      archives,
+      ouvert: archivesOuvertes,
+      onToggle: (ouvert) => { archivesOuvertes = ouvert; },
+      renderRow: (lieu) => {
+        let rowEl = null;
+        const onReactive = () => {
+          lieux = lieux.map((item) => (String(item.id) === String(lieu.id) ? { ...item, archive: false } : item));
+          derniersLieux = lieux;
+          afficher(inputRecherche.value ?? '');
+        };
+        const onSupprime = () => {
+          lieux = lieux.filter((item) => String(item.id) !== String(lieu.id));
+          derniersLieux = lieux;
+          afficher(inputRecherche.value ?? '');
+        };
+        rowEl = el('div', { className: 'row lg-place-archived lg-archived-row' }, [
+          el('div', {
+            className: 'lg-archived-row__head',
+            style: { cursor: 'pointer' },
             on: { click: () => ouvrirFiche(lieu) },
           }, [
-            el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+            el('i', { className: 'dot', style: { background: '#8E8E93' }, attrs: { 'aria-hidden': 'true' } }),
             el('span', { className: 'pt-row__body' }, [
               el('span', { className: 'pt-row__name ell', text: lieu.nom }),
               el('span', { className: 'sub ell pt-row__sub', text: sousLignePoint(lieu) }),
             ]),
-            svgChevron(),
-          ]));
-        }
-      }
-      zoneListe.append(carte);
-    };
-
-    inputRecherche.addEventListener('input', (event) => {
-      afficher(event.currentTarget.value ?? '');
+            el('span', { className: 'lg-badge-archived', text: 'Archivé' }),
+          ]),
+          creerActionsArchive({ lieu, getRowEl: () => rowEl, onReactive, onSupprime }),
+        ]);
+        return rowEl;
+      },
     });
+    if (sectionArchives) zoneListe.append(sectionArchives);
+  };
+
+  if (derniersLieux !== null) {
     afficher('');
+    inputRecherche.oninput = (event) => { afficher(event.currentTarget.value ?? ''); };
+  } else {
+    zoneListe.append(
+      el('p', { className: 'cap', text: 'POINTS' }),
+      lignesChargement(5),
+    );
+  }
+
+  void (async () => {
+    const dejaAffiche = derniersLieux !== null;
+    if (!dejaAffiche) demarrerRebondDock('points');
+    try {
+      const data = await apiRequest('places.list', {});
+      lieux = Array.isArray(data?.places) ? data.places : [];
+      derniersLieux = lieux;
+      void synchroniserCarnetLieux(lieux).catch(() => undefined);
+    } catch (error) {
+      if (!root.isConnected || getState().screen !== SCREENS.POINTS) return;
+      const motif = formaterErreurApi(error);
+      if (derniersLieux !== null) {
+        notifierBureau(motif, { ton: 'warning', duree: 3500 });
+        return;
+      }
+      clear(zoneListe);
+      zoneListe.append(
+        el('div', { className: 'notice notice--warning' }, [
+          icon('warning', 16),
+          el('span', { text: motif }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'pill pg',
+          text: 'Réessayer',
+          on: { click: () => renderPoints(root) },
+        }),
+      );
+      return;
+    } finally {
+      if (!dejaAffiche) arreterRebondDock('points');
+    }
+    if (!root.isConnected || getState().screen !== SCREENS.POINTS) return;
+
+    inputRecherche.oninput = (event) => {
+      afficher(event.currentTarget.value ?? '');
+    };
+    afficher(inputRecherche.value ?? '');
   })();
 }

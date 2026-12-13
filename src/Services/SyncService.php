@@ -23,6 +23,15 @@ use PrimeLogistics\Repositories\TourneesRepository;
  */
 final class SyncService
 {
+    /** Motif du dernier refus (ex. « TOUR_TERMINEE »), null sinon. */
+    public ?string $dernierMotif = null;
+
+    /** null = pas encore vérifié ; false = table `elements_supprimes` absente. */
+    private ?bool $tableSupprimes = null;
+
+    /** Cycle de vie : seul point d'entrée des changements de statut (V1.3.x). */
+    private readonly StatutTourneeService $statuts;
+
     public function __construct(
         private readonly \PDO $pdo,
         private readonly string $entrepriseId,
@@ -34,6 +43,7 @@ final class SyncService
         private readonly LieuxRepository $lieux,
         private readonly DureesApprises $durees
     ) {
+        $this->statuts = new StatutTourneeService($pdo, $entrepriseId);
     }
 
     /**
@@ -56,6 +66,7 @@ final class SyncService
 
     private function processInterne(array $event, string $utilisateurId): string
     {
+        $this->dernierMotif = null;
         $id = $event['id'] ?? null;
         $type = $event['type'] ?? null;
         $tourId = is_string($event['tourId'] ?? null) ? (string) $event['tourId'] : '';
@@ -66,11 +77,19 @@ final class SyncService
         }
         // Une tournée existante n'appartient qu'à son chauffeur : un autre compte
         // ne peut ni la modifier ni y rattacher d'événements.
+        $existante = null;
         if ($tourId !== '') {
             $existante = $this->tournees->find($tourId);
             if ($existante !== null && (string) ($existante['chauffeur_id'] ?? '') !== $utilisateurId) {
                 return 'refuse';
             }
+        }
+        // V1.3.x : une tournée (ou son affectation) supprimée depuis l'Historique ne doit
+        // JAMAIS être recréée par la file du téléphone. Refus avant toute écriture.
+        if ($existante === null && $this->elementSupprime($tourId, $event)) {
+            $this->dernierMotif = 'TOUR_NOT_FOUND';
+
+            return 'refuse';
         }
         $at = $this->at($event);
         // tournee_id posé à NULL : la FK exige une tournée déjà reconstruite ;
@@ -81,6 +100,14 @@ final class SyncService
             return 'doublon'; // déjà reçu : ignoré mais accusé
         }
         if (!in_array($type, self::TYPES, true) || $tourId === '') {
+            return 'refuse';
+        }
+        // V1.3.x : une tournée terminée est verrouillée. Le chauffeur ne peut ni la
+        // redémarrer ni la modifier ; seuls l'admin et le dispatcher la rouvrent
+        // (tours.reopen). Un événement daté d'avant la fin (envoyé en retard par la
+        // file hors ligne) reste accepté : il décrit ce qui s'est vraiment passé.
+        if ($this->tourneeVerrouillee($existante, $type, $at, $utilisateurId)) {
+            $this->dernierMotif = 'TOUR_TERMINEE';
             return 'refuse';
         }
         // Tout événement d'une tournée la crée si besoin (UUID du téléphone) :
@@ -133,7 +160,9 @@ final class SyncService
                         }
                     }
                 }
-                $this->majAffectation($utilisateurId, $at, 'en_cours');
+                // Statut unique : la tournée passe en_cours ; l'affectation liée suit
+                // (miroir dans StatutTourneeService), plus de UPDATE éparpillé.
+                $this->statuts->changerStatut($tourId, StatutTourneeService::EN_COURS);
 
                 return 'recu';
 
@@ -231,19 +260,34 @@ final class SyncService
                 return 'recu';
 
             case 'fin_tournee':
-                $this->tournees->setStatut($tourId, [
-                    'fin_reelle' => $at,
+                $tourneeAvant = $this->tournees->find($tourId);
+                $dejaTerminee = $tourneeAvant !== null
+                    && ((string) ($tourneeAvant['statut'] ?? '') === StatutTourneeService::TERMINEE
+                        || $tourneeAvant['fin_reelle'] !== null);
+                $totaux = [
                     'distance_m' => isset($event['data']['distance_m']) ? (int) $event['data']['distance_m'] : null,
                     'conduite_s' => isset($event['data']['conduite_s']) ? (int) $event['data']['conduite_s'] : null,
                     'sur_place_s' => isset($event['data']['sur_place_s']) ? (int) $event['data']['sur_place_s'] : null,
                     'pauses_s' => isset($event['data']['pauses_s']) ? (int) $event['data']['pauses_s'] : 0,
                     'retour_depot' => !empty($event['data']['retour_depot']) ? 1 : 0,
-                    // RGPD V1.3 : la dernière position est effacée en fin de tournée.
+                ];
+                if ($dejaTerminee) {
+                    // Déjà terminée (clôture automatique sur le dernier point) : la première
+                    // fin fait foi pour le statut et la date_fin ; on complète seulement les
+                    // totaux terrain (distance, durées, retour au dépôt).
+                    $this->tournees->setStatut($tourId, $totaux);
+
+                    return 'recu';
+                }
+                // Statut unique : terminee + date_fin (fin_reelle) dans la même transaction ;
+                // l'affectation liée suit (miroir). RGPD : la dernière position est effacée.
+                $this->statuts->changerStatut($tourId, StatutTourneeService::TERMINEE, [
+                    'fin_reelle' => $at,
+                    ...$totaux,
                     'derniere_lat' => null,
                     'derniere_lng' => null,
                     'derniere_position_le' => null,
                 ]);
-                $this->majAffectation($utilisateurId, $at, 'terminee');
 
                 return 'recu';
         }
@@ -280,6 +324,33 @@ final class SyncService
     }
 
     /** Tournée créée si absente (UUID fourni par le téléphone). */
+    /** Vrai si l'événement viserait une tournée terminée (ou en recréerait une le même jour). */
+    private function tourneeVerrouillee(?array $existante, string $type, string $at, string $utilisateurId): bool
+    {
+        // Verrou sur le statut stocké (source de vérité) ; `fin_reelle` reste accepté
+        // en repli pour les tournées écrites avant la migration 017.
+        if ($existante !== null
+            && ((string) ($existante['statut'] ?? '') === StatutTourneeService::TERMINEE
+                || $existante['fin_reelle'] !== null)
+        ) {
+            if ($type === 'fin_tournee') {
+                return false; // une seconde fin ne change rien (la première fait foi)
+            }
+            // Tout ce qui est daté d'APRÈS la fin (redémarrage, nouvel arrêt…) est refusé ;
+            // ce qui est daté d'avant (même un départ reçu en retard) reste accepté.
+            return $at > (string) $existante['fin_reelle'];
+        }
+        // Nouvelle tournée (UUID inconnu) : refusée si l'affectation du jour est déjà terminée.
+        if ($existante === null && $type === 'depart') {
+            $affectation = $this->affectations->findByJourChauffeur(substr($at, 0, 10), $utilisateurId);
+            if ($affectation !== null && (string) ($affectation['statut'] ?? '') === 'terminee') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function assurerTournee(string $tourId, string $at, string $utilisateurId): void
     {
         $date = substr($at, 0, 10);
@@ -291,15 +362,6 @@ final class SyncService
         $affectation = $this->affectations->findByJourChauffeur($date, $utilisateurId);
 
         return $affectation === null ? null : (string) $affectation['id'];
-    }
-
-    /** Met à jour le statut de l'affectation du jour, si elle existe. */
-    private function majAffectation(string $utilisateurId, string $at, string $statut): void
-    {
-        $affectationId = $this->affectationId($utilisateurId, substr($at, 0, 10));
-        if ($affectationId !== null) {
-            $this->affectations->setStatut($affectationId, $statut);
-        }
     }
 
     /** Lieu de l'événement : identifié par le téléphone, rapproché à 50 m, sinon créé. */
@@ -373,7 +435,66 @@ final class SyncService
             return 'refuse';
         }
 
+        // Un point repassé « prevu » après une clôture automatique : la tournée
+        // terminée devient « Incomplète » (elle ne rouvre pas — aucun retour en
+        // arrière depuis terminee).
+        $tournee = $this->tournees->find($tourId);
+        if ($tournee !== null && (string) ($tournee['statut'] ?? '') === StatutTourneeService::TERMINEE) {
+            $this->statuts->marquerIncomplete($tourId);
+        }
+
         return 'recu';
+    }
+
+    /**
+     * V1.3.x : la tournée de l'événement (ou l'affectation qu'il porte dans
+     * data.affectationId) a-t-elle été supprimée au bureau ? Toute erreur ou table
+     * absente (migration 019 non appliquée) est traitée comme « non supprimée » :
+     * la synchronisation garde son comportement d'avant.
+     */
+    private function elementSupprime(string $tourId, array $event): bool
+    {
+        if (!$this->tableSupprimesExiste()) {
+            return false;
+        }
+        $data = is_array($event['data'] ?? null) ? $event['data'] : [];
+        $affectationId = is_string($data['affectationId'] ?? null) ? (string) $data['affectationId'] : '';
+        if ($tourId === '' && $affectationId === '') {
+            return false;
+        }
+        try {
+            $stmt = $this->pdo->prepare(
+                "SELECT 1 FROM elements_supprimes
+                 WHERE entreprise_id = ?
+                   AND ((type = 'tournee' AND element_id = ?) OR (type = 'affectation' AND element_id = ?))
+                 LIMIT 1"
+            );
+            $stmt->execute([$this->entrepriseId, $tourId, $affectationId]);
+
+            return $stmt->fetchColumn() !== false;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** Vrai si la table `elements_supprimes` existe (migration 019 appliquée). */
+    private function tableSupprimesExiste(): bool
+    {
+        if ($this->tableSupprimes !== null) {
+            return $this->tableSupprimes;
+        }
+        try {
+            $stmt = $this->pdo->prepare(
+                'SELECT COUNT(*) FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?'
+            );
+            $stmt->execute(['elements_supprimes']);
+            $this->tableSupprimes = (int) $stmt->fetchColumn() > 0;
+        } catch (\Throwable) {
+            $this->tableSupprimes = false;
+        }
+
+        return $this->tableSupprimes;
     }
 
     /** Heure du téléphone, au format base (heure de l'appli — les ISO sont en « Z »). */

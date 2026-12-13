@@ -11,16 +11,22 @@ final class TspSolver
     private const MAX_EXACT_STOPS = 16;
     private const MAX_OR_OPT_SEGMENT = 3;
 
+    private int $startedNs = 0;
+
     public function __construct(
         private readonly int $exactMax = 14,
         private readonly int $twoOptPasses = 12,
-        private readonly int $multiStarts = 10
+        private readonly int $multiStarts = 10,
+        private readonly int $timeBudgetMs = 1500
     ) {
         if ($this->exactMax < 1 || $this->exactMax > self::MAX_EXACT_STOPS) {
             throw new InvalidArgumentException('Le seuil exact doit être compris entre 1 et 16.');
         }
         if ($this->twoOptPasses < 1 || $this->multiStarts < 1) {
             throw new InvalidArgumentException('Les passes et les départs doivent être positifs.');
+        }
+        if ($this->timeBudgetMs < 100) {
+            throw new InvalidArgumentException('Le budget de temps doit être d’au moins 100 ms.');
         }
     }
 
@@ -31,9 +37,10 @@ final class TspSolver
      * @param list<list<float>> $distances
      * @return array{order: list<int>, cost: float, distance: float, method: string, computation_ms: float}
      */
-    public function solve(array $durations, array $distances): array
+    public function solve(array $durations, array $distances, bool $returnToDepot = true): array
     {
         $started = hrtime(true);
+        $this->startedNs = $started;
         $size = count($durations);
         if ($size < 1 || count($distances) !== $size) {
             throw new InvalidArgumentException('Les matrices de coûts sont incohérentes.');
@@ -45,6 +52,7 @@ final class TspSolver
             }
         }
 
+        $solverDurations = $returnToDepot ? $durations : $this->openPathMatrix($durations);
         $stopCount = $size - 1;
         if ($stopCount === 0) {
             $order = [];
@@ -53,20 +61,55 @@ final class TspSolver
             $order = [0];
             $method = 'single';
         } elseif ($stopCount <= $this->exactMax) {
-            $order = $this->exact($durations, $stopCount);
+            $order = $this->exact($solverDurations, $stopCount);
             $method = 'exact';
         } else {
-            $order = $this->heuristic($durations, $stopCount);
+            $order = $this->heuristic($solverDurations, $stopCount);
             $method = 'heuristic';
         }
 
         return [
             'order' => $order,
-            'cost' => $this->tourCost($durations, $order),
-            'distance' => $this->tourCost($distances, $order),
+            'cost' => $this->tourCost($durations, $order, $returnToDepot),
+            'distance' => $this->tourCost($distances, $order, $returnToDepot),
             'method' => $method,
             'computation_ms' => (hrtime(true) - $started) / 1_000_000,
         ];
+    }
+
+    /**
+     * Passe finale de suppression des croisements (2-opt jusqu'à stabilité).
+     *
+     * @param list<int> $order
+     * @param list<list<float>> $durations
+     * @return list<int>
+     */
+    public function removeCrossings(array $order, array $durations, bool $returnToDepot = true): array
+    {
+        if (count($order) < 3) {
+            return $order;
+        }
+        $eval = $returnToDepot ? $durations : $this->openPathMatrix($durations);
+        $tour = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $order));
+        for ($guard = 0; $guard < 500; $guard++) {
+            if (!$this->improveTwoOpt($tour, $eval)) {
+                break;
+            }
+        }
+
+        return array_map(static fn (int $point): int => $point - 1, array_slice($tour, 1));
+    }
+
+    /** @param list<list<float>> $durations @return list<list<float>> */
+    private function openPathMatrix(array $durations): array
+    {
+        $open = $durations;
+        $size = count($open);
+        for ($i = 1; $i < $size; $i++) {
+            $open[$i][0] = 0.0;
+        }
+
+        return $open;
     }
 
     /**
@@ -77,10 +120,10 @@ final class TspSolver
      * @param list<list<float>> $distances
      * @return list<array{order: list<int>, cost: float, distance: float}>
      */
-    public function topOrders(array $durations, array $distances, int $k = 3): array
+    public function topOrders(array $durations, array $distances, int $k = 3, bool $returnToDepot = true): array
     {
         $k = max(1, min(5, $k));
-        $best = $this->solve($durations, $distances);
+        $best = $this->solve($durations, $distances, $returnToDepot);
         $stopCount = count($durations) - 1;
         if ($stopCount < 2) {
             return [[
@@ -90,13 +133,14 @@ final class TspSolver
             ]];
         }
 
+        $eval = $returnToDepot ? $durations : $this->openPathMatrix($durations);
         $orders = [$best['order']];
         foreach ($this->startPoints($stopCount) as $start) {
-            $nearest = $this->nearestNeighbor($durations, $stopCount, $start);
+            $nearest = $this->nearestNeighbor($eval, $stopCount, $start);
             $tour = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $nearest));
             $orders[] = array_map(
                 static fn (int $point): int => $point - 1,
-                array_slice($this->localSearch($tour, $durations), 1)
+                array_slice($this->localSearch($tour, $eval), 1)
             );
         }
         for ($left = 0; $left < $stopCount - 1; $left++) {
@@ -118,8 +162,8 @@ final class TspSolver
             $seen[$signature] = true;
             $unique[] = [
                 'order' => $order,
-                'cost' => $this->tourCost($durations, $order),
-                'distance' => $this->tourCost($distances, $order),
+                'cost' => $this->tourCost($durations, $order, $returnToDepot),
+                'distance' => $this->tourCost($distances, $order, $returnToDepot),
             ];
             if (count($unique) >= $k) {
                 break;
@@ -221,6 +265,39 @@ final class TspSolver
             }
         }
 
+        // Recherche locale itérée (double-bridge) tant que le budget de temps le permet et que la solution progresse.
+        if ($bestTour !== null && count($bestTour) >= 5) {
+            mt_srand(20261211);
+            $length = count($bestTour);
+            $stagnation = 0;
+            while (!$this->budgetExceeded() && $stagnation < 40) {
+                $cuts = [];
+                while (count($cuts) < 3) {
+                    $pos = mt_rand(1, $length - 1);
+                    if (!in_array($pos, $cuts, true)) {
+                        $cuts[] = $pos;
+                    }
+                }
+                sort($cuts);
+                [$a, $b, $c] = $cuts;
+                $perturbed = array_merge(
+                    array_slice($bestTour, 0, $a),
+                    array_slice($bestTour, $c),
+                    array_slice($bestTour, $b, $c - $b),
+                    array_slice($bestTour, $a, $b - $a)
+                );
+                $candidate = $this->localSearch($perturbed, $durations);
+                $candidateCost = $this->tourCostByPoints($durations, $candidate);
+                if ($candidateCost < $bestCost - 1e-9) {
+                    $bestCost = $candidateCost;
+                    $bestTour = $candidate;
+                    $stagnation = 0;
+                } else {
+                    $stagnation++;
+                }
+            }
+        }
+
         return array_map(
             static fn (int $point): int => $point - 1,
             array_slice($bestTour ?? [0], 1)
@@ -281,11 +358,17 @@ final class TspSolver
         return $order;
     }
 
-    /** Alterne 2-opt et Or-opt tant qu'une amélioration est trouvée. */
+    /** Alterne 2-opt et Or-opt tant qu'une amélioration est trouvée et que le budget de temps tient. */
     private function localSearch(array $tour, array $durations): array
     {
-        for ($pass = 0; $pass < $this->twoOptPasses; $pass++) {
+        for ($pass = 0; $pass < 2000; $pass++) {
+            if ($this->budgetExceeded()) {
+                break;
+            }
             $twoOpt = $this->improveTwoOpt($tour, $durations);
+            if ($this->budgetExceeded()) {
+                break;
+            }
             $orOpt = $this->improveOrOpt($tour, $durations);
             if (!$twoOpt && !$orOpt) {
                 break;
@@ -293,6 +376,15 @@ final class TspSolver
         }
 
         return $tour;
+    }
+
+    private function budgetExceeded(): bool
+    {
+        if ($this->startedNs <= 0) {
+            return false;
+        }
+
+        return (hrtime(true) - $this->startedNs) >= $this->timeBudgetMs * 1_000_000;
     }
 
     /** Applique la première amélioration 2-opt trouvée ; retourne false si la tournée est stable. */
@@ -340,6 +432,15 @@ final class TspSolver
                         $tour = $candidate;
                         return true;
                     }
+                    if ($length > 1) {
+                        $reversed = $remaining;
+                        array_splice($reversed, $to, 0, array_reverse($segment));
+                        $revCost = $this->tourCostByPoints($durations, $reversed);
+                        if ($revCost < $bestCost - 1e-9) {
+                            $tour = $reversed;
+                            return true;
+                        }
+                    }
                 }
             }
         }
@@ -348,10 +449,16 @@ final class TspSolver
     }
 
     /** @param list<int> $order Index des arrêts dans l'ordre de passage. */
-    private function tourCost(array $matrix, array $order): float
+    private function tourCost(array $matrix, array $order, bool $returnToDepot = true): float
     {
         $points = array_merge([0], array_map(static fn (int $stop): int => $stop + 1, $order));
-        return $this->tourCostByPoints($matrix, $points);
+        $total = $this->tourCostByPoints($matrix, $points);
+        if (!$returnToDepot && count($points) > 1) {
+            $last = $points[count($points) - 1];
+            $total -= (float) $matrix[$last][0];
+        }
+
+        return $total;
     }
 
     /** @param list<int> $points Points déjà indexés, dépôt en première position. */

@@ -1,15 +1,16 @@
 // V1.1 — Écran « Tournées types » : gestion en un niveau sous l'accueil (maquette T1).
 import { clear, el, icon } from '../ui/dom.js';
 import { initSheet } from '../ui/sheet.js';
-import { barreTitre, estBureau } from '../liquid-glass.js';
+import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
 import { ouvrirPanneau } from '../ui/lg-panel.js';
 import { creerSvgIconeTournee, fondIconeTournee } from '../ui/icones-dock.js';
-import { arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
-import { apiRequest } from '../api.js';
+import { arreterRebondDock, demarrerRebondDock, estMouvementReduit } from '../lg-animations.js';
+import { apiRequest, formaterErreurApi } from '../api.js';
 import {
   couleurTournee,
   formaterDureeEstimee,
   nomCourt,
+  texteCompteurSelection,
 } from '../bureau-format.js';
 import { showToast } from '../ui/toast.js';
 import { downloadModel, pickImportFile } from '../import-actions.js';
@@ -18,11 +19,13 @@ import {
 } from '../ui/clarte.js';
 import { SCREENS, getState, setState } from '../state.js';
 import {
-  getTourTypesAffichage, resolveTourTypePlaces,
+  chargerTourtypesEntreprise, getTourTypesAffichage, resolveTourTypePlaces, synchroniserCarnetLieux,
 } from '../v11.js';
 import {
-  createTourType, openTourTypeDetail, prochainNomTournee, tourTypeStats,
+  createTourType, invaliderVuesTourtypes, openTourTypeDetail, prochainNomTournee, tourTypeStats,
 } from '../tourtype-actions.js';
+import { creerIndicateurActivite } from '../ui/lg-activity.js';
+import { ouvrirAlerte } from '../ui/lg-alert.js';
 
 /** « ~4 h 10 » depuis les secondes. */
 function durationLabel(seconds) {
@@ -404,6 +407,27 @@ function svgPlus() {
   });
 }
 
+function svgSelectionner() {
+  return svgElement(15, 15, '0 0 24 24', (svg) => {
+    svg.classList.add('tt-sel-ico');
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', '12');
+    c.setAttribute('cy', '12');
+    c.setAttribute('r', '8.5');
+    c.setAttribute('fill', 'none');
+    c.setAttribute('stroke', 'currentColor');
+    c.setAttribute('stroke-width', '2');
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M8.5 12.2l2.3 2.3 4.7-4.8');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '2.2');
+    p.setAttribute('stroke-linecap', 'round');
+    p.setAttribute('stroke-linejoin', 'round');
+    svg.append(c, p);
+  });
+}
+
 function svgLoupe() {
   return svgElement(16, 16, '0 0 24 24', (svg) => {
     const c = document.createElementNS(SVG_NS, 'circle');
@@ -489,17 +513,294 @@ function sousTitreTournee(places, stat) {
   return parties.join(' · ');
 }
 
+let dernierCacheBureau = null;
+
+const selectionTournees = { active: false, ids: new Map() };
+let minuteurSortieBarreTournees = 0;
+let racineBureauTournees = null;
+let rechercheBureauTournees = '';
+let tourneesVisiblesBureau = [];
+let rafraichirBureauTournees = null;
+
+function tourneeSelectionnee(tt) {
+  return selectionTournees.ids.has(String(tt.id));
+}
+
+function toutesVisiblesCochees() {
+  return tourneesVisiblesBureau.length > 0 && tourneesVisiblesBureau.every(tourneeSelectionnee);
+}
+
+function surToucheEchapSelectionTournees(event) {
+  if (event.key === 'Escape') sortirModeSelectionTournees();
+}
+
+function reinitialiserSelectionTournees() {
+  selectionTournees.active = false;
+  selectionTournees.ids.clear();
+  window.removeEventListener('keydown', surToucheEchapSelectionTournees);
+}
+
+function entrerModeSelectionTournees() {
+  if (selectionTournees.active) return;
+  window.clearTimeout(minuteurSortieBarreTournees);
+  minuteurSortieBarreTournees = 0;
+  selectionTournees.active = true;
+  selectionTournees.ids.clear();
+  window.addEventListener('keydown', surToucheEchapSelectionTournees);
+  rafraichirBureauTournees?.();
+}
+
+function sortirModeSelectionTournees({ anime = true } = {}) {
+  if (!selectionTournees.active) return;
+  const barre = anime && !estMouvementReduit()
+    ? document.querySelector('[data-ecran="tournees"] .hi-barre-selection')
+    : null;
+  if (barre) {
+    barre.classList.add('is-sortie');
+    window.clearTimeout(minuteurSortieBarreTournees);
+    minuteurSortieBarreTournees = window.setTimeout(() => {
+      minuteurSortieBarreTournees = 0;
+      reinitialiserSelectionTournees();
+      rafraichirBureauTournees?.();
+    }, 210);
+    return;
+  }
+  reinitialiserSelectionTournees();
+  rafraichirBureauTournees?.();
+}
+
+/** Quitte l'écran Tournées types : vide la sélection et retire les écouteurs. */
+export function quitterTourTypes() {
+  window.clearTimeout(minuteurSortieBarreTournees);
+  minuteurSortieBarreTournees = 0;
+  reinitialiserSelectionTournees();
+  rechercheBureauTournees = '';
+  if (racineBureauTournees) {
+    racineBureauTournees.classList.remove('hi-selection');
+    racineBureauTournees.querySelector('.hi-barre-selection')?.remove();
+  }
+}
+
+function basculerSelectionTournee(tt) {
+  const cle = String(tt.id);
+  if (selectionTournees.ids.has(cle)) selectionTournees.ids.delete(cle);
+  else selectionTournees.ids.set(cle, tt);
+  rafraichirBureauTournees?.();
+}
+
+function basculerSelectionCompleteTournees() {
+  if (toutesVisiblesCochees()) {
+    for (const tt of tourneesVisiblesBureau) {
+      selectionTournees.ids.delete(String(tt.id));
+    }
+  } else {
+    for (const tt of tourneesVisiblesBureau) {
+      selectionTournees.ids.set(String(tt.id), tt);
+    }
+  }
+  rafraichirBureauTournees?.();
+}
+
+function iconeCocheSelectionTournees() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('viewBox', '0 0 12 12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', '#fff');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M2.5 6.2 4.9 8.6 9.5 3.7');
+  svg.append(path);
+  return svg;
+}
+
+/** Rond de sélection 22 px identique à l'Historique. */
+function rondSelectionTournees(cochee) {
+  return el('span', {
+    className: `hi-sel-rond${cochee ? ' is-cochee' : ''}`,
+    attrs: { 'aria-hidden': 'true' },
+  }, cochee ? [iconeCocheSelectionTournees()] : []);
+}
+
+function actionsTitreListeTournees(aDesTournees, btnNouvelle) {
+  const enfants = [];
+  if (aDesTournees) {
+    enfants.push(el('button', {
+      className: 'hi-export',
+      attrs: { type: 'button', 'aria-label': 'Sélectionner', title: 'Sélectionner' },
+      on: { click: entrerModeSelectionTournees },
+    }, [svgSelectionner(), el('span', { className: 'tt-btn-lbl', text: 'Sélectionner' })]));
+  }
+  enfants.push(btnNouvelle);
+  return el('div', { className: 'hi-tb-actions' }, enfants);
+}
+
+function actionsTitreSelectionTournees() {
+  return el('div', { className: 'hi-tb-actions' }, [
+    el('button', {
+      type: 'button',
+      className: 'hi-tout',
+      text: toutesVisiblesCochees() ? 'Tout désélectionner' : 'Tout sélectionner',
+      on: { click: basculerSelectionCompleteTournees },
+    }),
+    el('button', {
+      type: 'button',
+      className: 'hi-termine',
+      text: 'Terminé',
+      on: { click: () => sortirModeSelectionTournees() },
+    }),
+  ]);
+}
+
+function confirmerSuppressionSelectionTournees() {
+  const tournees = [...selectionTournees.ids.values()];
+  if (tournees.length === 0) return;
+  const singulier = tournees.length === 1;
+  ouvrirAlerte({
+    icone: 'trash',
+    titre: singulier ? `Supprimer « ${tournees[0].name} » ?` : `Supprimer ${tournees.length} tournées ?`,
+    message: singulier
+      ? 'Ses points restent dans vos Points. L’historique garde son nom.'
+      : 'Leurs points restent dans vos Points. L’historique garde leur nom. Une tournée prévue au planning ne peut pas être supprimée.',
+    boutons: [
+      { libelle: 'Annuler', role: 'cancel' },
+      {
+        libelle: 'Supprimer',
+        role: 'destructive',
+        onClick: async ({ fermer, bouton }) => {
+          if (bouton) {
+            bouton.disabled = true;
+            bouton.replaceChildren(creerIndicateurActivite({ taille: 16 }), document.createTextNode(' Suppression…'));
+          }
+          const supprimeesIds = new Set();
+          const prevuesPlanning = [];
+          const enErreur = [];
+          for (const tt of tournees) {
+            try {
+              await apiRequest('tourtypes.delete', { id: tt.id });
+              supprimeesIds.add(String(tt.id));
+            } catch (error) {
+              if (error?.code === 'TOURTYPE_NOT_FOUND') {
+                supprimeesIds.add(String(tt.id));
+              } else if (error?.code === 'TOURTYPE_PLANNED') {
+                prevuesPlanning.push(tt);
+              } else {
+                enErreur.push(tt);
+              }
+            }
+          }
+
+          invaliderVuesTourtypes();
+          const fraiches = await chargerTourtypesEntreprise(true).catch(() => null);
+          if (dernierCacheBureau) {
+            const suivantes = Array.isArray(fraiches)
+              ? fraiches
+              : dernierCacheBureau.tourTypes.filter((t) => !supprimeesIds.has(String(t.id)));
+            dernierCacheBureau = { ...dernierCacheBureau, tourTypes: suivantes };
+          }
+          const nbSupprimees = supprimeesIds.size;
+          const loadedId = getState().loadedTourType?.id;
+          const loadedSupprimee = loadedId != null && supprimeesIds.has(String(loadedId));
+
+          fermer();
+          if (prevuesPlanning.length === 0 && enErreur.length === 0) {
+            reinitialiserSelectionTournees();
+            notifierBureau(nbSupprimees === 1 ? '1 tournée supprimée' : `${nbSupprimees} tournées supprimées`);
+          } else {
+            const restantes = [...prevuesPlanning, ...enErreur];
+            selectionTournees.ids = new Map(restantes.map((t) => [String(t.id), t]));
+            const titre = `${nbSupprimees} ${nbSupprimees > 1 ? 'tournées supprimées' : 'tournée supprimée'}`;
+            const details = [];
+            if (prevuesPlanning.length > 0) {
+              const lib = prevuesPlanning.length > 1 ? 'Prévues au planning' : 'Prévue au planning';
+              details.push(`${lib} : ${prevuesPlanning.map((t) => t.name).join(', ')}`);
+            }
+            if (enErreur.length > 0) {
+              details.push(`Erreur : ${enErreur.map((t) => t.name).join(', ')}`);
+            }
+            notifierBureau(titre, { ton: 'warning', duree: 6000, detail: details.join(' · ') });
+          }
+
+          rafraichirBureauTournees?.();
+          setState({
+            ...(loadedSupprimee ? { loadedTourType: null } : {}),
+            fitToken: getState().fitToken + 1,
+          });
+          window.dispatchEvent(new Event('pl:compteurs-dirty'));
+          return false;
+        },
+      },
+    ],
+  });
+}
+
+function barreActionSelectionTournees() {
+  const nombre = selectionTournees.ids.size;
+  return el('div', {
+    className: 'hi-barre-selection',
+    attrs: { role: 'region', 'aria-label': 'Sélection' },
+  }, [
+    el('span', {
+      className: 'hi-barre-selection__compte num',
+      attrs: { 'aria-live': 'polite' },
+      text: texteCompteurSelection(nombre),
+    }),
+    el('button', {
+      type: 'button',
+      className: 'hi-barre-selection__supprimer',
+      text: 'Supprimer',
+      attrs: nombre === 0 ? { disabled: true } : {},
+      // Lu au moment du clic : la barre est créée une fois puis seulement mise à jour.
+      on: { click: () => { if (selectionTournees.ids.size > 0) confirmerSuppressionSelectionTournees(); } },
+    }),
+  ]);
+}
+
 function renderTourTypesBureau(root) {
   clear(root);
+  racineBureauTournees = root;
 
-  let listeTournees = [];
+  let listeTournees = dernierCacheBureau?.tourTypes ?? [];
   const btnNouvelle = el('button', {
     className: 'tt-new-btn',
-    attrs: { type: 'button', 'aria-label': 'Nouvelle tournée type' },
+    attrs: { type: 'button', 'aria-label': 'Nouvelle tournée type', title: 'Nouvelle tournée type' },
     on: { click: () => openCreateTourTypeSheet(listeTournees.length > 0 ? listeTournees : 0) },
-  }, [svgPlus(), document.createTextNode('Nouvelle')]);
+  }, [svgPlus(), el('span', { className: 'tt-btn-lbl', text: 'Nouvelle' })]);
 
-  const tb = barreTitre({ titre: 'Tournées types', droite: btnNouvelle });
+  const actionsDroite = () => (selectionTournees.active
+    ? actionsTitreSelectionTournees()
+    : actionsTitreListeTournees(listeTournees.length > 0, btnNouvelle));
+
+  const tb = barreTitre({ titre: 'Tournées types', droite: actionsDroite() });
+  const titreTb = tb.firstElementChild;
+  const majBarreTitre = () => {
+    if (!tb.isConnected) return;
+    tb.replaceChildren(titreTb, actionsDroite());
+  };
+
+  const majBarreSelection = () => {
+    if (!root.isConnected) return;
+    root.classList.toggle('hi-selection', selectionTournees.active);
+    const existante = root.querySelector('.hi-barre-selection');
+    if (!selectionTournees.active) {
+      existante?.remove();
+      return;
+    }
+    if (existante) {
+      const nombre = selectionTournees.ids.size;
+      const compte = existante.querySelector('.hi-barre-selection__compte');
+      const btnSuppr = existante.querySelector('.hi-barre-selection__supprimer');
+      if (compte) compte.textContent = texteCompteurSelection(nombre);
+      if (btnSuppr) btnSuppr.disabled = nombre === 0;
+      return;
+    }
+    root.append(barreActionSelectionTournees());
+  };
+
   const body = el('div', { className: 'win-body' });
 
   const inputRecherche = el('input', {
@@ -511,89 +812,68 @@ function renderTourTypesBureau(root) {
       'aria-label': 'Rechercher une tournée ou un point',
     },
   });
+  inputRecherche.value = rechercheBureauTournees;
   const champRecherche = el('label', { className: 'tt-search', attrs: { for: 'lg-tourtypes-search' } }, [
     svgLoupe(),
     inputRecherche,
   ]);
 
   const zoneListe = el('div');
-  zoneListe.append(
-    el('p', { className: 'cap', text: 'TOURNÉES TYPES' }),
-    lignesChargement(5),
-  );
-
   body.append(champRecherche, zoneListe);
   root.append(tb, body);
 
-  void (async () => {
-    demarrerRebondDock('tournees');
-    let tourTypes = [];
-    let statsResp = null;
-    let placesResp = null;
-    try {
-      [tourTypes, statsResp, placesResp] = await Promise.all([
-        getTourTypesAffichage(),
-        apiRequest('tourtypes.stats', {}).catch(() => null),
-        apiRequest('places.list', {}).catch(() => null),
-      ]);
-    } finally {
-      arreterRebondDock('tournees');
-    }
-    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
-
+  const afficherDonnees = (tourTypes, statsList, lieux, resolveParId, recherche = '') => {
     listeTournees = tourTypes;
-    const statsList = Array.isArray(statsResp?.stats) ? statsResp.stats : (statsResp?.tourtypes ?? []);
+    rechercheBureauTournees = recherche;
     const statsParId = new Map(statsList.map((item) => [String(item.id), item]));
-    const lieux = Array.isArray(placesResp?.places) ? placesResp.places : [];
-    const nbLieux = lieux.length;
+    const nbLieux = lieux.filter((l) => !l.archive).length;
     const nomsTries = tourTypes.map((t) => t.name);
-
-    const resolveParId = new Map();
-    await Promise.all(tourTypes.map(async (tt) => {
-      resolveParId.set(String(tt.id), await resolveTourTypePlaces(tt));
+    clear(zoneListe);
+    const filtrees = tourTypes.filter((tt) => correspond(tt, resolveParId.get(String(tt.id)) ?? [], recherche));
+    tourneesVisiblesBureau = filtrees;
+    const n = filtrees.length;
+    zoneListe.append(el('p', {
+      className: 'cap',
+      text: `${n} TOURNÉE${n > 1 ? 'S' : ''} TYPE${n > 1 ? 'S' : ''}`,
     }));
-    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
 
-    const afficher = (recherche = '') => {
-      clear(zoneListe);
-      const filtrees = tourTypes.filter((tt) => correspond(tt, resolveParId.get(String(tt.id)) ?? [], recherche));
-      const n = filtrees.length;
-      zoneListe.append(el('p', {
-        className: 'cap',
-        text: `${n} TOURNÉE${n > 1 ? 'S' : ''} TYPE${n > 1 ? 'S' : ''}`,
+    const selection = selectionTournees.active;
+    const carteTournees = el('div', { className: 'gc' });
+    if (n === 0) {
+      carteTournees.append(el('p', {
+        className: 'tt-empty',
+        text: tourTypes.length === 0 ? 'Aucune tournée type pour l’instant.' : 'Aucune tournée ne correspond à cette recherche.',
       }));
-
-      const carteTournees = el('div', { className: 'gc' });
-      if (n === 0) {
-        carteTournees.append(el('p', {
-          className: 'tt-empty',
-          text: tourTypes.length === 0 ? 'Aucune tournée type pour l’instant.' : 'Aucune tournée ne correspond à cette recherche.',
-        }));
-      } else {
-        for (const tt of filtrees) {
-          const stat = statsParId.get(String(tt.id)) ?? null;
-          const places = resolveParId.get(String(tt.id)) ?? [];
-          const duree = formaterDureeEstimee(stat?.duree_estimee_s);
-          const couleur = couleurTournee(tt.name, nomsTries);
-          carteTournees.append(el('button', {
-            type: 'button',
-            className: 'row',
-            dataset: { tourtypeId: String(tt.id) },
-            attrs: { 'aria-label': `Ouvrir ${tt.name}` },
-            on: { click: () => void openTourTypeDetail(tt.id) },
-          }, [
-            el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
-            el('span', { className: 'tt-row__body' }, [
-              el('span', { className: 'tt-row__name', text: tt.name }),
-              el('span', { className: 'sub ell tt-row__sub', text: sousTitreTournee(places, stat) }),
-            ]),
-            duree !== '' ? el('span', { className: 'num sub', text: duree }) : null,
-            svgChevron(),
-          ]));
-        }
+    } else {
+      for (const tt of filtrees) {
+        const stat = statsParId.get(String(tt.id)) ?? null;
+        const places = resolveParId.get(String(tt.id)) ?? [];
+        const duree = formaterDureeEstimee(stat?.duree_estimee_s);
+        const couleur = couleurTournee(tt.name, nomsTries);
+        const cochee = selection && tourneeSelectionnee(tt);
+        const attrs = { 'aria-label': `Ouvrir ${tt.name}` };
+        if (selection) attrs['aria-pressed'] = cochee ? 'true' : 'false';
+        carteTournees.append(el('button', {
+          type: 'button',
+          className: `row${cochee ? ' is-cochee' : ''}`,
+          dataset: { tourtypeId: String(tt.id) },
+          attrs,
+          on: { click: () => (selection ? basculerSelectionTournee(tt) : void openTourTypeDetail(tt.id)) },
+        }, [
+          selection ? rondSelectionTournees(cochee) : null,
+          el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+          el('span', { className: 'tt-row__body' }, [
+            el('span', { className: 'tt-row__name', text: tt.name }),
+            el('span', { className: 'sub ell tt-row__sub', text: sousTitreTournee(places, stat) }),
+          ]),
+          duree !== '' ? el('span', { className: 'num sub', text: duree }) : null,
+          selection ? null : svgChevron(),
+        ]));
       }
-      zoneListe.append(carteTournees);
+    }
+    zoneListe.append(carteTournees);
 
+    if (!selection) {
       zoneListe.append(el('p', { className: 'cap', text: 'POINTS DE LIVRAISON' }));
       zoneListe.append(el('div', { className: 'gc' }, [
         el('button', {
@@ -619,11 +899,121 @@ function renderTourTypesBureau(root) {
           svgChevron(),
         ]),
       ]));
-    };
+    }
+    majBarreTitre();
+    majBarreSelection();
+  };
 
-    inputRecherche.addEventListener('input', (event) => {
-      afficher(event.currentTarget.value ?? '');
-    });
-    afficher('');
+  rafraichirBureauTournees = () => {
+    if (!root.isConnected) return;
+    if (!dernierCacheBureau) {
+      majBarreTitre();
+      majBarreSelection();
+      return;
+    }
+    const actif = document.activeElement;
+    const focusId = selectionTournees.active && actif instanceof HTMLElement && actif.classList.contains('row')
+      ? actif.dataset.tourtypeId ?? null
+      : null;
+    const defilement = body.scrollTop;
+    afficherDonnees(
+      dernierCacheBureau.tourTypes,
+      dernierCacheBureau.statsList,
+      dernierCacheBureau.lieux,
+      dernierCacheBureau.resolveParId,
+      inputRecherche.value ?? ''
+    );
+    body.scrollTop = defilement;
+    if (focusId) {
+      root.querySelector(`.row[data-tourtype-id="${CSS.escape(focusId)}"]`)?.focus({ preventScroll: true });
+    }
+  };
+
+  if (dernierCacheBureau) {
+    afficherDonnees(
+      dernierCacheBureau.tourTypes,
+      dernierCacheBureau.statsList,
+      dernierCacheBureau.lieux,
+      dernierCacheBureau.resolveParId,
+      inputRecherche.value ?? ''
+    );
+    inputRecherche.oninput = (event) => {
+      if (!dernierCacheBureau) return;
+      afficherDonnees(
+        dernierCacheBureau.tourTypes,
+        dernierCacheBureau.statsList,
+        dernierCacheBureau.lieux,
+        dernierCacheBureau.resolveParId,
+        event.currentTarget.value ?? ''
+      );
+    };
+  } else {
+    zoneListe.append(
+      el('p', { className: 'cap', text: 'TOURNÉES TYPES' }),
+      lignesChargement(5),
+    );
+    majBarreSelection();
+  }
+
+  void (async () => {
+    const dejaAffiche = Boolean(dernierCacheBureau);
+    if (!dejaAffiche) demarrerRebondDock('tournees');
+    let tourTypes = [];
+    let statsResp = null;
+    let placesResp = null;
+    let erreurPrincipale = null;
+    try {
+      [tourTypes, statsResp, placesResp] = await Promise.all([
+        getTourTypesAffichage(),
+        apiRequest('tourtypes.stats', {}).catch((err) => { erreurPrincipale = erreurPrincipale ?? err; return null; }),
+        apiRequest('places.list', {}).catch((err) => { erreurPrincipale = erreurPrincipale ?? err; return null; }),
+      ]);
+    } catch (err) {
+      erreurPrincipale = err;
+    } finally {
+      if (!dejaAffiche) arreterRebondDock('tournees');
+    }
+    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
+
+    if (statsResp === null && placesResp === null && erreurPrincipale) {
+      const motif = formaterErreurApi(erreurPrincipale);
+      if (dernierCacheBureau) {
+        notifierBureau(motif, { ton: 'warning', duree: 3500 });
+        return;
+      }
+      clear(zoneListe);
+      zoneListe.append(
+        el('div', { className: 'notice notice--warning' }, [
+          icon('warning', 16),
+          el('span', { text: motif }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'pill pg',
+          text: 'Réessayer',
+          on: { click: () => renderTourTypesBureau(root) },
+        }),
+      );
+      return;
+    }
+
+    listeTournees = tourTypes;
+    const statsList = Array.isArray(statsResp?.stats) ? statsResp.stats : (statsResp?.tourtypes ?? []);
+    const lieux = Array.isArray(placesResp?.places) ? placesResp.places : [];
+    if (placesResp) {
+      void synchroniserCarnetLieux(lieux).catch(() => undefined);
+    }
+
+    const resolveParId = new Map();
+    await Promise.all(tourTypes.map(async (tt) => {
+      resolveParId.set(String(tt.id), await resolveTourTypePlaces(tt));
+    }));
+    if (!root.isConnected || getState().screen !== SCREENS.TOURTYPES) return;
+
+    dernierCacheBureau = { tourTypes, statsList, lieux, resolveParId };
+    inputRecherche.oninput = (event) => {
+      afficherDonnees(tourTypes, statsList, lieux, resolveParId, event.currentTarget.value ?? '');
+    };
+    afficherDonnees(tourTypes, statsList, lieux, resolveParId, inputRecherche.value ?? '');
   })();
 }

@@ -2,6 +2,8 @@
 // Les durées des tronçons viennent de la planification ; elles sont seulement
 // réévaluées selon la tranche horaire après chaque action terrain.
 
+import { formatHeure24 } from '../ui/format.js';
+
 const COEFFICIENTS = [
   ['00:00', 1.00], ['06:30', 1.15], ['07:00', 1.45],
   ['09:30', 1.20], ['16:00', 1.45], ['19:30', 1.05],
@@ -26,12 +28,10 @@ export function plannedDeparture(now = new Date(), habitual = '05:00') {
   return rounded.toISOString();
 }
 
-/** Libellé court « HH:MM » dans le fuseau du téléphone. */
+/** Libellé court « HH:MM » en 24 h (fuseau Europe/Paris). */
 export function clockLabel(iso) {
   if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(date);
+  return formatHeure24(iso) || '—';
 }
 
 /**
@@ -79,6 +79,18 @@ export function recalculateLive(tour, now = new Date(), factors = {}) {
   const startIndex = Math.max(0, Math.min(firstIndex, stops.length - 1));
   let drivingS = 0;
   let serviceS = 0;
+
+  // V1.4 : chargement au dépôt (30 min par défaut si l'activité est choisie), tant qu'il n'est pas validé.
+  if (Number(tour?.loadingPlannedS) > 0 && !tour?.loadingDoneAt && firstIndex === 0 && stops[0]?.status === 'pending') {
+    const elapsedLoadingS = tour.startedAt
+      ? Math.max(0, (now.getTime() - Date.parse(tour.startedAt)) / 1000)
+      : 0;
+    const remainingLoadingS = Math.max(0, Number(tour.loadingPlannedS) - elapsedLoadingS);
+    if (remainingLoadingS > 0) {
+      serviceS += remainingLoadingS;
+      time = new Date(time.getTime() + remainingLoadingS * 1000);
+    }
+  }
 
   for (let index = startIndex; index < legs.length; index += 1) {
     const leg = legs[index];

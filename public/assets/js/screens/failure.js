@@ -7,10 +7,12 @@ import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { formatDuration } from '../ui/format.js';
 import { clockLabel } from '../core/prediction.js';
-import { applyStopAction } from '../live-tour.js';
+import { applyStopAction, nextStop } from '../live-tour.js';
+import { finishLiveTour } from '../live-actions.js';
 import { arretPourSync, enregistrerEvenement, retirerEvenement } from '../sync-queue.js';
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
+import { nomArret } from '../v11.js';
 
 export const FAILURE_REASONS = [
   { id: 'absent', label: 'Absent' },
@@ -61,9 +63,10 @@ export function renderFailure(root, state) {
     return;
   }
 
+  const { nom } = nomArret(stop);
   const header = sheetHeader({
     title: 'Échec de livraison',
-    subtitle: `Arrêt ${stop.order ?? ''} · ${stop.label}`,
+    subtitle: `Arrêt ${stop.order ?? ''} · ${nom}`,
     onClose: () => cancelFailure(),
   });
   header.querySelector('.pl-close')?.setAttribute('aria-label', 'Annuler l’échec');
@@ -132,6 +135,8 @@ export async function confirmFailure(reasonId, note) {
     stopId: stop.id,
     data: { ...arretPourSync(liveTour, stop.id), motif: reason?.label ?? reasonId, note },
   });
+  void import('../livraison/feuille-livraison.js').then((m) =>
+    m.marquerLivraisonEchec(stop, reason?.label ?? reasonId, note));
 
   setState({
     liveTour: updated,
@@ -140,6 +145,13 @@ export async function confirmFailure(reasonId, note) {
     highlightedStopId: null,
     fitToken: current.fitToken + 1,
   });
+  // Clôture automatique (V1.3.x) : dernier point non annulé traité → la tournée
+  // passe « Terminée » (pas de « Fin de tournée » à cliquer, sans rechargement).
+  // Pas de capsule « Annuler » : aucun retour en arrière depuis terminee.
+  if (nextStop(updated) === null) {
+    await finishLiveTour();
+    return;
+  }
   showToast(`Échec enregistré · ${reason?.label ?? ''}`.trim(), {
     actionLabel: 'Annuler',
     duration: 5000,

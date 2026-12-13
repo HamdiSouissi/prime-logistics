@@ -133,6 +133,91 @@ $positions = $pdo->prepare(
 $positions->execute([$testDb]);
 check('les 4 colonnes de position existent dans arrets', count($positions->fetchAll(PDO::FETCH_COLUMN)) === 4);
 
+// V1.3.2 — Migration 010 : (a) base en 009 -> 010 complète, (b) interrompue après DROP FOREIGN KEY -> reprise, (c) rejeu sur base déjà en 010.
+$verifierEtat010 = static function (\PDO $db, string $dbName) use ($command): bool {
+    $colArchive = (int) $db->query(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '{$dbName}' AND TABLE_NAME = 'lieux' AND COLUMN_NAME = 'archive'"
+    )->fetchColumn();
+    $colsArrets = $db->query(
+        "SELECT COLUMN_NAME, IS_NULLABLE FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = '{$dbName}' AND TABLE_NAME = 'arrets' AND COLUMN_NAME IN ('lieu_id', 'lieu_nom', 'lieu_adresse')"
+    )->fetchAll(PDO::FETCH_KEY_PAIR);
+    $fkRule = (string) $db->query(
+        "SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS
+         WHERE CONSTRAINT_SCHEMA = '{$dbName}' AND TABLE_NAME = 'arrets' AND CONSTRAINT_NAME = 'fk_arret_lieu'"
+    )->fetchColumn();
+
+    return $colArchive === 1
+        && ($colsArrets['lieu_nom'] ?? null) === 'YES'
+        && ($colsArrets['lieu_adresse'] ?? null) === 'YES'
+        && ($colsArrets['lieu_id'] ?? null) === 'YES'
+        && $fkRule === 'SET NULL';
+};
+
+// (a) Base en 009 -> 010 complète (avec backfill sur un arrêt existant)
+$root->exec("DROP DATABASE IF EXISTS `{$testDb}`");
+$root->exec("CREATE DATABASE `{$testDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+$pdoA = new PDO('mysql:dbname=' . $testDb . ';charset=utf8mb4',
+    (string) ($config['db']['user'] ?? 'root'),
+    (string) ($config['db']['password'] ?? ''),
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$pdoA->exec('CREATE TABLE schema_migrations (version VARCHAR(100) NOT NULL, PRIMARY KEY (version)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+foreach (glob(__DIR__ . '/../database/migrations/00[1-9]*.sql') ?: [] as $f09) {
+    $pdoA->exec((string) file_get_contents($f09));
+    $pdoA->prepare('INSERT INTO schema_migrations (version) VALUES (?)')->execute([basename($f09, '.sql')]);
+}
+$pdoA->exec("INSERT INTO entreprises (id, nom) VALUES ('11111111-1111-4111-8111-111111111111', 'Ent 010')");
+$pdoA->exec("INSERT INTO lieux (id, entreprise_id, nom, adresse, lat, lng, type) VALUES ('22222222-2222-4222-8222-222222222222', '11111111-1111-4111-8111-111111111111', 'Point Test 010', '10 Rue Test, Lyon', 45.75, 4.85, 'magasin')");
+$pdoA->exec("INSERT INTO tournees (id, entreprise_id, date) VALUES ('33333333-3333-4333-8333-333333333333', '11111111-1111-4111-8111-111111111111', '2026-12-01')");
+$pdoA->exec("INSERT INTO arrets (id, entreprise_id, tournee_id, lieu_id, position) VALUES ('44444444-4444-4444-8444-444444444444', '11111111-1111-4111-8111-111111111111', '33333333-3333-4333-8333-333333333333', '22222222-2222-4222-8222-222222222222', 0)");
+
+$outA = (string) shell_exec($command . ' 2>&1');
+$snapA = $pdoA->query("SELECT lieu_nom, lieu_adresse FROM arrets WHERE id = '44444444-4444-4444-8444-444444444444'")->fetch(PDO::FETCH_ASSOC);
+check('010 (a) : base en 009 -> 010 complète + backfill',
+    str_contains($outA, 'Migrations à jour.') && !str_contains($outA, 'ÉCHEC')
+    && $verifierEtat010($pdoA, $testDb)
+    && ($snapA['lieu_nom'] ?? '') === 'Point Test 010'
+    && ($snapA['lieu_adresse'] ?? '') === '10 Rue Test, Lyon',
+    trim($outA));
+
+// (c) 010 relancée directement sur une base déjà en 010 -> aucune erreur
+$sql010 = (string) file_get_contents(__DIR__ . '/../database/migrations/010_lieux_archive_et_suppression.sql');
+$rejeu010Ok = false;
+try {
+    $pdoA->exec($sql010);
+    $rejeu010Ok = true;
+} catch (Throwable $e) {
+    $rejeu010Ok = false;
+}
+$outC = (string) shell_exec($command . ' 2>&1');
+check('010 (c) : relance sur base déjà en 010 sans erreur',
+    $rejeu010Ok && str_contains($outC, 'Migrations à jour.') && !str_contains($outC, 'ÉCHEC') && $verifierEtat010($pdoA, $testDb),
+    trim($outC));
+
+// (b) 010 interrompue après DROP FOREIGN KEY fk_arret_lieu -> relance termine les étapes manquantes
+$root->exec("DROP DATABASE IF EXISTS `{$testDb}`");
+$root->exec("CREATE DATABASE `{$testDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+$pdoB = new PDO('mysql:dbname=' . $testDb . ';charset=utf8mb4',
+    (string) ($config['db']['user'] ?? 'root'),
+    (string) ($config['db']['password'] ?? ''),
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$pdoB->exec('CREATE TABLE schema_migrations (version VARCHAR(100) NOT NULL, PRIMARY KEY (version)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+foreach (glob(__DIR__ . '/../database/migrations/00[1-9]*.sql') ?: [] as $f09) {
+    $pdoB->exec((string) file_get_contents($f09));
+    $pdoB->prepare('INSERT INTO schema_migrations (version) VALUES (?)')->execute([basename($f09, '.sql')]);
+}
+// Simuler une interruption juste après DROP FOREIGN KEY fk_arret_lieu (lieu_id encore NOT NULL, FK absente, 010 non enregistrée).
+$pdoB->exec('ALTER TABLE lieux ADD COLUMN archive TINYINT(1) NOT NULL DEFAULT 0 AFTER favori, ADD KEY idx_lieu_entreprise_archive (entreprise_id, archive, nom)');
+$pdoB->exec('ALTER TABLE arrets ADD COLUMN lieu_nom VARCHAR(60) NULL AFTER lieu_id, ADD COLUMN lieu_adresse VARCHAR(255) NULL AFTER lieu_nom');
+$pdoB->exec('ALTER TABLE arrets DROP FOREIGN KEY fk_arret_lieu');
+
+$outB = (string) shell_exec($command . ' 2>&1');
+$enregB = (int) $pdoB->query("SELECT COUNT(*) FROM schema_migrations WHERE version = '010_lieux_archive_et_suppression'")->fetchColumn();
+check('010 (b) : interruption après DROP FK puis relance -> état final complet',
+    str_contains($outB, 'Migrations à jour.') && !str_contains($outB, 'ÉCHEC')
+    && $enregB === 1 && $verifierEtat010($pdoB, $testDb),
+    trim($outB));
+
 // Nettoyage de la base de test.
 $root->exec("DROP DATABASE IF EXISTS `{$testDb}`");
 

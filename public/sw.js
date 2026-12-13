@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v103';
-const ASSET_VERSION = 'v103';
+const VERSION = 'prime-v167';
+const ASSET_VERSION = 'v167';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -32,7 +32,10 @@ const SHELL_ASSETS = [
   '/assets/css/phase7bis.css',
   '/assets/css/clarte.css',
   '/assets/css/liquid-glass.css',
+  '/assets/css/menubar.css',
+  '/assets/css/ile-bureau.css',
   '/assets/css/chauffeur-lg.css',
+  '/assets/css/livraison.css',
   '/assets/js/ui/clarte.js',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
@@ -47,10 +50,26 @@ const SHELL_ASSETS = [
   '/assets/icons/favicon-32.png',
   '/assets/icons/favicon-16.png',
   '/assets/vendor/qrcode/qrcode.js',
+  '/assets/vendor/zxing/zxing-reader.js',
+  '/assets/vendor/zxing/zxing_reader.wasm',
+  '/assets/js/livraison/moteur.js',
+  '/assets/js/livraison/aides-etapes.js',
+  '/assets/js/livraison/ui.js',
+  '/assets/js/livraison/scan.js',
+  '/assets/js/livraison/produits.js',
+  '/assets/js/livraison/chargement.js',
+  '/assets/js/livraison/signature.js',
+  '/assets/js/livraison/feuille-livraison.js',
+  '/assets/js/livraison/stockage.js',
+  '/assets/js/livraison/photo.js',
+  '/assets/js/livraison/envoi.js',
+  '/assets/js/livraison/etat-envois.js',
+  '/assets/js/livraison/fiche.js',
   '/assets/js/abbreviations.js',
   '/assets/js/affectations.js',
   '/assets/js/auth.js',
   '/assets/js/bureau-format.js',
+  '/assets/js/connectivite.js',
   '/assets/js/equipe-actions.js',
   '/assets/js/planning-actions.js',
   '/assets/js/screens/affectation.js',
@@ -58,6 +77,11 @@ const SHELL_ASSETS = [
   '/assets/js/screens/login.js',
   '/assets/js/screens/password.js',
   '/assets/js/screens/planning.js',
+  '/assets/js/screens/activite.js',
+  '/assets/js/screens/parametres-livraison.js',
+  '/assets/js/screens/produits.js',
+  '/assets/js/screens/preparation.js',
+  '/assets/js/screens/envois.js',
   '/assets/js/screens/points.js',
   '/assets/js/screens/rgpd.js',
   '/assets/js/screens/share.js',
@@ -65,10 +89,14 @@ const SHELL_ASSETS = [
   '/assets/js/app.js',
   '/assets/js/lg-animations.js',
   '/assets/js/lg-windows.js',
+  '/assets/js/ui/fenetre-libre.js',
   '/assets/js/voir-en-tant-que.js',
   '/assets/js/chauffeur-lg.js',
   '/assets/js/road-routes.js',
   '/assets/js/liquid-glass.js',
+  '/assets/js/menubar.js',
+  '/assets/js/menubar-donnees.js',
+  '/assets/js/menubar-notifs.js',
   '/assets/js/core/learning.js',
   '/assets/js/core/prediction.js',
   '/assets/js/ai-sanitize.js',
@@ -84,13 +112,18 @@ const SHELL_ASSETS = [
   '/assets/js/live-tour.js',
   '/assets/js/map-lasso.js',
   '/assets/js/map.js',
+  '/assets/js/navigation-links.js',
+  '/assets/js/notifications.js',
+  '/assets/js/push.js',
   '/assets/js/pwa.js',
   '/assets/js/refresh.js',
+  '/assets/js/route-arrows.js',
   '/assets/js/route-style.js',
   '/assets/js/share.js',
   '/assets/js/state.js',
   '/assets/js/storage.js',
   '/assets/js/v11.js',
+  '/assets/js/version.js',
   '/assets/js/point-sheet.js',
   '/assets/js/sync-queue.js',
   '/assets/js/tourtype-actions.js',
@@ -99,7 +132,12 @@ const SHELL_ASSETS = [
   '/assets/js/screens/addpoint.js',
   '/assets/js/screens/importreview.js',
   '/assets/js/screens/bureau.js',
+  '/assets/js/screens/historique.js',
   '/assets/js/screens/repartition.js',
+  '/assets/js/screens/tournee-libre.js',
+  '/assets/js/screens/tournee-libre-points.js',
+  '/assets/js/screens/problemes.js',
+  '/assets/js/screens/historique-chauffeur.js',
   '/assets/js/screens/failure.js',
   '/assets/js/backup.js',
   '/assets/js/state-demo.js',
@@ -119,10 +157,16 @@ const SHELL_ASSETS = [
   '/assets/js/ui/dom.js',
   '/assets/js/ui/focus-trap.js',
   '/assets/js/ui/format.js',
+  '/assets/js/ui/heure-24h.js',
   '/assets/js/ui/icones-dock.js',
+  '/assets/js/ui/ile-bureau.js',
   '/assets/js/ui/island.js',
   '/assets/js/ui/keyboard.js',
+  '/assets/js/ui/lg-activity.js',
+  '/assets/js/ui/ecart.js',
   '/assets/js/ui/lg-alert.js',
+  '/assets/js/ui/conflit-horaire.js',
+  '/assets/js/ui/lg-archived-places.js',
   '/assets/js/ui/lg-depart.js',
   '/assets/js/ui/lg-panel.js',
   '/assets/js/ui/lg-edit-place.js',
@@ -157,8 +201,7 @@ async function precache() {
 }
 
 self.addEventListener('install', (event) => {
-  // Pas de skipWaiting ici : la mise à jour est proposée à l'utilisateur, jamais imposée.
-  event.waitUntil(precache());
+  event.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -175,7 +218,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'VERSION') {
-    event.source?.postMessage({ type: 'VERSION', version: VERSION, assetVersion: ASSET_VERSION });
+    const cible = event.ports?.[0] || event.source;
+    cible?.postMessage({ type: 'VERSION', version: VERSION, assetVersion: ASSET_VERSION });
     return;
   }
   if (event.data && event.data.type === 'SKIP_WAITING') {
@@ -188,6 +232,11 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+
+  // Sonde réseau : jamais interceptée ni mise en cache.
+  if (url.origin === self.location.origin && url.pathname === '/ping.txt') {
+    return;
+  }
 
   // Aucune réponse API ne passe par le cache, en ligne comme hors ligne.
   if (url.origin === self.location.origin && (url.pathname === '/api' || url.pathname.startsWith('/api/'))) {
@@ -237,7 +286,7 @@ async function cacheFirst(request) {
   const cached = await cache.match(key);
   if (cached) return cached;
 
-  const response = await fetch(request);
+  const response = await fetch(request, { cache: 'no-cache' });
   if (response.ok) await cache.put(key, response.clone());
   return response;
 }
@@ -245,7 +294,7 @@ async function cacheFirst(request) {
 async function tileFirst(request) {
   const cache = await caches.open(TILE_CACHE);
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response.ok) {
       await cache.put(request, response.clone());
       await trimTiles(cache);
@@ -264,3 +313,88 @@ async function trimTiles(cache) {
     await cache.delete(keys[index]);
   }
 }
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = {};
+  }
+  const title = typeof payload?.title === 'string' && payload.title.trim() !== ''
+    ? payload.title.trim()
+    : 'Prime Logistics';
+  const body = typeof payload?.body === 'string' && payload.body.trim() !== ''
+    ? payload.body.trim()
+    : 'Nouvelle notification';
+  const url = typeof payload?.url === 'string' && payload.url.startsWith('/')
+    ? payload.url
+    : '/';
+  const tag = typeof payload?.tag === 'string' && payload.tag !== ''
+    ? payload.tag
+    : 'prime-notif';
+  const id = typeof payload?.id === 'string' ? payload.id : '';
+
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, {
+      body,
+      icon: '/assets/icons/icon-192.png',
+      badge: '/assets/icons/icon-192.png',
+      tag,
+      renotify: true,
+      data: { url, id },
+      lang: 'fr',
+    });
+    if (self.navigator?.setAppBadge) {
+      await self.navigator.setAppBadge().catch(() => {});
+    }
+  })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const rawUrl = event.notification?.data?.url || '/';
+  const notifId = event.notification?.data?.id || '';
+  let targetUrl = self.location.origin + '/';
+  try {
+    const parsed = new URL(String(rawUrl), self.location.origin);
+    if (parsed.origin === self.location.origin) {
+      targetUrl = parsed.href;
+    }
+  } catch {
+    targetUrl = self.location.origin + '/';
+  }
+
+  event.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of list) {
+      if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+        await client.focus();
+        client.postMessage({ type: 'pl-notif-open', url: targetUrl, id: notifId });
+        return;
+      }
+    }
+    if (self.clients.openWindow) {
+      await self.clients.openWindow(targetUrl);
+    }
+  })());
+});
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const options = event.oldSubscription?.options;
+      if (!options?.applicationServerKey) return;
+      const sub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: options.applicationServerKey,
+      });
+      const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of list) {
+        client.postMessage({ type: 'pl-push-resubscribed', subscription: sub.toJSON() });
+      }
+    } catch {
+      // Sera resynchronisé au prochain lancement de l'application.
+    }
+  })());
+});

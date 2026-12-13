@@ -3,9 +3,10 @@
 
 import { el, icon } from './ui/dom.js';
 import { splitLabel } from './ui/clarte.js';
-import { windowLabel } from './ui/format.js';
-import { enseigneLabel, stopDurationMin } from './v11.js';
+import { formatHeure24, windowLabel } from './ui/format.js';
+import { enseigneLabel, nomArret, stopDurationMin } from './v11.js';
 import { getPlaces, loadSettings } from './storage.js';
+import { openNavigationTo } from './live-actions.js';
 
 const STATUS_TEXT = {
   pending: 'À livrer',
@@ -25,10 +26,7 @@ function environment() {
 
 /** « 07:42 » depuis une date ISO ; texte vide si la date est absente ou invalide. */
 function clock(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return formatHeure24(value);
 }
 
 function close() {
@@ -86,8 +84,8 @@ export async function openPointSheet(stop, details = {}) {
   const data = await withPlace(stop);
   const settings = details.settings ?? loadSettings(environment());
 
-  const [street] = splitLabel(data.label ?? '');
-  const title = String(data.nom || street || data.label || 'Point de livraison');
+  const { nom, adresse } = nomArret(data);
+  const title = nom || 'Point de livraison';
   const isShop = data.type === 'boutique';
   const subtitle = [isShop ? 'Boutique' : 'Magasin', isShop ? '' : enseigneLabel(data.enseigne)]
     .filter(Boolean).join(' · ');
@@ -100,8 +98,9 @@ export async function openPointSheet(stop, details = {}) {
   const statusDetail = [statusText, arrivedAt ? `arrivé ${arrivedAt}` : '', doneAt ? `fini ${doneAt}` : '']
     .filter(Boolean).join(' · ');
 
+  const adresseAffichee = adresse || (data.label && data.label !== title ? String(data.label) : '');
   const delivery = group('Livraison', [
-    data.label ? infoRow('Adresse', String(data.label)) : null,
+    adresseAffichee ? infoRow('Adresse', String(adresseAffichee)) : null,
     windowLabel(data.window) ? infoRow('Créneau', windowLabel(data.window)) : null,
     planned ? infoRow('Arrivée prévue', planned) : null,
     infoRow('Durée sur place', `${stopDurationMin(data, settings)} min`),
@@ -139,8 +138,7 @@ export async function openPointSheet(stop, details = {}) {
     type: 'button',
     className: 'pl-btn pl-btn--primary pl-ps__go',
     on: {
-      click: async () => {
-        const { openNavigationTo } = await import('./live-actions.js');
+      click: () => {
         openNavigationTo(Number(data.lat), Number(data.lng ?? data.lon));
       },
     },

@@ -1,4 +1,5 @@
 // Adapte la réponse de l'API au modèle consommé par l'écran de tournée.
+import { memoriserTraces } from './road-routes.js';
 
 /**
  * Construit le modèle d'affichage sans recalcul ni appel réseau.
@@ -43,7 +44,7 @@ export function toTourModel(result, stops, extras = {}) {
   const drivingS = Number(prediction?.drivingS) || 0;
   const totalDistance = Number(result.distance) || 0;
 
-  return {
+  const modele = {
     order,
     legs,
     total_duration_s: Number(result.duration) || 0,
@@ -59,6 +60,7 @@ export function toTourModel(result, stops, extras = {}) {
     serviceS: Number(prediction?.serviceS) || 0,
     trafficDelayS: Number(prediction?.trafficDelayS ?? result.traffic?.delayS) || 0,
     algorithm: result.method,
+    matrixSource: result.matrix_source ?? 'osrm',
     matrix,
     // V1.1 : créneaux horaires — arrivées détaillées, retards, fin, retour, domicile.
     arrivals: Array.isArray(result.arrivals) ? result.arrivals : [],
@@ -74,4 +76,6 @@ export function toTourModel(result, stops, extras = {}) {
       ? (extras.optimal ?? null)
       : { order, endAt: endAtPredicted, distanceM: totalDistance, drivingS: drivingS || Number(result.duration) || 0 },
   };
+  memoriserTraces(modele, stops, extras.depot ?? null);
+  return modele;
 }

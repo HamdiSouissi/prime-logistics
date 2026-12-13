@@ -4,8 +4,9 @@ import { deletePlace, dedupeNetwork, distanceMeters, matchPlaces, putPlace, sear
 import { show } from './ui/island.js';
 
 const MIN_LENGTH = 3;
+const PREVIEW_MIN = 4;
 const LOCAL_LENGTH = 2;
-const DEBOUNCE_MS = 300;
+const DEBOUNCE_MS = 350;
 const MAX_LOCAL = 3;
 const MAX_NETWORK = 5;
 const DEDUPE_RADIUS_M = 50;
@@ -48,6 +49,25 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
   let message = '';
   let suggestions = [];
   let activeIndex = -1;
+  let lastPreviewKey = '';
+
+  function emitPreview(item) {
+    if (typeof options.onPreview !== 'function') return;
+    if (!item) {
+      if (lastPreviewKey !== '') {
+        lastPreviewKey = '';
+        options.onPreview(null);
+      }
+      return;
+    }
+    const lat = Number(item.lat);
+    const lng = Number(item.lng ?? item.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+    if (key === lastPreviewKey) return;
+    lastPreviewKey = key;
+    options.onPreview({ ...item, lat, lng });
+  }
 
   function abort() {
     controller?.abort();
@@ -217,6 +237,13 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
     ];
     if (maxResults !== null) {
       suggestions = suggestions.slice(0, maxResults);
+    }
+
+    if (query.length >= PREVIEW_MIN) {
+      const best = suggestions.find((s) => !s.free && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng ?? s.lon)));
+      emitPreview(best ?? null);
+    } else {
+      emitPreview(null);
     }
 
     list.replaceChildren();
@@ -478,6 +505,7 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
         event.stopPropagation();
       }
       close();
+      emitPreview(null);
     }
   }
 
@@ -491,6 +519,7 @@ export function createAutocomplete(input, container, onSelect, getBias, options 
       window.clearTimeout(timer);
       input.removeEventListener('keydown', onKeydown);
       close();
+      emitPreview(null);
     },
   };
 }

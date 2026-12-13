@@ -2,6 +2,7 @@
 // Ouverte depuis l'accueil, le détail d'une tournée type et « Corriger › » de l'import.
 // Toutes les saisies passent par updateQuietly : aucune re-rendu ne casse la frappe.
 import { clear, el, icon } from '../ui/dom.js';
+import { creerChampHeure } from '../ui/heure-24h.js';
 import { initSheet } from '../ui/sheet.js';
 import { estBureau } from '../liquid-glass.js';
 import { createAutocomplete } from '../autocomplete.js';
@@ -187,7 +188,7 @@ async function confirmAddPoint(target) {
       lng: selected.lng,
     });
     setState({ screen: SCREENS.LIVE, addPoint: null, fitToken: getState().fitToken + 1 });
-    show({ icon: 'check', title: 'Point ajouté à la tournée', duration: 3000 });
+    show({ icon: 'check', tone: 'success', title: 'Point ajouté à la tournée', duration: 2200 });
     return;
   }
 
@@ -210,7 +211,7 @@ async function confirmAddPoint(target) {
     addPoint: null,
     fitToken: getState().fitToken + 1,
   });
-  show({ icon: 'check', title: isNew ? 'Nouveau point ajouté' : 'Point ajouté', detail: nom, duration: 3000 });
+  show({ icon: 'check', tone: 'success', title: isNew ? 'Nouveau point ajouté' : 'Point ajouté', detail: nom, duration: 2200 });
 }
 
 /** Pré-remplit type, enseigne et créneau quand la suggestion est un lieu du carnet. */
@@ -249,6 +250,7 @@ export function renderAddPoint(root, state) {
   const fermerAjout = () => {
     autocomplete?.destroy?.();
     autocomplete = null;
+    void import('../map.js').then((m) => m.setProvisionalPin(null));
     setState({
       screen: inTourType ? SCREENS.TOURTYPE : inImport ? SCREENS.IMPORTREVIEW : SCREENS.HOME,
       addPoint: null,
@@ -435,7 +437,10 @@ export function renderAddPoint(root, state) {
       });
       paintName();
       paintFound();
-      void import('../map.js').then((mapModule) => mapModule.renderMap(getState()));
+      void import('../map.js').then((mapModule) => {
+        mapModule.setProvisionalPin(null);
+        mapModule.renderMap(getState());
+      });
     } catch {
       const { showToast } = await import('../ui/toast.js');
       showToast('Recherche indisponible. Réessayez ou scannez l’adresse.');
@@ -466,10 +471,16 @@ export function renderAddPoint(root, state) {
     });
     paintName();
     paintFound();
-    void import('../map.js').then((mapModule) => mapModule.renderMap(getState()));
+    void import('../map.js').then((mapModule) => {
+      mapModule.setProvisionalPin(null);
+      mapModule.renderMap(getState());
+    });
     void prefillFromPlace(suggestion.placeId);
   }, getGeocodeBias, {
     onExplicit: (text) => void geocodeExplicit(text),
+    onPreview: (best) => {
+      void import('../map.js').then((mapModule) => mapModule.setProvisionalPin(best));
+    },
   });
   input.addEventListener('input', () => {
     patchAddPoint({ query: input.value });
@@ -543,16 +554,26 @@ export function renderAddPoint(root, state) {
     customRow.append(
       el('label', { className: 'pl-ap__custom-field' }, [
         el('span', { className: 'pl-ap__custom-label', text: 'Début' }),
-        el('input', {
-          attrs: { type: 'time', value: win.start ?? '' },
-          on: { change: (event) => patchAddPoint({ window: { ...(current.window ?? {}), start: event.target.value || null } }) },
+        creerChampHeure({
+          valeur: win.start ?? '',
+          ariaLabel: 'Début du créneau',
+          autoriserVide: true,
+          onInput: (val, ok) => {
+            if (ok) patchAddPoint({ window: { ...(getState().addPoint?.window ?? {}), start: val || null } });
+          },
+          onChange: (val) => patchAddPoint({ window: { ...(getState().addPoint?.window ?? {}), start: val || null } }),
         }),
       ]),
       el('label', { className: 'pl-ap__custom-field' }, [
         el('span', { className: 'pl-ap__custom-label', text: 'Fin' }),
-        el('input', {
-          attrs: { type: 'time', value: win.end ?? '' },
-          on: { change: (event) => patchAddPoint({ window: { ...(current.window ?? {}), end: event.target.value || null } }) },
+        creerChampHeure({
+          valeur: win.end ?? '',
+          ariaLabel: 'Fin du créneau',
+          autoriserVide: true,
+          onInput: (val, ok) => {
+            if (ok) patchAddPoint({ window: { ...(getState().addPoint?.window ?? {}), end: val || null } });
+          },
+          onChange: (val) => patchAddPoint({ window: { ...(getState().addPoint?.window ?? {}), end: val || null } }),
         }),
       ]),
     );

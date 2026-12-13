@@ -33,10 +33,11 @@ final class Database
             (int) ($db['port'] ?? 3306),
             (string) $db['name']
         );
-        self::$pdo = new \PDO($dsn, (string) ($db['user'] ?? 'root'), (string) ($db['password'] ?? ''), [
+        self::$pdo = new TimedPdo($dsn, (string) ($db['user'] ?? 'root'), (string) ($db['password'] ?? ''), [
             \PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,
             \PDO::ATTR_EMULATE_PREPARES => false,
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
+            \PDO::ATTR_STATEMENT_CLASS => [TimedPdoStatement::class],
         ]);
 
         return self::$pdo;

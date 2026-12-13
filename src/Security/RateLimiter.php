@@ -3,18 +3,26 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Security;
 
-/** Compte les requêtes par IP et par action dans une fenêtre glissante d'une minute. */
+/** Compte les requêtes par clé (utilisateur ou IP) et par action dans une fenêtre glissante d'une minute. */
 final class RateLimiter
 {
     private const WINDOW_SECONDS = 60;
+    private int $lastRetryAfter = 0;
 
     public function __construct(private readonly string $directory)
     {
     }
 
-    /** Consomme un jeton et indique si la requête est autorisée. */
-    public function allows(string $action, string $ip, int $limit): bool
+    /** Délai conseillé en secondes avant de réessayer après un refus (429). */
+    public function lastRetryAfter(): int
     {
+        return $this->lastRetryAfter;
+    }
+
+    /** Consomme un jeton et indique si la requête est autorisée. */
+    public function allows(string $action, string $key, int $limit): bool
+    {
+        $this->lastRetryAfter = 0;
         // V1.2 M2 : le point est admis (actions « auth.login »…) ; le nom sert
         // de préfixe de fichier, les autres caractères restent interdits.
         if ($limit <= 0 || preg_match('/^[a-z0-9._-]+$/', $action) !== 1) {
@@ -28,7 +36,7 @@ final class RateLimiter
             return false;
         }
 
-        $file = $this->directory . DIRECTORY_SEPARATOR . $action . '-' . hash('sha256', $ip) . '.json';
+        $file = $this->directory . DIRECTORY_SEPARATOR . $action . '-' . hash('sha256', $key) . '.json';
         $handle = fopen($file, 'c+');
         if ($handle === false) {
             return false;
@@ -51,6 +59,7 @@ final class RateLimiter
             ));
 
             if (count($recent) >= $limit) {
+                $this->lastRetryAfter = max(1, ($recent[0] + self::WINDOW_SECONDS) - $now);
                 return false;
             }
 

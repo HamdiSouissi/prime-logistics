@@ -53,7 +53,7 @@ $router->register('users.create', static function (Request $request) use ($sessi
     $payload = $request->json();
     $nom = is_string($payload['nom'] ?? null) ? trim((string) $payload['nom']) : '';
     $email = is_string($payload['email'] ?? null) ? trim((string) $payload['email']) : '';
-    $role = in_array($payload['role'] ?? null, ['admin', 'dispatcher', 'chauffeur'], true) ? (string) $payload['role'] : 'chauffeur';
+    $role = in_array($payload['role'] ?? null, ['admin', 'dispatcher', 'chauffeur', 'preparateur'], true) ? (string) $payload['role'] : 'chauffeur';
     $telephone = is_string($payload['telephone'] ?? null) ? mb_substr(trim((string) $payload['telephone']), 0, 40) : null;
     if ($nom === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         Response::error('INVALID_USER', 'Renseignez un nom et un e-mail valides.', 400);
@@ -92,7 +92,7 @@ $router->register('users.update', static function (Request $request) use ($sessi
         $telephone = is_string($payload['telephone'] ?? null) ? mb_substr(trim((string) $payload['telephone']), 0, 40) : null;
         $fields['telephone'] = $telephone !== '' ? $telephone : null;
     }
-    if (in_array($payload['role'] ?? null, ['admin', 'dispatcher', 'chauffeur'], true)) {
+    if (in_array($payload['role'] ?? null, ['admin', 'dispatcher', 'chauffeur', 'preparateur'], true)) {
         $fields['role'] = (string) $payload['role'];
     }
     if ($id === '' || $fields === []) {

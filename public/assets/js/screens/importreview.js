@@ -306,7 +306,7 @@ function ligneExport(tournee, place) {
 const ENTETE_EXPORT = ['Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin'];
 
 /** Exporte tournées types + points hors tournée, au format du modèle (réimportable tel quel). */
-async function exporterDonnees(format, bouton) {
+export async function exporterDonnees(format, bouton) {
   if (bouton) bouton.disabled = true;
   try {
     const [tt, pl] = await Promise.all([apiRequest('tourtypes.list', {}), apiRequest('places.list', {})]);

@@ -1,0 +1,98 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Repositories;
+
+/**
+ * Dépôt des chargements au dépôt et comptages de cagettes (V1.4).
+ */
+final class ChargementsRepository extends Repository
+{
+    public function trouverParTournee(string $tourneeId): ?array
+    {
+        return $this->fetchOne(
+            'SELECT * FROM chargements WHERE entreprise_id = ? AND tournee_id = ?',
+            [$this->entreprise(), $tourneeId]
+        );
+    }
+
+    public function trouverParId(string $id): ?array
+    {
+        return $this->fetchOne(
+            'SELECT * FROM chargements WHERE entreprise_id = ? AND id = ?',
+            [$this->entreprise(), $id]
+        );
+    }
+
+    /** @return array<string, int> arret_id => nombre */
+    public function cagettesDe(string $chargementId): array
+    {
+        $rows = $this->fetchAll(
+            'SELECT arret_id, nombre FROM chargement_cagettes WHERE chargement_id = ?',
+            [$chargementId]
+        );
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(string) $row['arret_id']] = (int) $row['nombre'];
+        }
+
+        return $map;
+    }
+
+    public function cagettesPourArret(string $chargementId, string $arretId): ?int
+    {
+        $row = $this->fetchOne(
+            'SELECT nombre FROM chargement_cagettes WHERE chargement_id = ? AND arret_id = ?',
+            [$chargementId, $arretId]
+        );
+
+        return $row === null ? null : (int) $row['nombre'];
+    }
+
+    /**
+     * Enregistre l'instantané complet du chargement en transaction.
+     *
+     * @param array<string, mixed> $chargement
+     * @param array<string, int> $cagettes
+     */
+    public function enregistrerInstantane(array $chargement, array $cagettes): void
+    {
+        self::enTransaction($this->pdo, function () use ($chargement, $cagettes): void {
+            $id = (string) $chargement['id'];
+            $exist = $this->trouverParId($id);
+            if ($exist === null) {
+                $this->run(
+                    'INSERT INTO chargements (id, entreprise_id, tournee_id, protocole_id, debut, fin, statut)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    [
+                        $id,
+                        $this->entreprise(),
+                        $chargement['tournee_id'],
+                        $chargement['protocole_id'],
+                        $chargement['debut'],
+                        $chargement['fin'],
+                        $chargement['statut'],
+                    ]
+                );
+            } else {
+                $this->run(
+                    'UPDATE chargements SET fin = ?, statut = ? WHERE entreprise_id = ? AND id = ?',
+                    [
+                        $chargement['fin'],
+                        $chargement['statut'],
+                        $this->entreprise(),
+                        $id,
+                    ]
+                );
+            }
+
+            $this->run('DELETE FROM chargement_cagettes WHERE chargement_id = ?', [$id]);
+            foreach ($cagettes as $arretId => $nombre) {
+                $this->run(
+                    'INSERT INTO chargement_cagettes (chargement_id, arret_id, nombre) VALUES (?, ?, ?)',
+                    [$id, $arretId, $nombre]
+                );
+            }
+        });
+    }
+}

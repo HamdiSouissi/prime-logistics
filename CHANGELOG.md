@@ -1,5 +1,102 @@
 # Changelog — Prime Logistics
 
+## [1.4.0] — 2026-12-13
+
+Livraison & preuves : protocole de livraison configurable par type d'activité, chargement au dépôt, périmés, bon de livraison modifiable, signature électronique, rôle Préparateur et catalogue produits. Cache `prime-v134` / `v134`.
+Migration à appliquer : `database/migrations/020_livraison_preuves.sql` (idempotente).
+
+- **Base et droits (`020_livraison_preuves.sql`, `Roles.php`, `Comptes.php`, `equipe.js`)** : tables `protocoles`, `produits`, `produits_imports`, `preparations`, `chargements`, `chargements_cagettes`, `livraisons`, `livraisons_lignes`, `livraisons_reponses`, `medias` + colonnes sur `entreprises` et `lieux` ; nouveau rôle `preparateur` et permissions `PREPARATION` / `CATALOGUE`.
+- **Services et API (`Protocoles.php`, `MoteurProtocole.php`, `Livraison.php`, `Medias.php`, `api.js`)** : moteur de validation des protocoles (Magasin, Boutique, Chargement), sauvegarde instantanée et verrouillage, téléversement multipart des photos et signatures (`OriginGuard`, `X-CSRF-Token`).
+- **Composants et lecteur de codes-barres (`livraison.css`, `moteur.js`, `ui.js`, `scan.js`, `zxing-wasm@2`)** : système de feuilles et tuiles Liquid Glass, scanner caméra hors ligne avec `zxing-wasm` (`'wasm-unsafe-eval'` CSP) et saisie manuelle de repli.
+- **Configuration admin (`activite.js`, `parametres-livraison.js`, `settings.js`, `auth.js`)** : choix d'activité « Produits frais en magasin », paramétrage des obligations par étape, motifs d'écart du BL et durée de conservation des photos.
+- **Catalogue et numéro de magasin (`Produits.php`, `produits.js`, `LieuxRepository.php`, `ScheduleFileService.php`)** : colonne `lieux.numero`, import Excel/CSV catalogue, recherche hors ligne, création sur place au scan et icône Dock « Produits ».
+- **Rôle Préparateur (`Preparation.php`, `preparation.js`, `chauffeur-lg.js`, `planning.js`)** : application dédiée à 3 icônes (Préparation, Produits, Réglages), préparation semaine par point et pastille d'avancement sur le Planning.
+- **Chargement et feuilles terrain (`chargement.js`, `feuille-livraison.js`, `signature.js`, `live-actions.js`, `prediction.js`)** : chargement obligatoire au dépôt (30 min incluses dans la prévision), étapes Magasin (A–D) et Boutique (A–C), pré-remplissage BL, motifs d'écart, résumé et signature sur toile HiDPI.
+- **Hors ligne et fiches (`stockage.js`, `photo.js`, `envoi.js`, `fiche.js`, `purge-medias.php`)** : base IndexedDB `prime-livraison`, redimensionnement photo (1600 px), file FIFO avec backoff et compteur en attente, fiches mobile et bureau 720 px avec export PDF, purge automatique via `scripts/purge-medias.php`.
+- **Retours terrain n°2** : BL toujours rempli par la préparation, totaux corrigés, icône de scan visible, photos en plus et commentaire facultatifs, textes d'aide par étape, espace Envois chauffeur, fiche dispatcher en fenêtre libre, état d'envoi des photos dans le suivi en direct. Cache `prime-v146` / `v146`.
+- **Correctifs file d'envoi livraisons (`envoi.js`, `feuille-livraison.js`, `stockage.js`, `photo.js`, `auth.js`)** : conservation de la file sur `401`/`403` (et arrêt sur `FORBIDDEN`/CSRF), archivage limité aux erreurs définitives (`400 INVALID_*`, `409`), ré-enfilage et poursuite sur `MEDIA_NOT_FOUND`, envoi immédiat sur `visibilitychange`/`pagehide`, réconciliation des photos en attente au démarrage, cloisonnement par `utilisateur_id`, exclusion des photos rejetées dans `compterPhotosEnAttente`, et propagation de l'`id` serveur. Cache `prime-v150` / `v150`.
+- **Envois dans le Dock chauffeur (`chauffeur-lg.js`, `envois.js`, `envoi.js`, `live.js`)** : nouvelle icône sarcelle « Envois » avec pastille (rouge `!` / bleue compteur / flèche animée) dans le Dock à 6 icônes (`ch-dock--6`), écran dédié indépendant de `liveTour` (progression 24 h, problèmes en français avec actions, file d'attente avec miniatures, envoyés aujourd'hui, journal technique 100 lignes et compteur journalier).
+- **Correctifs envois et fiche (`stockage.js`, `photo.js`, `feuille-livraison.js`, `envoi.js`, `envois.js`, `fiche.js`, `ui.js`, `auth.js`, `app.js`)** : stockage des photos/signatures en `ArrayBuffer` (compatibilité navigation privée iOS) avec détection visible d'échec et fusion IndexedDB + mémoire, test de stockage au démarrage et alerte « Photos non protégées » sur Envois, demande `navigator.storage.persist()` après connexion chauffeur, bornes `début`/`fin` dans le journal, prise en charge des refus anciens sans `status`, boutons « Renvoyer » / « Retirer » et détail des `OBLIGATIONS_MANQUANTES`, correction de la course sur opérations en vol, attente réelle des médias et numéros d'arrêt `position + 1` dans la fiche. Cache `prime-v151` / `v151`.
+- **Retouches feuille de livraison (`ui.js`, `feuille-livraison.js`, `livraison.css`)** : noms d'étapes sur une seule ligne avec ajustement automatique (11 → 9 px) et hauteur uniforme 50 px, grande tuile photo 4:3 aux étapes A, C (« PHOTO APRÈS MISE EN RAYON ») et Boutique (« PHOTO DES CARTONS »), miniatures 64 × 64 px pour les photos en plus facultatives, et masquage des boutons de carte (`Actualiser`, `Ma position`) lorsqu'une feuille est ouverte. Cache `prime-v152` / `v152`.
+- **Suivi en direct, PDF fiche et menu Produits (`liquid-glass.js`, `live-direct.js`, `bureau.js`, `app.js`, `menubar-donnees.js`, `fiche.js`, `livraison.css`, `menubar.js`, `produits.js`, `menubar.css`)** :
+  - Correction du suivi en direct ouvert depuis la barre de menus ou une notification (`data-ecran` géré par `bureau.js`, attente du premier chargement `pl-endirect-charge`, tournées terminées cliquables dans le panneau Direct).
+  - Refonte complète du PDF de la fiche de livraison (A4 portrait, en-tête avec logo et statut, cartes Point/Tournée, bandeau chiffres, tableaux BL/périmés avec code-barres et écarts, chargement, grille photos 3 colonnes, commentaire/signature, pied de page fixe et nom de fichier `Fiche-livraison_...`).
+  - Ajout du menu « Produits » dans la barre de menus (⌘5, ajout, import/modèle grisés sans droit `PREPARATION`, recherche, raccourcis clavier et nouveautés). Cache `prime-v153` / `v153`.
+- **Barre de menus — retards toujours visibles (`menubar.js`, `menubar.css`)** : masquage du mot « en cours » (`.pl-mb-encours-lbl`) sous `1180 px` tout en conservant `N · M retards`, déplacement du seuil météo et « livrés » à `1365 px`, et compactage sous `1100 px` (zéro chevauchement de 1024 à 1440 px avec données longues). Cache `prime-v154` / `v154`.
+
+## [1.3.3] — 2026-12-12
+
+Barre de menus macOS du bureau (admin / dispatcher, ordinateur). Cache `prime-v133` / `v133`.
+Aucune migration.
+
+- **Structure, style et comportement macOS (`menubar.css`, `menubar.js`, `liquid-glass.js`, `index.php`, `sw.js`, `version.js`)** : barre fixe 32 px en verre dépoli en haut du bureau ordinateur (`>= 1024 × 600`), un seul panneau ouvert à la fois, lentille au clic, survol continu des titres de menus, navigation clavier complète et masquage en mode mobile, chauffeur, connexion et « Voir en tant que ».
+- **8 menus, raccourcis clavier et fenêtres d'aide (`menubar.js`, `lg-windows.js`, `planning.js`, `settings.js`, `importreview.js`)** : menus Prime Logistics, Fichier, Planning, Tournées, Points, Affichage, Fenêtre et Aide reliés aux actions existantes (entrées absentes grisées), raccourcis Mac/Windows (`⌘K`, `⌘2`, `⇧⌘R`, etc.) et dialogues « À propos », « Raccourcis clavier » et « Nouveautés de la version 1.3.3 ».
+- **Suivi en direct, livraisons, échecs et trafic (`menubar-donnees.js`, `live-direct.js`)** : réutilisation unique de `live.today` sans interrogation en double, pastille animée et panneau Suivi en direct (4 chiffres, progression, actions et coupure des alertes 1 h), compteur Livrés du jour, Échecs et retard trafic moyen issu du plan.
+- **Météo du dépôt (`src/Services/MeteoService.php`, `src/Api/Metier/Meteo.php`, `Roles.php`, `config.example.php`)** : action `meteo.depot` via OpenWeatherMap (offre gratuite) avec cache fichier serveur 30 min (`FileCache`) et repli silencieux sans clé ou en cas d'erreur.
+- **Synchro, centre de notifications, recherche, utilisateur et date (`connectivite.js`, `menubar-notifs.js`)** : état en ligne / hors ligne avec file d'attente et reconnexion manuelle, cloche et panneau de notifications dédoublonnées depuis `live.today` (plafond 50, purge 48 h), recherche rapide `⌘K`, menu utilisateur avec initiales et horloge 24 h calée sur la minute.
+- **Décalages, largeurs et tests (`lg-windows.js`, `liquid-glass.css`, `tests/menubar.test.mjs`, `tests/MeteoTest.php`)** : `HAUT_MIN = 40`, notifications sous la barre, masquage progressif à 1279 / 1179 / 1099 px, tests unitaires JS (27) et PHP (13) et vérification Playwright multi-largeurs.
+- **Correctifs** : flou des panneaux, barres de progression, heure de départ, retard trafic transmis au départ, calque Plan / Trafic, affichage des points et des tracés, diagnostic de la météo.
+
+## [1.3.2-8] — 2026-12-06
+
+Tournée terminée verrouillée, page Historique de l'encadrement et écart « En direct » corrigé. Cache `prime-v112` / `v112`.
+Migration à appliquer : `database/migrations/011_tournees_reouverture_historique.sql` (idempotente).
+
+- **Écart En direct faux (« En retard +285 min » pour une tournée en avance)** : le serveur comparait la référence figée au départ (`fin_prevue`) à `depart_reel + duree_prevue_s`, où `duree_prevue_s` ne contenait que la conduite (sans les ~20 min par arrêt ni le chargement) ; l'écart valait donc toujours « temps d'arrêt total », quelle que soit l'avance réelle. Désormais le téléphone envoie au départ la durée TOTALE prévue (`live-actions.js`, `dureePrevueFigeeS`) et, avec chaque position, la fin projetée actuelle (`live-position.js`, `recalculateLive`). Règle commune `src/Services/EcartTournee.php` (projection − prévision figée, pauses neutralisées, fin réelle pour une tournée terminée), utilisée par `live.today` et l'Historique.
+- **Format et couleurs de l'écart (`ui/ecart.js`)** : `formaterDuree` (45 → « 45 min », 130 → « 2 h 10 min »), texte « À l'heure / En avance de … / En retard de … » sans signe, couleurs Apple : gris (±5 min), vert (avance), jaune (< 1 h), orange (1 h – 2 h), rouge (> 2 h) ; halo du camion orange / rouge seulement au-delà d'1 h ; compteur « Retards » limité aux vrais retards. Appliqué à En direct, au détail de suivi et à l'appli chauffeur ; `formatDuration` affiche aussi « 2 h 10 min ».
+- **Tournée terminée verrouillée (`SyncService.php`, `affectations.js`, `live-actions.js`, `home.js`)** : tout événement daté d'après la fin est refusé (`motif: TOUR_TERMINEE`), une 2e fin ne déplace pas l'heure, aucune nouvelle tournée le même jour sur une affectation terminée ; côté téléphone, la liste et la tournée planifiée sont vidées à la fin, « Préparer » / « Démarrer » refusés, carte « Terminée à HH:MM », mémoire locale persistante, statut réel dans le Calendrier chauffeur.
+- **Réouverture (`tours.reopen`, admin / dispatcher)** : efface la fin, trace `rouverte_le` / `rouverte_par`, repasse l'affectation « en cours » et notifie le chauffeur ; le chauffeur voit « Reprendre » et retrouve sa tournée archivée là où il s'était arrêté.
+- **Page Historique (`screens/historique.js`, `historique.tournees`, `historique.detail`)** : icône Dock après « En direct » ; filtres période / chauffeur / tournée (dont ponctuelles) / statut / point ; totaux ; liste en cartes ou tableau triable selon la largeur de la fenêtre (container query) ; regroupement par chauffeur ou par tournée ; pagination par 50 ; détail avec carte (tracé et arrêts numérotés), chronologie, pauses, prévu / réel et « Rouvrir la tournée » ; export CSV (UTF-8 avec BOM, « ; ») par tournée ou avec le détail des arrêts.
+- **Tests** : `tests/HistoriqueEncadrementTest.php` (37), `tests/EcartTest.php` (11), `tests/ecart.test.mjs` (16).
+
+## [1.3.2-7] — 2026-12-06
+
+Correctifs interface chauffeur : pastilles des écrans pleine hauteur et domicile visible sur la carte. Cache `prime-v111` / `v111`.
+
+- **Pastilles réduire / agrandir (`chauffeur-lg.js`, `chauffeur-lg.css`, `map.js`)** : suppression du `--ch-top` forcé en dur pour les 6 écrans pleine hauteur (`history`, `settings`, `rgpd`, `share`, `tourtypes`, `importreview`) au profit d'un état par défaut `agrandie` ; bascule vert `agrandie` ↔ `normale` (`aria-label` « Taille normale » / « Agrandir ») et jaune vers `reduite` (réouverture au toucher de la barre de titre dans l'état précédent, persistance `pl.chauffeur.fenetres.v1`, recadrage carte avec tracé et points numérotés sur la tournée planifiée du Calendrier).
+- **Domicile sur la carte (`map.js`, `chauffeur-lg.css`)** : marqueur `.marker-home` rond 28 px (`#1C1C1E`, contour blanc 2 px, maison blanche 14 px, `zIndexOffset: -50` sous les arrêts) affiché sur tous les écrans chauffeur dont la carte est visible, bulle « Domicile » avec l'adresse au toucher, cadrage accueil incluant domicile + dépôt sans élargir les tournées (hors fin de tournée), recadrage immédiat sans animation cassée lors d'un saut de plus de 20 km.
+
+## [1.3.2-6] — 2026-12-06
+
+Correctifs archivage réversible, file hors ligne et migration 010. Cache `prime-v110` / `v110`.
+
+- **Archivage réversible (`places.usage`, `places.archive`)** : l'archivage d'un point conserve les lignes `tournees_types_lieux` avec `ttl.archive = 1` (et sa `position`) au lieu de les supprimer ; `replaceLieux` préserve les points archivés ; nouvelle lecture `places.usage` pour afficher la liste réelle des tournées types non ponctuelles avant archivage et proposer à la réactivation « Seulement réactiver » ou « Remettre dans les tournées » (position d'origine ou fin de tournée si occupée ; tournées ponctuelles jamais proposées).
+- **File d'envoi hors ligne (`api.js`)** : remplacement de `promesse.finally(...)` par `promesse.then(nettoyer, nettoyer)` sur le dédoublonnage `inFlight` afin d'éviter toute promesse rejetée non interceptée lorsque le réseau est coupé.
+- **Migration 010 idempotente (`010_lieux_archive_et_suppression.sql` & `scripts/migrate.php`)** : garde conditionnelle sur `information_schema` pour chaque étape de la migration 010, et découpage SQL instruction par instruction dans `scripts/migrate.php` pour ne jamais marquer une migration partiellement appliquée après une erreur `1050/1060/1061/1826`.
+
+## [1.3.2-5] — 2026-12-06
+
+Loader d'optimisation (style Apple) et gestion complète des points archivés et suppression définitive. Cache `prime-v109` / `v109`.
+Migration à appliquer : `database/migrations/010_lieux_archive_et_suppression.sql`.
+
+- **Lot 1 — Loader d'optimisation (`ui/lg-activity.js`)** : indicateur d'activité iOS à 12 traits (`steps(12)`, 1 s) et capsule de verre centrée (`rgba(255,255,255,.72)`, `backdrop-filter: blur(24px) saturate(180%)`, apparition après 150 ms, durée minimale 400 ms, coche verte ✓ en succès, `AbortController` à 20 s, `prefers-reduced-motion`, `role="status"` + `aria-live="polite"`). Intégré sur « Optimiser l’ordre », « Recalculer avec le trafic », calcul de tournée chauffeur au départ et enregistrement d'ordre réorganisé.
+- **Lot 2 — Points archivés & suppression définitive** : archivage réel (`lieux.archive`), section repliable « ARCHIVÉS (n) » (Points, Tournée type, Répartition), marqueurs carte gris creux avec filtre « Afficher les archivés » désactivé par défaut, blocage client + serveur (409) de toute modification/ajout/répartition/optimisation/autocomplétion sur un point archivé, actions limitées à « Réactiver » et « Supprimer définitivement » (alerte Apple `lg-alert.js`, spinner, repli 220 ms, endpoint `places.delete` avec conservation des noms/adresses dans `arrets` pour l'historique), et synchronisation du carnet local (`storage.js`, `v11.js`).
+
+## [1.3.2-4] — 2026-12-06
+
+Correctif « Optimiser l'ordre » (`tourtype-actions.js`) : ajout de l'action serveur `tourtypes.get` (lecture directe par identifiant incluant les tournées ponctuelles et récemment créées, 404 `TOURTYPE_NOT_FOUND` sinon) ; `getTourTypeDetailServeur()` lit désormais `tourtypes.get` sans dépendre du cache de `tourtypes.list` ; messages d'erreur distincts (tournée introuvable, moins de 2 points, points sans coordonnées) et invalidation des caches (`tourtypes`, `tourtypes.stats`, `planning`, `repartition`) après enregistrement. Cache `prime-v108` / `v108`.
+
+## [1.3.2-3] — 2026-12-06
+
+Correctif sécurité sur `Request::ip()` : derrière un reverse proxy (`app.trust_proxy_headers = true`), lecture de la **dernière** IP valide de `X-Forwarded-For` (ajoutée par le proxy de confiance) au lieu de la première (falsifiable), avec repli sur `REMOTE_ADDR` si invalide. Cache `prime-v107` / `v107`.
+
+## [1.3.2-2] — 2026-12-06
+
+Limiteur par utilisateur, erreurs claires et performances (Lots A, B, C). Cache `prime-v106` / `v106`.
+Migration à appliquer : `database/migrations/009_index_performance_v13.sql`.
+
+- **Lot A — Limiteur & proxy** : clé `user:<id>` pour toute requête authentifiée (`ip:<ip>` en public), défauts à `240/min` (lectures internes) et `60/min` (écritures internes), limites strictes conservées + en-tête `Retry-After` ; `Request::ip()` lit la première IP de `X-Forwarded-For` quand `app.trust_proxy_headers = true` ; `config.example.php` mis à jour.
+- **Lot B — Erreurs claires sans écran bloquant** : nouvel essai automatique unique sur les lectures (`429` avec `Retry-After` ou 2 s, réseau/5xx après 800 ms), dédoublonnage des appels identiques en cours, conservation des données déjà affichées avec notification Liquid Glass (`Trop de requêtes, nouvel essai…`, `Hors ligne`, `Session expirée`, `Erreur serveur, réessayez`) sur Planning, Tournées types, Équipe, Points, En direct et Calendrier chauffeur.
+- **Lot C — Performances** : en-tête `Server-Timing` (`total`, `db`, `auth`) et journalisation > 300 ms dans `storage/logs/` ; une seule résolution de session et une seule requête `findValide` jointe + mise à jour `derniere_activite` bornée à 1 fois / 5 min ; `$marquerNonFaites` sur le PDO de session avec marqueur journalier ; suppression des N+1 (`TourTypeStatsService::dureesHistoriquesParType`, `AffectationsRepository::copySemaineInterne`, `notifications.unread`) ; migration `009_index_performance_v13.sql` ; cache client par semaine avec préchargement ±1 semaine, mise à jour optimiste sur assign/unassign, cache 5 min `tourtypes.stats` / `users.list`, pollings uniquement écran visible et onglet au premier plan ; `.htaccess` avec compression Brotli/Deflate et `Cache-Control` `immutable` sur `?v=` / `no-cache` sur `index.php` et `sw.js`.
+
+## [1.3.2-1] — 2026-12-06
+
+Correctifs sur `1.3.2` : vérification réseau (délai max 4 s) avant vidage du cache `-shell` seul dans `refresh.js` (préservation du cache `-tiles` et notification hors ligne), mémorisation locale des 200 dernières notifications affichées (`pl_notif_vues`) et acquittement automatique (`notifications.read` `{ all: true }`) à l'ouverture du Calendrier chauffeur. Cache `prime-v105` / `v105`.
+
+## [1.3.2] — 2026-12-06
+
+Lots 1 à 11 : correctif iPhone PWA (`inset: 0`, `100lvh`, zone sûre, texte d'aide tournée), bouton Actualiser chauffeur toujours visible, consultation et réorganisation des tournées à venir par le chauffeur (`007_affectations_ordre_chauffeur.sql`), notifications chauffeur (`008_notifications.sql`), réorganisation des points en création/édition de tournée côté dispatcher, robustesse « Optimiser l'ordre » en production (timeout/connect cURL, repli matrice locale + journalisation), épingle provisoire à la frappe (`350 ms`, 4 car.), semaine de 7 jours avec dimanche et barre centrée sur mobile, capsule Apple de notification, tuiles CARTO Voyager identiques entre chauffeur et bureau, et design Liquid Glass sur l'écran mot de passe. Cache `prime-v104` / `v104`.
+
 ## [1.3.1-audit] — 2026-12-06
 
 Corrections du rapport `docs/audit/AUDIT-V1.3.1-2026-12-06.md` (vagues 1 à 3). Cache `prime-v103` / `v103`.

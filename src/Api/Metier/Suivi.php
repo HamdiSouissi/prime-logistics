@@ -11,6 +11,7 @@ use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -112,9 +113,12 @@ $router->register('live.today', static function (Request $request) use ($session
         $pauses[(string) $pause['tournee_id']][] = $pause;
     }
     $arretsParTournee = [];
+    $tousArretIds = [];
     foreach ($arretsRepo->pourExport($ids) as $arret) {
         $arretsParTournee[(string) $arret['tournee_id']][] = $arret;
+        $tousArretIds[] = (string) $arret['arret_id'];
     }
+    $livraisonsParArret = (new LivraisonsRepository($pdo, $entrepriseId))->statutsParArrets($tousArretIds);
     $plansParTournee = $evenementsRepo->plansParTournees($ids);
 
     $statutsArrets = ['fait' => 'livre', 'deja_fait' => 'livre',
@@ -122,7 +126,13 @@ $router->register('live.today', static function (Request $request) use ($session
         'saute' => 'saute', 'prevu' => 'a_venir'];
     $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant): array {
         $id = (string) $t['id'];
-        $statut = $t['fin_reelle'] !== null ? 'terminee' : ($t['depart_reel'] !== null ? 'en_cours' : 'pas_partie');
+        // Statut unique : lu depuis tournees.statut (seule source de vérité) ;
+        // le vocabulaire de sortie du suivi en direct est conservé.
+        $statut = match ((string) ($t['statut'] ?? '')) {
+            'terminee' => 'terminee',
+            'en_cours' => 'en_cours',
+            default => 'pas_partie',
+        };
         $compte = $compteurs[$id] ?? [];
         $somme = static function (array $compte, array $statuts): int {
             $total = 0;
@@ -156,11 +166,8 @@ $router->register('live.today', static function (Request $request) use ($session
         if ($base !== null && (int) ($t['duree_prevue_s'] ?? 0) > 0) {
             $finPlanifiee = date('Y-m-d H:i:s', $base + (int) $t['duree_prevue_s'] + $pausesTermineesS);
         }
-        $ecartMin = null;
-        $finPrevueAt = $enSecondes($t['fin_prevue'] !== null ? (string) $t['fin_prevue'] : null);
-        if ($finPrevueAt !== null && $finPlanifiee !== null) {
-            $ecartMin = (int) round(($finPrevueAt - strtotime($finPlanifiee)) / 60);
-        }
+        // Écart (min) : règle commune (EcartTournee) — > 0 = en retard, < 0 = en avance.
+        $ecartMin = \PrimeLogistics\Services\EcartTournee::minutes($t, $pausesTermineesS, $pauseEnCours, $maintenant->getTimestamp());
         // Position : la dernière seulement, datée de moins de dix minutes.
         $position = null;
         if ($t['derniere_lat'] !== null && $t['derniere_lng'] !== null && $t['derniere_position_le'] !== null) {
@@ -177,9 +184,11 @@ $router->register('live.today', static function (Request $request) use ($session
         }
         $arrets = [];
         foreach ($arretsParTournee[$id] ?? [] as $arret) {
+            $aid = (string) $arret['arret_id'];
             $arrets[] = [
-                'id' => (string) $arret['arret_id'],
+                'id' => $aid,
                 'position' => (int) $arret['position'],
+                'numero' => isset($arret['numero']) && $arret['numero'] !== '' ? (string) $arret['numero'] : null,
                 'nom' => (string) $arret['nom'],
                 'adresse' => (string) $arret['adresse'],
                 'lat' => $arret['lat'] !== null ? (float) $arret['lat'] : null,
@@ -189,6 +198,7 @@ $router->register('live.today', static function (Request $request) use ($session
                 'arrivee_reelle' => $arret['arrivee_reelle'],
                 'fin_sur_place' => $arret['fin_sur_place'],
                 'motif_echec' => $arret['motif_echec'],
+                'livraison' => $livraisonsParArret[$aid] ?? null,
             ];
         }
         return [

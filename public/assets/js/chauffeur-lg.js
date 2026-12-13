@@ -6,11 +6,17 @@
 // « fenêtre fermée », ligne de la fenêtre réduite) et les marges de la carte.
 
 import { el } from './ui/dom.js';
-import { ICONE_TOURNEES_SVG, REFLET_ICONE_DOCK, FOND_ICONE_TOURNEES } from './ui/icones-dock.js';
+import {
+  ICONE_TOURNEES_SVG,
+  REFLET_ICONE_DOCK,
+  FOND_ICONE_TOURNEES,
+  ICONE_HISTORIQUE_SVG,
+  FOND_ICONE_HISTORIQUE,
+} from './ui/icones-dock.js';
 import { SCREENS, getState, setState } from './state.js';
 import { isStandalone } from './pwa.js';
 import { nextStop } from './live-tour.js';
-import { getUtilisateur } from './auth.js';
+import { getConfigLivraison, getUtilisateur } from './auth.js';
 import { nomArret } from './v11.js';
 
 const STORAGE_KEY = 'pl.chauffeur.fenetres.v1';
@@ -22,19 +28,48 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Écrans présentés dans une fenêtre (avec pastilles). */
 const ECRANS_FENETRE = new Set([
   SCREENS.HOME, SCREENS.TOUR, SCREENS.LIVE, SCREENS.SUMMARY, SCREENS.HISTORY,
+  SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.ENVOIS, SCREENS.PREPARATION, SCREENS.PRODUITS,
   SCREENS.SETTINGS, SCREENS.TOURTYPES, SCREENS.TOURTYPE, SCREENS.IMPORTREVIEW, SCREENS.RGPD, SCREENS.SHARE,
 ]);
 
+/** Écrans qui s'ouvrent en pleine hauteur par défaut (peuvent passer à normale ou réduite). */
+const ECRANS_PLEINE_HAUTEUR = new Set([
+  SCREENS.HISTORY, SCREENS.HISTORIQUE_CHAUFFEUR, SCREENS.ENVOIS, SCREENS.PREPARATION, SCREENS.PRODUITS,
+  SCREENS.SETTINGS, SCREENS.RGPD, SCREENS.SHARE, SCREENS.TOURTYPES, SCREENS.IMPORTREVIEW,
+]);
+
+function etatDefaut(ecran = ecranCourant) {
+  return ECRANS_PLEINE_HAUTEUR.has(ecran) ? 'agrandie' : 'normale';
+}
+
 /** Icône du Dock allumée pour chaque écran. */
 function cleDock(ecran) {
+  if (ecran === SCREENS.PREPARATION) return 'preparation';
+  if (ecran === SCREENS.PRODUITS) return 'produits';
+  if (ecran === SCREENS.HISTORIQUE_CHAUFFEUR) return 'historique';
+  if (ecran === SCREENS.HISTORY && getState().historyReturnScreen === SCREENS.HISTORIQUE_CHAUFFEUR) return 'historique';
+  if (ecran === SCREENS.ENVOIS) return 'envois';
   if (ecran === SCREENS.HISTORY) return 'calendrier';
   if (ecran === SCREENS.SETTINGS || ecran === SCREENS.RGPD || ecran === SCREENS.SHARE) return 'reglages';
   return 'tournee';
 }
 
 const ICONES = {
+  preparation: {
+    fond: `${REFLET_ICONE_DOCK}, linear-gradient(160deg,#5AD07A,#1E8E3E)`,
+    svg: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8l9-4 9 4-9 4z"/><path d="M3 8v8l9 4 9-4V8"/><path d="M12 12v8"/></svg>',
+  },
+  produits: {
+    fond: `${REFLET_ICONE_DOCK}, linear-gradient(160deg,#FFB35A,#E0690C)`,
+    svg: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12"/></svg>',
+  },
   tournee: { fond: FOND_ICONE_TOURNEES, svg: ICONE_TOURNEES_SVG },
   calendrier: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #5AB0FF, #0A6CE0)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>' },
+  historique: { fond: FOND_ICONE_HISTORIQUE, svg: ICONE_HISTORIQUE_SVG },
+  envois: {
+    fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #4FD1C5, #0E8F86)`,
+    svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18.5h10.5a3.5 3.5 0 0 0 .4-6.98A5.5 5.5 0 0 0 7.3 10.1 4.2 4.2 0 0 0 7 18.5z"/><path class="ch-ic__arrow" d="M12 16.5v-6M9.6 12.6 12 10.2l2.4 2.4"/></svg>',
+  },
   installer: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #8E8CF5, #5856D6)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4.5 15.5v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2.5"/></svg>' },
   reglages: { fond: `${REFLET_ICONE_DOCK}, linear-gradient(180deg, #C7C7CC, #7C7C82)`, svg: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.3"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg>' },
 };
@@ -55,6 +90,11 @@ let actionsDock = { calendrier: null, installer: null };
 let derniereCouverture = -1;
 let scrollReglages = 0;
 let animsSousPage = [];
+let badgeCalendrierCount = 0;
+let minuterieEnvois = 0;
+let modulesEnvoisPromise = null;
+const avantReduction = {};
+const avantFermeture = {};
 
 function svgNode(html, className) {
   const span = el('span', { className, attrs: { 'aria-hidden': 'true' } });
@@ -93,7 +133,7 @@ export function estChauffeurLg() {
   const ecran = getState().screen;
   if (ecran === SCREENS.LOGIN || ecran === SCREENS.PASSWORD) return false;
   const utilisateur = getUtilisateur();
-  return utilisateur === null || utilisateur.role === 'chauffeur';
+  return utilisateur === null || utilisateur.role === 'chauffeur' || utilisateur.role === 'preparateur';
 }
 
 /** Branche les actions du Dock qui vivent dans d'autres modules (évite les dépendances circulaires). */
@@ -105,31 +145,46 @@ export function configurerDockChauffeur({ ouvrirCalendrier, installer } = {}) {
 /* ------------------------------------------------------------------ Fenêtre active */
 
 function racineEcran() {
-  return document.querySelector('main.screen:not([hidden]) .pl-sheet, section.screen:not([hidden]) .pl-sheet');
+  if (ecranCourant) {
+    const specifique = document.querySelector(`#${ecranCourant}-screen:not([hidden]):not(.ch-anim-exit) .pl-sheet`);
+    if (specifique) return specifique;
+  }
+  return document.querySelector('main.screen:not([hidden]):not(.ch-anim-exit) .pl-sheet, section.screen:not([hidden]):not(.ch-anim-exit) .pl-sheet');
 }
 
 function etatFenetre(ecran = ecranCourant) {
   const etat = etats[ecran];
-  return ['reduite', 'agrandie', 'fermee'].includes(etat) ? etat : 'normale';
+  return ['normale', 'reduite', 'agrandie', 'fermee'].includes(etat) ? etat : etatDefaut(ecran);
 }
 
 function changerEtat(ecran, etat, { animer = true } = {}) {
+  const precedent = etatFenetre(ecran);
+  if (etat === 'reduite' && precedent !== 'reduite') {
+    avantReduction[ecran] = precedent;
+  } else if (etat === 'fermee' && precedent !== 'fermee') {
+    avantFermeture[ecran] = precedent;
+  }
   const fenetre = racineEcran();
   const avant = fenetre?.getBoundingClientRect() ?? null;
-  if (etat === 'normale') delete etats[ecran];
+  if (etat === etatDefaut(ecran)) delete etats[ecran];
   else etats[ecran] = etat;
   ecrireEtats();
 
   if (animer && etat === 'fermee' && fenetre) {
-    animerFermeture(fenetre, () => appliquerEtat());
+    animerFermeture(fenetre, () => appliquerEtat({ forcerCarte: true }));
     return;
   }
-  appliquerEtat();
+  appliquerEtat({ forcerCarte: true });
   const apres = racineEcran();
-  if (animer && avant && apres && etat !== 'fermee') animerEntreRects(apres, avant);
+  if (animer && avant && apres && etat !== 'fermee') {
+    const anim = animerEntreRects(apres, avant);
+    if (anim) {
+      anim.addEventListener('finish', () => majMargesCarte(etat, { forcer: true }), { once: true });
+    }
+  }
 }
 
-function appliquerEtat() {
+function appliquerEtat({ forcerCarte = false } = {}) {
   const body = document.body;
   const fenetre = actif && ECRANS_FENETRE.has(ecranCourant);
   const etat = fenetre ? etatFenetre() : 'normale';
@@ -140,15 +195,15 @@ function appliquerEtat() {
   majBoutonRetour();
   majLigneReduite(etat);
   majPastilleFermee(etat);
-  majMargesCarte(etat);
+  majMargesCarte(etat, { forcer: forcerCarte });
 }
 
 /** Animation « zoom » entre deux rectangles (transform seulement). */
 function animerEntreRects(node, avant) {
-  if (mouvementReduit() || typeof node.animate !== 'function') return;
+  if (mouvementReduit() || typeof node.animate !== 'function') return null;
   const apres = node.getBoundingClientRect();
-  if (!apres.width || !apres.height) return;
-  node.animate([
+  if (!apres.width || !apres.height) return null;
+  return node.animate([
     { transformOrigin: '0 0', transform: `translate(${avant.left - apres.left}px, ${avant.top - apres.top}px) scale(${avant.width / apres.width}, ${avant.height / apres.height})` },
     { transformOrigin: '0 0', transform: 'none' },
   ], { duration: 380, easing: EASE_APPLE });
@@ -210,6 +265,16 @@ function majPastilles(etat) {
   }
   const vert = groupe.querySelector('.ch-tl__b--agrandir');
   vert?.setAttribute('aria-label', etat === 'agrandie' ? 'Taille normale' : 'Agrandir');
+
+  const head = fenetre.querySelector(':scope > .pl-head');
+  if (head && head.dataset.chHeadTapInit !== '1') {
+    head.dataset.chHeadTapInit = '1';
+    head.addEventListener('click', (event) => {
+      if (!actif || etatFenetre() !== 'reduite') return;
+      if (event.target instanceof Element && event.target.closest('button, a, input')) return;
+      changerEtat(ecranCourant, avantReduction[ecranCourant] ?? etatDefaut(ecranCourant));
+    });
+  }
 }
 
 function creerChevronRetour() {
@@ -382,8 +447,8 @@ export function animerTransitionSousPageReglages({ sens, entrant, sortant = null
 function surPastille(cle) {
   const etat = etatFenetre();
   if (cle === 'fermer') changerEtat(ecranCourant, 'fermee');
-  else if (cle === 'reduire') changerEtat(ecranCourant, etat === 'reduite' ? 'normale' : 'reduite');
-  else changerEtat(ecranCourant, etat === 'agrandie' || etat === 'reduite' ? 'normale' : 'agrandie');
+  else if (cle === 'reduire') changerEtat(ecranCourant, etat === 'reduite' ? (avantReduction[ecranCourant] ?? etatDefaut(ecranCourant)) : 'reduite');
+  else changerEtat(ecranCourant, etat === 'agrandie' ? 'normale' : 'agrandie');
 }
 
 /* ------------------------------------------------------------------ Réduite : ligne essentielle */
@@ -458,7 +523,7 @@ function majPastilleFermee(etat) {
       className: 'ch-ferme__open',
       text: 'Ouvrir',
       attrs: { type: 'button' },
-      on: { click: () => changerEtat(ecranCourant, 'normale') },
+      on: { click: () => changerEtat(ecranCourant, avantFermeture[ecranCourant] ?? avantReduction[ecranCourant] ?? etatDefaut(ecranCourant)) },
     }),
   ];
   if (!pastilleFermee) {
@@ -470,9 +535,9 @@ function majPastilleFermee(etat) {
 
 /* ------------------------------------------------------------------ Carte : zone couverte */
 
-function majMargesCarte(etat) {
+function majMargesCarte(etat, { forcer = false } = {}) {
   if (!actif) return;
-  const vh = window.visualViewport?.height || window.innerHeight || 844;
+  const vh = document.documentElement.clientHeight || window.innerHeight || 844;
   let couvert = 0;
   const fenetre = racineEcran();
   if (etat === 'fermee') couvert = 170;
@@ -482,8 +547,8 @@ function majMargesCarte(etat) {
   }
   const valeur = Math.round(couvert);
   document.documentElement.style.setProperty('--sheet-visible-height', `${valeur}px`);
-  // Recadrage de la carte seulement quand la zone couverte change (pas à chaque rendu).
-  if (valeur !== derniereCouverture) {
+  // Recadrage de la carte seulement quand la zone couverte change (ou après bascule de taille).
+  if (forcer || valeur !== derniereCouverture) {
     derniereCouverture = valeur;
     window.dispatchEvent(new CustomEvent('prime:chauffeur-geometrie'));
   }
@@ -505,8 +570,14 @@ function surDock(cle) {
     return;
   }
   // Toucher l'icône de l'écran ouvert rouvre sa fenêtre fermée ou réduite.
-  if (cleDock(s.screen) === cle && etatFenetre(s.screen) !== 'normale') {
-    changerEtat(s.screen, 'normale');
+  const etatCourant = etatFenetre(s.screen);
+  if (cleDock(s.screen) === cle && (etatCourant === 'fermee' || etatCourant === 'reduite')) {
+    changerEtat(
+      s.screen,
+      etatCourant === 'fermee'
+        ? (avantFermeture[s.screen] ?? avantReduction[s.screen] ?? etatDefaut(s.screen))
+        : (avantReduction[s.screen] ?? etatDefaut(s.screen)),
+    );
     return;
   }
   if (cle === 'tournee') {
@@ -514,44 +585,206 @@ function surDock(cle) {
     if (cible.screen === s.screen) return;
     setState(cible);
   } else if (cle === 'calendrier') {
-    if (s.screen === SCREENS.HISTORY) return;
+    if (s.screen === SCREENS.HISTORY && !s.historyReturnScreen) return;
     if (actionsDock.calendrier) actionsDock.calendrier();
-    else setState({ screen: SCREENS.HISTORY });
+    else setState({ screen: SCREENS.HISTORY, historyReturnScreen: null });
+  } else if (cle === 'preparation') {
+    if (s.screen !== SCREENS.PREPARATION) setState({ screen: SCREENS.PREPARATION });
+  } else if (cle === 'produits') {
+    if (s.screen !== SCREENS.PRODUITS) setState({ screen: SCREENS.PRODUITS });
+  } else if (cle === 'historique') {
+    if (s.screen === SCREENS.HISTORIQUE_CHAUFFEUR) return;
+    setState({ screen: SCREENS.HISTORIQUE_CHAUFFEUR, historyDetail: null, historyReturnScreen: null });
+  } else if (cle === 'envois') {
+    if (s.screen === SCREENS.ENVOIS) return;
+    setState({ screen: SCREENS.ENVOIS });
   } else if (cle === 'reglages') {
     if (s.screen !== SCREENS.SETTINGS) setState({ screen: SCREENS.SETTINGS });
   }
 }
 
-function construireDock() {
-  dock = el('nav', { className: 'lg ch-dock', attrs: { id: 'ch-dock', 'aria-label': 'Navigation' } });
-  const entrees = [['tournee', 'Tournée'], ['calendrier', 'Calendrier'], ['installer', 'Installer'], ['reglages', 'Réglages']];
+export const ENTREES_DOCK_CHAUFFEUR = [
+  ['tournee', 'Tournée'],
+  ['calendrier', 'Calendrier'],
+  ['historique', 'Historique'],
+  ['envois', 'Envois'],
+  ['reglages', 'Réglages'],
+  ['installer', 'Installer'],
+];
+
+const ENTREES_DOCK_PREPARATEUR = [
+  ['preparation', 'Préparation'],
+  ['produits', 'Produits'],
+  ['reglages', 'Réglages'],
+];
+
+let dockEstPreparateur = null;
+
+function remplirBoutonsDock(estPrep) {
+  if (!dock) return;
+  dockEstPreparateur = estPrep;
+  const entrees = estPrep ? ENTREES_DOCK_PREPARATEUR : ENTREES_DOCK_CHAUFFEUR;
+  const noeuds = [];
   for (const [cle, nom] of entrees) {
     const ic = el('span', { className: 'ch-ic', style: { background: ICONES[cle].fond } });
     ic.innerHTML = ICONES[cle].svg;
-    dock.append(el('button', {
+    const badge = (cle === 'calendrier' || cle === 'envois')
+      ? el('span', { className: 'dock-badge dock-badge--rouge ch-di__badge', attrs: { hidden: 'hidden', 'aria-hidden': 'true' } })
+      : null;
+    noeuds.push(el('button', {
       type: 'button',
       className: 'ch-di',
       dataset: { cle },
       attrs: { type: 'button', 'aria-label': nom },
       on: { click: () => surDock(cle) },
-    }, [ic, el('span', { className: 'ch-di__nom', text: nom }), el('i', { className: 'ch-di__dot', attrs: { 'aria-hidden': 'true' } })]));
+    }, [ic, badge, el('span', { className: 'ch-di__nom', text: nom }), el('i', { className: 'ch-di__dot', attrs: { 'aria-hidden': 'true' } })]));
   }
+  dock.replaceChildren(...noeuds);
+}
+
+function chargerModulesEnvois() {
+  if (!modulesEnvoisPromise) {
+    modulesEnvoisPromise = Promise.all([
+      import('./livraison/stockage.js'),
+      import('./livraison/envoi.js'),
+      import('./sync-queue.js'),
+    ]);
+  }
+  return modulesEnvoisPromise;
+}
+
+function appartientUtilisateurCourant(item, userId) {
+  if (!userId) return true;
+  if (item?.utilisateur_id === undefined || item?.utilisateur_id === null || item?.utilisateur_id === '') return true;
+  return String(item.utilisateur_id) === String(userId);
+}
+
+async function rafraichirBadgeEnvois() {
+  if (!dock || dock.hidden || dockEstPreparateur) return;
+  const btn = dock.querySelector('.ch-di[data-cle="envois"]');
+  if (!btn || btn.hidden) return;
+  const badge = btn.querySelector('.ch-di__badge');
+  if (!badge) return;
+
+  try {
+    const [stockage, envoi, syncQueue] = await chargerModulesEnvois();
+    const userId = getUtilisateur()?.id ? String(getUtilisateur().id) : null;
+    const [ops, toutesPhotos, opsRejeteesMeta, evenements] = await Promise.all([
+      stockage.listerOperations().catch(() => []),
+      stockage.listerToutesPhotos().catch(() => []),
+      stockage.lireMeta('operations_rejetees').catch(() => []),
+      syncQueue.nombreEnAttente().catch(() => 0),
+    ]);
+
+    const opsUser = (Array.isArray(ops) ? ops : []).filter((o) => appartientUtilisateurCourant(o, userId));
+    const photosUser = (Array.isArray(toutesPhotos) ? toutesPhotos : []).filter((p) => p && appartientUtilisateurCourant(p, userId));
+    const photosAttente = photosUser.filter((p) => p.envoye === false && p.rejetee !== true && p.blob);
+    const photosRefusees = photosUser.filter((p) => p.rejetee === true);
+    const opsRejetees = (Array.isArray(opsRejeteesMeta) ? opsRejeteesMeta : []).filter((o) => appartientUtilisateurCourant(o, userId));
+
+    const stFile = envoi.etatFile();
+    const enAttente = opsUser.length + photosAttente.length + (Number(evenements) || 0);
+    const aProbleme = opsRejetees.length > 0
+      || photosRefusees.length > 0
+      || opsUser.some((o) => (Number(o.essais) || 0) >= 3)
+      || photosAttente.some((p) => (Number(p.essais) || 0) >= 3)
+      || Boolean(stFile.blocage);
+
+    if (aProbleme) {
+      badge.textContent = '!';
+      badge.classList.remove('dock-badge--bleu');
+      badge.classList.add('dock-badge--rouge');
+      badge.hidden = false;
+      btn.setAttribute('aria-label', 'Envois (problème à régler)');
+    } else if (enAttente > 0) {
+      badge.textContent = enAttente > 99 ? '99+' : String(enAttente);
+      badge.classList.remove('dock-badge--rouge');
+      badge.classList.add('dock-badge--bleu');
+      badge.hidden = false;
+      btn.setAttribute('aria-label', `Envois (${enAttente} en attente)`);
+    } else {
+      badge.textContent = '';
+      badge.hidden = true;
+      btn.setAttribute('aria-label', 'Envois');
+    }
+    btn.classList.toggle('is-syncing', Boolean(stFile.enCours));
+  } catch {
+    // Ne jamais bloquer le Dock si IndexedDB échoue.
+  }
+}
+
+function construireDock() {
+  dock = el('nav', { className: 'lg ch-dock', attrs: { id: 'ch-dock', 'aria-label': 'Navigation' } });
+  remplirBoutonsDock(getUtilisateur()?.role === 'preparateur');
   document.body.append(dock);
   window.addEventListener('appinstalled', () => majDock());
+  window.addEventListener('pl:livraison-config', () => majDock());
+  window.addEventListener('pl-livraison-sync', () => {
+    if (actif && !dock?.hidden) void rafraichirBadgeEnvois();
+  });
+  window.addEventListener('pl-sync', () => {
+    if (actif && !dock?.hidden) void rafraichirBadgeEnvois();
+  });
 }
 
 function majDock() {
   if (!dock) return;
   dock.hidden = !actif;
+  const estPrep = getUtilisateur()?.role === 'preparateur';
+  if (dockEstPreparateur !== estPrep) {
+    remplirBoutonsDock(estPrep);
+  }
   const installee = isStandalone();
+  const activiteActive = Boolean(getConfigLivraison()?.activite);
   const installer = dock.querySelector('.ch-di[data-cle="installer"]');
   if (installer) installer.hidden = installee;
-  dock.classList.toggle('ch-dock--3', installee);
+  const envois = dock.querySelector('.ch-di[data-cle="envois"]');
+  if (envois) envois.hidden = estPrep || !activiteActive;
+
+  const nbVisibles = Array.from(dock.querySelectorAll('.ch-di')).filter((b) => !b.hidden).length;
+  dock.classList.toggle('ch-dock--4', !estPrep && nbVisibles <= 4);
+  dock.classList.toggle('ch-dock--6', !estPrep && nbVisibles >= 6);
+
   const allume = cleDock(ecranCourant);
   for (const item of dock.querySelectorAll('.ch-di')) {
     if (item.dataset.cle === allume) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   }
+  appliquerBadgeCalendrier();
+
+  if (actif && !estPrep && activiteActive) {
+    if (!minuterieEnvois) {
+      minuterieEnvois = window.setInterval(() => {
+        if (actif && !dock?.hidden) void rafraichirBadgeEnvois();
+      }, 5000);
+    }
+    void rafraichirBadgeEnvois();
+  } else if (minuterieEnvois) {
+    window.clearInterval(minuterieEnvois);
+    minuterieEnvois = 0;
+  }
+}
+
+function appliquerBadgeCalendrier() {
+  if (!dock) return;
+  const cal = dock.querySelector('.ch-di[data-cle="calendrier"]');
+  const badge = cal?.querySelector('.ch-di__badge');
+  if (!badge) return;
+  if (badgeCalendrierCount > 0) {
+    badge.textContent = badgeCalendrierCount > 99 ? '99+' : String(badgeCalendrierCount);
+    badge.hidden = false;
+    cal.setAttribute('aria-label', `Calendrier (${badgeCalendrierCount} notification${badgeCalendrierCount > 1 ? 's' : ''})`);
+  } else {
+    badge.textContent = '';
+    badge.hidden = true;
+    cal.setAttribute('aria-label', 'Calendrier');
+  }
+}
+
+/** Met à jour la pastille rouge de notifications non lues sur l'icône Calendrier du Dock. */
+export function majBadgeCalendrier(count) {
+  badgeCalendrierCount = Math.max(0, Number(count) || 0);
+  appliquerBadgeCalendrier();
 }
 
 /* ------------------------------------------------------------------ Barre de titre : informations */
@@ -618,6 +851,8 @@ export function majChauffeurLg(state, chauffeur) {
 }
 
 /** Recalcule les marges de la carte (rotation, clavier, redimensionnement). */
-window.addEventListener('resize', () => {
-  if (actif) majMargesCarte(ECRANS_FENETRE.has(ecranCourant) ? etatFenetre() : 'normale');
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('resize', () => {
+    if (actif) majMargesCarte(ECRANS_FENETRE.has(ecranCourant) ? etatFenetre() : 'normale');
+  });
+}
