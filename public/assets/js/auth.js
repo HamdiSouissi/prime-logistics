@@ -367,10 +367,10 @@ export async function purgerDonneesLocales() {
   await Promise.all(BASES_PERSONNELLES.map((nom) => viderBase(nom)));
 }
 
-/** V1.2 Design LG : l'encadrement (admin, dispatcher) atterrit sur le Planning. */
+/** V1.4 : l'encadrement (admin, dispatcher) atterrit sur l'onglet Tournées (tracés de chaque tournée). */
 function ecranAccueil() {
   if (utilisateur?.role === 'preparateur') return SCREENS.PREPARATION;
-  return utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role) ? SCREENS.PLANNING : SCREENS.HOME;
+  return utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role) ? SCREENS.TOURTYPES : SCREENS.HOME;
 }
 
 /** Rouvre l'application sur l'écran d'avant la bascule (accueil par défaut). */
@@ -401,8 +401,8 @@ export function applyAuthOutcome(outcome) {
       }
     } else if (outcome.outcome === 'session' && getState().screen === SCREENS.HOME
       && utilisateur !== null && utilisateur.role !== 'chauffeur') {
-      // V1.2 Design LG : au démarrage, l'encadrement démarre sur le Planning et le préparateur sur Préparation.
-      setState({ screen: utilisateur.role === 'preparateur' ? SCREENS.PREPARATION : SCREENS.PLANNING });
+      // V1.4 : au démarrage, l'encadrement démarre sur l'onglet Tournées et le préparateur sur Préparation.
+      setState({ screen: utilisateur.role === 'preparateur' ? SCREENS.PREPARATION : SCREENS.TOURTYPES });
     }
     if (outcome.outcome === 'session' && !utilisateur?.doitChangerMdp
       && utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {

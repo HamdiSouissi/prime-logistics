@@ -231,12 +231,12 @@ function construireCarteMotifs() {
           ouvrirAlerte({
             icone: 'trash',
             titre: `Supprimer le motif « ${motif} » ?`,
-            actions: [
-              { libelle: 'Annuler', role: 'annuler' },
+            boutons: [
+              { libelle: 'Annuler', role: 'cancel' },
               {
                 libelle: 'Supprimer',
-                role: 'destructif',
-                action: () => {
+                role: 'destructive',
+                onClick: () => {
                   donnees.motifs_bl = donnees.motifs_bl.filter((m) => m !== motif);
                   planifierSauvegarde();
                 },

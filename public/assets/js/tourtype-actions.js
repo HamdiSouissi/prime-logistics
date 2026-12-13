@@ -113,6 +113,7 @@ export function invaliderVuesTourtypes() {
   viderCachePlanning();
   setState({ planningWeek: null, planningStats: null, affectationOptions: null });
   void import('./screens/repartition.js').then((m) => m.invaliderCacheRepartition?.());
+  void import('./map.js').then((m) => m.invaliderTracesTourTypes?.());
 }
 
 /** Nouvelle tournée type « Tournée N » puis ouverture du détail vide. */

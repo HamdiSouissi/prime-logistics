@@ -35,7 +35,6 @@ let hoteFenetre = null;          // nœud .win-body de la fenêtre basse à mett
 let clickTour = null;            // rappel de clic sur une carte de tournée
 let surCharge = null;            // rappel après chargement réussi de live.today
 let generation = 0;              // invalide les appels asynchrones après sortie de l'écran
-const repliees = new Set();    // tournées terminées repliées par l'utilisateur
 const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
 const echecsAcquittes = new Set(); // échecs déjà fermés ou ouverts par l'utilisateur
 let dernierSuccesLf = '--:--';
@@ -506,19 +505,13 @@ function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
   const chiffres = chiffresDirect(liste);
   const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
   const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
-  const terminees = trierTournees(liste.filter((tour) => tour.statut === 'terminee'));
+  // V1.4 : une tournée terminée quitte « En direct » (elle reste dans l'Historique) ;
+  // ses livraisons et échecs restent comptés dans les chiffres du jour.
+  const toutesTerminees = liste.length > 0 && liste.every((tour) => tour.statut === 'terminee');
 
   const cartes = [];
   enCours.forEach((tour) => cartes.push(carteTournee(tour, [], onClickTour ? () => onClickTour(tour) : null)));
   pasParties.forEach((tour) => cartes.push(carteTournee(tour, [], null)));
-  terminees.forEach((tour) => {
-    const replie = repliees.has(tour.id);
-    cartes.push(carteTournee(tour,
-      replie ? [] : [el('div', { className: 'sub num', text: `Terminée à ${heureCourte(tour.fin_reelle)}` })],
-      () => {
-        if (repliees.has(tour.id)) repliees.delete(tour.id); else repliees.add(tour.id);
-      }));
-  });
 
   const kpis = el('div', { className: 'gc sd-kpis' }, [
     el('div', { className: 'sd-kpi' }, [
@@ -541,7 +534,10 @@ function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
 
   const listWrap = el('div', { className: 'sd-list' }, cartes.length > 0
     ? cartes
-    : [el('div', { className: 'gc sd-empty', text: 'Aucune tournée prévue pour aujourd’hui.' })]);
+    : [el('div', {
+      className: 'gc sd-empty',
+      text: toutesTerminees ? 'Toutes les tournées du jour sont terminées.' : 'Aucune tournée prévue pour aujourd’hui.',
+    })]);
 
   return [kpis, horsLigne ? bandeauHorsLigne() : null, listWrap].filter(Boolean);
 }

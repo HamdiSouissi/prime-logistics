@@ -156,6 +156,7 @@ export function setAffichageCarte({ points, traces } = {}) {
     }
   }
   bureauLiveLayer?.eachLayer?.((layer) => appliquerVisibiliteTrace(layer));
+  tracesTourTypesLayer?.eachLayer?.((layer) => appliquerVisibiliteTrace(layer));
   const arrowsPane = map?.getPane?.('route-arrows');
   if (arrowsPane) {
     arrowsPane.style.display = !estBureau || afficherTracesCarte ? '' : 'none';
@@ -414,6 +415,8 @@ export function initMap(dataset) {
   userLayer = L.layerGroup().addTo(map);
   bureauLiveLayer = L.featureGroup().addTo(map);
   bureauLiveLayer.on('layeradd', ({ layer }) => appliquerVisibiliteTrace(layer));
+  tracesTourTypesLayer = L.featureGroup().addTo(map);
+  tracesTourTypesLayer.on('layeradd', ({ layer }) => appliquerVisibiliteTrace(layer));
   repartitionLayer = L.layerGroup().addTo(map);
   tourTypePickerLayer = L.layerGroup().addTo(map);
   placesLayer = L.layerGroup();
@@ -979,6 +982,88 @@ export function setProvisionalPin(point) {
   }
 }
 
+// V1.4 — Accueil du bureau (onglet Tournées) : le tracé routier de chaque tournée type,
+// à la couleur de la tournée (même couleur que dans la liste), du dépôt au dépôt.
+let tracesTourTypesLayer = null;
+let tracesTourTypesDonnees = null; // [{ couleur, suite: [lat, lng][] }]
+let tracesTourTypesCle = '';
+let tracesTourTypesChargeLe = 0;
+let tracesTourTypesEnCours = null;
+const DUREE_TRACES_TOURTYPES_MS = 60_000;
+
+function chargerTracesTourTypes(depot, retourDepot, cle) {
+  if (tracesTourTypesEnCours) return tracesTourTypesEnCours;
+  tracesTourTypesEnCours = (async () => {
+    try {
+      const { getTourTypesAffichage, resolveTourTypePlaces } = await import('./v11.js');
+      const { couleurTournee } = await import('./bureau-format.js');
+      const tourTypes = await getTourTypesAffichage();
+      const noms = tourTypes.map((t) => t.name);
+      const donnees = [];
+      for (const tt of tourTypes) {
+        const lieux = (await resolveTourTypePlaces(tt))
+          .filter((p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+        if (lieux.length === 0) continue;
+        const suite = [[depot.lat, depot.lng], ...lieux.map((p) => [Number(p.lat), Number(p.lng)])];
+        if (retourDepot) suite.push([depot.lat, depot.lng]);
+        donnees.push({ couleur: couleurTournee(tt.name, noms), suite });
+      }
+      tracesTourTypesDonnees = donnees;
+      tracesTourTypesCle = cle;
+      tracesTourTypesChargeLe = Date.now();
+    } catch {
+      tracesTourTypesDonnees = tracesTourTypesDonnees ?? [];
+    } finally {
+      tracesTourTypesEnCours = null;
+    }
+  })();
+  return tracesTourTypesEnCours;
+}
+
+/** Halos blancs d'abord, puis les traits de couleur, pour qu'un tracé ne coupe pas les autres. */
+function dessinerTracesTourTypes() {
+  if (!tracesTourTypesLayer) return;
+  tracesTourTypesLayer.clearLayers();
+  if (!Array.isArray(tracesTourTypesDonnees)) return;
+  const lignes = [];
+  for (const { couleur, suite } of tracesTourTypesDonnees) {
+    for (const coords of tronconsRoutiers(suite)) {
+      if (coords.length >= 2) lignes.push({ couleur, coords });
+    }
+  }
+  for (const { coords } of lignes) {
+    L.polyline(coords, {
+      color: '#FFFFFF', weight: 8, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false,
+    }).addTo(tracesTourTypesLayer);
+  }
+  for (const { couleur, coords } of lignes) {
+    L.polyline(coords, {
+      color: couleur, weight: 4, opacity: 0.95, lineCap: 'round', lineJoin: 'round', interactive: false,
+    }).addTo(tracesTourTypesLayer);
+  }
+}
+
+function majTracesTourTypes(state, depot) {
+  const retourDepot = state.settings?.returnToDepot !== false;
+  const cle = `${depot.lat},${depot.lng},${retourDepot}`;
+  const perime = !tracesTourTypesDonnees
+    || cle !== tracesTourTypesCle
+    || lastScreen !== state.screen
+    || Date.now() - tracesTourTypesChargeLe > DUREE_TRACES_TOURTYPES_MS;
+  if (perime) {
+    void chargerTracesTourTypes(depot, retourDepot, cle).then(() => {
+      if (document.body?.dataset?.screen === 'tourtypes' && bodyHasClass('role-bureau')) dessinerTracesTourTypes();
+    });
+  }
+  dessinerTracesTourTypes();
+}
+
+/** Force la relecture des tracés des tournées types au prochain affichage de la carte. */
+export function invaliderTracesTourTypes() {
+  tracesTourTypesDonnees = null;
+  tracesTourTypesChargeLe = 0;
+}
+
 /** Redessine marqueurs et tracé selon l'écran courant. */
 export function renderMap(state) {
   if (!map) return;
@@ -992,6 +1077,7 @@ export function renderMap(state) {
   setMapInteractive(!modeBureauCarte || bureauInteractif || estBureauOrdinateur());
 
   markersLayer.clearLayers();
+  if (!(modeBureauCarte && bodyHasClass('role-bureau') && state.screen === 'tourtypes')) tracesTourTypesLayer?.clearLayers();
   // V1.3.x : l'Historique dessine son propre tracé (comme En direct) : pas de points enregistrés.
   if (!modeBureauCarte || state.screen === 'tourtype' || state.screen === 'endirect' || state.screen === 'historique' || state.screen === 'repartition') placesLayer?.clearLayers();
   stopMarkers.clear();
@@ -1023,6 +1109,9 @@ export function renderMap(state) {
         lastBounds = L.latLngBounds([depotPoint]);
         if (state.screen !== 'endirect' && state.screen !== 'historique' && state.screen !== 'repartition' && lastScreen !== state.screen) {
           map.setView(depotPoint, 13, { animate: false });
+        }
+        if (state.screen === 'tourtypes' && bodyHasClass('role-bureau')) {
+          majTracesTourTypes(state, { lat: depot.lat, lng: depotLng });
         }
       }
       // Par défaut : tous les points enregistrés sur la carte (sauf En direct et Répartition, qui ont leurs propres tracés).

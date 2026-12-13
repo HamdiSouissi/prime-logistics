@@ -11109,7 +11109,8 @@ body.role-bureau [data-ecran="historique"] .tb {
   padding: 0 8px 0 14px;
 }
 
-body.role-bureau [data-ecran="historique"] .hi-export {
+body.role-bureau [data-ecran="historique"] .hi-export,
+body.role-bureau [data-ecran="tournees"] .hi-export {
   height: 30px;
   padding: 0 14px;
   border: 0;
@@ -11298,8 +11299,10 @@ body.role-bureau [data-ecran="historique"] .hi-tr.is-selection {
     "sel compte compte"
     "sel dep fin";
 }
-body.role-bureau [data-ecran="historique"] .hi-tr.is-cochee { background: rgba(10, 132, 255, .08); }
-body.role-bureau [data-ecran="historique"] .hi-sel-rond {
+body.role-bureau [data-ecran="historique"] .hi-tr.is-cochee,
+body.role-bureau [data-ecran="tournees"] .row.is-cochee { background: rgba(10, 132, 255, .08); }
+body.role-bureau [data-ecran="historique"] .hi-sel-rond,
+body.role-bureau [data-ecran="tournees"] .hi-sel-rond {
   grid-area: sel;
   align-self: center;
   justify-self: center;
@@ -11312,8 +11315,10 @@ body.role-bureau [data-ecran="historique"] .hi-sel-rond {
   border: 1.5px solid #C7C7CC;
   border-radius: 50%;
 }
-body.role-bureau [data-ecran="historique"] .hi-sel-rond.is-cochee { background: #0A84FF; border-color: #0A84FF; }
-body.role-bureau [data-ecran="historique"] .hi-sel-rond svg { display: block; animation: hi-coche-selection 160ms ease-out; }
+body.role-bureau [data-ecran="historique"] .hi-sel-rond.is-cochee,
+body.role-bureau [data-ecran="tournees"] .hi-sel-rond.is-cochee { background: #0A84FF; border-color: #0A84FF; }
+body.role-bureau [data-ecran="historique"] .hi-sel-rond svg,
+body.role-bureau [data-ecran="tournees"] .hi-sel-rond svg { display: block; animation: hi-coche-selection 160ms ease-out; }
 body.role-bureau [data-ecran="historique"] .hi-tr.is-supprimee {
   height: 0 !important;
   padding-top: 0;
@@ -11323,13 +11328,16 @@ body.role-bureau [data-ecran="historique"] .hi-tr.is-supprimee {
   overflow: hidden;
 }
 
-body.role-bureau [data-ecran="historique"] .hi-tb-actions {
+body.role-bureau [data-ecran="historique"] .hi-tb-actions,
+body.role-bureau [data-ecran="tournees"] .hi-tb-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 body.role-bureau [data-ecran="historique"] .hi-tout,
-body.role-bureau [data-ecran="historique"] .hi-termine {
+body.role-bureau [data-ecran="historique"] .hi-termine,
+body.role-bureau [data-ecran="tournees"] .hi-tout,
+body.role-bureau [data-ecran="tournees"] .hi-termine {
   height: 30px;
   padding: 0 2px;
   border: 0;
@@ -11341,12 +11349,15 @@ body.role-bureau [data-ecran="historique"] .hi-termine {
   cursor: pointer;
   white-space: nowrap;
 }
-body.role-bureau [data-ecran="historique"] .hi-termine { font-weight: 600; }
+body.role-bureau [data-ecran="historique"] .hi-termine,
+body.role-bureau [data-ecran="tournees"] .hi-termine { font-weight: 600; }
 
 body.role-bureau [data-ecran="historique"].hi-selection .hi-thead { display: none; }
-body.role-bureau [data-ecran="historique"].hi-selection .hi-body { padding-bottom: 86px; }
+body.role-bureau [data-ecran="historique"].hi-selection .hi-body,
+body.role-bureau [data-ecran="tournees"].hi-selection .win-body { padding-bottom: 86px; }
 
-body.role-bureau [data-ecran="historique"] .hi-barre-selection {
+body.role-bureau [data-ecran="historique"] .hi-barre-selection,
+body.role-bureau [data-ecran="tournees"] .hi-barre-selection {
   position: absolute;
   left: 12px;
   right: 12px;
@@ -11364,10 +11375,12 @@ body.role-bureau [data-ecran="historique"] .hi-barre-selection {
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08), 0 10px 26px rgba(0, 0, 0, .16);
   animation: hi-barre-selection-entree 220ms ease-out;
 }
-body.role-bureau [data-ecran="historique"] .hi-barre-selection.is-sortie {
+body.role-bureau [data-ecran="historique"] .hi-barre-selection.is-sortie,
+body.role-bureau [data-ecran="tournees"] .hi-barre-selection.is-sortie {
   animation: hi-barre-selection-sortie 200ms ease-in forwards;
 }
-body.role-bureau [data-ecran="historique"] .hi-barre-selection__compte {
+body.role-bureau [data-ecran="historique"] .hi-barre-selection__compte,
+body.role-bureau [data-ecran="tournees"] .hi-barre-selection__compte {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -11376,7 +11389,8 @@ body.role-bureau [data-ecran="historique"] .hi-barre-selection__compte {
   font-variant-numeric: tabular-nums;
   color: #1C1C1E;
 }
-body.role-bureau [data-ecran="historique"] .hi-barre-selection__supprimer {
+body.role-bureau [data-ecran="historique"] .hi-barre-selection__supprimer,
+body.role-bureau [data-ecran="tournees"] .hi-barre-selection__supprimer {
   flex: 0 0 auto;
   height: 36px;
   padding: 0 18px;
@@ -11389,7 +11403,8 @@ body.role-bureau [data-ecran="historique"] .hi-barre-selection__supprimer {
   font-weight: 600;
   cursor: pointer;
 }
-body.role-bureau [data-ecran="historique"] .hi-barre-selection__supprimer:disabled {
+body.role-bureau [data-ecran="historique"] .hi-barre-selection__supprimer:disabled,
+body.role-bureau [data-ecran="tournees"] .hi-barre-selection__supprimer:disabled {
   opacity: .4;
   cursor: default;
 }
@@ -12398,7 +12413,10 @@ body.role-bureau [data-ecran="historique"] .hi-btn--supprimer {
   body.role-bureau [data-ecran="historique"] .hi-tr { transition: none; }
   body.role-bureau [data-ecran="historique"] .hi-sel-rond svg,
   body.role-bureau [data-ecran="historique"] .hi-barre-selection,
-  body.role-bureau [data-ecran="historique"] .hi-barre-selection.is-sortie { animation: none; }
+  body.role-bureau [data-ecran="historique"] .hi-barre-selection.is-sortie,
+  body.role-bureau [data-ecran="tournees"] .hi-sel-rond svg,
+  body.role-bureau [data-ecran="tournees"] .hi-barre-selection,
+  body.role-bureau [data-ecran="tournees"] .hi-barre-selection.is-sortie { animation: none; }
 }
 
 /* === Lot A — État & diagnostic notifications push === */

@@ -847,14 +847,48 @@ export function calerPanneauDansEcran(panneau) {
   }
 }
 
-export function fermerPanneauBarre({ rendreFocus = false } = {}) {
+// Animations des menus façon macOS : apparition rapide depuis le titre, passage instantané
+// d'un menu à l'autre, clignotement de l'élément choisi puis fondu à la fermeture.
+const DUREE_SORTIE_MENU = 200;
+const DUREE_CLIGNOTEMENT_MENU = 200;
+
+function mouvementReduitMenu() {
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+function arreterAnimationPanneau(panneau) {
+  if (panneau._plSortie) window.clearTimeout(panneau._plSortie);
+  panneau._plSortie = 0;
+  panneau.classList.remove('pl-anim-entree', 'pl-anim-sortie');
+  for (const choisi of panneau.querySelectorAll('.pl-menu__item--choisi')) choisi.classList.remove('pl-menu__item--choisi');
+}
+
+function cacherPanneau(panneau, { anime = true, delai = 0 } = {}) {
+  arreterAnimationPanneau(panneau);
+  const finir = () => {
+    panneau._plSortie = 0;
+    panneau.classList.remove('pl-anim-sortie');
+    for (const choisi of panneau.querySelectorAll('.pl-menu__item--choisi')) choisi.classList.remove('pl-menu__item--choisi');
+    panneau.hidden = true;
+    panneau.style.transform = '';
+  };
+  if (!anime || mouvementReduitMenu()) {
+    finir();
+    return;
+  }
+  panneau._plSortie = window.setTimeout(() => {
+    panneau.classList.add('pl-anim-sortie');
+    panneau._plSortie = window.setTimeout(finir, DUREE_SORTIE_MENU);
+  }, delai);
+}
+
+export function fermerPanneauBarre({ rendreFocus = false, anime = true, delai = 0 } = {}) {
   if (!panneauOuvert) return;
   const { bouton, panneau, onFermer } = panneauOuvert;
   panneauOuvert = null;
   bouton.classList.remove('is-open');
   bouton.setAttribute('aria-expanded', 'false');
-  panneau.hidden = true;
-  panneau.style.transform = '';
+  cacherPanneau(panneau, { anime, delai });
   onFermer?.();
   if (rendreFocus && bouton.isConnected) {
     bouton.focus({ preventScroll: true });
@@ -895,7 +929,10 @@ export function construireContenuMenu(panneau, items) {
         click: (event) => {
           event.stopPropagation();
           if (disabled) return;
-          fermerPanneauBarre();
+          // macOS : l'élément choisi clignote, puis le menu s'efface.
+          const reduit = mouvementReduitMenu();
+          if (!reduit) btn.classList.add('pl-menu__item--choisi');
+          fermerPanneauBarre({ delai: reduit ? 0 : DUREE_CLIGNOTEMENT_MENU });
           item.action?.();
         },
       },
@@ -913,9 +950,17 @@ export function ouvrirPanneauBarre({ id, bouton, panneau, estMenuGauche = false,
     fermerPanneauBarre();
     return;
   }
-  fermerPanneauBarre();
+  // Passage d'un menu à un autre (survol ou flèches) : l'ancien disparaît aussitôt,
+  // le nouveau s'ouvre avec la même animation qu'au clic.
+  fermerPanneauBarre({ anime: false });
+  arreterAnimationPanneau(panneau);
   onOuvrir?.(panneau);
   panneau.hidden = false;
+  if (!mouvementReduitMenu()) {
+    void panneau.offsetWidth;
+    panneau.classList.add('pl-anim-entree');
+    panneau.addEventListener('animationend', () => panneau.classList.remove('pl-anim-entree'), { once: true });
+  }
   bouton.classList.add('is-open');
   bouton.setAttribute('aria-expanded', 'true');
   panneauOuvert = { id, bouton, panneau, estMenuGauche, onFermer };

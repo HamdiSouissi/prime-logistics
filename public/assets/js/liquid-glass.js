@@ -102,7 +102,7 @@ const DESTINATIONS = [
 
 let dock = null;
 let depotDock = true;
-let dernierEcranBureau = SCREENS.PLANNING;
+let dernierEcranBureau = SCREENS.TOURTYPES;
 let etaitBureau = null;
 let compteursBureau = { points: null, tournees: null, problemes: null };
 let timerCompteursDock = null;
@@ -238,7 +238,7 @@ export function barreTitre({ titre, droite = null }) {
 
 /** Retourne au dernier écran bureau ouvert (depuis « Ma tournée »). */
 export function revenirAuBureau() {
-  setState({ screen: dernierEcranBureau || SCREENS.PLANNING });
+  setState({ screen: dernierEcranBureau || SCREENS.TOURTYPES });
 }
 
 /** Bouton verre « ‹ Bureau » affiché en haut à gauche dans « Ma tournée ». */

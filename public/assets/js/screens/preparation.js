@@ -200,12 +200,12 @@ async function ouvrirFeuillePreparerPoint({ cle, lieuId, date, brouillonInitial 
     ouvrirAlerte({
       icone: 'warning',
       titre: 'Abandonner cette préparation ?',
-      actions: [
-        { libelle: 'Continuer', role: 'annuler' },
+      boutons: [
+        { libelle: 'Continuer', role: 'cancel' },
         {
           libelle: 'Abandonner',
           role: 'destructive',
-          action: async () => {
+          onClick: async () => {
             await ecrireBrouillon(null);
             fermerFeuille(entree);
             if (racineCourante && !racineCourante.hidden) await dessiner(racineCourante);
@@ -292,9 +292,9 @@ async function ouvrirFeuillePreparerPoint({ cle, lieuId, date, brouillonInitial 
                 ouvrirAlerte({
                   icone: 'refresh',
                   titre: 'Remplacer les lignes actuelles ?',
-                  actions: [
-                    { libelle: 'Annuler', role: 'annuler' },
-                    { libelle: 'Remplacer', role: 'confirmer', action: appliquer },
+                  boutons: [
+                    { libelle: 'Annuler', role: 'cancel' },
+                    { libelle: 'Remplacer', role: 'default', onClick: appliquer },
                   ],
                 });
               } else {

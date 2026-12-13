@@ -25,7 +25,7 @@ import { renderEquipe } from './screens/equipe.js';
 import { renderRgpd } from './screens/rgpd.js';
 import { renderShare } from './screens/share.js';
 import { renderFailure, cancelFailure } from './screens/failure.js';
-import { renderTourTypes } from './screens/tourtypes.js';
+import { quitterTourTypes, renderTourTypes } from './screens/tourtypes.js';
 import { renderTourTypeDetail } from './screens/tourtype.js';
 import { renderAddPoint } from './screens/addpoint.js';
 import { renderImportReview } from './screens/importreview.js';
@@ -635,6 +635,7 @@ function render() {
   }
   if (state.screen === SCREENS.FAILURE) safeRender(() => renderFailure(roots.failure, state));
   if (state.screen === SCREENS.TOURTYPES) safeRender(() => renderTourTypes(roots.tourtypes, state));
+  if (state.screen !== SCREENS.TOURTYPES) quitterTourTypes();
   if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
   if (state.screen === SCREENS.ADDPOINT) safeRender(() => renderAddPoint(roots.addpoint, state));
   if (state.screen === SCREENS.IMPORTREVIEW) safeRender(() => renderImportReview(roots.importreview, state));

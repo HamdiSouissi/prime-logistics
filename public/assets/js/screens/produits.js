@@ -203,12 +203,12 @@ export function ouvrirFeuilleProduit(produit = null) {
               icone: 'trash',
               titre: `Désactiver « ${produit.libelle} » ?`,
               message: 'Il ne sera plus proposé.',
-              actions: [
-                { libelle: 'Annuler', role: 'annuler' },
+              boutons: [
+                { libelle: 'Annuler', role: 'cancel' },
                 {
                   libelle: 'Désactiver',
-                  role: 'destructif',
-                  action: async () => {
+                  role: 'destructive',
+                  onClick: async () => {
                     try {
                       await apiRequest('produits.desactiver', { id: produit.id });
                       await desactiverLocal(produit.id);
