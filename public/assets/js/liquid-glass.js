@@ -42,6 +42,8 @@ export const ECRANS_BUREAU = new Set([
   SCREENS.POINTS,
   SCREENS.REPARTITION,
   SCREENS.TOURNEE_LIBRE,
+  SCREENS.ACTIVITE,
+  SCREENS.PARAMETRES_LIVRAISON,
 ]);
 
 /** Écrans partagés entre chauffeur et bureau (déplacés dans #bureau-root au besoin). */
@@ -212,7 +214,7 @@ export async function rafraichirCompteursDock(estReessai = false) {
 export function cleDockPourEcran(ecran) {
   if (ecran === SCREENS.AFFECTATION || ecran === SCREENS.TOURNEE_LIBRE || ecran === SCREENS.PROBLEMES) return 'planning';
   if (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT) return 'tournees';
-  if (ecran === SCREENS.RGPD) return 'reglages';
+  if (ecran === SCREENS.RGPD || ecran === SCREENS.ACTIVITE || ecran === SCREENS.PARAMETRES_LIVRAISON) return 'reglages';
   return DESTINATIONS.find((d) => d.ecran === ecran)?.cle ?? null;
 }
 

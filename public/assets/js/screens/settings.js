@@ -15,7 +15,7 @@ import { lireVersionServiceWorker } from '../pwa.js';
 import { dayKey, listTours } from '../history-store.js';
 import { exportRows, historyExportTable } from '../import-actions.js';
 import { apiRequest, derniereSynchro, formaterErreurApi } from '../api.js';
-import { getUtilisateur, getEntreprise, getApercu, majEntrepriseReglages, apresDeconnexion, purgerDonneesLocales } from '../auth.js';
+import { getUtilisateur, getEntreprise, getApercu, getConfigLivraison, majEntrepriseReglages, apresDeconnexion, purgerDonneesLocales } from '../auth.js';
 import { ouvrirEquipe } from '../equipe-actions.js';
 import { createAutocomplete } from '../autocomplete.js';
 import { getGeocodeBias } from '../geo.js';
@@ -2074,8 +2074,14 @@ function editDepartTimeBureau(departActuel) {
   });
 }
 
-function ligneReglageBureau({ svg, ton, titre, valeur = '', onClick }) {
-  return el('button', { type: 'button', className: 'row', on: { click: onClick } }, [
+function ligneReglageBureau({ svg, ton, titre, valeur = '', disabled = false, onClick }) {
+  return el('button', {
+    type: 'button',
+    className: 'row',
+    style: disabled ? { opacity: '.45', cursor: 'default' } : undefined,
+    attrs: disabled ? { disabled: 'disabled', 'aria-disabled': 'true' } : {},
+    on: disabled ? {} : { click: onClick },
+  }, [
     el('span', { className: `sq rg-sq--${ton}`, attrs: { 'aria-hidden': 'true' } }, [svgReglage(svg)]),
     document.createTextNode(titre),
     valeur !== ''
@@ -2152,6 +2158,31 @@ function renderSettingsBureau(root) {
         onClick: () => editDepartTimeBureau(departActuel),
       }),
     ]),
+    ...(utilisateur?.role === 'admin'
+      ? (() => {
+        const cfgLiv = getConfigLivraison();
+        const activiteChoisie = cfgLiv?.activite === 'produits_frais';
+        return [
+          el('p', { className: 'cap', style: { margin: '10px 4px -4px' }, text: 'LIVRAISON' }),
+          el('div', { className: 'gc' }, [
+            ligneReglageBureau({
+              svg: SVG_RG_DEPOT,
+              ton: 'export',
+              titre: 'Type d’activité',
+              valeur: activiteChoisie ? 'Produits frais en magasin' : 'À choisir',
+              onClick: () => setState({ screen: SCREENS.ACTIVITE }),
+            }),
+            ligneReglageBureau({
+              svg: SVG_RG_HORLOGE,
+              ton: 'gris',
+              titre: 'Paramètres de livraison',
+              disabled: !activiteChoisie,
+              onClick: () => setState({ screen: SCREENS.PARAMETRES_LIVRAISON }),
+            }),
+          ]),
+        ];
+      })()
+      : []),
     el('div', { className: 'gc' }, [
       ligneReglageBureau({
         svg: SVG_RG_CADENAS,

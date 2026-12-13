@@ -27,6 +27,8 @@ let demarre = false;
 let modeCompte = false;
 // V1.3.1 « Voir en tant que » : { par, compte } quand la session affiche un autre compte.
 let apercu = null;
+// V1.4 : configuration livraison en mémoire (activite, protocoles, motifs_bl, photos_conservation_j).
+let configLivraison = null;
 
 /** Rappel d'api.js : une réponse 401 UNAUTHENTICATED en cours d'utilisation. */
 function sessionExpiree() {
@@ -151,6 +153,42 @@ export function getEntreprise() {
   return entreprise;
 }
 
+export function getConfigLivraison() {
+  return configLivraison;
+}
+
+export function setConfigLivraison(cfg) {
+  configLivraison = cfg && typeof cfg === 'object' ? cfg : null;
+  window.dispatchEvent(new CustomEvent('pl:livraison-config', { detail: configLivraison }));
+}
+
+export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
+  try {
+    const cfg = await apiRequest('livraison.config', {});
+    setConfigLivraison(cfg);
+    if (
+      proposerSiAdmin
+      && utilisateur?.role === 'admin'
+      && !apercu
+      && cfg?.activite === null
+    ) {
+      let dejaPropose = false;
+      try {
+        dejaPropose = window.sessionStorage?.getItem('pl.activite.propose') === '1';
+        if (!dejaPropose) window.sessionStorage?.setItem('pl.activite.propose', '1');
+      } catch {
+        // sessionStorage indisponible
+      }
+      if (!dejaPropose) {
+        setState({ screen: SCREENS.ACTIVITE });
+      }
+    }
+    return cfg;
+  } catch {
+    return configLivraison;
+  }
+}
+
 /**
  * V1.2 M4d — Mise à jour locale des réglages d'entreprise (durées d'arrêt
  * modifiées par l'encadrement) : l'objet en mémoire reflète immédiatement
@@ -187,6 +225,7 @@ export function apresConnexion(data, motDePasseSaisi) {
   if (utilisateur !== null && utilisateur.role !== 'chauffeur') {
     void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
   }
+  void chargerConfigLivraison({ proposerSiAdmin: true });
   void synchroniserAbonnementPush();
   void proposerNotificationsSiPertinent();
   return 'app';
@@ -200,6 +239,7 @@ export function apresChangementMdp() {
   if (utilisateur !== null && utilisateur.role !== 'chauffeur') {
     void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
   }
+  void chargerConfigLivraison({ proposerSiAdmin: true });
   void synchroniserAbonnementPush();
   void proposerNotificationsSiPertinent();
 }
@@ -220,6 +260,7 @@ export function apresDeconnexion() {
   motDePasseTemporaire = null;
   ecranPrecedent = null;
   apercu = null; // Audit SEC-06 : aucun aperçu « Voir en tant que » ne survit à la déconnexion.
+  configLivraison = null;
   setCsrfToken(null);
   invaliderCacheApi();
   viderCachePlanning();

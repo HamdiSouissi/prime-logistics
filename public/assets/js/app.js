@@ -37,6 +37,8 @@ import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bure
 import { quitterRepartition, renderRepartition } from './screens/repartition.js';
 import { quitterTourneeLibre, renderTourneeLibre } from './screens/tournee-libre.js';
 import { quitterHistorique, renderHistorique } from './screens/historique.js';
+import { renderActivite } from './screens/activite.js';
+import { renderParametresLivraison } from './screens/parametres-livraison.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
   cleDockPourEcran, getDockElement, rafraichirCompteursDock,
@@ -51,7 +53,7 @@ import {
   memoriserScrollReglages, restaurerScrollReglages,
 } from './chauffeur-lg.js';
 import { chargerPlanning, openPlanning } from './planning-actions.js';
-import { applyAuthOutcome, estModeCompte, getUtilisateur, initAuth } from './auth.js';
+import { applyAuthOutcome, chargerConfigLivraison, estModeCompte, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
 import { consumeReloadNotice, initPwa } from './pwa.js';
@@ -105,6 +107,8 @@ const roots = {
   stats: document.getElementById('stats-screen'),
   historique: document.getElementById('historique-screen'),
   points: document.getElementById('points-screen'),
+  activite: document.getElementById('activite-screen'),
+  parametreslivraison: document.getElementById('parametreslivraison-screen'),
   offline: document.getElementById('offline-banner'),
   install: document.getElementById('install-root'),
   island: document.getElementById('island-root'),
@@ -586,6 +590,8 @@ function render() {
   masquerSiNonSortant(roots.stats, state.screen !== SCREENS.STATISTIQUES);
   if (roots.historique) masquerSiNonSortant(roots.historique, state.screen !== SCREENS.HISTORIQUE);
   masquerSiNonSortant(roots.points, state.screen !== SCREENS.POINTS);
+  if (roots.activite) masquerSiNonSortant(roots.activite, state.screen !== SCREENS.ACTIVITE);
+  if (roots.parametreslivraison) masquerSiNonSortant(roots.parametreslivraison, state.screen !== SCREENS.PARAMETRES_LIVRAISON);
   roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
@@ -629,6 +635,10 @@ function render() {
   if (state.screen === SCREENS.HISTORIQUE && roots.historique) safeRender(() => renderHistorique(roots.historique, state));
   if (state.screen !== SCREENS.HISTORIQUE) quitterHistorique();
   if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
+  if (state.screen === SCREENS.ACTIVITE && roots.activite) safeRender(() => renderActivite(roots.activite));
+  if (state.screen === SCREENS.PARAMETRES_LIVRAISON && roots.parametreslivraison) {
+    safeRender(() => renderParametresLivraison(roots.parametreslivraison));
+  }
   if (state.screen === SCREENS.REPARTITION) safeRender(() => renderRepartition(roots.repartition, state));
   if (state.screen !== SCREENS.REPARTITION) quitterRepartition();
   if (state.screen === SCREENS.TOURNEE_LIBRE && roots.tourneelibre) safeRender(() => renderTourneeLibre(roots.tourneelibre, state));
@@ -973,6 +983,7 @@ ready.then(() => {
       applyAuthOutcome(outcome);
       if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
         if (estBureau()) void rafraichirCompteursDock();
+        void chargerConfigLivraison({ proposerSiAdmin: true });
         void synchroniserAbonnementPush();
         void proposerNotificationsSiPertinent();
       }
