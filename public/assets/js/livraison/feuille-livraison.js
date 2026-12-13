@@ -84,18 +84,16 @@ async function sauverLivraisonLocale(liv, { immediateEnvoi = false } = {}) {
   const envoi = await moduleEnvoi();
   if (!envoi?.enregistrerOperation) return;
 
-  const envoyer = () => {
-    void envoi.enregistrerOperation({
-      type: 'livraison.enregistrer',
-      payload: construirePayloadServeur(liv),
-    });
-  };
+  const envoyer = () => envoi.enregistrerOperation({
+    type: 'livraison.enregistrer',
+    payload: construirePayloadServeur(liv),
+  });
   if (immediateEnvoi) {
     window.clearTimeout(minuterieEnvoi);
-    envoyer();
+    await envoyer();
   } else {
     window.clearTimeout(minuterieEnvoi);
-    minuterieEnvoi = window.setTimeout(envoyer, 2000);
+    minuterieEnvoi = window.setTimeout(() => { void envoyer(); }, 2000);
   }
 }
 
@@ -105,7 +103,7 @@ function construirePayloadServeur(liv) {
     arret_id: liv.arret_id,
     protocole_id: liv.protocole_id,
     protocole_version: liv.protocole_version,
-    statut: liv.statut,
+    statut: liv.statut === 'echec' ? 'echec' : 'en_cours',
     etape_courante: liv.etape_courante,
     etapes_validees: liv.etapes_validees ?? [],
     ouverte_le: liv.ouverte_le,

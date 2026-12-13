@@ -29,6 +29,8 @@ const CODES_404_TRANSITOIRES = new Set(['TOUR_NOT_FOUND', 'STOP_NOT_FOUND', 'DEL
 const MAX_OPERATIONS_REJETEES = 50;
 
 let enCours = null;
+let relancerApres = false;
+let derniereErreur = null;
 let minuterieRetry = 0;
 let minuterieFond = 0;
 let demarre = false;
@@ -59,6 +61,7 @@ export async function enregistrerOperation({ type, action, payload } = {}) {
     if (precedente) {
       await majOperation({ ...precedente, payload, cree_le: new Date().toISOString() });
       notifierChangement();
+      if (enCours) relancerApres = true;
       if (estEnLigne()) void traiterFileLivraison();
       return;
     }
@@ -69,6 +72,7 @@ export async function enregistrerOperation({ type, action, payload } = {}) {
     if (precedente) {
       await majOperation({ ...precedente, payload, cree_le: new Date().toISOString() });
       notifierChangement();
+      if (enCours) relancerApres = true;
       if (estEnLigne()) void traiterFileLivraison();
       return;
     }
@@ -76,6 +80,7 @@ export async function enregistrerOperation({ type, action, payload } = {}) {
 
   await ajouterOperation({ action: act, payload, cree_le: new Date().toISOString(), essais: 0 });
   notifierChangement();
+  if (enCours) relancerApres = true;
   if (estEnLigne()) void traiterFileLivraison();
 }
 
@@ -108,7 +113,10 @@ async function televerserPhoto(photo) {
   const form = new FormData();
   form.append('id', photo.id);
   const ext = photo.type === 'signature' ? 'png' : 'jpg';
-  form.append('fichier', photo.blob, photo.type === 'signature' ? `signature.${ext}` : `photo.${ext}`);
+  const fichierBlob = photo.blob instanceof Blob
+    ? photo.blob
+    : new Blob([photo.blob], { type: photo.mime || (photo.type === 'signature' ? 'image/png' : 'image/jpeg') });
+  form.append('fichier', fichierBlob, photo.type === 'signature' ? `signature.${ext}` : `photo.${ext}`);
 
   const headers = { 'X-Requested-With': 'PrimeLogistics' };
   const csrf = getCsrfToken();
@@ -186,18 +194,26 @@ export function envoiEnCours() {
   return enCours !== null;
 }
 
+/** Retourne la dernière erreur rencontrée lors de la synchronisation, ou null. */
+export function derniereErreurEnvoi() {
+  return derniereErreur;
+}
+
 /** Exécute séquentiellement les opérations en attente puis les photos/signatures. */
 export function traiterFileLivraison() {
   if (enCours) return enCours;
+  relancerApres = false;
   enCours = (async () => {
     try {
       if (!estEnLigne()) return;
       if (getUtilisateur() === null || getApercu() !== null) return;
 
       if ((await nombreEnAttente()) > 0) {
-        void synchroniser();
-        planifierReessai(0);
-        return;
+        await synchroniser();
+        if ((await nombreEnAttente()) > 0) {
+          planifierReessai(0);
+          return;
+        }
       }
 
       const ops = await listerOperations();
@@ -211,6 +227,7 @@ export function traiterFileLivraison() {
 
         try {
           await apiRequest(op.action, op.payload);
+          derniereErreur = null;
           if (op.action === 'chargement.enregistrer' && op.payload?.tournee_id) {
             parentsDeclares.add(`ch:${op.payload.id}`);
             const ch = await lireChargement(op.payload.tournee_id);
@@ -248,12 +265,14 @@ export function traiterFileLivraison() {
             continue;
           }
           if (status >= 400 && status < 500 && status !== 429) {
+            derniereErreur = `${op.action} : ${code || `HTTP ${status}`} — ${err?.message || ''}`.trim();
             await archiverOperationRejetee(op, err);
             console.warn('[livraison]', op.action, err);
             await supprimerOperation(op.op_id);
             notifierChangement();
             continue;
           }
+          derniereErreur = `${op.action} : ${code || `HTTP ${status || 'réseau'}`} — ${err?.message || ''}`.trim();
           const essais = (Number(op.essais) || 0) + 1;
           await majOperation({ ...op, essais });
           planifierReessai(essais - 1);
@@ -267,17 +286,20 @@ export function traiterFileLivraison() {
         if (!(await parentEstDeclare(photo))) continue;
         try {
           await televerserPhoto(photo);
+          derniereErreur = null;
           await sauverPhotoBlob({ ...photo, envoye: true, envoye_le: new Date().toISOString() });
           notifierChangement();
         } catch (err) {
           const status = Number(err?.status || 0);
           const code = String(err?.code || '');
           if (status === 404 && code === 'MEDIA_NOT_FOUND') {
+            derniereErreur = `Photo non déclarée (${code})`;
             // La livraison/chargement n'est peut-être pas encore envoyé : on réessaiera.
             planifierReessai(1);
             return;
           }
           if (status >= 400 && status < 500 && status !== 429) {
+            derniereErreur = `Photo : ${code || `HTTP ${status}`} — ${err?.message || ''}`.trim();
             console.warn('[livraison] medias.upload', err);
             await sauverPhotoBlob({
               ...photo,
@@ -287,6 +309,7 @@ export function traiterFileLivraison() {
             notifierChangement();
             continue;
           }
+          derniereErreur = `Photo : ${code || `HTTP ${status || 'réseau'}`} — ${err?.message || ''}`.trim();
           planifierReessai(0);
           return;
         }
@@ -296,6 +319,10 @@ export function traiterFileLivraison() {
     } finally {
       enCours = null;
       notifierChangement();
+      if (relancerApres && estEnLigne()) {
+        relancerApres = false;
+        void traiterFileLivraison();
+      }
     }
   })();
   notifierChangement();

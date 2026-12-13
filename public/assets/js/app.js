@@ -998,6 +998,11 @@ ready.then(() => {
       brancherStockageProduits(PONT_PRODUITS_LIVRAISON);
       brancherBrouillonPreparation(PONT_BROUILLON_PREPARATION);
     });
+    window.addEventListener('pl:livraison-config', () => {
+      if (getUtilisateur() !== null && getApercu() === null) {
+        void import('./livraison/envoi.js').then((m) => m.demarrerEnvoiLivraison());
+      }
+    });
     void Promise.resolve(authOutcome).then((outcome) => {
       applyAuthOutcome(outcome);
       if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {

@@ -334,8 +334,14 @@ let derniereCleRenduLive = null;
 let entreesSurEcranLive = 0;
 
 function cleDeRenduLive(state) {
-  return [entreesSurEcranLive, state.liveTour, state.liveEdit];
+  return [entreesSurEcranLive, state.liveTour, state.liveEdit, Boolean(getConfigLivraison()?.activite)];
 }
+
+window.addEventListener('pl:livraison-config', () => {
+  if (getState().screen !== 'live') return;
+  const root = document.getElementById('live-screen');
+  if (root) renderLive(root, getState());
+});
 
 function memeCleRendu(a, b) {
   return Array.isArray(a) && Array.isArray(b)

@@ -3,7 +3,7 @@ import { clear, el } from '../ui/dom.js';
 import { estEnLigne } from '../connectivite.js';
 import { nombreEnAttente, synchroniser } from '../sync-queue.js';
 import { nomArret } from '../v11.js';
-import { envoiEnCours, traiterFileLivraison } from './envoi.js';
+import { derniereErreurEnvoi, envoiEnCours, traiterFileLivraison } from './envoi.js';
 import {
   lireChargement,
   lireMeta,
@@ -209,6 +209,15 @@ function pastilleGenerale(etat) {
     ligEvt.classList.add('lv-sub');
     ligEvt.style.cssText = 'font-size:13px;min-height:0;padding:10px 12px';
     carte.append(ligEvt);
+  }
+  const errEnvoi = derniereErreurEnvoi();
+  if (errEnvoi && (totalEnAttente > 0 || etat.refus > 0)) {
+    const ligErr = el('div', {
+      className: 'lv-row',
+      text: `Dernière erreur : ${errEnvoi}`,
+    });
+    ligErr.style.cssText = 'font-size:12px;color:#C2312B;min-height:0;padding:10px 12px';
+    carte.append(ligErr);
   }
   return carte;
 }
