@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (état après V1.3 Design Lot G, 05/12/2026)
+# Tests — Prime Logistics (état V1.4, 13/12/2026)
 
 ## Comment lancer
 
@@ -8,6 +8,17 @@
 - Suites PHP : `php tests/<Suite>Test.php` (style PHPUnit maison du dépôt).
 - Scénario réel avec base : `php tests/support/home-fixture.php setup` (comptes `admin@test.fr` / `karim@test.fr`, dépôt Gerland, base dédiée) puis relancer la suite ; nettoyer avec `cleanup`.
 - Purge : `php scripts/purge.php` (CLI uniquement ; `--name=` pour une autre base, `--mois=` pour la limite).
+
+## Suites V1.4 (13/12/2026 — passe complète : 74 suites, 74 OK, 0 échec)
+
+| Suite | Commande | Résultat |
+|---|---|---|
+| `tests/LivraisonPreuvesTest.php` | `php tests/LivraisonPreuvesTest.php` (base test dédiée) | 63 assertions, 0 échec — migration 020 idempotente, chargement, protocoles Magasin/Boutique + verrouillage, médias, Préparateur, catalogue produits, droits & isolation UUID |
+| `tests/ile-bureau.test.mjs` | `node tests/ile-bureau.test.mjs` (1440×900, 390×844, reduced-motion) | 17 contrôles, 0 échec — `#ile-bureau-root .ile`, file `+2`/`+1`, `ouvrirAlerte`, `menuIle`, `confirmDialog`, `afficherCapsuleActivite`, repli mobile |
+| `tests/tournees-accueil.test.mjs` | `node tests/tournees-accueil.test.mjs` | 5 contrôles, 0 échec — accueil admin/préparateur/chauffeur, tracés colorés et bascule « Afficher les tracés des tournées » |
+| `tests/tournees-selection.test.mjs` | `node tests/tournees-selection.test.mjs` | 7 contrôles, 0 échec — sélection multiple, recherche + Tout sélectionner, Échap, suppression partielle avec `TOURTYPE_PLANNED` |
+| `tests/menubar.test.mjs` | `node tests/menubar.test.mjs` | 36 contrôles, 0 échec — fonctions pures, notifications + animations `pl-anim-entree` / `pl-menu__item--choisi` et `prefers-reduced-motion` |
+| `tests/en-direct-terminees.test.mjs` | `node tests/en-direct-terminees.test.mjs` | 3 contrôles, 0 échec — tournées terminées masquées de la liste, comptées dans « Livrées », message de fin de journée |
 
 ## Suites de l'audit V1.3.1 (06/12/2026)
 
