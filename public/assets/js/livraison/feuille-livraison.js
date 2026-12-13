@@ -548,14 +548,15 @@ export async function ouvrirFeuilleLivraison(stop) {
 
       const tuile = tuilePhoto({
         libelle: media ? action.libelle : `Prendre la photo · ${action.libelle}`,
-        media: media ? { url } : null,
+        media,
+        src: url,
         temperature: tempVal,
         heure: heureTxt,
         enAttente: mediaEnAttente(media),
         vide: !media,
         grande: true,
         tailleIcone: 26,
-        onClick: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+        surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
       });
       tuile.style.aspectRatio = 'auto';
       tuile.style.height = '300px';
@@ -629,13 +630,14 @@ export async function ouvrirFeuilleLivraison(stop) {
       if (action.temperature && media) tempActionPrise = { action, media };
       const tuile = tuilePhoto({
         libelle: libelleCourtPhoto(action),
-        media: media ? { url } : null,
+        media,
+        src: url,
         temperature: rep[action.code]?.temperature ?? media?.temperature ?? null,
         heure: media ? formaterHeure(media.pris_le) : '',
         enAttente: mediaEnAttente(media),
         vide: !media,
         tailleIcone: 22,
-        onClick: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+        surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
       });
       if (!media) tuile.style.fontSize = '11px';
       grille.append(tuile);
@@ -848,11 +850,12 @@ export async function ouvrirFeuilleLivraison(stop) {
       const miniSize = estBoutique ? 64 : 44;
       const mini = tuilePhoto({
         libelle: '',
-        media: media ? { url } : null,
+        media,
+        src: url,
         vide: !media,
         compact: true,
         tailleIcone: 18,
-        onClick: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+        surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
       });
       mini.style.width = `${miniSize}px`;
       mini.style.height = `${miniSize}px`;
@@ -1213,9 +1216,9 @@ export async function ouvrirFeuilleLivraison(stop) {
         id: sigId,
         blob: pngBlob,
         mime: 'image/png',
-        mediaType: 'signature',
-        parentType: 'livraison',
-        parentId: liv.id,
+        type: 'signature',
+        livraison_id: liv.id,
+        chargement_id: null,
         etape: etapeDef.code,
         action: actSig?.code || 'signature',
         pris_le: maintenantIso,

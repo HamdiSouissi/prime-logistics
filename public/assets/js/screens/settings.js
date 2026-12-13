@@ -243,6 +243,9 @@ async function importerDonneesTelephone() {
 
 export async function deconnexion() {
   const enAttente = await nombreEnAttente();
+  const livAttente = await import('../livraison/envoi.js')
+    .then((m) => m.nombreDonneesLivraisonEnAttente())
+    .catch(() => ({ total: 0 }));
   const live = getState().liveTour;
   const tourneeEnCours = Boolean(live && ['in_progress', 'paused'].includes(live.status));
 
@@ -256,6 +259,25 @@ export async function deconnexion() {
     // Mémoire de l'application repartie de zéro pour le compte suivant.
     globalThis.location?.reload();
   };
+
+  if (livAttente.total > 0) {
+    ouvrirAlerte({
+      icone: 'warning',
+      titre: 'Données en attente',
+      message: 'Des données ne sont pas encore envoyées. Se déconnecter quand même ?',
+      boutons: [
+        { libelle: 'Annuler', role: 'cancel' },
+        {
+          libelle: 'Se déconnecter',
+          role: 'destructive',
+          onClick: async () => {
+            await executerDeconnexion();
+          },
+        },
+      ],
+    });
+    return;
+  }
 
   const corps = [];
   if (enAttente > 0) {

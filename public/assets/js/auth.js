@@ -166,6 +166,7 @@ export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
   try {
     const cfg = await apiRequest('livraison.config', {});
     setConfigLivraison(cfg);
+    void import('./livraison/stockage.js').then((m) => m.sauverConfig(cfg)).catch(() => {});
     if (
       proposerSiAdmin
       && utilisateur?.role === 'admin'
@@ -185,6 +186,10 @@ export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
     }
     return cfg;
   } catch {
+    if (!configLivraison) {
+      const enCache = await import('./livraison/stockage.js').then((m) => m.lireConfig()).catch(() => null);
+      if (enCache) setConfigLivraison(enCache);
+    }
     return configLivraison;
   }
 }
@@ -264,6 +269,7 @@ export function apresDeconnexion() {
   apercu = null; // Audit SEC-06 : aucun aperçu « Voir en tant que » ne survit à la déconnexion.
   configLivraison = null;
   void import('./livraison/produits.js').then((m) => m.arreterSynchroCatalogue());
+  void import('./livraison/envoi.js').then((m) => m.arreterEnvoiLivraison());
   void import('./screens/preparation.js').then((m) => m.reinitialiserPreparation());
   setCsrfToken(null);
   invaliderCacheApi();
@@ -279,7 +285,7 @@ export function apresDeconnexion() {
 // historique, file d'envoi et cache hors ligne. Restent seulement des
 // préférences sans donnée personnelle (position des fenêtres, invitation
 // d'installation de la PWA).
-const BASES_PERSONNELLES = ['prime-sync', 'prime-logistics-history', 'prime-logistics-places'];
+const BASES_PERSONNELLES = ['prime-sync', 'prime-logistics-history', 'prime-logistics-places', 'prime-livraison'];
 const CLES_CONSERVEES = [
   'prime-logistics-v0:install-later',
   'prime-logistics-v0:installed',

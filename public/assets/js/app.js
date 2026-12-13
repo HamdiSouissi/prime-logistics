@@ -992,6 +992,12 @@ ready.then(() => {
   // ou « Choisir son mot de passe » si la session l'exige ; mode sans compte :
   // rien ne change (flux V1.1 strictement inchangé).
   onLoaderDone(() => {
+    void import('./livraison/stockage.js').then(async ({ PONT_PRODUITS_LIVRAISON, PONT_BROUILLON_PREPARATION }) => {
+      const { brancherStockageProduits } = await import('./livraison/produits.js');
+      const { brancherBrouillonPreparation } = await import('./screens/preparation.js');
+      brancherStockageProduits(PONT_PRODUITS_LIVRAISON);
+      brancherBrouillonPreparation(PONT_BROUILLON_PREPARATION);
+    });
     void Promise.resolve(authOutcome).then((outcome) => {
       applyAuthOutcome(outcome);
       if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
@@ -1008,6 +1014,7 @@ ready.then(() => {
           }
         });
         demarrerSynchroCatalogue();
+        void import('./livraison/envoi.js').then((m) => m.demarrerEnvoiLivraison());
         void synchroniserAbonnementPush();
         void proposerNotificationsSiPertinent();
       }

@@ -459,11 +459,29 @@ export function renderLive(root, state) {
   const forecast = recalculateLive(tour);
 
   // V1.3.2 (maquette chauffeur Liquid Glass) : barre de titre « Tournée 1 » + compteur ;
-  // le prochain arrêt ouvre le contenu de la fenêtre.
+  // V1.4 (Lot 9 §9.4) : pastille photos en attente à droite du titre, masquée à 0.
+  const badgePhotos = el('span', { className: 'lv-tag t-o', text: '' });
+  badgePhotos.hidden = true;
+  const majBadgePhotos = () => {
+    void import('../livraison/stockage.js').then((m) => m.compterPhotosEnAttente()).then((n) => {
+      if (!badgePhotos.isConnected) return;
+      if (n > 0) {
+        badgePhotos.textContent = n === 1 ? '1 photo en attente' : `${n} photos en attente`;
+        badgePhotos.hidden = false;
+      } else {
+        badgePhotos.hidden = true;
+      }
+    }).catch(() => {});
+  };
   const header = sheetHeader({
     title: tour.tourTypeName ?? 'Tournée',
+    badge: badgePhotos,
     info: chronoTournee(tour),
   });
+  if (window._plLivSyncHandler) window.removeEventListener('pl-livraison-sync', window._plLivSyncHandler);
+  window._plLivSyncHandler = majBadgePhotos;
+  window.addEventListener('pl-livraison-sync', majBadgePhotos);
+  requestAnimationFrame(majBadgePhotos);
   const pausePill = tour.status === 'in_progress'
     ? el('button', {
       type: 'button',
