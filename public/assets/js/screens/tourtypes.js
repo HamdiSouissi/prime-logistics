@@ -734,7 +734,8 @@ function barreActionSelectionTournees() {
       className: 'hi-barre-selection__supprimer',
       text: 'Supprimer',
       attrs: nombre === 0 ? { disabled: true } : {},
-      on: { click: () => { if (nombre > 0) confirmerSuppressionSelectionTournees(); } },
+      // Lu au moment du clic : la barre est créée une fois puis seulement mise à jour.
+      on: { click: () => { if (selectionTournees.ids.size > 0) confirmerSuppressionSelectionTournees(); } },
     }),
   ]);
 }
