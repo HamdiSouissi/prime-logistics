@@ -8,6 +8,7 @@ use PrimeLogistics\Repositories\ChargementsRepository;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\MediasRepository;
+use PrimeLogistics\Repositories\PreparationsRepository;
 use PrimeLogistics\Services\Livraison\MoteurProtocole;
 use PrimeLogistics\Services\Livraison\Protocoles;
 
@@ -581,6 +582,46 @@ $router->register('livraison.verrouiller', static function (Request $request) us
 
     $repo->verrouiller($id, $verrouilleLe, $etapesValidees);
     Response::success(['id' => $id, 'statut' => 'verrouillee', 'verrouille_le' => $verrouilleLe]);
+});
+
+$router->register('livraison.preparation', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonUuidValide): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise']['id'];
+    $chauffeurId = (string) $session['utilisateur']['id'];
+
+    $payload = $request->json();
+    $affectationId = $livraisonUuidValide($payload['affectation_id'] ?? null);
+    $lieuId = $livraisonUuidValide($payload['lieu_id'] ?? null);
+    if ($affectationId === null || $lieuId === null) {
+        Response::error('INVALID_INPUT', 'Données invalides.', 400);
+    }
+
+    $aujourdhui = (new \DateTimeImmutable('now', new \DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'))))->format('Y-m-d');
+    $stAff = $pdo->prepare('SELECT id FROM affectations WHERE entreprise_id = ? AND id = ? AND chauffeur_id = ? AND date = ?');
+    $stAff->execute([$entrepriseId, $affectationId, $chauffeurId, $aujourdhui]);
+    if ($stAff->fetch() === false) {
+        Response::error('AFFECTATION_NOT_FOUND', 'Affectation introuvable.', 404);
+    }
+
+    $prepRepo = new PreparationsRepository($pdo, $entrepriseId);
+    $prep = $prepRepo->trouverPourAffectationLieuDate($affectationId, $lieuId, $aujourdhui);
+    if ($prep === null || (string) ($prep['statut'] ?? '') !== 'prepare') {
+        Response::success(['preparation' => null]);
+    }
+
+    $lignes = $prepRepo->lignesDe((string) $prep['id']);
+    Response::success(['preparation' => [
+        'lignes' => array_map(static fn (array $l): array => [
+            'produit_id' => $l['produit_id'],
+            'code_barres' => $l['code_barres'],
+            'libelle' => (string) $l['libelle'],
+            'quantite' => (int) $l['quantite'],
+        ], $lignes),
+        'cagettes' => $prep['cagettes'] !== null ? (int) $prep['cagettes'] : null,
+        'prepare_par' => $prep['prepare_par_nom'] !== null ? (string) $prep['prepare_par_nom'] : null,
+        'prepare_le' => $prep['prepare_le'] !== null ? (string) $prep['prepare_le'] : null,
+    ]]);
 });
 
 $router->register('livraison.fiche', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonUuidValide): void {

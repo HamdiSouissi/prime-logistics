@@ -324,6 +324,11 @@ export async function preparerAffectation(affectation) {
   const placeIdsCourants = (state.stops ?? []).map((s) => String(s.placeId ?? ''));
   if (state.tour?.affectationId === affectation?.affectation_id
     && memeEnsembleIds(placeIdsAff, placeIdsCourants)) {
+    const prepParLieu = new Map((affectation.places ?? []).map((p) => [String(p.id), p.preparation ?? null]));
+    const stopsAJour = (state.stops ?? []).map((s) => (
+      prepParLieu.has(String(s.placeId ?? '')) ? { ...s, preparation: prepParLieu.get(String(s.placeId)) } : s
+    ));
+    setState({ stops: stopsAJour });
     setState({ screen: SCREENS.TOUR, fitToken: state.fitToken + 1 });
     return true;
   }

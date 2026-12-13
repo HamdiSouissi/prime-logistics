@@ -4,6 +4,8 @@
 import { el } from '../ui/dom.js';
 import { getState } from '../state.js';
 import { getConfigLivraison } from '../auth.js';
+import { estEnLigne } from '../connectivite.js';
+import { apiRequest } from '../api.js';
 import { nomArret } from '../v11.js';
 import { show } from '../ui/island.js';
 import {
@@ -303,8 +305,8 @@ export async function ouvrirFeuilleLivraison(stop) {
   let feuille = null;
   let enValidationFinale = false;
 
-  const aPrepare = Boolean(arret.preparation && Array.isArray(arret.preparation.lignes) && arret.preparation.lignes.length > 0);
-  const nomPreparateur = arret.preparation?.prepare_par || liv.point_snapshot?.prepare_par || null;
+  let aPrepare = Boolean(arret.preparation && Array.isArray(arret.preparation.lignes) && arret.preparation.lignes.length > 0);
+  let nomPreparateur = arret.preparation?.prepare_par || liv.point_snapshot?.prepare_par || null;
   const indexArret = Math.max(1, (tour?.stops?.findIndex((s) => s.id === arret.id) ?? 0) + 1);
   const totalArrets = Math.max(1, tour?.stops?.length ?? 1);
   const nomDuPoint = nomArret(arret).nom;
@@ -1403,6 +1405,58 @@ export async function ouvrirFeuilleLivraison(stop) {
 
     racine.append(entete, corps, pied);
     majBoutonsPied();
+  }
+
+  async function fusionnerPreparation(prep) {
+    if (!prep || !Array.isArray(prep.lignes) || prep.lignes.length === 0) return;
+    if (liv.statut !== 'en_cours') return;
+    const etapeBl = (def.etapes || []).find((e) =>
+      (e.actions || []).some((a) => a.bloc === 'liste_bl_modifiable'));
+    if (etapeBl && (liv.etapes_validees || []).includes(etapeBl.code)) return;
+    if ((liv.lignes || []).some((l) => l.type === 'bl' && l.source === 'preparation')) return;
+
+    liv.lignes = liv.lignes || [];
+    for (const lp of prep.lignes) {
+      const qInit = Number(lp.quantite) || 0;
+      const existante = liv.lignes.find((l) => l.type === 'bl' && (
+        (lp.produit_id && l.produit_id === lp.produit_id)
+        || (lp.code_barres && l.code_barres === lp.code_barres)
+      ));
+      if (existante) {
+        existante.qte_initiale = qInit;
+        existante.source = 'preparation';
+        if (existante.qte_finale === existante.qte_initiale) existante.motif = null;
+      } else {
+        liv.lignes.push({
+          id: genererUuid(),
+          type: 'bl',
+          produit_id: lp.produit_id ?? null,
+          code_barres: lp.code_barres ?? null,
+          libelle: String(lp.libelle ?? ''),
+          qte_initiale: qInit,
+          qte_finale: qInit,
+          motif: null,
+          note: null,
+          source: 'preparation',
+        });
+      }
+    }
+    arret.preparation = prep;
+    aPrepare = true;
+    nomPreparateur = prep.prepare_par || nomPreparateur;
+    liv.point_snapshot = liv.point_snapshot || {};
+    liv.point_snapshot.prepare_par = nomPreparateur;
+    await sauverLivraisonLocale(liv);
+    if (feuille) dessiner();
+  }
+
+  void fusionnerPreparation(arret.preparation);
+  if (estEnLigne() && tour?.affectationId && arret.placeId
+    && !(liv.lignes || []).some((l) => l.type === 'bl' && l.source === 'preparation')) {
+    apiRequest('livraison.preparation', {
+      affectation_id: tour.affectationId,
+      lieu_id: arret.placeId,
+    }).then((res) => fusionnerPreparation(res?.preparation)).catch(() => {});
   }
 
   dessiner();

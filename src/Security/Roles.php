@@ -135,6 +135,7 @@ final class Roles
         'chargement.enregistrer' => ['chauffeur'],
         'livraison.enregistrer' => ['chauffeur'],
         'livraison.verrouiller' => ['chauffeur'],
+        'livraison.preparation' => ['chauffeur'],
         'livraison.fiche' => self::TOUS,
         'medias.upload' => ['chauffeur'],
         'medias.get' => self::TOUS,
