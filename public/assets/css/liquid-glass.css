@@ -161,12 +161,18 @@ body.role-bureau .win .tb {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 0 8px 0 14px;
   border-bottom: .5px solid rgba(0, 0, 0, .08);
   background: transparent;
 }
 
 body.role-bureau .win .tb .tb-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 17px;
   font-weight: 700;
   line-height: normal;
@@ -11333,6 +11339,10 @@ body.role-bureau [data-ecran="tournees"] .hi-tb-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 0 0 auto;
+}
+body.role-bureau [data-ecran="tournees"] .tt-sel-ico {
+  display: none;
 }
 body.role-bureau [data-ecran="historique"] .hi-tout,
 body.role-bureau [data-ecran="historique"] .hi-termine,
@@ -13366,5 +13376,29 @@ body.role-bureau [data-ecran="planning"] .planning-exclues-restore {
   }
   body.role-bureau #bureau-root > .win.lg-fiche.lg-fiche--max:not([hidden]):not(.lg-win-reduite) {
     top: calc(10px + env(safe-area-inset-top)) !important;
+  }
+}
+
+/* V1.4 — Mobile bureau (360–430 px) : barre de titre Tournées types sans chevauchement avec .lg-tl. */
+@media (max-width: 600px) {
+  body.role-bureau [data-ecran="tournees"] .hi-tb-actions {
+    gap: 6px;
+  }
+  body.role-bureau [data-ecran="tournees"] .tt-btn-lbl {
+    display: none;
+  }
+  body.role-bureau [data-ecran="tournees"] .tt-sel-ico {
+    display: block;
+  }
+  body.role-bureau [data-ecran="tournees"] .hi-export,
+  body.role-bureau [data-ecran="tournees"] .tt-new-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
   }
 }

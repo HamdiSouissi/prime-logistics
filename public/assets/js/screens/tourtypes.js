@@ -407,6 +407,27 @@ function svgPlus() {
   });
 }
 
+function svgSelectionner() {
+  return svgElement(15, 15, '0 0 24 24', (svg) => {
+    svg.classList.add('tt-sel-ico');
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', '12');
+    c.setAttribute('cy', '12');
+    c.setAttribute('r', '8.5');
+    c.setAttribute('fill', 'none');
+    c.setAttribute('stroke', 'currentColor');
+    c.setAttribute('stroke-width', '2');
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M8.5 12.2l2.3 2.3 4.7-4.8');
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', 'currentColor');
+    p.setAttribute('stroke-width', '2.2');
+    p.setAttribute('stroke-linecap', 'round');
+    p.setAttribute('stroke-linejoin', 'round');
+    svg.append(c, p);
+  });
+}
+
 function svgLoupe() {
   return svgElement(16, 16, '0 0 24 24', (svg) => {
     const c = document.createElementNS(SVG_NS, 'circle');
@@ -609,11 +630,10 @@ function actionsTitreListeTournees(aDesTournees, btnNouvelle) {
   const enfants = [];
   if (aDesTournees) {
     enfants.push(el('button', {
-      type: 'button',
       className: 'hi-export',
-      text: 'Sélectionner',
+      attrs: { type: 'button', 'aria-label': 'Sélectionner', title: 'Sélectionner' },
       on: { click: entrerModeSelectionTournees },
-    }));
+    }, [svgSelectionner(), el('span', { className: 'tt-btn-lbl', text: 'Sélectionner' })]));
   }
   enfants.push(btnNouvelle);
   return el('div', { className: 'hi-tb-actions' }, enfants);
@@ -747,9 +767,9 @@ function renderTourTypesBureau(root) {
   let listeTournees = dernierCacheBureau?.tourTypes ?? [];
   const btnNouvelle = el('button', {
     className: 'tt-new-btn',
-    attrs: { type: 'button', 'aria-label': 'Nouvelle tournée type' },
+    attrs: { type: 'button', 'aria-label': 'Nouvelle tournée type', title: 'Nouvelle tournée type' },
     on: { click: () => openCreateTourTypeSheet(listeTournees.length > 0 ? listeTournees : 0) },
-  }, [svgPlus(), document.createTextNode('Nouvelle')]);
+  }, [svgPlus(), el('span', { className: 'tt-btn-lbl', text: 'Nouvelle' })]);
 
   const actionsDroite = () => (selectionTournees.active
     ? actionsTitreSelectionTournees()

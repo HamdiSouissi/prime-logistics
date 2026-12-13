@@ -46,7 +46,7 @@ RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
 # Assets versionnés (?v=...) : cache long et immuable ; CSS/JS sans ?v= : revalidation systématique.
 <IfModule mod_rewrite.c>
     RewriteCond %{QUERY_STRING} (?:^|&)v=
-    RewriteRule \.(?:css|js|woff2|png|svg|ico)$ - [E=VERSIONED_ASSET:1]
+    RewriteRule \.(?:css|js|woff2|png|svg|ico|wasm)$ - [E=VERSIONED_ASSET:1]
     RewriteCond %{QUERY_STRING} !(?:^|&)v=
     RewriteRule \.(?:css|js)$ - [E=UNVERSIONED_ASSET:1]
 </IfModule>
@@ -82,3 +82,4 @@ RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
 
 AddType application/manifest+json .json
 AddType application/javascript .js
+AddType application/wasm .wasm

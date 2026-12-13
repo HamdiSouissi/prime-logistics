@@ -78,7 +78,7 @@ export function construireVueSignature({
   btnEffacer.style.cssText = 'position:absolute;right:8px;top:8px;height:28px;z-index:2';
 
   const cadre = el('div', { className: 'lv-card' }, [canvas, indice, btnEffacer]);
-  cadre.style.cssText = 'flex:1;min-height:340px;position:relative;background:rgba(255,255,255,.88);overflow:hidden';
+  cadre.style.cssText = 'flex:1 1 0;min-height:160px;position:relative;background:rgba(255,255,255,.88);overflow:hidden';
 
   function tracerTraces(ctx, liste, traitCouleur, echelle = 1) {
     ctx.save();
@@ -111,7 +111,7 @@ export function construireVueSignature({
   function redimensionner() {
     const rect = cadre.getBoundingClientRect();
     const w = Math.max(240, Math.round(rect.width));
-    const h = Math.max(300, Math.round(rect.height));
+    const h = Math.max(120, Math.round(rect.height));
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     if (w !== largeurCss || h !== hauteurCss || canvas.width !== Math.round(w * dpr)) {
       largeurCss = w;
@@ -197,7 +197,7 @@ export function construireVueSignature({
       text: 'Après validation, la livraison est verrouillée et plus personne ne peut la modifier.',
     }),
   ]);
-  mention.style.cssText = 'display:flex;gap:8px;align-items:center;padding:0 4px';
+  mention.style.cssText = 'display:flex;gap:8px;align-items:center;padding:0 4px;flex:none';
   mention.lastElementChild.style.fontSize = '12px';
 
   const conteneur = el('div', {}, [
@@ -207,7 +207,7 @@ export function construireVueSignature({
     cadre,
     mention,
   ]);
-  conteneur.style.cssText = 'display:flex;flex-direction:column;gap:12px;flex:1;min-height:0';
+  conteneur.style.cssText = 'display:flex;flex-direction:column;gap:12px;flex:1 0 auto;min-height:0';
 
   return {
     element: conteneur,
