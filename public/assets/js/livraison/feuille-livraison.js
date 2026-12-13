@@ -548,7 +548,7 @@ export async function ouvrirFeuilleLivraison(stop) {
       el('span', { text: `${ids.length} / 4` }),
     ]));
 
-    const grille = el('div', { className: 'lv-shots c3' });
+    const grille = el('div', { className: 'lv-shots-mini' });
     for (const mediaId of ids) {
       const media = trouverMedia(mediaId);
       const url = media ? (mediasUrls.get(mediaId) || media.blobUrl || null) : null;
@@ -559,10 +559,9 @@ export async function ouvrirFeuilleLivraison(stop) {
         libelle: 'Photo en plus',
         media,
         src: url,
-        heure: media ? formaterHeure(media.pris_le) : '',
         enAttente: mediaEnAttente(media),
         vide: false,
-        tailleIcone: 22,
+        compact: true,
         surClic: () => ouvrirVisionneusePhotoLibre(codeEtape, mediaId),
         surSupprimer: !verrouillee ? () => void supprimerPhotoLibre(codeEtape, mediaId) : null,
       });
@@ -572,10 +571,10 @@ export async function ouvrirFeuilleLivraison(stop) {
       const tuileAjout = tuilePhoto({
         libelle: 'Ajouter une photo',
         vide: true,
-        tailleIcone: 22,
+        compact: true,
+        tailleIcone: 20,
         surClic: () => void capturerPhotoLibre(codeEtape),
       });
-      tuileAjout.style.fontSize = '11px';
       grille.append(tuileAjout);
     }
     frag.append(grille);
@@ -719,6 +718,7 @@ export async function ouvrirFeuilleLivraison(stop) {
 
       const tuile = tuilePhoto({
         libelle: media ? action.libelle : `Prendre la photo · ${action.libelle}`,
+        sousLibelle: !media && action.obligatoire !== false ? 'Obligatoire pour valider l’étape' : '',
         media,
         src: url,
         temperature: tempVal,
@@ -726,15 +726,10 @@ export async function ouvrirFeuilleLivraison(stop) {
         enAttente: mediaEnAttente(media),
         vide: !media,
         grande: true,
-        tailleIcone: 26,
+        tailleIcone: 34,
         surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
         surSupprimer: media ? () => void supprimerPhotoEtape(etapeDef.code, action) : null,
       });
-      tuile.style.aspectRatio = 'auto';
-      tuile.style.height = '300px';
-      tuile.style.borderRadius = '18px';
-      tuile.style.fontSize = '14px';
-      if (media) tuile.style.padding = '14px';
       frag.append(tuile);
 
       if (action.temperature) {
@@ -1015,53 +1010,27 @@ export async function ouvrirFeuilleLivraison(stop) {
       if (media && !url) {
         void chargerUrlMedia(mediaId).then((loaded) => { if (loaded) dessiner(); });
       }
-      if (estBoutique) {
-        frag.append(el('div', { className: 'lv-cap' }, [
-          el('span', { text: 'PHOTO DES CARTONS' }),
-          el('span', { text: `${media ? 1 : 0} / 1` }),
-        ]));
-      }
+      frag.append(el('div', { className: 'lv-cap' }, [
+        el('span', { text: estBoutique ? 'PHOTO DES CARTONS' : 'PHOTO APRÈS MISE EN RAYON' }),
+        el('span', { text: `${media ? 1 : 0} / 1` }),
+      ]));
 
-      const miniSize = estBoutique ? 64 : 44;
-      const mini = tuilePhoto({
-        libelle: '',
+      const coordsTxt = media ? formaterCoords(media.lat, media.lng) : '';
+      const heureTxt = media ? [formaterHeure(media.pris_le), coordsTxt].filter(Boolean).join(' · ') : '';
+      const tuile = tuilePhoto({
+        libelle: media ? '' : (estBoutique ? 'Prendre la photo des cartons' : 'Prendre la photo de la vitrine'),
+        sousLibelle: !media && action.obligatoire !== false ? 'Obligatoire pour valider l’étape' : '',
         media,
         src: url,
+        heure: heureTxt,
+        enAttente: mediaEnAttente(media),
         vide: !media,
-        compact: true,
-        tailleIcone: 18,
+        grande: true,
+        tailleIcone: 34,
         surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
         surSupprimer: media ? () => void supprimerPhotoEtape(etapeDef.code, action) : null,
       });
-      mini.style.width = `${miniSize}px`;
-      mini.style.height = `${miniSize}px`;
-      mini.style.flex = 'none';
-      mini.style.aspectRatio = 'auto';
-      mini.style.borderRadius = estBoutique ? '12px' : '10px';
-
-      let sousPhoto = 'À prendre';
-      if (media) {
-        const h = formaterHeure(media.pris_le);
-        sousPhoto = estBoutique && Number.isFinite(Number(media.lat)) && Number.isFinite(Number(media.lng))
-          ? `Prise à ${h} · avec position`
-          : `Prise à ${h}`;
-      }
-      const btnPhoto = el('button', {
-        type: 'button',
-        className: `lv-pill ${media ? 'w' : 'k'} sm`,
-        text: media ? 'Reprendre' : 'Prendre',
-        on: { click: () => void capturerEtAssocierPhoto(etapeDef.code, action) },
-      });
-      const subP = el('div', { className: 'lv-sub', text: sousPhoto });
-      subP.style.fontSize = '12px';
-
-      frag.append(el('div', { className: 'lv-card' }, [
-        el('div', { className: 'lv-row' }, [
-          mini,
-          el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: action.libelle }), subP]),
-          btnPhoto,
-        ]),
-      ]));
+      frag.append(tuile);
     }
 
     const lignesBl = liv.lignes.filter((l) => l.type === 'bl');

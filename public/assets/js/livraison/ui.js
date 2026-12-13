@@ -125,6 +125,52 @@ export function entetePoint(point, sousTitre = '') {
   ]);
 }
 
+let ecouteBarreActivee = false;
+
+/**
+ * Réduit la taille de police (11 px → 9 px par pas de 0,5 px) des libellés d'étapes
+ * si l'un d'eux dépasse en largeur, en appliquant la plus petite taille à toutes les cases.
+ */
+export function ajusterBarreEtapes(barre) {
+  if (!barre || !barre.isConnected || barre.clientWidth === 0) return;
+  const noms = [...barre.querySelectorAll('.lv-st__nom')];
+  if (noms.length === 0) return;
+
+  let tailleCommune = 11;
+  for (const nom of noms) {
+    let taille = 11;
+    nom.style.fontSize = '11px';
+    nom.style.textOverflow = 'clip';
+    while (nom.scrollWidth > nom.clientWidth && taille > 9) {
+      taille = Math.max(9, +(taille - 0.5).toFixed(1));
+      nom.style.fontSize = `${taille}px`;
+    }
+    if (taille < tailleCommune) tailleCommune = taille;
+  }
+
+  for (const nom of noms) {
+    nom.style.fontSize = `${tailleCommune}px`;
+    nom.style.textOverflow = tailleCommune <= 9 && nom.scrollWidth > nom.clientWidth
+      ? 'ellipsis'
+      : 'clip';
+  }
+}
+
+function activerEcouteBarre() {
+  if (ecouteBarreActivee) return;
+  ecouteBarreActivee = true;
+  let rafId = 0;
+  const planifier = () => {
+    if (rafId) return;
+    rafId = window.requestAnimationFrame(() => {
+      rafId = 0;
+      document.querySelectorAll('.lv-steps').forEach((b) => ajusterBarreEtapes(b));
+    });
+  };
+  window.addEventListener('resize', planifier);
+  window.addEventListener('orientationchange', planifier);
+}
+
 export function barreEtapes(definition, etats, etapeAffichee, surClic) {
   const etapes = definition?.etapes || [];
   const barre = el('div', {
@@ -159,28 +205,32 @@ export function barreEtapes(definition, etats, etapeAffichee, surClic) {
       className: classes.join(' '),
       attrs: {
         role: 'listitem',
+        'aria-label': `${etape.code} · ${etape.nom}${etat === 'validee' ? ' (validée)' : ''}`,
         ...(etat === 'verrouillee' ? { disabled: 'disabled' } : {}),
         ...(affichee ? { 'aria-current': 'step' } : {}),
       },
       on: etat !== 'verrouillee' && surClic ? { click: () => surClic(etape.code) } : {},
     }, [
       lettre,
-      document.createTextNode(etape.nom),
+      el('span', { className: 'lv-st__nom', text: etape.nom }),
     ]);
     barre.append(btn);
   }
+  activerEcouteBarre();
+  window.requestAnimationFrame(() => ajusterBarreEtapes(barre));
   return barre;
 }
 
 export function tuilePhoto({
   libelle = '',
+  sousLibelle = '',
   media = null,
   src = null,
   temperature = null,
   heure = '',
   enAttente = false,
   vide = false,
-  tailleIcone = 26,
+  tailleIcone = null,
   grande = false,
   compact = false,
   surClic = null,
@@ -188,6 +238,7 @@ export function tuilePhoto({
 } = {}) {
   const estVide = vide || !media;
   const classes = ['lv-shot'];
+  if (grande) classes.push('is-grande');
   if (estVide) classes.push('empty');
   else classes.push('has-img');
   if (enAttente && !estVide) classes.push('wait');
@@ -202,15 +253,19 @@ export function tuilePhoto({
   });
 
   if (estVide) {
-    btn.append(iconeLv('camera', { taille: tailleIcone, couleur: '#3A3A3C', epaisseur: 1.9 }));
+    const iconeTaille = tailleIcone ?? (grande ? 34 : 26);
+    btn.append(iconeLv('camera', { taille: iconeTaille, couleur: '#3A3A3C', epaisseur: 1.9 }));
     if (!compact && libelle) {
-      const span = el('span');
+      const span = el('span', { className: grande ? 'lv-shot__ttl' : '' });
       const parties = String(libelle).split('<br>');
       parties.forEach((p, idx) => {
         if (idx > 0) span.append(document.createElement('br'));
         span.append(document.createTextNode(p));
       });
       btn.append(span);
+    }
+    if (!compact && grande && sousLibelle) {
+      btn.append(el('span', { className: 'lv-shot__sub', text: sousLibelle }));
     }
     return btn;
   }
@@ -241,7 +296,8 @@ export function tuilePhoto({
     }
     if (heure) {
       btn.append(el('span', {
-        style: { opacity: '.8', fontSize: grande ? '12px' : '10px', fontWeight: grande ? '500' : '600' },
+        className: 'lv-shot__heure',
+        style: { opacity: grande ? '1' : '.8', fontSize: grande ? '12px' : '10px', fontWeight: grande ? '500' : '600' },
         text: heure,
       }));
     }
@@ -401,6 +457,10 @@ export function compteur(valeur, { min = 0, surChange, alerte = false, actif = f
 // Pile des feuilles ouvertes (pour feuilles empilées et focus trap).
 const pileFeuilles = [];
 
+function synchroniserEtatFeuilles() {
+  document.body.classList.toggle('lv-feuille-ouverte', pileFeuilles.length > 0);
+}
+
 export function ouvrirFeuille(contenu, { label = 'Feuille', fermable = false, surFermer = null } = {}) {
   const niveau = pileFeuilles.length;
   const zDim = 480 + niveau * 2;
@@ -423,6 +483,7 @@ export function ouvrirFeuille(contenu, { label = 'Feuille', fermable = false, su
 
   const entree = { dim, sheet, fermable, surFermer, releaseFocus: null };
   pileFeuilles.push(entree);
+  synchroniserEtatFeuilles();
 
   if (fermable) {
     dim.addEventListener('click', () => fermerFeuille(entree));
@@ -443,6 +504,7 @@ export function fermerFeuille(cible = null) {
   const idx = cible ? pileFeuilles.indexOf(cible) : pileFeuilles.length - 1;
   if (idx === -1) return;
   const [entree] = pileFeuilles.splice(idx, 1);
+  synchroniserEtatFeuilles();
   entree.releaseFocus?.();
   entree.sheet.remove();
   entree.dim.remove();
