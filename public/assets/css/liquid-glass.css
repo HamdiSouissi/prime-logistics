@@ -1462,6 +1462,9 @@ body.role-bureau #lg-dock.dock .ic--repartition {
 body.role-bureau #lg-dock.dock .ic--endirect {
   background: linear-gradient(180deg, rgba(255, 255, 255, .36), transparent 50%), linear-gradient(180deg, #FF6B6B, #D11F2B 60%, #B3141F);
 }
+body.role-bureau #lg-dock.dock .ic--produits {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .36), transparent 50%), linear-gradient(160deg, #FFB35A, #E0690C);
+}
 body.role-bureau #lg-dock.dock .ic--tournees {
   background: linear-gradient(180deg, rgba(255, 255, 255, .36), transparent 50%), linear-gradient(180deg, #4A4A4F, #111113);
 }

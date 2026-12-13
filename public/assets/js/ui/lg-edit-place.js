@@ -290,6 +290,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
 
   const precedent = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const nomInitial = String(place?.nom || place?.label || '').trim();
+  const numeroInitial = String(place?.numero ?? '').trim();
   const typeInitial = place?.type === 'boutique' ? 'boutique' : 'magasin';
   const enseigneInitiale = ENSEIGNES.some((e) => e.id === place?.enseigne)
     ? place.enseigne
@@ -327,6 +328,19 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   });
   inputNom.value = nomInitial;
   const errNom = el('p', { className: 'lg-edit-error', attrs: { role: 'alert', hidden: '' } });
+
+  const inputNumero = el('input', {
+    className: 'lg-edit-input lg-edit-input--name',
+    attrs: {
+      id: 'lg-edit-numero',
+      type: 'text',
+      maxlength: '30',
+      autocomplete: 'off',
+      autocapitalize: 'characters',
+      placeholder: 'Ex. 1042',
+    },
+  });
+  inputNumero.value = numeroInitial;
 
   const btnMagasin = el('button', {
     className: `lg-edit-seg-btn${etat.type === 'magasin' ? ' is-active' : ''}`,
@@ -497,6 +511,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     const fin = rFin.valide ? rFin.valeur : inputFin.value.trim();
     const infos = inputInfos.value.trim();
     if (nom !== nomInitial) return true;
+    if (inputNumero.value.trim() !== numeroInitial) return true;
     if (etat.type !== typeInitial) return true;
     if (etat.type === 'magasin' && etat.enseigne !== enseigneInitiale) return true;
     if (etat.adresse !== adresseInitiale) return true;
@@ -661,6 +676,10 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-nom' }, text: 'Nom du point' }),
       inputNom,
       errNom,
+    ]),
+    el('div', { className: 'lg-edit-field' }, [
+      el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-numero' }, text: 'N° de magasin' }),
+      inputNumero,
     ]),
     el('div', { className: 'lg-edit-grid2 lg-edit-f-type-ens' }, [
       el('div', { className: 'lg-edit-field' }, [
@@ -909,6 +928,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       const ordreTab = [
         btnAnnuler,
         inputNom,
+        inputNumero,
         btnMagasin,
         btnBoutique,
         selectEnseigne,
@@ -1115,6 +1135,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     const debut = heureValide(inputDebut.value);
     const fin = heureValide(inputFin.value);
     const tel = inputTel.value.trim();
+    const numero = inputNumero.value.trim();
     const infos = inputInfos.value.trim();
 
     const positionModifiee = etat.adresse !== adresseInitiale
@@ -1134,6 +1155,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
           place: {
             id: place.id,
             nom,
+            numero: numero || null,
             type: etat.type,
             enseigne: etat.type === 'magasin' ? etat.enseigne : null,
             adresse: etat.adresse || null,
@@ -1153,6 +1175,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
         savedPlace = await putPlace({
           ...place,
           nom,
+          numero: numero || null,
           label: nom,
           secondary: etat.adresse,
           type: etat.type,

@@ -61,9 +61,11 @@ $router->register('places.save', static function (Request $request) use ($sessio
             Response::error('PLACE_ARCHIVED', 'Impossible de modifier un point archivé. Réactivez-le d’abord.', 409);
         }
     }
+    $numeroRaw = is_string($raw['numero'] ?? null) ? mb_substr(trim((string) $raw['numero']), 0, 30) : '';
     $id = $lieux->save([
         'id' => $requestedId,
         'nom' => $nom,
+        'numero' => $numeroRaw !== '' ? $numeroRaw : null,
         ...$contact,
         'adresse' => is_string($raw['adresse'] ?? null) ? trim((string) $raw['adresse']) : null,
         'lat' => $lat,

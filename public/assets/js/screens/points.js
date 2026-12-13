@@ -12,6 +12,7 @@ import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
 import { clear, el, icon } from '../ui/dom.js';
+import { badgeNumero } from '../livraison/ui.js';
 import { creerChampHeure } from '../ui/heure-24h.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneColor, enseigneLabel, synchroniserCarnetLieux } from '../v11.js';
@@ -136,6 +137,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
   const etat = {
     id: lieuInitial?.id ?? null,
     nom: lieuInitial?.nom ?? '',
+    numero: lieuInitial?.numero ?? '',
     type: lieuInitial?.type === 'boutique' ? 'boutique' : 'magasin',
     enseigne: lieuInitial?.enseigne ?? 'autre',
     adresse: lieuInitial?.adresse ?? '',
@@ -230,6 +232,17 @@ function renderFichePoint(root, lieuInitial, onRetour) {
   const inputNom = el('input', {
     className: 'pt-input',
     attrs: { id: 'pt-nom', type: 'text', maxlength: '60', placeholder: 'Nom du magasin ou client', value: etat.nom },
+  });
+  const inputNumero = el('input', {
+    className: 'pt-input',
+    attrs: {
+      id: 'pt-numero',
+      type: 'text',
+      maxlength: '30',
+      placeholder: 'Ex. 1042',
+      autocapitalize: 'characters',
+      value: etat.numero,
+    },
   });
 
   const btnMagasin = el('button', {
@@ -363,6 +376,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
             place: {
               id: etat.id,
               nom,
+              numero: inputNumero.value.trim() || null,
               type: etat.type,
               enseigne: etat.type === 'magasin' ? selectEnseigne.value : null,
               adresse: adresse || null,
@@ -395,6 +409,10 @@ function renderFichePoint(root, lieuInitial, onRetour) {
       el('div', { className: 'row' }, [
         el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-nom' }, text: 'Nom' }),
         inputNom,
+      ]),
+      el('div', { className: 'row' }, [
+        el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-numero' }, text: 'N° de magasin' }),
+        inputNumero,
       ]),
       rowEnseigne,
       el('div', { className: 'row' }, [
@@ -523,7 +541,7 @@ export function renderPoints(root) {
     const q = recherche.trim().toLowerCase();
     const visibles = q === ''
       ? lieux
-      : lieux.filter((l) => [l.nom, l.adresse, l.enseigne ? enseigneLabel(l.enseigne) : '']
+      : lieux.filter((l) => [l.nom, l.numero, l.adresse, l.enseigne ? enseigneLabel(l.enseigne) : '']
         .some((val) => String(val ?? '').toLowerCase().includes(q)));
 
     const actifs = visibles.filter((l) => !l.archive);
@@ -549,6 +567,7 @@ export function renderPoints(root) {
           on: { click: () => ouvrirFiche(lieu) },
         }, [
           el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+          lieu.numero ? badgeNumero(lieu) : null,
           el('span', { className: 'pt-row__body' }, [
             el('span', { className: 'pt-row__name ell', text: lieu.nom }),
             el('span', { className: 'sub ell pt-row__sub', text: sousLignePoint(lieu) }),

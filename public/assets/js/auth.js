@@ -226,6 +226,7 @@ export function apresConnexion(data, motDePasseSaisi) {
     void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
   }
   void chargerConfigLivraison({ proposerSiAdmin: true });
+  void import('./livraison/produits.js').then((m) => m.demarrerSynchroCatalogue());
   void synchroniserAbonnementPush();
   void proposerNotificationsSiPertinent();
   return 'app';
@@ -240,6 +241,7 @@ export function apresChangementMdp() {
     void import('./liquid-glass.js').then((m) => m.rafraichirCompteursDock());
   }
   void chargerConfigLivraison({ proposerSiAdmin: true });
+  void import('./livraison/produits.js').then((m) => m.demarrerSynchroCatalogue());
   void synchroniserAbonnementPush();
   void proposerNotificationsSiPertinent();
 }
@@ -261,6 +263,7 @@ export function apresDeconnexion() {
   ecranPrecedent = null;
   apercu = null; // Audit SEC-06 : aucun aperçu « Voir en tant que » ne survit à la déconnexion.
   configLivraison = null;
+  void import('./livraison/produits.js').then((m) => m.arreterSynchroCatalogue());
   setCsrfToken(null);
   invaliderCacheApi();
   viderCachePlanning();

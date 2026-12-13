@@ -28,12 +28,13 @@ final class LieuxRepository extends Repository
         }
         if ($existing === null) {
             $this->run(
-                'INSERT INTO lieux (id, entreprise_id, nom, telephone, email, informations, adresse, lat, lng, type, enseigne, creneau_debut, creneau_fin, favori)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO lieux (id, entreprise_id, nom, numero, telephone, email, informations, adresse, lat, lng, type, enseigne, creneau_debut, creneau_fin, favori)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     $id,
                     $this->entreprise(),
                     $lieu['nom'],
+                    $lieu['numero'] ?? null,
                     $lieu['telephone'] ?? null,
                     $lieu['email'] ?? null,
                     $lieu['informations'] ?? null,
@@ -51,11 +52,12 @@ final class LieuxRepository extends Repository
             return $id;
         }
         $this->run(
-            'UPDATE lieux SET nom = ?, telephone = ?, email = ?, informations = ?, adresse = ?, lat = ?, lng = ?, type = ?, enseigne = ?,
+            'UPDATE lieux SET nom = ?, numero = ?, telephone = ?, email = ?, informations = ?, adresse = ?, lat = ?, lng = ?, type = ?, enseigne = ?,
                 creneau_debut = ?, creneau_fin = ?, favori = ?
              WHERE entreprise_id = ? AND id = ?',
             [
                 $lieu['nom'],
+                $lieu['numero'] ?? null,
                 $lieu['telephone'] ?? null,
                 $lieu['email'] ?? null,
                 $lieu['informations'] ?? null,

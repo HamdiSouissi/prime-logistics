@@ -33,6 +33,7 @@ export const SCREENS = {
   // V1.4 : configuration livraison (admin).
   ACTIVITE: 'activite',
   PARAMETRES_LIVRAISON: 'parametreslivraison',
+  PRODUITS: 'produits',
 };
 
 let demoTour = null;

@@ -7,7 +7,7 @@ import { el } from './ui/dom.js';
 import { apiRequest } from './api.js';
 import { ICONE_TOURNEES_SVG } from './ui/icones-dock.js';
 import { clearIsland } from './ui/island.js';
-import { estModeCompte, getUtilisateur } from './auth.js';
+import { estModeCompte, getConfigLivraison, getUtilisateur } from './auth.js';
 // Audit ARC-04 : import dynamique (planning-actions importe déjà ce module : plus de cycle).
 const openPlanning = () => import('./planning-actions.js').then((m) => m.openPlanning());
 import { ouvrirEquipe } from './equipe-actions.js';
@@ -44,6 +44,7 @@ export const ECRANS_BUREAU = new Set([
   SCREENS.TOURNEE_LIBRE,
   SCREENS.ACTIVITE,
   SCREENS.PARAMETRES_LIVRAISON,
+  SCREENS.PRODUITS,
 ]);
 
 /** Écrans partagés entre chauffeur et bureau (déplacés dans #bureau-root au besoin). */
@@ -67,6 +68,7 @@ const GLYPHES = {
   planning: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3.5" fill="#fff"/><path d="M3 9.5h18" stroke="#0A6CE0" stroke-width="1.6"/><g fill="#0A6CE0"><rect x="6" y="12" width="3" height="3" rx=".8"/><rect x="10.5" y="12" width="3" height="3" rx=".8"/><rect x="15" y="12" width="3" height="3" rx=".8"/><rect x="6" y="16" width="3" height="3" rx=".8"/><rect x="10.5" y="16" width="3" height="3" rx=".8"/></g></svg>',
   repartition: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.3" fill="#fff"/><path d="M7.5 12h3.5c2 0 3-5.5 6.5-5.5H19M7.5 12H19M7.5 12h3.5c2 0 3 5.5 6.5 5.5H19" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="6.5" r="1.8" fill="#fff"/><circle cx="19" cy="12" r="1.8" fill="#fff"/><circle cx="19" cy="17.5" r="1.8" fill="#fff"/></svg>',
   endirect: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z" fill="#fff"/><circle cx="12" cy="10" r="2.6" fill="#D11F2B"/></svg>',
+  produits: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12"/></svg>',
   tournees: ICONE_TOURNEES_SVG,
   // V1.3.x : Historique — horloge avec flèche circulaire.
   historique: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 12a7.4 7.4 0 1 0 2.2-5.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M4 4.2v4.3h4.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4.4l3 1.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -87,6 +89,7 @@ const DESTINATIONS = [
   { cle: 'planning', nom: 'Planning', ecran: SCREENS.PLANNING },
   { cle: 'repartition', nom: 'Répartir', ecran: SCREENS.REPARTITION },
   { cle: 'endirect', nom: 'En direct', ecran: SCREENS.EN_DIRECT },
+  { cle: 'produits', nom: 'Produits', ecran: SCREENS.PRODUITS },
   { cle: 'historique', nom: 'Historique', ecran: SCREENS.HISTORIQUE },
   { cle: 'equipe', nom: 'Équipe', ecran: SCREENS.EQUIPE },
   { cle: 'stats', nom: 'Statistiques', ecran: SCREENS.STATISTIQUES },
@@ -381,7 +384,16 @@ function construireDock() {
     dock.append(item);
   }
   bureauRoot.append(dock);
+  majVisibiliteProduitsDock();
+  window.addEventListener('pl:livraison-config', majVisibiliteProduitsDock);
   attacherInteractionsDock(dock);
+}
+
+function majVisibiliteProduitsDock() {
+  if (!dock) return;
+  const item = dock.querySelector('.di[data-cle="produits"]');
+  if (!item) return;
+  item.hidden = !getConfigLivraison()?.activite;
 }
 
 function majDock(ecran) {

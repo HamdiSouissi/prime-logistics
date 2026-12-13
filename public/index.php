@@ -175,6 +175,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
         <section id="points-screen" class="screen" data-ecran="points" aria-label="Points de livraison" hidden></section>
         <section id="activite-screen" class="screen win" data-ecran="activite" aria-label="Type d'activité" hidden></section>
         <section id="parametreslivraison-screen" class="screen win" data-ecran="parametreslivraison" aria-label="Paramètres de livraison" hidden></section>
+        <section id="produits-screen" class="screen win" data-ecran="produits" aria-label="Produits" hidden></section>
     </div>
 
     <section id="failure-screen" class="screen" aria-label="Échec de livraison" hidden></section>

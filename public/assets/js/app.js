@@ -39,6 +39,8 @@ import { quitterTourneeLibre, renderTourneeLibre } from './screens/tournee-libre
 import { quitterHistorique, renderHistorique } from './screens/historique.js';
 import { renderActivite } from './screens/activite.js';
 import { renderParametresLivraison } from './screens/parametres-livraison.js';
+import { renderProduits } from './screens/produits.js';
+import { demarrerSynchroCatalogue } from './livraison/produits.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
   cleDockPourEcran, getDockElement, rafraichirCompteursDock,
@@ -109,6 +111,7 @@ const roots = {
   points: document.getElementById('points-screen'),
   activite: document.getElementById('activite-screen'),
   parametreslivraison: document.getElementById('parametreslivraison-screen'),
+  produits: document.getElementById('produits-screen'),
   offline: document.getElementById('offline-banner'),
   install: document.getElementById('install-root'),
   island: document.getElementById('island-root'),
@@ -592,6 +595,7 @@ function render() {
   masquerSiNonSortant(roots.points, state.screen !== SCREENS.POINTS);
   if (roots.activite) masquerSiNonSortant(roots.activite, state.screen !== SCREENS.ACTIVITE);
   if (roots.parametreslivraison) masquerSiNonSortant(roots.parametreslivraison, state.screen !== SCREENS.PARAMETRES_LIVRAISON);
+  if (roots.produits) masquerSiNonSortant(roots.produits, state.screen !== SCREENS.PRODUITS);
   roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
@@ -638,6 +642,9 @@ function render() {
   if (state.screen === SCREENS.ACTIVITE && roots.activite) safeRender(() => renderActivite(roots.activite));
   if (state.screen === SCREENS.PARAMETRES_LIVRAISON && roots.parametreslivraison) {
     safeRender(() => renderParametresLivraison(roots.parametreslivraison));
+  }
+  if (state.screen === SCREENS.PRODUITS && roots.produits) {
+    safeRender(() => renderProduits(roots.produits));
   }
   if (state.screen === SCREENS.REPARTITION) safeRender(() => renderRepartition(roots.repartition, state));
   if (state.screen !== SCREENS.REPARTITION) quitterRepartition();
@@ -984,6 +991,7 @@ ready.then(() => {
       if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
         if (estBureau()) void rafraichirCompteursDock();
         void chargerConfigLivraison({ proposerSiAdmin: true });
+        demarrerSynchroCatalogue();
         void synchroniserAbonnementPush();
         void proposerNotificationsSiPertinent();
       }
