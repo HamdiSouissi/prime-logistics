@@ -235,3 +235,5 @@ body.lg-chauffeur [data-ecran="preparation"] .prep-etat--fermee{background:rgba(
 button.lv-row{width:100%;border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
 button.lv-row:active{background:rgba(0,0,0,.04)}
 .lv-card>button.lv-row+button.lv-row{border-top:.5px solid rgba(0,0,0,.1)}
+.lv-aide{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:rgba(10,132,255,.08);color:#3A3A3C;font-size:13px;line-height:1.35}
+.lv-aide__i{flex:none;width:18px;height:18px;border-radius:9px;background:#0A84FF;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;font-style:normal;margin-top:1px}

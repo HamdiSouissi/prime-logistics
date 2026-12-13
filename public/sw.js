@@ -52,6 +52,7 @@ const SHELL_ASSETS = [
   '/assets/vendor/zxing/zxing-reader.js',
   '/assets/vendor/zxing/zxing_reader.wasm',
   '/assets/js/livraison/moteur.js',
+  '/assets/js/livraison/aides-etapes.js',
   '/assets/js/livraison/ui.js',
   '/assets/js/livraison/scan.js',
   '/assets/js/livraison/produits.js',

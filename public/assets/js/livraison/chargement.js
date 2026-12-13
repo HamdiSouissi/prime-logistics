@@ -4,6 +4,7 @@ import { getConfigLivraison } from '../auth.js';
 import { getState, setState } from '../state.js';
 import { show } from '../ui/island.js';
 import { obligationsEtapeSatisfaite } from './moteur.js';
+import { aideEtape } from './aides-etapes.js';
 import {
   badgeNumero, compteur, enteteFeuille, fermerFeuille, formaterHeure,
   iconeLv, ouvrirFeuille, tuilePhoto,
@@ -227,6 +228,14 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
 
     const nomTournee = liveTour.tourTypeName || 'Tournée';
     const heureDebut = formaterHeure(ch.debut);
+
+    const texteAideCharg = aideEtape(def?.code ?? 'chargement_depot', etape);
+    if (texteAideCharg) {
+      corps.append(el('div', { className: 'lv-aide' }, [
+        el('i', { className: 'lv-aide__i', text: 'i', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { text: texteAideCharg }),
+      ]));
+    }
 
     // 1. Bandeau cadenas rouge
     corps.append(el('div', {

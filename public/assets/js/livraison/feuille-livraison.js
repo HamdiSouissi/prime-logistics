@@ -36,6 +36,7 @@ import {
 } from './produits.js';
 import { ouvrirScanner } from './scan.js';
 import { construireVueSignature } from './signature.js';
+import { aideEtape } from './aides-etapes.js';
 
 const livraisonsMemo = new Map();
 const mediasUrls = new Map();
@@ -1497,6 +1498,14 @@ export async function ouvrirFeuilleLivraison(stop) {
       const aide = el('p', { className: 'lv-sub', text: def.aide });
       aide.style.cssText = 'font-size:12px;margin:-4px 4px 0';
       corps.append(aide);
+    }
+
+    const texteAideEtape = aideEtape(def?.code, etapeDef);
+    if (texteAideEtape) {
+      corps.append(el('div', { className: 'lv-aide' }, [
+        el('i', { className: 'lv-aide__i', text: 'i', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { text: texteAideEtape }),
+      ]));
     }
 
     if (etapeDef) {

@@ -1,0 +1,31 @@
+// V1.4 — Textes d'aide affichés sous la barre des étapes (chauffeur).
+const AIDES = {
+  chargement_depot: {
+    CH: 'Comptez les cagettes trouvées pour chaque point, puis prenez les 3 photos : température du camion, cagettes chargées et plaque. Tout est obligatoire avant de partir.',
+  },
+  produits_frais_magasin: {
+    A: 'Avant d’ouvrir les portes, photographiez le thermomètre du camion. Saisissez la température si elle est lisible.',
+    B: 'Retirez les produits périmés de la vitrine. Prenez les photos demandées, puis scannez ou recherchez chaque produit retiré et indiquez sa quantité.',
+    C: 'Rangez les produits livrés et photographiez la vitrine. Vérifiez ensuite le bon de livraison : si une quantité ne correspond pas, corrigez-la et choisissez le motif.',
+    D: 'Relisez le résumé avec le responsable, saisissez son nom puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
+  },
+  depose_boutique: {
+    A: 'Avant d’ouvrir les portes, photographiez le thermomètre du camion. Saisissez la température si elle est lisible.',
+    B: 'Déposez les cartons et photographiez-les. Vérifiez ensuite le bon de livraison : si une quantité ne correspond pas, corrigez-la et choisissez le motif.',
+    C: 'Relisez le résumé avec le responsable, saisissez son nom puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
+  },
+};
+
+const PAR_REGLE = {
+  ouverture: 'Première étape : faites-la avant les autres.',
+  groupe_libre: 'Vous pouvez faire cette étape dans l’ordre de votre choix.',
+  sequence: 'Faites cette étape dans l’ordre indiqué.',
+  cloture: 'Relisez le résumé avec le responsable, saisissez son nom puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
+};
+
+/** Texte d'aide d'une étape : `etape.aide` du protocole s'il existe, sinon le texte prévu, sinon celui de sa règle. */
+export function aideEtape(codeProtocole, etape) {
+  if (!etape) return '';
+  if (typeof etape.aide === 'string' && etape.aide.trim() !== '') return etape.aide.trim();
+  return AIDES[codeProtocole]?.[etape.code] ?? PAR_REGLE[etape.regle] ?? '';
+}
