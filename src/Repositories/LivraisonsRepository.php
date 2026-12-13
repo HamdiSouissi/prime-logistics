@@ -280,7 +280,7 @@ final class LivraisonsRepository extends Repository
      * État synthétique des livraisons pour une liste d'arrêts (live.today).
      *
      * @param list<string> $arretIds
-     * @return array<string, array{statut: string, etape_courante: string}>
+     * @return array<string, array{statut: string, etape_courante: string, medias_declares: int, medias_recus: int, dernier_recu: ?string}>
      */
     public function statutsParArrets(array $arretIds): array
     {
@@ -289,9 +289,14 @@ final class LivraisonsRepository extends Repository
         }
         $marques = implode(', ', array_fill(0, count($arretIds), '?'));
         $rows = $this->fetchAll(
-            "SELECT arret_id, statut, etape_courante
-             FROM livraisons
-             WHERE entreprise_id = ? AND arret_id IN ($marques)",
+            "SELECT l.arret_id, l.statut, l.etape_courante,
+                    COUNT(m.id) AS medias_declares,
+                    COALESCE(SUM(m.recu_le IS NOT NULL), 0) AS medias_recus,
+                    MAX(m.recu_le) AS dernier_recu
+             FROM livraisons l
+             LEFT JOIN medias m ON m.livraison_id = l.id AND m.entreprise_id = l.entreprise_id
+             WHERE l.entreprise_id = ? AND l.arret_id IN ($marques)
+             GROUP BY l.arret_id, l.statut, l.etape_courante",
             [$this->entreprise(), ...$arretIds]
         );
         $parArret = [];
@@ -299,6 +304,9 @@ final class LivraisonsRepository extends Repository
             $parArret[(string) $row['arret_id']] = [
                 'statut' => (string) $row['statut'],
                 'etape_courante' => (string) $row['etape_courante'],
+                'medias_declares' => (int) $row['medias_declares'],
+                'medias_recus' => (int) $row['medias_recus'],
+                'dernier_recu' => $row['dernier_recu'] !== null ? (string) $row['dernier_recu'] : null,
             ];
         }
 

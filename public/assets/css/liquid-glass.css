@@ -2924,6 +2924,39 @@ body.role-bureau [data-ecran="suividetail"] .sd-stop-time {
   white-space: nowrap;
 }
 
+@keyframes sd-sync-up {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+.sd-sync-arrow {
+  animation: sd-sync-up 1.2s ease-in-out infinite;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sd-sync-arrow { animation: none; }
+}
+
+body.role-bureau [data-ecran="suividetail"] .sd-stop-sync {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0A6CE0;
+}
+
+.sd-card__sync {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0A6CE0;
+  margin-top: 2px;
+}
+
 /* === TourneesTypes === */
 body.role-bureau [data-ecran="tournees"] .tt-new-btn {
   height: 36px;

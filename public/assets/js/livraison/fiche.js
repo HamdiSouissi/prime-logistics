@@ -175,8 +175,10 @@ function creerTuileDom(item, { ratio = '4/3', tempTop = '22%', tempSize = '15px'
     return t;
   }
   if (item.enAttente) {
-    const msg = el('span', { className: 'lv-sub', text: 'Envoi en attente' });
-    msg.style.cssText = 'color:#fff;font-size:11px;margin-bottom:2px';
+    const ico = iconeLv('fleche-haut', { taille: 12, couleur: '#fff', epaisseur: 2.4 });
+    ico.classList.add('lv-sync-arrow');
+    const msg = el('span', { className: 'lv-sub' }, [ico, document.createTextNode('Envoi en cours…')]);
+    msg.style.cssText = 'color:#fff;font-size:11px;margin-bottom:2px;display:inline-flex;align-items:center;gap:4px';
     const titre = el('span', { text: item.libelle });
     const t = el('div', { className: 'lv-shot' }, [msg, titre]);
     t.style.aspectRatio = ratio;

@@ -6,7 +6,7 @@
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
 import { getConfigLivraison, getEntreprise } from '../auth.js';
-import { badgeNumero } from '../livraison/ui.js';
+import { iconeLv } from '../livraison/ui.js';
 import { fermerFicheBureau, ouvrirFicheLivraison } from '../livraison/fiche.js';
 import { couleurTournee, nomCourt, prenomDe } from '../bureau-format.js';
 import { showToast } from '../ui/toast.js';
@@ -228,28 +228,72 @@ function renderDetailTournee(root, tour) {
     const liv = arret.livraison || null;
 
     if (activiteActive) {
-      const badgeNum = badgeNumero(arret);
-      badgeNum.style.minWidth = '48px';
+      const estEchec = echec || liv?.statut === 'echec';
+      const estLivree = !estEchec && (liv?.statut === 'verrouillee' || livree);
+      const estEnCoursLiv = !estEchec && !estLivree && liv?.statut === 'en_cours';
+      const estCourant = estEnCoursLiv || (!estEchec && !estLivree && suivant);
+
+      let rond = null;
+      let nomClasse = 'ell sd-stop-name';
       let droite = null;
-      if (liv?.statut === 'verrouillee' || (livree && !liv)) {
-        droite = el('span', { className: 'lv-tag t-g', text: heureDone !== '—' ? heureDone : 'Livrée' });
-      } else if (liv?.statut === 'en_cours') {
-        droite = el('span', { className: 'lv-tag t-o', text: `Étape ${liv.etape_courante || 'A'}` });
-      } else if (echec || liv?.statut === 'echec') {
-        droite = el('span', { className: 'lv-tag t-r', text: 'Échec' });
+      let subReste = '';
+      let subFail = false;
+
+      if (estLivree) {
+        rond = el('span', { className: 'n n--done', text: '✓', attrs: { 'aria-hidden': 'true' } });
+        nomClasse = 'ell sd-stop-name sd-stop-name--done';
+        droite = el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `Livrée ${heureDone}` : 'Livrée' });
+      } else if (estEnCoursLiv) {
+        rond = el('span', { className: 'n n--current', style: { background: couleur }, text: num });
+        nomClasse = 'ell sd-stop-name sd-stop-name--current';
+        subReste = `Sur place · étape ${liv.etape_courante || 'A'}`;
+        droite = el('span', { className: 'sd-stop-status-fail', text: 'Sur place' });
+      } else if (estEchec) {
+        rond = el('span', { className: 'n n--fail', text: '✕', attrs: { 'aria-hidden': 'true' } });
+        subReste = arret.motif_echec || '';
+        subFail = Boolean(arret.motif_echec);
+        droite = el('span', { className: 'num sd-stop-status-fail', text: heureDone !== '—' ? `Échec ${heureDone}` : 'Échec' });
+      } else if (suivant) {
+        rond = el('span', { className: 'n n--current', style: { background: couleur }, text: num });
+        nomClasse = 'ell sd-stop-name sd-stop-name--current';
+        subReste = heurePrevue !== '—' ? `arrivée ~${heurePrevue}` : 'Prochain arrêt';
+        droite = el('span', { className: 'sd-stop-status-fail', text: 'En route' });
       } else {
-        droite = el('span', { className: 'lv-sub num', text: heurePrevue !== '—' ? `~${heurePrevue}` : '—' });
+        rond = el('span', { className: 'n n--upcoming', text: num });
+        droite = el('span', { className: 'num sub sd-stop-time', text: heurePrevue !== '—' ? `~${heurePrevue}` : '—' });
       }
 
+      const numMag = arret.numero ? `N° ${arret.numero}` : '';
+      const subFinal = [numMag, subReste].filter(Boolean).join(' · ');
+      const nbSync = liv ? Math.max(0, Number(liv.medias_declares || 0) - Number(liv.medias_recus || 0)) : 0;
+      const syncLigne = nbSync > 0
+        ? el('span', { className: 'sd-stop-sync' }, [
+          (() => {
+            const ico = iconeLv('fleche-haut', { taille: 11, couleur: '#0A6CE0', epaisseur: 2.4 });
+            ico.classList.add('sd-sync-arrow');
+            return ico;
+          })(),
+          document.createTextNode(`${nbSync} photo${nbSync > 1 ? 's' : ''} en cours d'envoi`),
+        ])
+        : null;
+
       const ouvrable = Boolean(liv || livree || echec);
-      const row = el('div', { className: `row${suivant ? ' sd-row--current' : ''}` }, [
-        badgeNum,
+      const contenu = [
+        rond,
         el('span', { className: 'sd-stop-body' }, [
-          el('span', { className: `ell sd-stop-name${livree ? ' sd-stop-name--done' : (suivant ? ' sd-stop-name--current' : '')}`, text: arret.nom || `Arrêt ${num}` }),
-          echec && arret.motif_echec ? el('span', { className: 'sub ell sd-stop-sub sd-stop-sub--fail', text: arret.motif_echec }) : null,
+          el('span', { className: nomClasse, text: arret.nom || `Arrêt ${num}` }),
+          syncLigne,
+          subFinal !== ''
+            ? el('span', { className: `sub ell sd-stop-sub${subFail ? ' sd-stop-sub--fail' : ''}`, text: subFinal })
+            : null,
         ]),
         droite,
-      ]);
+      ];
+      if (ouvrable) {
+        contenu.push(iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E' }));
+      }
+
+      const row = el('div', { className: `row${estCourant ? ' sd-row--current' : ''}` }, contenu);
       if (ouvrable) {
         row.style.cursor = 'pointer';
         row.setAttribute('role', 'button');

@@ -4,6 +4,7 @@
 // Rafraîchi toutes les 20 s UNIQUEMENT quand l'écran est ouvert et la page visible.
 
 import { clear, el, icon } from './ui/dom.js';
+import { iconeLv } from './livraison/ui.js';
 import { formatHeure24 } from './ui/format.js';
 import { apiRequest, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
@@ -159,6 +160,21 @@ function carteTournee(tour, lignesStatut, onClick) {
     sousTexte = `Départ prévu ${heureCourte(tour.depart_prevu)}`;
   }
 
+  const enAttente = (tour.arrets ?? []).reduce((acc, a) => {
+    const l = a.livraison;
+    return acc + (l ? Math.max(0, Number(l.medias_declares || 0) - Number(l.medias_recus || 0)) : 0);
+  }, 0);
+  const ligneSync = enAttente > 0
+    ? el('div', { className: 'sd-card__sync' }, [
+      (() => {
+        const ico = iconeLv('fleche-haut', { taille: 12, couleur: '#0A6CE0', epaisseur: 2.4 });
+        ico.classList.add('sd-sync-arrow');
+        return ico;
+      })(),
+      document.createTextNode(`${enAttente} photo${enAttente > 1 ? 's' : ''} en cours d'envoi`),
+    ])
+    : null;
+
   const corps = [
     el('div', { className: 'sd-card__top' }, [
       el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
@@ -169,6 +185,7 @@ function carteTournee(tour, lignesStatut, onClick) {
     ]),
     barreProgression(tour),
     sousTexte !== '' ? el('div', { className: 'sub num ell', text: sousTexte }) : null,
+    ligneSync,
     ...lignesStatut,
   ];
 
