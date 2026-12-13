@@ -1,5 +1,10 @@
-// V1.3.3 — Tests unitaires de la barre de menus (fonctions pures + notifications).
+// V1.3.3 / V1.4 — Tests de la barre de menus (fonctions pures, notifications et animations macOS).
 // Exécution : node tests/menubar.test.mjs
+import { chromium } from 'playwright';
+import { installerTuilesLocales } from './support/tiles.mjs';
+import { spawn } from 'node:child_process';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   formaterDateBarre,
@@ -235,6 +240,148 @@ check('plafond à 50 notifications', etatPurge.items.length === 50 && etatPurge.
 // initialesUtilisateur
 check('initialesUtilisateur("Hamdi Souissi") → "HS"', initialesUtilisateur('Hamdi Souissi') === 'HS');
 check('initialesUtilisateur("Admin") → "AD"', initialesUtilisateur('Admin') === 'AD');
+
+// 6. Animations V1.4 des menus (Playwright)
+async function testAnimationsMenus() {
+  const HERE = dirname(fileURLToPath(import.meta.url));
+  const ROOT = resolve(HERE, '..');
+  const PORT = 8029;
+  const APP_URL = `http://127.0.0.1:${PORT}/`;
+  const OK = (data) => ({ ok: true, data });
+
+  const server = spawn('php', ['-S', `127.0.0.1:${PORT}`, '-t', 'public'], {
+    cwd: ROOT,
+    env: { ...process.env, PRIME_LOGISTICS_CONFIG: join(HERE, 'support', 'config-sans-db.php') },
+    stdio: 'ignore',
+  });
+
+  const ouvrir = async (browser, reducedMotion = 'no-preference') => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', reducedMotion });
+    const page = await ctx.newPage();
+    installerTuilesLocales(page);
+    await page.route(/\/api\/\?action=/, async (route) => {
+      const url = new URL(route.request().url());
+      const action = url.searchParams.get('action') || '';
+      const fulfill = (data) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(OK(data)) });
+      if (action === 'auth.me') {
+        return fulfill({
+          utilisateur: { id: 'adm1', nom: 'Admin', email: 'a@t.fr', role: 'admin', doitChangerMdp: false },
+          entreprise: { id: 'e1', nom: 'Prime Test', reglages: { heureDepartHabituelle: '05:00' } },
+          csrf: 'tok',
+        });
+      }
+      if (action === 'tourtypes.list') return fulfill({ tourtypes: [] });
+      if (action === 'tourtypes.stats') return fulfill({ stats: [] });
+      if (action === 'places.list') return fulfill({ places: [] });
+      if (action === 'live.today') return fulfill({ today: '2026-12-13', tours: [] });
+      if (action === 'planning.problemes') return fulfill({ problemes: [], nb: 0 });
+      return fulfill({});
+    });
+    await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#tourtypes-screen:not([hidden])', { timeout: 20000 });
+    await page.waitForSelector('#pl-menubar button', { timeout: 10000 });
+    return { ctx, page };
+  };
+
+  try {
+    let pret = false;
+    for (let i = 0; i < 40 && !pret; i += 1) {
+      await new Promise((r) => setTimeout(r, 150));
+      try { pret = (await fetch(`${APP_URL}api/?action=ping`, { method: 'POST' })).ok; } catch { pret = false; }
+    }
+    if (!pret) throw new Error('Serveur de test indisponible');
+
+    const browser = await chromium.launch();
+    try {
+      // Mouvement normal : ouverture, survol menu voisin, clic item
+      {
+        const { ctx, page } = await ouvrir(browser, 'no-preference');
+        // Observer pl-anim-entree sur les panneaux dès l'ajout de classe (l'animation dure ~160ms et retire la classe à animationend)
+        await page.evaluate(() => {
+          window.__classesVues = [];
+          const obs = new MutationObserver((muts) => {
+            for (const m of muts) {
+              if (m.attributeName === 'class' && m.target.classList.contains('pl-menu')) {
+                window.__classesVues.push({
+                  label: m.target.getAttribute('aria-label'),
+                  classes: [...m.target.classList],
+                  hidden: m.target.hidden,
+                });
+              }
+            }
+          });
+          document.querySelectorAll('#pl-menubar .pl-menu').forEach((p) => obs.observe(p, { attributes: true }));
+        });
+
+        const btnFichier = page.locator('#pl-menubar button', { hasText: 'Fichier' }).first();
+        await btnFichier.click();
+        await page.waitForSelector('#pl-menubar .pl-menu[aria-label="Fichier"]:not([hidden])', { timeout: 5000 });
+        const vueEntreeFichier = await page.evaluate(() => window.__classesVues.some((e) => e.label === 'Fichier' && e.classes.includes('pl-anim-entree')));
+        check('ouverture menu → pl-anim-entree appliquée', vueEntreeFichier);
+
+        // Survol vers Affichage → nouveau a pl-anim-entree, ancien caché immédiatement
+        await page.locator('#pl-menubar button', { hasText: 'Affichage' }).first().hover();
+        await page.waitForSelector('#pl-menubar .pl-menu[aria-label="Affichage"]:not([hidden])', { timeout: 5000 });
+        const etatSurvol = await page.evaluate(() => ({
+          fichierHidden: document.querySelector('#pl-menubar .pl-menu[aria-label="Fichier"]')?.hidden === true,
+          entreeAffichage: window.__classesVues.some((e) => e.label === 'Affichage' && e.classes.includes('pl-anim-entree')),
+        }));
+        check('survol autre menu → nouveau a pl-anim-entree et ancien caché immédiatement', etatSurvol.fichierHidden && etatSurvol.entreeAffichage, JSON.stringify(etatSurvol));
+
+        // Clic sur un élément → pl-menu__item--choisi puis panneau caché après ~400 ms
+        await page.evaluate(() => {
+          window.__choisiVu = false;
+          const panneau = document.querySelector('#pl-menubar .pl-menu[aria-label="Affichage"]');
+          if (!panneau) return;
+          const obs = new MutationObserver((muts) => {
+            for (const m of muts) {
+              if (m.attributeName === 'class' && m.target.classList?.contains('pl-menu__item--choisi')) {
+                window.__choisiVu = true;
+              }
+            }
+          });
+          obs.observe(panneau, { subtree: true, attributes: true, attributeFilter: ['class'] });
+        });
+        const itemCentrer = page.locator('#pl-menubar .pl-menu[aria-label="Affichage"] .pl-menu__item', { hasText: 'Afficher tous les points' });
+        await itemCentrer.click();
+        await page.waitForFunction(() => document.querySelector('#pl-menubar .pl-menu[aria-label="Affichage"]')?.hidden === true, null, { timeout: 2000 });
+        const choisiVu = await page.evaluate(() => window.__choisiVu);
+        check('clic item → pl-menu__item--choisi puis panneau caché après ~400 ms', choisiVu);
+        await ctx.close();
+      }
+
+      // prefers-reduced-motion: reduce → aucune des classes d'animation
+      {
+        const { ctx, page } = await ouvrir(browser, 'reduce');
+        await page.evaluate(() => {
+          window.__classesReduit = [];
+          const obs = new MutationObserver((muts) => {
+            for (const m of muts) {
+              if (m.attributeName === 'class') {
+                window.__classesReduit.push([...m.target.classList]);
+              }
+            }
+          });
+          document.querySelectorAll('#pl-menubar .pl-menu, #pl-menubar .pl-menu__item').forEach((n) => obs.observe(n, { attributes: true }));
+        });
+        await page.locator('#pl-menubar button', { hasText: 'Affichage' }).first().click();
+        await page.waitForSelector('#pl-menubar .pl-menu[aria-label="Affichage"]:not([hidden])', { timeout: 5000 });
+        await page.locator('#pl-menubar .pl-menu[aria-label="Affichage"] .pl-menu__item', { hasText: 'Afficher tous les points' }).click();
+        await page.waitForTimeout(150);
+        const aucuneAnim = await page.evaluate(() => !window.__classesReduit.some((cl) =>
+          cl.includes('pl-anim-entree') || cl.includes('pl-anim-sortie') || cl.includes('pl-menu__item--choisi')));
+        check('prefers-reduced-motion: reduce → aucune classe pl-anim-entree / pl-anim-sortie / pl-menu__item--choisi', aucuneAnim);
+        await ctx.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    server.kill();
+  }
+}
+
+await testAnimationsMenus();
 
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);
 process.exit(failures > 0 ? 1 : 0);
