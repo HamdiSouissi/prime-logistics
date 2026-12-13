@@ -488,7 +488,7 @@ export async function ouvrirFeuilleLivraison(stop) {
             el('div', { className: 'lv-ttl', text: p.libelle }),
             p.code_barres ? el('div', { className: 'lv-mono', text: formaterCode(p.code_barres) }) : null,
           ]),
-          iconeLv('chevronDroit', { taille: 12 }),
+          iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E' }),
         ]);
         ligne.firstElementChild.nextSibling || null;
         ligne.querySelector('.lv-ttl').style.fontWeight = '500';
@@ -518,7 +518,7 @@ export async function ouvrirFeuilleLivraison(stop) {
           if (cree) ajouterAuBl(cree, 'scan');
         },
       },
-    }, [iconeLv('scanner', { taille: 22 })]);
+    }, [iconeLv('scanner', { taille: 22, couleur: '#fff', epaisseur: 2 })]);
 
     const ligneRech = el('div', {}, [
       el('label', { className: 'lv-field lv-grow' }, [iconeLv('loupe', { taille: 16 }), champ]),
@@ -788,7 +788,7 @@ export async function ouvrirFeuilleLivraison(stop) {
           if (cree) ajouterPerime(cree, 'scan');
         },
       },
-    }, [iconeLv('scanner', { taille: 22 })]);
+    }, [iconeLv('scanner', { taille: 22, couleur: '#fff', epaisseur: 2 })]);
 
     const ligneRech = el('div', {}, [
       el('label', { className: 'lv-field lv-grow' }, [iconeLv('loupe', { taille: 16 }), champRech]),
@@ -1067,6 +1067,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     }
 
     const txtAjout = el('span', {
+      className: 'lv-grow',
       text: aPrepare ? 'Ajouter un produit non prévu' : 'Ajouter un produit',
     });
     txtAjout.style.cssText = 'font-size:14px;font-weight:600;color:#0A6CE0';
@@ -1355,7 +1356,7 @@ export async function ouvrirFeuilleLivraison(stop) {
               dessiner();
             },
           },
-        }, [document.createTextNode('Passer à la signature'), iconeLv('chevronDroit', { taille: 14, stroke: '#fff' })]);
+        }, [document.createTextNode('Passer à la signature'), iconeLv('chevron-droit', { taille: 14, couleur: '#fff' })]);
         pied.append(btnPrincipalPied);
       }
     } else {

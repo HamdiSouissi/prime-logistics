@@ -138,5 +138,8 @@ export function totauxLivraison(lignes = []) {
       }
     }
   }
-  return { perimes, blPrevu, blLivre, ecarts, aPreparation };
+  return {
+    perimes, blPrevu, blLivre, ecarts, aPreparation,
+    totalPerimes: perimes, totalBlPrevu: blPrevu, totalBlLivre: blLivre, totalEcarts: ecarts,
+  };
 }
