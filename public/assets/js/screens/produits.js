@@ -67,7 +67,7 @@ function ouvrirFeuilleErreursImport(erreurs) {
   ], { label: 'Erreurs d’import', fermable: true });
 }
 
-function ouvrirFeuilleProduit(produit = null) {
+export function ouvrirFeuilleProduit(produit = null) {
   const estNouveau = !produit;
   let entree = null;
 
@@ -237,7 +237,7 @@ function ouvrirFeuilleProduit(produit = null) {
   queueMicrotask(() => (estNouveau ? inputCode : inputLibelle).focus());
 }
 
-async function telechargerModeleCatalogue() {
+export async function telechargerModeleCatalogue() {
   try {
     const csrf = getCsrfToken();
     const resp = await fetch('api/?action=produits.modele', {
@@ -340,7 +340,7 @@ function ouvrirFeuilleImportAnalyse(analyse) {
   ], { label: 'Import du catalogue', fermable: true });
 }
 
-function lancerImportFichier() {
+export function lancerImportFichier() {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.xlsx,.csv';
@@ -411,6 +411,7 @@ function dessiner(root) {
 
   const inputRech = el('input', {
     attrs: {
+      id: 'lg-produits-search',
       type: 'search',
       placeholder: 'Libellé ou code-barres',
       'aria-label': 'Rechercher un produit',

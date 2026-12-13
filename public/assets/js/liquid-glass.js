@@ -504,16 +504,16 @@ export function majModeBureau(state) {
   }
 
   const enDirect = document.getElementById('endirect-screen');
-  if (enDirect) enDirect.dataset.ecran = state.enDirectDetailId ? 'suividetail' : 'endirect';
+  const afficherDetail = enDirect?.dataset.ecran === 'suividetail';
   const equipe = document.getElementById('equipe-screen');
   if (equipe) equipe.dataset.ecran = state.compteSheet ? 'utilisateur' : 'equipe';
   if (bureauRoot) {
     const floatBar = bureauRoot.querySelector('.tt-float-bar');
     if (floatBar) floatBar.hidden = !bureau || state.screen !== SCREENS.TOURTYPE;
     const sdBack = bureauRoot.querySelector('.sd-float-back');
-    if (sdBack) sdBack.hidden = !bureau || state.screen !== SCREENS.EN_DIRECT || !state.enDirectDetailId;
+    if (sdBack) sdBack.hidden = !bureau || state.screen !== SCREENS.EN_DIRECT || !afficherDetail;
     const sdNotif = bureauRoot.querySelector('.sd-notif');
-    if (sdNotif && (!bureau || state.screen !== SCREENS.EN_DIRECT || Boolean(state.enDirectDetailId))) {
+    if (sdNotif && (!bureau || state.screen !== SCREENS.EN_DIRECT || afficherDetail)) {
       sdNotif.hidden = true;
     }
   }

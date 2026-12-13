@@ -198,7 +198,10 @@ export function resumeLive(tours, maintenant = Date.now()) {
     return {
       id: tour.id,
       statut: tour.statut,
-      cliquable: tour.statut !== 'pas_partie',
+      cliquable: (tour.statut === 'en_cours' || tour.statut === 'terminee')
+        && tour.id !== null
+        && tour.id !== undefined
+        && String(tour.id).trim() !== '',
       couleur: couleurTournee(tour?.tournee_type?.nom),
       nomTournee: nomCourtTournee(tour?.tournee_type?.nom),
       nomChauffeur: nomCourt(tour?.chauffeur?.nom) || '—',

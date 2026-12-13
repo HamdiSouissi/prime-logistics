@@ -541,14 +541,20 @@ function brancherEchapDetail() {
   });
 }
 
+// Tournée demandée avant le chargement initial de la liste En direct.
+let detailEnAttente = null;
+
 /** « Suivi en direct » (V1.3 — SuiviDirect.html). */
 export function renderEnDirect(root, state) {
   brancherEchapDetail();
-  const detail = state?.enDirectDetailId ? obtenirTour(state.enDirectDetailId) : null;
+  const idDemande = state?.enDirectDetailId ? String(state.enDirectDetailId) : null;
+  const detail = idDemande ? obtenirTour(idDemande) : null;
   if (detail) {
+    detailEnAttente = null;
     renderDetailTournee(root, detail);
     return;
   }
+  detailEnAttente = idDemande;
   fermerFicheBureau();
   clear(root);
   root.dataset.ecran = 'endirect';
@@ -578,6 +584,16 @@ export function renderEnDirect(root, state) {
   demarrerEnDirect({
     fenetre,
     onClickTour: (tourClique) => setState({ enDirectDetailId: String(tourClique.id) }),
+    onCharge: () => {
+      if (!detailEnAttente || getState().screen !== SCREENS.EN_DIRECT) return;
+      const cibleId = detailEnAttente;
+      detailEnAttente = null;
+      if (obtenirTour(cibleId)) {
+        setState({ enDirectDetailId: cibleId });
+      } else {
+        setState({ enDirectDetailId: null });
+      }
+    },
   });
 }
 

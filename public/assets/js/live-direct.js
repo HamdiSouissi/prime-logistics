@@ -33,6 +33,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 let minuteur = 0;
 let hoteFenetre = null;          // nœud .win-body de la fenêtre basse à mettre à jour
 let clickTour = null;            // rappel de clic sur une carte de tournée
+let surCharge = null;            // rappel après chargement réussi de live.today
 let generation = 0;              // invalide les appels asynchrones après sortie de l'écran
 const repliees = new Set();    // tournées terminées repliées par l'utilisateur
 const toursParId = new Map();  // dernière réponse par id, pour l'écran de détail
@@ -614,7 +615,8 @@ function afficherNotificationEchec(echecs) {
         click: () => {
           acquitter();
           animerSortieNotification(notif, () => { notif.hidden = true; });
-          setState({ enDirectDetailId: String(dernier.tour.id) });
+          const tourId = String(dernier.tour.id);
+          setState({ enDirectDetailId: obtenirTour(tourId) ? tourId : null });
         },
       },
     }),
@@ -630,7 +632,7 @@ function afficherNotificationEchec(echecs) {
 }
 
 /** Charge live.today et met à jour fenêtre + carte (un seul appel). */
-export async function chargerEnDirect({ fenetre, onClickTour, initial = false }) {
+export async function chargerEnDirect({ fenetre, onClickTour, onCharge = surCharge, initial = false }) {
   const gen = generation;
   if (initial) demarrerRebondDock('endirect');
   try {
@@ -661,6 +663,12 @@ export async function chargerEnDirect({ fenetre, onClickTour, initial = false })
     fenetre.replaceChildren(...contenu);
     dejaCharge = true;
     dessinerCarte(liste, gen, hasNotif, onClickTour);
+    try {
+      onCharge?.(liste);
+    } catch {
+      // Un rappel en erreur n'interrompt pas la diffusion de l'événement.
+    }
+    globalThis.document?.dispatchEvent?.(new CustomEvent('pl-endirect-charge', { detail: { tours: liste } }));
   } catch (error) {
     if (gen !== generation) return;
     const motif = formaterErreurApi(error);
@@ -697,16 +705,17 @@ function quandVisibilite() {
 }
 
 /** Démarre le rafraîchissement (20 s) : écran ouvert ET page visible seulement. */
-export function demarrerEnDirect({ fenetre, onClickTour }) {
+export function demarrerEnDirect({ fenetre, onClickTour, onCharge }) {
   arreterEnDirect();
   signalerEnDirectActif(true);
   hoteFenetre = fenetre;
   clickTour = onClickTour ?? null;
-  void chargerEnDirect({ fenetre, onClickTour, initial: true });
+  surCharge = typeof onCharge === 'function' ? onCharge : null;
+  void chargerEnDirect({ fenetre, onClickTour, onCharge: surCharge, initial: true });
 
   minuteur = globalThis.setInterval(() => {
     if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre?.isConnected) return;
-    void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour });
+    void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour, onCharge: surCharge });
   }, 20000);
 
   globalThis.document?.addEventListener('visibilitychange', quandVisibilite);
@@ -722,6 +731,7 @@ export function arreterEnDirect() {
   globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);
   hoteFenetre = null;
   clickTour = null;
+  surCharge = null;
   cacherNotificationEchec();
   clearBureauLiveLayer();
 }

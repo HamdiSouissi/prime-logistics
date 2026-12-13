@@ -79,17 +79,91 @@
 .lv-link{font-size:14px;font-weight:600;color:#0A6CE0;background:none;border:0;padding:0;cursor:pointer}
 .lv-shot.purged{background:rgba(120,120,128,.25);color:#545458;font-size:11px;justify-content:center;align-items:center;text-align:center;cursor:default}
 @media (prefers-reduced-motion:reduce){.lv-sw::after{transition:none}}
+#lv-impression{display:none}
 @media print{
-  @page{size:A4 portrait;margin:12mm}
+  @page{size:A4 portrait;margin:14mm 12mm 16mm 12mm}
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html,body,body.lv-impression{margin:0;padding:0;height:auto!important;min-height:0!important;overflow:visible!important;background:#fff!important}
   body.lv-impression>*:not(#lv-impression){display:none!important}
-  body.lv-impression #lv-impression{display:block!important;background:#fff;color:#000;font-size:11pt;line-height:1.4;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-  #lv-impression h1{font-size:16pt;margin:0 0 6px}
-  #lv-impression h2{font-size:12pt;margin:14px 0 6px;border-bottom:1px solid #ccc;padding-bottom:2px}
-  #lv-impression table{width:100%;border-collapse:collapse;margin-top:6px;font-size:10pt}
-  #lv-impression th,#lv-impression td{border-bottom:1px solid #e0e0e0;padding:4px 6px;text-align:left}
-  #lv-impression .imp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
-  #lv-impression .imp-shot{break-inside:avoid;border:1px solid #ddd;border-radius:6px;padding:4px;text-align:center;font-size:9pt}
-  #lv-impression .imp-shot img{width:100%;max-height:150px;object-fit:cover;display:block}
+  body.lv-impression #lv-impression{display:block!important;background:#fff;color:#1C1C1E;font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:9.5pt;line-height:1.35}
+  #lv-impression .imp-sec{color:#6C6C70}
+  #lv-impression .imp-num{text-align:right;font-variant-numeric:tabular-nums}
+  #lv-impression .imp-gras{font-weight:700}
+
+  #lv-impression .imp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm;padding-bottom:3.5mm;border-bottom:1.2pt solid #1C1C1E;margin-bottom:5mm}
+  #lv-impression .imp-logo{height:9mm;width:auto;display:block}
+  #lv-impression .imp-head-droite{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:1mm}
+  #lv-impression .imp-titre{font-size:11pt;font-weight:700;letter-spacing:.06em;line-height:1.15}
+  #lv-impression .imp-ref{font-size:8.5pt;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#6C6C70}
+  #lv-impression .imp-badge{display:inline-flex;align-items:center;height:5.5mm;padding:0 3mm;border-radius:2.75mm;font-size:8pt;font-weight:600;white-space:nowrap}
+  #lv-impression .imp-badge--ok{background:#E6F4EA;color:#1E6B32}
+  #lv-impression .imp-badge--ko{background:#FDECEC;color:#A4262C}
+  #lv-impression .imp-badge--neutre{background:#F2F2F7;color:#6C6C70}
+
+  #lv-impression .imp-cards{display:grid;grid-template-columns:1fr 1fr;gap:4mm;break-inside:avoid}
+  #lv-impression .imp-card{border:.6pt solid #D1D1D6;border-radius:3mm;padding:3.5mm}
+  #lv-impression .imp-card-cap{font-size:7.5pt;font-weight:600;color:#6C6C70;letter-spacing:.08em;text-transform:uppercase;margin-bottom:2mm}
+  #lv-impression .imp-point-titre{display:flex;align-items:center;gap:2mm;margin-bottom:1.5mm;flex-wrap:wrap}
+  #lv-impression .imp-point-num{background:#1C1C1E;color:#fff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10pt;font-weight:700;padding:.5mm 2mm;border-radius:1.5mm;line-height:1.2}
+  #lv-impression .imp-point-nom{font-size:12pt;font-weight:700;line-height:1.2}
+  #lv-impression .imp-point-adr{color:#1C1C1E;margin-bottom:1mm}
+  #lv-impression .imp-point-type{font-size:8.5pt;color:#6C6C70}
+  #lv-impression .imp-meta-tbl{width:100%;border-collapse:collapse}
+  #lv-impression .imp-meta-tbl td{padding:.6mm 0;border:0;vertical-align:top}
+  #lv-impression .imp-meta-lbl{color:#6C6C70;padding-right:3mm;white-space:nowrap}
+  #lv-impression .imp-meta-val{text-align:right;font-weight:500}
+
+  #lv-impression .imp-kpis{display:grid;gap:3mm;margin-top:5mm;break-inside:avoid}
+  #lv-impression .imp-kpis.c4{grid-template-columns:repeat(4,1fr)}
+  #lv-impression .imp-kpis.c3{grid-template-columns:repeat(3,1fr)}
+  #lv-impression .imp-kpi{background:#F7F7F9;border-radius:3mm;padding:3mm}
+  #lv-impression .imp-kpi-lbl{font-size:7.5pt;font-weight:600;color:#6C6C70;letter-spacing:.05em;text-transform:uppercase;margin-bottom:1mm}
+  #lv-impression .imp-kpi-val{font-size:18pt;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+  #lv-impression .imp-kpi-val.is-rouge{color:#C2312B}
+  #lv-impression .imp-kpi-val.is-vert{color:#1E6B32}
+
+  #lv-impression .imp-sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:4mm;margin:5.5mm 0 2.5mm;padding-bottom:1.2mm;border-bottom:.6pt solid #D1D1D6;break-after:avoid}
+  #lv-impression .imp-sec-head h2{margin:0;font-size:10.5pt;font-weight:700;color:#1C1C1E}
+  #lv-impression .imp-sec-sub{font-size:8.5pt;color:#6C6C70}
+  #lv-impression .imp-vide,#lv-impression .imp-charg-ligne{margin:0;color:#1C1C1E}
+
+  #lv-impression .imp-tbl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt}
+  #lv-impression .imp-tbl thead{display:table-header-group}
+  #lv-impression .imp-tbl tr{break-inside:avoid}
+  #lv-impression .imp-tbl th{background:#F2F2F7;color:#6C6C70;font-size:7.5pt;font-weight:600;text-transform:uppercase;letter-spacing:.04em;text-align:left;padding:1.6mm 2mm;border-bottom:.6pt solid #D1D1D6}
+  #lv-impression .imp-tbl td{padding:1.4mm 2mm;min-height:6.5mm;border-bottom:.4pt solid #E5E5EA;vertical-align:middle;word-wrap:break-word}
+  #lv-impression .imp-tbl tbody tr:nth-child(even):not(.imp-total-row){background:#FAFAFC}
+  #lv-impression .imp-tbl th.imp-num,#lv-impression .imp-tbl td.imp-num{text-align:right}
+  #lv-impression .imp-col-cb{width:30mm}
+  #lv-impression .imp-col-qte{width:14mm}
+  #lv-impression .imp-tbl--per .imp-col-qte{width:19mm}
+  #lv-impression .imp-col-motif{width:38mm}
+  #lv-impression .imp-col-saisie{width:26mm}
+  #lv-impression .imp-cb{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:8pt;color:#6C6C70}
+  #lv-impression .imp-ecart-neg{color:#C2312B;font-weight:700}
+  #lv-impression .imp-ecart-pos{color:#9A5200;font-weight:700}
+  #lv-impression .imp-ecart-nul{color:#6C6C70}
+  #lv-impression .imp-tbl tr.imp-total-row td{font-weight:700;border-top:1pt solid #1C1C1E;border-bottom:0;background:#fff;padding-top:2mm}
+
+  #lv-impression .imp-grid{display:block}
+  #lv-impression .imp-grid-row{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;margin-bottom:3mm;break-inside:avoid;page-break-inside:avoid}
+  #lv-impression .imp-shot{break-inside:avoid;page-break-inside:avoid}
+  #lv-impression .imp-shot-media{aspect-ratio:4/3;border-radius:2mm;border:.6pt solid #D1D1D6;overflow:hidden;background:#F2F2F7}
+  #lv-impression .imp-shot-media img{width:100%;height:100%;object-fit:cover;display:block}
+  #lv-impression .imp-shot-placeholder{aspect-ratio:4/3;border-radius:2mm;border:.6pt solid #D1D1D6;background:#F2F2F7;color:#6C6C70;font-size:8pt;display:flex;align-items:center;justify-content:center;text-align:center;padding:2mm}
+  #lv-impression .imp-shot-l1{font-size:8.5pt;font-weight:600;margin-top:1.2mm;line-height:1.25}
+  #lv-impression .imp-shot-l2{font-size:7.5pt;color:#6C6C70;line-height:1.25}
+
+  #lv-impression .imp-validation{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin-top:5.5mm;break-inside:avoid}
+  #lv-impression .imp-val-cap{font-size:7.5pt;font-weight:600;color:#6C6C70;letter-spacing:.08em;text-transform:uppercase;margin-bottom:1.5mm}
+  #lv-impression .imp-comment-box{background:#F7F7F9;border-radius:3mm;padding:3mm;min-height:32mm;white-space:pre-wrap}
+  #lv-impression .imp-comment-box.is-vide{color:#6C6C70}
+  #lv-impression .imp-sig-box{background:#fff;border:.6pt solid #D1D1D6;border-radius:3mm;height:32mm;display:flex;align-items:center;justify-content:center;padding:2mm}
+  #lv-impression .imp-sig-img{max-width:90%;max-height:100%;object-fit:contain;display:block}
+  #lv-impression .imp-sig-nom{font-weight:700;margin-top:1.5mm}
+  #lv-impression .imp-sig-date{font-size:8.5pt;color:#6C6C70}
+
+  #lv-impression .imp-footer{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;font-size:7.5pt;color:#6C6C70;border-top:.4pt solid #D1D1D6;padding-top:1.5mm;background:#fff}
 }
 
 /* V1.4 — Écran « Type d'activité » : même habillage que la fenêtre Réglages (liste groupée en verre). */

@@ -300,6 +300,7 @@ function ouvrirDialogueNouveautes() {
     'Déroulé de livraison avec photos, périmés, BL modifiable et signature.',
     'Nouveau rôle Préparateur et catalogue de produits.',
     'Fiche de livraison consultable par le chauffeur et le dispatcher.',
+    'Menu Produits dans la barre de menus (raccourci ⌘5).',
   ];
   ouvrirDialogue({
     largeurClasse: 'pl-mb-nouv',
@@ -376,6 +377,49 @@ export function actionRechercherPoint() {
   };
   if (getState().screen !== SCREENS.POINTS) {
     setState({ screen: SCREENS.POINTS });
+    window.requestAnimationFrame(focusChamp);
+  } else {
+    focusChamp();
+  }
+}
+
+function preparationAutorise() {
+  const role = getUtilisateur()?.role;
+  return role === 'admin' || role === 'dispatcher' || role === 'preparateur';
+}
+
+function produitsMenuAutorise() {
+  return planningAutorise();
+}
+
+function actionAjouterProduit() {
+  const ouvrir = () => void import('./screens/produits.js').then((m) => m.ouvrirFeuilleProduit(null));
+  if (getState().screen !== SCREENS.PRODUITS) {
+    setState({ screen: SCREENS.PRODUITS });
+    window.requestAnimationFrame(ouvrir);
+  } else {
+    ouvrir();
+  }
+}
+
+function actionImporterCatalogue() {
+  void import('./screens/produits.js').then((m) => m.lancerImportFichier());
+}
+
+function actionTelechargerModeleCatalogue() {
+  void import('./screens/produits.js').then((m) => m.telechargerModeleCatalogue());
+}
+
+function actionRechercherProduit() {
+  const focusChamp = () => {
+    const champ = document.getElementById('lg-produits-search');
+    if (champ instanceof HTMLInputElement) {
+      champ.focus();
+      champ.select();
+    }
+  };
+  if (getState().screen !== SCREENS.PRODUITS) {
+    setState({ screen: SCREENS.PRODUITS });
     window.requestAnimationFrame(focusChamp);
   } else {
     focusChamp();
@@ -606,6 +650,38 @@ function itemsMenuPoints() {
   ];
 }
 
+function itemsMenuProduits() {
+  if (!produitsMenuAutorise()) return [];
+  const okPrepa = preparationAutorise();
+  return [
+    {
+      libelle: 'Catalogue produits',
+      spec: { label: '5', key: '5', code: 'Digit5' },
+      action: () => setState({ screen: SCREENS.PRODUITS }),
+    },
+    {
+      libelle: 'Ajouter un produit…',
+      action: actionAjouterProduit,
+    },
+    { sep: true },
+    {
+      libelle: 'Importer un catalogue (Excel / CSV)…',
+      disabled: !okPrepa,
+      action: actionImporterCatalogue,
+    },
+    {
+      libelle: "Télécharger le modèle d'import",
+      disabled: !okPrepa,
+      action: actionTelechargerModeleCatalogue,
+    },
+    { sep: true },
+    {
+      libelle: 'Rechercher un produit…',
+      action: actionRechercherProduit,
+    },
+  ];
+}
+
 function itemsMenuAffichage() {
   const enPleinEcran = Boolean(document.fullscreenElement);
   const traficActif = prefsAffichage.trafic && !traficIndisponible;
@@ -706,6 +782,7 @@ const MENUS_GAUCHE = [
   { id: 'planning', titre: 'Planning', items: itemsMenuPlanning },
   { id: 'tournees', titre: 'Tournées', items: itemsMenuTournees },
   { id: 'points', titre: 'Points', items: itemsMenuPoints },
+  { id: 'produits', titre: 'Produits', items: itemsMenuProduits },
   { id: 'affichage', titre: 'Affichage', items: itemsMenuAffichage },
   { id: 'fenetre', titre: 'Fenêtre', items: itemsMenuFenetre },
   { id: 'aide', titre: 'Aide', items: itemsMenuAide },
@@ -1817,9 +1894,12 @@ export function majBarreMenus(state = null, compteurs = null) {
   if (!nav) return;
 
   const okPlan = planningAutorise();
+  const okProduits = produitsMenuAutorise();
   for (const entree of entreesMenusGauche) {
     if (entree.id === 'planning' || entree.id === 'points') {
       entree.wrap.hidden = !okPlan;
+    } else if (entree.id === 'produits') {
+      entree.wrap.hidden = !okProduits;
     }
   }
 

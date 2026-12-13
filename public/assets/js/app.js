@@ -716,8 +716,11 @@ function render() {
       }
     } else if (state.screen === SCREENS.EQUIPE && Boolean(prevCompteSheet) !== Boolean(state.compteSheet)) {
       animerContenuFenetre(roots.equipe, state.compteSheet ? 'avant' : 'retour');
-    } else if (state.screen === SCREENS.EN_DIRECT && Boolean(prevEnDirectDetailId) !== Boolean(state.enDirectDetailId)) {
-      animerContenuFenetre(roots.endirect, state.enDirectDetailId ? 'avant' : 'retour');
+    } else if (state.screen === SCREENS.EN_DIRECT) {
+      const afficheDetail = roots.endirect?.dataset.ecran === 'suividetail';
+      if (Boolean(prevEnDirectDetailId) !== afficheDetail) {
+        animerContenuFenetre(roots.endirect, afficheDetail ? 'avant' : 'retour');
+      }
     }
   } else if (previousScreen !== state.screen) {
     terminerNavigationEnCours();
@@ -735,7 +738,9 @@ function render() {
   }
 
   prevCompteSheet = state.compteSheet ?? null;
-  prevEnDirectDetailId = state.enDirectDetailId ?? null;
+  prevEnDirectDetailId = (state.screen === SCREENS.EN_DIRECT && roots.endirect?.dataset.ecran === 'suividetail')
+    ? (state.enDirectDetailId ?? null)
+    : null;
 
   if (previousScreen !== state.screen && estBureau()) {
     if (state.screen === SCREENS.PLANNING) {

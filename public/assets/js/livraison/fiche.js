@@ -94,8 +94,9 @@ function numeroArret(arret) {
 /**
  * Reconstruit une liste ordonnée des tuiles photos attendues selon le protocole + médias reçus/purgés.
  */
-async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeChargement = false, estValideOuVerrouillee = false, conservationJ = 90, dateRef = null } = {}) {
+async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeChargement = false, estValideOuVerrouillee = false, conservationJ = 90, dateRef = null, separerLibres = false } = {}) {
   const tuiles = [];
+  const tuilesLibres = [];
   const parId = new Map((medias || []).map((m) => [m.id, m]));
   const parAction = new Map((medias || []).map((m) => [`${m.etape}:${m.action}`, m]));
   const etapes = def?.etapes || [];
@@ -139,13 +140,16 @@ async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeCh
         for (const mediaId of libresIds) {
           const media = (mediaId && parId.get(mediaId)) || null;
           if (!media && !mediaId) continue;
-          const libBase = `${etape.code} · Photo en plus`;
+          const libBase = separerLibres
+            ? `Photo en plus · étape ${etape.code}`
+            : `${etape.code} · Photo en plus`;
+          const cible = separerLibres ? tuilesLibres : tuiles;
           if (!media && mediaId && estValideOuVerrouillee && estAuDelaConservation(dateRef, conservationJ)) {
-            tuiles.push({ purgee: true, conservationJ, libelle: libBase });
+            cible.push({ purgee: true, conservationJ, libelle: libBase });
             continue;
           }
           const src = await resoudreSrcMedia(media, blobsLocaux);
-          tuiles.push({
+          cible.push({
             purgee: false,
             enAttente: !src,
             src,
@@ -175,7 +179,7 @@ async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeCh
       });
     }
   }
-  return tuiles;
+  return separerLibres ? [...tuiles, ...tuilesLibres] : tuiles;
 }
 
 function creerTuileDom(item, { ratio = '4/3', tempTop = '22%', tempSize = '15px' } = {}) {
@@ -550,7 +554,87 @@ async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
   });
 }
 
-async function lancerImpressionPdf(fiche, blobsLocaux) {
+function formaterDateFr(dateIso) {
+  if (!dateIso) return '—';
+  const s = String(dateIso).trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  const d = new Date(s.replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return s;
+  const jj = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${jj}/${mm}/${d.getFullYear()}`;
+}
+
+function formaterDateHeureFr(val) {
+  const d = val instanceof Date
+    ? val
+    : val ? new Date(String(val).trim().replace(' ', 'T')) : null;
+  if (!d || Number.isNaN(d.getTime())) return '—';
+  const jj = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${jj}/${mm}/${d.getFullYear()} à ${hh}:${mi}`;
+}
+
+function nomCourtPrenomInit(nom) {
+  const parties = String(nom || '').trim().split(/\s+/).filter(Boolean);
+  if (parties.length <= 1) return parties[0] || '';
+  return `${parties[0]} ${parties[parties.length - 1].charAt(0).toUpperCase()}.`;
+}
+
+function formaterTempFr(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '';
+  return String(n).replace('.', ',');
+}
+
+function nomFichierPdf(point, tour) {
+  const baseBrute = point?.numero ? String(point.numero) : String(point?.nom || 'Point');
+  const base = baseBrute
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '')
+    .replace(/[^A-Za-z0-9_-]/g, '');
+  const date = /^\d{4}-\d{2}-\d{2}/.test(String(tour?.date || ''))
+    ? String(tour.date).slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
+  return `Fiche-livraison_${base || 'Point'}_${date}`;
+}
+
+async function attendreImages(conteneur, delaiMaxMs = 5000) {
+  const imgs = [...conteneur.querySelectorAll('img')];
+  if (imgs.length === 0) return;
+  const toutDecoder = Promise.all(imgs.map((img) => {
+    if (img.complete && img.naturalWidth > 0) {
+      return img.decode?.().catch(() => {}) ?? Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      const fin = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => {}).finally(resolve);
+        } else {
+          resolve();
+        }
+      };
+      img.addEventListener('load', fin, { once: true });
+      img.addEventListener('error', resolve, { once: true });
+    });
+  }));
+  await Promise.race([
+    toutDecoder,
+    new Promise((resolve) => setTimeout(resolve, delaiMaxMs)),
+  ]);
+}
+
+function celluleEcartPdf(ecart) {
+  if (ecart < 0) return el('td', { className: 'imp-num imp-ecart-neg', text: `−${Math.abs(ecart)}` });
+  if (ecart > 0) return el('td', { className: 'imp-num imp-ecart-pos', text: `+${ecart}` });
+  return el('td', { className: 'imp-num imp-ecart-nul', text: '—' });
+}
+
+export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   const precedent = document.getElementById('lv-impression');
   precedent?.remove();
 
@@ -558,91 +642,314 @@ async function lancerImpressionPdf(fiche, blobsLocaux) {
   const arret = fiche.arret || {};
   const tour = fiche.tournee || {};
   const liv = fiche.livraison;
+  const charg = fiche.chargement || null;
+  const prep = fiche.preparation || null;
   const lignes = liv?.lignes || [];
   const bl = lignes.filter((l) => l.type === 'bl');
   const perimes = lignes.filter((l) => l.type === 'perime');
   const tot = totauxLivraison(lignes);
   const inclutPerimes = aTableauPerimes(fiche);
+  const ref8 = String(liv?.id || arret?.id || '').slice(0, 8).toUpperCase() || '—';
 
-  const wrap = el('div', { attrs: { id: 'lv-impression' } });
   const hArr = formaterHeure(liv?.ouverte_le || arret.arrivee_reelle);
   const hFin = formaterHeure(liv?.verrouille_le || arret.fin_sur_place);
-  wrap.append(
-    el('h1', { text: 'Fiche de livraison' }),
-    el('p', { text: `${point.numero ? `${point.numero} · ` : ''}${point.nom || 'Point'}${point.adresse ? ` — ${point.adresse}` : ''}` }),
-    el('p', { text: `Date : ${tour.date || ''} · Tournée : ${tour.nom || ''} · Chauffeur : ${tour.chauffeur_nom || '—'} · Horaires : ${hArr || '—'} → ${hFin || '—'}` }),
-    el('p', { text: inclutPerimes ? `Produits livrés : ${tot.totalBlLivre} · Périmés retirés : ${tot.totalPerimes}` : `Produits livrés : ${tot.totalBlLivre}` }),
-  );
+  const dur = dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place);
 
-  if (bl.length > 0) {
-    wrap.append(el('h2', { text: 'Bon de livraison' }));
-    const tableBl = el('table', {}, [
-      el('thead', {}, [el('tr', {}, [el('th', { text: 'Produit' }), el('th', { text: 'Prévu' }), el('th', { text: 'Livré' }), el('th', { text: 'Motif' })])]),
-      el('tbody', {}, bl.map((l) => el('tr', {}, [
-        el('td', { text: l.libelle }),
-        el('td', { text: l.qte_initiale !== null && l.qte_initiale !== undefined ? String(l.qte_initiale) : '—' }),
-        el('td', { text: String(l.qte_finale) }),
-        el('td', { text: l.motif ? (l.motif === 'Autre' && l.note ? `${l.motif} · ${l.note}` : l.motif) : (l.qte_initiale === null ? 'Ajouté' : '') }),
-      ]))),
-    ]);
-    wrap.append(tableBl);
+  const conservationJ = fiche.photos_conservation_j ?? 90;
+  const photosCharg = charg
+    ? await preparerTuilesPhotos(null, {}, charg.medias || [], blobsLocaux, {
+      modeChargement: true,
+      estValideOuVerrouillee: true,
+      conservationJ,
+      dateRef: charg.fin || charg.debut || null,
+    })
+    : [];
+  for (const t of photosCharg) {
+    if (!String(t.libelle || '').startsWith('Chargement')) {
+      t.libelle = `Chargement · ${t.libelle}`;
+    }
   }
-
-  if (inclutPerimes && perimes.length > 0) {
-    wrap.append(el('h2', { text: 'Périmés retirés' }));
-    const tablePer = el('table', {}, [
-      el('thead', {}, [el('tr', {}, [el('th', { text: 'Produit' }), el('th', { text: 'Source' }), el('th', { text: 'Qté' })])]),
-      el('tbody', {}, perimes.map((l) => el('tr', {}, [
-        el('td', { text: l.libelle }),
-        el('td', { text: l.source === 'scan' ? 'scanné' : 'recherche' }),
-        el('td', { text: String(l.qte_finale) }),
-      ]))),
-    ]);
-    wrap.append(tablePer);
-  }
-
-  const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
+  const photosLiv = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
     estValideOuVerrouillee: liv?.statut === 'verrouillee',
-    conservationJ: fiche.photos_conservation_j ?? 90,
+    conservationJ,
     dateRef: liv?.verrouille_le || liv?.cloturee_le || null,
+    separerLibres: true,
   });
-  if (tuiles.length > 0) {
-    wrap.append(el('h2', { text: 'Photos' }));
-    const grid = el('div', { className: 'imp-grid' });
-    for (const t of tuiles) {
-      const card = el('div', { className: 'imp-shot' }, [
-        t.src ? el('img', { attrs: { src: t.src, alt: t.libelle } }) : el('div', { text: t.purgee ? 'Photo supprimée' : 'Non disponible' }),
-        el('div', { text: `${t.libelle}${t.heure ? ` · ${t.heure}` : ''}${t.temperature !== null && t.temperature !== undefined ? ` · ${t.temperature} °C` : ''}` }),
-      ]);
-      grid.append(card);
-    }
-    wrap.append(grid);
+  const toutesPhotos = [...photosCharg, ...photosLiv];
+
+  const wrap = el('div', { attrs: { id: 'lv-impression' } });
+  const corpsImpression = el('div', { className: 'imp-corps' });
+
+  // 2.2 En-tête
+  const statutLiv = liv?.statut || (arret?.statut === 'echec' ? 'echec' : null);
+  let pastille;
+  if (statutLiv === 'verrouillee') {
+    pastille = el('span', {
+      className: 'imp-badge imp-badge--ok',
+      text: `Validée et verrouillée${hFin ? ` · ${hFin}` : ''}`,
+    });
+  } else if (statutLiv === 'echec' || arret?.statut === 'echec') {
+    const motifEchec = arret.motif_echec || liv?.reponses?._echec?.motif || '';
+    pastille = el('span', {
+      className: 'imp-badge imp-badge--ko',
+      text: `Échec de livraison${motifEchec ? ` · ${motifEchec}` : ''}`,
+    });
+  } else {
+    pastille = el('span', { className: 'imp-badge imp-badge--neutre', text: 'Non terminée' });
   }
 
-  const sigMedia = (liv?.medias || []).find((m) => m.type === 'signature' || m.action === 'signature');
-  const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
-  if (liv?.responsable_nom || srcSig) {
-    wrap.append(el('h2', { text: 'Signature' }));
-    if (srcSig) {
-      const img = el('img', { attrs: { src: srcSig, alt: 'Signature', style: 'max-width:240px;max-height:110px;border:1px solid #ccc' } });
-      wrap.append(img);
-    }
-    wrap.append(el('p', { text: `Responsable : ${liv?.responsable_nom || '—'}` }));
-    const commentairePdf = extraireCommentaire(liv);
-    if (commentairePdf) {
-      wrap.append(el('p', { text: `Commentaire : ${commentairePdf}` }));
-    }
+  const logoSrc = new URL('assets/brand/prime-logo.svg', document.baseURI).href;
+  const entete = el('header', { className: 'imp-head' }, [
+    el('img', { className: 'imp-logo', attrs: { src: logoSrc, alt: 'Prime Logistics' } }),
+    el('div', { className: 'imp-head-droite' }, [
+      el('div', { className: 'imp-titre', text: 'FICHE DE LIVRAISON' }),
+      el('div', { className: 'imp-ref', text: `N° ${ref8}` }),
+      pastille,
+    ]),
+  ]);
+  corpsImpression.append(entete);
+
+  // 2.3 Deux cartes d'identité côte à côte
+  const typeTexte = point.type === 'boutique'
+    ? 'Boutique'
+    : (point.enseigne ? `Magasin · ${point.enseigne}` : 'Magasin');
+  const cartePoint = el('div', { className: 'imp-card' }, [
+    el('div', { className: 'imp-card-cap', text: 'POINT DE LIVRAISON' }),
+    el('div', { className: 'imp-point-titre' }, [
+      point.numero ? el('span', { className: 'imp-point-num', text: String(point.numero) }) : null,
+      el('span', { className: 'imp-point-nom', text: point.nom || 'Point' }),
+    ]),
+    point.adresse ? el('div', { className: 'imp-point-adr', text: point.adresse }) : null,
+    el('div', { className: 'imp-point-type', text: typeTexte }),
+  ]);
+
+  const lignesTournee = [
+    ['Date', formaterDateFr(tour.date)],
+    ['Tournée', tour.nom || '—'],
+    ['Chauffeur', tour.chauffeur_nom || '—'],
+    ...(prep?.prepare_par ? [['Préparé par', nomCourtPrenomInit(prep.prepare_par)]] : []),
+    ['Arrivée → fin', hArr && hFin ? `${hArr} → ${hFin}` : (hArr || hFin || '—')],
+    ['Temps sur place', dur !== null ? `${dur} min` : '—'],
+  ];
+  const carteTournee = el('div', { className: 'imp-card' }, [
+    el('div', { className: 'imp-card-cap', text: 'TOURNÉE' }),
+    el('table', { className: 'imp-meta-tbl' }, [
+      el('tbody', {}, lignesTournee.map(([k, v]) => el('tr', {}, [
+        el('td', { className: 'imp-meta-lbl', text: k }),
+        el('td', { className: 'imp-meta-val', text: v }),
+      ]))),
+    ]),
+  ]);
+  corpsImpression.append(el('section', { className: 'imp-cards' }, [cartePoint, carteTournee]));
+
+  // 2.4 Bandeau de chiffres
+  const nbEcarts = bl.filter((l) => l.qte_initiale === null || l.qte_initiale === undefined || Number(l.qte_finale) !== Number(l.qte_initiale)).length;
+  const kpis = [
+    el('div', { className: 'imp-kpi' }, [
+      el('div', { className: 'imp-kpi-lbl', text: 'PRODUITS LIVRÉS' }),
+      el('div', { className: 'imp-kpi-val', text: String(tot.totalBlLivre) }),
+    ]),
+    el('div', { className: 'imp-kpi' }, [
+      el('div', { className: 'imp-kpi-lbl', text: 'ÉCARTS BL' }),
+      el('div', { className: `imp-kpi-val ${nbEcarts > 0 ? 'is-rouge' : 'is-vert'}`, text: String(nbEcarts) }),
+    ]),
+  ];
+  if (inclutPerimes) {
+    kpis.push(el('div', { className: 'imp-kpi' }, [
+      el('div', { className: 'imp-kpi-lbl', text: 'PÉRIMÉS RETIRÉS' }),
+      el('div', { className: 'imp-kpi-val', text: String(tot.totalPerimes) }),
+    ]));
+  }
+  kpis.push(el('div', { className: 'imp-kpi' }, [
+    el('div', { className: 'imp-kpi-lbl', text: 'PHOTOS' }),
+    el('div', { className: 'imp-kpi-val', text: String(toutesPhotos.length) }),
+  ]));
+  corpsImpression.append(el('section', { className: `imp-kpis ${inclutPerimes ? 'c4' : 'c3'}` }, kpis));
+
+  // 2.5 Bon de livraison
+  const prepaDroite = prep?.prepare_par
+    ? `Préparé par ${nomCourtPrenomInit(prep.prepare_par)}${prep.prepare_le ? ` · ${formaterHeure(prep.prepare_le)}` : ''}`
+    : '';
+  corpsImpression.append(el('div', { className: 'imp-sec-head' }, [
+    el('h2', { text: 'Bon de livraison' }),
+    prepaDroite ? el('span', { className: 'imp-sec-sub', text: prepaDroite }) : null,
+  ]));
+
+  if (bl.length === 0) {
+    corpsImpression.append(el('p', { className: 'imp-vide', text: 'Aucune ligne sur le bon de livraison.' }));
   } else {
-    const commentairePdf = extraireCommentaire(liv);
-    if (commentairePdf) {
-      wrap.append(el('p', { text: `Commentaire : ${commentairePdf}` }));
+    const ecartTotal = tot.totalBlLivre - tot.totalBlPrevu;
+    const tableBl = el('table', { className: 'imp-tbl imp-tbl--bl' }, [
+      el('thead', {}, [el('tr', {}, [
+        el('th', { text: 'Produit' }),
+        el('th', { className: 'imp-col-cb', text: 'Code-barres' }),
+        el('th', { className: 'imp-col-qte imp-num', text: 'Prévu' }),
+        el('th', { className: 'imp-col-qte imp-num', text: 'Livré' }),
+        el('th', { className: 'imp-col-qte imp-num', text: 'Écart' }),
+        el('th', { className: 'imp-col-motif', text: 'Motif' }),
+      ])]),
+      el('tbody', {}, [
+        ...bl.map((l) => {
+          const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
+          const qFin = Number(l.qte_finale || 0);
+          const qInit = ajoutee ? 0 : Number(l.qte_initiale || 0);
+          const ecart = ajoutee ? qFin : (qFin - qInit);
+          const motifTxt = ajoutee
+            ? 'Ajouté sur place'
+            : (l.motif ? (l.motif === 'Autre' && l.note ? `${l.motif} · ${l.note}` : l.motif) : '');
+          return el('tr', {}, [
+            el('td', { text: l.libelle || '—' }),
+            el('td', { className: 'imp-cb', text: l.code_barres || '—' }),
+            el('td', { className: `imp-num${ajoutee ? ' imp-sec' : ''}`, text: ajoutee ? 'Ajouté' : String(qInit) }),
+            el('td', { className: 'imp-num imp-gras', text: String(qFin) }),
+            celluleEcartPdf(ecart),
+            el('td', { text: motifTxt }),
+          ]);
+        }),
+        el('tr', { className: 'imp-total-row' }, [
+          el('td', { attrs: { colspan: '2' }, text: 'Total' }),
+          el('td', { className: 'imp-num', text: String(tot.totalBlPrevu) }),
+          el('td', { className: 'imp-num', text: String(tot.totalBlLivre) }),
+          celluleEcartPdf(ecartTotal),
+          el('td', { text: '' }),
+        ]),
+      ]),
+    ]);
+    corpsImpression.append(tableBl);
+  }
+
+  // 2.6 Périmés retirés
+  if (inclutPerimes && perimes.length > 0) {
+    corpsImpression.append(el('div', { className: 'imp-sec-head' }, [
+      el('h2', { text: 'Périmés retirés' }),
+    ]));
+    const tablePer = el('table', { className: 'imp-tbl imp-tbl--per' }, [
+      el('thead', {}, [el('tr', {}, [
+        el('th', { text: 'Produit' }),
+        el('th', { className: 'imp-col-cb', text: 'Code-barres' }),
+        el('th', { className: 'imp-col-saisie', text: 'Saisie' }),
+        el('th', { className: 'imp-col-qte imp-num', text: 'Quantité' }),
+      ])]),
+      el('tbody', {}, [
+        ...perimes.map((l) => el('tr', {}, [
+          el('td', { text: l.libelle || '—' }),
+          el('td', { className: 'imp-cb', text: l.code_barres || '—' }),
+          el('td', { text: l.source === 'scan' ? 'Scanné' : 'Recherche' }),
+          el('td', { className: 'imp-num imp-gras', text: String(l.qte_finale) }),
+        ])),
+        el('tr', { className: 'imp-total-row' }, [
+          el('td', { attrs: { colspan: '3' }, text: 'Total' }),
+          el('td', { className: 'imp-num', text: String(tot.totalPerimes) }),
+        ]),
+      ]),
+    ]);
+    corpsImpression.append(tablePer);
+  }
+
+  // 2.7 Chargement au dépôt
+  if (charg) {
+    const hDeb = formaterHeure(charg.debut);
+    const hFinC = formaterHeure(charg.fin);
+    const mediaTemp = (charg.medias || []).find((m) => m.action === 'photo_temp_camion' && m.temperature !== null && m.temperature !== undefined)
+      || (charg.medias || []).find((m) => m.temperature !== null && m.temperature !== undefined);
+    const partiesCharg = [];
+    if (hDeb && hFinC) partiesCharg.push(`Chargé de ${hDeb} à ${hFinC}`);
+    else if (hDeb) partiesCharg.push(`Chargé à ${hDeb}`);
+    if (charg.cagettes !== null && charg.cagettes !== undefined) {
+      partiesCharg.push(`${charg.cagettes} cagette${charg.cagettes > 1 ? 's' : ''} pour ce point`);
+    }
+    if (mediaTemp) {
+      partiesCharg.push(`Camion ${formaterTempFr(mediaTemp.temperature)} °C`);
+    }
+    if (partiesCharg.length > 0) {
+      corpsImpression.append(
+        el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Chargement au dépôt' })]),
+        el('p', { className: 'imp-charg-ligne', text: partiesCharg.join(' · ') }),
+      );
     }
   }
+
+  // 2.8 Photos
+  if (toutesPhotos.length > 0) {
+    corpsImpression.append(el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Photos' })]));
+    const grid = el('div', { className: 'imp-grid' });
+    for (let i = 0; i < toutesPhotos.length; i += 3) {
+      const rangee = el('div', { className: 'imp-grid-row' });
+      for (const t of toutesPhotos.slice(i, i + 3)) {
+        const visuel = t.src
+          ? el('div', { className: 'imp-shot-media' }, [el('img', { attrs: { src: t.src, alt: t.libelle } })])
+          : el('div', {
+            className: 'imp-shot-placeholder',
+            text: t.purgee
+              ? `Photo supprimée (conservation ${t.conservationJ} jours)`
+              : "Photo en cours d'envoi",
+          });
+        const metaParties = [
+          t.heure || '',
+          t.temperature !== null && t.temperature !== undefined ? `${formaterTempFr(t.temperature)} °C` : '',
+        ].filter(Boolean);
+        rangee.append(el('div', { className: 'imp-shot' }, [
+          visuel,
+          el('div', { className: 'imp-shot-l1', text: t.libelle }),
+          metaParties.length > 0 ? el('div', { className: 'imp-shot-l2', text: metaParties.join(' · ') }) : null,
+        ]));
+      }
+      grid.append(rangee);
+    }
+    corpsImpression.append(grid);
+  }
+
+  // 2.9 Bloc final Validation
+  const commentairePdf = extraireCommentaire(liv);
+  const sigMedia = (liv?.medias || []).find((m) => m.type === 'signature' || m.action === 'signature') || null;
+  const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
+  const dateSig = liv?.verrouille_le || sigMedia?.pris_le || '';
+
+  let sigBoxContenu;
+  if (srcSig) {
+    sigBoxContenu = el('img', { className: 'imp-sig-img', attrs: { src: srcSig, alt: 'Signature du responsable' } });
+  } else if (liv?.statut === 'verrouillee' && !sigMedia && estAuDelaConservation(liv?.verrouille_le, conservationJ)) {
+    sigBoxContenu = el('span', { className: 'imp-sec', text: `Signature supprimée (conservation ${conservationJ} jours)` });
+  } else {
+    sigBoxContenu = el('span', { className: 'imp-sec', text: "Signature en cours d'envoi" });
+  }
+
+  const blocValidation = el('section', { className: 'imp-validation' }, [
+    el('div', { className: 'imp-val-col' }, [
+      el('div', { className: 'imp-val-cap', text: 'COMMENTAIRE' }),
+      el('div', {
+        className: `imp-comment-box${commentairePdf ? '' : ' is-vide'}`,
+        text: commentairePdf || 'Aucun commentaire',
+      }),
+    ]),
+    el('div', { className: 'imp-val-col' }, [
+      el('div', { className: 'imp-val-cap', text: 'SIGNATURE DU RESPONSABLE' }),
+      el('div', { className: 'imp-sig-box' }, [sigBoxContenu]),
+      el('div', { className: 'imp-sig-nom', text: `Nom : ${liv?.responsable_nom || '—'}` }),
+      dateSig ? el('div', { className: 'imp-sig-date', text: `Signé le ${formaterDateHeureFr(dateSig)}` }) : null,
+    ]),
+  ]);
+  corpsImpression.append(blocValidation);
+
+  // 2.10 Pied de page fixe
+  wrap.append(
+    corpsImpression,
+    el('footer', { className: 'imp-footer' }, [
+      el('span', { text: `Prime Logistics · fiche n° ${ref8}` }),
+      el('span', { text: `Document généré le ${formaterDateHeureFr(new Date())}` }),
+    ]),
+  );
 
   document.body.append(wrap);
   document.body.classList.add('lv-impression');
 
+  await attendreImages(wrap, 5000);
+
+  const ancienTitre = document.title;
+  document.title = nomFichierPdf(point, tour);
+
   const nettoyerImpression = () => {
+    document.title = ancienTitre;
     document.body.classList.remove('lv-impression');
     wrap.remove();
   };

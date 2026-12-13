@@ -843,13 +843,18 @@
 }
 
 @media (max-width: 1179px) {
-  .pl-mi.pl-mb-trafic {
+  .pl-mi.pl-mb-trafic,
+  .pl-mb-livres-lbl {
     display: none;
+  }
+  .pl-mi {
+    padding: 0 5px;
   }
 }
 
 @media (max-width: 1099px) {
-  .pl-mb-livres-lbl {
+  .pl-mb-sep-dot,
+  .pl-mb-retard {
     display: none;
   }
 }
