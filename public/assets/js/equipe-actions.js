@@ -15,6 +15,7 @@ import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
 /** Étiquettes des rôles (ordre du segmenté : chauffeur, dispatcher, admin). */
 export const ROLE_LABELS = {
   chauffeur: 'Chauffeur',
+  preparateur: 'Préparateur',
   dispatcher: 'Dispatcher',
   admin: 'Administrateur',
 };

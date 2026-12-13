@@ -4285,6 +4285,11 @@ body.role-bureau [data-ecran="equipe"] .av--dispatcher {
   color: #fff;
 }
 
+body.role-bureau [data-ecran="equipe"] .av--preparateur {
+  background: linear-gradient(180deg, #5AD07A, #1E8E3E);
+  color: #fff;
+}
+
 body.role-bureau [data-ecran="equipe"] .av--attente {
   background: none;
   box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, .25);
@@ -4332,6 +4337,11 @@ body.role-bureau [data-ecran="equipe"] .tag--chauffeur {
 body.role-bureau [data-ecran="equipe"] .tag--dispatcher {
   background: #EEEEFD;
   color: #3F3DB8;
+}
+
+body.role-bureau [data-ecran="equipe"] .tag--preparateur {
+  background: rgba(230, 244, 234, .95);
+  color: #1E6B32;
 }
 
 body.role-bureau [data-ecran="equipe"] .tag--off {
@@ -7660,6 +7670,7 @@ body.role-bureau #lg-dock.dock .di[data-cle="voir"] {
 }
 
 .vtq-av--chauffeur { background: linear-gradient(180deg, #5AB0FF, #0A6CE0); }
+.vtq-av--preparateur { background: linear-gradient(180deg, #5AD07A, #1E8E3E); }
 .vtq-av--dispatcher { background: linear-gradient(180deg, #8E8CF5, #5856D6); }
 .vtq-av--admin { background: linear-gradient(180deg, #4A4A4F, #111113); }
 

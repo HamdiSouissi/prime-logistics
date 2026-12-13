@@ -9,6 +9,7 @@ import { el } from './ui/dom.js';
 
 const ROLES = {
   chauffeur: { titre: 'CHAUFFEURS', nom: 'Chauffeur' },
+  preparateur: { titre: 'PRÉPARATEURS', nom: 'Préparateur' },
   dispatcher: { titre: 'DISPATCHERS', nom: 'Dispatcher' },
   admin: { titre: 'ADMINISTRATEURS', nom: 'Administrateur' },
 };
@@ -96,7 +97,7 @@ export async function ouvrirSelecteurApercu() {
       return;
     }
     const blocs = [];
-    for (const role of ['chauffeur', 'dispatcher', 'admin']) {
+    for (const role of ['chauffeur', 'preparateur', 'dispatcher', 'admin']) {
       const duRole = filtres.filter((c) => c.role === role);
       if (duRole.length === 0) continue;
       blocs.push(el('p', { className: 'vtq-cap', text: `${ROLES[role].titre} (${duRole.length})` }));

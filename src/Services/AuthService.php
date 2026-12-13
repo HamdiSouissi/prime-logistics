@@ -183,7 +183,7 @@ final class AuthService
     public static function peutVoirEnTantQue(string $roleReel, string $roleCible): bool
     {
         return match ($roleReel) {
-            'admin' => in_array($roleCible, ['admin', 'dispatcher', 'chauffeur'], true),
+            'admin' => in_array($roleCible, ['admin', 'dispatcher', 'chauffeur', 'preparateur'], true),
             'dispatcher' => $roleCible === 'chauffeur',
             default => false,
         };
@@ -213,7 +213,7 @@ final class AuthService
         $statement = $this->pdo->prepare(
             "SELECT id, nom, email, role FROM utilisateurs
              WHERE entreprise_id = ? AND actif = 1 AND id <> ?
-             ORDER BY FIELD(role, 'chauffeur', 'dispatcher', 'admin'), nom"
+             ORDER BY FIELD(role, 'chauffeur', 'preparateur', 'dispatcher', 'admin'), nom"
         );
         $statement->execute([$reel['entreprise_id'], $reel['id']]);
         $comptes = [];

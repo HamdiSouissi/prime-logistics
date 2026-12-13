@@ -94,7 +94,8 @@ function estInvitation(compte) {
 }
 
 function classeRole(role) {
-  return role === 'admin' ? 'admin' : (role === 'dispatcher' ? 'dispatcher' : 'chauffeur');
+  if (role === 'admin' || role === 'dispatcher' || role === 'preparateur') return role;
+  return 'chauffeur';
 }
 
 /* -------------------------------------------------------------------- Liste */
@@ -127,6 +128,8 @@ function ligneMembre(compte, { soi, lectureSeule, semaine }) {
       ? ''
       : (tournees.length > 0 ? `Cette semaine : ${tournees.join(', ')} · ` : 'Aucune tournée cette semaine · ');
     sousTexte = `${partieSemaine}${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
+  } else if (compte.role === 'preparateur') {
+    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
   } else {
     const fonction = compte.role === 'admin' ? 'Administration' : 'Planning et imports';
     sousTexte = `${fonction} · ${vue.maintenant ? vue.texte : `vue ${vue.texte}`}`;
@@ -253,11 +256,13 @@ function renderListe(root) {
       queueMicrotask(() => chargerEquipe());
     }
     corps.append(el('p', { className: 'cap', text: 'MEMBRES' }), lignesChargement(5));
+  } else if (compte.role === 'preparateur') {
+    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
   } else {
     const garde = (FILTRES.find((f) => f.id === filtre) ?? FILTRES[0]).garde;
     const visibles = equipeUsers.filter(garde);
     const invitations = visibles.filter(estInvitation);
-    const rang = { chauffeur: 1, dispatcher: 2, admin: 3 };
+    const rang = { chauffeur: 1, preparateur: 2, dispatcher: 3, admin: 4 };
     const membres = visibles
       .filter((compte) => !estInvitation(compte))
       .map((compte, index) => ({ compte, index }))
@@ -274,7 +279,9 @@ function renderListe(root) {
     corps.append(el('p', { className: 'cap', text: 'MEMBRES' }));
     if (membres.length === 0) {
       corps.append(el('div', { className: 'gc' }, [el('p', { className: 'sub eq-vide', text: 'Aucun compte dans ce filtre.' })]));
-    } else {
+    } else if (compte.role === 'preparateur') {
+    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
+  } else {
       corps.append(el('div', { className: 'gc' }, membres.map((compte) => ligneMembre(compte, {
         soi: compte.id === utilisateur?.id, lectureSeule, semaine,
       }))));
@@ -300,6 +307,11 @@ function droitsDuRole(role) {
       { ok: true, texte: 'Voir son historique, régler son domicile' },
       { ok: false, texte: 'Planning, tournées types, équipe' },
     ],
+    preparateur: [
+      { ok: true, texte: 'Préparer les BL et cagettes des tournées' },
+      { ok: true, texte: 'Gérer le catalogue de produits' },
+      { ok: false, texte: 'Planning, tournées types, équipe' },
+    ],
     dispatcher: [
       { ok: true, texte: 'Planning, tournées types, points' },
       { ok: true, texte: 'Suivre les tournées en direct, importer des listes' },
@@ -316,6 +328,7 @@ function droitsDuRole(role) {
 const ROLES_FICHE = [
   { id: 'admin', label: 'Administrateur' },
   { id: 'dispatcher', label: 'Dispatcher' },
+  { id: 'preparateur', label: 'Préparateur' },
   { id: 'chauffeur', label: 'Chauffeur' },
 ];
 
@@ -451,6 +464,8 @@ function renderFiche(root, sheet) {
         el('div', { className: 'sub', text: `${sheet.email ?? ''} · ${sheet.actif === false ? 'désactivé' : 'actif'}` }),
       ]),
     ]));
+  } else if (compte.role === 'preparateur') {
+    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
   } else {
     corps.append(el('p', { className: 'cap u-cap-premiere', text: 'COORDONNÉES' }), champs);
   }
@@ -490,6 +505,8 @@ function renderFiche(root, sheet) {
 
   if (apresCreation) {
     pied.append(el('button', { type: 'button', className: 'pill pk u-pied__plein', text: 'Terminé', on: { click: () => fermerCompte() } }));
+  } else if (compte.role === 'preparateur') {
+    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
   } else {
     pied.append(
       el('button', { type: 'button', className: 'pill pg', text: 'Annuler', on: { click: () => fermerCompte() } }),

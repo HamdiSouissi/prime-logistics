@@ -181,7 +181,7 @@ function stepperControl(value, onChange, label) {
 const NAV_LABEL = { auto: 'Navigation auto', waze: 'Waze', apple: 'Plans', google: 'Google Maps' };
 
 // V1.2 M4d — Étiquettes des rôles pour l'écran Réglages.
-const ROLES = { chauffeur: 'Chauffeur', dispatcher: 'Dispatcher', admin: 'Administrateur' };
+const ROLES = { chauffeur: 'Chauffeur', preparateur: 'Préparateur', dispatcher: 'Dispatcher', admin: 'Administrateur' };
 
 function rondInitiales(nom) {
   const initiales = String(nom ?? '')

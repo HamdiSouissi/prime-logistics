@@ -12,6 +12,9 @@ final class Roles
 {
     public const TOUS = ['admin', 'dispatcher', 'chauffeur'];
     public const ENCADREMENT = ['admin', 'dispatcher'];
+    public const PREPARATION = ['admin', 'dispatcher', 'preparateur'];
+    public const CATALOGUE = ['admin', 'dispatcher', 'preparateur', 'chauffeur'];
+    private const SESSION_BASE = ['admin', 'dispatcher', 'chauffeur', 'preparateur'];
 
     /**
      * Actions sans session (garde sautée) : santé, connexion, déconnexion.
@@ -29,11 +32,11 @@ final class Roles
     public const ACTIONS = [
         // Compte et session (public/api/index.php). Pour « Voir en tant que »,
         // le rôle réellement connecté est vérifié dans le gestionnaire.
-        'ping' => self::TOUS,
-        'auth.login' => self::TOUS,
-        'auth.logout' => self::TOUS,
-        'auth.me' => self::TOUS,
-        'auth.password' => self::TOUS,
+        'ping' => self::SESSION_BASE,
+        'auth.login' => self::SESSION_BASE,
+        'auth.logout' => self::SESSION_BASE,
+        'auth.me' => self::SESSION_BASE,
+        'auth.password' => self::SESSION_BASE,
         'compte.domicile' => self::TOUS,
         'auth.apercu.comptes' => self::TOUS,
         'auth.apercu.start' => self::TOUS,
@@ -82,11 +85,11 @@ final class Roles
         'affectations.reorder.reset' => ['chauffeur'],
         'notifications.unread' => ['chauffeur'],
         'notifications.read' => ['chauffeur'],
-        'push.cle' => self::TOUS,
-        'push.abonner' => self::TOUS,
-        'push.desabonner' => self::TOUS,
+        'push.cle' => self::SESSION_BASE,
+        'push.abonner' => self::SESSION_BASE,
+        'push.desabonner' => self::SESSION_BASE,
         'push.diagnostic' => ['admin'],
-        'push.test' => self::TOUS,
+        'push.test' => self::SESSION_BASE,
         'tours.today' => self::TOUS,
         'tours.sync' => self::TOUS,
         // V1.3.x : réouverture d'une tournée terminée (jamais par le chauffeur).
@@ -124,6 +127,27 @@ final class Roles
         'tourneelibre.supprimer' => self::ENCADREMENT,
         // Actions M6 : import du téléphone, réservé à l'encadrement.
         'migration.import_device' => self::ENCADREMENT,
+        // V1.4 : livraison & preuves, catalogue produits, préparation.
+        'livraison.config' => self::TOUS,
+        'activite.choisir' => ['admin'],
+        'protocoles.parametres' => ['admin'],
+        'protocoles.parametres.save' => ['admin'],
+        'chargement.enregistrer' => ['chauffeur'],
+        'livraison.enregistrer' => ['chauffeur'],
+        'livraison.verrouiller' => ['chauffeur'],
+        'livraison.fiche' => self::TOUS,
+        'medias.upload' => ['chauffeur'],
+        'medias.get' => self::TOUS,
+        'produits.catalogue' => self::CATALOGUE,
+        'produits.save' => self::CATALOGUE,
+        'produits.desactiver' => self::PREPARATION,
+        'produits.import.analyser' => self::PREPARATION,
+        'produits.import.valider' => self::PREPARATION,
+        'produits.modele' => self::PREPARATION,
+        'produits.dernier_import' => self::PREPARATION,
+        'preparation.semaine' => self::PREPARATION,
+        'preparation.point' => self::PREPARATION,
+        'preparation.point.save' => self::PREPARATION,
     ];
 
     /** Actions qui écrivent : jeton CSRF exigé dans X-CSRF-Token. */
@@ -172,6 +196,17 @@ final class Roles
         'tourneelibre.supprimer',
         'historique.supprimer',
         'migration.import_device',
+        'activite.choisir',
+        'protocoles.parametres.save',
+        'chargement.enregistrer',
+        'livraison.enregistrer',
+        'livraison.verrouiller',
+        'medias.upload',
+        'produits.save',
+        'produits.desactiver',
+        'produits.import.analyser',
+        'produits.import.valider',
+        'preparation.point.save',
     ];
 
     public static function permis(string $action, string $role): bool
