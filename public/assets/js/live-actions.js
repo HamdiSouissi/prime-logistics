@@ -556,6 +556,12 @@ export async function markArrived(stopId) {
   const stop = liveTour?.stops.find((item) => item.id === stopId);
   if (!stop) return null;
 
+  const { ouvrirFeuilleLivraison, protocolePourArret } = await import('./livraison/feuille-livraison.js');
+  if (stop.status === 'arrived' && protocolePourArret(stop)) {
+    await ouvrirFeuilleLivraison(stop);
+    return liveTour;
+  }
+
   const position = await capturePosition();
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stopId, 'arrive', { position });
@@ -566,14 +572,18 @@ export async function markArrived(stopId) {
   if (gap !== null && gap > 300) {
     showToast(`À ${formatDistance(gap)} de l’adresse — arrivée enregistrée tout de même.`, { duration: 5000 });
   }
+  const misAJour = updated.stops.find((item) => item.id === stopId) ?? stop;
+  if (protocolePourArret(misAJour)) {
+    await ouvrirFeuilleLivraison(misAJour);
+  }
   return snapshot;
 }
 
 /** Termine l'arrêt ; l'annulation du toast restaure l'objet exact d'avant l'action. */
-export async function markDone(stopId) {
+export async function markDone(stopId, options = {}) {
   const current = getState();
   const snapshot = current.liveTour;
-  const updated = applyStopAction(snapshot, stopId, 'done');
+  const updated = applyStopAction(snapshot, stopId, 'done', { now: options.now });
   if (updated === snapshot) return;
   const fait = updated.stops.find((item) => item.id === stopId);
   const dureeS = fait?.arrivedAt && fait?.doneAt
@@ -595,6 +605,7 @@ export async function markDone(stopId) {
     await finishLiveTour();
     return;
   }
+  if (options.verrouillee) return;
   // V1.1.2 D3 : la capsule nomme le point livré.
   const stopDone = snapshot.stops.find((item) => item.id === stopId);
   const name = stopDone ? nomArret(stopDone).nom : '';

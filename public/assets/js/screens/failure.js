@@ -135,6 +135,8 @@ export async function confirmFailure(reasonId, note) {
     stopId: stop.id,
     data: { ...arretPourSync(liveTour, stop.id), motif: reason?.label ?? reasonId, note },
   });
+  void import('../livraison/feuille-livraison.js').then((m) =>
+    m.marquerLivraisonEchec(stop, reason?.label ?? reasonId, note));
 
   setState({
     liveTour: updated,

@@ -56,6 +56,8 @@ const SHELL_ASSETS = [
   '/assets/js/livraison/scan.js',
   '/assets/js/livraison/produits.js',
   '/assets/js/livraison/chargement.js',
+  '/assets/js/livraison/signature.js',
+  '/assets/js/livraison/feuille-livraison.js',
   '/assets/js/abbreviations.js',
   '/assets/js/affectations.js',
   '/assets/js/auth.js',

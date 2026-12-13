@@ -996,10 +996,15 @@ ready.then(() => {
       applyAuthOutcome(outcome);
       if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
         if (estBureau()) void rafraichirCompteursDock();
-        void chargerConfigLivraison({ proposerSiAdmin: true }).then(() => {
+        void chargerConfigLivraison({ proposerSiAdmin: true }).then(async () => {
           const lt = getState().liveTour;
           if (lt?.status === 'in_progress') {
-            void import('./livraison/chargement.js').then((m) => m.rouvrirChargementSiEnCours(lt));
+            const { rouvrirChargementSiEnCours } = await import('./livraison/chargement.js');
+            const chOuvert = await rouvrirChargementSiEnCours(lt);
+            if (!chOuvert) {
+              const { rouvrirLivraisonSiEnCours } = await import('./livraison/feuille-livraison.js');
+              await rouvrirLivraisonSiEnCours(lt);
+            }
           }
         });
         demarrerSynchroCatalogue();

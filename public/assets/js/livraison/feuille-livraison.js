@@ -1,0 +1,1390 @@
+// Feuilles de livraison Magasin et Boutique (V1.4, Lot 8 §8.1-§8.8).
+// Conçoit le flux par étapes piloté par la définition de protocole de l'entreprise.
+
+import { el } from '../ui/dom.js';
+import { getState } from '../state.js';
+import { getConfigLivraison } from '../auth.js';
+import { nomArret } from '../v11.js';
+import { show } from '../ui/island.js';
+import {
+  barreEtapes,
+  compteur,
+  enteteFeuille,
+  entetePoint,
+  fermerFeuille,
+  formaterCode,
+  formaterHeure,
+  formaterTemp,
+  iconeLv,
+  ouvrirFeuille,
+  tuilePhoto,
+} from './ui.js';
+import {
+  etatsEtapes,
+  motifCourt,
+  obligationsEtapeSatisfaite,
+  prochaineEtapeDisponible,
+  totauxLivraison,
+} from './moteur.js';
+import {
+  chargerCatalogueLocal,
+  ouvrirNouveauProduit,
+  rechercherProduits,
+  trouverParCode,
+} from './produits.js';
+import { ouvrirScanner } from './scan.js';
+import { construireVueSignature } from './signature.js';
+
+const livraisonsMemo = new Map();
+const mediasUrls = new Map();
+const responsablesMemo = {};
+let minuterieEnvoi = 0;
+
+function genererUuid() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+async function moduleStockage() {
+  try { return await import('./stockage.js'); } catch { return null; }
+}
+async function modulePhoto() {
+  try { return await import('./photo.js'); } catch { return null; }
+}
+async function moduleEnvoi() {
+  try { return await import('./envoi.js'); } catch { return null; }
+}
+
+export async function lireLivraisonLocale(arretId) {
+  if (!arretId) return null;
+  const stock = await moduleStockage();
+  if (stock?.lireLivraison) {
+    const enIdb = await stock.lireLivraison(arretId).catch(() => null);
+    if (enIdb) {
+      livraisonsMemo.set(arretId, enIdb);
+      return enIdb;
+    }
+  }
+  return livraisonsMemo.get(arretId) ?? null;
+}
+
+async function sauverLivraisonLocale(liv, { immediateEnvoi = false } = {}) {
+  if (!liv?.arret_id) return;
+  livraisonsMemo.set(liv.arret_id, liv);
+  const stock = await moduleStockage();
+  if (stock?.sauverLivraison) {
+    await stock.sauverLivraison(liv).catch(() => {});
+  }
+  const envoi = await moduleEnvoi();
+  if (!envoi?.enregistrerOperation) return;
+
+  const envoyer = () => {
+    void envoi.enregistrerOperation({
+      type: 'livraison.enregistrer',
+      payload: construirePayloadServeur(liv),
+    });
+  };
+  if (immediateEnvoi) {
+    window.clearTimeout(minuterieEnvoi);
+    envoyer();
+  } else {
+    window.clearTimeout(minuterieEnvoi);
+    minuterieEnvoi = window.setTimeout(envoyer, 2000);
+  }
+}
+
+function construirePayloadServeur(liv) {
+  return {
+    id: liv.id,
+    arret_id: liv.arret_id,
+    protocole_id: liv.protocole_id,
+    protocole_version: liv.protocole_version,
+    statut: liv.statut,
+    etape_courante: liv.etape_courante,
+    etapes_validees: liv.etapes_validees ?? [],
+    ouverte_le: liv.ouverte_le,
+    responsable_nom: liv.responsable_nom ?? null,
+    reponses: liv.reponses ?? {},
+    lignes: (liv.lignes ?? []).map((l, idx) => ({
+      id: l.id,
+      type: l.type,
+      produit_id: l.produit_id ?? null,
+      code_barres: l.code_barres ?? null,
+      libelle: l.libelle,
+      qte_initiale: l.qte_initiale ?? null,
+      qte_finale: l.qte_finale,
+      motif: l.motif ?? null,
+      note: l.note ?? null,
+      source: l.source ?? 'ajout',
+      position: idx,
+    })),
+    medias: (liv.medias ?? []).map((m) => ({
+      id: m.id,
+      etape: m.etape,
+      action: m.action,
+      type: m.type === 'signature' ? 'signature' : 'photo',
+      temperature: m.temperature ?? null,
+      pris_le: m.pris_le,
+      lat: m.lat ?? null,
+      lng: m.lng ?? null,
+    })),
+  };
+}
+
+/** Retourne le protocole actif applicable à cet arrêt, ou null si l'activité n'est pas configurée. */
+export function protocolePourArret(stop) {
+  const cfg = getConfigLivraison();
+  if (!cfg?.activite || !stop) return null;
+  const cle = stop.type === 'boutique' ? 'boutique' : 'magasin';
+  const proto = cfg.protocoles?.[cle];
+  if (!proto?.id || !proto?.definition) return null;
+  return proto;
+}
+
+/** Vérifie si un arrêt possède déjà une livraison locale en cours. */
+export async function livraisonEnCoursPourArret(arretId) {
+  const liv = await lireLivraisonLocale(arretId);
+  return liv?.statut === 'en_cours' ? liv : null;
+}
+
+/** Cherche une livraison `en_cours` sur la tournée courante (réouverture au redémarrage). */
+export async function rouvrirLivraisonSiEnCours(tour) {
+  if (!tour || tour.status !== 'in_progress' || !getConfigLivraison()?.activite) return false;
+  for (const stop of tour.stops ?? []) {
+    if (stop.status !== 'arrived') continue;
+    const liv = await lireLivraisonLocale(stop.id);
+    if (liv?.statut === 'en_cours') {
+      await ouvrirFeuilleLivraison(stop);
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Passe une livraison locale en échec lors de la confirmation dans `screens/failure.js`. */
+export async function marquerLivraisonEchec(stop, motif, note) {
+  if (!stop?.id) return;
+  const liv = await lireLivraisonLocale(stop.id);
+  if (!liv || liv.statut === 'verrouillee') return;
+  liv.statut = 'echec';
+  liv.reponses = liv.reponses || {};
+  liv.reponses._echec = { motif: motif || null, note: note || null };
+  await sauverLivraisonLocale(liv, { immediateEnvoi: true });
+}
+
+function lignesInitialesDepuisPreparation(stop) {
+  const prepLignes = Array.isArray(stop?.preparation?.lignes) ? stop.preparation.lignes : [];
+  return prepLignes.map((l) => ({
+    id: genererUuid(),
+    type: 'bl',
+    produit_id: l.produit_id ?? null,
+    code_barres: l.code_barres ?? null,
+    libelle: String(l.libelle ?? ''),
+    qte_initiale: Number(l.quantite) || 0,
+    qte_finale: Number(l.quantite) || 0,
+    motif: null,
+    note: null,
+    source: 'preparation',
+  }));
+}
+
+function formaterCoords(lat, lng) {
+  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return '';
+  const f = (v) => Math.abs(Number(v)).toFixed(4).replace('.', ',');
+  const ns = Number(lat) >= 0 ? 'N' : 'S';
+  const ew = Number(lng) >= 0 ? 'E' : 'O';
+  return `${f(lat)} ${ns}, ${f(lng)} ${ew}`;
+}
+
+function libelleCourtPhoto(action) {
+  return action.libelle_court || action.libelle || 'Photo';
+}
+
+function parseTemperature(valeur) {
+  const texte = String(valeur ?? '').trim().replace(',', '.');
+  if (texte === '') return null;
+  const n = Number(texte);
+  if (!Number.isFinite(n) || n < -30 || n > 30) return null;
+  return Math.round(n * 10) / 10;
+}
+
+async function chargerUrlMedia(mediaId) {
+  if (!mediaId) return null;
+  if (mediasUrls.has(mediaId)) return mediasUrls.get(mediaId);
+  const stock = await moduleStockage();
+  if (stock?.lirePhotoBlob) {
+    const rec = await stock.lirePhotoBlob(mediaId).catch(() => null);
+    if (rec?.blob) {
+      const url = URL.createObjectURL(rec.blob);
+      mediasUrls.set(mediaId, url);
+      return url;
+    }
+  }
+  return null;
+}
+
+async function lireNomResponsableMemo(lieuId) {
+  if (!lieuId) return '';
+  const stock = await moduleStockage();
+  if (stock?.lireMeta) {
+    const map = await stock.lireMeta('responsables').catch(() => null);
+    if (map && typeof map === 'object' && typeof map[lieuId] === 'string') {
+      return map[lieuId];
+    }
+  }
+  return responsablesMemo[lieuId] ?? '';
+}
+
+async function sauverNomResponsableMemo(lieuId, nom) {
+  if (!lieuId || !nom) return;
+  responsablesMemo[lieuId] = nom;
+  const stock = await moduleStockage();
+  if (stock?.lireMeta && stock?.ecrireMeta) {
+    const actuel = await stock.lireMeta('responsables').catch(() => null);
+    const maj = { ...(actuel && typeof actuel === 'object' ? actuel : {}), [lieuId]: nom };
+    await stock.ecrireMeta('responsables', maj).catch(() => {});
+  }
+}
+
+/** Ouvre (ou rouvre) la feuille de livraison pour un arrêt ayant un protocole actif. */
+export async function ouvrirFeuilleLivraison(stop) {
+  const proto = protocolePourArret(stop);
+  if (!proto || !stop) return false;
+
+  const state = getState();
+  const tour = state.liveTour;
+  const arret = tour?.stops?.find((s) => s.id === stop.id) ?? stop;
+  const cfg = getConfigLivraison() ?? {};
+  const motifsEntreprise = Array.isArray(cfg.motifs_bl) && cfg.motifs_bl.length > 0
+    ? cfg.motifs_bl
+    : ['Produit manquant', 'Étagère trop pleine', 'Refus magasin', 'Autre'];
+
+  let liv = await lireLivraisonLocale(arret.id);
+  if (!liv) {
+    const premierCode = proto.definition.etapes?.[0]?.code ?? 'A';
+    liv = {
+      id: genererUuid(),
+      arret_id: arret.id,
+      tournee_id: tour?.id ?? null,
+      lieu_id: arret.placeId ?? null,
+      point_snapshot: {
+        nom: nomArret(arret).nom,
+        adresse: nomArret(arret).adresse,
+        numero: arret.numero ?? null,
+        type: arret.type === 'boutique' ? 'boutique' : 'magasin',
+        prepare_par: arret.preparation?.prepare_par ?? null,
+      },
+      protocole_id: proto.id,
+      protocole_version: proto.version,
+      statut: 'en_cours',
+      etape_courante: premierCode,
+      etape_affichee: premierCode,
+      etapes_validees: [],
+      ouverte_le: arret.arrivedAt ?? new Date().toISOString(),
+      cloturee_le: null,
+      reponses: {},
+      lignes: lignesInitialesDepuisPreparation(arret),
+      responsable_nom: null,
+      medias: [],
+    };
+    await sauverLivraisonLocale(liv, { immediateEnvoi: false });
+  }
+
+  void chargerCatalogueLocal();
+
+  const def = proto.definition;
+  let etapeAffichee = liv.etape_affichee || liv.etape_courante || def.etapes?.[0]?.code || 'A';
+  let sousVueCloture = 'resume'; // 'resume' | 'signature'
+  let ligneBlEditee = null;
+  let vueSignature = null;
+  let feuille = null;
+  let enValidationFinale = false;
+
+  const aPrepare = Boolean(arret.preparation && Array.isArray(arret.preparation.lignes) && arret.preparation.lignes.length > 0);
+  const nomPreparateur = arret.preparation?.prepare_par || liv.point_snapshot?.prepare_par || null;
+  const indexArret = Math.max(1, (tour?.stops?.findIndex((s) => s.id === arret.id) ?? 0) + 1);
+  const totalArrets = Math.max(1, tour?.stops?.length ?? 1);
+  const nomDuPoint = nomArret(arret).nom;
+  const adresseDuPoint = nomArret(arret).adresse;
+  const libTypePoint = arret.type === 'boutique' ? 'Boutique' : 'Magasin';
+
+  const nomRespInitial = liv.responsable_nom || (await lireNomResponsableMemo(arret.placeId));
+  if (!liv.responsable_nom && nomRespInitial) {
+    liv.responsable_nom = nomRespInitial;
+  }
+
+  const racine = el('div', { className: 'lv-sheet-inner' });
+  racine.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
+
+  function reponseEtape(code) {
+    liv.reponses = liv.reponses || {};
+    liv.reponses[code] = liv.reponses[code] || {};
+    return liv.reponses[code];
+  }
+
+  function trouverMedia(mediaId) {
+    return (liv.medias ?? []).find((m) => m.id === mediaId) ?? null;
+  }
+
+  function mediaEnAttente(media) {
+    return Boolean(media && media.recu !== true && !media.url);
+  }
+
+  function invaliderSiModifiee(codeEtape) {
+    const idx = liv.etapes_validees.indexOf(codeEtape);
+    if (idx >= 0 && !obligationsEtapeSatisfaite(def, codeEtape, liv.reponses, liv.lignes)) {
+      liv.etapes_validees.splice(idx, 1);
+    }
+  }
+
+  async function capturerEtAssocierPhoto(codeEtape, action) {
+    const modPhoto = await modulePhoto();
+    if (!modPhoto?.capturerPhoto) {
+      show({ icon: 'warning', title: 'Appareil photo indisponible sur ce module.', duration: 3000 });
+      return;
+    }
+    const rep = reponseEtape(codeEtape);
+    const precedentId = rep[action.code]?.media_id ?? null;
+    const capture = await modPhoto.capturerPhoto({
+      remplacerMediaId: precedentId,
+      parentType: 'livraison',
+      parentId: liv.id,
+      etape: codeEtape,
+      action: action.code,
+    });
+    if (!capture) return;
+
+    const url = URL.createObjectURL(capture.blob);
+    mediasUrls.set(capture.id, url);
+
+    const tempExistante = rep[action.code]?.temperature ?? null;
+    liv.medias = (liv.medias ?? []).filter((m) => m.id !== precedentId);
+    liv.medias.push({
+      id: capture.id,
+      etape: codeEtape,
+      action: action.code,
+      type: 'photo',
+      temperature: tempExistante,
+      pris_le: capture.pris_le,
+      lat: capture.lat,
+      lng: capture.lng,
+      blobUrl: url,
+    });
+    rep[action.code] = {
+      ...(rep[action.code] || {}),
+      media_id: capture.id,
+      ...(tempExistante !== null ? { temperature: tempExistante } : {}),
+    };
+    invaliderSiModifiee(codeEtape);
+    await sauverLivraisonLocale(liv);
+    dessiner();
+  }
+
+  function ouvrirVisionneuseOuCapture(codeEtape, action) {
+    const rep = reponseEtape(codeEtape);
+    const mediaId = rep[action.code]?.media_id ?? null;
+    const media = trouverMedia(mediaId);
+    if (!media) {
+      void capturerEtAssocierPhoto(codeEtape, action);
+      return;
+    }
+    void modulePhoto().then((mod) => {
+      if (!mod?.ouvrirVisionneuse) {
+        void capturerEtAssocierPhoto(codeEtape, action);
+        return;
+      }
+      const url = mediasUrls.get(mediaId) || media.blobUrl;
+      const infos = [
+        action.libelle || libelleCourtPhoto(action),
+        formaterHeure(media.pris_le),
+        formaterCoords(media.lat, media.lng),
+      ].filter(Boolean).join(' · ');
+      mod.ouvrirVisionneuse({
+        url,
+        legende: infos,
+        peutReprendre: liv.statut !== 'verrouillee',
+        surReprendre: () => void capturerEtAssocierPhoto(codeEtape, action),
+      });
+    });
+  }
+
+  function ouvrirRechercheAjoutBl() {
+    const conteneur = el('div', { className: 'lv-sheet-inner' });
+    conteneur.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
+    let modale = null;
+    let requete = '';
+
+    const champ = el('input', {
+      attrs: { type: 'text', placeholder: 'Produit ou code-barres', 'aria-label': 'Rechercher un produit à ajouter' },
+    });
+    const boiteRes = el('div', { className: 'lv-card' });
+    boiteRes.hidden = true;
+
+    const ajouterAuBl = (produit, source) => {
+      const code = produit.code_barres || null;
+      const existant = liv.lignes.find(
+        (l) => l.type === 'bl' && ((produit.id && l.produit_id === produit.id) || (code && l.code_barres === code))
+      );
+      if (existant) {
+        existant.qte_finale = Math.min(999, (Number(existant.qte_finale) || 0) + 1);
+      } else {
+        liv.lignes.push({
+          id: genererUuid(),
+          type: 'bl',
+          produit_id: produit.id ?? null,
+          code_barres: code,
+          libelle: produit.libelle,
+          qte_initiale: null,
+          qte_finale: 1,
+          motif: aPrepare ? 'Ajouté sur place' : null,
+          note: null,
+          source,
+        });
+      }
+      void sauverLivraisonLocale(liv);
+      if (modale) fermerFeuille(modale);
+      dessiner();
+    };
+
+    const majResultats = () => {
+      boiteRes.replaceChildren();
+      if (requete.trim().length < 2) {
+        boiteRes.hidden = true;
+        return;
+      }
+      const res = rechercherProduits(requete, 6);
+      boiteRes.hidden = false;
+      if (res.length === 0) {
+        boiteRes.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun produit trouvé' })]));
+        return;
+      }
+      for (const p of res) {
+        const ligne = el('button', {
+          type: 'button',
+          className: 'lv-row',
+          on: { click: () => ajouterAuBl(p, 'recherche') },
+        }, [
+          el('div', { className: 'lv-grow' }, [
+            el('div', { className: 'lv-ttl', text: p.libelle }),
+            p.code_barres ? el('div', { className: 'lv-mono', text: formaterCode(p.code_barres) }) : null,
+          ]),
+          iconeLv('chevronDroit', { taille: 12 }),
+        ]);
+        ligne.firstElementChild.nextSibling || null;
+        ligne.querySelector('.lv-ttl').style.fontWeight = '500';
+        boiteRes.append(ligne);
+      }
+    };
+
+    champ.addEventListener('input', () => {
+      requete = champ.value;
+      majResultats();
+    });
+
+    const btnScan = el('button', {
+      type: 'button',
+      className: 'lv-sq',
+      attrs: { 'aria-label': 'Scanner un code-barres' },
+      on: {
+        click: async () => {
+          const code = await ouvrirScanner();
+          if (!code) return;
+          const connu = trouverParCode(code);
+          if (connu) {
+            ajouterAuBl(connu, 'scan');
+            return;
+          }
+          const cree = await ouvrirNouveauProduit(code);
+          if (cree) ajouterAuBl(cree, 'scan');
+        },
+      },
+    }, [iconeLv('scanner', { taille: 22 })]);
+
+    const ligneRech = el('div', {}, [
+      el('label', { className: 'lv-field lv-grow' }, [iconeLv('loupe', { taille: 16 }), champ]),
+      btnScan,
+    ]);
+    ligneRech.style.cssText = 'display:flex;gap:8px;align-items:center';
+
+    const corps = el('div', { className: 'lv-body' }, [ligneRech, boiteRes]);
+    conteneur.append(
+      enteteFeuille('Ajouter un produit', { fermer: () => modale && fermerFeuille(modale) }),
+      corps,
+    );
+    modale = ouvrirFeuille(conteneur, {
+      label: 'Ajouter un produit',
+      fermable: true,
+      surFermer: () => {},
+    });
+    requestAnimationFrame(() => champ.focus());
+  }
+
+  function construireEtapePhotoSeule(etapeDef) {
+    const frag = document.createDocumentFragment();
+    const photos = (etapeDef.actions || []).filter((a) => a.bloc === 'photo');
+    const rep = reponseEtape(etapeDef.code);
+    const oblPhotos = photos.filter((a) => a.obligatoire);
+    const prisesObl = oblPhotos.filter((a) => rep[a.code]?.media_id).length;
+
+    const cap = el('div', { className: 'lv-cap' }, [
+      el('span', { text: `ÉTAPE ${etapeDef.code} · ${String(etapeDef.nom || 'ARRIVÉE').toUpperCase()}` }),
+      el('span', { text: `${prisesObl} / ${oblPhotos.length || photos.length}` }),
+    ]);
+    frag.append(cap);
+
+    for (const action of photos) {
+      const mediaId = rep[action.code]?.media_id ?? null;
+      const media = trouverMedia(mediaId);
+      const url = media ? (mediasUrls.get(mediaId) || media.blobUrl || null) : null;
+      if (media && !url) {
+        void chargerUrlMedia(mediaId).then((loaded) => { if (loaded) dessiner(); });
+      }
+      const tempVal = rep[action.code]?.temperature ?? media?.temperature ?? null;
+      const coordsTxt = media ? formaterCoords(media.lat, media.lng) : '';
+      const heureTxt = media ? [formaterHeure(media.pris_le), coordsTxt].filter(Boolean).join(' · ') : '';
+
+      const tuile = tuilePhoto({
+        libelle: media ? action.libelle : `Prendre la photo · ${action.libelle}`,
+        media: media ? { url } : null,
+        temperature: tempVal,
+        heure: heureTxt,
+        enAttente: mediaEnAttente(media),
+        vide: !media,
+        grande: true,
+        tailleIcone: 26,
+        onClick: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+      });
+      tuile.style.aspectRatio = 'auto';
+      tuile.style.height = '300px';
+      tuile.style.borderRadius = '18px';
+      tuile.style.fontSize = '14px';
+      if (media) tuile.style.padding = '14px';
+      frag.append(tuile);
+
+      if (action.temperature) {
+        const inputTemp = el('input', {
+          attrs: {
+            type: 'text',
+            inputmode: 'decimal',
+            placeholder: 'facultatif',
+            'aria-label': 'Température lue en degrés',
+          },
+        });
+        inputTemp.value = tempVal !== null && tempVal !== undefined ? String(tempVal).replace('.', ',') : '';
+        inputTemp.addEventListener('change', () => {
+          const t = parseTemperature(inputTemp.value);
+          rep[action.code] = { ...(rep[action.code] || {}), temperature: t };
+          if (media) media.temperature = t;
+          inputTemp.value = t !== null ? String(t).replace('.', ',') : '';
+          void sauverLivraisonLocale(liv);
+          dessiner();
+        });
+        const champ = el('label', { className: 'lv-field' }, [
+          el('span', { className: 'lv-sub', text: 'Température lue' }),
+          inputTemp,
+          el('span', { className: 'lv-sub', text: '°C' }),
+        ]);
+        champ.style.flex = 'none';
+        champ.firstElementChild.style.flex = 'none';
+        frag.append(champ);
+      }
+
+      if (media) {
+        const btnReprendre = el('button', {
+          type: 'button',
+          className: 'lv-pill w',
+          on: { click: () => void capturerEtAssocierPhoto(etapeDef.code, action) },
+        }, [iconeLv('camera', { taille: 18 }), document.createTextNode('Reprendre la photo')]);
+        btnReprendre.style.flex = 'none';
+        frag.append(btnReprendre);
+      }
+    }
+
+    return frag;
+  }
+
+  function construireEtapePerimes(etapeDef) {
+    const frag = document.createDocumentFragment();
+    const rep = reponseEtape(etapeDef.code);
+    const photos = (etapeDef.actions || []).filter((a) => a.bloc === 'photo');
+    const prises = photos.filter((a) => rep[a.code]?.media_id).length;
+
+    frag.append(el('div', { className: 'lv-cap' }, [
+      el('span', { text: `PHOTOS · ÉTAPE ${etapeDef.code}` }),
+      el('span', { text: `${prises} / ${photos.length}` }),
+    ]));
+
+    const grille = el('div', { className: 'lv-shots' });
+    let tempActionPrise = null;
+    for (const action of photos) {
+      const mediaId = rep[action.code]?.media_id ?? null;
+      const media = trouverMedia(mediaId);
+      const url = media ? (mediasUrls.get(mediaId) || media.blobUrl || null) : null;
+      if (media && !url) {
+        void chargerUrlMedia(mediaId).then((loaded) => { if (loaded) dessiner(); });
+      }
+      if (action.temperature && media) tempActionPrise = { action, media };
+      const tuile = tuilePhoto({
+        libelle: libelleCourtPhoto(action),
+        media: media ? { url } : null,
+        temperature: rep[action.code]?.temperature ?? media?.temperature ?? null,
+        heure: media ? formaterHeure(media.pris_le) : '',
+        enAttente: mediaEnAttente(media),
+        vide: !media,
+        tailleIcone: 22,
+        onClick: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+      });
+      if (!media) tuile.style.fontSize = '11px';
+      grille.append(tuile);
+    }
+    frag.append(grille);
+
+    if (tempActionPrise) {
+      const { action, media } = tempActionPrise;
+      const tempVal = rep[action.code]?.temperature ?? media?.temperature ?? null;
+      const inputTemp = el('input', {
+        attrs: {
+          type: 'text',
+          inputmode: 'decimal',
+          placeholder: 'facultatif',
+          'aria-label': 'Température vitrine lue en degrés',
+        },
+      });
+      inputTemp.value = tempVal !== null && tempVal !== undefined ? String(tempVal).replace('.', ',') : '';
+      inputTemp.addEventListener('change', () => {
+        const t = parseTemperature(inputTemp.value);
+        rep[action.code] = { ...(rep[action.code] || {}), temperature: t };
+        media.temperature = t;
+        inputTemp.value = t !== null ? String(t).replace('.', ',') : '';
+        void sauverLivraisonLocale(liv);
+        dessiner();
+      });
+      const champ = el('label', { className: 'lv-field' }, [
+        el('span', { className: 'lv-sub', text: 'Température vitrine lue' }),
+        inputTemp,
+        el('span', { className: 'lv-sub', text: '°C' }),
+      ]);
+      champ.style.flex = 'none';
+      champ.firstElementChild.style.flex = 'none';
+      frag.append(champ);
+    }
+
+    const actionSaisie = (etapeDef.actions || []).find((a) => a.bloc === 'saisie_produits');
+    const codeSaisie = actionSaisie?.code || 'saisie_perimes';
+    const perimes = liv.lignes.filter((l) => l.type === 'perime');
+    const totalArticles = perimes.reduce((s, l) => s + (Number(l.qte_finale) || 0), 0);
+
+    frag.append(el('div', { className: 'lv-cap' }, [
+      el('span', { text: 'PRODUITS PÉRIMÉS RETIRÉS' }),
+      el('span', { text: `${perimes.length} LIGNE${perimes.length > 1 ? 'S' : ''} · ${totalArticles} ARTICLE${totalArticles > 1 ? 'S' : ''}` }),
+    ]));
+
+    let requete = '';
+    const boiteRes = el('div', { className: 'lv-card' });
+    boiteRes.hidden = true;
+    const champRech = el('input', {
+      attrs: { type: 'text', placeholder: 'Rechercher un produit', 'aria-label': 'Rechercher un produit périmé' },
+    });
+
+    const ajouterPerime = (produit, source) => {
+      const code = produit.code_barres || null;
+      const existant = liv.lignes.find(
+        (l) => l.type === 'perime' && ((produit.id && l.produit_id === produit.id) || (code && l.code_barres === code))
+      );
+      if (existant) {
+        existant.qte_finale = Math.min(999, (Number(existant.qte_finale) || 0) + 1);
+      } else {
+        liv.lignes.push({
+          id: genererUuid(),
+          type: 'perime',
+          produit_id: produit.id ?? null,
+          code_barres: code,
+          libelle: produit.libelle,
+          qte_initiale: null,
+          qte_finale: 1,
+          motif: null,
+          note: null,
+          source,
+        });
+      }
+      rep[codeSaisie] = { ...(rep[codeSaisie] || {}), aucun: false };
+      invaliderSiModifiee(etapeDef.code);
+      void sauverLivraisonLocale(liv);
+      dessiner();
+    };
+
+    const majResultats = () => {
+      boiteRes.replaceChildren();
+      if (requete.trim().length < 2) {
+        boiteRes.hidden = true;
+        return;
+      }
+      const res = rechercherProduits(requete, 6);
+      boiteRes.hidden = false;
+      if (res.length === 0) {
+        boiteRes.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun produit trouvé' })]));
+        return;
+      }
+      for (const p of res) {
+        const row = el('button', {
+          type: 'button',
+          className: 'lv-row',
+          on: { click: () => ajouterPerime(p, 'recherche') },
+        }, [
+          el('div', { className: 'lv-grow' }, [
+            el('div', { className: 'lv-ttl', text: p.libelle }),
+            p.code_barres ? el('div', { className: 'lv-mono', text: formaterCode(p.code_barres) }) : null,
+          ]),
+          iconeLv('plus', { taille: 16 }),
+        ]);
+        row.querySelector('.lv-ttl').style.fontWeight = '500';
+        boiteRes.append(row);
+      }
+    };
+
+    champRech.addEventListener('input', () => {
+      requete = champRech.value;
+      majResultats();
+    });
+
+    const btnScan = el('button', {
+      type: 'button',
+      className: 'lv-sq',
+      attrs: { 'aria-label': 'Scanner un code-barres' },
+      on: {
+        click: async () => {
+          const code = await ouvrirScanner();
+          if (!code) return;
+          const connu = trouverParCode(code);
+          if (connu) {
+            ajouterPerime(connu, 'scan');
+            return;
+          }
+          const cree = await ouvrirNouveauProduit(code);
+          if (cree) ajouterPerime(cree, 'scan');
+        },
+      },
+    }, [iconeLv('scanner', { taille: 22 })]);
+
+    const ligneRech = el('div', {}, [
+      el('label', { className: 'lv-field lv-grow' }, [iconeLv('loupe', { taille: 16 }), champRech]),
+      btnScan,
+    ]);
+    ligneRech.style.cssText = 'display:flex;gap:8px;align-items:center';
+    frag.append(ligneRech, boiteRes);
+
+    const carteLignes = el('div', { className: 'lv-card' });
+    if (perimes.length === 0) {
+      const estAucun = rep[codeSaisie]?.aucun === true;
+      const chipAucun = el('button', {
+        type: 'button',
+        className: `lv-chip${estAucun ? ' sel' : ''}`,
+        text: 'Aucun périmé',
+        on: {
+          click: () => {
+            rep[codeSaisie] = { ...(rep[codeSaisie] || {}), aucun: !estAucun };
+            invaliderSiModifiee(etapeDef.code);
+            void sauverLivraisonLocale(liv);
+            dessiner();
+          },
+        },
+      });
+      const videTxt = el('span', { className: 'lv-sub', text: 'Aucun périmé saisi' });
+      videTxt.style.flex = '1';
+      carteLignes.append(el('div', { className: 'lv-row' }, [videTxt, chipAucun]));
+    } else {
+      for (const l of perimes) {
+        const sousTxt = l.source === 'scan' && l.code_barres
+          ? `scanné · ${formaterCode(l.code_barres)}`
+          : 'recherche manuelle';
+        const ttl = el('div', { className: 'lv-ttl', text: l.libelle });
+        ttl.style.fontWeight = '500';
+        const stp = compteur(l.qte_finale, {
+          min: 0,
+          surChange: (v) => {
+            if (v <= 0) {
+              liv.lignes = liv.lignes.filter((x) => x.id !== l.id);
+            } else {
+              l.qte_finale = Math.min(999, v);
+            }
+            invaliderSiModifiee(etapeDef.code);
+            void sauverLivraisonLocale(liv);
+            dessiner();
+          },
+        });
+        carteLignes.append(el('div', { className: 'lv-row' }, [
+          el('div', { className: 'lv-grow' }, [ttl, el('div', { className: 'lv-mono', text: sousTxt })]),
+          stp,
+        ]));
+      }
+    }
+    frag.append(carteLignes);
+    return frag;
+  }
+
+  function construireEtapeBl(etapeDef) {
+    const frag = document.createDocumentFragment();
+    const rep = reponseEtape(etapeDef.code);
+    const estBoutique = arret.type === 'boutique';
+    const photos = (etapeDef.actions || []).filter((a) => a.bloc === 'photo');
+
+    for (const action of photos) {
+      const mediaId = rep[action.code]?.media_id ?? null;
+      const media = trouverMedia(mediaId);
+      const url = media ? (mediasUrls.get(mediaId) || media.blobUrl || null) : null;
+      if (media && !url) {
+        void chargerUrlMedia(mediaId).then((loaded) => { if (loaded) dessiner(); });
+      }
+      if (estBoutique) {
+        frag.append(el('div', { className: 'lv-cap' }, [
+          el('span', { text: 'PHOTO DES CARTONS' }),
+          el('span', { text: `${media ? 1 : 0} / 1` }),
+        ]));
+      }
+
+      const miniSize = estBoutique ? 64 : 44;
+      const mini = tuilePhoto({
+        libelle: '',
+        media: media ? { url } : null,
+        vide: !media,
+        compact: true,
+        tailleIcone: 18,
+        onClick: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+      });
+      mini.style.width = `${miniSize}px`;
+      mini.style.height = `${miniSize}px`;
+      mini.style.flex = 'none';
+      mini.style.aspectRatio = 'auto';
+      mini.style.borderRadius = estBoutique ? '12px' : '10px';
+
+      let sousPhoto = 'À prendre';
+      if (media) {
+        const h = formaterHeure(media.pris_le);
+        sousPhoto = estBoutique && Number.isFinite(Number(media.lat)) && Number.isFinite(Number(media.lng))
+          ? `Prise à ${h} · avec position`
+          : `Prise à ${h}`;
+      }
+      const btnPhoto = el('button', {
+        type: 'button',
+        className: `lv-pill ${media ? 'w' : 'k'} sm`,
+        text: media ? 'Reprendre' : 'Prendre',
+        on: { click: () => void capturerEtAssocierPhoto(etapeDef.code, action) },
+      });
+      const subP = el('div', { className: 'lv-sub', text: sousPhoto });
+      subP.style.fontSize = '12px';
+
+      frag.append(el('div', { className: 'lv-card' }, [
+        el('div', { className: 'lv-row' }, [
+          mini,
+          el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: action.libelle }), subP]),
+          btnPhoto,
+        ]),
+      ]));
+    }
+
+    const lignesBl = liv.lignes.filter((l) => l.type === 'bl');
+    const nbEcarts = lignesBl.filter((l) => l.qte_initiale !== null && Number(l.qte_finale) !== Number(l.qte_initiale)).length;
+    const capGauche = nomPreparateur ? `BL · PRÉPARÉ PAR ${String(nomPreparateur).toUpperCase()}` : 'BL';
+    const capDroite = aPrepare
+      ? `${lignesBl.length} LIGNE${lignesBl.length > 1 ? 'S' : ''} · ${nbEcarts} ÉCART${nbEcarts > 1 ? 'S' : ''}`
+      : `${lignesBl.length} LIGNE${lignesBl.length > 1 ? 'S' : ''}`;
+
+    frag.append(el('div', { className: 'lv-cap' }, [
+      el('span', { text: capGauche }),
+      el('span', { text: capDroite }),
+    ]));
+
+    const carteBl = el('div', { className: 'lv-card' });
+    for (const l of lignesBl) {
+      const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
+      const modifiee = !ajoutee && Number(l.qte_finale) !== Number(l.qte_initiale);
+      const manqueMotif = modifiee && (!l.motif || (l.motif === 'Autre' && !String(l.note ?? '').trim()));
+      const enEdition = ligneBlEditee === l.id || manqueMotif;
+
+      const surChangeQte = (v) => {
+        const min = ajoutee ? 0 : 0;
+        const nouvelleQte = Math.max(min, Math.min(999, v));
+        if (ajoutee && nouvelleQte === 0) {
+          liv.lignes = liv.lignes.filter((x) => x.id !== l.id);
+          if (ligneBlEditee === l.id) ligneBlEditee = null;
+        } else {
+          l.qte_finale = nouvelleQte;
+          if (!ajoutee && nouvelleQte === Number(l.qte_initiale)) {
+            l.motif = null;
+            l.note = null;
+            if (ligneBlEditee === l.id) ligneBlEditee = null;
+          } else if (!ajoutee) {
+            ligneBlEditee = l.id;
+          }
+        }
+        invaliderSiModifiee(etapeDef.code);
+        void sauverLivraisonLocale(liv);
+        dessiner();
+      };
+
+      const stp = compteur(l.qte_finale, {
+        min: ajoutee ? 0 : 0,
+        actif: enEdition,
+        surChange: surChangeQte,
+      });
+
+      if (!ajoutee && enEdition) {
+        const bloc = el('div', {});
+        bloc.style.cssText = 'border-top:.5px solid rgba(0,0,0,.1);background:rgba(255,255,255,.55);padding:10px 12px;display:flex;flex-direction:column;gap:8px';
+        const ttl = el('div', { className: 'lv-ttl', text: l.libelle });
+        ttl.style.fontWeight = '500';
+        const tagEcart = el('span', { className: 'lv-tag t-o' }, [
+          el('span', { className: 'lv-strike', text: String(l.qte_initiale) }),
+          document.createTextNode(` → ${l.qte_finale}`),
+        ]);
+        const colEd = el('div', { className: 'lv-grow' }, [ttl, tagEcart]);
+        colEd.style.cssText = 'display:flex;flex-direction:column;gap:4px;align-items:flex-start';
+        const enteteL = el('div', {}, [colEd, stp]);
+        enteteL.style.cssText = 'display:flex;align-items:center;gap:10px';
+        bloc.append(enteteL);
+
+        const reqTxt = el('div', { text: 'Motif obligatoire' });
+        reqTxt.style.cssText = 'font-size:12px;font-weight:600;color:#A4262C';
+        bloc.append(reqTxt);
+
+        const chips = el('div', {});
+        chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
+        for (const motif of motifsEntreprise) {
+          const sel = l.motif === motif;
+          chips.append(el('button', {
+            type: 'button',
+            className: `lv-chip${sel ? ' sel' : ''}`,
+            text: motif,
+            on: {
+              click: () => {
+                l.motif = motif;
+                if (motif !== 'Autre') {
+                  l.note = null;
+                  ligneBlEditee = null;
+                }
+                invaliderSiModifiee(etapeDef.code);
+                void sauverLivraisonLocale(liv);
+                dessiner();
+              },
+            },
+          }));
+        }
+        bloc.append(chips);
+
+        if (l.motif === 'Autre') {
+          const inputAutre = el('input', {
+            attrs: {
+              type: 'text',
+              maxlength: '200',
+              placeholder: 'Précisez le motif',
+              'aria-label': 'Précisez le motif',
+            },
+          });
+          inputAutre.value = l.note ?? '';
+          inputAutre.addEventListener('input', () => {
+            l.note = inputAutre.value.trim().slice(0, 200);
+            invaliderSiModifiee(etapeDef.code);
+            void sauverLivraisonLocale(liv);
+            majBoutonsPied();
+          });
+          inputAutre.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && l.note) {
+              ligneBlEditee = null;
+              dessiner();
+            }
+          });
+          bloc.append(el('label', { className: 'lv-field' }, [inputAutre]));
+        }
+        carteBl.append(bloc);
+      } else if (modifiee) {
+        const ttl = el('div', { className: 'lv-ttl', text: l.libelle });
+        ttl.style.fontWeight = '500';
+        const col = el('div', { className: 'lv-grow' }, [
+          ttl,
+          el('div', { attrs: { style: 'display:flex;gap:6px;flex-wrap:wrap' } }, [
+            el('span', { className: 'lv-tag t-n' }, [
+              el('span', { className: 'lv-strike', text: String(l.qte_initiale) }),
+              document.createTextNode(' → '),
+              el('b', { text: String(l.qte_finale) }),
+            ]),
+            el('button', {
+              type: 'button',
+              className: 'lv-tag t-o',
+              text: l.motif === 'Autre' && l.note ? `${l.motif} · ${l.note}` : l.motif,
+              on: {
+                click: () => {
+                  ligneBlEditee = l.id;
+                  dessiner();
+                },
+              },
+            }),
+          ]),
+        ]);
+        col.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+        const row = el('div', { className: 'lv-row' }, [col, stp]);
+        row.style.cssText = 'align-items:flex-start;padding-top:10px;padding-bottom:10px';
+        carteBl.append(row);
+      } else {
+        const ttl = el('div', { className: 'lv-ttl', text: l.libelle });
+        ttl.style.fontWeight = '500';
+        const info = ajoutee
+          ? (aPrepare
+            ? el('span', { className: 'lv-tag t-o', text: 'Ajouté sur place' })
+            : el('div', { className: 'lv-sub', text: 'Saisi sur place' }))
+          : el('div', { className: 'lv-sub', text: 'Conforme' });
+        if (!ajoutee || !aPrepare) info.style.fontSize = '12px';
+        carteBl.append(el('div', { className: 'lv-row' }, [
+          el('div', { className: 'lv-grow' }, [ttl, info]),
+          stp,
+        ]));
+      }
+    }
+
+    const txtAjout = el('span', {
+      text: aPrepare ? 'Ajouter un produit non prévu' : 'Ajouter un produit',
+    });
+    txtAjout.style.cssText = 'font-size:14px;font-weight:600;color:#0A6CE0';
+    const rowAjout = el('button', {
+      type: 'button',
+      className: 'lv-row',
+      on: { click: () => ouvrirRechercheAjoutBl() },
+    }, [iconeLv('plus', { taille: 16, stroke: '#0A6CE0' }), txtAjout]);
+    rowAjout.style.minHeight = '44px';
+    carteBl.append(rowAjout);
+
+    frag.append(carteBl);
+    return frag;
+  }
+
+  function construireEtapeResume(etapeDef) {
+    const frag = document.createDocumentFragment();
+    const actResume = (etapeDef.actions || []).find((a) => a.bloc === 'resume');
+    const tableaux = Array.isArray(actResume?.tableaux) ? actResume.tableaux : ['bl'];
+    const totaux = totauxLivraison(liv.lignes);
+
+    if (tableaux.includes('perimes')) {
+      const perimes = liv.lignes.filter((l) => l.type === 'perime');
+      frag.append(el('div', { className: 'lv-cap' }, [
+        el('span', { text: 'PRODUITS RETIRÉS · PÉRIMÉS' }),
+        el('span', { text: 'QTÉ' }),
+      ]));
+      const cardPerimes = el('div', { className: 'lv-card' });
+      if (perimes.length === 0) {
+        const vide = el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun périmé' })]);
+        vide.style.minHeight = '38px';
+        cardPerimes.append(vide);
+      } else {
+        for (const l of perimes) {
+          const ttl = el('span', { className: 'lv-grow lv-ttl', text: l.libelle });
+          ttl.style.cssText = 'font-weight:500;font-size:14px';
+          const row = el('div', { className: 'lv-row' }, [ttl, el('b', { text: String(l.qte_finale) })]);
+          row.style.minHeight = '38px';
+          cardPerimes.append(row);
+        }
+      }
+      const totalVal = el('b', { text: String(totaux.totalPerimes) });
+      totalVal.style.cssText = 'font-size:17px;color:#A4262C';
+      const totalRow = el('div', { className: 'lv-row' }, [
+        el('span', { className: 'lv-grow lv-ttl', text: 'Total retiré' }),
+        totalVal,
+      ]);
+      totalRow.style.cssText = 'min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(255,228,228,.6);border-radius:0 0 14px 14px';
+      cardPerimes.append(totalRow);
+      frag.append(cardPerimes);
+    }
+
+    const bl = liv.lignes.filter((l) => l.type === 'bl');
+    frag.append(el('div', { className: 'lv-cap' }, [
+      el('span', { text: 'PRODUITS LIVRÉS · BL' }),
+      el('span', { text: 'QTÉ' }),
+    ]));
+    const cardBl = el('div', { className: 'lv-card' });
+    for (const l of bl) {
+      const ttl = el('span', { className: 'lv-grow lv-ttl', text: l.libelle });
+      ttl.style.cssText = 'font-weight:500;font-size:14px';
+      const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
+      const ecart = !ajoutee && Number(l.qte_finale) !== Number(l.qte_initiale);
+      let badge = null;
+      if (ajoutee) {
+        badge = el('span', { className: 'lv-tag t-o', text: 'Ajouté' });
+      } else if (ecart) {
+        badge = el('span', { className: 'lv-tag t-o' }, [
+          el('span', { className: 'lv-strike', text: String(l.qte_initiale) }),
+          document.createTextNode(` → ${l.qte_finale}${l.motif ? ` · ${motifCourt(l.motif)}` : ''}`),
+        ]);
+      }
+      const qte = el('b', { text: String(l.qte_finale) });
+      qte.style.cssText = 'min-width:18px;text-align:right';
+      const row = el('div', { className: 'lv-row' }, [ttl, badge, qte]);
+      row.style.minHeight = '38px';
+      cardBl.append(row);
+    }
+    const prevuSub = aPrepare ? el('span', { className: 'lv-sub', text: `prévu ${totaux.totalBlPrevu}` }) : null;
+    if (prevuSub) prevuSub.style.fontSize = '12px';
+    const totalBlVal = el('b', { text: String(totaux.totalBlLivre) });
+    totalBlVal.style.cssText = 'font-size:17px;color:#1E6B32';
+    const totalBlRow = el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow lv-ttl', text: 'Total livré' }),
+      prevuSub,
+      totalBlVal,
+    ]);
+    totalBlRow.style.cssText = 'min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(230,244,234,.7);border-radius:0 0 14px 14px';
+    cardBl.append(totalBlRow);
+    frag.append(cardBl);
+
+    return frag;
+  }
+
+  function construireEtapeSignature(etapeDef) {
+    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
+    vueSignature?.detruire?.();
+    vueSignature = construireVueSignature({
+      libelleResponsable: actTexte?.libelle || 'Responsable',
+      nomInitial: liv.responsable_nom || nomRespInitial || '',
+      surChangementNom: (nom) => {
+        liv.responsable_nom = nom;
+        if (actTexte) {
+          reponseEtape(etapeDef.code)[actTexte.code] = { texte: nom };
+        }
+        majBoutonsPied();
+      },
+      surEtatSignature: () => {
+        majBoutonsPied();
+      },
+    });
+    return vueSignature.element;
+  }
+
+  let btnPrincipalPied = null;
+
+  function majBoutonsPied() {
+    if (!btnPrincipalPied) return;
+    const etapeDef = (def.etapes || []).find((e) => e.code === etapeAffichee);
+    if (!etapeDef) return;
+    if (etapeDef.regle === 'cloture') {
+      if (sousVueCloture === 'signature') {
+        const pret = Boolean(vueSignature?.obtenirNom()) && Boolean(vueSignature?.aSignature()) && !enValidationFinale;
+        btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}`;
+        btnPrincipalPied.disabled = !pret;
+      }
+      return;
+    }
+    const validee = liv.etapes_validees.includes(etapeDef.code);
+    const satisfaite = obligationsEtapeSatisfaite(def, etapeDef.code, liv.reponses, liv.lignes);
+    if (validee && satisfaite) {
+      btnPrincipalPied.className = 'lv-pill off';
+      btnPrincipalPied.disabled = true;
+      btnPrincipalPied.textContent = 'Étape validée';
+    } else {
+      btnPrincipalPied.className = `lv-pill ${satisfaite ? 'k' : 'off'}`;
+      btnPrincipalPied.disabled = !satisfaite;
+      btnPrincipalPied.textContent = 'Valider l’étape';
+    }
+  }
+
+  async function validerEtTerminer(etapeDef) {
+    if (enValidationFinale || !vueSignature) return;
+    const nom = vueSignature.obtenirNom();
+    if (!nom || !vueSignature.aSignature()) return;
+    enValidationFinale = true;
+    majBoutonsPied();
+
+    const pngBlob = await vueSignature.exporterPng();
+    if (!pngBlob) {
+      enValidationFinale = false;
+      majBoutonsPied();
+      return;
+    }
+
+    const maintenantIso = new Date().toISOString();
+    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
+    const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
+    const sigId = genererUuid();
+    const repCloture = reponseEtape(etapeDef.code);
+    if (actTexte) repCloture[actTexte.code] = { texte: nom };
+    if (actSig) repCloture[actSig.code] = { media_id: sigId };
+
+    const stock = await moduleStockage();
+    if (stock?.sauverPhotoBlob) {
+      await stock.sauverPhotoBlob({
+        id: sigId,
+        blob: pngBlob,
+        mime: 'image/png',
+        mediaType: 'signature',
+        parentType: 'livraison',
+        parentId: liv.id,
+        etape: etapeDef.code,
+        action: actSig?.code || 'signature',
+        pris_le: maintenantIso,
+        envoye: false,
+      }).catch(() => {});
+    }
+
+    liv.medias = (liv.medias ?? []).filter((m) => m.action !== (actSig?.code || 'signature'));
+    liv.medias.push({
+      id: sigId,
+      etape: etapeDef.code,
+      action: actSig?.code || 'signature',
+      type: 'signature',
+      temperature: null,
+      pris_le: maintenantIso,
+      lat: null,
+      lng: null,
+    });
+    liv.responsable_nom = nom;
+    if (!liv.etapes_validees.includes(etapeDef.code)) {
+      liv.etapes_validees.push(etapeDef.code);
+    }
+    liv.etape_courante = etapeDef.code;
+    liv.etape_affichee = etapeDef.code;
+    liv.cloturee_le = maintenantIso;
+    liv.statut = 'verrouillee';
+
+    await sauverNomResponsableMemo(arret.placeId, nom);
+    await sauverLivraisonLocale(liv, { immediateEnvoi: true });
+
+    const envoi = await moduleEnvoi();
+    if (envoi?.enregistrerOperation) {
+      await envoi.enregistrerOperation({
+        type: 'livraison.verrouiller',
+        payload: { id: liv.id, verrouille_le: maintenantIso },
+      });
+    }
+
+    vueSignature.detruire?.();
+    vueSignature = null;
+    if (feuille) fermerFeuille(feuille);
+
+    const { markDone } = await import('../live-actions.js');
+    await markDone(arret.id, { now: Date.parse(maintenantIso), verrouillee: true });
+    show({ tone: 'success', icon: 'check', title: `Livraison terminée · ${nomDuPoint}`, duration: 3500 });
+  }
+
+  function dessiner() {
+    vueSignature?.detruire?.();
+    vueSignature = null;
+    racine.replaceChildren();
+
+    const etapeDef = (def.etapes || []).find((e) => e.code === etapeAffichee) ?? def.etapes?.[0];
+    const tagArrivee = el('span', { className: 'lv-tag t-n', text: `Arrivé ${formaterHeure(liv.ouverte_le)}` });
+    const entete = enteteFeuille(`Livraison · arrêt ${indexArret} sur ${totalArrets}`, { tag: tagArrivee, fermer: false });
+
+    const etats = etatsEtapes(def, liv.etapes_validees);
+    const barre = barreEtapes(def, etats, etapeAffichee, (code) => {
+      if (etapeAffichee === code && etapeDef?.regle === 'cloture' && sousVueCloture === 'signature') {
+        sousVueCloture = 'resume';
+        dessiner();
+        return;
+      }
+      etapeAffichee = code;
+      liv.etape_affichee = code;
+      liv.etape_courante = code;
+      sousVueCloture = 'resume';
+      void sauverLivraisonLocale(liv);
+      dessiner();
+    });
+
+    const corps = el('div', { className: 'lv-body' }, [
+      entetePoint({ numero: arret.numero ?? null, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libTypePoint}`),
+      barre,
+    ]);
+
+    if (def.aide && Array.isArray(def.aide_etapes) && def.aide_etapes.includes(etapeAffichee)) {
+      const aide = el('p', { className: 'lv-sub', text: def.aide });
+      aide.style.cssText = 'font-size:12px;margin:-4px 4px 0';
+      corps.append(aide);
+    }
+
+    if (etapeDef) {
+      if (etapeDef.regle === 'cloture') {
+        if (sousVueCloture === 'signature') corps.append(construireEtapeSignature(etapeDef));
+        else corps.append(construireEtapeResume(etapeDef));
+      } else if (etapeDef.actions?.some((a) => a.bloc === 'saisie_produits')) {
+        corps.append(construireEtapePerimes(etapeDef));
+      } else if (etapeDef.actions?.some((a) => a.bloc === 'liste_bl_modifiable')) {
+        corps.append(construireEtapeBl(etapeDef));
+      } else {
+        corps.append(construireEtapePhotoSeule(etapeDef));
+      }
+    }
+
+    const pied = el('div', { className: 'lv-foot' });
+    if (etapeDef?.regle === 'cloture') {
+      if (sousVueCloture === 'signature') {
+        btnPrincipalPied = el('button', {
+          type: 'button',
+          className: 'lv-pill off',
+          text: 'Valider et terminer la livraison',
+          on: { click: () => void validerEtTerminer(etapeDef) },
+        });
+        btnPrincipalPied.disabled = true;
+        pied.append(btnPrincipalPied);
+      } else {
+        btnPrincipalPied = el('button', {
+          type: 'button',
+          className: 'lv-pill k',
+          on: {
+            click: () => {
+              sousVueCloture = 'signature';
+              dessiner();
+            },
+          },
+        }, [document.createTextNode('Passer à la signature'), iconeLv('chevronDroit', { taille: 14, stroke: '#fff' })]);
+        pied.append(btnPrincipalPied);
+      }
+    } else {
+      const btnEchec = el('button', {
+        type: 'button',
+        className: 'lv-pill w red',
+        text: 'Échec',
+        on: {
+          click: async () => {
+            vueSignature?.detruire?.();
+            if (feuille) fermerFeuille(feuille);
+            const { markFailed } = await import('../live-actions.js');
+            void markFailed(arret.id);
+          },
+        },
+      });
+      btnEchec.style.flex = 'none';
+      btnEchec.style.padding = '0 18px';
+
+      btnPrincipalPied = el('button', {
+        type: 'button',
+        className: 'lv-pill off',
+        text: 'Valider l’étape',
+        on: {
+          click: () => {
+            if (!obligationsEtapeSatisfaite(def, etapeDef.code, liv.reponses, liv.lignes)) return;
+            if (!liv.etapes_validees.includes(etapeDef.code)) {
+              liv.etapes_validees.push(etapeDef.code);
+            }
+            const suivante = prochaineEtapeDisponible(def, liv.etapes_validees, etapeDef.code);
+            if (suivante) {
+              etapeAffichee = suivante;
+              liv.etape_affichee = suivante;
+              liv.etape_courante = suivante;
+            }
+            sousVueCloture = 'resume';
+            void sauverLivraisonLocale(liv);
+            dessiner();
+          },
+        },
+      });
+      pied.append(btnEchec, btnPrincipalPied);
+    }
+
+    racine.append(entete, corps, pied);
+    majBoutonsPied();
+  }
+
+  dessiner();
+  feuille = ouvrirFeuille(racine, {
+    label: `Livraison · ${nomDuPoint}`,
+    fermable: false,
+  });
+  return true;
+}

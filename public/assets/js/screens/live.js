@@ -17,6 +17,7 @@ import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { loadNavProvider } from '../storage.js';
 import { estChargementRequisNonValide } from '../livraison/chargement.js';
+import { ouvrirFeuilleLivraison, protocolePourArret } from '../livraison/feuille-livraison.js';
 import { iconeLv } from '../livraison/ui.js';
 import { fitCurrentBounds } from '../map.js';
 import { nomArret } from '../v11.js';
@@ -145,6 +146,7 @@ function actionButton(label, { variant, glyph, disabled, disabledHint, onActivat
 function actionsRow(stop, tour) {
   const arrived = stop.status === 'arrived';
   const settled = ['done', 'failed', 'skipped'].includes(stop.status);
+  const aProtocole = Boolean(protocolePourArret(stop));
   const chargementBloque = !settled && estChargementRequisNonValide(tour);
   const goBtn = actionButton('Y aller', {
     variant: 'go', glyph: 'navigate', iconOptions: { fill: true },
@@ -156,14 +158,16 @@ function actionsRow(stop, tour) {
     const labelSpan = goBtn.querySelector('span');
     if (labelSpan) labelSpan.prepend(iconeLv('cadenas', { taille: 14 }), ' ');
   }
+  const arriveeDesactive = settled || (arrived && !aProtocole);
   return el('div', { className: 'pl-actions' }, [
     goBtn,
     actionButton('Arrivé', {
       variant: 'plain', glyph: 'pinOutline', iconOptions: { stroke: 2 },
-      disabled: arrived || settled, disabledHint: arrived ? 'Déjà enregistrée' : 'Arrêt déjà traité',
-      onActivate: () => void markArrived(stop.id),
+      disabled: arriveeDesactive,
+      disabledHint: arrived ? 'Déjà enregistrée' : 'Arrêt déjà traité',
+      onActivate: () => (arrived && aProtocole ? void ouvrirFeuilleLivraison(stop) : void markArrived(stop.id)),
     }),
-    actionButton('Terminé', {
+    aProtocole ? null : actionButton('Terminé', {
       variant: 'done', glyph: 'checkCircle', iconOptions: { stroke: 2.4 },
       disabled: !arrived, disabledHint: 'Disponible après Arrivé',
       onActivate: () => markDone(stop.id),
@@ -206,7 +210,7 @@ function nextStopHead(stop, tour, position) {
     ? `arrivé à ${clock(stop.arrivedAt)}`
     : leftAt ? `en route depuis ${clock(leftAt)}` : 'à venir';
 
-  return el('div', { className: 'pl-next' }, [
+  const bloc = el('div', { className: 'pl-next' }, [
     el('div', { className: 'pl-next__main' }, [
       el('span', { className: 'pl-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
       el('h2', { className: 'pl-next__address', attrs: { title: nomArret(stop).nom }, text: nomArret(stop).nom }),
@@ -217,6 +221,11 @@ function nextStopHead(stop, tour, position) {
       el('span', { className: 'pl-next__distance', text: hasStats ? formatDistance(distanceM) : '' }),
     ]),
   ]);
+  if (stop.status === 'arrived' && protocolePourArret(stop)) {
+    bloc.style.cursor = 'pointer';
+    bloc.addEventListener('click', () => void ouvrirFeuilleLivraison(stop));
+  }
+  return bloc;
 }
 
 /** Fin de parcours : prochaine étape = retour au dépôt (DESIGN §5.3, demande client). */
@@ -281,8 +290,16 @@ function stopLine(stop, { active, eta }) {
   const struck = ['done', 'failed', 'skipped'].includes(state);
   return el('div', {
     className: `pl-order pl-live-row${active ? ' is-active' : ''}`,
-    // V1.1.2 D3 : la ligne ouvre la fiche ; les boutons d'action restent sur l'écran principal.
-    on: { click: () => void import('../point-sheet.js').then((module) => module.openPointSheet(stop)) },
+    // V1.4 : toucher un arrêt avec livraison en cours rouvre la feuille à son étape.
+    on: {
+      click: () => {
+        if (stop.status === 'arrived' && protocolePourArret(stop)) {
+          void ouvrirFeuilleLivraison(stop);
+          return;
+        }
+        void import('../point-sheet.js').then((module) => module.openPointSheet(stop));
+      },
+    },
     attrs: active ? { 'aria-current': 'step' } : {},
   }, [
     dot,
