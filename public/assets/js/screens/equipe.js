@@ -256,8 +256,6 @@ function renderListe(root) {
       queueMicrotask(() => chargerEquipe());
     }
     corps.append(el('p', { className: 'cap', text: 'MEMBRES' }), lignesChargement(5));
-  } else if (compte.role === 'preparateur') {
-    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
   } else {
     const garde = (FILTRES.find((f) => f.id === filtre) ?? FILTRES[0]).garde;
     const visibles = equipeUsers.filter(garde);
@@ -279,8 +277,6 @@ function renderListe(root) {
     corps.append(el('p', { className: 'cap', text: 'MEMBRES' }));
     if (membres.length === 0) {
       corps.append(el('div', { className: 'gc' }, [el('p', { className: 'sub eq-vide', text: 'Aucun compte dans ce filtre.' })]));
-    } else if (compte.role === 'preparateur') {
-    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
   } else {
       corps.append(el('div', { className: 'gc' }, membres.map((compte) => ligneMembre(compte, {
         soi: compte.id === utilisateur?.id, lectureSeule, semaine,
@@ -464,8 +460,6 @@ function renderFiche(root, sheet) {
         el('div', { className: 'sub', text: `${sheet.email ?? ''} · ${sheet.actif === false ? 'désactivé' : 'actif'}` }),
       ]),
     ]));
-  } else if (compte.role === 'preparateur') {
-    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
   } else {
     corps.append(el('p', { className: 'cap u-cap-premiere', text: 'COORDONNÉES' }), champs);
   }
@@ -505,8 +499,6 @@ function renderFiche(root, sheet) {
 
   if (apresCreation) {
     pied.append(el('button', { type: 'button', className: 'pill pk u-pied__plein', text: 'Terminé', on: { click: () => fermerCompte() } }));
-  } else if (compte.role === 'preparateur') {
-    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
   } else {
     pied.append(
       el('button', { type: 'button', className: 'pill pg', text: 'Annuler', on: { click: () => fermerCompte() } }),

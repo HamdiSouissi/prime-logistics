@@ -90,3 +90,143 @@
   #lv-impression .imp-shot{break-inside:avoid;border:1px solid #ddd;border-radius:6px;padding:4px;text-align:center;font-size:9pt}
   #lv-impression .imp-shot img{width:100%;max-height:150px;object-fit:cover;display:block}
 }
+
+/* V1.4 — Écran « Type d'activité » : même habillage que la fenêtre Réglages (liste groupée en verre). */
+[data-ecran="activite"] .ac-body{padding:12px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+[data-ecran="activite"] .ac-intro{margin:2px 4px 0;font-size:13px;line-height:1.4;color:#545458}
+[data-ecran="activite"] .ac-cap{margin:4px 4px -6px;font-size:12px;font-weight:600;letter-spacing:.02em;color:#545458}
+[data-ecran="activite"] .ac-gc{background:rgba(255,255,255,.5);border-radius:14px;box-shadow:inset 0 1px 1px rgba(255,255,255,.9);overflow:hidden;flex:0 0 auto}
+[data-ecran="activite"] .ac-row{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:7px 12px;border:0;border-bottom:.5px solid rgba(0,0,0,.1);background:none;font-family:inherit;font-size:15px;line-height:normal;text-align:left;color:#1C1C1E;box-sizing:border-box}
+[data-ecran="activite"] .ac-row:last-child{border-bottom:0}
+[data-ecran="activite"] .ac-row--haute{min-height:56px}
+[data-ecran="activite"] .ac-row--inclus{min-height:40px;gap:10px;font-size:14px}
+[data-ecran="activite"] button.ac-row{cursor:pointer;transition:background-color .15s}
+[data-ecran="activite"] button.ac-row:hover{background:rgba(255,255,255,.45)}
+[data-ecran="activite"] button.ac-row:focus-visible{outline:2px solid #0A84FF;outline-offset:-2px}
+[data-ecran="activite"] .ac-row[aria-disabled="true"]{cursor:default}
+[data-ecran="activite"] .ac-row[aria-disabled="true"] .ac-sq{opacity:.55}
+[data-ecran="activite"] .ac-row[aria-disabled="true"] .ac-titre{color:#6E6E73}
+[data-ecran="activite"] .ac-sq{flex:0 0 30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 1px rgba(255,255,255,.5)}
+[data-ecran="activite"] .ac-sq--vert{background:linear-gradient(180deg,#5FDB7E,#1E9E43)}
+[data-ecran="activite"] .ac-sq--gris{background:linear-gradient(180deg,#C7C7CC,#7C7C82)}
+[data-ecran="activite"] .ac-sq--noir{background:linear-gradient(180deg,#4A4A4F,#111113)}
+[data-ecran="activite"] .ac-sq--bleu{background:linear-gradient(180deg,#5AB0FF,#0A6CE0)}
+[data-ecran="activite"] .ac-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+[data-ecran="activite"] .ac-titre{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-ecran="activite"] .ac-sous{font-size:12.5px;color:#6E6E73;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-ecran="activite"] .ac-val{flex:none;font-size:13px;color:#6E6E73}
+[data-ecran="activite"] .ac-bientot{flex:none;height:20px;padding:0 8px;border-radius:10px;display:inline-flex;align-items:center;font-size:11px;font-weight:600;color:#6E6E73;background:rgba(120,120,128,.14)}
+[data-ecran="activite"] .ac-rond{flex:none;width:22px;height:22px;border-radius:11px;box-shadow:inset 0 0 0 1.5px rgba(60,60,67,.35)}
+@media (prefers-reduced-motion:reduce){[data-ecran="activite"] button.ac-row{transition:none}}
+
+/* V1.4 — Calendrier « Préparation » : composants du Calendrier chauffeur + états de préparation. */
+body.lg-chauffeur [data-ecran="preparation"] .ch-cal-day.prep-demain .ch-cal-day__nom{color:#C2312B;font-weight:600}
+body.lg-chauffeur [data-ecran="preparation"] .ch-cal-day.prep-vide:not(.is-selected) .ch-cal-day__num{color:#AEAEB2;font-weight:600}
+body.lg-chauffeur [data-ecran="preparation"] .ch-cal-day__dot{width:6px;height:6px}
+body.lg-chauffeur [data-ecran="preparation"] .prep-reprise{margin-top:10px}
+body.lg-chauffeur [data-ecran="preparation"] .prep-tour{overflow:hidden;transition:box-shadow .2s}
+body.lg-chauffeur [data-ecran="preparation"] .prep-tour + .prep-tour{margin-top:10px}
+body.lg-chauffeur [data-ecran="preparation"] .prep-tour.is-open{box-shadow:inset 0 0 0 1.5px rgba(28,28,30,.85)}
+body.lg-chauffeur [data-ecran="preparation"] .prep-tour__entete{min-height:58px;padding-bottom:4px;border-top:0}
+body.lg-chauffeur [data-ecran="preparation"] .prep-barre{height:4px;margin:0 12px 10px 31px;border-radius:2px;background:rgba(120,120,128,.18);overflow:hidden}
+body.lg-chauffeur [data-ecran="preparation"] .prep-barre i{display:block;height:100%;border-radius:2px;transition:width .3s}
+body.lg-chauffeur [data-ecran="preparation"] .prep-etat{flex:none;height:22px;padding:0 9px;border-radius:11px;display:inline-flex;align-items:center;font-size:12px;font-weight:600;white-space:nowrap}
+body.lg-chauffeur [data-ecran="preparation"] .prep-etat--apreparer{background:rgba(120,120,128,.16);color:#3A3A3C}
+body.lg-chauffeur [data-ecran="preparation"] .prep-etat--encours{background:rgba(255,159,10,.18);color:#7A4A00}
+body.lg-chauffeur [data-ecran="preparation"] .prep-etat--prete{background:rgba(52,199,89,.18);color:#1E6B32}
+body.lg-chauffeur [data-ecran="preparation"] .prep-etat--demarree{background:rgba(28,28,30,.08);color:#545458}
+body.lg-chauffeur [data-ecran="preparation"] .prep-chev{flex:none;display:inline-flex;color:#AEAEB2;transition:transform .2s}
+body.lg-chauffeur [data-ecran="preparation"] .prep-chev.is-open{transform:rotate(90deg)}
+body.lg-chauffeur [data-ecran="preparation"] .prep-point{min-height:52px;border-top:.5px solid rgba(0,0,0,.1)}
+body.lg-chauffeur [data-ecran="preparation"] .prep-point .lv-num{min-width:52px}
+body.lg-chauffeur [data-ecran="preparation"] .prep-pt-etat{flex:none;font-size:13px;font-weight:600;color:#6E6E73;white-space:nowrap}
+body.lg-chauffeur [data-ecran="preparation"] .prep-pt-etat.is-ok{color:#1E7B34}
+body.lg-chauffeur [data-ecran="preparation"] .pl-row__chevron{flex:none;display:inline-flex;color:#AEAEB2}
+@media (prefers-reduced-motion:reduce){body.lg-chauffeur [data-ecran="preparation"] :is(.prep-tour,.prep-barre i,.prep-chev){transition:none}}
+body.lg-chauffeur [data-ecran="preparation"] .prep-note-fermee{display:flex;align-items:center;gap:6px;margin:10px 4px 0;font-size:12.5px;color:#6E6E73}
+body.lg-chauffeur [data-ecran="preparation"] .prep-etat--fermee{background:rgba(120,120,128,.12);color:#6E6E73}
+
+/* V1.4 — Popup de scan : caméra au centre, résultat vert (trouvé) ou rouge (inconnu). */
+.lv-scan-voile{position:fixed;inset:0;z-index:505;background:rgba(0,0,0,.35);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.lv-scan{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:506;width:min(360px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow-y:auto;border-radius:26px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:12px;color:#1C1C1E;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;animation:lv-scan-in .22s cubic-bezier(.2,.8,.2,1)}
+.lv-scan[hidden],.lv-scan-voile[hidden]{display:none}
+@keyframes lv-scan-in{from{opacity:0;transform:translate(-50%,-46%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.lv-scan__tete{display:flex;align-items:center;gap:8px;padding:0 0 0 4px}
+.lv-scan__titre{flex:1;min-width:0;margin:0;font-size:17px;font-weight:700}
+.lv-scan__camera{position:relative;width:100%;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:#111;box-shadow:inset 0 0 0 2px rgba(255,255,255,.08);transition:box-shadow .2s}
+.lv-scan__camera[hidden]{display:none}
+.lv-scan__camera.is-ok{box-shadow:0 0 0 3px #34C759}
+.lv-scan__camera.is-ko{box-shadow:0 0 0 3px #FF3B30}
+.lv-scan__video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lv-scan__viseur{position:absolute;left:11%;right:11%;top:28%;bottom:28%;border-radius:14px;box-shadow:0 0 0 2.5px rgba(255,255,255,.95),0 0 0 9999px rgba(0,0,0,.28);overflow:hidden}
+.lv-scan__ligne{position:absolute;left:8%;right:8%;top:50%;height:2px;border-radius:1px;background:#FF3B30;box-shadow:0 0 8px rgba(255,59,48,.8);animation:lv-scan-ligne 1.6s ease-in-out infinite alternate}
+.lv-scan__camera.is-ok .lv-scan__viseur{box-shadow:0 0 0 2.5px #34C759,0 0 0 9999px rgba(0,0,0,.28)}
+.lv-scan__camera.is-ko .lv-scan__viseur{box-shadow:0 0 0 2.5px #FF3B30,0 0 0 9999px rgba(0,0,0,.28)}
+.lv-scan__camera.is-ok .lv-scan__ligne,.lv-scan__camera.is-ko .lv-scan__ligne{display:none}
+@keyframes lv-scan-ligne{from{top:18%}to{top:82%}}
+.lv-scan__statut{display:flex;flex-direction:column;gap:10px;min-height:56px;justify-content:center}
+.lv-scan__consigne{margin:0;text-align:center;font-size:14px;color:#545458}
+.lv-scan__res{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.6)}
+.lv-scan__statut.is-ok .lv-scan__res{background:rgba(52,199,89,.16);box-shadow:inset 0 0 0 1.5px rgba(52,199,89,.55)}
+.lv-scan__statut.is-ko .lv-scan__res{background:rgba(255,59,48,.12);box-shadow:inset 0 0 0 1.5px rgba(255,59,48,.5)}
+.lv-scan__pastille{flex:none;width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center}
+.lv-scan__statut.is-ok .lv-scan__pastille{background:#34C759}
+.lv-scan__statut.is-ko .lv-scan__pastille{background:#FF3B30}
+.lv-scan__txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.lv-scan__txt strong{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-scan__etat{font-size:12px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.lv-scan__statut.is-ok .lv-scan__etat{color:#1E6B32}
+.lv-scan__statut.is-ko .lv-scan__etat{color:#A4262C}
+.lv-scan__actions{display:flex;gap:8px}
+.lv-scan__liens{display:flex;justify-content:center;gap:18px}
+.lv-scan__liens[hidden],.lv-scan__lien[hidden],.lv-scan__lampe[hidden]{display:none}
+.lv-scan__lien{display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:6px 4px;font:600 14px/1 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;color:#0A6CE0;cursor:pointer;min-height:36px}
+.lv-scan__lampe{color:#1C1C1E}
+.lv-scan__lampe.is-on{background:#FFD60A;color:#1C1C1E}
+@media (prefers-reduced-motion:reduce){.lv-scan{animation:none}.lv-scan__ligne{animation:none}.lv-scan__camera{transition:none}}
+
+/* V1.4 — Chargement : liste des cagettes par point qui défile (tous les points visibles). */
+.lv-cag-carte{overflow:hidden}
+.lv-cag-liste{position:relative;max-height:min(296px,42vh);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.lv-cag-liste>.lv-row+.lv-row{border-top:.5px solid rgba(0,0,0,.1)}
+.lv-cag-pied{border-top:.5px solid rgba(0,0,0,.1);padding:7px 12px;text-align:center;font-size:12px;font-weight:600;color:#6E6E73;background:rgba(255,255,255,.35)}
+
+/* V1.4 — Chargement : étapes en accordéon (une seule ouverte). */
+.lv-acc{overflow:hidden}
+.lv-acc__tete{width:100%;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 12px;border:0;background:none;font:inherit;color:#1C1C1E;text-align:left;cursor:pointer;box-sizing:border-box}
+.lv-acc__tete:focus-visible{outline:2px solid #0A84FF;outline-offset:-2px;border-radius:14px}
+.lv-acc__num{flex:none;width:24px;height:24px;border-radius:12px;background:#1C1C1E;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.lv-acc__num.is-ok{background:#34C759}
+.lv-acc__titre{flex:1;min-width:0;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv-acc__etat{flex:none;font-size:13px;font-weight:600;color:#6E6E73;font-variant-numeric:tabular-nums}
+.lv-acc__etat.is-ok{color:#1E6B32}
+.lv-acc__chev{flex:none;display:inline-flex;transition:transform .2s}
+.lv-acc.is-open .lv-acc__chev{transform:rotate(90deg)}
+.lv-acc__corps{border-top:.5px solid rgba(0,0,0,.1)}
+.lv-acc__corps>.lv-shots{margin:10px 12px 12px}
+.lv-acc__corps>.lv-field{margin:0 12px 12px}
+
+/* V1.4 — Photo prise : bouton « Supprimer » sur la tuile. */
+.lv-shot-wrap{position:relative;aspect-ratio:3/4;border-radius:12px;padding:7px;font-size:11px;min-width:0}
+.lv-shot-wrap>.lv-shot{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:inherit;padding:inherit;font-size:inherit}
+.lv-shot-wrap .lv-shot.wait::after{top:auto;left:auto;bottom:8px;right:8px}
+.lv-shot__suppr{position:absolute;top:6px;left:6px;z-index:2;border:0;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:0 1px 3px rgba(0,0,0,.3);cursor:pointer}
+.lv-shot__suppr::before{content:"";position:absolute;inset:-9px}
+.lv-shot__suppr.is-grande{top:12px;left:12px}
+.lv-shot__suppr.is-compact{top:-6px;left:auto;right:-6px;background:#FF3B30;box-shadow:0 0 0 2px #fff}
+.lv-shot__suppr:focus-visible{outline:2px solid #0A84FF;outline-offset:2px}
+
+/* V1.4 — Popup « Supprimer cette photo ? ». */
+.lv-confirm-voile{position:fixed;inset:0;z-index:507;background:rgba(0,0,0,.3)}
+.lv-confirm{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:508;width:min(300px,calc(100vw - 40px));border-radius:22px;padding:18px 16px 14px;color:#1C1C1E;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;text-align:center;animation:lv-scan-in .18s cubic-bezier(.2,.8,.2,1)}
+.lv-confirm__titre{margin:0;font-size:17px;font-weight:700}
+.lv-confirm__texte{margin:6px 0 0;font-size:13px;line-height:1.4;color:#545458}
+.lv-confirm__actions{display:flex;gap:8px;margin-top:16px}
+.lv-pill.lv-pill--danger{background:#FF3B30;color:#fff}
+@media (prefers-reduced-motion:reduce){.lv-acc__chev{transition:none}.lv-confirm{animation:none}}
+
+/* V1.4 — Correctif : dans la feuille (colonne flex), une carte ne doit jamais être écrasée.
+   Sinon la carte « Cagettes » rétrécit et son overflow:hidden coupe le dernier point de la liste. */
+.lv-body>.lv-card,.lv-body>.lv-acc,.lv-body>.lv-cag-carte{flex:none}
+/* Le dernier point garde de l'air sous lui : son compteur reste entièrement visible et touchable. */
+.lv-cag-liste{padding-bottom:6px;scroll-padding-bottom:6px}

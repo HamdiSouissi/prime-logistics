@@ -130,7 +130,10 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
   const stops = Array.isArray(liveTour.stops) ? liveTour.stops : [];
   const stopIds = stops.map((s) => s.id);
   const actionsPhoto = (etape.actions || []).filter((a) => a.bloc === 'photo');
-  let toutAfficher = false;
+  // Position de défilement de la liste des cagettes, gardée entre deux rendus (chaque −/+ redessine).
+  let scrollCagettes = 0;
+  // Étape ouverte de l'accordéon : null = choisie automatiquement, 'aucune' = tout replié.
+  let sectionOuverte = null;
   let enValidation = false;
 
   const corps = el('div', { className: 'lv-body' });
@@ -173,6 +176,20 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       return;
     }
     await capturerPhoto(action, existant?.id ?? null);
+  };
+
+  const supprimerPhoto = async (action) => {
+    const existant = (ch.medias || []).find((m) => m.action === action.code);
+    if (!existant) return;
+    ch.medias = (ch.medias || []).filter((m) => m.id !== existant.id);
+    const url = mediaUrl.get(existant.id);
+    if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
+    mediaUrl.delete(existant.id);
+    const modP = await modulePhoto();
+    await modP?.supprimerPhotoLocale?.(existant.id);
+    await sauvegarderChargement(ch);
+    sectionOuverte = 'photos';
+    dessiner();
   };
 
   const capturerPhoto = async (action, ancienId) => {
@@ -224,127 +241,173 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       }),
     ]));
 
-    // 2. Cagettes par point
+    // 2 et 3. Étapes du chargement en accordéon : une seule ouverte à la fois.
     const nbComptes = stopIds.filter((id) => ch.cagettes?.[id] !== undefined && ch.cagettes?.[id] !== null).length;
-    corps.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: '1 · CAGETTES TROUVÉES PAR POINT' }),
-      el('span', { text: `${nbComptes} / ${stops.length}` }),
-    ]));
+    const cagettesCompletes = stops.length === 0 || nbComptes === stops.length;
+    const photosPrises = actionsPhoto.filter((a) => (ch.medias || []).some((m) => m.action === a.code)).length;
+    const photosCompletes = actionsPhoto
+      .filter((a) => a.obligatoire)
+      .every((a) => (ch.medias || []).some((m) => m.action === a.code));
+    if (sectionOuverte === null) {
+      sectionOuverte = !cagettesCompletes ? 'cagettes' : (!photosCompletes ? 'photos' : 'cagettes');
+    }
 
-    const affiches = toutAfficher ? stops : stops.slice(0, 4);
-    const carteCagettes = el('div', { className: 'lv-card', style: { overflow: 'hidden' } });
-    for (const stop of affiches) {
-      const val = ch.cagettes?.[stop.id] ?? null;
-      const prepCag = stop.preparation?.cagettes;
-      const aEcart = prepCag !== null && prepCag !== undefined && val !== null && Number(val) !== Number(prepCag);
-      const ecart = aEcart ? Math.abs(Number(val) - Number(prepCag)) : 0;
-
-      carteCagettes.append(el('div', {
-        className: 'lv-row',
-        style: aEcart ? { background: 'rgba(255,240,214,.6)' } : undefined,
-      }, [
-        badgeNumero(stop),
-        el('div', { className: 'lv-grow' }, [
-          el('div', { className: 'lv-ttl', style: { fontWeight: '500' }, text: stop.nom || stop.label || '' }),
-          aEcart
-            ? el('div', {
-              style: { fontSize: '12px', fontWeight: '600', color: '#7A4A00' },
-              text: `Préparé : ${prepCag} · écart de ${ecart}`,
-            })
-            : null,
-        ].filter(Boolean)),
-        compteur(val, {
-          min: 0,
-          alerte: val === null,
-          surChange: (v) => {
-            ch.cagettes = { ...(ch.cagettes || {}), [stop.id]: v };
-            void sauvegarderChargement(ch);
+    const section = ({ cle, numero, titre, compte, complet, contenu }) => {
+      const ouverte = sectionOuverte === cle;
+      const tete = el('button', {
+        type: 'button',
+        className: `lv-acc__tete${ouverte ? ' is-open' : ''}`,
+        attrs: { 'aria-expanded': String(ouverte), 'aria-controls': `lv-acc-${cle}` },
+        on: {
+          click: () => {
+            sectionOuverte = ouverte ? 'aucune' : cle;
             dessiner();
           },
-        }),
-      ]));
-    }
-
-    if (!toutAfficher && stops.length > 4) {
-      carteCagettes.append(el('div', {
-        className: 'lv-row',
-        style: { justifyContent: 'center', minHeight: '40px' },
-      }, [
-        el('button', {
-          type: 'button',
-          className: 'lv-link',
-          text: `Voir les ${stops.length - 4} autres points`,
-          on: {
-            click: () => {
-              toutAfficher = true;
-              dessiner();
-            },
-          },
-        }),
-      ]));
-    }
-    corps.append(carteCagettes);
-
-    // 3. Photos du chargement
-    const photosPrises = actionsPhoto.filter((a) => (ch.medias || []).some((m) => m.action === a.code)).length;
-    corps.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: '2 · PHOTOS DU CHARGEMENT' }),
-      el('span', { text: `${photosPrises} / ${actionsPhoto.length}` }),
-    ]));
-
-    const grillePhotos = el('div', { className: 'lv-shots c3' });
-    for (const action of actionsPhoto) {
-      const media = (ch.medias || []).find((m) => m.action === action.code) || null;
-      const libelleVide = action.code === 'photo_plaque'
-        ? 'Plaque<br>d’immatriculation'
-        : (action.libelle_court || action.libelle);
-      grillePhotos.append(tuilePhoto({
-        libelle: media ? (action.libelle_court || action.libelle) : libelleVide,
-        media,
-        src: media ? (mediaUrl.get(media.id) || `api/?action=medias.get&id=${encodeURIComponent(media.id)}`) : null,
-        temperature: media?.temperature ?? null,
-        heure: media ? formaterHeure(media.pris_le) : '',
-        enAttente: Boolean(media && !media.envoye),
-        tailleIcone: 22,
-        surClic: () => void prendreOuVoirPhoto(action),
-      }));
-    }
-    corps.append(grillePhotos);
-
-    // Champ température si photo température camion prise
-    const actionTemp = actionsPhoto.find((a) => a.temperature);
-    const mediaTemp = actionTemp ? (ch.medias || []).find((m) => m.action === actionTemp.code) : null;
-    if (mediaTemp) {
-      const inputTemp = el('input', {
-        attrs: {
-          type: 'text',
-          inputmode: 'decimal',
-          placeholder: 'facultatif',
-          'aria-label': 'Température lue en degrés',
-          value: mediaTemp.temperature !== null && mediaTemp.temperature !== undefined
-            ? String(mediaTemp.temperature).replace('.', ',')
-            : '',
         },
-      });
-      inputTemp.addEventListener('change', () => {
-        const brut = inputTemp.value.trim().replace(',', '.');
-        if (brut === '') {
-          mediaTemp.temperature = null;
-        } else {
-          const n = Number(brut);
-          if (Number.isFinite(n) && n >= -30 && n <= 30) {
-            mediaTemp.temperature = Math.round(n * 10) / 10;
-          }
+      }, [
+        el('span', { className: `lv-acc__num${complet ? ' is-ok' : ''}` }, [
+          complet ? iconeLv('coche', { taille: 12, couleur: '#fff', epaisseur: 3.5 }) : document.createTextNode(String(numero)),
+        ]),
+        el('span', { className: 'lv-acc__titre', text: titre }),
+        el('span', { className: `lv-acc__etat${complet ? ' is-ok' : ''}`, text: complet ? 'Terminé' : compte }),
+        el('span', { className: 'lv-acc__chev', attrs: { 'aria-hidden': 'true' } }, [
+          iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E', epaisseur: 2.6 }),
+        ]),
+      ]);
+      const carte = el('div', { className: `lv-card lv-acc${ouverte ? ' is-open' : ''}${complet ? ' is-ok' : ''}` }, [tete]);
+      if (ouverte) carte.append(el('div', { className: 'lv-acc__corps', attrs: { id: `lv-acc-${cle}` } }, contenu()));
+      return carte;
+    };
+
+    // Étape 1 : cagettes par point (liste qui défile).
+    let listeCagettes = null;
+    corps.append(section({
+      cle: 'cagettes',
+      numero: 1,
+      titre: 'Cagettes trouvées par point',
+      compte: `${nbComptes} / ${stops.length}`,
+      complet: cagettesCompletes,
+      contenu: () => {
+        listeCagettes = el('div', {
+          className: 'lv-cag-liste',
+          attrs: { role: 'list', 'aria-label': 'Cagettes trouvées par point' },
+          on: { scroll: () => { scrollCagettes = listeCagettes.scrollTop; } },
+        });
+        for (const stop of stops) {
+          const val = ch.cagettes?.[stop.id] ?? null;
+          const prepCag = stop.preparation?.cagettes;
+          const aEcart = prepCag !== null && prepCag !== undefined && val !== null && Number(val) !== Number(prepCag);
+          const ecart = aEcart ? Math.abs(Number(val) - Number(prepCag)) : 0;
+          listeCagettes.append(el('div', {
+            className: `lv-row${val === null ? ' lv-cag-manquant' : ''}`,
+            style: aEcart ? { background: 'rgba(255,240,214,.6)' } : undefined,
+            attrs: { role: 'listitem', 'data-arret': String(stop.id) },
+          }, [
+            badgeNumero(stop),
+            el('div', { className: 'lv-grow' }, [
+              el('div', { className: 'lv-ttl', style: { fontWeight: '500' }, text: stop.nom || stop.label || '' }),
+              aEcart
+                ? el('div', {
+                  style: { fontSize: '12px', fontWeight: '600', color: '#7A4A00' },
+                  text: `Préparé : ${prepCag} · écart de ${ecart}`,
+                })
+                : null,
+            ].filter(Boolean)),
+            compteur(val, {
+              min: 0,
+              alerte: val === null,
+              surChange: (v) => {
+                const avant = stopIds.every((id) => ch.cagettes?.[id] !== undefined && ch.cagettes?.[id] !== null);
+                ch.cagettes = { ...(ch.cagettes || {}), [stop.id]: v };
+                const apres = stopIds.every((id) => ch.cagettes?.[id] !== undefined && ch.cagettes?.[id] !== null);
+                // Dernier point compté : on passe directement aux photos s'il en manque.
+                if (!avant && apres && !photosCompletes) sectionOuverte = 'photos';
+                void sauvegarderChargement(ch);
+                dessiner();
+              },
+            }),
+          ]));
         }
-        void sauvegarderChargement(ch);
-        dessiner();
-      });
-      corps.append(el('div', { className: 'lv-field', style: { flex: 'none' } }, [
-        el('span', { className: 'lv-sub', style: { flex: 'none' }, text: 'Température lue' }),
-        inputTemp,
-        el('span', { className: 'lv-sub', text: '°C' }),
-      ]));
+        const contenu = [listeCagettes];
+        if (stops.length > 5) {
+          contenu.push(el('div', { className: 'lv-cag-pied' }, [
+            el('span', { text: `↕ Faites défiler pour voir les ${stops.length} points` }),
+          ]));
+        }
+        return contenu;
+      },
+    }));
+    if (listeCagettes) {
+      const liste = listeCagettes;
+      requestAnimationFrame(() => { liste.scrollTop = scrollCagettes; });
     }
+
+    // Étape 2 : photos du chargement (+ température lue).
+    corps.append(section({
+      cle: 'photos',
+      numero: 2,
+      titre: 'Photos du chargement',
+      compte: `${photosPrises} / ${actionsPhoto.length}`,
+      complet: photosCompletes,
+      contenu: () => {
+        const blocs = [];
+        const grillePhotos = el('div', { className: 'lv-shots c3' });
+        for (const action of actionsPhoto) {
+          const media = (ch.medias || []).find((m) => m.action === action.code) || null;
+          const libelleVide = action.code === 'photo_plaque'
+            ? 'Plaque<br>d’immatriculation'
+            : (action.libelle_court || action.libelle);
+          grillePhotos.append(tuilePhoto({
+            libelle: media ? (action.libelle_court || action.libelle) : libelleVide,
+            media,
+            src: media ? (mediaUrl.get(media.id) || `api/?action=medias.get&id=${encodeURIComponent(media.id)}`) : null,
+            temperature: media?.temperature ?? null,
+            heure: media ? formaterHeure(media.pris_le) : '',
+            enAttente: Boolean(media && !media.envoye),
+            tailleIcone: 22,
+            surClic: () => void prendreOuVoirPhoto(action),
+            surSupprimer: media ? () => void supprimerPhoto(action) : null,
+          }));
+        }
+        blocs.push(grillePhotos);
+
+        // Champ température si photo température camion prise
+        const actionTemp = actionsPhoto.find((a) => a.temperature);
+        const mediaTemp = actionTemp ? (ch.medias || []).find((m) => m.action === actionTemp.code) : null;
+        if (mediaTemp) {
+          const inputTemp = el('input', {
+            attrs: {
+              type: 'text',
+              inputmode: 'decimal',
+              placeholder: 'facultatif',
+              'aria-label': 'Température lue en degrés',
+              value: mediaTemp.temperature !== null && mediaTemp.temperature !== undefined
+                ? String(mediaTemp.temperature).replace('.', ',')
+                : '',
+            },
+          });
+          inputTemp.addEventListener('change', () => {
+            const brut = inputTemp.value.trim().replace(',', '.');
+            if (brut === '') {
+              mediaTemp.temperature = null;
+            } else {
+              const n = Number(brut);
+              if (Number.isFinite(n) && n >= -30 && n <= 30) {
+                mediaTemp.temperature = Math.round(n * 10) / 10;
+              }
+            }
+            void sauvegarderChargement(ch);
+            dessiner();
+          });
+          blocs.push(el('div', { className: 'lv-field', style: { flex: 'none' } }, [
+            el('span', { className: 'lv-sub', style: { flex: 'none' }, text: 'Température lue' }),
+            inputTemp,
+            el('span', { className: 'lv-sub', text: '°C' }),
+          ]));
+        }
+        return blocs;
+      },
+    }));
 
     // 4. Récapitulatif restant
     const manquePoints = Math.max(0, stops.length - nbComptes);
@@ -370,10 +433,21 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       on: {
         click: async () => {
           if (!ok) {
-            const pointCacheManquant = stops.slice(4).some((s) => ch.cagettes?.[s.id] === undefined || ch.cagettes?.[s.id] === null);
-            if (!toutAfficher && pointCacheManquant) {
-              toutAfficher = true;
+            // Ouvre l'étape incomplète et amène le premier point pas encore compté.
+            const manqueCagettes = stopIds.some((id) => ch.cagettes?.[id] === undefined || ch.cagettes?.[id] === null);
+            const cible = manqueCagettes ? 'cagettes' : 'photos';
+            if (sectionOuverte !== cible) {
+              sectionOuverte = cible;
               dessiner();
+            }
+            const liste = corps.querySelector('.lv-cag-liste');
+            const manquant = liste?.querySelector('.lv-cag-manquant');
+            if (liste && manquant) {
+              liste.scrollTo({ top: Math.max(0, manquant.offsetTop - 8), behavior: 'smooth' });
+              manquant.querySelector('.lv-stp')?.animate?.(
+                [{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }],
+                { duration: 380 },
+              );
             }
             return;
           }

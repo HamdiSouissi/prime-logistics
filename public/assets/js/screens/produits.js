@@ -87,7 +87,7 @@ function ouvrirFeuilleProduit(produit = null) {
     attrs: { 'aria-label': 'Scanner un code-barres' },
     on: {
       click: async () => {
-        const code = await ouvrirScanner();
+        const code = await ouvrirScanner({ verifierCatalogue: false });
         if (code) {
           inputCode.value = code;
           majBtn();

@@ -1,5 +1,8 @@
 // V1.4 — Écran « Préparation » et feuille « Préparer le point » (rôle Préparateur, admin, dispatcher).
-import { clear, el } from '../ui/dom.js';
+import { clear, el, icon } from '../ui/dom.js';
+import { sectionTitle, sheetHeader } from '../ui/clarte.js';
+import { createStats } from '../ui/stats.js';
+import { initSheet } from '../ui/sheet.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { getEntreprise } from '../auth.js';
 import { couleurTournee, nomCourt, prenomDe } from '../bureau-format.js';
@@ -14,7 +17,6 @@ import {
 import { ouvrirScanner } from '../livraison/scan.js';
 import { ouvrirNouveauProduit, rechercherProduits, trouverParCode } from '../livraison/produits.js';
 
-const JOURS_COURTS = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.'];
 
 // Pont vers IndexedDB (branché au Lot 9 par stockage.js).
 let pontBrouillon = null;
@@ -81,7 +83,6 @@ function numeroSemaineIso(iso) {
 function jourParDefaut() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  if (d.getDay() === 0) d.setDate(d.getDate() + 1); // dimanche → lundi suivant
   return isoDate(d);
 }
 
@@ -161,6 +162,7 @@ async function ouvrirFeuillePreparerPoint({ cle, lieuId, date, brouillonInitial 
   const point = detail.point;
   const tournee = detail.tournee;
   const verrouillee = Boolean(detail.verrouillee);
+  const motifVerrou = detail.motif_verrou ?? (verrouillee ? 'demarree' : null);
   const prep = detail.preparation;
   const derniere = detail.derniere;
 
@@ -264,7 +266,12 @@ async function ouvrirFeuillePreparerPoint({ cle, lieuId, date, brouillonInitial 
         style: { padding: '9px 12px', display: 'flex', gap: '10px', alignItems: 'center' },
       }, [
         iconeLv('cadenas', { taille: 18, couleur: '#545458', epaisseur: 2.2 }),
-        el('span', { className: 'lv-sub', text: 'Tournée démarrée : préparation verrouillée.' }),
+        el('span', {
+          className: 'lv-sub',
+          text: motifVerrou === 'jour'
+            ? 'Jour passé : préparation fermée, consultation seule.'
+            : 'Tournée démarrée : préparation verrouillée.',
+        }),
       ]));
     } else {
       // 2. Reprendre la dernière préparation
@@ -492,119 +499,121 @@ async function ouvrirFeuillePreparerPoint({ cle, lieuId, date, brouillonInitial 
   });
 }
 
+/* ------------------------------------------------------------------
+   Calendrier « Préparation » : même fenêtre de verre et mêmes composants
+   que le Calendrier du chauffeur (en-tête, ‹ Sem. › , bande des jours,
+   chiffres, listes groupées).
+------------------------------------------------------------------ */
+
+const JOURS_BANDE = ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'];
+
+/** État de préparation d'une tournée : { cle, texte, nb, tot }. */
+function etatTournee(t) {
+  const pts = t.points || [];
+  const nb = pts.filter((p) => p.statut === 'prepare').length;
+  const tot = pts.length;
+  if (t.demarree) return { cle: 'demarree', texte: 'Démarrée', nb, tot };
+  // Jours passés : lecture seule (aujourd'hui reste préparable tant que la tournée n'est pas démarrée).
+  if (t.preparable === false) return { cle: 'fermee', texte: tot > 0 && nb === tot ? 'Prête · lecture seule' : 'Lecture seule', nb, tot };
+  if (tot > 0 && nb === tot) return { cle: 'prete', texte: 'Prête', nb, tot };
+  if (nb > 0) return { cle: 'encours', texte: `En préparation · ${nb}/${tot}`, nb, tot };
+  return { cle: 'apreparer', texte: 'À préparer', nb, tot };
+}
+
+function couleurJour(tournees) {
+  if (tournees.length === 0) return null;
+  const etats = tournees.map(etatTournee);
+  if (etats.every((e) => e.cle === 'demarree' || (e.tot > 0 && e.nb === e.tot))) return '#34C759';
+  if (etats.some((e) => e.nb > 0)) return '#FF9F0A';
+  return '#B9B9BE';
+}
+
+function changerSemaine(root, delta) {
+  lundiCourant = ajouterJours(lundiCourant, 7 * delta);
+  const demain = jourParDefaut();
+  dateSelectionnee = lundiDe(demain) === lundiCourant ? demain : lundiCourant;
+  cleDepliee = null;
+  void chargerSemaine(lundiCourant);
+}
+
+function navigationSemainePrep(root) {
+  return el('span', { className: 'ch-cal-nav' }, [
+    el('button', {
+      type: 'button', className: 'ch-cal-nav__b', attrs: { 'aria-label': 'Semaine précédente' },
+      on: { click: () => changerSemaine(root, -1) },
+    }, [icon('chevronLeft', 16, { stroke: 2.6 })]),
+    el('span', { className: 'ch-cal-nav__t', text: `Sem. ${numeroSemaineIso(lundiCourant)}` }),
+    el('button', {
+      type: 'button', className: 'ch-cal-nav__b', attrs: { 'aria-label': 'Semaine suivante' },
+      on: { click: () => changerSemaine(root, 1) },
+    }, [icon('chevron', 16, { stroke: 2.6 })]),
+  ]);
+}
+
+function ligneInfo(texte) {
+  return el('div', { className: 'pl-group' }, [
+    el('div', { className: 'ch-cal-row is-rest' }, [
+      el('span', { className: 'ch-cal-row__dot is-empty', attrs: { 'aria-hidden': 'true' } }),
+      el('span', { className: 'ch-cal-row__txt' }, [el('strong', { text: texte })]),
+    ]),
+  ]);
+}
+
 async function dessiner(root) {
+  const scrollAvant = root.querySelector('.sheet-scroll')?.scrollTop ?? 0;
+  const brouillon = await lireBrouillon();
   clear(root);
 
-  const numSem = numeroSemaineIso(lundiCourant);
-  const selecteurSemaine = el('div', {
-    style: { display: 'flex', alignItems: 'center', gap: '4px', fontSize: '14px', fontWeight: '600' },
-  }, [
-    el('button', {
-      type: 'button',
-      className: 'lv-xbtn',
-      attrs: { 'aria-label': 'Semaine précédente' },
-      on: {
-        click: () => {
-          lundiCourant = ajouterJours(lundiCourant, -7);
-          dateSelectionnee = lundiCourant;
-          cleDepliee = null;
-          void chargerSemaine(lundiCourant);
-        },
-      },
-    }, [iconeLv('chevron-gauche', { taille: 12, couleur: '#1C1C1E', epaisseur: 2.6 })]),
-    el('span', { text: `Sem. ${numSem}` }),
-    el('button', {
-      type: 'button',
-      className: 'lv-xbtn',
-      attrs: { 'aria-label': 'Semaine suivante' },
-      on: {
-        click: () => {
-          lundiCourant = ajouterJours(lundiCourant, 7);
-          dateSelectionnee = lundiCourant;
-          cleDepliee = null;
-          void chargerSemaine(lundiCourant);
-        },
-      },
-    }, [iconeLv('chevron-droit', { taille: 12, couleur: '#1C1C1E', epaisseur: 2.6 })]),
-  ]);
-
-  const tb = el('div', { className: 'tb', style: { gap: '8px' } }, [
-    el('span', { className: 'tb-title', text: 'Préparation' }),
-    selecteurSemaine,
-  ]);
-
-  const corps = el('div', { className: 'sheet-scroll lv-body' });
-
-  // Bouton reprise brouillon local
-  const brouillon = await lireBrouillon();
-  if (brouillon?.cle && brouillon?.lieu_id && brouillon?.date) {
-    corps.append(el('button', {
-      type: 'button',
-      className: 'lv-pill w',
-      style: { flex: 'none', alignSelf: 'flex-start' },
-      on: {
-        click: () => void ouvrirFeuillePreparerPoint({
-          cle: brouillon.cle,
-          lieuId: brouillon.lieu_id,
-          date: brouillon.date,
-          brouillonInitial: brouillon,
-        }),
-      },
-    }, [
-      iconeLv('reprendre', { taille: 16, couleur: '#1C1C1E', epaisseur: 2.2 }),
-      document.createTextNode('Reprendre la dernière préparation'),
-    ]));
-  }
-
-  // 1. Bande des jours (lundi -> samedi)
   const aujourdhui = isoDate(new Date());
   const demain = ajouterJours(aujourdhui, 1);
   const joursMap = new Map((semaineData?.jours || []).map((j) => [j.date, j.tournees || []]));
+  const tourneesDuJour = joursMap.get(dateSelectionnee) || [];
 
-  const bandeJours = el('div', {
-    style: { display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0,1fr))', gap: '4px', textAlign: 'center' },
+  // Chiffres du jour choisi.
+  let pretes = 0;
+  let ptsPrepares = 0;
+  let ptsTotal = 0;
+  let plusTot = null;
+  for (const t of tourneesDuJour) {
+    const e = etatTournee(t);
+    if (e.tot > 0 && e.nb === e.tot) pretes += 1;
+    ptsPrepares += e.nb;
+    ptsTotal += e.tot;
+    if (t.depart && (!plusTot || t.depart < plusTot)) plusTot = t.depart;
+  }
+
+  const dateLongue = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(parseIso(dateSelectionnee));
+  const titreJour = dateLongue.charAt(0).toUpperCase() + dateLongue.slice(1);
+  const libelleJour = dateSelectionnee === demain ? `Demain · ${titreJour}` : (dateSelectionnee === aujourdhui ? `Aujourd’hui · ${titreJour}` : titreJour);
+
+  const header = sheetHeader({
+    title: 'Préparation',
+    subtitle: plusTot ? `${libelleJour} · départs dès ${plusTot}` : libelleJour,
+    info: navigationSemainePrep(root),
   });
 
-  for (let i = 0; i < 6; i += 1) {
+  // Bande des jours (lundi → dimanche), composant du Calendrier chauffeur.
+  const bande = el('div', { className: 'ch-cal-band', attrs: { role: 'group', 'aria-label': 'Jours de la semaine' } });
+  for (let i = 0; i < 7; i += 1) {
     const date = ajouterJours(lundiCourant, i);
-    const tourneesJour = joursMap.get(date) || [];
-    const sel = date === dateSelectionnee;
-    const estDemain = date === demain;
-    const estAuj = date === aujourdhui;
-    const libJour = estDemain ? 'DEMAIN' : (estAuj ? 'AUJ.' : JOURS_COURTS[i]);
-    const couleurLib = (estDemain || estAuj) ? '#C2312B' : '#545458';
-    const poidsLib = (estDemain || estAuj) ? '700' : '600';
-
-    let couleurPoint = null;
-    if (tourneesJour.length > 0) {
-      let pretCount = 0;
-      let enCoursCount = 0;
-      for (const t of tourneesJour) {
-        const nbPrep = (t.points || []).filter((p) => p.statut === 'prepare').length;
-        const tot = (t.points || []).length;
-        if (tot > 0 && nbPrep === tot) pretCount += 1;
-        else if (nbPrep > 0) enCoursCount += 1;
-      }
-      if (pretCount === tourneesJour.length) couleurPoint = '#34C759';
-      else if (enCoursCount > 0 || pretCount > 0) couleurPoint = '#C77700';
-      else couleurPoint = '#B9B9BE';
-    }
-
-    const numJour = parseIso(date).getDate();
-    bandeJours.append(el('button', {
+    const tournees = joursMap.get(date) || [];
+    const couleur = couleurJour(tournees);
+    const choisi = date === dateSelectionnee;
+    const classes = ['ch-cal-day'];
+    if (date === aujourdhui) classes.push('is-today');
+    if (date === demain) classes.push('prep-demain');
+    if (choisi) classes.push('is-selected');
+    if (tournees.length === 0) classes.push('prep-vide');
+    bande.append(el('button', {
       type: 'button',
-      style: {
-        border: '0',
-        background: 'none',
-        padding: '2px 0',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '3px',
-        cursor: 'pointer',
+      className: classes.join(' '),
+      attrs: {
+        'aria-pressed': String(choisi),
+        'aria-label': new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).format(parseIso(date)),
       },
       on: {
         click: () => {
+          if (choisi) return;
           dateSelectionnee = date;
           cleDepliee = null;
           majCarteTourneeDepliee();
@@ -612,174 +621,128 @@ async function dessiner(root) {
         },
       },
     }, [
-      el('span', { style: { fontSize: '11px', fontWeight: poidsLib, color: couleurLib }, text: libJour }),
-      el('span', {
-        style: {
-          width: '36px',
-          height: '36px',
-          borderRadius: '18px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: '15px',
-          fontWeight: sel ? '700' : '600',
-          background: sel ? '#1C1C1E' : 'transparent',
-          color: sel ? '#fff' : (tourneesJour.length === 0 ? '#8A8A8E' : '#1C1C1E'),
-        },
-        text: String(numJour),
-      }),
-      el('span', {
-        style: {
-          width: '6px',
-          height: '6px',
-          borderRadius: '3px',
-          background: couleurPoint || 'transparent',
-        },
-      }),
+      el('span', { className: 'ch-cal-day__nom', text: date === demain ? 'Demain' : JOURS_BANDE[i] }),
+      el('span', { className: 'ch-cal-day__num', text: String(parseIso(date).getDate()) }),
+      el('i', { className: 'ch-cal-day__dot', style: couleur ? { background: couleur } : {}, attrs: { 'aria-hidden': 'true' } }),
     ]));
   }
-  corps.append(bandeJours);
 
-  const tourneesDuJour = joursMap.get(dateSelectionnee) || [];
+  const contenu = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush ch-cal prep-cal' });
 
-  // 2. Chiffres
-  let tourneesPretes = 0;
-  let ptsPrepares = 0;
-  let ptsTotal = 0;
-  let plusTotDepart = null;
-
-  for (const t of tourneesDuJour) {
-    const pts = t.points || [];
-    const nb = pts.filter((p) => p.statut === 'prepare').length;
-    ptsPrepares += nb;
-    ptsTotal += pts.length;
-    if (pts.length > 0 && nb === pts.length) tourneesPretes += 1;
-    if (t.depart && (!plusTotDepart || t.depart < plusTotDepart)) plusTotDepart = t.depart;
+  // Reprise d'une préparation commencée sur ce téléphone.
+  if (brouillon?.cle && brouillon?.lieu_id && brouillon?.date) {
+    contenu.append(el('div', { className: 'pl-group prep-reprise' }, [
+      el('button', {
+        type: 'button',
+        className: 'ch-cal-row',
+        on: {
+          click: () => void ouvrirFeuillePreparerPoint({
+            cle: brouillon.cle, lieuId: brouillon.lieu_id, date: brouillon.date, brouillonInitial: brouillon,
+          }),
+        },
+      }, [
+        el('span', { className: 'ch-cal-row__dot', style: { background: '#FF9F0A' }, attrs: { 'aria-hidden': 'true' } }),
+        el('span', { className: 'ch-cal-row__txt' }, [
+          el('strong', { text: 'Reprendre la dernière préparation' }),
+          el('span', { text: `Commencée sur ce téléphone · ${formaterDateCourte(brouillon.date)}` }),
+        ]),
+        el('span', { className: 'pl-row__chevron' }, [icon('chevron', 15, { stroke: 2.4 })]),
+      ]),
+    ]));
   }
 
-  corps.append(el('div', { className: 'lv-stats' }, [
-    el('div', {}, [el('small', { text: 'Tournées' }), el('b', { text: String(tourneesDuJour.length) })]),
-    el('div', {}, [el('small', { text: 'Prêtes' }), el('b', { style: { color: '#1E6B32' }, text: String(tourneesPretes) })]),
-    el('div', {}, [el('small', { text: 'Points préparés' }), el('b', { text: `${ptsPrepares} / ${ptsTotal}` })]),
-  ]));
+  contenu.append(
+    el('div', { className: 'ch-cal-card' }, [bande]),
+    createStats([
+      { label: 'Tournées', value: String(tourneesDuJour.length) },
+      { label: 'Prêtes', value: `${pretes} sur ${tourneesDuJour.length}` },
+      { label: 'Points préparés', value: `${ptsPrepares} sur ${ptsTotal}` },
+    ]),
+  );
 
-  // 3. Cap date longue
-  corps.append(el('div', { className: 'lv-cap' }, [
-    el('span', { text: formaterDateLongueMaj(dateSelectionnee) }),
-    plusTotDepart ? el('span', { text: `départs dès ${plusTotDepart}` }) : null,
-  ].filter(Boolean)));
+  const jourFerme = dateSelectionnee < aujourdhui;
+  if (jourFerme && tourneesDuJour.length > 0) {
+    contenu.append(el('p', { className: 'pl-set-note prep-note-fermee' }, [
+      iconeLv('cadenas', { taille: 13, couleur: '#6E6E73', epaisseur: 2.2 }),
+      document.createTextNode(' Jour passé : consultation seule.'),
+    ]));
+  }
 
-  // 4. Tournées
   if (chargement && !semaineData) {
-    corps.append(el('div', { className: 'lv-card' }, [
-      el('div', { className: 'lv-row', style: { justifyContent: 'center' } }, [
-        el('span', { className: 'lv-sub', text: 'Chargement de la semaine…' }),
-      ]),
-    ]));
+    contenu.append(sectionTitle(titreJour), ligneInfo('Chargement de la semaine…'));
   } else if (tourneesDuJour.length === 0) {
-    corps.append(el('div', { className: 'lv-card' }, [
-      el('div', { className: 'lv-row', style: { justifyContent: 'center' } }, [
-        el('span', { className: 'lv-sub', text: 'Aucune tournée planifiée ce jour-là.' }),
-      ]),
-    ]));
+    contenu.append(sectionTitle(titreJour), ligneInfo('Aucune tournée planifiée ce jour-là'));
   } else {
-    const nomsTournees = tourneesDuJour.map((t) => t.nom);
+    contenu.append(sectionTitle(titreJour, `${tourneesDuJour.length} tournée${tourneesDuJour.length > 1 ? 's' : ''}`));
+    const noms = tourneesDuJour.map((t) => t.nom);
     for (const t of tourneesDuJour) {
-      const pts = t.points || [];
-      const nbPrep = pts.filter((p) => p.statut === 'prepare').length;
-      const tot = pts.length;
-      const estPrete = tot > 0 && nbPrep === tot;
-      const pct = tot > 0 ? Math.round((nbPrep / tot) * 100) : 0;
-      const depliee = cleDepliee === t.cle;
-      const couleur = t.couleur || couleurTournee(t.nom, nomsTournees);
+      const e = etatTournee(t);
+      const ouverte = cleDepliee === t.cle;
+      const couleur = t.couleur || couleurTournee(t.nom, noms);
+      const pct = e.tot > 0 ? Math.round((e.nb / e.tot) * 100) : 0;
 
-      let tagEtat;
-      if (t.demarree) {
-        tagEtat = el('span', { className: 'lv-tag t-n' }, [
-          iconeLv('cadenas', { taille: 11, couleur: '#3A3A3C', epaisseur: 2.2 }),
-          document.createTextNode('Démarrée'),
-        ]);
-      } else if (nbPrep === 0) {
-        tagEtat = el('span', { className: 'lv-tag t-n', text: 'À préparer' });
-      } else if (estPrete) {
-        tagEtat = el('span', { className: 'lv-tag t-g', text: 'Prête' });
-      } else {
-        tagEtat = el('span', { className: 'lv-tag t-o', text: `En préparation · ${nbPrep}/${tot}` });
-      }
-
-      const enteteCarte = el('div', {
-        style: { display: 'flex', flexDirection: 'column', gap: '8px', cursor: 'pointer', ...(depliee ? { padding: '10px 12px' } : {}) },
+      const entete = el('button', {
+        type: 'button',
+        className: 'ch-cal-row prep-tour__entete',
+        attrs: { 'aria-expanded': String(ouverte) },
         on: {
           click: () => {
-            cleDepliee = depliee ? null : t.cle;
+            cleDepliee = ouverte ? null : t.cle;
             majCarteTourneeDepliee();
             void dessiner(root);
           },
         },
       }, [
-        el('div', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
-          el('span', { className: 'lv-dot', style: { background: couleur } }),
-          el('div', { className: 'lv-grow' }, [
-            el('div', { className: 'lv-ttl', text: t.nom }),
-            el('div', {
-              className: 'lv-sub',
-              text: `${nomCourt(t.chauffeur_nom)} · ${t.depart || '—'} · ${tot} point${tot > 1 ? 's' : ''}`,
-            }),
-          ]),
-          tagEtat,
+        el('span', { className: 'ch-cal-row__dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
+        el('span', { className: 'ch-cal-row__txt' }, [
+          el('strong', { text: t.nom }),
+          el('span', { text: `${nomCourt(t.chauffeur_nom) || 'Sans chauffeur'} · ${t.depart || '—'} · ${e.tot} point${e.tot > 1 ? 's' : ''}` }),
         ]),
-        el('div', { className: 'lv-bar' }, [
-          el('i', { style: { width: `${pct}%`, background: estPrete ? '#34C759' : '#E89B0C' } }),
-        ]),
+        el('span', { className: `prep-etat prep-etat--${e.cle}`, text: e.texte }),
+        el('span', { className: `prep-chev${ouverte ? ' is-open' : ''}` }, [icon('chevron', 14, { stroke: 2.4 })]),
       ]);
 
-      const carte = el('div', {
-        className: 'lv-card',
-        style: depliee
-          ? { overflow: 'hidden', boxShadow: 'inset 0 0 0 1.5px rgba(10,10,10,.85)' }
-          : { padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' },
-      }, [enteteCarte]);
+      const barre = el('div', { className: 'prep-barre', attrs: { 'aria-hidden': 'true' } }, [
+        el('i', { style: { width: `${pct}%`, background: e.cle === 'prete' ? '#34C759' : '#FF9F0A' } }),
+      ]);
 
-      if (depliee) {
-        for (const pt of pts) {
-          const pret = pt.statut === 'prepare';
-          carte.append(el('button', {
-            type: 'button',
-            className: 'lv-row',
-            style: {
-              width: '100%',
-              minHeight: '44px',
-              border: '0',
-              borderTop: '.5px solid rgba(0,0,0,.1)',
-              background: 'transparent',
-              textAlign: 'left',
-              cursor: 'pointer',
-            },
-            on: {
-              click: (e) => {
-                e.stopPropagation();
-                void ouvrirFeuillePreparerPoint({ cle: t.cle, lieuId: pt.lieu_id, date: dateSelectionnee });
-              },
-            },
-          }, [
-            badgeNumero(pt),
-            el('span', { className: 'lv-ttl lv-grow', style: { fontWeight: '500' }, text: pt.nom }),
-            pret
-              ? el('span', { className: 'lv-tag t-g', text: '✓ Préparé' })
-              : el('span', { className: 'lv-tag t-n', text: 'À préparer' }),
+      const groupe = el('div', { className: `pl-group prep-tour${ouverte ? ' is-open' : ''}` }, [entete, barre]);
+
+      if (ouverte) {
+        const pts = t.points || [];
+        if (pts.length === 0) {
+          groupe.append(el('div', { className: 'ch-cal-row is-rest' }, [
+            el('span', { className: 'ch-cal-row__txt' }, [el('strong', { text: 'Aucun point dans cette tournée' })]),
           ]));
         }
+        pts.forEach((pt) => {
+          const pret = pt.statut === 'prepare';
+          groupe.append(el('button', {
+            type: 'button',
+            className: 'ch-cal-row prep-point',
+            on: { click: () => void ouvrirFeuillePreparerPoint({ cle: t.cle, lieuId: pt.lieu_id, date: dateSelectionnee }) },
+          }, [
+            badgeNumero(pt),
+            el('span', { className: 'ch-cal-row__txt' }, [
+              el('strong', { text: pt.nom }),
+              pret && pt.prepare_par ? el('span', { text: `Préparé par ${prenomDe(pt.prepare_par)}${pt.prepare_le ? ` à ${formaterHeure(pt.prepare_le)}` : ''}` }) : null,
+            ]),
+            el('span', { className: `prep-pt-etat${pret ? ' is-ok' : ''}`, text: pret ? '✓ Préparé' : 'À préparer' }),
+            el('span', { className: 'pl-row__chevron' }, [icon('chevron', 15, { stroke: 2.4 })]),
+          ]));
+        });
       }
-
-      corps.append(carte);
+      contenu.append(groupe);
     }
   }
 
-  const sheet = el('section', { className: 'sheet pl-sheet', attrs: { 'aria-label': 'Préparation' } }, [
-    tb,
-    corps,
-  ]);
+  const sheet = el('section', {
+    className: 'sheet pl-sheet prep-sheet',
+    attrs: { 'aria-label': 'Préparation des tournées' },
+  }, [header, contenu, el('div', { className: 'pl-safe' })]);
+  initSheet(sheet, { header, scroller: contenu });
   root.append(sheet);
+  if (scrollAvant) contenu.scrollTop = scrollAvant;
 }
 
 export function renderPreparation(root) {

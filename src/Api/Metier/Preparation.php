@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\AffectationsRepository;
@@ -10,9 +11,16 @@ use PrimeLogistics\Repositories\TourneesTypesRepository;
 
 /**
  * V1.4 — API métier : préparation des tournées (rôle Préparateur, admin, dispatcher).
+ *
+ * Règle (13/12/2026) : toute tournée planifiée se prépare, y compris celle du jour, tant qu'elle
+ * n'est pas démarrée. Les jours passés restent consultables en lecture seule ; le serveur refuse
+ * alors l'enregistrement.
  */
 
-$router->register('preparation.semaine', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $plusJours): void {
+/** Date du jour (fuseau de l'application), au format AAAA-MM-JJ. */
+$preparationAujourdhui = static fn (): string => (new \DateTimeImmutable('now', new \DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'))))->format('Y-m-d');
+
+$router->register('preparation.semaine', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lundiDe, $plusJours, $preparationAujourdhui): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher', 'preparateur']);
     $payload = $request->json();
     $dateRaw = is_string($payload['date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $payload['date']) === 1
@@ -48,14 +56,14 @@ $router->register('preparation.semaine', static function (Request $request) use 
     }
 
     $jours = [];
-    for ($i = 0; $i < 6; $i++) {
+    for ($i = 0; $i < 7; $i++) {
         $jours[$plusJours($lundi, $i)] = [];
     }
 
     foreach ($rows as $row) {
         $date = (string) $row['date'];
         if (!array_key_exists($date, $jours)) {
-            continue; // Lundi → samedi uniquement
+            continue; // Lundi → dimanche
         }
         $affId = (string) $row['id'];
         $lieuxBruts = $lieuxParTournee[(string) $row['tournee_type_id']] ?? [];
@@ -90,6 +98,7 @@ $router->register('preparation.semaine', static function (Request $request) use 
             'depart' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
             'statut_tournee' => $tReelle !== null ? (string) $tReelle['statut'] : (string) $row['statut'],
             'demarree' => $tReelle !== null && $tReelle['depart_reel'] !== null,
+            'preparable' => $date >= $preparationAujourdhui() && !($tReelle !== null && $tReelle['depart_reel'] !== null),
             'points' => $points,
         ];
     }
@@ -107,6 +116,7 @@ $router->register('preparation.semaine', static function (Request $request) use 
         });
         $resultatJours[] = [
             'date' => $date,
+            'preparable' => $date >= $preparationAujourdhui(),
             'tournees' => $tourneesJour,
         ];
     }
@@ -114,7 +124,7 @@ $router->register('preparation.semaine', static function (Request $request) use 
     Response::success(['lundi' => $lundi, 'jours' => $resultatJours]);
 });
 
-$router->register('preparation.point', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+$router->register('preparation.point', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $preparationAujourdhui): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher', 'preparateur']);
     $payload = $request->json();
     $cle = is_string($payload['cle'] ?? null) ? trim((string) $payload['cle']) : '';
@@ -155,7 +165,9 @@ $router->register('preparation.point', static function (Request $request) use ($
     );
     $stmtT->execute([$entrepriseId, $cle]);
     $tReelle = $stmtT->fetch(\PDO::FETCH_ASSOC);
-    $verrouillee = $tReelle !== false && $tReelle['depart_reel'] !== null;
+    $demarree = $tReelle !== false && $tReelle['depart_reel'] !== null;
+    $jourFerme = $date < $preparationAujourdhui();
+    $verrouillee = $demarree || $jourFerme;
 
     $prepRepo = new PreparationsRepository($pdo, $entrepriseId);
     $prepRow = $prepRepo->trouverPourAffectationLieuDate($cle, $lieuId, $date);
@@ -205,10 +217,12 @@ $router->register('preparation.point', static function (Request $request) use ($
         'preparation' => $preparation,
         'derniere' => $derniere,
         'verrouillee' => $verrouillee,
+        // 'demarree' : tournée partie ; 'jour' : jour passé (consultation seule).
+        'motif_verrou' => $demarree ? 'demarree' : ($jourFerme ? 'jour' : null),
     ]);
 });
 
-$router->register('preparation.point.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+$router->register('preparation.point.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $preparationAujourdhui): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher', 'preparateur']);
     $payload = $request->json();
     $cle = is_string($payload['cle'] ?? null) ? trim((string) $payload['cle']) : '';
@@ -217,6 +231,10 @@ $router->register('preparation.point.save', static function (Request $request) u
 
     if ($cle === '' || $lieuId === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
         Response::error('INVALID_PREPARATION', 'Paramètres de préparation invalides.', 400);
+    }
+
+    if ($date < $preparationAujourdhui()) {
+        Response::error('JOUR_NON_PREPARABLE', 'Les tournées des jours passés ne peuvent plus être préparées.', 409);
     }
 
     $rawLignes = $payload['lignes'] ?? null;
@@ -258,8 +276,12 @@ $router->register('preparation.point.save', static function (Request $request) u
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
 
-    if ((new AffectationsRepository($pdo, $entrepriseId))->find($cle) === null) {
+    $affSave = (new AffectationsRepository($pdo, $entrepriseId))->find($cle);
+    if ($affSave === null) {
         Response::error('AFFECTATION_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    if (isset($affSave['date']) && substr((string) $affSave['date'], 0, 10) !== $date) {
+        Response::error('INVALID_PREPARATION', 'La date ne correspond pas à cette tournée.', 400);
     }
     if ((new LieuxRepository($pdo, $entrepriseId))->find($lieuId) === null) {
         Response::error('PLACE_NOT_FOUND', 'Point introuvable.', 404);

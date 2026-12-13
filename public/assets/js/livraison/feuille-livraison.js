@@ -383,6 +383,23 @@ export async function ouvrirFeuilleLivraison(stop) {
     dessiner();
   }
 
+  /** Supprime la photo d'une action : l'étape repasse « non validée » si la photo était obligatoire. */
+  async function supprimerPhotoEtape(codeEtape, action) {
+    const rep = reponseEtape(codeEtape);
+    const mediaId = rep[action.code]?.media_id ?? null;
+    if (!mediaId) return;
+    delete rep[action.code];
+    liv.medias = (liv.medias ?? []).filter((m) => m.id !== mediaId);
+    const url = mediasUrls.get(mediaId);
+    if (url && String(url).startsWith('blob:')) URL.revokeObjectURL(url);
+    mediasUrls.delete(mediaId);
+    const modPhoto = await modulePhoto();
+    await modPhoto?.supprimerPhotoLocale?.(mediaId);
+    invaliderSiModifiee(codeEtape);
+    await sauverLivraisonLocale(liv);
+    dessiner();
+  }
+
   function ouvrirVisionneuseOuCapture(codeEtape, action) {
     const rep = reponseEtape(codeEtape);
     const mediaId = rep[action.code]?.media_id ?? null;
@@ -557,6 +574,7 @@ export async function ouvrirFeuilleLivraison(stop) {
         grande: true,
         tailleIcone: 26,
         surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+        surSupprimer: media ? () => void supprimerPhotoEtape(etapeDef.code, action) : null,
       });
       tuile.style.aspectRatio = 'auto';
       tuile.style.height = '300px';
@@ -638,6 +656,7 @@ export async function ouvrirFeuilleLivraison(stop) {
         vide: !media,
         tailleIcone: 22,
         surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+        surSupprimer: media ? () => void supprimerPhotoEtape(etapeDef.code, action) : null,
       });
       if (!media) tuile.style.fontSize = '11px';
       grille.append(tuile);
@@ -856,6 +875,7 @@ export async function ouvrirFeuilleLivraison(stop) {
         compact: true,
         tailleIcone: 18,
         surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
+        surSupprimer: media ? () => void supprimerPhotoEtape(etapeDef.code, action) : null,
       });
       mini.style.width = `${miniSize}px`;
       mini.style.height = `${miniSize}px`;

@@ -178,6 +178,7 @@ export function tuilePhoto({
   grande = false,
   compact = false,
   surClic = null,
+  surSupprimer = null,
 } = {}) {
   const estVide = vide || !media;
   const classes = ['lv-shot'];
@@ -240,7 +241,88 @@ export function tuilePhoto({
     }
   }
 
-  return btn;
+  if (!surSupprimer) return btn;
+
+  // Photo prise + suppression possible : la tuile est enveloppée pour poser le bouton
+  // « Supprimer » à côté du bouton de la photo (un bouton ne peut pas en contenir un autre).
+  const taille = grande ? 32 : (compact ? 20 : 24);
+  const suppr = el('button', {
+    type: 'button',
+    className: `lv-shot__suppr${grande ? ' is-grande' : ''}${compact ? ' is-compact' : ''}`,
+    style: { width: `${taille}px`, height: `${taille}px`, borderRadius: `${taille / 2}px` },
+    attrs: { 'aria-label': libelle ? `Supprimer la photo · ${String(libelle).replace(/<br>/g, ' ')}` : 'Supprimer la photo' },
+    on: {
+      click: async (e) => {
+        e.stopPropagation();
+        if (await confirmerSuppressionPhoto()) surSupprimer();
+      },
+    },
+  }, [svgPoubelle(grande ? 16 : (compact ? 11 : 13))]);
+  return el('div', { className: `lv-shot-wrap${grande ? ' is-grande' : ''}${compact ? ' is-compact' : ''}` }, [btn, suppr]);
+}
+
+function svgPoubelle(taille) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24');
+  s.setAttribute('width', String(taille));
+  s.setAttribute('height', String(taille));
+  s.setAttribute('fill', 'none');
+  s.setAttribute('stroke', '#fff');
+  s.setAttribute('stroke-width', '2.4');
+  s.setAttribute('stroke-linecap', 'round');
+  s.setAttribute('stroke-linejoin', 'round');
+  s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>';
+  return s;
+}
+
+/** Petit popup de verre « Supprimer cette photo ? ». Résout true si l'utilisateur confirme. */
+export function confirmerSuppressionPhoto() {
+  return new Promise((resolve) => {
+    const voile = el('div', { className: 'lv-confirm-voile' });
+    let releaseFocus = null;
+    const fin = (ok) => {
+      releaseFocus?.();
+      document.removeEventListener('keydown', surTouche, true);
+      voile.remove();
+      boite.remove();
+      resolve(ok);
+    };
+    function surTouche(e) {
+      if (e.key === 'Escape') { e.preventDefault(); fin(false); }
+    }
+    const boite = el('section', {
+      className: 'lv-confirm lv-glass',
+      attrs: { role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'lv-confirm-titre', 'aria-describedby': 'lv-confirm-texte' },
+    }, [
+      el('h2', { className: 'lv-confirm__titre', attrs: { id: 'lv-confirm-titre' }, text: 'Supprimer cette photo ?' }),
+      el('p', { className: 'lv-confirm__texte', attrs: { id: 'lv-confirm-texte' }, text: 'Elle sera retirée. Vous pourrez en prendre une autre.' }),
+      el('div', { className: 'lv-confirm__actions' }, [
+        el('button', { type: 'button', className: 'lv-pill w', text: 'Annuler', on: { click: () => fin(false) } }),
+        el('button', { type: 'button', className: 'lv-pill lv-pill--danger', text: 'Supprimer', on: { click: () => fin(true) } }),
+      ]),
+    ]);
+    voile.addEventListener('click', () => fin(false));
+    document.body.append(voile, boite);
+    document.addEventListener('keydown', surTouche, true);
+    try { releaseFocus = trapFocusLocal(boite); } catch { releaseFocus = null; }
+    boite.querySelector('button')?.focus();
+  });
+}
+
+/** Piège de focus minimal (Tab reste dans la boîte). */
+function trapFocusLocal(boite) {
+  const surTab = (e) => {
+    if (e.key !== 'Tab') return;
+    const btns = [...boite.querySelectorAll('button')];
+    if (!btns.length) return;
+    const i = btns.indexOf(document.activeElement);
+    const n = e.shiftKey ? (i <= 0 ? btns.length - 1 : i - 1) : (i === btns.length - 1 ? 0 : i + 1);
+    e.preventDefault();
+    btns[n].focus();
+  };
+  boite.addEventListener('keydown', surTab);
+  return () => boite.removeEventListener('keydown', surTab);
 }
 
 export function compteur(valeur, { min = 0, surChange, alerte = false, actif = false } = {}) {

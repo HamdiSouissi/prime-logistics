@@ -157,6 +157,17 @@ export async function capturerPhoto({
   return { id, blob, pris_le: prisLe, lat, lng };
 }
 
+/**
+ * Supprime une photo de l'appareil si elle n'est pas encore envoyée (sinon elle n'est simplement
+ * plus référencée : le serveur l'efface avec la purge de conservation).
+ */
+export async function supprimerPhotoLocale(id) {
+  if (!id) return;
+  const rec = await lirePhotoBlob(id).catch(() => null);
+  if (rec && rec.envoye !== true) await supprimerPhotoBlob(id).catch(() => {});
+  globalThis.window?.dispatchEvent?.(new CustomEvent('pl-livraison-sync'));
+}
+
 /** Alias compatible avec `chargement.js` (renvoie aussi une URL d'aperçu locale). */
 export async function prendrePhoto({ etape, action, chargementId, ancienMediaId } = {}) {
   const rec = await capturerPhoto({
