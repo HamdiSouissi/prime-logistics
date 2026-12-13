@@ -13289,3 +13289,31 @@ body.role-bureau [data-ecran="planning"] .planning-exclues-restore {
   color: #0A84FF;
   cursor: pointer;
 }
+
+/* V1.4 — Fiche d'un point en fenêtre libre (.lg-fiche). */
+.lg-fiche .lg-fiche__cols {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+@media not all and (min-width: 1024px) and (min-height: 600px) {
+  .lg-fiche .lg-fiche__cols {
+    display: flex;
+    flex-direction: column;
+  }
+  body.role-bureau #bureau-root > .win.lg-fiche:not([hidden]) {
+    left: 10px;
+    right: 10px;
+    top: calc(54px + env(safe-area-inset-top));
+    bottom: 109px;
+    width: auto;
+    height: auto;
+  }
+  body.role-bureau #bureau-root > .win.lg-fiche.lg-win-reduite:not([hidden]) {
+    top: auto !important;
+    height: 52px !important;
+    bottom: 109px !important;
+  }
+  body.role-bureau #bureau-root > .win.lg-fiche.lg-fiche--max:not([hidden]):not(.lg-win-reduite) {
+    top: calc(10px + env(safe-area-inset-top)) !important;
+  }
+}

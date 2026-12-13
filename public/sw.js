@@ -87,6 +87,7 @@ const SHELL_ASSETS = [
   '/assets/js/app.js',
   '/assets/js/lg-animations.js',
   '/assets/js/lg-windows.js',
+  '/assets/js/ui/fenetre-libre.js',
   '/assets/js/voir-en-tant-que.js',
   '/assets/js/chauffeur-lg.js',
   '/assets/js/road-routes.js',

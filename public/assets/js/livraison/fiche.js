@@ -1,6 +1,7 @@
 // Consultation des fiches de livraison : mobile (§10.2), bureau 720 px et export PDF (§10.3).
 
 import { el } from '../ui/dom.js';
+import { rendreFenetreLibre } from '../ui/fenetre-libre.js';
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
 import { show } from '../ui/island.js';
@@ -26,7 +27,9 @@ function viderUrlsBlobs() {
 }
 
 export function fermerFicheBureau() {
+  for (const p of document.querySelectorAll('.lg-fiche-reduite')) p.remove();
   if (fenetreBureauActive) {
+    fenetreBureauActive._detruireFenetreLibre?.();
     const cb = fenetreBureauActive._surFermer;
     fenetreBureauActive.remove();
     fenetreBureauActive = null;
@@ -35,9 +38,8 @@ export function fermerFicheBureau() {
   viderUrlsBlobs();
 }
 
-function estBureauOrdinateur() {
-  return document.body.classList.contains('role-bureau')
-    && Boolean(window.matchMedia?.('(min-width: 1024px) and (min-height: 600px)')?.matches);
+function estBureau() {
+  return document.body.classList.contains('role-bureau') && Boolean(document.getElementById('bureau-root'));
 }
 
 function formaterJourCourt(dateIso) {
@@ -636,34 +638,13 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
   const inclutPerimes = aTableauPerimes(fiche);
 
   const win = el('section', {
-    className: 'lg win',
+    className: 'lg win lg-fiche',
     attrs: { role: 'dialog', 'aria-label': 'Fiche de livraison' },
   });
-  win.style.cssText = 'position:fixed;left:392px;top:44px;width:720px;bottom:100px;z-index:481;display:flex;flex-direction:column';
+  win.style.cssText = 'position:fixed;display:flex;flex-direction:column;z-index:481';
   win._surFermer = surFermer;
 
-  const dotClose = el('button', {
-    type: 'button',
-    className: 'lg-tl__b lg-tl__b--close',
-    attrs: { 'aria-label': 'Fermer la fiche' },
-    on: { click: fermerFicheBureau },
-  });
-  let agrandie = false;
-  const dotMax = el('button', {
-    type: 'button',
-    className: 'lg-tl__b lg-tl__b--max',
-    attrs: { 'aria-label': 'Agrandir la fiche' },
-    on: {
-      click: () => {
-        agrandie = !agrandie;
-        win.style.left = agrandie ? '16px' : '392px';
-        win.style.width = agrandie ? 'calc(100vw - 32px)' : '720px';
-      },
-    },
-  });
-  const tl = el('div', { className: 'lg-tl' }, [dotClose, dotMax]);
   const badgeNum = badgeNumero(point);
-  badgeNum.style.marginLeft = '8px';
 
   const btnPdf = el('button', {
     type: 'button',
@@ -675,7 +656,6 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
 
   const titre = el('span', { className: 'tb-title ell', text: `${point.nom || 'Point'} · arrêt ${arret.position ?? ''}` });
   const tb = el('div', { className: 'tb' }, [
-    tl,
     badgeNum,
     titre,
     construireStatutTag(liv, arret, { avecHeure: true }),
@@ -831,12 +811,18 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
     colD.append(cardPer);
   }
 
-  const corps = el('div', { className: 'win-body' }, [colG, colD]);
-  corps.style.cssText = 'display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;padding:14px;overflow-y:auto;align-items:start;flex:1;min-height:0';
+  const corps = el('div', { className: 'win-body lg-fiche__cols' }, [colG, colD]);
+  corps.style.cssText = 'gap:14px;padding:14px;overflow-y:auto;align-items:start;flex:1;min-height:0';
 
   win.append(tb, corps);
   root.append(win);
   fenetreBureauActive = win;
+  rendreFenetreLibre(win, {
+    cleGeo: 'pl.bureau.fiche.v1',
+    titreReduit: `${point.nom || 'Point'} · arrêt ${arret.position ?? ''}`,
+    geoDefaut: () => ({ x: 424, y: 44, w: Math.min(720, window.innerWidth - 440), h: window.innerHeight - 144 }),
+    surFermer: fermerFicheBureau,
+  });
 }
 
 /**
@@ -913,7 +899,7 @@ export async function ouvrirFicheLivraison({ arretId, stop = null, tour = null, 
     return false;
   }
 
-  if (estBureauOrdinateur()) {
+  if (estBureau()) {
     await ouvrirFicheBureau(fiche, blobsLocaux, surFermer);
   } else {
     await ouvrirFicheMobile(fiche, blobsLocaux, surFermer);
