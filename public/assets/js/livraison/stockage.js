@@ -153,6 +153,11 @@ export async function supprimerPhotoBlob(id) {
   return execStore('photos', 'readwrite', (s) => s.delete(id), () => undefined);
 }
 
+export async function listerToutesPhotos() {
+  const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
+  return toutes || [];
+}
+
 export async function listerPhotosEnAttente() {
   const toutes = await execStore('photos', 'readonly', (s) => s.getAll(), () => Array.from(memoire.get('photos').values()));
   return (toutes || []).filter((p) => p && p.envoye === false && p.rejetee !== true && p.blob);

@@ -15,6 +15,9 @@ const SVG_CHEVRON_BAS = '<path d="M6 9l6 6 6-6"/>';
 const SVG_CHEVRON_GAUCHE = '<path d="M15 5l-7 7 7 7"/>';
 const SVG_REPRENDRE = '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>';
 const SVG_EXCEL = '<path d="M6 3h9l4 4v14H6z"/><path d="M12 10v7M9 14l3 3 3-3"/>';
+const SVG_FLECHE_HAUT = '<path d="M12 19V5M6 11l6-6 6 6"/>';
+const SVG_PAUSE = '<path d="M9 6v12M15 6v12"/>';
+const SVG_ALERTE = '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/>';
 
 export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur = null, ariaLabel = null } = {}) {
   const gabarit = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -47,6 +50,9 @@ export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur
     case 'chevron-gauche': corps = SVG_CHEVRON_GAUCHE; sw = epaisseur ?? 2.6; break;
     case 'reprendre': corps = SVG_REPRENDRE; sw = epaisseur ?? 2.2; break;
     case 'excel': corps = SVG_EXCEL; sw = epaisseur ?? 2.2; break;
+    case 'fleche-haut': corps = SVG_FLECHE_HAUT; sw = epaisseur ?? 2.4; break;
+    case 'pause': corps = SVG_PAUSE; sw = epaisseur ?? 2.4; break;
+    case 'alerte': corps = SVG_ALERTE; sw = epaisseur ?? 2.2; break;
     default: corps = '';
   }
   gabarit.setAttribute('stroke-width', String(sw));

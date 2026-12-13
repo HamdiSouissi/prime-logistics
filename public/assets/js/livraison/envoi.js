@@ -160,6 +160,11 @@ async function archiverOperationRejetee(op, err) {
   await ecrireMeta('operations_rejetees', liste.slice(-MAX_OPERATIONS_REJETEES));
 }
 
+/** Indique si la file de livraison est en cours de traitement. */
+export function envoiEnCours() {
+  return enCours !== null;
+}
+
 /** Exécute séquentiellement les opérations en attente puis les photos/signatures. */
 export function traiterFileLivraison() {
   if (enCours) return enCours;
@@ -268,8 +273,10 @@ export function traiterFileLivraison() {
       await purgerPhotosEnvoyeesAnciennes(24 * 3600 * 1000);
     } finally {
       enCours = null;
+      notifierChangement();
     }
   })();
+  notifierChangement();
   return enCours;
 }
 

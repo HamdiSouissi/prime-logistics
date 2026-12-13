@@ -13,6 +13,7 @@ import {
   changePauseReason, resumeLiveTour,
 } from '../live-actions.js';
 import { getState, setState } from '../state.js';
+import { getConfigLivraison } from '../auth.js';
 import { evaluateOrder, sameOrder } from '../tour-reorder.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { loadNavProvider } from '../storage.js';
@@ -314,6 +315,7 @@ function stopLine(stop, { active, eta, tour }) {
         attrs: { title: nomArret(stop).nom },
       }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
       el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: right }),
+      el('span', { className: 'pl-live-row__sync', attrs: { style: 'display:inline-flex;align-items:center;flex:none' } }),
     ]),
   ]);
 }
@@ -463,30 +465,27 @@ export function renderLive(root, state) {
   const settled = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
   const forecast = recalculateLive(tour);
 
-  // V1.3.2 (maquette chauffeur Liquid Glass) : barre de titre « Tournée 1 » + compteur ;
-  // V1.4 (Lot 9 §9.4) : pastille photos en attente à droite du titre, masquée à 0.
-  const badgePhotos = el('span', { className: 'lv-tag t-o', text: '' });
-  badgePhotos.hidden = true;
-  const majBadgePhotos = () => {
-    void import('../livraison/stockage.js').then((m) => m.compterPhotosEnAttente()).then((n) => {
-      if (!badgePhotos.isConnected) return;
-      if (n > 0) {
-        badgePhotos.textContent = n === 1 ? '1 photo en attente' : `${n} photos en attente`;
-        badgePhotos.hidden = false;
-      } else {
-        badgePhotos.hidden = true;
-      }
-    }).catch(() => {});
-  };
+  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  let badgeSync = null;
+  if (activiteActive) {
+    badgeSync = el('button', {
+      type: 'button',
+      className: 'lv-sync-pill',
+      attrs: { 'aria-label': 'Voir les envois' },
+      on: {
+        click: () => {
+          void import('../livraison/etat-envois.js').then((m) => m.ouvrirFeuilleEnvois(tour));
+        },
+      },
+    });
+    badgeSync.hidden = true;
+  }
+
   const header = sheetHeader({
     title: tour.tourTypeName ?? 'Tournée',
-    badge: badgePhotos,
+    badge: badgeSync,
     info: chronoTournee(tour),
   });
-  if (window._plLivSyncHandler) window.removeEventListener('pl-livraison-sync', window._plLivSyncHandler);
-  window._plLivSyncHandler = majBadgePhotos;
-  window.addEventListener('pl-livraison-sync', majBadgePhotos);
-  requestAnimationFrame(majBadgePhotos);
   const pausePill = tour.status === 'in_progress'
     ? el('button', {
       type: 'button',
@@ -528,6 +527,7 @@ export function renderLive(root, state) {
   // V1.29 retouche 1 : les lignes « ~HH:MM » sont capturées (par identifiant
   // d'arrêt) pour la minuterie de 60 s.
   const lignesEta = new Map();
+  const lignesSync = new Map();
   const rows = tour.stops.map((stop) => {
     const ligne = stopLine(stop, {
       active: stop.id === current?.id,
@@ -535,8 +535,68 @@ export function renderLive(root, state) {
       tour,
     });
     lignesEta.set(stop.id, ligne.querySelector('.pl-live-row__state'));
+    const syncSlot = ligne.querySelector('.pl-live-row__sync');
+    if (syncSlot) {
+      syncSlot.hidden = true;
+      lignesSync.set(stop.id, syncSlot);
+    }
     return ligne;
   });
+
+  if (activiteActive && badgeSync) {
+    const majEtatEnvois = () => {
+      void import('../livraison/etat-envois.js').then((m) => m.lireEtatEnvois(tour)).then((etat) => {
+        if (!badgeSync.isConnected) return;
+        const n = etat.photos + etat.operations;
+        if (etat.refus > 0) {
+          badgeSync.textContent = `! ${etat.refus}`;
+          badgeSync.style.background = 'rgba(255,59,48,.14)';
+          badgeSync.style.color = '#C2312B';
+        } else if (!etat.enLigne) {
+          badgeSync.textContent = `Hors ligne · ${n}`;
+          badgeSync.style.background = 'rgba(255,149,0,.16)';
+          badgeSync.style.color = '#9A5200';
+        } else if (n > 0) {
+          badgeSync.textContent = `↑ ${n}`;
+          badgeSync.style.background = 'rgba(10,132,255,.14)';
+          badgeSync.style.color = '#0A6CE0';
+        } else {
+          badgeSync.textContent = '✓ Envoyé';
+          badgeSync.style.background = 'rgba(52,199,89,.16)';
+          badgeSync.style.color = '#1E6B32';
+        }
+        badgeSync.hidden = false;
+
+        for (const [stopId, slot] of lignesSync.entries()) {
+          if (!slot.isConnected) continue;
+          const info = etat.parArret.get(stopId);
+          const st = info?.etat || 'rien';
+          slot.replaceChildren();
+          if (st === 'en_cours') {
+            const ico = iconeLv('fleche-haut', { taille: 14, couleur: '#0A84FF', epaisseur: 2.4, ariaLabel: 'Envoi en cours' });
+            ico.classList.add('lv-sync-arrow');
+            slot.append(ico);
+            slot.hidden = false;
+          } else if (st === 'en_attente') {
+            slot.append(iconeLv('pause', { taille: 14, couleur: '#FF9500', epaisseur: 2.4, ariaLabel: "En attente d'envoi" }));
+            slot.hidden = false;
+          } else if (st === 'refuse') {
+            slot.append(iconeLv('alerte', { taille: 14, couleur: '#FF3B30', epaisseur: 2.2, ariaLabel: 'Envoi refusé' }));
+            slot.hidden = false;
+          } else {
+            slot.hidden = true;
+          }
+        }
+      }).catch(() => {});
+    };
+    if (window._plLivSyncHandler) window.removeEventListener('pl-livraison-sync', window._plLivSyncHandler);
+    window._plLivSyncHandler = majEtatEnvois;
+    window.addEventListener('pl-livraison-sync', majEtatEnvois);
+    requestAnimationFrame(majEtatEnvois);
+  } else if (window._plLivSyncHandler) {
+    window.removeEventListener('pl-livraison-sync', window._plLivSyncHandler);
+    window._plLivSyncHandler = null;
+  }
   let ligneDepotEta = null;
   if (tour.depot) {
     const city = cityOf(tour.depot.label);

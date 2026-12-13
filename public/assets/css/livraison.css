@@ -237,3 +237,7 @@ button.lv-row:active{background:rgba(0,0,0,.04)}
 .lv-card>button.lv-row+button.lv-row{border-top:.5px solid rgba(0,0,0,.1)}
 .lv-aide{display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:rgba(10,132,255,.08);color:#3A3A3C;font-size:13px;line-height:1.35}
 .lv-aide__i{flex:none;width:18px;height:18px;border-radius:9px;background:#0A84FF;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;font-style:normal;margin-top:1px}
+@keyframes lv-sync-up{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.lv-sync-arrow{animation:lv-sync-up 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.lv-sync-arrow{animation:none}}
+.lv-sync-pill{height:26px;border-radius:13px;border:0;padding:0 10px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
