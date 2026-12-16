@@ -6,7 +6,6 @@ import {
   surTracesRoutiers, tronconRoutier, tronconsRoutiers,
 } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
-import { creerCoucheNomsFrance, creerVoileHorsFrance } from './carte-france.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
 const MAP_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
@@ -443,13 +442,13 @@ export function initMap(dataset) {
     crossOrigin: true,
   }).addTo(map);
 
-  // Noms des villes et des rues, uniquement sur la France (fond de carte sans étiquettes).
-  try {
-    creerVoileHorsFrance(L, map).addTo(map);
-    creerCoucheNomsFrance(L, map, tiles.url)?.addTo(map);
-  } catch {
-    // Étiquettes facultatives : la carte reste utilisable sans.
-  }
+  // Voile hors France + noms des villes et des rues sur la France uniquement (une seule couche en cache).
+  // Chargée à la demande, après l'affichage de la carte : le contour (175 Ko) ne ralentit pas le démarrage.
+  const chargerCoucheFrance = () => import('./carte-france.js')
+    .then(({ creerCoucheFrance }) => { if (map) creerCoucheFrance(L, map, tiles.url).addTo(map); })
+    .catch(() => { /* Couche facultative : la carte reste utilisable sans. */ });
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(chargerCoucheFrance, { timeout: 2500 });
+  else window.setTimeout(chargerCoucheFrance, 800);
 
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
