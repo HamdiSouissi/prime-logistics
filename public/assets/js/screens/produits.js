@@ -391,7 +391,10 @@ function dessiner(root) {
   clear(root);
 
   const totalActifs = nombreProduitsActifs();
-  const estPreparateur = getUtilisateur()?.role === 'preparateur';
+  // Panneau « Clarté » (préparateur, ou admin/dispatcher sur l'interface mobile) ; la barre .tb
+  // n'est stylée que dans la fenêtre bureau (body.role-bureau).
+  const estPreparateur = getUtilisateur()?.role === 'preparateur'
+    || !document.body.classList.contains('role-bureau');
   const badgeTotal = el('span', { className: 'lv-tag t-n', text: formatFr.format(totalActifs) });
 
   let tb;
