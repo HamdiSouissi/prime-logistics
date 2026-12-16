@@ -113,3 +113,29 @@ export function creerCoucheNomsFrance(L, map, urlSansEtiquettes) {
   });
   return new Couche({ pane: 'nomsFrance', tileSize: TAILLE, maxZoom: 19, minZoom: 3, updateWhenIdle: true, keepBuffer: 1 });
 }
+
+/**
+ * Voile gris léger sur tout ce qui n'est pas la France : la France ressort plus claire que le
+ * reste du monde. Polygone « monde » percé par le contour de la France (règle pair-impair).
+ * Posé sous les étiquettes et les tracés, jamais cliquable.
+ */
+export function creerVoileHorsFrance(L, map) {
+  let pane = map.getPane('voileHorsFrance');
+  if (!pane) {
+    pane = map.createPane('voileHorsFrance');
+    pane.style.zIndex = '240'; // au-dessus du fond (200), sous les étiquettes (250) et les tracés (400)
+    pane.style.pointerEvents = 'none';
+  }
+  // Le monde est répété à l'horizontale : le voile couvre aussi les copies de la carte.
+  const monde = [[-85, -540], [-85, 540], [85, 540], [85, -540]];
+  return L.polygon([monde, ...CONTOURS], {
+    pane: 'voileHorsFrance',
+    renderer: L.svg({ pane: 'voileHorsFrance' }),
+    stroke: false,
+    fillColor: '#3A3A3C',
+    fillOpacity: 0.17,
+    fillRule: 'evenodd',
+    interactive: false,
+    className: 'voile-hors-france',
+  });
+}
