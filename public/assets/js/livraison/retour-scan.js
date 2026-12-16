@@ -1,38 +1,78 @@
 // Retour sensoriel des scans de codes-barres : bip + vibration.
 //  • succès (produit trouvé / code lu) : un bip aigu, vibration courte ;
 //  • erreur (produit inconnu, code illisible, lecteur indisponible) : deux bips graves, vibration longue.
-// Le bip passe par Web Audio (aucun fichier) ; le contexte audio est « amorcé » à l'ouverture du
-// scanner (geste de l'utilisateur), sinon iOS le garde muet. iPhone n'a pas navigator.vibrate :
+// Les bips sont générés en WAV puis lus par des éléments <audio> (insensibles au commutateur
+// silencieux d'iPhone) ; ils sont « amorcés » à l'ouverture du scanner (geste de l'utilisateur). iPhone n'a pas navigator.vibrate :
 // un interrupteur natif (checkbox « switch », iOS 17.4+) déclenche alors le retour haptique.
 
-let contexteAudio = null;
+const TAUX = 22050;
+let sonSucces = null;
+let sonErreur = null;
+let amorce = false;
 
-/** À appeler dans un geste utilisateur (ouverture du scanner) : débloque le son sur iOS. */
+/** Fabrique un fichier WAV (sinus ou carré) : suite de bips [fréquence Hz, durée ms] et silences [0, ms]. */
+function fabriquerWav(notes, forme = 'sine', volume = 0.6) {
+  const echantillons = [];
+  for (const [frequence, dureeMs] of notes) {
+    const n = Math.round((TAUX * dureeMs) / 1000);
+    for (let i = 0; i < n; i += 1) {
+      // Montée/descente de 8 ms : pas de claquement.
+      const enveloppe = Math.min(1, i / (TAUX * 0.008), (n - i) / (TAUX * 0.008));
+      const phase = Math.sin((2 * Math.PI * frequence * i) / TAUX);
+      const onde = forme === 'square' ? Math.sign(phase) * 0.7 : phase;
+      echantillons.push(frequence > 0 ? onde * enveloppe * volume : 0);
+    }
+  }
+  const octets = new DataView(new ArrayBuffer(44 + echantillons.length * 2));
+  const texte = (decalage, chaine) => { for (let i = 0; i < chaine.length; i += 1) octets.setUint8(decalage + i, chaine.charCodeAt(i)); };
+  texte(0, 'RIFF'); octets.setUint32(4, 36 + echantillons.length * 2, true); texte(8, 'WAVE');
+  texte(12, 'fmt '); octets.setUint32(16, 16, true); octets.setUint16(20, 1, true); octets.setUint16(22, 1, true);
+  octets.setUint32(24, TAUX, true); octets.setUint32(28, TAUX * 2, true); octets.setUint16(32, 2, true); octets.setUint16(34, 16, true);
+  texte(36, 'data'); octets.setUint32(40, echantillons.length * 2, true);
+  echantillons.forEach((valeur, i) => octets.setInt16(44 + i * 2, Math.max(-1, Math.min(1, valeur)) * 32767, true));
+  return new Blob([octets.buffer], { type: 'audio/wav' });
+}
+
+function creerSon(notes, forme) {
+  const son = new Audio(URL.createObjectURL(fabriquerWav(notes, forme)));
+  son.preload = 'auto';
+  return son;
+}
+
+/**
+ * À appeler dans un geste utilisateur (ouverture du scanner). iOS n'autorise un son qu'après un
+ * geste, élément par élément : chaque son est lancé une fois, à volume nul, puis arrêté.
+ * Les éléments <audio> ne sont pas coupés par le commutateur silencieux (contrairement à Web Audio).
+ */
 export function amorcerRetourScan() {
   try {
-    const Contexte = window.AudioContext || window.webkitAudioContext;
-    if (!Contexte) return;
-    if (!contexteAudio) contexteAudio = new Contexte();
-    if (contexteAudio.state === 'suspended') void contexteAudio.resume();
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    sonSucces ??= creerSon([[1000, 150]], 'sine');
+    sonErreur ??= creerSon([[220, 170], [0, 70], [220, 170]], 'square');
+    if (amorce) return;
+    amorce = true;
+    for (const son of [sonSucces, sonErreur]) {
+      son.muted = true;
+      const lecture = son.play();
+      const fin = () => { son.pause(); son.currentTime = 0; son.muted = false; };
+      if (lecture?.then) lecture.then(fin).catch(() => { son.muted = false; amorce = false; });
+      else fin();
+    }
   } catch {
     // Pas d'audio : le scan continue sans bip.
   }
 }
 
-function bip(frequence, debutMs, dureeMs, forme = 'sine', volume = 0.35) {
-  if (!contexteAudio) return;
-  const debut = contexteAudio.currentTime + debutMs / 1000;
-  const oscillateur = contexteAudio.createOscillator();
-  const gain = contexteAudio.createGain();
-  oscillateur.type = forme;
-  oscillateur.frequency.value = frequence;
-  // Montée/descente rapides : pas de claquement en début et fin de bip.
-  gain.gain.setValueAtTime(0.0001, debut);
-  gain.gain.exponentialRampToValueAtTime(volume, debut + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.0001, debut + dureeMs / 1000);
-  oscillateur.connect(gain).connect(contexteAudio.destination);
-  oscillateur.start(debut);
-  oscillateur.stop(debut + dureeMs / 1000 + 0.02);
+function jouer(son) {
+  try {
+    if (!son) return;
+    son.pause();
+    son.currentTime = 0;
+    son.volume = 1;
+    void son.play().catch(() => {});
+  } catch {
+    // sans son
+  }
 }
 
 function vibrer(motif) {
@@ -65,16 +105,14 @@ function vibrer(motif) {
 
 /** Produit trouvé ou code lu. */
 export function retourScanSucces() {
-  try { amorcerRetourScan(); bip(1000, 0, 140); } catch { /* sans son */ }
+  amorcerRetourScan();
+  jouer(sonSucces);
   vibrer([80]);
 }
 
 /** Produit introuvable, code illisible ou lecteur indisponible. */
 export function retourScanErreur() {
-  try {
-    amorcerRetourScan();
-    bip(220, 0, 160, 'square', 0.25);
-    bip(220, 230, 160, 'square', 0.25);
-  } catch { /* sans son */ }
+  amorcerRetourScan();
+  jouer(sonErreur);
   vibrer([180, 80, 180]);
 }

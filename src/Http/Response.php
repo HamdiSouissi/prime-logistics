@@ -53,6 +53,8 @@ final class Response
             "font-src 'self' data:",
             'img-src ' . implode(' ', array_unique($imageSources)),
             "connect-src 'self'",
+            // Bips du scanner : sons générés en mémoire (blob:), sinon default-src les bloque.
+            "media-src 'self' blob: data:",
         ]);
         header('Content-Security-Policy: ' . $policy);
 
