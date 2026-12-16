@@ -6,6 +6,8 @@
 // un interrupteur natif (checkbox « switch », iOS 17.4+) déclenche alors le retour haptique.
 
 const TAUX = 22050;
+const NOTES_SUCCES = [[1000, 150]];
+const NOTES_ERREUR = [[220, 170], [0, 70], [220, 170]];
 let sonSucces = null;
 let sonErreur = null;
 let amorce = false;
@@ -47,8 +49,8 @@ function creerSon(notes, forme) {
 export function amorcerRetourScan() {
   try {
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
-    sonSucces ??= creerSon([[1000, 150]], 'sine');
-    sonErreur ??= creerSon([[220, 170], [0, 70], [220, 170]], 'square');
+    sonSucces ??= creerSon(NOTES_SUCCES, 'sine');
+    sonErreur ??= creerSon(NOTES_ERREUR, 'square');
     if (amorce) return;
     amorce = true;
     for (const son of [sonSucces, sonErreur]) {
@@ -63,15 +65,52 @@ export function amorcerRetourScan() {
   }
 }
 
-function jouer(son) {
+/** Secours : bip Web Audio si l'élément <audio> est refusé (autoplay, CSP, format). */
+function bipSecours(notes) {
   try {
-    if (!son) return;
+    const Contexte = window.AudioContext || window.webkitAudioContext;
+    if (!Contexte) return;
+    secours ??= new Contexte();
+    void secours.resume?.();
+    let debut = secours.currentTime;
+    for (const [frequence, dureeMs] of notes) {
+      if (frequence > 0) {
+        const oscillateur = secours.createOscillator();
+        const gain = secours.createGain();
+        oscillateur.frequency.value = frequence;
+        gain.gain.value = 0.3;
+        oscillateur.connect(gain).connect(secours.destination);
+        oscillateur.start(debut);
+        oscillateur.stop(debut + dureeMs / 1000);
+      }
+      debut += dureeMs / 1000;
+    }
+  } catch {
+    // sans son
+  }
+}
+
+let secours = null;
+let avertiSonBloque = false;
+
+function jouer(son, notes) {
+  try {
+    if (!son) { bipSecours(notes); return; }
     son.pause();
     son.currentTime = 0;
     son.volume = 1;
-    void son.play().catch(() => {});
+    son.play().catch((erreur) => {
+      bipSecours(notes);
+      // Message unique et discret : dit pourquoi le son est refusé (aide au diagnostic).
+      if (!avertiSonBloque) {
+        avertiSonBloque = true;
+        void import('../ui/island.js').then(({ show }) => show({
+          icon: 'warning', title: 'Son du scanner bloqué', detail: String(erreur?.name || 'inconnu'), duration: 4000,
+        })).catch(() => {});
+      }
+    });
   } catch {
-    // sans son
+    bipSecours(notes);
   }
 }
 
@@ -106,13 +145,13 @@ function vibrer(motif) {
 /** Produit trouvé ou code lu. */
 export function retourScanSucces() {
   amorcerRetourScan();
-  jouer(sonSucces);
+  jouer(sonSucces, NOTES_SUCCES);
   vibrer([80]);
 }
 
 /** Produit introuvable, code illisible ou lecteur indisponible. */
 export function retourScanErreur() {
   amorcerRetourScan();
-  jouer(sonErreur);
+  jouer(sonErreur, NOTES_ERREUR);
   vibrer([180, 80, 180]);
 }
