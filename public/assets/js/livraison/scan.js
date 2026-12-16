@@ -17,6 +17,7 @@ const FORMATS_ZXING = ['EAN-13', 'EAN-8', 'UPC-A', 'UPC-E', 'Code128', 'Code39',
 const FORMATS_NATIFS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
 const DELAI_FERMETURE_MS = 900;
 const INTERVALLE_LECTURE_MS = 200;
+const INTERVALLE_LECTURE_NATIF_MS = 110; // le lecteur natif est rapide : on lit plus souvent
 const GARDER_CAMERA_MS = 30000;
 // Zone lue = le cadre de visée tel qu'il est AFFICHÉ (.lv-scan__viseur : 11 % / 28 %), avec une marge.
 const ZONE = { x: 0.05, y: 0.18, l: 0.9, h: 0.64 };
@@ -43,6 +44,21 @@ function svg(markup) {
 }
 
 /* ------------------------------------------------------------------ Lecteurs */
+
+/**
+ * Précision : un EAN-13 (13 chiffres) ou UPC-A (12 chiffres) dont la clé de contrôle est fausse
+ * est une lecture ratée (un chiffre mal lu) : on l'ignore et on relit l'image suivante, plutôt
+ * que d'enregistrer un mauvais produit. Les autres formats (EAN-8, UPC-E, Code 128…) passent.
+ */
+export function cleControleValide(code) {
+  const texte = String(code ?? '').trim();
+  if (!/^\d+$/.test(texte) || (texte.length !== 13 && texte.length !== 12)) return true;
+  const chiffres = texte.split('').map(Number);
+  const cle = chiffres.pop();
+  // Poids 3,1,3,1… en partant du chiffre le plus proche de la clé.
+  const somme = chiffres.reverse().reduce((total, chiffre, index) => total + chiffre * (index % 2 === 0 ? 3 : 1), 0);
+  return (10 - (somme % 10)) % 10 === cle;
+}
 
 function chargerZxing() {
   if (window.ZXingWASM) return Promise.resolve(window.ZXingWASM);
@@ -95,31 +111,43 @@ async function obtenirDetecteurNatif() {
 async function obtenirLecteur() {
   const natif = await obtenirDetecteurNatif();
   let zxing = null;
-  const lireZxing = async (imageData) => {
+  let passesZxing = 0;
+  const lireZxing = async (imageData, approfondi = true) => {
     if (!zxing) zxing = await chargerZxing();
+    // Passe rapide à chaque image ; passe approfondie (rotation, inversion, sous-échantillonnage)
+    // une image sur trois seulement, ou toujours pour une photo isolée.
     const res = await zxing.readBarcodes(imageData, {
       formats: FORMATS_ZXING,
-      tryHarder: true,
-      tryRotate: true,
-      tryInvert: true,
-      tryDownscale: true,
+      tryHarder: approfondi,
+      tryRotate: approfondi,
+      tryInvert: approfondi,
+      tryDownscale: approfondi,
       maxNumberOfSymbols: 1,
     });
-    return Array.isArray(res) && res[0]?.text ? String(res[0].text) : null;
+    const code = Array.isArray(res) && res[0]?.text ? String(res[0].text) : null;
+    return code && cleControleValide(code) ? code : null;
   };
   if (!natif) {
     zxing = await chargerZxing(); // échoue ici si le lecteur est introuvable
-    return { lire: (canvas, ctx) => lireZxing(ctx.getImageData(0, 0, canvas.width, canvas.height)) };
+    return {
+      natif: false,
+      lire: (canvas, ctx, rapide = false) => {
+        passesZxing += 1;
+        const approfondi = !rapide || passesZxing % 3 === 0;
+        return lireZxing(ctx.getImageData(0, 0, canvas.width, canvas.height), approfondi);
+      },
+    };
   }
   // Natif d'abord ; ZXing en secours une image sur trois (codes abîmés que le natif rate).
   let n = 0;
   return {
+    natif: true,
     lire: async (canvas, ctx) => {
       const trouves = await natif.detect(canvas).catch(() => []);
-      if (trouves[0]?.rawValue) return String(trouves[0].rawValue);
+      if (trouves[0]?.rawValue && cleControleValide(trouves[0].rawValue)) return String(trouves[0].rawValue);
       n += 1;
       if (n % 3 === 0) {
-        try { return await lireZxing(ctx.getImageData(0, 0, canvas.width, canvas.height)); } catch { return null; }
+        try { return await lireZxing(ctx.getImageData(0, 0, canvas.width, canvas.height), true); } catch { return null; }
       }
       return null;
     },
@@ -488,14 +516,14 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
           canvas.width = Math.max(1, Math.round(sw * echelle));
           canvas.height = Math.max(1, Math.round(sh * echelle));
           ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-          const code = await lecteur.lire(canvas, ctx);
+          const code = await lecteur.lire(canvas, ctx, true);
           if (code && !enPause && !resolu) traiter(code);
         } catch {
           // Image floue : lecture ignorée.
         } finally {
           enCours = false;
         }
-      }, INTERVALLE_LECTURE_MS);
+      }, lecteur?.natif ? INTERVALLE_LECTURE_NATIF_MS : INTERVALLE_LECTURE_MS);
     }
 
     function demarrerCamera() {
