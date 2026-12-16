@@ -12,7 +12,7 @@ import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
-import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance } from './map.js';
+import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance, vueBureauGelee } from './map.js';
 import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
@@ -325,8 +325,9 @@ export function couperAuPoint(pts, pos) {
 }
 
 /** Cadre la carte sur la zone visible AU-DESSUS de la fenêtre basse (.win). */
-export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = null, animate = false } = {}) {
+export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = null, animate = false, forcer = false } = {}) {
   if (!carte || !window.L || !Array.isArray(points) || points.length === 0) return;
+  if (!forcer && vueBureauGelee()) return; // bureau ordinateur : la carte reste sur les 100 km autour du dépôt
   const mapRect = carte.getContainer()?.getBoundingClientRect();
   let paddingBottom = 120;
   if (mapRect && fenetreEl) {

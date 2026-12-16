@@ -499,7 +499,7 @@ function dessinerCarteRepartition() {
     }
 
     if (pts.length > 0 && rep.etape === 1 && !rep.lassoActif) {
-      cadrerFenetreBureau(carte, pts, { fenetreEl: rootCourant, animate: false });
+      cadrerFenetreBureau(carte, pts, { fenetreEl: rootCourant, animate: false, forcer: true });
     }
     return;
   }
@@ -581,7 +581,7 @@ function dessinerCarteRepartition() {
   });
 
   if (tousPoints.length > 0) {
-    cadrerFenetreBureau(carte, tousPoints, { fenetreEl: rootCourant, animate: false });
+    cadrerFenetreBureau(carte, tousPoints, { fenetreEl: rootCourant, animate: false, forcer: true });
   }
   obtenirCoucheFleches(carte).maj(arrowSegs, arrowStops);
 }

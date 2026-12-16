@@ -17,7 +17,7 @@ import {
 } from '../bureau-format.js';
 import { estMouvementReduit } from '../lg-animations.js';
 import { setState, SCREENS } from '../state.js';
-import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance } from '../map.js';
+import { clearBureauLiveLayer, getBureauLiveLayer, getMapInstance, vueBureauGelee } from '../map.js';
 import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { formaterDuree, styleEcart, texteEcart } from '../ui/ecart.js';
@@ -827,7 +827,7 @@ function dessinerCarteDetail(d) {
   });
   // Cadrage une seule fois par tournée ouverte (l'utilisateur peut ensuite déplacer la carte),
   // en tenant compte de la fenêtre qui couvre une partie de la carte.
-  if (points.length > 0 && etat.cadree !== d.id) {
+  if (points.length > 0 && etat.cadree !== d.id && !vueBureauGelee()) {
     etat.cadree = d.id;
     const fenetre = document.getElementById('historique-screen')?.getBoundingClientRect();
     const carte = map.getContainer().getBoundingClientRect();
