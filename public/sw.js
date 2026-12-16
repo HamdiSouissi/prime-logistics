@@ -6,7 +6,7 @@
 'use strict';
 
 const VERSION = 'prime-v167';
-const ASSET_VERSION = 'v183';
+const ASSET_VERSION = 'v184';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -119,6 +119,7 @@ const SHELL_ASSETS = [
   '/assets/js/pwa.js',
   '/assets/js/refresh.js',
   '/assets/js/route-arrows.js',
+  '/assets/js/carte-france.js',
   '/assets/js/route-style.js',
   '/assets/js/share.js',
   '/assets/js/state.js',

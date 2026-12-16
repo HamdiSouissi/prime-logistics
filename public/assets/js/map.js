@@ -6,6 +6,7 @@ import {
   surTracesRoutiers, tronconRoutier, tronconsRoutiers,
 } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
+import { creerCoucheNomsFrance } from './carte-france.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
 const MAP_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
@@ -441,6 +442,13 @@ export function initMap(dataset) {
     subdomains: tiles.url.includes('{s}') ? 'abcd' : '',
     crossOrigin: true,
   }).addTo(map);
+
+  // Noms des villes et des rues, uniquement sur la France (fond de carte sans étiquettes).
+  try {
+    creerCoucheNomsFrance(L, map, tiles.url)?.addTo(map);
+  } catch {
+    // Étiquettes facultatives : la carte reste utilisable sans.
+  }
 
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
