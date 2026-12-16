@@ -6,7 +6,7 @@
 'use strict';
 
 const VERSION = 'prime-v167';
-const ASSET_VERSION = 'v172';
+const ASSET_VERSION = 'v173';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -56,6 +56,7 @@ const SHELL_ASSETS = [
   '/assets/js/livraison/aides-etapes.js',
   '/assets/js/livraison/ui.js',
   '/assets/js/livraison/scan.js',
+  '/assets/js/livraison/retour-scan.js',
   '/assets/js/livraison/produits.js',
   '/assets/js/livraison/chargement.js',
   '/assets/js/livraison/signature.js',
