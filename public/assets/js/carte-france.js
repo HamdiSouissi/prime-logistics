@@ -70,27 +70,35 @@ export function creerCoucheNomsFrance(L, map, urlSansEtiquettes) {
         const ctx = canvas.getContext('2d');
         ctx.scale(ratio, ratio);
         ctx.drawImage(image, 0, 0, TAILLE, TAILLE);
-        // On ne garde l'image qu'à l'intérieur du contour de la France.
-        ctx.globalCompositeOperation = 'destination-in';
-        ctx.beginPath();
+        // Masque dessiné à part (source-over), puis appliqué une seule fois : seule la France reste.
+        // Une tuile sans aucun contour visible obtient un masque vide et est donc entièrement effacée.
+        const masque = document.createElement('canvas');
+        masque.width = canvas.width;
+        masque.height = canvas.height;
+        const mctx = masque.getContext('2d');
+        mctx.scale(ratio, ratio);
+        mctx.beginPath();
         const ox = coords.x * TAILLE;
         const oy = coords.y * TAILLE;
         for (const contour of contoursPx(coords.z)) {
           if (!anneauVisible(contour, ox, oy)) continue;
           contour.forEach(([x, y], index) => {
-            if (index === 0) ctx.moveTo(x - ox, y - oy);
-            else ctx.lineTo(x - ox, y - oy);
+            if (index === 0) mctx.moveTo(x - ox, y - oy);
+            else mctx.lineTo(x - ox, y - oy);
           });
-          ctx.closePath();
+          mctx.closePath();
         }
-        ctx.fillStyle = '#000';
-        ctx.fill('evenodd');
+        mctx.fillStyle = '#000';
+        mctx.fill('evenodd');
         // Marge de 8 px autour du contour : un nom de ville côtière dépassant sur la mer
         // n'est pas coupé (le voile gris, lui, suit exactement la côte).
-        ctx.strokeStyle = '#000';
-        ctx.lineWidth = 16;
-        ctx.lineJoin = 'round';
-        ctx.stroke();
+        mctx.strokeStyle = '#000';
+        mctx.lineWidth = 16;
+        mctx.lineJoin = 'round';
+        mctx.stroke();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = 'destination-in';
+        ctx.drawImage(masque, 0, 0);
         done(null, canvas);
       };
       image.onerror = () => done(null, canvas);
