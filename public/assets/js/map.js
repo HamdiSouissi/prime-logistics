@@ -390,6 +390,38 @@ export function tuilesBureau() {
   return resolveTiles(document.body?.dataset ?? {});
 }
 
+/**
+ * Boutons de navigation de la carte (zoom +, zoom −, tout voir) pour l'ordinateur admin/dispatcher.
+ * Toujours créés ; le CSS ne les affiche que sur le bureau (body.role-bureau, grand écran).
+ */
+function ajouterControlesBureau() {
+  const Controle = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd() {
+      const boite = L.DomUtil.create('div', 'pl-map-ctrl leaflet-bar');
+      const bouton = (classe, etiquette, contenu, action) => {
+        const b = L.DomUtil.create('button', `pl-map-ctrl__btn ${classe}`, boite);
+        b.type = 'button';
+        b.setAttribute('aria-label', etiquette);
+        b.title = etiquette;
+        b.innerHTML = contenu; // glyphes constants du code
+        L.DomEvent.on(b, 'click', (event) => {
+          L.DomEvent.stop(event);
+          action();
+        });
+        return b;
+      };
+      bouton('pl-map-ctrl__zoom', 'Zoom avant', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', () => map.zoomIn());
+      bouton('pl-map-ctrl__zoom', 'Zoom arrière', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>', () => map.zoomOut());
+      bouton('pl-map-ctrl__fit', 'Tout voir', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>', () => fitCurrentBounds());
+      L.DomEvent.disableClickPropagation(boite);
+      L.DomEvent.disableScrollPropagation(boite);
+      return boite;
+    },
+  });
+  new Controle().addTo(map);
+}
+
 /** Initialise la carte avec un fond unifié pour tous les rôles (CARTO Voyager avec clé, sinon OSM). */
 export function initMap(dataset) {
   const tiles = resolveTiles(dataset);
@@ -401,6 +433,7 @@ export function initMap(dataset) {
     maxZoom: 19,
   }).setView([46.6, 2.4], 5);
   map.attributionControl?.setPrefix(false);
+  ajouterControlesBureau();
 
   sharedTileLayer = L.tileLayer(tiles.url, {
     attribution: tiles.attribution,

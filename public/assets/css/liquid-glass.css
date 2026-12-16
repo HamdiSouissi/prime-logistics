@@ -13402,3 +13402,38 @@ body.role-bureau [data-ecran="planning"] .planning-exclues-restore {
     gap: 0;
   }
 }
+
+/* Boutons de navigation de la carte (ordinateur admin/dispatcher uniquement). */
+.pl-map-ctrl { display: none; }
+@media (min-width: 1024px) and (min-height: 600px) {
+  body.role-bureau .leaflet-bottom.leaflet-right .pl-map-ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 0 16px 34px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, .72);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .14), inset 0 1px 1px rgba(255, 255, 255, .9);
+  }
+  body.role-bureau .pl-map-ctrl__btn {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: #1C1C1E;
+    cursor: pointer;
+    padding: 0;
+  }
+  body.role-bureau .pl-map-ctrl__btn + .pl-map-ctrl__btn { border-top: .5px solid rgba(0, 0, 0, .1); }
+  body.role-bureau .pl-map-ctrl__btn:hover { background: rgba(0, 0, 0, .06); }
+  body.role-bureau .pl-map-ctrl__btn:active { background: rgba(0, 0, 0, .12); }
+  body.role-bureau .pl-map-ctrl__btn:focus-visible { outline: 2px solid #0A84FF; outline-offset: -2px; }
+}
