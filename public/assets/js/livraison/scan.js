@@ -21,6 +21,33 @@ const GARDER_CAMERA_MS = 30000;
 const ZONE = { x: 0.05, y: 0.18, l: 0.9, h: 0.64 };
 const LARGEUR_MAX_LECTURE = 1280;
 
+/**
+ * Vibration à la lecture d'un code. Android : API Vibration. iPhone (iOS 17.4+) : Safari ne
+ * propose pas navigator.vibrate ; un interrupteur natif (checkbox « switch ») cliqué par
+ * script déclenche le retour haptique du système. Sans support : aucun effet, aucune erreur.
+ */
+function retourHaptique() {
+  try {
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate([70, 40, 70]);
+      return;
+    }
+    const etiquette = document.createElement('label');
+    etiquette.setAttribute('aria-hidden', 'true');
+    etiquette.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    const interrupteur = document.createElement('input');
+    interrupteur.type = 'checkbox';
+    interrupteur.setAttribute('switch', '');
+    interrupteur.tabIndex = -1;
+    etiquette.append(interrupteur);
+    document.body.append(etiquette);
+    etiquette.click();
+    window.setTimeout(() => etiquette.remove(), 200);
+  } catch {
+    // Pas de vibration disponible : la lecture continue normalement.
+  }
+}
+
 let chargementZxing = null;
 let detecteurNatif; // undefined = pas encore testé, null = indisponible
 let fluxPartage = null;
@@ -394,7 +421,7 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
       const code = normaliserCode(brut);
       if (!code) return;
       enPause = true;
-      navigator.vibrate?.(40);
+      retourHaptique();
       const produit = verifierCatalogue ? trouverParCode(code) : null;
       if (!verifierCatalogue || produit) {
         statutTrouve(produit, code);
