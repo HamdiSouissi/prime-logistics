@@ -1,39 +1,25 @@
+import { CONTOUR_FRANCE } from './contour-france.js';
+
 // Noms des villes et des rues (CARTO « only_labels ») affichés UNIQUEMENT sur la France.
 // Le fond de carte est sans étiquettes ; cette couche télécharge les étiquettes et les découpe
-// avec un contour simplifié de la France (métropole + Corse) : ni Belgique, ni Espagne, etc.
-// Contour approximatif (quelques km de marge à la frontière) — suffisant pour des étiquettes.
+// avec le contour officiel de la France (métropole, Corse et îles côtières) : ni Belgique, ni Espagne, etc.
 
-// [lat, lng], sens horaire, côtes volontairement élargies vers la mer (îles incluses).
-const FRANCE_METROPOLE = [
-  [51.20, 2.30], [51.10, 2.56], [50.95, 2.90], [50.80, 3.10], [50.72, 3.18], [50.62, 3.28],
-  [50.50, 3.60], [50.38, 3.75], [50.30, 4.05], [50.12, 4.18], [49.98, 4.30], [50.05, 4.50],
-  [50.12, 4.87], [49.90, 4.82], [49.75, 4.88], [49.55, 5.30], [49.54, 5.82], [49.47, 5.96],
-  [49.47, 6.37], [49.20, 6.72], [49.15, 7.05], [49.05, 7.40], [49.03, 7.60], [49.05, 8.15],
-  [48.97, 8.25], [48.58, 7.82], [48.30, 7.78], [47.90, 7.60], [47.60, 7.52], [47.50, 7.05],
-  [47.38, 6.95], [47.06, 6.68], [46.75, 6.45], [46.49, 6.12], [46.15, 6.05], [46.20, 6.25],
-  [46.40, 6.85], [45.92, 6.95], [45.65, 6.85], [45.45, 7.05], [45.20, 6.80], [44.93, 6.78],
-  [44.40, 6.95], [44.15, 7.05], [44.09, 7.65], [43.78, 7.56], [43.60, 7.65], [43.60, 7.27],
-  [43.45, 7.00], [43.15, 6.65], [42.95, 6.20], [43.10, 5.60], [43.15, 5.37], [43.30, 4.55],
-  [43.30, 3.70], [42.65, 3.25], [42.43, 3.25], [42.47, 2.87], [42.40, 2.48], [42.43, 1.95],
-  [42.55, 1.72], [42.65, 1.45], [42.60, 1.40], [42.70, 0.65], [42.80, 0.20], [42.75, -0.01],
-  [42.79, -0.53], [43.16, -1.24], [43.37, -1.79], [43.45, -1.85], [44.20, -1.40], [44.65, -1.35],
-  [45.55, -1.35], [45.95, -1.55], [46.25, -1.65], [46.50, -2.00], [47.00, -2.45], [47.30, -2.70],
-  [47.35, -3.35], [47.70, -3.60], [47.75, -4.50], [48.00, -4.85], [48.55, -5.25], [48.50, -4.60],
-  [48.80, -4.10], [48.88, -3.45], [48.85, -3.00], [48.75, -2.30], [48.70, -2.00], [48.65, -1.55],
-  [48.85, -1.70], [49.40, -1.95], [49.75, -2.05], [49.85, -1.50], [49.80, -1.20], [49.40, -1.15],
-  [49.35, -0.30], [49.60, 0.10], [50.05, 1.10], [50.10, 1.40], [50.40, 1.65], [50.75, 1.60],
-  [51.05, 1.90],
-];
+// Contour officiel (côtes et frontières exactes) : voir contour-france.js.
+const CONTOURS = CONTOUR_FRANCE.flat();
 
-const CORSE = [
-  [43.05, 9.50], [42.60, 9.60], [42.00, 9.60], [41.60, 9.45], [41.30, 9.25], [41.30, 8.95],
-  [41.55, 8.60], [42.10, 8.50], [42.40, 8.50], [42.65, 8.70], [43.05, 9.15],
-];
-
-const CONTOURS = [FRANCE_METROPOLE, CORSE];
 // Rectangle englobant : une tuile hors de ce cadre n'est jamais téléchargée.
 const CADRE = { sud: 41.2, nord: 51.3, ouest: -5.4, est: 9.8 };
 const TAILLE = 256;
+
+/** Vrai si l'anneau (en pixels monde) touche la tuile (marge 16 px) : évite de tracer les anneaux lointains. */
+function anneauVisible(contour, ox, oy) {
+  let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
+  for (const [x, y] of contour) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  return !(maxX < ox - 16 || minX > ox + TAILLE + 16 || maxY < oy - 16 || minY > oy + TAILLE + 16);
+}
 
 function tuileDansCadre(L, map, coords) {
   const z = coords.z;
@@ -90,6 +76,7 @@ export function creerCoucheNomsFrance(L, map, urlSansEtiquettes) {
         const ox = coords.x * TAILLE;
         const oy = coords.y * TAILLE;
         for (const contour of contoursPx(coords.z)) {
+          if (!anneauVisible(contour, ox, oy)) continue;
           contour.forEach(([x, y], index) => {
             if (index === 0) ctx.moveTo(x - ox, y - oy);
             else ctx.lineTo(x - ox, y - oy);
@@ -97,7 +84,13 @@ export function creerCoucheNomsFrance(L, map, urlSansEtiquettes) {
           ctx.closePath();
         }
         ctx.fillStyle = '#000';
-        ctx.fill();
+        ctx.fill('evenodd');
+        // Marge de 8 px autour du contour : un nom de ville côtière dépassant sur la mer
+        // n'est pas coupé (le voile gris, lui, suit exactement la côte).
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 16;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
         done(null, canvas);
       };
       image.onerror = () => done(null, canvas);
