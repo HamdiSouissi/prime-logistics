@@ -127,6 +127,55 @@ function v11Row({ glyph, tone, title, detail, right = null, onActivate, last = f
   return node;
 }
 
+/** Libellé de l'état de la caméra (API Permissions ; absente sur certains iPhone). */
+async function etatCameraTexte() {
+  try {
+    const etat = (await navigator.permissions.query({ name: 'camera' })).state;
+    if (etat === 'granted') return 'Autorisée · aucune demande à chaque scan';
+    if (etat === 'denied') return 'Bloquée · à réactiver dans les réglages du téléphone';
+  } catch {
+    // API indisponible : état inconnu.
+  }
+  return 'Touchez pour l’autoriser une fois pour tous les scans';
+}
+
+/** « Caméra du scanner » : déclenche la demande d'autorisation une seule fois, depuis les Réglages. */
+function ligneCameraScanner() {
+  const ligne = v11Row({
+    glyph: 'camera', tone: 'dark', title: 'Caméra du scanner', detail: 'Vérification…', chevron: false,
+    onActivate: async () => {
+      let flux = null;
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('indisponible');
+        flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        show({
+          icon: 'check', tone: 'success', title: 'Caméra autorisée',
+          detail: 'Choisissez « Autoriser » (pas « cette fois ») pour ne plus être sollicité', duration: 5000,
+        });
+      } catch (erreur) {
+        const bloquee = erreur?.name === 'NotAllowedError' || erreur?.name === 'SecurityError';
+        show({
+          icon: 'warning', tone: 'error',
+          title: bloquee ? 'Caméra bloquée' : 'Caméra indisponible',
+          detail: bloquee ? 'Réglages du téléphone › Applis › cette appli › Autorisations › Appareil photo › Autoriser' : 'Aucune caméra utilisable',
+          duration: 7000,
+        });
+      } finally {
+        flux?.getTracks().forEach((piste) => piste.stop());
+        void etatCameraTexte().then((texte) => {
+          const sous = ligne.querySelector('.pl-vrow__sub');
+          if (sous) sous.textContent = texte;
+        });
+      }
+    },
+  });
+  void etatCameraTexte().then((texte) => {
+    const sous = ligne.querySelector('.pl-vrow__sub');
+    if (sous) sous.textContent = texte;
+  });
+  return ligne;
+}
+
 /** Switch iOS 51 × 31 : actif vert, bouton blanc 27 px à droite. */
 function switchControl(checked, onChange, label) {
   const control = el('button', {
@@ -1238,6 +1287,7 @@ export function renderSettings(root) {
       }),
       settingRow({ glyph: 'info2', tone: 'gray', label: 'À propos', value: `Version ${VERSION}`, onActivate: openAbout }),
       settingRow({ glyph: 'share', tone: 'cyan', label: 'Partager l’application', onActivate: () => ouvrirPartage() }),
+      ligneCameraScanner(),
       ...(utilisateur !== null
         ? [
           construireLignePushChauffeur(),

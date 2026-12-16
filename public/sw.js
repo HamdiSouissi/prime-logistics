@@ -6,7 +6,7 @@
 'use strict';
 
 const VERSION = 'prime-v167';
-const ASSET_VERSION = 'v181';
+const ASSET_VERSION = 'v182';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
