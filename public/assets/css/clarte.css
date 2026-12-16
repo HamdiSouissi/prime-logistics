@@ -583,6 +583,9 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 .pl-open-only .stats--clarity { margin-bottom: 6px; padding: 8px 0; }
 
 .pl-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* 3 boutons (point avec protocole : pas de « Terminé ») ou 2 : ils occupent toute la largeur. */
+.pl-actions:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pl-actions:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pl-action {
   display: flex;
   flex-direction: column;
