@@ -7,11 +7,11 @@
 import { getState, setState } from './state.js';
 
 const SONDE_URL = '/ping.txt';
-const DELAI_SONDE_MS = 6000; // délai par essai de sonde
-const DELAIS_AVANT_ESSAI_MS = [0, 2000, 4000]; // 3 essais : immédiatement, puis 2 s et 4 s
+const DELAI_SONDE_MS = 8000; // délai par essai de sonde (4G faible : 6 s était trop court)
+const DELAIS_AVANT_ESSAI_MS = [0, 2000, 4000, 6000]; // 4 essais avant de conclure « hors ligne »
 const ATTENTE_RETOUR_MS = 2000; // au retour au premier plan, attendre 2 s avant la première sonde
 const INTERVALLE_HORS_LIGNE_MS = 10000; // hors ligne ET page visible : nouvelle sonde toutes les 10 s
-const DUREE_MAX_VERIFICATION_MS = 20000; // une vérification bloquée (suspension iOS) est abandonnée
+const DUREE_MAX_VERIFICATION_MS = 45000; // une vérification bloquée (suspension iOS) est abandonnée
 
 let enLigne = true;
 let derniereReussiteMs = null;
@@ -88,7 +88,9 @@ async function pingUnique(fetchFn, timeoutMs) {
       cache: 'no-store',
       signal: ctrl?.signal,
     });
-    return Boolean(res && res.ok);
+    // Toute réponse HTTP (même 404/429/5xx d'un hébergeur ou d'un proxy) prouve que le réseau
+    // fonctionne : seule une exception de fetch (pas de réponse) compte comme échec.
+    return Boolean(res);
   } catch {
     return false;
   } finally {

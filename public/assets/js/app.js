@@ -417,7 +417,18 @@ function renderHeader(state) {
     }));
     roots.header.append(glassButtonLabel('Recalculer', 'refresh2', () => {
       setState({ fitToken: state.fitToken + 1 });
-      void planTour();
+      // Un ordre choisi par le livreur est conservé : seules les durées sont recalculées.
+      const tour = getState().tour;
+      if (tour?.custom && Array.isArray(tour.order) && tour.order.length > 0) {
+        planTour({
+          fixedOrder: tour.order,
+          optimal: tour.optimal ?? null,
+          affectationId: tour.affectationId ?? null,
+          depot: tour.depot ?? null,
+        }).catch(() => show({ icon: 'warning', title: 'Recalcul indisponible : l’ordre reste inchangé.', duration: 5000 }));
+      } else {
+        void planTour();
+      }
     }));
   } else if (screen === SCREENS.LIVE || screen === SCREENS.FAILURE) {
     roots.header.append(appIconButton('Retour à l’accueil', () => {

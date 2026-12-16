@@ -1790,3 +1790,6 @@ body.has-island .app-header {
   gap: var(--space-2);
   margin-top: var(--space-3);
 }
+
+/* Numéro du point près du nom (tournée) */
+.pl-order__num { font-weight: 500; color: var(--pl-text-2, #6b6b70); font-size: 13px; }

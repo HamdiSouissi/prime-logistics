@@ -178,12 +178,12 @@ function openSheetFromRow(event, stop, etaAt) {
   void import('../point-sheet.js').then((module) => module.openPointSheet(stop, { etaAt }));
 }
 
-function orderRow({ dot, label, name = '', eta, leg, last = false, tail = null, tailExtra = null, className = '', dataset = {}, exact = false, on = {} }) {
+function orderRow({ dot, label, name = '', numero = '', eta, leg, last = false, tail = null, tailExtra = null, className = '', dataset = {}, exact = false, on = {} }) {
   return el('div', { className: `pl-order ${className}`.trim(), dataset, on }, [
     dot,
     el('div', { className: `pl-order__body${last ? ' pl-order__body--last' : ''}` }, [
       el('div', { className: 'pl-order__main' }, [
-        el('div', { className: 'pl-order__label', attrs: { title: label } }, stopLabelContent(label, name)),
+        el('div', { className: 'pl-order__label', attrs: { title: label } }, stopLabelContent(label, name, numero)),
         tail,
       ]),
       el('div', { className: 'pl-order__times' }, [
@@ -238,6 +238,7 @@ function buildSteps(state) {
       dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(tour.lateStops ?? []).includes(id) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
       label: nomArret(stop).adresse,
       name: nomArret(stop).nom,
+      numero: stop.numero ?? '',
       eta,
       leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
       // V1.1.2 D3 : toucher la ligne ouvre la fiche ; jamais depuis la poignée de Réorganiser.
@@ -418,7 +419,12 @@ export function renderTour(root, state) {
           className: 'notice__action',
           text: 'Recalculer',
           on: {
-            click: () => void planTour({ affectationId: tour.affectationId ?? null, depot: tour.depot ?? null }),
+            click: () => void planTour({
+              affectationId: tour.affectationId ?? null,
+              depot: tour.depot ?? null,
+              // Un ordre choisi par le livreur est conservé au recalcul.
+              ...(tour.custom ? { fixedOrder: tour.order, optimal: tour.optimal ?? null } : {}),
+            }).catch(() => {}),
           },
         }),
       ])
@@ -597,6 +603,7 @@ function renderEditor(root, state, positionAvant = null) {
       dot: el('span', { className: `pl-dot pl-dot--stop pl-dot--sm${(evaluation.detail ?? []).some((item) => item.id === id && item.late_min > 0) ? ' pl-dot--late' : ''}`, text: String(index + 1) }),
       label: adresse,
       name: nom,
+      numero: stop.numero ?? '',
       eta: evaluation.eta[id],
       leg: leg ? `trajet ${formatDuration(leg.duration_s)}` : null,
       className: `pl-order--editable${changedIds.has(id) ? ' is-moved' : ''}`,

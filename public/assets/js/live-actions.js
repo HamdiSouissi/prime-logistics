@@ -601,7 +601,9 @@ export async function markDone(stopId, options = {}) {
   // tournée passe « Terminée » sans cliquer sur « Fin de tournée » ni recharger la
   // page. Pas de capsule « Annuler » sur le dernier point : aucun retour en arrière
   // depuis terminee (seul l'encadrement peut la rouvrir).
-  if (nextStop(updated) === null) {
+  // Avec retour au dépôt activé, la tournée reste ouverte : l'écran propose « Y aller au
+  // dépôt » puis « Fin de tournée ».
+  if (nextStop(updated) === null && !attendRetourDepot(updated)) {
     await finishLiveTour();
     return;
   }
@@ -858,7 +860,9 @@ export async function recalculateTraffic(bouton = null) {
   });
   const timeout = creerTimeoutAbort(20_000);
   try {
-    const done = await replanRemaining({ signal: timeout.signal });
+    // « Recalculer » met à jour les durées avec le trafic SANS toucher à l'ordre choisi.
+    const ordre = liveSplit(tour).movable.map((stop) => stop.id);
+    const done = await replanRemaining({ fixedOrder: ordre.length > 0 ? ordre : null, signal: timeout.signal });
     if (!done) {
       await capsule.fermer();
       return false;
@@ -926,7 +930,6 @@ export async function saveLiveOrder(order, fallback) {
       ...(tour.prediction?.legs ?? []).slice(0, prefixLength).map((leg) => ({ ...leg, durationS: 0, distanceM: 0, source: 'done' })),
       ...localLegs.map((leg, index) => ({ from: prefixLength + index, to: prefixLength + index + 1, durationS: leg.duration_s, distanceM: leg.distance_m, source: 'local' })),
     ];
-    await enregistrerEvenement({ type: 'reorganiser', tourId: tour.id, data: { order } });
     const updatedLiveTour = {
       ...tour,
       stops,
@@ -940,6 +943,13 @@ export async function saveLiveOrder(order, fallback) {
       highlightedStopId: stops.find((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status))?.id ?? null,
     });
   }
+  // L'historique garde l'ordre réel : l'événement part dans TOUS les cas (en ligne comme hors
+  // ligne) et porte l'ordre COMPLET (arrêts déjà traités compris), sinon les positions
+  // des arrêts restants écraseraient celles des arrêts faits.
+  const apres = getState().liveTour;
+  if (apres) {
+    await enregistrerEvenement({ type: 'reorganiser', tourId: apres.id, data: { order: apres.stops.map((stop) => stop.id) } });
+  }
   show({
     tone: 'success',
     title: offline ? 'Ordre enregistré hors ligne' : 'Ordre enregistré',
@@ -948,6 +958,13 @@ export async function saveLiveOrder(order, fallback) {
     duration: 5000,
   });
   return true;
+}
+
+/** Vrai si le retour au dépôt est activé et le dépôt géolocalisé : pas de clôture automatique. */
+export function attendRetourDepot(tour) {
+  if (tour?.plan?.returnToDepot === false) return false;
+  return Number.isFinite(Number(tour?.depot?.lat))
+    && Number.isFinite(Number(tour?.depot?.lon ?? tour?.depot?.lng));
 }
 
 /** Clôture avec confirmation si des arrêts restent à traiter. */

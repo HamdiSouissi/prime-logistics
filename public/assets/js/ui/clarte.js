@@ -15,9 +15,16 @@ export function splitLabel(label) {
  * V1.1.2 D3 : contenu d'une ligne d'arrêt. Avec un nom : ligne 1 = nom (16 px), ligne 2 =
  * adresse (13 px gris). Sans nom (anciennes données) : rue puis ville sur la même ligne.
  */
-export function stopLabelContent(label, name = '') {
+export function stopLabelContent(label, name = '', numero = '') {
   const nom = String(name ?? '').trim();
-  if (nom) return [document.createTextNode(nom), label ? el('span', { className: 'pl-order__addr', text: label }) : null];
+  const num = String(numero ?? '').trim();
+  if (nom) {
+    return [
+      document.createTextNode(nom),
+      num ? el('span', { className: 'pl-order__num', text: ` · N° ${num}` }) : null,
+      label ? el('span', { className: 'pl-order__addr', text: label }) : null,
+    ];
+  }
   const [street, city] = splitLabel(label);
   return [document.createTextNode(`${street} `), city ? el('span', { className: 'pl-order__city', text: city }) : null];
 }

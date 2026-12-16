@@ -54,6 +54,9 @@ function stopDetails(stop) {
     informations: String(stop.informations ?? '').trim().slice(0, 500),
     type: stop.type === 'boutique' ? 'boutique' : (stop.type === 'magasin' ? 'magasin' : null),
     enseigne: typeof stop.enseigne === 'string' ? stop.enseigne.slice(0, 40) : null,
+    // Nombre de cagettes saisi sur la fiche du point (null = non renseigné).
+    cagettes: Number.isFinite(Number(stop.cagettes)) && stop.cagettes !== null && stop.cagettes !== ''
+      ? Math.min(999, Math.max(0, Math.round(Number(stop.cagettes)))) : null,
     window,
   };
 }
