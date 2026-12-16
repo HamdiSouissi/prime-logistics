@@ -159,3 +159,16 @@ select,
 label {
   touch-action: manipulation;
 }
+
+/* Clavier mobile : iOS zoome la page dès qu'un champ a une police sous 16 px. Règle finale,
+   volontairement prioritaire sur tous les écrans (chauffeur, préparateur, bureau mobile),
+   sans jamais bloquer le zoom volontaire (pincement). */
+@media (pointer: coarse), (max-width: 900px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  textarea,
+  select,
+  [contenteditable="true"],
+  [contenteditable=""] {
+    font-size: max(16px, 1em) !important;
+  }
+}
