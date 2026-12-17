@@ -211,15 +211,14 @@ body:has(.app-loader:not([hidden])) {
   }
 }
 
-/* Chargeur simple (utilisateur connecté) : tuile « Liquid Glass » (verre dépoli, reflet, ombre douce)
-   avec la marque, entourée d'un fin arc qui tourne. Seuls transform et opacity s'animent. */
-.app-loader__glass { display: none; }
+/* Chargeur simple (utilisateur connecté) : le « P » de la marque se dessine d'un trait (reflet verre),
+   puis le point rouge apparaît avec une onde douce, et le tout recommence. */
+.app-loader__trait { display: none; }
 
 .app-loader--simple {
   background:
-    radial-gradient(60% 45% at 18% 12%, rgba(205, 220, 245, .75), transparent 70%),
-    radial-gradient(55% 40% at 88% 82%, rgba(229, 32, 46, .10), transparent 70%),
-    radial-gradient(50% 40% at 85% 20%, rgba(226, 214, 245, .70), transparent 70%),
+    radial-gradient(60% 45% at 15% 10%, rgba(205, 220, 245, .7), transparent 70%),
+    radial-gradient(50% 40% at 90% 85%, rgba(226, 214, 245, .6), transparent 70%),
     #F6F6F8;
 }
 
@@ -229,60 +228,49 @@ body:has(.app-loader:not([hidden])) {
   display: none;
 }
 
-.app-loader--simple .app-loader__glass {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 124px;
-  height: 124px;
+.app-loader--simple .app-loader__trait {
+  display: block;
+  overflow: visible;
 }
 
-.app-loader__tile {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 88px;
-  height: 88px;
-  border-radius: 26px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .42));
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, .85);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, .95),
-    inset 0 -1px 0 rgba(10, 10, 10, .04),
-    0 1px 2px rgba(10, 10, 10, .06),
-    0 14px 34px rgba(10, 10, 10, .10);
-  animation: loader-souffle 2.4s ease-in-out infinite;
+.app-loader__trait path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: loader-trace 2.4s cubic-bezier(.65, 0, .35, 1) infinite;
 }
+.app-loader__trait-halo { stroke: rgba(255, 255, 255, .9); stroke-width: 14; opacity: .7; }
+.app-loader__trait-p { stroke: url(#loader-trait-grad); stroke-width: 10; }
 
-/* Reflet spéculaire en haut de la tuile. */
-.app-loader__tile::before {
-  content: "";
-  position: absolute;
-  inset: 1px 1px 52% 1px;
-  border-radius: 25px 25px 60% 60% / 25px 25px 14px 14px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .65), rgba(255, 255, 255, 0));
-  pointer-events: none;
+.app-loader__trait-point,
+.app-loader__trait-onde {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
 }
+.app-loader__trait-point { fill: #E5202E; animation: loader-point 2.4s cubic-bezier(.34, 1.56, .64, 1) infinite; }
+.app-loader__trait-onde { fill: none; stroke: #E5202E; stroke-width: 1.5; animation: loader-onde 2.4s ease-out infinite; }
 
-.app-loader__ring {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from 0deg, rgba(229, 32, 46, 0) 0deg, rgba(229, 32, 46, .85) 300deg, rgba(229, 32, 46, 0) 360deg);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
-  animation: loader-spin 1.4s linear infinite;
+@keyframes loader-trace {
+  0% { stroke-dashoffset: 100; }
+  45%, 80% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -100; }
 }
-
-@keyframes loader-spin { to { transform: rotate(360deg); } }
-@keyframes loader-souffle {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.04); }
+@keyframes loader-point {
+  0%, 40% { opacity: 0; transform: scale(0); }
+  52%, 80% { opacity: 1; transform: scale(1); }
+  92%, 100% { opacity: 0; transform: scale(.6); }
+}
+@keyframes loader-onde {
+  0%, 44% { opacity: 0; transform: scale(1); }
+  48% { opacity: .7; }
+  70%, 100% { opacity: 0; transform: scale(3.2); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-loader__tile { animation: none; }
-  .app-loader__ring { animation-duration: 3s; }
+  .app-loader__trait path { animation: none; stroke-dashoffset: 0; }
+  .app-loader__trait-point { animation: none; opacity: 1; transform: none; }
+  .app-loader__trait-onde { animation: none; }
 }
