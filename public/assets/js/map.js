@@ -51,7 +51,7 @@ let cadrageBloqueParUtilisateur = false;
 // Ordinateur admin/dispatcher : la carte est cadrée UNE fois à 100 km autour du dépôt puis ne bouge
 // plus toute seule (ni au clic sur le Dock, ni à l'ouverture d'une fenêtre). L'utilisateur la déplace
 // à la main ; « Tout voir » la ramène sur le dépôt.
-const RAYON_VUE_BUREAU_M = 50000;
+const RAYON_VUE_BUREAU_M = 15000;
 let vueBureauFixee = false;
 
 /** Vrai quand la carte du bureau ordinateur est figée : aucun recadrage automatique ne doit s'exécuter. */
