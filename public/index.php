@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v202';
+$assetVersion = 'v203';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>

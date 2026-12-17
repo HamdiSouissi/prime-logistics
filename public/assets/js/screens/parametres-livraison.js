@@ -204,16 +204,14 @@ function construireBlocProtocole({ code, titre }) {
 function construireCarteMotifs() {
   const motifs = donnees?.motifs_bl || [];
   const carte = el('div', {
-    className: 'lv-card',
-    style: { padding: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' },
+    className: 'lv-card lv-motifs',
   });
 
   for (const motif of motifs) {
     const estAutre = motif === 'Autre';
     carte.append(el('button', {
       type: 'button',
-      className: 'lv-chip',
-      style: estAutre ? { cursor: 'default' } : undefined,
+      className: estAutre ? 'lv-chip lv-chip--fixe' : 'lv-chip',
       text: motif,
       on: estAutre ? {} : {
         click: () => {
@@ -277,15 +275,14 @@ function construireCarteMotifs() {
     });
 
     carte.append(
-      el('div', { className: 'lv-field', style: { height: '32px', flex: '1 1 160px' } }, [input]),
+      el('div', { className: 'lv-field lv-motifs__saisie' }, [input]),
       el('button', { type: 'button', className: 'lv-chip sel', text: 'Ajouter', on: { click: validerAjout } }),
     );
     queueMicrotask(() => input.focus());
   } else if (motifs.length < 12) {
     carte.append(el('button', {
       type: 'button',
-      className: 'lv-chip',
-      style: { color: '#0A6CE0' },
+      className: 'lv-chip lv-chip--ajout',
       text: '+ Ajouter',
       on: {
         click: () => {

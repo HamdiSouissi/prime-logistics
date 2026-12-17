@@ -380,3 +380,10 @@ body.lv-feuille-ouverte .app-header>*{pointer-events:none}
 .lv-act+.lv-act{border-top:.5px solid rgba(0,0,0,.08)}
 .lv-act__lib{flex:1;min-width:0;line-height:1.3}
 .lv-act__fixe{flex:none;font-size:12px;color:rgba(60,60,67,.6)}
+
+/* Motifs d'écart du BL : pastilles sur plusieurs lignes, jamais comprimées ni coupées. */
+.lv-motifs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px}
+.lv-motifs .lv-chip{flex:none;white-space:nowrap;height:34px;padding:0 14px}
+.lv-chip--fixe{cursor:default}
+.lv-chip--ajout{color:#0A6CE0;background:rgba(10,108,224,.08);box-shadow:inset 0 0 0 .5px rgba(10,108,224,.25)}
+.lv-motifs__saisie{height:34px;flex:1 1 160px}
