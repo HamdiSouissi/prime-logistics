@@ -168,23 +168,12 @@ function construireBlocProtocole({ code, titre }) {
     carte.append(ligne);
 
     if (ouverte) {
-      const blocActions = el('div', {
-        style: { padding: '0 12px 4px 50px', display: 'flex', flexDirection: 'column', background: 'rgba(255,255,255,.5)' },
-      });
+      const blocActions = el('div', { className: 'lv-actions' });
       const actions = etape.actions || [];
       actions.forEach((action, idx) => {
         const estModifiable = BLOCS_MODIFIABLES.has(action.bloc);
-        const ligneAct = el('div', {
-          style: {
-            height: '36px',
-            fontSize: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            ...(idx > 0 ? { borderTop: '.5px solid rgba(0,0,0,.08)' } : {}),
-          },
-        }, [
-          el('span', { style: { flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, text: libelleAction(action) }),
+        const ligneAct = el('div', { className: 'lv-act' }, [
+          el('span', { className: 'lv-act__lib', text: libelleAction(action) }),
           estModifiable
             ? el('button', {
               type: 'button',
@@ -201,7 +190,7 @@ function construireBlocProtocole({ code, titre }) {
                 },
               },
             })
-            : el('span', { className: 'lv-sub', style: { fontSize: '12px' }, text: 'Toujours' }),
+            : el('span', { className: 'lv-act__fixe', text: 'Toujours' }),
         ]);
         blocActions.append(ligneAct);
       });

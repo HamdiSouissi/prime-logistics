@@ -373,3 +373,10 @@ button.lv-row:active{background:rgba(0,0,0,.04)}
 body.lv-feuille-ouverte .app-header,body.lv-feuille-ouverte .map-refresh,body.lv-feuille-ouverte .map-recenter{opacity:0;visibility:hidden;pointer-events:none}
 body.lv-feuille-ouverte .app-header>*{pointer-events:none}
 @media (prefers-reduced-motion:reduce){.app-header,.map-refresh,.map-recenter{transition:none}}
+
+/* Actions d'une étape (Paramètres livraison) : une action par ligne, libellé à gauche, interrupteur à droite. */
+.lv-actions{display:flex;flex-direction:column;margin:0 12px 10px 50px;border-radius:12px;background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.06);overflow:hidden}
+.lv-act{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 12px;font-size:14px}
+.lv-act+.lv-act{border-top:.5px solid rgba(0,0,0,.08)}
+.lv-act__lib{flex:1;min-width:0;line-height:1.3}
+.lv-act__fixe{flex:none;font-size:12px;color:rgba(60,60,67,.6)}
