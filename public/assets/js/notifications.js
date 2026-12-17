@@ -3,7 +3,6 @@ import { apiRequest } from './api.js';
 import { getApercu, getUtilisateur } from './auth.js';
 import { show as showIsland } from './ui/island.js';
 import { majBadgeCalendrier } from './chauffeur-lg.js';
-import { ouvrirDateCalendrier } from './screens/history.js';
 import { SCREENS, getState } from './state.js';
 import { estEnLigne } from './connectivite.js';
 import { loadLiveTour } from './storage.js';
@@ -75,7 +74,7 @@ async function marquerToutesLues() {
 }
 
 function ouvrirNotification(notif) {
-  void ouvrirDateCalendrier(notif.date_tournee);
+  void import('./screens/history.js').then((m) => m.ouvrirDateCalendrier(notif.date_tournee));
   void marquerLue(notif.id);
 }
 

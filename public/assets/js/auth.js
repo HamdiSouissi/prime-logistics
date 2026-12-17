@@ -11,7 +11,8 @@
 // connaît pas auth.js, il appelle seulement le rappel sur HTTP 401.
 
 import { apiRequest, invaliderCacheApi, onSessionExpired, setCsrfToken } from './api.js';
-import { viderCachePlanning } from './planning-actions.js';
+// Perf : planning-actions.js (bureau) n'est plus importé ici ; il écoute cet évènement s'il est chargé.
+const viderCachePlanning = () => window.dispatchEvent(new Event('pl:vider-cache-planning'));
 import { getState, setState, SCREENS } from './state.js';
 import { loadSettings, saveSettings } from './storage.js';
 import { proposerNotificationsSiPertinent, synchroniserAbonnementPush } from './push.js';

@@ -41,6 +41,7 @@ export function viderCachePlanning() {
   planningWeekCache.clear();
   planningGeneration += 1;
 }
+if (typeof window !== 'undefined') window.addEventListener('pl:vider-cache-planning', viderCachePlanning);
 
 /** Lundi de la semaine affichée : date ISO du jour affiché (toute la semaine). */
 export function dateSemaineAffichee() {

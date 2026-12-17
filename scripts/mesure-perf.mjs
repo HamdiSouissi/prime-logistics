@@ -174,8 +174,9 @@ async function profil(browser, url, nom, viewport, compte, ralenti) {
 }
 
 // ---------------------------------------------------------------- captures
-async function cliquer(page, nom, { exact = true } = {}) {
-  const bouton = page.getByRole('button', { name: nom, exact }).first();
+async function cliquer(page, nom, { exact = true, dock = false } = {}) {
+  const portee = dock ? page.locator('#lg-dock') : page;
+  const bouton = portee.getByRole('button', { name: nom, exact }).first();
   await bouton.click({ timeout: 8000 });
 }
 async function stabiliser(page, ms = 1400) {
@@ -229,13 +230,13 @@ async function captures(browser, url, dossier) {
 
   await lot(COMPTES.admin, { width: 1440, height: 900 }, async (page) => {
     for (const [nom, bouton] of [['tournees', /^Tournées/], ['planning', 'Planning'], ['en-direct', 'En direct'], ['statistiques', 'Statistiques'], ['reglages', 'Réglages']]) {
-      ok(await capturer(page, dossier, `admin-ordinateur-${nom}`, async () => { await cliquer(page, bouton, { exact: false }); }));
+      ok(await capturer(page, dossier, `admin-ordinateur-${nom}`, async () => { await cliquer(page, bouton, { exact: false, dock: true }); }));
     }
   });
 
   await lot(COMPTES.admin, { width: 390, height: 844 }, async (page) => {
     for (const [nom, bouton] of [['planning', 'Planning'], ['statistiques', 'Statistiques']]) {
-      ok(await capturer(page, dossier, `admin-mobile-${nom}`, async () => { await cliquer(page, bouton, { exact: false }); }));
+      ok(await capturer(page, dossier, `admin-mobile-${nom}`, async () => { await cliquer(page, bouton, { exact: false, dock: true }); }));
     }
   });
   return rapport;

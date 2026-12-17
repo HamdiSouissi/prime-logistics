@@ -226,7 +226,9 @@ export function initPwa() {
   });
 
   if ('serviceWorker' in navigator) {
-    return navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    // Perf : l'enregistrement (donc le préchargement de l'installation) attend la fin du premier
+    // affichage, au repos du navigateur ; il ne concurrence plus le chargement de l'écran d'accueil.
+    const enregistrer = () => navigator.serviceWorker.register('/sw.js', { scope: '/' })
       .then((registration) => {
         registration.update().catch(() => undefined);
         let derniereVerification = Date.now();
@@ -237,6 +239,13 @@ export function initPwa() {
         });
       })
       .catch(() => undefined);
+    const auRepos = () => {
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => { void enregistrer(); }, { timeout: 2000 });
+      else window.setTimeout(() => { void enregistrer(); }, 2000);
+    };
+    if (document.readyState === 'complete') auRepos();
+    else window.addEventListener('load', auRepos, { once: true });
+    return Promise.resolve();
   }
   return Promise.resolve();
 }

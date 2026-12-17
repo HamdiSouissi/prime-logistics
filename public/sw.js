@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v212';
-const ASSET_VERSION = 'v212';
+const VERSION = 'prime-v213';
+const ASSET_VERSION = 'v213';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -50,9 +50,8 @@ const SHELL_ASSETS = [
   '/assets/icons/apple-touch-icon.png',
   '/assets/icons/favicon-32.png',
   '/assets/icons/favicon-16.png',
-  '/assets/vendor/qrcode/qrcode.js',
-  '/assets/vendor/zxing/zxing-reader.js',
-  '/assets/vendor/zxing/zxing_reader.wasm',
+  // Perf : qrcode.js et ZXing (wasm 940 Ko) ne sont plus précachés ; ils entrent dans le cache du shell
+  // au premier usage (cacheFirst) ou par le préchargement au repos réservé au chauffeur/préparateur.
   '/assets/js/livraison/moteur.js',
   '/assets/js/livraison/aides-etapes.js',
   '/assets/js/livraison/ui.js',
