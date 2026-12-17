@@ -1,0 +1,794 @@
+{
+ "resume": {
+  "components.css": {
+   "regles": 19,
+   "octets": 2759
+  },
+  "livraison.css": {
+   "regles": 4,
+   "octets": 237
+  },
+  "phase7bis.css": {
+   "regles": 4,
+   "octets": 569
+  },
+  "liquid-glass.css": {
+   "regles": 27,
+   "octets": 3895
+  },
+  "screens.css": {
+   "regles": 94,
+   "octets": 12270
+  },
+  "clarte.css": {
+   "regles": 3,
+   "octets": 151
+  },
+  "base.css": {
+   "regles": 1,
+   "octets": 189
+  }
+ },
+ "regles": [
+  {
+   "fichier": "components.css",
+   "selecteur": ".logo-pill",
+   "octets": 235
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".logo-pill img",
+   "octets": 69
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".header-actions",
+   "octets": 61
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".install-button",
+   "octets": 383
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".install-button svg",
+   "octets": 55
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".install-help",
+   "octets": 338
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".section-title",
+   "octets": 210
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".depot-card",
+   "octets": 98
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".depot-icon",
+   "octets": 227
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".depot-icon svg",
+   "octets": 52
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".chip--accent",
+   "octets": 87
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".step-dot",
+   "octets": 154
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".step-copy",
+   "octets": 50
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".step-time",
+   "octets": 122
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".route-line--draw",
+   "octets": 122
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".route-line--draw",
+   "octets": 75
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".field-camera",
+   "octets": 189
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".field-clear",
+   "octets": 143
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".scan-actions",
+   "octets": 89
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-bar",
+   "octets": 88
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-bar i",
+   "octets": 56
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-dot",
+   "octets": 61
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-cag-carte",
+   "octets": 32
+  },
+  {
+   "fichier": "phase7bis.css",
+   "selecteur": ".cta-sparkle",
+   "octets": 232
+  },
+  {
+   "fichier": "phase7bis.css",
+   "selecteur": ".btn--plan:not(:disabled):hover .cta-sparkle",
+   "octets": 92
+  },
+  {
+   "fichier": "phase7bis.css",
+   "selecteur": ".btn--plan:not(:disabled):active .cta-sparkle",
+   "octets": 143
+  },
+  {
+   "fichier": "phase7bis.css",
+   "selecteur": ".btn--plan.is-loading .cta-sparkle",
+   "octets": 102
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-second",
+   "octets": 64
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"planning\"] .planning-row__conflict",
+   "octets": 127
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"planning\"] .planning-stat__val--danger",
+   "octets": 92
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days",
+   "octets": 268
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day",
+   "octets": 256
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day.is-today .lg-days__name",
+   "octets": 85
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day.is-chosen .lg-days__num",
+   "octets": 90
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__dot--conflict",
+   "octets": 61
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-row__conflict",
+   "octets": 114
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-avatar",
+   "octets": 281
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-foot",
+   "octets": 155
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-foot__row .lg-btn",
+   "octets": 42
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet .lg-pop-input",
+   "octets": 465
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet .lg-pop-input:focus",
+   "octets": 163
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet .lg-pop-actions",
+   "octets": 83
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet .lg-pop-actions .btn",
+   "octets": 66
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet.action-sheet--large",
+   "octets": 128
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet--large .action-sheet__title",
+   "octets": 72
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet--large .action-sheet__description",
+   "octets": 78
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet--large .lg-pop-input",
+   "octets": 129
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet--large .lg-pop-result",
+   "octets": 111
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet--large .lg-pop-results",
+   "octets": 69
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet--large .btn",
+   "octets": 121
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet .lg-pop-label",
+   "octets": 172
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet .lg-pop-error",
+   "octets": 298
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".action-sheet--large .lg-pop-label",
+   "octets": 64
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"repartition\"] .rep-steps",
+   "octets": 241
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-sheet .depot-card",
+   "octets": 248
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-sheet .depot-card .depot-copy",
+   "octets": 66
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-sheet .depot-card .depot-icon",
+   "octets": 97
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-sheet .depot-card .eyebrow",
+   "octets": 100
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-sheet .depot-card .truncate",
+   "octets": 84
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-sheet .depot-card .btn--quiet",
+   "octets": 88
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-empty",
+   "octets": 101
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-empty h2",
+   "octets": 87
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-empty p",
+   "octets": 140
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-title",
+   "octets": 37
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-title h2",
+   "octets": 117
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-subtitle",
+   "octets": 183
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-chevron",
+   "octets": 263
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".sheet.is-reduced .home-chevron",
+   "octets": 69
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-search",
+   "octets": 423
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".cta-note",
+   "octets": 176
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-scroll",
+   "octets": 85
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-credit, .settings-about .field-hint",
+   "octets": 178
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-about",
+   "octets": 150
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-about img",
+   "octets": 62
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-about p",
+   "octets": 40
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".add-sheet__tabs",
+   "octets": 59
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".preview-map",
+   "octets": 165
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-head__badges",
+   "octets": 165
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-progress",
+   "octets": 62
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".tour-sheet__notice",
+   "octets": 59
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-next",
+   "octets": 153
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-sheet__stops",
+   "octets": 58
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-timeline",
+   "octets": 65
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-steps .live-stop",
+   "octets": 382
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-finish",
+   "octets": 52
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".summary-stats",
+   "octets": 63
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-grid",
+   "octets": 36
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-nav",
+   "octets": 122
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-weekdays, .history-days",
+   "octets": 126
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-weekdays",
+   "octets": 145
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-days",
+   "octets": 53
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-day--outside",
+   "octets": 53
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-day--today",
+   "octets": 57
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-day--selected.history-day--today",
+   "octets": 79
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-sheet .sheet-scroll.history-scroll--with-list",
+   "octets": 120
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-footer",
+   "octets": 44
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-footer .btn",
+   "octets": 47
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-places__remove:active",
+   "octets": 71
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".depart-field",
+   "octets": 150
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".depart-field input, .home-card input, .home-card .input",
+   "octets": 295
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".prediction-card, .home-card",
+   "octets": 284
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".prediction-card",
+   "octets": 136
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".traffic-pill",
+   "octets": 244
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".summary-end",
+   "octets": 201
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-stop__actions--grid",
+   "octets": 129
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-stop__actions--grid .btn",
+   "octets": 250
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-traffic-row",
+   "octets": 156
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".sheet-close",
+   "octets": 36
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".tour-sheet__modify",
+   "octets": 61
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-nav",
+   "octets": 114
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".failure-reasons",
+   "octets": 128
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".failure-reason",
+   "octets": 275
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".failure-reason.is-chosen, .failure-reason:has(input:checked)",
+   "octets": 157
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".failure-reason input",
+   "octets": 99
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".summary-subtitle",
+   "octets": 133
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-screen",
+   "octets": 271
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-body",
+   "octets": 116
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-logo",
+   "octets": 89
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-title",
+   "octets": 181
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-subtitle",
+   "octets": 120
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-group",
+   "octets": 148
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-row",
+   "octets": 155
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-row + .auth-row",
+   "octets": 79
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-field",
+   "octets": 62
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-field__toggle",
+   "octets": 300
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-alert",
+   "octets": 198
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-alert[hidden]",
+   "octets": 46
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-note",
+   "octets": 117
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-footer",
+   "octets": 142
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-fixed",
+   "octets": 101
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-back",
+   "octets": 313
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-depot",
+   "octets": 59
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-nav",
+   "octets": 127
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-day-legend",
+   "octets": 171
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-group .planning-row:last-child",
+   "octets": 69
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-row--add",
+   "octets": 138
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-badge",
+   "octets": 202
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-badge--prevue",
+   "octets": 95
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-badge--nonfaite",
+   "octets": 103
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-row--passe",
+   "octets": 46
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".equipe-sheet .sheet-footer, .equipe-compte-sheet .sheet-footer",
+   "octets": 240
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".equipe-badge-off",
+   "octets": 197
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".pl-group .equipe-role-segment",
+   "octets": 131
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".pl-group .equipe-role-segment .pl-segment__item",
+   "octets": 71
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".equipe-form",
+   "octets": 39
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".rgpd-paragraphe",
+   "octets": 113
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".rgpd-paragraphe:last-child",
+   "octets": 51
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-day-empty",
+   "octets": 102
+  },
+  {
+   "fichier": "clarte.css",
+   "selecteur": ".home-chevron",
+   "octets": 34
+  },
+  {
+   "fichier": "clarte.css",
+   "selecteur": ".pl-btn.btn--plan .cta-sparkle",
+   "octets": 51
+  },
+  {
+   "fichier": "clarte.css",
+   "selecteur": ".island .island__icon--info svg.lucide-pause",
+   "octets": 66
+  },
+  {
+   "fichier": "base.css",
+   "selecteur": ".sr-only",
+   "octets": 189
+  }
+ ]
+}

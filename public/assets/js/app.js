@@ -49,6 +49,7 @@ import { demarrerConnectivite, estEnLigne, forcerReconnexion, surConnectivite } 
 import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
 import { formatHeure24 } from './ui/format.js';
+import { assurerFeuilles, feuilleChargee, feuillesDuRole } from './feuilles.js';
 
 // Perf : les écrans hors accueil du rôle se chargent à la demande (un seul import() par module,
 // promesse gardée en cache). L'écran courant reste affiché tant que le nouveau n'est pas prêt.
@@ -148,10 +149,20 @@ function prechargerDock() {
 window.addEventListener('prime:screen-change', () => { prechargerDock(); });
 let minuterieChargement = 0;
 let ecranEnChargement = null;
-/** Charge les modules de l'écran demandé ; retourne true s'ils sont déjà là (rendu immédiat). */
+/** Feuilles de style du rôle connecté pour cet écran (connexion et mot de passe : aucune feuille de rôle). */
+function feuillesRequises(ecran) {
+  if (ecran === SCREENS.LOGIN || ecran === SCREENS.PASSWORD) return [];
+  const role = getUtilisateur()?.role ?? null;
+  // Avant la fin du chargeur, l'accueil par défaut d'un compte bureau est masqué : pas de feuille chauffeur.
+  const chargeurTermine = document.getElementById('app-loader')?.hidden === true;
+  const surEcranChauffeur = !(estBureau() && ECRANS_BUREAU.has(ecran)) && !(estBureau() && ecran === SCREENS.HOME && !chargeurTermine);
+  return feuillesDuRole(role, { chauffeur: surEcranChauffeur || getApercu() !== null });
+}
+/** Charge les modules et feuilles de l'écran demandé ; retourne true s'ils sont déjà là (rendu immédiat). */
 function ecranPret(ecran) {
   const manquants = (MODULES_ECRAN[ecran] ?? []).filter((cle) => !mod[cle]);
-  if (manquants.length === 0) return true;
+  const feuillesManquantes = feuillesRequises(ecran).filter((nom) => !feuilleChargee(nom));
+  if (manquants.length === 0 && feuillesManquantes.length === 0) return true;
   if (ecranEnChargement === ecran) return false;
   ecranEnChargement = ecran;
   // Au-delà de 300 ms seulement, l'indicateur de chargement existant apparaît.
@@ -161,7 +172,7 @@ function ecranPret(ecran) {
       el('div', { className: 'loading-overlay__card', text: 'Chargement…' }),
     ]));
   }, 300);
-  Promise.all(manquants.map(chargerModule)).then(() => {
+  Promise.all([...manquants.map(chargerModule), assurerFeuilles(feuillesManquantes)]).then(() => {
     window.clearTimeout(minuterieChargement);
     if (ecranEnChargement === ecran) ecranEnChargement = null;
     roots.loading.replaceChildren();
@@ -1117,7 +1128,13 @@ const migration = import('./v11.js')
   .catch(() => ({ migrated: false, placesUpdated: 0, depotMigrated: false }));
 
 // Le module de démonstration n'est téléchargé que sans compte en environnement dev.
-const ready = Promise.all([migration, authOutcome]).then(([, outcome]) => (
+// Les feuilles du rôle sont prêtes avant le premier affichage (le chargeur couvre l'attente).
+const feuillesPretes = Promise.resolve(authOutcome).then((outcome) => {
+  // Écran de connexion (non connecté ou réseau absent sans session) : aucune feuille de rôle.
+  if (outcome?.outcome === 'unauthenticated' || outcome?.outcome === 'network') return undefined;
+  return assurerFeuilles(feuillesDuRole(getUtilisateur()?.role ?? null));
+}).catch(() => undefined);
+const ready = Promise.all([migration, authOutcome, feuillesPretes]).then(([, outcome]) => (
   outcome?.outcome === 'sansCompte' && environment === 'dev'
     ? import('./state-demo.js').then(() => boot(loadLocalState(environment), outcome))
     : boot(loadLocalState(environment), outcome)

@@ -106,62 +106,9 @@
 /* Écran 1 — Accueil */
 
 /* Le libellé occupe toute la largeur utile : la vignette passe sous lui. */
-.home-sheet .depot-card {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  grid-template-areas:
-    "label label action"
-    "icon address action";
-  align-items: center;
-  column-gap: var(--space-3);
-  row-gap: 0;
-}
-
-.home-sheet .depot-card .depot-copy {
-  display: contents;
-}
-
-.home-sheet .depot-card .depot-icon {
-  grid-area: icon;
-  width: 24px;
-  height: 24px;
-}
-
-.home-sheet .depot-card .eyebrow {
-  grid-area: label;
-  margin: 0;
-  white-space: nowrap;
-}
-
-.home-sheet .depot-card .truncate {
-  display: block;
-  grid-area: address;
-}
-
-.home-sheet .depot-card .btn--quiet {
-  grid-area: action;
-  justify-self: end;
-}
 
 .home-sheet__intro {
   margin: 0 0 var(--space-1);
-  color: var(--color-muted);
-  font-size: var(--text-small);
-}
-
-.home-empty {
-  padding: var(--space-6) var(--space-2) var(--space-4);
-  text-align: center;
-}
-
-.home-empty h2 {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-title);
-}
-
-.home-empty p {
-  margin: 0 auto var(--space-5);
-  max-width: 280px;
   color: var(--color-muted);
   font-size: var(--text-small);
 }
@@ -181,26 +128,6 @@
   height: 28px;
 }
 
-.home-title {
-  min-width: 0;
-}
-
-.home-title h2 {
-  margin: 0;
-  font-size: var(--text-title);
-  font-weight: 700;
-  letter-spacing: -.4px;
-}
-
-.home-subtitle {
-  margin: 2px 0 0;
-  overflow: hidden;
-  color: var(--color-secondary);
-  font-size: var(--text-small);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .home-subtitle--reduced,
 .sheet.is-reduced .home-subtitle--full,
 .sheet.is-reduced .home-chevron {
@@ -209,37 +136,6 @@
 
 .sheet.is-reduced .home-subtitle--reduced {
   display: block;
-}
-
-.home-chevron {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--touch-min);
-  height: var(--touch-min);
-  color: var(--color-secondary);
-  transform: rotate(-90deg);
-  transition: transform var(--duration-base) var(--ease-out);
-}
-
-.sheet.is-reduced .home-chevron {
-  transform: rotate(90deg);
-}
-
-.home-search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-height: var(--touch-min);
-  margin-bottom: var(--space-1);
-  padding: 0 var(--space-2) 0 var(--space-3);
-  border: 1px solid var(--color-separator);
-  border-radius: var(--radius-button);
-  background: var(--color-fill);
-  color: var(--color-secondary);
-  font-size: var(--text-body);
-  text-align: left;
 }
 
 .home-search__open {
@@ -279,18 +175,7 @@
 .stop-row__status--success { color: var(--color-success-text); }
 .stop-row__status--warning { color: var(--color-traffic-text); }
 
-.cta-note {
-  /* L'écart avec les boutons vient du gap du pied. */
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-caption);
-  text-align: center;
-}
-
 /* Écran Réglages — listes groupées iOS, lignes à venir désactivées. */
-.settings-scroll {
-  padding-bottom: calc(var(--space-8) + var(--safe-bottom));
-}
 
 .settings-group {
   margin-bottom: var(--space-5);
@@ -400,31 +285,6 @@
   line-height: 1.4;
 }
 
-.settings-credit,
-.settings-about .field-hint {
-  margin: var(--space-5) 0 0;
-  color: var(--color-secondary);
-  font-size: var(--text-caption);
-  text-align: center;
-}
-
-.settings-about {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-  padding-bottom: var(--space-3);
-  text-align: center;
-}
-
-.settings-about img {
-  width: 180px;
-  height: auto;
-}
-
-.settings-about p {
-  margin: 0;
-}
-
 /* Écran 2 — Ajouter des adresses */
 .add-backdrop {
   position: fixed;
@@ -481,10 +341,6 @@
   flex: none;
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border);
-}
-
-.add-sheet__tabs {
-  margin-bottom: var(--space-5);
 }
 
 .add-section {
@@ -544,14 +400,6 @@
   font-size: var(--text-caption);
 }
 
-.preview-map {
-  height: 132px;
-  margin-top: var(--space-3);
-  border-radius: var(--radius-info);
-  background: var(--color-bg-map);
-  overflow: hidden;
-}
-
 /* Écran 3 — Tournée */
 .tour-sheet__head {
   display: flex;
@@ -570,23 +418,6 @@
   font-size: var(--text-title);
 }
 
-.live-head__badges {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-left: auto;
-}
-
-.live-progress {
-  font-variant-numeric: tabular-nums;
-}
-
-.tour-sheet__notice {
-  margin-top: var(--space-3);
-}
-
 .tour-sheet__steps {
   margin-top: var(--space-5);
 }
@@ -603,13 +434,6 @@
 }
 
 /* Écran 4 — Tournée en cours */
-.live-next {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
-}
 
 .live-next__main {
   min-width: 0;
@@ -656,27 +480,6 @@
   color: var(--color-secondary);
   font-size: var(--text-caption);
   font-variant-numeric: tabular-nums;
-}
-
-.live-sheet__stops {
-  margin-top: var(--space-5);
-}
-
-.live-timeline {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.live-steps .live-stop {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-3);
-  min-height: var(--touch-min);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-card);
-  transition: background-color 250ms var(--ease-out), border-color 250ms var(--ease-out);
 }
 
 .live-stop--active {
@@ -871,10 +674,6 @@
   color: var(--color-tertiary);
 }
 
-.live-finish {
-  margin-top: var(--space-4);
-}
-
 .live-stop__actions {
   display: flex;
   flex-wrap: wrap;
@@ -963,9 +762,6 @@
 }
 
 /* Écran 5 — Récapitulatif */
-.summary-stats {
-  grid-template-columns: repeat(3, 1fr);
-}
 
 .steps__item {
   display: grid;
@@ -997,39 +793,11 @@
 }
 
 /* Écran 6 — Historique et calendrier */
-.history-grid {
-  width: 100%;
-}
-
-.history-nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
 
 .history-nav__label {
   margin: 0;
   font-size: var(--text-title);
   text-transform: capitalize;
-}
-
-.history-weekdays,
-.history-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.history-weekdays {
-  margin-top: var(--space-4);
-  color: var(--color-muted);
-  font-size: var(--text-caption);
-  text-align: center;
-}
-
-.history-days {
-  margin-top: var(--space-2);
 }
 
 .history-day {
@@ -1053,14 +821,6 @@
   color: var(--color-quiet-disabled);
 }
 
-.history-day--outside {
-  visibility: hidden;
-}
-
-.history-day--today {
-  color: var(--color-stop);
-}
-
 .history-day--active {
   background: var(--color-surface);
   font-weight: 600;
@@ -1070,10 +830,6 @@
 .history-day--selected {
   border-color: var(--color-ink);
   background: var(--color-ink);
-  color: var(--color-card);
-}
-
-.history-day--selected.history-day--today {
   color: var(--color-card);
 }
 
@@ -1100,9 +856,6 @@
 }
 
 /* Marge de défilement pour amener la liste au-dessus du pied ancré après un tap sur un jour. */
-.history-sheet .sheet-scroll.history-scroll--with-list {
-  padding-bottom: calc(var(--space-10) + var(--space-4));
-}
 
 .history-tour-row__meta {
   color: var(--color-secondary);
@@ -1127,14 +880,6 @@
   min-width: 44px;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.history-footer {
-  flex-wrap: wrap;
-}
-
-.history-footer .btn {
-  flex: 1 1 30%;
 }
 
 @keyframes sheet-in {
@@ -1203,53 +948,11 @@
   color: var(--color-stop);
 }
 
-.settings-places__remove:active {
-  color: var(--color-danger);
-}
-
 .settings-places__clear {
   min-height: var(--touch-min);
 }
 
 /* Phase 10 — prévision, trafic et retour domicile (DESIGN §5.2, §5.3, §5.7). */
-.depart-field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: var(--space-1) 0;
-}
-
-.depart-field input,
-.home-card input,
-.home-card .input {
-  min-height: var(--touch-min);
-  border: 1px solid var(--color-separator);
-  border-radius: var(--radius-info);
-  padding: 0 var(--space-3);
-  color: var(--color-label);
-  background: var(--color-card);
-  font: inherit;
-}
-
-.prediction-card,
-.home-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: var(--space-3) 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--color-card);
-  box-shadow: 0 1px 3px rgba(10, 10, 10, .08);
-}
-
-.prediction-card {
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
 
 .prediction-card__main,
 .prediction-card__side {
@@ -1276,17 +979,6 @@
   font-size: 13px;
 }
 
-.traffic-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
-  background: var(--color-fill);
-  color: var(--color-label);
-  font-size: 12px;
-}
-
 .traffic-pill--live {
   background: var(--color-traffic-bg);
   color: var(--color-traffic-text);
@@ -1300,42 +992,6 @@
 .stat--success .stat__value,
 .stat--success .stat-value {
   color: var(--color-success-text);
-}
-
-.summary-end {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: var(--space-3) 0;
-  color: var(--color-label);
-  font-size: 14px;
-}
-
-.live-stop__actions--grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.live-stop__actions--grid .btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-height: 64px;
-  padding: var(--space-1);
-  font-size: 12px;
-  line-height: 1.1;
-}
-
-.live-traffic-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin: var(--space-3) 0;
 }
 
 .live-traffic-row__link {
@@ -1361,10 +1017,6 @@
   display: grid;
   gap: var(--space-2);
   margin-top: var(--space-4);
-}
-
-.sheet-close {
-  flex: none;
 }
 
 .history-head__side {
@@ -1423,10 +1075,6 @@
   min-height: var(--touch-min);
 }
 
-.tour-sheet__modify {
-  min-height: var(--touch-min);
-}
-
 .live-stop--skipped .live-stop__label {
   color: var(--color-secondary);
   text-decoration: line-through;
@@ -1468,13 +1116,6 @@
   text-overflow: ellipsis;
 }
 
-.settings-nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: 12px 24px;
-}
-
 /* Échec de livraison — écran dédié (DESIGN §5.4). */
 .failure-sheet__head {
   display: flex;
@@ -1492,38 +1133,7 @@
   font-size: var(--text-body);
 }
 
-.failure-reasons {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-bottom: var(--space-3);
-}
-
-.failure-reason {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--touch-min);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-info);
-  background: var(--color-card);
-  color: var(--color-label);
-  font-size: 15px;
-}
-
 /* Choix retenu : texte en gras, coche noire à droite. */
-.failure-reason.is-chosen,
-.failure-reason:has(input:checked) {
-  background: var(--color-stop-soft);
-  color: var(--color-ink);
-  font-weight: 700;
-}
-
-.failure-reason input {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--color-stop);
-}
 
 .failure-reason__check {
   display: grid;
@@ -1537,93 +1147,18 @@
 }
 
 /* Sous-titre de date sous le titre « Tournée terminée ». */
-.summary-subtitle {
-  margin: 2px 0 0;
-  font-size: var(--text-caption);
-  color: var(--color-tertiary);
-  font-weight: 500;
-}
 
 /* ---------- V1.2 M4a : Connexion et Choisir son mot de passe ---------- */
 /* Plein écran : couvre carte, barre du haut et feuille ; aucune interaction
    possible derrière. Fond jeton --color-sheet , colonne centrée,
    marges latérales 24 px. */
-.auth-screen {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0 24px;
-  background: var(--color-sheet);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-.auth-body {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  flex: 1;
-}
-
-.auth-logo {
-  width: 180px;
-  height: auto;
-  margin-top: 96px;
-  flex: none;
-}
-
-.auth-title {
-  margin: 32px 0 0;
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.4px;
-  line-height: 1.2;
-  color: var(--color-ink);
-  text-align: center;
-}
-
-.auth-subtitle {
-  margin: 4px 0 0;
-  font-size: 15px;
-  color: var(--color-secondary);
-  text-align: center;
-}
 
 /* Groupe blanc de lignes de 50 px, séparateur et rayon habituels du design. */
-.auth-group {
-  width: 100%;
-  margin-top: 20px;
-  background: var(--color-card);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
-
-.auth-row {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 50px;
-  padding: 0 16px;
-}
-
-.auth-row + .auth-row {
-  border-top: 1px solid var(--color-separator);
-}
 
 .auth-field__label {
   font-size: 13px;
   color: var(--color-secondary);
   line-height: 1.3;
-}
-
-.auth-field {
-  display: flex;
-  align-items: center;
 }
 
 .auth-field__input {
@@ -1643,36 +1178,8 @@
 }
 
 /* Lien « Afficher » / « Masquer » à droite de la ligne (15 px, gras 600). */
-.auth-field__toggle {
-  position: absolute;
-  right: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  min-height: 44px;
-  padding: 0 0 0 12px;
-  border: 0;
-  background: transparent;
-  font-family: var(--font-sans);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--color-ink);
-}
 
 /* Bandeau d'alerte (spec V1.1) : uniquement en cas d'erreur. */
-.auth-alert {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--color-warning-bg);
-}
-
-.auth-alert[hidden] {
-  display: none;
-}
 
 .auth-alert__badge {
   display: grid;
@@ -1698,21 +1205,6 @@
 .auth-submit {
   margin-top: 20px;
   height: var(--cta-height);
-  flex: none;
-}
-
-.auth-note {
-  margin: 16px 0 0;
-  font-size: 13px;
-  color: var(--color-secondary);
-  text-align: center;
-}
-
-.auth-footer {
-  margin: 24px 0 34px;
-  font-size: 12px;
-  color: var(--color-tertiary-light);
-  text-align: center;
   flex: none;
 }
 
@@ -1892,33 +1384,6 @@
 /* ---------- V1.2 M4c : planning de la semaine et feuille « Affectation » ---------- */
 
 /* Capsule de retour « ‹ Ma tournée » au-dessus de l'en-tête du Planning. */
-.planning-fixed {
- display: flex;
- flex-direction: column;
- gap: 10px;
- padding: 8px 16px 0;
-}
-
-.planning-back {
- display: inline-flex;
- align-items: center;
- gap: 4px;
- align-self: flex-start;
- height: 32px;
- padding: 0 12px;
- border: 0;
- border-radius: 16px;
- background: var(--color-fill);
- color: var(--color-label);
- font-family: var(--font-sans);
- font-size: 13px;
- font-weight: 600;
-}
-
-.planning-depot {
- margin: 0;
- padding: 12px 14px;
-}
 
 .planning-depot__label {
  font-size: 15px;
@@ -1927,13 +1392,6 @@
 }
 
 /* Navigation de semaine : ‹ Préc. / « 7 – 13 déc. » / Suiv. › */
-.planning-nav {
- display: flex;
- align-items: center;
- justify-content: space-between;
- gap: 10px;
- margin-top: 12px;
-}
 
 .planning-nav__pill {
  height: 32px;
@@ -1954,14 +1412,6 @@
 }
 
 /* Légende de jour « LUNDI 7 DÉC. » / « AUJOURD'HUI · MERCREDI 9 DÉC. » */
-.planning-day-legend {
- display: block;
- font-size: 12px;
- font-weight: 700;
- letter-spacing: .04em;
- color: var(--color-secondary);
- text-transform: uppercase;
-}
 
 .planning-days {
  display: flex;
@@ -1982,10 +1432,6 @@
  background: transparent;
  text-align: left;
  font-family: var(--font-sans);
-}
-
-.planning-group .planning-row:last-child {
- border-bottom: 0;
 }
 
 .planning-row__copy {
@@ -2010,31 +1456,7 @@
  color: var(--color-secondary);
 }
 
-.planning-row--add {
- padding-top: 13px;
- padding-bottom: 13px;
- font-size: 15px;
- font-weight: 600;
- color: var(--color-ink);
-}
-
 /* Étiquettes d'état : Prévue / En cours / Terminée / Non faite. */
-.planning-badge {
- flex: none;
- display: inline-flex;
- align-items: center;
- height: 26px;
- padding: 0 9px;
- border-radius: 13px;
- font-size: 13px;
- font-weight: 600;
- white-space: nowrap;
-}
-
-.planning-badge--prevue {
- background: var(--color-sheet);
- color: var(--color-label);
-}
 
 .planning-badge--encours {
  background: var(--color-traffic-bg);
@@ -2044,11 +1466,6 @@
 .planning-badge--terminee {
  background: var(--color-success-soft);
  color: var(--color-success-text);
-}
-
-.planning-badge--nonfaite {
- background: var(--color-error-soft);
- color: var(--color-danger);
 }
 
 /* Pied de l'écran Planning : « Copier la semaine précédente ». */
@@ -2112,9 +1529,6 @@
 }
 
 /* Journée passée : ligne en lecture seule (Terminée / Non faite, pas d'action). */
-.planning-row--passe {
- cursor: default;
-}
 
 /* ---------- V1.2 M4d : Équipe, Données et géolocalisation, Réglages ---------- */
 
@@ -2139,14 +1553,6 @@
   padding-bottom: var(--space-3);
 }
 
-.equipe-sheet .sheet-footer,
-.equipe-compte-sheet .sheet-footer {
-  margin-bottom: calc(-1 * var(--space-5));
-  z-index: 2;
-  background: var(--color-surface);
-  transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
-}
-
 /* Rond d'initiales 30 px (var(--color-fill)), lettres 13 px gras 700 var(--color-label). */
 .equipe-avatar {
   display: flex;
@@ -2163,28 +1569,12 @@
 }
 
 /* Étiquette « Désactivé » (var(--color-surface) / var(--color-secondary)). */
-.equipe-badge-off {
-  flex: none;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: var(--color-surface);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-secondary);
-}
 
 /* Segmenté des rôles : 3 colonnes, texte 14 px. Spécificité supérieure :
    clarte.css (chargé après screens.css) règle .pl-segment sur 2 colonnes. */
-.pl-group .equipe-role-segment {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0 14px 12px;
-  height: 36px;
-}
-.pl-group .equipe-role-segment .pl-segment__item { font-size: 14px; }
 
 /* Formulaire de compte : la carte blanche .auth-group est réutilisée telle
    quelle ; seule la marge basse s'aligne sur les groupes V1.1. */
-.equipe-form { margin-bottom: 16px; }
 
 /* Lignes d'action du compte existant. */
 .equipe-action .pl-vrow__title { color: var(--color-label); }
@@ -2209,13 +1599,6 @@
 
 /* Texte de « Données et géolocalisation » : 15 px, interligne 1,4. */
 .rgpd-scroll { padding: 0 16px; }
-.rgpd-paragraphe {
-  margin: 0 0 14px;
-  font-size: 15px;
-  line-height: 1.4;
-  color: var(--color-ink);
-}
-.rgpd-paragraphe:last-child { margin-bottom: 0; }
 
 /* Ligne « Se déconnecter » : titre rouge (spec Réglages V1.2). */
 .pl-vrow--danger .pl-vrow__title { color: var(--color-danger); }
@@ -2224,8 +1607,3 @@
 .pl-stop__wait { color: var(--color-secondary); }
 
 /* Journée passée sans affectation : « Aucune tournée » (gris, 13 px). */
-.planning-day-empty {
-  margin: 0 2px 4px;
-  font-size: 13px;
-  color: var(--color-secondary);
-}

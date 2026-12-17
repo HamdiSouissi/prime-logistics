@@ -126,8 +126,6 @@ body.role-bureau [data-ecran="tourneetype"].win:not([hidden]) {
   top: 236px;
 }
 
-
-
 /* Grand écran > 500 px : colonne centrée de 430 px max, fond #DCD8CF (A7). */
 @media (min-width: 501px) {
   body.role-bureau,
@@ -319,11 +317,6 @@ body.role-bureau .win .settings-group__title,
   color: var(--lg-ink-soft);
 }
 
-.lg-second {
-  font-size: 13px;
-  color: var(--lg-ink-soft);
-}
-
 /* ------------------------------------------------------------------- Boutons */
 
 body.role-bureau .win .pl-btn,
@@ -475,12 +468,6 @@ body.role-bureau [data-ecran="planning"] .planning-row__title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-body.role-bureau [data-ecran="planning"] .planning-row__conflict {
-  font-size: 13px;
-  color: #B42318;
-  font-weight: 600;
 }
 
 body.role-bureau [data-ecran="planning"] .planning-row__overlap {
@@ -710,10 +697,6 @@ body.role-bureau [data-ecran="planning"] .planning-stat__val {
   color: #1C1C1E;
 }
 
-body.role-bureau [data-ecran="planning"] .planning-stat__val--danger {
-  color: #C2312B;
-}
-
 body.role-bureau [data-ecran="planning"] .planning-problemes-jour {
   width: 100%;
   display: flex;
@@ -815,42 +798,12 @@ body.role-bureau [data-ecran="planning"] .lg-skel-av {
 }
 
 /* Bande des jours Lun.–Dim. : choisi en rond noir, aujourd'hui en rouge. */
-.lg-days {
-  display: flex;
-  gap: 4px;
-  margin: 10px 12px 2px;
-  padding: 6px;
-  border-radius: 18px;
-  background: var(--lg-verre);
-  backdrop-filter: var(--lg-verre-filtre);
-  -webkit-backdrop-filter: var(--lg-verre-filtre);
-  box-shadow: var(--lg-verre-ombre);
-}
-
-.lg-days__day {
-  flex: 1 1 0;
-  min-width: 44px;
-  min-height: 64px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 4px 0;
-  border: 0;
-  border-radius: 14px;
-  background: transparent;
-  color: var(--lg-ink);
-}
 
 .lg-days__name {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: .3px;
   color: var(--lg-ink-soft);
-}
-
-.lg-days__day.is-today .lg-days__name {
-  color: var(--color-brand-red, #E5202E);
 }
 
 .lg-days__num {
@@ -862,11 +815,6 @@ body.role-bureau [data-ecran="planning"] .lg-skel-av {
   border-radius: 15px;
   font-size: 15px;
   font-weight: 600;
-}
-
-.lg-days__day.is-chosen .lg-days__num {
-  background: var(--lg-ink);
-  color: #FFFFFF;
 }
 
 .lg-days__dots {
@@ -882,23 +830,12 @@ body.role-bureau [data-ecran="planning"] .lg-skel-av {
   background: var(--lg-ink-soft);
 }
 
-.lg-days__dot--conflict {
-  background: var(--lg-danger);
-}
-
 /* Ligne du jour : pastille couleur, tournée, points, chauffeur. */
 .lg-row__pill {
   flex: 0 0 auto;
   width: 10px;
   height: 10px;
   border-radius: 5px;
-}
-
-.lg-row__conflict {
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--lg-brun, #7A4A00);
 }
 
 .lg-row__driver {
@@ -909,37 +846,11 @@ body.role-bureau [data-ecran="planning"] .lg-skel-av {
   color: var(--lg-ink-soft);
 }
 
-.lg-avatar {
-  width: 22px;
-  height: 22px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 11px;
-  background: var(--lg-carte-fond);
-  border: .5px solid var(--lg-ligne);
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--lg-ink);
-}
-
 /* Pied de fenêtre (« Dupliquer la semaine », « Annuler » / « Affecter »). */
-.lg-foot {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px 12px;
-  border-top: .5px solid var(--lg-ligne);
-}
 
 .lg-foot__row {
   display: flex;
   gap: 8px;
-}
-
-.lg-foot__row .lg-btn {
-  flex: 1 1 0;
 }
 
 .lg-foot__note {
@@ -5737,25 +5648,6 @@ body.role-bureau .dialog__actions .btn {
 }
 
 /* Popup « Adresse du dépôt » (bureau) : champ, propositions et boutons en ligne. */
-.action-sheet .lg-pop-input {
-  width: 100%;
-  height: 36px;
-  box-sizing: border-box;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 18px;
-  font: 500 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
-  color: #1C1C1E;
-  background: rgba(255, 255, 255, .7);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .1);
-  outline: none;
-  transition: box-shadow 140ms ease-out, background 140ms ease-out;
-}
-
-.action-sheet .lg-pop-input:focus {
-  background: rgba(255, 255, 255, .92);
-  box-shadow: 0 0 0 3px rgba(10, 132, 255, .35), 0 0 0 .5px rgba(10, 132, 255, .8);
-}
 
 .action-sheet .lg-pop-results {
   display: flex;
@@ -5808,56 +5700,8 @@ body.role-bureau .dialog__actions .btn {
   color: #6C6C70;
 }
 
-.action-sheet .lg-pop-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.action-sheet .lg-pop-actions .btn {
-  flex: 1;
-  width: auto;
-}
-
 /* Popup large (saisie d'adresse…) : plus de place pour le champ et les propositions. */
 @media (min-width: 1024px) and (min-height: 600px) {
-  .action-sheet.action-sheet--large {
-    width: min(480px, calc(100% - 48px));
-    padding: 24px 22px 20px;
-    gap: 12px;
-  }
-
-  .action-sheet--large .action-sheet__title {
-    font-size: 17px;
-  }
-
-  .action-sheet--large .action-sheet__description {
-    font-size: 13px;
-  }
-
-  .action-sheet--large .lg-pop-input {
-    height: 42px;
-    border-radius: 21px;
-    padding: 0 16px;
-    font-size: 15px;
-  }
-
-  .action-sheet--large .lg-pop-result {
-    min-height: 42px;
-    padding: 8px 14px;
-    font-size: 14px;
-  }
-
-  .action-sheet--large .lg-pop-results {
-    max-height: 260px;
-  }
-
-  .action-sheet--large .btn {
-    height: 36px;
-    min-height: 36px;
-    border-radius: 18px;
-    font-size: 14px;
-  }
 }
 
 /* Popups de saisie : libellé visible au-dessus de chaque champ, message d'erreur. */
@@ -5867,26 +5711,7 @@ body.role-bureau .dialog__actions .btn {
   gap: 5px;
 }
 
-.action-sheet .lg-pop-label {
-  margin-left: 6px;
-  font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
-  color: #545458;
-}
-
-.action-sheet .lg-pop-error {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: 12px;
-  font: 500 12px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
-  color: #B42318;
-  background: rgba(255, 228, 228, .7);
-  box-shadow: 0 0 0 .5px rgba(180, 35, 24, .18);
-}
-
 @media (min-width: 1024px) and (min-height: 600px) {
-  .action-sheet--large .lg-pop-label {
-    font-size: 13px;
-  }
 }
 
 /* Suivi en direct : pastille rouge qui clignote à côté du titre. */
@@ -5952,17 +5777,6 @@ body.role-bureau .sd-det-back .sd-live {
 body.role-bureau [data-ecran="repartition"] .win-body {
   padding: 10px 12px 12px;
   gap: 10px;
-}
-
-body.role-bureau [data-ecran="repartition"] .rep-steps {
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 14px 8px;
-  border-bottom: .5px solid rgba(0, 0, 0, .06);
-  font-size: 12px;
 }
 
 body.role-bureau [data-ecran="repartition"] .rep-steps__sep {
