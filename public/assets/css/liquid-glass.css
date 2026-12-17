@@ -5028,7 +5028,7 @@ body.role-bureau [data-ecran="statistiques"] .st-bars {
 
 body.role-bureau [data-ecran="statistiques"] .br {
   display: grid;
-  grid-template-columns: 72px 1fr 54px;
+  grid-template-columns: 112px 1fr 62px;
   align-items: center;
   gap: 8px;
   font-size: 13px;
@@ -5067,6 +5067,17 @@ body.role-bureau [data-ecran="statistiques"] .st-reco {
 body.role-bureau [data-ecran="statistiques"] .st-reco__row {
   display: flex;
   gap: 10px;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-reco__row + .st-reco__row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: .5px solid rgba(0, 0, 0, .1);
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-resume {
+  margin: 8px 4px 0;
+  font-size: 12px;
 }
 
 body.role-bureau [data-ecran="statistiques"] .st-reco__ic {

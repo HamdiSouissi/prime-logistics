@@ -14,6 +14,7 @@ require __DIR__ . '/Metier/Commun.php';
 require __DIR__ . '/Metier/Lieux.php';
 require __DIR__ . '/Metier/Migration.php';
 require __DIR__ . '/Metier/TourneesTypes.php';
+require __DIR__ . '/Metier/Statistiques.php';
 require __DIR__ . '/Metier/Planning.php';
 require __DIR__ . '/Metier/Tournees.php';
 require __DIR__ . '/Metier/Suivi.php';
