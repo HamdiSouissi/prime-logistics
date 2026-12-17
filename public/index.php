@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v206';
+$assetVersion = 'v207';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -70,6 +70,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <link rel="stylesheet" href="assets/css/ile-bureau.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/chauffeur-lg.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/livraison.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/statistiques.css?v=<?= $e($assetVersion) ?>">
     <?php if ($debugMode): ?>
         <link rel="stylesheet" href="assets/css/debug.css?v=<?= $e($assetVersion) ?>">
     <?php endif; ?>

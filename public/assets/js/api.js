@@ -5,7 +5,7 @@ const BASE_URL = 'api/?action=';
 
 // Actions qui écrivent ou déclenchent un traitement non idempotent : jamais de nouvel essai auto.
 const WRITE_ACTIONS = new Set([
-  'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
+  'stats.reco.ignorer', 'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
   'places.save', 'places.archive', 'places.delete',
   'tourtypes.save', 'tourtypes.move_places', 'tourtypes.delete',
   'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week', 'planning.ignorer_probleme',

@@ -6,7 +6,7 @@
 'use strict';
 
 const VERSION = 'prime-v167';
-const ASSET_VERSION = 'v206';
+const ASSET_VERSION = 'v207';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -36,6 +36,7 @@ const SHELL_ASSETS = [
   '/assets/css/ile-bureau.css',
   '/assets/css/chauffeur-lg.css',
   '/assets/css/livraison.css',
+  '/assets/css/statistiques.css',
   '/assets/js/ui/clarte.js',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
@@ -75,6 +76,8 @@ const SHELL_ASSETS = [
   '/assets/js/planning-actions.js',
   '/assets/js/screens/affectation.js',
   '/assets/js/screens/equipe.js',
+  '/assets/js/screens/statistiques.js',
+  '/assets/js/screens/statistiques-graphiques.js',
   '/assets/js/screens/login.js',
   '/assets/js/screens/password.js',
   '/assets/js/screens/planning.js',
