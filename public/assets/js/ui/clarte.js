@@ -15,13 +15,15 @@ export function splitLabel(label) {
  * V1.1.2 D3 : contenu d'une ligne d'arrêt. Avec un nom : ligne 1 = nom (16 px), ligne 2 =
  * adresse (13 px gris). Sans nom (anciennes données) : rue puis ville sur la même ligne.
  */
-export function stopLabelContent(label, name = '', numero = '') {
+export function stopLabelContent(label, name = '', numero = '', etiquette = false) {
   const nom = String(name ?? '').trim();
   const num = String(numero ?? '').trim();
   if (nom) {
+    // V1.5 : `etiquette` = numéro en petite étiquette avant le nom (liste de la tournée en cours).
     return [
+      etiquette && num ? el('span', { className: `pl-order__tag${num === 'B' ? ' pl-order__tag--b' : ''}`, text: num }) : null,
       document.createTextNode(nom),
-      num ? el('span', { className: 'pl-order__num', text: ` · N° ${num}` }) : null,
+      !etiquette && num ? el('span', { className: 'pl-order__num', text: ` · N° ${num}` }) : null,
       label ? el('span', { className: 'pl-order__addr', text: label }) : null,
     ];
   }

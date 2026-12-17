@@ -115,7 +115,45 @@ export function badgeNumero(point, taille = null) {
   return el('span', { className: classes.join(' '), text: texte });
 }
 
-export function entetePoint(point, sousTitre = '') {
+/** Petite icône au trait (24 × 24) pour les pastilles. */
+function iconePastille(chemin) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '16', height: '16', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', chemin);
+  svg.append(p);
+  return svg;
+}
+
+/**
+ * V1.5 : pastilles du point sous le titre de la livraison — numéro du magasin et nombre de cagettes.
+ * `cagettes` = null : non renseigné (pastille grise).
+ */
+export function pastillesPoint({ numero = null, type = 'magasin', cagettes = null } = {}) {
+  const num = numero ? String(numero).trim() : '';
+  const texteNum = num || (type === 'boutique' ? 'Boutique' : '');
+  const n = Number.isFinite(Number(cagettes)) && cagettes !== null && cagettes !== '' ? Number(cagettes) : null;
+  return el('div', { className: 'lv-pastilles' }, [
+    texteNum ? el('span', { className: 'lv-pastille' }, [
+      iconePastille('M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5'),
+      el('span', { text: num ? `N° ${num}` : texteNum }),
+    ]) : null,
+    el('span', { className: `lv-pastille lv-pastille--cag${n === null ? ' lv-pastille--vide' : ''}` }, [
+      iconePastille('M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9'),
+      el('span', { text: n === null ? 'Cagettes non renseignées' : `${n} cagette${n > 1 ? 's' : ''}` }),
+    ]),
+  ]);
+}
+
+export function entetePoint(point, sousTitre = '', { pastilles = null } = {}) {
+  if (pastilles) {
+    // V1.5 : titre et adresse, puis pastilles N° et cagettes (feuille de livraison ouverte).
+    return el('div', { style: { padding: '0 4px' } }, [
+      el('div', { className: 'lv-ttl', style: { fontSize: '18px', fontWeight: '700' }, text: String(point?.nom ?? '') }),
+      sousTitre ? el('div', { className: 'lv-sub', text: sousTitre }) : null,
+      pastillesPoint({ numero: point?.numero, type: point?.type, cagettes: pastilles.cagettes }),
+    ]);
+  }
   return el('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', padding: '0 4px' } }, [
     badgeNumero(point, 'grand'),
     el('div', { className: 'lv-grow' }, [

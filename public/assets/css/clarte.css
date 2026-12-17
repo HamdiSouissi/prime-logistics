@@ -1903,3 +1903,18 @@ button.pl-chevron { padding: 0; border: 0; }
   color: var(--color-secondary);
 }
 .pl-order__label.is-struck .pl-order__addr { text-decoration: none; }
+/* V1.5 : numéro du magasin en petite étiquette avant le nom. */
+.pl-order__tag, .pl-next__tag {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #1C1C1E;
+  color: #fff;
+  font: 700 11px/16px ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: .2px;
+  vertical-align: 2px;
+  text-decoration: none;
+}
+.pl-order__tag--b, .pl-next__tag--b { background: #6C6C70; }
+.pl-order__label.is-struck .pl-order__tag { opacity: .55; }
