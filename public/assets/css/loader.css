@@ -210,3 +210,28 @@ body:has(.app-loader:not([hidden])) {
     transition: none;
   }
 }
+
+/* Chargeur simple (utilisateur connecté) : fond uni et petit indicateur, sans logo ni piste. */
+.app-loader__spinner { display: none; }
+
+.app-loader--simple .app-loader__bg,
+.app-loader--simple .app-loader__stage,
+.app-loader--simple .app-loader__credit {
+  display: none;
+}
+
+.app-loader--simple .app-loader__spinner {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid rgba(10, 10, 10, .12);
+  border-top-color: #D11F2B;
+  animation: loader-spin .8s linear infinite;
+}
+
+@keyframes loader-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loader--simple .app-loader__spinner { animation-duration: 2s; }
+}

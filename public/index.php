@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v191';
+$assetVersion = 'v192';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -120,7 +120,9 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
             </div>
         </div>
         <p class="app-loader__credit">Développé par Prime Vision Solutions · 2026</p>
+        <span class="app-loader__spinner" aria-hidden="true"></span>
     </div>
+    <script src="assets/js/loader-mode.js?v=<?= $e($assetVersion) ?>"></script>
 
     <div id="map" role="application" aria-label="Carte des livraisons"></div>
 

@@ -133,6 +133,11 @@ export function initAuth() {
     })
     .then((result) => {
       demarre = true;
+      // Mémorise « connecté » pour choisir le loader au prochain lancement (complet seulement si déconnecté).
+      try {
+        if (result.outcome === 'session') localStorage.setItem('pl-session-active', '1');
+        else if (result.outcome === 'unauthenticated') localStorage.removeItem('pl-session-active');
+      } catch { /* stockage indisponible */ }
       return result;
     });
 }
@@ -225,6 +230,7 @@ export function demanderStockagePersistant() {
 }
 
 export function apresConnexion(data, motDePasseSaisi) {
+  try { localStorage.setItem('pl-session-active', '1'); } catch { /* stockage indisponible */ }
   utilisateur = data?.utilisateur ?? null;
   entreprise = data?.entreprise ?? null;
   setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
@@ -278,6 +284,7 @@ export function getMotDePasseTemporaire() {
  * l'écran « Connexion » s'affiche.
  */
 export function apresDeconnexion() {
+  try { localStorage.removeItem('pl-session-active'); } catch { /* stockage indisponible */ }
   utilisateur = null;
   entreprise = null;
   motDePasseTemporaire = null;

@@ -6,7 +6,7 @@
 'use strict';
 
 const VERSION = 'prime-v167';
-const ASSET_VERSION = 'v191';
+const ASSET_VERSION = 'v192';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -107,6 +107,7 @@ const SHELL_ASSETS = [
   '/assets/js/history-store.js',
   '/assets/js/install.js',
   '/assets/js/loader.js',
+  '/assets/js/loader-mode.js',
   '/assets/js/live-actions.js',
   '/assets/js/live-direct.js',
   '/assets/js/live-position.js',
