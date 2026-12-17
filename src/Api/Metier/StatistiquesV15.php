@@ -4,6 +4,7 @@ declare(strict_types=1);
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Services\Statistiques\Apercu;
+use PrimeLogistics\Services\Statistiques\CacheStatistiques;
 use PrimeLogistics\Services\Statistiques\Chauffeurs;
 use PrimeLogistics\Services\Statistiques\Filtres;
 use PrimeLogistics\Services\Statistiques\Magasins;
@@ -16,10 +17,17 @@ use PrimeLogistics\Services\Statistiques\Tournees;
  * Chaque action reçoit { periode: '7j'|'30j'|'3m'|'annee', tournee_id?, chauffeur_id? } ; l'entreprise vient de la session.
  */
 $statsSection = static function (string $action, callable $fabrique) use ($router, $sessionOuRefusee, $pdoDeSession): void {
-    $router->register($action, static function (Request $request) use ($fabrique, $sessionOuRefusee, $pdoDeSession): void {
+    $router->register($action, static function (Request $request) use ($action, $fabrique, $sessionOuRefusee, $pdoDeSession): void {
         $session = $sessionOuRefusee();
         $filtres = Filtres::depuis((string) $session['entreprise_id'], $request->json());
-        Response::success(['stats' => $fabrique($pdoDeSession($session), $filtres)]);
+        // Perf : agrégats gardés 5 minutes (invalidés par toute fin de tournée, livraison ou import).
+        $cache = new CacheStatistiques(CacheStatistiques::dossierParDefaut());
+        $stats = $cache->lire($action, $filtres);
+        if ($stats === null) {
+            $stats = $fabrique($pdoDeSession($session), $filtres);
+            $cache->ecrire($action, $filtres, $stats);
+        }
+        Response::success(['stats' => $stats]);
     });
 };
 

@@ -15,10 +15,6 @@ final class Apercu extends Base
         JOIN livraisons l ON l.id = ll.livraison_id
         JOIN arrets a ON a.id = l.arret_id
         JOIN tournees t ON t.id = a.tournee_id';
-    private const JOINTURE_PREPARES = 'FROM preparation_lignes pl
-        JOIN preparations p ON p.id = pl.preparation_id
-        JOIN tournees t ON t.entreprise_id = p.entreprise_id
-            AND (t.id = p.tournee_id OR (p.tournee_id IS NULL AND t.affectation_id = p.affectation_id))';
 
     /** @return array<string, mixed> */
     public function calculer(Filtres $f): array
@@ -165,9 +161,10 @@ final class Apercu extends Base
             $j['perimes'] = (int) $r['n'];
             $jour[(string) $r['d']] = $j;
         }
+        [$prepares, $paramsPrepares] = $this->preparationsParTournee('t.date AS d, pl.quantite AS q', $w, $p);
         foreach ($this->lignes(
-            'SELECT t.date AS d, COALESCE(SUM(pl.quantite), 0) AS n ' . self::JOINTURE_PREPARES . " WHERE $w GROUP BY t.date",
-            $p
+            "SELECT d, COALESCE(SUM(q), 0) AS n FROM $prepares GROUP BY d",
+            $paramsPrepares
         ) as $r) {
             $j = $jour[(string) $r['d']] ??= $nouveau();
             $j['prepares'] = (int) $r['n'];

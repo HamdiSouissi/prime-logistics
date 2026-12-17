@@ -287,6 +287,17 @@ if ($action !== 'ping') {
     }
 }
 
+// Perf : un succès d'une action qui change les chiffres efface le cache statistiques de l'entreprise.
+if ($sessionCourante !== null && \PrimeLogistics\Services\Statistiques\CacheStatistiques::actionInvalidante($action)) {
+    $entrepriseCache = (string) ($sessionCourante['entreprise_id'] ?? '');
+    register_shutdown_function(static function () use ($entrepriseCache): void {
+        $code = http_response_code();
+        if ($entrepriseCache !== '' && ($code === false || $code < 400)) {
+            \PrimeLogistics\Services\Statistiques\CacheStatistiques::invalider($entrepriseCache);
+        }
+    });
+}
+
 try {
     $router->dispatch();
 } catch (Throwable $error) {

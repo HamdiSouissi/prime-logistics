@@ -47,13 +47,10 @@ final class Magasins extends Base
              WHERE $w AND ll.type = 'bl' AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id",
             $p
         );
+        [$sousRequete, $paramsPrepares] = $this->preparationsParTournee('pr.lieu_id AS id, pl.quantite AS q', $w, $p);
         $prepares = $this->parLieu(
-            "SELECT pr.lieu_id AS id, COALESCE(SUM(pl.quantite), 0) AS n
-             FROM preparation_lignes pl JOIN preparations pr ON pr.id = pl.preparation_id
-             JOIN tournees t ON t.entreprise_id = pr.entreprise_id
-                AND (t.id = pr.tournee_id OR (pr.tournee_id IS NULL AND t.affectation_id = pr.affectation_id))
-             WHERE $w GROUP BY pr.lieu_id",
-            $p
+            "SELECT id, COALESCE(SUM(q), 0) AS n FROM $sousRequete GROUP BY id",
+            $paramsPrepares
         );
 
         $out = [];

@@ -38,13 +38,14 @@ final class Produits extends Base
             ];
         }
 
-        foreach ($this->lignes(
-            "SELECT COALESCE(pl.produit_id, pl.code_barres, pl.libelle) AS cle, MAX(pl.libelle) AS libelle, SUM(pl.quantite) AS n
-             FROM preparation_lignes pl JOIN preparations pr ON pr.id = pl.preparation_id
-             JOIN tournees t ON t.entreprise_id = pr.entreprise_id
-                AND (t.id = pr.tournee_id OR (pr.tournee_id IS NULL AND t.affectation_id = pr.affectation_id))
-             WHERE $w GROUP BY cle",
+        [$sousRequete, $paramsPrepares] = $this->preparationsParTournee(
+            'COALESCE(pl.produit_id, pl.code_barres, pl.libelle) AS cle, pl.libelle AS libelle, pl.quantite AS q',
+            $w,
             $p
+        );
+        foreach ($this->lignes(
+            "SELECT cle, MAX(libelle) AS libelle, SUM(q) AS n FROM $sousRequete GROUP BY cle ORDER BY cle",
+            $paramsPrepares
         ) as $r) {
             $cle = (string) $r['cle'];
             $produits[$cle] ??= ['nom' => (string) $r['libelle'], 'perimes' => 0, 'manquants' => 0, 'refus' => 0, 'livres' => 0];

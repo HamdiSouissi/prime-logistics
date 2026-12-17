@@ -1,0 +1,102 @@
+---- SELECT t.date AS d, SUM(a.statut = 'fait') AS faits, SUM(a.statut = 'echec') AS echecs, SUM(a.statut = 'fait' 
+   SIMPLE     a                  type=ALL    key=NULL                         rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT t.date, t.depart_reel, t.fin_reelle, t.fin_prevue, t.duree_prevue_s, t.pauses_s, t.distance_m FROM tour
+   SIMPLE     t                  type=range  key=idx_tournee_entreprise       rows=12
+---- SELECT t.date AS d, COALESCE(SUM(ll.qte_finale), 0) AS n FROM livraison_lignes ll JOIN livraisons l ON l.id = 
+   SIMPLE     ll                 type=ALL    key=NULL                         rows=1
+   SIMPLE     l                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     a                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT d, COALESCE(SUM(q), 0) AS n FROM (SELECT t.date AS d, pl.quantite AS q FROM preparation_lignes pl JOIN 
+   PRIMARY    <derived2>         type=ALL    key=NULL                         rows=138
+   DERIVED    t                  type=range  key=idx_tournee_statut_date      rows=12
+   DERIVED    pr                 type=ref    key=idx_preparation_tournee      rows=3
+   DERIVED    pl                 type=ref    key=idx_pl_preparation           rows=3
+   UNION      t                  type=range  key=idx_tournee_entreprise       rows=12
+   UNION      pr                 type=ref    key=idx_preparation_affectation  rows=6
+   UNION      pl                 type=ref    key=idx_pl_preparation           rows=3
+---- SELECT AVG(t.sur_place_s) AS sur_place, AVG(t.conduite_s) AS conduite, AVG(t.pauses_s) AS pause, (SELECT AVG(T
+   PRIMARY    t                  type=range  key=idx_tournee_entreprise       rows=12
+   SUBQUERY   c                  type=ALL    key=NULL                         rows=1
+   SUBQUERY   t2                 type=eq_ref key=PRIMARY                      rows=1
+---- SELECT WEEKDAY(a.arrivee_reelle) AS jour, GREATEST(6, LEAST(14, FLOOR(HOUR(a.arrivee_reelle) / 2) * 2)) AS tra
+   SIMPLE     a                  type=ALL    key=NULL                         rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT COALESCE(NULLIF(TRIM(a.motif_echec), ''), 'Non précisé') AS motif, COUNT(*) AS n FROM arrets a JOIN t
+   SIMPLE     a                  type=ALL    key=NULL                         rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT t.tournee_type_id AS id, MAX(t.tournee_type_nom) AS nom, COUNT(*) AS passages, AVG((SELECT COUNT(*) FRO
+   PRIMARY    t                  type=range  key=idx_tournee_entreprise       rows=12
+   DEPENDENT SUBQUERY a0                 type=ref    key=idx_arret_tournee            rows=1
+---- SELECT t.tournee_type_id AS id, SUM(a.statut = 'fait' AND a.arrivee_prevue IS NOT NULL AND a.arrivee_reelle IS
+   SIMPLE     a                  type=ALL    key=NULL                         rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT t.tournee_type_id AS id, t.depart_reel, t.fin_reelle, t.fin_prevue, t.duree_prevue_s, t.pauses_s FROM t
+   SIMPLE     t                  type=range  key=idx_tournee_entreprise       rows=12
+---- SELECT t.tournee_type_id AS id, AVG(TIMESTAMPDIFF(SECOND, c.debut, c.fin)) AS s FROM chargements c JOIN tourne
+   SIMPLE     c                  type=ALL    key=NULL                         rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT t.chauffeur_id AS id, MAX(u.nom) AS nom, COUNT(*) AS tournees, AVG(TIME_TO_SEC(TIME(t.depart_reel))) AS
+   SIMPLE     t                  type=range  key=idx_tournee_entreprise       rows=12
+   SIMPLE     u                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT t.chauffeur_id AS id, SUM(a.statut = 'fait') AS faits, SUM(a.statut = 'echec') AS echecs, SUM(a.statut 
+   SIMPLE     a                  type=ALL    key=NULL                         rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT t.chauffeur_id AS id, COUNT(*) AS n FROM livraison_lignes ll JOIN livraisons l ON l.id = ll.livraison_i
+   SIMPLE     ll                 type=index  key=idx_ll_livraison             rows=1
+   SIMPLE     l                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     a                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT t.chauffeur_id AS id, COUNT(*) AS total, SUM(EXISTS (SELECT 1 FROM medias m WHERE m.livraison_id = l.id
+   PRIMARY    l                  type=ALL    key=NULL                         rows=1
+   PRIMARY    a                  type=eq_ref key=PRIMARY                      rows=1
+   PRIMARY    t                  type=eq_ref key=PRIMARY                      rows=1
+   DEPENDENT SUBQUERY m2                 type=ref    key=idx_media_livraison          rows=1
+   DEPENDENT SUBQUERY m                  type=ref    key=idx_media_livraison          rows=1
+---- SELECT a.lieu_id AS id, MAX(l.numero) AS numero, MAX(COALESCE(a.lieu_nom, l.nom)) AS nom, MAX(l.enseigne) AS e
+   SIMPLE     a                  type=range  key=fk_arret_lieu                rows=1
+   SIMPLE     l                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     cc                 type=ref    key=fk_cc_arret                  rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT a.lieu_id AS id, COALESCE(SUM(ll.qte_finale), 0) AS n FROM livraison_lignes ll JOIN livraisons li ON li
+   SIMPLE     ll                 type=ALL    key=NULL                         rows=1
+   SIMPLE     li                 type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     a                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT a.lieu_id AS id, COUNT(*) AS n FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id J
+   SIMPLE     ll                 type=index  key=idx_ll_livraison             rows=1
+   SIMPLE     li                 type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     a                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT id, COALESCE(SUM(q), 0) AS n FROM (SELECT pr.lieu_id AS id, pl.quantite AS q FROM preparation_lignes pl
+   PRIMARY    <derived2>         type=ALL    key=NULL                         rows=138
+   DERIVED    t                  type=range  key=idx_tournee_statut_date      rows=12
+   DERIVED    pr                 type=ref    key=idx_preparation_tournee      rows=3
+   DERIVED    pl                 type=ref    key=idx_pl_preparation           rows=3
+   UNION      t                  type=range  key=idx_tournee_entreprise       rows=12
+   UNION      pr                 type=ref    key=idx_preparation_affectation  rows=6
+   UNION      pl                 type=ref    key=idx_pl_preparation           rows=3
+---- SELECT COALESCE(ll.produit_id, ll.code_barres, ll.libelle) AS cle, MAX(ll.libelle) AS libelle, COALESCE(SUM(CA
+   SIMPLE     ll                 type=ALL    key=NULL                         rows=1
+   SIMPLE     li                 type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     a                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT cle, MAX(libelle) AS libelle, SUM(q) AS n FROM (SELECT COALESCE(pl.produit_id, pl.code_barres, pl.libel
+   PRIMARY    <derived2>         type=ALL    key=NULL                         rows=138
+   DERIVED    t                  type=range  key=idx_tournee_statut_date      rows=12
+   DERIVED    pr                 type=ref    key=idx_preparation_tournee      rows=3
+   DERIVED    pl                 type=ref    key=idx_pl_preparation           rows=3
+   UNION      t                  type=range  key=idx_tournee_entreprise       rows=12
+   UNION      pr                 type=ref    key=idx_preparation_affectation  rows=6
+   UNION      pl                 type=ref    key=idx_pl_preparation           rows=3
+---- SELECT COALESCE(NULLIF(TRIM(ll.motif), ''), 'Non précisé') AS motif_lib, COUNT(*) AS n FROM livraison_lignes
+   SIMPLE     ll                 type=ALL    key=NULL                         rows=1
+   SIMPLE     li                 type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     a                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1
+---- SELECT DATE_SUB(t.date, INTERVAL WEEKDAY(t.date) DAY) AS lundi, WEEK(t.date, 3) AS numero, COALESCE(SUM(ll.qte
+   SIMPLE     ll                 type=ALL    key=NULL                         rows=1
+   SIMPLE     li                 type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     a                  type=eq_ref key=PRIMARY                      rows=1
+   SIMPLE     t                  type=eq_ref key=PRIMARY                      rows=1

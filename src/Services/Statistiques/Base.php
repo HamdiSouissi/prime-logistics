@@ -28,6 +28,25 @@ abstract class Base
         return $this->lignes($sql, $params)[0] ?? [];
     }
 
+    /**
+     * Perf : lignes de préparation rattachées à leur tournée, en deux branches disjointes réunies par UNION ALL
+     * (tournée directe, ou affectation quand la préparation n'a pas encore de tournée). Remplace une jointure
+     * avec OR qui empêchait l'usage des index ; le résultat est strictement le même.
+     *
+     * @param list<mixed> $p paramètres de $w
+     * @return array{0: string, 1: list<mixed>} table dérivée « u » et ses paramètres (ceux de $w, deux fois)
+     */
+    protected function preparationsParTournee(string $colonnes, string $w, array $p): array
+    {
+        $de = 'FROM preparation_lignes pl JOIN preparations pr ON pr.id = pl.preparation_id
+            JOIN tournees t ON t.entreprise_id = pr.entreprise_id AND ';
+        $sql = "(SELECT $colonnes $de t.id = pr.tournee_id WHERE $w
+            UNION ALL
+            SELECT $colonnes $de t.affectation_id = pr.affectation_id WHERE pr.tournee_id IS NULL AND $w) u";
+
+        return [$sql, [...$p, ...$p]];
+    }
+
     protected function pct(int|float|string|null $partie, int|float|string|null $total, int $decimales = 1): ?float
     {
         $total = (float) $total;
