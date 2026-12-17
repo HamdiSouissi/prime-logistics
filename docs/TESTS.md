@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (état V1.4, 13/12/2026)
+# Tests — Prime Logistics (passe complète du 17/12/2026 : 74 suites sur 74 OK ; corrigées : PwaTest, route-style)
 
 ## Comment lancer
 
