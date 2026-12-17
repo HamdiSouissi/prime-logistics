@@ -140,3 +140,20 @@
   --color-warning-text: var(--color-traffic-text);
   --color-logo-red: var(--color-brand-red);
 }
+
+/* Page Statistiques (bureau) : couleurs de la maquette, valeurs inchangées. */
+:root {
+  --stat-ink: #1D1D1F;
+  --stat-muted: #515154;
+  --stat-body: #3A3A3C;
+  --stat-dark: #17181B;
+  --stat-dark-text: #D1D1D6;
+  --stat-dark-accent: #7FE3EC;
+  --stat-good: #1B6B2F;
+  --stat-alert: #A61B15;
+  --stat-white: #fff;
+  --stat-black: #0A0A0A;
+  --stat-dot-red: #FF5F57;
+  --stat-dot-yellow: #FEBC2E;
+  --stat-dot-green: #28C840;
+}

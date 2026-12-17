@@ -64,8 +64,9 @@ test('Arrivé au premier point : tronçon entrant noir 7 sur halo 11, reste poin
   assert.equal(styles[0].weight, 7);
   assert.equal(styles[0].halo, '#FFFFFF');
   assert.equal(styles[0].haloWeight, 11);
-  assert.deepEqual(styles.slice(1).map((item) => item.dashArray), Array(4).fill('1 10'));
-  assert.equal(styles[1].opacity, 0.6);
+  // v181 (b3d3fce) : en cours de tournée, le trajet à venir est en trait plein.
+  assert.deepEqual(styles.slice(1).map((item) => item.dashArray), Array(4).fill(null));
+  assert.equal(styles[1].opacity, 1);
 });
 
 test('Terminé puis échec : parcouru gris, en cours noir, reste pointillé', () => {
@@ -76,8 +77,8 @@ test('Terminé puis échec : parcouru gris, en cours noir, reste pointillé', ()
   assert.equal(styles[2].color, '#0A0A0A');
   assert.equal(styles[4].color, '#0A0A0A');
   assert.equal(styles[0].halo, null);
-  assert.equal(styles[4].opacity, 0.6);
-  assert.equal(styles[4].dashArray, '1 10');
+  assert.equal(styles[4].opacity, 1);
+  assert.equal(styles[4].dashArray, null);
 });
 
 test('un arrêt sauté est parcouru comme un échec', () => {
