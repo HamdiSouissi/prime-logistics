@@ -40,7 +40,9 @@ final class Response
             $imageSources[] = 'https://' . $host;
         }
 
-        // Leaflet positionne ses tuiles et marqueurs avec des styles en ligne : style-src doit les autoriser.
+        // Styles : aucune balise <style> ni feuille externe n'est acceptée (style-src 'self').
+        // Seuls les attributs style="" restent permis (style-src-attr) : Leaflet et quelques gabarits
+        // SVG en ont besoin, et un attribut de style ne peut pas exécuter de script.
         $policy = implode('; ', [
             "default-src 'self'",
             "base-uri 'self'",
@@ -49,7 +51,8 @@ final class Response
             "form-action 'self'",
             "script-src 'self' 'wasm-unsafe-eval'",
             "worker-src 'self'",
-            "style-src 'self' 'unsafe-inline'",
+            "style-src 'self'",
+            "style-src-attr 'unsafe-inline'",
             "font-src 'self' data:",
             'img-src ' . implode(' ', array_unique($imageSources)),
             "connect-src 'self'",
