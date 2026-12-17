@@ -309,7 +309,9 @@ export function tuilePhoto({
   }
 
   if (src) {
-    btn.append(el('img', { attrs: { src, alt: '' } }));
+    // Perf : la vignette demande la miniature (taille=mini) ; la visionneuse garde la photo entière.
+    const vignette = /^api\/\?action=medias\.get&/.test(src) ? `${src}&taille=mini` : src;
+    btn.append(el('img', { attrs: { src: vignette, alt: '', loading: 'lazy', decoding: 'async' } }));
   }
 
   if (!compact) {
