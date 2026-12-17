@@ -777,10 +777,28 @@ const environment = dataset.env === 'prod' ? 'prod' : 'dev';
 // couvre l'attente (auth.me part immédiatement, résultat appliqué après).
 const authOutcome = initAuth();
 
+// Perf : la sauvegarde (JSON de toute la tournée + tracé) ne part que si les données ont changé,
+// regroupée en une écriture, et forcée quand l'application passe en arrière-plan.
+let derniereSauvegarde = { depot: null, stops: null, tour: null, liveTour: null };
+let minuterieSauvegarde = 0;
+function sauvegarderEtatLocal() {
+  window.clearTimeout(minuterieSauvegarde);
+  minuterieSauvegarde = 0;
+  const state = getState();
+  if (state.depot !== derniereSauvegarde.depot || state.stops !== derniereSauvegarde.stops || state.tour !== derniereSauvegarde.tour) {
+    saveLocalState(environment, state.depot, state.stops, state.tour);
+  }
+  if (state.liveTour !== derniereSauvegarde.liveTour) saveLiveTour(environment, state.liveTour);
+  derniereSauvegarde = { depot: state.depot, stops: state.stops, tour: state.tour, liveTour: state.liveTour };
+}
+window.addEventListener('pagehide', sauvegarderEtatLocal);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sauvegarderEtatLocal(); });
+
 subscribe(() => {
   const state = getState();
-  saveLocalState(environment, state.depot, state.stops, state.tour);
-  saveLiveTour(environment, state.liveTour);
+  const change = state.depot !== derniereSauvegarde.depot || state.stops !== derniereSauvegarde.stops
+    || state.tour !== derniereSauvegarde.tour || state.liveTour !== derniereSauvegarde.liveTour;
+  if (change && !minuterieSauvegarde) minuterieSauvegarde = window.setTimeout(sauvegarderEtatLocal, 250);
   render();
 });
 

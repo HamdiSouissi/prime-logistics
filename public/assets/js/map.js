@@ -475,14 +475,6 @@ export function initMap(dataset) {
     crossOrigin: true,
   }).addTo(map);
 
-  // Voile hors France + noms des villes et des rues sur la France uniquement (une seule couche en cache).
-  // Chargée à la demande, après l'affichage de la carte : le contour (175 Ko) ne ralentit pas le démarrage.
-  const chargerCoucheFrance = () => import('./carte-france.js')
-    .then(({ creerCoucheFrance }) => { if (map) creerCoucheFrance(L, map, tiles.url).addTo(map); })
-    .catch(() => { /* Couche facultative : la carte reste utilisable sans. */ });
-  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(chargerCoucheFrance, { timeout: 2500 });
-  else window.setTimeout(chargerCoucheFrance, 800);
-
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
   // Couche séparée : le marqueur GPS survit aux redessins liés aux adresses.

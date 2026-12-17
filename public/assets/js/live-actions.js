@@ -688,6 +688,8 @@ export function openNavigationSettings() {
 }
 
 const SETTLED = new Set(['done', 'failed', 'skipped']);
+/** Identifiant technique du dépôt ajouté comme dernier arrêt imposé lors d'un recalcul. */
+const ID_RETOUR_DEPOT = '__retour_depot__';
 
 /**
  * Découpe la tournée en cours pour « Réorganiser » : arrêts verrouillés (livrés, échecs,
@@ -773,15 +775,28 @@ async function replanRemaining({ fixedOrder = null, signal = null } = {}) {
   if (!origin || remaining.length === 0) return null;
 
   const learned = await predictionInputs(current.settings ?? {}, remaining);
+  // Le serveur referme la boucle sur le point de départ du calcul (ici ma position, pas le
+  // dépôt). Avec retour au dépôt, le vrai dépôt devient donc un dernier arrêt imposé.
+  const depotReel = tour.depot && Number.isFinite(Number(tour.depot.lat)) ? tour.depot : null;
+  const retourDepot = Boolean(depotReel) && tour.plan?.returnToDepot !== false;
+  const stopsApi = remaining.map((stop) => ({
+    id: stop.id, label: stop.label, lat: stop.lat, lng: stop.lon, placeId: stop.placeId,
+  }));
+  const ordreApi = remaining.map((stop) => stop.id);
+  const serviceApi = [...learned.serviceS];
+  if (retourDepot) {
+    stopsApi.push({ id: ID_RETOUR_DEPOT, label: 'Dépôt', lat: depotReel.lat, lng: depotReel.lon ?? depotReel.lng });
+    ordreApi.push(ID_RETOUR_DEPOT);
+    serviceApi.push(0);
+  }
   const result = await apiRequest('optimize', {
     depot: { lat: origin.lat, lng: origin.lon ?? origin.lng },
-    stops: remaining.map((stop) => ({
-      id: stop.id, label: stop.label, lat: stop.lat, lng: stop.lon, placeId: stop.placeId,
-    })),
+    stops: stopsApi,
     depart_at: new Date().toISOString(),
-    service_s: learned.serviceS,
+    service_s: serviceApi,
     leg_factors: learned.legFactors,
-    ...(fixedOrder ? { fixed_order: remaining.map((stop) => stop.id) } : {}),
+    return_to_depot: !retourDepot && tour.plan?.returnToDepot !== false,
+    ...(fixedOrder || retourDepot ? { fixed_order: ordreApi } : {}),
   }, signal ? { signal } : {});
   const ordered = result.order.map((index) => remaining[index]).filter(Boolean);
   const serviceById = new Map(remaining.map((stop, index) => [stop.id, learned.serviceS[index]]));

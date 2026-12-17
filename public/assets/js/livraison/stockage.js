@@ -56,7 +56,10 @@ function ouvrirDb() {
       };
       req.onsuccess = () => {
         const db = req.result;
-        db.onversionchange = () => db.close();
+        // iOS ferme parfois la connexion en arrière-plan : on l'oublie pour la rouvrir au prochain accès.
+        const oublier = () => { if (dbPromise) dbPromise = null; };
+        db.onversionchange = () => { db.close(); oublier(); };
+        db.onclose = oublier;
         resolve(db);
       };
       req.onerror = () => {
@@ -77,7 +80,17 @@ function ouvrirDb() {
 
 const supprimesMemo = new Map(STORES.map((s) => [s, new Set()]));
 
+/** Écriture/lecture avec une seule reprise si la connexion IndexedDB a été coupée (iOS). */
 async function execStoreResult(storeName, mode, fn) {
+  const premier = await execStoreResultUneFois(storeName, mode, fn);
+  if (premier.ok || idbIndisponible) return premier;
+  const nom = premier.error?.name;
+  if (nom === 'QuotaExceededError' || premier.error?.message === 'IDB_UNAVAILABLE') return premier;
+  dbPromise = null;
+  return execStoreResultUneFois(storeName, mode, fn);
+}
+
+async function execStoreResultUneFois(storeName, mode, fn) {
   try {
     const db = await ouvrirDb();
     if (!db) return { ok: false, error: new Error('IDB_UNAVAILABLE') };
@@ -115,7 +128,8 @@ async function execStoreResult(storeName, mode, fn) {
           tx.oncomplete = () => succeed(hasReq ? reqResult : res);
         }
       } catch (err) {
-        avertirStockageIndispo();
+        // Connexion fermée par le système : la reprise rouvrira la base, sans tout désactiver.
+        if (err?.name !== 'InvalidStateError' && err?.name !== 'TransactionInactiveError') avertirStockageIndispo();
         fail(err);
       }
     });
