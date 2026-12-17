@@ -543,6 +543,9 @@ export function initMap(dataset) {
     stopFollowUser();
     cadrageBloqueParUtilisateur = true;
   });
+  // Perf (lot 2) : classe posée sur <html> pendant le glisser et le zoom (fenêtres de verre allégées).
+  map.on('movestart zoomstart', () => document.documentElement.classList.add('carte-en-mouvement'));
+  map.on('moveend zoomend', () => document.documentElement.classList.remove('carte-en-mouvement'));
   map.on('zoomstart', () => {
     if (!programmaticMove) {
       stopFollowUser();

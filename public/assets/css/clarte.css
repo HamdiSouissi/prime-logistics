@@ -908,7 +908,9 @@ button.pl-chevron { padding: 0; border: 0; }
 .pl-btn--danger-text { color: var(--color-danger); }
 
 /* ===== Dynamic Island : animations rapides et file d'attente (29/11/2026) ===== */
-.island { touch-action: none; will-change: transform, opacity; }
+.island { touch-action: none; }
+/* will-change seulement pendant l'animation (entrée, sortie), jamais en permanence. */
+.island--in, .island--out { will-change: transform, opacity; }
 .island--in { animation: pl-island-pop 380ms cubic-bezier(.2, .9, .3, 1.2) both; }
 .island--in .island__seed { animation: island-seed 300ms var(--ease-out) both; }
 .island--in > .island__icon { animation: pl-island-icon 360ms 70ms cubic-bezier(.2, 1.25, .4, 1) both; }

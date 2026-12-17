@@ -157,3 +157,14 @@
   --stat-dot-yellow: #FEBC2E;
   --stat-dot-green: #28C840;
 }
+
+/* Perf (lot 2) : sur mobile, le flou du verre est plafonné à 20 px (coût GPU Android) ; ordinateur inchangé. */
+@media (max-width: 1023px) {
+  :root {
+    --lg-blur-24: 20px;
+    --lg-blur-30: 20px;
+    --lg-blur-36: 20px;
+    --lg-blur-40: 20px;
+    --lg-sat-200: 190%;
+  }
+}

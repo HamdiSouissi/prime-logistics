@@ -229,7 +229,7 @@ async function captures(browser, url, dossier) {
   });
 
   await lot(COMPTES.admin, { width: 1440, height: 900 }, async (page) => {
-    for (const [nom, bouton] of [['tournees', /^Tournées/], ['planning', 'Planning'], ['en-direct', 'En direct'], ['statistiques', 'Statistiques'], ['reglages', 'Réglages']]) {
+    for (const [nom, bouton] of [['points', /^Points/], ['tournees', /^Tournées/], ['planning', 'Planning'], ['en-direct', 'En direct'], ['statistiques', 'Statistiques'], ['reglages', 'Réglages']]) {
       ok(await capturer(page, dossier, `admin-ordinateur-${nom}`, async () => { await cliquer(page, bouton, { exact: false, dock: true }); }));
     }
   });
