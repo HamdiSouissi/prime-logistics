@@ -1535,7 +1535,7 @@ export function renderMap(state) {
   // par rapport au rendu précédent, et jamais dans un rendu qui vient de faire un fitBounds.
   const surlignageChange = state.highlightedStopId !== dernierSurlignageVvu;
   dernierSurlignageVvu = state.highlightedStopId;
-  if (state.highlightedStopId && !screenChanged && surlignageChange && !vientDeCadre) {
+  if (state.highlightedStopId && !screenChanged && surlignageChange && !vientDeCadre && !vueBureauGelee()) {
     const marker = stopMarkers.get(state.highlightedStopId);
     if (marker) {
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;

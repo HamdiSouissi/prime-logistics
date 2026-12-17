@@ -1764,7 +1764,7 @@ function dessinerCartePicker() {
 
   if (!picker.carteCadree && coords.length > 0 && picker.root) {
     picker.carteCadree = true;
-    cadrerFenetreBureau(carte, coords, { fenetreEl: picker.root, animate: false, forcer: true });
+    cadrerFenetreBureau(carte, coords, { fenetreEl: picker.root, animate: false });
   }
 }
 

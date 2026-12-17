@@ -510,6 +510,7 @@ function renderDetailTournee(root, tour) {
         fenetreEl: document.getElementById('endirect-screen'),
         hautEl: document.querySelector('#bureau-root .sd-float-back'),
         animate,
+        forcer: animate, // le bouton « Recentrer » (animé) reste manuel ; l'ouverture ne bouge pas la carte
       });
     };
     centrerCarte(false);
