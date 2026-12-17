@@ -606,6 +606,13 @@ const PERIODES_STATS = [
 ];
 
 /** Indicateurs : formats et sens du « mieux » (+1 = hausse favorable, -1 = baisse favorable). */
+const VUES_STATS = [
+  { cle: 'global', label: 'Global', type: null, titre: '' },
+  { cle: 'tournees', label: 'Tournées', type: 'tournee', titre: 'PAR TOURNÉE' },
+  { cle: 'chauffeurs', label: 'Chauffeurs', type: 'chauffeur', titre: 'PAR CHAUFFEUR' },
+  { cle: 'points', label: 'Points', type: 'point', titre: 'PAR POINT' },
+];
+
 const INDICATEURS_STATS = [
   { cle: 'ponctualite_pct', titre: 'Ponctualité créneaux', mieux: 1, format: (v) => `${formaterNombreStats(v)} %`, delta: (d) => `${signeStats(d)} pt` },
   { cle: 'ecart_fin_min', titre: 'Écart fin prévue / réelle', mieux: -1, format: (v) => `${v > 0 ? '+' : ''}${formaterNombreStats(v)} min`, delta: (d) => `${signeStats(d)} min` },
@@ -636,6 +643,8 @@ export function renderStatistiques(root) {
   ]);
 
   let periodeActive = '4s';
+  let vueActive = 'global';
+  let filtre = null; // { type, id, nom } : une ligne du classement choisie
   let numeroChargement = 0;
 
   const onglets = PERIODES_STATS.map(({ cle, label }) => el('button', {
@@ -656,6 +665,32 @@ export function renderStatistiques(root) {
       },
     },
   }));
+
+  const ongletsVues = VUES_STATS.map(({ cle, label }) => el('button', {
+    type: 'button',
+    className: `st-onglet${cle === vueActive ? ' lens' : ''}`,
+    text: label,
+    attrs: { role: 'tab', 'aria-selected': String(cle === vueActive) },
+    on: {
+      click: () => {
+        if (vueActive === cle) return;
+        vueActive = cle;
+        filtre = null;
+        ongletsVues.forEach((b, i) => {
+          const choisi = VUES_STATS[i].cle === cle;
+          b.classList.toggle('lens', choisi);
+          b.setAttribute('aria-selected', String(choisi));
+        });
+        void charger();
+      },
+    },
+  }));
+
+  const puceFiltre = el('div', { className: 'st-filtre', attrs: { hidden: true } });
+  const titreListe = el('p', { className: 'cap', text: '', attrs: { hidden: true } });
+  const blocListe = el('div', { className: 'gc st-liste', attrs: { hidden: true } });
+  const titreBarres = el('p', { className: 'cap', text: 'DURÉE MOYENNE PAR TOURNÉE TYPE' });
+  const titreReco = el('p', { className: 'cap', text: 'RECOMMANDATIONS' });
 
   const cartes = INDICATEURS_STATS.map((ind) => {
     const val = el('div', { className: 'num st-k-val', text: '—' });
@@ -700,7 +735,58 @@ export function renderStatistiques(root) {
     resume.textContent = '';
   };
 
+  const afficherListe = (s) => {
+    const vue = VUES_STATS.find((v) => v.cle === vueActive);
+    const global = vueActive === 'global';
+    const avecBarres = global || filtre !== null;
+    titreBarres.hidden = !(global || (filtre && filtre.type !== 'point'));
+    blocBarres.hidden = titreBarres.hidden;
+    titreReco.hidden = !global;
+    blocReco.hidden = !global;
+    titreListe.hidden = global;
+    blocListe.hidden = global;
+    titreListe.textContent = vue?.titre ?? '';
+    if (avecBarres && filtre) {
+      puceFiltre.hidden = false;
+      puceFiltre.replaceChildren(
+        el('span', { text: filtre.nom }),
+        el('button', {
+          type: 'button',
+          className: 'st-filtre__x',
+          text: '✕',
+          attrs: { 'aria-label': 'Retirer le filtre' },
+          on: { click: () => { filtre = null; void charger(); } },
+        }),
+      );
+    } else {
+      puceFiltre.hidden = true;
+    }
+    if (global) return;
+    const lignes = Array.isArray(s.classement) ? s.classement : [];
+    blocListe.replaceChildren(...(lignes.length > 0 ? lignes.map((l) => {
+      const actif = filtre !== null && filtre.id === l.id;
+      return el('button', {
+        type: 'button',
+        className: `st-ligne${actif ? ' is-actif' : ''}`,
+        attrs: { 'aria-pressed': String(actif) },
+        on: {
+          click: () => {
+            filtre = actif ? null : { type: vue.type, id: l.id, nom: l.nom };
+            void charger();
+          },
+        },
+      }, [
+        el('span', { className: 'st-ligne__nom' }, [
+          el('span', { className: 'st-ligne__titre', text: l.nom }),
+          el('span', { className: 'sub st-ligne__sous', text: `${l.livraisons} livraison${l.livraisons > 1 ? 's' : ''} · ${l.tournees} tournée${l.tournees > 1 ? 's' : ''}${l.echecs > 0 ? ` · ${l.echecs} échec${l.echecs > 1 ? 's' : ''}` : ''}` }),
+        ]),
+        el('span', { className: 'num st-ligne__val', text: l.ponctualite_pct === null ? '—' : `${formaterNombreStats(l.ponctualite_pct)} %` }),
+      ]);
+    }) : [el('p', { className: 'sub st-vide', text: 'Aucune donnée sur la période.' })]));
+  };
+
   const afficher = (s) => {
+    afficherListe(s);
     const mesures = s.indicateurs ?? {};
     cartes.forEach(({ ind, val, delta }) => {
       const m = mesures[ind.cle] ?? {};
@@ -745,7 +831,11 @@ export function renderStatistiques(root) {
     const mien = ++numeroChargement;
     root.setAttribute('aria-busy', 'true');
     try {
-      const data = await apiRequest('stats.bureau', { periode: periodeActive }, { bypassCache: true });
+      const data = await apiRequest('stats.bureau', {
+        periode: periodeActive,
+        vue: vueActive,
+        filtre: filtre ? { type: filtre.type, id: filtre.id } : null,
+      }, { bypassCache: true });
       if (mien !== numeroChargement || !root.isConnected) return;
       const s = data?.stats;
       if (!s) {
@@ -763,11 +853,15 @@ export function renderStatistiques(root) {
 
   const corps = el('div', { className: 'win-body' }, [
     el('div', { className: 'lg st-periode', attrs: { role: 'tablist', 'aria-label': 'Période' } }, onglets),
+    el('div', { className: 'lg st-periode st-vues', attrs: { role: 'tablist', 'aria-label': 'Vue' } }, ongletsVues),
+    puceFiltre,
     resume,
     el('div', { className: 'st-grid' }, cartes.map((c) => c.carte)),
-    el('p', { className: 'cap', text: 'DURÉE MOYENNE PAR TOURNÉE TYPE' }),
+    titreListe,
+    blocListe,
+    titreBarres,
     blocBarres,
-    el('p', { className: 'cap', text: 'RECOMMANDATIONS' }),
+    titreReco,
     blocReco,
   ]);
 

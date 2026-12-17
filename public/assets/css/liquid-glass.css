@@ -5075,6 +5075,91 @@ body.role-bureau [data-ecran="statistiques"] .st-reco__row + .st-reco__row {
   border-top: .5px solid rgba(0, 0, 0, .1);
 }
 
+body.role-bureau [data-ecran="statistiques"] [hidden] { display: none !important; }
+
+body.role-bureau [data-ecran="statistiques"] .st-vues {
+  margin-top: 8px;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-filtre {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 4px 0;
+  padding: 4px 6px 4px 12px;
+  border-radius: 14px;
+  background: rgba(10, 108, 224, .1);
+  color: #0A6CE0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-filtre[hidden] { display: none; }
+
+body.role-bureau [data-ecran="statistiques"] .st-filtre__x {
+  border: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: rgba(10, 108, 224, .15);
+  color: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-liste {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-ligne {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-ligne + .st-ligne {
+  border-top: .5px solid rgba(0, 0, 0, .08);
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-ligne.is-actif {
+  background: rgba(10, 108, 224, .08);
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-ligne__nom {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-ligne__titre {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-ligne__sous { font-size: 12px; }
+
+body.role-bureau [data-ecran="statistiques"] .st-ligne__val {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+body.role-bureau [data-ecran="statistiques"] .st-vide { padding: 12px; margin: 0; }
+
 body.role-bureau [data-ecran="statistiques"] .st-resume {
   margin: 8px 4px 0;
   font-size: 12px;

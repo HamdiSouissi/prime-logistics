@@ -13,6 +13,8 @@ $router->register('stats.bureau', static function (Request $request) use ($sessi
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $periode = is_string($payload['periode'] ?? null) ? (string) $payload['periode'] : '4s';
+    $vue = is_string($payload['vue'] ?? null) ? (string) $payload['vue'] : 'global';
+    $filtre = is_array($payload['filtre'] ?? null) ? $payload['filtre'] : null;
     $service = new StatistiquesService($pdoDeSession($session));
-    Response::success(['stats' => $service->calculer((string) $session['entreprise_id'], $periode)]);
+    Response::success(['stats' => $service->calculer((string) $session['entreprise_id'], $periode, $vue, $filtre)]);
 });
