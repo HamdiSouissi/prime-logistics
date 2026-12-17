@@ -100,6 +100,14 @@ function depotVueBureau(state) {
   return null;
 }
 
+/** Bureau ordinateur : premier cadrage à 100 km autour du dépôt, depuis N'IMPORTE QUEL écran (toutes les
+ *  pages partagent alors la même vue, celle de Points / Tournées / Planning), puis la vue reste figée. */
+function figerVueBureauSiBesoin(state) {
+  if (vueBureauFixee || !estBureauOrdinateur()) return;
+  const centre = depotVueBureau(state);
+  if (centre && cadrerRayonDepot(centre)) vueBureauFixee = true;
+}
+
 /** Cadre un disque de 100 km de rayon autour du dépôt (sans animation). */
 function cadrerRayonDepot(centre, animer = false) {
   const taille = map.getSize();
@@ -1172,6 +1180,8 @@ export function renderMap(state) {
 
   const bureauInteractif = state.screen === 'endirect' || state.screen === 'tourtype' || state.screen === 'repartition';
   setMapInteractive(!modeBureauCarte || bureauInteractif || estBureauOrdinateur());
+
+  figerVueBureauSiBesoin(state);
 
   markersLayer.clearLayers();
   if (!(modeBureauCarte && bodyHasClass('role-bureau') && state.screen === 'tourtypes')) tracesTourTypesLayer?.clearLayers();
