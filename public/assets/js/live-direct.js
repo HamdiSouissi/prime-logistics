@@ -6,7 +6,7 @@
 import { clear, el, icon } from './ui/dom.js';
 import { iconeLv } from './livraison/ui.js';
 import { formatHeure24 } from './ui/format.js';
-import { apiRequest, formaterErreurApi } from './api.js';
+import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { notifierBureau } from './liquid-glass.js';
@@ -39,6 +39,7 @@ const toursParId = new Map();  // dernière réponse par id, pour l'écran de d�
 const echecsAcquittes = new Set(); // échecs déjà fermés ou ouverts par l'utilisateur
 let dernierSuccesLf = '--:--';
 let dejaCharge = false;
+let dernierDessinLf = 0; // instant du dernier redessin complet (un redessin au moins par minute)
 
 function couleurPour(tour) {
   return couleurTournee(tour?.tournee_type?.nom);
@@ -638,6 +639,13 @@ export async function chargerEnDirect({ fenetre, onClickTour, onCharge = surChar
     const data = await apiRequest('live.today');
     if (gen !== generation) return;
     publierLive(data);
+    // Perf : réponse inchangée (304) et fenêtre à jour : on ne redessine pas (au plus une minute sans redessin).
+    if (dejaCharge && estReponseInchangee(data) && estEnLigne() && !fenetre.querySelector('.sd-offline')
+      && Date.now() - dernierDessinLf < 60_000) {
+      dernierSuccesLf = formatHeure24(new Date());
+      return;
+    }
+    dernierDessinLf = Date.now();
     const liste = Array.isArray(data?.tours) ? data.tours : [];
     toursParId.clear();
     for (const tour of liste) {

@@ -274,5 +274,14 @@ $router->register('live.today', static function (Request $request) use ($session
             'arrets' => [],
         ];
     }
-    Response::success(['tours' => $liste]);
+    // Perf : ETag sur le contenu (sans l'âge de la position, qui change à chaque seconde et n'est pas affiché) ;
+    // le client renvoie If-None-Match et reçoit 304 sans corps tant que rien n'a bougé.
+    $pourEtag = array_map(static function (array $tournee): array {
+        if (isset($tournee['position']['age_s'])) {
+            unset($tournee['position']['age_s']);
+        }
+        return $tournee;
+    }, $liste);
+    $etag = sha1((string) json_encode($pourEtag, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+    Response::successAvecEtag(['tours' => $liste], $etag);
 });

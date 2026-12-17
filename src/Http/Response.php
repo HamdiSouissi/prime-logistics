@@ -100,6 +100,25 @@ final class Response
         self::json(['ok' => true, 'data' => $data], $status);
     }
 
+    /**
+     * Réponse de succès avec ETag : si le client renvoie le même If-None-Match, 304 sans corps.
+     * Le corps d'une réponse 200 reste exactement celui de success().
+     */
+    public static function successAvecEtag(mixed $data, string $etag): void
+    {
+        $valeur = '"' . $etag . '"';
+        header('ETag: ' . $valeur);
+        if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $valeur) {
+            http_response_code(304);
+            header('Cache-Control: no-store');
+            if (RequestTiming::isStarted()) {
+                header('Server-Timing: ' . RequestTiming::headerValue());
+            }
+            exit;
+        }
+        self::success($data);
+    }
+
     /** Réponse d'erreur : {"ok": false, "error": {code, message, details?}}. */
     public static function error(
         string $code,

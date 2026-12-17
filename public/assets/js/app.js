@@ -127,12 +127,29 @@ function prechargerAccueilDuRole() {
   const cle = role === 'preparateur' ? 'preparation' : (role === 'admin' || role === 'dispatcher') ? 'tourtypes' : null;
   if (cle) void chargerModule(cle).catch(() => undefined);
 }
+/** Chauffeur et préparateur : ZXing (scan hors ligne) est mis en cache au repos, sur une connexion rapide. */
+let scanPrecharge = false;
+function prechargerScan() {
+  if (scanPrecharge || !('serviceWorker' in navigator)) return;
+  const liaison = navigator.connection;
+  const rapide = !liaison || liaison.type === 'wifi' || liaison.type === 'ethernet' || (liaison.effectiveType === '4g' && !liaison.saveData);
+  if (!rapide) return;
+  scanPrecharge = true;
+  const charger = () => {
+    // Le service worker range ces fichiers dans le cache du shell au premier passage ; aucun réseau ensuite.
+    void Promise.all(['/assets/vendor/zxing/zxing-reader.js', '/assets/vendor/zxing/zxing_reader.wasm']
+      .map((chemin) => fetch(chemin).then((reponse) => reponse.arrayBuffer()))).catch(() => { scanPrecharge = false; });
+  };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(charger, { timeout: 8000 });
+  else window.setTimeout(charger, 4000);
+}
 /** Écrans du Dock : chargés l'un après l'autre, au repos du navigateur, sans rien afficher. */
 let roleDockPrecharge = null;
 function prechargerDock() {
   const role = getUtilisateur()?.role ?? null;
   if (role === null || role === roleDockPrecharge) return;
   roleDockPrecharge = role;
+  if (role === 'chauffeur' || role === 'preparateur') prechargerScan();
   const file = modulesDuRole().filter((cle) => !mod[cle]);
   const repos = (rappel) => {
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(rappel, { timeout: 2000 });
