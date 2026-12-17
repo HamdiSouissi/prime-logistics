@@ -216,10 +216,13 @@ body:has(.app-loader:not([hidden])) {
 .app-loader__trait { display: none; }
 
 .app-loader--simple {
+  /* Fond translucide : l'interface reste visible derrière, floutée (verre dépoli). */
   background:
-    radial-gradient(60% 45% at 15% 10%, rgba(205, 220, 245, .7), transparent 70%),
-    radial-gradient(50% 40% at 90% 85%, rgba(226, 214, 245, .6), transparent 70%),
-    #F6F6F8;
+    radial-gradient(60% 45% at 15% 10%, rgba(205, 220, 245, .35), transparent 70%),
+    radial-gradient(50% 40% at 90% 85%, rgba(226, 214, 245, .30), transparent 70%),
+    rgba(246, 246, 248, .38);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
 }
 
 .app-loader--simple .app-loader__bg,
