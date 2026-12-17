@@ -194,6 +194,10 @@ return [
         // À conserver aussi HORS du serveur : sans elle, une sauvegarde chiffrée est perdue.
         'key'  => '',
     ],
+    // Lot 7 : journal des lenteurs (storage/logs/lent.log : API > 800 ms, SQL > 300 ms). Activé par défaut.
+    'perf' => [
+        'journal_lenteurs' => true,        // false pour le couper
+    ],
     // Base MySQL. Absent ou sans clé `name` : l'application fonctionne comme la V1.1,
     // sans compte et sans écran de connexion. Valeurs d'exemple : rien de réel.
     'db' => [

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Http;
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Support\JournalLenteurs;
 use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Support\RequestTiming;
 
@@ -76,6 +77,7 @@ final class Response
         if (RequestTiming::isStarted()) {
             $totalMs = RequestTiming::totalMs();
             header('Server-Timing: ' . RequestTiming::headerValue());
+            JournalLenteurs::api(RequestTiming::action(), $status, $totalMs, RequestTiming::dbMs(), RequestTiming::queryCount());
             if ($totalMs > 300.0) {
                 (new Logger(__DIR__ . '/../../storage/logs'))->log('warning', 'Requête API lente', [
                     'action' => RequestTiming::action(),

@@ -50,6 +50,10 @@ foreach (['autocomplete', 'explicit', 'geocode', 'prediction', 'route-legs', 'se
 }
 $fichiersPurges += FileCache::purgerAnciens($storage . '/cache/rate-limit', 86400, '.json');
 $fichiersPurges += FileCache::purgerAnciens($storage . '/logs', 30 * 86400, '.log');
+// Journal des lenteurs (lot 7) : fichiers tournants lent.log.1 et lent.log.2.
+foreach ([.1, .2] as $suffixe) {
+    $fichiersPurges += FileCache::purgerAnciens($storage . "/logs", 30 * 86400, "lent.log" . $suffixe);
+}
 if ($fichiersSeulement) {
     printf("Purge des fichiers effectuée — %d fichier(s) supprimé(s).\n", $fichiersPurges);
     exit(0);
