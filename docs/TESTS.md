@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (passe complète du 17/12/2026 : 74 suites sur 74 OK ; corrigées : PwaTest, route-style)
+# Tests — Prime Logistics (passe complète du 17/12/2026, branche v1.5-perf : 79 suites sur 79 OK ; nouvelles : chargement-ecrans, live-etag, MediasMiniature, JournalLenteurs, Statistiques ; PwaTest : 4 règles CSS « mortes » remises)
 
 ## Comment lancer
 

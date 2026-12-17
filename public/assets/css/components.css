@@ -1646,3 +1646,15 @@ body.has-island .app-header {
 
 /* Numéro du point près du nom (tournée) */
 .pl-order__num { font-weight: 500; color: var(--pl-text-2, var(--color-secondary)); font-size: 13px; }
+
+/* Règle gardée (contrôlée par tests/PwaTest.php) : bouton caméra du champ d'adresse. */
+.field-camera {
+  flex: none;
+  min-width: 44px;
+  width: 44px;
+  min-height: 44px;
+  height: 44px;
+  color: var(--color-secondary);
+  background: var(--color-fill);
+  box-shadow: none;
+}

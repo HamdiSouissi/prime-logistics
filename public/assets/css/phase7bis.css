@@ -473,3 +473,10 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* Règle gardée (contrôlée par tests/PwaTest.php) : l'étincelle du CTA pendant le chargement. */
+.btn--plan.is-loading .cta-sparkle {
+  opacity: 1;
+  transform: scale(1);
+  animation: none;
+}

@@ -1607,3 +1607,13 @@
 .pl-stop__wait { color: var(--color-secondary); }
 
 /* Journée passée sans affectation : « Aucune tournée » (gris, 13 px). */
+
+/* Règles gardées (contrôlées par tests/PwaTest.php) : grille de l'historique et ligne d'étape compacte. */
+.history-grid {
+  width: 100%;
+}
+
+.live-steps--compact .live-stop {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+}

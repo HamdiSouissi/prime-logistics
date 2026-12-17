@@ -16,7 +16,7 @@ Limites de la mesure : pas de compte préparateur dans la base de test (profil n
 | Admin | vide | 2 494 | 638 | 262 | 979 ms | 229 ms | 62,3 i/s | 62,4 i/s |
 | Admin | chaud | 0 | 0 | 258 | 716 ms | 0 ms | | |
 
-## Après (v218, branche v1.5-perf) et gain
+## Après (v218 → v219 après les tests, branche v1.5-perf) et gain
 
 | Profil | Cache | JS Ko | CSS Ko | Requêtes | Écran d'accueil utilisable | Long tasks | Défilement | Carte |
 |---|---|---|---|---|---|---|---|---|
