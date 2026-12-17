@@ -597,3 +597,5 @@ export function renderEnDirect(root, state) {
     },
   });
 }
+
+export { renderPoints } from './points.js';
