@@ -16,7 +16,7 @@ import { SCREENS, getState, setState } from './state.js';
 import { openPlanning, changerSemaine, planningAutorise } from './planning-actions.js';
 import { reinitialiserFenetres } from './lg-windows.js';
 import { estMouvementReduit } from './lg-animations.js';
-import { getMapInstance, setAffichageCarte, setTraficCarte } from './map.js';
+import { autoriserMouvement, getMapInstance, setAffichageCarte, setTraficCarte } from './map.js';
 import { VERSION_APPLI } from './version.js';
 import { notifierIle, ileBureauActive } from './ui/ile-bureau.js';
 import { couleurTournee } from './bureau-format.js';
@@ -334,8 +334,10 @@ function actionCentrerDepot() {
   const coords = depotCoords();
   const map = getMapInstance();
   if (!coords || !map) return;
-  if (estMouvementReduit()) map.setView(coords, 13, { animate: false });
-  else map.flyTo(coords, 13, { duration: 0.6 });
+  autoriserMouvement(() => {
+    if (estMouvementReduit()) map.setView(coords, 13, { animate: false });
+    else map.flyTo(coords, 13, { duration: 0.6 });
+  });
 }
 
 function pleinEcranDisponible() {
@@ -499,11 +501,11 @@ export function actionCentrerRetards() {
     .filter((l) => l.enCours && l.enRetard && l.position && Number.isFinite(l.position.lat) && Number.isFinite(l.position.lng))
     .map((l) => [l.position.lat, l.position.lng]);
   if (coords.length === 0) return;
-  map.fitBounds(coords, {
+  autoriserMouvement(() => map.fitBounds(coords, {
     padding: [80, 80],
     maxZoom: 14,
     animate: !estMouvementReduit(),
-  });
+  }));
 }
 
 function itemsMenuAppli() {

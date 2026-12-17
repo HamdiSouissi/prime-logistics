@@ -12,7 +12,7 @@ import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
-import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance, vueBureauGelee } from './map.js';
+import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance, vueBureauGelee, autoriserMouvement } from './map.js';
 import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
@@ -357,12 +357,14 @@ export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = 
       paddingTop = Math.max(60, paddingTop);
     }
   }
-  carte.fitBounds(window.L.latLngBounds(points), {
+  const cadrer = () => carte.fitBounds(window.L.latLngBounds(points), {
     paddingTopLeft: [paddingLeft, paddingTop],
     paddingBottomRight: [paddingRight, paddingBottom],
     maxZoom: 15,
     animate: Boolean(animate),
   });
+  if (forcer) autoriserMouvement(cadrer);
+  else cadrer();
 }
 
 function depotEntrepriseLatLng() {

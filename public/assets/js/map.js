@@ -59,6 +59,37 @@ export function vueBureauGelee() {
   return vueBureauFixee && estBureauOrdinateur();
 }
 
+// Garde-fou : tant que la vue est figée, tout déplacement automatique de la carte (setView, fitBounds,
+// flyTo…) est ignoré. Seuls passent un geste sur la carte (glisser, molette, boutons, clavier) et les
+// actions manuelles encadrées par autoriserMouvement().
+let mouvementAutorise = 0;
+let dernierGesteCarte = 0;
+const DUREE_GESTE_MS = 1500;
+const METHODES_DEPLACEMENT = ['setView', 'fitBounds', 'flyTo', 'flyToBounds', 'panTo', 'panBy', 'setZoom', 'setZoomAround', 'fitWorld'];
+
+/** Exécute un déplacement voulu par l'utilisateur (bouton, menu) même si la vue est figée. */
+export function autoriserMouvement(action) {
+  mouvementAutorise += 1;
+  try { return action(); } finally { mouvementAutorise -= 1; }
+}
+
+function installerGardeFouCarte(carte) {
+  const conteneur = carte.getContainer();
+  const geste = () => { dernierGesteCarte = Date.now(); };
+  ['pointerdown', 'pointerup', 'wheel', 'keydown', 'touchstart', 'touchend', 'dblclick'].forEach((nom) => {
+    conteneur.addEventListener(nom, geste, { capture: true, passive: true });
+  });
+  METHODES_DEPLACEMENT.forEach((nom) => {
+    const original = carte[nom];
+    if (typeof original !== 'function') return;
+    carte[nom] = function deplacementGarde(...args) {
+      const bloque = vueBureauGelee() && mouvementAutorise === 0 && Date.now() - dernierGesteCarte > DUREE_GESTE_MS;
+      if (bloque) return this;
+      return original.apply(this, args);
+    };
+  });
+}
+
 /** Dépôt de l'entreprise (réglages), sinon dépôt de l'état. */
 function depotVueBureau(state) {
   const r = getEntreprise()?.reglages ?? null;
@@ -73,11 +104,11 @@ function depotVueBureau(state) {
 function cadrerRayonDepot(centre, animer = false) {
   const taille = map.getSize();
   if (!taille.x || !taille.y) return false; // carte pas encore dimensionnée : on réessaiera
-  mouvementProgramme(() => map.fitBounds(centre.toBounds(RAYON_VUE_BUREAU_M * 2), {
+  mouvementProgramme(() => autoriserMouvement(() => map.fitBounds(centre.toBounds(RAYON_VUE_BUREAU_M * 2), {
     animate: animer && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     duration: 0.5,
     padding: [0, 0],
-  }));
+  })));
   return true;
 }
 let dernierFitTokenVvu = null;
@@ -466,6 +497,7 @@ export function initMap(dataset) {
     maxZoom: 19,
   }).setView([46.6, 2.4], 5);
   map.attributionControl?.setPrefix(false);
+  installerGardeFouCarte(map);
   ajouterControlesBureau();
 
   sharedTileLayer = L.tileLayer(tiles.url, {
@@ -893,10 +925,10 @@ export function centerOnUser() {
   const center = map.unproject(L.point(projected.x + shiftX, projected.y + shiftY), zoom);
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  map.setView(center, zoom, {
+  autoriserMouvement(() => map.setView(center, zoom, {
     animate: smooth,
     duration: smooth ? 0.6 : 0,
-  });
+  }));
   return true;
 }
 
@@ -1041,11 +1073,10 @@ export function setProvisionalPin(point) {
     keyboard: false,
     zIndexOffset: 1100,
   }).addTo(provisionalLayer);
-  if (typeof map.flyTo === 'function') {
-    map.flyTo([lat, lng], 16, { duration: reduced ? 0 : 0.6 });
-  } else {
-    map.setView([lat, lng], 16);
-  }
+  autoriserMouvement(() => {
+    if (typeof map.flyTo === 'function') map.flyTo([lat, lng], 16, { duration: reduced ? 0 : 0.6 });
+    else map.setView([lat, lng], 16);
+  });
 }
 
 // V1.4 — Accueil du bureau (onglet Tournées) : le tracé routier de chaque tournée type,
@@ -1568,11 +1599,11 @@ export function fitCurrentBounds() {
   cadrageBloqueParUtilisateur = false;
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const insets = mapInsets();
-  mouvementProgramme(() => map.fitBounds(lastBounds, {
+  mouvementProgramme(() => autoriserMouvement(() => map.fitBounds(lastBounds, {
     ...insets,
     maxZoom: 15,
     animate: smooth,
     duration: smooth ? 0.6 : 0,
-  }));
+  })));
   marquerCadrage(insets);
 }
