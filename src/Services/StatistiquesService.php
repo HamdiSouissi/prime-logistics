@@ -47,11 +47,17 @@ final class StatistiquesService
             'tournees' => $courant['tournees'],
             'livraisons' => $courant['faits'],
             'indicateurs' => [
+                'livraisons' => $this->mesure((float) $courant['faits'], (float) $precedent['faits']),
+                'sur_place_min' => $this->mesure($courant['sur_place_min'], $precedent['sur_place_min']),
                 'ponctualite_pct' => $this->mesure($courant['ponctualite_pct'], $precedent['ponctualite_pct']),
                 'ecart_fin_min' => $this->mesure($courant['ecart_fin_min'], $precedent['ecart_fin_min']),
                 'km_par_livraison' => $this->mesure($courant['km_par_livraison'], $precedent['km_par_livraison']),
                 'taux_echec_pct' => $this->mesure($courant['taux_echec_pct'], $precedent['taux_echec_pct']),
             ],
+            'semaines' => $this->serie($entrepriseId, $debut, $aujourdhui, $filtre, 'DATE_SUB(t.date, INTERVAL WEEKDAY(t.date) DAY)', 'cle ASC'),
+            'jours_semaine' => $this->joursSemaine($entrepriseId, $debut, $aujourdhui, $filtre),
+            'motifs_echec' => $this->motifsEchec($entrepriseId, $debut, $aujourdhui, $filtre),
+            'recents' => $filtre !== null ? $this->recents($entrepriseId, $debut, $aujourdhui, $filtre) : [],
             'par_type' => $this->parType($entrepriseId, $debut, $aujourdhui, $filtre),
             'recommandations' => $filtre === null && $vue === 'global' ? $this->recommandations($entrepriseId, $debut, $aujourdhui, $courant) : [],
             'jours_historique' => $this->joursHistorique($entrepriseId),
@@ -118,7 +124,8 @@ final class StatistiquesService
                 SUM(a.statut = \'echec\') AS echecs,
                 SUM(a.statut = \'fait\' AND a.arrivee_prevue IS NOT NULL AND a.arrivee_reelle IS NOT NULL) AS mesures,
                 SUM(a.statut = \'fait\' AND a.arrivee_prevue IS NOT NULL AND a.arrivee_reelle IS NOT NULL
-                    AND TIMESTAMPDIFF(MINUTE, a.arrivee_prevue, a.arrivee_reelle) <= ?) AS a_l_heure
+                    AND TIMESTAMPDIFF(MINUTE, a.arrivee_prevue, a.arrivee_reelle) <= ?) AS a_l_heure,
+                AVG(CASE WHEN a.statut = \'fait\' AND a.duree_s > 0 THEN a.duree_s END) AS sur_place_s
              FROM arrets a
              JOIN tournees t ON t.id = a.tournee_id
              WHERE t.entreprise_id = ? AND t.statut = \'terminee\' AND t.date BETWEEN ? AND ?' . $condT . $condPoint
@@ -133,6 +140,7 @@ final class StatistiquesService
             'tournees' => count($tournees),
             'faits' => $faits,
             'echecs' => $echecs,
+            'sur_place_min' => ($a['sur_place_s'] ?? null) !== null ? round((float) $a['sur_place_s'] / 60, 1) : null,
             'ponctualite_pct' => $mesures > 0 ? round(100 * (int) $a['a_l_heure'] / $mesures, 1) : null,
             // Écart de fin et km décrivent une tournée entière : sans objet pour un point seul.
             'ecart_fin_min' => $ecarts !== [] && ($filtre['type'] ?? null) !== 'point' ? round(array_sum($ecarts) / count($ecarts), 1) : null,
@@ -189,6 +197,137 @@ final class StatistiquesService
                 'duree_min' => $n > 0 ? (int) round(array_sum($m['durees']) / $n / 60) : null,
                 'tournees' => $n,
                 'ecart_min' => $m['ecarts'] !== [] ? round(array_sum($m['ecarts']) / count($m['ecarts']), 1) : null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Agrégat des arrêts regroupés par une expression SQL (semaine, jour…).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function serie(string $entrepriseId, \DateTimeImmutable $debut, \DateTimeImmutable $fin, ?array $filtre, string $expr, string $ordre): array
+    {
+        [$condT, $paramsT] = $this->conditionTournee($filtre);
+        $condPoint = ($filtre['type'] ?? null) === 'point' ? ' AND a.lieu_id = ?' : '';
+        $paramsPoint = $condPoint !== '' ? [$filtre['id']] : [];
+        $stmt = $this->pdo->prepare(
+            'SELECT ' . $expr . ' AS cle,
+                SUM(a.statut = \'fait\') AS faits,
+                SUM(a.statut = \'echec\') AS echecs,
+                SUM(a.statut = \'fait\' AND a.arrivee_prevue IS NOT NULL AND a.arrivee_reelle IS NOT NULL) AS mesures,
+                SUM(a.statut = \'fait\' AND a.arrivee_prevue IS NOT NULL AND a.arrivee_reelle IS NOT NULL
+                    AND TIMESTAMPDIFF(MINUTE, a.arrivee_prevue, a.arrivee_reelle) <= ?) AS a_l_heure
+             FROM arrets a
+             JOIN tournees t ON t.id = a.tournee_id
+             WHERE t.entreprise_id = ? AND t.statut = \'terminee\' AND t.date BETWEEN ? AND ?' . $condT . $condPoint . '
+             GROUP BY cle ORDER BY ' . $ordre
+        );
+        $stmt->execute([self::TOLERANCE_MIN, $entrepriseId, $debut->format('Y-m-d'), $fin->format('Y-m-d'), ...$paramsT, ...$paramsPoint]);
+        $out = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $mesures = (int) $r['mesures'];
+            $out[] = [
+                'cle' => (string) $r['cle'],
+                'livraisons' => (int) $r['faits'],
+                'echecs' => (int) $r['echecs'],
+                'ponctualite_pct' => $mesures > 0 ? round(100 * (int) $r['a_l_heure'] / $mesures, 1) : null,
+            ];
+        }
+
+        return $out;
+    }
+
+    /** @return list<array<string, mixed>> sept entrées, lundi (0) à dimanche (6) */
+    private function joursSemaine(string $entrepriseId, \DateTimeImmutable $debut, \DateTimeImmutable $fin, ?array $filtre): array
+    {
+        $parJour = [];
+        foreach ($this->serie($entrepriseId, $debut, $fin, $filtre, 'WEEKDAY(t.date)', 'cle ASC') as $r) {
+            $parJour[(int) $r['cle']] = $r;
+        }
+        $out = [];
+        for ($i = 0; $i < 7; $i++) {
+            $out[] = ['jour' => $i] + ($parJour[$i] ?? ['livraisons' => 0, 'echecs' => 0, 'ponctualite_pct' => null]);
+        }
+
+        return $out;
+    }
+
+    /** @return list<array{motif: string, nombre: int}> */
+    private function motifsEchec(string $entrepriseId, \DateTimeImmutable $debut, \DateTimeImmutable $fin, ?array $filtre): array
+    {
+        [$condT, $paramsT] = $this->conditionTournee($filtre);
+        $condPoint = ($filtre['type'] ?? null) === 'point' ? ' AND a.lieu_id = ?' : '';
+        $paramsPoint = $condPoint !== '' ? [$filtre['id']] : [];
+        $stmt = $this->pdo->prepare(
+            'SELECT COALESCE(NULLIF(TRIM(a.motif_echec), \'\'), \'Non précisé\') AS motif, COUNT(*) AS n
+             FROM arrets a JOIN tournees t ON t.id = a.tournee_id
+             WHERE t.entreprise_id = ? AND t.statut = \'terminee\' AND t.date BETWEEN ? AND ? AND a.statut = \'echec\'' . $condT . $condPoint . '
+             GROUP BY motif ORDER BY n DESC LIMIT 6'
+        );
+        $stmt->execute([$entrepriseId, $debut->format('Y-m-d'), $fin->format('Y-m-d'), ...$paramsT, ...$paramsPoint]);
+
+        return array_map(static fn (array $r): array => ['motif' => (string) $r['motif'], 'nombre' => (int) $r['n']], $stmt->fetchAll(\PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Dernières livraisons (point) ou dernières tournées (tournée type, chauffeur), les plus récentes d'abord.
+     *
+     * @param array{type: string, id: string} $filtre
+     * @return list<array<string, mixed>>
+     */
+    private function recents(string $entrepriseId, \DateTimeImmutable $debut, \DateTimeImmutable $fin, array $filtre): array
+    {
+        $dates = [$entrepriseId, $debut->format('Y-m-d'), $fin->format('Y-m-d')];
+        if ($filtre['type'] === 'point') {
+            $stmt = $this->pdo->prepare(
+                'SELECT t.date, u.nom AS chauffeur, t.tournee_type_nom AS tournee, a.statut, a.retard_min, a.duree_s, a.motif_echec,
+                        a.arrivee_prevue, a.arrivee_reelle
+                 FROM arrets a JOIN tournees t ON t.id = a.tournee_id LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id
+                 WHERE t.entreprise_id = ? AND t.statut = \'terminee\' AND t.date BETWEEN ? AND ? AND a.lieu_id = ?
+                 ORDER BY t.date DESC, a.arrivee_reelle DESC LIMIT 15'
+            );
+            $stmt->execute([...$dates, $filtre['id']]);
+
+            return array_map(static fn (array $r): array => [
+                'date' => (string) $r['date'],
+                'chauffeur' => $r['chauffeur'],
+                'tournee' => $r['tournee'],
+                'statut' => (string) $r['statut'],
+                'retard_min' => $r['arrivee_prevue'] !== null && $r['arrivee_reelle'] !== null
+                    ? (int) round((strtotime((string) $r['arrivee_reelle']) - strtotime((string) $r['arrivee_prevue'])) / 60)
+                    : ($r['retard_min'] !== null ? (int) $r['retard_min'] : null),
+                'sur_place_min' => $r['duree_s'] !== null ? (int) round((int) $r['duree_s'] / 60) : null,
+                'motif' => $r['motif_echec'],
+            ], $stmt->fetchAll(\PDO::FETCH_ASSOC));
+        }
+
+        [$cond, $params] = $this->conditionTournee($filtre);
+        $stmt = $this->pdo->prepare(
+            'SELECT t.id, t.date, u.nom AS chauffeur, t.tournee_type_nom AS tournee, t.depart_reel, t.fin_reelle, t.fin_prevue,
+                    t.duree_prevue_s, t.pauses_s, t.distance_m,
+                    (SELECT COUNT(*) FROM arrets a WHERE a.tournee_id = t.id AND a.statut = \'fait\') AS faits,
+                    (SELECT COUNT(*) FROM arrets a WHERE a.tournee_id = t.id AND a.statut = \'echec\') AS echecs
+             FROM tournees t LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id
+             WHERE t.entreprise_id = ? AND t.statut = \'terminee\' AND t.date BETWEEN ? AND ?' . $cond . '
+             ORDER BY t.date DESC, t.depart_reel DESC LIMIT 15'
+        );
+        $stmt->execute([...$dates, ...$params]);
+        $out = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $d = strtotime((string) ($r['depart_reel'] ?? ''));
+            $f = strtotime((string) ($r['fin_reelle'] ?? ''));
+            $out[] = [
+                'date' => (string) $r['date'],
+                'chauffeur' => $r['chauffeur'],
+                'tournee' => $r['tournee'],
+                'duree_min' => $d !== false && $f !== false && $f > $d ? (int) round(max(0, $f - $d - (int) ($r['pauses_s'] ?? 0)) / 60) : null,
+                'ecart_min' => EcartTournee::minutes($r, (int) ($r['pauses_s'] ?? 0)),
+                'km' => (int) ($r['distance_m'] ?? 0) > 0 ? round((int) $r['distance_m'] / 1000, 1) : null,
+                'livraisons' => (int) $r['faits'],
+                'echecs' => (int) $r['echecs'],
             ];
         }
 

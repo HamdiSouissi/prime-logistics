@@ -598,14 +598,13 @@ export function renderEnDirect(root, state) {
   });
 }
 
-/** « Statistiques » (V1.4) : indicateurs réels de l'historique, durée par tournée type, recommandations. */
+/** « Statistiques » (V1.4) : vue d'ensemble, classements (tournées, chauffeurs, points) et page de détail. */
 const PERIODES_STATS = [
   { cle: '4s', label: '4 semaines' },
   { cle: '3m', label: '3 mois' },
   { cle: 'annee', label: 'Année' },
 ];
 
-/** Indicateurs : formats et sens du « mieux » (+1 = hausse favorable, -1 = baisse favorable). */
 const VUES_STATS = [
   { cle: 'global', label: 'Global', type: null, titre: '' },
   { cle: 'tournees', label: 'Tournées', type: 'tournee', titre: 'PAR TOURNÉE' },
@@ -613,12 +612,21 @@ const VUES_STATS = [
   { cle: 'points', label: 'Points', type: 'point', titre: 'PAR POINT' },
 ];
 
+/** `mieux` : +1 = une hausse est favorable, -1 = une baisse l'est, 0 = neutre. */
 const INDICATEURS_STATS = [
+  { cle: 'livraisons', titre: 'Livraisons', mieux: 0, format: (v) => formaterNombreStats(v), delta: (d) => signeStats(d) },
   { cle: 'ponctualite_pct', titre: 'Ponctualité créneaux', mieux: 1, format: (v) => `${formaterNombreStats(v)} %`, delta: (d) => `${signeStats(d)} pt` },
+  { cle: 'taux_echec_pct', titre: 'Taux d’échec', mieux: -1, format: (v) => `${formaterNombreStats(v)} %`, delta: (d) => `${signeStats(d)} pt` },
+  { cle: 'sur_place_min', titre: 'Durée sur place', mieux: 0, format: (v) => `${formaterNombreStats(v)} min`, delta: (d) => `${signeStats(d)} min` },
   { cle: 'ecart_fin_min', titre: 'Écart fin prévue / réelle', mieux: -1, format: (v) => `${v > 0 ? '+' : ''}${formaterNombreStats(v)} min`, delta: (d) => `${signeStats(d)} min` },
   { cle: 'km_par_livraison', titre: 'Km par livraison', mieux: -1, format: (v) => `${formaterNombreStats(v)} km`, delta: (d) => `${signeStats(d)} km` },
-  { cle: 'taux_echec_pct', titre: 'Taux d’échec', mieux: -1, format: (v) => `${formaterNombreStats(v)} %`, delta: (d) => `${signeStats(d)} pt` },
 ];
+
+const JOURS_STATS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+const DUREE_CACHE_STATS_MS = 60 * 1000;
+
+// État conservé hors du rendu : app.js rappelle renderStatistiques à chaque changement d'état.
+const etatStats = { periode: '4s', vue: 'global', detail: null, cache: new Map(), monteLe: 0 };
 
 function formaterNombreStats(v) {
   return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
@@ -634,240 +642,279 @@ function formaterDureeStats(minutes) {
   return h > 0 ? `${h} h ${String(m).padStart(2, '0')}` : `${m} min`;
 }
 
-export function renderStatistiques(root) {
-  clear(root);
-  root.dataset.ecran = 'statistiques';
+function formaterDateStats(iso) {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+}
 
-  const tb = el('div', { className: 'tb' }, [
-    el('span', { className: 'tb-title st-titre', text: 'Statistiques' }),
-  ]);
+function pluriel(n, mot) {
+  return `${n} ${mot}${n > 1 ? 's' : ''}`;
+}
 
-  let periodeActive = '4s';
-  let vueActive = 'global';
-  let filtre = null; // { type, id, nom } : une ligne du classement choisie
-  let numeroChargement = 0;
+async function obtenirStats(payload, force = false) {
+  const cle = JSON.stringify(payload);
+  const hit = etatStats.cache.get(cle);
+  if (!force && hit && Date.now() - hit.at < DUREE_CACHE_STATS_MS) return hit.data;
+  const data = await apiRequest('stats.bureau', payload, { bypassCache: true });
+  etatStats.cache.set(cle, { at: Date.now(), data: data?.stats ?? null });
+  return data?.stats ?? null;
+}
 
-  const onglets = PERIODES_STATS.map(({ cle, label }) => el('button', {
-    type: 'button',
-    className: `st-onglet${cle === periodeActive ? ' lens' : ''}`,
-    text: label,
-    attrs: { role: 'tab', 'aria-selected': String(cle === periodeActive) },
-    on: {
-      click: () => {
-        if (periodeActive === cle) return;
-        periodeActive = cle;
-        onglets.forEach((b, i) => {
-          const choisi = PERIODES_STATS[i].cle === cle;
-          b.classList.toggle('lens', choisi);
-          b.setAttribute('aria-selected', String(choisi));
-        });
-        void charger();
-      },
-    },
-  }));
-
-  const ongletsVues = VUES_STATS.map(({ cle, label }) => el('button', {
-    type: 'button',
-    className: `st-onglet${cle === vueActive ? ' lens' : ''}`,
-    text: label,
-    attrs: { role: 'tab', 'aria-selected': String(cle === vueActive) },
-    on: {
-      click: () => {
-        if (vueActive === cle) return;
-        vueActive = cle;
-        filtre = null;
-        ongletsVues.forEach((b, i) => {
-          const choisi = VUES_STATS[i].cle === cle;
-          b.classList.toggle('lens', choisi);
-          b.setAttribute('aria-selected', String(choisi));
-        });
-        void charger();
-      },
-    },
-  }));
-
-  const puceFiltre = el('div', { className: 'st-filtre', attrs: { hidden: true } });
-  const titreListe = el('p', { className: 'cap', text: '', attrs: { hidden: true } });
-  const blocListe = el('div', { className: 'gc st-liste', attrs: { hidden: true } });
-  const titreBarres = el('p', { className: 'cap', text: 'DURÉE MOYENNE PAR TOURNÉE TYPE' });
-  const titreReco = el('p', { className: 'cap', text: 'RECOMMANDATIONS' });
-
-  const cartes = INDICATEURS_STATS.map((ind) => {
-    const val = el('div', { className: 'num st-k-val', text: '—' });
-    const delta = el('div', { className: 'num st-k-delta', text: '—' });
-    const carte = el('div', { className: 'gc k' }, [
+/** Grille d'indicateurs (valeur + écart avec la période précédente). */
+function grilleIndicateurs(s) {
+  const mesures = s.indicateurs ?? {};
+  return el('div', { className: 'st-grid' }, INDICATEURS_STATS.map((ind) => {
+    const m = mesures[ind.cle] ?? {};
+    const vide = m.valeur === null || m.valeur === undefined;
+    const delta = el('div', { className: 'num st-k-delta', text: vide || m.delta === null || m.delta === undefined ? '—' : `${ind.delta(m.delta)} vs préc.` });
+    if (!vide && m.delta && ind.mieux !== 0) delta.style.setProperty('color', (m.delta * ind.mieux) > 0 ? '#1F8A3B' : '#C62828');
+    return el('div', { className: 'gc k' }, [
       el('div', { className: 'sub st-k-label', text: ind.titre }),
-      val,
+      el('div', { className: 'num st-k-val', text: vide ? '—' : ind.format(m.valeur) }),
       delta,
     ]);
-    return { ind, carte, val, delta };
-  });
+  }));
+}
 
-  const blocBarres = el('div', {
-    className: 'gc st-bars',
-    attrs: { 'aria-label': 'Durée moyenne réelle par tournée type' },
-  });
-  const blocReco = el('div', { className: 'gc st-reco' });
-  const resume = el('p', { className: 'sub st-resume', text: '' });
+/** Histogramme : une colonne par entrée, hauteur proportionnelle. */
+function histogramme(entrees, { aria }) {
+  const max = Math.max(1, ...entrees.map((e) => e.valeur));
+  const pas = Math.ceil(entrees.length / 8);
+  return el('div', { className: 'gc st-histo', attrs: { role: 'img', 'aria-label': aria } }, [
+    el('div', { className: 'st-histo__cols' }, entrees.map((e) => {
+      const barre = el('i', { className: 'st-histo__barre' });
+      barre.style.setProperty('height', `${e.valeur > 0 ? Math.max(4, Math.round((e.valeur / max) * 100)) : 0}%`);
+      return el('div', { className: 'st-histo__col', attrs: { title: e.info } }, [
+        el('span', { className: 'num st-histo__val', text: e.valeur > 0 ? String(e.valeur) : '' }),
+        el('span', { className: 'st-histo__piste' }, [barre]),
+      ]);
+    })),
+    el('div', { className: 'st-histo__lib' }, entrees.map((e, i) => el('span', { text: i % pas === 0 ? e.label : '' }))),
+  ]);
+}
 
-  const etoile = document.createElementNS(SVG_NS, 'svg');
-  etoile.setAttribute('width', '16');
-  etoile.setAttribute('height', '16');
-  etoile.setAttribute('viewBox', '0 0 24 24');
-  etoile.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', 'M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z');
-  p.setAttribute('fill', '#fff');
-  etoile.append(p);
+function blocAnalyse(s) {
+  const blocs = [];
+  const semaines = Array.isArray(s.semaines) ? s.semaines : [];
+  if (semaines.some((w) => w.livraisons > 0)) {
+    blocs.push(el('p', { className: 'cap', text: 'LIVRAISONS PAR SEMAINE' }));
+    blocs.push(histogramme(semaines.map((w) => ({
+      valeur: w.livraisons,
+      label: new Date(`${w.cle}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'numeric' }),
+      info: `Semaine du ${formaterDateStats(w.cle)} : ${pluriel(w.livraisons, 'livraison')}${w.echecs ? `, ${pluriel(w.echecs, 'échec')}` : ''}${w.ponctualite_pct !== null ? `, ${formaterNombreStats(w.ponctualite_pct)} % à l’heure` : ''}`,
+    })), { aria: 'Livraisons par semaine' }));
+  }
+  const jours = Array.isArray(s.jours_semaine) ? s.jours_semaine : [];
+  if (jours.some((j) => j.livraisons > 0)) {
+    blocs.push(el('p', { className: 'cap', text: 'PAR JOUR DE LA SEMAINE' }));
+    blocs.push(histogramme(jours.map((j) => ({
+      valeur: j.livraisons,
+      label: JOURS_STATS[j.jour],
+      info: `${JOURS_STATS[j.jour]} : ${pluriel(j.livraisons, 'livraison')}${j.ponctualite_pct !== null ? `, ${formaterNombreStats(j.ponctualite_pct)} % à l’heure` : ''}`,
+    })), { aria: 'Livraisons par jour de la semaine' }));
+  }
+  const motifs = Array.isArray(s.motifs_echec) ? s.motifs_echec : [];
+  if (motifs.length > 0) {
+    const max = Math.max(1, ...motifs.map((m) => m.nombre));
+    blocs.push(el('p', { className: 'cap', text: 'MOTIFS D’ÉCHEC' }));
+    blocs.push(el('div', { className: 'gc st-bars' }, motifs.map((m) => {
+      const fill = el('i', { className: 'st-bar-fill' });
+      fill.style.setProperty('width', `${Math.max(6, Math.round((m.nombre / max) * 100))}%`);
+      return el('div', { className: 'br' }, [
+        el('span', { text: m.motif }),
+        el('span', { className: 'st-bar-track' }, [fill]),
+        el('span', { className: 'num st-bar-val', text: String(m.nombre) }),
+      ]);
+    })));
+  }
+  return blocs;
+}
 
-  const ligneReco = (titre, texte) => el('div', { className: 'st-reco__row' }, [
+function blocParType(s) {
+  const types = Array.isArray(s.par_type) ? s.par_type : [];
+  const max = Math.max(1, ...types.map((x) => x.duree_min ?? 0));
+  return [
+    el('p', { className: 'cap', text: 'DURÉE MOYENNE PAR TOURNÉE TYPE' }),
+    el('div', { className: 'gc st-bars', attrs: { 'aria-label': 'Durée moyenne réelle par tournée type' } }, types.length > 0 ? types.map((x) => {
+      const fill = el('i', { className: 'st-bar-fill' });
+      fill.style.setProperty('width', x.duree_min === null ? '0%' : `${Math.max(4, Math.round((x.duree_min / max) * 100))}%`);
+      return el('div', { className: 'br', attrs: { title: x.tournees > 0 ? pluriel(x.tournees, 'tournée') : 'Aucune tournée sur la période' } }, [
+        el('span', { text: x.nom }),
+        el('span', { className: 'st-bar-track' }, [fill]),
+        el('span', { className: 'num st-bar-val', text: x.duree_min === null ? '—' : formaterDureeStats(x.duree_min) }),
+      ]);
+    }) : [el('p', { className: 'sub st-vide', text: 'Aucune tournée type enregistrée.' })]),
+  ];
+}
+
+function blocReco(s, etoile) {
+  const ligne = (titre, texte) => el('div', { className: 'st-reco__row' }, [
     el('span', { className: 'st-reco__ic', attrs: { 'aria-hidden': 'true' } }, [etoile.cloneNode(true)]),
     el('div', {}, [
       el('div', { className: 'st-reco__titre', text: titre }),
       el('p', { className: 'sub st-reco__texte', text: texte }),
     ]),
   ]);
+  const lignes = (Array.isArray(s.recommandations) ? s.recommandations : []).map((r) => ligne(r.titre, r.texte));
+  if (s.tournees === 0) lignes.push(ligne('Aucune tournée terminée sur cette période', 'Les chiffres s’affichent dès que des tournées sont terminées.'));
+  else if (lignes.length === 0) lignes.push(ligne('Rien à signaler', 'Aucune anomalie marquée sur la période. Les recommandations apparaissent quand un écart se répète.'));
+  if ((s.jours_historique ?? 0) < 28) lignes.push(ligne('Historique encore court', `${s.jours_historique ?? 0} jour(s) d’historique : les tendances sont plus fiables à partir de 4 semaines.`));
+  return [el('p', { className: 'cap', text: 'RECOMMANDATIONS' }), el('div', { className: 'gc st-reco' }, lignes)];
+}
 
-  const afficherVide = (message) => {
-    cartes.forEach(({ val, delta }) => { val.textContent = '—'; delta.textContent = '—'; delta.style.removeProperty('color'); });
-    blocBarres.replaceChildren(el('p', { className: 'sub', text: message }));
-    blocReco.replaceChildren(ligneReco(message, 'Les chiffres s’affichent dès que des tournées sont terminées sur la période.'));
-    resume.textContent = '';
+/** Liste des dernières livraisons (point) ou tournées (tournée type, chauffeur). */
+function blocRecents(s, type) {
+  const items = Array.isArray(s.recents) ? s.recents : [];
+  if (items.length === 0) return [];
+  const lignes = items.map((r) => {
+    if (type === 'point') {
+      const echec = r.statut === 'echec';
+      const retard = r.retard_min;
+      const detail = [
+        r.chauffeur,
+        r.tournee,
+        r.sur_place_min !== null ? `${r.sur_place_min} min sur place` : null,
+        echec && r.motif ? r.motif : null,
+      ].filter(Boolean).join(' · ');
+      const etat = echec ? 'Échec' : (retard === null ? 'Fait' : (retard <= 5 ? 'À l’heure' : `+${retard} min`));
+      return el('div', { className: 'st-rec' }, [
+        el('div', { className: 'st-rec__corps' }, [
+          el('span', { className: 'st-rec__titre', text: formaterDateStats(r.date) }),
+          el('span', { className: 'sub st-rec__sous', text: detail || '—' }),
+        ]),
+        el('span', { className: `num st-rec__etat${echec || (retard !== null && retard > 5) ? ' is-mal' : ' is-bien'}`, text: etat }),
+      ]);
+    }
+    const detail = [
+      type === 'tournee' ? r.chauffeur : r.tournee,
+      pluriel(r.livraisons, 'livraison') + (r.echecs ? ` · ${pluriel(r.echecs, 'échec')}` : ''),
+      r.km !== null ? `${formaterNombreStats(r.km)} km` : null,
+    ].filter(Boolean).join(' · ');
+    const ecart = r.ecart_min;
+    return el('div', { className: 'st-rec' }, [
+      el('div', { className: 'st-rec__corps' }, [
+        el('span', { className: 'st-rec__titre', text: formaterDateStats(r.date) }),
+        el('span', { className: 'sub st-rec__sous', text: detail }),
+      ]),
+      el('span', { className: 'st-rec__droite' }, [
+        el('span', { className: 'num st-rec__etat', text: r.duree_min !== null ? formaterDureeStats(r.duree_min) : '—' }),
+        el('span', { className: `num st-rec__ecart${ecart === null ? '' : (ecart > 5 ? ' is-mal' : ' is-bien')}`, text: ecart === null ? '' : `${ecart > 0 ? '+' : ''}${ecart} min` }),
+      ]),
+    ]);
+  });
+  return [
+    el('p', { className: 'cap', text: type === 'point' ? 'DERNIÈRES LIVRAISONS' : 'DERNIÈRES TOURNÉES' }),
+    el('div', { className: 'gc st-recents' }, lignes),
+  ];
+}
+
+export function renderStatistiques(root) {
+  // app.js rappelle ce rendu à chaque changement d'état : on ne reconstruit que si l'écran n'est pas
+  // monté ou si les données ont plus d'une minute.
+  const monte = root.dataset.ecran === 'statistiques' && root.childElementCount > 0;
+  if (monte && Date.now() - etatStats.monteLe < DUREE_CACHE_STATS_MS) return;
+  dessinerStatistiques(root);
+}
+
+function dessinerStatistiques(root) {
+  clear(root);
+  root.dataset.ecran = 'statistiques';
+  etatStats.monteLe = Date.now();
+  const jeton = etatStats.monteLe;
+  const actuel = () => root.isConnected && root.dataset.ecran === 'statistiques' && etatStats.monteLe === jeton;
+
+  const detail = etatStats.detail;
+  const vue = VUES_STATS.find((v) => v.cle === etatStats.vue) ?? VUES_STATS[0];
+
+  const etoile = document.createElementNS(SVG_NS, 'svg');
+  etoile.setAttribute('width', '16');
+  etoile.setAttribute('height', '16');
+  etoile.setAttribute('viewBox', '0 0 24 24');
+  etoile.setAttribute('aria-hidden', 'true');
+  const etoileChemin = document.createElementNS(SVG_NS, 'path');
+  etoileChemin.setAttribute('d', 'M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z');
+  etoileChemin.setAttribute('fill', '#fff');
+  etoile.append(etoileChemin);
+
+  const redessiner = () => dessinerStatistiques(root);
+
+  const barreTitre = detail
+    ? el('div', { className: 'tb st-tb-detail' }, [
+      el('button', {
+        type: 'button',
+        className: 'st-retour',
+        attrs: { 'aria-label': 'Retour aux statistiques' },
+        on: { click: () => { etatStats.detail = null; redessiner(); } },
+      }, [document.createTextNode('‹ Statistiques')]),
+      el('span', { className: 'tb-title st-titre', text: detail.nom }),
+    ])
+    : el('div', { className: 'tb' }, [el('span', { className: 'tb-title st-titre', text: 'Statistiques' })]);
+
+  const onglets = el('div', { className: 'lg st-periode', attrs: { role: 'tablist', 'aria-label': 'Période' } },
+    PERIODES_STATS.map(({ cle, label }) => el('button', {
+      type: 'button',
+      className: `st-onglet${cle === etatStats.periode ? ' lens' : ''}`,
+      text: label,
+      attrs: { role: 'tab', 'aria-selected': String(cle === etatStats.periode) },
+      on: { click: () => { if (etatStats.periode !== cle) { etatStats.periode = cle; redessiner(); } } },
+    })));
+
+  const ongletsVues = detail ? null : el('div', { className: 'lg st-periode st-vues', attrs: { role: 'tablist', 'aria-label': 'Vue' } },
+    VUES_STATS.map(({ cle, label }) => el('button', {
+      type: 'button',
+      className: `st-onglet${cle === etatStats.vue ? ' lens' : ''}`,
+      text: label,
+      attrs: { role: 'tab', 'aria-selected': String(cle === etatStats.vue) },
+      on: { click: () => { if (etatStats.vue !== cle) { etatStats.vue = cle; redessiner(); } } },
+    })));
+
+  const contenu = el('div', { className: 'st-contenu' }, [el('p', { className: 'sub st-vide', text: 'Chargement…' })]);
+  const corps = el('div', { className: 'win-body' }, [onglets, ...(ongletsVues ? [ongletsVues] : []), contenu]);
+  root.append(barreTitre, corps);
+
+  const payload = {
+    periode: etatStats.periode,
+    vue: detail ? 'global' : etatStats.vue,
+    filtre: detail ? { type: detail.type, id: detail.id } : null,
   };
 
-  const afficherListe = (s) => {
-    const vue = VUES_STATS.find((v) => v.cle === vueActive);
-    const global = vueActive === 'global';
-    const avecBarres = global || filtre !== null;
-    titreBarres.hidden = !(global || (filtre && filtre.type !== 'point'));
-    blocBarres.hidden = titreBarres.hidden;
-    titreReco.hidden = !global;
-    blocReco.hidden = !global;
-    titreListe.hidden = global;
-    blocListe.hidden = global;
-    titreListe.textContent = vue?.titre ?? '';
-    if (avecBarres && filtre) {
-      puceFiltre.hidden = false;
-      puceFiltre.replaceChildren(
-        el('span', { text: filtre.nom }),
-        el('button', {
-          type: 'button',
-          className: 'st-filtre__x',
-          text: '✕',
-          attrs: { 'aria-label': 'Retirer le filtre' },
-          on: { click: () => { filtre = null; void charger(); } },
-        }),
-      );
-    } else {
-      puceFiltre.hidden = true;
+  const remplir = (s) => {
+    if (!s) {
+      contenu.replaceChildren(el('p', { className: 'sub st-vide', text: 'Statistiques indisponibles pour le moment.' }));
+      return;
     }
-    if (global) return;
-    const lignes = Array.isArray(s.classement) ? s.classement : [];
-    blocListe.replaceChildren(...(lignes.length > 0 ? lignes.map((l) => {
-      const actif = filtre !== null && filtre.id === l.id;
-      return el('button', {
+    const resume = el('p', { className: 'sub st-resume', text: `${pluriel(s.tournees, 'tournée')} terminée${s.tournees > 1 ? 's' : ''} · ${pluriel(s.livraisons, 'livraison')}` });
+    const noeuds = [resume, grilleIndicateurs(s)];
+
+    if (!detail && vue.cle !== 'global') {
+      const lignes = Array.isArray(s.classement) ? s.classement : [];
+      noeuds.push(el('p', { className: 'cap', text: vue.titre }));
+      noeuds.push(el('div', { className: 'gc st-liste' }, lignes.length > 0 ? lignes.map((l) => el('button', {
         type: 'button',
-        className: `st-ligne${actif ? ' is-actif' : ''}`,
-        attrs: { 'aria-pressed': String(actif) },
-        on: {
-          click: () => {
-            filtre = actif ? null : { type: vue.type, id: l.id, nom: l.nom };
-            void charger();
-          },
-        },
+        className: 'st-ligne',
+        on: { click: () => { etatStats.detail = { type: vue.type, id: l.id, nom: l.nom }; redessiner(); } },
       }, [
         el('span', { className: 'st-ligne__nom' }, [
           el('span', { className: 'st-ligne__titre', text: l.nom }),
-          el('span', { className: 'sub st-ligne__sous', text: `${l.livraisons} livraison${l.livraisons > 1 ? 's' : ''} · ${l.tournees} tournée${l.tournees > 1 ? 's' : ''}${l.echecs > 0 ? ` · ${l.echecs} échec${l.echecs > 1 ? 's' : ''}` : ''}` }),
+          el('span', { className: 'sub st-ligne__sous', text: `${pluriel(l.livraisons, 'livraison')} · ${pluriel(l.tournees, 'tournée')}${l.echecs > 0 ? ` · ${pluriel(l.echecs, 'échec')}` : ''}` }),
         ]),
         el('span', { className: 'num st-ligne__val', text: l.ponctualite_pct === null ? '—' : `${formaterNombreStats(l.ponctualite_pct)} %` }),
-      ]);
-    }) : [el('p', { className: 'sub st-vide', text: 'Aucune donnée sur la période.' })]));
+        el('span', { className: 'st-ligne__chev', text: '›', attrs: { 'aria-hidden': 'true' } }),
+      ])) : [el('p', { className: 'sub st-vide', text: 'Aucune donnée sur la période.' })]));
+      contenu.replaceChildren(...noeuds);
+      return;
+    }
+
+    noeuds.push(...blocAnalyse(s));
+    if (!detail || detail.type !== 'point') noeuds.push(...blocParType(s));
+    if (detail) noeuds.push(...blocRecents(s, detail.type));
+    else noeuds.push(...blocReco(s, etoile));
+    contenu.replaceChildren(...noeuds);
   };
 
-  const afficher = (s) => {
-    afficherListe(s);
-    const mesures = s.indicateurs ?? {};
-    cartes.forEach(({ ind, val, delta }) => {
-      const m = mesures[ind.cle] ?? {};
-      val.textContent = m.valeur === null || m.valeur === undefined ? '—' : ind.format(m.valeur);
-      if (m.delta === null || m.delta === undefined) {
-        delta.textContent = 'vs période précédente : —';
-        delta.style.removeProperty('color');
-      } else {
-        delta.textContent = `${ind.delta(m.delta)} vs préc.`;
-        if (m.delta === 0) delta.style.removeProperty('color');
-        else delta.style.setProperty('color', (m.delta * ind.mieux) > 0 ? '#1F8A3B' : '#C62828');
-      }
-    });
-
-    const types = Array.isArray(s.par_type) ? s.par_type : [];
-    const maxDuree = Math.max(1, ...types.map((x) => x.duree_min ?? 0));
-    blocBarres.replaceChildren(...(types.length > 0 ? types.map((x) => {
-      const fill = el('i', { className: 'st-bar-fill' });
-      fill.style.setProperty('width', x.duree_min === null ? '0%' : `${Math.max(4, Math.round((x.duree_min / maxDuree) * 100))}%`);
-      return el('div', { className: 'br', attrs: { title: x.tournees > 0 ? `${x.tournees} tournée${x.tournees > 1 ? 's' : ''}` : 'Aucune tournée sur la période' } }, [
-        el('span', { text: x.nom }),
-        el('span', { className: 'st-bar-track' }, [fill]),
-        el('span', { className: 'num st-bar-val', text: x.duree_min === null ? '—' : formaterDureeStats(x.duree_min) }),
-      ]);
-    }) : [el('p', { className: 'sub', text: 'Aucune tournée type enregistrée.' })]));
-
-    const reco = Array.isArray(s.recommandations) ? s.recommandations : [];
-    const lignes = reco.map((r) => ligneReco(r.titre, r.texte));
-    if (s.tournees === 0) {
-      lignes.push(ligneReco('Aucune tournée terminée sur cette période', 'Les chiffres s’affichent dès que des tournées sont terminées.'));
-    } else if (lignes.length === 0) {
-      lignes.push(ligneReco('Rien à signaler', 'Aucune anomalie marquée sur la période. Les recommandations apparaissent quand un écart se répète.'));
-    }
-    if ((s.jours_historique ?? 0) < 28) {
-      lignes.push(ligneReco('Historique encore court', `${s.jours_historique ?? 0} jour(s) d’historique : les tendances sont plus fiables à partir de 4 semaines.`));
-    }
-    blocReco.replaceChildren(...lignes);
-    resume.textContent = `${s.tournees} tournée${s.tournees > 1 ? 's' : ''} terminée${s.tournees > 1 ? 's' : ''} · ${s.livraisons} livraison${s.livraisons > 1 ? 's' : ''}`;
-  };
-
-  async function charger() {
-    const mien = ++numeroChargement;
-    root.setAttribute('aria-busy', 'true');
-    try {
-      const data = await apiRequest('stats.bureau', {
-        periode: periodeActive,
-        vue: vueActive,
-        filtre: filtre ? { type: filtre.type, id: filtre.id } : null,
-      }, { bypassCache: true });
-      if (mien !== numeroChargement || !root.isConnected) return;
-      const s = data?.stats;
-      if (!s) {
-        afficherVide('Statistiques indisponibles pour le moment');
-        return;
-      }
-      afficher(s);
-    } catch {
-      if (mien !== numeroChargement) return;
-      afficherVide('Statistiques indisponibles pour le moment');
-    } finally {
-      if (mien === numeroChargement) root.removeAttribute('aria-busy');
-    }
-  }
-
-  const corps = el('div', { className: 'win-body' }, [
-    el('div', { className: 'lg st-periode', attrs: { role: 'tablist', 'aria-label': 'Période' } }, onglets),
-    el('div', { className: 'lg st-periode st-vues', attrs: { role: 'tablist', 'aria-label': 'Vue' } }, ongletsVues),
-    puceFiltre,
-    resume,
-    el('div', { className: 'st-grid' }, cartes.map((c) => c.carte)),
-    titreListe,
-    blocListe,
-    titreBarres,
-    blocBarres,
-    titreReco,
-    blocReco,
-  ]);
-
-  root.append(tb, corps);
-  afficherVide('Chargement…');
-  void charger();
+  obtenirStats(payload)
+    .then((s) => { if (actuel()) remplir(s); })
+    .catch(() => { if (actuel()) remplir(null); });
 }
 
 export { renderPoints } from './points.js';
