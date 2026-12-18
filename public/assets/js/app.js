@@ -1108,7 +1108,12 @@ function boot(stored, outcome) {
       setState({ learning: { tours: Number(record.tours) || 0 } });
     }
   }).catch(() => undefined);
-  const resume = (liveTour?.status === 'in_progress' || liveTour?.status === 'paused')
+  // Perf : sans session, l'écran de Connexion est préparé directement derrière le chargeur (jamais l'accueil chauffeur :
+  // ni son module ni ses feuilles). Un admin ou un dispatcher qui se connecte arrive ensuite sur Tournées sans feuille chauffeur.
+  const sansSession = outcome?.outcome === 'unauthenticated' || outcome?.outcome === 'network';
+  const resume = sansSession
+    ? { screen: SCREENS.LOGIN, highlightedStopId: null }
+    : (liveTour?.status === 'in_progress' || liveTour?.status === 'paused')
     ? { screen: SCREENS.LIVE, highlightedStopId: null }
     : liveTour?.status === 'completed'
       ? {
