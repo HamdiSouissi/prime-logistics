@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (état V1.4, 13/12/2026)
+# Tests — Prime Logistics (passe complète du 18/12/2026, branche v1.5-perf, v222 : 79 suites sur 79 OK ; nouveaux contrôles dans chargement-ecrans : ZXing préchargé sans navigator.connection et en connexion lente, connexion admin/dispatcher sans feuille chauffeur ; PwaTest : 5 règles CSS « mortes » gardées car le test lit leur texte)
 
 ## Comment lancer
 

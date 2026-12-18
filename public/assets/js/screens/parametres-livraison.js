@@ -168,23 +168,12 @@ function construireBlocProtocole({ code, titre }) {
     carte.append(ligne);
 
     if (ouverte) {
-      const blocActions = el('div', {
-        style: { padding: '0 12px 4px 50px', display: 'flex', flexDirection: 'column', background: 'rgba(255,255,255,.5)' },
-      });
+      const blocActions = el('div', { className: 'lv-actions' });
       const actions = etape.actions || [];
       actions.forEach((action, idx) => {
         const estModifiable = BLOCS_MODIFIABLES.has(action.bloc);
-        const ligneAct = el('div', {
-          style: {
-            height: '36px',
-            fontSize: '14px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            ...(idx > 0 ? { borderTop: '.5px solid rgba(0,0,0,.08)' } : {}),
-          },
-        }, [
-          el('span', { style: { flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, text: libelleAction(action) }),
+        const ligneAct = el('div', { className: 'lv-act' }, [
+          el('span', { className: 'lv-act__lib', text: libelleAction(action) }),
           estModifiable
             ? el('button', {
               type: 'button',
@@ -201,7 +190,7 @@ function construireBlocProtocole({ code, titre }) {
                 },
               },
             })
-            : el('span', { className: 'lv-sub', style: { fontSize: '12px' }, text: 'Toujours' }),
+            : el('span', { className: 'lv-act__fixe', text: 'Toujours' }),
         ]);
         blocActions.append(ligneAct);
       });
@@ -215,16 +204,14 @@ function construireBlocProtocole({ code, titre }) {
 function construireCarteMotifs() {
   const motifs = donnees?.motifs_bl || [];
   const carte = el('div', {
-    className: 'lv-card',
-    style: { padding: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' },
+    className: 'lv-card lv-motifs',
   });
 
   for (const motif of motifs) {
     const estAutre = motif === 'Autre';
     carte.append(el('button', {
       type: 'button',
-      className: 'lv-chip',
-      style: estAutre ? { cursor: 'default' } : undefined,
+      className: estAutre ? 'lv-chip lv-chip--fixe' : 'lv-chip',
       text: motif,
       on: estAutre ? {} : {
         click: () => {
@@ -288,15 +275,14 @@ function construireCarteMotifs() {
     });
 
     carte.append(
-      el('div', { className: 'lv-field', style: { height: '32px', flex: '1 1 160px' } }, [input]),
+      el('div', { className: 'lv-field lv-motifs__saisie' }, [input]),
       el('button', { type: 'button', className: 'lv-chip sel', text: 'Ajouter', on: { click: validerAjout } }),
     );
     queueMicrotask(() => input.focus());
   } else if (motifs.length < 12) {
     carte.append(el('button', {
       type: 'button',
-      className: 'lv-chip',
-      style: { color: '#0A6CE0' },
+      className: 'lv-chip lv-chip--ajout',
       text: '+ Ajouter',
       on: {
         click: () => {

@@ -47,6 +47,78 @@ let programmaticTimer = 0;
 // V1.29 : après un glisser/zoom manuel, plus de recadrage automatique jusqu'au
 // prochain changement de fitToken ou d'écran, ou un appui sur « Recentrer ».
 let cadrageBloqueParUtilisateur = false;
+
+// Ordinateur admin/dispatcher : la carte est cadrée UNE fois à 100 km autour du dépôt puis ne bouge
+// plus toute seule (ni au clic sur le Dock, ni à l'ouverture d'une fenêtre). L'utilisateur la déplace
+// à la main ; « Tout voir » la ramène sur le dépôt.
+const RAYON_VUE_BUREAU_M = 15000;
+let vueBureauFixee = false;
+
+/** Vrai quand la carte du bureau ordinateur est figée : aucun recadrage automatique ne doit s'exécuter. */
+export function vueBureauGelee() {
+  return vueBureauFixee && estBureauOrdinateur();
+}
+
+// Garde-fou : tant que la vue est figée, tout déplacement automatique de la carte (setView, fitBounds,
+// flyTo…) est ignoré. Seuls passent un geste sur la carte (glisser, molette, boutons, clavier) et les
+// actions manuelles encadrées par autoriserMouvement().
+let mouvementAutorise = 0;
+let dernierGesteCarte = 0;
+const DUREE_GESTE_MS = 1500;
+const METHODES_DEPLACEMENT = ['setView', 'fitBounds', 'flyTo', 'flyToBounds', 'panTo', 'panBy', 'setZoom', 'setZoomAround', 'fitWorld'];
+
+/** Exécute un déplacement voulu par l'utilisateur (bouton, menu) même si la vue est figée. */
+export function autoriserMouvement(action) {
+  mouvementAutorise += 1;
+  try { return action(); } finally { mouvementAutorise -= 1; }
+}
+
+function installerGardeFouCarte(carte) {
+  const conteneur = carte.getContainer();
+  const geste = () => { dernierGesteCarte = Date.now(); };
+  ['pointerdown', 'pointerup', 'wheel', 'keydown', 'touchstart', 'touchend', 'dblclick'].forEach((nom) => {
+    conteneur.addEventListener(nom, geste, { capture: true, passive: true });
+  });
+  METHODES_DEPLACEMENT.forEach((nom) => {
+    const original = carte[nom];
+    if (typeof original !== 'function') return;
+    carte[nom] = function deplacementGarde(...args) {
+      const bloque = vueBureauGelee() && mouvementAutorise === 0 && Date.now() - dernierGesteCarte > DUREE_GESTE_MS;
+      if (bloque) return this;
+      return original.apply(this, args);
+    };
+  });
+}
+
+/** Dépôt de l'entreprise (réglages), sinon dépôt de l'état. */
+function depotVueBureau(state) {
+  const r = getEntreprise()?.reglages ?? null;
+  if (Number.isFinite(r?.depotLat) && Number.isFinite(r?.depotLng)) return L.latLng(r.depotLat, r.depotLng);
+  const d = state?.depot;
+  const lng = d?.lng ?? d?.lon;
+  if (Number.isFinite(d?.lat) && Number.isFinite(lng)) return L.latLng(d.lat, lng);
+  return null;
+}
+
+/** Bureau ordinateur : premier cadrage à 100 km autour du dépôt, depuis N'IMPORTE QUEL écran (toutes les
+ *  pages partagent alors la même vue, celle de Points / Tournées / Planning), puis la vue reste figée. */
+function figerVueBureauSiBesoin(state) {
+  if (vueBureauFixee || !estBureauOrdinateur()) return;
+  const centre = depotVueBureau(state);
+  if (centre && cadrerRayonDepot(centre)) vueBureauFixee = true;
+}
+
+/** Cadre un disque de 100 km de rayon autour du dépôt (sans animation). */
+function cadrerRayonDepot(centre, animer = false) {
+  const taille = map.getSize();
+  if (!taille.x || !taille.y) return false; // carte pas encore dimensionnée : on réessaiera
+  mouvementProgramme(() => autoriserMouvement(() => map.fitBounds(centre.toBounds(RAYON_VUE_BUREAU_M * 2), {
+    animate: animer && !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    duration: 0.5,
+    padding: [0, 0],
+  })));
+  return true;
+}
 let dernierFitTokenVvu = null;
 let dernierSurlignageVvu = null;
 // Marges hautes/basses au dernier cadrage — pour le recadrage unique anti-rebond.
@@ -230,13 +302,13 @@ function afficherPlaces(places, depotPoint) {
     const insets = estBureauOrdinateur()
       ? insetsFenetreBureau(map.getContainer().getBoundingClientRect(), fenetreBureauVisible())
       : { paddingTopLeft: [40, 60], paddingBottomRight: [40, 130] };
-    map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: false });
+    if (!vueBureauGelee()) map.fitBounds(lastBounds, { ...insets, maxZoom: 15, animate: false });
   }
 }
 
 /** Recadre sur tous les points enregistrés (après un déplacement ou un redimensionnement de fenêtre). */
 export function recadrerPointsBureau() {
-  if (!map || !lastBounds || !bodyHasClass('role-bureau')) return;
+  if (!map || !lastBounds || !bodyHasClass('role-bureau') || vueBureauGelee()) return;
   const screen = document.body.dataset.screen;
   if (screen === 'endirect' || screen === 'tourtype' || screen === 'repartition') return;
   const insets = estBureauOrdinateur()
@@ -332,12 +404,12 @@ function margesOntChange(insets) {
  * de 24 px depuis le dernier cadrage. Un seul fitBounds animé (0,35 s).
  */
 function planifierRecadrageMarges() {
-  if (!map || !lastBounds || cadrageBloqueParUtilisateur) return;
+  if (!map || !lastBounds || cadrageBloqueParUtilisateur || vueBureauGelee()) return;
   if (!margesOntChange(mapInsets())) return;
   window.clearTimeout(timerRecadrageMarges);
   timerRecadrageMarges = window.setTimeout(() => {
     timerRecadrageMarges = 0;
-    if (!map || !lastBounds || cadrageBloqueParUtilisateur) return;
+    if (!map || !lastBounds || cadrageBloqueParUtilisateur || vueBureauGelee()) return;
     const ins = mapInsets();
     if (!margesOntChange(ins)) return;
     const fluide = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -390,6 +462,38 @@ export function tuilesBureau() {
   return resolveTiles(document.body?.dataset ?? {});
 }
 
+/**
+ * Boutons de navigation de la carte (zoom +, zoom −, tout voir) pour l'ordinateur admin/dispatcher.
+ * Toujours créés ; le CSS ne les affiche que sur le bureau (body.role-bureau, grand écran).
+ */
+function ajouterControlesBureau() {
+  const Controle = L.Control.extend({
+    options: { position: 'bottomright' },
+    onAdd() {
+      const boite = L.DomUtil.create('div', 'pl-map-ctrl leaflet-bar');
+      const bouton = (classe, etiquette, contenu, action) => {
+        const b = L.DomUtil.create('button', `pl-map-ctrl__btn ${classe}`, boite);
+        b.type = 'button';
+        b.setAttribute('aria-label', etiquette);
+        b.title = etiquette;
+        b.innerHTML = contenu; // glyphes constants du code
+        L.DomEvent.on(b, 'click', (event) => {
+          L.DomEvent.stop(event);
+          action();
+        });
+        return b;
+      };
+      bouton('pl-map-ctrl__zoom', 'Zoom avant', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', () => map.zoomIn());
+      bouton('pl-map-ctrl__zoom', 'Zoom arrière', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>', () => map.zoomOut());
+      bouton('pl-map-ctrl__fit', 'Tout voir', '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>', () => fitCurrentBounds());
+      L.DomEvent.disableClickPropagation(boite);
+      L.DomEvent.disableScrollPropagation(boite);
+      return boite;
+    },
+  });
+  new Controle().addTo(map);
+}
+
 /** Initialise la carte avec un fond unifié pour tous les rôles (CARTO Voyager avec clé, sinon OSM). */
 export function initMap(dataset) {
   const tiles = resolveTiles(dataset);
@@ -401,6 +505,8 @@ export function initMap(dataset) {
     maxZoom: 19,
   }).setView([46.6, 2.4], 5);
   map.attributionControl?.setPrefix(false);
+  installerGardeFouCarte(map);
+  ajouterControlesBureau();
 
   sharedTileLayer = L.tileLayer(tiles.url, {
     attribution: tiles.attribution,
@@ -437,6 +543,9 @@ export function initMap(dataset) {
     stopFollowUser();
     cadrageBloqueParUtilisateur = true;
   });
+  // Perf (lot 2) : classe posée sur <html> pendant le glisser et le zoom (fenêtres de verre allégées).
+  map.on('movestart zoomstart', () => document.documentElement.classList.add('carte-en-mouvement'));
+  map.on('moveend zoomend', () => document.documentElement.classList.remove('carte-en-mouvement'));
   map.on('zoomstart', () => {
     if (!programmaticMove) {
       stopFollowUser();
@@ -827,10 +936,10 @@ export function centerOnUser() {
   const center = map.unproject(L.point(projected.x + shiftX, projected.y + shiftY), zoom);
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  map.setView(center, zoom, {
+  autoriserMouvement(() => map.setView(center, zoom, {
     animate: smooth,
     duration: smooth ? 0.6 : 0,
-  });
+  }));
   return true;
 }
 
@@ -975,11 +1084,10 @@ export function setProvisionalPin(point) {
     keyboard: false,
     zIndexOffset: 1100,
   }).addTo(provisionalLayer);
-  if (typeof map.flyTo === 'function') {
-    map.flyTo([lat, lng], 16, { duration: reduced ? 0 : 0.6 });
-  } else {
-    map.setView([lat, lng], 16);
-  }
+  autoriserMouvement(() => {
+    if (typeof map.flyTo === 'function') map.flyTo([lat, lng], 16, { duration: reduced ? 0 : 0.6 });
+    else map.setView([lat, lng], 16);
+  });
 }
 
 // V1.4 — Accueil du bureau (onglet Tournées) : le tracé routier de chaque tournée type,
@@ -1076,6 +1184,8 @@ export function renderMap(state) {
   const bureauInteractif = state.screen === 'endirect' || state.screen === 'tourtype' || state.screen === 'repartition';
   setMapInteractive(!modeBureauCarte || bureauInteractif || estBureauOrdinateur());
 
+  figerVueBureauSiBesoin(state);
+
   markersLayer.clearLayers();
   if (!(modeBureauCarte && bodyHasClass('role-bureau') && state.screen === 'tourtypes')) tracesTourTypesLayer?.clearLayers();
   // V1.3.x : l'Historique dessine son propre tracé (comme En direct) : pas de points enregistrés.
@@ -1107,7 +1217,7 @@ export function renderMap(state) {
         L.marker(depotPoint, { icon: depotIcon(), keyboard: false }).addTo(markersLayer);
         lastDepotPoint = { lat: depotPoint[0], lng: depotPoint[1] };
         lastBounds = L.latLngBounds([depotPoint]);
-        if (state.screen !== 'endirect' && state.screen !== 'historique' && state.screen !== 'repartition' && lastScreen !== state.screen) {
+        if (state.screen !== 'endirect' && state.screen !== 'historique' && state.screen !== 'repartition' && lastScreen !== state.screen && !vueBureauGelee()) {
           map.setView(depotPoint, 13, { animate: false });
         }
         if (state.screen === 'tourtypes' && bodyHasClass('role-bureau')) {
@@ -1409,6 +1519,12 @@ export function renderMap(state) {
     clearSegments();
   }
 
+  // Bureau ordinateur : premier cadrage à 100 km autour du dépôt, puis la vue reste figée.
+  if (estBureauOrdinateur() && !vueBureauFixee) {
+    const centre = depotVueBureau(state);
+    if (centre && cadrerRayonDepot(centre)) vueBureauFixee = true;
+  }
+
   const insets = mapInsets();
   const homeKey = (state.screen === 'home' || state.screen === 'summary') && home ? `${home.lat},${home.lng}` : '';
   // V1.29 : les marges ne font plus partie de la clé — l'ouverture, la réduction
@@ -1435,7 +1551,7 @@ export function renderMap(state) {
     lastFitKey = fitKey;
     // Geste manuel en cours : aucun recadrage automatique (la clé reste synchronisée
     // pour éviter un second cadrage à la levée du blocage).
-    if (!(cadrageBloqueParUtilisateur && !screenChanged)) {
+    if (!(cadrageBloqueParUtilisateur && !screenChanged) && !vueBureauGelee()) {
       const isBureauTourType = bodyHasClass('role-bureau') && state.screen === 'tourtype';
       const centreActuel = typeof map.getCenter === 'function' ? map.getCenter() : null;
       const grandSaut = !centreActuel || centreActuel.distanceTo(lastBounds.getCenter()) > 20000;
@@ -1445,7 +1561,7 @@ export function renderMap(state) {
     }
   } else if (!lastBounds && (fitKey !== lastFitKey || screenChanged)) {
     lastFitKey = fitKey;
-    if (!(cadrageBloqueParUtilisateur && !screenChanged)) {
+    if (!(cadrageBloqueParUtilisateur && !screenChanged) && !vueBureauGelee()) {
       // Aucun point : recentrage sur Paris plutôt qu'une carte vide.
       // Aucun point : la carte se centre sur la position actuelle (zoom rue), sinon sur Paris.
       if (lastUserPosition) panToVisible(L.latLng(lastUserPosition.lat, lastUserPosition.lng), 15, false);
@@ -1463,7 +1579,7 @@ export function renderMap(state) {
   // par rapport au rendu précédent, et jamais dans un rendu qui vient de faire un fitBounds.
   const surlignageChange = state.highlightedStopId !== dernierSurlignageVvu;
   dernierSurlignageVvu = state.highlightedStopId;
-  if (state.highlightedStopId && !screenChanged && surlignageChange && !vientDeCadre) {
+  if (state.highlightedStopId && !screenChanged && surlignageChange && !vientDeCadre && !vueBureauGelee()) {
     const marker = stopMarkers.get(state.highlightedStopId);
     if (marker) {
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1486,15 +1602,21 @@ export function cartePourTest() {
  *  V1.29 : appui sur « Recentrer » — lève le blocage laissé par un geste manuel
  *  et mémorise les marges utilisées pour le prochain cadrage anti-rebond. */
 export function fitCurrentBounds() {
-  if (!lastBounds || !map) return;
+  if (!map) return;
+  if (vueBureauGelee()) {
+    // Bureau ordinateur : « Tout voir » = retour sur les 100 km autour du dépôt.
+    const centre = lastDepotPoint ? L.latLng(lastDepotPoint.lat, lastDepotPoint.lng) : null;
+    if (centre) { cadrerRayonDepot(centre, true); return; }
+  }
+  if (!lastBounds) return;
   cadrageBloqueParUtilisateur = false;
   const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const insets = mapInsets();
-  mouvementProgramme(() => map.fitBounds(lastBounds, {
+  mouvementProgramme(() => autoriserMouvement(() => map.fitBounds(lastBounds, {
     ...insets,
     maxZoom: 15,
     animate: smooth,
     duration: smooth ? 0.6 : 0,
-  }));
+  })));
   marquerCadrage(insets);
 }

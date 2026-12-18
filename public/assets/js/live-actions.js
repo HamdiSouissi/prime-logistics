@@ -601,7 +601,9 @@ export async function markDone(stopId, options = {}) {
   // tournée passe « Terminée » sans cliquer sur « Fin de tournée » ni recharger la
   // page. Pas de capsule « Annuler » sur le dernier point : aucun retour en arrière
   // depuis terminee (seul l'encadrement peut la rouvrir).
-  if (nextStop(updated) === null) {
+  // Avec retour au dépôt activé, la tournée reste ouverte : l'écran propose « Y aller au
+  // dépôt » puis « Fin de tournée ».
+  if (nextStop(updated) === null && !attendRetourDepot(updated)) {
     await finishLiveTour();
     return;
   }
@@ -686,6 +688,8 @@ export function openNavigationSettings() {
 }
 
 const SETTLED = new Set(['done', 'failed', 'skipped']);
+/** Identifiant technique du dépôt ajouté comme dernier arrêt imposé lors d'un recalcul. */
+const ID_RETOUR_DEPOT = '__retour_depot__';
 
 /**
  * Découpe la tournée en cours pour « Réorganiser » : arrêts verrouillés (livrés, échecs,
@@ -771,15 +775,28 @@ async function replanRemaining({ fixedOrder = null, signal = null } = {}) {
   if (!origin || remaining.length === 0) return null;
 
   const learned = await predictionInputs(current.settings ?? {}, remaining);
+  // Le serveur referme la boucle sur le point de départ du calcul (ici ma position, pas le
+  // dépôt). Avec retour au dépôt, le vrai dépôt devient donc un dernier arrêt imposé.
+  const depotReel = tour.depot && Number.isFinite(Number(tour.depot.lat)) ? tour.depot : null;
+  const retourDepot = Boolean(depotReel) && tour.plan?.returnToDepot !== false;
+  const stopsApi = remaining.map((stop) => ({
+    id: stop.id, label: stop.label, lat: stop.lat, lng: stop.lon, placeId: stop.placeId,
+  }));
+  const ordreApi = remaining.map((stop) => stop.id);
+  const serviceApi = [...learned.serviceS];
+  if (retourDepot) {
+    stopsApi.push({ id: ID_RETOUR_DEPOT, label: 'Dépôt', lat: depotReel.lat, lng: depotReel.lon ?? depotReel.lng });
+    ordreApi.push(ID_RETOUR_DEPOT);
+    serviceApi.push(0);
+  }
   const result = await apiRequest('optimize', {
     depot: { lat: origin.lat, lng: origin.lon ?? origin.lng },
-    stops: remaining.map((stop) => ({
-      id: stop.id, label: stop.label, lat: stop.lat, lng: stop.lon, placeId: stop.placeId,
-    })),
+    stops: stopsApi,
     depart_at: new Date().toISOString(),
-    service_s: learned.serviceS,
+    service_s: serviceApi,
     leg_factors: learned.legFactors,
-    ...(fixedOrder ? { fixed_order: remaining.map((stop) => stop.id) } : {}),
+    return_to_depot: !retourDepot && tour.plan?.returnToDepot !== false,
+    ...(fixedOrder || retourDepot ? { fixed_order: ordreApi } : {}),
   }, signal ? { signal } : {});
   const ordered = result.order.map((index) => remaining[index]).filter(Boolean);
   const serviceById = new Map(remaining.map((stop, index) => [stop.id, learned.serviceS[index]]));
@@ -858,7 +875,9 @@ export async function recalculateTraffic(bouton = null) {
   });
   const timeout = creerTimeoutAbort(20_000);
   try {
-    const done = await replanRemaining({ signal: timeout.signal });
+    // « Recalculer » met à jour les durées avec le trafic SANS toucher à l'ordre choisi.
+    const ordre = liveSplit(tour).movable.map((stop) => stop.id);
+    const done = await replanRemaining({ fixedOrder: ordre.length > 0 ? ordre : null, signal: timeout.signal });
     if (!done) {
       await capsule.fermer();
       return false;
@@ -926,7 +945,6 @@ export async function saveLiveOrder(order, fallback) {
       ...(tour.prediction?.legs ?? []).slice(0, prefixLength).map((leg) => ({ ...leg, durationS: 0, distanceM: 0, source: 'done' })),
       ...localLegs.map((leg, index) => ({ from: prefixLength + index, to: prefixLength + index + 1, durationS: leg.duration_s, distanceM: leg.distance_m, source: 'local' })),
     ];
-    await enregistrerEvenement({ type: 'reorganiser', tourId: tour.id, data: { order } });
     const updatedLiveTour = {
       ...tour,
       stops,
@@ -940,6 +958,13 @@ export async function saveLiveOrder(order, fallback) {
       highlightedStopId: stops.find((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status))?.id ?? null,
     });
   }
+  // L'historique garde l'ordre réel : l'événement part dans TOUS les cas (en ligne comme hors
+  // ligne) et porte l'ordre COMPLET (arrêts déjà traités compris), sinon les positions
+  // des arrêts restants écraseraient celles des arrêts faits.
+  const apres = getState().liveTour;
+  if (apres) {
+    await enregistrerEvenement({ type: 'reorganiser', tourId: apres.id, data: { order: apres.stops.map((stop) => stop.id) } });
+  }
   show({
     tone: 'success',
     title: offline ? 'Ordre enregistré hors ligne' : 'Ordre enregistré',
@@ -948,6 +973,13 @@ export async function saveLiveOrder(order, fallback) {
     duration: 5000,
   });
   return true;
+}
+
+/** Vrai si le retour au dépôt est activé et le dépôt géolocalisé : pas de clôture automatique. */
+export function attendRetourDepot(tour) {
+  if (tour?.plan?.returnToDepot === false) return false;
+  return Number.isFinite(Number(tour?.depot?.lat))
+    && Number.isFinite(Number(tour?.depot?.lon ?? tour?.depot?.lng));
 }
 
 /** Clôture avec confirmation si des arrêts restent à traiter. */

@@ -60,6 +60,15 @@ if (!function_exists('plPurgerMedias')) {
                             $fichiersSupprimes++;
                             $octetsSupprimes += $taille;
                         }
+                        // Perf : la miniature part avec l'original.
+                        $mini = \PrimeLogistics\Services\Livraison\MiniatureMedia::cheminMiniature($cibleReelle);
+                        if (is_file($mini)) {
+                            $tailleMini = (int) (filesize($mini) ?: 0);
+                            if ($essai || @unlink($mini)) {
+                                $fichiersSupprimes++;
+                                $octetsSupprimes += $tailleMini;
+                            }
+                        }
                     }
                 }
 

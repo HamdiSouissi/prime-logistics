@@ -341,6 +341,17 @@ export async function ouvrirFeuilleLivraison(stop) {
   const nomDuPoint = nomArret(arret).nom;
   const adresseDuPoint = nomArret(arret).adresse;
   const libTypePoint = arret.type === 'boutique' ? 'Boutique' : 'Magasin';
+  // V1.5 : cagettes du point = comptage au chargement, sinon cagettes préparées, sinon saisie sur la fiche du point.
+  const cagettesDuPoint = await (async () => {
+    try {
+      const st = await moduleStockage();
+      const ch = tour?.id ? await st?.lireChargement(tour.id) : null;
+      const brut = [ch?.cagettes?.[arret.id], arret.preparation?.cagettes, arret.cagettes].find((v) => v !== null && v !== undefined && v !== '');
+      return brut === undefined ? null : Number(brut);
+    } catch {
+      return null;
+    }
+  })();
 
   const nomRespInitial = liv.responsable_nom || (await lireNomResponsableMemo(arret.placeId));
   if (!liv.responsable_nom && nomRespInitial) {
@@ -1498,7 +1509,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     });
 
     const corps = el('div', { className: 'lv-body' }, [
-      entetePoint({ numero: arret.numero ?? null, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libTypePoint}`),
+      entetePoint({ numero: arret.numero ?? liv.point_snapshot?.numero ?? null, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libTypePoint}`, { pastilles: { cagettes: cagettesDuPoint } }),
       barre,
     ]);
 

@@ -12,6 +12,7 @@ import { arreterRebondDock, demarrerRebondDock } from './lg-animations.js';
 import { prenomDe } from './bureau-format.js';
 import { ouvrirAlerteConflitHoraire, pulserElement } from './ui/conflit-horaire.js';
 import { ouvrirAlerte } from './ui/lg-alert.js';
+import { dateLocaleIso } from './ui/format.js';
 
 function formaterJourDateCourtActions(dateIso) {
   const dt = new Date(`${dateIso}T12:00:00`);
@@ -41,10 +42,11 @@ export function viderCachePlanning() {
   planningWeekCache.clear();
   planningGeneration += 1;
 }
+if (typeof window !== 'undefined') window.addEventListener('pl:vider-cache-planning', viderCachePlanning);
 
 /** Lundi de la semaine affichée : date ISO du jour affiché (toute la semaine). */
 export function dateSemaineAffichee() {
-  return getState().planningDate ?? new Date().toISOString().slice(0, 10);
+  return getState().planningDate ?? dateLocaleIso();
 }
 
 function prechargerSemaineSilencieuse(lundi) {
@@ -83,7 +85,7 @@ export function changerSemaine(delta) {
 /** Ouvre l'écran Planning (barre de l'accueil, encadrement). */
 export function openPlanning() {
   const state = getState();
-  const iso = state.planningDate ?? new Date().toISOString().slice(0, 10);
+  const iso = state.planningDate ?? dateLocaleIso();
   const lundi = lundiDeIso(iso);
   const enCache = planningWeekCache.get(lundi) ?? state.planningWeek ?? null;
   setState({

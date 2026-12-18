@@ -168,6 +168,18 @@ export function etatAffectation(affectation) {
       total: live.stops.length,
     };
   }
+  // Reprise sur un autre téléphone : la tournée est en cours côté serveur, mais ce
+  // téléphone n'en a pas trace (changement d'appareil, cache vidé). « Reprendre »
+  // la reconstruit depuis l'état des arrêts du serveur au lieu de la recommencer.
+  if (affectation?.tournee_statut === 'en_cours' && Array.isArray(affectation.tournee_arrets)
+    && affectation.tournee_arrets.length > 0) {
+    return {
+      etat: 'encours',
+      faits: affectation.tournee_arrets.filter((a) => ['fait', 'echec', 'saute'].includes(a.statut)).length,
+      total: affectation.tournee_arrets.length,
+      reprise: true,
+    };
+  }
   return { etat: 'prevue' };
 }
 
@@ -488,8 +500,115 @@ export function ligneDemain() {
 }
 
 /** Retour à la tournée en cours depuis la carte (bouton « Reprendre »). */
-export function reprendreAffectation() {
+export async function reprendreAffectation(affectation = null) {
+  const live = getState().liveTour;
+  if (affectation && live?.affectationId !== affectation.affectation_id) {
+    return reprendreDepuisServeur(affectation);
+  }
   setState({ screen: SCREENS.LIVE, highlightedStopId: null });
+  return true;
+}
+
+/** Date serveur « AAAA-MM-JJ HH:MM:SS » → ISO (null si absente ou invalide). */
+function isoServeur(valeur) {
+  if (typeof valeur !== 'string' || valeur === '') return null;
+  const ms = Date.parse(valeur.replace(' ', 'T'));
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+}
+
+/**
+ * Reprise d'une tournée en cours sur un autre téléphone : reconstruit la tournée
+ * « en cours » (même identifiant que sur le serveur) depuis les points de
+ * l'affectation et l'état des arrêts renvoyé par `tours.today`.
+ */
+export async function reprendreDepuisServeur(affectation) {
+  const arrets = Array.isArray(affectation?.tournee_arrets) ? affectation.tournee_arrets : [];
+  const parLieu = new Map(arrets.map((a) => [String(a.lieu_id), a]));
+  const entreprise = getEntreprise();
+  const reglages = entreprise?.reglages ?? {};
+  const state = getState();
+  const depot = reglages.depotLat != null && reglages.depotLng != null
+    ? { label: reglages.depotLabel ?? 'Dépôt', lat: reglages.depotLat, lng: reglages.depotLng }
+    : state.depot;
+  if (!depot) {
+    const { show } = await import('./ui/island.js');
+    show({ icon: 'warning', title: 'Aucun dépôt défini. Demandez à votre responsable.', duration: 5000 });
+    return false;
+  }
+  // Ordre du serveur (position des arrêts) ; les points sans arrêt serveur restent à faire à la fin.
+  const rang = new Map(arrets.map((a, index) => [String(a.lieu_id), index]));
+  const places = [...(affectation.places ?? [])].sort(
+    (a, b) => (rang.get(String(a.id)) ?? 1e6) - (rang.get(String(b.id)) ?? 1e6),
+  );
+  const stops = places.map((place, index) => {
+    const a = parLieu.get(String(place.id));
+    const arrivee = isoServeur(a?.arrivee_reelle);
+    const fin = isoServeur(a?.fin_sur_place);
+    let status = 'pending';
+    if (a?.statut === 'fait') status = 'done';
+    else if (a?.statut === 'echec') status = 'failed';
+    else if (a?.statut === 'saute') status = 'skipped';
+    else if (arrivee) status = 'arrived';
+    return {
+      // Même identifiant que l'arrêt du serveur : les envois suivants le mettent à jour (pas de doublon).
+      id: typeof a?.id === 'string' && a.id !== '' ? a.id : makeId(),
+      order: index + 1,
+      placeId: place.id,
+      ...placeContact(place),
+      label: place.adresse ?? place.nom,
+      secondary: place.nom,
+      lat: place.lat,
+      lng: place.lng,
+      type: place.type,
+      enseigne: place.enseigne,
+      numero: place.numero ?? null,
+      preparation: place.preparation ?? null,
+      color: enseigneColor(place),
+      window: place.creneau_debut && place.creneau_fin
+        ? { start: place.creneau_debut, end: place.creneau_fin }
+        : null,
+      status,
+      arrivedAt: arrivee,
+      doneAt: status === 'done' ? fin : null,
+      failedAt: status === 'failed' ? fin : null,
+      skippedAt: status === 'skipped' ? fin : null,
+      failReason: a?.motif_echec ?? null,
+      note: a?.note ?? '',
+    };
+  });
+  const demarre = isoServeur(affectation.tournee_depart_reel) ?? new Date().toISOString();
+  const { restoreTour, recomputeTotals } = await import('./live-tour.js');
+  const restauree = restoreTour({
+    id: affectation.tournee_id,
+    createdAt: demarre,
+    status: 'in_progress',
+    depot,
+    tourTypeId: affectation.tourtype_id,
+    tourTypeName: affectation.tourtype_nom,
+    affectationId: affectation.affectation_id,
+    startedAt: demarre,
+    // Chargement au dépôt : déjà fait dès qu'un arrêt a été atteint.
+    loadingDoneAt: stops.some((s) => s.status !== 'pending') ? demarre : null,
+    stops,
+    pauses: [],
+    totals: {},
+  });
+  if (!restauree) {
+    const { show } = await import('./ui/island.js');
+    show({ icon: 'warning', title: 'Reprise impossible', detail: 'La tournée n\'a pas pu être reconstruite.', duration: 5000 });
+    return false;
+  }
+  setState({
+    liveTour: recomputeTotals(restauree),
+    summaryTour: null,
+    screen: SCREENS.LIVE,
+    highlightedStopId: null,
+  });
+  const { startPositionWatchIfLive } = await import('./live-actions.js');
+  startPositionWatchIfLive?.();
+  const { show } = await import('./ui/island.js');
+  show({ tone: 'success', icon: 'check', title: 'Tournée reprise', detail: 'Vous retrouvez votre tournée là où elle en était.', duration: 4000 });
+  return true;
 }
 
 /**

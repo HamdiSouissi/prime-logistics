@@ -8,16 +8,35 @@ import { apiRequest } from './api.js';
 import { ICONE_TOURNEES_SVG } from './ui/icones-dock.js';
 import { clearIsland } from './ui/island.js';
 import { ileBureauActive, notifierIle, viderIle } from './ui/ile-bureau.js';
-import { estModeCompte, getConfigLivraison, getUtilisateur } from './auth.js';
+import { estModeCompte, getApercu, getConfigLivraison, getUtilisateur } from './auth.js';
 // Audit ARC-04 : import dynamique (planning-actions importe déjà ce module : plus de cycle).
 const openPlanning = () => import('./planning-actions.js').then((m) => m.openPlanning());
-import { ouvrirEquipe } from './equipe-actions.js';
+// Perf : equipe-actions, voir-en-tant-que et menubar (bureau) sont chargés à la demande.
+const ouvrirEquipe = () => import('./equipe-actions.js').then((m) => m.ouvrirEquipe());
 import { invalidateMapSize, recadrerPointsBureau } from './map.js';
 import { initFenetresBureau } from './lg-windows.js';
-import { majBandeauApercu, ouvrirSelecteurApercu } from './voir-en-tant-que.js';
+const ouvrirSelecteurApercu = () => import('./voir-en-tant-que.js').then((m) => m.ouvrirSelecteurApercu());
+let moduleApercu = null;
+/** Le bandeau « Voir en tant que » n'existe que pendant un aperçu : le module ne se charge pas avant. */
+function majBandeauApercu() {
+  if (moduleApercu) { moduleApercu.majBandeauApercu(); return; }
+  if (getApercu() === null) { document.body.classList.remove('apercu-actif'); return; }
+  void import('./voir-en-tant-que.js').then((m) => { moduleApercu = m; m.majBandeauApercu(); });
+}
 import { majChauffeurLg } from './chauffeur-lg.js';
-import { initBarreMenus, majBarreMenus } from './menubar.js';
-import { SCREENS, setState } from './state.js';
+let moduleBarreMenus = null;
+let chargementBarreMenus = null;
+/** Barre de menus : réservée au bureau, chargée seulement quand le compte est admin ou dispatcher. */
+function majBarreMenus(state, compteurs) {
+  if (moduleBarreMenus) { moduleBarreMenus.majBarreMenus(state, compteurs); return; }
+  if (!estBureau() || chargementBarreMenus) return;
+  chargementBarreMenus = import('./menubar.js').then((m) => {
+    moduleBarreMenus = m;
+    m.initBarreMenus();
+    m.majBarreMenus(getState(), compteursBureau);
+  }).catch(() => { chargementBarreMenus = null; });
+}
+import { SCREENS, getState, setState } from './state.js';
 import {
   animerEntreeNotification,
   animerSortieNotification,
@@ -473,7 +492,6 @@ export function initLiquidGlass() {
   construireDock();
   // Ordinateur : fenêtres déplaçables, réductibles et redimensionnables (façon macOS).
   initFenetresBureau({ recadrer: () => window.requestAnimationFrame(recadrerPointsBureau) });
-  initBarreMenus();
 
   if (typeof window !== 'undefined') {
     window.addEventListener('pl:compteurs-dirty', () => {

@@ -11,7 +11,8 @@
 // connaît pas auth.js, il appelle seulement le rappel sur HTTP 401.
 
 import { apiRequest, invaliderCacheApi, onSessionExpired, setCsrfToken } from './api.js';
-import { viderCachePlanning } from './planning-actions.js';
+// Perf : planning-actions.js (bureau) n'est plus importé ici ; il écoute cet évènement s'il est chargé.
+const viderCachePlanning = () => window.dispatchEvent(new Event('pl:vider-cache-planning'));
 import { getState, setState, SCREENS } from './state.js';
 import { loadSettings, saveSettings } from './storage.js';
 import { proposerNotificationsSiPertinent, synchroniserAbonnementPush } from './push.js';
@@ -133,6 +134,11 @@ export function initAuth() {
     })
     .then((result) => {
       demarre = true;
+      // Mémorise « connecté » pour choisir le loader au prochain lancement (complet seulement si déconnecté).
+      try {
+        if (result.outcome === 'session') localStorage.setItem('pl-session-active', '1');
+        else if (result.outcome === 'unauthenticated') localStorage.removeItem('pl-session-active');
+      } catch { /* stockage indisponible */ }
       return result;
     });
 }
@@ -225,6 +231,7 @@ export function demanderStockagePersistant() {
 }
 
 export function apresConnexion(data, motDePasseSaisi) {
+  try { localStorage.setItem('pl-session-active', '1'); } catch { /* stockage indisponible */ }
   utilisateur = data?.utilisateur ?? null;
   entreprise = data?.entreprise ?? null;
   setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
@@ -278,6 +285,7 @@ export function getMotDePasseTemporaire() {
  * l'écran « Connexion » s'affiche.
  */
 export function apresDeconnexion() {
+  try { localStorage.removeItem('pl-session-active'); } catch { /* stockage indisponible */ }
   utilisateur = null;
   entreprise = null;
   motDePasseTemporaire = null;

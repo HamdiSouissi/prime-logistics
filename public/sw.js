@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v167';
-const ASSET_VERSION = 'v167';
+const VERSION = 'prime-v225';
+const ASSET_VERSION = 'v225';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -36,6 +36,7 @@ const SHELL_ASSETS = [
   '/assets/css/ile-bureau.css',
   '/assets/css/chauffeur-lg.css',
   '/assets/css/livraison.css',
+  '/assets/css/statistiques.css',
   '/assets/js/ui/clarte.js',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
@@ -49,13 +50,13 @@ const SHELL_ASSETS = [
   '/assets/icons/apple-touch-icon.png',
   '/assets/icons/favicon-32.png',
   '/assets/icons/favicon-16.png',
-  '/assets/vendor/qrcode/qrcode.js',
-  '/assets/vendor/zxing/zxing-reader.js',
-  '/assets/vendor/zxing/zxing_reader.wasm',
+  // Perf : qrcode.js et ZXing (wasm 940 Ko) ne sont plus précachés ; ils entrent dans le cache du shell
+  // au premier usage (cacheFirst) ou par le préchargement au repos réservé au chauffeur/préparateur.
   '/assets/js/livraison/moteur.js',
   '/assets/js/livraison/aides-etapes.js',
   '/assets/js/livraison/ui.js',
   '/assets/js/livraison/scan.js',
+  '/assets/js/livraison/retour-scan.js',
   '/assets/js/livraison/produits.js',
   '/assets/js/livraison/chargement.js',
   '/assets/js/livraison/signature.js',
@@ -66,6 +67,7 @@ const SHELL_ASSETS = [
   '/assets/js/livraison/etat-envois.js',
   '/assets/js/livraison/fiche.js',
   '/assets/js/abbreviations.js',
+  '/assets/js/feuilles.js',
   '/assets/js/affectations.js',
   '/assets/js/auth.js',
   '/assets/js/bureau-format.js',
@@ -74,6 +76,8 @@ const SHELL_ASSETS = [
   '/assets/js/planning-actions.js',
   '/assets/js/screens/affectation.js',
   '/assets/js/screens/equipe.js',
+  '/assets/js/screens/statistiques.js',
+  '/assets/js/screens/statistiques-graphiques.js',
   '/assets/js/screens/login.js',
   '/assets/js/screens/password.js',
   '/assets/js/screens/planning.js',
@@ -106,6 +110,7 @@ const SHELL_ASSETS = [
   '/assets/js/history-store.js',
   '/assets/js/install.js',
   '/assets/js/loader.js',
+  '/assets/js/loader-mode.js',
   '/assets/js/live-actions.js',
   '/assets/js/live-direct.js',
   '/assets/js/live-position.js',

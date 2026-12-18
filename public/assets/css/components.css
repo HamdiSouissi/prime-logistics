@@ -18,28 +18,6 @@
   pointer-events: auto;
 }
 
-.logo-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 52px;
-  padding: 8px 14px;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-float);
-}
-
-.logo-pill img {
-  display: block;
-  width: auto;
-  height: 38px;
-}
-
-.header-actions {
-  display: flex;
-  gap: var(--space-2);
-}
-
 /* Accueil : logo compact à gauche, barre en verre à droite (DESIGN §5.1). */
 .brand-pill {
   display: inline-flex;
@@ -232,38 +210,6 @@ body[data-screen='importreview'] #map::after { background: rgba(10, 10, 10, .12)
 
 .install-root > * {
   pointer-events: auto;
-}
-
-.install-button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 36px;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: var(--shadow-float);
-  font-size: var(--text-caption);
-  font-weight: 600;
-}
-
-.install-button svg {
-  color: var(--color-accent);
-}
-
-.install-help {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-button);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-float);
-  color: var(--color-muted);
-  font-size: var(--text-caption);
 }
 
 .install-help__close {
@@ -647,38 +593,7 @@ body[data-screen='importreview'] #map::after { background: rgba(10, 10, 10, .12)
 }
 
 /* Listes et cartes */
-.section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin: var(--space-5) 0 var(--space-2);
-  font-size: var(--text-body);
-  font-weight: 700;
-}
 
-.depot-card {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: 0;
-}
-
-.depot-icon {
-  display: grid;
-  place-items: center;
-  width: var(--touch-min);
-  height: var(--touch-min);
-  border-radius: var(--radius-depot);
-  background: var(--color-ink);
-  color: var(--color-surface);
-  flex: none;
-}
-
-.depot-icon svg {
-  width: 20px;
-  height: 20px;
-}
 
 .depot-copy {
   flex: 1;
@@ -738,11 +653,6 @@ body[data-screen='importreview'] #map::after { background: rgba(10, 10, 10, .12)
   font-size: var(--text-caption);
   font-weight: 700;
   flex: none;
-}
-
-.chip--accent {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
 }
 
 .stop-row__label {
@@ -1117,15 +1027,6 @@ body.has-island .app-header {
   padding: var(--space-2) 0;
 }
 
-.step-dot {
-  width: 10px;
-  height: 10px;
-  margin-top: 6px;
-  border: 2px solid var(--color-ink);
-  border-radius: var(--radius-pill);
-  flex: none;
-}
-
 .step-dot--depot {
   background: var(--color-ink);
 }
@@ -1133,18 +1034,6 @@ body.has-island .app-header {
 .step-dot--stop {
   border-color: var(--color-accent);
   background: var(--color-accent);
-}
-
-.step-copy {
-  grid-column: 2;
-  min-width: 0;
-}
-
-.step-time {
-  color: var(--color-muted);
-  font-size: var(--text-caption);
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 .summary {
@@ -1479,16 +1368,8 @@ body.has-island .app-header {
   to { opacity: 0; transform: scale(1.45); }
 }
 
-.route-line--draw {
-  stroke-dasharray: var(--route-length, 1200);
-  animation: route-draw 400ms var(--ease-out) both;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .route-line--draw {
-    stroke-dasharray: none;
-    animation: none;
-  }
+  
 }
 
 /* Panneau de démonstration (développement uniquement) */
@@ -1727,15 +1608,6 @@ body.has-island .app-header {
   box-shadow: none;
 }
 
-.field-clear {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  color: var(--color-secondary);
-  background: transparent;
-  box-shadow: none;
-}
-
 .scan-card {
   margin-top: var(--space-3);
   padding: var(--space-3);
@@ -1785,8 +1657,5 @@ body.has-island .app-header {
   box-shadow: 0 0 0 2px var(--color-stop-halo);
 }
 
-.scan-actions {
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
+/* Numéro du point près du nom (tournée) */
+.pl-order__num { font-weight: 500; color: var(--pl-text-2, var(--color-secondary)); font-size: 13px; }

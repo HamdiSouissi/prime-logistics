@@ -9,6 +9,7 @@ import { el } from '../ui/dom.js';
 import { trapFocus } from '../ui/focus-trap.js';
 import { formaterCode, normaliserCode } from './ui.js';
 import { ouvrirNouveauProduit, trouverParCode } from './produits.js';
+import { amorcerRetourScan, retourScanErreur, retourScanSucces } from './retour-scan.js';
 
 export { formaterCode, normaliserCode };
 
@@ -394,13 +395,14 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
       const code = normaliserCode(brut);
       if (!code) return;
       enPause = true;
-      navigator.vibrate?.(40);
       const produit = verifierCatalogue ? trouverParCode(code) : null;
       if (!verifierCatalogue || produit) {
+        retourScanSucces();
         statutTrouve(produit, code);
         window.setTimeout(() => terminer(code), DELAI_FERMETURE_MS);
         return;
       }
+      retourScanErreur();
       statutInconnu(code);
     };
 
@@ -433,6 +435,7 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
     }
 
     function afficherSaisieManuelle(messageErreur = null) {
+      if (messageErreur) retourScanErreur();
       arreterCamera();
       enPause = true;
       camera.hidden = true;
@@ -524,6 +527,7 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
       });
     }
 
+    amorcerRetourScan();
     statutAttente();
     document.body.append(voile, carte);
     releaseFocus = trapFocus(carte);

@@ -11,6 +11,7 @@ import { confirmDialog } from '../ui/dialog.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneLabel } from '../v11.js';
 import { openActionSheet } from '../ui/action-sheet.js';
+import { dateLocaleIso } from '../ui/format.js';
 
 const ENSEIGNE_LABELS = {
   'carrefour-city': 'Carrefour City',
@@ -327,7 +328,7 @@ export async function exporterDonnees(format, bouton) {
       showToast('Aucun point à exporter pour l’instant.');
       return;
     }
-    const jour = new Date().toISOString().slice(0, 10);
+    const jour = dateLocaleIso();
     const ok = await exportRows(format, table, `prime-logistics-points-${jour}.${format}`);
     if (ok) showToast(`${table.length - 1} point${table.length > 2 ? 's' : ''} exporté${table.length > 2 ? 's' : ''}`);
   } catch (err) {

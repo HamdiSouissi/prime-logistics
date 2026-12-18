@@ -57,3 +57,12 @@ export function formatHeure24(input) {
   if (hh === '24') hh = '00';
   return `${hh.padStart(2, '0')}:${mm.padStart(2, '0')}`;
 }
+
+/** Date AAAA-MM-JJ à l'heure LOCALE du téléphone (décalage en jours via setDate, jamais en millisecondes). */
+export function dateLocaleIso(decalageJours = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + decalageJours);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const jour = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${jour}`;
+}

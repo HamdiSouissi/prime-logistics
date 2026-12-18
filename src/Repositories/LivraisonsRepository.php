@@ -201,10 +201,11 @@ final class LivraisonsRepository extends Repository
                     ]
                 );
             } else {
-                $this->run(
-                    'UPDATE livraisons
+                // Verrou atomique : une livraison signée entre-temps ne peut plus être modifiée.
+                $maj = $this->run(
+                    "UPDATE livraisons
                      SET statut = ?, etape_courante = ?, etapes_validees = ?, responsable_nom = ?
-                     WHERE entreprise_id = ? AND id = ?',
+                     WHERE entreprise_id = ? AND id = ? AND statut <> 'verrouillee'",
                     [
                         $livraison['statut'],
                         $livraison['etape_courante'],
@@ -214,6 +215,10 @@ final class LivraisonsRepository extends Repository
                         $id,
                     ]
                 );
+                // rowCount() = 0 peut aussi signifier « valeurs identiques » : on relit le statut.
+                if ($maj->rowCount() === 0 && (string) ($this->trouverParId($id)['statut'] ?? '') === 'verrouillee') {
+                    throw new ElementVerrouilleException('Livraison verrouillée.');
+                }
             }
 
             $this->run('DELETE FROM livraison_reponses WHERE livraison_id = ?', [$id]);

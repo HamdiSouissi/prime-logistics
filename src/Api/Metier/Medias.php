@@ -4,6 +4,7 @@ declare(strict_types=1);
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\MediasRepository;
+use PrimeLogistics\Services\Livraison\MiniatureMedia;
 
 /**
  * V1.4 — API métier : téléversement et lecture sécurisée des photos et signatures.
@@ -98,6 +99,12 @@ $router->register('medias.upload', static function (Request $request) use ($sess
         }
     }
     @chmod($dest, 0640);
+    // Perf : miniature 360 px créée à l'envoi (un échec n'empêche jamais l'enregistrement de l'original).
+    try {
+        MiniatureMedia::assurer($dest);
+    } catch (\Throwable) {
+        // l'original reste servi tel quel
+    }
 
     $repo->marquerRecu($id, $relatif, $taille);
     Response::success(['id' => $id, 'recu' => true, 'octets' => $taille]);
@@ -161,10 +168,28 @@ $router->register('medias.get', static function (Request $request) use ($session
     }
 
     $mime = ($media['type'] ?? 'photo') === 'signature' ? 'image/png' : 'image/jpeg';
+    // Perf : `taille=mini` sert la miniature (générée une fois pour les photos anciennes, puis gardée).
+    $mini = $request->query('taille') === 'mini';
+    if ($mini) {
+        $miniature = MiniatureMedia::assurer($chemin);
+        if ($miniature !== null) {
+            $chemin = $miniature;
+            $mime = 'image/jpeg';
+        } else {
+            $mini = false; // GD absent ou image illisible : l'original est servi
+        }
+    }
+    // Le contenu d'un média ne change jamais : cache d'une semaine, ETag pour la revalidation.
+    $etag = '"' . sha1($id . ($mini ? ':mini:' : ':') . filesize($chemin) . ':' . filemtime($chemin)) . '"';
+    header('ETag: ' . $etag);
+    header('Cache-Control: private, max-age=604800, immutable');
+    header('X-Content-Type-Options: nosniff');
+    if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+        http_response_code(304);
+        exit;
+    }
     http_response_code(200);
     header('Content-Type: ' . $mime);
-    header('Cache-Control: private, max-age=86400');
-    header('X-Content-Type-Options: nosniff');
     header('Content-Length: ' . filesize($chemin));
     readfile($chemin);
     exit;

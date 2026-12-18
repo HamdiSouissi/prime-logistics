@@ -5,7 +5,8 @@ const BASE_URL = 'api/?action=';
 
 // Actions qui écrivent ou déclenchent un traitement non idempotent : jamais de nouvel essai auto.
 const WRITE_ACTIONS = new Set([
-  'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
+  'client.erreur', 'historique.supprimer', 'planning.exclure', 'planning.retablir',
+  'stats.reco.ignorer', 'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
   'places.save', 'places.archive', 'places.delete',
   'tourtypes.save', 'tourtypes.move_places', 'tourtypes.delete',
   'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week', 'planning.ignorer_probleme',
@@ -30,6 +31,7 @@ const COUNTER_DIRTY_ACTIONS = new Set([
   'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week', 'planning.ignorer_probleme',
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.supprimer',
   'repartition.affecter',
+  'planning.exclure', 'planning.retablir', 'historique.supprimer',
 ]);
 
 // Cache mémoire court (5 min) pour les listes de référence peu volatiles.
@@ -53,6 +55,15 @@ const SESSION_RESET_ACTIONS = new Set([
 
 const inFlight = new Map();
 const responseCache = new Map();
+
+// Perf : actions de lecture dont la réponse est revalidée par ETag (If-None-Match → 304 sans corps).
+const ETAG_ACTIONS = new Set(['live.today']);
+const etagParAction = new Map(); // action -> { etag, data }
+const reponsesInchangees = new WeakSet();
+/** Vrai si cette réponse vient d'un 304 (même objet que la précédente, rien n'a changé côté serveur). */
+export function estReponseInchangee(data) {
+  return typeof data === 'object' && data !== null && reponsesInchangees.has(data);
+}
 
 // V1.2 M4a : point unique du jeton CSRF côté client. posé par auth.js après
 // auth.me / auth.login ; apiRequest ajoute l'en-tête X-CSRF-Token dès qu'un
@@ -137,6 +148,8 @@ async function executerRequete(action, payload, signal) {
         'X-Requested-With': 'PrimeLogistics',
       };
       if (csrfToken !== null) headers['X-CSRF-Token'] = csrfToken;
+      const gardee = ETAG_ACTIONS.has(action) ? etagParAction.get(action) : null;
+      if (gardee) headers['If-None-Match'] = gardee.etag;
       response = await fetch(BASE_URL + encodeURIComponent(action), {
         method: 'POST',
         headers,
@@ -162,6 +175,12 @@ async function executerRequete(action, payload, signal) {
       const delai = response.status === 429 ? retryAfterMs(response) : 800;
       await sleep(delai);
       continue;
+    }
+
+    if (response.status === 304 && ETAG_ACTIONS.has(action) && etagParAction.has(action)) {
+      const gardee = etagParAction.get(action);
+      if (typeof gardee.data === 'object' && gardee.data !== null) reponsesInchangees.add(gardee.data);
+      return gardee.data;
     }
 
     let body;
@@ -197,6 +216,11 @@ async function executerRequete(action, payload, signal) {
       setCsrfToken(body.data.csrf);
     }
 
+    if (ETAG_ACTIONS.has(action)) {
+      const etag = response.headers.get('ETag');
+      if (etag) etagParAction.set(action, { etag, data: body.data });
+      else etagParAction.delete(action);
+    }
     // V1.28 lot 2 : le succès réseau a déjà été signalé dès la réponse reçue.
     return body.data;
   }
@@ -226,6 +250,7 @@ export async function apiRequest(action, payload = {}, options = {}) {
       responseCache.set(key, { at: Date.now(), data });
     }
     if (SESSION_RESET_ACTIONS.has(action)) {
+      etagParAction.clear();
       responseCache.clear();
     } else if (INVALIDATION_RULES[action]) {
       for (const cible of INVALIDATION_RULES[action]) invaliderCacheApi(cible);

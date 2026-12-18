@@ -1,0 +1,1305 @@
+{
+ "etape": 2,
+ "palier": "S",
+ "profil": "libre",
+ "date": "2026-12-18T21:06:34.194Z",
+ "duree_s": 626,
+ "base_mo": 174.4,
+ "n_par_action": 50,
+ "url": "http://127.0.0.1:8090",
+ "resultats": [
+  {
+   "action": "auth.login",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 127.7,
+   "p95": 149.6,
+   "p99": 484.6,
+   "max": 484.6,
+   "moy": 135.6,
+   "octets_moy": 542,
+   "db_p50": 22.8,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.5,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "auth.me",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 50,
+   "p95": 58.5,
+   "p99": 66.5,
+   "max": 66.5,
+   "moy": 50.1,
+   "octets_moy": 556,
+   "db_p50": 0.6,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.5,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "places.list",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50.4,
+   "p95": 65.2,
+   "p99": 83.7,
+   "max": 83.7,
+   "moy": 52.7,
+   "octets_moy": 102732,
+   "db_p50": 4.4,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3.3,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "tourtypes.list",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 59.2,
+   "p95": 75.4,
+   "p99": 80.8,
+   "max": 80.8,
+   "moy": 59.8,
+   "octets_moy": 114094,
+   "db_p50": 10.8,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3.6,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "tourtypes.stats",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 101,
+   "p95": 125.5,
+   "p99": 264.7,
+   "max": 264.7,
+   "moy": 105.3,
+   "octets_moy": 3502,
+   "db_p50": 43.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 4.2,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "tourtypes.get (12-20 pts)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50,
+   "p95": 60.4,
+   "p99": 68.7,
+   "max": 68.7,
+   "moy": 50,
+   "octets_moy": 5256,
+   "db_p50": 1.1,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.7,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "tourtypes.get (99 pts)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.9,
+   "p95": 52.7,
+   "p99": 60.3,
+   "max": 60.3,
+   "moy": 50,
+   "octets_moy": 33985,
+   "db_p50": 1.8,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.9,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "planning.week (semaine courante)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 100,
+   "p95": 104.8,
+   "p99": 116.2,
+   "max": 116.2,
+   "moy": 99.9,
+   "octets_moy": 20668,
+   "db_p50": 40.5,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 4.1,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "planning.week (semaine suivante)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 99.8,
+   "p95": 105.9,
+   "p99": 110.2,
+   "max": 110.2,
+   "moy": 99.6,
+   "octets_moy": 20588,
+   "db_p50": 43.5,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 4.1,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "planning.problemes",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 100.1,
+   "p95": 114.7,
+   "p99": 121.1,
+   "max": 121.1,
+   "moy": 98.9,
+   "octets_moy": 45,
+   "db_p50": 43.1,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 4.2,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "bureau.compteurs",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 100.4,
+   "p95": 111.4,
+   "p99": 114.2,
+   "max": 114.2,
+   "moy": 100.5,
+   "octets_moy": 61,
+   "db_p50": 44,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 4.2,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "live.today",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50.3,
+   "p95": 64.2,
+   "p99": 68.7,
+   "max": 68.7,
+   "moy": 51.9,
+   "octets_moy": 5350,
+   "db_p50": 1.5,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.7,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "users.list",
+   "role": "admin",
+   "n": 50,
+   "p50": 50.1,
+   "p95": 61,
+   "p99": 68.1,
+   "max": 68.1,
+   "moy": 49.9,
+   "octets_moy": 3546,
+   "db_p50": 0.7,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.6,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "planning.mine (chauffeur)",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 56.8,
+   "p95": 80.7,
+   "p99": 86,
+   "max": 86,
+   "moy": 59.6,
+   "octets_moy": 27368,
+   "db_p50": 2.6,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.9,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "tours.today (chauffeur)",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 56,
+   "p95": 69.9,
+   "p99": 70.3,
+   "max": 70.3,
+   "moy": 57,
+   "octets_moy": 5878,
+   "db_p50": 3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "history.list 30j (chauffeur)",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 374.7,
+   "p95": 402.7,
+   "p99": 972.4,
+   "max": 972.4,
+   "moy": 387.2,
+   "octets_moy": 1847630,
+   "db_p50": 267.9,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 18.6,
+   "mem_pic_reel_mo": 22,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "history.list 12 mois (chauffeur)",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 367.1,
+   "p95": 403.1,
+   "p99": 424.9,
+   "max": 424.9,
+   "moy": 370.7,
+   "octets_moy": 1847630,
+   "db_p50": 264.2,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 18.6,
+   "mem_pic_reel_mo": 22,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "history.detail (chauffeur)",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 50,
+   "p95": 59.6,
+   "p99": 67.6,
+   "max": 67.6,
+   "moy": 50.3,
+   "octets_moy": 9888,
+   "db_p50": 3.1,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.7,
+   "mem_pic_reel_mo": 22,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "stats.apercu 1 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.7,
+   "p95": 57.6,
+   "p99": 78.9,
+   "max": 78.9,
+   "moy": 50,
+   "octets_moy": 4773,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 487.3,
+    "p95": 621,
+    "p99": 621,
+    "max": 621,
+    "moy": 520.3
+   },
+   "classe": "ok"
+  },
+  {
+   "action": "stats.apercu 3 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.9,
+   "p95": 60.5,
+   "p99": 66.3,
+   "max": 66.3,
+   "moy": 48.9,
+   "octets_moy": 9506,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3.1,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 1285.3,
+    "p95": 1418.9,
+    "p99": 1418.9,
+    "max": 1418.9,
+    "moy": 1326.3
+   },
+   "classe": "lent",
+   "sql_couteux": {
+    "duree_s": 0.412145,
+    "lignes_lues": 107755,
+    "lignes_envoyees": 65,
+    "sql": "SELECT t.date AS d, COALESCE(SUM(ll.qte_finale), 0) AS n FROM livraison_lignes ll\n        JOIN livraisons l ON l.id = ll.livraison_id\n        JOIN arrets a ON a.id = l.arret_id\n        JOIN tournees t ON t.id = a.tournee_id WHERE ll.type = 'perime' AND t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2026-06-22' AND '2026-09-19' GROUP BY t.date"
+   },
+   "explain": "+----+-------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                                         | key                | key_len | ref                       | rows  | filtered | Extra                        |\r\n+----+-------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+\r\n|  1 | SIMPLE      | a     | NULL       | index  | PRIMARY,idx_arret_tournee                                                                                                                             | idx_arret_tournee  | 146     | NULL                      | 39180 |   100.00 | Using index; Using temporary |\r\n|  1 | SIMPLE      | t     | NULL       | eq_ref | PRIMARY,idx_tournee_entreprise,idx_tournee_chauffeur,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | PRIMARY            | 144     | prime_stress.a.tournee_id |     1 |     6.44 | Using where                  |\r\n|  1 | SIMPLE      | l     | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                                            | uq_livraison_arret | 144     | prime_stress.a.id         |     1 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                                      | idx_ll_livraison   | 145     | prime_stress.l.id,const   |     2 |   100.00 | NULL                         |\r\n+----+-------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+"
+  },
+  {
+   "action": "stats.apercu 12 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.1,
+   "p95": 68.2,
+   "p99": 70.9,
+   "max": 70.9,
+   "moy": 48,
+   "octets_moy": 6745,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 4.3,
+   "mem_pic_reel_mo": 6,
+   "froid": {
+    "n": 3,
+    "p50": 2962,
+    "p95": 3014.7,
+    "p99": 3014.7,
+    "max": 3014.7,
+    "moy": 2978.4
+   },
+   "classe": "bloquant",
+   "sql_couteux": {
+    "duree_s": 1.673524,
+    "lignes_lues": 154828,
+    "lignes_envoyees": 260,
+    "sql": "SELECT t.date AS d, COALESCE(SUM(ll.qte_finale), 0) AS n FROM livraison_lignes ll\n        JOIN livraisons l ON l.id = ll.livraison_id\n        JOIN arrets a ON a.id = l.arret_id\n        JOIN tournees t ON t.id = a.tournee_id WHERE ll.type = 'perime' AND t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2025-12-19' AND '2026-12-18' GROUP BY t.date"
+   },
+   "explain": "+----+-------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------+---------+-------------------------+------+----------+------------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                                         | key                    | key_len | ref                     | rows | filtered | Extra                              |\r\n+----+-------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------+---------+-------------------------+------+----------+------------------------------------+\r\n|  1 | SIMPLE      | t     | NULL       | ref    | PRIMARY,idx_tournee_entreprise,idx_tournee_chauffeur,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | idx_tournee_entreprise | 144     | const                   | 1262 |     2.78 | Using index condition; Using where |\r\n|  1 | SIMPLE      | a     | NULL       | ref    | PRIMARY,idx_arret_tournee                                                                                                                             | idx_arret_tournee      | 144     | prime_stress.t.id       |   14 |   100.00 | Using index                        |\r\n|  1 | SIMPLE      | l     | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                                            | uq_livraison_arret     | 144     | prime_stress.a.id       |    1 |   100.00 | Using index                        |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                                      | idx_ll_livraison       | 145     | prime_stress.l.id,const |    2 |   100.00 | NULL                               |\r\n+----+-------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+------------------------+---------+-------------------------+------+----------+------------------------------------+"
+  },
+  {
+   "action": "stats.tournees 1 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50.1,
+   "p95": 60.5,
+   "p99": 60.8,
+   "max": 60.8,
+   "moy": 50,
+   "octets_moy": 1616,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 112.1,
+    "p95": 114.8,
+    "p99": 114.8,
+    "max": 114.8,
+    "moy": 110.6
+   },
+   "classe": "ok"
+  },
+  {
+   "action": "stats.tournees 3 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.9,
+   "p95": 61.3,
+   "p99": 63.3,
+   "max": 63.3,
+   "moy": 49.8,
+   "octets_moy": 1617,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 212.7,
+    "p95": 224.9,
+    "p99": 224.9,
+    "max": 224.9,
+    "moy": 210.3
+   },
+   "classe": "ok"
+  },
+  {
+   "action": "stats.tournees 12 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.7,
+   "p95": 65.2,
+   "p99": 68.7,
+   "max": 68.7,
+   "moy": 48.6,
+   "octets_moy": 1620,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 4.3,
+   "mem_pic_reel_mo": 6,
+   "froid": {
+    "n": 3,
+    "p50": 562.6,
+    "p95": 583.2,
+    "p99": 583.2,
+    "max": 583.2,
+    "moy": 563.9
+   },
+   "classe": "ok"
+  },
+  {
+   "action": "stats.chauffeurs 1 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.6,
+   "p95": 61,
+   "p99": 61,
+   "max": 61,
+   "moy": 48.2,
+   "octets_moy": 2565,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.6,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 585.9,
+    "p95": 698.1,
+    "p99": 698.1,
+    "max": 698.1,
+    "moy": 616.5
+   },
+   "classe": "ok"
+  },
+  {
+   "action": "stats.chauffeurs 3 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50,
+   "p95": 61.4,
+   "p99": 68,
+   "max": 68,
+   "moy": 49.4,
+   "octets_moy": 2575,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.6,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 1670.2,
+    "p95": 1904.7,
+    "p99": 1904.7,
+    "max": 1904.7,
+    "moy": 1740.9
+   },
+   "classe": "lent",
+   "sql_couteux": {
+    "duree_s": 1.545308,
+    "lignes_lues": 93485,
+    "lignes_envoyees": 10,
+    "sql": "SELECT t.chauffeur_id AS id, COUNT(*) AS total,\n                    SUM(EXISTS (SELECT 1 FROM medias m WHERE m.livraison_id = l.id AND m.type = 'photo')\n                        AND EXISTS (SELECT 1 FROM medias m2 WHERE m2.livraison_id = l.id AND m2.type = 'signature')) AS completes\n             FROM livraisons l JOIN arrets a ON a.id = l.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2026-09-20' AND '2026-12-18' AND l.statut = 'verrouillee' AND t.chauffeur_id IS NOT NULL GROUP BY t.chauffeur_id"
+   },
+   "explain": "+----+--------------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------+---------+-------------------+------+----------+------------------------------------+\r\n| id | select_type        | table | partitions | type   | possible_keys                                                                                                                                         | key                        | key_len | ref               | rows | filtered | Extra                              |\r\n+----+--------------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------+---------+-------------------+------+----------+------------------------------------+\r\n|  1 | PRIMARY            | t     | NULL       | range  | PRIMARY,idx_tournee_entreprise,idx_tournee_chauffeur,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | idx_tournee_hist_chauffeur | 289     | NULL              | 1262 |     2.78 | Using index condition; Using where |\r\n|  1 | PRIMARY            | a     | NULL       | ref    | PRIMARY,idx_arret_tournee                                                                                                                             | idx_arret_tournee          | 144     | prime_stress.t.id |   14 |   100.00 | Using index                        |\r\n|  1 | PRIMARY            | l     | NULL       | eq_ref | uq_livraison_arret                                                                                                                                    | uq_livraison_arret         | 144     | prime_stress.a.id |    1 |    33.33 | Using where                        |\r\n|  3 | DEPENDENT SUBQUERY | m2    | NULL       | ref    | idx_media_livraison                                                                                                                                   | idx_media_livraison        | 145     | func              |    6 |    50.00 | Using where                        |\r\n|  2 | DEPENDENT SUBQUERY | m     | NULL       | ref    | idx_media_livraison                                                                                                                                   | idx_media_livraison        | 145     | func              |    6 |    50.00 | Using where                        |\r\n+----+--------------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------+---------+-------------------+------+----------+------------------------------------+"
+  },
+  {
+   "action": "stats.chauffeurs 12 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.5,
+   "p95": 62.7,
+   "p99": 69.1,
+   "max": 69.1,
+   "moy": 49.5,
+   "octets_moy": 2615,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.6,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 3398.8,
+    "p95": 3518.1,
+    "p99": 3518.1,
+    "max": 3518.1,
+    "moy": 3419.3
+   },
+   "classe": "bloquant",
+   "sql_couteux": {
+    "duree_s": 2.25107,
+    "lignes_lues": 153638,
+    "lignes_envoyees": 10,
+    "sql": "SELECT t.chauffeur_id AS id, COUNT(*) AS total,\n                    SUM(EXISTS (SELECT 1 FROM medias m WHERE m.livraison_id = l.id AND m.type = 'photo')\n                        AND EXISTS (SELECT 1 FROM medias m2 WHERE m2.livraison_id = l.id AND m2.type = 'signature')) AS completes\n             FROM livraisons l JOIN arrets a ON a.id = l.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2025-12-19' AND '2026-12-18' AND l.statut = 'verrouillee' AND t.chauffeur_id IS NOT NULL GROUP BY t.chauffeur_id"
+   },
+   "explain": "+----+--------------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------+---------+-------------------+------+----------+------------------------------------+\r\n| id | select_type        | table | partitions | type   | possible_keys                                                                                                                                         | key                        | key_len | ref               | rows | filtered | Extra                              |\r\n+----+--------------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------+---------+-------------------+------+----------+------------------------------------+\r\n|  1 | PRIMARY            | t     | NULL       | range  | PRIMARY,idx_tournee_entreprise,idx_tournee_chauffeur,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | idx_tournee_hist_chauffeur | 289     | NULL              | 1262 |     2.78 | Using index condition; Using where |\r\n|  1 | PRIMARY            | a     | NULL       | ref    | PRIMARY,idx_arret_tournee                                                                                                                             | idx_arret_tournee          | 144     | prime_stress.t.id |   14 |   100.00 | Using index                        |\r\n|  1 | PRIMARY            | l     | NULL       | eq_ref | uq_livraison_arret                                                                                                                                    | uq_livraison_arret         | 144     | prime_stress.a.id |    1 |    33.33 | Using where                        |\r\n|  3 | DEPENDENT SUBQUERY | m2    | NULL       | ref    | idx_media_livraison                                                                                                                                   | idx_media_livraison        | 145     | func              |    6 |    50.00 | Using where                        |\r\n|  2 | DEPENDENT SUBQUERY | m     | NULL       | ref    | idx_media_livraison                                                                                                                                   | idx_media_livraison        | 145     | func              |    6 |    50.00 | Using where                        |\r\n+----+--------------------+-------+------------+--------+-------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------+---------+-------------------+------+----------+------------------------------------+"
+  },
+  {
+   "action": "stats.magasins 1 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.5,
+   "p95": 62.6,
+   "p99": 65.4,
+   "max": 65.4,
+   "moy": 48.9,
+   "octets_moy": 23986,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 378.3,
+    "p95": 384.6,
+    "p99": 384.6,
+    "max": 384.6,
+    "moy": 376.9
+   },
+   "classe": "ok"
+  },
+  {
+   "action": "stats.magasins 3 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50,
+   "p95": 59.3,
+   "p99": 61,
+   "max": 61,
+   "moy": 50.1,
+   "octets_moy": 24114,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 1026.1,
+    "p95": 1053.7,
+    "p99": 1053.7,
+    "max": 1053.7,
+    "moy": 1002.2
+   },
+   "classe": "lent",
+   "sql_couteux": {
+    "duree_s": 0.460545,
+    "lignes_lues": 107355,
+    "lignes_envoyees": 105,
+    "sql": "SELECT a.lieu_id AS id, COALESCE(SUM(ll.qte_finale), 0) AS n\n             FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id\n             JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2026-09-20' AND '2026-12-18' AND ll.type = 'perime' AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id"
+   },
+   "explain": "+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                   | key                | key_len | ref                       | rows  | filtered | Extra                        |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+\r\n|  1 | SIMPLE      | a     | NULL       | ALL    | PRIMARY,idx_arret_tournee,fk_arret_lieu                                                                                         | NULL               | NULL    | NULL                      | 39180 |    50.00 | Using where; Using temporary |\r\n|  1 | SIMPLE      | t     | NULL       | eq_ref | PRIMARY,idx_tournee_entreprise,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | PRIMARY            | 144     | prime_stress.a.tournee_id |     1 |     6.34 | Using where                  |\r\n|  1 | SIMPLE      | li    | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                      | uq_livraison_arret | 144     | prime_stress.a.id         |     1 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                | idx_ll_livraison   | 145     | prime_stress.li.id,const  |     2 |   100.00 | NULL                         |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+"
+  },
+  {
+   "action": "stats.magasins 12 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.9,
+   "p95": 55.4,
+   "p99": 59.8,
+   "max": 59.8,
+   "moy": 48.8,
+   "octets_moy": 24345,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": {
+    "n": 3,
+    "p50": 3998,
+    "p95": 4043.9,
+    "p99": 4043.9,
+    "max": 4043.9,
+    "moy": 3974
+   },
+   "classe": "bloquant",
+   "sql_couteux": {
+    "duree_s": 1.750239,
+    "lignes_lues": 154838,
+    "lignes_envoyees": 105,
+    "sql": "SELECT a.lieu_id AS id, COALESCE(SUM(ll.qte_finale), 0) AS n\n             FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id\n             JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2025-12-19' AND '2026-12-18' AND ll.type = 'perime' AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id"
+   },
+   "explain": "+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------------+------+----------+------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                   | key                     | key_len | ref                      | rows | filtered | Extra                        |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------------+------+----------+------------------------------+\r\n|  1 | SIMPLE      | t     | NULL       | ref    | PRIMARY,idx_tournee_entreprise,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | idx_tournee_affectation | 144     | const                    | 1262 |     2.78 | Using where; Using temporary |\r\n|  1 | SIMPLE      | a     | NULL       | ref    | PRIMARY,idx_arret_tournee,fk_arret_lieu                                                                                         | idx_arret_tournee       | 144     | prime_stress.t.id        |   14 |    50.00 | Using where                  |\r\n|  1 | SIMPLE      | li    | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                      | uq_livraison_arret      | 144     | prime_stress.a.id        |    1 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                | idx_ll_livraison        | 145     | prime_stress.li.id,const |    2 |   100.00 | NULL                         |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------------+------+----------+------------------------------+"
+  },
+  {
+   "action": "stats.produits 1 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.8,
+   "p95": 55.8,
+   "p99": 62.5,
+   "max": 62.5,
+   "moy": 48.8,
+   "octets_moy": 9462,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 15.4,
+   "mem_pic_reel_mo": 16,
+   "froid": {
+    "n": 3,
+    "p50": 659.8,
+    "p95": 676.7,
+    "p99": 676.7,
+    "max": 676.7,
+    "moy": 660.9
+   },
+   "classe": "ok"
+  },
+  {
+   "action": "stats.produits 3 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.9,
+   "p95": 58.3,
+   "p99": 61.2,
+   "max": 61.2,
+   "moy": 48.7,
+   "octets_moy": 9898,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 31.4,
+   "mem_pic_reel_mo": 32,
+   "froid": {
+    "n": 3,
+    "p50": 1822.2,
+    "p95": 1878.1,
+    "p99": 1878.1,
+    "max": 1878.1,
+    "moy": 1838.3
+   },
+   "classe": "lent",
+   "sql_couteux": {
+    "duree_s": 0.746187,
+    "lignes_lues": 135216,
+    "lignes_envoyees": 30157,
+    "sql": "SELECT COALESCE(ll.produit_id, ll.code_barres, ll.libelle) AS cle, MAX(ll.libelle) AS libelle,\n                    COALESCE(SUM(CASE WHEN ll.type = 'perime' THEN ll.qte_finale END), 0) AS perimes,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Produit manquant') AS manquants,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Refus magasin') AS refus\n             FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id\n             JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2026-09-20' AND '2026-12-18' GROUP BY cle"
+   },
+   "explain": "+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                   | key                | key_len | ref                       | rows  | filtered | Extra                        |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+\r\n|  1 | SIMPLE      | a     | NULL       | index  | PRIMARY,idx_arret_tournee                                                                                                       | idx_arret_tournee  | 146     | NULL                      | 39180 |   100.00 | Using index; Using temporary |\r\n|  1 | SIMPLE      | t     | NULL       | eq_ref | PRIMARY,idx_tournee_entreprise,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | PRIMARY            | 144     | prime_stress.a.tournee_id |     1 |     6.34 | Using where                  |\r\n|  1 | SIMPLE      | li    | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                      | uq_livraison_arret | 144     | prime_stress.a.id         |     1 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                | idx_ll_livraison   | 144     | prime_stress.li.id        |     4 |   100.00 | NULL                         |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+"
+  },
+  {
+   "action": "stats.produits 12 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.9,
+   "p95": 56.4,
+   "p99": 60.8,
+   "max": 60.8,
+   "moy": 49.9,
+   "octets_moy": 11946,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 53.5,
+   "mem_pic_reel_mo": 56,
+   "froid": {
+    "n": 3,
+    "p50": 6582.6,
+    "p95": 6750.5,
+    "p99": 6750.5,
+    "max": 6750.5,
+    "moy": 6637.8
+   },
+   "classe": "bloquant",
+   "sql_couteux": {
+    "duree_s": 2.934844,
+    "lignes_lues": 267239,
+    "lignes_envoyees": 48803,
+    "sql": "SELECT COALESCE(ll.produit_id, ll.code_barres, ll.libelle) AS cle, MAX(ll.libelle) AS libelle,\n                    COALESCE(SUM(CASE WHEN ll.type = 'perime' THEN ll.qte_finale END), 0) AS perimes,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Produit manquant') AS manquants,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Refus magasin') AS refus\n             FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id\n             JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2025-12-19' AND '2026-12-18' GROUP BY cle"
+   },
+   "explain": "+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                   | key                     | key_len | ref                | rows | filtered | Extra                        |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+------------------------------+\r\n|  1 | SIMPLE      | t     | NULL       | ref    | PRIMARY,idx_tournee_entreprise,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | idx_tournee_affectation | 144     | const              | 1262 |     2.78 | Using where; Using temporary |\r\n|  1 | SIMPLE      | a     | NULL       | ref    | PRIMARY,idx_arret_tournee                                                                                                       | idx_arret_tournee       | 144     | prime_stress.t.id  |   14 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | li    | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                      | uq_livraison_arret      | 144     | prime_stress.a.id  |    1 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                | idx_ll_livraison        | 144     | prime_stress.li.id |    4 |   100.00 | NULL                         |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+------------------------------+"
+  },
+  {
+   "action": "stats.recommandations 1 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 751.7,
+   "p95": 1315.5,
+   "p99": 2257,
+   "max": 2257,
+   "moy": 860.8,
+   "octets_moy": 2649,
+   "db_p50": 617.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 15.4,
+   "mem_pic_reel_mo": 16,
+   "froid": {
+    "n": 3,
+    "p50": 693,
+    "p95": 702.7,
+    "p99": 702.7,
+    "max": 702.7,
+    "moy": 694.7
+   },
+   "classe": "lent",
+   "sql_couteux": {
+    "duree_s": 0.544631,
+    "lignes_lues": 21695,
+    "lignes_envoyees": 13187,
+    "sql": "SELECT COALESCE(ll.produit_id, ll.code_barres, ll.libelle) AS cle, MAX(ll.libelle) AS libelle,\n                    COALESCE(SUM(CASE WHEN ll.type = 'perime' THEN ll.qte_finale END), 0) AS perimes,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Produit manquant') AS manquants,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Refus magasin') AS refus\n             FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id\n             JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2026-11-19' AND '2026-12-18' GROUP BY cle"
+   },
+   "explain": "+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+-------------------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                   | key                     | key_len | ref                | rows | filtered | Extra                                     |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+-------------------------------------------+\r\n|  1 | SIMPLE      | t     | NULL       | range  | PRIMARY,idx_tournee_entreprise,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | idx_tournee_statut_date | 148     | NULL               |  210 |   100.00 | Using where; Using index; Using temporary |\r\n|  1 | SIMPLE      | a     | NULL       | ref    | PRIMARY,idx_arret_tournee                                                                                                       | idx_arret_tournee       | 144     | prime_stress.t.id  |   14 |   100.00 | Using index                               |\r\n|  1 | SIMPLE      | li    | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                      | uq_livraison_arret      | 144     | prime_stress.a.id  |    1 |   100.00 | Using index                               |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                | idx_ll_livraison        | 144     | prime_stress.li.id |    4 |   100.00 | NULL                                      |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+-------------------------------------------+"
+  },
+  {
+   "action": "stats.recommandations 3 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 2083.9,
+   "p95": 2497.7,
+   "p99": 2591.9,
+   "max": 2591.9,
+   "moy": 2154.4,
+   "octets_moy": 2657,
+   "db_p50": 1808.7,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 31.4,
+   "mem_pic_reel_mo": 34,
+   "froid": {
+    "n": 3,
+    "p50": 2661.1,
+    "p95": 3285.2,
+    "p99": 3285.2,
+    "max": 3285.2,
+    "moy": 2719.1
+   },
+   "classe": "bloquant",
+   "sql_couteux": {
+    "duree_s": 1.093284,
+    "lignes_lues": 135216,
+    "lignes_envoyees": 30157,
+    "sql": "SELECT COALESCE(ll.produit_id, ll.code_barres, ll.libelle) AS cle, MAX(ll.libelle) AS libelle,\n                    COALESCE(SUM(CASE WHEN ll.type = 'perime' THEN ll.qte_finale END), 0) AS perimes,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Produit manquant') AS manquants,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Refus magasin') AS refus\n             FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id\n             JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2026-09-20' AND '2026-12-18' GROUP BY cle"
+   },
+   "explain": "+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                   | key                | key_len | ref                       | rows  | filtered | Extra                        |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+\r\n|  1 | SIMPLE      | a     | NULL       | index  | PRIMARY,idx_arret_tournee                                                                                                       | idx_arret_tournee  | 146     | NULL                      | 39180 |   100.00 | Using index; Using temporary |\r\n|  1 | SIMPLE      | t     | NULL       | eq_ref | PRIMARY,idx_tournee_entreprise,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | PRIMARY            | 144     | prime_stress.a.tournee_id |     1 |     6.34 | Using where                  |\r\n|  1 | SIMPLE      | li    | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                      | uq_livraison_arret | 144     | prime_stress.a.id         |     1 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                | idx_ll_livraison   | 144     | prime_stress.li.id        |     4 |   100.00 | NULL                         |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+--------------------+---------+---------------------------+-------+----------+------------------------------+"
+  },
+  {
+   "action": "stats.recommandations 12 mois",
+   "role": "dispatcher",
+   "n": 10,
+   "p50": 7494.1,
+   "p95": 8001.5,
+   "p99": 8001.5,
+   "max": 8001.5,
+   "moy": 7544.5,
+   "octets_moy": 2673,
+   "db_p50": 7002.1,
+   "codes": {
+    "200": 10
+   },
+   "mem_pic_mo": 53.6,
+   "mem_pic_reel_mo": 56,
+   "froid": {
+    "n": 3,
+    "p50": 7356.1,
+    "p95": 7391,
+    "p99": 7391,
+    "max": 7391,
+    "moy": 7350.8
+   },
+   "classe": "bloquant",
+   "sql_couteux": {
+    "duree_s": 3.10998,
+    "lignes_lues": 267239,
+    "lignes_envoyees": 48803,
+    "sql": "SELECT COALESCE(ll.produit_id, ll.code_barres, ll.libelle) AS cle, MAX(ll.libelle) AS libelle,\n                    COALESCE(SUM(CASE WHEN ll.type = 'perime' THEN ll.qte_finale END), 0) AS perimes,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Produit manquant') AS manquants,\n                    SUM(ll.type = 'bl' AND ll.motif = 'Refus magasin') AS refus\n             FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id\n             JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id\n             WHERE t.entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND t.statut = 'terminee' AND t.date BETWEEN '2025-12-19' AND '2026-12-18' GROUP BY cle"
+   },
+   "explain": "+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+------------------------------+\r\n| id | select_type | table | partitions | type   | possible_keys                                                                                                                   | key                     | key_len | ref                | rows | filtered | Extra                        |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+------------------------------+\r\n|  1 | SIMPLE      | t     | NULL       | ref    | PRIMARY,idx_tournee_entreprise,idx_tournee_affectation,idx_tournee_type_date,idx_tournee_hist_chauffeur,idx_tournee_statut_date | idx_tournee_affectation | 144     | const              | 1262 |     2.78 | Using where; Using temporary |\r\n|  1 | SIMPLE      | a     | NULL       | ref    | PRIMARY,idx_arret_tournee                                                                                                       | idx_arret_tournee       | 144     | prime_stress.t.id  |   14 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | li    | NULL       | eq_ref | PRIMARY,uq_livraison_arret                                                                                                      | uq_livraison_arret      | 144     | prime_stress.a.id  |    1 |   100.00 | Using index                  |\r\n|  1 | SIMPLE      | ll    | NULL       | ref    | idx_ll_livraison                                                                                                                | idx_ll_livraison        | 144     | prime_stress.li.id |    4 |   100.00 | NULL                         |\r\n+----+-------------+-------+------------+--------+---------------------------------------------------------------------------------------------------------------------------------+-------------------------+---------+--------------------+------+----------+------------------------------+"
+  },
+  {
+   "action": "historique.tournees 30j",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 102.7,
+   "p95": 120.9,
+   "p99": 222.9,
+   "max": 222.9,
+   "moy": 106,
+   "octets_moy": 28789,
+   "db_p50": 49.6,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3.7,
+   "mem_pic_reel_mo": 48,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "historique.tournees 12 mois",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 65.3,
+   "p95": 75.4,
+   "p99": 76.5,
+   "max": 76.5,
+   "moy": 63.9,
+   "octets_moy": 23360,
+   "db_p50": 11.6,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "historique.tournees 12 mois + recherche",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 65.4,
+   "p95": 82.9,
+   "p99": 89.2,
+   "max": 89.2,
+   "moy": 64.8,
+   "octets_moy": 3503,
+   "db_p50": 12.7,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.7,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "historique.detail",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 51,
+   "p95": 72.9,
+   "p99": 134.9,
+   "max": 134.9,
+   "moy": 55.6,
+   "octets_moy": 8935,
+   "db_p50": 4.2,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.7,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "livraison.fiche (récente, avec photos)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50.4,
+   "p95": 64.4,
+   "p99": 152.2,
+   "max": 152.2,
+   "moy": 53.3,
+   "octets_moy": 5694,
+   "db_p50": 3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "livraison.fiche (ancienne, sans photos)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50.1,
+   "p95": 58.9,
+   "p99": 67,
+   "max": 67,
+   "moy": 50.9,
+   "octets_moy": 4327,
+   "db_p50": 2.9,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.8,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "produits.catalogue (complet)",
+   "role": "preparateur",
+   "n": 50,
+   "p50": 830.2,
+   "p95": 1121.3,
+   "p99": 1279.2,
+   "max": 1279.2,
+   "moy": 871,
+   "octets_moy": 10000070,
+   "db_p50": 577.7,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 54.9,
+   "mem_pic_reel_mo": 78,
+   "froid": null,
+   "classe": "lent",
+   "sql_couteux": {
+    "duree_s": 0.926901,
+    "lignes_lues": 100000,
+    "lignes_envoyees": 50000,
+    "sql": "SELECT id, code_barres, libelle, categorie, actif, cree_par_scan, maj_le\n             FROM produits\n             WHERE entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001'\n             ORDER BY libelle ASC"
+   },
+   "explain": "+----+-------------+----------+------------+------+---------------------------------+-----------------+---------+-------+-------+----------+----------------+\r\n| id | select_type | table    | partitions | type | possible_keys                   | key             | key_len | ref   | rows  | filtered | Extra          |\r\n+----+-------------+----------+------------+------+---------------------------------+-----------------+---------+-------+-------+----------+----------------+\r\n|  1 | SIMPLE      | produits | NULL       | ref  | uq_produit_code,idx_produit_maj | uq_produit_code | 144     | const | 24799 |   100.00 | Using filesort |\r\n+----+-------------+----------+------------+------+---------------------------------+-----------------+---------+-------+-------+----------+----------------+"
+  },
+  {
+   "action": "produits.catalogue (delta 1 h)",
+   "role": "preparateur",
+   "n": 50,
+   "p50": 827.4,
+   "p95": 1046.9,
+   "p99": 1575.8,
+   "max": 1575.8,
+   "moy": 864.3,
+   "octets_moy": 10000070,
+   "db_p50": 576.8,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 54.9,
+   "mem_pic_reel_mo": 78,
+   "froid": null,
+   "classe": "lent",
+   "sql_couteux": {
+    "duree_s": 1.330384,
+    "lignes_lues": 100000,
+    "lignes_envoyees": 50000,
+    "sql": "SELECT id, code_barres, libelle, categorie, actif, cree_par_scan, maj_le\n                 FROM produits\n                 WHERE entreprise_id = 'aaaaaaaa-0000-4000-8000-000000000001' AND maj_le > '2026-12-18 20:05:47'\n                 ORDER BY libelle ASC"
+   },
+   "explain": "+----+-------------+----------+------------+------+---------------------------------+-----------------+---------+-------+-------+----------+-----------------------------+\r\n| id | select_type | table    | partitions | type | possible_keys                   | key             | key_len | ref   | rows  | filtered | Extra                       |\r\n+----+-------------+----------+------------+------+---------------------------------+-----------------+---------+-------+-------+----------+-----------------------------+\r\n|  1 | SIMPLE      | produits | NULL       | ref  | uq_produit_code,idx_produit_maj | uq_produit_code | 144     | const | 24799 |    33.33 | Using where; Using filesort |\r\n+----+-------------+----------+------------+------+---------------------------------+-----------------+---------+-------+-------+----------+-----------------------------+"
+  },
+  {
+   "action": "preparation.semaine",
+   "role": "preparateur",
+   "n": 50,
+   "p50": 65.9,
+   "p95": 76.6,
+   "p99": 649.7,
+   "max": 649.7,
+   "moy": 77,
+   "octets_moy": 157107,
+   "db_p50": 10.1,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3.8,
+   "mem_pic_reel_mo": 58,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "repartition.disponibles",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 90.2,
+   "p95": 102.7,
+   "p99": 169.2,
+   "max": 169.2,
+   "moy": 92.4,
+   "octets_moy": 3065,
+   "db_p50": 28,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3.3,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "protocoles.parametres",
+   "role": "admin",
+   "n": 50,
+   "p50": 50,
+   "p95": 61.6,
+   "p99": 89,
+   "max": 89,
+   "moy": 50.9,
+   "octets_moy": 4278,
+   "db_p50": 0.9,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.7,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "livraison.config",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 52,
+   "p95": 74.1,
+   "p99": 78.7,
+   "max": 78.7,
+   "moy": 55.3,
+   "octets_moy": 4098,
+   "db_p50": 1.2,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.7,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "model (CSV)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.9,
+   "p95": 65.3,
+   "p99": 75.9,
+   "max": 75.9,
+   "moy": 50.9,
+   "octets_moy": 339,
+   "db_p50": null,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 2.7,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "export (500 lignes CSV)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 49.6,
+   "p95": 56.3,
+   "p99": 64.4,
+   "max": 64.4,
+   "moy": 49,
+   "octets_moy": 20707,
+   "db_p50": null,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "export (500 lignes XLSX)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 73.5,
+   "p95": 83.3,
+   "p99": 87.2,
+   "max": 87.2,
+   "moy": 74.3,
+   "octets_moy": 14443,
+   "db_p50": null,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3.5,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "import (CSV 500 lignes)",
+   "role": "dispatcher",
+   "n": 50,
+   "p50": 50.5,
+   "p95": 69.4,
+   "p99": 82.3,
+   "max": 82.3,
+   "moy": 52.7,
+   "octets_moy": 106850,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 50
+   },
+   "mem_pic_mo": 3.2,
+   "mem_pic_reel_mo": 4,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "import (2 000 lignes → refus attendu)",
+   "role": "dispatcher",
+   "n": 5,
+   "p50": 86.4,
+   "p95": 88.2,
+   "p99": 88.2,
+   "max": 88.2,
+   "moy": 82,
+   "octets_moy": 98,
+   "db_p50": 0.3,
+   "codes": {
+    "400": 5
+   },
+   "mem_pic_mo": 5.1,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "import (4 imports de 500 en rafale)",
+   "role": "chauffeur",
+   "n": 20,
+   "p50": 56.6,
+   "p95": 78.3,
+   "p99": 83.3,
+   "max": 83.3,
+   "moy": 57.7,
+   "octets_moy": 106850,
+   "db_p50": 0.3,
+   "codes": {
+    "200": 20
+   },
+   "mem_pic_mo": 3.2,
+   "mem_pic_reel_mo": 6,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "produits.import.analyser (5 000 lignes)",
+   "role": "preparateur",
+   "n": 20,
+   "p50": 580.5,
+   "p95": 644.1,
+   "p99": 711.6,
+   "max": 711.6,
+   "moy": 590.5,
+   "octets_moy": 133,
+   "db_p50": null,
+   "codes": {
+    "200": 20
+   },
+   "mem_pic_mo": 56.3,
+   "mem_pic_reel_mo": 58,
+   "froid": null,
+   "classe": "ok"
+  },
+  {
+   "action": "tours.position",
+   "role": "chauffeur",
+   "n": 50,
+   "p50": 50,
+   "p95": 55.8,
+   "p99": 73.2,
+   "max": 73.2,
+   "moy": 50.1,
+   "octets_moy": 59,
+   "codes": {
+    "200": 50
+   },
+   "classe": "ok"
+  },
+  {
+   "action": "tours.sync (1 événement par lot)",
+   "role": "chauffeur",
+   "n": 51,
+   "p50": 78.6,
+   "p95": 114,
+   "p99": 231.1,
+   "max": 231.1,
+   "moy": 84.1,
+   "octets_moy": 94,
+   "codes": {
+    "200": 51
+   },
+   "mem_pic_mo": 2.9,
+   "classe": "ok"
+  }
+ ]
+}

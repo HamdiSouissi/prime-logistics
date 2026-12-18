@@ -1,6 +1,6 @@
 /* V1.4 Livraison & preuves — styles des maquettes validées (préfixe lv-). */
 .lv-dim{position:fixed;inset:0;background:rgba(0,0,0,.18);z-index:480}
-.lv-glass{background:linear-gradient(160deg,rgba(248,248,250,.78),rgba(240,240,245,.66));backdrop-filter:blur(30px) saturate(200%);-webkit-backdrop-filter:blur(30px) saturate(200%);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 24px 60px rgba(0,0,0,.2)}
+.lv-glass{background:linear-gradient(160deg,rgba(248,248,250,.78),rgba(240,240,245,.66));backdrop-filter:blur(var(--lg-blur-30, 30px)) saturate(var(--lg-sat-200, 200%));-webkit-backdrop-filter:blur(var(--lg-blur-30, 30px)) saturate(var(--lg-sat-200, 200%));box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 24px 60px rgba(0,0,0,.2)}
 .lv-sheet{position:fixed;left:10px;right:10px;top:calc(48px + env(safe-area-inset-top));bottom:calc(12px + env(safe-area-inset-bottom));border-radius:26px;display:flex;flex-direction:column;overflow:hidden;color:#1C1C1E;font-size:15px;line-height:1.3;z-index:481}
 .lv-dim+.lv-sheet{z-index:481}
 @media (min-width:1024px) and (min-height:600px){.lv-sheet{left:50%;right:auto;width:440px;margin-left:-220px;top:80px;bottom:80px}}
@@ -31,6 +31,10 @@
 .lv-tag.t-k{background:#1C1C1E;color:#fff}
 .lv-num{min-width:44px;height:28px;border-radius:8px;background:#1C1C1E;color:#fff;font:700 14px/28px ui-monospace,"SF Mono",Menlo,monospace;text-align:center;padding:0 6px;flex:none}
 .lv-num.gris{background:#6C6C70}
+.lv-pastilles{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.lv-pastille{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:#fff;font-size:14px;font-weight:600;color:#1C1C1E;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.lv-pastille--cag{background:#FFF3D6;color:#7A4B00}
+.lv-pastille--vide{background:rgba(120,120,128,.14);color:#545458;font-weight:500}
 .lv-num.grand{height:40px;line-height:40px;font-size:18px;min-width:64px;border-radius:11px}
 .lv-num.prep{height:44px;line-height:44px;font-size:20px;min-width:70px;border-radius:12px}
 .lv-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;flex:none}
@@ -61,8 +65,7 @@
 .lv-field input{border:0;background:none;font:inherit;color:#1C1C1E;flex:1;min-width:0;outline:none}
 .lv-sq{width:44px;height:44px;border-radius:12px;border:0;background:rgba(10,10,10,.9);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;padding:0;cursor:pointer}
 .lv-strike{text-decoration:line-through;color:#8A8A8E;font-weight:600}
-.lv-bar{height:6px;border-radius:3px;background:rgba(120,120,128,.18);overflow:hidden}
-.lv-bar i{display:block;height:100%;border-radius:3px}
+
 .lv-chip{height:32px;border-radius:16px;padding:0 12px;display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;background:rgba(255,255,255,.65);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1);border:0;color:#1C1C1E;cursor:pointer}
 .lv-chip.sel{background:#1C1C1E;color:#fff}
 .lv-sw{width:44px;height:26px;border-radius:13px;border:0;padding:0;background:#34C759;position:relative;flex:none;cursor:pointer}
@@ -75,7 +78,7 @@
 .lv-stats>div+div{border-left:.5px solid rgba(0,0,0,.1)}
 .lv-stats small{font-size:12px;color:#545458;white-space:nowrap}
 .lv-stats b{font-size:18px;white-space:nowrap}
-.lv-dot{width:10px;height:10px;border-radius:5px;flex:none}
+
 .lv-link{font-size:14px;font-weight:600;color:#0A6CE0;background:none;border:0;padding:0;cursor:pointer}
 .lv-shot.purged{background:rgba(120,120,128,.25);color:#545458;font-size:11px;justify-content:center;align-items:center;text-align:center;cursor:default}
 @media (prefers-reduced-motion:reduce){.lv-sw::after{transition:none}}
@@ -261,7 +264,7 @@ body.lg-chauffeur [data-ecran="preparation"] .prep-etat--fermee{background:rgba(
 @media (prefers-reduced-motion:reduce){.lv-scan{animation:none}.lv-scan__ligne{animation:none}.lv-scan__camera{transition:none}}
 
 /* V1.4 — Chargement : liste des cagettes par point qui défile (tous les points visibles). */
-.lv-cag-carte{overflow:hidden}
+
 .lv-cag-liste{position:relative;max-height:min(296px,42vh);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .lv-cag-liste>.lv-row+.lv-row{border-top:.5px solid rgba(0,0,0,.1)}
 .lv-cag-pied{border-top:.5px solid rgba(0,0,0,.1);padding:7px 12px;text-align:center;font-size:12px;font-weight:600;color:#6E6E73;background:rgba(255,255,255,.35)}
@@ -373,3 +376,17 @@ button.lv-row:active{background:rgba(0,0,0,.04)}
 body.lv-feuille-ouverte .app-header,body.lv-feuille-ouverte .map-refresh,body.lv-feuille-ouverte .map-recenter{opacity:0;visibility:hidden;pointer-events:none}
 body.lv-feuille-ouverte .app-header>*{pointer-events:none}
 @media (prefers-reduced-motion:reduce){.app-header,.map-refresh,.map-recenter{transition:none}}
+
+/* Actions d'une étape (Paramètres livraison) : une action par ligne, libellé à gauche, interrupteur à droite. */
+.lv-actions{display:flex;flex-direction:column;margin:0 12px 10px 50px;border-radius:12px;background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.06);overflow:hidden}
+.lv-act{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 12px;font-size:14px}
+.lv-act+.lv-act{border-top:.5px solid rgba(0,0,0,.08)}
+.lv-act__lib{flex:1;min-width:0;line-height:1.3}
+.lv-act__fixe{flex:none;font-size:12px;color:rgba(60,60,67,.6)}
+
+/* Motifs d'écart du BL : pastilles sur plusieurs lignes, jamais comprimées ni coupées. */
+.lv-motifs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px}
+.lv-motifs .lv-chip{flex:none;white-space:nowrap;height:34px;padding:0 14px}
+.lv-chip--fixe{cursor:default}
+.lv-chip--ajout{color:#0A6CE0;background:rgba(10,108,224,.08);box-shadow:inset 0 0 0 .5px rgba(10,108,224,.25)}
+.lv-motifs__saisie{height:34px;flex:1 1 160px}

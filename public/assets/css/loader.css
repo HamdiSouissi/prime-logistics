@@ -210,3 +210,67 @@ body:has(.app-loader:not([hidden])) {
     transition: none;
   }
 }
+
+/* Chargeur simple (utilisateur connecté) : le « P » de la marque se dessine d'un trait (reflet verre),
+   puis le point rouge apparaît avec une onde douce, et le tout recommence. */
+.app-loader__trait { display: none; }
+
+.app-loader--simple {
+  /* Fond translucide : l'interface reste visible derrière, floutée (verre dépoli). */
+  background: rgba(246, 246, 248, .3);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.app-loader--simple .app-loader__bg,
+.app-loader--simple .app-loader__stage,
+.app-loader--simple .app-loader__credit {
+  display: none;
+}
+
+.app-loader--simple .app-loader__trait {
+  display: block;
+  overflow: visible;
+}
+
+.app-loader__trait path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: loader-trace 2.4s cubic-bezier(.65, 0, .35, 1) infinite;
+}
+.app-loader__trait-halo { stroke: rgba(255, 255, 255, .9); stroke-width: 14; opacity: .7; }
+.app-loader__trait-p { stroke: url(#loader-trait-grad); stroke-width: 10; }
+
+.app-loader__trait-point,
+.app-loader__trait-onde {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+.app-loader__trait-point { fill: #E5202E; animation: loader-point 2.4s cubic-bezier(.34, 1.56, .64, 1) infinite; }
+.app-loader__trait-onde { fill: none; stroke: #E5202E; stroke-width: 1.5; animation: loader-onde 2.4s ease-out infinite; }
+
+@keyframes loader-trace {
+  0% { stroke-dashoffset: 100; }
+  45%, 80% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -100; }
+}
+@keyframes loader-point {
+  0%, 40% { opacity: 0; transform: scale(0); }
+  52%, 80% { opacity: 1; transform: scale(1); }
+  92%, 100% { opacity: 0; transform: scale(.6); }
+}
+@keyframes loader-onde {
+  0%, 44% { opacity: 0; transform: scale(1); }
+  48% { opacity: .7; }
+  70%, 100% { opacity: 0; transform: scale(3.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loader__trait path { animation: none; stroke-dashoffset: 0; }
+  .app-loader__trait-point { animation: none; opacity: 1; transform: none; }
+  .app-loader__trait-onde { animation: none; }
+}

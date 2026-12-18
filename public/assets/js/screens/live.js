@@ -214,7 +214,10 @@ function nextStopHead(stop, tour, position) {
   const bloc = el('div', { className: 'pl-next' }, [
     el('div', { className: 'pl-next__main' }, [
       el('span', { className: 'pl-next__eyebrow', text: `Prochain arrêt · ${position} sur ${tour.stops.length}` }),
-      el('h2', { className: 'pl-next__address', attrs: { title: nomArret(stop).nom }, text: nomArret(stop).nom }),
+      el('h2', { className: 'pl-next__address', attrs: { title: nomArret(stop).nom } }, [
+        numeroEtiquette(stop) ? el('span', { className: `pl-next__tag${numeroEtiquette(stop) === 'B' ? ' pl-next__tag--b' : ''}`, text: numeroEtiquette(stop) }) : null,
+        document.createTextNode(nomArret(stop).nom),
+      ]),
       el('span', { className: 'pl-next__sub', text: [nomArret(stop).adresse, since].filter(Boolean).join(' · ') }),
     ]),
     el('div', { className: 'pl-next__side' }, [
@@ -313,7 +316,7 @@ function stopLine(stop, { active, eta, tour }) {
       el('div', {
         className: `pl-order__label${struck ? ' is-struck' : ''}${active ? ' is-strong' : ''}`,
         attrs: { title: nomArret(stop).nom },
-      }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
+      }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom, numeroEtiquette(stop), true)),
       el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: right }),
       el('span', { className: 'pl-live-row__sync', attrs: { style: 'display:inline-flex;align-items:center;flex:none' } }),
     ]),
@@ -425,6 +428,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /** Construit l'écran « Tournée en cours » (maquette D2). */
+/** Numéro du magasin pour l'étiquette ; « B » pour une boutique sans numéro. */
+function numeroEtiquette(stop) {
+  const num = String(stop?.numero ?? '').trim();
+  if (num) return num;
+  return stop?.type === 'boutique' ? 'B' : '';
+}
+
 export function renderLive(root, state) {
   const cle = cleDeRenduLive(state);
   // Clé identique et fenêtre déjà présente : on ne touche pas au DOM.
@@ -779,7 +789,7 @@ function renderLiveEditor(root, state, positionAvant = null) {
     }, [
       el('span', { className: `pl-dot ${index === 0 ? 'pl-dot--stop' : 'pl-dot--next'} pl-dot--sm`, text: String(locked.length + index + 1) }),
       el('div', { className: 'pl-order__body' }, [
-        el('div', { className: 'pl-order__label', attrs: { title: nomArret(stop).nom } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom)),
+        el('div', { className: 'pl-order__label', attrs: { title: nomArret(stop).nom } }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom, numeroEtiquette(stop), true)),
         el('div', { className: 'pl-order__times' }, [
           el('div', { className: 'pl-order__eta', text: evaluation.eta[id] ? `~${clock(evaluation.eta[id])}` : '' }),
           el('div', { className: 'pl-order__leg', text: leg ? formatDuration(leg.duration_s) : '' }),

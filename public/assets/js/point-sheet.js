@@ -5,7 +5,9 @@ import { el, icon } from './ui/dom.js';
 import { splitLabel } from './ui/clarte.js';
 import { formatHeure24, windowLabel } from './ui/format.js';
 import { enseigneLabel, nomArret, stopDurationMin } from './v11.js';
-import { getPlaces, loadSettings } from './storage.js';
+import { getPlaces, loadSettings, saveLiveTour } from './storage.js';
+import { getState, setState } from './state.js';
+import { compteur } from './livraison/ui.js';
 import { openNavigationTo } from './live-actions.js';
 
 const STATUS_TEXT = {
@@ -107,6 +109,36 @@ export async function openPointSheet(stop, details = {}) {
     statusDetail ? infoRow('Statut', statusDetail) : null,
   ]);
 
+  // Cagettes de ce point : saisies ici, gardées sur l'arrêt (tournée prête et en cours).
+  let cagettes = Number.isFinite(Number(data.cagettes)) && data.cagettes !== null && data.cagettes !== ''
+    ? Number(data.cagettes) : null;
+  const cagettesBloc = el('section', { className: 'pl-ps__group' });
+  const dessinerCagettes = () => {
+    cagettesBloc.replaceChildren(
+      el('h3', { className: 'pl-ps__group-title', text: 'Cagettes' }),
+      el('div', { className: 'pl-ps__card' }, [
+        el('div', { className: 'pl-ps__row' }, [
+          el('span', { className: 'pl-ps__label', text: 'Nombre de cagettes' }),
+          compteur(cagettes, {
+            min: 0,
+            surChange: (valeur) => {
+              cagettes = Math.min(999, Math.max(0, Number(valeur)));
+              const etat = getState();
+              const maj = (liste) => (Array.isArray(liste)
+                ? liste.map((item) => (item.id === stop.id ? { ...item, cagettes } : item))
+                : liste);
+              const liveTour = etat.liveTour ? { ...etat.liveTour, stops: maj(etat.liveTour.stops) } : etat.liveTour;
+              if (liveTour && liveTour !== etat.liveTour) saveLiveTour(environment(), liveTour);
+              setState({ stops: maj(etat.stops), liveTour });
+              dessinerCagettes();
+            },
+          }),
+        ]),
+      ]),
+    );
+  };
+  dessinerCagettes();
+
   const phone = String(data.telephone ?? '').trim();
   const dial = phone.replace(/[^0-9+]/g, '');
   const email = String(data.email ?? '').trim();
@@ -149,7 +181,7 @@ export async function openPointSheet(stop, details = {}) {
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
   }, [
     head,
-    el('div', { className: 'pl-ps__body' }, [delivery, contact]),
+    el('div', { className: 'pl-ps__body' }, [delivery, cagettesBloc, contact]),
     el('div', { className: 'pl-ps__footer' }, [go]),
   ]);
   const backdrop = el('button', {

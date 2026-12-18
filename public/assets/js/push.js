@@ -8,6 +8,7 @@ import { loadSettings } from './storage.js';
 import { SCREENS, getState, setState } from './state.js';
 import { show } from './ui/island.js';
 import { ouvrirAlerte } from './ui/lg-alert.js';
+import { dateLocaleIso } from './ui/format.js';
 
 const CLE_INVITE_FAITE = 'pl-push-invite-done';
 const CLE_INVITE_REPORTEE = 'pl-push-invite-later';
@@ -393,7 +394,7 @@ export async function ouvrirLienNotification(rawUrl, notifId = null) {
   const date = parsed.searchParams.get('date');
   if (ecran === 'calendrier') {
     const { ouvrirDateCalendrier } = await import('./screens/history.js');
-    await ouvrirDateCalendrier(date || new Date().toISOString().slice(0, 10));
+    await ouvrirDateCalendrier(date || dateLocaleIso());
   } else if (ecran === 'endirect') {
     const user = getUtilisateur();
     if (user && ['admin', 'dispatcher'].includes(user.role)) {

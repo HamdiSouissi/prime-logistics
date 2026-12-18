@@ -1092,3 +1092,10 @@ Branche `v1.3.3` ouverte depuis `v1.3.1` (après push de `v1.3.1`). Ajout de la 
 
 ## 2026-12-13 — V1.4.0 Livraison & preuves (Lots 1 à 11)
 - Branche `v1.4` : migration `020_livraison_preuves.sql` (idempotente), rôles `preparateur`, protocoles configurables Magasin/Boutique/Chargement, catalogue produits avec scan hors ligne `zxing-wasm@2`, préparation commande, chargement dépôt, feuilles terrain + signature, stockage IndexedDB `prime-livraison`, fiches mobile & bureau 720 px + export PDF, purge médias `scripts/purge-medias.php`.
+
+## V1.5 — Page Statistiques (v207)
+- Nouvelle page Statistiques (fenêtre 1360 × 768, barre latérale, 6 sections, version mobile) ; API stats.apercu / tournees / chauffeurs / magasins / produits / recommandations / reco.ignorer ; migration 021 (stats_recos_ignorees, stats_recos_cache) ; recommandations rédigées par l'IA sur chiffres agrégés (nombres contrôlés). Ancienne API stats.bureau retirée. Non testé sur base réelle (phase de tests de la version).
+
+- 2026-12-18 · test: test de charge local v1.5-perf (Apache+fcgid, 30 chauffeurs + 5 bureau, pic 60) : p95 tours.sync 181 ms, p95 live.today 223 ms, plafond ~58 req/s ; cohérence OK ; rapport docs/CHARGE-v1.5-perf.md
+
+- 2026-12-18 · fix: 5 défauts du test de charge corrigés (arrêt dupliqué, cache stats, limite de connexion IP+e-mail, home-fixture, événements refusés) ; rapport docs/CHARGE-v1.5-perf.md § 8 : p95 tours.sync 181→135 ms, p95 live.today 138→111 ms, seuil de dégradation inchangé (20–30 clients simultanés)

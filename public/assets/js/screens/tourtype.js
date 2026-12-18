@@ -21,7 +21,7 @@ import {
   primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
 import { createStats } from '../ui/stats.js';
-import { formatDistance, formatDuration } from '../ui/format.js';
+import { dateLocaleIso, formatDistance, formatDuration } from '../ui/format.js';
 import {
   couleurTournee,
   formaterDureeEstimee,
@@ -992,15 +992,6 @@ function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onRet
   };
 
   menu.querySelector('button')?.focus({ preventScroll: true });
-}
-
-function dateLocaleIso(decalageJours = 0) {
-  const d = new Date();
-  d.setDate(d.getDate() + decalageJours);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
 }
 
 async function prochainJourPlanifie(tourTypeId) {

@@ -1,5 +1,29 @@
 # Changelog — Prime Logistics
 
+## [Audit v1.5] — 2026-12-18
+
+Corrections de l'audit. Assets en `v225`. Aucun changement visuel hors le message de suppression multiple.
+
+- Preuves protégées : une tournée avec livraison signée ou chargement validé n'est plus supprimable (409 `PREUVES_PRESENTES` ; en suppression multiple, `protegees: N` et île « X supprimée(s), N conservée(s) : livraisons signées »). La suppression d'une tournée efface aussi ses lignes `medias` et leurs fichiers (miniature comprise) après le commit.
+- Verrouillage atomique : `AND statut <> 'verrouillee'` / `'valide'` dans les UPDATE (409 `LIVRAISON_VERROUILLEE` / `CHARGEMENT_VALIDE`).
+- Dates locales : `dateLocaleIso()` (format.js) remplace les `toISOString().slice(0, 10)` (jour décalé entre minuit et 1 h/2 h).
+- Listes d'écriture : `stats.reco.ignorer` (CSRF), `historique.supprimer`, `planning.exclure`, `planning.retablir` (api.js).
+- Erreurs JS : île générique limitée à 1 fois / 30 s ; nouvelle action `client.erreur` (10/min) journalisée dans `storage/logs` (niveau `client`).
+- Exports CSV navigateur : virgule décimale pour les nombres seulement ; neutralisation des formules dans les textes.
+- MySQL : `SET time_zone` aligné sur PHP à chaque connexion.
+- Recommandations IA : limite 10/min, cache d'échec de 10 min, empreinte calculée avant le filtre des recommandations ignorées ; 8 constats envoyés à l'IA (un seul appel) pour que les 6 affichées gardent leur texte.
+- Service worker : `VERSION` alignée sur `ASSET_VERSION` (`prime-v225` / `v225`) ; les deux changent toujours ensemble. Suppression de tournée : lecture `FOR UPDATE` des preuves, qui sérialise avec une validation concurrente.
+
+## [1.4.1] — 2026-12-18
+
+Performance et fluidité : aucun changement visible pour l'utilisateur. Assets en `v222`.
+
+- Démarrage : écrans chargés à la demande et préchargés au repos selon le rôle ; feuilles CSS bureau et chauffeur chargées selon le rôle ; environ 116 règles CSS inutilisées retirées (JS chauffeur au démarrage −46 %).
+- Fluidité mobile : flous de verre plafonnés à 20 px sur mobile, verre imbriqué remplacé par un fond équivalent, will-change seulement pendant les animations.
+- Photos : miniatures 360 px avec cache navigateur d'une semaine ; fiche de livraison 4 663 → 79 Ko.
+- Réseau et serveur : ZXing et QR hors précache (ZXing préchargé au repos pour chauffeur et préparateur) ; live.today en ETag/304 ; statistiques avec jointure réécrite, cache de 5 min et index (migration 022) ; journal des lenteurs storage/logs/lent.log.
+- Robustesse : import de state-demo.js sans promesse rejetée non gérée.
+
 ## [1.4.0] — 2026-12-13
 
 Livraison & preuves : protocole de livraison configurable par type d'activité, chargement au dépôt, périmés, bon de livraison modifiable, signature électronique, rôle Préparateur et catalogue produits. Cache `prime-v134` / `v134`.

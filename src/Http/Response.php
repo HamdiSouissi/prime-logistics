@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Http;
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Support\JournalLenteurs;
 use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Support\RequestTiming;
 
@@ -40,7 +41,9 @@ final class Response
             $imageSources[] = 'https://' . $host;
         }
 
-        // Leaflet positionne ses tuiles et marqueurs avec des styles en ligne : style-src doit les autoriser.
+        // Styles : aucune balise <style> ni feuille externe n'est acceptée (style-src 'self').
+        // Seuls les attributs style="" restent permis (style-src-attr) : Leaflet et quelques gabarits
+        // SVG en ont besoin, et un attribut de style ne peut pas exécuter de script.
         $policy = implode('; ', [
             "default-src 'self'",
             "base-uri 'self'",
@@ -49,10 +52,13 @@ final class Response
             "form-action 'self'",
             "script-src 'self' 'wasm-unsafe-eval'",
             "worker-src 'self'",
-            "style-src 'self' 'unsafe-inline'",
+            "style-src 'self'",
+            "style-src-attr 'unsafe-inline'",
             "font-src 'self' data:",
             'img-src ' . implode(' ', array_unique($imageSources)),
             "connect-src 'self'",
+            // Bips du scanner : sons générés en mémoire (blob:), sinon default-src les bloque.
+            "media-src 'self' blob: data:",
         ]);
         header('Content-Security-Policy: ' . $policy);
 
@@ -71,6 +77,7 @@ final class Response
         if (RequestTiming::isStarted()) {
             $totalMs = RequestTiming::totalMs();
             header('Server-Timing: ' . RequestTiming::headerValue());
+            JournalLenteurs::api(RequestTiming::action(), $status, $totalMs, RequestTiming::dbMs(), RequestTiming::queryCount());
             if ($totalMs > 300.0) {
                 (new Logger(__DIR__ . '/../../storage/logs'))->log('warning', 'Requête API lente', [
                     'action' => RequestTiming::action(),
@@ -93,6 +100,25 @@ final class Response
     public static function success(mixed $data, int $status = 200): void
     {
         self::json(['ok' => true, 'data' => $data], $status);
+    }
+
+    /**
+     * Réponse de succès avec ETag : si le client renvoie le même If-None-Match, 304 sans corps.
+     * Le corps d'une réponse 200 reste exactement celui de success().
+     */
+    public static function successAvecEtag(mixed $data, string $etag): void
+    {
+        $valeur = '"' . $etag . '"';
+        header('ETag: ' . $valeur);
+        if (trim((string) ($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $valeur) {
+            http_response_code(304);
+            header('Cache-Control: no-store');
+            if (RequestTiming::isStarted()) {
+                header('Server-Timing: ' . RequestTiming::headerValue());
+            }
+            exit;
+        }
+        self::success($data);
     }
 
     /** Réponse d'erreur : {"ok": false, "error": {code, message, details?}}. */

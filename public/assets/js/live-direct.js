@@ -6,13 +6,13 @@
 import { clear, el, icon } from './ui/dom.js';
 import { iconeLv } from './livraison/ui.js';
 import { formatHeure24 } from './ui/format.js';
-import { apiRequest, formaterErreurApi } from './api.js';
+import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
-import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance } from './map.js';
+import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance, vueBureauGelee, autoriserMouvement } from './map.js';
 import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
@@ -39,6 +39,7 @@ const toursParId = new Map();  // dernière réponse par id, pour l'écran de d�
 const echecsAcquittes = new Set(); // échecs déjà fermés ou ouverts par l'utilisateur
 let dernierSuccesLf = '--:--';
 let dejaCharge = false;
+let dernierDessinLf = 0; // instant du dernier redessin complet (un redessin au moins par minute)
 
 function couleurPour(tour) {
   return couleurTournee(tour?.tournee_type?.nom);
@@ -325,8 +326,9 @@ export function couperAuPoint(pts, pos) {
 }
 
 /** Cadre la carte sur la zone visible AU-DESSUS de la fenêtre basse (.win). */
-export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = null, animate = false } = {}) {
+export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = null, animate = false, forcer = false } = {}) {
   if (!carte || !window.L || !Array.isArray(points) || points.length === 0) return;
+  if (!forcer && vueBureauGelee()) return; // bureau ordinateur : la carte reste sur les 100 km autour du dépôt
   const mapRect = carte.getContainer()?.getBoundingClientRect();
   let paddingBottom = 120;
   if (mapRect && fenetreEl) {
@@ -356,12 +358,14 @@ export function cadrerFenetreBureau(carte, points, { fenetreEl = null, hautEl = 
       paddingTop = Math.max(60, paddingTop);
     }
   }
-  carte.fitBounds(window.L.latLngBounds(points), {
+  const cadrer = () => carte.fitBounds(window.L.latLngBounds(points), {
     paddingTopLeft: [paddingLeft, paddingTop],
     paddingBottomRight: [paddingRight, paddingBottom],
     maxZoom: 15,
     animate: Boolean(animate),
   });
+  if (forcer) autoriserMouvement(cadrer);
+  else cadrer();
 }
 
 function depotEntrepriseLatLng() {
@@ -635,6 +639,13 @@ export async function chargerEnDirect({ fenetre, onClickTour, onCharge = surChar
     const data = await apiRequest('live.today');
     if (gen !== generation) return;
     publierLive(data);
+    // Perf : réponse inchangée (304) et fenêtre à jour : on ne redessine pas (au plus une minute sans redessin).
+    if (dejaCharge && estReponseInchangee(data) && estEnLigne() && !fenetre.querySelector('.sd-offline')
+      && Date.now() - dernierDessinLf < 60_000) {
+      dernierSuccesLf = formatHeure24(new Date());
+      return;
+    }
+    dernierDessinLf = Date.now();
     const liste = Array.isArray(data?.tours) ? data.tours : [];
     toursParId.clear();
     for (const tour of liste) {

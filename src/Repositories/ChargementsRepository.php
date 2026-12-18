@@ -75,8 +75,11 @@ final class ChargementsRepository extends Repository
                     ]
                 );
             } else {
-                $this->run(
-                    'UPDATE chargements SET fin = ?, statut = ? WHERE entreprise_id = ? AND id = ?',
+                $revenirEnCours = (string) $chargement['statut'] === 'en_cours';
+                // Verrou atomique : un chargement validé entre-temps ne repasse jamais « en cours ».
+                $maj = $this->run(
+                    'UPDATE chargements SET fin = ?, statut = ? WHERE entreprise_id = ? AND id = ?'
+                    . ($revenirEnCours ? " AND statut <> 'valide'" : ''),
                     [
                         $chargement['fin'],
                         $chargement['statut'],
@@ -84,6 +87,9 @@ final class ChargementsRepository extends Repository
                         $id,
                     ]
                 );
+                if ($revenirEnCours && $maj->rowCount() === 0 && (string) ($this->trouverParId($id)['statut'] ?? '') === 'valide') {
+                    throw new ElementVerrouilleException('Chargement validé.');
+                }
             }
 
             $this->run('DELETE FROM chargement_cagettes WHERE chargement_id = ?', [$id]);

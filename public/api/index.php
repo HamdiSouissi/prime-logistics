@@ -257,12 +257,14 @@ if ($action !== 'ping') {
     // ou peut être abusé (auth.login, scan). Les lectures internes montent à 240/min par
     // utilisateur et les écritures internes à 60/min par utilisateur.
     $strictLimits = [
-        'auth.login' => 20, 'auth.logout' => 30,
+        // Connexion : plafond de sécurité de 120/min par IP (un dépôt entier derrière la même box Wi-Fi) ;
+        // la protection contre le brute force est par couple IP + e-mail (20/min, plus bas).
+        'auth.login' => 120, 'auth.logout' => 30,
         'geocode' => 30, 'reverse-geocode' => 20, 'autocomplete' => 30,
         'search_addresses' => 30, 'resolve_address' => 20,
         'scan_address' => 10, 'ai' => 10, 'parse-addresses' => 10, 'summary' => 10,
         'predict' => 10, 'optimize' => 10, 'route' => 20, 'route.legs' => 60,
-        'tours.position' => 10,
+        'tours.position' => 10, 'client.erreur' => 10, 'stats.recommandations' => 10,
         'repartition.disponibles' => 10, 'repartition.calculer' => 10,
         'repartition.evaluer' => 10, 'repartition.affecter' => 5,
     ];
@@ -285,6 +287,32 @@ if ($action !== 'ping') {
             429
         );
     }
+    // Connexion : 20 essais par minute et par couple IP + e-mail (réglable : rate_limit.auth.login_compte).
+    if ($action === 'auth.login') {
+        $emailEssai = $request->json()['email'] ?? '';
+        $emailEssai = is_string($emailEssai) ? strtolower(trim($emailEssai)) : '';
+        $limiteCompte = Config::get('rate_limit.auth.login_compte');
+        $limiteCompte = is_int($limiteCompte) || (is_string($limiteCompte) && ctype_digit($limiteCompte)) ? (int) $limiteCompte : 20;
+        if (!$rateLimiter->allows('auth.login.compte', 'ip:' . $request->ip() . '|' . $emailEssai, $limiteCompte)) {
+            header('Retry-After: ' . $rateLimiter->lastRetryAfter());
+            Response::error(
+                'RATE_LIMITED',
+                'Trop de requêtes. Veuillez patienter un instant avant de réessayer.',
+                429
+            );
+        }
+    }
+}
+
+// Perf : un succès d'une action qui change les chiffres efface le cache statistiques de l'entreprise.
+if ($sessionCourante !== null && \PrimeLogistics\Services\Statistiques\CacheStatistiques::actionInvalidante($action)) {
+    $entrepriseCache = (string) ($sessionCourante['entreprise_id'] ?? '');
+    register_shutdown_function(static function () use ($entrepriseCache): void {
+        $code = http_response_code();
+        if ($entrepriseCache !== '' && ($code === false || $code < 400)) {
+            \PrimeLogistics\Services\Statistiques\CacheStatistiques::invalider($entrepriseCache);
+        }
+    });
 }
 
 try {

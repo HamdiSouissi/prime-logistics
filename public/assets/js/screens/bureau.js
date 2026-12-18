@@ -510,6 +510,7 @@ function renderDetailTournee(root, tour) {
         fenetreEl: document.getElementById('endirect-screen'),
         hautEl: document.querySelector('#bureau-root .sd-float-back'),
         animate,
+        forcer: animate, // le bouton « Recentrer » (animé) reste manuel ; l'ouverture ne bouge pas la carte
       });
     };
     centrerCarte(false);
@@ -595,107 +596,6 @@ export function renderEnDirect(root, state) {
       }
     },
   });
-}
-
-/** « Statistiques » (V1.3 — Statistiques.html, écart n°4 : aucun faux chiffre). */
-export function renderStatistiques(root) {
-  clear(root);
-  root.dataset.ecran = 'statistiques';
-
-  const tb = el('div', { className: 'tb' }, [
-    el('span', { className: 'tb-title st-titre', text: 'Statistiques' }),
-  ]);
-
-  let periodeActive = '4 semaines';
-  const onglets = ['4 semaines', '3 mois', 'Année'].map((label) => {
-    const btn = el('button', {
-      type: 'button',
-      className: `st-onglet${label === periodeActive ? ' lens' : ''}`,
-      text: label,
-      attrs: { role: 'tab', 'aria-selected': String(label === periodeActive) },
-      on: {
-        click: () => {
-          periodeActive = label;
-          for (const autre of onglets) {
-            const choisi = autre === btn;
-            autre.classList.toggle('lens', choisi);
-            autre.setAttribute('aria-selected', String(choisi));
-          }
-        },
-      },
-    });
-    return btn;
-  });
-
-  const indicateurs = [
-    'Ponctualité créneaux',
-    'Écart fin prévue / réelle',
-    'Km par livraison',
-    'Taux d’échec',
-  ].map((titre) => el('div', { className: 'gc k' }, [
-    el('div', { className: 'sub st-k-label', text: titre }),
-    el('div', { className: 'num st-k-val', text: '—' }),
-    el('div', { className: 'num st-k-delta', text: '—' }),
-  ]));
-
-  const construireLignesBarres = (noms) => {
-    const liste = Array.isArray(noms) && noms.length > 0 ? noms : Array.from({ length: 5 }, () => '—');
-    return liste.map((nom) => el('div', { className: 'br' }, [
-      el('span', { text: String(nom) }),
-      el('span', { className: 'st-bar-track' }, [el('i', { className: 'st-bar-fill' })]),
-      el('span', { className: 'num st-bar-val', text: '—' }),
-    ]));
-  };
-
-  const trierNoms = (items) => (Array.isArray(items) ? items : [])
-    .map((item) => String(item?.nom ?? item?.name ?? '').trim())
-    .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
-
-  const nomsInitiaux = trierNoms(getState().planningStats);
-  const blocBarres = el('div', {
-    className: 'gc st-bars',
-    attrs: { 'aria-label': 'Durée moyenne par tournée type : disponible en V1.4' },
-  }, construireLignesBarres(nomsInitiaux));
-
-  const etoile = document.createElementNS(SVG_NS, 'svg');
-  etoile.setAttribute('width', '16');
-  etoile.setAttribute('height', '16');
-  etoile.setAttribute('viewBox', '0 0 24 24');
-  etoile.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', 'M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z');
-  p.setAttribute('fill', '#fff');
-  etoile.append(p);
-
-  const corps = el('div', { className: 'win-body' }, [
-    el('div', { className: 'lg st-periode', attrs: { role: 'tablist', 'aria-label': 'Période' } }, onglets),
-    el('div', { className: 'st-grid' }, indicateurs),
-    el('p', { className: 'cap', text: 'DURÉE MOYENNE PAR TOURNÉE TYPE' }),
-    blocBarres,
-    el('p', { className: 'cap', text: 'RECOMMANDATIONS' }),
-    el('div', { className: 'gc st-reco' }, [
-      el('div', { className: 'st-reco__row' }, [
-        el('span', { className: 'st-reco__ic', attrs: { 'aria-hidden': 'true' } }, [etoile]),
-        el('div', {}, [
-          el('div', { className: 'st-reco__titre', text: 'Les statistiques arrivent en V1.4 · 4 semaines d’historique minimum' }),
-          el('p', { className: 'sub st-reco__texte', text: 'Ponctualité, durées et recommandations s’afficheront ici à partir de votre historique réel.' }),
-        ]),
-      ]),
-    ]),
-  ]);
-
-  root.append(tb, corps);
-
-  if (nomsInitiaux.length === 0) {
-    void apiRequest('tourtypes.list', {}).then((data) => {
-      if (!root.isConnected || getState().screen !== SCREENS.STATISTIQUES) return;
-      const noms = trierNoms(data?.tourtypes);
-      if (noms.length > 0) {
-        blocBarres.replaceChildren(...construireLignesBarres(noms));
-      }
-    }).catch(() => {});
-  }
 }
 
 export { renderPoints } from './points.js';

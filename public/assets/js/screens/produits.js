@@ -1,5 +1,6 @@
 // V1.4 — Écran « Produits » (catalogue, ajout/modification, import Excel/CSV).
 import { clear, el } from '../ui/dom.js';
+import { sheetHeader } from '../ui/clarte.js';
 import { apiRequest, getCsrfToken } from '../api.js';
 import { getUtilisateur } from '../auth.js';
 import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
@@ -390,15 +391,19 @@ function dessiner(root) {
   clear(root);
 
   const totalActifs = nombreProduitsActifs();
-  const estPreparateur = getUtilisateur()?.role === 'preparateur';
+  // Panneau « Clarté » (préparateur, ou admin/dispatcher sur l'interface mobile) ; la barre .tb
+  // n'est stylée que dans la fenêtre bureau (body.role-bureau).
+  const estPreparateur = getUtilisateur()?.role === 'preparateur'
+    || !document.body.classList.contains('role-bureau');
   const badgeTotal = el('span', { className: 'lv-tag t-n', text: formatFr.format(totalActifs) });
 
   let tb;
   if (estPreparateur) {
-    tb = el('div', { className: 'tb' }, [
-      el('span', { className: 'tb-title', text: 'Produits' }),
-      badgeTotal,
-    ]);
+    // Préparateur : en-tête « Clarté » (les styles .tb / .tb-title n'existent que pour le bureau).
+    tb = sheetHeader({
+      title: 'Produits',
+      subtitle: `${formatFr.format(totalActifs)} produit${totalActifs > 1 ? 's' : ''} actif${totalActifs > 1 ? 's' : ''}`,
+    });
   } else {
     tb = barreTitre({ titre: 'Produits', droite: badgeTotal });
     const titreNode = tb.querySelector('.tb-title');

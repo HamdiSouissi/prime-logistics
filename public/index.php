@@ -36,7 +36,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v167';
+$assetVersion = 'v225';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -66,10 +66,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <link rel="stylesheet" href="assets/css/phase7bis.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/clarte.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/liquid-glass.css?v=<?= $e($assetVersion) ?>">
-    <link rel="stylesheet" href="assets/css/menubar.css?v=<?= $e($assetVersion) ?>">
-    <link rel="stylesheet" href="assets/css/ile-bureau.css?v=<?= $e($assetVersion) ?>">
-    <link rel="stylesheet" href="assets/css/chauffeur-lg.css?v=<?= $e($assetVersion) ?>">
-    <link rel="stylesheet" href="assets/css/livraison.css?v=<?= $e($assetVersion) ?>">
+    <?php /* Perf : menubar, ile-bureau, chauffeur-lg, livraison et statistiques sont ajoutées par feuilles.js selon le rôle. */ ?>
     <?php if ($debugMode): ?>
         <link rel="stylesheet" href="assets/css/debug.css?v=<?= $e($assetVersion) ?>">
     <?php endif; ?>
@@ -120,7 +117,15 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
             </div>
         </div>
         <p class="app-loader__credit">Développé par Prime Vision Solutions · 2026</p>
+        <svg class="app-loader__trait" viewBox="0 0 100 100" width="56" height="56" aria-hidden="true">
+            <defs><linearGradient id="loader-trait-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A0A0A" stop-opacity=".92"/><stop offset="1" stop-color="#3A3F4A" stop-opacity=".6"/></linearGradient></defs>
+            <path class="app-loader__trait-halo" pathLength="100" d="M36 78 V24 H52 a14 14 0 0 1 0 28 H36"/>
+            <path class="app-loader__trait-p" pathLength="100" d="M36 78 V24 H52 a14 14 0 0 1 0 28 H36"/>
+            <circle class="app-loader__trait-onde" cx="74" cy="72" r="7.5"/>
+            <circle class="app-loader__trait-point" cx="74" cy="72" r="7.5"/>
+        </svg>
     </div>
+    <script src="assets/js/loader-mode.js?v=<?= $e($assetVersion) ?>"></script>
 
     <div id="map" role="application" aria-label="Carte des livraisons"></div>
 

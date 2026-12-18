@@ -25,6 +25,8 @@ final class SyncService
 {
     /** Motif du dernier refus (ex. « TOUR_TERMINEE »), null sinon. */
     public ?string $dernierMotif = null;
+    /** Vrai quand l'événement en cours de traitement vient d'être inscrit dans `evenements`. */
+    private bool $ligneInseree = false;
 
     /** null = pas encore vérifié ; false = table `elements_supprimes` absente. */
     private ?bool $tableSupprimes = null;
@@ -57,7 +59,17 @@ final class SyncService
         try {
             return \PrimeLogistics\Repositories\Repository::enTransaction(
                 $this->pdo,
-                fn (): string => $this->processInterne($event, $utilisateurId)
+                function () use ($event, $utilisateurId): string {
+                    $this->ligneInseree = false;
+                    $statut = $this->processInterne($event, $utilisateurId);
+                    // Défaut 5 : un événement refusé garde sa ligne (clé d'idempotence : le rejeu répond « doublon »)
+                    // mais elle est marquée refusée, avec le motif, pour l'audit.
+                    if ($statut === 'refuse' && $this->ligneInseree) {
+                        $this->evenements->marquerRefuse((string) $event['id'], $this->dernierMotif ?? 'REFUSE');
+                    }
+
+                    return $statut;
+                }
             );
         } catch (\PrimeLogistics\Repositories\IdentifiantPrisException) {
             return 'refuse'; // audit SEC-13 : identifiant d'une autre entreprise
@@ -99,6 +111,7 @@ final class SyncService
         if (!$nouveau) {
             return 'doublon'; // déjà reçu : ignoré mais accusé
         }
+        $this->ligneInseree = true;
         if (!in_array($type, self::TYPES, true) || $tourId === '') {
             return 'refuse';
         }
@@ -173,7 +186,8 @@ final class SyncService
                 if ($stopId === '' || $lieuId === null) {
                     return 'refuse';
                 }
-                $this->arrets->upsert($tourId, $stopId, $lieuId, (int) ($event['data']['position'] ?? 0));
+                // Défaut 1 : un identifiant d'arrêt inconnu pour un point déjà ouvert dans la tournée s'y rattache.
+                $stopId = $this->arretCible($tourId, $stopId, $lieuId, $id, (int) ($event['data']['position'] ?? 0));
                 if ($type === 'arrivee') {
                     $this->arrets->maj($tourId, $stopId, [
                         'arrivee_reelle' => $at,
@@ -196,7 +210,7 @@ final class SyncService
                 if ($stopId === '') {
                     return 'refuse';
                 }
-                $this->assurerArret($tourId, $stopId, $event);
+                $stopId = $this->assurerArretCible($tourId, $stopId, $event, $id);
                 $this->arrets->maj($tourId, $stopId, [
                     'statut' => 'fait',
                     'fin_sur_place' => $at,
@@ -216,7 +230,7 @@ final class SyncService
                 if ($stopId === '') {
                     return 'refuse';
                 }
-                $this->assurerArret($tourId, $stopId, $event);
+                $stopId = $this->assurerArretCible($tourId, $stopId, $event, $id);
                 $this->arrets->maj($tourId, $stopId, [
                     'statut' => 'echec',
                     'motif_echec' => isset($event['data']['motif']) ? (string) $event['data']['motif'] : 'Échec',
@@ -321,6 +335,46 @@ final class SyncService
         if ($lieuId !== null) {
             $this->arrets->upsert($tourId, $stopId, $lieuId, (int) ($event['data']['position'] ?? 0));
         }
+    }
+
+    /**
+     * Arrêt visé par un événement : l'identifiant reçu s'il existe, sinon l'arrêt auquel un événement
+     * précédent du même identifiant a été rattaché, sinon un arrêt encore ouvert (prevu, sans fin sur place)
+     * du même lieu dans la tournée, sinon un nouvel arrêt. Un second passage au même point reste donc
+     * possible seulement quand le premier est terminé (fait, echec ou saute).
+     */
+    private function arretCible(string $tourId, string $stopId, string $lieuId, string $evenementId, int $position): string
+    {
+        if ($this->arrets->find($tourId, $stopId) !== null) {
+            return $stopId;
+        }
+        $alias = $this->evenements->arretAlias($tourId, $stopId);
+        if ($alias !== null && $this->arrets->find($tourId, $alias) !== null) {
+            return $alias;
+        }
+        $ouvert = $this->arrets->ouvertDuLieu($tourId, $lieuId);
+        if ($ouvert !== null) {
+            $this->evenements->setArret($evenementId, $ouvert); // mémorise le rattachement (rejeu des événements)
+
+            return $ouvert;
+        }
+        $this->arrets->upsert($tourId, $stopId, $lieuId, $position);
+
+        return $stopId;
+    }
+
+    /** Comme assurerArret, avec le rattachement à un arrêt ouvert du même lieu ; renvoie l'arrêt à mettre à jour. */
+    private function assurerArretCible(string $tourId, string $stopId, array $event, string $evenementId): string
+    {
+        if ($this->arrets->find($tourId, $stopId) !== null) {
+            return $stopId;
+        }
+        $lieuId = $this->lieuDeLEvenement($event);
+        if ($lieuId === null) {
+            return $this->evenements->arretAlias($tourId, $stopId) ?? $stopId;
+        }
+
+        return $this->arretCible($tourId, $stopId, $lieuId, $evenementId, (int) ($event['data']['position'] ?? 0));
     }
 
     /** Tournée créée si absente (UUID fourni par le téléphone). */

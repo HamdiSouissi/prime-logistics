@@ -13,35 +13,9 @@ import {
 import { plannedDeparture } from './core/prediction.js';
 import { recomputeTotals, restoreTour } from './live-tour.js';
 import { renderHome, planTour } from './screens/home.js';
-import { focusAddressInput, renderAdd } from './screens/add.js';
 import { renderTour } from './screens/tour.js';
 import { renderLive } from './screens/live.js';
-import { renderSummary } from './screens/summary.js';
-import { renderHistory } from './screens/history.js';
-import { renderHistoriqueChauffeur } from './screens/historique-chauffeur.js';
-import { renderEnvois } from './screens/envois.js';
-import { renderSettings } from './screens/settings.js';
-import { renderEquipe } from './screens/equipe.js';
-import { renderRgpd } from './screens/rgpd.js';
-import { renderShare } from './screens/share.js';
-import { renderFailure, cancelFailure } from './screens/failure.js';
-import { quitterTourTypes, renderTourTypes } from './screens/tourtypes.js';
-import { renderTourTypeDetail } from './screens/tourtype.js';
-import { renderAddPoint } from './screens/addpoint.js';
-import { renderImportReview } from './screens/importreview.js';
 import { renderLogin } from './screens/login.js';
-import { renderPassword } from './screens/password.js';
-import { renderPlanning } from './screens/planning.js';
-import { renderProblemes } from './screens/problemes.js';
-import { renderAffectation } from './screens/affectation.js';
-import { renderEnDirect, renderStatistiques, renderPoints } from './screens/bureau.js';
-import { quitterRepartition, renderRepartition } from './screens/repartition.js';
-import { quitterTourneeLibre, renderTourneeLibre } from './screens/tournee-libre.js';
-import { quitterHistorique, renderHistorique } from './screens/historique.js';
-import { renderActivite } from './screens/activite.js';
-import { renderParametresLivraison } from './screens/parametres-livraison.js';
-import { renderProduits } from './screens/produits.js';
-import { renderPreparation } from './screens/preparation.js';
 import { demarrerSynchroCatalogue } from './livraison/produits.js';
 import {
   initLiquidGlass, majModeBureau, ECRANS_BUREAU, estBureau, boutonRetourBureau,
@@ -56,7 +30,6 @@ import {
   animerTransitionSousPageReglages, estChauffeurLg, estSousPageReglages,
   memoriserScrollReglages, restaurerScrollReglages,
 } from './chauffeur-lg.js';
-import { chargerPlanning, openPlanning } from './planning-actions.js';
 import { applyAuthOutcome, chargerConfigLivraison, demanderStockagePersistant, estModeCompte, getApercu, getUtilisateur, initAuth } from './auth.js';
 import { leaveSummary } from './live-actions.js';
 import { closeHistoryDetail, openHistory, prepareHistory } from './history-actions.js';
@@ -72,11 +45,177 @@ import { installButtonFeedback, playIconFeedback } from './ui/motion.js';
 import { initKeyboardViewport } from './ui/keyboard.js';
 import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
 import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
-import { arreterEnDirect } from './live-direct.js';
 import { demarrerConnectivite, estEnLigne, forcerReconnexion, surConnectivite } from './connectivite.js';
 import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
+import { apiRequest } from './api.js';
+import { VERSION_APPLI } from './version.js';
 import { formatHeure24 } from './ui/format.js';
+import { assurerFeuilles, feuilleChargee, feuillesDuRole } from './feuilles.js';
+
+// Perf : les écrans hors accueil du rôle se chargent à la demande (un seul import() par module,
+// promesse gardée en cache). L'écran courant reste affiché tant que le nouveau n'est pas prêt.
+const SOURCES = {
+  add: () => import('./screens/add.js'),
+  summary: () => import('./screens/summary.js'),
+  history: () => import('./screens/history.js'),
+  historiqueChauffeur: () => import('./screens/historique-chauffeur.js'),
+  envois: () => import('./screens/envois.js'),
+  settings: () => import('./screens/settings.js'),
+  equipe: () => import('./screens/equipe.js'),
+  rgpd: () => import('./screens/rgpd.js'),
+  share: () => import('./screens/share.js'),
+  failure: () => import('./screens/failure.js'),
+  tourtypes: () => import('./screens/tourtypes.js'),
+  tourtype: () => import('./screens/tourtype.js'),
+  addpoint: () => import('./screens/addpoint.js'),
+  importreview: () => import('./screens/importreview.js'),
+  password: () => import('./screens/password.js'),
+  planning: () => import('./screens/planning.js'),
+  problemes: () => import('./screens/problemes.js'),
+  affectation: () => import('./screens/affectation.js'),
+  bureau: () => import('./screens/bureau.js'),
+  statistiques: () => import('./screens/statistiques.js'),
+  repartition: () => import('./screens/repartition.js'),
+  tourneelibre: () => import('./screens/tournee-libre.js'),
+  historique: () => import('./screens/historique.js'),
+  activite: () => import('./screens/activite.js'),
+  parametreslivraison: () => import('./screens/parametres-livraison.js'),
+  produits: () => import('./screens/produits.js'),
+  preparation: () => import('./screens/preparation.js'),
+  planningActions: () => import('./planning-actions.js'),
+  liveDirect: () => import('./live-direct.js'),
+};
+const mod = {};
+const promesses = {};
+function chargerModule(cle) {
+  if (mod[cle]) return Promise.resolve(mod[cle]);
+  if (!promesses[cle]) {
+    promesses[cle] = SOURCES[cle]().then((m) => { mod[cle] = m; return m; }, (erreur) => {
+      delete promesses[cle]; // une nouvelle tentative reste possible (retour en ligne)
+      throw erreur;
+    });
+  }
+  return promesses[cle];
+}
+/** Modules nécessaires pour afficher chaque écran (home, tour, live, login : toujours chargés). */
+const MODULES_ECRAN = {
+  [SCREENS.ADD]: ['add'], [SCREENS.SUMMARY]: ['summary'], [SCREENS.HISTORY]: ['history'],
+  [SCREENS.HISTORIQUE_CHAUFFEUR]: ['historiqueChauffeur'], [SCREENS.ENVOIS]: ['envois'],
+  [SCREENS.SETTINGS]: ['settings'], [SCREENS.EQUIPE]: ['equipe'], [SCREENS.RGPD]: ['rgpd'],
+  [SCREENS.SHARE]: ['share'], [SCREENS.FAILURE]: ['failure'], [SCREENS.TOURTYPES]: ['tourtypes'],
+  [SCREENS.TOURTYPE]: ['tourtype'], [SCREENS.ADDPOINT]: ['addpoint'], [SCREENS.IMPORTREVIEW]: ['importreview'],
+  [SCREENS.PASSWORD]: ['password'], [SCREENS.PLANNING]: ['planning', 'planningActions'],
+  [SCREENS.AFFECTATION]: ['planning', 'affectation', 'planningActions'], [SCREENS.PROBLEMES]: ['problemes'],
+  [SCREENS.EN_DIRECT]: ['bureau'], [SCREENS.POINTS]: ['bureau'], [SCREENS.STATISTIQUES]: ['statistiques'],
+  [SCREENS.REPARTITION]: ['repartition'], [SCREENS.TOURNEE_LIBRE]: ['tourneelibre'],
+  [SCREENS.HISTORIQUE]: ['historique'], [SCREENS.ACTIVITE]: ['activite'],
+  [SCREENS.PARAMETRES_LIVRAISON]: ['parametreslivraison'], [SCREENS.PRODUITS]: ['produits'],
+  [SCREENS.PREPARATION]: ['preparation'],
+};
+/** Écrans du Dock par rôle : jamais ceux d'un autre rôle. */
+function modulesDuRole() {
+  const role = getUtilisateur()?.role ?? null;
+  if (role === 'admin' || role === 'dispatcher') {
+    return ['tourtypes', 'planningActions', 'planning', 'bureau', 'liveDirect', 'statistiques', 'historique', 'repartition', 'produits', 'equipe', 'settings', 'importreview'];
+  }
+  if (role === 'preparateur') return ['preparation', 'settings'];
+  if (role === 'chauffeur') return ['settings', 'history', 'envois', 'historiqueChauffeur', 'add', 'summary', 'failure'];
+  return [];
+}
+/** Premier écran du rôle : chargé dès que la session est connue, avant l'affichage de l'accueil. */
+function prechargerAccueilDuRole() {
+  const role = getUtilisateur()?.role ?? null;
+  const cle = role === 'preparateur' ? 'preparation' : (role === 'admin' || role === 'dispatcher') ? 'tourtypes' : null;
+  if (cle) void chargerModule(cle).catch(() => undefined);
+}
+/**
+ * Chauffeur et préparateur : ZXing (scan hors ligne en réserve de magasin) est mis en cache au repos, une fois par version,
+ * quelle que soit la connexion (navigator.connection est absent sur Safari iOS ; connexion lente ou économie de données :
+ * préchargé quand même, le scan hors ligne est critique). Jamais avant la connexion : appelée seulement quand le rôle est connu.
+ */
+let scanPrecharge = false;
+const CLE_ZXING_PRECHARGE = 'pl-zxing-precharge';
+const FICHIERS_ZXING = ['/assets/vendor/zxing/zxing-reader.js', '/assets/vendor/zxing/zxing_reader.wasm'];
+function prechargerScan() {
+  if (scanPrecharge || !('serviceWorker' in navigator)) return;
+  const version = document.body.dataset.assetVersion || '';
+  try { if (version !== '' && localStorage.getItem(CLE_ZXING_PRECHARGE) === version) return; } catch { /* stockage indisponible : on précharge */ }
+  scanPrecharge = true;
+  const charger = async () => {
+    try {
+      // Le service worker range ces fichiers dans le cache du shell au premier passage ; aucun réseau ensuite.
+      await Promise.all(FICHIERS_ZXING.map((chemin) => fetch(chemin).then((reponse) => reponse.arrayBuffer())));
+      // « Fait pour cette version » seulement si le service worker les a bien cached (sinon : nouvel essai au prochain démarrage).
+      const cached = await Promise.all(FICHIERS_ZXING.map((chemin) => caches.match(chemin)));
+      if (version !== '' && cached.every(Boolean)) localStorage.setItem(CLE_ZXING_PRECHARGE, version);
+    } catch { scanPrecharge = false; }
+  };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(charger, { timeout: 8000 });
+  else window.setTimeout(charger, 4000);
+}
+/** Écrans du Dock : chargés l'un après l'autre, au repos du navigateur, sans rien afficher. */
+let roleDockPrecharge = null;
+function prechargerDock() {
+  const role = getUtilisateur()?.role ?? null;
+  if (role === null || role === roleDockPrecharge) return;
+  roleDockPrecharge = role;
+  if (role === 'chauffeur' || role === 'preparateur') prechargerScan();
+  const file = modulesDuRole().filter((cle) => !mod[cle]);
+  const repos = (rappel) => {
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(rappel, { timeout: 2000 });
+    else window.setTimeout(rappel, 2000);
+  };
+  const suivant = () => {
+    const cle = file.shift();
+    if (!cle) return;
+    chargerModule(cle).catch(() => undefined).then(() => repos(suivant));
+  };
+  repos(suivant);
+}
+// Après une connexion ou « Voir en tant que » : le Dock du nouveau rôle se précharge au repos.
+window.addEventListener('prime:screen-change', () => { prechargerDock(); });
+let minuterieChargement = 0;
+let ecranEnChargement = null;
+/** Feuilles de style du rôle connecté pour cet écran (connexion et mot de passe : aucune feuille de rôle). */
+function feuillesRequises(ecran) {
+  if (ecran === SCREENS.LOGIN || ecran === SCREENS.PASSWORD) return [];
+  const role = getUtilisateur()?.role ?? null;
+  // Avant la fin du chargeur, l'accueil par défaut d'un compte bureau est masqué : pas de feuille chauffeur.
+  const chargeurTermine = document.getElementById('app-loader')?.hidden === true;
+  const surEcranChauffeur = !(estBureau() && ECRANS_BUREAU.has(ecran)) && !(estBureau() && ecran === SCREENS.HOME && !chargeurTermine);
+  return feuillesDuRole(role, { chauffeur: surEcranChauffeur || getApercu() !== null });
+}
+/** Charge les modules et feuilles de l'écran demandé ; retourne true s'ils sont déjà là (rendu immédiat). */
+function ecranPret(ecran) {
+  const manquants = (MODULES_ECRAN[ecran] ?? []).filter((cle) => !mod[cle]);
+  const feuillesManquantes = feuillesRequises(ecran).filter((nom) => !feuilleChargee(nom));
+  if (manquants.length === 0 && feuillesManquantes.length === 0) return true;
+  if (ecranEnChargement === ecran) return false;
+  ecranEnChargement = ecran;
+  // Au-delà de 300 ms seulement, l'indicateur de chargement existant apparaît.
+  minuterieChargement = window.setTimeout(() => {
+    if (ecranEnChargement !== ecran) return;
+    roots.loading.replaceChildren(el('div', { className: 'loading-overlay', attrs: { role: 'status' } }, [
+      el('div', { className: 'loading-overlay__card', text: 'Chargement…' }),
+    ]));
+  }, 300);
+  Promise.all([...manquants.map(chargerModule), assurerFeuilles(feuillesManquantes)]).then(() => {
+    window.clearTimeout(minuterieChargement);
+    if (ecranEnChargement === ecran) ecranEnChargement = null;
+    roots.loading.replaceChildren();
+    render();
+  }, () => {
+    window.clearTimeout(minuterieChargement);
+    ecranEnChargement = null;
+    roots.loading.replaceChildren();
+    show({ icon: 'warning', title: 'Écran indisponible hors connexion', duration: 5000, role: 'alert' });
+    // Retour à l'écran précédent (celui encore affiché) : jamais d'écran cassé.
+    const precedent = document.body.dataset.screen;
+    setState({ screen: precedent && precedent !== ecran ? precedent : SCREENS.HOME });
+  });
+  return false;
+}
 
 const roots = {
   header: document.getElementById('app-header'),
@@ -145,15 +284,44 @@ onSheetPositionChange(() => refreshMapInsets());
 configurerDockChauffeur({ ouvrirCalendrier: openHistory, installer: openInstallGuide });
 window.addEventListener('prime:chauffeur-geometrie', () => refreshMapInsets());
 
-// Diagnostic temporaire : le message reste visible dans la capsule, y compris en production.
-window.onerror = (message) => {
-  show({ icon: 'warning', title: String(message || 'Erreur inattendue'), duration: 8000, role: 'alert' });
+// Erreurs JS non gérées : île générique (au plus une fois toutes les 30 s) + remontée discrète au serveur.
+let derniereIleErreur = 0;
+function signalerErreurClient(erreur, { message, source = '', ligne = 0 } = {}) {
+  if (erreur?.name === 'AbortError' || erreur?.code === 'NETWORK_ERROR') return;
+  const maintenant = Date.now();
+  if (maintenant - derniereIleErreur >= 30000) {
+    derniereIleErreur = maintenant;
+    show({
+      icon: 'warning',
+      title: 'Un problème est survenu',
+      detail: 'Réessayez. Si cela continue, rechargez l’application.',
+      duration: 8000,
+      role: 'alert',
+    });
+  }
+  if (!getUtilisateur()) return;
+  try {
+    // Jamais bloquant, jamais d'échec affiché.
+    Promise.resolve(apiRequest('client.erreur', {
+      message: String(message ?? erreur?.message ?? 'Erreur inattendue').slice(0, 300),
+      source: String(source ?? '').slice(0, 200),
+      ligne: Number(ligne) || 0,
+      ecran: String(getState().screen ?? ''),
+      version: VERSION_APPLI,
+    })).catch(() => {});
+  } catch {
+    // ignoré
+  }
+}
+window.onerror = (message, source, ligne, colonne, erreur) => {
+  signalerErreurClient(erreur, { message, source, ligne });
   return false;
 };
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason;
-  const message = reason instanceof Error ? reason.message : String(reason ?? 'Erreur inattendue');
-  show({ icon: 'warning', title: message, duration: 8000, role: 'alert' });
+  signalerErreurClient(reason, {
+    message: reason instanceof Error ? reason.message : String(reason ?? 'Erreur inattendue'),
+  });
 });
 
 // V1.1.2 D2 : le bouton localisation suit l'état « Suivi » (flèche pleine bleue / vide noire).
@@ -393,7 +561,7 @@ function renderHeader(state) {
     // la barre V1.1 (Historique au calendrier).
     const encadrement = getUtilisateur() !== null && ['admin', 'dispatcher'].includes(getUtilisateur().role);
     if (encadrement) {
-      actions.append(glassButton('Planning de la semaine', 'calendar', openPlanning));
+      actions.append(glassButton('Planning de la semaine', 'calendar', () => { void chargerModule('planningActions').then((m) => m.openPlanning()); }));
       actions.append(glassButton('Historique des tournées', 'clock2', openHistory));
     } else {
       actions.append(glassButton('Historique des tournées', 'calendar', openHistory));
@@ -417,11 +585,22 @@ function renderHeader(state) {
     }));
     roots.header.append(glassButtonLabel('Recalculer', 'refresh2', () => {
       setState({ fitToken: state.fitToken + 1 });
-      void planTour();
+      // Un ordre choisi par le livreur est conservé : seules les durées sont recalculées.
+      const tour = getState().tour;
+      if (tour?.custom && Array.isArray(tour.order) && tour.order.length > 0) {
+        planTour({
+          fixedOrder: tour.order,
+          optimal: tour.optimal ?? null,
+          affectationId: tour.affectationId ?? null,
+          depot: tour.depot ?? null,
+        }).catch(() => show({ icon: 'warning', title: 'Recalcul indisponible : l’ordre reste inchangé.', duration: 5000 }));
+      } else {
+        void planTour();
+      }
     }));
   } else if (screen === SCREENS.LIVE || screen === SCREENS.FAILURE) {
     roots.header.append(appIconButton('Retour à l’accueil', () => {
-      if (screen === SCREENS.FAILURE) cancelFailure();
+      if (screen === SCREENS.FAILURE) mod.failure?.cancelFailure();
       else setState({ screen: SCREENS.HOME, highlightedStopId: null });
     }));
     const chrono = liveChrono(state);
@@ -548,6 +727,7 @@ function safeRender(render) {
 
 function render() {
   const state = getState();
+  if (!ecranPret(state.screen)) return;
   const previousScreen = document.body.dataset.screen;
   const etaitEnMaTournee = document.body.classList.contains('bureau-chauffeur');
   const bureauActif = estBureau();
@@ -612,62 +792,62 @@ function render() {
   if (state.screen === SCREENS.HOME) safeRender(() => renderHome(roots.home, state));
   if (state.screen === SCREENS.ADD) {
     safeRender(() => {
-      renderAdd(roots.add, state);
-      focusAddressInput(roots.add, state);
+      mod.add.renderAdd(roots.add, state);
+      mod.add.focusAddressInput(roots.add, state);
     });
   }
   if (state.screen === SCREENS.TOUR) safeRender(() => renderTour(roots.tour, state));
   if (state.screen === SCREENS.LIVE) safeRender(() => renderLive(roots.live, state));
-  if (state.screen === SCREENS.SUMMARY) safeRender(() => renderSummary(roots.summary, state));
-  if (state.screen === SCREENS.HISTORY) safeRender(() => renderHistory(roots.history, state));
+  if (state.screen === SCREENS.SUMMARY) safeRender(() => mod.summary.renderSummary(roots.summary, state));
+  if (state.screen === SCREENS.HISTORY) safeRender(() => mod.history.renderHistory(roots.history, state));
   if (state.screen === SCREENS.HISTORIQUE_CHAUFFEUR && roots.historiqueChauffeur) {
-    safeRender(() => renderHistoriqueChauffeur(roots.historiqueChauffeur, state));
+    safeRender(() => mod.historiqueChauffeur.renderHistoriqueChauffeur(roots.historiqueChauffeur, state));
   }
   if (state.screen === SCREENS.ENVOIS && roots.envois) {
-    safeRender(() => renderEnvois(roots.envois, state));
+    safeRender(() => mod.envois.renderEnvois(roots.envois, state));
   }
   if (state.screen === SCREENS.PREPARATION && roots.preparation) {
-    safeRender(() => renderPreparation(roots.preparation));
+    safeRender(() => mod.preparation.renderPreparation(roots.preparation));
   }
   if (state.screen === SCREENS.SETTINGS) {
-    safeRender(() => renderSettings(roots.settings, state));
+    safeRender(() => mod.settings.renderSettings(roots.settings, state));
     if (chauffeurLg && estSousPageReglages(previousScreen)) restaurerScrollReglages();
   }
-  if (state.screen === SCREENS.FAILURE) safeRender(() => renderFailure(roots.failure, state));
-  if (state.screen === SCREENS.TOURTYPES) safeRender(() => renderTourTypes(roots.tourtypes, state));
-  if (state.screen !== SCREENS.TOURTYPES) quitterTourTypes();
-  if (state.screen === SCREENS.TOURTYPE) safeRender(() => renderTourTypeDetail(roots.tourtype, state));
-  if (state.screen === SCREENS.ADDPOINT) safeRender(() => renderAddPoint(roots.addpoint, state));
-  if (state.screen === SCREENS.IMPORTREVIEW) safeRender(() => renderImportReview(roots.importreview, state));
+  if (state.screen === SCREENS.FAILURE) safeRender(() => mod.failure.renderFailure(roots.failure, state));
+  if (state.screen === SCREENS.TOURTYPES) safeRender(() => mod.tourtypes.renderTourTypes(roots.tourtypes, state));
+  if (state.screen !== SCREENS.TOURTYPES) mod.tourtypes?.quitterTourTypes();
+  if (state.screen === SCREENS.TOURTYPE) safeRender(() => mod.tourtype.renderTourTypeDetail(roots.tourtype, state));
+  if (state.screen === SCREENS.ADDPOINT) safeRender(() => mod.addpoint.renderAddPoint(roots.addpoint, state));
+  if (state.screen === SCREENS.IMPORTREVIEW) safeRender(() => mod.importreview.renderImportReview(roots.importreview, state));
   if (state.screen === SCREENS.LOGIN) safeRender(() => renderLogin(roots.login, state));
   else if (roots.login.childElementCount > 0) clear(roots.login);
-  if (state.screen === SCREENS.PASSWORD) safeRender(() => renderPassword(roots.password, state));
+  if (state.screen === SCREENS.PASSWORD) safeRender(() => mod.password.renderPassword(roots.password, state));
   else if (roots.password.childElementCount > 0) clear(roots.password);
-  if (state.screen === SCREENS.EQUIPE) safeRender(() => renderEquipe(roots.equipe, state));
-  if (state.screen === SCREENS.RGPD) safeRender(() => renderRgpd(roots.rgpd, state));
-  if (state.screen === SCREENS.SHARE) safeRender(() => renderShare(roots.share, state));
-  if (state.screen === SCREENS.EN_DIRECT) safeRender(() => renderEnDirect(roots.endirect, state));
-  if (state.screen !== SCREENS.EN_DIRECT) arreterEnDirect(); // V1.3 : aucun appel en arrière-plan.
-  if (state.screen === SCREENS.STATISTIQUES) safeRender(() => renderStatistiques(roots.stats, state));
-  if (state.screen === SCREENS.HISTORIQUE && roots.historique) safeRender(() => renderHistorique(roots.historique, state));
-  if (state.screen !== SCREENS.HISTORIQUE) quitterHistorique();
-  if (state.screen === SCREENS.POINTS) safeRender(() => renderPoints(roots.points, state));
-  if (state.screen === SCREENS.ACTIVITE && roots.activite) safeRender(() => renderActivite(roots.activite));
+  if (state.screen === SCREENS.EQUIPE) safeRender(() => mod.equipe.renderEquipe(roots.equipe, state));
+  if (state.screen === SCREENS.RGPD) safeRender(() => mod.rgpd.renderRgpd(roots.rgpd, state));
+  if (state.screen === SCREENS.SHARE) safeRender(() => mod.share.renderShare(roots.share, state));
+  if (state.screen === SCREENS.EN_DIRECT) safeRender(() => mod.bureau.renderEnDirect(roots.endirect, state));
+  if (state.screen !== SCREENS.EN_DIRECT) mod.liveDirect?.arreterEnDirect(); // V1.3 : aucun appel en arrière-plan.
+  if (state.screen === SCREENS.STATISTIQUES) safeRender(() => mod.statistiques.renderStatistiques(roots.stats, state));
+  if (state.screen === SCREENS.HISTORIQUE && roots.historique) safeRender(() => mod.historique.renderHistorique(roots.historique, state));
+  if (state.screen !== SCREENS.HISTORIQUE) mod.historique?.quitterHistorique();
+  if (state.screen === SCREENS.POINTS) safeRender(() => mod.bureau.renderPoints(roots.points, state));
+  if (state.screen === SCREENS.ACTIVITE && roots.activite) safeRender(() => mod.activite.renderActivite(roots.activite));
   if (state.screen === SCREENS.PARAMETRES_LIVRAISON && roots.parametreslivraison) {
-    safeRender(() => renderParametresLivraison(roots.parametreslivraison));
+    safeRender(() => mod.parametreslivraison.renderParametresLivraison(roots.parametreslivraison));
   }
   if (state.screen === SCREENS.PRODUITS && roots.produits) {
-    safeRender(() => renderProduits(roots.produits));
+    safeRender(() => mod.produits.renderProduits(roots.produits));
   }
-  if (state.screen === SCREENS.REPARTITION) safeRender(() => renderRepartition(roots.repartition, state));
-  if (state.screen !== SCREENS.REPARTITION) quitterRepartition();
-  if (state.screen === SCREENS.TOURNEE_LIBRE && roots.tourneelibre) safeRender(() => renderTourneeLibre(roots.tourneelibre, state));
-  if (state.screen !== SCREENS.TOURNEE_LIBRE) quitterTourneeLibre();
+  if (state.screen === SCREENS.REPARTITION) safeRender(() => mod.repartition.renderRepartition(roots.repartition, state));
+  if (state.screen !== SCREENS.REPARTITION) mod.repartition?.quitterRepartition();
+  if (state.screen === SCREENS.TOURNEE_LIBRE && roots.tourneelibre) safeRender(() => mod.tourneelibre.renderTourneeLibre(roots.tourneelibre, state));
+  if (state.screen !== SCREENS.TOURNEE_LIBRE) mod.tourneelibre?.quitterTourneeLibre();
   if (state.screen === SCREENS.PLANNING || state.screen === SCREENS.AFFECTATION) {
-    safeRender(() => renderPlanning(roots.planning, state));
+    safeRender(() => mod.planning.renderPlanning(roots.planning, state));
   }
-  if (state.screen === SCREENS.PROBLEMES && roots.problemes) safeRender(() => renderProblemes(roots.problemes, state));
-  if (state.screen === SCREENS.AFFECTATION) safeRender(() => renderAffectation(roots.affectation, state));
+  if (state.screen === SCREENS.PROBLEMES && roots.problemes) safeRender(() => mod.problemes.renderProblemes(roots.problemes, state));
+  if (state.screen === SCREENS.AFFECTATION) safeRender(() => mod.affectation.renderAffectation(roots.affectation, state));
 
   // V1.2 Design LG : mode de présentation (admin, dispatcher) et Dock.
   majModeBureau(state);
@@ -745,7 +925,7 @@ function render() {
 
   if (previousScreen !== state.screen && estBureau()) {
     if (state.screen === SCREENS.PLANNING) {
-      void chargerPlanning(false);
+      void mod.planningActions?.chargerPlanning(false);
     }
     if (
       state.screen === SCREENS.PLANNING
@@ -766,10 +946,28 @@ const environment = dataset.env === 'prod' ? 'prod' : 'dev';
 // couvre l'attente (auth.me part immédiatement, résultat appliqué après).
 const authOutcome = initAuth();
 
+// Perf : la sauvegarde (JSON de toute la tournée + tracé) ne part que si les données ont changé,
+// regroupée en une écriture, et forcée quand l'application passe en arrière-plan.
+let derniereSauvegarde = { depot: null, stops: null, tour: null, liveTour: null };
+let minuterieSauvegarde = 0;
+function sauvegarderEtatLocal() {
+  window.clearTimeout(minuterieSauvegarde);
+  minuterieSauvegarde = 0;
+  const state = getState();
+  if (state.depot !== derniereSauvegarde.depot || state.stops !== derniereSauvegarde.stops || state.tour !== derniereSauvegarde.tour) {
+    saveLocalState(environment, state.depot, state.stops, state.tour);
+  }
+  if (state.liveTour !== derniereSauvegarde.liveTour) saveLiveTour(environment, state.liveTour);
+  derniereSauvegarde = { depot: state.depot, stops: state.stops, tour: state.tour, liveTour: state.liveTour };
+}
+window.addEventListener('pagehide', sauvegarderEtatLocal);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sauvegarderEtatLocal(); });
+
 subscribe(() => {
   const state = getState();
-  saveLocalState(environment, state.depot, state.stops, state.tour);
-  saveLiveTour(environment, state.liveTour);
+  const change = state.depot !== derniereSauvegarde.depot || state.stops !== derniereSauvegarde.stops
+    || state.tour !== derniereSauvegarde.tour || state.liveTour !== derniereSauvegarde.liveTour;
+  if (change && !minuterieSauvegarde) minuterieSauvegarde = window.setTimeout(sauvegarderEtatLocal, 250);
   render();
 });
 
@@ -950,7 +1148,12 @@ function boot(stored, outcome) {
       setState({ learning: { tours: Number(record.tours) || 0 } });
     }
   }).catch(() => undefined);
-  const resume = (liveTour?.status === 'in_progress' || liveTour?.status === 'paused')
+  // Perf : sans session, l'écran de Connexion est préparé directement derrière le chargeur (jamais l'accueil chauffeur :
+  // ni son module ni ses feuilles). Un admin ou un dispatcher qui se connecte arrive ensuite sur Tournées sans feuille chauffeur.
+  const sansSession = outcome?.outcome === 'unauthenticated' || outcome?.outcome === 'network';
+  const resume = sansSession
+    ? { screen: SCREENS.LOGIN, highlightedStopId: null }
+    : (liveTour?.status === 'in_progress' || liveTour?.status === 'paused')
     ? { screen: SCREENS.LIVE, highlightedStopId: null }
     : liveTour?.status === 'completed'
       ? {
@@ -987,13 +1190,20 @@ const migration = import('./v11.js')
   .catch(() => ({ migrated: false, placesUpdated: 0, depotMigrated: false }));
 
 // Le module de démonstration n'est téléchargé que sans compte en environnement dev.
-const ready = Promise.all([migration, authOutcome]).then(([, outcome]) => (
+// Les feuilles du rôle sont prêtes avant le premier affichage (le chargeur couvre l'attente).
+const feuillesPretes = Promise.resolve(authOutcome).then((outcome) => {
+  // Écran de connexion (non connecté ou réseau absent sans session) : aucune feuille de rôle.
+  if (outcome?.outcome === 'unauthenticated' || outcome?.outcome === 'network') return undefined;
+  return assurerFeuilles(feuillesDuRole(getUtilisateur()?.role ?? null));
+}).catch(() => undefined);
+const ready = Promise.all([migration, authOutcome, feuillesPretes]).then(([, outcome]) => (
   outcome?.outcome === 'sansCompte' && environment === 'dev'
-    ? import('./state-demo.js').then(() => boot(loadLocalState(environment), outcome))
+    ? import('./state-demo.js').catch(() => undefined).then(() => boot(loadLocalState(environment), outcome))
     : boot(loadLocalState(environment), outcome)
 ));
 
 ready.then(() => {
+  prechargerAccueilDuRole();
   prepareHistory();
   consumeReloadNotice();
   openGuideFromQr();
@@ -1017,6 +1227,7 @@ ready.then(() => {
     });
     void Promise.resolve(authOutcome).then((outcome) => {
       applyAuthOutcome(outcome);
+      prechargerDock();
       if (outcome?.outcome === 'session' && !getUtilisateur()?.doitChangerMdp) {
         if (estBureau()) void rafraichirCompteursDock();
         void chargerConfigLivraison({ proposerSiAdmin: true }).then(async () => {

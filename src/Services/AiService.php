@@ -21,6 +21,13 @@ Utilise seulement les libellés d'adresses et les totaux fournis.
 Ne jamais inventer de lieu, de nombre ou de détail. Maximum 160 caractères.
 TXT;
 
+    private const STATS_SYSTEM = <<<'TXT'
+Tu reformules des constats de statistiques de livraison en français clair et court.
+Réponds uniquement avec un objet JSON : {"items":[{"cle":"...","titre":"...","constat":"..."}]}.
+Pour chaque entrée fournie, renvoie la même "cle", un titre d'action de 70 caractères maximum et un constat de 160 caractères maximum.
+N'utilise que les chiffres et les noms fournis. Ne jamais inventer un nombre, un nom ni une cause.
+TXT;
+
     /**
      * @param list<AiProvider> $providers Fournisseurs essayés dans l'ordre configuré.
      */
@@ -131,6 +138,59 @@ TXT;
             }
 
             return ['summary' => $text, 'source' => 'ai', 'provider' => $provider->name()];
+        }
+
+        return null;
+    }
+
+    /**
+     * Reformule des constats statistiques (chiffres agrégés uniquement). Un texte qui contient un nombre
+     * absent de la source est rejeté : l'IA ne peut rien inventer, le texte de la règle reste alors affiché.
+     *
+     * @param list<array{cle: string, titre: string, constat: string, gain: string}> $constats
+     * @return array<string, array{titre: string, constat: string}>|null
+     */
+    public function redigerStatistiques(array $constats): ?array
+    {
+        if (!$this->enabled || $constats === []) {
+            return null;
+        }
+        $lignes = [];
+        $sources = [];
+        foreach ($constats as $c) {
+            $sources[$c['cle']] = $c['titre'] . ' ' . $c['constat'] . ' ' . $c['gain'];
+            $lignes[] = '- cle=' . $c['cle'] . ' | titre=' . $c['titre'] . ' | constat=' . $c['constat'] . ' | ' . $c['gain'];
+        }
+        $prompt = "Constats :\n" . implode("\n", $lignes) . "\n\nRéponds uniquement avec {\"items\":[...]}.";
+
+        foreach ($this->providers as $provider) {
+            $items = $provider->complete(self::STATS_SYSTEM, $prompt)['items'] ?? null;
+            if (!is_array($items)) {
+                continue;
+            }
+            $sortie = [];
+            foreach ($items as $item) {
+                $cle = is_array($item) ? ($item['cle'] ?? null) : null;
+                $titre = is_array($item) ? ($item['titre'] ?? null) : null;
+                $constat = is_array($item) ? ($item['constat'] ?? null) : null;
+                if (!is_string($cle) || !isset($sources[$cle]) || !is_string($titre) || !is_string($constat)) {
+                    continue;
+                }
+                $titre = trim($this->sanitizer->stripPersonalData($titre));
+                $constat = trim($this->sanitizer->stripPersonalData($constat));
+                if ($titre === '' || $constat === '' || mb_strlen($titre) > 90 || mb_strlen($constat) > 200) {
+                    continue;
+                }
+                preg_match_all('/\d+/', $sources[$cle], $permis);
+                preg_match_all('/\d+/', $titre . ' ' . $constat, $trouves);
+                if (array_diff($trouves[0], $permis[0]) !== []) {
+                    continue;
+                }
+                $sortie[$cle] = ['titre' => $titre, 'constat' => $constat];
+            }
+            if ($sortie !== []) {
+                return $sortie;
+            }
         }
 
         return null;

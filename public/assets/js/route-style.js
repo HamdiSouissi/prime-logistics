@@ -1,7 +1,7 @@
 // Géométrie et couleurs des tronçons d'itinéraire, sans Leaflet ni DOM.
 // Les deux formes de géométrie sont acceptées : tableau plat du serveur et GeoJSON normalisé.
 
-// DESIGN §4 : tracé noir sur halo blanc, parcouru gris, reste en pointillés.
+// Tournée en cours : trajet à venir en trait plein noir sur halo blanc (avec flèches), parcouru en pointillés gris.
 const COLORS = Object.freeze({
   done: '#B9B9BE',
   current: '#0A0A0A',
@@ -132,8 +132,10 @@ export function segmentStyles(plan, stops, tour = null, depot = null, { roadLeg 
       points,
       color: COLORS[kind],
       weight: kind === 'current' ? WEIGHTS.current : (!live && kind === 'pending') ? WEIGHTS.planned : WEIGHTS[kind],
-      opacity: live && kind === 'pending' ? 0.6 : 1,
-      dashArray: live && kind === 'pending' ? '1 10' : null,
+      // Tournée en cours : le trajet restant est en trait plein (avec flèches), le trajet déjà
+      // fait en pointillés gris. Tournée terminée / planifiée : rendu inchangé.
+      opacity: 1,
+      dashArray: inProgress && kind === 'done' ? '1 10' : null,
       halo,
       haloWeight: halo ? (kind === 'current' ? 11 : 10) : 0,
       kind,

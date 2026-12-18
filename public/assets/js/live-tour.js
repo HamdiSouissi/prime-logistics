@@ -54,6 +54,9 @@ function stopDetails(stop) {
     informations: String(stop.informations ?? '').trim().slice(0, 500),
     type: stop.type === 'boutique' ? 'boutique' : (stop.type === 'magasin' ? 'magasin' : null),
     enseigne: typeof stop.enseigne === 'string' ? stop.enseigne.slice(0, 40) : null,
+    // Nombre de cagettes saisi sur la fiche du point (null = non renseigné).
+    cagettes: Number.isFinite(Number(stop.cagettes)) && stop.cagettes !== null && stop.cagettes !== ''
+      ? Math.min(999, Math.max(0, Math.round(Number(stop.cagettes)))) : null,
     window,
   };
 }
@@ -394,7 +397,8 @@ export function restoreTour(raw) {
 
     return {
       id: String(stop.id ?? `stop-${index + 1}`),
-      order: Number.isInteger(stop.order) ? stop.order : index + 1,
+      // Numéro affiché : commence à 1 (une ancienne donnée à 0 est ramenée à sa place réelle).
+      order: Number.isInteger(stop.order) && stop.order >= 1 ? stop.order : index + 1,
       label: String(stop.label ?? `Arrêt ${index + 1}`).slice(0, 200),
       // V1.3.2 : adresse d'un point de tournée type (le libellé y est le nom du point).
       secondary: String(stop.secondary ?? '').trim().slice(0, 200),

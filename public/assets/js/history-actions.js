@@ -13,6 +13,7 @@ import { copyText, showToast } from './ui/toast.js';
 import { confirmDialog } from './ui/dialog.js';
 import { openActionSheet } from './ui/action-sheet.js';
 import { el } from './ui/dom.js';
+import { dateLocaleIso } from './ui/format.js';
 
 function environment() {
   return document.body.dataset.env === 'prod' ? 'prod' : 'dev';
@@ -153,7 +154,7 @@ export async function removeHistoryTour(tour) {
 }
 
 function downloadName() {
-  return `prime-logistics-historique-${new Date().toISOString().slice(0, 10)}.json`;
+  return `prime-logistics-historique-${dateLocaleIso()}.json`;
 }
 
 /** Export complet : historique + carnet + apprentissage + réglages (Phase 11, point 4). */

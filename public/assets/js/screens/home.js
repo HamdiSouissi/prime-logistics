@@ -1,6 +1,7 @@
 import { clear, el, icon } from '../ui/dom.js';
 import { enseigneColor, nomArret, stopDurationMin } from '../v11.js';
-import { openTourTypes, confirmReplaceIfNeeded, loadTourType } from '../tourtype-actions.js';
+// Perf : tourtype-actions.js (bureau) est chargé à la demande.
+const actionsTourType = () => import('../tourtype-actions.js');
 import { sheetHandle, initSheet } from '../ui/sheet.js';
 import { showToast } from '../ui/toast.js';
 import { confirmDialog } from '../ui/dialog.js';
@@ -14,7 +15,6 @@ import {
   chargerToursAujourdhui, etatAffectation, ligneDemain, listeAffichable,
   preparerAffectation, reprendreAffectation, reprendreTourneeRouverte,
 } from '../affectations.js';
-import { ouvrirDetailTourneeHistorique } from './historique-chauffeur.js';
 import { toTourModel } from '../tour-model.js';
 import { dayLabel, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
@@ -305,7 +305,7 @@ async function tourTypesSection(state, tourTypes) {
       className: 'pl-tt-head__manage',
       text: 'Gérer ›',
       attrs: { 'aria-label': 'Gérer les tournées types' },
-      on: { click: () => openTourTypes() },
+      on: { click: () => { void actionsTourType().then((m) => m.openTourTypes()); } },
     }),
   ]);
 
@@ -331,8 +331,9 @@ async function tourTypesSection(state, tourTypes) {
       },
       on: {
         click: async () => {
-          const ok = await confirmReplaceIfNeeded();
-          if (ok) await loadTourType(tourType);
+          const actions = await actionsTourType();
+          const ok = await actions.confirmReplaceIfNeeded();
+          if (ok) await actions.loadTourType(tourType);
         },
       },
     }, [
@@ -374,7 +375,7 @@ async function ouvrirDetailTourneeTerminee(tourneeId) {
   try {
     const data = await apiRequest('history.detail', { id: tourneeId });
     const tour = data?.tour ?? null;
-    if (tour) ouvrirDetailTourneeHistorique(tour);
+    if (tour) void import('./historique-chauffeur.js').then((m) => m.ouvrirDetailTourneeHistorique(tour));
   } catch {
     // Détail indisponible : on reste sur l'accueil (aucune erreur bloquante).
   }
@@ -418,7 +419,7 @@ function dayCard(affectation) {
       className: 'day-card__pill',
       text: 'Reprendre',
       attrs: { 'aria-label': `Reprendre ${affectation.tourtype_nom}` },
-      on: { click: () => reprendreAffectation() },
+      on: { click: () => void reprendreAffectation(affectation) },
     });
   } else if (etat.etat === 'rouverte') {
     // V1.3.x : tournée rouverte par le responsable → reprise là où elle s'était arrêtée.
@@ -644,7 +645,7 @@ export function renderHome(root, state) {
           type: 'button',
           className: 'pl-tt-first__open',
           attrs: { 'aria-label': 'Créez votre première tournée type' },
-          on: { click: () => openTourTypes() },
+          on: { click: () => { void actionsTourType().then((m) => m.openTourTypes()); } },
         }, [
           el('span', { className: 'pl-tt-first__plus', attrs: { 'aria-hidden': 'true' } }, [icon('plus', 18, { stroke: 2.4 })]),
           el('span', { className: 'pl-tt-first__copy' }, [

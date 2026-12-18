@@ -50,7 +50,8 @@ function ligneTourneeHistorique(array $row, array $arrets, array $livraisonsParA
         $aid = (string) $arret['arret_id'];
         $stops[] = [
             'id' => $aid,
-            'order' => (int) $arret['position'],
+            // La position en base commence à 0 ; le numéro affiché d'un arrêt commence à 1.
+            'order' => (int) $arret['position'] + 1,
             'numero' => $arret['numero'] ?? null,
             'nom' => $arret['nom'],
             'label' => $arret['adresse'],

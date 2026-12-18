@@ -1,17 +1,7 @@
-// Chargeur de démarrage (style clair, 06/12/2026) : la progression suit le chargement réel
-// sans jamais dépasser 2 s écoulées ; la camionnette suit une piste à 5 arrêts qui passent au rouge.
+// Chargeur de démarrage (style clair, 06/12/2026) : la progression suit le chargement réel,
+// sans durée minimale (il disparaît dès que tout est prêt) ; la camionnette suit une piste à 5 arrêts.
+// Connecté : version simple (loader-mode.js + .app-loader--simple), la piste n'est plus utilisée.
 
-// Audit PERF-02 : l'animation complète (2 s) n'est jouée qu'au premier lancement de la
-// session du navigateur ; un rechargement (mise à jour, retour) ne bloque plus que 0,7 s.
-const CLE_DEJA_VU = 'prime-logistics-v0:loader-vu';
-function dureeMinimale() {
-  try {
-    if (sessionStorage.getItem(CLE_DEJA_VU) === '1') return 700;
-    sessionStorage.setItem(CLE_DEJA_VU, '1');
-  } catch { /* stockage indisponible : animation complète */ }
-  return 2000;
-}
-const MIN_DURATION = dureeMinimale();
 const EXIT_DURATION = 300;
 const TASKS = ['fonts', 'map', 'state', 'worker'];
 
@@ -40,7 +30,6 @@ let displayed = 0;
 let finished = false;
 let lastStatus = '';
 const doneCallbacks = new Set();
-const startedAt = performance.now();
 
 function pointOnRoute(value) {
   let rest = (value / 100) * ROUTE_LENGTH;
@@ -94,35 +83,22 @@ function finish() {
 
 function tick() {
   if (finished) return;
-
-  const elapsed = performance.now() - startedAt;
-  const elapsedLimit = Math.min(100, (elapsed / MIN_DURATION) * 100);
-  const complete = pending.size === 0;
-  let target;
-
-  if (complete) {
-    // Tout est prêt : on attend seulement la durée minimale, puis on termine.
-    target = elapsedLimit;
-    if (elapsed >= MIN_DURATION) finish();
-  } else if (elapsed < MIN_DURATION) {
-    target = Math.min(((TASKS.length - pending.size) / TASKS.length) * 100, elapsedLimit);
-  } else {
-    // Chargement long : la camionnette ralentit vers 90 % et attend la dernière ressource.
-    target = Math.min(90, displayed + 0.05);
+  if (pending.size === 0) {
+    finish();
+    return;
   }
-
-  if (!finished) {
-    displayed = Math.max(displayed, target);
-    paint(displayed);
-    requestAnimationFrame(tick);
-  }
+  // Progression réelle, lissée ; elle ralentit vers 90 % et attend la dernière ressource.
+  const target = Math.min(90, ((TASKS.length - pending.size) / TASKS.length) * 100);
+  displayed = Math.max(displayed, displayed + (target - displayed) * 0.12);
+  paint(displayed);
+  requestAnimationFrame(tick);
 }
 
 /** Marque une ressource comme chargée. Les appels après la fin sont sans effet. */
 export function markLoaderTask(name) {
   if (finished || !pending.has(name)) return;
   pending.delete(name);
-  if (pending.size === 0 && performance.now() - startedAt >= MIN_DURATION) finish();
+  if (pending.size === 0) finish();
 }
 
 /** Exécute une action une fois le chargeur réellement masqué. */

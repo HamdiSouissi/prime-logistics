@@ -14,7 +14,9 @@ final class TimedPdo extends \PDO
         try {
             return parent::exec($statement);
         } finally {
-            RequestTiming::addDbNs(hrtime(true) - $t0);
+            $ns = hrtime(true) - $t0;
+            RequestTiming::addDbNs($ns);
+            JournalLenteurs::sql($statement, $ns / 1_000_000);
         }
     }
 
@@ -28,7 +30,9 @@ final class TimedPdo extends \PDO
 
             return parent::query($query, $fetchMode, ...$fetchModeArgs);
         } finally {
-            RequestTiming::addDbNs(hrtime(true) - $t0);
+            $ns = hrtime(true) - $t0;
+            RequestTiming::addDbNs($ns);
+            JournalLenteurs::sql($query, $ns / 1_000_000);
         }
     }
 }
@@ -48,7 +52,9 @@ final class TimedPdoStatement extends \PDOStatement
         try {
             return parent::execute($params);
         } finally {
-            RequestTiming::addDbNs(hrtime(true) - $t0);
+            $ns = hrtime(true) - $t0;
+            RequestTiming::addDbNs($ns);
+            JournalLenteurs::sql($this->queryString, $ns / 1_000_000);
         }
     }
 }

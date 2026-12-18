@@ -255,7 +255,7 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
   transition: transform var(--duration-sheet) var(--ease-sheet);
 }
 .sheet.is-reduced .pl-chevron { transform: rotate(180deg); }
-.home-chevron { display: none; }
+
 
 .pl-fixed { flex: none; padding: 0 16px; }
 .sheet.is-reduced .pl-fixed { display: none; }
@@ -583,6 +583,9 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 .pl-open-only .stats--clarity { margin-bottom: 6px; padding: 8px 0; }
 
 .pl-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* 3 boutons (point avec protocole : pas de « Terminé ») ou 2 : ils occupent toute la largeur. */
+.pl-actions:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pl-actions:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pl-action {
   display: flex;
   flex-direction: column;
@@ -905,7 +908,9 @@ button.pl-chevron { padding: 0; border: 0; }
 .pl-btn--danger-text { color: var(--color-danger); }
 
 /* ===== Dynamic Island : animations rapides et file d'attente (29/11/2026) ===== */
-.island { touch-action: none; will-change: transform, opacity; }
+.island { touch-action: none; }
+/* will-change seulement pendant l'animation (entrée, sortie), jamais en permanence. */
+.island--in, .island--out { will-change: transform, opacity; }
 .island--in { animation: pl-island-pop 380ms cubic-bezier(.2, .9, .3, 1.2) both; }
 .island--in .island__seed { animation: island-seed 300ms var(--ease-out) both; }
 .island--in > .island__icon { animation: pl-island-icon 360ms 70ms cubic-bezier(.2, 1.25, .4, 1) both; }
@@ -1900,3 +1905,18 @@ button.pl-chevron { padding: 0; border: 0; }
   color: var(--color-secondary);
 }
 .pl-order__label.is-struck .pl-order__addr { text-decoration: none; }
+/* V1.5 : numéro du magasin en petite étiquette avant le nom. */
+.pl-order__tag, .pl-next__tag {
+  display: inline-block;
+  margin-right: 7px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #1C1C1E;
+  color: #fff;
+  font: 700 11px/16px ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: .2px;
+  vertical-align: 2px;
+  text-decoration: none;
+}
+.pl-order__tag--b, .pl-next__tag--b { background: #6C6C70; }
+.pl-order__label.is-struck .pl-order__tag { opacity: .55; }

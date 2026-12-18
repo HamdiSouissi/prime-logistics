@@ -1,0 +1,848 @@
+{
+ "note": "Liste FINALE (v220) des règles retirées : aucun de leurs noms de classe ou d'identifiant (ni préfixe de classe construite) n'apparaît dans public/ et src/ (vérifié par rg -P, 0 occurrence). 31 règles de la première liste ont été remises. Outil : scripts/verifier-css-supprime.mjs.",
+ "resume": {
+  "clarte.css": {
+   "regles": 1
+  },
+  "components.css": {
+   "regles": 18
+  },
+  "screens.css": {
+   "regles": 78
+  },
+  "phase7bis.css": {
+   "regles": 1
+  },
+  "liquid-glass.css": {
+   "regles": 15
+  },
+  "livraison.css": {
+   "regles": 4
+  }
+ },
+ "regles": [
+  {
+   "fichier": "clarte.css",
+   "selecteur": ".home-chevron",
+   "noms": [
+    "home-chevron"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".logo-pill",
+   "noms": [
+    "logo-pill"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".logo-pill img",
+   "noms": [
+    "logo-pill"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".header-actions",
+   "noms": [
+    "header-actions"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".install-button",
+   "noms": [
+    "install-button"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".install-button svg",
+   "noms": [
+    "install-button"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".install-help",
+   "noms": [
+    "install-help"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".section-title",
+   "noms": [
+    "section-title"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".depot-card",
+   "noms": [
+    "depot-card"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".depot-icon",
+   "noms": [
+    "depot-icon"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".depot-icon svg",
+   "noms": [
+    "depot-icon"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".chip--accent",
+   "noms": [
+    "chip--accent"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".step-dot",
+   "noms": [
+    "step-dot"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".step-copy",
+   "noms": [
+    "step-copy"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".step-time",
+   "noms": [
+    "step-time"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".route-line--draw",
+   "noms": [
+    "route-line--draw"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "contexte": "@media (prefers-reduced-motion: reduce)",
+   "selecteur": ".route-line--draw",
+   "noms": [
+    "route-line--draw"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".field-clear",
+   "noms": [
+    "field-clear"
+   ]
+  },
+  {
+   "fichier": "components.css",
+   "selecteur": ".scan-actions",
+   "noms": [
+    "scan-actions"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-empty",
+   "noms": [
+    "home-empty"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-empty h2",
+   "noms": [
+    "home-empty"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-empty p",
+   "noms": [
+    "home-empty"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-title",
+   "noms": [
+    "home-title"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-title h2",
+   "noms": [
+    "home-title"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-subtitle",
+   "noms": [
+    "home-subtitle"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-chevron",
+   "noms": [
+    "home-chevron"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".home-search",
+   "noms": [
+    "home-search"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".cta-note",
+   "noms": [
+    "cta-note"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-scroll",
+   "noms": [
+    "settings-scroll"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-about",
+   "noms": [
+    "settings-about"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-about img",
+   "noms": [
+    "settings-about"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-about p",
+   "noms": [
+    "settings-about"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".add-sheet__tabs",
+   "noms": [
+    "add-sheet__tabs"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".preview-map",
+   "noms": [
+    "preview-map"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-head__badges",
+   "noms": [
+    "live-head__badges"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-progress",
+   "noms": [
+    "live-progress"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".tour-sheet__notice",
+   "noms": [
+    "tour-sheet__notice"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-next",
+   "noms": [
+    "live-next"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-sheet__stops",
+   "noms": [
+    "live-sheet__stops"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-timeline",
+   "noms": [
+    "live-timeline"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-finish",
+   "noms": [
+    "live-finish"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".summary-stats",
+   "noms": [
+    "summary-stats"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-nav",
+   "noms": [
+    "history-nav"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-weekdays, .history-days",
+   "noms": [
+    "history-weekdays",
+    "history-days"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-weekdays",
+   "noms": [
+    "history-weekdays"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-days",
+   "noms": [
+    "history-days"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-day--outside",
+   "noms": [
+    "history-day--outside"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-day--today",
+   "noms": [
+    "history-day--today"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-day--selected.history-day--today",
+   "noms": [
+    "history-day--selected"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".history-footer",
+   "noms": [
+    "history-footer"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-places__remove:active",
+   "noms": [
+    "settings-places__remove"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".depart-field",
+   "noms": [
+    "depart-field"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".prediction-card, .home-card",
+   "noms": [
+    "prediction-card",
+    "home-card"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".prediction-card",
+   "noms": [
+    "prediction-card"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".traffic-pill",
+   "noms": [
+    "traffic-pill"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".summary-end",
+   "noms": [
+    "summary-end"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-stop__actions--grid",
+   "noms": [
+    "live-stop__actions--grid"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".live-traffic-row",
+   "noms": [
+    "live-traffic-row"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".sheet-close",
+   "noms": [
+    "sheet-close"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".tour-sheet__modify",
+   "noms": [
+    "tour-sheet__modify"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".settings-nav",
+   "noms": [
+    "settings-nav"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".failure-reasons",
+   "noms": [
+    "failure-reasons"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".failure-reason",
+   "noms": [
+    "failure-reason"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".failure-reason.is-chosen, .failure-reason:has(input:checked)",
+   "noms": [
+    "failure-reason"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".failure-reason input",
+   "noms": [
+    "failure-reason"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".summary-subtitle",
+   "noms": [
+    "summary-subtitle"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-screen",
+   "noms": [
+    "auth-screen"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-body",
+   "noms": [
+    "auth-body"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-logo",
+   "noms": [
+    "auth-logo"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-title",
+   "noms": [
+    "auth-title"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-subtitle",
+   "noms": [
+    "auth-subtitle"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-group",
+   "noms": [
+    "auth-group"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-row",
+   "noms": [
+    "auth-row"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-row + .auth-row",
+   "noms": [
+    "auth-row"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-field",
+   "noms": [
+    "auth-field"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-field__toggle",
+   "noms": [
+    "auth-field__toggle"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-alert",
+   "noms": [
+    "auth-alert"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-alert[hidden]",
+   "noms": [
+    "auth-alert"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-note",
+   "noms": [
+    "auth-note"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".auth-footer",
+   "noms": [
+    "auth-footer"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-fixed",
+   "noms": [
+    "planning-fixed"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-back",
+   "noms": [
+    "planning-back"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-depot",
+   "noms": [
+    "planning-depot"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-nav",
+   "noms": [
+    "planning-nav"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-day-legend",
+   "noms": [
+    "planning-day-legend"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-group .planning-row:last-child",
+   "noms": [
+    "planning-group",
+    "planning-row"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-row--add",
+   "noms": [
+    "planning-row--add"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-badge",
+   "noms": [
+    "planning-badge"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-badge--prevue",
+   "noms": [
+    "planning-badge--prevue"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-badge--nonfaite",
+   "noms": [
+    "planning-badge--nonfaite"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-row--passe",
+   "noms": [
+    "planning-row--passe"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".equipe-badge-off",
+   "noms": [
+    "equipe-badge-off"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".equipe-form",
+   "noms": [
+    "equipe-form"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".rgpd-paragraphe",
+   "noms": [
+    "rgpd-paragraphe"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".rgpd-paragraphe:last-child",
+   "noms": [
+    "rgpd-paragraphe"
+   ]
+  },
+  {
+   "fichier": "screens.css",
+   "selecteur": ".planning-day-empty",
+   "noms": [
+    "planning-day-empty"
+   ]
+  },
+  {
+   "fichier": "phase7bis.css",
+   "selecteur": ".cta-sparkle",
+   "noms": [
+    "cta-sparkle"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-second",
+   "noms": [
+    "lg-second"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"planning\"] .planning-row__conflict",
+   "noms": [
+    "planning-row__conflict"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"planning\"] .planning-stat__val--danger",
+   "noms": [
+    "planning-stat__val--danger"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days",
+   "noms": [
+    "lg-days"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day",
+   "noms": [
+    "lg-days__day"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day.is-today .lg-days__name",
+   "noms": [
+    "lg-days__day",
+    "lg-days__name"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day.is-chosen .lg-days__num",
+   "noms": [
+    "lg-days__day",
+    "lg-days__num"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__dot--conflict",
+   "noms": [
+    "lg-days__dot--conflict"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-row__conflict",
+   "noms": [
+    "lg-row__conflict"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-avatar",
+   "noms": [
+    "lg-avatar"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-foot",
+   "noms": [
+    "lg-foot"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-foot__row .lg-btn",
+   "noms": [
+    "lg-foot__row",
+    "lg-btn"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "contexte": "@media (min-width: 1024px) and (min-height: 600px)",
+   "selecteur": ".action-sheet--large .lg-pop-input",
+   "noms": [
+    "action-sheet--large",
+    "lg-pop-input"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "contexte": "@media (min-width: 1024px) and (min-height: 600px)",
+   "selecteur": ".action-sheet--large .lg-pop-label",
+   "noms": [
+    "action-sheet--large",
+    "lg-pop-label"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"repartition\"] .rep-steps",
+   "noms": [
+    "rep-steps"
+   ]
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-bar",
+   "noms": [
+    "lv-bar"
+   ]
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-bar i",
+   "noms": [
+    "lv-bar"
+   ]
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-dot",
+   "noms": [
+    "lv-dot"
+   ]
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-cag-carte",
+   "noms": [
+    "lv-cag-carte"
+   ]
+  }
+ ]
+}
