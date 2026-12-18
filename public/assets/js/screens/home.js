@@ -419,7 +419,7 @@ function dayCard(affectation) {
       className: 'day-card__pill',
       text: 'Reprendre',
       attrs: { 'aria-label': `Reprendre ${affectation.tourtype_nom}` },
-      on: { click: () => reprendreAffectation() },
+      on: { click: () => void reprendreAffectation(affectation) },
     });
   } else if (etat.etat === 'rouverte') {
     // V1.3.x : tournée rouverte par le responsable → reprise là où elle s'était arrêtée.

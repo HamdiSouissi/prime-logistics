@@ -57,14 +57,39 @@ $router->register('tours.today', static function (Request $request) use ($sessio
     // Audit PERF-03 : lieux et tournées démarrées chargés en une requête chacun.
     $lieuxParTournee = $tourtypes->lieuxParTournees(array_map(static fn (array $row): string => (string) $row['tournee_type_id'], $rows));
     $tourneeParAffectation = [];
+    $arretsParTournee = [];
     if ($rows !== []) {
         $marques = implode(', ', array_fill(0, count($rows), '?'));
         $tournee = $pdo->prepare(
-            "SELECT affectation_id, id, fin_reelle, rouverte_le, statut, incomplete FROM tournees WHERE entreprise_id = ? AND affectation_id IN ($marques) ORDER BY cree_le ASC"
+            "SELECT affectation_id, id, fin_reelle, rouverte_le, statut, incomplete, depart_reel FROM tournees WHERE entreprise_id = ? AND affectation_id IN ($marques) ORDER BY cree_le ASC"
         );
         $tournee->execute([$entrepriseId, ...array_map(static fn (array $row): string => (string) $row['id'], $rows)]);
         foreach ($tournee->fetchAll(\PDO::FETCH_ASSOC) as $ligne) {
             $tourneeParAffectation[(string) $ligne['affectation_id']] = $ligne; // la plus récente l'emporte
+        }
+        // Reprise sur un autre téléphone : état des arrêts des tournées en cours (non terminées).
+        $enCours = array_values(array_filter(
+            $tourneeParAffectation,
+            static fn (array $l): bool => (string) $l['statut'] === 'en_cours' && $l['fin_reelle'] === null
+        ));
+        if ($enCours !== []) {
+            $idsTournees = array_map(static fn (array $l): string => (string) $l['id'], $enCours);
+            $marquesT = implode(', ', array_fill(0, count($idsTournees), '?'));
+            $stmtArrets = $pdo->prepare(
+                "SELECT tournee_id, lieu_id, statut, arrivee_reelle, fin_sur_place, motif_echec, note
+                 FROM arrets WHERE entreprise_id = ? AND tournee_id IN ($marquesT) ORDER BY position ASC"
+            );
+            $stmtArrets->execute([$entrepriseId, ...$idsTournees]);
+            foreach ($stmtArrets->fetchAll(\PDO::FETCH_ASSOC) as $a) {
+                $arretsParTournee[(string) $a['tournee_id']][] = [
+                    'lieu_id' => (string) $a['lieu_id'],
+                    'statut' => (string) $a['statut'],
+                    'arrivee_reelle' => $a['arrivee_reelle'],
+                    'fin_sur_place' => $a['fin_sur_place'],
+                    'motif_echec' => $a['motif_echec'],
+                    'note' => $a['note'],
+                ];
+            }
         }
     }
     $prepsParAffLieu = [];
@@ -133,6 +158,9 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             // + indicateur « Incomplète » (clôture avec des points non réglés).
             'tournee_statut' => $tourneeLigne !== null ? (string) $tourneeLigne['statut'] : null,
             'tournee_incomplete' => $tourneeLigne !== null ? (int) $tourneeLigne['incomplete'] : 0,
+            // Reprise sur un autre téléphone : départ réel et état des arrêts (tournée en cours seulement).
+            'tournee_depart_reel' => $tourneeLigne['depart_reel'] ?? null,
+            'tournee_arrets' => $tourneeLigne !== null ? ($arretsParTournee[(string) $tourneeLigne['id']] ?? null) : null,
             'places' => array_map(static function (array $lieu) use ($lieuPublic, $prepsParAffLieu, $row): array {
                 $out = $lieuPublic($lieu);
                 $out['preparation'] = $prepsParAffLieu[(string) $row['id'] . '|' . (string) $lieu['id']] ?? null;
