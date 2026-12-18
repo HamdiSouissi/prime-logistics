@@ -139,7 +139,8 @@ return [
     ],
     'traffic' => ['provider' => 'none', 'tomtom_key' => '', 'monthly_quota' => 18000],
     'ai' => ['enabled' => false],
-    'rate_limit' => ['auth.login' => 50],
+    // Clés imbriquées : Config::get('rate_limit.auth.login') lit ['auth']['login'] (une clé littérale « auth.login » n'était jamais lue).
+    'rate_limit' => ['auth' => ['login' => 200, 'login_compte' => 100]],
     'db' => [
         'host' => '%HOST%',
         'port' => %DBPORT%,
