@@ -4,11 +4,11 @@
 
 Performance et fluidité : aucun changement visible pour l'utilisateur. Assets en `v222`.
 
-- Fiche de livraison allégée (4663 → 79 Ko) et chargement des feuilles à la demande.
-- Statistiques : index SQL (migration 022) et cache des agrégats.
-- Carte, animations et suivi en direct allégés (CSS inutile retiré).
-- Miniatures des médias, journal des lenteurs et purge des médias optimisés.
-- Robustesse : import de `state-demo.js` sans promesse rejetée non gérée.
+- Démarrage : écrans chargés à la demande et préchargés au repos selon le rôle ; feuilles CSS bureau et chauffeur chargées selon le rôle ; environ 116 règles CSS inutilisées retirées (JS chauffeur au démarrage −46 %).
+- Fluidité mobile : flous de verre plafonnés à 20 px sur mobile, verre imbriqué remplacé par un fond équivalent, will-change seulement pendant les animations.
+- Photos : miniatures 360 px avec cache navigateur d'une semaine ; fiche de livraison 4 663 → 79 Ko.
+- Réseau et serveur : ZXing et QR hors précache (ZXing préchargé au repos pour chauffeur et préparateur) ; live.today en ETag/304 ; statistiques avec jointure réécrite, cache de 5 min et index (migration 022) ; journal des lenteurs storage/logs/lent.log.
+- Robustesse : import de state-demo.js sans promesse rejetée non gérée.
 
 ## [1.4.0] — 2026-12-13
 
