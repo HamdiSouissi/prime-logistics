@@ -23,9 +23,15 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => {
 const COMPTES = {
   chauffeur: { email: 'karim@test.fr', mdp: 'MotDePasseKarim2' }, // comptes de la base de TEST (home-fixture.php)
   admin: { email: 'admin@test.fr', mdp: 'MotDePasseAdmin1' },
+  // Comptes ajoutés par `php tests/support/perf-fixture.php setup` (jeu « livraison »).
+  chauffeur2: { email: 'sophie@test.fr', mdp: 'MotDePasseSophie3' },
+  preparateur: { email: 'prep@test.fr', mdp: 'MotDePassePrep4' },
+  dispatcher: { email: 'dispatch@test.fr', mdp: 'MotDePasseDispatch5' },
 };
+const ARRET_LIVRE = '88888888-8888-4888-8888-888888888811'; // arrêt livré de la fixture de mesure (9 photos + signature)
 const FAST_3G = { offline: false, latency: 562.5, downloadThroughput: Math.round((1.6 * 1024 * 1024 / 8) * 0.9), uploadThroughput: Math.round((750 * 1024 / 8) * 0.9) };
-const HEURE_FIGEE = new Date('2026-12-17T09:00:00');
+// 9 h du jour d'exécution : la date affichée doit rester celle du serveur (tournées « du jour »). Avant/après : même jour.
+const HEURE_FIGEE = (() => { const d = new Date(); d.setHours(9, 0, 0, 0); return d; })();
 
 // Tuile grise locale : fond de carte identique pour toutes les captures, sans réseau.
 const TUILE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -70,13 +76,20 @@ async function ouvrirProfil(browser, { viewport, ralenti, etat }) {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
   const reseau = { js: 0, css: 0, total: 0, requetes: 0, types: new Map() };
-  cdp.on('Network.responseReceived', (e) => reseau.types.set(e.requestId, e.type));
+  reseau.urls = new Map();
+  reseau.detail = [];
+  cdp.on('Network.responseReceived', (e) => { reseau.types.set(e.requestId, e.type); reseau.urls.set(e.requestId, e.response.url); });
   cdp.on('Network.requestWillBeSent', () => { reseau.requetes += 1; });
+  // Octets réellement reçus par requête (dataReceived) : loadingFinished vaut 0 pour certaines images.
+  reseau.recus = new Map();
+  cdp.on('Network.dataReceived', (e) => { reseau.recus.set(e.requestId, (reseau.recus.get(e.requestId) ?? 0) + (e.encodedDataLength || e.dataLength || 0)); });
   cdp.on('Network.loadingFinished', (e) => {
     const type = reseau.types.get(e.requestId);
-    reseau.total += e.encodedDataLength;
-    if (type === 'Script') reseau.js += e.encodedDataLength;
-    if (type === 'Stylesheet') reseau.css += e.encodedDataLength;
+    const octets = Math.max(e.encodedDataLength || 0, reseau.recus.get(e.requestId) ?? 0);
+    reseau.total += octets;
+    reseau.detail.push({ url: reseau.urls.get(e.requestId) ?? '', type, ko: Math.round(octets / 102.4) / 10 });
+    if (type === 'Script') reseau.js += octets;
+    if (type === 'Stylesheet') reseau.css += octets;
   });
   const ralentir = async (actif) => {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: actif ? 4 : 1 });
@@ -193,7 +206,7 @@ async function capturer(page, dossier, nom, preparation) {
     await page.screenshot({ path: join(dossier, `${nom}.png`) });
     return { nom, ok: true };
   } catch (erreur) {
-    return { nom, ok: false, raison: String(erreur.message).split('\n')[0] };
+    return { nom, ok: false, raison: String(erreur.message).split('\n').slice(0, 3).join(' | ') };
   }
 }
 
@@ -242,6 +255,128 @@ async function captures(browser, url, dossier) {
   return rapport;
 }
 
+
+// ---------------------------------------------------------------- jeu « livraison » (perf-fixture.php)
+// Ouvre la fiche d'un arrêt livré depuis « En direct » (bureau) : carte de la tournée, puis ligne de l'arrêt.
+async function ouvrirFicheBureau(page) {
+  await cliquer(page, 'En direct', { exact: false, dock: true });
+  await page.getByText('Tournée 3 · Sophie', { exact: false }).first().click({ timeout: 10000 });
+  await page.getByText('Carrefour City Garibaldi', { exact: false }).first().click({ timeout: 10000 });
+  await page.waitForSelector('.fiche, [class*="fiche"]', { timeout: 15000 });
+  await attendreImages(page);
+}
+// Toutes les images visibles de la fiche sont chargées (vignettes comprises).
+async function attendreImages(page) {
+  await page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('img')].filter((i) => i.src && i.offsetParent !== null);
+    return imgs.length > 0 && imgs.every((i) => i.complete && i.naturalWidth > 0);
+  }, null, { timeout: 20000 }).catch(() => undefined);
+}
+// Fiche du chauffeur : module chargé par l'application elle-même (même URL versionnée).
+async function ouvrirFicheChauffeur(page) {
+  await page.evaluate(async (arretId) => {
+    const m = await import('/assets/js/livraison/fiche.js');
+    await m.ouvrirFicheLivraison({ arretId });
+  }, ARRET_LIVRE);
+  await page.getByText('Livraison · arrêt', { exact: false }).first().waitFor({ timeout: 15000 });
+  await attendreImages(page);
+}
+// Feuille de livraison à l'étape B, sans caméra : A validée dans la livraison locale (IndexedDB) du téléphone,
+// exactement l'état laissé par un scan réussi ; l'application rouvre alors la feuille sur B au rechargement.
+async function ouvrirFeuilleEtapeB(page, url) {
+  await cliquer(page, /Préparer Tournée 1/, { exact: false });
+  await page.waitForFunction(() => ['tour', 'live'].includes(document.body.dataset.screen), null, { timeout: 20000 });
+  await page.waitForTimeout(2500);
+  await cliquer(page, /Démarrer/, { exact: false });
+  await page.waitForFunction(() => document.body.dataset.screen === 'live', null, { timeout: 20000 });
+  await page.waitForTimeout(2500);
+  // Le chargement au dépôt (3 photos) est requis avant « Arrivé » : marqué fait dans la tournée locale, sans caméra.
+  await page.evaluate(() => {
+    const cle = Object.keys(localStorage).find((k) => /live/i.test(k));
+    const tour = JSON.parse(localStorage.getItem(cle));
+    tour.loadingDoneAt = new Date().toISOString();
+    localStorage.setItem(cle, JSON.stringify(tour));
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('app-loader')?.hidden === true, null, { timeout: 60000 });
+  await page.waitForTimeout(3500);
+  await cliquer(page, /^Arrivé$/, { exact: true });
+  await page.waitForTimeout(2500);
+  await page.evaluate(async () => {
+    const stock = await import('/assets/js/livraison/stockage.js');
+    const liste = await stock.listerLivraisons();
+    const liv = liste.find((l) => l.statut === 'en_cours') ?? liste[0];
+    const mediaId = crypto.randomUUID();
+    liv.etape_courante = 'B';
+    liv.etape_affichee = 'B';
+    liv.etapes_validees = ['A'];
+    liv.reponses = { A: { photo_temp_camion: { media_id: mediaId, temperature: 3.0 } } };
+    liv.medias = [{ id: mediaId, etape: 'A', action: 'photo_temp_camion', type: 'photo', temperature: 3.0, pris_le: new Date().toISOString() }];
+    await stock.sauverLivraison(liv);
+  });
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('app-loader')?.hidden === true, null, { timeout: 60000 });
+  await page.getByText('Étape B', { exact: false }).first().waitFor({ timeout: 15000 });
+}
+
+async function capturesLivraison(browser, url, dossier) {
+  const rapport = [];
+  mkdirSync(dossier, { recursive: true });
+  const lot = async (compte, viewport, scenario) => {
+    const etat = await seConnecter(browser, url, compte, viewport);
+    const s = await ouvrirProfil(browser, { viewport, ralenti: false, etat });
+    await s.page.goto(url);
+    await s.page.waitForFunction(() => document.getElementById('app-loader')?.hidden === true, null, { timeout: 60000 });
+    await stabiliser(s.page, 2000);
+    await scenario(s.page);
+    await s.context.close();
+  };
+  const ok = (r) => rapport.push(r);
+  await lot(COMPTES.admin, { width: 1440, height: 900 }, async (page) => {
+    ok(await capturer(page, dossier, 'admin-ordinateur-fiche-livraison', () => ouvrirFicheBureau(page)));
+  });
+  await lot(COMPTES.admin, { width: 390, height: 844 }, async (page) => {
+    ok(await capturer(page, dossier, 'admin-mobile-fiche-livraison', () => ouvrirFicheBureau(page)));
+  });
+  await lot(COMPTES.chauffeur2, { width: 390, height: 844 }, async (page) => {
+    ok(await capturer(page, dossier, 'chauffeur-fiche-livraison', () => ouvrirFicheChauffeur(page)));
+  });
+  await lot(COMPTES.preparateur, { width: 390, height: 844 }, async (page) => {
+    ok(await capturer(page, dossier, 'preparateur-preparation', async () => {}));
+  });
+  await lot(COMPTES.chauffeur, { width: 390, height: 844 }, async (page) => {
+    ok(await capturer(page, dossier, 'chauffeur-feuille-etape-b', () => ouvrirFeuilleEtapeB(page, url)));
+  });
+  return rapport;
+}
+
+// Poids réellement téléchargé à l'ouverture de la fiche (dispatcher 390 × 844, cache vide).
+async function poidsFiche(browser, url) {
+  const viewport = { width: 390, height: 844 };
+  const etat = await seConnecter(browser, url, COMPTES.dispatcher, viewport);
+  const s = await ouvrirProfil(browser, { viewport, ralenti: false, etat });
+  await s.page.goto(url);
+  await s.page.waitForFunction(() => document.getElementById('app-loader')?.hidden === true, null, { timeout: 60000 });
+  await stabiliser(s.page, 2000);
+  await cliquer(s.page, 'En direct', { exact: false, dock: true });
+  await s.page.getByText('Tournée 3 · Sophie', { exact: false }).first().click({ timeout: 10000 });
+  await s.page.waitForTimeout(2500);
+  const r = s.reseau;
+  r.js = 0; r.css = 0; r.total = 0; r.requetes = 0; r.images = 0;
+  r.detail.length = 0;
+  await s.page.getByText('Carrefour City Garibaldi', { exact: false }).first().click({ timeout: 10000 });
+  await s.page.getByText('Verrouillée', { exact: false }).first().waitFor({ timeout: 15000 });
+  await attendreImages(s.page);
+  await s.page.waitForTimeout(2000);
+  const images = r.detail.filter((d) => /medias\.get/.test(d.url));
+  const res = {
+    totalKo: Math.round(r.total / 1024), jsKo: Math.round(r.js / 1024), cssKo: Math.round(r.css / 1024), requetes: r.requetes,
+    imagesNb: images.length, imagesKo: Math.round(images.reduce((t, d) => t + d.ko, 0)), detail: r.detail.map((d) => `${d.type} ${d.ko} Ko ${d.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 70)}`),
+  };
+  await s.context.close();
+  return res;
+}
+
 // ---------------------------------------------------------------- comparaison
 async function comparer(browser) {
   const avant = join(RACINE, 'tests/output/perf-avant');
@@ -259,11 +394,17 @@ async function comparer(browser) {
       const lire = (img) => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
       const da = lire(x); const db = lire(y);
       let diff = 0;
+      const sortie = document.createElement('canvas'); sortie.width = x.width; sortie.height = x.height;
+      const gs = sortie.getContext('2d'); const img = gs.createImageData(x.width, x.height);
       for (let i = 0; i < da.length; i += 4) {
-        if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 24) diff += 1;
+        const ecart = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 24;
+        if (ecart) diff += 1;
+        img.data[i] = ecart ? 255 : da[i] * 0.3; img.data[i + 1] = ecart ? 0 : da[i + 1] * 0.3; img.data[i + 2] = ecart ? 0 : da[i + 2] * 0.3; img.data[i + 3] = 255;
       }
-      return { pourcent: (diff / (da.length / 4)) * 100 };
+      gs.putImageData(img, 0, 0);
+      return { pourcent: (diff / (da.length / 4)) * 100, carte: diff > 0 ? sortie.toDataURL('image/png') : null };
     }, [a, b]);
+    if (ecart.carte) { writeFileSync(join(apres, `ecart-${f}`), Buffer.from(ecart.carte.split(',')[1], 'base64')); delete ecart.carte; }
     lignes.push({ capture: f, ...ecart, verdict: ecart.tailles === false ? 'tailles différentes' : (ecart.pourcent > 0.5 ? 'ÉCART' : 'identique') });
   }
   await page.close();
@@ -279,6 +420,18 @@ try {
     await comparer(browser);
   } else {
     const etiquette = String(args.etiquette || 'avant');
+    if (args.jeu === 'livraison') {
+      const url = String(args.url || 'http://127.0.0.1:8021/');
+      const dossier = join(RACINE, 'tests/output', `perf-${etiquette}`);
+      mkdirSync(dossier, { recursive: true });
+      const sortie = { etiquette, jeu: 'livraison', url, date: new Date().toISOString() };
+      sortie.captures = await capturesLivraison(browser, url, dossier);
+      if (!args['sans-poids']) sortie.poidsFiche = await poidsFiche(browser, url);
+      writeFileSync(join(dossier, 'mesures-livraison.json'), JSON.stringify(sortie, null, 2));
+      console.log(JSON.stringify(sortie, null, 2));
+      await browser.close();
+      process.exit(0);
+    }
     const url = String(args.url || 'http://127.0.0.1:8021/');
     const dossier = join(RACINE, 'tests/output', `perf-${etiquette}`);
     mkdirSync(dossier, { recursive: true });
