@@ -127,18 +127,27 @@ function prechargerAccueilDuRole() {
   const cle = role === 'preparateur' ? 'preparation' : (role === 'admin' || role === 'dispatcher') ? 'tourtypes' : null;
   if (cle) void chargerModule(cle).catch(() => undefined);
 }
-/** Chauffeur et préparateur : ZXing (scan hors ligne) est mis en cache au repos, sur une connexion rapide. */
+/**
+ * Chauffeur et préparateur : ZXing (scan hors ligne en réserve de magasin) est mis en cache au repos, une fois par version,
+ * quelle que soit la connexion (navigator.connection est absent sur Safari iOS ; connexion lente ou économie de données :
+ * préchargé quand même, le scan hors ligne est critique). Jamais avant la connexion : appelée seulement quand le rôle est connu.
+ */
 let scanPrecharge = false;
+const CLE_ZXING_PRECHARGE = 'pl-zxing-precharge';
+const FICHIERS_ZXING = ['/assets/vendor/zxing/zxing-reader.js', '/assets/vendor/zxing/zxing_reader.wasm'];
 function prechargerScan() {
   if (scanPrecharge || !('serviceWorker' in navigator)) return;
-  const liaison = navigator.connection;
-  const rapide = !liaison || liaison.type === 'wifi' || liaison.type === 'ethernet' || (liaison.effectiveType === '4g' && !liaison.saveData);
-  if (!rapide) return;
+  const version = document.body.dataset.assetVersion || '';
+  try { if (version !== '' && localStorage.getItem(CLE_ZXING_PRECHARGE) === version) return; } catch { /* stockage indisponible : on précharge */ }
   scanPrecharge = true;
-  const charger = () => {
-    // Le service worker range ces fichiers dans le cache du shell au premier passage ; aucun réseau ensuite.
-    void Promise.all(['/assets/vendor/zxing/zxing-reader.js', '/assets/vendor/zxing/zxing_reader.wasm']
-      .map((chemin) => fetch(chemin).then((reponse) => reponse.arrayBuffer()))).catch(() => { scanPrecharge = false; });
+  const charger = async () => {
+    try {
+      // Le service worker range ces fichiers dans le cache du shell au premier passage ; aucun réseau ensuite.
+      await Promise.all(FICHIERS_ZXING.map((chemin) => fetch(chemin).then((reponse) => reponse.arrayBuffer())));
+      // « Fait pour cette version » seulement si le service worker les a bien cached (sinon : nouvel essai au prochain démarrage).
+      const cached = await Promise.all(FICHIERS_ZXING.map((chemin) => caches.match(chemin)));
+      if (version !== '' && cached.every(Boolean)) localStorage.setItem(CLE_ZXING_PRECHARGE, version);
+    } catch { scanPrecharge = false; }
   };
   if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(charger, { timeout: 8000 });
   else window.setTimeout(charger, 4000);

@@ -90,6 +90,53 @@ try {
     return typeof m.assurerFeuilles === 'function' && typeof m.feuillesDuRole === 'function';
   }));
   await contexte.close();
+
+  // ---------------------------------------------------------------- 3. ZXing hors ligne (Safari iOS : pas de navigator.connection).
+  // Connecté en chauffeur (API simulée), sans navigator.connection : ZXing est demandé au repos, après l'accueil.
+  const scenariosScan = [
+    ['sans navigator.connection (Safari iOS)', () => { Object.defineProperty(Navigator.prototype, 'connection', { get: () => undefined, configurable: true }); }],
+    ['connexion lente + économie de données', () => { Object.defineProperty(Navigator.prototype, 'connection', { get: () => ({ effectiveType: '2g', saveData: true, type: 'cellular' }), configurable: true }); }],
+  ];
+  for (const [nom, preparer] of scenariosScan) {
+    const ctx = await navigateur.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'allow' });
+    const p = await ctx.newPage();
+    const vues = [];
+    p.on('request', (r) => vues.push(new URL(r.url()).pathname));
+    await p.addInitScript(preparer);
+    await p.route(/(basemaps\.cartocdn|tile\.openstreetmap|router\.project-osrm)/, (route) => route.abort());
+    await p.route(/\/api\/\?action=/, (route) => {
+      const action = decodeURIComponent(new URL(route.request().url()).search.split('action=')[1] ?? '').split('&')[0];
+      const donnees = action === 'auth.me'
+        ? { utilisateur: { id: 'u1', nom: 'Karim Test', email: 'k@t.fr', role: 'chauffeur', doitChangerMdp: false }, entreprise: { id: 'e1', nom: 'Prime Test', reglages: {} }, csrf: 'c1' }
+        : (action === 'tours.today' ? { today: '2026-12-07', tours: [] } : {});
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: donnees }) });
+    });
+    await p.goto(URL_APP, { waitUntil: 'load' });
+    await p.waitForFunction(() => document.getElementById('app-loader')?.hidden === true, null, { timeout: 20000 });
+    check(`${nom} : l'accueil chauffeur est affiché`, await p.evaluate(() => document.body.dataset.screen === 'home'));
+    // Laisse passer le repos du navigateur (requestIdleCallback, 8 s au plus).
+    for (let i = 0; i < 48 && !vues.some((c) => /zxing_reader\.wasm/.test(c)); i += 1) await p.waitForTimeout(250);
+    check(`${nom} : zxing-reader.js demandé après l'accueil`, vues.some((c) => /zxing-reader\.js/.test(c)));
+    check(`${nom} : zxing_reader.wasm demandé après l'accueil`, vues.some((c) => /zxing_reader\.wasm/.test(c)));
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 4. Sans session : Connexion directe, aucune feuille chauffeur.
+  {
+    const ctx = await navigateur.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+    const p = await ctx.newPage();
+    const vues = [];
+    p.on('request', (r) => vues.push(new URL(r.url()).pathname));
+    await p.route(/(basemaps\.cartocdn|tile\.openstreetmap|router\.project-osrm)/, (route) => route.abort());
+    await p.route(/\/api\/\?action=auth\.me/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { code: 'UNAUTHENTICATED', message: 'Non connecté.' } }) }));
+    await p.goto(URL_APP, { waitUntil: 'load' });
+    await p.waitForFunction(() => document.getElementById('app-loader')?.hidden === true, null, { timeout: 20000 });
+    await p.waitForTimeout(1500);
+    check('sans session : l\'écran de connexion est affiché', await p.evaluate(() => document.body.dataset.screen === 'login'));
+    check('sans session : chauffeur-lg.css non chargée (un admin qui se connecte ne la télécharge pas)', !vues.some((c) => /chauffeur-lg\.css/.test(c)));
+    check('sans session : livraison.css non chargée', !vues.some((c) => /livraison\.css/.test(c)));
+    await ctx.close();
+  }
 } finally {
   await navigateur.close();
   arreter();
