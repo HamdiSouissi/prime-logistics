@@ -43,7 +43,7 @@ function ecrireConfigs(profil, debit) {
   fs.mkdirSync(p('tmp'), { recursive: true });
   // php.ini : copie du php.ini Laragon (lecture seule) + surcharges en fin de fichier.
   const ini = fs.readFileSync(`${PHP}/php.ini`, 'utf8');
-  fs.writeFileSync(p('php.ini'), `${ini}\n; ---- stress test (${profil}) ----\nmemory_limit=${c.memory}\nmax_execution_time=${c.exec}\nlog_errors=On\nerror_log="${p('logs/php-erreurs.log')}"\ndisplay_errors=Off\nsys_temp_dir="${p('tmp')}"\nupload_tmp_dir="${p('tmp')}"\n`);
+  fs.writeFileSync(p('php.ini'), `${ini}\n; ---- stress test (${profil}) ----\nmemory_limit=${c.memory}\nmax_execution_time=${c.exec}\nlog_errors=On\nerror_log="${p('logs/php-erreurs.log')}"\ndisplay_errors=Off\nauto_prepend_file="${path.join(RACINE, 'scripts', 'stress', 'prepend-mesure.php').replace(/\\/g, '/')}"\nsys_temp_dir="${p('tmp')}"\nupload_tmp_dir="${p('tmp')}"\n`);
   const modules = ['access_compat', 'authz_core', 'authz_host', 'filter', 'mime', 'log_config', 'alias', 'dir', 'rewrite', 'env', 'headers', 'setenvif', 'autoindex']
     .map((m) => `LoadModule ${m}_module modules/mod_${m}.so`).join('\n');
   fs.writeFileSync(p('httpd.conf'), `ServerRoot "${APACHE}"
@@ -94,7 +94,10 @@ table_open_cache=256
 explicit_defaults_for_timestamp=1
 log-error="${p('logs/mysql-erreurs.log')}"
 pid-file="${p('logs/mysqld.pid')}"
-slow_query_log=0
+slow_query_log=1
+long_query_time=0.25
+log_output=FILE
+slow_query_log_file="${p('logs/mysql-lent.log')}"
 `);
 }
 
@@ -103,10 +106,14 @@ function phpExport(v) {
   return typeof v === 'string' ? `'${v}'` : String(v);
 }
 
-function ecrireConfigApp() {
+const LIMITES_RELEVEES = { default_read: 1000000, default_write: 1000000, auth: { login: 1000000, logout: 1000000, login_compte: 1000000 }, geocode: 1000000, 'reverse-geocode': 1000000, autocomplete: 1000000, search_addresses: 1000000, resolve_address: 1000000, scan_address: 1000000, optimize: 1000000, predict: 1000000, route: 1000000, 'route.legs': 1000000, tours: { position: 1000000 }, repartition: { disponibles: 1000000, calculer: 1000000, evaluer: 1000000, affecter: 1000000 }, ai: 1000000, 'parse-addresses': 1000000, summary: 1000000 };
+// Limites de config.example.php (étape 5), recopiées telles quelles.
+const LIMITES_EXEMPLE = { default_read: 240, default_write: 60, auth: { login: 20, logout: 30 }, geocode: 30, 'reverse-geocode': 20, autocomplete: 30, search_addresses: 30, resolve_address: 20, scan_address: 10, optimize: 10, predict: 10, route: 20, tours: { position: 10 }, meteo: { depot: 20 }, repartition: { disponibles: 10, calculer: 10, evaluer: 10, affecter: 5 }, ai: 10, 'parse-addresses': 10, summary: 10 };
+
+function ecrireConfigApp(limites) {
   // Configuration de test : AUCUNE clé réelle, bouchons locaux, limites relevables (jamais config.example.php).
   const stub = `http://127.0.0.1:${PORT_STUB}`;
-  const rl = JSON.parse(process.env.STRESS_RATE_LIMIT || 'null');
+  const rl = limites === 'exemple' ? LIMITES_EXEMPLE : LIMITES_RELEVEES;
   const rate = rl ? `'rate_limit' => ${phpExport(rl)},` : '';
   fs.writeFileSync(p('config-stress.php'), `<?php
 return [
@@ -128,11 +135,11 @@ return [
 `);
 }
 
-async function demarrer(profil, debit) {
+async function demarrer(profil, debit, limites = 'relevees') {
   if (!PROFILS[profil]) throw new Error('profil inconnu');
   await arreter(true);
   ecrireConfigs(profil, debit);
-  ecrireConfigApp();
+  ecrireConfigApp(limites);
   const pids = {};
   // MySQL : initialisation unique du dossier de données (sans mot de passe, local uniquement).
   if (!fs.existsSync(p('mysql-data/mysql'))) {
@@ -149,7 +156,7 @@ async function demarrer(profil, debit) {
   for (let i = 0; i < 40 && !(await portOuvert(PORT_WEB)); i++) await dormir(500);
   if (!(await portOuvert(PORT_WEB))) throw new Error('Apache ne répond pas (voir runtime/logs/apache-erreurs.log)');
   ecrirePids(pids);
-  fs.writeFileSync(p('profil.txt'), profil);
+  fs.writeFileSync(p('profil.txt'), profil + ' / limites ' + limites);
   console.log(`Profil « ${profil} » : Apache http://127.0.0.1:${PORT_WEB} (PID ${pids.apache}), MySQL :${PORT_DB} (PID ${pids.mysql}).`);
 }
 
@@ -188,7 +195,7 @@ function isolement() {
 const [, , cmd, ...reste] = process.argv;
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const args = Object.fromEntries(reste.map((a) => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? true] : [a, true]; }));
-  if (cmd === 'demarrer') await demarrer(String(args.profil || 'libre'), Boolean(args.debit));
+  if (cmd === 'demarrer') await demarrer(String(args.profil || 'libre'), Boolean(args.debit), String(args.limites || 'relevees'));
   else if (cmd === 'arreter') await arreter();
   else if (cmd === 'etat') {
     const pids = lirePids();
