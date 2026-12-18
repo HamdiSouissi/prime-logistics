@@ -1167,7 +1167,7 @@ const feuillesPretes = Promise.resolve(authOutcome).then((outcome) => {
 }).catch(() => undefined);
 const ready = Promise.all([migration, authOutcome, feuillesPretes]).then(([, outcome]) => (
   outcome?.outcome === 'sansCompte' && environment === 'dev'
-    ? import('./state-demo.js').then(() => boot(loadLocalState(environment), outcome))
+    ? import('./state-demo.js').catch(() => undefined).then(() => boot(loadLocalState(environment), outcome))
     : boot(loadLocalState(environment), outcome)
 ));
 
