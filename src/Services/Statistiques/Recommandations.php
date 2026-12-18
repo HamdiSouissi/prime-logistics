@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services\Statistiques;
 
 use PrimeLogistics\Services\AiServiceFactory;
+use PrimeLogistics\Support\FileCache;
 
 /**
  * Recommandations : constats calculés par des règles sur les agrégats (jamais inventés). L'IA ne fait que
@@ -31,9 +32,11 @@ final class Recommandations extends Base
             'SELECT cle FROM stats_recos_ignorees WHERE entreprise_id = ? AND utilisateur_id = ? AND ignore_jusqu_au > NOW()',
             [$f->entrepriseId, $utilisateurId]
         ), 'cle');
-        $items = array_values(array_filter($items, static fn (array $r): bool => !in_array($r['cle'], $ignorees, true)));
         usort($items, static fn (array $a, array $b): int => $b['poids'] <=> $a['poids']);
-        $items = $this->reformuler(array_slice($items, 0, 6), $f, $ia);
+        // Le texte de l'IA est partagé par toute l'entreprise : l'empreinte porte sur les constats AVANT
+        // le retrait des recommandations ignorées par cette personne, qui ne sont filtrées qu'ensuite.
+        $items = $this->reformuler($items, $f, $ia);
+        $items = array_slice(array_values(array_filter($items, static fn (array $r): bool => !in_array($r['cle'], $ignorees, true))), 0, 6);
 
         return ['assez_historique' => true, 'historique_jours' => $jours, 'recommandations' => $items];
     }
@@ -62,10 +65,18 @@ final class Recommandations extends Base
             $decode = json_decode((string) $ligne['contenu'], true);
             $textes = is_array($decode) ? $decode : null;
         } elseif ($ia) {
-            try {
-                $textes = AiServiceFactory::create(__DIR__ . '/../../../storage/logs')->redigerStatistiques($constats);
-            } catch (\Throwable) {
-                $textes = null;
+            // Après un échec de l'IA : 10 minutes sans la rappeler (clé entreprise + filtre).
+            $echecs = new FileCache(__DIR__ . '/../../../storage/cache/reco-ia-echec');
+            $cleEchec = 'reco-echec:' . $f->entrepriseId . ':' . $cle;
+            if ($echecs->get($cleEchec) === null) {
+                try {
+                    $textes = AiServiceFactory::create(__DIR__ . '/../../../storage/logs')->redigerStatistiques($constats);
+                } catch (\Throwable) {
+                    $textes = null;
+                }
+                if ($textes === null) {
+                    $echecs->set($cleEchec, true, 600);
+                }
             }
             if ($textes !== null) {
                 $stmt = $this->pdo->prepare(

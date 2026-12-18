@@ -264,7 +264,7 @@ if ($action !== 'ping') {
         'search_addresses' => 30, 'resolve_address' => 20,
         'scan_address' => 10, 'ai' => 10, 'parse-addresses' => 10, 'summary' => 10,
         'predict' => 10, 'optimize' => 10, 'route' => 20, 'route.legs' => 60,
-        'tours.position' => 10,
+        'tours.position' => 10, 'client.erreur' => 10, 'stats.recommandations' => 10,
         'repartition.disponibles' => 10, 'repartition.calculer' => 10,
         'repartition.evaluer' => 10, 'repartition.affecter' => 5,
     ];

@@ -15,7 +15,7 @@ import { showToast } from './ui/toast.js';
 import { ouvrirAlerte } from './ui/lg-alert.js';
 import { creerControleSegmente, ouvrirPanneau } from './ui/lg-panel.js';
 import { el } from './ui/dom.js';
-import { formatHeure24 } from './ui/format.js';
+import { dateLocaleIso, formatHeure24 } from './ui/format.js';
 import { setState } from './state.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -233,7 +233,7 @@ export function openExportBackup() {
         if (!payloadPret) return;
         api.majAction({ chargement: true });
         const json = JSON.stringify(payloadPret, null, 2);
-        const nomFichier = `prime-logistics-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+        const nomFichier = `prime-logistics-sauvegarde-${dateLocaleIso()}.json`;
         const blob = new Blob([json], { type: 'application/json' });
         let partage = false;
         if (typeof File === 'function' && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
@@ -463,7 +463,7 @@ export async function exportBackupDownload() {
   }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `prime-logistics-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `prime-logistics-sauvegarde-${dateLocaleIso()}.json`;
   document.body.append(link);
   link.click();
   link.remove();

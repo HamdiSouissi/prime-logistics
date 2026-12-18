@@ -469,6 +469,9 @@ $router->register('tourneelibre.supprimer', static function (Request $request) u
     if ($resultat['introuvables'] > 0) {
         Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
     }
+    if ($resultat['protegees'] > 0 && $resultat['supprimees'] === 0) {
+        Response::error('PREUVES_PRESENTES', 'Cette tournée contient des livraisons signées : elle ne peut pas être supprimée.', 409);
+    }
 
     Response::success(['removed' => true] + $resultat);
 });

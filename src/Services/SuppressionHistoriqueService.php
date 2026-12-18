@@ -5,6 +5,7 @@ namespace PrimeLogistics\Services;
 
 use PDO;
 use PrimeLogistics\Repositories\NotificationsRepository;
+use PrimeLogistics\Services\Livraison\MiniatureMedia;
 use PrimeLogistics\Support\Logger;
 
 /**
@@ -27,6 +28,9 @@ final class SuppressionHistoriqueService
     /** null = pas encore vérifié ; false = table `elements_supprimes` absente. */
     private ?bool $tableSupprimes = null;
 
+    /** Chemins relatifs (storage/medias) des fichiers à effacer après le commit. @var list<string> */
+    private array $fichiersASupprimer = [];
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly string $entrepriseId
@@ -35,10 +39,12 @@ final class SuppressionHistoriqueService
 
     /**
      * @param list<array{type?: mixed, id?: mixed}> $elements
-     * @return array{supprimees: int, introuvables: int, chauffeurs_prevenus: int}
+     * @return array{supprimees: int, introuvables: int, chauffeurs_prevenus: int, protegees: int}
      */
     public function supprimer(array $elements): array
     {
+        $this->fichiersASupprimer = [];
+        $protegees = 0;
         $aujourdhui = StatutTourneeService::aujourdhuiParis();
         $supprimees = 0;
         $introuvables = 0;
@@ -74,6 +80,10 @@ final class SuppressionHistoriqueService
                         $introuvables++;
                         continue;
                     }
+                    if ($this->estProtegee((string) $tournee['id'])) {
+                        $protegees++;
+                        continue;
+                    }
                     $this->supprimerTournee($tournee, $aujourdhui, $typesTouches, $notifications);
                     $supprimees++;
                     continue;
@@ -86,11 +96,19 @@ final class SuppressionHistoriqueService
                 }
                 // Une affectation encore liée à une tournée se traite comme la tournée.
                 $liees = $this->tourneesDeAffectation($id);
+                $supprimeeIci = false;
                 foreach ($liees as $tournee) {
+                    if ($this->estProtegee((string) $tournee['id'])) {
+                        $protegees++;
+                        continue;
+                    }
                     $this->supprimerTournee($tournee, $aujourdhui, $typesTouches, $notifications);
+                    $supprimeeIci = true;
                 }
                 if ($liees !== []) {
-                    $supprimees++;
+                    if ($supprimeeIci) {
+                        $supprimees++;
+                    }
                     continue;
                 }
                 $this->supprimerAffectation($id);
@@ -111,8 +129,11 @@ final class SuppressionHistoriqueService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            $this->fichiersASupprimer = [];
             throw $error;
         }
+
+        $this->effacerFichiers();
 
         $chauffeursPrevenus = 0;
         foreach ($notifications as $notification) {
@@ -138,7 +159,66 @@ final class SuppressionHistoriqueService
             'supprimees' => $supprimees,
             'introuvables' => $introuvables,
             'chauffeurs_prevenus' => $chauffeursPrevenus,
+            'protegees' => $protegees,
         ];
+    }
+
+    /** Vrai si la tournée porte une livraison signée (verrouillée) ou un chargement validé. */
+    private function estProtegee(string $tourneeId): bool
+    {
+        $liv = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM livraisons l
+             JOIN arrets a ON a.id = l.arret_id
+             WHERE a.tournee_id = ? AND l.entreprise_id = ? AND l.statut = 'verrouillee'"
+        );
+        $liv->execute([$tourneeId, $this->entrepriseId]);
+        if ((int) $liv->fetchColumn() > 0) {
+            return true;
+        }
+        $charg = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM chargements WHERE tournee_id = ? AND entreprise_id = ? AND statut = 'valide'"
+        );
+        $charg->execute([$tourneeId, $this->entrepriseId]);
+
+        return (int) $charg->fetchColumn() > 0;
+    }
+
+    /** Supprime les lignes `medias` de la tournée (livraisons et chargement) et retient leurs fichiers. */
+    private function supprimerMedias(string $tourneeId): void
+    {
+        $condition = 'entreprise_id = ? AND (
+                livraison_id IN (SELECT l.id FROM livraisons l JOIN arrets a ON a.id = l.arret_id
+                                 WHERE a.tournee_id = ? AND l.entreprise_id = ?)
+                OR chargement_id IN (SELECT c.id FROM chargements c WHERE c.tournee_id = ? AND c.entreprise_id = ?)
+            )';
+        $params = [$this->entrepriseId, $tourneeId, $this->entrepriseId, $tourneeId, $this->entrepriseId];
+        $select = $this->pdo->prepare('SELECT chemin FROM medias WHERE ' . $condition);
+        $select->execute($params);
+        foreach ($select->fetchAll(PDO::FETCH_COLUMN) as $chemin) {
+            if (is_string($chemin) && $chemin !== '') {
+                $this->fichiersASupprimer[] = $chemin;
+            }
+        }
+        $this->pdo->prepare('DELETE FROM medias WHERE ' . $condition)->execute($params);
+    }
+
+    /** Après le commit : efface les fichiers (et miniatures) ; un échec n'annule rien. */
+    private function effacerFichiers(): void
+    {
+        $racine = dirname(__DIR__, 2) . '/storage/medias';
+        foreach (array_unique($this->fichiersASupprimer) as $relatif) {
+            $relatif = str_replace('\\', '/', $relatif);
+            if (str_contains($relatif, '..')) {
+                continue;
+            }
+            $chemin = $racine . '/' . ltrim($relatif, '/');
+            foreach ([$chemin, MiniatureMedia::cheminMiniature($chemin)] as $fichier) {
+                if (is_file($fichier)) {
+                    @unlink($fichier);
+                }
+            }
+        }
+        $this->fichiersASupprimer = [];
     }
 
     /** @return array<string, mixed>|null */
@@ -208,6 +288,7 @@ final class SuppressionHistoriqueService
         $id = (string) $tournee['id'];
         $affectationId = is_string($tournee['affectation_id'] ?? null) ? $tournee['affectation_id'] : '';
 
+        $this->supprimerMedias($id);
         $this->pdo->prepare('DELETE FROM evenements WHERE entreprise_id = ? AND tournee_id = ?')
             ->execute([$this->entrepriseId, $id]);
         $this->pdo->prepare('DELETE FROM pauses WHERE entreprise_id = ? AND tournee_id = ?')

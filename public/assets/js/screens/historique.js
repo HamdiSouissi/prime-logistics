@@ -388,7 +388,13 @@ function animerSortieLignes(cles) {
   return new Promise((resolve) => window.setTimeout(resolve, 200));
 }
 
-function notifierSuppression(nombre, introuvables) {
+function notifierSuppression(nombre, introuvables, protegees = 0) {
+  if (protegees > 0) {
+    notifierBureau(`${nombre} supprimée(s), ${protegees} conservée(s) : livraisons signées`, {
+      detail: introuvables > 0 ? texteDejaSupprimees(introuvables) : '',
+    });
+    return;
+  }
   notifierBureau(texteNotificationSuppression(nombre), {
     detail: introuvables > 0 ? texteDejaSupprimees(introuvables) : '',
   });
@@ -418,8 +424,14 @@ function confirmerSuppressionSelection() {
               elements: lignes.map((ligne) => ({ type: ligne.type, id: ligne.id })),
             });
             fermer();
-            notifierSuppression(lignes.length, Number(data?.introuvables) || 0);
-            await animerSortieLignes(new Set(lignes.map(cleSelection)));
+            const protegees = Number(data?.protegees) || 0;
+            if (protegees > 0) {
+              // Des tournées sont conservées : on affiche le bilan réel, sans animer de sortie.
+              notifierSuppression(Number(data?.supprimees) || 0, Number(data?.introuvables) || 0, protegees);
+            } else {
+              notifierSuppression(lignes.length, Number(data?.introuvables) || 0);
+              await animerSortieLignes(new Set(lignes.map(cleSelection)));
+            }
             reinitialiserSelection();
             void charger();
             window.dispatchEvent(new Event('pl:compteurs-dirty'));
@@ -477,7 +489,9 @@ function confirmerSuppressionDetail(ligne, donnees) {
 // ------------------------------------------------------------------ export CSV
 
 function cellule(valeur) {
-  const texte = valeur === null || valeur === undefined ? '' : String(valeur);
+  let texte = valeur === null || valeur === undefined ? '' : String(valeur);
+  // Anti-injection de formule (même règle que ScheduleFileService::neutraliserFormule) ; les nombres restent intacts.
+  if (typeof valeur !== 'number' && /^\s*[=+\-@\t\r]/.test(texte)) texte = `'${texte}`;
   return /[;"\n\r]/.test(texte) ? `"${texte.replace(/"/g, '""')}"` : texte;
 }
 

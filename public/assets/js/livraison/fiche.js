@@ -16,6 +16,7 @@ import {
   tuilePhoto,
 } from './ui.js';
 import { motifCourt, totauxLivraison } from './moteur.js';
+import { dateLocaleIso } from '../ui/format.js';
 
 let fenetreBureauActive = null;
 const urlsBlobsFiches = [];
@@ -599,7 +600,7 @@ function nomFichierPdf(point, tour) {
     .replace(/[^A-Za-z0-9_-]/g, '');
   const date = /^\d{4}-\d{2}-\d{2}/.test(String(tour?.date || ''))
     ? String(tour.date).slice(0, 10)
-    : new Date().toISOString().slice(0, 10);
+    : dateLocaleIso();
   return `Fiche-livraison_${base || 'Point'}_${date}`;
 }
 
@@ -1200,7 +1201,7 @@ export async function ouvrirFicheLivraison({ arretId, stop = null, tour = null, 
           tournee: {
             id: tour?.id ?? livLocale.tournee_id ?? null,
             nom: tour?.tourTypeName ?? 'Tournée',
-            date: new Date().toISOString().slice(0, 10),
+            date: dateLocaleIso(),
             chauffeur_nom: null,
           },
           arret: {

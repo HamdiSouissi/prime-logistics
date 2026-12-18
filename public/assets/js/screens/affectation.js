@@ -25,6 +25,7 @@ import {
   patchAffectationSilencieux,
   rechargerOptions,
 } from '../planning-actions.js';
+import { dateLocaleIso } from '../ui/format.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -99,8 +100,8 @@ function phrasePret(sheet, options) {
   const chauffeur = options?.comptes?.find((c) => c.id === String(sheet?.chauffeurId));
   const nom = prenomDe(chauffeur?.nom);
   if (nom === '') return '';
-  const today = new Date().toISOString().slice(0, 10);
-  const demain = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const today = dateLocaleIso();
+  const demain = dateLocaleIso(1);
   let quand;
   if (sheet.date === today) quand = 'ce matin';
   else if (sheet.date === demain) quand = 'demain matin';

@@ -42,6 +42,7 @@ import {
   marquerNotifLue,
   marquerToutLu,
 } from './menubar-notifs.js';
+import { dateLocaleIso } from './ui/format.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
@@ -433,7 +434,7 @@ function actionRechercherProduit() {
 }
 
 function actionAujourdhui() {
-  const aujourdhui = new Date().toISOString().slice(0, 10);
+  const aujourdhui = dateLocaleIso();
   setState({ planningDate: aujourdhui });
   openPlanning();
 }

@@ -57,6 +57,8 @@ final class Roles
         'import' => self::TOUS,
         'model' => self::TOUS,
         'export' => self::TOUS,
+        // Remontée des erreurs JS du navigateur (journal serveur uniquement).
+        'client.erreur' => self::SESSION_BASE,
         'places.list' => self::ENCADREMENT,
         'places.usage' => self::ENCADREMENT,
         'places.save' => self::ENCADREMENT,
@@ -163,6 +165,8 @@ final class Roles
         // Audit SEC-09 : la déconnexion modifie l'état serveur → CSRF exigé
         // (le cookie est retiré même si la session a déjà expiré).
         'auth.logout',
+        'client.erreur',
+        'stats.reco.ignorer',
         'auth.password',
         'compte.domicile',
         'auth.apercu.start',

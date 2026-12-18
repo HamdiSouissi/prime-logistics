@@ -509,7 +509,13 @@ function exporter() {
   const ex = etat.export;
   if (!ex) return;
   const cellule = (v) => {
-    const t = v === null || v === undefined ? '' : String(v).replace('.', ',');
+    let t = '';
+    if (typeof v === 'number') t = String(v).replace('.', ',');
+    else if (v !== null && v !== undefined) {
+      t = String(v);
+      // Anti-injection de formule (même règle que ScheduleFileService::neutraliserFormule).
+      if (/^\s*[=+\-@\t\r]/.test(t)) t = `'${t}`;
+    }
     return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
   };
   const csv = [ex.entetes, ...ex.lignes].map((l) => l.map(cellule).join(';')).join('\r\n');

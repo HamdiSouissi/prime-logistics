@@ -1,5 +1,18 @@
 # Changelog — Prime Logistics
 
+## [Audit v1.5] — 2026-12-18
+
+Corrections de l'audit. Assets en `v225`. Aucun changement visuel hors le message de suppression multiple.
+
+- Preuves protégées : une tournée avec livraison signée ou chargement validé n'est plus supprimable (409 `PREUVES_PRESENTES` ; en suppression multiple, `protegees: N` et île « X supprimée(s), N conservée(s) : livraisons signées »). La suppression d'une tournée efface aussi ses lignes `medias` et leurs fichiers (miniature comprise) après le commit.
+- Verrouillage atomique : `AND statut <> 'verrouillee'` / `'valide'` dans les UPDATE (409 `LIVRAISON_VERROUILLEE` / `CHARGEMENT_VALIDE`).
+- Dates locales : `dateLocaleIso()` (format.js) remplace les `toISOString().slice(0, 10)` (jour décalé entre minuit et 1 h/2 h).
+- Listes d'écriture : `stats.reco.ignorer` (CSRF), `historique.supprimer`, `planning.exclure`, `planning.retablir` (api.js).
+- Erreurs JS : île générique limitée à 1 fois / 30 s ; nouvelle action `client.erreur` (10/min) journalisée dans `storage/logs` (niveau `client`).
+- Exports CSV navigateur : virgule décimale pour les nombres seulement ; neutralisation des formules dans les textes.
+- MySQL : `SET time_zone` aligné sur PHP à chaque connexion.
+- Recommandations IA : limite 10/min, cache d'échec de 10 min, empreinte calculée avant le filtre des recommandations ignorées.
+
 ## [1.4.1] — 2026-12-18
 
 Performance et fluidité : aucun changement visible pour l'utilisateur. Assets en `v222`.

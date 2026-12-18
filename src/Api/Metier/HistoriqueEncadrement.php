@@ -369,6 +369,9 @@ $router->register('historique.supprimer', static function (Request $request) use
     }
     $pdo = $pdoDeSession($session);
     $resultat = (new SuppressionHistoriqueService($pdo, (string) $session['entreprise_id']))->supprimer($propres);
+    if (count($propres) === 1 && $resultat['protegees'] > 0 && $resultat['supprimees'] === 0) {
+        Response::error('PREUVES_PRESENTES', 'Cette tournée contient des livraisons signées : elle ne peut pas être supprimée.', 409);
+    }
 
     Response::success($resultat);
 });

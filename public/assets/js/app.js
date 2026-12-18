@@ -48,6 +48,8 @@ import { initGeolocation, requestCurrentPosition, startPositionWatch } from './g
 import { demarrerConnectivite, estEnLigne, forcerReconnexion, surConnectivite } from './connectivite.js';
 import { demarrerPartagePosition } from './live-position.js';
 import { show } from './ui/island.js';
+import { apiRequest } from './api.js';
+import { VERSION_APPLI } from './version.js';
 import { formatHeure24 } from './ui/format.js';
 import { assurerFeuilles, feuilleChargee, feuillesDuRole } from './feuilles.js';
 
@@ -282,15 +284,44 @@ onSheetPositionChange(() => refreshMapInsets());
 configurerDockChauffeur({ ouvrirCalendrier: openHistory, installer: openInstallGuide });
 window.addEventListener('prime:chauffeur-geometrie', () => refreshMapInsets());
 
-// Diagnostic temporaire : le message reste visible dans la capsule, y compris en production.
-window.onerror = (message) => {
-  show({ icon: 'warning', title: String(message || 'Erreur inattendue'), duration: 8000, role: 'alert' });
+// Erreurs JS non gérées : île générique (au plus une fois toutes les 30 s) + remontée discrète au serveur.
+let derniereIleErreur = 0;
+function signalerErreurClient(erreur, { message, source = '', ligne = 0 } = {}) {
+  if (erreur?.name === 'AbortError' || erreur?.code === 'NETWORK_ERROR') return;
+  const maintenant = Date.now();
+  if (maintenant - derniereIleErreur >= 30000) {
+    derniereIleErreur = maintenant;
+    show({
+      icon: 'warning',
+      title: 'Un problème est survenu',
+      detail: 'Réessayez. Si cela continue, rechargez l’application.',
+      duration: 8000,
+      role: 'alert',
+    });
+  }
+  if (!getUtilisateur()) return;
+  try {
+    // Jamais bloquant, jamais d'échec affiché.
+    Promise.resolve(apiRequest('client.erreur', {
+      message: String(message ?? erreur?.message ?? 'Erreur inattendue').slice(0, 300),
+      source: String(source ?? '').slice(0, 200),
+      ligne: Number(ligne) || 0,
+      ecran: String(getState().screen ?? ''),
+      version: VERSION_APPLI,
+    })).catch(() => {});
+  } catch {
+    // ignoré
+  }
+}
+window.onerror = (message, source, ligne, colonne, erreur) => {
+  signalerErreurClient(erreur, { message, source, ligne });
   return false;
 };
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason;
-  const message = reason instanceof Error ? reason.message : String(reason ?? 'Erreur inattendue');
-  show({ icon: 'warning', title: message, duration: 8000, role: 'alert' });
+  signalerErreurClient(reason, {
+    message: reason instanceof Error ? reason.message : String(reason ?? 'Erreur inattendue'),
+  });
 });
 
 // V1.1.2 D2 : le bouton localisation suit l'état « Suivi » (flèche pleine bleue / vide noire).

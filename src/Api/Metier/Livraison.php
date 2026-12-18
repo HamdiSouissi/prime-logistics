@@ -5,6 +5,7 @@ use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\ChargementsRepository;
+use PrimeLogistics\Repositories\ElementVerrouilleException;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\MediasRepository;
@@ -345,14 +346,18 @@ $router->register('chargement.enregistrer', static function (Request $request) u
 
     $medias = $livraisonValiderMedias($payload['medias'] ?? []);
 
-    $chargRepo->enregistrerInstantane([
-        'id' => $id,
-        'tournee_id' => $tourneeId,
-        'protocole_id' => $protocoleId,
-        'debut' => $debut,
-        'fin' => $statut === 'valide' ? ($fin ?? date('Y-m-d H:i:s')) : null,
-        'statut' => $statut,
-    ], $cagettes);
+    try {
+        $chargRepo->enregistrerInstantane([
+            'id' => $id,
+            'tournee_id' => $tourneeId,
+            'protocole_id' => $protocoleId,
+            'debut' => $debut,
+            'fin' => $statut === 'valide' ? ($fin ?? date('Y-m-d H:i:s')) : null,
+            'statut' => $statut,
+        ], $cagettes);
+    } catch (ElementVerrouilleException) {
+        Response::error('CHARGEMENT_VALIDE', 'Le chargement est déjà validé.', 409);
+    }
 
     $mediasRepo = new MediasRepository($pdo, $entrepriseId);
     if ($medias !== []) {
@@ -484,17 +489,21 @@ $router->register('livraison.enregistrer', static function (Request $request) us
 
     $medias = $livraisonValiderMedias($payload['medias'] ?? []);
 
-    $repo->enregistrerInstantane([
-        'id' => $id,
-        'arret_id' => $arretId,
-        'protocole_id' => $protocoleId,
-        'protocole_version' => (int) $proto['version'],
-        'statut' => $statut,
-        'etape_courante' => $etapeCourante,
-        'etapes_validees' => $etapesValidees,
-        'ouverte_le' => $ouverteLe,
-        'responsable_nom' => $responsable,
-    ], $reponses, $lignes);
+    try {
+        $repo->enregistrerInstantane([
+            'id' => $id,
+            'arret_id' => $arretId,
+            'protocole_id' => $protocoleId,
+            'protocole_version' => (int) $proto['version'],
+            'statut' => $statut,
+            'etape_courante' => $etapeCourante,
+            'etapes_validees' => $etapesValidees,
+            'ouverte_le' => $ouverteLe,
+            'responsable_nom' => $responsable,
+        ], $reponses, $lignes);
+    } catch (ElementVerrouilleException) {
+        Response::error('LIVRAISON_VERROUILLEE', 'La livraison est verrouillée et ne peut plus être modifiée.', 409);
+    }
 
     $mediasRepo = new MediasRepository($pdo, $entrepriseId);
     if ($medias !== []) {
