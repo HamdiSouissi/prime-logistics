@@ -126,7 +126,6 @@ add('import (CSV 500 lignes)', dispatcher, () => ({ filename: 'tournee.csv', dat
 add('import (2 000 lignes → refus attendu)', dispatcher, () => ({ filename: 'gros.csv', data: Buffer.from(['Nom;Adresse;Heure début;Heure fin', ...Array.from({ length: 2000 }, (_, i) => `Magasin ${i};${i} rue de la Paix 69002 Lyon;07:00;10:00`)].join('\n')).toString('base64') }), { action: 'import', tolererErreurs: true, n: 5 });
 add('import (4 imports de 500 en rafale)', null, null, { special: 'rafale' });
 add('produits.import.analyser (5 000 lignes)', prep, null, { action: 'produits.import.analyser', special: 'multipart' });
-add('tours.position (chauffeur)', chauf, () => ({ tourId: tourRecente, lat: 45.75, lng: 4.85, at: new Date().toISOString() }), { action: 'tours.position', tolererErreurs: true });
 
 // ------------------------------------------------------------------ exécution
 const resultats = [];
@@ -196,7 +195,7 @@ for (const sc of scenarios) {
 // tours.sync : un cycle départ → (arrivée, fin sur place)×arrêts pour 3 chauffeurs (tournées du jour)
 {
   const mesures = []; const memAvant = taille(LOG_MEM);
-  const evts = [];
+  let tourPos = null;
   for (const c of chaufSync) {
     c.mesures = mesures;
     const t = (await c.call('tours.today', {})).json?.data?.tours?.[0];
@@ -208,7 +207,18 @@ for (const sc of scenarios) {
       await c.call('tours.sync', { events: [ev('arrivee', { stopId: s.stopId, data: { position: s.position, place: { id: s.p.id, nom: s.p.nom, adresse: s.p.adresse, lat: s.p.lat, lng: s.p.lng, type: s.p.type } } })] });
       await c.call('tours.sync', { events: [ev('fin_sur_place', { stopId: s.stopId, data: { duree_s: 600, position: s.position } })] });
     }
+    if (!tourPos) tourPos = { c, tourId };
     c.mesures = null;
+  }
+  // tours.position : 50 positions GPS sur une tournée réellement démarrée (celle créée ci-dessus)
+  if (tourPos) {
+    const mp = []; tourPos.c.mesures = mp;
+    for (let i = 0; i < N; i++) await tourPos.c.call('tours.position', { tourId: tourPos.tourId, lat: 45.75 + i / 5000, lng: 4.85, at: new Date().toISOString() });
+    tourPos.c.mesures = null;
+    const codes = {}; for (const m of mp) codes[m.status] = (codes[m.status] || 0) + 1;
+    const st = resumer(mp.map((m) => m.ms));
+    resultats.push({ action: 'tours.position', role: 'chauffeur', ...st, octets_moy: Math.round(mp.reduce((a, m) => a + m.octets, 0) / (mp.length || 1)), codes, classe: st.p95 > 2000 ? 'bloquant' : st.p95 > 800 ? 'lent' : 'ok' });
+    console.log(`tours.position n=${st.n} p50 ${st.p50} p95 ${st.p95} ${JSON.stringify(codes)}`);
   }
   const syncs = mesures.filter((m) => m.action === 'tours.sync');
   const codes = {}; for (const m of syncs) codes[m.status] = (codes[m.status] || 0) + 1;

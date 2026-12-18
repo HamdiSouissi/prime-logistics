@@ -1,0 +1,287 @@
+{
+    "base_mo": 174.1,
+    "plus_grosses": [
+        {
+            "t": "livraison_lignes",
+            "lignes": 185997,
+            "mo": "50.2",
+            "donnees_mo": "34.6",
+            "index_mo": "15.6"
+        },
+        {
+            "t": "medias",
+            "lignes": 63680,
+            "mo": "36.3",
+            "donnees_mo": "16.6",
+            "index_mo": "19.7"
+        },
+        {
+            "t": "arrets",
+            "lignes": 39180,
+            "mo": "24.2",
+            "donnees_mo": "10.6",
+            "index_mo": "13.6"
+        },
+        {
+            "t": "livraisons",
+            "lignes": 37180,
+            "mo": "20.1",
+            "donnees_mo": "9.6",
+            "index_mo": "10.5"
+        },
+        {
+            "t": "produits",
+            "lignes": 49599,
+            "mo": "18.7",
+            "donnees_mo": "8.5",
+            "index_mo": "10.1"
+        },
+        {
+            "t": "evenements",
+            "lignes": 6888,
+            "mo": "8.6",
+            "donnees_mo": "2.5",
+            "index_mo": "6.1"
+        },
+        {
+            "t": "livraison_reponses",
+            "lignes": 45990,
+            "mo": "5.5",
+            "donnees_mo": "5.5",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "affectations",
+            "lignes": 2594,
+            "mo": "5.2",
+            "donnees_mo": "1.5",
+            "index_mo": "3.7"
+        },
+        {
+            "t": "tournees",
+            "lignes": 2524,
+            "mo": "4.4",
+            "donnees_mo": "1.5",
+            "index_mo": "2.9"
+        },
+        {
+            "t": "lieux",
+            "lignes": 300,
+            "mo": "0.3",
+            "donnees_mo": "0.1",
+            "index_mo": "0.2"
+        }
+    ],
+    "toutes": [
+        {
+            "t": "livraison_lignes",
+            "lignes": 185997,
+            "mo": "50.2",
+            "donnees_mo": "34.6",
+            "index_mo": "15.6"
+        },
+        {
+            "t": "medias",
+            "lignes": 63680,
+            "mo": "36.3",
+            "donnees_mo": "16.6",
+            "index_mo": "19.7"
+        },
+        {
+            "t": "arrets",
+            "lignes": 39180,
+            "mo": "24.2",
+            "donnees_mo": "10.6",
+            "index_mo": "13.6"
+        },
+        {
+            "t": "livraisons",
+            "lignes": 37180,
+            "mo": "20.1",
+            "donnees_mo": "9.6",
+            "index_mo": "10.5"
+        },
+        {
+            "t": "produits",
+            "lignes": 49599,
+            "mo": "18.7",
+            "donnees_mo": "8.5",
+            "index_mo": "10.1"
+        },
+        {
+            "t": "evenements",
+            "lignes": 6888,
+            "mo": "8.6",
+            "donnees_mo": "2.5",
+            "index_mo": "6.1"
+        },
+        {
+            "t": "livraison_reponses",
+            "lignes": 45990,
+            "mo": "5.5",
+            "donnees_mo": "5.5",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "affectations",
+            "lignes": 2594,
+            "mo": "5.2",
+            "donnees_mo": "1.5",
+            "index_mo": "3.7"
+        },
+        {
+            "t": "tournees",
+            "lignes": 2524,
+            "mo": "4.4",
+            "donnees_mo": "1.5",
+            "index_mo": "2.9"
+        },
+        {
+            "t": "lieux",
+            "lignes": 300,
+            "mo": "0.3",
+            "donnees_mo": "0.1",
+            "index_mo": "0.2"
+        },
+        {
+            "t": "tournees_types_lieux",
+            "lignes": 331,
+            "mo": "0.2",
+            "donnees_mo": "0.1",
+            "index_mo": "0.1"
+        },
+        {
+            "t": "planning_exclusions",
+            "lignes": 0,
+            "mo": "0.1",
+            "donnees_mo": "0.0",
+            "index_mo": "0.1"
+        },
+        {
+            "t": "sessions",
+            "lignes": 0,
+            "mo": "0.1",
+            "donnees_mo": "0.0",
+            "index_mo": "0.1"
+        },
+        {
+            "t": "preparations",
+            "lignes": 0,
+            "mo": "0.1",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "push_abonnements",
+            "lignes": 0,
+            "mo": "0.1",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "chargements",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "notifications",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "pauses",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "protocoles",
+            "lignes": 3,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "tentatives_connexion",
+            "lignes": 1,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "utilisateurs",
+            "lignes": 14,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "chargement_cagettes",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "preparation_lignes",
+            "lignes": 2289,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "produits_imports",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "tournees_types",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "elements_supprimes",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "entreprises",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "protocoles_types_points",
+            "lignes": 2,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "stats_recos_cache",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        },
+        {
+            "t": "stats_recos_ignorees",
+            "lignes": 0,
+            "mo": "0.0",
+            "donnees_mo": "0.0",
+            "index_mo": "0.0"
+        }
+    ]
+}
