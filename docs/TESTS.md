@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (passe complète du 17/12/2026, branche v1.5-perf : 79 suites sur 79 OK ; nouvelles : chargement-ecrans, live-etag, MediasMiniature, JournalLenteurs, Statistiques ; PwaTest : 4 règles CSS « mortes » remises)
+# Tests — Prime Logistics (passe complète du 18/12/2026, branche v1.5-perf, v221 : 79 suites sur 79 OK ; nouveaux contrôles dans chargement-ecrans : ZXing préchargé sans navigator.connection et en connexion lente, connexion admin/dispatcher sans feuille chauffeur ; PwaTest : 5 règles CSS « mortes » gardées car le test lit leur texte)
 
 ## Comment lancer
 

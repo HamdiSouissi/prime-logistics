@@ -40,7 +40,6 @@
 | screens.css | `.live-next` | `live-next` | rg : 0 occurrence |
 | screens.css | `.live-sheet__stops` | `live-sheet__stops` | rg : 0 occurrence |
 | screens.css | `.live-timeline` | `live-timeline` | rg : 0 occurrence |
-| screens.css | `.live-steps .live-stop` | `live-steps`, `live-stop` | rg : 0 occurrence |
 | screens.css | `.live-finish` | `live-finish` | rg : 0 occurrence |
 | screens.css | `.summary-stats` | `summary-stats` | rg : 0 occurrence |
 | screens.css | `.history-nav` | `history-nav` | rg : 0 occurrence |

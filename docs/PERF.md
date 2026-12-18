@@ -7,9 +7,9 @@ Captures : `tests/output/perf-avant/` et `perf-apres/` (dossier ignoré par git)
 
 Limites de la mesure : mesure sur une seule machine (valeurs bruitées de quelques %, surtout les tâches longues) ; tuile de carte = PNG gris 1 × 1 (le décodage de vraies tuiles n'est donc pas représenté). Les comptes préparateur, dispatcher et une livraison complète avec 10 photos 1 600 × 1 200 et signature sont maintenant dans `tests/support/perf-fixture.php` (`setup` / `cleanup`, base de TEST uniquement) ; `node scripts/mesure-perf.mjs --jeu=livraison` capture les 5 écrans correspondants et mesure le poids de la fiche.
 
-Méthode de comptage : les octets sont comptés par `Network.dataReceived` (v220). Les chiffres « Avant » ont été re-mesurés avec la même méthode que « Après » ; les anciens chiffres (JS 2 494 Ko) venaient d'un autre comptage et ne sont pas comparables.
+Méthode de comptage : les octets sont comptés par `Network.dataReceived` (v221). Les chiffres « Avant » ont été re-mesurés avec la même méthode que « Après » ; les anciens chiffres (JS 2 494 Ko) venaient d'un autre comptage et ne sont pas comparables.
 
-## Avant (v212, commit f434cb8) → Après (v220, branche v1.5-perf)
+## Avant (v212, commit f434cb8) → Après (v221, branche v1.5-perf)
 
 Mesures du 18/12/2026, même script, même base de TEST, même méthode de comptage.
 
@@ -33,12 +33,12 @@ Lecture :
 - Défilement ≥ 55 i/s partout. La carte du chauffeur reste à 48 i/s : le plafond vient du CPU ×4 du profil de mesure (la valeur « avant » était déjà 48,5) ; le gain du lot 2 (verre allégé) porte sur le coût du flou, que cette mesure ne sépare pas.
 - L'admin précharge au repos les écrans de son dock, d'où un JS à froid plus élevé que le chauffeur (chargé après l'affichage, pas avant).
 - Fiche de livraison : 10 photos 1 600 × 1 200 + signature, mesurée sur ces données réelles (jeu `perf-fixture.php`) : 4 663 Ko avant, 79 Ko après (miniatures 360 px ≈ 7 Ko chacune ici), objectif < 800 Ko atteint.
-- Captures : 18 comparaisons avant (v212) / après (v220), toutes « identiques » ; écart max 0,44 % des pixels (chauffeur-fiche-livraison, photos recompressées), seuil d'alerte 0,5 %. Détail dans `tests/output/perf-apres/comparaison.json`.
-- CSS retiré : 117 règles (liste complète avec « rg : 0 occurrence » : `docs/PERF-css-supprime.md`, données : `docs/PERF-css-inutilise.json`). 31 règles remises après re-vérification nom par nom. Les 4 règles remises en v219 (`.field-camera`, `.btn--plan.is-loading .cta-sparkle`, `.history-grid`, `.live-steps--compact .live-stop`) n'ont aucune occurrence dans public/ ni src/ (JS, PHP, HTML) : elles ne servent à aucun élément. Elles sont conservées uniquement parce que `tests/PwaTest.php` vérifie leur texte dans le CSS (un test ne s'affaiblit pas). La formule « sans élément correspondant » du compte rendu précédent était donc exacte à propos des éléments ; elles restent du code mort, à retirer avec le test dans une version ultérieure.
+- Captures : 18 comparaisons avant (v212) / après (v221), toutes « identiques » ; écart max 0,44 % des pixels (chauffeur-fiche-livraison, photos recompressées), seuil d'alerte 0,5 %. Détail dans `tests/output/perf-apres/comparaison.json`.
+- CSS retiré : 116 règles (liste complète avec « rg : 0 occurrence » : `docs/PERF-css-supprime.md`, données : `docs/PERF-css-inutilise.json`). 32 règles remises après re-vérification nom par nom. Les 5 règles gardées pour `tests/PwaTest.php` (`.live-steps .live-stop` remise en v221 après échec de PwaTest, `.field-camera`, `.btn--plan.is-loading .cta-sparkle`, `.history-grid`, `.live-steps--compact .live-stop`) n'ont aucune occurrence dans public/ ni src/ (JS, PHP, HTML) : elles ne servent à aucun élément. Elles sont conservées uniquement parce que `tests/PwaTest.php` vérifie leur texte dans le CSS (un test ne s'affaiblit pas). La formule « sans élément correspondant » du compte rendu précédent était donc exacte à propos des éléments ; elles restent du code mort, à retirer avec le test dans une version ultérieure.
 - Statistiques : plans d'exécution avant/après dans `docs/PERF-explain-avant.txt` et `docs/PERF-explain-apres.txt` (lecture de ≈ 862 préparations par un index unique → départ par les tournées + index 022).
 - Surveillance : `storage/logs/lent.log` (API > 800 ms, SQL > 300 ms), clé `perf.journal_lenteurs`.
 
-## Points de la passe de vérification (v220)
+## Points de la passe de vérification (v221)
 
 - **Point 5 — connexion admin / dispatcher** : sans session, `boot()` prépare directement l'écran de Connexion (plus d'accueil chauffeur par défaut). Un admin ou un dispatcher qui se connecte n'a donc plus `chauffeur-lg.css` ni `livraison.css` (vérifié : page de connexion, après connexion, rechargement avec session) ; seul « Voir en tant que » sur un chauffeur ou un préparateur les charge. La connexion d'un chauffeur affiche toujours l'accueil stylé.
 - **Point 6 — ZXing hors ligne** : `prechargerScan()` n'attend plus `navigator.connection` : pour un chauffeur ou un préparateur connecté, `zxing-reader.js` et `zxing_reader.wasm` sont demandés au repos (`requestIdleCallback`), une seule fois par version (clé `pl-zxing-precharge` = version, posée seulement si le cache les contient), même en connexion lente ou `saveData`, jamais avant la connexion. Vérifié dans `tests/chargement-ecrans.test.mjs` (sans `navigator.connection` et en slow-2g).

@@ -304,14 +304,6 @@
   },
   {
    "fichier": "screens.css",
-   "selecteur": ".live-steps .live-stop",
-   "noms": [
-    "live-steps",
-    "live-stop"
-   ]
-  },
-  {
-   "fichier": "screens.css",
    "selecteur": ".live-finish",
    "noms": [
     "live-finish"
