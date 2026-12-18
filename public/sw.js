@@ -5,7 +5,7 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v224';
+const VERSION = 'prime-v225';
 const ASSET_VERSION = 'v225';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';

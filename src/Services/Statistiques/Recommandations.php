@@ -55,7 +55,7 @@ final class Recommandations extends Base
         }
         $constats = array_map(static fn (array $r): array => [
             'cle' => (string) $r['cle'], 'titre' => (string) $r['titre'], 'constat' => (string) $r['constat'], 'gain' => (string) $r['gain'],
-        ], array_slice($items, 0, 4));
+        ], array_slice($items, 0, 8));
         $empreinte = sha1((string) json_encode($constats, JSON_UNESCAPED_UNICODE));
         $cle = substr($f->cle(), 0, 160);
 

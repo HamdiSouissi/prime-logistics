@@ -167,20 +167,21 @@ final class SuppressionHistoriqueService
     private function estProtegee(string $tourneeId): bool
     {
         $liv = $this->pdo->prepare(
-            "SELECT COUNT(*) FROM livraisons l
+            "SELECT l.id FROM livraisons l
              JOIN arrets a ON a.id = l.arret_id
-             WHERE a.tournee_id = ? AND l.entreprise_id = ? AND l.statut = 'verrouillee'"
+             WHERE a.tournee_id = ? AND l.entreprise_id = ? AND l.statut = 'verrouillee'
+             FOR UPDATE"
         );
         $liv->execute([$tourneeId, $this->entrepriseId]);
-        if ((int) $liv->fetchColumn() > 0) {
+        if ($liv->fetchColumn() !== false) {
             return true;
         }
         $charg = $this->pdo->prepare(
-            "SELECT COUNT(*) FROM chargements WHERE tournee_id = ? AND entreprise_id = ? AND statut = 'valide'"
+            "SELECT id FROM chargements WHERE tournee_id = ? AND entreprise_id = ? AND statut = 'valide' FOR UPDATE"
         );
         $charg->execute([$tourneeId, $this->entrepriseId]);
 
-        return (int) $charg->fetchColumn() > 0;
+        return $charg->fetchColumn() !== false;
     }
 
     /** Supprime les lignes `medias` de la tournée (livraisons et chargement) et retient leurs fichiers. */

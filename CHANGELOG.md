@@ -11,7 +11,8 @@ Corrections de l'audit. Assets en `v225`. Aucun changement visuel hors le messag
 - Erreurs JS : île générique limitée à 1 fois / 30 s ; nouvelle action `client.erreur` (10/min) journalisée dans `storage/logs` (niveau `client`).
 - Exports CSV navigateur : virgule décimale pour les nombres seulement ; neutralisation des formules dans les textes.
 - MySQL : `SET time_zone` aligné sur PHP à chaque connexion.
-- Recommandations IA : limite 10/min, cache d'échec de 10 min, empreinte calculée avant le filtre des recommandations ignorées.
+- Recommandations IA : limite 10/min, cache d'échec de 10 min, empreinte calculée avant le filtre des recommandations ignorées ; 8 constats envoyés à l'IA (un seul appel) pour que les 6 affichées gardent leur texte.
+- Service worker : `VERSION` alignée sur `ASSET_VERSION` (`prime-v225` / `v225`) ; les deux changent toujours ensemble. Suppression de tournée : lecture `FOR UPDATE` des preuves, qui sérialise avec une validation concurrente.
 
 ## [1.4.1] — 2026-12-18
 
