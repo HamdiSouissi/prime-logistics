@@ -217,7 +217,10 @@ $check('nouvelle tournée invisible tant que le cache est valide', (int) $trouve
 CacheStatistiques::invalider($ENT_A);
 $check('après invalidation (fin de tournée) : 4 tournées', (int) $trouver($apercu('admin'), 'tournees') === 4);
 $check('invalidation de A sans effet sur B', (int) $trouver($apercu('adminB'), 'tournees') === 1);
-$check('actions invalidantes reconnues', CacheStatistiques::actionInvalidante('tours.sync') && !CacheStatistiques::actionInvalidante('stats.apercu'));
+$check('actions invalidantes reconnues (tours.sync n\'invalide plus à chaque lot)', CacheStatistiques::actionInvalidante('tours.reopen') && !CacheStatistiques::actionInvalidante('tours.sync') && !CacheStatistiques::actionInvalidante('stats.apercu'));
+$check('événements invalidants : fin_sur_place, echec, annulation, fin_tournee', CacheStatistiques::evenementInvalidant('fin_sur_place')
+    && CacheStatistiques::evenementInvalidant('echec') && CacheStatistiques::evenementInvalidant('annulation') && CacheStatistiques::evenementInvalidant('fin_tournee'));
+$check('événements sans effet sur les chiffres : arrivee, position', !CacheStatistiques::evenementInvalidant('arrivee') && !CacheStatistiques::evenementInvalidant('position'));
 
 // 5. Pas de recommandation avant 4 semaines d'historique.
 $reco = $appel('stats.recommandations', ['periode' => '30j'], $S['admin']);
