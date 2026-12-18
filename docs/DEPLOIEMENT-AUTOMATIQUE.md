@@ -4,6 +4,15 @@
 
 Ce que fait un déploiement, dans l'ordre : contrôle du code → sauvegarde de la base → archive du code actuel (`~/sauvegardes-code`, 5 gardées) → rsync → migration → `check-server`. Si une étape échoue, la suivante ne part pas.
 
+## Ordre de mise en route (à suivre une seule fois)
+
+1. Sur le serveur (SSH), taper : `which rsync`. La commande doit afficher un chemin. Si elle n'affiche rien, ne pas continuer : le déploiement par rsync est impossible tel quel.
+2. **AVANT** de fusionner `ci-deploiement` dans `master` : GitHub → Settings → Environments → New environment, nom « production » → cocher « Required reviewers » et ajouter son propre compte → Save protection rules. Raison : dès que le fichier arrive dans `master`, la fusion elle-même lance un vrai déploiement ; avec l'approbation obligatoire, il attend.
+3. Créer la clé SSH, la poser sur le serveur et saisir les 5 secrets (sections 1 à 4 ci-dessous).
+4. Fusionner `ci-deploiement` dans `master` (pull request). Dans l'onglet Actions, le déploiement lancé par la fusion attend une approbation : le refuser (Review deployments → Reject).
+5. Lancer l'essai : Actions → Déploiement → Run workflow → branche `master`, case « essai » cochée → Run, puis approuver. Lire le résumé, surtout « Fichiers qui seraient SUPPRIMÉS sur le serveur ».
+6. Si cette liste ne contient que des fichiers sans importance, les prochaines fusions dans `master` déploieront après approbation. L'approbation obligatoire pourra être retirée plus tard.
+
 ## 1. Créer la paire de clés (sous Windows, PowerShell)
 
 ```powershell
