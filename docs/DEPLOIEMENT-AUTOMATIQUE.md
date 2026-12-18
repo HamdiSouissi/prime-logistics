@@ -52,7 +52,17 @@ Dépôt GitHub → **Settings** → **Secrets and variables** → **Actions** �
 **Settings** → **Environments** → **New environment** → nom exact : `production`.
 En option : coche **Required reviewers** et ajoute-toi. Chaque déploiement attendra alors ton clic sur « Approve » avant de toucher au serveur.
 
-## 6. Premier essai (obligatoire)
+## 6. Vérifier que rsync existe sur le serveur
+
+En SSH :
+
+```bash
+which rsync
+```
+
+Si rien ne s'affiche, rsync n'est pas installé sur l'hébergement : le déploiement ne pourra pas fonctionner tel quel (préviens-moi).
+
+## 7. Premier essai (obligatoire)
 
 1. Le fichier doit d'abord être sur `master` (fusionne la branche `ci-deploiement`).
 2. Onglet **Actions** → **Déploiement** → **Run workflow** → laisse **essai** coché → **Run workflow**.
@@ -62,7 +72,7 @@ En option : coche **Required reviewers** et ajoute-toi. Chaque déploiement atte
 
 Ne sont jamais envoyés ni supprimés : `config/config.php`, `storage/`, `tests/`, `docs/`, `tools/`, `*.md`, `.git/`, `.github/`, etc. (liste complète dans le workflow).
 
-## 7. Revenir en arrière
+## 8. Revenir en arrière
 
 En SSH sur le serveur :
 

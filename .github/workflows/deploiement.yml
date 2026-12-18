@@ -130,7 +130,8 @@ jobs:
         id: rsync
         run: |
           set -euo pipefail
-          opts=(-az --delete --itemize-changes)
+          # -rlz --checksum : contenu comparé (pas la date) ; ni propriétaire ni groupe recopiés.
+          opts=(-rlz --checksum --chmod=D755,F644 --delete --itemize-changes)
           if [ "$ESSAI" = "true" ]; then
             opts+=(--dry-run)
             echo "::notice::MODE ESSAI : rsync --dry-run, rien n'est modifié sur le serveur."
@@ -142,6 +143,7 @@ jobs:
             --exclude='/storage/' --exclude='/tests/' --exclude='/docs/' \
             --exclude='node_modules/' --exclude='/tunnel-v14/' --exclude='/tools/' \
             --exclude='/graphify-out/' --exclude='/scripts/stress/' \
+            --exclude='/public/.well-known/' --exclude='.gitignore' \
             --exclude='*.md' --exclude='/package.json' --exclude='/package-lock.json' \
             --exclude='.antigravityignore' --exclude='.geminiignore' \
             ./ "$SSH_CIBLE:$DOSSIER/" | tee "$RUNNER_TEMP/rsync.txt"
