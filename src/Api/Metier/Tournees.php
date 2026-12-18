@@ -363,6 +363,18 @@ $router->register('tours.sync', static function (Request $request) use ($session
             $results[] = ['id' => $id, 'status' => 'erreur'];
         }
     }
+    // Perf : le cache des statistiques n'est effacé que si un événement reçu change des chiffres.
+    $statsChangent = false;
+    foreach ($events as $index => $event) {
+        if (is_array($event) && ($results[$index]['status'] ?? '') === 'recu'
+            && \PrimeLogistics\Services\Statistiques\CacheStatistiques::evenementInvalidant((string) ($event['type'] ?? ''))) {
+            $statsChangent = true;
+            break;
+        }
+    }
+    if ($statsChangent) {
+        \PrimeLogistics\Services\Statistiques\CacheStatistiques::invalider($entrepriseId);
+    }
     $pushConfig = (array) Config::get('push', []);
     if ($echecsRecus !== [] && !empty($pushConfig['enabled'])) {
         try {

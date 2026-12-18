@@ -9,7 +9,8 @@ use PrimeLogistics\Support\FileCache;
  * Perf : cache de 5 minutes des agrégats de la page Statistiques.
  * Clé = entreprise + section + période + filtres + date du jour + « version » de l'entreprise.
  * Toute fin de tournée, validation de livraison, préparation ou import de produits change la version
- * (invalider()) : l'ancien cache n'est plus jamais relu. Les recommandations gardent leur cache propre.
+ * (invalider()) : l'ancien cache n'est plus jamais relu ; sinon il expire seul au bout de DUREE_S (5 minutes,
+ * plus court que les 10 minutes de sécurité demandées : aucune valeur ne reste plus longtemps). Les recommandations gardent leur cache propre.
  */
 final class CacheStatistiques
 {
@@ -17,10 +18,17 @@ final class CacheStatistiques
 
     /** Actions API qui changent les chiffres : leur succès efface le cache de l'entreprise. */
     private const ACTIONS_INVALIDANTES = [
-        'tours.sync', 'tours.reopen', 'livraison.enregistrer', 'livraison.verrouiller', 'chargement.enregistrer',
+        'tours.reopen', 'livraison.enregistrer', 'livraison.verrouiller', 'chargement.enregistrer',
         'preparation.point.save', 'produits.import.valider', 'produits.save', 'produits.desactiver',
         'tourneelibre.supprimer', 'historique.supprimer',
     ];
+
+    /**
+     * tours.sync n'invalide plus à chaque lot : seulement quand un événement REÇU change des chiffres
+     * (livraison, échec, annulation d'un point, clôture). Une arrivée, un départ, une position ou un
+     * trajet ne changent aucun agrégat. La réouverture passe par tours.reopen (liste ci-dessus).
+     */
+    private const EVENEMENTS_INVALIDANTS = ['fin_sur_place', 'echec', 'annulation', 'fin_tournee'];
 
     private readonly FileCache $cache;
 
@@ -37,6 +45,11 @@ final class CacheStatistiques
     public static function actionInvalidante(string $action): bool
     {
         return in_array($action, self::ACTIONS_INVALIDANTES, true);
+    }
+
+    public static function evenementInvalidant(string $type): bool
+    {
+        return in_array($type, self::EVENEMENTS_INVALIDANTS, true);
     }
 
     /** Efface (logiquement) le cache statistiques d'une entreprise. */
