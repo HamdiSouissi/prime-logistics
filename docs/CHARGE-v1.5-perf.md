@@ -99,3 +99,31 @@ Pour `live.today` : p95 223 / 156 / 138 ms aux trois paliers, 297 ms à 10 clien
 ## 7. Limites de cette mesure
 
 Client et serveur sur la même machine ; Apache + mod_fcgid avec 16 processus, pas la configuration IONOS ; `public/.htaccess` non appliqué (`AllowOverride None`, sans effet sur les routes API, qui posent elles-mêmes leurs en-têtes) ; données générées (photos de 640×480, ~10 Ko) ; les chauffeurs rejouent leurs événements 60× plus vite que la réalité, donc les chiffres de paliers sont une charge forte, pas la charge normale.
+
+## 8. Après corrections (même protocole, même instance Apache + fcgid sur 127.0.0.1:8021, base de test)
+
+Corrections : défaut 1 (rattachement à l'arrêt ouvert du même lieu, `SyncService`), défaut 2 (le cache des statistiques n'est effacé que par `fin_sur_place`, `echec`, `annulation`, `fin_tournee` reçus ; la réouverture passe par `tours.reopen`), défaut 3 (connexion : 20/min par couple IP + e-mail, 120/min par IP, mêmes messages et même code 429), défaut 4 (`home-fixture.php` : clés imbriquées, désormais lues), défaut 5 (l'événement refusé garde sa ligne, marquée `refus` + motif dans `contenu` : c'est la clé d'idempotence, le rejeu répond « doublon »). Les défauts 1 et 5 touchent la même méthode et sont dans le même commit. Aucun JS/CSS servi modifié : version des assets inchangée (v224).
+
+| Mesure | Avant | Après |
+|---|---:|---:|
+| p95 `tours.sync`, palier 30 chauffeurs | 181 ms | **135 ms** (paliers 10/20/30 : 137/152/181 → 126/133/135) |
+| p95 `live.today`, palier 30 | 138 ms | **111 ms** (palier 20 : 156 → 166 ; palier 10 : 223 → 1 413, un seul premier appel à froid sur 16) |
+| p95 `stats.apercu`, paliers 10/20/30 | 150 / 212 / 168 ms | 145 / 152 / 168 ms |
+| Débit maximal (courbe 10 à 45 clients) | ~58 req/s | **~64 à 69 req/s** |
+| Point de dégradation (boucle fermée, sans pause) | p95 558 ms à 20 clients, 2,1 s à 30 | p95 311 ms à 20 clients, 2,2 s à 30, 5,3 s à 45 : **même seuil, entre 20 et 30 clients** |
+| Pic 60 clients simultanés, p95 global | 5,4 s | du même ordre (attente de processus `php-cgi`, pas de 503) |
+| Erreurs 4xx/5xx | 2 (429 de `tours.position`) | 1 à 2 (même 429 attendu, limite 10/min) |
+| Doublons d'arrêt (tournée, lieu) | 0 | 0 |
+| Événements perdus / appliqués deux fois | 0 / 0 | 0 / 0 |
+| Rejeu du même lot | 571 « doublon », empreinte identique | 553 « doublon », empreinte identique ; lot neuf envoyé deux fois : « recu » puis « doublon » |
+| Arrêts livrés SQL / suivi en direct / attendu | 268 / 268 / 268 | 267 / 267 / 267 |
+| Requêtes lentes journalisées, mémoire PHP max, connexions MySQL max | 12, 6 Mo, 17 | 0, 6 Mo, 17 |
+
+Les paliers du test sont peu bruités (16 à 200 requêtes par route) : l'écart sur `stats.apercu` à 20 clients (1,7 s → 2,5 s) est dans le bruit de la saturation ; le gain visible est sur `tours.sync` et sur le débit.
+
+Vérifications ciblées (instance de test) :
+- Deux arrivées avec deux identifiants d'arrêt pour le même lieu, puis une fin sur place sur le second : **un seul** arrêt, terminé. Une arrivée suivante au même lieu crée un second passage (le premier est terminé).
+- Événement refusé : réponse « refuse », ligne gardée avec `"refus": "REFUSE"` ; renvoyé, il répond « doublon ».
+- Connexion : 22 essais du même compte et de la même IP → 20 réponses 200 puis 2 réponses 429 (même message) ; un autre compte depuis la même IP reste accepté ; 25 comptes différents depuis la même IP : 25 connexions acceptées.
+
+À faire pendant la phase de tests de la version (non touché ici, règle du dépôt) : `tests/StatistiquesTest.php:220` affirme que `tours.sync` est une action invalidante ; ce n'est plus vrai par conception (l'invalidation se décide par type d'événement). L'expiration reste à 5 minutes (`DUREE_S = 300`), plus courte que les 10 minutes de sécurité demandées.
