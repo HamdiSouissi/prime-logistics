@@ -50,6 +50,19 @@ final class ArretsRepository extends Repository
         );
     }
 
+    /** Arrêt encore ouvert (prevu, sans fin sur place) d'un lieu dans la tournée, le plus proche du début. */
+    public function ouvertDuLieu(string $tourneeId, string $lieuId): ?string
+    {
+        $ligne = $this->fetchOne(
+            'SELECT id FROM arrets
+             WHERE entreprise_id = ? AND tournee_id = ? AND lieu_id = ? AND statut = \'prevu\' AND fin_sur_place IS NULL
+             ORDER BY position, id LIMIT 1',
+            [$this->entreprise(), $tourneeId, $lieuId]
+        );
+
+        return $ligne !== null ? (string) $ligne['id'] : null;
+    }
+
     public function upsert(string $tourneeId, string $arretId, string $lieuId, int $position): void
     {
         if ($this->find($tourneeId, $arretId) !== null) {

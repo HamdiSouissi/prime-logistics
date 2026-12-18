@@ -126,6 +126,38 @@ final class EvenementsRepository extends Repository
         return $plans;
     }
 
+    /** Mémorise l'arrêt auquel un événement a été rattaché (identifiant d'arrêt du téléphone différent). */
+    public function setArret(string $id, string $arretId): void
+    {
+        $this->run(
+            'UPDATE evenements SET arret_id = ? WHERE id = ? AND entreprise_id = ?',
+            [$arretId, $id, $this->entreprise()]
+        );
+    }
+
+    /** Arrêt auquel un événement précédent portant ce stopId a été rattaché, s'il existe. */
+    public function arretAlias(string $tourneeId, string $stopId): ?string
+    {
+        $ligne = $this->fetchOne(
+            'SELECT arret_id FROM evenements
+             WHERE entreprise_id = ? AND tournee_id = ? AND arret_id IS NOT NULL
+               AND JSON_UNQUOTE(JSON_EXTRACT(contenu, \'$.stopId\')) = ?
+             LIMIT 1',
+            [$this->entreprise(), $tourneeId, $stopId]
+        );
+
+        return $ligne !== null ? (string) $ligne['arret_id'] : null;
+    }
+
+    /** Marque un événement refusé : la ligne reste (idempotence du rejeu) avec le motif du refus. */
+    public function marquerRefuse(string $id, string $motif): void
+    {
+        $this->run(
+            'UPDATE evenements SET contenu = JSON_SET(COALESCE(contenu, JSON_OBJECT()), \'$.refus\', ?) WHERE id = ? AND entreprise_id = ?',
+            [$motif, $id, $this->entreprise()]
+        );
+    }
+
     /** Rattache l'événement à sa tournée une fois celle-ci reconstruite. */
     public function setTournee(string $id, string $tourneeId): void
     {
