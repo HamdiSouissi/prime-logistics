@@ -1095,3 +1095,5 @@ Branche `v1.3.3` ouverte depuis `v1.3.1` (après push de `v1.3.1`). Ajout de la 
 
 ## V1.5 — Page Statistiques (v207)
 - Nouvelle page Statistiques (fenêtre 1360 × 768, barre latérale, 6 sections, version mobile) ; API stats.apercu / tournees / chauffeurs / magasins / produits / recommandations / reco.ignorer ; migration 021 (stats_recos_ignorees, stats_recos_cache) ; recommandations rédigées par l'IA sur chiffres agrégés (nombres contrôlés). Ancienne API stats.bureau retirée. Non testé sur base réelle (phase de tests de la version).
+
+- 2026-12-18 · test: test de charge local v1.5-perf (Apache+fcgid, 30 chauffeurs + 5 bureau, pic 60) : p95 tours.sync 181 ms, p95 live.today 223 ms, plafond ~58 req/s ; cohérence OK ; rapport docs/CHARGE-v1.5-perf.md
