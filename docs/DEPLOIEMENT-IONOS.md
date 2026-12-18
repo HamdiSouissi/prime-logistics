@@ -61,6 +61,46 @@ php scripts/create-admin.php
 dans `schema_migrations` ; il peut être relancé sans risque. `create-admin.php` crée le compte
 administrateur de l'entreprise.
 
+## 6 bis. Migrations à appliquer (v1.5-perf)
+
+À comparer avec la table `schema_migrations` de la base IONOS (`SELECT * FROM schema_migrations ORDER BY 1;`).
+« Idempotente » = le fichier peut être rejoué sans erreur ; `migrate.php` ne rejoue de toute façon jamais une
+migration déjà tracée dans `schema_migrations`.
+
+| N° | Fichier | Idempotente | Remarque |
+|---|---|---|---|
+| 001 | `001_init.sql` | non | structure initiale (CREATE TABLE sans IF NOT EXISTS) |
+| 002 | `002_lieux_contact.sql` | oui | UPDATE rejouables ; **tronque `lieux.nom` à 60 caractères** (sauvegarde avant) |
+| 003 | `003_suivi_direct.sql` | non | ADD COLUMN |
+| 004 | `004_repartition_ponctuelle.sql` | non | ADD COLUMN |
+| 005 | `005_voir_en_tant_que.sql` | non | ADD COLUMN + clé étrangère |
+| 006 | `006_index_performance.sql` | non | ADD KEY |
+| 007 | `007_affectations_ordre_chauffeur.sql` | non | ADD COLUMN |
+| 008 | `008_notifications.sql` | non | CREATE TABLE sans IF NOT EXISTS |
+| 009 | `009_index_performance_v13.sql` | non | ADD KEY |
+| 010 | `010_lieux_archive_et_suppression.sql` | oui | contrôles information_schema |
+| 011 | `011_tournees_reouverture_historique.sql` | oui | contrôles information_schema |
+| 012 | `012_utilisateurs_domicile.sql` | oui | contrôles information_schema |
+| 013 | `013_push_abonnements.sql` | oui | CREATE TABLE IF NOT EXISTS |
+| 014 | — | — | **numéro absent du dépôt** (aucun fichier, jamais livré) : ne pas le chercher |
+| 015 | `015_conflits_ignores.sql` | oui | contrôles information_schema |
+| 016 | `016_planning_exclusions.sql` | oui | CREATE TABLE IF NOT EXISTS |
+| 017 | `017_statut_unique_tournees.sql` | oui | `statut` et `incomplete` sur `tournees` ; le recalage initial ne touche que les lignes « planifiee » |
+| 018 | `018_correction_statuts_tournees.sql` | oui | correction de données (clôture des tournées restées ouvertes) ; **après 017** |
+| 019 | `019_tournees_supprimees.sql` | oui | CREATE TABLE IF NOT EXISTS |
+| 020 | `020_livraison_preuves.sql` | oui | livraison & preuves V1.4 (protocoles, livraisons, médias, préparations, produits) |
+| 021 | `021_statistiques.sql` | oui | CREATE TABLE IF NOT EXISTS |
+| 022 | `022_index_statistiques.sql` | oui | **seule migration de la v1.5-perf** (lot 6) : 2 index sur `preparations` |
+
+**Migration 022 — à lire avant de l'appliquer.** Elle ajoute `idx_preparation_tournee` et `idx_preparation_affectation`
+sur la table `preparations`. **Si la table `preparations` n'existe pas, la migration ne fait rien** (elle réussit sans
+rien créer, et sera tracée comme appliquée). La table `preparations` vient de la migration 020 (V1.4) : sur une base IONOS
+qui n'a pas encore reçu les migrations V1.4 (020 et 021), **appliquer d'abord ces migrations V1.4**, puis la 022 ; sinon les
+index manqueront définitivement (la 022, déjà tracée, ne sera pas rejouée : en ce cas, retirer sa ligne de `schema_migrations`
+et relancer `php scripts/migrate.php`, ou ajouter les deux index à la main).
+
+Procédure : `php scripts/backup-db.php`, puis `php scripts/migrate.php`.
+
 ## 7. Tâches planifiées (purge et sauvegarde quotidiennes)
 
 Dans IONOS : **Tâches cron** → deux tâches quotidiennes, par exemple :
