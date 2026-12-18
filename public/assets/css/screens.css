@@ -106,6 +106,42 @@
 /* Écran 1 — Accueil */
 
 /* Le libellé occupe toute la largeur utile : la vignette passe sous lui. */
+.home-sheet .depot-card {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label label action"
+    "icon address action";
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: 0;
+}
+
+.home-sheet .depot-card .depot-copy {
+  display: contents;
+}
+
+.home-sheet .depot-card .depot-icon {
+  grid-area: icon;
+  width: 24px;
+  height: 24px;
+}
+
+.home-sheet .depot-card .eyebrow {
+  grid-area: label;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.home-sheet .depot-card .truncate {
+  display: block;
+  grid-area: address;
+}
+
+.home-sheet .depot-card .btn--quiet {
+  grid-area: action;
+  justify-self: end;
+}
 
 .home-sheet__intro {
   margin: 0 0 var(--space-1);
@@ -136,6 +172,10 @@
 
 .sheet.is-reduced .home-subtitle--reduced {
   display: block;
+}
+
+.sheet.is-reduced .home-chevron {
+  transform: rotate(90deg);
 }
 
 .home-search__open {
@@ -176,6 +216,7 @@
 .stop-row__status--warning { color: var(--color-traffic-text); }
 
 /* Écran Réglages — listes groupées iOS, lignes à venir désactivées. */
+
 
 .settings-group {
   margin-bottom: var(--space-5);
@@ -283,6 +324,14 @@
   color: var(--color-secondary);
   font-size: var(--text-caption);
   line-height: 1.4;
+}
+
+.settings-credit,
+.settings-about .field-hint {
+  margin: var(--space-5) 0 0;
+  color: var(--color-secondary);
+  font-size: var(--text-caption);
+  text-align: center;
 }
 
 /* Écran 2 — Ajouter des adresses */
@@ -434,6 +483,7 @@
 }
 
 /* Écran 4 — Tournée en cours */
+
 
 .live-next__main {
   min-width: 0;
@@ -763,6 +813,7 @@
 
 /* Écran 5 — Récapitulatif */
 
+
 .steps__item {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto;
@@ -793,6 +844,9 @@
 }
 
 /* Écran 6 — Historique et calendrier */
+.history-grid {
+  width: 100%;
+}
 
 .history-nav__label {
   margin: 0;
@@ -856,6 +910,9 @@
 }
 
 /* Marge de défilement pour amener la liste au-dessus du pied ancré après un tap sur un jour. */
+.history-sheet .sheet-scroll.history-scroll--with-list {
+  padding-bottom: calc(var(--space-10) + var(--space-4));
+}
 
 .history-tour-row__meta {
   color: var(--color-secondary);
@@ -880,6 +937,10 @@
   min-width: 44px;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.history-footer .btn {
+  flex: 1 1 30%;
 }
 
 @keyframes sheet-in {
@@ -954,6 +1015,19 @@
 
 /* Phase 10 — prévision, trafic et retour domicile (DESIGN §5.2, §5.3, §5.7). */
 
+
+.depart-field input,
+.home-card input,
+.home-card .input {
+  min-height: var(--touch-min);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-info);
+  padding: 0 var(--space-3);
+  color: var(--color-label);
+  background: var(--color-card);
+  font: inherit;
+}
+
 .prediction-card__main,
 .prediction-card__side {
   display: flex;
@@ -992,6 +1066,18 @@
 .stat--success .stat__value,
 .stat--success .stat-value {
   color: var(--color-success-text);
+}
+
+.live-stop__actions--grid .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 64px;
+  padding: var(--space-1);
+  font-size: 12px;
+  line-height: 1.1;
 }
 
 .live-traffic-row__link {
@@ -1135,6 +1221,7 @@
 
 /* Choix retenu : texte en gras, coche noire à droite. */
 
+
 .failure-reason__check {
   display: grid;
   place-items: center;
@@ -1148,12 +1235,15 @@
 
 /* Sous-titre de date sous le titre « Tournée terminée ». */
 
+
 /* ---------- V1.2 M4a : Connexion et Choisir son mot de passe ---------- */
 /* Plein écran : couvre carte, barre du haut et feuille ; aucune interaction
    possible derrière. Fond jeton --color-sheet , colonne centrée,
    marges latérales 24 px. */
 
+
 /* Groupe blanc de lignes de 50 px, séparateur et rayon habituels du design. */
+
 
 .auth-field__label {
   font-size: 13px;
@@ -1179,7 +1269,9 @@
 
 /* Lien « Afficher » / « Masquer » à droite de la ligne (15 px, gras 600). */
 
+
 /* Bandeau d'alerte (spec V1.1) : uniquement en cas d'erreur. */
+
 
 .auth-alert__badge {
   display: grid;
@@ -1385,6 +1477,7 @@
 
 /* Capsule de retour « ‹ Ma tournée » au-dessus de l'en-tête du Planning. */
 
+
 .planning-depot__label {
  font-size: 15px;
  font-weight: 600;
@@ -1392,6 +1485,7 @@
 }
 
 /* Navigation de semaine : ‹ Préc. / « 7 – 13 déc. » / Suiv. › */
+
 
 .planning-nav__pill {
  height: 32px;
@@ -1412,6 +1506,7 @@
 }
 
 /* Légende de jour « LUNDI 7 DÉC. » / « AUJOURD'HUI · MERCREDI 9 DÉC. » */
+
 
 .planning-days {
  display: flex;
@@ -1457,6 +1552,7 @@
 }
 
 /* Étiquettes d'état : Prévue / En cours / Terminée / Non faite. */
+
 
 .planning-badge--encours {
  background: var(--color-traffic-bg);
@@ -1530,6 +1626,7 @@
 
 /* Journée passée : ligne en lecture seule (Terminée / Non faite, pas d'action). */
 
+
 /* ---------- V1.2 M4d : Équipe, Données et géolocalisation, Réglages ---------- */
 
 /* La géométrie à deux crans s'applique aux nouveaux panneaux. */
@@ -1553,6 +1650,14 @@
   padding-bottom: var(--space-3);
 }
 
+.equipe-sheet .sheet-footer,
+.equipe-compte-sheet .sheet-footer {
+  margin-bottom: calc(-1 * var(--space-5));
+  z-index: 2;
+  background: var(--color-surface);
+  transform: translateY(calc(-1 * var(--sheet-hidden-offset, 0px)));
+}
+
 /* Rond d'initiales 30 px (var(--color-fill)), lettres 13 px gras 700 var(--color-label). */
 .equipe-avatar {
   display: flex;
@@ -1570,11 +1675,19 @@
 
 /* Étiquette « Désactivé » (var(--color-surface) / var(--color-secondary)). */
 
+
 /* Segmenté des rôles : 3 colonnes, texte 14 px. Spécificité supérieure :
    clarte.css (chargé après screens.css) règle .pl-segment sur 2 colonnes. */
+.pl-group .equipe-role-segment {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 14px 12px;
+  height: 36px;
+}
+.pl-group .equipe-role-segment .pl-segment__item { font-size: 14px; }
 
 /* Formulaire de compte : la carte blanche .auth-group est réutilisée telle
    quelle ; seule la marge basse s'aligne sur les groupes V1.1. */
+
 
 /* Lignes d'action du compte existant. */
 .equipe-action .pl-vrow__title { color: var(--color-label); }
@@ -1608,12 +1721,3 @@
 
 /* Journée passée sans affectation : « Aucune tournée » (gris, 13 px). */
 
-/* Règles gardées (contrôlées par tests/PwaTest.php) : grille de l'historique et ligne d'étape compacte. */
-.history-grid {
-  width: 100%;
-}
-
-.live-steps--compact .live-stop {
-  display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-}

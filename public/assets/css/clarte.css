@@ -256,6 +256,7 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 }
 .sheet.is-reduced .pl-chevron { transform: rotate(180deg); }
 
+
 .pl-fixed { flex: none; padding: 0 16px; }
 .sheet.is-reduced .pl-fixed { display: none; }
 
@@ -307,6 +308,7 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 .pl-btn--secondary { background: #FFFFFF; color: var(--color-ink); }
 .pl-btn--gray { background: var(--color-sheet); color: var(--color-ink); }
 .pl-btn:disabled { background: #D1D1D6; color: #6C6C70; opacity: 1; }
+.pl-btn.btn--plan .cta-sparkle { display: none; }
 
 /* ---------- Carte de chiffres ---------- */
 .stats.stats--clarity {
@@ -1720,6 +1722,7 @@ button.pl-chevron { padding: 0; border: 0; }
 .pl-stat__value--late { color: #7A4A00; }
 
 /* Island persistante de pause : rond 38 px fond #3A2A00, barres orange. */
+.island .island__icon--info svg.lucide-pause { color: #F5A623; }
 .island__icon--pause {
   background: #3A2A00;
   color: #F5A623;

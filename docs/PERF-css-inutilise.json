@@ -1,794 +1,856 @@
 {
+ "note": "Liste FINALE (v220) des règles retirées : aucun de leurs noms de classe ou d'identifiant (ni préfixe de classe construite) n'apparaît dans public/ et src/ (vérifié par rg -P, 0 occurrence). 31 règles de la première liste ont été remises. Outil : scripts/verifier-css-supprime.mjs.",
  "resume": {
+  "clarte.css": {
+   "regles": 1
+  },
   "components.css": {
-   "regles": 19,
-   "octets": 2759
-  },
-  "livraison.css": {
-   "regles": 4,
-   "octets": 237
-  },
-  "phase7bis.css": {
-   "regles": 4,
-   "octets": 569
-  },
-  "liquid-glass.css": {
-   "regles": 27,
-   "octets": 3895
+   "regles": 18
   },
   "screens.css": {
-   "regles": 94,
-   "octets": 12270
+   "regles": 78
   },
-  "clarte.css": {
-   "regles": 3,
-   "octets": 151
+  "phase7bis.css": {
+   "regles": 1
   },
-  "base.css": {
-   "regles": 1,
-   "octets": 189
+  "liquid-glass.css": {
+   "regles": 15
+  },
+  "livraison.css": {
+   "regles": 4
   }
  },
  "regles": [
   {
+   "fichier": "clarte.css",
+   "selecteur": ".home-chevron",
+   "noms": [
+    "home-chevron"
+   ]
+  },
+  {
    "fichier": "components.css",
    "selecteur": ".logo-pill",
-   "octets": 235
+   "noms": [
+    "logo-pill"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".logo-pill img",
-   "octets": 69
+   "noms": [
+    "logo-pill"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".header-actions",
-   "octets": 61
+   "noms": [
+    "header-actions"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".install-button",
-   "octets": 383
+   "noms": [
+    "install-button"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".install-button svg",
-   "octets": 55
+   "noms": [
+    "install-button"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".install-help",
-   "octets": 338
+   "noms": [
+    "install-help"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".section-title",
-   "octets": 210
+   "noms": [
+    "section-title"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".depot-card",
-   "octets": 98
+   "noms": [
+    "depot-card"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".depot-icon",
-   "octets": 227
+   "noms": [
+    "depot-icon"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".depot-icon svg",
-   "octets": 52
+   "noms": [
+    "depot-icon"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".chip--accent",
-   "octets": 87
+   "noms": [
+    "chip--accent"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".step-dot",
-   "octets": 154
+   "noms": [
+    "step-dot"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".step-copy",
-   "octets": 50
+   "noms": [
+    "step-copy"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".step-time",
-   "octets": 122
+   "noms": [
+    "step-time"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".route-line--draw",
-   "octets": 122
+   "noms": [
+    "route-line--draw"
+   ]
   },
   {
    "fichier": "components.css",
+   "contexte": "@media (prefers-reduced-motion: reduce)",
    "selecteur": ".route-line--draw",
-   "octets": 75
-  },
-  {
-   "fichier": "components.css",
-   "selecteur": ".field-camera",
-   "octets": 189
+   "noms": [
+    "route-line--draw"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".field-clear",
-   "octets": 143
+   "noms": [
+    "field-clear"
+   ]
   },
   {
    "fichier": "components.css",
    "selecteur": ".scan-actions",
-   "octets": 89
-  },
-  {
-   "fichier": "livraison.css",
-   "selecteur": ".lv-bar",
-   "octets": 88
-  },
-  {
-   "fichier": "livraison.css",
-   "selecteur": ".lv-bar i",
-   "octets": 56
-  },
-  {
-   "fichier": "livraison.css",
-   "selecteur": ".lv-dot",
-   "octets": 61
-  },
-  {
-   "fichier": "livraison.css",
-   "selecteur": ".lv-cag-carte",
-   "octets": 32
-  },
-  {
-   "fichier": "phase7bis.css",
-   "selecteur": ".cta-sparkle",
-   "octets": 232
-  },
-  {
-   "fichier": "phase7bis.css",
-   "selecteur": ".btn--plan:not(:disabled):hover .cta-sparkle",
-   "octets": 92
-  },
-  {
-   "fichier": "phase7bis.css",
-   "selecteur": ".btn--plan:not(:disabled):active .cta-sparkle",
-   "octets": 143
-  },
-  {
-   "fichier": "phase7bis.css",
-   "selecteur": ".btn--plan.is-loading .cta-sparkle",
-   "octets": 102
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-second",
-   "octets": 64
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": "body.role-bureau [data-ecran=\"planning\"] .planning-row__conflict",
-   "octets": 127
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": "body.role-bureau [data-ecran=\"planning\"] .planning-stat__val--danger",
-   "octets": 92
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-days",
-   "octets": 268
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-days__day",
-   "octets": 256
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-days__day.is-today .lg-days__name",
-   "octets": 85
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-days__day.is-chosen .lg-days__num",
-   "octets": 90
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-days__dot--conflict",
-   "octets": 61
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-row__conflict",
-   "octets": 114
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-avatar",
-   "octets": 281
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-foot",
-   "octets": 155
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".lg-foot__row .lg-btn",
-   "octets": 42
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet .lg-pop-input",
-   "octets": 465
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet .lg-pop-input:focus",
-   "octets": 163
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet .lg-pop-actions",
-   "octets": 83
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet .lg-pop-actions .btn",
-   "octets": 66
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet.action-sheet--large",
-   "octets": 128
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet--large .action-sheet__title",
-   "octets": 72
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet--large .action-sheet__description",
-   "octets": 78
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet--large .lg-pop-input",
-   "octets": 129
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet--large .lg-pop-result",
-   "octets": 111
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet--large .lg-pop-results",
-   "octets": 69
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet--large .btn",
-   "octets": 121
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet .lg-pop-label",
-   "octets": 172
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet .lg-pop-error",
-   "octets": 298
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": ".action-sheet--large .lg-pop-label",
-   "octets": 64
-  },
-  {
-   "fichier": "liquid-glass.css",
-   "selecteur": "body.role-bureau [data-ecran=\"repartition\"] .rep-steps",
-   "octets": 241
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".home-sheet .depot-card",
-   "octets": 248
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".home-sheet .depot-card .depot-copy",
-   "octets": 66
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".home-sheet .depot-card .depot-icon",
-   "octets": 97
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".home-sheet .depot-card .eyebrow",
-   "octets": 100
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".home-sheet .depot-card .truncate",
-   "octets": 84
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".home-sheet .depot-card .btn--quiet",
-   "octets": 88
+   "noms": [
+    "scan-actions"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".home-empty",
-   "octets": 101
+   "noms": [
+    "home-empty"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".home-empty h2",
-   "octets": 87
+   "noms": [
+    "home-empty"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".home-empty p",
-   "octets": 140
+   "noms": [
+    "home-empty"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".home-title",
-   "octets": 37
+   "noms": [
+    "home-title"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".home-title h2",
-   "octets": 117
+   "noms": [
+    "home-title"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".home-subtitle",
-   "octets": 183
+   "noms": [
+    "home-subtitle"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".home-chevron",
-   "octets": 263
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".sheet.is-reduced .home-chevron",
-   "octets": 69
+   "noms": [
+    "home-chevron"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".home-search",
-   "octets": 423
+   "noms": [
+    "home-search"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".cta-note",
-   "octets": 176
+   "noms": [
+    "cta-note"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".settings-scroll",
-   "octets": 85
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".settings-credit, .settings-about .field-hint",
-   "octets": 178
+   "noms": [
+    "settings-scroll"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".settings-about",
-   "octets": 150
+   "noms": [
+    "settings-about"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".settings-about img",
-   "octets": 62
+   "noms": [
+    "settings-about"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".settings-about p",
-   "octets": 40
+   "noms": [
+    "settings-about"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".add-sheet__tabs",
-   "octets": 59
+   "noms": [
+    "add-sheet__tabs"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".preview-map",
-   "octets": 165
+   "noms": [
+    "preview-map"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-head__badges",
-   "octets": 165
+   "noms": [
+    "live-head__badges"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-progress",
-   "octets": 62
+   "noms": [
+    "live-progress"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".tour-sheet__notice",
-   "octets": 59
+   "noms": [
+    "tour-sheet__notice"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-next",
-   "octets": 153
+   "noms": [
+    "live-next"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-sheet__stops",
-   "octets": 58
+   "noms": [
+    "live-sheet__stops"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-timeline",
-   "octets": 65
+   "noms": [
+    "live-timeline"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-steps .live-stop",
-   "octets": 382
+   "noms": [
+    "live-steps",
+    "live-stop"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-finish",
-   "octets": 52
+   "noms": [
+    "live-finish"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".summary-stats",
-   "octets": 63
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".history-grid",
-   "octets": 36
+   "noms": [
+    "summary-stats"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".history-nav",
-   "octets": 122
+   "noms": [
+    "history-nav"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".history-weekdays, .history-days",
-   "octets": 126
+   "noms": [
+    "history-weekdays",
+    "history-days"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".history-weekdays",
-   "octets": 145
+   "noms": [
+    "history-weekdays"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".history-days",
-   "octets": 53
+   "noms": [
+    "history-days"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".history-day--outside",
-   "octets": 53
+   "noms": [
+    "history-day--outside"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".history-day--today",
-   "octets": 57
+   "noms": [
+    "history-day--today"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".history-day--selected.history-day--today",
-   "octets": 79
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".history-sheet .sheet-scroll.history-scroll--with-list",
-   "octets": 120
+   "noms": [
+    "history-day--selected"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".history-footer",
-   "octets": 44
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".history-footer .btn",
-   "octets": 47
+   "noms": [
+    "history-footer"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".settings-places__remove:active",
-   "octets": 71
+   "noms": [
+    "settings-places__remove"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".depart-field",
-   "octets": 150
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".depart-field input, .home-card input, .home-card .input",
-   "octets": 295
+   "noms": [
+    "depart-field"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".prediction-card, .home-card",
-   "octets": 284
+   "noms": [
+    "prediction-card",
+    "home-card"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".prediction-card",
-   "octets": 136
+   "noms": [
+    "prediction-card"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".traffic-pill",
-   "octets": 244
+   "noms": [
+    "traffic-pill"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".summary-end",
-   "octets": 201
+   "noms": [
+    "summary-end"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-stop__actions--grid",
-   "octets": 129
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".live-stop__actions--grid .btn",
-   "octets": 250
+   "noms": [
+    "live-stop__actions--grid"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".live-traffic-row",
-   "octets": 156
+   "noms": [
+    "live-traffic-row"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".sheet-close",
-   "octets": 36
+   "noms": [
+    "sheet-close"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".tour-sheet__modify",
-   "octets": 61
+   "noms": [
+    "tour-sheet__modify"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".settings-nav",
-   "octets": 114
+   "noms": [
+    "settings-nav"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".failure-reasons",
-   "octets": 128
+   "noms": [
+    "failure-reasons"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".failure-reason",
-   "octets": 275
+   "noms": [
+    "failure-reason"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".failure-reason.is-chosen, .failure-reason:has(input:checked)",
-   "octets": 157
+   "noms": [
+    "failure-reason"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".failure-reason input",
-   "octets": 99
+   "noms": [
+    "failure-reason"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".summary-subtitle",
-   "octets": 133
+   "noms": [
+    "summary-subtitle"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-screen",
-   "octets": 271
+   "noms": [
+    "auth-screen"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-body",
-   "octets": 116
+   "noms": [
+    "auth-body"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-logo",
-   "octets": 89
+   "noms": [
+    "auth-logo"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-title",
-   "octets": 181
+   "noms": [
+    "auth-title"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-subtitle",
-   "octets": 120
+   "noms": [
+    "auth-subtitle"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-group",
-   "octets": 148
+   "noms": [
+    "auth-group"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-row",
-   "octets": 155
+   "noms": [
+    "auth-row"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-row + .auth-row",
-   "octets": 79
+   "noms": [
+    "auth-row"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-field",
-   "octets": 62
+   "noms": [
+    "auth-field"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-field__toggle",
-   "octets": 300
+   "noms": [
+    "auth-field__toggle"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-alert",
-   "octets": 198
+   "noms": [
+    "auth-alert"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-alert[hidden]",
-   "octets": 46
+   "noms": [
+    "auth-alert"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-note",
-   "octets": 117
+   "noms": [
+    "auth-note"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".auth-footer",
-   "octets": 142
+   "noms": [
+    "auth-footer"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-fixed",
-   "octets": 101
+   "noms": [
+    "planning-fixed"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-back",
-   "octets": 313
+   "noms": [
+    "planning-back"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-depot",
-   "octets": 59
+   "noms": [
+    "planning-depot"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-nav",
-   "octets": 127
+   "noms": [
+    "planning-nav"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-day-legend",
-   "octets": 171
+   "noms": [
+    "planning-day-legend"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-group .planning-row:last-child",
-   "octets": 69
+   "noms": [
+    "planning-group",
+    "planning-row"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-row--add",
-   "octets": 138
+   "noms": [
+    "planning-row--add"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-badge",
-   "octets": 202
+   "noms": [
+    "planning-badge"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-badge--prevue",
-   "octets": 95
+   "noms": [
+    "planning-badge--prevue"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-badge--nonfaite",
-   "octets": 103
+   "noms": [
+    "planning-badge--nonfaite"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-row--passe",
-   "octets": 46
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".equipe-sheet .sheet-footer, .equipe-compte-sheet .sheet-footer",
-   "octets": 240
+   "noms": [
+    "planning-row--passe"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".equipe-badge-off",
-   "octets": 197
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".pl-group .equipe-role-segment",
-   "octets": 131
-  },
-  {
-   "fichier": "screens.css",
-   "selecteur": ".pl-group .equipe-role-segment .pl-segment__item",
-   "octets": 71
+   "noms": [
+    "equipe-badge-off"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".equipe-form",
-   "octets": 39
+   "noms": [
+    "equipe-form"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".rgpd-paragraphe",
-   "octets": 113
+   "noms": [
+    "rgpd-paragraphe"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".rgpd-paragraphe:last-child",
-   "octets": 51
+   "noms": [
+    "rgpd-paragraphe"
+   ]
   },
   {
    "fichier": "screens.css",
    "selecteur": ".planning-day-empty",
-   "octets": 102
+   "noms": [
+    "planning-day-empty"
+   ]
   },
   {
-   "fichier": "clarte.css",
-   "selecteur": ".home-chevron",
-   "octets": 34
+   "fichier": "phase7bis.css",
+   "selecteur": ".cta-sparkle",
+   "noms": [
+    "cta-sparkle"
+   ]
   },
   {
-   "fichier": "clarte.css",
-   "selecteur": ".pl-btn.btn--plan .cta-sparkle",
-   "octets": 51
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-second",
+   "noms": [
+    "lg-second"
+   ]
   },
   {
-   "fichier": "clarte.css",
-   "selecteur": ".island .island__icon--info svg.lucide-pause",
-   "octets": 66
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"planning\"] .planning-row__conflict",
+   "noms": [
+    "planning-row__conflict"
+   ]
   },
   {
-   "fichier": "base.css",
-   "selecteur": ".sr-only",
-   "octets": 189
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"planning\"] .planning-stat__val--danger",
+   "noms": [
+    "planning-stat__val--danger"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days",
+   "noms": [
+    "lg-days"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day",
+   "noms": [
+    "lg-days__day"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day.is-today .lg-days__name",
+   "noms": [
+    "lg-days__day",
+    "lg-days__name"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__day.is-chosen .lg-days__num",
+   "noms": [
+    "lg-days__day",
+    "lg-days__num"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-days__dot--conflict",
+   "noms": [
+    "lg-days__dot--conflict"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-row__conflict",
+   "noms": [
+    "lg-row__conflict"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-avatar",
+   "noms": [
+    "lg-avatar"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-foot",
+   "noms": [
+    "lg-foot"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": ".lg-foot__row .lg-btn",
+   "noms": [
+    "lg-foot__row",
+    "lg-btn"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "contexte": "@media (min-width: 1024px) and (min-height: 600px)",
+   "selecteur": ".action-sheet--large .lg-pop-input",
+   "noms": [
+    "action-sheet--large",
+    "lg-pop-input"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "contexte": "@media (min-width: 1024px) and (min-height: 600px)",
+   "selecteur": ".action-sheet--large .lg-pop-label",
+   "noms": [
+    "action-sheet--large",
+    "lg-pop-label"
+   ]
+  },
+  {
+   "fichier": "liquid-glass.css",
+   "selecteur": "body.role-bureau [data-ecran=\"repartition\"] .rep-steps",
+   "noms": [
+    "rep-steps"
+   ]
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-bar",
+   "noms": [
+    "lv-bar"
+   ]
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-bar i",
+   "noms": [
+    "lv-bar"
+   ]
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-dot",
+   "noms": [
+    "lv-dot"
+   ]
+  },
+  {
+   "fichier": "livraison.css",
+   "selecteur": ".lv-cag-carte",
+   "noms": [
+    "lv-cag-carte"
+   ]
   }
  ]
 }

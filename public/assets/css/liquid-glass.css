@@ -126,6 +126,8 @@ body.role-bureau [data-ecran="tourneetype"].win:not([hidden]) {
   top: 236px;
 }
 
+
+
 /* Grand écran > 500 px : colonne centrée de 430 px max, fond #DCD8CF (A7). */
 @media (min-width: 501px) {
   body.role-bureau,
@@ -799,6 +801,7 @@ body.role-bureau [data-ecran="planning"] .lg-skel-av {
 
 /* Bande des jours Lun.–Dim. : choisi en rond noir, aujourd'hui en rouge. */
 
+
 .lg-days__name {
   font-size: 11px;
   font-weight: 600;
@@ -847,6 +850,7 @@ body.role-bureau [data-ecran="planning"] .lg-skel-av {
 }
 
 /* Pied de fenêtre (« Dupliquer la semaine », « Annuler » / « Affecter »). */
+
 
 .lg-foot__row {
   display: flex;
@@ -5648,6 +5652,25 @@ body.role-bureau .dialog__actions .btn {
 }
 
 /* Popup « Adresse du dépôt » (bureau) : champ, propositions et boutons en ligne. */
+.action-sheet .lg-pop-input {
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  font: 500 13px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  color: #1C1C1E;
+  background: rgba(255, 255, 255, .7);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .1);
+  outline: none;
+  transition: box-shadow 140ms ease-out, background 140ms ease-out;
+}
+
+.action-sheet .lg-pop-input:focus {
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, .35), 0 0 0 .5px rgba(10, 132, 255, .8);
+}
 
 .action-sheet .lg-pop-results {
   display: flex;
@@ -5700,8 +5723,51 @@ body.role-bureau .dialog__actions .btn {
   color: #6C6C70;
 }
 
+.action-sheet .lg-pop-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.action-sheet .lg-pop-actions .btn {
+  flex: 1;
+  width: auto;
+}
+
 /* Popup large (saisie d'adresse…) : plus de place pour le champ et les propositions. */
 @media (min-width: 1024px) and (min-height: 600px) {
+  .action-sheet.action-sheet--large {
+    width: min(480px, calc(100% - 48px));
+    padding: 24px 22px 20px;
+    gap: 12px;
+  }
+
+  .action-sheet--large .action-sheet__title {
+    font-size: 17px;
+  }
+
+  .action-sheet--large .action-sheet__description {
+    font-size: 13px;
+  }
+
+  
+
+  .action-sheet--large .lg-pop-result {
+    min-height: 42px;
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+
+  .action-sheet--large .lg-pop-results {
+    max-height: 260px;
+  }
+
+  .action-sheet--large .btn {
+    height: 36px;
+    min-height: 36px;
+    border-radius: 18px;
+    font-size: 14px;
+  }
 }
 
 /* Popups de saisie : libellé visible au-dessus de chaque champ, message d'erreur. */
@@ -5711,7 +5777,24 @@ body.role-bureau .dialog__actions .btn {
   gap: 5px;
 }
 
+.action-sheet .lg-pop-label {
+  margin-left: 6px;
+  font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  color: #545458;
+}
+
+.action-sheet .lg-pop-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font: 500 12px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  color: #B42318;
+  background: rgba(255, 228, 228, .7);
+  box-shadow: 0 0 0 .5px rgba(180, 35, 24, .18);
+}
+
 @media (min-width: 1024px) and (min-height: 600px) {
+  
 }
 
 /* Suivi en direct : pastille rouge qui clignote à côté du titre. */

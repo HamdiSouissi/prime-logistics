@@ -594,6 +594,7 @@ body[data-screen='importreview'] #map::after { background: rgba(10, 10, 10, .12)
 
 /* Listes et cartes */
 
+
 .depot-copy {
   flex: 1;
   min-width: 0;
@@ -1368,6 +1369,7 @@ body.has-island .app-header {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  
 }
 
 /* Panneau de démonstration (développement uniquement) */
@@ -1595,6 +1597,17 @@ body.has-island .app-header {
   min-width: 0;
 }
 
+.field-camera {
+  flex: none;
+  min-width: 44px;
+  width: 44px;
+  min-height: 44px;
+  height: 44px;
+  color: var(--color-secondary);
+  background: var(--color-fill);
+  box-shadow: none;
+}
+
 .scan-card {
   margin-top: var(--space-3);
   padding: var(--space-3);
@@ -1646,15 +1659,3 @@ body.has-island .app-header {
 
 /* Numéro du point près du nom (tournée) */
 .pl-order__num { font-weight: 500; color: var(--pl-text-2, var(--color-secondary)); font-size: 13px; }
-
-/* Règle gardée (contrôlée par tests/PwaTest.php) : bouton caméra du champ d'adresse. */
-.field-camera {
-  flex: none;
-  min-width: 44px;
-  width: 44px;
-  min-height: 44px;
-  height: 44px;
-  color: var(--color-secondary);
-  background: var(--color-fill);
-  box-shadow: none;
-}
