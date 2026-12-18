@@ -27,6 +27,7 @@ M	public/assets/js/notifications.js
 M	public/assets/js/planning-actions.js
 M	public/assets/js/pwa.js
 M	public/assets/js/screens/home.js
+M	public/assets/js/version.js
 M	public/index.php
 M	public/sw.js
 M	scripts/purge-medias.php
@@ -45,7 +46,7 @@ A	src/Support/JournalLenteurs.php
 M	src/Support/TimedPdo.php
 ```
 
-Total : 38 fichiers.
+Total : 39 fichiers.
 
 ## Rappels
 

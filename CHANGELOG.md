@@ -1,5 +1,15 @@
 # Changelog — Prime Logistics
 
+## [1.4.1] — 2026-12-18
+
+Performance et fluidité : aucun changement visible pour l'utilisateur. Assets en `v222`.
+
+- Fiche de livraison allégée (4663 → 79 Ko) et chargement des feuilles à la demande.
+- Statistiques : index SQL (migration 022) et cache des agrégats.
+- Carte, animations et suivi en direct allégés (CSS inutile retiré).
+- Miniatures des médias, journal des lenteurs et purge des médias optimisés.
+- Robustesse : import de `state-demo.js` sans promesse rejetée non gérée.
+
 ## [1.4.0] — 2026-12-13
 
 Livraison & preuves : protocole de livraison configurable par type d'activité, chargement au dépôt, périmés, bon de livraison modifiable, signature électronique, rôle Préparateur et catalogue produits. Cache `prime-v134` / `v134`.
