@@ -550,7 +550,8 @@ export async function reprendreDepuisServeur(affectation) {
     else if (a?.statut === 'saute') status = 'skipped';
     else if (arrivee) status = 'arrived';
     return {
-      id: makeId(),
+      // Même identifiant que l'arrêt du serveur : les envois suivants le mettent à jour (pas de doublon).
+      id: typeof a?.id === 'string' && a.id !== '' ? a.id : makeId(),
       order: index + 1,
       placeId: place.id,
       ...placeContact(place),

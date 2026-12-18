@@ -76,12 +76,13 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             $idsTournees = array_map(static fn (array $l): string => (string) $l['id'], $enCours);
             $marquesT = implode(', ', array_fill(0, count($idsTournees), '?'));
             $stmtArrets = $pdo->prepare(
-                "SELECT tournee_id, lieu_id, statut, arrivee_reelle, fin_sur_place, motif_echec, note
+                "SELECT id, tournee_id, lieu_id, statut, arrivee_reelle, fin_sur_place, motif_echec, note
                  FROM arrets WHERE entreprise_id = ? AND tournee_id IN ($marquesT) ORDER BY position ASC"
             );
             $stmtArrets->execute([$entrepriseId, ...$idsTournees]);
             foreach ($stmtArrets->fetchAll(\PDO::FETCH_ASSOC) as $a) {
                 $arretsParTournee[(string) $a['tournee_id']][] = [
+                    'id' => (string) $a['id'],
                     'lieu_id' => (string) $a['lieu_id'],
                     'statut' => (string) $a['statut'],
                     'arrivee_reelle' => $a['arrivee_reelle'],
