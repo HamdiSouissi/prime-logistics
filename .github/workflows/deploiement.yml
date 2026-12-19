@@ -1,0 +1,216 @@
+# Déploiement automatique vers le serveur IONOS (mutualisé, accès SSH).
+# - push sur master  -> contrôle puis VRAI déploiement.
+# - lancement manuel -> case « essai » (cochée par défaut) : rsync --dry-run, rien n'est modifié.
+# Mode d'emploi complet : docs/DEPLOIEMENT-AUTOMATIQUE.md
+name: Déploiement
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Essai à blanc (rsync --dry-run, aucune écriture sur le serveur)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Jamais deux déploiements en même temps (le second attend le premier).
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  controle:
+    name: Contrôle du code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntaxe PHP (php -l)
+        run: |
+          set -euo pipefail
+          n=0
+          while IFS= read -r -d '' f; do
+            php -l "$f" > /dev/null
+            n=$((n + 1))
+          done < <(find src public scripts -name '*.php' -print0; printf '%s\0' config/config.example.php)
+          echo "$n fichiers PHP valides"
+
+      - name: Syntaxe JS (node --check)
+        run: |
+          set -euo pipefail
+          n=0
+          while IFS= read -r -d '' f; do
+            node --check "$f"
+            n=$((n + 1))
+          done < <(find public/assets/js -name '*.js' -print0; printf '%s\0' public/sw.js)
+          echo "$n fichiers JS valides"
+
+      - name: Test d'audit (versions sw.js = index.php, sans base)
+        run: node --test tests/audit-v15.test.mjs
+
+  deploiement:
+    name: Déploiement IONOS
+    needs: controle
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      # Essai UNIQUEMENT sur lancement manuel avec la case cochée ; un push est toujours réel.
+      ESSAI: ${{ github.event_name == 'workflow_dispatch' && inputs.essai == true }}
+      IONOS_SSH_HOST: ${{ secrets.IONOS_SSH_HOST }}
+      IONOS_SSH_PORT: ${{ secrets.IONOS_SSH_PORT }}
+      IONOS_SSH_USER: ${{ secrets.IONOS_SSH_USER }}
+      DOSSIER: clickandbuilds/prime-logistics
+      URL_SITE: https://logistics.primevisionsolutions.fr
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer la clé SSH
+        env:
+          IONOS_SSH_KEY: ${{ secrets.IONOS_SSH_KEY }}
+          IONOS_KNOWN_HOSTS: ${{ secrets.IONOS_KNOWN_HOSTS }}
+          # Variante mot de passe (voir le commentaire en bas du fichier) :
+          # IONOS_SSH_PASSWORD: ${{ secrets.IONOS_SSH_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in IONOS_SSH_HOST IONOS_SSH_USER IONOS_SSH_KEY IONOS_KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then echo "::error::Secret $v manquant"; exit 1; fi
+          done
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$IONOS_SSH_KEY" > ~/.ssh/prime-deploy
+          chmod 600 ~/.ssh/prime-deploy
+          printf '%s\n' "$IONOS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          port="${IONOS_SSH_PORT:-22}"
+          # StrictHostKeyChecking=yes : la clé du serveur doit être celle du secret.
+          {
+            echo "SSH_CMD=ssh -i $HOME/.ssh/prime-deploy -p $port -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+            echo "SSH_CIBLE=${IONOS_SSH_USER}@${IONOS_SSH_HOST}"
+          } >> "$GITHUB_ENV"
+
+      - name: Vérifier le dossier de l'appli sur le serveur
+        run: |
+          set -euo pipefail
+          $SSH_CMD "$SSH_CIBLE" "test -d ~/$DOSSIER/public" \
+            || { echo "::error::~/$DOSSIER/public introuvable sur le serveur : arrêt (aucune synchronisation)"; exit 1; }
+          echo "Dossier ~/$DOSSIER trouvé."
+
+      - name: Sauvegarde de la base
+        if: env.ESSAI != 'true'
+        run: |
+          set -euo pipefail
+          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.3 scripts/backup-db.php"
+
+      - name: Archive du code actuel (5 dernières gardées)
+        if: env.ESSAI != 'true'
+        run: |
+          set -euo pipefail
+          $SSH_CMD "$SSH_CIBLE" "bash -s" <<'REMOTE'
+          set -euo pipefail
+          mkdir -p ~/sauvegardes-code
+          archive=~/sauvegardes-code/code-$(date +%Y%m%d-%H%M).tar.gz
+          tar -czf "$archive" -C ~/clickandbuilds/prime-logistics public src scripts database
+          echo "Archive : $archive"
+          ls -1t ~/sauvegardes-code/code-*.tar.gz | tail -n +6 | xargs -r rm -f
+          ls -1t ~/sauvegardes-code/code-*.tar.gz
+          REMOTE
+
+      - name: Synchronisation rsync
+        id: rsync
+        run: |
+          set -euo pipefail
+          # -rlz --checksum : contenu comparé (pas la date) ; ni propriétaire ni groupe recopiés.
+          opts=(-rlz --checksum --chmod=D755,F644 --delete --itemize-changes)
+          if [ "$ESSAI" = "true" ]; then
+            opts+=(--dry-run)
+            echo "::notice::MODE ESSAI : rsync --dry-run, rien n'est modifié sur le serveur."
+          fi
+          # Pas de --delete-excluded : les exclus ne sont jamais supprimés sur le serveur.
+          rsync "${opts[@]}" -e "$SSH_CMD" \
+            --exclude='.git/' --exclude='.github/' --exclude='.agents/' --exclude='.claude/' \
+            --exclude='/config/config.php' --exclude='/config/*.bak' \
+            --exclude='/storage/' --exclude='/tests/' --exclude='/docs/' \
+            --exclude='node_modules/' --exclude='/tunnel-v14/' --exclude='/tools/' \
+            --exclude='/graphify-out/' --exclude='/scripts/stress/' \
+            --exclude='/public/.well-known/' --exclude='.gitignore' \
+            --exclude='*.md' --exclude='/package.json' --exclude='/package-lock.json' \
+            --exclude='.antigravityignore' --exclude='.geminiignore' \
+            ./ "$SSH_CIBLE:$DOSSIER/" | tee "$RUNNER_TEMP/rsync.txt"
+          envoyes=$(grep -c '^<f' "$RUNNER_TEMP/rsync.txt" || true)
+          supprimes=$(grep -c '^\*deleting' "$RUNNER_TEMP/rsync.txt" || true)
+          echo "envoyes=$envoyes" >> "$GITHUB_OUTPUT"
+          echo "supprimes=$supprimes" >> "$GITHUB_OUTPUT"
+          echo "Fichiers envoyés : $envoyes — supprimés : $supprimes"
+          if [ "$ESSAI" = "true" ]; then
+            echo "=== Fichiers qui seraient SUPPRIMÉS sur le serveur ==="
+            grep '^\*deleting' "$RUNNER_TEMP/rsync.txt" || echo "(aucun)"
+          fi
+
+      - name: Migration de la base
+        id: migration
+        if: env.ESSAI != 'true'
+        run: |
+          set -euo pipefail
+          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.3 scripts/migrate.php" 2>&1 | tee "$RUNNER_TEMP/migrate.txt"
+
+      - name: Contrôle du serveur (check-server)
+        id: check
+        if: env.ESSAI != 'true'
+        run: |
+          set -euo pipefail
+          # Pas de pipefail ici : on veut garder la sortie même si le script échoue.
+          set +e
+          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.3 scripts/check-server.php --url=$URL_SITE" 2>&1 | tee "$RUNNER_TEMP/check.txt"
+          set -e
+          if ! grep -v '^[[:space:]]*$' "$RUNNER_TEMP/check.txt" | tail -n 1 | grep -q 'Tout est OK'; then
+            echo "::error::check-server ne se termine pas par « Tout est OK »"
+            exit 1
+          fi
+
+      - name: Résumé
+        if: always()
+        run: |
+          {
+            echo "## Déploiement IONOS"
+            if [ "$ESSAI" = "true" ]; then echo "**MODE ESSAI** : rien n'a été modifié sur le serveur."; fi
+            echo ""
+            echo "- Commit : \`${GITHUB_SHA}\`"
+            echo "- Fichiers envoyés : ${{ steps.rsync.outputs.envoyes || 'n/a' }}"
+            echo "- Fichiers supprimés : ${{ steps.rsync.outputs.supprimes || 'n/a' }}"
+            echo "- rsync : ${{ steps.rsync.outcome }}"
+            echo "- Migration : ${{ steps.migration.outcome }}"
+            echo "- check-server : ${{ steps.check.outcome }}"
+            for f in migrate check; do
+              if [ -f "$RUNNER_TEMP/$f.txt" ]; then
+                echo ""; echo "### $f"; echo '```'; tail -n 25 "$RUNNER_TEMP/$f.txt"; echo '```'
+              fi
+            done
+            if [ -f "$RUNNER_TEMP/rsync.txt" ] && grep -q '^\*deleting' "$RUNNER_TEMP/rsync.txt"; then
+              echo ""; echo "### Supprimés sur le serveur"; echo '```'
+              grep '^\*deleting' "$RUNNER_TEMP/rsync.txt" | head -n 100; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+# ---------------------------------------------------------------------------
+# VARIANTE si IONOS refuse les clés SSH : connexion par mot de passe (moins sûr).
+# 1) créer le secret IONOS_SSH_PASSWORD ;
+# 2) dans l'étape « Installer la clé SSH », ne plus exiger IONOS_SSH_KEY et décommenter
+#    la variable IONOS_SSH_PASSWORD dans son bloc env ;
+# 3) ajouter une étape « sudo apt-get install -y sshpass » avant elle ;
+# 4) remplacer la ligne SSH_CMD écrite dans GITHUB_ENV par :
+#      SSH_CMD=sshpass -e ssh -p $port -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts
+#    (le contrôle known_hosts reste obligatoire) ;
+# 5) donner SSHPASS dans l'env du job : SSHPASS: ${{ secrets.IONOS_SSH_PASSWORD }}.
+# rsync -e "$SSH_CMD" et les appels $SSH_CMD fonctionnent alors sans autre changement.
+# ---------------------------------------------------------------------------
