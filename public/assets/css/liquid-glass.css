@@ -11955,6 +11955,7 @@ body.role-bureau #bureau-root > .tl-pts-win {
 }
 
 /* Les lignes ne rétrécissent jamais : la liste défile au lieu de les écraser. */
+.tl-pts-win .tl-pts-list > .tl-pts-group,
 .tl-pts-win .tl-pts-list > .rep-check-row,
 .tl-pts-win .tl-pts-list > .tl-pts-letter,
 .tl-pts-win .tl-pts-list > .tl-pts-more {
