@@ -766,12 +766,13 @@ $check(
 $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
     // liquid-glass.css, chauffeur-lg.css, loader.css (loader clair), menubar.css, ile-bureau.css et livraison.css : thèmes/modules validés avec leurs propres couleurs.
-    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css', 'menubar.css', 'ile-bureau.css', 'livraison.css'], true)) continue;
+    // V1.7 : administration.css, forfait.css et public.css suivent les couleurs des maquettes d'inscription et de forfaits.
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css', 'menubar.css', 'ile-bureau.css', 'livraison.css', 'administration.css', 'forfait.css', 'public.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css, loader.css, menubar.css, ile-bureau.css et livraison.css', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css, loader.css, menubar.css, ile-bureau.css, livraison.css et les trois feuilles V1.7', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {
@@ -1042,7 +1043,8 @@ $check(
 );
 $check(
     'phase 9 : carnet IndexedDB, favoris, repli mémoire et persistance',
-    str_contains($storageJs, 'factory.open(PLACES_DB')
+    str_contains($storageJs, 'nomBaseCompte(PLACES_DB)')
+        && str_contains($storageJs, 'factory.open(nom, PLACES_DB_VERSION)')
         && str_contains($storageJs, "'places', 'tours', 'learning'")
         && str_contains($storageJs, 'memoryStores')
         && str_contains($storageJs, 'navigator?.storage?.persist')

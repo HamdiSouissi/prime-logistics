@@ -30,7 +30,8 @@ const ALIAS = { stats_magasin: 'statistiques', recommandations: 'magasin', produ
 const MOTIFS = { paiement: 'paiement non reçu', demande: 'à votre demande', usage: 'conditions d’utilisation', autre: 'autre' };
 const CONTACT = 'contact@primevisionsolutions.fr';
 
-const parametres = new URLSearchParams(location.search);
+// `location` absent hors navigateur : le module reste importable par les tests Node.
+const parametres = new URLSearchParams(globalThis.location?.search ?? '');
 let forfaitDemande = NOMS[parametres.get('forfait')] ? parametres.get('forfait') : null;
 let retourPaiement = parametres.get('paiement') === 'retour';
 if (parametres.has('forfait') || parametres.has('paiement')) {

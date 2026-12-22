@@ -2,7 +2,7 @@
 
 ## [1.7.0] — 2026-12-22
 
-Assets en `v246`. Migration à appliquer : `025_forfaits.sql`. Aucun test écrit ni lancé pour cette version (phase de tests à venir).
+Assets en `v247`. Migration à appliquer : `025_forfaits.sql`.
 
 - Forfaits (Essentiel, Pro, Frais & Magasins), essai de 14 jours, limites et verrous appliqués par le serveur. Les entreprises existantes sont « internes » : jamais limitées.
 - Inscription en ligne (fermée par défaut), e-mails, invitation des comptes, mot de passe oublié.
@@ -10,6 +10,16 @@ Assets en `v246`. Migration à appliquer : `025_forfaits.sql`. Aucun test écrit
 - Paiement Stripe en abonnement, factures et avoirs PDF, écran « Factures et paiement ».
 - Administration Prime Logistics : entreprises, comptes, forfaits offerts, désactivation, changement d'entreprise.
 - Tâche quotidienne (rappels, rapprochement Stripe, suppression des essais abandonnés).
+
+Corrigé après vérification :
+
+- Stripe : paiement reçu ou nouveau moyen de paiement rouvrent l'accès sans attendre ; événement `customer.updated` à cocher dans Stripe.
+- Les comptes protégés ne sont plus modifiables par les actions d'une entreprise.
+- Factures : statut lu chez Stripe (prélèvement en cours, échec), numérotation sans blocage quand deux factures arrivent ensemble.
+- Téléphone partagé : données locales séparées par compte, une déconnexion n'efface que les siennes.
+- Mot de passe oublié : même temps de réponse que le compte existe ou non.
+- `check-server` : suit `PRIME_LOGISTICS_CONFIG`, réglages manquants en « À remplir » tant que rien n'est ouvert.
+- Une erreur de base passagère n'est plus prise pour une migration absente.
 
 Voir `docs/FORFAITS.md`, `docs/ADMINISTRATION.md` et `docs/RGPD.md`.
 
