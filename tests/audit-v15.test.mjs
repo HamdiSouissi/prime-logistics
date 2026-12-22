@@ -92,11 +92,13 @@ test('13 · CSV Historique : mêmes règles', () => {
 // 14 — versions du service worker et de la coquille
 test('14 · VERSION === prime-<ASSET_VERSION> et $assetVersion === ASSET_VERSION', () => {
   const sw = lire('public/sw.js');
-  const version = sw.match(/const VERSION = '([^']+)'/)?.[1];
-  const asset = sw.match(/const ASSET_VERSION = '([^']+)'/)?.[1];
+  const asset = sw.match(/const ASSET_VERSION = '(v\d+)'/)?.[1];
+  // VERSION doit être calculée, et déclarée après ASSET_VERSION.
+  const calculee = sw.match(/^const VERSION = `prime-\$\{ASSET_VERSION\}`;/m);
   const shell = lire('public/index.php').match(/\$assetVersion = '([^']+)'/)?.[1];
-  assert.ok(version && asset && shell, 'versions introuvables');
-  assert.equal(version, `prime-${asset}`);
+  assert.ok(asset && shell, 'versions introuvables');
+  assert.ok(calculee, 'VERSION doit valoir `prime-${ASSET_VERSION}`');
+  assert.ok(calculee.index > sw.indexOf('const ASSET_VERSION'), 'VERSION déclarée avant ASSET_VERSION');
   assert.equal(shell, asset);
 });
 

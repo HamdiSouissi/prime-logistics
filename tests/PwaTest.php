@@ -51,10 +51,11 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-preg_match("/const VERSION = '(prime-v\\d+)'/", $sw, $swVersionMatch);
 preg_match("/const ASSET_VERSION = '(v\\d+)'/", $sw, $swAssetMatch);
-$swVersion = $swVersionMatch[1] ?? '';
 $swAssetVersion = $swAssetMatch[1] ?? '';
+// VERSION est calculée dans sw.js à partir d'ASSET_VERSION.
+$versionCalculee = str_contains($sw, 'const VERSION = `prime-${ASSET_VERSION}`;');
+$swVersion = $versionCalculee && $swAssetVersion !== '' ? 'prime-' . $swAssetVersion : '';
 $check('versions du service worker lisibles', $swVersion !== '' && $swAssetVersion !== '', $swVersion . ' / ' . $swAssetVersion);
 $check('lots VERSION et ASSET_VERSION cohérents', $swVersion === 'prime-' . $swAssetVersion);
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
@@ -795,7 +796,7 @@ $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
     'service worker ' . $swVersion . ' avec les nouveaux modules',
-    str_contains($sw, "const VERSION = '$swVersion'")
+    $versionCalculee
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
