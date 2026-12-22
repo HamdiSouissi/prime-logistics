@@ -173,4 +173,29 @@ final class PointsAffectationRepository extends Repository
             [$this->entreprise(), $affectationId, $lieuId]
         ) !== null;
     }
+
+    /**
+     * Lieux explicitement retirés d'une affectation avant le départ (action = 'retire').
+     *
+     * @return array<string, true>
+     */
+    public function lieuxRetires(string $affectationId): array
+    {
+        if (!$this->tablePresente()) {
+            return [];
+        }
+        $rows = $this->fetchAll(
+            "SELECT ap.lieu_id
+             FROM affectations_points ap
+             JOIN affectations a ON a.id = ap.affectation_id AND a.entreprise_id = ?
+             WHERE ap.affectation_id = ? AND ap.action = 'retire'",
+            [$this->entreprise(), $affectationId]
+        );
+        $retires = [];
+        foreach ($rows as $r) {
+            $retires[(string) $r['lieu_id']] = true;
+        }
+
+        return $retires;
+    }
 }

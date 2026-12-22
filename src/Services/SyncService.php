@@ -140,7 +140,7 @@ final class SyncService
     private const DEPENDANTS = ['fin_sur_place', 'echec', 'reprise', 'reorganiser'];
 
     /** Effet d'un événement sur la tournée ; renvoie 'recu' ou 'refuse'. */
-    private function appliquer(array $event, string $id, string $type, string $tourId, string $at, string $utilisateurId): string
+    private function appliquer(array $event, string $id, string $type, string $tourId, string $at, string $utilisateurId, bool $estRejeu = false): string
     {
         switch ($type) {
             case 'depart':
@@ -152,18 +152,21 @@ final class SyncService
                     (isset($plan['distance_m']) && (int) $plan['distance_m'] > 0 ? ['distance_prevue_m' => (int) $plan['distance_m']] : []));
                 // Le départ porte la liste des arrêts prévus : tous existent en base dès le
                 // départ, y compris ceux qui ne seront jamais visités.
-                // V1.6 : le téléphone peut partir avec une vieille liste ; le serveur écarte les points
-                // retirés avant le départ et crée ceux ajoutés que le téléphone ignorait.
-                $effectifs = $this->lieuxEffectifsDepart($tourId, $event, $at, $utilisateurId);
+                // V1.6 : le téléphone peut partir avec une vieille liste ; le serveur n'écarte que les
+                // points explicitement retirés avant le départ (conserve un point ajouté par le chauffeur)
+                // et crée ceux ajoutés par le bureau que le téléphone ignorait.
+                $departPoints = $this->pointsDepart($tourId, $event, $at, $utilisateurId);
+                $effectifs = $departPoints['effectifs'];
+                $retires = $departPoints['retires'];
                 $lieuxVus = [];
                 foreach (is_array($event['data']['stops'] ?? null) ? array_values($event['data']['stops']) : [] as $position => $arret) {
                     if (!is_array($arret) || !is_string($arret['stopId'] ?? null) || $arret['stopId'] === '') {
                         continue;
                     }
                     $placeId = is_array($arret['place'] ?? null) && is_string($arret['place']['id'] ?? null) ? (string) $arret['place']['id'] : null;
-                    if ($effectifs !== null && $placeId !== null) {
-                        if (!isset($effectifs[$placeId])) {
-                            continue; // point déplacé vers une autre tournée avant le départ
+                    if ($placeId !== null) {
+                        if (isset($retires[$placeId])) {
+                            continue; // point explicitement déplacé vers une autre tournée avant le départ
                         }
                         $lieuxVus[$placeId] = true;
                     }
@@ -207,9 +210,12 @@ final class SyncService
                     return 'refuse';
                 }
                 // Défaut 1 : un identifiant d'arrêt inconnu pour un point déjà ouvert dans la tournée s'y rattache.
+                $arretAvant = $this->arrets->find($tourId, $stopId);
                 $stopId = $this->arretCible($tourId, $stopId, $lieuId, $id, (int) ($event['data']['position'] ?? 0));
                 if ($type === 'arrivee') {
-                    (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
+                    if (!$estRejeu && ($arretAvant === null || (string) ($arretAvant['statut'] ?? '') === 'prevu')) {
+                        (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
+                    }
                     $this->arrets->maj($tourId, $stopId, [
                         'arrivee_reelle' => $at,
                         'arrivee_lat' => isset($event['lat']) ? (float) $event['lat'] : null,
@@ -231,8 +237,11 @@ final class SyncService
                 if ($stopId === '') {
                     return 'refuse';
                 }
+                $arretAvant = $this->arrets->find($tourId, $stopId);
                 $stopId = $this->assurerArretCible($tourId, $stopId, $event, $id);
-                (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
+                if (!$estRejeu && ($arretAvant === null || (string) ($arretAvant['statut'] ?? '') === 'prevu')) {
+                    (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
+                }
                 $this->arrets->maj($tourId, $stopId, [
                     'statut' => 'fait',
                     'fin_sur_place' => $at,
@@ -252,8 +261,11 @@ final class SyncService
                 if ($stopId === '') {
                     return 'refuse';
                 }
+                $arretAvant = $this->arrets->find($tourId, $stopId);
                 $stopId = $this->assurerArretCible($tourId, $stopId, $event, $id);
-                (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
+                if (!$estRejeu && ($arretAvant === null || (string) ($arretAvant['statut'] ?? '') === 'prevu')) {
+                    (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
+                }
                 $this->arrets->maj($tourId, $stopId, [
                     'statut' => 'echec',
                     'motif_echec' => isset($event['data']['motif']) ? (string) $event['data']['motif'] : 'Échec',
@@ -341,7 +353,7 @@ final class SyncService
         foreach ($this->evenements->pourTournee($tourId, self::DEPENDANTS) as $stocke) {
             $event = $stocke['contenu'];
             $type = (string) ($event['type'] ?? '');
-            $this->appliquer($event, $stocke['id'], $type, $tourId, $this->at($event), $utilisateurId);
+            $this->appliquer($event, $stocke['id'], $type, $tourId, $this->at($event), $utilisateurId, true);
         }
     }
 
@@ -470,32 +482,32 @@ final class SyncService
     }
 
     /**
-     * V1.6 — Points réels de l'affectation de la tournée au départ, sous forme d'ensemble de lieux
-     * (null si la migration 023 est absente ou l'affectation introuvable : ancien comportement).
+     * V1.6 — Points réels et points explicitement retirés de l'affectation au départ
+     * (effectifs = null si la migration 023 est absente ou l'affectation introuvable).
      *
-     * @return array<string, true>|null
+     * @return array{effectifs: ?array<string, true>, retires: array<string, true>}
      */
-    private function lieuxEffectifsDepart(string $tourId, array $event, string $at, string $utilisateurId): ?array
+    private function pointsDepart(string $tourId, array $event, string $at, string $utilisateurId): array
     {
         try {
             $tournee = $this->tournees->find($tourId);
             $affId = $tournee !== null && $tournee['affectation_id'] !== null ? (string) $tournee['affectation_id'] : null;
             $aff = $affId !== null ? $this->affectations->find($affId) : $this->affectationDesignee($event, substr($at, 0, 10), $utilisateurId);
             if ($aff === null) {
-                return null;
+                return ['effectifs' => null, 'retires' => []];
             }
             $pts = new \PrimeLogistics\Repositories\PointsAffectationRepository($this->pdo, $this->entrepriseId);
             if (!$pts->tablePresente()) {
-                return null;
+                return ['effectifs' => null, 'retires' => []];
             }
             $ensemble = [];
             foreach ($pts->lieuxEffectifs([$aff])[(string) $aff['id']] ?? [] as $lieu) {
                 $ensemble[(string) $lieu['id']] = true;
             }
 
-            return $ensemble;
+            return ['effectifs' => $ensemble, 'retires' => $pts->lieuxRetires((string) $aff['id'])];
         } catch (\Throwable) {
-            return null;
+            return ['effectifs' => null, 'retires' => []];
         }
     }
 

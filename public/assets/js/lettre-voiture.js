@@ -16,8 +16,8 @@ const LIBELLE_SECTION = { moi: 'Compléter mes informations', camion: 'Compléte
 
 let ouverts = 0;
 
-function cleCache({ tourneeId, affectationId, lieuId }) {
-  return `lv:${tourneeId || affectationId || 'x'}:${lieuId || 'tournee'}`;
+export function cleCache({ tourneeId, affectationId, lieuId }) {
+  return `lv:${affectationId || tourneeId || 'x'}:${lieuId || 'tournee'}`;
 }
 
 function heureFr(iso) {
@@ -97,8 +97,9 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
   if (ouverts > 0) return null;
   ouverts += 1;
   const demande = { type, ...(tourneeId ? { tournee_id: tourneeId } : {}), ...(affectationId ? { affectation_id: affectationId } : {}), ...(lieuId ? { lieu_id: lieuId } : {}) };
-  const cle = cleCache({ tourneeId, affectationId, lieuId });
+  let cle = cleCache({ tourneeId, affectationId, lieuId });
   const quantites = {};
+  const quantitesSaisies = new Set();
   let panneau = null;
   let pdfBuffer = null;
   let lettreCourante = null;
@@ -136,7 +137,13 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
   const sauverCache = async () => {
     if (!lettreCourante) return;
     try {
-      await ecrireCache(cle, { lettre: lettreCourante, pdf: pdfBuffer, at: Date.now() });
+      const cleStable = cleCache({
+        affectationId: affectationId || lettreCourante.affectation_id || null,
+        tourneeId,
+        lieuId,
+      });
+      cle = cleStable;
+      await ecrireCache(cleStable, { lettre: lettreCourante, pdf: pdfBuffer, at: Date.now() });
     } catch {
       // cache indisponible : la lettre reste consultable en ligne
     }
@@ -188,6 +195,7 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
           className: 'lv-input', attrs: { type: 'number', min: '0', inputmode: 'numeric', 'aria-label': m.libelle, id: `lv-q-${m.lieu_id}` },
         });
         input.addEventListener('change', () => {
+          quantitesSaisies.add(m.lieu_id);
           quantites[m.lieu_id] = { ...(quantites[m.lieu_id] ?? {}), cagettes: input.value };
           void charger();
         });
@@ -232,15 +240,41 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
     zone.replaceChildren(message('Chargement…'));
     pied.replaceChildren();
     try {
+      // Lit d'abord la dernière lettre valide pour reprendre les quantités saisies à la main (B7).
+      let liste = { lettres: [] };
+      try {
+        liste = await apiRequest('lettrevoiture.liste', demande);
+      } catch (err) {
+        if (err?.code === 'NETWORK_ERROR' || err?.status === 0) throw err;
+      }
+      const derniere = (liste.lettres ?? []).find((l) => l.statut === 'valide' && l.type === type && (type !== 'point' || l.donnees?.destinataires?.[0]?.lieu_id === lieuId));
+      if (derniere?.affectation_id && !affectationId) {
+        cle = cleCache({ affectationId: derniere.affectation_id, tourneeId, lieuId });
+      }
+      if (derniere?.donnees?.destinataires) {
+        for (const d of derniere.donnees.destinataires) {
+          if (!d?.lieu_id || quantitesSaisies.has(d.lieu_id)) continue;
+          if (d.cagettes !== null && d.cagettes !== undefined) {
+            quantites[d.lieu_id] = {
+              cagettes: d.cagettes,
+              ...(d.poids_kg !== null && d.poids_kg !== undefined ? { poids_kg: d.poids_kg } : {}),
+            };
+          }
+        }
+      }
       const ap = await apiRequest('lettrevoiture.apercu', { ...demande, quantites });
+      if (ap.affectation_id && !affectationId) {
+        cle = cleCache({ affectationId: ap.affectation_id, tourneeId, lieuId });
+      }
       if (ap.manquants?.length) {
         afficherManquants(ap.manquants);
         return;
       }
-      // Les données sont complètes : une lettre identique existe-t-elle déjà ?
-      const liste = await apiRequest('lettrevoiture.liste', demande).catch(() => ({ lettres: [] }));
-      const derniere = (liste.lettres ?? []).find((l) => l.statut === 'valide' && l.type === type && (type !== 'point' || l.donnees?.destinataires?.[0]?.lieu_id === lieuId));
-      if (derniere && empreinte(derniere.donnees) === empreinte(ap.donnees)) {
+      // Comparaison par empreinte serveur (B8 : immunisée contre le réordonnancement JSON de MySQL).
+      const identique = derniere
+        ? (derniere.empreinte && ap.empreinte ? derniere.empreinte === ap.empreinte : empreinte(derniere.donnees) === empreinte(ap.donnees))
+        : false;
+      if (derniere && identique) {
         pdfBuffer = await chargerPdf(derniere.id).catch(() => null);
         afficherLettre(derniere);
         if (pdfBuffer) await sauverCache();
@@ -256,8 +290,11 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
       zone.replaceChildren(blocLettre(ap.donnees, null));
       pied.append(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Générer la lettre', on: { click: () => { void generer(); } } }));
     } catch (error) {
-      // Hors ligne : la dernière lettre générée s'ouvre quand même.
-      const copie = await lireCache(cle).catch(() => null);
+      // Hors ligne : la dernière lettre générée s'ouvre quand même (clé affectation prioritaire, repli tournee).
+      let copie = await lireCache(cle).catch(() => null);
+      if (!copie && tourneeId && affectationId) {
+        copie = await lireCache(`lv:${tourneeId}:${lieuId || 'tournee'}`).catch(() => null);
+      }
       if (copie?.lettre && copie.at && Date.now() - copie.at < SEPT_JOURS_MS) {
         pdfBuffer = copie.pdf ?? null;
         const d = new Date(copie.at);

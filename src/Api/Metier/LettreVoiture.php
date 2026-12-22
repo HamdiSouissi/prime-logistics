@@ -97,7 +97,12 @@ $router->register('lettrevoiture.apercu', static function (Request $request) use
         $payload = $request->json();
         $service = $lvService($session, $pdoDeSession($session));
         $ap = $service->apercu($payload, (string) $session['utilisateur']['role'], (string) $session['utilisateur']['id'], $lvQuantites($payload['quantites'] ?? null));
-        Response::success(['donnees' => $ap['donnees'], 'manquants' => $ap['manquants']]);
+        Response::success([
+            'donnees' => $ap['donnees'],
+            'manquants' => $ap['manquants'],
+            'empreinte' => $ap['empreinte'],
+            'affectation_id' => $ap['affectation_id'],
+        ]);
     });
 });
 

@@ -79,6 +79,8 @@ final class DeplacementPointService
         );
         $aff['tournee'] = $tournee;
         $aff['demarree'] = $tournee !== null && (string) $tournee['statut'] === 'en_cours' && $tournee['fin_reelle'] === null;
+        $aff['terminee'] = ($tournee !== null && ((string) $tournee['statut'] === 'terminee' || $tournee['fin_reelle'] !== null))
+            || in_array((string) $aff['statut'], ['terminee', 'non_faite'], true);
 
         return $aff;
     }
@@ -186,9 +188,6 @@ final class DeplacementPointService
         if (!in_array((string) $affCible['statut'], ['prevue', 'en_cours'], true) || (string) $affCible['date'] < date('Y-m-d')) {
             throw new DeplacementException('TOURNEE_CIBLE_INVALIDE', 'Cette tournée ne peut plus recevoir de point.', 409);
         }
-        if ($affSource !== null && !in_array((string) $affSource['statut'], ['prevue', 'en_cours'], true)) {
-            throw new DeplacementException('TOURNEE_SOURCE_INVALIDE', 'La tournée d’origine est terminée.', 409);
-        }
         if ($portee === 'toujours') {
             return $this->deplacerPourToujours($lieuIds, $affSource, $affCible);
         }
@@ -232,7 +231,7 @@ final class DeplacementPointService
                 $arret = null;
                 $etat = 'avenir';
                 if ($affSource !== null) {
-                    if ($affSource['demarree']) {
+                    if ($affSource['tournee'] !== null) {
                         $arret = $this->ligne(
                             "SELECT id, statut, arrivee_reelle, position FROM arrets
                              WHERE entreprise_id = ? AND tournee_id = ? AND lieu_id = ?
@@ -247,10 +246,13 @@ final class DeplacementPointService
                         if ((string) $arret['statut'] === 'fait') {
                             throw new DeplacementException('POINT_LIVRE', 'Ce point est déjà livré.', 409);
                         }
-                        if ((string) $arret['statut'] === 'prevu' && ($arret['arrivee_reelle'] !== null || $this->livraisonOuverte((string) $arret['id']))) {
+                        if (!$affSource['terminee'] && (string) $arret['statut'] === 'prevu' && ($arret['arrivee_reelle'] !== null || $this->livraisonOuverte((string) $arret['id']))) {
                             throw new DeplacementException('POINT_EN_COURS', 'Le chauffeur est déjà sur place.', 409);
                         }
-                        $etat = in_array((string) $arret['statut'], ['echec', 'saute'], true) ? 'echec' : 'avenir';
+                        $etat = ($affSource['terminee'] || in_array((string) $arret['statut'], ['echec', 'saute'], true)) ? 'echec' : 'avenir';
+                    } elseif ($affSource['terminee']) {
+                        // Affectation terminée ou non faite sans arrêt enregistré : nouveau passage dans B, trace conservée dans A.
+                        $etat = 'echec';
                     }
                 }
                 $etats[$lieuId] = ['etat' => $etat, 'arret' => $arret];
@@ -616,10 +618,25 @@ final class DeplacementPointService
             $prep['statut'], $prep['cagettes'], $prep['prepare_par'], $prep['prepare_le'],
         ]);
         if ($this->tableExiste('preparation_lignes')) {
-            $this->pdo->prepare(
-                'INSERT INTO preparation_lignes (preparation_id, produit_id, code_barres, libelle, quantite, position)
-                 SELECT ?, produit_id, code_barres, libelle, quantite, position FROM preparation_lignes WHERE preparation_id = ?'
-            )->execute([$nouveau, (string) $prep['id']]);
+            $lignesPrep = $this->lignes(
+                'SELECT produit_id, code_barres, libelle, quantite, position FROM preparation_lignes WHERE preparation_id = ? ORDER BY position ASC',
+                [(string) $prep['id']]
+            );
+            $insLigne = $this->pdo->prepare(
+                'INSERT INTO preparation_lignes (id, preparation_id, produit_id, code_barres, libelle, quantite, position)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
+            );
+            foreach ($lignesPrep as $lp) {
+                $insLigne->execute([
+                    Repository::uuid(),
+                    $nouveau,
+                    $lp['produit_id'],
+                    $lp['code_barres'],
+                    $lp['libelle'],
+                    $lp['quantite'],
+                    $lp['position'],
+                ]);
+            }
         }
     }
 

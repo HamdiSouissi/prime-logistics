@@ -471,7 +471,14 @@ final class LettreVoitureService
             'total_poids_kg' => $poidsConnu ? round($totalPoids, 1) : null,
         ];
 
-        return ['donnees' => $donnees, 'manquants' => $manquants, 'affectation' => $aff, 'tournee' => $tournee];
+        return [
+            'donnees' => $donnees,
+            'manquants' => $manquants,
+            'empreinte' => self::empreinte($donnees),
+            'affectation_id' => (string) $aff['id'],
+            'affectation' => $aff,
+            'tournee' => $tournee,
+        ];
     }
 
     private static function empreinte(array $donnees): string
@@ -561,6 +568,8 @@ final class LettreVoitureService
             'numero' => (string) $l['numero'],
             'type' => (string) $l['type'],
             'statut' => (string) $l['statut'],
+            'affectation_id' => isset($l['affectation_id']) && $l['affectation_id'] !== null ? (string) $l['affectation_id'] : null,
+            'empreinte' => (string) ($l['empreinte'] ?? ''),
             'date_transport' => (string) $l['date_transport'],
             'etabli_le' => (string) $l['etabli_le'],
             'donnees' => is_array($donnees) ? $donnees : [],

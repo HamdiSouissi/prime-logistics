@@ -21,8 +21,12 @@ function tourActif() {
 }
 
 /** Une feuille de livraison ou « Réorganiser » est ouverte : on attend sa fermeture. */
-function interfaceOccupee() {
-  return Boolean(document.querySelector('.lg-panel-backdrop, [data-reorganiser="ouvert"], .sheet-livraison, .fiche-livraison--ouverte'));
+export function interfaceOccupee() {
+  const st = getState();
+  if (st.liveEdit || st.tourEdit) return true;
+  if (typeof document === 'undefined') return false;
+  if (document.body?.classList?.contains('lv-feuille-ouverte')) return true;
+  return Boolean(document.querySelector('.lg-panel-backdrop, .lv-sheet'));
 }
 
 function stopDepuisArret(arret, ordre) {
@@ -47,15 +51,16 @@ function stopDepuisArret(arret, ordre) {
 }
 
 /**
- * Fusion par identifiant d'arrêt : retire les arrêts absents du serveur s'ils sont « pending » ou « en_route »,
- * ajoute les nouveaux à leur position, ne touche JAMAIS à un arrêt arrived/done/failed/skipped.
+ * Fusion par identifiant d'arrêt : ne retire que les arrêts explicitement déplacés par le bureau
+ * (`retiresServeur`) s'ils sont « pending » ou « en_route », ajoute les nouveaux à leur position,
+ * et ne touche JAMAIS à un arrêt arrived/done/failed/skipped.
  */
-export function fusionnerArrets(tour, arretsServeur) {
-  const serveurParId = new Map(arretsServeur.map((a) => [String(a.id), a]));
+export function fusionnerArrets(tour, arretsServeur, retiresServeur = []) {
+  const retiresIds = new Set((Array.isArray(retiresServeur) ? retiresServeur : []).map(String));
   const retires = [];
   const ajoutes = [];
   const gardes = tour.stops.filter((stop) => {
-    if (serveurParId.has(String(stop.id)) || FIGES.has(stop.status)) return true;
+    if (!retiresIds.has(String(stop.id)) || FIGES.has(stop.status)) return true;
     retires.push(stop);
     return false;
   });
@@ -100,7 +105,11 @@ async function verifier() {
     if (!data || data.inchange) return;
     const courant = tourActif();
     if (!courant || courant.id !== tour.id) return;
-    const { stops, retires, ajoutes } = fusionnerArrets(courant, Array.isArray(data.arrets) ? data.arrets : []);
+    const { stops, retires, ajoutes } = fusionnerArrets(
+      courant,
+      Array.isArray(data.arrets) ? data.arrets : [],
+      Array.isArray(data.retires) ? data.retires : [],
+    );
     revision = Number(data.revision) || 0;
     if (retires.length === 0 && ajoutes.length === 0) return;
     setState({ liveTour: recomputeTotals({ ...courant, stops }) });

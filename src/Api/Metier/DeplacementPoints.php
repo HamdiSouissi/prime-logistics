@@ -151,5 +151,19 @@ $router->register('tours.points', static function (Request $request) use ($sessi
             'preparation' => null,
         ];
     }
-    Response::success(['revision' => $rev, 'arrets' => $arrets]);
+    $retires = [];
+    try {
+        $stRet = $pdo->prepare(
+            "SELECT DISTINCT pd.arret_source_id
+             FROM points_deplacements pd
+             WHERE pd.entreprise_id = ? AND pd.tournee_source_id = ? AND pd.statut = 'applique'
+               AND pd.arret_source_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM arrets a WHERE a.entreprise_id = pd.entreprise_id AND a.id = pd.arret_source_id)"
+        );
+        $stRet->execute([$entrepriseId, $tourId]);
+        $retires = array_values(array_map('strval', $stRet->fetchAll(\PDO::FETCH_COLUMN)));
+    } catch (\PDOException) {
+        $retires = [];
+    }
+    Response::success(['revision' => $rev, 'arrets' => $arrets, 'retires' => $retires]);
 });
