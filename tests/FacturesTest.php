@@ -49,6 +49,13 @@ $b = $nouveau('Autre');
 $ligne = static fn (string $stripeId): array => $banc->sql('SELECT * FROM factures WHERE stripe_facture = ?', [$stripeId])[0] ?? [];
 $annee = date('Y');
 
+section('Capital : un seul symbole euro', static function (): void {
+    foreach (['1 000', '1 000 €', '1000 EUR'] as $saisi) {
+        $texte = \PrimeLogistics\Services\Factures\FacturePdf::capital($saisi);
+        verifier("capital saisi « $saisi »", substr_count($texte, '€') === 1 && !str_contains($texte, 'EUR'), $texte);
+    }
+});
+
 section('Une facture par paiement', static function () use ($banc, $faux, $facturation, $a, $ligne, $annee): void {
     $f = $faux->facture($a['client'], 'sub_x');
     $facturation->depuisStripe($f);

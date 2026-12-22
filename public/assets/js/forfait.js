@@ -260,7 +260,7 @@ export async function ouvrirMonForfait({ choisi = null, notice = '' } = {}) {
 
     if (mobile()) {
       const code = choix.onglet;
-      corps.replaceChildren(
+      corps.replaceChildren(...[
         el('div', { className: 'pf-entete' }, [el('h1', { text: titre }), el('div', { text: detail })]),
         ...actions,
         el('div', { className: 'pf-carte pf-segment pf-onglets', attrs: { role: 'group', 'aria-label': 'Forfaits' } }, Object.keys(NOMS).map((c) => (
@@ -279,7 +279,7 @@ export async function ouvrirMonForfait({ choisi = null, notice = '' } = {}) {
         lignesUsage(),
         factures,
         liensLegaux(),
-      );
+      ].filter(Boolean));
       return;
     }
 
@@ -509,7 +509,7 @@ export async function ouvrirBienDemarrer() {
   const restants = etat.joursRestants ?? 0;
   const verrous = ['repartition', 'preuves', 'lettre_voiture', 'statistiques', 'preparation', 'magasin'].filter((f) => !fonctionOuverte(f));
 
-  corps.replaceChildren(
+  corps.replaceChildren(...[
     el('h1', { text: `Bienvenue, ${String(getUtilisateur()?.nom ?? '').split(' ')[0]}.` }),
     essai ? el('div', { className: 'pf-carte pf-essai' }, [
       el('div', {}, [el('strong', { text: '14 jours d’essai' }), el('span', { text: `jusqu’au ${dateLongue(etat.finLe, true)}` })]),
@@ -526,7 +526,7 @@ export async function ouvrirBienDemarrer() {
         type: 'button', className: 'pf-carte', on: { click: () => ouvrirVerrou(f) },
       }, [cadenas(18, 20), el('span', {}, [el('strong', { text: VERROUS[f][0] }), el('small', { text: NOMS[VERROUS[f][1]] })])]))),
     ]),
-  );
+  ].filter(Boolean));
 }
 
 /* ------------------------------------------------------------- Entreprise */

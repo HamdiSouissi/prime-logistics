@@ -145,4 +145,15 @@ section('Aucune donnée métier dans les réponses', static function () use ($ba
     verifier('ni mot de passe haché', !str_contains($brut, '$2y$'));
 });
 
+section('Objet de l’e-mail de désactivation : élision', function () use ($banc, $prime): void {
+    $admin = new \PrimeLogistics\Services\Administration\Administration($banc->pdo, ['id' => $prime['comptes']['patron']['id'], 'nom' => 'Hamdi']);
+    foreach (['Transports Lys' => 'L’accès de Transports Lys est désactivé', 'Épicerie Lys' => 'L’accès d’Épicerie Lys est désactivé'] as $nom => $attendu) {
+        $e = $banc->entreprise($nom, 'essai', [], ['chef' => 'admin']);
+        $marque = $banc->marque();
+        $admin->desactiver($e['id'], ['motif' => 'usage']);
+        $sujets = array_column($banc->mails($marque), 'sujet');
+        verifier($attendu, $sujets === [$attendu], implode(' | ', $sujets));
+    }
+});
+
 bilan();

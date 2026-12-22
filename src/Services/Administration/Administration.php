@@ -593,7 +593,7 @@ final class Administration
 
             return $this->consigner('entreprise.desactivee', $id, null, 'Désactivée : ' . mb_strtolower(self::MOTIFS[$motif]), $this->auxAdmins(
                 $id,
-                'L’accès d’' . $entreprise['nom'] . ' est désactivé',
+                'L’accès ' . (preg_match('/^[aàâeéèêëiîïoôuùûyh]/iu', (string) $entreprise['nom']) ? 'd’' : 'de ') . $entreprise['nom'] . ' est désactivé',
                 'Votre accès est en pause.',
                 'Les comptes de votre entreprise ne peuvent plus ouvrir l’application. Vos données sont gardées.',
                 $lignes,

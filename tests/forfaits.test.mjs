@@ -81,6 +81,9 @@ try {
     await page.locator('.pf-win--demarrage .pf-fermer').click({ timeout: 2000 }).catch(() => {});
     check('pastille « Essai terminé »', (await pastille(page).innerText()).includes('Essai terminé'));
     check('bandeau de lecture seule', (await page.locator('.pf-bandeau').innerText()).includes('consultation et export seulement'));
+    await pastille(page).click({ timeout: 4000 }).catch(() => {});
+    await page.locator('.pf-win--forfait').waitFor({ timeout: 5000 }).catch(() => {});
+    check('toucher la pastille ouvre « Mon forfait »', await page.locator('.pf-win--forfait').count() === 1);
   });
 
   await cas('Désactivée, administrateur', donnees.coupee.comptes.chef.email, {}, async (page) => {
@@ -104,6 +107,29 @@ try {
   await cas('Propriétaire', donnees.hamdi.comptes.patron.email, {}, async (page) => {
     check('pastille « Accès illimité »', (await pastille(page).innerText()).includes('Accès illimité'));
     check('icône « Administration » dans le Dock', await page.locator('#lg-dock .di[data-cle="administration"]').isVisible());
+  });
+
+  await cas('Administration sur téléphone', donnees.hamdi.comptes.patron.email, { mobile: true }, async (page) => {
+    await page.evaluate(async () => (await import('/assets/js/administration.js')).ouvrirAdministration());
+    await page.locator('.pa-rangee').first().waitFor();
+    const boite = await page.locator('.pf-win--administration').boundingBox();
+    check('la fenêtre tient dans 390 px', boite.x >= 0 && boite.x + boite.width <= 390, `${boite.x} + ${boite.width}`);
+  });
+
+  await cas('Payante sur téléphone : aucun « null » à l’écran', donnees.payante.comptes.chef.email, { mobile: true }, async (page) => {
+    const sansNull = async (nom, selecteur) => {
+      const texte = await page.locator(selecteur).innerText();
+      check(`${nom} sans « null »`, !/(^|\n)null(\n|$)/.test(texte), texte.slice(0, 120));
+    };
+    await pastille(page).click();
+    await page.locator('.pf-win--forfait').waitFor();
+    await sansNull('« Mon forfait »', '.pf-win--forfait');
+    await page.locator('.pf-win--forfait').getByText('Factures et paiement').click();
+    await page.locator('.pf-win--factures').waitFor();
+    await sansNull('« Factures et paiement »', '.pf-win--factures');
+    await page.evaluate(async () => (await import('/assets/js/forfait.js')).ouvrirBienDemarrer());
+    await page.locator('.pf-win--demarrage').waitFor();
+    await sansNull('« Bien démarrer »', '.pf-win--demarrage');
   });
 
   await cas('Retour de paiement', donnees.fini.comptes.chef.email, { chemin: '?paiement=retour' }, async (page) => {

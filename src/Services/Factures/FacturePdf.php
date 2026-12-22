@@ -17,6 +17,12 @@ final class FacturePdf extends \FPDF
     private const LARGEUR = 176.0;
     private const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
+    /** Le symbole est ajouté ici : « 1 000 », « 1 000 € » et « 1000 EUR » donnent le même pied de page. */
+    public static function capital(string $saisi): string
+    {
+        return trim((string) preg_replace('/\s*(€|EUR|euros?)\s*$/iu', '', trim($saisi))) . ' €';
+    }
+
     /** @param array<string, mixed> $facture ligne de la table factures */
     public static function generer(array $facture): string
     {
@@ -105,7 +111,7 @@ final class FacturePdf extends \FPDF
             $siret !== '' ? 'SIRET ' . preg_replace('/(\d{3}) (\d{3}) (\d{3}) (\d{3}) (\d{2})/', '$1 $2 $3 $4$5', $siret) : '',
             implode(', ', array_filter([
                 !empty($vendeur['rcs_ville']) ? 'RCS ' . $vendeur['rcs_ville'] : '',
-                !empty($vendeur['capital']) ? 'capital de ' . $vendeur['capital'] . ' €' : '',
+                !empty($vendeur['capital']) ? 'capital de ' . self::capital((string) $vendeur['capital']) : '',
             ])),
             !empty($vendeur['tva_intra']) ? 'TVA ' . $vendeur['tva_intra'] : '',
             (string) ($vendeur['email'] ?? ''),

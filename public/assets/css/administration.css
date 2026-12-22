@@ -74,6 +74,7 @@ div.pa-personne { display: flex; flex-direction: column; justify-content: center
 .pa-resultats { flex-wrap: wrap; }
 
 @media (max-width: 767px) {
+  .pf-win--administration { width: auto; height: auto; }
   .pa-recherche { width: 100%; }
   .pa-barre__droite { width: 100%; }
   .pa-barre__droite .pf-btn { width: 100%; }

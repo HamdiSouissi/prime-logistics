@@ -121,7 +121,8 @@ export async function ouvrirFactures() {
   const aucune = donnees.factures.length === 0 ? el('p', { className: 'pf-gris', text: 'Aucune facture pour le moment.' }) : null;
 
   if (window.matchMedia('(max-width: 767px)').matches) {
-    corps.replaceChildren(
+    // replaceChildren écrirait « null » pour un bloc absent.
+    corps.replaceChildren(...[
       el('h1', { text: 'Vos factures' }),
       prochain,
       aucune ?? el('div', { className: 'pf-carte pf-infos' }, donnees.factures.map((f) => el('div', { className: 'pf-facture' }, [
@@ -135,7 +136,7 @@ export async function ouvrirFactures() {
       carteEmail(),
       fin,
       liensLegaux(),
-    );
+    ].filter(Boolean));
     return;
   }
 
