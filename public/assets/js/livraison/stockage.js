@@ -2,6 +2,7 @@
 // Base `prime-livraison`, v1, avec repli mémoire si IndexedDB est indisponible.
 
 import { show } from '../ui/island.js';
+import { nomBaseCompte } from '../storage.js';
 
 const NOM_BASE = 'prime-livraison';
 const VERSION_BASE = 1;
@@ -10,6 +11,7 @@ const STORES = ['config', 'chargements', 'livraisons', 'photos', 'produits', 'me
 const memoire = new Map(STORES.map((s) => [s, new Map()]));
 const metaMemoOnly = new Set();
 let dbPromise = null;
+let dbNom = null;
 let idbIndisponible = false;
 let avertissementAffiche = false;
 let autoIncMemo = 1;
@@ -31,14 +33,18 @@ function avertirStockageIndispo() {
 
 function ouvrirDb() {
   if (idbIndisponible) return Promise.resolve(null);
-  if (dbPromise) return dbPromise;
+  const nom = nomBaseCompte(NOM_BASE);
+  if (dbPromise && dbNom === nom) return dbPromise;
+  // Autre compte : la mémoire du précédent ne le suit pas.
+  if (dbNom !== null && dbNom !== nom) memoire.forEach((table) => table.clear());
+  dbNom = nom;
   if (typeof indexedDB === 'undefined') {
     avertirStockageIndispo();
     return Promise.resolve(null);
   }
   dbPromise = new Promise((resolve) => {
     try {
-      const req = indexedDB.open(NOM_BASE, VERSION_BASE);
+      const req = indexedDB.open(nom, VERSION_BASE);
       req.onupgradeneeded = (event) => {
         const db = event.target.result;
         if (!db.objectStoreNames.contains('config')) db.createObjectStore('config');

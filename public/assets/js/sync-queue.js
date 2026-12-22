@@ -10,6 +10,7 @@
 import { apiRequest } from './api.js';
 import { getApercu, getUtilisateur } from './auth.js';
 import { estEnLigne, surConnectivite } from './connectivite.js';
+import { nomBaseCompte } from './storage.js';
 
 const BASE = 'prime-sync';
 const STORE = 'file';
@@ -24,6 +25,7 @@ const DUREE_MIN_AVANT_ABANDON_MS = 24 * 3600 * 1000;
 const STATUTS_ACQUITTES = ['recu', 'doublon', 'refuse'];
 
 let dbPromise = null;
+let dbNom = null;
 let envoiEnCours = null;
 let dernierSeq = 0;
 let echecsConsecutifs = 0;
@@ -57,9 +59,11 @@ export function lireRefus() {
 }
 
 function ouvrir() {
-  if (dbPromise) return dbPromise;
+  const nom = nomBaseCompte(BASE);
+  if (dbPromise && dbNom === nom) return dbPromise;
+  dbNom = nom;
   dbPromise = new Promise((resolve, reject) => {
-    const requete = globalThis.indexedDB?.open(BASE, 2);
+    const requete = globalThis.indexedDB?.open(nom, 2);
     if (!requete) {
       dbPromise = null;
       reject(new Error('IndexedDB indisponible'));

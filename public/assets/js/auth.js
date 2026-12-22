@@ -10,7 +10,7 @@
 // le rappel d'expiration via onSessionExpired() de api.js ; api.js ne
 // connaît pas auth.js, il appelle seulement le rappel sur HTTP 401.
 
-import { rattacherStockage } from './storage.js';
+import { AUCUN_COMPTE, nomBaseCompte, rattacherStockage, STORAGE_PREFIX } from './storage.js';
 import { apiRequest, invaliderCacheApi, onSessionExpired, setCsrfToken } from './api.js';
 // Perf : planning-actions.js (bureau) n'est plus importé ici ; il écoute cet évènement s'il est chargé.
 const viderCachePlanning = () => window.dispatchEvent(new Event('pl:vider-cache-planning'));
@@ -123,6 +123,8 @@ export function initAuth() {
       // V1.7 : un autre compte sur ce téléphone repart de ses propres données locales.
       if (utilisateur?.id && apercu === null && rattacherStockage(utilisateur.id)) {
         globalThis.location.reload();
+        // Rien d'autre ne doit s'exécuter : la page repart avec les données de ce compte.
+        return new Promise(() => {});
       }
       if (utilisateur?.id) {
         await synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: apercu !== null });
@@ -375,20 +377,31 @@ function viderBase(nom) {
   });
 }
 
-/** Retire du navigateur les données métier et personnelles (localStorage + IndexedDB). */
+/**
+ * Retire du navigateur les données métier et personnelles du compte qui se déconnecte
+ * (localStorage + IndexedDB). Ce qui appartient aux autres comptes du téléphone reste.
+ */
 export async function purgerDonneesLocales() {
+  let compte = null;
+  try { compte = localStorage.getItem(`${STORAGE_PREFIX}:compte`); } catch { /* stockage indisponible */ }
+  const bases = BASES_PERSONNELLES.map((nom) => nomBaseCompte(nom));
+  // Clés mises de côté pour un autre compte : `…:dev:<id>`, `…:live-tour:prod:<id>`…
+  const miseDeCote = new RegExp(`^${STORAGE_PREFIX}:(?:(?:live-tour|settings):)?(?:dev|prod):(.+)$`);
+  const aGarder = [...CLES_CONSERVEES, `${STORAGE_PREFIX}:compte-historique`];
   try {
     const cles = [];
     for (let i = 0; i < localStorage.length; i += 1) {
       const cle = localStorage.key(i);
       if (typeof cle !== 'string') continue;
       const metier = cle.startsWith('prime-logistics') || cle.startsWith('pl-');
-      if (metier && !CLES_CONSERVEES.includes(cle)) cles.push(cle);
+      const autre = miseDeCote.exec(cle)?.[1];
+      if (metier && !aGarder.includes(cle) && (!autre || autre === compte)) cles.push(cle);
     }
     cles.forEach((cle) => localStorage.removeItem(cle));
+    if (compte) localStorage.setItem(`${STORAGE_PREFIX}:compte`, AUCUN_COMPTE);
   } catch { /* stockage indisponible */ }
   try { sessionStorage.clear(); } catch { /* stockage indisponible */ }
-  await Promise.all(BASES_PERSONNELLES.map((nom) => viderBase(nom)));
+  await Promise.all(bases.map((nom) => viderBase(nom)));
 }
 
 /** V1.4 : l'encadrement (admin, dispatcher) atterrit sur l'onglet Tournées (tracés de chaque tournée). */

@@ -2,7 +2,7 @@
 // Les fonctions pures en fin de fichier sont testables sans navigateur ni réseau.
 
 import { restoreTour } from './live-tour.js';
-import { loadLiveTour, STORAGE_PREFIX } from './storage.js';
+import { loadLiveTour, nomBaseCompte, STORAGE_PREFIX } from './storage.js';
 
 const DB_NAME = 'prime-logistics-history';
 const DB_VERSION = 1;
@@ -16,7 +16,7 @@ function openDb() {
       reject(new Error('IndexedDB indisponible'));
       return;
     }
-    const request = factory.open(DB_NAME, DB_VERSION);
+    const request = factory.open(nomBaseCompte(DB_NAME), DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {

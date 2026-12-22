@@ -293,6 +293,8 @@ export function renderPassword(root) {
         }
         await purgerDonneesLocales();
         apresDeconnexion();
+        // Mémoire de l'application repartie de zéro pour le compte suivant.
+        globalThis.location?.reload();
       },
     },
   });
