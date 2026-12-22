@@ -49,34 +49,44 @@ function openAdd(mode) {
 export async function planTour(options = {}) {
   // État courant (et non le dernier rendu de l'accueil) : planTour est aussi appelé depuis la tournée.
   const state = getState();
+  const silencieux = options.silencieux === true;
+  const stopsPourCalcul = Array.isArray(options.stops) ? options.stops : state?.stops;
   // V1.2 M4b : le dépôt de l'affectation (entreprise) remplace celui du téléphone
   // pour le calcul, sans toucher aux Réglages du téléphone.
   const depot = options.depot ?? state.depot;
   // V1.28 lot 2 : `tenterMalgreHorsLigne` (préparation d'une affectation pendant
   // que la sonde croit l'appli hors ligne) tente le calcul quand même ; une réponse
   // serveur, même une erreur, prouve que le réseau fonctionne (cf. api.js).
-  if (!state || state.loading || (state.offline && options.tenterMalgreHorsLigne !== true) || !depot || state.stops.length === 0) return;
+  if (!state || state.loading || (state.offline && options.tenterMalgreHorsLigne !== true) || !depot || !stopsPourCalcul?.length) {
+    return silencieux ? null : undefined;
+  }
   const fixedOrder = Array.isArray(options.fixedOrder) ? options.fixedOrder : null;
+  const prevServeurPlaceIds = options.affectationId && state.tour?.affectationId === options.affectationId
+    && Array.isArray(state.tour?.serveurPlaceIds)
+    ? state.tour.serveurPlaceIds
+    : null;
 
-  if (fixedOrder) setState({ loading: 'reorder', error: null });
-  else setState({ loading: 'optimize', error: null, tour: null });
+  if (!silencieux) {
+    if (fixedOrder) setState({ loading: 'reorder', error: null });
+    else setState({ loading: 'optimize', error: null, tour: null });
+  }
 
-  const capsule = afficherCapsuleActivite({
+  const capsule = silencieux ? null : afficherCapsuleActivite({
     titre: fixedOrder ? 'Enregistrement de votre ordre…' : 'Calcul de la meilleure tournée…',
-    detail: `${state.stops.length} point${state.stops.length > 1 ? 's' : ''} · calcul avec le trafic`,
+    detail: `${stopsPourCalcul.length} point${stopsPourCalcul.length > 1 ? 's' : ''} · calcul avec le trafic`,
   });
-  const timeout = creerTimeoutAbort(20_000);
+  const timeout = creerTimeoutAbort(options.timeoutMs ?? 20_000);
 
   try {
     const settings = state.settings ?? {};
-    const learned = await predictionInputs(settings, state.stops).catch(() => ({
-      serviceS: state.stops.map(() => Number(settings.serviceS) || 1200),
+    const learned = await predictionInputs(settings, stopsPourCalcul).catch(() => ({
+      serviceS: stopsPourCalcul.map(() => Number(settings.serviceS) || 1200),
       legFactors: {},
       learnedTours: 0,
     }));
     const result = await apiRequest('optimize', {
       depot: { lat: depot.lat, lng: depot.lng },
-      stops: state.stops.map((stop, index) => ({
+      stops: stopsPourCalcul.map((stop, index) => ({
         id: stop.id,
         label: stop.label,
         lat: stop.lat,
@@ -95,25 +105,48 @@ export async function planTour(options = {}) {
       ...(settings.home ? { home: { lat: settings.home.lat, lng: settings.home.lng } } : {}),
       ...(fixedOrder ? { fixed_order: fixedOrder } : {}),
     }, { signal: timeout.signal });
-    const serviceById = Object.fromEntries(state.stops.map((stop, index) => [stop.id, learned.serviceS[index]]));
-    const tour = toTourModel(result, state.stops, { serviceById, optimal: options.optimal ?? null, depot });
+    const serviceById = Object.fromEntries(stopsPourCalcul.map((stop, index) => [stop.id, learned.serviceS[index]]));
+    const tour = toTourModel(result, stopsPourCalcul, { serviceById, optimal: options.optimal ?? null, depot });
     // V1.2 M4b : la tournée calculée porte son affectation (statut de la carte, sync en M5).
     tour.affectationId = typeof options.affectationId === 'string' ? options.affectationId : null;
+    // V1.6 (M9) : référence des points serveur connue au moment du calcul (survit à la fermeture).
+    if (Array.isArray(options.serveurPlaceIds)) {
+      tour.serveurPlaceIds = options.serveurPlaceIds.map(String);
+    } else if (prevServeurPlaceIds) {
+      tour.serveurPlaceIds = [...prevServeurPlaceIds];
+    }
     // Recette M4e : le dépôt réellement utilisé (entreprise ou téléphone) suit la
     // tournée, pour cadrer la carte sur le dépôt + tous les arrêts.
     tour.depot = depot;
+    if (silencieux) {
+      const now = getState();
+      if (now.liveTour || now.tourEdit || (options.affectationId && now.tour?.affectationId !== options.affectationId)) {
+        return null;
+      }
+      // Remplace stops et tour ensemble : l'ancienne tournée est gardée intacte jusqu'ici.
+      setState({
+        stops: stopsPourCalcul,
+        tour,
+        screen: now.screen,
+        highlightedStopId: null,
+        fitToken: now.fitToken + 1,
+        ...(fixedOrder ? {} : { optimizedTour: null }),
+      });
+      return tour;
+    }
     await capsule.succes(fixedOrder ? 'Ordre enregistré' : 'Tournée optimisée');
     setState({
       loading: null,
       error: null,
       tour,
-      screen: SCREENS.TOUR,
+      screen: options.garderEcran ? getState().screen : SCREENS.TOUR,
       highlightedStopId: null,
       fitToken: state.fitToken + 1,
       ...(fixedOrder ? {} : { optimizedTour: null }),
     });
     return tour;
   } catch (error) {
+    if (silencieux) return null;
     await capsule.fermer();
     const estTimeout = timeout.estTimeout() || error?.name === 'AbortError';
     if (fixedOrder) {

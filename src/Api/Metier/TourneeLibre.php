@@ -320,7 +320,7 @@ $router->register('tourneelibre.reutiliser', static function (Request $request) 
     $entrepriseId = (string) $session['entreprise_id'];
 
     $stmt = $pdo->prepare(
-        'SELECT t.id, t.tournee_type_id, t.fin_reelle, tt.id AS tt_existe
+        'SELECT t.id, t.affectation_id, t.tournee_type_id, t.fin_reelle, tt.id AS tt_existe
          FROM tournees t
          LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
          WHERE t.entreprise_id = ? AND t.id = ?'
@@ -345,18 +345,28 @@ $router->register('tourneelibre.reutiliser', static function (Request $request) 
             Response::error('INVALID_POINTS', 'Sélectionnez entre 1 et 50 points.', 400);
         }
     } else {
-        if (!empty($tournee['tt_existe'])) {
-            $ptsStmt = $pdo->prepare(
-                'SELECT lieu_id FROM tournees_types_lieux WHERE tournee_type_id = ? ORDER BY position ASC'
-            );
-            $ptsStmt->execute([(string) $tournee['tt_existe']]);
-        } else {
-            $ptsStmt = $pdo->prepare(
-                'SELECT lieu_id FROM arrets WHERE entreprise_id = ? AND tournee_id = ? ORDER BY position ASC'
-            );
-            $ptsStmt->execute([$entrepriseId, $tourneeId]);
+        $origineIds = [];
+        if (!empty($tournee['affectation_id'])) {
+            $affRow = (new \PrimeLogistics\Repositories\AffectationsRepository($pdo, $entrepriseId))->find((string) $tournee['affectation_id']);
+            if ($affRow !== null) {
+                $eff = (new \PrimeLogistics\Repositories\PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs([$affRow])[(string) $affRow['id']] ?? [];
+                $origineIds = array_map(static fn (array $l): string => (string) $l['id'], $eff);
+            }
         }
-        $origineIds = $ptsStmt->fetchAll(\PDO::FETCH_COLUMN);
+        if ($origineIds === []) {
+            if (!empty($tournee['tt_existe'])) {
+                $ptsStmt = $pdo->prepare(
+                    'SELECT lieu_id FROM tournees_types_lieux WHERE tournee_type_id = ? ORDER BY position ASC'
+                );
+                $ptsStmt->execute([(string) $tournee['tt_existe']]);
+            } else {
+                $ptsStmt = $pdo->prepare(
+                    'SELECT lieu_id FROM arrets WHERE entreprise_id = ? AND tournee_id = ? ORDER BY position ASC'
+                );
+                $ptsStmt->execute([$entrepriseId, $tourneeId]);
+            }
+            $origineIds = $ptsStmt->fetchAll(\PDO::FETCH_COLUMN);
+        }
 
         $pointsActifs = [];
         foreach ((new LieuxRepository($pdo, $entrepriseId))->list() as $lieu) {

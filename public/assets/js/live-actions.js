@@ -11,6 +11,7 @@ import {
 } from './livraison/chargement.js';
 import { arretPourSync, enregistrerEvenement, retirerEvenement, retirerOperationsTournee } from './sync-queue.js';
 import { arreterPartagePosition, demarrerPartagePosition } from './live-position.js';
+import { arreterSuiviPoints, demarrerSuiviPoints } from './live-points.js';
 import { learnFromTour, predictionInputs } from './core/learning.js';
 import {
   applyStopAction, completeTour, createTour, distanceM, freezePrediction, nextStop, predictionLocale,
@@ -103,6 +104,7 @@ export function startPositionWatchIfLive() {
   if (!live || !['in_progress', 'paused'].includes(live.status)) return;
   startPositionWatch();
   demarrerPartagePosition();
+  demarrerSuiviPoints();
   void acquireWakeLock();
 }
 
@@ -122,6 +124,7 @@ export async function startLiveTour() {
     // V1.1.2 D2 : la reprise depuis l'accueil relance aussi le suivi continu.
     startPositionWatch();
     demarrerPartagePosition();
+    demarrerSuiviPoints();
     setState({ screen: SCREENS.LIVE, highlightedStopId: nextStop(state.liveTour)?.id ?? null });
     return;
   }
@@ -218,6 +221,7 @@ export async function startLiveTour() {
   startPositionWatch();
   // V1.3 : le partage de position vers le bureau (RGPD : tournée en cours seulement).
   demarrerPartagePosition();
+  demarrerSuiviPoints();
   void acquireWakeLock();
   void demarrerChargementSiRequis(liveTour);
 }
@@ -319,6 +323,7 @@ export async function resumeLiveTour() {
   startPositionWatch();
   // V1.3 : le partage de position vers le bureau reprend à la reprise de la pause.
   demarrerPartagePosition();
+  demarrerSuiviPoints();
   setState({ liveTour: updated, fitToken: state.fitToken + 1 });
   window.clearInterval(pauseIslandTimer);
   pauseIslandTimer = 0;
@@ -347,6 +352,7 @@ export async function discardLiveTour() {
   stopPositionWatch();
   // V1.3 : RGPD — l'envoi de la position s'arrête immédiatement à l'abandon.
   arreterPartagePosition();
+  arreterSuiviPoints();
   setState({
     liveTour: null,
     screen: SCREENS.HOME,
@@ -380,6 +386,7 @@ export async function abandonnerTourneeSupprimee({ tourId = '', affectationId = 
   releaseWakeLock();
   stopPositionWatch();
   arreterPartagePosition();
+  arreterSuiviPoints();
   clearLiveTour(environment());
   setState({
     liveTour: null,
@@ -865,6 +872,23 @@ async function replanRemaining({ fixedOrder = null, signal = null } = {}) {
 }
 
 /** Réoptimise les arrêts restants depuis la position actuelle, avec le trafic. */
+/**
+ * V1.6 (M11) — Recalcule tracé, heures de passage et fin prévue après ajout ou retrait d'un point
+ * par le bureau pendant une tournée en cours, sans modifier l'ordre reçu du serveur.
+ */
+export async function recalculerApresModificationPoints() {
+  const tour = getState().liveTour;
+  if (!tour || tour.status !== 'in_progress') return null;
+  const split = liveSplit(tour);
+  const fixedOrder = split.movable.map((s) => s.id);
+  if (fixedOrder.length === 0) return null;
+  try {
+    return await replanRemaining({ fixedOrder });
+  } catch {
+    return null;
+  }
+}
+
 export async function recalculateTraffic(bouton = null) {
   const tour = getState().liveTour;
   const restants = (tour?.stops ?? []).filter((s) => ['pending', 'en_route', 'arrived'].includes(s.status)).length;
@@ -1003,6 +1027,7 @@ export async function finishLiveTour() {
   stopPositionWatch();
   // V1.3 : RGPD — l'envoi de la position s'arrête immédiatement à la fin.
   arreterPartagePosition();
+  arreterSuiviPoints();
   const completed = completeTour(liveTour, position);
   await enregistrerEvenement({
     type: 'fin_tournee',

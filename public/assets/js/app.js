@@ -47,6 +47,7 @@ import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
 import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
 import { demarrerConnectivite, estEnLigne, forcerReconnexion, surConnectivite } from './connectivite.js';
 import { demarrerPartagePosition } from './live-position.js';
+import { demarrerSuiviPoints } from './live-points.js';
 import { show } from './ui/island.js';
 import { apiRequest } from './api.js';
 import { VERSION_APPLI } from './version.js';
@@ -972,6 +973,8 @@ subscribe(() => {
 });
 
 demarrerConnectivite();
+// V1.6 (point 7) : purge des copies hors ligne de lettres de voiture de plus de 7 jours, sans bloquer l'affichage.
+void import('./lettre-voiture.js').then((m) => m.purgerCopiesLettres?.()).catch(() => {});
 
 // V1.2 M5 : Dynamic Island après un envoi réussi depuis la file.
 window.addEventListener('pl-sync', async (event) => {
@@ -1177,6 +1180,7 @@ function boot(stored, outcome) {
   if (['in_progress', 'paused'].includes(liveTour?.status)) {
     startPositionWatch();
     demarrerPartagePosition();
+    demarrerSuiviPoints();
   }
   markLoaderTask('state');
 }

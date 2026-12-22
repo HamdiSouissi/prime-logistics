@@ -5,6 +5,8 @@
 // Données : historique.tournees / historique.detail / tours.reopen (serveur).
 
 import { clear, el } from '../ui/dom.js';
+import { ajouterBoutonDeplacer } from '../ui/deplacer-points.js';
+import { boutonLettreVoiture } from '../lettre-voiture.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { getConfigLivraison } from '../auth.js';
 import { ouvrirFicheLivraison } from '../livraison/fiche.js';
@@ -894,7 +896,13 @@ function blocDetail() {
     el('div', { className: 'hi-kpi__val num', text: reel }),
     el('div', { className: 'hi-kpi__prevu num', text: `prévu ${prevu}` }),
   ]);
-  const blocs = [enTete, infos];
+  const btnLv = boutonLettreVoiture({
+    type: 'tournee',
+    tourneeId: d.type === 'tournee' ? d.id : null,
+    affectationId: d.type === 'affectation' ? d.id : (d.affectation_id ?? null),
+    classe: 'hi-btn',
+  });
+  const blocs = [enTete, infos, btnLv].filter(Boolean);
   if (d.type === 'tournee') {
     blocs.push(el('div', { className: 'hi-kpis' }, [
       kpi('Départ', d.depart_prevu ?? '—', heure(d.depart_reel)),
@@ -938,6 +946,21 @@ function blocDetail() {
           e.preventDefault();
           ouvrir();
         }
+      });
+    }
+    // V1.6 : « Replanifier » un arrêt en échec ou non visité (nouveau passage dans une autre tournée).
+    const estReplanifiable = d.id && a.lieu_id && !a.supprime && ['echec', 'non_visite'].includes(a.statut) && d.statut !== 'en_cours';
+    if (estReplanifiable) {
+      ajouterBoutonDeplacer(ligne, {
+        lieu: { id: a.lieu_id, nom: a.nom },
+        source: {
+          ...(d.type === 'affectation' ? { affectation_id: d.id } : { tournee_id: d.id }),
+          nom: d.tournee?.nom ?? d.tournee_nom ?? d.nom ?? '',
+          chauffeur_nom: d.chauffeur?.nom ?? d.chauffeur_nom ?? '',
+          statut: d.type === 'affectation' ? 'non_faite' : d.statut,
+        },
+        date: d.date ?? null,
+        libelle: 'Replanifier',
       });
     }
     return ligne;
@@ -1110,6 +1133,15 @@ export function ouvrirHistorique() {
   rafraichir();
   setState({ screen: SCREENS.HISTORIQUE });
   void charger();
+}
+
+/** Rafraîchit la liste de l'historique (et le détail ouvert s'il y en a un). */
+export async function rafraichirHistorique() {
+  const ligneOuverte = etat.detail?.ligne ?? null;
+  await charger();
+  if (ligneOuverte && etat.detail?.ligne?.id === ligneOuverte.id) {
+    await ouvrirDetail(ligneOuverte);
+  }
 }
 
 /** Quitte l'écran : la carte est rendue au reste de l'application. */

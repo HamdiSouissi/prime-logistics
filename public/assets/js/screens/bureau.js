@@ -3,6 +3,7 @@
 // phrase d'explication et aucune donnée (jamais de chiffres fictifs).
 // « Points » rejoint le carnet des lieux au lot suivant du design.
 
+import { boutonLettreVoiture, ouvrirLettreVoiture } from '../lettre-voiture.js';
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
 import { getConfigLivraison, getEntreprise } from '../auth.js';
@@ -10,10 +11,12 @@ import { iconeLv } from '../livraison/ui.js';
 import { fermerFicheBureau, ouvrirFicheLivraison } from '../livraison/fiche.js';
 import { couleurTournee, nomCourt, prenomDe } from '../bureau-format.js';
 import { showToast } from '../ui/toast.js';
+import { ajouterBoutonDeplacer } from '../ui/deplacer-points.js';
 import { getState, SCREENS, setState } from '../state.js';
 import {
   arreterEnDirect,
   cadrerFenetreBureau,
+  chargerEnDirect,
   couperAuPoint,
   demanderTraceTournee,
   demarrerEnDirect,
@@ -200,7 +203,13 @@ function renderDetailTournee(root, tour) {
       className: 'pill pg',
       on: { click: () => centrerCarte?.(true) },
     }, [svgCentrer(), document.createTextNode('Centrer')]),
-  ]);
+    boutonLettreVoiture({
+      type: 'tournee',
+      tourneeId: String(tour.id).startsWith('affectation-') ? null : tour.id,
+      affectationId: tour.affectation_id ?? null,
+      classe: 'pill pg',
+    }),
+  ].filter(Boolean));
 
   const activiteActive = Boolean(getConfigLivraison()?.activite);
   const arrets = tour.arrets ?? [];
@@ -351,6 +360,59 @@ function renderDetailTournee(root, tour) {
       el('span', { className: 'ell sd-stop-body sd-stop-name', text: arret.nom || `Arrêt ${num}` }),
       el('span', { className: 'num sub sd-stop-time', text: heurePrevue !== '—' ? `~${heurePrevue}` : '—' }),
     ]);
+  });
+
+  // V1.6 : « ⇄ Déplacer » sur chaque arrêt à venir, en échec ou non visité (jamais sur place ni livré),
+  // et bouton « Lettre de voiture » par arrêt (M7).
+  const tourneeIdReel = String(tour.id).startsWith('affectation-') ? null : tour.id;
+  const affIdReel = tour.affectation_id ?? null;
+  const sourceDeplacement = {
+    affectation_id: affIdReel ?? undefined,
+    tournee_id: tourneeIdReel ?? undefined,
+    nom: tour.tournee_type?.nom ?? '',
+    chauffeur_nom: tour.chauffeur?.nom ?? '',
+    statut: tour.statut,
+    ponctuelle: Boolean(tour.tournee_type?.ponctuelle),
+  };
+  arrets.forEach((arret, index) => {
+    const ligne = lignesArrets[index];
+    if (!ligne || !arret.lieu_id) return;
+    if (tour.statut !== 'terminee') {
+      const deplacable = ['a_venir', 'echec', 'saute'].includes(arret.statut)
+        && !arret.arrivee_reelle && arret.livraison?.statut !== 'en_cours';
+      if (deplacable && (sourceDeplacement.affectation_id || sourceDeplacement.tournee_id)) {
+        ajouterBoutonDeplacer(ligne, {
+          lieu: { id: arret.lieu_id, nom: arret.nom },
+          source: sourceDeplacement,
+          date: tour.date ?? null,
+          libelle: arret.statut === 'a_venir' ? 'Déplacer' : 'Replanifier',
+          onFini: () => { void chargerEnDirect({ initial: false }); },
+        });
+      }
+    }
+    if (tourneeIdReel || affIdReel) {
+      ligne.append(el('button', {
+        type: 'button',
+        className: 'dp-bouton lv-bouton-arret',
+        attrs: {
+          'aria-label': `Lettre de voiture pour ${arret.nom || 'ce point'}`,
+          title: 'Lettre de voiture de ce point',
+        },
+        text: '📄',
+        on: {
+          click: (event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            ouvrirLettreVoiture({
+              type: 'point',
+              tourneeId: tourneeIdReel,
+              affectationId: affIdReel,
+              lieuId: arret.lieu_id,
+            });
+          },
+        },
+      }));
+    }
   });
 
   const departTxt = heureCourte(tour.depart_reel || tour.depart_prevu);

@@ -63,6 +63,16 @@ final class ArretsRepository extends Repository
         return $ligne !== null ? (string) $ligne['id'] : null;
     }
 
+    /** V1.6 — Signale au téléphone que les points de la tournée ont changé (sans la migration 023 : sans effet). */
+    public function incrementerRevision(string $tourneeId): void
+    {
+        try {
+            $this->run('UPDATE tournees SET points_revision = points_revision + 1 WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $tourneeId]);
+        } catch (\PDOException) {
+            // colonne absente : migration 023 pas encore passée
+        }
+    }
+
     public function upsert(string $tourneeId, string $arretId, string $lieuId, int $position): void
     {
         if ($this->find($tourneeId, $arretId) !== null) {

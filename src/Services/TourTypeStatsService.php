@@ -195,6 +195,63 @@ final class TourTypeStatsService
         return $this->estimerDuree($entreprise, $points, [])['duree_s'];
     }
 
+    /**
+     * V1.6 (M8) — Durées estimées par affectation en tenant compte des points réels (affectations_points).
+     * Pour une affectation sans écart, réutilise la durée estimée de sa tournée type (historique compris).
+     *
+     * @param list<array<string, mixed>> $affectations
+     * @return array<string, int> par affectation_id
+     */
+    public function dureesEstimeesAffectations(string $entrepriseId, array $affectations): array
+    {
+        if ($affectations === []) {
+            return [];
+        }
+        $ttIds = array_map(static fn (array $r): string => (string) $r['tournee_type_id'], $affectations);
+        $baseDurees = $this->dureesEstimeesTourneesTypes($entrepriseId, $ttIds);
+        $ptsRepo = new \PrimeLogistics\Repositories\PointsAffectationRepository($this->pdo, $entrepriseId);
+        if (!$ptsRepo->tablePresente()) {
+            $out = [];
+            foreach ($affectations as $a) {
+                $out[(string) $a['id']] = $baseDurees[(string) $a['tournee_type_id']] ?? 0;
+            }
+
+            return $out;
+        }
+        $affIds = array_map(static fn (array $a): string => (string) $a['id'], $affectations);
+        $marques = implode(', ', array_fill(0, count($affIds), '?'));
+        $st = $this->pdo->prepare("SELECT DISTINCT affectation_id FROM affectations_points WHERE affectation_id IN ($marques)");
+        $st->execute($affIds);
+        $avecEcarts = array_fill_keys(array_map('strval', $st->fetchAll(\PDO::FETCH_COLUMN)), true);
+        if ($avecEcarts === []) {
+            $out = [];
+            foreach ($affectations as $a) {
+                $out[(string) $a['id']] = $baseDurees[(string) $a['tournee_type_id']] ?? 0;
+            }
+
+            return $out;
+        }
+        $aRecalculer = array_values(array_filter($affectations, static fn (array $a): bool => isset($avecEcarts[(string) $a['id']])));
+        $effectifs = $ptsRepo->lieuxEffectifs($aRecalculer);
+        $entreprise = $this->entreprise($entrepriseId);
+        $out = [];
+        foreach ($affectations as $a) {
+            $aid = (string) $a['id'];
+            if (!isset($avecEcarts[$aid])) {
+                $out[$aid] = $baseDurees[(string) $a['tournee_type_id']] ?? 0;
+                continue;
+            }
+            $pts = array_map(static fn (array $l): array => [
+                'lat' => $l['lat'] !== null ? (float) $l['lat'] : null,
+                'lng' => $l['lng'] !== null ? (float) $l['lng'] : null,
+                'type' => (string) ($l['type'] ?? 'magasin'),
+            ], $effectifs[$aid] ?? []);
+            $out[$aid] = $this->estimerDuree($entreprise, $pts, [])['duree_s'];
+        }
+
+        return $out;
+    }
+
     private function entreprise(string $entrepriseId): array
     {
         if (isset($this->entreprisesCache[$entrepriseId])) {

@@ -3,6 +3,7 @@
 // Mobile : feuille de verre par-dessus Tournée libre (90 % de hauteur).
 
 import { clear, el } from '../ui/dom.js';
+import { basUtile, bornerFenetre } from '../ui/zone-bureau.js';
 import { getMapInstance, getRepartitionLayer } from '../map.js';
 import { notifierBureau } from '../liquid-glass.js';
 import { normalizeSearchKey } from '../storage.js';
@@ -105,8 +106,9 @@ export function fusionnerSelectionPoints(pointsInitiaux, selectionOrdonneeIds, p
 /** Ferme la mini-fenêtre sans valider. */
 export function fermerSelecteurPoints() {
   if (!etatPopup) return;
-  const { panneau, minuteur, onKey, onResize, onFermer } = etatPopup;
+  const { panneau, minuteur, onKey, onResize, onFermer, suivi } = etatPopup;
   if (minuteur) window.clearTimeout(minuteur);
+  suivi?.disconnect();
   window.removeEventListener('keydown', onKey, true);
   window.removeEventListener('resize', onResize);
   panneau.remove();
@@ -171,11 +173,14 @@ export function ouvrirSelecteurPoints({ places = [], selectionInitiale = [], anc
       ? Math.min(Math.round(rect.right + 12), Math.max(16, window.innerWidth - largeur - 16))
       : 420;
     const top = rect ? Math.round(rect.top) : 44;
-    const height = rect ? Math.round(rect.height) : Math.max(320, window.innerHeight - 144);
+    const g = bornerFenetre(
+      { x: left, y: top, w: largeur, h: rect ? Math.round(rect.height) : Math.max(320, basUtile() - top) },
+      { largeurMin: largeur, hauteurMin: 280, hautMin: 40 },
+    );
     panneau.style.left = `${left}px`;
-    panneau.style.top = `${top}px`;
+    panneau.style.top = `${g.y}px`;
     panneau.style.width = `${largeur}px`;
-    panneau.style.height = `${height}px`;
+    panneau.style.height = `${g.h}px`;
   };
 
   // Poignée mobile + barre de titre avec uniquement la pastille fermer.
@@ -472,8 +477,14 @@ export function ouvrirSelecteurPoints({ places = [], selectionInitiale = [], anc
 
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', onResize);
+  // Suit la fenêtre parente quand elle bouge ou change de taille.
+  let suivi = null;
+  if (ancreEl && typeof MutationObserver === 'function') {
+    suivi = new MutationObserver(() => positionnerPanneau());
+    suivi.observe(ancreEl, { attributes: true, attributeFilter: ['style', 'class'] });
+  }
 
-  etatPopup = { panneau, minuteur: 0, onKey, onResize, onFermer };
+  etatPopup = { panneau, minuteur: 0, onKey, onResize, onFermer, suivi };
 
   appliquerFiltre();
   synchroniserCasesEtPied();

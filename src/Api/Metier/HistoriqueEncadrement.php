@@ -260,6 +260,7 @@ $router->register('historique.detail', static function (Request $request) use ($
             'depart_prevu' => $a['depart_prevu'] !== null ? substr((string) $a['depart_prevu'], 0, 5) : null,
             'arrets' => array_map(static fn (array $l): array => [
                 'ordre' => (int) $l['position'] + 1,
+                'lieu_id' => (string) $l['id'],
                 'nom' => (string) $l['nom'],
                 'adresse' => $l['adresse'],
                 'lat' => $l['lat'] !== null ? (float) $l['lat'] : null,
@@ -324,6 +325,7 @@ $router->register('historique.detail', static function (Request $request) use ($
             $aid = (string) $a['arret_id'];
             return [
                 'id' => $aid,
+                'lieu_id' => $a['lieu_id'] !== null ? (string) $a['lieu_id'] : null,
                 'ordre_prevu' => (int) $a['position'] + 1,
                 'numero' => $a['numero'] ?? null,
                 'type' => $a['type'] ?? 'magasin',

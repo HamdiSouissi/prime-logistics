@@ -33,3 +33,5 @@ require __DIR__ . '/Metier/Livraison.php';
 require __DIR__ . '/Metier/Produits.php';
 require __DIR__ . '/Metier/Preparation.php';
 require __DIR__ . '/Metier/Medias.php';
+require __DIR__ . '/Metier/DeplacementPoints.php';
+require __DIR__ . '/Metier/LettreVoiture.php';

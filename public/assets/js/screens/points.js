@@ -12,6 +12,9 @@ import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
 import { clear, el, icon } from '../ui/dom.js';
+import { dateLocaleIso } from '../ui/format.js';
+import { ouvrirPanneau } from '../ui/lg-panel.js';
+import { ouvrirDeplacementPoints } from '../ui/deplacer-points.js';
 import { badgeNumero } from '../livraison/ui.js';
 import { creerChampHeure } from '../ui/heure-24h.js';
 import { showToast } from '../ui/toast.js';
@@ -453,6 +456,135 @@ function renderFichePoint(root, lieuInitial, onRetour) {
   ]);
 
   if (!estNouveau) {
+    const ouvrirDeplacementDepuisFiche = () => {
+      let jour = dateLocaleIso();
+      const lieuObj = { id: etat.id, nom: etat.nom };
+      const onDeplacementFini = () => {
+        derniersLieux = null;
+        void synchroniserCarnetLieux().catch(() => {});
+        notifierBureau('Tournée mise à jour');
+      };
+      const champDate = el('input', {
+        className: 'dp-date',
+        attrs: { type: 'date', value: jour, min: dateLocaleIso(), 'aria-label': 'Date d’origine' },
+      });
+      const zoneContenu = el('div', { className: 'dp-corps' });
+      let panneauApi = null;
+
+      const chargerOrigine = async () => {
+        zoneContenu.replaceChildren(el('p', { className: 'sub', text: 'Recherche des tournées…' }));
+        let cibles;
+        try {
+          const res = await apiRequest('points.tournees_cibles', { date: jour });
+          cibles = Array.isArray(res?.tournees) ? res.tournees : [];
+        } catch (err) {
+          // Point 3 : en cas d'erreur réseau/API, on affiche l'erreur et on s'arrête (jamais source: null !).
+          zoneContenu.replaceChildren(el('p', {
+            className: 'dp-erreur',
+            attrs: { role: 'alert' },
+            text: formaterErreurApi(err, 'Impossible de charger les tournées de cette date.'),
+          }));
+          return;
+        }
+        const contenant = cibles.filter((t) => (t.lieu_ids ?? []).map(String).includes(String(etat.id)));
+        if (contenant.length === 0) {
+          zoneContenu.replaceChildren(
+            el('p', { className: 'sub', text: 'Ce point n’est dans aucune tournée ce jour-là.' }),
+            el('button', {
+              type: 'button',
+              className: 'lv-btn lv-btn--principal',
+              text: 'Ajouter à une tournée',
+              on: {
+                click: () => {
+                  panneauApi?.fermer({ sansAnimation: true });
+                  ouvrirDeplacementPoints({
+                    lieux: [lieuObj],
+                    source: null,
+                    date: jour,
+                    libelleAction: 'Ajouter',
+                    onFini: onDeplacementFini,
+                  });
+                },
+              },
+            }),
+          );
+          return;
+        }
+        if (contenant.length === 1) {
+          const t = contenant[0];
+          zoneContenu.replaceChildren(
+            el('p', { className: 'sub', text: `Présent dans : ${t.nom} · ${t.chauffeur_nom}` }),
+            el('button', {
+              type: 'button',
+              className: 'lv-btn lv-btn--principal',
+              text: 'Déplacer vers une autre tournée',
+              on: {
+                click: () => {
+                  panneauApi?.fermer({ sansAnimation: true });
+                  ouvrirDeplacementPoints({
+                    lieux: [lieuObj],
+                    source: { affectation_id: t.affectation_id, tournee_id: t.tournee_id ?? undefined, nom: t.nom, chauffeur_nom: t.chauffeur_nom, statut: t.statut, ponctuelle: t.ponctuelle },
+                    date: jour,
+                    onFini: onDeplacementFini,
+                  });
+                },
+              },
+            }),
+          );
+          return;
+        }
+        zoneContenu.replaceChildren(
+          el('p', { className: 'sub', text: 'Ce point est présent dans plusieurs tournées. Choisissez la tournée d’origine :' }),
+          el('div', { className: 'gc' }, contenant.map((t) => el('button', {
+            type: 'button',
+            className: 'row',
+            text: `${t.nom} · ${t.chauffeur_nom}`,
+            on: {
+              click: () => {
+                panneauApi?.fermer({ sansAnimation: true });
+                ouvrirDeplacementPoints({
+                  lieux: [lieuObj],
+                  source: { affectation_id: t.affectation_id, tournee_id: t.tournee_id ?? undefined, nom: t.nom, chauffeur_nom: t.chauffeur_nom, statut: t.statut, ponctuelle: t.ponctuelle },
+                  date: jour,
+                  onFini: onDeplacementFini,
+                });
+              },
+            },
+          }))),
+        );
+      };
+
+      champDate.addEventListener('change', () => {
+        if (!champDate.value) return;
+        jour = champDate.value;
+        void chargerOrigine();
+      });
+
+      ouvrirPanneau({
+        titre: `Tournée pour ${etat.nom}`,
+        sousTitre: 'Choisissez la date d’origine',
+        largeur: 440,
+        construire: (corpsPan, api) => {
+          panneauApi = api;
+          corpsPan.append(
+            el('label', { className: 'dp-date-ligne' }, [
+              el('span', { className: 'dp-date-lib', text: 'Date d’origine' }),
+              champDate,
+            ]),
+            zoneContenu,
+          );
+          void chargerOrigine();
+        },
+      });
+    };
+    body.append(el('div', { className: 'gc' }, [
+      el('button', {
+        type: 'button',
+        className: 'row',
+        text: '⇄ Déplacer ou ajouter à une tournée',
+        on: { click: () => { ouvrirDeplacementDepuisFiche(); } },
+      }),
+    ]));
     body.append(el('div', { className: 'gc pt-danger-gc' }, [
       el('button', {
         type: 'button',

@@ -1,9 +1,12 @@
 // Consultation des fiches de livraison : mobile (§10.2), bureau 720 px et export PDF (§10.3).
 
+import { boutonLettreVoiture } from '../lettre-voiture.js';
+import { ouvrirDeplacementPoints } from '../ui/deplacer-points.js';
 import { el } from '../ui/dom.js';
 import { rendreFenetreLibre } from '../ui/fenetre-libre.js';
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
+import { SCREENS, getState } from '../state.js';
 import { show } from '../ui/island.js';
 import {
   badgeNumero,
@@ -986,14 +989,54 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
     on: { click: () => void lancerImpressionPdf(fiche, blobsLocaux) },
   });
   btnPdf.style.flex = 'none';
+  // V1.6 : lettre de voiture de ce seul point (masquée si la tournée est inconnue).
+  const btnLettre = boutonLettreVoiture({
+    type: 'point', tourneeId: fiche.tournee?.id ?? null, affectationId: fiche.tournee?.affectation_id ?? null, lieuId: point.id ?? null, classe: 'lv-pill w sm',
+  });
+  if (btnLettre) btnLettre.style.flex = 'none';
+  // V1.6 (M4) : si l'arrêt est en échec, bouton « ⇄ Déplacer » pour replanifier le point.
+  const estEchec = arret?.statut === 'echec' || liv?.statut === 'echec';
+  const btnDeplacer = estEchec && point?.id && (fiche.tournee?.id || fiche.tournee?.affectation_id)
+    ? el('button', {
+      type: 'button',
+      className: 'lv-pill w sm',
+      attrs: { 'aria-label': `Déplacer ${point.nom || 'ce point'} vers une autre tournée`, title: 'Déplacer vers une autre tournée' },
+      text: '⇄ Déplacer',
+      on: {
+        click: () => {
+          ouvrirDeplacementPoints({
+            lieux: [{ id: point.id, nom: point.nom || 'Point' }],
+            source: {
+              tournee_id: fiche.tournee?.id ?? undefined,
+              affectation_id: fiche.tournee?.affectation_id ?? undefined,
+              nom: fiche.tournee?.nom ?? '',
+              chauffeur_nom: fiche.tournee?.chauffeur_nom ?? '',
+              statut: fiche.tournee?.statut ?? 'en_cours',
+            },
+            date: fiche.tournee?.date ?? null,
+            onFini: () => {
+              fermerFicheBureau();
+              if (getState().screen === SCREENS.HISTORIQUE) {
+                void import('../screens/historique.js').then((m) => m.rafraichirHistorique?.()).catch(() => {});
+              }
+              void import('../live-direct.js').then((m) => m.chargerEnDirect?.({ initial: false })).catch(() => {});
+            },
+          });
+        },
+      },
+    })
+    : null;
+  if (btnDeplacer) btnDeplacer.style.flex = 'none';
 
   const titre = el('span', { className: 'tb-title ell', text: `${point.nom || 'Point'} · arrêt ${numeroArret(arret)}` });
   const tb = el('div', { className: 'tb' }, [
     badgeNum,
     titre,
     construireStatutTag(liv, arret, { avecHeure: true }),
+    btnDeplacer,
+    btnLettre,
     btnPdf,
-  ]);
+  ].filter(Boolean));
   tb.style.height = '52px';
 
   const colG = el('div', {});

@@ -1,5 +1,6 @@
 // V1.4 — Fenêtre libre façon macOS (fiche d'un point côté bureau, état indépendant de lg-windows.js).
 import { estMouvementReduit } from '../lg-animations.js';
+import { bornerFenetre, observerDock } from './zone-bureau.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 const LARGEUR_MIN = 340;
@@ -23,10 +24,9 @@ function borner(g) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const w = Math.min(Math.max(LARGEUR_MIN, g.w), vw - 2 * MARGE);
-  const h = Math.min(Math.max(HAUTEUR_MIN, g.h), vh - HAUT_MIN - 20);
   const x = Math.min(Math.max(-w + 120, g.x), vw - 120);
-  const y = Math.min(Math.max(HAUT_MIN, g.y), vh - 60);
-  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+  const b = bornerFenetre({ x, y: Math.min(g.y, vh - 60), w, h: g.h }, { largeurMin: LARGEUR_MIN, hauteurMin: HAUTEUR_MIN, hautMin: HAUT_MIN });
+  return { x: Math.round(b.x), y: b.y, w: b.w, h: b.h };
 }
 
 function animerEntreRects(win, avant) {
@@ -342,6 +342,7 @@ export function rendreFenetreLibre(win, { cleGeo, titreReduit, geoDefaut, surFer
 
   const nettoyer = () => {
     retirerPastille();
+    arreterObsDock?.();
     window.removeEventListener('resize', surRedimFenetre);
     root?.removeEventListener('pointerdown', surClicRoot, true);
     if (root) {
@@ -442,6 +443,7 @@ export function rendreFenetreLibre(win, { cleGeo, titreReduit, geoDefaut, surFer
   });
   root?.addEventListener('pointerdown', surClicRoot, true);
   window.addEventListener('resize', surRedimFenetre);
+  const arreterObsDock = observerDock(() => surRedimFenetre());
 
   win._detruireFenetreLibre = nettoyer;
 }

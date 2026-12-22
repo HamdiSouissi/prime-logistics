@@ -195,14 +195,17 @@ final class HistoriqueRepository extends Repository
         if ($affectation === null) {
             return null;
         }
-        $affectation['lieux'] = $this->fetchAll(
-            "SELECT ttl.position, l.id, l.nom, l.adresse, l.lat, l.lng, l.type, l.enseigne
-             FROM tournees_types_lieux ttl
-             JOIN lieux l ON l.id = ttl.lieu_id AND l.entreprise_id = ?
-             WHERE ttl.tournee_type_id = ? AND ttl.archive = 0
-             ORDER BY ttl.position",
-            [$this->entreprise(), (string) $affectation['tournee_type_id']]
-        );
+        $effectifs = (new PointsAffectationRepository($this->pdo, $this->entreprise()))->lieuxEffectifs([$affectation])[(string) $affectation['id']] ?? [];
+        $affectation['lieux'] = array_values(array_map(static fn (array $l, int $i): array => [
+            'position' => $i,
+            'id' => (string) $l['id'],
+            'nom' => (string) $l['nom'],
+            'adresse' => $l['adresse'] ?? null,
+            'lat' => $l['lat'] ?? null,
+            'lng' => $l['lng'] ?? null,
+            'type' => $l['type'] ?? null,
+            'enseigne' => $l['enseigne'] ?? null,
+        ], $effectifs, array_keys($effectifs)));
 
         return $affectation;
     }

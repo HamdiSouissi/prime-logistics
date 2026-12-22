@@ -1,5 +1,13 @@
 # Changelog — Prime Logistics
 
+## [1.6.0] — 2026-12-22
+
+Assets en `v236`. Migrations à appliquer dans l'ordre : `023_deplacement_points.sql`, puis `024_lettre_de_voiture.sql`.
+
+- Lot 1 : fenêtres bornées au-dessus du Dock (`zone-bureau.js`, observation du Dock) ; dans « Ajouter des points », seule la liste défile et la pastille rouge est alignée à 16 px du bord droit.
+- Lot 2 : déplacement de points entre tournées (portée « ce jour » ou « toujours », replanification depuis l'Historique y compris tournées terminées/non faites, sélection de date, glisser-déposer en Répartition), sans jamais toucher un point livré ou en cours ; « le terrain gagne » à la synchronisation (sans annulation au rejeu) ; relecture des points et préparations sur le téléphone avec retraits explicites et recalcul du tracé.
+- Lot 3 : lettre de voiture (arrêté du 9 novembre 1999 modifié) pour une tournée ou un seul point : profils de transport chauffeur (Réglages, Équipe) et valeurs communes bureau, numérotation `LV-AAAA-000001`, PDF serveur en liasse bleue à cases numérotées (FPDF 1.86 dans `src/Vendor/fpdf`), produits du point, poids optionnel, heure/responsable/signature dans l'aperçu, empreinte serveur, copie hors ligne 7 jours avec purge automatique.
+
 ## [Audit v1.5] — 2026-12-18
 
 Corrections de l'audit. Assets en `v225`. Aucun changement visuel hors le message de suppression multiple.

@@ -74,3 +74,8 @@ respecte les règles suivantes.
 - L'administrateur peut retirer le téléphone d'un compte à tout moment (feuille
   du compte, champ « Téléphone » vidé, « Enregistrer »).
 - La désactivation d'un utilisateur supprime son accès immédiatement.
+## Lettres de voiture (V1.6)
+
+- Les lettres générées (données figées + numéro) sont conservées 2 ans ; elles contiennent le nom, le téléphone du conducteur et l'immatriculation du véhicule.
+- Le numéro de permis n'est jamais demandé ni conservé.
+- Les lettres ne sont pas effacées avec une tournée supprimée : le lien est simplement mis à NULL.

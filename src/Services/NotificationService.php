@@ -51,6 +51,19 @@ final class NotificationService
         return $id;
     }
 
+    /** V1.6 — Notification « modifiee » avec un texte libre (ex. « Point ajouté : Magasin X »). */
+    public function notifierMessage(string $userId, ?string $affectationId, string $dateTournee, string $message): string
+    {
+        $id = $this->repo->creer($userId, 'modifiee', $affectationId, $dateTournee, $message);
+        try {
+            $this->planifierPushChauffeur($id, $userId, 'Tournée modifiée', $message, self::formaterDate($dateTournee), $dateTournee, $affectationId);
+        } catch (\Throwable) {
+            // Le push est secondaire : la notification en base est déjà enregistrée.
+        }
+
+        return $id;
+    }
+
     private function planifierPushChauffeur(
         string $notifId,
         string $userId,

@@ -5,6 +5,7 @@ import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
 import { estMouvementReduit } from '../lg-animations.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { ouvrirPanneau } from '../ui/lg-panel.js';
+import { ouvrirDeplacementPoints } from '../ui/deplacer-points.js';
 import { ouvrirModificationPoint } from '../ui/lg-edit-place.js';
 import {
   clearTourTypePickerLayer,
@@ -37,7 +38,7 @@ import {
   construireSectionArchives, creerActionsArchive,
 } from '../ui/lg-archived-places.js';
 import { distanceMeters, getPlaces, loadSettings, putPlace } from '../storage.js';
-import { apiRequest } from '../api.js';
+import { apiRequest, formaterErreurApi } from '../api.js';
 import { getUtilisateur } from '../auth.js';
 import { windowLabel } from '../ui/format.js';
 import {
@@ -912,7 +913,7 @@ function fermerMenuActionsPoint() {
   menuActionsActif = null;
 }
 
-function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onRetirer }) {
+function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onDeplacer, onRetirer }) {
   fermerMenuActionsPoint();
   masquerInfobulle();
 
@@ -941,6 +942,16 @@ function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onRet
         },
       },
     }, [svgIconeAction(skipped ? ICONE_RETOUR : ICONE_LUNE, { size: 16 }), el('span', { text: skipped ? 'Remettre aujourd’hui' : 'Pas aujourd’hui' })]),
+    onDeplacer ? el('button', {
+      className: 'tt-stop-menu__item',
+      attrs: { type: 'button', role: 'menuitem' },
+      on: {
+        click: () => {
+          fermerMenuActionsPoint();
+          onDeplacer();
+        },
+      },
+    }, [el('span', { text: '⇄', attrs: { 'aria-hidden': 'true' } }), el('span', { text: 'Déplacer vers une autre tournée' })]) : null,
     el('div', { className: 'tt-stop-menu__sep', attrs: { role: 'separator' } }),
     el('button', {
       className: 'tt-stop-menu__item tt-stop-menu__item--danger',
@@ -1125,7 +1136,7 @@ async function lancerRetraitPoint(tourType, place, { rowEl = null, promessePlann
 }
 
 /** Fenêtre Apple Liquid Glass centrée d'actions sur un point de la tournée (bureau). */
-function ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onRetirer }) {
+function ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onDeplacer, onRetirer }) {
   const libelleSaut = skipped ? 'Remettre aujourd’hui' : 'Pas aujourd’hui';
   ouvrirPanneau({
     titre: nom,
@@ -1161,7 +1172,21 @@ function ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, 
         el('span', { text: libelleSaut }),
       ]);
 
-      const carteActions = el('div', { className: 'lg-panel__card' }, [btnModifier, btnSaut]);
+      const btnDeplacer = onDeplacer ? el('button', {
+        className: 'lg-panel__row lg-tt-action-row',
+        attrs: { type: 'button' },
+        on: {
+          click: () => {
+            api.fermer({ sansAnimation: true });
+            onDeplacer();
+          },
+        },
+      }, [
+        el('span', { text: '⇄', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { text: 'Déplacer vers une autre tournée' }),
+      ]) : null;
+
+      const carteActions = el('div', { className: 'lg-panel__card' }, [btnModifier, btnSaut, btnDeplacer].filter(Boolean));
 
       const carteRetirer = el('div', { className: 'lg-panel__card lg-tt-danger-card' }, [
         el('button', {
@@ -1390,6 +1415,160 @@ function renderTourTypeDetailBureau(root, state) {
         let rowEl = null;
         const onModifier = () => lancerModificationPoint(tourType, place);
         const onSaut = () => { void lancerSautPoint(tourType, place, skipped); };
+        const onDeplacer = () => {
+          let jour = dateLocaleIso();
+          const champDate = el('input', {
+            className: 'dp-date',
+            attrs: { type: 'date', value: jour, min: dateLocaleIso(), 'aria-label': 'Date de la tournée à modifier' },
+          });
+          const zoneContenu = el('div', { className: 'dp-corps' });
+          let panneauApi = null;
+
+          const ouvrirDeplacementPermanent = async () => {
+            zoneContenu.replaceChildren(el('p', { className: 'sub', text: 'Chargement des tournées types…' }));
+            try {
+              const res = await apiRequest('tourtypes.list', {});
+              const autres = (res?.tourtypes ?? []).filter((tt) => String(tt.id) !== String(tourType.id) && !tt.ponctuelle);
+              if (autres.length === 0) {
+                zoneContenu.replaceChildren(el('p', { className: 'dp-vide', text: 'Aucune autre tournée type permanente disponible.' }));
+                return;
+              }
+              zoneContenu.replaceChildren(
+                el('p', { className: 'sub', text: 'Choisissez la tournée type de destination (déplacement permanent) :' }),
+                el('div', { className: 'gc' }, autres.map((tt) => el('button', {
+                  type: 'button',
+                  className: 'row',
+                  text: tt.nom,
+                  on: {
+                    click: async () => {
+                      try {
+                        await apiRequest('tourtypes.move_places', { to: tt.id, places: [place.id] });
+                        panneauApi?.fermer();
+                        notifierBureau(`${nom} déplacé vers ${tt.nom}`);
+                        const { openTourTypeDetail } = await import('../tourtype-actions.js');
+                        await openTourTypeDetail(tourType.id);
+                      } catch (err) {
+                        zoneContenu.prepend(el('p', { className: 'dp-erreur', attrs: { role: 'alert' }, text: formaterErreurApi(err, 'Déplacement permanent impossible.') }));
+                      }
+                    },
+                  },
+                }))),
+              );
+            } catch (err) {
+              zoneContenu.replaceChildren(el('p', { className: 'dp-erreur', attrs: { role: 'alert' }, text: formaterErreurApi(err, 'Impossible de charger les tournées types.') }));
+            }
+          };
+
+          const chargerPourDate = async () => {
+            zoneContenu.replaceChildren(el('p', { className: 'sub', text: 'Recherche des tournées planifiées…' }));
+            try {
+              const res = await apiRequest('points.tournees_cibles', { date: jour });
+              const cibles = Array.isArray(res?.tournees) ? res.tournees : [];
+              const affs = cibles.filter((t) => String(t.tournee_type_id) === String(tourType.id)
+                && (t.lieu_ids ?? []).map(String).includes(String(place.id)));
+              if (affs.length === 1) {
+                const t = affs[0];
+                zoneContenu.replaceChildren(
+                  el('p', { className: 'sub', text: `Tournée planifiée : ${t.nom} · ${t.chauffeur_nom}${t.depart_prevu ? ` (${t.depart_prevu})` : ''}` }),
+                  el('button', {
+                    type: 'button',
+                    className: 'lv-btn lv-btn--principal',
+                    text: 'Continuer',
+                    on: {
+                      click: () => {
+                        panneauApi?.fermer({ sansAnimation: true });
+                        ouvrirDeplacementPoints({
+                          lieux: [{ id: place.id, nom }],
+                          source: {
+                            affectation_id: t.affectation_id,
+                            tournee_id: t.tournee_id ?? undefined,
+                            nom: t.nom,
+                            chauffeur_nom: t.chauffeur_nom,
+                            statut: t.statut,
+                            ponctuelle: t.ponctuelle,
+                          },
+                          date: jour,
+                          onFini: async () => {
+                            const { openTourTypeDetail } = await import('../tourtype-actions.js');
+                            await openTourTypeDetail(tourType.id);
+                          },
+                        });
+                      },
+                    },
+                  }),
+                );
+                return;
+              }
+              if (affs.length > 1) {
+                zoneContenu.replaceChildren(
+                  el('p', { className: 'sub', text: 'Plusieurs affectations existent à cette date. Choisissez la tournée d’origine :' }),
+                  el('div', { className: 'gc' }, affs.map((t) => el('button', {
+                    type: 'button',
+                    className: 'row',
+                    text: `${t.nom} · ${t.chauffeur_nom}${t.depart_prevu ? ` (${t.depart_prevu})` : ''}`,
+                    on: {
+                      click: () => {
+                        panneauApi?.fermer({ sansAnimation: true });
+                        ouvrirDeplacementPoints({
+                          lieux: [{ id: place.id, nom }],
+                          source: {
+                            affectation_id: t.affectation_id,
+                            tournee_id: t.tournee_id ?? undefined,
+                            nom: t.nom,
+                            chauffeur_nom: t.chauffeur_nom,
+                            statut: t.statut,
+                            ponctuelle: t.ponctuelle,
+                          },
+                          date: jour,
+                          onFini: async () => {
+                            const { openTourTypeDetail } = await import('../tourtype-actions.js');
+                            await openTourTypeDetail(tourType.id);
+                          },
+                        });
+                      },
+                    },
+                  }))),
+                );
+                return;
+              }
+              // Aucune affectation de cette tournée type à cette date : on n'ajoute pas sans retirer !
+              zoneContenu.replaceChildren(
+                el('p', { className: 'dp-encadre', text: 'Cette tournée type n’est pas planifiée à cette date. Changez de date ou déplacez le point définitivement vers une autre tournée type.' }),
+                el('button', {
+                  type: 'button',
+                  className: 'lv-btn lv-btn--principal',
+                  text: 'Déplacer définitivement (toutes les semaines)',
+                  on: { click: () => { void ouvrirDeplacementPermanent(); } },
+                }),
+              );
+            } catch (err) {
+              zoneContenu.replaceChildren(el('p', { className: 'dp-erreur', attrs: { role: 'alert' }, text: formaterErreurApi(err, 'Impossible de vérifier le planning.') }));
+            }
+          };
+
+          champDate.addEventListener('change', () => {
+            if (!champDate.value) return;
+            jour = champDate.value;
+            void chargerPourDate();
+          });
+
+          ouvrirPanneau({
+            titre: `Déplacer ${nom}`,
+            sousTitre: `Tournée type : ${tourType.name}`,
+            largeur: 440,
+            construire: (corps, api) => {
+              panneauApi = api;
+              corps.append(
+                el('label', { className: 'dp-date-ligne' }, [
+                  el('span', { className: 'dp-date-lib', text: 'Date concernée' }),
+                  champDate,
+                ]),
+                zoneContenu,
+              );
+              void chargerPourDate();
+            },
+          });
+        };
         const onRetirer = () => { void lancerRetraitPoint(tourType, place, { rowEl, promessePlanning }); };
 
         const btnModifier = el('button', {
@@ -1438,7 +1617,7 @@ function renderTourTypeDetailBureau(root, state) {
           on: {
             click: (event) => {
               event.stopPropagation();
-              ouvrirMenuActionsPoint(btnMore, { nom, skipped, onModifier, onSaut, onRetirer });
+              ouvrirMenuActionsPoint(btnMore, { nom, skipped, onModifier, onSaut, onDeplacer, onRetirer });
             },
           },
         }, [svgIconeAction(ICONE_POINTS)]);
@@ -1481,7 +1660,7 @@ function renderTourTypeDetailBureau(root, state) {
           el('button', {
             className: 'tt-stop-main',
             attrs: { type: 'button' },
-            on: { click: () => ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onRetirer }) },
+            on: { click: () => ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onDeplacer, onRetirer }) },
           }, [
             el('span', {
               className: 'n',
