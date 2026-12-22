@@ -159,7 +159,8 @@ final class SyncService
                 $effectifs = $departPoints['effectifs'];
                 $retires = $departPoints['retires'];
                 $lieuxVus = [];
-                foreach (is_array($event['data']['stops'] ?? null) ? array_values($event['data']['stops']) : [] as $position => $arret) {
+                $stopsDepart = is_array($event['data']['stops'] ?? null) ? array_values($event['data']['stops']) : [];
+                foreach ($stopsDepart as $position => $arret) {
                     if (!is_array($arret) || !is_string($arret['stopId'] ?? null) || $arret['stopId'] === '') {
                         continue;
                     }
@@ -187,8 +188,8 @@ final class SyncService
                         }
                     }
                 }
-                if ($effectifs !== null) {
-                    $suite = count(is_array($event['data']['stops'] ?? null) ? $event['data']['stops'] : []);
+                if ($effectifs !== null && $stopsDepart !== []) {
+                    $suite = count($stopsDepart);
                     foreach ($effectifs as $lieuId => $_) {
                         if (!isset($lieuxVus[$lieuId])) {
                             $this->arrets->upsert($tourId, \PrimeLogistics\Repositories\Repository::uuid(), (string) $lieuId, $suite++);

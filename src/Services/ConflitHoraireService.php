@@ -216,13 +216,30 @@ final class ConflitHoraireService
         }
 
         $stats = $this->statsService();
-        $dureesAff = $stats->dureesEstimeesAffectations($entrepriseId, $rows);
-        $effectifs = (new \PrimeLogistics\Repositories\PointsAffectationRepository($this->pdo, $entrepriseId))->lieuxEffectifs($rows);
+        $ttIds = array_map(static fn (array $r): string => (string) $r['tournee_type_id'], $rows);
+        $dureesCache = $stats->dureesEstimeesTourneesTypes($entrepriseId, $ttIds);
+        // V1.6 (M8) : ne recalcule points_actifs et durées que pour les affectations ayant un écart dans affectations_points (1 seule requête).
+        $effectifsParAff = [];
+        $dureesAff = [];
+        try {
+            $affIds = array_map(static fn (array $r): string => (string) $r['id'], $rows);
+            $mq = implode(', ', array_fill(0, count($affIds), '?'));
+            $stE = $this->pdo->prepare("SELECT DISTINCT affectation_id FROM affectations_points WHERE affectation_id IN ($mq)");
+            $stE->execute($affIds);
+            $avecEcarts = array_fill_keys(array_map('strval', $stE->fetchAll(\PDO::FETCH_COLUMN)), true);
+            if ($avecEcarts !== []) {
+                $aRecalc = array_values(array_filter($rows, static fn (array $r): bool => isset($avecEcarts[(string) $r['id']])));
+                $effectifsParAff = (new \PrimeLogistics\Repositories\PointsAffectationRepository($this->pdo, $entrepriseId))->lieuxEffectifs($aRecalc);
+                $dureesAff = $stats->dureesEstimeesAffectations($entrepriseId, $aRecalc);
+            }
+        } catch (\PDOException) {
+            // Migration 023 absente : les comptes SQL de tournees_types_lieux font foi.
+        }
         $items = [];
         foreach ($rows as $row) {
             $aid = (string) $row['id'];
             $ttId = (string) $row['tournee_type_id'];
-            $dureeS = $dureesAff[$aid] ?? 0;
+            $dureeS = $dureesAff[$aid] ?? ($dureesCache[$ttId] ?? 0);
             $debutStr = $row['depart_prevu'] !== null && $row['depart_prevu'] !== ''
                 ? substr((string) $row['depart_prevu'], 0, 5)
                 : self::HEURE_DEFAUT;
@@ -244,7 +261,7 @@ final class ConflitHoraireService
                 'fin_min' => $finMin,
                 'statut' => (string) $row['statut'],
                 'conflit_ignore' => (int) ($row['conflit_ignore'] ?? 0) === 1,
-                'points_actifs' => isset($effectifs[$aid]) ? count($effectifs[$aid]) : (int) ($row['points_actifs'] ?? 0),
+                'points_actifs' => isset($effectifsParAff[$aid]) ? count($effectifsParAff[$aid]) : (int) ($row['points_actifs'] ?? 0),
             ];
         }
 
