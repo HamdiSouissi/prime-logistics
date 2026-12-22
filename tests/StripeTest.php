@@ -57,6 +57,30 @@ section('Échec, tolérance, lecture seule, paiement', static function () use ($
     verifier('paiement : réouverture', $statut($e['id']) === 'actif' && $banc->abonnement($e['id'])['impaye_depuis'] === null);
 });
 
+section('Prélèvement refusé après l’achat (checkout.session.async_payment_failed)', static function () use ($banc, $faux, $webhook, $statut, $payee): void {
+    $e = $banc->entreprise('Prélèvement refusé', 'essai', ['fin_le' => date('Y-m-d H:i:s', time() + 86400)]);
+    $client = 'cus_' . bin2hex(random_bytes(6));
+    $banc->changer($e['id'], ['stripe_client' => $client]);
+    $abo = $faux->abonnement($client, 'pro', 3);
+    $session = ['id' => 'cs_async', 'subscription' => $abo, 'status' => 'complete', 'payment_status' => 'unpaid'];
+    $webhook->traiter('checkout.session.completed', $session);
+    verifier('mandat signé : accès ouvert', $statut($e['id']) === 'actif' && $banc->abonnement($e['id'])['forfait'] === 'pro', $statut($e['id']));
+    $f = $faux->facture($client, $abo, 'open', ['attempted' => true]);
+    $webhook->traiter('checkout.session.async_payment_failed', $session);
+    verifier('échec : tolérance', $statut($e['id']) === 'tolerance', $statut($e['id']));
+    $depuis = (string) $banc->abonnement($e['id'])['impaye_depuis'];
+    verifier('impayé daté de maintenant', abs(strtotime($depuis) - time()) < 120, $depuis);
+    $banc->changer($e['id'], ['impaye_depuis' => date('Y-m-d H:i:s', time() - 6 * 86400)]);
+    $webhook->traiter('checkout.session.async_payment_failed', $session);
+    verifier('second avis : le délai ne repart pas', $statut($e['id']) === 'tolerance'
+        && strtotime((string) $banc->abonnement($e['id'])['impaye_depuis']) < time() - 5 * 86400);
+    $banc->changer($e['id'], ['impaye_depuis' => date('Y-m-d H:i:s', time() - 8 * 86400)]);
+    verifier('après 7 jours : lecture seule', $statut($e['id']) === 'lecture_seule', $statut($e['id']));
+    $faux->factures[$f] = array_replace($faux->factures[$f], ['status' => 'paid', 'status_transitions' => ['paid_at' => time()]]);
+    $webhook->traiter('invoice.paid', $payee($abo, $f));
+    verifier('paiement : réouverture', $statut($e['id']) === 'actif' && $banc->abonnement($e['id'])['impaye_depuis'] === null, $statut($e['id']));
+});
+
 // --- B1 : un client désactivé pour impayé qui paie est réactivé.
 foreach (['actif' => 'active', 'arrêté' => 'canceled'] as $cas => $statutStripe) {
     section("B1 · abonnement $cas", static function () use ($banc, $faux, $webhook, $clientPayant, $statut, $payee, $cas, $statutStripe): void {
