@@ -1,5 +1,6 @@
 // V1.7 — Administration Prime Logistics (réservée au propriétaire, vérifiée par le serveur).
 
+import { accord } from './ui/format.js';
 import { el } from './ui/dom.js';
 import { apiRequest } from './api.js';
 import { showToast } from './ui/toast.js';
@@ -552,7 +553,7 @@ async function montrerUtilisateurs(choisi = null) {
         noir('Changer d’entreprise', async () => {
           const res = await appel('proprio.compte.deplacer', { id: u.id, entrepriseId: cible.saisie.value, role: role.saisie.value });
           if (!res) return;
-          const suite = res.aVenir ? ` ${res.aVenir} tournée(s) à venir restent à réaffecter chez ${u.entreprise}.` : '';
+          const suite = res.aVenir ? ` ${accord(res.aVenir, 'tournée')} à venir ${res.aVenir > 1 ? 'restent' : 'reste'} à réaffecter chez ${u.entreprise}.` : '';
           annoncer(res, `${u.nom} change d’entreprise.${suite}`);
           await montrerUtilisateurs();
         }),

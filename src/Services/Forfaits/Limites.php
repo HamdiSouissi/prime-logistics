@@ -39,8 +39,8 @@ final class Limites
                 $max,
                 $usage[$cle] - 1,
                 $cle === 'chauffeurs'
-                    ? 'Votre forfait accepte ' . $max . ' chauffeurs.'
-                    : 'Votre forfait accepte ' . $max . ' comptes administrateur, dispatcher et préparateur.'
+                    ? 'Votre forfait accepte ' . $max . ' chauffeur' . ($max > 1 ? 's' : '') . '.'
+                    : 'Votre forfait accepte ' . $max . ($max > 1 ? ' comptes' : ' compte') . ' administrateur, dispatcher et préparateur.'
             );
         }
     }
@@ -90,7 +90,7 @@ final class Limites
             $max,
             $actuel,
             $import
-                ? 'Ce fichier ajoute ' . $ajout . ' points. Il vous en reste ' . $reste . '.'
+                ? 'Ce fichier ajoute ' . $ajout . ' point' . ($ajout > 1 ? 's' : '') . '. Il vous en reste ' . $reste . '.'
                 : 'Votre forfait accepte ' . $max . ' points de livraison.'
         );
     }

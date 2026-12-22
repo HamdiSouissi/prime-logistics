@@ -19,7 +19,7 @@ import { toTourModel } from '../tour-model.js';
 import { dayLabel, listGroup, primaryButton, secondaryButton, sheetHeader, splitLabel, badgeDot } from '../ui/clarte.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { clearLocalState } from '../storage.js';
-import { formatDistance } from '../ui/format.js';
+import { formatDistance, accord } from '../ui/format.js';
 import { clockLabel, plannedDeparture } from '../core/prediction.js';
 import { predictionInputs } from '../core/learning.js';
 
@@ -360,7 +360,7 @@ async function tourTypesSection(state, tourTypes) {
       className: `pl-tt-chip${loaded ? ' is-loaded' : ''}`,
       attrs: {
         role: 'listitem',
-        'aria-label': `Charger ${tourType.name}, ${places.length} points`,
+        'aria-label': `Charger ${tourType.name}, ${accord(places.length, 'point')}`,
       },
       on: {
         click: async () => {
@@ -371,7 +371,7 @@ async function tourTypesSection(state, tourTypes) {
       },
     }, [
       el('span', { className: 'pl-tt-chip__name', text: tourType.name }),
-      el('span', { className: 'pl-tt-chip__count', text: `${places.length} points` }),
+      el('span', { className: 'pl-tt-chip__count', text: accord(places.length, 'point') }),
       el('span', { className: 'pl-tt-chip__dots', attrs: { 'aria-hidden': 'true' } },
         colors.slice(0, 4).map((color) => el('span', { className: 'pl-tt-chip__dot', style: { background: color } }))),
     ]);

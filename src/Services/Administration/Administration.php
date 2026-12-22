@@ -227,7 +227,7 @@ final class Administration
         }
         $interne = $a['forfait'] === 'interne';
         $max = ForfaitService::limites($a)['chauffeurs'] ?? null;
-        $chauffeurs = $max === null ? $actifs . ' chauffeur' . ($actifs > 1 ? 's' : '') : $actifs . ' chauffeurs sur ' . $max;
+        $chauffeurs = $actifs . ' chauffeur' . ($actifs > 1 ? 's' : '') . ($max === null ? '' : ' sur ' . $max);
         $nom = CatalogueForfaits::nom((string) $a['forfait']);
         if (!empty($a['desactive_le'])) {
             $titre = 'Désactivée';
@@ -511,7 +511,7 @@ final class Administration
         }
         $chauffeurs = (int) ($demande['chauffeurs'] ?? 0);
         if ($chauffeurs < max(1, $actifs) || $chauffeurs > max($actifs, CatalogueForfaits::CHAUFFEURS_MAX)) {
-            throw new \DomainException('Choisissez au moins ' . max(1, $actifs) . ' chauffeur(s), au plus ' . CatalogueForfaits::CHAUFFEURS_MAX . '.');
+            throw new \DomainException('Choisissez au moins ' . max(1, $actifs) . ' chauffeur' . ($actifs > 1 ? 's' : '') . ', au plus ' . CatalogueForfaits::CHAUFFEURS_MAX . '.');
         }
 
         return [$forfait, $chauffeurs, self::fin($demande)];

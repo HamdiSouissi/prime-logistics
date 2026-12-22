@@ -35,7 +35,7 @@ import {
 import { enregistrerEvenement, nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 import { ouvrirProfilTransport, sectionLettreVoitureChauffeur } from '../ui/profil-transport.js';
 import { estBureau } from '../liquid-glass.js';
-import { formatHeure24 } from '../ui/format.js';
+import { formatHeure24, accord } from '../ui/format.js';
 import { VERSION_APPLI } from '../version.js';
 import { openInstallGuide } from '../install.js';
 import {
@@ -980,7 +980,7 @@ function managePlaces() {
 function learningRow() {
   const learn = getState().learning ?? { tours: 0 };
   return row({
-    label: 'Prévisions', detail: `${learn.tours || 0} tournées apprises`, glyph: 'sparkle',
+    label: 'Prévisions', detail: accord(learn.tours || 0, 'tournée apprise', 'tournées apprises'), glyph: 'sparkle',
     tone: 'green', active: false, badge: 'Bientôt',
   });
 }

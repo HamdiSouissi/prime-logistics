@@ -416,7 +416,7 @@ final class LettreVoiturePdf extends \FPDF
         $xn = self::MARGE + $cols[0] + $cols[1] + 2;
         $marques = $point && isset($dest[0]['numero']) && $dest[0]['numero'] ? 'Magasin ' . $dest[0]['numero'] : '';
         $this->Text(self::MARGE + 2, $cy + 3.4, self::t($marques));
-        $this->Text(self::MARGE + $cols[0] + 2, $cy + 3.4, self::t((string) ($d['total_cagettes'] ?? 0) . ' cagette(s)'));
+        $this->Text(self::MARGE + $cols[0] + 2, $cy + 3.4, self::t((string) ($d['total_cagettes'] ?? 0) . (($d['total_cagettes'] ?? 0) > 1 ? ' cagettes' : ' cagette')));
         $this->Text($xn, $cy + 3.4, self::t(self::valeur($d['nature'] ?? null)));
         $this->Text(self::MARGE + $cols[0] + $cols[1] + $cols[2] + 2, $cy + 3.4, self::t($poidsTexte));
         $cy += 6.4;
@@ -430,7 +430,7 @@ final class LettreVoiturePdf extends \FPDF
                 $cy += 4.4;
             }
             if (count($dest[0]['produits']) > $max) {
-                $this->Text($xn, $cy + 3.4, self::t('+ ' . (count($dest[0]['produits']) - $max) . ' autre(s) produit(s)'));
+                $this->Text($xn, $cy + 3.4, self::t('+ ' . (count($dest[0]['produits']) - $max) . (count($dest[0]['produits']) - $max > 1 ? ' autres produits' : ' autre produit')));
             }
             $this->encre(self::NOIR);
         } elseif (!$point) {
@@ -561,7 +561,7 @@ final class LettreVoiturePdf extends \FPDF
             $y = $this->GetY();
         }
         $poids = $d['total_poids_kg'] ?? null;
-        $texte = self::t('TOTAL : ' . ($d['total_cagettes'] ?? 0) . ' cagette(s)' . ($poids !== null ? '  -  ' . number_format((float) $poids, 1, ',', ' ') . ' kg' : '  -  poids non renseigné'));
+        $texte = self::t('TOTAL : ' . ($d['total_cagettes'] ?? 0) . (($d['total_cagettes'] ?? 0) > 1 ? ' cagettes' : ' cagette') . ($poids !== null ? '  -  ' . number_format((float) $poids, 1, ',', ' ') . ' kg' : '  -  poids non renseigné'));
         $this->remplir(self::BLEU);
         $this->Rect(self::MARGE, $y, $total, 8, 'F');
         $this->SetFont('Helvetica', 'B', 10);

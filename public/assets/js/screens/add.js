@@ -1,3 +1,4 @@
+import { accord } from '../ui/format.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { showToast, statusIcon } from '../ui/toast.js';
 import { clearIsland, show } from '../ui/island.js';
@@ -858,7 +859,7 @@ function pasteTab(state) {
     const sectionChildren = [
       el('h3', {
         className: 'add-section__title',
-        text: `${state.parsedRows.filter(rowIsValid).length}/${state.parsedRows.length} adresses prêtes`,
+        text: `${state.parsedRows.filter(rowIsValid).length}/${accord(state.parsedRows.length, 'adresse prête', 'adresses prêtes')}`,
       }),
     ];
     if (sourceNote) {

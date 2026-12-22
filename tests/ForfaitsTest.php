@@ -13,6 +13,8 @@ require __DIR__ . '/support/forfaits-env.php';
 use PrimeLogistics\Repositories\SessionsRepository;
 use PrimeLogistics\Security\Roles;
 use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\LimiteDepassee;
+use PrimeLogistics\Services\Forfaits\Limites;
 
 $banc = new Banc('forfaits-v17', 8064, [], '025');
 $demain = date('Y-m-d', strtotime('+1 day'));
@@ -260,6 +262,26 @@ section('5 · Import trop grand refusé en entier', static function () use ($ban
     $r = $banc->api('migration.import_device', ['places' => $places, 'tourTypes' => [['id' => uuid(), 'name' => 'T', 'placeIds' => [$places[0]['id']]]], 'tours' => []], $chef);
     verifier('migration.import_device refusé', $refus($r, 'points'), $r['raw']);
     verifier('rien écrit', $etat() === $avant);
+});
+
+section('4 · Accords des messages de limite', static function () use ($banc, $essai, $lieux, $lieu): void {
+    $e = $banc->entreprise('Accord', 'interne', [], ['chef' => 'admin', 'c1' => 'chauffeur', 'c2' => 'chauffeur', 'd' => 'dispatcher']);
+    $message = static function (string $role, int $max) use ($banc, $e): string {
+        try {
+            Limites::verifierComptes($banc->pdo, $e['id'], ['forfait' => 'pro', 'chauffeurs_max' => $max], $role);
+        } catch (LimiteDepassee $x) {
+            return $x->getMessage();
+        }
+
+        return '';
+    };
+    verifier('« accepte 1 chauffeur. »', $message('chauffeur', 1) === 'Votre forfait accepte 1 chauffeur.', $message('chauffeur', 1));
+
+    $plein = $essai('Accord import');
+    $chef = $banc->connexion($plein['comptes']['chef']['email']);
+    $lieux($plein['id'], 200);
+    $r = $banc->api('places.import', ['lignes' => [$lieu(3000) + ['tournee' => 'Une']]], $chef);
+    verifier('« ajoute 1 point. »', str_contains($r['message'], 'ajoute 1 point. Il vous en reste 0.'), $r['raw']);
 });
 
 // ------------------------------------------------------------------ 6. Lecture seule et désactivation

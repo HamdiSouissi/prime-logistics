@@ -156,4 +156,20 @@ section('Objet de l’e-mail de désactivation : élision', function () use ($ba
     }
 });
 
+section('Accords : fiche d’entreprise et offre refusée', static function () use ($banc, $patron): void {
+    foreach ([0 => '0 chauffeur sur 3', 1 => '1 chauffeur sur 3', 2 => '2 chauffeurs sur 3'] as $n => $attendu) {
+        $roles = ['chef' => 'admin'];
+        for ($i = 1; $i <= $n; $i++) {
+            $roles["route$i"] = 'chauffeur';
+        }
+        $e = $banc->entreprise('Accord ' . $n, 'pro', ['chauffeurs_max' => 3, 'mode' => 'offert'], $roles);
+        $r = $banc->api('proprio.entreprise', ['id' => $e['id']], $patron);
+        verifier("fiche : « $attendu »", str_contains($r['raw'], $attendu . ','), $r['raw']);
+        if ($n === 1) {
+            $r = $banc->api('proprio.forfait.offrir', ['id' => $e['id'], 'forfait' => 'pro', 'chauffeurs' => 0], $patron);
+            verifier('offre refusée : « au moins 1 chauffeur, »', str_contains($r['message'], 'au moins 1 chauffeur,'), $r['raw']);
+        }
+    }
+});
+
 bilan();

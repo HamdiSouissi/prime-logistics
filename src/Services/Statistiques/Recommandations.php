@@ -126,7 +126,7 @@ final class Recommandations extends Base
             $exces = max(1, (int) round((float) $r['moyenne']) - Filtres::JOURNEE_MAX_MIN);
             $out[] = [
                 'cle' => 'journee:' . $r['id'], 'type' => 'journee', 'poids' => 100 + $exces,
-                'titre' => $r['nom'] . ' dépasse 8 h ' . (int) $r['longues'] . ' jours sur ' . (int) $r['passages'],
+                'titre' => $r['nom'] . ' dépasse 8 h ' . (int) $r['longues'] . ((int) $r['longues'] > 1 ? ' jours sur ' : ' jour sur ') . (int) $r['passages'],
                 'constat' => 'Durée moyenne de ' . (int) round((float) $r['moyenne']) . ' min, soit ' . $exces . ' min de plus que 8 h.',
                 'gain' => 'Gain estimé : ' . $exces . ' min par jour',
                 'action' => ['libelle' => 'Rééquilibrer', 'ecran' => 'repartition'],

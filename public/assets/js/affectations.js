@@ -11,6 +11,7 @@
 //   séance (l'envoi des événements arrive en M5 ; le statut du serveur ne
 //   bouge qu'à ce moment-là, d'où la mémoire de séance ci-dessous).
 
+import { accord } from './ui/format.js';
 import { apiRequest } from './api.js';
 import { getEntreprise, getUtilisateur } from './auth.js';
 import { SCREENS, getState, setState } from './state.js';
@@ -629,7 +630,7 @@ export function ligneDemain() {
   const demain = new Date(Date.now() + 24 * 3600 * 1000);
   const iso = `${demain.getFullYear()}-${String(demain.getMonth() + 1).padStart(2, '0')}-${String(demain.getDate()).padStart(2, '0')}`;
   const entrees = affectationsDuJour(iso)
-    .map((affectation) => `${affectation.tourtype_nom} · ${(affectation.places ?? []).length} points`);
+    .map((affectation) => `${affectation.tourtype_nom} · ${accord((affectation.places ?? []).length, 'point')}`);
   return entrees.length > 0 ? `Demain : ${entrees.join(', ')}` : '';
 }
 

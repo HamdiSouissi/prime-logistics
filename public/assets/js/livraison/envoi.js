@@ -1,5 +1,6 @@
 // File d'attente unique et séquentielle des preuves et médias hors ligne (V1.4, Lot 9 §9.4).
 
+import { accord } from '../ui/format.js';
 import { apiRequest, getCsrfToken } from '../api.js';
 import { getApercu, getUtilisateur } from '../auth.js';
 import { estEnLigne, surConnectivite } from '../connectivite.js';
@@ -599,7 +600,7 @@ export function traiterFileLivraison() {
       await ecrireJournal({
         action: 'file',
         resultat: 'ok',
-        detail: `début · ${nbInfos} informations · ${nbPhotos} photos · ${nbMisesAJour} mises à jour de tournée`,
+        detail: `début · ${accord(nbInfos, 'information')} · ${accord(nbPhotos, 'photo')} · ${accord(nbMisesAJour, 'mise', 'mises')} à jour de tournée`,
       });
 
       if (nbMisesAJour > 0) {

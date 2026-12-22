@@ -2,12 +2,19 @@
 // messages de limite, lecture seule, entreprise désactivée et données de l'entreprise.
 // Le serveur décide de tout ; ce module n'affiche que ce qu'il renvoie.
 
+import { accord } from './ui/format.js';
 import { el } from './ui/dom.js';
 import { apiRequest } from './api.js';
 import { getApercu, getEntreprise, getUtilisateur } from './auth.js';
 import { SCREENS, getState, setState } from './state.js';
 import { ouvrirAlerte } from './ui/lg-alert.js';
 import { showToast } from './ui/toast.js';
+
+/** « Bien démarrer » : « 1 chauffeur et 2 autres comptes bureau possibles ». */
+export function texteComptesRestants(chauffeurs, bureau) {
+  const comptes = accord(bureau, 'autre compte bureau possible', 'autres comptes bureau possibles');
+  return `${accord(chauffeurs, 'chauffeur')} et ${comptes}`;
+}
 
 const NOMS = { essentiel: 'Essentiel', pro: 'Pro', frais: 'Frais & Magasins' };
 const RANG = { essentiel: 0, pro: 1, frais: 2 };
@@ -365,8 +372,8 @@ async function ouvrirCommande(etat, choix) {
   const ligne = (a, b, fort = false) => el('div', { className: fort ? 'pf-ligne pf-ligne--fort' : 'pf-ligne' }, [el('span', { text: a }), el('span', { text: b })]);
   const facture = [
     ligne(annuel
-      ? `${choix.chauffeurs} chauffeurs × ${euros(Math.round(unitaire / 12))} × 12 mois`
-      : `${choix.chauffeurs} chauffeurs × ${euros(unitaire)}`, `${euros(ht)} HT`),
+      ? `${accord(choix.chauffeurs, 'chauffeur')} × ${euros(Math.round(unitaire / 12))} × 12 mois`
+      : `${accord(choix.chauffeurs, 'chauffeur')} × ${euros(unitaire)}`, `${euros(ht)} HT`),
     ligne(`TVA ${taux.toLocaleString('fr-FR')} %`, euros(tva)),
     ligne(annuel ? 'Total pour 12 mois' : 'Total par mois', `${euros(ht + tva)} TTC`, true),
   ];
@@ -501,7 +508,7 @@ export async function ouvrirBienDemarrer() {
 
   const taches = [
     [d.depot, 'Votre dépôt', d.depotAdresse ?? 'Là d’où partent vos tournées', 'Renseigner', aller(ouvrirDepot)],
-    [d.comptes, 'Ajoutez vos comptes', restantChauffeurs === null ? 'Chauffeurs, dispatchers, préparateurs' : `${restantChauffeurs} chauffeurs et ${restantBureau} autre compte bureau possibles`, 'Inviter', aller(() => import('./equipe-actions.js').then((m) => m.ouvrirEquipe()))],
+    [d.comptes, 'Ajoutez vos comptes', restantChauffeurs === null ? 'Chauffeurs, dispatchers, préparateurs' : texteComptesRestants(restantChauffeurs, restantBureau), 'Inviter', aller(() => import('./equipe-actions.js').then((m) => m.ouvrirEquipe()))],
     [d.points, 'Ajoutez vos points', limite.points ? `Jusqu’à ${limite.points.toLocaleString('fr-FR')}, un par un ou depuis Excel` : 'Un par un ou depuis Excel', 'Ajouter', aller(() => setState({ screen: SCREENS.POINTS }))],
     [d.tournee, 'Créez votre première tournée', essai ? `${limite.tournees} tournées pendant l’essai, ${limite.arrets} arrêts par tournée` : 'Vos tournées types', 'Créer', aller(() => setState({ screen: SCREENS.TOURTYPES }))],
   ];

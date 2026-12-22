@@ -1,3 +1,11 @@
+/**
+ * « 0 point », « 1 point », « 2 points » : en français, le pluriel commence à 2.
+ * @param {string} [affiche] nombre déjà mis en forme (séparateurs de milliers)
+ */
+export function accord(n, singulier, pluriel = `${singulier}s`, affiche = n) {
+  return `${affiche} ${Number(n) > 1 ? pluriel : singulier}`;
+}
+
 /** Formate une distance en kilomètres avec une décimale. */
 export function formatDistance(meters) {
   const km = (Number(meters) || 0) / 1000;
