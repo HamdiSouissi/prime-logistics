@@ -1,5 +1,14 @@
 # Changelog — Prime Logistics
 
+## [1.6.1] — 2026-12-22
+
+Assets en `v238`. Aucune migration.
+
+- Import : chaque adresse du fichier est recherchée (IGN, puis Photon), et classée « Trouvée » sur un numéro, une rue et un code postal exacts. Le carnet ne sert plus que pour une adresse complète identique. Une panne s'affiche « Non vérifiée » et se relance.
+- Fenêtre « Vérifier l'adresse » : nouvelle recherche obligatoire, carte, « Ajouter quand même » seulement avec une épingle visible.
+- Enregistrement en une transaction (`places.import`) : nom, type, enseigne, créneau, contact et numéro conservés, sans doublon.
+- Export et modèle : numéro, contact, latitude et longitude ; points archivés exclus. Les entiers lus d'un XLSX ne perdent plus leurs zéros (1040 restait 104).
+
 ## [1.6.0] — 2026-12-22
 
 Assets en `v236`. Migrations à appliquer dans l'ordre : `023_deplacement_points.sql`, puis `024_lettre_de_voiture.sql`.
