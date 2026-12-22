@@ -10,6 +10,7 @@
 // le rappel d'expiration via onSessionExpired() de api.js ; api.js ne
 // connaît pas auth.js, il appelle seulement le rappel sur HTTP 401.
 
+import { rattacherStockage } from './storage.js';
 import { apiRequest, invaliderCacheApi, onSessionExpired, setCsrfToken } from './api.js';
 // Perf : planning-actions.js (bureau) n'est plus importé ici ; il écoute cet évènement s'il est chargé.
 const viderCachePlanning = () => window.dispatchEvent(new Event('pl:vider-cache-planning'));
@@ -119,6 +120,10 @@ export function initAuth() {
       entreprise = data?.entreprise ?? null;
       apercu = data?.apercu && typeof data.apercu === 'object' ? data.apercu : null;
       setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
+      // V1.7 : un autre compte sur ce téléphone repart de ses propres données locales.
+      if (utilisateur?.id && apercu === null && rattacherStockage(utilisateur.id)) {
+        globalThis.location.reload();
+      }
       if (utilisateur?.id) {
         await synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: apercu !== null });
       }
@@ -242,6 +247,10 @@ export function apresConnexion(data, motDePasseSaisi) {
   utilisateur = data?.utilisateur ?? null;
   entreprise = data?.entreprise ?? null;
   setCsrfToken(typeof data?.csrf === 'string' ? data.csrf : null);
+  if (utilisateur?.id && rattacherStockage(utilisateur.id)) {
+    globalThis.location.reload();
+    return 'app';
+  }
   if (utilisateur?.id) {
     void synchroniserDomicileSession(data?.domicile ?? null, utilisateur.id, { estApercu: false });
   }

@@ -504,3 +504,35 @@ export async function requestPlacePersistence() {
     return false;
   }
 }
+
+/**
+ * V1.7 — La saisie et la tournée en cours appartiennent à un compte. Quand un autre compte
+ * se connecte sur le téléphone, celles du précédent sont mises de côté (jamais effacées)
+ * et les siennes sont reprises. Renvoie vrai si un échange a eu lieu.
+ */
+export function rattacherStockage(utilisateurId) {
+  try {
+    const cleCompte = `${STORAGE_PREFIX}:compte`;
+    const ancien = localStorage.getItem(cleCompte);
+    if (ancien === utilisateurId) return false;
+    localStorage.setItem(cleCompte, utilisateurId);
+    if (!ancien) return false;
+    let echange = false;
+    for (const environment of ['dev', 'prod']) {
+      for (const cle of [storageKey(environment), liveTourKey(environment)]) {
+        const courant = localStorage.getItem(cle);
+        const repris = localStorage.getItem(`${cle}:${utilisateurId}`);
+        if (courant !== null) localStorage.setItem(`${cle}:${ancien}`, courant);
+        localStorage.removeItem(cle);
+        if (repris !== null) {
+          localStorage.setItem(cle, repris);
+          localStorage.removeItem(`${cle}:${utilisateurId}`);
+        }
+        echange = echange || courant !== null || repris !== null;
+      }
+    }
+    return echange;
+  } catch {
+    return false;
+  }
+}

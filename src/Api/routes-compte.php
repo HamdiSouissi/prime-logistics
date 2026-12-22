@@ -135,8 +135,14 @@ $router->register('auth.me', static function (Request $request) use ($buildAuth,
     if ($authForfait !== null) {
         $entreprise = $authForfait->avecForfait($entreprise, (string) $session['utilisateur']['role']);
     }
+    $utilisateur = $session['utilisateur'];
+    if (($session['apercu'] ?? null) === null && $authForfait !== null
+        && \PrimeLogistics\Services\Administration\Administration::estProprietaire(Database::get(Config::all()), (string) $session['reel']['id'])
+    ) {
+        $utilisateur['proprietaire'] = true;
+    }
     Response::success([
-        'utilisateur' => $session['utilisateur'],
+        'utilisateur' => $utilisateur,
         'entreprise' => $entreprise,
         'csrf' => $session['csrf'],
         'apercu' => $session['apercu'] ?? null,

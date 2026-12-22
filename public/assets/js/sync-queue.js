@@ -143,6 +143,8 @@ export async function enregistrerEvenement({ type, tourId, stopId = null, data =
   // « Voir en tant que » : lecture seule, rien n'est enregistré ni envoyé.
   if (getUtilisateur() === null || getApercu() !== null || typeof tourId !== 'string' || tourId === '') return;
   const evenement = {
+    // V1.7 : l'événement ne sera envoyé que par la session de ce compte.
+    utilisateurId: getUtilisateur().id,
     id: identifiant(),
     seq: prochainSeq(),
     type,
@@ -236,10 +238,16 @@ export async function purgerCacheParPrefixe(prefixe, ageMaxMs) {
   }
 }
 
+/** Événement du compte connecté (les anciens, sans compte noté, lui reviennent). */
+function duCompte(evenement) {
+  const id = getUtilisateur()?.id;
+  return !evenement.utilisateurId || !id || evenement.utilisateurId === id;
+}
+
 /** Nombre d'événements non encore acquittés par le serveur. */
 export async function nombreEnAttente() {
   try {
-    return (await transaction('readonly', (store) => store.count())) ?? 0;
+    return (await lireFile()).filter(duCompte).length;
   } catch {
     return 0;
   }
@@ -250,7 +258,7 @@ export async function aEvenementEnAttente(type) {
   if (typeof type !== 'string' || type === '') return false;
   try {
     const file = await lireFile();
-    return file.some((e) => e.type === type);
+    return file.some((e) => e.type === type && duCompte(e));
   } catch {
     return false;
   }
@@ -336,7 +344,13 @@ export function synchroniser({ automatique = false, force = false } = {}) {
   if (!estEnLigne() && !force && !pageVisible) return Promise.resolve();
   if (!force && automatique && Date.now() < prochainEssai) return Promise.resolve();
   envoiEnCours = (async () => {
-    const file = await lireFile();
+    // V1.7 : les envois d'un autre compte restent sur le téléphone, sans partir ni être effacés.
+    const compte = getUtilisateur().id;
+    const file = (await lireFile()).filter(duCompte);
+    for (const evt of file.filter((e) => !e.utilisateurId)) {
+      evt.utilisateurId = compte;
+      await transaction('readwrite', (store) => store.put(evt));
+    }
     let envoyes = 0;
     const refuses = [];
     let incident = false;

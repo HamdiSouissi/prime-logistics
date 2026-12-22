@@ -630,7 +630,8 @@ export async function ouvrirEntreprise() {
 /* ------------------------------------------------- pastille, cadenas, états */
 
 function pastille(etat) {
-  if (!etat || etat.code === 'interne' || !encadrement() || getApercu() !== null) return null;
+  if (!etat || !encadrement() || getApercu() !== null) return null;
+  if (etat.code === 'interne') return getUtilisateur()?.proprietaire ? ['Accès illimité', '#1E7B36'] : null;
   if (etat.facturation?.impayeDepuis || etat.statut === 'tolerance') return ['Paiement à régler', '#C77700'];
   if (etat.statut === 'lecture_seule') return [etat.code === 'essai' ? 'Essai terminé' : 'Forfait terminé', '#D11F2B'];
   if (etat.code === 'essai') {
@@ -655,7 +656,12 @@ function majPastilles(etat) {
     }
     if (!noeud) {
       noeud = el('button', {
-        type: 'button', className: classe, attrs: { id }, on: { click: () => void ouvrirMonForfait() },
+        type: 'button', className: classe, attrs: { id }, on: {
+          click: () => {
+            if (forfait()?.code === 'interne') void import('./administration.js').then((m) => m.ouvrirAdministration());
+            else void ouvrirMonForfait();
+          },
+        },
       }, [el('i'), el('span')]);
       parent.prepend(noeud);
     }

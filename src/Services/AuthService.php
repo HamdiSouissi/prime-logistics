@@ -94,7 +94,8 @@ final class AuthService
 
         return [
             'token' => $token,
-            'utilisateur' => $this->profil($utilisateur),
+            'utilisateur' => $this->profil($utilisateur)
+                + ((int) ($utilisateur['proprietaire'] ?? 0) === 1 ? ['proprietaire' => true] : []),
             'entreprise' => $this->avecForfait(
                 $this->entreprise((string) $utilisateur['entreprise_id']),
                 (string) $utilisateur['role']
