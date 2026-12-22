@@ -154,6 +154,24 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
     }
   };
 
+  // PDF non reçu : la lettre reste lisible, avec un bouton pour réessayer (jamais un bandeau d'erreur seul).
+  const signalerPdfAbsent = (lettre) => {
+    zone.prepend(message('Le PDF n’a pas pu être chargé.', 'lv-erreur'));
+    pied.replaceChildren(el('button', {
+      className: 'lv-btn lv-btn--principal',
+      attrs: { type: 'button' },
+      text: 'Réessayer le PDF',
+      on: {
+        click: async () => {
+          pdfBuffer = await chargerPdf(lettre.id).catch(() => null);
+          afficherLettre(lettre);
+          if (pdfBuffer) await sauverCache();
+          else signalerPdfAbsent(lettre);
+        },
+      },
+    }));
+  };
+
   const afficherManquants = (manquants) => {
     zone.replaceChildren();
     pied.replaceChildren();
@@ -190,14 +208,15 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
   };
 
   async function generer() {
-    pied.replaceChildren(message('Génération…'));
+    pied.replaceChildren(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button', disabled: 'disabled' }, text: 'Génération…' }));
     try {
       const data = await apiRequest('lettrevoiture.generer', { ...demande, quantites });
       const lettre = data.lettre;
-      pdfBuffer = await chargerPdf(lettre.id);
       lettreCourante = lettre;
+      pdfBuffer = await chargerPdf(lettre.id).catch(() => null);
       afficherLettre(lettre);
-      await sauverCache();
+      if (pdfBuffer) await sauverCache();
+      else signalerPdfAbsent(lettre);
     } catch (error) {
       const m = error?.details?.manquants;
       if (Array.isArray(m)) afficherManquants(m);
@@ -218,9 +237,10 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
       const liste = await apiRequest('lettrevoiture.liste', demande).catch(() => ({ lettres: [] }));
       const derniere = (liste.lettres ?? []).find((l) => l.statut === 'valide' && l.type === type && (type !== 'point' || l.donnees?.destinataires?.[0]?.lieu_id === lieuId));
       if (derniere && empreinte(derniere.donnees) === empreinte(ap.donnees)) {
-        pdfBuffer = await chargerPdf(derniere.id);
+        pdfBuffer = await chargerPdf(derniere.id).catch(() => null);
         afficherLettre(derniere);
-        await sauverCache();
+        if (pdfBuffer) await sauverCache();
+        else signalerPdfAbsent(derniere);
         return;
       }
       if (derniere) {

@@ -13292,3 +13292,6 @@ html.carte-en-mouvement #lg-dock {
 .pt-note { margin: 0; font-size: 12px; color: #636366; }
 .pt-erreur { margin: 0; font-size: 13px; color: #D70015; }
 @media (max-width: 700px) { .lv-document { font-size: 12px; } .lv-actions .lv-btn { flex: 1 1 100%; } }
+.lv-message { padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.55); }
+.lv-erreur { background: rgba(215,0,21,.08); }
+.lv-actions .lv-message { background: none; padding: 0; }
