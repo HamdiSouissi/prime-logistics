@@ -3,12 +3,13 @@
 import { apiRequest } from './api.js';
 import { getUtilisateur } from './auth.js';
 import { SCREENS, getState, setState } from './state.js';
-import { getPlaces, matchPlaces, distanceMeters, putPlace, makeId } from './storage.js';
+import { getPlaces, putPlace, makeId, normalizeSearchKey } from './storage.js';
 import { show } from './ui/island.js';
 import { splitLabel } from './ui/clarte.js';
 import { normalizeContact, normalizePlaceName, proposePlaceName } from './v11.js';
 
-const PAUSE_MS = 250;
+const LOT = 10;
+const ESSAIS_429 = 3;
 const CLOSE_RADIUS_M = 50;
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
@@ -144,17 +145,10 @@ export async function startImport(file) {
     return;
   }
 
-  const places = await getPlaces();
-  const depot = getState().depot;
-  const rows = [];
-  let index = 0;
-  for (const row of payload.rows) {
-    index += 1;
-    show({ icon: 'info', title: `Localisation ${index}/${payload.rows.length}`, duration: 12000 });
-    setState({ importProgress: { filename: payload.filename ?? file.name, phase: 'localisation', done: index - 1, total: payload.rows.length } });
-    rows.push({ ...row, ...(await locateRow(row, places, depot)) });
-    await pause(PAUSE_MS);
-  }
+  const rows = await localiserLignes(payload.rows, (done) => {
+    show({ icon: 'info', title: `Localisation ${done}/${payload.rows.length}`, duration: 12000 });
+    setState({ importProgress: { filename: payload.filename ?? file.name, phase: 'localisation', done, total: payload.rows.length } });
+  });
 
   const found = rows.filter((row) => row.status === 'found').length;
   show({ icon: 'check', title: `${found} point${found > 1 ? 's' : ''} localisé${found > 1 ? 's' : ''}`, duration: 2500 });
@@ -177,80 +171,131 @@ async function pause(ms) {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/**
- * Localise une ligne : carnet d'abord, puis recherche réseau.
- * @returns {Promise<{status:'found'|'doubtful'|'missing', place?:object, options?:Array, reason?:string}>}
- */
-async function locateRow(row, places, depot) {
-  // V1.1.2 D3 : une ligne sans nom est « douteuse », avec un nom proposé à valider.
-  if (!normalizePlaceName(row.name ?? row.nom)) {
-    const proposedName = proposePlaceName({ label: row.address, type: row.type, enseigne: row.enseigne });
-    return { status: 'doubtful', proposedName, reason: 'nom manquant' };
-  }
-  // Carnet : correspondance instantanée à moins de 50 m.
-  const local = matchPlaces(places, row.address, 3);
-  if (local.length > 0) {
-    const best = local[0];
-    const labelParts = row.address.split(',');
-    const city = labelParts[labelParts.length - 1]?.trim() ?? '';
-    const sameArea = !city || (best.secondary ?? '').includes(city) || (best.label ?? '').includes(city);
-    if (local.length === 1 && sameArea) {
-      return { status: 'found', place: best };
-    }
-    if (local.length > 1 && distanceMeters(local[0], local[1]) < CLOSE_RADIUS_M) {
-      return { status: 'found', place: best };
-    }
-    return { status: 'doubtful', options: local, reason: 'plusieurs adresses proches dans le carnet' };
-  }
-
-  try {
-    const data = await apiRequest('resolve_address', {
-      query: row.address,
-      ...(depot ? { depot: { lat: depot.lat, lng: depot.lng } } : {}),
-    });
-    const results = (data.results ?? []).filter((item) => Number.isFinite(Number(item.lat)) && Number.isFinite(Number(item.lng)));
-    if (results.length === 0) {
-      return { status: 'missing', reason: 'introuvable' };
-    }
-    const hasNumber = /\d/.test(row.address);
-    if (results.length === 1) {
-      if (!hasNumber) {
-        return { status: 'doubtful', options: results, reason: 'numéro manquant' };
-      }
-      return { status: 'found', place: toPlace(row, results[0]) };
-    }
-    // Plusieurs résultats très proches (rue / numéro) : un seul point réel.
-    if (results.slice(1).every((item) => distanceMeters(results[0], item) < CLOSE_RADIUS_M)) {
-      return { status: 'found', place: toPlace(row, results[0]) };
-    }
-    return {
-      status: 'doubtful',
-      options: results,
-      reason: `${results.length} résultats possibles`,
-    };
-  } catch {
-    return { status: 'missing', reason: 'recherche indisponible' };
-  }
+/** Adresse complète comparable : sans accents, casse, ponctuation ni abréviations. */
+function cleAdresse(value) {
+  return normalizeSearchKey(value);
 }
 
-function toPlace(row, result) {
+/** Lieu du carnet dont l'adresse complète (numéro, rue, code postal) est identique. */
+function lieuIdentique(places, address) {
+  const cle = cleAdresse(address);
+  if (!/^\d/.test(cle) || !/\b\d{5}\b/.test(cle)) return null;
+  return places.find((place) => !place.archive && !place.archivedAt && [
+    place.label,
+    place.secondary,
+    place.adresse,
+    `${place.label ?? ''} ${place.secondary ?? ''}`,
+  ].some((value) => cleAdresse(value) === cle)
+    && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) ?? null;
+}
+
+function toPlace(row, adresse, lat, lng) {
   return {
-    id: result.placeId ?? null,
     nom: normalizePlaceName(row.name ?? row.nom),
-    label: result.full_label || result.label || row.address,
-    secondary: result.secondary ?? '',
+    label: adresse,
+    secondary: '',
     ...normalizeContact(row),
-    lat: Number(result.lat),
-    lng: Number(result.lng),
+    lat: Number(lat),
+    lng: Number(lng),
   };
 }
 
-/** « Choisir › » : valide l'un des résultats proposés pour une ligne douteuse. */
-export async function chooseImportResult(rowIndex, place) {
+/** Résultat d'une ligne à partir de la réponse du serveur. */
+function classerLigne(row, reponse) {
+  const nomme = Boolean(normalizePlaceName(row.name ?? row.nom));
+  const proposedName = nomme ? undefined : proposePlaceName({ label: row.address, type: row.type, enseigne: row.enseigne });
+  if (!reponse || reponse.statut === 'erreur') {
+    return { status: 'unchecked', reason: 'non vérifiée', proposedName };
+  }
+  if (reponse.statut === 'introuvable') return { status: 'missing', reason: 'introuvable', proposedName };
+  const position = reponse.position;
+  const place = position ? toPlace(row, position.adresse, position.lat, position.lng) : null;
+  if (!nomme) return { status: 'doubtful', reason: 'nom manquant', proposedName, place };
+  if (reponse.statut === 'trouvee' && place) return { status: 'found', place };
+  return { status: 'doubtful', reason: reponse.raison ?? 'à vérifier' };
+}
+
+/** Appel d'un lot ; sur 429 on attend puis on réessaie, 3 fois au plus. */
+async function appelerLot(lignes) {
+  for (let essai = 0; ; essai += 1) {
+    try {
+      const data = await apiRequest('import.localiser', { lignes });
+      return new Map((data.lignes ?? []).map((item) => [item.cle, item]));
+    } catch (error) {
+      if (error?.status !== 429 || essai >= ESSAIS_429) return new Map();
+      // Le serveur borne la fenêtre à une minute : on patiente de plus en plus.
+      await pause(15_000 * (essai + 1));
+    }
+  }
+}
+
+/**
+ * Localise des lignes par lots de 10. Le carnet ne sert que pour une adresse
+ * complète identique, et l'on n'en reprend que les coordonnées.
+ */
+async function localiserLignes(source, onProgress = () => {}) {
+  const places = await getPlaces();
+  const rows = source.map((row) => ({ ...row }));
+  const aChercher = [];
+  rows.forEach((row, index) => {
+    const connu = row.lat == null ? lieuIdentique(places, row.address) : null;
+    if (connu && normalizePlaceName(row.name ?? row.nom)) {
+      Object.assign(row, { status: 'found', place: toPlace(row, row.address, connu.lat, connu.lng) });
+    } else if (String(row.address ?? '').trim().length < 3) {
+      Object.assign(row, { status: 'missing', reason: 'adresse vide', proposedName: row.name ? undefined : proposePlaceName(row) });
+    } else {
+      aChercher.push(index);
+    }
+  });
+  let faites = rows.length - aChercher.length;
+  for (let debut = 0; debut < aChercher.length; debut += LOT) {
+    onProgress(faites);
+    const lot = aChercher.slice(debut, debut + LOT);
+    const reponses = await appelerLot(lot.map((index) => ({
+      cle: String(index),
+      adresse: rows[index].address,
+      lat: rows[index].lat ?? null,
+      lng: rows[index].lng ?? null,
+    })));
+    for (const index of lot) Object.assign(rows[index], classerLigne(rows[index], reponses.get(String(index))));
+    faites += lot.length;
+  }
+  onProgress(faites);
+  return rows;
+}
+
+/** Relance uniquement les lignes « Non vérifiée ». */
+export async function retryUncheckedRows() {
   const review = getState().importReview;
-  if (!review) return;
-  const rows = review.rows.map((row, index) => (index === rowIndex ? { ...row, status: 'found', place } : row));
-  setState({ importReview: { ...review, rows } });
+  if (!review || review.retrying) return;
+  const indexes = review.rows.flatMap((row, index) => (row.status === 'unchecked' ? [index] : []));
+  setState({ importReview: { ...review, retrying: true } });
+  const relues = await localiserLignes(indexes.map((index) => review.rows[index]));
+  const courante = getState().importReview;
+  if (!courante) return;
+  const rows = [...courante.rows];
+  indexes.forEach((index, position) => { rows[index] = relues[position]; });
+  setState({ importReview: { ...courante, rows, retrying: false } });
+}
+
+/** « Vérifier › » : nouvelle recherche puis validation explicite de la position. */
+export async function verifyImportRow(rowIndex) {
+  const row = getState().importReview?.rows?.[rowIndex];
+  if (!row) return;
+  const { ouvrirVerificationAdresse } = await import('./ui/verifier-adresse.js');
+  ouvrirVerificationAdresse({
+    row,
+    onValider: ({ adresse, lat, lng, manuel }) => {
+      const review = getState().importReview;
+      if (!review) return;
+      const rows = review.rows.map((item, index) => {
+        if (index !== rowIndex) return item;
+        const name = normalizePlaceName(item.name || item.proposedName);
+        return { ...item, name, status: 'found', manual: manuel, place: toPlace({ ...item, name }, adresse, lat, lng) };
+      });
+      setState({ importReview: { ...review, rows } });
+    },
+  });
 }
 
 /** « Corriger › » : ouvre la popup « Ajouter un point » pré-remplie pour la ligne. */
@@ -276,12 +321,22 @@ export function toggleFoundList() {
   setState({ importReview: { ...review, showFound: !review.showFound } });
 }
 
-/** « Ajouter N points » : crée/complète les tournées types ou complète le jour. */
+/** « Ajouter N points » : enregistre en base (compte) ou dans le carnet local. */
 export async function confirmImport() {
   const review = getState().importReview;
-  if (!review) return;
+  if (!review || review.saving) return;
   const valid = review.rows.filter((row) => row.status === 'found' && row.place);
   if (valid.length === 0) return;
+
+  const utilisateur = getUtilisateur();
+  if (utilisateur !== null && ['admin', 'dispatcher'].includes(utilisateur.role)) {
+    await importerSurServeur(review, valid);
+    return;
+  }
+  if (utilisateur !== null && review.tourName) {
+    show({ icon: 'warning', title: 'Import réservé à l\'administrateur et au dispatcher', duration: 6000 });
+    return;
+  }
 
   const placed = [];
   for (const row of valid) {
@@ -289,12 +344,13 @@ export async function confirmImport() {
     placed.push({ row, place, isNew });
   }
 
-  if (!review.tourName) {
-    // Sans colonne « Tournée » : ajout à la tournée du jour.
-    const state = getState();
-    const stops = state.stops ?? [];
-    const existing = stops.find((stop) => placed.some((item) => samePoint(item.place, stop)));
-    const additions = placed
+  // Les lignes sans « Tournée » vont à la tournée du jour, jamais dans la tournée d'une autre ligne.
+  const sansTournee = placed.filter((item) => !item.row.tour);
+  const avecTournee = placed.filter((item) => item.row.tour);
+  let ajoutesJour = 0;
+  if (sansTournee.length > 0) {
+    const stops = getState().stops ?? [];
+    const additions = sansTournee
       .filter((item) => !stops.some((stop) => samePoint(item.place, stop)))
       .map((item) => ({
         id: makeId(),
@@ -309,57 +365,12 @@ export async function confirmImport() {
           ? { start: item.row.window_start, end: item.row.window_end }
           : null,
       }));
-    setState({
-      stops: [...stops, ...additions],
-      tour: null,
-      importReview: null,
-      screen: SCREENS.HOME,
-      fitToken: getState().fitToken + 1,
-    });
-    show({ icon: 'check', title: `${additions.length} point${additions.length > 1 ? 's' : ''} ajouté${additions.length > 1 ? 's' : ''} à la tournée`, duration: 3500 });
-    return;
+    ajoutesJour = additions.length;
+    setState({ stops: [...stops, ...additions], tour: null });
   }
-
-  // V1.2 M7 : compte connecté, les tournées types et les lieux sont écrits sur le serveur (admin, dispatcher).
-  const utilisateur = getUtilisateur();
-  if (utilisateur !== null) {
-    if (!['admin', 'dispatcher'].includes(utilisateur.role)) {
-      show({ icon: 'warning', title: 'Import réservé à l\'administrateur et au dispatcher', duration: 6000 });
-      return;
-    }
-    const { getTourTypesAffichage: listerServeur, resolveTourTypePlaces: lieuxDe } = await import('./v11.js');
-    const serveur = new Map((await listerServeur()).map((record) => [record.name, record]));
-    const groupesServeur = new Map();
-    for (const item of placed) {
-      const name = item.row.tour ?? review.tourName ?? 'Tournée';
-      if (!groupesServeur.has(name)) groupesServeur.set(name, []);
-      groupesServeur.get(name).push(item);
-    }
-    let ajoutesServeur = 0;
-    for (const [name, items] of groupesServeur) {
-      const existant = serveur.get(name) ?? null;
-      const dejaLa = existant ? await lieuxDe(existant) : [];
-      const nouveaux = items.filter((item) => !dejaLa.some((place) => place && samePoint(item.place, place)));
-      ajoutesServeur += nouveaux.length;
-      await apiRequest('tourtypes.save', {
-        tourtype: {
-          id: existant?.id ?? null,
-          nom: name,
-          places: [
-            ...dejaLa.filter(Boolean).map((place) => ({ ...place, archive: false })),
-            ...nouveaux.map(({ place }) => ({
-              id: null,
-              nom: String(place.label || place.nom || 'Point').slice(0, 60),
-              adresse: place.secondary ?? null,
-              lat: place.lat,
-              lng: place.lng,
-            })),
-          ],
-        },
-      });
-    }
-    setState({ importReview: null, screen: SCREENS.TOURTYPES, fitToken: getState().fitToken + 1 });
-    show({ icon: 'check', title: `${ajoutesServeur} point${ajoutesServeur > 1 ? 's' : ''} ajouté${ajoutesServeur > 1 ? 's' : ''} aux tournées types`, duration: 3500 });
+  if (avecTournee.length === 0) {
+    setState({ importReview: null, screen: SCREENS.HOME, fitToken: getState().fitToken + 1 });
+    show({ icon: 'check', title: `${ajoutesJour} point${ajoutesJour > 1 ? 's' : ''} ajouté${ajoutesJour > 1 ? 's' : ''} à la tournée`, duration: 3500 });
     return;
   }
 
@@ -369,8 +380,8 @@ export async function confirmImport() {
   const tourTypes = await getTourTypesAffichage();
   const byName = new Map(tourTypes.map((record) => [record.name, record]));
   const groups = new Map();
-  for (const item of placed) {
-    const name = item.row.tour ?? review.tourName ?? 'Tournée';
+  for (const item of avecTournee) {
+    const name = item.row.tour;
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name).push(item);
   }
@@ -390,6 +401,59 @@ export async function confirmImport() {
   }
   setState({ importReview: null, screen: SCREENS.TOURTYPES, fitToken: getState().fitToken + 1 });
   show({ icon: 'check', title: `${addedCount} point${addedCount > 1 ? 's' : ''} ajouté${addedCount > 1 ? 's' : ''} aux tournées types`, duration: 3500 });
+}
+
+/** Import en base (admin, dispatcher) : une seule transaction côté serveur. */
+async function importerSurServeur(review, valid) {
+  setState({ importReview: { ...review, saving: true } });
+  let bilan;
+  try {
+    bilan = await apiRequest('places.import', {
+      lignes: valid.map((row) => ({
+        tournee: row.tour ?? null,
+        nom: normalizePlaceName(row.place.nom || row.name || row.proposedName),
+        numero: row.numero ?? null,
+        adresse: [row.place.label, row.place.secondary].filter(Boolean).join(', ') || row.address,
+        lat: Number(row.place.lat),
+        lng: Number(row.place.lng),
+        type: row.type,
+        enseigne: row.type === 'boutique' ? null : row.enseigne,
+        creneau_debut: row.window_start ?? null,
+        creneau_fin: row.window_end ?? null,
+        ...normalizeContact(row),
+        ...(row.place.telephone ? { telephone: row.place.telephone } : {}),
+        ...(row.place.email ? { email: row.place.email } : {}),
+        ...(row.place.informations ? { informations: row.place.informations } : {}),
+      })),
+    });
+  } catch (error) {
+    // L'écran de contrôle reste ouvert : rien n'est perdu.
+    const courante = getState().importReview;
+    if (courante) setState({ importReview: { ...courante, saving: false } });
+    const { showToast } = await import('./ui/toast.js');
+    showToast(error?.message ?? 'Import impossible.');
+    return;
+  }
+
+  try {
+    const { synchroniserCarnetLieux, chargerTourtypesEntreprise } = await import('./v11.js');
+    const data = await apiRequest('places.list', {});
+    await synchroniserCarnetLieux(data.places);
+    await chargerTourtypesEntreprise(true);
+  } catch {
+    // L'import est enregistré : le carnet se resynchronisera à la prochaine visite.
+  }
+  setState({
+    importReview: null,
+    screen: valid.some((row) => row.tour) ? SCREENS.TOURTYPES : SCREENS.POINTS,
+    fitToken: getState().fitToken + 1,
+  });
+  const total = bilan.crees + bilan.reutilises;
+  const details = [
+    bilan.reutilises > 0 ? `${bilan.reutilises} déjà présent${bilan.reutilises > 1 ? 's' : ''}` : '',
+    bilan.archives_ignores > 0 ? `${bilan.archives_ignores} archivé${bilan.archives_ignores > 1 ? 's' : ''} ignoré${bilan.archives_ignores > 1 ? 's' : ''}` : '',
+  ].filter(Boolean).join(' · ');
+  show({ icon: 'check', title: `${total} point${total > 1 ? 's' : ''} importé${total > 1 ? 's' : ''}`, detail: details, duration: 4000 });
 }
 
 function samePoint(a, b) {

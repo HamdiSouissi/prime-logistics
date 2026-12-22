@@ -1,0 +1,195 @@
+<?php
+declare(strict_types=1);
+
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Http\Response;
+use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\NotificationsRepository;
+use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\TourneesTypesRepository;
+use PrimeLogistics\Security\Validator;
+use PrimeLogistics\Services\AddressSearchService;
+use PrimeLogistics\Services\NotificationService;
+use PrimeLogistics\Support\Abbreviations;
+use PrimeLogistics\Support\Logger;
+
+/**
+ * API métier — import des points d'un fichier (V1.6.1), en une seule transaction.
+ * Inclus par public/api/index.php ; les rôles et le CSRF sont appliqués par la garde.
+ */
+
+$router->register('places.import', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $contactDe): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $brutes = $request->json()['lignes'] ?? null;
+    if (!is_array($brutes) || $brutes === [] || count($brutes) > 500) {
+        Response::error('INVALID_IMPORT', 'Importez de 1 à 500 lignes à la fois.', 400);
+    }
+
+    // Toutes les lignes sont contrôlées avant la moindre écriture.
+    $heure = static function (mixed $valeur): ?string {
+        if ($valeur === null || $valeur === '') {
+            return null;
+        }
+        if (!is_string($valeur) || preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $valeur) !== 1) {
+            throw new InvalidArgumentException('Le créneau doit être au format HH:MM.');
+        }
+
+        return $valeur;
+    };
+    $enseignes = ['carrefour-city', 'franprix', 'monoprix', 'intermarche', 'g20', 'auchan', 'autre'];
+    $lignes = [];
+    foreach (array_values($brutes) as $index => $raw) {
+        try {
+            if (!is_array($raw)) {
+                throw new InvalidArgumentException('Ligne illisible.');
+            }
+            $type = ($raw['type'] ?? null) === 'boutique' ? 'boutique' : 'magasin';
+            $numero = is_scalar($raw['numero'] ?? null) ? mb_substr(trim((string) $raw['numero']), 0, 30) : '';
+            $tournee = is_string($raw['tournee'] ?? null) ? trim($raw['tournee']) : '';
+            $lignes[] = [
+                'tournee' => $tournee !== '' ? mb_substr($tournee, 0, 120) : null,
+                'lieu' => [
+                    'nom' => Validator::text($raw['nom'] ?? null, 'Le nom', 60),
+                    'numero' => $numero !== '' ? $numero : null,
+                    'adresse' => Validator::text($raw['adresse'] ?? null, 'L’adresse', 255, 3),
+                    'lat' => Validator::latitude($raw['lat'] ?? null, 'Latitude'),
+                    'lng' => Validator::longitude($raw['lng'] ?? null, 'Longitude'),
+                    'type' => $type,
+                    'enseigne' => $type === 'boutique' ? null : (in_array($raw['enseigne'] ?? null, $enseignes, true) ? $raw['enseigne'] : 'autre'),
+                    'creneau_debut' => $heure($raw['creneau_debut'] ?? null),
+                    'creneau_fin' => $heure($raw['creneau_fin'] ?? null),
+                    ...$contactDe($raw),
+                ],
+            ];
+        } catch (InvalidArgumentException $error) {
+            Response::error('INVALID_IMPORT', 'Ligne ' . ($index + 1) . ' : ' . $error->getMessage(), 400);
+        }
+    }
+
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $lieux = new LieuxRepository($pdo, $entrepriseId);
+    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
+    $cleNom = static fn (string $nom): string => Abbreviations::normalize($nom);
+    $crees = [];
+    $reutilises = [];
+    $archives = [];
+    $modifiees = [];
+
+    $pdo->beginTransaction();
+    try {
+        // Lieu déjà présent : même nom à moins de 100 m. Jamais dupliqué, jamais écrasé.
+        $connus = [];
+        foreach ($lieux->list() as $lieu) {
+            $connus[$cleNom((string) $lieu['nom'])][] = [
+                'id' => (string) $lieu['id'], 'lat' => (float) $lieu['lat'], 'lng' => (float) $lieu['lng'],
+                'archive' => !empty($lieu['archive']),
+            ];
+        }
+        $parTournee = [];
+        foreach ($lignes as $ligne) {
+            $donnees = $ligne['lieu'];
+            $cle = $cleNom($donnees['nom']);
+            $trouve = null;
+            foreach ($connus[$cle] ?? [] as $candidat) {
+                if (AddressSearchService::distanceMeters($candidat['lat'], $candidat['lng'], $donnees['lat'], $donnees['lng']) < 100) {
+                    $trouve = $candidat;
+                    if (!$candidat['archive']) {
+                        break;
+                    }
+                }
+            }
+            if ($trouve !== null && $trouve['archive']) {
+                $archives[$trouve['id']] = true;
+                continue;
+            }
+            if ($trouve === null) {
+                $id = $lieux->save(['id' => null, ...$donnees]);
+                $connus[$cle][] = ['id' => $id, 'lat' => $donnees['lat'], 'lng' => $donnees['lng'], 'archive' => false];
+                $crees[$id] = true;
+            } else {
+                $id = $trouve['id'];
+                if (!isset($crees[$id])) {
+                    $reutilises[$id] = true;
+                }
+            }
+            if ($ligne['tournee'] !== null) {
+                $parTournee[mb_strtolower($ligne['tournee'])]['nom'] ??= $ligne['tournee'];
+                $parTournee[mb_strtolower($ligne['tournee'])]['lieux'][$id] = true;
+            }
+        }
+
+        // Ajout en fin de tournée type, sans toucher aux points déjà là.
+        $existantes = [];
+        foreach ($tourtypes->list() as $tournee) {
+            $existantes[mb_strtolower(trim((string) $tournee['nom']))] ??= (string) $tournee['id'];
+        }
+        foreach ($parTournee as $cle => $groupe) {
+            $tourneeId = $existantes[$cle] ?? null;
+            $nouvelle = $tourneeId === null;
+            if ($nouvelle) {
+                $tourneeId = Repository::uuid();
+                $tourtypes->create($tourneeId, $groupe['nom']);
+            }
+            $verrou = $pdo->prepare('SELECT id FROM tournees_types WHERE entreprise_id = ? AND id = ? FOR UPDATE');
+            $verrou->execute([$entrepriseId, $tourneeId]);
+            $lecture = $pdo->prepare('SELECT lieu_id, position, archive FROM tournees_types_lieux WHERE tournee_type_id = ?');
+            $lecture->execute([$tourneeId]);
+            $presents = [];
+            $position = -1;
+            foreach ($lecture->fetchAll(\PDO::FETCH_ASSOC) as $rang) {
+                $presents[(string) $rang['lieu_id']] = !empty($rang['archive']);
+                $position = max($position, (int) $rang['position']);
+            }
+            $ajout = $pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive) VALUES (?, ?, ?, 0)');
+            $reactivation = $pdo->prepare('UPDATE tournees_types_lieux SET archive = 0 WHERE tournee_type_id = ? AND lieu_id = ?');
+            foreach (array_keys($groupe['lieux']) as $lieuId) {
+                $lieuId = (string) $lieuId;
+                if (!isset($presents[$lieuId])) {
+                    $ajout->execute([$tourneeId, $lieuId, ++$position]);
+                } elseif ($presents[$lieuId]) {
+                    $reactivation->execute([$tourneeId, $lieuId]);
+                } else {
+                    continue;
+                }
+                $modifiees[$tourneeId] = ['nom' => $groupe['nom'], 'nouvelle' => $nouvelle];
+            }
+        }
+        $pdo->commit();
+    } catch (\Throwable $erreur) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $erreur;
+    }
+
+    // Comme tourtypes.save : les chauffeurs affectés à une tournée modifiée sont prévenus.
+    try {
+        $notifications = new NotificationService(new NotificationsRepository($pdo, $entrepriseId));
+        $affectations = $pdo->prepare(
+            "SELECT id, chauffeur_id, date FROM affectations
+             WHERE entreprise_id = ? AND tournee_type_id = ? AND statut = 'prevue' AND date >= CURDATE()"
+        );
+        foreach ($modifiees as $tourneeId => $tournee) {
+            if ($tournee['nouvelle']) {
+                continue;
+            }
+            $affectations->execute([$entrepriseId, (string) $tourneeId]);
+            foreach ($affectations->fetchAll(\PDO::FETCH_ASSOC) as $aff) {
+                $notifications->notifier((string) $aff['chauffeur_id'], 'modifiee', (string) $aff['id'], (string) $aff['date'], $tournee['nom']);
+            }
+        }
+    } catch (\Throwable $e) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'places.import : échec notification post-commit', [
+            'type' => get_class($e),
+            'message' => $e->getMessage(),
+        ]);
+    }
+
+    Response::success([
+        'crees' => count($crees),
+        'reutilises' => count($reutilises),
+        'archives_ignores' => count($archives),
+        'tournees' => count($modifiees),
+    ]);
+});

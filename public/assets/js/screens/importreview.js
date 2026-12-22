@@ -5,12 +5,11 @@ import { initSheet } from '../ui/sheet.js';
 import { barreTitre, estBureau } from '../liquid-glass.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { sectionTitle, sheetHeader, primaryButton, secondaryButton } from '../ui/clarte.js';
-import { chooseImportResult, confirmImport, correctImportRow, downloadModel, exportRows, pickImportFile, toggleFoundList } from '../import-actions.js';
+import { confirmImport, correctImportRow, retryUncheckedRows, verifyImportRow, downloadModel, exportRows, pickImportFile, toggleFoundList } from '../import-actions.js';
 import { apiRequest } from '../api.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneLabel } from '../v11.js';
-import { openActionSheet } from '../ui/action-sheet.js';
 import { dateLocaleIso } from '../ui/format.js';
 
 const ENSEIGNE_LABELS = {
@@ -43,6 +42,7 @@ export function renderImportReview(root, state) {
   const found = rows.filter((row) => row.status === 'found');
   const doubtful = rows.filter((row) => row.status === 'doubtful');
   const missing = rows.filter((row) => row.status === 'missing');
+  const unchecked = rows.filter((row) => row.status === 'unchecked');
   const reviewedCount = rows.filter((row) => row.window_start || row.window_end || row.type).length;
 
   const header = sheetHeader({
@@ -76,9 +76,11 @@ export function renderImportReview(root, state) {
     scroller.append(el('p', { className: 'pl-ir__col', text: 'Sans colonne « Tournée » : les points iront à la tournée du jour.' }));
   }
 
-  if (doubtful.length > 0 || missing.length > 0) {
+  if (doubtful.length > 0 || missing.length > 0 || unchecked.length > 0) {
     scroller.append(sectionTitle('À vérifier'));
+    if (unchecked.length > 0) scroller.append(boutonRelancer(review, unchecked.length, 'pl-link pl-ir__retry'));
     const group = el('div', { className: 'pl-group' });
+    unchecked.forEach((row) => group.append(rowUnchecked(row, rows.indexOf(row))));
     doubtful.forEach((row) => group.append(rowDoubtful(row, rows.indexOf(row))));
     missing.forEach((row) => group.append(rowMissing(row, rows.indexOf(row))));
     scroller.append(group);
@@ -103,7 +105,7 @@ export function renderImportReview(root, state) {
       }),
     }),
     primaryButton(`Ajouter ${found.length} point${found.length > 1 ? 's' : ''}`, {
-      disabled: found.length === 0,
+      disabled: found.length === 0 || Boolean(review.saving),
       onClick: () => void confirmImport(),
     }),
   );
@@ -121,7 +123,28 @@ function buildStats(foundCount, doubtfulCount, missingCount) {
   ])));
 }
 
-/** Rond orange 26 px avec « ! » noir, nom, raison, « Choisir › ». */
+/** Sans nom : correction dans « Ajouter un point » (nom proposé) ; sinon vérification de l'adresse. */
+function ouvrirLigne(row, rowIndex) {
+  if (String(row.name ?? '').trim()) void verifyImportRow(rowIndex);
+  else void correctImportRow(rowIndex);
+}
+
+function libelleAction(row) {
+  return String(row.name ?? '').trim() ? 'Vérifier ›' : 'Corriger ›';
+}
+
+/** Bouton « Relancer la recherche » : ne relance que les lignes non vérifiées. */
+function boutonRelancer(review, count, className) {
+  return el('button', {
+    type: 'button',
+    className,
+    text: review.retrying ? 'Recherche en cours…' : `Relancer la recherche (${count})`,
+    attrs: { disabled: Boolean(review.retrying) },
+    on: { click: () => void retryUncheckedRows() },
+  });
+}
+
+/** Rond orange 26 px avec « ! » noir, nom, raison, « Vérifier › ». */
 function rowDoubtful(row, rowIndex) {
   return el('div', { className: 'pl-ir__row' }, [
     el('span', { className: 'pl-ir__dot pl-ir__dot--warn', text: '!' }),
@@ -132,44 +155,24 @@ function rowDoubtful(row, rowIndex) {
     el('button', {
       type: 'button',
       className: `pl-link pl-ir__link${String(row.name ?? '').trim() ? '' : ' pl-ir__link--bad'}`,
-      on: {
-        click: () => {
-          // V1.1.2 D3 : sans nom, la ligne se corrige dans « Ajouter un point » (nom proposé).
-          if (!String(row.name ?? '').trim()) {
-            void correctImportRow(rowIndex);
-            return;
-          }
-          openActionSheet({
-            title: 'Choisir l’adresse',
-            build(body, close) {
-              (row.options ?? []).forEach((option, index) => {
-                const optionButton = el('button', {
-                  type: 'button',
-                  className: 'btn btn--secondary btn--block pl-ir__option',
-                  on: {
-                    click: () => {
-                      close();
-                      void chooseImportResult(rowIndex, {
-                        id: option.placeId ?? null,
-                        label: option.full_label || option.label || row.address,
-                        secondary: option.secondary ?? '',
-                        nom: String(row.name ?? row.proposedName ?? '').trim().slice(0, 60),
-                        telephone: String(row.telephone ?? '').trim().slice(0, 40),
-                        email: String(row.email ?? '').trim().slice(0, 120),
-                        informations: String(row.informations ?? '').trim().slice(0, 500),
-                        lat: Number(option.lat),
-                        lng: Number(option.lng),
-                      });
-                    },
-                  },
-                }, [el('span', { text: option.full_label || option.label || row.address })]);
-                body.append(optionButton);
-              });
-            },
-          });
-        },
-      },
-    }, [el('span', { text: String(row.name ?? '').trim() ? 'Choisir ›' : 'Corriger ›' })]),
+      on: { click: () => ouvrirLigne(row, rowIndex) },
+    }, [el('span', { text: libelleAction(row) })]),
+  ]);
+}
+
+/** Rond gris : la recherche n'a pas pu aboutir (service en panne). */
+function rowUnchecked(row, rowIndex) {
+  return el('div', { className: 'pl-ir__row' }, [
+    el('span', { className: 'pl-ir__dot pl-ir__dot--idle', text: '?' }),
+    el('div', { className: 'pl-ir__body' }, [
+      el('span', { className: 'pl-ir__name', text: row.name || row.proposedName || 'Point sans nom' }),
+      el('span', { className: 'pl-ir__reason', text: `${row.address} — non vérifiée` }),
+    ]),
+    el('button', {
+      type: 'button',
+      className: 'pl-link pl-ir__link',
+      on: { click: () => ouvrirLigne(row, rowIndex) },
+    }, [el('span', { text: libelleAction(row) })]),
   ]);
 }
 
@@ -184,8 +187,8 @@ function rowMissing(row, rowIndex) {
     el('button', {
       type: 'button',
       className: 'pl-link pl-ir__link pl-ir__link--bad',
-      on: { click: () => void correctImportRow(rowIndex) },
-    }, [el('span', { text: 'Corriger ›' })]),
+      on: { click: () => ouvrirLigne(row, rowIndex) },
+    }, [el('span', { text: libelleAction(row) })]),
   ]);
 }
 
@@ -209,6 +212,7 @@ function rowFound(row) {
       el('span', { className: 'pl-ir__name', text: row.name || row.proposedName || 'Point sans nom' }),
       el('span', { className: 'pl-ir__reason', text: `${typeLabel}${row.window_start || row.window_end ? ` · ${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : ''}` }),
     ]),
+    row.manual ? el('span', { className: 'pl-ir__manual', text: 'Position manuelle' }) : null,
   ]);
 }
 
@@ -358,36 +362,6 @@ function blocExporter() {
   ];
 }
 
-function ouvrirChoixOptionsDoubtful(row, rowIndex) {
-  openActionSheet({
-    title: 'Choisir l’adresse',
-    build(body, close) {
-      (row.options ?? []).forEach((option) => {
-        body.append(el('button', {
-          type: 'button',
-          className: 'btn btn--secondary btn--block pl-ir__option',
-          on: {
-            click: () => {
-              close();
-              void chooseImportResult(rowIndex, {
-                id: option.placeId ?? null,
-                label: option.full_label || option.label || row.address,
-                secondary: option.secondary ?? '',
-                nom: String(row.name ?? row.proposedName ?? '').trim().slice(0, 60),
-                telephone: String(row.telephone ?? '').trim().slice(0, 40),
-                email: String(row.email ?? '').trim().slice(0, 120),
-                informations: String(row.informations ?? '').trim().slice(0, 500),
-                lat: Number(option.lat),
-                lng: Number(option.lng),
-              });
-            },
-          },
-        }, [el('span', { text: option.full_label || option.label || row.address })]));
-      });
-    },
-  });
-}
-
 function ligneControleBureau(row, rowIndex, etat) {
   const nom = row.name || row.proposedName || 'Point sans nom';
   let tagCls = 'imp-tag--ok';
@@ -395,31 +369,15 @@ function ligneControleBureau(row, rowIndex, etat) {
   let sous = `${row.type === 'boutique' ? 'Boutique' : `Magasin · ${ENSEIGNE_LABELS[row.enseigne] ?? 'Autre'}`}${row.window_start || row.window_end ? ` · ${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : ''}`;
   let boutonAction = null;
 
-  if (etat === 'doubtful') {
-    tagCls = 'imp-tag--warn';
-    tagTxt = 'Douteuse';
-    sous = `${row.address} — ${row.reason ?? 'à vérifier'}`;
-    const sansNom = !String(row.name ?? '').trim();
+  if (etat !== 'found') {
+    tagCls = { doubtful: 'imp-tag--warn', missing: 'imp-tag--bad', unchecked: 'imp-tag--idle' }[etat];
+    tagTxt = { doubtful: 'Douteuse', missing: 'Introuvable', unchecked: 'Non vérifiée' }[etat];
+    sous = `${row.address} — ${etat === 'doubtful' ? (row.reason ?? 'à vérifier') : tagTxt.toLowerCase()}`;
     boutonAction = el('button', {
       type: 'button',
-      className: `imp-action${sansNom ? ' imp-action--bad' : ''}`,
-      text: sansNom ? 'Corriger ›' : 'Choisir ›',
-      on: {
-        click: () => {
-          if (sansNom) void correctImportRow(rowIndex);
-          else ouvrirChoixOptionsDoubtful(row, rowIndex);
-        },
-      },
-    });
-  } else if (etat === 'missing') {
-    tagCls = 'imp-tag--bad';
-    tagTxt = 'Introuvable';
-    sous = `${row.address} — introuvable`;
-    boutonAction = el('button', {
-      type: 'button',
-      className: 'imp-action imp-action--bad',
-      text: 'Corriger ›',
-      on: { click: () => void correctImportRow(rowIndex) },
+      className: `imp-action${etat === 'missing' || !String(row.name ?? '').trim() ? ' imp-action--bad' : ''}`,
+      text: libelleAction(row),
+      on: { click: () => ouvrirLigne(row, rowIndex) },
     });
   }
 
@@ -428,6 +386,7 @@ function ligneControleBureau(row, rowIndex, etat) {
       el('span', { className: 'imp-row__name ell', text: nom }),
       el('span', { className: 'sub ell imp-row__sub', text: sous }),
     ]),
+    etat === 'found' && row.manual ? el('span', { className: 'imp-tag imp-tag--warn', text: 'Position manuelle' }) : null,
     el('span', { className: `imp-tag ${tagCls}`, text: tagTxt }),
     boutonAction,
   ]);
@@ -537,12 +496,15 @@ function renderImporterBureau(root, state) {
   const found = rows.filter((r) => r.status === 'found');
   const doubtful = rows.filter((r) => r.status === 'doubtful');
   const missing = rows.filter((r) => r.status === 'missing');
+  const unchecked = rows.filter((r) => r.status === 'unchecked');
+  const restantes = doubtful.length + missing.length + unchecked.length;
+  const manuelles = found.filter((r) => r.manual).length;
 
   // Étape 3 : récapitulatif de ce qui sera ajouté, puis confirmation.
   if (review.vue === 'ajout' && found.length > 0 && !review.done) {
     const parTournee = new Map();
     for (const r of found) {
-      const nom = r.tour ?? review.tourName ?? 'Tournée du jour';
+      const nom = r.tour ?? 'Sans tournée';
       parTournee.set(nom, (parTournee.get(nom) ?? 0) + 1);
     }
     const corps = el('div', { className: 'win-body' }, [
@@ -551,10 +513,14 @@ function renderImporterBureau(root, state) {
         el('p', { className: 'imp-intro__title', text: `${found.length} point${found.length > 1 ? 's' : ''} prêt${found.length > 1 ? 's' : ''} à ajouter` }),
         el('p', {
           className: 'imp-intro__txt',
-          text: doubtful.length + missing.length > 0
-            ? `${doubtful.length + missing.length} ligne${doubtful.length + missing.length > 1 ? 's' : ''} à vérifier ne ser${doubtful.length + missing.length > 1 ? 'ont' : 'a'} pas ajoutée${doubtful.length + missing.length > 1 ? 's' : ''}. Revenez à « Contrôle » pour les corriger.`
+          text: restantes > 0
+            ? `${restantes} ligne${restantes > 1 ? 's' : ''} à vérifier ne ser${restantes > 1 ? 'ont' : 'a'} pas ajoutée${restantes > 1 ? 's' : ''}. Revenez à « Contrôle » pour les corriger.`
             : 'Toutes les lignes du fichier ont été trouvées.',
         }),
+        manuelles > 0 ? el('p', {
+          className: 'imp-intro__txt',
+          text: `${manuelles} point${manuelles > 1 ? 's' : ''} avec position placée à la main.`,
+        }) : null,
       ]),
       el('p', { className: 'cap', text: 'PAR TOURNÉE' }),
       el('div', { className: 'gc' }, Array.from(parTournee, ([nom, n]) => el('div', { className: 'row' }, [
@@ -567,7 +533,8 @@ function renderImporterBureau(root, state) {
       el('button', {
         type: 'button',
         className: 'pill pk',
-        text: `Ajouter ${found.length} point${found.length > 1 ? 's' : ''}`,
+        text: review.saving ? 'Ajout en cours…' : `Ajouter ${found.length} point${found.length > 1 ? 's' : ''}`,
+        attrs: { disabled: Boolean(review.saving) },
         on: { click: () => void confirmImport() },
       }),
     ]);
@@ -593,9 +560,11 @@ function renderImporterBureau(root, state) {
     ]),
   ]);
 
-  if (doubtful.length > 0 || missing.length > 0) {
+  if (restantes > 0) {
     body.append(el('p', { className: 'cap', text: 'À VÉRIFIER' }));
+    if (unchecked.length > 0) body.append(boutonRelancer(review, unchecked.length, 'imp-model-link'));
     const grp = el('div', { className: 'gc' });
+    unchecked.forEach((r) => grp.append(ligneControleBureau(r, rows.indexOf(r), 'unchecked')));
     doubtful.forEach((r) => grp.append(ligneControleBureau(r, rows.indexOf(r), 'doubtful')));
     missing.forEach((r) => grp.append(ligneControleBureau(r, rows.indexOf(r), 'missing')));
     body.append(grp);

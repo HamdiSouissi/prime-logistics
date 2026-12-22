@@ -7,7 +7,7 @@ const BASE_URL = 'api/?action=';
 const WRITE_ACTIONS = new Set([
   'client.erreur', 'historique.supprimer', 'planning.exclure', 'planning.retablir',
   'stats.reco.ignorer', 'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
-  'places.save', 'places.archive', 'places.delete',
+  'places.save', 'places.archive', 'places.delete', 'places.import', 'import.localiser',
   'tourtypes.save', 'tourtypes.move_places', 'tourtypes.delete',
   'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week', 'planning.ignorer_probleme',
   'affectations.reorder', 'affectations.reorder.reset', 'notifications.read', 'push.abonner', 'push.desabonner', 'push.test',
@@ -27,7 +27,7 @@ const WRITE_ACTIONS = new Set([
 
 // Actions qui modifient les compteurs du Dock bureau (Points, Tournées, Problèmes).
 const COUNTER_DIRTY_ACTIONS = new Set([
-  'places.save', 'places.archive', 'places.delete',
+  'places.import', 'places.save', 'places.archive', 'places.delete',
   'tourtypes.save', 'tourtypes.delete',
   'planning.assign', 'planning.modifier', 'planning.unassign', 'planning.copy_previous_week', 'planning.ignorer_probleme',
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.supprimer',
@@ -43,6 +43,7 @@ const INVALIDATION_RULES = {
   'tourtypes.move_places': ['tourtypes.stats'],
   'tourtypes.delete': ['tourtypes.stats'],
   'places.save': ['tourtypes.stats'],
+  'places.import': ['tourtypes.stats'],
   'places.archive': ['tourtypes.stats'],
   'places.delete': ['tourtypes.stats'],
   'users.create': ['users.list'],
