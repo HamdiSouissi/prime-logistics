@@ -226,10 +226,11 @@ final class LettreVoiturePdf extends \FPDF
         $h1 = $this->cadre(self::MARGE, $y, $moitie, 'Conducteur', [['Nom', $nomC !== '' ? $nomC : '—'], ['Téléphone', self::valeur($c['telephone'] ?? null)]]);
         $champsV = [
             ['Immatriculation', self::valeur($v['immatriculation'] ?? null)], ['Modèle', self::valeur($v['modele'] ?? null)],
-            ['Type', self::valeur($v['type'] ?? null)], ['Remorque', self::valeur($v['remorque'] ?? null)],
-            ['PTAC', isset($v['ptac_kg']) ? $v['ptac_kg'] . ' kg' : '—'], ['Charge utile', isset($v['charge_utile_kg']) ? $v['charge_utile_kg'] . ' kg' : '—'],
-            ['Température', self::valeur($v['temperature'] ?? null)],
+            ['Type', self::valeur($v['type'] ?? null, '')], ['Remorque', self::valeur($v['remorque'] ?? null, '')],
+            ['PTAC', !empty($v['ptac_kg']) ? $v['ptac_kg'] . ' kg' : ''], ['Charge utile', !empty($v['charge_utile_kg']) ? $v['charge_utile_kg'] . ' kg' : ''],
+            ['Température', self::valeur($v['temperature'] ?? null, '') !== '' && is_numeric($v['temperature']) ? $v['temperature'] . ' °C' : self::valeur($v['temperature'] ?? null, '')],
         ];
+        $champsV = array_values(array_filter($champsV, static fn (array $c): bool => $c[1] !== ''));
         $h2 = $this->cadre(self::MARGE + $moitie + 4, $y, $moitie, 'Véhicule', $champsV);
         $y += max($h1, $h2) + 4;
 
@@ -334,7 +335,14 @@ final class LettreVoiturePdf extends \FPDF
                 $max = max($max, count($l));
             }
             $h = $max * 4.4 + 2;
-            if ($this->GetY() + $h > 297 - 16) {
+            // Produits de la commande du point : une ligne pleine largeur sous le destinataire.
+            $texteProduits = [];
+            foreach (is_array($p['produits'] ?? null) ? $p['produits'] : [] as $prod) {
+                $texteProduits[] = ($prod['quantite'] ?? 1) . ' x ' . ($prod['libelle'] ?? '');
+            }
+            $lignesProduits = $texteProduits === [] ? [] : $this->lignes('Produits : ' . implode(' ; ', $texteProduits), array_sum($largeurs) - 4);
+            $hProduits = $lignesProduits === [] ? 0.0 : count($lignesProduits) * 4.4 + 2;
+            if ($this->GetY() + $h + $hProduits > 297 - 16) {
                 $this->AddPage(); // l'en-tête du tableau est répété par Header() ; une ligne n'est jamais coupée
                 $this->SetFont('Helvetica', '', 9);
             }
@@ -347,7 +355,15 @@ final class LettreVoiturePdf extends \FPDF
                 }
                 $x += $largeurs[$k];
             }
-            $this->SetY($y + $h);
+            if ($lignesProduits !== []) {
+                $this->SetFont('Helvetica', 'I', 9);
+                $this->Rect(self::MARGE, $y + $h, array_sum($largeurs), $hProduits);
+                foreach ($lignesProduits as $j => $texte) {
+                    $this->Text(self::MARGE + 10, $y + $h + 4 + $j * 4.4, $texte);
+                }
+                $this->SetFont('Helvetica', '', 9);
+            }
+            $this->SetY($y + $h + $hProduits);
         }
         // Total
         $this->SetFont('Helvetica', 'B', 9);

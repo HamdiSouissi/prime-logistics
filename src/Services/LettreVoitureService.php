@@ -426,6 +426,7 @@ final class LettreVoitureService
                 'adresse' => (string) ($pt['adresse'] ?? ''),
                 'cagettes' => $nb,
                 'poids_kg' => $poids,
+                'produits' => $this->produitsDuPoint((string) $aff['id'], $lieuId, substr((string) $aff['date'], 0, 10)),
             ];
         }
 
@@ -564,6 +565,32 @@ final class LettreVoitureService
             'etabli_le' => (string) $l['etabli_le'],
             'donnees' => is_array($donnees) ? $donnees : [],
         ];
+    }
+
+    /**
+     * Produits de la commande d'un point (lignes de préparation), figés dans la lettre.
+     *
+     * @return list<array{libelle: string, code: ?string, quantite: int}>
+     */
+    private function produitsDuPoint(string $affectationId, string $lieuId, string $date): array
+    {
+        try {
+            $rows = $this->lignes(
+                'SELECT pl.libelle, pl.code_barres, pl.quantite
+                 FROM preparations p JOIN preparation_lignes pl ON pl.preparation_id = p.id
+                 WHERE p.entreprise_id = ? AND p.affectation_id = ? AND p.lieu_id = ? AND p.date = ?
+                 ORDER BY pl.position',
+                [$this->entrepriseId, $affectationId, $lieuId, $date]
+            );
+        } catch (\PDOException) {
+            return [];
+        }
+
+        return array_map(static fn (array $r): array => [
+            'libelle' => (string) $r['libelle'],
+            'code' => $r['code_barres'] !== null ? (string) $r['code_barres'] : null,
+            'quantite' => (int) $r['quantite'],
+        ], $rows);
     }
 
     /** @return list<array<string, mixed>> */

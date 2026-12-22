@@ -60,8 +60,10 @@ function blocLettre(donnees, numero) {
     bloc('Expéditeur', [ligne('Nom', donnees.expediteur?.nom), ligne('Chargement', donnees.expediteur?.adresse_chargement)]),
     bloc('Conducteur', [ligne('Nom', [donnees.conducteur?.prenom, donnees.conducteur?.nom].filter(Boolean).join(' ')), ligne('Téléphone', donnees.conducteur?.telephone)]),
     bloc('Véhicule', [
-      ligne('Immatriculation', v.immatriculation), ligne('Modèle', v.modele), ligne('Type', v.type), ligne('Remorque', v.remorque),
-      ligne('PTAC', v.ptac_kg ? `${v.ptac_kg} kg` : ''), ligne('Charge utile', v.charge_utile_kg ? `${v.charge_utile_kg} kg` : ''), ligne('Température', v.temperature),
+      ligne('Immatriculation', v.immatriculation), ligne('Modèle', v.modele),
+      ...[['Type', v.type], ['Remorque', v.remorque], ['PTAC', v.ptac_kg ? `${v.ptac_kg} kg` : ''], ['Charge utile', v.charge_utile_kg ? `${v.charge_utile_kg} kg` : ''],
+        ['Température', v.temperature && !Number.isNaN(Number(v.temperature)) ? `${v.temperature} °C` : v.temperature]]
+        .filter(([, val]) => val).map(([lib, val]) => ligne(lib, val)),
     ]),
     donnees.type === 'point'
       ? bloc('Destinataire', [ligne('Nom', donnees.destinataires?.[0]?.nom), ligne('Adresse', donnees.destinataires?.[0]?.adresse)])
@@ -74,11 +76,13 @@ function blocLettre(donnees, numero) {
   if (donnees.type !== 'point') {
     const table = el('table', { className: 'lv-table' }, [
       el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Nature', 'Cagettes', 'Poids (kg)'].map((h) => el('th', { text: h })))]),
-      el('tbody', {}, (donnees.destinataires ?? []).map((p, i) => el('tr', {}, [
+      ...(donnees.destinataires ?? []).map((p, i) => el('tbody', {}, [el('tr', {}, [
         el('td', { text: String(i + 1) }), el('td', { text: `${p.nom ?? ''}${p.numero ? ` (n° ${p.numero})` : ''}` }), el('td', { text: p.adresse ?? '' }),
         el('td', { text: donnees.nature || '—' }),
         el('td', { text: p.cagettes ?? '—' }), el('td', { text: p.poids_kg ?? '—' }),
-      ]))),
+      ]), ...((p.produits ?? []).length ? [el('tr', { className: 'lv-produits' }, [
+        el('td', { attrs: { colspan: '6' }, text: `Produits : ${p.produits.map((x) => `${x.quantite} × ${x.libelle}`).join(' ; ')}` }),
+      ])] : [])])),
     ]);
     racine.append(bloc('État récapitulatif', [table]));
   }
