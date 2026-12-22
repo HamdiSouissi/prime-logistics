@@ -15,11 +15,12 @@ final class LettreVoiturePdf extends \FPDF
 {
     private const MARGE = 12.0;
     // Palette : bleu nuit, bleu vif (accent), gris très clair pour les fonds.
-    private const MARINE = [22, 50, 92];
-    private const ACCENT = [10, 132, 255];
-    private const FOND = [238, 244, 252];
-    private const BORD = [200, 210, 224];
-    private const ZEBRE = [247, 250, 254];
+    private const MARINE = [28, 28, 30];
+    private const ACCENT = [176, 141, 87];
+    private const FOND = [250, 247, 241];
+    private const BORD = [224, 218, 206];
+    private const ZEBRE = [250, 247, 241];
+    private const GRIS = [120, 116, 108];
 
     /** @param array{0: int, 1: int, 2: int} $c */
     private function remplir(array $c): void { $this->SetFillColor($c[0], $c[1], $c[2]); }
@@ -106,15 +107,15 @@ final class LettreVoiturePdf extends \FPDF
     public function Footer(): void
     {
         $this->trait(self::BORD);
-        $this->SetLineWidth(0.3);
-        $this->Line(self::MARGE, 285, 210 - self::MARGE, 285);
-        $this->SetY(-10);
-        $this->SetFont('Helvetica', '', 9);
-        $this->SetTextColor(100, 110, 125);
+        $this->SetLineWidth(0.2);
+        $this->Line(self::MARGE, 286, 210 - self::MARGE, 286);
+        $this->SetY(-9);
+        $this->SetFont('Times', 'I', 9);
+        $this->encre(self::GRIS);
         $this->Cell(70, 5, self::t($this->numero), 0, 0, 'L');
         $this->Cell(46, 5, self::t('Page ' . $this->PageNo() . '/{nb}'), 0, 0, 'C');
         $this->Cell(70, 5, self::t('Généré avec Prime Logistics'), 0, 0, 'R');
-        $this->SetTextColor(0, 0, 0);
+        $this->SetTextColor(30, 30, 30);
     }
 
     // ------------------------------------------------------------------ Outils de mise en page
@@ -181,32 +182,47 @@ final class LettreVoiturePdf extends \FPDF
         $contenu = [];
         $this->SetFont('Helvetica', '', 9);
         foreach ($champs as [$lib, $val]) {
-            $lignes = $this->lignes($lib . ' : ' . $val, $w - 4);
+            $lignes = $this->lignes($lib . ' : ' . $val, $w - 7);
             $contenu[] = $lignes;
             $hauteurs[] = count($lignes) * 4.4;
         }
-        $h = 7 + array_sum($hauteurs) + 2;
-        $this->trait(self::BORD);
-        $this->SetLineWidth(0.3);
-        $this->Rect($x, $y, $w, $h);
+        $h = 9 + array_sum($hauteurs) + 3;
         $this->remplir(self::FOND);
-        $this->Rect($x, $y, $w, 6.5, 'DF');
-        $this->remplir(self::ACCENT);
-        $this->Rect($x, $y, 1.4, 6.5, 'F');
-        $this->SetFont('Helvetica', 'B', 9);
-        $this->encre(self::MARINE);
-        $this->Text($x + 3.5, $y + 4.5, self::t(mb_strtoupper($titre)));
-        $this->SetTextColor(30, 30, 30);
+        $this->Rect($x, $y, $w, $h, 'F');
+        $this->titreSection($x + 3, $y + 1.5, $w - 6, $titre);
         $this->SetFont('Helvetica', '', 9);
-        $cy = $y + 8;
-        foreach ($contenu as $lignes) {
-            foreach ($lignes as $l) {
-                $this->Text($x + 3.5, $cy + 3.8, $l);
+        $cy = $y + 9.5;
+        foreach ($contenu as $k => $lignes) {
+            $lib = $champs[$k][0] . ' : ';
+            foreach ($lignes as $j => $l) {
+                $debut = self::t($lib);
+                if ($j === 0 && str_starts_with($l, $debut)) {
+                    $this->encre(self::GRIS);
+                    $this->Text($x + 3, $cy + 3.6, $debut);
+                    $this->SetTextColor(28, 28, 30);
+                    $this->Text($x + 3 + $this->GetStringWidth($debut), $cy + 3.6, substr($l, strlen($debut)));
+                } else {
+                    $this->SetTextColor(28, 28, 30);
+                    $this->Text($x + 3, $cy + 3.6, $l);
+                }
                 $cy += 4.4;
             }
         }
 
         return $h;
+    }
+
+    /** Titre de section : capitales espacées, or champagne, filet fin dessous. */
+    private function titreSection(float $x, float $y, float $w, string $titre): void
+    {
+        $espace = implode(' ', preg_split('//u', mb_strtoupper($titre), -1, PREG_SPLIT_NO_EMPTY) ?: []);
+        $this->SetFont('Helvetica', 'B', 9);
+        $this->encre(self::ACCENT);
+        $this->Text($x, $y + 3.6, self::t($espace));
+        $this->trait(self::ACCENT);
+        $this->SetLineWidth(0.25);
+        $this->Line($x, $y + 5.6, $x + $w, $y + 5.6);
+        $this->SetTextColor(30, 30, 30);
     }
 
     // ------------------------------------------------------------------ Contenu
@@ -219,25 +235,29 @@ final class LettreVoiturePdf extends \FPDF
         $moitie = ($largeur - 4) / 2;
         $y = self::MARGE;
 
-        $this->remplir(self::MARINE);
-        $this->Rect(0, 0, 210, 30, 'F');
-        $this->remplir(self::ACCENT);
-        $this->Rect(0, 30, 210, 1.6, 'F');
-        $this->SetTextColor(255, 255, 255);
-        $this->SetFont('Helvetica', 'B', 20);
-        $this->Text(self::MARGE, 14, self::t('LETTRE DE VOITURE'));
-        $this->SetFont('Helvetica', '', 10);
-        $this->Text(self::MARGE, 21, self::t('Transport routier intérieur de marchandises'));
-        $this->SetFont('Helvetica', 'B', 12);
-        $this->Text(210 - self::MARGE - $this->GetStringWidth(self::t('N° ' . $this->numero)), 13, self::t('N° ' . $this->numero));
+        $this->encre(self::MARINE);
+        $this->SetFont('Times', 'B', 28);
+        $this->Text(self::MARGE, $y + 11, self::t('Lettre de voiture'));
+        $this->trait(self::ACCENT);
+        $this->SetLineWidth(0.8);
+        $this->Line(self::MARGE, $y + 15.5, self::MARGE + 28, $y + 15.5);
         $this->SetFont('Helvetica', '', 9);
+        $this->encre(self::GRIS);
+        $this->Text(self::MARGE, $y + 21, self::t('T R A N S P O R T   R O U T I E R   I N T É R I E U R   D E   M A R C H A N D I S E S'));
+        $droite = 210 - self::MARGE;
+        $this->SetFont('Times', 'B', 13);
+        $this->encre(self::MARINE);
+        $num = self::t('N° ' . $this->numero);
+        $this->Text($droite - $this->GetStringWidth($num), $y + 8, $num);
+        $this->SetFont('Helvetica', '', 9);
+        $this->encre(self::GRIS);
         $prise = $d['prise_en_charge'] ?? [];
         $etab = self::t('Établie le ' . self::date($d['date_etablissement'] ?? null) . ' à ' . self::heure($d['date_etablissement'] ?? null));
         $pec = self::t('Prise en charge : ' . self::date($prise['at'] ?? null) . ' à ' . self::heure($prise['at'] ?? null) . (!empty($prise['prevue']) ? ' (prévue)' : ''));
-        $this->Text(210 - self::MARGE - $this->GetStringWidth($etab), 19.5, $etab);
-        $this->Text(210 - self::MARGE - $this->GetStringWidth($pec), 24.5, $pec);
-        $this->SetTextColor(30, 30, 30);
-        $y += 38;
+        $this->Text($droite - $this->GetStringWidth($etab), $y + 14, $etab);
+        $this->Text($droite - $this->GetStringWidth($pec), $y + 19, $pec);
+        $this->SetTextColor(28, 28, 30);
+        $y += 30;
 
         $t = $d['transporteur'] ?? [];
         $adresseT = trim(self::valeur($t['adresse'] ?? null, '') . ' ' . self::valeur($t['cp'] ?? null, '') . ' ' . self::valeur($t['ville'] ?? null, ''));
@@ -285,16 +305,11 @@ final class LettreVoiturePdf extends \FPDF
         ]);
         $y += $h + 4;
 
+        $this->titreSection(self::MARGE, $y, $largeur, 'Réserves à la livraison');
         $this->trait(self::BORD);
-        $this->Rect(self::MARGE, $y, $largeur, 24);
-        $this->remplir(self::FOND);
-        $this->Rect(self::MARGE, $y, $largeur, 6.5, 'DF');
-        $this->remplir(self::ACCENT);
-        $this->Rect(self::MARGE, $y, 1.4, 6.5, 'F');
-        $this->SetFont('Helvetica', 'B', 9);
-        $this->encre(self::MARINE);
-        $this->Text(self::MARGE + 3.5, $y + 4.5, self::t('RÉSERVES À LA LIVRAISON'));
-        $this->SetTextColor(30, 30, 30);
+        $this->SetLineWidth(0.2);
+        $this->Line(self::MARGE, $y + 14, self::MARGE + $largeur, $y + 14);
+        $this->Line(self::MARGE, $y + 22, self::MARGE + $largeur, $y + 22);
         $y += 28;
 
         $this->signatures($y, $largeur, $dest, ($d['type'] ?? 'tournee') === 'point');
@@ -317,13 +332,12 @@ final class LettreVoiturePdf extends \FPDF
         }
         foreach (['Expéditeur', 'Transporteur', 'Destinataire'] as $i => $nom) {
             $this->trait(self::BORD);
+            $this->SetLineWidth(0.25);
             $this->Rect($x, $y, $w, 32);
-            $this->remplir(self::ACCENT);
-            $this->Rect($x, $y, $w, 1.2, 'F');
             $this->SetFont('Helvetica', 'B', 9);
-            $this->encre(self::MARINE);
-            $this->Text($x + 2, $y + 6, self::t($nom));
-            $this->SetTextColor(30, 30, 30);
+            $this->encre(self::ACCENT);
+            $this->Text($x + 3, $y + 5.5, self::t(implode(' ', preg_split('//u', mb_strtoupper($nom), -1, PREG_SPLIT_NO_EMPTY) ?: [])));
+            $this->SetTextColor(28, 28, 30);
             $this->SetFont('Helvetica', '', 9);
             if ($nom === 'Destinataire' && is_array($livraison) && !empty($livraison['livree'])) {
                 $this->Text($x + 2, $y + 9.5, self::t('Livré à ' . self::heure($livraison['heure'] ?? null)));
@@ -390,44 +404,44 @@ final class LettreVoiturePdf extends \FPDF
             }
             $x = self::MARGE;
             $y = $this->GetY();
-            $this->trait(self::BORD);
+            $this->SetTextColor(28, 28, 30);
             foreach ($lignesParCellule as $k => $l) {
-                if ($i % 2 === 1) {
-                    $this->remplir(self::ZEBRE);
-                    $this->Rect($x, $y, $largeurs[$k], $h, 'DF');
-                } else {
-                    $this->Rect($x, $y, $largeurs[$k], $h);
-                }
+                $this->SetFont('Helvetica', $k === 1 ? 'B' : '', 9);
                 foreach ($l as $j => $texte) {
-                    $this->Text($x + 1, $y + 4 + $j * 4.4, $texte);
+                    $this->Text($x + 1, $y + 4.2 + $j * 4.4, $texte);
                 }
                 $x += $largeurs[$k];
             }
+            $this->SetFont('Helvetica', '', 9);
             if ($lignesProduits !== []) {
-                $this->SetFont('Helvetica', 'I', 9);
-                $this->encre(self::MARINE);
-                $this->Rect(self::MARGE, $y + $h, array_sum($largeurs), $hProduits);
+                $this->SetFont('Times', 'I', 9.5);
+                $this->encre(self::GRIS);
                 foreach ($lignesProduits as $j => $texte) {
-                    $this->Text(self::MARGE + 10, $y + $h + 4 + $j * 4.4, $texte);
+                    $this->Text(self::MARGE + 9, $y + $h + 3.2 + $j * 4.4, $texte);
                 }
                 $this->SetFont('Helvetica', '', 9);
-                $this->SetTextColor(30, 30, 30);
+                $this->SetTextColor(28, 28, 30);
             }
+            $this->trait(self::BORD);
+            $this->SetLineWidth(0.2);
+            $this->Line(self::MARGE, $y + $h + $hProduits, self::MARGE + array_sum($largeurs), $y + $h + $hProduits);
             $this->SetY($y + $h + $hProduits);
         }
         // Total
-        $this->SetFont('Helvetica', 'B', 9);
-        $y = $this->GetY() + 2;
-        if ($y + 8 > 297 - 16) {
+        $y = $this->GetY() + 3;
+        if ($y + 10 > 297 - 16) {
             $this->AddPage();
             $y = $this->GetY();
         }
         $poids = $d['total_poids_kg'] ?? null;
-        $this->remplir(self::FOND);
+        $total = self::t('Total : ' . ($d['total_cagettes'] ?? 0) . ' cagette(s)' . ($poids !== null ? '  -  ' . number_format((float) $poids, 1, ',', ' ') . ' kg' : '  -  poids non renseigné'));
         $this->trait(self::ACCENT);
-        $this->Rect(self::MARGE, $y, array_sum($this->colonnesRecap()), 8, 'DF');
+        $this->SetLineWidth(0.6);
+        $this->Line(self::MARGE, $y, self::MARGE + array_sum($this->colonnesRecap()), $y);
+        $this->SetFont('Times', 'B', 13);
         $this->encre(self::MARINE);
-        $this->Text(self::MARGE + 3, $y + 5.4, self::t('TOTAL : ' . ($d['total_cagettes'] ?? 0) . ' cagette(s)' . ($poids !== null ? ' - ' . number_format((float) $poids, 1, ',', ' ') . ' kg' : ' - poids non renseigné')));
+        $this->Text(self::MARGE + array_sum($this->colonnesRecap()) - $this->GetStringWidth($total), $y + 7, $total);
+        $this->SetTextColor(28, 28, 30);
     }
 
     /** @return list<float> */
@@ -441,24 +455,28 @@ final class LettreVoiturePdf extends \FPDF
         if ($this->GetY() < self::MARGE) {
             $this->SetY(self::MARGE);
         }
-        $this->SetFont('Helvetica', 'B', 11);
+        $this->SetFont('Times', 'B', 20);
         $this->encre(self::MARINE);
-        $this->Text(self::MARGE, $this->GetY() + 4, self::t('ÉTAT RÉCAPITULATIF - ' . $this->numero));
-        $this->SetTextColor(255, 255, 255);
-        $this->SetY($this->GetY() + 7);
-        $this->SetFont('Helvetica', 'B', 9);
-        $this->remplir(self::MARINE);
-        $this->trait(self::MARINE);
+        $this->Text(self::MARGE, $this->GetY() + 7, self::t('État récapitulatif'));
+        $this->SetFont('Helvetica', '', 9);
+        $this->encre(self::GRIS);
+        $n = self::t($this->numero);
+        $this->Text(210 - self::MARGE - $this->GetStringWidth($n), $this->GetY() + 7, $n);
+        $this->SetY($this->GetY() + 12);
         $libelles = ['N°', 'Destinataire', 'Adresse', 'Nature', 'Cag.', 'Poids', 'Livré', 'Rés.'];
         $x = self::MARGE;
         $y = $this->GetY();
+        $this->SetFont('Helvetica', 'B', 9);
+        $this->encre(self::ACCENT);
         foreach ($this->colonnesRecap() as $k => $w) {
-            $this->Rect($x, $y, $w, 6.5, 'DF');
-            $this->Text($x + 1, $y + 4.5, self::t($libelles[$k]));
+            $this->Text($x + 1, $y + 4.2, self::t(mb_strtoupper($libelles[$k])));
             $x += $w;
         }
-        $this->SetY($y + 6.5);
-        $this->SetTextColor(30, 30, 30);
+        $this->trait(self::ACCENT);
+        $this->SetLineWidth(0.4);
+        $this->Line(self::MARGE, $y + 6, self::MARGE + array_sum($this->colonnesRecap()), $y + 6);
+        $this->SetY($y + 7);
+        $this->SetTextColor(28, 28, 30);
         $this->SetFont('Helvetica', '', 9);
     }
 }
