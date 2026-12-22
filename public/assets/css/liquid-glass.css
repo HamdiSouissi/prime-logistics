@@ -11945,14 +11945,21 @@ body.role-bureau #bureau-root > .tl-pts-win {
     gap: 6px;
   }
   .tl-pts-win .rep-check-row {
-    min-height: 48px;
+    min-height: 52px;
     padding: 6px 10px;
-    contain-intrinsic-size: 48px;
+    contain-intrinsic-size: 52px;
   }
   .tl-pts-win .tl-pts-foot {
     min-height: 52px;
     padding: 6px 16px;
   }
+}
+
+/* Les lignes ne rétrécissent jamais : la liste défile au lieu de les écraser. */
+.tl-pts-win .tl-pts-list > .rep-check-row,
+.tl-pts-win .tl-pts-list > .tl-pts-letter,
+.tl-pts-win .tl-pts-list > .tl-pts-more {
+  flex: 0 0 auto;
 }
 
 .tl-pts-win .tl-pts-letter {
