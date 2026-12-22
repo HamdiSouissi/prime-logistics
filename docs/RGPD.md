@@ -79,3 +79,29 @@ respecte les règles suivantes.
 - Les lettres générées (données figées + numéro) sont conservées 2 ans ; elles contiennent le nom, le téléphone du conducteur et l'immatriculation du véhicule.
 - Le numéro de permis n'est jamais demandé ni conservé.
 - Les lettres ne sont pas effacées avec une tournée supprimée : le lien est simplement mis à NULL.
+
+---
+
+# V1.7 — Inscription, paiement et administration
+
+**Inscription.** Sont enregistrés : SIREN, nom et adresse de l'entreprise, dépôt,
+nombre de chauffeurs, type de livraison, nom, téléphone, e-mail et mot de passe
+(haché) du premier administrateur, version des CGV acceptées et sa date, et une
+empreinte de l'adresse IP (contre les abus). Le SIREN est recherché dans l'annuaire
+public `recherche-entreprises.api.gouv.fr`. Une inscription non validée est effacée
+7 jours après son expiration.
+
+**Paiement.** Le paiement se fait sur les pages de Stripe. Aucun numéro de carte ni
+IBAN ne passe par notre serveur. Stripe reçoit le nom, l'adresse et l'e-mail de
+facturation de l'entreprise. Nous gardons le type de moyen de paiement et ses quatre
+derniers chiffres.
+
+**Durées.** Les factures et avoirs sont conservés 10 ans, même après la suppression
+de l'entreprise. Un essai sans suite est supprimé après un rappel, environ 45 jours
+après l'inscription (tournées, points, comptes, photos). Le SIREN reste enregistré
+pour qu'un essai ne soit pas ouvert deux fois.
+
+**Accès de Prime Logistics.** Un seul compte, désigné par un script sur le serveur,
+voit la liste des entreprises, leurs comptes (nom, e-mail, rôle, dernière visite) et
+leur forfait. Il ne voit ni les tournées, ni les points, ni les preuves. Chacune de
+ses actions est journalisée et signalée par e-mail aux personnes concernées.

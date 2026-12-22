@@ -1,5 +1,18 @@
 # Changelog — Prime Logistics
 
+## [1.7.0] — 2026-12-22
+
+Assets en `v245`. Migration à appliquer : `025_forfaits.sql`. Aucun test écrit ni lancé pour cette version (phase de tests à venir).
+
+- Forfaits (Essentiel, Pro, Frais & Magasins), essai de 14 jours, limites et verrous appliqués par le serveur. Les entreprises existantes sont « internes » : jamais limitées.
+- Inscription en ligne (fermée par défaut), e-mails, invitation des comptes, mot de passe oublié.
+- Écrans « Mon forfait », « Bien démarrer », données de l'entreprise, pastille de forfait.
+- Paiement Stripe en abonnement, factures et avoirs PDF, écran « Factures et paiement ».
+- Administration Prime Logistics : entreprises, comptes, forfaits offerts, désactivation, changement d'entreprise.
+- Tâche quotidienne (rappels, rapprochement Stripe, suppression des essais abandonnés).
+
+Voir `docs/FORFAITS.md`, `docs/ADMINISTRATION.md` et `docs/RGPD.md`.
+
 ## [1.6.1] — 2026-12-22
 
 Assets en `v238`. Aucune migration.

@@ -428,14 +428,25 @@ final class Administration
             $avant = $this->entreprise($id);
             $this->sirenLibre($v['siren'], $id);
             $this->ecrireDonnees($id, $v);
-
-            return $this->consigner('entreprise.modifiee', $id, null, 'Données modifiées', $this->auxAdmins(
+            $champs = [];
+            foreach (['nom' => ['nom', 'Nom'], 'siren' => ['siren', 'SIREN'], 'adresse' => ['adresse_siege', 'Adresse'], 'telephone' => ['telephone', 'Téléphone'], 'emailFacturation' => ['email_facturation', 'E-mail des factures'], 'tva' => ['tva_intra', 'TVA']] as $cle => [$colonne, $libelle]) {
+                if ((string) ($avant[$colonne] ?? '') !== $v[$cle]) {
+                    $champs[] = [$libelle, $v[$cle] !== '' ? $v[$cle] : 'Effacé'];
+                }
+            }
+            $messages = $champs === [] ? [] : $this->auxAdmins(
                 $id,
                 'Les données de votre entreprise ont changé',
                 'Vos données ont changé.',
                 'Prime Logistics a mis à jour les données de votre entreprise.',
-                [['Entreprise', $v['nom']]]
-            ), $avant, $v);
+                $champs
+            );
+            $ancienne = (string) ($avant['email_facturation'] ?? '');
+            if ($messages !== [] && $ancienne !== '' && $ancienne !== $v['emailFacturation'] && !in_array($ancienne, array_column($messages, 'a'), true)) {
+                $messages[] = ['a' => $ancienne] + $messages[0];
+            }
+
+            return $this->consigner('entreprise.modifiee', $id, null, 'Données modifiées', $messages, $avant, $v);
         });
         try {
             AbonnementStripe::depuisConfig($this->pdo)->majClient($id);

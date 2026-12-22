@@ -16,7 +16,10 @@ if (PHP_SAPI !== 'cli') {
 
 require __DIR__ . '/../src/bootstrap.php';
 
+use PrimeLogistics\Config;
+use PrimeLogistics\Services\Stripe\StripeClient;
 use PrimeLogistics\Support\Database;
+use PrimeLogistics\Support\Mailer;
 
 $urlArg = '';
 foreach (array_slice($argv, 1) as $arg) {
@@ -86,8 +89,50 @@ foreach ($sortants as $nom => $url) {
 $storage = __DIR__ . '/../storage';
 $ligne(is_dir($storage) && is_writable($storage), 'Écriture dans storage/');
 
+// 7. V1.7 : migration 025, e-mails, Stripe, facturation, pages légales.
+if (is_file($configPath) && isset($config) && Database::available($config)) {
+    try {
+        $base = Database::get($config);
+        $base->query('SELECT 1 FROM abonnements LIMIT 1');
+        $base->query('SELECT proprietaire, deplace_vers, demarrage_ferme_le FROM utilisateurs LIMIT 1');
+        $ligne(true, 'Migration 025');
+    } catch (Throwable) {
+        $ligne(false, 'Migration 025', 'à appliquer');
+    }
+}
+$ligne(Mailer::depuisConfig()->configure(), 'E-mails (bloc mail)');
+$stripe = StripeClient::depuisConfig();
+$ligne($stripe->refus() === null, 'Stripe : clé', $stripe->refus() ?? ($stripe->modeTest() ? 'mode test' : 'mode réel'));
+$ligne($stripe->secretWebhook() !== '', 'Stripe : secret du webhook');
+$facturation = (array) Config::get('facturation', []);
+$ligne((float) ($facturation['tva_taux'] ?? 20) <= 0 || $stripe->tauxTvaId() !== '', 'Stripe : taux de TVA (stripe.taux_tva_id)');
+foreach (['raison_sociale', 'adresse', 'siret', 'tva_intra', 'capital', 'rcs_ville', 'penalites_taux'] as $champ) {
+    $ligne(trim((string) ($facturation[$champ] ?? '')) !== '', 'Facturation : ' . $champ);
+}
+$ouverte = Config::get('inscription.ouverte', false) === true;
+foreach (['cgv', 'confidentialite', 'mentions'] as $page) {
+    $adresse = (string) (Config::get('legal', [])[$page] ?? '');
+    $code = $adresse === '' ? 0 : codeFinal($adresse);
+    $ligne($code === 200, 'Page légale ' . $page, 'code ' . $code);
+    if ($code !== 200 && $ouverte) {
+        echo "ERREUR : l'inscription est ouverte alors que la page « $page » ne répond pas. Mettez inscription.ouverte à false.\n";
+    }
+}
+
 echo $echecs === 0 ? "\nTout est OK.\n" : "\n{$echecs} point(s) en échec.\n";
 exit($echecs === 0 ? 0 : 1);
+
+/** Code HTTP après redirections (pages légales). */
+function codeFinal(string $url): int
+{
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3]);
+    curl_exec($curl);
+    $code = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+
+    return $code;
+}
 
 /** Renvoie le code HTTP de la réponse, 0 si le service ne répond pas. */
 function contacter(string $url): int
