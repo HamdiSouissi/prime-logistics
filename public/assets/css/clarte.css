@@ -1920,3 +1920,8 @@ button.pl-chevron { padding: 0; border: 0; }
 }
 .pl-order__tag--b, .pl-next__tag--b { background: #6C6C70; }
 .pl-order__label.is-struck .pl-order__tag { opacity: .55; }
+
+/* V1.6.1 : import, ligne non vérifiée et position placée à la main. */
+.pl-ir__dot--idle { background: #D1D1D6; }
+.pl-ir__retry { align-self: flex-start; min-height: 44px; }
+.pl-ir__manual { flex: none; padding: 2px 8px; border-radius: 999px; background: rgba(199, 119, 0, .16); color: #7A4A00; font-size: 12px; font-weight: 600; }
