@@ -172,7 +172,13 @@ export function setConfigLivraison(cfg) {
 
 export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
   try {
-    const cfg = await apiRequest('livraison.config', {});
+    let cfg = await apiRequest('livraison.config', {});
+    // V1.7 : un changement de forfait ne modifie jamais le protocole d'une tournée commencée.
+    if (getState().liveTour?.status === 'in_progress') {
+      const figee = configLivraison
+        ?? await import('./livraison/stockage.js').then((m) => m.lireConfig()).catch(() => null);
+      if (figee && (figee.niveau ?? 'complet') !== (cfg.niveau ?? 'complet')) cfg = figee;
+    }
     setConfigLivraison(cfg);
     void import('./livraison/stockage.js').then((m) => m.sauverConfig(cfg)).catch(() => {});
     if (
@@ -180,6 +186,7 @@ export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
       && utilisateur?.role === 'admin'
       && !apercu
       && cfg?.activite === null
+      && (cfg?.niveau ?? 'complet') === 'complet'
     ) {
       let dejaPropose = false;
       try {

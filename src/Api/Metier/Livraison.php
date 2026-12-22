@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\CatalogueForfaits;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\ChargementsRepository;
@@ -41,7 +42,7 @@ $livraisonUuidValide = static function (mixed $val): ?string {
         : null;
 };
 
-$livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId): array {
+$livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId, string $forfait = 'interne'): array {
     $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
     if ($entreprise === null) {
         Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
@@ -52,8 +53,32 @@ $livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId): 
     $motifsBl = Protocoles::motifsPourEntreprise($entreprise);
     $conservation = (int) ($entreprise['photos_conservation_j'] ?? 90);
 
-    if ($activite === null) {
+    // V1.7 : protocole selon le forfait. « complet » (Frais), « preuves » (Pro), « simple » (essai, Essentiel).
+    $niveau = CatalogueForfaits::aFonction($forfait, 'magasin')
+        ? 'complet'
+        : (CatalogueForfaits::aFonction($forfait, 'preuves') ? 'preuves' : 'simple');
+    if ($niveau === 'preuves') {
+        $repo = new LivraisonsRepository($pdo, $entrepriseId);
+        $repo->initialiserProtocolesDefaut();
+        $depose = $repo->protocolesActifs()['depose_boutique'] ?? null;
+        $depose = $depose === null ? null : [
+            'id' => $depose['id'],
+            'version' => $depose['version'],
+            'definition' => $depose['definition'],
+        ];
+
         return [
+            'niveau' => $niveau,
+            'activite' => $activite ?? 'depose',
+            'protocoles' => ['chargement' => null, 'magasin' => $depose, 'boutique' => $depose],
+            'motifs_bl' => $motifsBl,
+            'photos_conservation_j' => $conservation,
+        ];
+    }
+
+    if ($activite === null || $niveau === 'simple') {
+        return [
+            'niveau' => $niveau,
             'activite' => null,
             'protocoles' => null,
             'motifs_bl' => $motifsBl,
@@ -81,6 +106,7 @@ $livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId): 
     $codeBoutique = $rattachements['boutique'] ?? 'depose_boutique';
 
     return [
+        'niveau' => $niveau,
         'activite' => $activite,
         'protocoles' => [
             'chargement' => $formater($actifs['chargement_depot'] ?? null),
@@ -139,7 +165,11 @@ $livraisonValiderMedias = static function (mixed $rawMedias) use ($livraisonDate
 $router->register('livraison.config', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonConstruireConfig): void {
     $session = $sessionOuRefusee();
     $pdo = $pdoDeSession($session);
-    Response::success($livraisonConstruireConfig($pdo, (string) $session['entreprise_id']));
+    Response::success($livraisonConstruireConfig(
+        $pdo,
+        (string) $session['entreprise_id'],
+        (string) ($session['forfaitLigne']['forfait'] ?? 'interne')
+    ));
 });
 
 $router->register('activite.choisir', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonConstruireConfig): void {

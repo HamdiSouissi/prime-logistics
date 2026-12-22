@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
@@ -99,6 +101,10 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
     // Audit ARC-01 : création/renommage, lieux et ordre enregistrés d'un seul bloc.
     $pdo->beginTransaction();
     try {
+    // V1.7 : limites du forfait (points créés et arrêts), sous verrou.
+    $ligneForfait = Limites::verrou($pdo, $entrepriseId);
+    $pointsAvant = Limites::nombrePoints($pdo, $entrepriseId);
+    $arretsAvant = Limites::arretsTourneeType($pdo, $id);
     if ($tourtypes->find($id) === null) {
         // Audit SEC-13 : UUID déjà pris ailleurs → nouvel identifiant, sans le révéler.
         if (Repository::uuidPris($pdo, 'tournees_types', $id)) {
@@ -151,6 +157,9 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         $ordre[] = ['id' => $placeId, 'archive' => !empty($place['archive'])];
     }
     $tourtypes->replaceLieux($id, $ordre);
+    $ajoutes = Limites::nombrePoints($pdo, $entrepriseId) - $pointsAvant;
+    Limites::verifierPoints($pdo, $entrepriseId, $ligneForfait, $ajoutes, false, $pointsAvant);
+    Limites::verifierAjoutArrets($ligneForfait, $arretsAvant, Limites::arretsTourneeType($pdo, $id));
     $pdo->commit();
     } catch (\Throwable $erreur) {
         if ($pdo->inTransaction()) {

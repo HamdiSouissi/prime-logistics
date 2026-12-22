@@ -274,6 +274,11 @@ final class TourneesTypesRepository extends Repository
             $dejaActifs = array_flip(array_map(static fn (array $r): string => (string) $r['lieu_id'], $actifsRows));
 
             $aAjouter = array_values(array_filter($valides, static fn (string $id): bool => !isset($dejaActifs[$id])));
+            \PrimeLogistics\Services\Forfaits\Limites::verifierAjoutArrets(
+                \PrimeLogistics\Services\Forfaits\Limites::verrou($this->pdo, $this->entreprise()),
+                count($dejaActifs),
+                count($dejaActifs) + count($aAjouter)
+            );
             $addedCount = 0;
             if ($aAjouter !== []) {
                 // Nettoyer d'éventuelles lignes archivées sur la cible pour éviter uq_type_lieu.

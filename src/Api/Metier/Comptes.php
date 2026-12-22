@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\CatalogueForfaits;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
@@ -63,16 +65,29 @@ $router->register('users.create', static function (Request $request) use ($sessi
     if ($users->findByEmail($email) !== null) {
         Response::error('EMAIL_TAKEN', 'Cet e-mail est déjà utilisé dans l’entreprise.', 409);
     }
+    if ($role === 'preparateur' && !CatalogueForfaits::aFonction((string) ($session['forfaitLigne']['forfait'] ?? 'interne'), 'preparation')) {
+        $requis = CatalogueForfaits::forfaitRequis('preparation');
+        Response::error('FORFAIT_FONCTION', 'Cette fonction demande le forfait ' . CatalogueForfaits::nom($requis) . '.', 403, [
+            'fonction' => 'preparation',
+            'forfait' => $requis,
+        ]);
+    }
     $temporaire = $motDePasseTemporaire();
-    $id = $users->create([
-        'nom' => $nom,
-        'email' => $email,
-        'telephone' => $telephone !== '' ? $telephone : null,
-        'password_hash' => password_hash($temporaire, PASSWORD_DEFAULT),
-        'role' => $role,
-        'actif' => 1,
-        'doit_changer_mdp' => 1,
-    ]);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $id = Limites::sousVerrou($pdo, $entrepriseId, static function (array $ligne) use ($pdo, $entrepriseId, $users, $nom, $email, $telephone, $temporaire, $role): string {
+        $id = $users->create([
+            'nom' => $nom,
+            'email' => $email,
+            'telephone' => $telephone !== '' ? $telephone : null,
+            'password_hash' => password_hash($temporaire, PASSWORD_DEFAULT),
+            'role' => $role,
+            'actif' => 1,
+            'doit_changer_mdp' => 1,
+        ]);
+        Limites::verifierComptes($pdo, $entrepriseId, $ligne, $role);
+
+        return $id;
+    });
     Response::success(['id' => $id, 'temporary_password' => $temporaire]); // affiché une seule fois
 });
 
@@ -116,7 +131,25 @@ $router->register('users.update', static function (Request $request) use ($sessi
     ) {
         Response::error('LAST_ADMIN', 'Impossible de retirer le rôle du dernier administrateur actif.', 409);
     }
-    $users->update($id, $fields);
+    // V1.7 : un changement de rôle entre chauffeur et bureau respecte les limites du forfait.
+    $changeFamille = isset($fields['role']) && (int) $cible['actif'] === 1
+        && ($fields['role'] === 'chauffeur') !== ((string) $cible['role'] === 'chauffeur');
+    if (($fields['role'] ?? null) === 'preparateur' && (string) $cible['role'] !== 'preparateur'
+        && !CatalogueForfaits::aFonction((string) ($session['forfaitLigne']['forfait'] ?? 'interne'), 'preparation')
+    ) {
+        $requis = CatalogueForfaits::forfaitRequis('preparation');
+        Response::error('FORFAIT_FONCTION', 'Cette fonction demande le forfait ' . CatalogueForfaits::nom($requis) . '.', 403, [
+            'fonction' => 'preparation',
+            'forfait' => $requis,
+        ]);
+    }
+    $entrepriseId = (string) $session['entreprise_id'];
+    Limites::sousVerrou($pdo, $entrepriseId, static function (array $ligne) use ($pdo, $entrepriseId, $users, $id, $fields, $changeFamille): void {
+        $users->update($id, $fields);
+        if ($changeFamille) {
+            Limites::verifierComptes($pdo, $entrepriseId, $ligne, (string) $fields['role']);
+        }
+    });
     Response::success(['updated' => true]);
 });
 

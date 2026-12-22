@@ -129,9 +129,15 @@ $router->register('auth.me', static function (Request $request) use ($buildAuth,
         $domicile = (new UtilisateursRepository(Database::get(Config::all()), (string) $session['entreprise_id']))
             ->domicileDe((string) $session['reel']['id']);
     }
+    // V1.7 : état du forfait avec la consommation.
+    $entreprise = $session['entreprise'];
+    $authForfait = $buildAuth();
+    if ($authForfait !== null) {
+        $entreprise = $authForfait->avecForfait($entreprise, (string) $session['utilisateur']['role']);
+    }
     Response::success([
         'utilisateur' => $session['utilisateur'],
-        'entreprise' => $session['entreprise'],
+        'entreprise' => $entreprise,
         'csrf' => $session['csrf'],
         'apercu' => $session['apercu'] ?? null,
         'domicile' => $domicile,
@@ -169,7 +175,7 @@ $router->register('auth.apercu.start', static function (Request $request) use ($
     $nouvelle = authentifie($auth, $request);
     Response::success([
         'utilisateur' => $nouvelle['utilisateur'],
-        'entreprise' => $nouvelle['entreprise'],
+        'entreprise' => $auth->avecForfait($nouvelle['entreprise'], (string) $nouvelle['utilisateur']['role']),
         'csrf' => $nouvelle['csrf'],
         'apercu' => $nouvelle['apercu'],
     ]);
@@ -187,7 +193,7 @@ $router->register('auth.apercu.stop', static function (Request $request) use ($b
     $nouvelle = authentifie($auth, $request);
     Response::success([
         'utilisateur' => $nouvelle['utilisateur'],
-        'entreprise' => $nouvelle['entreprise'],
+        'entreprise' => $auth->avecForfait($nouvelle['entreprise'], (string) $nouvelle['utilisateur']['role']),
         'csrf' => $nouvelle['csrf'],
         'apercu' => null,
     ]);

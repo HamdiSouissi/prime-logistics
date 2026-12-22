@@ -340,6 +340,22 @@ $router->register('tours.sync', static function (Request $request) use ($session
             $statut = $service->process(is_array($event) ? $event : [], (string) $session['utilisateur']['id']);
             $results[] = ['id' => $id, 'status' => $statut]
                 + ($statut === 'refuse' && $service->dernierMotif !== null ? ['motif' => $service->dernierMotif] : []);
+            // V1.7 : un départ postérieur à la fin du forfait est accepté, et noté au journal.
+            if ($statut === 'recu' && is_array($event) && ($event['type'] ?? '') === 'depart'
+                && \PrimeLogistics\Services\Forfaits\ForfaitService::statut($session['forfaitLigne'] ?? []) === 'lecture_seule'
+            ) {
+                try {
+                    $pdo->prepare(
+                        'INSERT INTO administration_journal (auteur_id, auteur_nom, action, entreprise_id, utilisateur_id)
+                         VALUES (?, ?, ?, ?, ?)'
+                    )->execute([
+                        $session['utilisateur']['id'], $session['utilisateur']['nom'], 'depart_apres_fin',
+                        $entrepriseId, $session['utilisateur']['id'],
+                    ]);
+                } catch (Throwable) {
+                    // Le journal ne doit jamais faire échouer un envoi.
+                }
+            }
             if ($statut === 'recu' && is_array($event) && ($event['type'] ?? '') === 'echec') {
                 $echecsRecus[] = $event;
             }

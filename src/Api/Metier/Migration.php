@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
@@ -99,6 +101,20 @@ $router->register('migration.import_device', static function (Request $request) 
         return [$lieux->save(['id' => null, ...$champs]), true];
     };
 
+    // V1.7 : tout est contrôlé avant la moindre écriture.
+    $ligneForfait = (new ForfaitService($pdo))->ligne($entreprise);
+    foreach ($typesRecus as $raw) {
+        $idType = is_array($raw) && is_string($raw['id'] ?? null) ? $uuidDe($raw['id'], 'tournee-type:' . $raw['id']) : null;
+        if ($idType !== null && $types->find($idType) === null) {
+            Limites::verifierArrets($ligneForfait, count(array_unique(array_filter(
+                is_array($raw['placeIds'] ?? null) ? $raw['placeIds'] : [],
+                'is_string'
+            ))));
+        }
+    }
+    $pdo->beginTransaction();
+    $ligneForfait = Limites::verrou($pdo, $entreprise);
+    $pointsAvant = Limites::nombrePoints($pdo, $entreprise);
     foreach (array_values($lieuxRecus) as $raw) {
         if (!is_array($raw)) {
             $ignores++;
@@ -127,6 +143,13 @@ $router->register('migration.import_device', static function (Request $request) 
             $correspondance[$raw['id']] = $id;
         }
     }
+    try {
+        Limites::verifierPoints($pdo, $entreprise, $ligneForfait, $lieuxAjoutes, true, $pointsAvant);
+    } catch (\Throwable $erreur) {
+        $pdo->rollBack();
+        throw $erreur;
+    }
+    $pdo->commit();
 
     foreach (array_values($typesRecus) as $raw) {
         if (!is_array($raw) || !is_string($raw['id'] ?? null) || $raw['id'] === '') {

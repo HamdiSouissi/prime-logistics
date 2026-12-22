@@ -14,7 +14,8 @@ final class TrafficQuota
 
     public function __construct(
         private readonly string $directory,
-        private readonly string $timezone = 'Europe/Paris'
+        private readonly string $timezone = 'Europe/Paris',
+        private readonly ?\Closure $surConsommation = null
     ) {
     }
 
@@ -55,6 +56,9 @@ final class TrafficQuota
         }
         if ($requests === 0) {
             return;
+        }
+        if ($this->surConsommation !== null) {
+            ($this->surConsommation)($requests); // V1.7 : compteur par entreprise.
         }
 
         $file = $this->file();

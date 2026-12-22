@@ -145,7 +145,7 @@ export async function startLiveTour() {
     tourTypeName: state.loadedTourType?.name ?? null,
     // V1.2 M4b : l'affectation du planning suit la tournée (carte « En cours », sync en M5).
     affectationId: state.tour?.affectationId ?? null,
-    loadingPlannedS: getConfigLivraison()?.activite ? 1800 : 0,
+    loadingPlannedS: getConfigLivraison()?.protocoles?.chargement ? 1800 : 0,
   }), position);
 
   // A5 / PREDICTION §1 : la prévision repart de l'heure réelle et devient la

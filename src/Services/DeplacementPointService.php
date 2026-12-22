@@ -261,6 +261,12 @@ final class DeplacementPointService
             $effCible = $affCible['id'] !== null ? ($pointsRepo->lieuxEffectifs([$affCible])[(string) $affCible['id']] ?? []) : [];
             $idsSource = array_map(static fn (array $l): string => (string) $l['id'], $effSource);
             $idsCible = array_map(static fn (array $l): string => (string) $l['id'], $effCible);
+            // V1.7 : arrêts par tournée.
+            \PrimeLogistics\Services\Forfaits\Limites::verifierAjoutArrets(
+                \PrimeLogistics\Services\Forfaits\Limites::verrou($this->pdo, $this->entrepriseId),
+                count($idsCible),
+                count(array_unique(array_merge($idsCible, $lieuIds)))
+            );
 
             // 1) Contrôle de tous les points avant toute écriture (tout ou rien).
             $etats = [];

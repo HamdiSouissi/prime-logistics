@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Http\Router;
@@ -68,6 +70,16 @@ $router->register('optimize', static function (Request $request) use ($buildRout
             throw new InvalidArgumentException('Le nombre d’arrêts est limité à ' . $maxStops . '.');
         }
         $rawStops = array_values($rawStops);
+        // V1.7 : arrêts par tournée ; un chauffeur en tournée n'est jamais bloqué.
+        if ($sessionCourante !== null && !(
+            ($sessionCourante['utilisateur']['role'] ?? '') === 'chauffeur'
+            && (new ForfaitService(Database::get(Config::all())))->tourEnCours(
+                (string) $sessionCourante['entreprise_id'],
+                (string) $sessionCourante['utilisateur']['id']
+            )
+        )) {
+            Limites::verifierArrets($sessionCourante['forfaitLigne'] ?? [], count($rawStops));
+        }
 
         $stops = [];
         $usedIds = [];

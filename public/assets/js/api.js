@@ -199,6 +199,13 @@ async function executerRequete(action, payload, signal) {
       if (response.status === 401 && detail.code === 'UNAUTHENTICATED' && sessionExpiredHandler) {
         sessionExpiredHandler();
       }
+      // V1.7 : refus lié au forfait ou à la désactivation ; l'application l'affiche, sans nouvel essai.
+      const codeRefus = String(detail.code ?? '');
+      if (response.status === 403 && (codeRefus.startsWith('FORFAIT_') || codeRefus === 'ENTREPRISE_DESACTIVEE')) {
+        globalThis.dispatchEvent?.(new CustomEvent('pl-forfait-refus', {
+          detail: { code: codeRefus, message: detail.message ?? '', details: detail.details ?? null, action },
+        }));
+      }
       throw new ApiError(
         detail.code ?? 'REQUEST_FAILED',
         detail.message ?? 'Erreur serveur, réessayez',
