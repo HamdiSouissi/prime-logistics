@@ -6,7 +6,7 @@
 'use strict';
 
 const VERSION = 'prime-v238';
-const ASSET_VERSION = 'v245';
+const ASSET_VERSION = 'v246';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -50,6 +50,8 @@ const SHELL_ASSETS = [
   '/assets/js/ui/clarte.js',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
+  '/assets/fonts/jost-latin.woff2',
+  '/assets/fonts/hanken-grotesk-latin.woff2',
   '/assets/brand/prime-icon.svg',
   '/assets/brand/prime-icon-maskable.svg',
   '/assets/brand/prime-logo.svg',
