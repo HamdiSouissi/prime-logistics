@@ -1,3 +1,4 @@
+import { boutonLettreVoiture } from '../lettre-voiture.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { getPositionPanneau, initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatHeure24, windowLabel } from '../ui/format.js';
@@ -667,9 +668,11 @@ let previousLiveOrder = null;
 
 /** Titre « Tous les arrêts · x/n » + bouton « ⇅ Réorganiser » (au moins 2 arrêts restants). */
 function liveSection(tour, settled) {
+  const lettre = boutonLettreVoiture({ type: 'tournee', tourneeId: tour.id ?? null, affectationId: tour.affectationId ?? null });
+  const enrichir = (noeud) => (lettre ? el('div', {}, [noeud, el('div', { className: 'lv-ligne-bouton' }, [lettre])]) : noeud);
   const canEdit = tour.status === 'in_progress' && liveSplit(tour).movable.length > 1;
-  if (!canEdit) return sectionTitle(`Tous les arrêts · ${settled}/${tour.stops.length}`, '« ~ » estimé avec trafic');
-  return el('div', { className: 'pl-section pl-section--reorder' }, [
+  if (!canEdit) return enrichir(sectionTitle(`Tous les arrêts · ${settled}/${tour.stops.length}`, '« ~ » estimé avec trafic'));
+  return enrichir(el('div', { className: 'pl-section pl-section--reorder' }, [
     el('div', { className: 'pl-section__stack' }, [
       el('span', { className: 'pl-section__title', text: `Tous les arrêts · ${settled}/${tour.stops.length}` }),
       el('span', { className: 'pl-section__aside pl-section__aside--left', text: '« ~ » estimé avec trafic' }),
@@ -679,7 +682,7 @@ function liveSection(tour, settled) {
       attrs: { type: 'button' },
       on: { click: () => { liveScrollTop = 0; previousLiveOrder = null; openLiveEditor(); } },
     }, [icon('reorder', 16, { stroke: 2.2 }), document.createTextNode('Réorganiser')]),
-  ]);
+  ]));
 }
 
 /** Évaluation locale d'un ordre des arrêts restants, recalée sur la fin prévue actuelle. */

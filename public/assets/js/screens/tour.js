@@ -1,3 +1,4 @@
+import { boutonLettreVoiture } from '../lettre-voiture.js';
 import { apiRequest } from '../api.js';
 import { clear, el, icon } from '../ui/dom.js';
 import { getPositionPanneau, initSheet, sheetHandle } from '../ui/sheet.js';
@@ -520,7 +521,9 @@ function orderSection(state, custom, settings = {}) {
       on: { click: () => openEditor() },
     }, [icon('reorder', 16, { stroke: 2.2 }), document.createTextNode('Réorganiser')])
     : null;
-  return el('div', { className: 'pl-section pl-section--reorder' }, [left, button]);
+  const lettre = boutonLettreVoiture({ type: 'tournee', tourneeId: state.liveTour?.id ?? null, affectationId: tour.affectationId ?? state.liveTour?.affectationId ?? null });
+  const section = el('div', { className: 'pl-section pl-section--reorder' }, [left, button]);
+  return lettre ? el('div', {}, [section, el('div', { className: 'lv-ligne-bouton' }, [lettre])]) : section;
 }
 
 function openEditor() {

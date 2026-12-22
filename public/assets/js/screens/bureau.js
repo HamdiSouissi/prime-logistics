@@ -3,6 +3,7 @@
 // phrase d'explication et aucune donnée (jamais de chiffres fictifs).
 // « Points » rejoint le carnet des lieux au lot suivant du design.
 
+import { boutonLettreVoiture } from '../lettre-voiture.js';
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
 import { getConfigLivraison, getEntreprise } from '../auth.js';
@@ -201,7 +202,13 @@ function renderDetailTournee(root, tour) {
       className: 'pill pg',
       on: { click: () => centrerCarte?.(true) },
     }, [svgCentrer(), document.createTextNode('Centrer')]),
-  ]);
+    boutonLettreVoiture({
+      type: 'tournee',
+      tourneeId: String(tour.id).startsWith('affectation-') ? null : tour.id,
+      affectationId: tour.affectation_id ?? null,
+      classe: 'pill pg',
+    }),
+  ].filter(Boolean));
 
   const activiteActive = Boolean(getConfigLivraison()?.activite);
   const arrets = tour.arrets ?? [];

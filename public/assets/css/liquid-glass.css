@@ -13250,3 +13250,37 @@ html.carte-en-mouvement #lg-dock {
   .dp-bouton { width: 44px; height: 44px; }
 }
 .rep-stop-deplacer { margin-left: 8px; color: #0A6CE0; font-size: 16px; }
+
+/* ===== V1.6 — Lettre de voiture ===== */
+.lv-conteneur { display: flex; flex-direction: column; gap: 12px; }
+.lv-corps { display: flex; flex-direction: column; gap: 10px; }
+.lv-actions { display: flex; flex-wrap: wrap; gap: 8px; position: sticky; bottom: 0; padding-top: 8px; }
+.lv-btn { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(120,120,128,.35); background: rgba(255,255,255,.7); font: inherit; font-weight: 600; cursor: pointer; }
+.lv-btn--principal { background: #0A84FF; border-color: #0A84FF; color: #fff; }
+.lv-btn[disabled] { opacity: .45; cursor: not-allowed; }
+.lv-message { margin: 0; font-size: 14px; }
+.lv-alerte { color: #B25E00; font-weight: 600; }
+.lv-erreur { color: #D70015; font-weight: 600; }
+.lv-info { color: #636366; }
+.lv-manquants { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lv-manquant { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.lv-input { min-height: 44px; width: 96px; border-radius: 10px; border: 1px solid rgba(120,120,128,.4); padding: 0 10px; font: inherit; }
+.lv-document { background: #fff; color: #111; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; padding: 14px; font-size: 13px; line-height: 1.4; }
+.lv-titre { margin: 0; font-size: 18px; }
+.lv-sous, .lv-num { margin: 2px 0; }
+.lv-num { font-weight: 700; }
+.lv-bloc { border: 1px solid #333; margin-top: 8px; padding: 6px 8px; }
+.lv-bloc__titre { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; }
+.lv-ligne { margin: 1px 0; }
+.lv-lib { color: #444; }
+.lv-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.lv-table th, .lv-table td { border: 1px solid #333; padding: 3px 5px; text-align: left; }
+.lv-ligne-bouton { padding: 8px 0 0; }
+.lv-ouvrir { min-height: 44px; }
+.pt-form { display: flex; flex-direction: column; gap: 12px; }
+.pt-champ { display: flex; flex-direction: column; gap: 4px; }
+.pt-label { font-size: 13px; font-weight: 600; }
+.pt-input { min-height: 44px; border-radius: 10px; border: 1px solid rgba(120,120,128,.4); padding: 0 12px; font: inherit; }
+.pt-note { margin: 0; font-size: 12px; color: #636366; }
+.pt-erreur { margin: 0; font-size: 13px; color: #D70015; }
+@media (max-width: 700px) { .lv-document { font-size: 12px; } .lv-actions .lv-btn { flex: 1 1 100%; } }

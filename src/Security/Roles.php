@@ -152,6 +152,15 @@ final class Roles
         'points.tournees_cibles' => self::ENCADREMENT,
         'points.deplacer' => self::ENCADREMENT,
         'tours.points' => ['chauffeur'],
+        // V1.6 : lettre de voiture (le préparateur n'y a pas accès ; le chauffeur seulement à ses tournées).
+        'transport.profil' => ['admin', 'dispatcher', 'chauffeur'],
+        'transport.profil.save' => ['admin', 'dispatcher', 'chauffeur'],
+        'transport.defaut' => self::ENCADREMENT,
+        'transport.defaut.save' => self::ENCADREMENT,
+        'lettrevoiture.apercu' => ['admin', 'dispatcher', 'chauffeur'],
+        'lettrevoiture.generer' => ['admin', 'dispatcher', 'chauffeur'],
+        'lettrevoiture.liste' => ['admin', 'dispatcher', 'chauffeur'],
+        'lettrevoiture.pdf' => ['admin', 'dispatcher', 'chauffeur'],
         'produits.catalogue' => self::CATALOGUE,
         'produits.save' => self::CATALOGUE,
         'produits.desactiver' => self::PREPARATION,
@@ -167,6 +176,9 @@ final class Roles
     /** Actions qui écrivent : jeton CSRF exigé dans X-CSRF-Token. */
     public const ECRITURE = [
         'points.deplacer',
+        'transport.profil.save',
+        'transport.defaut.save',
+        'lettrevoiture.generer',
         // Audit SEC-09 : la déconnexion modifie l'état serveur → CSRF exigé
         // (le cookie est retiré même si la session a déjà expiré).
         'auth.logout',

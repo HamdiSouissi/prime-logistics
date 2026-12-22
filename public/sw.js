@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v227';
-const ASSET_VERSION = 'v227';
+const VERSION = 'prime-v228';
+const ASSET_VERSION = 'v228';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -97,6 +97,8 @@ const SHELL_ASSETS = [
   '/assets/js/ui/zone-bureau.js',
   '/assets/js/ui/deplacer-points.js',
   '/assets/js/live-points.js',
+  '/assets/js/lettre-voiture.js',
+  '/assets/js/ui/profil-transport.js',
   '/assets/js/voir-en-tant-que.js',
   '/assets/js/chauffeur-lg.js',
   '/assets/js/road-routes.js',

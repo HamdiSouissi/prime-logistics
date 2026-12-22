@@ -1,5 +1,6 @@
 // Consultation des fiches de livraison : mobile (§10.2), bureau 720 px et export PDF (§10.3).
 
+import { boutonLettreVoiture } from '../lettre-voiture.js';
 import { el } from '../ui/dom.js';
 import { rendreFenetreLibre } from '../ui/fenetre-libre.js';
 import { apiRequest } from '../api.js';
@@ -986,12 +987,18 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
     on: { click: () => void lancerImpressionPdf(fiche, blobsLocaux) },
   });
   btnPdf.style.flex = 'none';
+  // V1.6 : lettre de voiture de ce seul point (masquée si la tournée est inconnue).
+  const btnLettre = boutonLettreVoiture({
+    type: 'point', tourneeId: fiche.tournee?.id ?? null, lieuId: point.id ?? null, classe: 'lv-pill w sm',
+  });
+  if (btnLettre) btnLettre.style.flex = 'none';
 
   const titre = el('span', { className: 'tb-title ell', text: `${point.nom || 'Point'} · arrêt ${numeroArret(arret)}` });
   const tb = el('div', { className: 'tb' }, [
     badgeNum,
     titre,
     construireStatutTag(liv, arret, { avecHeure: true }),
+    btnLettre,
     btnPdf,
   ]);
   tb.style.height = '52px';

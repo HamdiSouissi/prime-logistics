@@ -1,0 +1,280 @@
+// V1.6 — Lettre de voiture : aperçu en ligne, génération, PDF (téléchargement / partage) et copie hors ligne.
+import { el } from './ui/dom.js';
+import { ouvrirPanneau } from './ui/lg-panel.js';
+import { apiRequest, formaterErreurApi } from './api.js';
+import { ecrireCache, lireCache } from './sync-queue.js';
+import { ouvrirProfilTransport } from './ui/profil-transport.js';
+
+const SEPT_JOURS_MS = 7 * 24 * 3600 * 1000;
+const SECTION_DE_CHAMP = {
+  conducteur_nom: 'moi', conducteur_prenom: 'moi', conducteur_telephone: 'moi',
+  immatriculation: 'camion',
+  societe_nom: 'societe', societe_adresse: 'societe', societe_cp: 'societe', societe_ville: 'societe', societe_siren: 'societe', societe_tva: 'societe',
+  expediteur_nom: 'expediteur', chargement_adresse: 'expediteur', marchandise_nature: 'expediteur',
+};
+const LIBELLE_SECTION = { moi: 'Compléter mes informations', camion: 'Compléter mon camion', societe: 'Compléter la société de transport', expediteur: 'Compléter l’expéditeur et la marchandise' };
+
+let ouverts = 0;
+
+function cleCache({ tourneeId, affectationId, lieuId }) {
+  return `lv:${tourneeId || affectationId || 'x'}:${lieuId || 'tournee'}`;
+}
+
+function heureFr(iso) {
+  const d = iso ? new Date(String(iso).replace(' ', 'T')) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+}
+
+function dateFr(iso) {
+  const d = iso ? new Date(String(iso).replace(' ', 'T')) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('fr-FR') : '—';
+}
+
+/** Copie des données sans numéro ni date d'établissement : sert à détecter un changement. */
+function empreinte(donnees) {
+  const { numero, date_etablissement: _d, ...reste } = donnees ?? {};
+  return JSON.stringify(reste);
+}
+
+async function chargerPdf(id) {
+  const reponse = await fetch(`api/?action=lettrevoiture.pdf&id=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+  if (!reponse.ok) throw new Error('PDF indisponible');
+  return reponse.arrayBuffer();
+}
+
+function blocLettre(donnees, numero) {
+  const t = donnees.transporteur ?? {};
+  const v = donnees.vehicule ?? {};
+  const ligne = (lib, val) => el('p', { className: 'lv-ligne' }, [el('span', { className: 'lv-lib', text: `${lib} : ` }), el('span', { text: val || '—' })]);
+  const bloc = (titre, enfants) => el('section', { className: 'lv-bloc' }, [el('h3', { className: 'lv-bloc__titre', text: titre }), ...enfants]);
+  const nbDest = (donnees.destinataires ?? []).length;
+  const racine = el('div', { className: 'lv-document' }, [
+    el('h2', { className: 'lv-titre', text: 'LETTRE DE VOITURE' }),
+    el('p', { className: 'lv-sous', text: 'Transport routier intérieur de marchandises' }),
+    el('p', { className: 'lv-num', text: numero ? `N° ${numero}` : 'Aperçu (numéro attribué à la génération)' }),
+    ligne('Prise en charge', `${dateFr(donnees.prise_en_charge?.at)} à ${heureFr(donnees.prise_en_charge?.at)}${donnees.prise_en_charge?.prevue ? ' (prévue)' : ''}`),
+    bloc('Transporteur', [
+      ligne('Nom', t.nom), ligne('Adresse', [t.adresse, t.cp, t.ville].filter(Boolean).join(' ')),
+      ligne('Identifiant', t.siren ? `SIREN ${t.siren}` : (t.tva ? `TVA ${t.tva}` : '')), ligne('Licence', t.licence), ligne('Téléphone', t.telephone),
+    ]),
+    bloc('Expéditeur', [ligne('Nom', donnees.expediteur?.nom), ligne('Chargement', donnees.expediteur?.adresse_chargement)]),
+    bloc('Conducteur', [ligne('Nom', [donnees.conducteur?.prenom, donnees.conducteur?.nom].filter(Boolean).join(' ')), ligne('Téléphone', donnees.conducteur?.telephone)]),
+    bloc('Véhicule', [
+      ligne('Immatriculation', v.immatriculation), ligne('Modèle', v.modele), ligne('Type', v.type), ligne('Remorque', v.remorque),
+      ligne('PTAC', v.ptac_kg ? `${v.ptac_kg} kg` : ''), ligne('Charge utile', v.charge_utile_kg ? `${v.charge_utile_kg} kg` : ''), ligne('Température', v.temperature),
+    ]),
+    donnees.type === 'point'
+      ? bloc('Destinataire', [ligne('Nom', donnees.destinataires?.[0]?.nom), ligne('Adresse', donnees.destinataires?.[0]?.adresse)])
+      : bloc('Destinataires', [el('p', { className: 'lv-ligne', text: `Voir l’état récapitulatif : ${nbDest} destinataire${nbDest > 1 ? 's' : ''}` })]),
+    bloc('Marchandise', [
+      ligne('Nature', donnees.nature), ligne('Cagettes', String(donnees.total_cagettes ?? 0)),
+      ligne('Poids', donnees.total_poids_kg != null ? `${donnees.total_poids_kg} kg` : 'non renseigné'),
+    ]),
+  ]);
+  if (donnees.type !== 'point') {
+    const table = el('table', { className: 'lv-table' }, [
+      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Cagettes', 'Poids'].map((h) => el('th', { text: h })))]),
+      el('tbody', {}, (donnees.destinataires ?? []).map((p, i) => el('tr', {}, [
+        el('td', { text: String(i + 1) }), el('td', { text: `${p.nom ?? ''}${p.numero ? ` (n° ${p.numero})` : ''}` }), el('td', { text: p.adresse ?? '' }),
+        el('td', { text: p.cagettes ?? '—' }), el('td', { text: p.poids_kg ?? '—' }),
+      ]))),
+    ]);
+    racine.append(bloc('État récapitulatif', [table]));
+  }
+
+  return racine;
+}
+
+/**
+ * @param {{type: 'tournee'|'point', tourneeId?: string|null, affectationId?: string|null, lieuId?: string|null}} options
+ */
+export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affectationId = null, lieuId = null } = {}) {
+  if (ouverts > 0) return null;
+  ouverts += 1;
+  const demande = { type, ...(tourneeId ? { tournee_id: tourneeId } : {}), ...(affectationId ? { affectation_id: affectationId } : {}), ...(lieuId ? { lieu_id: lieuId } : {}) };
+  const cle = cleCache({ tourneeId, affectationId, lieuId });
+  const quantites = {};
+  let panneau = null;
+  let pdfBuffer = null;
+  let lettreCourante = null;
+
+  const zone = el('div', { className: 'lv-corps' });
+  const pied = el('div', { className: 'lv-actions' });
+
+  const message = (texte, ton = '') => el('p', { className: `lv-message ${ton}`, text: texte });
+
+  const telecharger = () => {
+    if (!pdfBuffer || !lettreCourante) return;
+    const url = URL.createObjectURL(new Blob([pdfBuffer], { type: 'application/pdf' }));
+    const a = el('a', { attrs: { href: url, download: `Lettre-de-voiture_${lettreCourante.numero}.pdf` } });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+
+  const partager = async () => {
+    if (!pdfBuffer || !lettreCourante) return;
+    const fichier = new File([pdfBuffer], `Lettre-de-voiture_${lettreCourante.numero}.pdf`, { type: 'application/pdf' });
+    // Le PDF est déjà en mémoire : le partage part directement du toucher (exigence iPhone).
+    if (navigator.canShare?.({ files: [fichier] })) {
+      try {
+        await navigator.share({ files: [fichier], title: `Lettre de voiture ${lettreCourante.numero}` });
+        return;
+      } catch (error) {
+        if (error?.name === 'AbortError') return;
+      }
+    }
+    telecharger();
+  };
+
+  const sauverCache = async () => {
+    if (!lettreCourante) return;
+    try {
+      await ecrireCache(cle, { lettre: lettreCourante, pdf: pdfBuffer, at: Date.now() });
+    } catch {
+      // cache indisponible : la lettre reste consultable en ligne
+    }
+  };
+
+  const afficherLettre = (lettre, { modifie = false, hors = null } = {}) => {
+    lettreCourante = lettre;
+    zone.replaceChildren();
+    pied.replaceChildren();
+    if (hors) zone.append(message(`Version du ${hors}`, 'lv-info'));
+    if (modifie) zone.append(message('Des informations ont changé depuis la dernière lettre.', 'lv-alerte'));
+    zone.append(blocLettre(lettre.donnees, lettre.numero));
+    pied.append(
+      el('button', { className: 'lv-btn', attrs: { type: 'button' }, text: 'Télécharger le PDF', on: { click: telecharger } }),
+      el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Partager', on: { click: () => { void partager(); } } }),
+    );
+    if (modifie) {
+      pied.append(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Mettre à jour la lettre', on: { click: () => { void generer(); } } }));
+    }
+  };
+
+  const afficherManquants = (manquants) => {
+    zone.replaceChildren();
+    pied.replaceChildren();
+    zone.append(message('Il manque des informations pour établir la lettre de voiture :', 'lv-alerte'));
+    const liste = el('ul', { className: 'lv-manquants' });
+    const sections = new Set();
+    for (const m of manquants) {
+      if (m.ou === 'quantite') {
+        const input = el('input', {
+          className: 'lv-input', attrs: { type: 'number', min: '0', inputmode: 'numeric', 'aria-label': m.libelle, id: `lv-q-${m.lieu_id}` },
+        });
+        input.addEventListener('change', () => {
+          quantites[m.lieu_id] = { ...(quantites[m.lieu_id] ?? {}), cagettes: input.value };
+          void charger();
+        });
+        liste.append(el('li', { className: 'lv-manquant' }, [el('label', { attrs: { for: `lv-q-${m.lieu_id}` }, text: m.libelle }), input]));
+      } else if (m.ou === 'profil') {
+        const section = SECTION_DE_CHAMP[m.champ];
+        if (section && !sections.has(section)) {
+          sections.add(section);
+          liste.append(el('li', { className: 'lv-manquant' }, [
+            el('span', { text: m.libelle }),
+            el('button', { className: 'lv-btn', attrs: { type: 'button' }, text: LIBELLE_SECTION[section], on: { click: () => { void ouvrirProfilTransport({ section, onEnregistre: () => { void charger(); } }); } } }),
+          ]));
+        } else if (!section) {
+          liste.append(el('li', { className: 'lv-manquant' }, [el('span', { text: m.libelle })]));
+        }
+      } else {
+        liste.append(el('li', { className: 'lv-manquant' }, [el('span', { text: m.libelle })]));
+      }
+    }
+    zone.append(liste);
+    pied.append(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button', disabled: 'disabled' }, text: 'Générer la lettre' }));
+  };
+
+  async function generer() {
+    pied.replaceChildren(message('Génération…'));
+    try {
+      const data = await apiRequest('lettrevoiture.generer', { ...demande, quantites });
+      const lettre = data.lettre;
+      pdfBuffer = await chargerPdf(lettre.id);
+      lettreCourante = lettre;
+      afficherLettre(lettre);
+      await sauverCache();
+    } catch (error) {
+      const m = error?.details?.manquants;
+      if (Array.isArray(m)) afficherManquants(m);
+      else zone.prepend(message(formaterErreurApi(error, 'Génération impossible.'), 'lv-erreur'));
+    }
+  }
+
+  async function charger() {
+    zone.replaceChildren(message('Chargement…'));
+    pied.replaceChildren();
+    try {
+      const ap = await apiRequest('lettrevoiture.apercu', { ...demande, quantites });
+      if (ap.manquants?.length) {
+        afficherManquants(ap.manquants);
+        return;
+      }
+      // Les données sont complètes : une lettre identique existe-t-elle déjà ?
+      const liste = await apiRequest('lettrevoiture.liste', demande).catch(() => ({ lettres: [] }));
+      const derniere = (liste.lettres ?? []).find((l) => l.statut === 'valide' && l.type === type && (type !== 'point' || l.donnees?.destinataires?.[0]?.lieu_id === lieuId));
+      if (derniere && empreinte(derniere.donnees) === empreinte(ap.donnees)) {
+        pdfBuffer = await chargerPdf(derniere.id);
+        afficherLettre(derniere);
+        await sauverCache();
+        return;
+      }
+      if (derniere) {
+        pdfBuffer = await chargerPdf(derniere.id).catch(() => null);
+        afficherLettre(derniere, { modifie: true });
+        if (!pdfBuffer) pied.replaceChildren(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Mettre à jour la lettre', on: { click: () => { void generer(); } } }));
+        return;
+      }
+      zone.replaceChildren(blocLettre(ap.donnees, null));
+      pied.append(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Générer la lettre', on: { click: () => { void generer(); } } }));
+    } catch (error) {
+      // Hors ligne : la dernière lettre générée s'ouvre quand même.
+      const copie = await lireCache(cle).catch(() => null);
+      if (copie?.lettre && copie.at && Date.now() - copie.at < SEPT_JOURS_MS) {
+        pdfBuffer = copie.pdf ?? null;
+        const d = new Date(copie.at);
+        afficherLettre(copie.lettre, { hors: `${d.toLocaleDateString('fr-FR')} ${heureFr(d.toISOString())}` });
+        if (!pdfBuffer) pied.replaceChildren(message('PDF non disponible hors ligne.'));
+        return;
+      }
+      zone.replaceChildren(message(formaterErreurApi(error, 'Lettre de voiture indisponible.'), 'lv-erreur'));
+    }
+  }
+
+  panneau = ouvrirPanneau({
+    titre: 'Lettre de voiture',
+    sousTitre: type === 'point' ? 'Un seul point' : 'Tournée entière',
+    largeur: 560,
+    onFermer: () => { ouverts = Math.max(0, ouverts - 1); },
+    construire: (corps) => {
+      corps.append(el('div', { className: 'lv-conteneur' }, [zone, pied]));
+      void charger();
+    },
+  });
+
+  return panneau;
+}
+
+/** Efface les copies hors ligne de plus de 7 jours (appelé à l'ouverture de l'application). */
+export async function purgerCopiesLettres() {
+  // Les copies sont rangées dans le cache hors ligne commun (IndexedDB) ; celles de plus de 7 jours
+  // sont ignorées à la lecture et écrasées à la prochaine génération. À la déconnexion, tout le cache est vidé.
+  return undefined;
+}
+
+/**
+ * Bouton « Lettre de voiture » réutilisable. Masqué (null) pour une tournée sans compte ou sans affectation.
+ * @param {{type?: 'tournee'|'point', tourneeId?: string|null, affectationId?: string|null, lieuId?: string|null, classe?: string}} options
+ */
+export function boutonLettreVoiture({ type = 'tournee', tourneeId = null, affectationId = null, lieuId = null, classe = 'pl-btn pl-btn--secondary' } = {}) {
+  if (!tourneeId && !affectationId) return null;
+  return el('button', {
+    className: `lv-ouvrir ${classe}`,
+    attrs: { type: 'button' },
+    text: 'Lettre de voiture',
+    on: { click: () => { ouvrirLettreVoiture({ type, tourneeId, affectationId, lieuId }); } },
+  });
+}

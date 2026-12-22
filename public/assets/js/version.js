@@ -1,2 +1,2 @@
 // Version affichée dans « À propos de Prime Logistics » (barre de menus du bureau).
-export const VERSION_APPLI = '1.4.1';
+export const VERSION_APPLI = '1.6.0';

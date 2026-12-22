@@ -1,6 +1,7 @@
 // V1.1.2 D3 : fiche d'un point de livraison, ouverte depuis un marqueur ou une ligne d'arrêt
 // (Tournée prête, Tournée en cours). Feuille posée par-dessus le panneau, sans changer d'écran.
 
+import { boutonLettreVoiture } from './lettre-voiture.js';
 import { el, icon } from './ui/dom.js';
 import { splitLabel } from './ui/clarte.js';
 import { formatHeure24, windowLabel } from './ui/format.js';
@@ -149,6 +150,16 @@ export async function openPointSheet(stop, details = {}) {
     notes ? infoRow('Informations', notes) : null,
   ]);
 
+  // V1.6 : lettre de voiture pour ce seul point (jamais les autres clients).
+  const etatLv = getState();
+  const bLv = boutonLettreVoiture({
+    type: 'point',
+    tourneeId: etatLv.liveTour?.id ?? null,
+    affectationId: etatLv.liveTour?.affectationId ?? etatLv.tour?.affectationId ?? null,
+    lieuId: data.placeId ?? stop.placeId ?? null,
+  });
+  const lettrePoint = bLv ? el('section', { className: 'pl-ps__group' }, [bLv]) : null;
+
   const closeButton = el('button', {
     type: 'button',
     className: 'pl-ps__close',
@@ -181,7 +192,7 @@ export async function openPointSheet(stop, details = {}) {
     attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
   }, [
     head,
-    el('div', { className: 'pl-ps__body' }, [delivery, cagettesBloc, contact]),
+    el('div', { className: 'pl-ps__body' }, [delivery, cagettesBloc, contact, lettrePoint]),
     el('div', { className: 'pl-ps__footer' }, [go]),
   ]);
   const backdrop = el('button', {
