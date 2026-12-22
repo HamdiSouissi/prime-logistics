@@ -10,6 +10,7 @@ import { iconeLv } from '../livraison/ui.js';
 import { fermerFicheBureau, ouvrirFicheLivraison } from '../livraison/fiche.js';
 import { couleurTournee, nomCourt, prenomDe } from '../bureau-format.js';
 import { showToast } from '../ui/toast.js';
+import { ajouterBoutonDeplacer } from '../ui/deplacer-points.js';
 import { getState, SCREENS, setState } from '../state.js';
 import {
   arreterEnDirect,
@@ -352,6 +353,28 @@ function renderDetailTournee(root, tour) {
       el('span', { className: 'num sub sd-stop-time', text: heurePrevue !== '—' ? `~${heurePrevue}` : '—' }),
     ]);
   });
+
+  // V1.6 : « ⇄ Déplacer » sur chaque arrêt à venir, en échec ou non visité (jamais sur place ni livré).
+  if (tour.statut !== 'terminee') {
+    const sourceDeplacement = {
+      affectation_id: tour.affectation_id ?? undefined,
+      tournee_id: String(tour.id).startsWith('affectation-') ? undefined : tour.id,
+      nom: tour.tournee_type?.nom ?? '',
+      chauffeur_nom: tour.chauffeur?.nom ?? '',
+      statut: tour.statut,
+    };
+    arrets.forEach((arret, index) => {
+      const ligne = lignesArrets[index];
+      const deplacable = ['a_venir', 'echec', 'saute'].includes(arret.statut)
+        && !arret.arrivee_reelle && arret.livraison?.statut !== 'en_cours' && arret.lieu_id;
+      if (!ligne || !deplacable || !sourceDeplacement.affectation_id && !sourceDeplacement.tournee_id) return;
+      ajouterBoutonDeplacer(ligne, {
+        lieu: { id: arret.lieu_id, nom: arret.nom },
+        source: sourceDeplacement,
+        libelle: arret.statut === 'a_venir' ? 'Déplacer' : 'Replanifier',
+      });
+    });
+  }
 
   const departTxt = heureCourte(tour.depart_reel || tour.depart_prevu);
   const capTexte = departTxt !== '—' ? `TOUS LES ARRÊTS · DÉPART ${departTxt}` : 'TOUS LES ARRÊTS';

@@ -20,7 +20,7 @@ const WRITE_ACTIONS = new Set([
   'activite.choisir', 'protocoles.parametres.save',
   'chargement.enregistrer', 'livraison.enregistrer', 'livraison.verrouiller', 'medias.upload',
   'produits.save', 'produits.desactiver', 'produits.import.analyser', 'produits.import.valider',
-  'preparation.point.save',
+  'preparation.point.save', 'points.deplacer',
   'import', 'export', 'model', 'scan_address', 'optimize', 'predict', 'parse-addresses', 'summary',
 ]);
 

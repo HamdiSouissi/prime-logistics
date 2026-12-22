@@ -187,6 +187,7 @@ $router->register('live.today', static function (Request $request) use ($session
             $aid = (string) $arret['arret_id'];
             $arrets[] = [
                 'id' => $aid,
+                'lieu_id' => (string) ($arret['lieu_id'] ?? ''),
                 'position' => (int) $arret['position'],
                 'numero' => isset($arret['numero']) && $arret['numero'] !== '' ? (string) $arret['numero'] : null,
                 'nom' => (string) $arret['nom'],
@@ -203,6 +204,7 @@ $router->register('live.today', static function (Request $request) use ($session
         }
         return [
             'id' => $id,
+            'affectation_id' => $t['affectation_id'] !== null ? (string) $t['affectation_id'] : null,
             'statut' => $statut,
             'chauffeur' => [
                 'id' => $t['chauffeur_id'] !== null ? (string) $t['chauffeur_id'] : null,
@@ -242,13 +244,41 @@ $router->register('live.today', static function (Request $request) use ($session
         $liste[] = $construireTournee($t);
     }
     // Affectations du jour pas encore démarrées (aucune tournée rattachée).
+    // V1.6 : on renvoie leurs points réels (déplacements du jour compris) pour pouvoir les déplacer.
+    $nonDemarrees = array_values(array_filter($affectations, static function (array $a) use ($affectationsDejaLiees, $couplesDejaLies): bool {
+        return !isset($affectationsDejaLiees[(string) $a['id']])
+            && !isset($couplesDejaLies[(string) $a['tournee_type_id'] . '|' . (string) $a['chauffeur_id']]);
+    }));
+    $lieuxNonDemarrees = $nonDemarrees !== []
+        ? (new \PrimeLogistics\Repositories\PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($nonDemarrees)
+        : [];
     foreach ($affectations as $affectation) {
         $couple = (string) $affectation['tournee_type_id'] . '|' . (string) $affectation['chauffeur_id'];
         if (isset($affectationsDejaLiees[(string) $affectation['id']]) || isset($couplesDejaLies[$couple])) {
             continue;
         }
+        $pointsAVenir = [];
+        foreach ($lieuxNonDemarrees[(string) $affectation['id']] ?? [] as $i => $lieu) {
+            $pointsAVenir[] = [
+                'id' => null,
+                'lieu_id' => (string) $lieu['id'],
+                'position' => $i,
+                'numero' => isset($lieu['numero']) && $lieu['numero'] !== '' ? (string) $lieu['numero'] : null,
+                'nom' => (string) $lieu['nom'],
+                'adresse' => (string) $lieu['adresse'],
+                'lat' => $lieu['lat'] !== null ? (float) $lieu['lat'] : null,
+                'lng' => $lieu['lng'] !== null ? (float) $lieu['lng'] : null,
+                'statut' => 'a_venir',
+                'arrivee_prevue' => null,
+                'arrivee_reelle' => null,
+                'fin_sur_place' => null,
+                'motif_echec' => null,
+                'livraison' => null,
+            ];
+        }
         $liste[] = [
             'id' => 'affectation-' . (string) $affectation['id'],
+            'affectation_id' => (string) $affectation['id'],
             'statut' => 'pas_partie',
             'chauffeur' => [
                 'id' => (string) $affectation['chauffeur_id'],
@@ -265,13 +295,13 @@ $router->register('live.today', static function (Request $request) use ($session
             'fin_reelle' => null,
             'en_pause' => false,
             'pause_depuis' => null,
-            'compteurs' => ['total' => 0, 'livres' => 0, 'echecs' => 0, 'sautes' => 0],
+            'compteurs' => ['total' => count($pointsAVenir), 'livres' => 0, 'echecs' => 0, 'sautes' => 0],
             'fin_prevue' => null,
             'fin_planifiee' => null,
             'ecart_min' => null,
             'position' => null,
             'plan' => null,
-            'arrets' => [],
+            'arrets' => $pointsAVenir,
         ];
     }
     // Perf : ETag sur le contenu (sans l'âge de la position, qui change à chaque seconde et n'est pas affiché) ;

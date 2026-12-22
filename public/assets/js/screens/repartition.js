@@ -1504,6 +1504,61 @@ function renduEtape4(body) {
 
   // Cartes de tournée.
   const plafondJauge = rep.dureeMaxMin + 120;
+  // V1.6 : menu en verre « Déplacer vers » / « Retirer de la répartition », affiché JUSTE SOUS la ligne touchée.
+  const construireMenuArret = () => {
+    const { tourIdx, arretIdx, pointId, nom } = rep.menuArret;
+    const menu = el('div', { className: 'gc rep-popover rep-popover--arret' }, [
+      el('div', { className: 'rep-popover__head' }, [
+        el('strong', { text: nom }),
+        el('button', {
+          type: 'button',
+          className: 'rep-link-btn',
+          text: 'Fermer',
+          on: {
+            click: () => {
+              rep.menuArret = null;
+              rafraichir();
+            },
+          },
+        }),
+      ]),
+      el('div', { className: 'rep-popover__title', text: 'Déplacer vers' }),
+      ...tournees.map((autre, autreIdx) => {
+        if (autreIdx === tourIdx) return null;
+        return el('button', {
+          type: 'button',
+          className: 'rep-popover__item',
+          on: {
+            click: () => {
+              const source = tournees[tourIdx].arrets;
+              const [deplace] = source.splice(arretIdx, 1);
+              if (deplace) tournees[autreIdx].arrets.push(deplace);
+              rep.menuArret = null;
+              void reevaluerTournees([tourIdx, autreIdx]);
+            },
+          },
+        }, [
+          el('span', { className: 'rep-dot', style: { background: autre.couleur } }),
+          el('span', { text: `Tournée ${autreIdx + 1} · ${nomCourt(autre.chauffeur.nom)} (${formaterDureeMin(autre.duree_min)})` }),
+        ]);
+      }),
+      el('button', {
+        type: 'button',
+        className: 'rep-popover__item is-danger',
+        text: 'Retirer de la répartition',
+        on: {
+          click: () => {
+            tournees[tourIdx].arrets.splice(arretIdx, 1);
+            rep.selectedPointIds.delete(pointId);
+            rep.menuArret = null;
+            void reevaluerTournees([tourIdx]);
+          },
+        },
+      }),
+    ]);
+    return menu;
+  };
+
   tournees.forEach((t, tIdx) => {
     const depliee = rep.tourneeDeplieeIdx === tIdx;
     const arrets = Array.isArray(t.arrets) ? t.arrets : [];
@@ -1658,7 +1713,13 @@ function renduEtape4(body) {
             el('span', { className: 'rep-stop-num', style: { background: t.couleur }, text: String(aIdx + 1) }),
             el('span', { className: 'rep-stop-nom', text: String(a.nom) }),
             el('span', { className: 'num rep-stop-heure', text: String(a.arrivee_prevue || '—') }),
+            el('span', { className: 'rep-stop-deplacer', text: '⇄', attrs: { 'aria-hidden': 'true', title: 'Déplacer vers une autre tournée' } }),
           ]));
+          if (rep.menuArret && rep.menuArret.tourIdx === tIdx && rep.menuArret.arretIdx === aIdx) {
+            const menu = construireMenuArret();
+            listeArrets.append(menu);
+            globalThis.requestAnimationFrame?.(() => menu.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
+          }
         });
       }
       carte.append(listeArrets);
@@ -1667,60 +1728,6 @@ function renduEtape4(body) {
     body.append(carte);
   });
 
-  // Menu en verre « Déplacer vers » / « Retirer de la répartition » pour l'arrêt touché.
-  if (rep.menuArret) {
-    const { tourIdx, arretIdx, pointId, nom } = rep.menuArret;
-    const menu = el('div', { className: 'gc rep-popover rep-popover--arret' }, [
-      el('div', { className: 'rep-popover__head' }, [
-        el('strong', { text: nom }),
-        el('button', {
-          type: 'button',
-          className: 'rep-link-btn',
-          text: 'Fermer',
-          on: {
-            click: () => {
-              rep.menuArret = null;
-              rafraichir();
-            },
-          },
-        }),
-      ]),
-      el('div', { className: 'rep-popover__title', text: 'Déplacer vers' }),
-      ...tournees.map((autre, autreIdx) => {
-        if (autreIdx === tourIdx) return null;
-        return el('button', {
-          type: 'button',
-          className: 'rep-popover__item',
-          on: {
-            click: () => {
-              const source = tournees[tourIdx].arrets;
-              const [deplace] = source.splice(arretIdx, 1);
-              if (deplace) tournees[autreIdx].arrets.push(deplace);
-              rep.menuArret = null;
-              void reevaluerTournees([tourIdx, autreIdx]);
-            },
-          },
-        }, [
-          el('span', { className: 'rep-dot', style: { background: autre.couleur } }),
-          el('span', { text: `Tournée ${autreIdx + 1} · ${nomCourt(autre.chauffeur.nom)} (${formaterDureeMin(autre.duree_min)})` }),
-        ]);
-      }),
-      el('button', {
-        type: 'button',
-        className: 'rep-popover__item is-danger',
-        text: 'Retirer de la répartition',
-        on: {
-          click: () => {
-            tournees[tourIdx].arrets.splice(arretIdx, 1);
-            rep.selectedPointIds.delete(pointId);
-            rep.menuArret = null;
-            void reevaluerTournees([tourIdx]);
-          },
-        },
-      }),
-    ]);
-    body.append(menu);
-  }
 
   // Case « Enregistrer aussi comme tournées types » + noms par tournée.
   const blocTypes = el('div', { className: 'gc rep-save-types' }, [

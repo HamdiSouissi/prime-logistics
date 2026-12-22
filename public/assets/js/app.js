@@ -47,6 +47,7 @@ import { onSheetPositionChange, releaseSheet } from './ui/sheet.js';
 import { initGeolocation, requestCurrentPosition, startPositionWatch } from './geo.js';
 import { demarrerConnectivite, estEnLigne, forcerReconnexion, surConnectivite } from './connectivite.js';
 import { demarrerPartagePosition } from './live-position.js';
+import { demarrerSuiviPoints } from './live-points.js';
 import { show } from './ui/island.js';
 import { apiRequest } from './api.js';
 import { VERSION_APPLI } from './version.js';
@@ -1177,6 +1178,7 @@ function boot(stored, outcome) {
   if (['in_progress', 'paused'].includes(liveTour?.status)) {
     startPositionWatch();
     demarrerPartagePosition();
+    demarrerSuiviPoints();
   }
   markLoaderTask('state');
 }

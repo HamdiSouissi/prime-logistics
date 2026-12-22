@@ -148,6 +148,10 @@ final class Roles
         'livraison.fiche' => self::TOUS,
         'medias.upload' => ['chauffeur'],
         'medias.get' => self::TOUS,
+        // V1.6 : déplacement de points entre tournées (bureau) et relecture des points (chauffeur).
+        'points.tournees_cibles' => self::ENCADREMENT,
+        'points.deplacer' => self::ENCADREMENT,
+        'tours.points' => ['chauffeur'],
         'produits.catalogue' => self::CATALOGUE,
         'produits.save' => self::CATALOGUE,
         'produits.desactiver' => self::PREPARATION,
@@ -162,6 +166,7 @@ final class Roles
 
     /** Actions qui écrivent : jeton CSRF exigé dans X-CSRF-Token. */
     public const ECRITURE = [
+        'points.deplacer',
         // Audit SEC-09 : la déconnexion modifie l'état serveur → CSRF exigé
         // (le cookie est retiré même si la session a déjà expiré).
         'auth.logout',

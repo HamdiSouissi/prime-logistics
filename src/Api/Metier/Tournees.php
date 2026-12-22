@@ -17,6 +17,7 @@ use PrimeLogistics\Services\NotificationService;
 use PrimeLogistics\Services\WebPushService;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\PointsAffectationRepository;
 use PrimeLogistics\Repositories\SessionsRepository;
 use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
@@ -55,7 +56,8 @@ $router->register('tours.today', static function (Request $request) use ($sessio
     $result = [];
     $rows = $affectations->duJourChauffeur((string) $session['utilisateur']['id'], $aujourdhui);
     // Audit PERF-03 : lieux et tournées démarrées chargés en une requête chacun.
-    $lieuxParTournee = $tourtypes->lieuxParTournees(array_map(static fn (array $row): string => (string) $row['tournee_type_id'], $rows));
+    // V1.6 : points réels de chaque affectation (déplacements du jour compris).
+    $lieuxParAffectation = (new PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($rows);
     $tourneeParAffectation = [];
     $arretsParTournee = [];
     if ($rows !== []) {
@@ -136,11 +138,7 @@ $router->register('tours.today', static function (Request $request) use ($sessio
         }
     }
     foreach ($rows as $row) {
-        $lieuxBruts = $lieuxParTournee[(string) $row['tournee_type_id']] ?? [];
-        $lieuxOrdonnes = AffectationsRepository::appliquerOrdreChauffeur(
-            $lieuxBruts,
-            isset($row['ordre_chauffeur_json']) ? (string) $row['ordre_chauffeur_json'] : null
-        );
+        $lieuxOrdonnes = $lieuxParAffectation[(string) $row['id']] ?? [];
         // Tournée déjà démarrée ce jour-là pour cette affectation ?
         $tourneeLigne = $tourneeParAffectation[(string) $row['id']] ?? null;
         $result[] = [
@@ -196,10 +194,7 @@ $router->register('planning.mine', static function (Request $request) use ($sess
     $statement->execute([$entrepriseId, (string) $session['utilisateur']['id'], $lundi, $dimanche]);
     $rows = $statement->fetchAll(\PDO::FETCH_ASSOC);
     $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
-    $lieuxParTournee = $tourtypes->lieuxParTournees(array_map(
-        static fn (array $r): string => (string) $r['tournee_type_id'],
-        $rows
-    ));
+    $lieuxParAffectation = (new PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($rows);
     $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
     $depot = is_array($entreprise) && $entreprise['depot_lat'] !== null && $entreprise['depot_lng'] !== null
         ? [
@@ -211,10 +206,7 @@ $router->register('planning.mine', static function (Request $request) use ($sess
 
     $affectations = [];
     foreach ($rows as $row) {
-        $lieux = AffectationsRepository::appliquerOrdreChauffeur(
-            $lieuxParTournee[(string) $row['tournee_type_id']] ?? [],
-            isset($row['ordre_chauffeur_json']) ? (string) $row['ordre_chauffeur_json'] : null
-        );
+        $lieux = $lieuxParAffectation[(string) $row['id']] ?? [];
         $affectations[] = [
             'id' => (string) $row['id'],
             'date' => (string) $row['date'],
@@ -265,8 +257,7 @@ $router->register('affectations.reorder', static function (Request $request) use
         Response::error('TOUR_ALREADY_STARTED', 'Impossible de réorganiser une tournée déjà démarrée ou terminée.', 400);
     }
 
-    $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
-    $lieux = $tourtypes->lieuxParTournees([(string) $aff['tournee_type_id']])[(string) $aff['tournee_type_id']] ?? [];
+    $lieux = (new PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs([$aff])[(string) $aff['id']] ?? [];
     $autorises = array_map(static fn (array $l): string => (string) $l['id'], $lieux);
     foreach ($placeIds as $pid) {
         if (!in_array($pid, $autorises, true)) {

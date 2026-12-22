@@ -5,8 +5,8 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v226';
-const ASSET_VERSION = 'v226';
+const VERSION = 'prime-v227';
+const ASSET_VERSION = 'v227';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -95,6 +95,8 @@ const SHELL_ASSETS = [
   '/assets/js/lg-windows.js',
   '/assets/js/ui/fenetre-libre.js',
   '/assets/js/ui/zone-bureau.js',
+  '/assets/js/ui/deplacer-points.js',
+  '/assets/js/live-points.js',
   '/assets/js/voir-en-tant-que.js',
   '/assets/js/chauffeur-lg.js',
   '/assets/js/road-routes.js',
@@ -342,6 +344,13 @@ self.addEventListener('push', (event) => {
   const id = typeof payload?.id === 'string' ? payload.id : '';
 
   event.waitUntil((async () => {
+    // V1.6 : prévient les fenêtres ouvertes pour relire les points de la tournée en cours.
+    try {
+      const fenetres = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const f of fenetres) f.postMessage({ type: 'pl-points-maj' });
+    } catch {
+      // sans fenêtre ouverte, le suivi reprend au prochain retour au premier plan
+    }
     await self.registration.showNotification(title, {
       body,
       icon: '/assets/icons/icon-192.png',

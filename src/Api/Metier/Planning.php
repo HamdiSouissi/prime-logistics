@@ -101,7 +101,8 @@ $router->register('planning.week', static function (Request $request) use ($sess
     $lieuxParTourneePrep = [];
     $prepsSemaine = [];
     if ($activiteActive && $rows !== []) {
-        $lieuxParTourneePrep = (new TourneesTypesRepository($pdo, $entrepriseId))->lieuxParTournees($ttIds);
+        // V1.6 : points réels par affectation (déplacements du jour compris).
+        $lieuxParTourneePrep = (new \PrimeLogistics\Repositories\PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($rows);
         $prepsSemaine = (new PreparationsRepository($pdo, $entrepriseId))->parAffectations(
             array_map(static fn (array $r): string => (string) $r['id'], $rows)
         );
@@ -133,7 +134,7 @@ $router->register('planning.week', static function (Request $request) use ($sess
         }
         $prepInfo = null;
         if ($activiteActive) {
-            $lieuxAff = $lieuxParTourneePrep[$ttId] ?? [];
+            $lieuxAff = $lieuxParTourneePrep[(string) $row['id']] ?? [];
             $prepares = 0;
             foreach ($lieuxAff as $lieu) {
                 if (isset($prepsSemaine[(string) $row['id'] . '|' . (string) $lieu['id']])) {

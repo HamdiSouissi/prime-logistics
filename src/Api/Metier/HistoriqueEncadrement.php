@@ -324,6 +324,7 @@ $router->register('historique.detail', static function (Request $request) use ($
             $aid = (string) $a['arret_id'];
             return [
                 'id' => $aid,
+                'lieu_id' => $a['lieu_id'] !== null ? (string) $a['lieu_id'] : null,
                 'ordre_prevu' => (int) $a['position'] + 1,
                 'numero' => $a['numero'] ?? null,
                 'type' => $a['type'] ?? 'magasin',

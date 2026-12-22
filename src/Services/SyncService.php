@@ -119,14 +119,14 @@ final class SyncService
         // redémarrer ni la modifier ; seuls l'admin et le dispatcher la rouvrent
         // (tours.reopen). Un événement daté d'avant la fin (envoyé en retard par la
         // file hors ligne) reste accepté : il décrit ce qui s'est vraiment passé.
-        if ($this->tourneeVerrouillee($existante, $type, $at, $utilisateurId)) {
+        if ($this->tourneeVerrouillee($existante, $type, $at, $utilisateurId, $event)) {
             $this->dernierMotif = 'TOUR_TERMINEE';
             return 'refuse';
         }
         // Tout événement d'une tournée la crée si besoin (UUID du téléphone) :
         // il reste ainsi rattaché et peut être rejoué si son arrêt ou sa pause
         // arrive plus tard (événements dans le désordre).
-        $this->assurerTournee($tourId, $at, $utilisateurId);
+        $this->assurerTournee($tourId, $at, $utilisateurId, $event);
         $this->evenements->setTournee($id, $tourId);
 
         return $this->appliquer($event, $id, $type, $tourId, $at, $utilisateurId);
@@ -152,9 +152,20 @@ final class SyncService
                     (isset($plan['distance_m']) && (int) $plan['distance_m'] > 0 ? ['distance_prevue_m' => (int) $plan['distance_m']] : []));
                 // Le départ porte la liste des arrêts prévus : tous existent en base dès le
                 // départ, y compris ceux qui ne seront jamais visités.
+                // V1.6 : le téléphone peut partir avec une vieille liste ; le serveur écarte les points
+                // retirés avant le départ et crée ceux ajoutés que le téléphone ignorait.
+                $effectifs = $this->lieuxEffectifsDepart($tourId, $event, $at, $utilisateurId);
+                $lieuxVus = [];
                 foreach (is_array($event['data']['stops'] ?? null) ? array_values($event['data']['stops']) : [] as $position => $arret) {
                     if (!is_array($arret) || !is_string($arret['stopId'] ?? null) || $arret['stopId'] === '') {
                         continue;
+                    }
+                    $placeId = is_array($arret['place'] ?? null) && is_string($arret['place']['id'] ?? null) ? (string) $arret['place']['id'] : null;
+                    if ($effectifs !== null && $placeId !== null) {
+                        if (!isset($effectifs[$placeId])) {
+                            continue; // point déplacé vers une autre tournée avant le départ
+                        }
+                        $lieuxVus[$placeId] = true;
                     }
                     $this->assurerArret($tourId, (string) $arret['stopId'], ['data' => [
                         'place' => $arret['place'] ?? null,
@@ -170,6 +181,15 @@ final class SyncService
                             $this->arrets->maj($tourId, (string) $arret['stopId'], ['arrivee_prevue' => $etaAt]);
                         } catch (\Exception) {
                             // pas d'invention de valeur : arrivee_prevue reste vide.
+                        }
+                    }
+                }
+                if ($effectifs !== null) {
+                    $suite = count(is_array($event['data']['stops'] ?? null) ? $event['data']['stops'] : []);
+                    foreach ($effectifs as $lieuId => $_) {
+                        if (!isset($lieuxVus[$lieuId])) {
+                            $this->arrets->upsert($tourId, \PrimeLogistics\Repositories\Repository::uuid(), (string) $lieuId, $suite++);
+                            $this->arrets->incrementerRevision($tourId);
                         }
                     }
                 }
@@ -189,6 +209,7 @@ final class SyncService
                 // Défaut 1 : un identifiant d'arrêt inconnu pour un point déjà ouvert dans la tournée s'y rattache.
                 $stopId = $this->arretCible($tourId, $stopId, $lieuId, $id, (int) ($event['data']['position'] ?? 0));
                 if ($type === 'arrivee') {
+                    (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
                     $this->arrets->maj($tourId, $stopId, [
                         'arrivee_reelle' => $at,
                         'arrivee_lat' => isset($event['lat']) ? (float) $event['lat'] : null,
@@ -211,6 +232,7 @@ final class SyncService
                     return 'refuse';
                 }
                 $stopId = $this->assurerArretCible($tourId, $stopId, $event, $id);
+                (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
                 $this->arrets->maj($tourId, $stopId, [
                     'statut' => 'fait',
                     'fin_sur_place' => $at,
@@ -231,6 +253,7 @@ final class SyncService
                     return 'refuse';
                 }
                 $stopId = $this->assurerArretCible($tourId, $stopId, $event, $id);
+                (new DeplacementPointService($this->pdo, $this->entrepriseId))->terrainGagne($tourId, $stopId);
                 $this->arrets->maj($tourId, $stopId, [
                     'statut' => 'echec',
                     'motif_echec' => isset($event['data']['motif']) ? (string) $event['data']['motif'] : 'Échec',
@@ -379,7 +402,7 @@ final class SyncService
 
     /** Tournée créée si absente (UUID fourni par le téléphone). */
     /** Vrai si l'événement viserait une tournée terminée (ou en recréerait une le même jour). */
-    private function tourneeVerrouillee(?array $existante, string $type, string $at, string $utilisateurId): bool
+    private function tourneeVerrouillee(?array $existante, string $type, string $at, string $utilisateurId, array $event = []): bool
     {
         // Verrou sur le statut stocké (source de vérité) ; `fin_reelle` reste accepté
         // en repli pour les tournées écrites avant la migration 017.
@@ -396,7 +419,9 @@ final class SyncService
         }
         // Nouvelle tournée (UUID inconnu) : refusée si l'affectation du jour est déjà terminée.
         if ($existante === null && $type === 'depart') {
-            $affectation = $this->affectations->findByJourChauffeur(substr($at, 0, 10), $utilisateurId);
+            // V1.6 : l'affectation désignée par le téléphone (data.affectationId) prime sur le calcul par la date seule.
+            $affectation = $this->affectationDesignee($event, substr($at, 0, 10), $utilisateurId)
+                ?? $this->affectations->findByJourChauffeur(substr($at, 0, 10), $utilisateurId);
             if ($affectation !== null && (string) ($affectation['statut'] ?? '') === 'terminee') {
                 return true;
             }
@@ -405,17 +430,73 @@ final class SyncService
         return false;
     }
 
-    private function assurerTournee(string $tourId, string $at, string $utilisateurId): void
+    private function assurerTournee(string $tourId, string $at, string $utilisateurId, array $event = []): void
     {
         $date = substr($at, 0, 10);
-        $this->tournees->ensure($tourId, $date, $utilisateurId, $this->affectationId($utilisateurId, $date));
+        $this->tournees->ensure($tourId, $date, $utilisateurId, $this->affectationId($utilisateurId, $date, $event));
     }
 
-    private function affectationId(string $utilisateurId, string $date): ?string
+    private function affectationId(string $utilisateurId, string $date, array $event = []): ?string
     {
-        $affectation = $this->affectations->findByJourChauffeur($date, $utilisateurId);
+        $affectation = $this->affectationDesignee($event, $date, $utilisateurId)
+            ?? $this->affectations->findByJourChauffeur($date, $utilisateurId);
 
         return $affectation === null ? null : (string) $affectation['id'];
+    }
+
+    /**
+     * V1.6 — Affectation désignée par le téléphone (data.affectationId), après contrôle de l'entreprise,
+     * du chauffeur et de la date. Deux tournées le même jour ne se confondent plus. null = ancien calcul.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function affectationDesignee(array $event, string $date, string $utilisateurId): ?array
+    {
+        $designee = is_array($event['data'] ?? null) && is_string($event['data']['affectationId'] ?? null)
+            ? trim((string) $event['data']['affectationId'])
+            : '';
+        if ($designee === '' || preg_match('/^[0-9a-f-]{36}$/i', $designee) !== 1) {
+            return null;
+        }
+        $affectation = $this->affectations->find($designee);
+        if ($affectation === null
+            || (string) $affectation['chauffeur_id'] !== $utilisateurId
+            || substr((string) $affectation['date'], 0, 10) !== $date
+        ) {
+            return null;
+        }
+
+        return $affectation;
+    }
+
+    /**
+     * V1.6 — Points réels de l'affectation de la tournée au départ, sous forme d'ensemble de lieux
+     * (null si la migration 023 est absente ou l'affectation introuvable : ancien comportement).
+     *
+     * @return array<string, true>|null
+     */
+    private function lieuxEffectifsDepart(string $tourId, array $event, string $at, string $utilisateurId): ?array
+    {
+        try {
+            $tournee = $this->tournees->find($tourId);
+            $affId = $tournee !== null && $tournee['affectation_id'] !== null ? (string) $tournee['affectation_id'] : null;
+            $aff = $affId !== null ? $this->affectations->find($affId) : $this->affectationDesignee($event, substr($at, 0, 10), $utilisateurId);
+            if ($aff === null) {
+                return null;
+            }
+            $pts = new \PrimeLogistics\Repositories\PointsAffectationRepository($this->pdo, $this->entrepriseId);
+            if (!$pts->tablePresente()) {
+                return null;
+            }
+            $ensemble = [];
+            foreach ($pts->lieuxEffectifs([$aff])[(string) $aff['id']] ?? [] as $lieu) {
+                $ensemble[(string) $lieu['id']] = true;
+            }
+
+            return $ensemble;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /** Lieu de l'événement : identifié par le téléphone, rapproché à 50 m, sinon créé. */

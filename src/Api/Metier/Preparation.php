@@ -6,6 +6,7 @@ use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\AffectationsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\PointsAffectationRepository;
 use PrimeLogistics\Repositories\PreparationsRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 
@@ -34,8 +35,8 @@ $router->register('preparation.semaine', static function (Request $request) use 
     $affectationsRepo = new AffectationsRepository($pdo, $entrepriseId);
     $rows = $affectationsRepo->semaine($lundi);
 
-    $tourtypesRepo = new TourneesTypesRepository($pdo, $entrepriseId);
-    $lieuxParTournee = $tourtypesRepo->lieuxParTournees(array_map(static fn (array $r): string => (string) $r['tournee_type_id'], $rows));
+    // V1.6 : points réels de chaque affectation (déplacements du jour compris).
+    $lieuxParAffectation = (new PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($rows);
 
     $affIds = array_map(static fn (array $r): string => (string) $r['id'], $rows);
     $prepsMap = (new PreparationsRepository($pdo, $entrepriseId))->parAffectations($affIds);
@@ -66,11 +67,7 @@ $router->register('preparation.semaine', static function (Request $request) use 
             continue; // Lundi → dimanche
         }
         $affId = (string) $row['id'];
-        $lieuxBruts = $lieuxParTournee[(string) $row['tournee_type_id']] ?? [];
-        $lieuxOrdonnes = AffectationsRepository::appliquerOrdreChauffeur(
-            $lieuxBruts,
-            isset($row['ordre_chauffeur_json']) ? (string) $row['ordre_chauffeur_json'] : null
-        );
+        $lieuxOrdonnes = $lieuxParAffectation[$affId] ?? [];
         $tReelle = $tourneesReelles[$affId] ?? null;
 
         $points = [];
@@ -147,11 +144,7 @@ $router->register('preparation.point', static function (Request $request) use ($
         Response::error('PLACE_NOT_FOUND', 'Point introuvable.', 404);
     }
 
-    $lieuxBruts = (new TourneesTypesRepository($pdo, $entrepriseId))->lieuxParTournees([(string) $aff['tournee_type_id']])[(string) $aff['tournee_type_id']] ?? [];
-    $lieuxOrdonnes = AffectationsRepository::appliquerOrdreChauffeur(
-        $lieuxBruts,
-        isset($aff['ordre_chauffeur_json']) ? (string) $aff['ordre_chauffeur_json'] : null
-    );
+    $lieuxOrdonnes = (new PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs([$aff])[(string) $aff['id']] ?? [];
     $position = 1;
     foreach ($lieuxOrdonnes as $idx => $l) {
         if ((string) $l['id'] === $lieuId) {

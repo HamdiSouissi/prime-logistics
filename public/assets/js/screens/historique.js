@@ -5,6 +5,7 @@
 // Données : historique.tournees / historique.detail / tours.reopen (serveur).
 
 import { clear, el } from '../ui/dom.js';
+import { ajouterBoutonDeplacer } from '../ui/deplacer-points.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { getConfigLivraison } from '../auth.js';
 import { ouvrirFicheLivraison } from '../livraison/fiche.js';
@@ -938,6 +939,15 @@ function blocDetail() {
           e.preventDefault();
           ouvrir();
         }
+      });
+    }
+    // V1.6 : « Replanifier » un arrêt en échec ou non visité (nouveau passage dans une autre tournée).
+    if (d.type === 'tournee' && d.id && a.lieu_id && !a.supprime && ['echec', 'non_visite'].includes(a.statut) && d.statut !== 'en_cours') {
+      ajouterBoutonDeplacer(ligne, {
+        lieu: { id: a.lieu_id, nom: a.nom },
+        source: { tournee_id: d.id, nom: d.tournee_nom ?? d.nom ?? '', chauffeur_nom: d.chauffeur_nom ?? d.chauffeur?.nom ?? '' },
+        date: d.date ?? null,
+        libelle: 'Replanifier',
       });
     }
     return ligne;

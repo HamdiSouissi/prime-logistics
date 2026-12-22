@@ -338,6 +338,11 @@ $router->register('chargement.enregistrer', static function (Request $request) u
         $arretsValides = array_flip(array_map('strval', $stmtArrets->fetchAll(\PDO::FETCH_COLUMN)));
         foreach ($payload['cagettes'] as $arretId => $nombre) {
             $aid = $livraisonUuidValide((string) $arretId);
+            // V1.6 : un arrêt déplacé depuis a été recréé si le chauffeur y est vraiment allé (jamais de rejet d'une preuve).
+            if ($aid !== null && !isset($arretsValides[$aid])
+                && (new \PrimeLogistics\Services\DeplacementPointService($pdo, $entrepriseId))->recreerArretDeplace($aid, (string) $session['utilisateur']['id'])) {
+                $arretsValides[$aid] = 0;
+            }
             if ($aid !== null && isset($arretsValides[$aid]) && is_numeric($nombre)) {
                 $cagettes[$aid] = max(0, min(65535, (int) $nombre));
             }
@@ -396,6 +401,13 @@ $router->register('livraison.enregistrer', static function (Request $request) us
     );
     $stmtArret->execute([$entrepriseId, $arretId]);
     $arret = $stmtArret->fetch(\PDO::FETCH_ASSOC);
+    if ($arret === false) {
+        // V1.6 : arrêt déplacé entre-temps — le terrain gagne, l'arrêt est recréé dans sa tournée d'origine.
+        if ((new \PrimeLogistics\Services\DeplacementPointService($pdo, $entrepriseId))->recreerArretDeplace($arretId, $userId)) {
+            $stmtArret->execute([$entrepriseId, $arretId]);
+            $arret = $stmtArret->fetch(\PDO::FETCH_ASSOC);
+        }
+    }
     if ($arret === false) {
         Response::error('STOP_NOT_FOUND', 'Arrêt introuvable.', 404);
     }
