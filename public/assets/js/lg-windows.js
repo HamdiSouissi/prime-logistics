@@ -9,6 +9,7 @@
 // Animations : Web Animations API, transform et opacity uniquement.
 
 import { animerOuvertureEchelle, estMouvementReduit } from './lg-animations.js';
+import { bornerFenetre, basUtile } from './ui/zone-bureau.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 const STORAGE_KEY = 'pl.bureau.fenetre.v1';
@@ -66,7 +67,7 @@ function ecrireGeo() {
 }
 
 function geoDefaut() {
-  return { x: MARGE, y: 44, w: LARGEUR_DEFAUT, h: Math.max(320, window.innerHeight - 44 - BAS_RESERVE) };
+  return { x: MARGE, y: 44, w: LARGEUR_DEFAUT, h: Math.max(320, basUtile() - 44) };
 }
 
 /** Garde la fenêtre dans l'écran (au moins sa barre de titre accessible). */
@@ -74,10 +75,9 @@ function borner(g) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const w = Math.min(Math.max(LARGEUR_MIN, g.w), vw - 2 * MARGE);
-  const h = Math.min(Math.max(280, g.h), vh - HAUT_MIN - 20);
   const x = Math.min(Math.max(-w + 120, g.x), vw - 120);
-  const y = Math.min(Math.max(HAUT_MIN, g.y), vh - 60);
-  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+  const b = bornerFenetre({ x, y: Math.min(g.y, vh - 60), w, h: g.h }, { largeurMin: LARGEUR_MIN, hauteurMin: 280, hautMin: HAUT_MIN });
+  return { x: Math.round(b.x), y: b.y, w: b.w, h: b.h };
 }
 
 /** Pose la géométrie en variables CSS sur #bureau-root (lues par liquid-glass.css). */
