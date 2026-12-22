@@ -219,6 +219,23 @@ export async function viderCache() {
   await transaction('readwrite', (store) => store.clear(), STORE_CACHE);
 }
 
+/** V1.6 — Supprime les entrées du cache hors ligne dont la clé commence par `prefixe` et qui dépassent `ageMaxMs`. */
+export async function purgerCacheParPrefixe(prefixe, ageMaxMs) {
+  try {
+    const toutes = (await transaction('readonly', (store) => store.getAll(), STORE_CACHE)) ?? [];
+    const limite = Date.now() - ageMaxMs;
+    const obsoletes = toutes.filter((item) => typeof item?.cle === 'string'
+      && item.cle.startsWith(prefixe)
+      && (!item.at || item.at < limite));
+    for (const item of obsoletes) {
+      await transaction('readwrite', (store) => store.delete(item.cle), STORE_CACHE);
+    }
+    return obsoletes.length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Nombre d'événements non encore acquittés par le serveur. */
 export async function nombreEnAttente() {
   try {

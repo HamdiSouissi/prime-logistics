@@ -30,3 +30,41 @@ export function bornerFenetre({ x, y, w, h }, { largeurMin = 340, hauteurMin = 2
   const nw = Math.min(Math.max(largeurMin, w), Math.max(largeurMin, window.innerWidth - 2 * MARGE_ECRAN));
   return { x, y: Math.round(ny), w: Math.round(nw), h: Math.round(nh) };
 }
+
+/** Observe l'apparition, la disparition ou le changement de taille du Dock pour reborner les fenêtres. */
+export function observerDock(onChange) {
+  if (typeof document === 'undefined' || typeof onChange !== 'function') return () => {};
+  let resizeObs = null;
+  let mutObs = null;
+  let dockActuel = null;
+  const attacher = () => {
+    const dock = document.getElementById('lg-dock');
+    if (dock === dockActuel) return;
+    resizeObs?.disconnect();
+    mutObs?.disconnect();
+    dockActuel = dock;
+    if (!dock) return;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObs = new ResizeObserver(() => onChange());
+      resizeObs.observe(dock);
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      mutObs = new MutationObserver(() => onChange());
+      mutObs.observe(dock, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+    }
+  };
+  attacher();
+  const rootObs = typeof MutationObserver !== 'undefined' && document.body
+    ? new MutationObserver(() => {
+      const avant = dockActuel;
+      attacher();
+      if (dockActuel !== avant) onChange();
+    })
+    : null;
+  rootObs?.observe(document.body, { childList: true, subtree: true });
+  return () => {
+    resizeObs?.disconnect();
+    mutObs?.disconnect();
+    rootObs?.disconnect();
+  };
+}

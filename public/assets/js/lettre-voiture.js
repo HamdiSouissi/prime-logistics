@@ -2,7 +2,7 @@
 import { el } from './ui/dom.js';
 import { ouvrirPanneau } from './ui/lg-panel.js';
 import { apiRequest, formaterErreurApi } from './api.js';
-import { ecrireCache, lireCache } from './sync-queue.js';
+import { ecrireCache, lireCache, purgerCacheParPrefixe } from './sync-queue.js';
 import { ouvrirProfilTransport } from './ui/profil-transport.js';
 
 const SEPT_JOURS_MS = 7 * 24 * 3600 * 1000;
@@ -402,9 +402,7 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
 
 /** Efface les copies hors ligne de plus de 7 jours (appelé à l'ouverture de l'application). */
 export async function purgerCopiesLettres() {
-  // Les copies sont rangées dans le cache hors ligne commun (IndexedDB) ; celles de plus de 7 jours
-  // sont ignorées à la lecture et écrasées à la prochaine génération. À la déconnexion, tout le cache est vidé.
-  return undefined;
+  return purgerCacheParPrefixe('lv:', SEPT_JOURS_MS);
 }
 
 /**

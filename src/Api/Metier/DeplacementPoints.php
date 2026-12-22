@@ -79,7 +79,14 @@ $router->register('points.deplacer', static function (Request $request) use ($se
     } catch (DeplacementException $e) {
         Response::error($e->codeApi, $e->getMessage(), $e->http);
     } catch (\PDOException $e) {
-        Response::error('MIGRATION_REQUISE', 'Le déplacement de points nécessite la migration 023.', 503);
+        $sqlState = (string) $e->getCode();
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        if (in_array($sqlState, ['42S02', '42S22'], true) || in_array($driverCode, [1146, 1054], true)) {
+            Response::error('MIGRATION_REQUISE', 'Le déplacement de points nécessite la migration 023.', 503);
+        }
+        (new \PrimeLogistics\Support\Logger(dirname(__DIR__, 3) . '/storage/logs'))
+            ->log('error', 'points.deplacer SQL : ' . $e->getMessage(), ['code' => $sqlState, 'driver' => $driverCode]);
+        Response::error('DB_ERROR', 'Erreur lors du déplacement du point.', 500);
     }
     if (($resultat['source'] ?? null) !== null || ($resultat['cible'] ?? null) !== null) {
         $service->notifier($resultat, count($lieuIds), count($lieuIds) === 1 ? ($noms[$lieuIds[0]] ?? null) : null);

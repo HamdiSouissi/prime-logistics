@@ -18,13 +18,24 @@ $lvService = static function (array $session, \PDO $pdo): LettreVoitureService {
 };
 
 /** Exécute un traitement et traduit un refus métier en réponse d'erreur propre (jamais de trace technique). */
-$lvProtege = static function (callable $travail): void {
+$lvEstMigrationManquante = static function (\PDOException $e): bool {
+    $sqlState = (string) $e->getCode();
+    $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+    return in_array($sqlState, ['42S02', '42S22'], true) || in_array($driverCode, [1146, 1054], true);
+};
+$lvProtege = static function (callable $travail) use ($lvEstMigrationManquante): void {
     try {
         $travail();
     } catch (LettreVoitureException $e) {
         Response::error($e->codeApi, $e->getMessage(), $e->http, $e->details);
-    } catch (\PDOException) {
-        Response::error('MIGRATION_REQUISE', 'La lettre de voiture nécessite la migration 024.', 503);
+    } catch (\PDOException $e) {
+        if ($lvEstMigrationManquante($e)) {
+            Response::error('MIGRATION_REQUISE', 'La lettre de voiture nécessite la migration 024.', 503);
+        }
+        (new \PrimeLogistics\Support\Logger(dirname(__DIR__, 3) . '/storage/logs'))
+            ->log('error', 'lettrevoiture SQL : ' . $e->getMessage(), ['code' => (string) $e->getCode(), 'driver' => (int) ($e->errorInfo[1] ?? 0)]);
+        Response::error('DB_ERROR', 'Erreur technique sur la lettre de voiture.', 500);
     }
 };
 
@@ -126,7 +137,7 @@ $router->register('lettrevoiture.liste', static function (Request $request) use 
 });
 
 // PDF : même contrôle d'origine que medias.get ; jamais mis en cache partagé.
-$router->register('lettrevoiture.pdf', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lvService): void {
+$router->register('lettrevoiture.pdf', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $lvService, $lvEstMigrationManquante): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher', 'chauffeur']);
     $rawId = $request->query('id');
     $id = is_string($rawId) ? strtolower(trim($rawId)) : '';
@@ -139,8 +150,13 @@ $router->register('lettrevoiture.pdf', static function (Request $request) use ($
         $contenu = LettreVoiturePdf::generer($lettre);
     } catch (LettreVoitureException $e) {
         Response::error($e->codeApi, $e->getMessage(), $e->http, $e->details);
-    } catch (\PDOException) {
-        Response::error('MIGRATION_REQUISE', 'La lettre de voiture nécessite la migration 024.', 503);
+    } catch (\PDOException $e) {
+        if ($lvEstMigrationManquante($e)) {
+            Response::error('MIGRATION_REQUISE', 'La lettre de voiture nécessite la migration 024.', 503);
+        }
+        (new \PrimeLogistics\Support\Logger(dirname(__DIR__, 3) . '/storage/logs'))
+            ->log('error', 'lettrevoiture.pdf SQL : ' . $e->getMessage(), ['code' => (string) $e->getCode()]);
+        Response::error('DB_ERROR', 'Erreur lors de la génération du PDF.', 500);
     }
     $nom = 'Lettre-de-voiture_' . preg_replace('/[^A-Za-z0-9-]/', '', (string) $lettre['numero']) . '.pdf';
     http_response_code(200);

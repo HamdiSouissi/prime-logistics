@@ -56,8 +56,36 @@ final class DeplacementPointService
         $affId = is_string($ref['affectation_id'] ?? null) ? trim((string) $ref['affectation_id']) : '';
         $tourId = is_string($ref['tournee_id'] ?? null) ? trim((string) $ref['tournee_id']) : '';
         if ($affId === '' && $tourId !== '') {
-            $t = $this->ligne('SELECT affectation_id FROM tournees WHERE entreprise_id = ? AND id = ?', [$this->entrepriseId, $tourId]);
+            $t = $this->ligne(
+                'SELECT t.id, t.affectation_id, t.statut, t.depart_reel, t.fin_reelle, t.date, t.chauffeur_id, t.tournee_type_id, t.tournee_type_nom, u.nom AS chauffeur_nom
+                 FROM tournees t
+                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
+                 WHERE t.entreprise_id = ? AND t.id = ?' . ($verrou ? ' FOR UPDATE' : ''),
+                [$this->entrepriseId, $tourId]
+            );
+            if ($t === null) {
+                return null;
+            }
             $affId = (string) ($t['affectation_id'] ?? '');
+            if ($affId === '') {
+                // Tournée sans affectation : acceptée directement par tournee_id.
+                $demarree = (string) $t['statut'] === 'en_cours' && $t['fin_reelle'] === null;
+                $terminee = (string) $t['statut'] === 'terminee' || $t['fin_reelle'] !== null;
+
+                return [
+                    'id' => null,
+                    'date' => (string) $t['date'],
+                    'statut' => $terminee ? 'terminee' : ($demarree ? 'en_cours' : (string) $t['statut']),
+                    'chauffeur_id' => (string) ($t['chauffeur_id'] ?? ''),
+                    'chauffeur_nom' => (string) ($t['chauffeur_nom'] ?? ''),
+                    'tournee_type_id' => $t['tournee_type_id'] ?? null,
+                    'tournee_type_nom' => (string) ($t['tournee_type_nom'] ?? 'Tournée'),
+                    'tournee_type_ponctuelle' => 1,
+                    'tournee' => $t,
+                    'demarree' => $demarree,
+                    'terminee' => $terminee,
+                ];
+            }
         }
         if ($affId === '') {
             return null;
@@ -182,7 +210,10 @@ final class DeplacementPointService
         if ($affCible === null || ($source !== null && $affSource === null)) {
             throw new DeplacementException('TOURNEE_INTROUVABLE', 'Tournée introuvable.', 404);
         }
-        if ($affSource !== null && (string) $affSource['id'] === (string) $affCible['id']) {
+        if ($affSource !== null && (
+            ($affSource['id'] !== null && (string) $affSource['id'] === (string) ($affCible['id'] ?? ''))
+            || ($affSource['tournee'] !== null && $affCible['tournee'] !== null && (string) $affSource['tournee']['id'] === (string) $affCible['tournee']['id'])
+        )) {
             throw new DeplacementException('MEME_TOURNEE', 'Le point est déjà dans cette tournée.', 409);
         }
         if (!in_array((string) $affCible['statut'], ['prevue', 'en_cours'], true) || (string) $affCible['date'] < date('Y-m-d')) {
@@ -202,10 +233,15 @@ final class DeplacementPointService
         $this->pdo->beginTransaction();
         try {
             // Verrous triés par identifiant : pas d'interblocage entre deux dispatchers.
-            $verrous = array_filter([(string) ($affSource['id'] ?? ''), (string) $affCible['id']]);
+            $verrous = array_filter([(string) ($affSource['id'] ?? ''), (string) ($affCible['id'] ?? '')]);
             sort($verrous);
             foreach ($verrous as $id) {
                 $this->ligne('SELECT id FROM affectations WHERE entreprise_id = ? AND id = ? FOR UPDATE', [$this->entrepriseId, $id]);
+            }
+            $verrousTours = array_filter([(string) ($affSource['tournee']['id'] ?? ''), (string) ($affCible['tournee']['id'] ?? '')]);
+            sort($verrousTours);
+            foreach ($verrousTours as $tid) {
+                $this->ligne('SELECT id FROM tournees WHERE entreprise_id = ? AND id = ? FOR UPDATE', [$this->entrepriseId, $tid]);
             }
             // Relecture des états après le verrou.
             $affSource = $source !== null ? $this->resoudre($source, true) : null;
@@ -220,8 +256,8 @@ final class DeplacementPointService
                 return $rejeu;
             }
 
-            $effSource = $affSource !== null ? ($pointsRepo->lieuxEffectifs([$affSource])[(string) $affSource['id']] ?? []) : [];
-            $effCible = $pointsRepo->lieuxEffectifs([$affCible])[(string) $affCible['id']] ?? [];
+            $effSource = ($affSource !== null && $affSource['id'] !== null) ? ($pointsRepo->lieuxEffectifs([$affSource])[(string) $affSource['id']] ?? []) : [];
+            $effCible = $affCible['id'] !== null ? ($pointsRepo->lieuxEffectifs([$affCible])[(string) $affCible['id']] ?? []) : [];
             $idsSource = array_map(static fn (array $l): string => (string) $l['id'], $effSource);
             $idsCible = array_map(static fn (array $l): string => (string) $l['id'], $effCible);
 
@@ -280,8 +316,10 @@ final class DeplacementPointService
                     $arret = $info['arret'];
                     $arretSourceId = $arret !== null ? (string) $arret['id'] : null;
                     if ($info['etat'] === 'avenir') {
-                        $dansBase = $pointsRepo->dansTypeBase((string) $affSource['id'], $lieuId);
-                        $pointsRepo->retirer((string) $affSource['id'], $lieuId, $acteurId, $dansBase);
+                        if ($affSource['id'] !== null) {
+                            $dansBase = $pointsRepo->dansTypeBase((string) $affSource['id'], $lieuId);
+                            $pointsRepo->retirer((string) $affSource['id'], $lieuId, $acteurId, $dansBase);
+                        }
                         if ($arret !== null) {
                             $cagettes = $this->cagettesChargees((string) $affSource['tournee']['id'], (string) $arret['id']);
                             $this->pdo->prepare('DELETE FROM arrets WHERE entreprise_id = ? AND id = ?')->execute([$this->entrepriseId, (string) $arret['id']]);
@@ -290,9 +328,11 @@ final class DeplacementPointService
                     }
                     // Échec / non visité : l'arrêt et sa trace restent dans la tournée d'origine.
                 }
-                $dansBaseCible = $pointsRepo->dansTypeBase((string) $affCible['id'], $lieuId);
                 $arretCibleId = null;
-                $pointsRepo->ajouter((string) $affCible['id'], $lieuId, $positions[$lieuId] ?? null, $acteurId, $dansBaseCible);
+                if ($affCible['id'] !== null) {
+                    $dansBaseCible = $pointsRepo->dansTypeBase((string) $affCible['id'], $lieuId);
+                    $pointsRepo->ajouter((string) $affCible['id'], $lieuId, $positions[$lieuId] ?? null, $acteurId, $dansBaseCible);
+                }
                 if ($affCible['demarree']) {
                     $arretCibleId = Repository::uuid();
                     $pos = $this->positionReelleCible((string) $affCible['tournee']['id'], $positions[$lieuId] ?? null);
@@ -592,7 +632,7 @@ final class DeplacementPointService
     /** La préparation suit le point ; un point en échec garde la sienne dans la tournée d'origine (copie). */
     private function deplacerPreparation(string $lieuId, ?array $affSource, array $affCible, bool $copie): void
     {
-        if ($affSource === null || !$this->tableExiste('preparations')) {
+        if ($affSource === null || $affSource['id'] === null || $affCible['id'] === null || !$this->tableExiste('preparations')) {
             return;
         }
         $prep = $this->ligne(

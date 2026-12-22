@@ -258,10 +258,11 @@ final class LettreVoitureService
         $tournee = null;
         if ($tourId !== '') {
             $tournee = $this->ligne('SELECT * FROM tournees WHERE entreprise_id = ? AND id = ?', [$this->entrepriseId, $tourId]);
-            if ($tournee === null) {
+            if ($tournee !== null) {
+                $affId = $tournee['affectation_id'] !== null ? (string) $tournee['affectation_id'] : $affId;
+            } elseif ($affId === '') {
                 throw new LettreVoitureException('TOUR_NOT_FOUND', 'Tournée introuvable.', 404);
             }
-            $affId = $tournee['affectation_id'] !== null ? (string) $tournee['affectation_id'] : $affId;
         }
         if ($affId === '') {
             throw new LettreVoitureException('TOUR_NOT_FOUND', 'Aucune tournée affectée : la lettre de voiture n’est pas disponible.', 404);

@@ -1,6 +1,6 @@
 // V1.4 — Fenêtre libre façon macOS (fiche d'un point côté bureau, état indépendant de lg-windows.js).
 import { estMouvementReduit } from '../lg-animations.js';
-import { bornerFenetre } from './zone-bureau.js';
+import { bornerFenetre, observerDock } from './zone-bureau.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 const LARGEUR_MIN = 340;
@@ -342,6 +342,7 @@ export function rendreFenetreLibre(win, { cleGeo, titreReduit, geoDefaut, surFer
 
   const nettoyer = () => {
     retirerPastille();
+    arreterObsDock?.();
     window.removeEventListener('resize', surRedimFenetre);
     root?.removeEventListener('pointerdown', surClicRoot, true);
     if (root) {
@@ -442,6 +443,7 @@ export function rendreFenetreLibre(win, { cleGeo, titreReduit, geoDefaut, surFer
   });
   root?.addEventListener('pointerdown', surClicRoot, true);
   window.addEventListener('resize', surRedimFenetre);
+  const arreterObsDock = observerDock(() => surRedimFenetre());
 
   win._detruireFenetreLibre = nettoyer;
 }

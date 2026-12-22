@@ -9,7 +9,7 @@
 // Animations : Web Animations API, transform et opacity uniquement.
 
 import { animerOuvertureEchelle, estMouvementReduit } from './lg-animations.js';
-import { bornerFenetre, basUtile } from './ui/zone-bureau.js';
+import { bornerFenetre, basUtile, observerDock } from './ui/zone-bureau.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 const STORAGE_KEY = 'pl.bureau.fenetre.v1';
@@ -492,5 +492,8 @@ export function initFenetresBureau({ recadrer } = {}) {
       appliquer();
       onRecadrer();
     }, 120);
+  });
+  observerDock(() => {
+    appliquer();
   });
 }
