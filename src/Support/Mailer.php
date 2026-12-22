@@ -13,7 +13,7 @@ use PrimeLogistics\Config;
  */
 final class Mailer
 {
-    public function __construct(private readonly array $config, private readonly bool $production, private readonly string $racine)
+    public function __construct(private readonly array $config, private readonly bool $production, private readonly string $racine, private readonly string $repondreA = '')
     {
     }
 
@@ -22,7 +22,8 @@ final class Mailer
         return new self(
             (array) Config::get('mail', []),
             (string) Config::get('app.env', 'dev') === 'prod',
-            dirname(__DIR__, 2)
+            dirname(__DIR__, 2),
+            (string) Config::get('legal.contact', 'contact@primevisionsolutions.fr')
         );
     }
 
@@ -39,7 +40,7 @@ final class Mailer
     public function envoyer(string $destinataire, string $sujet, string $texte, string $html, array $pieces = []): bool
     {
         $destinataire = trim($destinataire);
-        if (!filter_var($destinataire, FILTER_VALIDATE_EMAIL) || preg_match('/[\r\n\0<>,;]/', $destinataire) === 1) {
+        if (!self::adresseSure($destinataire)) {
             return false;
         }
         $sujet = self::ligne($sujet);
@@ -75,6 +76,12 @@ final class Mailer
     private function journal(string $message): void
     {
         (new Logger($this->racine . '/storage/logs'))->log('error', $message);
+    }
+
+    /** Adresse unique, sans caractère qui permettrait d’ajouter un en-tête ou un second destinataire. */
+    private static function adresseSure(string $adresse): bool
+    {
+        return filter_var($adresse, FILTER_VALIDATE_EMAIL) !== false && preg_match('/[\r\n\0<>,;]/', $adresse) !== 1;
     }
 
     /** Une seule ligne : empêche toute injection d'en-tête. */
@@ -116,6 +123,7 @@ final class Mailer
         return 'Date: ' . date(DATE_RFC2822) . "\r\n"
             . 'From: ' . self::entete($nom) . " <$de>\r\n"
             . "To: <$a>\r\n"
+            . (self::adresseSure($this->repondreA) ? "Reply-To: <{$this->repondreA}>\r\n" : '')
             . 'Subject: ' . self::entete($sujet) . "\r\n"
             . 'Message-ID: <' . bin2hex(random_bytes(16)) . "@$domaine>\r\n"
             . "MIME-Version: 1.0\r\nContent-Type: $type\r\n\r\n"
