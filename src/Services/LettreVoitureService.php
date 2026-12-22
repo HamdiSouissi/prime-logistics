@@ -492,7 +492,19 @@ final class LettreVoitureService
 
     private static function empreinte(array $donnees): string
     {
-        return sha1((string) json_encode($donnees, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $norm = $donnees;
+        // Le passage de l'heure prévue à l'heure réelle de prise en charge ne doit pas déclencher l'alerte seul.
+        unset($norm['prise_en_charge']);
+        // L'origine des cagettes (préparation vs chargement) n'est pas un changement de quantité.
+        if (isset($norm['destinataires']) && is_array($norm['destinataires'])) {
+            foreach ($norm['destinataires'] as $i => $d) {
+                if (is_array($d)) {
+                    unset($norm['destinataires'][$i]['cagettes_source']);
+                }
+            }
+        }
+
+        return sha1((string) json_encode($norm, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     /**

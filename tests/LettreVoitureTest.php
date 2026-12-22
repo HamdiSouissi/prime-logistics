@@ -441,5 +441,44 @@ $rSaisie = $post('lettrevoiture.generer', ['type' => 'point', 'affectation_id' =
 $srcSaisie = $rSaisie['body']['data']['lettre']['donnees']['destinataires'][0]['cagettes_source'] ?? null;
 $check('5. cagettes saisies à la main marquées cagettes_source=saisie', $rSaisie['status'] === 200 && $srcSaisie === 'saisie', 'source=' . var_export($srcSaisie, true));
 
+// ==== Point 5 (relecture) : empreinte ignore cagettes_source et passage heure prévue -> réelle ====
+$affEmp = $uuid();
+$pdo->prepare("INSERT INTO affectations (id, entreprise_id, date, chauffeur_id, tournee_type_id, depart_prevu, statut) VALUES (?, ?, ?, ?, ?, '06:00:00', 'prevue')")
+    ->execute([$affEmp, $ENT, $today, $CHAUF1, $TT]);
+foreach ($lieuxIds as $lid) {
+    $pdo->prepare("INSERT INTO preparations (id, entreprise_id, affectation_id, lieu_id, date, statut, cagettes) VALUES (?, ?, ?, ?, ?, 'prepare', 4)")
+        ->execute([$uuid(), $ENT, $affEmp, $lid, $today]);
+}
+$rEmp1 = $post('lettrevoiture.generer', ['type' => 'tournee', 'affectation_id' => $affEmp, 'quantites' => []], $sChauf1);
+$empPrepa = (string) ($rEmp1['body']['data']['lettre']['empreinte'] ?? '');
+
+// Départ réel (passage heure prévue -> réelle seul) : l'empreinte ne doit pas changer
+$tourEmp = $uuid();
+$pdo->prepare("INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectation_id, tournee_type_id, tournee_type_nom, date, depart_reel, statut) VALUES (?, ?, ?, ?, ?, 'Tournée LV', ?, ?, 'en_cours')")
+    ->execute([$tourEmp, $ENT, $CHAUF1, $affEmp, $TT, $today, "$today 06:17:00"]);
+$arretEmpIds = [];
+foreach ($lieuxIds as $idx => $lid) {
+    $aid = $uuid();
+    $arretEmpIds[$lid] = $aid;
+    $pdo->prepare("INSERT INTO arrets (id, entreprise_id, tournee_id, lieu_id, position, lieu_nom, lieu_adresse, statut) VALUES (?, ?, ?, ?, ?, 'Client', '10 Rue', 'prevu')")
+        ->execute([$aid, $ENT, $tourEmp, $lid, $idx]);
+}
+$rEmpDepart = $post('lettrevoiture.apercu', ['type' => 'tournee', 'affectation_id' => $affEmp, 'tournee_id' => $tourEmp, 'quantites' => []], $sChauf1);
+$empDepart = (string) ($rEmpDepart['body']['data']['empreinte'] ?? '');
+$check('5. passage heure prévue -> heure réelle seul ne change pas l’empreinte', $empPrepa !== '' && $empDepart === $empPrepa, "avant={$empPrepa} apres={$empDepart}");
+
+// Chargement validé à 4 cagettes (cagettes_source passe de preparation à chargement + prise_en_charge = fin chargement) : empreinte identique
+$chgEmp = $uuid();
+$pdo->prepare("INSERT INTO chargements (id, entreprise_id, tournee_id, protocole_id, statut, debut, fin) VALUES (?, ?, ?, ?, 'valide', ?, ?)")
+    ->execute([$chgEmp, $ENT, $tourEmp, $protoId, "$today 06:05:00", "$today 06:22:00"]);
+foreach ($lieuxIds as $lid) {
+    $pdo->prepare('INSERT INTO chargement_cagettes (chargement_id, arret_id, nombre) VALUES (?, ?, 4)')
+        ->execute([$chgEmp, $arretEmpIds[$lid]]);
+}
+$rEmpChg = $post('lettrevoiture.apercu', ['type' => 'tournee', 'affectation_id' => $affEmp, 'tournee_id' => $tourEmp, 'quantites' => []], $sChauf1);
+$empChg = (string) ($rEmpChg['body']['data']['empreinte'] ?? '');
+$srcChg = $rEmpChg['body']['data']['donnees']['destinataires'][0]['cagettes_source'] ?? null;
+$check('5. préparation 4 puis chargement 4 : même empreinte (cagettes_source exclu)', $srcChg === 'chargement' && $empChg === $empPrepa, "src={$srcChg} avant={$empPrepa} apres={$empChg}");
+
 echo PHP_EOL . $checks . ' assertions, ' . $failures . ' échec(s)' . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

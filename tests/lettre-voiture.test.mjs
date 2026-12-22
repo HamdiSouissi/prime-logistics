@@ -335,9 +335,117 @@ handlerFetch = async (url, init) => {
 const pPrep = ouvrirLettreVoiture({ type: 'tournee', affectationId: 'aff-prep' });
 await attendre(80);
 const txtPrep = texteComplet(body);
+const boutonsModifie = [...body.querySelectorAll('button')].map((b) => ({ txt: b.textContent, principal: b.className.includes('lv-btn--principal') }));
 check('5. préparation 4 -> 6 : les cagettes non saisies à la main ne sont pas renvoyées', qRecuesPrep?.['lieu-1']?.cagettes === undefined, JSON.stringify(qRecuesPrep));
 check('5. préparation 4 -> 6 : alerte « Des informations ont changé » affichée', txtPrep.includes('Des informations ont changé'), txtPrep.slice(0, 200));
+check('1. cas modifie : ancien numéro non mélangé aux nouvelles données', !txtPrep.includes('N° LV-2026-000099'), txtPrep.slice(0, 220));
+check('1. cas modifie : bouton principal « Mettre à jour la lettre », pas de Télécharger/Partager',
+  boutonsModifie.some((b) => b.txt === 'Mettre à jour la lettre' && b.principal)
+  && !boutonsModifie.some((b) => b.txt === 'Télécharger le PDF' || b.txt === 'Partager'),
+  JSON.stringify(boutonsModifie));
+check('1. cas modifie : ancien PDF accessible sous « Ancienne version LV-2026-000099 »',
+  boutonsModifie.some((b) => b.txt === 'Ancienne version LV-2026-000099' && !b.principal),
+  JSON.stringify(boutonsModifie));
+
+// Clic sur « Mettre à jour la lettre » -> nouveau numéro + écran et PDF à 6
+let pdfRecuId = null;
+const prevHandler = handlerFetch;
+handlerFetch = async (url, init) => {
+  if (url.includes('lettrevoiture.generer')) {
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        ok: true,
+        data: {
+          lettre: {
+            id: 'lv-prep-2', numero: 'LV-2026-000100', type: 'tournee', statut: 'valide',
+            affectation_id: 'aff-prep', empreinte: 'emp-6',
+            donnees: {
+              ...donneesPhpOrdre,
+              destinataires: [{ lieu_id: 'lieu-1', nom: 'Magasin 1', adresse: '10 Rue B', cagettes: 6, cagettes_source: 'preparation', poids_kg: null, produits: [] }],
+              total_cagettes: 6,
+            },
+          },
+        },
+      }),
+    };
+  }
+  if (url.includes('lettrevoiture.pdf')) {
+    pdfRecuId = url.includes('lv-prep-2') ? 'lv-prep-2' : 'autre';
+    return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.3-cag6').buffer };
+  }
+  return prevHandler(url, init);
+};
+const btnMaj = body.querySelectorAll('button').find((b) => b.textContent === 'Mettre à jour la lettre');
+btnMaj?.click();
+await attendre(80);
+const txtApresMaj = texteComplet(body);
+check('1. après mise à jour : nouveau numéro LV-2026-000100, 6 cagettes et nouveau PDF chargé',
+  txtApresMaj.includes('N° LV-2026-000100') && txtApresMaj.includes('6') && pdfRecuId === 'lv-prep-2' && !txtApresMaj.includes('Des informations ont changé'),
+  `pdf=${pdfRecuId} txt=${txtApresMaj.slice(0, 200)}`);
 pPrep?.fermer();
+await attendre(300);
+
+// ---- Point 4 : préparation 4, poids saisi, lettre, préparation 6 -> 6 (pas figé à 4) ----
+let prepCagettes = 4;
+let lettreGenereePoids = null;
+let qApercuPoids = null;
+handlerFetch = async (url, init) => {
+  if (url.includes('lettrevoiture.pdf')) {
+    return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.3').buffer };
+  }
+  const bodyReq = init?.body ? JSON.parse(init.body) : {};
+  if (url.includes('lettrevoiture.liste')) {
+    return { ok: true, status: 200, json: async () => ({ ok: true, data: { lettres: lettreGenereePoids ? [lettreGenereePoids] : [] } }) };
+  }
+  if (url.includes('lettrevoiture.apercu') || url.includes('lettrevoiture.generer')) {
+    qApercuPoids = bodyReq.quantites ?? {};
+    const qSaisie = bodyReq.quantites?.['lieu-1']?.cagettes;
+    const pSaisi = bodyReq.quantites?.['lieu-1']?.poids_kg ?? null;
+    const hasCag = qSaisie !== undefined && qSaisie !== null && qSaisie !== '';
+    const cag = hasCag ? Number(qSaisie) : prepCagettes;
+    const src = hasCag ? 'saisie' : 'preparation';
+    const d = {
+      ...donneesPhpOrdre,
+      destinataires: [{ lieu_id: 'lieu-1', nom: 'Magasin 1', adresse: '10 Rue B', cagettes: cag, cagettes_source: src, poids_kg: pSaisi != null ? Number(pSaisi) : null, produits: [] }],
+      total_cagettes: cag,
+      total_poids_kg: pSaisi != null ? Number(pSaisi) : null,
+    };
+    const emp = `emp-${cag}-${pSaisi ?? 'n'}`;
+    if (url.includes('lettrevoiture.generer')) {
+      lettreGenereePoids = { id: 'lv-p4-1', numero: 'LV-2026-000201', type: 'tournee', statut: 'valide', affectation_id: 'aff-p4', empreinte: emp, donnees: d };
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: { lettre: lettreGenereePoids } }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, data: { donnees: d, empreinte: emp, affectation_id: 'aff-p4', manquants: [] } }) };
+  }
+  return { ok: false, status: 500, json: async () => ({ ok: false }) };
+};
+const pP4a = ouvrirLettreVoiture({ type: 'tournee', affectationId: 'aff-p4' });
+await attendre(80);
+const inpPoids = body.querySelector('.lv-input--poids');
+if (inpPoids) {
+  inpPoids.value = '12.5';
+  inpPoids.dispatchEvent({ type: 'change' });
+}
+await attendre(80);
+check('4. saisie du poids : n’envoie pas cagettes (uniquement poids_kg)',
+  qApercuPoids?.['lieu-1']?.poids_kg === '12.5' && qApercuPoids?.['lieu-1']?.cagettes === undefined,
+  JSON.stringify(qApercuPoids));
+body.querySelectorAll('button').find((b) => b.textContent === 'Générer la lettre')?.click();
+await attendre(80);
+pP4a?.fermer();
+await attendre(300);
+
+prepCagettes = 6;
+const pP4b = ouvrirLettreVoiture({ type: 'tournee', affectationId: 'aff-p4' });
+await attendre(80);
+const txtP4b = texteComplet(body);
+check('4. préparation 4 + poids saisi + lettre + préparation 6 -> passe à 6 et alerte changement',
+  lettreGenereePoids?.donnees?.destinataires?.[0]?.cagettes_source === 'preparation'
+  && txtP4b.includes('Des informations ont changé')
+  && txtP4b.includes('6'),
+  `src=${lettreGenereePoids?.donnees?.destinataires?.[0]?.cagettes_source} txt=${txtP4b.slice(0, 180)}`);
+pP4b?.fermer();
 await attendre(300);
 
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);

@@ -179,20 +179,25 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
     }
   };
 
-  const afficherLettre = (lettre, { modifie = false, hors = null, livraisons = null } = {}) => {
+  const afficherLettre = (lettre, { modifie = false, hors = null, livraisons = null, donneesApercu = null } = {}) => {
     lettreCourante = lettre;
     zone.replaceChildren();
     pied.replaceChildren();
     if (hors) zone.append(message(`Version du ${hors}`, 'lv-info'));
-    if (modifie) zone.append(message('Des informations ont changé depuis la dernière lettre.', 'lv-alerte'));
+    if (modifie) {
+      zone.append(message('Des informations ont changé depuis la dernière lettre.', 'lv-alerte'));
+      zone.append(blocLettre(donneesApercu ?? lettre.donnees, null, livraisons ?? lettre.livraisons ?? {}));
+      if (pdfBuffer && lettre.numero) {
+        pied.append(el('button', { className: 'lv-btn', attrs: { type: 'button' }, text: `Ancienne version ${lettre.numero}`, on: { click: telecharger } }));
+      }
+      pied.append(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Mettre à jour la lettre', on: { click: () => { void generer(); } } }));
+      return;
+    }
     zone.append(blocLettre(lettre.donnees, lettre.numero, livraisons ?? lettre.livraisons ?? {}));
     pied.append(
       el('button', { className: 'lv-btn', attrs: { type: 'button' }, text: 'Télécharger le PDF', on: { click: telecharger } }),
       el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Partager', on: { click: () => { void partager(); } } }),
     );
-    if (modifie) {
-      pied.append(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Mettre à jour la lettre', on: { click: () => { void generer(); } } }));
-    }
   };
 
   // PDF non reçu : la lettre reste lisible, avec un bouton pour réessayer (jamais un bandeau d'erreur seul).
@@ -341,9 +346,8 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
       }
       if (derniere) {
         pdfBuffer = await chargerPdf(derniere.id).catch(() => null);
-        // Affiche les nouvelles données calculées (ap.donnees) pour que le changement (ex. cagettes 4 -> 6) soit visible.
-        afficherLettre({ ...derniere, donnees: ap.donnees }, { modifie: true, livraisons: ap.livraisons ?? derniere.livraisons ?? {} });
-        if (!pdfBuffer) pied.replaceChildren(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Mettre à jour la lettre', on: { click: () => { void generer(); } } }));
+        // Affiche les nouvelles données en aperçu (sans l'ancien numéro) et garde l'ancien PDF sous un libellé clair.
+        afficherLettre(derniere, { modifie: true, donneesApercu: ap.donnees, livraisons: ap.livraisons ?? derniere.livraisons ?? {} });
         return;
       }
       zone.replaceChildren(blocLettre(ap.donnees, null, ap.livraisons ?? {}));
@@ -365,7 +369,6 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
               quantitesSaisies.add(d.lieu_id);
               quantites[d.lieu_id] = {
                 ...(quantites[d.lieu_id] ?? {}),
-                ...(d.cagettes !== null && d.cagettes !== undefined && quantites[d.lieu_id]?.cagettes === undefined ? { cagettes: d.cagettes } : {}),
                 poids_kg: inp.value !== '' ? inp.value : null,
               };
               void charger();
