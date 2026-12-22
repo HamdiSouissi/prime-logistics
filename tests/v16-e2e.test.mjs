@@ -487,7 +487,13 @@ try {
   await pageM.fill('input[type="password"]', 'SecretChauf1');
   await pageM.click('button[type="submit"]');
   await pageM.waitForFunction(() => document.querySelector('#login-screen')?.hidden === true, { timeout: 20000 });
-  await pageM.waitForTimeout(500);
+  await pageM.evaluate(async () => {
+    const { getState } = await import('/assets/js/state.js');
+    for (let i = 0; i < 40; i += 1) {
+      if (Array.isArray(getState().todayTours)) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  });
 
   // Simule une tournée prête avec 1 point serveur (l1) + 1 point ajouté par le chauffeur (local-extra),
   // utilisateur sur SETTINGS, puis le bureau ajoute l2 dans tours.today :
