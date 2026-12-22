@@ -297,18 +297,25 @@ function allerVue(vue) {
 
 /** Ligne de modèle (réimportable) pour un point : mêmes colonnes que le modèle d'import. */
 function ligneExport(tournee, place) {
+  const coordonnee = (value) => (Number.isFinite(Number(value)) && value !== null ? Number(value).toFixed(6) : '');
   return [
     tournee,
     place.nom ?? '',
+    place.numero ?? '',
     place.adresse ?? '',
     place.type === 'boutique' ? 'Boutique' : 'Magasin',
     place.type === 'boutique' ? '' : enseigneLabel(place.enseigne),
     place.creneau_debut ?? '',
     place.creneau_fin ?? '',
+    place.telephone ?? '',
+    place.email ?? '',
+    place.informations ?? '',
+    coordonnee(place.lat),
+    coordonnee(place.lng),
   ];
 }
 
-const ENTETE_EXPORT = ['Tournée', 'Nom', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin'];
+const ENTETE_EXPORT = ['Tournée', 'Nom', 'numero', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin', 'Téléphone', 'E-mail', 'Informations', 'Latitude', 'Longitude'];
 
 /** Exporte tournées types + points hors tournée, au format du modèle (réimportable tel quel). */
 export async function exporterDonnees(format, bouton) {
@@ -321,12 +328,13 @@ export async function exporterDonnees(format, bouton) {
     const dansUneTournee = new Set();
     for (const t of tourtypes) {
       for (const place of Array.isArray(t.places) ? t.places : []) {
+        if (place.archive) continue;
         table.push(ligneExport(t.nom ?? '', place));
         if (place.id) dansUneTournee.add(String(place.id));
       }
     }
     for (const place of places) {
-      if (!dansUneTournee.has(String(place.id))) table.push(ligneExport('', place));
+      if (!place.archive && !dansUneTournee.has(String(place.id))) table.push(ligneExport('', place));
     }
     if (table.length < 2) {
       showToast('Aucun point à exporter pour l’instant.');

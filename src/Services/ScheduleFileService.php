@@ -25,8 +25,8 @@ final class ScheduleFileService
     /** Audit SEC-15 : XML sans accès réseau, sans bruit d'erreur, sans entités énormes. */
     private const XML_FLAGS = LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING;
 
-    /** En-têtes du modèle : Tournée ; Nom ; numero ; Adresse ; Type ; Enseigne ; Créneau début ; Créneau fin. */
-    public const HEADERS = ['Tournée', 'Nom', 'numero', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin', 'Téléphone', 'E-mail', 'Informations'];
+    /** En-têtes du modèle : Tournée ; Nom ; numero ; Adresse ; Type ; Enseigne ; Créneaux ; contact ; Latitude ; Longitude. */
+    public const HEADERS = ['Tournée', 'Nom', 'numero', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin', 'Téléphone', 'E-mail', 'Informations', 'Latitude', 'Longitude'];
 
     /**
      * Exception dédiée quand le format demandé est indisponible (ZipArchive absent).
@@ -39,7 +39,7 @@ final class ScheduleFileService
     /**
      * Lit un fichier complet (octets) et renvoie les lignes normalisées.
      *
-     * @return array{rows: list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string}>, count: int}
+     * @return array{rows: list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string, lat: ?float, lng: ?float}>, count: int}
      */
     public function parse(string $filename, string $bytes): array
     {
@@ -198,7 +198,7 @@ final class ScheduleFileService
                             $cells[$column] = (string) $cell->is->t;
                             continue;
                         }
-                        $cells[$column] = $this->formatNumeric((string) $cell['s'] ?? '', $raw, (string) ($cell['t'] ?? ''));
+                        $cells[$column] = $this->formatNumeric($raw, $type);
                     }
                     $table[] = $this->densify($cells);
                 }
@@ -272,30 +272,22 @@ final class ScheduleFileService
         return $strings;
     }
 
-    /** Heure Excel en fraction de jour (0.2916 = 07:00) → HH:MM ; nombres → texte net. */
-    private function formatNumeric(string $style, string $raw, string $type): string
+    /**
+     * Nombre Excel → texte net, sans toucher aux entiers (1040 reste 1040).
+     * Les heures (fraction de jour) ne sont converties que sur les colonnes de créneau.
+     */
+    private function formatNumeric(string $raw, string $type): string
     {
-        if ($type === 'str' || !is_numeric($raw) || $raw === '') {
+        if ($type === 'str' || $raw === '' || !is_numeric($raw)) {
             return $raw;
         }
-        $number = (float) $raw;
-        // Une fraction < 1 entre 0 et 1 avec un style horaire (ou l'usage local) est une heure.
-        if ($number > 0 && $number < 1) {
-            return $this->dayFractionToClock($number);
-        }
-        if ($number >= 0 && $number < 100 && fmod($number, 1) !== 0.0 && str_contains($style, '13') === false && $this->looksLikeTimeStyle($style)) {
-            $days = $number - floor($number);
+        if (stripos($raw, 'e') !== false) {
+            $number = (float) $raw;
 
-            return $this->dayFractionToClock($days);
+            return fmod($number, 1) === 0.0 ? sprintf('%.0f', $number) : $raw;
         }
 
-        return rtrim(rtrim((string) $raw, '0'), '.');
-    }
-
-    private function looksLikeTimeStyle(string $style): bool
-    {
-        // Aucune table de styles : on considère qu'une fraction de jour est une heure.
-        return $style !== '';
+        return str_contains($raw, '.') ? rtrim(rtrim($raw, '0'), '.') : $raw;
     }
 
     private function dayFractionToClock(float $fraction): string
@@ -337,7 +329,7 @@ final class ScheduleFileService
      * Normalise la table : en-têtes attendus puis valeurs.
      *
      * @param list<list<string>> $table
-     * @return list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string}>
+     * @return list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string, lat: ?float, lng: ?float}>
      */
     private function normalize(array $table): array
     {
@@ -396,6 +388,8 @@ final class ScheduleFileService
                 'telephone' => mb_substr(trim($get('telephone')), 0, 40),
                 'email' => mb_substr(trim($get('email')), 0, 120),
                 'informations' => mb_substr(trim($get('informations')), 0, 500),
+                'lat' => self::coordonnee($get('latitude')),
+                'lng' => self::coordonnee($get('longitude')),
             ];
         }
         if ($rows === []) {
@@ -423,6 +417,8 @@ final class ScheduleFileService
             'telephone' => ['telephone', 'tel', 'phone'],
             'email' => ['e-mail', 'email', 'mail', 'courriel'],
             'informations' => ['informations', 'information', 'infos', 'notes', 'commentaire'],
+            'latitude' => ['latitude', 'lat'],
+            'longitude' => ['longitude', 'lng', 'lon'],
         ];
         $map = [];
         foreach ($aliases as $key => $variants) {
@@ -435,6 +431,14 @@ final class ScheduleFileService
         }
 
         return $map;
+    }
+
+    /** Coordonnée écrite avec un point ou une virgule ; null si vide ou illisible. */
+    private static function coordonnee(string $value): ?float
+    {
+        $value = str_replace(',', '.', trim($value));
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     /** Enseigne reconnue sinon « autre » (accent et casse ignorés). */
@@ -458,6 +462,10 @@ final class ScheduleFileService
     private function normalizeClock(string $value): ?string
     {
         $value = trim($value);
+        // Heure Excel : fraction de jour (0,2916… = 07:00), avec ou sans date devant.
+        if (is_numeric($value) && (float) $value > 0 && (float) $value < 100000 && fmod((float) $value, 1) !== 0.0) {
+            return $this->dayFractionToClock(fmod((float) $value, 1));
+        }
         // « 7h », « 7h30 », « 07:30 » : une saisie invalide est simplement ignorée.
         if (preg_match('/^([01]?\d|2[0-3])h(?:([0-5]\d))?$/i', $value, $match) === 1) {
             return sprintf('%02d:%02d', (int) $match[1], (int) ($match[2] ?? 0));
@@ -477,8 +485,8 @@ final class ScheduleFileService
     {
         return [
             self::HEADERS,
-            ['Tournée 1', 'Carrefour City Vitton', '1042', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00', '04 78 00 00 00', 'vitton@exemple.fr', 'Code porte 1234'],
-            ['Tournée 1', 'Boutique Bellecour', '', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', '', '', '', ''],
+            ['Tournée 1', 'Carrefour City Vitton', '1042', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00', '04 78 00 00 00', 'vitton@exemple.fr', 'Code porte 1234', '', ''],
+            ['Tournée 1', 'Boutique Bellecour', '', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', '', '', '', '', '', ''],
         ];
     }
 
