@@ -8,6 +8,8 @@ use PrimeLogistics\Services\Comptes\Siren;
 use PrimeLogistics\Services\Emails\Courriels;
 use PrimeLogistics\Services\Forfaits\CatalogueForfaits;
 use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Stripe\AbonnementStripe;
+use PrimeLogistics\Services\Stripe\StripeErreur;
 
 /**
  * API métier — forfait (état, « Bien démarrer ») et données de l'entreprise (V1.7).
@@ -77,6 +79,48 @@ $router->register('forfait.demarrage.fermer', static function (Request $request)
         ->execute([(string) $session['utilisateur']['id'], (string) $session['entreprise_id']]);
     Response::success(['ferme' => true]);
 });
+
+// ---------------------------------------------------------------- paiement ---
+
+/** Toute action de paiement : entreprise de la session, message Stripe affichable. */
+$paiement = static function (callable $travail) use ($sessionOuRefusee, $pdoDeSession, $request): void {
+    $session = $sessionOuRefusee();
+    try {
+        $service = AbonnementStripe::depuisConfig($pdoDeSession($session));
+        Response::success($travail($service, (string) $session['entreprise_id'], $request->json()));
+    } catch (StripeErreur $erreur) {
+        Response::error('PAIEMENT', $erreur->getMessage(), 409);
+    }
+};
+$actions = [
+    'forfait.payer' => static fn (AbonnementStripe $s, string $id, array $d): array => ['url' => $s->payer($id, $d)],
+    'forfait.changement.apercu' => static fn (AbonnementStripe $s, string $id, array $d): array => $s->apercu($id, $d),
+    'forfait.changer' => static function (AbonnementStripe $s, string $id, array $d): array {
+        $s->changer($id, $d);
+
+        return ['fait' => true];
+    },
+    'forfait.changement.annuler' => static function (AbonnementStripe $s, string $id): array {
+        $s->annulerChangement($id);
+
+        return ['fait' => true];
+    },
+    'forfait.resilier' => static function (AbonnementStripe $s, string $id): array {
+        $s->resilier($id);
+
+        return ['fait' => true];
+    },
+    'forfait.reprendre' => static function (AbonnementStripe $s, string $id): array {
+        $s->resilier($id, false);
+
+        return ['fait' => true];
+    },
+    'forfait.portail' => static fn (AbonnementStripe $s, string $id): array => ['url' => $s->portail($id)],
+    'forfait.regler' => static fn (AbonnementStripe $s, string $id): array => ['url' => $s->factureARegler($id)],
+];
+foreach ($actions as $action => $travail) {
+    $router->register($action, static fn (Request $request) => $paiement($travail));
+}
 
 // --------------------------------------------------------------- entreprise ---
 
@@ -165,6 +209,13 @@ $router->register('entreprise.modifier', static function (Request $request) use 
         if ((string) ($avant[$champ] ?? '') !== (string) ($valeur ?? '')) {
             $affiche = $champ === 'type_livraison' ? ($types[(string) $valeur] ?? '') : (string) ($valeur ?? '');
             $lignes[] = [$libelles[$champ], $affiche !== '' ? $affiche : 'Retiré'];
+        }
+    }
+    if ($lignes !== []) {
+        try {
+            AbonnementStripe::depuisConfig($pdo)->majClient($entrepriseId);
+        } catch (StripeErreur $erreur) {
+            error_log('Client Stripe non mis à jour : ' . $erreur->getMessage());
         }
     }
     $envoye = true;

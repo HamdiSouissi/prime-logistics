@@ -20,6 +20,12 @@ final class HttpClient implements HttpClientInterface
         return $this->request('POST', $url, $body, $headers, $timeout);
     }
 
+    /** @return array{status: int, body: string, headers: array<string, string>} */
+    public function supprimer(string $url, array $headers = [], int $timeout = 10): array
+    {
+        return $this->request('DELETE', $url, null, $headers, $timeout);
+    }
+
     /** Exécute l'appel avec vérification TLS et délai d'attente borné. */
     private function request(
         string $method,

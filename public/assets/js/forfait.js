@@ -395,7 +395,7 @@ async function ouvrirCommande(etat, choix) {
     payer.disabled = true;
     try {
       if (changement) {
-        await apiRequest('forfait.changer', choix);
+        await apiRequest('forfait.changer', { ...choix, proration_date: apercu?.prorationDate });
         await ouvrirMonForfait({ notice: reduction ? `${nom} prendra le relais le ${dateLongue(apercu.date)}.` : `${nom} est actif. Votre facture arrive par e-mail.` });
         return;
       }

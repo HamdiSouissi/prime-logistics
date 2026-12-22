@@ -210,6 +210,28 @@ return [
     'inscription' => [
         'ouverte' => false,
     ],
+    // V1.7 : Stripe. Clés de test hors production, clés réelles en production.
+    // 'stripe' => [
+    //     'cle_secrete'      => '',   // sk_test_… ou sk_live_…
+    //     'secret_webhook'   => '',   // whsec_…
+    //     'taux_tva_id'      => '',   // donné par scripts/stripe-configurer.php
+    //     'autoriser_hors_mode' => false,
+    // ],
+
+    // V1.7 : mentions des factures. Capital, RCS et pénalités vides : aucun paiement réel.
+    'facturation' => [
+        'raison_sociale' => 'PRIME VISION SOLUTIONS',
+        'forme'          => 'SASU',
+        'adresse'        => '25 rue de Ponthieu, 75008 Paris',
+        'siret'          => '13049327300010',
+        'tva_intra'      => 'FR53130493273',
+        'email'          => 'contact@primevisionsolutions.fr',
+        'capital'        => '',
+        'rcs_ville'      => '',
+        'penalites_taux' => '',
+        'tva_taux'       => 20,
+    ],
+
     'legal' => [
         'cgv'             => 'https://primevisionsolutions.fr/cgv',
         'confidentialite' => 'https://primevisionsolutions.fr/confidentialite',

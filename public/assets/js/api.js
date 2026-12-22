@@ -15,6 +15,7 @@ const WRITE_ACTIONS = new Set([
   'tours.sync', 'tours.position', 'tours.reopen',
   'users.create', 'users.update', 'users.reset_password', 'users.deactivate',
   'users.invitation.renvoyer', 'forfait.demarrage.fermer', 'entreprise.modifier',
+  'forfait.payer', 'forfait.changement.apercu', 'forfait.changer', 'forfait.changement.annuler', 'forfait.resilier', 'forfait.reprendre', 'forfait.portail', 'forfait.regler',
   'settings.company.save',
   'repartition.disponibles', 'repartition.calculer', 'repartition.evaluer', 'repartition.affecter',
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.renommer', 'tourneelibre.supprimer',
