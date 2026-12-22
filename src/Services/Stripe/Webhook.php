@@ -5,6 +5,7 @@ namespace PrimeLogistics\Services\Stripe;
 
 use PrimeLogistics\Config;
 use PrimeLogistics\Services\Emails\Courriels;
+use PrimeLogistics\Services\Factures\Facturation;
 
 /** Traite un événement Stripe déjà vérifié. Une exception demande à Stripe de le renvoyer. */
 final class Webhook
@@ -67,16 +68,27 @@ final class Webhook
                 $abonnement = $objet['parent']['subscription_details']['subscription'] ?? null;
                 if (is_string($abonnement)) {
                     $this->abonnements->synchroniser($abonnement, false, $type === 'invoice.paid');
+                    $this->factures()->depuisStripe($id, $type === 'invoice.payment_failed');
                 }
                 break;
             case 'invoice.finalization_failed':
                 $this->alerter('Une facture Stripe n’a pas pu être finalisée', $id);
+                break;
+            case 'charge.refunded':
+                if (is_string($objet['payment_intent'] ?? null)) {
+                    $this->factures()->remboursement($objet['payment_intent'], (int) ($objet['amount_refunded'] ?? 0));
+                }
                 break;
             case 'charge.dispute.created':
                 // Aucun accès coupé automatiquement : la décision revient à Prime Logistics.
                 $this->alerter('Un paiement est contesté', $id);
                 break;
         }
+    }
+
+    private function factures(): Facturation
+    {
+        return new Facturation($this->pdo, $this->abonnements);
     }
 
     private function alerter(string $sujet, string $reference): void

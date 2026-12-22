@@ -104,7 +104,7 @@ function fermerFenetre() {
 }
 
 /** Fenêtre de verre ; sur téléphone, feuille ou fenêtre pleine largeur (CSS). */
-function ouvrirFenetre(type, { titre, classe = '', fond = false, surFermeture = null }) {
+export function ouvrirFenetre(type, { titre, classe = '', fond = false, surFermeture = null }) {
   fermerFenetre();
   const corps = el('div', { className: 'pf-corps' });
   const croix = bouton('pf-fermer', '', () => {

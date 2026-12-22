@@ -6,7 +6,7 @@
 'use strict';
 
 const VERSION = 'prime-v238';
-const ASSET_VERSION = 'v241';
+const ASSET_VERSION = 'v242';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -22,6 +22,7 @@ const SHELL_ASSETS = [
   '/assets/js/public/commun.js',
   '/assets/css/forfait.css',
   '/assets/js/forfait.js',
+  '/assets/js/factures.js',
   '/assets/js/public/inscription.js',
   '/assets/js/public/mot-de-passe.js',
   '/assets/vendor/leaflet/leaflet.css',
