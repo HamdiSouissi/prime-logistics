@@ -198,6 +198,7 @@ require __DIR__ . '/../../src/Api/routes-geo.php';
 require __DIR__ . '/../../src/Api/routes-routage.php';
 require __DIR__ . '/../../src/Api/routes-ia.php';
 require __DIR__ . '/../../src/Api/routes-fichiers.php';
+require __DIR__ . '/../../src/Api/routes-public.php';
 
 $action = $request->query('action');
 if (!is_string($action) || !$router->has($action)) {
@@ -283,6 +284,8 @@ if ($action !== 'ping') {
         // Connexion : plafond de sécurité de 120/min par IP (un dépôt entier derrière la même box Wi-Fi) ;
         // la protection contre le brute force est par couple IP + e-mail (20/min, plus bas).
         'auth.login' => 120, 'auth.logout' => 30,
+        'inscription.siren' => 20, 'inscription.adresse' => 40, 'inscription.envoyer' => 10,
+        'inscription.renvoyer' => 5, 'inscription.valider' => 15, 'auth.mdp.demander' => 5, 'auth.mdp.changer' => 5,
         'geocode' => 30, 'reverse-geocode' => 20, 'autocomplete' => 30,
         'search_addresses' => 30, 'resolve_address' => 20, 'import.localiser' => 60,
         'scan_address' => 10, 'ai' => 10, 'parse-addresses' => 10, 'summary' => 10,

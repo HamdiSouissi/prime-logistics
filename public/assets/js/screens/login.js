@@ -140,13 +140,43 @@ export function renderLogin(root) {
     el('span', { text: texte }),
   ]);
 
+  // V1.7 : lien de réinitialisation par e-mail (réponse identique que le compte existe ou non).
+  const emailOubli = el('input', {
+    attrs: { type: 'email', autocomplete: 'email', 'aria-label': 'Votre e-mail', placeholder: 'Votre e-mail', maxlength: '190' },
+  });
+  const retourOubli = el('p', { className: 'login-forgot-sheet__retour', attrs: { role: 'status' } });
+  const boutonLien = el('button', { className: 'login-forgot-sheet__ok', attrs: { type: 'submit' }, text: 'Recevoir un lien' });
+  const formLien = el('form', {
+    className: 'login-forgot-sheet__mail',
+    attrs: { novalidate: '' },
+    on: {
+      submit: async (event) => {
+        event.preventDefault();
+        if (!emailOubli.value || !emailOubli.checkValidity()) {
+          retourOubli.textContent = 'Entrez un e-mail valide.';
+          return;
+        }
+        boutonLien.disabled = true;
+        try {
+          await apiRequest('auth.mdp.demander', { email: emailOubli.value });
+          retourOubli.textContent = 'Si un compte existe avec cette adresse, un lien vient d’être envoyé.';
+        } catch (erreur) {
+          retourOubli.textContent = erreur?.message ?? 'Réessayez dans un instant.';
+        } finally {
+          boutonLien.disabled = false;
+        }
+      },
+    },
+  }, [emailOubli, boutonLien, retourOubli]);
+
   const carteOubli = el('div', { className: 'lg login-forgot-sheet' }, [
     el('span', { className: 'login-forgot-sheet__ic' }, [iconeCle()]),
     el('h2', { className: 'login-forgot-sheet__title', attrs: { id: 'login-forgot-title' }, text: 'Mot de passe oublié' }),
     el('p', {
       className: 'login-forgot-sheet__text',
-      text: 'Pour votre sécurité, seul votre administrateur peut vous donner un nouveau mot de passe.',
+      text: 'Recevez un lien par e-mail. Sans accès à votre boîte, voyez avec votre administrateur.',
     }),
+    formLien,
     el('ol', { className: 'login-forgot-sheet__steps' }, [
       etape(1, 'Prévenez votre administrateur ou votre dispatcher.'),
       etape(2, 'Il vous crée un mot de passe temporaire depuis Équipe.'),

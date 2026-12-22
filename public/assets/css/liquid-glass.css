@@ -2009,6 +2009,35 @@ body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-for
   place-items: center;
 }
 
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__mail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__mail input {
+  width: 100%;
+  height: 46px;
+  box-sizing: border-box;
+  border: .5px solid rgba(0, 0, 0, .16);
+  border-radius: 23px;
+  padding: 0 16px;
+  background: #FFFFFF;
+  font-family: inherit;
+  font-size: 16px;
+  color: #0A0A0A;
+}
+
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__retour {
+  margin: 0;
+  font-size: 13.5px;
+  color: #5C5C63;
+}
+
+body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__retour:empty {
+  display: none;
+}
+
 body.lg-auth :is([data-ecran="connexion"], [data-ecran="motdepasse"]) .login-forgot-sheet__ok {
   width: 100%;
   height: 50px;

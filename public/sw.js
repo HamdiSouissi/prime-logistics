@@ -6,7 +6,7 @@
 'use strict';
 
 const VERSION = 'prime-v238';
-const ASSET_VERSION = 'v239';
+const ASSET_VERSION = 'v240';
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -17,6 +17,11 @@ const SHELL_ASSETS = [
   '/',
   '/offline.html',
   '/manifest.json',
+  // V1.7 : fichiers des pages publiques.
+  '/assets/css/public.css',
+  '/assets/js/public/commun.js',
+  '/assets/js/public/inscription.js',
+  '/assets/js/public/mot-de-passe.js',
   '/assets/vendor/leaflet/leaflet.css',
   '/assets/vendor/leaflet/leaflet.js',
   '/assets/vendor/leaflet/images/layers.png',
@@ -262,6 +267,9 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin !== self.location.origin) return;
+
+  // V1.7 : pages publiques (inscription, mot de passe, retour de paiement) : jamais la coquille.
+  if (/\/(inscription|nouveau-mot-de-passe|paiement-retour)(\.php)?\/?$/.test(url.pathname)) return;
 
   // HTML : réseau d'abord pour ne jamais mélanger une page neuve à d'anciens fichiers.
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.php') {

@@ -20,7 +20,11 @@ final class Roles
      * Actions sans session (garde sautée) : santé, connexion, déconnexion.
      * Elles restent soumises à OriginGuard et au RateLimiter.
      */
-    public const PUBLIQUES = ['ping', 'auth.login', 'auth.logout'];
+    public const PUBLIQUES = [
+        'ping', 'auth.login', 'auth.logout',
+        // V1.7 : inscription et mot de passe oublié.
+        'inscription.etat', 'inscription.siren', 'inscription.adresse', 'inscription.envoyer', 'inscription.renvoyer', 'inscription.valider', 'auth.mdp.demander', 'auth.mdp.lien', 'auth.mdp.changer',
+    ];
 
     /**
      * Audit SEC-04 : TOUTE action routée doit figurer ici. Une action absente
@@ -37,6 +41,15 @@ final class Roles
         'auth.logout' => self::SESSION_BASE,
         'auth.me' => self::SESSION_BASE,
         'auth.password' => self::SESSION_BASE,
+        'inscription.etat' => self::SESSION_BASE,
+        'inscription.siren' => self::SESSION_BASE,
+        'inscription.adresse' => self::SESSION_BASE,
+        'inscription.envoyer' => self::SESSION_BASE,
+        'inscription.renvoyer' => self::SESSION_BASE,
+        'inscription.valider' => self::SESSION_BASE,
+        'auth.mdp.demander' => self::SESSION_BASE,
+        'auth.mdp.lien' => self::SESSION_BASE,
+        'auth.mdp.changer' => self::SESSION_BASE,
         'compte.domicile' => self::TOUS,
         'auth.apercu.comptes' => self::TOUS,
         'auth.apercu.start' => self::TOUS,
@@ -185,6 +198,8 @@ final class Roles
         // (le cookie est retiré même si la session a déjà expiré).
         'auth.logout',
         'client.erreur',
+        'inscription.envoyer', 'inscription.renvoyer', 'inscription.valider',
+        'auth.mdp.demander', 'auth.mdp.changer',
         'stats.reco.ignorer',
         'auth.password',
         'compte.domicile',
