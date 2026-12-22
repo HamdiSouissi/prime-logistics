@@ -93,6 +93,12 @@ $pdo->prepare("INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectatio
     ->execute([$tourTerm, $ent, $chA, $affTerm, $ttA, $today, "$today 05:00:00", "$today 08:00:00"]);
 $pdo->prepare("INSERT INTO arrets (id, entreprise_id, tournee_id, lieu_id, position, lieu_nom, lieu_adresse, statut, motif_echec) VALUES (?, ?, ?, ?, 0, 'Point Libre', '40 Rue Garibaldi', 'echec', 'Fermé')")
     ->execute([$arretEchec, $ent, $tourTerm, $lLibre]);
+$protoId = '77777777-7777-4777-8777-000000000001';
+$livId = '88888888-8888-4888-8888-000000000001';
+$pdo->prepare("INSERT INTO protocoles (id, entreprise_id, code, nom, version, actif, definition) VALUES (?, ?, 'magasin', 'Magasin', 1, 1, '{}')")
+    ->execute([$protoId, $ent]);
+$pdo->prepare("INSERT INTO livraisons (id, entreprise_id, arret_id, protocole_id, protocole_version, statut, etape_courante, etapes_validees, ouverte_le, verrouille_le) VALUES (?, ?, ?, ?, 1, 'echec', 'echec', '[]', ?, ?)")
+    ->execute([$livId, $ent, $arretEchec, $protoId, "$today 06:10:00", "$today 06:15:00"]);
 
 $cfgPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pl-cfg-v16-e2e-' . getmypid() . '.php';
 $cfg = sprintf(<<<'PHP'
@@ -250,7 +256,9 @@ try {
   await page.locator('#tourtype-screen button:has-text("Magasin Deux")').first().click();
   await page.waitForTimeout(350);
   await page.locator('.lg-panel button:has-text("Déplacer vers une autre tournée")').click();
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(450);
+  await page.locator('.lg-panel button:has-text("Continuer")').click();
+  await page.waitForTimeout(450);
   await page.locator('.lg-panel button.dp-ligne:has-text("Tournée Beta")').click();
   await page.locator('.lg-panel button:has-text("Déplacer vers Tournée Beta")').click();
   await page.waitForTimeout(600);
@@ -331,12 +339,9 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
 
-  // M4 : ouvre la fiche de livraison de l'arrêt en échec -> clic « ⇄ Déplacer » -> Beta
-  await page.evaluate(async (arretId) => {
-    const m = await import('/assets/js/livraison/fiche.js');
-    await m.ouvrirFicheLivraison({ arretId });
-  }, ctxData.arretEchec);
-  await page.waitForTimeout(600);
+  // M4 : ouvre la fiche de livraison de l'arrêt en échec par un VRAI clic -> clic « ⇄ Déplacer » -> Beta
+  await page.locator('#historique-screen .hi-arret.is-echec .hi-arret__nom').first().click();
+  await page.waitForSelector('.lg-fiche', { timeout: 8000 });
   const btnDepFiche = page.locator('.lg-fiche button:has-text("Déplacer")').first();
   if (await btnDepFiche.count()) {
     await btnDepFiche.click();
@@ -495,7 +500,36 @@ try {
     }
   });
 
-  // Simule une tournée prête avec 1 point serveur (l1) + 1 point ajouté par le chauffeur (local-extra),
+  // Intercepte optimize pour fournir un routage déterministe (OSRM test est coupé) et prouver le recalcul réel
+  let appelsOptimizeM9 = 0;
+  await pageM.route(/action=optimize/, async (route) => {
+    appelsOptimizeM9 += 1;
+    const bodyReq = route.request().postDataJSON() ?? {};
+    const stopsReq = Array.isArray(bodyReq.stops) ? bodyReq.stops : [];
+    const fixed = Array.isArray(bodyReq.fixed_order) ? bodyReq.fixed_order : null;
+    const ordered = fixed
+      ? fixed.map((id) => stopsReq.find((s) => s.id === id)).filter(Boolean)
+      : stopsReq;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        data: {
+          method: fixed ? 'manual' : 'tsp',
+          stops: ordered,
+          order: ordered.map((_, i) => i),
+          duration: 2400,
+          distance: 15000,
+          geometry: [[4.83, 45.73], ...ordered.map((s) => [s.lng, s.lat])],
+          legs: ordered.map((s) => ({ distance: 5000, duration: 800, geometry: [[4.83, 45.73], [s.lng, s.lat]] })),
+          prediction: { departAtPlanned: bodyReq.depart_at, endAtPredicted: `${ctxData.today}T08:45:00`, etaAt: ordered.map(() => `${ctxData.today}T07:00:00`), drivingS: 1600, serviceS: 800 },
+        },
+      }),
+    });
+  });
+
+  // Simule une tournée prête avec 1 point serveur (l1) + 1 point ajouté par le chauffeur (local-chauffeur),
   // utilisateur sur SETTINGS, puis le bureau ajoute l2 dans tours.today :
   const resM9 = await pageM.evaluate(async ({ affA, l1 }) => {
     const { SCREENS, getState, setState } = await import('/assets/js/state.js');
@@ -509,7 +543,13 @@ try {
         { id: 's-srv-1', placeId: l1, label: '10 Rue', secondary: 'Magasin Un', lat: 45.764, lng: 4.835 },
         { id: 's-loc-1', placeId: 'local-chauffeur', label: 'Point Perso', secondary: 'Ajout Chauffeur', lat: 45.75, lng: 4.84 },
       ],
-      tour: { affectationId: affA, stops: [], totals: {} },
+      tour: {
+        affectationId: affA,
+        order: ['s-srv-1', 's-loc-1'],
+        serveurPlaceIds: [l1],
+        total_distance_m: 5000,
+        legs: [{ distance: 2500 }, { distance: 2500 }],
+      },
       liveTour: null,
       tourEdit: null,
     });
@@ -526,22 +566,34 @@ $pdo->exec("DELETE FROM affectations_points WHERE affectation_id = '${ctxData.af
     const { getState } = await import('/assets/js/state.js');
     const affMod = await import('/assets/js/affectations.js');
     const toursApres = await affMod.chargerToursAujourdhui(true);
-    await new Promise((r) => setTimeout(r, 600));
+    for (let i = 0; i < 30; i += 1) {
+      if ((getState().tour?.order?.length ?? 0) === 3) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
     const st = getState();
     return {
       screen: st.screen,
       placeIds: (st.stops ?? []).map((s) => s.placeId),
+      tourOrderLen: st.tour?.order?.length ?? 0,
+      tourDistance: st.tour?.total_distance_m ?? 0,
+      tourLegsLen: st.tour?.legs?.length ?? 0,
+      tourServeurIds: st.tour?.serveurPlaceIds ?? [],
       aConfirm: Boolean(document.querySelector('.pl-dialog, [role="alertdialog"]')),
       toursServeur: (toursApres ?? []).map((t) => ({ id: t.affectation_id, statut: t.statut, nb: (t.places ?? []).length })),
     };
   });
-  check('M9. recalcul garde l’écran affiché (settings), sans confirmation, avec point ajouté par le chauffeur conservé',
+  check('M9. recalcul silencieux : tournée réellement recalculée (optimize + tour.order/distance/legs), écran conservé, point chauffeur gardé',
     resM9.screenAvant === 'settings'
     && apresM9.screen === 'settings'
     && !apresM9.aConfirm
+    && appelsOptimizeM9 >= 1
+    && apresM9.tourOrderLen === 3
+    && apresM9.tourLegsLen === 3
+    && apresM9.tourDistance === 15000
     && apresM9.placeIds.includes('local-chauffeur')
-    && apresM9.placeIds.includes(ctxData.l2),
-    JSON.stringify(apresM9)
+    && apresM9.placeIds.includes(ctxData.l2)
+    && apresM9.tourServeurIds.includes(ctxData.l2),
+    JSON.stringify({ appelsOptimizeM9, ...apresM9 })
   );
   await ctxM.close();
 } finally {
