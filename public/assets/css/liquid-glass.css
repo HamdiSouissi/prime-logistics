@@ -11861,6 +11861,7 @@ body.role-bureau #bureau-root > .tl-pts-win {
   height: 46px;
   display: flex;
   align-items: center;
+  padding-right: 16px;
   justify-content: space-between;
   padding: 0 16px;
 }
@@ -13262,7 +13263,7 @@ html.carte-en-mouvement #lg-dock {
 /* ===== V1.6 — Lettre de voiture ===== */
 .lv-conteneur { display: flex; flex-direction: column; gap: 12px; }
 .lv-corps { display: flex; flex-direction: column; gap: 10px; }
-.lv-actions { display: flex; flex-wrap: wrap; gap: 8px; position: sticky; bottom: 0; padding-top: 8px; }
+.lv-actions { display: flex; flex-wrap: wrap; gap: 8px; position: sticky; bottom: 0; padding: 8px 0 4px; background: rgba(255,255,255,.92); }
 .lv-btn { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid rgba(120,120,128,.35); background: rgba(255,255,255,.7); font: inherit; font-weight: 600; cursor: pointer; }
 .lv-btn--principal { background: #0A84FF; border-color: #0A84FF; color: #fff; }
 .lv-btn[disabled] { opacity: .45; cursor: not-allowed; }
