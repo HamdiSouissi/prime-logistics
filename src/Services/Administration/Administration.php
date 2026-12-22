@@ -26,7 +26,7 @@ final class Administration
     private const MOTIFS = ['paiement' => 'Paiement non reçu', 'demande' => 'Demande du client', 'usage' => 'Usage non conforme', 'autre' => 'Autre motif'];
     private const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
-    /** @param array{id: string, nom: string} $auteur */
+    /** @param array{id: ?string, nom: string} $auteur */
     public function __construct(private readonly \PDO $pdo, private readonly array $auteur)
     {
     }
@@ -631,17 +631,28 @@ final class Administration
             if (empty($a['desactive_le'])) {
                 throw new \DomainException('Cette entreprise n’est pas désactivée.');
             }
-            $this->executer('UPDATE abonnements SET desactive_le = NULL, desactive_motif = NULL, desactive_message = NULL WHERE entreprise_id = ?', [$id]);
-
-            return $this->consigner('entreprise.reactivee', $id, null, 'Réactivée', $this->auxAdmins(
-                $id,
-                $entreprise['nom'] . ' est de nouveau active',
-                'C’est reparti, {prenom}.',
-                'Tous les comptes de votre entreprise peuvent se connecter. Rien n’a été perdu.'
-            ));
+            return $this->lever($id, (string) $entreprise['nom'], 'Réactivée');
         });
 
         return $this->expedier($journal);
+    }
+
+    /** Paiement confirmé par Stripe : à appeler dans la transaction ; renvoie la ligne du journal à expédier. */
+    public function leverApresPaiement(string $id): int
+    {
+        return $this->lever($id, (string) $this->entreprise($id)['nom'], 'Réactivée après paiement');
+    }
+
+    private function lever(string $id, string $nom, string $texte): int
+    {
+        $this->executer('UPDATE abonnements SET desactive_le = NULL, desactive_motif = NULL, desactive_message = NULL WHERE entreprise_id = ?', [$id]);
+
+        return $this->consigner('entreprise.reactivee', $id, null, $texte, $this->auxAdmins(
+            $id,
+            $nom . ' est de nouveau active',
+            'C’est reparti, {prenom}.',
+            'Tous les comptes de votre entreprise peuvent se connecter. Rien n’a été perdu.'
+        ));
     }
 
     // ------------------------------------------------------------------ Comptes

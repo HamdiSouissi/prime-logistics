@@ -52,7 +52,11 @@ try {
     if ($deja->fetchColumn() !== null) {
         $repondre(200, 'Déjà traité.');
     }
-    (new Webhook($pdo, $service))->traiter($evenement['type'], (array) ($evenement['data']['object'] ?? []));
+    (new Webhook($pdo, $service))->traiter(
+        $evenement['type'],
+        (array) ($evenement['data']['object'] ?? []),
+        (array) ($evenement['data']['previous_attributes'] ?? [])
+    );
     $pdo->prepare('UPDATE stripe_evenements SET traite_le = NOW(), erreur = NULL WHERE id = ?')->execute([$evenement['id']]);
 } catch (\Throwable $erreur) {
     error_log('Webhook Stripe ' . $evenement['type'] . ' : ' . $erreur->getMessage());

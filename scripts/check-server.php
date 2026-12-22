@@ -45,12 +45,12 @@ foreach (['pdo_mysql', 'curl', 'zip', 'mbstring', 'openssl'] as $extension) {
 }
 
 // 3. Connexion MySQL (nécessite config/config.php, jamais affiché).
-$configPath = __DIR__ . '/../config/config.php';
-if (!is_file($configPath)) {
+// Configuration déjà chargée par bootstrap (PRIME_LOGISTICS_CONFIG pour les tests).
+$config = Config::all();
+if (getenv('PRIME_LOGISTICS_CONFIG') === false && !is_file(__DIR__ . '/../config/config.php')) {
     $ligne(false, 'Configuration', 'config/config.php absent');
 } else {
     try {
-        $config = require $configPath;
         if (!Database::available($config)) {
             $ligne(false, 'Connexion MySQL', 'bloc `db` absent de la configuration');
         } else {
@@ -90,7 +90,7 @@ $storage = __DIR__ . '/../storage';
 $ligne(is_dir($storage) && is_writable($storage), 'Écriture dans storage/');
 
 // 7. V1.7 : migration 025, e-mails, Stripe, facturation, pages légales.
-if (is_file($configPath) && isset($config) && Database::available($config)) {
+if ($config !== [] && Database::available($config)) {
     try {
         $base = Database::get($config);
         $base->query('SELECT 1 FROM abonnements LIMIT 1');
@@ -100,20 +100,31 @@ if (is_file($configPath) && isset($config) && Database::available($config)) {
         $ligne(false, 'Migration 025', 'à appliquer');
     }
 }
-$ligne(Mailer::depuisConfig()->configure(), 'E-mails (bloc mail)');
 $stripe = StripeClient::depuisConfig();
-$ligne($stripe->refus() === null, 'Stripe : clé', $stripe->refus() ?? ($stripe->modeTest() ? 'mode test' : 'mode réel'));
-$ligne($stripe->secretWebhook() !== '', 'Stripe : secret du webhook');
-$facturation = (array) Config::get('facturation', []);
-$ligne((float) ($facturation['tva_taux'] ?? 20) <= 0 || $stripe->tauxTvaId() !== '', 'Stripe : taux de TVA (stripe.taux_tva_id)');
-foreach (['raison_sociale', 'adresse', 'siret', 'tva_intra', 'capital', 'rcs_ville', 'penalites_taux'] as $champ) {
-    $ligne(trim((string) ($facturation[$champ] ?? '')) !== '', 'Facturation : ' . $champ);
-}
 $ouverte = Config::get('inscription.ouverte', false) === true;
+// Tant que rien n'est vendu (inscription fermée, aucune clé réelle), les réglages à venir
+// sont annoncés sans bloquer le déploiement.
+$exige = $ouverte || str_contains((string) Config::get('stripe.cle_secrete', ''), '_live_');
+$reglage = static function (bool $ok, string $libelle, string $detail = '') use ($ligne, $exige): void {
+    if ($ok || $exige) {
+        $ligne($ok, $libelle, $detail);
+
+        return;
+    }
+    echo 'À REMPLIR ' . $libelle . ($detail !== '' ? ' — ' . $detail : '') . "\n";
+};
+$reglage(Mailer::depuisConfig()->configure(), 'E-mails (bloc mail)');
+$reglage($stripe->refus() === null, 'Stripe : clé', $stripe->refus() ?? ($stripe->modeTest() ? 'mode test' : 'mode réel'));
+$reglage($stripe->secretWebhook() !== '', 'Stripe : secret du webhook');
+$facturation = (array) Config::get('facturation', []);
+$reglage((float) ($facturation['tva_taux'] ?? 20) <= 0 || $stripe->tauxTvaId() !== '', 'Stripe : taux de TVA (stripe.taux_tva_id)');
+foreach (['raison_sociale', 'adresse', 'siret', 'tva_intra', 'capital', 'rcs_ville', 'penalites_taux'] as $champ) {
+    $reglage(trim((string) ($facturation[$champ] ?? '')) !== '', 'Facturation : ' . $champ);
+}
 foreach (['cgv', 'confidentialite', 'mentions'] as $page) {
     $adresse = (string) (Config::get('legal', [])[$page] ?? '');
     $code = $adresse === '' ? 0 : codeFinal($adresse);
-    $ligne($code === 200, 'Page légale ' . $page, 'code ' . $code);
+    $reglage($code === 200, 'Page légale ' . $page, 'code ' . $code);
     if ($code !== 200 && $ouverte) {
         echo "ERREUR : l'inscription est ouverte alors que la page « $page » ne répond pas. Mettez inscription.ouverte à false.\n";
     }

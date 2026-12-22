@@ -5,6 +5,7 @@ namespace PrimeLogistics\Services\Stripe;
 
 use PrimeLogistics\Config;
 use PrimeLogistics\Support\HttpClient;
+use PrimeLogistics\Support\HttpClientRest;
 
 /**
  * Appels à l'API Stripe sans Composer. La version d'API est figée ici : dans cette version,
@@ -20,7 +21,7 @@ final class StripeClient
     public function __construct(
         private readonly array $config,
         private readonly bool $production,
-        private readonly HttpClient $http = new HttpClient()
+        private readonly HttpClientRest $http = new HttpClient()
     ) {
     }
 

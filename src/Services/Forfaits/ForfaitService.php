@@ -40,7 +40,11 @@ final class ForfaitService
             );
             $statement->execute([$entrepriseId]);
             $ligne = $statement->fetch(\PDO::FETCH_ASSOC);
-        } catch (\PDOException) {
+        } catch (\PDOException $erreur) {
+            if (!self::schemaAbsent($erreur)) {
+                throw $erreur; // Interblocage, coupure… : jamais un accès illimité par erreur.
+            }
+
             return self::ligneInterne($entrepriseId); // Migration 025 pas encore passée.
         }
         if ($ligne === false) {
@@ -50,6 +54,12 @@ final class ForfaitService
         }
 
         return $ligne;
+    }
+
+    /** Table ou colonne absente (migration pas encore passée), et rien d'autre. */
+    public static function schemaAbsent(\PDOException $erreur): bool
+    {
+        return in_array((int) ($erreur->errorInfo[1] ?? 0), [1146, 1054], true);
     }
 
     public static function journaliserSansLigne(string $entrepriseId): void
@@ -72,6 +82,13 @@ final class ForfaitService
         $maintenant ??= new \DateTimeImmutable();
         $fin = !empty($ligne['fin_le']) ? new \DateTimeImmutable((string) $ligne['fin_le']) : null;
         $mode = (string) ($ligne['mode'] ?? 'aucun');
+
+        // Offre plus courte que la période déjà payée chez Stripe : l'accès reste jusqu'à son terme.
+        if ($mode === 'offert' && in_array((string) ($ligne['stripe_statut'] ?? ''), ['active', 'trialing'], true)
+            && (empty($ligne['resiliation_le']) || new \DateTimeImmutable((string) $ligne['resiliation_le']) > $maintenant)
+        ) {
+            return 'actif';
+        }
 
         if ($forfait === 'essai' || $mode === 'offert' || $mode === 'aucun') {
             return $fin === null || $fin > $maintenant ? 'actif' : 'lecture_seule';

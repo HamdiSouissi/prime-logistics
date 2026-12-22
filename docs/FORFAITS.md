@@ -27,7 +27,7 @@ vide, tout paiement réel est refusé.** `tva_taux = 0` : mention art. 293 B du 
    `2026-12-16.endive`, et copier son secret `whsec_…` dans `stripe.secret_webhook`.
 
 Événements à cocher : `checkout.session.completed`, `checkout.session.async_payment_failed`,
-`customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
+`customer.updated`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`,
 `invoice.finalized`, `invoice.finalization_failed`, `invoice.paid`, `invoice.payment_failed`,
 `invoice.payment_action_required`, `charge.refunded`, `charge.dispute.created`.
 

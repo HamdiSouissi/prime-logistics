@@ -82,7 +82,7 @@ final class SessionsRepository
                 $row = $statement->fetch(\PDO::FETCH_ASSOC);
                 break;
             } catch (\PDOException $erreur) {
-                if ($indice === count($essais) - 1) {
+                if ($indice === count($essais) - 1 || !\PrimeLogistics\Services\Forfaits\ForfaitService::schemaAbsent($erreur)) {
                     throw $erreur;
                 }
             }

@@ -140,23 +140,43 @@ $router->register('inscription.valider', static function (Request $request) use 
 
 $router->register('auth.mdp.demander', static function (Request $request) use ($pdoPublic, $limiterParHeure): void {
     $limiterParHeure($request, 'mdp-demander', 5);
+    $debut = microtime(true);
     $email = is_string($request->json()['email'] ?? null) ? mb_strtolower(trim($request->json()['email'])) : '';
+    $envoi = null;
     if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $pdo = $pdoPublic();
         $statement = $pdo->prepare('SELECT id, email FROM utilisateurs WHERE email = ? AND actif = 1 ORDER BY derniere_connexion DESC LIMIT 1');
         $statement->execute([$email]);
         $compte = $statement->fetch(PDO::FETCH_ASSOC);
         if ($compte !== false) {
-            try {
-                (new Courriels($pdo))->motDePasse((string) $compte['id'], (string) $compte['email'], 'oubli');
-            } catch (Throwable $erreur) {
-                (new Logger(__DIR__ . '/../../storage/logs'))->log('error', 'Lien de mot de passe non envoyé', [
-                    'type' => get_class($erreur),
-                ]);
-            }
+            $envoi = static function () use ($pdo, $compte): void {
+                try {
+                    (new Courriels($pdo))->motDePasse((string) $compte['id'], (string) $compte['email'], 'oubli');
+                } catch (Throwable $erreur) {
+                    (new Logger(__DIR__ . '/../../storage/logs'))->log('error', 'Lien de mot de passe non envoyé', [
+                        'type' => get_class($erreur),
+                    ]);
+                }
+            };
         }
     }
-    // Réponse identique, que le compte existe ou non.
+    // Réponse identique, et aussi rapide, que le compte existe ou non : l'e-mail part
+    // après la réponse ; si le serveur ne sait pas le faire, la durée est égalisée.
+    $terminer = function_exists('fastcgi_finish_request') ? 'fastcgi_finish_request'
+        : (function_exists('litespeed_finish_request') ? 'litespeed_finish_request' : null);
+    if ($terminer !== null) {
+        register_shutdown_function(static function () use ($terminer, $envoi): void {
+            $terminer();
+            if ($envoi !== null) {
+                $envoi();
+            }
+        });
+    } else {
+        if ($envoi !== null) {
+            $envoi();
+        }
+        usleep((int) max(0, (3.0 - (microtime(true) - $debut)) * 1_000_000));
+    }
     Response::success(['demande' => true]);
 });
 

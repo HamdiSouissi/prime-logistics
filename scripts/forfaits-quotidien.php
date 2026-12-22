@@ -82,9 +82,11 @@ foreach ($lignes("SELECT * FROM abonnements WHERE forfait <> 'interne' AND mode 
 $stripe = AbonnementStripe::depuisConfig($pdo);
 if ($stripe->stripe->refus() === null) {
     $factures = new Facturation($pdo, $stripe);
-    foreach ($lignes('SELECT entreprise_id, stripe_client, stripe_abonnement, stripe_statut FROM abonnements WHERE stripe_client IS NOT NULL') as $a) {
+    foreach ($lignes('SELECT entreprise_id, stripe_client, stripe_abonnement, stripe_statut, impaye_depuis, desactive_motif FROM abonnements WHERE stripe_client IS NOT NULL') as $a) {
         try {
-            if (!empty($a['stripe_abonnement']) && !in_array($a['stripe_statut'], ['canceled', 'incomplete_expired'], true)) {
+            // Un abonnement arrêté est relu aussi s'il attend un paiement (webhook perdu).
+            $attendu = !empty($a['impaye_depuis']) || $a['desactive_motif'] === 'paiement';
+            if (!empty($a['stripe_abonnement']) && ($attendu || !in_array($a['stripe_statut'], ['canceled', 'incomplete_expired'], true))) {
                 $stripe->synchroniser((string) $a['stripe_abonnement']);
             }
             foreach ($stripe->stripe->get('/v1/invoices', ['customer' => $a['stripe_client'], 'status' => 'paid', 'limit' => 24])['data'] ?? [] as $invoice) {

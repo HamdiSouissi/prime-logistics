@@ -30,8 +30,9 @@ final class Facturation
     private function numero(string $type): string
     {
         $annee = (int) date('Y');
-        $this->pdo->prepare('INSERT IGNORE INTO factures_compteurs (type, annee, dernier) VALUES (?, ?, 0)')->execute([$type, $annee]);
-        $this->pdo->prepare('UPDATE factures_compteurs SET dernier = dernier + 1 WHERE type = ? AND annee = ?')->execute([$type, $annee]);
+        // Une seule instruction : le verrou exclusif est pris d'emblée, sans interblocage entre créations simultanées.
+        $this->pdo->prepare('INSERT INTO factures_compteurs (type, annee, dernier) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE dernier = dernier + 1')
+            ->execute([$type, $annee]);
         $lecture = $this->pdo->prepare('SELECT dernier FROM factures_compteurs WHERE type = ? AND annee = ?');
         $lecture->execute([$type, $annee]);
 
@@ -42,10 +43,11 @@ final class Facturation
      * Crée notre facture pour une facture Stripe finalisée, ou met son état à jour.
      * Sans effet si le montant est nul.
      */
-    public function depuisStripe(string $factureStripeId, bool $echec = false): void
+    public function depuisStripe(string $factureStripeId): void
     {
-        $stripe = $this->abonnements->stripe->get('/v1/invoices/' . rawurlencode($factureStripeId));
-        $statut = ($stripe['status'] ?? '') === 'paid' ? 'payee' : ($echec ? 'echec' : 'en_cours');
+        // L'état se déduit de la facture relue, jamais du type d'événement : ils arrivent dans le désordre.
+        $stripe = $this->abonnements->stripe->get('/v1/invoices/' . rawurlencode($factureStripeId), ['expand' => ['payments.data.payment.payment_intent']]);
+        $statut = self::statut($stripe);
         $payeeLe = !empty($stripe['status_transitions']['paid_at']) ? date('Y-m-d H:i:s', (int) $stripe['status_transitions']['paid_at']) : null;
 
         $existante = $this->pdo->prepare('SELECT id, statut FROM factures WHERE stripe_facture = ?');
@@ -155,6 +157,30 @@ final class Facturation
             throw $erreur; // Numéro doublé ou base en cause : Stripe renverra l'événement.
         }
         $this->envoyer($id);
+    }
+
+    /** @param array<string, mixed> $facture Facture Stripe, paiements développés. */
+    private static function statut(array $facture): string
+    {
+        $etat = (string) ($facture['status'] ?? '');
+        if ($etat === 'paid') {
+            return 'payee';
+        }
+        if ($etat === 'void') {
+            return 'annulee';
+        }
+        if ($etat === 'uncollectible') {
+            return 'echec';
+        }
+        $intentions = [];
+        foreach ($facture['payments']['data'] ?? [] as $paiement) {
+            $intentions[] = (string) ($paiement['payment']['payment_intent']['status'] ?? '');
+        }
+        if (in_array('processing', $intentions, true) || empty($facture['attempted'])) {
+            return 'en_cours';
+        }
+
+        return array_intersect($intentions, ['requires_payment_method', 'requires_action', 'canceled']) !== [] ? 'echec' : 'en_cours';
     }
 
     /** Avoir lié à la facture d'origine, pour la part remboursée pas encore couverte. */

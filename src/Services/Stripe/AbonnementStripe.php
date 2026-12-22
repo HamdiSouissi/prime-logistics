@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services\Stripe;
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Administration\Administration;
 use PrimeLogistics\Services\Emails\Courriels;
 use PrimeLogistics\Services\Forfaits\CatalogueForfaits;
 
@@ -358,17 +359,20 @@ final class AbonnementStripe
             return;
         }
 
+        // Paiement : on demande à Stripe s'il reste une facture due (hors verrou, appel réseau).
+        $suivi = $this->ligne($entrepriseId);
+        $bloque = !empty($suivi['desactive_le']) && $suivi['desactive_motif'] === 'paiement';
+        $due = $confirme || $bloque || !empty($suivi['impaye_depuis']) ? $this->factureDue($client) : null;
+        $regle = $bloque && $due === false && $this->payeeDepuis($client, (int) strtotime((string) $suivi['desactive_le']));
+        $journal = null;
+
         $this->pdo->beginTransaction();
         try {
             $avant = $this->ligne($entrepriseId, true);
             $courant = (string) ($avant['stripe_abonnement'] ?? '');
             $statut = (string) $abonnement['status'];
-            // Un ancien abonnement terminé ne remplace jamais celui en cours.
-            if ($courant !== '' && $courant !== $abonnementId && in_array($statut, [...self::TERMINES, 'incomplete'], true) && !$mandatValide) {
-                $this->pdo->commit();
-
-                return;
-            }
+            // Un ancien abonnement terminé ne remplace jamais celui en cours (mais son paiement compte).
+            $ancien = $courant !== '' && $courant !== $abonnementId && in_array($statut, [...self::TERMINES, 'incomplete'], true) && !$mandatValide;
             $ouvert = in_array($statut, ['active', 'trialing'], true) || ($mandatValide && $statut === 'incomplete');
             $fin = (int) ($element['current_period_end'] ?? 0);
             $resiliation = !empty($abonnement['cancel_at']) ? (int) $abonnement['cancel_at']
@@ -384,7 +388,7 @@ final class AbonnementStripe
             if ($moyen !== null) {
                 $maj['moyen_paiement'] = $moyen;
             }
-            if ($confirme || in_array($statut, self::TERMINES, true)) {
+            if ($due === false || in_array($statut, self::TERMINES, true)) {
                 $maj['impaye_depuis'] = null;
             } elseif ($statut === 'past_due' && empty($avant['impaye_depuis'])) {
                 $maj['impaye_depuis'] = date('Y-m-d H:i:s');
@@ -417,16 +421,78 @@ final class AbonnementStripe
                 $maj += ['forfait_prevu' => null, 'periodicite_prevue' => null, 'chauffeurs_prevus' => null, 'prevu_le' => null];
             }
 
-            $colonnes = implode(', ', array_map(static fn (string $c): string => "$c = ?", array_keys($maj)));
-            $this->pdo->prepare("UPDATE abonnements SET $colonnes WHERE entreprise_id = ?")
-                ->execute([...array_values($maj), $entrepriseId]);
+            if ($ancien) {
+                $maj = $due === false ? ['impaye_depuis' => null] : [];
+            }
+            if ($maj !== []) {
+                $colonnes = implode(', ', array_map(static fn (string $c): string => "$c = ?", array_keys($maj)));
+                $this->pdo->prepare("UPDATE abonnements SET $colonnes WHERE entreprise_id = ?")
+                    ->execute([...array_values($maj), $entrepriseId]);
+            }
             $apres = array_merge($avant, $maj);
+            // Client désactivé pour impayé qui a tout réglé : réactivé sans attendre Prime Logistics.
+            if ($regle && !empty($avant['desactive_le']) && $avant['desactive_motif'] === 'paiement') {
+                $journal = $this->administration()->leverApresPaiement($entrepriseId);
+            }
             $this->pdo->commit();
         } catch (\Throwable $erreur) {
             $this->pdo->rollBack();
             throw $erreur;
         }
         $this->prevenir($entrepriseId, $avant, $apres);
+        if ($journal !== null) {
+            $this->administration()->expedier($journal);
+        }
+    }
+
+    private function administration(): Administration
+    {
+        return new Administration($this->pdo, ['id' => null, 'nom' => 'Stripe']);
+    }
+
+    /** Facture encore à régler chez Stripe. */
+    private function factureDue(string $client): bool
+    {
+        foreach (['open', 'uncollectible'] as $statut) {
+            if (($this->stripe->get('/v1/invoices', ['customer' => $client, 'status' => $statut, 'limit' => 1])['data'] ?? []) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Une facture a été réglée depuis cette date (un paiement ancien ne réactive rien). */
+    private function payeeDepuis(string $client, int $depuis): bool
+    {
+        foreach ($this->stripe->get('/v1/invoices', ['customer' => $client, 'status' => 'paid', 'limit' => 24])['data'] ?? [] as $facture) {
+            if ((int) ($facture['total'] ?? 0) > 0 && (int) ($facture['status_transitions']['paid_at'] ?? 0) >= $depuis) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Le portail Stripe change le moyen par défaut du client ; l'abonnement garde le sien
+     * tant qu'on ne le remplace pas.
+     */
+    public function adopterMoyen(string $client): void
+    {
+        $requete = $this->pdo->prepare('SELECT stripe_abonnement, stripe_statut FROM abonnements WHERE stripe_client = ?');
+        $requete->execute([$client]);
+        $ligne = $requete->fetch(\PDO::FETCH_ASSOC);
+        if ($ligne === false || empty($ligne['stripe_abonnement']) || in_array((string) $ligne['stripe_statut'], self::TERMINES, true)) {
+            return;
+        }
+        $moyen = $this->stripe->get('/v1/customers/' . rawurlencode($client))['invoice_settings']['default_payment_method'] ?? null;
+        if (!is_string($moyen) || $moyen === '') {
+            return;
+        }
+        $id = (string) $ligne['stripe_abonnement'];
+        $this->stripe->post('/v1/subscriptions/' . rawurlencode($id), ['default_payment_method' => $moyen]);
+        $this->synchroniser($id);
     }
 
     /** E-mails aux administrateurs, seulement sur un vrai changement. */

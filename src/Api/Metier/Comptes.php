@@ -68,6 +68,14 @@ $inviterCompte = static function (\PDO $pdo, array $session, array $compte): boo
     }
 };
 
+/**
+ * Le compte propriétaire (Prime Logistics) a des droits sur toutes les entreprises :
+ * aucun autre compte, même administrateur, ne peut en prendre le contrôle.
+ */
+$refuserCompteProtege = static function (): never {
+    Response::error('COMPTE_PROTEGE', 'Ce compte ne peut pas être modifié ici.', 403);
+};
+
 $router->register('users.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
     $users = new UtilisateursRepository($pdoDeSession($session), (string) $session['entreprise_id']);
@@ -143,7 +151,7 @@ $router->register('users.invitation.renvoyer', static function (Request $request
     ])]);
 });
 
-$router->register('users.update', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $emailAilleurs): void {
+$router->register('users.update', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $emailAilleurs, $refuserCompteProtege): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
@@ -170,6 +178,13 @@ $router->register('users.update', static function (Request $request) use ($sessi
     $cible = $users->find($id);
     if ($cible === null) {
         Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    // Propriétaire : lui seul change son nom et son téléphone, rien d'autre par cette route.
+    if (!empty($cible['proprietaire']) && ($id !== (string) $session['utilisateur']['id']
+        || (isset($fields['email']) && strcasecmp($fields['email'], (string) $cible['email']) !== 0)
+        || (isset($fields['role']) && $fields['role'] !== (string) $cible['role']))
+    ) {
+        $refuserCompteProtege();
     }
     if (isset($fields['email']) && ($autre = $users->findByEmail($fields['email'])) !== null
         && (string) $autre['id'] !== $id
@@ -220,14 +235,18 @@ $router->register('users.update', static function (Request $request) use ($sessi
     Response::success(['updated' => true]);
 });
 
-$router->register('users.reset_password', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $motDePasseTemporaire): void {
+$router->register('users.reset_password', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $motDePasseTemporaire, $refuserCompteProtege): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
     $pdo = $pdoDeSession($session);
     $users = new UtilisateursRepository($pdo, (string) $session['entreprise_id']);
-    if ($users->find($id) === null) {
+    $cible = $users->find($id);
+    if ($cible === null) {
         Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    if (!empty($cible['proprietaire'])) {
+        $refuserCompteProtege();
     }
     $temporaire = $motDePasseTemporaire();
     $users->update($id, [
@@ -239,7 +258,7 @@ $router->register('users.reset_password', static function (Request $request) use
     Response::success(['temporary_password' => $temporaire]); // affiché une seule fois
 });
 
-$router->register('users.deactivate', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+$router->register('users.deactivate', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $refuserCompteProtege): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
@@ -251,6 +270,9 @@ $router->register('users.deactivate', static function (Request $request) use ($s
     $cible = $users->find($id);
     if ($cible === null) {
         Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    if (!empty($cible['proprietaire'])) {
+        $refuserCompteProtege();
     }
     if ((string) $cible['role'] === 'admin' && (int) $cible['actif'] === 1 && $users->countAdminsActifs() <= 1) {
         Response::error('LAST_ADMIN', 'Impossible de désactiver le dernier administrateur actif.', 409);

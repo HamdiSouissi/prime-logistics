@@ -39,8 +39,11 @@ final class Webhook
         return false;
     }
 
-    /** @param array<string, mixed> $objet */
-    public function traiter(string $type, array $objet): void
+    /**
+     * @param array<string, mixed> $objet
+     * @param array<string, mixed> $avant valeurs remplacées (`previous_attributes` des événements `.updated`)
+     */
+    public function traiter(string $type, array $objet, array $avant = []): void
     {
         $id = (string) ($objet['id'] ?? '');
         switch ($type) {
@@ -56,6 +59,12 @@ final class Webhook
                     $this->abonnements->synchroniser($objet['subscription']);
                 }
                 break;
+            case 'customer.updated':
+                // Seulement si le moyen de paiement par défaut vient de changer (portail Stripe).
+                if (isset($avant['invoice_settings'])) {
+                    $this->abonnements->adopterMoyen($id);
+                }
+                break;
             case 'customer.subscription.created':
             case 'customer.subscription.updated':
             case 'customer.subscription.deleted':
@@ -68,7 +77,7 @@ final class Webhook
                 $abonnement = $objet['parent']['subscription_details']['subscription'] ?? null;
                 if (is_string($abonnement)) {
                     $this->abonnements->synchroniser($abonnement, false, $type === 'invoice.paid');
-                    $this->factures()->depuisStripe($id, $type === 'invoice.payment_failed');
+                    $this->factures()->depuisStripe($id);
                 }
                 break;
             case 'invoice.finalization_failed':
