@@ -872,6 +872,23 @@ async function replanRemaining({ fixedOrder = null, signal = null } = {}) {
 }
 
 /** Réoptimise les arrêts restants depuis la position actuelle, avec le trafic. */
+/**
+ * V1.6 (M11) — Recalcule tracé, heures de passage et fin prévue après ajout ou retrait d'un point
+ * par le bureau pendant une tournée en cours, sans modifier l'ordre reçu du serveur.
+ */
+export async function recalculerApresModificationPoints() {
+  const tour = getState().liveTour;
+  if (!tour || tour.status !== 'in_progress') return null;
+  const split = liveSplit(tour);
+  const fixedOrder = split.movable.map((s) => s.id);
+  if (fixedOrder.length === 0) return null;
+  try {
+    return await replanRemaining({ fixedOrder });
+  } catch {
+    return null;
+  }
+}
+
 export async function recalculateTraffic(bouton = null) {
   const tour = getState().liveTour;
   const restants = (tour?.stops ?? []).filter((s) => ['pending', 'en_route', 'arrived'].includes(s.status)).length;

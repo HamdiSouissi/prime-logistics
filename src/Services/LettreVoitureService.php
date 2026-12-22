@@ -476,6 +476,7 @@ final class LettreVoitureService
             'manquants' => $manquants,
             'empreinte' => self::empreinte($donnees),
             'affectation_id' => (string) $aff['id'],
+            'livraisons' => $this->livraisonsPubliques(['tournee_id' => $tournee['id'] ?? null, 'affectation_id' => (string) $aff['id']], $donnees),
             'affectation' => $aff,
             'tournee' => $tournee,
         ];
@@ -563,7 +564,7 @@ final class LettreVoitureService
     {
         $donnees = is_string($l['donnees'] ?? null) ? json_decode((string) $l['donnees'], true) : ($l['donnees'] ?? []);
 
-        return [
+        $pub = [
             'id' => (string) $l['id'],
             'numero' => (string) $l['numero'],
             'type' => (string) $l['type'],
@@ -574,6 +575,9 @@ final class LettreVoitureService
             'etabli_le' => (string) $l['etabli_le'],
             'donnees' => is_array($donnees) ? $donnees : [],
         ];
+        $pub['livraisons'] = $this->livraisonsPubliques($l, $pub['donnees']);
+
+        return $pub;
     }
 
     /**
@@ -638,11 +642,32 @@ final class LettreVoitureService
         return $pub;
     }
 
+    /** @return array<string, array<string, mixed>> par lieu_id (version publique sans chemin disque) */
+    private function livraisonsPubliques(array $l, array $donnees): array
+    {
+        $out = [];
+        foreach ($this->livraisonsDe($l, $donnees) as $lieuId => $info) {
+            $out[$lieuId] = [
+                'heure' => $info['heure'],
+                'responsable' => $info['responsable'],
+                'livree' => $info['livree'],
+                'signature_media_id' => $info['signature_media_id'] ?? null,
+            ];
+        }
+
+        return $out;
+    }
+
     /** @return array<string, array<string, mixed>> par lieu_id */
     private function livraisonsDe(array $l, array $donnees): array
     {
         $resultat = [];
-        if ($l['tournee_id'] === null) {
+        $tourneeId = isset($l['tournee_id']) && $l['tournee_id'] !== null ? (string) $l['tournee_id'] : null;
+        if ($tourneeId === null && !empty($l['affectation_id'])) {
+            $t = $this->ligne('SELECT id FROM tournees WHERE entreprise_id = ? AND affectation_id = ? ORDER BY cree_le DESC LIMIT 1', [$this->entrepriseId, (string) $l['affectation_id']]);
+            $tourneeId = $t !== null ? (string) $t['id'] : null;
+        }
+        if ($tourneeId === null) {
             return $resultat;
         }
         try {
@@ -650,7 +675,7 @@ final class LettreVoitureService
                 "SELECT a.lieu_id, a.fin_sur_place, a.arrivee_reelle, lv.statut, lv.verrouille_le, lv.responsable_nom, lv.id AS livraison_id
                  FROM arrets a LEFT JOIN livraisons lv ON lv.arret_id = a.id AND lv.entreprise_id = a.entreprise_id
                  WHERE a.entreprise_id = ? AND a.tournee_id = ?",
-                [$this->entrepriseId, (string) $l['tournee_id']]
+                [$this->entrepriseId, $tourneeId]
             );
         } catch (\PDOException) {
             return $resultat;
@@ -662,11 +687,13 @@ final class LettreVoitureService
                 continue;
             }
             $signature = null;
+            $signatureMediaId = null;
             if (!empty($r['livraison_id'])) {
-                $m = $this->ligne("SELECT chemin FROM medias WHERE entreprise_id = ? AND livraison_id = ? AND type = 'signature' AND chemin IS NOT NULL ORDER BY pris_le DESC LIMIT 1", [$this->entrepriseId, (string) $r['livraison_id']]);
+                $m = $this->ligne("SELECT id, chemin FROM medias WHERE entreprise_id = ? AND livraison_id = ? AND type = 'signature' AND chemin IS NOT NULL ORDER BY pris_le DESC LIMIT 1", [$this->entrepriseId, (string) $r['livraison_id']]);
                 $chemin = is_string($m['chemin'] ?? null) ? str_replace('\\', '/', (string) $m['chemin']) : '';
                 if ($chemin !== '' && !str_contains($chemin, '..') && $this->mediaRacine !== '' && is_file($this->mediaRacine . '/' . ltrim($chemin, '/'))) {
                     $signature = $this->mediaRacine . '/' . ltrim($chemin, '/');
+                    $signatureMediaId = isset($m['id']) ? (string) $m['id'] : null;
                 }
             }
             $resultat[$lieu] = [
@@ -674,6 +701,7 @@ final class LettreVoitureService
                 'responsable' => $r['responsable_nom'] ?? null,
                 'livree' => ($r['statut'] ?? null) === 'verrouillee' || $r['fin_sur_place'] !== null,
                 'signature_fichier' => $signature,
+                'signature_media_id' => $signatureMediaId,
             ];
         }
 

@@ -87,6 +87,7 @@ $router->register('points.deplacer', static function (Request $request) use ($se
     Response::success([
         'deplaces' => (int) $resultat['deplaces'],
         'position_estimee' => (bool) $resultat['position_estimee'],
+        'replanification' => (bool) ($resultat['replanification'] ?? false),
         'avertissements' => $resultat['avertissements'],
     ]);
 });
@@ -102,7 +103,7 @@ $router->register('tours.points', static function (Request $request) use ($sessi
     }
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
-    $revisionSql = 'SELECT t.id, t.statut, t.fin_reelle, ' . 'COALESCE(t.points_revision, 0) AS rev FROM tournees t WHERE t.entreprise_id = ? AND t.id = ? AND t.chauffeur_id = ?';
+    $revisionSql = 'SELECT t.id, t.affectation_id, t.date, t.statut, t.fin_reelle, ' . 'COALESCE(t.points_revision, 0) AS rev FROM tournees t WHERE t.entreprise_id = ? AND t.id = ? AND t.chauffeur_id = ?';
     try {
         $stmt = $pdo->prepare($revisionSql);
         $stmt->execute([$entrepriseId, $tourId, (string) $session['utilisateur']['id']]);
@@ -130,8 +131,51 @@ $router->register('tours.points', static function (Request $request) use ($sessi
          WHERE a.entreprise_id = ? AND a.tournee_id = ? ORDER BY a.position ASC"
     );
     $st->execute([$entrepriseId, $tourId]);
+    $arretsBruts = $st->fetchAll(\PDO::FETCH_ASSOC);
+    // M10 : charge les préparations (BL + cagettes) des points de cette tournée, même forme que tours.today.
+    $prepsParLieu = [];
+    if ($arretsBruts !== [] && !empty($t['affectation_id'])) {
+        try {
+            $stPrep = $pdo->prepare(
+                "SELECT p.id, p.lieu_id, p.cagettes, p.prepare_le, u.nom AS prepare_par
+                 FROM preparations p
+                 LEFT JOIN utilisateurs u ON u.id = p.prepare_par AND u.entreprise_id = p.entreprise_id
+                 WHERE p.entreprise_id = ? AND p.affectation_id = ? AND p.date = ? AND p.statut = 'prepare'"
+            );
+            $stPrep->execute([$entrepriseId, (string) $t['affectation_id'], substr((string) $t['date'], 0, 10)]);
+            $preps = $stPrep->fetchAll(\PDO::FETCH_ASSOC);
+            if ($preps !== []) {
+                $prepIds = array_map(static fn (array $p): string => (string) $p['id'], $preps);
+                $mq = implode(', ', array_fill(0, count($prepIds), '?'));
+                $lignesParPrep = [];
+                $stPl = $pdo->prepare(
+                    "SELECT preparation_id, produit_id, code_barres, libelle, quantite
+                     FROM preparation_lignes WHERE preparation_id IN ($mq) ORDER BY position ASC"
+                );
+                $stPl->execute($prepIds);
+                foreach ($stPl->fetchAll(\PDO::FETCH_ASSOC) as $pl) {
+                    $lignesParPrep[(string) $pl['preparation_id']][] = [
+                        'produit_id' => $pl['produit_id'],
+                        'code_barres' => $pl['code_barres'],
+                        'libelle' => (string) $pl['libelle'],
+                        'quantite' => (int) $pl['quantite'],
+                    ];
+                }
+                foreach ($preps as $p) {
+                    $prepsParLieu[(string) $p['lieu_id']] = [
+                        'lignes' => $lignesParPrep[(string) $p['id']] ?? [],
+                        'cagettes' => $p['cagettes'] !== null ? (int) $p['cagettes'] : null,
+                        'prepare_par' => $p['prepare_par'] !== null ? (string) $p['prepare_par'] : null,
+                        'prepare_le' => $p['prepare_le'] !== null ? (string) $p['prepare_le'] : null,
+                    ];
+                }
+            }
+        } catch (\PDOException) {
+            $prepsParLieu = [];
+        }
+    }
     $arrets = [];
-    foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $a) {
+    foreach ($arretsBruts as $a) {
         $lieu = $lieuPublic([
             'id' => $a['l_id'], 'nom' => $a['nom'], 'numero' => $a['numero'], 'telephone' => $a['telephone'], 'email' => $a['email'],
             'informations' => $a['informations'], 'adresse' => $a['adresse'], 'lat' => $a['lat'], 'lng' => $a['lng'], 'type' => $a['type'],
@@ -148,7 +192,7 @@ $router->register('tours.points', static function (Request $request) use ($sessi
             'motif_echec' => $a['motif_echec'],
             'note' => $a['note'],
             'lieu' => $lieu,
-            'preparation' => null,
+            'preparation' => $prepsParLieu[(string) $a['lieu_id']] ?? null,
         ];
     }
     $retires = [];

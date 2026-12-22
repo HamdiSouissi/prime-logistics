@@ -42,9 +42,10 @@ async function chargerPdf(id) {
   return reponse.arrayBuffer();
 }
 
-function blocLettre(donnees, numero) {
+function blocLettre(donnees, numero, livraisons = {}) {
   const t = donnees.transporteur ?? {};
   const v = donnees.vehicule ?? {};
+  const livs = livraisons && typeof livraisons === 'object' ? livraisons : {};
   const ligne = (lib, val) => el('p', { className: 'lv-ligne' }, [el('span', { className: 'lv-lib', text: `${lib} : ` }), el('span', { text: val || '—' })]);
   const bloc = (titre, enfants) => el('section', { className: 'lv-bloc' }, [el('h3', { className: 'lv-bloc__titre', text: titre }), ...enfants]);
   const nbDest = (donnees.destinataires ?? []).length;
@@ -73,16 +74,45 @@ function blocLettre(donnees, numero) {
       ligne('Poids', donnees.total_poids_kg != null ? `${donnees.total_poids_kg} kg` : 'non renseigné'),
     ]),
   ]);
-  if (donnees.type !== 'point') {
+  if (donnees.type === 'point') {
+    const dest0 = donnees.destinataires?.[0];
+    const liv = dest0?.lieu_id ? livs[dest0.lieu_id] : null;
+    if (liv && (liv.livree || liv.heure || liv.responsable || liv.signature_media_id)) {
+      const enfantsLiv = [];
+      if (liv.heure) enfantsLiv.push(ligne('Heure de livraison', `${dateFr(liv.heure)} à ${heureFr(liv.heure)}`));
+      if (liv.responsable) enfantsLiv.push(ligne('Responsable', liv.responsable));
+      if (liv.signature_media_id) {
+        enfantsLiv.push(el('img', {
+          className: 'lv-signature-img',
+          attrs: {
+            src: `api/?action=medias.get&id=${encodeURIComponent(liv.signature_media_id)}`,
+            alt: 'Signature du destinataire',
+          },
+        }));
+      }
+      racine.append(bloc('Livraison et signature', enfantsLiv));
+    }
+  } else {
     const table = el('table', { className: 'lv-table' }, [
-      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Nature', 'Cagettes', 'Poids (kg)'].map((h) => el('th', { text: h })))]),
-      ...(donnees.destinataires ?? []).map((p, i) => el('tbody', {}, [el('tr', {}, [
-        el('td', { text: String(i + 1) }), el('td', { text: `${p.nom ?? ''}${p.numero ? ` (n° ${p.numero})` : ''}` }), el('td', { text: p.adresse ?? '' }),
-        el('td', { text: donnees.nature || '—' }),
-        el('td', { text: p.cagettes ?? '—' }), el('td', { text: p.poids_kg ?? '—' }),
-      ]), ...((p.produits ?? []).length ? [el('tr', { className: 'lv-produits' }, [
-        el('td', { attrs: { colspan: '6' }, text: `Produits : ${p.produits.map((x) => `${x.quantite} × ${x.libelle}`).join(' ; ')}` }),
-      ])] : [])])),
+      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Nature', 'Cagettes', 'Poids (kg)', 'Livraison'].map((h) => el('th', { text: h })))]),
+      ...(donnees.destinataires ?? []).map((p, i) => {
+        const liv = p.lieu_id ? livs[p.lieu_id] : null;
+        const texteLiv = liv?.heure
+          ? `${heureFr(liv.heure)}${liv.responsable ? ` · ${liv.responsable}` : ''}`
+          : (liv?.responsable || '—');
+        const lignesTbody = [el('tr', {}, [
+          el('td', { text: String(i + 1) }), el('td', { text: `${p.nom ?? ''}${p.numero ? ` (n° ${p.numero})` : ''}` }), el('td', { text: p.adresse ?? '' }),
+          el('td', { text: donnees.nature || '—' }),
+          el('td', { text: p.cagettes ?? '—' }), el('td', { text: p.poids_kg ?? '—' }),
+          el('td', { text: texteLiv }),
+        ])];
+        if ((p.produits ?? []).length) {
+          lignesTbody.push(el('tr', { className: 'lv-produits' }, [
+            el('td', { attrs: { colspan: '7' }, text: `Produits : ${p.produits.map((x) => `${x.quantite} × ${x.libelle}`).join(' ; ')}` }),
+          ]));
+        }
+        return el('tbody', {}, lignesTbody);
+      }),
     ]);
     racine.append(bloc('État récapitulatif', [table]));
   }
@@ -149,13 +179,13 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
     }
   };
 
-  const afficherLettre = (lettre, { modifie = false, hors = null } = {}) => {
+  const afficherLettre = (lettre, { modifie = false, hors = null, livraisons = null } = {}) => {
     lettreCourante = lettre;
     zone.replaceChildren();
     pied.replaceChildren();
     if (hors) zone.append(message(`Version du ${hors}`, 'lv-info'));
     if (modifie) zone.append(message('Des informations ont changé depuis la dernière lettre.', 'lv-alerte'));
-    zone.append(blocLettre(lettre.donnees, lettre.numero));
+    zone.append(blocLettre(lettre.donnees, lettre.numero, livraisons ?? lettre.livraisons ?? {}));
     pied.append(
       el('button', { className: 'lv-btn', attrs: { type: 'button' }, text: 'Télécharger le PDF', on: { click: telecharger } }),
       el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Partager', on: { click: () => { void partager(); } } }),
@@ -192,14 +222,36 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
     for (const m of manquants) {
       if (m.ou === 'quantite') {
         const input = el('input', {
-          className: 'lv-input', attrs: { type: 'number', min: '0', inputmode: 'numeric', 'aria-label': m.libelle, id: `lv-q-${m.lieu_id}` },
+          className: 'lv-input',
+          attrs: {
+            type: 'number', min: '0', inputmode: 'numeric',
+            placeholder: 'Cagettes', 'aria-label': m.libelle, id: `lv-q-${m.lieu_id}`,
+            value: quantites[m.lieu_id]?.cagettes ?? '',
+          },
         });
-        input.addEventListener('change', () => {
+        const inputPoids = el('input', {
+          className: 'lv-input lv-input--poids',
+          attrs: {
+            type: 'number', min: '0', step: '0.1', inputmode: 'decimal',
+            placeholder: 'Poids kg (opt.)', 'aria-label': `Poids en kg pour ${m.libelle}`, id: `lv-p-${m.lieu_id}`,
+            value: quantites[m.lieu_id]?.poids_kg ?? '',
+          },
+        });
+        const majQ = () => {
           quantitesSaisies.add(m.lieu_id);
-          quantites[m.lieu_id] = { ...(quantites[m.lieu_id] ?? {}), cagettes: input.value };
-          void charger();
-        });
-        liste.append(el('li', { className: 'lv-manquant' }, [el('label', { attrs: { for: `lv-q-${m.lieu_id}` }, text: m.libelle }), input]));
+          quantites[m.lieu_id] = {
+            ...(quantites[m.lieu_id] ?? {}),
+            cagettes: input.value,
+            poids_kg: inputPoids.value !== '' ? inputPoids.value : null,
+          };
+          if (input.value !== '') void charger();
+        };
+        input.addEventListener('change', majQ);
+        inputPoids.addEventListener('change', majQ);
+        liste.append(el('li', { className: 'lv-manquant' }, [
+          el('label', { attrs: { for: `lv-q-${m.lieu_id}` }, text: m.libelle }),
+          el('span', { className: 'lv-manquant__champs' }, [input, inputPoids]),
+        ]));
       } else if (m.ou === 'profil') {
         const section = SECTION_DE_CHAMP[m.champ];
         if (section && !sections.has(section)) {
@@ -287,7 +339,35 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
         if (!pdfBuffer) pied.replaceChildren(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Mettre à jour la lettre', on: { click: () => { void generer(); } } }));
         return;
       }
-      zone.replaceChildren(blocLettre(ap.donnees, null));
+      zone.replaceChildren(blocLettre(ap.donnees, null, ap.livraisons ?? {}));
+      // M14 : permet aussi de renseigner le poids optionnel par point avant génération.
+      const dests = ap.donnees?.destinataires ?? [];
+      if (dests.length > 0) {
+        const blocPoids = el('details', { className: 'lv-poids-opt' }, [
+          el('summary', { text: 'Renseigner le poids par point (optionnel)' }),
+          el('ul', { className: 'lv-manquants' }, dests.map((d) => {
+            const inp = el('input', {
+              className: 'lv-input lv-input--poids',
+              attrs: {
+                type: 'number', min: '0', step: '0.1', inputmode: 'decimal',
+                placeholder: 'kg', 'aria-label': `Poids en kg pour ${d.nom}`,
+                value: quantites[d.lieu_id]?.poids_kg ?? (d.poids_kg ?? ''),
+              },
+            });
+            inp.addEventListener('change', () => {
+              quantitesSaisies.add(d.lieu_id);
+              quantites[d.lieu_id] = {
+                ...(quantites[d.lieu_id] ?? {}),
+                ...(d.cagettes !== null && d.cagettes !== undefined && quantites[d.lieu_id]?.cagettes === undefined ? { cagettes: d.cagettes } : {}),
+                poids_kg: inp.value !== '' ? inp.value : null,
+              };
+              void charger();
+            });
+            return el('li', { className: 'lv-manquant' }, [el('span', { text: d.nom }), inp]);
+          })),
+        ]);
+        zone.append(blocPoids);
+      }
       pied.append(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Générer la lettre', on: { click: () => { void generer(); } } }));
     } catch (error) {
       // Hors ligne : la dernière lettre générée s'ouvre quand même (clé affectation prioritaire, repli tournee).

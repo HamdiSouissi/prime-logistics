@@ -344,9 +344,16 @@ final class DeplacementPointService
             $avertissements[] = 'Position estimée indisponible : le point a été placé à la fin.';
         }
 
+        $replanification = false;
+        foreach ($etats as $info) {
+            if (($info['etat'] ?? '') === 'echec') {
+                $replanification = true;
+            }
+        }
         return [
             'deplaces' => $deplaces,
             'position_estimee' => $estime,
+            'replanification' => $replanification,
             'avertissements' => $avertissements,
             'source' => $affSource,
             'cible' => $affCible,

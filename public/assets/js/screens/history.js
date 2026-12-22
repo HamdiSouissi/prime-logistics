@@ -10,6 +10,7 @@ import {
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { createStats } from '../ui/stats.js';
 import { primaryButton, secondaryButton, sectionTitle, sheetHeader, stopLabelContent } from '../ui/clarte.js';
+import { boutonLettreVoiture } from '../lettre-voiture.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { getConfigLivraison, getUtilisateur } from '../auth.js';
 import { couleurTournee } from '../bureau-format.js';
@@ -202,6 +203,12 @@ function detail(state) {
       ]);
       return row;
     })),
+    boutonLettreVoiture({
+      type: 'tournee',
+      tourneeId: tour.id ?? null,
+      affectationId: tour.affectationId ?? null,
+      classe: 'pl-btn pl-btn--secondary',
+    }),
     tour.source === 'serveur'
       ? null
       : el('button', {

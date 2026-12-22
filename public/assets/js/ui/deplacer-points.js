@@ -5,12 +5,8 @@ import { ouvrirPanneau } from './lg-panel.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { makeId } from '../storage.js';
 import { notifierIle } from './ile-bureau.js';
-
-const COULEURS = ['#0A84FF', '#34C759', '#FF9F0A', '#AF52DE', '#FF375F', '#30B0C7', '#8E8E93', '#FFD60A'];
-
-function couleurDe(index) {
-  return COULEURS[index % COULEURS.length];
-}
+import { dateLocaleIso } from './format.js';
+import { couleurTournee } from '../bureau-format.js';
 
 function etatTexte(t) {
   if (t.statut === 'en_cours') return 'En cours';
@@ -29,7 +25,8 @@ function restantTexte(t) {
  */
 export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null, onFini = null } = {}) {
   if (!Array.isArray(lieux) || lieux.length === 0) return null;
-  const jour = date || new Date().toISOString().slice(0, 10);
+  const aujourdhui = dateLocaleIso();
+  let jour = date || aujourdhui;
   const titre = lieux.length === 1 ? `Déplacer ${lieux[0].nom}` : `Déplacer ${lieux.length} points`;
   const sousTitre = source?.nom
     ? `Actuellement : ${source.nom}${source.chauffeur_nom ? ` · ${source.chauffeur_nom}` : ''}`
@@ -41,6 +38,14 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
   let operationId = makeId(); // une opération = un identifiant : l'appel est rejouable sans doublon
   let panneauApi = null;
 
+  const champDate = el('input', {
+    className: 'dp-date',
+    attrs: { type: 'date', value: jour, min: aujourdhui, 'aria-label': 'Date de la tournée d’arrivée' },
+  });
+  const zoneDate = el('label', { className: 'dp-date-ligne' }, [
+    el('span', { className: 'dp-date-lib', text: 'Date d’arrivée' }),
+    champDate,
+  ]);
   const corpsListe = el('div', { className: 'dp-liste', attrs: { role: 'listbox', 'aria-label': 'Tournées d’arrivée' } });
   const zoneRecherche = el('input', {
     className: 'dp-recherche',
@@ -94,9 +99,8 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
   const dessiner = () => {
     corpsListe.replaceChildren();
     const q = zoneRecherche.value.trim().toLowerCase();
-    let i = 0;
     for (const t of tournees) {
-      const couleur = couleurDe(i++);
+      const couleur = couleurTournee(t.nom);
       if (q && !`${t.nom} ${t.chauffeur_nom}`.toLowerCase().includes(q)) continue;
       const actuelle = source && (t.affectation_id === source.affectation_id || (t.tournee_id && t.tournee_id === source.tournee_id));
       const dejaLa = (t.lieu_ids ?? []).some((id) => idsDeplaces.has(String(id)));
@@ -148,7 +152,7 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
     const origine = source ? { affectation_id: source.affectation_id ?? undefined, tournee_id: source.tournee_id ?? undefined } : null;
     const nomCible = choix.nom;
     try {
-      await apiRequest('points.deplacer', {
+      const reponse = await apiRequest('points.deplacer', {
         operation_id: operationId,
         lieu_ids: lieux.map((l) => String(l.id)),
         source: origine,
@@ -156,12 +160,14 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
         portee,
       });
       panneauApi.fermer();
+      const peutAnnuler = Boolean(source) && !reponse?.replanification
+        && !['terminee', 'non_faite'].includes(String(source?.statut ?? ''));
       notifierIle({
         type: 'action',
         ton: 'succes',
         titre: `Déplacé vers ${nomCible}`,
         duree: 5000,
-        action: source ? {
+        action: peutAnnuler ? {
           libelle: 'Annuler',
           onClick: async () => {
             try {
@@ -195,6 +201,16 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
   };
 
   zoneRecherche.addEventListener('input', dessiner);
+  champDate.addEventListener('change', () => {
+    if (!champDate.value) return;
+    jour = champDate.value;
+    choix = null;
+    erreur.hidden = true;
+    majPortee();
+    majEncadre();
+    majPied();
+    void charger();
+  });
 
   ouvrirPanneau({
     titre,
@@ -204,7 +220,7 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
     construire: (corps, api) => {
       panneauApi = api;
       corps.append(
-        el('div', { className: 'dp-corps' }, [zoneRecherche, corpsListe, zonePortee, encadre, erreur]),
+        el('div', { className: 'dp-corps' }, [zoneDate, zoneRecherche, corpsListe, zonePortee, encadre, erreur]),
       );
       majPied();
       void charger();

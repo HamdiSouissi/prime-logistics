@@ -216,12 +216,13 @@ final class ConflitHoraireService
         }
 
         $stats = $this->statsService();
-        $ttIds = array_map(static fn (array $r): string => (string) $r['tournee_type_id'], $rows);
-        $dureesCache = $stats->dureesEstimeesTourneesTypes($entrepriseId, $ttIds);
+        $dureesAff = $stats->dureesEstimeesAffectations($entrepriseId, $rows);
+        $effectifs = (new \PrimeLogistics\Repositories\PointsAffectationRepository($this->pdo, $entrepriseId))->lieuxEffectifs($rows);
         $items = [];
         foreach ($rows as $row) {
+            $aid = (string) $row['id'];
             $ttId = (string) $row['tournee_type_id'];
-            $dureeS = $dureesCache[$ttId] ?? 0;
+            $dureeS = $dureesAff[$aid] ?? 0;
             $debutStr = $row['depart_prevu'] !== null && $row['depart_prevu'] !== ''
                 ? substr((string) $row['depart_prevu'], 0, 5)
                 : self::HEURE_DEFAUT;
@@ -229,7 +230,7 @@ final class ConflitHoraireService
             $finMin = $debutMin + max(0, (int) round($dureeS / 60));
 
             $items[] = [
-                'id' => (string) $row['id'],
+                'id' => $aid,
                 'date' => (string) $row['date'],
                 'tourtype_id' => $ttId,
                 'ponctuelle' => !empty($row['tournee_type_ponctuelle']),
@@ -243,7 +244,7 @@ final class ConflitHoraireService
                 'fin_min' => $finMin,
                 'statut' => (string) $row['statut'],
                 'conflit_ignore' => (int) ($row['conflit_ignore'] ?? 0) === 1,
-                'points_actifs' => (int) ($row['points_actifs'] ?? 0),
+                'points_actifs' => isset($effectifs[$aid]) ? count($effectifs[$aid]) : (int) ($row['points_actifs'] ?? 0),
             ];
         }
 

@@ -33,7 +33,7 @@ import {
   sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
 import { enregistrerEvenement, nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
-import { sectionLettreVoitureChauffeur } from '../ui/profil-transport.js';
+import { ouvrirProfilTransport, sectionLettreVoitureChauffeur } from '../ui/profil-transport.js';
 import { estBureau } from '../liquid-glass.js';
 import { formatHeure24 } from '../ui/format.js';
 import { VERSION_APPLI } from '../version.js';
@@ -2254,6 +2254,13 @@ function renderSettingsBureau(root) {
         titre: 'Heure de départ habituelle',
         valeur: departActuel,
         onClick: () => editDepartTimeBureau(departActuel),
+      }),
+      ligneReglageBureau({
+        svg: SVG_RG_DEPOT,
+        ton: 'export',
+        titre: 'Lettre de voiture · valeurs communes',
+        valeur: 'Transporteur et expéditeur',
+        onClick: () => { void ouvrirProfilTransport({ commun: true }); },
       }),
     ]),
     ...(utilisateur?.role === 'admin'

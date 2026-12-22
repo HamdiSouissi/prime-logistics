@@ -113,6 +113,10 @@ async function verifier() {
     revision = Number(data.revision) || 0;
     if (retires.length === 0 && ajoutes.length === 0) return;
     setState({ liveTour: recomputeTotals({ ...courant, stops }) });
+    // M11 : recalcule le tracé, les heures de passage et la fin prévue après ajout ou retrait.
+    import('./live-actions.js')
+      .then((m) => m.recalculerApresModificationPoints?.())
+      .catch(() => {});
     for (const s of retires) {
       notifierIle({ type: 'info', titre: `Point retiré · ${s.nom || s.secondary || s.label}`, duree: 5000 });
     }

@@ -102,6 +102,7 @@ $router->register('lettrevoiture.apercu', static function (Request $request) use
             'manquants' => $ap['manquants'],
             'empreinte' => $ap['empreinte'],
             'affectation_id' => $ap['affectation_id'],
+            'livraisons' => $ap['livraisons'],
         ]);
     });
 });

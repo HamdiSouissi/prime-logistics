@@ -92,6 +92,20 @@ export async function chargerToursAujourdhui(force = false) {
     }
     // L'arrivée des affectations re-rend l'accueil via l'abonné d'app.js.
     setState({ todayTours: cache });
+    // V1.6 (M9) : si une tournée est déjà préparée (« Tournée prête ») mais pas démarrée
+    // et que ses points ont changé côté bureau, on recalcule automatiquement.
+    const st = getState();
+    const affActiveId = st.activeAffectation?.affectation_id;
+    if (affActiveId && st.tour && !st.liveTour && !st.tourEdit) {
+      const maj = cache.find((item) => item.affectation_id === affActiveId);
+      if (maj && maj.statut === 'prevue' && !affectationTerminee(affActiveId)) {
+        const avantIds = (st.stops ?? []).map((s) => String(s.placeId ?? '')).filter(Boolean).sort().join(',');
+        const apresIds = (maj.places ?? []).map((p) => String(p.id)).filter(Boolean).sort().join(',');
+        if (avantIds !== apresIds && (maj.places ?? []).length > 0) {
+          void preparerAffectation(maj);
+        }
+      }
+    }
     return cache;
   } catch {
     // Correctif C4 : pas de bandeau en M4b (l'indicateur « Hors ligne » arrive

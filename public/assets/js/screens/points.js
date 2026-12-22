@@ -12,6 +12,9 @@ import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { animerContenuFenetre, arreterRebondDock, demarrerRebondDock } from '../lg-animations.js';
 import { getState, SCREENS } from '../state.js';
 import { clear, el, icon } from '../ui/dom.js';
+import { dateLocaleIso } from '../ui/format.js';
+import { ouvrirPanneau } from '../ui/lg-panel.js';
+import { ouvrirDeplacementPoints } from '../ui/deplacer-points.js';
 import { badgeNumero } from '../livraison/ui.js';
 import { creerChampHeure } from '../ui/heure-24h.js';
 import { showToast } from '../ui/toast.js';
@@ -453,6 +456,61 @@ function renderFichePoint(root, lieuInitial, onRetour) {
   ]);
 
   if (!estNouveau) {
+    const ouvrirDeplacementDepuisFiche = async () => {
+      const jour = dateLocaleIso();
+      let cibles = [];
+      try {
+        const res = await apiRequest('points.tournees_cibles', { date: jour });
+        cibles = Array.isArray(res?.tournees) ? res.tournees : [];
+      } catch {
+        cibles = [];
+      }
+      const contenant = cibles.filter((t) => (t.lieu_ids ?? []).map(String).includes(String(etat.id)));
+      const lieuObj = { id: etat.id, nom: etat.nom };
+      if (contenant.length === 0) {
+        ouvrirDeplacementPoints({ lieux: [lieuObj], source: null, date: jour });
+        return;
+      }
+      if (contenant.length === 1) {
+        const t = contenant[0];
+        ouvrirDeplacementPoints({
+          lieux: [lieuObj],
+          source: { affectation_id: t.affectation_id, tournee_id: t.tournee_id ?? undefined, nom: t.nom, chauffeur_nom: t.chauffeur_nom, statut: t.statut, ponctuelle: t.ponctuelle },
+          date: jour,
+        });
+        return;
+      }
+      ouvrirPanneau({
+        titre: `Déplacer ${etat.nom}`,
+        sousTitre: 'Choisissez la tournée d’origine',
+        largeur: 420,
+        construire: (corpsPan, api) => {
+          corpsPan.append(el('div', { className: 'gc' }, contenant.map((t) => el('button', {
+            type: 'button',
+            className: 'row',
+            text: `${t.nom} · ${t.chauffeur_nom}`,
+            on: {
+              click: () => {
+                api.fermer({ sansAnimation: true });
+                ouvrirDeplacementPoints({
+                  lieux: [lieuObj],
+                  source: { affectation_id: t.affectation_id, tournee_id: t.tournee_id ?? undefined, nom: t.nom, chauffeur_nom: t.chauffeur_nom, statut: t.statut, ponctuelle: t.ponctuelle },
+                  date: jour,
+                });
+              },
+            },
+          }))));
+        },
+      });
+    };
+    body.append(el('div', { className: 'gc' }, [
+      el('button', {
+        type: 'button',
+        className: 'row',
+        text: '⇄ Déplacer vers une autre tournée',
+        on: { click: () => { void ouvrirDeplacementDepuisFiche(); } },
+      }),
+    ]));
     body.append(el('div', { className: 'gc pt-danger-gc' }, [
       el('button', {
         type: 'button',

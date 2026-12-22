@@ -25,6 +25,9 @@ import {
 import { ouvrirRenommageTourneeLibre, ouvrirTourneeLibre } from './tournee-libre.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { ileBureauActive, menuIle } from '../ui/ile-bureau.js';
+import { ouvrirPanneau } from '../ui/lg-panel.js';
+import { ouvrirDeplacementPoints } from '../ui/deplacer-points.js';
+import { ouvrirLettreVoiture } from '../lettre-voiture.js';
 
 const JOURS_BANDE = ['LUN.', 'MAR.', 'MER.', 'JEU.', 'VEN.', 'SAM.', 'DIM.'];
 const JOURS_SINGULIER = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -531,7 +534,7 @@ function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour,
     }, [svgTriangleProbleme(14)])
     : null;
 
-  const boutonMenu = !passee && affectation.statut === 'prevue'
+  const boutonMenu = !passee && ['prevue', 'en_cours'].includes(affectation.statut)
     ? el('button', {
       type: 'button',
       className: 'planning-row__more',
@@ -547,6 +550,88 @@ function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour,
 
   const classes = `row planning-row--link${chevauchement ? ' planning-row--conflict' : ''}${passee ? ' is-past' : ''}`;
   return el('div', { className: classes }, [...contenu, badgeProbleme, boutonMenu].filter(Boolean));
+}
+
+/** V1.6 (M1) — Liste les points réels du jour d'une affectation avec sélection multiple pour déplacer. */
+function ouvrirPointsAffectationPlanning(tourtype, affectation, dateIso, estLibre) {
+  const points = Array.isArray(affectation?.points) ? affectation.points : [];
+  const selection = new Set();
+  let panneauApi = null;
+
+  const majBouton = () => {
+    if (!panneauApi) return;
+    const n = selection.size;
+    panneauApi.majAction({
+      desactive: n === 0,
+      libelle: n > 0 ? `Déplacer (${n})` : 'Déplacer',
+    });
+  };
+
+  ouvrirPanneau({
+    titre: tourtype.nom,
+    sousTitre: `${prenomDe(affectation?.chauffeur_nom) || 'Chauffeur'} · ${formaterJourDateCourt(dateIso)} · ${points.length} point${points.length > 1 ? 's' : ''}`,
+    largeur: 460,
+    action: {
+      libelle: 'Déplacer',
+      desactive: true,
+      onClick: () => {
+        const choisis = points.filter((p) => selection.has(String(p.id))).map((p) => ({ id: p.id, nom: p.nom }));
+        if (choisis.length === 0) return;
+        panneauApi?.fermer();
+        ouvrirDeplacementPoints({
+          lieux: choisis,
+          source: {
+            affectation_id: affectation.id,
+            nom: tourtype.nom,
+            chauffeur_nom: affectation.chauffeur_nom ?? '',
+            statut: affectation.statut ?? 'prevue',
+            ponctuelle: estLibre,
+          },
+          date: dateIso,
+          onFini: () => {
+            viderCachePlanning();
+            void chargerPlanning(true);
+          },
+        });
+      },
+    },
+    construire: (corps, api) => {
+      panneauApi = api;
+      if (points.length === 0) {
+        corps.append(el('p', { className: 'sub', text: 'Aucun point prévu pour cette tournée.' }));
+      } else {
+        const liste = el('div', { className: 'gc' }, points.map((p, idx) => {
+          const cb = el('input', { attrs: { type: 'checkbox', 'aria-label': `Sélectionner ${p.nom}` } });
+          cb.addEventListener('change', () => {
+            if (cb.checked) selection.add(String(p.id));
+            else selection.delete(String(p.id));
+            majBouton();
+          });
+          return el('label', { className: 'row', style: { gap: '10px', cursor: 'pointer' } }, [
+            cb,
+            el('span', { className: 'n n--upcoming', text: String(idx + 1) }),
+            el('span', { className: 'ell', style: { flex: '1' }, text: p.nom }),
+          ]);
+        }));
+        corps.append(liste);
+      }
+      corps.append(el('button', {
+        type: 'button',
+        className: 'pill pg',
+        style: { marginTop: '12px' },
+        text: 'Ouvrir la tournée type',
+        on: {
+          click: async () => {
+            panneauApi?.fermer();
+            const { openTourTypeDetail } = await import('../tourtype-actions.js');
+            setState({ tourTypeOrigine: 'planning' });
+            await openTourTypeDetail(tourtype.id);
+          },
+        },
+      }));
+      majBouton();
+    },
+  });
 }
 
 /** Menu d'actions rapide (⋯) sur une affectation prévue du Planning (types et libres). */
@@ -596,13 +681,19 @@ function ouvrirActionsAffectationPlanning(tourtype, affectation, dateIso, dureeS
       }
       : null,
     {
-      libelle: 'Voir les points',
+      libelle: 'Voir et déplacer les points',
       type: 'points',
       danger: false,
-      onClick: async () => {
-        const { openTourTypeDetail } = await import('../tourtype-actions.js');
-        setState({ tourTypeOrigine: 'planning' });
-        await openTourTypeDetail(tourtype.id);
+      onClick: () => {
+        ouvrirPointsAffectationPlanning(tourtype, affectation, dateIso, estLibre);
+      },
+    },
+    {
+      libelle: 'Lettre de voiture',
+      type: 'points',
+      danger: false,
+      onClick: () => {
+        ouvrirLettreVoiture({ type: 'tournee', affectationId: affectation.id });
       },
     },
     {

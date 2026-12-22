@@ -4,6 +4,7 @@
 // Les actions (création, rôle, mot de passe, désactivation) sont celles de V1.2.
 
 import { clear, el } from '../ui/dom.js';
+import { ouvrirProfilTransport } from '../ui/profil-transport.js';
 import { barreTitre } from '../liquid-glass.js';
 import { openActionSheet } from '../ui/action-sheet.js';
 import { couleurTournee, initialesNom, nomCourt, prenomDe } from '../bureau-format.js';
@@ -478,6 +479,16 @@ function renderFiche(root, sheet) {
         el('p', { className: 'sub u-info__texte', text: `Position partagée seulement pendant une tournée démarrée. ${prenom} en a été informé à sa première connexion.` }),
       ]),
     );
+    if (sheet.role === 'chauffeur' && sheet.id) {
+      corps.append(el('div', { className: 'gc u-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'row u-action',
+          text: 'Camion et transport',
+          on: { click: () => { void ouvrirProfilTransport({ chauffeurId: sheet.id }); } },
+        }),
+      ]));
+    }
     if (sheet.actif !== false) {
       corps.append(el('div', { className: 'gc u-actions' }, [
         el('button', { type: 'button', className: 'row u-action', text: 'Réinitialiser le mot de passe', on: { click: () => reinitialiserMotDePasse() } }),

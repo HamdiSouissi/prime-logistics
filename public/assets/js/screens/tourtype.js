@@ -5,6 +5,7 @@ import { barreTitre, estBureau, notifierBureau } from '../liquid-glass.js';
 import { estMouvementReduit } from '../lg-animations.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { ouvrirPanneau } from '../ui/lg-panel.js';
+import { ouvrirDeplacementPoints } from '../ui/deplacer-points.js';
 import { ouvrirModificationPoint } from '../ui/lg-edit-place.js';
 import {
   clearTourTypePickerLayer,
@@ -912,7 +913,7 @@ function fermerMenuActionsPoint() {
   menuActionsActif = null;
 }
 
-function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onRetirer }) {
+function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onDeplacer, onRetirer }) {
   fermerMenuActionsPoint();
   masquerInfobulle();
 
@@ -941,6 +942,16 @@ function ouvrirMenuActionsPoint(ancre, { nom, skipped, onModifier, onSaut, onRet
         },
       },
     }, [svgIconeAction(skipped ? ICONE_RETOUR : ICONE_LUNE, { size: 16 }), el('span', { text: skipped ? 'Remettre aujourd’hui' : 'Pas aujourd’hui' })]),
+    onDeplacer ? el('button', {
+      className: 'tt-stop-menu__item',
+      attrs: { type: 'button', role: 'menuitem' },
+      on: {
+        click: () => {
+          fermerMenuActionsPoint();
+          onDeplacer();
+        },
+      },
+    }, [el('span', { text: '⇄', attrs: { 'aria-hidden': 'true' } }), el('span', { text: 'Déplacer vers une autre tournée' })]) : null,
     el('div', { className: 'tt-stop-menu__sep', attrs: { role: 'separator' } }),
     el('button', {
       className: 'tt-stop-menu__item tt-stop-menu__item--danger',
@@ -1125,7 +1136,7 @@ async function lancerRetraitPoint(tourType, place, { rowEl = null, promessePlann
 }
 
 /** Fenêtre Apple Liquid Glass centrée d'actions sur un point de la tournée (bureau). */
-function ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onRetirer }) {
+function ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onDeplacer, onRetirer }) {
   const libelleSaut = skipped ? 'Remettre aujourd’hui' : 'Pas aujourd’hui';
   ouvrirPanneau({
     titre: nom,
@@ -1161,7 +1172,21 @@ function ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, 
         el('span', { text: libelleSaut }),
       ]);
 
-      const carteActions = el('div', { className: 'lg-panel__card' }, [btnModifier, btnSaut]);
+      const btnDeplacer = onDeplacer ? el('button', {
+        className: 'lg-panel__row lg-tt-action-row',
+        attrs: { type: 'button' },
+        on: {
+          click: () => {
+            api.fermer({ sansAnimation: true });
+            onDeplacer();
+          },
+        },
+      }, [
+        el('span', { text: '⇄', attrs: { 'aria-hidden': 'true' } }),
+        el('span', { text: 'Déplacer vers une autre tournée' }),
+      ]) : null;
+
+      const carteActions = el('div', { className: 'lg-panel__card' }, [btnModifier, btnSaut, btnDeplacer].filter(Boolean));
 
       const carteRetirer = el('div', { className: 'lg-panel__card lg-tt-danger-card' }, [
         el('button', {
@@ -1390,6 +1415,13 @@ function renderTourTypeDetailBureau(root, state) {
         let rowEl = null;
         const onModifier = () => lancerModificationPoint(tourType, place);
         const onSaut = () => { void lancerSautPoint(tourType, place, skipped); };
+        const onDeplacer = () => {
+          ouvrirDeplacementPoints({
+            lieux: [{ id: place.id, nom }],
+            source: null,
+            date: dateLocaleIso(),
+          });
+        };
         const onRetirer = () => { void lancerRetraitPoint(tourType, place, { rowEl, promessePlanning }); };
 
         const btnModifier = el('button', {
@@ -1438,7 +1470,7 @@ function renderTourTypeDetailBureau(root, state) {
           on: {
             click: (event) => {
               event.stopPropagation();
-              ouvrirMenuActionsPoint(btnMore, { nom, skipped, onModifier, onSaut, onRetirer });
+              ouvrirMenuActionsPoint(btnMore, { nom, skipped, onModifier, onSaut, onDeplacer, onRetirer });
             },
           },
         }, [svgIconeAction(ICONE_POINTS)]);
@@ -1481,7 +1513,7 @@ function renderTourTypeDetailBureau(root, state) {
           el('button', {
             className: 'tt-stop-main',
             attrs: { type: 'button' },
-            on: { click: () => ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onRetirer }) },
+            on: { click: () => ouvrirActionsPointBureau({ nom, sousTxt, couleur, skipped, onModifier, onSaut, onDeplacer, onRetirer }) },
           }, [
             el('span', {
               className: 'n',

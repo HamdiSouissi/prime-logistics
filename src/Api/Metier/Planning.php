@@ -93,16 +93,16 @@ $router->register('planning.week', static function (Request $request) use ($sess
     $affectations = new AffectationsRepository($pdo, $entrepriseId);
     $rows = $affectations->semaine($lundi);
     $statsService = new TourTypeStatsService($pdo);
-    $ttIds = array_map(static fn (array $r): string => (string) $r['tournee_type_id'], $rows);
-    $dureesCache = $statsService->dureesEstimeesTourneesTypes($entrepriseId, $ttIds);
+    $dureesAff = $statsService->dureesEstimeesAffectations($entrepriseId, $rows);
 
     $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
     $activiteActive = !empty($entreprise['activite']);
-    $lieuxParTourneePrep = [];
+    // V1.6 : points réels par affectation (déplacements du jour compris).
+    $lieuxParTourneePrep = $rows !== []
+        ? (new \PrimeLogistics\Repositories\PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($rows)
+        : [];
     $prepsSemaine = [];
     if ($activiteActive && $rows !== []) {
-        // V1.6 : points réels par affectation (déplacements du jour compris).
-        $lieuxParTourneePrep = (new \PrimeLogistics\Repositories\PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($rows);
         $prepsSemaine = (new PreparationsRepository($pdo, $entrepriseId))->parAffectations(
             array_map(static fn (array $r): string => (string) $r['id'], $rows)
         );
@@ -126,7 +126,7 @@ $router->register('planning.week', static function (Request $request) use ($sess
         $ttId = (string) $row['tournee_type_id'];
         $affecteesParJour[$index][$ttId] = true;
         $departStr = $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null;
-        $dureeS = $dureesCache[$ttId] ?? 0;
+        $dureeS = $dureesAff[(string) $row['id']] ?? 0;
         $finEstimee = null;
         if ($departStr !== null && $dureeS > 0) {
             $finMin = ConflitHoraireService::heureEnMinutes($departStr) + (int) round($dureeS / 60);
@@ -156,6 +156,13 @@ $router->register('planning.week', static function (Request $request) use ($sess
             'statut' => (string) $row['statut'],
             'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
             'preparation' => $prepInfo,
+            'points' => array_map(static fn (array $l): array => [
+                'id' => (string) $l['id'],
+                'nom' => (string) $l['nom'],
+                'adresse' => (string) ($l['adresse'] ?? ''),
+                'numero' => $l['numero'] ?? null,
+                'type' => (string) ($l['type'] ?? 'magasin'),
+            ], $lieuxParTourneePrep[(string) $row['id']] ?? []),
         ];
     }
     $exclusionsRepo = new PlanningExclusionsRepository($pdoDeSession($session), $entrepriseId);

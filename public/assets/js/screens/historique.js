@@ -6,6 +6,7 @@
 
 import { clear, el } from '../ui/dom.js';
 import { ajouterBoutonDeplacer } from '../ui/deplacer-points.js';
+import { boutonLettreVoiture } from '../lettre-voiture.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
 import { getConfigLivraison } from '../auth.js';
 import { ouvrirFicheLivraison } from '../livraison/fiche.js';
@@ -895,7 +896,13 @@ function blocDetail() {
     el('div', { className: 'hi-kpi__val num', text: reel }),
     el('div', { className: 'hi-kpi__prevu num', text: `prévu ${prevu}` }),
   ]);
-  const blocs = [enTete, infos];
+  const btnLv = boutonLettreVoiture({
+    type: 'tournee',
+    tourneeId: d.type === 'tournee' ? d.id : null,
+    affectationId: d.type === 'affectation' ? d.id : (d.affectation_id ?? null),
+    classe: 'hi-btn',
+  });
+  const blocs = [enTete, infos, btnLv].filter(Boolean);
   if (d.type === 'tournee') {
     blocs.push(el('div', { className: 'hi-kpis' }, [
       kpi('Départ', d.depart_prevu ?? '—', heure(d.depart_reel)),
@@ -942,10 +949,16 @@ function blocDetail() {
       });
     }
     // V1.6 : « Replanifier » un arrêt en échec ou non visité (nouveau passage dans une autre tournée).
-    if (d.type === 'tournee' && d.id && a.lieu_id && !a.supprime && ['echec', 'non_visite'].includes(a.statut) && d.statut !== 'en_cours') {
+    const estReplanifiable = d.id && a.lieu_id && !a.supprime && ['echec', 'non_visite'].includes(a.statut) && d.statut !== 'en_cours';
+    if (estReplanifiable) {
       ajouterBoutonDeplacer(ligne, {
         lieu: { id: a.lieu_id, nom: a.nom },
-        source: { tournee_id: d.id, nom: d.tournee_nom ?? d.nom ?? '', chauffeur_nom: d.chauffeur_nom ?? d.chauffeur?.nom ?? '' },
+        source: {
+          ...(d.type === 'affectation' ? { affectation_id: d.id } : { tournee_id: d.id }),
+          nom: d.tournee?.nom ?? d.tournee_nom ?? d.nom ?? '',
+          chauffeur_nom: d.chauffeur?.nom ?? d.chauffeur_nom ?? '',
+          statut: d.type === 'affectation' ? 'non_faite' : d.statut,
+        },
         date: d.date ?? null,
         libelle: 'Replanifier',
       });

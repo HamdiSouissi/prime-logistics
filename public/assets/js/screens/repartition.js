@@ -1649,6 +1649,30 @@ function renduEtape4(body) {
       },
     }, [entete, resumeLigne, jauge, tags.childElementCount > 0 ? tags : null]);
 
+    // M13 : dépôt par glisser-déposer d'un arrêt sur une autre carte de tournée (ordinateur).
+    carte.addEventListener('dragover', (e) => {
+      if (!rep._dragArret || rep._dragArret.tourIdx === tIdx) return;
+      e.preventDefault();
+      carte.classList.add('is-drop-target');
+    });
+    carte.addEventListener('dragleave', () => {
+      carte.classList.remove('is-drop-target');
+    });
+    carte.addEventListener('drop', (e) => {
+      carte.classList.remove('is-drop-target');
+      const drag = rep._dragArret;
+      rep._dragArret = null;
+      if (!drag || drag.tourIdx === tIdx) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const src = tournees[drag.tourIdx]?.arrets;
+      if (!src || !src[drag.arretIdx]) return;
+      const [deplace] = src.splice(drag.arretIdx, 1);
+      if (deplace) tournees[tIdx].arrets.push(deplace);
+      rep.menuArret = null;
+      void reevaluerTournees([drag.tourIdx, tIdx]);
+    });
+
     // Menu d'échange de chauffeur (affichage seulement).
     if (rep.menuChauffeurIdx === tIdx) {
       const libresSwap = chauffeursLibresNonUtilises();
@@ -1698,7 +1722,15 @@ function renduEtape4(body) {
           listeArrets.append(el('button', {
             type: 'button',
             className: 'rep-stop-row',
+            attrs: { draggable: 'true' },
             on: {
+              dragstart: (e) => {
+                rep._dragArret = { tourIdx: tIdx, arretIdx: aIdx };
+                try { e.dataTransfer?.setData('text/plain', String(a.point_id)); } catch { /* noop */ }
+              },
+              dragend: () => {
+                rep._dragArret = null;
+              },
               click: () => {
                 rep.menuArret = {
                   tourIdx: tIdx,
