@@ -320,6 +320,14 @@ export function renderLogin(root) {
     bouton,
   ]);
 
+  // V1.7 : lien d'essai, seulement si les inscriptions sont ouvertes.
+  const essai = el('a', {
+    className: 'login-forgot-link login-essai',
+    attrs: { href: 'inscription', hidden: 'hidden' },
+    text: 'Essayer gratuitement 14 jours',
+  });
+  void apiRequest('inscription.etat', {}).then((data) => { essai.hidden = data?.ouverte !== true; }).catch(() => {});
+
   const icone = el('img', {
     className: 'login-icon',
     attrs: { src: 'assets/brand/prime-icon.svg', alt: 'Icône Prime Logistics', width: '72', height: '72' },
@@ -332,6 +340,7 @@ export function renderLogin(root) {
       el('p', { className: 'login-sub', text: 'Connectez-vous à votre espace' }),
     ]),
     form,
+    essai,
     el('section', { className: 'gc login-roles', attrs: { 'aria-labelledby': 'login-roles-title' } }, [
       el('h2', { className: 'login-roles__ttl', attrs: { id: 'login-roles-title' }, text: 'Un seul compte, trois rôles' }),
       el('p', { className: 'login-roles__txt', text: 'L’application s’ouvre selon votre rôle.' }),

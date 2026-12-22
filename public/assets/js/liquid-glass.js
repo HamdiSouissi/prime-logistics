@@ -15,6 +15,7 @@ const openPlanning = () => import('./planning-actions.js').then((m) => m.openPla
 const ouvrirEquipe = () => import('./equipe-actions.js').then((m) => m.ouvrirEquipe());
 import { invalidateMapSize, recadrerPointsBureau } from './map.js';
 import { initFenetresBureau } from './lg-windows.js';
+import { initForfait, majForfait } from './forfait.js';
 const ouvrirSelecteurApercu = () => import('./voir-en-tant-que.js').then((m) => m.ouvrirSelecteurApercu());
 let moduleApercu = null;
 /** Le bandeau « Voir en tant que » n'existe que pendant un aperçu : le module ne se charge pas avant. */
@@ -490,6 +491,7 @@ function synchroniserDomChauffeur(masquer) {
 export function initLiquidGlass() {
   marquerFenetres();
   construireDock();
+  initForfait();
   // Ordinateur : fenêtres déplaçables, réductibles et redimensionnables (façon macOS).
   initFenetresBureau({ recadrer: () => window.requestAnimationFrame(recadrerPointsBureau) });
 
@@ -567,4 +569,5 @@ export function majModeBureau(state) {
     majDock(state.screen);
   }
   majBarreMenus(state, compteursBureau);
+  majForfait();
 }

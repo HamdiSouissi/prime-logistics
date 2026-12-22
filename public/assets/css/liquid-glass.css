@@ -13347,3 +13347,6 @@ body.role-bureau .va-foot .lg-edit-cancel:first-child { margin-right: auto; }
   body.role-bureau .va-search-btn, body.role-bureau .va-close { min-height: 40px; }
 }
 body.role-bureau [data-ecran="importer"] .imp-tag--idle { background: rgba(0, 0, 0, .08); color: #55555A; }
+
+body.lg-auth .login-essai { display: block; margin: 0 auto; text-align: center; }
+body.lg-auth .login-essai[hidden] { display: none; }

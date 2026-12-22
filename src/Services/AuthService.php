@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\SessionsRepository;
@@ -210,6 +211,10 @@ final class AuthService
     {
         $etat = (new ForfaitService($this->pdo))->etat((string) $entreprise['id']);
         $entreprise['forfait'] = ForfaitService::pourRole($etat, $role);
+        $entreprise['legal'] = array_intersect_key(
+            (array) Config::get('legal', []),
+            ['cgv' => true, 'confidentialite' => true, 'mentions' => true]
+        );
 
         return $entreprise;
     }

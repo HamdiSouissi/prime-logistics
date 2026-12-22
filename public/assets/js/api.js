@@ -14,6 +14,7 @@ const WRITE_ACTIONS = new Set([
   'affectations.reorder', 'affectations.reorder.reset', 'notifications.read', 'push.abonner', 'push.desabonner', 'push.test',
   'tours.sync', 'tours.position', 'tours.reopen',
   'users.create', 'users.update', 'users.reset_password', 'users.deactivate',
+  'users.invitation.renvoyer', 'forfait.demarrage.fermer', 'entreprise.modifier',
   'settings.company.save',
   'repartition.disponibles', 'repartition.calculer', 'repartition.evaluer', 'repartition.affecter',
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.renommer', 'tourneelibre.supprimer',

@@ -7,7 +7,7 @@ import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
-import { getUtilisateur } from '../auth.js';
+import { getEntreprise, getUtilisateur } from '../auth.js';
 import { clearLocalState } from '../storage.js';
 import { startLiveTour } from '../live-actions.js';
 import { clockLabel, predictionRange } from '../core/prediction.js';
@@ -472,6 +472,11 @@ export function renderTour(root, state) {
     { iconName: 'play', onClick: () => void startLiveTour() },
   );
   startButton.querySelector('svg')?.setAttribute('fill', 'currentColor');
+  // V1.7 : compte en lecture seule, une tournée non commencée ne démarre pas ; une tournée commencée se termine.
+  const enPause = getUtilisateur()?.role === 'chauffeur'
+    && getEntreprise()?.forfait?.statut === 'lecture_seule'
+    && !['in_progress', 'paused'].includes(state.liveTour?.status);
+  if (enPause) startButton.disabled = true;
   const addButton = secondaryButton('Ajouter', {
     onClick: () => void import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({ context: 'day' })),
   });
@@ -479,7 +484,11 @@ export function renderTour(root, state) {
   const sheet = el('section', {
     className: 'sheet tour-sheet pl-sheet',
     attrs: { 'aria-label': 'Résultat de la tournée' },
-  }, [header, fixed, content, el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton])]);
+  }, [
+    header, fixed, content,
+    enPause ? el('p', { className: 'pl-vrow-note', attrs: { role: 'status' }, text: 'Compte en pause. Contactez votre responsable.' }) : null,
+    el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton]),
+  ]);
 
   initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);

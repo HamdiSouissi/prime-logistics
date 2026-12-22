@@ -20,6 +20,8 @@ use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Services\DureesApprises;
+use PrimeLogistics\Services\Emails\Courriels;
+use PrimeLogistics\Support\Mailer;
 use PrimeLogistics\Services\RepartitionService;
 use PrimeLogistics\Services\SyncService;
 use PrimeLogistics\Services\TourTypeStatsService;
@@ -33,6 +35,38 @@ use PrimeLogistics\Services\TspSolver;
  */
 
 // ------------------------------------------------------------------ comptes ---
+
+/** E-mail actif dans une autre entreprise : refusé sans dire où. */
+$emailAilleurs = static function (\PDO $pdo, string $entrepriseId, string $email): void {
+    $statement = $pdo->prepare('SELECT 1 FROM utilisateurs WHERE email = ? AND actif = 1 AND entreprise_id <> ? LIMIT 1');
+    $statement->execute([$email, $entrepriseId]);
+    if ($statement->fetchColumn() !== false) {
+        Response::error('EMAIL_INDISPONIBLE', 'Cet e-mail ne peut pas être utilisé. Contactez-nous.', 409);
+    }
+};
+
+/** Envoie l'invitation (forfait et durée pour un administrateur). Faux si la messagerie n'est pas prête ou en échec. */
+$inviterCompte = static function (\PDO $pdo, array $session, array $compte): bool {
+    if (!Mailer::depuisConfig()->configure()) {
+        return false;
+    }
+    $entreprise = $pdo->prepare('SELECT nom FROM entreprises WHERE id = ?');
+    $entreprise->execute([(string) $session['entreprise_id']]);
+    $ligne = $session['forfaitLigne'] ?? [];
+    $code = (string) ($ligne['forfait'] ?? 'interne');
+    try {
+        return (new Courriels($pdo))->invitation(
+            $compte,
+            (string) $entreprise->fetchColumn(),
+            $code === 'interne' ? null : CatalogueForfaits::nom($code),
+            !empty($ligne['fin_le']) ? Courriels::date((string) $ligne['fin_le']) : null
+        );
+    } catch (\Throwable $erreur) {
+        error_log('Invitation non envoyée : ' . $erreur::class);
+
+        return false;
+    }
+};
 
 $router->register('users.list', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee();
@@ -50,7 +84,7 @@ $router->register('users.list', static function (Request $request) use ($session
     ], $users->list())]);
 });
 
-$router->register('users.create', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $motDePasseTemporaire): void {
+$router->register('users.create', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $motDePasseTemporaire, $emailAilleurs, $inviterCompte): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $nom = is_string($payload['nom'] ?? null) ? trim((string) $payload['nom']) : '';
@@ -65,6 +99,7 @@ $router->register('users.create', static function (Request $request) use ($sessi
     if ($users->findByEmail($email) !== null) {
         Response::error('EMAIL_TAKEN', 'Cet e-mail est déjà utilisé dans l’entreprise.', 409);
     }
+    $emailAilleurs($pdo, (string) $session['entreprise_id'], $email);
     if ($role === 'preparateur' && !CatalogueForfaits::aFonction((string) ($session['forfaitLigne']['forfait'] ?? 'interne'), 'preparation')) {
         $requis = CatalogueForfaits::forfaitRequis('preparation');
         Response::error('FORFAIT_FONCTION', 'Cette fonction demande le forfait ' . CatalogueForfaits::nom($requis) . '.', 403, [
@@ -88,10 +123,27 @@ $router->register('users.create', static function (Request $request) use ($sessi
 
         return $id;
     });
-    Response::success(['id' => $id, 'temporary_password' => $temporaire]); // affiché une seule fois
+    // Avec l'e-mail prêt, le mot de passe reste inconnu de tous : la personne choisit le sien par le lien.
+    if ($inviterCompte($pdo, $session, ['id' => $id, 'nom' => $nom, 'email' => $email, 'role' => $role])) {
+        Response::success(['id' => $id, 'invitation' => true]);
+    }
+    Response::success(['id' => $id, 'invitation' => false, 'temporary_password' => $temporaire]); // affiché une seule fois
 });
 
-$router->register('users.update', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+$router->register('users.invitation.renvoyer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $inviterCompte): void {
+    $session = $sessionOuRefusee();
+    $id = is_string($request->json()['id'] ?? null) ? (string) $request->json()['id'] : '';
+    $pdo = $pdoDeSession($session);
+    $compte = (new UtilisateursRepository($pdo, (string) $session['entreprise_id']))->find($id);
+    if ($compte === null || (int) $compte['actif'] !== 1) {
+        Response::error('USER_NOT_FOUND', 'Compte inconnu.', 404);
+    }
+    Response::success(['invitation' => $inviterCompte($pdo, $session, [
+        'id' => $id, 'nom' => (string) $compte['nom'], 'email' => (string) $compte['email'], 'role' => (string) $compte['role'],
+    ])]);
+});
+
+$router->register('users.update', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $emailAilleurs): void {
     $session = $sessionOuRefusee();
     $payload = $request->json();
     $id = is_string($payload['id'] ?? null) ? (string) $payload['id'] : '';
@@ -124,6 +176,9 @@ $router->register('users.update', static function (Request $request) use ($sessi
     ) {
         Response::error('EMAIL_TAKEN', 'Cet e-mail est déjà utilisé dans l’entreprise.', 409);
     }
+    if (isset($fields['email']) && strcasecmp($fields['email'], (string) $cible['email']) !== 0) {
+        $emailAilleurs($pdo, (string) $session['entreprise_id'], $fields['email']);
+    }
     // Impossible de retirer le rôle du dernier administrateur actif.
     if (isset($fields['role']) && $fields['role'] !== 'admin'
         && (string) $cible['role'] === 'admin' && (int) $cible['actif'] === 1
@@ -150,6 +205,18 @@ $router->register('users.update', static function (Request $request) use ($sessi
             Limites::verifierComptes($pdo, $entrepriseId, $ligne, (string) $fields['role']);
         }
     });
+    if (isset($fields['role']) && $fields['role'] !== (string) $cible['role'] && (int) $cible['actif'] === 1) {
+        (new Courriels($pdo))->envoyer(
+            (string) ($fields['email'] ?? $cible['email']),
+            'Votre rôle a changé',
+            'Votre rôle a changé',
+            'Vos accès dans Prime Logistics ont été mis à jour.',
+            [['Avant', Courriels::role((string) $cible['role'])], ['Maintenant', Courriels::role($fields['role'])]],
+            'Ouvrir Prime Logistics',
+            null,
+            'Ce changement est une erreur ? Répondez à cet e-mail.'
+        );
+    }
     Response::success(['updated' => true]);
 });
 
@@ -190,5 +257,17 @@ $router->register('users.deactivate', static function (Request $request) use ($s
     }
     $users->update($id, ['actif' => 0]);
     (new SessionsRepository($pdo, (string) $session['entreprise_id']))->deleteAllForUser($id);
+    if ((int) $cible['actif'] === 1) {
+        (new Courriels($pdo))->envoyer(
+            (string) $cible['email'],
+            'Votre compte est désactivé',
+            'Votre compte est désactivé',
+            'Vous ne pouvez plus ouvrir Prime Logistics avec ce compte.',
+            [],
+            'Nous écrire',
+            'mailto:contact@primevisionsolutions.fr',
+            'Une erreur ? Voyez avec votre administrateur.'
+        );
+    }
     Response::success(['deactivated' => true]);
 });

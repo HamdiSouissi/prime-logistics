@@ -170,7 +170,7 @@ function ligneInvitation(compte, lectureSeule) {
       type: 'button',
       className: 'eq-renvoyer',
       text: 'Renvoyer',
-      attrs: { 'aria-label': `Renvoyer un mot de passe temporaire à ${compte.nom}` },
+      attrs: { 'aria-label': `Renvoyer l’invitation à ${compte.nom}` },
       on: { click: () => void renvoyer(compte) },
     }),
   ]);
@@ -180,6 +180,10 @@ function ligneInvitation(compte, lectureSeule) {
 async function renvoyer(compte) {
   try {
     const mot = await renvoyerInvitation(compte);
+    if (mot === '') {
+      showToast('L’e-mail est parti.');
+      return;
+    }
     openActionSheet({
       title: 'Mot de passe temporaire',
       description: `Transmettez-le à ${compte.nom}. Il n’est affiché qu’une fois et doit être changé à la première connexion.`,
@@ -237,8 +241,8 @@ function renderListe(root) {
   const btnInviter = lectureSeule ? null : el('button', {
     type: 'button',
     className: 'eq-inviter',
-    text: 'Inviter',
-    attrs: { 'aria-label': 'Inviter un membre' },
+    text: 'Ajouter un compte',
+    attrs: { 'aria-label': 'Ajouter un compte' },
     on: { click: () => ouvrirCompte('create') },
   });
   const tb = barreTitre({ titre: 'Équipe', droite: btnInviter });
@@ -347,6 +351,23 @@ function choixRole(role) {
   return groupe;
 }
 
+const ROLES_CREATION = [
+  ['chauffeur', 'Chauffeur', 'Ses tournées sur téléphone'],
+  ['dispatcher', 'Dispatcher', 'Planning, points et suivi'],
+  ['preparateur', 'Préparateur', 'Prépare les tournées'],
+  ['admin', 'Administrateur', 'Tout, avec les comptes et le forfait'],
+];
+
+/** Création : les quatre rôles en cartes, avec ce que chacun fait. */
+function cartesRole(role) {
+  return el('div', { className: 'u-cartes', attrs: { role: 'radiogroup', 'aria-label': 'Rôle' } }, ROLES_CREATION.map(([id, titre, detail]) => el('button', {
+    type: 'button',
+    className: 'u-carte',
+    attrs: { role: 'radio', 'aria-checked': String(id === role) },
+    on: { click: () => majCompte('role', id) },
+  }, [el('strong', { text: titre }), el('span', { text: detail })])));
+}
+
 function saisieChamp({ etiquette, valeur, type = 'text', champ, autocomplete = 'off', onChange }) {
   const id = `u-champ-${champ}`;
   const entree = el('input', {
@@ -420,7 +441,7 @@ function blocTourneesHabituelles(sheet) {
 function renderFiche(root, sheet) {
   const creation = sheet.mode === 'create';
   const prenom = prenomDe(sheet.nom) || 'ce compte';
-  const titre = creation ? 'Nouveau compte' : nomCourt(sheet.nom);
+  const titre = creation ? 'Ajouter un compte' : nomCourt(sheet.nom);
 
   const retour = el('button', {
     type: 'button',
@@ -438,12 +459,14 @@ function renderFiche(root, sheet) {
   const boutonEnregistrer = el('button', {
     type: 'button',
     className: 'pill pk',
-    text: creation ? 'Inviter' : 'Enregistrer',
+    text: creation ? 'Créer le compte' : 'Enregistrer',
     on: { click: () => enregistrerCompte() },
   });
+  const noteInvitation = el('p', { className: 'sub u-invitation' });
   const majPied = () => {
     const courant = getState().compteSheet;
     if (!courant) return;
+    noteInvitation.textContent = `${prenomDe(courant.nom) || 'La personne'} reçoit un e-mail pour choisir son mot de passe.`;
     boutonEnregistrer.disabled = !formulaireValide(courant) || courant.saving === true;
     pied.hidden = !creation && !formulaireModifie(courant);
   };
@@ -465,7 +488,8 @@ function renderFiche(root, sheet) {
     corps.append(el('p', { className: 'cap u-cap-premiere', text: 'COORDONNÉES' }), champs);
   }
 
-  corps.append(el('p', { className: 'cap', text: 'RÔLE' }), choixRole(sheet.role));
+  corps.append(el('p', { className: 'cap', text: 'RÔLE' }), creation ? cartesRole(sheet.role) : choixRole(sheet.role));
+  if (creation && !apresCreation) corps.append(noteInvitation);
 
   if (!creation) {
     corps.append(

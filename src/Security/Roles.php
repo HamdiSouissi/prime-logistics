@@ -138,6 +138,12 @@ final class Roles
         'users.update' => ['admin'],
         'users.reset_password' => ['admin'],
         'users.deactivate' => ['admin'],
+        'users.invitation.renvoyer' => ['admin'],
+        // V1.7 : forfait et données de l'entreprise (celle de la session uniquement).
+        'forfait.etat' => ['admin', 'dispatcher'],
+        'forfait.demarrage.fermer' => ['admin'],
+        'entreprise.lire' => ['admin'],
+        'entreprise.modifier' => ['admin'],
         'settings.company.save' => self::ENCADREMENT,
         // V1.3.1 : répartition automatique (admin et dispatcher).
         'repartition.disponibles' => self::ENCADREMENT,
@@ -232,6 +238,7 @@ final class Roles
         'users.update',
         'users.reset_password',
         'users.deactivate',
+        'users.invitation.renvoyer', 'forfait.demarrage.fermer', 'entreprise.modifier',
         'settings.company.save',
         'repartition.disponibles',
         'repartition.calculer',
