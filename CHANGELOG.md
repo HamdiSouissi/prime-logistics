@@ -20,6 +20,7 @@ Corrigé après vérification :
 - Mot de passe oublié : même temps de réponse que le compte existe ou non.
 - `check-server` : suit `PRIME_LOGISTICS_CONFIG`, réglages manquants en « À remplir » tant que rien n'est ouvert.
 - Une erreur de base passagère n'est plus prise pour une migration absente.
+- Sur téléphone, la pastille de forfait s’ouvre et l’administration tient dans l’écran ; plus de « null » affiché ; un seul « € » après le capital ; élision correcte dans l’objet de l’e-mail de désactivation.
 
 Voir `docs/FORFAITS.md`, `docs/ADMINISTRATION.md` et `docs/RGPD.md`.
 
