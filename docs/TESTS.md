@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (passe complète du 22/12/2026, branche v1.6, v235 : 86 suites sur 86 OK — 0 échec, 0 bloquée ; nouvelles suites V1.6 : `DeplacementPointsTest.php`, `LettreVoitureTest.php`, `zone-bureau.test.mjs`, `deplacement-points.test.mjs`, `lettre-voiture.test.mjs`)
+# Tests — Prime Logistics (passe complète du 22/12/2026, branche v1.6, v236 : 87 suites, nouvelles suites V1.6 : `DeplacementPointsTest.php`, `LettreVoitureTest.php`, `zone-bureau.test.mjs`, `deplacement-points.test.mjs`, `lettre-voiture.test.mjs`, `v16-e2e.test.mjs`)
 
 ## Comment lancer
 

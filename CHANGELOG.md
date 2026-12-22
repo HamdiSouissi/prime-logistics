@@ -2,7 +2,7 @@
 
 ## [1.6.0] — 2026-12-22
 
-Assets en `v235`. Migrations à appliquer dans l'ordre : `023_deplacement_points.sql`, puis `024_lettre_de_voiture.sql`.
+Assets en `v236`. Migrations à appliquer dans l'ordre : `023_deplacement_points.sql`, puis `024_lettre_de_voiture.sql`.
 
 - Lot 1 : fenêtres bornées au-dessus du Dock (`zone-bureau.js`, observation du Dock) ; dans « Ajouter des points », seule la liste défile et la pastille rouge est alignée à 16 px du bord droit.
 - Lot 2 : déplacement de points entre tournées (portée « ce jour » ou « toujours », replanification depuis l'Historique y compris tournées terminées/non faites, sélection de date, glisser-déposer en Répartition), sans jamais toucher un point livré ou en cours ; « le terrain gagne » à la synchronisation (sans annulation au rejeu) ; relecture des points et préparations sur le téléphone avec retraits explicites et recalcul du tracé.

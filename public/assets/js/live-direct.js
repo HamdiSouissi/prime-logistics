@@ -515,7 +515,7 @@ function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
 
   const cartes = [];
   enCours.forEach((tour) => cartes.push(carteTournee(tour, [], onClickTour ? () => onClickTour(tour) : null)));
-  pasParties.forEach((tour) => cartes.push(carteTournee(tour, [], null)));
+  pasParties.forEach((tour) => cartes.push(carteTournee(tour, [], onClickTour ? () => onClickTour(tour) : null)));
 
   const kpis = el('div', { className: 'gc sd-kpis' }, [
     el('div', { className: 'sd-kpi' }, [
@@ -632,7 +632,8 @@ function afficherNotificationEchec(echecs) {
 }
 
 /** Charge live.today et met à jour fenêtre + carte (un seul appel). */
-export async function chargerEnDirect({ fenetre, onClickTour, onCharge = surCharge, initial = false }) {
+export async function chargerEnDirect({ fenetre = hoteFenetre, onClickTour = clickTour, onCharge = surCharge, initial = false } = {}) {
+  if (!fenetre?.isConnected) return;
   const gen = generation;
   if (initial) demarrerRebondDock('endirect');
   try {

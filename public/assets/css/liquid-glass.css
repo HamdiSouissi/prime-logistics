@@ -13305,5 +13305,5 @@ html.carte-en-mouvement #lg-dock {
 .lv-poids-opt { font-size: 13px; }
 .lv-poids-opt summary { cursor: pointer; font-weight: 600; color: #0A6CE0; padding: 6px 0; }
 .lv-signature-img { max-width: 220px; max-height: 90px; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; background: #fff; margin-top: 6px; display: block; }
-.rep-card.is-drop-target { outline: 2px dashed #0A84FF; outline-offset: 2px; }
+.rep-tour-card.is-drop-target { outline: 2px dashed #0A84FF; outline-offset: 2px; }
 .lv-bouton-arret { background: rgba(52, 199, 89, .14); color: #1E7E34; }
