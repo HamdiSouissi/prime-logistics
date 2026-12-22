@@ -23,11 +23,12 @@ function restantTexte(t) {
  * @param {{lieux: Array<{id:string, nom:string}>, source?: {affectation_id?:string, tournee_id?:string, nom?:string, chauffeur_nom?:string}|null,
  *   date?: string, onFini?: Function}} options
  */
-export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null, onFini = null } = {}) {
+export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null, libelleAction = null, onFini = null } = {}) {
   if (!Array.isArray(lieux) || lieux.length === 0) return null;
   const aujourdhui = dateLocaleIso();
   let jour = date || aujourdhui;
-  const titre = lieux.length === 1 ? `Déplacer ${lieux[0].nom}` : `Déplacer ${lieux.length} points`;
+  const verbe = libelleAction || (source ? 'Déplacer' : 'Ajouter');
+  const titre = lieux.length === 1 ? `${verbe} ${lieux[0].nom}` : `${verbe} ${lieux.length} points`;
   const sousTitre = source?.nom
     ? `Actuellement : ${source.nom}${source.chauffeur_nom ? ` · ${source.chauffeur_nom}` : ''}`
     : '';
@@ -65,7 +66,7 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
     if (!panneauApi) return;
     panneauApi.majAction({
       desactive: choix === null,
-      libelle: choix ? `Déplacer vers ${choix.nom}` : 'Déplacer',
+      libelle: choix ? `${verbe} vers ${choix.nom}` : verbe,
     });
   };
 
@@ -160,7 +161,7 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
         portee,
       });
       panneauApi.fermer();
-      const peutAnnuler = Boolean(source) && !reponse?.replanification
+      const peutAnnuler = Boolean(source) && portee !== 'toujours' && !reponse?.replanification
         && !['terminee', 'non_faite'].includes(String(source?.statut ?? ''));
       notifierIle({
         type: 'action',

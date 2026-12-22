@@ -38,7 +38,7 @@ import {
   construireSectionArchives, creerActionsArchive,
 } from '../ui/lg-archived-places.js';
 import { distanceMeters, getPlaces, loadSettings, putPlace } from '../storage.js';
-import { apiRequest } from '../api.js';
+import { apiRequest, formaterErreurApi } from '../api.js';
 import { getUtilisateur } from '../auth.js';
 import { windowLabel } from '../ui/format.js';
 import {
@@ -1416,10 +1416,145 @@ function renderTourTypeDetailBureau(root, state) {
         const onModifier = () => lancerModificationPoint(tourType, place);
         const onSaut = () => { void lancerSautPoint(tourType, place, skipped); };
         const onDeplacer = () => {
-          ouvrirDeplacementPoints({
-            lieux: [{ id: place.id, nom }],
-            source: null,
-            date: dateLocaleIso(),
+          let jour = dateLocaleIso();
+          const champDate = el('input', {
+            className: 'dp-date',
+            attrs: { type: 'date', value: jour, min: dateLocaleIso(), 'aria-label': 'Date de la tournée à modifier' },
+          });
+          const zoneContenu = el('div', { className: 'dp-corps' });
+          let panneauApi = null;
+
+          const ouvrirDeplacementPermanent = async () => {
+            zoneContenu.replaceChildren(el('p', { className: 'sub', text: 'Chargement des tournées types…' }));
+            try {
+              const res = await apiRequest('tourtypes.list', {});
+              const autres = (res?.tourtypes ?? []).filter((tt) => String(tt.id) !== String(tourType.id) && !tt.ponctuelle);
+              if (autres.length === 0) {
+                zoneContenu.replaceChildren(el('p', { className: 'dp-vide', text: 'Aucune autre tournée type permanente disponible.' }));
+                return;
+              }
+              zoneContenu.replaceChildren(
+                el('p', { className: 'sub', text: 'Choisissez la tournée type de destination (déplacement permanent) :' }),
+                el('div', { className: 'gc' }, autres.map((tt) => el('button', {
+                  type: 'button',
+                  className: 'row',
+                  text: tt.nom,
+                  on: {
+                    click: async () => {
+                      try {
+                        await apiRequest('tourtypes.move_places', { to: tt.id, places: [place.id] });
+                        panneauApi?.fermer();
+                        notifierBureau(`${nom} déplacé vers ${tt.nom}`);
+                        const { openTourTypeDetail } = await import('../tourtype-actions.js');
+                        await openTourTypeDetail(tourType.id);
+                      } catch (err) {
+                        zoneContenu.prepend(el('p', { className: 'dp-erreur', attrs: { role: 'alert' }, text: formaterErreurApi(err, 'Déplacement permanent impossible.') }));
+                      }
+                    },
+                  },
+                }))),
+              );
+            } catch (err) {
+              zoneContenu.replaceChildren(el('p', { className: 'dp-erreur', attrs: { role: 'alert' }, text: formaterErreurApi(err, 'Impossible de charger les tournées types.') }));
+            }
+          };
+
+          const chargerPourDate = async () => {
+            zoneContenu.replaceChildren(el('p', { className: 'sub', text: 'Recherche des tournées planifiées…' }));
+            try {
+              const res = await apiRequest('points.tournees_cibles', { date: jour });
+              const cibles = Array.isArray(res?.tournees) ? res.tournees : [];
+              const affs = cibles.filter((t) => String(t.tournee_type_id) === String(tourType.id)
+                && (t.lieu_ids ?? []).map(String).includes(String(place.id)));
+              if (affs.length === 1) {
+                const t = affs[0];
+                panneauApi?.fermer({ sansAnimation: true });
+                ouvrirDeplacementPoints({
+                  lieux: [{ id: place.id, nom }],
+                  source: {
+                    affectation_id: t.affectation_id,
+                    tournee_id: t.tournee_id ?? undefined,
+                    nom: t.nom,
+                    chauffeur_nom: t.chauffeur_nom,
+                    statut: t.statut,
+                    ponctuelle: t.ponctuelle,
+                  },
+                  date: jour,
+                  onFini: async () => {
+                    const { openTourTypeDetail } = await import('../tourtype-actions.js');
+                    await openTourTypeDetail(tourType.id);
+                  },
+                });
+                return;
+              }
+              if (affs.length > 1) {
+                zoneContenu.replaceChildren(
+                  el('p', { className: 'sub', text: 'Plusieurs affectations existent à cette date. Choisissez la tournée d’origine :' }),
+                  el('div', { className: 'gc' }, affs.map((t) => el('button', {
+                    type: 'button',
+                    className: 'row',
+                    text: `${t.nom} · ${t.chauffeur_nom}${t.depart_prevu ? ` (${t.depart_prevu})` : ''}`,
+                    on: {
+                      click: () => {
+                        panneauApi?.fermer({ sansAnimation: true });
+                        ouvrirDeplacementPoints({
+                          lieux: [{ id: place.id, nom }],
+                          source: {
+                            affectation_id: t.affectation_id,
+                            tournee_id: t.tournee_id ?? undefined,
+                            nom: t.nom,
+                            chauffeur_nom: t.chauffeur_nom,
+                            statut: t.statut,
+                            ponctuelle: t.ponctuelle,
+                          },
+                          date: jour,
+                          onFini: async () => {
+                            const { openTourTypeDetail } = await import('../tourtype-actions.js');
+                            await openTourTypeDetail(tourType.id);
+                          },
+                        });
+                      },
+                    },
+                  }))),
+                );
+                return;
+              }
+              // Aucune affectation de cette tournée type à cette date : on n'ajoute pas sans retirer !
+              zoneContenu.replaceChildren(
+                el('p', { className: 'dp-encadre', text: 'Cette tournée type n’est pas planifiée à cette date. Changez de date ou déplacez le point définitivement vers une autre tournée type.' }),
+                el('button', {
+                  type: 'button',
+                  className: 'lv-btn lv-btn--principal',
+                  text: 'Déplacer définitivement (toutes les semaines)',
+                  on: { click: () => { void ouvrirDeplacementPermanent(); } },
+                }),
+              );
+            } catch (err) {
+              zoneContenu.replaceChildren(el('p', { className: 'dp-erreur', attrs: { role: 'alert' }, text: formaterErreurApi(err, 'Impossible de vérifier le planning.') }));
+            }
+          };
+
+          champDate.addEventListener('change', () => {
+            if (!champDate.value) return;
+            jour = champDate.value;
+            void chargerPourDate();
+          });
+
+          ouvrirPanneau({
+            titre: `Déplacer ${nom}`,
+            sousTitre: `Tournée type : ${tourType.name}`,
+            largeur: 440,
+            construire: (corps, api) => {
+              panneauApi = api;
+              corps.append(
+                el('label', { className: 'dp-date-ligne' }, [
+                  el('span', { className: 'dp-date-lib', text: 'Date concernée' }),
+                  champDate,
+                ]),
+                zoneContenu,
+              );
+              void chargerPourDate();
+            },
           });
         };
         const onRetirer = () => { void lancerRetraitPoint(tourType, place, { rowEl, promessePlanning }); };

@@ -135,8 +135,9 @@ register_shutdown_function(static function () use ($root, $testDb, $testConfigPa
 });
 
 $server = testServerStart(DP_PORT, ['-t', 'public'], ['PRIME_LOGISTICS_CONFIG' => $testConfigPath], dirname(__DIR__));
-$ready = testServerWait($server);
-$check('serveur de test démarré', $ready);
+$server2 = testServerStart(DP_PORT + 100, ['-t', 'public'], ['PRIME_LOGISTICS_CONFIG' => $testConfigPath], dirname(__DIR__));
+$ready = testServerWait($server) && testServerWait($server2);
+$check('2 serveurs PHP de test démarrés (vraie concurrence Windows)', $ready);
 if (!$ready) {
     exit(1);
 }
@@ -286,8 +287,8 @@ $pdo->prepare("INSERT INTO affectations (id, entreprise_id, date, chauffeur_id, 
 
 $mh = curl_multi_init();
 $chs = [];
-foreach ([$affSimB, $affSimC] as $cibleId) {
-    $ch = curl_init('http://127.0.0.1:' . DP_PORT . '/api/?action=points.deplacer');
+foreach ([[DP_PORT, $affSimB], [DP_PORT + 100, $affSimC]] as [$portSim, $cibleId]) {
+    $ch = curl_init('http://127.0.0.1:' . $portSim . '/api/?action=points.deplacer');
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POST => true,
@@ -390,8 +391,12 @@ $post('tours.sync', ['events' => [[
     ],
 ]]], $sChaufA);
 $lieuxB4 = $pdo->query("SELECT lieu_id FROM arrets WHERE tournee_id = '{$tourB4}'")->fetchAll(PDO::FETCH_COLUMN);
-$check('10. B4 : depart tardif (retiré écarté, ajouté créé, chauffeur conservé)',
-    !in_array($LIEU_1, $lieuxB4, true) && in_array($LIEU_2, $lieuxB4, true) && in_array($LIEU_3, $lieuxB4, true) && in_array($LIEU_EXTRA, $lieuxB4, true),
+$check('10. B4 + point 9 : depart tardif (retiré bureau écarté, ajouté bureau créé, chauffeur conservé, retiré volontairement par chauffeur NON recréé)',
+    !in_array($LIEU_1, $lieuxB4, true)
+    && in_array($LIEU_2, $lieuxB4, true)
+    && in_array($LIEU_3, $lieuxB4, true)
+    && in_array($LIEU_EXTRA, $lieuxB4, true)
+    && !in_array($LIEU_4, $lieuxB4, true),
     'lieux=' . implode(',', $lieuxB4)
 );
 

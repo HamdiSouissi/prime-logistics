@@ -63,11 +63,69 @@ export async function chargerProfilTransport(chauffeurId = null) {
 }
 
 /**
- * Ouvre le panneau d'édition d'une section.
- * @param {{section: keyof typeof SECTIONS_TRANSPORT, chauffeurId?: string|null, commun?: boolean, onEnregistre?: Function}} options
- *   commun = valeurs communes du bureau (société, expéditeur, nature).
+ * Ouvre le panneau d'édition d'une section, ou le menu des sections si `section` est omis.
+ * @param {{section?: keyof typeof SECTIONS_TRANSPORT, chauffeurId?: string|null, commun?: boolean, onEnregistre?: Function}} options
+ *   commun = valeurs communes du bureau (société, expéditeur et marchandise seulement).
  */
-export async function ouvrirProfilTransport({ section, chauffeurId = null, commun = false, onEnregistre = null }) {
+export async function ouvrirProfilTransport({ section = null, chauffeurId = null, commun = false, onEnregistre = null } = {}) {
+  if (!section) {
+    const sections = commun ? ['societe', 'expediteur'] : ['moi', 'camion', 'societe', 'expediteur'];
+    const details = new Map();
+    const chargerResumes = async () => {
+      try {
+        const data = commun
+          ? { effectif: (await apiRequest('transport.defaut')).defaut ?? {} }
+          : await chargerProfilTransport(chauffeurId);
+        for (const s of sections) {
+          const r = resumeSection(s, data.effectif ?? {});
+          const elDet = details.get(s);
+          if (elDet) {
+            elDet.textContent = r.texte;
+            elDet.style.color = r.aCompleter ? '#FF9F0A' : '';
+          }
+        }
+      } catch {
+        for (const s of sections) {
+          const elDet = details.get(s);
+          if (elDet) elDet.textContent = 'Indisponible';
+        }
+      }
+    };
+    return ouvrirPanneau({
+      titre: commun ? 'Lettre de voiture · valeurs communes' : 'Camion et transport',
+      sousTitre: commun ? 'Appliquées par défaut à tous les chauffeurs' : 'Informations pour la lettre de voiture',
+      largeur: 460,
+      construire: (corps, api) => {
+        const liste = el('div', { className: 'lg-panel__card' }, sections.map((s) => {
+          const sub = el('span', { className: 'sub', style: { marginLeft: 'auto' }, text: '…' });
+          details.set(s, sub);
+          return el('button', {
+            type: 'button',
+            className: 'lg-panel__row row',
+            on: {
+              click: () => {
+                api.fermer({ sansAnimation: true });
+                void ouvrirProfilTransport({
+                  section: s,
+                  chauffeurId,
+                  commun,
+                  onEnregistre: () => {
+                    onEnregistre?.();
+                    void ouvrirProfilTransport({ chauffeurId, commun, onEnregistre });
+                  },
+                });
+              },
+            },
+          }, [
+            el('span', { text: SECTIONS_TRANSPORT[s].titre }),
+            sub,
+          ]);
+        }));
+        corps.append(liste);
+        void chargerResumes();
+      },
+    });
+  }
   const def = SECTIONS_TRANSPORT[section];
   if (!def) return null;
   let donnees;

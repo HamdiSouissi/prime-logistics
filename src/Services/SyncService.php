@@ -154,9 +154,10 @@ final class SyncService
                 // départ, y compris ceux qui ne seront jamais visités.
                 // V1.6 : le téléphone peut partir avec une vieille liste ; le serveur n'écarte que les
                 // points explicitement retirés avant le départ (conserve un point ajouté par le chauffeur)
-                // et crée ceux ajoutés par le bureau que le téléphone ignorait.
+                // et ne recrée que ceux explicitement ajoutés par le bureau (un point retiré volontairement
+                // par le chauffeur avant le départ ne revient pas).
                 $departPoints = $this->pointsDepart($tourId, $event, $at, $utilisateurId);
-                $effectifs = $departPoints['effectifs'];
+                $ajoutes = $departPoints['ajoutes'];
                 $retires = $departPoints['retires'];
                 $lieuxVus = [];
                 $stopsDepart = is_array($event['data']['stops'] ?? null) ? array_values($event['data']['stops']) : [];
@@ -188,9 +189,9 @@ final class SyncService
                         }
                     }
                 }
-                if ($effectifs !== null && $stopsDepart !== []) {
+                if ($ajoutes !== [] && $stopsDepart !== []) {
                     $suite = count($stopsDepart);
-                    foreach ($effectifs as $lieuId => $_) {
+                    foreach ($ajoutes as $lieuId => $_) {
                         if (!isset($lieuxVus[$lieuId])) {
                             $this->arrets->upsert($tourId, \PrimeLogistics\Repositories\Repository::uuid(), (string) $lieuId, $suite++);
                             $this->arrets->incrementerRevision($tourId);
@@ -483,10 +484,9 @@ final class SyncService
     }
 
     /**
-     * V1.6 — Points réels et points explicitement retirés de l'affectation au départ
-     * (effectifs = null si la migration 023 est absente ou l'affectation introuvable).
+     * V1.6 — Points explicitement ajoutés et retirés par le bureau sur l'affectation avant le départ.
      *
-     * @return array{effectifs: ?array<string, true>, retires: array<string, true>}
+     * @return array{ajoutes: array<string, true>, retires: array<string, true>}
      */
     private function pointsDepart(string $tourId, array $event, string $at, string $utilisateurId): array
     {
@@ -495,20 +495,17 @@ final class SyncService
             $affId = $tournee !== null && $tournee['affectation_id'] !== null ? (string) $tournee['affectation_id'] : null;
             $aff = $affId !== null ? $this->affectations->find($affId) : $this->affectationDesignee($event, substr($at, 0, 10), $utilisateurId);
             if ($aff === null) {
-                return ['effectifs' => null, 'retires' => []];
+                return ['ajoutes' => [], 'retires' => []];
             }
             $pts = new \PrimeLogistics\Repositories\PointsAffectationRepository($this->pdo, $this->entrepriseId);
             if (!$pts->tablePresente()) {
-                return ['effectifs' => null, 'retires' => []];
+                return ['ajoutes' => [], 'retires' => []];
             }
-            $ensemble = [];
-            foreach ($pts->lieuxEffectifs([$aff])[(string) $aff['id']] ?? [] as $lieu) {
-                $ensemble[(string) $lieu['id']] = true;
-            }
+            $aid = (string) $aff['id'];
 
-            return ['effectifs' => $ensemble, 'retires' => $pts->lieuxRetires((string) $aff['id'])];
+            return ['ajoutes' => $pts->lieuxAjoutes($aid), 'retires' => $pts->lieuxRetires($aid)];
         } catch (\Throwable) {
-            return ['effectifs' => null, 'retires' => []];
+            return ['ajoutes' => [], 'retires' => []];
         }
     }
 

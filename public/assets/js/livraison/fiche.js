@@ -1013,6 +1013,10 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
               statut: fiche.tournee?.statut ?? 'en_cours',
             },
             date: fiche.tournee?.date ?? null,
+            onFini: () => {
+              fermerFicheBureau();
+              void import('../live-direct.js').then((m) => m.chargerEnDirect?.({ initial: false })).catch(() => {});
+            },
           });
         },
       },

@@ -138,8 +138,9 @@ register_shutdown_function(static function () use ($root, $testDb, $testConfigPa
 });
 
 $server = testServerStart(LV_PORT, ['-t', 'public'], ['PRIME_LOGISTICS_CONFIG' => $testConfigPath], dirname(__DIR__));
-$ready = testServerWait($server);
-$check('serveur de test démarré', $ready);
+$server2 = testServerStart(LV_PORT + 100, ['-t', 'public'], ['PRIME_LOGISTICS_CONFIG' => $testConfigPath], dirname(__DIR__));
+$ready = testServerWait($server) && testServerWait($server2);
+$check('2 serveurs PHP de test démarrés (vraie concurrence Windows)', $ready);
 if (!$ready) {
     exit(1);
 }
@@ -291,7 +292,8 @@ $chs = [];
 for ($k = 0; $k < 3; $k++) {
     $qSim = $quantitesModif;
     $qSim[$lieuxIds[0]]['cagettes'] = 20 + $k;
-    $ch = curl_init('http://127.0.0.1:' . LV_PORT . '/api/?action=lettrevoiture.generer');
+    $portSim = ($k % 2 === 0) ? LV_PORT : (LV_PORT + 100);
+    $ch = curl_init('http://127.0.0.1:' . $portSim . '/api/?action=lettrevoiture.generer');
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => json_encode(['type' => 'tournee', 'affectation_id' => $aff, 'quantites' => $qSim]),
@@ -410,6 +412,34 @@ $check('10. heure, responsable et signature exposés sans modifier donnees',
 // ==== 1.4 : Lettre demandée avec tournee_id inconnu (pas encore synchronisé) + affectation_id connu ====
 $rNonSync = $post('lettrevoiture.apercu', ['type' => 'tournee', 'tournee_id' => $uuid(), 'affectation_id' => $aff], $sChauf1);
 $check('1.4. tournee_id inconnu + affectation_id valide -> 200', $rNonSync['status'] === 200);
+
+// ==== Point 5 : origine des cagettes (preparation vs saisie) ====
+$affPrep = $uuid();
+$pdo->prepare("INSERT INTO affectations (id, entreprise_id, date, chauffeur_id, tournee_type_id, depart_prevu, statut) VALUES (?, ?, ?, ?, ?, '06:00:00', 'prevue')")
+    ->execute([$affPrep, $ENT, $today, $CHAUF1, $TT]);
+$prepIdsTest = [];
+foreach ($lieuxIds as $lid) {
+    $pid = $uuid();
+    $prepIdsTest[$lid] = $pid;
+    $pdo->prepare("INSERT INTO preparations (id, entreprise_id, affectation_id, lieu_id, date, statut, cagettes) VALUES (?, ?, ?, ?, ?, 'prepare', 4)")
+        ->execute([$pid, $ENT, $affPrep, $lid, $today]);
+}
+$rPrep1 = $post('lettrevoiture.generer', ['type' => 'tournee', 'affectation_id' => $affPrep, 'quantites' => []], $sChauf1);
+$lvPrep1 = $rPrep1['body']['data']['lettre'] ?? null;
+$srcPrep = $lvPrep1['donnees']['destinataires'][0]['cagettes_source'] ?? null;
+$check('5. cagettes issues de la préparation marquées cagettes_source=preparation', $rPrep1['status'] === 200 && $srcPrep === 'preparation', 'source=' . var_export($srcPrep, true));
+
+// Préparation passe de 4 à 6 : l'aperçu sans saisie manuelle doit voir 6 et une empreinte différente
+$pdo->prepare('UPDATE preparations SET cagettes = 6 WHERE id = ?')->execute([$prepIdsTest[$lieuxIds[0]]]);
+$rPrepAp = $post('lettrevoiture.apercu', ['type' => 'tournee', 'affectation_id' => $affPrep, 'quantites' => []], $sChauf1);
+$cagAp = $rPrepAp['body']['data']['donnees']['destinataires'][0]['cagettes'] ?? null;
+$empAp = (string) ($rPrepAp['body']['data']['empreinte'] ?? '');
+$check('5. préparation 4 -> 6 : aperçu affiche 6 et empreinte modifiée', $cagAp === 6 && $empAp !== ($lvPrep1['empreinte'] ?? ''), "cag={$cagAp}");
+
+// Saisie manuelle marquée cagettes_source=saisie
+$rSaisie = $post('lettrevoiture.generer', ['type' => 'point', 'affectation_id' => $affPrep, 'lieu_id' => $lieuxIds[0], 'quantites' => [$lieuxIds[0] => ['cagettes' => 11]]], $sChauf1);
+$srcSaisie = $rSaisie['body']['data']['lettre']['donnees']['destinataires'][0]['cagettes_source'] ?? null;
+$check('5. cagettes saisies à la main marquées cagettes_source=saisie', $rSaisie['status'] === 200 && $srcSaisie === 'saisie', 'source=' . var_export($srcSaisie, true));
 
 echo PHP_EOL . $checks . ' assertions, ' . $failures . ' échec(s)' . PHP_EOL;
 exit($failures === 0 ? 0 : 1);

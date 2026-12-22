@@ -315,13 +315,17 @@ final class LettreVoitureService
         ], $lieux);
     }
 
-    /** Quantité de cagettes : saisie > chargement > journal des déplacements > préparation. */
-    private function cagettes(array $aff, ?array $tournee, array $point, array $quantites): ?int
+    /**
+     * Quantité de cagettes et son origine : saisie > chargement > journal des déplacements > préparation.
+     *
+     * @return array{cagettes: ?int, source: ?string}
+     */
+    private function cagettes(array $aff, ?array $tournee, array $point, array $quantites): array
     {
         $lieuId = (string) $point['lieu_id'];
         $saisie = $quantites[$lieuId]['cagettes'] ?? null;
         if ($saisie !== null && $saisie !== '' && is_numeric($saisie)) {
-            return max(0, (int) $saisie);
+            return ['cagettes' => max(0, (int) $saisie), 'source' => 'saisie'];
         }
         try {
             if ($tournee !== null && $point['arret_id'] !== null) {
@@ -331,7 +335,7 @@ final class LettreVoitureService
                     [$this->entrepriseId, (string) $tournee['id'], (string) $point['arret_id']]
                 );
                 if ($r !== null) {
-                    return (int) $r['nombre'];
+                    return ['cagettes' => (int) $r['nombre'], 'source' => 'chargement'];
                 }
             }
             $r = $this->ligne(
@@ -340,20 +344,20 @@ final class LettreVoitureService
                 [$this->entrepriseId, $lieuId, (string) $aff['id'], (string) $aff['id']]
             );
             if ($r !== null) {
-                return (int) $r['cagettes'];
+                return ['cagettes' => (int) $r['cagettes'], 'source' => 'deplacement'];
             }
             $r = $this->ligne(
                 'SELECT cagettes FROM preparations WHERE entreprise_id = ? AND affectation_id = ? AND lieu_id = ? AND date = ? AND cagettes IS NOT NULL',
                 [$this->entrepriseId, (string) $aff['id'], $lieuId, (string) $aff['date']]
             );
             if ($r !== null) {
-                return (int) $r['cagettes'];
+                return ['cagettes' => (int) $r['cagettes'], 'source' => 'preparation'];
             }
         } catch (\PDOException) {
             // tables absentes (migrations 020 / 023 non passées) : quantité inconnue
         }
 
-        return null;
+        return ['cagettes' => null, 'source' => null];
     }
 
     // ------------------------------------------------------------------ Aperçu et génération
@@ -404,7 +408,9 @@ final class LettreVoitureService
         $poidsConnu = true;
         foreach ($points as $pt) {
             $lieuId = (string) $pt['lieu_id'];
-            $nb = $this->cagettes($aff, $tournee, $pt, $quantites);
+            $cagInfo = $this->cagettes($aff, $tournee, $pt, $quantites);
+            $nb = $cagInfo['cagettes'];
+            $cagSource = $cagInfo['source'];
             $poids = $quantites[$lieuId]['poids_kg'] ?? null;
             $poids = ($poids !== null && $poids !== '' && is_numeric($poids)) ? round((float) $poids, 1) : null;
             if ($nb === null) {
@@ -426,6 +432,7 @@ final class LettreVoitureService
                 'nom' => (string) $pt['nom'],
                 'adresse' => (string) ($pt['adresse'] ?? ''),
                 'cagettes' => $nb,
+                'cagettes_source' => $cagSource,
                 'poids_kg' => $poids,
                 'produits' => $this->produitsDuPoint((string) $aff['id'], $lieuId, substr((string) $aff['date'], 0, 10)),
             ];

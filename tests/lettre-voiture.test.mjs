@@ -197,7 +197,7 @@ const donneesPhpOrdre = {
 };
 // Même objet avec clés réordonnées comme le fait MySQL JSON
 const donneesMysqlOrdre = {
-  destinataires: [{ adresse: '10 Rue B', cagettes: 5, lieu_id: 'lieu-1', nom: 'Magasin 1', poids_kg: null, produits: [] }],
+  destinataires: [{ adresse: '10 Rue B', cagettes: 5, cagettes_source: 'saisie', lieu_id: 'lieu-1', nom: 'Magasin 1', poids_kg: null, produits: [] }],
   nature: 'Produits frais',
   conducteur: { nom: 'Benali', prenom: 'Karim', telephone: '0600000000' },
   date_transport: '2026-12-22',
@@ -282,6 +282,63 @@ check('purge >7 jours efface l’ancienne copie', (await lireCache('lv:ancienne:
 check('purge >7 jours conserve la copie récente', (await lireCache('lv:recente:tournee'))?.lettre?.numero === 'LV-NEW');
 await viderCache();
 check('déconnexion (viderCache) efface toutes les copies', (await lireCache('lv:recente:tournee')) === null);
+
+// ---- Point 5 : préparation 4 -> lettre -> préparation 6 => aperçu affiche 6 et « Des informations ont changé » ----
+let qRecuesPrep = null;
+handlerFetch = async (url, init) => {
+  if (url.includes('lettrevoiture.pdf')) {
+    return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('%PDF-1.3').buffer };
+  }
+  const bodyReq = init?.body ? JSON.parse(init.body) : {};
+  if (url.includes('lettrevoiture.liste')) {
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        ok: true,
+        data: {
+          lettres: [{
+            id: 'lv-prep-1', numero: 'LV-2026-000099', type: 'tournee', statut: 'valide',
+            affectation_id: 'aff-prep', empreinte: 'emp-4',
+            donnees: {
+              ...donneesPhpOrdre,
+              destinataires: [{ lieu_id: 'lieu-1', nom: 'Magasin 1', adresse: '10 Rue B', cagettes: 4, cagettes_source: 'preparation', poids_kg: null, produits: [] }],
+              total_cagettes: 4,
+            },
+          }],
+        },
+      }),
+    };
+  }
+  if (url.includes('lettrevoiture.apercu')) {
+    qRecuesPrep = bodyReq.quantites ?? {};
+    const qSaisie = bodyReq.quantites?.['lieu-1']?.cagettes;
+    const val = (qSaisie !== undefined && qSaisie !== null && qSaisie !== '') ? Number(qSaisie) : 6;
+    return {
+      ok: true, status: 200,
+      json: async () => ({
+        ok: true,
+        data: {
+          donnees: {
+            ...donneesPhpOrdre,
+            destinataires: [{ lieu_id: 'lieu-1', nom: 'Magasin 1', adresse: '10 Rue B', cagettes: val, cagettes_source: qSaisie != null ? 'saisie' : 'preparation', poids_kg: null, produits: [] }],
+            total_cagettes: val,
+          },
+          empreinte: val === 4 ? 'emp-4' : 'emp-6',
+          affectation_id: 'aff-prep',
+          manquants: [],
+        },
+      }),
+    };
+  }
+  return { ok: false, status: 500, json: async () => ({ ok: false }) };
+};
+const pPrep = ouvrirLettreVoiture({ type: 'tournee', affectationId: 'aff-prep' });
+await attendre(80);
+const txtPrep = texteComplet(body);
+check('5. préparation 4 -> 6 : les cagettes non saisies à la main ne sont pas renvoyées', qRecuesPrep?.['lieu-1']?.cagettes === undefined, JSON.stringify(qRecuesPrep));
+check('5. préparation 4 -> 6 : alerte « Des informations ont changé » affichée', txtPrep.includes('Des informations ont changé'), txtPrep.slice(0, 200));
+pPrep?.fermer();
+await attendre(300);
 
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);
 process.exit(failures === 0 ? 0 : 1);

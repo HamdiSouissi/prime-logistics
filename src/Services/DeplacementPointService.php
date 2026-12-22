@@ -178,6 +178,7 @@ final class DeplacementPointService
             $sortie[] = [
                 'affectation_id' => $affId,
                 'tournee_id' => $t !== null ? (string) $t['id'] : null,
+                'tournee_type_id' => (string) $r['tournee_type_id'],
                 'nom' => (string) $r['tournee_type_nom'],
                 'chauffeur_nom' => (string) $r['chauffeur_nom'],
                 'statut' => $demarree ? 'en_cours' : 'prevue',

@@ -107,7 +107,7 @@ export async function planTour(options = {}) {
       loading: null,
       error: null,
       tour,
-      screen: SCREENS.TOUR,
+      screen: options.garderEcran ? getState().screen : SCREENS.TOUR,
       highlightedStopId: null,
       fitToken: state.fitToken + 1,
       ...(fixedOrder ? {} : { optimizedTour: null }),

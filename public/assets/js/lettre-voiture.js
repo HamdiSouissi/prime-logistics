@@ -306,11 +306,17 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
       if (derniere?.donnees?.destinataires) {
         for (const d of derniere.donnees.destinataires) {
           if (!d?.lieu_id || quantitesSaisies.has(d.lieu_id)) continue;
-          if (d.cagettes !== null && d.cagettes !== undefined) {
-            quantites[d.lieu_id] = {
-              cagettes: d.cagettes,
-              ...(d.poids_kg !== null && d.poids_kg !== undefined ? { poids_kg: d.poids_kg } : {}),
-            };
+          const qReprise = {};
+          // Ne reprend les cagettes de la lettre précédente que si elles avaient été saisies à la main
+          // (sinon la préparation ou le chargement à jour doivent prévaloir).
+          if (d.cagettes_source === 'saisie' && d.cagettes !== null && d.cagettes !== undefined) {
+            qReprise.cagettes = d.cagettes;
+          }
+          if (d.poids_kg !== null && d.poids_kg !== undefined) {
+            qReprise.poids_kg = d.poids_kg;
+          }
+          if (Object.keys(qReprise).length > 0) {
+            quantites[d.lieu_id] = qReprise;
           }
         }
       }
@@ -335,7 +341,8 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
       }
       if (derniere) {
         pdfBuffer = await chargerPdf(derniere.id).catch(() => null);
-        afficherLettre(derniere, { modifie: true });
+        // Affiche les nouvelles données calculées (ap.donnees) pour que le changement (ex. cagettes 4 -> 6) soit visible.
+        afficherLettre({ ...derniere, donnees: ap.donnees }, { modifie: true, livraisons: ap.livraisons ?? derniere.livraisons ?? {} });
         if (!pdfBuffer) pied.replaceChildren(el('button', { className: 'lv-btn lv-btn--principal', attrs: { type: 'button' }, text: 'Mettre à jour la lettre', on: { click: () => { void generer(); } } }));
         return;
       }

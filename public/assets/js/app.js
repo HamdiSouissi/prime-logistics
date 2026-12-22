@@ -973,6 +973,8 @@ subscribe(() => {
 });
 
 demarrerConnectivite();
+// V1.6 (point 7) : purge des copies hors ligne de lettres de voiture de plus de 7 jours, sans bloquer l'affichage.
+void import('./lettre-voiture.js').then((m) => m.purgerCopiesLettres?.()).catch(() => {});
 
 // V1.2 M5 : Dynamic Island après un envoi réussi depuis la file.
 window.addEventListener('pl-sync', async (event) => {

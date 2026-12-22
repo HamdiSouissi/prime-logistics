@@ -24,6 +24,8 @@ const DUREE_CACHE_MS = 60_000; // rafraîchissement au plus une fois par minute
 let cache = null; // liste brute de tours.today
 let cacheAt = 0;
 let enCours = false;
+// V1.6 (M9) : derniers identifiants de points serveur connus par affectation préparée.
+const placesServeurParAff = new Map();
 // Affectations terminées sur ce téléphone (tournée clôturée). V1.3.x : gardées dans
 // localStorage pour survivre à un rechargement hors ligne : une tournée terminée ne
 // doit jamais redevenir « Préparer ». Seul l'encadrement peut la rouvrir (serveur).
@@ -93,16 +95,22 @@ export async function chargerToursAujourdhui(force = false) {
     // L'arrivée des affectations re-rend l'accueil via l'abonné d'app.js.
     setState({ todayTours: cache });
     // V1.6 (M9) : si une tournée est déjà préparée (« Tournée prête ») mais pas démarrée
-    // et que ses points ont changé côté bureau, on recalcule automatiquement.
+    // et que ses points serveur ont changé côté bureau, on recalcule discrètement sans
+    // changer d'écran, sans confirmation et sans effacer un point ajouté par le chauffeur.
     const st = getState();
-    const affActiveId = st.activeAffectation?.affectation_id;
+    const affActiveId = st.tour?.affectationId ?? null;
     if (affActiveId && st.tour && !st.liveTour && !st.tourEdit) {
       const maj = cache.find((item) => item.affectation_id === affActiveId);
       if (maj && maj.statut === 'prevue' && !affectationTerminee(affActiveId)) {
-        const avantIds = (st.stops ?? []).map((s) => String(s.placeId ?? '')).filter(Boolean).sort().join(',');
-        const apresIds = (maj.places ?? []).map((p) => String(p.id)).filter(Boolean).sort().join(',');
-        if (avantIds !== apresIds && (maj.places ?? []).length > 0) {
-          void preparerAffectation(maj);
+        const avantAff = Array.isArray(avant) ? avant.find((item) => item.affectation_id === affActiveId) : null;
+        const prevIds = placesServeurParAff.get(affActiveId)
+          ?? (avantAff ? new Set((avantAff.places ?? []).map((p) => String(p.id))) : null);
+        const apresIds = new Set((maj.places ?? []).map((p) => String(p.id)));
+        const aChange = prevIds !== null
+          && (prevIds.size !== apresIds.size || [...apresIds].some((id) => !prevIds.has(id)));
+        placesServeurParAff.set(affActiveId, apresIds);
+        if (aChange && (maj.places ?? []).length > 0) {
+          void recalculerTourneePreteSilencieusement(maj, prevIds);
         }
       }
     }
@@ -332,6 +340,59 @@ export async function enregistrerOrdreAffectation(affectationId, placeIds, { aff
 }
 
 /**
+ * V1.6 (M9) — Recalcule une tournée déjà préparée (« Tournée prête ») quand ses points ont
+ * changé côté bureau, sans changer l'écran affiché, sans confirmation et en conservant les
+ * points ajoutés localement par le chauffeur.
+ */
+async function recalculerTourneePreteSilencieusement(affectation, prevServeurIds) {
+  const st = getState();
+  if (!st.tour || st.tour.affectationId !== affectation.affectation_id || st.liveTour || st.tourEdit) return;
+  const entreprise = getEntreprise();
+  const depotEntreprise = entreprise?.reglages?.depotLat != null && entreprise?.reglages?.depotLng != null
+    ? { label: entreprise.reglages.depotLabel ?? 'Dépôt', lat: entreprise.reglages.depotLat, lng: entreprise.reglages.depotLng }
+    : null;
+  const depot = depotEntreprise ?? st.depot;
+  if (!depot) return;
+
+  const placesServeur = affectation.places ?? [];
+  const idsApres = new Set(placesServeur.map((p) => String(p.id)));
+  // Points ajoutés localement par le chauffeur (absents de l'ancienne liste serveur et de la nouvelle).
+  const ajoutesChauffeur = (st.stops ?? []).filter((s) => {
+    const pid = String(s.placeId ?? '');
+    return !pid || (!prevServeurIds.has(pid) && !idsApres.has(pid));
+  });
+  const stopsServeur = placesServeur.map((place) => ({
+    id: makeId(),
+    placeId: place.id,
+    ...placeContact(place),
+    label: place.adresse ?? place.nom,
+    secondary: place.nom,
+    lat: place.lat,
+    lng: place.lng,
+    type: place.type,
+    enseigne: place.enseigne,
+    numero: place.numero ?? null,
+    preparation: place.preparation ?? null,
+    color: enseigneColor(place),
+    window: place.creneau_debut && place.creneau_fin ? { start: place.creneau_debut, end: place.creneau_fin } : null,
+  }));
+  const mergedStops = [...stopsServeur, ...ajoutesChauffeur];
+  setState({ stops: mergedStops });
+  try {
+    const { planTour } = await import('./screens/home.js');
+    await planTour({
+      affectationId: affectation.affectation_id,
+      garderEcran: true,
+      ...(depotEntreprise ? { depot: depotEntreprise } : {}),
+    });
+    const { show } = await import('./ui/island.js');
+    show({ icon: 'info', title: 'Tournée mise à jour par le bureau', duration: 5000 });
+  } catch {
+    // Hors ligne ou erreur : la liste mise à jour reste en place.
+  }
+}
+
+/**
  * « Préparer » : charge les lieux de l'affectation dans la liste du jour
  * (créneaux compris), règle l'heure de départ prévue, puis calcule →
  * écran « Tournée prête ». Dépôt : celui de l'entreprise (Réglages du
@@ -428,6 +489,7 @@ export async function preparerAffectation(affectation) {
       : null,
   }));
 
+  placesServeurParAff.set(String(affectation.affectation_id), new Set(placeIdsAff));
   setState({
     stops,
     tour: null,

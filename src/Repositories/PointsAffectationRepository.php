@@ -198,4 +198,29 @@ final class PointsAffectationRepository extends Repository
 
         return $retires;
     }
+
+    /**
+     * Lieux explicitement ajoutés à une affectation avant le départ (action = 'ajoute').
+     *
+     * @return array<string, true>
+     */
+    public function lieuxAjoutes(string $affectationId): array
+    {
+        if (!$this->tablePresente()) {
+            return [];
+        }
+        $rows = $this->fetchAll(
+            "SELECT ap.lieu_id
+             FROM affectations_points ap
+             JOIN affectations a ON a.id = ap.affectation_id AND a.entreprise_id = ?
+             WHERE ap.affectation_id = ? AND ap.action = 'ajoute'",
+            [$this->entreprise(), $affectationId]
+        );
+        $ajoutes = [];
+        foreach ($rows as $r) {
+            $ajoutes[(string) $r['lieu_id']] = true;
+        }
+
+        return $ajoutes;
+    }
 }
