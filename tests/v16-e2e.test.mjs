@@ -155,7 +155,7 @@ try {
   const erreursJs = [];
   page.on('pageerror', (e) => erreursJs.push(e.message));
   installerTuilesLocales(page);
-  await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+  await page.goto(APP_URL, { waitUntil: 'networkidle' });
 
   // Connexion réelle admin
   await page.fill('input[type="email"]', 'admin.e2e@test.fr');
@@ -482,11 +482,11 @@ try {
   const errsM = [];
   pageM.on('pageerror', (e) => errsM.push(e.message));
   installerTuilesLocales(pageM);
-  await pageM.goto(APP_URL, { waitUntil: 'domcontentloaded' });
+  await pageM.goto(APP_URL, { waitUntil: 'networkidle' });
   await pageM.fill('input[type="email"]', 'karim.e2e@test.fr');
   await pageM.fill('input[type="password"]', 'SecretChauf1');
   await pageM.click('button[type="submit"]');
-  await pageM.waitForFunction(() => document.querySelector('#login-screen')?.hidden === true, { timeout: 20000 });
+  await pageM.waitForFunction(() => document.querySelector('#login-screen')?.hidden === true, null, { timeout: 20000 });
   await pageM.evaluate(async () => {
     const { getState } = await import('/assets/js/state.js');
     for (let i = 0; i < 40; i += 1) {
