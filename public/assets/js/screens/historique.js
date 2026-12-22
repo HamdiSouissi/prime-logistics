@@ -1135,6 +1135,15 @@ export function ouvrirHistorique() {
   void charger();
 }
 
+/** Rafraîchit la liste de l'historique (et le détail ouvert s'il y en a un). */
+export async function rafraichirHistorique() {
+  const ligneOuverte = etat.detail?.ligne ?? null;
+  await charger();
+  if (ligneOuverte && etat.detail?.ligne?.id === ligneOuverte.id) {
+    await ouvrirDetail(ligneOuverte);
+  }
+}
+
 /** Quitte l'écran : la carte est rendue au reste de l'application. */
 export function quitterHistorique() {
   window.clearTimeout(minuteurSortieBarre);

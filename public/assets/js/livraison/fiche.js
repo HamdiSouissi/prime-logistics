@@ -6,6 +6,7 @@ import { el } from '../ui/dom.js';
 import { rendreFenetreLibre } from '../ui/fenetre-libre.js';
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
+import { SCREENS, getState } from '../state.js';
 import { show } from '../ui/island.js';
 import {
   badgeNumero,
@@ -1015,6 +1016,9 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
             date: fiche.tournee?.date ?? null,
             onFini: () => {
               fermerFicheBureau();
+              if (getState().screen === SCREENS.HISTORIQUE) {
+                void import('../screens/historique.js').then((m) => m.rafraichirHistorique?.()).catch(() => {});
+              }
               void import('../live-direct.js').then((m) => m.chargerEnDirect?.({ initial: false })).catch(() => {});
             },
           });

@@ -1468,23 +1468,35 @@ function renderTourTypeDetailBureau(root, state) {
                 && (t.lieu_ids ?? []).map(String).includes(String(place.id)));
               if (affs.length === 1) {
                 const t = affs[0];
-                panneauApi?.fermer({ sansAnimation: true });
-                ouvrirDeplacementPoints({
-                  lieux: [{ id: place.id, nom }],
-                  source: {
-                    affectation_id: t.affectation_id,
-                    tournee_id: t.tournee_id ?? undefined,
-                    nom: t.nom,
-                    chauffeur_nom: t.chauffeur_nom,
-                    statut: t.statut,
-                    ponctuelle: t.ponctuelle,
-                  },
-                  date: jour,
-                  onFini: async () => {
-                    const { openTourTypeDetail } = await import('../tourtype-actions.js');
-                    await openTourTypeDetail(tourType.id);
-                  },
-                });
+                zoneContenu.replaceChildren(
+                  el('p', { className: 'sub', text: `Tournée planifiée : ${t.nom} · ${t.chauffeur_nom}${t.depart_prevu ? ` (${t.depart_prevu})` : ''}` }),
+                  el('button', {
+                    type: 'button',
+                    className: 'lv-btn lv-btn--principal',
+                    text: 'Continuer',
+                    on: {
+                      click: () => {
+                        panneauApi?.fermer({ sansAnimation: true });
+                        ouvrirDeplacementPoints({
+                          lieux: [{ id: place.id, nom }],
+                          source: {
+                            affectation_id: t.affectation_id,
+                            tournee_id: t.tournee_id ?? undefined,
+                            nom: t.nom,
+                            chauffeur_nom: t.chauffeur_nom,
+                            statut: t.statut,
+                            ponctuelle: t.ponctuelle,
+                          },
+                          date: jour,
+                          onFini: async () => {
+                            const { openTourTypeDetail } = await import('../tourtype-actions.js');
+                            await openTourTypeDetail(tourType.id);
+                          },
+                        });
+                      },
+                    },
+                  }),
+                );
                 return;
               }
               if (affs.length > 1) {
