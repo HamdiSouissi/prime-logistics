@@ -502,8 +502,33 @@ final class SyncService
                 return ['ajoutes' => [], 'retires' => []];
             }
             $aid = (string) $aff['id'];
+            $ajoutes = $pts->lieuxAjoutes($aid);
+            $retires = $pts->lieuxRetires($aid);
 
-            return ['ajoutes' => $pts->lieuxAjoutes($aid), 'retires' => $pts->lieuxRetires($aid)];
+            // Complète avec les déplacements permanents (« Toutes les semaines ») tracés dans points_deplacements,
+            // en vérifiant l'appartenance effective actuelle pour ne pas contrarier un retour ponctuel.
+            $effectifs = [];
+            foreach ($pts->lieuxEffectifs([$aff])[$aid] ?? [] as $l) {
+                $effectifs[(string) $l['id']] = true;
+            }
+            $st = $this->pdo->prepare(
+                "SELECT lieu_id, affectation_source_id, affectation_cible_id
+                 FROM points_deplacements
+                 WHERE entreprise_id = ? AND statut = 'applique'
+                   AND (affectation_source_id = ? OR affectation_cible_id = ?)"
+            );
+            $st->execute([$this->entrepriseId, $aid, $aid]);
+            foreach ($st->fetchAll(\PDO::FETCH_ASSOC) ?: [] as $row) {
+                $lid = (string) $row['lieu_id'];
+                if ((string) ($row['affectation_source_id'] ?? '') === $aid && !isset($effectifs[$lid])) {
+                    $retires[$lid] = true;
+                }
+                if ((string) ($row['affectation_cible_id'] ?? '') === $aid && isset($effectifs[$lid])) {
+                    $ajoutes[$lid] = true;
+                }
+            }
+
+            return ['ajoutes' => $ajoutes, 'retires' => $retires];
         } catch (\Throwable) {
             return ['ajoutes' => [], 'retires' => []];
         }

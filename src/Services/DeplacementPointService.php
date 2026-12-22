@@ -221,7 +221,7 @@ final class DeplacementPointService
             throw new DeplacementException('TOURNEE_CIBLE_INVALIDE', 'Cette tournée ne peut plus recevoir de point.', 409);
         }
         if ($portee === 'toujours') {
-            return $this->deplacerPourToujours($lieuIds, $affSource, $affCible);
+            return $this->deplacerPourToujours($lieuIds, $affSource, $affCible, $operationId, $acteurId);
         }
 
         // Position estimée, calculée AVANT la transaction (appel réseau OSRM).
@@ -689,13 +689,27 @@ final class DeplacementPointService
     }
 
     /** Portée « toutes les semaines » : seulement entre deux tournées types permanentes non démarrées. */
-    private function deplacerPourToujours(array $lieuIds, ?array $affSource, array $affCible): array
+    private function deplacerPourToujours(array $lieuIds, ?array $affSource, array $affCible, string $operationId, ?string $acteurId): array
     {
         if ($affSource === null || $affSource['demarree'] || $affCible['demarree']
             || !empty($affSource['tournee_type_ponctuelle']) || !empty($affCible['tournee_type_ponctuelle'])) {
             throw new DeplacementException('PORTEE_INTERDITE', 'Le déplacement pour toutes les semaines n’est possible qu’entre deux tournées permanentes non démarrées.', 422);
         }
+        $rejeu = $this->rejeu($operationId);
+        if ($rejeu !== null) {
+            return $rejeu;
+        }
         (new TourneesTypesRepository($this->pdo, $this->entrepriseId))->movePlaces((string) $affCible['tournee_type_id'], $lieuIds);
+        // Trace le déplacement pour les affectations concernées afin qu'un départ avec une ancienne
+        // liste locale n'aboutisse jamais à un doublon sur deux tournées.
+        $ins = $this->pdo->prepare(
+            "INSERT IGNORE INTO points_deplacements (id, entreprise_id, lieu_id, affectation_source_id, affectation_cible_id, statut, cree_par)
+             VALUES (?, ?, ?, ?, ?, 'applique', ?)"
+        );
+        foreach ($lieuIds as $lieuId) {
+            $this->deplacerPreparation($lieuId, $affSource, $affCible, false);
+            $ins->execute([$operationId, $this->entrepriseId, $lieuId, $affSource['id'], $affCible['id'], $acteurId]);
+        }
         CacheStatistiques::invalider($this->entrepriseId);
 
         return [

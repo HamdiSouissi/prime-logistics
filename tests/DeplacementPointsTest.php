@@ -472,5 +472,45 @@ $rApMove = $post('points.deplacer', $payloadBase, $sApercu);
 $check('15. Voir en tant que -> 403 APERCU_LECTURE_SEULE', $rApMove['status'] === 403 && $code($rApMove) === 'APERCU_LECTURE_SEULE', $rApMove['raw']);
 $post('auth.apercu.stop', [], $sApercu);
 
+// ==== Point 8 : déplacement « Toutes les semaines » puis départ avec l'ancienne liste -> jamais en doublon ====
+$j6 = date('Y-m-d', strtotime('+6 days'));
+$affP8A = $uuid();
+$affP8B = $uuid();
+$pdo->prepare("INSERT INTO affectations (id, entreprise_id, date, chauffeur_id, tournee_type_id, statut) VALUES (?, ?, ?, ?, ?, 'prevue'), (?, ?, ?, ?, ?, 'prevue')")
+    ->execute([$affP8A, $ENT, $j6, $CHAUF_A, $TT_A, $affP8B, $ENT, $j6, $CHAUF_B, $TT_B]);
+$rP8 = $post('points.deplacer', [
+    'operation_id' => $uuid(), 'lieu_ids' => [$LIEU_2],
+    'source' => ['affectation_id' => $affP8A], 'cible' => ['affectation_id' => $affP8B], 'portee' => 'toujours',
+], $sAdmin);
+$tourP8A = $uuid();
+$tourP8B = $uuid();
+// Chauffeur A part avec son ancienne liste qui contient encore LIEU_2
+$post('tours.sync', ['events' => [[
+    'id' => $uuid(), 'type' => 'depart', 'tourId' => $tourP8A, 'at' => "{$j6}T06:00:00+01:00",
+    'data' => [
+        'affectationId' => $affP8A,
+        'stops' => [
+            ['stopId' => $uuid(), 'position' => 0, 'place' => ['id' => $LIEU_1, 'nom' => 'Magasin Un', 'adresse' => '10 Rue']],
+            ['stopId' => $uuid(), 'position' => 1, 'place' => ['id' => $LIEU_2, 'nom' => 'Magasin Deux', 'adresse' => '20 Cours']],
+        ],
+    ],
+]]], $sChaufA);
+// Chauffeur B part avec son ancienne liste qui ne contient pas encore LIEU_2
+$post('tours.sync', ['events' => [[
+    'id' => $uuid(), 'type' => 'depart', 'tourId' => $tourP8B, 'at' => "{$j6}T06:05:00+01:00",
+    'data' => [
+        'affectationId' => $affP8B,
+        'stops' => [
+            ['stopId' => $uuid(), 'position' => 0, 'place' => ['id' => $LIEU_3, 'nom' => 'Boutique Trois', 'adresse' => '30 Av']],
+        ],
+    ],
+]]], $sChaufB);
+$dansP8A = (int) $pdo->query("SELECT COUNT(*) FROM arrets WHERE tournee_id = '{$tourP8A}' AND lieu_id = '{$LIEU_2}'")->fetchColumn();
+$dansP8B = (int) $pdo->query("SELECT COUNT(*) FROM arrets WHERE tournee_id = '{$tourP8B}' AND lieu_id = '{$LIEU_2}'")->fetchColumn();
+$check('8. déplacement « toujours » puis départ avec ancienne liste : retiré de A et présent uniquement dans B',
+    $rP8['status'] === 200 && $dansP8A === 0 && $dansP8B === 1,
+    "status={$rP8['status']} dansA={$dansP8A} dansB={$dansP8B}"
+);
+
 echo PHP_EOL . $checks . ' assertions, ' . $failures . ' échec(s)' . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
