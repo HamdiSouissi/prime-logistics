@@ -19,14 +19,14 @@ const check = (label, ok, detail = '') => {
 
 async function runImport(page, fileName) {
   const buffer = readFileSync(join(FIXTURES, fileName));
-  // Géocodage déterministe : un résultat unique par adresse du modèle.
-  await page.route(/action=resolve_address/, async (route) => {
+  // Géocodage déterministe : une adresse exacte par ligne du modèle.
+  await page.route(/action=import\.localiser/, async (route) => {
     // apiRequest envoie la requête en POST JSON : lire le corps, pas l'URL.
-    const body = route.request().postDataJSON() ?? {};
-    const point = String(body.query ?? '').includes('Vitton')
-      ? { label: '51 cours Vitton', secondary: '69006 Lyon', source: 'photon', lat: 45.7712, lng: 4.8570 }
-      : { label: '8 place Bellecour', secondary: '69002 Lyon', source: 'photon', lat: 45.7577, lng: 4.8320 };
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { results: [point], source: 'photon', cached: false, count: 1 } }) });
+    const lignes = (route.request().postDataJSON() ?? {}).lignes.map(({ cle, adresse }) => {
+      const point = adresse.includes('Vitton') ? { lat: 45.7712, lng: 4.8570 } : { lat: 45.7577, lng: 4.8320 };
+      return { cle, statut: 'trouvee', options: [], position: { ...point, adresse } };
+    });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, data: { lignes } }) });
   });
   await page.goto(APP, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.querySelector('#app-loader')?.classList.contains('is-exiting'), null, { timeout: 45000 });

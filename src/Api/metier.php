@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/Metier/Commun.php';
 require __DIR__ . '/Metier/Lieux.php';
+require __DIR__ . '/Metier/ImportPoints.php';
 require __DIR__ . '/Metier/Migration.php';
 require __DIR__ . '/Metier/TourneesTypes.php';
 require __DIR__ . '/Metier/StatistiquesV15.php';

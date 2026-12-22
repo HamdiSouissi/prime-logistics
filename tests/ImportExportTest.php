@@ -110,7 +110,7 @@ $first = $contact['rows'][0] ?? [];
 $check('D3 import : téléphone, e-mail, informations lus',
     ($first['telephone'] ?? '') === '04 78 00 00 00' && ($first['email'] ?? '') === 'garibaldi@exemple.fr' && ($first['informations'] ?? '') === 'Code porte 1234');
 $check('D3 import : nom absent laissé vide (pas d’adresse recopiée)', ($contact['rows'][1]['name'] ?? null) === '', (string) ($contact['rows'][1]['name'] ?? ''));
-$check('D3 modèle : colonnes Téléphone, E-mail, Informations', array_slice(ScheduleFileService::HEADERS, -3) === ['Téléphone', 'E-mail', 'Informations']);
+$check('D3 modèle : colonnes Téléphone, E-mail, Informations, Latitude, Longitude', array_slice(ScheduleFileService::HEADERS, -5) === ['Téléphone', 'E-mail', 'Informations', 'Latitude', 'Longitude']);
 
 echo "{$checks} assertion(s), " . count($failures) . " échec(s)." . PHP_EOL;
 exit($failures === [] ? 0 : 1);

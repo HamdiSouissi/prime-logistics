@@ -18,6 +18,7 @@ use PrimeLogistics\Services\AddressSearchService;
 use PrimeLogistics\Services\AiServiceFactory;
 use PrimeLogistics\Services\ExplicitAddressResolver;
 use PrimeLogistics\Services\GeminiClient;
+use PrimeLogistics\Services\LocalisationImportService;
 use PrimeLogistics\Services\NominatimClient;
 use PrimeLogistics\Services\PhotonClient;
 use PrimeLogistics\Services\OsrmClient;
@@ -73,6 +74,45 @@ $router->register('import', static function (Request $request): void {
         'count' => $parsed['count'],
         'rows' => $parsed['rows'],
     ]);
+});
+
+// V1.6.1 : recherche stricte des adresses du fichier, 10 lignes par appel.
+$router->register('import.localiser', static function (Request $request): void {
+    $payload = $request->json();
+    $brutes = $payload['lignes'] ?? null;
+    if (!is_array($brutes) || $brutes === [] || count($brutes) > LocalisationImportService::LOT_MAX) {
+        Response::error('INVALID_LINES', 'Envoyez de 1 à 10 adresses à la fois.', 400);
+    }
+    $lignes = [];
+    foreach (array_values($brutes) as $ligne) {
+        $adresse = is_array($ligne) && is_string($ligne['adresse'] ?? null) ? mb_substr(trim($ligne['adresse']), 0, 200) : '';
+        if (mb_strlen($adresse) < 3) {
+            Response::error('INVALID_QUERY', 'Saisissez au moins 3 caractères.', 400);
+        }
+        // Coordonnées du fichier : gardées seulement si elles sont plausibles (France métropolitaine).
+        $lat = filter_var($ligne['lat'] ?? null, FILTER_VALIDATE_FLOAT);
+        $lng = filter_var($ligne['lng'] ?? null, FILTER_VALIDATE_FLOAT);
+        $valides = $lat !== false && $lng !== false && $lat >= 35 && $lat <= 52 && $lng >= -6 && $lng <= 19;
+        $lignes[] = [
+            'cle' => mb_substr((string) (is_scalar($ligne['cle'] ?? null) ? $ligne['cle'] : ''), 0, 20),
+            'adresse' => $adresse,
+            'lat' => $valides ? (float) $lat : null,
+            'lng' => $valides ? (float) $lng : null,
+        ];
+    }
+    $service = new LocalisationImportService(
+        new HttpMultiClient(),
+        new HttpClient(),
+        new FileCache(__DIR__ . '/../../storage/cache/localisation'),
+        new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle'),
+        [
+            'ign' => (array) Config::get('ign', []),
+            'photon' => (array) Config::get('photon', []),
+            'nominatim' => (array) Config::get('nominatim', []),
+            'search' => (array) Config::get('search', []),
+        ]
+    );
+    Response::success(['lignes' => $service->localiser($lignes, !empty($payload['approfondie']))]);
 });
 
 // V1.1 L6 : modèle téléchargeable (CSV toujours ; XLSX si ZipArchive est actif).

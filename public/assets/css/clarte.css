@@ -1920,3 +1920,55 @@ button.pl-chevron { padding: 0; border: 0; }
 }
 .pl-order__tag--b, .pl-next__tag--b { background: #6C6C70; }
 .pl-order__label.is-struck .pl-order__tag { opacity: .55; }
+
+/* V1.6.1 : import, ligne non vérifiée et position placée à la main. */
+.pl-ir__dot--idle { background: #D1D1D6; }
+.pl-ir__retry { align-self: flex-start; min-height: 44px; }
+.pl-ir__manual { flex: none; padding: 2px 8px; border-radius: 999px; background: rgba(199, 119, 0, .16); color: #7A4A00; font-size: 12px; font-weight: 600; }
+
+/* V1.6.1 : fenêtre « Vérifier l'adresse » (contenu commun ; habillage bureau dans liquid-glass.css). */
+.va-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px 10px; }
+.va-head__txt { flex: 1; min-width: 0; }
+.va-title { margin: 0; font-size: 16px; font-weight: 600; }
+.va-sub { margin: 2px 0 0; font-size: 13px; color: #6E6E73; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-close { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .06); color: #1C1C1E; cursor: pointer; }
+.va-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 16px 12px; }
+.va-body > * { flex: none; }
+.va-label { margin: 4px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: #6E6E73; }
+.va-search { display: flex; gap: 8px; }
+.va-search input { flex: 1; min-width: 0; }
+.va-search-btn { flex: none; min-height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: rgba(0, 0, 0, .07); color: #1C1C1E; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.va-search-btn:disabled { opacity: .45; cursor: default; }
+.va-status { margin: 0; min-height: 18px; font-size: 13px; color: #6E6E73; }
+.va-status--ok { color: #1E6B32; font-weight: 600; }
+.va-status--warn { color: #7A4A00; font-weight: 600; }
+.va-results { display: flex; flex-direction: column; gap: 6px; }
+.va-result { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 8px 11px; border: 1px solid rgba(0, 0, 0, .12); border-radius: 10px; background: #FFFFFF; color: #1C1C1E; font: inherit; text-align: left; cursor: pointer; }
+.va-result.is-selected { border-color: #0A0A0A; box-shadow: inset 0 0 0 1px #0A0A0A; }
+.va-result__main { font-size: 13.5px; font-weight: 500; }
+.va-result__meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #6E6E73; }
+.va-tag { flex: none; padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+.va-tag--numero { background: rgba(36, 138, 61, .14); color: #1E6B32; }
+.va-tag--rue, .va-tag--ville { background: rgba(199, 119, 0, .16); color: #7A4A00; }
+.va-empty, .va-help { margin: 0; font-size: 12.5px; color: #6E6E73; }
+.va-help[hidden] { display: none; }
+.va-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: .5px solid rgba(0, 0, 0, .1); }
+.va-foot [hidden] { display: none; }
+.va-foot button:disabled { opacity: .45; cursor: default; }
+
+/* Chauffeur (Clarté) : feuille du bas. */
+.va-backdrop { position: fixed; inset: 0; z-index: 700; display: flex; align-items: flex-end; justify-content: center; background: var(--color-dialog-scrim); }
+.va-modal--clarte { display: flex; flex-direction: column; width: 100%; max-width: 520px; max-height: calc(var(--app-vh, 100vh) - 32px); border-radius: 22px 22px 0 0; background: #F2F2F7; color: #1C1C1E; }
+.va-modal--clarte .va-input { height: 44px; padding: 0 12px; border: 1px solid rgba(0, 0, 0, .12); border-radius: 12px; background: #FFFFFF; font: inherit; font-size: 16px; }
+.va-modal--clarte .va-search-btn, .va-modal--clarte .va-close { min-height: 44px; }
+.va-modal--clarte .va-close { width: 44px; }
+.va-modal--clarte .va-foot .pl-btn { flex: 1 1 140px; }
+.va-modal--clarte .va-map { position: relative; isolation: isolate; height: 180px; border-radius: 12px; overflow: hidden; background: #ECE8DF; }
+.va-modal--clarte .lg-edit-map { width: 100%; height: 100%; }
+.va-modal--clarte .lg-edit-map.is-adjusting { cursor: crosshair; }
+.va-modal--clarte .lg-edit-map-attr { position: absolute; left: 8px; bottom: 6px; z-index: 1060; font-size: 9px; color: rgba(0, 0, 0, .45); pointer-events: none; }
+.va-modal--clarte .lg-edit-pin { background: none; border: 0; }
+.va-modal--clarte .lg-edit-map-btn { position: absolute; right: 8px; bottom: 8px; z-index: 1100; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .94); color: #1C1C1E; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); font: inherit; font-size: 13px; cursor: pointer; }
+.va-modal--clarte .lg-edit-map-btn.is-active { background: #0A0A0A; color: #FFFFFF; }
+.va-modal--clarte .lg-edit-map-btn-ico { display: inline-flex; }
+.va-modal--clarte .lg-edit-map-btn-ico[hidden] { display: none; }

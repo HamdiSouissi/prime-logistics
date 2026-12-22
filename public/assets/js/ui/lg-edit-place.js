@@ -6,7 +6,7 @@ import { createAutocomplete } from '../autocomplete.js';
 import { apiRequest } from '../api.js';
 import { getEntreprise, getUtilisateur } from '../auth.js';
 import { notifierBureau } from '../liquid-glass.js';
-import { tuilesBureau } from '../map.js';
+import { basculerAjustement, creerCarteApercu, creerEpingle, svgDeplacer } from './carte-epingle.js';
 import { getState } from '../state.js';
 import { getPlaces, putPlace } from '../storage.js';
 import { openTourTypeDetail } from '../tourtype-actions.js';
@@ -70,23 +70,6 @@ function svgChevron() {
   return svg;
 }
 
-function svgDeplacer() {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('width', '12');
-  svg.setAttribute('height', '12');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(SVG_NS, 'path');
-  p.setAttribute('d', 'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3');
-  svg.append(p);
-  return svg;
-}
-
 function svgInfo() {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -105,27 +88,6 @@ function svgInfo() {
   const l = document.createElementNS(SVG_NS, 'path');
   l.setAttribute('d', 'M12 11v5M12 7.5h.01');
   svg.append(c, l);
-  return svg;
-}
-
-function svgEpingle() {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 30 38');
-  svg.setAttribute('width', '30');
-  svg.setAttribute('height', '38');
-  svg.setAttribute('aria-hidden', 'true');
-  const drop = document.createElementNS(SVG_NS, 'path');
-  drop.setAttribute('d', 'M15 2 C8 2 2.5 7.5 2.5 14.5 C2.5 23.5 15 36 15 36 C15 36 27.5 23.5 27.5 14.5 C27.5 7.5 22 2 15 2 Z');
-  drop.setAttribute('fill', '#D11F2B');
-  drop.setAttribute('stroke', '#FFFFFF');
-  drop.setAttribute('stroke-width', '2');
-  drop.setAttribute('stroke-linejoin', 'round');
-  const dot = document.createElementNS(SVG_NS, 'circle');
-  dot.setAttribute('cx', '15');
-  dot.setAttribute('cy', '14.5');
-  dot.setAttribute('r', '4.5');
-  dot.setAttribute('fill', '#FFFFFF');
-  svg.append(drop, dot);
   return svg;
 }
 
@@ -1012,37 +974,9 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   });
 
   // --- Initialisation mini-carte Leaflet ---
-  const L = globalThis.L;
-  if (L) {
-    miniMap = L.map(mapBox, {
-      center: [etat.lat, etat.lng],
-      zoom: 16,
-      zoomControl: false,
-      attributionControl: false,
-      dragging: false,
-      touchZoom: false,
-      scrollWheelZoom: false,
-      doubleClickZoom: false,
-      boxZoom: false,
-      keyboard: false,
-    });
-    const tuiles = tuilesBureau();
-    mapAttr.textContent = tuiles.attribution || '© OpenStreetMap © CARTO';
-    L.tileLayer(tuiles.url, {
-      subdomains: tuiles.url.includes('{s}') ? 'abcd' : '',
-      maxZoom: 19,
-      crossOrigin: true,
-    }).addTo(miniMap);
-    marker = L.marker([etat.lat, etat.lng], {
-      icon: L.divIcon({
-        className: 'lg-edit-pin',
-        html: '',
-        iconSize: [30, 38],
-        iconAnchor: [15, 38],
-      }),
-      interactive: false,
-    }).addTo(miniMap);
-    marker.getElement()?.replaceChildren(svgEpingle());
+  miniMap = creerCarteApercu(mapBox, mapAttr, [etat.lat, etat.lng]);
+  if (miniMap) {
+    marker = creerEpingle(miniMap, [etat.lat, etat.lng]);
 
     miniMap.on('click', (event) => {
       if (!etat.ajustementCarte) return;
@@ -1061,21 +995,10 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   btnAjusterCarte.addEventListener('click', () => {
     if (!miniMap) return;
     etat.ajustementCarte = !etat.ajustementCarte;
-    mapBox.classList.toggle('is-adjusting', etat.ajustementCarte);
-    btnAjusterCarte.classList.toggle('is-active', etat.ajustementCarte);
-    icoAjuster.hidden = etat.ajustementCarte;
-    labelAjuster.textContent = etat.ajustementCarte ? 'Terminé' : 'Ajuster l’épingle';
-    if (etat.ajustementCarte) {
-      miniMap.dragging.enable();
-      miniMap.touchZoom.enable();
-      miniMap.scrollWheelZoom.enable();
-      miniMap.doubleClickZoom.enable();
-    } else {
-      miniMap.dragging.disable();
-      miniMap.touchZoom.disable();
-      miniMap.scrollWheelZoom.disable();
-      miniMap.doubleClickZoom.disable();
-    }
+    basculerAjustement(
+      { carte: miniMap, boite: mapBox, bouton: btnAjusterCarte, icone: icoAjuster, libelle: labelAjuster },
+      etat.ajustementCarte,
+    );
   });
 
   // --- Enregistrement ---

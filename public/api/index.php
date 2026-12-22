@@ -261,7 +261,7 @@ if ($action !== 'ping') {
         // la protection contre le brute force est par couple IP + e-mail (20/min, plus bas).
         'auth.login' => 120, 'auth.logout' => 30,
         'geocode' => 30, 'reverse-geocode' => 20, 'autocomplete' => 30,
-        'search_addresses' => 30, 'resolve_address' => 20,
+        'search_addresses' => 30, 'resolve_address' => 20, 'import.localiser' => 60,
         'scan_address' => 10, 'ai' => 10, 'parse-addresses' => 10, 'summary' => 10,
         'predict' => 10, 'optimize' => 10, 'route' => 20, 'route.legs' => 60,
         'tours.position' => 10, 'client.erreur' => 10, 'stats.recommandations' => 10,

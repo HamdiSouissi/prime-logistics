@@ -55,6 +55,7 @@ final class Roles
         'summary' => self::TOUS,
         // Import / export de fichiers de tournées (mise en forme côté serveur).
         'import' => self::TOUS,
+        'import.localiser' => self::TOUS,
         'model' => self::TOUS,
         'export' => self::TOUS,
         // Remontée des erreurs JS du navigateur (journal serveur uniquement).
@@ -62,6 +63,7 @@ final class Roles
         'places.list' => self::ENCADREMENT,
         'places.usage' => self::ENCADREMENT,
         'places.save' => self::ENCADREMENT,
+        'places.import' => self::ENCADREMENT,
         'places.archive' => self::ENCADREMENT,
         'places.delete' => self::ENCADREMENT,
         'tourtypes.list' => self::ENCADREMENT,
@@ -189,6 +191,7 @@ final class Roles
         'auth.apercu.start',
         'auth.apercu.stop',
         'places.save',
+        'places.import',
         'places.archive',
         'places.delete',
         'tourtypes.save',

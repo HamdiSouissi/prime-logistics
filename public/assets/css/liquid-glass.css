@@ -13307,3 +13307,14 @@ html.carte-en-mouvement #lg-dock {
 .lv-signature-img { max-width: 220px; max-height: 90px; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; background: #fff; margin-top: 6px; display: block; }
 .rep-tour-card.is-drop-target { outline: 2px dashed #0A84FF; outline-offset: 2px; }
 .lv-bouton-arret { background: rgba(52, 199, 89, .14); color: #1E7E34; }
+
+/* V1.6.1 : fenêtre « Vérifier l'adresse » (bureau) et ligne « Non vérifiée ». */
+body.role-bureau .lg-edit-modal.va-modal { width: 520px; }
+body.role-bureau .va-modal .va-map { flex: none; height: 180px; }
+body.role-bureau .va-foot .lg-edit-cancel, body.role-bureau .va-foot .lg-edit-save { justify-self: auto; }
+body.role-bureau .va-foot .lg-edit-cancel:first-child { margin-right: auto; }
+@media (max-width: 600px) {
+  body.role-bureau .lg-edit-modal.va-modal { width: 100%; }
+  body.role-bureau .va-search-btn, body.role-bureau .va-close { min-height: 40px; }
+}
+body.role-bureau [data-ecran="importer"] .imp-tag--idle { background: rgba(0, 0, 0, .08); color: #55555A; }
