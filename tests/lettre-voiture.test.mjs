@@ -176,7 +176,8 @@ globalThis.localStorage = {
 let handlerFetch = null;
 globalThis.fetch = async (url, init) => handlerFetch(String(url), init);
 
-const { ouvrirLettreVoiture } = await import('../public/assets/js/lettre-voiture.js');
+const { ouvrirLettreVoiture, purgerCopiesLettres } = await import('../public/assets/js/lettre-voiture.js');
+const { ecrireCache, lireCache, viderCache } = await import('../public/assets/js/sync-queue.js');
 
 const attendre = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 
@@ -270,6 +271,17 @@ for (let i = 0; i < 30 && texteComplet(body).includes('Chargement…'); i += 1) 
 const txt2 = texteComplet(body);
 check('B9. lettre créée avant le départ retrouvée hors ligne après le départ', txt2.includes('LV-2026-000001') && txt2.includes('Version du'), txt2.slice(0, 180));
 p2?.fermer();
+await attendre(300);
+
+// ---- Purge des copies de plus de 7 jours + vidage à la déconnexion ----
+const huitJoursAvant = Date.now() - 8 * 24 * 3600 * 1000;
+await ecrireCache('lv:ancienne:tournee', { lettre: { numero: 'LV-OLD' }, at: huitJoursAvant });
+await ecrireCache('lv:recente:tournee', { lettre: { numero: 'LV-NEW' }, at: Date.now() });
+await purgerCopiesLettres();
+check('purge >7 jours efface l’ancienne copie', (await lireCache('lv:ancienne:tournee')) === null);
+check('purge >7 jours conserve la copie récente', (await lireCache('lv:recente:tournee'))?.lettre?.numero === 'LV-NEW');
+await viderCache();
+check('déconnexion (viderCache) efface toutes les copies', (await lireCache('lv:recente:tournee')) === null);
 
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);
 process.exit(failures === 0 ? 0 : 1);

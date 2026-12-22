@@ -92,5 +92,30 @@ if (typeof interfaceOccupee === 'function') {
   elementsDom.clear();
 }
 
+// ---- Ajout à la bonne position dans fusionnerArrets ----
+const resAjout = fusionnerArrets(tourBase, [
+  { id: 's-1', lieu_id: 'p-1', statut: 'prevu', position: 0, lieu: { id: 'p-1', nom: 'Point 1', adresse: '10 Rue A' } },
+  { id: 's-new', lieu_id: 'p-new', statut: 'prevu', position: 1, lieu: { id: 'p-new', nom: 'Point Nouveau', adresse: '15 Rue N' } },
+  { id: 's-2', lieu_id: 'p-2', statut: 'prevu', position: 2, lieu: { id: 'p-2', nom: 'Point 2', adresse: '20 Rue B' } },
+  { id: 's-3', lieu_id: 'p-3', statut: 'fait', position: 3, lieu: { id: 'p-3', nom: 'Point 3', adresse: '30 Rue C' } },
+], []);
+check('ajout d’un point à sa position (entre s-1 et s-2)', resAjout.stops.map((s) => s.id).join(',') === 's-1,s-new,s-2,s-3' && resAjout.ajoutes.length === 1, resAjout.stops.map((s) => s.id).join(','));
+
+// ---- Présence du câblage de déplacement dans chaque écran prévu (M1-M4, En direct, Historique, Répartition) ----
+import { readFileSync } from 'node:fs';
+const ecransAttendus = [
+  ['bureau.js', 'public/assets/js/screens/bureau.js', 'ajouterBoutonDeplacer'],
+  ['planning.js', 'public/assets/js/screens/planning.js', 'ouvrirDeplacementPoints'],
+  ['tourtype.js', 'public/assets/js/screens/tourtype.js', 'ouvrirDeplacementPoints'],
+  ['historique.js', 'public/assets/js/screens/historique.js', 'ajouterBoutonDeplacer'],
+  ['points.js', 'public/assets/js/screens/points.js', 'ouvrirDeplacementPoints'],
+  ['fiche.js', 'public/assets/js/livraison/fiche.js', 'ouvrirDeplacementPoints'],
+  ['repartition.js (drag&drop)', 'public/assets/js/screens/repartition.js', 'draggable'],
+];
+for (const [nom, chemin, motif] of ecransAttendus) {
+  const contenu = readFileSync(new URL(`../${chemin}`, import.meta.url), 'utf8');
+  check(`écran ${nom} contient ${motif}`, contenu.includes(motif));
+}
+
 console.log(`\n${checks} contrôles, ${failures} échec(s)`);
 process.exit(failures === 0 ? 0 : 1);
