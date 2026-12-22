@@ -73,9 +73,10 @@ function blocLettre(donnees, numero) {
   ]);
   if (donnees.type !== 'point') {
     const table = el('table', { className: 'lv-table' }, [
-      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Cagettes', 'Poids'].map((h) => el('th', { text: h })))]),
+      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Nature', 'Cagettes', 'Poids (kg)'].map((h) => el('th', { text: h })))]),
       el('tbody', {}, (donnees.destinataires ?? []).map((p, i) => el('tr', {}, [
         el('td', { text: String(i + 1) }), el('td', { text: `${p.nom ?? ''}${p.numero ? ` (n° ${p.numero})` : ''}` }), el('td', { text: p.adresse ?? '' }),
+        el('td', { text: donnees.nature || '—' }),
         el('td', { text: p.cagettes ?? '—' }), el('td', { text: p.poids_kg ?? '—' }),
       ]))),
     ]);
