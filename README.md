@@ -71,15 +71,17 @@ curl.exe -s -i -H "Host: prime-logistics.test" "http://127.0.0.1/api/?action=pin
 
 ```powershell
 cd "C:\laragon\www\prime-logistics"
-php -S localhost:8000 -t public
+php -S localhost:8000 -t public scripts/serveur-local.php
 ```
+
+Le routeur `scripts/serveur-local.php` est nécessaire : `php -S` ignore `.htaccess`, et sans lui `/inscription` et `/nouveau-mot-de-passe` affichent la connexion.
 
 `localhost` est considéré comme sécurisé par les navigateurs : le service worker fonctionne sans HTTPS en développement.
 
 **Test depuis le téléphone sur le même Wi-Fi :** écouter sur toutes les interfaces, puis ouvrir l'IP locale de la machine depuis le téléphone.
 
 ```powershell
-php -S 0.0.0.0:8000 -t public
+php -S 0.0.0.0:8000 -t public scripts/serveur-local.php
 ```
 
 Exemple ici : `http://192.168.0.33:8000` (IP obtenue via `Get-NetIPAddress -AddressFamily IPv4`). Si le réseau change, remplacer l'IP dans `app.allowed_origins` des deux fichiers de configuration. Les origines dev autorisées sont `http://prime-logistics.test`, `http://localhost:8000`, `http://127.0.0.1:8000`, `http://0.0.0.0:8000` et l'IP locale. Le pare-feu Windows peut demander une autorisation pour PHP. `0.0.0.0` est l'adresse d'écoute du serveur ; le navigateur utilise l'IP locale.

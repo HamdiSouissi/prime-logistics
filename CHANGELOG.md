@@ -2,7 +2,7 @@
 
 ## [1.7.0] — 2026-12-22
 
-Assets en `v247`. Migration à appliquer : `025_forfaits.sql`.
+Assets en `v249`. Migration à appliquer : `025_forfaits.sql`.
 
 - Forfaits (Essentiel, Pro, Frais & Magasins), essai de 14 jours, limites et verrous appliqués par le serveur. Les entreprises existantes sont « internes » : jamais limitées.
 - Inscription en ligne (fermée par défaut), e-mails, invitation des comptes, mot de passe oublié.

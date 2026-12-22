@@ -15,6 +15,8 @@ const etat = { etape: 1, chauffeurs: 3, type: 'magasins', depot: null, id: null,
 function montrerErreur(message) {
   $('erreur').textContent = message;
   $('erreur').hidden = message === '';
+  // Sur une petite fenêtre, le formulaire défile jusqu'au message.
+  if (message !== '' && matchMedia('(min-width: 900px)').matches) $('erreur').scrollIntoView({ block: 'nearest' });
 }
 
 function dessiner() {
