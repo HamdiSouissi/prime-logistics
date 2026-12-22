@@ -11947,7 +11947,6 @@ body.role-bureau #bureau-root > .tl-pts-win {
   .tl-pts-win .rep-check-row {
     min-height: 52px;
     padding: 6px 10px;
-    contain-intrinsic-size: 52px;
   }
   .tl-pts-win .tl-pts-foot {
     min-height: 52px;
@@ -11980,8 +11979,9 @@ body.role-bureau #bureau-root > .tl-pts-win {
   min-height: 56px;
   padding: 8px 12px;
   cursor: pointer;
-  content-visibility: auto;
-  contain-intrinsic-size: 56px;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  overflow: visible;
 }
 
 .tl-pts-win .tl-pts-dot {
