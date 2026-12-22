@@ -251,5 +251,5 @@
 .pf-facture span { display: block; font-size: 13px; color: #55555B; }
 
 @media (max-width: 767px) {
-  .pf-win--factures .pf-corps { display: flex; }
+  .pf-win--factures .pf-corps { display: flex; align-items: stretch; }
 }

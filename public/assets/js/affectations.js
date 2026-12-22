@@ -14,6 +14,7 @@
 import { accord } from './ui/format.js';
 import { apiRequest } from './api.js';
 import { getEntreprise, getUtilisateur } from './auth.js';
+import { chauffeurEnPause } from './forfait.js';
 import { SCREENS, getState, setState } from './state.js';
 import { makeId } from './storage.js';
 import { enseigneColor, placeContact } from './v11.js';
@@ -477,6 +478,8 @@ export async function preparerAffectation(affectation) {
     setState({ screen: SCREENS.TOUR, fitToken: state.fitToken + 1 });
     return true;
   }
+  // V1.7 : compte en pause, on ne charge pas une nouvelle tournée.
+  if (chauffeurEnPause()) return false;
   // La liste du jour déjà remplie n'est pas écrasée sans confirmation ;
   // sauf si c'est déjà cette même affectation (relance « Préparer »).
   if (state.stops.length > 0 && state.tour?.affectationId !== affectation.affectation_id
@@ -583,6 +586,7 @@ export async function preparerAffectation(affectation) {
       calculee = null;
     }
     if (calculee) return true;
+    if (chauffeurEnPause()) return false;
     // Échec confirmé : repli actuel. Le calcul tenté peut avoir laissé un état
     // d'erreur derrière lui — il est effacé avant d'afficher l'avertissement.
     setState({ loading: null, error: null });

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { accord } from '../public/assets/js/ui/format.js';
 import { texteComptesRestants } from '../public/assets/js/forfait.js';
 import { summaryText } from '../public/assets/js/backup.js';
+import { texteActivite } from '../public/assets/js/screens/equipe.js';
 
 test('accord : 0 et 1 au singulier, 2 et plus au pluriel', () => {
   assert.equal(accord(0, 'point'), '0 point');
@@ -19,11 +20,18 @@ test('accord : affichage du nombre déjà mis en forme', () => {
 });
 
 test('« Bien démarrer » : places restantes', () => {
-  assert.equal(texteComptesRestants(0, 0), '0 chauffeur et 0 autre compte bureau possible');
-  assert.equal(texteComptesRestants(1, 1), '1 chauffeur et 1 autre compte bureau possible');
-  assert.equal(texteComptesRestants(2, 0), '2 chauffeurs et 0 autre compte bureau possible');
-  assert.equal(texteComptesRestants(3, 2), '3 chauffeurs et 2 autres comptes bureau possibles');
-  assert.equal(texteComptesRestants(0, 2), '0 chauffeur et 2 autres comptes bureau possibles');
+  assert.equal(texteComptesRestants(0, 0), 'Encore possible : 0 chauffeur, 0 autre compte bureau');
+  assert.equal(texteComptesRestants(1, 1), 'Encore possible : 1 chauffeur, 1 autre compte bureau');
+  assert.equal(texteComptesRestants(2, 0), 'Encore possible : 2 chauffeurs, 0 autre compte bureau');
+  assert.equal(texteComptesRestants(3, 2), 'Encore possible : 3 chauffeurs, 2 autres comptes bureau');
+  assert.equal(texteComptesRestants(0, 2), 'Encore possible : 0 chauffeur, 2 autres comptes bureau');
+});
+
+test('Équipe : « jamais connecté » seul, « vu » pour tous les rôles', () => {
+  const ilYa = new Date(Date.now() - 3 * 86400000).toISOString();
+  assert.equal(texteActivite(null), 'jamais connecté');
+  assert.equal(texteActivite(new Date().toISOString()), 'connecté maintenant');
+  assert.match(texteActivite(ilYa), /^vu le /);
 });
 
 test('résumé de sauvegarde : 0 au singulier', () => {

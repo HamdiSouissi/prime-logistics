@@ -127,6 +127,13 @@ try {
     await page.locator('.pf-win--forfait').getByText('Factures et paiement').click();
     await page.locator('.pf-win--factures').waitFor();
     await sansNull('« Factures et paiement »', '.pf-win--factures');
+    await page.waitForTimeout(800);
+    const largeurs = await page.locator('.pf-win--factures .pf-corps').evaluate((corps) => {
+      const s = getComputedStyle(corps);
+      const utile = corps.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+      return [...corps.children].map((c) => Math.round(utile - c.getBoundingClientRect().width));
+    });
+    check('« Factures et paiement » : cartes en pleine largeur', largeurs.length > 0 && largeurs.every((e) => Math.abs(e) <= 2), largeurs.join(', '));
     await page.evaluate(async () => (await import('/assets/js/forfait.js')).ouvrirBienDemarrer());
     await page.locator('.pf-win--demarrage').waitFor();
     await sansNull('« Bien démarrer »', '.pf-win--demarrage');

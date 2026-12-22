@@ -60,6 +60,12 @@ function derniereVue(valeur) {
   return { maintenant: false, texte: `le ${jour}` };
 }
 
+/** « jamais connecté » et « connecté maintenant » seuls ; sinon « vu … », pour tous les rôles. */
+export function texteActivite(connexion) {
+  const vue = derniereVue(connexion);
+  return vue.maintenant || dateServeur(connexion) === null ? vue.texte : `vu ${vue.texte}`;
+}
+
 function ilYaCree(valeur) {
   const date = dateServeur(valeur);
   if (date === null) return '';
@@ -117,7 +123,7 @@ function lignesChargement(nombre = 5) {
 
 function ligneMembre(compte, { soi, lectureSeule, semaine }) {
   const actif = compte.actif !== false;
-  const vue = derniereVue(compte.derniere_connexion);
+  const activite = texteActivite(compte.derniere_connexion);
   let sousTexte;
   if (soi) {
     sousTexte = 'Connecté maintenant';
@@ -128,12 +134,12 @@ function ligneMembre(compte, { soi, lectureSeule, semaine }) {
     const partieSemaine = tournees === null
       ? ''
       : (tournees.length > 0 ? `Cette semaine : ${tournees.join(', ')} · ` : 'Aucune tournée cette semaine · ');
-    sousTexte = `${partieSemaine}${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
+    sousTexte = `${partieSemaine}${activite}`;
   } else if (compte.role === 'preparateur') {
-    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
+    sousTexte = `Préparation des BL · ${activite}`;
   } else {
     const fonction = compte.role === 'admin' ? 'Administration' : 'Planning et imports';
-    sousTexte = `${fonction} · ${vue.maintenant ? vue.texte : `vue ${vue.texte}`}`;
+    sousTexte = `${fonction} · ${activite}`;
   }
 
   const classe = classeRole(compte.role);

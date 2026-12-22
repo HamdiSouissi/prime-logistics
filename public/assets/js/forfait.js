@@ -12,8 +12,8 @@ import { showToast } from './ui/toast.js';
 
 /** « Bien démarrer » : « 1 chauffeur et 2 autres comptes bureau possibles ». */
 export function texteComptesRestants(chauffeurs, bureau) {
-  const comptes = accord(bureau, 'autre compte bureau possible', 'autres comptes bureau possibles');
-  return `${accord(chauffeurs, 'chauffeur')} et ${comptes}`;
+  const comptes = accord(bureau, 'autre compte bureau', 'autres comptes bureau');
+  return `Encore possible : ${accord(chauffeurs, 'chauffeur')}, ${comptes}`;
 }
 
 const NOMS = { essentiel: 'Essentiel', pro: 'Pro', frais: 'Frais & Magasins' };
@@ -728,6 +728,31 @@ async function reessayer() {
   }
 }
 
+export const MESSAGE_PAUSE = 'Compte en pause. Contactez votre responsable.';
+
+/** Chauffeur en lecture seule sans tournée commencée : rien ne se prépare ni ne se calcule. */
+export function chauffeurEnPause() {
+  return role() === 'chauffeur' && forfait()?.statut === 'lecture_seule' && !tourneeEnCours();
+}
+
+/** Range le statut reçu du serveur et redessine l'écran. */
+function rangerStatut(etat) {
+  const entreprise = getEntreprise();
+  if (!entreprise || !etat) return;
+  entreprise.forfait = etat;
+  setState({});
+}
+
+let relecturePause = null;
+/** En pause, le statut est relu : tout se débloque dès que le serveur le redit actif. */
+function relirePause() {
+  if (!chauffeurEnPause() || relecturePause) return;
+  relecturePause = apiRequest('auth.me', {})
+    .then((data) => rangerStatut(data?.entreprise?.forfait))
+    .catch(() => {})
+    .finally(() => { relecturePause = null; });
+}
+
 /** Entreprise désactivée : seul cet écran reste, sans fermer la session ni vider la file d'envoi. */
 function majVoileDesactive(etat) {
   const bloque = etat?.statut === 'desactivee' && getUtilisateur() !== null
@@ -831,6 +856,10 @@ export function initForfait() {
       majForfait();
       return;
     }
+    if (code === 'FORFAIT_LECTURE_SEULE' && role() === 'chauffeur') {
+      rangerStatut({ ...(forfait() ?? {}), statut: 'lecture_seule' });
+      return;
+    }
     // Sans geste récent (actualisation en arrière-plan), aucune fenêtre ne s'impose.
     if (!encadrement() || navigator.userActivation?.isActive === false) return;
     window.setTimeout(() => {
@@ -839,6 +868,9 @@ export function initForfait() {
       else if (code === 'FORFAIT_LECTURE_SEULE') alerteRefus('Essai terminé : consultation et export seulement.');
     }, 0);
   });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') relirePause(); });
+  window.addEventListener('online', relirePause);
+  window.setInterval(relirePause, 60_000);
   // Cadenas du Dock : la fenêtre de la fonction remplace l'ouverture de l'écran.
   document.addEventListener('click', (event) => {
     const item = event.target.closest?.('#lg-dock .di[data-verrou]:not([data-verrou=""])');

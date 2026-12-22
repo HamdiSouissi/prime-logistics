@@ -190,9 +190,12 @@ final class FacturePdf extends \FPDF
         $this->texte($x + 40, $y + 3, 40, self::euros((int) $facture['total_ttc']), 13, 'B', 'R');
 
         $pied = $avoir ? 'Avoir sur la facture ' . ($donnees['origine'] ?? '') . '.' : ($facture['statut'] === 'payee' ? 'Facture payée.' : 'Paiement ' . ($facture['statut'] === 'echec' ? 'en échec.' : 'en cours.'));
-        $pied .= ' Pas d’escompte pour paiement anticipé. En cas de retard : pénalités au taux de '
-            . (!empty($vendeur['penalites_taux']) ? $vendeur['penalites_taux'] : 'prévu aux conditions générales')
-            . ' et indemnité forfaitaire de 40 € pour frais de recouvrement.';
+        // Un avoir ne réclame aucun paiement : ni escompte, ni pénalités, ni indemnité.
+        if (!$avoir) {
+            $pied .= ' Pas d’escompte pour paiement anticipé. En cas de retard : pénalités au taux de '
+                . (!empty($vendeur['penalites_taux']) ? $vendeur['penalites_taux'] : 'prévu aux conditions générales')
+                . ' et indemnité forfaitaire de 40 € pour frais de recouvrement.';
+        }
         if ($taux <= 0) {
             $pied .= ' TVA non applicable, art. 293 B du CGI.';
         }

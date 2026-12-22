@@ -144,6 +144,17 @@ section('Remboursement partiel puis total', static function () use ($banc, $faux
     $facturation->remboursement('pi_remb', 19800);
     verifier('total : second avoir du reste', count($avoirs()) === 2 && (int) $avoirs()[1]['total_ttc'] === 13800);
     verifier('HT + TVA = TTC sur les avoirs', (int) $avoirs()[1]['total_ht'] + (int) $avoirs()[1]['total_tva'] === 13800);
+    // V1.7 : un avoir ne porte ni escompte, ni pénalités, ni indemnité ; la facture les garde.
+    $texte = static function (array $piece): string {
+        preg_match_all('/stream\r?\n(.*?)endstream/s', FacturePdf::generer($piece), $flux);
+
+        return implode('', array_map(static fn (string $s): string => (string) (@gzuncompress(rtrim($s, "\r\n")) ?: $s), $flux[1]));
+    };
+    $avoir = $texte($avoirs()[0]);
+    verifier('PDF avoir : sans escompte, pénalités ni indemnité', !str_contains($avoir, 'escompte') && !str_contains($avoir, 'nalit') && !str_contains($avoir, 'indemnit'));
+    verifier('PDF avoir : référence, TVA ou conditions', str_contains($avoir, 'Avoir sur la facture ' . $origine['numero']) && str_contains($avoir, 'Conditions g'));
+    $facture = $texte($ligne($f));
+    verifier('PDF facture : mentions inchangées', str_contains($facture, 'escompte') && str_contains($facture, 'nalit') && str_contains($facture, 'indemnit'));
     verifier('facture d’origine intacte', $ligne($f)['numero'] === $origine['numero'] && (int) $ligne($f)['total_ttc'] === 19800);
 });
 

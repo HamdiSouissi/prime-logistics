@@ -7,7 +7,8 @@ import { confirmDialog } from '../ui/dialog.js';
 import { animateCounters } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
-import { getEntreprise, getUtilisateur } from '../auth.js';
+import { getUtilisateur } from '../auth.js';
+import { MESSAGE_PAUSE, chauffeurEnPause } from '../forfait.js';
 import { clearLocalState } from '../storage.js';
 import { startLiveTour } from '../live-actions.js';
 import { clockLabel, predictionRange } from '../core/prediction.js';
@@ -89,6 +90,7 @@ function arrivalCard(state, tour) {
         el('span', { className: 'pl-arrival-card__depot-note', text: 'Pour cette tournée seulement' }),
       ]),
       v11Switch(checked, (value) => {
+        if (chauffeurEnPause()) { setState({}); return; }
         // planTour gère lui-même l'indicateur de chargement (il refuse si loading est déjà posé).
         setState({ tourReturnToDepot: value, tour: null, fitToken: getState().fitToken + 1 });
         void planTour();
@@ -287,6 +289,7 @@ function departNode(state) {
           valeur: clockLabel(getState().departAt),
           calculerFinPrevue,
           onValider: (value) => {
+            if (chauffeurEnPause()) return; // V1.7 : la tournée calculée est gardée telle quelle.
             const actuel = getState();
             const jour = (actuel.departAt ?? new Date().toISOString()).slice(0, 10);
             updateQuietly({ departAt: `${jour}T${value}:00` });
@@ -473,9 +476,7 @@ export function renderTour(root, state) {
   );
   startButton.querySelector('svg')?.setAttribute('fill', 'currentColor');
   // V1.7 : compte en lecture seule, une tournée non commencée ne démarre pas ; une tournée commencée se termine.
-  const enPause = getUtilisateur()?.role === 'chauffeur'
-    && getEntreprise()?.forfait?.statut === 'lecture_seule'
-    && !['in_progress', 'paused'].includes(state.liveTour?.status);
+  const enPause = chauffeurEnPause();
   if (enPause) startButton.disabled = true;
   const addButton = secondaryButton('Ajouter', {
     onClick: () => void import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({ context: 'day' })),
@@ -486,7 +487,7 @@ export function renderTour(root, state) {
     attrs: { 'aria-label': 'Résultat de la tournée' },
   }, [
     header, fixed, content,
-    enPause ? el('p', { className: 'pl-vrow-note', attrs: { role: 'status' }, text: 'Compte en pause. Contactez votre responsable.' }) : null,
+    enPause ? el('p', { className: 'pl-vrow-note', attrs: { role: 'status' }, text: MESSAGE_PAUSE }) : null,
     el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton]),
   ]);
 
@@ -703,7 +704,7 @@ async function saveOrder() {
   }
   if (!saved) {
     saved = localTour(getState(), edit.order);
-    show({ icon: 'info', title: 'Ordre enregistré hors ligne', detail: 'Durées estimées sur l’appareil', duration: 3000 });
+    if (!chauffeurEnPause()) show({ icon: 'info', title: 'Ordre enregistré hors ligne', detail: 'Durées estimées sur l’appareil', duration: 3000 });
   }
   finishSave(saved, previousTour, optimizedTour);
   if (affectationId) {

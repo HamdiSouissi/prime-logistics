@@ -11,6 +11,7 @@ import {
 import { createStats } from '../ui/stats.js';
 import { apiRequest } from '../api.js';
 import { getEntreprise, getUtilisateur } from '../auth.js';
+import { MESSAGE_PAUSE, chauffeurEnPause } from '../forfait.js';
 import {
   chargerToursAujourdhui, etatAffectation, ligneDemain, listeAffichable,
   preparerAffectation, reprendreAffectation, reprendreTourneeRouverte,
@@ -60,6 +61,8 @@ export async function planTour(options = {}) {
   if (!state || state.loading || (state.offline && options.tenterMalgreHorsLigne !== true) || !depot || !stopsPourCalcul?.length) {
     return silencieux ? null : undefined;
   }
+  // V1.7 : compte en pause, aucun calcul n'est demandé.
+  if (chauffeurEnPause()) return silencieux ? null : undefined;
   const fixedOrder = Array.isArray(options.fixedOrder) ? options.fixedOrder : null;
   const prevServeurPlaceIds = options.affectationId && state.tour?.affectationId === options.affectationId
     && Array.isArray(state.tour?.serveurPlaceIds)
@@ -148,6 +151,13 @@ export async function planTour(options = {}) {
   } catch (error) {
     if (silencieux) return null;
     await capsule.fermer();
+    // V1.7 : refus « lecture seule » reçu avec un statut ancien — ni erreur, ni « Réessayer ».
+    if (error.code === 'FORFAIT_LECTURE_SEULE' && chauffeurEnPause()) {
+      // La tournée déjà calculée pour ces mêmes points reste affichable.
+      const avant = state.tour && (options.affectationId ?? state.tour.affectationId) === state.tour.affectationId ? state.tour : null;
+      setState({ loading: null, error: null, tour: avant });
+      return undefined;
+    }
     const estTimeout = timeout.estTimeout() || error?.name === 'AbortError';
     if (fixedOrder) {
       setState({ loading: null });
@@ -241,6 +251,7 @@ function homeStats(state) {
           valeur: clockLabel(getState().departAt),
           calculerFinPrevue,
           onValider: (value) => {
+            if (chauffeurEnPause()) return; // V1.7 : la tournée calculée est gardée telle quelle.
             const actuel = getState();
             const jour = (actuel.departAt ?? new Date().toISOString()).slice(0, 10);
             updateQuietly({ departAt: `${jour}T${value}:00` });
@@ -468,7 +479,10 @@ function dayCard(affectation) {
       type: 'button',
       className: 'day-card__pill',
       text: 'Préparer',
-      attrs: { 'aria-label': `Préparer ${affectation.tourtype_nom}` },
+      attrs: {
+        'aria-label': `Préparer ${affectation.tourtype_nom}`,
+        ...(chauffeurEnPause() ? { disabled: 'disabled' } : {}),
+      },
       on: { click: () => void preparerAffectation(affectation) },
     });
   } else {
@@ -618,7 +632,10 @@ export function renderHome(root, state) {
   const rows = [...state.stops.map((stop, index) => stopRow(stop, index, state))];
 
   const notices = [];
-  if (state.error) {
+  if (chauffeurEnPause()) {
+    notices.push(el('p', { className: 'pl-vrow-note', text: MESSAGE_PAUSE, attrs: { role: 'status' } }));
+  }
+  if (state.error && !chauffeurEnPause()) {
     notices.push(el('div', { className: 'notice notice--error' }, [
       icon('warning', 16), el('span', { text: state.error.message }),
       el('button', {
@@ -725,7 +742,7 @@ export function renderHome(root, state) {
   const planButton = primaryButton(state.loading === 'optimize' ? 'Calcul en cours…' : 'Planifier ma tournée', {
     iconName: 'routeLine',
     className: `btn--plan${state.loading === 'optimize' ? ' is-loading' : ''}`,
-    disabled: !state.depot || state.stops.length === 0 || state.offline || Boolean(state.loading),
+    disabled: !state.depot || state.stops.length === 0 || state.offline || Boolean(state.loading) || chauffeurEnPause(),
     onClick: () => {
       // Nouvelle tournée : le retour au dépôt repart de la valeur des Réglages.
       setState({ tourReturnToDepot: null });
