@@ -5,6 +5,8 @@
 | Adresse de l'application | `https://logistics.primevisionsolutions.fr` | `https://app.prime-logistics.fr` |
 | Dossier sur le serveur | `~/clickandbuilds/prime-logistics` | `~/prime-logistics-app` |
 | Site vitrine | – | `https://prime-logistics.fr` |
+| PHP | 8.3 | 8.5 |
+| Base de données | base actuelle | MariaDB 11 |
 
 **Principe.** On copie d'abord la version actuelle sans la modifier. On vérifie qu'elle marche. Ensuite seulement, GitHub installe la V1.7. Si un problème apparaît, on sait d'où il vient.
 
@@ -18,17 +20,18 @@ Les noms de menus IONOS peuvent varier un peu.
 
 ### A1. Dans l'espace client IONOS du nouvel hébergement
 1. **SSH** : crée ou active l'accès SSH. Note l'hôte et l'utilisateur.
-2. **Base de données** : crée une base du **même type et de la même version** que l'ancienne (MySQL ou MariaDB). Note l'hôte, le nom, l'utilisateur et le mot de passe.
-3. **PHP** : choisis PHP **8.3** pour le domaine et le sous-domaine.
+2. **Base de données** : crée une base MariaDB 11. Note l'hôte, le nom, l'utilisateur et le mot de passe.
+3. **PHP** : garde PHP **8.5** pour le domaine et le sous-domaine.
 
 ### A2. Contrôler le nouveau serveur
 ```bash
 ssh NOUVEAU_USER@NOUVEAU_HOTE
 which rsync ssh tar
-php8.3 -v
+php8.5 -v
+php8.5 -m | grep -iE 'pdo_mysql|curl|zip|mbstring|gd|simplexml'
 ls -la ~
 ```
-`rsync`, `ssh`, `tar` et PHP 8.3 doivent répondre. **Si `rsync` manque, arrête-toi** : le déploiement automatique ne marchera pas.
+`rsync`, `ssh`, `tar` et PHP 8.5 doivent répondre, et les 6 extensions doivent s'afficher. **Si `rsync` manque, arrête-toi** : le déploiement automatique ne marchera pas.
 
 `ls` montre aussi où se trouve le site vitrine. L'application ira dans un dossier séparé, `prime-logistics-app`.
 
@@ -78,7 +81,7 @@ Ajoute ces blocs de la V1.7 s'ils n'existent pas :
     'contact'         => 'contact@primevisionsolutions.fr',
 ],
 ```
-Vérifie : `php8.3 -l config/config.php` doit répondre « No syntax errors ».
+Vérifie : `php8.5 -l config/config.php` doit répondre « No syntax errors ».
 
 ### A5. Créer le sous-domaine
 1. IONOS → Domaines → `prime-logistics.fr` → Sous-domaines → crée `app`.
@@ -127,6 +130,7 @@ cd ~/clickandbuilds/prime-logistics
 php8.3 scripts/backup-db.php
 php8.3 ~/compter.php > ~/avant.txt
 ```
+L'ancien serveur garde `php8.3`. Si la commande est introuvable, essaie `php8.3-cli`.
 
 ### B4. Copier la sauvegarde et les photos, puis restaurer
 Sur le **nouveau** serveur :
@@ -136,12 +140,12 @@ ssh ANCIEN_USER@ANCIEN_HOTE "tar -C ~/clickandbuilds/prime-logistics -czf - stor
 scp ANCIEN_USER@ANCIEN_HOTE:avant.txt ~/avant.txt
 f=$(ls -t storage/backups/db-* | head -1)
 echo "$f"
-php8.3 scripts/restore-db.php "$f"
+php8.5 scripts/restore-db.php "$f"
 ```
 Lis la ligne « Base cible » : ce doit être la **nouvelle** base. Si c'est bon :
 ```bash
-php8.3 scripts/restore-db.php "$f" --oui
-php8.3 ~/compter.php > ~/apres.txt
+php8.5 scripts/restore-db.php "$f" --oui
+php8.5 ~/compter.php > ~/apres.txt
 diff ~/avant.txt ~/apres.txt && echo IDENTIQUE
 ```
 **Le résultat doit être `IDENTIQUE`.** Sinon, arrête-toi et envoie-moi les différences.
@@ -215,7 +219,7 @@ SELECT forfait, COUNT(*) FROM abonnements GROUP BY forfait;
 4. Donne-toi les droits de propriétaire, sur le nouveau serveur :
 ```bash
 cd ~/prime-logistics-app
-php8.3 scripts/definir-proprietaire.php --email=TON_EMAIL
+php8.5 scripts/definir-proprietaire.php --email=TON_EMAIL
 ```
 
 ---
@@ -223,13 +227,13 @@ php8.3 scripts/definir-proprietaire.php --email=TON_EMAIL
 ## Partie D. Terminer
 
 ### D1. Tâches planifiées
-Regarde celles de l'ancien serveur (`crontab -l` ou menu IONOS), recrée-les sur le nouveau, puis supprime les anciennes. Il faut au moins :
+Regarde celles de l'ancien serveur (`crontab -l` ou menu IONOS), recrée-les sur le nouveau, puis supprime les anciennes. Remplace `DOSSIER` par le chemin complet affiché par `cd ~/prime-logistics-app && pwd`. Il faut au moins :
 
 | Heure | Commande |
 |---|---|
-| 02:30 | `php8.3 ~/prime-logistics-app/scripts/backup-db.php` |
-| 03:00 | `php8.3 ~/prime-logistics-app/scripts/purge.php` |
-| 06:00 | `php8.3 ~/prime-logistics-app/scripts/forfaits-quotidien.php` |
+| 02:30 | `/usr/bin/php8.5 DOSSIER/scripts/backup-db.php` |
+| 03:00 | `/usr/bin/php8.5 DOSSIER/scripts/purge.php` |
+| 06:00 | `/usr/bin/php8.5 DOSSIER/scripts/forfaits-quotidien.php` |
 
 ### D2. Site vitrine
 Dans `config/config.php` du **site** sur le serveur :

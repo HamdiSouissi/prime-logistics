@@ -100,7 +100,7 @@ Si la base doit aussi être remise (la migration a mal tourné) :
 ```bash
 cd ~/prime-logistics-app
 ls -1t storage/backups/ | head      # la sauvegarde faite juste avant le déploiement
-php8.3 scripts/restore-db.php storage/backups/<fichier> --oui
+php8.5 scripts/restore-db.php storage/backups/<fichier> --oui
 ```
 
 Pour empêcher un nouveau déploiement automatique le temps de corriger : désactive le workflow (Actions → Déploiement → « … » → Disable workflow).
