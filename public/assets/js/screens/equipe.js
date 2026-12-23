@@ -154,7 +154,7 @@ function ligneMembre(compte, { soi, lectureSeule, semaine }) {
     el('span', { className: `av av--${classe}`, text: initialesNom(compte.nom), attrs: { 'aria-hidden': 'true' } }),
     el('span', { className: 'eq-membre__corps' }, [
       el('span', { className: 'eq-membre__nom', text: soi ? `${compte.nom} (vous)` : String(compte.nom ?? '') }),
-      el('span', { className: 'sub ell eq-membre__sous', text: sousTexte }),
+      el('span', { className: 'sub eq-membre__sous', text: sousTexte }),
     ]),
     el('span', {
       className: `tag tag--${actif ? classe : 'off'}`,

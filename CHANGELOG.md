@@ -2,7 +2,7 @@
 
 ## [1.7.0] — 2026-12-23
 
-Assets en `v255`. Migration à appliquer : `025_forfaits.sql`.
+Assets en `v256`. Migration à appliquer : `025_forfaits.sql`.
 
 - Forfaits (Essentiel, Pro, Frais & Magasins), essai de 14 jours, limites et verrous appliqués par le serveur. Les entreprises existantes sont « internes » : jamais limitées.
 - Inscription en ligne (fermée par défaut), e-mails, invitation des comptes, mot de passe oublié.
@@ -29,7 +29,7 @@ Corrigé depuis la `v250` :
 - Service worker : `VERSION` calculée depuis `ASSET_VERSION`.
 - Chauffeur en lecture seule : « Compte en pause. Contactez votre responsable. », sans erreur ni « Réessayer » ; « Préparer » et « Planifier ma tournée » désactivés, y compris quand le refus arrive du serveur avec un statut ancien ; message visible aussi sur une tournée déjà calculée. Une tournée commencée se termine normalement.
 - « Factures et paiement » sur téléphone : cartes en pleine largeur.
-- Équipe : « jamais connecté » seul, « vu … » pour tous les rôles.
+- Équipe : « jamais connecté » seul, « vu … » pour tous les rôles ; la ligne passe à la ligne au lieu d’être coupée.
 - « Bien démarrer » : « Encore possible : … ».
 - PDF de l’avoir : sans escompte, pénalités ni indemnité ; la facture ne change pas.
 - Service d’itinéraires en panne : le calcul n’est relancé qu’une fois, en arrière-plan ; la tournée approximative reste affichée (auparavant, boucle jusqu’à « Trop de requêtes » et tournée perdue).
