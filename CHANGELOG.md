@@ -2,7 +2,7 @@
 
 ## [1.7.0] — 2026-12-23
 
-Assets en `v254`. Migration à appliquer : `025_forfaits.sql`.
+Assets en `v255`. Migration à appliquer : `025_forfaits.sql`.
 
 - Forfaits (Essentiel, Pro, Frais & Magasins), essai de 14 jours, limites et verrous appliqués par le serveur. Les entreprises existantes sont « internes » : jamais limitées.
 - Inscription en ligne (fermée par défaut), e-mails, invitation des comptes, mot de passe oublié.
@@ -32,6 +32,7 @@ Corrigé depuis la `v250` :
 - Équipe : « jamais connecté » seul, « vu … » pour tous les rôles.
 - « Bien démarrer » : « Encore possible : … ».
 - PDF de l’avoir : sans escompte, pénalités ni indemnité ; la facture ne change pas.
+- Service d’itinéraires en panne : le calcul n’est relancé qu’une fois, en arrière-plan ; la tournée approximative reste affichée (auparavant, boucle jusqu’à « Trop de requêtes » et tournée perdue).
 
 Voir `docs/FORFAITS.md`, `docs/ADMINISTRATION.md` et `docs/RGPD.md`.
 

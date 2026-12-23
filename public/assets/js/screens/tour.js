@@ -25,7 +25,6 @@ import { estEnLigne } from '../connectivite.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
-const approxRetries = new WeakSet();
 
 /** Remplit l'emplacement réservé, sans jamais bloquer l'affichage de la tournée. */
 function showSummary(slot, text) {
@@ -437,10 +436,18 @@ export function renderTour(root, state) {
     orderSection(state, custom, settings),
   ]);
 
-  if (tour.matrixSource === 'approx' && !tour.custom && !state.offline && estEnLigne() && !state.loading && !approxRetries.has(tour)) {
-    approxRetries.add(tour);
+  if (tour.matrixSource === 'approx' && !tour.custom && !state.offline && estEnLigne() && !state.loading && !tour.approxRetried) {
+    // Une seule relance : la marque suit le résultat, sinon chaque nouveau calcul relancerait sans fin.
+    tour.approxRetried = true;
     queueMicrotask(() => {
-      void planTour({ affectationId: tour.affectationId ?? null, depot: tour.depot ?? null });
+      // En arrière-plan : la tournée affichée reste en place si la relance échoue.
+      void planTour({
+        affectationId: tour.affectationId ?? null,
+        depot: tour.depot ?? null,
+        silencieux: true,
+        relance: true,
+        remplace: tour,
+      });
     });
   }
 

@@ -121,8 +121,11 @@ export async function planTour(options = {}) {
     // Recette M4e : le dépôt réellement utilisé (entreprise ou téléphone) suit la
     // tournée, pour cadrer la carte sur le dépôt + tous les arrêts.
     tour.depot = depot;
+    if (options.relance === true) tour.approxRetried = true;
     if (silencieux) {
       const now = getState();
+      // Réponse tardive : la tournée à remplacer n'est plus à l'écran (points modifiés, recalcul).
+      if (options.remplace && now.tour !== options.remplace) return null;
       if (now.liveTour || now.tourEdit || (options.affectationId && now.tour?.affectationId !== options.affectationId)) {
         return null;
       }
