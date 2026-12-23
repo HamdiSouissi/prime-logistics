@@ -155,6 +155,19 @@ function homeCard(tour) {
 }
 
 /** Écran « Tournée terminée » (maquette D8) : durées issues des horodatages du modèle. */
+async function afficherRetours(zone, tour) {
+  const { chargerUnites, LIBELLES_STATUT } = await import('../livraison/unites.js');
+  const colis = (await chargerUnites(tour)).filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut));
+  if (colis.length === 0) return;
+  zone.replaceChildren(
+    sectionTitle(`Colis à ramener au dépôt · ${colis.length}`),
+    el('div', { className: 'pl-endline-card' }, colis.map((u) => el('div', { className: 'pl-endline' }, [
+      el('span', { text: u.libelle ? `${u.code} · ${u.libelle}` : u.code }),
+      el('span', { className: 'pl-endline__muted', text: LIBELLES_STATUT[u.statut].texte }),
+    ]))),
+  );
+}
+
 export function renderSummary(root, state) {
   clear(root);
 
@@ -236,6 +249,11 @@ export function renderSummary(root, state) {
       el('button', { type: 'button', className: 'notice__action', text: 'Réessayer', on: { click: () => void retrySummaryArchive() } }),
     ]));
   }
+
+  // V1.7.0.1 : colis à rapporter au dépôt (information seulement).
+  const retours = el('div', {});
+  content.append(retours);
+  void afficherRetours(retours, tour);
 
   // V1.1.1 C1 : une seule carte, « Domicile » (le retour au dépôt n'a pas de carte).
   content.append(sectionTitle('Rentrer à la maison'), homeCard(tour));

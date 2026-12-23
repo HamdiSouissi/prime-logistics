@@ -1,0 +1,139 @@
+// V1.7.0.1 — Colis d'une tournée sur le téléphone : lus une fois, puis utilisables hors ligne.
+import { apiRequest } from '../api.js';
+import { estEnLigne } from '../connectivite.js';
+import { utilise } from '../activite-config.js';
+import { ecrireMeta, lireMeta, listerOperations } from './stockage.js';
+
+const memoire = new Map(); // cle -> liste des colis
+const enVol = new Map(); // cle -> lecture serveur en cours
+const DELAI_PROTECTION_MS = 60000;
+
+export const MOTIFS_AVEC_RAISON = ['refuse', 'avarie'];
+
+export const LIBELLES_STATUT = {
+  attendu: { texte: 'À charger', ton: 't-n' },
+  charge: { texte: 'Chargé', ton: 't-g' },
+  manquant: { texte: 'Manquant', ton: 't-o' },
+  livre: { texte: 'Remis', ton: 't-g' },
+  refuse: { texte: 'Refusé', ton: 't-r' },
+  avarie: { texte: 'Abîmé', ton: 't-r' },
+  retour: { texte: 'À ramener', ton: 't-o' },
+  collecte: { texte: 'Collecté', ton: 't-g' },
+};
+
+function cleTournee(tour) {
+  const id = tour?.affectationId ?? tour?.id ?? null;
+  return id ? `unites:${id}` : null;
+}
+
+function identifiant() {
+  return globalThis.crypto?.randomUUID?.()
+    ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+}
+
+/** Colis connus de la tournée (déjà chargés en mémoire par `chargerUnites`). */
+export function unitesTour(tour) {
+  const cle = cleTournee(tour);
+  return cle ? memoire.get(cle) ?? [] : [];
+}
+
+export function unitesDuPoint(tour, lieuId) {
+  return lieuId ? unitesTour(tour).filter((u) => u.lieu_id === lieuId) : [];
+}
+
+export function chercherParCode(tour, code) {
+  return unitesTour(tour).find((u) => u.code === code) ?? null;
+}
+
+async function enregistrer(cle, liste) {
+  memoire.set(cle, liste);
+  await ecrireMeta(cle, { unites: liste }).catch(() => {});
+}
+
+/** Identifiants des colis dont l'envoi n'est pas encore confirmé. */
+async function idsNonConfirmes() {
+  const ids = new Set();
+  const collecter = (liste) => (liste || []).forEach((op) => (op?.payload?.unites || []).forEach((u) => ids.add(u.id)));
+  collecter(await listerOperations().catch(() => []));
+  collecter(await lireMeta('operations_rejetees').catch(() => []));
+  return ids;
+}
+
+/** La lecture du serveur ne remplace jamais un colis modifié ici et pas encore confirmé. */
+async function fusionner(locales, serveur) {
+  const enAttente = await idsNonConfirmes();
+  const resultat = new Map(serveur.map((u) => [u.id, u]));
+  for (const locale of locales) {
+    if (!locale.local) continue;
+    const distante = resultat.get(locale.id) ?? serveur.find((u) => u.code === locale.code) ?? null;
+    if (distante && distante.statut === locale.statut) continue;
+    const recente = Date.now() - Date.parse(locale.statut_le ?? 0) < DELAI_PROTECTION_MS;
+    if (!enAttente.has(locale.id) && !recente) continue;
+    if (distante) resultat.delete(distante.id);
+    resultat.set(locale.id, locale);
+  }
+  return [...resultat.values()];
+}
+
+/**
+ * Charge les colis de la tournée : la copie du téléphone d'abord, le serveur ensuite.
+ * Sans copie, on attend le serveur ; sinon la mise à jour se fait en arrière-plan.
+ * @param {object} tour tournée active ou prête
+ * @param {{attendre?: boolean}} [options]
+ */
+export async function chargerUnites(tour, { attendre = false } = {}) {
+  const cle = cleTournee(tour);
+  if (!cle || !utilise('unites')) return [];
+  if (!memoire.has(cle)) {
+    const garde = await lireMeta(cle).catch(() => null);
+    if (Array.isArray(garde?.unites)) memoire.set(cle, garde.unites);
+  }
+  if (estEnLigne()) {
+    let lecture = enVol.get(cle);
+    if (!lecture) {
+      lecture = apiRequest('unites.tournee', {
+        affectation_id: tour.affectationId ?? null,
+        tournee_id: tour.id ?? null,
+      }).then(async (data) => {
+        if (Array.isArray(data?.unites)) await enregistrer(cle, await fusionner(memoire.get(cle) ?? [], data.unites));
+      }).catch(() => {}).finally(() => enVol.delete(cle));
+      enVol.set(cle, lecture);
+    }
+    if (attendre || !memoire.has(cle)) await lecture;
+  }
+  return unitesTour(tour);
+}
+
+/** Change le statut d'un colis (et son motif éventuel). */
+export async function majUnite(tour, unite, champs) {
+  const cle = cleTournee(tour);
+  if (!cle) return;
+  Object.assign(unite, { motif: null, note: null }, champs, { local: true, statut_le: new Date().toISOString() });
+  await enregistrer(cle, unitesTour(tour));
+}
+
+/** Colis inconnu scanné : ajouté à l'arrêt ; le serveur le crée à l'envoi. */
+export async function ajouterUnite(tour, { code, lieuId, statut }) {
+  const cle = cleTournee(tour);
+  if (!cle) return null;
+  const unite = {
+    id: identifiant(), code: String(code).slice(0, 64), lieu_id: lieuId, libelle: null, poids_g: null,
+    statut, motif: null, note: null, source: 'scan', local: true, statut_le: new Date().toISOString(),
+  };
+  await enregistrer(cle, [...unitesTour(tour), unite]);
+  return unite;
+}
+
+/**
+ * Colis à joindre à un envoi : ceux modifiés sur le téléphone.
+ * @param {{chargement?: boolean, lieuId?: string}} filtre
+ */
+export function unitesPourEnvoi(tour, { chargement = false, lieuId = null } = {}) {
+  return unitesTour(tour)
+    .filter((u) => u.local)
+    .filter((u) => (chargement ? ['attendu', 'charge', 'manquant'].includes(u.statut) : u.lieu_id === lieuId))
+    .map((u) => ({
+      id: u.id, code: u.code, statut: u.statut, motif: u.motif ?? null, note: u.note ?? null,
+      source: u.source ?? 'scan', statut_le: u.statut_le ?? null,
+    }));
+}

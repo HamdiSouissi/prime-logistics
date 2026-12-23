@@ -157,6 +157,7 @@ function construirePayloadLivraison(liv) {
     ouverte_le: liv.ouverte_le,
     responsable_nom: liv.responsable_nom ?? null,
     reponses: liv.reponses ?? {},
+    ...(liv.unites?.length ? { unites: liv.unites } : {}),
     lignes: (liv.lignes ?? []).map((l, idx) => ({
       id: l.id,
       type: l.type,
@@ -324,6 +325,7 @@ export async function enfilerChargement(ch, options) {
     fin: ch.fin ?? null,
     statut: ch.statut || 'en_cours',
     cagettes: ch.cagettes || {},
+    ...(ch.unites?.length ? { unites: ch.unites } : {}),
     medias: (ch.medias || []).map((m) => ({
       id: m.id,
       etape: m.etape || 'CH',

@@ -345,6 +345,16 @@ function memeCleRendu(a, b) {
     && a.every((valeur, index) => valeur === b[index]);
 }
 
+let colisPrecharges = null;
+
+/** V1.7.0.1 : les colis d'une tournée prête sont gardés sur le téléphone avant de partir. */
+function prechargerColis(tour) {
+  const cle = tour?.affectationId ?? null;
+  if (!cle || colisPrecharges === cle) return;
+  colisPrecharges = cle;
+  void import('../livraison/unites.js').then((m) => m.chargerUnites(tour, { attendre: true })).catch(() => {});
+}
+
 /** Construit l'écran « Tournée prête » (maquette D5). */
 export function renderTour(root, state) {
   const cle = cleDeRenduTour(state);
@@ -366,6 +376,8 @@ export function renderTour(root, state) {
     ]));
     return;
   }
+
+  prechargerColis(tour);
 
   if (state.tourEdit) {
     renderEditor(root, state, positionAvant);

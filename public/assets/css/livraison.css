@@ -255,6 +255,9 @@ body.lg-chauffeur [data-ecran="preparation"] .prep-etat--fermee{background:rgba(
 .lv-scan__etat{font-size:12px;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
 .lv-scan__statut.is-ok .lv-scan__etat{color:#1E6B32}
 .lv-scan__statut.is-ko .lv-scan__etat{color:#A4262C}
+.lv-scan__statut.is-warn .lv-scan__res{background:rgba(255,149,0,.14);box-shadow:inset 0 0 0 1.5px rgba(255,149,0,.55)}
+.lv-scan__statut.is-warn .lv-scan__pastille{background:#FF9500}
+.lv-scan__statut.is-warn .lv-scan__etat{color:#7A4A00}
 .lv-scan__actions{display:flex;gap:8px}
 .lv-scan__liens{display:flex;justify-content:center;gap:18px}
 .lv-scan__liens[hidden],.lv-scan__lien[hidden],.lv-scan__lampe[hidden]{display:none}

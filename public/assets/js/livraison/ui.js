@@ -130,7 +130,7 @@ function iconePastille(chemin) {
  * V1.5 : pastilles du point sous le titre de la livraison — numéro du magasin et nombre de cagettes.
  * `cagettes` = null : non renseigné (pastille grise).
  */
-export function pastillesPoint({ numero = null, type = 'magasin', cagettes = null } = {}) {
+export function pastillesPoint({ numero = null, type = 'magasin', cagettes = null, colis = null } = {}) {
   const num = numero ? String(numero).trim() : '';
   const texteNum = num || (type === 'boutique' ? libelleTypePoint('boutique') : '');
   const n = Number.isFinite(Number(cagettes)) && cagettes !== null && cagettes !== '' ? Number(cagettes) : null;
@@ -139,7 +139,11 @@ export function pastillesPoint({ numero = null, type = 'magasin', cagettes = nul
       iconePastille('M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5'),
       el('span', { text: num ? `N° ${num}` : texteNum }),
     ]) : null,
-    el('span', { className: `lv-pastille lv-pastille--cag${n === null ? ' lv-pastille--vide' : ''}` }, [
+    // V1.7.0.1 : avec des colis, leur nombre remplace les cagettes.
+    colis !== null ? el('span', { className: 'lv-pastille lv-pastille--cag' }, [
+      iconePastille('M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10'),
+      el('span', { text: `${colis} colis` }),
+    ]) : el('span', { className: `lv-pastille lv-pastille--cag${n === null ? ' lv-pastille--vide' : ''}` }, [
       iconePastille('M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9'),
       el('span', { text: n === null ? 'Cagettes non renseignées' : `${n} cagette${n > 1 ? 's' : ''}` }),
     ]),
@@ -152,7 +156,7 @@ export function entetePoint(point, sousTitre = '', { pastilles = null } = {}) {
     return el('div', { style: { padding: '0 4px' } }, [
       el('div', { className: 'lv-ttl', style: { fontSize: '18px', fontWeight: '700' }, text: String(point?.nom ?? '') }),
       sousTitre ? el('div', { className: 'lv-sub', text: sousTitre }) : null,
-      pastillesPoint({ numero: point?.numero, type: point?.type, cagettes: pastilles.cagettes }),
+      pastillesPoint({ numero: point?.numero, type: point?.type, cagettes: pastilles.cagettes, colis: pastilles.colis ?? null }),
     ]);
   }
   return el('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', padding: '0 4px' } }, [

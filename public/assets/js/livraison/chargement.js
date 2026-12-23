@@ -7,8 +7,10 @@ import { obligationsEtapeSatisfaite } from './moteur.js';
 import { aideEtape } from './aides-etapes.js';
 import {
   badgeNumero, compteur, enteteFeuille, fermerFeuille, formaterHeure,
-  iconeLv, ouvrirFeuille, tuilePhoto,
+  iconeLv, ouvrirFeuille, tuilePhoto, confirmerAction,
 } from './ui.js';
+import { LIBELLES_STATUT, chargerUnites, majUnite, unitesDuPoint, unitesPourEnvoi } from './unites.js';
+import { ouvrirScannerSerie } from './scan.js';
 
 // Cache mémoire du chargement courant + pont vers stockage/photo/envoi (Lot 9).
 const chargementsMemoire = new Map(); // tournee_id -> chargement
@@ -140,6 +142,13 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
   const stops = Array.isArray(liveTour.stops) ? liveTour.stops : [];
   const stopIds = stops.map((s) => s.id);
   const actionsPhoto = (etape.actions || []).filter((a) => a.bloc === 'photo');
+  // V1.7.0.1 : les sections affichées suivent les blocs de l'étape.
+  const avecCagettes = (etape.actions || []).some((a) => a.bloc === 'cagettes');
+  const avecColis = (etape.actions || []).some((a) => a.bloc === 'scan_unites');
+  const arretsOuverts = new Set();
+  if (avecColis) await chargerUnites(liveTour, { attendre: true });
+  const colisDe = (stop) => unitesDuPoint(liveTour, stop.placeId);
+  const tousLesColis = () => (avecColis ? stops.flatMap(colisDe) : []);
   // Position de défilement de la liste des cagettes, gardée entre deux rendus (chaque −/+ redessine).
   let scrollCagettes = 0;
   // Étape ouverte de l'accordéon : null = choisie automatiquement, 'aucune' = tout replié.
@@ -168,6 +177,120 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       if (m) rep[a.code] = { media_id: m.id, temperature: m.temperature ?? null };
     }
     return { [etape.code]: rep };
+  };
+
+  const sauverColis = async () => {
+    ch.unites = unitesPourEnvoi(liveTour, { chargement: true });
+    await sauvegarderChargement(ch);
+  };
+
+  const pointerColis = async (unite, statut) => {
+    await majUnite(liveTour, unite, { statut });
+    await sauverColis();
+    dessiner();
+  };
+
+  const compteurColis = () => {
+    const liste = tousLesColis();
+    return `${liste.filter((u) => u.statut !== 'attendu' && u.statut !== 'manquant').length} sur ${liste.length}`;
+  };
+
+  const scannerColis = async () => {
+    await ouvrirScannerSerie({
+      titre: 'Scanner les colis',
+      compteur: compteurColis,
+      surCode: async (code) => {
+        const stop = stops.find((s) => colisDe(s).some((u) => u.code === code));
+        if (!stop) {
+          return { ton: 'erreur', titre: 'Ce colis n’est pas dans votre tournée', actions: [{ libelle: 'Rescanner', principal: true }] };
+        }
+        const unite = colisDe(stop).find((u) => u.code === code);
+        const lieu = `arrêt ${stops.indexOf(stop) + 1} · ${stop.nom || stop.label || ''}`;
+        if (unite.statut !== 'attendu' && unite.statut !== 'manquant') {
+          return { ton: 'alerte', titre: 'Déjà chargé', detail: lieu };
+        }
+        await majUnite(liveTour, unite, { statut: 'charge' });
+        await sauverColis();
+        return { ton: 'ok', titre: 'Chargé', detail: lieu };
+      },
+    });
+    dessiner();
+  };
+
+  /** Section « Colis à charger » : liste par arrêt, du dernier au premier (ordre de rangement). */
+  const contenuColis = () => {
+    const liste = tousLesColis();
+    if (liste.length === 0) {
+      return [el('p', { className: 'lv-sub', text: 'Aucun colis annoncé. Vous pourrez les scanner à chaque arrêt.' })];
+    }
+    const bouton = el('button', {
+      type: 'button', className: 'lv-pill k', on: { click: () => void scannerColis() },
+    }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode('Scanner les colis')]);
+    bouton.style.flex = 'none';
+    const carte = el('div', { className: 'lv-card' });
+    [...stops].reverse().forEach((stop) => {
+      const colis = colisDe(stop);
+      if (colis.length === 0) return;
+      const faits = colis.filter((u) => u.statut !== 'attendu' && u.statut !== 'manquant').length;
+      const ouvert = arretsOuverts.has(stop.id);
+      carte.append(el('button', {
+        type: 'button',
+        className: 'lv-row',
+        attrs: { 'aria-expanded': String(ouvert) },
+        on: {
+          click: () => {
+            if (ouvert) arretsOuverts.delete(stop.id); else arretsOuverts.add(stop.id);
+            dessiner();
+          },
+        },
+      }, [
+        el('span', { className: 'lv-num', text: String(stops.indexOf(stop) + 1) }),
+        el('span', { className: 'lv-grow lv-ttl', text: stop.nom || stop.label || '' }),
+        el('span', { className: `lv-tag ${faits === colis.length ? 't-g' : 't-n'}`, text: `${faits} sur ${colis.length}` }),
+      ]));
+      if (!ouvert) return;
+      for (const unite of colis) {
+        const etat = LIBELLES_STATUT[unite.statut] ?? LIBELLES_STATUT.attendu;
+        carte.append(el('button', {
+          type: 'button',
+          className: 'lv-row',
+          attrs: { 'aria-label': `Colis ${unite.code} : ${etat.texte}. Changer le statut` },
+          on: { click: () => void pointerColis(unite, unite.statut === 'charge' ? 'manquant' : 'charge') },
+        }, [
+          el('div', { className: 'lv-grow' }, [
+            el('div', { className: 'lv-mono', text: unite.code }),
+            unite.libelle ? el('div', { className: 'lv-sub', text: unite.libelle }) : null,
+          ]),
+          unite.autre_camion ? el('span', { className: 'lv-tag t-r', text: 'Autre camion' }) : null,
+          el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte }),
+        ]));
+      }
+    });
+    const blocs = [
+      el('div', { className: 'lv-ttl', style: { textAlign: 'center' }, text: compteurColis() }),
+      bouton,
+      carte,
+    ];
+    const restants = liste.filter((u) => u.statut === 'attendu');
+    if (restants.length > 0) {
+      const n = restants.length;
+      const texte = n > 1 ? `Marquer les ${n} restants manquants` : 'Marquer le colis restant manquant';
+      blocs.push(el('button', {
+        type: 'button',
+        className: 'lv-scan__lien',
+        text: texte,
+        on: {
+          click: async () => {
+            const oui = await confirmerAction({ titre: `${texte} ?`, texte: 'Vous pourrez encore les pointer chargés.', labelConfirmer: 'Marquer manquants' });
+            if (!oui) return;
+            for (const unite of restants) await majUnite(liveTour, unite, { statut: 'manquant' });
+            await sauverColis();
+            dessiner();
+          },
+        },
+      }));
+    }
+    return blocs;
   };
 
   const prendreOuVoirPhoto = async (action) => {
@@ -266,8 +389,23 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     const photosCompletes = actionsPhoto
       .filter((a) => a.obligatoire)
       .every((a) => (ch.medias || []).some((m) => m.action === a.code));
+    const colis = tousLesColis();
+    const colisPointes = colis.filter((u) => u.statut !== 'attendu').length;
+    const colisComplets = colisPointes === colis.length;
     if (sectionOuverte === null) {
-      sectionOuverte = !cagettesCompletes ? 'cagettes' : (!photosCompletes ? 'photos' : 'cagettes');
+      const premiere = avecColis && !colisComplets ? 'colis' : (avecCagettes && !cagettesCompletes ? 'cagettes' : (!photosCompletes ? 'photos' : null));
+      sectionOuverte = premiere ?? (avecColis ? 'colis' : (avecCagettes ? 'cagettes' : 'photos'));
+    }
+    let numeroSection = 0;
+    if (avecColis) {
+      corps.append(section({
+        cle: 'colis',
+        numero: ++numeroSection,
+        titre: 'Colis à charger',
+        compte: `${colisPointes} / ${colis.length}`,
+        complet: colisComplets,
+        contenu: contenuColis,
+      }));
     }
 
     const section = ({ cle, numero, titre, compte, complet, contenu }) => {
@@ -299,9 +437,9 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
 
     // Étape 1 : cagettes par point (liste qui défile).
     let listeCagettes = null;
-    corps.append(section({
+    if (avecCagettes) corps.append(section({
       cle: 'cagettes',
-      numero: 1,
+      numero: ++numeroSection,
       titre: 'Cagettes trouvées par point',
       compte: `${nbComptes} / ${stops.length}`,
       complet: cagettesCompletes,
@@ -363,7 +501,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     // Étape 2 : photos du chargement (+ température lue).
     corps.append(section({
       cle: 'photos',
-      numero: 2,
+      numero: ++numeroSection,
       titre: 'Photos du chargement',
       compte: `${photosPrises} / ${actionsPhoto.length}`,
       complet: photosCompletes,
@@ -428,10 +566,12 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     }));
 
     // 4. Récapitulatif restant
-    const manquePoints = Math.max(0, stops.length - nbComptes);
+    const manquePoints = avecCagettes ? Math.max(0, stops.length - nbComptes) : 0;
     const obligPhotos = actionsPhoto.filter((a) => a.obligatoire);
     const manquePhotos = obligPhotos.filter((a) => !(ch.medias || []).some((m) => m.action === a.code)).length;
     const partiesRestantes = [];
+    const manqueColis = colis.length - colisPointes;
+    if (manqueColis > 0) partiesRestantes.push(`${manqueColis} colis à pointer`);
     if (manquePoints > 0) partiesRestantes.push(`${manquePoints} point${manquePoints > 1 ? 's' : ''} à compter`);
     if (manquePhotos > 0) partiesRestantes.push(`${manquePhotos} photo${manquePhotos > 1 ? 's' : ''}`);
 
@@ -442,7 +582,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     corps.append(el('p', { className: 'lv-sub', style: { fontSize: '12px', margin: '0 4px' }, text: texteRecap }));
 
     // Pied
-    const ok = obligationsEtapeSatisfaite(def, etape.code, reponsesPourMoteur(), [], stopIds);
+    const ok = obligationsEtapeSatisfaite(def, etape.code, reponsesPourMoteur(), [], stopIds, tousLesColis());
     const btnValider = el('button', {
       type: 'button',
       className: ok && !enValidation ? 'lv-pill k' : 'lv-pill off',
@@ -452,8 +592,8 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
         click: async () => {
           if (!ok) {
             // Ouvre l'étape incomplète et amène le premier point pas encore compté.
-            const manqueCagettes = stopIds.some((id) => ch.cagettes?.[id] === undefined || ch.cagettes?.[id] === null);
-            const cible = manqueCagettes ? 'cagettes' : 'photos';
+            const manqueCagettes = avecCagettes && stopIds.some((id) => ch.cagettes?.[id] === undefined || ch.cagettes?.[id] === null);
+            const cible = tousLesColis().some((u) => u.statut === 'attendu') ? 'colis' : (manqueCagettes ? 'cagettes' : 'photos');
             if (sectionOuverte !== cible) {
               sectionOuverte = cible;
               dessiner();
