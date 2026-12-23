@@ -71,7 +71,7 @@ jobs:
       IONOS_SSH_HOST: ${{ secrets.IONOS_SSH_HOST }}
       IONOS_SSH_PORT: ${{ secrets.IONOS_SSH_PORT }}
       IONOS_SSH_USER: ${{ secrets.IONOS_SSH_USER }}
-      DOSSIER: prime-logistics-app
+      DOSSIER: app-prime-logistics
       URL_SITE: https://app.prime-logistics.fr
     steps:
       - uses: actions/checkout@v4

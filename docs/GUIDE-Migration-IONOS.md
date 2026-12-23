@@ -3,7 +3,7 @@
 | | Avant | Après |
 |---|---|---|
 | Adresse de l'application | `https://logistics.primevisionsolutions.fr` | `https://app.prime-logistics.fr` |
-| Dossier sur le serveur | `~/clickandbuilds/prime-logistics` | `~/prime-logistics-app` |
+| Dossier sur le serveur | `~/clickandbuilds/prime-logistics` | `~/app-prime-logistics` |
 | Site vitrine | – | `https://prime-logistics.fr` |
 | PHP | 8.3 | 8.5 |
 | Base de données | base actuelle | MariaDB 11 |
@@ -33,14 +33,14 @@ ls -la ~
 ```
 `rsync`, `ssh`, `tar` et PHP 8.5 doivent répondre, et les 6 extensions doivent s'afficher. **Si `rsync` manque, arrête-toi** : le déploiement automatique ne marchera pas.
 
-`ls` montre aussi où se trouve le site vitrine. L'application ira dans un dossier séparé, `prime-logistics-app`.
+`ls` montre aussi où se trouve le site vitrine. L'application ira dans un dossier séparé, `app-prime-logistics`.
 
 ### A3. Copier les fichiers actuels
 Sur le **nouveau** serveur :
 ```bash
-mkdir -p ~/prime-logistics-app
-ssh ANCIEN_USER@ANCIEN_HOTE "tar -C ~/clickandbuilds/prime-logistics --exclude=./storage/cache --exclude=./storage/logs -czf - ." | tar -xzf - -C ~/prime-logistics-app
-cd ~/prime-logistics-app
+mkdir -p ~/app-prime-logistics
+ssh ANCIEN_USER@ANCIEN_HOTE "tar -C ~/clickandbuilds/prime-logistics --exclude=./storage/cache --exclude=./storage/logs -czf - ." | tar -xzf - -C ~/app-prime-logistics
+cd ~/app-prime-logistics
 mkdir -p storage/cache storage/logs storage/medias storage/backups
 ls
 ```
@@ -50,7 +50,7 @@ Si la connexion entre les deux serveurs est refusée : télécharge le dossier a
 
 ### A4. Adapter la configuration
 ```bash
-nano ~/prime-logistics-app/config/config.php
+nano ~/app-prime-logistics/config/config.php
 ```
 Change seulement ces valeurs. Garde tout le reste, surtout les clés `push.vapid_*`, `backup.key`, TomTom, Groq et Gemini.
 
@@ -85,7 +85,7 @@ Vérifie : `php8.5 -l config/config.php` doit répondre « No syntax errors ».
 
 ### A5. Créer le sous-domaine
 1. IONOS → Domaines → `prime-logistics.fr` → Sous-domaines → crée `app`.
-2. Destination : espace web, dossier **`/prime-logistics-app/public`**. Le `/public` est obligatoire.
+2. Destination : espace web, dossier **`/app-prime-logistics/public`**. Le `/public` est obligatoire. Le dossier `public` n'apparaît qu'après la copie (A3).
 3. Active le certificat SSL pour `app.prime-logistics.fr`.
 4. Ouvre `https://app.prime-logistics.fr/ping.txt` : la page doit afficher `ok`.
 
@@ -135,8 +135,8 @@ L'ancien serveur garde `php8.3`. Si la commande est introuvable, essaie `php8.3-
 ### B4. Copier la sauvegarde et les photos, puis restaurer
 Sur le **nouveau** serveur :
 ```bash
-cd ~/prime-logistics-app
-ssh ANCIEN_USER@ANCIEN_HOTE "tar -C ~/clickandbuilds/prime-logistics -czf - storage/medias storage/backups" | tar -xzf - -C ~/prime-logistics-app
+cd ~/app-prime-logistics
+ssh ANCIEN_USER@ANCIEN_HOTE "tar -C ~/clickandbuilds/prime-logistics -czf - storage/medias storage/backups" | tar -xzf - -C ~/app-prime-logistics
 scp ANCIEN_USER@ANCIEN_HOTE:avant.txt ~/avant.txt
 f=$(ls -t storage/backups/db-* | head -1)
 echo "$f"
@@ -186,7 +186,7 @@ chmod 600 ~/.ssh/authorized_keys
 ```
 Teste depuis ton PC. Aucun mot de passe ne doit être demandé :
 ```powershell
-ssh -i prime-deploy-2 NOUVEAU_USER@NOUVEAU_HOTE "ls ~/prime-logistics-app"
+ssh -i prime-deploy-2 NOUVEAU_USER@NOUVEAU_HOTE "ls ~/app-prime-logistics"
 ```
 
 ### C2. Remplacer les secrets
@@ -202,15 +202,17 @@ GitHub → `prime-logistics` → Settings → Secrets and variables → Actions.
 
 Puis supprime `prime-deploy-2` de ton PC.
 
-Sécurité : si un secret est oublié, le déploiement s'arrête avant d'écrire, car le dossier `prime-logistics-app` n'existe pas sur l'ancien serveur.
+Sécurité : si un secret est oublié, le déploiement s'arrête avant d'écrire, car le dossier `app-prime-logistics` n'existe pas sur l'ancien serveur.
 
 ### C3. Essai à blanc
-GitHub → Actions → Déploiement → Run workflow → branche **`v1.7`**, case **essai cochée**.
+La V1.7 est déjà dans `master` (fusion du 23/12/2026, déploiement arrêté en erreur). Le nom du dossier est corrigé dans la branche `ci-dossier-serveur`.
+
+Si le workflow est désactivé, réactive-le : Actions → Déploiement → Enable workflow. Puis Run workflow → branche **`ci-dossier-serveur`**, case **essai cochée**.
 
 Lis la liste « Fichiers qui seraient SUPPRIMÉS ». Si un fichier important y figure, arrête-toi. `config/config.php` et `storage/` ne sont jamais touchés.
 
 ### C4. Installer la V1.7
-1. Ouvre une pull request `v1.7` → `master`, puis fusionne-la. **La fusion lance le vrai déploiement.**
+1. Seulement si les parties A et B et l'essai C3 sont réussis : ouvre une pull request `ci-dossier-serveur` → `master`, puis fusionne-la. **La fusion lance le vrai déploiement.**
 2. Le résumé doit finir par « Tout est OK ». Les lignes « À REMPLIR » (e-mails, Stripe) sont normales tant que l'inscription est fermée.
 3. Dans phpMyAdmin, vérifie que ton entreprise n'est pas limitée. Le résultat doit être `interne` :
 ```sql
@@ -218,7 +220,7 @@ SELECT forfait, COUNT(*) FROM abonnements GROUP BY forfait;
 ```
 4. Donne-toi les droits de propriétaire, sur le nouveau serveur :
 ```bash
-cd ~/prime-logistics-app
+cd ~/app-prime-logistics
 php8.5 scripts/definir-proprietaire.php --email=TON_EMAIL
 ```
 
@@ -227,7 +229,7 @@ php8.5 scripts/definir-proprietaire.php --email=TON_EMAIL
 ## Partie D. Terminer
 
 ### D1. Tâches planifiées
-Regarde celles de l'ancien serveur (`crontab -l` ou menu IONOS), recrée-les sur le nouveau, puis supprime les anciennes. Remplace `DOSSIER` par le chemin complet affiché par `cd ~/prime-logistics-app && pwd`. Il faut au moins :
+Regarde celles de l'ancien serveur (`crontab -l` ou menu IONOS), recrée-les sur le nouveau, puis supprime les anciennes. Remplace `DOSSIER` par le chemin complet affiché par `cd ~/app-prime-logistics && pwd`. Il faut au moins :
 
 | Heure | Commande |
 |---|---|

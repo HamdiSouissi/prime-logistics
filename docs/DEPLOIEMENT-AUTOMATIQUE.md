@@ -2,7 +2,7 @@
 
 À chaque push sur `master` (donc à chaque fusion de pull request), GitHub contrôle le code puis l'envoie sur le serveur IONOS. Le fichier du workflow est `.github/workflows/deploiement.yml`.
 
-Serveur visé depuis la migration : hébergement IONOS de `prime-logistics.fr`, dossier `~/prime-logistics-app`, adresse `https://app.prime-logistics.fr`. Voir `docs/GUIDE-Migration-IONOS.md`.
+Serveur visé depuis la migration : hébergement IONOS de `prime-logistics.fr`, dossier `~/app-prime-logistics`, adresse `https://app.prime-logistics.fr`. Voir `docs/GUIDE-Migration-IONOS.md`.
 
 Ce que fait un déploiement, dans l'ordre : contrôle du code → sauvegarde de la base → archive du code actuel (`~/sauvegardes-code`, 5 gardées) → rsync → migration → `check-server`. Si une étape échoue, la suivante ne part pas.
 
@@ -89,7 +89,7 @@ En SSH sur le serveur :
 
 ```bash
 ls -1t ~/sauvegardes-code/            # choisir la dernière archive saine
-cd ~/prime-logistics-app
+cd ~/app-prime-logistics
 tar -xzf ~/sauvegardes-code/code-AAAAMMJJ-HHMM.tar.gz
 ```
 
@@ -98,7 +98,7 @@ L'archive contient `public`, `src`, `scripts` et `database` : les fichiers sont 
 Si la base doit aussi être remise (la migration a mal tourné) :
 
 ```bash
-cd ~/prime-logistics-app
+cd ~/app-prime-logistics
 ls -1t storage/backups/ | head      # la sauvegarde faite juste avant le déploiement
 php8.5 scripts/restore-db.php storage/backups/<fichier> --oui
 ```
