@@ -13,8 +13,33 @@ export function motifCourt(motif) {
   return MOTIFS_COURTS[motif] ?? String(motif);
 }
 
+const STATUTS_FINAUX = new Set(['livre', 'refuse', 'avarie', 'retour']);
+
+/** Une action conditionnée (`si`) ne s'applique que pour les valeurs prévues du choix visé. */
+export function actionApplicable(action, reponses = {}) {
+  const si = action?.si;
+  if (!si) return true;
+  const valeur = reponses?.[si.etape]?.[si.action]?.valeur;
+  return Array.isArray(si.valeurs) && si.valeurs.includes(valeur);
+}
+
+/** Bloc `scan_unites` : chargement (tout pointé) ou remise (au moins un colis remis, tous traités). */
+function unitesSatisfaites(mode, unites) {
+  const liste = unites || [];
+  if (mode === 'chargement') return liste.every((u) => u.statut !== 'attendu');
+  if (!liste.some((u) => u.statut === 'livre')) return false;
+  return liste.every((u) => {
+    if (u.statut === 'manquant') return true;
+    if (!STATUTS_FINAUX.has(u.statut)) return false;
+    if (u.statut === 'refuse' || u.statut === 'avarie') {
+      return Boolean(String(u.motif ?? '').trim() || String(u.note ?? '').trim());
+    }
+    return true;
+  });
+}
+
 /** Vérifie si une action donnée est satisfaite selon les règles du §2.1. */
-export function obligationsActionSatisfaite(action, valeur, lignes = [], arretsTournee = []) {
+export function obligationsActionSatisfaite(action, valeur, lignes = [], arretsTournee = [], unites = []) {
   if (!action?.obligatoire) return true;
   const val = valeur && typeof valeur === 'object' ? valeur : {};
   switch (action.bloc) {
@@ -51,6 +76,12 @@ export function obligationsActionSatisfaite(action, valeur, lignes = [], arretsT
     case 'texte':
       return String(val.texte ?? '').trim() !== '';
 
+    case 'choix':
+      return (action.options || []).some((o) => o.code === val.valeur);
+
+    case 'scan_unites':
+      return unitesSatisfaites(action.mode, unites);
+
     case 'resume':
     default:
       return true;
@@ -58,12 +89,12 @@ export function obligationsActionSatisfaite(action, valeur, lignes = [], arretsT
 }
 
 /** Vérifie si toutes les actions obligatoires d'une étape sont satisfaites. */
-export function obligationsEtapeSatisfaite(definition, codeEtape, reponses = {}, lignes = [], arretsTournee = []) {
+export function obligationsEtapeSatisfaite(definition, codeEtape, reponses = {}, lignes = [], arretsTournee = [], unites = []) {
   const etape = (definition?.etapes || []).find((e) => e.code === codeEtape);
   if (!etape) return false;
   const repEtape = reponses?.[codeEtape] || {};
-  return (etape.actions || []).every((action) =>
-    obligationsActionSatisfaite(action, repEtape[action.code], lignes, arretsTournee));
+  return (etape.actions || []).every((action) => !actionApplicable(action, reponses)
+    || obligationsActionSatisfaite(action, repEtape[action.code], lignes, arretsTournee, unites));
 }
 
 /**

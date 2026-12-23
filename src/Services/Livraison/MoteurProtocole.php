@@ -8,6 +8,25 @@ namespace PrimeLogistics\Services\Livraison;
  */
 final class MoteurProtocole
 {
+    private const STATUTS_FINAUX = ['livre', 'refuse', 'avarie', 'retour'];
+
+    /**
+     * Une action conditionnée (« si ») ne s'applique que pour les valeurs prévues du choix visé.
+     *
+     * @param array<string, mixed> $action
+     * @param array<string, array<string, mixed>> $reponses
+     */
+    public static function actionApplicable(array $action, array $reponses): bool
+    {
+        $si = $action['si'] ?? null;
+        if (!is_array($si)) {
+            return true;
+        }
+        $valeur = $reponses[(string) ($si['etape'] ?? '')][(string) ($si['action'] ?? '')]['valeur'] ?? null;
+
+        return is_string($valeur) && in_array($valeur, (array) ($si['valeurs'] ?? []), true);
+    }
+
     /**
      * Vérifie si toutes les actions obligatoires d'une étape sont satisfaites.
      *
@@ -23,9 +42,10 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        ?array $mediasDeclares = null
+        ?array $mediasDeclares = null,
+        array $unites = []
     ): bool {
-        return self::actionsManquantesEtape($def, $etape, $reponses, $lignes, $arretsTournee, $mediasDeclares) === [];
+        return self::actionsManquantesEtape($def, $etape, $reponses, $lignes, $arretsTournee, $mediasDeclares, $unites) === [];
     }
 
     /**
@@ -44,7 +64,8 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        ?array $mediasDeclares = null
+        ?array $mediasDeclares = null,
+        array $unites = []
     ): array {
         $etapeDef = self::trouverEtape($def, $etape);
         if ($etapeDef === null) {
@@ -55,14 +76,14 @@ final class MoteurProtocole
         $repEtape = is_array($reponses[$etape] ?? null) ? $reponses[$etape] : [];
 
         foreach ($etapeDef['actions'] ?? [] as $action) {
-            if (empty($action['obligatoire'])) {
+            if (empty($action['obligatoire']) || !self::actionApplicable($action, $reponses)) {
                 continue;
             }
             $code = (string) ($action['code'] ?? '');
             $bloc = (string) ($action['bloc'] ?? '');
             $val = is_array($repEtape[$code] ?? null) ? $repEtape[$code] : [];
 
-            if (!self::actionSatisfaite($bloc, $action, $val, $lignes, $arretsTournee, $mediasDeclares)) {
+            if (!self::actionSatisfaite($bloc, $action, $val, $lignes, $arretsTournee, $mediasDeclares, $unites)) {
                 $manquantes[] = ['etape' => $etape, 'action' => $code];
             }
         }
@@ -87,7 +108,8 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        ?array $mediasDeclares = null
+        ?array $mediasDeclares = null,
+        array $unites = []
     ): array {
         $manquantes = [];
         $valideesSet = array_flip($etapesValidees);
@@ -96,7 +118,7 @@ final class MoteurProtocole
             $code = (string) ($etape['code'] ?? '');
             $regle = (string) ($etape['regle'] ?? '');
 
-            $manqEtape = self::actionsManquantesEtape($def, $code, $reponses, $lignes, $arretsTournee, $mediasDeclares);
+            $manqEtape = self::actionsManquantesEtape($def, $code, $reponses, $lignes, $arretsTournee, $mediasDeclares, $unites);
             foreach ($manqEtape as $m) {
                 $manquantes[] = $m;
             }
@@ -128,9 +150,10 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        ?array $mediasDeclares = null
+        ?array $mediasDeclares = null,
+        array $unites = []
     ): bool {
-        return self::verifierVerrouillage($def, $etapesValidees, $reponses, $lignes, $arretsTournee, $mediasDeclares)['ok'];
+        return self::verifierVerrouillage($def, $etapesValidees, $reponses, $lignes, $arretsTournee, $mediasDeclares, $unites)['ok'];
     }
 
     /**
@@ -146,7 +169,8 @@ final class MoteurProtocole
         array $val,
         array $lignes,
         array $arretsTournee,
-        ?array $mediasDeclares
+        ?array $mediasDeclares,
+        array $unites
     ): bool {
         switch ($bloc) {
             case 'photo':
@@ -211,10 +235,53 @@ final class MoteurProtocole
             case 'texte':
                 return trim((string) ($val['texte'] ?? '')) !== '';
 
+            case 'choix':
+                return in_array($val['valeur'] ?? null, array_column((array) ($action['options'] ?? []), 'code'), true);
+
+            case 'scan_unites':
+                return self::unitesSatisfaites((string) ($action['mode'] ?? ''), $unites);
+
             case 'resume':
             default:
                 return true;
         }
+    }
+
+    /**
+     * Chargement : tout est pointé. Remise : au moins une unité remise et toutes traitées.
+     *
+     * @param list<array<string, mixed>> $unites
+     */
+    private static function unitesSatisfaites(string $mode, array $unites): bool
+    {
+        if ($mode === 'chargement') {
+            foreach ($unites as $u) {
+                if (($u['statut'] ?? null) === 'attendu') {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        $remises = 0;
+        foreach ($unites as $u) {
+            $statut = (string) ($u['statut'] ?? '');
+            if ($statut === 'manquant') {
+                continue;
+            }
+            if (!in_array($statut, self::STATUTS_FINAUX, true)) {
+                return false;
+            }
+            if (($statut === 'refuse' || $statut === 'avarie')
+                && trim((string) ($u['motif'] ?? '')) === '' && trim((string) ($u['note'] ?? '')) === '') {
+                return false;
+            }
+            if ($statut === 'livre') {
+                $remises++;
+            }
+        }
+
+        return $remises > 0;
     }
 
     /** @param array<string, mixed> $def */

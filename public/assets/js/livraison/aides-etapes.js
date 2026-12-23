@@ -9,6 +9,19 @@ const AIDES = {
     C: 'Rangez les produits livrés et photographiez la vitrine. Vérifiez ensuite le bon de livraison : si une quantité ne correspond pas, corrigez-la et choisissez le motif.',
     D: 'Relisez le résumé avec le responsable, saisissez son nom puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
   },
+  chargement_colis: {
+    CH: 'Scannez chaque colis en le chargeant, en commençant par le dernier arrêt. Marquez manquants ceux que vous ne trouvez pas.',
+  },
+  colis_professionnel: {
+    A: 'Scannez chaque colis remis. Touchez un colis pour signaler un refus, un colis abîmé ou un retour.',
+    B: 'Indiquez où vous laissez les colis. Si c’est un lieu sûr, précisez l’endroit et photographiez le dépôt.',
+    C: 'Vérifiez le résumé. Si quelqu’un reçoit les colis, saisissez son nom puis faites-le signer.',
+  },
+  colis_particulier: {
+    A: 'Scannez chaque colis remis. Touchez un colis pour signaler un refus, un colis abîmé ou un retour.',
+    B: 'Indiquez à qui ou où vous laissez les colis. Photographiez le dépôt quand personne ne le reçoit.',
+    C: 'Vérifiez le résumé. Si quelqu’un reçoit les colis, saisissez son nom puis faites-le signer.',
+  },
   depose_boutique: {
     A: 'Avant d’ouvrir les portes, photographiez le thermomètre du camion. Saisissez la température si elle est lisible.',
     B: 'Déposez les cartons et photographiez-les. Vérifiez ensuite le bon de livraison : si une quantité ne correspond pas, corrigez-la et choisissez le motif.',

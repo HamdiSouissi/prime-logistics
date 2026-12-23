@@ -18,6 +18,8 @@ final class Protocoles
         'resume',
         'texte',
         'signature',
+        'choix',
+        'scan_unites',
     ];
 
     public const BLOCS_MODIFIABLES_OBLIGATOIRE = [
@@ -180,7 +182,9 @@ final class Protocoles
             throw new \InvalidArgumentException('La première étape doit avoir la règle ouverture.');
         }
 
-        $estChargement = ($def['code'] ?? null) === 'chargement_depot' && count($etapes) === 1;
+        $estChargement = Activites::estProtocoleChargement((string) ($def['code'] ?? '')) && count($etapes) === 1;
+        /** Actions déjà rencontrées (« étape:action » => bloc), pour contrôler les conditions « si ». */
+        $precedentes = [];
         $codesEtapes = [];
         $nbCloture = 0;
         $derniereCloture = false;
@@ -219,6 +223,14 @@ final class Protocoles
                 if (!in_array($bloc, self::BLOCS_CONNUS, true)) {
                     throw new \InvalidArgumentException('Bloc inconnu : ' . $bloc);
                 }
+                $si = $action['si'] ?? null;
+                if ($si !== null) {
+                    $cible = is_array($si) ? ($si['etape'] ?? '') . ':' . ($si['action'] ?? '') : '';
+                    if (($precedentes[$cible] ?? null) !== 'choix') {
+                        throw new \InvalidArgumentException('Condition invalide sur l’action : ' . $codeAction);
+                    }
+                }
+                $precedentes[$codeEtape . ':' . $codeAction] = $bloc;
             }
         }
 
