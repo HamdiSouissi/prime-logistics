@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Livraison en magasin, téléphone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+.tel{width:calc(410px*var(--z,1));height:calc(864px*var(--z,1));margin:0 auto}.telz{transform:scale(var(--z,1));transform-origin:0 0;width:410px;height:864px;box-sizing:border-box;padding:10px;border-radius:62px;background:#141414;box-shadow:0 60px 70px -40px rgba(20,24,30,.55)}
+.lv .dim{position:absolute;inset:0;background:rgba(0,0,0,.18)}
+.lv .glass{background:linear-gradient(160deg,rgba(248,248,250,.78),rgba(240,240,245,.66));backdrop-filter:blur(30px) saturate(200%);-webkit-backdrop-filter:blur(30px) saturate(200%);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 24px 60px rgba(0,0,0,.2)}
+.lv .sheet{position:absolute;left:10px;right:10px;top:48px;bottom:12px;border-radius:26px;display:flex;flex-direction:column;overflow:hidden}
+.lv .tb{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;border-bottom:.5px solid rgba(0,0,0,.08)}
+.lv .tb h1{margin:0;font-size:17px;font-weight:700;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv .tl{display:flex;gap:7px;flex:none}
+.lv .tl span{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2);display:block}
+.lv .tl .y{background:#FEBC2E}.lv .tl .g{background:#28C840}.lv .tl .r{background:#FF5F57}
+.lv .xbtn{width:32px;height:32px;border-radius:16px;border:0;background:rgba(120,120,128,.16);display:flex;align-items:center;justify-content:center;flex:none;padding:0}
+.lv .body{flex:1;min-height:0;overflow:hidden;padding:12px;display:flex;flex-direction:column;gap:12px}
+.lv .foot{flex:none;padding:8px 12px 12px;display:flex;gap:8px;border-top:.5px solid rgba(0,0,0,.06)}
+.lv .cap{font-size:12px;font-weight:600;color:#545458;text-transform:uppercase;letter-spacing:.02em;margin:0 4px -4px;display:flex;justify-content:space-between;gap:8px}
+.lv .card{background:rgba(255,255,255,.58);border-radius:14px}
+.lv .row{display:flex;align-items:center;gap:10px;padding:8px 12px;min-height:48px}
+.lv .card>.row+.row,.lv .card>.sep{border-top:.5px solid rgba(0,0,0,.1)}
+.lv .grow{flex:1;min-width:0}
+.lv .ttl{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv .sub{font-size:13px;color:#545458}
+.lv .mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;color:#545458}
+.lv .pill{height:44px;border-radius:22px;border:0;font:600 15px/1 Inter,-apple-system,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;flex:1;white-space:nowrap;text-decoration:none}
+.lv .pill.k{background:rgba(10,10,10,.9);color:#fff}
+.lv .pill.w{background:rgba(255,255,255,.65);color:#1C1C1E;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1)}
+.lv .pill.off{background:rgba(120,120,128,.2);color:#6C6C70}
+.lv .pill.sm{height:36px;font-size:14px;flex:none;padding:0 14px}
+.lv .pill.red{color:#C2312B}
+.lv .tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap;flex:none}
+.lv .t-g{background:rgba(230,244,234,.95);color:#1E6B32}
+.lv .t-o{background:rgba(255,240,214,.95);color:#7A4A00}
+.lv .t-n{background:rgba(120,120,128,.16);color:#3A3A3C}
+.lv .t-r{background:rgba(255,228,228,.95);color:#A4262C}
+.lv .t-k{background:#1C1C1E;color:#fff}
+.lv .num{min-width:44px;height:28px;border-radius:8px;background:#1C1C1E;color:#fff;font:700 14px/28px ui-monospace,"SF Mono",Menlo,monospace;text-align:center;padding:0 6px;flex:none}
+.lv .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.lv .steps.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lv .st{height:50px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;font-weight:600;background:rgba(255,255,255,.55);color:#3A3A3C}
+.lv .st b{font-size:15px;display:flex;align-items:center;gap:3px}
+.lv .st.on{background:rgba(10,10,10,.9);color:#fff}
+.lv .st.ok{background:rgba(230,244,234,.95);color:#1E6B32}
+.lv .st.lock{background:rgba(255,255,255,.3);color:#6C6C70}
+.lv .shots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.lv .shots.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lv .shot{aspect-ratio:3/4;border-radius:12px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:7px;font-size:11px;font-weight:600;color:#fff;line-height:1.2}
+.lv .shot.done{background:radial-gradient(120% 80% at 30% 20%,#7D8794,#2B3038)}
+.lv .shot.v{background:radial-gradient(120% 80% at 30% 20%,#9FB59A,#38463A)}
+.lv .shot.c{background:radial-gradient(120% 80% at 30% 20%,#B59B7B,#4A3A2A)}
+.lv .shot.p{background:radial-gradient(120% 80% at 30% 20%,#8E9BB5,#2A3346)}
+.lv .shot .big{position:absolute;top:28%;left:0;right:0;text-align:center;font-size:20px;font-weight:700}
+.lv .shot .ok{position:absolute;top:6px;right:6px;width:20px;height:20px;border-radius:10px;background:#34C759;display:flex;align-items:center;justify-content:center}
+.lv .shot.empty{background:rgba(255,255,255,.45);border:1.5px dashed rgba(60,60,67,.4);color:#3A3A3C;justify-content:center;align-items:center;text-align:center;gap:6px}
+.lv .stp{display:flex;align-items:center;border-radius:10px;background:rgba(118,118,128,.14);flex:none}
+.lv .stp button{width:36px;height:34px;border:0;background:none;font-size:20px;line-height:1;color:#1C1C1E;padding:0}
+.lv .stp span{min-width:26px;text-align:center;font-weight:700;font-size:16px}
+.lv .field{height:44px;border-radius:12px;background:rgba(255,255,255,.7);display:flex;align-items:center;padding:0 12px;gap:8px;font-size:15px;color:#6C6C70;flex:1;min-width:0}
+.lv .sq{width:44px;height:44px;border-radius:12px;border:0;background:rgba(10,10,10,.9);display:flex;align-items:center;justify-content:center;flex:none;padding:0}
+.lv .strike{text-decoration:line-through;color:#8A8A8E;font-weight:600}
+.lv .bar{height:6px;border-radius:3px;background:rgba(120,120,128,.18);overflow:hidden}
+.lv .bar i{display:block;height:100%;border-radius:3px}
+.lv .chip{height:32px;border-radius:16px;padding:0 12px;display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;background:rgba(255,255,255,.65);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.1);border:0;color:#1C1C1E}
+.lv .chip.sel{background:#1C1C1E;color:#fff}
+.lv .sw{width:44px;height:26px;border-radius:13px;background:#34C759;position:relative;flex:none}
+.lv .sw::after{content:"";position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.lv .sw.off{background:rgba(120,120,128,.3)}
+.lv .sw.off::after{right:auto;left:2px}
+.lv .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:rgba(255,255,255,.58);border-radius:14px}
+.lv .stats>div{padding:9px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.lv .stats>div+div{border-left:.5px solid rgba(0,0,0,.1)}
+.lv .stats small{font-size:12px;color:#545458;white-space:nowrap}
+.lv .stats b{font-size:18px;white-space:nowrap}
+.lv .dot{width:10px;height:10px;border-radius:5px;flex:none}
+.lv{position:relative;width:390px;height:844px;overflow:hidden;border-radius:52px;isolation:isolate;background:#ECE8DF;font-family:Inter,-apple-system,system-ui,sans-serif;color:#1C1C1E;font-size:15px;line-height:1.3;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}.lv,.lv *{box-sizing:border-box}.lv button{font-family:inherit;color:inherit}.lv button:focus-visible{outline:3px solid #0A84FF;outline-offset:2px}
+.lv .body{overflow:auto;scrollbar-width:none}.lv .body>*{flex:none}.lv .pill,.lv .chip,.lv .stp button,.lv .sq,.lv .st{cursor:pointer}.lv .pill:disabled,.lv .st:disabled{cursor:default}.lv .st{border:0;padding:0;white-space:nowrap;letter-spacing:-.2px;font-family:inherit;transition:background .3s,color .3s}.lv .pill.k{color:#fff}.lv .pill.red{color:#C2312B}.lv .chip.sel{color:#fff}.lv .pill{font-family:inherit}
+.lv [data-hint="1"]{animation:l-hint 1.6s infinite}@keyframes l-hint{0%{box-shadow:0 0 0 0 rgba(229,32,46,.8)}70%,100%{box-shadow:0 0 0 12px rgba(229,32,46,0)}}
+.lv .snap{animation:l-snap .55s cubic-bezier(.3,1.3,.5,1)}@keyframes l-snap{0%{transform:scale(1.25);filter:brightness(4)}35%{filter:brightness(2.400)}100%{transform:none;filter:none}}
+.lv .in{animation:l-in .4s cubic-bezier(.2,.9,.3,1)}@keyframes l-in{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
+.lv .eye{position:absolute;inset:0;z-index:5;background:rgba(10,10,10,.86);color:#fff;display:grid;place-content:center;justify-items:center;gap:26px;animation:l-fade .2s}@keyframes l-fade{from{opacity:0}to{opacity:1}}
+.lv .laser{position:absolute;left:-14px;right:-14px;top:0;height:3px;background:#E5202E;box-shadow:0 0 14px 3px rgba(229,32,46,.8);animation:l-laser .8s ease-in-out infinite alternate}@keyframes l-laser{from{top:8px}to{top:118px}}
+.lv .ink{touch-action:none;cursor:crosshair}
+@media (prefers-reduced-motion:reduce){.lv *{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div class="tel"><div class="telz"><div class="lv" role="group" aria-label="Livraison en magasin, à essayer">
+<svg width="390" height="844" viewBox="0 0 390 844" style="position:absolute;left:0;top:0" aria-hidden="true">
+<rect width="390" height="844" fill="#ECE8DF"/>
+<path d="M318 0C290 120 352 230 306 350C276 440 330 560 296 844H390V0Z" fill="#B9D7EE"/>
+<rect x="34" y="166" width="84" height="64" rx="12" fill="#D7E8CC"/><rect x="196" y="300" width="66" height="54" rx="12" fill="#D7E8CC"/>
+<g stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"><path d="M0 112L390 92"/><path d="M0 262L310 244"/><path d="M0 392L300 370"/><path d="M72 0L112 844"/><path d="M182 0L214 844"/><path d="M0 540L300 560"/></g>
+<g stroke="#fff" stroke-width="4" fill="none"><path d="M0 190L310 172"/><path d="M140 0L162 844"/><path d="M246 0L256 844"/><path d="M28 0L52 844"/><path d="M0 330L300 312"/></g>
+</svg><div class="dim"></div>
+<sc-if value="{{work}}" hint-placeholder-val="{{ true }}"><section class="sheet glass"><div class="tb"><h1>Livraison · arrêt 3 sur 12</h1><span class="tag t-n">Arrivé 05:48</span></div>
+<div class="body" ref="{{box}}"><div style="display:flex;align-items:center;gap:12px;padding:0 4px"><span class="num" style="height:40px;line-height:40px;font-size:18px;min-width:64px;border-radius:11px">1042</span><div class="grow"><div class="ttl" style="font-size:18px;font-weight:700">Marvelle Bellecour</div><div class="sub">12 rue de la Charité · Magasin</div></div></div>
+<div class="steps"><sc-for list="{{steps}}" as="s" hint-placeholder-count="4"><button class="{{s.cls}}" onClick="{{s.go}}" disabled="{{s.lock}}" data-hint="{{s.hint}}" aria-label="{{s.aria}}"><b>{{s.k}}<sc-if value="{{s.ok}}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1E6B32" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4L19 7"></path></svg></sc-if></b>{{s.t}}</button></sc-for></div>
+<sc-if value="{{isA}}" hint-placeholder-val="{{ true }}"><p class="sub" style="margin:-4px 4px 0;font-size:12px">B et C dans l'ordre de votre choix, puis D pour terminer.</p><div class="cap"><span>Étape A · Arrivée</span><span>{{aN}} / 1</span></div><sc-if value="{{aDone}}" hint-placeholder-val="{{ false }}"><div class="shot done snap" style="aspect-ratio:auto;height:300px;border-radius:18px;padding:14px;font-size:14px"><span class="ok" style="width:28px;height:28px;border-radius:14px;top:12px;right:12px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4L19 7"></path></svg></span><span class="big" style="font-size:44px;top:36%">3,9 °C</span><div>Température du camion</div><div style="opacity:.8;font-weight:500;font-size:12px">05:49 · position enregistrée</div></div></sc-if><sc-if value="{{aTodo}}" hint-placeholder-val="{{ true }}"><button class="shot empty" onClick="{{takeA}}" data-hint="1" style="aspect-ratio:auto;height:300px;border-radius:18px;font-size:16px;cursor:pointer"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C1C1E" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.500"></circle></svg>Photographier la température<br>du camion</button></sc-if></sc-if>
+<sc-if value="{{isB}}" hint-placeholder-val="{{ false }}"><div class="cap"><span>Photos · étape B</span><span>{{bN}} / 4</span></div><div class="shots"><sc-for list="{{shots}}" as="p" hint-placeholder-count="4"><sc-if value="{{p.done}}" hint-placeholder-val="{{ false }}"><div class="shot {{p.cls}} snap" ><span class="ok"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4L19 7"></path></svg></span><span class="big" style="font-size:16px">{{p.big}}</span>{{p.t}}</div></sc-if><sc-if value="{{p.todo}}" hint-placeholder-val="{{ true }}"><button class="shot empty" onClick="{{p.take}}" data-hint="{{p.hint}}" style="font-family:inherit;cursor:pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1E" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.500"></circle></svg>{{p.t}}</button></sc-if></sc-for></div><div class="cap"><span>Produits périmés retirés</span><span>{{perN}}</span></div><div style="display:flex;gap:8px"><span class="field">Scannez un produit</span><button class="sq" aria-label="Scanner un code-barres" onClick="{{scan}}" data-hint="{{scanHint}}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"></path><path d="M8 9v6M11 9v6M14 9v6M16 9v6"></path></svg></button></div><sc-if value="{{hasPer}}" hint-placeholder-val="{{ false }}"><div class="card"><sc-for list="{{per}}" as="r" hint-placeholder-count="1"><div class="row in"><div class="grow"><div class="ttl" style="font-weight:500">{{r.t}}</div><div class="mono">{{r.code}}</div></div><div class="stp"><button aria-label="Retirer un article" onClick="{{r.less}}" data-hint="{{r.hint}}">−</button><span>{{r.q}}</span><button aria-label="Ajouter un article" onClick="{{r.more}}">+</button></div></div></sc-for></div></sc-if></sc-if>
+<sc-if value="{{isC}}" hint-placeholder-val="{{ false }}"><div class="shots" style="grid-template-columns:96px minmax(0,1fr);align-items:center"><sc-for list="{{shots}}" as="p" hint-placeholder-count="4"><sc-if value="{{p.done}}" hint-placeholder-val="{{ false }}"><div class="shot {{p.cls}} snap" ><span class="ok"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4L19 7"></path></svg></span><span class="big" style="font-size:16px">{{p.big}}</span>{{p.t}}</div></sc-if><sc-if value="{{p.todo}}" hint-placeholder-val="{{ true }}"><button class="shot empty" onClick="{{p.take}}" data-hint="{{p.hint}}" style="font-family:inherit;cursor:pointer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1C1E" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"></path><circle cx="12" cy="13" r="3.500"></circle></svg>{{p.t}}</button></sc-if></sc-for><div style="grid-column:2;padding:0 6px" class="sub">La vitrine une fois remplie, telle que le chauffeur la laisse.</div></div><div class="cap"><span>BL · préparé par Denis</span><span>{{gapN}}</span></div><div class="card"><sc-for list="{{bl}}" as="r" hint-placeholder-count="6"><div style="border-top:.5px solid rgba(0,0,0,.1)"><div class="row"><div class="grow"><div class="ttl" style="font-weight:500">{{r.t}}</div><sc-if value="{{r.same}}" hint-placeholder-val="{{ true }}"><div class="sub" style="font-size:12px">Conforme</div></sc-if><sc-if value="{{r.gap}}" hint-placeholder-val="{{ false }}"><div style="display:flex;gap:6px;margin-top:4px"><span class="tag t-n"><span class="strike">{{r.p}}</span> → <b>{{r.q}}</b></span><sc-if value="{{r.why}}" hint-placeholder-val="{{ false }}"><span class="tag t-o">{{r.why}}</span></sc-if></div></sc-if></div><div class="stp"><button aria-label="Retirer un article" onClick="{{r.less}}" data-hint="{{r.hint}}">−</button><span>{{r.q}}</span><button aria-label="Ajouter un article" onClick="{{r.more}}">+</button></div></div><sc-if value="{{r.ask}}" hint-placeholder-val="{{ false }}"><div class="in" style="padding:0 12px 10px"><div style="font-size:12px;font-weight:600;color:#A4262C;margin-bottom:7px">Motif obligatoire</div><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{r.motifs}}" as="m" hint-placeholder-count="4"><button class="{{m.cls}}" onClick="{{m.pick}}" data-hint="{{m.hint}}">{{m.t}}</button></sc-for></div></div></sc-if></div></sc-for></div></sc-if>
+<sc-if value="{{isD}}" hint-placeholder-val="{{ false }}"><div class="cap"><span>Produits retirés · périmés</span><span>Qté</span></div><div class="card"><sc-for list="{{per}}" as="r" hint-placeholder-count="1"><div class="row" style="min-height:36px"><span class="grow ttl" style="font-weight:500;font-size:14px">{{r.t}}</span><b>{{r.q}}</b></div></sc-for><div class="row" style="min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(255,228,228,.6);border-radius:0 0 14px 14px"><span class="grow ttl">Total retiré</span><b style="font-size:17px;color:#A4262C">{{perSum}}</b></div></div><div class="cap"><span>Produits livrés · BL</span><span>Qté</span></div><div class="card"><sc-for list="{{bl}}" as="r" hint-placeholder-count="6"><div class="row" style="min-height:36px;padding-top:5px;padding-bottom:5px"><span class="grow ttl" style="font-weight:500;font-size:14px">{{r.t}}</span><sc-if value="{{r.gap}}" hint-placeholder-val="{{ false }}"><span class="tag t-o"><span class="strike">{{r.p}}</span> → {{r.q}} · {{r.short}}</span></sc-if><b style="min-width:18px;text-align:right">{{r.q}}</b></div></sc-for><div class="row" style="min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(230,244,234,.7);border-radius:0 0 14px 14px"><span class="grow ttl">Total livré</span><span class="sub" style="font-size:12px">prévu 47</span><b style="font-size:17px;color:#1E6B32">{{blSum}}</b></div></div></sc-if>
+<sc-if value="{{isS}}" hint-placeholder-val="{{ false }}"><div class="cap"><span>Responsable du magasin</span></div><span class="field" style="flex:none;color:#1C1C1E"><span class="sub">Nom</span><b style="font-weight:600">Mme Laurent</b></span><div class="cap"><span>Signature</span></div><div class="card" style="height:352px;position:relative;background:rgba(255,255,255,.9)"><svg class="ink" viewBox="0 0 346 352" width="346" height="352" style="position:absolute;inset:0;width:100%;height:100%" role="img" aria-label="Cadre de signature" onPointerDown="{{pen.down}}" onPointerMove="{{pen.move}}" onPointerUp="{{pen.up}}" onPointerCancel="{{pen.up}}"><path d="M20 276H326" stroke="#C7C7CC" stroke-dasharray="4 4"></path><path d="{{ink}}" fill="none" stroke="#1C1C1E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path></svg><sc-if value="{{blank}}" hint-placeholder-val="{{ true }}"><div style="position:absolute;left:0;right:0;top:120px;text-align:center;pointer-events:none;color:#545458"><b style="font-size:20px;color:#1C1C1E">Signez ici</b><br>avec le doigt ou la souris</div></sc-if><button class="chip" onClick="{{wipe}}" style="position:absolute;right:8px;top:8px">Effacer</button><button class="chip" onClick="{{sample}}" style="position:absolute;left:8px;top:8px">Signature d'exemple</button></div><div style="display:flex;gap:8px;align-items:center;padding:0 4px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#545458" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg><span class="sub" style="font-size:12px">Après validation, la livraison est verrouillée et plus personne ne peut la modifier.</span></div></sc-if>
+</div><div class="foot"><button class="{{next.cls}}" onClick="{{next.go}}" disabled="{{next.off}}" data-hint="{{next.hint}}">{{next.t}}</button></div></section></sc-if>
+<sc-if value="{{locked}}" hint-placeholder-val="{{ false }}"><section class="sheet glass in"><div class="tb"><h1>Livraison · arrêt 3</h1><span class="tag t-g"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1E6B32" stroke-width="2.400" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>Verrouillée</span></div><div class="body"><div style="display:flex;align-items:center;gap:12px;padding:0 4px"><span class="num" style="height:40px;line-height:40px;font-size:18px;min-width:64px;border-radius:11px">1042</span><div class="grow"><div class="ttl" style="font-size:18px;font-weight:700">Marvelle Bellecour</div><div class="sub">Lun. 14 déc. · 05:48 → 06:09 · 21 min</div></div></div>
+<div class="stats" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><small>Périmés retirés</small><b style="color:#A4262C">{{perSum}}</b></div><div><small>Produits livrés</small><b style="color:#1E6B32">{{blSum}}</b></div></div><div class="cap"><span>Photos</span><span>6</span></div><div class="shots c3"><sc-for list="{{all}}" as="p" hint-placeholder-count="6"><div class="shot {{p.cls}}" style="aspect-ratio:4/3"><span class="big" style="font-size:15px;top:22%">{{p.big}}</span>{{p.lab}}</div></sc-for></div>
+<sc-if value="{{gaps}}" hint-placeholder-val="{{ false }}"><div class="cap"><span>Écarts du BL</span></div><div class="card"><sc-for list="{{bl}}" as="r" hint-placeholder-count="1"><sc-if value="{{r.gap}}" hint-placeholder-val="{{ false }}"><div class="row"><span class="grow ttl" style="font-weight:500">{{r.t}}</span><span class="tag t-n"><span class="strike">{{r.p}}</span> → <b>{{r.q}}</b></span><span class="tag t-o">{{r.short}}</span></div></sc-if></sc-for></div></sc-if>
+<div class="card" style="display:flex;align-items:center;gap:12px;padding:10px 12px"><svg width="120" height="84" viewBox="0 0 346 352" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="{{ink}}" fill="none" stroke="#1C1C1E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"></path></svg><div class="grow"><div class="ttl">Mme Laurent</div><div class="sub" style="font-size:12px">Responsable · signé à 06:09</div></div></div></div></section></sc-if>
+<sc-if value="{{scanning}}" hint-placeholder-val="{{ false }}"><div class="eye"><div style="position:relative;width:230px;height:126px;border-radius:14px;background:#fff;padding:14px 18px"><svg viewBox="0 0 194 98" width="194" height="98" aria-hidden="true"><path d="M3 0v78M9 0v78M18 0v78M23 0v78M32 0v78M44 0v78M49 0v78M58 0v78M68 0v78M74 0v78M86 0v78M92 0v78M101 0v78M112 0v78M117 0v78M127 0v78M138 0v78M144 0v78M153 0v78M165 0v78M171 0v78M180 0v78M190 0v78" stroke="#111" stroke-width="3.500"></path><text x="97" y="96" text-anchor="middle" font-size="14" font-family="ui-monospace,Menlo,monospace">{{scanCode}}</text></svg><span class="laser"></span></div><b style="font-size:17px">{{scanName}}</b></div></sc-if>
+</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":410,"height":864}}'>
+const BL = [['Sandwich jambon emmental', 12], ['Salade César poulet 250 g', 8], ['Wrap thon crudités', 6], ['Taboulé oriental 300 g', 5], ['Salade de fruits frais', 10], ['Yaourt brebis vanille ×2', 6]];
+const PER = [['Salade César poulet 250 g', '3 760 123 450 018', 3], ['Wrap thon crudités', '3 760 123 450 254', 2], ['Taboulé oriental 300 g', '3 760 123 450 377', 2]];
+const SHOTS = [['b1', 'Temp. vitrine', 'done', '4,1 °C', 'B · Vitrine'], ['b2', 'Vitrine avant', 'v', '', 'B · Avant'], ['b3', 'Après retrait', 'v', '', 'B · Après retrait'], ['b4', 'Cagette de périmés', 'c', '', 'B · Périmés']];
+const MOTIFS = [['Produit manquant', 'Manquant'], ['Étagère trop pleine', 'Étagère'], ['Refus magasin', 'Refus'], ['Autre', 'Autre']];
+const SAMPLE = 'M36 210C56 120 84 104 92 176S116 262 134 168C144 122 160 138 156 192C152 230 172 232 188 186S220 128 230 196C238 246 266 214 282 170S304 140 314 200';
+const NEW = { step: 'A', ph: {}, ok: {}, per: [], bl: BL.map((x) => [x[1], '']), ink: '', scan: -1, locked: false };
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { ...NEW }; this.lp = p; this.last = this.state; this.ref = (el) => { this.box = el; }; }
+  componentDidMount() { this.tell(); }
+  componentWillUnmount() { clearTimeout(this.t); }
+  componentDidUpdate() {
+    const a = this.lp, b = this.props; this.lp = b; if (a.run !== b.run) { clearTimeout(this.t); this.setState({ ...NEW }); return; }
+    if (this.last !== this.state) { const s = this.last.step; this.last = this.state; if (s !== this.state.step && this.box) this.box.scrollTop = 0; this.tell(); }
+  }
+  // Prévient la page à chaque geste : la fiche de preuve se remplit en même temps
+  tell() { const s = this.state; document.dispatchEvent(new CustomEvent('pl-liv', { detail: { ph: s.ph, per: s.per, bl: s.bl, ink: s.ink, ok: s.ok, locked: s.locked, hint: this.hint() } })); }
+  miss() { return this.state.bl.findIndex((x, i) => x[0] !== BL[i][1] && !x[1]); }
+  hint() {
+    const s = this.state, p = s.ph; if (s.locked) return 'fin'; if (s.step === 'A') return p.a ? 'okA' : 'photoA';
+    if (s.step === 'B') return ['b1', 'b2', 'b3', 'b4'].find((k) => !p[k]) || (s.per.length ? 'okB' : 'scan');
+    if (s.step === 'C') return !p.c1 ? 'c1' : this.miss() >= 0 ? 'motif' : s.bl.every((x, i) => x[0] === BL[i][1]) ? 'qty' : 'okC';
+    return s.step === 'D' ? 'okD' : s.ink ? 'okS' : 'sign';
+  }
+  take(k) { this.setState({ ph: { ...this.state.ph, [k]: true } }); }
+  at(e) { const r = e.currentTarget.getBoundingClientRect(); return ((e.clientX - r.left) / r.width * 346).toFixed(1) + ' ' + ((e.clientY - r.top) / r.height * 352).toFixed(1); }
+  renderVals() {
+    const s = this.state, h = this.hint(), p = s.ph, set = (o) => () => this.setState(o), on = (k) => (h === k ? '1' : '0'), both = s.ok.B && s.ok.C, sum = (l) => l.reduce((a, b) => a + b, 0), miss = this.miss();
+    const done = (k) => { const ok = { ...s.ok, [k]: true }; this.setState({ ok, step: k === 'A' ? 'B' : !ok.B ? 'B' : !ok.C ? 'C' : 'D' }); };
+    const ready = { A: !!p.a, B: p.b1 && p.b2 && p.b3 && p.b4 && s.per.length > 0, C: !!p.c1 && miss < 0, D: true, S: !!s.ink }[s.step];
+    const list = s.step === 'C' ? [['c1', 'Vitrine remplie', 'v', '', '']] : SHOTS;
+    const all = [['', '', 'done', '3,9 °C', 'A · Camion'], ...SHOTS, ['', '', 'v', '', 'C · Mise en rayon']];
+    return {
+      box: this.ref, work: !s.locked, locked: s.locked, isA: s.step === 'A', isB: s.step === 'B', isC: s.step === 'C', isD: s.step === 'D', isS: s.step === 'S',
+      steps: [['A', 'Arrivée'], ['B', 'Périmés'], ['C', 'Mise en rayon'], ['D', 'Clôture']].map(([k, t]) => { const cur = s.step === k || (k === 'D' && s.step === 'S'), free = k === 'A' || (k === 'D' ? both : s.ok.A); return { k, t, ok: !!s.ok[k] && !cur, cls: 'st' + (cur ? ' on' : s.ok[k] ? ' ok' : free ? '' : ' lock'), lock: !free, go: set({ step: k }), hint: '0', aria: 'Étape ' + k + ', ' + t }; }),
+      aN: p.a ? 1 : 0, aDone: !!p.a, aTodo: !p.a, takeA: () => this.take('a'), bN: ['b1', 'b2', 'b3', 'b4'].filter((k) => p[k]).length,
+      shots: list.map((x) => ({ t: x[1], cls: x[2], big: x[3], done: !!p[x[0]], todo: !p[x[0]], hint: on(x[0]), take: () => this.take(x[0]) })), all: all.map((x) => ({ cls: x[2], big: x[3], lab: x[4] })),
+      scan: () => { const n = s.per.length; if (n >= PER.length || s.scan >= 0) return; this.setState({ scan: n }); this.t = setTimeout(() => this.setState({ scan: -1, per: [...this.state.per, PER[n][2]] }), 1000); }, scanning: s.scan >= 0, scanCode: s.scan >= 0 ? PER[s.scan][1] : '', scanName: s.scan >= 0 ? PER[s.scan][0] : '', scanHint: on('scan'),
+      hasPer: s.per.length > 0, perN: s.per.length ? sum(s.per) + ' articles' : 'Aucun', perSum: sum(s.per), per: s.per.map((q, i) => ({ t: PER[i][0], code: 'scanné · ' + PER[i][1], q, hint: '0', less: () => this.setState({ per: s.per.map((y, j) => (j === i ? Math.max(1, y - 1) : y)) }), more: () => this.setState({ per: s.per.map((y, j) => (j === i ? y + 1 : y)) }) })),
+      blSum: sum(s.bl.map((x) => x[0])), gaps: s.bl.some((x, i) => x[0] !== BL[i][1]), gapN: ((n) => (n ? n + (n > 1 ? ' écarts' : ' écart') : '6 lignes'))(s.bl.filter((x, i) => x[0] !== BL[i][1]).length),
+      bl: s.bl.map((x, i) => { const gap = x[0] !== BL[i][1], m = MOTIFS.find((y) => y[0] === x[1]), put = (v) => this.setState({ bl: s.bl.map((y, j) => (j === i ? v : y)) }), q = (d) => () => { const v = Math.max(0, x[0] + d); put([v, v === BL[i][1] ? '' : x[1]]); }; return { t: BL[i][0], p: BL[i][1], q: x[0], gap, same: !gap, why: x[1], short: m ? m[1] : '', ask: gap && !x[1], hint: h === 'qty' && i === 2 ? '1' : '0', less: q(-1), more: q(1), motifs: MOTIFS.map((y, k) => ({ t: y[0], cls: 'chip', hint: h === 'motif' && miss === i && k === 0 ? '1' : '0', pick: () => put([x[0], y[0]]) })) }; }),
+      ink: s.ink, blank: !s.ink, wipe: set({ ink: '' }), sample: set({ ink: SAMPLE }), pen: { down: (e) => { e.currentTarget.setPointerCapture(e.pointerId); this.pen = true; const q = this.at(e); this.setState({ ink: this.state.ink + 'M' + q + 'L' + q }); }, move: (e) => { if (this.pen) { const q = this.at(e); this.setState({ ink: this.state.ink + 'L' + q }); } }, up: () => { this.pen = false; } },
+      next: { cls: 'pill ' + (ready ? 'k' : 'off'), off: !ready, hint: h === 'ok' + s.step ? '1' : '0', t: s.step === 'D' ? 'Passer à la signature' : s.step === 'S' ? 'Valider et terminer la livraison' : 'Valider l\'étape', go: () => { if (!ready) return; if (s.step === 'D') this.setState({ step: 'S' }); else if (s.step === 'S') this.setState({ locked: true, ok: { ...s.ok, D: true } }); else done(s.step); } },
+    };
+  }
+}
+</script>
+</body>
+</html>

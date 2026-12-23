@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Téléphone du chauffeur</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.ph-app{position:absolute;inset:0;width:352px;height:762px;border-radius:48px;will-change:transform}
+.ph-island{position:absolute;left:50%;top:11px;z-index:9;width:96px;height:28px;margin-left:-48px;border-radius:22px;background:#0A0A0A;color:#FFFFFF;opacity:0;overflow:hidden;pointer-events:none}
+.ph-say{position:absolute;left:50%;top:0;width:268px;height:46px;margin-left:-134px;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;gap:10px;font:600 15px/1 'Hanken Grotesk',sans-serif;white-space:nowrap}
+.ph-say i{flex:none;width:9px;height:9px;border-radius:50%;background:#E5202E}.ph-say b{margin-left:auto;font-weight:500;color:#C9CDD2;font-variant-numeric:tabular-nums}
+.ph-tap{position:absolute;left:0;top:0;z-index:8;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 0 0 2px rgba(20,20,20,.35),0 6px 16px rgba(20,24,30,.35);opacity:0;pointer-events:none}
+</style>
+</helmet>
+<div ref="{{root}}" style="width: 372px; height: 782px; box-sizing: border-box; padding: 10px; border-radius: 58px; background: #0A0A0A; box-shadow: inset 0 0 0 1.5px #4B5058, 0 40px 80px -20px rgba(20,24,30,.35)">
+<div style="position: relative; width: 352px; height: 762px; border-radius: 48px; overflow: hidden; background: linear-gradient(180deg, #B9C1CA, #E6E9ED)">
+<img class="ph-app" data-app src="images/telephone-prete.webp" alt="Tournée prête au départ, avec 12 arrêts et la fin prévue" width="352" height="762" style="opacity: {{o0}}">
+<img class="ph-app" data-app src="images/telephone-chargement.webp" alt="Chargement au dépôt : cagettes comptées et photos" width="352" height="762" style="opacity: {{o1}}">
+<img class="ph-app" data-app src="images/telephone-encours.webp" alt="Tournée en cours : prochain arrêt, heure prévue et boutons d’action" width="352" height="762" style="opacity: {{o2}}">
+<img class="ph-app" data-app src="images/telephone-signature.webp" alt="Clôture d’une livraison avec la signature du responsable" width="352" height="762" style="opacity: {{o3}}">
+<img class="ph-app" data-app src="images/telephone-fin.webp" alt="Tournée terminée : bilan et trajet du retour" width="352" height="762" style="opacity: {{o4}}">
+<div class="ph-tap" data-tap aria-hidden="true"></div>
+<div class="ph-island" data-island aria-hidden="true"><div class="ph-say" data-say><i></i><span data-word></span><b data-time></b></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"screen":{"editor":"int","default":0,"min":0,"max":4},"$preview":{"width":372,"height":782}}'>
+const SAY = [['Tournée prête', '05:00'], ['Chargement au dépôt', '05:02'], ['En route', '05:53'], ['Signature du magasin', '06:09'], ['Tournée terminée', '10:51']];
+// Bouton touché avant de passer à l'écran suivant (x, y dans l'écran de 352 x 762)
+const TAPS = [[221, 633], null, [135, 471], [176, 720], null];
+const IOS = 'cubic-bezier(.32,.72,0,1)';
+const clampScreen = (v) => Math.max(0, Math.min(4, Number(v ?? 0)));
+class Component extends DCLogic {
+  constructor(p) { super(p); this.first = this.cur = clampScreen(p.screen); this.live = []; this.root = (el) => { this.el = el; }; }
+  calm() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches || window.innerHeight > 1500; }
+  componentDidMount() {
+    if (this.calm() || !window.IntersectionObserver) return;
+    const app = this.apps()[this.cur];
+    const a = app.animate([{ transform: 'scale(.24)', borderRadius: '110px', opacity: 0 }, { opacity: 1, offset: .25 }, { transform: 'none', borderRadius: '48px', opacity: 1 }], { duration: 900, easing: IOS, fill: 'backwards' });
+    a.pause(); this.live.push(a);
+    this.io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { this.io.disconnect(); a.play(); } }, { threshold: .3 });
+    this.io.observe(this.el);
+  }
+  componentDidUpdate() { const t = clampScreen(this.props.screen); if (t !== this.cur && !this.busy) this.go(t); }
+  componentWillUnmount() { this.gone = true; if (this.io) this.io.disconnect(); this.live.forEach((a) => a.cancel()); }
+  apps() { return [...this.el.querySelectorAll('[data-app]')]; }
+  run(el, frames, o) { const a = el.animate(frames, { fill: 'both', ...o }); this.live.push(a); return a; }
+  settle() { this.live.forEach((a) => a.cancel()); this.live = []; this.apps().forEach((x, i) => { x.style.opacity = i === this.cur ? 1 : 0; x.style.zIndex = 0; }); }
+  go(to) {
+    if (!this.el) return;
+    if (this.io) this.io.disconnect();
+    const from = this.cur, dir = to > from ? 1 : -1; this.cur = to;
+    if (this.calm()) { this.settle(); return; }
+    this.live.forEach((a) => a.cancel()); this.live = []; this.busy = true;
+    const apps = this.apps(), out = apps[from], inn = apps[to], q = (n) => this.el.querySelector('[data-' + n + ']');
+    apps.forEach((x) => { x.style.opacity = x === out || x === inn ? 1 : 0; });
+    const tap = dir > 0 && to === from + 1 ? TAPS[from] : null, wait = tap ? 260 : 0;
+    if (tap) {
+      const at = 'translate(' + tap[0] + 'px,' + tap[1] + 'px) ';
+      this.run(q('tap'), [{ opacity: 0, transform: at + 'scale(1.5)' }, { opacity: 1, transform: at + 'scale(.8)', offset: .45 }, { opacity: 0, transform: at + 'scale(1.7)' }], { duration: 460, easing: 'ease-out' });
+    }
+    const card = 'scale(.8)', soft = '0 24px 50px rgba(20,24,30,.38)', none = '0 0 0 rgba(20,24,30,0)', far = (k) => 'translateX(' + k * 330 + 'px) ' + card, D = 880;
+    this.run(out, [
+      { transform: 'none', boxShadow: none, easing: IOS },
+      { transform: card, boxShadow: soft, offset: .34, easing: 'cubic-bezier(.45,0,.2,1)' },
+      { transform: far(-dir), boxShadow: soft, offset: .74 }, { transform: far(-dir), boxShadow: soft }], { duration: D, delay: wait });
+    const end = this.run(inn, [
+      { transform: far(dir), boxShadow: soft },
+      { transform: far(dir), boxShadow: soft, offset: .22, easing: 'cubic-bezier(.45,0,.2,1)' },
+      { transform: card, boxShadow: soft, offset: .64, easing: IOS },
+      { transform: 'none', boxShadow: none }], { duration: D, delay: wait });
+    q('word').textContent = SAY[to][0]; q('time').textContent = SAY[to][1];
+    const small = { width: '96px', height: '28px', marginLeft: '-48px' }, wide = { width: '268px', height: '46px', marginLeft: '-134px' };
+    const isl = this.run(q('island'), [
+      { ...small, opacity: 0, transform: 'scale(.5)', easing: IOS }, { ...small, opacity: 1, transform: 'none', offset: .1, easing: 'cubic-bezier(.3,1.35,.5,1)' },
+      { ...wide, opacity: 1, transform: 'none', offset: .3 }, { ...wide, opacity: 1, transform: 'none', offset: .8, easing: IOS },
+      { ...small, opacity: 1, transform: 'none', offset: .94 }, { ...small, opacity: 0, transform: 'scale(.5)' }], { duration: 2100, delay: wait });
+    this.run(q('say'), [{ opacity: 0, filter: 'blur(6px)' }, { opacity: 0, filter: 'blur(6px)', offset: .16 }, { opacity: 1, filter: 'blur(0)', offset: .3 }, { opacity: 1, filter: 'blur(0)', offset: .78 }, { opacity: 0, filter: 'blur(6px)', offset: .88 }, { opacity: 0, filter: 'blur(6px)' }], { duration: 2100, delay: wait });
+    end.onfinish = () => {
+      if (this.gone) return;
+      this.busy = false; const next = clampScreen(this.props.screen);
+      if (next !== this.cur) { this.go(next); return; }
+      apps.forEach((x, i) => { x.style.opacity = i === this.cur ? 1 : 0; });
+    };
+    isl.onfinish = () => { if (!this.gone && !this.busy) this.settle(); };
+  }
+  renderVals() { return { root: this.root, ...Object.fromEntries([0, 1, 2, 3, 4].map((i) => ['o' + i, i === this.first ? 1 : 0])) }; }
+}
+</script>
+</body>
+</html>

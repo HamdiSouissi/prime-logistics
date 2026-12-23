@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Le bureau, Prime Logistics</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Jost:wght@300;400;500&display=swap">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:inherit}a:hover{color:inherit}
+@keyframes pl-rise{from{transform:translateY(105%)}to{transform:none}}
+@keyframes pl-count{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.pl-line{display:block;overflow:hidden;padding-bottom:.12em;margin-bottom:-.12em}.pl-line>span{display:block;animation:pl-rise 1.1s cubic-bezier(.16,1,.3,1) backwards}
+.pl-wrap{width:100%;max-width:1240px;margin:0 auto;box-sizing:border-box;padding-left:24px;padding-right:24px}
+.pl-h2{margin:0;font-family:Jost,sans-serif;font-weight:300;font-size:clamp(36px,4.4vw,62px);line-height:1.1;letter-spacing:-.018em;text-wrap:balance}
+.pl-p{margin:22px 0 0;max-width:470px;color:#4A4F55}
+.pl-in{margin:26px 0 0;font-size:16px;font-weight:600}.pl-in a{text-underline-offset:5px;text-decoration-thickness:1.5px}.pl-in a:hover{color:#B8141F}
+.pl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 28px;border-radius:27px;border:0;cursor:pointer;font-family:inherit;font-size:17px;font-weight:500;text-decoration:none;box-sizing:border-box;transition:background .25s,color .25s,box-shadow .25s}
+.pl-go{background:#E5202E;color:#FFF}.pl-go:hover{background:#141414;color:#FFF}
+.pl-ghost{background:none;color:#141414;box-shadow:inset 0 0 0 1.5px #141414}.pl-ghost:hover{background:#141414;color:#FFF}
+.pl-root a:focus-visible,.pl-root button:focus-visible,.pl-root summary:focus-visible,.pl-root input:focus-visible{outline:3px solid #E5202E;outline-offset:4px}
+.pl-nav a{text-decoration:none}.pl-nav a.pl-l{padding:8px 0;border-bottom:2px solid transparent}.pl-nav a.pl-l:hover{border-color:#141414}.pl-nav a.pl-l[aria-current]{border-color:#E5202E}
+.pl-hd{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px 72px;align-items:end}
+.pl-two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:72px;align-items:center}.pl-rev{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.pl-range{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:none;margin:0;cursor:pointer}.pl-range::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#141414}.pl-range::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;margin-top:-14px;border-radius:50%;background:#E5202E;border:5px solid #FFF;box-shadow:0 0 0 2px #141414}.pl-range::-moz-range-track{height:6px;border-radius:3px;background:#141414}.pl-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#E5202E;border:5px solid #FFF;box-shadow:0 0 0 2px #141414}
+.pl-crew button{display:block;width:100%;border:0;background:none;text-align:left;font:inherit;color:#141414;cursor:pointer;padding:12px 16px 14px;border-radius:18px;transition:background .2s}.pl-crew button:hover{background:#F3F4F6}.pl-crew button[aria-pressed=true]{background:#F3F4F6}
+.pl-gauge{position:relative;display:block;height:8px;margin-top:9px;border-radius:4px;background:#DFE2E6}.pl-gauge i{display:block;height:100%;border-radius:4px;transition:width .6s cubic-bezier(.2,.8,.2,1),background .3s}.pl-gauge b{position:absolute;top:-4px;bottom:-4px;width:2px;background:#141414}
+.pl-week{position:relative;margin-left:max(24px,calc((100% - 1192px)/2 + 300px));overflow:clip;overflow-clip-margin:80px}.pl-sheet{position:relative;width:max(1100px,100%)}.pl-ring{position:absolute;left:46.2%;top:40.400%;width:10.600%;height:12.200%;border-radius:12px;box-shadow:0 0 0 4px #E5202E;opacity:0;pointer-events:none}.pl-week img{display:block;width:100%;border-radius:26px 0 0 26px;box-shadow:0 50px 70px -40px rgba(20,24,30,.4)}
+.pl-loupe{position:absolute;left:max(24px,calc((100% - 1192px)/2));bottom:-46px;width:392px;border-radius:26px;overflow:hidden;box-shadow:0 0 0 1.5px #141414,0 40px 60px -26px rgba(20,24,30,.5)}
+.pl-bar5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:32px;margin-top:48px}
+.pl-hair{height:2px;background:#141414;transform-origin:0 50%;transition:background .3s}
+.pl-dot{transform-box:fill-box;transform-origin:50% 50%}
+.pl-lens{position:absolute;top:9%;bottom:9%;left:1%;width:22%;border-radius:14px;box-shadow:0 0 0 3px #E5202E,0 10px 20px -8px rgba(20,24,30,.5);opacity:0;pointer-events:none;transition:left .55s cubic-bezier(.3,1.25,.5,1),width .55s cubic-bezier(.3,1.25,.5,1),opacity .3s}
+.pl-ghost2{position:absolute;left:0;top:0;z-index:3;padding:8px 18px;border-radius:20px;background:#E5202E;color:#FFF;font-size:16px;font-weight:600;line-height:1.4;opacity:0;pointer-events:none}
+.pl-pieces{position:relative;overflow:hidden;background:#F1F1F0}.pl-pieces img{position:absolute;inset:0;width:100%;height:100%}
+.pl-lock{position:absolute;left:64.5%;top:2%;width:16.5%;height:4.800%;border-radius:20px;box-shadow:0 0 0 4px #E5202E;opacity:0}
+.pl-endmap{position:absolute;right:0;top:0;width:100%;height:100%}
+.pl-tour3 button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center;width:100%;border:0;border-top:1px solid #DADDE2;background:none;text-align:left;font:inherit;color:#141414;cursor:pointer;padding:16px 4px}.pl-tour3 button:hover strong{text-decoration:underline;text-underline-offset:4px}
+.pl-count{transform-origin:0 50%;animation:pl-count 5s linear forwards}
+.pl-roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:40px}
+.pl-end{position:relative;overflow:hidden;border-radius:44px;background:#F3F4F6;min-height:560px;display:flex;align-items:center}
+.pl-foot{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:20px}.pl-foot a{display:flex;align-items:center;min-height:36px;text-decoration:none}.pl-foot a:hover{text-decoration:underline;text-underline-offset:5px}
+.pl-faq summary{list-style:none;cursor:pointer}.pl-faq summary::-webkit-details-marker{display:none}.pl-plus{transition:transform .3s}.pl-faq details[open] .pl-plus{transform:rotate(45deg)}
+.pl-phones{display:flex;gap:36px;justify-content:flex-end}.pl-phones img{width:232px;border:8px solid #141414;border-radius:42px;box-sizing:border-box;box-shadow:0 40px 50px -28px rgba(20,24,30,.45)}.pl-small{display:none}
+@media (min-width:900px){.pl-endmap{width:56%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%);mask-image:linear-gradient(90deg,transparent,#000 40%)}}
+@media (max-width:899px){.pl-l,.pl-wide{display:none!important}.pl-small{display:block}.pl-hd,.pl-two,.pl-rev{grid-template-columns:minmax(0,1fr);gap:24px}.pl-two{gap:40px}.pl-week{margin-left:24px}.pl-sheet{width:820px}.pl-loupe{position:relative;left:auto;bottom:auto;width:auto;margin:-60px 24px 0}.pl-bar5,.pl-roles{grid-template-columns:minmax(0,1fr)}.pl-foot{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:34px}.pl-roadline{display:none}.pl-end{border-radius:32px;min-height:520px}}
+@media (prefers-reduced-motion:reduce){.pl-line>span,.pl-count{animation:none}.pl-plus,.pl-btn,.pl-gauge i{transition:none}}
+.pl-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:22px 40px;margin-top:88px;padding-top:32px;border-top:1px solid #141414}.pl-cta p{margin:0;font-family:Jost,sans-serif;font-weight:400;font-size:clamp(23px,2.3vw,32px);line-height:1.25;letter-spacing:-.008em}.pl-cta p small{display:block;margin-top:6px;font-family:'Hanken Grotesk',sans-serif;font-size:17px;line-height:1.5;letter-spacing:0;color:#4A4F55}
+.pl-navgo{background:#141414;color:#FFF}.pl-navgo:hover{background:#E5202E;color:#FFF}@media (max-width:1180px){.pl-navgo{display:none!important}}@media (max-width:899px){.pl-cta{margin-top:56px}.pl-cta .pl-btn{width:100%}}
+</style>
+</helmet>
+<div ref="{{root}}" class="pl-root" style="width: 100%; overflow-x: clip; font-family: 'Hanken Grotesk', sans-serif; font-size: 18px; line-height: 1.6; color: #141414; background: #FFFFFF; -webkit-font-smoothing: antialiased">
+
+<header style="background: #F3F4F6">
+<div style="background: #FFFFFF"><div class="pl-wrap">
+<nav class="pl-nav" aria-label="Navigation principale" style="display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 26px 0; font-size: 16px; font-weight: 500">
+<a href="../accueil/Main.dc.html" aria-label="Prime Logistics, accueil" style="display: flex; min-height: 44px; align-items: center"><img src="images/prime-logo.svg" alt="Prime Logistics" style="width: 116px; height: 40px; object-fit: contain"></a>
+<div style="display: flex; align-items: center; gap: 34px"><a class="pl-l" href="#haut" aria-current="page">Le bureau</a><a class="pl-l" href="Optimisation.dc.html">L'optimisation</a><a class="pl-l" href="Chauffeur.dc.html">Le chauffeur</a><a class="pl-l" href="Preuves.dc.html">Les preuves</a><a class="pl-l" href="Tarifs.dc.html">Tarifs</a><a class="pl-l" href="Aide.dc.html">Questions</a><div style="display: flex; gap: 10px"><a class="pl-btn pl-ghost" href="https://logistics.primevisionsolutions.fr" style="min-height: 44px; padding: 0 20px; font-size: 16px">Se connecter</a><a class="pl-btn pl-navgo" href="https://logistics.primevisionsolutions.fr/inscription" style="min-height: 44px; padding: 0 20px; font-size: 16px">Essayer gratuitement</a></div></div>
+</nav></div></div>
+<div class="pl-wrap pl-hd" id="haut" style="padding-top: clamp(44px, 6vw, 84px); padding-bottom: 48px">
+<h1 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(46px, 6.3vw, 88px); line-height: 1.04; letter-spacing: -.022em"><span class="pl-line"><span>Toute la journée</span></span><span class="pl-line"><span style="animation-delay: .1s">sur un écran.</span></span></h1>
+<div><p style="margin: 0; max-width: 460px; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.55; color: #4A4F55">Le bureau prépare les tournées la veille, les suit le matin et comprend le soir ce qui s'est passé.</p>
+<p style="margin: 14px 0 0; font-size: 17px; font-weight: 600">S'ouvre dans le navigateur, sur Windows et sur Mac.</p></div>
+</div>
+<div style="max-width: 1500px; margin: 0 auto; padding: 0 clamp(24px, 2.4vw, 40px) 90px; box-sizing: border-box"><div data-tilt><dc-import name="Desk" hint-size="100%,960px"></dc-import></div></div>
+</header>
+
+<section style="padding: 130px 0"><div class="pl-wrap">
+<div class="pl-hd"><h2 class="pl-h2" data-title>La veille, les livraisons se répartissent toutes seules.</h2>
+<div><label for="pl-k" style="display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; font-weight: 500">Chauffeurs disponibles demain<output for="pl-k" style="font-family: Jost, sans-serif; font-weight: 400; font-size: 40px; line-height: 1">{{k}}</output></label><input id="pl-k" class="pl-range" type="range" min="2" max="6" step="1" value="{{k}}" onChange="{{setK}}"></div></div>
+<div class="pl-two pl-rev" style="margin-top: 44px; align-items: start">
+<svg role="img" aria-label="{{mapLabel}}" data-map viewBox="0 0 700 620" style="width: 100%; display: block; background: #F3F4F6; border-radius: 32px">
+<path d="{{map.minor}}" fill="none" stroke="#FFFFFF" stroke-width="1.500"></path><path d="{{map.major}}" fill="none" stroke="#FFFFFF" stroke-width="7"></path>
+<sc-for list="{{routes}}" as="r" hint-placeholder-count="4"><path d="{{r.d}}" fill="none" stroke="{{r.c}}" stroke-width="{{r.w}}" stroke-linejoin="round" stroke-linecap="round" pathLength="1" data-route="{{r.i}}" data-sel="{{r.s}}"></path></sc-for>
+<sc-for list="{{dots}}" as="p" hint-placeholder-count="52"><circle class="pl-dot" data-dot="{{p.o}}" cx="{{p.x}}" cy="{{p.y}}" r="{{p.r}}" fill="{{p.f}}" stroke="{{p.c}}" stroke-width="2.500"></circle></sc-for>
+<g data-truck opacity="0"><circle r="11" fill="#141414" stroke="#FFFFFF" stroke-width="3"></circle><path d="M-5-3h6v6h-6zM1-1h3l2 2v2H1z" fill="#FFFFFF"></path></g>
+<circle cx="{{map.x}}" cy="{{map.y}}" r="21" fill="#141414"></circle><path d="M-8 1 0-7 8 1V8H-8Z" transform="{{map.t}}" fill="#FFFFFF"></path>
+</svg>
+<div>
+<p aria-live="polite" style="margin: 0 0 12px; padding: 0 16px; font-family: Jost, sans-serif; font-size: 27px; line-height: 1.25; color: {{verdictColor}}">{{verdict}}</p>
+<div class="pl-crew"><sc-for list="{{crew}}" as="d" hint-placeholder-count="4"><button onClick="{{d.pick}}" aria-pressed="{{d.on}}"><span style="display: flex; justify-content: space-between; gap: 12px; align-items: baseline"><strong style="font-weight: 600">{{d.name}}</strong><span style="font-size: 16px; color: {{d.fg}}; white-space: nowrap">{{d.state}}</span></span><span style="display: block; font-size: 16px; color: #4A4F55; font-variant-numeric: tabular-nums">{{d.info}}</span><span class="pl-gauge"><i style="width: {{d.w}}; background: {{d.c}}"></i><b style="left: 77.8%"></b></span></button></sc-for></div>
+<p style="margin: 18px 0 0; padding: 0 16px; font-size: 16px; line-height: 1.5; color: #4A4F55">52 livraisons d'exemple, calculées dans cette page, avec un départ à 05:30 et 30 minutes de chargement comptées. Le trait marque les 7 heures par jour. Dans l'application, les durées viennent des vraies routes et du trafic.</p>
+<p class="pl-in" style="padding: 0 16px">À partir du forfait <a href="Tarifs.dc.html">Pro</a></p>
+</div></div>
+</div></section>
+
+<section style="position: relative; padding: 130px 0 150px; background: #F3F4F6">
+<div class="pl-wrap pl-hd" style="margin-bottom: 60px"><h2 class="pl-h2" data-title>Avant de publier, les doublons sautent aux yeux.</h2>
+<div><p class="pl-p" style="margin: 0">Une tournée donnée à deux chauffeurs, un jour sans personne, deux départs qui se chevauchent : le planning le signale et propose la correction.</p><p class="pl-in">Dans tous les forfaits</p></div></div>
+<div style="position: relative"><div class="pl-week" data-week><div class="pl-sheet" data-sheet><img src="images/planning-semaine.webp" alt="Planning de la semaine 49, avec une tournée en double le jeudi"><span class="pl-ring" data-ring aria-hidden="true"></span></div></div>
+<div class="pl-loupe" data-loupe><img src="images/planning-a-regler.webp" alt="À régler : Tournée 3 en double jeudi, Tournée 4 sans chauffeur jeudi, deux tournées sans chauffeur samedi" style="display: block; width: 100%"></div></div>
+<div class="pl-wrap"><div class="pl-cta"><p data-title>Préparez votre première semaine.</p><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a></div></div>
+</section>
+
+<section style="padding: 130px 0"><div class="pl-wrap">
+<h2 class="pl-h2" data-title style="max-width: 860px">À 10 h 52, la situation tient sur une ligne.</h2>
+<div tabindex="0" role="region" aria-label="Barre d'état agrandie" style="margin-top: 52px; border-radius: 22px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: #F0F0EE; box-shadow: 0 0 0 1.5px #141414, 0 34px 50px -30px rgba(20,24,30,.4)"><div style="position: relative; width: max(100%, 980px)"><img src="images/barre-de-menus.webp" data-bar alt="Barre d'état : 3 tournées en cours, 1 retard, 38 livraisons sur 52, 2 échecs, 9 minutes de trafic, données synchronisées, 3 notifications" style="display: block; width: 100%; max-width: none"><span class="pl-lens" data-lens aria-hidden="true"></span></div></div>
+<div class="pl-bar5">
+<div data-col="0"><div class="pl-hair" data-hair></div><h3 style="margin: 20px 0 4px; font-family: Jost, sans-serif; font-weight: 400; font-size: 25px; line-height: 1.25">3 en cours, 1 retard</h3><p style="margin: 0 0 28px; font-size: 17px; line-height: 1.5; color: #4A4F55">Un clic ouvre le détail et centre la carte sur le retard.</p></div>
+<div data-col="1"><div class="pl-hair" data-hair></div><h3 style="margin: 20px 0 4px; font-family: Jost, sans-serif; font-weight: 400; font-size: 25px; line-height: 1.25">38 sur 52</h3><p style="margin: 0 0 28px; font-size: 17px; line-height: 1.5; color: #4A4F55">Les livraisons faites, mises à jour par les téléphones.</p></div>
+<div data-col="2"><div class="pl-hair" data-hair></div><h3 style="margin: 20px 0 4px; font-family: Jost, sans-serif; font-weight: 400; font-size: 25px; line-height: 1.25">2 échecs</h3><p style="margin: 0 0 28px; font-size: 17px; line-height: 1.5; color: #4A4F55">Absent, refusé, accès impossible : le motif est déjà noté.</p></div>
+<div data-col="3"><div class="pl-hair" data-hair></div><h3 style="margin: 20px 0 4px; font-family: Jost, sans-serif; font-weight: 400; font-size: 25px; line-height: 1.25">+9 min de trafic</h3><p style="margin: 0 0 28px; font-size: 17px; line-height: 1.5; color: #4A4F55">La moyenne des tournées qui roulent en ce moment.</p></div>
+<div data-col="4"><div class="pl-hair" data-hair></div><h3 style="margin: 20px 0 4px; font-family: Jost, sans-serif; font-weight: 400; font-size: 25px; line-height: 1.25">3 notifications</h3><p style="margin: 0 0 28px; font-size: 17px; line-height: 1.5; color: #4A4F55">Échecs, retards, fins de tournée : tout au même endroit.</p></div>
+</div>
+<p class="pl-in" style="margin-top: 8px">Dans tous les forfaits</p>
+</div><div class="pl-wrap"><div class="pl-cta"><p data-title>Suivez votre première tournée en direct.</p><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a></div></div>
+</section>
+
+<section style="padding: 130px 0; background: #F3F4F6"><div class="pl-wrap pl-two">
+<div><h2 class="pl-h2" data-title>Un arrêt coince ? Il change de tournée.</h2><p class="pl-p">Choisissez une autre tournée, même déjà partie. L'arrêt disparaît d'un téléphone et apparaît sur l'autre, avec son bon de livraison.</p><p class="pl-in">Dans tous les forfaits</p></div>
+<div data-card style="position: relative; background: #FFFFFF; border-radius: 32px; padding: clamp(22px, 3vw, 38px)">
+<span class="pl-ghost2" data-ghost aria-hidden="true">Arrêt 8</span>
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px"><strong data-from style="font-size: 22px; font-weight: 600">Cafétéria Lumière</strong><span style="font-size: 16px; font-weight: 600; color: {{stopColor}}; white-space: nowrap">{{stopState}}</span></div>
+<p style="margin: 2px 0 18px; font-size: 16px; color: #4A4F55">{{stopInfo}}</p>
+<div class="pl-tour3"><sc-for list="{{moves}}" as="m" hint-placeholder-count="3"><button onClick="{{m.pick}}" aria-pressed="{{m.on}}" data-row="{{m.i}}"><span aria-hidden="true" style="grid-row: span 2; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 2px {{m.ring}}; background: {{m.fill}}"><svg width="14" height="14" viewBox="0 0 14 14" style="opacity: {{m.tick}}"><path d="m2.500 7.500 3 3 6-7" fill="none" stroke="#FFFFFF" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"></path></svg></span><strong style="font-weight: 600">{{m.name}}</strong><span style="font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap">{{m.end}}</span><span style="grid-column: 2 / -1; font-size: 16px; color: #4A4F55">{{m.info}}</span></button></sc-for></div>
+<p style="margin: 0; padding: 16px 0 22px; border-top: 1px solid #DADDE2; font-size: 16px; line-height: 1.5; color: #4A4F55">La marchandise est dans le camion de Julien. Prévoyez la remise.</p>
+<div aria-live="polite" style="min-height: 54px"><sc-if value="{{moved}}" hint-placeholder-val="{{ false }}"><div style="position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 54px; box-sizing: border-box; padding: 0 8px 0 24px; border-radius: 27px; background: #141414; color: #FFFFFF; font-size: 17px; font-weight: 500"><span>{{movedText}}</span><button onClick="{{undo}}" style="border: 0; min-height: 44px; padding: 0 18px; border-radius: 22px; background: #FFFFFF; color: #141414; font: inherit; cursor: pointer">Annuler</button><span class="pl-count" style="position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #E5202E"></span></div></sc-if><sc-if value="{{waiting}}" hint-placeholder-val="{{ true }}"><button class="pl-btn pl-go" onClick="{{move}}" style="width: 100%">{{moveLabel}}</button></sc-if></div>
+</div></div></section>
+
+<section style="padding: 130px 0 110px"><div class="pl-wrap pl-two pl-rev">
+<div class="pl-wide pl-pieces" data-fiche role="img" aria-label="Fiche de livraison : photos, températures, bon de livraison corrigé, produits retirés et signature" style="aspect-ratio: 720/620; border-radius: 28px; box-shadow: 0 0 0 1px #DADDE2, 0 50px 70px -40px rgba(20,24,30,.42)"><img src="images/fiche-livraison.webp" alt="" data-piece="head" style="clip-path: inset(0 0 91.7% 0)"><img src="images/fiche-livraison.webp" alt="" data-piece="photos" style="clip-path: inset(8.3% 55.6% 43% 0)"><img src="images/fiche-livraison.webp" alt="" data-piece="sum" style="clip-path: inset(8.3% 0 77.5% 44.4%)"><img src="images/fiche-livraison.webp" alt="" data-piece="bl" style="clip-path: inset(22.5% 0 24.6% 44.4%)"><img src="images/fiche-livraison.webp" alt="" data-piece="old" style="clip-path: inset(75.4% 0 0 44.4%)"><img src="images/fiche-livraison.webp" alt="" data-piece="sign" style="clip-path: inset(57% 55.6% 0 0)"><span class="pl-lock" data-lock aria-hidden="true"></span></div>
+<div><h2 class="pl-h2" data-title>Le soir, chaque livraison a sa preuve.</h2><p class="pl-p">Un magasin conteste ? Ouvrez la fiche : l'heure d'arrivée, les photos, les quantités corrigées avec leur motif, la signature. Elle s'exporte en PDF et ne se modifie plus.</p><p class="pl-in">Photos, bon et signature à partir du forfait <a href="Tarifs.dc.html">Pro</a>.<br>Températures et périmés avec <a href="Tarifs.dc.html">Frais &amp; Magasins</a>.</p></div>
+<img class="pl-small" src="images/telephone-fiche.webp" alt="Fiche de livraison sur téléphone" style="width: 100%; max-width: 342px; margin: 0 auto; box-sizing: border-box; border: 10px solid #141414; border-radius: 54px">
+</div></section>
+
+<section style="padding: 20px 0 130px"><div class="pl-wrap">
+<div class="pl-hd"><h2 class="pl-h2" data-title>À la fin du mois, vous savez quoi corriger.</h2><p class="pl-p" style="margin: 0">Ici, le vendredi vers 10 h concentre les retards. L'application le montre, puis propose une solution que vous acceptez ou non.</p></div>
+<img class="pl-small" src="images/statistiques-mois-mobile.webp" alt="Retards par jour et par heure, recommandation du jour" style="width: 100%; margin-top: 40px; border-radius: 26px; box-shadow: 0 0 0 1px #DADDE2">
+<div class="pl-wide" style="margin-top: 52px; border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 1px #DADDE2, 0 50px 70px -40px rgba(20,24,30,.42)"><div class="pl-pieces" data-mois role="img" aria-label="Retards par jour et par heure, échecs par motif et recommandation du jour" style="aspect-ratio: 1130/266"><img src="images/statistiques-mois.webp" alt="" data-part="heat" style="clip-path: inset(0 66.9% 0 0)"><img src="images/statistiques-mois.webp" alt="" data-part="bars" style="clip-path: inset(0 33.4% 0 33.1%)"><img src="images/statistiques-mois.webp" alt="" data-part="reco" style="clip-path: inset(0 0 0 66.6%)"></div></div>
+<p class="pl-in">Chiffres d'exemple. Statistiques à partir du forfait <a href="Tarifs.dc.html">Pro</a>, recommandations avec <a href="Tarifs.dc.html">Frais &amp; Magasins</a>.</p>
+</div></section>
+
+<section class="pl-wide" style="padding: 0 0 130px"><div class="pl-wrap pl-two">
+<div><h2 class="pl-h2" data-title>En réunion, le bureau tient dans la poche.</h2><p class="pl-p">Le même compte s'ouvre sur votre téléphone : planning, suivi, tournées, équipe et statistiques.</p></div>
+<div class="pl-phones" data-phones><img src="images/telephone-planning.webp" alt="Planning du jour sur téléphone"><img src="images/telephone-suivi.webp" alt="Suivi en direct sur téléphone" style="margin-top: 48px; margin-bottom: -48px"></div>
+</div></section>
+
+<section style="padding: 0 0 120px"><div class="pl-wrap">
+<h2 class="pl-h2" data-title style="max-width: 860px; margin-bottom: 54px">Chacun voit ce qui le concerne.</h2>
+<div class="pl-roles">
+<div><div class="pl-hair" data-hair></div><h3 style="margin: 22px 0 6px; font-family: Jost, sans-serif; font-weight: 400; font-size: 27px; line-height: 1.25">Administrateur</h3><p style="margin: 0 0 32px; font-size: 17px; line-height: 1.5; color: #4A4F55">Invite l'équipe, donne les rôles et règle les étapes de livraison. Affiche l'application comme un autre compte pour aider à distance.</p></div>
+<div><div class="pl-hair" data-hair></div><h3 style="margin: 22px 0 6px; font-family: Jost, sans-serif; font-weight: 400; font-size: 27px; line-height: 1.25">Dispatcher</h3><p style="margin: 0 0 32px; font-size: 17px; line-height: 1.5; color: #4A4F55">Prépare, publie et suit les tournées. Consulte l'équipe sans pouvoir changer les rôles.</p></div>
+<div><div class="pl-hair" data-hair></div><h3 style="margin: 22px 0 6px; font-family: Jost, sans-serif; font-weight: 400; font-size: 27px; line-height: 1.25">Préparateur</h3><p style="margin: 0 0 32px; font-size: 17px; line-height: 1.5; color: #4A4F55">Remplit les bons de livraison du lendemain et note les cagettes. Avec Frais &amp; Magasins.</p></div>
+<div><div class="pl-hair" data-hair></div><h3 style="margin: 22px 0 6px; font-family: Jost, sans-serif; font-weight: 400; font-size: 27px; line-height: 1.25">Chauffeur</h3><p style="margin: 0 0 32px; font-size: 17px; line-height: 1.5; color: #4A4F55">Voit sa tournée, son calendrier et son historique. Sa position n'est partagée que pendant une tournée démarrée.</p></div>
+</div></div><div class="pl-wrap"><div class="pl-cta"><p data-title>Ouvrez un compte à votre équipe.<small>L'essai compte 3 chauffeurs et 2 comptes bureau.</small></p><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a></div></div>
+</section>
+
+<section id="questions" style="padding: 0 0 140px"><div class="pl-wrap pl-two" style="align-items: start">
+<div><h2 class="pl-h2" data-title>Vos questions sur le bureau</h2><p style="margin: 22px 0 28px; max-width: 340px; color: #4A4F55">La meilleure réponse, c'est encore de l'essayer.</p><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a></div>
+<div class="pl-faq"><sc-for list="{{faq}}" as="q" hint-placeholder-count="5"><details style="border-top: 1px solid #141414"><summary style="display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 76px; font-size: 20px; font-weight: 500; line-height: 1.35">{{q.q}}<svg class="pl-plus" aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" style="flex: none"><path d="M11 2v18M2 11h18" stroke="#141414" stroke-width="2" stroke-linecap="round"></path></svg></summary><p style="margin: 0 48px 28px 0; color: #4A4F55">{{q.a}}</p></details></sc-for></div>
+</div></section>
+
+<section style="padding: 0 clamp(12px, 2vw, 28px)"><div class="pl-end" data-end>
+<svg aria-hidden="true" viewBox="0 0 700 620" class="pl-endmap" preserveAspectRatio="xMidYMid slice"><path d="{{map.minor}}" fill="none" stroke="#FFFFFF" stroke-width="1"></path><path d="{{map.major}}" fill="none" stroke="#FFFFFF" stroke-width="3.500"></path><sc-for list="{{endRoutes}}" as="r" hint-placeholder-count="3"><path d="{{r.d}}" fill="none" stroke="{{r.c}}" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round" pathLength="1" data-endroute="{{r.i}}"></path></sc-for><circle cx="{{map.x}}" cy="{{map.y}}" r="7" fill="#141414"></circle></svg>
+<div class="pl-wrap" style="position: relative; padding-top: 64px; padding-bottom: 64px"><h2 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(46px, 6.6vw, 96px); line-height: 1.02; letter-spacing: -.03em">Préparez demain<br>dès ce soir.</h2><p style="margin: 26px 0 34px; max-width: 480px; font-size: 20px; line-height: 1.55">Importez votre fichier Excel, choisissez vos chauffeurs, publiez. 14 jours d'essai, sans carte bancaire.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 14px"><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a><a class="pl-btn pl-ghost" href="Aide.dc.html">Demander une démonstration</a></div></div></div></section>
+
+<footer style="padding: 110px 0 36px"><div class="pl-wrap">
+<div data-road class="pl-roadline" style="position: relative; height: 62px" aria-hidden="true"><div style="position: absolute; left: 0; right: 0; bottom: 9px; height: 4px; border-radius: 2px; background: #DFE2E6"></div><div data-done style="position: absolute; left: 0; right: 0; bottom: 9px; height: 4px; border-radius: 2px; background: #141414; transform-origin: 0 50%"></div>
+<sc-for list="{{road}}" as="r" hint-placeholder-count="5"><span data-stop="{{r.p}}" style="position: absolute; left: {{r.l}}; bottom: 0; width: 22px; height: 22px; box-sizing: border-box; border: 4px solid #FFFFFF; border-radius: 50%; background: #E5202E; transition: background .3s"></span></sc-for>
+<svg data-van width="78" height="44" viewBox="0 0 78 44" style="position: absolute; left: 0; bottom: 13px"><path d="M4 34V8a4 4 0 0 1 4-4h38v30M46 12h14l12 12v10H4" fill="#FFFFFF" stroke="#141414" stroke-width="3.500" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="19" cy="35" r="6.500" fill="#FFFFFF" stroke="#141414" stroke-width="3.500"></circle><circle cx="58" cy="35" r="6.500" fill="#FFFFFF" stroke="#141414" stroke-width="3.500"></circle></svg></div>
+<nav class="pl-foot" aria-label="Pied de page" style="margin-top: 18px; font-size: 17px; line-height: 1.4"><sc-for list="{{footer}}" as="f" hint-placeholder-count="5"><div><h3 style="margin: 0 0 8px; font-family: Jost, sans-serif; font-weight: 500; font-size: 21px">{{f.name}}</h3><sc-for list="{{f.links}}" as="l" hint-placeholder-count="3"><a href="{{l.href}}">{{l.t}}</a></sc-for></div></sc-for></nav>
+<div style="display: flex; flex-wrap: wrap; gap: 14px 32px; align-items: center; justify-content: space-between; margin-top: 76px; padding-top: 26px; border-top: 1px solid #DADDE2; font-size: 16px; color: #4A4F55"><img src="images/prime-logo.svg" alt="Prime Logistics" style="width: 116px; height: 40px; object-fit: contain"><span>© 2026 Prime Logistics</span><span>Développé par <a href="https://primevisionsolutions.fr">Prime Vision Solutions</a></span></div>
+</div></footer>
+<dc-import name="Essai" href="https://logistics.primevisionsolutions.fr/inscription" hint-size="100%,0px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":6314}}'>
+const SITE = '../accueil/Main.dc.html', PVS = 'https://primevisionsolutions.fr';
+function city(cx, cy, s, a, n) {
+  const c = Math.cos(a), k = Math.sin(a);
+  const W = (u, v) => { const x = u + .28 * Math.sin(v * .7), y = v + .28 * Math.sin(u * .6 + 1); return [cx + s * (x * c - y * k), cy + s * (x * k + y * c)]; };
+  const P = (pts) => 'M' + pts.map((p) => W(p[0], p[1]).map((q) => q.toFixed(1)).join(' ')).join('L');
+  const line = (f) => { const r = []; for (let t = -n; t <= n; t += .5) r.push(f(t)); return P(r); };
+  let minor = '', major = '';
+  for (let i = -n; i <= n; i++) { const d = line((t) => [i, t]) + line((t) => [t, i]); if (i % 5 === 0) major += d; else minor += d; }
+  return { W, P, minor, major };
+}
+function streets(nodes) {
+  const out = [nodes[0]];
+  for (let i = 1; i < nodes.length; i++) {
+    let [u, v] = out[out.length - 1]; const [a, b] = nodes[i];
+    const uFirst = Math.abs(a - u) >= Math.abs(b - v);
+    const goU = () => { while (u !== a) { u += Math.sign(a - u); out.push([u, v]); } };
+    const goV = () => { while (v !== b) { v += Math.sign(b - v); out.push([u, v]); } };
+    if (uFirst) { goU(); goV(); } else { goV(); goU(); }
+  }
+  return out;
+}
+const lim = (x) => Math.max(0, Math.min(1, x));
+const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+const O = [0, 0];
+// 52 livraisons d'exemple : 38 magasins (20 min) et 14 boutiques (5 min), réparties autour du dépôt
+const POINTS = (() => {
+  let s = 41; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const seen = new Set(['0,0']), r = [];
+  while (r.length < 52) { const a = rnd() * 6.283, d = 1.8 + 6.4 * Math.sqrt(rnd()), p = [Math.round(d * Math.cos(a) * 1.06), Math.round(d * Math.sin(a) * .9)]; const k = p.join(','); if (seen.has(k) || Math.abs(p[0]) + Math.abs(p[1]) < 2) continue; seen.add(k); r.push({ p, stay: r.length % 4 === 3 ? 5 : 20 }); }
+  return r;
+})();
+function order(list) {
+  const left = [...list], tour = []; let at = O;
+  while (left.length) { let b = 0; left.forEach((x, i) => { if (far(at, x.p) < far(at, left[b].p)) b = i; }); at = left[b].p; tour.push(left.splice(b, 1)[0]); }
+  const P = (i) => (i < 0 || i >= tour.length ? O : tour[i].p);
+  for (let go = true, n = 0; go && n < 40; n++) { go = false; for (let i = 0; i < tour.length - 1; i++) for (let j = i + 1; j < tour.length; j++) if (far(P(i - 1), P(j)) + far(P(i), P(j + 1)) < far(P(i - 1), P(i)) + far(P(j), P(j + 1))) { tour.splice(i, j - i + 1, ...tour.slice(i, j + 1).reverse()); go = true; } }
+  let len = 0; for (let i = 0; i <= tour.length; i++) len += far(P(i - 1), P(i));
+  return { tour, km: len * .62, min: 30 + tour.reduce((a, x) => a + x.stay, 0) + len * .62 / 24 * 60 };
+}
+// Secteurs autour du dépôt, équilibrés sur la durée ; on garde l'orientation dont la plus longue tournée est la plus courte
+function share(k) {
+  const by = POINTS.map((x) => ({ ...x, a: Math.atan2(x.p[1], x.p[0]) })).sort((a, b) => a.a - b.a); let best = null;
+  for (let r = 0; r < by.length; r += 2) {
+    const l = [...by.slice(r), ...by.slice(0, r)], cost = (x) => x.stay + far(O, x.p) * .7, total = l.reduce((a, x) => a + cost(x), 0), g = Array.from({ length: k }, () => []); let c = 0;
+    l.forEach((x) => { g[Math.min(k - 1, Math.floor((c + cost(x) / 2) / total * k))].push(x); c += cost(x); });
+    const t = g.map(order), m = Math.max(...t.map((x) => x.min)); if (!best || m < best.m) best = { m, t };
+  }
+  return best.t;
+}
+const NAMES = ['Pierre B.', 'Julien M.', 'Olivier T.', 'Thomas R.', 'Louis L.', 'Rémi R.'];
+const GREYS = ['#141414', '#8E949B', '#4A4F55', '#A9AFB6', '#2B2E32', '#6B7178'];
+const dur = (m) => { m = Math.round(m / 5) * 5; return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+const clock = (m) => { m = Math.round(m / 5) * 5; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const EASE = 'cubic-bezier(.16,1,.3,1)', SPRING = 'cubic-bezier(.3,1.3,.5,1)';
+// Position de chaque information dans la barre agrandie : gauche et largeur, en pour cent
+const LENS = [[.9, 22.1], [22.9, 15.3], [38.1, 6.2], [44.1, 10.3], [67.3, 5]];
+const TOURS = [['Tournée 3, Olivier T.', 'En cours, 5 arrêts restants', 618, 14], ['Tournée 5, Thomas R.', 'En cours, 6 arrêts restants', 630, 22], ['Tournée 1, Pierre B.', 'Demain, 12 arrêts', 640, 9]];
+const FAQ = [
+  ['Faut-il un Mac ?', "Non. Les fenêtres et le Dock font partie de l'application. Elle s'ouvre dans le navigateur d'un ordinateur Windows ou Mac, sans installation."],
+  ['Peut-on reprendre nos tournées actuelles ?', "Oui. Importez votre fichier Excel ou CSV. Chaque adresse est vérifiée, les douteuses vous sont proposées une par une, puis vous les regroupez en tournées types."],
+  ['La répartition automatique décide-t-elle à notre place ?', "Non. Elle propose une tournée par chauffeur. Vous déplacez un arrêt, vous échangez deux chauffeurs, puis vous affectez au planning. Rien n'est envoyé avant."],
+  ['Que voit le chauffeur quand le planning change ?', "Il reçoit une notification sur son téléphone, même si l'application est fermée, et sa tournée se met à jour."],
+  ['Combien de personnes au bureau ?', "Autant que vous voulez. Seuls les chauffeurs sont comptés dans le prix, à partir de deux."],
+];
+const FOOTER = [
+  ['Produit', [['Le bureau', '#haut'], ["L'optimisation", 'Optimisation.dc.html'], ['Le chauffeur', 'Chauffeur.dc.html'], ['Les preuves', 'Preuves.dc.html']]], ['Tarifs', [['Essentiel', 'Tarifs.dc.html'], ['Pro', 'Tarifs.dc.html'], ['Frais & Magasins', 'Tarifs.dc.html']]],
+  ['Commencer', [['Essai gratuit', 'https://logistics.primevisionsolutions.fr/inscription'], ['Démonstration', 'Aide.dc.html'], ['Se connecter', 'https://logistics.primevisionsolutions.fr']]], ['Aide', [['Questions', 'Aide.dc.html'], ['Nous écrire', 'Aide.dc.html']]],
+  ['Informations', [['Mentions légales', PVS], ['Conditions de vente', PVS], ['Données personnelles', PVS]]],
+];
+class Component extends DCLogic {
+  constructor(p) {
+    super(p); this.state = { k: 4, sel: 0, to: 0, moved: false }; this.last = this.state; this.root = (el) => { this.el = el; }; this.memo = {};
+    const m = this.m = city(350, 310, 36, -.12, 14), o = m.W(0, 0);
+    this.fixed = { map: { minor: m.minor, major: m.major, x: o[0].toFixed(1), y: o[1].toFixed(1), t: 'translate(' + o[0].toFixed(1) + ' ' + o[1].toFixed(1) + ')' }, faq: FAQ.map((f) => ({ q: f[0], a: f[1] })),
+      endRoutes: share(4).map((t, i) => ({ i, d: m.P(streets([O, ...t.tour.map((x) => x.p), O])), c: ['#E5202E', '#141414', '#A9AFB6', '#8E949B'][i] })), road: [0, 1, 2, 3, 4].map((i) => ({ p: i * .203, l: 'calc(' + i * 20 + '% + ' + i * 4 + 'px)' })), footer: FOOTER.map((f) => ({ name: f[0], links: f[1].map((l) => ({ t: l[0], href: l[1] })) })) };
+  }
+  componentDidMount() {
+    this.mq = window.matchMedia('(prefers-reduced-motion: reduce)'); this.touch = () => { this.dirty = true; }; this.touch();
+    window.addEventListener('resize', this.touch); document.addEventListener('scroll', this.touch, { capture: true, passive: true });
+    
+    const loop = (now) => { this.raf = requestAnimationFrame(loop); if (!this.el) return; this.truck(now); if (this.dirty) { this.dirty = false; this.paint(); } }; this.raf = requestAnimationFrame(loop);
+  }
+  componentDidUpdate() { const old = this.last; this.last = this.state; if (!old || this.still() || !this.drawn) return; if (old.k !== this.state.k) this.draw(false); else if (old.sel !== this.state.sel) this.draw(true); }
+  componentWillUnmount() { this.gone = true; cancelAnimationFrame(this.raf); clearTimeout(this.timer); window.removeEventListener('resize', this.touch); document.removeEventListener('scroll', this.touch, { capture: true }); }
+  still() { return this.mq.matches || window.innerHeight > 1500; }
+  $(q) { return this.el.querySelector(q); }
+  $$(q) { return [...this.el.querySelectorAll(q)]; }
+  // Prépare une scène en pause ; elle démarre quand son déclencheur entre dans l'écran, puis rend la main au style normal
+  scene(trigger, at, list, then) {
+    const anims = list.filter((x) => x[0]).map(([el, frames, o]) => { const a = el.animate(frames, { fill: 'both', easing: EASE, ...o }); a.pause(); a.onfinish = () => a.cancel(); return a; });
+    this.scenes.push({ trigger, at, anims, then });
+  }
+  stageAll() {
+    this.scenes = [];
+    this.$$('[data-title]').forEach((h) => this.scene(h, .9, [[h, [{ clipPath: 'inset(0 0 100% 0)', transform: 'translateY(34px)' }, { clipPath: 'inset(-12% -2% -18% -2%)', transform: 'none' }], { duration: 950 }]]));
+    this.scene(this.$('[data-map]'), .72, [...this.$$('[data-route]').map((p) => [p, [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 1 }], { duration: 10 }]), ...this.$$('[data-dot]').map((d, i) => [d, [{ transform: 'scale(0)' }, { transform: 'scale(1.5)', offset: .6 }, { transform: 'none' }], { duration: 420, delay: (i * 37 % 52) * 11 }]), ...this.$$('.pl-gauge i').map((g) => [g, [{ transform: 'scaleX(0)', transformOrigin: '0 50%' }, { transform: 'none', transformOrigin: '0 50%' }], { duration: 1300, delay: 700 }])], () => { this.drawn = true; this.draw(false, 480); });
+    this.scene(this.$('[data-loupe]'), .92, [[this.$('[data-ring]'), [{ opacity: 0, transform: 'scale(1.7)' }, { opacity: 1, transform: 'none', offset: .4 }, { opacity: 1, transform: 'none', offset: .8 }, { opacity: 0, transform: 'scale(1.12)' }], { duration: 900, iterations: 3 }], [this.$('[data-loupe]'), [{ opacity: 0, transform: 'translate(90px,-70px) scale(.35)', transformOrigin: '100% 0' }, { opacity: 1, transform: 'none', transformOrigin: '100% 0' }], { duration: 760, delay: 620, easing: SPRING }]]);
+    this.scene(this.$('[data-bar]'), .9, [[this.$('[data-bar]'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 1100 }]]);
+    const F = { head: ['translateY(-60px)', 0], photos: ['translateX(-120px) rotate(-3deg)', 220], sum: ['translateX(110px)', 380], bl: ['translateX(130px)', 520], old: ['translateX(150px)', 660] };
+    this.scene(this.$('[data-fiche]'), .68, [...Object.entries(F).map(([k, v]) => [this.$('[data-piece="' + k + '"]'), [{ opacity: 0, transform: v[0] }, { opacity: 1, transform: 'none' }], { duration: 820, delay: v[1] }]),
+      [this.$('[data-piece="sign"]'), [{ clipPath: 'inset(57% 100% 0 0)' }, { clipPath: 'inset(57% 55.6% 0 0)' }], { duration: 1200, delay: 1350, easing: 'cubic-bezier(.5,0,.4,1)' }],
+      [this.$('[data-lock]'), [{ opacity: 0, transform: 'scale(1.9)' }, { opacity: 1, transform: 'none', offset: .3 }, { opacity: 1, transform: 'none', offset: .75 }, { opacity: 0, transform: 'none' }], { duration: 1500, delay: 2450 }]]);
+    this.scene(this.$('[data-mois]'), .8, [[this.$('[data-part="heat"]'), [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 66.9% 0 0)' }], { duration: 1200, easing: 'steps(14)' }], [this.$('[data-part="bars"]'), [{ clipPath: 'inset(0 66.9% 0 33.1%)' }, { clipPath: 'inset(0 33.4% 0 33.1%)' }], { duration: 950, delay: 650 }], [this.$('[data-part="reco"]'), [{ opacity: 0, transform: 'translateY(60%)' }, { opacity: 1, transform: 'none' }], { duration: 800, delay: 1300, easing: SPRING }]]);
+    this.scene(this.$('[data-end]'), .7, this.$$('[data-endroute]').map((p, i) => [p, [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: 2400, delay: i * 260, easing: 'cubic-bezier(.45,0,.15,1)' }]));
+  }
+  // Les tournées partent du dépôt et se tracent ; les arrêts apparaissent au passage du trait
+  draw(only, wait = 0) {
+    (this.lines || []).forEach((a) => a.cancel()); this.lines = []; this.go = performance.now() + (only ? 700 : 1500) + wait;
+    const run = (el, f, o) => { const a = el.animate(f, { fill: 'backwards', ...o }); this.lines.push(a); };
+    this.$$('[data-route]').filter((p) => !only || p.getAttribute('data-sel') === '1').forEach((p) => run(p, [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: only ? 700 : 1500, delay: wait, easing: 'cubic-bezier(.45,0,.2,1)' }));
+    if (!only && !wait) this.$$('[data-dot]').forEach((d) => run(d, [{ transform: 'scale(0)' }, { transform: 'scale(1.45)', offset: .6 }, { transform: 'none' }], { duration: 380, delay: Number(d.getAttribute('data-dot')) * 1250 }));
+  }
+  truck(now) {
+    const g = this.$('[data-truck]'), p = this.$('[data-sel="1"]'); if (!g || !p) return;
+    if (this.still() || !this.drawn || now < this.go) { g.setAttribute('opacity', 0); return; }
+    const b = this.$('[data-map]').getBoundingClientRect(); if (b.bottom < 0 || b.top > window.innerHeight) return;
+    const L = p.getTotalLength(), q = p.getPointAtLength(((now - this.go) / 1000 * 62) % L); g.setAttribute('opacity', 1); g.setAttribute('transform', 'translate(' + q.x.toFixed(1) + ' ' + q.y.toFixed(1) + ')');
+  }
+  fly(back, done) {
+    if (this.flying) return; const g = this.$('[data-ghost]'), card = this.$('[data-card]').getBoundingClientRect(), a = this.$('[data-from]').getBoundingClientRect(), row = this.$('[data-row="' + this.state.to + '"]'), b = row.getBoundingClientRect();
+    if (this.mq.matches || !g.animate) { done(); return; }
+    this.flying = true; const w = g.offsetWidth, A = [a.left - card.left, a.top - card.top - 4], B = [b.left - card.left + b.width - w - 4, b.top - card.top + b.height / 2 - 19], [S, E] = back ? [B, A] : [A, B], T = (p, k) => 'translate(' + p[0].toFixed(0) + 'px,' + p[1].toFixed(0) + 'px) scale(' + k + ')', M = [(S[0] + E[0]) / 2 + 40, Math.min(S[1], E[1]) - 34];
+    g.animate([{ opacity: 0, transform: T(S, .6) }, { opacity: 1, transform: T(S, 1.05), offset: .2, easing: 'cubic-bezier(.4,0,.6,.6)' }, { opacity: 1, transform: T(M, 1.12), offset: .55, easing: 'cubic-bezier(.3,.4,.3,1)' }, { opacity: 1, transform: T(E, 1), offset: .88 }, { opacity: 0, transform: T(E, .7) }], { duration: 880 }).onfinish = () => {
+      if (this.gone) return; this.flying = false; done();
+      if (!back) row.animate([{ backgroundColor: 'rgba(229,32,46,.16)' }, { backgroundColor: 'rgba(229,32,46,0)' }], { duration: 900 });
+    };
+  }
+  paint() {
+    const vh = window.innerHeight, still = this.still(), box = (e) => e.getBoundingClientRect(), glide = (t) => 1 - Math.pow(1 - lim(t), 3);
+    if (!still && !this.scenes) this.stageAll();
+    (this.scenes || []).filter((x) => !x.done).forEach((x) => { if (!still && box(x.trigger).top > vh * x.at) return; x.done = true; x.anims.forEach((a) => (still ? a.cancel() : a.play())); if (x.then) x.then(); });
+    const tilt = this.$('[data-tilt]'); tilt.style.setProperty('--k', (still ? 1 : glide((vh - box(tilt).top) / (vh * .95))).toFixed(3));
+    const week = this.$('[data-week]'), wb = box(week); this.$('[data-sheet]').style.transform = still ? '' : 'translateX(' + ((1 - glide((vh - wb.top) / (vh * .85))) * 260).toFixed(1) + 'px)';
+    const ph = this.$('[data-phones]'), pb = box(ph); [...ph.children].forEach((x, i) => { x.style.transform = still ? '' : 'translateY(' + ((1 - glide((vh - pb.top) / (vh * .9))) * (150 + i * 130)).toFixed(1) + 'px)'; });
+    const bb = box(this.$('[data-bar]')), step = still || bb.top > vh * .72 ? -1 : Math.min(4, Math.floor(lim((vh * .72 - bb.top) / (vh * .56)) * 5));
+    if (step !== this.step) { this.step = step; const l = this.$('[data-lens]'); l.style.opacity = step < 0 ? 0 : 1; if (step >= 0) { l.style.left = LENS[step][0] + '%'; l.style.width = LENS[step][1] + '%'; } this.$$('[data-col]').forEach((c, i) => { c.querySelector('[data-hair]').style.background = i === step ? '#E5202E' : '#141414'; }); }
+    this.$$('[data-hair]').forEach((h) => { h.style.transform = 'scaleX(' + (still ? 1 : lim((vh - box(h).top) / (vh * .45))).toFixed(3) + ')'; });
+    const road = this.$('[data-road]'), rb = box(road), a = vh * .98, b = Math.max(vh * .5, vh - (box(this.el).bottom - rb.top) + 40), r = still ? 1 : .03 + .97 * lim((a - rb.top) / Math.max(60, a - b));
+    this.$('[data-done]').style.transform = 'scaleX(' + r.toFixed(4) + ')'; this.$('[data-van]').style.transform = 'translateX(' + Math.min(rb.width - 78, Math.max(0, r * rb.width - 39)).toFixed(1) + 'px)';
+    this.$$('[data-stop]').forEach((x) => { x.style.background = r >= Number(x.getAttribute('data-stop')) - .005 ? '#E5202E' : '#C3C8CE'; });
+  }
+  renderVals() {
+    const s = this.state, plan = this.memo[s.k] || (this.memo[s.k] = share(s.k)), sel = Math.min(s.sel, s.k - 1), m = this.m;
+    const col = (i) => (i === sel ? '#E5202E' : GREYS[i]);
+    const routes = plan.map((t, i) => ({ i, d: m.P(streets([O, ...t.tour.map((x) => x.p), O])), c: col(i), w: i === sel ? 6 : 3, s: i === sel ? '1' : '0' })).sort((a, b) => (a.i === sel) - (b.i === sel));
+    const dots = plan.flatMap((t, i) => t.tour.map((x, j) => { const q = m.W(x.p[0], x.p[1]); return { o: ((j + .5) / t.tour.length).toFixed(3), x: q[0].toFixed(1), y: q[1].toFixed(1), c: col(i), f: '#FFFFFF', r: i === sel ? 7.5 : 5.5 }; }));
+    const over = plan.filter((t) => t.min > 540).length, late = plan.filter((t) => t.min > 422).length;
+    const t = TOURS[s.to];
+    return {
+      ...this.fixed, root: this.root, k: s.k, setK: (e) => this.setState({ k: Number(e.target.value) }), routes, dots,
+      mapLabel: '52 livraisons réparties entre ' + s.k + ' chauffeurs autour du dépôt',
+      verdict: over ? 'Ajoutez un chauffeur.' : late ? 'Trop juste : 7 heures dépassées.' : s.k > 4 ? 'Trois chauffeurs suffiraient.' : 'Tout le monde rentre à temps.', verdictColor: over || late ? '#B8141F' : '#141414',
+      crew: plan.map((x, i) => { const o = x.min - 420, bad = x.min > 540, mid = x.min > 422; return { name: NAMES[i], on: i === sel, pick: () => this.setState({ sel: i }), info: dur(x.min) + ', ' + x.tour.length + ' arrêts, fin vers ' + clock(300 + x.min), state: mid ? 'Dépasse de ' + dur(o).replace('0 h ', '') + (o < 58 ? ' min' : '') : 'Dans la limite', fg: mid ? '#B8141F' : '#4A4F55', c: mid ? '#E5202E' : '#141414', w: Math.min(100, x.min / 540 * 100).toFixed(1) + '%' }; }),
+      moves: TOURS.map((x, i) => { const on = i === s.to, add = s.moved && on; return { i, name: x[0], info: add ? x[1].replace(/\d+/, (n) => Number(n) + 1) : x[1], end: 'fin vers ' + clock(x[2] + (add ? x[3] + 5 : 0)), on, ring: on ? '#141414' : '#8E949B', fill: on ? '#141414' : '#FFFFFF', tick: on ? 1 : 0, pick: () => { if (!s.moved && !this.flying) this.setState({ to: i }); } }; }),
+      stopState: s.moved ? 'Replanifié' : 'Échec à 08:12', stopColor: s.moved ? '#141414' : '#B8141F', stopInfo: s.moved ? 'Repris par la ' + t[0] : 'Tournée 2, Julien M. Accès impossible.',
+      moved: s.moved, waiting: !s.moved, movedText: 'Déplacé vers la ' + t[0].split(',')[0], moveLabel: 'Déplacer vers la ' + t[0].split(',')[0],
+      move: () => this.fly(false, () => this.setState({ moved: true })), undo: () => this.fly(true, () => this.setState({ moved: false })),
+    };
+  }
+}
+</script>
+</body>
+</html>

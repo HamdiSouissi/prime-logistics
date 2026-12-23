@@ -1,10 +1,11 @@
-/* Écran de chargement — style clair (validé le 06/12/2026, canevas « Loader clair »).
-   Fond blanc doux + halos pâles très flous qui dérivent lentement + grain fin,
-   logo noir et piste de 180 px. Visible dès le premier rendu, avant tout module JS. */
+/* Écran de chargement — icône F2 (validé le 23/12/2026, canevas « Loader et Connexion »).
+   Complet (non connecté) : l'épingle parcourt la tournée sur la carte, puis la carte se referme sur l'icône (loader.js).
+   Rapide (connecté) : l'icône seule, en boucle, sur l'interface floutée (animations de ce fichier).
+   Visible dès le premier rendu, avant tout module JS. */
 
 html:has(.app-loader:not([hidden])),
 body:has(.app-loader:not([hidden])) {
-  background: #F6F6F8;
+  background: #F4F2EE;
 }
 
 .app-loader {
@@ -12,14 +13,11 @@ body:has(.app-loader:not([hidden])) {
   inset: 0;
   z-index: 1000;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: calc(var(--safe-top) + var(--space-6)) var(--space-6)
-    calc(var(--safe-bottom) + var(--space-8));
-  background: #F6F6F8;
-  color: #0A0A0A;
+  background: #FFFFFF;
+  color: #141414;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-sans), system-ui, sans-serif;
   transition: opacity var(--duration-exit) var(--ease-out),
     transform var(--duration-exit) var(--ease-out);
@@ -31,246 +29,209 @@ body:has(.app-loader:not([hidden])) {
   pointer-events: none;
 }
 
-/* Fond : 4 halos flous (bleu, lavande, vert, touche du rouge du logo) + grain. */
-.app-loader__bg {
+/* ---------- Chargeur complet ---------- */
+
+.app-loader__complet,
+.app-loader__carte {
   position: absolute;
   inset: 0;
-  pointer-events: none;
+  overflow: hidden;
 }
 
-.app-loader__blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(70px);
-  will-change: transform;
-}
+.app-loader__carte { background: #F4F2EE; }
 
-.app-loader__blob--1 { left: -140px; top: -120px; width: 420px; height: 420px; background: #DFE6F2; animation: loader-drift 18s ease-in-out infinite; }
-.app-loader__blob--2 { right: -160px; top: 22%; width: 360px; height: 360px; background: #EDE7F6; animation: loader-drift 22s ease-in-out infinite reverse; }
-.app-loader__blob--3 { left: -120px; bottom: -60px; width: 380px; height: 380px; background: #E6EFE7; animation: loader-drift 26s ease-in-out infinite; }
-.app-loader__blob--4 { right: -110px; bottom: -130px; width: 340px; height: 340px; background: rgba(209, 31, 43, .13); filter: blur(80px); animation: loader-drift 22s ease-in-out infinite reverse; }
-
-.app-loader__grain {
-  position: absolute;
-  inset: 0;
-  opacity: .35;
-  mix-blend-mode: soft-light;
-  background-image:
-    radial-gradient(rgba(255, 255, 255, .9) .6px, transparent .7px),
-    radial-gradient(rgba(0, 0, 0, .08) .6px, transparent .7px);
-  background-size: 3px 3px, 5px 5px;
-  background-position: 0 0, 1px 2px;
-}
-
-/* Halo rouge très discret derrière le logo. */
-.app-loader__glow {
+/* Scène de 390 × 844 centrée et mise à l'échelle de l'écran (--pl-echelle : loader-mode.js). */
+.app-loader__scene {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 520px;
-  height: 520px;
-  margin: -260px 0 0 -260px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(209, 31, 43, .12), rgba(209, 31, 43, .03) 55%, transparent);
-  animation: loader-glow 2.4s ease-in-out infinite;
-}
-
-/* Logo et piste partagent la même largeur affichée : 180 px. */
-.app-loader__stage {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 24px;
-  width: 180px;
-  max-width: 60vw;
-}
-
-.app-loader__logo {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.app-loader__track {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
+  width: 390px;
+  height: 844px;
+  margin: -422px 0 0 -195px;
+  overflow: visible;
+  transform: scale(var(--pl-echelle, 1));
 }
 
 .app-loader__route {
-  display: block;
-  width: 100%;
-  height: auto;
-  overflow: visible;
-}
-
-.app-loader__rest {
   fill: none;
-  stroke: #AEAEB2;
-  stroke-width: 2;
-  stroke-dasharray: 1 6;
+  stroke: #141414;
+  stroke-width: 9;
   stroke-linecap: round;
   stroke-linejoin: round;
+  stroke-dasharray: 100 110;
+  stroke-dashoffset: 100;
 }
 
-.app-loader__done {
-  fill: none;
-  stroke: #0A0A0A;
-  stroke-width: 2;
-  stroke-dasharray: 0 100;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.app-loader__stop {
-  fill: #C7C7CC;
+.app-loader__arret {
+  fill: #B9BEC5;
   stroke: #FFFFFF;
-  stroke-width: 2;
+  stroke-width: 4;
   transition: fill 180ms ease-out;
 }
 
-.app-loader__stop.is-reached {
-  fill: #D11F2B;
+.app-loader__arret.is-reached { fill: #E5202E; }
+
+.app-loader__contour { fill: #FFFFFF; }
+.app-loader__ombre { fill: #141414; opacity: .35; }
+
+.app-loader__onde {
+  fill: none;
+  stroke: #E5202E;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  opacity: 0;
 }
 
-.app-loader__van {
-  animation: loader-bob 260ms ease-in-out infinite alternate;
+/* Éléments de l'icône finale : révélés par loader.js. */
+.app-loader__tuile,
+.app-loader__plaque-g,
+.app-loader__plaque-d,
+.app-loader__titre,
+.app-loader__credit { opacity: 0; }
+
+.app-loader__voile {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--safe-bottom) + 300px);
+  background: linear-gradient(0deg, #F4F2EE 34%, rgba(244, 242, 238, 0));
 }
 
-.app-loader__meta {
+.app-loader__track {
+  position: absolute;
+  left: calc(var(--safe-left) + 30px);
+  bottom: calc(var(--safe-bottom) + 44px);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
-.app-loader__percent {
-  font-size: 13px;
-  font-weight: 600;
+.app-loader__chiffre {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 76px;
+  font-weight: 300;
   font-variant-numeric: tabular-nums;
-  letter-spacing: .2px;
+  letter-spacing: -3px;
   line-height: 1;
 }
 
-.app-loader__status {
-  font-size: 11.5px;
-  line-height: 1.2;
-  color: #6E6E73;
+.app-loader__unite {
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
-/* Mention en pastille de verre clair. */
-.app-loader__credit {
+.app-loader__status {
+  font-size: 16px;
+  line-height: 1.3;
+  color: #4A4F55;
+}
+
+.app-loader__titre {
   position: absolute;
-  bottom: calc(var(--safe-bottom) + 30px);
+  left: 0;
+  right: 0;
+  top: calc(50% + 10px * var(--pl-echelle, 1));
   margin: 0;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .7), rgba(248, 248, 250, .52));
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  backdrop-filter: blur(30px) saturate(180%);
-  border: .5px solid rgba(255, 255, 255, .8);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .08), inset 0 1px 0 rgba(255, 255, 255, .95);
-  color: #4A4A50;
-  font-size: 11px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -.3px;
   line-height: 1.2;
   text-align: center;
-  white-space: nowrap;
 }
 
-@keyframes loader-bob {
-  from { transform: translateY(0); }
-  to { transform: translateY(-1.5px); }
+.app-loader__credit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 34px);
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #5C5C63;
+  text-align: center;
 }
 
-@keyframes loader-glow {
-  0%, 100% { opacity: .5; }
-  50% { opacity: .9; }
-}
+/* ---------- Chargeur rapide (utilisateur connecté) ---------- */
 
-@keyframes loader-drift {
-  0% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(24px, -18px) scale(1.08); }
-  100% { transform: translate(0, 0) scale(1); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-loader {
-    transition: opacity var(--duration-exit) linear;
-  }
-
-  .app-loader__blob,
-  .app-loader__glow,
-  .app-loader__van {
-    animation: none;
-  }
-
-  .app-loader__stop {
-    transition: none;
-  }
-}
-
-/* Chargeur simple (utilisateur connecté) : le « P » de la marque se dessine d'un trait (reflet verre),
-   puis le point rouge apparaît avec une onde douce, et le tout recommence. */
-.app-loader__trait { display: none; }
+.app-loader__rapide { display: none; }
 
 .app-loader--simple {
   /* Fond translucide : l'interface reste visible derrière, floutée (verre dépoli). */
-  background: rgba(246, 246, 248, .3);
+  background: rgba(246, 246, 248, .5);
   -webkit-backdrop-filter: blur(18px) saturate(160%);
   backdrop-filter: blur(18px) saturate(160%);
 }
 
-.app-loader--simple .app-loader__bg,
-.app-loader--simple .app-loader__stage,
-.app-loader--simple .app-loader__credit {
-  display: none;
-}
+.app-loader--simple .app-loader__complet { display: none; }
 
-.app-loader--simple .app-loader__trait {
+.app-loader--simple .app-loader__rapide {
   display: block;
   overflow: visible;
 }
 
-.app-loader__trait path {
+.app-loader__r-route {
   fill: none;
+  stroke: #F4F4F6;
+  stroke-width: 20;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: loader-trace 2.4s cubic-bezier(.65, 0, .35, 1) infinite;
+  stroke-dasharray: 100 110;
+  stroke-dashoffset: 0;
+  animation: loader-r-route 2s linear infinite;
 }
-.app-loader__trait-halo { stroke: rgba(255, 255, 255, .9); stroke-width: 14; opacity: .7; }
-.app-loader__trait-p { stroke: url(#loader-trait-grad); stroke-width: 10; }
 
-.app-loader__trait-point,
-.app-loader__trait-onde {
-  transform-box: fill-box;
-  transform-origin: center;
+.app-loader__r-creux { fill: #F4F4F6; }
+.app-loader__r-epingle { animation: loader-r-epingle 2s infinite; }
+.app-loader__r-plaque { animation: loader-r-plaque 2s infinite; }
+
+.app-loader__r-onde {
+  fill: none;
+  stroke: #E5202E;
+  stroke-width: 7;
+  stroke-linejoin: round;
   opacity: 0;
+  transform-origin: 256px 326px;
+  animation: loader-r-onde 2s infinite;
 }
-.app-loader__trait-point { fill: #E5202E; animation: loader-point 2.4s cubic-bezier(.34, 1.56, .64, 1) infinite; }
-.app-loader__trait-onde { fill: none; stroke: #E5202E; stroke-width: 1.5; animation: loader-onde 2.4s ease-out infinite; }
 
-@keyframes loader-trace {
-  0% { stroke-dashoffset: 100; }
-  45%, 80% { stroke-dashoffset: 0; }
-  100% { stroke-dashoffset: -100; }
+@keyframes loader-r-route {
+  0% { stroke-dashoffset: 100; animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  42%, 78% { stroke-dashoffset: 0; animation-timing-function: cubic-bezier(.6, 0, .6, 1); }
+  100% { stroke-dashoffset: -104; }
 }
-@keyframes loader-point {
-  0%, 40% { opacity: 0; transform: scale(0); }
-  52%, 80% { opacity: 1; transform: scale(1); }
-  92%, 100% { opacity: 0; transform: scale(.6); }
+
+@keyframes loader-r-epingle {
+  0% { transform: translateY(-44px); animation-timing-function: ease-in-out; }
+  20% { transform: translateY(-50px); animation-timing-function: ease-in; }
+  40% { transform: translateY(-44px); animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  50% { transform: translateY(0); animation-timing-function: ease-out; }
+  56% { transform: translateY(-9px); animation-timing-function: ease-in; }
+  62%, 78% { transform: translateY(0); animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+  100% { transform: translateY(-44px); }
 }
-@keyframes loader-onde {
-  0%, 44% { opacity: 0; transform: scale(1); }
-  48% { opacity: .7; }
-  70%, 100% { opacity: 0; transform: scale(3.2); }
+
+@keyframes loader-r-plaque {
+  0%, 49% { transform: translateY(0); }
+  53% { transform: translateY(8px); }
+  62%, 100% { transform: translateY(0); }
+}
+
+@keyframes loader-r-onde {
+  0%, 49% { opacity: 0; transform: scale(.55); }
+  50% { opacity: .75; transform: scale(.6); animation-timing-function: ease-out; }
+  80%, 100% { opacity: 0; transform: scale(1.3); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-loader__trait path { animation: none; stroke-dashoffset: 0; }
-  .app-loader__trait-point { animation: none; opacity: 1; transform: none; }
-  .app-loader__trait-onde { animation: none; }
+  .app-loader { transition: opacity var(--duration-exit) linear; }
+  .app-loader__arret { transition: none; }
+
+  .app-loader__r-route,
+  .app-loader__r-epingle,
+  .app-loader__r-plaque,
+  .app-loader__r-onde { animation: none; }
 }
