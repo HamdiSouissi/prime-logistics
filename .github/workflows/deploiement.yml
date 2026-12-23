@@ -71,8 +71,8 @@ jobs:
       IONOS_SSH_HOST: ${{ secrets.IONOS_SSH_HOST }}
       IONOS_SSH_PORT: ${{ secrets.IONOS_SSH_PORT }}
       IONOS_SSH_USER: ${{ secrets.IONOS_SSH_USER }}
-      DOSSIER: clickandbuilds/prime-logistics
-      URL_SITE: https://logistics.primevisionsolutions.fr
+      DOSSIER: prime-logistics-app
+      URL_SITE: https://app.prime-logistics.fr
     steps:
       - uses: actions/checkout@v4
 
@@ -116,11 +116,11 @@ jobs:
         if: env.ESSAI != 'true'
         run: |
           set -euo pipefail
-          $SSH_CMD "$SSH_CIBLE" "bash -s" <<'REMOTE'
+          $SSH_CMD "$SSH_CIBLE" "bash -s -- $DOSSIER" <<'REMOTE'
           set -euo pipefail
           mkdir -p ~/sauvegardes-code
           archive=~/sauvegardes-code/code-$(date +%Y%m%d-%H%M).tar.gz
-          tar -czf "$archive" -C ~/clickandbuilds/prime-logistics public src scripts database
+          tar -czf "$archive" -C ~/"$1" public src scripts database
           echo "Archive : $archive"
           ls -1t ~/sauvegardes-code/code-*.tar.gz | tail -n +6 | xargs -r rm -f
           ls -1t ~/sauvegardes-code/code-*.tar.gz

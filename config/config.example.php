@@ -233,10 +233,10 @@ return [
     ],
 
     'legal' => [
-        'cgv'             => 'https://primevisionsolutions.fr/cgv',
-        'confidentialite' => 'https://primevisionsolutions.fr/confidentialite',
-        'mentions'        => 'https://primevisionsolutions.fr/mentions-legales',
-        'cgv_version'     => '2026-12',     // enregistrée à chaque acceptation
+        'cgv'             => 'https://prime-logistics.fr/conditions-de-vente',
+        'confidentialite' => 'https://prime-logistics.fr/donnees-personnelles',
+        'mentions'        => 'https://prime-logistics.fr/mentions-legales',
+        'cgv_version'     => '2026-12-23',     // enregistrée à chaque acceptation
         'contact'         => 'contact@primevisionsolutions.fr',
     ],
     // Lot 7 : journal des lenteurs (storage/logs/lent.log : API > 800 ms, SQL > 300 ms). Activé par défaut.

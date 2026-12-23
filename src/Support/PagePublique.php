@@ -25,9 +25,9 @@ final class PagePublique
     public static function legal(): array
     {
         return [
-            'cgv' => (string) Config::get('legal.cgv', 'https://primevisionsolutions.fr/cgv'),
-            'confidentialite' => (string) Config::get('legal.confidentialite', 'https://primevisionsolutions.fr/confidentialite'),
-            'mentions' => (string) Config::get('legal.mentions', 'https://primevisionsolutions.fr/mentions-legales'),
+            'cgv' => (string) Config::get('legal.cgv', 'https://prime-logistics.fr/conditions-de-vente'),
+            'confidentialite' => (string) Config::get('legal.confidentialite', 'https://prime-logistics.fr/donnees-personnelles'),
+            'mentions' => (string) Config::get('legal.mentions', 'https://prime-logistics.fr/mentions-legales'),
             'contact' => (string) Config::get('legal.contact', 'contact@primevisionsolutions.fr'),
         ];
     }
