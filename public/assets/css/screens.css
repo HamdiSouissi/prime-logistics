@@ -1389,11 +1389,6 @@
  font-weight: 600;
 }
 
-.day-card__pill:disabled {
- background: #D1D1D6;
- color: #6C6C70;
-}
-
 /* Tournée terminée : étiquette verte, plus de bouton. */
 .day-card__badge {
  flex: none;

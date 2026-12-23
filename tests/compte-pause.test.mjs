@@ -33,6 +33,8 @@ async function ecran(page, titre) {
   check(`${titre} : aucune erreur rouge`, await page.locator('.notice--error').count() === 0);
   check(`${titre} : pas de « Réessayer »`, await page.getByRole('button', { name: /Réessayer/ }).filter({ visible: true }).count() === 0);
   check(`${titre} : « Préparer » désactivé`, await page.locator('.day-card__pill').first().isDisabled());
+  const fond = await page.locator('.day-card__pill').first().evaluate((b) => getComputedStyle(b).backgroundColor);
+  check(`${titre} : « Préparer » grisé`, fond === 'rgb(209, 209, 214)', fond);
   check(`${titre} : « Planifier ma tournée » désactivé`, await page.locator('.btn--plan').isDisabled());
 }
 
