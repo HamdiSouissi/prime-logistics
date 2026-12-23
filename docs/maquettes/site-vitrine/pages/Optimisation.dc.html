@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>L'optimisation, Prime Logistics</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Jost:wght@300;400;500&display=swap">
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:inherit}a:hover{color:inherit}
+@keyframes pl-rise{from{transform:translateY(105%)}to{transform:none}}
+@keyframes pl-count{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.pl-line{display:block;overflow:hidden;padding-bottom:.12em;margin-bottom:-.12em}.pl-line>span{display:block;animation:pl-rise 1.1s cubic-bezier(.16,1,.3,1) backwards}
+.pl-wrap{width:100%;max-width:1240px;margin:0 auto;box-sizing:border-box;padding-left:24px;padding-right:24px}
+.pl-h2{margin:0;font-family:Jost,sans-serif;font-weight:300;font-size:clamp(36px,4.4vw,62px);line-height:1.1;letter-spacing:-.018em;text-wrap:balance}
+.pl-p{margin:22px 0 0;max-width:470px;color:#4A4F55}
+.pl-in{margin:26px 0 0;font-size:16px;font-weight:600}.pl-in a{text-underline-offset:5px;text-decoration-thickness:1.5px}.pl-in a:hover{color:#B8141F}
+.pl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 28px;border-radius:27px;border:0;cursor:pointer;font-family:inherit;font-size:17px;font-weight:500;text-decoration:none;box-sizing:border-box;transition:background .25s,color .25s,box-shadow .25s}
+.pl-go{background:#E5202E;color:#FFF}.pl-go:hover{background:#141414;color:#FFF}
+.pl-ghost{background:none;color:#141414;box-shadow:inset 0 0 0 1.5px #141414}.pl-ghost:hover{background:#141414;color:#FFF}
+.pl-root a:focus-visible,.pl-root button:focus-visible,.pl-root summary:focus-visible,.pl-root input:focus-visible{outline:3px solid #E5202E;outline-offset:4px}
+.pl-nav a{text-decoration:none}.pl-nav a.pl-l{padding:8px 0;border-bottom:2px solid transparent}.pl-nav a.pl-l:hover{border-color:#141414}.pl-nav a.pl-l[aria-current]{border-color:#E5202E}
+.pl-hd{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px 72px;align-items:end}
+.pl-two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:72px;align-items:center}.pl-rev{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.pl-range{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:none;margin:0;cursor:pointer}.pl-range::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#141414}.pl-range::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;margin-top:-14px;border-radius:50%;background:#E5202E;border:5px solid #FFF;box-shadow:0 0 0 2px #141414}.pl-range::-moz-range-track{height:6px;border-radius:3px;background:#141414}.pl-range::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#E5202E;border:5px solid #FFF;box-shadow:0 0 0 2px #141414}
+.pl-crew button{display:block;width:100%;border:0;background:none;text-align:left;font:inherit;color:#141414;cursor:pointer;padding:12px 16px 14px;border-radius:18px;transition:background .2s}.pl-crew button:hover{background:#F3F4F6}.pl-crew button[aria-pressed=true]{background:#F3F4F6}
+.pl-gauge{position:relative;display:block;height:8px;margin-top:9px;border-radius:4px;background:#DFE2E6}.pl-gauge i{display:block;height:100%;border-radius:4px;transition:width .6s cubic-bezier(.2,.8,.2,1),background .3s}.pl-gauge b{position:absolute;top:-4px;bottom:-4px;width:2px;background:#141414}
+.pl-week{position:relative;margin-left:max(24px,calc((100% - 1192px)/2 + 300px));overflow:clip;overflow-clip-margin:80px}.pl-sheet{position:relative;width:max(1100px,100%)}.pl-ring{position:absolute;left:46.2%;top:40.400%;width:10.600%;height:12.200%;border-radius:12px;box-shadow:0 0 0 4px #E5202E;opacity:0;pointer-events:none}.pl-week img{display:block;width:100%;border-radius:26px 0 0 26px;box-shadow:0 50px 70px -40px rgba(20,24,30,.4)}
+.pl-loupe{position:absolute;left:max(24px,calc((100% - 1192px)/2));bottom:-46px;width:392px;border-radius:26px;overflow:hidden;box-shadow:0 0 0 1.5px #141414,0 40px 60px -26px rgba(20,24,30,.5)}
+.pl-bar5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:32px;margin-top:48px}
+.pl-hair{height:2px;background:#141414;transform-origin:0 50%;transition:background .3s}
+.pl-dot{transform-box:fill-box;transform-origin:50% 50%}
+.pl-lens{position:absolute;top:9%;bottom:9%;left:1%;width:22%;border-radius:14px;box-shadow:0 0 0 3px #E5202E,0 10px 20px -8px rgba(20,24,30,.5);opacity:0;pointer-events:none;transition:left .55s cubic-bezier(.3,1.25,.5,1),width .55s cubic-bezier(.3,1.25,.5,1),opacity .3s}
+.pl-ghost2{position:absolute;left:0;top:0;z-index:3;padding:8px 18px;border-radius:20px;background:#E5202E;color:#FFF;font-size:16px;font-weight:600;line-height:1.4;opacity:0;pointer-events:none}
+.pl-pieces{position:relative;overflow:hidden;background:#F1F1F0}.pl-pieces img{position:absolute;inset:0;width:100%;height:100%}
+.pl-lock{position:absolute;left:64.5%;top:2%;width:16.5%;height:4.800%;border-radius:20px;box-shadow:0 0 0 4px #E5202E;opacity:0}
+.pl-endmap{position:absolute;right:0;top:0;width:100%;height:100%}
+.pl-tour3 button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center;width:100%;border:0;border-top:1px solid #DADDE2;background:none;text-align:left;font:inherit;color:#141414;cursor:pointer;padding:16px 4px}.pl-tour3 button:hover strong{text-decoration:underline;text-underline-offset:4px}
+.pl-count{transform-origin:0 50%;animation:pl-count 5s linear forwards}
+.pl-roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:40px}
+.pl-end{position:relative;overflow:hidden;border-radius:44px;background:#F3F4F6;min-height:560px;display:flex;align-items:center}
+.pl-foot{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:20px}.pl-foot a{display:flex;align-items:center;min-height:36px;text-decoration:none}.pl-foot a:hover{text-decoration:underline;text-underline-offset:5px}
+.pl-faq summary{list-style:none;cursor:pointer}.pl-faq summary::-webkit-details-marker{display:none}.pl-plus{transition:transform .3s}.pl-faq details[open] .pl-plus{transform:rotate(45deg)}
+.pl-phones{display:flex;gap:36px;justify-content:flex-end}.pl-phones img{width:232px;border:8px solid #141414;border-radius:42px;box-sizing:border-box;box-shadow:0 40px 50px -28px rgba(20,24,30,.45)}.pl-small{display:none}
+@media (min-width:900px){.pl-endmap{width:56%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 40%);mask-image:linear-gradient(90deg,transparent,#000 40%)}}
+@media (max-width:899px){.pl-l,.pl-wide{display:none!important}.pl-small{display:block}.pl-hd,.pl-two,.pl-rev{grid-template-columns:minmax(0,1fr);gap:24px}.pl-two{gap:40px}.pl-week{margin-left:24px}.pl-sheet{width:820px}.pl-loupe{position:relative;left:auto;bottom:auto;width:auto;margin:-60px 24px 0}.pl-bar5,.pl-roles{grid-template-columns:minmax(0,1fr)}.pl-foot{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:34px}.pl-roadline{display:none}.pl-end{border-radius:32px;min-height:520px}}
+@media (prefers-reduced-motion:reduce){.pl-line>span,.pl-count{animation:none}.pl-plus,.pl-btn,.pl-gauge i{transition:none}}
+
+.pl-stage{position:relative}.pl-stage svg.pl-big{display:block;width:100%;height:680px;cursor:crosshair;touch-action:manipulation}
+.pl-panel{position:absolute;right:max(24px,calc((100% - 1192px)/2));top:36px;width:348px;box-sizing:border-box;padding:26px 28px 28px;border-radius:32px;background:#FFFFFF;box-shadow:0 40px 60px -34px rgba(20,24,30,.45)}
+.pl-kv{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid #DADDE2;font-size:17px;font-variant-numeric:tabular-nums}.pl-kv span:last-child{font-weight:600}
+.pl-pin{cursor:pointer}.pl-pin .pl-dot{transition:fill .2s}.pl-pin:hover circle{fill:#141414}
+.pl-num{font-family:'Hanken Grotesk',sans-serif;font-weight:600;font-size:15px;fill:#FFFFFF;text-anchor:middle;pointer-events:none}
+.pl-race{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;margin-top:52px}
+.pl-tag{display:inline-block;white-space:nowrap;padding:3px 14px;border-radius:16px;background:#E5202E;color:#FFF;font-size:16px;font-weight:600}
+.pl-strip{position:relative;height:84px;border-radius:18px}.pl-strip i{position:absolute;top:0;bottom:0;box-sizing:border-box;transition:left .45s cubic-bezier(.2,.8,.2,1),width .45s cubic-bezier(.2,.8,.2,1)}
+.pl-jam{position:relative;height:70px}.pl-jam i{position:absolute;bottom:0;background:#DFE2E6}
+.pl-hours{position:relative;height:30px;margin-top:10px;font-size:16px;color:#4A4F55;font-variant-numeric:tabular-nums}.pl-hours span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
+.pl-legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:32px;margin-top:44px}
+.pl-story{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:72px}
+.pl-step{min-height:440px;display:flex;flex-direction:column;justify-content:center;transition:opacity .4s}
+.pl-stick{position:sticky;top:48px;align-self:start;justify-self:end;width:min(336px,41vh);margin:40px 0}
+.pl-glass{position:relative;overflow:hidden;aspect-ratio:390/844;border:9px solid #141414;border-radius:52px;box-shadow:0 50px 60px -34px rgba(20,24,30,.5)}.pl-glass img{position:absolute;inset:0;width:100%;height:100%;transition:transform .6s cubic-bezier(.32,.72,0,1),filter .6s}
+.pl-spot{position:absolute;border-radius:16px;box-shadow:0 0 0 3.500px #E5202E,0 12px 22px -8px rgba(20,24,30,.5);pointer-events:none;transition:left .6s cubic-bezier(.3,1.2,.5,1),top .6s cubic-bezier(.3,1.2,.5,1),width .6s cubic-bezier(.3,1.2,.5,1),height .6s cubic-bezier(.3,1.2,.5,1)}
+.pl-crop{display:none;position:relative;overflow:hidden;border-radius:20px;margin-top:22px;box-shadow:0 0 0 1.5px #141414}.pl-crop img{position:absolute;width:104.3%;left:-2.150%}
+.pl-list{position:relative;margin-top:14px}.pl-row{position:absolute;left:0;right:0;height:60px;display:grid;grid-template-columns:32px minmax(0,1fr) auto 44px;gap:14px;align-items:center;background:#FFFFFF;border-top:1px solid #DADDE2;transition:transform .35s cubic-bezier(.2,.9,.3,1),box-shadow .2s,background .5s}
+.pl-row[data-held="1"]{z-index:2;box-shadow:0 18px 34px -14px rgba(20,24,30,.45);border-radius:14px}
+.pl-grip{width:44px;height:44px;border:0;border-radius:12px;background:none;cursor:grab;touch-action:none;display:grid;place-items:center}.pl-grip:hover{background:#F3F4F6}
+.pl-link{border:0;background:none;font:inherit;font-weight:600;color:#141414;text-decoration:underline;text-underline-offset:5px;cursor:pointer;min-height:44px;padding:0}.pl-link:hover{color:#B8141F}.pl-link:disabled{color:#6B7178;text-decoration:none;cursor:default}
+.pl-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:40px}
+.pl-hmap{height:100%}.pl-shop{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl-learn{font-size:17px}@media (max-width:899px){.pl-hmap{height:auto}.pl-hp{transform:scale(1.6)}.pl-shop{white-space:normal;font-size:16px;line-height:1.25}.pl-learn{font-size:29px}.pl-endmap{opacity:.28}.pl-stage svg.pl-big{height:470px}.pl-panel{position:relative;right:auto;top:auto;width:auto;margin:-40px 24px 0}.pl-race{grid-template-columns:minmax(0,1fr);gap:26px;margin-top:36px}.pl-lane{display:grid;grid-template-columns:148px minmax(0,1fr);column-gap:18px;align-content:center}.pl-lane>svg{grid-row:span 2;border-radius:20px!important}.pl-lane>div{margin-top:0!important;align-self:end}.pl-lane>div>span:first-child{font-size:30px!important}.pl-lane>div>.pl-tag{padding:1px 10px}.pl-lane>p{font-size:16px!important;line-height:1.35!important}.pl-legend{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:22px;column-gap:20px}.pl-story,.pl-three{grid-template-columns:minmax(0,1fr)}.pl-stick{display:none}.pl-step{min-height:0;padding:34px 0;border-top:1px solid #141414}.pl-crop{display:block}.pl-hours .pl-odd{display:none}}
+@media (prefers-reduced-motion:reduce){.pl-strip i,.pl-row,.pl-spot,.pl-glass img{transition:none}}
+.pl-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:22px 40px;margin-top:88px;padding-top:32px;border-top:1px solid #141414}.pl-cta p{margin:0;font-family:Jost,sans-serif;font-weight:400;font-size:clamp(23px,2.3vw,32px);line-height:1.25;letter-spacing:-.008em}.pl-cta p small{display:block;margin-top:6px;font-family:'Hanken Grotesk',sans-serif;font-size:17px;line-height:1.5;letter-spacing:0;color:#4A4F55}
+.pl-navgo{background:#141414;color:#FFF}.pl-navgo:hover{background:#E5202E;color:#FFF}@media (max-width:1180px){.pl-navgo{display:none!important}}@media (max-width:899px){.pl-cta{margin-top:56px}.pl-cta .pl-btn{width:100%}}
+</style>
+</helmet>
+<div ref="{{root}}" class="pl-root" style="width: 100%; overflow-x: clip; font-family: 'Hanken Grotesk', sans-serif; font-size: 18px; line-height: 1.6; color: #141414; background: #FFFFFF; -webkit-font-smoothing: antialiased">
+
+<header style="background: #F3F4F6">
+<div style="background: #FFFFFF"><div class="pl-wrap">
+<nav class="pl-nav" aria-label="Navigation principale" style="display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 26px 0; font-size: 16px; font-weight: 500">
+<a href="../accueil/Main.dc.html" aria-label="Prime Logistics, accueil" style="display: flex; min-height: 44px; align-items: center"><img src="images/prime-logo.svg" alt="Prime Logistics" style="width: 116px; height: 40px; object-fit: contain"></a>
+<div style="display: flex; align-items: center; gap: 34px"><a class="pl-l" href="LeBureau.dc.html">Le bureau</a><a class="pl-l" href="#haut" aria-current="page">L'optimisation</a><a class="pl-l" href="Chauffeur.dc.html">Le chauffeur</a><a class="pl-l" href="Preuves.dc.html">Les preuves</a><a class="pl-l" href="Tarifs.dc.html">Tarifs</a><a class="pl-l" href="Aide.dc.html">Questions</a><div style="display: flex; gap: 10px"><a class="pl-btn pl-ghost" href="https://logistics.primevisionsolutions.fr" style="min-height: 44px; padding: 0 20px; font-size: 16px">Se connecter</a><a class="pl-btn pl-navgo" href="https://logistics.primevisionsolutions.fr/inscription" style="min-height: 44px; padding: 0 20px; font-size: 16px">Essayer gratuitement</a></div></div>
+</nav></div></div>
+<div class="pl-wrap pl-hd" id="haut" style="position: relative; z-index: 1; padding-top: clamp(44px, 6vw, 84px); padding-bottom: 40px">
+<h1 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(46px, 6.3vw, 88px); line-height: 1.04; letter-spacing: -.022em"><span class="pl-line"><span>Posez vos arrêts.</span></span><span class="pl-line"><span style="animation-delay: .1s">L'ordre suit.</span></span></h1>
+<div><p style="margin: 0; max-width: 460px; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.55; color: #4A4F55">Prime Logistics cherche le meilleur ordre de passage et annonce l'heure de retour au dépôt.</p>
+<p style="margin: 14px 0 0; font-size: 17px; font-weight: 600">Essayez : touchez la carte pour ajouter un arrêt, touchez un arrêt pour l'enlever.</p></div>
+</div>
+<div class="pl-stage">
+<svg class="pl-big" data-hero viewBox="0 0 1440 680" preserveAspectRatio="xMidYMid slice" onClick="{{addAt}}" role="img" aria-label="{{heroLabel}}">
+<path d="{{big.minor}}" fill="none" stroke="#FFFFFF" stroke-width="1.500"></path><path d="{{big.major}}" fill="none" stroke="#FFFFFF" stroke-width="7"></path>
+<path data-try d="" fill="none" stroke="#A9AFB6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path>
+<path data-main d="{{hero.d}}" fill="none" stroke="#E5202E" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" pathLength="1"></path>
+<g data-truck opacity="0"><circle r="13" fill="#141414" stroke="#FFFFFF" stroke-width="3"></circle><path d="M-6-3.500h7v7h-7zM2-1h3l2 2v2.500H2z" fill="#FFFFFF"></path></g>
+<sc-for list="{{hero.pins}}" as="q" hint-placeholder-count="7"><g class="pl-pin" transform="{{q.t}}" onClick="{{q.del}}"><g class="pl-dot" data-pin="{{q.o}}"><circle r="22" fill="#FFFFFF" fill-opacity="0"></circle><circle r="15" fill="#E5202E" stroke="#FFFFFF" stroke-width="3"></circle><text class="pl-num" y="5">{{q.n}}</text></g></g></sc-for>
+<circle cx="{{big.x}}" cy="{{big.y}}" r="24" fill="#141414"></circle><path d="M-9 1 0-8 9 1V9H-9Z" transform="{{big.t}}" fill="#FFFFFF"></path>
+</svg>
+<div class="pl-panel"><div aria-live="polite"><div style="font-size: 17px; font-weight: 500">{{hero.lead}}</div>
+<div style="font-family: Jost, sans-serif; font-weight: 300; font-size: 76px; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums">{{hero.end}}</div>
+<p style="margin: 0 0 14px; min-height: 48px; font-size: 16px; line-height: 1.5; color: #4A4F55">{{hero.note}}</p></div>
+<div class="pl-kv"><span>Distance</span><span>{{hero.km}}</span></div><div class="pl-kv"><span>Conduite</span><span>{{hero.drive}}</span></div><div class="pl-kv"><span>dont trafic</span><span style="color: #B8141F">{{hero.jam}}</span></div><div class="pl-kv"><span>Sur place</span><span>{{hero.stay}}</span></div>
+<div style="display: flex; gap: 10px; margin-top: 18px"><button class="pl-btn pl-go" onClick="{{addOne}}" style="flex: 1; min-height: 48px; padding: 0 14px; font-size: 16px">Ajouter un arrêt</button><button class="pl-btn pl-ghost" onClick="{{clear}}" style="min-height: 48px; padding: 0 18px; font-size: 16px">Effacer</button></div></div>
+</div>
+<div class="pl-wrap"><p style="margin: 0; padding: 26px 0 40px; font-size: 16px; color: #4A4F55; max-width: 720px">Ville et vitesses d'exemple, calculées dans cette page. Dans l'application, l'ordre se décide sur les vraies routes et le trafic.</p></div>
+</header>
+
+<section style="padding: 130px 0"><div class="pl-wrap">
+<div class="pl-hd"><h2 class="pl-h2" data-title>Trois ordres prennent la route. Le premier rentré est retenu.</h2><div><p class="pl-p" style="margin: 0">Avant de vous répondre, l'application simule plusieurs tournées, trajet après trajet, avec le trafic de chaque heure. Deux ordres de même longueur ne finissent pas à la même heure.</p></div></div>
+<div class="pl-race" data-race><sc-for list="{{race}}" as="r" hint-placeholder-count="3"><div class="pl-lane" data-lane="{{r.i}}">
+<svg viewBox="0 0 420 340" role="img" aria-label="{{r.label}}" style="display: block; width: 100%; background: #F3F4F6; border-radius: 28px"><path d="{{lane.minor}}" fill="none" stroke="#FFFFFF" stroke-width="1.200"></path><path d="{{lane.major}}" fill="none" stroke="#FFFFFF" stroke-width="5"></path><path d="{{r.d}}" fill="none" stroke="#C3C8CE" stroke-width="3" stroke-linejoin="round"></path><path data-trail d="{{r.d}}" fill="none" stroke="{{r.c}}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" pathLength="1"></path><sc-for list="{{r.pins}}" as="q" hint-placeholder-count="10"><circle data-spot="{{q.n}}" cx="{{q.x}}" cy="{{q.y}}" r="6.500" fill="{{r.c}}" stroke="{{r.c}}" stroke-width="2.500"></circle></sc-for><g data-cab opacity="0"><circle r="11" fill="#141414" stroke="#FFFFFF" stroke-width="3"></circle><path d="M-5-3h6v6h-6zM1-1h3l2 2v2H1z" fill="#FFFFFF"></path></g><circle cx="{{lane.x}}" cy="{{lane.y}}" r="15" fill="#141414"></circle><path d="M-6 1 0-5 6 1V6H-6Z" transform="{{lane.t}}" fill="#FFFFFF"></path></svg>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-top: 18px"><span data-clock style="font-family: Jost, sans-serif; font-weight: 300; font-size: 52px; line-height: 1.1; font-variant-numeric: tabular-nums">{{r.end}}</span><span data-badge class="pl-tag" style="background: {{r.bg}}; color: {{r.fg}}">{{r.gap}}</span></div>
+<p style="margin: 6px 0 0; font-size: 17px; line-height: 1.5; color: #4A4F55">{{r.info}} <span data-why>{{r.why}}</span></p></div></sc-for></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: center; margin-top: 34px"><button class="pl-btn pl-ghost" onClick="{{again}}">Relancer les trois camions</button><span style="font-size: 16px; font-weight: 600">Dans tous les forfaits</span></div>
+</div><div class="pl-wrap"><div class="pl-cta"><p data-title>Comparez avec votre ordre habituel.</p><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a></div></div>
+</section>
+
+<section style="padding: 130px 0; background: #F3F4F6"><div class="pl-wrap">
+<div class="pl-hd"><h2 class="pl-h2" data-title>Du premier carton au retour, chaque minute compte.</h2>
+<div><label for="pl-dep" style="display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; font-weight: 500">Départ du dépôt<output for="pl-dep" style="font-family: Jost, sans-serif; font-weight: 400; font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums">{{day.dep}}</output></label><input id="pl-dep" class="pl-range" type="range" min="240" max="540" step="15" value="{{dep}}" onChange="{{setDep}}"></div></div>
+<div data-day style="margin-top: 56px">
+<div class="pl-jam" aria-hidden="true"><sc-for list="{{jam}}" as="j" hint-placeholder-count="6"><i data-jam style="left: {{j.l}}; width: {{j.w}}; height: {{j.h}}; background: {{j.c}}"></i></sc-for><span style="position: absolute; left: {{rush}}; bottom: 12px; padding-left: 12px; font-size: 16px; font-weight: 600; white-space: nowrap">Heure de pointe</span></div>
+<div class="pl-strip" role="img" aria-label="{{day.label}}"><sc-for list="{{day.segs}}" as="g" hint-placeholder-count="28"><i data-seg style="left: {{g.l}}; width: {{g.w}}; background: {{g.c}}; border-radius: {{g.r}}; box-shadow: {{g.b}}"></i></sc-for></div>
+<div class="pl-hours" aria-hidden="true"><sc-for list="{{hours}}" as="h" hint-placeholder-count="11"><span class="{{h.k}}" style="left: {{h.l}}">{{h.t}}</span></sc-for></div></div>
+<div class="pl-legend"><sc-for list="{{day.legend}}" as="l" hint-placeholder-count="4"><div><span aria-hidden="true" style="display: block; width: 44px; height: 14px; border-radius: 5px; background: {{l.c}}; box-shadow: {{l.b}}"></span><div style="margin-top: 12px; font-family: Jost, sans-serif; font-weight: 400; font-size: 32px; line-height: 1.2; font-variant-numeric: tabular-nums">{{l.v}}</div><div style="font-size: 17px; line-height: 1.45; color: #4A4F55">{{l.t}}</div></div></sc-for></div>
+<p aria-live="polite" style="margin: 44px 0 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(27px, 2.6vw, 36px); line-height: 1.25">{{day.text}}</p>
+<p style="margin: 14px 0 0; max-width: 720px; font-size: 16px; color: #4A4F55">Exemple de 8 arrêts. Vous réglez vous-même les durées : ici 20 minutes en magasin, 5 minutes en boutique, 30 minutes de chargement.</p>
+</div></section>
+
+<section style="padding: 90px 0 70px"><div class="pl-wrap pl-story" data-story>
+<div><div class="pl-step" data-step="0"><h3 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(30px, 3.2vw, 44px); line-height: 1.15; letter-spacing: -.012em; text-wrap: balance">Une heure de fin, avec sa marge.</h3><p style="margin: 16px 0 0; max-width: 460px; color: #4A4F55">Fin prévue vers 10:40, entre 10:25 et 10:55. À partir de la cinquième tournée, la marge se règle sur vos écarts réels.</p><div class="pl-crop" style="aspect-ratio: 374/110"><img src="images/telephone-tournee-prete.webp" alt="" style="top: -374.5%"></div></div><div class="pl-step" data-step="1"><h3 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(30px, 3.2vw, 44px); line-height: 1.15; letter-spacing: -.012em; text-wrap: balance">Le trafic, étape par étape.</h3><p style="margin: 16px 0 0; max-width: 460px; color: #4A4F55">Chaque trajet est calculé à l'heure où le camion y passera : vide à 5 h, chargé à 7 h 30.</p><div class="pl-crop" style="aspect-ratio: 374/52"><img src="images/telephone-tournee-prete.webp" alt="" style="top: -911.5%"></div></div><div class="pl-step" data-step="2"><h3 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(30px, 3.2vw, 44px); line-height: 1.15; letter-spacing: -.012em; text-wrap: balance">Les créneaux passent d'abord.</h3><p style="margin: 16px 0 0; max-width: 460px; color: #4A4F55">Un magasin à livrer avant 7 h remonte dans la tournée. S'il est impossible à tenir, l'arrêt est signalé avec son retard.</p><div class="pl-crop" style="aspect-ratio: 374/70"><img src="images/telephone-tournee-prete.webp" alt="" style="top: -842.9%"></div></div><div class="pl-step" data-step="3"><h3 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(30px, 3.2vw, 44px); line-height: 1.15; letter-spacing: -.012em; text-wrap: balance">Le retard s'affiche tout de suite.</h3><p style="margin: 16px 0 0; max-width: 460px; color: #4A4F55">Après chaque livraison, la fin prévue est recalculée sur le téléphone, même sans réseau.</p><div class="pl-crop" style="aspect-ratio: 374/72"><img src="images/telephone-tournee-en-cours.webp" alt="" style="top: -580.6%"></div></div><div class="pl-step" data-step="4"><h3 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(30px, 3.2vw, 44px); line-height: 1.15; letter-spacing: -.012em; text-wrap: balance">Un bouchon ? Un geste suffit.</h3><p style="margin: 16px 0 0; max-width: 460px; color: #4A4F55">« Recalculer » reprend les arrêts restants depuis la position du camion, avec le trafic du moment.</p><div class="pl-crop" style="aspect-ratio: 374/50"><img src="images/telephone-tournee-en-cours.webp" alt="" style="top: -1112.0%"></div></div></div>
+<div class="pl-stick" aria-hidden="true"><div class="pl-glass"><img data-shot="0" src="images/telephone-tournee-prete.webp" alt=""><img data-shot="1" src="images/telephone-tournee-en-cours.webp" alt="" style="transform: translateX(102%)"><span class="pl-spot" data-spotlight style="left: 4.600%; top: 49.900%; width: 90.800%; height: 11.500%"></span></div></div>
+</div></section>
+
+<section style="padding: 130px 0; background: #F3F4F6"><div class="pl-wrap">
+<div class="pl-hd"><h2 class="pl-h2" data-title>Vous préférez votre ordre ? Voyez ce qu'il coûte.</h2><div><p class="pl-p" style="margin: 0">Glissez un arrêt par sa poignée. L'écart avec l'ordre optimisé s'affiche aussitôt, et vous décidez.</p><p class="pl-in">Dans tous les forfaits</p></div></div>
+<div class="pl-two" style="margin-top: 52px; gap: 36px; align-items: stretch" data-hand>
+<div style="background: #FFFFFF; border-radius: 32px; padding: 28px clamp(18px, 2.4vw, 32px) 22px">
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px"><strong style="font-size: 22px; font-weight: 600; white-space: nowrap">Fin ~{{hand.end}}</strong><span aria-live="polite" class="pl-tag" style="background: {{hand.bg}}; color: {{hand.fg}}; font-variant-numeric: tabular-nums">{{hand.gap}}</span></div>
+<div class="pl-list" data-list style="height: 360px"><sc-for list="{{hand.rows}}" as="w" hint-placeholder-count="6"><div class="pl-row" data-held="{{w.held}}" style="transform: {{w.t}}"><span style="display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: {{w.c}}; color: #FFFFFF; font-size: 16px; font-weight: 600">{{w.n}}</span><span class="pl-shop" style="font-weight: 500">{{w.name}}</span><span style="font-size: 16px; color: #4A4F55; font-variant-numeric: tabular-nums">~{{w.at}}</span><button class="pl-grip" aria-label="{{w.aria}}" onPointerDown="{{w.down}}" onPointerMove="{{w.drag}}" onPointerUp="{{w.up}}" onPointerCancel="{{w.up}}" onKeyDown="{{w.key}}"><svg width="16" height="22" viewBox="0 0 16 22" fill="#4A4F55"><circle cx="4" cy="4" r="2"></circle><circle cx="12" cy="4" r="2"></circle><circle cx="4" cy="11" r="2"></circle><circle cx="12" cy="11" r="2"></circle><circle cx="4" cy="18" r="2"></circle><circle cx="12" cy="18" r="2"></circle></svg></button></div></sc-for></div>
+<div style="border-top: 1px solid #DADDE2; padding-top: 12px"><button class="pl-link" onClick="{{hand.reset}}" disabled="{{hand.same}}">Revenir à l'ordre optimisé</button></div></div>
+<svg viewBox="0 0 700 520" role="img" aria-label="Carte de la tournée dans l'ordre choisi" preserveAspectRatio="xMidYMid slice" class="pl-hmap" style="display: block; width: 100%; background: #FFFFFF; border-radius: 32px"><path d="{{mid.minor}}" fill="none" stroke="#F3F4F6" stroke-width="2"></path><path d="{{mid.major}}" fill="none" stroke="#E9ECEF" stroke-width="9"></path><path d="{{hand.best}}" fill="none" stroke="#C3C8CE" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"></path><path data-handline d="{{hand.d}}" fill="none" stroke="#E5202E" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" pathLength="1"></path><sc-for list="{{hand.pins}}" as="q" hint-placeholder-count="6"><g transform="{{q.t}}"><g class="pl-hp"><circle r="16" fill="#E5202E" stroke="#FFFFFF" stroke-width="3"></circle><text class="pl-num" y="5">{{q.n}}</text></g></g></sc-for><circle cx="{{mid.x}}" cy="{{mid.y}}" r="22" fill="#141414"></circle><path d="M-8 1 0-7 8 1V8H-8Z" transform="{{mid.t}}" fill="#FFFFFF"></path></svg>
+</div></div></section>
+
+<section style="padding: 140px 0"><div class="pl-wrap pl-two">
+<div><h2 class="pl-h2" data-title>Au troisième passage, le magasin est connu.</h2><p class="pl-p">Au début, l'application compte 20 minutes par magasin. Après trois livraisons au même endroit, elle utilise la durée réelle. Vos prochaines heures d'arrivée deviennent plus justes.</p><p class="pl-in">Dans tous les forfaits</p></div>
+<svg data-learn class="pl-learn" viewBox="0 0 700 420" role="img" aria-label="Six passages au même magasin. Durée réelle autour de 35 minutes. Durée prévue de 20 minutes pour les trois premiers passages, puis 35 minutes." style="display: block; width: 100%; overflow: visible; font-family: 'Hanken Grotesk', sans-serif">
+<path d="M40 360H680M40 240H680M40 120H680" stroke="#DADDE2" stroke-width="1.500"></path><g fill="#4A4F55"><text x="0" y="366">0</text><text x="0" y="246">20</text><text x="0" y="126">40</text></g>
+<g fill="#4A4F55" text-anchor="middle"><text x="90" y="396">1er</text><text x="198" y="396">2e</text><text x="306" y="396">3e</text><text x="414" y="396">4e</text><text x="522" y="396">5e</text><text x="630" y="396">6e</text></g>
+<path data-plan d="M46 240H360V150H680" fill="none" stroke="#E5202E" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" pathLength="1"></path>
+<g fill="#141414"><circle class="pl-dot" data-visit cx="90" cy="156" r="11"></circle><circle class="pl-dot" data-visit cx="198" cy="138" r="11"></circle><circle class="pl-dot" data-visit cx="306" cy="150" r="11"></circle><circle class="pl-dot" data-visit cx="414" cy="144" r="11"></circle><circle class="pl-dot" data-visit cx="522" cy="162" r="11"></circle><circle class="pl-dot" data-visit cx="630" cy="150" r="11"></circle></g>
+<text x="50" y="92" font-weight="600" fill="#141414">Temps réel à chaque passage, en minutes</text><text data-said x="50" y="274" font-weight="600" fill="#B8141F">Temps prévu : 20 min</text><text data-said x="376" y="196" font-weight="600" fill="#B8141F">Temps prévu : 35 min</text></svg>
+</div><div class="pl-wrap"><div class="pl-cta"><p data-title>Lancez votre première tournée.</p><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a></div></div>
+</section>
+
+<section style="padding: 0 0 130px"><div class="pl-wrap">
+<h2 class="pl-h2" data-title style="max-width: 860px; margin-bottom: 54px">Quand une donnée manque, vous le savez.</h2>
+<div class="pl-three">
+<div><div class="pl-hair" data-hair></div><h3 style="margin: 20px 0 6px; font-family: Jost, sans-serif; font-weight: 400; font-size: 27px; line-height: 1.25">Pas de trafic en direct</h3><p style="margin: 0 0 30px; font-size: 17px; line-height: 1.5; color: #4A4F55">La tournée se calcule avec les habitudes de chaque heure. L'écran affiche « Estimation sans trafic en direct ».</p></div>
+<div><div class="pl-hair" data-hair></div><h3 style="margin: 20px 0 6px; font-family: Jost, sans-serif; font-weight: 400; font-size: 27px; line-height: 1.25">Pas de réseau</h3><p style="margin: 0 0 30px; font-size: 17px; line-height: 1.5; color: #4A4F55">Le chauffeur continue et peut réorganiser ses arrêts. Les heures se recalculent sur son téléphone.</p></div>
+<div><div class="pl-hair" data-hair></div><h3 style="margin: 20px 0 6px; font-family: Jost, sans-serif; font-weight: 400; font-size: 27px; line-height: 1.25">Une adresse douteuse</h3><p style="margin: 0 0 30px; font-size: 17px; line-height: 1.5; color: #4A4F55">Elle vous est montrée à l'import, pour la corriger avant qu'un camion ne parte au mauvais endroit.</p></div>
+</div></div><div class="pl-wrap"><div class="pl-cta"><p data-title>Importez vos adresses, elles sont vérifiées.</p><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a></div></div>
+</section>
+
+<section id="questions" style="padding: 0 0 140px"><div class="pl-wrap pl-two" style="align-items: start">
+<div><h2 class="pl-h2" data-title>Vos questions sur le calcul</h2><p style="margin: 22px 0 28px; max-width: 340px; color: #4A4F55">La meilleure réponse, c'est encore de l'essayer.</p><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a></div>
+<div class="pl-faq"><sc-for list="{{faq}}" as="q" hint-placeholder-count="5"><details style="border-top: 1px solid #141414"><summary style="display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 76px; font-size: 20px; font-weight: 500; line-height: 1.35">{{q.q}}<svg class="pl-plus" aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" style="flex: none"><path d="M11 2v18M2 11h18" stroke="#141414" stroke-width="2" stroke-linecap="round"></path></svg></summary><p style="margin: 0 48px 28px 0; color: #4A4F55">{{q.a}}</p></details></sc-for></div>
+</div></section>
+
+<section style="padding: 0 clamp(12px, 2vw, 28px)"><div class="pl-end" data-end>
+<svg aria-hidden="true" viewBox="0 0 700 620" class="pl-endmap" preserveAspectRatio="xMidYMid slice"><path d="{{map.minor}}" fill="none" stroke="#FFFFFF" stroke-width="1"></path><path d="{{map.major}}" fill="none" stroke="#FFFFFF" stroke-width="3.500"></path><sc-for list="{{endRoutes}}" as="r" hint-placeholder-count="3"><path d="{{r.d}}" fill="none" stroke="{{r.c}}" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round" pathLength="1" data-endroute="{{r.i}}"></path></sc-for><circle cx="{{map.x}}" cy="{{map.y}}" r="7" fill="#141414"></circle></svg>
+<div class="pl-wrap" style="position: relative; padding-top: 64px; padding-bottom: 64px"><h2 style="margin: 0; font-family: Jost, sans-serif; font-weight: 300; font-size: clamp(46px, 6.6vw, 96px); line-height: 1.02; letter-spacing: -.03em">Vos adresses.<br>Le bon ordre.</h2><p style="margin: 26px 0 34px; max-width: 480px; font-size: 20px; line-height: 1.55">Importez votre liste et voyez votre première tournée calculée. 14 jours d'essai, sans carte bancaire.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 14px"><a class="pl-btn pl-go" href="https://logistics.primevisionsolutions.fr/inscription">Essayer gratuitement</a><a class="pl-btn pl-ghost" href="Aide.dc.html">Demander une démonstration</a></div></div></div></section>
+
+<footer style="padding: 110px 0 36px"><div class="pl-wrap">
+<div data-road class="pl-roadline" style="position: relative; height: 62px" aria-hidden="true"><div style="position: absolute; left: 0; right: 0; bottom: 9px; height: 4px; border-radius: 2px; background: #DFE2E6"></div><div data-done style="position: absolute; left: 0; right: 0; bottom: 9px; height: 4px; border-radius: 2px; background: #141414; transform-origin: 0 50%"></div>
+<sc-for list="{{road}}" as="r" hint-placeholder-count="5"><span data-stop="{{r.p}}" style="position: absolute; left: {{r.l}}; bottom: 0; width: 22px; height: 22px; box-sizing: border-box; border: 4px solid #FFFFFF; border-radius: 50%; background: #E5202E; transition: background .3s"></span></sc-for>
+<svg data-van width="78" height="44" viewBox="0 0 78 44" style="position: absolute; left: 0; bottom: 13px"><path d="M4 34V8a4 4 0 0 1 4-4h38v30M46 12h14l12 12v10H4" fill="#FFFFFF" stroke="#141414" stroke-width="3.500" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="19" cy="35" r="6.500" fill="#FFFFFF" stroke="#141414" stroke-width="3.500"></circle><circle cx="58" cy="35" r="6.500" fill="#FFFFFF" stroke="#141414" stroke-width="3.500"></circle></svg></div>
+<nav class="pl-foot" aria-label="Pied de page" style="margin-top: 18px; font-size: 17px; line-height: 1.4"><sc-for list="{{footer}}" as="f" hint-placeholder-count="5"><div><h3 style="margin: 0 0 8px; font-family: Jost, sans-serif; font-weight: 500; font-size: 21px">{{f.name}}</h3><sc-for list="{{f.links}}" as="l" hint-placeholder-count="3"><a href="{{l.href}}">{{l.t}}</a></sc-for></div></sc-for></nav>
+<div style="display: flex; flex-wrap: wrap; gap: 14px 32px; align-items: center; justify-content: space-between; margin-top: 76px; padding-top: 26px; border-top: 1px solid #DADDE2; font-size: 16px; color: #4A4F55"><img src="images/prime-logo.svg" alt="Prime Logistics" style="width: 116px; height: 40px; object-fit: contain"><span>© 2026 Prime Logistics</span><span>Développé par <a href="https://primevisionsolutions.fr">Prime Vision Solutions</a></span></div>
+</div></footer>
+<dc-import name="Essai" href="https://logistics.primevisionsolutions.fr/inscription" hint-size="100%,0px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":6818}}'>
+const SITE = '../accueil/Main.dc.html', PVS = 'https://primevisionsolutions.fr';
+function city(cx, cy, s, a, n) {
+  const c = Math.cos(a), k = Math.sin(a);
+  const W = (u, v) => { const x = u + .28 * Math.sin(v * .7), y = v + .28 * Math.sin(u * .6 + 1); return [cx + s * (x * c - y * k), cy + s * (x * k + y * c)]; };
+  const P = (pts) => 'M' + pts.map((p) => W(p[0], p[1]).map((q) => q.toFixed(1)).join(' ')).join('L');
+  const line = (f) => { const r = []; for (let t = -n; t <= n; t += .5) r.push(f(t)); return P(r); };
+  let minor = '', major = '';
+  for (let i = -n; i <= n; i++) { const d = line((t) => [i, t]) + line((t) => [t, i]); if (i % 5 === 0) major += d; else minor += d; }
+  return { W, P, minor, major };
+}
+function streets(nodes) {
+  const out = [nodes[0]];
+  for (let i = 1; i < nodes.length; i++) {
+    let [u, v] = out[out.length - 1]; const [a, b] = nodes[i];
+    const uFirst = Math.abs(a - u) >= Math.abs(b - v);
+    const goU = () => { while (u !== a) { u += Math.sign(a - u); out.push([u, v]); } };
+    const goV = () => { while (v !== b) { v += Math.sign(b - v); out.push([u, v]); } };
+    if (uFirst) { goU(); goV(); } else { goV(); goU(); }
+  }
+  return out;
+}
+const lim = (x) => Math.max(0, Math.min(1, x));
+const far = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+const O = [0, 0];
+
+// Trafic selon l'heure : mêmes coefficients de secours que l'application
+const COEF = [[390, 1], [420, 1.15], [570, 1.45], [960, 1.2], [1170, 1.45], [1440, 1.05]], coef = (t) => COEF.find((c) => t % 1440 < c[0])[1];
+const KM = .62, PACE = 1.55;
+const len = (p, o) => { let s = 0, a = O; o.forEach((i) => { s += far(a, p[i]); a = p[i]; }); return s + far(a, O); };
+function near(p, first) { const l = p.map((_, i) => i), o = []; let a = O; if (first != null) { o.push(first); l.splice(first, 1); a = p[first]; } while (l.length) { let b = 0; l.forEach((x, i) => { if (far(a, p[x]) < far(a, p[l[b]])) b = i; }); a = p[l[b]]; o.push(l.splice(b, 1)[0]); } return o; }
+function improve(p, o) {
+  for (let n = 0; n < 60; n++) {
+    let b = null, bl = len(p, o); const seek = (c) => { const l = len(p, c); if (l < bl) { bl = l; b = c; } };
+    for (let i = 0; i < o.length; i++) for (let j = i + 1; j < o.length; j++) seek([...o.slice(0, i), ...o.slice(i, j + 1).reverse(), ...o.slice(j + 1)]);
+    for (let i = 0; i < o.length; i++) for (let k = 1; k < 4 && i + k <= o.length; k++) { const s = o.slice(i, i + k), r = [...o.slice(0, i), ...o.slice(i + k)]; for (let j = 0; j <= r.length; j++) seek([...r.slice(0, j), ...s, ...r.slice(j)]); }
+    if (!b) return o; o = b;
+  }
+  return o;
+}
+// Heure par heure : chaque trajet part à l'heure où l'arrêt précédent se termine
+function sim(p, o, dep, stay) {
+  let t = dep, a = O, drive = 0, extra = 0; const legs = [];
+  [...o, -1].forEach((i) => { const q = i < 0 ? O : p[i], base = far(a, q) * PACE, c = coef(t), s = i < 0 ? 0 : stay ? stay[i] : 20; legs.push({ i, t0: t, base, extra: base * (c - 1), at: t + base * c, stay: s }); drive += base * c; extra += base * (c - 1); t += base * c + s; a = q; });
+  return { end: t, drive, extra, legs, km: len(p, o) * KM };
+}
+function solve(p) { let b = null; [null, ...p.map((_, i) => i)].forEach((f) => { const o = improve(p, near(p, f)); if (!b || len(p, o) < len(p, b)) b = o; }); if (!b) return []; const r = [...b].reverse(); return sim(p, r, 300).end < sim(p, b, 300).end ? r : b; }
+const hm = (t) => { t = Math.round(t); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); };
+const lg = (m) => { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+const kms = (k) => k.toFixed(1).replace('.', ',') + ' km';
+const EASE = 'cubic-bezier(.16,1,.3,1)', LINE = 'cubic-bezier(.45,0,.2,1)';
+const START = [[-3, -4], [3, -5], [5, -2], [4, 3], [-2, 4], [-5, 2], [-5, -1]];
+const MORE = [[1, 5], [6, 0], [-4, 6], [0, -6], [-6, -4], [2, 2], [-2, -2]];
+const RACE = [[-3, -4], [3, -5], [6, -2], [6, 3], [2, 2], [-1, 5], [-5, 4], [-7, 0], [-3, 1], [1, -2]];
+const LANES = [[9, 1, 2, 3, 4, 5, 6, 7, 0, 8], [8, 0, 7, 6, 5, 4, 3, 2, 1, 9], [7, 8, 0, 9, 1, 2, 3, 4, 5, 6]];
+const DAYP = [[-2, -4], [2, -5], [5, -3], [7, 1], [5, 4], [1, 3], [-4, 5], [-6, 1]], DAYS = [20, 20, 5, 20, 20, 5, 20, 20];
+const HAND = [[-4, -4], [2, -5], [7, -2], [6, 4], [-1, 5], [-7, 2]], SHOPS = ['Belmarché Bellecour', 'Verdia Confluence', 'Épi 7 Gerland', 'Grand Panier Jean Macé', 'Boulangerie Colin', 'Marvelle Guillotière'];
+const T0 = 210, T1 = 900, pct = (t) => ((t - T0) / (T1 - T0) * 100).toFixed(2) + '%', wid = (m) => (m / (T1 - T0) * 100).toFixed(2) + '%';
+// Cadre rouge sur le téléphone : image, gauche, haut, largeur, hauteur (en pour cent)
+const SPOT = [[0, 4.6, 49.9, 90.8, 11.5], [0, 49.7, 56.9, 42.6, 3.9], [0, 4.6, 71, 90.8, 6.4], [1, 4.6, 50.4, 90.8, 6.8], [1, 43, 66.8, 52.4, 4.1]];
+const FAQ = [
+  ["Combien d'arrêts par tournée ?", "25 avec Essentiel, 50 avec Pro et Frais & Magasins. L'essai gratuit va jusqu'à 20."],
+  ["D'où vient le trafic ?", "Du service TomTom : en direct quand vous partez, et d'après le jour et l'heure pour une tournée préparée la veille. Pendant l'essai gratuit, le trafic est estimé selon l'heure."],
+  ['La tournée revient-elle toujours au dépôt ?', "Oui, par défaut : le retour est compté dans l'heure de fin. Vous pouvez le désactiver dans les réglages."],
+  ["L'ordre peut-il changer pendant la tournée ?", "Le chauffeur peut réorganiser les arrêts restants ou relancer le calcul. Les arrêts déjà livrés ne bougent plus."],
+  ['Comment sont fixés les temps sur place ?', "Vous choisissez une durée par type de point, par exemple 20 minutes en magasin et 5 en boutique. Ensuite, chaque lieu apprend sa propre durée."],
+];
+const FOOTER = [
+  ['Produit', [['Le bureau', 'LeBureau.dc.html'], ["L'optimisation", '#haut'], ['Le chauffeur', 'Chauffeur.dc.html'], ['Les preuves', 'Preuves.dc.html']]], ['Tarifs', [['Essentiel', 'Tarifs.dc.html'], ['Pro', 'Tarifs.dc.html'], ['Frais & Magasins', 'Tarifs.dc.html']]],
+  ['Commencer', [['Essai gratuit', 'https://logistics.primevisionsolutions.fr/inscription'], ['Démonstration', 'Aide.dc.html'], ['Se connecter', 'https://logistics.primevisionsolutions.fr']]], ['Aide', [['Questions', 'Aide.dc.html'], ['Nous écrire', 'Aide.dc.html']]],
+  ['Informations', [['Mentions légales', PVS], ['Conditions de vente', PVS], ['Données personnelles', PVS]]],
+];
+const put = (o) => 'translate(' + o[0].toFixed(1) + ' ' + o[1].toFixed(1) + ')';
+const plan = (m) => { const o = m.W(0, 0); return { minor: m.minor, major: m.major, x: o[0].toFixed(1), y: o[1].toFixed(1), t: put(o) }; };
+class Component extends DCLogic {
+  constructor(p) {
+    super(p); this.root = (el) => { this.el = el; };
+    this.big = city(650, 330, 42, -.12, 26); this.mid = city(350, 262, 40, -.12, 14); const L = this.lane = city(210, 172, 23, -.12, 14);
+    this.best = solve(HAND); this.state = { pts: START, dep: 300, hand: this.best, held: -1 }; this.last = this.state; this.memo = {};
+    this.runs = LANES.map((o) => { const s = sim(RACE, o, 300); let at = O, sum = 0; s.legs.forEach((g) => { const to = g.i < 0 ? O : RACE[g.i], pts = streets([at, to]).map((q) => L.W(q[0], q[1])), cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); g.pts = pts; g.cum = cum; g.from = sum; sum += cum[cum.length - 1]; at = to; }); return { ...s, sum, o }; });
+    const top = Math.min(...this.runs.map((r) => Math.round(r.end))), win = this.runs.findIndex((r) => Math.round(r.end) === top); this.win = win; const W = this.runs[win];
+    this.fixed = { big: plan(this.big), mid: plan(this.mid), lane: plan(L), faq: FAQ.map((f) => ({ q: f[0], a: f[1] })), map: plan(city(350, 310, 36, -.12, 14)),
+      race: this.runs.map((r, i) => { const w = i === win, gap = Math.round(r.end) - top, dk = r.km - W.km, dx = Math.round(r.extra) - Math.round(W.extra); return { i, d: L.P(streets([O, ...r.o.map((k) => RACE[k]), O])), c: w ? '#E5202E' : '#141414', pins: r.o.map((k, n) => { const q = L.W(RACE[k][0], RACE[k][1]); return { n, x: q[0].toFixed(1), y: q[1].toFixed(1) }; }), end: hm(r.end), bg: w ? '#E5202E' : '#DFE2E6', fg: w ? '#FFFFFF' : '#141414', gap: w ? 'Retenu' : '+' + gap + ' min', label: 'Ordre ' + (i + 1) + ', retour à ' + hm(r.end), info: kms(r.km) + ', dont ' + Math.round(r.extra) + ' min de trafic.', why: (w ? 'Rentré le premier.' : dk < .1 ? 'Même distance, dans l\'autre sens.' : kms(dk) + ' de plus.') }; }),
+      jam: COEF.map((c, i) => { const a = Math.max(T0, i ? COEF[i - 1][0] : 0), b = Math.min(T1, c[0]); return b > a ? { l: pct(a), w: wid(b - a), h: Math.round((c[1] - .82) * 104) + '%', c: c[1] > 1.4 ? '#C3C8CE' : '#DFE2E6' } : null; }).filter(Boolean), rush: pct(420),
+      hours: Array.from({ length: 11 }, (_, i) => ({ t: (4 + i) + ' h', l: pct(240 + i * 60), k: i % 2 ? 'pl-odd' : 'pl-even' })),
+      endRoutes: [{ i: 0, d: '', c: '#E5202E' }], road: [0, 1, 2, 3, 4].map((i) => ({ p: i * .203, l: 'calc(' + i * 20 + '% + ' + i * 4 + 'px)' })), footer: FOOTER.map((f) => ({ name: f[0], links: f[1].map((l) => ({ t: l[0], href: l[1] })) })) };
+    const e = city(350, 310, 36, -.12, 14), E = [[-6, -6], [-1, -7], [3, -5], [7, -6], [8, -1], [6, 3], [8, 7], [3, 6], [-2, 7], [-6, 5], [-3, 2], [-7, -1]]; this.fixed.endRoutes[0].d = e.P(streets([O, ...E.map((_, i) => E[i]), O]));
+  }
+  componentDidMount() {
+    this.mq = window.matchMedia('(prefers-reduced-motion: reduce)'); this.touch = () => { this.dirty = true; }; this.touch();
+    window.addEventListener('resize', this.touch); document.addEventListener('scroll', this.touch, { capture: true, passive: true });
+    const loop = (now) => { this.raf = requestAnimationFrame(loop); if (!this.el) return; this.truck(now); this.lap(now); if (this.dirty) { this.dirty = false; this.paint(); } }; this.raf = requestAnimationFrame(loop);
+  }
+  componentDidUpdate() { const old = this.last; this.last = this.state; if (!old || !this.mq || this.still()) return; if (old.pts !== this.state.pts) this.search(0); if (old.hand !== this.state.hand) this.$('[data-handline]').animate([{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: 650, easing: LINE }); }
+  componentWillUnmount() { this.gone = true; cancelAnimationFrame(this.raf); (this.wait || []).forEach(clearTimeout); clearTimeout(this.demo); window.removeEventListener('resize', this.touch); document.removeEventListener('scroll', this.touch, { capture: true }); }
+  still() { return this.mq.matches || window.innerHeight > 1500; }
+  $(q) { return this.el.querySelector(q); }
+  $$(q) { return [...this.el.querySelectorAll(q)]; }
+  // Prépare une scène en pause ; elle démarre quand son déclencheur entre dans l'écran, puis rend la main au style normal
+  scene(trigger, at, list, then) {
+    const anims = list.filter((x) => x[0]).map(([el, frames, o]) => { const a = el.animate(frames, { fill: 'both', easing: EASE, ...o }); a.pause(); a.onfinish = () => a.cancel(); return a; });
+    this.scenes.push({ trigger, at, anims, then });
+  }
+  stageAll() {
+    this.scenes = []; const pop = [{ transform: 'scale(0)' }, { transform: 'scale(1.45)', offset: .6 }, { transform: 'none' }], trace = [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }];
+    this.$$('[data-title]').forEach((h) => this.scene(h, .9, [[h, [{ clipPath: 'inset(0 0 100% 0)', transform: 'translateY(34px)' }, { clipPath: 'inset(-12% -2% -18% -2%)', transform: 'none' }], { duration: 950 }]]));
+    this.search(500);
+    this.scene(this.$('[data-race]'), .62, [], () => this.start());
+    const segs = this.$$('[data-seg]'); this.scene(this.$('[data-day]'), .74, [...this.$$('[data-jam]').map((j, i) => [j, [{ transform: 'scaleY(0)', transformOrigin: '50% 100%' }, { transform: 'none', transformOrigin: '50% 100%' }], { duration: 700, delay: i * 90 }]), ...segs.map((s, i) => [s, [{ transform: 'scaleX(0)', transformOrigin: '0 50%' }, { transform: 'none', transformOrigin: '0 50%' }], { duration: 170, delay: 450 + i * 85, easing: 'linear' }])]);
+    this.scene(this.$('[data-hand]'), .5, [], () => { this.demo = setTimeout(() => { if (this.gone || this.used) return; this.move(this.state.hand[1], 2); }, 900); });
+    this.scene(this.$('[data-learn]'), .72, [...this.$$('[data-visit]').map((v, i) => [v, pop, { duration: 450, delay: i < 3 ? 300 + i * 420 : 2300 + (i - 3) * 380 }]), [this.$('[data-plan]'), [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: .565, offset: .42 }, { strokeDasharray: '1 1', strokeDashoffset: .565, offset: .5 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: 3300, easing: 'linear' }], ...this.$$('[data-said]').map((s, i) => [s, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: i ? 2500 : 700 }])]);
+    this.scene(this.$('[data-end]'), .7, this.$$('[data-endroute]').map((q) => [q, trace, { duration: 3000, easing: LINE }]));
+  }
+  // Démonstration : quelques ordres essayés en gris, puis le meilleur se trace en rouge
+  search(wait) {
+    (this.wait || []).forEach(clearTimeout); (this.lines || []).forEach((a) => a.cancel()); this.wait = []; this.lines = [];
+    const p = this.state.pts, t = this.$('[data-try]'); t.setAttribute('d', ''); if (!p.length) return;
+    const tries = p.map((_, i) => near(p, i)).slice(0, 5), gap = 115, all = wait + tries.length * gap;
+    tries.forEach((o, i) => this.wait.push(setTimeout(() => t.setAttribute('d', this.way(p, o)), wait + i * gap))); this.wait.push(setTimeout(() => t.setAttribute('d', ''), all + 500));
+    const run = (el, f, o) => this.lines.push(el.animate(f, { fill: 'backwards', ...o }));
+    run(this.$('[data-main]'), [{ strokeDasharray: '1 1', strokeDashoffset: 1, opacity: 0 }, { strokeDasharray: '1 1', strokeDashoffset: .97, opacity: 1, offset: .03 }, { strokeDasharray: '1 1', strokeDashoffset: 0, opacity: 1 }], { duration: 1100, delay: all, easing: LINE });
+    this.$$('[data-pin]').forEach((g) => run(g, [{ transform: 'none' }, { transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 340, delay: all + Number(g.getAttribute('data-pin')) * 950 }));
+    this.go = performance.now() + all + 1150;
+  }
+  way(p, o) { return this.big.P(streets([O, ...o.map((i) => p[i]), O])); }
+  truck(now) {
+    const g = this.$('[data-truck]'), p = this.$('[data-main]'); if (!g) return;
+    if (this.still() || !this.state.pts.length || !this.go || now < this.go) { g.setAttribute('opacity', 0); return; }
+    const b = this.$('[data-hero]').getBoundingClientRect(); if (b.bottom < 0) return;
+    const L = p.getTotalLength(); if (!L) return; const q = p.getPointAtLength(((now - this.go) / 1000 * 85) % L); g.setAttribute('opacity', 1); g.setAttribute('transform', put([q.x, q.y]));
+  }
+  // Trois camions, une seule horloge
+  start() { if (this.still()) return; this.t0 = performance.now(); this.over = false; this.lanes = this.lanes || this.$$('[data-lane]').map((l) => ({ trail: l.querySelector('[data-trail]'), cab: l.querySelector('[data-cab]'), clock: l.querySelector('[data-clock]'), badge: l.querySelector('[data-badge]'), why: l.querySelector('[data-why]'), spots: [...l.querySelectorAll('[data-spot]')] })); }
+  lap(now) {
+    if (!this.t0 || this.over) return; const last = Math.max(...this.runs.map((r) => r.end)), t = 300 + (now - this.t0) / 9000 * (last - 300); this.over = t >= last;
+    this.lanes.forEach((l, i) => {
+      const r = this.runs[i], home = t >= r.end; let g = r.legs.find((x) => t < x.at + x.stay) || r.legs[r.legs.length - 1]; const k = lim((t - g.t0) / (g.at - g.t0)), d = k * g.cum[g.cum.length - 1]; let n = 1; while (n < g.cum.length - 1 && g.cum[n] < d) n++;
+      const a = g.pts[n - 1], b = g.pts[n], f = lim((d - g.cum[n - 1]) / Math.max(.01, g.cum[n] - g.cum[n - 1])); l.cab.setAttribute('transform', put([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f])); l.cab.setAttribute('opacity', home ? 0 : 1);
+      const done = home ? 1 : (g.from + d) / r.sum; l.trail.style.strokeDasharray = home ? '' : done.toFixed(4) + ' 2'; l.trail.style.stroke = home && i === this.win ? '#E5202E' : '#141414';
+      l.spots.forEach((s, j) => { s.style.fill = t >= r.legs[j].at ? (home && i === this.win ? '#E5202E' : '#141414') : '#FFFFFF'; s.style.stroke = home && i === this.win ? '#E5202E' : '#141414'; });
+      l.clock.textContent = hm(Math.min(t, r.end)); if (home && l.badge.style.opacity !== '1') { l.badge.style.opacity = '1'; l.badge.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.2)', offset: .6 }, { transform: 'none' }], { duration: 420 }); } if (!home) l.badge.style.opacity = '0'; l.why.style.opacity = this.over ? 1 : 0;
+    });
+  }
+  move(id, to) { const o = this.state.hand.filter((x) => x !== id); o.splice(Math.max(0, Math.min(5, to)), 0, id); if (o.join() !== this.state.hand.join()) this.setState({ hand: o }); }
+  addAt(e) {
+    const s = this.$('[data-hero]'), m = s.getScreenCTM().inverse(), q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m); let u = 0, v = 0, best = 1e9, hit = null;
+    for (u = -14; u <= 17; u++) for (v = -8; v <= 8; v++) { const w = this.big.W(u, v), d = Math.hypot(w[0] - q.x, w[1] - q.y); if (d < best) { best = d; hit = [u, v]; } }
+    this.add(hit);
+  }
+  add(n) { const p = this.state.pts; if (p.length >= 14 || !n || (!n[0] && !n[1]) || p.some((x) => x[0] === n[0] && x[1] === n[1])) return; this.setState({ pts: [...p, n] }); }
+  paint() {
+    const vh = window.innerHeight, still = this.still(), box = (e) => e.getBoundingClientRect();
+    if (!still && !this.scenes) this.stageAll();
+    (this.scenes || []).filter((x) => !x.done).forEach((x) => { if (!still && box(x.trigger).top > vh * x.at) return; x.done = true; x.anims.forEach((a) => (still ? a.cancel() : a.play())); if (x.then) x.then(); });
+    const st = this.$$('[data-step]'), wide = window.innerWidth > 899; let on = 0; st.forEach((s, i) => { const b = box(s); if (b.top + b.height * .25 < vh * .5) on = i; }); if (still) on = 0;
+    if (on !== this.on || wide !== this.wide) { this.on = on; this.wide = wide; const s = SPOT[on], l = this.$('[data-spotlight]'); l.style.left = s[1] + '%'; l.style.top = s[2] + '%'; l.style.width = s[3] + '%'; l.style.height = s[4] + '%'; this.$('[data-shot="0"]').style.transform = s[0] ? 'translateX(-28%)' : ''; this.$('[data-shot="0"]').style.filter = s[0] ? 'brightness(.8)' : ''; this.$('[data-shot="1"]').style.transform = s[0] ? 'none' : 'translateX(102%)'; st.forEach((x, i) => { x.style.opacity = still || !wide || i === on ? 1 : .38; }); }
+    this.$$('[data-hair]').forEach((h) => { h.style.transform = 'scaleX(' + (still ? 1 : lim((vh - box(h).top) / (vh * .45))).toFixed(3) + ')'; });
+    const road = this.$('[data-road]'), rb = box(road), a = vh * .98, b = Math.max(vh * .5, vh - (box(this.el).bottom - rb.top) + 40), r = still ? 1 : .03 + .97 * lim((a - rb.top) / Math.max(60, a - b));
+    this.$('[data-done]').style.transform = 'scaleX(' + r.toFixed(4) + ')'; this.$('[data-van]').style.transform = 'translateX(' + Math.min(rb.width - 78, Math.max(0, r * rb.width - 39)).toFixed(1) + 'px)';
+    this.$$('[data-stop]').forEach((x) => { x.style.background = r >= Number(x.getAttribute('data-stop')) - .005 ? '#E5202E' : '#C3C8CE'; });
+  }
+  renderVals() {
+    const s = this.state, p = s.pts, key = p.join(';'), o = this.memo[key] || (this.memo[key] = solve(p)), h = sim(p, o, 300), n = p.length;
+    const day = sim(DAYP, this.dayo || (this.dayo = solve(DAYP)), s.dep, DAYS), early = sim(DAYP, this.dayo, 300, DAYS), segs = [], put2 = (a, m, c, r, b) => segs.push({ l: pct(a), w: wid(m), c, r: r || '0', b: b || 'none' }), EDGE = 'inset 0 0 0 1.5px #141414';
+    put2(s.dep - 30, 30, '#8E949B', '16px 0 0 16px'); day.legs.forEach((g, i) => { put2(g.t0, g.base, '#141414', i === 8 && !g.extra ? '0 16px 16px 0' : 0); put2(g.t0 + g.base, g.extra, '#E5202E', i === 8 ? '0 16px 16px 0' : 0); if (g.stay) put2(g.at, g.stay, '#FFFFFF', 0, EDGE); });
+    const x = Math.round(day.extra), dx = x - Math.round(early.extra), stay = DAYS.reduce((a, b) => a + b, 0);
+    const H = sim(HAND, s.hand, 300), Hb = sim(HAND, this.best, 300), dm = Math.round(H.end) - Math.round(Hb.end), dk = H.km - Hb.km, same = s.hand.join() === this.best.join(), way = (q) => this.mid.P(streets([O, ...q.map((i) => HAND[i]), O]));
+    const sign = (v, t) => (v < 0 ? '−' : '+') + t;
+    return {
+      ...this.fixed, root: this.root,
+      heroLabel: 'Carte d\'exemple avec ' + n + ' arrêts et leur ordre de passage', addAt: (e) => this.addAt(e), addOne: () => this.add(MORE.concat(START).find((m) => !p.some((q) => q[0] === m[0] && q[1] === m[1]))), clear: () => this.setState({ pts: [] }),
+      hero: { d: n ? this.way(p, o) : '', lead: n ? 'Retour au dépôt vers' : 'Départ du dépôt à', end: hm(n ? h.end : 300), note: !n ? 'Touchez la carte pour poser votre premier arrêt.' : n >= 14 ? '14 arrêts, le maximum de cette démonstration.' : n + (n > 1 ? ' arrêts' : ' arrêt') + ', départ à 05:00, 20 minutes sur place à chaque fois.', km: kms(n ? h.km : 0), drive: lg(n ? h.drive : 0), jam: '+' + Math.round(n ? h.extra : 0) + ' min', stay: lg(n * 20),
+        pins: o.map((i, k) => ({ n: k + 1, o: ((k + 1) / (n + 1)).toFixed(3), t: put(this.big.W(p[i][0], p[i][1])), del: (e) => { e.stopPropagation(); this.setState({ pts: p.filter((_, j) => j !== i) }); } })) },
+      again: () => this.start(), dep: s.dep, setDep: (e) => this.setState({ dep: Number(e.target.value) }),
+      day: { dep: hm(s.dep), segs, label: 'Tournée de ' + hm(s.dep - 30) + ' à ' + hm(day.end) + ' : chargement, conduite, trafic et arrêts', legend: [['30 min', 'de chargement', '#8E949B'], [lg(day.drive - day.extra), 'de conduite, retour compris', '#141414'], [x + ' min', 'de trafic en plus', '#E5202E'], [lg(stay), 'chez les clients', '#FFFFFF', EDGE]].map((l) => ({ v: l[0], t: l[1], c: l[2], b: l[3] || 'none' })), text: 'Retour vers ' + hm(day.end) + '. ' + (s.dep === 300 ? 'Déplacez le départ pour voir le trafic changer.' : dx > 0 ? dx + ' min de trafic de plus qu\'en partant à 05:00.' : dx < 0 ? -dx + ' min de trafic de moins qu\'en partant à 05:00.' : 'Autant de trafic qu\'en partant à 05:00.') },
+      hand: { end: hm(H.end), gap: same ? 'Meilleur ordre' : sign(dm, Math.abs(dm) + ' min') + ', ' + sign(dk, kms(Math.abs(dk))), bg: same ? '#141414' : '#E5202E', fg: '#FFFFFF', d: way(s.hand), best: way(this.best), same, reset: () => { this.used = true; this.setState({ hand: this.best }); },
+        pins: s.hand.map((i, k) => ({ n: k + 1, t: put(this.mid.W(HAND[i][0], HAND[i][1])) })),
+        rows: HAND.map((_, i) => { const at = s.hand.indexOf(i), nm = SHOPS[this.best.indexOf(i)]; return { n: at + 1, name: nm, at: hm(H.legs[at].at), t: 'translateY(' + at * 60 + 'px)', held: s.held === i ? '1' : '0', c: this.best[at] === i ? '#141414' : '#E5202E', aria: 'Déplacer ' + nm + ', position ' + (at + 1) + '. Flèches haut et bas.',
+          down: (e) => { this.used = true; e.currentTarget.setPointerCapture(e.pointerId); this.setState({ held: i }); }, drag: (e) => { if (this.state.held === i) this.move(i, Math.floor((e.clientY - this.$('[data-list]').getBoundingClientRect().top) / 60)); }, up: () => this.setState({ held: -1 }), key: (e) => { const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0; if (d) { e.preventDefault(); this.used = true; this.move(i, at + d); } } }; }) },
+    };
+  }
+}
+</script>
+</body>
+</html>

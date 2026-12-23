@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Bureau de démonstration, Dock cliquable</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Jost:wght@300;400;500&display=swap">
+<style>
+body{margin:0}
+.dk{width:100%;font-family:'Hanken Grotesk',sans-serif;color:#141414}
+.dk-screen{transform-origin:50% 100%;transform:perspective(2000px) rotateX(calc((1 - var(--k,1))*24deg)) scale(calc(.9 + var(--k,1)*.1));position:relative;aspect-ratio:16/10;border-radius:clamp(18px,2vw,30px);overflow:hidden;background:#ECE8DF;box-shadow:0 0 0 1.5px #141414,0 60px 80px -44px rgba(20,24,30,.45)}
+@media (prefers-reduced-motion:reduce){.dk-screen{transform:none}}
+.dk-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dk-screen canvas{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+.dk-icon{position:absolute;z-index:6;width:4.3%;aspect-ratio:1;transform:translate(-50%,-50%);border:0;padding:0;background:none;cursor:pointer;border-radius:26%;transition:box-shadow .2s}
+.dk-icon:hover{box-shadow:0 0 0 4px #FFFFFF,0 0 0 7px #E5202E}.dk-icon:focus-visible{outline:4px solid #E5202E;outline-offset:3px}
+.dk-icon[aria-pressed=true]{cursor:default;box-shadow:0 0 0 3px #FFFFFF,0 0 0 6px #141414}
+.dk-mouse{position:absolute;left:0;top:0;z-index:8;opacity:0;pointer-events:none;filter:drop-shadow(0 3px 5px rgba(20,24,30,.35))}
+.dk-hint{position:absolute;z-index:7;left:50%;bottom:12.8%;transform:translateX(-50%);padding:13px 22px;border-radius:26px;background:#141414;color:#FFFFFF;font-size:17px;font-weight:500;line-height:1.3;white-space:nowrap;pointer-events:none;transition:opacity .3s}
+.dk-hint::after{content:"";position:absolute;left:50%;bottom:-6px;width:14px;height:14px;margin-left:-7px;background:#141414;transform:rotate(45deg)}
+.dk-cap{display:flex;gap:14px 40px;align-items:baseline;margin:30px 0 0;min-height:60px;font-size:19px;line-height:1.5;color:#4A4F55}.dk-cap strong{flex:none;font-family:Jost,sans-serif;font-weight:400;font-size:31px;line-height:1.2;color:#141414}
+.dk-pocket{display:none}
+@media (max-width:899px){.dk-screen,.dk-cap{display:none}.dk-pocket{display:block}
+.dk-tabs{display:flex;gap:8px;margin:0 -24px;padding:4px 24px;overflow-x:auto;scrollbar-width:none}.dk-tabs::-webkit-scrollbar{display:none}
+.dk-tabs button{flex:none;min-height:52px;padding:0 20px;border:0;border-radius:26px;background:#FFFFFF;color:#141414;font:400 20px Jost,sans-serif;cursor:pointer}.dk-tabs button[aria-pressed=true]{background:#141414;color:#FFFFFF}.dk-tabs button:focus-visible{outline:3px solid #E5202E;outline-offset:-3px}
+.dk-text{margin:16px 0 28px;min-height:81px;font-size:18px;line-height:1.5;color:#4A4F55}
+.dk-case{position:relative;width:100%;max-width:342px;margin:0 auto;aspect-ratio:390/844;box-sizing:border-box;border:10px solid #141414;border-radius:54px;overflow:hidden;background:linear-gradient(180deg,#B9C1CA,#E6E9ED);box-shadow:0 40px 60px -30px rgba(20,24,30,.5)}
+.dk-app{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:44px}}
+</style>
+</helmet>
+<div class="dk" ref="{{root}}">
+<div class="dk-screen" data-view>
+<img class="dk-img" data-fond src="images/bureau-planning-fond.webp" alt="" style="opacity: 0">
+<img class="dk-img" data-fond src="images/bureau-direct-fond.webp" alt="" style="opacity: 0">
+<img class="dk-img" data-fond src="images/bureau-tournees-fond.webp" alt="" style="opacity: 0">
+<img class="dk-img" data-fond src="images/bureau-equipe-fond.webp" alt="" style="opacity: 0">
+<img class="dk-img" data-fond src="images/bureau-import-fond.webp" alt="" style="opacity: 0">
+<img class="dk-img" data-fond src="images/bureau-stats-fond.webp" alt="" style="opacity: 0">
+<img class="dk-img" data-full src="images/bureau-planning.webp" alt="Planning de la semaine : les tournées de chaque chauffeur, jour par jour" style="opacity: 0">
+<img class="dk-img" data-full src="images/bureau-direct.webp" alt="Suivi en direct : quatre tournées en cours sur la carte, un retard et un échec signalés" style="opacity: 1">
+<img class="dk-img" data-full src="images/bureau-tournees.webp" alt="Tournées types : liste des points de la Tournée 1 et son tracé" style="opacity: 0">
+<img class="dk-img" data-full src="images/bureau-equipe.webp" alt="Utilisateurs et rôles de l'entreprise" style="opacity: 0">
+<img class="dk-img" data-full src="images/bureau-import.webp" alt="Contrôle d'un fichier Excel ligne par ligne avant l'ajout" style="opacity: 0">
+<img class="dk-img" data-full src="images/bureau-stats.webp" alt="Statistiques des quatre dernières semaines et recommandations" style="opacity: 0">
+<canvas data-genie aria-hidden="true"></canvas>
+<sc-for list="{{icons}}" as="t" hint-placeholder-count="6"><button class="dk-icon" onClick="{{t.go}}" aria-pressed="{{t.on}}" aria-label="{{t.aria}}" title="{{t.label}}" style="left: {{t.x}}; top: 94.2%"></button></sc-for>
+<svg class="dk-mouse" data-mouse aria-hidden="true" width="26" height="35" viewBox="0 0 22 30"><path d="M2 2v21l5.500-5 3.700 8.500 4-1.800-3.700-8.200H19Z" fill="#141414" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"></path></svg>
+<div class="dk-hint" style="opacity: {{hint}}">Cliquez sur une icône du Dock</div>
+</div>
+<p class="dk-cap" aria-live="polite"><strong>{{name}}</strong><span>{{text}}</span></p>
+<div class="dk-pocket">
+<div class="dk-tabs" role="group" aria-label="Écrans du bureau sur téléphone"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button onClick="{{t.go}}" aria-pressed="{{t.on}}">{{t.label}}</button></sc-for></div>
+<p class="dk-text">{{pocketText}}</p>
+<div class="dk-case">
+<img class="dk-app" data-app src="images/telephone-suivi.webp" alt="Suivi en direct sur téléphone" style="opacity: 1">
+<img class="dk-app" data-app src="images/telephone-planning.webp" alt="Planning du jour sur téléphone" style="opacity: 0">
+<img class="dk-app" data-app src="images/telephone-tournees.webp" alt="Tournées types sur téléphone" style="opacity: 0">
+<img class="dk-app" data-app src="images/telephone-stats.webp" alt="Statistiques sur téléphone" style="opacity: 0">
+</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1384,"height":960}}'>
+const VIEWS = [
+  { n: 'Planning', x: 482, t: "La semaine par chauffeur. Glissez une tournée sur un jour, publiez, et chacun trouve la sienne le matin.", win: [16, 44, 1408, 756] },
+  { n: 'Suivi en direct', x: 550, t: "Chaque camion sur la carte, avec son avance ou son retard. Un échec s'affiche dès que le chauffeur le signale.", win: [16, 44, 392, 756], note: [1064, 42, 360, 90] },
+  { n: 'Tournées types', x: 618, t: "Vos tournées régulières, point par point. Un magasin en travaux ? Il saute une semaine et garde sa place.", win: [16, 44, 940, 756] },
+  { n: 'Équipe', x: 754, t: "Un compte par personne, un rôle par compte. L'invitation part par lien, valable 48 heures.", win: [130, 56, 1180, 740] },
+  { n: 'Importer', x: 822, t: "Votre fichier Excel est contrôlé ligne par ligne : trouvée, douteuse ou introuvable, avant tout ajout.", win: [170, 56, 1100, 740] },
+  { n: 'Statistiques', x: 890, t: "Ponctualité, durée des tournées, échecs par motif, sur quatre semaines ou sur l'année. Chiffres d'exemple.", win: [16, 44, 1408, 756] },
+];
+const POCKET = [['En direct', 1], ['Planning', 0], ['Tournées', 2], ['Statistiques', 5]];
+const START = 1, DY = 848, IOS = 'cubic-bezier(.32,.72,0,1)';
+const lim = (v) => Math.max(0, Math.min(1, v)), smooth = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t, seg = (t, a, b) => lim((t - a) / (b - a));
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { v: START, used: false, tab: 0 }; this.shown = START; this.tab = 0; this.live = []; this.root = (el) => { this.el = el; }; }
+  componentDidMount() {
+    const TOUR = [0, 2, 4, 5, 1]; let n = 0, wait = 0;
+    this.timer = setInterval(() => {
+      if (this.state.used || n >= TOUR.length) { clearInterval(this.timer); return; }
+      if (!this.el || this.busy || this.calm() || window.innerHeight > 1500 || window.innerWidth < 900) return;
+      const v = this.q('view'), b = v.getBoundingClientRect(); if (b.bottom > window.innerHeight * 1.35 || b.bottom < 200 || v.matches(':hover') || this.el.querySelector(':focus-visible')) return;
+      wait += 100; if (wait < 3600) return; wait = 0; this.guide(TOUR[n++]);
+    }, 100);
+  }
+  // La souris va cliquer dans le Dock, puis la fenêtre s'ouvre
+  guide(to) {
+    const m = this.q('mouse'), v = this.q('view'), W = v.clientWidth, H = v.clientHeight, x = VIEWS[to].x / 1440 * W, y = .942 * H, T = (a, b, k) => 'translate(' + a + 'px,' + b + 'px) scale(' + k + ')';
+    m.animate([{ opacity: 0, transform: T(W * .62, H * .5, 1) }, { opacity: 1, transform: T(W * .62, H * .5, 1), offset: .12, easing: 'cubic-bezier(.4,0,.2,1)' }, { opacity: 1, transform: T(x, y, 1), offset: .6 }, { opacity: 1, transform: T(x, y, .78), offset: .68 }, { opacity: 1, transform: T(x, y, 1), offset: .76 }, { opacity: 0, transform: T(x, y + 14, 1) }], { duration: 1200 });
+    this.later = setTimeout(() => { if (this.gone || this.state.used) return; this.setState({ v: to }); this.show(to); }, 830);
+  }
+  componentWillUnmount() { this.gone = true; clearInterval(this.timer); clearTimeout(this.later); cancelAnimationFrame(this.raf); this.live.forEach((a) => a.cancel()); }
+  q(n) { return this.el.querySelector('[data-' + n + ']'); }
+  all(n) { return [...this.el.querySelectorAll('[data-' + n + ']')]; }
+  calm() { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  open(v) { this.setState({ v, used: true }); this.show(v); }
+  settle() {
+    this.all('full').forEach((x, i) => { x.style.opacity = i === this.shown ? 1 : 0; x.style.zIndex = ''; });
+    this.all('fond').forEach((x) => { x.style.opacity = 0; x.style.zIndex = ''; });
+    const c = this.q('genie'); c.width = c.width;
+  }
+  // Effet génie : la fenêtre rentre dans son icône du Dock, la suivante sort de la sienne
+  show(to) {
+    this.want = to; if (this.busy || to === this.shown || !this.el) return;
+    const from = this.shown; this.shown = to;
+    const full = this.all('full'), fond = this.all('fond'), view = this.q('view'), W0 = view.clientWidth;
+    if (this.calm() || !W0 || ![full[from], full[to], fond[from], fond[to]].every((x) => x.complete && x.naturalWidth)) { this.settle(); return; }
+    this.busy = true;
+    const c = this.q('genie'), g = c.getContext('2d'), k = Math.min(2, window.devicePixelRatio || 1), W = Math.round(W0 * k), H = Math.round(view.clientHeight * k), u = W / 1440;
+    c.width = W; c.height = H;
+    const cut = (img, r) => {
+      const o = document.createElement('canvas'); o.width = Math.ceil(r[2] * u); o.height = Math.ceil(r[3] * u); const d = o.getContext('2d');
+      d.beginPath(); d.roundRect(0, 0, r[2] * u, r[3] * u, 24 * u); d.clip(); d.drawImage(img, -r[0] * u, -r[1] * u, W, H);
+      return { o, x: r[0] * u, y: r[1] * u, w: o.width, h: o.height };
+    };
+    const A = cut(full[from], VIEWS[from].win), B = cut(full[to], VIEWS[to].win), nA = VIEWS[from].note && cut(full[from], VIEWS[from].note), nB = VIEWS[to].note && cut(full[to], VIEWS[to].note);
+    const genie = (s, dx, p) => {
+      if (p <= 0) { g.drawImage(s.o, s.x, s.y); return; } if (p >= 1) return;
+      const tx = dx * u, ty = DY * u, tw = 40 * u, pinch = smooth(lim(p / .5)), slide = Math.pow(lim((p - .22) / .78), 1.7);
+      const top = mix(s.y, ty, slide), end = Math.max(mix(s.y + s.h, ty, pinch), top + 1), step = Math.max(1.5, k);
+      for (let y = top; y < Math.min(end, ty); y += step) {
+        const v = (y - top) / (end - top), f = smooth(lim((y - s.y) / (ty - s.y))) * pinch, l = mix(s.x, tx - tw / 2, f), r = mix(s.x + s.w, tx + tw / 2, f);
+        g.drawImage(s.o, 0, Math.min(s.h - 1, v * s.h), s.w, Math.max(1, step * s.h / (end - top)), l, y, r - l, step + .6);
+      }
+    };
+    fond[from].style.zIndex = 1; fond[to].style.zIndex = 2; full[from].style.zIndex = 3; full[to].style.zIndex = 3;
+    const t0 = performance.now();
+    const loop = (now) => {
+      if (this.gone) return;
+      const t = now - t0; g.clearRect(0, 0, W, H);
+      fond[from].style.opacity = 1; fond[to].style.opacity = smooth(seg(t, 430, 640)); full[from].style.opacity = 1 - seg(t, 0, 110);
+      genie(A, VIEWS[from].x, seg(t, 0, 540));
+      if (nA) { g.globalAlpha = 1 - seg(t, 0, 260); g.drawImage(nA.o, nA.x + smooth(seg(t, 0, 260)) * nA.w * .5, nA.y); g.globalAlpha = 1; }
+      if (t > 560) genie(B, VIEWS[to].x, 1 - seg(t, 560, 1160));
+      if (nB && t > 1080) g.drawImage(nB.o, mix(W, nB.x, 1 - Math.pow(1 - seg(t, 1080, 1460), 3)), nB.y);
+      full[to].style.opacity = seg(t, nB ? 1460 : 1170, nB ? 1600 : 1330);
+      if (t < 1650) { this.raf = requestAnimationFrame(loop); return; }
+      this.settle(); this.busy = false; if (this.want !== this.shown) this.show(this.want);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+  // Téléphone : passage d'une app à l'autre
+  pocket(to) {
+    if (to === this.tab) return;
+    const from = this.tab, dir = to > from ? 1 : -1, apps = this.all('app'); this.tab = to; this.setState({ tab: to });
+    this.live.forEach((a) => a.cancel()); this.live = [];
+    const done = () => apps.forEach((x, i) => { x.style.opacity = i === to ? 1 : 0; });
+    if (this.calm()) { done(); return; }
+    apps.forEach((x, i) => { x.style.opacity = i === from || i === to ? 1 : 0; });
+    const card = 'scale(.8)', far = (n) => 'translateX(' + n * 94 + '%) ' + card, glide = 'cubic-bezier(.45,0,.2,1)', run = (el, f) => { const a = el.animate(f, { duration: 880, fill: 'both' }); this.live.push(a); return a; };
+    run(apps[from], [{ transform: 'none', easing: IOS }, { transform: card, offset: .34, easing: glide }, { transform: far(-dir), offset: .74 }, { transform: far(-dir) }]);
+    run(apps[to], [{ transform: far(dir) }, { transform: far(dir), offset: .22, easing: glide }, { transform: card, offset: .64, easing: IOS }, { transform: 'none' }]).onfinish = () => { if (this.gone || this.tab !== to) return; done(); this.live.forEach((a) => a.cancel()); this.live = []; };
+  }
+  renderVals() {
+    const s = this.state, v = VIEWS[s.v];
+    return { root: this.root, name: v.n, text: v.t, hint: s.used ? 0 : 1, pocketText: VIEWS[POCKET[s.tab][1]].t,
+      icons: VIEWS.map((x, i) => ({ label: x.n, aria: 'Ouvrir ' + x.n, x: (x.x / 14.4).toFixed(2) + '%', on: i === s.v, go: () => this.open(i) })),
+      tabs: POCKET.map((x, i) => ({ label: x[0], on: i === s.tab, go: () => this.pocket(i) })) };
+  }
+}
+</script>
+</body>
+</html>

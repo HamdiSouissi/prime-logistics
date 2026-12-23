@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Bureau du dispatcher</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Jost:wght@300;400;500&display=swap">
+<style>
+body{margin:0}
+.bu{width:100%;font-family:'Hanken Grotesk',sans-serif;color:#141414}
+.bu-stage{position:relative;width:100%;padding-bottom:44px;box-sizing:border-box;max-width:max(1192px,calc((100vh - 345px)*2.04));margin:0 auto}
+.bu-pc{width:81%;transform-origin:50% 100%;transform:perspective(1800px) rotateX(calc((1 - var(--k,1))*20deg)) scale(calc(.92 + var(--k,1)*.08))}
+.bu-lid{position:relative;margin:0 1.6%;box-sizing:border-box;padding:14px 14px 16px;border-radius:24px 24px 0 0;background:#141414}
+.bu-view{position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:#ECE8DF}
+.bu-base{position:relative;height:17px;border-radius:3px 3px 18px 18px;background:linear-gradient(180deg,#F3F4F6,#C3C8CE 45%,#8E949B);box-shadow:0 44px 60px -26px rgba(20,24,30,.42)}
+.bu-base::after{content:"";position:absolute;left:50%;top:0;width:13%;height:7px;transform:translateX(-50%);border-radius:0 0 8px 8px;background:#A9AFB6}
+.bu-tel{position:absolute;right:0;bottom:0;width:21.5%;transform:translateY(calc((1 - var(--k,1))*150px))}
+.bu-case{position:relative;aspect-ratio:390/844;box-sizing:border-box;border:8px solid #141414;border-radius:42px;overflow:hidden;background:linear-gradient(180deg,#B9C1CA,#E6E9ED);box-shadow:0 0 0 5px #FFFFFF,0 50px 70px -30px rgba(20,24,30,.55)}
+.bu-img,.bu-app{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.bu-app{border-radius:34px;will-change:transform}
+.bu-view canvas{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+.bu-mouse{position:absolute;left:0;top:0;z-index:5;opacity:0;pointer-events:none;filter:drop-shadow(0 3px 5px rgba(20,24,30,.35))}
+.bu-tap{position:absolute;z-index:8;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 0 2px rgba(20,20,20,.35);opacity:0;pointer-events:none}
+.bu-island{position:absolute;left:50%;top:9px;z-index:9;width:76px;height:24px;margin-left:-38px;border-radius:19px;background:#0A0A0A;color:#FFFFFF;opacity:0;overflow:hidden;pointer-events:none}
+.bu-say{position:absolute;left:50%;top:0;width:190px;height:38px;margin-left:-95px;display:flex;align-items:center;justify-content:center;gap:9px;font-weight:600;font-size:14px;line-height:1;white-space:nowrap}.bu-say i{width:8px;height:8px;border-radius:50%;background:#E5202E}
+.bu-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;max-width:1192px;margin:44px auto 0}
+.bu-tabs button{position:relative;overflow:hidden;border:0;border-radius:22px;background:#F0F1F3;cursor:pointer;font:inherit;color:#141414;text-align:left;padding:18px 18px 20px;display:flex;flex-direction:column;justify-content:flex-start;gap:8px;transition:background .25s,color .25s,transform .25s,box-shadow .25s}
+.bu-tabs button:hover{background:#FFFFFF;box-shadow:inset 0 0 0 2px #141414,0 18px 30px -18px rgba(20,24,30,.4);transform:translateY(-4px)}
+.bu-tabs button:active{transform:scale(.98)}
+.bu-tabs button[aria-pressed=true]{background:#141414;color:#FFFFFF;box-shadow:none;transform:none}
+.bu-line{position:absolute;left:0;right:0;bottom:0;height:5px}.bu-line i{display:block;height:100%;background:#E5202E;transform-origin:0 50%}
+.bu-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bu-name{font-family:Jost,sans-serif;font-size:25px;line-height:1.2}
+.bu-go{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#FFFFFF;color:#141414;transition:background .25s,color .25s}
+.bu-tabs button:hover .bu-go,.bu-tabs button[aria-pressed=true] .bu-go{background:#E5202E;color:#FFFFFF}
+.bu-text{font-size:16px;line-height:1.45;color:#4A4F55}.bu-tabs button[aria-pressed=true] .bu-text{color:#C9CDD2}
+.bu-cue{margin-top:auto;padding-top:6px;font-size:16px;font-weight:600;text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:5px}.bu-tabs button[aria-pressed=true] .bu-cue{text-decoration:none}
+.bu-tabs button:focus-visible{outline:3px solid #E5202E;outline-offset:4px}
+@media (prefers-reduced-motion:reduce){.bu-tabs button,.bu-tabs button:hover{transition:none;transform:none}}
+.bu-cap{display:none}
+@media (max-width:1180px){.bu-tabs{gap:8px}.bu-tabs button{padding:16px 14px 20px}.bu-name{font-size:21px;white-space:nowrap}.bu-go{width:28px;height:28px}}
+@media (max-width:899px){.bu{display:flex;flex-direction:column}.bu-pc,.bu-text,.bu-cue,.bu-go,.bu-line{display:none}.bu-stage{order:3;padding:0}.bu-tel{position:static;width:100%;max-width:342px;margin:0 auto}.bu-case{border-width:10px;border-radius:54px}
+.bu-tabs{order:1;display:flex;gap:8px;margin:0 -24px;padding:0 24px;max-width:none;overflow-x:auto;scrollbar-width:none}.bu-tabs::-webkit-scrollbar{display:none}.bu-tabs button{flex:none;min-height:52px;padding:0 20px;border-radius:26px;justify-content:center}.bu-tabs button:hover{transform:none}.bu-tabs button:focus-visible{outline-offset:-3px}.bu-name{font-size:20px}
+.bu-cap{display:block;order:2;margin:14px 0 30px;min-height:78px;font-size:18px;line-height:1.45;color:#4A4F55}}
+</style>
+</helmet>
+<div class="bu" ref="{{root}}">
+<div class="bu-stage" data-stage>
+<div class="bu-pc"><div class="bu-lid"><div class="bu-view" data-view>
+<img class="bu-img" data-fond src="images/bureau-tournees-fond.webp" alt="" style="opacity: 0">
+<img class="bu-img" data-fond src="images/bureau-planning-fond.webp" alt="" style="opacity: 0">
+<img class="bu-img" data-fond src="images/bureau-suivi-fond.webp" alt="" style="opacity: 0">
+<img class="bu-img" data-fond src="images/bureau-livraison-fond.webp" alt="" style="opacity: 0">
+<img class="bu-img" data-fond src="images/bureau-stats-fond.webp" alt="" style="opacity: 0">
+<img class="bu-img" data-full src="images/bureau-tournees.webp" alt="Écran des tournées types" style="opacity: {{o0}}">
+<img class="bu-img" data-full src="images/bureau-planning.webp" alt="Planning de la semaine" style="opacity: {{o1}}">
+<img class="bu-img" data-full src="images/bureau-suivi.webp" alt="Suivi en direct des tournées" style="opacity: {{o2}}">
+<img class="bu-img" data-full src="images/bureau-livraison.webp" alt="Fiche de livraison" style="opacity: {{o3}}">
+<img class="bu-img" data-full src="images/bureau-stats.webp" alt="Statistiques" style="opacity: {{o4}}">
+<canvas data-genie aria-hidden="true"></canvas>
+<svg class="bu-mouse" data-mouse aria-hidden="true" width="22" height="30" viewBox="0 0 22 30"><path d="M2 2v21l5.500-5 3.700 8.500 4-1.800-3.700-8.200H19Z" fill="#141414" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"></path></svg>
+</div></div><div class="bu-base"></div></div>
+<div class="bu-tel"><div class="bu-case">
+<img class="bu-app" data-app src="images/telephone-m1tournees.webp" alt="Écran des tournées types, version téléphone" style="opacity: {{o0}}">
+<img class="bu-app" data-app src="images/telephone-m2planning.webp" alt="Planning de la semaine, version téléphone" style="opacity: {{o1}}">
+<img class="bu-app" data-app src="images/telephone-m3suivi.webp" alt="Suivi en direct des tournées, version téléphone" style="opacity: {{o2}}">
+<img class="bu-app" data-app src="images/telephone-m4livraison.webp" alt="Fiche de livraison, version téléphone" style="opacity: {{o3}}">
+<img class="bu-app" data-app src="images/telephone-m5stats.webp" alt="Statistiques, version téléphone" style="opacity: {{o4}}">
+<div class="bu-tap" data-tap aria-hidden="true"></div>
+<div class="bu-island" data-island aria-hidden="true"><div class="bu-say" data-say><i></i><span data-word></span></div></div>
+</div></div>
+</div>
+<div class="bu-tabs" role="group" aria-label="Écrans du bureau"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="5"><button onClick="{{t.go}}" aria-pressed="{{t.on}}"><span class="bu-top"><span class="bu-name">{{t.label}}</span><span class="bu-go" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><path d="{{t.icon}}" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></span><span class="bu-text">{{t.text}}</span><span class="bu-cue">{{t.cue}}</span><span class="bu-line"><i data-fill="{{t.i}}" style="transform: scaleX({{t.f}})"></i></span></button></sc-for></div>
+<p class="bu-cap">{{caption}}</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":980}}'>
+const VIEWS = [["Tournées", "Point par point, avec les créneaux et le temps passé sur place."], ["Planning", "La semaine par chauffeur. Une double affectation est signalée avant la publication."], ["En direct", "Chaque chauffeur sur la carte, chaque retard et chaque échec dès qu'il arrive."], ["Livraison", "Photos, températures, écarts du bon et signature, exportables en PDF."], ["Statistiques", "Ponctualité, retards et périmés sur la période choisie. Chiffres d'exemple."]];
+const SECONDS = 6, IOS = 'cubic-bezier(.32,.72,0,1)';
+// Mesuré dans les maquettes : fenêtres [x, y, largeur, hauteur], icône du Dock [x, y], notification
+const at = (w, l) => l.map((v) => v / w);
+const MAC = [
+  { win: [at(1440, [16, 44, 940, 756])], dock: at(1440, [618, 848]) },
+  { win: [at(1440, [16, 44, 1408, 756])], dock: at(1440, [482, 848]) },
+  { win: [at(1440, [16, 44, 392, 756])], dock: at(1440, [550, 848]), note: at(1440, [1064, 42, 360, 90]) },
+  { win: [at(1280, [16, 44, 360, 644]), at(1280, [392, 44, 720, 644])], dock: at(1280, [640, 734]) },
+  { win: [at(1440, [40, 44, 1360, 768])], dock: at(1440, [872, 849]) }];
+// Où la souris clique dans le Dock de l'écran affiché, selon l'écran suivant
+const D1 = [at(1440, [618, 848]), at(1440, [482, 848]), at(1440, [550, 848]), at(1440, [550, 848]), at(1440, [890, 848])];
+const CLICK = [D1, D1, D1, [at(1280, [495, 734]), at(1280, [567, 734]), at(1280, [640, 734]), null, null], [at(1440, [492, 849]), at(1440, [568, 849]), at(1440, [720, 849]), at(1440, [720, 849]), null]];
+// Où le doigt touche le téléphone, en pour cent
+const M1 = [[50, 91], [13.5, 91], [32, 91], [50, 58], [86, 91]];
+const TOUCH = [M1, M1, M1, [[50, 90], [50, 90], [50, 90], null, [50, 90]], [null, null, null, null, null]];
+const lim = (v) => Math.max(0, Math.min(1, v)), smooth = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
+const seg = (t, a, b) => lim((t - a) / (b - a));
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { v: 0, auto: false }; this.p = 0; this.shown = 0; this.live = []; this.root = (el) => { this.el = el; }; }
+  componentDidMount() {
+    this.mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.timer = setInterval(() => {
+      if (this.stopped || !this.el) return;
+      const auto = !this.mq.matches && window.innerHeight <= 1500 && window.innerWidth >= 900;
+      if (auto !== this.state.auto) { this.p = 0; this.setState({ auto }); return; }
+      if (!auto) return;
+      const b = this.q('stage').getBoundingClientRect();
+      if (b.top > window.innerHeight * .45 || b.bottom < 120 || this.el.matches(':hover') || this.el.querySelector(':focus-visible')) return;
+      this.p += .05 / SECONDS;
+      if (this.p >= 1) { this.p = 0; const v = (this.state.v + 1) % VIEWS.length; this.setState({ v }); this.show(v, true); return; }
+      const f = this.el.querySelector('[data-fill="' + this.state.v + '"]'); if (f) f.style.transform = 'scaleX(' + this.p.toFixed(3) + ')';
+    }, 50);
+  }
+  componentWillUnmount() { this.gone = true; clearInterval(this.timer); cancelAnimationFrame(this.raf); this.live.forEach((a) => a.cancel()); }
+  q(n) { return this.el.querySelector('[data-' + n + ']'); }
+  all(n) { return [...this.el.querySelectorAll('[data-' + n + ']')]; }
+  run(el, frames, o) { const a = el.animate(frames, { fill: 'both', ...o }); this.live.push(a); }
+  // État final, sans animation
+  settle() {
+    this.live.forEach((a) => a.cancel()); this.live = [];
+    const on = (x, i) => { x.style.opacity = i === this.shown ? 1 : 0; x.style.zIndex = ''; };
+    this.all('full').forEach(on); this.all('app').forEach(on); this.all('fond').forEach((x) => { x.style.opacity = 0; x.style.zIndex = ''; });
+    const c = this.q('genie'); c.width = c.width; this.q('mouse').style.opacity = 0;
+  }
+  show(to, auto) {
+    this.want = to; if (this.busy || to === this.shown || !this.el) return;
+    const from = this.shown; this.shown = to;
+    if (this.mq.matches || window.innerHeight > 1500) { this.settle(); return; }
+    this.settle(); this.busy = true;
+    const pc = this.mac(from, to, auto), wait = auto ? 420 : 0;
+    this.all('full').forEach((x, i) => { x.style.opacity = (pc ? i === from : i === to) ? 1 : 0; });
+    this.phone(from, to, auto, wait);
+    const t0 = performance.now(), T = wait + 1650;
+    const loop = (now) => {
+      if (this.gone) return;
+      const t = this.clock ?? now - t0;
+      if (pc) pc(t - wait, t);
+      if (t < T) { this.raf = requestAnimationFrame(loop); return; }
+      this.settle(); this.busy = false; if (this.want !== this.shown) this.show(this.want, false);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+  // Ordinateur : effet génie de macOS, dessiné ligne par ligne
+  mac(from, to, auto) {
+    const view = this.q('view'), W0 = view.clientWidth; if (!W0) return null;
+    const full = this.all('full'), fond = this.all('fond');
+    if (![full[from], full[to], fond[from], fond[to]].every((x) => x.complete && x.naturalWidth)) return null;
+    const c = this.q('genie'), g = c.getContext('2d'), k = Math.min(2, window.devicePixelRatio || 1), W = Math.round(W0 * k), H = Math.round(view.clientHeight * k);
+    c.width = W; c.height = H;
+    const cut = (img, rects) => {
+      const x = Math.min(...rects.map((r) => r[0])), y = Math.min(...rects.map((r) => r[1])), w = Math.max(...rects.map((r) => r[0] + r[2])) - x, h = Math.max(...rects.map((r) => r[1] + r[3])) - y;
+      const o = document.createElement('canvas'); o.width = Math.ceil(w * W); o.height = Math.ceil(h * W); const d = o.getContext('2d');
+      d.beginPath(); rects.forEach((r) => d.roundRect((r[0] - x) * W, (r[1] - y) * W, r[2] * W, r[3] * W, W * 24 / 1440)); d.clip();
+      d.drawImage(img, -x * W, -y * W, W, H);
+      return { o, x: x * W, y: y * W, w: o.width, h: o.height };
+    };
+    const A = cut(full[from], MAC[from].win), B = cut(full[to], MAC[to].win);
+    const noteOf = (i) => MAC[i].note && cut(full[i], [MAC[i].note]), nA = noteOf(from), nB = noteOf(to);
+    const genie = (s, dock, p) => {
+      if (p <= 0) { g.drawImage(s.o, s.x, s.y); return; } if (p >= 1) return;
+      const tx = dock[0] * W, ty = dock[1] * W, tw = W * 40 / 1440, pinch = smooth(lim(p / .5)), slide = Math.pow(lim((p - .22) / .78), 1.7);
+      const top = mix(s.y, ty, slide), bottom = mix(s.y + s.h, ty, pinch), end = Math.max(bottom, top + 1), step = Math.max(1.5, k);
+      for (let y = top; y < Math.min(end, ty); y += step) {
+        const v = (y - top) / (end - top), f = smooth(lim((y - s.y) / (ty - s.y))) * pinch, l = mix(s.x, tx - tw / 2, f), r = mix(s.x + s.w, tx + tw / 2, f);
+        g.drawImage(s.o, 0, Math.min(s.h - 1, v * s.h), s.w, Math.max(1, step * s.h / (end - top)), l, y, r - l, step + .6);
+      }
+    };
+    fond[from].style.zIndex = 1; fond[to].style.zIndex = 2; full[from].style.zIndex = 3; full[to].style.zIndex = 3;
+    const mouse = this.q('mouse'), hit = auto ? CLICK[from][to] : null;
+    return (t, raw) => {
+      if (hit) {
+        const m = smooth(seg(raw, 0, 340)), press = raw > 340 && raw < 460 ? .82 : 1;
+        mouse.style.opacity = Math.min(seg(raw, 0, 90), 1 - seg(raw, 760, 940));
+        mouse.style.transform = 'translate(' + mix(.56, hit[0], m) * W0 + 'px,' + mix(.4, hit[1], m) * W0 + 'px) scale(' + press + ')';
+      }
+      g.clearRect(0, 0, W, H); if (t < 0) return;
+      fond[from].style.opacity = 1; fond[to].style.opacity = smooth(seg(t, 430, 640)); full[from].style.opacity = 1 - seg(t, 0, 110);
+      genie(A, MAC[from].dock, seg(t, 0, 540));
+      if (nA) { g.globalAlpha = 1 - seg(t, 0, 260); g.drawImage(nA.o, nA.x + smooth(seg(t, 0, 260)) * nA.w * .5, nA.y); g.globalAlpha = 1; }
+      if (t > 560) genie(B, MAC[to].dock, 1 - seg(t, 560, 1160));
+      if (nB && t > 1080) { const n = 1 - Math.pow(1 - seg(t, 1080, 1460), 3); g.drawImage(nB.o, mix(W, nB.x, n), nB.y); }
+      full[to].style.opacity = seg(t, nB ? 1460 : 1170, nB ? 1600 : 1330);
+    };
+  }
+  // Téléphone : passage d'une app à l'autre sur iPhone
+  phone(from, to, auto, delay) {
+    const apps = this.all('app'), out = apps[from], inn = apps[to], dir = to > from ? 1 : -1;
+    apps.forEach((x, i) => { x.style.opacity = i === from || i === to ? 1 : 0; });
+    const hit = auto ? TOUCH[from][to] : null;
+    if (hit) { const d = this.q('tap'); d.style.left = hit[0] + '%'; d.style.top = hit[1] + '%'; this.run(d, [{ opacity: 0, transform: 'scale(1.5)' }, { opacity: 1, transform: 'scale(.8)', offset: .45 }, { opacity: 0, transform: 'scale(1.7)' }], { duration: 460, delay: 160, easing: 'ease-out' }); }
+    const card = 'scale(.8)', soft = '0 18px 38px rgba(20,24,30,.38)', none = '0 0 0 rgba(20,24,30,0)', far = (n) => 'translateX(' + n * 94 + '%) ' + card, glide = 'cubic-bezier(.45,0,.2,1)';
+    this.run(out, [{ transform: 'none', boxShadow: none, easing: IOS }, { transform: card, boxShadow: soft, offset: .34, easing: glide }, { transform: far(-dir), boxShadow: soft, offset: .74 }, { transform: far(-dir), boxShadow: soft }], { duration: 960, delay });
+    this.run(inn, [{ transform: far(dir), boxShadow: soft }, { transform: far(dir), boxShadow: soft, offset: .22, easing: glide }, { transform: card, boxShadow: soft, offset: .64, easing: IOS }, { transform: 'none', boxShadow: none }], { duration: 960, delay });
+    this.q('word').textContent = VIEWS[to][0];
+    const small = { width: '76px', height: '24px', marginLeft: '-38px' }, wide = { width: '190px', height: '38px', marginLeft: '-95px' }, still = { opacity: 1, transform: 'none' };
+    this.run(this.q('island'), [{ ...small, opacity: 0, transform: 'scale(.5)', easing: IOS }, { ...small, ...still, offset: .1, easing: 'cubic-bezier(.3,1.35,.5,1)' }, { ...wide, ...still, offset: .32 }, { ...wide, ...still, offset: .78, easing: IOS }, { ...small, ...still, offset: .93 }, { ...small, opacity: 0, transform: 'scale(.5)' }], { duration: 1620, delay });
+    this.run(this.q('say'), [{ opacity: 0, filter: 'blur(5px)' }, { opacity: 0, filter: 'blur(5px)', offset: .17 }, { opacity: 1, filter: 'blur(0)', offset: .32 }, { opacity: 1, filter: 'blur(0)', offset: .76 }, { opacity: 0, filter: 'blur(5px)', offset: .87 }, { opacity: 0, filter: 'blur(5px)' }], { duration: 1620, delay });
+  }
+  renderVals() {
+    const v = this.state.v;
+    return { root: this.root, ...Object.fromEntries(VIEWS.map((x, i) => ['o' + i, i ? 0 : 1])), caption: VIEWS[v][1],
+      tabs: VIEWS.map((x, i) => ({ i, label: x[0], text: x[1], on: i === v, cue: i === v ? "À l'écran" : "Voir l'écran", icon: i === v ? 'm3 8.500 3.500 3.500L13 4.500' : 'M3 8h10M9 4l4 4-4 4', f: i === v ? (this.state.auto ? this.p.toFixed(3) : 1) : 0, go: () => { this.stopped = true; this.setState({ v: i, auto: false }); this.show(i, false); } })) };
+  }
+}
+</script>
+</body>
+</html>

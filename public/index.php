@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use PrimeLogistics\Config;
 use PrimeLogistics\Http\Response;
+use PrimeLogistics\Support\PagePublique;
 
 require __DIR__ . '/../src/bootstrap.php';
 
@@ -36,7 +37,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v256';
+$assetVersion = 'v257';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -48,10 +49,11 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="Calculez la tournée de livraison la plus rapide, directement sur votre téléphone.">
-    <link rel="icon" type="image/svg+xml" href="assets/brand/prime-icon.svg">
-    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png">
-    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+    <?= PagePublique::partage('', 'Prime Logistics', 'Calculez la tournée de livraison la plus rapide, directement sur votre téléphone.') ?>
+    <link rel="icon" type="image/svg+xml" href="assets/brand/prime-icon.svg?v=<?= $e($assetVersion) ?>">
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png?v=<?= $e($assetVersion) ?>">
+    <link rel="icon" type="image/png" sizes="16x16" href="assets/icons/favicon-16.png?v=<?= $e($assetVersion) ?>">
+    <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png?v=<?= $e($assetVersion) ?>">
     <link rel="manifest" href="manifest.json">
     <?php foreach ($tilesOrigins as $origin): ?>
         <link rel="preconnect" href="<?= $e($origin) ?>" crossorigin>
@@ -82,51 +84,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     data-asset-version="<?= $e($assetVersion) ?>"
     data-debug="<?= $debugMode ? '1' : '0' ?>"
 >
-    <div id="app-loader" class="app-loader" role="status">
-        <div class="app-loader__bg" aria-hidden="true">
-            <span class="app-loader__blob app-loader__blob--1"></span>
-            <span class="app-loader__blob app-loader__blob--2"></span>
-            <span class="app-loader__blob app-loader__blob--3"></span>
-            <span class="app-loader__blob app-loader__blob--4"></span>
-            <span class="app-loader__grain"></span>
-            <span class="app-loader__glow"></span>
-        </div>
-        <div class="app-loader__stage">
-            <img class="app-loader__logo" src="assets/brand/prime-logo.svg" alt="Prime Logistics" width="180">
-            <div class="app-loader__track" role="progressbar" aria-label="Chargement de l'application" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                <svg class="app-loader__route" viewBox="0 0 260 56" width="180" height="39" aria-hidden="true">
-                    <polyline class="app-loader__rest" points="6,40 64,18 130,42 196,16 254,36"/>
-                    <polyline class="app-loader__done" points="6,40 64,18 130,42 196,16 254,36" pathLength="100"/>
-                    <circle class="app-loader__stop" cx="6" cy="40" r="4"/>
-                    <circle class="app-loader__stop" cx="64" cy="18" r="4"/>
-                    <circle class="app-loader__stop" cx="130" cy="42" r="4"/>
-                    <circle class="app-loader__stop" cx="196" cy="16" r="4"/>
-                    <circle class="app-loader__stop" cx="254" cy="36" r="4"/>
-                    <g class="app-loader__vehicle" transform="translate(6 40)">
-                        <g class="app-loader__van">
-                            <rect x="-13" y="-17" width="16" height="11" rx="2" fill="#0A0A0A"/>
-                            <path d="M3 -14 h5 l4 4 v4 h-9z" fill="#0A0A0A"/>
-                            <rect x="4.5" y="-13" width="3.5" height="3" rx=".6" fill="#FFFFFF"/>
-                            <circle cx="-8" cy="-5" r="2.4" fill="#0A0A0A" stroke="#FFFFFF" stroke-width="1.2"/>
-                            <circle cx="7" cy="-5" r="2.4" fill="#0A0A0A" stroke="#FFFFFF" stroke-width="1.2"/>
-                        </g>
-                    </g>
-                </svg>
-                <div class="app-loader__meta">
-                    <span class="app-loader__percent" aria-hidden="true">0 %</span>
-                    <span class="app-loader__status" aria-live="polite">Préparation de la carte</span>
-                </div>
-            </div>
-        </div>
-        <p class="app-loader__credit">Développé par Prime Vision Solutions · 2026</p>
-        <svg class="app-loader__trait" viewBox="0 0 100 100" width="56" height="56" aria-hidden="true">
-            <defs><linearGradient id="loader-trait-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A0A0A" stop-opacity=".92"/><stop offset="1" stop-color="#3A3F4A" stop-opacity=".6"/></linearGradient></defs>
-            <path class="app-loader__trait-halo" pathLength="100" d="M36 78 V24 H52 a14 14 0 0 1 0 28 H36"/>
-            <path class="app-loader__trait-p" pathLength="100" d="M36 78 V24 H52 a14 14 0 0 1 0 28 H36"/>
-            <circle class="app-loader__trait-onde" cx="74" cy="72" r="7.5"/>
-            <circle class="app-loader__trait-point" cx="74" cy="72" r="7.5"/>
-        </svg>
-    </div>
+    <?php require __DIR__ . '/../src/Vues/chargeur.php'; ?>
     <script src="assets/js/loader-mode.js?v=<?= $e($assetVersion) ?>"></script>
 
     <div id="map" role="application" aria-label="Carte des livraisons"></div>

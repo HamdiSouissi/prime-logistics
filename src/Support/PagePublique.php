@@ -21,6 +21,35 @@ final class PagePublique
         return htmlspecialchars($valeur, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
+    /** Aperçu du lien partagé (WhatsApp, Messenger, SMS…) : image, titre et description. */
+    public static function partage(string $chemin, string $titre, string $description): string
+    {
+        // Les messageries exigent des adresses complètes : on reprend l'hôte demandé.
+        $hote = (string) preg_replace('/[^a-z0-9.\-:]/i', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
+        $local = preg_match('/^(localhost|127\.0\.0\.1)(:\d+)?$/', $hote) === 1;
+        $base = ($local ? 'http://' : 'https://') . $hote . '/';
+        $balises = [
+            'og:type' => 'website',
+            'og:locale' => 'fr_FR',
+            'og:site_name' => 'Prime Logistics',
+            'og:title' => $titre,
+            'og:description' => $description,
+            'og:url' => $base . $chemin,
+            // Nouvelle image : changer le numéro, car les messageries gardent l'ancienne.
+            'og:image' => $base . 'assets/brand/partage.jpg?v=1',
+            'og:image:type' => 'image/jpeg',
+            'og:image:width' => '1200',
+            'og:image:height' => '630',
+            'og:image:alt' => 'Prime Logistics, optimisation de tournées de livraison',
+        ];
+        $html = '';
+        foreach ($balises as $nom => $valeur) {
+            $html .= '<meta property="' . $nom . '" content="' . self::e($valeur) . '">' . "\n    ";
+        }
+
+        return $html . '<meta name="twitter:card" content="summary_large_image">' . "\n";
+    }
+
     /** @return array{cgv: string, confidentialite: string, mentions: string, contact: string} */
     public static function legal(): array
     {

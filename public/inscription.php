@@ -21,6 +21,7 @@ $ouverte = Config::get('inscription.ouverte', false) === true;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Créer un compte entreprise — Prime Logistics</title>
+    <?= PagePublique::partage('inscription', 'Prime Logistics', 'Créez le compte de votre entreprise et planifiez vos tournées de livraison.') ?>
     <link rel="icon" type="image/svg+xml" href="assets/brand/prime-icon.svg">
     <link rel="stylesheet" href="assets/css/public.css?v=<?= $e($v) ?>">
 </head>

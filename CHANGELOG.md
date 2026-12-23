@@ -1,5 +1,15 @@
 # Changelog — Prime Logistics
 
+## [1.7.1] — 2026-12-23
+
+Assets en `v257`. Aucune migration.
+
+- Nouvelle icône « F2 » : épingle et plaque traversée par une route, sur fond de carte (écran d'accueil, onglet, notifications, connexion).
+- Nouveaux chargeurs. Non connecté : l'épingle parcourt la tournée, puis la carte se referme sur l'icône. Connecté : l'icône animée, en boucle.
+- Lien partagé (WhatsApp, Messenger, SMS…) : image, titre et description.
+
+À adapter pendant la phase de tests : `tests/PwaTest.php`, contrôle « nouveau rouge, arrêts rouges et chargeur clair » (ancien logo et 5 arrêts ronds du chargeur).
+
 ## [1.7.0] — 2026-12-23
 
 Assets en `v256`. Migration à appliquer : `025_forfaits.sql`.
