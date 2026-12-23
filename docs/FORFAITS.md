@@ -11,6 +11,11 @@
 - Montée de forfait : immédiate. Descente : à la fin de la période.
 - Une facture par paiement (`PL-AAAA-0001`), avoir `PL-AV-AAAA-0001` en cas de remboursement.
 
+## Activités et colis (V1.7.0.1)
+- Choisir une activité (`activite.choisir`) : fonction `preuves` (Pro et plus). « Produits frais en magasin » demande `magasin`.
+- Colis (`unites.*`, colis d'un import) : fonction `preuves`. `unites.tournee` reste lisible pour finir une tournée en cours.
+- Aucun envoi du téléphone n'est refusé pour une question de colis : une ligne douteuse est ignorée et journalisée.
+
 ## Réglages dans `config/config.php`
 Voir `config/config.example.php` : `app.public_url`, `mail`, `inscription.ouverte`, `stripe`,
 `facturation`, `legal`. **Tant que `facturation.capital`, `rcs_ville` ou `penalites_taux` est
