@@ -1,8 +1,8 @@
 # Changelog — Prime Logistics
 
-## [1.7.0] — 2026-12-22
+## [1.7.0] — 2026-12-23
 
-Assets en `v250`. Migration à appliquer : `025_forfaits.sql`.
+Assets en `v254`. Migration à appliquer : `025_forfaits.sql`.
 
 - Forfaits (Essentiel, Pro, Frais & Magasins), essai de 14 jours, limites et verrous appliqués par le serveur. Les entreprises existantes sont « internes » : jamais limitées.
 - Inscription en ligne (fermée par défaut), e-mails, invitation des comptes, mot de passe oublié.
@@ -21,6 +21,17 @@ Corrigé après vérification :
 - `check-server` : suit `PRIME_LOGISTICS_CONFIG`, réglages manquants en « À remplir » tant que rien n'est ouvert.
 - Une erreur de base passagère n'est plus prise pour une migration absente.
 - Sur téléphone, la pastille de forfait s’ouvre et l’administration tient dans l’écran ; plus de « null » affiché ; un seul « € » après le capital ; élision correcte dans l’objet de l’e-mail de désactivation.
+
+Corrigé depuis la `v250` :
+
+- E-mails : en-tête `Reply-To` (`legal.contact`), protégé contre l’injection d’en-têtes.
+- Accords en nombre (chauffeurs, comptes, points, tournées…).
+- Service worker : `VERSION` calculée depuis `ASSET_VERSION`.
+- Chauffeur en lecture seule : « Compte en pause. Contactez votre responsable. », sans erreur ni « Réessayer » ; « Préparer » et « Planifier ma tournée » désactivés, y compris quand le refus arrive du serveur avec un statut ancien ; message visible aussi sur une tournée déjà calculée. Une tournée commencée se termine normalement.
+- « Factures et paiement » sur téléphone : cartes en pleine largeur.
+- Équipe : « jamais connecté » seul, « vu … » pour tous les rôles.
+- « Bien démarrer » : « Encore possible : … ».
+- PDF de l’avoir : sans escompte, pénalités ni indemnité ; la facture ne change pas.
 
 Voir `docs/FORFAITS.md`, `docs/ADMINISTRATION.md` et `docs/RGPD.md`.
 
