@@ -46,8 +46,8 @@ import { dateLocaleIso } from './ui/format.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
-const SVG_EPINGLE_APPLI = '<svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="#fff"><path d="M12 22s-7-6.3-7-12a7 7 0 0 1 14 0c0 5.7-7 12-7 12z"/></svg>';
-const SVG_EPINGLE_APROPOS = '<svg aria-hidden="true" width="36" height="36" viewBox="0 0 24 24" fill="#fff"><path d="M12 22s-7-6.3-7-12a7 7 0 0 1 14 0c0 5.7-7 12-7 12z"/></svg>';
+// Icône officielle de l'application (barre de menus et « À propos »).
+const iconeApplication = (taille) => el('img', { attrs: { src: 'assets/brand/prime-icon.svg', alt: '', width: String(taille), height: String(taille) } });
 const SVG_ECHEC = '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#B42318" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/></svg>';
 const SVG_TRAFIC = '<svg aria-hidden="true" width="9" height="15" viewBox="0 0 9 15"><rect x=".5" y=".5" width="8" height="14" rx="3" fill="#2c2c2e"/><circle cx="4.5" cy="4" r="1.6" fill="#FF3B30"/><circle cx="4.5" cy="7.5" r="1.6" fill="#FFB020"/><circle cx="4.5" cy="11" r="1.6" fill="#555"/></svg>';
 const SVG_ANNEAU = '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="rgba(0,0,0,.14)" stroke-width="2.4"/><circle class="pl-mb-anneau-ok" cx="8" cy="8" r="6" fill="none" stroke="#248A3D" stroke-width="2.4" stroke-dasharray="0 40" stroke-linecap="round" transform="rotate(-90 8 8)"/></svg>';
@@ -278,7 +278,7 @@ function ouvrirDialogueApropos() {
     avecPied: false,
     construireContenu(enfants, btnFermer) {
       const ic = el('div', { className: 'pl-mb-apropos__ic', attrs: { 'aria-hidden': 'true' } });
-      ic.innerHTML = SVG_EPINGLE_APROPOS;
+      ic.append(iconeApplication(64));
       enfants.push(
         ic,
         el('h2', {
@@ -1029,7 +1029,7 @@ function construireMenusGauche() {
   viderNoeud(zoneGauche);
   for (const def of MENUS_GAUCHE) {
     const iconeAppli = def.gras ? el('span', { className: 'pl-mb-app-ic', attrs: { 'aria-hidden': 'true' } }) : null;
-    if (iconeAppli) iconeAppli.innerHTML = SVG_EPINGLE_APPLI;
+    if (iconeAppli) iconeAppli.append(iconeApplication(16));
     const bouton = el('button', {
       type: 'button',
       className: `pl-mi pl-mb-titre${def.gras ? ' pl-mb-titre--appli' : ''}`,
