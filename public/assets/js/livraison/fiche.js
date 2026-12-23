@@ -20,6 +20,7 @@ import {
 } from './ui.js';
 import { motifCourt, totauxLivraison } from './moteur.js';
 import { dateLocaleIso } from '../ui/format.js';
+import { aEnseigne, libelleTypePoint } from '../activite-config.js';
 
 let fenetreBureauActive = null;
 const urlsBlobsFiches = [];
@@ -715,8 +716,8 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
 
   // 2.3 Deux cartes d'identité côte à côte
   const typeTexte = point.type === 'boutique'
-    ? 'Boutique'
-    : (point.enseigne ? `Magasin · ${point.enseigne}` : 'Magasin');
+    ? libelleTypePoint('boutique')
+    : (point.enseigne && aEnseigne() ? `${libelleTypePoint('magasin')} · ${point.enseigne}` : libelleTypePoint('magasin'));
   const cartePoint = el('div', { className: 'imp-card' }, [
     el('div', { className: 'imp-card-cap', text: 'POINT DE LIVRAISON' }),
     el('div', { className: 'imp-point-titre' }, [

@@ -44,6 +44,7 @@ import {
   attacherGlisserNotification,
   attacherInteractionsDock,
 } from './lg-animations.js';
+import { utilise } from './activite-config.js';
 
 /** Écrans présentés dans la fenêtre « bureau » (design LG). */
 export const ECRANS_BUREAU = new Set([
@@ -434,7 +435,7 @@ function majVisibiliteProduitsDock() {
   if (!dock) return;
   const item = dock.querySelector('.di[data-cle="produits"]');
   if (!item) return;
-  item.hidden = !getConfigLivraison()?.activite;
+  item.hidden = !getConfigLivraison()?.activite || !utilise('produits');
 }
 
 function majDock(ecran) {

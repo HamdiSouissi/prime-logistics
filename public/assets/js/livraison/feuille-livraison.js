@@ -37,6 +37,7 @@ import {
 import { ouvrirScanner } from './scan.js';
 import { construireVueSignature } from './signature.js';
 import { aideEtape } from './aides-etapes.js';
+import { libelleTypePoint } from '../activite-config.js';
 
 const livraisonsMemo = new Map();
 const mediasUrls = new Map();
@@ -167,8 +168,14 @@ function construirePayloadServeur(liv) {
 
 /** Retourne le protocole actif applicable à cet arrêt, ou null si l'activité n'est pas configurée. */
 export function protocolePourArret(stop) {
+  if (!stop) return null;
+  // V1.7.0.1 : une livraison commencée garde sa définition, même si la configuration a changé.
+  const locale = livraisonsMemo.get(stop.id);
+  if (locale?.definition) {
+    return { id: locale.protocole_id, version: locale.protocole_version, definition: locale.definition };
+  }
   const cfg = getConfigLivraison();
-  if (!cfg?.activite || !stop) return null;
+  if (!cfg?.activite) return null;
   const cle = stop.type === 'boutique' ? 'boutique' : 'magasin';
   const proto = cfg.protocoles?.[cle];
   if (!proto?.id || !proto?.definition) return null;
@@ -183,11 +190,11 @@ export async function livraisonEnCoursPourArret(arretId) {
 
 /** Cherche une livraison `en_cours` sur la tournée courante (réouverture au redémarrage). */
 export async function rouvrirLivraisonSiEnCours(tour) {
-  if (!tour || tour.status !== 'in_progress' || !getConfigLivraison()?.activite) return false;
+  if (!tour || tour.status !== 'in_progress') return false;
   for (const stop of tour.stops ?? []) {
     if (stop.status !== 'arrived') continue;
     const liv = await lireLivraisonLocale(stop.id);
-    if (liv?.statut === 'en_cours') {
+    if (liv?.statut === 'en_cours' && (liv.definition || getConfigLivraison()?.activite)) {
       await ouvrirFeuilleLivraison(stop);
       return true;
     }
@@ -282,8 +289,10 @@ async function sauverNomResponsableMemo(lieuId, nom) {
 
 /** Ouvre (ou rouvre) la feuille de livraison pour un arrêt ayant un protocole actif. */
 export async function ouvrirFeuilleLivraison(stop) {
+  if (!stop) return false;
+  await lireLivraisonLocale(stop.id);
   const proto = protocolePourArret(stop);
-  if (!proto || !stop) return false;
+  if (!proto) return false;
 
   const state = getState();
   const tour = state.liveTour;
@@ -310,6 +319,7 @@ export async function ouvrirFeuilleLivraison(stop) {
       },
       protocole_id: proto.id,
       protocole_version: proto.version,
+      definition: proto.definition,
       statut: 'en_cours',
       etape_courante: premierCode,
       etape_affichee: premierCode,
@@ -340,7 +350,7 @@ export async function ouvrirFeuilleLivraison(stop) {
   const totalArrets = Math.max(1, tour?.stops?.length ?? 1);
   const nomDuPoint = nomArret(arret).nom;
   const adresseDuPoint = nomArret(arret).adresse;
-  const libTypePoint = arret.type === 'boutique' ? 'Boutique' : 'Magasin';
+  const libTypePoint = libelleTypePoint(arret.type);
   // V1.5 : cagettes du point = comptage au chargement, sinon cagettes préparées, sinon saisie sur la fiche du point.
   const cagettesDuPoint = await (async () => {
     try {

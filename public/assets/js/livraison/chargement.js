@@ -53,9 +53,15 @@ async function sauvegarderChargement(chargement, { envoyer = true } = {}) {
   }
 }
 
-export function estChargementRequisNonValide(liveTour) {
+/** Protocole d'un chargement : sa propre définition d'abord, sinon celle de la configuration. */
+function protocoleChargement(ch) {
+  if (ch?.definition) return { id: ch.protocole_id, definition: ch.definition };
   const cfg = getConfigLivraison();
-  if (!cfg?.activite || !cfg?.protocoles?.chargement || !liveTour?.id) return false;
+  return cfg?.activite ? cfg.protocoles?.chargement ?? null : null;
+}
+
+export function estChargementRequisNonValide(liveTour) {
+  if (!liveTour?.id || !protocoleChargement(chargementsMemoire.get(liveTour.id))) return false;
   if (liveTour.loadingDoneAt) return false;
   const ch = chargementsMemoire.get(liveTour.id);
   if (ch?.statut === 'valide') return false;
@@ -73,6 +79,7 @@ export async function demarrerChargementSiRequis(liveTour) {
       id: uuid,
       tournee_id: liveTour.id,
       protocole_id: cfg.protocoles.chargement.id,
+      definition: cfg.protocoles.chargement.definition,
       debut: liveTour.startedAt || new Date().toISOString(),
       fin: null,
       statut: 'en_cours',
@@ -89,10 +96,10 @@ export async function demarrerChargementSiRequis(liveTour) {
 }
 
 export async function rouvrirChargementSiEnCours(liveTour) {
-  const cfg = getConfigLivraison();
-  if (!cfg?.activite || !cfg?.protocoles?.chargement || !liveTour?.id) return;
+  if (!liveTour?.id) return;
   if (liveTour.status !== 'in_progress' || liveTour.loadingDoneAt) return;
   const ch = await obtenirChargement(liveTour.id);
+  if (!protocoleChargement(ch)) return;
   if (ch && ch.statut !== 'valide') {
     await ouvrirFeuilleChargement(liveTour);
   } else if (!ch && liveTour.stops?.every((s) => s.status === 'pending')) {
@@ -102,11 +109,12 @@ export async function rouvrirChargementSiEnCours(liveTour) {
 
 export async function ouvrirFeuilleChargement(liveTourArg = null) {
   const liveTour = liveTourArg ?? getState().liveTour;
-  const cfg = getConfigLivraison();
-  if (!liveTour || !cfg?.activite || !cfg?.protocoles?.chargement) return;
+  if (!liveTour) return;
   if (entreeActive && tourneeOuverteId === liveTour.id) return;
 
-  const proto = cfg.protocoles.chargement;
+  const existant = await obtenirChargement(liveTour.id);
+  const proto = protocoleChargement(existant);
+  if (!proto) return;
   const def = proto.definition;
   const etape = def?.etapes?.[0];
   if (!etape) return;
@@ -117,6 +125,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       id: globalThis.crypto?.randomUUID?.() ?? `ch-${Date.now()}`,
       tournee_id: liveTour.id,
       protocole_id: proto.id,
+      definition: proto.definition,
       debut: liveTour.startedAt || new Date().toISOString(),
       fin: null,
       statut: 'en_cours',

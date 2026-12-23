@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Repositories;
 
+use PrimeLogistics\Services\Livraison\Activites;
 use PrimeLogistics\Services\Livraison\Protocoles;
 
 /**
@@ -68,22 +69,24 @@ final class LivraisonsRepository extends Repository
         return $row;
     }
 
-    /** Initialise les 3 protocoles par défaut en v1 si l'entreprise n'en a encore aucun. */
-    public function initialiserProtocolesDefaut(): void
+    /**
+     * Crée en version 1 les protocoles d'une activité qui manquent à l'entreprise.
+     * Un protocole déjà présent (personnalisé ou non) n'est jamais écrasé.
+     */
+    public function initialiserProtocoles(string $activite): void
     {
-        $existants = $this->fetchOne(
-            'SELECT COUNT(*) AS total FROM protocoles WHERE entreprise_id = ?',
-            [$this->entreprise()]
-        );
-        if ((int) ($existants['total'] ?? 0) > 0) {
-            return;
-        }
-
-        self::enTransaction($this->pdo, function (): void {
-            foreach (['chargement_depot', 'produits_frais_magasin', 'depose_boutique'] as $code) {
+        self::enTransaction($this->pdo, function () use ($activite): void {
+            foreach (Activites::codesProtocoles($activite) as $code) {
+                $existant = $this->fetchOne(
+                    'SELECT COUNT(*) AS total FROM protocoles WHERE entreprise_id = ? AND code = ?',
+                    [$this->entreprise(), $code]
+                );
+                if ((int) ($existant['total'] ?? 0) > 0) {
+                    continue;
+                }
                 $def = Protocoles::defaut($code);
                 $this->run(
-                    'INSERT INTO protocoles (id, entreprise_id, code, nom, version, definition, actif)
+                    'INSERT IGNORE INTO protocoles (id, entreprise_id, code, nom, version, definition, actif)
                      VALUES (?, ?, ?, ?, 1, ?, 1)',
                     [
                         self::uuid(),
@@ -94,13 +97,34 @@ final class LivraisonsRepository extends Repository
                     ]
                 );
             }
+        });
+    }
 
+    /** Protocoles « Produits frais » et leurs rattachements, sans toucher à ceux qui existent. */
+    public function initialiserProtocolesDefaut(): void
+    {
+        self::enTransaction($this->pdo, function (): void {
+            $this->initialiserProtocoles(Activites::DEFAUT);
             $this->run(
                 "INSERT IGNORE INTO protocoles_types_points (entreprise_id, type_point, protocole_code)
                  VALUES (?, 'magasin', 'produits_frais_magasin'), (?, 'boutique', 'depose_boutique')",
                 [$this->entreprise(), $this->entreprise()]
             );
         });
+    }
+
+    /** Rattache les deux types de points aux protocoles de l'activité. */
+    public function rattacherTypesPoints(string $activite): void
+    {
+        $protocoles = Activites::definition($activite)['protocoles'];
+        foreach (['magasin', 'boutique'] as $type) {
+            $this->run(
+                'INSERT INTO protocoles_types_points (entreprise_id, type_point, protocole_code)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE protocole_code = VALUES(protocole_code)',
+                [$this->entreprise(), $type, $protocoles[$type]]
+            );
+        }
     }
 
     /** Crée une nouvelle version active d'un protocole et désactive les versions précédentes. */

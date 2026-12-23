@@ -48,6 +48,7 @@ import {
 import { getEntreprise } from '../auth.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { moveItem } from '../tour-reorder.js';
+import { aEnseigne, libelleTypePoint } from '../activite-config.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 
@@ -84,8 +85,8 @@ function exportTourType(tourType) {
         tourType.name,
         place.nom || splitLabel(place.label ?? '')[0],
         place.label ?? '',
-        place.type === 'boutique' ? 'Boutique' : 'Magasin',
-        place.type === 'boutique' ? '' : enseigneLabel(place.enseigne),
+        libelleTypePoint(place.type),
+        place.type === 'boutique' || !aEnseigne() ? '' : enseigneLabel(place.enseigne),
         place.window?.start ?? '',
         place.window?.end ?? '',
         place.telephone ?? '',
@@ -504,10 +505,10 @@ function pointRow(tourType, place, index, total, settings) {
   const [street, city] = splitLabel(place.label);
   const duration = stopDurationMin(place, settings);
   const learned = learnedDurationMin(place);
-  const kindLabel = place.type === 'boutique' ? `Boutique · ${duration} min` : `Magasin · ${duration} min`;
+  const kindLabel = `${libelleTypePoint(place.type)} · ${duration} min`;
   const label = windowLabel(place.window) || null;
   // Design LG : l'enseigne complète la ligne et le saut est nommé.
-  const enseigne = estBureau() && place.enseigne ? enseigneLabel(place.enseigne) : null;
+  const enseigne = estBureau() && aEnseigne() && place.enseigne ? enseigneLabel(place.enseigne) : null;
 
   const copy = el('span', { className: 'pl-tp__copy' }, [
     el('span', { className: 'pl-tp__name', text: place.nom || street || place.label }),
@@ -1407,7 +1408,7 @@ function renderTourTypeDetailBureau(root, state) {
         const skipped = skippedSet.has(place.id);
         const [street] = splitLabel(place.label);
         const nom = place.nom || street || place.label;
-        const typeTxt = place.type === 'boutique' ? 'Boutique' : 'Magasin';
+        const typeTxt = libelleTypePoint(place.type);
         const adresse = place.secondary || place.label || '';
         const sousTxt = [typeTxt, adresse].filter(Boolean).join(' · ');
         const tagTxt = !skipped ? libelleCreneauCourt(place.window) : '';

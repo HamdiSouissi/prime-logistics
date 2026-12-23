@@ -632,14 +632,6 @@ async function annulerFinSurPlace(snapshot, stopId) {
   setState({ liveTour: snapshot });
 }
 
-const FAILURE_REASONS = [
-  { id: 'absent', label: 'Absent' },
-  { id: 'address', label: 'Adresse introuvable' },
-  { id: 'access', label: 'Accès impossible' },
-  { id: 'refused', label: 'Refusé' },
-  { id: 'other', label: 'Autre' },
-];
-
 /** Ouvre l'écran dédié Échec (DESIGN §5.4) : motif radiogroup + note facultative. */
 export async function markFailed(stopId) {
   const current = getState();

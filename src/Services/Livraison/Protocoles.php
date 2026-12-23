@@ -47,12 +47,17 @@ final class Protocoles
     public const CONSERVATIONS_AUTORISEES = [30, 90, 180, 365];
 
     /**
-     * Définition par défaut d'un des 3 protocoles livrés en V1.4.
+     * Définition par défaut d'un protocole livré avec l'application.
      *
      * @return array<string, mixed>
      */
     public static function defaut(string $code): array
     {
+        $colis = Definitions\Colis::protocoles();
+        if (isset($colis[$code])) {
+            return $colis[$code];
+        }
+
         return match ($code) {
             'chargement_depot' => [
                 'code' => 'chargement_depot',

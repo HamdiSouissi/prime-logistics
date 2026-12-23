@@ -1,16 +1,19 @@
 // V1.4 — Écran administrateur « Type d'activité » (habillage identique à la fenêtre Réglages).
+// V1.7.0.1 : les lignes viennent du registre des activités envoyé par le serveur.
 import { clear, el } from '../ui/dom.js';
 import { apiRequest, formaterErreurApi } from '../api.js';
-import { getConfigLivraison, setConfigLivraison } from '../auth.js';
+import { chargerConfigLivraison, getConfigLivraison, majEntrepriseReglages, setConfigLivraison } from '../auth.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
+import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { activiteCourante } from '../activite-config.js';
 import { SCREENS, setState } from '../state.js';
 
 // Glyphes blancs 17 px (constantes du code : innerHTML autorisé).
 const g = (chemins) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${chemins}</svg>`;
 const GLYPHE = {
-  panier: g('<path d="M3 9h18l-1.5 10h-15z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/>'),
+  produits_frais: g('<path d="M3 9h18l-1.5 10h-15z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/>'),
   colis: g('<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>'),
-  restauration: g('<path d="M7 3v18M5 3v5a2 2 0 0 0 4 0V3"/><path d="M17 21V3c-2 1-3 4-3 7h3"/>'),
+  chr: g('<path d="M7 3v18M5 3v5a2 2 0 0 0 4 0V3"/><path d="M17 21V3c-2 1-3 4-3 7h3"/>'),
   pharmacie: g('<path d="M12 5v14M5 12h14"/>'),
   palettes: g('<path d="M6 5h12v10H6z"/><path d="M3 15h18M3 19h18M5 15v4M12 15v4M19 15v4"/>'),
   collecte: g('<path d="M12 19V6M6 12l6-6 6 6"/>'),
@@ -22,23 +25,8 @@ const GLYPHE = {
 const SVG_COCHE_RONDE = '<svg width="22" height="22" viewBox="0 0 24 24" role="img" aria-label="Sélectionné"><circle cx="12" cy="12" r="11" fill="#1C1C1E"/><path d="M7 12.5l3.2 3L17 9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SVG_COCHE_VERTE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1E9E43" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4L19 7"/></svg>';
 const SVG_CHEVRON = '<svg width="9" height="14" viewBox="0 0 10 16" fill="none" stroke="#B0B0B5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l6 6-6 6"/></svg>';
-
-const BIENTOT = [
-  { titre: 'Colis · dernier kilomètre', sous: 'Scan de colis, preuve de dépôt', glyphe: 'colis' },
-  { titre: 'Restauration / CHR', sous: 'Livraison de restaurants et cafés', glyphe: 'restauration' },
-  { titre: 'Pharmacie & santé', sous: 'Officines, chaîne du froid', glyphe: 'pharmacie' },
-  { titre: 'Messagerie palettes', sous: 'Palettes et quais de livraison', glyphe: 'palettes' },
-  { titre: 'Collecte & enlèvement', sous: 'Ramassage chez le client', glyphe: 'collecte' },
-  { titre: 'Personnalisé', sous: 'Votre propre déroulé', glyphe: 'personnalise' },
-];
-
-const INCLUS = [
-  'Chargement au dépôt : cagettes par point et 3 photos',
-  'Périmés retirés, photos de la vitrine',
-  'Mise en rayon et BL modifiable avec motif',
-  'Signature du responsable, livraison verrouillée',
-  'Rôle Préparateur et catalogue de produits',
-];
+const SVG_CADENAS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const NOMS_FORFAITS = { pro: 'Pro', frais: 'Frais & Magasins' };
 
 function svg(markup) {
   const gabarit = document.createElement('template');
@@ -47,7 +35,7 @@ function svg(markup) {
 }
 
 function carre(glyphe, ton) {
-  return el('span', { className: `ac-sq ac-sq--${ton}`, attrs: { 'aria-hidden': 'true' } }, [svg(GLYPHE[glyphe])]);
+  return el('span', { className: `ac-sq ac-sq--${ton}`, attrs: { 'aria-hidden': 'true' } }, [svg(GLYPHE[glyphe] ?? GLYPHE.personnalise)]);
 }
 
 function texte(titre, sous) {
@@ -58,75 +46,128 @@ function texte(titre, sous) {
 }
 
 let enCours = false;
+let rechargementDemande = false;
 
-/** Enregistre « Produits frais » si besoin ; renvoie false en cas d'échec. */
-async function choisirProduitsFrais() {
-  if (getConfigLivraison()?.activite === 'produits_frais') return true;
+/** Enregistre l'activité ; renvoie false en cas d'échec. */
+async function enregistrer(activite) {
   if (enCours) return false;
   enCours = true;
   try {
-    const maj = await apiRequest('activite.choisir', { activite: 'produits_frais' });
+    const maj = await apiRequest('activite.choisir', { activite: activite.code });
     setConfigLivraison(maj);
-    notifierBureau('Type d’activité enregistré : produits frais en magasin');
+    if (maj?.reglages) majEntrepriseReglages(maj.reglages);
+    notifierBureau(`Type d’activité enregistré : ${activite.nom}`);
     return true;
   } catch (err) {
-    notifierBureau(formaterErreurApi(err, 'Impossible d’enregistrer le type d’activité.'), { ton: 'danger' });
+    notifierBureau(err?.code === 'TOURNEES_EN_COURS'
+      ? 'Une tournée est en cours. Changez d’activité une fois toutes les tournées terminées.'
+      : formaterErreurApi(err, 'Impossible d’enregistrer le type d’activité.'), { ton: 'danger' });
     return false;
   } finally {
     enCours = false;
   }
 }
 
+function choisir(activite, root) {
+  const actuelle = getConfigLivraison()?.activite ?? null;
+  if (actuelle === activite.code) return;
+  const appliquer = async () => { if (await enregistrer(activite)) renderActivite(root); };
+  if (actuelle === null) {
+    void appliquer();
+    return;
+  }
+  ouvrirAlerte({
+    titre: `Passer à « ${activite.nom} » ?`,
+    message: 'Les prochaines livraisons suivront ce déroulé. Vos points, vos tournées et votre historique sont conservés.',
+    boutons: [
+      { libelle: 'Annuler', role: 'cancel' },
+      { libelle: 'Changer d’activité', onClick: () => { void appliquer(); } },
+    ],
+  });
+}
+
+function ligneActivite(activite, root) {
+  const choisie = getConfigLivraison()?.activite === activite.code;
+  const attrs = { role: 'radio', 'aria-checked': String(choisie) };
+
+  if (!activite.disponible) {
+    return el('div', { className: 'ac-row ac-row--haute', attrs: { ...attrs, 'aria-disabled': 'true' } }, [
+      carre(activite.code, 'gris'),
+      texte(activite.nom, activite.sous),
+      el('span', { className: 'ac-bientot', text: 'Bientôt' }),
+    ]);
+  }
+
+  const verrouillee = activite.autorisee === false && !choisie;
+  return el('button', {
+    type: 'button',
+    className: 'ac-row ac-row--haute',
+    attrs,
+    on: {
+      click: () => {
+        if (verrouillee) {
+          void import('../forfait.js').then((m) => m.ouvrirMonForfait());
+          return;
+        }
+        choisir(activite, root);
+      },
+    },
+  }, [
+    carre(activite.code, choisie ? 'vert' : (verrouillee ? 'gris' : 'noir')),
+    texte(activite.nom, activite.sous),
+    verrouillee
+      ? el('span', { className: 'ac-bientot' }, [svg(SVG_CADENAS), ` ${NOMS_FORFAITS[activite.forfait_requis] ?? 'Pro'}`])
+      : (choisie ? svg(SVG_COCHE_RONDE) : el('span', { className: 'ac-rond', attrs: { 'aria-hidden': 'true' } })),
+  ]);
+}
+
 export function renderActivite(root) {
   clear(root);
-  const choisi = getConfigLivraison()?.activite === 'produits_frais';
+  const cfg = getConfigLivraison();
+  const activites = Array.isArray(cfg?.activites) ? cfg.activites : [];
+
+  // Configuration en cache sans la liste : une relecture suffit.
+  if (!activites.length && !rechargementDemande) {
+    rechargementDemande = true;
+    void chargerConfigLivraison().then(() => { if (!root.hidden) renderActivite(root); });
+  }
+
+  const courante = activites.find((a) => a.code === cfg?.activite) ?? activites[0] ?? activiteCourante();
+  const resume = courante.resume ?? {};
 
   const tb = barreTitre({ titre: 'Type d’activité' });
 
-  const ligneChoisie = el('button', {
-    type: 'button',
-    className: 'ac-row ac-row--haute',
-    attrs: { role: 'radio', 'aria-checked': String(choisi) },
-    on: { click: async () => { if (await choisirProduitsFrais()) renderActivite(root); } },
-  }, [
-    carre('panier', 'vert'),
-    texte('Produits frais en magasin', 'Franprix, Monoprix, G20, restauration…'),
-    choisi ? svg(SVG_COCHE_RONDE) : el('span', { className: 'ac-rond', attrs: { 'aria-hidden': 'true' } }),
+  const ligneType = (type, glyphe, ton) => el('div', { className: 'ac-row' }, [
+    carre(glyphe, ton),
+    texte(courante.types?.[type]?.nom ?? ''),
+    el('span', { className: 'ac-val', text: resume[type] ? `${resume[type].nom} · ${resume[type].etapes} étapes` : '' }),
   ]);
-
-  const lignesBientot = BIENTOT.map((b) => el('div', {
-    className: 'ac-row ac-row--haute',
-    attrs: { role: 'radio', 'aria-checked': 'false', 'aria-disabled': 'true' },
-  }, [
-    carre(b.glyphe, 'gris'),
-    texte(b.titre, b.sous),
-    el('span', { className: 'ac-bientot', text: 'Bientôt' }),
-  ]));
 
   const corps = el('div', { className: 'win-body ac-body' }, [
     el('p', { className: 'ac-intro', text: 'Choisissez comment vos chauffeurs livrent. Le déroulé de chaque livraison s’adapte à ce choix.' }),
     el('p', { className: 'ac-cap', text: 'ACTIVITÉ' }),
-    el('div', { className: 'ac-gc', attrs: { role: 'radiogroup', 'aria-label': 'Type d’activité' } }, [ligneChoisie, ...lignesBientot]),
+    el('div', { className: 'ac-gc', attrs: { role: 'radiogroup', 'aria-label': 'Type d’activité' } }, activites.map((a) => ligneActivite(a, root))),
     el('p', { className: 'ac-cap', text: 'INCLUS DANS CETTE ACTIVITÉ' }),
-    el('div', { className: 'ac-gc' }, INCLUS.map((t) => el('div', { className: 'ac-row ac-row--inclus' }, [
+    el('div', { className: 'ac-gc' }, (courante.inclus ?? []).map((t) => el('div', { className: 'ac-row ac-row--inclus' }, [
       svg(SVG_COCHE_VERTE),
       el('span', { className: 'ac-txt', text: t }),
     ]))),
     el('p', { className: 'ac-cap', text: 'PROTOCOLE PAR TYPE DE POINT' }),
-    el('div', { className: 'ac-gc' }, [
-      el('div', { className: 'ac-row' }, [carre('magasin', 'noir'), texte('Magasin'), el('span', { className: 'ac-val', text: 'Produits frais · 4 étapes' })]),
-      el('div', { className: 'ac-row' }, [carre('boutique', 'gris'), texte('Boutique'), el('span', { className: 'ac-val', text: 'Dépose · 3 étapes' })]),
-    ]),
+    el('div', { className: 'ac-gc' }, [ligneType('magasin', 'magasin', 'noir'), ligneType('boutique', 'boutique', 'gris')]),
     el('div', { className: 'ac-gc' }, [
       el('button', {
         type: 'button',
         className: 'ac-row',
         on: {
           click: async () => {
-            if (await choisirProduitsFrais()) setState({ screen: SCREENS.PARAMETRES_LIVRAISON });
+            const actuelle = getConfigLivraison()?.activite;
+            if (!actuelle || actuelle === 'depose') {
+              if (courante.autorisee === false || !(await enregistrer(courante))) return;
+            }
+            setState({ screen: SCREENS.PARAMETRES_LIVRAISON });
           },
         },
-      }, [carre('reglages', 'bleu'), texte('Paramètres de livraison', 'Étapes obligatoires, motifs du BL, photos'), svg(SVG_CHEVRON)]),
+      }, [carre('reglages', 'bleu'), texte('Paramètres de livraison', 'Étapes obligatoires, motifs, photos'), svg(SVG_CHEVRON)]),
     ]),
   ]);
 

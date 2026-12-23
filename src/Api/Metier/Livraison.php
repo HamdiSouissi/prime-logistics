@@ -11,6 +11,8 @@ use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\MediasRepository;
 use PrimeLogistics\Repositories\PreparationsRepository;
+use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Services\Livraison\Activites;
 use PrimeLogistics\Services\Livraison\MoteurProtocole;
 use PrimeLogistics\Services\Livraison\Protocoles;
 
@@ -42,7 +44,7 @@ $livraisonUuidValide = static function (mixed $val): ?string {
         : null;
 };
 
-$livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId, string $forfait = 'interne'): array {
+$livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId, string $forfait = 'interne', bool $admin = false): array {
     $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
     if ($entreprise === null) {
         Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
@@ -57,65 +59,84 @@ $livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId, s
     $niveau = CatalogueForfaits::aFonction($forfait, 'magasin')
         ? 'complet'
         : (CatalogueForfaits::aFonction($forfait, 'preuves') ? 'preuves' : 'simple');
-    if ($niveau === 'preuves') {
-        $repo = new LivraisonsRepository($pdo, $entrepriseId);
-        $repo->initialiserProtocolesDefaut();
-        $depose = $repo->protocolesActifs()['depose_boutique'] ?? null;
-        $depose = $depose === null ? null : [
-            'id' => $depose['id'],
-            'version' => $depose['version'],
-            'definition' => $depose['definition'],
-        ];
-
-        return [
-            'niveau' => $niveau,
-            'activite' => $activite ?? 'depose',
-            'protocoles' => ['chargement' => null, 'magasin' => $depose, 'boutique' => $depose],
-            'motifs_bl' => $motifsBl,
-            'photos_conservation_j' => $conservation,
-        ];
-    }
-
-    if ($activite === null || $niveau === 'simple') {
-        return [
-            'niveau' => $niveau,
-            'activite' => null,
-            'protocoles' => null,
-            'motifs_bl' => $motifsBl,
-            'photos_conservation_j' => $conservation,
-        ];
-    }
-
-    $repo = new LivraisonsRepository($pdo, $entrepriseId);
-    $actifs = $repo->protocolesActifs();
-    $rattachements = $repo->rattachementsTypesPoints();
 
     $formater = static function (?array $p): ?array {
-        if ($p === null) {
-            return null;
-        }
-
-        return [
+        return $p === null ? null : [
             'id' => $p['id'],
             'version' => $p['version'],
             'definition' => $p['definition'],
         ];
     };
 
-    $codeMagasin = $rattachements['magasin'] ?? 'produits_frais_magasin';
-    $codeBoutique = $rattachements['boutique'] ?? 'depose_boutique';
+    // V1.7.0.1 : définition de l'activité et, pour l'administrateur, la liste des activités.
+    $repondre = static function (array $reponse) use ($pdo, $entrepriseId, $activite, $forfait, $admin): array {
+        $reponse['activite_def'] = Activites::definition($activite);
+        if ($admin) {
+            $actifs = (new LivraisonsRepository($pdo, $entrepriseId))->protocolesActifs();
+            $reponse['activites'] = array_map(static function (array $def) use ($forfait, $actifs): array {
+                $def['autorisee'] = CatalogueForfaits::aFonction($forfait, (string) $def['fonction']);
+                $def['forfait_requis'] = CatalogueForfaits::forfaitRequis((string) $def['fonction']);
+                $resume = [];
+                foreach (['magasin', 'boutique'] as $type) {
+                    $code = $def['protocoles'][$type] ?? null;
+                    if ($code === null) {
+                        continue;
+                    }
+                    $proto = $actifs[$code]['definition'] ?? Protocoles::defaut($code);
+                    $resume[$type] = ['nom' => (string) ($proto['nom'] ?? $code), 'etapes' => count($proto['etapes'] ?? [])];
+                }
+                $def['resume'] = $resume;
 
-    return [
+                return $def;
+            }, Activites::toutes());
+        }
+
+        return $reponse;
+    };
+
+    if ($niveau === 'preuves' && $activite !== 'colis') {
+        $repo = new LivraisonsRepository($pdo, $entrepriseId);
+        $repo->initialiserProtocolesDefaut();
+        $depose = $formater($repo->protocolesActifs()['depose_boutique'] ?? null);
+
+        return $repondre([
+            'niveau' => $niveau,
+            'activite' => $activite ?? 'depose',
+            'protocoles' => ['chargement' => null, 'magasin' => $depose, 'boutique' => $depose],
+            'motifs_bl' => $motifsBl,
+            'photos_conservation_j' => $conservation,
+        ]);
+    }
+
+    if ($activite === null || $niveau === 'simple') {
+        return $repondre([
+            'niveau' => $niveau,
+            'activite' => null,
+            'protocoles' => null,
+            'motifs_bl' => $motifsBl,
+            'photos_conservation_j' => $conservation,
+        ]);
+    }
+
+    $repo = new LivraisonsRepository($pdo, $entrepriseId);
+    if ($niveau === 'preuves') {
+        $repo->initialiserProtocoles($activite);
+    }
+    $actifs = $repo->protocolesActifs();
+    $rattachements = $repo->rattachementsTypesPoints();
+    $codes = Activites::definition($activite)['protocoles'];
+
+    return $repondre([
         'niveau' => $niveau,
         'activite' => $activite,
         'protocoles' => [
-            'chargement' => $formater($actifs['chargement_depot'] ?? null),
-            'magasin' => $formater($actifs[$codeMagasin] ?? null),
-            'boutique' => $formater($actifs[$codeBoutique] ?? null),
+            'chargement' => $formater($actifs[$codes['chargement']] ?? null),
+            'magasin' => $formater($actifs[$rattachements['magasin'] ?? $codes['magasin']] ?? null),
+            'boutique' => $formater($actifs[$rattachements['boutique'] ?? $codes['boutique']] ?? null),
         ],
         'motifs_bl' => $motifsBl,
         'photos_conservation_j' => $conservation,
-    ];
+    ]);
 };
 
 $livraisonValiderMedias = static function (mixed $rawMedias) use ($livraisonDateSql, $livraisonUuidValide): array {
@@ -168,7 +189,8 @@ $router->register('livraison.config', static function (Request $request) use ($s
     Response::success($livraisonConstruireConfig(
         $pdo,
         (string) $session['entreprise_id'],
-        (string) ($session['forfaitLigne']['forfait'] ?? 'interne')
+        (string) ($session['forfaitLigne']['forfait'] ?? 'interne'),
+        (string) $session['utilisateur']['role'] === 'admin'
     ));
 });
 
@@ -176,19 +198,93 @@ $router->register('activite.choisir', static function (Request $request) use ($s
     $session = $sessionOuRefusee(['admin']);
     $payload = $request->json();
     $activite = is_string($payload['activite'] ?? null) ? trim((string) $payload['activite']) : '';
-    if ($activite !== Protocoles::ACTIVITE_PRODUITS_FRAIS) {
+    if (!Activites::disponible($activite)) {
         Response::error('INVALID_ACTIVITY', 'Type d’activité inconnu.', 400);
+    }
+
+    $forfait = (string) ($session['forfaitLigne']['forfait'] ?? 'interne');
+    $nouvelle = Activites::definition($activite);
+    $fonction = (string) $nouvelle['fonction'];
+    if (!CatalogueForfaits::aFonction($forfait, $fonction)) {
+        $requis = CatalogueForfaits::forfaitRequis($fonction);
+        Response::error(
+            'FORFAIT_FONCTION',
+            'Cette fonction demande le forfait ' . CatalogueForfaits::nom($requis) . '.',
+            403,
+            ['fonction' => $fonction, 'forfait' => $requis]
+        );
     }
 
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
-    (new EntreprisesRepository($pdo, $entrepriseId))->definirActivite($activite);
-    (new LivraisonsRepository($pdo, $entrepriseId))->initialiserProtocolesDefaut();
+    $entreprises = new EntreprisesRepository($pdo, $entrepriseId);
+    $entreprise = $entreprises->find();
+    if ($entreprise === null) {
+        Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
+    }
+    $ancienne = Activites::definition($entreprise['activite'] ?? null);
+    $change = $ancienne['code'] !== $activite;
 
-    Response::success($livraisonConstruireConfig($pdo, $entrepriseId));
+    if ($change) {
+        $st = $pdo->prepare("SELECT 1 FROM tournees WHERE entreprise_id = ? AND statut = 'en_cours' LIMIT 1");
+        $st->execute([$entrepriseId]);
+        if ($st->fetchColumn() !== false) {
+            Response::error('TOURNEES_EN_COURS', 'Une tournée est en cours. Changez d’activité une fois toutes les tournées terminées.', 409);
+        }
+    }
+
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprises, $entreprise, $activite, $ancienne, $nouvelle, $change): void {
+        $entreprises->definirActivite($activite);
+        $repo = new LivraisonsRepository($pdo, $entrepriseId);
+        $repo->initialiserProtocoles($activite);
+        $repo->rattacherTypesPoints($activite);
+
+        if (!$change) {
+            return;
+        }
+        // Une durée d'arrêt n'est remplacée que si elle vaut encore la valeur par défaut de l'ancienne activité.
+        $durees = [];
+        foreach (['magasin', 'boutique'] as $type) {
+            $champ = 'duree_' . $type . '_min';
+            $actuelle = (int) ($entreprise[$champ] ?? 0);
+            $defauts = [(int) $ancienne['types'][$type]['duree']];
+            // 10 min : valeur posée par la base à la création de l'entreprise (boutique).
+            if ($ancienne['code'] === Activites::DEFAUT && $type === 'boutique') {
+                $defauts[] = 10;
+            }
+            if (in_array($actuelle, $defauts, true)) {
+                $durees[$champ] = (int) $nouvelle['types'][$type]['duree'];
+            }
+        }
+        $entreprises->saveSettings($durees);
+    });
+
+    $maj = $entreprises->find();
+    Response::success($livraisonConstruireConfig($pdo, $entrepriseId, $forfait, true) + ['reglages' => [
+        'dureeMagasinMin' => (int) ($maj['duree_magasin_min'] ?? 20),
+        'dureeBoutiqueMin' => (int) ($maj['duree_boutique_min'] ?? 10),
+    ]]);
 });
 
-$router->register('protocoles.parametres', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+/** Protocoles de l'activité courante, dans l'ordre chargement, magasin, boutique, avec leur titre. */
+$livraisonProtocolesActivite = static function (LivraisonsRepository $repo, ?string $activite): array {
+    $def = Activites::definition($activite);
+    $actifs = $repo->protocolesActifs();
+    $titres = [
+        'chargement' => 'Chargement au dépôt',
+        'magasin' => $def['types']['magasin']['nom'],
+        'boutique' => $def['types']['boutique']['nom'],
+    ];
+    $liste = [];
+    foreach ($titres as $cle => $titre) {
+        $code = (string) $def['protocoles'][$cle];
+        $liste[$code] = isset($actifs[$code]) ? $actifs[$code] + ['titre' => $titre, 'type' => $cle] : null;
+    }
+
+    return $liste;
+};
+
+$router->register('protocoles.parametres', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonProtocolesActivite): void {
     $session = $sessionOuRefusee(['admin']);
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
@@ -196,22 +292,18 @@ $router->register('protocoles.parametres', static function (Request $request) us
     if ($entreprise === null) {
         Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
     }
-    $repo = new LivraisonsRepository($pdo, $entrepriseId);
-    $actifs = $repo->protocolesActifs();
+    $activite = $entreprise['activite'] ?? null;
 
     Response::success([
-        'activite' => $entreprise['activite'] ?? null,
-        'protocoles' => [
-            'chargement_depot' => $actifs['chargement_depot'] ?? null,
-            'produits_frais_magasin' => $actifs['produits_frais_magasin'] ?? null,
-            'depose_boutique' => $actifs['depose_boutique'] ?? null,
-        ],
+        'activite' => $activite,
+        'activite_def' => Activites::definition($activite),
+        'protocoles' => $livraisonProtocolesActivite(new LivraisonsRepository($pdo, $entrepriseId), $activite),
         'motifs_bl' => Protocoles::motifsPourEntreprise($entreprise),
         'photos_conservation_j' => (int) ($entreprise['photos_conservation_j'] ?? 90),
     ]);
 });
 
-$router->register('protocoles.parametres.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+$router->register('protocoles.parametres.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonProtocolesActivite): void {
     $session = $sessionOuRefusee(['admin']);
     $payload = $request->json();
     $pdo = $pdoDeSession($session);
@@ -302,13 +394,10 @@ $router->register('protocoles.parametres.save', static function (Request $reques
 
     (new EntreprisesRepository($pdo, $entrepriseId))->saveParametresLivraison($motifs, $conservation);
 
-    $actifsMaj = $repo->protocolesActifs();
     Response::success([
-        'protocoles' => [
-            'chargement_depot' => $actifsMaj['chargement_depot'] ?? null,
-            'produits_frais_magasin' => $actifsMaj['produits_frais_magasin'] ?? null,
-            'depose_boutique' => $actifsMaj['depose_boutique'] ?? null,
-        ],
+        'activite' => $entreprise['activite'],
+        'activite_def' => Activites::definition($entreprise['activite']),
+        'protocoles' => $livraisonProtocolesActivite($repo, $entreprise['activite']),
         'motifs_bl' => $motifs,
         'photos_conservation_j' => $conservation,
     ]);

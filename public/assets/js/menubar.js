@@ -43,6 +43,7 @@ import {
   marquerToutLu,
 } from './menubar-notifs.js';
 import { dateLocaleIso } from './ui/format.js';
+import { utilise } from './activite-config.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
@@ -658,7 +659,7 @@ function itemsMenuPoints() {
 }
 
 function itemsMenuProduits() {
-  if (!produitsMenuAutorise()) return [];
+  if (!produitsMenuAutorise() || !utilise('produits')) return [];
   const okPrepa = preparationAutorise();
   return [
     {
@@ -1984,7 +1985,7 @@ export function majBarreMenus(state = null, compteurs = null) {
   if (!nav) return;
 
   const okPlan = planningAutorise();
-  const okProduits = produitsMenuAutorise();
+  const okProduits = produitsMenuAutorise() && utilise('produits');
   for (const entree of entreesMenusGauche) {
     if (entree.id === 'planning' || entree.id === 'points') {
       entree.wrap.hidden = !okPlan;

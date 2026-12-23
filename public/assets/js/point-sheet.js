@@ -10,6 +10,7 @@ import { getPlaces, loadSettings, saveLiveTour } from './storage.js';
 import { getState, setState } from './state.js';
 import { compteur } from './livraison/ui.js';
 import { openNavigationTo } from './live-actions.js';
+import { aEnseigne, libelleTypePoint } from './activite-config.js';
 
 const STATUS_TEXT = {
   pending: 'À livrer',
@@ -90,7 +91,7 @@ export async function openPointSheet(stop, details = {}) {
   const { nom, adresse } = nomArret(data);
   const title = nom || 'Point de livraison';
   const isShop = data.type === 'boutique';
-  const subtitle = [isShop ? 'Boutique' : 'Magasin', isShop ? '' : enseigneLabel(data.enseigne)]
+  const subtitle = [libelleTypePoint(data.type), isShop || !aEnseigne() ? '' : enseigneLabel(data.enseigne)]
     .filter(Boolean).join(' · ');
 
   const status = details.status ?? data.status ?? '';

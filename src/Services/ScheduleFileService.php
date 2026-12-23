@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services;
 
 use InvalidArgumentException;
+use PrimeLogistics\Services\Livraison\Activites;
 use RuntimeException;
 use ZipArchive;
 
@@ -41,10 +42,10 @@ final class ScheduleFileService
      *
      * @return array{rows: list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string, lat: ?float, lng: ?float}>, count: int}
      */
-    public function parse(string $filename, string $bytes): array
+    public function parse(string $filename, string $bytes, ?string $activite = null): array
     {
         $table = $this->parseTable($filename, $bytes, self::MAX_BYTES);
-        $rows = $this->normalize($table);
+        $rows = $this->normalize($table, $activite);
         if (count($rows) > self::MAX_ROWS) {
             throw new InvalidArgumentException('Le fichier contient plus de ' . self::MAX_ROWS . ' lignes.');
         }
@@ -331,8 +332,11 @@ final class ScheduleFileService
      * @param list<list<string>> $table
      * @return list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string, lat: ?float, lng: ?float}>
      */
-    private function normalize(array $table): array
+    private function normalize(array $table, ?string $activite = null): array
     {
+        // Libellés de l'activité ; « Magasin » et « Boutique » restent toujours compris.
+        $libelleBoutique = mb_strtolower((string) Activites::definition($activite)['types']['boutique']['nom']);
+
         // Trouve la ligne d'en-têtes (colonne Adresse obligatoire).
         $headerIndex = -1;
         $columns = [];
@@ -373,7 +377,7 @@ final class ScheduleFileService
                 continue;
             }
             $type = mb_strtolower(trim($get('type')));
-            $type = str_contains($type, 'bout') ? 'boutique' : 'magasin';
+            $type = str_contains($type, 'bout') || str_starts_with($type, $libelleBoutique) ? 'boutique' : 'magasin';
             $enseigne = $this->normalizeEnseigne(trim($get('enseigne')));
             $numero = mb_substr(trim($get('numero')), 0, 30);
             $rows[] = [
@@ -481,7 +485,7 @@ final class ScheduleFileService
      * Lignes d'exemple du modèle téléchargeable.
      * @return list<list<string>>
      */
-    public static function modelRows(): array
+    public static function modelRows(?string $activite = null): array
     {
         return [
             self::HEADERS,

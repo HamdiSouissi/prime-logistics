@@ -7,6 +7,7 @@ import { getPlaces, putPlace, makeId, normalizeSearchKey } from './storage.js';
 import { show } from './ui/island.js';
 import { splitLabel } from './ui/clarte.js';
 import { normalizeContact, normalizePlaceName, proposePlaceName } from './v11.js';
+import { libelleTypePoint } from './activite-config.js';
 
 const LOT = 10;
 const ESSAIS_429 = 3;
@@ -523,7 +524,7 @@ export function historyExportTable(tours, placesById = new Map(), options = {}) 
         stop.nom || known?.nom || splitLabel(stop.label ?? '')[0],
         stop.numero || known?.numero || '',
         stop.label ?? '',
-        (known?.type ?? stop.type) === 'boutique' ? 'Boutique' : 'Magasin',
+        (known?.type ?? stop.type) === 'boutique' ? libelleTypePoint('boutique') : libelleTypePoint('magasin'),
         known?.enseigne ?? stop.enseigne ?? '',
         windowText(known?.window ?? stop.window),
         timeLabel(eta),

@@ -16,6 +16,7 @@ import {
 } from '../livraison/ui.js';
 import { ouvrirScanner } from '../livraison/scan.js';
 import { ouvrirNouveauProduit, rechercherProduits, trouverParCode } from '../livraison/produits.js';
+import { utilise } from '../activite-config.js';
 
 
 // Pont vers IndexedDB (branché au Lot 9 par stockage.js).
@@ -747,6 +748,13 @@ async function dessiner(root) {
 
 export function renderPreparation(root) {
   racineCourante = root;
+  if (!utilise('preparation')) {
+    clear(root);
+    root.append(el('div', { className: 'sheet-scroll' }, [
+      el('p', { className: 'lv-cap', style: { textAlign: 'center', padding: '24px' }, text: 'La préparation n’est pas utilisée avec cette activité.' }),
+    ]));
+    return;
+  }
   void dessiner(root);
   if (!semaineData && !chargement) {
     void chargerSemaine(lundiCourant);

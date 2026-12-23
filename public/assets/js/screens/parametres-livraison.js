@@ -8,15 +8,23 @@ import { openActionSheet } from '../ui/action-sheet.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { SCREENS, setState } from '../state.js';
 
-const PROTOCOLES_ORDRE = [
-  { code: 'chargement_depot', titre: 'CHARGEMENT' },
-  { code: 'produits_frais_magasin', titre: 'LIVRAISON MAGASIN' },
-  { code: 'depose_boutique', titre: 'LIVRAISON BOUTIQUE' },
-];
-
 const BLOCS_MODIFIABLES = new Set(['photo', 'compteur_par_point', 'saisie_produits', 'liste_bl_modifiable']);
 
 let donnees = null;
+
+/** Protocoles de l'activité, dans l'ordre reçu du serveur : [{ code, type, titre }]. */
+function protocolesAffiches() {
+  return Object.entries(donnees?.protocoles ?? {})
+    .filter(([, proto]) => proto?.definition)
+    .map(([code, proto]) => ({
+      code,
+      type: proto.type,
+      nom: proto.definition.nom ?? proto.nom,
+      etapes: (proto.definition.etapes || []).length,
+      libelle: proto.titre ?? code,
+      titre: proto.type === 'chargement' ? 'CHARGEMENT' : `LIVRAISON ${String(proto.titre ?? code).toUpperCase()}`,
+    }));
+}
 let etapeOuverte = null; // clé `${codeProtocole}:${codeEtape}`
 let etatSave = 'ok'; // 'ok' | 'saving' | 'error'
 let timerSave = 0;
@@ -26,7 +34,7 @@ let racineCourante = null;
 
 function libelleAction(action) {
   if (action.bloc === 'resume') return 'Résumé';
-  if (action.bloc === 'texte') return 'Nom du responsable';
+  if (action.bloc === 'texte') return action.code === 'responsable' ? 'Nom du responsable' : String(action.libelle || 'Texte');
   if (action.bloc === 'signature') return 'Signature';
   const raw = String(action.libelle || '');
   if (action.bloc === 'photo') {
@@ -76,7 +84,7 @@ function planifierSauvegarde() {
 async function executerSauvegarde() {
   if (!donnees) return;
   const obligatoires = {};
-  for (const { code } of PROTOCOLES_ORDRE) {
+  for (const { code } of protocolesAffiches()) {
     const proto = donnees.protocoles?.[code];
     if (!proto?.definition) continue;
     obligatoires[code] = {};
@@ -107,11 +115,10 @@ async function executerSauvegarde() {
     if (cfg) {
       setConfigLivraison({
         ...cfg,
-        protocoles: {
-          chargement: res?.protocoles?.chargement_depot ?? cfg.protocoles?.chargement,
-          magasin: res?.protocoles?.produits_frais_magasin ?? cfg.protocoles?.magasin,
-          boutique: res?.protocoles?.depose_boutique ?? cfg.protocoles?.boutique,
-        },
+        protocoles: Object.fromEntries(['chargement', 'magasin', 'boutique'].map((type) => [
+          type,
+          Object.values(res?.protocoles ?? {}).find((proto) => proto?.type === type) ?? cfg.protocoles?.[type] ?? null,
+        ])),
         motifs_bl: donnees.motifs_bl,
         photos_conservation_j: donnees.photos_conservation_j,
       });
@@ -326,28 +333,25 @@ function dessiner(root) {
 
   const corps = el('div', { className: 'win-body lv-body' }, [
     el('p', { className: 'lv-cap', text: 'PROTOCOLE PAR TYPE DE POINT' }),
-    el('div', { className: 'lv-card' }, [
-      el('div', { className: 'lv-row' }, [
-        el('span', { className: 'lv-tag t-k', text: 'Magasin' }),
-        el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: 'Produits frais' })]),
-        el('span', { className: 'lv-sub', text: '4 étapes' }),
-      ]),
-      el('div', { className: 'lv-row' }, [
-        el('span', { className: 'lv-tag t-n', text: 'Boutique' }),
-        el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: 'Dépose' })]),
-        el('span', { className: 'lv-sub', text: '3 étapes' }),
-      ]),
-    ]),
+    el('div', { className: 'lv-card' }, protocolesAffiches()
+      .filter((item) => item.type !== 'chargement')
+      .map((item) => el('div', { className: 'lv-row' }, [
+        el('span', { className: `lv-tag ${item.type === 'magasin' ? 't-k' : 't-n'}`, text: item.libelle }),
+        el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: item.nom })]),
+        el('span', { className: 'lv-sub', text: `${item.etapes} étapes` }),
+      ]))),
   ]);
 
-  for (const item of PROTOCOLES_ORDRE) {
+  for (const item of protocolesAffiches()) {
     const bloc = construireBlocProtocole(item);
     if (bloc) corps.append(...bloc);
   }
 
+  // Les motifs d'écart du BL n'existent que pour les activités avec des produits.
+  if (donnees.activite_def?.modules?.produits !== false) {
+    corps.append(el('p', { className: 'lv-cap', text: 'MOTIFS D’ÉCART DU BL' }), construireCarteMotifs());
+  }
   corps.append(
-    el('p', { className: 'lv-cap', text: 'MOTIFS D’ÉCART DU BL' }),
-    construireCarteMotifs(),
     el('div', { className: 'lv-card' }, [
       el('button', {
         type: 'button',

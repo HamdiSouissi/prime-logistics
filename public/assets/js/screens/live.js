@@ -24,6 +24,7 @@ import { iconeLv } from '../livraison/ui.js';
 import { fitCurrentBounds } from '../map.js';
 import { nomArret } from '../v11.js';
 import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
+import { libelleTypePoint } from '../activite-config.js';
 
 /** Recadre la carte quand l'animation d'entrée du panneau est finie : la géométrie est alors stable. */
 function fitAfterEntryAnimation() {
@@ -981,7 +982,7 @@ function pauseSubtitle(tour) {
 
 function pauseNextType(stop) {
   const win = stop.window ?? null;
-  const label = stop.type === 'boutique' ? 'Boutique' : 'Magasin';
+  const label = libelleTypePoint(stop.type);
   const winText = windowLabel(win) ? ` · ${windowLabel(win)}` : '';
   return `${label}${winText}`;
 }

@@ -11,6 +11,7 @@ import { confirmDialog } from '../ui/dialog.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneLabel } from '../v11.js';
 import { dateLocaleIso } from '../ui/format.js';
+import { aEnseigne, libelleTypePoint } from '../activite-config.js';
 
 const ENSEIGNE_LABELS = {
   'carrefour-city': 'Carrefour City',
@@ -204,8 +205,13 @@ function rowFoundSummary(found, review) {
   ]);
 }
 
+function typeDeLigne(row) {
+  if (row.type === 'boutique' || !aEnseigne()) return libelleTypePoint(row.type);
+  return `${libelleTypePoint('magasin')} · ${ENSEIGNE_LABELS[row.enseigne] ?? 'Autre'}`;
+}
+
 function rowFound(row) {
-  const typeLabel = row.type === 'boutique' ? 'Boutique' : `Magasin · ${ENSEIGNE_LABELS[row.enseigne] ?? 'Autre'}`;
+  const typeLabel = typeDeLigne(row);
   return el('div', { className: 'pl-ir__row' }, [
     el('span', { className: 'pl-ir__dot pl-ir__dot--ok' }, [icon('check', 13, { stroke: 3 })]),
     el('div', { className: 'pl-ir__body' }, [
@@ -303,8 +309,8 @@ function ligneExport(tournee, place) {
     place.nom ?? '',
     place.numero ?? '',
     place.adresse ?? '',
-    place.type === 'boutique' ? 'Boutique' : 'Magasin',
-    place.type === 'boutique' ? '' : enseigneLabel(place.enseigne),
+    libelleTypePoint(place.type),
+    place.type === 'boutique' || !aEnseigne() ? '' : enseigneLabel(place.enseigne),
     place.creneau_debut ?? '',
     place.creneau_fin ?? '',
     place.telephone ?? '',
@@ -374,7 +380,7 @@ function ligneControleBureau(row, rowIndex, etat) {
   const nom = row.name || row.proposedName || 'Point sans nom';
   let tagCls = 'imp-tag--ok';
   let tagTxt = 'Trouvée';
-  let sous = `${row.type === 'boutique' ? 'Boutique' : `Magasin · ${ENSEIGNE_LABELS[row.enseigne] ?? 'Autre'}`}${row.window_start || row.window_end ? ` · ${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : ''}`;
+  let sous = `${typeDeLigne(row)}${row.window_start || row.window_end ? ` · ${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : ''}`;
   let boutonAction = null;
 
   if (etat !== 'found') {

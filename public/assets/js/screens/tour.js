@@ -22,6 +22,7 @@ import { dateTitre } from '../chauffeur-lg.js';
 import { ouvrirHeureDepart } from '../ui/lg-depart.js';
 import { enregistrerOrdreAffectation } from '../affectations.js';
 import { estEnLigne } from '../connectivite.js';
+import { libelleTypePoint } from '../activite-config.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
@@ -135,7 +136,7 @@ function lateBanner(state, tour) {
 
 /** « Carrefour City » — libellé d'enseigne (source unique v11.js). */
 function enseigneLabel(id) {
-  if (id === 'boutique') return 'Boutique';
+  if (id === 'boutique') return libelleTypePoint('boutique');
   return ENSEIGNES.find((item) => item.id === id)?.label ?? 'Autre';
 }
 
@@ -208,7 +209,7 @@ function formatWait(minutes) {
 
 /** Sous-ligne d'un arrêt : type, attente ou retard de créneau (maquette L5). */
 function stopSubline(stop, detail) {
-  const typeLabel = stop.type === 'boutique' ? 'Boutique' : 'Magasin';
+  const typeLabel = libelleTypePoint(stop.type);
   const bits = [typeLabel];
   if (detail) {
     const win = stop.window ?? {};
@@ -523,7 +524,7 @@ function editContext(state) {
 
 /** Titre de la liste + bouton « ⇅ Réorganiser » et, si l'ordre est personnalisé, le lien de retour. */
 function orderSection(state, custom, settings = {}) {
-  const durations = `magasin ${settings.durationMagasin ?? 20} min · boutique ${settings.durationBoutique ?? 5} min`;
+  const durations = `${libelleTypePoint('magasin').toLowerCase()} ${settings.durationMagasin ?? 20} min · ${libelleTypePoint('boutique').toLowerCase()} ${settings.durationBoutique ?? 5} min`;
   const aside = `${durations}`;
   const tour = state.tour;
   const canEdit = tour.order.length > 1 && state.liveTour?.status !== 'in_progress';

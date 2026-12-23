@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services\Statistiques;
 
 use PrimeLogistics\Services\AiServiceFactory;
+use PrimeLogistics\Services\Livraison\Activites;
 use PrimeLogistics\Support\FileCache;
 
 /**
@@ -27,7 +28,10 @@ final class Recommandations extends Base
             return ['assez_historique' => false, 'historique_jours' => $jours, 'recommandations' => []];
         }
 
-        $items = array_merge($this->journeeLongue($f), $this->echecsMagasin($f), $this->produitsPerimes($f), $this->chargementLong($f));
+        // V1.7.0.1 : pas de constat sur les périmés pour une activité qui n'en a pas.
+        $activite = $this->ligne('SELECT activite FROM entreprises WHERE id = ?', [$f->entrepriseId])['activite'] ?? null;
+        $perimes = Activites::definition($activite)['modules']['perimes'] ? $this->produitsPerimes($f) : [];
+        $items = array_merge($this->journeeLongue($f), $this->echecsMagasin($f), $perimes, $this->chargementLong($f));
         $ignorees = array_column($this->lignes(
             'SELECT cle FROM stats_recos_ignorees WHERE entreprise_id = ? AND utilisateur_id = ? AND ignore_jusqu_au > NOW()',
             [$f->entrepriseId, $utilisateurId]

@@ -9,6 +9,7 @@ import {
   anneauJournee, barres, courbePonctualite, dateCourte, duree, ecartMin, evolution,
   grilleRetards, miniCourbe, nombre, pct, pointNoir, svg,
 } from './statistiques-graphiques.js';
+import { utilise } from '../activite-config.js';
 
 const PERIODES = [['7j', '7 jours'], ['30j', '30 jours'], ['3m', '3 mois'], ['annee', 'Année']];
 const SECTIONS = [
@@ -19,6 +20,10 @@ const SECTIONS = [
   { cle: 'produits', libelle: 'Produits & périmés', court: 'Produits & périmés', icone: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8' },
   { cle: 'recommandations', libelle: 'Recommandations', court: 'Recommandations', icone: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z' },
 ];
+/** Sections proposées pour l'activité de l'entreprise. */
+function sectionsUtiles() {
+  return SECTIONS.filter((s) => s.cle !== 'produits' || utilise('perimes'));
+}
 const ACTIONS_API = {
   tournees: 'stats.tournees', chauffeurs: 'stats.chauffeurs', magasins: 'stats.magasins',
   produits: 'stats.produits', recommandations: 'stats.recommandations', apercu: 'stats.apercu',
@@ -530,11 +535,11 @@ function exporter() {
 
 function construire(root) {
   etat.monte = true;
-  const boutonsSection = SECTIONS.map((s) => el('button', {
+  const boutonsSection = sectionsUtiles().map((s) => el('button', {
     className: 'st-nav', dataset: { section: s.cle }, attrs: { type: 'button' },
     on: { click: () => choisirSection(s.cle) },
   }, [icone(s.icone), el('span', { text: s.libelle })]));
-  const onglets = SECTIONS.map((s) => el('button', {
+  const onglets = sectionsUtiles().map((s) => el('button', {
     className: 'st-nav st-pastille', dataset: { section: s.cle }, text: s.court, attrs: { type: 'button' },
     on: { click: () => choisirSection(s.cle) },
   }));

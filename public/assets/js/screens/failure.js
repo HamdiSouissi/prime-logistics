@@ -13,14 +13,7 @@ import { arretPourSync, enregistrerEvenement, retirerEvenement } from '../sync-q
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-
-export const FAILURE_REASONS = [
-  { id: 'absent', label: 'Absent' },
-  { id: 'address', label: 'Adresse introuvable' },
-  { id: 'access', label: 'Accès impossible' },
-  { id: 'refused', label: 'Refusé' },
-  { id: 'other', label: 'Autre' },
-];
+import { motifsEchec } from '../activite-config.js';
 
 /** Radiogroup « MOTIF » : choix en gras + coche noire à droite (maquette D7). */
 function reasonsGroup(initial, onChange) {
@@ -32,7 +25,7 @@ function reasonsGroup(initial, onChange) {
       item.classList.toggle('is-chosen', chosen);
     });
   };
-  FAILURE_REASONS.forEach((reason) => {
+  motifsEchec().forEach((reason) => {
     group.append(el('button', {
       type: 'button',
       className: 'pl-radio__item',
@@ -121,7 +114,7 @@ export async function confirmFailure(reasonId, note) {
   const liveTour = current.liveTour;
   if (!stop || !liveTour) return;
 
-  const reason = FAILURE_REASONS.find((item) => item.id === reasonId);
+  const reason = motifsEchec().find((item) => item.id === reasonId);
   const snapshot = liveTour;
   const updated = applyStopAction(liveTour, stop.id, 'failed', {
     reason: reason?.label ?? reasonId,

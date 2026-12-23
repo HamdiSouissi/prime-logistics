@@ -36,6 +36,7 @@ import { synchroniserCarnetLieux } from '../v11.js';
 import {
   construireSectionArchives, creerActionsArchive,
 } from '../ui/lg-archived-places.js';
+import { libelleTypePoint } from '../activite-config.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CLE_REBOND_TT = 'pl_rep_tt_nudge';
@@ -942,7 +943,7 @@ function renduEtape1(body) {
       for (const p of actifs) {
         const pid = String(p.id);
         const coche = rep.selectedPointIds.has(pid);
-        const labelType = p.type === 'boutique' ? 'Boutique' : 'Magasin';
+        const labelType = libelleTypePoint(p.type);
         const ligne = el('label', { className: 'rep-check-row' }, [
           el('input', {
             className: 'rep-cb',

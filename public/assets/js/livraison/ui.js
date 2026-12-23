@@ -1,6 +1,7 @@
 // V1.4 — Composants DOM communs et gestion de feuilles modales (préfixe lv-).
 import { el } from '../ui/dom.js';
 import { trapFocus } from '../ui/focus-trap.js';
+import { libelleTypePoint } from '../activite-config.js';
 
 // Constantes SVG validées (§3.2) — uniquement des chaînes internes, jamais de données externes.
 const SVG_CAMERA = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>';
@@ -131,7 +132,7 @@ function iconePastille(chemin) {
  */
 export function pastillesPoint({ numero = null, type = 'magasin', cagettes = null } = {}) {
   const num = numero ? String(numero).trim() : '';
-  const texteNum = num || (type === 'boutique' ? 'Boutique' : '');
+  const texteNum = num || (type === 'boutique' ? libelleTypePoint('boutique') : '');
   const n = Number.isFinite(Number(cagettes)) && cagettes !== null && cagettes !== '' ? Number(cagettes) : null;
   return el('div', { className: 'lv-pastilles' }, [
     texteNum ? el('span', { className: 'lv-pastille' }, [

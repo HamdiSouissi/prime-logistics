@@ -15,6 +15,7 @@ import {
   proposePlaceName,
 } from '../v11.js';
 import { distanceMeters, getPlaces, loadSettings, makeId, rememberPlace, putPlace } from '../storage.js';
+import { aEnseigne, libelleTypePoint } from '../activite-config.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 let autocomplete = null;
@@ -503,8 +504,8 @@ export function renderAddPoint(root, state) {
     });
   };
   [
-    { id: PLACE_TYPES.magasin, label: `Magasin · ${magasinMin} min` },
-    { id: PLACE_TYPES.boutique, label: `Boutique · ${boutiqueMin} min` },
+    { id: PLACE_TYPES.magasin, label: `${libelleTypePoint('magasin')} · ${magasinMin} min` },
+    { id: PLACE_TYPES.boutique, label: `${libelleTypePoint('boutique')} · ${boutiqueMin} min` },
   ].forEach((option) => {
     typeSegment.append(el('button', {
       type: 'button',
@@ -527,7 +528,7 @@ export function renderAddPoint(root, state) {
   const enseigneSection = el('div', { className: 'pl-ap__enseigne-section' }, [sectionTitle('Enseigne')]);
   const paintEnseigne = () => {
     const current = getState().addPoint ?? {};
-    enseigneSection.hidden = current.type !== PLACE_TYPES.magasin;
+    enseigneSection.hidden = current.type !== PLACE_TYPES.magasin || !aEnseigne();
     const existing = enseigneSection.querySelector('.pl-chips');
     if (existing) existing.remove();
     if (current.type === PLACE_TYPES.magasin) {

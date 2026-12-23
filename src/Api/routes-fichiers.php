@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Http\Router;
@@ -63,7 +64,7 @@ $router->register('import', static function (Request $request): void {
     }
     $service = new ScheduleFileService();
     try {
-        $parsed = $service->parse($filename, $bytes);
+        $parsed = $service->parse($filename, $bytes, activiteEntreprise());
     } catch (RuntimeException $error) {
         Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
     } catch (InvalidArgumentException $error) {
@@ -168,6 +169,19 @@ $router->register('export', static function (Request $request): void {
     }
     selfSendFile($service->buildCsv($table), 'text/csv; charset=UTF-8', (string) ($payload['filename'] ?? 'export.csv'));
 });
+
+/** V1.7.0.1 : activité de l'entreprise connectée (null sans compte). */
+function activiteEntreprise(): ?string
+{
+    global $sessionCourante;
+    if (!is_array($sessionCourante) || empty($sessionCourante['entreprise_id'])) {
+        return null;
+    }
+    $repo = new EntreprisesRepository(Database::get(Config::all()), (string) $sessionCourante['entreprise_id']);
+    $activite = $repo->find()['activite'] ?? null;
+
+    return is_string($activite) && $activite !== '' ? $activite : null;
+}
 
 /** Envoie un fichier en téléchargement et arrête la requête (réponse non JSON). */
 function selfSendFile(string $bytes, string $contentType, string $filename): void
