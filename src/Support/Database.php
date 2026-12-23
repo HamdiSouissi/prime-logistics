@@ -39,7 +39,11 @@ final class Database
             \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
             \PDO::ATTR_STATEMENT_CLASS => [TimedPdoStatement::class],
             // Même fuseau que PHP : NOW() et les horodatages MySQL restent cohérents avec date().
-            \PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '" . (new \DateTimeImmutable())->format('P') . "'",
+            // MariaDB 11.6+ refuse par défaut (erreur 1020) une ligne modifiée par une transaction concurrente
+            // au lieu d'attendre le verrou : on garde le comportement habituel. MySQL et les anciennes
+            // versions de MariaDB lisent la partie /*M!…*/ comme un commentaire.
+            \PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '" . (new \DateTimeImmutable())->format('P') . "'"
+                . ' /*M!110402 , innodb_snapshot_isolation = OFF */',
         ]);
 
         return self::$pdo;

@@ -11,6 +11,8 @@ use PrimeLogistics\Security\RateLimiter;
 use PrimeLogistics\Security\Roles;
 use PrimeLogistics\Security\Validator;
 use PrimeLogistics\Services\AuthService;
+use PrimeLogistics\Services\Forfaits\GardeForfait;
+use PrimeLogistics\Services\Forfaits\LimiteDepassee;
 use PrimeLogistics\Support\Database;
 use PrimeLogistics\Services\AddressScanService;
 use PrimeLogistics\Services\ScheduleFileService;
@@ -115,8 +117,23 @@ function trafficMonthlyQuota(): int
  * Services de trafic et de prévision. La clé TomTom reste dans la configuration
  * serveur : aucun de ces objets ne la renvoie dans une réponse API.
  */
-$buildRouting = static function (): array {
+$buildRouting = static function () use (&$sessionCourante): array {
     $traffic = (array) Config::get('traffic', []);
+    // V1.7 : pas de trafic en direct pendant l'essai ; requêtes TomTom comptées par entreprise.
+    if (($sessionCourante['forfaitLigne']['forfait'] ?? null) === 'essai') {
+        $traffic['provider'] = 'none';
+    }
+    $entrepriseId = (string) ($sessionCourante['entreprise_id'] ?? '');
+    $compter = $entrepriseId === '' ? null : static function (int $requetes) use ($entrepriseId): void {
+        try {
+            Database::get(Config::all())->prepare(
+                'INSERT INTO trafic_compteurs (entreprise_id, mois, requetes) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE requetes = requetes + VALUES(requetes)'
+            )->execute([$entrepriseId, date('Y-m'), $requetes]);
+        } catch (Throwable) {
+            // Compteur informatif : ne bloque jamais un calcul.
+        }
+    };
     $prediction = (array) Config::get('prediction', []);
     $throttle = new GlobalThrottle(__DIR__ . '/../../storage/cache/throttle');
     $http = new HttpClient();
@@ -124,7 +141,8 @@ $buildRouting = static function (): array {
     $osrm = new OsrmClient($http, $throttle, (array) Config::get('osrm', []), $osrmCache);
     $quota = new TrafficQuota(
         __DIR__ . '/../../storage/cache/traffic',
-        (string) Config::get('app.timezone', 'Europe/Paris')
+        (string) Config::get('app.timezone', 'Europe/Paris'),
+        $compter
     );
     $tomtom = new TomTomClient(
         $http,
@@ -180,6 +198,7 @@ require __DIR__ . '/../../src/Api/routes-geo.php';
 require __DIR__ . '/../../src/Api/routes-routage.php';
 require __DIR__ . '/../../src/Api/routes-ia.php';
 require __DIR__ . '/../../src/Api/routes-fichiers.php';
+require __DIR__ . '/../../src/Api/routes-public.php';
 
 $action = $request->query('action');
 if (!is_string($action) || !$router->has($action)) {
@@ -204,7 +223,7 @@ if ($action !== 'ping') {
         (bool) Config::get('app.allow_test_tunnels', false)
     );
     $originPasses = match ($action) {
-        'traffic.tile', 'medias.get', 'lettrevoiture.pdf' => $originGuard->passesImage($request),
+        'traffic.tile', 'medias.get', 'lettrevoiture.pdf', 'facture.pdf' => $originGuard->passesImage($request),
         'medias.upload', 'produits.import.analyser' => $originGuard->passesMultipart($request),
         default => $originGuard->passes($request),
     };
@@ -250,6 +269,11 @@ if ($action !== 'ping') {
         if (Roles::ecrit($action)) {
             verifieCsrf($session, $request);
         }
+        // V1.7 : forfait et désactivation (les envois d'une tournée commencée ne sont jamais refusés).
+        $refus = GardeForfait::verifier(Database::get(Config::all()), $session, $action);
+        if ($refus !== null) {
+            Response::error($refus['code'], $refus['message'], 403, $refus['details']);
+        }
     }
 
     $rateLimiter = new RateLimiter(__DIR__ . '/../../storage/cache/rate-limit');
@@ -260,6 +284,8 @@ if ($action !== 'ping') {
         // Connexion : plafond de sécurité de 120/min par IP (un dépôt entier derrière la même box Wi-Fi) ;
         // la protection contre le brute force est par couple IP + e-mail (20/min, plus bas).
         'auth.login' => 120, 'auth.logout' => 30,
+        'inscription.siren' => 20, 'inscription.adresse' => 40, 'inscription.envoyer' => 10,
+        'inscription.renvoyer' => 5, 'inscription.valider' => 15, 'auth.mdp.demander' => 5, 'auth.mdp.changer' => 5,
         'geocode' => 30, 'reverse-geocode' => 20, 'autocomplete' => 30,
         'search_addresses' => 30, 'resolve_address' => 20, 'import.localiser' => 60,
         'scan_address' => 10, 'ai' => 10, 'parse-addresses' => 10, 'summary' => 10,
@@ -317,6 +343,12 @@ if ($sessionCourante !== null && \PrimeLogistics\Services\Statistiques\CacheStat
 
 try {
     $router->dispatch();
+} catch (LimiteDepassee $limite) {
+    Response::error('FORFAIT_LIMITE', $limite->getMessage(), 403, [
+        'limite' => $limite->limite,
+        'maximum' => $limite->maximum,
+        'actuel' => $limite->actuel,
+    ]);
 } catch (Throwable $error) {
     (new Logger(__DIR__ . '/../../storage/logs'))->log('error', 'Exception non gérée dans une action API', [
         'action' => $action,

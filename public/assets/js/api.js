@@ -5,6 +5,7 @@ const BASE_URL = 'api/?action=';
 
 // Actions qui écrivent ou déclenchent un traitement non idempotent : jamais de nouvel essai auto.
 const WRITE_ACTIONS = new Set([
+  'inscription.envoyer', 'inscription.renvoyer', 'inscription.valider', 'auth.mdp.demander', 'auth.mdp.changer',
   'client.erreur', 'historique.supprimer', 'planning.exclure', 'planning.retablir',
   'stats.reco.ignorer', 'auth.login', 'auth.logout', 'auth.password', 'auth.apercu.start', 'auth.apercu.stop', 'compte.domicile',
   'places.save', 'places.archive', 'places.delete', 'places.import', 'import.localiser',
@@ -13,6 +14,9 @@ const WRITE_ACTIONS = new Set([
   'affectations.reorder', 'affectations.reorder.reset', 'notifications.read', 'push.abonner', 'push.desabonner', 'push.test',
   'tours.sync', 'tours.position', 'tours.reopen',
   'users.create', 'users.update', 'users.reset_password', 'users.deactivate',
+  'users.invitation.renvoyer', 'forfait.demarrage.fermer', 'entreprise.modifier', 'facture.email',
+  'proprio.entreprise.modifier', 'proprio.entreprise.creer', 'proprio.entreprise.desactiver', 'proprio.entreprise.reactiver', 'proprio.stripe.arreter', 'proprio.essai.prolonger', 'proprio.forfait.offrir', 'proprio.compte.ajouter', 'proprio.compte.lien', 'proprio.compte.desactiver', 'proprio.compte.reactiver', 'proprio.compte.deplacer', 'proprio.email.renvoyer',
+  'forfait.payer', 'forfait.changement.apercu', 'forfait.changer', 'forfait.changement.annuler', 'forfait.resilier', 'forfait.reprendre', 'forfait.portail', 'forfait.regler',
   'settings.company.save',
   'repartition.disponibles', 'repartition.calculer', 'repartition.evaluer', 'repartition.affecter',
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.renommer', 'tourneelibre.supprimer',
@@ -198,6 +202,13 @@ async function executerRequete(action, payload, signal) {
       // bascule, gérée de son côté) sans interrompre la propagation de l'erreur.
       if (response.status === 401 && detail.code === 'UNAUTHENTICATED' && sessionExpiredHandler) {
         sessionExpiredHandler();
+      }
+      // V1.7 : refus lié au forfait ou à la désactivation ; l'application l'affiche, sans nouvel essai.
+      const codeRefus = String(detail.code ?? '');
+      if (response.status === 403 && (codeRefus.startsWith('FORFAIT_') || codeRefus === 'ENTREPRISE_DESACTIVEE')) {
+        globalThis.dispatchEvent?.(new CustomEvent('pl-forfait-refus', {
+          detail: { code: codeRefus, message: detail.message ?? '', details: detail.details ?? null, action },
+        }));
       }
       throw new ApiError(
         detail.code ?? 'REQUEST_FAILED',

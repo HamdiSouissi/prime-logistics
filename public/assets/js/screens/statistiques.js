@@ -1,6 +1,7 @@
 // Page Statistiques (V1.5) — fenêtre Liquid Glass : barre latérale, barre d'outils, 6 sections.
 // Maquette : docs/maquettes/statistiques/. Aucun chiffre en dur : tout vient de l'API stats.*,
 // une donnée absente donne un état vide. Toute donnée externe passe par textContent (via el()).
+import { accord } from '../ui/format.js';
 import { el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
 import { SCREENS, setState } from '../state.js';
@@ -295,7 +296,7 @@ function sectionProduits(d) {
     ], p, 'Aucun produit périmé ni modifié sur cette période.'),
     p.length ? el('p', { className: 'st-note', text: 'Livrés = quantités préparées pour les tournées. Manquants et refus = lignes de BL modifiées pour ce motif.' }) : null,
     el('div', { className: 'st-rangee st-rangee--2b' }, [
-      carte('Pourquoi les BL sont modifiés', bl.total ? `${nombre(bl.total)} lignes` : '', bl.motifs.length
+      carte('Pourquoi les BL sont modifiés', bl.total ? accord(bl.total, 'ligne', 'lignes', nombre(bl.total)) : '', bl.motifs.length
         ? barres(bl.motifs.map((x) => ({ libelle: x.motif, valeur: x.nombre, texte: nombre(x.nombre) })), '#C77700')
         : [vide('Aucune ligne de BL modifiée sur cette période.')]),
       carte('Périmés retirés par semaine', '', semaines.length

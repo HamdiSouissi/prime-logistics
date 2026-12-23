@@ -307,7 +307,7 @@ body.has-island .app-header { top: calc(var(--safe-top) + 86px); }
 .pl-btn--danger { background: var(--color-danger); color: #FFFFFF; }
 .pl-btn--secondary { background: #FFFFFF; color: var(--color-ink); }
 .pl-btn--gray { background: var(--color-sheet); color: var(--color-ink); }
-.pl-btn:disabled { background: #D1D1D6; color: #6C6C70; opacity: 1; }
+.pl-btn:disabled, .day-card__pill:disabled { background: #D1D1D6; color: #6C6C70; opacity: 1; }
 .pl-btn.btn--plan .cta-sparkle { display: none; }
 
 /* ---------- Carte de chiffres ---------- */

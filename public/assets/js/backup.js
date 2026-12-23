@@ -15,7 +15,7 @@ import { showToast } from './ui/toast.js';
 import { ouvrirAlerte } from './ui/lg-alert.js';
 import { creerControleSegmente, ouvrirPanneau } from './ui/lg-panel.js';
 import { el } from './ui/dom.js';
-import { dateLocaleIso, formatHeure24 } from './ui/format.js';
+import { dateLocaleIso, formatHeure24, accord } from './ui/format.js';
 import { setState } from './state.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -315,7 +315,7 @@ export function openImportBackupSheet() {
       const result = await applyBackup(parsedPret);
       setState({ settings: loadSettings(environment()), historyLoading: true });
       await refreshHistory();
-      showToast(`Sauvegarde importée : ${result.tours} tournées, ${result.places} lieux`);
+      showToast(`Sauvegarde importée : ${accord(result.tours, 'tournée')}, ${accord(result.places, 'lieu', 'lieux')}`);
       api.fermer();
     } catch (error) {
       api.majAction({ chargement: false, desactive: false });
@@ -492,7 +492,7 @@ export async function importBackupFromFile(file) {
   // Rafraîchir l'état courant : historique rechargé, réglages repris.
   setState({ settings: loadSettings(environment()), historyLoading: true });
   await refreshHistory();
-  showToast(`Sauvegarde importée : ${result.tours} tournées, ${result.places} lieux`);
+  showToast(`Sauvegarde importée : ${accord(result.tours, 'tournée')}, ${accord(result.places, 'lieu', 'lieux')}`);
   return result;
 }
 

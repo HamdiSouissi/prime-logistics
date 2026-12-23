@@ -37,6 +37,19 @@ DirectoryIndex index.php
     RewriteRule ^(?:\.git|\.agents|config|database|src|storage|docs|scripts|tests|tools|vendor|node_modules)(?:/|$) - [R=404,L]
 </IfModule>
 
+# V1.7 : pages publiques sans « .php ».
+<IfModule mod_rewrite.c>
+    RewriteRule ^inscription/?$ inscription.php [L,QSA]
+    RewriteRule ^nouveau-mot-de-passe/?$ nouveau-mot-de-passe.php [L,QSA]
+</IfModule>
+
+# V1.7 : la page de mot de passe ne transmet jamais son adresse.
+<IfModule mod_headers.c>
+    <FilesMatch "^nouveau-mot-de-passe\.php$">
+        Header always set Referrer-Policy "no-referrer"
+    </FilesMatch>
+</IfModule>
+
 # API : jamais de cache (Response.php pose aussi l'en-tête, ceci couvre les erreurs serveur).
 RewriteRule ^api/(.*)$ - [E=API_REQUEST:1]
 <IfModule mod_headers.c>

@@ -35,7 +35,7 @@ import {
 import { enregistrerEvenement, nombreEnAttente, synchroniser, viderCache } from '../sync-queue.js';
 import { ouvrirProfilTransport, sectionLettreVoitureChauffeur } from '../ui/profil-transport.js';
 import { estBureau } from '../liquid-glass.js';
-import { formatHeure24 } from '../ui/format.js';
+import { formatHeure24, accord } from '../ui/format.js';
 import { VERSION_APPLI } from '../version.js';
 import { openInstallGuide } from '../install.js';
 import {
@@ -545,6 +545,8 @@ function openAbout() {
       }
 
       corps.append(entete, el('div', { className: 'lg-panel__card' }, lignes));
+      // V1.7 : CGV, confidentialité et mentions légales.
+      void import('../forfait.js').then((m) => { const liens = m.liensLegaux(); if (liens) corps.append(liens); });
     },
   });
 }
@@ -978,7 +980,7 @@ function managePlaces() {
 function learningRow() {
   const learn = getState().learning ?? { tours: 0 };
   return row({
-    label: 'Prévisions', detail: `${learn.tours || 0} tournées apprises`, glyph: 'sparkle',
+    label: 'Prévisions', detail: accord(learn.tours || 0, 'tournée apprise', 'tournées apprises'), glyph: 'sparkle',
     tone: 'green', active: false, badge: 'Bientôt',
   });
 }
@@ -1584,6 +1586,7 @@ function svgReglage(markup) {
   return gabarit.content.firstElementChild;
 }
 
+const SVG_RG_ENTREPRISE = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V5h9v15M13 10h7v10M2.5 20h19M7 9h3M7 13h3M16 14h1" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SVG_RG_DEPOT = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="#fff"/></svg>';
 const SVG_RG_NOTIF = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM10 19a2 2 0 0 0 4 0" fill="#fff"/></svg>';
 const SVG_RG_HORLOGE = '<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M12 7v5l3 2" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>';
@@ -2217,6 +2220,16 @@ function renderSettingsBureau(root) {
         el('div', { className: 'sub ell', text: `${ROLES[utilisateur?.role] ?? utilisateur?.role ?? ''} · ${utilisateur?.email ?? ''}` }),
       ]),
     ]),
+    // V1.7 : données de l'entreprise, première ligne, administrateur seul.
+    ...(utilisateur?.role === 'admin' && getApercu() === null
+      ? [el('div', { className: 'gc' }, [ligneReglageBureau({
+        svg: SVG_RG_ENTREPRISE,
+        ton: 'gris',
+        titre: 'Entreprise',
+        valeur: String(entreprise?.nom ?? ''),
+        onClick: () => void import('../forfait.js').then((m) => m.ouvrirEntreprise()),
+      })])]
+      : []),
     el('div', { className: 'gc' }, [
       ...(!isStandalone()
         ? [ligneReglageBureau({

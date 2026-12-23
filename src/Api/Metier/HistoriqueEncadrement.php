@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\ArretsRepository;
@@ -50,6 +51,11 @@ $router->register('historique.tournees', static function (Request $request) use 
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
     $payload = $request->json();
     [$du, $au] = $historiquePeriode($payload);
+    // V1.7 : profondeur d'historique du forfait.
+    $plancher = Limites::plancherHistorique($session['forfaitLigne'] ?? []);
+    if ($plancher !== null && $du < $plancher) {
+        $du = $plancher;
+    }
     $chaine = static fn (mixed $v): ?string => is_string($v) && trim($v) !== '' ? trim($v) : null;
     $tourneeType = $chaine($payload['tournee_type_id'] ?? null);
     $statut = $chaine($payload['statut'] ?? null) ?? 'toutes';
@@ -247,7 +253,8 @@ $router->register('historique.detail', static function (Request $request) use ($
 
     if ($type === 'affectation') {
         $a = $repo->affectationNonFaite($id);
-        if ($a === null) {
+        $plancher = Limites::plancherHistorique($session['forfaitLigne'] ?? []);
+        if ($a === null || ($plancher !== null && (string) $a['date'] < $plancher)) {
             Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
         }
         Response::success(['detail' => [
@@ -273,7 +280,8 @@ $router->register('historique.detail', static function (Request $request) use ($
     }
 
     $t = $repo->tournee($id);
-    if ($t === null) {
+    $plancher = Limites::plancherHistorique($session['forfaitLigne'] ?? []);
+    if ($t === null || ($plancher !== null && (string) $t['date'] < $plancher)) {
         Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
     }
     $pausesBrutes = (new PausesRepository($pdo, $entrepriseId))->pourTournees([$id]);

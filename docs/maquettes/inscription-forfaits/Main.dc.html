@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Créer un compte entreprise</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Jost:wght@300;400;500&display=swap">
+<style>
+body{margin:0;background:#FFFFFF}
+.in-root{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);min-height:900px}
+.in-pad{box-sizing:border-box;padding:30px 72px 36px}
+.in-f{box-sizing:border-box;width:100%;height:56px;border:1.5px solid #8E949B;border-radius:16px;background:#FFF;padding:0 18px;font:inherit;font-size:18px;color:#141414;outline:none;transition:border-color .2s,box-shadow .2s}
+.in-f:focus{border-color:#141414;box-shadow:0 0 0 4px rgba(20,20,20,.1)}
+.in-b{border:0;cursor:pointer;font:inherit;font-size:17px;font-weight:500;min-height:56px;padding:0 30px;border-radius:28px;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box;transition:background .25s,color .25s}
+.in-go{background:#E5202E;color:#FFF}.in-go:hover{background:#141414;color:#FFF}
+.in-no{background:none;color:#141414;box-shadow:inset 0 0 0 1.5px #141414}.in-no:hover{background:#141414;color:#FFF}
+.in-root button:focus-visible,.in-root a:focus-visible,.in-root input[type=checkbox]:focus-visible{outline:3px solid #E5202E;outline-offset:3px}
+.in-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.in-line{transition:stroke-dashoffset .9s cubic-bezier(.45,0,.15,1)}.in-truck{transition:transform .9s cubic-bezier(.45,0,.15,1)}
+.in-mini{display:none}
+.in-h{margin:0;font-family:Jost,sans-serif;font-weight:300;font-size:52px;line-height:1.08;letter-spacing:-.02em;text-wrap:balance}
+@media (max-width:899px){.in-root{grid-template-columns:minmax(0,1fr);min-height:844px}.in-map{display:none!important}.in-mini{display:block}.in-pad{padding:18px 20px 22px}.in-h{font-size:34px}.in-two{grid-template-columns:minmax(0,1fr);gap:14px}.in-foot .in-go{flex:1}.in-big{font-size:112px!important}}
+@media (prefers-reduced-motion:reduce){.in-line,.in-truck{transition:none}}
+</style>
+</helmet>
+<div class="in-root" style="width: 100%; font-family: 'Hanken Grotesk', sans-serif; font-size: 17px; line-height: 1.5; color: #141414; background: #FFFFFF">
+
+<main class="in-pad" style="display: flex; flex-direction: column">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+<img src="/_blob/77ad2410d3ca4c2dc834cc9aca713f47" alt="Prime Logistics" style="width: 116px; height: 40px; object-fit: contain">
+<a href="App.dc.html" style="font-size: 16px; font-weight: 500; color: #141414; min-height: 44px; display: flex; align-items: center; text-underline-offset: 5px">J'ai déjà un compte</a>
+</div>
+
+<svg class="in-mini" role="img" aria-label="{{progress}}" viewBox="0 0 350 40" style="width: 100%; margin-top: 14px"><path d="M12 20H338" stroke="#D5D9DE" stroke-width="4" stroke-linecap="round"></path><path class="in-line" d="M12 20H338" pathLength="1" stroke="#E5202E" stroke-width="4" fill="none" stroke-dasharray="1" stroke-dashoffset="{{miniOff}}"></path><sc-for list="{{mini}}" as="m" hint-placeholder-count="5"><circle cx="{{m.x}}" cy="20" r="{{m.r}}" fill="{{m.f}}" stroke="{{m.s}}" stroke-width="3"></circle></sc-for></svg>
+
+<div style="flex: 1; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 560px; margin: 0 auto; padding: 26px 0">
+
+<sc-if value="{{s1}}" hint-placeholder-val="{{ true }}">
+<h1 class="in-h">Quelle est votre entreprise ?</h1>
+<p style="margin: 14px 0 30px; color: #4A4F55">Entrez votre SIREN, nous remplissons le reste.</p>
+<div style="display: flex; flex-direction: column; gap: 20px">
+<div><label for="siren" style="display: block; font-weight: 600; margin-bottom: 8px">Numéro SIREN</label><input id="siren" class="in-f" inputmode="numeric" value="{{siren}}" onChange="{{setSiren}}" placeholder="9 chiffres" style="font-variant-numeric: tabular-nums; letter-spacing: .06em"></div>
+<sc-if value="{{found}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 16px; align-items: center; background: #F3F4F6; border-radius: 20px; padding: 18px 20px"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" style="flex: none"><circle cx="16" cy="16" r="16" fill="#141414"></circle><path d="m9.500 16.500 4.300 4.300 8.700-9.300" fill="none" stroke="#FFF" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"></path></svg><div><div style="font-weight: 600">Entreprise trouvée</div><div style="font-size: 16px; color: #4A4F55">Vérifiez les informations, puis continuez.</div></div></div>
+</sc-if>
+<div><label for="nom" style="display: block; font-weight: 600; margin-bottom: 8px">Nom de l'entreprise</label><input id="nom" class="in-f" value="{{nom}}" onChange="{{setNom}}"></div>
+<div><label for="adr" style="display: block; font-weight: 600; margin-bottom: 8px">Adresse du siège</label><input id="adr" class="in-f" value="12 rue du Port, 94000 Créteil"></div>
+</div>
+</sc-if>
+
+<sc-if value="{{s2}}" hint-placeholder-val="{{ false }}">
+<h1 class="in-h">D'où partent vos camions ?</h1>
+<p style="margin: 14px 0 30px; color: #4A4F55">Le dépôt sert de départ à toutes vos tournées.</p>
+<div style="display: flex; flex-direction: column; gap: 24px">
+<label style="display: flex; align-items: center; gap: 14px; min-height: 44px; cursor: pointer"><input type="checkbox" checked="{{same}}" onChange="{{toggleSame}}" style="width: 24px; height: 24px; accent-color: #141414; margin: 0">Le dépôt est à l'adresse du siège</label>
+<sc-if value="{{other}}" hint-placeholder-val="{{ false }}"><div><label for="dep" style="display: block; font-weight: 600; margin-bottom: 8px">Adresse du dépôt</label><input id="dep" class="in-f" placeholder="Numéro, rue, ville"></div></sc-if>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 20px; border-top: 1.5px solid #141414; border-bottom: 1.5px solid #141414; padding: 18px 0"><div><div style="font-weight: 600">Chauffeurs</div><div style="font-size: 16px; color: #4A4F55">L'essai en accepte 3.</div></div>
+<div style="display: flex; align-items: center; gap: 12px"><button type="button" onClick="{{less}}" aria-label="Un chauffeur de moins" style="width: 48px; height: 48px; border: 1.5px solid #141414; border-radius: 24px; background: #FFF; cursor: pointer; font-size: 24px; line-height: 1; color: #141414">−</button><span aria-live="polite" style="min-width: 56px; text-align: center; font-family: Jost, sans-serif; font-weight: 300; font-size: 48px; line-height: 1; font-variant-numeric: tabular-nums">{{n}}</span><button type="button" onClick="{{more}}" aria-label="Un chauffeur de plus" style="width: 48px; height: 48px; border: 1.5px solid #141414; border-radius: 24px; background: #FFF; cursor: pointer; font-size: 24px; line-height: 1; color: #141414">+</button></div></div>
+<div><div id="liv" style="font-weight: 600; margin-bottom: 12px">Vous livrez surtout</div><div role="group" aria-labelledby="liv" style="display: flex; flex-wrap: wrap; gap: 10px"><sc-for list="{{kinds}}" as="k" hint-placeholder-count="3"><button type="button" aria-pressed="{{k.on}}" onClick="{{k.pick}}" style="min-height: 48px; padding: 0 20px; border-radius: 24px; border: 1.5px solid #141414; font: inherit; font-weight: 500; cursor: pointer; background: {{k.bg}}; color: {{k.fg}}">{{k.label}}</button></sc-for></div></div>
+</div>
+</sc-if>
+
+<sc-if value="{{s3}}" hint-placeholder-val="{{ false }}">
+<h1 class="in-h">Créez votre accès.</h1>
+<p style="margin: 14px 0 28px; color: #4A4F55">Vous serez l'administrateur. Vous inviterez votre équipe ensuite.</p>
+<div style="display: flex; flex-direction: column; gap: 18px">
+<div class="in-two"><div><label for="pre" style="display: block; font-weight: 600; margin-bottom: 8px">Prénom et nom</label><input id="pre" class="in-f" value="Claire Martin" autocomplete="name"></div><div><label for="tel" style="display: block; font-weight: 600; margin-bottom: 8px">Téléphone</label><input id="tel" class="in-f" type="tel" placeholder="Facultatif" autocomplete="tel"></div></div>
+<div><label for="mail" style="display: block; font-weight: 600; margin-bottom: 8px">E-mail professionnel</label><input id="mail" class="in-f" type="email" value="claire@transports-martin.example" autocomplete="email"></div>
+<div><label for="mdp" style="display: block; font-weight: 600; margin-bottom: 8px">Mot de passe</label><input id="mdp" class="in-f" type="password" value="{{pwd}}" onChange="{{setPwd}}" autocomplete="new-password" aria-describedby="mdpa"><div id="mdpa" style="margin-top: 8px; font-size: 16px; color: #4A4F55">{{pwdHint}}</div></div>
+<label style="display: flex; align-items: flex-start; gap: 14px; font-size: 16px; cursor: pointer; padding-top: 4px"><input type="checkbox" checked="{{cgu}}" onChange="{{toggleCgu}}" style="flex: none; width: 24px; height: 24px; accent-color: #141414; margin: 0"><span>J'accepte les <a href="https://primevisionsolutions.fr/cgv" style="color: #141414; text-underline-offset: 4px">conditions générales de vente et d'utilisation</a> et la <a href="https://primevisionsolutions.fr/confidentialite" style="color: #141414; text-underline-offset: 4px">politique de confidentialité</a>.</span></label>
+</div>
+</sc-if>
+
+<sc-if value="{{s4}}" hint-placeholder-val="{{ false }}">
+<h1 class="in-h">Entrez le code reçu par e-mail.</h1>
+<p style="margin: 14px 0 34px; color: #4A4F55">Envoyé à <strong style="font-weight: 600; color: #141414">claire@transports-martin.example</strong>. Il est valable 15 minutes.</p>
+<label for="code" style="display: block; font-weight: 600; margin-bottom: 10px">Code à 6 chiffres</label>
+<input id="code" class="in-f" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="{{code}}" onChange="{{setCode}}" style="height: 96px; border-radius: 24px; font-family: Jost, sans-serif; font-weight: 300; font-size: 56px; letter-spacing: .28em; text-align: center; padding: 0 0 0 .28em; font-variant-numeric: tabular-nums">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 20px; margin-top: 16px"><button type="button" style="border: 0; background: none; padding: 0; min-height: 44px; font: inherit; font-weight: 500; color: #141414; text-decoration: underline; text-underline-offset: 5px; cursor: pointer">Renvoyer le code</button><button type="button" onClick="{{back}}" style="border: 0; background: none; padding: 0; min-height: 44px; font: inherit; font-weight: 500; color: #141414; text-decoration: underline; text-underline-offset: 5px; cursor: pointer">Changer d'adresse e-mail</button></div>
+</sc-if>
+
+<sc-if value="{{s5}}" hint-placeholder-val="{{ false }}">
+<h1 class="in-h">Votre essai a commencé.</h1>
+<div class="in-big" style="margin: 26px 0 4px; font-family: Jost, sans-serif; font-weight: 300; font-size: 148px; line-height: .95; letter-spacing: -.04em; white-space: nowrap">14 jours</div>
+<p style="margin: 12px 0 28px; font-size: 19px; color: #4A4F55">Jusqu'au mardi 5 janvier 2027 à 15:50. Sans carte bancaire.</p>
+<div style="border-top: 1.5px solid #141414"><sc-for list="{{limits}}" as="l" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 20px; padding: 13px 0; border-bottom: 1px solid #C9CDD2"><span>{{l.a}}</span><strong style="font-weight: 600; font-variant-numeric: tabular-nums">{{l.b}}</strong></div></sc-for></div>
+</sc-if>
+
+</div>
+
+<div class="in-foot" style="width: 100%; max-width: 560px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 14px">
+<sc-if value="{{canBack}}" hint-placeholder-val="{{ false }}"><button type="button" class="in-b in-no" onClick="{{back}}">Retour</button></sc-if>
+<sc-if value="{{s1}}" hint-placeholder-val="{{ true }}"><span style="font-size: 16px; color: #4A4F55">Étape 1 sur 4</span></sc-if>
+<sc-if value="{{going}}" hint-placeholder-val="{{ true }}"><button type="button" class="in-b in-go" onClick="{{next}}">{{cta}}</button></sc-if>
+<sc-if value="{{s5}}" hint-placeholder-val="{{ false }}"><a class="in-b in-go" href="App.dc.html" style="flex: 1">Ouvrir Prime Logistics</a></sc-if>
+</div>
+<div style="width: 100%; max-width: 560px; margin: 16px auto 0"><nav aria-label="Informations légales" style="display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0 18px; font-size: 15px"><a href="https://primevisionsolutions.fr/cgv" style="color: #4A4F55; min-height: 32px; display: flex; align-items: center">CGV</a><a href="https://primevisionsolutions.fr/confidentialite" style="color: #4A4F55; min-height: 32px; display: flex; align-items: center">Confidentialité</a><a href="https://primevisionsolutions.fr/mentions-legales" style="color: #4A4F55; min-height: 32px; display: flex; align-items: center">Mentions légales</a></nav></div>
+</main>
+
+<aside class="in-map" aria-label="Votre progression" style="background: #F3F4F6; display: flex; align-items: center; justify-content: center; overflow: hidden">
+<svg role="img" aria-label="{{progress}}" viewBox="0 0 640 900" preserveAspectRatio="xMidYMid slice" style="width: 100%; height: 100%">
+<path d="M-20 690C120 640 150 560 330 560S560 420 680 330" fill="none" stroke="#E3E7EB" stroke-width="64"></path>
+<path d="M60 0V900M300 0V900M560 0V900M0 90H640M0 240H640M0 390H640M0 545H640M0 830H640" fill="none" stroke="#FFFFFF" stroke-width="2.500"></path>
+<path d="M170 0V900M430 0V900M0 170H640M0 310H640M0 470H640M0 620H640M300 620V900M0 750H640" fill="none" stroke="#FFFFFF" stroke-width="9"></path>
+<path d="{{route}}" fill="none" stroke="#A9AFB6" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" stroke-linejoin="round"></path>
+<path class="in-line" d="{{route}}" pathLength="1" fill="none" stroke="#E5202E" stroke-width="7" stroke-linejoin="round" stroke-dasharray="1" stroke-dashoffset="{{off}}"></path>
+<sc-for list="{{stops}}" as="p" hint-placeholder-count="5"><g><circle cx="{{p.x}}" cy="{{p.y}}" r="{{p.r}}" fill="{{p.f}}" stroke="{{p.s}}" stroke-width="3"></circle><text x="{{p.x}}" y="{{p.ny}}" text-anchor="middle" font-size="15" font-weight="600" fill="{{p.nf}}">{{p.n}}</text><text x="{{p.tx}}" y="{{p.ty}}" font-size="19" font-weight="600" fill="#141414">{{p.t}}</text><text x="{{p.tx}}" y="{{p.ty2}}" font-size="16" fill="#4A4F55">{{p.d}}</text></g></sc-for>
+<g class="in-truck" style="transform: {{truck}}"><rect x="-19" y="-13" width="38" height="26" rx="8" fill="#141414"></rect><path d="M-10-5H2V5H-10ZM2-2H7L10 2V5H2Z" fill="#FFFFFF"></path></g>
+</svg>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"etape":{"editor":"int","default":1,"min":1,"max":5},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { e: null, siren: '123 456 782', nom: 'Transports Martin', same: true, n: 3, kind: 0, pwd: 'tournees-du-matin', cgu: true, code: '482 913'.replace(' ', '') }; }
+  renderVals(){
+    const s = this.state, e = s.e ?? Number(this.props.etape ?? 1);
+    const set = (o) => this.setState(o);
+    const P = [[170,170],[430,310],[170,470],[430,620],[300,750]];
+    const F = [0, .2703, .5541, .8311, 1];
+    const T = ['Entreprise', 'Dépôt', 'Votre accès', 'E-mail', 'Essai ouvert'];
+    const D = [s.nom || 'À renseigner', e > 2 ? 'Créteil, ' + s.n + ' chauffeur' + (s.n > 1 ? 's' : '') : 'Et chauffeurs', e > 3 ? 'Claire Martin' : 'Administrateur', e > 4 ? 'Vérifié' : 'À vérifier', '14 jours'];
+    const L = [[150,122],[462,304],[150,518],[462,614],[338,745]];
+    const i = e - 1;
+    return {
+      s1: e === 1, s2: e === 2, s3: e === 3, s4: e === 4, s5: e === 5,
+      canBack: e > 1 && e < 5, going: e < 5,
+      next: () => set({ e: Math.min(5, e + 1) }), back: () => set({ e: Math.max(1, e - 1) }),
+      cta: ['Continuer', 'Continuer', 'Recevoir le code', 'Démarrer mon essai', ''][i],
+      progress: e < 5 ? 'Étape ' + e + ' sur 4 : ' + T[i] : 'Inscription terminée',
+      siren: s.siren, setSiren: (v) => set({ siren: v.target.value }), found: s.siren.replace(/\D/g, '').length === 9,
+      nom: s.nom, setNom: (v) => set({ nom: v.target.value }),
+      same: s.same, other: !s.same, toggleSame: () => set({ same: !s.same }),
+      n: s.n, less: () => set({ n: Math.max(1, s.n - 1) }), more: () => set({ n: Math.min(99, s.n + 1) }),
+      kinds: ['Des magasins', 'Des boutiques et restaurants', 'Les deux'].map((label, k) => ({ label, on: s.kind === k ? 'true' : 'false', bg: s.kind === k ? '#141414' : '#FFFFFF', fg: s.kind === k ? '#FFFFFF' : '#141414', pick: () => set({ kind: k }) })),
+      pwd: s.pwd, setPwd: (v) => set({ pwd: v.target.value }), pwdHint: s.pwd.length >= 10 ? '10 caractères minimum : c\u2019est bon.' : 'Encore ' + (10 - s.pwd.length) + ' caractère' + (10 - s.pwd.length > 1 ? 's' : '') + '.',
+      cgu: s.cgu, toggleCgu: () => set({ cgu: !s.cgu }),
+      code: s.code, setCode: (v) => set({ code: v.target.value.replace(/\D/g, '').slice(0, 6) }),
+      limits: [{ a: 'Chauffeurs', b: '3' }, { a: 'Tournées', b: '30' }, { a: 'Points de livraison', b: '200' }],
+      route: 'M170 170H430V310H170V470H430V620H300V750',
+      off: 1 - F[i], miniOff: 1 - i / 4,
+      mini: [0,1,2,3,4].map((k) => ({ x: 12 + k * 81.5, r: k === i ? 10 : 7, f: k < i || e === 5 ? '#E5202E' : k === i ? '#141414' : '#FFFFFF', s: k < i || e === 5 ? '#E5202E' : k === i ? '#141414' : '#8E949B' })),
+      stops: P.map((p, k) => ({ x: p[0], y: p[1], ny: p[1] + 5, r: k === i ? 0 : 17, n: k === i ? '' : String(k + 1), f: k < i || e === 5 ? '#E5202E' : '#FFFFFF', s: k < i || e === 5 ? '#E5202E' : '#141414', nf: k < i || e === 5 ? '#FFFFFF' : '#141414', t: T[k], d: D[k], tx: L[k][0], ty: L[k][1], ty2: L[k][1] + 23 })),
+      truck: 'translate(' + P[i][0] + 'px,' + P[i][1] + 'px)'
+    };
+  }
+}
+</script>
+</body>
+</html>

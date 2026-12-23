@@ -22,7 +22,7 @@ import {
   primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel,
 } from '../ui/clarte.js';
 import { createStats } from '../ui/stats.js';
-import { dateLocaleIso, formatDistance, formatDuration } from '../ui/format.js';
+import { dateLocaleIso, formatDistance, formatDuration, accord } from '../ui/format.js';
 import {
   couleurTournee,
   formaterDureeEstimee,
@@ -1237,7 +1237,7 @@ function renderTourTypeDetailBureau(root, state) {
   const finLabel = settings.returnToDepot !== false ? 'Dépôt' : 'Dernier';
 
   const dot = el('i', { className: 'dot', style: { background: couleurTournee(tourType.name) }, attrs: { 'aria-hidden': 'true' } });
-  const countsSpan = el('span', { className: 'sub tt-tb-counts', text: `${(tourType.placeIds ?? []).length} points` });
+  const countsSpan = el('span', { className: 'sub tt-tb-counts', text: accord((tourType.placeIds ?? []).length, 'point') });
   const tb = el('div', { className: 'tb' }, [
     dot,
     el('span', { className: 'tb-title', text: tourType.name }),
@@ -2233,7 +2233,7 @@ function ouvrirFeuilleConflit(tourType, conflits, { onDecision } = {}) {
       icone: 'warning',
       largeur: 360,
       actionsAlign: 'end',
-      titre: `${conflits.length} points sont déjà dans d'autres tournées`,
+      titre: conflits.length > 1 ? `${conflits.length} points sont déjà dans d'autres tournées` : "1 point est déjà dans une autre tournée",
       message: `Choisissez ceux à déplacer vers ${libelleArticleTournee(tourType.name)}. Les autres resteront dans leur tournée.`,
       corps: [liste, bulk],
       boutons: [

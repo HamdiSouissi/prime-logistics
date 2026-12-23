@@ -398,7 +398,7 @@ export function ouvrirSelecteurPoints({ places = [], selectionInitiale = [], anc
       listeWrap.append(el('button', {
         type: 'button',
         className: 'tl-pts-more',
-        text: `Afficher les ${restants} points suivants`,
+        text: restants > 1 ? `Afficher les ${restants} points suivants` : 'Afficher le point suivant',
         on: {
           click: () => {
             limiteRendue += TRANCHE_RENDU;

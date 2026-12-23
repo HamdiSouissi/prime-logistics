@@ -773,7 +773,9 @@ function itemsMenuAide() {
       spec: { label: '/', key: '/', code: 'Slash' },
       action: ouvrirDialogueRaccourcis,
     },
-    { libelle: 'Guide de démarrage', disabled: true },
+    getEntreprise()?.forfait?.code && getEntreprise().forfait.code !== 'interne' && getUtilisateur()?.role === 'admin'
+      ? { libelle: 'Bien démarrer', action: () => void import('./forfait.js').then((m) => m.ouvrirBienDemarrer()) }
+      : { libelle: 'Guide de démarrage', disabled: true },
     {
       libelle: 'Nouveautés de la version',
       action: ouvrirDialogueNouveautes,

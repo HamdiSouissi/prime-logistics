@@ -6,7 +6,7 @@ namespace PrimeLogistics\Support;
 use RuntimeException;
 
 /** Client cURL minimal pour les services externes, sans journalisation d'URL (clés API). */
-final class HttpClient implements HttpClientInterface
+final class HttpClient implements HttpClientRest
 {
     /** @return array{status: int, body: string, headers: array<string, string>} */
     public function get(string $url, array $headers = [], int $timeout = 10): array
@@ -18,6 +18,12 @@ final class HttpClient implements HttpClientInterface
     public function post(string $url, string $body, array $headers = [], int $timeout = 10): array
     {
         return $this->request('POST', $url, $body, $headers, $timeout);
+    }
+
+    /** @return array{status: int, body: string, headers: array<string, string>} */
+    public function supprimer(string $url, array $headers = [], int $timeout = 10): array
+    {
+        return $this->request('DELETE', $url, null, $headers, $timeout);
     }
 
     /** Exécute l'appel avec vérification TLS et délai d'attente borné. */

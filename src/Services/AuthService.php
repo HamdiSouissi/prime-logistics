@@ -3,11 +3,13 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\SessionsRepository;
 use PrimeLogistics\Repositories\UtilisateursRepository;
 use PrimeLogistics\Security\LoginThrottle;
+use PrimeLogistics\Services\Forfaits\ForfaitService;
 
 /**
  * Connexion, sessions et jeton CSRF (V1.2 M2).
@@ -92,8 +94,12 @@ final class AuthService
 
         return [
             'token' => $token,
-            'utilisateur' => $this->profil($utilisateur),
-            'entreprise' => $this->entreprise((string) $utilisateur['entreprise_id']),
+            'utilisateur' => $this->profil($utilisateur)
+                + ((int) ($utilisateur['proprietaire'] ?? 0) === 1 ? ['proprietaire' => true] : []),
+            'entreprise' => $this->avecForfait(
+                $this->entreprise((string) $utilisateur['entreprise_id']),
+                (string) $utilisateur['role']
+            ),
             'csrf' => self::csrf($token),
             'rester_connecte' => $resterConnecte,
         ];
@@ -176,7 +182,42 @@ final class AuthService
             }
         }
 
+        // V1.7 : ligne d'abonnement (lue avec la session) et résumé selon le rôle affiché.
+        $resultat['forfaitLigne'] = $this->ligneForfait($session);
+        $resultat['entreprise']['forfait'] = ForfaitService::pourRole(
+            ForfaitService::resume($resultat['forfaitLigne']),
+            (string) $resultat['utilisateur']['role']
+        );
+
         return $resultat;
+    }
+
+    /** Abonnement lu avec la session ; sans ligne, l'entreprise est « interne ». */
+    private function ligneForfait(array $session): array
+    {
+        $entrepriseId = (string) $session['entreprise_id'];
+        if (($session['abo_entreprise_id'] ?? null) === null) {
+            if (array_key_exists('abo_entreprise_id', $session)) {
+                ForfaitService::journaliserSansLigne($entrepriseId);
+            }
+
+            return ForfaitService::ligneInterne($entrepriseId);
+        }
+
+        return ['entreprise_id' => $entrepriseId] + $session;
+    }
+
+    /** Ajoute l'état du forfait (avec la consommation) à l'entreprise renvoyée au client. */
+    public function avecForfait(array $entreprise, string $role): array
+    {
+        $etat = (new ForfaitService($this->pdo))->etat((string) $entreprise['id']);
+        $entreprise['forfait'] = ForfaitService::pourRole($etat, $role);
+        $entreprise['legal'] = array_intersect_key(
+            (array) Config::get('legal', []),
+            ['cgv' => true, 'confidentialite' => true, 'mentions' => true]
+        );
+
+        return $entreprise;
     }
 
     /** Qui peut voir l'application en tant que qui : l'admin tous les rôles, le dispatcher les chauffeurs. */

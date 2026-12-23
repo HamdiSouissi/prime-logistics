@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
@@ -128,6 +129,11 @@ $router->register('history.list', static function (Request $request) use ($sessi
             default => [null, null],
         };
     }
+    // V1.7 : profondeur d'historique du forfait.
+    $plancher = Limites::plancherHistorique($session['forfaitLigne'] ?? []);
+    if ($plancher !== null && ($depuis === null || $depuis < $plancher)) {
+        $depuis = $plancher;
+    }
     $limite = isset($payload['limite']) && is_numeric($payload['limite'])
         ? max(1, min(500, (int) $payload['limite']))
         : 200;
@@ -169,7 +175,8 @@ $router->register('history.detail', static function (Request $request) use ($ses
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
     $row = (new TourneesRepository($pdo, $entrepriseId))->find($id);
-    if ($row === null) {
+    $plancher = Limites::plancherHistorique($session['forfaitLigne'] ?? []);
+    if ($row === null || ($plancher !== null && (string) $row['date'] < $plancher)) {
         Response::error('NOT_FOUND', 'Tournée introuvable.', 404);
     }
     // Un chauffeur ne voit que ses propres tournées (contrôle serveur obligatoire).

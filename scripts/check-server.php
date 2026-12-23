@@ -16,7 +16,10 @@ if (PHP_SAPI !== 'cli') {
 
 require __DIR__ . '/../src/bootstrap.php';
 
+use PrimeLogistics\Config;
+use PrimeLogistics\Services\Stripe\StripeClient;
 use PrimeLogistics\Support\Database;
+use PrimeLogistics\Support\Mailer;
 
 $urlArg = '';
 foreach (array_slice($argv, 1) as $arg) {
@@ -42,12 +45,12 @@ foreach (['pdo_mysql', 'curl', 'zip', 'mbstring', 'openssl'] as $extension) {
 }
 
 // 3. Connexion MySQL (nécessite config/config.php, jamais affiché).
-$configPath = __DIR__ . '/../config/config.php';
-if (!is_file($configPath)) {
+// Configuration déjà chargée par bootstrap (PRIME_LOGISTICS_CONFIG pour les tests).
+$config = Config::all();
+if (getenv('PRIME_LOGISTICS_CONFIG') === false && !is_file(__DIR__ . '/../config/config.php')) {
     $ligne(false, 'Configuration', 'config/config.php absent');
 } else {
     try {
-        $config = require $configPath;
         if (!Database::available($config)) {
             $ligne(false, 'Connexion MySQL', 'bloc `db` absent de la configuration');
         } else {
@@ -86,8 +89,61 @@ foreach ($sortants as $nom => $url) {
 $storage = __DIR__ . '/../storage';
 $ligne(is_dir($storage) && is_writable($storage), 'Écriture dans storage/');
 
+// 7. V1.7 : migration 025, e-mails, Stripe, facturation, pages légales.
+if ($config !== [] && Database::available($config)) {
+    try {
+        $base = Database::get($config);
+        $base->query('SELECT 1 FROM abonnements LIMIT 1');
+        $base->query('SELECT proprietaire, deplace_vers, demarrage_ferme_le FROM utilisateurs LIMIT 1');
+        $ligne(true, 'Migration 025');
+    } catch (Throwable) {
+        $ligne(false, 'Migration 025', 'à appliquer');
+    }
+}
+$stripe = StripeClient::depuisConfig();
+$ouverte = Config::get('inscription.ouverte', false) === true;
+// Tant que rien n'est vendu (inscription fermée, aucune clé réelle), les réglages à venir
+// sont annoncés sans bloquer le déploiement.
+$exige = $ouverte || str_contains((string) Config::get('stripe.cle_secrete', ''), '_live_');
+$reglage = static function (bool $ok, string $libelle, string $detail = '') use ($ligne, $exige): void {
+    if ($ok || $exige) {
+        $ligne($ok, $libelle, $detail);
+
+        return;
+    }
+    echo 'À REMPLIR ' . $libelle . ($detail !== '' ? ' — ' . $detail : '') . "\n";
+};
+$reglage(Mailer::depuisConfig()->configure(), 'E-mails (bloc mail)');
+$reglage($stripe->refus() === null, 'Stripe : clé', $stripe->refus() ?? ($stripe->modeTest() ? 'mode test' : 'mode réel'));
+$reglage($stripe->secretWebhook() !== '', 'Stripe : secret du webhook');
+$facturation = (array) Config::get('facturation', []);
+$reglage((float) ($facturation['tva_taux'] ?? 20) <= 0 || $stripe->tauxTvaId() !== '', 'Stripe : taux de TVA (stripe.taux_tva_id)');
+foreach (['raison_sociale', 'adresse', 'siret', 'tva_intra', 'capital', 'rcs_ville', 'penalites_taux'] as $champ) {
+    $reglage(trim((string) ($facturation[$champ] ?? '')) !== '', 'Facturation : ' . $champ);
+}
+foreach (['cgv', 'confidentialite', 'mentions'] as $page) {
+    $adresse = (string) (Config::get('legal', [])[$page] ?? '');
+    $code = $adresse === '' ? 0 : codeFinal($adresse);
+    $reglage($code === 200, 'Page légale ' . $page, 'code ' . $code);
+    if ($code !== 200 && $ouverte) {
+        echo "ERREUR : l'inscription est ouverte alors que la page « $page » ne répond pas. Mettez inscription.ouverte à false.\n";
+    }
+}
+
 echo $echecs === 0 ? "\nTout est OK.\n" : "\n{$echecs} point(s) en échec.\n";
 exit($echecs === 0 ? 0 : 1);
+
+/** Code HTTP après redirections (pages légales). */
+function codeFinal(string $url): int
+{
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3]);
+    curl_exec($curl);
+    $code = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    curl_close($curl);
+
+    return $code;
+}
 
 /** Renvoie le code HTTP de la réponse, 0 si le service ne répond pas. */
 function contacter(string $url): int

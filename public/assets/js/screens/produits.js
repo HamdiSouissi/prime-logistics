@@ -1,4 +1,5 @@
 // V1.4 — Écran « Produits » (catalogue, ajout/modification, import Excel/CSV).
+import { accord } from '../ui/format.js';
 import { clear, el } from '../ui/dom.js';
 import { sheetHeader } from '../ui/clarte.js';
 import { apiRequest, getCsrfToken } from '../api.js';
@@ -271,7 +272,7 @@ function ouvrirFeuilleImportAnalyse(analyse) {
   const erreurs = Array.isArray(analyse.erreurs) ? analyse.erreurs : [];
 
   const tags = [
-    el('span', { className: 'lv-tag t-g', text: `${formatFr.format(analyse.nouveaux || 0)} nouveaux` }),
+    el('span', { className: 'lv-tag t-g', text: accord(analyse.nouveaux || 0, 'nouveau', 'nouveaux', formatFr.format(analyse.nouveaux || 0)) }),
     el('span', { className: 'lv-tag t-n', text: `${formatFr.format(analyse.mis_a_jour || 0)} mis à jour` }),
   ];
   if (erreurs.length > 0) {
@@ -313,14 +314,14 @@ function ouvrirFeuilleImportAnalyse(analyse) {
     type: 'button',
     className: nbImporter > 0 ? 'lv-pill k' : 'lv-pill off',
     attrs: nbImporter > 0 ? {} : { disabled: 'disabled' },
-    text: `Importer ${formatFr.format(nbImporter)} produits`,
+    text: `Importer ${accord(nbImporter, 'produit', 'produits', formatFr.format(nbImporter))}`,
     on: {
       click: async () => {
         btnImporter.disabled = true;
         try {
           await apiRequest('produits.import.valider', { jeton: analyse.jeton });
           fermerFeuille(entree);
-          notifier(`Catalogue importé : ${formatFr.format(nbImporter)} produits.`);
+          notifier(`Catalogue importé : ${accord(nbImporter, 'produit', 'produits', formatFr.format(nbImporter))}.`);
           await Promise.all([
             synchroniserCatalogue({ complet: true }),
             apiRequest('produits.dernier_import', {}).then((r) => { dernierImport = r?.import ?? null; }).catch(() => {}),
@@ -476,7 +477,7 @@ function dessiner(root) {
   if (dernierImport) {
     const errs = Array.isArray(dernierImport.erreurs) ? dernierImport.erreurs : [];
     const tags = [
-      el('span', { className: 'lv-tag t-g', text: `${formatFr.format(dernierImport.nouveaux || 0)} nouveaux` }),
+      el('span', { className: 'lv-tag t-g', text: accord(dernierImport.nouveaux || 0, 'nouveau', 'nouveaux', formatFr.format(dernierImport.nouveaux || 0)) }),
       el('span', { className: 'lv-tag t-n', text: `${formatFr.format(dernierImport.mis_a_jour || 0)} mis à jour` }),
     ];
     if (errs.length > 0) {

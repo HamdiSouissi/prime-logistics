@@ -1,5 +1,41 @@
 # Changelog — Prime Logistics
 
+## [1.7.0] — 2026-12-23
+
+Assets en `v256`. Migration à appliquer : `025_forfaits.sql`.
+
+- Forfaits (Essentiel, Pro, Frais & Magasins), essai de 14 jours, limites et verrous appliqués par le serveur. Les entreprises existantes sont « internes » : jamais limitées.
+- Inscription en ligne (fermée par défaut), e-mails, invitation des comptes, mot de passe oublié.
+- Écrans « Mon forfait », « Bien démarrer », données de l'entreprise, pastille de forfait.
+- Paiement Stripe en abonnement, factures et avoirs PDF, écran « Factures et paiement ».
+- Administration Prime Logistics : entreprises, comptes, forfaits offerts, désactivation, changement d'entreprise.
+- Tâche quotidienne (rappels, rapprochement Stripe, suppression des essais abandonnés).
+
+Corrigé après vérification :
+
+- Stripe : paiement reçu ou nouveau moyen de paiement rouvrent l'accès sans attendre ; événement `customer.updated` à cocher dans Stripe.
+- Les comptes protégés ne sont plus modifiables par les actions d'une entreprise.
+- Factures : statut lu chez Stripe (prélèvement en cours, échec), numérotation sans blocage quand deux factures arrivent ensemble.
+- Téléphone partagé : données locales séparées par compte, une déconnexion n'efface que les siennes.
+- Mot de passe oublié : même temps de réponse que le compte existe ou non.
+- `check-server` : suit `PRIME_LOGISTICS_CONFIG`, réglages manquants en « À remplir » tant que rien n'est ouvert.
+- Une erreur de base passagère n'est plus prise pour une migration absente.
+- Sur téléphone, la pastille de forfait s’ouvre et l’administration tient dans l’écran ; plus de « null » affiché ; un seul « € » après le capital ; élision correcte dans l’objet de l’e-mail de désactivation.
+
+Corrigé depuis la `v250` :
+
+- E-mails : en-tête `Reply-To` (`legal.contact`), protégé contre l’injection d’en-têtes.
+- Accords en nombre (chauffeurs, comptes, points, tournées…).
+- Service worker : `VERSION` calculée depuis `ASSET_VERSION`.
+- Chauffeur en lecture seule : « Compte en pause. Contactez votre responsable. », sans erreur ni « Réessayer » ; « Préparer » et « Planifier ma tournée » désactivés, y compris quand le refus arrive du serveur avec un statut ancien ; message visible aussi sur une tournée déjà calculée. Une tournée commencée se termine normalement.
+- « Factures et paiement » sur téléphone : cartes en pleine largeur.
+- Équipe : « jamais connecté » seul, « vu … » pour tous les rôles ; la ligne passe à la ligne au lieu d’être coupée.
+- « Bien démarrer » : « Encore possible : … ».
+- PDF de l’avoir : sans escompte, pénalités ni indemnité ; la facture ne change pas.
+- Service d’itinéraires en panne : le calcul n’est relancé qu’une fois, en arrière-plan ; la tournée approximative reste affichée (auparavant, boucle jusqu’à « Trop de requêtes » et tournée perdue).
+
+Voir `docs/FORFAITS.md`, `docs/ADMINISTRATION.md` et `docs/RGPD.md`.
+
 ## [1.6.1] — 2026-12-22
 
 Assets en `v238`. Aucune migration.

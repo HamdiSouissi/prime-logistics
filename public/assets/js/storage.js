@@ -3,6 +3,25 @@ import { ABBREVIATIONS } from './abbreviations.js';
 
 export const STORAGE_PREFIX = 'prime-logistics-v0';
 
+const CLE_COMPTE = `${STORAGE_PREFIX}:compte`;
+// Premier compte du téléphone : il garde les bases créées avant la séparation par compte.
+const CLE_HISTORIQUE = `${STORAGE_PREFIX}:compte-historique`;
+/** Valeur de la clé du compte après une déconnexion : personne. */
+export const AUCUN_COMPTE = 'aucun';
+// Vrai entre un changement de compte et le rechargement : l'ancienne page n'écrit plus rien.
+let gele = false;
+
+/** Nom de la base IndexedDB du compte connecté : chaque compte a les siennes. */
+export function nomBaseCompte(base) {
+  try {
+    const premier = localStorage.getItem(CLE_HISTORIQUE);
+    const compte = localStorage.getItem(CLE_COMPTE);
+    return !premier || compte === premier ? base : `${base}:${compte || AUCUN_COMPTE}`;
+  } catch {
+    return base;
+  }
+}
+
 // Les environnements ont des clés distinctes : la démo dev ne peut pas apparaître en prod.
 function storageKey(environment) {
   return `${STORAGE_PREFIX}:${environment === 'prod' ? 'prod' : 'dev'}`;
@@ -38,10 +57,12 @@ export function loadLocalState(environment) {
 }
 
 export function saveLocalState(environment, depot, stops, tour) {
+  if (gele) return;
   write(environment, { depot, stops, tour });
 }
 
 export function clearLocalState(environment) {
+  if (gele) return;
   try {
     localStorage.removeItem(storageKey(environment));
   } catch {
@@ -64,6 +85,7 @@ export function loadLiveTour(environment) {
 }
 
 export function saveLiveTour(environment, tour) {
+  if (gele) return;
   if (!tour) {
     try {
       localStorage.removeItem(liveTourKey(environment));
@@ -138,6 +160,7 @@ export function loadSettings(environment) {
 
 export function saveSettings(environment, settings) {
   const current = loadSettings(environment);
+  if (gele) return current;
   const next = { ...current, ...(settings ?? {}) };
   const minutes = (value, fallback) => {
     const rounded = Math.round(Number(value));
@@ -226,6 +249,7 @@ const DEDUPE_RADIUS_M = 50;
 
 const memoryStores = Object.fromEntries(PLACES_STORES.map((name) => [name, new Map()]));
 let placesDbPromise = null;
+let placesDbNom = null;
 let usingMemory = false;
 
 /** Vrai si IndexedDB a échoué : l'interface doit alors le signaler une fois. */
@@ -375,14 +399,17 @@ export function parsePastedLocation(text) {
 }
 
 function openPlacesDb() {
-  if (placesDbPromise) return placesDbPromise;
+  const nom = nomBaseCompte(PLACES_DB);
+  if (placesDbPromise && placesDbNom === nom) return placesDbPromise;
+  if (placesDbNom !== null && placesDbNom !== nom) PLACES_STORES.forEach((s) => memoryStores[s].clear());
+  placesDbNom = nom;
   placesDbPromise = new Promise((resolve, reject) => {
     const factory = globalThis.indexedDB;
     if (!factory) {
       reject(new Error('IndexedDB indisponible'));
       return;
     }
-    const request = factory.open(PLACES_DB, PLACES_DB_VERSION);
+    const request = factory.open(nom, PLACES_DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       for (const name of PLACES_STORES) {
@@ -500,6 +527,46 @@ export async function deleteRecord(store, id) {
 export async function requestPlacePersistence() {
   try {
     return await globalThis.navigator?.storage?.persist?.() ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * V1.7 — Saisie, tournée en cours, réglages et bases locales appartiennent à un compte. Quand un
+ * autre compte se connecte sur le téléphone, ceux du précédent sont mis de côté (jamais effacés)
+ * et les siens sont repris. Renvoie vrai quand l'application doit se recharger.
+ */
+export function rattacherStockage(utilisateurId) {
+  try {
+    const ancien = localStorage.getItem(CLE_COMPTE);
+    let premier = localStorage.getItem(CLE_HISTORIQUE);
+    if (!premier) {
+      // Données d'avant la séparation : le domicile enregistré dit à qui elles sont.
+      premier = ancien || loadSettings('prod').homeOwnerId || loadSettings('dev').homeOwnerId || utilisateurId;
+      localStorage.setItem(CLE_HISTORIQUE, premier);
+    }
+    if (ancien === utilisateurId) return false;
+    localStorage.setItem(CLE_COMPTE, utilisateurId);
+    const precedent = ancien || premier;
+    if (precedent === utilisateurId) return false;
+    // Un autre compte était là (et non « personne ») : la mémoire de la page est la sienne.
+    let echange = Boolean(ancien) && ancien !== AUCUN_COMPTE;
+    for (const environment of ['dev', 'prod']) {
+      for (const cle of [storageKey(environment), liveTourKey(environment), settingsKey(environment)]) {
+        const courant = localStorage.getItem(cle);
+        const repris = localStorage.getItem(`${cle}:${utilisateurId}`);
+        if (courant !== null && precedent !== AUCUN_COMPTE) localStorage.setItem(`${cle}:${precedent}`, courant);
+        localStorage.removeItem(cle);
+        if (repris !== null) {
+          localStorage.setItem(cle, repris);
+          localStorage.removeItem(`${cle}:${utilisateurId}`);
+        }
+        echange = echange || courant !== null || repris !== null;
+      }
+    }
+    gele = echange;
+    return echange;
   } catch {
     return false;
   }

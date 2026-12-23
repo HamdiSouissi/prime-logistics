@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
@@ -62,7 +64,11 @@ $router->register('places.save', static function (Request $request) use ($sessio
         }
     }
     $numeroRaw = is_string($raw['numero'] ?? null) ? mb_substr(trim((string) $raw['numero']), 0, 30) : '';
-    $id = $lieux->save([
+    // V1.7 : un nouveau point respecte la limite du forfait (verrou et écriture ensemble).
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $nouveau = $requestedId === null || $requestedId === '' || $lieux->find($requestedId) === null;
+    $champs = [
         'id' => $requestedId,
         'nom' => $nom,
         'numero' => $numeroRaw !== '' ? $numeroRaw : null,
@@ -75,7 +81,14 @@ $router->register('places.save', static function (Request $request) use ($sessio
         'creneau_debut' => is_string($raw['creneau_debut'] ?? null) ? $raw['creneau_debut'] : null,
         'creneau_fin' => is_string($raw['creneau_fin'] ?? null) ? $raw['creneau_fin'] : null,
         'favori' => !empty($raw['favori']),
-    ]);
+    ];
+    $id = Limites::sousVerrou($pdo, $entrepriseId, static function (array $ligne) use ($pdo, $entrepriseId, $lieux, $champs, $nouveau): string {
+        if ($nouveau) {
+            Limites::verifierPoints($pdo, $entrepriseId, $ligne, 1);
+        }
+
+        return $lieux->save($champs);
+    });
     $saved = $lieux->find($id);
     Response::success(['place' => $saved === null ? null : $lieuPublic($saved)]);
 });
@@ -118,6 +131,14 @@ $router->register('places.archive', static function (Request $request) use ($ses
     }
     $archive = !array_key_exists('archive', $payload) || !empty($payload['archive']);
     $restoreTourtypes = !$archive && !empty($payload['restore_tourtypes']);
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    // V1.7 : réactiver un point compte comme en ajouter un.
+    if (!$archive && !empty($lieux->find($id)['archive'])) {
+        Limites::sousVerrou($pdo, $entrepriseId, static function (array $ligne) use ($pdo, $entrepriseId): void {
+            Limites::verifierPoints($pdo, $entrepriseId, $ligne, 1);
+        });
+    }
     $lieux->archive($id, $archive, $restoreTourtypes);
     $updated = $lieux->find($id);
     Response::success([

@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
@@ -397,6 +399,13 @@ $router->register('repartition.affecter', static function (Request $request) use
 
     $pdo->beginTransaction();
     try {
+        // V1.7 : limites du forfait, sous verrou de l'abonnement.
+        $ligne = (new ForfaitService($pdo))->ligne($entrepriseId, true);
+        foreach ($tournees as $t) {
+            Limites::verifierArrets($ligne, count($t['point_ids']));
+        }
+        Limites::consommerTournees($pdo, $entrepriseId, $ligne, count($tournees));
+
         // Revérifier que chaque chauffeur est toujours libre à cette date.
         $conflits = [];
         foreach ($tournees as $t) {

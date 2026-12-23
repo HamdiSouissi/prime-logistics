@@ -5,8 +5,9 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const VERSION = 'prime-v238';
-const ASSET_VERSION = 'v238';
+const ASSET_VERSION = 'v256';
+// Calculée : le nom des caches suit toujours la version des ressources.
+const VERSION = `prime-${ASSET_VERSION}`;
 const SHELL_CACHE = VERSION + '-shell';
 const TILE_CACHE = VERSION + '-tiles';
 const MAX_TILES = 200;
@@ -17,6 +18,16 @@ const SHELL_ASSETS = [
   '/',
   '/offline.html',
   '/manifest.json',
+  // V1.7 : fichiers des pages publiques.
+  '/assets/css/public.css',
+  '/assets/js/public/commun.js',
+  '/assets/css/forfait.css',
+  '/assets/css/administration.css',
+  '/assets/js/forfait.js',
+  '/assets/js/factures.js',
+  '/assets/js/administration.js',
+  '/assets/js/public/inscription.js',
+  '/assets/js/public/mot-de-passe.js',
   '/assets/vendor/leaflet/leaflet.css',
   '/assets/vendor/leaflet/leaflet.js',
   '/assets/vendor/leaflet/images/layers.png',
@@ -40,6 +51,8 @@ const SHELL_ASSETS = [
   '/assets/js/ui/clarte.js',
   '/assets/fonts/geist-latin-400-800.woff2',
   '/assets/fonts/geist-latin-ext-400-800.woff2',
+  '/assets/fonts/jost-latin.woff2',
+  '/assets/fonts/hanken-grotesk-latin.woff2',
   '/assets/brand/prime-icon.svg',
   '/assets/brand/prime-icon-maskable.svg',
   '/assets/brand/prime-logo.svg',
@@ -262,6 +275,9 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (url.origin !== self.location.origin) return;
+
+  // V1.7 : pages publiques (inscription, mot de passe, retour de paiement) : jamais la coquille.
+  if (/\/(inscription|nouveau-mot-de-passe|paiement-retour)(\.php)?\/?$/.test(url.pathname)) return;
 
   // HTML : réseau d'abord pour ne jamais mélanger une page neuve à d'anciens fichiers.
   if (request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.php') {

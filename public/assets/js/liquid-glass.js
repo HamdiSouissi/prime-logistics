@@ -15,6 +15,7 @@ const openPlanning = () => import('./planning-actions.js').then((m) => m.openPla
 const ouvrirEquipe = () => import('./equipe-actions.js').then((m) => m.ouvrirEquipe());
 import { invalidateMapSize, recadrerPointsBureau } from './map.js';
 import { initFenetresBureau } from './lg-windows.js';
+import { initForfait, majForfait } from './forfait.js';
 const ouvrirSelecteurApercu = () => import('./voir-en-tant-que.js').then((m) => m.ouvrirSelecteurApercu());
 let moduleApercu = null;
 /** Le bandeau « Voir en tant que » n'existe que pendant un aperçu : le module ne se charge pas avant. */
@@ -86,6 +87,7 @@ export function estBureau() {
 
 /** Icônes SVG copiées mot pour mot depuis Planning.html (lignes 70-78). */
 const GLYPHES = {
+  administration: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.500-3.200 7.700-8 9-4.800-1.300-8-4.500-8-9V6zM8.500 12l2.500 2.500 4.500-5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   planning: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="3.5" fill="#fff"/><path d="M3 9.5h18" stroke="#0A6CE0" stroke-width="1.6"/><g fill="#0A6CE0"><rect x="6" y="12" width="3" height="3" rx=".8"/><rect x="10.5" y="12" width="3" height="3" rx=".8"/><rect x="15" y="12" width="3" height="3" rx=".8"/><rect x="6" y="16" width="3" height="3" rx=".8"/><rect x="10.5" y="16" width="3" height="3" rx=".8"/></g></svg>',
   repartition: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.3" fill="#fff"/><path d="M7.5 12h3.5c2 0 3-5.5 6.5-5.5H19M7.5 12H19M7.5 12h3.5c2 0 3 5.5 6.5 5.5H19" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="6.5" r="1.8" fill="#fff"/><circle cx="19" cy="12" r="1.8" fill="#fff"/><circle cx="19" cy="17.5" r="1.8" fill="#fff"/></svg>',
   endirect: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z" fill="#fff"/><circle cx="12" cy="10" r="2.6" fill="#D11F2B"/></svg>',
@@ -117,6 +119,7 @@ const DESTINATIONS = [
   { cle: 'importer', nom: 'Importer', ecran: SCREENS.IMPORTREVIEW },
   { cle: 'reglages', nom: 'Réglages', ecran: SCREENS.SETTINGS },
   { cle: 'voir', nom: 'Voir en tant que', ecran: null, separe: true },
+  { cle: 'administration', nom: 'Administration', ecran: null },
 ];
 
 let dock = null;
@@ -407,6 +410,10 @@ function construireDock() {
             ouvrirEquipe();
             return;
           }
+          if (destination.cle === 'administration') {
+            void import('./administration.js').then((m) => m.ouvrirAdministration());
+            return;
+          }
           setState({ screen: destination.ecran });
         },
       },
@@ -490,6 +497,7 @@ function synchroniserDomChauffeur(masquer) {
 export function initLiquidGlass() {
   marquerFenetres();
   construireDock();
+  initForfait();
   // Ordinateur : fenêtres déplaçables, réductibles et redimensionnables (façon macOS).
   initFenetresBureau({ recadrer: () => window.requestAnimationFrame(recadrerPointsBureau) });
 
@@ -567,4 +575,7 @@ export function majModeBureau(state) {
     majDock(state.screen);
   }
   majBarreMenus(state, compteursBureau);
+  majForfait();
+  const administration = dock?.querySelector('.di[data-cle="administration"]');
+  if (administration) administration.hidden = getUtilisateur()?.proprietaire !== true;
 }

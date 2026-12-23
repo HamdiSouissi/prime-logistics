@@ -8,6 +8,7 @@ import { animateCounters } from '../ui/motion.js';
 import { createStats } from '../ui/stats.js';
 import { SCREENS, getState, setState, updateQuietly } from '../state.js';
 import { getUtilisateur } from '../auth.js';
+import { MESSAGE_PAUSE, chauffeurEnPause } from '../forfait.js';
 import { clearLocalState } from '../storage.js';
 import { startLiveTour } from '../live-actions.js';
 import { clockLabel, predictionRange } from '../core/prediction.js';
@@ -24,7 +25,6 @@ import { estEnLigne } from '../connectivite.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
-const approxRetries = new WeakSet();
 
 /** Remplit l'emplacement réservé, sans jamais bloquer l'affichage de la tournée. */
 function showSummary(slot, text) {
@@ -89,6 +89,7 @@ function arrivalCard(state, tour) {
         el('span', { className: 'pl-arrival-card__depot-note', text: 'Pour cette tournée seulement' }),
       ]),
       v11Switch(checked, (value) => {
+        if (chauffeurEnPause()) { setState({}); return; }
         // planTour gère lui-même l'indicateur de chargement (il refuse si loading est déjà posé).
         setState({ tourReturnToDepot: value, tour: null, fitToken: getState().fitToken + 1 });
         void planTour();
@@ -287,6 +288,7 @@ function departNode(state) {
           valeur: clockLabel(getState().departAt),
           calculerFinPrevue,
           onValider: (value) => {
+            if (chauffeurEnPause()) return; // V1.7 : la tournée calculée est gardée telle quelle.
             const actuel = getState();
             const jour = (actuel.departAt ?? new Date().toISOString()).slice(0, 10);
             updateQuietly({ departAt: `${jour}T${value}:00` });
@@ -434,10 +436,18 @@ export function renderTour(root, state) {
     orderSection(state, custom, settings),
   ]);
 
-  if (tour.matrixSource === 'approx' && !tour.custom && !state.offline && estEnLigne() && !state.loading && !approxRetries.has(tour)) {
-    approxRetries.add(tour);
+  if (tour.matrixSource === 'approx' && !tour.custom && !state.offline && estEnLigne() && !state.loading && !tour.approxRetried) {
+    // Une seule relance : la marque suit le résultat, sinon chaque nouveau calcul relancerait sans fin.
+    tour.approxRetried = true;
     queueMicrotask(() => {
-      void planTour({ affectationId: tour.affectationId ?? null, depot: tour.depot ?? null });
+      // En arrière-plan : la tournée affichée reste en place si la relance échoue.
+      void planTour({
+        affectationId: tour.affectationId ?? null,
+        depot: tour.depot ?? null,
+        silencieux: true,
+        relance: true,
+        remplace: tour,
+      });
     });
   }
 
@@ -472,14 +482,23 @@ export function renderTour(root, state) {
     { iconName: 'play', onClick: () => void startLiveTour() },
   );
   startButton.querySelector('svg')?.setAttribute('fill', 'currentColor');
+  // V1.7 : compte en lecture seule, une tournée non commencée ne démarre pas ; une tournée commencée se termine.
+  const enPause = chauffeurEnPause();
+  if (enPause) startButton.disabled = true;
   const addButton = secondaryButton('Ajouter', {
     onClick: () => void import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({ context: 'day' })),
   });
 
+  // En tête de la zone fixe : sous le contenu défilant, le message sortait de la feuille.
+  if (enPause) fixed.prepend(el('p', { className: 'pl-vrow-note', attrs: { role: 'status' }, text: MESSAGE_PAUSE }));
+
   const sheet = el('section', {
     className: 'sheet tour-sheet pl-sheet',
     attrs: { 'aria-label': 'Résultat de la tournée' },
-  }, [header, fixed, content, el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton])]);
+  }, [
+    header, fixed, content,
+    el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton]),
+  ]);
 
   initSheet(sheet, { header, scroller: content, position: positionAvant });
   root.append(sheet);
@@ -694,7 +713,7 @@ async function saveOrder() {
   }
   if (!saved) {
     saved = localTour(getState(), edit.order);
-    show({ icon: 'info', title: 'Ordre enregistré hors ligne', detail: 'Durées estimées sur l’appareil', duration: 3000 });
+    if (!chauffeurEnPause()) show({ icon: 'info', title: 'Ordre enregistré hors ligne', detail: 'Durées estimées sur l’appareil', duration: 3000 });
   }
   finishSave(saved, previousTour, optimizedTour);
   if (affectationId) {

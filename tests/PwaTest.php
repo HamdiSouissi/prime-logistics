@@ -51,10 +51,11 @@ foreach (['icon-192.png' => 192, 'icon-512.png' => 512, 'icon-maskable-512.png' 
 
 // 2. Service worker : version, coquille, API exclue du cache et plafond de tuiles.
 $sw = (string) file_get_contents($root . '/public/sw.js');
-preg_match("/const VERSION = '(prime-v\\d+)'/", $sw, $swVersionMatch);
 preg_match("/const ASSET_VERSION = '(v\\d+)'/", $sw, $swAssetMatch);
-$swVersion = $swVersionMatch[1] ?? '';
 $swAssetVersion = $swAssetMatch[1] ?? '';
+// VERSION est calculée dans sw.js à partir d'ASSET_VERSION.
+$versionCalculee = str_contains($sw, 'const VERSION = `prime-${ASSET_VERSION}`;');
+$swVersion = $versionCalculee && $swAssetVersion !== '' ? 'prime-' . $swAssetVersion : '';
 $check('versions du service worker lisibles', $swVersion !== '' && $swAssetVersion !== '', $swVersion . ' / ' . $swAssetVersion);
 $check('lots VERSION et ASSET_VERSION cohérents', $swVersion === 'prime-' . $swAssetVersion);
 $check('secours hors ligne', str_contains($sw, '/offline.html'));
@@ -766,12 +767,13 @@ $check(
 $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
     // liquid-glass.css, chauffeur-lg.css, loader.css (loader clair), menubar.css, ile-bureau.css et livraison.css : thèmes/modules validés avec leurs propres couleurs.
-    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css', 'menubar.css', 'ile-bureau.css', 'livraison.css'], true)) continue;
+    // V1.7 : administration.css, forfait.css et public.css suivent les couleurs des maquettes d'inscription et de forfaits.
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css', 'menubar.css', 'ile-bureau.css', 'livraison.css', 'administration.css', 'forfait.css', 'public.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css, loader.css, menubar.css, ile-bureau.css et livraison.css', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css, loader.css, menubar.css, ile-bureau.css, livraison.css et les trois feuilles V1.7', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {
@@ -794,7 +796,7 @@ $htaccess = (string) file_get_contents($root . '/public/.htaccess');
 
 $check(
     'service worker ' . $swVersion . ' avec les nouveaux modules',
-    str_contains($sw, "const VERSION = '$swVersion'")
+    $versionCalculee
         && str_contains($sw, "'/assets/js/geo.js'")
         && str_contains($sw, "'/assets/js/autocomplete.js'")
         && str_contains($sw, "'/assets/js/ui/keyboard.js'")
@@ -1042,7 +1044,8 @@ $check(
 );
 $check(
     'phase 9 : carnet IndexedDB, favoris, repli mémoire et persistance',
-    str_contains($storageJs, 'factory.open(PLACES_DB')
+    str_contains($storageJs, 'nomBaseCompte(PLACES_DB)')
+        && str_contains($storageJs, 'factory.open(nom, PLACES_DB_VERSION)')
         && str_contains($storageJs, "'places', 'tours', 'learning'")
         && str_contains($storageJs, 'memoryStores')
         && str_contains($storageJs, 'navigator?.storage?.persist')

@@ -60,6 +60,12 @@ function derniereVue(valeur) {
   return { maintenant: false, texte: `le ${jour}` };
 }
 
+/** « jamais connecté » et « connecté maintenant » seuls ; sinon « vu … », pour tous les rôles. */
+export function texteActivite(connexion) {
+  const vue = derniereVue(connexion);
+  return vue.maintenant || dateServeur(connexion) === null ? vue.texte : `vu ${vue.texte}`;
+}
+
 function ilYaCree(valeur) {
   const date = dateServeur(valeur);
   if (date === null) return '';
@@ -117,7 +123,7 @@ function lignesChargement(nombre = 5) {
 
 function ligneMembre(compte, { soi, lectureSeule, semaine }) {
   const actif = compte.actif !== false;
-  const vue = derniereVue(compte.derniere_connexion);
+  const activite = texteActivite(compte.derniere_connexion);
   let sousTexte;
   if (soi) {
     sousTexte = 'Connecté maintenant';
@@ -128,12 +134,12 @@ function ligneMembre(compte, { soi, lectureSeule, semaine }) {
     const partieSemaine = tournees === null
       ? ''
       : (tournees.length > 0 ? `Cette semaine : ${tournees.join(', ')} · ` : 'Aucune tournée cette semaine · ');
-    sousTexte = `${partieSemaine}${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
+    sousTexte = `${partieSemaine}${activite}`;
   } else if (compte.role === 'preparateur') {
-    sousTexte = `Préparation des BL · ${vue.maintenant ? vue.texte : `vu ${vue.texte}`}`;
+    sousTexte = `Préparation des BL · ${activite}`;
   } else {
     const fonction = compte.role === 'admin' ? 'Administration' : 'Planning et imports';
-    sousTexte = `${fonction} · ${vue.maintenant ? vue.texte : `vue ${vue.texte}`}`;
+    sousTexte = `${fonction} · ${activite}`;
   }
 
   const classe = classeRole(compte.role);
@@ -148,7 +154,7 @@ function ligneMembre(compte, { soi, lectureSeule, semaine }) {
     el('span', { className: `av av--${classe}`, text: initialesNom(compte.nom), attrs: { 'aria-hidden': 'true' } }),
     el('span', { className: 'eq-membre__corps' }, [
       el('span', { className: 'eq-membre__nom', text: soi ? `${compte.nom} (vous)` : String(compte.nom ?? '') }),
-      el('span', { className: 'sub ell eq-membre__sous', text: sousTexte }),
+      el('span', { className: 'sub eq-membre__sous', text: sousTexte }),
     ]),
     el('span', {
       className: `tag tag--${actif ? classe : 'off'}`,
@@ -170,7 +176,7 @@ function ligneInvitation(compte, lectureSeule) {
       type: 'button',
       className: 'eq-renvoyer',
       text: 'Renvoyer',
-      attrs: { 'aria-label': `Renvoyer un mot de passe temporaire à ${compte.nom}` },
+      attrs: { 'aria-label': `Renvoyer l’invitation à ${compte.nom}` },
       on: { click: () => void renvoyer(compte) },
     }),
   ]);
@@ -180,6 +186,10 @@ function ligneInvitation(compte, lectureSeule) {
 async function renvoyer(compte) {
   try {
     const mot = await renvoyerInvitation(compte);
+    if (mot === '') {
+      showToast('L’e-mail est parti.');
+      return;
+    }
     openActionSheet({
       title: 'Mot de passe temporaire',
       description: `Transmettez-le à ${compte.nom}. Il n’est affiché qu’une fois et doit être changé à la première connexion.`,
@@ -237,8 +247,8 @@ function renderListe(root) {
   const btnInviter = lectureSeule ? null : el('button', {
     type: 'button',
     className: 'eq-inviter',
-    text: 'Inviter',
-    attrs: { 'aria-label': 'Inviter un membre' },
+    text: 'Ajouter un compte',
+    attrs: { 'aria-label': 'Ajouter un compte' },
     on: { click: () => ouvrirCompte('create') },
   });
   const tb = barreTitre({ titre: 'Équipe', droite: btnInviter });
@@ -347,6 +357,23 @@ function choixRole(role) {
   return groupe;
 }
 
+const ROLES_CREATION = [
+  ['chauffeur', 'Chauffeur', 'Ses tournées sur téléphone'],
+  ['dispatcher', 'Dispatcher', 'Planning, points et suivi'],
+  ['preparateur', 'Préparateur', 'Prépare les tournées'],
+  ['admin', 'Administrateur', 'Tout, avec les comptes et le forfait'],
+];
+
+/** Création : les quatre rôles en cartes, avec ce que chacun fait. */
+function cartesRole(role) {
+  return el('div', { className: 'u-cartes', attrs: { role: 'radiogroup', 'aria-label': 'Rôle' } }, ROLES_CREATION.map(([id, titre, detail]) => el('button', {
+    type: 'button',
+    className: 'u-carte',
+    attrs: { role: 'radio', 'aria-checked': String(id === role) },
+    on: { click: () => majCompte('role', id) },
+  }, [el('strong', { text: titre }), el('span', { text: detail })])));
+}
+
 function saisieChamp({ etiquette, valeur, type = 'text', champ, autocomplete = 'off', onChange }) {
   const id = `u-champ-${champ}`;
   const entree = el('input', {
@@ -420,7 +447,7 @@ function blocTourneesHabituelles(sheet) {
 function renderFiche(root, sheet) {
   const creation = sheet.mode === 'create';
   const prenom = prenomDe(sheet.nom) || 'ce compte';
-  const titre = creation ? 'Nouveau compte' : nomCourt(sheet.nom);
+  const titre = creation ? 'Ajouter un compte' : nomCourt(sheet.nom);
 
   const retour = el('button', {
     type: 'button',
@@ -438,12 +465,14 @@ function renderFiche(root, sheet) {
   const boutonEnregistrer = el('button', {
     type: 'button',
     className: 'pill pk',
-    text: creation ? 'Inviter' : 'Enregistrer',
+    text: creation ? 'Créer le compte' : 'Enregistrer',
     on: { click: () => enregistrerCompte() },
   });
+  const noteInvitation = el('p', { className: 'sub u-invitation' });
   const majPied = () => {
     const courant = getState().compteSheet;
     if (!courant) return;
+    noteInvitation.textContent = `${prenomDe(courant.nom) || 'La personne'} reçoit un e-mail pour choisir son mot de passe.`;
     boutonEnregistrer.disabled = !formulaireValide(courant) || courant.saving === true;
     pied.hidden = !creation && !formulaireModifie(courant);
   };
@@ -465,7 +494,8 @@ function renderFiche(root, sheet) {
     corps.append(el('p', { className: 'cap u-cap-premiere', text: 'COORDONNÉES' }), champs);
   }
 
-  corps.append(el('p', { className: 'cap', text: 'RÔLE' }), choixRole(sheet.role));
+  corps.append(el('p', { className: 'cap', text: 'RÔLE' }), creation ? cartesRole(sheet.role) : choixRole(sheet.role));
+  if (creation && !apresCreation) corps.append(noteInvitation);
 
   if (!creation) {
     corps.append(

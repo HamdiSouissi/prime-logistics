@@ -122,6 +122,9 @@ try {
             'INSERT INTO entreprises (id, nom) VALUES (?, ?)'
         );
         $insert->execute([$entrepriseId, $entreprise]);
+        // V1.7 : une entreprise créée en ligne de commande est « interne », sans limite ni fin.
+        $pdo->prepare("INSERT IGNORE INTO abonnements (entreprise_id, forfait, mode, fin_le) VALUES (?, 'interne', 'aucun', NULL)")
+            ->execute([$entrepriseId]);
         echo "Entreprise créée : " . $entreprise . "\n";
     } else {
         echo "Entreprise existante : " . $entreprise . "\n";

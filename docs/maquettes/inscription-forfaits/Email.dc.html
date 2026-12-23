@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>E-mails</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Jost:wght@300;400&display=swap">
+<style>
+body{margin:0;background:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 600px; height: 700px; box-sizing: border-box; padding: 36px 44px 28px; display: flex; flex-direction: column; background: #FFF; color: #141414; font-family: 'Hanken Grotesk', Arial, sans-serif; font-size: 16px; line-height: 1.55">
+<div style="font-size: 14px; line-height: 1.5; color: #4A4F55; border-bottom: 1px solid #D9DADC; padding-bottom: 14px; margin-bottom: 26px">À : {{m.to}}<br>Objet : <strong style="font-weight: 600; color: #141414">{{m.o}}</strong></div>
+<img src="/_blob/77ad2410d3ca4c2dc834cc9aca713f47" alt="Prime Logistics" style="width: 116px; height: 40px; object-fit: contain; object-position: left">
+<h1 style="margin: 26px 0 12px; font-family: Jost, Arial, sans-serif; font-weight: 400; font-size: 32px; line-height: 1.15; letter-spacing: -.02em">{{m.h}}</h1>
+<p style="margin: 0 0 18px">{{m.p}}</p>
+<div style="border-top: 1.5px solid #141414; margin-bottom: 22px"><sc-for list="{{m.l}}" as="r" hint-placeholder-count="3"><div style="display: flex; justify-content: space-between; gap: 20px; padding: 9px 0; border-bottom: 1px solid #D9DADC; font-size: 15px"><span style="color: #4A4F55">{{r.a}}</span><span style="text-align: right; font-weight: 600">{{r.b}}</span></div></sc-for></div>
+<div><a href="#" style="display: inline-flex; align-items: center; height: 50px; padding: 0 26px; border-radius: 25px; background: #141414; color: #FFFFFF; text-decoration: none; font-weight: 600">{{m.b}}</a></div>
+<p style="margin: 16px 0 0; font-size: 14px; color: #4A4F55">{{m.n}}</p>
+<div style="margin-top: auto; padding-top: 16px; border-top: 1px solid #D9DADC; font-size: 13px; color: #4A4F55">Une question ? contact@primevisionsolutions.fr<br>PRIME VISION SOLUTIONS, 25 rue de Ponthieu, 75008 Paris</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"modele": {"editor": "enum", "default": "invitation", "options": ["invitation", "motdepasse", "forfait", "desactivee", "reactivee", "affectation"]}, "$preview": {"width": 600, "height": 700}}'>
+class Component extends DCLogic {
+  renderVals(){
+    const M = {"invitation": ["nora@delta-frais.example", "Votre accès à Prime Logistics", "Bienvenue, Nora.", "Votre entreprise est prête. Choisissez votre mot de passe pour commencer.", [["Entreprise", "Delta Frais"], ["Votre rôle", "Administrateur"], ["Forfait", "Frais & Magasins, gratuit"], ["Durée", "Illimitée"]], "Choisir mon mot de passe", "Ce lien est valable 7 jours et ne sert qu’une fois."], "motdepasse": ["karim@transports-martin.example", "Choisissez un nouveau mot de passe", "Un nouveau mot de passe ?", "L’équipe Prime Logistics vous envoie ce lien pour retrouver votre compte.", [["Compte", "karim@transports-martin.example"], ["Lien valable", "1 heure"]], "Changer mon mot de passe", "Vous n’avez rien demandé ? Ignorez ce message : votre mot de passe actuel reste valable."], "forfait": ["ambre@fleurs-ambre.example", "Le forfait Pro est offert à Fleurs Ambre", "Pro est à vous.", "Le forfait est déjà actif. Vos points, vos tournées et vos comptes restent en place.", [["Forfait", "Pro"], ["Chauffeurs", "3"], ["Prix", "Gratuit"], ["Jusqu’au", "27 mars 2027"]], "Ouvrir Prime Logistics", "Nous vous écrirons avant la fin. Aucun paiement ne démarre tout seul."], "desactivee": ["paul@express-bellac.example", "L’accès d’Express Bellac est désactivé", "Votre accès est en pause.", "Les comptes de votre entreprise ne peuvent plus ouvrir l’application. Vos données sont gardées.", [["Entreprise", "Express Bellac"], ["Motif", "Paiement non reçu"], ["Depuis le", "27 décembre 2026"]], "Régler le paiement", "Déjà payé ? Répondez à cet e-mail, nous vérifions."], "reactivee": ["paul@express-bellac.example", "Express Bellac est de nouveau active", "C’est reparti, Paul.", "Tous les comptes de votre entreprise peuvent se connecter. Rien n’a été perdu.", [["Entreprise", "Express Bellac"], ["Forfait", "Pro, 5 chauffeurs"], ["Prochaine échéance", "21 janvier 2027"]], "Ouvrir Prime Logistics", "Votre équipe garde les mêmes mots de passe."], "affectation": ["karim@transports-martin.example", "Vous rejoignez Atelier Nomade", "Vous changez d’entreprise.", "Votre compte est maintenant rattaché à Atelier Nomade. Votre mot de passe ne change pas.", [["Avant", "Transports Martin"], ["Maintenant", "Atelier Nomade"], ["Votre rôle", "Chauffeur"]], "Ouvrir Prime Logistics", "Ce changement est une erreur ? Répondez à cet e-mail."]};
+    const m = M[this.props.modele ?? 'invitation'];
+    return { m: { to: m[0], o: m[1], h: m[2], p: m[3], l: m[4].map((x) => ({ a: x[0], b: x[1] })), b: m[5], n: m[6] } };
+  }
+}
+</script>
+</body>
+</html>

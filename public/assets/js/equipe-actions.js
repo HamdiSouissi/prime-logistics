@@ -112,8 +112,12 @@ export function enregistrerCompte() {
   const corps = sheet.mode === 'create' ? payload : { id: sheet.id, ...payload };
   apiRequest(action, corps)
     .then((data) => {
-      if (sheet.mode === 'create') {
-        // Le mot de passe temporaire s'affiche dans la feuille, une seule fois.
+      if (sheet.mode === 'create' && data?.invitation === true) {
+        showToast('Compte créé. L’e-mail est parti.');
+        setState({ compteSheet: null, equipeUsers: null });
+        chargerEquipe();
+      } else if (sheet.mode === 'create') {
+        // Sans e-mail (messagerie absente ou en échec) : le mot de passe temporaire s'affiche dans la feuille, une seule fois.
         setState({
           compteSheet: { ...sheet, saving: false, tempPassword: String(data?.temporary_password ?? ''), id: data?.id != null ? String(data.id) : sheet.id },
           equipeUsers: null, // la liste sera rechargée à la fermeture
@@ -177,8 +181,11 @@ export function copierMotDePasseTemporaire() {
 
 /** « Renvoyer » (invitation en attente) : nouveau mot de passe temporaire, à transmettre. */
 export function renvoyerInvitation(compte) {
-  return apiRequest('users.reset_password', { id: compte.id })
-    .then((data) => String(data?.temporary_password ?? ''));
+  // L'e-mail d'abord ; sans messagerie, un mot de passe temporaire (chaîne vide = e-mail parti).
+  return apiRequest('users.invitation.renvoyer', { id: compte.id })
+    .then((data) => (data?.invitation === true
+      ? ''
+      : apiRequest('users.reset_password', { id: compte.id }).then((r) => String(r?.temporary_password ?? ''))));
 }
 
 /** Retour des écrans Équipe / Données et géolocalisation vers Réglages. */

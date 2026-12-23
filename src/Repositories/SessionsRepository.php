@@ -53,23 +53,39 @@ final class SessionsRepository
                     %s
                     u.nom, u.email, u.role, u.actif, u.doit_changer_mdp, u.entreprise_id,
                     e.nom AS entreprise_nom, e.depot_label, e.depot_lat, e.depot_lng,
-                    e.retour_depot_defaut, e.duree_magasin_min, e.duree_boutique_min, e.heure_depart_habituelle
+                    e.retour_depot_defaut, e.duree_magasin_min, e.duree_boutique_min, e.heure_depart_habituelle%s
              FROM sessions s
              JOIN utilisateurs u ON u.id = s.utilisateur_id
-             JOIN entreprises e ON e.id = u.entreprise_id
+             JOIN entreprises e ON e.id = u.entreprise_id%s
              WHERE s.token_hash = ? AND s.expire_le > NOW() AND u.actif = 1
                AND s.cree_le > DATE_SUB(NOW(), INTERVAL ? DAY)
              LIMIT 1';
-        try {
-            $statement = $this->pdo->prepare(sprintf($baseSelect, 's.apercu_utilisateur_id,'));
-            // Audit SEC-11 : au-delà de 90 jours après la connexion, la session expire même glissante.
-            $statement->execute([$tokenHash, \PrimeLogistics\Services\AuthService::DUREE_ABSOLUE_JOURS]);
-            $row = $statement->fetch(\PDO::FETCH_ASSOC);
-        } catch (\PDOException) {
-            // Repli si la migration 005 (colonne apercu_utilisateur_id) n'a pas encore tourné.
-            $statement = $this->pdo->prepare(sprintf($baseSelect, 'NULL AS apercu_utilisateur_id,'));
-            $statement->execute([$tokenHash, \PrimeLogistics\Services\AuthService::DUREE_ABSOLUE_JOURS]);
-            $row = $statement->fetch(\PDO::FETCH_ASSOC);
+        // V1.7 : l'abonnement est lu dans la même requête (ab.entreprise_id NULL = « interne »).
+        $colonnesAbo = ', ab.entreprise_id AS abo_entreprise_id, ab.forfait, ab.periodicite, ab.chauffeurs_max,
+                    ab.debut_le, ab.fin_le, ab.prolonge, ab.fondateur, ab.mode, ab.desactive_le, ab.desactive_motif,
+                    ab.desactive_message, ab.stripe_abonnement, ab.stripe_statut, ab.moyen_paiement, ab.impaye_depuis,
+                    ab.resiliation_le, ab.forfait_prevu, ab.periodicite_prevue, ab.chauffeurs_prevus, ab.prevu_le,
+                    ab.tournees_creees';
+        $jointureAbo = "\n             LEFT JOIN abonnements ab ON ab.entreprise_id = u.entreprise_id";
+        // Replis : sans la migration 025 (abonnements), puis sans la 005 (apercu_utilisateur_id).
+        $essais = [
+            ['s.apercu_utilisateur_id,', $colonnesAbo, $jointureAbo],
+            ['s.apercu_utilisateur_id,', '', ''],
+            ['NULL AS apercu_utilisateur_id,', '', ''],
+        ];
+        $row = false;
+        foreach ($essais as $indice => $parties) {
+            try {
+                $statement = $this->pdo->prepare(sprintf($baseSelect, ...$parties));
+                // Audit SEC-11 : au-delà de 90 jours après la connexion, la session expire même glissante.
+                $statement->execute([$tokenHash, \PrimeLogistics\Services\AuthService::DUREE_ABSOLUE_JOURS]);
+                $row = $statement->fetch(\PDO::FETCH_ASSOC);
+                break;
+            } catch (\PDOException $erreur) {
+                if ($indice === count($essais) - 1 || !\PrimeLogistics\Services\Forfaits\ForfaitService::schemaAbsent($erreur)) {
+                    throw $erreur;
+                }
+            }
         }
 
         return $row === false ? null : $row;

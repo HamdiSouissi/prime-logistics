@@ -1,0 +1,255 @@
+/* V1.7 — Forfait dans l'application (maquettes App, AppMobile, Entreprise, AdminMobile). */
+
+.pf-couche { position: fixed; inset: 0; z-index: 800; pointer-events: none; }
+.pf-couche--fond { background: rgba(0, 0, 0, .24); pointer-events: auto; }
+
+.pf-win {
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 160px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 24px;
+  pointer-events: auto;
+  color: #1C1C1E;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(160deg, rgba(250, 250, 252, .94), rgba(242, 242, 247, .9));
+  backdrop-filter: blur(30px) saturate(200%);
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 0 0 .5px rgba(255, 255, 255, .6), 0 24px 60px rgba(0, 0, 0, .2), 0 0 0 .5px rgba(0, 0, 0, .1);
+}
+.pf-win--forfait { width: 1260px; height: 610px; }
+.pf-win--demarrage { width: 660px; height: 660px; }
+.pf-win--verrou { width: 1080px; height: 700px; }
+.pf-win--factures { width: 1000px; height: 610px; }
+.pf-win--entreprise { width: 720px; }
+.pf-win--commande { width: 540px; top: 50%; transform: translate(-50%, -50%); background: #F6F6F9; border-radius: 28px; }
+.pf-win--commande .pf-tb { position: absolute; right: 0; top: 0; }
+.pf-win--commande .pf-tb strong { display: none; }
+
+.pf-tb { height: 52px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 24px; font-size: 15px; }
+.pf-fermer { width: 44px; height: 44px; border: 0; background: none; padding: 0; display: flex; align-items: center; justify-content: flex-end; cursor: pointer; }
+.pf-fermer i { width: 14px; height: 14px; border-radius: 7px; background: #FF5F57; }
+
+.pf-corps { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 24px 24px; }
+.pf-corps > * { flex: none; }
+.pf-corps h1 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -.4px; }
+.pf-corps h2 { margin: 0 4px 8px; font-size: 14px; font-weight: 600; }
+.pf-carte { background: rgba(255, 255, 255, .72); border-radius: 16px; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .09); }
+.pf-couche button, .pf-pill, .pf-bloque button { font-family: inherit; color: inherit; cursor: pointer; }
+.pf-couche button:disabled { cursor: default; }
+.pf-couche button:focus-visible, .pf-couche a:focus-visible, .pf-pill:focus-visible, .pf-bloque .pf-btn:focus-visible { outline: 3px solid #0A6CE0; outline-offset: 2px; }
+
+.pf-btn { min-height: 44px; border: 0; border-radius: 22px; padding: 0 18px; font-size: 15px; font-weight: 600; background: rgba(255, 255, 255, .85); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .95), 0 0 0 .5px rgba(0, 0, 0, .14); }
+.pf-couche .pf-btn--noir, .pf-bloque .pf-btn--noir { background: #0A0A0A; color: #FFFFFF; box-shadow: 0 6px 14px rgba(0, 0, 0, .18); }
+.pf-btn--plein { width: 100%; }
+.pf-btn--texte { background: none; box-shadow: none; }
+.pf-rond { width: 44px; padding: 0; font-size: 20px; }
+.pf-actions { display: flex; gap: 10px; }
+.pf-actions .pf-btn--plein { flex: 1; }
+.pf-actions--fin { justify-content: flex-end; }
+.pf-note { margin: 0; font-size: 13px; line-height: 1.5; color: #55555B; }
+.pf-note a { color: #1C1C1E; }
+.pf-erreur { margin: 0; font-size: 14px; color: #A3141E; }
+.pf-erreur:empty { display: none; }
+.pf-legal { display: flex; flex-wrap: wrap; gap: 0 18px; font-size: 13px; }
+.pf-legal a { color: #3A3A3F; min-height: 32px; display: flex; align-items: center; }
+
+/* Mon forfait */
+.pf-win--forfait .pf-corps { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; }
+.pf-gauche, .pf-droite { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.pf-entete h1 { margin-bottom: 4px; }
+.pf-entete div { font-size: 14px; line-height: 1.45; color: #55555B; }
+.pf-usage { padding: 4px 16px; }
+.pf-usage__ligne { padding: 12px 0; border-top: 1px solid #E2E2E7; }
+.pf-usage__ligne:first-child { border-top: 0; }
+.pf-usage__ligne > div:first-child { display: flex; justify-content: space-between; font-size: 14px; }
+.pf-jauge { height: 5px; border-radius: 3px; background: #DCDCE1; margin-top: 8px; }
+.pf-jauge i { display: block; height: 5px; border-radius: 3px; background: #1C1C1E; }
+.pf-jauge--orange i { background: #C77700; }
+.pf-jauge--rouge i { background: #C2312B; }
+.pf-mention { margin-top: auto; font-size: 13px; line-height: 1.5; color: #55555B; }
+.pf-reglages { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.pf-compteur { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; }
+.pf-compteur strong { min-width: 28px; text-align: center; font-size: 20px; }
+.pf-segment { display: flex; padding: 3px; border-radius: 24px; }
+.pf-segment button { flex: 1; min-height: 40px; border: 0; border-radius: 20px; padding: 0 18px; background: transparent; font-size: 14px; font-weight: 600; }
+.pf-segment button[aria-pressed="true"] { background: #1C1C1E; color: #FFFFFF; }
+.pf-plans { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.pf-plan { box-sizing: border-box; padding: 20px 20px 18px; border-radius: 20px; display: flex; flex-direction: column; }
+.pf-plan--fort { background: #1C1C1E; color: #FFFFFF; }
+.pf-plan__tete { display: flex; justify-content: space-between; align-items: center; min-height: 26px; }
+.pf-plan__tete h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.pf-etiquette { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; background: #D11F2B; color: #FFFFFF; }
+.pf-etiquette--actuel { background: #1E7B36; }
+.pf-prix { margin-top: 10px; font-size: 38px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+.pf-sous { font-size: 13px; color: #55555B; }
+.pf-total { margin: 12px 0; padding: 10px 0; font-size: 14px; border-block: 1px solid #DCDCE1; }
+.pf-plan--fort .pf-sous { color: #D1D1D6; }
+.pf-plan--fort .pf-total { border-color: #4A4A50; }
+.pf-avantages { display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.35; }
+.pf-avantages div { display: flex; gap: 9px; }
+.pf-avantages svg { flex: none; margin-top: 3px; }
+.pf-couche .pf-plan__bouton { margin-top: auto; width: 100%; min-height: 46px; border: 0; border-radius: 23px; font-size: 15px; font-weight: 600; background: #1C1C1E; color: #FFFFFF; }
+.pf-couche .pf-plan--fort .pf-plan__bouton { background: #FFFFFF; color: #1C1C1E; }
+.pf-couche .pf-plan__bouton:disabled { background: #4A4A50; color: #FFFFFF; }
+.pf-avantages + .pf-plan__bouton { margin-top: auto; }
+
+/* Commande */
+.pf-win--commande .pf-corps { padding: 28px 30px; }
+.pf-lignes { padding: 0 18px; font-size: 15px; }
+.pf-ligne { display: flex; justify-content: space-between; gap: 16px; padding: 13px 0; border-top: 1px solid #E2E2E7; }
+.pf-ligne:first-child { border-top: 0; }
+.pf-ligne--fort { font-weight: 700; }
+.pf-moyens { display: flex; gap: 10px; }
+.pf-couche .pf-moyen { flex: 1; border: 0; min-height: 64px; padding: 10px 14px; text-align: left; }
+.pf-moyen[aria-checked="true"] { box-shadow: inset 0 0 0 2px #0A0A0A; }
+.pf-moyen strong { display: block; font-size: 15px; }
+.pf-moyen span { display: block; font-size: 13px; color: #55555B; }
+.pf-textes { display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.45; color: #3A3A3F; }
+.pf-textes strong { color: #1C1C1E; }
+
+/* Cadenas */
+.pf-win--verrou .pf-corps { position: relative; margin: 0 20px 20px; padding: 0; border-radius: 18px; }
+.pf-flou { position: absolute; inset: 0; filter: blur(5px); opacity: .6; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: 110px 1fr; gap: 14px; }
+.pf-flou div { padding: 18px; }
+.pf-flou i { display: block; width: 60%; height: 12px; border-radius: 6px; background: #C9C9CF; }
+.pf-flou i + i { width: 40%; height: 30px; margin-top: 18px; background: #6C6C72; }
+.pf-verrou { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 460px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 32px; border-radius: 28px; background: rgba(255, 255, 255, .97); box-shadow: 0 24px 60px rgba(0, 0, 0, .18); }
+.pf-verrou__icone { width: 60px; height: 60px; border-radius: 15px; background: #0A0A0A; display: flex; align-items: center; justify-content: center; }
+.pf-verrou h1 { margin: 20px 0 8px; }
+.pf-verrou p { margin: 0 0 20px; font-size: 15px; line-height: 1.5; color: #3A3A3F; }
+.pf-verrou__prix { display: flex; align-items: baseline; gap: 8px; padding: 14px 0; margin-bottom: 8px; border-top: 1px solid #D8D8DD; }
+.pf-verrou__prix strong { font-size: 28px; }
+.pf-verrou__prix span { font-size: 14px; color: #55555B; }
+
+/* Bien démarrer */
+.pf-essai { padding: 16px 18px; }
+.pf-essai > div:first-child { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
+.pf-essai span { font-size: 14px; color: #55555B; }
+.pf-jours { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 5px; margin-top: 12px; }
+.pf-jours i { height: 10px; border-radius: 5px; background: #1C1C1E; }
+.pf-jours .pf-jour--passe { background: #D8D8DD; }
+.pf-taches { padding: 0 18px; }
+.pf-tache { display: flex; align-items: center; gap: 14px; min-height: 68px; border-top: 1px solid #E2E2E7; }
+.pf-tache:first-child { border-top: 0; }
+.pf-tache > div { flex: 1; min-width: 0; }
+.pf-tache strong { display: block; font-size: 15px; }
+.pf-tache div span { display: block; font-size: 13px; color: #55555B; }
+.pf-puce { flex: none; width: 30px; height: 30px; border-radius: 15px; box-sizing: border-box; border: 2px solid #8E8E93; color: #55555B; background: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
+.pf-puce--active { border-color: #1C1C1E; color: #1C1C1E; }
+.pf-puce--faite { border-color: #1E7B36; background: #1E7B36; color: #FFFFFF; }
+.pf-sous-titre { font-size: 14px; font-weight: 600; margin: 4px 2px 10px; }
+.pf-verrouilles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pf-couche .pf-verrouilles button { border: 0; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 12px; text-align: left; }
+.pf-verrouilles svg { flex: none; }
+.pf-verrouilles strong { display: block; font-size: 13px; line-height: 1.25; }
+.pf-verrouilles small { display: block; font-size: 12px; color: #55555B; }
+
+/* Entreprise */
+.pf-titre { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.pf-infos { padding: 0 18px; }
+.pf-info { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; min-height: 46px; border-top: 1px solid #E2E2E7; font-size: 15px; overflow-wrap: anywhere; }
+.pf-info:first-child { border-top: 0; }
+.pf-info > span:first-child { color: #55555B; font-size: 14px; }
+.pf-couche .pf-info--lien { width: 100%; border-width: 1px 0 0; border-style: solid; border-color: #E2E2E7; background: none; padding: 0; text-align: left; font-size: 15px; }
+.pf-siren { display: inline-flex; align-items: center; gap: 8px; }
+.pf-formulaire { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.pf-champ { display: block; min-width: 0; }
+.pf-champ--large { grid-column: 1 / -1; }
+.pf-champ > span { display: block; font-size: 14px; font-weight: 600; margin: 0 2px 6px; }
+.pf-saisie { box-sizing: border-box; width: 100%; height: 44px; border: 1px solid #8E8E93; border-radius: 12px; background: #FFFFFF; padding: 0 14px; font: inherit; font-size: 16px; color: #1C1C1E; }
+.pf-fige { height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 14px; border-radius: 12px; background: #E3E3E8; font-size: 15px; }
+.pf-fige a { font-size: 13px; color: #1C1C1E; }
+.pf-radios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pf-couche .pf-radio { min-height: 44px; border: 0; border-radius: 14px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16); padding: 0 10px; font-size: 15px; font-weight: 600; }
+.pf-couche .pf-radio[aria-checked="true"] { box-shadow: inset 0 0 0 2px #0A0A0A; }
+
+/* Pastille, cadenas du Dock, bandeau, message */
+.pf-pill { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; font-size: 13px; font-weight: 600; white-space: nowrap; background: rgba(255, 255, 255, .7); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .95), 0 0 0 .5px rgba(0, 0, 0, .12); }
+.pf-pill i { width: 8px; height: 8px; border-radius: 4px; }
+.pf-pill--mobile { display: none; }
+#lg-dock .di { position: relative; }
+.pf-marque { position: absolute; right: 0; top: -4px; z-index: 1; width: 24px; height: 24px; border-radius: 12px; background: #FFFFFF; box-shadow: 0 2px 6px rgba(0, 0, 0, .3); display: flex; align-items: center; justify-content: center; }
+.pf-bandeau { position: fixed; z-index: 700; left: 0; right: 0; top: 36px; min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 0 16px; background: #FCE4E4; color: #7A0F16; font-size: 14px; font-weight: 600; text-align: center; }
+.pf-notice { position: fixed; z-index: 1150; left: 50%; top: 44px; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100vw - 24px); min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 12px; border-radius: 24px; font-size: 14px; font-weight: 600; color: #1C1C1E; background: rgba(255, 255, 255, .96); box-shadow: 0 8px 28px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .08); }
+.pf-notice svg { flex: none; }
+
+/* Entreprise désactivée */
+.pf-bloque { position: fixed; inset: 0; z-index: 1100; overflow: auto; background: #F6F6F9; color: #1C1C1E; display: flex; flex-direction: column; justify-content: center; padding: 100px 26px 40px; }
+.pf-bloque > img { position: absolute; left: 26px; top: 40px; width: 116px; height: 40px; object-fit: contain; object-position: left; }
+.pf-bloque__contenu { width: 100%; max-width: 420px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.pf-bloque h1 { margin: 0 0 2px; font-size: 32px; line-height: 1.12; font-weight: 700; letter-spacing: -.8px; }
+.pf-bloque p { margin: 0 0 16px; font-size: 17px; line-height: 1.5; color: #3A3A3F; }
+.pf-bloque .pf-btn--plein { box-sizing: border-box; min-height: 52px; border-radius: 26px; display: flex; align-items: center; justify-content: center; text-decoration: none; color: #1C1C1E; }
+.pf-bloque .pf-btn--noir { color: #FFFFFF; }
+
+/* Comptes : création avec invitation */
+.u-cartes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.u-carte { min-height: 44px; border: 0; border-radius: 14px; background: #FFFFFF; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16); text-align: left; padding: 11px 14px; font-family: inherit; color: #1C1C1E; cursor: pointer; }
+.u-carte[aria-checked="true"] { box-shadow: inset 0 0 0 2px #0A0A0A; }
+.u-carte strong { display: block; font-size: 15px; }
+.u-carte span { display: block; font-size: 13px; color: #55555B; }
+.u-invitation { margin: 0; padding: 10px 16px; border-radius: 14px; background: #E6E6EB; }
+
+@media (max-width: 767px) {
+  .pf-win { left: 10px; right: 10px; top: 66px; bottom: 100px; transform: none; width: auto; height: auto; max-width: none; max-height: none; border-radius: 26px; }
+  .pf-win--commande, .pf-couche--fond .pf-win--verrou { left: 0; right: 0; top: auto; bottom: 0; max-height: 92dvh; border-radius: 30px 30px 0 0; background: #F6F6F9; }
+  .pf-corps { padding: 4px 16px 16px; gap: 12px; }
+  .pf-win--forfait .pf-corps { display: flex; }
+  .pf-win--commande .pf-corps { padding: 24px 20px; }
+  .pf-win--verrou .pf-corps { margin: 0; }
+  .pf-win--verrou .pf-flou { display: none; }
+  .pf-win--verrou .pf-verrou { position: static; transform: none; width: auto; max-width: none; padding: 0 22px 30px; box-shadow: none; background: none; }
+  .pf-win--verrou .pf-actions { flex-direction: column; }
+  .pf-onglets button { padding: 0 4px; }
+  .pf-plan--mobile { gap: 12px; }
+  .pf-plan--mobile .pf-prix { margin: 0; font-size: 44px; }
+  .pf-plan--mobile .pf-sous { margin-top: -12px; }
+  .pf-compteur { justify-content: space-between; }
+  .pf-compteur span { flex: 1; }
+  .pf-moyens { flex-direction: column; }
+  .pf-verrouilles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-jours { gap: 4px; }
+  .pf-info { grid-template-columns: minmax(0, 1fr); align-content: center; padding: 6px 0; }
+  .pf-formulaire { grid-template-columns: minmax(0, 1fr); }
+  .pf-pill--mobile { display: inline-flex; position: fixed; z-index: 750; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); height: 44px; border-radius: 22px; padding: 0 18px; font-size: 14px; }
+  .pf-bandeau { top: calc(62px + env(safe-area-inset-top)); font-size: 13px; }
+}
+
+@media (min-width: 768px) and (max-width: 1100px) {
+  .pf-win--forfait .pf-corps { grid-template-columns: minmax(0, 1fr); }
+  .pf-plans { grid-template-columns: repeat(3, minmax(200px, 1fr)); }
+}
+
+@media (min-width: 768px) and (max-width: 1023px), (min-width: 768px) and (max-height: 599px) {
+  .pf-pill--mobile { display: inline-flex; position: fixed; z-index: 750; right: 12px; top: 10px; height: 36px; }
+}
+
+/* Factures et paiement */
+.pf-win--factures .pf-corps { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 24px; align-items: start; }
+.pf-bloc { padding: 16px 18px; font-size: 14px; line-height: 1.5; display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
+.pf-gris { color: #55555B; }
+.pf-montant { font-size: 26px; font-weight: 700; }
+.pf-resilier { color: #A3141E; }
+.pf-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pf-table th { text-align: left; color: #55555B; font-weight: 600; padding: 14px 0; }
+.pf-table td { padding: 10px 12px 10px 0; border-top: 1px solid #E2E2E7; }
+.pf-table td:first-child { font-weight: 600; }
+.pf-table th:last-child { font-size: 0; }
+.pf-etat--payee { color: #1E6B32; font-weight: 600; }
+.pf-etat--echec { color: #A3141E; font-weight: 600; }
+.pf-couche .pf-pdf { display: inline-flex; align-items: center; text-decoration: none; color: #1C1C1E; }
+.pf-facture { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 74px; border-top: 1px solid #E2E2E7; }
+.pf-facture:first-child { border-top: 0; }
+.pf-facture strong { display: block; font-size: 15px; }
+.pf-facture span { display: block; font-size: 13px; color: #55555B; }
+
+@media (max-width: 767px) {
+  .pf-win--factures .pf-corps { display: flex; align-items: stretch; }
+}

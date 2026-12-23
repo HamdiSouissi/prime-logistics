@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\LieuxRepository;
@@ -78,6 +80,9 @@ $router->register('places.import', static function (Request $request) use ($sess
 
     $pdo->beginTransaction();
     try {
+        // V1.7 : un import qui dépasse la limite est refusé en entier (transaction annulée).
+        $ligneForfait = Limites::verrou($pdo, $entrepriseId);
+        $pointsAvant = Limites::nombrePoints($pdo, $entrepriseId);
         // Lieu déjà présent : même nom à moins de 100 m. Jamais dupliqué, jamais écrasé.
         $connus = [];
         foreach ($lieux->list() as $lieu) {
@@ -124,6 +129,7 @@ $router->register('places.import', static function (Request $request) use ($sess
         foreach ($tourtypes->list() as $tournee) {
             $existantes[mb_strtolower(trim((string) $tournee['nom']))] ??= (string) $tournee['id'];
         }
+        Limites::verifierPoints($pdo, $entrepriseId, $ligneForfait, count($crees), true, $pointsAvant);
         foreach ($parTournee as $cle => $groupe) {
             $tourneeId = $existantes[$cle] ?? null;
             $nouvelle = $tourneeId === null;
@@ -143,6 +149,7 @@ $router->register('places.import', static function (Request $request) use ($sess
             }
             $ajout = $pdo->prepare('INSERT INTO tournees_types_lieux (tournee_type_id, lieu_id, position, archive) VALUES (?, ?, ?, 0)');
             $reactivation = $pdo->prepare('UPDATE tournees_types_lieux SET archive = 0 WHERE tournee_type_id = ? AND lieu_id = ?');
+            $arretsAvant = count(array_filter($presents, static fn (bool $archive): bool => !$archive));
             foreach (array_keys($groupe['lieux']) as $lieuId) {
                 $lieuId = (string) $lieuId;
                 if (!isset($presents[$lieuId])) {
@@ -154,6 +161,7 @@ $router->register('places.import', static function (Request $request) use ($sess
                 }
                 $modifiees[$tourneeId] = ['nom' => $groupe['nom'], 'nouvelle' => $nouvelle];
             }
+            Limites::verifierAjoutArrets($ligneForfait, $arretsAvant, Limites::arretsTourneeType($pdo, (string) $tourneeId));
         }
         $pdo->commit();
     } catch (\Throwable $erreur) {

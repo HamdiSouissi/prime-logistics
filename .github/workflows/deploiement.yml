@@ -31,7 +31,7 @@ jobs:
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.5'
 
       - uses: actions/setup-node@v4
         with:
@@ -71,8 +71,8 @@ jobs:
       IONOS_SSH_HOST: ${{ secrets.IONOS_SSH_HOST }}
       IONOS_SSH_PORT: ${{ secrets.IONOS_SSH_PORT }}
       IONOS_SSH_USER: ${{ secrets.IONOS_SSH_USER }}
-      DOSSIER: clickandbuilds/prime-logistics
-      URL_SITE: https://logistics.primevisionsolutions.fr
+      DOSSIER: prime-logistics-app
+      URL_SITE: https://app.prime-logistics.fr
     steps:
       - uses: actions/checkout@v4
 
@@ -110,17 +110,17 @@ jobs:
         if: env.ESSAI != 'true'
         run: |
           set -euo pipefail
-          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.3 scripts/backup-db.php"
+          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.5 scripts/backup-db.php"
 
       - name: Archive du code actuel (5 dernières gardées)
         if: env.ESSAI != 'true'
         run: |
           set -euo pipefail
-          $SSH_CMD "$SSH_CIBLE" "bash -s" <<'REMOTE'
+          $SSH_CMD "$SSH_CIBLE" "bash -s -- $DOSSIER" <<'REMOTE'
           set -euo pipefail
           mkdir -p ~/sauvegardes-code
           archive=~/sauvegardes-code/code-$(date +%Y%m%d-%H%M).tar.gz
-          tar -czf "$archive" -C ~/clickandbuilds/prime-logistics public src scripts database
+          tar -czf "$archive" -C ~/"$1" public src scripts database
           echo "Archive : $archive"
           ls -1t ~/sauvegardes-code/code-*.tar.gz | tail -n +6 | xargs -r rm -f
           ls -1t ~/sauvegardes-code/code-*.tar.gz
@@ -162,7 +162,7 @@ jobs:
         if: env.ESSAI != 'true'
         run: |
           set -euo pipefail
-          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.3 scripts/migrate.php" 2>&1 | tee "$RUNNER_TEMP/migrate.txt"
+          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.5 scripts/migrate.php" 2>&1 | tee "$RUNNER_TEMP/migrate.txt"
 
       - name: Contrôle du serveur (check-server)
         id: check
@@ -171,7 +171,7 @@ jobs:
           set -euo pipefail
           # Pas de pipefail ici : on veut garder la sortie même si le script échoue.
           set +e
-          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.3 scripts/check-server.php --url=$URL_SITE" 2>&1 | tee "$RUNNER_TEMP/check.txt"
+          $SSH_CMD "$SSH_CIBLE" "cd ~/$DOSSIER && php8.5 scripts/check-server.php --url=$URL_SITE" 2>&1 | tee "$RUNNER_TEMP/check.txt"
           set -e
           if ! grep -v '^[[:space:]]*$' "$RUNNER_TEMP/check.txt" | tail -n 1 | grep -q 'Tout est OK'; then
             echo "::error::check-server ne se termine pas par « Tout est OK »"

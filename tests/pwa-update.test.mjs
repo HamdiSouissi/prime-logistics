@@ -144,7 +144,8 @@ async function testerMiseAJourChromium() {
 
     if (pathName === '/sw.js') {
       let sw = readFileSync(filePath, 'utf8');
-      sw = sw.replace(/prime-v\d+/g, `prime-${versionActive}`).replace(/'v\d+'/g, `'${versionActive}'`);
+      // VERSION découle d'ASSET_VERSION : remplacer celle-ci suffit.
+      sw = sw.replace(/'v\d+'/g, `'${versionActive}'`);
       res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(sw);
       return;

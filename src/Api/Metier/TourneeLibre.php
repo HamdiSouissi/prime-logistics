@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\AffectationsRepository;
@@ -136,6 +138,11 @@ $enregistrerTourneeLibre = static function (
 
     $pdo->beginTransaction();
     try {
+        // V1.7 : limites du forfait, sous verrou de l'abonnement.
+        $ligne = (new ForfaitService($pdo))->ligne($entrepriseId, true);
+        Limites::verifierArrets($ligne, count($pointIds));
+        Limites::consommerTournees($pdo, $entrepriseId, $ligne, 1);
+
         $tourTypeId = Repository::uuid();
         $tourtypesRepo->create($tourTypeId, $nom, true);
         $tourtypesRepo->replaceLieux(

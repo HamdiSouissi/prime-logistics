@@ -4,6 +4,7 @@
 // pauses, prévu / réel, « Rouvrir la tournée ») et export CSV pour Excel.
 // Données : historique.tournees / historique.detail / tours.reopen (serveur).
 
+import { accord } from '../ui/format.js';
 import { clear, el } from '../ui/dom.js';
 import { ajouterBoutonDeplacer } from '../ui/deplacer-points.js';
 import { boutonLettreVoiture } from '../lettre-voiture.js';
@@ -392,7 +393,7 @@ function animerSortieLignes(cles) {
 
 function notifierSuppression(nombre, introuvables, protegees = 0) {
   if (protegees > 0) {
-    notifierBureau(`${nombre} supprimée(s), ${protegees} conservée(s) : livraisons signées`, {
+    notifierBureau(`${accord(nombre, 'supprimée')}, ${accord(protegees, 'conservée')} : livraisons signées`, {
       detail: introuvables > 0 ? texteDejaSupprimees(introuvables) : '',
     });
     return;

@@ -20,7 +20,11 @@ final class Roles
      * Actions sans session (garde sautée) : santé, connexion, déconnexion.
      * Elles restent soumises à OriginGuard et au RateLimiter.
      */
-    public const PUBLIQUES = ['ping', 'auth.login', 'auth.logout'];
+    public const PUBLIQUES = [
+        'ping', 'auth.login', 'auth.logout',
+        // V1.7 : inscription et mot de passe oublié.
+        'inscription.etat', 'inscription.siren', 'inscription.adresse', 'inscription.envoyer', 'inscription.renvoyer', 'inscription.valider', 'auth.mdp.demander', 'auth.mdp.lien', 'auth.mdp.changer',
+    ];
 
     /**
      * Audit SEC-04 : TOUTE action routée doit figurer ici. Une action absente
@@ -37,6 +41,15 @@ final class Roles
         'auth.logout' => self::SESSION_BASE,
         'auth.me' => self::SESSION_BASE,
         'auth.password' => self::SESSION_BASE,
+        'inscription.etat' => self::SESSION_BASE,
+        'inscription.siren' => self::SESSION_BASE,
+        'inscription.adresse' => self::SESSION_BASE,
+        'inscription.envoyer' => self::SESSION_BASE,
+        'inscription.renvoyer' => self::SESSION_BASE,
+        'inscription.valider' => self::SESSION_BASE,
+        'auth.mdp.demander' => self::SESSION_BASE,
+        'auth.mdp.lien' => self::SESSION_BASE,
+        'auth.mdp.changer' => self::SESSION_BASE,
         'compte.domicile' => self::TOUS,
         'auth.apercu.comptes' => self::TOUS,
         'auth.apercu.start' => self::TOUS,
@@ -125,6 +138,40 @@ final class Roles
         'users.update' => ['admin'],
         'users.reset_password' => ['admin'],
         'users.deactivate' => ['admin'],
+        'users.invitation.renvoyer' => ['admin'],
+        // V1.7 : forfait et données de l'entreprise (celle de la session uniquement).
+        'forfait.etat' => ['admin', 'dispatcher'],
+        'forfait.demarrage.fermer' => ['admin'],
+        'forfait.payer' => ['admin'],
+        'forfait.changement.apercu' => ['admin'],
+        'forfait.changer' => ['admin'],
+        'forfait.changement.annuler' => ['admin'],
+        'forfait.resilier' => ['admin'],
+        'forfait.reprendre' => ['admin'],
+        'forfait.portail' => ['admin'],
+        'forfait.regler' => ['admin'],
+        'facture.liste' => ['admin'],
+        'facture.pdf' => ['admin'],
+        'facture.email' => ['admin'],
+        'proprio.entreprises' => ['admin'],
+        'proprio.entreprise' => ['admin'],
+        'proprio.entreprise.modifier' => ['admin'],
+        'proprio.entreprise.creer' => ['admin'],
+        'proprio.entreprise.desactiver' => ['admin'],
+        'proprio.entreprise.reactiver' => ['admin'],
+        'proprio.stripe.arreter' => ['admin'],
+        'proprio.siren' => ['admin'],
+        'proprio.essai.prolonger' => ['admin'],
+        'proprio.forfait.offrir' => ['admin'],
+        'proprio.utilisateurs' => ['admin'],
+        'proprio.compte.ajouter' => ['admin'],
+        'proprio.compte.lien' => ['admin'],
+        'proprio.compte.desactiver' => ['admin'],
+        'proprio.compte.reactiver' => ['admin'],
+        'proprio.compte.deplacer' => ['admin'],
+        'proprio.email.renvoyer' => ['admin'],
+        'entreprise.lire' => ['admin'],
+        'entreprise.modifier' => ['admin'],
         'settings.company.save' => self::ENCADREMENT,
         // V1.3.1 : répartition automatique (admin et dispatcher).
         'repartition.disponibles' => self::ENCADREMENT,
@@ -185,6 +232,8 @@ final class Roles
         // (le cookie est retiré même si la session a déjà expiré).
         'auth.logout',
         'client.erreur',
+        'inscription.envoyer', 'inscription.renvoyer', 'inscription.valider',
+        'auth.mdp.demander', 'auth.mdp.changer',
         'stats.reco.ignorer',
         'auth.password',
         'compte.domicile',
@@ -217,6 +266,9 @@ final class Roles
         'users.update',
         'users.reset_password',
         'users.deactivate',
+        'users.invitation.renvoyer', 'forfait.demarrage.fermer', 'entreprise.modifier', 'facture.email',
+        'proprio.entreprise.modifier', 'proprio.entreprise.creer', 'proprio.entreprise.desactiver', 'proprio.entreprise.reactiver', 'proprio.stripe.arreter', 'proprio.essai.prolonger', 'proprio.forfait.offrir', 'proprio.compte.ajouter', 'proprio.compte.lien', 'proprio.compte.desactiver', 'proprio.compte.reactiver', 'proprio.compte.deplacer', 'proprio.email.renvoyer',
+        'forfait.payer', 'forfait.changement.apercu', 'forfait.changer', 'forfait.changement.annuler', 'forfait.resilier', 'forfait.reprendre', 'forfait.portail', 'forfait.regler',
         'settings.company.save',
         'repartition.disponibles',
         'repartition.calculer',

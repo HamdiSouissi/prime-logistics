@@ -194,6 +194,51 @@ return [
         // À conserver aussi HORS du serveur : sans elle, une sauvegarde chiffrée est perdue.
         'key'  => '',
     ],
+    // V1.7 : envoi d'e-mails (SMTP). 'hote' vide : en local les messages sont écrits
+    // dans storage/logs/mails/ ; en production l'envoi échoue et l'échec est journalisé.
+    'mail' => [
+        'hote'               => '',          // ex. smtp.ionos.fr
+        'port'               => 587,
+        'securite'           => 'starttls',  // 'starttls' (587), 'tls' (465) ou ''
+        'utilisateur'        => '',
+        'mot_de_passe'       => '',
+        'expediteur'         => 'ne-pas-repondre@exemple.com',
+        'nom_expediteur'     => 'Prime Logistics',
+        'alerte_proprietaire' => '',         // adresse prévenue en cas d'anomalie (paiement, facture)
+    ],
+    // V1.7 : page /inscription. Ne passer à true qu'une fois les pages légales en ligne.
+    'inscription' => [
+        'ouverte' => false,
+    ],
+    // V1.7 : Stripe. Clés de test hors production, clés réelles en production.
+    // 'stripe' => [
+    //     'cle_secrete'      => '',   // sk_test_… ou sk_live_…
+    //     'secret_webhook'   => '',   // whsec_…
+    //     'taux_tva_id'      => '',   // donné par scripts/stripe-configurer.php
+    //     'autoriser_hors_mode' => false,
+    // ],
+
+    // V1.7 : mentions des factures. Capital, RCS et pénalités vides : aucun paiement réel.
+    'facturation' => [
+        'raison_sociale' => 'PRIME VISION SOLUTIONS',
+        'forme'          => 'SASU',
+        'adresse'        => '25 rue de Ponthieu, 75008 Paris',
+        'siret'          => '13049357000019',
+        'tva_intra'      => 'FR71130493570',
+        'email'          => 'contact@primevisionsolutions.fr',
+        'capital'        => '',
+        'rcs_ville'      => 'Paris',
+        'penalites_taux' => '',
+        'tva_taux'       => 20,
+    ],
+
+    'legal' => [
+        'cgv'             => 'https://prime-logistics.fr/conditions-de-vente',
+        'confidentialite' => 'https://prime-logistics.fr/donnees-personnelles',
+        'mentions'        => 'https://prime-logistics.fr/mentions-legales',
+        'cgv_version'     => '2026-12-23',     // enregistrée à chaque acceptation
+        'contact'         => 'contact@primevisionsolutions.fr',
+    ],
     // Lot 7 : journal des lenteurs (storage/logs/lent.log : API > 800 ms, SQL > 300 ms). Activé par défaut.
     'perf' => [
         'journal_lenteurs' => true,        // false pour le couper

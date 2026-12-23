@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
+use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Security\Validator;
@@ -251,8 +253,34 @@ $router->register('planning.assign', static function (Request $request) use ($se
         Response::error('CONFLIT_HORAIRE', 'Conflit d’horaires détecté pour ce chauffeur.', 409, $verif);
     }
 
-    if ($ancienne !== null && (string) $ancienne['chauffeur_id'] !== $chauffeurId && (string) $ancienne['statut'] === 'prevue') {
-        $affectations->unassign((string) $ancienne['id']);
+    $deplacement = $ancienne !== null && (string) $ancienne['chauffeur_id'] !== $chauffeurId
+        && (string) $ancienne['statut'] === 'prevue';
+    $conflit = null;
+    $existant = $affectations->findByJourChauffeur($date, $chauffeurId);
+    if ($existant !== null && (string) $existant['tournee_type_id'] !== $tourTypeId) {
+        $typePrecedent = $tourtypes->find((string) $existant['tournee_type_id']);
+        $nom = $typePrecedent !== null ? (string) $typePrecedent['nom'] : 'une autre tournée';
+        $conflit = ['message' => $chauffeur['nom'] . ' a déjà ' . $nom . ' ce jour-là.'];
+    }
+
+    // V1.7 : limites du forfait vérifiées dans la même transaction que l'écriture.
+    $id = Limites::sousVerrou($pdo, $entrepriseId, static function (array $ligne) use (
+        $pdo, $entrepriseId, $affectations, $ancienne, $memeTypeExistant, $deplacement, $date, $tourTypeId, $chauffeurId, $depart
+    ): string {
+        Limites::verifierArrets($ligne, Limites::arretsTourneeType($pdo, $tourTypeId));
+        if ($memeTypeExistant === null && !$deplacement) {
+            Limites::consommerTournees($pdo, $entrepriseId, $ligne, 1);
+        }
+        if ($deplacement) {
+            $affectations->unassign((string) $ancienne['id']);
+        }
+
+        return $memeTypeExistant !== null
+            ? $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart)
+            : $affectations->creer($date, $tourTypeId, $chauffeurId, $depart);
+    });
+
+    if ($deplacement) {
         try {
             $affectations->reinitialiserConflitsIgnores((string) $ancienne['date'], (string) $ancienne['chauffeur_id']);
         } catch (\Throwable $e) {
@@ -277,16 +305,6 @@ $router->register('planning.assign', static function (Request $request) use ($se
         }
     }
 
-    $conflit = null;
-    $existant = $affectations->findByJourChauffeur($date, $chauffeurId);
-    if ($existant !== null && (string) $existant['tournee_type_id'] !== $tourTypeId) {
-        $typePrecedent = $tourtypes->find((string) $existant['tournee_type_id']);
-        $nom = $typePrecedent !== null ? (string) $typePrecedent['nom'] : 'une autre tournée';
-        $conflit = ['message' => $chauffeur['nom'] . ' a déjà ' . $nom . ' ce jour-là.'];
-    }
-    $id = $memeTypeExistant !== null
-        ? $affectations->upsert($date, $tourTypeId, $chauffeurId, $depart)
-        : $affectations->creer($date, $tourTypeId, $chauffeurId, $depart);
     try {
         $affectations->reinitialiserConflitsIgnores($date, $chauffeurId);
     } catch (\Throwable $e) {
@@ -603,7 +621,22 @@ $router->register('planning.copy_previous_week', static function (Request $reque
     $avantStmt->execute([$entrepriseId, $lundiCible, $lundiCible]);
     $idsAvant = array_flip(array_map('strval', $avantStmt->fetchAll(\PDO::FETCH_COLUMN)));
 
-    [$copied, $deja] = $affectations->copySemaine($lundiSource, $lundiCible);
+    // V1.7 : copie et décompte des tournées dans la même transaction.
+    [$copied, $deja] = Limites::sousVerrou($pdo, $entrepriseId, static function (array $ligne) use (
+        $pdo, $entrepriseId, $affectations, $lundiSource, $lundiCible
+    ): array {
+        $types = $pdo->prepare(
+            'SELECT DISTINCT tournee_type_id FROM affectations WHERE entreprise_id = ? AND date >= ? AND date < DATE_ADD(?, INTERVAL 7 DAY)'
+        );
+        $types->execute([$entrepriseId, $lundiSource, $lundiSource]);
+        foreach ($types->fetchAll(\PDO::FETCH_COLUMN) as $typeId) {
+            Limites::verifierArrets($ligne, Limites::arretsTourneeType($pdo, (string) $typeId));
+        }
+        [$copiees, $dejaAffectees] = $affectations->copySemaine($lundiSource, $lundiCible);
+        Limites::consommerTournees($pdo, $entrepriseId, $ligne, $copiees);
+
+        return [$copiees, $dejaAffectees];
+    });
 
     if ($copied > 0) {
         try {

@@ -1,0 +1,14 @@
+# Page « changement d'adresse » : à placer dans le dossier public/ de l'ANCIEN hébergement.
+Options -Indexes
+DirectoryIndex index.html
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=302,L]
+# L'API ne répond plus : 503 garde les envois en attente sur le téléphone.
+RewriteRule ^api(/|$) - [R=503,L]
+RewriteRule ^(index\.html|sw\.js)$ - [L]
+RewriteRule ^ index.html [L]
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-store"
+</IfModule>
