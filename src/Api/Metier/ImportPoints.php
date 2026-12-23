@@ -1,11 +1,15 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Forfaits\CatalogueForfaits;
 use PrimeLogistics\Services\Forfaits\ForfaitService;
+use PrimeLogistics\Services\Livraison\Activites;
 use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
+use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\TourneesTypesRepository;
@@ -22,7 +26,8 @@ use PrimeLogistics\Support\Logger;
 
 $router->register('places.import', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $contactDe): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
-    $brutes = $request->json()['lignes'] ?? null;
+    $payload = $request->json();
+    $brutes = $payload['lignes'] ?? null;
     if (!is_array($brutes) || $brutes === [] || count($brutes) > 500) {
         Response::error('INVALID_IMPORT', 'Importez de 1 à 500 lignes à la fois.', 400);
     }
@@ -62,14 +67,39 @@ $router->register('places.import', static function (Request $request) use ($sess
                     'creneau_fin' => $heure($raw['creneau_fin'] ?? null),
                     ...$contactDe($raw),
                 ],
+                'colis' => is_array($raw['colis'] ?? null) ? $raw['colis'] : [],
             ];
         } catch (InvalidArgumentException $error) {
             Response::error('INVALID_IMPORT', 'Ligne ' . ($index + 1) . ' : ' . $error->getMessage(), 400);
         }
     }
 
+    // V1.7.0.1 : colis joints aux lignes, datés au niveau de la requête.
+    $nbColis = array_sum(array_map(static fn (array $l): int => count($l['colis']), $lignes));
+    $dateColis = is_string($payload['date_colis'] ?? null) ? $payload['date_colis'] : '';
+    if ($nbColis > 1500) {
+        Response::error('INVALID_IMPORT', 'Importez au plus 1 500 colis à la fois.', 400);
+    }
+    if ($nbColis > 0) {
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $dateColis);
+        if ($d === false || $d->format('Y-m-d') !== $dateColis) {
+            Response::error('INVALID_IMPORT', 'Choisissez la date de livraison des colis.', 400);
+        }
+    }
+
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
+    if ($nbColis > 0) {
+        $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+        $forfait = (string) ($session['forfaitLigne']['forfait'] ?? 'interne');
+        if (!Activites::definition($entreprise['activite'] ?? null)['modules']['unites'] || !CatalogueForfaits::aFonction($forfait, 'preuves')) {
+            Response::error('INVALID_IMPORT', 'Les colis ne sont pas utilisés avec cette activité.', 400);
+        }
+    }
+    $unites = new UnitesRepository($pdo, $entrepriseId);
+    $colisCrees = 0;
+    $colisDoublons = [];
+    $colisSansPoint = [];
     $lieux = new LieuxRepository($pdo, $entrepriseId);
     $tourtypes = new TourneesTypesRepository($pdo, $entrepriseId);
     $cleNom = static fn (string $nom): string => Abbreviations::normalize($nom);
@@ -106,6 +136,12 @@ $router->register('places.import', static function (Request $request) use ($sess
             }
             if ($trouve !== null && $trouve['archive']) {
                 $archives[$trouve['id']] = true;
+                foreach ($ligne['colis'] as $colis) {
+                    $code = is_array($colis) && is_string($colis['code'] ?? null) ? mb_substr(trim($colis['code']), 0, 64) : '';
+                    if ($code !== '') {
+                        $colisSansPoint[] = $code;
+                    }
+                }
                 continue;
             }
             if ($trouve === null) {
@@ -117,6 +153,28 @@ $router->register('places.import', static function (Request $request) use ($sess
                 if (!isset($crees[$id])) {
                     $reutilises[$id] = true;
                 }
+            }
+            foreach ($ligne['colis'] as $colis) {
+                if (!is_array($colis)) {
+                    continue;
+                }
+                $code = is_string($colis['code'] ?? null) ? mb_substr(trim($colis['code']), 0, 64) : '';
+                if ($code === '') {
+                    $code = $unites->codeSuivant($dateColis);
+                } elseif ($unites->parCode($dateColis, $code) !== null) {
+                    $colisDoublons[] = $code;
+                    continue;
+                }
+                $libelle = is_string($colis['libelle'] ?? null) ? mb_substr(trim($colis['libelle']), 0, 160) : '';
+                $unites->creer([
+                    'lieu_id' => $id,
+                    'date' => $dateColis,
+                    'code' => $code,
+                    'libelle' => $libelle !== '' ? $libelle : null,
+                    'poids_g' => is_numeric($colis['poids_g'] ?? null) ? max(0, min(100000000, (int) $colis['poids_g'])) : null,
+                    'source' => 'import',
+                ]);
+                $colisCrees++;
             }
             if ($ligne['tournee'] !== null) {
                 $parTournee[mb_strtolower($ligne['tournee'])]['nom'] ??= $ligne['tournee'];
@@ -199,5 +257,8 @@ $router->register('places.import', static function (Request $request) use ($sess
         'reutilises' => count($reutilises),
         'archives_ignores' => count($archives),
         'tournees' => count($modifiees),
+        'colis_crees' => $colisCrees,
+        'colis_doublons' => $colisDoublons,
+        'colis_sans_point' => $colisSansPoint,
     ]);
 });

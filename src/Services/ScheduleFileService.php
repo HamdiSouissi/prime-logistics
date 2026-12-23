@@ -21,6 +21,7 @@ final class ScheduleFileService
 {
     public const MAX_BYTES = 2 * 1024 * 1024;
     public const MAX_ROWS = 500;
+    public const MAX_COLIS = 1500;
     /** Audit SEC-02 : taille maximale d'une entrée XML une fois décompressée (anti « bombe zip »). */
     public const MAX_XML_BYTES = 10 * 1024 * 1024;
     /** Audit SEC-15 : XML sans accès réseau, sans bruit d'erreur, sans entités énormes. */
@@ -46,8 +47,10 @@ final class ScheduleFileService
     {
         $table = $this->parseTable($filename, $bytes, self::MAX_BYTES);
         $rows = $this->normalize($table, $activite);
-        if (count($rows) > self::MAX_ROWS) {
-            throw new InvalidArgumentException('Le fichier contient plus de ' . self::MAX_ROWS . ' lignes.');
+        // Une ligne par colis : la limite suit celle des colis.
+        $maximum = Activites::definition($activite)['modules']['unites'] ? self::MAX_COLIS : self::MAX_ROWS;
+        if (count($rows) > $maximum) {
+            throw new InvalidArgumentException('Le fichier contient plus de ' . $maximum . ' lignes.');
         }
 
         return ['rows' => $rows, 'count' => count($rows)];
@@ -283,6 +286,10 @@ final class ScheduleFileService
             return $raw;
         }
         if (stripos($raw, 'e') !== false) {
+            $entier = self::sansExposant($raw);
+            if ($entier !== null) {
+                return $entier;
+            }
             $number = (float) $raw;
 
             return fmod($number, 1) === 0.0 ? sprintf('%.0f', $number) : $raw;
@@ -394,6 +401,9 @@ final class ScheduleFileService
                 'informations' => mb_substr(trim($get('informations')), 0, 500),
                 'lat' => self::coordonnee($get('latitude')),
                 'lng' => self::coordonnee($get('longitude')),
+                'code_colis' => mb_substr(trim($get('code_colis')), 0, 64),
+                'contenu' => mb_substr(trim($get('contenu')), 0, 160),
+                'poids_g' => self::grammes($get('poids')),
             ];
         }
         if ($rows === []) {
@@ -423,6 +433,10 @@ final class ScheduleFileService
             'informations' => ['informations', 'information', 'infos', 'notes', 'commentaire'],
             'latitude' => ['latitude', 'lat'],
             'longitude' => ['longitude', 'lng', 'lon'],
+            // V1.7.0.1 : une ligne = un colis (« numero » reste le numéro du point).
+            'code_colis' => ['code colis', 'code_colis', 'colis', 'n° colis', 'numero colis', 'tracking'],
+            'contenu' => ['contenu'],
+            'poids' => ['poids (kg)', 'poids', 'poids kg'],
         ];
         $map = [];
         foreach ($aliases as $key => $variants) {
@@ -443,6 +457,29 @@ final class ScheduleFileService
         $value = str_replace(',', '.', trim($value));
 
         return is_numeric($value) ? (float) $value : null;
+    }
+
+    /** Poids en kg écrit avec un point ou une virgule, converti en grammes. */
+    private static function grammes(string $value): ?int
+    {
+        $kg = self::coordonnee($value);
+
+        return $kg === null || $kg < 0 || $kg > 100000 ? null : (int) round($kg * 1000);
+    }
+
+    /** « 3.40123456789E+17 » → « 340123456789000000 » sans passer par un nombre flottant. */
+    private static function sansExposant(string $raw): ?string
+    {
+        if (preg_match('/^(\d+)(?:\.(\d*))?[eE]\+?(\d+)$/', $raw, $m) !== 1) {
+            return null;
+        }
+        $decimales = $m[2];
+        $exposant = (int) $m[3];
+        if ($exposant > 40 || strlen(rtrim($decimales, '0')) > $exposant) {
+            return null;
+        }
+
+        return ltrim($m[1] . str_pad(substr($decimales, 0, $exposant), $exposant, '0'), '0') ?: '0';
     }
 
     /** Enseigne reconnue sinon « autre » (accent et casse ignorés). */
@@ -487,10 +524,21 @@ final class ScheduleFileService
      */
     public static function modelRows(?string $activite = null): array
     {
-        return [
+        $lignes = [
             self::HEADERS,
             ['Tournée 1', 'Carrefour City Vitton', '1042', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00', '04 78 00 00 00', 'vitton@exemple.fr', 'Code porte 1234', '', ''],
             ['Tournée 1', 'Boutique Bellecour', '', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', '', '', '', '', '', ''],
+        ];
+        if (!Activites::definition($activite)['modules']['unites']) {
+            return $lignes;
+        }
+
+        // Modèle de colis : une ligne par colis, destinataires fictifs.
+        return [
+            [...self::HEADERS, 'Code colis', 'Contenu', 'Poids (kg)'],
+            ['', 'Cabinet Exemple', '', '51 cours Vitton, 69006 Lyon', 'Professionnel', '', '09:00', '12:00', '04 00 00 00 00', 'accueil@exemple.fr', 'Accueil au 1er étage', '', '', 'EX-0001', 'Documents', '0,5'],
+            ['', 'Camille Exemple', '', '8 place Bellecour, 69002 Lyon', 'Particulier', '', '', '', '06 00 00 00 00', '', 'Digicode 1234', '', '', 'EX-0002', 'Carton', '2,4'],
+            ['', 'Camille Exemple', '', '8 place Bellecour, 69002 Lyon', 'Particulier', '', '', '', '06 00 00 00 00', '', 'Digicode 1234', '', '', 'EX-0003', 'Enveloppe', '0,2'],
         ];
     }
 

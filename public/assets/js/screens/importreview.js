@@ -301,6 +301,21 @@ function allerVue(vue) {
   if (review) setState({ importReview: { ...review, vue } });
 }
 
+/** « Date de livraison » des colis importés (demain par défaut). */
+function champDateColis(review) {
+  const champ = el('input', {
+    className: 'pt-select',
+    attrs: { type: 'date', value: review.dateColis ?? '', 'aria-label': 'Date de livraison' },
+    on: {
+      change: (event) => {
+        const courante = getState().importReview;
+        if (courante && event.target.value) setState({ importReview: { ...courante, dateColis: event.target.value } });
+      },
+    },
+  });
+  return champ;
+}
+
 /** Ligne de modèle (réimportable) pour un point : mêmes colonnes que le modèle d'import. */
 function ligneExport(tournee, place) {
   const coordonnee = (value) => (Number.isFinite(Number(value)) && value !== null ? Number(value).toFixed(6) : '');
@@ -536,6 +551,13 @@ function renderImporterBureau(root, state) {
           text: `${manuelles} point${manuelles > 1 ? 's' : ''} avec position placée à la main.`,
         }) : null,
       ]),
+      review.avecColis ? el('p', { className: 'cap', text: `${found.reduce((n, r) => n + (r.colis?.length ?? 0), 0)} colis · ${found.length} point${found.length > 1 ? 's' : ''}` }) : null,
+      review.avecColis ? el('div', { className: 'gc' }, [
+        el('div', { className: 'row' }, [
+          el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: 'Date de livraison' })]),
+          champDateColis(review),
+        ]),
+      ]) : null,
       el('p', { className: 'cap', text: 'PAR TOURNÉE' }),
       el('div', { className: 'gc' }, Array.from(parTournee, ([nom, n]) => el('div', { className: 'row' }, [
         el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: nom })]),

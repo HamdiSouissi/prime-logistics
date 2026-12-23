@@ -9,6 +9,7 @@ use PrimeLogistics\Repositories\EvenementsRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\TourneesRepository;
+use PrimeLogistics\Repositories\UnitesRepository;
 
 /**
  * Reconstruction de la tournée depuis la file d'événements du téléphone (M3/M5).
@@ -272,6 +273,7 @@ final class SyncService
                     'statut' => 'echec',
                     'motif_echec' => isset($event['data']['motif']) ? (string) $event['data']['motif'] : 'Échec',
                 ]);
+                $this->colisDeLArret($tourId, $stopId, true);
 
                 return 'recu';
 
@@ -584,6 +586,30 @@ final class SyncService
         return $texte === '' ? null : mb_substr($texte, 0, $max);
     }
 
+    /** V1.7.0.1 : échec d'un arrêt = colis à ramener ; annulation = retour en arrière. Rejouable. */
+    private function colisDeLArret(string $tourId, string $stopId, bool $echec): void
+    {
+        if (!UnitesRepository::tablePresente($this->pdo)) {
+            return;
+        }
+        $st = $this->pdo->prepare(
+            'SELECT a.lieu_id, t.date FROM arrets a
+             JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
+             WHERE a.entreprise_id = ? AND a.tournee_id = ? AND a.id = ?'
+        );
+        $st->execute([$this->entrepriseId, $tourId, $stopId]);
+        $arret = $st->fetch(\PDO::FETCH_ASSOC);
+        if ($arret === false || $arret['lieu_id'] === null) {
+            return;
+        }
+        $unites = new UnitesRepository($this->pdo, $this->entrepriseId);
+        if ($echec) {
+            $unites->retournerArret((string) $arret['date'], (string) $arret['lieu_id'], $stopId);
+        } else {
+            $unites->annulerRetourArret((string) $arret['date'], (string) $arret['lieu_id']);
+        }
+    }
+
     /** Annule le dernier état d'un arrêt (fin sur place, échec ou arrivée) saisi par erreur. */
     private function annuler(array $event, string $tourId): string
     {
@@ -597,6 +623,9 @@ final class SyncService
                 'statut' => 'prevu', 'fin_sur_place' => null, 'fin_lat' => null,
                 'fin_lng' => null, 'duree_s' => null, 'motif_echec' => null,
             ]);
+            if ($de === 'echec') {
+                $this->colisDeLArret($tourId, $stopId, false);
+            }
         } elseif ($de === 'arrivee') {
             $this->arrets->maj($tourId, $stopId, [
                 'arrivee_reelle' => null, 'arrivee_lat' => null, 'arrivee_lng' => null,

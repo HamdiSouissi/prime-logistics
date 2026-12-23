@@ -122,13 +122,13 @@ $router->register('model', static function (Request $request): void {
     $service = new ScheduleFileService();
     if ($format === 'xlsx') {
         try {
-            $bytes = $service->buildXlsx(ScheduleFileService::modelRows());
+            $bytes = $service->buildXlsx(ScheduleFileService::modelRows(activiteEntreprise()));
         } catch (RuntimeException $error) {
             Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
         }
         selfSendFile($bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'modele-tournees.xlsx');
     }
-    selfSendFile($service->buildCsv(ScheduleFileService::modelRows()), 'text/csv; charset=UTF-8', 'modele-tournees.csv');
+    selfSendFile($service->buildCsv(ScheduleFileService::modelRows(activiteEntreprise())), 'text/csv; charset=UTF-8', 'modele-tournees.csv');
 });
 
 // V1.1 L6 : export CSV/XLSX — les données viennent du téléphone, le serveur met en forme.

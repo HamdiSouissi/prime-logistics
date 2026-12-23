@@ -12,6 +12,8 @@ use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\MediasRepository;
 use PrimeLogistics\Repositories\PreparationsRepository;
 use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Services\Livraison\Activites;
 use PrimeLogistics\Services\Livraison\MoteurProtocole;
 use PrimeLogistics\Services\Livraison\Protocoles;
@@ -405,7 +407,35 @@ $router->register('protocoles.parametres.save', static function (Request $reques
 
 // --------------------------------------------------------------- chargement ---
 
-$router->register('chargement.enregistrer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonDateSql, $livraisonUuidValide, $livraisonValiderMedias): void {
+/**
+ * V1.7.0.1 — Colis envoyés avec un chargement (`$arretId` nul) ou une livraison.
+ * Une ligne douteuse est ignorée et journalisée, jamais refusée.
+ */
+$livraisonUnites = static function (\PDO $pdo, string $entrepriseId, mixed $unites, string $date, string $tourneeId, ?string $arretId): void {
+    if (!is_array($unites) || $unites === [] || !UnitesRepository::tablePresente($pdo)) {
+        return;
+    }
+    $lieux = [];
+    $lieuArret = null;
+    $st = $pdo->prepare('SELECT id, lieu_id FROM arrets WHERE entreprise_id = ? AND tournee_id = ? AND lieu_id IS NOT NULL');
+    $st->execute([$entrepriseId, $tourneeId]);
+    foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $arret) {
+        if ($arretId === null) {
+            $lieux[(string) $arret['lieu_id']] = true;
+        } elseif ((string) $arret['id'] === $arretId) {
+            $lieuArret = (string) $arret['lieu_id'];
+            $lieux[$lieuArret] = true;
+        }
+    }
+    $ignorees = (new UnitesRepository($pdo, $entrepriseId))->appliquerTerrain($unites, $date, $tourneeId, $arretId, $lieuArret, $lieux);
+    if ($ignorees !== []) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('warning', 'unités ignorées à l’envoi', [
+            'tournee' => $tourneeId, 'arret' => $arretId, 'lignes' => array_slice($ignorees, 0, 20),
+        ]);
+    }
+};
+
+$router->register('chargement.enregistrer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonDateSql, $livraisonUuidValide, $livraisonValiderMedias, $livraisonUnites): void {
     $session = $sessionOuRefusee(['chauffeur']);
     $payload = $request->json();
     $id = $livraisonUuidValide($payload['id'] ?? null);
@@ -423,7 +453,7 @@ $router->register('chargement.enregistrer', static function (Request $request) u
     $entrepriseId = (string) $session['entreprise_id'];
     $userId = (string) $session['utilisateur']['id'];
 
-    $stmtTour = $pdo->prepare('SELECT id, chauffeur_id FROM tournees WHERE entreprise_id = ? AND id = ?');
+    $stmtTour = $pdo->prepare('SELECT id, chauffeur_id, date FROM tournees WHERE entreprise_id = ? AND id = ?');
     $stmtTour->execute([$entrepriseId, $tourneeId]);
     $tournee = $stmtTour->fetch(\PDO::FETCH_ASSOC);
     if ($tournee === false) {
@@ -435,7 +465,7 @@ $router->register('chargement.enregistrer', static function (Request $request) u
 
     $livRepo = new LivraisonsRepository($pdo, $entrepriseId);
     $proto = $livRepo->trouverProtocoleParId($protocoleId);
-    if ($proto === null || $proto['code'] !== 'chargement_depot') {
+    if ($proto === null || !Activites::estProtocoleChargement((string) $proto['code'])) {
         Response::error('PROTOCOL_NOT_FOUND', 'Protocole de chargement introuvable.', 404);
     }
 
@@ -471,14 +501,17 @@ $router->register('chargement.enregistrer', static function (Request $request) u
     $medias = $livraisonValiderMedias($payload['medias'] ?? []);
 
     try {
-        $chargRepo->enregistrerInstantane([
-            'id' => $id,
-            'tournee_id' => $tourneeId,
-            'protocole_id' => $protocoleId,
-            'debut' => $debut,
-            'fin' => $statut === 'valide' ? ($fin ?? date('Y-m-d H:i:s')) : null,
-            'statut' => $statut,
-        ], $cagettes);
+        Repository::enTransaction($pdo, static function () use ($chargRepo, $pdo, $entrepriseId, $id, $tourneeId, $protocoleId, $debut, $fin, $statut, $cagettes, $payload, $tournee, $livraisonUnites): void {
+            $chargRepo->enregistrerInstantane([
+                'id' => $id,
+                'tournee_id' => $tourneeId,
+                'protocole_id' => $protocoleId,
+                'debut' => $debut,
+                'fin' => $statut === 'valide' ? ($fin ?? date('Y-m-d H:i:s')) : null,
+                'statut' => $statut,
+            ], $cagettes);
+            $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $tournee['date'], $tourneeId, null);
+        });
     } catch (ElementVerrouilleException) {
         Response::error('CHARGEMENT_VALIDE', 'Le chargement est déjà validé.', 409);
     }
@@ -494,7 +527,7 @@ $router->register('chargement.enregistrer', static function (Request $request) u
 
 // ---------------------------------------------------------------- livraison ---
 
-$router->register('livraison.enregistrer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonDateSql, $livraisonUuidValide, $livraisonValiderMedias): void {
+$router->register('livraison.enregistrer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonDateSql, $livraisonUuidValide, $livraisonValiderMedias, $livraisonUnites): void {
     $session = $sessionOuRefusee(['chauffeur']);
     $payload = $request->json();
     $id = $livraisonUuidValide($payload['id'] ?? null);
@@ -513,7 +546,7 @@ $router->register('livraison.enregistrer', static function (Request $request) us
     $userId = (string) $session['utilisateur']['id'];
 
     $stmtArret = $pdo->prepare(
-        'SELECT a.id, a.tournee_id, t.chauffeur_id
+        'SELECT a.id, a.tournee_id, t.chauffeur_id, t.date
          FROM arrets a
          JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
          WHERE a.entreprise_id = ? AND a.id = ?'
@@ -621,17 +654,20 @@ $router->register('livraison.enregistrer', static function (Request $request) us
     $medias = $livraisonValiderMedias($payload['medias'] ?? []);
 
     try {
-        $repo->enregistrerInstantane([
-            'id' => $id,
-            'arret_id' => $arretId,
-            'protocole_id' => $protocoleId,
-            'protocole_version' => (int) $proto['version'],
-            'statut' => $statut,
-            'etape_courante' => $etapeCourante,
-            'etapes_validees' => $etapesValidees,
-            'ouverte_le' => $ouverteLe,
-            'responsable_nom' => $responsable,
-        ], $reponses, $lignes);
+        Repository::enTransaction($pdo, static function () use ($repo, $pdo, $entrepriseId, $id, $arretId, $arret, $protocoleId, $proto, $statut, $etapeCourante, $etapesValidees, $ouverteLe, $responsable, $reponses, $lignes, $payload, $livraisonUnites): void {
+            $repo->enregistrerInstantane([
+                'id' => $id,
+                'arret_id' => $arretId,
+                'protocole_id' => $protocoleId,
+                'protocole_version' => (int) $proto['version'],
+                'statut' => $statut,
+                'etape_courante' => $etapeCourante,
+                'etapes_validees' => $etapesValidees,
+                'ouverte_le' => $ouverteLe,
+                'responsable_nom' => $responsable,
+            ], $reponses, $lignes);
+            $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $arret['date'], (string) $arret['tournee_id'], $arretId);
+        });
     } catch (ElementVerrouilleException) {
         Response::error('LIVRAISON_VERROUILLEE', 'La livraison est verrouillée et ne peut plus être modifiée.', 409);
     }
@@ -703,7 +739,8 @@ $router->register('livraison.verrouiller', static function (Request $request) us
         $reponses,
         $lignes,
         [],
-        $mediasDeclares
+        $mediasDeclares,
+        UnitesRepository::tablePresente($pdo) ? (new UnitesRepository($pdo, $entrepriseId))->deArret((string) $livraison['arret_id']) : []
     );
 
     if (!$check['ok']) {
@@ -920,7 +957,16 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
         }
     }
 
+    $unites = !UnitesRepository::tablePresente($pdo) ? [] : array_map(static fn (array $u): array => [
+        'code' => (string) $u['code'],
+        'libelle' => $u['libelle'],
+        'statut' => (string) $u['statut'],
+        'motif' => $u['motif'],
+        'note' => $u['note'],
+    ], (new UnitesRepository($pdo, $entrepriseId))->deArret($arretId));
+
     Response::success([
+        'unites' => $unites,
         'photos_conservation_j' => $photosConservationJ,
         'point' => [
             'id' => $row['lieu_id'],

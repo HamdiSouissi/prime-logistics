@@ -1,0 +1,287 @@
+<?php
+declare(strict_types=1);
+
+namespace PrimeLogistics\Repositories;
+
+/**
+ * V1.7.0.1 — Unités scannées une à une (colis…). Une unité attendue appartient à
+ * un point et à une date ; la tournée n'est posée qu'au chargement.
+ */
+final class UnitesRepository extends Repository
+{
+    public const STATUTS = ['attendu', 'charge', 'manquant', 'livre', 'refuse', 'avarie', 'retour', 'collecte'];
+    private const STATUTS_DEPART = ['attendu', 'charge', 'manquant'];
+
+    private const COLONNES = 'id, lieu_id, tournee_id, arret_id, date, sens, nature, code, libelle, poids_g, statut, motif, note, source, statut_le';
+
+    public function trouver(string $id): ?array
+    {
+        return $this->fetchOne(
+            'SELECT ' . self::COLONNES . ' FROM unites WHERE entreprise_id = ? AND id = ?',
+            [$this->entreprise(), $id]
+        );
+    }
+
+    public function parCode(string $date, string $code): ?array
+    {
+        return $this->fetchOne(
+            'SELECT ' . self::COLONNES . ' FROM unites WHERE entreprise_id = ? AND date = ? AND code = ?',
+            [$this->entreprise(), $date, $code]
+        );
+    }
+
+    /**
+     * Crée une unité « attendu » (ou dans le statut donné pour un scan de terrain).
+     *
+     * @param array<string, mixed> $u
+     */
+    public function creer(array $u): string
+    {
+        $id = isset($u['id']) && !$this->idPris((string) $u['id']) ? (string) $u['id'] : self::uuid();
+        $this->run(
+            'INSERT INTO unites (id, entreprise_id, lieu_id, tournee_id, arret_id, date, nature, code, libelle, poids_g, statut, motif, note, source, statut_le)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                $id, $this->entreprise(), $u['lieu_id'] ?? null, $u['tournee_id'] ?? null, $u['arret_id'] ?? null,
+                $u['date'], $u['nature'] ?? 'colis', $u['code'], $u['libelle'] ?? null, $u['poids_g'] ?? null,
+                $u['statut'] ?? 'attendu', $u['motif'] ?? null, $u['note'] ?? null, $u['source'] ?? 'saisie', $u['statut_le'] ?? null,
+            ]
+        );
+
+        return $id;
+    }
+
+    /** Correction d'une unité encore attendue (bureau). */
+    public function corriger(string $id, string $lieuId, string $code, ?string $libelle, ?int $poidsG): void
+    {
+        $this->run(
+            "UPDATE unites SET lieu_id = ?, code = ?, libelle = ?, poids_g = ? WHERE entreprise_id = ? AND id = ? AND statut = 'attendu'",
+            [$lieuId, $code, $libelle, $poidsG, $this->entreprise(), $id]
+        );
+    }
+
+    public function supprimerAttendue(string $id): bool
+    {
+        return $this->run(
+            "DELETE FROM unites WHERE entreprise_id = ? AND id = ? AND statut = 'attendu'",
+            [$this->entreprise(), $id]
+        )->rowCount() === 1;
+    }
+
+    /** Prochain code libre « PL-AAMMJJ-0001 » pour une date. */
+    public function codeSuivant(string $date): string
+    {
+        $prefixe = 'PL-' . date('ymd', (int) strtotime($date)) . '-';
+        $ligne = $this->fetchOne(
+            'SELECT MAX(CAST(SUBSTRING(code, ?) AS UNSIGNED)) AS n FROM unites WHERE entreprise_id = ? AND date = ? AND code LIKE ?',
+            [strlen($prefixe) + 1, $this->entreprise(), $date, $prefixe . '%']
+        );
+
+        return $prefixe . str_pad((string) ((int) ($ligne['n'] ?? 0) + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    /** @return list<array<string, mixed>> unités d'un jour avec leur point et leur tournée */
+    public function liste(string $date, ?string $statut = null, string $recherche = ''): array
+    {
+        return $this->lignesAvecPoint('u.date = ?', [$date], $statut, $recherche);
+    }
+
+    /**
+     * Colis « retour » ou « manquant » des jours passés, pas encore replanifiés.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function aReplanifier(string $avant): array
+    {
+        return $this->lignesAvecPoint(
+            "u.date < ? AND u.statut IN ('retour', 'manquant')
+             AND NOT EXISTS (SELECT 1 FROM unites s WHERE s.entreprise_id = u.entreprise_id AND s.code = u.code AND s.date > u.date)",
+            [$avant]
+        );
+    }
+
+    /**
+     * @param list<mixed> $params
+     * @return list<array<string, mixed>>
+     */
+    private function lignesAvecPoint(string $condition, array $params, ?string $statut = null, string $recherche = ''): array
+    {
+        $sql = 'SELECT u.id, u.lieu_id, u.tournee_id, u.arret_id, u.date, u.nature, u.code, u.libelle, u.poids_g,
+                       u.statut, u.motif, u.note, u.source, u.statut_le,
+                       l.nom AS point_nom, l.adresse AS point_adresse, l.numero AS point_numero, l.type AS point_type,
+                       tt.nom AS tournee_nom, us.nom AS chauffeur_nom
+                FROM unites u
+                LEFT JOIN lieux l ON l.id = u.lieu_id AND l.entreprise_id = u.entreprise_id
+                LEFT JOIN tournees t ON t.id = u.tournee_id AND t.entreprise_id = u.entreprise_id
+                LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = u.entreprise_id
+                LEFT JOIN utilisateurs us ON us.id = t.chauffeur_id AND us.entreprise_id = u.entreprise_id
+                WHERE u.entreprise_id = ? AND ' . $condition;
+        $valeurs = [$this->entreprise(), ...$params];
+        if ($statut !== null) {
+            $sql .= ' AND u.statut = ?';
+            $valeurs[] = $statut;
+        }
+        if ($recherche !== '') {
+            $motif = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $recherche) . '%';
+            $sql .= ' AND (u.code LIKE ? OR l.nom LIKE ? OR l.adresse LIKE ?)';
+            array_push($valeurs, $motif, $motif, $motif);
+        }
+
+        return $this->fetchAll($sql . ' ORDER BY u.date DESC, l.nom, u.code LIMIT 3000', $valeurs);
+    }
+
+    /**
+     * Unités d'une date pour des points donnés, plus celles chargées dans la tournée.
+     *
+     * @param list<string> $lieuIds
+     * @return list<array<string, mixed>>
+     */
+    public function pourTournee(string $date, array $lieuIds, ?string $tourneeId): array
+    {
+        if ($lieuIds === [] && $tourneeId === null) {
+            return [];
+        }
+        $conditions = [];
+        $valeurs = [$this->entreprise(), $date];
+        if ($lieuIds !== []) {
+            $conditions[] = 'lieu_id IN (' . implode(', ', array_fill(0, count($lieuIds), '?')) . ')';
+            array_push($valeurs, ...$lieuIds);
+        }
+        if ($tourneeId !== null) {
+            $conditions[] = 'tournee_id = ?';
+            $valeurs[] = $tourneeId;
+        }
+
+        return $this->fetchAll(
+            'SELECT ' . self::COLONNES . ' FROM unites WHERE entreprise_id = ? AND date = ? AND (' . implode(' OR ', $conditions) . ') ORDER BY code',
+            $valeurs
+        );
+    }
+
+    /**
+     * Unités pointées à un arrêt (pour le moteur et la fiche).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function deArret(string $arretId): array
+    {
+        return $this->fetchAll(
+            'SELECT ' . self::COLONNES . ' FROM unites WHERE entreprise_id = ? AND arret_id = ? ORDER BY code',
+            [$this->entreprise(), $arretId]
+        );
+    }
+
+    /**
+     * Envoi du téléphone (chargement ou livraison). Jamais de rejet : une ligne
+     * douteuse est ignorée et renvoyée pour le journal.
+     *
+     * @param list<mixed> $lignes
+     * @param array<string, true> $lieuxAutorises lieux de la tournée (chargement) ou de l'arrêt (livraison)
+     * @return list<string> raisons des lignes ignorées
+     */
+    public function appliquerTerrain(
+        array $lignes,
+        string $date,
+        string $tourneeId,
+        ?string $arretId,
+        ?string $lieuArret,
+        array $lieuxAutorises
+    ): array {
+        $chargement = $arretId === null;
+        $ignorees = [];
+        foreach (array_slice($lignes, 0, 1500) as $brute) {
+            if (!is_array($brute)) {
+                $ignorees[] = 'ligne illisible';
+                continue;
+            }
+            $code = is_string($brute['code'] ?? null) ? mb_substr(trim($brute['code']), 0, 64) : '';
+            $statut = is_string($brute['statut'] ?? null) ? $brute['statut'] : '';
+            $id = is_string($brute['id'] ?? null) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $brute['id']) === 1
+                ? strtolower($brute['id']) : null;
+            if ($code === '' || !in_array($statut, self::STATUTS, true) || $statut === 'collecte'
+                || ($chargement && !in_array($statut, self::STATUTS_DEPART, true))) {
+                $ignorees[] = 'donnée invalide : ' . $code;
+                continue;
+            }
+            $motif = is_string($brute['motif'] ?? null) && trim($brute['motif']) !== '' ? mb_substr(trim($brute['motif']), 0, 60) : null;
+            $note = is_string($brute['note'] ?? null) && trim($brute['note']) !== '' ? mb_substr(trim($brute['note']), 0, 200) : null;
+            $instant = is_string($brute['statut_le'] ?? null) ? strtotime($brute['statut_le']) : false;
+            $statutLe = $instant === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $instant);
+
+            try {
+                $existante = $id !== null ? $this->trouver($id) : null;
+                if ($existante === null || (string) $existante['code'] !== $code) {
+                    $existante = $this->parCode($date, $code);
+                }
+                if ($existante === null) {
+                    if ($lieuArret === null) {
+                        $ignorees[] = 'colis inconnu sans point : ' . $code;
+                        continue;
+                    }
+                    $this->creer([
+                        'id' => $id, 'lieu_id' => $lieuArret, 'tournee_id' => $tourneeId, 'arret_id' => $arretId,
+                        'date' => $date, 'code' => $code, 'statut' => $statut, 'motif' => $motif, 'note' => $note,
+                        'source' => 'scan', 'statut_le' => $statutLe,
+                    ]);
+                    continue;
+                }
+                $lieu = $existante['lieu_id'] !== null ? (string) $existante['lieu_id'] : null;
+                if ((string) $existante['date'] !== $date || ($lieu !== null && !isset($lieuxAutorises[$lieu]))) {
+                    $ignorees[] = 'colis d’un autre point ou d’un autre jour : ' . $code;
+                    continue;
+                }
+                $depart = in_array((string) $existante['statut'], self::STATUTS_DEPART, true);
+                // Un statut final ne recule jamais (envois reçus dans le désordre).
+                if (!$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
+                    continue;
+                }
+                $this->run(
+                    'UPDATE unites SET statut = ?, motif = ?, note = ?, statut_le = ?, tournee_id = ?, arret_id = COALESCE(?, arret_id), lieu_id = COALESCE(lieu_id, ?)
+                     WHERE entreprise_id = ? AND id = ?',
+                    [$statut, $motif, $note, $statutLe, $tourneeId, $arretId, $lieuArret, $this->entreprise(), $existante['id']]
+                );
+            } catch (\PDOException $erreur) {
+                $ignorees[] = 'écriture impossible : ' . $code;
+            }
+        }
+
+        return $ignorees;
+    }
+
+    /** Échec d'un arrêt : ses colis encore à remettre repartent au dépôt. */
+    public function retournerArret(string $date, string $lieuId, string $arretId): void
+    {
+        $this->run(
+            "UPDATE unites SET statut = 'retour', arret_id = ?, statut_le = NOW()
+             WHERE entreprise_id = ? AND date = ? AND lieu_id = ? AND statut IN ('attendu', 'charge')",
+            [$arretId, $this->entreprise(), $date, $lieuId]
+        );
+    }
+
+    /** Annulation d'un échec : les colis reviennent « chargé » ou « attendu ». */
+    public function annulerRetourArret(string $date, string $lieuId): void
+    {
+        $this->run(
+            "UPDATE unites SET statut = IF(tournee_id IS NULL, 'attendu', 'charge'), statut_le = NOW()
+             WHERE entreprise_id = ? AND date = ? AND lieu_id = ? AND statut = 'retour'",
+            [$this->entreprise(), $date, $lieuId]
+        );
+    }
+
+    private function idPris(string $id): bool
+    {
+        return $this->fetchOne('SELECT 1 AS n FROM unites WHERE id = ?', [$id]) !== null;
+    }
+
+    /** La table existe-t-elle ? Sans la migration 026, le suivi des tournées garde son comportement. */
+    public static function tablePresente(\PDO $pdo): bool
+    {
+        static $presente = null;
+        if ($presente === null) {
+            $st = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'unites'");
+            $presente = (int) $st->fetchColumn() === 1;
+        }
+
+        return $presente;
+    }
+}
