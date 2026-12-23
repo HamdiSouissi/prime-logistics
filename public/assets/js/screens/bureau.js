@@ -119,6 +119,19 @@ function monterRetourEnDirect() {
 
 /** « Suivi en direct » (V1.3) : carte unique plein écran + fenêtre d'avancement. */
 /** Détail d'une tournée en cours (V1.3 — SuiviDetail.html). */
+/** « 2/3 colis remis · 1 refusé » pour un arrêt. */
+function resumeColis(colis) {
+  if (!colis?.length) return '';
+  const nb = (statuts) => colis.filter((c) => statuts.includes(c.statut)).length;
+  return [
+    `${nb(['livre'])}/${colis.length} colis remis`,
+    nb(['refuse']) ? `${nb(['refuse'])} refusé` : '',
+    nb(['avarie']) ? `${nb(['avarie'])} abîmé` : '',
+    nb(['retour']) ? `${nb(['retour'])} à ramener` : '',
+    nb(['manquant']) ? `${nb(['manquant'])} manquant` : '',
+  ].filter(Boolean).join(' · ');
+}
+
 function renderDetailTournee(root, tour) {
   arreterEnDirect();
   clear(root);
@@ -273,7 +286,7 @@ function renderDetailTournee(root, tour) {
       }
 
       const numMag = arret.numero ? `N° ${arret.numero}` : '';
-      const subFinal = [numMag, subReste].filter(Boolean).join(' · ');
+      const subFinal = [numMag, subReste, resumeColis(arret.colis)].filter(Boolean).join(' · ');
       const nbSync = liv ? Math.max(0, Number(liv.medias_declares || 0) - Number(liv.medias_recus || 0)) : 0;
       const syncLigne = nbSync > 0
         ? el('span', { className: 'sd-stop-sync' }, [

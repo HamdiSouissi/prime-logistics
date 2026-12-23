@@ -416,7 +416,7 @@ final class LettreVoiturePdf extends \FPDF
         $xn = self::MARGE + $cols[0] + $cols[1] + 2;
         $marques = $point && isset($dest[0]['numero']) && $dest[0]['numero'] ? 'Magasin ' . $dest[0]['numero'] : '';
         $this->Text(self::MARGE + 2, $cy + 3.4, self::t($marques));
-        $this->Text(self::MARGE + $cols[0] + 2, $cy + 3.4, self::t((string) ($d['total_cagettes'] ?? 0) . (($d['total_cagettes'] ?? 0) > 1 ? ' cagettes' : ' cagette')));
+        $this->Text(self::MARGE + $cols[0] + 2, $cy + 3.4, self::t(self::quantite($d)));
         $this->Text($xn, $cy + 3.4, self::t(self::valeur($d['nature'] ?? null)));
         $this->Text(self::MARGE + $cols[0] + $cols[1] + $cols[2] + 2, $cy + 3.4, self::t($poidsTexte));
         $cy += 6.4;
@@ -561,7 +561,7 @@ final class LettreVoiturePdf extends \FPDF
             $y = $this->GetY();
         }
         $poids = $d['total_poids_kg'] ?? null;
-        $texte = self::t('TOTAL : ' . ($d['total_cagettes'] ?? 0) . (($d['total_cagettes'] ?? 0) > 1 ? ' cagettes' : ' cagette') . ($poids !== null ? '  -  ' . number_format((float) $poids, 1, ',', ' ') . ' kg' : '  -  poids non renseigné'));
+        $texte = self::t('TOTAL : ' . self::quantite($d) . ($poids !== null ? '  -  ' . number_format((float) $poids, 1, ',', ' ') . ' kg' : '  -  poids non renseigné'));
         $this->remplir(self::BLEU);
         $this->Rect(self::MARGE, $y, $total, 8, 'F');
         $this->SetFont('Helvetica', 'B', 10);
@@ -571,6 +571,14 @@ final class LettreVoiturePdf extends \FPDF
     }
 
     /** @return list<float> */
+    /** « 12 cagettes », ou « 12 colis » pour une lettre établie avec des colis. */
+    private static function quantite(array $d): string
+    {
+        $n = (int) ($d['total_cagettes'] ?? 0);
+
+        return $n . (($d['unite'] ?? '') === 'colis' ? ' colis' : ($n > 1 ? ' cagettes' : ' cagette'));
+    }
+
     private function colonnesRecap(): array
     {
         return [8.0, 44.0, 52.0, 22.0, 14.0, 14.0, 18.0, 14.0];
@@ -597,7 +605,7 @@ final class LettreVoiturePdf extends \FPDF
         $this->trait(self::TRAIT);
         $this->SetLineWidth(0.2);
         $this->Rect(self::MARGE, $y, $total, 6.5);
-        $libelles = ['N°', 'Destinataire', 'Adresse', 'Nature', 'Cag.', 'Poids', 'Livré', 'Rés.'];
+        $libelles = ['N°', 'Destinataire', 'Adresse', 'Nature', ($this->lettre['donnees']['unite'] ?? '') === 'colis' ? 'Colis' : 'Cag.', 'Poids', 'Livré', 'Rés.'];
         $x = self::MARGE;
         $this->SetFont('Helvetica', 'B', 9);
         $this->encre(self::BLEU);

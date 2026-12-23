@@ -1386,6 +1386,9 @@ body.role-bureau #lg-dock.dock .ic--endirect {
 body.role-bureau #lg-dock.dock .ic--produits {
   background: linear-gradient(180deg, rgba(255, 255, 255, .36), transparent 50%), linear-gradient(160deg, #FFB35A, #E0690C);
 }
+body.role-bureau #lg-dock.dock .ic--colis {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .36), transparent 50%), linear-gradient(180deg, #5AB0FF, #0A6CE0 60%, #0757B8);
+}
 body.role-bureau #lg-dock.dock .ic--tournees {
   background: linear-gradient(180deg, rgba(255, 255, 255, .36), transparent 50%), linear-gradient(180deg, #4A4A4F, #111113);
 }

@@ -793,6 +793,7 @@ const MENUS_GAUCHE = [
   { id: 'tournees', titre: 'Tournées', items: itemsMenuTournees },
   { id: 'points', titre: 'Points', items: itemsMenuPoints },
   { id: 'produits', titre: 'Produits', items: itemsMenuProduits },
+  { id: 'colis', titre: 'Colis', items: itemsMenuColis },
   { id: 'affichage', titre: 'Affichage', items: itemsMenuAffichage },
   { id: 'fenetre', titre: 'Fenêtre', items: itemsMenuFenetre },
   { id: 'aide', titre: 'Aide', items: itemsMenuAide },
@@ -1979,6 +1980,24 @@ function synchroniserCycleBarre() {
   }
 }
 
+function colisMenuAutorise() {
+  return produitsMenuAutorise() && utilise('unites');
+}
+
+function itemsMenuColis() {
+  if (!colisMenuAutorise()) return [];
+  return [
+    { libelle: 'Voir les colis', action: () => setState({ screen: SCREENS.COLIS }) },
+    {
+      libelle: 'Ajouter un colis…',
+      action: () => {
+        setState({ screen: SCREENS.COLIS });
+        void import('./screens/colis.js').then((m) => m.ouvrirAjoutColis());
+      },
+    },
+  ];
+}
+
 /** Met à jour la visibilité et l'état de la barre de menus. */
 export function majBarreMenus(state = null, compteurs = null) {
   if (compteurs) derniersCompteurs = compteurs;
@@ -1991,6 +2010,8 @@ export function majBarreMenus(state = null, compteurs = null) {
       entree.wrap.hidden = !okPlan;
     } else if (entree.id === 'produits') {
       entree.wrap.hidden = !okProduits;
+    } else if (entree.id === 'colis') {
+      entree.wrap.hidden = !colisMenuAutorise();
     }
   }
 

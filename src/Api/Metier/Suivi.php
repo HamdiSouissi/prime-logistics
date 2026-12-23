@@ -124,7 +124,16 @@ $router->register('live.today', static function (Request $request) use ($session
     $statutsArrets = ['fait' => 'livre', 'deja_fait' => 'livre',
         'echec_reussi' => 'echec', 'echec_echoue' => 'echec', 'echec' => 'echec',
         'saute' => 'saute', 'prevu' => 'a_venir'];
-    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant): array {
+    // V1.7.0.1 : colis du jour, par point.
+    $colisParLieu = [];
+    if (\PrimeLogistics\Repositories\UnitesRepository::tablePresente($pdo)) {
+        foreach ((new \PrimeLogistics\Repositories\UnitesRepository($pdo, $entrepriseId))->liste($date) as $u) {
+            if ($u['lieu_id'] !== null) {
+                $colisParLieu[(string) $u['lieu_id']][] = ['code' => (string) $u['code'], 'statut' => (string) $u['statut']];
+            }
+        }
+    }
+    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant, $colisParLieu): array {
         $id = (string) $t['id'];
         // Statut unique : lu depuis tournees.statut (seule source de vérité) ;
         // le vocabulaire de sortie du suivi en direct est conservé.
@@ -200,6 +209,7 @@ $router->register('live.today', static function (Request $request) use ($session
                 'fin_sur_place' => $arret['fin_sur_place'],
                 'motif_echec' => $arret['motif_echec'],
                 'livraison' => $livraisonsParArret[$aid] ?? null,
+                'colis' => $colisParLieu[(string) ($arret['lieu_id'] ?? '')] ?? [],
             ];
         }
         return [

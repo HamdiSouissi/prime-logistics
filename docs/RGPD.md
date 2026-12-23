@@ -105,3 +105,9 @@ pour qu'un essai ne soit pas ouvert deux fois.
 voit la liste des entreprises, leurs comptes (nom, e-mail, rôle, dernière visite) et
 leur forfait. Il ne voit ni les tournées, ni les points, ni les preuves. Chacune de
 ses actions est journalisée et signalée par e-mail aux personnes concernées.
+
+## Colis (V1.7.0.1)
+
+- Données des destinataires : nom, adresse, téléphone et informations du point ; code, contenu et poids des colis ; statut, motif, note et heure de remise ; précision de remise (voisin, relais, endroit) ; nom, signature et photo de dépôt quand le mode de remise les demande.
+- Conservation : les colis de plus de 12 mois sont supprimés par `php scripts/purge.php` (option `--mois`). Les photos et signatures suivent la durée de conservation des photos.
+- Les points de livraison ne sont pas effacés automatiquement : un destinataire qui le demande est traité à la main (archivage puis suppression du point).

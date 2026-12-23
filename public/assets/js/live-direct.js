@@ -155,6 +155,8 @@ function carteTournee(tour, lignesStatut, onClick) {
   } else if (total > 0) {
     const parties = [`${livres}/${total} livrés`];
     if (echecs > 0) parties.push(`${echecs} échec${echecs > 1 ? 's' : ''}`);
+    const colis = (tour.arrets ?? []).flatMap((a) => a.colis ?? []);
+    if (colis.length > 0) parties.push(`${colis.filter((c) => c.statut === 'livre').length}/${colis.length} colis`);
     if (tour.fin_prevue) parties.push(`fin prévue ~${heureCourte(tour.fin_prevue)}`);
     sousTexte = parties.join(' · ');
   } else if (tour.depart_prevu) {

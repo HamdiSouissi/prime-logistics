@@ -360,6 +360,37 @@ final class LettreVoitureService
         return ['cagettes' => null, 'source' => null];
     }
 
+    /** @return array{nombre: int, poids_kg: ?float}|null null sans colis (ou sans la migration 026) */
+    private function colisDuPoint(string $lieuId, string $date): ?array
+    {
+        try {
+            $r = $this->ligne(
+                'SELECT COUNT(*) AS n, COUNT(poids_g) AS peses, SUM(poids_g) AS grammes FROM unites WHERE entreprise_id = ? AND lieu_id = ? AND date = ?',
+                [$this->entrepriseId, $lieuId, $date]
+            );
+        } catch (\PDOException) {
+            return null;
+        }
+        $n = (int) ($r['n'] ?? 0);
+        if ($n === 0) {
+            return null;
+        }
+
+        return ['nombre' => $n, 'poids_kg' => (int) $r['peses'] === $n ? round((int) $r['grammes'] / 1000, 1) : null];
+    }
+
+    /** @param list<array<string, mixed>> $points */
+    private function aDesColis(array $points, string $date): bool
+    {
+        foreach ($points as $p) {
+            if ($this->colisDuPoint((string) $p['lieu_id'], $date) !== null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     // ------------------------------------------------------------------ Aperçu et génération
 
     /**
@@ -398,11 +429,14 @@ final class LettreVoitureService
         }
         $exiger('expediteur_nom', 'Nom de l’expéditeur');
         $exiger('chargement_adresse', 'Adresse de chargement');
-        $exiger('marchandise_nature', 'Nature de la marchandise');
+        if (!$this->aDesColis($points, substr((string) $aff['date'], 0, 10))) {
+            $exiger('marchandise_nature', 'Nature de la marchandise');
+        }
         $exiger('conducteur_nom', 'Nom du conducteur');
         $exiger('immatriculation', 'Immatriculation du véhicule');
 
         $dest = [];
+        $avecColis = false;
         $totalCagettes = 0;
         $totalPoids = 0.0;
         $poidsConnu = true;
@@ -413,6 +447,15 @@ final class LettreVoitureService
             $cagSource = $cagInfo['source'];
             $poids = $quantites[$lieuId]['poids_kg'] ?? null;
             $poids = ($poids !== null && $poids !== '' && is_numeric($poids)) ? round((float) $poids, 1) : null;
+            // V1.7.0.1 : les colis du point donnent la quantité et le poids ; la saisie reste prioritaire.
+            $colis = $this->colisDuPoint($lieuId, substr((string) $aff['date'], 0, 10));
+            if ($colis !== null) {
+                $avecColis = true;
+                if ($cagSource !== 'saisie') {
+                    [$nb, $cagSource] = [$colis['nombre'], 'colis'];
+                }
+                $poids ??= $colis['poids_kg'];
+            }
             if ($nb === null) {
                 $manquants[] = ['champ' => 'cagettes', 'libelle' => 'Nombre de cagettes pour ' . $pt['nom'], 'ou' => 'quantite', 'lieu_id' => $lieuId];
             } else {
@@ -478,6 +521,10 @@ final class LettreVoitureService
             'total_cagettes' => $totalCagettes,
             'total_poids_kg' => $poidsConnu ? round($totalPoids, 1) : null,
         ];
+        if ($avecColis) {
+            $donnees['unite'] = 'colis';
+            $donnees['nature'] = trim((string) ($donnees['nature'] ?? '')) !== '' ? $donnees['nature'] : 'Colis';
+        }
 
         return [
             'donnees' => $donnees,

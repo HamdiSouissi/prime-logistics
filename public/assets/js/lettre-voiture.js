@@ -70,7 +70,7 @@ function blocLettre(donnees, numero, livraisons = {}) {
       ? bloc('Destinataire', [ligne('Nom', donnees.destinataires?.[0]?.nom), ligne('Adresse', donnees.destinataires?.[0]?.adresse)])
       : bloc('Destinataires', [el('p', { className: 'lv-ligne', text: `Voir l’état récapitulatif : ${nbDest} destinataire${nbDest > 1 ? 's' : ''}` })]),
     bloc('Marchandise', [
-      ligne('Nature', donnees.nature), ligne('Cagettes', String(donnees.total_cagettes ?? 0)),
+      ligne('Nature', donnees.nature), ligne(donnees.unite === 'colis' ? 'Colis' : 'Cagettes', String(donnees.total_cagettes ?? 0)),
       ligne('Poids', donnees.total_poids_kg != null ? `${donnees.total_poids_kg} kg` : 'non renseigné'),
     ]),
   ]);
@@ -94,7 +94,7 @@ function blocLettre(donnees, numero, livraisons = {}) {
     }
   } else {
     const table = el('table', { className: 'lv-table' }, [
-      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Nature', 'Cagettes', 'Poids (kg)', 'Livraison'].map((h) => el('th', { text: h })))]),
+      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Nature', donnees.unite === 'colis' ? 'Colis' : 'Cagettes', 'Poids (kg)', 'Livraison'].map((h) => el('th', { text: h })))]),
       ...(donnees.destinataires ?? []).map((p, i) => {
         const liv = p.lieu_id ? livs[p.lieu_id] : null;
         const texteLiv = liv?.heure

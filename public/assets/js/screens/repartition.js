@@ -1801,6 +1801,13 @@ function renduEtape4(body) {
 
 /* ----------------------------------------------------------- Rendu global */
 
+/** V1.7.0.1 : ouvre la répartition à une date, avec ces points déjà cochés. */
+export function preparerRepartition(date, pointIds) {
+  reinitialiser();
+  rep.date = date;
+  rep.selectedPointIds = new Set((pointIds ?? []).map(String));
+}
+
 export function quitterRepartition() {
   desactiverLasso();
   if (desabonnerTraces) {

@@ -143,6 +143,15 @@ $nonFaites = $pdo->prepare(
 );
 $nonFaites->execute();
 
+// 2 quinquies. V1.7.0.1 : colis de plus de 12 mois (option --mois).
+try {
+    $colis = $pdo->prepare('DELETE FROM unites WHERE date < :cutoff');
+    $colis->execute(['cutoff' => substr($cutoffPositions, 0, 10)]);
+    $colisPurges = $colis->rowCount();
+} catch (PDOException) {
+    $colisPurges = 0; // migration 026 non appliquée
+}
+
 // 3. Sessions expirées.
 $sessions = $pdo->prepare('DELETE FROM sessions WHERE expire_le < NOW()');
 $sessions->execute();
@@ -159,7 +168,7 @@ require_once __DIR__ . '/purge-medias.php';
 $mediasRes = plPurgerMedias($pdo, dirname(__DIR__) . '/storage/medias', false);
 
 printf(
-    "Purge effectuée — positions : %d arrêt(s), %d événement(s), %d tournée(s) ; sessions expirées : %d ; tentatives de connexion : %d ; fichiers : %d ; médias : %d fichier(s) (%d octets).\n",
+    "Purge effectuée — positions : %d arrêt(s), %d événement(s), %d tournée(s) ; sessions expirées : %d ; tentatives de connexion : %d ; fichiers : %d ; médias : %d fichier(s) (%d octets) ; colis : %d.\n",
     $arretsPurges,
     $evenementsPurges,
     $tourneesPurgees,
@@ -167,5 +176,6 @@ printf(
     $tentativesPurgees,
     $fichiersPurges,
     $mediasRes['fichiers'],
-    $mediasRes['octets']
+    $mediasRes['octets'],
+    $colisPurges
 );
