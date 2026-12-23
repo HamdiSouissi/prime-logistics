@@ -64,6 +64,24 @@ try {
       setState({ liveTour: s ? { status: s, stops: [] } : null });
       return chauffeurEnPause();
     }, statut);
+    // Tournée déjà calculée : le message doit être visible à l'écran, pas seulement présent.
+    await page.evaluate(async () => {
+      const { setState } = await import('/assets/js/state.js');
+      const stops = [1, 2].map((i) => ({ id: `s${i}`, label: `${i} rue Neuve, Lyon`, lat: 45.75 + i / 100, lng: 4.83 }));
+      setState({ stops, screen: 'tour', tour: { stops, order: ['s1', 's2'], legs: [], eta: {}, createdAt: new Date().toISOString(), totalDistanceM: 1000, totalDurationS: 600 } });
+    });
+    await page.waitForTimeout(1500);
+    const visible = await page.evaluate((message) => {
+      const note = [...document.querySelectorAll('.tour-sheet p')].find((p) => p.textContent === message);
+      if (!note) return 'absent';
+      const r = note.getBoundingClientRect();
+      const dessus = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return dessus === note ? 'visible' : `masqué (${Math.round(r.y)} px)`;
+    }, MESSAGE);
+    check('Tournée calculée : message visible', visible === 'visible', visible);
+    check('Tournée calculée : « Démarrer la tournée » désactivé', await page.getByRole('button', { name: 'Démarrer la tournée' }).isDisabled());
+    await page.evaluate(async () => (await import('/assets/js/state.js')).setState({ screen: 'home', tour: null }));
+
     check('Tournée commencée : jamais en pause', await enPause('in_progress') === false && await enPause('paused') === false);
     await enPause(null);
 

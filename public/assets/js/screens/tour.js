@@ -482,12 +482,14 @@ export function renderTour(root, state) {
     onClick: () => void import('./addpoint.js').then(({ openAddPoint }) => openAddPoint({ context: 'day' })),
   });
 
+  // En tête de la zone fixe : sous le contenu défilant, le message sortait de la feuille.
+  if (enPause) fixed.prepend(el('p', { className: 'pl-vrow-note', attrs: { role: 'status' }, text: MESSAGE_PAUSE }));
+
   const sheet = el('section', {
     className: 'sheet tour-sheet pl-sheet',
     attrs: { 'aria-label': 'Résultat de la tournée' },
   }, [
     header, fixed, content,
-    enPause ? el('p', { className: 'pl-vrow-note', attrs: { role: 'status' }, text: MESSAGE_PAUSE }) : null,
     el('div', { className: 'sheet-footer pl-footer ch-foot-row' }, [addButton, startButton]),
   ]);
 
