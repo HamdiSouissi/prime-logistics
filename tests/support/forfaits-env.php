@@ -261,7 +261,7 @@ final class Banc
             'mail' => ['hote' => '', 'expediteur' => 'test@example.test', 'alerte_proprietaire' => 'alerte@example.test'],
             'stripe' => ['cle_secrete' => 'sk_test_faux', 'secret_webhook' => 'whsec_faux', 'taux_tva_id' => 'txr_faux'],
             'facturation' => ['raison_sociale' => 'PRIME VISION SOLUTIONS', 'forme' => 'SASU', 'adresse' => '25 rue de Ponthieu, 75008 Paris',
-                'siret' => '13049327300010', 'tva_intra' => 'FR53130493273', 'email' => 'contact@example.test',
+                'siret' => '13049357000019', 'tva_intra' => 'FR71130493570', 'email' => 'contact@example.test',
                 'capital' => '1 000 €', 'rcs_ville' => 'Paris', 'penalites_taux' => '12 %', 'tva_taux' => 20],
             'legal' => ['cgv' => 'https://example.test/cgv', 'confidentialite' => 'https://example.test/c', 'mentions' => 'https://example.test/m'],
             'db' => ['host' => $this->db['host'] ?? '127.0.0.1', 'port' => (int) ($this->db['port'] ?? 3306), 'name' => $this->db['name'],
