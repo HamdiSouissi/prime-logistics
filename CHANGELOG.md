@@ -1,6 +1,10 @@
 # Changelog — Prime Logistics
 
-## [1.7.1] — 2026-12-23
+## [1.7.0.1] — 2026-12-24
+
+En cours : socle des activités et type « Colis · dernier kilomètre ».
+
+## [1.7.0 · v259] — 2026-12-23
 
 Assets en `v259`. Aucune migration.
 
