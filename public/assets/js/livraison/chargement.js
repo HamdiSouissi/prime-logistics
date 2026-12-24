@@ -143,7 +143,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
   const stopIds = stops.map((s) => s.id);
   const actionsPhoto = (etape.actions || []).filter((a) => a.bloc === 'photo');
   // V1.7.0.1 : les sections affichées suivent les blocs de l'étape.
-  const avecCagettes = (etape.actions || []).some((a) => a.bloc === 'cagettes');
+  const avecCagettes = (etape.actions || []).some((a) => a.bloc === 'compteur_par_point');
   const avecColis = (etape.actions || []).some((a) => a.bloc === 'scan_unites');
   const arretsOuverts = new Set();
   if (avecColis) await chargerUnites(liveTour, { attendre: true });
@@ -397,16 +397,6 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       sectionOuverte = premiere ?? (avecColis ? 'colis' : (avecCagettes ? 'cagettes' : 'photos'));
     }
     let numeroSection = 0;
-    if (avecColis) {
-      corps.append(section({
-        cle: 'colis',
-        numero: ++numeroSection,
-        titre: 'Colis à charger',
-        compte: `${colisPointes} / ${colis.length}`,
-        complet: colisComplets,
-        contenu: contenuColis,
-      }));
-    }
 
     const section = ({ cle, numero, titre, compte, complet, contenu }) => {
       const ouverte = sectionOuverte === cle;
@@ -434,6 +424,17 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       if (ouverte) carte.append(el('div', { className: 'lv-acc__corps', attrs: { id: `lv-acc-${cle}` } }, contenu()));
       return carte;
     };
+
+    if (avecColis) {
+      corps.append(section({
+        cle: 'colis',
+        numero: ++numeroSection,
+        titre: 'Colis à charger',
+        compte: `${colisPointes} / ${colis.length}`,
+        complet: colisComplets,
+        contenu: contenuColis,
+      }));
+    }
 
     // Étape 1 : cagettes par point (liste qui défile).
     let listeCagettes = null;

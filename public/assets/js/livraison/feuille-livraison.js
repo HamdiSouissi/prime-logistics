@@ -1763,63 +1763,67 @@ export async function ouvrirFeuilleLivraison(stop) {
     enValidationFinale = true;
     majBoutonsPied();
 
-    const pngBlob = await vueSignature.exporterPng();
-    if (!pngBlob) {
-      enValidationFinale = false;
-      majBoutonsPied();
-      return;
-    }
-
-    const maintenantIso = new Date().toISOString();
-    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
-    const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
-    const sigId = genererUuid();
-
-    const stock = await moduleStockage();
-    const envoi = await moduleEnvoi();
-    if (stock?.sauverPhotoBlob) {
-      try {
-        await stock.sauverPhotoBlob({
-          id: sigId,
-          blob: pngBlob,
-          mime: 'image/png',
-          type: 'signature',
-          livraison_id: liv.id,
-          chargement_id: null,
-          utilisateur_id: getUtilisateur()?.id ?? null,
-          etape: etapeDef.code,
-          action: actSig?.code || 'signature',
-          pris_le: maintenantIso,
-          envoye: false,
-        });
-      } catch {
-        await stock.supprimerPhotoBlob?.(sigId).catch(() => {});
-        show({ icon: 'warning', title: 'Photo non enregistrée sur le téléphone, reprenez-la', duration: 4000 });
-        await envoi?.journaliserErreurStockage?.('écriture photo refusée');
+    try {
+      const pngBlob = await vueSignature.exporterPng();
+      if (!pngBlob) {
         enValidationFinale = false;
         majBoutonsPied();
         return;
       }
+
+      const maintenantIso = new Date().toISOString();
+      const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
+      const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
+      const sigId = genererUuid();
+
+      const stock = await moduleStockage();
+      const envoi = await moduleEnvoi();
+      if (stock?.sauverPhotoBlob) {
+        try {
+          await stock.sauverPhotoBlob({
+            id: sigId,
+            blob: pngBlob,
+            mime: 'image/png',
+            type: 'signature',
+            livraison_id: liv.id,
+            chargement_id: null,
+            utilisateur_id: getUtilisateur()?.id ?? null,
+            etape: etapeDef.code,
+            action: actSig?.code || 'signature',
+            pris_le: maintenantIso,
+            envoye: false,
+          });
+        } catch {
+          await stock.supprimerPhotoBlob?.(sigId).catch(() => {});
+          show({ icon: 'warning', title: 'Photo non enregistrée sur le téléphone, reprenez-la', duration: 4000 });
+          await envoi?.journaliserErreurStockage?.('écriture photo refusée');
+          enValidationFinale = false;
+          majBoutonsPied();
+          return;
+        }
+      }
+
+      const repCloture = reponseEtape(etapeDef.code);
+      if (actTexte) repCloture[actTexte.code] = { texte: nom };
+      if (actSig) repCloture[actSig.code] = { media_id: sigId };
+
+      liv.medias = (liv.medias ?? []).filter((m) => m.action !== (actSig?.code || 'signature'));
+      liv.medias.push({
+        id: sigId,
+        etape: etapeDef.code,
+        action: actSig?.code || 'signature',
+        type: 'signature',
+        temperature: null,
+        pris_le: maintenantIso,
+        lat: null,
+        lng: null,
+      });
+      liv.responsable_nom = nom;
+      await sauverNomResponsableMemo(arret.placeId, nom);
+      await cloturer(etapeDef, maintenantIso);
+    } catch {
+      abandonnerValidation();
     }
-
-    const repCloture = reponseEtape(etapeDef.code);
-    if (actTexte) repCloture[actTexte.code] = { texte: nom };
-    if (actSig) repCloture[actSig.code] = { media_id: sigId };
-
-    liv.medias = (liv.medias ?? []).filter((m) => m.action !== (actSig?.code || 'signature'));
-    liv.medias.push({
-      id: sigId,
-      etape: etapeDef.code,
-      action: actSig?.code || 'signature',
-      type: 'signature',
-      temperature: null,
-      pris_le: maintenantIso,
-      lat: null,
-      lng: null,
-    });
-    liv.responsable_nom = nom;
-    await sauverNomResponsableMemo(arret.placeId, nom);
-    await cloturer(etapeDef, maintenantIso);
   }
 
   /** Mode de remise sans signature : ni nom ni signature dans la preuve. */
@@ -1832,13 +1836,26 @@ export async function ouvrirFeuilleLivraison(stop) {
     }
     liv.medias = (liv.medias ?? []).filter((m) => m.type !== 'signature');
     liv.responsable_nom = null;
-    await cloturer(etapeDef, new Date().toISOString());
+    try {
+      await cloturer(etapeDef, new Date().toISOString());
+    } catch {
+      abandonnerValidation();
+    }
+  }
+
+  /** Une étape a échoué avant le verrouillage : on rend la main au chauffeur. */
+  function abandonnerValidation() {
+    if (liv.statut === 'verrouillee') return;
+    enValidationFinale = false;
+    majBoutonsPied();
+    show({ icon: 'warning', title: 'La livraison n’a pas été terminée. Réessayez.', duration: 4000 });
   }
 
   /** Verrouille la livraison, ferme la feuille et marque l'arrêt fait. */
   async function cloturer(etapeDef, maintenantIso) {
     if (avecColis) liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId });
-    if (!liv.etapes_validees.includes(etapeDef.code)) {
+    const dejaValidee = liv.etapes_validees.includes(etapeDef.code);
+    if (!dejaValidee) {
       liv.etapes_validees.push(etapeDef.code);
     }
     liv.etape_courante = etapeDef.code;
@@ -1846,16 +1863,24 @@ export async function ouvrirFeuilleLivraison(stop) {
     liv.cloturee_le = maintenantIso;
     liv.statut = 'verrouillee';
 
-    await sauverLivraisonLocale(liv, { immediateEnvoi: true });
-
-    if (envoi?.enregistrerOperation) {
-      await envoi.enregistrerOperation({
-        type: 'livraison.verrouiller',
-        payload: { id: liv.id, arret_id: liv.arret_id, verrouille_le: maintenantIso },
-      });
+    try {
+      await sauverLivraisonLocale(liv, { immediateEnvoi: true });
+      const envoi = await moduleEnvoi();
+      if (envoi?.enregistrerOperation) {
+        await envoi.enregistrerOperation({
+          type: 'livraison.verrouiller',
+          payload: { id: liv.id, arret_id: liv.arret_id, verrouille_le: maintenantIso },
+        });
+      }
+    } catch (erreur) {
+      liv.statut = 'en_cours';
+      liv.cloturee_le = null;
+      if (!dejaValidee) liv.etapes_validees = liv.etapes_validees.filter((c) => c !== etapeDef.code);
+      await sauverLivraisonLocale(liv).catch(() => {});
+      throw erreur;
     }
 
-    vueSignature.detruire?.();
+    vueSignature?.detruire?.();
     vueSignature = null;
     if (feuille) fermerFeuille(feuille);
 
