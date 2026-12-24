@@ -24,7 +24,8 @@ cadenas qui ouvre « Mon forfait ». Sinon : disponible. Table dans
 
 | Module | Fonction du forfait | Activités qui l'utilisent |
 |---|---|---|
-| `unites` (colis, bacs, palettes) | `preuves` | Colis, Pharmacie & santé, Messagerie palettes |
+| `unites` (colis, bacs, palettes, unités) | `preuves` | Colis, Pharmacie & santé, Messagerie palettes, Collecte & enlèvement |
+| `demandes` | `preuves` | Collecte & enlèvement |
 | `signalements` | `preuves` | Pharmacie & santé |
 | `reserves` | `preuves` | Messagerie palettes |
 | `consignes` | `preuves` | Restauration / CHR, Messagerie palettes |

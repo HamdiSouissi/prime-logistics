@@ -5,7 +5,7 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const ASSET_VERSION = 'v278';
+const ASSET_VERSION = 'v279';
 // Calculée : le nom des caches suit toujours la version des ressources.
 const VERSION = `prime-${ASSET_VERSION}`;
 const SHELL_CACHE = VERSION + '-shell';
@@ -89,6 +89,9 @@ const SHELL_ASSETS = [
   '/assets/js/livraison/blocs/quai.js',
   '/assets/js/livraison/blocs/reserves.js',
   '/assets/js/livraison/sscc.js',
+  '/assets/js/livraison/code-collecte.js',
+  '/assets/js/livraison/blocs/bordereau.js',
+  '/assets/js/livraison/blocs/enlevement-ui.js',
   '/assets/js/livraison/blocs/scan_unites.js',
   '/assets/js/livraison/blocs/scelles.js',
   '/assets/js/livraison/blocs/signature.js',
@@ -101,6 +104,8 @@ const SHELL_ASSETS = [
   '/assets/js/livraison/zones.js',
   '/assets/js/activite-config.js',
   '/assets/js/livraison/retour-scan.js',
+  '/assets/js/livraison/collecte-bordereau.js',
+  '/assets/js/livraison/dechargement-depot.js',
   '/assets/js/livraison/produits.js',
   '/assets/js/livraison/chargement.js',
   '/assets/js/livraison/signature.js',
@@ -130,6 +135,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/produits.js',
   '/assets/js/screens/colis.js',
   '/assets/js/screens/palettes-bureau.js',
+  '/assets/js/screens/collecte-bureau.js',
   '/assets/js/screens/signalements.js',
   '/assets/js/screens/preparation.js',
   '/assets/js/screens/envois.js',
