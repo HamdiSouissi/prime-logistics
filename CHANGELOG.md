@@ -1,5 +1,9 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.3] — 2026-12-24
+
+Activité « Pharmacie & santé » (en cours). Non testée.
+
 ## [1.7.0.2] — 2026-12-24
 
 Assets en `v271`. **Migration `028_consignes` à appliquer.** Non testée.
