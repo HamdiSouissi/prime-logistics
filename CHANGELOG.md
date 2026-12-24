@@ -1,5 +1,12 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.5] — 2026-12-24
+
+**Migration `031_collecte` à appliquer.** Non testée.
+
+### Nouveau : activité Collecte & enlèvement
+- En cours d'implémentation.
+
 ## [1.7.0.4] — correctifs après relecture — 2026-12-24
 
 Assets en `v278`. Aucune migration nouvelle. Non testée.
