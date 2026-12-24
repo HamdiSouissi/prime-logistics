@@ -2,7 +2,7 @@
 
 ## [1.7.0.3] — 2026-12-24
 
-Assets en `v272`. **Migration `029_pharmacie` à appliquer.** Non testée.
+Assets en `v273`. **Migration `029_pharmacie` à appliquer.** Non testée.
 
 ### Nouveau : activité Pharmacie & santé
 - Deux types de point : officine et établissement de soins. Unité : le bac, rangé par zone de température.
@@ -12,6 +12,16 @@ Assets en `v272`. **Migration `029_pharmacie` à appliquer.** Non testée.
 - Échec : aucun dépôt sans réceptionnaire ; les bacs sont à rendre au dépôt.
 - Bureau : écran « Bacs » avec l'onglet Signalements, zones et contrôles réglables, colonnes « Zone » et « Surveillé » à l'import, fiche, PDF et En direct.
 - Conservation des fiches et des signalements : 5, 6, 8 ou 10 ans.
+
+### Corrigé après relecture
+- Un bac ajouté par le téléphone et déjà connu du serveur ne bloque plus une livraison signée : scellés et remises se retrouvent par identifiant, puis par code.
+- Température à chaque arrêt facultative : la mesure peut rester vide, mais une valeur hors plage exige note, décision et photo, et le signalement part. Le bouton dit ce qui manque.
+- Un bac surveillé refusé après sa signature perd sa remise et sa signature ; la fiche ne montre que les bacs remis.
+- Un bac rechargé n'est plus noté « rendu au dépôt ».
+- Un bac laissé au dépôt pour son scellé ne se charge qu'après une nouvelle décision.
+- Corriger un signalement ne rétablit plus un bac refusé à la main.
+- Lettre de voiture : seule la signature du réceptionnaire y figure.
+- Fin de tournée : « Retours » remplace « Retours des officines ».
 
 ## [1.7.0.2] — 2026-12-24
 

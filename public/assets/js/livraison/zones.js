@@ -29,6 +29,29 @@ export function horsPlage(action, valeur) {
 
 export const bacsDeZone = (unites, zone) => (unites || []).filter((u) => u.zone === zone && u.statut !== 'manquant');
 
+/** Réponse d’un bac : par identifiant, puis par code (l’identifiant local peut différer de celui du serveur). */
+export function bacSaisi(bacs, unite) {
+  return bacs?.[unite.id] ?? Object.values(bacs ?? {}).find((b) => Boolean(b?.code) && b.code === unite.code);
+}
+
+/** Retire d’une table de réponses les entrées d’un bac, quel que soit leur identifiant. */
+export function sansBac(bacs, unite) {
+  return Object.fromEntries(Object.entries(bacs ?? {}).filter(([id, b]) => id !== unite.id && b?.code !== unite.code));
+}
+
+/** Codes des bacs refusés par une décision de l’étape A (gardés dans les réponses : ils suivent la livraison). */
+export const refusAutomatiques = (reponses) => reponses?._refus?.liste?.codes ?? [];
+
+export function noterRefusAutomatiques(liv, codes) {
+  liv.reponses = { ...(liv.reponses ?? {}), _refus: { liste: { codes: [...codes] } } };
+}
+
+/** Un choix fait à la main remplace la décision de l’étape A. */
+export function oublierRefusAutomatique(liv, code) {
+  const codes = refusAutomatiques(liv?.reponses);
+  if (codes.includes(code)) noterRefusAutomatiques(liv, codes.filter((c) => c !== code));
+}
+
 /** Scellés : réponses de toutes les étapes, indexées par bac. */
 export function scellesSaisis(definition, reponses) {
   const bacs = {};
@@ -49,19 +72,24 @@ function motifRefus(definition, reponses, unite) {
       if (rep?.decision === 'refuse' && horsPlage(action, rep.valeur)) return MOTIF_TEMPERATURE;
     }
   }
-  const scelle = scellesSaisis(definition, reponses)[unite.id];
+  const scelle = bacSaisi(scellesSaisis(definition, reponses), unite);
   return scelle && scelle.etat !== 'intact' && scelle.decision === 'refuse' ? MOTIF_SCELLE : null;
 }
 
 /** Bacs à refuser, ou à rendre à nouveau remettables après correction : [{unite, champs}]. */
 export function refusAAppliquer(definition, reponses, unites) {
   const maj = [];
+  const auto = new Set(refusAutomatiques(reponses));
   for (const unite of unites || []) {
     if (unite.statut === 'manquant') continue;
     const motif = motifRefus(definition, reponses, unite);
-    const refuseParNous = unite.statut === 'refuse' && MOTIFS_SIGNALEMENT.includes(unite.motif);
-    if (motif && !(unite.statut === 'refuse' && unite.motif === motif)) maj.push({ unite, champs: { statut: 'refuse', motif } });
-    else if (!motif && refuseParNous) maj.push({ unite, champs: { statut: 'charge', motif: null } });
+    // Seul un refus venu de l’étape A se corrige ou se rétablit : un refus fait à la main reste.
+    const parNous = auto.has(unite.code) && unite.statut === 'refuse' && MOTIFS_SIGNALEMENT.includes(unite.motif);
+    if (!motif) {
+      if (parNous) maj.push({ unite, champs: { statut: 'charge', motif: null } });
+    } else if (parNous ? unite.motif !== motif : !['refuse', 'avarie'].includes(unite.statut)) {
+      maj.push({ unite, champs: { statut: 'refuse', motif } });
+    }
   }
   return maj;
 }

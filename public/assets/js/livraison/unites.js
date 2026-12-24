@@ -144,6 +144,8 @@ export async function majUnite(tour, unite, champs) {
   if (!cle) return;
   // Un colis pointé ici est dans ce camion.
   Object.assign(unite, { motif: null, note: null, autre_camion: false }, champs, { local: true, statut_le: new Date().toISOString() });
+  // Rechargé : il n'est plus « rendu au dépôt ».
+  if (champs.statut === 'charge') unite.rendu_le = null;
   await enregistrer(cle, unitesTour(tour));
 }
 

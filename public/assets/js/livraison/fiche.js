@@ -403,7 +403,11 @@ async function sectionsZones(fiche, blobsLocaux) {
 
   const surveilles = [];
   const medias = new Map((liv?.medias || []).map((m) => [m.id, m]));
-  for (const signature of preuves.filter((p) => p.genre === 'surveilles').flatMap((p) => p.signatures)) {
+  // Seulement les bacs réellement remis (un bac refusé ou repris n'a plus de signature à montrer).
+  const remis = new Set((fiche.unites ?? []).filter((u) => u.statut === 'livre').map((u) => u.code));
+  const signatures = preuves.filter((p) => p.genre === 'surveilles').flatMap((p) => p.signatures)
+    .filter((s) => !fiche.unites?.length || remis.has(s.code));
+  for (const signature of signatures) {
     const media = medias.get(signature.mediaId);
     const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
     surveilles.push(titre(`Bac surveillé ${signature.code}`), el('div', { className: 'lv-card ph-signature' }, [

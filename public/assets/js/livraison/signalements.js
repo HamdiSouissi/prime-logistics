@@ -4,7 +4,7 @@ import { estEnLigne } from '../connectivite.js';
 import { show } from '../ui/island.js';
 import { el } from '../ui/dom.js';
 import { genererUuid } from './blocs/commun.js';
-import { bacsDeZone, horsPlage, zoneDe } from './zones.js';
+import { bacSaisi, bacsDeZone, horsPlage, zoneDe } from './zones.js';
 
 const empreinte = (p) => JSON.stringify([p.valeur ?? null, p.decision ?? null, p.note ?? null, p.bacs, p.media_id ?? null]);
 
@@ -43,7 +43,7 @@ export function signalementsAEnvoyer({ definition, etape, reponses, unites, base
     }
     if (action.bloc === 'scelles' && rep?.bacs) {
       for (const unite of unites) {
-        const bac = rep.bacs[unite.id];
+        const bac = bacSaisi(rep.bacs, unite);
         if (!bac) continue;
         const anomalie = bac.etat !== 'intact';
         if (anomalie && !(String(bac.note ?? '').trim() && bac.decision)) continue;

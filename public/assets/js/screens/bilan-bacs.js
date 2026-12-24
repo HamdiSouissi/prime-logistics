@@ -164,6 +164,6 @@ export async function afficherReprises(zone, tour) {
   const ligne = (nom, n) => el('div', { className: 'lv-row' }, [el('span', { className: 'lv-grow', text: nom }), el('b', { text: String(n) })]);
   zone.replaceChildren(titreSection('REPRIS EN TOURNÉE'), el('div', { className: 'lv-card co-carte' }, [
     ligne(`${titreUnite()} vides`, vides),
-    ligne('Retours des officines', retours),
+    ligne('Retours', retours),
   ]));
 }

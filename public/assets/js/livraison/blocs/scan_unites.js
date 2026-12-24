@@ -2,7 +2,7 @@
 
 import { el } from '../../ui/dom.js';
 import { activiteCourante, majuscule, motUnite } from '../../activite-config.js';
-import { etiquettePlage, tagZone, zonesDe } from '../zones.js';
+import { bacSaisi, etiquettePlage, oublierRefusAutomatique, tagZone, zonesDe } from '../zones.js';
 import { signalerUn } from '../signalements.js';
 import { actionSurveillee, oublierSurveille, ouvrirBacSurveille } from './remise_surveillee.js';
 import { confirmerAction, enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../ui.js';
@@ -32,6 +32,7 @@ async function changerColis(contexte, unite, champs) {
     return;
   }
   if (champs.statut !== 'livre' && unite.surveille) await oublierSurveille(contexte, unite);
+  if (champs.statut !== unite.statut || (champs.motif ?? null) !== (unite.motif ?? null)) oublierRefusAutomatique(contexte.liv, unite.code);
   await majUnite(tour, unite, { ...champs, arret_id: arret.id });
   await sauverColis(contexte);
   dessiner();
@@ -57,6 +58,7 @@ async function surCodeColis(contexte, code) {
       contexte.etat.surveilleAOuvrir = unite;
       return { ton: 'ok', titre: 'Bac surveillé', fermer: true };
     }
+    oublierRefusAutomatique(contexte.liv, unite.code);
     await majUnite(tour, unite, { statut: 'livre', arret_id: arret.id });
     await sauverColis(contexte);
     return { ton: 'ok', titre: 'Remis', detail: lieuArret() };
@@ -394,18 +396,22 @@ export default {
 
     const champsCharge = (unite) => (zones.length ? { statut: 'charge', scelle_depart: unite.scelle_depart ?? 'intact' } : { statut: 'charge' });
 
+    const porteurDe = (unite) => bacSaisi(ch.scelles, unite);
+    /** Laissé au dépôt pour son scellé : il ne se charge qu'avec une nouvelle décision. */
+    const laisseAuDepot = (unite) => unite.statut === 'manquant' && porteurDe(unite)?.decision === 'laisse';
+
     /** « Scellé rompu ou absent » au dépôt : laisser le bac ou le charger avec signalement. */
     const ouvrirScelleDepart = (unite, arretId) => new Promise((resolve) => {
       let etat = unite.scelle_depart && unite.scelle_depart !== 'intact' ? unite.scelle_depart : 'rompu';
-      let note = ch.scelles?.[unite.id]?.note ?? '';
+      let note = porteurDe(unite)?.note ?? '';
       let modale = null;
       const corps = el('div', { className: 'lv-body' });
       const decider = async (decision) => {
         if (!note.trim()) return;
         ch.scelles = { ...(ch.scelles || {}) };
-        const porteur = ch.scelles[unite.id] ?? {};
+        const porteur = porteurDe(unite) ?? {};
         ch.scelles[unite.id] = porteur;
-        porteur.note = note.trim().slice(0, 200);
+        Object.assign(porteur, { code: unite.code, decision, note: note.trim().slice(0, 200) });
         await majUnite(liveTour, unite, { statut: decision === 'laisse' ? 'manquant' : 'charge' });
         await completerUnite(liveTour, unite, { scelle_depart: etat });
         await signalerUn(porteur, true, {
@@ -442,6 +448,11 @@ export default {
     });
 
     const pointerColis = async (unite, statut) => {
+      if (statut === 'charge' && laisseAuDepot(unite)) {
+        await ouvrirScelleDepart(unite, stops.find((s) => s.placeId === unite.lieu_id)?.id ?? null);
+        dessiner();
+        return;
+      }
       await majUnite(liveTour, unite, statut === 'charge' ? champsCharge(unite) : { statut });
       await sauverColis();
       dessiner();
@@ -466,6 +477,10 @@ export default {
           const lieu = `Arrêt ${stops.indexOf(stop) + 1} · ${stop.nom || stop.label || ''}`;
           if (!unite.autre_camion && unite.statut !== 'attendu' && unite.statut !== 'manquant') {
             return { ton: 'alerte', titre: 'Déjà chargé', detail: lieu, pastille: 'deja' };
+          }
+          if (laisseAuDepot(unite)) {
+            scelle = { unite, arretId: stop.id };
+            return { ton: 'alerte', titre: 'Scellé à décider', detail: lieu, fermer: true };
           }
           await majUnite(liveTour, unite, champsCharge(unite));
           await sauverColis();

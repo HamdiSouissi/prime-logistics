@@ -3,7 +3,7 @@
 import { el } from '../../ui/dom.js';
 import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../ui.js';
 import { completerUnite } from '../unites.js';
-import { tagZone } from '../zones.js';
+import { bacSaisi, sansBac, tagZone } from '../zones.js';
 import { ligneRadio, titreSection } from './commun.js';
 
 export const LIBELLES_SCELLE = { intact: 'Intact', rompu: 'Rompu', absent: 'Absent' };
@@ -14,15 +14,16 @@ const complet = (bac) => Boolean(bac && LIBELLES_SCELLE[bac.etat]
 
 const concernes = (unites) => (unites || []).filter((u) => u.statut !== 'manquant');
 
-const restants = (reponse, unites) => concernes(unites).filter((u) => !complet(reponse?.bacs?.[u.id])).length;
+const restants = (reponse, unites) => concernes(unites).filter((u) => !complet(bacSaisi(reponse?.bacs, u))).length;
 
 async function noter(contexte, action, unite, champs) {
   const { etape, liv, tour, reponseEtape, invaliderSiModifiee, sauverLivraisonLocale, redessiner } = contexte;
   const rep = reponseEtape(etape.code);
-  const bacs = { ...(rep[action.code]?.bacs ?? {}) };
+  const actuels = rep[action.code]?.bacs ?? {};
   // L'identifiant d'un signalement déjà envoyé survit à la correction.
-  const { signalement_id, releve_le, envoi } = bacs[unite.id] ?? {};
-  bacs[unite.id] = { ...champs, ...(signalement_id ? { signalement_id, releve_le, envoi } : {}) };
+  const { signalement_id, releve_le, envoi } = bacSaisi(actuels, unite) ?? {};
+  const bacs = sansBac(actuels, unite);
+  bacs[unite.id] = { ...champs, code: unite.code, ...(signalement_id ? { signalement_id, releve_le, envoi } : {}) };
   rep[action.code] = { ...(rep[action.code] ?? {}), bacs };
   await completerUnite(tour, unite, { scelle_arrivee: champs.etat });
   await contexte.appliquerRefus();
@@ -33,7 +34,7 @@ async function noter(contexte, action, unite, champs) {
 
 /** Feuille d'un scellé : intact, rompu ou absent, avec note et décision. */
 function ouvrirFeuilleScelle(contexte, action, unite) {
-  const actuel = contexte.reponseEtape(contexte.etape.code)[action.code]?.bacs?.[unite.id] ?? {};
+  const actuel = bacSaisi(contexte.reponseEtape(contexte.etape.code)[action.code]?.bacs, unite) ?? {};
   let etat = actuel.etat ?? null;
   let note = actuel.note ?? '';
   let decision = actuel.decision ?? null;
@@ -135,7 +136,7 @@ export default {
     const reponse = contexte.reponseEtape(contexte.etape.code)[action.code];
     const frag = document.createDocumentFragment();
     frag.append(titreSection('SCELLÉS', `${bacs.length - restants(reponse, bacs)} sur ${bacs.length}`));
-    frag.append(el('div', { className: 'lv-card co-carte' }, bacs.map((u) => ligne(contexte, action, u, reponse?.bacs?.[u.id]))));
+    frag.append(el('div', { className: 'lv-card co-carte' }, bacs.map((u) => ligne(contexte, action, u, bacSaisi(reponse?.bacs, u)))));
     return frag;
   },
 

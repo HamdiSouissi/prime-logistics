@@ -37,6 +37,10 @@ final class Mesure implements Bloc
             return true;
         }
         $valeur = self::valeur($reponse['valeur'] ?? null);
+        // Zone facultative : elle peut rester vide ; une valeur hors plage exige note, décision et photo.
+        if (isset($action['zone']) && empty($action['obligatoire']) && ($valeur === null || !self::horsPlage($action, $valeur))) {
+            return true;
+        }
         if ($valeur === null) {
             return false;
         }

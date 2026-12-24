@@ -80,6 +80,22 @@ function champNote(libelle, obligatoire, valeur, surSaisie) {
   return el('label', { className: 'ch-note__bloc' }, [titreSection(libelle.toLocaleUpperCase('fr-FR'), obligatoire ? 'Obligatoire' : 'Facultatif'), champ]);
 }
 
+/** Ce que le bouton annonce : les relevés vides d’abord, puis ce qui manque au premier relevé saisi. */
+function texteManque(manquantes, rep) {
+  if (!manquantes.length) return null;
+  const vides = manquantes.filter((a) => typeof rep(a).valeur !== 'number').length;
+  if (vides) return `${vides} température${vides > 1 ? 's' : ''} à relever`;
+  const [action] = manquantes;
+  const r = rep(action);
+  const haut = depasse(action, r.valeur);
+  const manque = [
+    action.photo_obligatoire && !r.media_id ? 'photo' : null,
+    haut && !String(r.note ?? '').trim() ? 'note' : null,
+    haut && action.decision && !r.decision ? 'décision' : null,
+  ].filter(Boolean);
+  return `${haut ? 'Hors plage' : titreZone(action)} : ${manque.join(', ')} à ajouter`;
+}
+
 /** Carte d'une mesure à la livraison : valeur, photo, puis décision au-delà du seuil. */
 function carte(action, contexte) {
   const {
@@ -245,7 +261,8 @@ function vueZones(action, contexte, blocMesure) {
   };
   for (const a of mesures) if (rep(a).media_id && ch.reponses?.[a.code]?.media_id !== rep(a).media_id) ecrire(a, {});
   const relevees = mesures.filter((a) => typeof rep(a).valeur === 'number').length;
-  const complet = mesures.every((a) => !a.obligatoire || blocMesure.satisfait(a, rep(a), { unites }));
+  const manquantes = mesures.filter((a) => !blocMesure.satisfait(a, rep(a), { unites }));
+  const complet = manquantes.length === 0;
   const trop = mesures.some((a) => depasse(a, rep(a).valeur));
   const photos = mesures.filter((a) => medias.trouver(a.code)).length;
 
@@ -290,7 +307,7 @@ function vueZones(action, contexte, blocMesure) {
   return {
     cle: 'temperatures',
     complet,
-    reste: complet ? null : 'températures du camion',
+    reste: texteManque(manquantes, rep),
     photos: mesures.map((a) => a.code),
     avant: () => {
       const carte = el('div', { className: 'lv-card co-carte' }, [
@@ -318,6 +335,8 @@ export default {
     if (action.zone && contexte?.unites && !bacsDeZone(contexte.unites, action.zone).length) return true;
     if (action.peut_absent && reponse?.absent === true) return true;
     const valeur = reponse?.valeur;
+    // Zone facultative : elle peut rester vide ; une valeur hors plage exige note, décision et photo.
+    if (action.zone && !action.obligatoire && (typeof valeur !== 'number' || !depasse(action, valeur))) return true;
     if (typeof valeur !== 'number' || valeur < VALEUR_MIN || valeur > VALEUR_MAX) return false;
     if (action.photo_obligatoire && !(typeof reponse.media_id === 'string' && reponse.media_id.trim() !== '')) return false;
     if (!depasse(action, valeur)) return true;
@@ -328,9 +347,10 @@ export default {
   },
 
   libelleManque(action, contexte) {
-    const manque = (contexte.etape.actions || []).filter((a) => a.bloc === 'mesure' && a.zone && a.obligatoire
-      && !this.satisfait(a, contexte.liv.reponses?.[contexte.etape.code]?.[a.code] ?? {}, { unites: contexte.colisDuPoint() })).length;
-    return manque > 0 ? `${manque} température${manque > 1 ? 's' : ''} à relever` : null;
+    const rep = (a) => contexte.liv.reponses?.[contexte.etape.code]?.[a.code] ?? {};
+    const manquantes = (contexte.etape.actions || []).filter((a) => a.bloc === 'mesure' && a.zone
+      && !this.satisfait(a, rep(a), { unites: contexte.colisDuPoint() }));
+    return texteManque(manquantes, rep);
   },
 
   rendre(action, contexte) {

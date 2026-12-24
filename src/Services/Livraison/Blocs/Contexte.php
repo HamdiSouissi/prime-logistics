@@ -22,6 +22,31 @@ final class Contexte
     ) {
     }
 
+    /**
+     * Réponse d'un bac : par identifiant, puis par code (un bac ajouté par le téléphone garde
+     * là-bas un identifiant local, différent de celui du serveur).
+     *
+     * @param array<string, mixed> $unite
+     */
+    public static function bacSaisi(mixed $bacs, array $unite): mixed
+    {
+        if (!is_array($bacs)) {
+            return null;
+        }
+        $parId = $bacs[(string) ($unite['id'] ?? '')] ?? null;
+        if ($parId !== null) {
+            return $parId;
+        }
+        $code = (string) ($unite['code'] ?? '');
+        foreach ($bacs as $bac) {
+            if ($code !== '' && is_array($bac) && ($bac['code'] ?? null) === $code) {
+                return $bac;
+            }
+        }
+
+        return null;
+    }
+
     /** Au moins un bac (non manquant) de cette zone, surveillé compris. */
     public function aZone(string $zone): bool
     {

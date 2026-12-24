@@ -28,7 +28,8 @@ import { chargerCatalogueLocal } from './produits.js';
 import { chargerUnites, majUnite, unitesDuPoint, unitesDeLArret, unitesPourEnvoi, colisConcerne } from './unites.js';
 import { aideEtape } from './aides-etapes.js';
 import { libelleTypePoint, activiteCourante } from '../activite-config.js';
-import { refusAAppliquer, zonesDe } from './zones.js';
+import { noterRefusAutomatiques, refusAAppliquer, refusAutomatiques, zonesDe } from './zones.js';
+import { oublierSurveille } from './blocs/remise_surveillee.js';
 import { envoyerSignalements, signalementsAEnvoyer } from './signalements.js';
 import { bloc, blocConnu, chargerBlocs, presentationEtape, rendreEtape, styleCartes, utiliseBloc } from './blocs/index.js';
 import {
@@ -650,7 +651,17 @@ export async function ouvrirFeuilleLivraison(stop) {
     if (!zonesDe(def).length) return;
     const maj = refusAAppliquer(def, liv.reponses, colisDuPoint());
     if (!maj.length) return;
-    for (const { unite, champs } of maj) await majUnite(tour, unite, { ...champs, arret_id: arret.id });
+    const auto = new Set(refusAutomatiques(liv.reponses));
+    for (const { unite, champs } of maj) {
+      if (champs.statut === 'refuse') {
+        auto.add(unite.code);
+        // Bac refusé après sa signature : la remise et la signature sont retirées.
+        if (unite.surveille) await oublierSurveille(contexte, unite);
+      } else auto.delete(unite.code);
+      await majUnite(tour, unite, { ...champs, arret_id: arret.id });
+    }
+    noterRefusAutomatiques(liv, auto);
+    for (const e of def.etapes || []) invaliderSiModifiee(e.code);
     liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
   }
 

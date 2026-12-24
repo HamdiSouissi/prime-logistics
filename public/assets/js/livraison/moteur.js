@@ -7,7 +7,8 @@ export { MOTIFS_COURTS, actionApplicable, motifCourt, totauxLivraison } from './
 
 /** Vérifie si une action donnée est satisfaite selon les règles du §2.1. */
 export function obligationsActionSatisfaite(action, valeur, lignes = [], arretsTournee = [], unites = [], reponses = {}) {
-  if (!action?.obligatoire) return true;
+  // Une mesure à zone facultative est quand même jugée : hors plage, elle exige note, décision et photo.
+  if (!action?.obligatoire && !(action?.bloc === 'mesure' && action.zone)) return true;
   const val = valeur && typeof valeur === 'object' ? valeur : {};
   return bloc(action.bloc).satisfait(action, val, { lignes, arretsTournee, unites, reponses });
 }

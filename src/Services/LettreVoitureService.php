@@ -771,7 +771,7 @@ final class LettreVoitureService
             $signature = null;
             $signatureMediaId = null;
             if (!empty($r['livraison_id'])) {
-                $m = $this->ligne("SELECT id, chemin FROM medias WHERE entreprise_id = ? AND livraison_id = ? AND type = 'signature' AND chemin IS NOT NULL ORDER BY pris_le DESC LIMIT 1", [$this->entrepriseId, (string) $r['livraison_id']]);
+                $m = $this->signatureDeReception((string) $r['livraison_id']);
                 $chemin = is_string($m['chemin'] ?? null) ? str_replace('\\', '/', (string) $m['chemin']) : '';
                 if ($chemin !== '' && !str_contains($chemin, '..') && $this->mediaRacine !== '' && is_file($this->mediaRacine . '/' . ltrim($chemin, '/'))) {
                     $signature = $this->mediaRacine . '/' . ltrim($chemin, '/');
@@ -788,5 +788,40 @@ final class LettreVoitureService
         }
 
         return $resultat;
+    }
+
+    /**
+     * La signature du destinataire : celle dont l'action est du bloc « signature » de la définition
+     * de la livraison, jamais celle d'un bac surveillé. Null tant qu'elle n'est pas reçue.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function signatureDeReception(string $livraisonId): ?array
+    {
+        $proto = $this->ligne(
+            'SELECT p.definition FROM livraisons l JOIN protocoles p ON p.id = l.protocole_id AND p.entreprise_id = l.entreprise_id
+             WHERE l.entreprise_id = ? AND l.id = ?',
+            [$this->entrepriseId, $livraisonId]
+        );
+        $definition = json_decode((string) ($proto['definition'] ?? ''), true);
+        $filtres = [];
+        $parametres = [$this->entrepriseId, $livraisonId];
+        foreach (is_array($definition) ? $definition['etapes'] ?? [] : [] as $etape) {
+            foreach ($etape['actions'] ?? [] as $action) {
+                if (($action['bloc'] ?? '') === 'signature') {
+                    $filtres[] = '(etape = ? AND action = ?)';
+                    array_push($parametres, (string) ($etape['code'] ?? ''), (string) ($action['code'] ?? ''));
+                }
+            }
+        }
+        if ($filtres === []) {
+            return null;
+        }
+
+        return $this->ligne(
+            "SELECT id, chemin FROM medias WHERE entreprise_id = ? AND livraison_id = ? AND type = 'signature' AND chemin IS NOT NULL
+             AND (" . implode(' OR ', $filtres) . ') ORDER BY pris_le DESC LIMIT 1',
+            $parametres
+        ) ?: null;
     }
 }

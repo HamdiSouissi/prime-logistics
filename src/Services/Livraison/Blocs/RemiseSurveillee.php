@@ -16,7 +16,7 @@ final class RemiseSurveillee implements Bloc
             if (($unite['statut'] ?? null) !== 'livre') {
                 continue;
             }
-            $bac = $reponse['bacs'][(string) ($unite['id'] ?? '')] ?? null;
+            $bac = Contexte::bacSaisi($reponse['bacs'] ?? null, $unite);
             if (!is_array($bac)) {
                 return false;
             }

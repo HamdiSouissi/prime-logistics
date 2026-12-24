@@ -312,6 +312,7 @@ $router->register('unites.tournee', static function (Request $request) use ($ses
     foreach ($lignes as $i => $u) {
         if ($u['statut'] === 'retour' && $repo->retourDUneAutreTournee($u, $courante)) {
             $lignes[$i]['statut'] = 'attendu';
+            $lignes[$i]['rendu_le'] = null;
         }
     }
 

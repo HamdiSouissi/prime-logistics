@@ -6,6 +6,7 @@ import { show } from '../../ui/island.js';
 import { enteteFeuille, fermerFeuille, ouvrirFeuille } from '../ui.js';
 import { construireVueSignature } from '../signature.js';
 import { majUnite } from '../unites.js';
+import { bacSaisi, sansBac } from '../zones.js';
 import { genererUuid, mediasUrls, moduleStockage, modulePhoto, titreSection } from './commun.js';
 
 const complet = (action, bac) => Boolean(bac
@@ -36,11 +37,15 @@ async function supprimerSignature(liv, mediaId) {
 
 /** Le bac n'est plus remis : sa fiche de remise et sa signature disparaissent. */
 export async function oublierSurveille(contexte, unite) {
-  const action = actionSurveillee(contexte.etape);
-  const rep = action ? contexte.reponseEtape(contexte.etape.code)[action.code] : null;
-  if (!rep?.bacs?.[unite.id]) return;
-  await supprimerSignature(contexte.liv, rep.bacs[unite.id].media_id);
-  delete rep.bacs[unite.id];
+  // Toutes les étapes : un refus peut venir de l'étape A alors que la remise est à l'étape B.
+  for (const etape of contexte.def?.etapes ?? []) {
+    const action = actionSurveillee(etape);
+    const rep = action ? contexte.liv.reponses?.[etape.code]?.[action.code] : null;
+    const fiche = rep ? bacSaisi(rep.bacs, unite) : null;
+    if (!fiche) continue;
+    await supprimerSignature(contexte.liv, fiche.media_id);
+    rep.bacs = sansBac(rep.bacs, unite);
+  }
 }
 
 async function enregistrer(contexte, action, unite, fiche, png) {
@@ -61,8 +66,8 @@ async function enregistrer(contexte, action, unite, fiche, png) {
     }
   }
   const rep = reponseEtape(etape.code);
-  const bacs = { ...(rep[action.code]?.bacs ?? {}) };
-  await supprimerSignature(liv, bacs[unite.id]?.media_id);
+  await supprimerSignature(liv, bacSaisi(rep[action.code]?.bacs, unite)?.media_id);
+  const bacs = sansBac(rep[action.code]?.bacs, unite);
   bacs[unite.id] = { ...fiche, code: unite.code, signe_le: maintenant, ...(mediaId ? { media_id: mediaId } : {}) };
   rep[action.code] = { bacs };
   if (mediaId) {
@@ -113,7 +118,7 @@ function ouvrirSignature(contexte, action, unite, fiche, surFini) {
 export function ouvrirBacSurveille(contexte, unite) {
   const action = actionSurveillee(contexte.etape);
   if (!action) return;
-  const connu = contexte.reponseEtape(contexte.etape.code)[action.code]?.bacs?.[unite.id] ?? {};
+  const connu = bacSaisi(contexte.reponseEtape(contexte.etape.code)[action.code]?.bacs, unite) ?? {};
   const options = qualites(contexte.def);
   const fiche = { scelle: connu.scelle === true, main_propre: connu.main_propre === true, nom: connu.nom ?? '', qualite: connu.qualite ?? '' };
   let autre = fiche.qualite && !options.some((o) => o.libelle === fiche.qualite) ? fiche.qualite : '';
@@ -188,7 +193,7 @@ export default {
 
   satisfait(action, reponse, contexte) {
     return (contexte?.unites || []).filter((u) => u.surveille && u.statut === 'livre')
-      .every((u) => complet(action, reponse?.bacs?.[u.id]));
+      .every((u) => complet(action, bacSaisi(reponse?.bacs, u)));
   },
 
   /** La saisie s'ouvre depuis la liste des bacs (scan ou appui). */

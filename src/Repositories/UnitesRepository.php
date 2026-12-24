@@ -312,10 +312,11 @@ final class UnitesRepository extends Repository
                 }
                 $this->run(
                     'UPDATE unites SET statut = ?, motif = ?, note = ?, statut_le = ?, tournee_id = COALESCE(?, tournee_id), arret_id = COALESCE(?, arret_id), lieu_id = COALESCE(lieu_id, ?),
-                     zone = COALESCE(?, zone), surveille = COALESCE(?, surveille), scelle_depart = COALESCE(?, scelle_depart), scelle_arrivee = COALESCE(?, scelle_arrivee)
+                     zone = COALESCE(?, zone), surveille = COALESCE(?, surveille), scelle_depart = COALESCE(?, scelle_depart), scelle_arrivee = COALESCE(?, scelle_arrivee),
+                     rendu_le = IF(?, NULL, rendu_le)
                      WHERE entreprise_id = ? AND id = ?',
                     [$statut, $motif, $note, $statutLe, $annulation && $statut === 'attendu' ? null : $tourneeId, $arretId, $lieuArret,
-                        $zone, $surveille === null ? null : (int) $surveille, $scelleDepart, $scelleArrivee, $this->entreprise(), $existante['id']]
+                        $zone, $surveille === null ? null : (int) $surveille, $scelleDepart, $scelleArrivee, (int) $recharge, $this->entreprise(), $existante['id']]
                 );
                 // La zone du téléphone est gardée (il peut avoir travaillé hors ligne) ; l'écart est journalisé.
                 if ($zone !== null && $existante['zone'] !== null && $zone !== (string) $existante['zone']) {

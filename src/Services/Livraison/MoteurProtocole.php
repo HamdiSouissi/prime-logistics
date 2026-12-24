@@ -75,7 +75,9 @@ final class MoteurProtocole
         $repEtape = is_array($reponses[$etape] ?? null) ? $reponses[$etape] : [];
 
         foreach ($etapeDef['actions'] ?? [] as $action) {
-            if (empty($action['obligatoire']) || !self::actionApplicable($action, $reponses)) {
+            // Une mesure à zone facultative est quand même jugée (voir Mesure).
+            $parZone = ($action['bloc'] ?? '') === 'mesure' && isset($action['zone']);
+            if ((empty($action['obligatoire']) && !$parZone) || !self::actionApplicable($action, $reponses)) {
                 continue;
             }
             $code = (string) ($action['code'] ?? '');

@@ -19,7 +19,7 @@ final class Scelles implements Bloc
             if (($unite['statut'] ?? null) === 'manquant') {
                 continue;
             }
-            $bac = $reponse['bacs'][(string) ($unite['id'] ?? '')] ?? null;
+            $bac = Contexte::bacSaisi($reponse['bacs'] ?? null, $unite);
             if (!is_array($bac) || !in_array($bac['etat'] ?? null, self::ETATS, true)) {
                 return false;
             }
@@ -46,6 +46,9 @@ final class Scelles implements Bloc
             }
             if (is_string($bac['note'] ?? null) && trim($bac['note']) !== '') {
                 $propre['note'] = mb_substr(trim($bac['note']), 0, 200);
+            }
+            if (is_string($bac['code'] ?? null) && trim($bac['code']) !== '') {
+                $propre['code'] = mb_substr(trim($bac['code']), 0, 64);
             }
             $bacs[(string) $id] = $propre;
         }
