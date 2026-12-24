@@ -774,6 +774,9 @@ export async function ouvrirFeuilleLivraison(stop) {
   }
 
   function libelleValidation(etapeDef, satisfaite) {
+    // « 1 palette à traiter » passe avant le libellé de l'étape, si la définition le demande.
+    const restant = !satisfaite && etapeDef.annonce_restant && demanderAuxBlocs(etapeDef, 'libelleRestant');
+    if (restant) return restant;
     if (etapeDef.libelle_validation) return etapeDef.libelle_validation;
     if (!cartes) return 'Valider l’étape';
     // Définition enregistrée avant 1.7.0.1 : le libellé n'était pas porté par l'étape.
@@ -942,7 +945,7 @@ export async function ouvrirFeuilleLivraison(stop) {
 
     const numeroPoint = arret.numero ?? liv.point_snapshot?.numero ?? null;
     if (cartes) barre.classList.add('co-steps');
-    const enRemise = etapeDef?.actions?.some((a) => a.bloc === 'choix' && a.emplacement !== 'resume');
+    const enRemise = etapeDef?.actions?.some((a) => a.bloc === 'choix' && !a.emplacement);
     const enLignes = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.saisie === 'feuille'));
     const nbProduits = (liv.lignes || []).filter((l) => l.type === 'bl').length;
     const corps = el('div', { className: 'lv-body' }, [

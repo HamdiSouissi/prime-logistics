@@ -315,8 +315,9 @@ final class UnitesRepository extends Repository
                 $retabli = $echecAnnulable && (string) $existante['statut'] === 'refuse' && $statut === 'charge'
                     && in_array($existante['motif'], self::MOTIFS_SIGNALEMENT, true)
                     && $existante['arret_id'] !== null && (string) $existante['arret_id'] === $arretId;
-                // Livraison en cours : une palette notée « livrée » puis « manquante » au même arrêt le devient.
-                $absente = $echecAnnulable && (string) $existante['statut'] === 'livre' && $statut === 'manquant'
+                // Livraison en cours : une palette déjà traitée puis notée « manquante » au même arrêt le devient.
+                $absente = $echecAnnulable && $nature === 'palette' && $statut === 'manquant'
+                    && in_array((string) $existante['statut'], ['livre', 'refuse', 'avarie', 'retour'], true)
                     && $existante['arret_id'] !== null && (string) $existante['arret_id'] === $arretId;
                 // Un statut final ne recule jamais (envois reçus dans le désordre).
                 if (!$recharge && !$annulation && !$retabli && !$absente && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {

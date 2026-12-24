@@ -102,6 +102,7 @@ final class Palettes
                     'regle' => 'sequence',
                     'presentation' => 'blocs',
                     'libelle_validation' => 'Valider les palettes',
+                    'annonce_restant' => true,
                     'aide' => 'Touchez une palette pour la refuser ou noter une réserve.',
                     'actions' => [
                         ['code' => 'palettes', 'bloc' => 'scan_unites', 'libelle' => 'Palettes', 'obligatoire' => true, 'mode' => 'remise'],
