@@ -102,6 +102,8 @@ $router->register('unites.liste', static function (Request $request) use ($sessi
             'point' => $l['lieu_id'] === null ? null : [
                 'id' => (string) $l['lieu_id'], 'nom' => $l['point_nom'], 'adresse' => $l['point_adresse'],
                 'numero' => $l['point_numero'], 'type' => $l['point_type'],
+                'lat' => $l['point_lat'] !== null ? (float) $l['point_lat'] : null,
+                'lng' => $l['point_lng'] !== null ? (float) $l['point_lng'] : null,
             ],
             'tournee_nom' => $l['tournee_id'] !== null ? ($l['tournee_nom'] ?? 'Tournée libre') : ($plan['tournee'] ?? null),
             'chauffeur_nom' => $l['chauffeur_nom'] ?? ($plan['chauffeur'] ?? null),

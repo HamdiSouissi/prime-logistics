@@ -455,6 +455,134 @@ function carteProgression(progression) {
   return carte;
 }
 
+/** Filtre de la liste d'un import de colis : 'tous' | 'trouves' | 'verifier'. */
+let filtreColis = 'tous';
+
+const nbColis = (rows) => rows.reduce((n, r) => n + (r.colis?.length ?? 0), 0);
+
+function abandonnerImport() {
+  setState({ screen: SCREENS.TOURTYPES, importReview: null, fitToken: getState().fitToken + 1 });
+}
+
+function ligneImportColis(row, rowIndex) {
+  const trouve = row.status === 'found';
+  const n = row.colis?.length ?? 0;
+  const probleme = {
+    doubtful: row.reason ?? 'À vérifier', missing: 'Adresse introuvable', unchecked: 'Non vérifiée',
+  }[row.status];
+  const creneau = row.window_start || row.window_end ? `${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : '';
+  const adresse = trouve
+    ? [row.address, creneau, row.manual ? 'Position manuelle' : ''].filter(Boolean).join(' · ')
+    : row.address;
+  return el(trouve ? 'div' : 'button', {
+    className: `co-imp${trouve ? '' : ' is-a-verifier'}`,
+    attrs: trouve ? { title: typeDeLigne(row) } : { type: 'button' },
+    on: trouve ? {} : { click: () => ouvrirLigne(row, rowIndex) },
+  }, [
+    el('span', { className: `co-imp__rond${trouve ? ' is-ok' : ''}`, attrs: { 'aria-hidden': 'true' } },
+      [trouve ? icon('check', 13, { stroke: 3 }) : document.createTextNode('?')]),
+    el('span', { className: 'co-imp__corps' }, [
+      el('span', { className: 'co-imp__nom', text: row.name || row.proposedName || 'Point sans nom' }),
+      el('span', { className: 'co-imp__adresse', text: adresse }),
+      probleme ? el('span', { className: 'co-imp__probleme', text: probleme }) : null,
+    ]),
+    el('span', { className: 'co-pastille co-pastille--petite', text: `${n} colis` }),
+  ]);
+}
+
+/** V1.7.0.1 : import de colis, une seule vue après l'analyse. */
+function renderImportColisBureau(root, review) {
+  const rows = review.rows ?? [];
+  const found = rows.filter((r) => r.status === 'found');
+  const aVerifier = rows.filter((r) => r.status !== 'found');
+  const nonVerifiees = rows.filter((r) => r.status === 'unchecked').length;
+  const nbPrets = nbColis(found);
+  const nbAutres = nbColis(aVerifier);
+  const total = nbPrets + nbAutres;
+
+  const choix = (cle, texte) => el('button', {
+    type: 'button',
+    text: texte,
+    attrs: { 'aria-pressed': String(filtreColis === cle) },
+    on: {
+      click: () => {
+        filtreColis = cle;
+        renderImportColisBureau(root, review);
+      },
+    },
+  });
+  // Lignes à vérifier en premier.
+  const visibles = [
+    ...(filtreColis === 'trouves' ? [] : aVerifier),
+    ...(filtreColis === 'verifier' ? [] : found),
+  ];
+  const parTournee = new Map();
+  for (const r of found) if (r.tour) parTournee.set(r.tour, (parTournee.get(r.tour) ?? 0) + (r.colis?.length ?? 0));
+
+  const corps = el('div', { className: 'win-body co-corps' }, [
+    el('div', { className: 'gc co-imp__fichier' }, [
+      el('span', { className: 'co-imp__ico', attrs: { 'aria-hidden': 'true' } }, [svgDocument('#1E9E43')]),
+      el('div', { className: 'co-imp__corps' }, [
+        el('span', { className: 'co-imp__nom', text: review.filename }),
+        el('span', { className: 'co-imp__adresse', text: `${total} colis · ${rows.length} destinataire${rows.length > 1 ? 's' : ''}` }),
+      ]),
+      el('button', { type: 'button', className: 'imp-action', text: 'Changer', on: { click: () => void allerEtapeFichier() } }),
+    ]),
+    el('div', { className: 'gc co-imp__date' }, [
+      el('div', { className: 'co-imp__corps' }, [
+        el('span', { className: 'co-imp__nom', text: 'Date de livraison' }),
+        el('span', { className: 'co-imp__adresse', text: 'Pour tous les colis du fichier' }),
+      ]),
+      champDateColis(review),
+    ]),
+    el('div', { className: 'co-bascule' }, [
+      choix('tous', `Tous · ${rows.length}`),
+      choix('trouves', `Trouvés · ${found.length}`),
+      choix('verifier', `À vérifier · ${aVerifier.length}`),
+    ]),
+    nonVerifiees > 0 ? boutonRelancer(review, nonVerifiees, 'imp-model-link') : null,
+    visibles.length > 0
+      ? el('div', { className: 'gc co-imp__liste' }, visibles.map((r) => ligneImportColis(r, rows.indexOf(r))))
+      : el('p', { className: 'sub co-vide-bureau', text: 'Aucune ligne.' }),
+    parTournee.size > 0 ? el('p', { className: 'cap', text: 'PAR TOURNÉE' }) : null,
+    parTournee.size > 0 ? el('div', { className: 'gc' }, Array.from(parTournee, ([nom, n]) => el('div', { className: 'row' }, [
+      el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: nom })]),
+      el('span', { className: 'sub', text: `${n} colis` }),
+    ]))) : null,
+    el('button', {
+      type: 'button', className: 'imp-model-link', text: 'Télécharger le modèle Excel',
+      on: { click: () => void downloadModel('xlsx') },
+    }),
+  ].filter(Boolean));
+
+  const ajouter = async () => {
+    if (nbAutres > 0) {
+      const ok = await confirmDialog({
+        title: `${nbAutres} colis ne ser${nbAutres > 1 ? 'ont' : 'a'} pas ajouté${nbAutres > 1 ? 's' : ''}. Continuer ?`,
+        message: 'Leur adresse reste à vérifier.',
+        confirmLabel: 'Continuer',
+      });
+      if (!ok) return;
+    }
+    void confirmImport();
+  };
+  const pied = el('div', { className: 'imp-foot' }, [
+    el('button', { type: 'button', className: 'pill pg', text: 'Annuler', on: { click: abandonnerImport } }),
+    el('button', {
+      type: 'button',
+      className: 'pill pk',
+      text: review.saving ? 'Ajout en cours…' : `Ajouter ${nbPrets} colis`,
+      attrs: review.saving || found.length === 0 ? { disabled: 'disabled' } : {},
+      on: { click: () => void ajouter() },
+    }),
+  ]);
+
+  const defilement = root.querySelector('.win-body')?.scrollTop ?? 0;
+  clear(root);
+  root.append(barreTitre({ titre: 'Importer' }), corps, pied);
+  corps.scrollTop = defilement;
+}
+
 function renderImporterBureau(root, state) {
   // Import en cours : mise à jour sur place (la barre glisse sans être recréée).
   if (state.importProgress) {
@@ -517,6 +645,11 @@ function renderImporterBureau(root, state) {
       ...blocExporter(),
     ]);
     root.append(tb, body);
+    return;
+  }
+
+  if (review.avecColis && !review.done) {
+    renderImportColisBureau(root, review);
     return;
   }
 

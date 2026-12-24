@@ -9,10 +9,12 @@ import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livrais
 import { ouvrirScanner } from '../livraison/scan.js';
 import { LIBELLES_STATUT } from '../livraison/unites.js';
 import { libelleTypePoint } from '../activite-config.js';
+import { couleurTournee } from '../bureau-format.js';
+import { getMapInstance } from '../map.js';
 
 const FILTRES = [
   ['', 'Tous'], ['attendu', 'À charger'], ['charge', 'Chargés'], ['livre', 'Remis'],
-  ['ramener', 'À ramener'], ['manquant', 'Manquants'],
+  ['ramener', 'Retours'], ['manquant', 'Manquants'],
 ];
 const A_RAMENER = ['retour', 'refuse', 'avarie'];
 
@@ -24,6 +26,9 @@ let chargeLe = 0;
 let recherche = '';
 let filtre = '';
 const aReplanifier = new Set();
+let onglet = 'jour'; // 'jour' | 'replan'
+let dateReplan = '';
+let calqueSansTournee = null;
 
 function demain() {
   const d = new Date();
@@ -72,7 +77,9 @@ function changerJour(date) {
 
 function statutColis(unite) {
   const etat = LIBELLES_STATUT[unite.statut] ?? LIBELLES_STATUT.attendu;
-  return el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte });
+  // Au bureau, « Chargé » reste gris : seule la remise est un résultat.
+  const ton = unite.statut === 'charge' ? 't-n' : etat.ton;
+  return el('span', { className: `lv-tag ${ton}`, text: etat.texte });
 }
 
 function correspond(unite) {
@@ -95,24 +102,33 @@ async function ouvrirColisChoisi(unite) {
   void ouvrirFeuilleAjout(unite);
 }
 
+function codeEtDetail(unite, detail) {
+  return el('span', { className: 'co-ligne2' }, [
+    el('span', { className: 'co-code', text: unite.code }),
+    detail ? el('span', { text: ` · ${detail}` }) : null,
+  ]);
+}
+
 function ligneColis(unite) {
   const point = unite.point;
-  const detail = [unite.tournee_nom, unite.chauffeur_nom].filter(Boolean).join(' · ');
+  const adresse = String(point?.adresse ?? '').split(',')[0].trim();
+  const tournee = unite.tournee_nom;
+  const pastille = tournee ? el('i', { attrs: { 'aria-hidden': 'true' } }) : null;
+  if (pastille) pastille.style.background = couleurTournee(tournee);
   return el('button', {
     type: 'button',
-    className: 'lv-row',
-    style: { width: '100%', border: '0', background: 'transparent', textAlign: 'left', cursor: 'pointer' },
+    className: 'lv-row co-ligne-bureau',
+    attrs: unite.chauffeur_nom ? { title: `Chauffeur : ${unite.chauffeur_nom}` } : {},
     on: { click: () => void ouvrirColisChoisi(unite) },
   }, [
-    el('div', { className: 'lv-grow' }, [
-      el('div', { className: 'lv-mono', text: unite.code }),
-      el('div', { className: 'lv-ttl', style: { fontWeight: '500' }, text: point?.nom || point?.adresse || 'Point supprimé' }),
-      el('div', { className: 'lv-sub', text: point?.adresse ?? '' }),
+    el('span', { className: 'lv-grow' }, [
+      el('span', { className: 'co-nom', text: point?.nom || point?.adresse || 'Point supprimé' }),
+      codeEtDetail(unite, adresse),
     ]),
-    detail
-      ? el('span', { className: 'lv-sub', text: detail })
-      : el('span', { className: 'lv-tag t-o', text: 'Non affecté' }),
-    statutColis(unite),
+    el('span', { className: 'co-etat' }, [
+      statutColis(unite),
+      el('span', { className: `co-tournee${tournee ? '' : ' is-sans'}` }, [pastille, el('span', { text: tournee || 'Sans tournée' })].filter(Boolean)),
+    ]),
   ]);
 }
 
@@ -124,21 +140,32 @@ async function creerTournees() {
   if (ids.length > 99) notifierBureau(`99 points sur ${ids.length} sélectionnés. Relancez pour les suivants.`, { ton: 'danger' });
 }
 
-function sectionReplanifier() {
+const majuscule = (texte) => texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1);
+const enDate = (iso) => new Date(`${iso}T12:00:00`);
+
+function raisonNonRemis(unite) {
+  const raison = [unite.motif, unite.note].filter(Boolean).join(' · ');
+  return raison || (unite.statut === 'manquant' ? 'Pas trouvé au chargement' : '');
+}
+
+/** Deuxième choix de la bascule : colis non remis les jours passés. */
+function vueReplanifier() {
   const liste = donnees?.a_replanifier ?? [];
-  if (liste.length === 0) return [];
   const ids = new Set(liste.map((u) => u.id));
   for (const id of aReplanifier) if (!ids.has(id)) aReplanifier.delete(id);
-  const champDate = el('input', { attrs: { type: 'date', value: demain(), min: dateLocaleIso(new Date()), 'aria-label': 'Nouvelle date' } });
+  if (liste.length === 0) {
+    return { blocs: [el('p', { className: 'lv-sub co-vide-bureau', text: donnees ? 'Aucun colis à replanifier.' : (erreur || 'Chargement…') })], pied: null };
+  }
+  if (!dateReplan || dateReplan < dateLocaleIso(new Date())) dateReplan = demain();
+  const champDate = el('input', { attrs: { type: 'date', value: dateReplan, min: dateLocaleIso(new Date()), 'aria-label': 'Livrer le' } });
+  champDate.addEventListener('change', () => { if (champDate.value) dateReplan = champDate.value; });
   const bouton = el('button', {
     type: 'button',
-    className: `lv-pill sm ${aReplanifier.size ? 'k' : 'off'}`,
-    text: 'Replanifier',
     on: {
       click: async () => {
         if (aReplanifier.size === 0) return;
         try {
-          const r = await apiRequest('unites.replanifier', { ids: [...aReplanifier].slice(0, 200), date: champDate.value });
+          const r = await apiRequest('unites.replanifier', { ids: [...aReplanifier].slice(0, 200), date: dateReplan });
           notifier(`${r.crees} colis replanifié${r.crees > 1 ? 's' : ''}${r.refus?.length ? ` · ${r.refus.length} refusé${r.refus.length > 1 ? 's' : ''}` : ''}`);
           aReplanifier.clear();
           await charger();
@@ -148,29 +175,85 @@ function sectionReplanifier() {
       },
     },
   });
-  return [
-    el('div', { className: 'lv-cap' }, [el('span', { text: 'À REPLANIFIER' }), el('span', { text: String(liste.length) })]),
-    el('div', { className: 'lv-card', style: { overflow: 'hidden' } }, liste.map((unite) => {
-      const case_ = el('input', { attrs: { type: 'checkbox', 'aria-label': `Choisir le colis ${unite.code}` } });
-      case_.checked = aReplanifier.has(unite.id);
-      case_.addEventListener('change', () => {
-        if (case_.checked) aReplanifier.add(unite.id); else aReplanifier.delete(unite.id);
-        bouton.className = `lv-pill sm ${aReplanifier.size ? 'k' : 'off'}`;
-      });
-      return el('label', { className: 'lv-row' }, [
-        case_,
-        el('div', { className: 'lv-grow' }, [
-          el('div', { className: 'lv-mono', text: unite.code }),
-          el('div', { className: 'lv-sub', text: `${unite.point?.nom ?? ''} · ${unite.date.split('-').reverse().join('/')}` }),
-        ]),
-        statutColis(unite),
-      ]);
-    })),
-    el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [
-      el('label', { className: 'lv-field' }, [champDate]),
-      bouton,
-    ]),
-  ];
+  const majBouton = () => {
+    const n = aReplanifier.size;
+    bouton.className = `lv-pill ${n ? 'k' : 'off'}`;
+    bouton.disabled = n === 0;
+    bouton.textContent = n ? `Replanifier ${n} colis` : 'Replanifier';
+  };
+  majBouton();
+
+  const ligne = (unite) => {
+    const case_ = el('span', { className: 'co-case', attrs: { 'aria-hidden': 'true' } });
+    const bouton_ = el('button', {
+      type: 'button',
+      className: 'lv-row co-ligne-bureau',
+      attrs: { role: 'checkbox' },
+    }, [
+      case_,
+      el('span', { className: 'lv-grow' }, [
+        el('span', { className: 'co-nom', text: unite.point?.nom || unite.point?.adresse || 'Point supprimé' }),
+        codeEtDetail(unite, raisonNonRemis(unite)),
+      ]),
+      statutColis(unite),
+    ]);
+    const marquer = () => {
+      const coche = aReplanifier.has(unite.id);
+      bouton_.setAttribute('aria-checked', String(coche));
+      case_.replaceChildren(...(coche ? [iconeLv('coche', { taille: 13, couleur: '#fff', epaisseur: 3.5 })] : []));
+    };
+    bouton_.addEventListener('click', () => {
+      if (aReplanifier.has(unite.id)) aReplanifier.delete(unite.id); else aReplanifier.add(unite.id);
+      marquer();
+      majBouton();
+    });
+    marquer();
+    return bouton_;
+  };
+
+  const dates = [...new Set(liste.map((u) => u.date))].sort().reverse();
+  const blocs = [el('p', { className: 'co-intro', text: 'Colis non remis les jours passés. Choisissez-les, puis une nouvelle date.' })];
+  for (const date of dates) {
+    blocs.push(el('div', { className: 'co-titre' }, [
+      el('span', { text: enDate(date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).toLocaleUpperCase('fr-FR') }),
+    ]));
+    blocs.push(el('div', { className: 'lv-card co-carte' }, liste.filter((u) => u.date === date).map(ligne)));
+  }
+  blocs.push(el('p', { className: 'lv-sub co-note', text: 'Les colis refusés ou abîmés ne sont pas proposés ici.' }));
+  const pied = el('div', { className: 'co-win-pied' }, [
+    el('label', { className: 'co-date-replan' }, [el('span', { text: 'Livrer le' }), champDate]),
+    bouton,
+  ]);
+  return { blocs, pied };
+}
+
+/** Cercles sur la carte : points sans tournée du jour affiché (aujourd'hui ou plus tard). */
+function dessinerCercles() {
+  retirerCercles();
+  const carte = getMapInstance();
+  const L = window.L;
+  if (!carte || !L || jour < dateLocaleIso(new Date())) return;
+  const ids = new Set(donnees?.points_non_affectes ?? []);
+  const points = new Map((donnees?.unites ?? [])
+    .filter((u) => ids.has(u.lieu_id) && u.point?.lat != null && u.point?.lng != null)
+    .map((u) => [u.lieu_id, u.point]));
+  if (points.size === 0) return;
+  calqueSansTournee = L.layerGroup([...points.values()].map((p) => L.marker([p.lat, p.lng], {
+    icon: L.divIcon({ className: 'co-cercle', iconSize: [22, 22], iconAnchor: [11, 11] }),
+    interactive: false,
+    keyboard: false,
+    zIndexOffset: 1200,
+  }))).addTo(carte);
+}
+
+function retirerCercles() {
+  calqueSansTournee?.remove();
+  calqueSansTournee = null;
+}
+
+/** Appelé quand un autre écran prend la place : les cercles quittent la carte. */
+export function quitterColis() {
+  retirerCercles();
 }
 
 /** Ajout ou correction d'un colis (point existant ou nouveau point). */
@@ -183,137 +266,249 @@ async function ouvrirFeuilleAjout(unite = null) {
     notifier(e?.message ?? 'Points indisponibles.', 'danger');
     return;
   }
-  const nomLieu = (p) => [p.nom || p.label, p.adresse ?? p.secondary].filter(Boolean).join(' · ');
+  const nomDe = (p) => p.nom || p.label || p.adresse || p.secondary || '';
+  const adresseDe = (p) => p.adresse ?? p.secondary ?? '';
   let entree = null;
   let nouveau = false;
-  const champ = (attrs) => el('input', { attrs: { type: 'text', ...attrs } });
-  const code = champ({ maxlength: '64', 'aria-label': 'Code du colis', placeholder: 'Code du colis (généré si vide)' });
-  code.value = unite?.code ?? '';
-  const contenu = champ({ maxlength: '160', 'aria-label': 'Contenu', placeholder: 'Contenu (facultatif)' });
-  contenu.value = unite?.libelle ?? '';
-  const poids = champ({ inputmode: 'decimal', 'aria-label': 'Poids en kilos', placeholder: 'Poids en kg (facultatif)' });
-  poids.value = unite?.poids_g != null ? String(unite.poids_g / 1000).replace('.', ',') : '';
-  const choixLieu = el('select', { className: 'pt-select', attrs: { 'aria-label': 'Point de livraison' } }, [
-    el('option', { attrs: { value: '' }, text: 'Choisir un point…' }),
-    ...lieux.map((p) => el('option', { attrs: { value: p.id }, text: nomLieu(p) })),
+  let lieuChoisi = lieux.find((p) => p.id === unite?.lieu_id) ?? null;
+  let typeChoisi = 'boutique';
+  let position = null; // { adresse saisie, résultat de la vérification }
+
+  const champ = (attrs) => el('input', { className: 'co-champ', attrs: { type: 'text', autocomplete: 'off', ...attrs } });
+  const erreurs = {};
+  const zoneErreur = (cle) => {
+    erreurs[cle] = el('span', { className: 'co-erreur', attrs: { role: 'alert' } });
+    return erreurs[cle];
+  };
+  const bloc = (libelle, contenu, { precision = '', cle = null } = {}) => el('div', { className: 'co-bloc' }, [
+    el('div', { className: 'co-libelle' }, [el('span', { text: libelle }), precision ? el('em', { text: precision }) : null]),
+    ...contenu,
+    cle ? zoneErreur(cle) : null,
   ]);
-  choixLieu.value = unite?.lieu_id ?? '';
-  const nom = champ({ maxlength: '120', 'aria-label': 'Nom du destinataire', placeholder: 'Nom du destinataire' });
-  const adresse = champ({ maxlength: '200', 'aria-label': 'Adresse complète', placeholder: 'Numéro, rue, code postal, ville' });
-  const type = el('select', { className: 'pt-select', attrs: { 'aria-label': 'Type de point' } }, ['boutique', 'magasin'].map((t) => (
-    el('option', { attrs: { value: t }, text: libelleTypePoint(t) })
-  )));
-  const zoneNouveau = el('div', { style: { display: 'none', flexDirection: 'column', gap: '8px' } }, [
-    el('label', { className: 'lv-field' }, [nom]),
-    el('label', { className: 'lv-field' }, [adresse]),
-    type,
-  ]);
-  const messageErreur = el('p', { className: 'lv-sub', style: { color: '#A4262C', fontWeight: '600' } });
-  const bascule = el('button', {
+  const basculer = (choix, actif, surChoix) => el('div', { className: 'co-bascule' }, choix.map(([cle, texte]) => el('button', {
     type: 'button',
-    className: 'lv-scan__lien',
-    text: 'Nouveau point',
+    text: texte,
+    attrs: { 'aria-pressed': String(cle === actif), 'data-cle': cle },
     on: {
-      click: () => {
-        nouveau = !nouveau;
-        zoneNouveau.style.display = nouveau ? 'flex' : 'none';
-        choixLieu.style.display = nouveau ? 'none' : '';
-        bascule.textContent = nouveau ? 'Point existant' : 'Nouveau point';
+      click: (e) => {
+        for (const b of e.currentTarget.parentElement.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+        surChoix(cle);
       },
     },
+  })));
+
+  const code = champ({ maxlength: '64', 'aria-label': 'Code du colis' });
+  code.classList.add('co-champ--code');
+  code.value = unite?.code ?? '';
+  const contenu = champ({ maxlength: '160', 'aria-label': 'Contenu', placeholder: 'Ex. : carton' });
+  contenu.value = unite?.libelle ?? '';
+  const poids = champ({ inputmode: 'decimal', 'aria-label': 'Poids en kg' });
+  poids.value = unite?.poids_g != null ? String(unite.poids_g / 1000).replace('.', ',') : '';
+
+  // Point existant : recherche avec 8 résultats au plus, utilisable au clavier.
+  const recherchePoint = champ({
+    role: 'combobox', 'aria-label': 'Rechercher un point', 'aria-expanded': 'false',
+    'aria-controls': 'co-resultats', 'aria-autocomplete': 'list', placeholder: 'Nom ou adresse',
   });
+  const resultats = el('div', { className: 'co-resultats', attrs: { id: 'co-resultats', role: 'listbox' } });
+  resultats.hidden = true;
+  let trouves = [];
+  let actif = -1;
+  const libelleChoisi = () => (lieuChoisi ? [nomDe(lieuChoisi), adresseDe(lieuChoisi)].filter(Boolean).join(' · ') : '');
+  recherchePoint.value = libelleChoisi();
+  const fermerResultats = () => {
+    resultats.hidden = true;
+    recherchePoint.setAttribute('aria-expanded', 'false');
+    recherchePoint.removeAttribute('aria-activedescendant');
+  };
+  const choisir = (p) => {
+    lieuChoisi = p;
+    recherchePoint.value = libelleChoisi();
+    erreurs.lieu.textContent = '';
+    fermerResultats();
+  };
+  const montrerActif = () => {
+    [...resultats.children].forEach((n, i) => n.setAttribute('aria-selected', String(i === actif)));
+    if (actif >= 0) recherchePoint.setAttribute('aria-activedescendant', `co-resultat-${actif}`);
+  };
+  const chercher = () => {
+    const q = sansAccents(recherchePoint.value.trim());
+    trouves = lieux.filter((p) => !q || sansAccents(`${nomDe(p)} ${adresseDe(p)}`).includes(q)).slice(0, 8);
+    actif = trouves.length ? 0 : -1;
+    resultats.replaceChildren(...(trouves.length ? trouves.map((p, i) => el('div', {
+      className: 'co-resultat',
+      attrs: { role: 'option', id: `co-resultat-${i}` },
+      // mousedown : le choix passe avant la perte de focus du champ.
+      on: { mousedown: (e) => { e.preventDefault(); choisir(p); } },
+    }, [el('span', { className: 'co-nom', text: nomDe(p) }), el('span', { className: 'lv-sub', text: adresseDe(p) })]))
+      : [el('div', { className: 'co-resultat lv-sub', text: 'Aucun point trouvé.' })]));
+    resultats.hidden = false;
+    recherchePoint.setAttribute('aria-expanded', 'true');
+    montrerActif();
+  };
+  recherchePoint.addEventListener('input', () => { lieuChoisi = null; chercher(); });
+  recherchePoint.addEventListener('focus', () => { recherchePoint.select(); if (!lieuChoisi) chercher(); });
+  recherchePoint.addEventListener('blur', fermerResultats);
+  recherchePoint.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (resultats.hidden) { chercher(); return; }
+      if (!trouves.length) return;
+      actif = (actif + (e.key === 'ArrowDown' ? 1 : -1) + trouves.length) % trouves.length;
+      montrerActif();
+    } else if (e.key === 'Enter' && !resultats.hidden) {
+      e.preventDefault();
+      if (trouves[actif]) choisir(trouves[actif]);
+    } else if (e.key === 'Escape' && !resultats.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      fermerResultats();
+    }
+  });
+  const zoneExistant = bloc('Point de livraison', [recherchePoint, resultats], { cle: 'lieu' });
+
+  const nom = champ({ maxlength: '120', 'aria-label': 'Nom' });
+  const adresse = champ({ maxlength: '200', 'aria-label': 'Adresse', placeholder: 'Numéro, rue, code postal, ville' });
+  const trouvee = el('div', { className: 'co-trouvee', attrs: { role: 'status' } });
+  const verifierAdresse = async () => {
+    const saisie = adresse.value.trim();
+    if (!saisie) return null;
+    if (position?.saisie === saisie) return position.resultat;
+    const data = await apiRequest('import.localiser', { lignes: [{ cle: '0', adresse: saisie, lat: null, lng: null }] });
+    const reponse = data.lignes?.[0];
+    const resultat = reponse?.statut === 'trouvee' && reponse.position ? reponse.position : null;
+    position = { saisie, resultat };
+    if (adresse.value.trim() === saisie) {
+      trouvee.replaceChildren(...(resultat ? [iconeLv('coche', { taille: 14, couleur: '#1E6B32', epaisseur: 3 }), el('span', { text: 'Adresse trouvée' })] : []));
+    }
+    return resultat;
+  };
+  adresse.addEventListener('input', () => { trouvee.replaceChildren(); erreurs.adresse.textContent = ''; });
+  adresse.addEventListener('change', () => { void verifierAdresse().catch(() => {}); });
+  const zoneNouveau = el('div', { className: 'lv-card co-carte co-nouveau' }, [
+    bloc('Nom', [nom], { cle: 'nom' }),
+    bloc('Adresse', [adresse, trouvee], { cle: 'adresse' }),
+    basculer([['boutique', libelleTypePoint('boutique')], ['magasin', libelleTypePoint('magasin')]], typeChoisi, (t) => { typeChoisi = t; }),
+  ]);
+  zoneNouveau.hidden = true;
+
+  const messageErreur = el('p', { className: 'co-erreur', attrs: { role: 'alert' } });
+  const afficherErreur = (cle, texte) => {
+    const cible = erreurs[cle] ?? messageErreur;
+    cible.textContent = texte;
+    cible.scrollIntoView({ block: 'nearest' });
+  };
+  let enCours = false;
 
   const enregistrer = async () => {
-    messageErreur.textContent = '';
-    const kg = Number(poids.value.trim().replace(',', '.'));
+    if (enCours) return;
+    for (const n of [messageErreur, ...Object.values(erreurs)]) n.textContent = '';
+    const brut = poids.value.trim();
+    const kg = Number(brut.replace(',', '.'));
+    if (brut && !(Number.isFinite(kg) && kg >= 0)) { afficherErreur('poids', 'Poids illisible.'); return; }
     const colis = {
       code: code.value.trim(),
       libelle: contenu.value.trim(),
-      poids_g: poids.value.trim() && Number.isFinite(kg) ? Math.round(kg * 1000) : null,
+      poids_g: brut ? Math.round(kg * 1000) : null,
     };
+    enCours = true;
     try {
       if (nouveau) {
-        if (!nom.value.trim() || !adresse.value.trim()) throw new Error('Saisissez le nom et l’adresse.');
-        const data = await apiRequest('import.localiser', { lignes: [{ cle: '0', adresse: adresse.value.trim(), lat: null, lng: null }] });
-        const reponse = data.lignes?.[0];
-        if (reponse?.statut !== 'trouvee' || !reponse.position) throw new Error('Adresse introuvable : précisez le numéro et le code postal.');
+        if (!nom.value.trim()) { afficherErreur('nom', 'Saisissez le nom.'); return; }
+        if (!adresse.value.trim()) { afficherErreur('adresse', 'Saisissez l’adresse.'); return; }
+        const trouve = await verifierAdresse();
+        if (!trouve) { afficherErreur('adresse', 'Adresse introuvable : précisez le numéro et le code postal.'); return; }
         const bilan = await apiRequest('places.import', {
           date_colis: jour,
           lignes: [{
-            nom: nom.value.trim(), adresse: reponse.position.adresse, type: type.value,
-            lat: Number(reponse.position.lat), lng: Number(reponse.position.lng), colis: [colis],
+            nom: nom.value.trim(), adresse: trouve.adresse, type: typeChoisi,
+            lat: Number(trouve.lat), lng: Number(trouve.lng), colis: [colis],
           }],
         });
-        if (bilan.colis_doublons?.length) throw new Error('Ce code existe déjà ce jour-là.');
-        if (bilan.colis_sans_point?.length) throw new Error('Ce point est archivé.');
+        if (bilan.colis_doublons?.length) { afficherErreur('code', 'Ce code existe déjà ce jour-là.'); return; }
+        if (bilan.colis_sans_point?.length) { afficherErreur('adresse', 'Ce point est archivé.'); return; }
       } else {
-        if (!choixLieu.value) throw new Error('Choisissez un point de livraison.');
-        await apiRequest('unites.save', { ...colis, id: unite?.id ?? null, date: unite?.date ?? jour, lieu_id: choixLieu.value });
+        if (!lieuChoisi) { afficherErreur('lieu', 'Choisissez un point de livraison.'); return; }
+        await apiRequest('unites.save', { ...colis, id: unite?.id ?? null, date: unite?.date ?? jour, lieu_id: lieuChoisi.id });
       }
       fermerFeuille(entree);
       notifier(unite ? 'Colis modifié' : 'Colis ajouté');
       await charger();
     } catch (e) {
-      messageErreur.textContent = e?.message ?? 'Enregistrement impossible.';
+      const texte = e?.message ?? 'Enregistrement impossible.';
+      afficherErreur(/code/i.test(texte) && !/postal/i.test(texte) ? 'code' : null, texte);
+    } finally {
+      enCours = false;
     }
   };
 
   const scanner = el('button', {
     type: 'button',
-    className: 'lv-sq',
-    attrs: { 'aria-label': 'Scanner un code' },
+    className: 'co-carre',
+    attrs: { 'aria-label': 'Scanner le code' },
     on: {
       click: async () => {
         const lu = await ouvrirScanner({ verifierCatalogue: false });
         if (lu) code.value = lu;
       },
     },
-  }, [iconeLv('scanner', { taille: 22, couleur: '#fff', epaisseur: 2 })]);
+  }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 })]);
+  const generer = el('button', {
+    type: 'button',
+    className: 'lv-pill w co-generer',
+    text: 'Générer',
+    // Un code vide est généré par le serveur, au format PL-AAMMJJ-0001.
+    on: { click: () => { code.value = ''; code.placeholder = `PL-${jour.slice(2).replaceAll('-', '')}-…`; } },
+  });
 
-  const corps = el('div', { className: 'lv-body' }, [
-    el('div', { style: { display: 'flex', gap: '8px' } }, [el('label', { className: 'lv-field lv-grow' }, [code]), scanner]),
-    el('button', {
-      type: 'button',
-      className: 'lv-scan__lien',
-      text: 'Générer un code',
-      // Un code vide est généré par le serveur, au format PL-AAMMJJ-0001.
-      on: { click: () => { code.value = ''; code.placeholder = `Code généré : PL-${jour.slice(2).replaceAll('-', '')}-…`; } },
-    }),
-    choixLieu,
+  const corps = el('div', { className: 'lv-body co-formulaire' }, [
+    bloc('Code du colis', [el('div', { className: 'co-code-ligne' }, [code, scanner, generer])], { cle: 'code' }),
+    unite ? null : bloc('Destinataire', [basculer([['existant', 'Point existant'], ['nouveau', 'Nouveau point']], 'existant', (cle) => {
+      nouveau = cle === 'nouveau';
+      zoneNouveau.hidden = !nouveau;
+      zoneExistant.hidden = nouveau;
+    })]),
+    zoneExistant,
     zoneNouveau,
-    unite ? null : bascule,
-    el('label', { className: 'lv-field' }, [contenu]),
-    el('label', { className: 'lv-field' }, [poids]),
+    el('div', { className: 'co-deux' }, [
+      bloc('Contenu', [contenu], { precision: 'Facultatif' }),
+      bloc('Poids en kg', [poids], { cle: 'poids' }),
+    ]),
     messageErreur,
   ]);
+  const libelleJour = enDate(jour).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
   const pied = el('div', { className: 'lv-foot' }, [
-    unite ? el('button', {
+    el('button', {
       type: 'button',
-      className: 'lv-pill w red',
-      text: 'Supprimer',
+      className: `lv-pill w${unite ? ' red' : ''}`,
+      text: unite ? 'Supprimer' : 'Annuler',
       on: {
-        click: () => ouvrirAlerte({
-          titre: 'Supprimer ce colis ?',
-          message: unite.code,
-          boutons: [
-            { libelle: 'Annuler', role: 'cancel' },
-            {
-              libelle: 'Supprimer',
-              role: 'destructive',
-              onClick: async () => {
-                await apiRequest('unites.supprimer', { ids: [unite.id] }).catch((e) => notifier(e?.message ?? 'Suppression impossible.', 'danger'));
-                fermerFeuille(entree);
-                await charger();
+        click: () => {
+          if (!unite) { fermerFeuille(entree); return; }
+          ouvrirAlerte({
+            titre: 'Supprimer ce colis ?',
+            message: unite.code,
+            boutons: [
+              { libelle: 'Annuler', role: 'cancel' },
+              {
+                libelle: 'Supprimer',
+                role: 'destructive',
+                onClick: async () => {
+                  await apiRequest('unites.supprimer', { ids: [unite.id] }).catch((e) => notifier(e?.message ?? 'Suppression impossible.', 'danger'));
+                  fermerFeuille(entree);
+                  await charger();
+                },
               },
-            },
-          ],
-        }),
+            ],
+          });
+        },
       },
-    }) : null,
-    el('button', { type: 'button', className: 'lv-pill k', text: 'Enregistrer', on: { click: () => void enregistrer() } }),
+    }),
+    el('button', { type: 'button', className: 'lv-pill k', text: unite ? 'Enregistrer' : `Ajouter pour ${libelleJour}`, on: { click: () => void enregistrer() } }),
   ]);
   const titre = unite ? 'Modifier le colis' : 'Ajouter un colis';
   entree = ouvrirFeuille([enteteFeuille(titre, { fermer: () => fermerFeuille(entree) }), corps, pied], { label: titre, fermable: true });
+  entree.sheet.classList.add('co-modale');
 }
 
 export function ouvrirAjoutColis() {
@@ -324,47 +519,95 @@ function dessiner() {
   if (!racine) return;
   const champFocus = document.activeElement?.id === 'lg-colis-search';
   clear(racine);
+  const aujourdHui = dateLocaleIso(new Date());
 
-  const champJour = el('input', { className: 'pt-select', attrs: { type: 'date', value: jour, 'aria-label': 'Jour' } });
+  const barre = barreTitre({ titre: 'Colis' });
+  if (donnees) barre.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-n co-compte', text: String(donnees.total ?? 0) }));
+
+  const choix = (cle, texte) => el('button', {
+    type: 'button',
+    text: texte,
+    attrs: { 'aria-pressed': String(onglet === cle) },
+    on: { click: () => { onglet = cle; dessiner(); } },
+  });
+  const dateCourte = enDate(jour).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const bascule = el('div', { className: 'co-bascule' }, [
+    choix('jour', `${jour === aujourdHui ? 'Aujourd’hui' : dateCourte}${donnees ? ` · ${donnees.total ?? 0}` : ''}`),
+    choix('replan', `À replanifier${donnees ? ` · ${donnees.a_replanifier?.length ?? 0}` : ''}`),
+  ]);
+
+  let blocs;
+  let pied = null;
+  if (onglet === 'replan') {
+    ({ blocs, pied } = vueReplanifier());
+  } else {
+    blocs = vueJour();
+  }
+
+  racine.append(barre, el('div', { className: 'win-body lv-body co-corps' }, [bascule, ...blocs]), ...(pied ? [pied] : []));
+  if (champFocus) racine.querySelector('#lg-colis-search')?.focus();
+  if (getState().screen === SCREENS.COLIS) dessinerCercles();
+}
+
+/** Ligne de date : jour précédent, calendrier du système, jour suivant, importer, ajouter. */
+function ligneDate() {
+  const champJour = el('input', { className: 'co-date__champ', attrs: { type: 'date', value: jour, 'aria-label': 'Jour', tabindex: '-1' } });
   champJour.addEventListener('change', () => { if (champJour.value) changerJour(champJour.value); });
-  const barre = barreTitre({
-    titre: 'Colis',
-    droite: el('div', { style: { display: 'flex', gap: '8px', marginLeft: 'auto', alignItems: 'center' } }, [
-      champJour,
+  const decaler = (n) => {
+    const d = enDate(jour);
+    d.setDate(d.getDate() + n);
+    changerJour(dateLocaleIso(d));
+  };
+  const fleche = (type, libelle, n) => el('button', {
+    type: 'button', className: 'co-date__fleche', attrs: { 'aria-label': libelle }, on: { click: () => decaler(n) },
+  }, [iconeLv(type, { taille: 14, couleur: '#1C1C1E' })]);
+  const libelle = majuscule(enDate(jour).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }));
+  const bouton = (classe, texte, icone, couleur, surClic) => el('button', {
+    type: 'button', className: `lv-pill ${classe} co-action`, attrs: { 'aria-label': texte }, on: { click: surClic },
+  }, [iconeLv(icone, { taille: 16, couleur }), el('span', { text: texte })]);
+  return el('div', { className: 'co-barre-date' }, [
+    el('div', { className: 'co-date' }, [
+      fleche('chevron-gauche', 'Jour précédent', -1),
       el('button', {
         type: 'button',
-        className: 'lv-pill w sm',
-        text: 'Importer',
-        on: { click: () => void import('../import-actions.js').then((m) => m.pickImportFile()) },
+        className: 'co-date__jour',
+        text: libelle,
+        attrs: { 'aria-label': `${libelle} : choisir un jour` },
+        on: { click: () => { try { champJour.showPicker(); } catch { champJour.focus(); champJour.click(); } } },
       }),
-      el('button', { type: 'button', className: 'lv-pill k sm', text: '+ Ajouter', on: { click: ouvrirAjoutColis } }),
+      champJour,
+      fleche('chevron-droit', 'Jour suivant', 1),
     ]),
-  });
+    bouton('w', 'Importer', 'fleche-haut', '#1C1C1E', () => void import('../import-actions.js').then((m) => m.pickImportFile())),
+    bouton('k', 'Ajouter', 'plus', '#fff', ouvrirAjoutColis),
+  ]);
+}
 
+function vueJour() {
   const totaux = donnees?.totaux ?? {};
   const chiffres = [
-    ['Attendus', donnees?.total ?? 0],
-    ['Remis', totaux.livre ?? 0],
-    ['À ramener', A_RAMENER.reduce((n, s) => n + (totaux[s] ?? 0), 0)],
-    ['Manquants', totaux.manquant ?? 0],
+    ['Attendus', donnees?.total ?? 0, ''],
+    ['Remis', totaux.livre ?? 0, 'is-vert'],
+    ['À ramener', A_RAMENER.reduce((n, s) => n + (totaux[s] ?? 0), 0), 'is-brun'],
+    ['Manquants', totaux.manquant ?? 0, 'is-rouge'],
   ];
   const champRecherche = el('input', {
-    attrs: { id: 'lg-colis-search', type: 'search', placeholder: 'Code, destinataire, adresse', 'aria-label': 'Rechercher un colis', value: recherche },
+    attrs: { id: 'lg-colis-search', type: 'search', placeholder: 'Code, destinataire, adresse', 'aria-label': 'Code, destinataire, adresse', value: recherche },
   });
-  const zoneListe = el('div', {});
+  const zoneListe = el('div', { className: 'co-zone' });
   const majListe = () => {
     clear(zoneListe);
     if (erreur) {
-      zoneListe.append(el('p', { className: 'lv-sub', text: erreur }));
+      zoneListe.append(el('p', { className: 'lv-sub', attrs: { role: 'status' }, text: erreur }));
       return;
     }
     if (!donnees) {
-      zoneListe.append(el('p', { className: 'lv-sub', text: 'Chargement…' }));
+      zoneListe.append(el('p', { className: 'lv-sub', attrs: { role: 'status' }, text: 'Chargement…' }));
       return;
     }
     const liste = donnees.unites.filter(correspond);
     if (liste.length === 0) {
-      zoneListe.append(el('div', { className: 'lv-card' }, [el('div', { className: 'lv-row', style: { justifyContent: 'center' } }, [
+      zoneListe.append(el('div', { className: 'lv-card co-carte' }, [el('div', { className: 'lv-row', style: { justifyContent: 'center' } }, [
         el('span', {
           className: 'lv-sub',
           text: donnees.total === 0 ? 'Aucun colis ce jour-là. Importez votre fichier ou ajoutez un colis.' : 'Aucun colis trouvé.',
@@ -372,34 +615,43 @@ function dessiner() {
       ])]));
       return;
     }
-    zoneListe.append(el('div', { className: 'lv-card', style: { overflow: 'hidden' } }, liste.map(ligneColis)));
+    zoneListe.append(el('div', { className: 'lv-card co-carte' }, liste.map(ligneColis)));
   };
   champRecherche.addEventListener('input', () => { recherche = champRecherche.value; majListe(); });
 
-  const corps = el('div', { className: 'win-body lv-body' }, [
-    el('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' } }, chiffres.map(([libelle, valeur]) => (
-      el('div', { className: 'lv-card', style: { padding: '10px 12px' } }, [
-        el('div', { className: 'lv-sub', text: libelle }),
-        el('div', { style: { fontSize: '24px', fontWeight: '700' }, text: String(valeur) }),
-      ])
-    ))),
-    jour >= dateLocaleIso(new Date()) && donnees?.points_non_affectes?.length
-      ? el('button', { type: 'button', className: 'lv-pill k', style: { flex: 'none' }, text: 'Créer les tournées', on: { click: () => void creerTournees() } })
-      : null,
-    el('label', { className: 'lv-field' }, [iconeLv('loupe', { taille: 16, couleur: '#6C6C70', epaisseur: 2.2 }), champRecherche]),
-    el('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, FILTRES.map(([cle, libelle]) => el('button', {
+  const sansTournee = jour >= dateLocaleIso(new Date()) ? donnees?.points_non_affectes ?? [] : [];
+  let encadre = null;
+  if (sansTournee.length > 0) {
+    const ids = new Set(sansTournee);
+    const nbColis = donnees.unites.filter((u) => ids.has(u.lieu_id) && !u.tournee_id).length;
+    const n = sansTournee.length;
+    encadre = el('div', { className: 'co-sans' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'co-sans__titre', text: `${n} point${n > 1 ? 's' : ''} sans tournée` }),
+        el('div', { className: 'co-sans__sous', text: `${nbColis} colis à répartir, cerclé${n > 1 ? 's' : ''} sur la carte` }),
+      ]),
+      el('button', { type: 'button', className: 'lv-pill k', text: 'Créer les tournées', on: { click: () => void creerTournees() } }),
+    ]);
+  }
+
+  majListe();
+  return [
+    ligneDate(),
+    el('div', { className: 'lv-card co-carte co-chiffres c4' }, chiffres.map(([libelle, valeur, classe]) => el('div', {}, [
+      el('small', { text: libelle }),
+      el('b', { className: classe, text: String(valeur) }),
+    ]))),
+    encadre,
+    el('label', { className: 'co-recherche' }, [iconeLv('loupe', { taille: 16, couleur: '#6C6C70', epaisseur: 2.2 }), champRecherche]),
+    el('div', { className: 'co-filtres' }, FILTRES.map(([cle, libelle]) => el('button', {
       type: 'button',
       className: `lv-chip${filtre === cle ? ' sel' : ''}`,
       text: libelle,
+      attrs: { 'aria-pressed': String(filtre === cle) },
       on: { click: () => { filtre = cle; dessiner(); } },
     }))),
     zoneListe,
-    ...sectionReplanifier(),
-  ]);
-
-  majListe();
-  racine.append(barre, corps);
-  if (champFocus) champRecherche.focus();
+  ].filter(Boolean);
 }
 
 export function renderColis(root) {

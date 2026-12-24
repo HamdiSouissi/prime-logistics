@@ -109,6 +109,7 @@ final class UnitesRepository extends Repository
         $sql = 'SELECT u.id, u.lieu_id, u.tournee_id, u.arret_id, u.date, u.nature, u.code, u.libelle, u.poids_g,
                        u.statut, u.motif, u.note, u.source, u.statut_le,
                        l.nom AS point_nom, l.adresse AS point_adresse, l.numero AS point_numero, l.type AS point_type,
+                       l.lat AS point_lat, l.lng AS point_lng,
                        tt.nom AS tournee_nom, us.nom AS chauffeur_nom
                 FROM unites u
                 LEFT JOIN lieux l ON l.id = u.lieu_id AND l.entreprise_id = u.entreprise_id

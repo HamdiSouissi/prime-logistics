@@ -844,6 +844,7 @@ function render() {
     safeRender(() => mod.produits.renderProduits(roots.produits));
   }
   if (state.screen === SCREENS.COLIS && roots.colis) safeRender(() => mod.colis.renderColis(roots.colis));
+  else mod.colis?.quitterColis?.();
   if (state.screen === SCREENS.REPARTITION) safeRender(() => mod.repartition.renderRepartition(roots.repartition, state));
   if (state.screen !== SCREENS.REPARTITION) mod.repartition?.quitterRepartition();
   if (state.screen === SCREENS.TOURNEE_LIBRE && roots.tourneelibre) safeRender(() => mod.tourneelibre.renderTourneeLibre(roots.tourneelibre, state));
