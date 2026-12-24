@@ -753,7 +753,7 @@ export async function ouvrirFeuilleLivraison(stop) {
         btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}`;
         btnPrincipalPied.disabled = !pret;
       } else if (autresDeCloture(etapeDef).length) {
-        const pret = autresDeCloture(etapeDef).every((a) => !a.obligatoire
+        const pret = autresDeCloture(etapeDef).every((a) => (!a.obligatoire && a.format !== 'email')
           || bloc(a.bloc).satisfait(a, liv.reponses?.[etapeDef.code]?.[a.code] ?? {}, { lignes: liv.lignes, reponses: liv.reponses, unites: colisDuPoint() }));
         btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}${cartes ? ' co-pill' : ''}`;
         btnPrincipalPied.disabled = !pret;
@@ -1010,8 +1010,10 @@ export async function ouvrirFeuilleLivraison(stop) {
     contexte.etape = etapeDef ?? null;
     if (etapeDef?.regle === 'cloture') {
       const type = sousVueCloture === 'signature' ? 'signature' : 'resume';
-      if (type === 'resume') for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
+      const resumeDabord = type === 'resume' && def.code === 'collecte_enlevement';
+      if (type === 'resume' && !resumeDabord) for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
       corps.append(bloc(type).rendre((etapeDef.actions || []).find((a) => a.bloc === type), contexte));
+      if (resumeDabord) for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
       for (const action of etapeDef.actions || []) {
         if (!blocConnu(action.bloc)) corps.append(bloc(action.bloc).rendre(action, contexte));
       }

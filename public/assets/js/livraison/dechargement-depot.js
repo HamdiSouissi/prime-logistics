@@ -199,7 +199,7 @@ async function afficherDechargement(tour, proto, existant, done) {
   };
 
   const ouvrirScanner = async () => {
-    const { ouvrirScannerSerie } = await import('./scanner.js');
+    const { ouvrirScannerSerie } = await import('./scan.js');
     const liste = () => unitesTour(tour).filter((u) => u.statut === 'collecte');
     await ouvrirScannerSerie({
       titre: 'Scanner les unités',

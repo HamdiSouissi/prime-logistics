@@ -232,7 +232,7 @@ $router->register('signalements.ouvrir', static function (Request $request) use 
             $stM = $pdo->prepare(
                 "SELECT m.id FROM medias m
                  JOIN livraisons l ON l.id = m.livraison_id AND l.entreprise_id = m.entreprise_id
-                 WHERE m.entreprise_id = ? AND l.arret_id = ? AND m.action = 'photo_ensemble' AND m.statut = 'recu'
+                 WHERE m.entreprise_id = ? AND l.arret_id = ? AND m.action = 'photo_ensemble' AND m.recu_le IS NOT NULL
                  ORDER BY m.pris_le DESC LIMIT 1"
             );
             $stM->execute([(string) $session['entreprise_id'], $arretRef]);

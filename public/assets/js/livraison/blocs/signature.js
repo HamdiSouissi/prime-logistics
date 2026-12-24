@@ -33,7 +33,7 @@ export default {
     }
     const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement !== 'resume');
     // Nom saisi sur le récapitulatif : la vue ne le redemande pas.
-    const actNom = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement === 'resume');
+    const actNom = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement === 'resume' && a.format !== 'email');
     const nomSaisi = actNom ? String(reponseEtape(etapeDef.code)[actNom.code]?.texte ?? '') : '';
     etat.vueSignature?.detruire?.();
     etat.vueSignature = construireVueSignature({

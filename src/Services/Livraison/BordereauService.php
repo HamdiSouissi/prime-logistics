@@ -157,7 +157,13 @@ final class BordereauService
         $def = is_array($proto['definition'] ?? null) ? $proto['definition'] : [];
         $reglages = $this->reglagesBordereau($def) ?? ['envoi_email' => true, 'photos_pdf' => false];
 
-        $reponses = $livRepo->reponsesDe($livraisonId);
+        $reponses = [];
+        foreach ($livRepo->reponsesDe($livraisonId) as $row) {
+            $valeur = json_decode((string) ($row['valeur'] ?? ''), true);
+            if (is_array($valeur)) {
+                $reponses[(string) $row['etape']][(string) $row['action']] = $valeur;
+            }
+        }
         $entreprise = (new EntreprisesRepository($this->pdo, $this->entrepriseId))->find() ?? [];
 
         // Unités enlevées uniquement
@@ -242,7 +248,7 @@ final class BordereauService
         }
 
         // Médias : signature et photos éventuelles
-        $stM = $this->pdo->prepare('SELECT id, action, type, chemin, statut FROM medias WHERE entreprise_id = ? AND livraison_id = ?');
+        $stM = $this->pdo->prepare('SELECT id, action, type, chemin, recu_le FROM medias WHERE entreprise_id = ? AND livraison_id = ?');
         $stM->execute([$this->entrepriseId, $livraisonId]);
         $medias = $stM->fetchAll(\PDO::FETCH_ASSOC);
         $racineMedias = dirname(__DIR__, 3) . '/storage/medias/';
@@ -252,7 +258,7 @@ final class BordereauService
         $photosRecues = 0;
         $photos = [];
         foreach ($medias as $m) {
-            $recu = ($m['statut'] ?? '') === 'recu' && !empty($m['chemin']);
+            $recu = !empty($m['recu_le']) && !empty($m['chemin']);
             $cheminComplet = $recu ? $racineMedias . ltrim((string) $m['chemin'], '/') : null;
             if (($m['type'] ?? '') === 'signature') {
                 if ($recu && $cheminComplet !== null && is_file($cheminComplet)) {

@@ -15,7 +15,7 @@ use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\Livraison\BordereauPdf;
 use PrimeLogistics\Services\Livraison\BordereauService;
 use PrimeLogistics\Services\ScheduleFileService;
-use PrimeLogistics\Support\RateLimiter;
+use PrimeLogistics\Security\RateLimiter;
 
 /**
  * V1.7.0.5 — API métier : demandes d'enlèvement, séries hebdomadaires,
@@ -38,15 +38,15 @@ $demandeHeure = static function (mixed $v): ?string {
     if ($v === null || $v === '') {
         return null;
     }
-    if (!is_string($v)) {
+    if (!is_string($v) && !is_numeric($v)) {
         return null;
     }
-    $propre = trim($v);
-    if (preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $propre) === 1) {
-        return $propre . ':00';
+    $propre = trim((string) $v);
+    if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/', $propre, $m) === 1) {
+        return sprintf('%02d:%02d:%02d', (int) $m[1], (int) $m[2], isset($m[3]) ? (int) $m[3] : 0);
     }
-    if (preg_match('/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/', $propre) === 1) {
-        return $propre;
+    if (preg_match('/^([01]?\d|2[0-3])\s*[hH]\s*([0-5]\d)?$/', $propre, $m) === 1) {
+        return sprintf('%02d:%02d:00', (int) $m[1], isset($m[2]) && $m[2] !== '' ? (int) $m[2] : 0);
     }
 
     return null;
@@ -364,13 +364,21 @@ $router->register('demandes.save', static function (Request $request) use ($sess
         if ($nom === '' || $adresse === '') {
             Response::error('INVALID_PLACE', 'Nom et adresse de l’expéditeur requis.', 400);
         }
+        $lat = filter_var($np['lat'] ?? null, FILTER_VALIDATE_FLOAT);
+        $lng = filter_var($np['lng'] ?? null, FILTER_VALIDATE_FLOAT);
+        if ($lat === false || $lng === false || !is_finite($lat) || !is_finite($lng)
+            || $lat < -90.0 || $lat > 90.0 || $lng < -180.0 || $lng > 180.0
+            || (abs($lat) < 0.0001 && abs($lng) < 0.0001)
+        ) {
+            Response::error('INVALID_COORDS', 'Adresse introuvable : vérifiez l’adresse de l’expéditeur.', 400);
+        }
         $lieuId = Repository::uuid();
-        (new LieuxRepository($pdo, $entrepriseId))->upsert([
+        (new LieuxRepository($pdo, $entrepriseId))->save([
             'id' => $lieuId,
             'nom' => mb_substr($nom, 0, 120),
             'adresse' => mb_substr($adresse, 0, 255),
-            'lat' => is_numeric($np['lat'] ?? null) ? (float) $np['lat'] : 0.0,
-            'lng' => is_numeric($np['lng'] ?? null) ? (float) $np['lng'] : 0.0,
+            'lat' => (float) $lat,
+            'lng' => (float) $lng,
             'type' => ($np['type'] ?? 'magasin') === 'boutique' ? 'boutique' : 'magasin',
             'telephone' => is_string($np['telephone'] ?? null) && trim($np['telephone']) !== '' ? mb_substr(trim($np['telephone']), 0, 40) : null,
             'email' => is_string($np['email'] ?? null) && trim($np['email']) !== '' ? mb_substr(trim($np['email']), 0, 160) : null,
@@ -526,7 +534,7 @@ $router->register('demandes.reprogrammer', static function (Request $request) us
 
     $crees = 0;
     $refus = [];
-    Repository::enTransaction($pdo, static function () use ($unitesRepo, $demandesRepo, $uniteIds, $demandeIds, $date, $aujourdhui, &$crees, &$refus): void {
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $unitesRepo, $demandesRepo, $uniteIds, $demandeIds, $date, $aujourdhui, &$crees, &$refus): void {
         // 1. Unités sélectionnées
         foreach ($uniteIds as $uid) {
             $u = $unitesRepo->trouver($uid);
@@ -618,16 +626,12 @@ $router->register('demandes.modele', static function (Request $request) use ($se
     header('Cache-Control: private, no-store');
     echo $octets;
     exit;
-});
+}, ['GET']);
 
 $router->register('demandes.importer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $demandeDate, $demandeHeure, $demandeAujourdhui): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
     $payload = $request->json();
     $date = $demandeDate($payload['date'] ?? null) ?? $demandeAujourdhui();
-    $lignes = is_array($payload['lignes'] ?? null) ? $payload['lignes'] : [];
-    if ($lignes === [] || count($lignes) > 1000) {
-        Response::error('INVALID_IMPORT', 'Fournissez entre 1 et 1 000 lignes à importer.', 400);
-    }
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
     $lieuxRepo = new LieuxRepository($pdo, $entrepriseId);
@@ -636,6 +640,87 @@ $router->register('demandes.importer', static function (Request $request) use ($
     $parNom = [];
     foreach ($lieuxRepo->list() as $l) {
         $parNom[mb_strtolower(trim((string) $l['nom']), 'UTF-8')] = $l;
+    }
+
+    $lignes = is_array($payload['lignes'] ?? null) ? $payload['lignes'] : null;
+    if ($lignes === null && is_string($payload['data'] ?? null) && $payload['data'] !== '') {
+        $filename = is_string($payload['filename'] ?? null) ? basename($payload['filename']) : 'demandes.csv';
+        $bytes = base64_decode($payload['data'], true);
+        if ($bytes === false) {
+            Response::error('INVALID_FILE', 'Fichier illisible.', 400);
+        }
+        try {
+            $table = (new ScheduleFileService())->parseTable($filename, $bytes, ScheduleFileService::MAX_BYTES);
+        } catch (\RuntimeException $e) {
+            Response::error('EXCEL_UNAVAILABLE', $e->getMessage(), 422);
+        } catch (\InvalidArgumentException $e) {
+            Response::error('INVALID_IMPORT', $e->getMessage(), 400);
+        }
+        if (count($table) < 2) {
+            Response::error('INVALID_IMPORT', 'Le fichier ne contient aucune ligne à importer.', 400);
+        }
+        $normEntete = static function (string $h): string {
+            $s = mb_strtolower(trim($h), 'UTF-8');
+            $s = strtr($s, ['é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e', 'à' => 'a', 'â' => 'a', 'ù' => 'u', 'û' => 'u', 'î' => 'i', 'ï' => 'i', 'ô' => 'o', 'ç' => 'c']);
+
+            return (string) preg_replace('/[^a-z0-9]+/', '', $s);
+        };
+        $mapAlias = [
+            'expediteur' => 'expediteur', 'nom' => 'expediteur', 'client' => 'expediteur',
+            'adresse' => 'adresse',
+            'contenu' => 'contenu', 'libelle' => 'contenu', 'description' => 'contenu',
+            'poidskg' => 'poids_kg', 'poids' => 'poids_kg',
+            'code' => 'code', 'etiquette' => 'code', 'reference' => 'code',
+            'creneaudebut' => 'creneau_debut', 'debut' => 'creneau_debut',
+            'creneaufin' => 'creneau_fin', 'fin' => 'creneau_fin',
+            'email' => 'email', 'mail' => 'email', 'courriel' => 'email',
+            'consigne' => 'consigne', 'note' => 'consigne', 'informations' => 'consigne', 'instructions' => 'consigne',
+        ];
+        $colonnes = [];
+        foreach ($table[0] as $colIdx => $entete) {
+            $cle = $normEntete((string) $entete);
+            if (isset($mapAlias[$cle])) {
+                $colonnes[$mapAlias[$cle]] = $colIdx;
+            }
+        }
+        if (!isset($colonnes['expediteur'])) {
+            Response::error('INVALID_IMPORT', 'Colonne « Expéditeur » introuvable dans l’en-tête.', 400);
+        }
+        $lignes = [];
+        foreach (array_slice($table, 1) as $row) {
+            $vide = true;
+            foreach ($row as $cell) {
+                if (trim((string) $cell) !== '') {
+                    $vide = false;
+                    break;
+                }
+            }
+            if ($vide) {
+                continue;
+            }
+            $val = static fn (string $champ): string => isset($colonnes[$champ]) ? trim((string) ($row[$colonnes[$champ]] ?? '')) : '';
+            $lignes[] = [
+                'expediteur' => $val('expediteur'),
+                'adresse' => $val('adresse'),
+                'contenu' => $val('contenu'),
+                'poids_kg' => $val('poids_kg'),
+                'code' => $val('code'),
+                'creneau_debut' => $val('creneau_debut'),
+                'creneau_fin' => $val('creneau_fin'),
+                'email' => $val('email'),
+                'consigne' => $val('consigne'),
+            ];
+        }
+        if (!empty($payload['analyser'])) {
+            Response::success([
+                'lignes' => $lignes,
+                'lieux_connus' => array_keys($parNom),
+            ]);
+        }
+    }
+
+    if (!is_array($lignes) || $lignes === [] || count($lignes) > 1000) {
+        Response::error('INVALID_IMPORT', 'Fournissez entre 1 et 1 000 lignes à importer.', 400);
     }
 
     $importees = 0;
@@ -658,16 +743,25 @@ $router->register('demandes.importer', static function (Request $request) use ($
                 $lieuId = (string) $parNom[$cle]['id'];
             } else {
                 if ($adresse === '') {
-                    $erreurs[] = 'Ligne ' . ($idx + 2) . ' : adresse manquante pour ' . $nom;
+                    $erreurs[] = 'Ligne ' . ($idx + 2) . ' : adresse manquante pour ' . $nom . '.';
+                    continue;
+                }
+                $lat = filter_var($raw['lat'] ?? null, FILTER_VALIDATE_FLOAT);
+                $lng = filter_var($raw['lng'] ?? null, FILTER_VALIDATE_FLOAT);
+                if ($lat === false || $lng === false || !is_finite($lat) || !is_finite($lng)
+                    || $lat < -90.0 || $lat > 90.0 || $lng < -180.0 || $lng > 180.0
+                    || (abs($lat) < 0.0001 && abs($lng) < 0.0001)
+                ) {
+                    $erreurs[] = 'Ligne ' . ($idx + 2) . ' : adresse introuvable pour ' . $nom . '.';
                     continue;
                 }
                 $lieuId = Repository::uuid();
-                $lieuxRepo->upsert([
+                $lieuxRepo->save([
                     'id' => $lieuId,
                     'nom' => mb_substr($nom, 0, 120),
                     'adresse' => mb_substr($adresse, 0, 255),
-                    'lat' => is_numeric($raw['lat'] ?? null) ? (float) $raw['lat'] : 0.0,
-                    'lng' => is_numeric($raw['lng'] ?? null) ? (float) $raw['lng'] : 0.0,
+                    'lat' => (float) $lat,
+                    'lng' => (float) $lng,
                     'type' => 'magasin',
                     'email' => is_string($raw['email'] ?? null) && filter_var(trim($raw['email']), FILTER_VALIDATE_EMAIL) !== false ? trim($raw['email']) : null,
                 ]);
@@ -768,7 +862,7 @@ $router->register('bordereaux.pdf', static function (Request $request) use ($ses
     header('Cache-Control: private, no-store');
     echo $pdf;
     exit;
-});
+}, ['GET']);
 
 $router->register('bordereaux.envoyer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $demandeUuid, $bordereauAutorise): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);

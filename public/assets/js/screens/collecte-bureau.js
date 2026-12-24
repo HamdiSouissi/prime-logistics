@@ -391,8 +391,30 @@ export async function ouvrirDemandeForm(existante = null) {
   if (existante) selectLieu.disabled = true;
 
   const npNom = el('input', { className: 'en-champ-bureau', attrs: { type: 'text', placeholder: 'Nom de l’expéditeur' } });
-  const npAdresse = el('input', { className: 'en-champ-bureau', attrs: { type: 'text', placeholder: 'Adresse complète' } });
-  const npBloc = el('div', { className: 'en-nouveau-point' }, [npNom, npAdresse]);
+  const npAdresse = el('input', { className: 'en-champ-bureau', attrs: { type: 'text', placeholder: 'Numéro, rue, code postal, ville' } });
+  const npTrouvee = el('div', { className: 'co-trouvee', attrs: { role: 'status' } });
+  let npPosition = null;
+  const verifierAdresse = async () => {
+    const saisie = npAdresse.value.trim();
+    if (saisie.length < 3) return null;
+    if (npPosition?.saisie === saisie) return npPosition.resultat;
+    npTrouvee.textContent = 'Recherche de l’adresse…';
+    const data = await apiRequest('import.localiser', { lignes: [{ cle: '0', adresse: saisie, lat: null, lng: null }] });
+    const reponse = data?.lignes?.[0];
+    const resultat = reponse?.statut === 'trouvee' && reponse.position ? reponse.position : null;
+    npPosition = { saisie, resultat };
+    if (npAdresse.value.trim() === saisie) {
+      if (resultat) {
+        npTrouvee.replaceChildren(iconeLv('coche', { taille: 14, couleur: '#1E6B32', epaisseur: 3 }), el('span', { text: 'Adresse trouvée' }));
+      } else {
+        npTrouvee.textContent = 'Adresse introuvable — précisez la rue, le code postal et la ville.';
+      }
+    }
+    return resultat;
+  };
+  npAdresse.addEventListener('input', () => { npPosition = null; npTrouvee.replaceChildren(); });
+  npAdresse.addEventListener('change', () => { void verifierAdresse().catch(() => { npTrouvee.textContent = ''; }); });
+  const npBloc = el('div', { className: 'en-nouveau-point' }, [npNom, npAdresse, npTrouvee]);
   npBloc.hidden = true;
 
   const dateInput = el('input', { className: 'en-champ-bureau', attrs: { type: 'date', value: dateVal } });
@@ -479,13 +501,33 @@ export async function ouvrirDemandeForm(existante = null) {
 
   const envoyer = async (extras = {}) => {
     if (!nouveauMode && !lieuId) { notifier('Choisissez un expéditeur.', 'danger'); return; }
+    let nouveauPoint = null;
+    if (nouveauMode) {
+      const nomSaisi = npNom.value.trim();
+      const adrSaisie = npAdresse.value.trim();
+      if (!nomSaisi || !adrSaisie) {
+        notifier('Nom et adresse de l’expéditeur requis.', 'danger');
+        return;
+      }
+      let pos = null;
+      try {
+        pos = await verifierAdresse();
+      } catch {
+        pos = null;
+      }
+      if (!pos || !Number.isFinite(Number(pos.lat)) || !Number.isFinite(Number(pos.lng))) {
+        notifier('Adresse introuvable : précisez le numéro, la rue, le code postal et la ville.', 'danger');
+        return;
+      }
+      nouveauPoint = { nom: nomSaisi, adresse: adrSaisie, lat: Number(pos.lat), lng: Number(pos.lng) };
+    }
     if (debInput.value && finInput.value && finInput.value <= debInput.value) {
       notifier('La fin du créneau doit être après le début.', 'danger');
       return;
     }
     const payload = {
       ...(existante ? { id: existante.id } : {}),
-      ...(nouveauMode ? { nouveau_point: { nom: npNom.value.trim(), adresse: npAdresse.value.trim() } } : { lieu_id: lieuId }),
+      ...(nouveauMode ? { nouveau_point: nouveauPoint } : { lieu_id: lieuId }),
       date: dateInput.value,
       creneau_debut: debInput.value || null,
       creneau_fin: finInput.value || null,
@@ -637,7 +679,95 @@ function ouvrirDetailDemande(d) {
 /** Ouvre la modale d'import Excel/CSV de demandes. */
 function ouvrirImportDemandes() {
   document.querySelector('.en-modal-overlay')?.remove();
-  const inputFile = el('input', { attrs: { type: 'file', accept: '.csv,.txt' } });
+  const inputFile = el('input', { attrs: { type: 'file', accept: '.xlsx,.csv,.txt' } });
+  const zoneErreurs = el('div', { className: 'lv-sub', attrs: { role: 'alert' } });
+  const btnImporter = el('button', { type: 'button', className: 'lv-pill', text: 'Importer' });
+  const lireBase64 = (fichier) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      const idx = res.indexOf(',');
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = () => reject(new Error('Fichier illisible.'));
+    reader.readAsDataURL(fichier);
+  });
+
+  btnImporter.addEventListener('click', async () => {
+    const f = inputFile.files?.[0];
+    if (!f) { notifier('Choisissez un fichier Excel (.xlsx) ou CSV.', 'danger'); return; }
+    btnImporter.disabled = true;
+    zoneErreurs.textContent = 'Lecture du fichier…';
+    try {
+      const data = await lireBase64(f);
+      const analyse = await apiRequest('demandes.importer', { date: jour, filename: f.name, data, analyser: true });
+      const lignes = Array.isArray(analyse?.lignes) ? analyse.lignes : [];
+      if (!lignes.length) {
+        zoneErreurs.textContent = 'Le fichier ne contient aucune ligne à importer.';
+        return;
+      }
+      const connus = new Set((analyse?.lieux_connus || []).map((n) => String(n).toLowerCase()));
+      // Localiser les expéditeurs inconnus par lots de 10 via import.localiser.
+      const aLocaliser = [];
+      const dejaVus = new Map();
+      lignes.forEach((l, i) => {
+        const nom = String(l.expediteur || '').trim();
+        const adr = String(l.adresse || '').trim();
+        const cleNom = nom.toLowerCase();
+        if (!nom || connus.has(cleNom) || adr.length < 3) return;
+        const cleAdr = `${cleNom}|${adr.toLowerCase()}`;
+        if (!dejaVus.has(cleAdr)) {
+          dejaVus.set(cleAdr, []);
+          aLocaliser.push({ cle: String(i), adresse: adr, cleAdr });
+        }
+        dejaVus.get(cleAdr).push(i);
+      });
+      if (aLocaliser.length > 0) {
+        zoneErreurs.textContent = `Localisation de ${aLocaliser.length} adresse${aLocaliser.length > 1 ? 's' : ''}…`;
+        for (let k = 0; k < aLocaliser.length; k += 10) {
+          const lot = aLocaliser.slice(k, k + 10);
+          const loc = await apiRequest('import.localiser', {
+            lignes: lot.map((x) => ({ cle: x.cle, adresse: x.adresse, lat: null, lng: null })),
+          });
+          const parCle = new Map((loc?.lignes || []).map((r) => [String(r.cle), r]));
+          for (const item of lot) {
+            const res = parCle.get(item.cle);
+            if (res?.statut === 'trouvee' && res.position) {
+              for (const idxLigne of dejaVus.get(item.cleAdr) || []) {
+                lignes[idxLigne].lat = res.position.lat;
+                lignes[idxLigne].lng = res.position.lng;
+              }
+            }
+          }
+        }
+      }
+      zoneErreurs.textContent = 'Enregistrement…';
+      const rep = await apiRequest('demandes.importer', { date: jour, lignes });
+      const nbErr = Array.isArray(rep?.erreurs) ? rep.erreurs.length : 0;
+      if (nbErr > 0 && (rep?.importees ?? 0) === 0) {
+        zoneErreurs.textContent = rep.erreurs.join(' · ');
+        notifier('Aucune ligne importée.', 'danger');
+        return;
+      }
+      notifier(
+        `${rep.importees} unité(s) importée(s) dans ${rep.demandes} demande(s)${nbErr ? ` (${nbErr} ligne${nbErr > 1 ? 's' : ''} refusée${nbErr > 1 ? 's' : ''})` : ''}.`,
+        nbErr ? 'warning' : 'success',
+      );
+      if (nbErr > 0) {
+        zoneErreurs.textContent = rep.erreurs.join(' · ');
+        void charger();
+        return;
+      }
+      overlay.remove();
+      void charger();
+    } catch (e) {
+      zoneErreurs.textContent = e?.message || 'Import impossible.';
+      notifier(e?.message || 'Import impossible.', 'danger');
+    } finally {
+      btnImporter.disabled = false;
+    }
+  });
+
   const overlay = el('div', { className: 'lv-overlay en-modal-overlay' }, [
     el('section', { className: 'lv-sheet en-modal en-modal--sm', attrs: { role: 'dialog', 'aria-label': 'Importer des demandes' } }, [
       el('div', { className: 'lv-tb' }, [
@@ -655,38 +785,11 @@ function ouvrirImportDemandes() {
           text: 'Télécharger le modèle Excel (.xlsx)',
         }),
         inputFile,
+        zoneErreurs,
       ]),
       el('div', { className: 'lv-foot' }, [
         el('button', { type: 'button', className: 'lv-pill lv-pill--w', text: 'Fermer', on: { click: () => overlay.remove() } }),
-        el('button', {
-          type: 'button', className: 'lv-pill', text: 'Importer (CSV)',
-          on: {
-            click: async () => {
-              const f = inputFile.files?.[0];
-              if (!f) { notifier('Choisissez un fichier CSV.', 'danger'); return; }
-              const txt = await f.text();
-              const rows = txt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-              if (rows.length < 2) { notifier('Fichier vide.', 'danger'); return; }
-              const sep = rows[0].includes(';') ? ';' : ',';
-              const lignes = rows.slice(1).map((r) => {
-                const c = r.split(sep).map((x) => x.replace(/^"|"$/g, '').trim());
-                return {
-                  expediteur: c[0] || '', adresse: c[1] || '', contenu: c[2] || '',
-                  poids_kg: c[3] || '', code: c[4] || '', creneau_debut: c[5] || '',
-                  creneau_fin: c[6] || '', email: c[7] || '', consigne: c[8] || '',
-                };
-              });
-              try {
-                const rep = await apiRequest('demandes.importer', { date: jour, lignes });
-                notifier(`${rep.importees} unité(s) importée(s) dans ${rep.demandes} demande(s).`);
-                overlay.remove();
-                void charger();
-              } catch (e) {
-                notifier(e?.message || 'Import impossible.', 'danger');
-              }
-            },
-          },
-        }),
+        btnImporter,
       ]),
     ]),
   ]);

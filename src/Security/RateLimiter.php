@@ -9,8 +9,10 @@ final class RateLimiter
     private const WINDOW_SECONDS = 60;
     private int $lastRetryAfter = 0;
 
-    public function __construct(private readonly string $directory)
-    {
+    public function __construct(
+        private readonly string $directory,
+        private readonly int $windowSeconds = self::WINDOW_SECONDS,
+    ) {
     }
 
     /** Délai conseillé en secondes avant de réessayer après un refus (429). */
@@ -52,14 +54,15 @@ final class RateLimiter
             $timestamps = is_array($timestamps) ? $timestamps : [];
 
             $now = time();
+            $window = max(1, $this->windowSeconds);
             $recent = array_values(array_filter(
                 $timestamps,
                 static fn (mixed $timestamp): bool => is_int($timestamp)
-                    && $timestamp > $now - self::WINDOW_SECONDS
+                    && $timestamp > $now - $window
             ));
 
             if (count($recent) >= $limit) {
-                $this->lastRetryAfter = max(1, ($recent[0] + self::WINDOW_SECONDS) - $now);
+                $this->lastRetryAfter = max(1, ($recent[0] + $window) - $now);
                 return false;
             }
 

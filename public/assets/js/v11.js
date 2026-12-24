@@ -66,7 +66,14 @@ export function normalizeContact(place) {
 
 /** Champs D3 recopiés d'un lieu vers un arrêt : nom et contact suivent le point partout. */
 export function placeContact(place) {
-  return { nom: normalizePlaceName(place?.nom), ...normalizeContact(place) };
+  const emailDem = String(place?.demande_email ?? '').trim().slice(0, 160);
+  const consigneDem = String(place?.demande_consigne ?? '').trim().slice(0, 200);
+  return {
+    nom: normalizePlaceName(place?.nom),
+    ...normalizeContact(place),
+    ...(emailDem ? { demande_email: emailDem } : {}),
+    ...(consigneDem ? { demande_consigne: consigneDem } : {}),
+  };
 }
 
 /** Téléphone français ou italien plausible ; un numéro douteux est signalé, jamais refusé. */

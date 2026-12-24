@@ -223,7 +223,7 @@ if ($action !== 'ping') {
         (bool) Config::get('app.allow_test_tunnels', false)
     );
     $originPasses = match ($action) {
-        'traffic.tile', 'medias.get', 'lettrevoiture.pdf', 'facture.pdf' => $originGuard->passesImage($request),
+        'traffic.tile', 'medias.get', 'lettrevoiture.pdf', 'facture.pdf', 'bordereaux.pdf', 'demandes.modele' => $originGuard->passesImage($request),
         'medias.upload', 'produits.import.analyser' => $originGuard->passesMultipart($request),
         default => $originGuard->passes($request),
     };

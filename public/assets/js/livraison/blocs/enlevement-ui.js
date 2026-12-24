@@ -218,7 +218,7 @@ export function rendreEnlevement(action, contexte, { sauverColis }) {
     className: 'lv-pill en-btn-scan',
     on: {
       click: async () => {
-        const { ouvrirScannerSerie } = await import('../scanner.js');
+        const { ouvrirScannerSerie } = await import('../scan.js');
         const stops = tour?.stops ?? [];
         await ouvrirScannerSerie({
           titre: 'Scanner une unité',
