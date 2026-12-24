@@ -1,5 +1,11 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.4] — 2026-12-24
+
+**Migration `030_palettes` à appliquer.** Non testée.
+
+### Nouveau : activité Messagerie palettes (en cours de développement)
+
 ## [1.7.0.3] — 2026-12-24
 
 Assets en `v274`. **Migration `029_pharmacie` à appliquer.** Non testée.
