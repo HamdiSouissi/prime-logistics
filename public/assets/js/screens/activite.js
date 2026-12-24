@@ -49,6 +49,18 @@ function texte(titre, sous) {
 let enCours = false;
 let rechargementDemande = false;
 
+/** Alerte en fenêtre (et non dans l'île) : `corps` vide force la fenêtre de 420 px. */
+function alerte(titre, message, boutons) {
+  ouvrirAlerte({ icone: 'aucune', titre, message, corps: [], largeur: 420, boutons });
+}
+
+function alerterTourneesEnCours() {
+  alerte('Des tournées sont en cours', 'L’activité pourra être changée une fois toutes les tournées terminées.', [
+    { libelle: 'Fermer', role: 'cancel' },
+    { libelle: 'Voir En direct', role: 'default', onClick: () => { setState({ screen: SCREENS.EN_DIRECT, enDirectDetailId: null }); } },
+  ]);
+}
+
 /** Enregistre l'activité ; renvoie false en cas d'échec. */
 async function enregistrer(activite) {
   if (enCours) return false;
@@ -60,9 +72,8 @@ async function enregistrer(activite) {
     notifierBureau(`Type d’activité enregistré : ${activite.nom}`);
     return true;
   } catch (err) {
-    notifierBureau(err?.code === 'TOURNEES_EN_COURS'
-      ? 'Une tournée est en cours. Changez d’activité une fois toutes les tournées terminées.'
-      : formaterErreurApi(err, 'Impossible d’enregistrer le type d’activité.'), { ton: 'danger' });
+    if (err?.code === 'TOURNEES_EN_COURS') alerterTourneesEnCours();
+    else notifierBureau(formaterErreurApi(err, 'Impossible d’enregistrer le type d’activité.'), { ton: 'danger' });
     return false;
   } finally {
     enCours = false;
@@ -77,14 +88,10 @@ function choisir(activite, root) {
     void appliquer();
     return;
   }
-  ouvrirAlerte({
-    titre: `Passer à « ${activite.nom} » ?`,
-    message: 'Les prochaines livraisons suivront ce déroulé. Vos points, vos tournées et votre historique sont conservés.',
-    boutons: [
-      { libelle: 'Annuler', role: 'cancel' },
-      { libelle: 'Changer d’activité', onClick: () => { void appliquer(); } },
-    ],
-  });
+  alerte(`Passer à « ${activite.nom} » ?`, 'Les prochaines livraisons suivront ce déroulé. Vos points, vos tournées et votre historique sont conservés.', [
+    { libelle: 'Annuler', role: 'cancel' },
+    { libelle: 'Changer d’activité', role: 'default', onClick: () => { void appliquer(); } },
+  ]);
 }
 
 function ligneActivite(activite, root, deposeCochee) {
@@ -166,11 +173,14 @@ export function renderActivite(root) {
 
   const tb = barreTitre({ titre: 'Type d’activité' });
 
-  const ligneType = (type, glyphe, ton) => el('div', { className: 'ac-row' }, [
-    carre(glyphe, ton),
-    texte(courante.types?.[type]?.nom ?? ''),
-    el('span', { className: 'ac-val', text: resume[type] ? `${resume[type].nom} · ${resume[type].etapes} étapes` : '' }),
-  ]);
+  // Protocoles par type de point, résumés en une ligne.
+  const types = ['magasin', 'boutique'].filter((type) => resume[type]);
+  const nomType = (type) => courante.types?.[type]?.nom ?? '';
+  const memeNombre = types.length > 0 && types.every((type) => resume[type].etapes === resume[types[0]].etapes);
+  const sousParametres = memeNombre
+    ? `${types.map(nomType).join(' et ')} · ${resume[types[0]].etapes} étapes${types.length > 1 ? ' chacun' : ''}`
+    : types.map((type) => `${nomType(type)} · ${resume[type].etapes} étapes`).join(', ') || 'Étapes obligatoires, motifs, photos';
+  const deroule = [...new Set(types.map((type) => `${resume[type].nom} · ${resume[type].etapes} étapes`))].join(', ');
 
   const corps = el('div', { className: 'win-body ac-body' }, [
     el('p', { className: 'ac-intro', text: 'Choisissez comment vos chauffeurs livrent. Le déroulé de chaque livraison s’adapte à ce choix.' }),
@@ -179,14 +189,14 @@ export function renderActivite(root) {
       ...activites.map((a) => ligneActivite(a, root, deposeCochee)),
       cfg?.depose_disponible ? ligneDepose(root, deposeCochee) : null,
     ].filter(Boolean)),
-    el('p', { className: 'ac-cap', text: 'INCLUS DANS CETTE ACTIVITÉ' }),
+    el('p', { className: 'ac-cap', text: `INCLUS AVEC ${deposeCochee ? 'DÉPOSE' : String(courante.nom ?? '').split(' · ')[0].toLocaleUpperCase('fr')}` }),
     el('div', { className: 'ac-gc' }, inclus.map((t) => el('div', { className: 'ac-row ac-row--inclus' }, [
       svg(SVG_COCHE_VERTE),
       el('span', { className: 'ac-txt', text: t }),
     ]))),
-    el('p', { className: 'ac-cap', text: 'PROTOCOLE PAR TYPE DE POINT' }),
-    el('div', { className: 'ac-gc' }, [ligneType('magasin', 'magasin', 'noir'), ligneType('boutique', 'boutique', 'gris')]),
-    deposeCochee ? null : el('div', { className: 'ac-gc' }, [
+    deposeCochee ? el('div', { className: 'ac-gc' }, [
+      el('div', { className: 'ac-row ac-row--haute' }, [carre('reglages', 'gris'), texte('Déroulé', deroule)]),
+    ]) : el('div', { className: 'ac-gc' }, [
       el('button', {
         type: 'button',
         className: 'ac-row',
@@ -199,7 +209,7 @@ export function renderActivite(root) {
             setState({ screen: SCREENS.PARAMETRES_LIVRAISON });
           },
         },
-      }, [carre('reglages', 'bleu'), texte('Paramètres de livraison', 'Étapes obligatoires, motifs, photos'), svg(SVG_CHEVRON)]),
+      }, [carre('reglages', 'bleu'), texte('Paramètres de livraison', sousParametres), svg(SVG_CHEVRON)]),
     ]),
   ]);
 

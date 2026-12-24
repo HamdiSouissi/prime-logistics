@@ -512,3 +512,10 @@ label.co-bloc>.co-titre{margin:2px 4px 6px}
 .co-fiche-autres{margin-top:8px}
 .co-remise__texte{padding:10px 6px 4px}
 .co-remise__mode{font-weight:600}
+/* V1.7.0.1 Design Colis — Type d'activité */
+[data-ecran="activite"] .ac-row--haute .ac-sq{flex:0 0 34px;height:34px;border-radius:9px}
+[data-ecran="activite"] .ac-row--haute .ac-titre{font-weight:600;white-space:normal}
+[data-ecran="activite"] .ac-row--haute .ac-sous{font-size:13px;color:#545458;white-space:normal}
+[data-ecran="activite"] .ac-row--haute[aria-checked="true"]{background:rgba(255,255,255,.75)}
+[data-ecran="activite"] .ac-row--haute .ac-rond{width:24px;height:24px;border-radius:12px;box-shadow:inset 0 0 0 1.5px rgba(60,60,67,.45)}
+.lg-alert__icon--aucune{display:none}

@@ -2,13 +2,14 @@
 
 ## [1.7.0.1] — 2026-12-24
 
-Assets en `v262`. **Migration `026_activites_unites` à appliquer.** Non testée.
+Assets en `v263`. **Migration `026_activites_unites` à appliquer.** Non testée.
 
 - Socle des activités : le type d'activité règle les libellés, les durées, les motifs, les modules affichés et les protocoles de livraison.
 - Nouveau type « Colis · dernier kilomètre » (forfait Pro ou plus) : points « Professionnel » et « Particulier », modes de remise, photo ou signature selon le mode.
 - Chauffeur : scan en continu (code-barres, QR Code, DataMatrix), colis pointés au chargement et à la livraison, colis à ramener en fin de tournée, tout hors ligne après la première lecture.
 - Bureau : écran « Colis » (ajout, replanification, création des tournées), import d'un fichier avec colis, fiche et PDF, suivi en direct, lettre de voiture.
 - Purge : les colis de plus de 12 mois sont supprimés.
+- Design Colis : écrans du chauffeur (chargement, scan, remise, fin de tournée, fiche) et du bureau (Colis, ajout, import, fiche, En direct, type d'activité) alignés sur les maquettes.
 - « Produits frais en magasin » est inchangé ; les autres activités restent à venir.
 
 Correctifs après relecture :

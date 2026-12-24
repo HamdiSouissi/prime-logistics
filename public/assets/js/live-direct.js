@@ -9,6 +9,7 @@ import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
+import { utilise } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
@@ -506,8 +507,150 @@ function bandeauHorsLigne() {
   ]);
 }
 
+/* ------------------------------------------------------------------ V1.7.0.1 : activité Colis */
+
+/** Colis des arrêts, sans doublon de code. */
+function colisDeTournees(tours) {
+  const parCode = new Map();
+  for (const tour of tours) for (const a of tour.arrets ?? []) for (const c of a.colis ?? []) parCode.set(c.code, c);
+  return [...parCode.values()];
+}
+
+const nbRemis = (colis) => colis.filter((c) => c.statut === 'livre').length;
+
+function etatColis(tour) {
+  if (tour.statut === 'terminee') return el('span', { className: 'lv-tag t-n', text: 'Terminée' });
+  if (tour.en_pause) {
+    const pause = pastilleEcart(tour);
+    pause.classList.add('co-pause');
+    return pause;
+  }
+  const ecart = tour.ecart_min;
+  if (ecart === null || ecart === undefined) return null;
+  if (estEnRetard(ecart)) return el('span', { className: 'lv-tag t-o', text: `Retard ${formaterDuree(ecart)}` });
+  const texte = texteEcart(ecart);
+  return texte ? el('span', { className: 'lv-tag t-g', text: texte }) : null;
+}
+
+function carteTourneeColis(tour, onClick) {
+  const couleur = couleurPour(tour);
+  const arrets = [...(tour.arrets ?? [])].sort((a, b) => a.position - b.position);
+  const colis = colisDeTournees([tour]);
+  const remis = nbRemis(colis);
+  const faits = Number(tour.compteurs?.livres || 0) + Number(tour.compteurs?.echecs || 0) + Number(tour.compteurs?.sautes || 0);
+  const total = Number(tour.compteurs?.total || 0);
+  const echecs = Number(tour.compteurs?.echecs || 0);
+  const courant = arrets.find((a) => a.statut === 'a_venir');
+
+  let ligne = '';
+  if (tour.statut === 'terminee') ligne = `Terminée à ${heureCourte(tour.fin_reelle)}`;
+  else if (tour.statut === 'pas_partie') ligne = tour.depart_prevu ? `Départ prévu ${heureCourte(tour.depart_prevu)}` : 'Pas encore partie';
+  else if (courant) {
+    const arrive = Boolean(courant.arrivee_reelle) && !courant.fin_sur_place;
+    ligne = [`${arrive ? 'Chez' : 'Vers'} ${courant.nom}`, String(courant.adresse ?? '').split(',')[0]].filter(Boolean).join(' · ');
+  }
+  const plus = [
+    echecs > 0 ? `${echecs} échec${echecs > 1 ? 's' : ''}` : null,
+    tour.statut === 'en_cours' && tour.fin_prevue ? `fin prévue ~${heureCourte(tour.fin_prevue)}` : null,
+  ].filter(Boolean).join(' · ');
+  const enAttente = arrets.reduce((acc, a) => acc + (a.livraison
+    ? Math.max(0, Number(a.livraison.medias_declares || 0) - Number(a.livraison.medias_recus || 0)) : 0), 0);
+
+  const barre = el('i');
+  barre.style.width = `${colis.length ? Math.round((remis / colis.length) * 100) : 0}%`;
+  barre.style.background = couleur;
+  const pastille = el('i', { className: 'co-tour__point', attrs: { 'aria-hidden': 'true' } });
+  pastille.style.background = couleur;
+  const enRetard = !tour.en_pause && tour.statut === 'en_cours' && couleurHaloEcart(tour.ecart_min) !== null;
+
+  return el('button', {
+    type: 'button',
+    className: `gc sd-card co-tour${enRetard ? ' sd-card--late' : ''}${onClick ? '' : ' sd-card--static'}`,
+    attrs: { title: tour.tournee_type?.nom ?? 'Tournée' },
+    on: onClick ? { click: onClick } : {},
+  }, [
+    el('span', { className: 'co-tour__tete' }, [
+      pastille,
+      el('b', { className: 'ell', text: nomCourt(tour.chauffeur?.nom) || tour.tournee_type?.nom || 'Tournée' }),
+      etatColis(tour),
+    ]),
+    ligne ? el('span', { className: 'co-tour__ligne', text: ligne }) : null,
+    el('span', { className: 'co-tour__barre', attrs: { 'aria-hidden': 'true' } }, [barre]),
+    el('span', { className: 'co-tour__pied' }, [
+      el('span', {}, [el('b', { text: `${remis}/${colis.length}` }), document.createTextNode(' colis')]),
+      el('span', { text: `${faits} sur ${total} arrêts` }),
+    ]),
+    plus ? el('span', { className: 'co-tour__plus', text: plus }) : null,
+    enAttente > 0 ? el('span', { className: 'sd-card__sync' }, [
+      iconeLv('fleche-haut', { taille: 12, couleur: '#0A6CE0', epaisseur: 2.4 }),
+      document.createTextNode(`${enAttente} photo${enAttente > 1 ? 's' : ''} en cours d'envoi`),
+    ]) : null,
+  ].filter(Boolean));
+}
+
+/** Cinq arrêts finis au plus, du plus récent au plus ancien (réponse live.today déjà reçue). */
+function derniersEvenements(liste) {
+  const finis = liste.flatMap((tour) => (tour.arrets ?? [])
+    .filter((a) => a.fin_sur_place && (a.statut === 'livre' || a.statut === 'echec'))
+    .map((a) => ({ tour, a })))
+    .sort((x, y) => String(y.a.fin_sur_place).localeCompare(String(x.a.fin_sur_place)))
+    .slice(0, 5);
+  if (finis.length === 0) return [];
+  const resultat = (a) => {
+    if (a.statut === 'echec') return ['t-r', 'Échec'];
+    const colis = a.colis ?? [];
+    const refuses = colis.filter((c) => c.statut === 'refuse' || c.statut === 'avarie').length;
+    if (refuses > 0) return ['t-r', `${refuses} non accepté${refuses > 1 ? 's' : ''}`];
+    const remis = nbRemis(colis);
+    return ['t-g', colis.length ? `${remis} remis` : 'Livré'];
+  };
+  return [
+    el('div', { className: 'co-titre' }, [el('span', { text: 'DERNIERS ÉVÉNEMENTS' })]),
+    el('div', { className: 'gc co-evts' }, finis.map(({ tour, a }) => {
+      const [ton, texte] = resultat(a);
+      return el('div', { className: 'co-evt' }, [
+        el('span', { className: 'num co-evt__heure', text: heureCourte(a.fin_sur_place) }),
+        el('span', { className: 'co-evt__corps' }, [
+          el('span', { className: 'co-evt__point ell', text: a.nom }),
+          el('span', { className: 'sub ell', text: [nomCourt(tour.chauffeur?.nom), a.motif_echec].filter(Boolean).join(' · ') }),
+        ]),
+        el('span', { className: `lv-tag ${ton}`, text: texte }),
+      ]);
+    })),
+  ];
+}
+
+function contenuFenetreColis(liste, { horsLigne, onClickTour }) {
+  const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
+  const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
+  const colis = colisDeTournees(liste);
+  const toutesTerminees = liste.length > 0 && liste.every((tour) => tour.statut === 'terminee');
+  const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
+    el('small', { text: libelle }),
+    el('b', { className: classe, text: valeur }),
+  ]);
+  const cartes = [...enCours, ...pasParties].map((tour) => carteTourneeColis(tour, onClickTour ? () => onClickTour(tour) : null));
+  return [
+    el('div', { className: 'gc co-chiffres co-direct__chiffres' }, [
+      chiffre('Colis remis', `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
+      chiffre('À ramener', String(colis.filter((c) => ['retour', 'refuse', 'avarie'].includes(c.statut)).length), 'is-brun'),
+      chiffre('En cours', String(enCours.length)),
+    ]),
+    horsLigne ? bandeauHorsLigne() : null,
+    cartes.length > 0 ? el('div', { className: 'co-titre' }, [el('span', { text: 'TOURNÉES EN COURS' })]) : null,
+    el('div', { className: 'sd-list' }, cartes.length > 0
+      ? cartes
+      : [el('div', {
+        className: 'gc sd-empty',
+        text: toutesTerminees ? 'Toutes les tournées du jour sont terminées.' : 'Aucune tournée prévue pour aujourd’hui.',
+      })]),
+    ...derniersEvenements(liste),
+  ].filter(Boolean);
+}
+
 /** Corps de la fenêtre basse : chiffres + cartes des tournées. */
 function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
+  if (utilise('unites')) return contenuFenetreColis(liste, { horsLigne, onClickTour });
   const chiffres = chiffresDirect(liste);
   const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
   const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
