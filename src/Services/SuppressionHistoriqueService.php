@@ -180,8 +180,17 @@ final class SuppressionHistoriqueService
             "SELECT id FROM chargements WHERE tournee_id = ? AND entreprise_id = ? AND statut = 'valide' FOR UPDATE"
         );
         $charg->execute([$tourneeId, $this->entrepriseId]);
+        if ($charg->fetchColumn() !== false) {
+            return true;
+        }
+        // V1.7.0.3 : une tournée qui porte un signalement se garde.
+        if (!\PrimeLogistics\Repositories\SignalementsRepository::tablePresente($this->pdo)) {
+            return false;
+        }
+        $signal = $this->pdo->prepare('SELECT id FROM signalements WHERE tournee_id = ? AND entreprise_id = ? FOR UPDATE');
+        $signal->execute([$tourneeId, $this->entrepriseId]);
 
-        return $charg->fetchColumn() !== false;
+        return $signal->fetchColumn() !== false;
     }
 
     /** Supprime les lignes `medias` de la tournée (livraisons et chargement) et retient leurs fichiers. */

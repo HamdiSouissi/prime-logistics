@@ -15,7 +15,7 @@ final class GardeForfait
     /** Envois de terrain : jamais refusés à cause du forfait, d'une date ou d'une désactivation. */
     private const TERRAIN = [
         'tours.sync', 'tours.position', 'chargement.enregistrer', 'livraison.enregistrer',
-        'livraison.verrouiller', 'medias.upload', 'compte.domicile',
+        'livraison.verrouiller', 'medias.upload', 'compte.domicile', 'signalements.envoyer', 'unites.rendre',
     ];
     /** Envois du chauffeur gardés dans la file du téléphone : même protection. */
     private const TERRAIN_CHAUFFEUR = ['affectations.reorder', 'affectations.reorder.reset', 'produits.save'];

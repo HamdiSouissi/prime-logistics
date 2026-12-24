@@ -1,0 +1,288 @@
+<?php
+declare(strict_types=1);
+
+use PrimeLogistics\Config;
+use PrimeLogistics\Http\Request;
+use PrimeLogistics\Http\Response;
+use PrimeLogistics\Repositories\PushAbonnementsRepository;
+use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\SignalementsRepository;
+use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Services\ScheduleFileService;
+use PrimeLogistics\Services\WebPushService;
+use PrimeLogistics\Support\Logger;
+
+/** V1.7.0.3 — API métier : signalements de terrain et bacs rendus au dépôt. */
+
+$signalUuid = static fn (mixed $v): ?string => is_string($v) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $v) === 1
+    ? strtolower($v) : null;
+
+$signalRepo = static function (\PDO $pdo, array $session): SignalementsRepository {
+    return new SignalementsRepository($pdo, (string) $session['entreprise_id']);
+};
+
+/** Notification aux admins et dispatchers ; « prevenu » n'est noté que si un envoi a réussi. */
+$signalPrevenir = static function (\PDO $pdo, string $entrepriseId, string $auteurId, array $s): void {
+    $pushConfig = (array) Config::get('push', []);
+    if (empty($pushConfig['enabled'])) {
+        return;
+    }
+    $titre = $s['type'] === 'temperature' ? 'Température hors plage' : 'Scellé rompu ou absent';
+    $corps = implode(' · ', array_filter([
+        $s['chauffeur_nom'],
+        $s['lieu_nom'] ?? 'Chargement au dépôt',
+        $s['valeur'] !== null ? str_replace('.', ',', (string) (float) $s['valeur']) . ' °C' : null,
+    ]));
+    WebPushService::planifier(static function () use ($pdo, $entrepriseId, $pushConfig, $auteurId, $s, $titre, $corps): void {
+        $st = $pdo->prepare(
+            "SELECT p.id, p.user_id, p.endpoint, p.p256dh, p.auth, p.appareil, p.echecs, p.erreurs
+             FROM push_abonnements p JOIN utilisateurs u ON u.id = p.user_id AND u.entreprise_id = p.entreprise_id
+             WHERE p.entreprise_id = ? AND p.user_id <> ? AND u.actif = 1 AND u.role IN ('admin', 'dispatcher')"
+        );
+        $st->execute([$entrepriseId, $auteurId]);
+        $sujet = 'signal-' . substr(str_replace('-', '', (string) $s['id']), 0, 12);
+        $service = new WebPushService(new PushAbonnementsRepository($pdo, $entrepriseId), $pushConfig, null, new Logger(__DIR__ . '/../../../storage/logs'));
+        $resultats = $service->envoyerAbonnements($st->fetchAll(\PDO::FETCH_ASSOC), [
+            'id' => (string) $s['id'], 'title' => $titre, 'body' => $corps,
+            'url' => '/?ecran=signalements', 'tag' => $sujet, 'topic' => $sujet,
+        ]);
+        foreach ($resultats as $r) {
+            if (($r['status'] ?? 0) >= 200 && ($r['status'] ?? 0) < 300) {
+                (new SignalementsRepository($pdo, $entrepriseId))->ajouterSuivi((string) $s['id'], 'prevenu', null, 'Bureau prévenu');
+                break;
+            }
+        }
+    });
+};
+
+$router->register('signalements.envoyer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalUuid, $signalRepo, $signalPrevenir): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $p = $request->json();
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $userId = (string) $session['utilisateur']['id'];
+    $id = $signalUuid($p['id'] ?? null);
+    $tourneeId = $signalUuid($p['tournee_id'] ?? null);
+    $arretId = $signalUuid($p['arret_id'] ?? null);
+    $type = in_array($p['type'] ?? null, ['temperature', 'scelle'], true) ? (string) $p['type'] : null;
+    $moment = in_array($p['moment'] ?? null, ['chargement', 'livraison'], true) ? (string) $p['moment'] : null;
+    if ($id === null || $tourneeId === null || $type === null || $moment === null) {
+        Response::error('INVALID_REPORT', 'Signalement invalide.', 400);
+    }
+
+    $st = $pdo->prepare(
+        'SELECT t.chauffeur_id, tt.nom AS tournee_nom, u.nom AS chauffeur_nom
+         FROM tournees t
+         LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
+         LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
+         WHERE t.entreprise_id = ? AND t.id = ?'
+    );
+    $st->execute([$entrepriseId, $tourneeId]);
+    $tournee = $st->fetch(\PDO::FETCH_ASSOC);
+    if ($tournee === false) {
+        Response::error('TOUR_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    if ((string) $tournee['chauffeur_id'] !== $userId) {
+        Response::error('FORBIDDEN', 'Cette tournée ne vous appartient pas.', 403);
+    }
+
+    $arret = null;
+    if ($arretId !== null) {
+        $st = $pdo->prepare(
+            'SELECT a.id, a.lieu_id, a.position, COALESCE(l.nom, a.lieu_nom) AS lieu_nom
+             FROM arrets a LEFT JOIN lieux l ON l.id = a.lieu_id AND l.entreprise_id = a.entreprise_id
+             WHERE a.entreprise_id = ? AND a.tournee_id = ? AND a.id = ?'
+        );
+        $st->execute([$entrepriseId, $tourneeId, $arretId]);
+        $arret = $st->fetch(\PDO::FETCH_ASSOC) ?: null;
+    }
+
+    // Une valeur douteuse est ignorée : la preuve n'est jamais refusée.
+    $decimal = static fn (mixed $v): ?string => (is_int($v) || is_float($v)) && $v >= -60 && $v <= 60 ? number_format((float) $v, 1, '.', '') : null;
+    $texte = static fn (mixed $v, int $max): ?string => is_string($v) && trim($v) !== '' ? mb_substr(trim($v), 0, $max) : null;
+    $bacs = array_slice(array_values(array_filter(array_map(
+        static fn (mixed $c): ?string => $texte($c, 64),
+        is_array($p['bacs'] ?? null) ? $p['bacs'] : []
+    ))), 0, 500);
+    $instant = is_string($p['releve_le'] ?? null) ? strtotime($p['releve_le']) : false;
+    $champs = [
+        'valeur' => $type === 'temperature' ? $decimal($p['valeur'] ?? null) : null,
+        'decision' => in_array($p['decision'] ?? null, ['refuse', 'accepte', 'laisse'], true) ? (string) $p['decision'] : null,
+        'note' => $texte($p['note'] ?? null, 200),
+        'bacs' => (string) json_encode($bacs, JSON_UNESCAPED_UNICODE),
+        'media_id' => $signalUuid($p['media_id'] ?? null),
+    ];
+    $auteur = (string) ($tournee['chauffeur_nom'] ?? $session['utilisateur']['nom'] ?? '');
+    $identite = [
+        'id' => $id, 'type' => $type, 'moment' => $moment, 'tournee_id' => $tourneeId,
+        'arret_id' => $arret['id'] ?? null, 'lieu_id' => $arret['lieu_id'] ?? null, 'chauffeur_id' => $userId,
+        'livraison_id' => $signalUuid($p['livraison_id'] ?? null), 'chargement_id' => $signalUuid($p['chargement_id'] ?? null),
+        'lieu_nom' => $texte($arret['lieu_nom'] ?? null, 160), 'tournee_nom' => $tournee['tournee_nom'] ?? 'Tournée libre',
+        'chauffeur_nom' => $tournee['chauffeur_nom'], 'arret_position' => isset($arret['position']) ? (int) $arret['position'] : null,
+        'zone' => $texte($p['zone'] ?? null, 40), 'zone_libelle' => $texte($p['zone_libelle'] ?? null, 40),
+        'seuil_min' => $decimal($p['seuil_min'] ?? null), 'seuil_max' => $decimal($p['seuil_max'] ?? null),
+        'releve_le' => date('Y-m-d H:i:s', $instant === false ? time() : $instant),
+    ];
+    $repo = $signalRepo($pdo, $session);
+    $nouveau = null;
+
+    Repository::enTransaction($pdo, static function () use ($repo, $id, $userId, $identite, $champs, $auteur, &$nouveau): void {
+        $existant = $repo->trouver($id);
+        if ($existant === null) {
+            if ($repo->idPris($id)) {
+                (new Logger(__DIR__ . '/../../../storage/logs'))->log('warning', 'signalement : identifiant d’une autre entreprise', ['id' => $id]);
+
+                return;
+            }
+            $nouveau = $identite + $champs;
+            $repo->creer($nouveau);
+            $repo->ajouterSuivi($id, 'signale', $auteur, null, $nouveau['releve_le']);
+
+            return;
+        }
+        if ((string) $existant['chauffeur_id'] !== $userId) {
+            return;
+        }
+        $avant = $existant['valeur'] === null ? null : number_format((float) $existant['valeur'], 1, '.', '');
+        $champs['valeur'] ??= $avant;
+        $ecarts = [];
+        if ($avant !== $champs['valeur']) {
+            $ecarts[] = 'Valeur ' . str_replace('.', ',', (string) $avant) . ' → ' . str_replace('.', ',', (string) $champs['valeur']) . ' °C';
+        }
+        if ((string) $existant['decision'] !== (string) $champs['decision']) {
+            $ecarts[] = 'Décision modifiée';
+        }
+        if ((string) $existant['note'] !== (string) $champs['note']) {
+            $ecarts[] = 'Note modifiée';
+        }
+        // Envoi répété à l'identique : rien ne change. Après la clôture, seul le suivi s'enrichit.
+        if ((string) $existant['statut'] !== 'clos') {
+            $repo->corriger($id, $champs);
+        }
+        if ($ecarts === []) {
+            return;
+        }
+        $detail = implode(' · ', $ecarts);
+        if ((string) $existant['statut'] === 'clos') {
+            // Une correction déjà notée (envoi répété) n'est pas ajoutée deux fois.
+            foreach ($repo->suivi($id) as $ligne) {
+                if ($ligne['genre'] === 'corrige' && $ligne['detail'] === $detail) {
+                    return;
+                }
+            }
+        }
+        $repo->ajouterSuivi($id, 'corrige', $auteur, $detail);
+    });
+
+    if ($nouveau !== null) {
+        $signalPrevenir($pdo, $entrepriseId, $userId, $nouveau);
+    }
+    Response::success(['id' => $id]);
+});
+
+$router->register('signalements.liste', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalRepo): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $page = max(1, (int) ($request->json()['page'] ?? 1));
+    $repo = $signalRepo($pdoDeSession($session), $session);
+    $lignes = $repo->liste($page);
+    Response::success([
+        'signalements' => array_map(SignalementsRepository::vue(...), $lignes),
+        'compteurs' => $repo->compteurs(),
+        'page' => $page,
+        'suite' => count($lignes) === SignalementsRepository::PAR_PAGE,
+    ]);
+});
+
+$router->register('signalements.ouvrir', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalRepo, $signalUuid): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $id = $signalUuid($request->json()['id'] ?? null);
+    $pdo = $pdoDeSession($session);
+    $repo = $signalRepo($pdo, $session);
+    $s = $id !== null ? $repo->trouver($id) : null;
+    if ($s === null) {
+        Response::error('REPORT_NOT_FOUND', 'Signalement introuvable.', 404);
+    }
+    // « Voir en tant que » : lecture seule, rien n'est écrit.
+    if (empty($session['apercu'])) {
+        $repo->ouvrir($id, (string) ($session['utilisateur']['nom'] ?? ''));
+        $s = $repo->trouver($id) ?? $s;
+    }
+    $telephone = null;
+    if ($s['chauffeur_id'] !== null) {
+        $st = $pdo->prepare('SELECT * FROM utilisateurs WHERE entreprise_id = ? AND id = ?');
+        $st->execute([(string) $session['entreprise_id'], $s['chauffeur_id']]);
+        $telephone = ($st->fetch(\PDO::FETCH_ASSOC) ?: [])['telephone'] ?? null;
+    }
+    Response::success([
+        'signalement' => SignalementsRepository::vue($s) + ['chauffeur_tel' => $telephone],
+        'suivi' => $repo->suivi($id),
+    ]);
+});
+
+$router->register('signalements.clore', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalRepo, $signalUuid): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $p = $request->json();
+    $id = $signalUuid($p['id'] ?? null);
+    $suite = is_string($p['suite'] ?? null) ? trim($p['suite']) : '';
+    if (mb_strlen($suite) < 3 || mb_strlen($suite) > 500) {
+        Response::error('INVALID_FOLLOWUP', 'Décrivez la suite donnée (3 à 500 caractères).', 400);
+    }
+    $repo = $signalRepo($pdoDeSession($session), $session);
+    if ($id === null || $repo->trouver($id) === null) {
+        Response::error('REPORT_NOT_FOUND', 'Signalement introuvable.', 404);
+    }
+    if (!$repo->clore($id, $suite, (string) ($session['utilisateur']['nom'] ?? ''))) {
+        Response::error('REPORT_CLOSED', 'Ce signalement est déjà clos.', 409);
+    }
+    Response::success(['id' => $id, 'statut' => 'clos']);
+});
+
+$router->register('signalements.export', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalRepo): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $repo = $signalRepo($pdoDeSession($session), $session);
+    $virgule = static fn (mixed $v): string => $v === null ? '' : str_replace('.', ',', (string) (float) $v);
+    $heure = static fn (?string $d): string => $d === null ? '' : (new \DateTimeImmutable($d))->format('d/m/Y H:i');
+    $propre = static fn (mixed $v): string => ScheduleFileService::neutraliserFormule((string) $v);
+    $table = [['Relevé le', 'Type', 'Moment', 'Point', 'Tournée', 'Chauffeur', 'Zone', 'Valeur (°C)', 'Plage (°C)', 'Bacs', 'Décision', 'Note', 'Statut', 'Suite donnée', 'Clos le', 'Clos par']];
+    foreach ($repo->tous() as $s) {
+        $table[] = [
+            $heure($s['releve_le']),
+            $s['type'] === 'temperature' ? 'Température hors plage' : 'Scellé rompu ou absent',
+            $s['moment'] === 'chargement' ? 'Chargement' : 'Livraison',
+            $propre($s['lieu_nom'] ?? 'Dépôt'), $propre($s['tournee_nom']), $propre($s['chauffeur_nom']), $propre($s['zone_libelle']),
+            $virgule($s['valeur']),
+            $s['seuil_min'] === null ? '' : $virgule($s['seuil_min']) . ' à ' . $virgule($s['seuil_max']),
+            $propre(implode(', ', json_decode((string) ($s['bacs'] ?? '[]'), true) ?: [])),
+            ['refuse' => 'Bacs refusés', 'accepte' => 'Accepté avec signalement', 'laisse' => 'Laissé au dépôt'][$s['decision']] ?? '',
+            $propre($s['note']),
+            ['nouveau' => 'Nouveau', 'en_cours' => 'En cours', 'clos' => 'Clos'][$s['statut']] ?? '',
+            $propre($s['suite']), $heure($s['clos_le']), $propre($s['clos_par_nom']),
+        ];
+    }
+    try {
+        $octets = (new ScheduleFileService())->buildXlsx($table);
+    } catch (\RuntimeException $erreur) {
+        Response::error('EXCEL_UNAVAILABLE', $erreur->getMessage(), 422);
+    }
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Length: ' . strlen($octets));
+    header('Content-Disposition: attachment; filename="signalements-' . date('Y-m-d') . '.xlsx"');
+    header('Cache-Control: private, no-store');
+    echo $octets;
+    exit;
+});
+
+$router->register('unites.rendre', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalUuid): void {
+    $session = $sessionOuRefusee(['chauffeur']);
+    $p = $request->json();
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+    $tourneeId = $signalUuid($p['tournee_id'] ?? null);
+    $ids = is_array($p['ids'] ?? null) ? array_slice(array_values(array_unique(array_filter(array_map($signalUuid, $p['ids'])))), 0, 500) : [];
+    $st = $pdo->prepare('SELECT 1 FROM tournees WHERE entreprise_id = ? AND id = ? AND chauffeur_id = ?');
+    $st->execute([$entrepriseId, $tourneeId, (string) $session['utilisateur']['id']]);
+    if ($tourneeId === null || $st->fetchColumn() === false) {
+        Response::error('TOUR_NOT_FOUND', 'Tournée introuvable.', 404);
+    }
+    Response::success(['rendus' => (new UnitesRepository($pdo, $entrepriseId))->rendre($tourneeId, $ids)]);
+});
