@@ -659,7 +659,7 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
           el('span', { className: 'lv-scan__txt' }, [
             el('span', { className: 'lv-scan__etat', text: resultat.titre }),
             resultat.detail ? el('strong', { text: resultat.detail }) : null,
-            el('span', { className: 'lv-mono', text: formaterCode(code) }),
+            el('span', { className: 'lv-mono', text: resultat.code ?? formaterCode(code) }),
           ]),
         ]),
         actions.length ? el('div', { className: 'lv-scan__actions' }, actions.map((action) => el('button', {

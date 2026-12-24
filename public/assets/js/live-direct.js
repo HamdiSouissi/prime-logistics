@@ -9,7 +9,7 @@ import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
-import { estOuvert, motUnite, titreUnite } from './activite-config.js';
+import { accord, estOuvert, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { encadreNouveau, ouvrirSignalement } from './screens/signalements.js';
@@ -618,7 +618,7 @@ function derniersEvenements(liste, signalements = []) {
     const refuses = colis.filter((c) => c.statut === 'refuse' || c.statut === 'avarie').length;
     if (refuses > 0) return ['t-r', `${refuses} non accepté${refuses > 1 ? 's' : ''}`];
     const remis = nbRemis(colis);
-    return ['t-g', colis.length ? `${remis} remis` : 'Livré'];
+    return ['t-g', colis.length ? `${remis} ${accord('remis', `livrée${remis > 1 ? 's' : ''}`)}` : 'Livré'];
   };
   return [
     el('div', { className: 'co-titre' }, [el('span', { text: 'DERNIERS ÉVÉNEMENTS' })]),
@@ -651,7 +651,7 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour, signalements = [] 
   const cartes = [...enCours, ...pasParties].map((tour) => carteTourneeColis(tour, onClickTour ? () => onClickTour(tour) : null));
   return [
     el('div', { className: 'gc co-chiffres co-direct__chiffres' }, [
-      chiffre(`${titreUnite()} remis`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
+      chiffre(`${titreUnite()} ${accord('remis', 'livrées')}`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
       avecSignalements
         ? chiffre('Signalements', String(duJour.length), duJour.length ? 'is-rouge' : '')
         : chiffre('À ramener', String(colis.filter((c) => ['retour', 'refuse', 'avarie'].includes(c.statut)).length), 'is-brun'),

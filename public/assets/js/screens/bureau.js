@@ -3,7 +3,7 @@
 // phrase d'explication et aucune donnée (jamais de chiffres fictifs).
 // « Points » rejoint le carnet des lieux au lot suivant du design.
 
-import { derouleActif, motUnite } from '../activite-config.js';
+import { accord, derouleActif, motUnite } from '../activite-config.js';
 import { boutonLettreVoiture, ouvrirLettreVoiture } from '../lettre-voiture.js';
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
@@ -125,7 +125,7 @@ function resumeColis(colis) {
   if (!colis?.length) return '';
   const nb = (statuts) => colis.filter((c) => statuts.includes(c.statut)).length;
   return [
-    `${nb(['livre'])}/${colis.length} ${motUnite(colis.length)} remis`,
+    `${nb(['livre'])}/${colis.length} ${motUnite(colis.length)} ${accord('remis', 'livrées')}`,
     nb(['refuse']) ? `${nb(['refuse'])} refusé` : '',
     nb(['avarie']) ? `${nb(['avarie'])} abîmé` : '',
     nb(['retour']) ? `${nb(['retour'])} à ramener` : '',

@@ -1,7 +1,7 @@
 // Bloc « scan_unites » : colis à charger ou à remettre.
 
 import { el } from '../../ui/dom.js';
-import { activiteCourante, majuscule, motUnite } from '../../activite-config.js';
+import { accord, activiteCourante, majuscule, motUnite, uniteActivite } from '../../activite-config.js';
 import {
   bacSaisi, etiquettePlage, motifRefus, noterRefusAutomatiques, oublierRefusAutomatique, refusAutomatiques,
   tagZone, texteRefus, zonesDe,
@@ -12,9 +12,11 @@ import { actionSurveillee, oublierSurveille, ouvrirBacSurveille } from './remise
 import { confirmerAction, enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../ui.js';
 import { ouvrirScannerSerie } from '../scan.js';
 import {
-  LIBELLES_STATUT, MOTIFS_AVEC_RAISON, ajouterUnite, chargerUnites, chercherParCode, completerUnite, detailColis,
-  majUnite, unitesDuPoint, unitesPourEnvoi, colisConcerne,
+  MOTIFS_AVEC_RAISON, ajouterUnite, chargerUnites, chercherParCode, completerUnite, detailColis,
+  etatStatut, majUnite, resoudreCode, unitesDuPoint, unitesPourEnvoi, colisConcerne,
 } from '../unites.js';
+import { codeCourt } from '../sscc.js';
+import { actionReserves, ouvrirReserve, reserveDe, retirerReserve } from './reserves.js';
 import { nomArret } from '../../v11.js';
 import { ligneRadio, titreSection } from './commun.js';
 
@@ -25,6 +27,23 @@ const mot = (n = 1) => motUnite(n);
 const Mot = () => majuscule(motUnite(1));
 
 const sauverColis = (contexte) => contexte.sauverColis();
+
+/** Code à l'écran : court pour une palette, sauf si deux de la liste finissent pareil. */
+const codeAffiche = (unite, liste, definition) => (uniteActivite(definition).nature === 'palette'
+  ? codeCourt(unite.code, (liste ?? []).map((u) => u.code)) : unite.code);
+
+/** « 610 kg » : total des unités, chaîne vide si aucun poids n'est connu. */
+function poidsTotal(liste) {
+  const grammes = liste.reduce((somme, u) => somme + (Number(u.poids_g) || 0), 0);
+  return grammes > 0 ? `${Math.round(grammes / 1000).toLocaleString('fr-FR')} kg` : '';
+}
+
+/** « 5 remis sur 6 » ; avec les poids : « 5 sur 6 · 2 345 kg ». */
+function bilanRemis(liste) {
+  const remis = liste.filter((u) => u.statut === 'livre');
+  if (!uniteActivite().poids) return `${remis.length} remis sur ${liste.length}`;
+  return [`${remis.length} sur ${liste.length}`, poidsTotal(remis)].filter(Boolean).join(' · ');
+}
 
 /** Un bac surveillé ne devient « Remis » que par sa propre remise signée. */
 const aSigner = (contexte, unite) => Boolean(unite.surveille && actionSurveillee(contexte.etape));
@@ -46,21 +65,26 @@ async function changerColis(contexte, unite, champs) {
   dessiner();
 }
 
-function tagColis(unite) {
+function tagColis(unite, contexte = null) {
   // « Chargé » ou « attendu » = encore à remettre sur cette feuille.
-  if (unite.statut === 'attendu' || unite.statut === 'charge') return el('span', { className: 'lv-tag t-n', text: 'À remettre' });
-  const etat = LIBELLES_STATUT[unite.statut] ?? LIBELLES_STATUT.attendu;
+  if (unite.statut === 'attendu' || unite.statut === 'charge') {
+    return el('span', { className: 'lv-tag t-n', text: uniteActivite().a_remettre ?? 'À remettre' });
+  }
+  // « Avec réserve » est un affichage : la palette reste livrée.
+  if (unite.statut === 'livre' && contexte && reserveDe(contexte, unite)) return el('span', { className: 'lv-tag t-o', text: 'Avec réserve' });
+  const etat = etatStatut(unite.statut);
   return el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte });
 }
 
 /** Lecture d'un code pendant la remise. */
-async function surCodeColis(contexte, code) {
+async function surCodeColis(contexte, brut) {
   const { tour, arret, nomDuPoint } = contexte;
+  const code = resoudreCode(tour, brut);
   const stops = tour?.stops ?? [];
   const lieuArret = () => `Arrêt ${stops.findIndex((s) => s.id === arret.id) + 1} · ${nomDuPoint}`;
   const unite = chercherParCode(tour, code);
   if (unite && (unite.lieu_id === arret.placeId || unite.arret_id === arret.id)) {
-    if (unite.statut === 'livre') return { ton: 'alerte', titre: 'Déjà remis', detail: lieuArret(), pastille: 'deja' };
+    if (unite.statut === 'livre') return { ton: 'alerte', titre: `Déjà ${etatStatut('livre').texte.toLocaleLowerCase('fr-FR')}`, detail: lieuArret(), pastille: 'deja' };
     const refus = refusDe(contexte, unite);
     if (refus) return { ton: 'erreur', titre: `${Mot()} refusé`, detail: texteRefus(refus) };
     // La série se ferme et la remise du bac surveillé s'ouvre.
@@ -70,8 +94,10 @@ async function surCodeColis(contexte, code) {
     }
     oublierRefusAutomatique(contexte.liv, unite.code);
     await majUnite(tour, unite, { statut: 'livre', arret_id: arret.id });
+    // Rescannée après « Manquante » : la réserve d'absence n'a plus d'objet.
+    if (reserveDe(contexte, unite)?.absente) await retirerReserve(contexte, unite);
     await sauverColis(contexte);
-    return { ton: 'ok', titre: 'Remis', detail: lieuArret() };
+    return { ton: 'ok', titre: etatStatut('livre').texte, detail: lieuArret() };
   }
   if (unite?.lieu_id) {
     const index = stops.findIndex((s) => s.placeId === unite.lieu_id);
@@ -79,11 +105,11 @@ async function surCodeColis(contexte, code) {
     return {
       ton: 'erreur',
       titre: 'Pas pour cet arrêt',
-      detail: autre ? `Arrêt ${index + 1} · ${nomArret(autre).nom}` : `Ce ${mot()} est pour un autre point`,
-      actions: [{ libelle: `Scanner un autre ${mot()}`, principal: true }],
+      detail: autre ? `Arrêt ${index + 1} · ${nomArret(autre).nom}` : `${accord('Ce', 'Cette')} ${mot()} est pour un autre point`,
+      actions: [{ libelle: `Scanner ${accord('un autre', 'une autre')} ${mot()}`, principal: true }],
     };
   }
-  const inconnu = { ton: 'alerte', titre: `${Mot()} inconnu`, detail: 'Absent de votre liste du jour', pastille: 'inconnu' };
+  const inconnu = { ton: 'alerte', titre: `${Mot()} ${accord('inconnu', 'inconnue')}`, detail: 'Absent de votre liste du jour', pastille: 'inconnu' };
   if (!arret.placeId) return { ...inconnu, actions: [{ libelle: 'Rescanner', principal: true }] };
   return {
     ...inconnu,
@@ -104,7 +130,7 @@ async function surCodeColis(contexte, code) {
             await sauverColis(contexte);
             contexte.redessiner();
             if (refus) return { ton: 'erreur', titre: `${Mot()} refusé`, detail: texteRefus(refus) };
-            return { ton: 'ok', titre: surveille ? 'Ajouté · à signer' : 'Ajouté et remis', detail: lieuArret() };
+            return { ton: 'ok', titre: surveille ? 'Ajouté · à signer' : accord('Ajouté et remis', 'Ajoutée et livrée'), detail: lieuArret() };
           };
           if (!zones.length) return ajouter(null, false);
           // Zone puis « Bac surveillé » : une zone non relevée rouvre le contrôle, sans rien effacer.
@@ -135,7 +161,15 @@ function ouvrirFeuilleColis(contexte, unite) {
   const motifs = actifs?.length
     ? actifs
     : ['Refusé par le destinataire', 'Emballage abîmé', 'Erreur de commande', 'Autre'];
-  const statuts = [
+  const avecReserves = Boolean(actionReserves(contexte.etape));
+  const reserve = avecReserves ? reserveDe(contexte, unite) : null;
+  const statuts = avecReserves ? [
+    ['livre', etatStatut('livre').texte, null],
+    ['reserve', `${etatStatut('livre').texte} avec réserve`, 'Type, description et photo'],
+    ['refuse', etatStatut('refuse').texte, 'Par le destinataire'],
+    ['manquant', etatStatut('manquant').texte, accord('Absent du camion', 'Palette entière absente')],
+    ['retour', 'À ramener', accord('Pas remis aujourd’hui', 'Pas livrée aujourd’hui')],
+  ] : [
     ['livre', 'Remis', null], ['refuse', 'Refusé', 'Par le destinataire'],
     ['avarie', 'Abîmé', null], ['retour', 'À ramener', 'Pas remis aujourd’hui'],
   ];
@@ -143,7 +177,8 @@ function ouvrirFeuilleColis(contexte, unite) {
   const pied = el('div', { className: 'lv-foot' });
   let modale = null;
   const refus = refusDe(contexte, unite);
-  let choisi = statuts.some(([s]) => s === unite.statut && !(refus && s === 'livre')) ? unite.statut : null;
+  const actuel = unite.statut === 'livre' && reserve ? 'reserve' : unite.statut;
+  let choisi = statuts.some(([s]) => s === actuel && !(refus && s === 'livre')) ? actuel : null;
   let motif = unite.motif ?? null;
   let note = unite.note ?? '';
 
@@ -159,6 +194,17 @@ function ouvrirFeuilleColis(contexte, unite) {
     on: {
       click: async () => {
         if (!pret()) return;
+        if (choisi === 'reserve' || (avecReserves && choisi === 'manquant')) {
+          fermerFeuille(modale);
+          const absente = choisi === 'manquant';
+          // Croix sur la feuille de réserve : la palette garde son statut.
+          if (await ouvrirReserve(contexte, unite, { absente })) {
+            await changerColis(contexte, unite, { statut: absente ? 'manquant' : 'livre' });
+          }
+          return;
+        }
+        // Remise sans réserve, refus ou retour : la réserve et sa photo disparaissent.
+        if (avecReserves) await retirerReserve(contexte, unite);
         const champs = MOTIFS_AVEC_RAISON.includes(choisi)
           ? { statut: choisi, motif, note: note.trim().slice(0, 200) || null }
           : { statut: choisi };
@@ -176,7 +222,7 @@ function ouvrirFeuilleColis(contexte, unite) {
   const rendre = () => {
     const carte = el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': 'Statut' } });
     for (const [statut, libelle, detail] of statuts) {
-      const bloque = Boolean(refus) && statut === 'livre';
+      const bloque = Boolean(refus) && (statut === 'livre' || statut === 'reserve');
       carte.append(ligneRadio(libelle, bloque ? texteRefus(refus) : detail, choisi === statut, () => {
         choisi = statut;
         rendre();
@@ -206,11 +252,12 @@ function ouvrirFeuilleColis(contexte, unite) {
   };
 
   rendre();
+  const titre = `${Mot()} ${codeAffiche(unite, contexte.colisDuPoint())}`;
   modale = ouvrirFeuille([
-    enteteFeuille(`${Mot()} ${unite.code}`, { fermer: () => modale && fermerFeuille(modale) }),
+    enteteFeuille(titre, { fermer: () => modale && fermerFeuille(modale) }),
     corps,
     pied,
-  ], { label: `${Mot()} ${unite.code}`, fermable: true });
+  ], { label: titre, fermable: true });
   modale.sheet.classList.add('co-feuille');
 }
 
@@ -218,20 +265,22 @@ function ouvrirFeuilleColis(contexte, unite) {
 function ligneColis(contexte, unite, { ailleurs = false } = {}) {
   const barre = unite.statut === 'manquant' && !ailleurs;
   const detail = detailColis(unite);
+  const reserve = !ailleurs && actionReserves(contexte.etape) ? reserveDe(contexte, unite) : null;
   return el('button', {
     type: 'button',
     className: `lv-row co-colis${ailleurs ? ' is-ailleurs' : ''}`,
     on: { click: () => ouvrirFeuilleColis(contexte, unite) },
   }, [
     el('span', { className: 'lv-grow' }, [
-      el('span', { className: `co-code co-bloc${barre ? ' lv-strike' : ''}`, text: unite.code }),
+      el('span', { className: `co-code co-bloc${barre ? ' lv-strike' : ''}`, text: codeAffiche(unite, [...contexte.colisDuPoint(), ...contexte.colisAutreCamion()]) }),
       detail ? el('span', { className: `lv-sub co-bloc${barre ? ' lv-strike' : ''}`, text: detail }) : null,
       unite.motif && !ailleurs
         ? el('span', { className: 'lv-sub co-bloc', text: unite.note ? `${unite.motif} · ${unite.note}` : unite.motif })
         : null,
+      reserve ? el('span', { className: 'co-bloc pa-motif', text: `${reserve.libelle} · ${reserve.description}` }) : null,
     ]),
     tagZone(contexte.def, unite),
-    ailleurs ? el('span', { className: 'lv-tag t-n', text: 'Autre camion' }) : tagColis(unite),
+    ailleurs ? el('span', { className: 'lv-tag t-n', text: 'Autre camion' }) : tagColis(unite, contexte),
     iconeLv('chevron-droit', { taille: 13, couleur: '#8A8A8E' }),
   ]);
 }
@@ -247,7 +296,7 @@ function blocColis(contexte) {
       click: async () => {
         contexte.etat.surveilleAOuvrir = null;
         await ouvrirScannerSerie({
-          titre: `Remettre les ${mot(2)}`,
+          titre: `${accord('Remettre', 'Scanner')} les ${mot(2)}`,
           compteur: () => `${colisDuPoint().filter((u) => u.statut === 'livre').length} sur ${colisDuPoint().length}`,
           surCode: (code) => surCodeColis(contexte, code),
         });
@@ -255,11 +304,11 @@ function blocColis(contexte) {
         if (contexte.etat.surveilleAOuvrir) ouvrirBacSurveille(contexte, contexte.etat.surveilleAOuvrir);
       },
     },
-  }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode(`Scanner un ${mot()}`)]));
-  frag.append(titreSection(`${mot(2).toLocaleUpperCase('fr-FR')} DE L’ARRÊT`, `${colis.filter((u) => u.statut === 'livre').length} remis sur ${colis.length}`));
+  }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode(`Scanner ${accord('un', 'une')} ${mot()}`)]));
+  frag.append(titreSection(`${mot(2).toLocaleUpperCase('fr-FR')} DE L’ARRÊT`, bilanRemis(colis)));
   const carte = el('div', { className: 'lv-card co-carte' });
   if (colis.length === 0 && colisAutreCamion().length === 0) {
-    carte.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: `Aucun ${mot()} annoncé. Scannez les ${mot(2)} remis.` })]));
+    carte.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: `${accord('Aucun', 'Aucune')} ${mot()} ${accord('annoncé', 'annoncée')}. Scannez les ${mot(2)} ${accord('remis', 'livrées')}.` })]));
   }
   for (const unite of colis) carte.append(ligneColis(contexte, unite));
   // Colis chargés dans un autre camion : visibles en gris, ni exigés ni comptés.
@@ -283,18 +332,19 @@ function tableauColis(contexte) {
   const { colisDuPoint } = contexte;
   const frag = document.createDocumentFragment();
   const colis = colisDuPoint();
-  frag.append(titreSection(mot(2).toLocaleUpperCase('fr-FR'), zonesDe(contexte.def).length
-    ? `${colis.filter((u) => u.statut === 'livre').length} remis sur ${colis.length}` : 'Statut'));
+  frag.append(titreSection(mot(2).toLocaleUpperCase('fr-FR'), zonesDe(contexte.def).length || uniteActivite().poids
+    ? bilanRemis(colis) : 'Statut'));
   const carte = el('div', { className: 'lv-card co-carte' });
   for (const unite of colis) {
     carte.append(el('div', { className: 'lv-row' }, [
-      el('span', { className: 'lv-grow co-code', text: unite.code }),
+      el('span', { className: 'lv-grow co-code', text: codeAffiche(unite, colis) }),
       tagZone(contexte.def, unite),
-      unite.surveille && unite.statut === 'livre' ? el('span', { className: 'lv-sub', text: 'Signé à part' }) : tagColis(unite),
+      unite.surveille && unite.statut === 'livre' ? el('span', { className: 'lv-sub', text: 'Signé à part' })
+        : tagColis(unite, actionReserves(contexte.etape) ? contexte : null),
     ]));
   }
   if (!zonesDe(contexte.def).length) carte.append(el('div', { className: 'lv-row co-total' }, [
-    el('span', { className: 'lv-grow', text: 'Total remis' }),
+    el('span', { className: 'lv-grow', text: `Total ${accord('remis', 'livré')}` }),
     el('strong', { text: `${colis.filter((u) => u.statut === 'livre').length} sur ${colis.length}` }),
   ]));
   frag.append(carte);
@@ -316,7 +366,7 @@ function tableauBacs(definition, unites, support, titre) {
     const z = zonesDe(definition).find((x) => x.code === u.zone);
     return [z ? etiquettePlage(z) : '—', u.surveille ? 'Surveillé' : null].filter(Boolean).join(' · ');
   };
-  const statut = (u) => (LIBELLES_STATUT[u.statut] ?? LIBELLES_STATUT.attendu);
+  const statut = (u) => etatStatut(u.statut, definition);
   const remis = unites.filter((u) => u.statut === 'livre').length;
   const intacts = unites.every((u) => (u.scelle_arrivee ?? u.scelle_depart ?? 'intact') === 'intact');
   const resume = `${remis} remis${intacts ? ' · scellés intacts' : ''}`;
@@ -385,7 +435,7 @@ export default {
     const colis = contexte.colisDuPoint();
     const aucun = colis.length > 0 && !colis.some((u) => u.statut === 'livre')
       && colis.every((u) => u.statut !== 'attendu' && u.statut !== 'charge');
-    return aucun ? `Aucun ${mot()} remis · déclarer un échec` : null;
+    return aucun ? `${accord('Aucun', 'Aucune')} ${mot()} ${accord('remis', 'livrée')} · déclarer un échec` : null;
   },
 
   /** Libellé du bouton tant que des colis restent à traiter. */
@@ -497,15 +547,16 @@ export default {
       await ouvrirScannerSerie({
         titre: `Scanner les ${mot(2)}`,
         compteur: compteurColis,
-        surCode: async (code) => {
+        surCode: async (brut) => {
+          const code = resoudreCode(liveTour, brut);
           const stop = stops.find((s) => unitesDuPoint(liveTour, s.placeId).some((u) => u.code === code));
           if (!stop) {
-            return { ton: 'erreur', titre: 'Pas dans votre tournée', actions: [{ libelle: `Scanner un autre ${mot()}`, principal: true }] };
+            return { ton: 'erreur', titre: 'Pas dans votre tournée', actions: [{ libelle: `Scanner ${accord('un autre', 'une autre')} ${mot()}`, principal: true }] };
           }
           const unite = unitesDuPoint(liveTour, stop.placeId).find((u) => u.code === code);
           const lieu = `Arrêt ${stops.indexOf(stop) + 1} · ${stop.nom || stop.label || ''}`;
           if (!unite.autre_camion && unite.statut !== 'attendu' && unite.statut !== 'manquant') {
-            return { ton: 'alerte', titre: 'Déjà chargé', detail: lieu, pastille: 'deja' };
+            return { ton: 'alerte', titre: `Déjà ${etatStatut('charge').texte.toLocaleLowerCase('fr-FR')}`, detail: lieu, pastille: 'deja' };
           }
           if (laisseAuDepot(unite)) {
             scelle = { unite, arretId: stop.id };
@@ -514,7 +565,12 @@ export default {
           await majUnite(liveTour, unite, champsCharge(unite));
           await sauverColis();
           const zone = zones.find((z) => z.code === unite.zone);
-          if (!zone) return { ton: 'ok', titre: 'Chargé', detail: lieu };
+          if (!zone) {
+            return {
+              ton: 'ok', detail: lieu, titre: [etatStatut('charge').texte, poidsTotal([unite])].filter(Boolean).join(' · '),
+              code: uniteActivite().nature === 'palette' && /^\d{18}$/.test(unite.code) ? `SSCC … ${codeCourt(unite.code)}` : null,
+            };
+          }
           return {
             ton: 'ok', titre: `Chargé · ${etiquettePlage(zone)}`, detail: lieu,
             secondaire: { libelle: 'Scellé rompu ou absent', onClick: async () => { scelle = { unite, arretId: stop.id }; return { fermer: true }; } },
@@ -532,7 +588,7 @@ export default {
     const colisCharge = (u) => u.statut !== 'attendu' && u.statut !== 'manquant';
 
     const marquerRestantsManquants = async (restants, texte) => {
-      const oui = await confirmerAction({ titre: `${texte} ?`, texte: 'Vous pourrez encore les pointer chargés.', labelConfirmer: 'Marquer manquants' });
+      const oui = await confirmerAction({ titre: `${texte} ?`, texte: `Vous pourrez encore les pointer ${accord('chargés', 'chargées')}.`, labelConfirmer: `Marquer ${accord('manquants', 'manquantes')}` });
       if (!oui) return;
       for (const unite of restants) await majUnite(liveTour, unite, { statut: 'manquant' });
       await sauverColis();
@@ -565,10 +621,10 @@ export default {
       return el('div', { className: 'lv-card co-carte co-prog' }, [
         el('div', { className: 'co-prog__nb', attrs: { role: 'status' } }, [
           el('strong', { text: String(charges) }),
-          el('span', { text: `sur ${liste.length} ${mot(liste.length)} chargés` }),
+          el('span', { text: `sur ${liste.length} ${mot(liste.length)} ${accord('chargés', 'chargées')}` }),
         ]),
         el('div', { className: 'co-barre', attrs: { 'aria-hidden': 'true' } }, [barre]),
-        vide ? el('p', { className: 'lv-sub co-vide', text: `Aucun ${mot()} annoncé. Vous pourrez les scanner à chaque arrêt.` }) : null,
+        vide ? el('p', { className: 'lv-sub co-vide', text: `${accord('Aucun', 'Aucune')} ${mot()} ${accord('annoncé', 'annoncée')}. Vous pourrez les scanner à chaque arrêt.` }) : null,
         zones.length && !vide ? tuilesZones(liste) : null,
         el('div', { className: 'co-duo' }, [
           vide ? null : el('button', {
@@ -608,16 +664,17 @@ export default {
         ]));
         if (!ouvert) return;
         for (const unite of affiches) {
-          const etat = LIBELLES_STATUT[unite.statut] ?? LIBELLES_STATUT.attendu;
+          const etat = etatStatut(unite.statut);
           const detail = detailColis(unite);
+          const code = codeAffiche(unite, liste);
           carte.append(el('button', {
             type: 'button',
             className: `lv-row co-ligne co-ligne--colis${unite.autre_camion ? ' is-ailleurs' : ''}`,
-            attrs: { 'aria-label': `${Mot()} ${unite.code} : ${unite.autre_camion ? 'Autre camion' : etat.texte}. Changer le statut` },
+            attrs: { 'aria-label': `${Mot()} ${code} : ${unite.autre_camion ? 'Autre camion' : etat.texte}. Changer le statut` },
             on: { click: () => void pointerColis(unite, unite.statut === 'charge' && !unite.autre_camion ? 'manquant' : 'charge') },
           }, [
             el('div', { className: 'lv-grow' }, [
-              el('div', { className: 'co-code', text: unite.code }),
+              el('div', { className: 'co-code', text: code }),
               detail ? el('div', { className: 'lv-sub', text: detail }) : null,
               unite.scelle_depart && unite.scelle_depart !== 'intact' ? el('div', { className: 'lv-sub', text: `Scellé ${unite.scelle_depart}` }) : null,
             ]),
@@ -653,7 +710,8 @@ export default {
       pied: () => {
         if (aPointer.length === 0) return null;
         const nb = aPointer.length;
-        const texte = nb > 1 ? `Marquer les ${nb} restants manquants` : `Marquer le ${mot()} restant manquant`;
+        const texte = nb > 1 ? `Marquer les ${nb} ${accord('restants manquants', 'restantes manquantes')}`
+          : `Marquer ${accord('le', 'la')} ${mot()} ${accord('restant manquant', 'restante manquante')}`;
         return el('button', {
           type: 'button', className: 'co-lien', text: texte,
           on: { click: () => void marquerRestantsManquants(aPointer, texte) },
@@ -687,10 +745,10 @@ export default {
     if (support === 'telephone') {
       const carteColis = el('div', { className: 'lv-card co-carte' });
       if (unites.length === 0) {
-        carteColis.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: `Aucun ${motUnite(1, activite)}` })]));
+        carteColis.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: `${accord('Aucun', 'Aucune', activite)} ${motUnite(1, activite)}` })]));
       }
       for (const u of unites) {
-        const etat = LIBELLES_STATUT[u.statut] ?? LIBELLES_STATUT.attendu;
+        const etat = etatStatut(u.statut, activite);
         const raison = raisonColis(u);
         carteColis.append(el('div', { className: 'lv-row' }, [
           el('div', { className: 'lv-grow' }, [
@@ -707,7 +765,7 @@ export default {
     }
     if (support === 'bureau') {
       const lignesColis = unites.map((u) => {
-        const etat = LIBELLES_STATUT[u.statut] ?? LIBELLES_STATUT.attendu;
+        const etat = etatStatut(u.statut, activite);
         const raison = raisonColis(u);
         return el('tr', {}, [
           el('td', { className: 'co-code', text: u.code }),
@@ -718,7 +776,7 @@ export default {
           ]),
         ]);
       });
-      if (lignesColis.length === 0) lignesColis.push(el('tr', {}, [el('td', { text: `Aucun ${motUnite(1, activite)}`, attrs: { colspan: '3' } })]));
+      if (lignesColis.length === 0) lignesColis.push(el('tr', {}, [el('td', { text: `${accord('Aucun', 'Aucune', activite)} ${motUnite(1, activite)}`, attrs: { colspan: '3' } })]));
       return el('div', { className: 'lv-card co-fb__table' }, [el('table', {}, [
         el('thead', {}, [el('tr', {}, [titre, 'Contenu', 'Statut'].map((texte) => el('th', { text: texte, attrs: { scope: 'col' } })))]),
         el('tbody', {}, lignesColis),
@@ -736,7 +794,7 @@ export default {
         el('tbody', {}, unites.map((u) => el('tr', {}, [
           el('td', { className: 'imp-cb', text: u.code }),
           el('td', { text: u.libelle || '—' }),
-          el('td', { text: (LIBELLES_STATUT[u.statut] ?? LIBELLES_STATUT.attendu).texte }),
+          el('td', { text: etatStatut(u.statut, activite).texte }),
           el('td', { text: raisonColis(u) }),
         ]))),
       ]),

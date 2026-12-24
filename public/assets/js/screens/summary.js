@@ -12,7 +12,8 @@ import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { estOuvert, motUnite, titreUnite } from '../activite-config.js';
+import { accord, estOuvert, motUnite, titreUnite } from '../activite-config.js';
+import { etatStatut } from '../livraison/unites.js';
 
 function stat(value, label, variant = '') {
   return el('div', { className: `stat${variant ? ` stat--${variant}` : ''}` }, [
@@ -238,7 +239,7 @@ async function afficherRetours(zone, tour) {
     el('b', { className: classe, text: valeur }),
   ]);
   const blocs = [el('div', { className: 'co-chiffres co-carte-bilan' }, [
-    chiffre(`${titreUnite()} remis`, `${remis} sur ${unites.length}`, 'is-vert'),
+    chiffre(`${titreUnite()} ${accord('remis', 'livrées')}`, `${remis} sur ${unites.length}`, 'is-vert'),
     chiffre('Arrêts faits', `${faits} sur ${stops.length}`),
     chiffre('Temps total', formatDuration(tour.totals?.realS)),
   ])];
@@ -266,7 +267,7 @@ async function afficherRetours(zone, tour) {
         const motifs = [...new Set(colis.map((u) => u.motif || (statut === 'retour' && stop?.status === 'failed' ? stop.note : null)).filter(Boolean))];
         const etiquette = statut === 'retour'
           ? (colis.length > 1 ? `${colis.length} à ramener` : 'À ramener')
-          : (statut === 'refuse' ? 'Refusé' : 'Abîmé');
+          : etatStatut(statut).texte;
         return el('div', { className: 'co-ramener__ligne' }, [
           el('div', { className: 'lv-grow' }, [
             el('div', { className: 'co-ramener__nom', text: stop ? nomArret(stop).nom : 'Destinataire inconnu' }),

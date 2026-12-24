@@ -69,9 +69,11 @@ export function ouvrirReserve(contexte, unite, { absente = false } = {}) {
   if (!action) return Promise.resolve(false);
   const ancienne = entree(liv.reponses?.[etape.code]?.[action.code]?.palettes, unite)?.[1] ?? null;
   const types = (action.types ?? []).filter((t) => t.actif !== false);
-  let type = ancienne?.type ?? (absente ? 'manquant' : null);
-  let description = ancienne?.description ?? '';
-  let media = ancienne?.media_id ? (liv.medias ?? []).find((m) => m.id === ancienne.media_id) ?? null : null;
+  // Une réserve d'absence et une réserve sur palette livrée ne se reprennent pas l'une l'autre.
+  const reprise = ancienne && Boolean(ancienne.absente) === absente ? ancienne : null;
+  let type = absente ? 'manquant' : reprise?.type ?? null;
+  let description = reprise?.description ?? '';
+  let media = reprise?.media_id ? (liv.medias ?? []).find((m) => m.id === reprise.media_id) ?? null : null;
   const prises = []; // photos prises dans cette feuille
   let sortiDuChamp = false;
   let enregistree = false;
@@ -154,7 +156,8 @@ export function ouvrirReserve(contexte, unite, { absente = false } = {}) {
       fermerFeuille(modale);
     });
 
-    const titre = `Réserve · ${codeCourt(unite.code)}`;
+    const codes = (contexte.colisDuPoint?.() ?? []).map((u) => u.code);
+    const titre = `Réserve · ${codeCourt(unite.code, codes)}`;
     const poids = Number(unite.poids_g) > 0 ? `${Math.round(unite.poids_g / 1000).toLocaleString('fr-FR')} kg` : null;
     dessinerPuces();
     dessinerPhoto();
@@ -162,8 +165,7 @@ export function ouvrirReserve(contexte, unite, { absente = false } = {}) {
       enteteFeuille(titre, { fermer: () => fermerFeuille(modale) }),
       el('div', { className: 'lv-body' }, [
         el('div', { className: 'lv-sub co-resume', text: [poids, nomDuPoint].filter(Boolean).join(' · ') }),
-        titreSection('TYPE', 'Obligatoire'),
-        puces,
+        ...(absente ? [] : [titreSection('TYPE', 'Obligatoire'), puces]),
         el('label', { className: 'co-bloc' }, [titreSection('DESCRIPTION PRÉCISE', 'Obligatoire'), champ]),
         alerte,
         ...(avecPhoto ? [titreSection('PHOTO', action.photo_obligatoire ? 'Obligatoire' : 'Facultatif'), zonePhoto] : []),
@@ -201,9 +203,10 @@ export default {
     const liste = reservesDe(contexte.def, contexte.liv);
     const frag = document.createDocumentFragment();
     if (!liste.length) return frag;
+    const codes = (contexte.colisDuPoint?.() ?? []).map((u) => u.code);
     frag.append(titreSection('RÉSERVES', String(liste.length)), el('div', { className: 'lv-card co-carte' }, liste.map((r) => el('div', { className: 'lv-row pa-reserve' }, [
       el('div', { className: 'lv-grow' }, [
-        el('div', {}, [el('b', { text: `${r.libelle} · ` }), el('span', { className: 'co-code', text: codeCourt(r.code) })]),
+        el('div', {}, [el('b', { text: `${r.libelle} · ` }), el('span', { className: 'co-code', text: codeCourt(r.code, codes) })]),
         el('div', { className: 'lv-sub', text: r.description }),
       ]),
       r.media_id ? el('span', { className: 'lv-tag t-n', text: '1 photo' }) : null,

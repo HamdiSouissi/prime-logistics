@@ -7,16 +7,17 @@ import { dateLocaleIso } from '../ui/format.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
 import { ouvrirScanner } from '../livraison/scan.js';
-import { LIBELLES_STATUT } from '../livraison/unites.js';
-import { estOuvert, libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
+import { etatStatut } from '../livraison/unites.js';
+import { accord, estOuvert, libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 import { etiquettePlage, tagZone, zonesDe } from '../livraison/zones.js';
 import { blocsSignalements, encadreNouveau, ouvrirSignalement } from './signalements.js';
 import { couleurTournee } from '../bureau-format.js';
 import { getMapInstance } from '../map.js';
 
-const FILTRES = [
-  ['', 'Tous'], ['attendu', 'À charger'], ['charge', 'Chargés'], ['livre', 'Remis'],
-  ['ramener', 'Retours'], ['manquant', 'Manquants'],
+// Fonction : l'accord dépend de l'activité, connue après la connexion.
+const filtresSimples = () => [
+  ['', accord('Tous', 'Toutes')], ['attendu', 'À charger'], ['charge', accord('Chargés', 'Chargées')], ['livre', accord('Remis', 'Livrées')],
+  ['ramener', 'Retours'], ['manquant', accord('Manquants', 'Manquantes')],
 ];
 const A_RAMENER = ['retour', 'refuse', 'avarie'];
 
@@ -108,7 +109,7 @@ function changerJour(date) {
 }
 
 function statutColis(unite) {
-  const etat = LIBELLES_STATUT[unite.statut] ?? LIBELLES_STATUT.attendu;
+  const etat = etatStatut(unite.statut);
   // Au bureau, « Chargé » reste gris : seule la remise est un résultat.
   const ton = unite.statut === 'charge' ? 't-n' : etat.ton;
   return el('span', { className: `lv-tag ${ton}`, text: etat.texte });
@@ -119,7 +120,7 @@ const aRamener = (unite) => A_RAMENER.includes(unite.statut) && !unite.rendu_le;
 
 function filtresDuJour() {
   const zones = zonesDe(donnees);
-  if (zones.length === 0) return FILTRES;
+  if (zones.length === 0) return filtresSimples();
   const presentes = zones.filter((z) => z.actif || donnees.unites.some((u) => u.zone === z.code));
   return [['', 'Tous'], ...presentes.map((z) => [`zone:${z.code}`, etiquettePlage(z)]), ['surveille', 'Surveillés'], ['nonremis', 'Non remis']];
 }
@@ -147,7 +148,7 @@ async function ouvrirColisChoisi(unite) {
     return;
   }
   if (unite.statut !== 'attendu') {
-    notifier(`Ce ${motUnite(1)} est déjà chargé : il ne peut plus être modifié.`, 'danger');
+    notifier(`${accord('Ce', 'Cette')} ${motUnite(1)} est déjà ${accord('chargé : il', 'chargée : elle')} ne peut plus être ${accord('modifié', 'modifiée')}.`, 'danger');
     return;
   }
   void ouvrirFeuilleAjout(unite);
@@ -197,7 +198,7 @@ const enDate = (iso) => new Date(`${iso}T12:00:00`);
 
 function raisonNonRemis(unite) {
   const raison = [unite.motif, unite.note].filter(Boolean).join(' · ');
-  if (unite.statut === 'attendu') return 'Jamais chargé';
+  if (unite.statut === 'attendu') return accord('Jamais chargé', 'Jamais chargée');
   return raison || (unite.statut === 'manquant' ? 'Pas trouvé au chargement' : '');
 }
 
@@ -207,7 +208,7 @@ function vueReplanifier() {
   const ids = new Set(liste.map((u) => u.id));
   for (const id of aReplanifier) if (!ids.has(id)) aReplanifier.delete(id);
   if (liste.length === 0) {
-    return { blocs: [el('p', { className: 'lv-sub co-vide-bureau', text: donnees ? `Aucun ${motUnite(1)} à replanifier.` : (erreur || 'Chargement…') })], pied: null };
+    return { blocs: [el('p', { className: 'lv-sub co-vide-bureau', text: donnees ? `${accord('Aucun', 'Aucune')} ${motUnite(1)} à replanifier.` : (erreur || 'Chargement…') })], pied: null };
   }
   if (!dateReplan || dateReplan < dateLocaleIso()) dateReplan = demain();
   const champDate = el('input', { attrs: { type: 'date', value: dateReplan, min: dateLocaleIso(), 'aria-label': 'Livrer le' } });
@@ -219,7 +220,7 @@ function vueReplanifier() {
         if (aReplanifier.size === 0) return;
         try {
           const r = await apiRequest('unites.replanifier', { ids: [...aReplanifier].slice(0, 200), date: dateReplan });
-          notifier(`${r.crees} ${motUnite(r.crees)} replanifié${r.crees > 1 ? 's' : ''}${r.refus?.length ? ` · ${r.refus.length} refusé${r.refus.length > 1 ? 's' : ''}` : ''}`);
+          notifier(`${r.crees} ${motUnite(r.crees)} ${accord('replanifié', 'replanifiée')}${r.crees > 1 ? 's' : ''}${r.refus?.length ? ` · ${r.refus.length} ${accord('refusé', 'refusée')}${r.refus.length > 1 ? 's' : ''}` : ''}`);
           aReplanifier.clear();
           await charger();
         } catch (e) {
@@ -265,7 +266,7 @@ function vueReplanifier() {
   };
 
   const dates = [...new Set(liste.map((u) => u.date))].sort().reverse();
-  const blocs = [el('p', { className: 'co-intro', text: `${titreUnite()} non remis les jours passés. Choisissez-les, puis une nouvelle date.` })];
+  const blocs = [el('p', { className: 'co-intro', text: `${titreUnite()} non ${accord('remis', 'livrées')} les jours passés. Choisissez-les, puis une nouvelle date.` })];
   for (const date of dates) {
     blocs.push(el('div', { className: 'co-titre' }, [
       el('span', { text: enDate(date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).toLocaleUpperCase('fr-FR') }),
@@ -497,7 +498,7 @@ async function ouvrirFeuilleAjout(unite = null) {
         await apiRequest('unites.save', { ...colis, id: unite?.id ?? null, date: unite?.date ?? jour, lieu_id: lieuChoisi.id });
       }
       fermerFeuille(entree);
-      notifier(unite ? `${majuscule(motUnite(1))} modifié` : `${majuscule(motUnite(1))} ajouté`);
+      notifier(unite ? `${majuscule(motUnite(1))} ${accord('modifié', 'modifiée')}` : `${majuscule(motUnite(1))} ${accord('ajouté', 'ajoutée')}`);
       await charger();
     } catch (e) {
       const texte = e?.message ?? 'Enregistrement impossible.';
@@ -552,7 +553,7 @@ async function ouvrirFeuilleAjout(unite = null) {
         click: () => {
           if (!unite) { fermerFeuille(entree); return; }
           ouvrirAlerte({
-            titre: `Supprimer ce ${motUnite(1)} ?`,
+            titre: `Supprimer ${accord('ce', 'cette')} ${motUnite(1)} ?`,
             message: unite.code,
             boutons: [
               { libelle: 'Annuler', role: 'cancel' },
@@ -572,7 +573,7 @@ async function ouvrirFeuilleAjout(unite = null) {
     }),
     el('button', { type: 'button', className: 'lv-pill k', text: unite ? 'Enregistrer' : `Ajouter pour ${libelleJour}`, on: { click: () => void enregistrer() } }),
   ]);
-  const titre = unite ? `Modifier le ${motUnite(1)}` : `Ajouter un ${motUnite(1)}`;
+  const titre = unite ? `Modifier ${accord('le', 'la')} ${motUnite(1)}` : `Ajouter ${accord('un', 'une')} ${motUnite(1)}`;
   entree = ouvrirFeuille([enteteFeuille(titre, { fermer: () => fermerFeuille(entree) }), corps, pied], { label: titre, fermable: true });
   entree.sheet.classList.add('co-modale');
 }
@@ -663,12 +664,12 @@ function vueJour() {
   const filtres = filtresDuJour();
   if (donnees && !filtres.some(([cle]) => cle === filtre)) filtre = '';
   const chiffres = [
-    ['Attendus', donnees?.total ?? 0, ''],
-    ['Remis', totaux.livre ?? 0, 'is-vert'],
+    [accord('Attendus', 'Attendues'), donnees?.total ?? 0, ''],
+    [accord('Remis', 'Livrées'), totaux.livre ?? 0, 'is-vert'],
     ['À ramener', zonesDe(donnees).length
       ? donnees.unites.filter(aRamener).length
       : A_RAMENER.reduce((n, s) => n + (totaux[s] ?? 0), 0), 'is-brun'],
-    ['Manquants', totaux.manquant ?? 0, 'is-rouge'],
+    [accord('Manquants', 'Manquantes'), totaux.manquant ?? 0, 'is-rouge'],
   ];
   const champRecherche = el('input', {
     attrs: { id: 'lg-colis-search', type: 'search', placeholder: 'Code, destinataire, adresse', 'aria-label': 'Code, destinataire, adresse', value: recherche },
@@ -690,8 +691,8 @@ function vueJour() {
         el('span', {
           className: 'lv-sub',
           text: donnees.total === 0
-            ? `Aucun ${motUnite(1)} ce jour-là. Importez votre fichier ou ajoutez un ${motUnite(1)}.`
-            : `Aucun ${motUnite(1)} trouvé.`,
+            ? `${accord('Aucun', 'Aucune')} ${motUnite(1)} ce jour-là. Importez votre fichier ou ajoutez ${accord('un', 'une')} ${motUnite(1)}.`
+            : `${accord('Aucun', 'Aucune')} ${motUnite(1)} ${accord('trouvé', 'trouvée')}.`,
         }),
       ])]));
       return;
@@ -709,7 +710,7 @@ function vueJour() {
     encadre = el('div', { className: 'co-sans' }, [
       el('div', { className: 'lv-grow' }, [
         el('div', { className: 'co-sans__titre', text: `${n} point${n > 1 ? 's' : ''} sans tournée` }),
-        el('div', { className: 'co-sans__sous', text: `${nbColis} ${motUnite(nbColis)} à répartir, cerclé${n > 1 ? 's' : ''} sur la carte` }),
+        el('div', { className: 'co-sans__sous', text: `${nbColis} ${motUnite(nbColis)} à répartir, ${accord('cerclé', 'cerclée')}${n > 1 ? 's' : ''} sur la carte` }),
       ]),
       el('button', { type: 'button', className: 'lv-pill k', text: 'Créer les tournées', on: { click: () => void creerTournees() } }),
     ]);

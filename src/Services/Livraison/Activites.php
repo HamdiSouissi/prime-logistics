@@ -289,6 +289,7 @@ final class Activites
             'consignes_dans_unites' => true,
             'unite' => [
                 'nature' => 'palette', 'singulier' => 'palette', 'pluriel' => 'palettes', 'colonne' => 'Pal.', 'genre' => 'f', 'poids' => true,
+                'a_remettre' => 'À décharger',
                 'statuts' => [
                     'attendu' => 'À charger', 'charge' => 'Chargée', 'manquant' => 'Manquante', 'livre' => 'Livrée',
                     'refuse' => 'Refusée', 'avarie' => 'Abîmée', 'retour' => 'À ramener', 'collecte' => 'Collectée',

@@ -13,7 +13,7 @@ import { arretPourSync, enregistrerEvenement, retirerEvenement } from '../sync-q
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { activiteCourante, motUnite, motifsEchec } from '../activite-config.js';
+import { accord, activiteCourante, motUnite, motifsEchec } from '../activite-config.js';
 import { capturerPhoto, supprimerPhotoLocale } from '../livraison/photo.js';
 import { genererUuid } from '../livraison/blocs/commun.js';
 import { chargerUnites, colisConcerne, unitesDeLArret } from '../livraison/unites.js';
@@ -120,7 +120,7 @@ function encadre(echec, tour, stop) {
     if (!n) return;
     detail.textContent = n > 1
       ? `Les ${n} ${motUnite(n)} restent dans le camion et reviennent au dépôt.`
-      : `Le ${motUnite(1)} reste dans le camion et revient au dépôt.`;
+      : `${accord('Le', 'La')} ${motUnite(1)} reste dans le camion et revient au dépôt.`;
   });
   return el('div', { className: 'ph-encadre' }, [el('b', { text: echec.encadre }), detail]);
 }

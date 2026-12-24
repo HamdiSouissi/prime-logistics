@@ -24,7 +24,7 @@ import { bloc, utiliseBloc } from './blocs/index.js';
 import { tableauConsignes } from './blocs/compteur_liste.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { activiteCourante, aEnseigne, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
+import { accord, activiteCourante, aEnseigne, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
 import { mediaSignature } from './blocs/signature.js';
 import { zonesDe } from './zones.js';
 import { encadreSignalement } from './signalements.js';
@@ -638,7 +638,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const corps = el('div', { className: 'lv-body' }, [
     enteteColis({ numero: numeroArret(arret), nom: point.nom || '', sous, nombre: unites.length }),
     el('div', { className: 'lv-card co-carte co-chiffres c2' }, [
-      chiffre(`${titreUnite(activiteDeLaFiche(fiche))} remis`, `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
+      chiffre(`${titreUnite(activiteDeLaFiche(fiche))} ${accord('remis', 'livrées', activiteDeLaFiche(fiche))}`, `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
       chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
     ]),
   ]);
@@ -1346,7 +1346,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   ]);
   const droite = el('div', { className: 'co-fb__col' }, [
     el('div', { className: 'lv-card co-chiffres' }, [
-      chiffre(`${titreUnite(activiteDeLaFiche(fiche))} remis`, `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
+      chiffre(`${titreUnite(activiteDeLaFiche(fiche))} ${accord('remis', 'livrées', activiteDeLaFiche(fiche))}`, `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
       chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
       chiffre('Sur place', surPlace),
     ]),
