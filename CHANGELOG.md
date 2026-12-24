@@ -10,6 +10,7 @@ Assets en `v263`. **Migration `026_activites_unites` à appliquer.** Non testée
 - Bureau : écran « Colis » (ajout, replanification, création des tournées), import d'un fichier avec colis, fiche et PDF, suivi en direct, lettre de voiture.
 - Purge : les colis de plus de 12 mois sont supprimés.
 - Design Colis : écrans du chauffeur (chargement, scan, remise, fin de tournée, fiche) et du bureau (Colis, ajout, import, fiche, En direct, type d'activité) alignés sur les maquettes.
+- Correctifs : date du jour de l'écran Colis et date de livraison de l'import (« Invalid Date ») ; plus de coordonnées « 0,0000 » sous une photo sans position.
 - « Produits frais en magasin » est inchangé ; les autres activités restent à venir.
 
 Correctifs après relecture :
