@@ -182,9 +182,7 @@ export async function startImport(file) {
 }
 
 function demainIso() {
-  const jour = new Date();
-  jour.setDate(jour.getDate() + 1);
-  return dateLocaleIso(jour);
+  return dateLocaleIso(1);
 }
 
 /** Regroupe les lignes de même nom et même adresse : un point, sa liste de colis. */

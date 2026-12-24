@@ -19,7 +19,13 @@ const FILTRES = [
 const A_RAMENER = ['retour', 'refuse', 'avarie'];
 
 let racine = null;
-let jour = dateLocaleIso(new Date());
+/** AAAA-MM-JJ d'une date donnée (dateLocaleIso ne prend qu'un décalage en jours). */
+function isoLocal(d) {
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+let jour = dateLocaleIso();
 let donnees = null;
 let erreur = '';
 let chargeLe = 0;
@@ -33,7 +39,7 @@ let calqueSansTournee = null;
 function demain() {
   const d = new Date();
   d.setDate(d.getDate() + 1);
-  return dateLocaleIso(d);
+  return isoLocal(d);
 }
 
 function notifier(message, ton = 'success') {
@@ -156,8 +162,8 @@ function vueReplanifier() {
   if (liste.length === 0) {
     return { blocs: [el('p', { className: 'lv-sub co-vide-bureau', text: donnees ? 'Aucun colis à replanifier.' : (erreur || 'Chargement…') })], pied: null };
   }
-  if (!dateReplan || dateReplan < dateLocaleIso(new Date())) dateReplan = demain();
-  const champDate = el('input', { attrs: { type: 'date', value: dateReplan, min: dateLocaleIso(new Date()), 'aria-label': 'Livrer le' } });
+  if (!dateReplan || dateReplan < dateLocaleIso()) dateReplan = demain();
+  const champDate = el('input', { attrs: { type: 'date', value: dateReplan, min: dateLocaleIso(), 'aria-label': 'Livrer le' } });
   champDate.addEventListener('change', () => { if (champDate.value) dateReplan = champDate.value; });
   const bouton = el('button', {
     type: 'button',
@@ -232,7 +238,7 @@ function dessinerCercles() {
   retirerCercles();
   const carte = getMapInstance();
   const L = window.L;
-  if (!carte || !L || jour < dateLocaleIso(new Date())) return;
+  if (!carte || !L || jour < dateLocaleIso()) return;
   const ids = new Set(donnees?.points_non_affectes ?? []);
   const points = new Map((donnees?.unites ?? [])
     .filter((u) => ids.has(u.lieu_id) && u.point?.lat != null && u.point?.lng != null)
@@ -519,7 +525,7 @@ function dessiner() {
   if (!racine) return;
   const champFocus = document.activeElement?.id === 'lg-colis-search';
   clear(racine);
-  const aujourdHui = dateLocaleIso(new Date());
+  const aujourdHui = dateLocaleIso();
 
   const barre = barreTitre({ titre: 'Colis' });
   if (donnees) barre.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-n co-compte', text: String(donnees.total ?? 0) }));
@@ -556,7 +562,7 @@ function ligneDate() {
   const decaler = (n) => {
     const d = enDate(jour);
     d.setDate(d.getDate() + n);
-    changerJour(dateLocaleIso(d));
+    changerJour(isoLocal(d));
   };
   const fleche = (type, libelle, n) => el('button', {
     type: 'button', className: 'co-date__fleche', attrs: { 'aria-label': libelle }, on: { click: () => decaler(n) },
@@ -619,7 +625,7 @@ function vueJour() {
   };
   champRecherche.addEventListener('input', () => { recherche = champRecherche.value; majListe(); });
 
-  const sansTournee = jour >= dateLocaleIso(new Date()) ? donnees?.points_non_affectes ?? [] : [];
+  const sansTournee = jour >= dateLocaleIso() ? donnees?.points_non_affectes ?? [] : [];
   let encadre = null;
   if (sansTournee.length > 0) {
     const ids = new Set(sansTournee);
