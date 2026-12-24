@@ -25,9 +25,9 @@ cadenas qui ouvre « Mon forfait ». Sinon : disponible. Table dans
 | Module | Fonction du forfait | Activités qui l'utilisent |
 |---|---|---|
 | `unites` (colis) | `preuves` | Colis |
-| `consignes` | `preuves` | aucune pour l'instant |
-| `produits` | `produits_saisie` | Produits frais, Dépose |
-| `preparation` | `preparation` | Produits frais |
+| `consignes` | `preuves` | Restauration / CHR |
+| `produits` | `produits_saisie` | Produits frais, Dépose, Restauration / CHR |
+| `preparation` | `preparation` | Produits frais, Restauration / CHR |
 | `perimes` | `magasin` | Produits frais |
 
 Déroulé suivi : sans `preuves`, « Livré » ou « Échec » avec les mots de l'activité ; avec `preuves` sans

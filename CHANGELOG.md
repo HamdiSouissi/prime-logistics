@@ -2,7 +2,15 @@
 
 ## [1.7.0.2] — 2026-12-24
 
-En cours de développement. Non testée.
+Assets en `v268`. **Migration `028_consignes` à appliquer.** Non testée.
+
+### Nouveau : activité Restauration / CHR
+- Chargement : cagettes par arrêt, températures du camion, photo du thermomètre.
+- Livraison d'un établissement ouvert : contrôle des températures (seuils réglables, décision et note au-delà), dépose avec quantités modifiables et refus, consignes livrées et reprises, résumé, nom, fonction et signature.
+- Dépose sans présence : décision du chauffeur et deux photos.
+- Fin de tournée : écarts et « À décharger au dépôt ».
+- Bureau : écran « Consignes » (soldes par client, mouvements, correction, export Excel), réglages (seuils, contenants, étapes obligatoires), fiche et PDF avec températures et consignes, « En direct » avec les alertes température.
+- Forfait : les consignes demandent la fonction « preuves ».
 
 ## [1.7.0.1] — 2026-12-24
 

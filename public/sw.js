@@ -5,7 +5,7 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const ASSET_VERSION = 'v267';
+const ASSET_VERSION = 'v268';
 // Calculée : le nom des caches suit toujours la version des ressources.
 const VERSION = `prime-${ASSET_VERSION}`;
 const SHELL_CACHE = VERSION + '-shell';
@@ -76,6 +76,12 @@ const SHELL_ASSETS = [
   '/assets/js/livraison/blocs/photo.js',
   '/assets/js/livraison/blocs/resume.js',
   '/assets/js/livraison/blocs/saisie_produits.js',
+  '/assets/js/livraison/blocs/mesure.js',
+  '/assets/js/livraison/blocs/compteur_liste.js',
+  '/assets/js/livraison/blocs/liste_bl_feuille.js',
+  '/assets/js/livraison/consignes.js',
+  '/assets/js/screens/consignes.js',
+  '/assets/js/ui/alertes-vues.js',
   '/assets/js/livraison/blocs/scan_unites.js',
   '/assets/js/livraison/blocs/signature.js',
   '/assets/js/livraison/blocs/texte.js',
