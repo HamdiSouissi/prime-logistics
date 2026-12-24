@@ -12,45 +12,79 @@ use PrimeLogistics\Services\Livraison\Activites;
 final class SignalementsRepository extends Repository
 {
     public const PAR_PAGE = 30;
+    public const FAMILLE_SIGNALEMENTS = 'signalements';
+    public const FAMILLE_RESERVES = 'reserves';
+    public const FAMILLE_ECARTS = 'ecarts';
 
-    private bool $reserves = false;
+    private string $famille = self::FAMILLE_SIGNALEMENTS;
 
     /**
-     * V1.7.0.4 — Famille montrée par les listes : les réserves, ou les autres signalements.
-     * Elle est choisie par le serveur d'après le module de l'activité, jamais par l'écran.
+     * V1.7.0.5 — Famille nommée choisie par le serveur d'après l'activité :
+     * « signalements » (température/scellé), « reserves » (palettes) ou « ecarts » (dépôt collecte).
      */
     public static function pourActivite(\PDO $pdo, string $entrepriseId): self
     {
         $repo = new self($pdo, $entrepriseId);
         $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
-        $repo->reserves = !empty(Activites::definition($entreprise['activite'] ?? null)['modules']['reserves']);
+        $def = Activites::definition($entreprise['activite'] ?? null);
+        if (!empty($def['modules']['reserves'])) {
+            $repo->famille = self::FAMILLE_RESERVES;
+        } elseif (!empty($def['modules']['demandes'])) {
+            $repo->famille = self::FAMILLE_ECARTS;
+        } else {
+            $repo->famille = self::FAMILLE_SIGNALEMENTS;
+        }
 
         return $repo;
     }
 
     /** Même chose pour une famille déjà connue (fiche d'une tournée ancienne). */
-    public static function pourTournee(\PDO $pdo, string $entrepriseId, bool $reserves): self
+    public static function pourTournee(\PDO $pdo, string $entrepriseId, bool|string $famille): self
     {
         $repo = new self($pdo, $entrepriseId);
-        $repo->reserves = $reserves;
+        if (is_bool($famille)) {
+            $repo->famille = $famille ? self::FAMILLE_RESERVES : self::FAMILLE_SIGNALEMENTS;
+        } elseif (in_array($famille, [self::FAMILLE_SIGNALEMENTS, self::FAMILLE_RESERVES, self::FAMILLE_ECARTS], true)) {
+            $repo->famille = $famille;
+        }
 
         return $repo;
     }
 
+    public function famille(): string
+    {
+        return $this->famille;
+    }
+
     public function estReserves(): bool
     {
-        return $this->reserves;
+        return $this->famille === self::FAMILLE_RESERVES;
+    }
+
+    public function estEcarts(): bool
+    {
+        return $this->famille === self::FAMILLE_ECARTS;
     }
 
     /** La ligne appartient-elle à la famille de ce dépôt ? */
     public function deLaFamille(array $s): bool
     {
-        return ($s['type'] === 'reserve') === $this->reserves;
+        $type = (string) ($s['type'] ?? '');
+
+        return match ($this->famille) {
+            self::FAMILLE_RESERVES => $type === 'reserve',
+            self::FAMILLE_ECARTS => $type === 'ecart',
+            default => in_array($type, ['temperature', 'scelle'], true),
+        };
     }
 
     private function filtreFamille(): string
     {
-        return $this->reserves ? "type = 'reserve'" : "type <> 'reserve'";
+        return match ($this->famille) {
+            self::FAMILLE_RESERVES => "type = 'reserve'",
+            self::FAMILLE_ECARTS => "type = 'ecart'",
+            default => "type IN ('temperature', 'scelle')",
+        };
     }
 
     public function trouver(string $id): ?array
@@ -130,7 +164,7 @@ final class SignalementsRepository extends Repository
     {
         return $this->fetchAll(
             "SELECT genre, auteur_nom, detail, fait_le FROM signalements_suivi WHERE entreprise_id = ? AND signalement_id = ?
-             ORDER BY fait_le, FIELD(genre, 'signale', 'prevenu', 'ouvert', 'corrige', 'signe', 'lettre', 'clos')",
+             ORDER BY fait_le, FIELD(genre, 'signale', 'prevenu', 'ouvert', 'corrige', 'signe', 'lettre', 'retrouve', 'clos')",
             [$this->entreprise(), $signalementId]
         );
     }

@@ -211,6 +211,9 @@ $router->register('live.today', static function (Request $request) use ($session
                 'arrivee_reelle' => $arret['arrivee_reelle'],
                 'fin_sur_place' => $arret['fin_sur_place'],
                 'motif_echec' => $arret['motif_echec'],
+                'creneau_debut' => isset($arret['creneau_debut']) && $arret['creneau_debut'] !== null ? substr((string) $arret['creneau_debut'], 0, 5) : null,
+                'creneau_fin' => isset($arret['creneau_fin']) && $arret['creneau_fin'] !== null ? substr((string) $arret['creneau_fin'], 0, 5) : null,
+                'telephone' => isset($arret['telephone']) && $arret['telephone'] !== '' ? (string) $arret['telephone'] : null,
                 'livraison' => $livraisonsParArret[$aid] ?? null,
                 'colis' => $colisParLieu[(string) ($arret['lieu_id'] ?? '')] ?? [],
                 'ecarts' => $suiviPreuves[$aid]['ecarts'] ?? [],
@@ -290,6 +293,9 @@ $router->register('live.today', static function (Request $request) use ($session
                 'arrivee_reelle' => null,
                 'fin_sur_place' => null,
                 'motif_echec' => null,
+                'creneau_debut' => isset($lieu['creneau_debut']) && $lieu['creneau_debut'] !== null ? substr((string) $lieu['creneau_debut'], 0, 5) : null,
+                'creneau_fin' => isset($lieu['creneau_fin']) && $lieu['creneau_fin'] !== null ? substr((string) $lieu['creneau_fin'], 0, 5) : null,
+                'telephone' => isset($lieu['telephone']) && $lieu['telephone'] !== '' ? (string) $lieu['telephone'] : null,
                 'livraison' => null,
             ];
         }

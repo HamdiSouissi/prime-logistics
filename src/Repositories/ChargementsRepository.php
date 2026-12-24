@@ -71,13 +71,15 @@ final class ChargementsRepository extends Repository
             $id = (string) $chargement['id'];
             $exist = $this->trouverParId($id);
             if ($exist === null) {
+                $type = ($chargement['type'] ?? 'depart') === 'retour' ? 'retour' : 'depart';
                 $this->run(
-                    'INSERT INTO chargements (id, entreprise_id, tournee_id, protocole_id, debut, fin, statut)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    'INSERT INTO chargements (id, entreprise_id, tournee_id, type, protocole_id, debut, fin, statut)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $id,
                         $this->entreprise(),
                         $chargement['tournee_id'],
+                        $type,
                         $chargement['protocole_id'],
                         $chargement['debut'],
                         $chargement['fin'],

@@ -256,7 +256,10 @@ $router->register('unites.replanifier', static function (Request $request) use (
     $crees = 0;
     $refus = [];
     $aujourdhui = $uniteAujourdhui();
-    Repository::enTransaction($pdo, static function () use ($repo, $ids, $date, $aujourdhui, &$crees, &$refus): void {
+    Repository::enTransaction($pdo, static function () use ($pdo, $session, $repo, $ids, $date, $aujourdhui, &$crees, &$refus): void {
+        $demandesRepo = \PrimeLogistics\Repositories\DemandesRepository::tablePresente($pdo)
+            ? new \PrimeLogistics\Repositories\DemandesRepository($pdo, (string) $session['entreprise_id'])
+            : null;
         foreach ($ids as $id) {
             $u = $repo->trouver($id);
             if ($u === null) {
@@ -270,8 +273,20 @@ $router->register('unites.replanifier', static function (Request $request) use (
                 $refus[] = (string) $u['code'];
                 continue;
             }
+            $nouvelleDemandeId = null;
+            if (($u['sens'] ?? 'livraison') === 'collecte' && $demandesRepo !== null && !empty($u['lieu_id'])) {
+                $sourceDemande = !empty($u['demande_id']) ? $demandesRepo->trouver((string) $u['demande_id']) : null;
+                $nouvelleDemandeId = $demandesRepo->creerOuActiver([
+                    'lieu_id' => $u['lieu_id'],
+                    'date' => $date,
+                    'creneau_debut' => $sourceDemande['creneau_debut'] ?? null,
+                    'creneau_fin' => $sourceDemande['creneau_fin'] ?? null,
+                    'email' => $sourceDemande['email'] ?? null,
+                    'consigne' => $sourceDemande['consigne'] ?? null,
+                ]);
+            }
             $repo->creer([
-                'lieu_id' => $u['lieu_id'], 'date' => $date, 'sens' => $u['sens'] ?? 'livraison', 'nature' => $u['nature'], 'code' => $u['code'],
+                'lieu_id' => $u['lieu_id'], 'demande_id' => $nouvelleDemandeId, 'date' => $date, 'sens' => $u['sens'] ?? 'livraison', 'nature' => $u['nature'], 'code' => $u['code'],
                 'libelle' => $u['libelle'], 'poids_g' => $u['poids_g'], 'source' => 'saisie',
                 'zone' => $u['zone'] ?? null, 'surveille' => !empty($u['surveille']),
             ]);

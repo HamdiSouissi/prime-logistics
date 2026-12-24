@@ -213,6 +213,42 @@ $router->register('signalements.ouvrir', static function (Request $request) use 
             }
         }
     }
+    // Écart au dépôt : unité concernée (contenu, source Scannée/Pointée, photo d'ensemble de l'enlèvement).
+    if ($s['type'] === 'ecart') {
+        $codes = json_decode((string) ($s['bacs'] ?? '[]'), true);
+        $codeUnite = is_array($codes) && isset($codes[0]) ? (string) $codes[0] : '';
+        $unite = null;
+        if ($codeUnite !== '' && !empty($s['tournee_id'])) {
+            $stU = $pdo->prepare(
+                'SELECT id, code, libelle, poids_g, source, statut_le, depot_etat, depot_le, depot_note, arret_id
+                 FROM unites WHERE entreprise_id = ? AND tournee_id = ? AND code = ? LIMIT 1'
+            );
+            $stU->execute([(string) $session['entreprise_id'], $s['tournee_id'], $codeUnite]);
+            $unite = $stU->fetch(\PDO::FETCH_ASSOC) ?: null;
+        }
+        $photoEnsembleId = null;
+        $arretRef = $unite['arret_id'] ?? $s['arret_id'] ?? null;
+        if ($arretRef !== null) {
+            $stM = $pdo->prepare(
+                "SELECT m.id FROM medias m
+                 JOIN livraisons l ON l.id = m.livraison_id AND l.entreprise_id = m.entreprise_id
+                 WHERE m.entreprise_id = ? AND l.arret_id = ? AND m.action = 'photo_ensemble' AND m.statut = 'recu'
+                 ORDER BY m.pris_le DESC LIMIT 1"
+            );
+            $stM->execute([(string) $session['entreprise_id'], $arretRef]);
+            $photoEnsembleId = $stM->fetchColumn() ?: null;
+        }
+        $reserve['ecart'] = [
+            'code' => $codeUnite,
+            'contenu' => $unite['libelle'] ?? null,
+            'poids_g' => isset($unite['poids_g']) && $unite['poids_g'] !== null ? (int) $unite['poids_g'] : null,
+            'source' => $unite['source'] ?? null,
+            'enlevee_le' => $unite['statut_le'] ?? null,
+            'depot_etat' => $unite['depot_etat'] ?? $s['motif'] ?? null,
+            'depot_le' => $unite['depot_le'] ?? $s['releve_le'] ?? null,
+            'photo_ensemble_id' => $photoEnsembleId,
+        ];
+    }
     Response::success([
         'signalement' => SignalementsRepository::vue($s) + ['chauffeur_tel' => $telephone],
         'suivi' => $repo->suivi($id),
@@ -257,6 +293,20 @@ $router->register('signalements.export', static function (Request $request) use 
         echo $octets;
         exit;
     };
+    if ($repo->estEcarts()) {
+        $table = [['Date', 'Situation', 'Unité', 'Expéditeur', 'Tournée', 'Chauffeur', 'Note', 'Statut', 'Suite donnée', 'Clos le', 'Clos par']];
+        foreach ($repo->tous() as $s) {
+            $table[] = [
+                $heure($s['releve_le']),
+                $s['motif'] === 'remis_tiers' ? 'Remise à un tiers' : 'Introuvable',
+                $propre(implode(', ', json_decode((string) ($s['bacs'] ?? '[]'), true) ?: [])),
+                $propre($s['lieu_nom']), $propre($s['tournee_nom']), $propre($s['chauffeur_nom']), $propre($s['note']),
+                ['nouveau' => 'Nouvel écart', 'en_cours' => 'En cours', 'clos' => 'Clos'][$s['statut']] ?? '',
+                $propre($s['suite']), $heure($s['clos_le']), $propre($s['clos_par_nom']),
+            ];
+        }
+        $envoyer($table, 'ecarts-depot');
+    }
     if ($repo->estReserves()) {
         $signataires = $repo->signataires();
         $table = [['Date', 'Type', 'Palette', 'Client', 'Tournée', 'Chauffeur', 'Description', 'Signée par', 'Statut', 'Suite donnée', 'Clos le', 'Clos par']];

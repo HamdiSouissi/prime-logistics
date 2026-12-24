@@ -107,6 +107,14 @@ $router->register('medias.upload', static function (Request $request) use ($sess
     }
 
     $repo->marquerRecu($id, $relatif, $taille);
+    if (!empty($media['livraison_id'])) {
+        try {
+            (new \PrimeLogistics\Services\Livraison\BordereauService($pdo, $entrepriseId))
+                ->tenterEnvoiSiPret((string) $media['livraison_id']);
+        } catch (\Throwable) {
+            // Un échec d'envoi de bordereau ne fait jamais échouer la réception d'un média.
+        }
+    }
     Response::success(['id' => $id, 'recu' => true, 'octets' => $taille]);
 });
 

@@ -109,5 +109,6 @@ $lieuPublic = static function (array $row): array {
         'duree_apprise_min' => $row['duree_apprise_min'] !== null ? (int) $row['duree_apprise_min'] : null,
         'favori' => (bool) $row['favori'],
         'archive' => !empty($row['archive']),
-    ];
+    ] + (isset($row['demande_consigne']) ? ['demande_consigne' => (string) $row['demande_consigne']] : [])
+      + (isset($row['demande_email']) ? ['demande_email' => (string) $row['demande_email']] : []);
 };

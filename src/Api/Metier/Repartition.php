@@ -169,6 +169,9 @@ $router->register('repartition.calculer', static function (Request $request) use
         $vusPoints[$pid] = true;
         $points[] = $pointsById[$pid];
     }
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) === 1) {
+        $points = \PrimeLogistics\Repositories\DemandesRepository::appliquerCreneauxEffectifs($pdo, $entrepriseId, $date, $points, 'id');
+    }
 
     $usersRepo = new UtilisateursRepository($pdo, $entrepriseId);
     $chauffeursById = [];

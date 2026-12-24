@@ -333,7 +333,7 @@ final class LettreVoitureService
             if ($tournee !== null && $point['arret_id'] !== null) {
                 $r = $this->ligne(
                     'SELECT cc.nombre FROM chargement_cagettes cc JOIN chargements c ON c.id = cc.chargement_id AND c.entreprise_id = ?
-                     WHERE c.tournee_id = ? AND cc.arret_id = ?',
+                     WHERE c.tournee_id = ? AND c.type = \'depart\' AND cc.arret_id = ?',
                     [$this->entrepriseId, (string) $tournee['id'], (string) $point['arret_id']]
                 );
                 if ($r !== null) {
@@ -495,7 +495,7 @@ final class LettreVoitureService
         $prevue = false;
         if ($tournee !== null) {
             try {
-                $c = $this->ligne("SELECT fin FROM chargements WHERE entreprise_id = ? AND tournee_id = ? AND statut = 'valide' AND fin IS NOT NULL", [$this->entrepriseId, (string) $tournee['id']]);
+                $c = $this->ligne("SELECT fin FROM chargements WHERE entreprise_id = ? AND tournee_id = ? AND type = 'depart' AND statut = 'valide' AND fin IS NOT NULL", [$this->entrepriseId, (string) $tournee['id']]);
                 $prise = $c['fin'] ?? null;
             } catch (\PDOException) {
                 $prise = null;

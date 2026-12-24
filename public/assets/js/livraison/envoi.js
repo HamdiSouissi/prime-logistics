@@ -184,14 +184,14 @@ function construirePayloadLivraison(liv) {
   };
 }
 
-async function marquerLivraisonVerrouilleeServeur(livId, arretId) {
+async function marquerLivraisonVerrouilleeServeur(livId, arretId, bordereau = null) {
   let liv = arretId ? await lireLivraison(arretId) : null;
   if (!liv && livId) {
     const livs = await listerLivraisons();
     liv = livs.find((l) => l.id === livId) || null;
   }
-  if (liv && liv.verrouillee_serveur !== true) {
-    await sauverLivraison({ ...liv, verrouillee_serveur: true });
+  if (liv && (liv.verrouillee_serveur !== true || (bordereau && !liv.bordereau?.numero))) {
+    await sauverLivraison({ ...liv, verrouillee_serveur: true, ...(bordereau ? { bordereau } : {}) });
   }
 }
 
@@ -278,10 +278,12 @@ export async function enregistrerOperation({ type, action, payload } = {}, { dec
   }
   if (act === 'chargement.enregistrer' && payload.tournee_id) {
     const existantes = await listerOperations();
+    const typeOp = payload.type || 'depart';
     const precedente = existantes.find((o) =>
       o.op_id !== opEnVolId
       && o.action === 'chargement.enregistrer'
       && o.payload?.tournee_id === payload.tournee_id
+      && (o.payload?.type || 'depart') === typeOp
       && (!utilisateurId || appartientAUtilisateur(o, utilisateurId))
     );
     if (precedente) {
@@ -320,6 +322,7 @@ export async function enfilerChargement(ch, options) {
   const payload = {
     id: ch.id,
     tournee_id: ch.tournee_id,
+    ...(ch.type === 'retour' ? { type: 'retour' } : {}),
     protocole_id: ch.protocole_id,
     debut: ch.debut,
     fin: ch.fin ?? null,
@@ -642,7 +645,7 @@ export function traiterFileLivraison() {
           reinitialiserBlocageFile();
           if (op.action === 'chargement.enregistrer' && op.payload?.tournee_id) {
             parentsDeclares.add(`ch:${op.payload.id}`);
-            const ch = await lireChargement(op.payload.tournee_id);
+            const ch = await lireChargement(op.payload.tournee_id, op.payload.type || 'depart');
             if (ch) await sauverChargement({ ...ch, envoye: true });
           } else if (op.action === 'livraison.enregistrer') {
             const ancienId = op.payload?.id || null;
@@ -655,7 +658,7 @@ export function traiterFileLivraison() {
               if (liv) await sauverLivraison({ ...liv, envoye: true });
             }
           } else if (op.action === 'livraison.verrouiller') {
-            await marquerLivraisonVerrouilleeServeur(op.payload?.id, op.payload?.arret_id);
+            await marquerLivraisonVerrouilleeServeur(op.payload?.id, op.payload?.arret_id, resultat?.bordereau ?? null);
           }
           await oublierRefusDe(op);
           await supprimerOperation(op.op_id);

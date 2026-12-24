@@ -449,6 +449,61 @@ final class UnitesRepository extends Repository
         );
     }
 
+    /**
+     * Pointage au dépôt (collecte uniquement) : écrit seulement `depot_etat`, `depot_le` et `depot_note`
+     * sur une unité `collecte` de cette tournée. Les lignes dont la livraison n'est pas encore arrivée
+     * sont retournées pour être gardées dans `chargements.reponses` et réappliquées au verrouillage.
+     *
+     * @param list<mixed> $lignes
+     * @return list<array{id: ?string, code: string, depot_etat: string, depot_le: string, depot_note: ?string}>
+     */
+    public function appliquerDepot(array $lignes, string $tourneeId): array
+    {
+        $enAttente = [];
+        foreach (array_slice($lignes, 0, 1500) as $brute) {
+            if (!is_array($brute)) {
+                continue;
+            }
+            $etat = is_string($brute['depot_etat'] ?? null) ? $brute['depot_etat'] : '';
+            if (!in_array($etat, self::DEPOT_ETATS, true)) {
+                continue;
+            }
+            $id = is_string($brute['id'] ?? null) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $brute['id']) === 1
+                ? strtolower($brute['id']) : null;
+            $code = is_string($brute['code'] ?? null) ? mb_substr(CodeCollecte::normaliser($brute['code']), 0, 64) : '';
+            if ($id === null && $code === '') {
+                continue;
+            }
+            $note = is_string($brute['depot_note'] ?? null) && trim($brute['depot_note']) !== '' ? mb_substr(trim($brute['depot_note']), 0, 200) : null;
+            $instant = is_string($brute['depot_le'] ?? null) ? strtotime($brute['depot_le']) : false;
+            $depotLe = $instant === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $instant);
+
+            $cible = null;
+            if ($id !== null) {
+                $cible = $this->fetchOne(
+                    "SELECT id FROM unites WHERE entreprise_id = ? AND id = ? AND tournee_id = ? AND sens = 'collecte' AND statut = 'collecte'",
+                    [$this->entreprise(), $id, $tourneeId]
+                );
+            }
+            if ($cible === null && $code !== '') {
+                $cible = $this->fetchOne(
+                    "SELECT id FROM unites WHERE entreprise_id = ? AND code = ? AND tournee_id = ? AND sens = 'collecte' AND statut = 'collecte'",
+                    [$this->entreprise(), $code, $tourneeId]
+                );
+            }
+            if ($cible === null) {
+                $enAttente[] = ['id' => $id, 'code' => $code, 'depot_etat' => $etat, 'depot_le' => $depotLe, 'depot_note' => $note];
+                continue;
+            }
+            $this->run(
+                'UPDATE unites SET depot_etat = ?, depot_le = ?, depot_note = ? WHERE entreprise_id = ? AND id = ?',
+                [$etat, $depotLe, $note, $this->entreprise(), $cible['id']]
+            );
+        }
+
+        return $enAttente;
+    }
+
     /** Fin de tournée : les colis chargés et non remis repartent au dépôt (aucun effet en collecte). */
     public function ramenerNonRemis(string $tourneeId): void
     {

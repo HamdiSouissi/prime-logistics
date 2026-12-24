@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Services\Livraison\AlerteBureau;
+use PrimeLogistics\Services\Livraison\BordereauService;
 use PrimeLogistics\Services\Livraison\ReservesLivraison;
 use PrimeLogistics\Services\Livraison\AttenteBureau;
 use PrimeLogistics\Config;
@@ -708,6 +709,7 @@ $router->register('chargement.enregistrer', static function (Request $request) u
     $id = $livraisonUuidValide($payload['id'] ?? null);
     $tourneeId = $livraisonUuidValide($payload['tournee_id'] ?? null);
     $protocoleId = $livraisonUuidValide($payload['protocole_id'] ?? null);
+    $typeCharg = ($payload['type'] ?? 'depart') === 'retour' ? 'retour' : 'depart';
     $statut = ($payload['statut'] ?? null) === 'valide' ? 'valide' : (($payload['statut'] ?? null) === 'en_cours' ? 'en_cours' : '');
     $debut = $livraisonDateSql($payload['debut'] ?? null);
     $fin = $livraisonDateSql($payload['fin'] ?? null);
@@ -720,7 +722,10 @@ $router->register('chargement.enregistrer', static function (Request $request) u
     $entrepriseId = (string) $session['entreprise_id'];
     $userId = (string) $session['utilisateur']['id'];
 
-    $stmtTour = $pdo->prepare('SELECT id, chauffeur_id, date FROM tournees WHERE entreprise_id = ? AND id = ?');
+    $stmtTour = $pdo->prepare(
+        'SELECT t.id, t.chauffeur_id, t.date, ' . TourneesRepository::SQL_NOM . ' AS tournee_nom
+         FROM tournees t WHERE t.entreprise_id = ? AND t.id = ?'
+    );
     $stmtTour->execute([$entrepriseId, $tourneeId]);
     $tournee = $stmtTour->fetch(\PDO::FETCH_ASSOC);
     if ($tournee === false) {
@@ -732,12 +737,16 @@ $router->register('chargement.enregistrer', static function (Request $request) u
 
     $livRepo = new LivraisonsRepository($pdo, $entrepriseId);
     $proto = $livRepo->trouverProtocoleParId($protocoleId);
-    if ($proto === null || !Activites::estProtocoleChargement((string) $proto['code'])) {
+    $codeProto = (string) ($proto['code'] ?? '');
+    $protoOk = $proto !== null && ($typeCharg === 'retour'
+        ? Activites::estProtocoleRetour($codeProto)
+        : (Activites::estProtocoleChargement($codeProto) && !Activites::estProtocoleRetour($codeProto)));
+    if (!$protoOk) {
         Response::error('PROTOCOL_NOT_FOUND', 'Protocole de chargement introuvable.', 404);
     }
 
     $chargRepo = new ChargementsRepository($pdo, $entrepriseId);
-    $existant = $chargRepo->trouverParTournee($tourneeId);
+    $existant = $chargRepo->trouverParTournee($tourneeId, $typeCharg);
     if ($existant !== null) {
         if ((string) $existant['statut'] === 'valide' && $statut === 'en_cours') {
             Response::error('CHARGEMENT_VALIDE', 'Le chargement est déjà validé.', 409);
@@ -783,32 +792,133 @@ $router->register('chargement.enregistrer', static function (Request $request) u
     }
 
     $medias = $livraisonValiderMedias($payload['medias'] ?? []);
+    $prevenirBureauDepot = false;
+    if ($typeCharg === 'retour') {
+        foreach ($proto['definition']['etapes'] ?? [] as $etape) {
+            foreach ($etape['actions'] ?? [] as $action) {
+                if (($action['bloc'] ?? '') === 'scan_unites' && ($action['mode'] ?? '') === 'depot') {
+                    $prevenirBureauDepot = !array_key_exists('prevenir_bureau', $action) || !empty($action['prevenir_bureau']);
+                }
+            }
+        }
+    }
+    $ecartsIntrouvables = [];
+    $auteurNom = (string) ($session['utilisateur']['nom'] ?? '');
 
     try {
-        Repository::enTransaction($pdo, static function () use ($mesures, $chargRepo, $pdo, $entrepriseId, $id, $tourneeId, $protocoleId, $debut, $fin, $statut, $cagettes, $payload, $tournee, $livraisonUnites): void {
+        Repository::enTransaction($pdo, static function () use ($mesures, $chargRepo, $pdo, $entrepriseId, $id, $tourneeId, $typeCharg, $protocoleId, $debut, $fin, $statut, $cagettes, $payload, $tournee, $livraisonUnites, $livraisonUuidValide, $userId, $auteurNom, &$ecartsIntrouvables): void {
             $chargRepo->enregistrerInstantane([
                 'id' => $id,
                 'tournee_id' => $tourneeId,
+                'type' => $typeCharg,
                 'protocole_id' => $protocoleId,
                 'debut' => $debut,
                 'fin' => $statut === 'valide' ? ($fin ?? date('Y-m-d H:i:s')) : null,
                 'statut' => $statut,
             ], $cagettes);
-            if ($mesures !== []) {
-                $chargRepo->enregistrerReponses($id, $mesures);
-            }
-            $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $tournee['date'], $tourneeId, null);
-            // Envoi hors ligne reçu après la fin de tournée : ce qui reste chargé est à ramener.
-            if (UnitesRepository::tablePresente($pdo)) {
-                $st = $pdo->prepare('SELECT statut FROM tournees WHERE entreprise_id = ? AND id = ? FOR UPDATE');
-                $st->execute([$entrepriseId, $tourneeId]);
-                if ($st->fetchColumn() === StatutTourneeService::TERMINEE) {
-                    (new UnitesRepository($pdo, $entrepriseId))->ramenerNonRemis($tourneeId);
+            if ($typeCharg === 'retour') {
+                $unitesRepo = new UnitesRepository($pdo, $entrepriseId);
+                $enAttente = is_array($payload['unites'] ?? null)
+                    ? $unitesRepo->appliquerDepot($payload['unites'], $tourneeId)
+                    : [];
+                if ($enAttente !== []) {
+                    $mesures['depot_attente'] = $enAttente;
+                }
+                if ($mesures !== []) {
+                    $chargRepo->enregistrerReponses($id, $mesures);
+                }
+                if ($statut === 'valide' && is_array($payload['unites'] ?? null) && SignalementsRepository::tablePresente($pdo)) {
+                    $sigRepo = SignalementsRepository::pourTournee($pdo, $entrepriseId, SignalementsRepository::FAMILLE_ECARTS);
+                    $releveLe = $fin ?? date('Y-m-d H:i:s');
+                    foreach ($payload['unites'] as $u) {
+                        if (!is_array($u)) {
+                            continue;
+                        }
+                        $etat = is_string($u['depot_etat'] ?? null) ? $u['depot_etat'] : '';
+                        if (!in_array($etat, ['introuvable', 'remis_tiers'], true)) {
+                            continue;
+                        }
+                        $ecartId = $livraisonUuidValide($u['ecart_id'] ?? null) ?? Repository::uuid();
+                        if ($sigRepo->idPris($ecartId)) {
+                            continue;
+                        }
+                        $code = is_string($u['code'] ?? null) ? mb_substr(trim($u['code']), 0, 64) : '';
+                        $uniteDb = !empty($u['id']) ? $unitesRepo->trouver((string) $u['id']) : ($code !== '' ? $unitesRepo->parCode((string) $tournee['date'], $code) : null);
+                        $lieuId = $uniteDb['lieu_id'] ?? ($livraisonUuidValide($u['lieu_id'] ?? null));
+                        $arretIdU = $uniteDb['arret_id'] ?? ($livraisonUuidValide($u['arret_id'] ?? null));
+                        $lieuNom = null;
+                        if ($lieuId !== null) {
+                            $stL = $pdo->prepare('SELECT nom FROM lieux WHERE entreprise_id = ? AND id = ?');
+                            $stL->execute([$entrepriseId, $lieuId]);
+                            $lieuNom = $stL->fetchColumn() ?: null;
+                        }
+                        $note = is_string($u['depot_note'] ?? null) && trim($u['depot_note']) !== '' ? mb_substr(trim($u['depot_note']), 0, 200) : null;
+                        $sigRepo->creer([
+                            'id' => $ecartId,
+                            'type' => 'ecart',
+                            'moment' => 'depot',
+                            'motif' => $etat,
+                            'tournee_id' => $tourneeId,
+                            'arret_id' => $arretIdU,
+                            'lieu_id' => $lieuId,
+                            'chauffeur_id' => $userId,
+                            'chargement_id' => $id,
+                            'lieu_nom' => $lieuNom,
+                            'tournee_nom' => $tournee['tournee_nom'] ?? 'Tournée libre',
+                            'chauffeur_nom' => $auteurNom !== '' ? $auteurNom : null,
+                            'bacs' => json_encode($code !== '' ? [$code] : [], JSON_UNESCAPED_UNICODE),
+                            'note' => $note,
+                            'releve_le' => $releveLe,
+                            'statut' => 'nouveau',
+                        ]);
+                        $sigRepo->ajouterSuivi($ecartId, 'signale', $auteurNom !== '' ? $auteurNom : null, $etat === 'introuvable' ? 'Signalée introuvable au dépôt' : 'Remise à un tiers');
+                        if ($etat === 'introuvable') {
+                            $ecartsIntrouvables[] = ['id' => $ecartId, 'code' => $code, 'lieu_nom' => $lieuNom, 'chauffeur_nom' => $auteurNom];
+                        }
+                    }
+                }
+            } else {
+                if ($mesures !== []) {
+                    $chargRepo->enregistrerReponses($id, $mesures);
+                }
+                $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $tournee['date'], $tourneeId, null);
+                // Envoi hors ligne reçu après la fin de tournée : ce qui reste chargé est à ramener.
+                if (UnitesRepository::tablePresente($pdo)) {
+                    $st = $pdo->prepare('SELECT statut FROM tournees WHERE entreprise_id = ? AND id = ? FOR UPDATE');
+                    $st->execute([$entrepriseId, $tourneeId]);
+                    if ($st->fetchColumn() === StatutTourneeService::TERMINEE) {
+                        (new UnitesRepository($pdo, $entrepriseId))->ramenerNonRemis($tourneeId);
+                    }
                 }
             }
         });
     } catch (ElementVerrouilleException) {
         Response::error('CHARGEMENT_VALIDE', 'Le chargement est déjà validé.', 409);
+    }
+
+    if ($typeCharg === 'retour' && $prevenirBureauDepot && $ecartsIntrouvables !== []) {
+        $nb = count($ecartsIntrouvables);
+        $premier = $ecartsIntrouvables[0];
+        $titre = $nb > 1
+            ? $nb . ' unités introuvables · ' . $premier['code']
+            : 'Unité introuvable · ' . $premier['code'];
+        $corps = implode(' · ', array_filter([$premier['lieu_nom'], $premier['chauffeur_nom']]));
+        AlerteBureau::envoyer(
+            $pdo,
+            $entrepriseId,
+            $userId,
+            (string) $premier['id'],
+            $titre,
+            $corps,
+            '/?ecran=colis',
+            'ecart-' . substr(str_replace('-', '', $id), 0, 12),
+            static function () use ($pdo, $entrepriseId, $ecartsIntrouvables): void {
+                $depot = new SignalementsRepository($pdo, $entrepriseId);
+                foreach ($ecartsIntrouvables as $ec) {
+                    $depot->ajouterSuivi((string) $ec['id'], 'prevenu', null, 'Bureau prévenu');
+                }
+            }
+        );
     }
 
     $mediasRepo = new MediasRepository($pdo, $entrepriseId);
@@ -1036,7 +1146,7 @@ $router->register('livraison.verrouiller', static function (Request $request) us
     }
 
     $stmtTour = $pdo->prepare(
-        'SELECT t.chauffeur_id, a.tournee_id, a.lieu_id, ' . TourneesRepository::SQL_NOM . ' AS tournee_nom
+        'SELECT t.chauffeur_id, t.date AS tournee_date, a.tournee_id, a.lieu_id, ' . TourneesRepository::SQL_NOM . ' AS tournee_nom
          FROM arrets a
          JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
          WHERE a.entreprise_id = ? AND a.id = ?'
@@ -1048,7 +1158,21 @@ $router->register('livraison.verrouiller', static function (Request $request) us
     }
 
     if ((string) $livraison['statut'] === 'verrouillee') {
-        Response::success(['id' => $id, 'statut' => 'verrouillee', 'verrouille_le' => $livraison['verrouille_le']]);
+        $bExist = \PrimeLogistics\Repositories\BordereauxRepository::tablePresente($pdo)
+            ? (new \PrimeLogistics\Repositories\BordereauxRepository($pdo, $entrepriseId))->parLivraison($id)
+            : null;
+        Response::success([
+            'id' => $id,
+            'statut' => 'verrouillee',
+            'verrouille_le' => $livraison['verrouille_le'],
+        ] + ($bExist !== null ? [
+            'bordereau' => [
+                'id' => (string) $bExist['id'],
+                'numero' => (string) $bExist['numero'],
+                'email' => $bExist['email'],
+                'envoye_le' => $bExist['envoye_le'],
+            ],
+        ] : []));
     }
 
     $proto = $repo->trouverProtocoleParId((string) $livraison['protocole_id']);
@@ -1098,9 +1222,31 @@ $router->register('livraison.verrouiller', static function (Request $request) us
 
     $auteur = (string) ($session['utilisateur']['nom'] ?? '');
     $reserves = [];
+    $bordereau = null;
     $signataire = $livraison['responsable_nom'] !== null ? (string) $livraison['responsable_nom'] : null;
-    Repository::enTransaction($pdo, static function () use ($repo, $pdo, $entrepriseId, $id, $verrouilleLe, $etapesValidees, $proto, $reponses, $lien, $auteur, $livraison, $userId, $signataire, &$reserves): void {
+    Repository::enTransaction($pdo, static function () use ($repo, $pdo, $entrepriseId, $id, $verrouilleLe, $etapesValidees, $proto, $reponses, $lien, $auteur, $livraison, $userId, $signataire, &$reserves, &$bordereau): void {
         $repo->verrouiller($id, $verrouilleLe, $etapesValidees);
+        // Déchargement reçu avant la livraison (envois dans le désordre) : réapplique les pointages en attente.
+        if (UnitesRepository::tablePresente($pdo) && !empty($lien['tournee_id'])) {
+            $chargRepo = new ChargementsRepository($pdo, $entrepriseId);
+            $retour = $chargRepo->trouverParTournee((string) $lien['tournee_id'], 'retour');
+            if ($retour !== null && !empty($retour['reponses'])) {
+                $repRetour = json_decode((string) $retour['reponses'], true);
+                if (is_array($repRetour) && !empty($repRetour['depot_attente']) && is_array($repRetour['depot_attente'])) {
+                    $restantes = (new UnitesRepository($pdo, $entrepriseId))->appliquerDepot($repRetour['depot_attente'], (string) $lien['tournee_id']);
+                    $repRetour['depot_attente'] = $restantes;
+                    $chargRepo->enregistrerReponses((string) $retour['id'], $repRetour);
+                }
+            }
+        }
+        // Bordereau de collecte créé dans la transaction (numéro unique par entreprise).
+        $bordereau = (new BordereauService($pdo, $entrepriseId))->creerPourLivraison(
+            $id,
+            (string) $livraison['arret_id'],
+            (string) ($lien['tournee_date'] ?? date('Y-m-d')),
+            $proto['definition'],
+            $reponses
+        );
         // Avant le retour des consignes : les réserves ne dépendent pas de leur table.
         $reserves = ReservesLivraison::creer(
             $pdo, $entrepriseId, $id, (string) $livraison['arret_id'], $userId, $auteur, $signataire, $verrouilleLe, $proto['definition'], $reponses
@@ -1149,7 +1295,26 @@ $router->register('livraison.verrouiller', static function (Request $request) us
             }
         );
     }
-    Response::success(['id' => $id, 'statut' => 'verrouillee', 'verrouille_le' => $verrouilleLe]);
+    if ($bordereau !== null) {
+        try {
+            (new BordereauService($pdo, $entrepriseId))->tenterEnvoiSiPret($id);
+            $bordereau = (new \PrimeLogistics\Repositories\BordereauxRepository($pdo, $entrepriseId))->parLivraison($id) ?? $bordereau;
+        } catch (\Throwable) {
+            // Un échec d'envoi ne fait jamais échouer le verrouillage.
+        }
+    }
+    Response::success([
+        'id' => $id,
+        'statut' => 'verrouillee',
+        'verrouille_le' => $verrouilleLe,
+    ] + ($bordereau !== null ? [
+        'bordereau' => [
+            'id' => (string) $bordereau['id'],
+            'numero' => (string) $bordereau['numero'],
+            'email' => $bordereau['email'],
+            'envoye_le' => $bordereau['envoye_le'],
+        ],
+    ] : []));
 });
 
 $router->register('livraison.preparation', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonUuidValide): void {
@@ -1290,7 +1455,7 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
     }
 
     $chargRepo = new ChargementsRepository($pdo, $entrepriseId);
-    $chargRow = $chargRepo->trouverParTournee((string) $row['tournee_id']);
+    $chargRow = $chargRepo->trouverParTournee((string) $row['tournee_id'], 'depart');
     $chargement = null;
     if ($chargRow !== null) {
         $mediasCharg = array_map(static fn (array $m): array => [
@@ -1410,6 +1575,9 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
             'note' => $row['arret_note'],
         ],
         'livraison' => $livraison,
+        'bordereau' => $livraison !== null && \PrimeLogistics\Repositories\BordereauxRepository::tablePresente($pdo)
+            ? (new \PrimeLogistics\Repositories\BordereauxRepository($pdo, $entrepriseId))->parLivraison((string) $livraison['id'])
+            : null,
         'chargement' => $chargement,
         'preparation' => $preparation,
     ]);

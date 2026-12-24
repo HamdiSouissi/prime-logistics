@@ -231,8 +231,13 @@ export async function sauverConfig(cfg) {
   return execStore('config', 'readwrite', (s) => s.put(cfg, 'config'), () => undefined);
 }
 
-export async function lireChargement(tourneeId) {
+export async function lireChargement(tourneeId, type = 'depart') {
   if (!tourneeId) return null;
+  if (type === 'retour') {
+    const cle = `chargement-retour:${tourneeId}`;
+    if (memoire.get('meta').has(cle)) return memoire.get('meta').get(cle) ?? null;
+    return lireMeta(cle);
+  }
   if (memoire.get('chargements').has(tourneeId)) {
     return memoire.get('chargements').get(tourneeId) ?? null;
   }
@@ -241,6 +246,10 @@ export async function lireChargement(tourneeId) {
 
 export async function sauverChargement(ch) {
   if (!ch?.tournee_id) return;
+  if (ch.type === 'retour') {
+    const cle = `chargement-retour:${ch.tournee_id}`;
+    return ecrireMeta(cle, ch);
+  }
   memoire.get('chargements').set(ch.tournee_id, ch);
   return execStore('chargements', 'readwrite', (s) => s.put(ch), () => undefined);
 }
