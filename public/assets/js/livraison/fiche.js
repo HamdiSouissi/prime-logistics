@@ -7,6 +7,7 @@ import { rendreFenetreLibre } from '../ui/fenetre-libre.js';
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
 import { SCREENS, getState } from '../state.js';
+import { marquerFicheVue } from '../ui/alertes-vues.js';
 import { show } from '../ui/island.js';
 import {
   badgeNumero,
@@ -1555,6 +1556,7 @@ export async function ouvrirFicheLivraison({ arretId, stop = null, tour = null, 
   }
 
   if (estBureau()) {
+    marquerFicheVue(arretId);
     await ouvrirFicheBureau(fiche, blobsLocaux, surFermer);
   } else {
     await ouvrirFicheMobile(fiche, blobsLocaux, surFermer);

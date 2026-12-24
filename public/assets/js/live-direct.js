@@ -12,6 +12,7 @@ import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { estOuvert, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
+import { alertesVues } from './ui/alertes-vues.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
 import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance, vueBureauGelee, autoriserMouvement } from './map.js';
 import { pointsOf } from './route-style.js';
@@ -649,9 +650,101 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour }) {
   ].filter(Boolean);
 }
 
+/* ------------------------------------------------------- V1.7.0.2 : activités à mesures et consignes */
+
+const DECISIONS = { reserve: 'accepté avec réserve', refuse: 'refusé par le client' };
+const degres = (valeur) => `${String(valeur).replace('.', ',').replace('-', '−')} °C`;
+
+/** Un encadré rouge par alerte du jour, tant que la fiche n'a pas été ouverte. */
+function encadresAlertes(liste) {
+  const vues = alertesVues();
+  return liste.flatMap((tour) => (tour.arrets ?? [])
+    .filter((a) => !vues.has(String(a.id)))
+    .flatMap((a) => (a.alertes_temperature ?? []).map((alerte) => el('div', { className: 'ch-alerte' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'ch-alerte__titre', text: `${degres(alerte.valeur)} chez ${a.nom}` }),
+        el('div', { className: 'ch-alerte__sous', text: [alerte.libelle, DECISIONS[alerte.decision] ?? ''].filter(Boolean).join(' · ') }),
+      ]),
+      el('button', {
+        type: 'button',
+        className: 'lv-pill w',
+        text: 'Voir',
+        on: { click: () => void import('./livraison/fiche.js').then((m) => m.ouvrirFicheLivraison({ arretId: a.id })) },
+      }),
+    ]))));
+}
+
+function evenementsControle(liste) {
+  const finis = liste.flatMap((tour) => (tour.arrets ?? [])
+    .filter((a) => a.fin_sur_place && (a.statut === 'livre' || a.statut === 'echec'))
+    .map((a) => ({ tour, a })))
+    .sort((x, y) => String(y.a.fin_sur_place).localeCompare(String(x.a.fin_sur_place)))
+    .slice(0, 5);
+  if (finis.length === 0) return [];
+  const resultat = (a) => {
+    if (a.statut === 'echec') return ['t-r', 'Échec'];
+    const alerte = a.alertes_temperature?.[0];
+    if (alerte) return ['t-r', degres(alerte.valeur)];
+    const n = a.ecarts?.length ?? 0;
+    return n ? ['t-o', `${n} écart${n > 1 ? 's' : ''}`] : ['t-g', 'Livré'];
+  };
+  return [
+    el('div', { className: 'co-titre' }, [el('span', { text: 'DERNIERS ÉVÉNEMENTS' })]),
+    el('div', { className: 'gc co-evts' }, finis.map(({ tour, a }) => {
+      const [ton, texte] = resultat(a);
+      return el('div', { className: 'co-evt' }, [
+        el('span', { className: 'num co-evt__heure', text: heureCourte(a.fin_sur_place) }),
+        el('span', { className: 'co-evt__corps' }, [
+          el('span', { className: 'co-evt__point ell', text: a.nom }),
+          el('span', { className: 'sub ell', text: [nomCourt(tour.chauffeur?.nom), a.motif_echec].filter(Boolean).join(' · ') }),
+        ]),
+        el('span', { className: `lv-tag ${ton}`, text: texte }),
+      ]);
+    })),
+  ];
+}
+
+function contenuFenetreControle(liste, { horsLigne, onClickTour }) {
+  const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
+  const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
+  const somme = (lire) => liste.reduce((n, tour) => n + Number(lire(tour) || 0), 0);
+  const alertes = somme((t) => t.alertes_total);
+  const toutesTerminees = liste.length > 0 && liste.every((tour) => tour.statut === 'terminee');
+  const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
+    el('small', { text: libelle }),
+    el('b', { className: classe, text: valeur }),
+  ]);
+  const cartes = [...enCours, ...pasParties].map((tour) => carteTourneeColis(tour, onClickTour ? () => onClickTour(tour) : null));
+  return [
+    el('div', { className: 'gc co-chiffres co-direct__chiffres' }, [
+      chiffre('Arrêts livrés', `${somme((t) => t.compteurs?.livres)}/${somme((t) => t.compteurs?.total)}`, 'is-vert'),
+      chiffre('Écarts', String(somme((t) => t.ecarts_total)), 'is-brun'),
+      chiffre('Alertes température', String(alertes), alertes ? 'is-rouge' : ''),
+    ]),
+    horsLigne ? bandeauHorsLigne() : null,
+    ...encadresAlertes(liste),
+    cartes.length > 0 ? el('div', { className: 'co-titre' }, [el('span', { text: 'TOURNÉES EN COURS' })]) : null,
+    el('div', { className: 'sd-list' }, cartes.length > 0
+      ? cartes
+      : [el('div', {
+        className: 'gc sd-empty',
+        text: toutesTerminees ? 'Toutes les tournées du jour sont terminées.' : 'Aucune tournée prévue pour aujourd’hui.',
+      })]),
+    ...evenementsControle(liste),
+  ].filter(Boolean);
+}
+
+/** Une alerte vient d'être consultée : l'encadré disparaît sans attendre le prochain rafraîchissement. */
+function apresAlerteVue() {
+  if (!hoteFenetre?.isConnected) return;
+  dejaCharge = false;
+  void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour, onCharge: surCharge });
+}
+
 /** Corps de la fenêtre basse : chiffres + cartes des tournées. */
 function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
   if (estOuvert('unites')) return contenuFenetreColis(liste, { horsLigne, onClickTour });
+  if (estOuvert('consignes')) return contenuFenetreControle(liste, { horsLigne, onClickTour });
   const chiffres = chiffresDirect(liste);
   const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
   const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
@@ -873,6 +966,7 @@ export function demarrerEnDirect({ fenetre, onClickTour, onCharge }) {
   }, 20000);
 
   globalThis.document?.addEventListener('visibilitychange', quandVisibilite);
+  globalThis.document?.addEventListener('pl:alerte-vue', apresAlerteVue);
 }
 
 /** Arrêt en quittant l'écran (aucun appel en arrière-plan). */
@@ -883,6 +977,7 @@ export function arreterEnDirect() {
   if (minuteur) clearInterval(minuteur);
   minuteur = 0;
   globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);
+  globalThis.document?.removeEventListener('pl:alerte-vue', apresAlerteVue);
   hoteFenetre = null;
   clickTour = null;
   surCharge = null;
