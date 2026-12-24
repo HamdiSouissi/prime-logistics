@@ -10,7 +10,7 @@ import { getPlaces, loadSettings, saveLiveTour } from './storage.js';
 import { getState, setState } from './state.js';
 import { compteur } from './livraison/ui.js';
 import { openNavigationTo } from './live-actions.js';
-import { aEnseigne, libelleTypePoint } from './activite-config.js';
+import { aEnseigne, libelleTypePoint, titreUnite, uniteActivite } from './activite-config.js';
 
 const STATUS_TEXT = {
   pending: 'À livrer',
@@ -117,10 +117,10 @@ export async function openPointSheet(stop, details = {}) {
   const cagettesBloc = el('section', { className: 'pl-ps__group' });
   const dessinerCagettes = () => {
     cagettesBloc.replaceChildren(
-      el('h3', { className: 'pl-ps__group-title', text: 'Cagettes' }),
+      el('h3', { className: 'pl-ps__group-title', text: titreUnite() }),
       el('div', { className: 'pl-ps__card' }, [
         el('div', { className: 'pl-ps__row' }, [
-          el('span', { className: 'pl-ps__label', text: 'Nombre de cagettes' }),
+          el('span', { className: 'pl-ps__label', text: `Nombre de ${uniteActivite().pluriel}` }),
           compteur(cagettes, {
             min: 0,
             surChange: (valeur) => {

@@ -36,7 +36,7 @@ import { synchroniserCarnetLieux } from '../v11.js';
 import {
   construireSectionArchives, creerActionsArchive,
 } from '../ui/lg-archived-places.js';
-import { libelleTypePoint } from '../activite-config.js';
+import { libelleTypePoint, compteType } from '../activite-config.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CLE_REBOND_TT = 'pl_rep_tt_nudge';
@@ -734,7 +734,7 @@ function renduEtape1(body) {
       className: `rep-summary__txt ${depasseMax ? 'is-error' : ''}`,
       text: depasseMax
         ? '99 points maximum par répartition'
-        : `${nbTotal} point${nbTotal > 1 ? 's' : ''} · ${nbMag} magasin${nbMag > 1 ? 's' : ''} · ${nbBout} boutique${nbBout > 1 ? 's' : ''} · ${formaterDureeMin(dureeSurPlaceMin)} sur place`,
+        : `${nbTotal} point${nbTotal > 1 ? 's' : ''} · ${compteType(nbMag, 'magasin')} · ${compteType(nbBout, 'boutique')} · ${formaterDureeMin(dureeSurPlaceMin)} sur place`,
     }),
   ]);
   if (nbTotal > 0) {

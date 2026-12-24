@@ -4,6 +4,7 @@ import { ouvrirPanneau } from './ui/lg-panel.js';
 import { apiRequest, formaterErreurApi } from './api.js';
 import { ecrireCache, lireCache, purgerCacheParPrefixe } from './sync-queue.js';
 import { ouvrirProfilTransport } from './ui/profil-transport.js';
+import { titreUnite } from './activite-config.js';
 
 const SEPT_JOURS_MS = 7 * 24 * 3600 * 1000;
 const SECTION_DE_CHAMP = {
@@ -230,7 +231,7 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
           className: 'lv-input',
           attrs: {
             type: 'number', min: '0', inputmode: 'numeric',
-            placeholder: 'Cagettes', 'aria-label': m.libelle, id: `lv-q-${m.lieu_id}`,
+            placeholder: titreUnite(), 'aria-label': m.libelle, id: `lv-q-${m.lieu_id}`,
             value: quantites[m.lieu_id]?.cagettes ?? '',
           },
         });

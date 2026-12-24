@@ -9,14 +9,14 @@ import {
   anneauJournee, barres, courbePonctualite, dateCourte, duree, ecartMin, evolution,
   grilleRetards, miniCourbe, nombre, pct, pointNoir, svg,
 } from './statistiques-graphiques.js';
-import { etatModule } from '../activite-config.js';
+import { etatModule, aEnseigne, titreUnite, uniteActivite } from '../activite-config.js';
 
 const PERIODES = [['7j', '7 jours'], ['30j', '30 jours'], ['3m', '3 mois'], ['annee', 'Année']];
 const SECTIONS = [
   { cle: 'vue', libelle: 'Vue d’ensemble', court: 'Résumé', icone: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
   { cle: 'tournees', libelle: 'Tournées', court: 'Tournées', icone: 'M5 19c0-8 14-6 14-14M5 19h.1M19 5h.1' },
   { cle: 'chauffeurs', libelle: 'Chauffeurs', court: 'Chauffeurs', icone: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-5 15-5 16 0' },
-  { cle: 'magasins', libelle: 'Magasins', court: 'Magasins', icone: 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5' },
+  { cle: 'magasins', libelle: 'Points', court: 'Points', icone: 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5' },
   { cle: 'produits', libelle: 'Produits & périmés', court: 'Produits & périmés', icone: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8' },
   { cle: 'recommandations', libelle: 'Recommandations', court: 'Recommandations', icone: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z' },
 ];
@@ -139,7 +139,8 @@ function sectionVue(apercu, recos) {
     { cle: 'perimes', titre: 'Périmés', format: (v) => pct(v, 1) },
     { cle: 'km_par_livraison', titre: 'Km / livraison', format: (v) => nombre(v, 1), bureau: true },
   ];
-  const grille = el('div', { className: 'st-kpis' }, definitions.map((d) => {
+  const visibles = definitions.filter((d) => d.cle !== 'perimes' || etatModule('perimes') === 'ouvert');
+  const grille = el('div', { className: 'st-kpis' }, visibles.map((d) => {
     const m = k[d.cle] ?? {};
     const ev = evolution(m);
     const delta = el('div', { className: 'st-kpi__delta', text: ev.texte });
@@ -237,7 +238,7 @@ function sectionChauffeurs(d) {
       { titre: 'Départ moy.', valeur: (x) => x.depart_moyen },
       { titre: 'Km', valeur: (x) => nombre(x.km) },
       { titre: 'Échecs', valeur: (x) => nombre(x.echecs), alerte: (x) => pireQueMoyenne(echecs, x.echecs) },
-      { titre: 'Écarts BL', valeur: (x) => nombre(x.ecarts_bl), alerte: (x) => pireQueMoyenne(bl, x.ecarts_bl) },
+      avec.bl && { titre: 'Écarts BL', valeur: (x) => nombre(x.ecarts_bl), alerte: (x) => pireQueMoyenne(bl, x.ecarts_bl) },
     ], c, 'Aucun chauffeur n’a terminé de tournée sur cette période.'),
     el('div', { className: 'st-rangee st-rangee--2b' }, [
       carte('Livraisons par heure travaillée', '', rapides.length
@@ -257,30 +258,40 @@ function sectionMagasins(d) {
   const bl = m.map((x) => x.ecarts_bl);
   const parSurPlace = d.enseignes.filter((x) => x.sur_place_min !== null).sort((a, b) => b.sur_place_min - a.sur_place_min);
   const parPerimes = d.enseignes.filter((x) => x.perimes_pct !== null).sort((a, b) => b.perimes_pct - a.perimes_pct);
-  enregistrerExport('magasins',
-    ['Numéro', 'Magasin', 'Enseigne', 'Passages', 'Sur place (min)', 'Arrivée moyenne', 'Cagettes', 'Périmés (%)', 'Écarts BL', 'Échecs'],
-    m.map((x) => [x.numero, x.nom, x.enseigne, x.passages, x.sur_place_min, x.arrivee_moyenne, x.cagettes, x.perimes_pct, x.ecarts_bl, x.echecs]));
+  // Colonnes propres à un métier ou à un module : absentes quand l'activité ne s'en sert pas.
+  const avec = {
+    enseigne: aEnseigne(),
+    unites: uniteActivite().nature !== 'colis',
+    perimes: etatModule('perimes') === 'ouvert',
+    bl: etatModule('produits') === 'ouvert',
+  };
+  const colonnesExport = [
+    ['Numéro', 'numero'], ['Point', 'nom'], ['Enseigne', 'enseigne', avec.enseigne], ['Passages', 'passages'],
+    ['Sur place (min)', 'sur_place_min'], ['Arrivée moyenne', 'arrivee_moyenne'], [titreUnite(), 'cagettes', avec.unites],
+    ['Périmés (%)', 'perimes_pct', avec.perimes], ['Écarts BL', 'ecarts_bl', avec.bl], ['Échecs', 'echecs'],
+  ].filter((c) => c[2] !== false);
+  enregistrerExport('magasins', colonnesExport.map((c) => c[0]), m.map((x) => colonnesExport.map((c) => x[c[1]])));
   return el('div', { className: 'st-section' }, [
     tableau([
-      { titre: 'Magasin', valeur: (x) => [x.numero, x.nom].filter(Boolean).join(' ') },
-      { titre: 'Enseigne', valeur: (x) => x.enseigne },
+      { titre: 'Point', valeur: (x) => [x.numero, x.nom].filter(Boolean).join(' ') },
+      avec.enseigne && { titre: 'Enseigne', valeur: (x) => x.enseigne },
       { titre: 'Passages', valeur: (x) => nombre(x.passages) },
       { titre: 'Sur place', valeur: (x) => duree(x.sur_place_min), alerte: (x) => pireQueMoyenne(sp, x.sur_place_min) },
       { titre: 'Arrivée moy.', valeur: (x) => x.arrivee_moyenne },
-      { titre: 'Cagettes', valeur: (x) => nombre(x.cagettes, 1) },
-      { titre: 'Périmés', valeur: (x) => pct(x.perimes_pct, 1), alerte: (x) => x.perimes_pct !== null && x.perimes_pct >= 8 },
-      { titre: 'Écarts BL', valeur: (x) => nombre(x.ecarts_bl), alerte: (x) => pireQueMoyenne(bl, x.ecarts_bl) },
+      avec.unites && { titre: titreUnite(), valeur: (x) => nombre(x.cagettes, 1) },
+      avec.perimes && { titre: 'Périmés', valeur: (x) => pct(x.perimes_pct, 1), alerte: (x) => x.perimes_pct !== null && x.perimes_pct >= 8 },
+      avec.bl && { titre: 'Écarts BL', valeur: (x) => nombre(x.ecarts_bl), alerte: (x) => pireQueMoyenne(bl, x.ecarts_bl) },
       { titre: 'Échecs', valeur: (x) => nombre(x.echecs), alerte: (x) => x.echecs >= 3 && pireQueMoyenne(ech, x.echecs) },
-    ], m, 'Aucun passage en magasin sur cette période.'),
-    el('div', { className: 'st-rangee st-rangee--2b' }, [
+    ].filter(Boolean), m, 'Aucun passage sur cette période.'),
+    avec.enseigne && el('div', { className: 'st-rangee st-rangee--2b' }, [
       carte('Temps sur place par enseigne', '', parSurPlace.length
         ? barres(parSurPlace.map((x) => ({ libelle: x.enseigne, valeur: x.sur_place_min, texte: `${nombre(x.sur_place_min)} min` })), '#0E8F9C')
         : [vide('Aucune enseigne renseignée sur les points visités.')]),
-      carte('Périmés par enseigne', '', parPerimes.length
+      avec.perimes && carte('Périmés par enseigne', '', parPerimes.length
         ? barres(parPerimes.map((x) => ({ libelle: x.enseigne, valeur: x.perimes_pct, texte: pct(x.perimes_pct, 1) })), '#C2312B')
         : [vide('Pas de préparation ni de périmés enregistrés par enseigne.')]),
-    ]),
-  ]);
+    ].filter(Boolean)),
+  ].filter(Boolean));
 }
 
 function sectionProduits(d) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services;
 
 use PrimeLogistics\Repositories\PointsAffectationRepository;
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Repositories\Repository;
 
 /**
@@ -441,6 +442,9 @@ final class LettreVoitureService
 
         $dest = [];
         $avecColis = false;
+        // Unité comptée : celle de l'activité de la tournée, sinon de l'entreprise.
+        $activite = $tournee['activite'] ?? $this->ligne('SELECT activite FROM entreprises WHERE id = ?', [$this->entrepriseId])['activite'] ?? null;
+        $definition = ConfigurationLivraison::definition($activite);
         $totalCagettes = 0;
         $totalPoids = 0.0;
         $poidsConnu = true;
@@ -461,7 +465,7 @@ final class LettreVoitureService
                 $poids ??= $colis['poids_kg'];
             }
             if ($nb === null) {
-                $manquants[] = ['champ' => 'cagettes', 'libelle' => 'Nombre de cagettes pour ' . $pt['nom'], 'ou' => 'quantite', 'lieu_id' => $lieuId];
+                $manquants[] = ['champ' => 'cagettes', 'libelle' => 'Nombre de ' . $definition['unite']['pluriel'] . ' pour ' . $pt['nom'], 'ou' => 'quantite', 'lieu_id' => $lieuId];
             } else {
                 $totalCagettes += $nb;
             }
@@ -525,6 +529,13 @@ final class LettreVoitureService
             'total_cagettes' => $totalCagettes,
             'total_poids_kg' => $poidsConnu ? round($totalPoids, 1) : null,
         ];
+        // Seulement quand le texte change : les lettres déjà établies restent identiques.
+        if (empty($definition['enseigne'])) {
+            $donnees['numero_libelle'] = 'Point';
+        }
+        if (!$avecColis && $definition['unite']['nature'] === 'colis') {
+            $donnees['unite'] = 'colis';
+        }
         if ($avecColis) {
             $donnees['unite'] = 'colis';
             $donnees['nature'] = trim((string) ($donnees['nature'] ?? '')) !== '' ? $donnees['nature'] : 'Colis';

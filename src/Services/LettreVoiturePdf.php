@@ -414,7 +414,7 @@ final class LettreVoiturePdf extends \FPDF
         $poidsTexte = $poids !== null ? number_format((float) $poids, 1, ',', ' ') : 'non renseigné';
         $cy = $y + 13 + 1.5;
         $xn = self::MARGE + $cols[0] + $cols[1] + 2;
-        $marques = $point && isset($dest[0]['numero']) && $dest[0]['numero'] ? 'Magasin ' . $dest[0]['numero'] : '';
+        $marques = $point && isset($dest[0]['numero']) && $dest[0]['numero'] ? ($d['numero_libelle'] ?? 'Magasin') . ' ' . $dest[0]['numero'] : '';
         $this->Text(self::MARGE + 2, $cy + 3.4, self::t($marques));
         $this->Text(self::MARGE + $cols[0] + 2, $cy + 3.4, self::t(self::quantite($d)));
         $this->Text($xn, $cy + 3.4, self::t(self::valeur($d['nature'] ?? null)));

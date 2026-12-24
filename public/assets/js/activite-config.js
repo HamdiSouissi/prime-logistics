@@ -51,6 +51,23 @@ export function libelleTypesPoints(type) {
   return /[sx]$/i.test(nom) ? nom : `${nom}s`;
 }
 
+export const majuscule = (texte) => texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1);
+
+/** « 1 cagette », « 3 colis » : le mot seul, accordé sur le nombre. */
+export function motUnite(nombre, definition = activiteCourante()) {
+  const unite = uniteActivite(definition);
+  return nombre > 1 ? unite.pluriel : unite.singulier;
+}
+
+/** « Cagettes », « Colis » : pour les titres et les colonnes. */
+export const titreUnite = (definition = activiteCourante()) => majuscule(uniteActivite(definition).pluriel);
+
+/** « 3 magasins », « 1 particulier ». */
+export function compteType(nombre, type) {
+  const nom = nombre > 1 ? libelleTypesPoints(type) : libelleTypePoint(type);
+  return `${nombre} ${nom.toLocaleLowerCase('fr-FR')}`;
+}
+
 export function aEnseigne(definition = activiteCourante()) {
   return definition?.enseigne !== false;
 }

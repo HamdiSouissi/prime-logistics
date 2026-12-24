@@ -16,7 +16,7 @@ import {
 } from '../livraison/ui.js';
 import { ouvrirScanner } from '../livraison/scan.js';
 import { ouvrirNouveauProduit, rechercherProduits, trouverParCode } from '../livraison/produits.js';
-import { etatModule } from '../activite-config.js';
+import { etatModule, titreUnite, uniteActivite } from '../activite-config.js';
 
 
 // Pont vers IndexedDB (branché au Lot 9 par stockage.js).
@@ -415,7 +415,7 @@ async function ouvrirFeuillePreparerPoint({ cle, lieuId, date, brouillonInitial 
     corps.append(el('div', { className: 'lv-card' }, [
       el('div', { className: 'lv-row' }, [
         el('div', { className: 'lv-grow' }, [
-          el('div', { className: 'lv-ttl', text: 'Cagettes préparées' }),
+          el('div', { className: 'lv-ttl', text: `${titreUnite()} ${uniteActivite().nature === 'colis' ? 'préparés' : 'préparées'}` }),
           el('div', { className: 'lv-sub', style: { fontSize: '12px' }, text: 'Facultatif · signale un écart au chargement' }),
         ]),
         verrouillee

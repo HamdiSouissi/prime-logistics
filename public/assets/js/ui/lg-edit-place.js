@@ -643,7 +643,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       errNom,
     ]),
     el('div', { className: 'lg-edit-field' }, [
-      el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-numero' }, text: 'N° de magasin' }),
+      el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-numero' }, text: aEnseigne() ? 'N° de magasin' : 'N° du point' }),
       inputNumero,
     ]),
     el('div', { className: 'lg-edit-grid2 lg-edit-f-type-ens' }, [

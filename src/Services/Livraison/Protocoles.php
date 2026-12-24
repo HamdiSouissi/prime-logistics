@@ -61,6 +61,7 @@ final class Protocoles
                         'code' => 'CH',
                         'nom' => 'Chargement',
                         'regle' => 'ouverture',
+                        'aide' => 'Comptez les cagettes trouvées pour chaque point, puis prenez les 3 photos : température du camion, cagettes chargées et plaque. Tout est obligatoire avant de partir.',
                         'actions' => [
                             ['code' => 'cagettes', 'bloc' => 'compteur_par_point', 'libelle' => 'Cagettes trouvées par point', 'obligatoire' => true, 'min' => 0],
                             ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température camion', 'libelle_court' => 'Température camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
@@ -80,6 +81,7 @@ final class Protocoles
                         'code' => 'A',
                         'nom' => 'Arrivée',
                         'regle' => 'ouverture',
+                        'aide' => 'Avant d’ouvrir les portes, photographiez le thermomètre du camion. Saisissez la température si elle est lisible.',
                         'presentation' => 'arrivee',
                         'actions' => [
                             ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température du camion', 'libelle_court' => 'Temp. camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
@@ -89,6 +91,7 @@ final class Protocoles
                         'code' => 'B',
                         'nom' => 'Périmés',
                         'regle' => 'groupe_libre',
+                        'aide' => 'Retirez les produits périmés de la vitrine. Prenez les photos demandées, puis scannez ou recherchez chaque produit retiré et indiquez sa quantité.',
                         'presentation' => 'releve',
                         'actions' => [
                             ['code' => 'photo_temp_vitrine', 'bloc' => 'photo', 'libelle' => 'Température vitrine', 'libelle_court' => 'Temp. vitrine', 'libelle_fiche' => 'Vitrine', 'obligatoire' => true, 'temperature' => true],
@@ -102,6 +105,7 @@ final class Protocoles
                         'code' => 'C',
                         'nom' => 'Mise en rayon',
                         'regle' => 'groupe_libre',
+                        'aide' => 'Rangez les produits livrés et photographiez la vitrine. Vérifiez ensuite le bon de livraison : si une quantité ne correspond pas, corrigez-la et choisissez le motif.',
                         'presentation' => 'bl',
                         'actions' => [
                             ['code' => 'photo_rayon', 'bloc' => 'photo', 'libelle' => 'Vitrine après mise en rayon', 'libelle_court' => 'Mise en rayon', 'libelle_fiche' => 'Mise en rayon', 'obligatoire' => true, 'temperature' => false,
@@ -113,6 +117,7 @@ final class Protocoles
                         'code' => 'D',
                         'nom' => 'Clôture',
                         'regle' => 'cloture',
+                        'aide' => 'Relisez le résumé avec le responsable, saisissez son nom puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
                         'actions' => [
                             ['code' => 'resume', 'bloc' => 'resume', 'tableaux' => ['perimes', 'bl']],
                             ['code' => 'responsable', 'bloc' => 'texte', 'libelle' => 'Responsable du magasin', 'obligatoire' => true],
@@ -131,6 +136,7 @@ final class Protocoles
                         'code' => 'A',
                         'nom' => 'Arrivée',
                         'regle' => 'ouverture',
+                        'aide' => 'Avant d’ouvrir les portes, photographiez le thermomètre du camion. Saisissez la température si elle est lisible.',
                         'presentation' => 'arrivee',
                         'actions' => [
                             ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température du camion', 'libelle_court' => 'Temp. camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
@@ -140,6 +146,7 @@ final class Protocoles
                         'code' => 'B',
                         'nom' => 'Dépose',
                         'regle' => 'sequence',
+                        'aide' => 'Déposez les cartons et photographiez-les. Vérifiez ensuite le bon de livraison : si une quantité ne correspond pas, corrigez-la et choisissez le motif.',
                         'presentation' => 'bl',
                         'actions' => [
                             ['code' => 'photo_cartons', 'bloc' => 'photo', 'libelle' => 'Photo des cartons', 'libelle_court' => 'Cartons', 'libelle_fiche' => 'Cartons', 'obligatoire' => true, 'temperature' => false],
@@ -150,6 +157,7 @@ final class Protocoles
                         'code' => 'C',
                         'nom' => 'Signature',
                         'regle' => 'cloture',
+                        'aide' => 'Relisez le résumé avec le responsable, saisissez son nom puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
                         'actions' => [
                             ['code' => 'resume', 'bloc' => 'resume', 'tableaux' => ['bl']],
                             ['code' => 'responsable', 'bloc' => 'texte', 'libelle' => 'Responsable de la boutique', 'obligatoire' => true],

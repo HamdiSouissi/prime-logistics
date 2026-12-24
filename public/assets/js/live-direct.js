@@ -9,7 +9,7 @@ import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
-import { estOuvert } from './activite-config.js';
+import { estOuvert, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
@@ -157,7 +157,7 @@ function carteTournee(tour, lignesStatut, onClick) {
     const parties = [`${livres}/${total} livrés`];
     if (echecs > 0) parties.push(`${echecs} échec${echecs > 1 ? 's' : ''}`);
     const colis = (tour.arrets ?? []).flatMap((a) => a.colis ?? []);
-    if (colis.length > 0) parties.push(`${colis.filter((c) => c.statut === 'livre').length}/${colis.length} colis`);
+    if (colis.length > 0) parties.push(`${colis.filter((c) => c.statut === 'livre').length}/${colis.length} ${motUnite(colis.length)}`);
     if (tour.fin_prevue) parties.push(`fin prévue ~${heureCourte(tour.fin_prevue)}`);
     sousTexte = parties.join(' · ');
   } else if (tour.depart_prevu) {
@@ -578,7 +578,7 @@ function carteTourneeColis(tour, onClick) {
     el('span', { className: 'co-tour__barre', attrs: { 'aria-hidden': 'true' } }, [barre]),
     el('span', { className: 'co-tour__pied' }, [
       // Tournée pas encore partie : le serveur n'envoie pas ses colis, on n'affiche pas « 0/0 ».
-      colis.length ? el('span', {}, [el('b', { text: `${remis}/${colis.length}` }), document.createTextNode(' colis')]) : el('span'),
+      colis.length ? el('span', {}, [el('b', { text: `${remis}/${colis.length}` }), document.createTextNode(` ${motUnite(colis.length)}`)]) : el('span'),
       el('span', { text: `${faits} sur ${total} arrêts` }),
     ]),
     plus ? el('span', { className: 'co-tour__plus', text: plus }) : null,
@@ -633,7 +633,7 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour }) {
   const cartes = [...enCours, ...pasParties].map((tour) => carteTourneeColis(tour, onClickTour ? () => onClickTour(tour) : null));
   return [
     el('div', { className: 'gc co-chiffres co-direct__chiffres' }, [
-      chiffre('Colis remis', `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
+      chiffre(`${titreUnite()} remis`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
       chiffre('À ramener', String(colis.filter((c) => ['retour', 'refuse', 'avarie'].includes(c.statut)).length), 'is-brun'),
       chiffre('En cours', String(enCours.length)),
     ]),

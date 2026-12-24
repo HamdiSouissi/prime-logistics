@@ -7,7 +7,7 @@ import { getPlaces, putPlace, makeId, normalizeSearchKey } from './storage.js';
 import { show } from './ui/island.js';
 import { splitLabel } from './ui/clarte.js';
 import { normalizeContact, normalizePlaceName, proposePlaceName } from './v11.js';
-import { libelleTypePoint, estOuvert } from './activite-config.js';
+import { libelleTypePoint, estOuvert, motUnite, uniteActivite } from './activite-config.js';
 import { dateLocaleIso } from './ui/format.js';
 
 const LOT = 10;
@@ -499,14 +499,14 @@ async function proposerEcranColis(bilan, date) {
   const sansPoint = bilan.colis_sans_point ?? [];
   const lignes = [
     doublons.length ? `${doublons.length} code${doublons.length > 1 ? 's' : ''} déjà présent${doublons.length > 1 ? 's' : ''} ce jour-là : ${doublons.slice(0, 5).join(', ')}${doublons.length > 5 ? '…' : ''}` : '',
-    sansPoint.length ? `${sansPoint.length} colis non ajouté${sansPoint.length > 1 ? 's' : ''} : point archivé.` : '',
+    sansPoint.length ? `${sansPoint.length} ${motUnite(sansPoint.length)} non ajouté${sansPoint.length > 1 ? 's' : ''} : point archivé.` : '',
   ].filter(Boolean);
   ouvrirAlerte({
-    titre: `${bilan.colis_crees ?? 0} colis ajouté${(bilan.colis_crees ?? 0) > 1 ? 's' : ''}`,
+    titre: `${bilan.colis_crees ?? 0} ${motUnite(bilan.colis_crees ?? 0)} ajouté${(bilan.colis_crees ?? 0) > 1 ? 's' : ''}`,
     message: lignes.join(' ') || null,
     boutons: [
       { libelle: 'Plus tard', role: 'cancel' },
-      { libelle: 'Voir les colis', onClick: () => { void import('./screens/colis.js').then((m) => m.ouvrirColis(date)); } },
+      { libelle: `Voir les ${uniteActivite().pluriel}`, onClick: () => { void import('./screens/colis.js').then((m) => m.ouvrirColis(date)); } },
     ],
   });
 }

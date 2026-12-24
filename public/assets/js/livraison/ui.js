@@ -1,7 +1,7 @@
 // V1.4 — Composants DOM communs et gestion de feuilles modales (préfixe lv-).
 import { el } from '../ui/dom.js';
 import { trapFocus } from '../ui/focus-trap.js';
-import { libelleTypePoint } from '../activite-config.js';
+import { libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 
 // Constantes SVG validées (§3.2) — uniquement des chaînes internes, jamais de données externes.
 const SVG_CAMERA = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>';
@@ -145,10 +145,10 @@ export function pastillesPoint({ numero = null, type = 'magasin', cagettes = nul
     // V1.7.0.1 : avec des colis, leur nombre remplace les cagettes.
     colis !== null ? el('span', { className: 'lv-pastille lv-pastille--cag' }, [
       iconePastille('M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10'),
-      el('span', { text: `${colis} colis` }),
+      el('span', { text: `${colis} ${motUnite(colis)}` }),
     ]) : el('span', { className: `lv-pastille lv-pastille--cag${n === null ? ' lv-pastille--vide' : ''}` }, [
       iconePastille('M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9'),
-      el('span', { text: n === null ? 'Cagettes non renseignées' : `${n} cagette${n > 1 ? 's' : ''}` }),
+      el('span', { text: n === null ? `${titreUnite()} non ${uniteActivite().nature === 'colis' ? 'renseignés' : 'renseignées'}` : `${n} ${motUnite(n)}` }),
     ]),
   ]);
 }
@@ -181,7 +181,7 @@ export function enteteColis({ numero, nom, sous = '', nombre = 0 }) {
     ]),
     el('span', { className: 'co-pastille' }, [
       iconeLv('colis', { taille: 15, couleur: '#0A4A9E' }),
-      el('span', { text: `${nombre} colis` }),
+      el('span', { text: `${nombre} ${motUnite(nombre)}` }),
     ]),
   ]);
 }

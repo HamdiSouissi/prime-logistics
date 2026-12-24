@@ -11,7 +11,7 @@ import { confirmDialog } from '../ui/dialog.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneLabel } from '../v11.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { aEnseigne, libelleTypePoint } from '../activite-config.js';
+import { aEnseigne, libelleTypePoint, motUnite, uniteActivite } from '../activite-config.js';
 
 const ENSEIGNE_LABELS = {
   'carrefour-city': 'Carrefour City',
@@ -486,7 +486,7 @@ function ligneImportColis(row, rowIndex) {
       el('span', { className: 'co-imp__adresse', text: adresse }),
       probleme ? el('span', { className: 'co-imp__probleme', text: probleme }) : null,
     ]),
-    el('span', { className: 'co-pastille co-pastille--petite', text: `${n} colis` }),
+    el('span', { className: 'co-pastille co-pastille--petite', text: `${n} ${motUnite(n)}` }),
   ]);
 }
 
@@ -524,14 +524,14 @@ function renderImportColisBureau(root, review) {
       el('span', { className: 'co-imp__ico', attrs: { 'aria-hidden': 'true' } }, [svgDocument('#1E9E43')]),
       el('div', { className: 'co-imp__corps' }, [
         el('span', { className: 'co-imp__nom', text: review.filename }),
-        el('span', { className: 'co-imp__adresse', text: `${total} colis · ${rows.length} destinataire${rows.length > 1 ? 's' : ''}` }),
+        el('span', { className: 'co-imp__adresse', text: `${total} ${motUnite(total)} · ${rows.length} destinataire${rows.length > 1 ? 's' : ''}` }),
       ]),
       el('button', { type: 'button', className: 'imp-action', text: 'Changer', on: { click: () => void allerEtapeFichier() } }),
     ]),
     el('div', { className: 'gc co-imp__date' }, [
       el('div', { className: 'co-imp__corps' }, [
         el('span', { className: 'co-imp__nom', text: 'Date de livraison' }),
-        el('span', { className: 'co-imp__adresse', text: 'Pour tous les colis du fichier' }),
+        el('span', { className: 'co-imp__adresse', text: `Pour tous les ${uniteActivite().pluriel} du fichier` }),
       ]),
       champDateColis(review),
     ]),
@@ -547,7 +547,7 @@ function renderImportColisBureau(root, review) {
     parTournee.size > 0 ? el('p', { className: 'cap', text: 'PAR TOURNÉE' }) : null,
     parTournee.size > 0 ? el('div', { className: 'gc' }, Array.from(parTournee, ([nom, n]) => el('div', { className: 'row' }, [
       el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: nom })]),
-      el('span', { className: 'sub', text: `${n} colis` }),
+      el('span', { className: 'sub', text: `${n} ${motUnite(n)}` }),
     ]))) : null,
     el('button', {
       type: 'button', className: 'imp-model-link', text: 'Télécharger le modèle Excel',
@@ -558,7 +558,7 @@ function renderImportColisBureau(root, review) {
   const ajouter = async () => {
     if (nbAutres > 0) {
       const ok = await confirmDialog({
-        title: `${nbAutres} colis ne ser${nbAutres > 1 ? 'ont' : 'a'} pas ajouté${nbAutres > 1 ? 's' : ''}. Continuer ?`,
+        title: `${nbAutres} ${motUnite(nbAutres)} ne ser${nbAutres > 1 ? 'ont' : 'a'} pas ajouté${nbAutres > 1 ? 's' : ''}. Continuer ?`,
         message: 'Leur adresse reste à vérifier.',
         confirmLabel: 'Continuer',
       });
@@ -571,7 +571,7 @@ function renderImportColisBureau(root, review) {
     el('button', {
       type: 'button',
       className: 'pill pk',
-      text: review.saving ? 'Ajout en cours…' : `Ajouter ${nbPrets} colis`,
+      text: review.saving ? 'Ajout en cours…' : `Ajouter ${nbPrets} ${motUnite(nbPrets)}`,
       attrs: review.saving || found.length === 0 ? { disabled: 'disabled' } : {},
       on: { click: () => void ajouter() },
     }),
@@ -684,7 +684,7 @@ function renderImporterBureau(root, state) {
           text: `${manuelles} point${manuelles > 1 ? 's' : ''} avec position placée à la main.`,
         }) : null,
       ]),
-      review.avecColis ? el('p', { className: 'cap', text: `${found.reduce((n, r) => n + (r.colis?.length ?? 0), 0)} colis · ${found.length} point${found.length > 1 ? 's' : ''}` }) : null,
+      review.avecColis ? el('p', { className: 'cap', text: `${nbColis(found)} ${motUnite(nbColis(found))} · ${found.length} point${found.length > 1 ? 's' : ''}` }) : null,
       review.avecColis ? el('div', { className: 'gc' }, [
         el('div', { className: 'row' }, [
           el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: 'Date de livraison' })]),

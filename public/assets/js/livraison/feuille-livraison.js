@@ -27,7 +27,7 @@ import { actionApplicable,
 import { chargerCatalogueLocal } from './produits.js';
 import { chargerUnites, majUnite, unitesDuPoint, unitesDeLArret, unitesPourEnvoi, colisConcerne } from './unites.js';
 import { aideEtape } from './aides-etapes.js';
-import { libelleTypePoint } from '../activite-config.js';
+import { libelleTypePoint, activiteCourante } from '../activite-config.js';
 import { bloc, blocConnu, chargerBlocs, presentationEtape, rendreEtape, styleCartes, utiliseBloc } from './blocs/index.js';
 import {
   chargerUrlMedia, formaterCoords, genererUuid, libelleCourtPhoto, mediasUrls, modulePhoto, moduleStockage,
@@ -280,7 +280,7 @@ export async function ouvrirFeuilleLivraison(stop) {
   const cfg = getConfigLivraison() ?? {};
   const motifsEntreprise = Array.isArray(cfg.motifs_bl) && cfg.motifs_bl.length > 0
     ? cfg.motifs_bl
-    : ['Produit manquant', 'Étagère trop pleine', 'Refus magasin', 'Autre'];
+    : activiteCourante().motifs_bl;
 
   let liv = await lireLivraisonLocale(arret.id);
   if (!liv) {

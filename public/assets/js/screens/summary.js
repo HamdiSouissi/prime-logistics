@@ -12,7 +12,7 @@ import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { estOuvert } from '../activite-config.js';
+import { estOuvert, motUnite, titreUnite } from '../activite-config.js';
 
 function stat(value, label, variant = '') {
   return el('div', { className: `stat${variant ? ` stat--${variant}` : ''}` }, [
@@ -168,7 +168,7 @@ async function afficherRetours(zone, tour) {
     el('b', { className: classe, text: valeur }),
   ]);
   const blocs = [el('div', { className: 'co-chiffres co-carte-bilan' }, [
-    chiffre('Colis remis', `${remis} sur ${unites.length}`, 'is-vert'),
+    chiffre(`${titreUnite()} remis`, `${remis} sur ${unites.length}`, 'is-vert'),
     chiffre('Arrêts faits', `${faits} sur ${stops.length}`),
     chiffre('Temps total', formatDuration(tour.totals?.realS)),
   ])];
@@ -188,7 +188,7 @@ async function afficherRetours(zone, tour) {
       el('div', { className: 'co-ramener__tete' }, [
         el('span', { className: 'co-ramener__ico' }, [iconeLv('colis', { taille: 20, couleur: '#fff' })]),
         el('div', {}, [
-          el('div', { className: 'co-ramener__titre', text: `${n} colis à ramener` }),
+          el('div', { className: 'co-ramener__titre', text: `${n} ${motUnite(n)} à ramener` }),
           el('div', { className: 'co-ramener__sous', text: 'Déposez-les au dépôt en rentrant' }),
         ]),
       ]),

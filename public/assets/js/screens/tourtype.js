@@ -48,7 +48,7 @@ import {
 import { getEntreprise } from '../auth.js';
 import { attachDrag, gripButton } from '../ui/reorder-list.js';
 import { moveItem } from '../tour-reorder.js';
-import { aEnseigne, libelleTypePoint } from '../activite-config.js';
+import { aEnseigne, libelleTypePoint, compteType } from '../activite-config.js';
 
 const environment = document.body.dataset.env === 'prod' ? 'prod' : 'dev';
 
@@ -782,8 +782,8 @@ function compterTypes(places) {
   const mag = actifs.filter((p) => p.type !== 'boutique').length;
   const bout = actifs.filter((p) => p.type === 'boutique').length;
   const parties = [`${actifs.length} point${actifs.length > 1 ? 's' : ''}`];
-  if (mag > 0) parties.push(`${mag} magasin${mag > 1 ? 's' : ''}`);
-  if (bout > 0) parties.push(`${bout} boutique${bout > 1 ? 's' : ''}`);
+  if (mag > 0) parties.push(compteType(mag, 'magasin'));
+  if (bout > 0) parties.push(compteType(bout, 'boutique'));
   return parties.join(' · ');
 }
 

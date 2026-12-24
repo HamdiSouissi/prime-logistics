@@ -20,6 +20,7 @@ final class Colis
                     'code' => 'CH',
                     'nom' => 'Chargement',
                     'regle' => 'ouverture',
+                    'aide' => 'Scannez chaque colis en le chargeant, en commençant par le dernier arrêt. Marquez manquants ceux que vous ne trouvez pas.',
                     'actions' => [
                         ['code' => 'colis', 'bloc' => 'scan_unites', 'mode' => 'chargement', 'libelle' => 'Colis à charger', 'obligatoire' => true],
                         self::photo('photo_chargement', 'Colis chargés', 'Chargement', false),
@@ -39,6 +40,7 @@ final class Colis
                 photoDepot: ['lieu_sur'],
                 photoLibre: ['accueil', 'main_propre'],
                 signature: ['accueil', 'main_propre'],
+                aideRemise: 'Indiquez où vous laissez les colis. Si c’est un lieu sûr, précisez l’endroit et photographiez le dépôt.',
             ),
             'colis_particulier' => self::remise(
                 'colis_particulier',
@@ -55,6 +57,7 @@ final class Colis
                 photoDepot: ['boite', 'lieu_sur'],
                 photoLibre: ['main_propre', 'voisin', 'gardien', 'relais'],
                 signature: ['main_propre', 'voisin', 'gardien', 'relais'],
+                aideRemise: 'Indiquez à qui ou où vous laissez les colis. Photographiez le dépôt quand personne ne le reçoit.',
             ),
         ];
     }
@@ -79,7 +82,7 @@ final class Colis
      * @param list<string> $signature
      * @return array<string, mixed>
      */
-    private static function remise(string $code, string $nom, array $options, array $precision, array $photoDepot, array $photoLibre, array $signature): array
+    private static function remise(string $code, string $nom, array $options, array $precision, array $photoDepot, array $photoLibre, array $signature, string $aideRemise): array
     {
         return [
             'code' => $code,
@@ -92,6 +95,7 @@ final class Colis
                     'code' => 'A',
                     'nom' => 'Colis',
                     'regle' => 'ouverture',
+                    'aide' => 'Scannez chaque colis remis. Touchez un colis pour signaler un refus, un colis abîmé ou un retour.',
                     'actions' => [
                         ['code' => 'colis', 'bloc' => 'scan_unites', 'mode' => 'remise', 'libelle' => 'Colis à remettre', 'obligatoire' => true],
                     ],
@@ -100,6 +104,7 @@ final class Colis
                     'code' => 'B',
                     'nom' => 'Remise',
                     'regle' => 'sequence',
+                    'aide' => $aideRemise,
                     'libelle_validation' => 'Valider la remise',
                     'actions' => [
                         ['code' => 'mode', 'bloc' => 'choix', 'libelle' => 'Mode de remise', 'obligatoire' => true, 'options' => $options],
@@ -112,6 +117,7 @@ final class Colis
                     'code' => 'C',
                     'nom' => 'Fin',
                     'regle' => 'cloture',
+                    'aide' => 'Vérifiez le résumé. Si quelqu’un reçoit les colis, saisissez son nom puis faites-le signer.',
                     'actions' => [
                         ['code' => 'resume', 'bloc' => 'resume', 'tableaux' => ['unites']],
                         ['code' => 'destinataire', 'bloc' => 'texte', 'libelle' => 'Nom de la personne qui reçoit', 'obligatoire' => true, 'si' => self::siMode($signature)],

@@ -236,7 +236,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
 
   const inputNom = el('input', {
     className: 'pt-input',
-    attrs: { id: 'pt-nom', type: 'text', maxlength: '60', placeholder: 'Nom du magasin ou client', value: etat.nom },
+    attrs: { id: 'pt-nom', type: 'text', maxlength: '60', placeholder: aEnseigne() ? 'Nom du magasin ou client' : 'Nom du point', value: etat.nom },
   });
   const inputNumero = el('input', {
     className: 'pt-input',
@@ -416,7 +416,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
         inputNom,
       ]),
       el('div', { className: 'row' }, [
-        el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-numero' }, text: 'N° de magasin' }),
+        el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-numero' }, text: aEnseigne() ? 'N° de magasin' : 'N° du point' }),
         inputNumero,
       ]),
       rowEnseigne,

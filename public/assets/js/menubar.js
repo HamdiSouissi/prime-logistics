@@ -303,7 +303,8 @@ function ouvrirDialogueApropos() {
 
 function ouvrirDialogueNouveautes() {
   const puces = [
-    'Déroulé de livraison avec photos, périmés, BL modifiable et signature.',
+    ['Déroulé de livraison avec photos', etatModule('perimes') !== 'absent' ? 'périmés' : null,
+      etatModule('produits') !== 'absent' ? 'BL modifiable' : null].filter(Boolean).join(', ') + ' et signature.',
     'Nouveau rôle Préparateur et catalogue de produits.',
     'Fiche de livraison consultable par le chauffeur et le dispatcher.',
     'Menu Produits dans la barre de menus (raccourci ⌘5).',

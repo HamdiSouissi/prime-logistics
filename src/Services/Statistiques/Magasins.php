@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services\Statistiques;
 
+use PrimeLogistics\Services\Livraison\Activites;
+
 /** Section « Magasins » : tableau par point de livraison, temps sur place et périmés par enseigne. */
 final class Magasins extends Base
 {
@@ -15,6 +17,11 @@ final class Magasins extends Base
     public function calculer(Filtres $f): array
     {
         [$w, $p] = $f->where();
+        // Les chiffres d'un module ne comptent que les tournées (`tournees.activite`) d'une activité qui l'a ;
+        // les tournées sans activité (avant 1.7.0.1) restent comptées.
+        $perimesW = $w . self::avecModule('perimes');
+        $produitsW = $w . self::avecModule('produits');
+        $preparationW = $w . self::avecModule('preparation');
         $lignes = [];
         foreach ($this->lignes(
             "SELECT a.lieu_id AS id, MAX(l.numero) AS numero, MAX(COALESCE(a.lieu_nom, l.nom)) AS nom, MAX(l.enseigne) AS enseigne,
@@ -37,17 +44,17 @@ final class Magasins extends Base
             "SELECT a.lieu_id AS id, COALESCE(SUM(ll.qte_finale), 0) AS n
              FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id
              JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id
-             WHERE $w AND ll.type = 'perime' AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id",
+             WHERE $perimesW AND ll.type = 'perime' AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id",
             $p
         );
         $ecarts = $this->parLieu(
             "SELECT a.lieu_id AS id, COUNT(*) AS n
              FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id
              JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id
-             WHERE $w AND ll.type = 'bl' AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id",
+             WHERE $produitsW AND ll.type = 'bl' AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id",
             $p
         );
-        [$sousRequete, $paramsPrepares] = $this->preparationsParTournee('pr.lieu_id AS id, pl.quantite AS q', $w, $p);
+        [$sousRequete, $paramsPrepares] = $this->preparationsParTournee('pr.lieu_id AS id, pl.quantite AS q', $preparationW, $p);
         $prepares = $this->parLieu(
             "SELECT id, COALESCE(SUM(q), 0) AS n FROM $sousRequete GROUP BY id",
             $paramsPrepares
@@ -94,6 +101,14 @@ final class Magasins extends Base
         }
 
         return ['magasins' => $out, 'enseignes' => $enseignes];
+    }
+
+    /** Condition SQL (constantes du registre seulement) sur l'activité de la tournée. */
+    private static function avecModule(string $module): string
+    {
+        $codes = array_column(array_filter(Activites::toutes(), static fn (array $a): bool => !empty($a['modules'][$module])), 'code');
+
+        return " AND (t.activite IS NULL OR t.activite IN ('" . implode("','", $codes) . "'))";
     }
 
     /**
