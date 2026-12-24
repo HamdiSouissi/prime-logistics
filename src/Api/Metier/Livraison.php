@@ -91,6 +91,8 @@ $livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId, s
 
                 return $def;
             }, Activites::toutes());
+            // Forfait Pro : le déroulé « Dépose avec bon de livraison » reste proposable.
+            $reponse['depose_disponible'] = CatalogueForfaits::aFonction($forfait, 'preuves') && !CatalogueForfaits::aFonction($forfait, 'magasin');
         }
 
         return $reponse;
@@ -200,14 +202,19 @@ $router->register('activite.choisir', static function (Request $request) use ($s
     $session = $sessionOuRefusee(['admin']);
     $payload = $request->json();
     $activite = is_string($payload['activite'] ?? null) ? trim((string) $payload['activite']) : '';
-    if (!Activites::disponible($activite)) {
+    $forfait = (string) ($session['forfaitLigne']['forfait'] ?? 'interne');
+    // « depose » : retour d'un forfait Pro au déroulé sans activité (activité NULL, rattachements « Produits frais »).
+    $depose = $activite === 'depose'
+        && CatalogueForfaits::aFonction($forfait, 'preuves') && !CatalogueForfaits::aFonction($forfait, 'magasin');
+    if ($depose) {
+        $activite = Activites::DEFAUT;
+    } elseif (!Activites::disponible($activite)) {
         Response::error('INVALID_ACTIVITY', 'Type d’activité inconnu.', 400);
     }
 
-    $forfait = (string) ($session['forfaitLigne']['forfait'] ?? 'interne');
     $nouvelle = Activites::definition($activite);
     $fonction = (string) $nouvelle['fonction'];
-    if (!CatalogueForfaits::aFonction($forfait, $fonction)) {
+    if (!$depose && !CatalogueForfaits::aFonction($forfait, $fonction)) {
         $requis = CatalogueForfaits::forfaitRequis($fonction);
         Response::error(
             'FORFAIT_FONCTION',
@@ -235,8 +242,8 @@ $router->register('activite.choisir', static function (Request $request) use ($s
         }
     }
 
-    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprises, $entreprise, $activite, $ancienne, $nouvelle, $change): void {
-        $entreprises->definirActivite($activite);
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprises, $entreprise, $activite, $ancienne, $nouvelle, $change, $depose): void {
+        $entreprises->definirActivite($depose ? null : $activite);
         $repo = new LivraisonsRepository($pdo, $entrepriseId);
         $repo->initialiserProtocoles($activite);
         $repo->rattacherTypesPoints($activite);

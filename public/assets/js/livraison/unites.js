@@ -6,6 +6,7 @@ import { ecrireMeta, lireMeta, listerOperations } from './stockage.js';
 
 const memoire = new Map(); // cle -> liste des colis
 const enVol = new Map(); // cle -> lecture serveur en cours
+const lues = new Set(); // cles lues au moins une fois sur le serveur
 const DELAI_PROTECTION_MS = 60000;
 
 export const MOTIFS_AVEC_RAISON = ['refuse', 'avarie'];
@@ -104,13 +105,20 @@ export async function chargerUnites(tour, { attendre = false } = {}) {
         affectation_id: tour.affectationId ?? null,
         tournee_id: tour.id ?? null,
       }).then(async (data) => {
-        if (Array.isArray(data?.unites)) await enregistrer(cle, await fusionner(memoire.get(cle) ?? [], data.unites));
+        if (!Array.isArray(data?.unites)) return;
+        await enregistrer(cle, await fusionner(memoire.get(cle) ?? [], data.unites));
+        lues.add(cle);
       }).catch(() => {}).finally(() => enVol.delete(cle));
       enVol.set(cle, lecture);
     }
     if (attendre || !memoire.has(cle)) await lecture;
   }
   return unitesTour(tour);
+}
+
+/** La lecture du serveur a-t-elle réussi pour cette tournée ? */
+export function lectureReussie(tour) {
+  return lues.has(cleTournee(tour));
 }
 
 /** Change le statut d'un colis (et son motif éventuel). */

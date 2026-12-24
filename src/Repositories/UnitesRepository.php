@@ -223,6 +223,9 @@ final class UnitesRepository extends Repository
                 if ($existante === null) {
                     if ($lieuArret === null) {
                         $ignorees[] = 'colis inconnu sans point : ' . $code;
+                        if ($statut === 'livre') {
+                            $livreesIgnorees[] = $code;
+                        }
                         continue;
                     }
                     $this->creer([

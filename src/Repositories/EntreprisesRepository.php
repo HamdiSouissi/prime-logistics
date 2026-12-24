@@ -51,7 +51,7 @@ final class EntreprisesRepository extends Repository
         $this->run('INSERT INTO entreprises (id, nom) VALUES (?, ?)', [$id, $nom]);
     }
 
-    public function definirActivite(string $activite): void
+    public function definirActivite(?string $activite): void
     {
         $this->run(
             'UPDATE entreprises SET activite = ? WHERE id = ?',

@@ -121,6 +121,23 @@ function ligneActivite(activite, root) {
   ]);
 }
 
+/** Forfait Pro : retour au déroulé « dépose », sans activité métier. */
+function ligneDepose(root) {
+  const actuelle = getConfigLivraison()?.activite;
+  const choisie = actuelle === 'depose' || actuelle === 'produits_frais';
+  const depose = { code: 'depose', nom: 'Dépose avec bon de livraison' };
+  return el('button', {
+    type: 'button',
+    className: 'ac-row ac-row--haute',
+    attrs: { role: 'radio', 'aria-checked': String(choisie) },
+    on: { click: () => choisir(depose, root) },
+  }, [
+    carre('boutique', choisie ? 'vert' : 'noir'),
+    texte(depose.nom, 'Photo, bon de livraison et signature'),
+    choisie ? svg(SVG_COCHE_RONDE) : el('span', { className: 'ac-rond', attrs: { 'aria-hidden': 'true' } }),
+  ]);
+}
+
 export function renderActivite(root) {
   clear(root);
   const cfg = getConfigLivraison();
@@ -146,7 +163,10 @@ export function renderActivite(root) {
   const corps = el('div', { className: 'win-body ac-body' }, [
     el('p', { className: 'ac-intro', text: 'Choisissez comment vos chauffeurs livrent. Le déroulé de chaque livraison s’adapte à ce choix.' }),
     el('p', { className: 'ac-cap', text: 'ACTIVITÉ' }),
-    el('div', { className: 'ac-gc', attrs: { role: 'radiogroup', 'aria-label': 'Type d’activité' } }, activites.map((a) => ligneActivite(a, root))),
+    el('div', { className: 'ac-gc', attrs: { role: 'radiogroup', 'aria-label': 'Type d’activité' } }, [
+      ...activites.map((a) => ligneActivite(a, root)),
+      cfg?.depose_disponible ? ligneDepose(root) : null,
+    ].filter(Boolean)),
     el('p', { className: 'ac-cap', text: 'INCLUS DANS CETTE ACTIVITÉ' }),
     el('div', { className: 'ac-gc' }, (courante.inclus ?? []).map((t) => el('div', { className: 'ac-row ac-row--inclus' }, [
       svg(SVG_COCHE_VERTE),

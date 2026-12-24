@@ -233,7 +233,8 @@ async function prefillFromPlace(placeId) {
     email: place.email || data.email || '',
     informations: place.informations || data.informations || '',
   });
-  repaint();
+  // patchAddPoint ne redessine pas : on relance le rendu de la popup.
+  if (getState().addPoint) setState({ addPoint: getState().addPoint });
 }
 
 /** Construit la popup « Ajouter un point » (maquette P1). */

@@ -555,6 +555,9 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
   });
 }
 
+// Sans action : la lecture reprend aussitôt.
+const ERREUR_COLIS = { ton: 'erreur', titre: 'Erreur, rescannez ce colis' };
+
 /**
  * V1.7.0.1 — Scan en continu : même popup, la caméra reste ouverte entre deux codes.
  * `surCode(code)` renvoie { ton: 'ok'|'alerte'|'erreur', titre, detail?, actions? } ;
@@ -657,7 +660,12 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
           text: action.libelle,
           on: {
             click: async () => {
-              const suite = await action.onClick?.();
+              let suite;
+              try {
+                suite = await action.onClick?.();
+              } catch {
+                suite = ERREUR_COLIS;
+              }
               majCompteur();
               // Laisse le temps d'écarter le colis avant de relire le même code.
               derniereLecture = Date.now();
@@ -677,7 +685,12 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
       dernierCode = code;
       derniereLecture = Date.now();
       enPause = true;
-      const resultat = await surCode(code);
+      let resultat;
+      try {
+        resultat = await surCode(code);
+      } catch {
+        resultat = ERREUR_COLIS;
+      }
       if (resultat?.ton === 'ok') retourScanSucces();
       else retourScanErreur();
       majCompteur();

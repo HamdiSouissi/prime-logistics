@@ -351,8 +351,10 @@ let colisPrecharges = null;
 function prechargerColis(tour) {
   const cle = tour?.affectationId ?? null;
   if (!cle || colisPrecharges === cle) return;
-  colisPrecharges = cle;
-  void import('../livraison/unites.js').then((m) => m.chargerUnites(tour, { attendre: true })).catch(() => {});
+  void import('../livraison/unites.js').then(async (m) => {
+    await m.chargerUnites(tour, { attendre: true });
+    if (m.lectureReussie(tour)) colisPrecharges = cle;
+  }).catch(() => {});
 }
 
 /** Construit l'écran « Tournée prête » (maquette D5). */

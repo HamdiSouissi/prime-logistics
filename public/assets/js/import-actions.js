@@ -150,6 +150,13 @@ export async function startImport(file) {
   // V1.7.0.1 : une ligne = un colis ; on localise une fois par destinataire.
   const avecColis = utilise('unites') && payload.rows.some((row) => row.code_colis);
   const lignes = avecColis ? regrouperColis(payload.rows) : payload.rows;
+  if (avecColis && lignes.length > 500) {
+    const message = '500 destinataires au plus par fichier. Séparez-le en deux.';
+    show({ icon: 'close', title: message, duration: 6000 });
+    setState({ importProgress: null });
+    showToast(message);
+    return;
+  }
   const rows = await localiserLignes(lignes, (done) => {
     show({ icon: 'info', title: `Localisation ${done}/${lignes.length}`, duration: 12000 });
     setState({ importProgress: { filename: payload.filename ?? file.name, phase: 'localisation', done, total: lignes.length } });

@@ -365,18 +365,22 @@ final class LettreVoitureService
     {
         try {
             $r = $this->ligne(
-                'SELECT COUNT(*) AS n, COUNT(poids_g) AS peses, SUM(poids_g) AS grammes FROM unites WHERE entreprise_id = ? AND lieu_id = ? AND date = ?',
+                "SELECT COUNT(*) AS total,
+                        SUM(statut <> 'manquant') AS n,
+                        SUM(statut <> 'manquant' AND poids_g IS NOT NULL) AS peses,
+                        SUM(IF(statut <> 'manquant', poids_g, 0)) AS grammes
+                 FROM unites WHERE entreprise_id = ? AND lieu_id = ? AND date = ?",
                 [$this->entrepriseId, $lieuId, $date]
             );
         } catch (\PDOException) {
             return null;
         }
-        $n = (int) ($r['n'] ?? 0);
-        if ($n === 0) {
+        if ((int) ($r['total'] ?? 0) === 0) {
             return null;
         }
+        $n = (int) $r['n'];
 
-        return ['nombre' => $n, 'poids_kg' => (int) $r['peses'] === $n ? round((int) $r['grammes'] / 1000, 1) : null];
+        return ['nombre' => $n, 'poids_kg' => $n > 0 && (int) $r['peses'] === $n ? round((int) $r['grammes'] / 1000, 1) : null];
     }
 
     /** @param list<array<string, mixed>> $points */

@@ -119,8 +119,9 @@ function ligneColis(unite) {
 async function creerTournees() {
   const ids = donnees?.points_non_affectes ?? [];
   const { preparerRepartition } = await import('./repartition.js');
-  preparerRepartition(jour, ids);
+  preparerRepartition(jour, ids.slice(0, 99));
   setState({ screen: SCREENS.REPARTITION });
+  if (ids.length > 99) notifierBureau(`99 points sur ${ids.length} sélectionnés. Relancez pour les suivants.`, { ton: 'danger' });
 }
 
 function sectionReplanifier() {

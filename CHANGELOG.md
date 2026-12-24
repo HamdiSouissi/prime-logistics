@@ -2,7 +2,7 @@
 
 ## [1.7.0.1] — 2026-12-24
 
-Assets en `v260`. **Migration `026_activites_unites` à appliquer.** Non testée.
+Assets en `v261`. **Migration `026_activites_unites` à appliquer.** Non testée.
 
 - Socle des activités : le type d'activité règle les libellés, les durées, les motifs, les modules affichés et les protocoles de livraison.
 - Nouveau type « Colis · dernier kilomètre » (forfait Pro ou plus) : points « Professionnel » et « Particulier », modes de remise, photo ou signature selon le mode.
@@ -10,6 +10,13 @@ Assets en `v260`. **Migration `026_activites_unites` à appliquer.** Non testée
 - Bureau : écran « Colis » (ajout, replanification, création des tournées), import d'un fichier avec colis, fiche et PDF, suivi en direct, lettre de voiture.
 - Purge : les colis de plus de 12 mois sont supprimés.
 - « Produits frais en magasin » est inchangé ; les autres activités restent à venir.
+
+Correctifs après relecture :
+
+- Une livraison se termine de nouveau, le chargement des colis s'ouvre, et le chargement « Produits frais » affiche de nouveau les cagettes.
+- Colis : un colis d'un autre point ne bloque plus la preuve ; l'échec d'une tournée ne touche plus les colis d'une autre ; son annulation rétablit exactement les colis concernés ; les colis d'un autre camion ne sont ni exigés ni comptés.
+- Forfait Pro : retour possible à « Dépose avec bon de livraison ».
+- Fiche hors ligne (mode de remise), lettre de voiture (colis manquants non comptés), scanner en cas d'erreur, préchargement, limite de 500 destinataires à l'import, limite de 99 points à la création des tournées, formulaire « Ajouter un point ».
 
 ## [1.7.0 · v259] — 2026-12-23
 
