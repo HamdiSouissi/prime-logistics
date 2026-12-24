@@ -11,7 +11,7 @@ import { confirmDialog } from '../ui/dialog.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneLabel } from '../v11.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { aEnseigne, libelleTypePoint, motUnite, uniteActivite } from '../activite-config.js';
+import { accord, aEnseigne, libelleTypePoint, motUnite, uniteActivite } from '../activite-config.js';
 
 const ENSEIGNE_LABELS = {
   'carrefour-city': 'Carrefour City',
@@ -543,6 +543,10 @@ function renderImportColisBureau(root, review) {
     review.zonesEnErreur?.length ? el('div', { className: 'gc ph-import-erreurs', attrs: { role: 'alert' } }, [
       el('b', { text: `${review.zonesEnErreur.length} ${motUnite(review.zonesEnErreur.length)} sans zone reconnue : non ajouté${review.zonesEnErreur.length > 1 ? 's' : ''}` }),
       ...review.zonesEnErreur.map((l) => el('span', { className: 'sub', text: `${l.code} · ${l.nom} · ${l.saisie ? `« ${l.saisie} »` : 'colonne « Zone » vide'}` })),
+    ]) : null,
+    review.codesEnErreur?.length ? el('div', { className: 'gc ph-import-erreurs', attrs: { role: 'alert' } }, [
+      el('b', { text: `${review.codesEnErreur.length} ${motUnite(review.codesEnErreur.length)} non ${accord('ajouté', 'ajoutée')}${review.codesEnErreur.length > 1 ? 's' : ''}` }),
+      ...review.codesEnErreur.map((l) => el('span', { className: 'sub', text: `${l.nom} · ${l.message}` })),
     ]) : null,
     nonVerifiees > 0 ? boutonRelancer(review, nonVerifiees, 'imp-model-link') : null,
     visibles.length > 0

@@ -148,7 +148,7 @@ export async function startImport(file) {
   }
 
   // V1.7.0.1 : une ligne = un colis ; on localise une fois par destinataire.
-  const avecColis = estOuvert('unites') && payload.rows.some((row) => row.code_colis);
+  const avecColis = estOuvert('unites') && payload.rows.some((row) => row.code_colis || row.code_erreur);
   const lignes = avecColis ? regrouperColis(payload.rows) : payload.rows;
   if (avecColis && lignes.length > 500) {
     const message = '500 destinataires au plus par fichier. Séparez-le en deux.';
@@ -177,6 +177,8 @@ export async function startImport(file) {
       avecColis,
       zonesEnErreur: avecColis ? payload.rows.filter((row) => 'zone' in row && !row.zone)
         .map((row) => ({ code: row.code_colis || '—', nom: row.name || row.address, saisie: row.zone_saisie ?? '' })) : [],
+      codesEnErreur: avecColis ? payload.rows.filter((row) => row.code_erreur)
+        .map((row) => ({ nom: row.name || row.address, message: row.code_erreur })) : [],
       dateColis: avecColis ? demainIso() : null,
     },
     fitToken: getState().fitToken + 1,
@@ -199,6 +201,8 @@ function regrouperColis(rows) {
     }
     // Zone inconnue : le bac est écarté et listé en erreur sur l'écran d'import.
     if ('zone' in row && !row.zone) continue;
+    // Code illisible : la palette n'est pas ajoutée, le point si.
+    if (row.code_erreur) continue;
     groupe.colis.push({
       code: row.code_colis ?? '', libelle: row.contenu ?? '', poids_g: row.poids_g ?? null,
       ...('zone' in row ? { zone: row.zone, surveille: Boolean(row.surveille) } : {}),

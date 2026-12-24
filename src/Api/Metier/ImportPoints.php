@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Livraison\CodePalette;
 use PrimeLogistics\Services\Forfaits\ForfaitService;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Services\Forfaits\Limites;
@@ -172,7 +173,8 @@ $router->register('places.import', static function (Request $request) use ($sess
                 if (!is_array($colis)) {
                     continue;
                 }
-                $code = is_string($colis['code'] ?? null) ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $colis['code'])), 0, 64) : '';
+                $code = is_string($colis['code'] ?? null) ? trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $colis['code'])) : '';
+                $code = mb_substr(CodePalette::normaliser($code, $nature), 0, 64);
                 $zone = is_string($colis['zone'] ?? null) && isset($zonesActives[$colis['zone']]) ? $colis['zone'] : null;
                 if ($zonesActives !== [] && $zone === null) {
                     // Sans zone reconnue, l'écran l'a montrée en erreur : rien n'est classé au hasard.

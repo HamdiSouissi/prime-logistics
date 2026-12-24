@@ -124,7 +124,10 @@ $router->register('model', static function (Request $request): void {
     $service = new ScheduleFileService();
     if ($format === 'xlsx') {
         try {
-            $bytes = $service->buildXlsx(ScheduleFileService::modelRows(activiteEntreprise(), zonesEntreprise()));
+            $lignes = ScheduleFileService::modelRows(activiteEntreprise(), zonesEntreprise());
+            // Palettes : la colonne « Code » doit être au format Texte.
+            $code = array_search('Code', $lignes[0], true);
+            $bytes = $service->buildXlsx($lignes, $code === false ? [] : [$code]);
         } catch (RuntimeException $error) {
             Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
         }

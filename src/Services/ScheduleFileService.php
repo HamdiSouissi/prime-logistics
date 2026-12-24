@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services;
 
 use InvalidArgumentException;
+use PrimeLogistics\Services\Livraison\CodePalette;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use RuntimeException;
 use ZipArchive;
@@ -29,6 +30,9 @@ final class ScheduleFileService
 
     /** En-têtes du modèle : Tournée ; Nom ; numero ; Adresse ; Type ; Enseigne ; Créneaux ; contact ; Latitude ; Longitude. */
     public const HEADERS = ['Tournée', 'Nom', 'numero', 'Adresse', 'Type', 'Enseigne', 'Créneau début', 'Créneau fin', 'Téléphone', 'E-mail', 'Informations', 'Latitude', 'Longitude'];
+
+    /** @var array<int, array<int, bool>> cellules numériques de plus de 15 chiffres, par ligne et colonne */
+    private array $nombresTropLongs = [];
 
     /**
      * Exception dédiée quand le format demandé est indisponible (ZipArchive absent).
@@ -157,6 +161,7 @@ final class ScheduleFileService
      */
     private function readXlsx(string $bytes): array
     {
+        $this->nombresTropLongs = [];
         if (!class_exists(ZipArchive::class)) {
             throw self::excelUnavailable();
         }
@@ -201,6 +206,10 @@ final class ScheduleFileService
                         if ($type === 'inlineStr' && isset($cell->is->t)) {
                             $cells[$column] = (string) $cell->is->t;
                             continue;
+                        }
+                        // Au-delà de 15 chiffres, Excel a déjà remplacé les derniers par des zéros.
+                        if (($type === '' || $type === 'n') && is_numeric($raw) && abs((float) $raw) >= 1e15) {
+                            $this->nombresTropLongs[count($table)][$column] = true;
                         }
                         $cells[$column] = $this->formatNumeric($raw, $type);
                     }
@@ -371,8 +380,19 @@ final class ScheduleFileService
             throw new InvalidArgumentException('Le fichier n’a pas de colonne « Adresse ».');
         }
 
+        // V1.7.0.4 : palettes (SSCC). La colonne s'appelle aussi « Code ».
+        $palette = (string) (ConfigurationLivraison::definition($activite)['unite']['nature'] ?? '') === 'palette';
+        if ($palette && !isset($columns['code_colis'])) {
+            foreach ($table[$headerIndex] as $position => $cellule) {
+                if (in_array(mb_strtolower(trim($cellule, " \t\"")), ['code', 'code palette', 'sscc'], true)) {
+                    $columns['code_colis'] = $position;
+                    break;
+                }
+            }
+        }
+
         $rows = [];
-        foreach (array_slice($table, $headerIndex + 1) as $row) {
+        foreach (array_slice($table, $headerIndex + 1) as $decalage => $row) {
             $get = static function (string $key) use ($row, $columns): string {
                 $position = $columns[$key] ?? null;
 
@@ -387,7 +407,7 @@ final class ScheduleFileService
             $type = str_contains($type, 'bout') || str_starts_with($type, $libelleBoutique) ? 'boutique' : 'magasin';
             $enseigne = $this->normalizeEnseigne(trim($get('enseigne')));
             $numero = mb_substr(trim($get('numero')), 0, 30);
-            $rows[] = [
+            $ligne = [
                 'tour' => trim($get('tour')) !== '' ? trim($get('tour')) : null,
                 'name' => mb_substr($name, 0, 60),
                 'numero' => $numero !== '' ? $numero : null,
@@ -410,6 +430,11 @@ final class ScheduleFileService
                 'zone_saisie' => mb_substr(trim($get('zone')), 0, 40),
                 'surveille' => in_array(mb_strtolower(trim($get('surveille'))), ['oui', 'o', '1', 'x', 'vrai'], true),
             ]);
+            if ($palette) {
+                $tropLong = isset($columns['code_colis'], $this->nombresTropLongs[$headerIndex + 1 + $decalage][$columns['code_colis']]);
+                $ligne = array_replace($ligne, self::codePalette(trim($get('code_colis')), $tropLong));
+            }
+            $rows[] = $ligne;
         }
         if ($rows === []) {
             throw new InvalidArgumentException('Le fichier ne contient aucune ligne exploitable.');
@@ -498,6 +523,20 @@ final class ScheduleFileService
         return $kg === null || $kg < 0 || $kg > 100000 ? null : (int) round($kg * 1000);
     }
 
+    /**
+     * Code d'une palette importée. Un nombre abîmé par Excel est mis en erreur, jamais importé faux.
+     *
+     * @return array<string, string>
+     */
+    private static function codePalette(string $brut, bool $tropLong): array
+    {
+        if ($tropLong || preg_match('/^\d+([.,]\d+)?[eE]\+?\d+$/', $brut) === 1) {
+            return ['code_colis' => '', 'code_erreur' => 'Code illisible : mettez la colonne au format Texte'];
+        }
+
+        return ['code_colis' => mb_substr(CodePalette::normaliser($brut, 'palette'), 0, 64)];
+    }
+
     /** « 3.40123456789E+17 » → « 340123456789000000 » sans passer par un nombre flottant. */
     private static function sansExposant(string $raw): ?string
     {
@@ -564,6 +603,15 @@ final class ScheduleFileService
             return $lignes;
         }
 
+        if ((string) (ConfigurationLivraison::definition($activite)['unite']['nature'] ?? '') === 'palette') {
+            return [
+                [...self::HEADERS, 'Code', 'Contenu', 'Poids (kg)'],
+                ['', 'Entrepôt Exemple', '', '51 cours Vitton, 69006 Lyon', 'Quai', '', '08:00', '12:00', '04 00 00 00 00', 'quai@exemple.fr', 'Porte B', '', '', '376123450000000018', 'Boissons', '420'],
+                ['', 'Entrepôt Exemple', '', '51 cours Vitton, 69006 Lyon', 'Quai', '', '08:00', '12:00', '04 00 00 00 00', 'quai@exemple.fr', 'Porte B', '', '', '376123450000000025', 'Conserves', '385,5'],
+                ['', 'Commerce Exemple', '', '8 place Bellecour, 69002 Lyon', 'Sans quai (hayon)', '', '', '', '06 00 00 00 00', '', '', '', '', '376123450000000032', 'Papier', '610'],
+            ];
+        }
+
         // Modèle de colis : une ligne par colis, destinataires fictifs.
         $modele = [
             [...self::HEADERS, 'Code colis', 'Contenu', 'Poids (kg)'],
@@ -626,7 +674,7 @@ final class ScheduleFileService
      * Export XLSX natif (ZipArchive) : une feuille, chaînes partagées.
      * @param list<list<string>> $table
      */
-    public function buildXlsx(array $table): string
+    public function buildXlsx(array $table, array $colonnesTexte = []): string
     {
         if (!class_exists(ZipArchive::class)) {
             throw self::excelUnavailable();
@@ -658,7 +706,8 @@ final class ScheduleFileService
                     }
                     if ($sharedId !== null) {
                         $escaped = htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-                        $cells[] = sprintf('<c r="%s" t="s"><v>%d</v></c>', $reference, $sharedId);
+                        $style = in_array($columnIndex, $colonnesTexte, true) ? ' s="1"' : '';
+                        $cells[] = sprintf('<c r="%s" t="s"%s><v>%d</v></c>', $reference, $style, $sharedId);
                     } else {
                         $cells[] = sprintf('<c r="%s"/>', $reference);
                     }
@@ -670,18 +719,28 @@ final class ScheduleFileService
                 $escaped = htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
                 $sharedXml .= "<si><t xml:space=\"preserve\">{$escaped}</t></si>";
             }
+            // Colonnes au format Texte : un code de 18 chiffres saisi ensuite reste entier.
+            $colonnes = '';
+            foreach ($colonnesTexte as $position) {
+                $colonnes .= sprintf('<col min="%1$d" max="%1$d" width="24" style="1" customWidth="1"/>', $position + 1);
+            }
             $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                . ($colonnes === '' ? '' : "<cols>{$colonnes}</cols>") . '<sheetData>'
                 . implode('', $rowsXml)
                 . '</sheetData></worksheet>';
             $sharedStringsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 . '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' . count($shared) . '" uniqueCount="' . count($shared) . '">'
                 . $sharedXml
                 . '</sst>';
-            $zip->addFromString('[Content_Types].xml', $this->contentTypesXml());
+            $avecStyles = $colonnesTexte !== [];
+            $zip->addFromString('[Content_Types].xml', $this->contentTypesXml($avecStyles));
             $zip->addFromString('_rels/.rels', $this->rootRelsXml());
             $zip->addFromString('xl/workbook.xml', $this->workbookXml());
-            $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRelsXml());
+            $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRelsXml($avecStyles));
+            if ($avecStyles) {
+                $zip->addFromString('xl/styles.xml', self::stylesTexteXml());
+            }
             $zip->addFromString('xl/sharedStrings.xml', $sharedStringsXml);
             $zip->addFromString('xl/worksheets/sheet1.xml', $sheetXml);
             $zip->close();
@@ -707,7 +766,21 @@ final class ScheduleFileService
         return $letters;
     }
 
-    private function contentTypesXml(): string
+    /** Deux styles : standard, puis Texte (format 49). */
+    private static function stylesTexteXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
+            . '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+            . '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            . '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+            . '</styleSheet>';
+    }
+
+    private function contentTypesXml(bool $avecStyles = false): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -716,6 +789,7 @@ final class ScheduleFileService
             . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             . '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
             . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+            . ($avecStyles ? '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' : '')
             . '</Types>';
     }
 
@@ -736,12 +810,13 @@ final class ScheduleFileService
             . '</workbook>';
     }
 
-    private function workbookRelsXml(): string
+    private function workbookRelsXml(bool $avecStyles = false): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
             . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>'
+            . ($avecStyles ? '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' : '')
             . '</Relationships>';
     }
 }
