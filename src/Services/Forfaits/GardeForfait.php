@@ -20,7 +20,7 @@ final class GardeForfait
     /** Envois du chauffeur gardés dans la file du téléphone : même protection. */
     private const TERRAIN_CHAUFFEUR = ['affectations.reorder', 'affectations.reorder.reset', 'produits.save'];
     /** Lectures dont une tournée commencée a encore besoin après un changement de forfait. */
-    private const LECTURES_TOURNEE = ['livraison.preparation', 'produits.catalogue', 'unites.tournee'];
+    private const LECTURES_TOURNEE = ['livraison.preparation', 'produits.catalogue', 'unites.tournee', 'consignes.tournee'];
     private const LECTURE_SEULE_AUSSI = [
         'optimize', 'scan_address', 'parse-addresses', 'summary', 'import', 'import.localiser', 'stats.recommandations',
     ];

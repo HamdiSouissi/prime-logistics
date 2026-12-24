@@ -362,6 +362,70 @@ final class LivraisonsRepository extends Repository
     }
 
     /**
+     * V1.7.0.2 — Écarts de bon de livraison et alertes de température d'une journée,
+     * en deux requêtes groupées pour tous les arrêts.
+     *
+     * @param list<string> $arretIds
+     * @return array<string, array{ecarts: list<array<string, mixed>>, alertes_temperature: list<array<string, mixed>>}>
+     */
+    public function ecartsEtAlertes(array $arretIds): array
+    {
+        if ($arretIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($arretIds), '?'));
+        $params = [$this->entreprise(), ...$arretIds];
+        $parArret = [];
+        foreach ($this->fetchAll(
+            "SELECT l.arret_id, g.libelle, g.qte_initiale, g.qte_finale, g.motif
+             FROM livraisons l JOIN livraison_lignes g ON g.livraison_id = l.id
+             WHERE l.entreprise_id = ? AND l.arret_id IN ($marques)
+               AND g.type = 'bl' AND g.qte_initiale IS NOT NULL AND g.qte_finale <> g.qte_initiale",
+            $params
+        ) as $r) {
+            $parArret[(string) $r['arret_id']]['ecarts'][] = [
+                'libelle' => (string) $r['libelle'],
+                'prevue' => (int) $r['qte_initiale'],
+                'finale' => (int) $r['qte_finale'],
+                'motif' => $r['motif'],
+            ];
+        }
+        $definitions = [];
+        foreach ($this->fetchAll(
+            "SELECT l.arret_id, l.protocole_id, p.definition, r.etape, r.action, r.valeur
+             FROM livraisons l
+             JOIN livraison_reponses r ON r.livraison_id = l.id
+             JOIN protocoles p ON p.id = l.protocole_id AND p.entreprise_id = l.entreprise_id
+             WHERE l.entreprise_id = ? AND l.arret_id IN ($marques) AND r.valeur LIKE '%\"valeur\"%'",
+            $params
+        ) as $r) {
+            $pid = (string) $r['protocole_id'];
+            if (!isset($definitions[$pid])) {
+                $definitions[$pid] = [];
+                foreach (json_decode((string) $r['definition'], true)['etapes'] ?? [] as $etape) {
+                    foreach ($etape['actions'] ?? [] as $action) {
+                        if (($action['bloc'] ?? '') === 'mesure') {
+                            $definitions[$pid][$etape['code'] . ':' . $action['code']] = $action;
+                        }
+                    }
+                }
+            }
+            $action = $definitions[$pid][$r['etape'] . ':' . $r['action']] ?? null;
+            $reponse = json_decode((string) $r['valeur'], true);
+            if ($action === null || !is_numeric($reponse['valeur'] ?? null) || (float) $reponse['valeur'] <= (float) $action['seuil_max']) {
+                continue;
+            }
+            $parArret[(string) $r['arret_id']]['alertes_temperature'][] = [
+                'libelle' => (string) $action['libelle'],
+                'valeur' => (float) $reponse['valeur'],
+                'decision' => $reponse['decision'] ?? null,
+            ];
+        }
+
+        return array_map(static fn (array $a): array => $a + ['ecarts' => [], 'alertes_temperature' => []], $parArret);
+    }
+
+    /**
      * État synthétique des livraisons pour une liste d'arrêts (live.today).
      *
      * @param list<string> $arretIds

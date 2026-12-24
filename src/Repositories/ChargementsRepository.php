@@ -25,6 +25,15 @@ final class ChargementsRepository extends Repository
         );
     }
 
+    /** @param array<string, mixed> $reponses mesures du chargement, par code d'action */
+    public function enregistrerReponses(string $chargementId, array $reponses): void
+    {
+        $this->run(
+            'UPDATE chargements SET reponses = ? WHERE entreprise_id = ? AND id = ?',
+            [json_encode((object) $reponses, JSON_UNESCAPED_UNICODE), $this->entreprise(), $chargementId]
+        );
+    }
+
     /** @return array<string, int> arret_id => nombre */
     public function cagettesDe(string $chargementId): array
     {

@@ -120,6 +120,7 @@ $router->register('live.today', static function (Request $request) use ($session
     }
     $livraisonsParArret = (new LivraisonsRepository($pdo, $entrepriseId))->statutsParArrets($tousArretIds);
     $plansParTournee = $evenementsRepo->plansParTournees($ids);
+    $suiviPreuves = (new LivraisonsRepository($pdo, $entrepriseId))->ecartsEtAlertes($tousArretIds);
 
     $statutsArrets = ['fait' => 'livre', 'deja_fait' => 'livre',
         'echec_reussi' => 'echec', 'echec_echoue' => 'echec', 'echec' => 'echec',
@@ -133,7 +134,7 @@ $router->register('live.today', static function (Request $request) use ($session
             }
         }
     }
-    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant, $colisParLieu): array {
+    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant, $colisParLieu, $suiviPreuves): array {
         $id = (string) $t['id'];
         // Statut unique : lu depuis tournees.statut (seule source de vérité) ;
         // le vocabulaire de sortie du suivi en direct est conservé.
@@ -210,6 +211,8 @@ $router->register('live.today', static function (Request $request) use ($session
                 'motif_echec' => $arret['motif_echec'],
                 'livraison' => $livraisonsParArret[$aid] ?? null,
                 'colis' => $colisParLieu[(string) ($arret['lieu_id'] ?? '')] ?? [],
+                'ecarts' => $suiviPreuves[$aid]['ecarts'] ?? [],
+                'alertes_temperature' => $suiviPreuves[$aid]['alertes_temperature'] ?? [],
             ];
         }
         return [
@@ -238,6 +241,8 @@ $router->register('live.today', static function (Request $request) use ($session
             'position' => $position,
             'plan' => $plansParTournee[$id] ?? null,
             'arrets' => $arrets,
+            'ecarts_total' => array_sum(array_map(static fn (array $a): int => count($a['ecarts']), $arrets)),
+            'alertes_total' => array_sum(array_map(static fn (array $a): int => count($a['alertes_temperature']), $arrets)),
         ];
     };
 

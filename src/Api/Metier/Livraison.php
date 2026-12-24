@@ -5,6 +5,7 @@ use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\ChargementsRepository;
+use PrimeLogistics\Repositories\ConsignesRepository;
 use PrimeLogistics\Repositories\ElementVerrouilleException;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LivraisonsRepository;
@@ -15,6 +16,9 @@ use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Services\Livraison\Activites;
+use PrimeLogistics\Services\Livraison\Blocs\CompteurListe;
+use PrimeLogistics\Services\Livraison\Blocs\Mesure;
+use PrimeLogistics\Services\Livraison\Blocs\Registre;
 use PrimeLogistics\Services\Livraison\ChangementActivite;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Services\Livraison\MoteurProtocole;
@@ -252,30 +256,83 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         }
         $motifs[] = $propre;
     }
+    // Motifs protégés de l'activité : toujours présents, comme « Autre ».
+    foreach (Activites::definition($entreprise['activite'])['motifs_proteges'] as $protege) {
+        if (!isset($vus[mb_strtolower($protege, 'UTF-8')])) {
+            $motifs[] = $protege;
+        }
+    }
     $motifs[] = 'Autre';
     if (count($motifs) < 1 || count($motifs) > 12) {
         Response::error('INVALID_MOTIFS', 'Nombre de motifs autorisé : 1 à 12.', 400);
     }
 
-    // 3. Mise à jour des protocoles modifiés (nouvelle version v + 1)
+    // 3. Réglages portés par la définition : seuils, photo du thermomètre et contenants.
+    $seuils = [];
+    foreach (is_array($payload['seuils'] ?? null) ? $payload['seuils'] : [] as $code => $seuil) {
+        if (!is_numeric($seuil) || (float) $seuil < Mesure::SEUIL_MIN || (float) $seuil > Mesure::SEUIL_MAX) {
+            Response::error('INVALID_THRESHOLD', 'Le seuil doit être compris entre −40 et 25 °C.', 400);
+        }
+        $seuils[(string) $code] = round((float) $seuil, 1);
+    }
+    $contenants = null;
+    if (array_key_exists('contenants', $payload)) {
+        if (!is_array($payload['contenants']) || count($payload['contenants']) > CompteurListe::ARTICLES_MAX) {
+            Response::error('INVALID_CONTAINERS', 'Douze contenants au plus.', 400);
+        }
+        $contenants = [];
+        $libelles = [];
+        foreach ($payload['contenants'] as $brut) {
+            $libelle = is_array($brut) && is_string($brut['libelle'] ?? null)
+                ? trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $brut['libelle'])) : '';
+            if ($libelle === '' || mb_strlen($libelle) > 40) {
+                Response::error('INVALID_CONTAINERS', 'Chaque contenant porte un nom de 1 à 40 caractères.', 400);
+            }
+            if (isset($libelles[mb_strtolower($libelle)])) {
+                Response::error('DUPLICATE_CONTAINER', 'Contenant en double : ' . $libelle, 400);
+            }
+            $libelles[mb_strtolower($libelle)] = true;
+            $contenants[] = ['code' => is_string($brut['code'] ?? null) ? $brut['code'] : '', 'libelle' => $libelle, 'actif' => !empty($brut['actif'])];
+        }
+    }
+
+    // 4. Mise à jour des protocoles modifiés (nouvelle version v + 1)
     $repo = new LivraisonsRepository($pdo, $entrepriseId);
-    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $repo, $payload, $motifs, $conservation): void {
+    $codesActivite = Activites::codesProtocoles((string) $entreprise['activite']);
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $repo, $payload, $motifs, $conservation, $seuils, $contenants, $codesActivite): void {
         $repo->verrouillerEntreprise();
         // Relus après le verrou : une version créée entre-temps est prise en compte.
         $actifs = $repo->protocolesActifs(true);
         $obligatoires = is_array($payload['obligatoires'] ?? null) ? $payload['obligatoires'] : [];
 
+        $utilises = $contenants === null || !ConsignesRepository::tablePresente($pdo)
+            ? [] : (new ConsignesRepository($pdo, $entrepriseId))->codesUtilises();
+        $photoThermo = array_key_exists('photo_thermometre', $payload) ? (bool) $payload['photo_thermometre'] : null;
+
         foreach ($actifs as $code => $proto) {
-            if (!isset($obligatoires[$code]) || !is_array($obligatoires[$code])) {
-                continue;
+            $courant = in_array($code, $codesActivite, true);
+            $changements = is_array($obligatoires[$code] ?? null) ? $obligatoires[$code] : [];
+            if ($courant && $photoThermo !== null) {
+                $changements['photo_thermometre'] = $photoThermo;
             }
-            $changements = $obligatoires[$code];
             $def = $proto['definition'];
             $modifie = false;
             foreach ($def['etapes'] as $eIdx => $etape) {
                 foreach ($etape['actions'] as $aIdx => $action) {
                     $aCode = (string) ($action['code'] ?? '');
                     $bloc = (string) ($action['bloc'] ?? '');
+                    if ($courant && $bloc === 'mesure' && isset($seuils[$aCode]) && abs($seuils[$aCode] - (float) ($action['seuil_max'] ?? 0)) > 0.01) {
+                        $v = $seuils[$aCode];
+                        $def['etapes'][$eIdx]['actions'][$aIdx]['seuil_max'] = floor($v) === $v ? (int) $v : $v;
+                        $modifie = true;
+                    }
+                    if ($courant && $bloc === 'compteur_liste' && $contenants !== null) {
+                        $articles = CompteurListe::fusionner($action['articles'] ?? [], $contenants, $utilises);
+                        if ($articles != ($action['articles'] ?? [])) {
+                            $def['etapes'][$eIdx]['actions'][$aIdx]['articles'] = $articles;
+                            $modifie = true;
+                        }
+                    }
                     if (!in_array($bloc, Protocoles::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
                         continue;
                     }
@@ -409,10 +466,24 @@ $router->register('chargement.enregistrer', static function (Request $request) u
         }
     }
 
+    // Seules les mesures du protocole sont gardées ; une valeur douteuse est retirée.
+    $mesures = [];
+    foreach ($proto['definition']['etapes'] ?? [] as $etape) {
+        foreach ($etape['actions'] ?? [] as $action) {
+            $code = (string) ($action['code'] ?? '');
+            if (($action['bloc'] ?? '') === 'mesure' && is_array($payload['reponses'][$code] ?? null)) {
+                $mesures[$code] = Mesure::nettoyer($action, array_intersect_key(
+                    $payload['reponses'][$code],
+                    ['valeur' => true, 'absent' => true, 'note' => true, 'pris_le' => true]
+                ));
+            }
+        }
+    }
+
     $medias = $livraisonValiderMedias($payload['medias'] ?? []);
 
     try {
-        Repository::enTransaction($pdo, static function () use ($chargRepo, $pdo, $entrepriseId, $id, $tourneeId, $protocoleId, $debut, $fin, $statut, $cagettes, $payload, $tournee, $livraisonUnites): void {
+        Repository::enTransaction($pdo, static function () use ($mesures, $chargRepo, $pdo, $entrepriseId, $id, $tourneeId, $protocoleId, $debut, $fin, $statut, $cagettes, $payload, $tournee, $livraisonUnites): void {
             $chargRepo->enregistrerInstantane([
                 'id' => $id,
                 'tournee_id' => $tourneeId,
@@ -421,6 +492,9 @@ $router->register('chargement.enregistrer', static function (Request $request) u
                 'fin' => $statut === 'valide' ? ($fin ?? date('Y-m-d H:i:s')) : null,
                 'statut' => $statut,
             ], $cagettes);
+            if ($mesures !== []) {
+                $chargRepo->enregistrerReponses($id, $mesures);
+            }
             $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $tournee['date'], $tourneeId, null);
             // Envoi hors ligne reçu après la fin de tournée : ce qui reste chargé est à ramener.
             if (UnitesRepository::tablePresente($pdo)) {
@@ -524,6 +598,23 @@ $router->register('livraison.enregistrer', static function (Request $request) us
                     continue;
                 }
                 $reponses[$eCode][mb_substr($action, 0, 40)] = is_array($valeur) ? $valeur : ['valeur' => $valeur];
+            }
+        }
+    }
+
+    // Valeurs douteuses retirées et journalisées, sans jamais refuser la preuve.
+    foreach ($proto['definition']['etapes'] ?? [] as $etape) {
+        foreach ($etape['actions'] ?? [] as $action) {
+            $e = (string) ($etape['code'] ?? '');
+            $a = (string) ($action['code'] ?? '');
+            $classe = Registre::classe((string) ($action['bloc'] ?? ''));
+            if (!isset($reponses[$e][$a]) || $classe === null || !method_exists($classe, 'nettoyer')) {
+                continue;
+            }
+            $propre = $classe::nettoyer($action, $reponses[$e][$a]);
+            if ($propre != $reponses[$e][$a]) {
+                (new Logger(__DIR__ . '/../../../storage/logs'))->log('warning', 'réponse corrigée à l’envoi', ['arret' => $arretId, 'action' => $a]);
+                $reponses[$e][$a] = $propre;
             }
         }
     }
@@ -642,9 +733,10 @@ $router->register('livraison.verrouiller', static function (Request $request) us
     }
 
     $stmtTour = $pdo->prepare(
-        'SELECT t.chauffeur_id, a.tournee_id
+        'SELECT t.chauffeur_id, a.tournee_id, a.lieu_id, tt.nom AS tournee_nom
          FROM arrets a
          JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
+         LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
          WHERE a.entreprise_id = ? AND a.id = ?'
     );
     $stmtTour->execute([$entrepriseId, $livraison['arret_id']]);
@@ -702,7 +794,30 @@ $router->register('livraison.verrouiller', static function (Request $request) us
         }
     }
 
-    $repo->verrouiller($id, $verrouilleLe, $etapesValidees);
+    $auteur = (string) ($session['utilisateur']['nom'] ?? '');
+    Repository::enTransaction($pdo, static function () use ($repo, $pdo, $entrepriseId, $id, $verrouilleLe, $etapesValidees, $proto, $reponses, $lien, $auteur): void {
+        $repo->verrouiller($id, $verrouilleLe, $etapesValidees);
+        if (!ConsignesRepository::tablePresente($pdo)) {
+            return;
+        }
+        foreach ($proto['definition']['etapes'] ?? [] as $etape) {
+            foreach ($etape['actions'] ?? [] as $action) {
+                $reponse = $reponses[(string) ($etape['code'] ?? '')][(string) ($action['code'] ?? '')] ?? null;
+                if (($action['bloc'] ?? '') !== 'compteur_liste' || !is_array($reponse)) {
+                    continue;
+                }
+                (new ConsignesRepository($pdo, $entrepriseId))->ecrireLivraison(
+                    $id,
+                    $lien['lieu_id'] !== null ? (string) $lien['lieu_id'] : null,
+                    $lien['tournee_nom'] !== null ? (string) $lien['tournee_nom'] : 'Tournée libre',
+                    $auteur !== '' ? $auteur : null,
+                    $verrouilleLe,
+                    CompteurListe::lignes($reponse),
+                    array_column($action['articles'] ?? [], 'libelle', 'code')
+                );
+            }
+        }
+    });
     Response::success(['id' => $id, 'statut' => 'verrouillee', 'verrouille_le' => $verrouilleLe]);
 });
 
@@ -863,6 +978,8 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
             'fin' => $chargRow['fin'],
             'statut' => (string) $chargRow['statut'],
             'cagettes' => $chargRepo->cagettesPourArret((string) $chargRow['id'], $arretId),
+            'reponses' => json_decode((string) ($chargRow['reponses'] ?? ''), true) ?: null,
+            'definition' => $livRepo->trouverProtocoleParId((string) $chargRow['protocole_id'])['definition'] ?? null,
             'medias' => $mediasCharg,
         ];
     }
@@ -906,7 +1023,14 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
         'note' => $u['note'],
     ], (new UnitesRepository($pdo, $entrepriseId))->deArret($arretId));
 
+    // Soldes du client juste après cette livraison (jamais ceux d'une livraison postérieure).
+    $soldesConsignes = null;
+    if ($livRow !== null && $livRow['verrouille_le'] !== null && $row['lieu_id'] !== null && ConsignesRepository::tablePresente($pdo)) {
+        $soldesConsignes = (object) (new ConsignesRepository($pdo, $entrepriseId))->soldesAu((string) $row['lieu_id'], (string) $livRow['verrouille_le']);
+    }
+
     Response::success([
+        'consignes_soldes' => $soldesConsignes,
         'unites' => $unites,
         'photos_conservation_j' => $photosConservationJ,
         'point' => [

@@ -75,6 +75,7 @@ final class CatalogueForfaits
         'produits.catalogue' => 'produits_saisie',
         'produits.save' => 'produits_saisie',
         'unites.' => 'preuves',
+        'consignes.' => 'preuves',
         'preparation.' => 'preparation',
         'produits.import.' => 'produits_import',
         'produits.modele' => 'produits_import',
