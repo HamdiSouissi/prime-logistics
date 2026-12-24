@@ -2,7 +2,16 @@
 
 ## [1.7.0.3] — 2026-12-24
 
-Activité « Pharmacie & santé » (en cours). Non testée.
+Assets en `v272`. **Migration `029_pharmacie` à appliquer.** Non testée.
+
+### Nouveau : activité Pharmacie & santé
+- Deux types de point : officine et établissement de soins. Unité : le bac, rangé par zone de température.
+- Chargement : bacs scannés avec leur zone, scellés, températures du camion et photo du thermomètre.
+- Livraison : températures par zone (plages réglables), scellés vérifiés, bacs surveillés (confirmation et signature séparée), bacs vides et retours repris, nom, qualité et signature du réceptionnaire.
+- Signalements (température hors plage, scellé rompu ou absent) : envoyés même après une coupure réseau, notifiés au bureau, traités et clos avec une suite, export Excel.
+- Échec : aucun dépôt sans réceptionnaire ; les bacs sont à rendre au dépôt.
+- Bureau : écran « Bacs » avec l'onglet Signalements, zones et contrôles réglables, colonnes « Zone » et « Surveillé » à l'import, fiche, PDF et En direct.
+- Conservation des fiches et des signalements : 5, 6, 8 ou 10 ans.
 
 ## [1.7.0.2] — 2026-12-24
 

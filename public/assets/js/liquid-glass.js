@@ -449,6 +449,7 @@ function majVisibiliteProduitsDock() {
     colis.hidden = !getConfigLivraison()?.activite || etatModule('unites') === 'absent';
     // Le nom suit l'unité de l'activité : « Colis », « Bacs ».
     colis.setAttribute('aria-label', titreUnite());
+    for (const noeud of colis.childNodes) if (noeud.nodeType === Node.TEXT_NODE) noeud.textContent = titreUnite();
   }
   const consignes = dock.querySelector('.di[data-cle="consignes"]');
   if (consignes) consignes.hidden = !getConfigLivraison()?.activite || etatModule('consignes') === 'absent';

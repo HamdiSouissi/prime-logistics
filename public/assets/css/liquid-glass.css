@@ -13571,8 +13571,10 @@ body.role-bureau [data-ecran="points"] .pt-type-btn:disabled { opacity: .4; curs
 .ch-alerte .lv-pill{flex:none;height:40px;border-radius:20px;font-size:14px;color:#1C1C1E}
 
 /* V1.7.0.3 — Pharmacie : bureau (réglages des zones, signalements, import). */
-.ph-zone-rang{gap:6px;flex-wrap:wrap}
-.ph-zone-nom{flex:1 1 110px;min-width:0;min-height:36px;padding:0 10px;border:0;border-radius:10px;background:rgba(120,120,128,.14);font:inherit;font-weight:600;color:#1C1C1E}
+.lv-card>.lv-row.ph-zone-rang{gap:5px;flex-wrap:nowrap}
+.lv-row.ph-zone-rang>span{flex:none;font-size:13px}
+.lv-row.ph-zone-rang>input.ch-seuil{flex:none;width:44px;min-width:0;padding:0 2px;text-align:center}
+.ph-zone-nom{flex:1 1 0;width:0;min-width:0;min-height:36px;padding:0 10px;border:0;border-radius:10px;background:rgba(120,120,128,.14);font:inherit;font-weight:600;color:#1C1C1E}
 button.ph-duree{width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer}
 button.ph-signalement{display:flex;align-items:center;gap:12px;width:100%;flex:none;padding:12px 14px;border:0;font:inherit;text-align:left;color:#1C1C1E;cursor:pointer}
 .ph-signalement__corps{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
@@ -13581,5 +13583,7 @@ button.ph-signalement{display:flex;align-items:center;gap:12px;width:100%;flex:n
 .ph-signalement__photo{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:14px;flex:none}
 .co-modale .ph-encadre{margin:0}
 .co-modale .co-champ.ph-signalement__suite{height:auto;min-height:84px;padding:10px 12px;resize:vertical}
+/* Boutons pleine largeur dans le corps d'une fenêtre : ils ne s'étirent pas en hauteur. */
+.co-corps>.lv-pill{flex:none;min-height:40px}
 a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .ph-import-erreurs{display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:#FDECEB;color:#8F1D18}

@@ -371,6 +371,14 @@ function preuvesControle(liv) {
 }
 
 /** V1.7.0.3 — Preuves d'une activité à zones : températures, bacs surveillés, reprises. */
+/** Les réponses du chargement sont rangées par action, sans le niveau « étape » : on le rétablit. */
+function chargementParEtape(charg) {
+  return charg && {
+    ...charg,
+    reponses: Object.fromEntries((charg.definition?.etapes ?? []).map((e) => [e.code, charg.reponses?.[e.code] ?? charg.reponses ?? {}])),
+  };
+}
+
 /** V1.7.0.3 — Encadrés rouges des signalements de la fiche (absents hors ligne). */
 function encadresSignalements(fiche) {
   return (fiche.signalements ?? []).map((s) => encadreSignalement(s, (n) => motUnite(n, activiteDeLaFiche(fiche))));
@@ -383,11 +391,12 @@ async function sectionsZones(fiche, blobsLocaux) {
     .map((a) => bloc(a.bloc).fiche?.(a, { liv: porteur, etape, reponse: porteur.reponses?.[etape.code]?.[a.code] }, 'preuve'))
     .filter(Boolean));
   const preuves = preuvesDe(liv);
-  const chargement = preuvesDe(fiche.chargement);
+  const porteurChargement = chargementParEtape(fiche.chargement);
+  const chargement = preuvesDe(porteurChargement);
   const titre = (texte, droite = '') => el('div', { className: 'lv-cap' }, [el('span', { text: texte }), el('span', { text: droite })]);
 
   const temperatures = [];
-  for (const [libelle, liste, porteur] of [['TEMPÉRATURES DU CAMION', chargement, fiche.chargement], ['TEMPÉRATURES', preuves, liv]]) {
+  for (const [libelle, liste, porteur] of [['TEMPÉRATURES DU CAMION', chargement, porteurChargement], ['TEMPÉRATURES', preuves, liv]]) {
     const relevees = liste.filter((p) => p.genre === 'temperature');
     if (relevees.length) temperatures.push(titre(libelle, 'Touchez pour voir la photo'), await cartesTemperatures(relevees, porteur, fiche, blobsLocaux));
   }
@@ -416,7 +425,7 @@ async function sectionsZones(fiche, blobsLocaux) {
     if (p.genre === 'case') autres.push(el('div', { className: 'lv-card co-carte' }, [el('div', { className: 'lv-row' }, [el('span', { text: `✓ ${p.libelle}` })])]));
   }
   // Les photos de thermomètre sont déjà dans les cartes de température.
-  const thermometres = new Set(preuves.filter((p) => p.genre === 'temperature').map((p) => p.mediaId).filter(Boolean));
+  const thermometres = new Set([...chargement, ...preuves].filter((p) => p.genre === 'temperature').map((p) => p.mediaId).filter(Boolean));
   return { temperatures, surveilles, autres, thermometres };
 }
 
@@ -678,6 +687,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   }
   const cardSig = remise.sansSignature ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 120, h: 56, complet: true });
   if (cardSig) corps.append(cardSig);
+  if (zones) corps.append(...zones.surveilles);
 
   corps.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'telephone'));
   if (zones) corps.append(...zones.autres);
@@ -952,8 +962,11 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   const dur = dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place);
 
   const conservationJ = fiche.photos_conservation_j ?? 90;
+  // Activités à zones : les photos de thermomètre du camion sont jointes à leur température.
+  const chargZones = zonesDe(charg?.definition).length ? chargementParEtape(charg) : null;
+  const thermoCamion = new Set(chargZones ? preuvesControle(chargZones).map((t) => t.mediaId) : []);
   const photosCharg = charg
-    ? await preparerTuilesPhotos(null, {}, charg.medias || [], blobsLocaux, {
+    ? await preparerTuilesPhotos(null, {}, (charg.medias || []).filter((m) => !thermoCamion.has(m.id)), blobsLocaux, {
       modeChargement: true,
       estValideOuVerrouillee: true,
       conservationJ,
@@ -975,7 +988,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   const controle = estFicheControle(fiche);
   const preuves = controle ? preuvesControle(liv) : [];
   const temperatures = [
-    ...(controle && charg?.definition ? preuvesControle(charg).map((t) => ({ ...t, libelle: `Camion · ${t.libelle}`, medias: charg.medias })) : []),
+    ...(controle && charg?.definition ? preuvesControle(chargZones ?? charg).map((t) => ({ ...t, libelle: `Camion · ${t.libelle}`, medias: charg.medias })) : []),
     ...preuves.map((t) => ({ ...t, medias: liv?.medias })),
   ].filter((t) => t.genre === 'temperature');
   for (const t of temperatures) {
@@ -1310,7 +1323,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
       el('span', { text: `CHARGEMENT · ${hDeb || '—'}${hFinC ? ` → ${hFinC}` : ''}` }),
       el('span', { text: charg.cagettes !== null && charg.cagettes !== undefined ? texteQuantite(fiche, charg.cagettes).toLocaleUpperCase('fr-FR') : '' }),
     ]));
-    const tuilesCh = await preparerTuilesPhotos(null, {}, charg.medias || [], blobsLocaux, {
+    const tuilesCh = await preparerTuilesPhotos(null, {}, (charg.medias || []).filter((m) => !zones?.thermometres.has(m.id)), blobsLocaux, {
       modeChargement: true,
       dateRef: charg.fin || charg.debut || null,
     });

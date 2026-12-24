@@ -6,6 +6,7 @@
 //  • Lampe si le téléphone la gère ; « Photo du code » quand la caméra en direct est impossible.
 // Produit connu → résultat vert puis fermeture ; inconnu → rouge avec « Ajouter » ou « Rescanner ».
 import { el } from '../ui/dom.js';
+import { motUnite } from '../activite-config.js';
 import { trapFocus } from '../ui/focus-trap.js';
 import { formaterCode, normaliserCode } from './ui.js';
 import { ouvrirNouveauProduit, trouverParCode } from './produits.js';
@@ -557,7 +558,7 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
 }
 
 // Sans action : la lecture reprend aussitôt.
-const ERREUR_COLIS = { ton: 'erreur', titre: 'Erreur, rescannez ce colis' };
+const erreurColis = () => ({ ton: 'erreur', titre: `Erreur, rescannez ce ${motUnite(1)}` });
 
 /**
  * V1.7.0.1 — Scan en continu : même popup, la caméra reste ouverte entre deux codes.
@@ -671,7 +672,7 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
               try {
                 suite = await action.onClick?.();
               } catch {
-                suite = ERREUR_COLIS;
+                suite = erreurColis();
               }
               majCompteur();
               // Laisse le temps d'écarter le colis avant de relire le même code.
@@ -710,7 +711,7 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
       try {
         resultat = await surCode(code);
       } catch {
-        resultat = ERREUR_COLIS;
+        resultat = erreurColis();
       }
       if (resultat?.ton === 'ok') retourScanSucces();
       else retourScanErreur();
@@ -750,7 +751,7 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
       camera.hidden = true;
       termine.hidden = false;
       const input = el('input', {
-        attrs: { type: 'text', 'aria-label': 'Code du colis', maxlength: '64', autocomplete: 'off', placeholder: 'Code du colis' },
+        attrs: { type: 'text', 'aria-label': `Code du ${motUnite(1)}`, maxlength: '64', autocomplete: 'off', placeholder: `Code du ${motUnite(1)}` },
       });
       const valider = () => {
         if (!normaliserCode(input.value)) { input.focus(); return; }

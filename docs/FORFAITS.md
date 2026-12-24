@@ -24,7 +24,8 @@ cadenas qui ouvre « Mon forfait ». Sinon : disponible. Table dans
 
 | Module | Fonction du forfait | Activités qui l'utilisent |
 |---|---|---|
-| `unites` (colis) | `preuves` | Colis |
+| `unites` (colis, bacs) | `preuves` | Colis, Pharmacie & santé |
+| `signalements` | `preuves` | Pharmacie & santé |
 | `consignes` | `preuves` | Restauration / CHR |
 | `produits` | `produits_saisie` | Produits frais, Dépose, Restauration / CHR |
 | `preparation` | `preparation` | Produits frais, Restauration / CHR |
@@ -34,6 +35,9 @@ Déroulé suivi : sans `preuves`, « Livré » ou « Échec » avec les mots de 
 `magasin`, Produits frais suit la dépose avec bon de livraison ; sinon les protocoles de l'activité.
 Une tournée commencée garde le déroulé avec lequel elle a commencé. Aucun envoi du téléphone n'est
 refusé à cause de l'activité ou du forfait.
+
+Pharmacie & santé : les fiches et signalements sont conservés 5 ans (réglable 5, 6, 8 ou 10 ans), mais la
+durée d'historique **affichée** dans l'application dépend toujours du forfait.
 
 ## Réglages dans `config/config.php`
 Voir `config/config.example.php` : `app.public_url`, `mail`, `inscription.ouverte`, `stripe`,

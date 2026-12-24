@@ -117,3 +117,10 @@ ses actions est journalisée et signalée par e-mail aux personnes concernées.
 - Données : températures relevées, décision du client et note ; quantités livrées et motifs d'écart ; nom et fonction de la personne qui signe, signature ou photos de dépose ; pour chaque client, les contenants livrés et repris (tournée, nom du chauffeur ou de la personne qui corrige, note de correction).
 - Conservation : les photos et signatures suivent la durée de conservation des photos. Les mouvements de consignes sont gardés tant que l'entreprise existe, pour que le solde reste juste ; ils sont supprimés avec l'entreprise. Si un point ou une livraison est supprimé, le mouvement perd son rattachement.
 - Accès : soldes et mouvements réservés à l'administrateur et au dispatcher ; le chauffeur ne reçoit que les soldes des clients de sa tournée.
+
+## Pharmacie & santé (V1.7.0.3)
+
+- Données : bacs (code, zone, surveillé ou non, scellés, statut) ; températures relevées et photos du thermomètre ; nom, qualité et signature du réceptionnaire, et seconde signature pour un bac surveillé ; signalements (point, tournée, chauffeur, valeur, décision, note, suite donnée, nom de la personne qui clôt).
+- Aucun nom de médicament ni de patient n'est demandé.
+- Conservation : les fiches (bacs, noms, signatures de réception) et les signalements sont gardés 5 ans (réglable : 5, 6, 8 ou 10 ans), à fixer avec le pharmacien responsable ; les photos suivent la durée de conservation des photos. `php scripts/purge.php` et `php scripts/purge-medias.php` appliquent ces durées.
+- Accès : signalements réservés à l'administrateur et au dispatcher ; le chauffeur voit ceux de ses livraisons sur la fiche.

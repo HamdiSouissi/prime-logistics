@@ -207,7 +207,8 @@ export function construireVueSignature({
     ...(sansNom ? [] : [ligneNom]),
     el('div', { className: 'lv-cap' }, [el('span', { text: 'SIGNATURE' })]),
     cadre,
-    mention,
+    // Signature d'un bac seul : elle ne verrouille pas la livraison.
+    ...(sansNom ? [] : [mention]),
   ]);
   conteneur.style.cssText = 'display:flex;flex-direction:column;gap:12px;flex:1 0 auto;min-height:0';
 
