@@ -59,6 +59,11 @@ export function motUnite(nombre, definition = activiteCourante()) {
   return nombre > 1 ? unite.pluriel : unite.singulier;
 }
 
+/** Accord sur le genre de l'unité : « Chargé » (colis, bac), « Chargée » (palette). */
+export function accord(masculin, feminin, definition = activiteCourante()) {
+  return uniteActivite(definition).genre === 'f' ? feminin : masculin;
+}
+
 /** « Cagettes », « Colis » : pour les titres et les colonnes. */
 export const titreUnite = (definition = activiteCourante()) => majuscule(uniteActivite(definition).pluriel);
 

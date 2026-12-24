@@ -333,7 +333,7 @@ $router->register('live.today', static function (Request $request) use ($session
     if (\PrimeLogistics\Repositories\SignalementsRepository::tablePresente($pdo)) {
         $signalements = array_map(
             \PrimeLogistics\Repositories\SignalementsRepository::vue(...),
-            (new \PrimeLogistics\Repositories\SignalementsRepository($pdo, $entrepriseId))->duJour($ids)
+            \PrimeLogistics\Repositories\SignalementsRepository::pourActivite($pdo, $entrepriseId)->duJour($ids)
         );
         if ($signalements !== []) {
             $reponse['signalements'] = $signalements;

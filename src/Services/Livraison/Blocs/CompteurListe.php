@@ -52,7 +52,14 @@ final class CompteurListe implements Bloc
                     $code = $base . '_' . $n;
                 }
             }
-            $liste[$code] = ['code' => $code, 'libelle' => $demande['libelle'], 'actif' => $demande['actif']];
+            $liste[$code] = ['code' => $code, 'libelle' => $demande['libelle'], 'actif' => $demande['actif']]
+                + (empty($connus[$code]['sans_retour']) ? [] : ['sans_retour' => true]);
+        }
+        // Un article « sans retour » ne figure pas dans les réglages : il n'est jamais retiré.
+        foreach ($actuels as $rang => $ancien) {
+            if (!empty($ancien['sans_retour']) && !isset($liste[$ancien['code']])) {
+                $liste = array_slice($liste, 0, $rang, true) + [$ancien['code'] => $ancien] + array_slice($liste, $rang, null, true);
+            }
         }
         foreach ($actuels as $ancien) {
             if (!isset($liste[$ancien['code']]) && in_array($ancien['code'], $utilises, true)) {

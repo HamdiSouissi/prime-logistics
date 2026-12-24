@@ -18,7 +18,7 @@ $signalUuid = static fn (mixed $v): ?string => is_string($v) && preg_match('/^[0
     ? strtolower($v) : null;
 
 $signalRepo = static function (\PDO $pdo, array $session): SignalementsRepository {
-    return new SignalementsRepository($pdo, (string) $session['entreprise_id']);
+    return SignalementsRepository::pourActivite($pdo, (string) $session['entreprise_id']);
 };
 
 /** Notification aux admins et dispatchers ; « prevenu » n'est noté que si un envoi a réussi. */
@@ -199,7 +199,7 @@ $router->register('signalements.ouvrir', static function (Request $request) use 
     $pdo = $pdoDeSession($session);
     $repo = $signalRepo($pdo, $session);
     $s = $id !== null ? $repo->trouver($id) : null;
-    if ($s === null) {
+    if ($s === null || !$repo->deLaFamille($s)) {
         Response::error('REPORT_NOT_FOUND', 'Signalement introuvable.', 404);
     }
     // « Voir en tant que » : lecture seule, rien n'est écrit.
@@ -228,7 +228,8 @@ $router->register('signalements.clore', static function (Request $request) use (
         Response::error('INVALID_FOLLOWUP', 'Décrivez la suite donnée (3 à 500 caractères).', 400);
     }
     $repo = $signalRepo($pdoDeSession($session), $session);
-    if ($id === null || $repo->trouver($id) === null) {
+    $trouve = $id === null ? null : $repo->trouver($id);
+    if ($trouve === null || !$repo->deLaFamille($trouve)) {
         Response::error('REPORT_NOT_FOUND', 'Signalement introuvable.', 404);
     }
     if (!$repo->clore($id, $suite, (string) ($session['utilisateur']['nom'] ?? ''))) {

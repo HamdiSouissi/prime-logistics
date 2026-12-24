@@ -19,6 +19,7 @@ final class ConfigurationLivraison
         'unites' => 'preuves',
         'consignes' => 'preuves',
         'signalements' => 'preuves',
+        'reserves' => 'preuves',
         'produits' => 'produits_saisie',
         'preparation' => 'preparation',
         'perimes' => 'magasin',

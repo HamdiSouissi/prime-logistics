@@ -20,6 +20,7 @@ const SVG_FLECHE_HAUT = '<path d="M12 19V5M6 11l6-6 6 6"/>';
 const SVG_PAUSE = '<path d="M9 6v12M15 6v12"/>';
 const SVG_ALERTE = '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/>';
 
+const SVG_ENTREPOT = '<path d="M3 20V8l9-4 9 4v12M7 20v-8h10v8M7 16h10"/>';
 const SVG_COLIS = '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>';
 
 export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur = null, ariaLabel = null } = {}) {
@@ -57,6 +58,7 @@ export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur
     case 'pause': corps = SVG_PAUSE; sw = epaisseur ?? 2.4; break;
     case 'alerte': corps = SVG_ALERTE; sw = epaisseur ?? 2.2; break;
     case 'colis': corps = SVG_COLIS; sw = epaisseur ?? 2; break;
+    case 'entrepot': corps = SVG_ENTREPOT; sw = epaisseur ?? 2; break;
     default: corps = '';
   }
   gabarit.setAttribute('stroke-width', String(sw));

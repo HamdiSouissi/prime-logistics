@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Repositories;
 
+use PrimeLogistics\Services\Livraison\Activites;
+
 /**
  * V1.7.0.3 — Signalements (température hors plage, scellé rompu ou absent) et leur suivi.
  * Le suivi est en ajout seul : aucune ligne n'est modifiée ni supprimée.
@@ -10,6 +12,41 @@ namespace PrimeLogistics\Repositories;
 final class SignalementsRepository extends Repository
 {
     public const PAR_PAGE = 30;
+
+    private bool $reserves = false;
+
+    /**
+     * V1.7.0.4 — Famille montrée par les listes : les réserves, ou les autres signalements.
+     * Elle est choisie par le serveur d'après le module de l'activité, jamais par l'écran.
+     */
+    public static function pourActivite(\PDO $pdo, string $entrepriseId): self
+    {
+        $repo = new self($pdo, $entrepriseId);
+        $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+        $repo->reserves = !empty(Activites::definition($entreprise['activite'] ?? null)['modules']['reserves']);
+
+        return $repo;
+    }
+
+    /** Même chose pour une famille déjà connue (fiche d'une tournée ancienne). */
+    public static function pourTournee(\PDO $pdo, string $entrepriseId, bool $reserves): self
+    {
+        $repo = new self($pdo, $entrepriseId);
+        $repo->reserves = $reserves;
+
+        return $repo;
+    }
+
+    /** La ligne appartient-elle à la famille de ce dépôt ? */
+    public function deLaFamille(array $s): bool
+    {
+        return ($s['type'] === 'reserve') === $this->reserves;
+    }
+
+    private function filtreFamille(): string
+    {
+        return $this->reserves ? "type = 'reserve'" : "type <> 'reserve'";
+    }
 
     public function trouver(string $id): ?array
     {
@@ -56,7 +93,7 @@ final class SignalementsRepository extends Repository
     {
         return $this->fetchAll(
             "SELECT genre, auteur_nom, detail, fait_le FROM signalements_suivi WHERE entreprise_id = ? AND signalement_id = ?
-             ORDER BY fait_le, FIELD(genre, 'signale', 'prevenu', 'ouvert', 'corrige', 'clos')",
+             ORDER BY fait_le, FIELD(genre, 'signale', 'prevenu', 'ouvert', 'corrige', 'signe', 'lettre', 'clos')",
             [$this->entreprise(), $signalementId]
         );
     }
@@ -90,7 +127,7 @@ final class SignalementsRepository extends Repository
     public function liste(int $page): array
     {
         return $this->fetchAll(
-            "SELECT * FROM signalements WHERE entreprise_id = ? ORDER BY (statut = 'clos'), releve_le DESC, id LIMIT "
+            'SELECT * FROM signalements WHERE entreprise_id = ? AND ' . $this->filtreFamille() . " ORDER BY (statut = 'clos'), releve_le DESC, id LIMIT "
             . self::PAR_PAGE . ' OFFSET ' . max(0, $page - 1) * self::PAR_PAGE,
             [$this->entreprise()]
         );
@@ -99,7 +136,7 @@ final class SignalementsRepository extends Repository
     /** @return list<array<string, mixed>> */
     public function tous(): array
     {
-        return $this->fetchAll('SELECT * FROM signalements WHERE entreprise_id = ? ORDER BY releve_le DESC LIMIT 5000', [$this->entreprise()]);
+        return $this->fetchAll('SELECT * FROM signalements WHERE entreprise_id = ? AND ' . $this->filtreFamille() . ' ORDER BY releve_le DESC LIMIT 5000', [$this->entreprise()]);
     }
 
     /** @return array{total: int, a_traiter: int, nouveaux: int} */
@@ -107,7 +144,7 @@ final class SignalementsRepository extends Repository
     {
         $l = $this->fetchOne(
             "SELECT COUNT(*) AS total, COALESCE(SUM(statut <> 'clos'), 0) AS a_traiter, COALESCE(SUM(statut = 'nouveau'), 0) AS nouveaux
-             FROM signalements WHERE entreprise_id = ?",
+             FROM signalements WHERE entreprise_id = ? AND " . $this->filtreFamille(),
             [$this->entreprise()]
         ) ?? [];
 
@@ -128,7 +165,7 @@ final class SignalementsRepository extends Repository
         }
 
         return $this->fetchAll(
-            'SELECT * FROM signalements WHERE entreprise_id = ? AND (' . $condition . ') ORDER BY releve_le DESC LIMIT 200',
+            'SELECT * FROM signalements WHERE entreprise_id = ? AND ' . $this->filtreFamille() . ' AND (' . $condition . ') ORDER BY releve_le DESC LIMIT 200',
             [$this->entreprise(), ...$tourneeIds]
         );
     }
@@ -142,7 +179,7 @@ final class SignalementsRepository extends Repository
     public function pourFiche(string $arretId, string $tourneeId): array
     {
         return $this->fetchAll(
-            "SELECT * FROM signalements WHERE entreprise_id = ? AND (arret_id = ? OR (tournee_id = ? AND moment = 'chargement'))
+            'SELECT * FROM signalements WHERE entreprise_id = ? AND ' . $this->filtreFamille() . " AND (arret_id = ? OR (tournee_id = ? AND moment = 'chargement'))
              ORDER BY releve_le",
             [$this->entreprise(), $arretId, $tourneeId]
         );
@@ -167,6 +204,7 @@ final class SignalementsRepository extends Repository
         return [
             'id' => (string) $s['id'],
             'type' => (string) $s['type'],
+            'motif' => $s['motif'] ?? null,
             'moment' => (string) $s['moment'],
             'statut' => (string) $s['statut'],
             'tournee_id' => $s['tournee_id'],

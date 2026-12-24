@@ -1,7 +1,8 @@
 // V1.7.0.1 — Colis d'une tournée sur le téléphone : lus une fois, puis utilisables hors ligne.
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
-import { etatModule } from '../activite-config.js';
+import { activiteCourante, etatModule, uniteActivite } from '../activite-config.js';
+import { normaliserPalette } from './sscc.js';
 import { ecrireMeta, lireMeta, listerOperations } from './stockage.js';
 
 const memoire = new Map(); // cle -> liste des colis
@@ -22,6 +23,13 @@ export const LIBELLES_STATUT = {
   retour: { texte: 'À ramener', ton: 't-o' },
   collecte: { texte: 'Collecté', ton: 't-g' },
 };
+
+/** Statut dans les mots de l'activité de la tournée : « Chargé », « Chargée »… */
+export function etatStatut(statut, definition = activiteCourante()) {
+  const base = LIBELLES_STATUT[statut] ?? LIBELLES_STATUT.attendu;
+  const texte = uniteActivite(definition).statuts?.[statut];
+  return texte ? { ...base, texte } : base;
+}
 
 /** Contenu et poids d'un colis : « Carton · 6,2 kg » (chaîne vide si rien n'est connu). */
 export function detailColis(unite) {
@@ -70,9 +78,21 @@ export function chercherParCode(tour, code) {
   return unitesTour(tour).find((u) => u.code === code) ?? null;
 }
 
+/** Code lu ou saisi : forme SSCC des palettes, et 8 derniers chiffres s'ils n'en désignent qu'une. */
+export function resoudreCode(tour, brut) {
+  if (uniteActivite().nature !== 'palette') return brut;
+  const code = normaliserPalette(brut).slice(0, 64);
+  if (!/^\d{8}$/.test(code) || chercherParCode(tour, code)) return code;
+  const trouvees = unitesTour(tour).filter((u) => String(u.code).endsWith(code));
+  return trouvees.length === 1 ? trouvees[0].code : code;
+}
+
+const charges = new Map(); // cle -> charge utile du camion en kg, ou null
+export const chargeUtile = (tour) => charges.get(cleTournee(tour)) ?? null;
+
 async function enregistrer(cle, liste) {
   memoire.set(cle, liste);
-  await ecrireMeta(cle, { unites: liste }).catch(() => {});
+  await ecrireMeta(cle, { unites: liste, charge_utile_kg: charges.get(cle) ?? null }).catch(() => {});
 }
 
 /** Identifiants des colis dont l'envoi n'est pas encore confirmé. */
@@ -114,6 +134,7 @@ export async function chargerUnites(tour, { attendre = false } = {}) {
   if (!memoire.has(cle)) {
     const garde = await lireMeta(cle).catch(() => null);
     if (Array.isArray(garde?.unites)) memoire.set(cle, garde.unites);
+    if (garde?.charge_utile_kg) charges.set(cle, garde.charge_utile_kg);
   }
   if (estEnLigne()) {
     let lecture = enVol.get(cle);
@@ -123,6 +144,7 @@ export async function chargerUnites(tour, { attendre = false } = {}) {
         tournee_id: tour.id ?? null,
       }).then(async (data) => {
         if (!Array.isArray(data?.unites)) return;
+        charges.set(cle, data.charge_utile_kg ?? null);
         await enregistrer(cle, await fusionner(memoire.get(cle) ?? [], data.unites));
         lues.add(cle);
       }).catch(() => {}).finally(() => enVol.delete(cle));

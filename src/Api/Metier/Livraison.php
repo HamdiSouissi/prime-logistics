@@ -916,13 +916,15 @@ $router->register('livraison.verrouiller', static function (Request $request) us
                 if (($action['bloc'] ?? '') !== 'compteur_liste' || !is_array($reponse)) {
                     continue;
                 }
+                // Les supports « sans retour » ne sont jamais dus : aucun mouvement.
+                $sansRetour = array_column(array_filter($action['articles'] ?? [], static fn (array $a): bool => !empty($a['sans_retour'])), 'code');
                 (new ConsignesRepository($pdo, $entrepriseId))->ecrireLivraison(
                     $id,
                     $lien['lieu_id'] !== null ? (string) $lien['lieu_id'] : null,
                     $lien['tournee_nom'] !== null ? (string) $lien['tournee_nom'] : 'Tournée libre',
                     $auteur !== '' ? $auteur : null,
                     $verrouilleLe,
-                    CompteurListe::lignes($reponse),
+                    array_diff_key(CompteurListe::lignes($reponse), array_flip($sansRetour)),
                     array_column($action['articles'] ?? [], 'libelle', 'code')
                 );
             }
@@ -1133,6 +1135,7 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
         'scelle_arrivee' => $u['scelle_arrivee'] ?? null,
         'code' => (string) $u['code'],
         'libelle' => $u['libelle'],
+        'poids_g' => $u['poids_g'] !== null ? (int) $u['poids_g'] : null,
         'statut' => (string) $u['statut'],
         'motif' => $u['motif'],
         'note' => $u['note'],
@@ -1142,7 +1145,9 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
     $signalements = [];
     if (SignalementsRepository::tablePresente($pdo)) {
         $codes = array_column($unites, 'code');
-        foreach ((new SignalementsRepository($pdo, $entrepriseId))->pourFiche($arretId, (string) $row['tournee_id']) as $s) {
+        // La fiche suit l'activité de sa tournée : réserves ou signalements.
+        $famille = !empty(ConfigurationLivraison::definition($row['activite'] !== null ? (string) $row['activite'] : null)['modules']['reserves']);
+        foreach (SignalementsRepository::pourTournee($pdo, $entrepriseId, $famille)->pourFiche($arretId, (string) $row['tournee_id']) as $s) {
             $vue = SignalementsRepository::vue($s);
             if ($vue['moment'] !== 'chargement' || array_intersect($vue['bacs'], $codes) !== []) {
                 $signalements[] = $vue;

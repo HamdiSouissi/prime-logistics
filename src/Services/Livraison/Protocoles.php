@@ -47,7 +47,7 @@ final class Protocoles
     public static function defaut(string $code): array
     {
         $autres = Definitions\Colis::protocoles() + Definitions\Restauration::protocoles()
-            + Definitions\Pharmacie::protocoles();
+            + Definitions\Pharmacie::protocoles() + Definitions\Palettes::protocoles();
         if (isset($autres[$code])) {
             return $autres[$code];
         }
@@ -217,6 +217,12 @@ final class Protocoles
                 }
                 if ($bloc === 'remise_surveillee') {
                     $choix[$code] = array_intersect_key($action, ['confirmation' => true, 'signature' => true]);
+                }
+                if ($bloc === 'attente') {
+                    $choix[$code] = array_intersect_key($action, ['alerte_min' => true, 'sur_fiche' => true]);
+                }
+                if ($bloc === 'reserves') {
+                    $choix[$code] = array_intersect_key($action, ['types' => true, 'photo_obligatoire' => true, 'description_precise' => true]);
                 }
                 if ($bloc === 'compteur_liste' && is_array($action['articles'] ?? null)) {
                     $choix[$code]['articles'] = $action['articles'];

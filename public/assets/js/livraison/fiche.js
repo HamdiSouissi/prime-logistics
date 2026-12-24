@@ -500,7 +500,7 @@ async function colonnesControle(fiche, blobsLocaux, colG, colD) {
   ]));
   if (bl.length) colD.append(tableProduits(bl));
   for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
-    colD.append(titreSection('CONSIGNES'), tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null));
+    colD.append(titreSection(consignes.action?.titre_resume ?? 'CONSIGNES'), tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null, consignes.action));
   }
 }
 
@@ -573,7 +573,7 @@ async function ouvrirFicheMobileControle(fiche, blobsLocaux, surFermer) {
   }
 
   for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
-    corps.append(titreSection('CONSIGNES'), tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null));
+    corps.append(titreSection(consignes.action?.titre_resume ?? 'CONSIGNES'), tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null, consignes.action));
   }
 
   const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
@@ -1106,7 +1106,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
     corpsImpression.append(
       el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Consignes' })]),
-      tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null),
+      tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null, consignes.action),
     );
   }
 

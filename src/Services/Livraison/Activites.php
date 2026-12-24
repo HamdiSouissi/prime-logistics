@@ -29,7 +29,7 @@ final class Activites
             self::colis(),
             self::restauration(),
             self::pharmacie(),
-            self::aVenir('palettes', 'Messagerie palettes', 'Palettes et quais de livraison', 'Quai', 'Sans quai (hayon)'),
+            self::palettes(),
             self::aVenir('collecte', 'Collecte & enlèvement', 'Ramassage chez le client', 'Professionnel', 'Particulier'),
             self::depose(),
             self::aVenir('personnalise', 'Personnalisé', 'Votre propre déroulé', 'Magasin', 'Boutique'),
@@ -107,7 +107,7 @@ final class Activites
             'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
             'motifs_echec' => self::MOTIFS_ECHEC,
             'motifs_proteges' => [],
-            'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false, 'consignes' => false, 'signalements' => false],
+            'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => [
@@ -150,7 +150,7 @@ final class Activites
             ],
             'variantes' => [],
             'motifs_proteges' => [],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => false],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => false, 'reserves' => false],
             'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
             'type_defaut' => 'boutique',
             'inclus' => [
@@ -196,7 +196,7 @@ final class Activites
                 ['id' => 'refused', 'label' => 'Refusé'],
                 ['id' => 'other', 'label' => 'Autre'],
             ],
-            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => true, 'unites' => false, 'consignes' => true, 'signalements' => false],
+            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => true, 'unites' => false, 'consignes' => true, 'signalements' => false, 'reserves' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => [
@@ -241,7 +241,7 @@ final class Activites
             ],
             'echec' => ['titre' => 'Livraison impossible', 'encadre' => 'Aucun dépôt sans réceptionnaire', 'photo' => 'Photo de la devanture'],
             'conservation_longue' => true,
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => true],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => true, 'reserves' => false],
             'unite' => ['nature' => 'bac', 'singulier' => 'bac', 'pluriel' => 'bacs', 'colonne' => 'Bacs'],
             'type_defaut' => 'magasin',
             'inclus' => [
@@ -252,6 +252,57 @@ final class Activites
                 'Nom, qualité et signature du réceptionnaire',
             ],
             'inclus_fonctions' => ['preuves', 'preuves', 'preuves', 'preuves', 'preuves'],
+        ];
+    }
+
+    /** V1.7.0.4 — Palettes scannées, attente à quai, réserves et supports. @return array<string,mixed> */
+    private static function palettes(): array
+    {
+        return [
+            'code' => 'palettes',
+            'nom' => 'Messagerie palettes',
+            'nom_court' => 'Palettes',
+            'sous' => 'Palettes et quais de livraison',
+            'disponible' => true,
+            'types' => [
+                'magasin' => ['nom' => 'Quai', 'duree' => 30],
+                'boutique' => ['nom' => 'Sans quai (hayon)', 'duree' => 20],
+            ],
+            'enseigne' => false,
+            'protocoles' => [
+                'chargement' => 'chargement_palettes',
+                'magasin' => 'palettes_quai',
+                'boutique' => 'palettes_sans_quai',
+            ],
+            'variantes' => [],
+            'motifs_bl' => ['Abîmée', 'Erreur de commande', 'Manque de place', 'Refusée par le client', 'Autre'],
+            'motifs_proteges' => [],
+            'motifs_echec' => [
+                ['id' => 'closed', 'label' => 'Site fermé'],
+                ['id' => 'no_dock', 'label' => 'Quai indisponible'],
+                ['id' => 'refused', 'label' => 'Livraison refusée'],
+                ['id' => 'address', 'label' => 'Adresse introuvable'],
+                ['id' => 'other', 'label' => 'Autre'],
+            ],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => true, 'signalements' => false, 'reserves' => true],
+            // Les supports s'affichent dans la fenêtre des palettes : pas de fenêtre « Consignes » à part.
+            'consignes_dans_unites' => true,
+            'unite' => [
+                'nature' => 'palette', 'singulier' => 'palette', 'pluriel' => 'palettes', 'colonne' => 'Pal.', 'genre' => 'f', 'poids' => true,
+                'statuts' => [
+                    'attendu' => 'À charger', 'charge' => 'Chargée', 'manquant' => 'Manquante', 'livre' => 'Livrée',
+                    'refuse' => 'Refusée', 'avarie' => 'Abîmée', 'retour' => 'À ramener', 'collecte' => 'Collectée',
+                ],
+            ],
+            'type_defaut' => 'magasin',
+            'inclus' => [
+                'Palettes scannées au chargement et au déchargement',
+                'Attente à quai mesurée, avec alerte',
+                'Réserves précises avec photo, suivies jusqu’à leur clôture',
+                'Palettes Europe et rolls : livrés, rendus et dus par client',
+                'Réserves reportées sur la lettre de voiture',
+            ],
+            'inclus_fonctions' => ['preuves', 'preuves', 'preuves', 'preuves', 'lettre_voiture'],
         ];
     }
 
@@ -280,7 +331,7 @@ final class Activites
             'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
             'motifs_echec' => self::MOTIFS_ECHEC,
             'motifs_proteges' => [],
-            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false],
+            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => ['Photo du dépôt', 'Bon de livraison modifiable avec motif', 'Signature du client'],
@@ -306,7 +357,7 @@ final class Activites
             'motifs_echec' => [],
             'motifs_proteges' => [],
             'variantes' => [],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false],
             'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
             'type_defaut' => 'magasin',
             'inclus' => [],

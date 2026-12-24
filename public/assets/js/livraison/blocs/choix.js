@@ -20,14 +20,14 @@ async function choisirOption(contexte, etapeDef, action, code) {
   for (const e of def.etapes || []) {
     for (const a of e.actions || []) {
       const reponse = liv.reponses?.[e.code]?.[a.code];
-      const rempli = reponse?.media_id || String(reponse?.texte ?? '').trim();
+      const rempli = reponse?.media_id || String(reponse?.texte ?? reponse?.numero ?? reponse?.valeur ?? '').trim();
       if (a.si && rempli && !actionApplicable(a, essai)) perimees.push({ etape: e.code, action: a, reponse });
     }
   }
   if (perimees.length) {
     const oui = await confirmerAction({
-      titre: 'Changer de mode ?',
-      texte: 'Changer de mode efface la photo ou le nom déjà saisi.',
+      titre: action.confirmation?.titre ?? 'Changer de mode ?',
+      texte: action.confirmation?.texte ?? 'Changer de mode efface la photo ou le nom déjà saisi.',
       labelConfirmer: 'Changer',
     });
     if (!oui) return;
@@ -50,7 +50,8 @@ async function choisirOption(contexte, etapeDef, action, code) {
 function carteModeRemise(contexte) {
   const { liv, def, trouverMedia, aller } = contexte;
   for (const etape of def.etapes || []) {
-    const action = (etape.actions || []).find((a) => a.bloc === 'choix' && a.emplacement !== 'resume');
+    // Seul un choix sans emplacement particulier est un mode de remise.
+    const action = (etape.actions || []).find((a) => a.bloc === 'choix' && !a.emplacement);
     if (!action) continue;
     const valeur = liv.reponses?.[etape.code]?.[action.code]?.valeur;
     const option = (action.options || []).find((o) => o.code === valeur);
@@ -92,6 +93,19 @@ export default {
     const { etape: etapeDef, def, reponseEtape, cartes } = contexte;
     const rep = reponseEtape(etapeDef.code);
     const frag = document.createDocumentFragment();
+    if (action.emplacement === 'lien') {
+      const autre = (action.options || []).find((o) => o.code !== rep[action.code]?.valeur);
+      if (autre) {
+        frag.append(el('button', { type: 'button', className: 'lv-card lv-row pa-lien', on: { click: () => void choisirOption(contexte, etapeDef, action, autre.code) } }, [
+          el('span', { className: 'lv-grow' }, [
+            el('span', { className: 'pa-fort', text: autre.lien ?? autre.libelle }),
+            autre.detail ? el('span', { className: 'lv-sub co-bloc', text: autre.detail }) : null,
+          ]),
+          iconeLv('chevron-droit', { taille: 15, couleur: '#6C6C70' }),
+        ]));
+      }
+      return frag;
+    }
     if (cartes) {
       frag.append(titreSection(action.titre ?? (action.code === 'mode' ? 'À QUI REMETTEZ-VOUS ?' : action.libelle.toLocaleUpperCase('fr-FR'))));
     } else {
@@ -127,6 +141,7 @@ export default {
       const code = liv.reponses?.[etape.code]?.[action.code]?.valeur;
       return code ? { genre: 'qualite', valeur: (action.options ?? []).find((o) => o.code === code)?.libelle ?? '' } : null;
     }
+    if (action.emplacement) return null;
     if (support !== 'remise') return null;
     const valeur = liv.reponses?.[etape.code]?.[action.code]?.valeur;
     return { mode: (action.options ?? []).find((o) => o.code === valeur)?.libelle ?? '' };

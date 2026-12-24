@@ -18,17 +18,38 @@ function reponseBloc(def, liv, action) {
 }
 
 /** Lignes livrées ou reprises, avec le solde après la livraison quand il est connu. */
-export function tableauConsignes(lignes, soldes) {
+export function tableauConsignes(lignes, soldes, action = null) {
   const rang = (cellules, classe = '') => el('div', { className: `ch-tab__rang${classe}` }, cellules.map((c) => el('span', { text: c })));
   return el('div', { className: 'lv-card ch-tab', attrs: { role: 'table' } }, [
-    rang(['Contenant', 'Livrés', 'Repris', soldes ? 'Solde' : ''], ' is-tete'),
-    ...lignes.map((l) => rang([l.libelle, String(l.livre), String(l.repris), soldes ? String(soldes[l.code] ?? 0) : ''])),
+    rang([action?.colonne_article ?? 'Contenant', action?.libelle_livre ?? 'Livrés', action?.libelle_repris ?? 'Repris', soldes ? action?.colonne_solde ?? 'Solde' : ''], ' is-tete'),
+    // Un support sans retour n'est ni rendu ni dû.
+    ...lignes.map((l) => rang([l.libelle, String(l.livre), l.sans_retour ? '–' : String(l.repris),
+      l.sans_retour ? '–' : soldes ? String(soldes[l.code] ?? 0) : ''])),
+  ]);
+}
+
+/** « 4 livrées, 3 rendues, 1 due de plus » : sur les supports avec retour. */
+function bonEchange(action, rep, soldesConnus) {
+  const avecRetour = (action.articles || []).filter((a) => !a.sans_retour).map((a) => quantites(rep, a.code));
+  const livres = avecRetour.reduce((n, q) => n + q.livre, 0);
+  const repris = avecRetour.reduce((n, q) => n + q.repris, 0);
+  if (!livres && !repris) return null;
+  const ecart = livres - repris;
+  const s = (n) => (n > 1 ? 's' : '');
+  const dues = !soldesConnus ? null
+    : ecart === 0 ? 'aucune due de plus' : `${Math.abs(ecart)} due${s(Math.abs(ecart))} de ${ecart > 0 ? 'plus' : 'moins'}`;
+  return el('div', { className: 'lv-card lv-row pa-bon' }, [
+    el('span', { className: 'lv-grow' }, [
+      el('span', { className: 'pa-fort', text: 'Bon d’échange' }),
+      el('span', { className: 'lv-sub co-bloc', text: [`${livres} livrée${s(livres)}`, `${repris} rendue${s(repris)}`, dues].filter(Boolean).join(', ') }),
+    ]),
+    el('span', { className: 'lv-tag t-n', text: 'Dans la fiche' }),
   ]);
 }
 
 function lignesSaisies(action, rep) {
   return (action.articles || [])
-    .map((a) => ({ code: a.code, libelle: a.libelle, ...quantites(rep, a.code) }))
+    .map((a) => ({ code: a.code, libelle: a.libelle, ...(a.sans_retour ? { sans_retour: true } : {}), ...quantites(rep, a.code) }))
     .filter((l) => l.livre > 0 || l.repris > 0);
 }
 
@@ -61,7 +82,7 @@ export default {
     if (liste.length) {
       frag.append(el('div', { className: 'lv-card co-carte ch-contenants' }, liste.map((article) => {
         const q = quantites(rep, article.code);
-        const avant = soldes ? Number(soldes[article.code]) || 0 : null;
+        const avant = soldes && !article.sans_retour ? Number(soldes[article.code]) || 0 : null;
         const colonne = (cle, libelle) => el('div', { className: 'ch-contenant__col' }, [
           el('span', { className: 'lv-sub', text: libelle }),
           compteur(q[cle], {
@@ -73,30 +94,38 @@ export default {
         return el('div', { className: 'ch-contenant' }, [
           el('div', { className: 'ch-contenant__tete' }, [
             el('b', { className: 'lv-grow', text: article.libelle }),
+            article.sans_retour ? el('span', { className: 'lv-sub', text: 'Sans retour' }) : null,
             avant === null ? null : el('span', { className: `lv-sub${apres < 0 ? ' ch-haut' : ''}` }, [
-              el('span', { text: `Chez le client : ${avant} → ` }),
+              el('span', { text: `${action.libelle_solde ?? 'Chez le client'} : ${avant} → ` }),
               el('b', { text: String(apres) }),
             ]),
           ]),
-          el('div', { className: 'ch-contenant__cols' }, [colonne('livre', 'Livrés'), colonne('repris', 'Repris')]),
+          el('div', { className: 'ch-contenant__cols' }, [
+            colonne('livre', action.libelle_livre ?? 'Livrés'),
+            article.sans_retour ? null : colonne('repris', action.libelle_repris ?? 'Repris'),
+          ].filter(Boolean)),
         ]);
       })));
     }
 
+    if (action.bon_echange) {
+      const bon = bonEchange(action, rep, Boolean(soldes));
+      if (bon) frag.append(bon);
+    }
     const autres = (action.articles || []).filter((a) => !liste.includes(a));
     if (autres.length) {
       frag.append(el('button', {
-        type: 'button', className: 'co-lien', text: 'Ajouter un autre contenant',
+        type: 'button', className: 'co-lien', text: action.libelle_ajout ?? 'Ajouter un autre contenant',
         on: {
           click: () => {
             let feuille = null;
             feuille = ouvrirFeuille([
-              enteteFeuille('Ajouter un contenant', { fermer: () => fermerFeuille(feuille) }),
+              enteteFeuille(action.libelle_ajout ?? 'Ajouter un contenant', { fermer: () => fermerFeuille(feuille) }),
               el('div', { className: 'lv-body' }, [el('div', { className: 'lv-card co-carte' }, autres.map((a) => el('button', {
                 type: 'button', className: 'lv-row',
                 on: { click: () => { fermerFeuille(feuille); ecrire({ ...rep, ajoutes: [...(rep.ajoutes || []), a.code] }); } },
               }, [el('b', { className: 'lv-grow', text: a.libelle })])))]),
-            ], { label: 'Ajouter un contenant', fermable: true });
+            ], { label: action.libelle_ajout ?? 'Ajouter un contenant', fermable: true });
             feuille.sheet.classList.add('co-feuille');
           },
         },
@@ -104,7 +133,7 @@ export default {
     }
     if (action.obligatoire) {
       frag.append(el('button', {
-        type: 'button', className: `lv-pill ${rep.aucun ? 'k' : 'w'} ch-aucun`, text: 'Aucune consigne',
+        type: 'button', className: `lv-pill ${rep.aucun ? 'k' : 'w'} ch-aucun`, text: action.libelle_aucun ?? 'Aucune consigne',
         attrs: { 'aria-pressed': String(Boolean(rep.aucun)) },
         on: { click: () => ecrire(rep.aucun ? { ...rep, aucun: false } : { aucun: true, lignes: {} }) },
       }));
@@ -114,7 +143,9 @@ export default {
 
   avantCloture(action, contexte) {
     const { def, liv, tour, arret } = contexte;
-    void appliquerMouvements(tour, arret.placeId, reponseBloc(def, liv, action)?.lignes);
+    const lignes = { ...(reponseBloc(def, liv, action)?.lignes ?? {}) };
+    for (const a of action.articles || []) if (a.sans_retour) delete lignes[a.code];
+    void appliquerMouvements(tour, arret.placeId, lignes);
   },
 
   /** Clôture : tableau des consignes avec le solde après la livraison. */
@@ -126,15 +157,15 @@ export default {
     const avant = soldesDuPoint(tour, arret.placeId);
     const soldes = avant && Object.fromEntries(lignes.map((l) => [l.code, (Number(avant[l.code]) || 0) + l.livre - l.repris]));
     const frag = document.createDocumentFragment();
-    frag.append(titreSection('CONSIGNES'), lignes.length
-      ? tableauConsignes(lignes, soldes)
-      : el('div', { className: 'lv-card' }, [el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucune consigne' })])]));
+    frag.append(titreSection(act.titre_resume ?? 'CONSIGNES'), lignes.length
+      ? tableauConsignes(lignes, soldes, act)
+      : el('div', { className: 'lv-card' }, [el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: act.libelle_aucun ?? 'Aucune consigne' })])]));
     return frag;
   },
 
   fiche(action, donnees, support) {
     if (support !== 'preuve') return null;
     const lignes = lignesSaisies(action, donnees.reponse);
-    return lignes.length ? { genre: 'consignes', lignes } : null;
+    return lignes.length ? { genre: 'consignes', lignes, action } : null;
   },
 };

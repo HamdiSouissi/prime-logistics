@@ -2,6 +2,7 @@
 
 import { el } from '../../ui/dom.js';
 import { actionApplicable } from '../regles.js';
+import attente from './attente.js';
 import caseACocher from './case.js';
 import choix from './choix.js';
 import compteurListe from './compteur_liste.js';
@@ -10,7 +11,9 @@ import listeBl from './liste_bl_modifiable.js';
 import mesure from './mesure.js';
 import photo from './photo.js';
 import remiseSurveillee from './remise_surveillee.js';
+import quai from './quai.js';
 import reprises from './reprises.js';
+import reserves from './reserves.js';
 import resume from './resume.js';
 import saisieProduits from './saisie_produits.js';
 import scanUnites from './scan_unites.js';
@@ -19,7 +22,7 @@ import signature from './signature.js';
 import texte from './texte.js';
 
 const BLOCS = new Map([photo, compteurParPoint, saisieProduits, listeBl, resume, texte, signature, choix, scanUnites, mesure, compteurListe,
-  caseACocher, scelles, remiseSurveillee, reprises]
+  caseACocher, scelles, remiseSurveillee, reprises, attente, quai, reserves]
   .map((b) => [b.type, b]));
 
 /** Bloc d'une version plus récente : on le dit, sans rien effacer. */
@@ -74,7 +77,15 @@ export async function chargerBlocs(definition, contexte) {
 /** Corps d'une étape : les actions dans l'ordre du protocole, mises en page selon la présentation. */
 export function rendreEtape(contexte) {
   const { etape, liv, presentation } = contexte;
-  const actions = (etape.actions || []).filter((a) => actionApplicable(a, liv.reponses));
+  // Valeur d'ouverture d'un choix : écrite avant de filtrer les actions qui en dépendent.
+  for (const a of etape.actions || []) {
+    if (!a.defaut) continue;
+    const rep = contexte.reponseEtape(etape.code);
+    if (!rep[a.code]?.valeur) rep[a.code] = { valeur: a.defaut };
+  }
+  const applicables = (etape.actions || []).filter((a) => actionApplicable(a, liv.reponses));
+  // Le lien qui change de cas (« Pas de quai ici ») se lit en dernier.
+  const actions = [...applicables.filter((a) => a.emplacement !== 'lien'), ...applicables.filter((a) => a.emplacement === 'lien')];
   const photos = actions.filter((a) => a.bloc === 'photo');
   const autres = actions.filter((a) => a.bloc !== 'photo');
   const frag = document.createDocumentFragment();

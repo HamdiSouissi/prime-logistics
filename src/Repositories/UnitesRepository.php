@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Repositories;
 
 use PrimeLogistics\Services\Livraison\Activites;
+use PrimeLogistics\Services\Livraison\CodePalette;
 
 /**
  * V1.7.0.1 — Unités scannées une à une (colis…). Une unité attendue appartient à
@@ -245,6 +246,7 @@ final class UnitesRepository extends Repository
                 continue;
             }
             $code = is_string($brute['code'] ?? null) ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $brute['code'])), 0, 64) : '';
+            $code = mb_substr(CodePalette::normaliser($code, $nature), 0, 64);
             $statut = is_string($brute['statut'] ?? null) ? $brute['statut'] : '';
             $id = is_string($brute['id'] ?? null) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $brute['id']) === 1
                 ? strtolower($brute['id']) : null;
@@ -313,8 +315,11 @@ final class UnitesRepository extends Repository
                 $retabli = $echecAnnulable && (string) $existante['statut'] === 'refuse' && $statut === 'charge'
                     && in_array($existante['motif'], self::MOTIFS_SIGNALEMENT, true)
                     && $existante['arret_id'] !== null && (string) $existante['arret_id'] === $arretId;
+                // Livraison en cours : une palette notée « livrée » puis « manquante » au même arrêt le devient.
+                $absente = $echecAnnulable && (string) $existante['statut'] === 'livre' && $statut === 'manquant'
+                    && $existante['arret_id'] !== null && (string) $existante['arret_id'] === $arretId;
                 // Un statut final ne recule jamais (envois reçus dans le désordre).
-                if (!$recharge && !$annulation && !$retabli && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
+                if (!$recharge && !$annulation && !$retabli && !$absente && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
                     continue;
                 }
                 $this->run(

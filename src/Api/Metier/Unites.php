@@ -9,6 +9,7 @@ use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\PointsAffectationRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Services\Livraison\CodePalette;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 
 /**
@@ -158,6 +159,8 @@ $router->register('unites.save', static function (Request $request) use ($sessio
     }
     $lieuId = $uniteLieu($pdo, $entrepriseId, $uniteUuid($payload['lieu_id'] ?? null));
     $code = is_string($payload['code'] ?? null) ? trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $payload['code'])) : '';
+    $activiteDef = ConfigurationLivraison::definition((new EntreprisesRepository($pdo, $entrepriseId))->find()['activite'] ?? null);
+    $code = CodePalette::normaliser($code, (string) $activiteDef['unite']['nature']);
     if (mb_strlen($code) > 64) {
         Response::error('INVALID_CODE', 'Le code ne doit pas dépasser 64 caractères.', 400);
     }
@@ -316,7 +319,19 @@ $router->register('unites.tournee', static function (Request $request) use ($ses
         }
     }
 
+    // V1.7.0.4 — Charge utile du camion, pour le poids chargé.
+    $chargeUtile = null;
+    $st = $pdo->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'profils_transport'");
+    $st->execute();
+    if ((int) $st->fetchColumn() === 1) {
+        $st = $pdo->prepare('SELECT charge_utile_kg FROM profils_transport WHERE entreprise_id = ? AND utilisateur_id = ?');
+        $st->execute([$entrepriseId, $chauffeurId]);
+        $valeur = $st->fetchColumn();
+        $chargeUtile = is_numeric($valeur) && (float) $valeur > 0 ? (int) $valeur : null;
+    }
+
     Response::success([
+        'charge_utile_kg' => $chargeUtile,
         'date' => $date,
         'unites' => array_map(static fn (array $u): array => $uniteVue($u) + [
             'autre_camion' => $u['statut'] === 'charge' && $u['tournee_id'] !== null && $u['tournee_id'] !== $tourneeId,
