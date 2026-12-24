@@ -2,6 +2,7 @@
 
 import { el } from '../../ui/dom.js';
 import { accord, activiteCourante, estUniteFaite, majuscule, motUnite, statutFait, uniteActivite } from '../../activite-config.js';
+import { rendreEnlevement } from './enlevement-ui.js';
 import {
   bacSaisi, etiquettePlage, motifRefus, noterRefusAutomatiques, oublierRefusAutomatique, refusAutomatiques,
   tagZone, texteRefus, zonesDe,
@@ -429,6 +430,7 @@ export default {
   },
 
   rendre(action, contexte) {
+    if (action.mode === 'enlevement') return rendreEnlevement(action, contexte, { sauverColis });
     return blocColis(contexte);
   },
 

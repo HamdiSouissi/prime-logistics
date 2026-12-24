@@ -27,7 +27,8 @@ import { reservesDe } from './blocs/reserves.js';
 import { codeCourt } from './sscc.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { accord, activiteCourante, aEnseigne, estUniteFaite, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
+import { accord, activiteCourante, aEnseigne, estSensCollecte, estUniteFaite, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
+import { extraireDefautsParUnite } from './code-collecte.js';
 import { mediaSignature } from './blocs/signature.js';
 import { zonesDe } from './zones.js';
 import { encadreSignalement } from './signalements.js';
@@ -687,20 +688,28 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   ]);
 
   const unite = uniteActivite(activite);
-  const pesees = Boolean(unite.poids);
+  const collecte = estSensCollecte(activite);
+  const pesees = Boolean(unite.poids) && !collecte;
   const preuves = pesees ? preuvesPesees(liv) : [];
   const quai = preuves.find((p) => p.genre === 'quai');
   const attente = preuves.find((p) => p.genre === 'attente');
   const remises = unites.filter((u) => estUniteFaite(u, activite));
-  const duree = pesees ? dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place) : null;
-  const chiffres = pesees ? [
+  const duree = (pesees || collecte) ? dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place) : null;
+  const poidsCollecteG = collecte ? remises.reduce((s, u) => s + (Number(u.poids_g) || 0), 0) : 0;
+  const dechargeesDepot = collecte ? remises.filter((u) => u.depot_etat === 'decharge').length : 0;
+  const aDechargement = collecte && remises.some((u) => Boolean(u.depot_etat));
+  const chiffres = collecte ? [
+    chiffre('Enlevées', String(remises.length), 'is-vert'),
+    chiffre('Poids', poidsCollecteG > 0 ? `${Math.round(poidsCollecteG / 1000).toLocaleString('fr-FR')} kg` : '—'),
+    aDechargement ? chiffre('Au dépôt', `${dechargeesDepot} sur ${remises.length}`, dechargeesDepot === remises.length ? 'is-vert' : 'is-rouge') : null,
+  ].filter(Boolean) : (pesees ? [
     chiffre(titreUnite(activite), `${remises.length} sur ${unites.length}`, remises.length === unites.length ? 'is-vert' : 'is-rouge'),
     quai ? chiffre('Quai', String(quai.numero)) : null,
     attente ? chiffre('Attente', formaterDuree(attente.minutes), 'is-ambre') : null,
   ].filter(Boolean) : [
     chiffre(`${titreUnite(activite)} ${accord('remis', 'livrées', activite)}`, `${remises.length} sur ${unites.length}`, 'is-vert'),
     chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
-  ];
+  ]);
   const carteChiffres = el('div', { className: 'lv-card co-carte co-chiffres' }, chiffres);
   carteChiffres.style.gridTemplateColumns = `repeat(${chiffres.length}, minmax(0, 1fr))`;
 
@@ -728,6 +737,45 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   // Avec des réserves, elles sont rendues en cartes : pas d'encadrés de signalement en plus.
   if (!utiliseBloc(liv?.definition, 'reserves')) corps.append(...encadresSignalements(fiche));
   if (zones) corps.append(...zones.temperatures);
+  if (collecte && unites.length) {
+    const repB = Object.values(liv?.reponses ?? {}).find((r) => r?.defaut || r?.emballage) ?? {};
+    const defauts = extraireDefautsParUnite(String(repB.defaut?.texte ?? ''), unites.map((u) => u.code));
+    const aSignaler = [];
+    const normales = [];
+    for (const u of unites) {
+      const res = defauts.par_unite[u.code];
+      if (res) aSignaler.push({ u, tag: { txt: 'Réserve', cl: 't-o' }, sous: [u.libelle, res].filter(Boolean).join(' · ') });
+      else if (u.depot_etat === 'introuvable') aSignaler.push({ u, tag: { txt: 'Introuvable', cl: 't-r' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+      else if (u.depot_etat === 'remis_tiers') aSignaler.push({ u, tag: { txt: 'Remise à un tiers', cl: 't-o' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+      else if (u.statut === 'manquant') aSignaler.push({ u, tag: { txt: 'Pas prête', cl: 't-n' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+      else normales.push({ u, tag: { txt: 'Enlevée', cl: 't-g' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+    }
+    const carteUnites = el('div', { className: 'lv-card co-carte' });
+    const rendreLigne = ({ u, tag, sous: s }) => el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow' }, [
+        el('span', { className: 'co-code', text: u.code }),
+        s ? el('span', { className: 'lv-sub co-bloc', text: s }) : null,
+      ]),
+      el('span', { className: `lv-tag ${tag.cl}`, text: tag.txt }),
+    ]);
+    let toutVoir = aSignaler.length === 0;
+    const peindreUnites = () => {
+      const affichees = toutVoir ? [...aSignaler, ...normales] : aSignaler;
+      carteUnites.replaceChildren(
+        ...affichees.map(rendreLigne),
+        !toutVoir && normales.length > 0
+          ? el('button', {
+            type: 'button',
+            className: 'lv-row en-ajout-imprevue',
+            text: `Voir les ${unites.length} unités`,
+            on: { click: () => { toutVoir = true; peindreUnites(); } },
+          })
+          : null,
+      );
+    };
+    peindreUnites();
+    corps.append(titreSection('UNITÉS'), carteUnites);
+  }
   if (pesees) {
     corps.append(...await cartesReserves(liv, unites, blobsLocaux));
     if (unites.length) {
@@ -781,12 +829,36 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const blocCom = construireBlocCommentaire(liv);
   if (blocCom) corps.append(blocCom);
 
+  const btnBordereau = collecte && remises.length > 0
+    ? el('button', {
+      type: 'button',
+      className: 'lv-pill',
+      text: 'Bordereau',
+      on: {
+        click: async () => {
+          if (fiche.bordereau?.id && navigator.onLine) {
+            window.open(`api/index.php?action=bordereaux.pdf&id=${encodeURIComponent(fiche.bordereau.id)}`, '_blank', 'noopener');
+            return;
+          }
+          const { ouvrirBordereauCollecte } = await import('./collecte-bordereau.js');
+          void ouvrirBordereauCollecte({
+            liv: { ...liv, bordereau: fiche.bordereau ?? null },
+            arret: { ...arret, label: point.nom, address: point.adresse },
+            tour: fiche.tournee,
+            unites,
+            labelSuivant: 'Fermer',
+          });
+        },
+      },
+    })
+    : null;
   const contenu = el('div', { className: 'lv-sheet-inner' }, [
-    enteteFeuille(`Livraison · arrêt ${numeroArret(arret)}`, { tag: construireStatutTag(liv, arret), fermer }),
+    enteteFeuille(`${collecte ? 'Collecte' : 'Livraison'} · arrêt ${numeroArret(arret)}`, { tag: construireStatutTag(liv, arret), fermer }),
     corps,
     el('div', { className: 'lv-foot' }, [
       el('button', { type: 'button', className: 'lv-pill w co-pill', text: 'Fermer', on: { click: fermer } }),
-    ]),
+      btnBordereau,
+    ].filter(Boolean)),
   ]);
   contenu.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
   feuille = ouvrirFeuille(contenu, {
@@ -1445,6 +1517,45 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   const unite = uniteActivite(activite);
   const pesees = Boolean(unite.poids);
   if (!utiliseBloc(liv?.definition, 'reserves')) gauche.prepend(...encadresSignalements(fiche));
+  if (collecte && unites.length) {
+    const repB = Object.values(liv?.reponses ?? {}).find((r) => r?.defaut || r?.emballage) ?? {};
+    const defauts = extraireDefautsParUnite(String(repB.defaut?.texte ?? ''), unites.map((u) => u.code));
+    const aSignaler = [];
+    const normales = [];
+    for (const u of unites) {
+      const res = defauts.par_unite[u.code];
+      if (res) aSignaler.push({ u, tag: { txt: 'Réserve', cl: 't-o' }, sous: [u.libelle, res].filter(Boolean).join(' · ') });
+      else if (u.depot_etat === 'introuvable') aSignaler.push({ u, tag: { txt: 'Introuvable', cl: 't-r' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+      else if (u.depot_etat === 'remis_tiers') aSignaler.push({ u, tag: { txt: 'Remise à un tiers', cl: 't-o' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+      else if (u.statut === 'manquant') aSignaler.push({ u, tag: { txt: 'Pas prête', cl: 't-n' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+      else normales.push({ u, tag: { txt: 'Enlevée', cl: 't-g' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+    }
+    const carteUnites = el('div', { className: 'lv-card co-carte' });
+    const rendreLigne = ({ u, tag, sous: s }) => el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow' }, [
+        el('span', { className: 'co-code', text: u.code }),
+        s ? el('span', { className: 'lv-sub co-bloc', text: s }) : null,
+      ]),
+      el('span', { className: `lv-tag ${tag.cl}`, text: tag.txt }),
+    ]);
+    let toutVoir = aSignaler.length === 0;
+    const peindreUnites = () => {
+      const affichees = toutVoir ? [...aSignaler, ...normales] : aSignaler;
+      carteUnites.replaceChildren(
+        ...affichees.map(rendreLigne),
+        !toutVoir && normales.length > 0
+          ? el('button', {
+            type: 'button',
+            className: 'lv-row en-ajout-imprevue',
+            text: `Voir les ${unites.length} unités`,
+            on: { click: () => { toutVoir = true; peindreUnites(); } },
+          })
+          : null,
+      );
+    };
+    peindreUnites();
+    corps.append(titreSection('UNITÉS'), carteUnites);
+  }
   if (pesees) {
     const heuresSuivies = heuresPesees(liv, arret);
     const chronologie = heuresSuivies.length ? el('div', { className: 'lv-card co-carte' }, heuresSuivies.map(([quand, libelle]) => el('div', { className: 'lv-row' }, [

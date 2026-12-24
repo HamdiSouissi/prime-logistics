@@ -12,7 +12,7 @@ import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { accord, estOuvert, estUniteFaite, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
+import { accord, estOuvert, estSensCollecte, estUniteFaite, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 import { codeCourt } from '../livraison/sscc.js';
 import { etatStatut } from '../livraison/unites.js';
 
@@ -308,11 +308,101 @@ async function afficherBilanPesees(zone, tour, unites) {
   zone.replaceChildren(...blocs);
 }
 
+/** Bilan E10 spécifique collecte : Enlevées, Au dépôt, Temps total, écarts et arrêts. */
+async function afficherBilanCollecte(zone, tour, unites) {
+  const { lireChargement } = await import('../livraison/stockage.js');
+  const chRetour = await lireChargement(tour.id, 'retour').catch(() => null);
+  const enlevees = unites.filter((u) => u.statut === 'collecte');
+  const dechargees = enlevees.filter((u) => u.depot_etat === 'decharge').length;
+  const ecarts = enlevees.filter((u) => u.depot_etat === 'introuvable' || u.depot_etat === 'remis_tiers');
+  const stops = tour.stops ?? [];
+
+  const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
+    el('small', { text: libelle }),
+    el('b', { className: classe, text: valeur }),
+  ]);
+  const blocs = [el('div', { className: 'co-chiffres co-carte-bilan' }, [
+    chiffre('Enlevées', `${enlevees.length} unité${enlevees.length > 1 ? 's' : ''}`),
+    chiffre('Au dépôt', enlevees.length ? `${dechargees} sur ${enlevees.length}` : '—', ecarts.length ? 'is-ambre' : 'is-vert'),
+    chiffre('Temps total', formatDuration(tour.totals?.realS)),
+  ])];
+
+  // Encadré rouge uniquement s'il y a au moins un écart ; « bureau prévenu » seulement après envoi.
+  if (ecarts.length > 0) {
+    const introuvables = ecarts.filter((u) => u.depot_etat === 'introuvable');
+    const premier = introuvables[0] ?? ecarts[0];
+    const stopPrem = stops.find((s) => s.placeId === premier.lieu_id || s.id === premier.arret_id);
+    const titre = introuvables.length
+      ? `${introuvables.length} unité${introuvables.length > 1 ? 's' : ''} introuvable${introuvables.length > 1 ? 's' : ''}`
+      : `${ecarts.length} unité${ecarts.length > 1 ? 's' : ''} remise${ecarts.length > 1 ? 's' : ''} à un tiers`;
+    const detail = [
+      premier.code,
+      stopPrem ? nomArret(stopPrem).nom : null,
+      introuvables.length && chRetour?.envoye ? 'bureau prévenu' : null,
+    ].filter(Boolean).join(' · ');
+    blocs.push(el('div', { className: 'lv-card en-bandeau en-bandeau--danger' }, [
+      el('div', {}, [
+        el('div', { className: 'en-bandeau__titre', text: titre }),
+        el('div', { className: 'lv-sub', text: detail }),
+      ]),
+    ]));
+  }
+
+  // Arrêts : Échec, Partiel, puis « N autres arrêts ».
+  const echecsStops = [];
+  const partielsStops = [];
+  let autresCount = 0;
+  for (const s of stops) {
+    const duStop = unites.filter((u) => (s.placeId && u.lieu_id === s.placeId) || u.arret_id === s.id);
+    const pasPretes = duStop.filter((u) => u.statut === 'manquant').length;
+    if (s.status === 'failed') {
+      echecsStops.push({ stop: s, sous: s.note || s.failureReason || 'Échec de collecte' });
+    } else if (pasPretes > 0) {
+      partielsStops.push({ stop: s, sous: `${pasPretes} unité${pasPretes > 1 ? 's' : ''} pas prête${pasPretes > 1 ? 's' : ''}` });
+    } else if (s.status === 'done') {
+      autresCount += 1;
+    }
+  }
+  const lignesArrets = [
+    ...echecsStops.map(({ stop, sous }) => el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow' }, [
+        el('span', { className: 'pa-fort', text: nomArret(stop).nom }),
+        el('span', { className: 'lv-sub co-bloc', text: sous }),
+      ]),
+      el('span', { className: 'lv-tag t-r', text: 'Échec' }),
+    ])),
+    ...partielsStops.map(({ stop, sous }) => el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow' }, [
+        el('span', { className: 'pa-fort', text: nomArret(stop).nom }),
+        el('span', { className: 'lv-sub co-bloc', text: sous }),
+      ]),
+      el('span', { className: 'lv-tag t-o', text: 'Partiel' }),
+    ])),
+    autresCount > 0 ? el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow pa-fort', text: `${autresCount} autre${autresCount > 1 ? 's' : ''} arrêt${autresCount > 1 ? 's' : ''}` }),
+      el('span', { className: 'lv-tag t-g', text: 'Enlevés' }),
+    ]) : null,
+  ].filter(Boolean);
+
+  if (lignesArrets.length) {
+    const faits = stops.filter((s) => s.status === 'done').length;
+    blocs.push(
+      el('div', { className: 'lv-cap' }, [el('span', { text: 'ARRÊTS' }), el('span', { text: `${faits} enlevés sur ${stops.length}` })]),
+      el('div', { className: 'lv-card co-carte' }, lignesArrets),
+    );
+  }
+  zone.replaceChildren(...blocs);
+}
+
 /** Écran « Tournée terminée » (maquette D8) : durées issues des horodatages du modèle. */
 async function afficherRetours(zone, tour) {
   const { chargerUnites } = await import('../livraison/unites.js');
   const unites = (await chargerUnites(tour)).filter((u) => !u.autre_camion);
   const stops = tour.stops ?? [];
+  if (estSensCollecte()) {
+    await afficherBilanCollecte(zone, tour, unites);
+    return;
+  }
   if (unites.some((u) => u.zone)) {
     const { afficherBilanBacs } = await import('./bilan-bacs.js');
     await afficherBilanBacs(zone, tour, unites);

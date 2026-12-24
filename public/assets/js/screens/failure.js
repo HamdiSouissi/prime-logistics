@@ -87,7 +87,7 @@ export function renderFailure(root, state) {
   note.addEventListener('input', () => { draft.note = note.value; });
 
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
-    echec ? encadre(echec, liveTour, stop) : null,
+    echec && !echec.sans_camion ? encadre(echec, liveTour, stop) : null,
     sectionTitle('Motif'),
     group,
     el('label', { className: 'pl-section pl-section__title pl-label', attrs: { for: 'failure-note' }, text: 'Note (facultatif)' }),

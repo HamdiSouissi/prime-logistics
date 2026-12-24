@@ -936,7 +936,13 @@ export async function ouvrirFeuilleLivraison(stop) {
 
     const { markDone } = await import('../live-actions.js');
     await markDone(arret.id, { now: Date.parse(maintenantIso), verrouillee: true });
-    show({ tone: 'success', icon: 'check', title: `Livraison terminée · ${nomDuPoint}`, duration: 3500 });
+    if (utiliseBloc(def, 'bordereau')) {
+      const { ouvrirBordereauCollecte } = await import('./collecte-bordereau.js');
+      const livMaj = await lireLivraisonLocale(arret.id);
+      void ouvrirBordereauCollecte({ liv: livMaj ?? liv, arret, tour, unites: colisDuPoint() });
+    } else {
+      show({ tone: 'success', icon: 'check', title: `Livraison terminée · ${nomDuPoint}`, duration: 3500 });
+    }
   }
 
   function dessiner() {
@@ -948,7 +954,7 @@ export async function ouvrirFeuilleLivraison(stop) {
 
     const etapeDef = (def.etapes || []).find((e) => e.code === etapeAffichee) ?? def.etapes?.[0];
     const tagArrivee = el('span', { className: 'lv-tag t-n', text: `Arrivé ${formaterHeure(liv.ouverte_le)}` });
-    const entete = enteteFeuille(`Livraison · arrêt ${indexArret} sur ${totalArrets}`, { tag: tagArrivee, fermer: false });
+    const entete = enteteFeuille(`${estSensCollecte() ? 'Collecte' : 'Livraison'} · arrêt ${indexArret} sur ${totalArrets}`, { tag: tagArrivee, fermer: false });
 
     const etats = etatsEtapes(def, liv.etapes_validees);
     const defAffichee = { ...def, etapes: (def.etapes || []).map((e) => ({ ...e, nom: nomEtape(e, liv.reponses) })) };

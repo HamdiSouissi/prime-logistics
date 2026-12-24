@@ -22,7 +22,7 @@ import { dateTitre } from '../chauffeur-lg.js';
 import { ouvrirHeureDepart } from '../ui/lg-depart.js';
 import { enregistrerOrdreAffectation } from '../affectations.js';
 import { estEnLigne } from '../connectivite.js';
-import { libelleTypePoint } from '../activite-config.js';
+import { estSensCollecte, libelleTypePoint } from '../activite-config.js';
 
 // Chaque objet tour ne déclenche qu'une seule demande ; le texte est mémorisé pour les rendus suivants.
 const tourSummaries = new WeakMap();
@@ -383,6 +383,76 @@ export function renderTour(root, state) {
 
   if (state.tourEdit) {
     renderEditor(root, state, positionAvant);
+    return;
+  }
+
+  // V1.7.0.5 — Écran E1 : Départ d'une tournée de collecte.
+  if (estSensCollecte()) {
+    const end = tour.endAtPredicted ?? tour.prediction?.endAtPredicted ?? tour.endTime ?? null;
+    const header = sheetHeader({
+      title: 'Tournée de collecte',
+      info: `${tour.order.length} arrêt${tour.order.length > 1 ? 's' : ''}`,
+    });
+    const tuiles = el('div', { className: 'en-tuiles' }, [
+      el('div', { className: 'en-tuile' }, [el('small', { text: 'À enlever' }), el('b', { attrs: { 'data-en-unites': '1' }, text: '—' })]),
+      el('div', { className: 'en-tuile' }, [el('small', { text: 'Poids annoncé' }), el('b', { attrs: { 'data-en-poids': '1' }, text: '—' })]),
+      el('div', { className: 'en-tuile' }, [el('small', { text: 'Retour prévu' }), el('b', { text: end ? clockLabel(end) : '—' })]),
+    ]);
+    const bandeauRien = el('div', { className: 'en-bandeau-depart' }, [
+      el('div', { className: 'en-bandeau-depart__titre', text: 'Rien à charger au dépôt' }),
+      el('div', { className: 'en-bandeau-depart__sous', text: 'Le déchargement se fait au retour' }),
+    ]);
+    const listeCarte = el('div', { className: 'en-liste-arrets' });
+    const remplirListe = (unites = []) => {
+      const parLieu = new Map();
+      let poidsG = 0;
+      for (const u of unites) {
+        if (u.lieu_id) parLieu.set(u.lieu_id, (parLieu.get(u.lieu_id) || 0) + 1);
+        if (Number(u.poids_g) > 0) poidsG += Number(u.poids_g);
+      }
+      const elU = tuiles.querySelector('[data-en-unites]');
+      const elP = tuiles.querySelector('[data-en-poids]');
+      if (elU) elU.textContent = `${unites.length} unité${unites.length > 1 ? 's' : ''}`;
+      if (elP) elP.textContent = poidsG > 0 ? `${Math.round(poidsG / 1000).toLocaleString('fr-FR')} kg` : '—';
+      listeCarte.replaceChildren(...tour.order.map((stop, idx) => {
+        const nb = parLieu.get(stop.placeId ?? stop.id) || 0;
+        const cr = stop.window ? windowLabel(stop.window) : (stop.creneau_debut || stop.creneau_fin ? windowLabel({ start: stop.creneau_debut, end: stop.creneau_fin }) : 'Sans créneau');
+        return el('div', { className: 'en-arret-row' }, [
+          el('span', { className: 'en-arret-num', text: String(idx + 1) }),
+          el('span', { className: 'en-arret-corps' }, [
+            el('strong', { text: nomArret(stop).nom }),
+            el('span', { className: 'en-arret-sub', text: cr }),
+          ]),
+          el('span', { className: 'en-arret-nb', text: String(nb) }),
+        ]);
+      }));
+    };
+    remplirListe([]);
+    void import('../livraison/unites.js').then(({ chargerUnites }) => chargerUnites(tour).then(remplirListe)).catch(() => {});
+
+    const startButton = primaryButton(
+      state.liveTour?.status === 'in_progress' ? 'Reprendre la tournée' : 'Démarrer la tournée',
+      { iconName: 'play', onClick: () => void startLiveTour() },
+    );
+    startButton.querySelector('svg')?.setAttribute('fill', 'currentColor');
+    if (chauffeurEnPause()) startButton.disabled = true;
+
+    const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush en-depart-scroll' }, [
+      tuiles,
+      bandeauRien,
+      el('div', { className: 'en-cap-depart' }, [el('span', { text: 'ENLÈVEMENTS' }), el('span', { text: 'Créneau du client' })]),
+      listeCarte,
+    ]);
+    const sheet = el('section', {
+      className: 'sheet tour-sheet pl-sheet',
+      attrs: { 'aria-label': 'Tournée de collecte' },
+    }, [
+      header,
+      content,
+      el('div', { className: 'sheet-footer pl-footer' }, [startButton]),
+    ]);
+    initSheet(sheet, { header, scroller: content, initial: positionAvant });
+    root.append(sheet);
     return;
   }
 

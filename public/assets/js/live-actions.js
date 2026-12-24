@@ -1003,6 +1003,10 @@ export async function finishLiveTour() {
   const current = getState();
   const liveTour = current.liveTour;
   if (liveTour?.status !== 'in_progress') return false;
+  // V1.7.0.5 — Déchargement au dépôt avant clôture s'il y a au moins une unité enlevée.
+  const { ouvrirDechargementSiRequis } = await import('./livraison/dechargement-depot.js');
+  const continuer = await ouvrirDechargementSiRequis(liveTour);
+  if (!continuer) return false;
   const pending = liveTour.stops.filter((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status)).length;
   if (pending > 0) {
     const confirmed = await confirmDialog({

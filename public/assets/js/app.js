@@ -1251,8 +1251,12 @@ ready.then(() => {
             const { rouvrirChargementSiEnCours } = await import('./livraison/chargement.js');
             const chOuvert = await rouvrirChargementSiEnCours(lt);
             if (!chOuvert) {
-              const { rouvrirLivraisonSiEnCours } = await import('./livraison/feuille-livraison.js');
-              await rouvrirLivraisonSiEnCours(lt);
+              const { rouvrirDechargementSiEnCours } = await import('./livraison/dechargement-depot.js');
+              const depOuvert = await rouvrirDechargementSiEnCours(lt);
+              if (!depOuvert) {
+                const { rouvrirLivraisonSiEnCours } = await import('./livraison/feuille-livraison.js');
+                await rouvrirLivraisonSiEnCours(lt);
+              }
             }
           }
         });
