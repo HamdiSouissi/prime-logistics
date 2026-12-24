@@ -16,6 +16,7 @@ use PrimeLogistics\Repositories\MediasRepository;
 use PrimeLogistics\Repositories\PreparationsRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SignalementsRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Support\Logger;
@@ -341,6 +342,40 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         $seuils[(string) $code] = round((float) $seuil, 1);
     }
     $contenants = null;
+    if (array_key_exists('contenants', $payload) && is_array($payload['contenants'])) {
+        // Un article sans retour (« Perdues ») est caché des réglages mais compte dans la liste.
+        $sansRetour = [];
+        $codesCourants = Activites::codesProtocoles((string) $entreprise['activite']);
+        foreach ((new LivraisonsRepository($pdo, $entrepriseId))->protocolesActifs() as $code => $proto) {
+            if (!in_array($code, $codesCourants, true)) {
+                continue;
+            }
+            foreach ($proto['definition']['etapes'] as $etape) {
+                foreach ($etape['actions'] as $action) {
+                    foreach (($action['bloc'] ?? '') === 'compteur_liste' ? $action['articles'] ?? [] : [] as $article) {
+                        if (!empty($article['sans_retour'])) {
+                            $sansRetour[(string) $article['code']] = (string) $article['libelle'];
+                        }
+                    }
+                }
+            }
+        }
+        if ($sansRetour !== []) {
+            $visibles = array_filter($payload['contenants'], static fn (mixed $c): bool => !is_array($c)
+                || !is_string($c['code'] ?? null) || !isset($sansRetour[$c['code']]));
+            foreach ($visibles as $brut) {
+                $nom = is_array($brut) && is_string($brut['libelle'] ?? null) ? mb_strtolower(trim($brut['libelle'])) : '';
+                foreach ($sansRetour as $libelle) {
+                    if ($nom === mb_strtolower($libelle)) {
+                        Response::error('DUPLICATE_CONTAINER', 'Ce support existe déjà : ' . $libelle, 400);
+                    }
+                }
+            }
+            if (count($visibles) + count($sansRetour) > CompteurListe::ARTICLES_MAX) {
+                Response::error('INVALID_CONTAINERS', 'Douze supports au plus, « ' . implode(' », « ', $sansRetour) . ' » compris', 400);
+            }
+        }
+    }
     if (array_key_exists('contenants', $payload)) {
         if (!is_array($payload['contenants']) || count($payload['contenants']) > CompteurListe::ARTICLES_MAX) {
             Response::error('INVALID_CONTAINERS', 'Douze contenants au plus.', 400);
@@ -898,10 +933,9 @@ $router->register('livraison.verrouiller', static function (Request $request) us
     }
 
     $stmtTour = $pdo->prepare(
-        'SELECT t.chauffeur_id, a.tournee_id, a.lieu_id, tt.nom AS tournee_nom
+        'SELECT t.chauffeur_id, a.tournee_id, a.lieu_id, ' . TourneesRepository::SQL_NOM . ' AS tournee_nom
          FROM arrets a
          JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
-         LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
          WHERE a.entreprise_id = ? AND a.id = ?'
     );
     $stmtTour->execute([$entrepriseId, $livraison['arret_id']]);
@@ -1079,12 +1113,11 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
                 l.numero AS lieu_numero,
                 COALESCE(l.type, 'magasin') AS lieu_type,
                 t.date AS tournee_date, t.affectation_id, t.chauffeur_id, t.tournee_type_id, t.activite,
-                tt.nom AS tournee_nom,
+                " . TourneesRepository::SQL_NOM . " AS tournee_nom,
                 u.nom AS chauffeur_nom
          FROM arrets a
          JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
          LEFT JOIN lieux l ON l.id = a.lieu_id AND l.entreprise_id = a.entreprise_id
-         LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
          LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
          WHERE a.entreprise_id = ? AND a.id = ?"
     );

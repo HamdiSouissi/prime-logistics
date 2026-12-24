@@ -151,11 +151,10 @@ final class UnitesRepository extends Repository
                        u.statut, u.motif, u.note, u.source, u.statut_le, u.zone, u.surveille, u.scelle_depart, u.scelle_arrivee, u.rendu_le,
                        l.nom AS point_nom, l.adresse AS point_adresse, l.numero AS point_numero, l.type AS point_type,
                        l.lat AS point_lat, l.lng AS point_lng,
-                       tt.nom AS tournee_nom, us.nom AS chauffeur_nom
+                       IF(t.id IS NULL, NULL, ' . TourneesRepository::SQL_NOM . ') AS tournee_nom, us.nom AS chauffeur_nom
                 FROM unites u
                 LEFT JOIN lieux l ON l.id = u.lieu_id AND l.entreprise_id = u.entreprise_id
                 LEFT JOIN tournees t ON t.id = u.tournee_id AND t.entreprise_id = u.entreprise_id
-                LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = u.entreprise_id
                 LEFT JOIN utilisateurs us ON us.id = t.chauffeur_id AND us.entreprise_id = u.entreprise_id
                 WHERE u.entreprise_id = ? AND ' . $condition;
         $valeurs = [$this->entreprise(), ...$params];

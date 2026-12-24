@@ -1,5 +1,17 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.4] — correctifs après relecture — 2026-12-24
+
+Assets en `v276`. Aucune migration nouvelle. Non testée.
+
+- Palettes du jour : le chiffre « Réserves », l'étiquette « Avec réserve » et le filtre portent sur toutes les réserves des tournées du jour, plus seulement la première page.
+- Une tournée planifiée ne s'affiche plus « Tournée libre » (réserves, fiche de livraison, signalements, palettes, En direct, historique).
+- Paramètres : un support en double ou en trop est refusé avec un message clair (« Perdues » compris).
+- En direct : un seuil d'attente modifié arrive sur les écrans déjà ouverts ; un arrêt livré sans palette affiche « Livré ».
+- À replanifier : accords des textes des palettes.
+- Livraison : l'en-tête affiche « Sans quai » après « Pas de quai ici ».
+- Scan SSCC : les caractères de contrôle placés par certains lecteurs sont ignorés.
+
 ## [1.7.0.4] — 2026-12-24
 
 Assets en `v275`. **Migration `030_palettes` à appliquer.** Non testée.

@@ -98,9 +98,8 @@ function surveillerAttente() {
   }, 60000);
 }
 
-/** Codes des palettes réservées le jour affiché. */
-const codesReserves = () => new Set((signal.liste ?? [])
-  .filter((s) => String(s.releve_le).slice(0, 10) === jour).flatMap((s) => s.bacs));
+/** Codes des palettes réservées dans les tournées du jour affiché (liste complète, non paginée). */
+const codesReserves = () => new Set(donnees?.reserves ?? []);
 
 async function chargerSignalements(suivante) {
   const page = suivante ? signal.page + 1 : 1;
@@ -259,7 +258,9 @@ const enDate = (iso) => new Date(`${iso}T12:00:00`);
 function raisonNonRemis(unite) {
   const raison = [unite.motif, unite.note].filter(Boolean).join(' · ');
   if (unite.statut === 'attendu') return accord('Jamais chargé', 'Jamais chargée');
-  return raison || (unite.statut === 'manquant' ? 'Pas trouvé au chargement' : '');
+  if (raison || unite.statut !== 'manquant') return raison;
+  if (!avecReserves()) return 'Pas trouvé au chargement';
+  return unite.arret_id ? 'Manquante à la livraison' : 'Pas trouvée au chargement';
 }
 
 /** Deuxième choix de la bascule : colis non remis les jours passés. */
@@ -333,7 +334,7 @@ function vueReplanifier() {
     ]));
     blocs.push(el('div', { className: 'lv-card co-carte' }, liste.filter((u) => u.date === date).map(ligne)));
   }
-  blocs.push(el('p', { className: 'lv-sub co-note', text: `Les ${uniteActivite().pluriel} refusés ou abîmés ne sont pas proposés ici.` }));
+  blocs.push(el('p', { className: 'lv-sub co-note', text: `Les ${uniteActivite().pluriel} ${avecReserves() ? 'refusées ou abîmées ne sont pas proposées' : 'refusés ou abîmés ne sont pas proposés'} ici.` }));
   const pied = el('div', { className: 'co-win-pied' }, [
     el('label', { className: 'co-date-replan' }, [el('span', { text: 'Livrer le' }), champDate]),
     bouton,
@@ -756,7 +757,7 @@ function vueJour() {
     attrs: { id: 'lg-colis-search', type: 'search', placeholder: invite, 'aria-label': invite, value: recherche },
   });
   if (reserves) {
-    const nb = (signal.liste ?? []).filter((s) => String(s.releve_le).slice(0, 10) === jour).length;
+    const nb = donnees?.reserves?.length ?? 0;
     chiffres.splice(2, 2, ['Réserves', nb, 'is-brun'], ['Refusées', totaux.refuse ?? 0, 'is-rouge']);
   }
   const aReprendre = donnees?.a_replanifier?.length ?? 0;

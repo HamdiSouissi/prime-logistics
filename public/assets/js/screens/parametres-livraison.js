@@ -249,6 +249,17 @@ function construireContenants() {
         notifierBureau('Ce contenant existe déjà.', { ton: 'danger' });
         return;
       }
+      // Les articles sans retour sont cachés ici mais comptent dans la liste.
+      const fixes = tous.filter((a) => a.sans_retour);
+      const double = nom && fixes.find((a) => a.libelle.toLowerCase() === nom.toLowerCase());
+      if (double) {
+        notifierBureau(`Ce support existe déjà : ${double.libelle}`, { ton: 'danger' });
+        return;
+      }
+      if (nom && fixes.length && articles.length + fixes.length >= 12) {
+        notifierBureau(`Douze supports au plus, « ${fixes.map((a) => a.libelle).join(' », « ')} » compris`, { ton: 'danger' });
+        return;
+      }
       ajoutContenantOuvert = false;
       if (nom) appliquer([...articles, { code: '', libelle: nom, actif: true }]);
       else if (racineCourante) dessiner(racineCourante);

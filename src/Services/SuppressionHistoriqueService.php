@@ -236,7 +236,7 @@ final class SuppressionHistoriqueService
     {
         $stmt = $this->pdo->prepare(
             'SELECT t.id, t.affectation_id, t.tournee_type_id, t.chauffeur_id, t.date, t.statut, t.fin_reelle,
-                    t.tournee_type_nom, tt.nom AS type_nom, tt.ponctuelle
+                    t.tournee_type_nom, ' . \PrimeLogistics\Repositories\TourneesRepository::SQL_NOM . ' AS type_nom, tt.ponctuelle
              FROM tournees t
              LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
              WHERE t.entreprise_id = ? AND t.id = ?'
@@ -267,7 +267,7 @@ final class SuppressionHistoriqueService
     {
         $stmt = $this->pdo->prepare(
             'SELECT t.id, t.affectation_id, t.tournee_type_id, t.chauffeur_id, t.date, t.statut, t.fin_reelle,
-                    t.tournee_type_nom, tt.nom AS type_nom, tt.ponctuelle
+                    t.tournee_type_nom, ' . \PrimeLogistics\Repositories\TourneesRepository::SQL_NOM . ' AS type_nom, tt.ponctuelle
              FROM tournees t
              LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
              WHERE t.entreprise_id = ? AND t.affectation_id = ?

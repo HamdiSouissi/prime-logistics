@@ -366,6 +366,18 @@ export async function ouvrirFeuilleLivraison(stop) {
   const nomDuPoint = nomArret(arret).nom;
   const adresseDuPoint = nomArret(arret).adresse;
   const libTypePoint = libelleTypePoint(arret.type);
+  // Un choix en lien qui change de cas (« Pas de quai ici ») remplace le type affiché en en-tête.
+  const libCas = () => {
+    for (const e of def.etapes ?? []) {
+      for (const a of e.actions ?? []) {
+        if (a.emplacement !== 'lien') continue;
+        const valeur = liv.reponses?.[e.code]?.[a.code]?.valeur;
+        const option = valeur && valeur !== a.defaut ? (a.options ?? []).find((o) => o.code === valeur) : null;
+        if (option) return option.libelle;
+      }
+    }
+    return libTypePoint;
+  };
   // V1.5 : cagettes du point = comptage au chargement, sinon cagettes préparées, sinon saisie sur la fiche du point.
   const cagettesDuPoint = await (async () => {
     try {
@@ -956,10 +968,10 @@ export async function ouvrirFeuilleLivraison(stop) {
           pastille: enLignes ? `${nbProduits} produit${nbProduits > 1 ? 's' : ''}` : null,
           numero: indexArret,
           nom: nomDuPoint,
-          sous: [adresseDuPoint, libTypePoint, numeroPoint ? `N° ${numeroPoint}` : null].filter(Boolean).join(' · '),
+          sous: [adresseDuPoint, libCas(), numeroPoint ? `N° ${numeroPoint}` : null].filter(Boolean).join(' · '),
           nombre: colisDuPoint().filter((u) => !enRemise || u.statut === 'livre').length,
         })
-        : entetePoint({ numero: numeroPoint, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libTypePoint}`, { pastilles: { cagettes: cagettesDuPoint } }),
+        : entetePoint({ numero: numeroPoint, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libCas()}`, { pastilles: { cagettes: cagettesDuPoint } }),
       barre,
     ]);
     // Avec des colis, les aides passent sous les éléments dessinés.

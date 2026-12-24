@@ -6,6 +6,7 @@ use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SignalementsRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\Livraison\AlerteBureau;
 use PrimeLogistics\Services\ScheduleFileService;
@@ -53,9 +54,8 @@ $router->register('signalements.envoyer', static function (Request $request) use
     }
 
     $st = $pdo->prepare(
-        'SELECT t.chauffeur_id, tt.nom AS tournee_nom, u.nom AS chauffeur_nom
+        'SELECT t.chauffeur_id, ' . TourneesRepository::SQL_NOM . ' AS tournee_nom, u.nom AS chauffeur_nom
          FROM tournees t
-         LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
          LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
          WHERE t.entreprise_id = ? AND t.id = ?'
     );

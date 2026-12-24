@@ -14,6 +14,8 @@ final class CodePalette
         if ($nature !== 'palette') {
             return $code;
         }
+        // Certains lecteurs placent un caractère de contrôle (FNC1) devant le code.
+        $code = (string) preg_replace('/[\x00-\x1F\x7F]/', '', $code);
         $propre = (string) preg_replace('/\s+/u', '', $code);
         $propre = (string) preg_replace('/^\]C1/', '', $propre);
         $propre = (string) preg_replace('/^\(00\)/', '00', $propre);

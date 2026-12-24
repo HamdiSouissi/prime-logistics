@@ -208,6 +208,28 @@ final class SignalementsRepository extends Repository
     }
 
     /**
+     * V1.7.0.4 — Codes des palettes réservées dans les tournées d'une date : un par réserve, sans pagination.
+     *
+     * @return list<string>
+     */
+    public function codesReserves(string $date): array
+    {
+        $lignes = $this->fetchAll(
+            "SELECT s.bacs FROM signalements s JOIN tournees t ON t.id = s.tournee_id AND t.entreprise_id = s.entreprise_id
+             WHERE s.entreprise_id = ? AND s.type = 'reserve' AND t.date = ?",
+            [$this->entreprise(), $date]
+        );
+        $codes = [];
+        foreach ($lignes as $l) {
+            foreach (json_decode((string) ($l['bacs'] ?? '[]'), true) ?: [] as $code) {
+                $codes[] = (string) $code;
+            }
+        }
+
+        return $codes;
+    }
+
+    /**
      * Fiche d'une livraison : les signalements de l'arrêt, plus ceux du chargement de la tournée
      * (l'appelant garde ceux qui concernent les bacs de l'arrêt).
      *

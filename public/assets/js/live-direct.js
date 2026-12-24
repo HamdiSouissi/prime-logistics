@@ -654,8 +654,9 @@ function evenementsReserves(liste, reserves) {
     if (a.statut === 'echec') return ['t-r', 'Échec'];
     const n = parArret.get(String(a.id)) ?? 0;
     if (n) return ['t-o', `${n} réserve${n > 1 ? 's' : ''}`];
-    const remis = nbRemis(a.colis ?? []);
-    return ['t-g', `${remis} ${accord('remis', `livrée${remis > 1 ? 's' : ''}`)}`];
+    const colis = a.colis ?? [];
+    const remis = nbRemis(colis);
+    return ['t-g', colis.length ? `${remis} ${accord('remis', `livrée${remis > 1 ? 's' : ''}`)}` : 'Livré'];
   };
   return [
     el('div', { className: 'co-titre' }, [el('span', { text: 'DERNIERS ÉVÉNEMENTS' })]),

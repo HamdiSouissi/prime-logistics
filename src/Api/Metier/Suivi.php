@@ -229,7 +229,7 @@ $router->register('live.today', static function (Request $request) use ($session
             ],
             'tournee_type' => [
                 'id' => $t['tournee_type_id'] !== null ? (string) $t['tournee_type_id'] : null,
-                'nom' => $t['tournee_type_nom'] !== null ? (string) $t['tournee_type_nom'] : null,
+                'nom' => (string) $t['nom_affiche'],
             ],
             'depart_prevu' => $t['depart_prevu'],
             'depart_reel' => $t['depart_reel'],
@@ -362,6 +362,8 @@ $router->register('live.today', static function (Request $request) use ($session
             $reponse['signalements'] = $signalements;
         }
     }
-    $etag = sha1((string) json_encode([$pourEtag, $signalements], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+    // Le seuil d'attente fait partie du contenu : sans lui, un écran ouvert garderait l'ancien (304).
+    $contenu = $seuilAttente !== null ? [$pourEtag, $signalements, $seuilAttente] : [$pourEtag, $signalements];
+    $etag = sha1((string) json_encode($contenu, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
     Response::successAvecEtag($reponse, $etag);
 });

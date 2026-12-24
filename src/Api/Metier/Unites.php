@@ -8,6 +8,7 @@ use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\PointsAffectationRepository;
 use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\SignalementsRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\Livraison\CodePalette;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
@@ -123,7 +124,10 @@ $router->register('unites.liste', static function (Request $request) use ($sessi
     // V1.7.0.3 — Plages des zones, pour les étiquettes et les filtres de l'écran des bacs.
     $definition = ConfigurationLivraison::definition((new EntreprisesRepository($pdo, $entrepriseId))->find()['activite'] ?? null);
 
-    Response::success((empty($definition['modules']['signalements']) ? [] : [
+    $reserves = empty($definition['modules']['reserves']) || !SignalementsRepository::reservesPretes($pdo)
+        ? [] : ['reserves' => SignalementsRepository::pourTournee($pdo, $entrepriseId, true)->codesReserves($date)];
+
+    Response::success($reserves + (empty($definition['modules']['signalements']) ? [] : [
         'zones' => ConfigurationLivraison::zones(new LivraisonsRepository($pdo, $entrepriseId), $definition),
     ]) + [
         'date' => $date,

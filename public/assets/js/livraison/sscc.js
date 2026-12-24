@@ -1,8 +1,10 @@
 // V1.7.0.4 — Code d'une palette (SSCC). Même règle qu'en PHP (`Services/Livraison/CodePalette`).
 
 export function normaliserPalette(code) {
-  const propre = String(code ?? '').replace(/\s+/g, '').replace(/^\]C1/, '').replace(/^\(00\)/, '00');
-  if (!/^\d+$/.test(propre)) return String(code ?? '').trim();
+  // Certains lecteurs placent un caractère de contrôle (FNC1) devant le code.
+  const brut = String(code ?? '').replace(/[\x00-\x1F\x7F]/g, '');
+  const propre = brut.replace(/\s+/g, '').replace(/^\]C1/, '').replace(/^\(00\)/, '00');
+  if (!/^\d+$/.test(propre)) return brut.trim();
   return propre.length === 20 && propre.startsWith('00') ? propre.slice(2) : propre;
 }
 

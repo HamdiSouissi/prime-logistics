@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services\Livraison;
 
 use PrimeLogistics\Repositories\SignalementsRepository;
+use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Services\Livraison\Blocs\Reserves;
 use PrimeLogistics\Support\Logger;
 
@@ -43,10 +44,9 @@ final class ReservesLivraison
         }
 
         $st = $pdo->prepare(
-            'SELECT a.tournee_id, a.lieu_id, a.position, COALESCE(l.nom, a.lieu_nom) AS lieu_nom, tt.nom AS tournee_nom
+            'SELECT a.tournee_id, a.lieu_id, a.position, COALESCE(l.nom, a.lieu_nom) AS lieu_nom, ' . TourneesRepository::SQL_NOM . ' AS tournee_nom
              FROM arrets a
              JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
-             LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
              LEFT JOIN lieux l ON l.id = a.lieu_id AND l.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.id = ?'
         );
