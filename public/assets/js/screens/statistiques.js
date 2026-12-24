@@ -225,9 +225,14 @@ function sectionChauffeurs(d) {
   const sp = c.map((x) => x.sur_place_min);
   const rapides = c.filter((x) => x.livraisons_par_heure !== null).sort((a, b) => b.livraisons_par_heure - a.livraisons_par_heure);
   const completes = c.filter((x) => x.etapes_completes_pct !== null).sort((a, b) => b.etapes_completes_pct - a.etapes_completes_pct);
-  enregistrerExport('chauffeurs',
-    ['Chauffeur', 'Tournées', 'Livraisons', 'À l’heure (%)', 'Sur place (min)', 'Départ moyen', 'Km', 'Échecs', 'Écarts BL', 'Livraisons par heure', 'Étapes complètes (%)'],
-    c.map((x) => [x.nom, x.tournees, x.livraisons, x.a_l_heure_pct, x.sur_place_min, x.depart_moyen, x.km, x.echecs, x.ecarts_bl, x.livraisons_par_heure, x.etapes_completes_pct]));
+  // Les écarts BL n'existent que si le module produits est ouvert.
+  const avecBl = etatModule('produits') === 'ouvert';
+  const colonnesExport = [
+    ['Chauffeur', 'nom'], ['Tournées', 'tournees'], ['Livraisons', 'livraisons'], ['À l’heure (%)', 'a_l_heure_pct'],
+    ['Sur place (min)', 'sur_place_min'], ['Départ moyen', 'depart_moyen'], ['Km', 'km'], ['Échecs', 'echecs'],
+    ['Écarts BL', 'ecarts_bl', avecBl], ['Livraisons par heure', 'livraisons_par_heure'], ['Étapes complètes (%)', 'etapes_completes_pct'],
+  ].filter((col) => col[2] !== false);
+  enregistrerExport('chauffeurs', colonnesExport.map((col) => col[0]), c.map((x) => colonnesExport.map((col) => x[col[1]])));
   return el('div', { className: 'st-section' }, [
     tableau([
       { titre: 'Chauffeur', valeur: (x) => x.nom },
@@ -238,8 +243,8 @@ function sectionChauffeurs(d) {
       { titre: 'Départ moy.', valeur: (x) => x.depart_moyen },
       { titre: 'Km', valeur: (x) => nombre(x.km) },
       { titre: 'Échecs', valeur: (x) => nombre(x.echecs), alerte: (x) => pireQueMoyenne(echecs, x.echecs) },
-      avec.bl && { titre: 'Écarts BL', valeur: (x) => nombre(x.ecarts_bl), alerte: (x) => pireQueMoyenne(bl, x.ecarts_bl) },
-    ], c, 'Aucun chauffeur n’a terminé de tournée sur cette période.'),
+      avecBl && { titre: 'Écarts BL', valeur: (x) => nombre(x.ecarts_bl), alerte: (x) => pireQueMoyenne(bl, x.ecarts_bl) },
+    ].filter(Boolean), c, 'Aucun chauffeur n’a terminé de tournée sur cette période.'),
     el('div', { className: 'st-rangee st-rangee--2b' }, [
       carte('Livraisons par heure travaillée', '', rapides.length
         ? barres(rapides.map((x) => ({ libelle: x.nom, valeur: x.livraisons_par_heure, texte: nombre(x.livraisons_par_heure, 1) })), '#5856D6')

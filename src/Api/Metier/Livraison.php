@@ -141,11 +141,12 @@ $router->register('activite.choisir', static function (Request $request) use ($s
     }
 
     Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprises, $entreprise, $activite, $change): void {
+        $repo = new LivraisonsRepository($pdo, $entrepriseId);
+        $repo->verrouillerEntreprise();
         if ($change) {
             ChangementActivite::appliquer($pdo, $entreprise, $activite);
         }
         $entreprises->definirActivite($activite);
-        $repo = new LivraisonsRepository($pdo, $entrepriseId);
         $repo->initialiserProtocoles($activite);
         $repo->rattacherTypesPoints($activite);
     });
@@ -258,40 +259,44 @@ $router->register('protocoles.parametres.save', static function (Request $reques
 
     // 3. Mise à jour des protocoles modifiés (nouvelle version v + 1)
     $repo = new LivraisonsRepository($pdo, $entrepriseId);
-    $actifs = $repo->protocolesActifs();
-    $obligatoires = is_array($payload['obligatoires'] ?? null) ? $payload['obligatoires'] : [];
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $repo, $payload, $motifs, $conservation): void {
+        $repo->verrouillerEntreprise();
+        // Relus après le verrou : une version créée entre-temps est prise en compte.
+        $actifs = $repo->protocolesActifs(true);
+        $obligatoires = is_array($payload['obligatoires'] ?? null) ? $payload['obligatoires'] : [];
 
-    foreach ($actifs as $code => $proto) {
-        if (!isset($obligatoires[$code]) || !is_array($obligatoires[$code])) {
-            continue;
-        }
-        $changements = $obligatoires[$code];
-        $def = $proto['definition'];
-        $modifie = false;
-        foreach ($def['etapes'] as $eIdx => $etape) {
-            foreach ($etape['actions'] as $aIdx => $action) {
-                $aCode = (string) ($action['code'] ?? '');
-                $bloc = (string) ($action['bloc'] ?? '');
-                if (!in_array($bloc, Protocoles::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
-                    continue;
-                }
-                if (array_key_exists($aCode, $changements)) {
-                    $nouveau = (bool) $changements[$aCode];
-                    $actuel = !empty($action['obligatoire']);
-                    if ($nouveau !== $actuel) {
-                        $def['etapes'][$eIdx]['actions'][$aIdx]['obligatoire'] = $nouveau;
-                        $modifie = true;
+        foreach ($actifs as $code => $proto) {
+            if (!isset($obligatoires[$code]) || !is_array($obligatoires[$code])) {
+                continue;
+            }
+            $changements = $obligatoires[$code];
+            $def = $proto['definition'];
+            $modifie = false;
+            foreach ($def['etapes'] as $eIdx => $etape) {
+                foreach ($etape['actions'] as $aIdx => $action) {
+                    $aCode = (string) ($action['code'] ?? '');
+                    $bloc = (string) ($action['bloc'] ?? '');
+                    if (!in_array($bloc, Protocoles::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
+                        continue;
+                    }
+                    if (array_key_exists($aCode, $changements)) {
+                        $nouveau = (bool) $changements[$aCode];
+                        $actuel = !empty($action['obligatoire']);
+                        if ($nouveau !== $actuel) {
+                            $def['etapes'][$eIdx]['actions'][$aIdx]['obligatoire'] = $nouveau;
+                            $modifie = true;
+                        }
                     }
                 }
             }
+            if ($modifie) {
+                Protocoles::valider($def);
+                $repo->creerNouvelleVersion($code, (int) $proto['version'] + 1, $def, true);
+            }
         }
-        if ($modifie) {
-            Protocoles::valider($def);
-            $repo->creerNouvelleVersion($code, (int) $proto['version'] + 1, $def, true);
-        }
-    }
 
-    (new EntreprisesRepository($pdo, $entrepriseId))->saveParametresLivraison($motifs, $conservation);
+        (new EntreprisesRepository($pdo, $entrepriseId))->saveParametresLivraison($motifs, $conservation);
+    });
 
     Response::success([
         'activite' => $entreprise['activite'],

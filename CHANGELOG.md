@@ -2,7 +2,7 @@
 
 ## [1.7.0.1] — 2026-12-24
 
-Assets en `v265`. **Migrations `026_activites_unites` puis `027_socle_activites` à appliquer.** Non testée.
+Assets en `v266`. **Migrations `026_activites_unites` puis `027_socle_activites` à appliquer.** Non testée.
 
 ### Architecture commune à tous les types de livraison
 - Activité et forfait séparés : toute activité se choisit avec tout forfait ; un module non ouvert est cadenassé.
@@ -13,6 +13,9 @@ Assets en `v265`. **Migrations `026_activites_unites` puis `027_socle_activites`
 - Un fichier par bloc de livraison (téléphone et serveur) ; voir `docs/AJOUTER-UNE-ACTIVITE.md`.
 - Libellés, unité, lettre de voiture et statistiques suivent l'activité (« Magasins » devient « Points » dans les statistiques).
 - Corrigé : les motifs des paramètres Colis n'écrasent plus ceux de Produits frais.
+- Corrigé : l'onglet Chauffeurs des statistiques s'ouvre de nouveau ; « Écarts BL » (écran et export) seulement avec le module produits.
+- Corrigé : plus d'erreur 500 quand plusieurs téléphones chargent la configuration en même temps après un changement de modèle (verrou entreprise puis protocoles).
+- Corrigé : le bouton « Changer le type » ouvre de nouveau le choix, et fonctionne au-delà de 1000 points (envoi par lots de 500).
 
 ### Colis
 

@@ -753,16 +753,30 @@ export function renderPoints(root) {
   const changerType = (type) => {
     const ids = [...selection];
     void (async () => {
-      try {
-        await apiRequest('places.type', { ids, type });
-      } catch (error) {
-        notifierBureau(formaterErreurApi(error), { ton: 'warning', duree: 3500 });
+      // places.type refuse plus de 1000 identifiants : envoi par lots, l'un après l'autre.
+      const modifies = new Set();
+      let echec = null;
+      for (let debut = 0; debut < ids.length; debut += 500) {
+        const lot = ids.slice(debut, debut + 500);
+        try {
+          await apiRequest('places.type', { ids: lot, type });
+        } catch (error) {
+          echec = error;
+          break;
+        }
+        lot.forEach((id) => modifies.add(id));
+      }
+      if (modifies.size > 0) {
+        lieux = lieux.map((item) => (modifies.has(String(item.id)) ? { ...item, type } : item));
+        derniersLieux = lieux;
+        void synchroniserCarnetLieux(lieux).catch(() => undefined);
+        invaliderPointsCarte();
+      }
+      if (echec) {
+        if (modifies.size > 0 && root.isConnected) rafraichir();
+        notifierBureau(formaterErreurApi(echec), { ton: 'warning', duree: 3500 });
         return;
       }
-      lieux = lieux.map((item) => (ids.includes(String(item.id)) ? { ...item, type } : item));
-      derniersLieux = lieux;
-      void synchroniserCarnetLieux(lieux).catch(() => undefined);
-      invaliderPointsCarte();
       selection = null;
       if (root.isConnected) rafraichir();
       showToast(ids.length > 1 ? `${ids.length} points modifiés.` : 'Point modifié.');
@@ -793,10 +807,14 @@ export function renderPoints(root) {
             openActionSheet({
               title: 'Changer le type',
               description: nombre > 1 ? `${nombre} points` : '1 point',
-              actions: ['magasin', 'boutique'].map((type) => ({
-                label: libelleTypePoint(type),
-                onSelect: () => changerType(type),
-              })),
+              build(body, close) {
+                body.append(...['magasin', 'boutique'].map((type) => el('button', {
+                  type: 'button',
+                  className: 'btn btn--secondary btn--block',
+                  text: libelleTypePoint(type),
+                  on: { click: () => { close(); changerType(type); } },
+                })));
+              },
             });
           },
         },

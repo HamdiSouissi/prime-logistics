@@ -5,7 +5,7 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const ASSET_VERSION = 'v265';
+const ASSET_VERSION = 'v266';
 // Calculée : le nom des caches suit toujours la version des ressources.
 const VERSION = `prime-${ASSET_VERSION}`;
 const SHELL_CACHE = VERSION + '-shell';

@@ -11,13 +11,22 @@ use PrimeLogistics\Services\Livraison\Protocoles;
  */
 final class LivraisonsRepository extends Repository
 {
-    /** @return array<string, array<string, mixed>> Indexés par code */
-    public function protocolesActifs(): array
+    /**
+     * Verrou commun à toute écriture de protocoles : l'entreprise d'abord, les protocoles ensuite.
+     * À appeler dans une transaction, avant toute autre lecture.
+     */
+    public function verrouillerEntreprise(): void
+    {
+        $this->fetchOne('SELECT id FROM entreprises WHERE id = ? FOR UPDATE', [$this->entreprise()]);
+    }
+
+    /** @return array<string, array<string, mixed>> Indexés par code ; `$verrou` = lecture verrouillante. */
+    public function protocolesActifs(bool $verrou = false): array
     {
         $rows = $this->fetchAll(
             'SELECT id, code, nom, version, definition
              FROM protocoles
-             WHERE entreprise_id = ? AND actif = 1',
+             WHERE entreprise_id = ? AND actif = 1' . ($verrou ? ' FOR UPDATE' : ''),
             [$this->entreprise()]
         );
         $parCode = [];
@@ -75,13 +84,15 @@ final class LivraisonsRepository extends Repository
      */
     public function initialiserProtocoles(string $activite): void
     {
-        self::enTransaction($this->pdo, function () use ($activite): void {
-            foreach (Activites::codesProtocoles($activite) as $code) {
-                $dernier = $this->fetchOne(
-                    'SELECT id, version, definition, personnalise, modele_empreinte FROM protocoles
-                     WHERE entreprise_id = ? AND code = ? ORDER BY version DESC LIMIT 1',
-                    [$this->entreprise(), $code]
-                );
+        $codes = Activites::codesProtocoles($activite);
+        // Cas courant : tout existe et tout est à jour, donc aucune transaction ni écriture.
+        if (!$this->protocolesAReprendre($codes)) {
+            return;
+        }
+        self::enTransaction($this->pdo, function () use ($codes): void {
+            $this->verrouillerEntreprise();
+            foreach ($codes as $code) {
+                $dernier = $this->dernierProtocole($code, true);
                 $def = Protocoles::defaut($code);
                 $empreinte = Protocoles::empreinte($def);
                 if ($dernier === null) {
@@ -114,6 +125,33 @@ final class LivraisonsRepository extends Repository
                 $this->creerNouvelleVersion($code, (int) $dernier['version'] + 1, $def, $personnalise);
             }
         });
+    }
+
+    /** Dernière version d'un protocole ; `$verrou` = lecture verrouillante, donc jamais périmée. */
+    private function dernierProtocole(string $code, bool $verrou = false): ?array
+    {
+        return $this->fetchOne(
+            'SELECT id, version, definition, personnalise, modele_empreinte FROM protocoles
+             WHERE entreprise_id = ? AND code = ? ORDER BY version DESC LIMIT 1' . ($verrou ? ' FOR UPDATE' : ''),
+            [$this->entreprise(), $code]
+        );
+    }
+
+    /**
+     * Un protocole manque-t-il, ou son modèle a-t-il changé ? Simple lecture.
+     *
+     * @param list<string> $codes
+     */
+    private function protocolesAReprendre(array $codes): bool
+    {
+        foreach ($codes as $code) {
+            $dernier = $this->dernierProtocole($code);
+            if ($dernier === null || $dernier['modele_empreinte'] !== Protocoles::empreinte(Protocoles::defaut($code))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Protocoles « Produits frais » et leurs rattachements, sans toucher à ceux qui existent. */

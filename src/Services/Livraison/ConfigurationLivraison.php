@@ -6,6 +6,7 @@ namespace PrimeLogistics\Services\Livraison;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Services\Forfaits\CatalogueForfaits;
+use PrimeLogistics\Support\Logger;
 
 /**
  * V1.7.0.1 — Seule porte entre l'activité (comment on livre) et le forfait (combien, et
@@ -80,7 +81,18 @@ final class ConfigurationLivraison
         $protocoles = null;
         if ($activite !== null) {
             // Les protocoles manquants sont créés ici, quel que soit le forfait.
-            $repo->initialiserProtocoles($activite);
+            try {
+                $repo->initialiserProtocoles($activite);
+            } catch (\Throwable $erreur) {
+                (new Logger(__DIR__ . '/../../../storage/logs'))->log('error', 'Protocoles non initialisés', [
+                    'entreprise' => $entrepriseId,
+                    'erreur' => $erreur->getMessage(),
+                ]);
+                // On répond avec les protocoles déjà actifs ; sans aucun, l'erreur remonte.
+                if (array_intersect_key($repo->protocolesActifs(), array_flip(Activites::codesProtocoles($activite))) === []) {
+                    throw $erreur;
+                }
+            }
             $codes = self::derouleEffectif($definition, $forfait);
             if ($codes !== null) {
                 $actifs = $repo->protocolesActifs();
