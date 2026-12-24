@@ -5,12 +5,14 @@ import { distanceM, recomputeTotals } from '../live-tour.js';
 import { leaveSummary, openNavigationTo, retrySummaryArchive } from '../live-actions.js';
 import { openHistory } from '../history-actions.js';
 import { apiRequest } from '../api.js';
+import { iconeLv } from '../livraison/ui.js';
 import { loadSettings } from '../storage.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
+import { utilise } from '../activite-config.js';
 
 function stat(value, label, variant = '') {
   return el('div', { className: `stat${variant ? ` stat--${variant}` : ''}` }, [
@@ -156,16 +158,57 @@ function homeCard(tour) {
 
 /** Écran « Tournée terminée » (maquette D8) : durées issues des horodatages du modèle. */
 async function afficherRetours(zone, tour) {
-  const { chargerUnites, LIBELLES_STATUT } = await import('../livraison/unites.js');
-  const colis = (await chargerUnites(tour)).filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut));
-  if (colis.length === 0) return;
-  zone.replaceChildren(
-    sectionTitle(`Colis à ramener au dépôt · ${colis.length}`),
-    el('div', { className: 'pl-endline-card' }, colis.map((u) => el('div', { className: 'pl-endline' }, [
-      el('span', { text: u.libelle ? `${u.code} · ${u.libelle}` : u.code }),
-      el('span', { className: 'pl-endline__muted', text: LIBELLES_STATUT[u.statut].texte }),
-    ]))),
-  );
+  const { chargerUnites } = await import('../livraison/unites.js');
+  const unites = (await chargerUnites(tour)).filter((u) => !u.autre_camion);
+  const stops = tour.stops ?? [];
+  const remis = unites.filter((u) => u.statut === 'livre').length;
+  const faits = stops.filter((s) => s.status === 'done').length;
+  const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
+    el('small', { text: libelle }),
+    el('b', { className: classe, text: valeur }),
+  ]);
+  const blocs = [el('div', { className: 'co-chiffres co-carte-bilan' }, [
+    chiffre('Colis remis', `${remis} sur ${unites.length}`, 'is-vert'),
+    chiffre('Arrêts faits', `${faits} sur ${stops.length}`),
+    chiffre('Temps total', formatDuration(tour.totals?.realS)),
+  ])];
+
+  const retours = unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut));
+  if (retours.length > 0) {
+    // Une ligne par destinataire et par statut.
+    const groupes = new Map();
+    for (const u of retours) {
+      const stop = stops.find((s) => s.placeId && s.placeId === u.lieu_id) ?? stops.find((s) => s.id === u.arret_id) ?? null;
+      const cle = `${u.lieu_id ?? u.arret_id ?? u.id}|${u.statut}`;
+      if (!groupes.has(cle)) groupes.set(cle, { stop, statut: u.statut, colis: [] });
+      groupes.get(cle).colis.push(u);
+    }
+    const n = retours.length;
+    blocs.push(el('div', { className: 'co-ramener' }, [
+      el('div', { className: 'co-ramener__tete' }, [
+        el('span', { className: 'co-ramener__ico' }, [iconeLv('colis', { taille: 20, couleur: '#fff' })]),
+        el('div', {}, [
+          el('div', { className: 'co-ramener__titre', text: `${n} colis à ramener` }),
+          el('div', { className: 'co-ramener__sous', text: 'Déposez-les au dépôt en rentrant' }),
+        ]),
+      ]),
+      ...[...groupes.values()].map(({ stop, statut, colis }) => {
+        const motifs = [...new Set(colis.map((u) => u.motif || (statut === 'retour' && stop?.status === 'failed' ? stop.note : null)).filter(Boolean))];
+        const etiquette = statut === 'retour'
+          ? (colis.length > 1 ? `${colis.length} à ramener` : 'À ramener')
+          : (statut === 'refuse' ? 'Refusé' : 'Abîmé');
+        return el('div', { className: 'co-ramener__ligne' }, [
+          el('div', { className: 'lv-grow' }, [
+            el('div', { className: 'co-ramener__nom', text: stop ? nomArret(stop).nom : 'Destinataire inconnu' }),
+            el('span', { className: 'co-ramener__codes', text: colis.map((u) => u.code).join(' · ') }),
+            motifs.length ? el('span', { className: 'lv-sub', text: ` · ${motifs.join(' · ')}` }) : null,
+          ]),
+          el('span', { className: `lv-tag ${statut === 'retour' ? 't-o' : 't-r'}`, text: etiquette }),
+        ]);
+      }),
+    ]));
+  }
+  zone.replaceChildren(...blocs);
 }
 
 export function renderSummary(root, state) {
@@ -211,12 +254,14 @@ export function renderSummary(root, state) {
     onClose: leaveSummary,
   });
 
+  // V1.7.0.1 : avec les colis, le bilan des colis passe en tête.
+  const avecColis = utilise('unites');
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
     createStats([
-      { label: 'Temps total', value: formatDuration(totals.realS) },
+      avecColis ? null : { label: 'Temps total', value: formatDuration(totals.realS) },
       { label: 'Conduite', value: formatDuration(totals.drivingS) },
       { label: 'Sur place', value: formatDuration(totals.onSiteS) },
-    ]),
+    ].filter(Boolean)),
     createStats([
       { label: 'Livrées', value: String(totals.delivered), tone: 'success' },
       { label: 'Échecs', value: String(totals.failed), tone: 'danger' },
@@ -250,13 +295,16 @@ export function renderSummary(root, state) {
     ]));
   }
 
-  // V1.7.0.1 : colis à rapporter au dépôt (information seulement).
-  const retours = el('div', {});
-  content.append(retours);
-  void afficherRetours(retours, tour);
-
   // V1.1.1 C1 : une seule carte, « Domicile » (le retour au dépôt n'a pas de carte).
-  content.append(sectionTitle('Rentrer à la maison'), homeCard(tour));
+  const maison = [sectionTitle('Rentrer à la maison'), homeCard(tour)];
+  if (avecColis) {
+    // Bilan des colis et domicile d'abord ; les autres chiffres suivent.
+    const retours = el('div', { className: 'co-bilan' });
+    content.prepend(retours, ...maison);
+    void afficherRetours(retours, tour);
+  } else {
+    content.append(...maison);
+  }
 
   // V1.1 L8 : pied « Exporter » (flèche vers le haut) + « Fermer ».
   const footer = el('div', { className: 'sheet-footer pl-footer pl-footer--split' }, [

@@ -35,9 +35,9 @@ import {
   trouverParCode,
 } from './produits.js';
 import { ouvrirScanner, ouvrirScannerSerie } from './scan.js';
-import { confirmerAction } from './ui.js';
+import { confirmerAction, enteteColis } from './ui.js';
 import {
-  LIBELLES_STATUT, MOTIFS_AVEC_RAISON, ajouterUnite, chargerUnites, chercherParCode, majUnite,
+  LIBELLES_STATUT, MOTIFS_AVEC_RAISON, ajouterUnite, chargerUnites, chercherParCode, detailColis, majUnite,
   unitesDuPoint, unitesDeLArret, unitesPourEnvoi, colisConcerne,
 } from './unites.js';
 import { construireVueSignature } from './signature.js';
@@ -1313,7 +1313,11 @@ export async function ouvrirFeuilleLivraison(stop) {
       frag.append(cardPerimes);
     }
 
-    if (tableaux.includes('unites')) frag.append(tableauColis());
+    if (tableaux.includes('unites')) {
+      const mode = carteModeRemise();
+      if (mode) frag.append(mode);
+      frag.append(tableauColis());
+    }
 
     const bl = liv.lignes.filter((l) => l.type === 'bl');
     const avecBl = !tableaux.includes('unites') || tableaux.includes('bl');
@@ -1394,6 +1398,12 @@ export async function ouvrirFeuilleLivraison(stop) {
       }, 400);
     });
     frag.append(el('div', { className: 'lv-card' }, [taCom]));
+    if (avecColis) {
+      frag.append(el('div', { className: 'co-verrou' }, [
+        iconeLv('cadenas', { taille: 16, couleur: '#545458' }),
+        el('span', { text: 'Une fois terminée, la livraison ne peut plus être modifiée.' }),
+      ]));
+    }
 
     frag.append(sectionPhotosLibres(etapeDef.code));
     return frag;
@@ -1502,99 +1512,141 @@ export async function ouvrirFeuilleLivraison(stop) {
     };
   }
 
-  /** Feuille d'un colis : Remis · Refusé · Abîmé · À ramener, avec motif si besoin. */
+  /** Feuille d'un colis : un appui choisit, « Enregistrer » applique. */
   function ouvrirFeuilleColis(unite) {
     const motifs = activiteCourante().motifs_bl?.length
       ? activiteCourante().motifs_bl
       : ['Refusé par le destinataire', 'Emballage abîmé', 'Erreur de commande', 'Autre'];
-    const conteneur = el('div', { className: 'lv-sheet-inner' });
-    conteneur.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
+    const statuts = [
+      ['livre', 'Remis', null], ['refuse', 'Refusé', 'Par le destinataire'],
+      ['avarie', 'Abîmé', null], ['retour', 'À ramener', 'Pas remis aujourd’hui'],
+    ];
     const corps = el('div', { className: 'lv-body' });
+    const pied = el('div', { className: 'lv-foot' });
     let modale = null;
-    let choisi = unite.statut;
+    let choisi = statuts.some(([s]) => s === unite.statut) ? unite.statut : null;
     let motif = unite.motif ?? null;
+    let note = unite.note ?? '';
 
-    const appliquer = async (champs) => {
-      fermerFeuille(modale);
-      await changerColis(unite, champs);
+    const pret = () => {
+      if (!choisi) return false;
+      if (!MOTIFS_AVEC_RAISON.includes(choisi)) return true;
+      return Boolean(motif) && (motif !== 'Autre' || Boolean(note.trim()));
     };
+    const enregistrer = el('button', {
+      type: 'button',
+      className: 'lv-pill co-pill',
+      text: 'Enregistrer',
+      on: {
+        click: async () => {
+          if (!pret()) return;
+          const champs = MOTIFS_AVEC_RAISON.includes(choisi)
+            ? { statut: choisi, motif, note: note.trim().slice(0, 200) || null }
+            : { statut: choisi };
+          fermerFeuille(modale);
+          await changerColis(unite, champs);
+        },
+      },
+    });
+    const majEnregistrer = () => {
+      enregistrer.className = `lv-pill co-pill ${pret() ? 'k' : 'off'}`;
+      enregistrer.disabled = !pret();
+    };
+    pied.append(enregistrer);
 
     const rendre = () => {
-      const carte = el('div', { className: 'lv-card' });
-      for (const [statut, libelle] of [['livre', 'Remis'], ['refuse', 'Refusé'], ['avarie', 'Abîmé'], ['retour', 'À ramener']]) {
-        carte.append(ligneChoix(libelle, null, choisi === statut, () => {
-          if (MOTIFS_AVEC_RAISON.includes(statut)) {
-            choisi = statut;
-            rendre();
-            return;
-          }
-          void appliquer({ statut });
+      const carte = el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': 'Statut' } });
+      for (const [statut, libelle, detail] of statuts) {
+        carte.append(ligneRadio(libelle, detail, choisi === statut, () => {
+          choisi = statut;
+          rendre();
         }));
       }
-      const blocs = [unite.libelle ? el('div', { className: 'lv-sub', text: unite.libelle }) : null, carte];
+      const resume = [detailColis(unite), nomDuPoint].filter(Boolean).join(' · ');
+      const blocs = [el('div', { className: 'lv-sub co-resume', text: resume }), carte];
       if (MOTIFS_AVEC_RAISON.includes(choisi)) {
-        blocs.push(el('div', { className: 'lv-cap' }, [el('span', { text: 'MOTIF OBLIGATOIRE' })]));
-        const chips = el('div', {}, motifs.map((m) => el('button', {
+        blocs.push(titreSection(choisi === 'refuse' ? 'MOTIF DU REFUS' : 'MOTIF', 'Obligatoire'));
+        blocs.push(el('div', { className: 'co-motifs' }, motifs.map((m) => el('button', {
           type: 'button',
-          className: `lv-chip${motif === m ? ' sel' : ''}`,
+          className: `lv-chip co-chip${motif === m ? ' sel' : ''}`,
           text: m,
-          on: {
-            click: () => {
-              motif = m;
-              if (m === 'Autre') rendre();
-              else void appliquer({ statut: choisi, motif: m });
-            },
-          },
-        })));
-        chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
-        blocs.push(chips);
-        if (motif === 'Autre') {
-          const champ = el('input', { attrs: { type: 'text', maxlength: '200', placeholder: 'Précisez le motif', 'aria-label': 'Précisez le motif' } });
-          champ.value = unite.note ?? '';
-          const valider = () => {
-            const note = champ.value.trim().slice(0, 200);
-            if (note) void appliquer({ statut: choisi, motif: 'Autre', note });
-            else champ.focus();
-          };
-          champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); valider(); } });
-          blocs.push(el('label', { className: 'lv-field', style: { flex: 'none' } }, [champ]));
-          const bouton = el('button', { type: 'button', className: 'lv-pill k', text: 'Valider', on: { click: valider } });
-          bouton.style.flex = 'none';
-          blocs.push(bouton);
-        }
+          attrs: { 'aria-pressed': String(motif === m) },
+          on: { click: () => { motif = m; rendre(); } },
+        }))));
+        const champ = el('input', { className: 'co-champ', attrs: { type: 'text', maxlength: '200' } });
+        champ.value = note;
+        champ.addEventListener('input', () => { note = champ.value; majEnregistrer(); });
+        blocs.push(el('label', { className: 'co-bloc' }, [
+          titreSection(motif === 'Autre' ? 'NOTE' : 'NOTE · FACULTATIF', motif === 'Autre' ? 'Obligatoire' : ''),
+          champ,
+        ]));
       }
-      corps.replaceChildren(...blocs.filter(Boolean));
+      corps.replaceChildren(...blocs);
+      majEnregistrer();
     };
 
     rendre();
-    conteneur.append(enteteFeuille(`Colis ${unite.code}`, { fermer: () => modale && fermerFeuille(modale) }), corps);
-    modale = ouvrirFeuille(conteneur, { label: `Colis ${unite.code}`, fermable: true });
+    modale = ouvrirFeuille([
+      enteteFeuille(`Colis ${unite.code}`, { fermer: () => modale && fermerFeuille(modale) }),
+      corps,
+      pied,
+    ], { label: `Colis ${unite.code}`, fermable: true });
+    modale.sheet.classList.add('co-feuille');
   }
 
-  /** Ligne de 52 px avec coche à droite. */
-  function ligneChoix(libelle, detail, coche, surClic) {
-    const ligne = el('button', {
+  /** Titre de section : libellé à gauche, précision à droite. */
+  function titreSection(libelle, precision = '') {
+    return el('span', { className: 'co-titre' }, [
+      el('span', { text: libelle }),
+      precision ? el('span', { text: precision }) : null,
+    ]);
+  }
+
+  /** Ligne à choix unique : rond coché à droite. */
+  function ligneRadio(libelle, detail, coche, surClic) {
+    return el('button', {
       type: 'button',
-      className: 'lv-row',
-      attrs: { 'aria-pressed': String(coche) },
+      className: `lv-row co-radio${coche ? ' is-choisi' : ''}`,
+      attrs: { role: 'radio', 'aria-checked': String(coche) },
       on: { click: surClic },
     }, [
-      el('div', { className: 'lv-grow' }, [
-        el('div', { className: 'lv-ttl', text: libelle }),
-        detail ? el('div', { className: 'lv-sub', text: detail }) : null,
+      el('span', { className: 'lv-grow' }, [
+        el('span', { className: 'co-radio__lib', text: libelle }),
+        detail ? el('span', { className: 'lv-sub co-radio__detail', text: detail }) : null,
       ]),
-      coche ? iconeLv('coche', { taille: 18, couleur: '#1E6B32', epaisseur: 3 }) : null,
+      el('span', { className: 'co-rondchoix', attrs: { 'aria-hidden': 'true' } }, [
+        coche ? iconeLv('coche', { taille: 13, couleur: '#fff', epaisseur: 3.5 }) : null,
+      ].filter(Boolean)),
     ]);
-    ligne.style.minHeight = '52px';
-    return ligne;
+  }
+
+  /** Ligne d'un colis de l'arrêt : code, contenu et poids, statut. */
+  function ligneColis(unite, { ailleurs = false } = {}) {
+    const barre = unite.statut === 'manquant' && !ailleurs;
+    const detail = detailColis(unite);
+    return el('button', {
+      type: 'button',
+      className: `lv-row co-colis${ailleurs ? ' is-ailleurs' : ''}`,
+      on: { click: () => ouvrirFeuilleColis(unite) },
+    }, [
+      el('span', { className: 'lv-grow' }, [
+        el('span', { className: `co-code co-bloc${barre ? ' lv-strike' : ''}`, text: unite.code }),
+        detail ? el('span', { className: `lv-sub co-bloc${barre ? ' lv-strike' : ''}`, text: detail }) : null,
+        unite.motif && !ailleurs
+          ? el('span', { className: 'lv-sub co-bloc', text: unite.note ? `${unite.motif} · ${unite.note}` : unite.motif })
+          : null,
+      ]),
+      ailleurs ? el('span', { className: 'lv-tag t-n', text: 'Autre camion' }) : tagColis(unite),
+      iconeLv('chevron-droit', { taille: 13, couleur: '#8A8A8E' }),
+    ]);
   }
 
   function blocColis() {
     const frag = document.createDocumentFragment();
     const colis = colisDuPoint();
-    const scanner = el('button', {
+    frag.append(el('button', {
       type: 'button',
-      className: 'lv-pill k',
+      className: 'lv-pill k co-pill co-fixe',
       on: {
         click: async () => {
           await ouvrirScannerSerie({
@@ -1605,50 +1657,87 @@ export async function ouvrirFeuilleLivraison(stop) {
           dessiner();
         },
       },
-    }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode('Scanner un colis')]);
-    scanner.style.flex = 'none';
-    frag.append(scanner);
-    frag.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: 'COLIS DE L’ARRÊT' }),
-      el('span', { text: `${colis.filter((u) => u.statut === 'livre').length} / ${colis.length}` }),
-    ]));
-    const carte = el('div', { className: 'lv-card' });
+    }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode('Scanner un colis')]));
+    frag.append(titreSection('COLIS DE L’ARRÊT', `${colis.filter((u) => u.statut === 'livre').length} remis sur ${colis.length}`));
+    const carte = el('div', { className: 'lv-card co-carte' });
     if (colis.length === 0 && colisAutreCamion().length === 0) {
       carte.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun colis annoncé. Scannez les colis remis.' })]));
     }
-    for (const unite of colis) {
-      const barre = unite.statut === 'manquant';
-      carte.append(el('button', {
-        type: 'button',
-        className: 'lv-row',
-        on: { click: () => ouvrirFeuilleColis(unite) },
-      }, [
+    for (const unite of colis) carte.append(ligneColis(unite));
+    // Colis chargés dans un autre camion : visibles en gris, ni exigés ni comptés.
+    for (const unite of colisAutreCamion()) carte.append(ligneColis(unite, { ailleurs: true }));
+    frag.append(carte);
+    const consigne = String(arret.informations ?? '').trim();
+    if (consigne) {
+      frag.append(el('div', { className: 'lv-card co-attention' }, [
+        iconeLv('alerte', { taille: 20, couleur: '#7A4A00' }),
         el('div', { className: 'lv-grow' }, [
-          el('div', { className: `lv-mono${barre ? ' lv-strike' : ''}`, text: unite.code }),
-          unite.libelle ? el('div', { className: `lv-sub${barre ? ' lv-strike' : ''}`, text: unite.libelle }) : null,
-          unite.motif ? el('div', { className: 'lv-sub', text: unite.note ? `${unite.motif} · ${unite.note}` : unite.motif }) : null,
+          el('div', { className: 'co-attention__titre', text: consigne }),
+          el('div', { className: 'lv-sub', text: 'Consigne du destinataire' }),
         ]),
-        tagColis(unite),
       ]));
     }
-    // Colis chargés dans un autre camion : visibles en gris, ni exigés ni comptés.
-    for (const unite of colisAutreCamion()) {
-      const ligne = el('button', {
-        type: 'button',
-        className: 'lv-row',
-        on: { click: () => ouvrirFeuilleColis(unite) },
-      }, [
-        el('div', { className: 'lv-grow' }, [
-          el('div', { className: 'lv-mono', text: unite.code }),
-          unite.libelle ? el('div', { className: 'lv-sub', text: unite.libelle }) : null,
-        ]),
-        el('span', { className: 'lv-tag t-n', text: 'Autre camion' }),
-      ]);
-      ligne.style.opacity = '.55';
-      carte.append(ligne);
-    }
-    frag.append(carte);
     return frag;
+  }
+
+  /** Modes de remise qui demandent un nom et une signature à la clôture. */
+  function modeAvecSignature(code) {
+    return (def.etapes || []).some((e) => (e.actions || []).some((a) => a.bloc === 'signature' && a.si?.valeurs?.includes(code)));
+  }
+
+  /** Libellé du champ de précision, selon le mode choisi. */
+  function libellePrecision(etapeDef, action) {
+    const mode = (etapeDef.actions || []).find((a) => a.bloc === 'choix');
+    const valeur = mode ? reponseEtape(etapeDef.code)[mode.code]?.valeur : null;
+    return {
+      voisin: 'NOM DU VOISIN ET ÉTAGE', relais: 'NOM DU POINT RELAIS', lieu_sur: 'ENDROIT EXACT',
+    }[valeur] ?? action.libelle;
+  }
+
+  /** Photo d'une remise avec colis : grande vignette, ou zone à remplir. */
+  function blocPhotoColis(etapeDef, action) {
+    const frag = document.createDocumentFragment();
+    const mediaId = reponseEtape(etapeDef.code)[action.code]?.media_id ?? null;
+    const media = trouverMedia(mediaId);
+    const prendre = () => void capturerEtAssocierPhoto(etapeDef.code, action);
+    if (!media) {
+      if (!action.obligatoire) {
+        frag.append(el('button', { type: 'button', className: 'co-ajout', on: { click: prendre } }, [
+          iconeLv('camera', { taille: 19, couleur: '#1C1C1E' }),
+          document.createTextNode('Ajouter une photo · facultatif'),
+        ]));
+        return frag;
+      }
+      frag.append(titreSection(action.libelle.toLocaleUpperCase('fr-FR'), 'Obligatoire'));
+      frag.append(el('button', { type: 'button', className: 'co-photo co-photo--vide', on: { click: prendre } }, [
+        iconeLv('camera', { taille: 30, couleur: '#3A3A3C', epaisseur: 1.9 }),
+        document.createTextNode('Prendre la photo'),
+      ]));
+      return frag;
+    }
+    frag.append(titreSection(action.libelle.toLocaleUpperCase('fr-FR'), action.obligatoire ? 'Obligatoire' : ''));
+    frag.append(vignetteColis(media, {
+      libelle: action.libelle,
+      surVoir: () => ouvrirVisionneuseOuCapture(etapeDef.code, action),
+      surReprendre: prendre,
+      surSupprimer: () => void supprimerPhotoEtape(etapeDef.code, action),
+    }));
+    const coords = formaterCoords(media.lat, media.lng);
+    if (coords) frag.append(el('div', { className: 'lv-sub co-note', text: coords }));
+    return frag;
+  }
+
+  function vignetteColis(media, { libelle, surVoir, surReprendre, surSupprimer }) {
+    const url = mediasUrls.get(media.id) || media.blobUrl || null;
+    if (!url) void chargerUrlMedia(media.id).then((loaded) => { if (loaded) dessiner(); });
+    return el('div', { className: 'co-photo' }, [
+      el('button', { type: 'button', className: 'co-photo__voir', attrs: { 'aria-label': `Voir la photo · ${libelle}` }, on: { click: surVoir } },
+        url ? [el('img', { attrs: { src: url, alt: '', decoding: 'async' } })] : []),
+      el('span', { className: 'co-photo__heure', text: `Prise à ${formaterHeure(media.pris_le)}${mediaEnAttente(media) ? ' · en attente' : ''}` }),
+      el('button', { type: 'button', className: 'co-photo__reprendre', text: 'Reprendre', on: { click: surReprendre } }),
+      el('button', { type: 'button', className: 'co-photo__suppr', attrs: { 'aria-label': `Supprimer la photo · ${libelle}` }, on: { click: surSupprimer } },
+        [iconeLv('fermer', { taille: 13, couleur: '#1C1C1E' })]),
+    ]);
   }
 
   /** Changer de mode efface les réponses et photos des actions devenues inapplicables. */
@@ -1716,6 +1805,14 @@ export async function ouvrirFeuilleLivraison(stop) {
       if (!actionApplicable(action, liv.reponses)) continue;
       if (action.bloc === 'scan_unites') {
         frag.append(blocColis());
+      } else if (action.bloc === 'choix' && avecColis) {
+        frag.append(titreSection(action.code === 'mode' ? 'À QUI REMETTEZ-VOUS ?' : action.libelle.toLocaleUpperCase('fr-FR')));
+        frag.append(el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': action.libelle } },
+          (action.options || []).map((option) => {
+            const choisi = rep[action.code]?.valeur === option.code;
+            const detail = option.detail ?? (choisi && modeAvecSignature(option.code) ? 'Nom et signature demandés' : null);
+            return ligneRadio(option.libelle, detail, choisi, () => void choisirOption(etapeDef, action, option.code));
+          })));
       } else if (action.bloc === 'choix') {
         frag.append(el('div', { className: 'lv-cap' }, [el('span', { text: action.libelle })]));
         frag.append(el('div', { className: 'lv-card' }, (action.options || []).map((option) => ligneChoix(
@@ -1735,10 +1832,18 @@ export async function ouvrirFeuilleLivraison(stop) {
           void sauverLivraisonLocale(liv);
           majBoutonsPied();
         });
-        frag.append(el('div', { className: 'lv-cap' }, [el('span', { text: action.libelle })]));
-        frag.append(el('label', { className: 'lv-field', style: { flex: 'none' } }, [champ]));
+        if (avecColis) {
+          champ.className = 'co-champ';
+          frag.append(el('label', { className: 'co-bloc' }, [
+            titreSection(libellePrecision(etapeDef, action), action.obligatoire ? 'Obligatoire' : ''),
+            champ,
+          ]));
+        } else {
+          frag.append(el('div', { className: 'lv-cap' }, [el('span', { text: action.libelle })]));
+          frag.append(el('label', { className: 'lv-field', style: { flex: 'none' } }, [champ]));
+        }
       } else if (action.bloc === 'photo') {
-        frag.append(blocPhoto(etapeDef, action));
+        frag.append(avecColis ? blocPhotoColis(etapeDef, action) : blocPhoto(etapeDef, action));
       }
     }
     return frag;
@@ -1748,20 +1853,61 @@ export async function ouvrirFeuilleLivraison(stop) {
   function tableauColis() {
     const frag = document.createDocumentFragment();
     const colis = colisDuPoint();
-    frag.append(el('div', { className: 'lv-cap' }, [el('span', { text: 'COLIS' }), el('span', { text: 'STATUT' })]));
-    const carte = el('div', { className: 'lv-card' });
+    frag.append(titreSection('COLIS', 'Statut'));
+    const carte = el('div', { className: 'lv-card co-carte' });
     for (const unite of colis) {
-      const ligne = el('div', { className: 'lv-row' }, [el('span', { className: 'lv-grow lv-mono', text: unite.code }), tagColis(unite)]);
-      ligne.style.minHeight = '38px';
-      carte.append(ligne);
+      carte.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-grow co-code', text: unite.code }), tagColis(unite)]));
     }
-    const total = el('b', { text: String(colis.filter((u) => u.statut === 'livre').length) });
-    total.style.cssText = 'font-size:17px;color:#1E6B32';
-    const ligneTotal = el('div', { className: 'lv-row' }, [el('span', { className: 'lv-grow lv-ttl', text: 'Total remis' }), total]);
-    ligneTotal.style.cssText = 'min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(230,244,234,.7);border-radius:0 0 14px 14px';
-    carte.append(ligneTotal);
+    carte.append(el('div', { className: 'lv-row co-total' }, [
+      el('span', { className: 'lv-grow', text: 'Total remis' }),
+      el('strong', { text: `${colis.filter((u) => u.statut === 'livre').length} sur ${colis.length}` }),
+    ]));
     frag.append(carte);
     return frag;
+  }
+
+  /** Clôture avec colis : le mode de remise choisi, et « Modifier » pour revenir à l'étape. */
+  function carteModeRemise() {
+    for (const etape of def.etapes || []) {
+      const action = (etape.actions || []).find((a) => a.bloc === 'choix');
+      if (!action) continue;
+      const valeur = liv.reponses?.[etape.code]?.[action.code]?.valeur;
+      const option = (action.options || []).find((o) => o.code === valeur);
+      if (!option) return null;
+      const rep = liv.reponses[etape.code];
+      const precision = (etape.actions || []).filter((a) => a.bloc === 'texte' && actionApplicable(a, liv.reponses))
+        .map((a) => String(rep[a.code]?.texte ?? '').trim()).filter(Boolean).join(' · ');
+      const photo = (etape.actions || []).filter((a) => a.bloc === 'photo')
+        .map((a) => trouverMedia(rep[a.code]?.media_id)).find(Boolean);
+      const sous = precision || [
+        photo ? `Photo à ${formaterHeure(photo.pris_le)}` : null,
+        modeAvecSignature(valeur) ? 'signature à l’étape suivante' : 'sans signature',
+      ].filter(Boolean).join(' · ');
+      return el('div', { className: 'lv-card co-carte co-mode' }, [
+        el('span', { className: 'co-mode__ico' }, [iconeLv('colis', { taille: 22, couleur: '#fff' })]),
+        el('div', { className: 'lv-grow' }, [
+          el('div', { className: 'co-mode__nom', text: option.libelle }),
+          el('div', { className: 'lv-sub', text: sous }),
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'co-lien',
+          text: 'Modifier',
+          on: {
+            click: () => {
+              flushCommentaire?.();
+              etapeAffichee = etape.code;
+              liv.etape_affichee = etape.code;
+              liv.etape_courante = etape.code;
+              sousVueCloture = 'resume';
+              void sauverLivraisonLocale(liv);
+              dessiner();
+            },
+          },
+        }),
+      ]);
+    }
+    return null;
   }
 
   let btnPrincipalPied = null;
@@ -1793,8 +1939,18 @@ export async function ouvrirFeuilleLivraison(stop) {
     } else {
       btnPrincipalPied.className = `lv-pill ${satisfaite ? 'k' : 'off'}`;
       btnPrincipalPied.disabled = !satisfaite;
-      btnPrincipalPied.textContent = 'Valider l’étape';
+      btnPrincipalPied.textContent = libelleValidation(etapeDef, satisfaite);
     }
+  }
+
+  function libelleValidation(etapeDef, satisfaite) {
+    if (!avecColis) return 'Valider l’étape';
+    if ((etapeDef.actions || []).some((a) => a.bloc === 'choix')) return 'Valider la remise';
+    if (!satisfaite) {
+      const restants = colisDuPoint().filter((u) => u.statut === 'attendu' || u.statut === 'charge').length;
+      if (restants > 0) return `${restants} colis à traiter`;
+    }
+    return 'Valider l’étape';
   }
 
   async function validerEtTerminer(etapeDef) {
@@ -1954,24 +2110,37 @@ export async function ouvrirFeuilleLivraison(stop) {
       dessiner();
     });
 
+    const numeroPoint = arret.numero ?? liv.point_snapshot?.numero ?? null;
+    if (avecColis) barre.classList.add('co-steps');
+    const enRemise = etapeDef?.actions?.some((a) => a.bloc === 'choix');
     const corps = el('div', { className: 'lv-body' }, [
-      entetePoint({ numero: arret.numero ?? liv.point_snapshot?.numero ?? null, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libTypePoint}`, { pastilles: avecColis ? { colis: colisDuPoint().length } : { cagettes: cagettesDuPoint } }),
+      avecColis
+        ? enteteColis({
+          numero: indexArret,
+          nom: nomDuPoint,
+          sous: [adresseDuPoint, libTypePoint, numeroPoint ? `N° ${numeroPoint}` : null].filter(Boolean).join(' · '),
+          nombre: colisDuPoint().filter((u) => !enRemise || u.statut === 'livre').length,
+        })
+        : entetePoint({ numero: numeroPoint, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libTypePoint}`, { pastilles: { cagettes: cagettesDuPoint } }),
       barre,
     ]);
+    // Avec des colis, les aides passent sous les éléments dessinés.
+    const aides = [];
 
     if (def.aide && Array.isArray(def.aide_etapes) && def.aide_etapes.includes(etapeAffichee)) {
       const aide = el('p', { className: 'lv-sub', text: def.aide });
       aide.style.cssText = 'font-size:12px;margin:-4px 4px 0';
-      corps.append(aide);
+      aides.push(aide);
     }
 
     const texteAideEtape = aideEtape(def?.code, etapeDef);
     if (texteAideEtape) {
-      corps.append(el('div', { className: 'lv-aide' }, [
+      aides.push(el('div', { className: 'lv-aide' }, [
         el('i', { className: 'lv-aide__i', text: 'i', attrs: { 'aria-hidden': 'true' } }),
         el('span', { text: texteAideEtape }),
       ]));
     }
+    if (!avecColis) corps.append(...aides);
 
     if (etapeDef) {
       if (etapeDef.regle === 'cloture') {
@@ -1987,6 +2156,7 @@ export async function ouvrirFeuilleLivraison(stop) {
         corps.append(construireEtapePhotoSeule(etapeDef));
       }
     }
+    if (avecColis) corps.append(...aides);
 
     const pied = el('div', { className: 'lv-foot' });
     if (etapeDef?.regle === 'cloture') {
@@ -2031,6 +2201,8 @@ export async function ouvrirFeuilleLivraison(stop) {
       btnEchec.style.flex = 'none';
       btnEchec.style.padding = '0 18px';
 
+      if (avecColis) pied.classList.add('co-pied-duo');
+
       btnPrincipalPied = el('button', {
         type: 'button',
         className: 'lv-pill off',
@@ -2060,6 +2232,7 @@ export async function ouvrirFeuilleLivraison(stop) {
       pied.append(btnEchec, btnPrincipalPied);
     }
 
+    if (avecColis) pied.querySelectorAll('.lv-pill').forEach((b) => b.classList.add('co-pill'));
     racine.append(entete, corps, pied);
     majBoutonsPied();
   }

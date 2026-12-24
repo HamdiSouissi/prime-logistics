@@ -20,6 +20,8 @@ const SVG_FLECHE_HAUT = '<path d="M12 19V5M6 11l6-6 6 6"/>';
 const SVG_PAUSE = '<path d="M9 6v12M15 6v12"/>';
 const SVG_ALERTE = '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/>';
 
+const SVG_COLIS = '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>';
+
 export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur = null, ariaLabel = null } = {}) {
   const gabarit = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   gabarit.setAttribute('viewBox', '0 0 24 24');
@@ -54,6 +56,7 @@ export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur
     case 'fleche-haut': corps = SVG_FLECHE_HAUT; sw = epaisseur ?? 2.4; break;
     case 'pause': corps = SVG_PAUSE; sw = epaisseur ?? 2.4; break;
     case 'alerte': corps = SVG_ALERTE; sw = epaisseur ?? 2.2; break;
+    case 'colis': corps = SVG_COLIS; sw = epaisseur ?? 2; break;
     default: corps = '';
   }
   gabarit.setAttribute('stroke-width', String(sw));
@@ -164,6 +167,21 @@ export function entetePoint(point, sousTitre = '', { pastilles = null } = {}) {
     el('div', { className: 'lv-grow' }, [
       el('div', { className: 'lv-ttl', style: { fontSize: '18px', fontWeight: '700' }, text: String(point?.nom ?? '') }),
       sousTitre ? el('div', { className: 'lv-sub', text: sousTitre }) : null,
+    ]),
+  ]);
+}
+
+/** V1.7.0.1 — En-tête d'un arrêt avec colis : numéro, nom, ligne grise et pastille « N colis ». */
+export function enteteColis({ numero, nom, sous = '', nombre = 0 }) {
+  return el('div', { className: 'co-entete' }, [
+    el('span', { className: 'co-rond', text: String(numero ?? '') }),
+    el('div', { className: 'lv-grow' }, [
+      el('div', { className: 'co-entete__nom', text: String(nom ?? '') }),
+      sous ? el('div', { className: 'lv-sub', text: sous }) : null,
+    ]),
+    el('span', { className: 'co-pastille' }, [
+      iconeLv('colis', { taille: 15, couleur: '#0A4A9E' }),
+      el('span', { text: `${nombre} colis` }),
     ]),
   ]);
 }

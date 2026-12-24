@@ -16,7 +16,7 @@ import {
   formaterHeure,
   iconeLv,
   ouvrirFeuille,
-  tuilePhoto,
+  tuilePhoto, enteteColis,
 } from './ui.js';
 import { actionApplicable, motifCourt, totauxLivraison } from './moteur.js';
 import { LIBELLES_STATUT } from './unites.js';
@@ -471,7 +471,124 @@ function construireTableauxResumeLecture(lignes, inclutPerimes, aPrepa) {
   return wrap;
 }
 
+/** V1.7.0.1 — Fiche sur téléphone d'une remise de colis. */
+async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
+  let feuille = null;
+  const liv = fiche.livraison;
+  const arret = fiche.arret || {};
+  const point = fiche.point || {};
+  const unites = fiche.unites ?? [];
+  const hArr = formaterHeure(liv?.ouverte_le || arret.arrivee_reelle);
+  const hFin = formaterHeure(liv?.verrouille_le || arret.fin_sur_place);
+  const sous = [
+    formaterJourCourt(fiche.tournee?.date || liv?.ouverte_le),
+    hArr && hFin ? `${hArr} → ${hFin}` : (hArr || hFin),
+  ].filter(Boolean).join(' · ');
+  const fermer = () => {
+    fermerFeuille(feuille);
+    surFermer?.();
+  };
+  const titreSection = (texte) => el('div', { className: 'co-titre' }, [el('span', { text: texte })]);
+  const chiffre = (libelle, valeur, classe) => el('div', {}, [
+    el('small', { text: libelle }),
+    el('b', { className: classe, text: valeur }),
+  ]);
+
+  const corps = el('div', { className: 'lv-body' }, [
+    enteteColis({ numero: numeroArret(arret), nom: point.nom || '', sous, nombre: unites.length }),
+    el('div', { className: 'lv-card co-carte co-chiffres c2' }, [
+      chiffre('Colis remis', `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
+      chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
+    ]),
+  ]);
+
+  if (arret.statut === 'echec' || liv?.statut === 'echec') {
+    const motif = arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec';
+    const note = arret.note || liv?.reponses?._echec?.note || '';
+    corps.append(el('div', { className: 'lv-card co-carte' }, [
+      el('div', { className: 'lv-row' }, [
+        el('div', { className: 'lv-grow' }, [
+          el('div', { className: 'lv-ttl', text: `Motif : ${motif}` }),
+          note ? el('div', { className: 'lv-sub', text: note }) : null,
+        ]),
+      ]),
+    ]));
+  }
+
+  // Remise : photo, mode, signature. Les autres photos suivent la photo principale.
+  const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
+    estValideOuVerrouillee: liv?.statut === 'verrouillee',
+    conservationJ: fiche.photos_conservation_j ?? 90,
+    dateRef: liv?.verrouille_le || liv?.cloturee_le || null,
+  });
+  const remise = remiseColis(liv);
+  const situee = (liv?.medias || []).some((m) => m.type !== 'signature' && m.lat !== null && m.lat !== undefined);
+  if (tuiles.length > 0 || remise.mode) {
+    const carte = el('div', { className: 'lv-card co-carte co-remise' });
+    if (tuiles.length > 0) {
+      const principale = creerTuileDom(tuiles[0], { ratio: 'auto', tempTop: '22%', tempSize: '15px' });
+      principale.classList.add('co-fiche-photo');
+      carte.append(principale);
+    }
+    if (tuiles.length > 1) {
+      carte.append(el('div', { className: 'lv-shots c3 co-fiche-autres' },
+        tuiles.slice(1).map((item) => creerTuileDom(item, { ratio: '4/3', tempTop: '22%', tempSize: '15px' }))));
+    }
+    const mentions = [
+      remise.precision || null,
+      remise.sansSignature ? 'Déposé sans signature' : null,
+      situee ? 'position enregistrée' : null,
+    ].filter(Boolean).join(' · ');
+    carte.append(el('div', { className: 'co-remise__texte' }, [
+      remise.mode ? el('div', { className: 'co-remise__mode', text: remise.mode }) : null,
+      mentions ? el('div', { className: 'lv-sub', text: mentions }) : null,
+    ]));
+    corps.append(titreSection('REMISE'), carte);
+  }
+  const cardSig = remise.sansSignature ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 120, h: 56, complet: true });
+  if (cardSig) corps.append(cardSig);
+
+  const carteColis = el('div', { className: 'lv-card co-carte' });
+  if (unites.length === 0) {
+    carteColis.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun colis' })]));
+  }
+  for (const u of unites) {
+    const etat = LIBELLES_STATUT[u.statut] ?? LIBELLES_STATUT.attendu;
+    const raison = raisonColis(u);
+    carteColis.append(el('div', { className: 'lv-row' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'co-code', text: u.code }),
+        u.libelle ? el('div', { className: 'lv-sub', text: u.libelle }) : null,
+        raison ? el('div', { className: 'lv-sub', text: raison }) : null,
+      ]),
+      el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte }),
+    ]));
+  }
+  corps.append(titreSection('COLIS'), carteColis);
+
+  const blocCom = construireBlocCommentaire(liv);
+  if (blocCom) corps.append(blocCom);
+
+  const contenu = el('div', { className: 'lv-sheet-inner' }, [
+    enteteFeuille(`Livraison · arrêt ${numeroArret(arret)}`, { tag: construireStatutTag(liv, arret), fermer }),
+    corps,
+    el('div', { className: 'lv-foot' }, [
+      el('button', { type: 'button', className: 'lv-pill w co-pill', text: 'Fermer', on: { click: fermer } }),
+    ]),
+  ]);
+  contenu.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
+  feuille = ouvrirFeuille(contenu, {
+    label: `Livraison · ${point.nom || 'Arrêt'}`,
+    fermable: true,
+    surFermer: () => {
+      viderUrlsBlobs();
+      surFermer?.();
+    },
+  });
+}
+
 async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
+  if (estFicheColis(fiche)) return ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer);
   let feuille = null;
   const liv = fiche.livraison;
   const arret = fiche.arret || {};
@@ -480,7 +597,6 @@ async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
   const inclutPerimes = aTableauPerimes(fiche);
   const aPrepa = Boolean(fiche.preparation || lignes.some((l) => l.source === 'preparation'));
 
-  const estColis = estFicheColis(fiche);
   const hArr = formaterHeure(liv?.ouverte_le || arret.arrivee_reelle);
   const hFin = formaterHeure(liv?.verrouille_le || arret.fin_sur_place);
   const dur = dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place);
@@ -501,7 +617,7 @@ async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
 
   const corps = el('div', { className: 'lv-body' }, [
     entetePoint(point, sousPoint),
-    estColis ? null : construireCarteStats(lignes, inclutPerimes),
+    construireCarteStats(lignes, inclutPerimes),
   ].filter(Boolean));
 
   if (arret.statut === 'echec' || liv?.statut === 'echec') {
@@ -597,13 +713,7 @@ async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
   const rowLien = el('div', { className: 'lv-row' }, [lienDetail]);
   rowLien.style.cssText = 'justify-content:center;min-height:40px';
   cardEcarts.append(rowLien);
-  if (estColis) {
-    // Pas de BL pour des colis : le titre « Écarts du BL » laisse la place au tableau des colis.
-    corps.lastElementChild?.remove();
-    corps.append(construireCarteColis(fiche));
-  } else {
-    corps.append(cardEcarts, zoneDetail);
-  }
+  corps.append(cardEcarts, zoneDetail);
 
   const blocCom = construireBlocCommentaire(liv);
   if (blocCom) corps.append(blocCom);

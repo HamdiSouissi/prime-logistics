@@ -437,3 +437,78 @@ button.lv-row.co-ligne{padding:6px 12px}
 .co-scan .lv-scan__actions .lv-pill.w+.lv-pill.k{flex:1.5}
 .co-scan .lv-scan__liens{gap:12px;margin:-4px 0}
 .co-scan .lv-scan__lien{min-height:44px;color:#0A5CC2}
+/* V1.7.0.1 Design Colis — livraison. */
+.co-entete{display:flex;gap:12px;align-items:center;padding:0 4px;flex:none}
+.co-rond{width:40px;height:40px;border-radius:20px;background:#1C1C1E;color:#fff;font-weight:700;font-size:17px;display:flex;align-items:center;justify-content:center;flex:none}
+.co-entete__nom{font-size:20px;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+.co-entete .lv-sub{margin-top:3px}
+.co-pastille{display:inline-flex;align-items:center;gap:5px;height:30px;border-radius:15px;padding:0 12px;background:#DCEBFF;color:#0A4A9E;font-size:13px;font-weight:600;white-space:nowrap;flex:none}
+.lv-steps.co-steps .lv-st{font-size:12px;background:rgba(255,255,255,.4);color:#545458}
+.lv-steps.co-steps .lv-st.on{background:rgba(10,10,10,.9);color:#fff}
+.lv-steps.co-steps .lv-st.ok{background:#E6F4EA;color:#1E6B32}
+.lv-steps.co-steps .lv-st.lock{background:rgba(255,255,255,.3);color:#6C6C70}
+.co-fixe{flex:none!important}
+.co-bloc{display:block;flex:none}
+button.lv-row.co-colis{min-height:56px;padding:6px 12px}
+.co-colis.is-ailleurs{opacity:.55}
+.lv-card.co-attention{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;background:#FFF6E5}
+.co-attention__titre{font-weight:600;overflow-wrap:anywhere;white-space:pre-line}
+.co-resume{padding:0 4px}
+button.lv-row.co-radio{min-height:49px}
+button.lv-row.co-radio.is-choisi{background:rgba(255,255,255,.7);font-weight:600}
+.co-radio__lib,.co-radio__detail{display:block}
+.co-radio__detail{font-weight:400}
+.co-rondchoix{width:24px;height:24px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1.5px rgba(60,60,67,.45)}
+.co-radio.is-choisi .co-rondchoix{background:#1C1C1E;box-shadow:none}
+.lv-card.co-carte{overflow:hidden;flex:none}
+.co-motifs{display:flex;flex-wrap:wrap;gap:8px}
+.lv-chip.co-chip{height:44px;border-radius:22px;padding:0 14px;font-size:14px;background:rgba(255,255,255,.75)}
+.lv-chip.co-chip.sel{background:#1C1C1E;color:#fff}
+label.co-bloc>.co-titre{margin:2px 4px 6px}
+.co-champ{width:100%;box-sizing:border-box;height:48px;border:0;border-radius:14px;padding:0 14px;font:inherit;color:#1C1C1E;background:rgba(255,255,255,.85)}
+.co-feuille .lv-xbtn{position:relative}
+.co-feuille .lv-xbtn::after{content:'';position:absolute;inset:-6px}
+.co-ajout{flex:none;height:48px;border-radius:14px;border:1.5px dashed rgba(60,60,67,.5);background:rgba(255,255,255,.4);font-family:inherit;font-weight:600;font-size:14px;color:#1C1C1E;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.co-photo{position:relative;height:150px;flex:none;border-radius:14px;overflow:hidden;background:rgba(120,120,128,.2)}
+.co-photo--vide{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:1.5px dashed rgba(60,60,67,.5);background:rgba(255,255,255,.4);font-family:inherit;font-weight:600;font-size:14px;color:#1C1C1E;cursor:pointer}
+.co-photo__voir{position:absolute;inset:0;width:100%;height:100%;border:0;padding:0;background:none;cursor:pointer}
+.co-photo__voir img{width:100%;height:100%;object-fit:cover;display:block}
+.co-photo__heure{position:absolute;left:10px;bottom:10px;height:26px;border-radius:13px;padding:0 10px;background:rgba(0,0,0,.72);color:#fff;font-size:13px;font-weight:600;display:flex;align-items:center;pointer-events:none}
+.co-photo__reprendre{position:absolute;right:10px;bottom:10px;height:44px;border:0;border-radius:22px;padding:0 16px;background:#fff;font-family:inherit;font-size:14px;font-weight:600;color:#1C1C1E;cursor:pointer}
+.co-photo__suppr{position:absolute;right:8px;top:8px;width:44px;height:44px;border:0;border-radius:22px;background:rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.co-mode{display:flex;gap:12px;align-items:center;padding:14px}
+.co-mode__ico{width:44px;height:44px;border-radius:12px;background:#1C1C1E;display:flex;align-items:center;justify-content:center;flex:none}
+.co-mode__nom{font-size:17px;font-weight:700}
+.co-total{font-weight:600;background:#E6F4EA}
+.co-total strong{font-size:18px;color:#1E6B32}
+.co-verrou{display:flex;gap:8px;align-items:flex-start;padding:0 4px;font-size:13px;color:#545458;flex:none}
+.co-pied-duo .lv-pill.red{flex:none;padding:0 20px;color:#A4262C}
+.co-pied-duo .lv-pill.k,.co-pied-duo .lv-pill.off{white-space:normal;line-height:1.15;text-align:center}
+.lv-pill.co-pill.off,.lv-pill.co-pill:disabled{background:rgba(120,120,128,.22);color:#545458}
+/* V1.7.0.1 Design Colis — fin de tournée et fiche. */
+.co-bilan{display:flex;flex-direction:column;gap:12px;padding:0 12px 12px}
+.co-bilan:empty{display:none}
+.co-chiffres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:none}
+.co-chiffres.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.co-chiffres>div{padding:9px 12px;min-width:0}
+.co-chiffres>div+div{border-left:.5px solid rgba(0,0,0,.12)}
+.co-chiffres small{display:block;font-size:12px;color:#545458}
+.co-chiffres b{display:block;font-size:18px;font-weight:700;color:#1C1C1E;font-variant-numeric:tabular-nums}
+.co-chiffres b.is-vert{color:#1E6B32}
+.co-chiffres b.is-rouge{color:#A4262C}
+.co-carte-bilan{background:rgba(255,255,255,.62);border-radius:14px}
+.co-ramener{background:#FFF3DC;border-radius:14px;color:#1C1C1E}
+.co-ramener__tete{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.co-ramener__ico{width:40px;height:40px;border-radius:12px;background:#7A4A00;display:flex;align-items:center;justify-content:center;flex:none}
+.co-ramener__titre{font-size:17px;font-weight:700}
+.co-ramener__sous{font-size:13px;color:#5C3A00}
+.co-ramener__ligne{display:flex;align-items:center;gap:10px;padding:8px 14px;min-height:54px;border-top:.5px solid rgba(0,0,0,.1)}
+.co-ramener__nom{font-size:15px;font-weight:600}
+.co-ramener__codes{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12.5px;color:#545458;overflow-wrap:anywhere}
+.co-ramener .lv-sub{color:#5C3A00}
+.co-ramener .lv-tag.t-o{background:#FFDFA6;color:#6B3F00}
+.lv-card.co-remise{padding:8px}
+.co-remise .co-fiche-photo{width:100%;height:150px;aspect-ratio:auto!important;border-radius:14px}
+.co-fiche-autres{margin-top:8px}
+.co-remise__texte{padding:10px 6px 4px}
+.co-remise__mode{font-weight:600}
