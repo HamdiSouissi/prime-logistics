@@ -18,11 +18,16 @@ final class Registre
         'scan_unites' => ScanUnites::class,
         'mesure' => Mesure::class,
         'compteur_liste' => CompteurListe::class,
+        'case' => CaseACocher::class,
+        'scelles' => Scelles::class,
+        'remise_surveillee' => RemiseSurveillee::class,
+        'reprises' => Reprises::class,
     ];
 
     public const TYPES = [
         'photo', 'compteur_par_point', 'saisie_produits', 'liste_bl_modifiable',
         'resume', 'texte', 'signature', 'choix', 'scan_unites', 'mesure', 'compteur_liste',
+        'case', 'scelles', 'remise_surveillee', 'reprises',
     ];
 
     /** @return class-string<Bloc>|null */

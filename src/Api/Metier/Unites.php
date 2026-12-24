@@ -4,9 +4,12 @@ declare(strict_types=1);
 use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
+use PrimeLogistics\Repositories\EntreprisesRepository;
+use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\PointsAffectationRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 
 /**
  * V1.7.0.1 — API métier : colis (unités scannées). Rôles et CSRF sont appliqués
@@ -42,6 +45,11 @@ $uniteVue = static fn (array $u): array => [
     'note' => $u['note'],
     'source' => (string) $u['source'],
     'statut_le' => $u['statut_le'],
+    'zone' => $u['zone'] ?? null,
+    'surveille' => !empty($u['surveille']),
+    'scelle_depart' => $u['scelle_depart'] ?? null,
+    'scelle_arrivee' => $u['scelle_arrivee'] ?? null,
+    'rendu_le' => $u['rendu_le'] ?? null,
 ];
 
 /** Lieu (non archivé ou non) de l'entreprise : sinon 404. */
@@ -158,11 +166,26 @@ $router->register('unites.save', static function (Request $request) use ($sessio
     if ($double !== null && $double['id'] !== $id) {
         Response::error('UNITE_EN_DOUBLE', 'Ce code existe déjà ce jour-là.', 409);
     }
+    // Activité à zones de température : la zone est obligatoire, jamais choisie au hasard.
+    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
+    $definition = ConfigurationLivraison::definition($entreprise['activite'] ?? null);
+    $zones = ConfigurationLivraison::zones(new LivraisonsRepository($pdo, $entrepriseId), $definition);
+    $zone = null;
+    $surveille = null;
+    if ($zones !== []) {
+        $zone = is_string($payload['zone'] ?? null) ? $payload['zone'] : ($existante['zone'] ?? null);
+        if (!in_array($zone, array_column($zones, 'code'), true)) {
+            Response::error('INVALID_ZONE', 'Choisissez la zone de température.', 400);
+        }
+        $surveille = array_key_exists('surveille', $payload) ? !empty($payload['surveille']) : !empty($existante['surveille']);
+    }
+    $nature = (string) $definition['unite']['nature'];
     try {
         if ($id === null) {
-            $id = $repo->creer(['lieu_id' => $lieuId, 'date' => $date, 'code' => $code, 'libelle' => $libelle, 'poids_g' => $poids, 'source' => 'saisie']);
+            $id = $repo->creer(['lieu_id' => $lieuId, 'date' => $date, 'code' => $code, 'libelle' => $libelle, 'poids_g' => $poids, 'source' => 'saisie',
+                'nature' => in_array($nature, ['colis', 'bac', 'palette', 'contenant'], true) ? $nature : 'colis', 'zone' => $zone, 'surveille' => $surveille]);
         } else {
-            $repo->corriger($id, $lieuId, $code, $libelle, $poids);
+            $repo->corriger($id, $lieuId, $code, $libelle, $poids, $zone, $surveille);
         }
     } catch (\PDOException $erreur) {
         if (($erreur->errorInfo[1] ?? null) === 1062) {
@@ -229,6 +252,7 @@ $router->register('unites.replanifier', static function (Request $request) use (
             $repo->creer([
                 'lieu_id' => $u['lieu_id'], 'date' => $date, 'nature' => $u['nature'], 'code' => $u['code'],
                 'libelle' => $u['libelle'], 'poids_g' => $u['poids_g'], 'source' => 'saisie',
+                'zone' => $u['zone'] ?? null, 'surveille' => !empty($u['surveille']),
             ]);
             $crees++;
         }

@@ -28,7 +28,7 @@ final class Activites
             self::produitsFrais(),
             self::colis(),
             self::restauration(),
-            self::aVenir('pharmacie', 'Pharmacie & santé', 'Officines, chaîne du froid', 'Officine', 'Établissement de soins'),
+            self::pharmacie(),
             self::aVenir('palettes', 'Messagerie palettes', 'Palettes et quais de livraison', 'Quai', 'Sans quai (hayon)'),
             self::aVenir('collecte', 'Collecte & enlèvement', 'Ramassage chez le client', 'Professionnel', 'Particulier'),
             self::depose(),
@@ -107,7 +107,7 @@ final class Activites
             'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
             'motifs_echec' => self::MOTIFS_ECHEC,
             'motifs_proteges' => [],
-            'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false, 'consignes' => false],
+            'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false, 'consignes' => false, 'signalements' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => [
@@ -150,7 +150,7 @@ final class Activites
             ],
             'variantes' => [],
             'motifs_proteges' => [],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => false],
             'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
             'type_defaut' => 'boutique',
             'inclus' => [
@@ -196,7 +196,7 @@ final class Activites
                 ['id' => 'refused', 'label' => 'Refusé'],
                 ['id' => 'other', 'label' => 'Autre'],
             ],
-            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => true, 'unites' => false, 'consignes' => true],
+            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => true, 'unites' => false, 'consignes' => true, 'signalements' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => [
@@ -208,6 +208,57 @@ final class Activites
             ],
             'inclus_fonctions' => ['preuves', 'produits_saisie', 'preuves', 'preuves', 'preuves'],
         ];
+    }
+
+    /** V1.7.0.3 — Officines et établissements de soins : bacs, zones de température et signalements. @return array<string,mixed> */
+    private static function pharmacie(): array
+    {
+        return [
+            'code' => 'pharmacie',
+            'nom' => 'Pharmacie & santé',
+            'nom_court' => 'Pharmacie',
+            'sous' => 'Officines, chaîne du froid',
+            'disponible' => true,
+            'types' => [
+                'magasin' => ['nom' => 'Officine', 'duree' => 6],
+                'boutique' => ['nom' => 'Établissement de soins', 'duree' => 10],
+            ],
+            'enseigne' => false,
+            'protocoles' => [
+                'chargement' => 'chargement_pharmacie',
+                'magasin' => 'pharmacie_officine',
+                'boutique' => 'pharmacie_etablissement',
+            ],
+            'variantes' => [],
+            'motifs_bl' => ['Température hors plage', 'Scellé rompu ou absent', 'Erreur de commande', 'Bac abîmé', 'Autre'],
+            'motifs_proteges' => [],
+            'motifs_echec' => [
+                ['id' => 'closed', 'label' => 'Officine fermée', 'label_boutique' => 'Établissement fermé'],
+                ['id' => 'no_receiver', 'label' => 'Pas de réceptionnaire'],
+                ['id' => 'refused', 'label' => 'Livraison refusée'],
+                ['id' => 'address', 'label' => 'Adresse introuvable'],
+                ['id' => 'other', 'label' => 'Autre'],
+            ],
+            'echec' => ['titre' => 'Livraison impossible', 'encadre' => 'Aucun dépôt sans réceptionnaire', 'photo' => 'Photo de la devanture'],
+            'conservation_longue' => true,
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => true],
+            'unite' => ['nature' => 'bac', 'singulier' => 'bac', 'pluriel' => 'bacs', 'colonne' => 'Bacs'],
+            'type_defaut' => 'magasin',
+            'inclus' => [
+                'Bacs scannés au chargement et à la remise',
+                'Températures par zone, avec plages réglables',
+                'Scellés vérifiés et signalements suivis',
+                'Bacs surveillés, avec signature séparée',
+                'Nom, qualité et signature du réceptionnaire',
+            ],
+            'inclus_fonctions' => ['preuves', 'preuves', 'preuves', 'preuves', 'preuves'],
+        ];
+    }
+
+    /** Codes des activités dont les fiches suivent la durée longue de conservation. @return list<string> */
+    public static function codesConservationLongue(): array
+    {
+        return array_values(array_column(array_filter(self::toutes(), static fn (array $a): bool => !empty($a['conservation_longue'])), 'code'));
     }
 
     /** Dépose avec bon de livraison : une activité comme les autres. @return array<string,mixed> */
@@ -229,7 +280,7 @@ final class Activites
             'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
             'motifs_echec' => self::MOTIFS_ECHEC,
             'motifs_proteges' => [],
-            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false],
+            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => ['Photo du dépôt', 'Bon de livraison modifiable avec motif', 'Signature du client'],
@@ -255,7 +306,7 @@ final class Activites
             'motifs_echec' => [],
             'motifs_proteges' => [],
             'variantes' => [],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false],
             'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
             'type_defaut' => 'magasin',
             'inclus' => [],

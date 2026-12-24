@@ -18,6 +18,7 @@ final class ConfigurationLivraison
     public const MODULES = [
         'unites' => 'preuves',
         'consignes' => 'preuves',
+        'signalements' => 'preuves',
         'produits' => 'produits_saisie',
         'preparation' => 'preparation',
         'perimes' => 'magasin',
@@ -110,6 +111,7 @@ final class ConfigurationLivraison
         }
 
         $reponse = [
+            'zones' => self::zones($repo, $definition),
             // Conservé pour les téléphones pas encore à jour ; plus aucun code ne le lit pour décider.
             'niveau' => CatalogueForfaits::aFonction($forfait, 'magasin')
                 ? 'complet'
@@ -127,6 +129,23 @@ final class ConfigurationLivraison
         }
 
         return $reponse;
+    }
+
+    /**
+     * Zones de température de l'activité, lues dans le protocole actif (liste vide sinon).
+     *
+     * @param array<string, mixed> $definition
+     * @return list<array<string, mixed>>
+     */
+    public static function zones(LivraisonsRepository $repo, array $definition): array
+    {
+        $code = (string) ($definition['protocoles']['magasin'] ?? '');
+        if ($code === '') {
+            return [];
+        }
+        $zones = $repo->protocolesActifs()[$code]['definition']['zones'] ?? [];
+
+        return is_array($zones) ? array_values($zones) : [];
     }
 
     /** @return list<array<string, mixed>> activités de l'écran « Type d'activité », avec ce que le forfait n'ouvre pas */

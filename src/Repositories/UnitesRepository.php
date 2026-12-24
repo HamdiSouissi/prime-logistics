@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Repositories;
 
+use PrimeLogistics\Services\Livraison\Activites;
+
 /**
  * V1.7.0.1 — Unités scannées une à une (colis…). Une unité attendue appartient à
  * un point et à une date ; la tournée n'est posée qu'au chargement.
@@ -12,7 +14,10 @@ final class UnitesRepository extends Repository
     public const STATUTS = ['attendu', 'charge', 'manquant', 'livre', 'refuse', 'avarie', 'retour', 'collecte'];
     private const STATUTS_DEPART = ['attendu', 'charge', 'manquant'];
 
-    private const COLONNES = 'id, lieu_id, tournee_id, arret_id, date, sens, nature, code, libelle, poids_g, statut, motif, note, source, statut_le';
+    private const COLONNES = 'id, lieu_id, tournee_id, arret_id, date, sens, nature, code, libelle, poids_g, statut, motif, note, source, statut_le, zone, surveille, scelle_depart, scelle_arrivee, rendu_le';
+    private const SCELLES = ['intact', 'rompu', 'absent'];
+    /** Motifs d'un refus décidé à l'arrivée : le seul statut final qu'une correction peut reprendre. */
+    public const MOTIFS_SIGNALEMENT = ['Température hors plage', 'Scellé rompu ou absent'];
 
     public function trouver(string $id): ?array
     {
@@ -39,12 +44,13 @@ final class UnitesRepository extends Repository
     {
         $id = isset($u['id']) && !$this->idPris((string) $u['id']) ? (string) $u['id'] : self::uuid();
         $this->run(
-            'INSERT INTO unites (id, entreprise_id, lieu_id, tournee_id, arret_id, date, nature, code, libelle, poids_g, statut, motif, note, source, statut_le)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO unites (id, entreprise_id, lieu_id, tournee_id, arret_id, date, nature, code, libelle, poids_g, statut, motif, note, source, statut_le, zone, surveille, scelle_depart, scelle_arrivee)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
                 $id, $this->entreprise(), $u['lieu_id'] ?? null, $u['tournee_id'] ?? null, $u['arret_id'] ?? null,
                 $u['date'], $u['nature'] ?? 'colis', $u['code'], $u['libelle'] ?? null, $u['poids_g'] ?? null,
                 $u['statut'] ?? 'attendu', $u['motif'] ?? null, $u['note'] ?? null, $u['source'] ?? 'saisie', $u['statut_le'] ?? null,
+                $u['zone'] ?? null, empty($u['surveille']) ? 0 : 1, $u['scelle_depart'] ?? null, $u['scelle_arrivee'] ?? null,
             ]
         );
 
@@ -52,12 +58,39 @@ final class UnitesRepository extends Repository
     }
 
     /** Correction d'une unité encore attendue (bureau). */
-    public function corriger(string $id, string $lieuId, string $code, ?string $libelle, ?int $poidsG): void
+    public function corriger(string $id, string $lieuId, string $code, ?string $libelle, ?int $poidsG, ?string $zone = null, ?bool $surveille = null): void
     {
         $this->run(
-            "UPDATE unites SET lieu_id = ?, code = ?, libelle = ?, poids_g = ? WHERE entreprise_id = ? AND id = ? AND statut = 'attendu'",
-            [$lieuId, $code, $libelle, $poidsG, $this->entreprise(), $id]
+            "UPDATE unites SET lieu_id = ?, code = ?, libelle = ?, poids_g = ?, zone = COALESCE(?, zone), surveille = COALESCE(?, surveille) WHERE entreprise_id = ? AND id = ? AND statut = 'attendu'",
+            [$lieuId, $code, $libelle, $poidsG, $zone, $surveille === null ? null : (int) $surveille, $this->entreprise(), $id]
         );
+    }
+
+    /** Nature d'une unité créée pour cette tournée : celle de l'activité de la tournée. */
+    public function natureDeTournee(string $tourneeId): string
+    {
+        $ligne = $this->fetchOne('SELECT activite FROM tournees WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $tourneeId]);
+        $nature = (string) Activites::definition($ligne['activite'] ?? null)['unite']['nature'];
+
+        return in_array($nature, ['colis', 'bac', 'palette', 'contenant'], true) ? $nature : 'colis';
+    }
+
+    /**
+     * Bacs non remis rendus au dépôt en fin de tournée.
+     *
+     * @param list<string> $ids
+     */
+    public function rendre(string $tourneeId, array $ids): int
+    {
+        if ($ids === []) {
+            return 0;
+        }
+
+        return $this->run(
+            "UPDATE unites SET rendu_le = NOW() WHERE entreprise_id = ? AND tournee_id = ? AND rendu_le IS NULL AND statut <> 'livre'
+             AND id IN (" . implode(', ', array_fill(0, count($ids), '?')) . ')',
+            [$this->entreprise(), $tourneeId, ...$ids]
+        )->rowCount();
     }
 
     public function supprimerAttendue(string $id): bool
@@ -107,7 +140,7 @@ final class UnitesRepository extends Repository
     private function lignesAvecPoint(string $condition, array $params, ?string $statut = null, string $recherche = ''): array
     {
         $sql = 'SELECT u.id, u.lieu_id, u.tournee_id, u.arret_id, u.date, u.nature, u.code, u.libelle, u.poids_g,
-                       u.statut, u.motif, u.note, u.source, u.statut_le,
+                       u.statut, u.motif, u.note, u.source, u.statut_le, u.zone, u.surveille, u.scelle_depart, u.scelle_arrivee, u.rendu_le,
                        l.nom AS point_nom, l.adresse AS point_adresse, l.numero AS point_numero, l.type AS point_type,
                        l.lat AS point_lat, l.lng AS point_lng,
                        tt.nom AS tournee_nom, us.nom AS chauffeur_nom
@@ -181,6 +214,7 @@ final class UnitesRepository extends Repository
      * @param list<string> $livreesIgnorees codes envoyés « livre » et non appliqués
      * @param list<string> $remisAilleurs codes remis à un autre point que le leur
      * @param bool $echecAnnulable livraison repassée « en cours » : ses colis « retour » peuvent revenir
+     * @param list<string> $zonesEcartees codes dont la zone du téléphone diffère de celle enregistrée
      * @return list<string> raisons des lignes ignorées
      */
     public function appliquerTerrain(
@@ -192,10 +226,12 @@ final class UnitesRepository extends Repository
         array $lieuxAutorises,
         array &$livreesIgnorees = [],
         array &$remisAilleurs = [],
-        bool $echecAnnulable = false
+        bool $echecAnnulable = false,
+        array &$zonesEcartees = []
     ): array {
         $chargement = $arretId === null;
         $ignorees = [];
+        $nature = $this->natureDeTournee($tourneeId);
         foreach (array_slice($lignes, 0, 1500) as $brute) {
             if (!is_array($brute)) {
                 $ignorees[] = 'ligne illisible';
@@ -218,6 +254,12 @@ final class UnitesRepository extends Repository
             $instant = is_string($brute['statut_le'] ?? null) ? strtotime($brute['statut_le']) : false;
             $statutLe = $instant === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $instant);
 
+            // Zone, bac surveillé et scellés : une valeur douteuse est simplement ignorée.
+            $zone = is_string($brute['zone'] ?? null) && preg_match('/^[a-z0-9_]{1,40}$/', $brute['zone']) === 1 ? $brute['zone'] : null;
+            $surveille = isset($brute['surveille']) ? !empty($brute['surveille']) : null;
+            $scelleDepart = in_array($brute['scelle_depart'] ?? null, self::SCELLES, true) ? (string) $brute['scelle_depart'] : null;
+            $scelleArrivee = !$chargement && in_array($brute['scelle_arrivee'] ?? null, self::SCELLES, true) ? (string) $brute['scelle_arrivee'] : null;
+
             try {
                 $existante = $id !== null ? $this->trouver($id) : null;
                 if ($existante === null || (string) $existante['code'] !== $code) {
@@ -234,7 +276,8 @@ final class UnitesRepository extends Repository
                     $this->creer([
                         'id' => $id, 'lieu_id' => $lieuArret, 'tournee_id' => $tourneeId, 'arret_id' => $arretId,
                         'date' => $date, 'code' => $code, 'statut' => $statut, 'motif' => $motif, 'note' => $note,
-                        'source' => 'scan', 'statut_le' => $statutLe,
+                        'source' => 'scan', 'statut_le' => $statutLe, 'nature' => $nature, 'zone' => $zone,
+                        'surveille' => $surveille, 'scelle_depart' => $scelleDepart, 'scelle_arrivee' => $scelleArrivee,
                     ]);
                     continue;
                 }
@@ -259,15 +302,25 @@ final class UnitesRepository extends Repository
                 $annulation = $echecAnnulable && (string) $existante['statut'] === 'retour'
                     && $existante['arret_id'] !== null && (string) $existante['arret_id'] === $arretId
                     && in_array($statut, ['charge', 'attendu'], true);
+                // Signalement corrigé avant la fin : les bacs refusés à cet arrêt redeviennent à remettre.
+                $retabli = $echecAnnulable && (string) $existante['statut'] === 'refuse' && $statut === 'charge'
+                    && in_array($existante['motif'], self::MOTIFS_SIGNALEMENT, true)
+                    && $existante['arret_id'] !== null && (string) $existante['arret_id'] === $arretId;
                 // Un statut final ne recule jamais (envois reçus dans le désordre).
-                if (!$recharge && !$annulation && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
+                if (!$recharge && !$annulation && !$retabli && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
                     continue;
                 }
                 $this->run(
-                    'UPDATE unites SET statut = ?, motif = ?, note = ?, statut_le = ?, tournee_id = COALESCE(?, tournee_id), arret_id = COALESCE(?, arret_id), lieu_id = COALESCE(lieu_id, ?)
+                    'UPDATE unites SET statut = ?, motif = ?, note = ?, statut_le = ?, tournee_id = COALESCE(?, tournee_id), arret_id = COALESCE(?, arret_id), lieu_id = COALESCE(lieu_id, ?),
+                     zone = COALESCE(?, zone), surveille = COALESCE(?, surveille), scelle_depart = COALESCE(?, scelle_depart), scelle_arrivee = COALESCE(?, scelle_arrivee)
                      WHERE entreprise_id = ? AND id = ?',
-                    [$statut, $motif, $note, $statutLe, $annulation && $statut === 'attendu' ? null : $tourneeId, $arretId, $lieuArret, $this->entreprise(), $existante['id']]
+                    [$statut, $motif, $note, $statutLe, $annulation && $statut === 'attendu' ? null : $tourneeId, $arretId, $lieuArret,
+                        $zone, $surveille === null ? null : (int) $surveille, $scelleDepart, $scelleArrivee, $this->entreprise(), $existante['id']]
                 );
+                // La zone du téléphone est gardée (il peut avoir travaillé hors ligne) ; l'écart est journalisé.
+                if ($zone !== null && $existante['zone'] !== null && $zone !== (string) $existante['zone']) {
+                    $zonesEcartees[] = $code;
+                }
                 if (!$chargement && $autrePoint) {
                     $remisAilleurs[] = $code;
                 }

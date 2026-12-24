@@ -46,7 +46,8 @@ final class Protocoles
      */
     public static function defaut(string $code): array
     {
-        $autres = Definitions\Colis::protocoles() + Definitions\Restauration::protocoles();
+        $autres = Definitions\Colis::protocoles() + Definitions\Restauration::protocoles()
+            + Definitions\Pharmacie::protocoles();
         if (isset($autres[$code])) {
             return $autres[$code];
         }
@@ -203,12 +204,25 @@ final class Protocoles
                     $choix[$code]['obligatoire'] = !empty($action['obligatoire']);
                 }
                 if ($bloc === 'mesure') {
-                    $choix[$code] = array_intersect_key($action, ['seuil_max' => true, 'photo_obligatoire' => true]);
+                    // Par zone, les bornes viennent des zones de l'entreprise (avecZones ci-dessous).
+                    $choix[$code] = array_intersect_key($action, isset($action['zone'])
+                        ? ['obligatoire' => true, 'photo_obligatoire' => true]
+                        : ['seuil_max' => true, 'photo_obligatoire' => true]);
+                }
+                if (in_array($bloc, ['scelles', 'case'], true)) {
+                    $choix[$code]['obligatoire'] = !empty($action['obligatoire']);
+                }
+                if ($bloc === 'remise_surveillee') {
+                    $choix[$code] = array_intersect_key($action, ['confirmation' => true, 'signature' => true]);
                 }
                 if ($bloc === 'compteur_liste' && is_array($action['articles'] ?? null)) {
                     $choix[$code]['articles'] = $action['articles'];
                 }
             }
+        }
+        // Zones réglées par l'entreprise, ajoutées comprises.
+        if (isset($modele['zones']) && is_array($actuelle['zones'] ?? null) && $actuelle['zones'] !== []) {
+            $modele = Definitions\Pharmacie::avecZones($modele, $actuelle['zones']);
         }
         foreach ($modele['etapes'] as $e => $etape) {
             foreach ($etape['actions'] as $a => $action) {

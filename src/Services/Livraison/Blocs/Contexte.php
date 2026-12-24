@@ -21,4 +21,22 @@ final class Contexte
         public readonly array $reponses = [],
     ) {
     }
+
+    /** Au moins un bac (non manquant) de cette zone, surveillé compris. */
+    public function aZone(string $zone): bool
+    {
+        foreach ($this->unites as $unite) {
+            if (($unite['zone'] ?? null) === $zone && ($unite['statut'] ?? null) !== 'manquant') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<array<string, mixed>> bacs surveillés (non manquants) */
+    public function surveilles(): array
+    {
+        return array_values(array_filter($this->unites, static fn (array $u): bool => !empty($u['surveille']) && ($u['statut'] ?? null) !== 'manquant'));
+    }
 }

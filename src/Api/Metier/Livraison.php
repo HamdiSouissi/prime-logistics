@@ -388,7 +388,13 @@ $livraisonUnites = static function (\PDO $pdo, string $entrepriseId, mixed $unit
     }
     $livreesIgnorees = [];
     $remisAilleurs = [];
-    $ignorees = (new UnitesRepository($pdo, $entrepriseId))->appliquerTerrain($unites, $date, $tourneeId, $arretId, $lieuArret, $lieux, $livreesIgnorees, $remisAilleurs, $echecAnnulable);
+    $zonesEcartees = [];
+    $ignorees = (new UnitesRepository($pdo, $entrepriseId))->appliquerTerrain($unites, $date, $tourneeId, $arretId, $lieuArret, $lieux, $livreesIgnorees, $remisAilleurs, $echecAnnulable, $zonesEcartees);
+    if ($zonesEcartees !== []) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('info', 'zone de bac différente à l’envoi', [
+            'tournee' => $tourneeId, 'arret' => $arretId, 'codes' => array_slice($zonesEcartees, 0, 20),
+        ]);
+    }
     if ($remisAilleurs !== []) {
         (new Logger(__DIR__ . '/../../../storage/logs'))->log('info', 'remis à un autre point', [
             'tournee' => $tourneeId, 'arret' => $arretId, 'codes' => array_slice($remisAilleurs, 0, 20),
@@ -474,8 +480,11 @@ $router->register('chargement.enregistrer', static function (Request $request) u
             if (($action['bloc'] ?? '') === 'mesure' && is_array($payload['reponses'][$code] ?? null)) {
                 $mesures[$code] = Mesure::nettoyer($action, array_intersect_key(
                     $payload['reponses'][$code],
-                    ['valeur' => true, 'absent' => true, 'note' => true, 'pris_le' => true]
+                    ['valeur' => true, 'absent' => true, 'note' => true, 'pris_le' => true, 'media_id' => true]
                 ));
+            }
+            if (($action['bloc'] ?? '') === 'case' && is_array($payload['reponses'][$code] ?? null)) {
+                $mesures[$code] = ['coche' => !empty($payload['reponses'][$code]['coche']), 'le' => $livraisonDateSql($payload['reponses'][$code]['le'] ?? null)];
             }
         }
     }
@@ -1016,6 +1025,11 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
     }
 
     $unites = !UnitesRepository::tablePresente($pdo) ? [] : array_map(static fn (array $u): array => [
+        'id' => (string) $u['id'],
+        'zone' => $u['zone'] ?? null,
+        'surveille' => !empty($u['surveille']),
+        'scelle_depart' => $u['scelle_depart'] ?? null,
+        'scelle_arrivee' => $u['scelle_arrivee'] ?? null,
         'code' => (string) $u['code'],
         'libelle' => $u['libelle'],
         'statut' => (string) $u['statut'],

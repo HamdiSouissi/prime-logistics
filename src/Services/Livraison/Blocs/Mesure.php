@@ -14,13 +14,25 @@ final class Mesure implements Bloc
     public static function valider(array $action): void
     {
         $seuil = $action['seuil_max'] ?? null;
-        if (!is_numeric($seuil) || (float) $seuil < self::SEUIL_MIN || (float) $seuil > self::SEUIL_MAX) {
+        $maximum = isset($action['zone']) ? 40.0 : self::SEUIL_MAX;
+        if (!is_numeric($seuil) || (float) $seuil < self::SEUIL_MIN || (float) $seuil > $maximum) {
             throw new \InvalidArgumentException('Seuil de température invalide : ' . ($action['code'] ?? ''));
         }
     }
 
+    /** Hors plage : au-dessus du maximum, ou sous le minimum s'il existe (bornes acceptées). */
+    public static function horsPlage(array $action, float $valeur): bool
+    {
+        return $valeur > round((float) ($action['seuil_max'] ?? 0), 1)
+            || (isset($action['seuil_min']) && $valeur < round((float) $action['seuil_min'], 1));
+    }
+
     public static function satisfait(array $action, array $reponse, Contexte $contexte): bool
     {
+        // Par zone : rien n'est exigé sans bac de cette zone à cet arrêt (manquants exclus).
+        if (isset($action['zone']) && !$contexte->aZone((string) $action['zone'])) {
+            return true;
+        }
         if (!empty($action['peut_absent']) && ($reponse['absent'] ?? false) === true) {
             return true;
         }
@@ -31,7 +43,7 @@ final class Mesure implements Bloc
         if (!empty($action['photo_obligatoire']) && !Photo::satisfait($action, $reponse, $contexte)) {
             return false;
         }
-        if ($valeur <= round((float) ($action['seuil_max'] ?? 0), 1)) {
+        if (!self::horsPlage($action, $valeur)) {
             return true;
         }
         $note = trim((string) ($reponse['note'] ?? ''));
@@ -39,6 +51,10 @@ final class Mesure implements Bloc
             return $note !== '';
         }
         $decision = $reponse['decision'] ?? null;
+        // Par zone (V1.7.0.3) : note et décision dans les deux cas.
+        if (isset($action['zone'])) {
+            return in_array($decision, ['refuse', 'accepte'], true) && $note !== '';
+        }
 
         return $decision === 'refuse' || ($decision === 'reserve' && $note !== '');
     }
@@ -54,7 +70,7 @@ final class Mesure implements Bloc
                 $reponse['valeur'] = $valeur;
             }
         }
-        if (isset($reponse['decision']) && !in_array($reponse['decision'], ['reserve', 'refuse'], true)) {
+        if (isset($reponse['decision']) && !in_array($reponse['decision'], ['reserve', 'refuse', 'accepte'], true)) {
             unset($reponse['decision']);
         }
         if (isset($reponse['note'])) {
