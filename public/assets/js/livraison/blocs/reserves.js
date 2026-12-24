@@ -94,6 +94,7 @@ export function ouvrirReserve(contexte, unite, { absente = false } = {}) {
     const maj = () => {
       // Le message apparaît à la sortie du champ et disparaît dès que le texte convient.
       alerte.hidden = !(sortiDuChamp && description.trim() !== '' && vague());
+      champ.classList.toggle('is-vague', !alerte.hidden);
       bouton.disabled = !pret();
       bouton.className = `lv-pill co-pill ${pret() ? 'k' : 'off'}`;
     };

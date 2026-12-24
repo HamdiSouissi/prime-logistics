@@ -47,3 +47,9 @@ export function totauxLivraison(lignes = []) {
     totalPerimes: perimes, totalBlPrevu: blPrevu, totalBlLivre: blLivre, totalEcarts: ecarts,
   };
 }
+
+/** Nom d'une étape : « Accès » au lieu de « À quai » après « Pas de quai ici ». */
+export function nomEtape(etape, reponses) {
+  const regle = etape?.nom_si;
+  return regle && (regle.valeurs ?? []).includes(reponses?.[etape.code]?.[regle.action]?.valeur) ? regle.nom : etape?.nom;
+}

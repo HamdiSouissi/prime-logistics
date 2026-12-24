@@ -1,6 +1,7 @@
 // Feuilles de livraison Magasin et Boutique (V1.4, Lot 8 §8.1-§8.8).
 // Conçoit le flux par étapes piloté par la définition de protocole de l'entreprise.
 
+import { nomEtape } from './regles.js';
 import { el } from '../ui/dom.js';
 import { getState } from '../state.js';
 import { getConfigLivraison, getUtilisateur } from '../auth.js';
@@ -929,7 +930,8 @@ export async function ouvrirFeuilleLivraison(stop) {
     const entete = enteteFeuille(`Livraison · arrêt ${indexArret} sur ${totalArrets}`, { tag: tagArrivee, fermer: false });
 
     const etats = etatsEtapes(def, liv.etapes_validees);
-    const barre = barreEtapes(def, etats, etapeAffichee, (code) => {
+    const defAffichee = { ...def, etapes: (def.etapes || []).map((e) => ({ ...e, nom: nomEtape(e, liv.reponses) })) };
+    const barre = barreEtapes(defAffichee, etats, etapeAffichee, (code) => {
       if (etapeAffichee === code && etapeDef?.regle === 'cloture' && sousVueCloture === 'signature') {
         sousVueCloture = 'resume';
         dessiner();
@@ -1055,6 +1057,8 @@ export async function ouvrirFeuilleLivraison(stop) {
               return;
             }
             if (!etapeSatisfaite(etapeDef.code)) return;
+            // Palettes : heure du début du déchargement, écrite une seule fois.
+            demanderAuxBlocs(etapeDef, 'avantValidation');
             if (!liv.etapes_validees.includes(etapeDef.code)) {
               liv.etapes_validees.push(etapeDef.code);
             }
