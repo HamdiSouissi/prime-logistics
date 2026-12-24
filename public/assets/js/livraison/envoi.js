@@ -325,6 +325,7 @@ export async function enfilerChargement(ch, options) {
     fin: ch.fin ?? null,
     statut: ch.statut || 'en_cours',
     cagettes: ch.cagettes || {},
+    ...(ch.reponses && Object.keys(ch.reponses).length ? { reponses: ch.reponses } : {}),
     ...(ch.unites?.length ? { unites: ch.unites } : {}),
     medias: (ch.medias || []).map((m) => ({
       id: m.id,

@@ -156,6 +156,71 @@ function homeCard(tour) {
   return card;
 }
 
+/** V1.7.0.2 — Bilan d'une tournée avec consignes : écarts, et ce qui revient au dépôt. */
+async function afficherDecharge(zone, tour) {
+  const { lireLivraisonLocale } = await import('../livraison/feuille-livraison.js');
+  const stops = tour.stops ?? [];
+  const contenants = new Map(); // libellé -> quantité reprise
+  const produits = [];
+  let ecarts = 0;
+  for (const stop of stops) {
+    const liv = await lireLivraisonLocale(stop.id);
+    const lignes = liv ? (liv.lignes ?? []).filter((l) => l.type === 'bl') : [];
+    const echec = stop.status === 'failed';
+    if (echec) {
+      // Rien n'a été livré : tout le bon revient, même sans livraison ouverte.
+      const prevues = lignes.length
+        ? lignes.map((l) => ({ libelle: l.libelle, qte: Number(l.qte_initiale ?? l.qte_finale) || 0, motif: l.motif }))
+        : (stop.preparation?.lignes ?? []).map((l) => ({ libelle: l.libelle, qte: Number(l.quantite) || 0 }));
+      for (const p of prevues.filter((x) => x.qte > 0)) produits.push({ ...p, motif: p.motif || 'Échec de livraison', stop });
+      continue;
+    }
+    for (const l of lignes) {
+      const prevue = l.qte_initiale === null || l.qte_initiale === undefined ? null : Number(l.qte_initiale);
+      if (prevue === null || Number(l.qte_finale) === prevue) continue;
+      ecarts += 1;
+      if (prevue > Number(l.qte_finale)) produits.push({ libelle: l.libelle, qte: prevue - Number(l.qte_finale), motif: l.motif, stop });
+    }
+    for (const etape of liv?.definition?.etapes ?? []) {
+      for (const action of (etape.actions ?? []).filter((a) => a.bloc === 'compteur_liste')) {
+        const saisies = liv.reponses?.[etape.code]?.[action.code]?.lignes ?? {};
+        for (const article of action.articles ?? []) {
+          const repris = Number(saisies[article.code]?.repris) || 0;
+          if (repris > 0) contenants.set(article.libelle, (contenants.get(article.libelle) ?? 0) + repris);
+        }
+      }
+    }
+  }
+  const chiffre = (libelle, valeur, classe = '') => el('div', {}, [el('small', { text: libelle }), el('b', { className: classe, text: valeur })]);
+  const faits = stops.filter((s) => s.status === 'done').length;
+  const blocs = [el('div', { className: 'co-chiffres co-carte-bilan' }, [
+    chiffre('Arrêts faits', `${faits} sur ${stops.length}`, 'is-vert'),
+    chiffre('Écarts', String(ecarts), ecarts ? 'ch-orange' : ''),
+    chiffre('Temps total', formatDuration(tour.totals?.realS)),
+  ])];
+  if (contenants.size || produits.length) {
+    const ligne = (nom, detail, quantite) => el('div', { className: 'co-ramener__ligne' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'co-ramener__nom', text: nom }),
+        detail ? el('span', { className: 'lv-sub', text: detail }) : null,
+      ]),
+      el('b', { text: String(quantite) }),
+    ]);
+    blocs.push(el('div', { className: 'co-ramener' }, [
+      el('div', { className: 'co-ramener__tete' }, [
+        el('span', { className: 'co-ramener__ico' }, [iconeLv('colis', { taille: 20, couleur: '#fff' })]),
+        el('div', {}, [
+          el('div', { className: 'co-ramener__titre', text: 'À décharger au dépôt' }),
+          el('div', { className: 'co-ramener__sous', text: 'Contenants repris et produits non livrés' }),
+        ]),
+      ]),
+      ...[...contenants].map(([nom, n]) => ligne(nom, '', n)),
+      ...produits.map((p) => ligne(p.libelle, [nomArret(p.stop).nom, p.motif].filter(Boolean).join(' · '), p.qte)),
+    ]));
+  }
+  zone.replaceChildren(...blocs);
+}
+
 /** Écran « Tournée terminée » (maquette D8) : durées issues des horodatages du modèle. */
 async function afficherRetours(zone, tour) {
   const { chargerUnites } = await import('../livraison/unites.js');
@@ -256,9 +321,10 @@ export function renderSummary(root, state) {
 
   // V1.7.0.1 : avec les colis, le bilan des colis passe en tête.
   const avecColis = estOuvert('unites');
+  const avecConsignes = estOuvert('consignes');
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
     createStats([
-      avecColis ? null : { label: 'Temps total', value: formatDuration(totals.realS) },
+      avecColis || avecConsignes ? null : { label: 'Temps total', value: formatDuration(totals.realS) },
       { label: 'Conduite', value: formatDuration(totals.drivingS) },
       { label: 'Sur place', value: formatDuration(totals.onSiteS) },
     ].filter(Boolean)),
@@ -297,6 +363,11 @@ export function renderSummary(root, state) {
 
   // V1.1.1 C1 : une seule carte, « Domicile » (le retour au dépôt n'a pas de carte).
   const maison = [sectionTitle('Rentrer à la maison'), homeCard(tour)];
+  if (avecConsignes) {
+    const zone = el('div', { className: 'co-retours' });
+    content.prepend(zone);
+    void afficherDecharge(zone, tour).catch(() => {});
+  }
   if (avecColis) {
     // Bilan des colis et domicile d'abord ; les autres chiffres suivent.
     const retours = el('div', { className: 'co-bilan' });

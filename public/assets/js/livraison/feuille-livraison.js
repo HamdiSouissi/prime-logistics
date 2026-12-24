@@ -372,10 +372,34 @@ export async function ouvrirFeuilleLivraison(stop) {
   }
 
   function invaliderSiModifiee(codeEtape) {
-    const idx = liv.etapes_validees.indexOf(codeEtape);
-    if (idx >= 0 && !etapeSatisfaite(codeEtape)) {
-      liv.etapes_validees.splice(idx, 1);
+    // Une étape qui dépend de celle-ci (refus pour température) se revalide aussi, sans rien effacer.
+    const dependantes = (def.etapes || []).filter((e) => (e.actions || []).some((a) => a.refus?.etape === codeEtape)).map((e) => e.code);
+    for (const code of [codeEtape, ...dependantes]) {
+      const idx = liv.etapes_validees.indexOf(code);
+      if (idx >= 0 && !etapeSatisfaite(code)) liv.etapes_validees.splice(idx, 1);
     }
+  }
+
+  /** Photo facultative d'une ligne du bon de livraison : renvoie son identifiant. */
+  async function photoDeLigne(codeEtape) {
+    const modPhoto = await modulePhoto();
+    const capture = await modPhoto?.capturerPhoto?.({ parentType: 'livraison', parentId: liv.id, etape: codeEtape, action: 'photo_ligne' });
+    if (!capture) return null;
+    const url = URL.createObjectURL(capture.blob);
+    mediasUrls.set(capture.id, url);
+    liv.medias = [...(liv.medias ?? []), {
+      id: capture.id, etape: codeEtape, action: 'photo_ligne', type: 'photo', temperature: null,
+      pris_le: capture.pris_le, lat: capture.lat, lng: capture.lng, blobUrl: url,
+    }];
+    return capture.id;
+  }
+
+  async function retirerPhoto(mediaId) {
+    if (!mediaId) return;
+    liv.medias = (liv.medias ?? []).filter((m) => m.id !== mediaId);
+    mediasUrls.delete(mediaId);
+    const modPhoto = await modulePhoto();
+    await modPhoto?.supprimerPhotoLocale?.(mediaId);
   }
 
   async function capturerEtAssocierPhoto(codeEtape, action) {
@@ -603,7 +627,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     get nomPreparateur() { return nomPreparateur; },
     reponseEtape, trouverMedia, mediaEnAttente, invaliderSiModifiee, sauverLivraisonLocale,
     capturerEtAssocierPhoto, supprimerPhotoEtape, ouvrirVisionneuseOuCapture, sectionPhotosLibres,
-    colisDuPoint, colisAutreCamion,
+    colisDuPoint, colisAutreCamion, photoDeLigne, retirerPhoto,
     majBoutonsPied: () => majBoutonsPied(),
     redessiner: () => dessiner(),
     prendrePhoto: (action) => capturerEtAssocierPhoto(contexte.etape.code, action),
@@ -644,6 +668,11 @@ export async function ouvrirFeuilleLivraison(stop) {
         const pret = Boolean(etat.vueSignature?.obtenirNom()) && Boolean(etat.vueSignature?.aSignature()) && !enValidationFinale;
         btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}`;
         btnPrincipalPied.disabled = !pret;
+      } else if (autresDeCloture(etapeDef).length) {
+        const pret = autresDeCloture(etapeDef).every((a) => !a.obligatoire
+          || bloc(a.bloc).satisfait(a, liv.reponses?.[etapeDef.code]?.[a.code] ?? {}, { lignes: liv.lignes, reponses: liv.reponses }));
+        btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}${cartes ? ' co-pill' : ''}`;
+        btnPrincipalPied.disabled = !pret;
       }
       return;
     }
@@ -665,6 +694,12 @@ export async function ouvrirFeuilleLivraison(stop) {
       btnPrincipalPied.disabled = !satisfaite;
       btnPrincipalPied.textContent = libelleValidation(etapeDef, satisfaite);
     }
+  }
+
+  /** Actions de clôture affichées par leur bloc (le nom et la signature ont leur propre vue). */
+  function autresDeCloture(etapeDef) {
+    return (etapeDef.actions || []).filter((a) => blocConnu(a.bloc)
+      && !['resume', 'signature', 'texte'].includes(a.bloc) && actionApplicable(a, liv.reponses));
   }
 
   function libelleValidation(etapeDef, satisfaite) {
@@ -811,6 +846,8 @@ export async function ouvrirFeuilleLivraison(stop) {
   function dessiner() {
     etat.vueSignature?.detruire?.();
     etat.vueSignature = null;
+    const defilement = etat.etapeDessinee === etapeAffichee ? racine.querySelector('.lv-body')?.scrollTop ?? 0 : 0;
+    etat.etapeDessinee = etapeAffichee;
     racine.replaceChildren();
 
     const etapeDef = (def.etapes || []).find((e) => e.code === etapeAffichee) ?? def.etapes?.[0];
@@ -835,9 +872,12 @@ export async function ouvrirFeuilleLivraison(stop) {
     const numeroPoint = arret.numero ?? liv.point_snapshot?.numero ?? null;
     if (cartes) barre.classList.add('co-steps');
     const enRemise = etapeDef?.actions?.some((a) => a.bloc === 'choix');
+    const enLignes = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.saisie === 'feuille'));
+    const nbProduits = (liv.lignes || []).filter((l) => l.type === 'bl').length;
     const corps = el('div', { className: 'lv-body' }, [
       cartes
         ? enteteColis({
+          pastille: enLignes ? `${nbProduits} produit${nbProduits > 1 ? 's' : ''}` : null,
           numero: indexArret,
           nom: nomDuPoint,
           sous: [adresseDuPoint, libTypePoint, numeroPoint ? `N° ${numeroPoint}` : null].filter(Boolean).join(' · '),
@@ -867,6 +907,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     contexte.etape = etapeDef ?? null;
     if (etapeDef?.regle === 'cloture') {
       const type = sousVueCloture === 'signature' ? 'signature' : 'resume';
+      if (type === 'resume') for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
       corps.append(bloc(type).rendre((etapeDef.actions || []).find((a) => a.bloc === type), contexte));
       for (const action of etapeDef.actions || []) {
         if (!blocConnu(action.bloc)) corps.append(bloc(action.bloc).rendre(action, contexte));
@@ -953,6 +994,7 @@ export async function ouvrirFeuilleLivraison(stop) {
 
     if (cartes) pied.querySelectorAll('.lv-pill').forEach((b) => b.classList.add('co-pill'));
     racine.append(entete, corps, pied);
+    corps.scrollTop = defilement;
     majBoutonsPied();
   }
 

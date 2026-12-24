@@ -38,14 +38,27 @@ final class Restauration
                     ['code' => 'signature', 'bloc' => 'signature', 'obligatoire' => true],
                 ],
             ]),
-            'chr_sans_presence' => self::livraison('chr_sans_presence', 'Dépose sans présence', [
+            'chr_sans_presence' => self::sansPresence(self::livraison('chr_sans_presence', 'Dépose sans présence', [
                 'aide' => 'Rangez la marchandise, refermez le local et photographiez les deux. Une fois terminée, la livraison ne peut plus être modifiée.',
                 'actions' => [
                     self::photo('photo_rangee', 'Marchandise rangée', 'Rangée', true),
                     self::photo('photo_local', 'Local refermé', 'Local', true),
                 ],
-            ]),
+            ])),
         ];
+    }
+
+    /** Personne sur place : c'est le chauffeur qui décide, avec les mêmes codes. */
+    private static function sansPresence(array $protocole): array
+    {
+        foreach ($protocole['etapes'][0]['actions'] as $i => $action) {
+            $protocole['etapes'][0]['actions'][$i] = $action + [
+                'question' => 'Que faites-vous ?',
+                'choix' => ['reserve' => 'Déposé avec réserve', 'refuse' => 'Non déposé'],
+            ];
+        }
+
+        return $protocole;
     }
 
     /** @param array{aide: string, actions: list<array<string, mixed>>} $fin @return array<string, mixed> */
@@ -122,7 +135,7 @@ final class Restauration
             'libelle_absent' => 'Pas de ' . mb_strtolower($libelle) . ' dans cette livraison',
             'seuil_max' => $seuil, 'obligatoire' => true, 'photo_obligatoire' => $photo,
             'decision' => $decision, 'peut_absent' => true,
-        ];
+        ] + ($decision ? [] : ['photo' => 'photo_thermometre']);
     }
 
     /** @return array<string, mixed> */

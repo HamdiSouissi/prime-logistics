@@ -8,6 +8,8 @@ import { ouvrirScanner } from '../scan.js';
 import { genererUuid } from './commun.js';
 import { totauxLivraison } from '../regles.js';
 import { celluleEcartPdf, nomCourtPrenomInit } from './pdf.js';
+import { aEcart, badgeEcart, lignesBl, rendreLignes, totalBl } from './liste_bl_feuille.js';
+import { titreSection } from './commun.js';
 
 function ouvrirRechercheAjoutBl(contexte) {
   const { liv, aPrepare, sauverLivraisonLocale, redessiner: dessiner } = contexte;
@@ -154,13 +156,19 @@ export default {
       etape: etapeDef, liv, etat, aPrepare, nomPreparateur, motifsEntreprise,
       invaliderSiModifiee, sauverLivraisonLocale, redessiner: dessiner, majBoutonsPied,
     } = contexte;
+    if (action.saisie === 'feuille') {
+      return rendreLignes(action, contexte, {
+        refusAttendu: produitsRefusesAttendus(action, liv.reponses),
+        ajouterProduit: () => ouvrirRechercheAjoutBl(contexte),
+      });
+    }
     const frag = document.createDocumentFragment();
-    const lignesBl = liv.lignes.filter((l) => l.type === 'bl');
-    const nbEcarts = lignesBl.filter((l) => l.qte_initiale !== null && Number(l.qte_finale) !== Number(l.qte_initiale)).length;
+    const lignes = liv.lignes.filter((l) => l.type === 'bl');
+    const nbEcarts = lignes.filter((l) => l.qte_initiale !== null && Number(l.qte_finale) !== Number(l.qte_initiale)).length;
     const capGauche = nomPreparateur ? `BL · PRÉPARÉ PAR ${String(nomPreparateur).toUpperCase()}` : 'BL';
     const capDroite = aPrepare
-      ? `${lignesBl.length} LIGNE${lignesBl.length > 1 ? 'S' : ''} · ${nbEcarts} ÉCART${nbEcarts > 1 ? 'S' : ''}`
-      : `${lignesBl.length} LIGNE${lignesBl.length > 1 ? 'S' : ''}`;
+      ? `${lignes.length} LIGNE${lignes.length > 1 ? 'S' : ''} · ${nbEcarts} ÉCART${nbEcarts > 1 ? 'S' : ''}`
+      : `${lignes.length} LIGNE${lignes.length > 1 ? 'S' : ''}`;
 
     frag.append(el('div', { className: 'lv-cap' }, [
       el('span', { text: capGauche }),
@@ -168,7 +176,7 @@ export default {
     ]));
 
     const carteBl = el('div', { className: 'lv-card' });
-    for (const l of lignesBl) {
+    for (const l of lignes) {
       const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
       const modifiee = !ajoutee && Number(l.qte_finale) !== Number(l.qte_initiale);
       const manqueMotif = modifiee && (!l.motif || (l.motif === 'Autre' && !String(l.note ?? '').trim()));
@@ -331,9 +339,27 @@ export default {
   },
 
   /** Tableau « PRODUITS LIVRÉS » de la clôture. */
+  /** Rien n'a été livré : le bouton du bas propose de déclarer l'échec. */
+  echecPropose(action, contexte) {
+    if (action.saisie !== 'feuille') return null;
+    const lignes = lignesBl(contexte.liv);
+    return lignes.length && lignes.every((l) => Number(l.qte_finale) === 0) ? 'Rien n’a été livré · déclarer un échec' : null;
+  },
+
   resumer(action, contexte) {
-    const { liv, aPrepare, totaux } = contexte;
+    const { liv, def, aPrepare, totaux } = contexte;
     const frag = document.createDocumentFragment();
+    if ((def.etapes || []).some((e) => (e.actions || []).some((a) => a.bloc === 'liste_bl_modifiable' && a.saisie === 'feuille'))) {
+      const toutes = lignesBl(liv);
+      frag.append(titreSection('MARCHANDISE'), el('div', { className: 'lv-card co-carte' }, [
+        ...toutes.filter(aEcart).map((l) => el('div', { className: 'lv-row' }, [
+          el('span', { className: 'lv-grow' }, [el('b', { text: l.libelle }), el('span', { className: 'ch-motif is-gris', text: l.motif || '' })]),
+          badgeEcart(l),
+        ])),
+        el('div', { className: 'lv-row ch-total' }, [el('b', { className: 'lv-grow', text: 'Total livré' }), el('b', { text: totalBl(toutes) })]),
+      ]));
+      return frag;
+    }
     const bl = liv.lignes.filter((l) => l.type === 'bl');
     frag.append(el('div', { className: 'lv-cap' }, [
       el('span', { text: 'PRODUITS LIVRÉS · BL' }),

@@ -20,6 +20,7 @@ import {
 } from './ui.js';
 import { motifCourt, totauxLivraison } from './moteur.js';
 import { bloc, utiliseBloc } from './blocs/index.js';
+import { tableauConsignes } from './blocs/compteur_liste.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
 import { activiteCourante, aEnseigne, libelleTypePoint, uniteActivite } from '../activite-config.js';
@@ -346,6 +347,147 @@ function construireTableauxResumeLecture(lignes, inclutPerimes, aPrepa) {
   return wrap;
 }
 
+/** V1.7.0.2 — Fiche d'une activité à mesures ou à consignes : liée aux blocs, pas à l'activité. */
+function estFicheControle(fiche) {
+  const def = fiche.livraison?.definition;
+  return utiliseBloc(def, 'mesure') || utiliseBloc(def, 'compteur_liste');
+}
+
+/** Ce que chaque bloc de mesure ou de consignes apporte à la fiche, lu dans la définition enregistrée. */
+function preuvesControle(liv) {
+  const preuves = [];
+  for (const etape of liv?.definition?.etapes ?? []) {
+    for (const action of (etape.actions ?? []).filter((a) => a.bloc === 'mesure' || a.bloc === 'compteur_liste')) {
+      const preuve = bloc(action.bloc).fiche?.(action, { liv, etape, reponse: liv.reponses?.[etape.code]?.[action.code] }, 'preuve');
+      if (preuve) preuves.push(preuve);
+    }
+  }
+  return preuves;
+}
+
+/** V1.7.0.2 — Fiche sur téléphone : températures, marchandise, consignes, signature ou photos. */
+async function ouvrirFicheMobileControle(fiche, blobsLocaux, surFermer) {
+  let feuille = null;
+  const liv = fiche.livraison;
+  const arret = fiche.arret || {};
+  const point = fiche.point || {};
+  const lignes = liv?.lignes || [];
+  const hArr = formaterHeure(liv?.ouverte_le || arret.arrivee_reelle);
+  const hFin = formaterHeure(liv?.verrouille_le || arret.fin_sur_place);
+  const duree = dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place);
+  const sous = [
+    formaterJourCourt(fiche.tournee?.date || liv?.ouverte_le),
+    hArr && hFin ? `${hArr} → ${hFin}` : (hArr || hFin),
+    duree !== null ? `${duree} min` : '',
+  ].filter(Boolean).join(' · ');
+  const fermer = () => {
+    fermerFeuille(feuille);
+    surFermer?.();
+  };
+  const titreSection = (texte, droite = '') => el('div', { className: 'lv-cap' }, [el('span', { text: texte }), el('span', { text: droite })]);
+  const corps = el('div', { className: 'lv-body' }, [entetePoint(point, sous)]);
+
+  if (arret.statut === 'echec' || liv?.statut === 'echec') {
+    const motif = arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec';
+    const note = arret.note || liv?.reponses?._echec?.note || '';
+    corps.append(el('div', { className: 'lv-card' }, [el('div', { className: 'lv-row' }, [el('div', { className: 'lv-grow' }, [
+      el('div', { className: 'lv-ttl', text: `Motif : ${motif}` }),
+      note ? el('div', { className: 'lv-sub', text: note }) : null,
+    ])])]));
+  }
+
+  const preuves = preuvesControle(liv);
+  const temperatures = preuves.filter((p) => p.genre === 'temperature');
+  if (temperatures.length) {
+    const medias = new Map((liv.medias || []).map((m) => [m.id, m]));
+    const cartes = [];
+    for (const t of temperatures) {
+      const media = t.mediaId ? medias.get(t.mediaId) : null;
+      const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+      const purgee = !media && t.mediaId && estAuDelaConservation(liv.verrouille_le, fiche.photos_conservation_j ?? 90);
+      cartes.push(el('button', {
+        type: 'button',
+        className: `ch-fiche-temp${t.haut ? ' is-haut' : ''}`,
+        on: { click: () => void ouvrirVisionneuseFiche(src, `${t.libelle} · ${t.valeur}`) },
+      }, [
+        src ? el('img', { attrs: { src, alt: `Photo du thermomètre : ${t.valeur}` } }) : null,
+        !src && t.mediaId ? el('span', { className: 'lv-sub', text: purgee ? 'Photo supprimée' : 'Photo en attente d’envoi' }) : null,
+        el('span', { className: 'lv-sub', text: t.libelle }),
+        el('b', { text: t.valeur }),
+        t.suite ? el('span', { className: 'ch-fiche-temp__suite', text: t.suite }) : null,
+      ]));
+    }
+    corps.append(titreSection('TEMPÉRATURES'), el('div', { className: 'ch-fiche-temps' }, cartes));
+  }
+
+  const bl = lignes.filter((l) => l.type === 'bl');
+  if (bl.length) {
+    const ajoutee = (l) => l.qte_initiale === null || l.qte_initiale === undefined;
+    const ecarts = bl.filter((l) => ajoutee(l) || Number(l.qte_finale) !== Number(l.qte_initiale));
+    const prevu = bl.reduce((s, l) => s + (Number(l.qte_initiale) || 0), 0);
+    const livre = bl.reduce((s, l) => s + (Number(l.qte_finale) || 0), 0);
+    const carte = el('div', { className: 'lv-card' }, ecarts.map((l) => el('div', { className: 'lv-row' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'lv-ttl', text: l.libelle }),
+        el('div', { className: 'lv-sub', text: ajoutee(l) ? 'Ajouté' : (l.motif || '') }),
+      ]),
+      ajoutee(l) ? el('span', { className: 'lv-tag t-o', text: `+${l.qte_finale}` }) : el('span', { className: 'lv-tag t-n' }, [
+        el('span', { className: 'lv-strike', text: String(l.qte_initiale) }),
+        document.createTextNode(' → '),
+        el('b', { text: String(l.qte_finale) }),
+      ]),
+    ])));
+    const detail = el('div', {});
+    detail.hidden = true;
+    const texte = `Voir ${bl.length > 1 ? `les ${bl.length} produits` : 'le produit'}`;
+    const lien = el('button', { type: 'button', className: 'lv-link', text: texte, on: { click: () => {
+      if (!detail.childElementCount) detail.append(construireTableauxResumeLecture(lignes, false, Boolean(fiche.preparation)));
+      detail.hidden = !detail.hidden;
+      lien.textContent = detail.hidden ? texte : 'Masquer le détail';
+    } } });
+    const rangLien = el('div', { className: 'lv-row' }, [lien]);
+    rangLien.style.cssText = 'justify-content:center;min-height:44px';
+    carte.append(rangLien);
+    corps.append(titreSection('MARCHANDISE', `${livre} sur ${prevu}`), carte, detail);
+  }
+
+  for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
+    corps.append(titreSection('CONSIGNES'), tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null));
+  }
+
+  const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
+    estValideOuVerrouillee: liv?.statut === 'verrouillee',
+    conservationJ: fiche.photos_conservation_j ?? 90,
+    dateRef: liv?.verrouille_le || liv?.cloturee_le || null,
+  });
+  if (tuiles.length) {
+    corps.append(titreSection('PHOTOS'), el('div', { className: 'lv-shots c3' },
+      tuiles.map((item) => creerTuileDom(item, { ratio: '4/3', tempTop: '22%', tempSize: '15px' }))));
+  }
+  const remise = remiseColis(liv);
+  if (utiliseBloc(liv.definition, 'signature') && !remise.sansSignature) {
+    const carte = await construireBlocSignature(fiche, blobsLocaux, { w: 110, h: 46, complet: true });
+    if (carte) corps.append(carte);
+  }
+  const commentaire = construireBlocCommentaire(liv);
+  if (commentaire) corps.append(commentaire);
+
+  const contenu = el('div', { className: 'lv-sheet-inner' }, [
+    enteteFeuille(`Livraison · arrêt ${numeroArret(arret)}`, { tag: construireStatutTag(liv, arret), fermer }),
+    corps,
+    el('div', { className: 'lv-foot' }, [el('button', { type: 'button', className: 'lv-pill w', text: 'Fermer', on: { click: fermer } })]),
+  ]);
+  contenu.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
+  feuille = ouvrirFeuille(contenu, {
+    label: `Livraison · ${point.nom || 'Arrêt'}`,
+    fermable: true,
+    surFermer: () => {
+      viderUrlsBlobs();
+      surFermer?.();
+    },
+  });
+}
+
 /** V1.7.0.1 — Fiche sur téléphone d'une remise de colis. */
 async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   let feuille = null;
@@ -448,6 +590,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
 
 async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
   if (estFicheColis(fiche)) return ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer);
+  if (estFicheControle(fiche)) return ouvrirFicheMobileControle(fiche, blobsLocaux, surFermer);
   let feuille = null;
   const liv = fiche.livraison;
   const arret = fiche.arret || {};

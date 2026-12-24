@@ -2,6 +2,36 @@
 
 import { el } from '../../ui/dom.js';
 import { badgeNumero, compteur } from '../ui.js';
+import { titreSection } from './commun.js';
+
+/** Style « cartes » : une liste directe, du dernier arrêt au premier ; un tiret n'est pas un zéro. */
+function vueCartes(action, contexte, { stopIds, nbComptes, complet, manque }) {
+  const { stops, ch, sauver, redessiner } = contexte;
+  return {
+    cle: 'cagettes',
+    complet,
+    reste: null,
+    libelleValider: manque > 0 ? `Valider · ${manque} arrêt${manque > 1 ? 's' : ''} à compter` : null,
+    avant: () => [
+      titreSection(String(action.libelle).toLocaleUpperCase('fr-FR'), `${nbComptes} arrêt${nbComptes > 1 ? 's' : ''} sur ${stopIds.length}`),
+      el('div', { className: 'lv-card co-carte', attrs: { role: 'list' } }, stops.map((stop, i) => {
+        const val = ch.cagettes?.[stop.id] ?? null;
+        return el('div', { className: 'lv-row ch-cag', attrs: { role: 'listitem' } }, [
+          el('span', { className: `co-num${val === null ? '' : ' is-ok'}`, text: String(i + 1) }),
+          el('b', { className: 'lv-grow', text: stop.nom || stop.label || '' }),
+          compteur(val, {
+            min: 0,
+            surChange: (v) => {
+              ch.cagettes = { ...(ch.cagettes || {}), [stop.id]: v };
+              void sauver();
+              redessiner();
+            },
+          }),
+        ]);
+      }).reverse()),
+    ],
+  };
+}
 
 export default {
   type: 'compteur_par_point',
@@ -24,6 +54,7 @@ export default {
     const complet = stops.length === 0 || nbComptes === stops.length;
     const manque = Math.max(0, stops.length - nbComptes);
     let listeCagettes = null;
+    if (contexte.cartes) return vueCartes(action, contexte, { stopIds, nbComptes, complet, manque });
     return {
       cle: 'cagettes',
       titre: action.libelle,

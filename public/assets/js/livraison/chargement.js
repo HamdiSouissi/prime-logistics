@@ -168,7 +168,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
   };
 
   const reponsesPourMoteur = () => {
-    const rep = { cagettes: ch.cagettes || {} };
+    const rep = { cagettes: ch.cagettes || {}, ...(ch.reponses || {}) };
     for (const a of actionsPhoto) {
       const m = (ch.medias || []).find((x) => x.action === a.code);
       if (m) rep[a.code] = { media_id: m.id, temperature: m.temperature ?? null };
@@ -317,6 +317,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
   };
 
   const dessiner = () => {
+    const defilement = corps.scrollTop;
     clear(corps);
     clear(pied);
 
@@ -349,7 +350,12 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       .filter((a) => a.obligatoire)
       .every((a) => (ch.medias || []).some((m) => m.action === a.code));
     const contexte = {
-      tour: liveTour, stops, ch, arretsOuverts, etat: etatBlocs,
+      tour: liveTour, stops, ch, arretsOuverts, etat: etatBlocs, etape, cartes,
+      medias: {
+        trouver: (code) => (ch.medias || []).find((m) => m.action === code) ?? null,
+        prendre: (action) => prendreOuVoirPhoto(action),
+      },
+      majPied: () => majPied(),
       photos: { nombre: actionsPhoto.length, prises: photosPrises, completes: photosCompletes, ouvrir: () => ouvrirPhotos() },
       sauver: () => sauvegarderChargement(ch),
       redessiner: () => dessiner(),
@@ -436,8 +442,30 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       if (aide) corps.append(aide);
     }
 
+    // Photos facultatives qu'aucune vue n'affiche (style « cartes » sans feuille de photos).
+    if (cartes && !vues.some((v) => v.pied)) {
+      const prises = new Set(vues.flatMap((v) => v.photos ?? []));
+      for (const action of actionsPhoto.filter((a) => !prises.has(a.code))) {
+        const media = contexte.medias.trouver(action.code);
+        corps.append(el('button', {
+          type: 'button', className: 'co-ajout', on: { click: () => void prendreOuVoirPhoto(action) },
+        }, [
+          iconeLv('camera', { taille: 19, couleur: '#1C1C1E' }),
+          el('span', { text: media ? `${action.libelle} · prise à ${formaterHeure(media.pris_le)}` : `${action.libelle} · ${action.obligatoire ? 'obligatoire' : 'facultatif'}` }),
+        ]));
+      }
+    }
+
     // Pied
-    const ok = obligationsEtapeSatisfaite(def, etape.code, reponsesPourMoteur(), [], stopIds, unites);
+    let ok = obligationsEtapeSatisfaite(def, etape.code, reponsesPourMoteur(), [], stopIds, unites);
+    const majPied = () => {
+      ok = obligationsEtapeSatisfaite(def, etape.code, reponsesPourMoteur(), [], stopIds, unites);
+      const bouton = pied.querySelector('[data-valider]');
+      if (!bouton) return;
+      bouton.className = `${ok && !enValidation ? 'lv-pill k' : 'lv-pill off'}${cartes ? ' co-pill' : ''}`;
+      if (ok && !enValidation) bouton.removeAttribute('aria-disabled');
+      else bouton.setAttribute('aria-disabled', 'true');
+    };
     for (const vue of vues) {
       const node = vue.pied?.();
       if (node) pied.append(node);
@@ -445,7 +473,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     const btnValider = el('button', {
       type: 'button',
       className: `${ok && !enValidation ? 'lv-pill k' : 'lv-pill off'}${cartes ? ' co-pill' : ''}`,
-      attrs: ok && !enValidation ? {} : { 'aria-disabled': 'true' },
+      attrs: ok && !enValidation ? { 'data-valider': '' } : { 'data-valider': '', 'aria-disabled': 'true' },
       text: vues.map((v) => v.libelleValider).find(Boolean) ?? 'Valider le chargement',
       on: {
         click: async () => {
@@ -493,6 +521,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       },
     });
     pied.append(btnValider);
+    corps.scrollTop = defilement;
     dessinerPhotos();
   };
 

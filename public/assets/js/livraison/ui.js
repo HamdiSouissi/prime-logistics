@@ -172,7 +172,7 @@ export function entetePoint(point, sousTitre = '', { pastilles = null } = {}) {
 }
 
 /** V1.7.0.1 — En-tête d'un arrêt avec colis : numéro, nom, ligne grise et pastille « N colis ». */
-export function enteteColis({ numero, nom, sous = '', nombre = 0 }) {
+export function enteteColis({ numero, nom, sous = '', nombre = 0, pastille = null }) {
   return el('div', { className: 'co-entete' }, [
     el('span', { className: 'co-rond', text: String(numero ?? '') }),
     el('div', { className: 'lv-grow' }, [
@@ -181,7 +181,7 @@ export function enteteColis({ numero, nom, sous = '', nombre = 0 }) {
     ]),
     el('span', { className: 'co-pastille' }, [
       iconeLv('colis', { taille: 15, couleur: '#0A4A9E' }),
-      el('span', { text: `${nombre} ${motUnite(nombre)}` }),
+      el('span', { text: pastille ?? `${nombre} ${motUnite(nombre)}` }),
     ]),
   ]);
 }

@@ -20,12 +20,14 @@ export default {
       const node = resumerBloc(type);
       if (node) frag.append(node);
     };
+    if (tableaux.includes('temperatures')) ajouter('mesure');
     if (tableaux.includes('perimes')) ajouter('saisie_produits');
     if (tableaux.includes('unites')) {
       ajouter('choix');
       ajouter('scan_unites');
     }
     if (!tableaux.includes('unites') || tableaux.includes('bl')) ajouter('liste_bl_modifiable');
+    if (tableaux.includes('consignes')) ajouter('compteur_liste');
 
     const repResume = reponseEtape(etapeDef.code);
     const valInitCom = String(repResume._commentaire?.texte || '');

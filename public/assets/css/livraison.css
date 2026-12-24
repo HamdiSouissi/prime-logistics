@@ -519,3 +519,72 @@ label.co-bloc>.co-titre{margin:2px 4px 6px}
 [data-ecran="activite"] .ac-row--haute[aria-checked="true"]{background:rgba(255,255,255,.75)}
 [data-ecran="activite"] .ac-row--haute .ac-rond{width:24px;height:24px;border-radius:12px;box-shadow:inset 0 0 0 1.5px rgba(60,60,67,.45)}
 .lg-alert__icon--aucune{display:none}
+
+/* V1.7.0.2 — Restauration : températures, bon de livraison en lignes, consignes. */
+.ch-temp{flex:none;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.ch-temp.is-haut{box-shadow:inset 0 0 0 1.5px #E9A6A3}
+.ch-temp--ligne{flex-direction:row;align-items:center}
+.ch-temp__tete{display:flex;align-items:center;gap:8px}
+.ch-temp__rang{display:flex;gap:10px}
+.ch-temp__saisie{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:4px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14);height:48px;padding:0 6px}
+.ch-temp__saisie.is-grande{height:84px}
+.ch-temp__champ{flex:1;min-width:0;width:100%;border:0;background:none;text-align:right;font:inherit;font-size:22px;font-weight:700;color:#1E6B32;outline:none;padding:0}
+.ch-temp__saisie.is-grande .ch-temp__champ{font-size:32px}
+.ch-temp__champ.is-haut{color:#A4262C}
+.ch-temp__saisie:focus-within{box-shadow:inset 0 0 0 1.5px #1C1C1E}
+.ch-temp__unite{font-size:18px;font-weight:600;color:#545458}
+.ch-temp__signe{flex:none;width:36px;height:44px;border:0;border-radius:10px;background:rgba(120,120,128,.14);font:inherit;font-size:18px;font-weight:600;color:#1C1C1E}
+.ch-temp__photo{flex:1;min-width:0;height:84px;border:0;border-radius:12px;padding:0;overflow:hidden;background:#59636E;color:#fff;font:inherit;font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.ch-temp__photo img{width:100%;height:100%;object-fit:cover;display:block}
+.ch-temp__photo.is-vide{background:rgba(255,255,255,.4);color:#1C1C1E;border:1.5px dashed rgba(60,60,67,.5)}
+.ch-temp__suite{display:flex;flex-direction:column;gap:12px;flex:none}
+.ch-temp__suite[hidden]{display:none}
+.ch-note__bloc{display:flex;flex-direction:column;gap:10px;flex:none}
+.ch-note__bloc[hidden]{display:none}
+.ch-note{flex:none;width:100%;box-sizing:border-box;height:48px;border:0;border-radius:14px;padding:0 14px;font:inherit;font-size:15px;color:#1C1C1E;background:rgba(255,255,255,.85)}
+.ch-ok{color:#1E6B32}
+.ch-haut{color:#A4262C}
+.ch-camion{flex:none;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ch-camion__cols{display:flex;gap:8px;align-items:flex-start}
+.ch-camion__col{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ch-camion__absent{min-height:36px;font-size:13px}
+.ch-camion__photo{margin:0}
+.ch-cag{min-height:54px}
+.ch-cag .lv-grow{font-size:15px}
+.ch-contenant{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.ch-contenant+.ch-contenant{border-top:.5px solid rgba(0,0,0,.1)}
+.ch-contenant__tete{display:flex;align-items:baseline;gap:8px}
+.ch-contenant__cols{display:flex;gap:10px}
+.ch-contenant__col{flex:1;display:flex;flex-direction:column;gap:4px}
+.ch-contenant__col .lv-stp{width:100%;justify-content:space-between}
+.ch-aucun{flex:none}
+.ch-ligne,.ch-ajout{width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit}
+.ch-ligne .lv-grow{display:flex;flex-direction:column;gap:1px}
+.ch-ligne.is-ecart{background:#FFF6E5}
+.ch-ligne__qte{font-size:17px}
+.ch-ajout{justify-content:center;color:#0A5CC2}
+.ch-motif{font-size:13px;font-weight:600;color:#7A4A00;display:block}
+.ch-motif.is-gris{font-weight:400;color:#545458}
+.ch-ecart{font-size:13px}
+.ch-total{background:#E6F4EA;color:#1E6B32;font-size:17px}
+.ch-qte{flex:none;padding:14px;display:flex;align-items:center;gap:10px}
+.lv-chip.ch-chip{height:44px;border-radius:22px;padding:0 14px}
+.lv-card.ch-refus{flex:none;display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:12px 14px;background:#FFE4E4}
+.ch-case{width:24px;height:24px;border-radius:7px;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1.5px rgba(60,60,67,.45)}
+.ch-case.is-coche{background:#1C1C1E;box-shadow:none}
+.ch-tab{flex:none;overflow:hidden}
+.ch-tab__rang{display:grid;grid-template-columns:minmax(0,1fr) 52px 52px 44px;gap:4px;align-items:center;padding:8px 12px;min-height:38px;text-align:right;font-size:15px}
+.ch-tab__rang>:first-child{text-align:left;font-weight:600}
+.ch-tab__rang>:last-child{font-weight:700}
+.ch-tab__rang+.ch-tab__rang{border-top:.5px solid rgba(0,0,0,.1)}
+.ch-tab__rang.is-tete{font-size:12px;font-weight:600;color:#545458;min-height:30px}
+.ch-tab__rang.is-tete>span{font-weight:600}
+.ch-orange{color:#8A4B00}
+
+.ch-fiche-temps{display:flex;gap:8px;flex:none}
+.ch-fiche-temp{flex:1;min-width:0;border:0;padding:8px 10px;border-radius:14px;background:rgba(255,255,255,.62);text-align:left;font:inherit;color:#1C1C1E;display:flex;flex-direction:column;gap:3px}
+.ch-fiche-temp img{width:100%;height:72px;object-fit:cover;border-radius:12px}
+.ch-fiche-temp b{font-size:16px;color:#1E6B32}
+.ch-fiche-temp.is-haut{box-shadow:inset 0 0 0 1.5px #E9A6A3}
+.ch-fiche-temp.is-haut b,.ch-fiche-temp__suite{color:#A4262C}
+.ch-fiche-temp__suite{font-size:13px}
