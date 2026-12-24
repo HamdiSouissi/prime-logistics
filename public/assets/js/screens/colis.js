@@ -151,6 +151,7 @@ const enDate = (iso) => new Date(`${iso}T12:00:00`);
 
 function raisonNonRemis(unite) {
   const raison = [unite.motif, unite.note].filter(Boolean).join(' · ');
+  if (unite.statut === 'attendu') return 'Jamais chargé';
   return raison || (unite.statut === 'manquant' ? 'Pas trouvé au chargement' : '');
 }
 

@@ -1056,6 +1056,17 @@ export async function finishLiveTour() {
     archived = false;
   }
 
+  // V1.7.0.1 : colis chargés non remis → « à ramener », même sans réseau. Jamais bloquant.
+  try {
+    const { chargerUnites, majUnite } = await import('./livraison/unites.js');
+    const colis = await chargerUnites(liveTour);
+    for (const unite of colis.filter((u) => u.statut === 'charge' && !u.autre_camion)) {
+      await majUnite(liveTour, unite, { statut: 'retour' });
+    }
+  } catch {
+    // Le serveur le fait aussi à la réception de la fin de tournée.
+  }
+
   setState({
     liveTour: archived ? null : completed,
     summaryTour: completed,

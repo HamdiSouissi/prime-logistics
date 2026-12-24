@@ -87,14 +87,14 @@ final class UnitesRepository extends Repository
     }
 
     /**
-     * Colis « retour » ou « manquant » des jours passés, pas encore replanifiés.
+     * Colis « retour », « manquant » ou jamais chargés (« attendu ») des jours passés, pas encore replanifiés.
      *
      * @return list<array<string, mixed>>
      */
     public function aReplanifier(string $avant): array
     {
         return $this->lignesAvecPoint(
-            "u.date < ? AND u.statut IN ('retour', 'manquant')
+            "u.date < ? AND u.statut IN ('retour', 'manquant', 'attendu')
              AND NOT EXISTS (SELECT 1 FROM unites s WHERE s.entreprise_id = u.entreprise_id AND s.code = u.code AND s.date > u.date)",
             [$avant]
         );
@@ -318,6 +318,25 @@ final class UnitesRepository extends Repository
             "UPDATE unites SET statut = IF(tournee_id IS NULL, 'attendu', 'charge'), statut_le = NOW()
              WHERE entreprise_id = ? AND arret_id = ? AND statut = 'retour'",
             [$this->entreprise(), $arretId]
+        );
+    }
+
+    /** Fin de tournée : les colis chargés et non remis repartent au dépôt. */
+    public function ramenerNonRemis(string $tourneeId): void
+    {
+        $this->run(
+            "UPDATE unites SET statut = 'retour', statut_le = NOW() WHERE entreprise_id = ? AND tournee_id = ? AND statut = 'charge'",
+            [$this->entreprise(), $tourneeId]
+        );
+    }
+
+    /** Réouverture : les retours sans arrêt (hors échec) redeviennent « chargé ». */
+    public function reprendreNonRemis(string $tourneeId): void
+    {
+        $this->run(
+            "UPDATE unites SET statut = 'charge', statut_le = NOW()
+             WHERE entreprise_id = ? AND tournee_id = ? AND statut = 'retour' AND arret_id IS NULL",
+            [$this->entreprise(), $tourneeId]
         );
     }
 

@@ -13,6 +13,7 @@ use PrimeLogistics\Repositories\MediasRepository;
 use PrimeLogistics\Repositories\PreparationsRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Services\Livraison\Activites;
 use PrimeLogistics\Services\Livraison\MoteurProtocole;
@@ -527,6 +528,14 @@ $router->register('chargement.enregistrer', static function (Request $request) u
                 'statut' => $statut,
             ], $cagettes);
             $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $tournee['date'], $tourneeId, null);
+            // Envoi hors ligne reçu après la fin de tournée : ce qui reste chargé est à ramener.
+            if (UnitesRepository::tablePresente($pdo)) {
+                $st = $pdo->prepare('SELECT statut FROM tournees WHERE entreprise_id = ? AND id = ? FOR UPDATE');
+                $st->execute([$entrepriseId, $tourneeId]);
+                if ($st->fetchColumn() === StatutTourneeService::TERMINEE) {
+                    (new UnitesRepository($pdo, $entrepriseId))->ramenerNonRemis($tourneeId);
+                }
+            }
         });
     } catch (ElementVerrouilleException) {
         Response::error('CHARGEMENT_VALIDE', 'Le chargement est déjà validé.', 409);

@@ -5,6 +5,7 @@ namespace PrimeLogistics\Services;
 
 use PrimeLogistics\Config;
 use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\UnitesRepository;
 
 /**
  * Cycle de vie des tournées (V1.3.x) : UNE seule fonction de changement de statut,
@@ -108,6 +109,16 @@ final class StatutTourneeService
                 ->execute([...$params, $this->entrepriseId, $idTournee]);
 
             $this->refleterAffectation($tournee['affectation_id'], $nouveauStatut);
+
+            // V1.7.0.1 : à la fin, les colis chargés non remis passent « à ramener » ; la réouverture les reprend.
+            if (($nouveauStatut === self::TERMINEE || $actuel === self::TERMINEE) && UnitesRepository::tablePresente($this->pdo)) {
+                $unites = new UnitesRepository($this->pdo, $this->entrepriseId);
+                if ($nouveauStatut === self::TERMINEE) {
+                    $unites->ramenerNonRemis($idTournee);
+                } else {
+                    $unites->reprendreNonRemis($idTournee);
+                }
+            }
 
             return true;
         });

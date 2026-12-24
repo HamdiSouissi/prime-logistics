@@ -2,7 +2,7 @@
 
 ## [1.7.0.1] — 2026-12-24
 
-Assets en `v263`. **Migration `026_activites_unites` à appliquer.** Non testée.
+Assets en `v264`. **Migration `026_activites_unites` à appliquer.** Non testée.
 
 - Socle des activités : le type d'activité règle les libellés, les durées, les motifs, les modules affichés et les protocoles de livraison.
 - Nouveau type « Colis · dernier kilomètre » (forfait Pro ou plus) : points « Professionnel » et « Particulier », modes de remise, photo ou signature selon le mode.
@@ -22,6 +22,9 @@ Correctifs après relecture :
 - Colis : un colis ajouté à la main reste affiché à l'arrêt après la relecture du serveur.
 - Échec annulé : les colis « à ramener » redeviennent « chargé » ou « attendu » sur le serveur, et la livraison repasse « en cours » même sans colis.
 - Forfait Pro : l'écran « Type d'activité » ne coche que « Dépose avec bon de livraison » et affiche son contenu.
+- Fin de tournée : les colis chargés et non remis passent « à ramener » (téléphone, clôture automatique, envoi reçu après la fin) ; la réouverture les repasse « chargé ».
+- « À replanifier » : les colis jamais chargés des jours passés sont proposés (« Jamais chargé »).
+- Un protocole avec un choix et sans colis ne plante plus.
 
 ## [1.7.0 · v259] — 2026-12-23
 

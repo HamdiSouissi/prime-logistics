@@ -199,7 +199,7 @@ $router->register('unites.supprimer', static function (Request $request) use ($s
     Response::success(['supprimes' => $supprimes, 'refus' => $refus]);
 });
 
-$router->register('unites.replanifier', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $uniteIds, $uniteDate): void {
+$router->register('unites.replanifier', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $uniteIds, $uniteDate, $uniteAujourdhui): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
     $payload = $request->json();
     $ids = $uniteIds($payload['ids'] ?? null);
@@ -211,14 +211,18 @@ $router->register('unites.replanifier', static function (Request $request) use (
     $repo = new UnitesRepository($pdo, (string) $session['entreprise_id']);
     $crees = 0;
     $refus = [];
-    Repository::enTransaction($pdo, static function () use ($repo, $ids, $date, &$crees, &$refus): void {
+    $aujourdhui = $uniteAujourdhui();
+    Repository::enTransaction($pdo, static function () use ($repo, $ids, $date, $aujourdhui, &$crees, &$refus): void {
         foreach ($ids as $id) {
             $u = $repo->trouver($id);
             if ($u === null) {
                 continue;
             }
             // L'ancienne unité reste : on en crée une « attendu » à la nouvelle date.
-            if (!in_array($u['statut'], ['retour', 'manquant'], true) || $date <= $u['date'] || $repo->parCode($date, (string) $u['code']) !== null) {
+            // « attendu » : seulement un colis jamais chargé d'un jour passé.
+            $nonRemis = in_array($u['statut'], ['retour', 'manquant'], true)
+                || ($u['statut'] === 'attendu' && $u['date'] < $aujourdhui);
+            if (!$nonRemis || $date <= $u['date'] || $repo->parCode($date, (string) $u['code']) !== null) {
                 $refus[] = (string) $u['code'];
                 continue;
             }

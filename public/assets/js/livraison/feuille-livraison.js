@@ -1816,12 +1816,13 @@ export async function ouvrirFeuilleLivraison(stop) {
           })));
       } else if (action.bloc === 'choix') {
         frag.append(el('div', { className: 'lv-cap' }, [el('span', { text: action.libelle })]));
-        frag.append(el('div', { className: 'lv-card' }, (action.options || []).map((option) => ligneChoix(
-          option.libelle,
-          option.detail ?? null,
-          rep[action.code]?.valeur === option.code,
-          () => void choisirOption(etapeDef, action, option.code),
-        ))));
+        frag.append(el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': action.libelle } },
+          (action.options || []).map((option) => ligneRadio(
+            option.libelle,
+            option.detail ?? null,
+            rep[action.code]?.valeur === option.code,
+            () => void choisirOption(etapeDef, action, option.code),
+          ))));
       } else if (action.bloc === 'texte') {
         const champ = el('input', { attrs: { type: 'text', maxlength: '120', 'aria-label': action.libelle } });
         champ.value = rep[action.code]?.texte ?? '';
