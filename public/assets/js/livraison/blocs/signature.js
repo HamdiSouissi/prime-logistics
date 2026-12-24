@@ -1,0 +1,100 @@
+// Bloc « signature » : nom du responsable et signature à la clôture.
+
+import { el } from '../../ui/dom.js';
+import { construireVueSignature } from '../signature.js';
+import { actionApplicable } from '../regles.js';
+import { formaterHeure, iconeLv } from '../ui.js';
+
+export default {
+  type: 'signature',
+
+  satisfait(action, reponse) {
+    return typeof reponse?.media_id === 'string' && reponse.media_id.trim() !== '';
+  },
+
+  rendre(action, contexte) {
+    const { etape: etapeDef, liv, etat, reponseEtape, nomRespInitial, majBoutonsPied } = contexte;
+    const frag = document.createDocumentFragment();
+    const texteCom = String(reponseEtape(etapeDef.code)._commentaire?.texte || '').trim();
+    if (texteCom) {
+      const ligneCom = el('div', { className: 'lv-sub', text: `Commentaire : ${texteCom}` });
+      ligneCom.style.fontSize = '13px';
+      frag.append(ligneCom);
+    }
+    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
+    etat.vueSignature?.detruire?.();
+    etat.vueSignature = construireVueSignature({
+      libelleResponsable: actTexte?.libelle || 'Responsable',
+      nomInitial: liv.responsable_nom || nomRespInitial || '',
+      surChangementNom: (nom) => {
+        liv.responsable_nom = nom;
+        if (actTexte) {
+          reponseEtape(etapeDef.code)[actTexte.code] = { texte: nom };
+        }
+        majBoutonsPied();
+      },
+      surEtatSignature: () => {
+        majBoutonsPied();
+      },
+    });
+    frag.append(etat.vueSignature.element);
+    return frag;
+  },
+
+
+  /** Fiche : absence de signature prévue par le mode de remise, ou carte de signature. */
+  fiche(action, donnees, support) {
+    if (support === 'remise') {
+      const { liv } = donnees;
+      if (!action.si) return null;
+      return { sansSignature: liv.statut === 'verrouillee' && !actionApplicable(action, liv.reponses) };
+    }
+    return carteSignature(donnees);
+  },
+};
+
+async function carteSignature(donnees) {
+  const { fiche, blobsLocaux, format: { w, h, complet }, resoudreSrcMedia, estAuDelaConservation, remise } = donnees;
+  const liv = fiche.livraison;
+    if (remise.sansSignature) {
+    return el('div', { className: 'lv-card' }, [el('div', { className: 'lv-row' }, [el('span', { className: 'lv-ttl', text: `Déposé sans signature${remise.mode ? ` · ${remise.mode}` : ''}` })])]);
+  }
+  const sigMedia = (liv.medias || []).find((m) => m.type === 'signature' || m.action === 'signature') || null;
+  const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
+  const heureSig = formaterHeure(liv.verrouille_le || sigMedia?.pris_le || '');
+  const nomResp = liv.responsable_nom || '—';
+
+  const sousTxt = complet
+    ? `Responsable${heureSig ? ` · signé à ${heureSig}` : ''}`
+    : `Responsable${heureSig ? ` · ${heureSig}` : ''}`;
+
+  let visuel = null;
+  if (srcSig) {
+    visuel = el('img', { attrs: { src: srcSig, alt: 'Signature' } });
+    visuel.style.cssText = `width:${w}px;height:${h}px;object-fit:contain;flex:none;background:#fff;border-radius:8px;border:.5px solid rgba(0,0,0,.1)`;
+  } else if (liv.statut === 'verrouillee') {
+    const conservationJ = fiche.photos_conservation_j ?? 90;
+    if (!sigMedia && estAuDelaConservation(liv.verrouille_le, conservationJ)) {
+      visuel = el('div', {
+        className: 'lv-sub',
+        text: `Signature supprimée (conservation ${conservationJ} jours)`,
+      });
+      visuel.style.cssText = `width:${w}px;font-size:11px;flex:none`;
+    } else {
+      const ico = iconeLv('fleche-haut', { taille: 12, couleur: '#6C6C70', epaisseur: 2.4 });
+      ico.classList.add('lv-sync-arrow');
+      visuel = el('div', { className: 'lv-sub' }, [ico, document.createTextNode('Envoi en cours…')]);
+      visuel.style.cssText = `width:${w}px;font-size:11px;flex:none;display:inline-flex;align-items:center;gap:4px`;
+    }
+  }
+
+  const card = el('div', { className: 'lv-card' }, [
+    visuel,
+    el('div', { className: 'lv-grow' }, [
+      el('div', { className: 'lv-ttl', text: nomResp }),
+      el('div', { className: 'lv-sub', text: sousTxt, attrs: { style: 'font-size:12px' } }),
+    ]),
+  ]);
+  card.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 12px';
+  return card;
+}

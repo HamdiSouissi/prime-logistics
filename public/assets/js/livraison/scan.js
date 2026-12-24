@@ -159,7 +159,8 @@ function libererFlux() {
   minuteurArret = window.setTimeout(couperFlux, GARDER_CAMERA_MS);
 }
 
-document.addEventListener('visibilitychange', () => {
+// Garde : le moteur du protocole s'importe aussi sans DOM.
+typeof document !== 'undefined' && document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') couperFlux();
 });
 

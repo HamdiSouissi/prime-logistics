@@ -40,9 +40,9 @@ export function activiteCourante() {
 }
 
 /** « Magasin », « Professionnel »… pour le type stocké `magasin` ou `boutique`. */
-export function libelleTypePoint(type) {
+export function libelleTypePoint(type, definition = activiteCourante()) {
   const cle = type === 'boutique' ? 'boutique' : 'magasin';
-  return activiteCourante().types?.[cle]?.nom ?? NEUTRE.types[cle].nom;
+  return definition?.types?.[cle]?.nom ?? NEUTRE.types[cle].nom;
 }
 
 /** Libellé au pluriel, pour les filtres. */
@@ -51,8 +51,8 @@ export function libelleTypesPoints(type) {
   return /[sx]$/i.test(nom) ? nom : `${nom}s`;
 }
 
-export function aEnseigne() {
-  return activiteCourante().enseigne !== false;
+export function aEnseigne(definition = activiteCourante()) {
+  return definition?.enseigne !== false;
 }
 
 /** Motifs d'échec d'une livraison : [{ id, label }]. */

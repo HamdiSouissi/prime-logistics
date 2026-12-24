@@ -764,7 +764,7 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
                 COALESCE(l.adresse, a.lieu_adresse) AS lieu_adresse,
                 l.numero AS lieu_numero,
                 COALESCE(l.type, 'magasin') AS lieu_type,
-                t.date AS tournee_date, t.affectation_id, t.chauffeur_id, t.tournee_type_id,
+                t.date AS tournee_date, t.affectation_id, t.chauffeur_id, t.tournee_type_id, t.activite,
                 tt.nom AS tournee_nom,
                 u.nom AS chauffeur_nom
          FROM arrets a
@@ -912,6 +912,8 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
             'type' => (string) $row['lieu_type'],
         ],
         'tournee' => [
+            // Les libellés d'une fiche suivent l'activité de sa tournée, jamais l'activité actuelle.
+            'activite_def' => $row['activite'] !== null ? ConfigurationLivraison::definition((string) $row['activite']) : null,
             'id' => (string) $row['tournee_id'],
             'nom' => $row['tournee_nom'] ?? 'Tournée libre',
             'date' => (string) $row['tournee_date'],

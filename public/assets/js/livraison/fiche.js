@@ -18,10 +18,20 @@ import {
   ouvrirFeuille,
   tuilePhoto, enteteColis,
 } from './ui.js';
-import { actionApplicable, motifCourt, totauxLivraison } from './moteur.js';
-import { LIBELLES_STATUT } from './unites.js';
+import { motifCourt, totauxLivraison } from './moteur.js';
+import { bloc, styleCartes } from './blocs/index.js';
+import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { aEnseigne, libelleTypePoint } from '../activite-config.js';
+import { activiteCourante, aEnseigne, libelleTypePoint, uniteActivite } from '../activite-config.js';
+
+/** Activité de la tournée consultée ; les tournées d'avant 1.7.0.1 sans activité suivent l'actuelle. */
+const activiteDeLaFiche = (fiche) => fiche.tournee?.activite_def ?? activiteCourante();
+
+/** « 3 cagettes » : quantité chargée pour le point, dans l'unité de l'activité de la tournée. */
+function texteQuantite(fiche, nombre) {
+  const unite = uniteActivite(activiteDeLaFiche(fiche));
+  return `${nombre} ${nombre > 1 ? unite.pluriel : unite.singulier}`;
+}
 
 let fenetreBureauActive = null;
 const urlsBlobsFiches = [];
@@ -300,8 +310,7 @@ function construireBlocCommentaire(liv) {
 
 /** V1.7.0.1 : fiche d'une remise de colis (tableau des colis à la place du BL). */
 function estFicheColis(fiche) {
-  const definition = fiche.livraison?.definition;
-  if ((definition?.etapes ?? []).some((e) => (e.actions ?? []).some((a) => a.bloc === 'scan_unites'))) return true;
+  if (styleCartes(fiche.livraison?.definition)) return true;
   return Boolean(fiche.unites?.length) && !(fiche.livraison?.lignes ?? []).length;
 }
 
@@ -310,14 +319,7 @@ function remiseColis(liv) {
   const resultat = { mode: '', precision: '', sansSignature: false };
   for (const etape of liv?.definition?.etapes ?? []) {
     for (const action of etape.actions ?? []) {
-      const reponse = liv.reponses?.[etape.code]?.[action.code];
-      if (action.bloc === 'choix') {
-        resultat.mode = (action.options ?? []).find((o) => o.code === reponse?.valeur)?.libelle ?? '';
-      } else if (action.bloc === 'texte' && etape.regle !== 'cloture' && reponse?.texte) {
-        resultat.precision = String(reponse.texte);
-      } else if (action.bloc === 'signature' && action.si) {
-        resultat.sansSignature = liv.statut === 'verrouillee' && !actionApplicable(action, liv.reponses);
-      }
+      Object.assign(resultat, bloc(action.bloc).fiche?.(action, { liv, etape }, 'remise') ?? {});
     }
   }
   return resultat;
@@ -325,115 +327,21 @@ function remiseColis(liv) {
 
 const texteSansSignature = (mode) => `Déposé sans signature${mode ? ` · ${mode}` : ''}`;
 
-function raisonColis(unite) {
-  return [unite.motif, unite.note].filter(Boolean).join(' · ');
+/** Carte de signature de la fiche, rendue par le bloc « signature ». */
+async function construireBlocSignature(fiche, blobsLocaux, format) {
+  if (!fiche.livraison) return null;
+  return bloc('signature').fiche(null, {
+    fiche, blobsLocaux, format, resoudreSrcMedia, estAuDelaConservation, remise: remiseColis(fiche.livraison),
+  }, 'carte');
 }
 
-async function construireBlocSignature(fiche, blobsLocaux, { w = 120, h = 56, complet = true } = {}) {
-  const liv = fiche.livraison;
-  if (!liv) return null;
-  const remise = remiseColis(liv);
-  if (remise.sansSignature) {
-    return el('div', { className: 'lv-card' }, [el('div', { className: 'lv-row' }, [el('span', { className: 'lv-ttl', text: texteSansSignature(remise.mode) })])]);
-  }
-  const sigMedia = (liv.medias || []).find((m) => m.type === 'signature' || m.action === 'signature') || null;
-  const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
-  const heureSig = formaterHeure(liv.verrouille_le || sigMedia?.pris_le || '');
-  const nomResp = liv.responsable_nom || '—';
-
-  const sousTxt = complet
-    ? `Responsable${heureSig ? ` · signé à ${heureSig}` : ''}`
-    : `Responsable${heureSig ? ` · ${heureSig}` : ''}`;
-
-  let visuel = null;
-  if (srcSig) {
-    visuel = el('img', { attrs: { src: srcSig, alt: 'Signature' } });
-    visuel.style.cssText = `width:${w}px;height:${h}px;object-fit:contain;flex:none;background:#fff;border-radius:8px;border:.5px solid rgba(0,0,0,.1)`;
-  } else if (liv.statut === 'verrouillee') {
-    const conservationJ = fiche.photos_conservation_j ?? 90;
-    if (!sigMedia && estAuDelaConservation(liv.verrouille_le, conservationJ)) {
-      visuel = el('div', {
-        className: 'lv-sub',
-        text: `Signature supprimée (conservation ${conservationJ} jours)`,
-      });
-      visuel.style.cssText = `width:${w}px;font-size:11px;flex:none`;
-    } else {
-      const ico = iconeLv('fleche-haut', { taille: 12, couleur: '#6C6C70', epaisseur: 2.4 });
-      ico.classList.add('lv-sync-arrow');
-      visuel = el('div', { className: 'lv-sub' }, [ico, document.createTextNode('Envoi en cours…')]);
-      visuel.style.cssText = `width:${w}px;font-size:11px;flex:none;display:inline-flex;align-items:center;gap:4px`;
-    }
-  }
-
-  const card = el('div', { className: 'lv-card' }, [
-    visuel,
-    el('div', { className: 'lv-grow' }, [
-      el('div', { className: 'lv-ttl', text: nomResp }),
-      el('div', { className: 'lv-sub', text: sousTxt, attrs: { style: 'font-size:12px' } }),
-    ]),
-  ]);
-  card.style.cssText = 'display:flex;align-items:center;gap:12px;padding:10px 12px';
-  return card;
-}
-
+/** Tableaux en lecture de la fiche téléphone, chaque bloc apportant le sien. */
 function construireTableauxResumeLecture(lignes, inclutPerimes, aPrepa) {
   const wrap = el('div', {});
   wrap.style.cssText = 'display:flex;flex-direction:column;gap:12px';
-  const tot = totauxLivraison(lignes);
-
-  if (inclutPerimes) {
-    const perimes = lignes.filter((l) => l.type === 'perime');
-    wrap.append(el('div', { className: 'lv-cap' }, [el('span', { text: 'PRODUITS RETIRÉS · PÉRIMÉS' }), el('span', { text: 'QTÉ' })]));
-    const cP = el('div', { className: 'lv-card' });
-    if (perimes.length === 0) {
-      cP.append(el('div', { className: 'lv-row', attrs: { style: 'min-height:38px' } }, [el('span', { className: 'lv-sub', text: 'Aucun périmé' })]));
-    } else {
-      for (const l of perimes) {
-        cP.append(el('div', { className: 'lv-row', attrs: { style: 'min-height:38px' } }, [
-          el('span', { className: 'lv-grow lv-ttl', text: l.libelle, attrs: { style: 'font-weight:500;font-size:14px' } }),
-          el('b', { text: String(l.qte_finale) }),
-        ]));
-      }
-    }
-    cP.append(el('div', {
-      className: 'lv-row',
-      attrs: { style: 'min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(255,228,228,.6);border-radius:0 0 14px 14px' },
-    }, [
-      el('span', { className: 'lv-grow lv-ttl', text: 'Total retiré' }),
-      el('b', { text: String(tot.totalPerimes), attrs: { style: 'font-size:17px;color:#A4262C' } }),
-    ]));
-    wrap.append(cP);
-  }
-
-  const bl = lignes.filter((l) => l.type === 'bl');
-  wrap.append(el('div', { className: 'lv-cap' }, [el('span', { text: 'PRODUITS LIVRÉS · BL' }), el('span', { text: 'QTÉ' })]));
-  const cB = el('div', { className: 'lv-card' });
-  for (const l of bl) {
-    const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
-    const ecart = !ajoutee && Number(l.qte_finale) !== Number(l.qte_initiale);
-    const badge = ajoutee
-      ? el('span', { className: 'lv-tag t-o', text: 'Ajouté' })
-      : ecart
-        ? el('span', { className: 'lv-tag t-o' }, [
-          el('span', { className: 'lv-strike', text: String(l.qte_initiale) }),
-          document.createTextNode(` → ${l.qte_finale}${l.motif ? ` · ${l.motif_court || motifCourt(l.motif)}` : ''}`),
-        ])
-        : null;
-    cB.append(el('div', { className: 'lv-row', attrs: { style: 'min-height:38px' } }, [
-      el('span', { className: 'lv-grow lv-ttl', text: l.libelle, attrs: { style: 'font-weight:500;font-size:14px' } }),
-      badge,
-      el('b', { text: String(l.qte_finale), attrs: { style: 'min-width:18px;text-align:right' } }),
-    ]));
-  }
-  cB.append(el('div', {
-    className: 'lv-row',
-    attrs: { style: 'min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(230,244,234,.7);border-radius:0 0 14px 14px' },
-  }, [
-    el('span', { className: 'lv-grow lv-ttl', text: 'Total livré' }),
-    aPrepa ? el('span', { className: 'lv-sub', text: `prévu ${tot.totalBlPrevu}`, attrs: { style: 'font-size:12px' } }) : null,
-    el('b', { text: String(tot.totalBlLivre), attrs: { style: 'font-size:17px;color:#1E6B32' } }),
-  ]));
-  wrap.append(cB);
+  const donnees = { lignes, aPrepa };
+  if (inclutPerimes) wrap.append(bloc('saisie_produits').fiche(null, donnees, 'telephone'));
+  wrap.append(bloc('liste_bl_modifiable').fiche(null, donnees, 'telephone'));
   return wrap;
 }
 
@@ -514,23 +422,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const cardSig = remise.sansSignature ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 120, h: 56, complet: true });
   if (cardSig) corps.append(cardSig);
 
-  const carteColis = el('div', { className: 'lv-card co-carte' });
-  if (unites.length === 0) {
-    carteColis.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun colis' })]));
-  }
-  for (const u of unites) {
-    const etat = LIBELLES_STATUT[u.statut] ?? LIBELLES_STATUT.attendu;
-    const raison = raisonColis(u);
-    carteColis.append(el('div', { className: 'lv-row' }, [
-      el('div', { className: 'lv-grow' }, [
-        el('div', { className: 'co-code', text: u.code }),
-        u.libelle ? el('div', { className: 'lv-sub', text: u.libelle }) : null,
-        raison ? el('div', { className: 'lv-sub', text: raison }) : null,
-      ]),
-      el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte }),
-    ]));
-  }
-  corps.append(titreSection('COLIS'), carteColis);
+  corps.append(bloc('scan_unites').fiche(null, { unites }, 'telephone'));
 
   const blocCom = construireBlocCommentaire(liv);
   if (blocCom) corps.append(blocCom);
@@ -724,6 +616,12 @@ function formaterDateFr(dateIso) {
   return `${jj}/${mm}/${d.getFullYear()}`;
 }
 
+function formaterTempFr(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return '';
+  return String(n).replace('.', ',');
+}
+
 function formaterDateHeureFr(val) {
   const d = val instanceof Date
     ? val
@@ -734,18 +632,6 @@ function formaterDateHeureFr(val) {
   const hh = String(d.getHours()).padStart(2, '0');
   const mi = String(d.getMinutes()).padStart(2, '0');
   return `${jj}/${mm}/${d.getFullYear()} à ${hh}:${mi}`;
-}
-
-function nomCourtPrenomInit(nom) {
-  const parties = String(nom || '').trim().split(/\s+/).filter(Boolean);
-  if (parties.length <= 1) return parties[0] || '';
-  return `${parties[0]} ${parties[parties.length - 1].charAt(0).toUpperCase()}.`;
-}
-
-function formaterTempFr(val) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return '';
-  return String(n).replace('.', ',');
 }
 
 function nomFichierPdf(point, tour) {
@@ -784,12 +670,6 @@ async function attendreImages(conteneur, delaiMaxMs = 5000) {
     toutDecoder,
     new Promise((resolve) => setTimeout(resolve, delaiMaxMs)),
   ]);
-}
-
-function celluleEcartPdf(ecart) {
-  if (ecart < 0) return el('td', { className: 'imp-num imp-ecart-neg', text: `−${Math.abs(ecart)}` });
-  if (ecart > 0) return el('td', { className: 'imp-num imp-ecart-pos', text: `+${ecart}` });
-  return el('td', { className: 'imp-num imp-ecart-nul', text: '—' });
 }
 
 export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
@@ -868,9 +748,10 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   corpsImpression.append(entete);
 
   // 2.3 Deux cartes d'identité côte à côte
+  const activite = activiteDeLaFiche(fiche);
   const typeTexte = point.type === 'boutique'
-    ? libelleTypePoint('boutique')
-    : (point.enseigne && aEnseigne() ? `${libelleTypePoint('magasin')} · ${point.enseigne}` : libelleTypePoint('magasin'));
+    ? libelleTypePoint('boutique', activite)
+    : (point.enseigne && aEnseigne(activite) ? `${libelleTypePoint('magasin', activite)} · ${point.enseigne}` : libelleTypePoint('magasin', activite));
   const cartePoint = el('div', { className: 'imp-card' }, [
     el('div', { className: 'imp-card-cap', text: 'POINT DE LIVRAISON' }),
     el('div', { className: 'imp-point-titre' }, [
@@ -926,102 +807,14 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   const remise = remiseColis(liv);
   if (!estColis) corpsImpression.append(el('section', { className: `imp-kpis ${inclutPerimes ? 'c4' : 'c3'}` }, kpis));
 
-  // 2.5 Bon de livraison
-  const prepaDroite = prep?.prepare_par
-    ? `Préparé par ${nomCourtPrenomInit(prep.prepare_par)}${prep.prepare_le ? ` · ${formaterHeure(prep.prepare_le)}` : ''}`
-    : '';
-  if (!estColis) corpsImpression.append(el('div', { className: 'imp-sec-head' }, [
-    el('h2', { text: 'Bon de livraison' }),
-    prepaDroite ? el('span', { className: 'imp-sec-sub', text: prepaDroite }) : null,
-  ]));
-
-  if (estColis) {
-    const unites = fiche.unites ?? [];
-    corpsImpression.append(
-      el('div', { className: 'imp-sec-head' }, [
-        el('h2', { text: 'Colis' }),
-        remise.mode ? el('span', { className: 'imp-sec-sub', text: [remise.mode, remise.precision].filter(Boolean).join(' · ') }) : null,
-      ]),
-      el('table', { className: 'imp-tbl' }, [
-        el('thead', {}, [el('tr', {}, ['Code', 'Contenu', 'Statut', 'Motif'].map((t) => el('th', { text: t })))]),
-        el('tbody', {}, unites.map((u) => el('tr', {}, [
-          el('td', { className: 'imp-cb', text: u.code }),
-          el('td', { text: u.libelle || '—' }),
-          el('td', { text: (LIBELLES_STATUT[u.statut] ?? LIBELLES_STATUT.attendu).texte }),
-          el('td', { text: raisonColis(u) }),
-        ]))),
-      ]),
-    );
-  } else if (bl.length === 0) {
-    corpsImpression.append(el('p', { className: 'imp-vide', text: 'Aucune ligne sur le bon de livraison.' }));
-  } else {
-    const ecartTotal = tot.totalBlLivre - tot.totalBlPrevu;
-    const tableBl = el('table', { className: 'imp-tbl imp-tbl--bl' }, [
-      el('thead', {}, [el('tr', {}, [
-        el('th', { text: 'Produit' }),
-        el('th', { className: 'imp-col-cb', text: 'Code-barres' }),
-        el('th', { className: 'imp-col-qte imp-num', text: 'Prévu' }),
-        el('th', { className: 'imp-col-qte imp-num', text: 'Livré' }),
-        el('th', { className: 'imp-col-qte imp-num', text: 'Écart' }),
-        el('th', { className: 'imp-col-motif', text: 'Motif' }),
-      ])]),
-      el('tbody', {}, [
-        ...bl.map((l) => {
-          const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
-          const qFin = Number(l.qte_finale || 0);
-          const qInit = ajoutee ? 0 : Number(l.qte_initiale || 0);
-          const ecart = ajoutee ? qFin : (qFin - qInit);
-          const motifTxt = ajoutee
-            ? 'Ajouté sur place'
-            : (l.motif ? (l.motif === 'Autre' && l.note ? `${l.motif} · ${l.note}` : l.motif) : '');
-          return el('tr', {}, [
-            el('td', { text: l.libelle || '—' }),
-            el('td', { className: 'imp-cb', text: l.code_barres || '—' }),
-            el('td', { className: `imp-num${ajoutee ? ' imp-sec' : ''}`, text: ajoutee ? 'Ajouté' : String(qInit) }),
-            el('td', { className: 'imp-num imp-gras', text: String(qFin) }),
-            celluleEcartPdf(ecart),
-            el('td', { text: motifTxt }),
-          ]);
-        }),
-        el('tr', { className: 'imp-total-row' }, [
-          el('td', { attrs: { colspan: '2' }, text: 'Total' }),
-          el('td', { className: 'imp-num', text: String(tot.totalBlPrevu) }),
-          el('td', { className: 'imp-num', text: String(tot.totalBlLivre) }),
-          celluleEcartPdf(ecartTotal),
-          el('td', { text: '' }),
-        ]),
-      ]),
-    ]);
-    corpsImpression.append(tableBl);
-  }
+  // 2.5 Bon de livraison, ou colis
+  const blocDetail = bloc(estColis ? 'scan_unites' : 'liste_bl_modifiable');
+  corpsImpression.append(blocDetail.fiche(null, {
+    lignes: liv?.lignes || [], unites: fiche.unites ?? [], preparation: prep, remise,
+  }, 'pdf'));
 
   // 2.6 Périmés retirés
-  if (inclutPerimes && perimes.length > 0) {
-    corpsImpression.append(el('div', { className: 'imp-sec-head' }, [
-      el('h2', { text: 'Périmés retirés' }),
-    ]));
-    const tablePer = el('table', { className: 'imp-tbl imp-tbl--per' }, [
-      el('thead', {}, [el('tr', {}, [
-        el('th', { text: 'Produit' }),
-        el('th', { className: 'imp-col-cb', text: 'Code-barres' }),
-        el('th', { className: 'imp-col-saisie', text: 'Saisie' }),
-        el('th', { className: 'imp-col-qte imp-num', text: 'Quantité' }),
-      ])]),
-      el('tbody', {}, [
-        ...perimes.map((l) => el('tr', {}, [
-          el('td', { text: l.libelle || '—' }),
-          el('td', { className: 'imp-cb', text: l.code_barres || '—' }),
-          el('td', { text: l.source === 'scan' ? 'Scanné' : 'Recherche' }),
-          el('td', { className: 'imp-num imp-gras', text: String(l.qte_finale) }),
-        ])),
-        el('tr', { className: 'imp-total-row' }, [
-          el('td', { attrs: { colspan: '3' }, text: 'Total' }),
-          el('td', { className: 'imp-num', text: String(tot.totalPerimes) }),
-        ]),
-      ]),
-    ]);
-    corpsImpression.append(tablePer);
-  }
+  if (inclutPerimes && perimes.length > 0) corpsImpression.append(bloc('saisie_produits').fiche(null, { lignes: liv?.lignes || [] }, 'pdf'));
 
   // 2.7 Chargement au dépôt
   if (charg) {
@@ -1033,7 +826,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     if (hDeb && hFinC) partiesCharg.push(`Chargé de ${hDeb} à ${hFinC}`);
     else if (hDeb) partiesCharg.push(`Chargé à ${hDeb}`);
     if (charg.cagettes !== null && charg.cagettes !== undefined) {
-      partiesCharg.push(`${charg.cagettes} cagette${charg.cagettes > 1 ? 's' : ''} pour ce point`);
+      partiesCharg.push(`${texteQuantite(fiche, charg.cagettes)} pour ce point`);
     }
     if (mediaTemp) {
       partiesCharg.push(`Camion ${formaterTempFr(mediaTemp.temperature)} °C`);
@@ -1151,7 +944,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   const finMs = Date.parse(String(liv?.verrouille_le || arret.fin_sur_place || '').replace(' ', 'T'));
   const surPlace = Number.isFinite(debutMs) && Number.isFinite(finMs) && finMs >= debutMs
     ? `${Math.max(1, Math.round((finMs - debutMs) / 60000))} min` : '—';
-  const type = point.type ? libelleTypePoint(point.type) : '';
+  const type = point.type ? libelleTypePoint(point.type, activiteDeLaFiche(fiche)) : '';
 
   const win = el('section', { className: 'lg win lg-fiche co-fb', attrs: { role: 'dialog', 'aria-label': 'Fiche de livraison' } });
   win.style.cssText = 'position:fixed;display:flex;flex-direction:column;z-index:481';
@@ -1215,7 +1008,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
     const hFinC = formaterHeure(charg.fin);
     gauche.append(el('div', { className: 'lv-cap' }, [
       el('span', { text: `CHARGEMENT · ${hDeb || '—'}${hFinC ? ` → ${hFinC}` : ''}` }),
-      el('span', { text: charg.cagettes !== null && charg.cagettes !== undefined ? `${charg.cagettes} CAGETTE${charg.cagettes > 1 ? 'S' : ''}` : '' }),
+      el('span', { text: charg.cagettes !== null && charg.cagettes !== undefined ? texteQuantite(fiche, charg.cagettes).toLocaleUpperCase('fr-FR') : '' }),
     ]));
     const tuilesCh = await preparerTuilesPhotos(null, {}, charg.medias || [], blobsLocaux, {
       modeChargement: true,
@@ -1250,23 +1043,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
       note ? el('span', { text: note }) : null,
     ]));
   }
-  const lignesColis = unites.map((u) => {
-    const etat = LIBELLES_STATUT[u.statut] ?? LIBELLES_STATUT.attendu;
-    const raison = raisonColis(u);
-    return el('tr', {}, [
-      el('td', { className: 'co-code', text: u.code }),
-      el('td', { text: u.libelle || '—' }),
-      el('td', {}, [
-        el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte }),
-        raison ? el('div', { className: 'co-fb__motif', text: raison }) : null,
-      ]),
-    ]);
-  });
-  if (lignesColis.length === 0) lignesColis.push(el('tr', {}, [el('td', { text: 'Aucun colis', attrs: { colspan: '3' } })]));
-  droite.append(el('div', { className: 'lv-card co-fb__table' }, [el('table', {}, [
-    el('thead', {}, [el('tr', {}, ['Colis', 'Contenu', 'Statut'].map((texte) => el('th', { text: texte, attrs: { scope: 'col' } })))]),
-    el('tbody', {}, lignesColis),
-  ])]));
+  droite.append(bloc('scan_unites').fiche(null, { unites }, 'bureau'));
 
   const corps = el('div', { className: 'win-body co-fb__corps' }, [
     entete,
@@ -1413,7 +1190,7 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
     const hFinC = formaterHeure(charg.fin);
     colG.append(el('div', { className: 'lv-cap' }, [
       el('span', { text: `CHARGEMENT · ${hDeb || '—'}${hFinC ? ` → ${hFinC}` : ''}` }),
-      el('span', { text: charg.cagettes !== null && charg.cagettes !== undefined ? `${charg.cagettes} CAGETTE${charg.cagettes > 1 ? 'S' : ''}` : '' }),
+      el('span', { text: charg.cagettes !== null && charg.cagettes !== undefined ? texteQuantite(fiche, charg.cagettes).toLocaleUpperCase('fr-FR') : '' }),
     ]));
     const tuilesCh = await preparerTuilesPhotos(null, {}, charg.medias || [], blobsLocaux, {
       modeChargement: true,
@@ -1449,111 +1226,9 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
 
   colD.append(construireCarteStats(lignes, inclutPerimes));
 
-  const bl = lignes.filter((l) => l.type === 'bl');
-  const nbEcarts = bl.filter((l) => l.qte_initiale !== null && Number(l.qte_finale) !== Number(l.qte_initiale)).length;
-  const prepaTxt = fiche.preparation?.prepare_par
-    ? `BON DE LIVRAISON · PRÉPARÉ PAR ${String(fiche.preparation.prepare_par).toUpperCase()}${fiche.preparation.prepare_le ? ` ${formaterHeure(fiche.preparation.prepare_le)}` : ''}`
-    : 'BON DE LIVRAISON';
-  colD.append(el('div', { className: 'lv-cap' }, [
-    el('span', { text: prepaTxt }),
-    el('span', { text: `${nbEcarts} ÉCART${nbEcarts > 1 ? 'S' : ''}` }),
-  ]));
-
-  const cardTab = el('div', { className: 'lv-card' });
-  cardTab.style.overflow = 'hidden';
-  const thStyle = 'font-size:12px;font-weight:600;color:#545458;padding:6px 10px';
-  const tbody = el('tbody');
-  let depliesConformes = false;
-
-  const remplirTableauBl = () => {
-    tbody.replaceChildren();
-    const conformes = bl.filter((l) => l.qte_initiale !== null && Number(l.qte_finale) === Number(l.qte_initiale));
-    const nonConformes = bl.filter((l) => l.qte_initiale === null || Number(l.qte_finale) !== Number(l.qte_initiale));
-    const ordonnes = [...nonConformes, ...conformes];
-    const visibles = depliesConformes ? ordonnes : ordonnes.slice(0, 5);
-    const cachesCount = Math.max(0, ordonnes.length - visibles.length);
-
-    for (const l of visibles) {
-      const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
-      const ecart = !ajoutee && Number(l.qte_finale) !== Number(l.qte_initiale);
-      const tr = el('tr');
-      if (ecart || ajoutee) tr.style.background = 'rgba(255,240,214,.5)';
-      const tdStyle = 'padding:7px 10px;font-size:13px;border-top:.5px solid rgba(0,0,0,.08)';
-      const tdNom = el('td', { text: l.libelle, attrs: { style: tdStyle } });
-      const tdPrev = el('td', {
-        attrs: { style: `${tdStyle};text-align:right` },
-      }, ajoutee
-        ? [document.createTextNode('—')]
-        : ecart
-          ? [el('span', { className: 'lv-strike', text: String(l.qte_initiale) })]
-          : [document.createTextNode(String(l.qte_initiale))]);
-      const tdLiv = el('td', {
-        text: String(l.qte_finale),
-        attrs: { style: `${tdStyle};text-align:right;font-weight:${ecart ? '700' : '600'}` },
-      });
-      const motifComplet = ajoutee
-        ? 'Ajouté sur place'
-        : ecart
-          ? (l.motif === 'Autre' && l.note ? `${l.motif} · ${l.note}` : (l.motif || ''))
-          : '';
-      const tdMot = el('td', { attrs: { style: tdStyle } }, motifComplet
-        ? [el('span', { className: 'lv-tag t-o', text: motifComplet })]
-        : []);
-      tr.append(tdNom, tdPrev, tdLiv, tdMot);
-      tbody.append(tr);
-    }
-
-    if (cachesCount > 0) {
-      const tdMore = el('td', {
-        attrs: { colspan: '4', style: 'padding:8px 10px;font-size:13px;border-top:.5px solid rgba(0,0,0,.08);text-align:center' },
-      }, [
-        el('button', {
-          type: 'button',
-          className: 'lv-link',
-          text: `+ ${cachesCount} autre${cachesCount > 1 ? 's' : ''} ligne${cachesCount > 1 ? 's' : ''} conforme${cachesCount > 1 ? 's' : ''}`,
-          on: { click: () => { depliesConformes = true; remplirTableauBl(); } },
-        }),
-      ]);
-      tbody.append(el('tr', {}, [tdMore]));
-    }
-  };
-  remplirTableauBl();
-
-  const table = el('table', { attrs: { style: 'width:100%;border-collapse:collapse' } }, [
-    el('thead', {}, [el('tr', {}, [
-      el('th', { text: 'Produit', attrs: { style: `${thStyle};text-align:left` } }),
-      el('th', { text: 'Prévu', attrs: { style: `${thStyle};text-align:right` } }),
-      el('th', { text: 'Livré', attrs: { style: `${thStyle};text-align:right` } }),
-      el('th', { text: 'Motif', attrs: { style: `${thStyle};text-align:left` } }),
-    ])]),
-    tbody,
-  ]);
-  cardTab.append(table);
-  colD.append(cardTab);
-
-  if (inclutPerimes) {
-    const perimes = lignes.filter((l) => l.type === 'perime');
-    const totalPerimes = totauxLivraison(lignes).totalPerimes;
-    colD.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: 'PÉRIMÉS RETIRÉS' }),
-      el('span', { text: `${totalPerimes} ARTICLE${totalPerimes > 1 ? 'S' : ''}` }),
-    ]));
-    const cardPer = el('div', { className: 'lv-card' });
-    if (perimes.length === 0) {
-      cardPer.append(el('div', { className: 'lv-row', attrs: { style: 'min-height:38px' } }, [el('span', { className: 'lv-sub', text: 'Aucun périmé' })]));
-    } else {
-      for (const l of perimes) {
-        const ttl = el('span', { className: 'lv-grow', text: l.libelle });
-        ttl.style.fontSize = '13px';
-        cardPer.append(el('div', { className: 'lv-row', attrs: { style: 'min-height:38px' } }, [
-          ttl,
-          el('span', { className: 'lv-mono', text: l.source === 'scan' ? 'scanné' : 'recherche' }),
-          el('b', { text: String(l.qte_finale), attrs: { style: 'width:24px;text-align:right' } }),
-        ]));
-      }
-    }
-    colD.append(cardPer);
-  }
+  const donneesBloc = { lignes, preparation: fiche.preparation };
+  colD.append(bloc('liste_bl_modifiable').fiche(null, donneesBloc, 'bureau'));
+  if (inclutPerimes) colD.append(bloc('saisie_produits').fiche(null, donneesBloc, 'bureau'));
 
   const corps = el('div', { className: 'win-body lg-fiche__cols' }, [colG, colD]);
   corps.style.cssText = 'gap:14px;padding:14px;overflow-y:auto;align-items:start;flex:1;min-height:0';

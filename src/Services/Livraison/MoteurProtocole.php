@@ -8,8 +8,6 @@ namespace PrimeLogistics\Services\Livraison;
  */
 final class MoteurProtocole
 {
-    private const STATUTS_FINAUX = ['livre', 'refuse', 'avarie', 'retour'];
-
     /**
      * Une action conditionnée (« si ») ne s'applique que pour les valeurs prévues du choix visé.
      *
@@ -72,6 +70,7 @@ final class MoteurProtocole
             return [];
         }
 
+        $contexte = new Blocs\Contexte($lignes, $arretsTournee, $mediasDeclares, $unites);
         $manquantes = [];
         $repEtape = is_array($reponses[$etape] ?? null) ? $reponses[$etape] : [];
 
@@ -83,7 +82,9 @@ final class MoteurProtocole
             $bloc = (string) ($action['bloc'] ?? '');
             $val = is_array($repEtape[$code] ?? null) ? $repEtape[$code] : [];
 
-            if (!self::actionSatisfaite($bloc, $action, $val, $lignes, $arretsTournee, $mediasDeclares, $unites)) {
+            // Un bloc inconnu d'une version plus récente ne peut pas être jugé satisfait.
+            $classe = Blocs\Registre::classe($bloc);
+            if ($classe === null || !$classe::satisfait($action, $val, $contexte)) {
                 $manquantes[] = ['etape' => $etape, 'action' => $code];
             }
         }
@@ -154,139 +155,6 @@ final class MoteurProtocole
         array $unites = []
     ): bool {
         return self::verifierVerrouillage($def, $etapesValidees, $reponses, $lignes, $arretsTournee, $mediasDeclares, $unites)['ok'];
-    }
-
-    /**
-     * @param array<string, mixed> $action
-     * @param array<string, mixed> $val
-     * @param list<array<string, mixed>> $lignes
-     * @param list<string> $arretsTournee
-     * @param array<string, bool> $mediasDeclares
-     */
-    private static function actionSatisfaite(
-        string $bloc,
-        array $action,
-        array $val,
-        array $lignes,
-        array $arretsTournee,
-        ?array $mediasDeclares,
-        array $unites
-    ): bool {
-        switch ($bloc) {
-            case 'photo':
-            case 'signature':
-                $mediaId = is_string($val['media_id'] ?? null) ? trim($val['media_id']) : '';
-                if ($mediaId === '') {
-                    return false;
-                }
-
-                return $mediasDeclares === null || isset($mediasDeclares[$mediaId]);
-
-            case 'compteur_par_point':
-                $min = (int) ($action['min'] ?? 0);
-                if ($arretsTournee === []) {
-                    return false;
-                }
-                foreach ($arretsTournee as $arretId) {
-                    if (!array_key_exists($arretId, $val) || !is_numeric($val[$arretId])) {
-                        return false;
-                    }
-                    if ((int) $val[$arretId] < $min) {
-                        return false;
-                    }
-                }
-
-                return true;
-
-            case 'saisie_produits':
-                if (($val['aucun'] ?? false) === true) {
-                    return true;
-                }
-                foreach ($lignes as $l) {
-                    if (($l['type'] ?? null) === 'perime') {
-                        return true;
-                    }
-                }
-
-                return false;
-
-            case 'liste_bl_modifiable':
-                $nbBl = 0;
-                foreach ($lignes as $l) {
-                    if (($l['type'] ?? null) !== 'bl') {
-                        continue;
-                    }
-                    $nbBl++;
-                    $qteInit = $l['qte_initiale'] ?? null;
-                    $qteFin = (int) ($l['qte_finale'] ?? 0);
-                    if ($qteInit !== null && $qteFin !== (int) $qteInit) {
-                        $motif = trim((string) ($l['motif'] ?? ''));
-                        if ($motif === '') {
-                            return false;
-                        }
-                        if ($motif === 'Autre' && trim((string) ($l['note'] ?? '')) === '') {
-                            return false;
-                        }
-                    }
-                }
-
-                return $nbBl > 0;
-
-            case 'texte':
-                return trim((string) ($val['texte'] ?? '')) !== '';
-
-            case 'choix':
-                return in_array($val['valeur'] ?? null, array_column((array) ($action['options'] ?? []), 'code'), true);
-
-            case 'scan_unites':
-                // Remise : un colis remis mais ignoré par le serveur ne bloque jamais la preuve.
-                if (($action['mode'] ?? '') !== 'chargement' && !empty($val['ignorees'])) {
-                    return true;
-                }
-
-                return self::unitesSatisfaites((string) ($action['mode'] ?? ''), $unites);
-
-            case 'resume':
-            default:
-                return true;
-        }
-    }
-
-    /**
-     * Chargement : tout est pointé. Remise : au moins une unité remise et toutes traitées.
-     *
-     * @param list<array<string, mixed>> $unites
-     */
-    private static function unitesSatisfaites(string $mode, array $unites): bool
-    {
-        if ($mode === 'chargement') {
-            foreach ($unites as $u) {
-                if (($u['statut'] ?? null) === 'attendu') {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-        $remises = 0;
-        foreach ($unites as $u) {
-            $statut = (string) ($u['statut'] ?? '');
-            if ($statut === 'manquant') {
-                continue;
-            }
-            if (!in_array($statut, self::STATUTS_FINAUX, true)) {
-                return false;
-            }
-            if (($statut === 'refuse' || $statut === 'avarie')
-                && trim((string) ($u['motif'] ?? '')) === '' && trim((string) ($u['note'] ?? '')) === '') {
-                return false;
-            }
-            if ($statut === 'livre') {
-                $remises++;
-            }
-        }
-
-        return $remises > 0;
     }
 
     /** @param array<string, mixed> $def */

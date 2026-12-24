@@ -10,17 +10,7 @@ final class Protocoles
 {
     public const ACTIVITE_PRODUITS_FRAIS = 'produits_frais';
 
-    public const BLOCS_CONNUS = [
-        'photo',
-        'compteur_par_point',
-        'saisie_produits',
-        'liste_bl_modifiable',
-        'resume',
-        'texte',
-        'signature',
-        'choix',
-        'scan_unites',
-    ];
+    public const BLOCS_CONNUS = Blocs\Registre::TYPES;
 
     public const BLOCS_MODIFIABLES_OBLIGATOIRE = [
         'photo',
@@ -90,6 +80,7 @@ final class Protocoles
                         'code' => 'A',
                         'nom' => 'Arrivée',
                         'regle' => 'ouverture',
+                        'presentation' => 'arrivee',
                         'actions' => [
                             ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température du camion', 'libelle_court' => 'Temp. camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
                         ],
@@ -98,6 +89,7 @@ final class Protocoles
                         'code' => 'B',
                         'nom' => 'Périmés',
                         'regle' => 'groupe_libre',
+                        'presentation' => 'releve',
                         'actions' => [
                             ['code' => 'photo_temp_vitrine', 'bloc' => 'photo', 'libelle' => 'Température vitrine', 'libelle_court' => 'Temp. vitrine', 'libelle_fiche' => 'Vitrine', 'obligatoire' => true, 'temperature' => true],
                             ['code' => 'photo_vitrine_avant', 'bloc' => 'photo', 'libelle' => 'Vitrine avant', 'libelle_court' => 'Vitrine avant', 'libelle_fiche' => 'Avant', 'obligatoire' => true, 'temperature' => false],
@@ -110,8 +102,10 @@ final class Protocoles
                         'code' => 'C',
                         'nom' => 'Mise en rayon',
                         'regle' => 'groupe_libre',
+                        'presentation' => 'bl',
                         'actions' => [
-                            ['code' => 'photo_rayon', 'bloc' => 'photo', 'libelle' => 'Vitrine après mise en rayon', 'libelle_court' => 'Mise en rayon', 'libelle_fiche' => 'Mise en rayon', 'obligatoire' => true, 'temperature' => false],
+                            ['code' => 'photo_rayon', 'bloc' => 'photo', 'libelle' => 'Vitrine après mise en rayon', 'libelle_court' => 'Mise en rayon', 'libelle_fiche' => 'Mise en rayon', 'obligatoire' => true, 'temperature' => false,
+                                'titre_photo' => 'PHOTO APRÈS MISE EN RAYON', 'invite_photo' => 'Prendre la photo de la vitrine'],
                             ['code' => 'bl', 'bloc' => 'liste_bl_modifiable', 'libelle' => 'Bon de livraison', 'obligatoire' => true],
                         ],
                     ],
@@ -137,6 +131,7 @@ final class Protocoles
                         'code' => 'A',
                         'nom' => 'Arrivée',
                         'regle' => 'ouverture',
+                        'presentation' => 'arrivee',
                         'actions' => [
                             ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température du camion', 'libelle_court' => 'Temp. camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
                         ],
@@ -145,6 +140,7 @@ final class Protocoles
                         'code' => 'B',
                         'nom' => 'Dépose',
                         'regle' => 'sequence',
+                        'presentation' => 'bl',
                         'actions' => [
                             ['code' => 'photo_cartons', 'bloc' => 'photo', 'libelle' => 'Photo des cartons', 'libelle_court' => 'Cartons', 'libelle_fiche' => 'Cartons', 'obligatoire' => true, 'temperature' => false],
                             ['code' => 'bl', 'bloc' => 'liste_bl_modifiable', 'libelle' => 'Bon de livraison', 'obligatoire' => true],
@@ -259,9 +255,11 @@ final class Protocoles
                 }
                 $codesActions[$codeAction] = true;
                 $bloc = (string) ($action['bloc'] ?? '');
-                if (!in_array($bloc, self::BLOCS_CONNUS, true)) {
+                $classe = Blocs\Registre::classe($bloc);
+                if ($classe === null) {
                     throw new \InvalidArgumentException('Bloc inconnu : ' . $bloc);
                 }
+                $classe::valider($action);
                 $si = $action['si'] ?? null;
                 if ($si !== null) {
                     $cible = is_array($si) ? ($si['etape'] ?? '') . ':' . ($si['action'] ?? '') : '';

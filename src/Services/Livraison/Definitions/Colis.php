@@ -13,6 +13,7 @@ final class Colis
             'chargement_colis' => [
                 'code' => 'chargement_colis',
                 'nom' => 'Chargement au dépôt',
+                'presentation' => 'cartes',
                 'aide' => null,
                 'aide_etapes' => [],
                 'etapes' => [[
@@ -83,6 +84,7 @@ final class Colis
         return [
             'code' => $code,
             'nom' => $nom,
+            'presentation' => 'cartes',
             'aide' => null,
             'aide_etapes' => [],
             'etapes' => [
@@ -98,6 +100,7 @@ final class Colis
                     'code' => 'B',
                     'nom' => 'Remise',
                     'regle' => 'sequence',
+                    'libelle_validation' => 'Valider la remise',
                     'actions' => [
                         ['code' => 'mode', 'bloc' => 'choix', 'libelle' => 'Mode de remise', 'obligatoire' => true, 'options' => $options],
                         ['code' => 'precision', 'bloc' => 'texte', 'libelle' => 'Nom du voisin, du relais ou endroit exact', 'obligatoire' => true, 'si' => self::siMode($precision)],
