@@ -172,6 +172,20 @@ function reglagesActivite() {
     resultat.fiches_conservation_ans = donnees.fiches_conservation_ans;
     if (Object.keys(controlesModifies).length) resultat.controles = { ...controlesModifies };
   }
+  const bord = actionsDuBloc('bordereau')[0];
+  if (bord) {
+    const enl = actionsDuBloc('scan_unites').find((a) => a.mode === 'enlevement');
+    const dep = actionsDuBloc('scan_unites').find((a) => a.mode === 'depot');
+    resultat.collecte = {
+      ...(enl ? { scan_unites_attendues: enl.scan_unites_attendues !== false, imprevues: enl.imprevues !== false } : {}),
+      ...(dep ? { depot_obligatoire: dep.obligatoire !== false, prevenir_bureau: dep.prevenir_bureau !== false } : {}),
+      envoi_email: bord.envoi_email !== false,
+      photos_pdf: Boolean(bord.photos_pdf),
+    };
+    if (Array.isArray(donnees.activite_def?.motifs_echec)) {
+      resultat.motifs_echec = donnees.activite_def.motifs_echec;
+    }
+  }
   return resultat;
 }
 
@@ -741,6 +755,85 @@ function construireControles() {
   ];
 }
 
+/** V1.7.0.5 — Écran EB5 : paramètres de l'activité collecte (détecté par le bloc `bordereau`). */
+function construireCollecte() {
+  const enl = actionsDuBloc('scan_unites').find((a) => a.mode === 'enlevement');
+  const dep = actionsDuBloc('scan_unites').find((a) => a.mode === 'depot');
+  const bord = actionsDuBloc('bordereau')[0];
+  const photoEns = actionsDuBloc('photo').find((a) => a.code === 'photo_ensemble');
+
+  const rang = (libelle, actif, onToggle) => el('div', { className: 'lv-row' }, [
+    el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: libelle })]),
+    interrupteur(Boolean(actif), libelle, () => {
+      onToggle();
+      planifierSauvegarde();
+    }),
+  ]);
+
+  const motifs = Array.isArray(donnees.activite_def?.motifs_echec) ? donnees.activite_def.motifs_echec : [];
+  const pucesMotifs = motifs
+    .filter((m) => String(m.id) !== 'other' && String(m.label).toLowerCase() !== 'autre')
+    .map((m) => el('button', {
+      type: 'button',
+      className: 'lv-chip co-chip en-motif-chip',
+      attrs: { 'aria-label': `Retirer ${m.label}` },
+      on: {
+        click: () => {
+          donnees.activite_def.motifs_echec = motifs.filter((x) => x !== m);
+          planifierSauvegarde();
+        },
+      },
+    }, [document.createTextNode(`${m.label} ×`)]));
+
+  if (motifs.length < 10) {
+    pucesMotifs.push(el('button', {
+      type: 'button',
+      className: 'lv-chip co-chip en-motif-ajout',
+      text: '+ Ajouter',
+      on: {
+        click: () => {
+          const saisie = window.prompt('Nouveau motif d’échec (1 à 40 caractères) :', '');
+          const propre = String(saisie ?? '').trim().slice(0, 40);
+          if (!propre) return;
+          if (motifs.some((x) => x.label.toLowerCase() === propre.toLowerCase())) {
+            notifierBureau('Ce motif existe déjà.', { ton: 'danger' });
+            return;
+          }
+          const sansAutre = motifs.filter((x) => x.id !== 'other' && x.label.toLowerCase() !== 'autre');
+          donnees.activite_def.motifs_echec = [...sansAutre, { id: '', label: propre }, { id: 'other', label: 'Autre' }];
+          planifierSauvegarde();
+        },
+      },
+    }));
+  }
+
+  return [
+    el('p', { className: 'lv-cap', text: 'À L’ENLÈVEMENT' }),
+    el('div', { className: 'lv-card' }, [
+      enl ? rang('Scan de chaque unité attendue', enl.scan_unites_attendues !== false, () => { enl.scan_unites_attendues = !(enl.scan_unites_attendues !== false); }) : null,
+      enl ? rang('Unités imprévues acceptées', enl.imprevues !== false, () => { enl.imprevues = !(enl.imprevues !== false); }) : null,
+      photoEns ? rang('Photo de l’ensemble', photoEns.obligatoire !== false, () => { photoEns.obligatoire = !(photoEns.obligatoire !== false); }) : null,
+      el('div', { className: 'lv-row' }, [
+        el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: 'Signature de l’expéditeur' })]),
+        el('span', { className: 'lv-tag t-g', text: 'Toujours exigée' }),
+      ]),
+    ].filter(Boolean)),
+    el('p', { className: 'lv-cap', text: 'AU RETOUR' }),
+    el('div', { className: 'lv-card' }, [
+      dep ? rang('Déchargement au dépôt obligatoire', dep.obligatoire !== false, () => { dep.obligatoire = !(dep.obligatoire !== false); }) : null,
+      dep ? rang('Bureau prévenu si une unité manque', dep.prevenir_bureau !== false, () => { dep.prevenir_bureau = !(dep.prevenir_bureau !== false); }) : null,
+    ].filter(Boolean)),
+    el('p', { className: 'lv-cap', text: 'BORDEREAU' }),
+    el('div', { className: 'lv-card' }, [
+      bord ? rang('Envoyé par e-mail à l’expéditeur', bord.envoi_email !== false, () => { bord.envoi_email = !(bord.envoi_email !== false); }) : null,
+      bord ? rang('Photos jointes au PDF', Boolean(bord.photos_pdf), () => { bord.photos_pdf = !bord.photos_pdf; }) : null,
+    ].filter(Boolean)),
+    el('p', { className: 'lv-cap', text: 'MOTIFS D’ÉCHEC' }),
+    el('div', { className: 'en-motifs-wrap' }, pucesMotifs),
+    carteConservation(),
+  ];
+}
+
 function dessiner(root) {
   clear(root);
 
@@ -777,6 +870,11 @@ function dessiner(root) {
   }
   if (actionsDuBloc('reserves').length) {
     corps.append(...construireAttente(), ...construireContenants(), ...construireTypesReserve(), ...construireControlesPalettes(), carteConservation());
+    root.append(tb, corps);
+    return;
+  }
+  if (actionsDuBloc('bordereau').length) {
+    corps.append(...construireCollecte());
     root.append(tb, corps);
     return;
   }

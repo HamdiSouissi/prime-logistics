@@ -43,7 +43,7 @@ import {
   marquerToutLu,
 } from './menubar-notifs.js';
 import { dateLocaleIso } from './ui/format.js';
-import { etatModule, motUnite, titreUnite, uniteActivite } from './activite-config.js';
+import { activiteCourante, estOuvert, estSensCollecte, etatModule, motUnite, titreUnite, uniteActivite } from './activite-config.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
@@ -1505,7 +1505,7 @@ function majIndicateursDirect() {
   uiDroite.livresBtn.hidden = r.total === 0;
   if (r.total > 0) {
     uiDroite.livresNum.textContent = String(r.livres);
-    uiDroite.livresTot.textContent = `/${r.total}`;
+    uiDroite.livresTot.textContent = estSensCollecte() ? `/${r.total} ${motUnite(r.total)} enlevées` : `/${r.total}`;
     const rempli = Math.round((37.7 * r.livres / r.total) * 10) / 10;
     if (uiDroite.livresArc) {
       uiDroite.livresArc.style.display = r.livres === 0 ? 'none' : '';
@@ -2032,7 +2032,7 @@ export function majBarreMenus(state = null, compteurs = null) {
     } else if (entree.id === 'colis') {
       entree.wrap.hidden = !colisMenuAutorise();
       const titre = entree.wrap.querySelector('button');
-      if (titre) titre.textContent = titreUnite();
+      if (titre) titre.textContent = estOuvert('demandes') ? (activiteCourante().nom_court || 'Collectes') : titreUnite();
     } else if (entree.id === 'consignes') {
       entree.wrap.hidden = !consignesMenuAutorise();
     }

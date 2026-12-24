@@ -9,7 +9,7 @@ import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
-import { accord, estOuvert, estUniteFaite, motUnite, titreUnite } from './activite-config.js';
+import { accord, estOuvert, estSensCollecte, estUniteFaite, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { encadreNouveau, ouvrirSignalement } from './screens/signalements.js';
@@ -521,7 +521,52 @@ function colisDeTournees(tours) {
   return [...parCode.values()];
 }
 
+let dernieresTournees = [];
 const nbRemis = (colis) => colis.filter((c) => estUniteFaite(c)).length;
+
+/** Arrêts à venir dont l'arrivée prévue (retard compris) dépasse la fin du créneau. */
+function creneauxEnDanger(liste) {
+  const maintenant = new Date();
+  const baseJour = `${maintenant.getFullYear()}-${String(maintenant.getMonth() + 1).padStart(2, '0')}-${String(maintenant.getDate()).padStart(2, '0')}`;
+  const enDanger = [];
+  for (const tour of liste) {
+    if (tour.statut !== 'en_cours') continue;
+    const retardMin = Math.max(0, Number(tour.ecart_min) || 0);
+    for (const a of tour.arrets ?? []) {
+      if (a.statut !== 'a_venir' || !a.creneau_fin) continue;
+      const finMs = Date.parse(`${baseJour}T${String(a.creneau_fin).slice(0, 5)}:00`);
+      if (!Number.isFinite(finMs)) continue;
+      const baseArr = a.arrivee_prevue ? Date.parse(String(a.arrivee_prevue).replace(' ', 'T')) : NaN;
+      const prevuMs = Number.isFinite(baseArr) ? baseArr + retardMin * 60000 : (maintenant.getTime() + retardMin * 60000);
+      if (prevuMs > finMs) {
+        enDanger.push({ tour, arret: a, finMs, prevuMs });
+      }
+    }
+  }
+  return enDanger.sort((x, y) => x.finMs - y.finMs);
+}
+
+/** Encadré EB7 « Créneau en danger » (recalculé à chaque minute, même sur 304). */
+function encadreCreneauDanger(liste) {
+  const dangers = creneauxEnDanger(liste);
+  if (!dangers.length) return null;
+  const { arret, prevuMs } = dangers[0];
+  const prevuH = formatHeure24(new Date(prevuMs));
+  const finH = String(arret.creneau_fin).slice(0, 5);
+  const suite = dangers.length > 1 ? ` · et ${dangers.length - 1} autre${dangers.length - 1 > 1 ? 's' : ''}` : '';
+  const tel = String(arret.telephone ?? '').trim();
+  return el('div', { className: 'lv-card en-creneau-danger', attrs: { 'data-en-danger': '1' } }, [
+    el('div', { className: 'lv-grow' }, [
+      el('div', { className: 'pa-fort', text: 'Créneau en danger' }),
+      el('div', { className: 'lv-sub', text: `${arret.nom} · limite ${finH}, prévu ${prevuH}${suite}` }),
+    ]),
+    tel ? el('a', {
+      className: 'lv-pill lv-pill--w en-btn-prevenir',
+      attrs: { href: `tel:${tel.replace(/\s+/g, '')}` },
+      text: 'Prévenir',
+    }) : null,
+  ]);
+}
 
 function etatColis(tour) {
   if (tour.statut === 'terminee') return el('span', { className: 'lv-tag t-n', text: 'Terminée' });
@@ -691,11 +736,17 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour, signalements = [],
   const cartes = [...enCours, ...pasParties].map((tour) => carteTourneeColis(tour, onClickTour ? () => onClickTour(tour) : null, attendent.has(String(tour.id))));
   const reservesDuJour = reserves ? signalements.filter((s) => s.type === 'reserve'
     && new Date(String(s.releve_le).replace(' ', 'T')).toDateString() === aujourdhui) : [];
+  const collecte = estSensCollecte();
+  const totalEchecs = liste.reduce((s, t) => s + Number(t.compteurs?.echecs || 0), 0);
   return [
     el('div', { className: 'gc co-chiffres co-direct__chiffres' }, reserves ? [
       chiffre(`${titreUnite()} ${accord('remis', 'livrées')}`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
       chiffre('Réserves', String(reservesDuJour.length), reservesDuJour.length ? 'is-brun' : ''),
       chiffre('Attente du jour', dureeAttente(attenteDuJour(donnees))),
+    ] : collecte ? [
+      chiffre('Unités enlevées', `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
+      chiffre('Échecs', String(totalEchecs), totalEchecs ? 'is-rouge' : ''),
+      chiffre('En cours', String(enCours.length)),
     ] : [
       chiffre(`${titreUnite()} ${accord('remis', 'livrées')}`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
       avecSignalements
@@ -704,6 +755,7 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour, signalements = [],
       chiffre('En cours', String(enCours.length)),
     ]),
     horsLigne ? bandeauHorsLigne() : null,
+    collecte ? encadreCreneauDanger(liste) : null,
     avecSignalements ? encadreNouveau(signalements, null, (id) => void ouvrirSignalement(id, apresAlerteVue)) : null,
     reserves ? encadreAttente(donnees) : null,
     cartes.length > 0 ? el('div', { className: 'co-titre' }, [el('span', { text: 'TOURNÉES EN COURS' })]) : null,
@@ -973,6 +1025,7 @@ export async function chargerEnDirect({ fenetre = hoteFenetre, onClickTour = cli
     if (!horsLigne) {
       dernierSuccesLf = formatHeure24(new Date());
     }
+    dernieresTournees = liste;
     const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour, signalements: data?.signalements ?? [], donnees: data });
     fenetre.replaceChildren(...contenu);
     dejaCharge = true;
@@ -1030,6 +1083,17 @@ export function demarrerEnDirect({ fenetre, onClickTour, onCharge }) {
   minuteur = globalThis.setInterval(() => {
     if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre?.isConnected) return;
     void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour, onCharge: surCharge });
+    // Recalcul local « Créneau en danger » même si le serveur renvoie 304.
+    if (estSensCollecte() && dernieresTournees.length && hoteFenetre?.isConnected) {
+      const ancien = hoteFenetre.querySelector('[data-en-danger]');
+      const nouveau = encadreCreneauDanger(dernieresTournees);
+      if (ancien && nouveau) ancien.replaceWith(nouveau);
+      else if (ancien && !nouveau) ancien.remove();
+      else if (!ancien && nouveau) {
+        const kpi = hoteFenetre.querySelector('.co-direct__chiffres');
+        if (kpi) kpi.after(nouveau);
+      }
+    }
   }, 20000);
 
   globalThis.document?.addEventListener('visibilitychange', quandVisibilite);
@@ -1046,6 +1110,7 @@ export function arreterEnDirect() {
   globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);
   globalThis.document?.removeEventListener('pl:alerte-vue', apresAlerteVue);
   hoteFenetre = null;
+  dernieresTournees = [];
   clickTour = null;
   surCharge = null;
   cacherNotificationEchec();

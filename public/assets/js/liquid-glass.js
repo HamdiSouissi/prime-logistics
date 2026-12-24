@@ -44,7 +44,7 @@ import {
   attacherGlisserNotification,
   attacherInteractionsDock,
 } from './lg-animations.js';
-import { etatModule, titreUnite } from './activite-config.js';
+import { activiteCourante, estOuvert, etatModule, titreUnite } from './activite-config.js';
 
 /** Écrans présentés dans la fenêtre « bureau » (design LG). */
 export const ECRANS_BUREAU = new Set([
@@ -447,9 +447,10 @@ function majVisibiliteProduitsDock() {
   const colis = dock.querySelector('.di[data-cle="colis"]');
   if (colis) {
     colis.hidden = !getConfigLivraison()?.activite || etatModule('unites') === 'absent';
-    // Le nom suit l'unité de l'activité : « Colis », « Bacs ».
-    colis.setAttribute('aria-label', titreUnite());
-    for (const noeud of colis.childNodes) if (noeud.nodeType === Node.TEXT_NODE) noeud.textContent = titreUnite();
+    // Le nom suit l'activité (« Collectes ») ou l'unité (« Colis », « Bacs », « Palettes »).
+    const libDock = estOuvert('demandes') ? (activiteCourante().nom_court || 'Collectes') : titreUnite();
+    colis.setAttribute('aria-label', libDock);
+    for (const noeud of colis.childNodes) if (noeud.nodeType === Node.TEXT_NODE) noeud.textContent = libDock;
   }
   const consignes = dock.querySelector('.di[data-cle="consignes"]');
   // Avec des réserves (palettes), les soldes sont l'onglet « Supports » : pas d'icône en double.

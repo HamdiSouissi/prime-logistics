@@ -640,6 +640,10 @@ async function ouvrirFeuilleAjout(unite = null) {
 }
 
 export function ouvrirAjoutColis() {
+  if (estOuvert('demandes')) {
+    void import('./collecte-bureau.js').then((m) => m.ouvrirDemandeForm(null));
+    return;
+  }
   void ouvrirFeuilleAjout(null);
 }
 
@@ -830,6 +834,10 @@ function vueJour() {
 }
 
 export function renderColis(root) {
+  if (estOuvert('demandes')) {
+    void import('./collecte-bureau.js').then((m) => m.renderCollectesBureau(root));
+    return;
+  }
   racine = root;
   dessiner();
   if (Date.now() - chargeLe > 15000 && getState().screen === SCREENS.COLIS) void charger();
