@@ -23,7 +23,7 @@ import { enseigneColor, enseigneLabel, synchroniserCarnetLieux } from '../v11.js
 import {
   confirmerArchivagePoint, confirmerSuppressionPoint, construireSectionArchives, creerActionsArchive, reactiverPoint,
 } from '../ui/lg-archived-places.js';
-import { aEnseigne, libelleTypePoint } from '../activite-config.js';
+import { aEnseigne, etatModule, libelleTypePoint } from '../activite-config.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -587,6 +587,16 @@ function renderFichePoint(root, lieuInitial, onRetour) {
         on: { click: () => { ouvrirDeplacementDepuisFiche(); } },
       }),
     ]));
+    if (etatModule('consignes') === 'ouvert') {
+      body.append(el('div', { className: 'gc' }, [
+        el('button', {
+          type: 'button',
+          className: 'row',
+          text: 'Voir ses consignes',
+          on: { click: () => void import('./consignes.js').then((m) => m.ouvrirConsignesClient(etat.id)) },
+        }),
+      ]));
+    }
     body.append(el('div', { className: 'gc pt-danger-gc' }, [
       el('button', {
         type: 'button',

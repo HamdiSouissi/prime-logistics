@@ -795,6 +795,7 @@ const MENUS_GAUCHE = [
   { id: 'tournees', titre: 'Tournées', items: itemsMenuTournees },
   { id: 'points', titre: 'Points', items: itemsMenuPoints },
   { id: 'produits', titre: 'Produits', items: itemsMenuProduits },
+  { id: 'consignes', titre: 'Consignes', items: itemsMenuConsignes },
   { id: 'colis', titre: 'Colis', items: itemsMenuColis },
   { id: 'affichage', titre: 'Affichage', items: itemsMenuAffichage },
   { id: 'fenetre', titre: 'Fenêtre', items: itemsMenuFenetre },
@@ -2006,6 +2007,16 @@ function itemsMenuColis() {
   ];
 }
 
+function consignesMenuAutorise() {
+  return produitsMenuAutorise() && etatModule('consignes') !== 'absent';
+}
+
+function itemsMenuConsignes() {
+  if (!consignesMenuAutorise()) return [];
+  if (etatModule('consignes') === 'verrouille') return [entreeVerrouillee('Consignes', 'preuves')];
+  return [{ libelle: 'Voir les consignes', action: () => setState({ screen: SCREENS.CONSIGNES }) }];
+}
+
 /** Met à jour la visibilité et l'état de la barre de menus. */
 export function majBarreMenus(state = null, compteurs = null) {
   if (compteurs) derniersCompteurs = compteurs;
@@ -2020,6 +2031,8 @@ export function majBarreMenus(state = null, compteurs = null) {
       entree.wrap.hidden = !okProduits;
     } else if (entree.id === 'colis') {
       entree.wrap.hidden = !colisMenuAutorise();
+    } else if (entree.id === 'consignes') {
+      entree.wrap.hidden = !consignesMenuAutorise();
     }
   }
 

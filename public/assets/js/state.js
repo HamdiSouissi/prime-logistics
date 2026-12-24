@@ -37,6 +37,7 @@ export const SCREENS = {
   PARAMETRES_LIVRAISON: 'parametreslivraison',
   PRODUITS: 'produits',
   COLIS: 'colis',
+  CONSIGNES: 'consignes',
   PREPARATION: 'preparation',
 };
 

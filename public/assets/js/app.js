@@ -84,6 +84,7 @@ const SOURCES = {
   parametreslivraison: () => import('./screens/parametres-livraison.js'),
   produits: () => import('./screens/produits.js'),
   colis: () => import('./screens/colis.js'),
+  consignes: () => import('./screens/consignes.js'),
   preparation: () => import('./screens/preparation.js'),
   planningActions: () => import('./planning-actions.js'),
   liveDirect: () => import('./live-direct.js'),
@@ -113,13 +114,14 @@ const MODULES_ECRAN = {
   [SCREENS.REPARTITION]: ['repartition'], [SCREENS.TOURNEE_LIBRE]: ['tourneelibre'],
   [SCREENS.HISTORIQUE]: ['historique'], [SCREENS.ACTIVITE]: ['activite'],
   [SCREENS.PARAMETRES_LIVRAISON]: ['parametreslivraison'], [SCREENS.PRODUITS]: ['produits'], [SCREENS.COLIS]: ['colis'],
+  [SCREENS.CONSIGNES]: ['consignes'],
   [SCREENS.PREPARATION]: ['preparation'],
 };
 /** Écrans du Dock par rôle : jamais ceux d'un autre rôle. */
 function modulesDuRole() {
   const role = getUtilisateur()?.role ?? null;
   if (role === 'admin' || role === 'dispatcher') {
-    return ['tourtypes', 'planningActions', 'planning', 'bureau', 'liveDirect', 'statistiques', 'historique', 'repartition', 'produits', 'colis', 'equipe', 'settings', 'importreview'];
+    return ['tourtypes', 'planningActions', 'planning', 'bureau', 'liveDirect', 'statistiques', 'historique', 'repartition', 'produits', 'colis', 'consignes', 'equipe', 'settings', 'importreview'];
   }
   if (role === 'preparateur') return ['preparation', 'settings'];
   if (role === 'chauffeur') return ['settings', 'history', 'envois', 'historiqueChauffeur', 'add', 'summary', 'failure'];
@@ -258,6 +260,7 @@ const roots = {
   parametreslivraison: document.getElementById('parametreslivraison-screen'),
   produits: document.getElementById('produits-screen'),
   colis: document.getElementById('colis-screen'),
+  consignes: document.getElementById('consignes-screen'),
   offline: document.getElementById('offline-banner'),
   install: document.getElementById('install-root'),
   island: document.getElementById('island-root'),
@@ -786,6 +789,7 @@ function render() {
   if (roots.parametreslivraison) masquerSiNonSortant(roots.parametreslivraison, state.screen !== SCREENS.PARAMETRES_LIVRAISON);
   if (roots.produits) masquerSiNonSortant(roots.produits, state.screen !== SCREENS.PRODUITS);
   if (roots.colis) masquerSiNonSortant(roots.colis, state.screen !== SCREENS.COLIS);
+  if (roots.consignes) masquerSiNonSortant(roots.consignes, state.screen !== SCREENS.CONSIGNES);
   roots.offline.hidden = !state.offline && actionsEnAttente === 0;
 
   clear(roots.loading);
@@ -845,6 +849,8 @@ function render() {
   }
   if (state.screen === SCREENS.COLIS && roots.colis) safeRender(() => mod.colis.renderColis(roots.colis));
   else mod.colis?.quitterColis?.();
+  if (state.screen === SCREENS.CONSIGNES && roots.consignes) safeRender(() => mod.consignes.renderConsignes(roots.consignes));
+  else mod.consignes?.quitterConsignes?.();
   if (state.screen === SCREENS.REPARTITION) safeRender(() => mod.repartition.renderRepartition(roots.repartition, state));
   if (state.screen !== SCREENS.REPARTITION) mod.repartition?.quitterRepartition();
   if (state.screen === SCREENS.TOURNEE_LIBRE && roots.tourneelibre) safeRender(() => mod.tourneelibre.renderTourneeLibre(roots.tourneelibre, state));
