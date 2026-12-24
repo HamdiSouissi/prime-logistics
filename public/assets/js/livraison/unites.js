@@ -160,14 +160,28 @@ export function lectureReussie(tour) {
   return lues.has(cleTournee(tour));
 }
 
+/**
+ * L'écran peut tenir un colis lu avant une relecture du serveur : la modification va aussi
+ * à celui de la liste courante (même identifiant, sinon même code), sans quoi elle serait perdue.
+ */
+function modifier(tour, unite, champs) {
+  const liste = unitesTour(tour);
+  const courante = liste.find((u) => u.id === unite.id) ?? liste.find((u) => u.code === unite.code);
+  Object.assign(unite, champs);
+  if (courante && courante !== unite) Object.assign(courante, champs);
+}
+
 /** Change le statut d'un colis (et son motif éventuel). */
 export async function majUnite(tour, unite, champs) {
   const cle = cleTournee(tour);
   if (!cle) return;
   // Un colis pointé ici est dans ce camion.
-  Object.assign(unite, { motif: null, note: null, autre_camion: false }, champs, { local: true, statut_le: new Date().toISOString() });
-  // Rechargé : il n'est plus « rendu au dépôt ».
-  if (champs.statut === 'charge') unite.rendu_le = null;
+  modifier(tour, unite, {
+    motif: null, note: null, autre_camion: false, ...champs,
+    // Rechargé : il n'est plus « rendu au dépôt ».
+    ...(champs.statut === 'charge' ? { rendu_le: null } : {}),
+    local: true, statut_le: new Date().toISOString(),
+  });
   await enregistrer(cle, unitesTour(tour));
 }
 
@@ -175,7 +189,7 @@ export async function majUnite(tour, unite, champs) {
 export async function completerUnite(tour, unite, champs) {
   const cle = cleTournee(tour);
   if (!cle) return;
-  Object.assign(unite, champs, { local: true });
+  modifier(tour, unite, { ...champs, local: true });
   await enregistrer(cle, unitesTour(tour));
 }
 
@@ -184,7 +198,7 @@ export async function rendreUnites(tour, unites) {
   const cle = cleTournee(tour);
   if (!cle || !unites.length) return;
   const rendu_le = new Date().toISOString();
-  for (const unite of unites) unite.rendu_le = rendu_le;
+  for (const unite of unites) modifier(tour, unite, { rendu_le });
   await enregistrer(cle, unitesTour(tour));
   const { enregistrerOperation } = await import('./envoi.js');
   // Les codes retrouvent un bac dont l'identifiant du téléphone diffère de celui du serveur.

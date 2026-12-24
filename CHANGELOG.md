@@ -2,7 +2,7 @@
 
 ## [1.7.0.4] — correctifs après relecture — 2026-12-24
 
-Assets en `v276`. Aucune migration nouvelle. Non testée.
+Assets en `v277`. Aucune migration nouvelle. Non testée.
 
 - Palettes du jour : le chiffre « Réserves », l'étiquette « Avec réserve » et le filtre portent sur toutes les réserves des tournées du jour, plus seulement la première page.
 - Une tournée planifiée ne s'affiche plus « Tournée libre » (réserves, fiche de livraison, signalements, palettes, En direct, historique).
@@ -11,6 +11,7 @@ Assets en `v276`. Aucune migration nouvelle. Non testée.
 - À replanifier : accords des textes des palettes.
 - Livraison : l'en-tête affiche « Sans quai » après « Pas de quai ici ».
 - Scan SSCC : les caractères de contrôle placés par certains lecteurs sont ignorés.
+- Téléphone : un changement de statut n'est plus perdu quand le serveur vient d'être relu (colis, bacs, palettes).
 
 ## [1.7.0.4] — 2026-12-24
 
