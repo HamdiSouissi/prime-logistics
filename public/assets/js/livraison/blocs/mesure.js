@@ -52,7 +52,7 @@ function saisie(action, valeur, surSaisie, { grande = true } = {}) {
 }
 
 function etiquette(action, valeur, absent = false) {
-  if (absent) return el('span', { className: 'lv-tag t-n', text: 'Absent' });
+  if (absent) return el('span', { className: 'lv-tag t-n', text: 'Aucun produit' });
   const haut = depasse(action, valeur);
   const tag = el('span', {
     className: `lv-tag ${haut ? 't-r' : 't-g'}`,
@@ -310,7 +310,7 @@ export default {
       genre: 'temperature',
       libelle: action.libelle,
       seuil: `Seuil ${formaterMesure(Number(action.seuil_max))} °C`,
-      valeur: rep.absent ? 'Absent' : `${formaterMesure(rep.valeur)} °C`,
+      valeur: rep.absent ? 'Aucun produit' : `${formaterMesure(rep.valeur)} °C`,
       haut,
       suite: haut ? [libelleDecision(action, rep.decision), rep.note].filter(Boolean).join(' · ') : '',
       mediaId: rep.media_id ?? null,
