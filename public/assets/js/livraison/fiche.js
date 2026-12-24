@@ -1164,7 +1164,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   tb.style.height = '52px';
 
   const entete = el('div', { className: 'co-fb__tete' }, [
-    badgeNumero(point),
+    el('span', { className: 'co-fb__num', text: String(numeroArret(arret)), attrs: { 'aria-hidden': 'true' } }),
     el('div', { className: 'co-fb__qui' }, [
       el('div', { className: 'co-fb__nom', text: point.nom || 'Point' }),
       el('div', { className: 'co-fb__adresse', text: [point.adresse, type].filter(Boolean).join(' · ') }),

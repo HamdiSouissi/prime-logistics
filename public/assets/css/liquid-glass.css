@@ -13495,3 +13495,10 @@ body.role-bureau [data-ecran="endirect"] .sd-card.co-tour{display:flex;flex-dire
 .co-fb__motif{font-size:12.5px;color:#545458;margin-top:3px}
 .co-fb__pied{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:12px 18px;border-top:.5px solid rgba(0,0,0,.12);flex:none}
 .co-fb__pied .lv-pill{flex:none;min-height:40px}
+.co-direct__chiffres,.co-fb .co-chiffres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.co-direct__chiffres>div,.co-fb .co-chiffres>div{padding:9px 12px;min-width:0}
+.co-direct__chiffres>div+div,.co-fb .co-chiffres>div+div{border-left:.5px solid rgba(0,0,0,.12)}
+.co-direct__chiffres small{display:block;font-size:12px;color:#545458}
+.co-direct__chiffres b{display:block;font-size:18px;font-weight:700;color:#1C1C1E;font-variant-numeric:tabular-nums}
+.co-direct__chiffres b.is-vert{color:#1E6B32}
+.co-fb__num{width:44px;height:44px;border-radius:22px;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;background:#1C1C1E}
