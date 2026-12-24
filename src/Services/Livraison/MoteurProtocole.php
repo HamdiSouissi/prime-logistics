@@ -70,7 +70,7 @@ final class MoteurProtocole
             return [];
         }
 
-        $contexte = new Blocs\Contexte($lignes, $arretsTournee, $mediasDeclares, $unites);
+        $contexte = new Blocs\Contexte($lignes, $arretsTournee, $mediasDeclares, $unites, $reponses);
         $manquantes = [];
         $repEtape = is_array($reponses[$etape] ?? null) ? $reponses[$etape] : [];
 

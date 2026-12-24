@@ -121,10 +121,23 @@ function ouvrirRechercheAjoutBl(contexte) {
   requestAnimationFrame(() => champ.focus());
 }
 
+/** Après un refus pour température (action « refus »), une ligne au moins porte le motif prévu. */
+export function produitsRefusesAttendus(action, reponses) {
+  const refus = action?.refus;
+  if (!refus) return false;
+  return Object.values(reponses?.[refus.etape] ?? {}).some((r) => r?.decision === 'refuse');
+}
+
+function refusRespecte(action, contexte) {
+  if (!produitsRefusesAttendus(action, contexte?.reponses)) return true;
+  return (contexte.lignes ?? []).some((l) => l.type === 'bl' && l.motif === action.refus.motif);
+}
+
 export default {
   type: 'liste_bl_modifiable',
 
   satisfait(action, reponse, contexte) {
+    if (!refusRespecte(action, contexte)) return false;
     const bl = (contexte?.lignes || []).filter((l) => l.type === 'bl');
     if (bl.length === 0) return false;
     return bl.every((l) => {

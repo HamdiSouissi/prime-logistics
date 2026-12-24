@@ -27,7 +27,7 @@ final class Activites
         return [
             self::produitsFrais(),
             self::colis(),
-            self::aVenir('chr', 'Restauration / CHR', 'Livraison de restaurants et cafés', 'Établissement ouvert', 'Dépose sans présence'),
+            self::restauration(),
             self::aVenir('pharmacie', 'Pharmacie & santé', 'Officines, chaîne du froid', 'Officine', 'Établissement de soins'),
             self::aVenir('palettes', 'Messagerie palettes', 'Palettes et quais de livraison', 'Quai', 'Sans quai (hayon)'),
             self::aVenir('collecte', 'Collecte & enlèvement', 'Ramassage chez le client', 'Professionnel', 'Particulier'),
@@ -106,6 +106,7 @@ final class Activites
             ],
             'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
             'motifs_echec' => self::MOTIFS_ECHEC,
+            'motifs_proteges' => [],
             'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false, 'consignes' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
@@ -148,6 +149,7 @@ final class Activites
                 ['id' => 'other', 'label' => 'Autre'],
             ],
             'variantes' => [],
+            'motifs_proteges' => [],
             'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false],
             'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
             'type_defaut' => 'boutique',
@@ -159,6 +161,52 @@ final class Activites
                 'Import d’un fichier de colis et ajout manuel',
             ],
             'inclus_fonctions' => ['preuves', 'preuves', 'preuves', 'preuves', 'preuves'],
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private static function restauration(): array
+    {
+        return [
+            'code' => 'chr',
+            'nom' => 'Restauration / CHR',
+            'nom_court' => 'Restauration',
+            'sous' => 'Livraison de restaurants et cafés',
+            'disponible' => true,
+            'types' => [
+                'magasin' => ['nom' => 'Établissement ouvert', 'duree' => 10],
+                'boutique' => ['nom' => 'Dépose sans présence', 'duree' => 6],
+            ],
+            'enseigne' => false,
+            'protocoles' => [
+                'chargement' => 'chargement_chr',
+                'magasin' => 'chr_ouvert',
+                'boutique' => 'chr_sans_presence',
+            ],
+            // Même déroulé en Pro et en Frais & Magasins : la préparation seule reste cadenassée.
+            'variantes' => [],
+            'motifs_bl' => ['Manquant', 'Abîmé', 'DLC trop courte', 'Température', 'Refusé', 'Autre'],
+            // Le refus pour température s'appuie sur ce motif : il ne se supprime pas.
+            'motifs_proteges' => ['Température'],
+            'motifs_echec' => [
+                ['id' => 'absent', 'label' => 'Absent'],
+                ['id' => 'closed', 'label' => 'Fermé'],
+                ['id' => 'address', 'label' => 'Adresse introuvable'],
+                ['id' => 'access', 'label' => 'Accès impossible'],
+                ['id' => 'refused', 'label' => 'Refusé'],
+                ['id' => 'other', 'label' => 'Autre'],
+            ],
+            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => true, 'unites' => false, 'consignes' => true],
+            'unite' => self::CAGETTE,
+            'type_defaut' => 'magasin',
+            'inclus' => [
+                'Températures froid et surgelé, avec seuils réglables',
+                'Bon de livraison modifiable avec motif',
+                'Consignes livrées, reprises et solde par client',
+                'Dépose sans présence, avec deux photos',
+                'Signature, livraison verrouillée',
+            ],
+            'inclus_fonctions' => ['preuves', 'produits_saisie', 'preuves', 'preuves', 'preuves'],
         ];
     }
 
@@ -180,6 +228,7 @@ final class Activites
             'variantes' => [],
             'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
             'motifs_echec' => self::MOTIFS_ECHEC,
+            'motifs_proteges' => [],
             'modules' => ['produits' => true, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
@@ -204,6 +253,7 @@ final class Activites
             'protocoles' => ['chargement' => null, 'magasin' => null, 'boutique' => null],
             'motifs_bl' => [],
             'motifs_echec' => [],
+            'motifs_proteges' => [],
             'variantes' => [],
             'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false],
             'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],

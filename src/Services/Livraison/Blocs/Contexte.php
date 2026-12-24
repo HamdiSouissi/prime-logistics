@@ -11,12 +11,14 @@ final class Contexte
      * @param list<string> $arretsTournee
      * @param array<string, bool>|null $mediasDeclares
      * @param list<array<string, mixed>> $unites
+     * @param array<string, array<string, mixed>> $reponses réponses de toutes les étapes
      */
     public function __construct(
         public readonly array $lignes = [],
         public readonly array $arretsTournee = [],
         public readonly ?array $mediasDeclares = null,
         public readonly array $unites = [],
+        public readonly array $reponses = [],
     ) {
     }
 }

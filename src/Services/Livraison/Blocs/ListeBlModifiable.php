@@ -29,6 +29,30 @@ final class ListeBlModifiable implements Bloc
             }
         }
 
-        return $nombre > 0;
+        return $nombre > 0 && self::refusRespecte($action, $contexte);
+    }
+
+    /** Après un refus pour température (action « refus »), une ligne au moins porte le motif prévu. */
+    private static function refusRespecte(array $action, Contexte $contexte): bool
+    {
+        $refus = $action['refus'] ?? null;
+        if (!is_array($refus)) {
+            return true;
+        }
+        $reponsesEtape = $contexte->reponses[(string) ($refus['etape'] ?? '')] ?? [];
+        $refuse = false;
+        foreach (is_array($reponsesEtape) ? $reponsesEtape : [] as $reponse) {
+            $refuse = $refuse || (is_array($reponse) && ($reponse['decision'] ?? null) === 'refuse');
+        }
+        if (!$refuse) {
+            return true;
+        }
+        foreach ($contexte->lignes as $ligne) {
+            if (($ligne['type'] ?? null) === 'bl' && ($ligne['motif'] ?? null) === ($refus['motif'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

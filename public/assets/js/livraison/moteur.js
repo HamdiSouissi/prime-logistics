@@ -6,10 +6,10 @@ import { actionApplicable } from './regles.js';
 export { MOTIFS_COURTS, actionApplicable, motifCourt, totauxLivraison } from './regles.js';
 
 /** Vérifie si une action donnée est satisfaite selon les règles du §2.1. */
-export function obligationsActionSatisfaite(action, valeur, lignes = [], arretsTournee = [], unites = []) {
+export function obligationsActionSatisfaite(action, valeur, lignes = [], arretsTournee = [], unites = [], reponses = {}) {
   if (!action?.obligatoire) return true;
   const val = valeur && typeof valeur === 'object' ? valeur : {};
-  return bloc(action.bloc).satisfait(action, val, { lignes, arretsTournee, unites });
+  return bloc(action.bloc).satisfait(action, val, { lignes, arretsTournee, unites, reponses });
 }
 
 /** Vérifie si toutes les actions obligatoires d'une étape sont satisfaites. */
@@ -18,7 +18,7 @@ export function obligationsEtapeSatisfaite(definition, codeEtape, reponses = {},
   if (!etape) return false;
   const repEtape = reponses?.[codeEtape] || {};
   return (etape.actions || []).every((action) => !actionApplicable(action, reponses)
-    || obligationsActionSatisfaite(action, repEtape[action.code], lignes, arretsTournee, unites));
+    || obligationsActionSatisfaite(action, repEtape[action.code], lignes, arretsTournee, unites, reponses));
 }
 
 /**

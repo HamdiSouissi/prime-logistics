@@ -17,6 +17,7 @@ final class Protocoles
         'compteur_par_point',
         'saisie_produits',
         'liste_bl_modifiable',
+        'compteur_liste',
     ];
 
     public const MOTIFS_BL_DEFAUT = [
@@ -45,9 +46,9 @@ final class Protocoles
      */
     public static function defaut(string $code): array
     {
-        $colis = Definitions\Colis::protocoles();
-        if (isset($colis[$code])) {
-            return $colis[$code];
+        $autres = Definitions\Colis::protocoles() + Definitions\Restauration::protocoles();
+        if (isset($autres[$code])) {
+            return $autres[$code];
         }
 
         return match ($code) {
@@ -187,21 +188,42 @@ final class Protocoles
         return sha1((string) json_encode($trier($def), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
-    /** Reporte sur le nouveau modèle les choix « obligatoire » de l'entreprise, par code d'action. */
+    /**
+     * Reporte sur le nouveau modèle les réglages de l'entreprise, par code d'action :
+     * « obligatoire », seuils, photo obligatoire et contenants.
+     */
     public static function reporterObligatoires(array $modele, array $actuelle): array
     {
         $choix = [];
         foreach ($actuelle['etapes'] ?? [] as $etape) {
             foreach ($etape['actions'] ?? [] as $action) {
-                if (in_array($action['bloc'] ?? '', self::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
-                    $choix[(string) ($action['code'] ?? '')] = !empty($action['obligatoire']);
+                $code = (string) ($etape['code'] ?? '') . ':' . (string) ($action['code'] ?? '');
+                $bloc = (string) ($action['bloc'] ?? '');
+                if (in_array($bloc, self::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
+                    $choix[$code]['obligatoire'] = !empty($action['obligatoire']);
+                }
+                if ($bloc === 'mesure') {
+                    $choix[$code] = array_intersect_key($action, ['seuil_max' => true, 'photo_obligatoire' => true]);
+                }
+                if ($bloc === 'compteur_liste' && is_array($action['articles'] ?? null)) {
+                    $choix[$code]['articles'] = $action['articles'];
                 }
             }
         }
         foreach ($modele['etapes'] as $e => $etape) {
             foreach ($etape['actions'] as $a => $action) {
-                if (array_key_exists((string) ($action['code'] ?? ''), $choix)) {
-                    $modele['etapes'][$e]['actions'][$a]['obligatoire'] = $choix[(string) $action['code']];
+                $code = (string) ($etape['code'] ?? '') . ':' . (string) ($action['code'] ?? '');
+                foreach ($choix[$code] ?? [] as $cle => $valeur) {
+                    if ($cle === 'articles') {
+                        // Un contenant ajouté depuis au modèle rejoint la liste de l'entreprise.
+                        $connus = array_column($valeur, 'code');
+                        foreach ($action['articles'] ?? [] as $article) {
+                            if (!in_array($article['code'], $connus, true) && count($valeur) < Blocs\CompteurListe::ARTICLES_MAX) {
+                                $valeur[] = $article;
+                            }
+                        }
+                    }
+                    $modele['etapes'][$e]['actions'][$a][$cle] = $valeur;
                 }
             }
         }

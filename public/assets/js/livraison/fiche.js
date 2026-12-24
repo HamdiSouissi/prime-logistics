@@ -19,7 +19,7 @@ import {
   tuilePhoto, enteteColis,
 } from './ui.js';
 import { motifCourt, totauxLivraison } from './moteur.js';
-import { bloc, styleCartes } from './blocs/index.js';
+import { bloc, utiliseBloc } from './blocs/index.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
 import { activiteCourante, aEnseigne, libelleTypePoint, uniteActivite } from '../activite-config.js';
@@ -310,7 +310,8 @@ function construireBlocCommentaire(liv) {
 
 /** V1.7.0.1 : fiche d'une remise de colis (tableau des colis à la place du BL). */
 function estFicheColis(fiche) {
-  if (styleCartes(fiche.livraison?.definition)) return true;
+  // Fiche des colis : liée au bloc de scan, pas au style « cartes » que d'autres activités partagent.
+  if (utiliseBloc(fiche.livraison?.definition, 'scan_unites')) return true;
   return Boolean(fiche.unites?.length) && !(fiche.livraison?.lignes ?? []).length;
 }
 

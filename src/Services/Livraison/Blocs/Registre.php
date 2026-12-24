@@ -16,11 +16,13 @@ final class Registre
         'signature' => Signature::class,
         'choix' => Choix::class,
         'scan_unites' => ScanUnites::class,
+        'mesure' => Mesure::class,
+        'compteur_liste' => CompteurListe::class,
     ];
 
     public const TYPES = [
         'photo', 'compteur_par_point', 'saisie_produits', 'liste_bl_modifiable',
-        'resume', 'texte', 'signature', 'choix', 'scan_unites',
+        'resume', 'texte', 'signature', 'choix', 'scan_unites', 'mesure', 'compteur_liste',
     ];
 
     /** @return class-string<Bloc>|null */
