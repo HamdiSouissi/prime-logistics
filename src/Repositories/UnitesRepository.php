@@ -177,6 +177,8 @@ final class UnitesRepository extends Repository
      *
      * @param list<mixed> $lignes
      * @param array<string, true> $lieuxAutorises lieux de la tournée (chargement) ou de l'arrêt (livraison)
+     * @param list<string> $livreesIgnorees codes envoyés « livre » et non appliqués
+     * @param list<string> $remisAilleurs codes remis à un autre point que le leur
      * @return list<string> raisons des lignes ignorées
      */
     public function appliquerTerrain(
@@ -185,7 +187,9 @@ final class UnitesRepository extends Repository
         string $tourneeId,
         ?string $arretId,
         ?string $lieuArret,
-        array $lieuxAutorises
+        array $lieuxAutorises,
+        array &$livreesIgnorees = [],
+        array &$remisAilleurs = []
     ): array {
         $chargement = $arretId === null;
         $ignorees = [];
@@ -201,6 +205,9 @@ final class UnitesRepository extends Repository
             if ($code === '' || !in_array($statut, self::STATUTS, true) || $statut === 'collecte'
                 || ($chargement && !in_array($statut, self::STATUTS_DEPART, true))) {
                 $ignorees[] = 'donnée invalide : ' . $code;
+                if ($statut === 'livre' && $code !== '') {
+                    $livreesIgnorees[] = $code;
+                }
                 continue;
             }
             $motif = is_string($brute['motif'] ?? null) && trim($brute['motif']) !== '' ? mb_substr(trim($brute['motif']), 0, 60) : null;
@@ -226,13 +233,24 @@ final class UnitesRepository extends Repository
                     continue;
                 }
                 $lieu = $existante['lieu_id'] !== null ? (string) $existante['lieu_id'] : null;
-                if ((string) $existante['date'] !== $date || ($lieu !== null && !isset($lieuxAutorises[$lieu]))) {
+                $autrePoint = $lieu !== null && !isset($lieuxAutorises[$lieu]);
+                // En livraison, un colis d'un autre point du même jour est accepté (remis à un autre point).
+                $dejaRemisAilleurs = !$chargement && (string) $existante['statut'] === 'livre'
+                    && $existante['arret_id'] !== null && (string) $existante['arret_id'] !== $arretId;
+                if ((string) $existante['date'] !== $date || ($chargement && $autrePoint) || $dejaRemisAilleurs) {
                     $ignorees[] = 'colis d’un autre point ou d’un autre jour : ' . $code;
+                    if ($statut === 'livre') {
+                        $livreesIgnorees[] = $code;
+                    }
                     continue;
                 }
                 $depart = in_array((string) $existante['statut'], self::STATUTS_DEPART, true);
+                // Échec replanifié le même jour : le colis « retour » d'une autre tournée se recharge.
+                $recharge = $chargement && (string) $existante['statut'] === 'retour'
+                    && in_array($statut, ['charge', 'manquant'], true)
+                    && $this->retourDUneAutreTournee($existante, $tourneeId);
                 // Un statut final ne recule jamais (envois reçus dans le désordre).
-                if (!$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
+                if (!$recharge && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
                     continue;
                 }
                 $this->run(
@@ -240,31 +258,56 @@ final class UnitesRepository extends Repository
                      WHERE entreprise_id = ? AND id = ?',
                     [$statut, $motif, $note, $statutLe, $tourneeId, $arretId, $lieuArret, $this->entreprise(), $existante['id']]
                 );
+                if (!$chargement && $autrePoint) {
+                    $remisAilleurs[] = $code;
+                }
             } catch (\PDOException $erreur) {
                 $ignorees[] = 'écriture impossible : ' . $code;
+                if ($statut === 'livre') {
+                    $livreesIgnorees[] = $code;
+                }
             }
         }
 
         return $ignorees;
     }
 
+    /**
+     * Le retour vient-il d'une autre tournée ? Sans tournée (colis jamais chargé), celle de l'arrêt fait foi.
+     *
+     * @param array<string, mixed> $unite
+     */
+    public function retourDUneAutreTournee(array $unite, ?string $tourneeId): bool
+    {
+        $origine = $unite['tournee_id'] ?? null;
+        if ($origine === null && ($unite['arret_id'] ?? null) !== null) {
+            $origine = $this->fetchOne(
+                'SELECT tournee_id FROM arrets WHERE entreprise_id = ? AND id = ?',
+                [$this->entreprise(), $unite['arret_id']]
+            )['tournee_id'] ?? null;
+        }
+
+        return $origine !== null && (string) $origine !== $tourneeId;
+    }
+
     /** Échec d'un arrêt : ses colis encore à remettre repartent au dépôt. */
-    public function retournerArret(string $date, string $lieuId, string $arretId): void
+    public function retournerArret(string $date, string $lieuId, string $arretId, string $tourneeId): void
     {
         $this->run(
             "UPDATE unites SET statut = 'retour', arret_id = ?, statut_le = NOW()
-             WHERE entreprise_id = ? AND date = ? AND lieu_id = ? AND statut IN ('attendu', 'charge')",
-            [$arretId, $this->entreprise(), $date, $lieuId]
+             WHERE entreprise_id = ? AND date = ? AND lieu_id = ? AND statut IN ('attendu', 'charge')
+               AND (tournee_id IS NULL OR tournee_id = ?)",
+            [$arretId, $this->entreprise(), $date, $lieuId, $tourneeId]
         );
     }
 
     /** Annulation d'un échec : les colis reviennent « chargé » ou « attendu ». */
-    public function annulerRetourArret(string $date, string $lieuId): void
+    public function annulerRetourArret(string $arretId): void
     {
         $this->run(
             "UPDATE unites SET statut = IF(tournee_id IS NULL, 'attendu', 'charge'), statut_le = NOW()
-             WHERE entreprise_id = ? AND date = ? AND lieu_id = ? AND statut = 'retour'",
-            [$this->entreprise(), $date, $lieuId]
+             WHERE entreprise_id = ? AND arret_id = ? AND statut = 'retour'",
+            [$this->entreprise(), $arretId]
         );
     }
 

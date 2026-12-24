@@ -270,7 +270,15 @@ $router->register('unites.tournee', static function (Request $request) use ($ses
         }
     }
     $date = (string) ($tournee['date'] ?? $affectation['date']);
-    $lignes = (new UnitesRepository($pdo, $entrepriseId))->pourTournee($date, array_map('strval', array_keys($lieux)), $tournee !== null ? $tourneeId : null);
+    $repo = new UnitesRepository($pdo, $entrepriseId);
+    $courante = $tournee !== null ? $tourneeId : null;
+    $lignes = $repo->pourTournee($date, array_map('strval', array_keys($lieux)), $courante);
+    // Échec replanifié le même jour : le retour d'une autre tournée est de nouveau à charger.
+    foreach ($lignes as $i => $u) {
+        if ($u['statut'] === 'retour' && $repo->retourDUneAutreTournee($u, $courante)) {
+            $lignes[$i]['statut'] = 'attendu';
+        }
+    }
 
     Response::success([
         'date' => $date,

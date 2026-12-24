@@ -9,7 +9,7 @@ import {
   badgeNumero, compteur, enteteFeuille, fermerFeuille, formaterHeure,
   iconeLv, ouvrirFeuille, tuilePhoto, confirmerAction,
 } from './ui.js';
-import { LIBELLES_STATUT, chargerUnites, majUnite, unitesDuPoint, unitesPourEnvoi } from './unites.js';
+import { LIBELLES_STATUT, chargerUnites, majUnite, unitesDuPoint, unitesPourEnvoi, colisConcerne } from './unites.js';
 import { ouvrirScannerSerie } from './scan.js';
 
 // Cache mémoire du chargement courant + pont vers stockage/photo/envoi (Lot 9).
@@ -147,8 +147,10 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
   const avecColis = (etape.actions || []).some((a) => a.bloc === 'scan_unites');
   const arretsOuverts = new Set();
   if (avecColis) await chargerUnites(liveTour, { attendre: true });
-  const colisDe = (stop) => unitesDuPoint(liveTour, stop.placeId);
-  const tousLesColis = () => (avecColis ? stops.flatMap(colisDe) : []);
+  // Comptés et exigés ; les colis d'un autre camion restent affichés et scannables.
+  const colisDe = (stop) => unitesDuPoint(liveTour, stop.placeId).filter((u) => colisConcerne(u, stop.id));
+  const colisAffiches = (stop) => unitesDuPoint(liveTour, stop.placeId).filter((u) => u.autre_camion || colisConcerne(u, stop.id));
+  const tousLesColis = () => (avecColis ? [...new Set(stops.flatMap(colisDe))] : []);
   // Position de défilement de la liste des cagettes, gardée entre deux rendus (chaque −/+ redessine).
   let scrollCagettes = 0;
   // Étape ouverte de l'accordéon : null = choisie automatiquement, 'aucune' = tout replié.
@@ -200,13 +202,13 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       titre: 'Scanner les colis',
       compteur: compteurColis,
       surCode: async (code) => {
-        const stop = stops.find((s) => colisDe(s).some((u) => u.code === code));
+        const stop = stops.find((s) => unitesDuPoint(liveTour, s.placeId).some((u) => u.code === code));
         if (!stop) {
           return { ton: 'erreur', titre: 'Ce colis n’est pas dans votre tournée', actions: [{ libelle: 'Rescanner', principal: true }] };
         }
-        const unite = colisDe(stop).find((u) => u.code === code);
+        const unite = unitesDuPoint(liveTour, stop.placeId).find((u) => u.code === code);
         const lieu = `arrêt ${stops.indexOf(stop) + 1} · ${stop.nom || stop.label || ''}`;
-        if (unite.statut !== 'attendu' && unite.statut !== 'manquant') {
+        if (!unite.autre_camion && unite.statut !== 'attendu' && unite.statut !== 'manquant') {
           return { ton: 'alerte', titre: 'Déjà chargé', detail: lieu };
         }
         await majUnite(liveTour, unite, { statut: 'charge' });
@@ -220,7 +222,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
   /** Section « Colis à charger » : liste par arrêt, du dernier au premier (ordre de rangement). */
   const contenuColis = () => {
     const liste = tousLesColis();
-    if (liste.length === 0) {
+    if (liste.length === 0 && stops.every((s) => colisAffiches(s).length === 0)) {
       return [el('p', { className: 'lv-sub', text: 'Aucun colis annoncé. Vous pourrez les scanner à chaque arrêt.' })];
     }
     const bouton = el('button', {
@@ -230,7 +232,8 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     const carte = el('div', { className: 'lv-card' });
     [...stops].reverse().forEach((stop) => {
       const colis = colisDe(stop);
-      if (colis.length === 0) return;
+      const affiches = colisAffiches(stop);
+      if (affiches.length === 0) return;
       const faits = colis.filter((u) => u.statut !== 'attendu' && u.statut !== 'manquant').length;
       const ouvert = arretsOuverts.has(stop.id);
       carte.append(el('button', {
@@ -249,21 +252,24 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
         el('span', { className: `lv-tag ${faits === colis.length ? 't-g' : 't-n'}`, text: `${faits} sur ${colis.length}` }),
       ]));
       if (!ouvert) return;
-      for (const unite of colis) {
+      for (const unite of affiches) {
         const etat = LIBELLES_STATUT[unite.statut] ?? LIBELLES_STATUT.attendu;
-        carte.append(el('button', {
+        const ligne = el('button', {
           type: 'button',
           className: 'lv-row',
-          attrs: { 'aria-label': `Colis ${unite.code} : ${etat.texte}. Changer le statut` },
-          on: { click: () => void pointerColis(unite, unite.statut === 'charge' ? 'manquant' : 'charge') },
+          attrs: { 'aria-label': `Colis ${unite.code} : ${unite.autre_camion ? 'Autre camion' : etat.texte}. Changer le statut` },
+          on: { click: () => void pointerColis(unite, unite.statut === 'charge' && !unite.autre_camion ? 'manquant' : 'charge') },
         }, [
           el('div', { className: 'lv-grow' }, [
             el('div', { className: 'lv-mono', text: unite.code }),
             unite.libelle ? el('div', { className: 'lv-sub', text: unite.libelle }) : null,
           ]),
-          unite.autre_camion ? el('span', { className: 'lv-tag t-r', text: 'Autre camion' }) : null,
-          el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte }),
-        ]));
+          unite.autre_camion
+            ? el('span', { className: 'lv-tag t-n', text: 'Autre camion' })
+            : el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte }),
+        ]);
+        if (unite.autre_camion) ligne.style.opacity = '.55';
+        carte.append(ligne);
       }
     });
     const blocs = [

@@ -128,7 +128,7 @@ export async function confirmFailure(reasonId, note) {
     stopId: stop.id,
     data: { ...arretPourSync(liveTour, stop.id), motif: reason?.label ?? reasonId, note },
   });
-  void import('../livraison/feuille-livraison.js').then((m) =>
+  const marquage = import('../livraison/feuille-livraison.js').then((m) =>
     m.marquerLivraisonEchec(stop, reason?.label ?? reasonId, note));
 
   setState({
@@ -148,17 +148,21 @@ export async function confirmFailure(reasonId, note) {
   showToast(`Échec enregistré · ${reason?.label ?? ''}`.trim(), {
     actionLabel: 'Annuler',
     duration: 5000,
-    onAction: () => annulerEchec(snapshot, stop.id),
+    onAction: () => annulerEchec(snapshot, stop, marquage),
   });
 }
 
 /** Annule un échec : retire l'événement s'il n'est pas encore parti, sinon envoie une annulation. */
-async function annulerEchec(snapshot, stopId) {
+async function annulerEchec(snapshot, stop, marquage) {
+  const stopId = stop.id;
   const retires = await retirerEvenement({ type: 'echec', tourId: snapshot.id, stopId });
   if (retires === 0) {
     await enregistrerEvenement({ type: 'annulation', tourId: snapshot.id, stopId, data: { de: 'echec' } });
   }
   setState({ liveTour: snapshot, fitToken: getState().fitToken + 1 });
+  await marquage.catch(() => {});
+  const { retablirColisEchec } = await import('../livraison/feuille-livraison.js');
+  await retablirColisEchec(stop);
 }
 
 /** Heure de fin prévue affichée si besoin ; conservée pour la cohérence avec le récapitulatif. */

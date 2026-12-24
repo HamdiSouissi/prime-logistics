@@ -411,9 +411,9 @@ $router->register('protocoles.parametres.save', static function (Request $reques
  * V1.7.0.1 — Colis envoyés avec un chargement (`$arretId` nul) ou une livraison.
  * Une ligne douteuse est ignorée et journalisée, jamais refusée.
  */
-$livraisonUnites = static function (\PDO $pdo, string $entrepriseId, mixed $unites, string $date, string $tourneeId, ?string $arretId): void {
+$livraisonUnites = static function (\PDO $pdo, string $entrepriseId, mixed $unites, string $date, string $tourneeId, ?string $arretId): array {
     if (!is_array($unites) || $unites === [] || !UnitesRepository::tablePresente($pdo)) {
-        return;
+        return [];
     }
     $lieux = [];
     $lieuArret = null;
@@ -427,12 +427,21 @@ $livraisonUnites = static function (\PDO $pdo, string $entrepriseId, mixed $unit
             $lieux[$lieuArret] = true;
         }
     }
-    $ignorees = (new UnitesRepository($pdo, $entrepriseId))->appliquerTerrain($unites, $date, $tourneeId, $arretId, $lieuArret, $lieux);
+    $livreesIgnorees = [];
+    $remisAilleurs = [];
+    $ignorees = (new UnitesRepository($pdo, $entrepriseId))->appliquerTerrain($unites, $date, $tourneeId, $arretId, $lieuArret, $lieux, $livreesIgnorees, $remisAilleurs);
+    if ($remisAilleurs !== []) {
+        (new Logger(__DIR__ . '/../../../storage/logs'))->log('info', 'remis à un autre point', [
+            'tournee' => $tourneeId, 'arret' => $arretId, 'codes' => array_slice($remisAilleurs, 0, 20),
+        ]);
+    }
     if ($ignorees !== []) {
         (new Logger(__DIR__ . '/../../../storage/logs'))->log('warning', 'unités ignorées à l’envoi', [
             'tournee' => $tourneeId, 'arret' => $arretId, 'lignes' => array_slice($ignorees, 0, 20),
         ]);
     }
+
+    return $livreesIgnorees;
 };
 
 $router->register('chargement.enregistrer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonDateSql, $livraisonUuidValide, $livraisonValiderMedias, $livraisonUnites): void {
@@ -655,6 +664,29 @@ $router->register('livraison.enregistrer', static function (Request $request) us
 
     try {
         Repository::enTransaction($pdo, static function () use ($repo, $pdo, $entrepriseId, $id, $arretId, $arret, $protocoleId, $proto, $statut, $etapeCourante, $etapesValidees, $ouverteLe, $responsable, $reponses, $lignes, $payload, $livraisonUnites): void {
+            $ignorees = $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $arret['date'], (string) $arret['tournee_id'], $arretId);
+            // Colis remis mais ignorés : gardés dans la réponse du bloc, pour que le verrouillage passe.
+            $dejaIgnorees = [];
+            foreach ($repo->reponsesDe($id) as $row) {
+                $valeur = json_decode((string) $row['valeur'], true);
+                if (is_array($valeur['ignorees'] ?? null)) {
+                    $dejaIgnorees[(string) $row['etape']][(string) $row['action']] = $valeur['ignorees'];
+                }
+            }
+            foreach ($proto['definition']['etapes'] ?? [] as $etape) {
+                foreach ($etape['actions'] ?? [] as $action) {
+                    if (($action['bloc'] ?? '') !== 'scan_unites') {
+                        continue;
+                    }
+                    $e = (string) $etape['code'];
+                    $a = (string) $action['code'];
+                    unset($reponses[$e][$a]['ignorees']);
+                    $codes = array_values(array_unique([...($dejaIgnorees[$e][$a] ?? []), ...$ignorees]));
+                    if ($codes !== []) {
+                        $reponses[$e][$a]['ignorees'] = array_slice($codes, 0, 100);
+                    }
+                }
+            }
             $repo->enregistrerInstantane([
                 'id' => $id,
                 'arret_id' => $arretId,
@@ -666,7 +698,6 @@ $router->register('livraison.enregistrer', static function (Request $request) us
                 'ouverte_le' => $ouverteLe,
                 'responsable_nom' => $responsable,
             ], $reponses, $lignes);
-            $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $arret['date'], (string) $arret['tournee_id'], $arretId);
         });
     } catch (ElementVerrouilleException) {
         Response::error('LIVRAISON_VERROUILLEE', 'La livraison est verrouillée et ne peut plus être modifiée.', 409);

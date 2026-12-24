@@ -604,9 +604,9 @@ final class SyncService
         }
         $unites = new UnitesRepository($this->pdo, $this->entrepriseId);
         if ($echec) {
-            $unites->retournerArret((string) $arret['date'], (string) $arret['lieu_id'], $stopId);
+            $unites->retournerArret((string) $arret['date'], (string) $arret['lieu_id'], $stopId, $tourId);
         } else {
-            $unites->annulerRetourArret((string) $arret['date'], (string) $arret['lieu_id']);
+            $unites->annulerRetourArret($stopId);
         }
     }
 

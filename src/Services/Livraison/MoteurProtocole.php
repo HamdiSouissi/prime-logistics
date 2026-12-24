@@ -239,6 +239,11 @@ final class MoteurProtocole
                 return in_array($val['valeur'] ?? null, array_column((array) ($action['options'] ?? []), 'code'), true);
 
             case 'scan_unites':
+                // Remise : un colis remis mais ignoré par le serveur ne bloque jamais la preuve.
+                if (($action['mode'] ?? '') !== 'chargement' && !empty($val['ignorees'])) {
+                    return true;
+                }
+
                 return self::unitesSatisfaites((string) ($action['mode'] ?? ''), $unites);
 
             case 'resume':

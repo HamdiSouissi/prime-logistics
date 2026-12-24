@@ -38,7 +38,7 @@ import { ouvrirScanner, ouvrirScannerSerie } from './scan.js';
 import { confirmerAction } from './ui.js';
 import {
   LIBELLES_STATUT, MOTIFS_AVEC_RAISON, ajouterUnite, chargerUnites, chercherParCode, majUnite,
-  unitesDuPoint, unitesPourEnvoi,
+  unitesDuPoint, unitesPourEnvoi, colisConcerne,
 } from './unites.js';
 import { construireVueSignature } from './signature.js';
 import { aideEtape } from './aides-etapes.js';
@@ -216,14 +216,41 @@ export async function marquerLivraisonEchec(stop, motif, note) {
   // V1.7.0.1 : les colis pas encore remis repartent au dépôt.
   const tour = getState().liveTour;
   await chargerUnites(tour);
-  for (const unite of unitesDuPoint(tour, stop.placeId)) {
-    if (unite.statut === 'attendu' || unite.statut === 'charge') await majUnite(tour, unite, { statut: 'retour' });
+  const anciens = {};
+  for (const unite of unitesDuPoint(tour, stop.placeId).filter((u) => colisConcerne(u, stop.id))) {
+    if (unite.statut !== 'attendu' && unite.statut !== 'charge') continue;
+    anciens[unite.id] = unite.statut;
+    await majUnite(tour, unite, { statut: 'retour' });
   }
+  // Mémorisés pour que l'annulation rétablisse exactement ceux-là.
+  const stock = await moduleStockage();
+  await stock?.ecrireMeta?.(`echec-colis:${stop.id}`, anciens).catch(() => {});
   if (!liv) return;
-  liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId });
+  liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId, arretId: stop.id });
   liv.statut = 'echec';
   liv.reponses = liv.reponses || {};
   liv.reponses._echec = { motif: motif || null, note: note || null };
+  await sauverLivraisonLocale(liv, { immediateEnvoi: true });
+}
+
+/** Annulation d'un échec : rétablit les colis que l'échec avait passés « à ramener ». */
+export async function retablirColisEchec(stop) {
+  const stock = await moduleStockage();
+  const cle = `echec-colis:${stop?.id}`;
+  const anciens = await stock?.lireMeta?.(cle).catch(() => null);
+  if (!anciens) return;
+  const tour = getState().liveTour;
+  await chargerUnites(tour);
+  for (const unite of unitesDuPoint(tour, stop.placeId)) {
+    if (anciens[unite.id] && unite.statut === 'retour') await majUnite(tour, unite, { statut: anciens[unite.id] });
+  }
+  await stock.ecrireMeta(cle, null).catch(() => {});
+  const liv = await lireLivraisonLocale(stop.id);
+  if (liv?.statut !== 'echec' || !liv.unites?.length) return;
+  // L'envoi encore en attente ne doit pas renvoyer « à ramener ».
+  liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId, arretId: stop.id });
+  liv.statut = 'en_cours';
+  delete liv.reponses?._echec;
   await sauverLivraisonLocale(liv, { immediateEnvoi: true });
 }
 
@@ -352,14 +379,9 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   const def = proto.definition;
   const avecColis = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.bloc === 'scan_unites'));
-  if (avecColis) {
-    await chargerUnites(tour);
-    // Échec annulé : les colis « à ramener » redeviennent « chargés ».
-    for (const unite of unitesDuPoint(tour, arret.placeId)) {
-      if (unite.statut === 'retour' && unite.local) await majUnite(tour, unite, { statut: 'charge' });
-    }
-  }
-  const colisDuPoint = () => (avecColis ? unitesDuPoint(tour, arret.placeId) : []);
+  if (avecColis) await chargerUnites(tour);
+  const colisDuPoint = () => (avecColis ? unitesDuPoint(tour, arret.placeId).filter((u) => colisConcerne(u, arret.id)) : []);
+  const colisAutreCamion = () => (avecColis ? unitesDuPoint(tour, arret.placeId).filter((u) => u.autre_camion) : []);
   const etapeSatisfaite = (code) => obligationsEtapeSatisfaite(def, code, liv.reponses, liv.lignes, [], colisDuPoint());
   let etapeAffichee = liv.etape_affichee || liv.etape_courante || def.etapes?.[0]?.code || 'A';
   let sousVueCloture = 'resume'; // 'resume' | 'signature'
@@ -1422,13 +1444,13 @@ export async function ouvrirFeuilleLivraison(stop) {
   }
 
   async function sauverColis() {
-    liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId });
+    liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
     for (const e of def.etapes || []) invaliderSiModifiee(e.code);
     await sauverLivraisonLocale(liv, { immediateEnvoi: true });
   }
 
   async function changerColis(unite, champs) {
-    await majUnite(tour, unite, champs);
+    await majUnite(tour, unite, { ...champs, arret_id: arret.id });
     await sauverColis();
     dessiner();
   }
@@ -1445,7 +1467,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     const unite = chercherParCode(tour, code);
     if (unite && unite.lieu_id === arret.placeId) {
       if (unite.statut === 'livre') return { ton: 'alerte', titre: 'Déjà remis' };
-      await majUnite(tour, unite, { statut: 'livre' });
+      await majUnite(tour, unite, { statut: 'livre', arret_id: arret.id });
       await sauverColis();
       return { ton: 'ok', titre: 'Remis', detail: unite.libelle || nomDuPoint };
     }
@@ -1468,7 +1490,7 @@ export async function ouvrirFeuilleLivraison(stop) {
           libelle: 'Ajouter à cet arrêt',
           principal: true,
           onClick: async () => {
-            await ajouterUnite(tour, { code, lieuId: arret.placeId, statut: 'livre' });
+            await ajouterUnite(tour, { code, lieuId: arret.placeId, statut: 'livre', arretId: arret.id });
             await sauverColis();
             return { ton: 'ok', titre: 'Ajouté et remis' };
           },
@@ -1588,7 +1610,7 @@ export async function ouvrirFeuilleLivraison(stop) {
       el('span', { text: `${colis.filter((u) => u.statut === 'livre').length} / ${colis.length}` }),
     ]));
     const carte = el('div', { className: 'lv-card' });
-    if (colis.length === 0) {
+    if (colis.length === 0 && colisAutreCamion().length === 0) {
       carte.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun colis annoncé. Scannez les colis remis.' })]));
     }
     for (const unite of colis) {
@@ -1605,6 +1627,22 @@ export async function ouvrirFeuilleLivraison(stop) {
         ]),
         tagColis(unite),
       ]));
+    }
+    // Colis chargés dans un autre camion : visibles en gris, ni exigés ni comptés.
+    for (const unite of colisAutreCamion()) {
+      const ligne = el('button', {
+        type: 'button',
+        className: 'lv-row',
+        on: { click: () => ouvrirFeuilleColis(unite) },
+      }, [
+        el('div', { className: 'lv-grow' }, [
+          el('div', { className: 'lv-mono', text: unite.code }),
+          unite.libelle ? el('div', { className: 'lv-sub', text: unite.libelle }) : null,
+        ]),
+        el('span', { className: 'lv-tag t-n', text: 'Autre camion' }),
+      ]);
+      ligne.style.opacity = '.55';
+      carte.append(ligne);
     }
     frag.append(carte);
     return frag;
@@ -1853,7 +1891,7 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   /** Verrouille la livraison, ferme la feuille et marque l'arrêt fait. */
   async function cloturer(etapeDef, maintenantIso) {
-    if (avecColis) liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId });
+    if (avecColis) liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
     const dejaValidee = liv.etapes_validees.includes(etapeDef.code);
     if (!dejaValidee) {
       liv.etapes_validees.push(etapeDef.code);

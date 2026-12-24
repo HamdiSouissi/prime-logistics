@@ -41,6 +41,15 @@ export function unitesDuPoint(tour, lieuId) {
   return lieuId ? unitesTour(tour).filter((u) => u.lieu_id === lieuId) : [];
 }
 
+/**
+ * Colis exigé et compté à cet arrêt : ni dans un autre camion, ni déjà remis,
+ * refusé ou abîmé à un autre arrêt.
+ */
+export function colisConcerne(unite, arretId) {
+  if (unite.autre_camion) return false;
+  return !(['livre', 'refuse', 'avarie'].includes(unite.statut) && unite.arret_id && unite.arret_id !== arretId);
+}
+
 export function chercherParCode(tour, code) {
   return unitesTour(tour).find((u) => u.code === code) ?? null;
 }
@@ -108,17 +117,18 @@ export async function chargerUnites(tour, { attendre = false } = {}) {
 export async function majUnite(tour, unite, champs) {
   const cle = cleTournee(tour);
   if (!cle) return;
-  Object.assign(unite, { motif: null, note: null }, champs, { local: true, statut_le: new Date().toISOString() });
+  // Un colis pointé ici est dans ce camion.
+  Object.assign(unite, { motif: null, note: null, autre_camion: false }, champs, { local: true, statut_le: new Date().toISOString() });
   await enregistrer(cle, unitesTour(tour));
 }
 
 /** Colis inconnu scanné : ajouté à l'arrêt ; le serveur le crée à l'envoi. */
-export async function ajouterUnite(tour, { code, lieuId, statut }) {
+export async function ajouterUnite(tour, { code, lieuId, statut, arretId = null }) {
   const cle = cleTournee(tour);
   if (!cle) return null;
   const unite = {
     id: identifiant(), code: String(code).slice(0, 64), lieu_id: lieuId, libelle: null, poids_g: null,
-    statut, motif: null, note: null, source: 'scan', local: true, statut_le: new Date().toISOString(),
+    statut, arret_id: arretId, motif: null, note: null, source: 'scan', local: true, statut_le: new Date().toISOString(),
   };
   await enregistrer(cle, [...unitesTour(tour), unite]);
   return unite;
@@ -126,12 +136,12 @@ export async function ajouterUnite(tour, { code, lieuId, statut }) {
 
 /**
  * Colis à joindre à un envoi : ceux modifiés sur le téléphone.
- * @param {{chargement?: boolean, lieuId?: string}} filtre
+ * @param {{chargement?: boolean, lieuId?: string, arretId?: string}} filtre
  */
-export function unitesPourEnvoi(tour, { chargement = false, lieuId = null } = {}) {
+export function unitesPourEnvoi(tour, { chargement = false, lieuId = null, arretId = null } = {}) {
   return unitesTour(tour)
     .filter((u) => u.local)
-    .filter((u) => (chargement ? ['attendu', 'charge', 'manquant'].includes(u.statut) : u.lieu_id === lieuId))
+    .filter((u) => (chargement ? ['attendu', 'charge', 'manquant'].includes(u.statut) : u.lieu_id === lieuId && colisConcerne(u, arretId)))
     .map((u) => ({
       id: u.id, code: u.code, statut: u.statut, motif: u.motif ?? null, note: u.note ?? null,
       source: u.source ?? 'scan', statut_le: u.statut_le ?? null,
