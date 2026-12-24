@@ -1,5 +1,9 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.2] — 2026-12-24
+
+En cours de développement. Non testée.
+
 ## [1.7.0.1] — 2026-12-24
 
 Assets en `v267`. **Migrations `026_activites_unites` puis `027_socle_activites` à appliquer.** Non testée.
