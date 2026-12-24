@@ -15,6 +15,7 @@ use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Services\Livraison\Activites;
+use PrimeLogistics\Services\Livraison\ChangementActivite;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Services\Livraison\MoteurProtocole;
 use PrimeLogistics\Services\Livraison\Protocoles;
@@ -129,8 +130,7 @@ $router->register('activite.choisir', static function (Request $request) use ($s
     if ($entreprise === null) {
         Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
     }
-    $ancienne = Activites::definition($entreprise['activite'] ?? null);
-    $change = $ancienne['code'] !== $activite;
+    $change = (string) ($entreprise['activite'] ?? '') !== $activite;
 
     if ($change) {
         $st = $pdo->prepare("SELECT 1 FROM tournees WHERE entreprise_id = ? AND statut = 'en_cours' LIMIT 1");
@@ -140,30 +140,14 @@ $router->register('activite.choisir', static function (Request $request) use ($s
         }
     }
 
-    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprises, $entreprise, $activite, $ancienne, $nouvelle, $change): void {
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprises, $entreprise, $activite, $change): void {
+        if ($change) {
+            ChangementActivite::appliquer($pdo, $entreprise, $activite);
+        }
         $entreprises->definirActivite($activite);
         $repo = new LivraisonsRepository($pdo, $entrepriseId);
         $repo->initialiserProtocoles($activite);
         $repo->rattacherTypesPoints($activite);
-
-        if (!$change) {
-            return;
-        }
-        // Une durée d'arrêt n'est remplacée que si elle vaut encore la valeur par défaut de l'ancienne activité.
-        $durees = [];
-        foreach (['magasin', 'boutique'] as $type) {
-            $champ = 'duree_' . $type . '_min';
-            $actuelle = (int) ($entreprise[$champ] ?? 0);
-            $defauts = [(int) $ancienne['types'][$type]['duree']];
-            // 10 min : valeur posée par la base à la création de l'entreprise (boutique).
-            if ($ancienne['code'] === Activites::DEFAUT && $type === 'boutique') {
-                $defauts[] = 10;
-            }
-            if (in_array($actuelle, $defauts, true)) {
-                $durees[$champ] = (int) $nouvelle['types'][$type]['duree'];
-            }
-        }
-        $entreprises->saveSettings($durees);
     });
 
     $maj = $entreprises->find();
@@ -303,7 +287,7 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         }
         if ($modifie) {
             Protocoles::valider($def);
-            $repo->creerNouvelleVersion($code, (int) $proto['version'] + 1, $def);
+            $repo->creerNouvelleVersion($code, (int) $proto['version'] + 1, $def, true);
         }
     }
 

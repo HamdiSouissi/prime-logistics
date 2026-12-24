@@ -104,6 +104,20 @@ final class LieuxRepository extends Repository
      *     non ponctuelles (à la position d'origine si libre, sinon en fin de tournée) ;
      *   · sinon, supprime les liens `ttl.archive = 1` (point actif hors tournées).
      */
+    /**
+     * Applique un même type à plusieurs points de l'entreprise.
+     *
+     * @param list<string> $ids
+     */
+    public function changerType(array $ids, string $type): void
+    {
+        $marques = implode(',', array_fill(0, count($ids), '?'));
+        $this->run(
+            "UPDATE lieux SET type = ? WHERE entreprise_id = ? AND id IN ($marques)",
+            [$type, $this->entreprise(), ...$ids]
+        );
+    }
+
     public function archive(string $id, bool $archive = true, bool $restoreTourtypes = false): void
     {
         if ($archive) {

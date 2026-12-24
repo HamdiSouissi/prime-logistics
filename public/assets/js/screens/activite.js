@@ -81,11 +81,15 @@ function choisir(activite, root) {
   const actuelle = getConfigLivraison()?.activite ?? null;
   if (actuelle === activite.code) return;
   const appliquer = async () => { if (await enregistrer(activite)) renderActivite(root); };
-  if (actuelle === null) {
+  if (actuelle === null && !activite.classement) {
     void appliquer();
     return;
   }
-  alerte(`Passer à « ${activite.nom} » ?`, 'Les prochaines livraisons suivront ce déroulé. Vos points, vos tournées et votre historique sont conservés.', [
+  const classement = activite.classement;
+  const annonce = classement
+    ? ` Vos ${classement.points} points seront classés « ${classement.type} ». Vous pourrez changer le type de chaque point.`
+    : '';
+  alerte(`Passer à « ${activite.nom} » ?`, `Les prochaines livraisons suivront ce déroulé. Vos points, vos tournées et votre historique sont conservés.${annonce}`, [
     { libelle: 'Annuler', role: 'cancel' },
     { libelle: 'Changer d’activité', role: 'default', onClick: () => { void appliquer(); } },
   ]);

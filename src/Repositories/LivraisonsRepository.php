@@ -70,32 +70,48 @@ final class LivraisonsRepository extends Repository
     }
 
     /**
-     * Crée en version 1 les protocoles d'une activité qui manquent à l'entreprise.
-     * Un protocole déjà présent (personnalisé ou non) n'est jamais écrasé.
+     * Crée les protocoles d'une activité qui manquent à l'entreprise et fait suivre ceux dont
+     * le modèle a changé depuis (nouvelle version ; les choix « obligatoire » sont gardés).
      */
     public function initialiserProtocoles(string $activite): void
     {
         self::enTransaction($this->pdo, function () use ($activite): void {
             foreach (Activites::codesProtocoles($activite) as $code) {
-                $existant = $this->fetchOne(
-                    'SELECT COUNT(*) AS total FROM protocoles WHERE entreprise_id = ? AND code = ?',
+                $dernier = $this->fetchOne(
+                    'SELECT id, version, definition, personnalise, modele_empreinte FROM protocoles
+                     WHERE entreprise_id = ? AND code = ? ORDER BY version DESC LIMIT 1',
                     [$this->entreprise(), $code]
                 );
-                if ((int) ($existant['total'] ?? 0) > 0) {
+                $def = Protocoles::defaut($code);
+                $empreinte = Protocoles::empreinte($def);
+                if ($dernier === null) {
+                    $this->run(
+                        'INSERT IGNORE INTO protocoles (id, entreprise_id, code, nom, version, definition, actif, modele_empreinte)
+                         VALUES (?, ?, ?, ?, 1, ?, 1, ?)',
+                        [
+                            self::uuid(),
+                            $this->entreprise(),
+                            $code,
+                            (string) $def['nom'],
+                            json_encode($def, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                            $empreinte,
+                        ]
+                    );
                     continue;
                 }
-                $def = Protocoles::defaut($code);
-                $this->run(
-                    'INSERT IGNORE INTO protocoles (id, entreprise_id, code, nom, version, definition, actif)
-                     VALUES (?, ?, ?, ?, 1, ?, 1)',
-                    [
-                        self::uuid(),
-                        $this->entreprise(),
-                        $code,
-                        (string) $def['nom'],
-                        json_encode($def, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                    ]
-                );
+                if ($dernier['modele_empreinte'] === $empreinte) {
+                    continue;
+                }
+                $actuelle = json_decode((string) $dernier['definition'], true) ?: [];
+                $personnalise = (int) $dernier['personnalise'] === 1;
+                if ($personnalise) {
+                    $def = Protocoles::reporterObligatoires($def, $actuelle);
+                }
+                if (Protocoles::empreinte($def) === Protocoles::empreinte($actuelle)) {
+                    $this->run('UPDATE protocoles SET modele_empreinte = ? WHERE id = ?', [$empreinte, $dernier['id']]);
+                    continue;
+                }
+                $this->creerNouvelleVersion($code, (int) $dernier['version'] + 1, $def, $personnalise);
             }
         });
     }
@@ -128,17 +144,17 @@ final class LivraisonsRepository extends Repository
     }
 
     /** Crée une nouvelle version active d'un protocole et désactive les versions précédentes. */
-    public function creerNouvelleVersion(string $code, int $version, array $definition): string
+    public function creerNouvelleVersion(string $code, int $version, array $definition, bool $personnalise = false): string
     {
         $id = self::uuid();
-        self::enTransaction($this->pdo, function () use ($id, $code, $version, $definition): void {
+        self::enTransaction($this->pdo, function () use ($id, $code, $version, $definition, $personnalise): void {
             $this->run(
                 'UPDATE protocoles SET actif = 0 WHERE entreprise_id = ? AND code = ? AND actif = 1',
                 [$this->entreprise(), $code]
             );
             $this->run(
-                'INSERT INTO protocoles (id, entreprise_id, code, nom, version, definition, actif)
-                 VALUES (?, ?, ?, ?, ?, ?, 1)',
+                'INSERT INTO protocoles (id, entreprise_id, code, nom, version, definition, actif, personnalise, modele_empreinte)
+                 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
                 [
                     $id,
                     $this->entreprise(),
@@ -146,6 +162,8 @@ final class LivraisonsRepository extends Repository
                     (string) ($definition['nom'] ?? $code),
                     $version,
                     json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    $personnalise ? 1 : 0,
+                    Protocoles::empreinte(Protocoles::defaut($code)),
                 ]
             );
         });

@@ -148,6 +148,22 @@ $router->register('places.archive', static function (Request $request) use ($ses
     ]);
 });
 
+// Change le type d'une sélection de points (action « Changer le type »).
+$router->register('places.type', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $payload = $request->json();
+    $type = is_string($payload['type'] ?? null) ? (string) $payload['type'] : '';
+    $ids = is_array($payload['ids'] ?? null)
+        ? array_values(array_unique(array_filter($payload['ids'], static fn ($id): bool => is_string($id) && $id !== '')))
+        : [];
+    if (!in_array($type, ['magasin', 'boutique'], true) || $ids === [] || count($ids) > 1000) {
+        Response::error('INVALID_PLACE', 'Sélection de points invalide.', 400);
+    }
+    $lieux = new LieuxRepository($pdoDeSession($session), (string) $session['entreprise_id']);
+    $lieux->changerType($ids, $type);
+    Response::success(['type' => $type, 'ids' => $ids]);
+});
+
 $router->register('places.delete', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
     $session = $sessionOuRefusee(['admin', 'dispatcher']);
     $payload = $request->json();

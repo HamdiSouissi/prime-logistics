@@ -1515,8 +1515,10 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   /** Feuille d'un colis : un appui choisit, « Enregistrer » applique. */
   function ouvrirFeuilleColis(unite) {
-    const motifs = activiteCourante().motifs_bl?.length
-      ? activiteCourante().motifs_bl
+    // Motifs actifs de l'entreprise ; un cache d'avant 1.7.0.1 les tirait de l'activité.
+    const actifs = cfg.modules ? cfg.motifs_bl : activiteCourante().motifs_bl;
+    const motifs = actifs?.length
+      ? actifs
       : ['Refusé par le destinataire', 'Emballage abîmé', 'Erreur de commande', 'Autre'];
     const statuts = [
       ['livre', 'Remis', null], ['refuse', 'Refusé', 'Par le destinataire'],

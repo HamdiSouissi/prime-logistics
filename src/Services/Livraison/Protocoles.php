@@ -166,6 +166,45 @@ final class Protocoles
         };
     }
 
+    /** Empreinte d'une définition, indépendante de l'ordre des clés (MySQL les réordonne). */
+    public static function empreinte(array $def): string
+    {
+        $trier = static function (mixed $valeur) use (&$trier): mixed {
+            if (!is_array($valeur)) {
+                return $valeur;
+            }
+            if (!array_is_list($valeur)) {
+                ksort($valeur);
+            }
+
+            return array_map($trier, $valeur);
+        };
+
+        return sha1((string) json_encode($trier($def), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /** Reporte sur le nouveau modèle les choix « obligatoire » de l'entreprise, par code d'action. */
+    public static function reporterObligatoires(array $modele, array $actuelle): array
+    {
+        $choix = [];
+        foreach ($actuelle['etapes'] ?? [] as $etape) {
+            foreach ($etape['actions'] ?? [] as $action) {
+                if (in_array($action['bloc'] ?? '', self::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
+                    $choix[(string) ($action['code'] ?? '')] = !empty($action['obligatoire']);
+                }
+            }
+        }
+        foreach ($modele['etapes'] as $e => $etape) {
+            foreach ($etape['actions'] as $a => $action) {
+                if (array_key_exists((string) ($action['code'] ?? ''), $choix)) {
+                    $modele['etapes'][$e]['actions'][$a]['obligatoire'] = $choix[(string) $action['code']];
+                }
+            }
+        }
+
+        return $modele;
+    }
+
     /**
      * Valide la cohérence structurelle d'une définition de protocole.
      *
@@ -252,7 +291,10 @@ final class Protocoles
             return array_values(array_map('strval', $raw));
         }
 
-        return self::MOTIFS_BL_DEFAUT;
+        // Aucun motif enregistré : ceux de l'activité de l'entreprise.
+        $defaut = Activites::definition($entreprise['activite'] ?? null)['motifs_bl'];
+
+        return $defaut !== [] ? $defaut : self::MOTIFS_BL_DEFAUT;
     }
 
     public static function motifCourt(?string $motif): ?string

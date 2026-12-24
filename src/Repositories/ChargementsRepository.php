@@ -8,11 +8,12 @@ namespace PrimeLogistics\Repositories;
  */
 final class ChargementsRepository extends Repository
 {
-    public function trouverParTournee(string $tourneeId): ?array
+    /** @param 'depart'|'retour' $type */
+    public function trouverParTournee(string $tourneeId, string $type = 'depart'): ?array
     {
         return $this->fetchOne(
-            'SELECT * FROM chargements WHERE entreprise_id = ? AND tournee_id = ?',
-            [$this->entreprise(), $tourneeId]
+            'SELECT * FROM chargements WHERE entreprise_id = ? AND tournee_id = ? AND type = ?',
+            [$this->entreprise(), $tourneeId, $type]
         );
     }
 

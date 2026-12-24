@@ -13502,3 +13502,45 @@ body.role-bureau [data-ecran="endirect"] .gc.co-direct__chiffres,.co-direct__chi
 .co-direct__chiffres b{display:block;font-size:18px;font-weight:700;color:#1C1C1E;font-variant-numeric:tabular-nums}
 .co-direct__chiffres b.is-vert{color:#1E6B32}
 .co-fb__num{width:44px;height:44px;border-radius:22px;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:700;color:#fff;background:#1C1C1E}
+
+/* Points : sélection multiple « Changer le type » (mêmes mesures que les Tournées types). */
+body.role-bureau [data-ecran="points"] .hi-tb-actions { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+body.role-bureau [data-ecran="points"] .tt-sel-ico { display: none; }
+body.role-bureau [data-ecran="points"] .hi-export {
+  height: 30px; padding: 0 14px; border: 0; border-radius: 15px;
+  background: #1C1C1E; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+body.role-bureau [data-ecran="points"] .hi-tout,
+body.role-bureau [data-ecran="points"] .hi-termine {
+  border: 0; background: none; padding: 6px 4px; color: #0A84FF; font-family: inherit; font-size: 14px; cursor: pointer;
+}
+body.role-bureau [data-ecran="points"] .hi-termine { font-weight: 600; }
+body.role-bureau [data-ecran="points"].hi-selection .win-body { padding-bottom: 86px; }
+body.role-bureau [data-ecran="points"] .row.is-cochee { background: rgba(10, 132, 255, .08); }
+body.role-bureau [data-ecran="points"] .hi-sel-rond {
+  flex: 0 0 auto; width: 22px; height: 22px; box-sizing: border-box; display: inline-flex;
+  align-items: center; justify-content: center; border: 1.5px solid #C7C7CC; border-radius: 50%;
+}
+body.role-bureau [data-ecran="points"] .hi-sel-rond.is-cochee { background: #0A84FF; border-color: #0A84FF; }
+body.role-bureau [data-ecran="points"] .hi-barre-selection {
+  position: absolute; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 18px;
+  background: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(var(--lg-blur-24, 24px)) saturate(180%);
+  backdrop-filter: blur(var(--lg-blur-24, 24px)) saturate(180%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 0 0 .5px rgba(0, 0, 0, .08), 0 10px 26px rgba(0, 0, 0, .16);
+}
+body.role-bureau [data-ecran="points"] .hi-barre-selection__compte { min-width: 0; font-size: 15px; color: #1C1C1E; }
+body.role-bureau [data-ecran="points"] .pt-type-btn {
+  flex: 0 0 auto; height: 36px; padding: 0 18px; border: 0; border-radius: 18px;
+  background: #0A84FF; color: #fff; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+body.role-bureau [data-ecran="points"] .pt-type-btn:disabled { opacity: .4; cursor: default; }
+@media (max-width: 600px) {
+  body.role-bureau [data-ecran="points"] .hi-tb-actions { gap: 6px; }
+  body.role-bureau [data-ecran="points"] .tt-btn-lbl { display: none; }
+  body.role-bureau [data-ecran="points"] .tt-sel-ico { display: block; }
+  body.role-bureau [data-ecran="points"] .hi-export {
+    width: 32px; height: 32px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  }
+}

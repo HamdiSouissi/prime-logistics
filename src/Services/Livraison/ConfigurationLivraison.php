@@ -111,6 +111,7 @@ final class ConfigurationLivraison
         ];
         if ($admin) {
             $reponse['activites'] = self::liste($repo, $forfait);
+            $reponse['activites'] = self::avecClassement($pdo, $entrepriseId, $definition, $reponse['activites']);
         }
 
         return $reponse;
@@ -144,5 +145,27 @@ final class ConfigurationLivraison
 
             return $def;
         }, Activites::toutes());
+    }
+
+    /**
+     * Au premier passage vers une activité aux autres types de points, l'écran annonce le reclassement.
+     *
+     * @param array<string, mixed> $courante
+     * @param list<array<string, mixed>> $activites
+     * @return list<array<string, mixed>>
+     */
+    private static function avecClassement(\PDO $pdo, string $entrepriseId, array $courante, array $activites): array
+    {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM lieux WHERE entreprise_id = ?');
+        $st->execute([$entrepriseId]);
+        $points = (int) $st->fetchColumn();
+
+        return array_map(static function (array $def) use ($pdo, $entrepriseId, $courante, $points): array {
+            $def['classement'] = $points > 0 && $def['disponible'] && ChangementActivite::reclasse($pdo, $entrepriseId, $courante, $def)
+                ? ['points' => $points, 'type' => $def['types'][$def['type_defaut']]['nom']]
+                : null;
+
+            return $def;
+        }, $activites);
     }
 }

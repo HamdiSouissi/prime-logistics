@@ -27,9 +27,9 @@ final class TourneesRepository extends Repository
             throw new IdentifiantPrisException('Identifiant de tournée indisponible.');
         }
         $this->run(
-            'INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectation_id, date)
-             VALUES (?, ?, ?, ?, ?)',
-            [$id, $this->entreprise(), $chauffeurId, $affectationId, $date]
+            'INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectation_id, date, activite)
+             VALUES (?, ?, ?, ?, ?, (SELECT activite FROM entreprises WHERE id = ?))',
+            [$id, $this->entreprise(), $chauffeurId, $affectationId, $date, $this->entreprise()]
         );
     }
 
@@ -47,11 +47,12 @@ final class TourneesRepository extends Repository
         $statut = $temps['fin_reelle'] !== null ? 'terminee' : ($temps['depart_reel'] !== null ? 'en_cours' : 'planifiee');
         $this->run(
             'INSERT INTO tournees (id, entreprise_id, chauffeur_id, tournee_type_id, tournee_type_nom, date,
-                                   statut, depart_reel, fin_reelle, conduite_s, sur_place_s, pauses_s)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                                   statut, depart_reel, fin_reelle, conduite_s, sur_place_s, pauses_s, activite)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT activite FROM entreprises WHERE id = ?))',
             [
                 $id, $this->entreprise(), $chauffeurId, $tourneeTypeId, $tourneeTypeNom, $date,
                 $statut, $temps['depart_reel'], $temps['fin_reelle'], $temps['conduite_s'], $temps['sur_place_s'], $temps['pauses_s'],
+                $this->entreprise(),
             ]
         );
 
