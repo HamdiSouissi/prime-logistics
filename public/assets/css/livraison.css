@@ -589,7 +589,7 @@ label.co-bloc>.co-titre{margin:2px 4px 6px}
 .ch-fiche-temp.is-haut b,.ch-fiche-temp__suite{color:#A4262C}
 .ch-fiche-temp__suite{font-size:13px}
 
-.ch-tab--produits .ch-tab__rang{grid-template-columns:minmax(0,1fr) 48px 48px minmax(0,110px)}
+.ch-tab--produits .ch-tab__rang{grid-template-columns:minmax(0,1fr) 48px 48px minmax(0,110px);column-gap:12px}
 .ch-tab--produits .ch-tab__rang>:last-child,.ch-tab--temp .ch-tab__rang>:last-child{text-align:left;font-size:13px}
 .ch-tab__rang.is-ecart{background:rgba(255,149,0,.1)}
 .ch-tab--temp .ch-tab__rang{grid-template-columns:minmax(0,1fr) 60px 70px minmax(0,1.2fr)}

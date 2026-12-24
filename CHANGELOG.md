@@ -2,7 +2,7 @@
 
 ## [1.7.0.2] — 2026-12-24
 
-Assets en `v268`. **Migration `028_consignes` à appliquer.** Non testée.
+Assets en `v269`. **Migration `028_consignes` à appliquer.** Non testée.
 
 ### Nouveau : activité Restauration / CHR
 - Chargement : cagettes par arrêt, températures du camion, photo du thermomètre.
