@@ -5,6 +5,16 @@ import { construireVueSignature } from '../signature.js';
 import { actionApplicable } from '../regles.js';
 import { formaterHeure, iconeLv } from '../ui.js';
 
+/** La signature de clôture, retrouvée par le code de son action (jamais celle d'un bac surveillé). */
+export function mediaSignature(liv) {
+  const actions = (liv?.definition?.etapes ?? []).flatMap((e) => (e.actions ?? [])
+    .filter((a) => a.bloc === 'signature').map((a) => ({ code: a.code, id: liv.reponses?.[e.code]?.[a.code]?.media_id })));
+  const codes = actions.length ? actions.map((a) => a.code) : ['signature'];
+  const medias = liv?.medias || [];
+  return medias.find((m) => actions.some((a) => a.id && a.id === m.id))
+    || medias.find((m) => codes.includes(m.action)) || null;
+}
+
 export default {
   type: 'signature',
 
@@ -21,11 +31,15 @@ export default {
       ligneCom.style.fontSize = '13px';
       frag.append(ligneCom);
     }
-    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
+    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement !== 'resume');
+    // Nom saisi sur le récapitulatif : la vue ne le redemande pas.
+    const actNom = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement === 'resume');
+    const nomSaisi = actNom ? String(reponseEtape(etapeDef.code)[actNom.code]?.texte ?? '') : '';
     etat.vueSignature?.detruire?.();
     etat.vueSignature = construireVueSignature({
-      libelleResponsable: actTexte?.libelle || 'Responsable',
-      nomInitial: liv.responsable_nom || nomRespInitial || '',
+      libelleResponsable: nomSaisi || actTexte?.libelle || 'Responsable',
+      nomInitial: nomSaisi || liv.responsable_nom || nomRespInitial || '',
+      sansNom: Boolean(actNom),
       surChangementNom: (nom) => {
         liv.responsable_nom = nom;
         if (actTexte) {
@@ -59,14 +73,20 @@ async function carteSignature(donnees) {
     if (remise.sansSignature) {
     return el('div', { className: 'lv-card' }, [el('div', { className: 'lv-row' }, [el('span', { className: 'lv-ttl', text: `Déposé sans signature${remise.mode ? ` · ${remise.mode}` : ''}` })])]);
   }
-  const sigMedia = (liv.medias || []).find((m) => m.type === 'signature' || m.action === 'signature') || null;
+  // La signature du réceptionnaire, pas celle d'un bac surveillé : par le code de son action.
+  const sigMedia = mediaSignature(liv);
   const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
   const heureSig = formaterHeure(liv.verrouille_le || sigMedia?.pris_le || '');
   const nomResp = liv.responsable_nom || '—';
+  // Qualité saisie sur le récapitulatif, sinon « Responsable ».
+  const qualite = (liv.definition?.etapes ?? []).flatMap((e) => (e.actions ?? [])
+    .filter((a) => a.bloc === 'choix' && a.emplacement === 'resume')
+    .map((a) => (a.options ?? []).find((o) => o.code === liv.reponses?.[e.code]?.[a.code]?.valeur)?.libelle))
+    .find(Boolean) ?? 'Responsable';
 
   const sousTxt = complet
-    ? `Responsable${heureSig ? ` · signé à ${heureSig}` : ''}`
-    : `Responsable${heureSig ? ` · ${heureSig}` : ''}`;
+    ? `${qualite}${heureSig ? ` · signé à ${heureSig}` : ''}`
+    : `${qualite}${heureSig ? ` · ${heureSig}` : ''}`;
 
   let visuel = null;
   if (srcSig) {

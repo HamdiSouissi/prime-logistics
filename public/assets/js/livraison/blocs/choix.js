@@ -50,7 +50,7 @@ async function choisirOption(contexte, etapeDef, action, code) {
 function carteModeRemise(contexte) {
   const { liv, def, trouverMedia, aller } = contexte;
   for (const etape of def.etapes || []) {
-    const action = (etape.actions || []).find((a) => a.bloc === 'choix');
+    const action = (etape.actions || []).find((a) => a.bloc === 'choix' && a.emplacement !== 'resume');
     if (!action) continue;
     const valeur = liv.reponses?.[etape.code]?.[action.code]?.valeur;
     const option = (action.options || []).find((o) => o.code === valeur);
@@ -97,6 +97,15 @@ export default {
     } else {
       frag.append(el('div', { className: 'lv-cap' }, [el('span', { text: action.libelle })]));
     }
+    if (action.emplacement === 'resume') {
+      frag.append(el('div', { className: 'co-motifs', attrs: { role: 'radiogroup', 'aria-label': action.libelle } },
+        (action.options || []).map((option) => el('button', {
+          type: 'button', className: `lv-chip co-chip${rep[action.code]?.valeur === option.code ? ' sel' : ''}`, text: option.libelle,
+          attrs: { role: 'radio', 'aria-checked': String(rep[action.code]?.valeur === option.code) },
+          on: { click: () => void choisirOption(contexte, etapeDef, action, option.code) },
+        }))));
+      return frag;
+    }
     frag.append(el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': action.libelle } },
       (action.options || []).map((option) => {
         const choisi = rep[action.code]?.valeur === option.code;
@@ -113,6 +122,11 @@ export default {
 
   /** Fiche : le mode de remise choisi. */
   fiche(action, { liv, etape }, support) {
+    if (action.emplacement === 'resume') {
+      if (support !== 'preuve') return null;
+      const code = liv.reponses?.[etape.code]?.[action.code]?.valeur;
+      return code ? { genre: 'qualite', valeur: (action.options ?? []).find((o) => o.code === code)?.libelle ?? '' } : null;
+    }
     if (support !== 'remise') return null;
     const valeur = liv.reponses?.[etape.code]?.[action.code]?.valeur;
     return { mode: (action.options ?? []).find((o) => o.code === valeur)?.libelle ?? '' };

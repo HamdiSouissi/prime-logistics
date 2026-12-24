@@ -17,6 +17,7 @@ export function construireVueSignature({
   nomInitial = '',
   surChangementNom = null,
   surEtatSignature = null,
+  sansNom = false,
 } = {}) {
   let nomCourant = String(nomInitial ?? '').trim().slice(0, 120);
   const traces = [];
@@ -202,7 +203,8 @@ export function construireVueSignature({
 
   const conteneur = el('div', {}, [
     el('div', { className: 'lv-cap' }, [el('span', { text: String(libelleResponsable || 'Responsable').toUpperCase() })]),
-    ligneNom,
+    // Nom déjà saisi ailleurs : le cadre seul.
+    ...(sansNom ? [] : [ligneNom]),
     el('div', { className: 'lv-cap' }, [el('span', { text: 'SIGNATURE' })]),
     cadre,
     mention,

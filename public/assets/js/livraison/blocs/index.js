@@ -2,19 +2,24 @@
 
 import { el } from '../../ui/dom.js';
 import { actionApplicable } from '../regles.js';
+import caseACocher from './case.js';
 import choix from './choix.js';
 import compteurListe from './compteur_liste.js';
 import compteurParPoint from './compteur_par_point.js';
 import listeBl from './liste_bl_modifiable.js';
 import mesure from './mesure.js';
 import photo from './photo.js';
+import remiseSurveillee from './remise_surveillee.js';
+import reprises from './reprises.js';
 import resume from './resume.js';
 import saisieProduits from './saisie_produits.js';
 import scanUnites from './scan_unites.js';
+import scelles from './scelles.js';
 import signature from './signature.js';
 import texte from './texte.js';
 
-const BLOCS = new Map([photo, compteurParPoint, saisieProduits, listeBl, resume, texte, signature, choix, scanUnites, mesure, compteurListe]
+const BLOCS = new Map([photo, compteurParPoint, saisieProduits, listeBl, resume, texte, signature, choix, scanUnites, mesure, compteurListe,
+  caseACocher, scelles, remiseSurveillee, reprises]
   .map((b) => [b.type, b]));
 
 /** Bloc d'une version plus récente : on le dit, sans rien effacer. */

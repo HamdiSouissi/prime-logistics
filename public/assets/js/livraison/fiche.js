@@ -24,7 +24,9 @@ import { bloc, utiliseBloc } from './blocs/index.js';
 import { tableauConsignes } from './blocs/compteur_liste.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { activiteCourante, aEnseigne, libelleTypePoint, uniteActivite } from '../activite-config.js';
+import { activiteCourante, aEnseigne, libelleTypePoint, titreUnite, uniteActivite } from '../activite-config.js';
+import { mediaSignature } from './blocs/signature.js';
+import { zonesDe } from './zones.js';
 
 /** Activité de la tournée consultée ; les tournées d'avant 1.7.0.1 sans activité suivent l'actuelle. */
 const activiteDeLaFiche = (fiche) => fiche.tournee?.activite_def ?? activiteCourante();
@@ -367,6 +369,51 @@ function preuvesControle(liv) {
   return preuves;
 }
 
+/** V1.7.0.3 — Preuves d'une activité à zones : températures, bacs surveillés, reprises. */
+async function sectionsZones(fiche, blobsLocaux) {
+  const liv = fiche.livraison;
+  const preuvesDe = (porteur) => (porteur?.definition?.etapes ?? []).flatMap((etape) => (etape.actions ?? [])
+    .filter((a) => ['mesure', 'remise_surveillee', 'reprises', 'case'].includes(a.bloc))
+    .map((a) => bloc(a.bloc).fiche?.(a, { liv: porteur, etape, reponse: porteur.reponses?.[etape.code]?.[a.code] }, 'preuve'))
+    .filter(Boolean));
+  const preuves = preuvesDe(liv);
+  const chargement = preuvesDe(fiche.chargement);
+  const titre = (texte, droite = '') => el('div', { className: 'lv-cap' }, [el('span', { text: texte }), el('span', { text: droite })]);
+
+  const temperatures = [];
+  for (const [libelle, liste, porteur] of [['TEMPÉRATURES DU CAMION', chargement, fiche.chargement], ['TEMPÉRATURES', preuves, liv]]) {
+    const relevees = liste.filter((p) => p.genre === 'temperature');
+    if (relevees.length) temperatures.push(titre(libelle, 'Touchez pour voir la photo'), await cartesTemperatures(relevees, porteur, fiche, blobsLocaux));
+  }
+
+  const surveilles = [];
+  const medias = new Map((liv?.medias || []).map((m) => [m.id, m]));
+  for (const signature of preuves.filter((p) => p.genre === 'surveilles').flatMap((p) => p.signatures)) {
+    const media = medias.get(signature.mediaId);
+    const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+    surveilles.push(titre(`Bac surveillé ${signature.code}`), el('div', { className: 'lv-card ph-signature' }, [
+      src ? el('img', { attrs: { src, alt: `Signature pour le bac ${signature.code}` } }) : null,
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'lv-ttl', text: signature.nom }),
+        el('div', { className: 'lv-sub', text: [signature.qualite, formaterHeure(signature.signeLe ?? '')].filter(Boolean).join(' · ') }),
+      ]),
+    ]));
+  }
+
+  const autres = [];
+  for (const p of [...chargement, ...preuves]) {
+    if (p.genre === 'reprises') {
+      autres.push(titre('REPRIS'), el('div', { className: 'lv-card co-carte' }, [el('div', { className: 'lv-row' }, [
+        el('div', { className: 'lv-grow' }, [el('div', { text: p.valeur }), p.retours.length ? el('div', { className: 'lv-sub co-code', text: p.retours.join(', ') }) : null]),
+      ])]));
+    }
+    if (p.genre === 'case') autres.push(el('div', { className: 'lv-card co-carte' }, [el('div', { className: 'lv-row' }, [el('span', { text: `✓ ${p.libelle}` })])]));
+  }
+  // Les photos de thermomètre sont déjà dans les cartes de température.
+  const thermometres = new Set(preuves.filter((p) => p.genre === 'temperature').map((p) => p.mediaId).filter(Boolean));
+  return { temperatures, surveilles, autres, thermometres };
+}
+
 /** Cartes des températures, avec la photo, le seuil appliqué et, au-delà, la décision et la note. */
 async function cartesTemperatures(temperatures, liv, fiche, blobsLocaux) {
   const medias = new Map((liv?.medias || []).map((m) => [m.id, m]));
@@ -550,6 +597,9 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const arret = fiche.arret || {};
   const point = fiche.point || {};
   const unites = fiche.unites ?? [];
+  const activite = activiteDeLaFiche(fiche);
+  const zones = zonesDe(liv?.definition).length ? await sectionsZones(fiche, blobsLocaux) : null;
+  const mediasRemise = (liv?.medias || []).filter((m) => !zones?.thermometres.has(m.id));
   const hArr = formaterHeure(liv?.ouverte_le || arret.arrivee_reelle);
   const hFin = formaterHeure(liv?.verrouille_le || arret.fin_sur_place);
   const sous = [
@@ -569,7 +619,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const corps = el('div', { className: 'lv-body' }, [
     enteteColis({ numero: numeroArret(arret), nom: point.nom || '', sous, nombre: unites.length }),
     el('div', { className: 'lv-card co-carte co-chiffres c2' }, [
-      chiffre('Colis remis', `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
+      chiffre(`${titreUnite(activiteDeLaFiche(fiche))} remis`, `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
       chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
     ]),
   ]);
@@ -587,8 +637,10 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
     ]));
   }
 
+  if (zones) corps.append(...zones.temperatures);
+
   // Remise : photo, mode, signature. Les autres photos suivent la photo principale.
-  const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
+  const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, mediasRemise, blobsLocaux, {
     estValideOuVerrouillee: liv?.statut === 'verrouillee',
     conservationJ: fiche.photos_conservation_j ?? 90,
     dateRef: liv?.verrouille_le || liv?.cloturee_le || null,
@@ -620,7 +672,8 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const cardSig = remise.sansSignature ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 120, h: 56, complet: true });
   if (cardSig) corps.append(cardSig);
 
-  corps.append(bloc('scan_unites').fiche(null, { unites }, 'telephone'));
+  corps.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'telephone'));
+  if (zones) corps.append(...zones.autres);
 
   const blocCom = construireBlocCommentaire(liv);
   if (blocCom) corps.append(blocCom);
@@ -1037,8 +1090,13 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   // 2.5 Bon de livraison, ou colis
   const blocDetail = bloc(estColis ? 'scan_unites' : 'liste_bl_modifiable');
   corpsImpression.append(blocDetail.fiche(null, {
-    lignes: liv?.lignes || [], unites: fiche.unites ?? [], preparation: prep, remise,
+    lignes: liv?.lignes || [], unites: fiche.unites ?? [], preparation: prep, remise, definition: liv?.definition, activite,
   }, 'pdf'));
+
+  if (zonesDe(liv?.definition).length) {
+    const { surveilles, autres } = await sectionsZones(fiche, blobsLocaux);
+    corpsImpression.append(...surveilles, ...autres);
+  }
 
   // 2.6 Périmés retirés
   if (inclutPerimes && perimes.length > 0) corpsImpression.append(bloc('saisie_produits').fiche(null, { lignes: liv?.lignes || [] }, 'pdf'));
@@ -1098,7 +1156,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
 
   // 2.9 Bloc final Validation
   const commentairePdf = extraireCommentaire(liv);
-  const sigMedia = (liv?.medias || []).find((m) => m.type === 'signature' || m.action === 'signature') || null;
+  const sigMedia = mediaSignature(liv);
   const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
   const dateSig = liv?.verrouille_le || sigMedia?.pris_le || '';
 
@@ -1167,6 +1225,9 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   const liv = fiche.livraison;
   const charg = fiche.chargement;
   const unites = fiche.unites ?? [];
+  const activite = activiteDeLaFiche(fiche);
+  const zones = zonesDe(liv?.definition).length ? await sectionsZones(fiche, blobsLocaux) : null;
+  const mediasRemise = (liv?.medias || []).filter((m) => !zones?.thermometres.has(m.id));
   const hArr = formaterHeure(liv?.ouverte_le || arret.arrivee_reelle);
   const hFin = formaterHeure(liv?.verrouille_le || arret.fin_sur_place);
   const heures = hArr && hFin ? `${hArr} → ${hFin}` : (hArr || hFin || '');
@@ -1200,7 +1261,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
 
   // Colonne gauche : remise, signature, autres photos, puis chargement et commentaire.
   const gauche = el('div', { className: 'co-fb__col' });
-  const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, liv?.medias || [], blobsLocaux, {
+  const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, mediasRemise, blobsLocaux, {
     estValideOuVerrouillee: liv?.statut === 'verrouillee',
     conservationJ: fiche.photos_conservation_j ?? 90,
     dateRef: liv?.verrouille_le || liv?.cloturee_le || null,
@@ -1229,6 +1290,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   }
   const cardSig = remise.sansSignature ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 110, h: 50, complet: false });
   if (cardSig) gauche.append(cardSig);
+  if (zones) gauche.append(...zones.surveilles, ...zones.temperatures, ...zones.autres);
   if (tuiles.length > 1) {
     gauche.append(el('div', { className: 'lv-shots c3' },
       tuiles.slice(1).map((item) => creerTuileDom(item, { ratio: '4/3', tempTop: '20%', tempSize: '14px' }))));
@@ -1259,7 +1321,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   ]);
   const droite = el('div', { className: 'co-fb__col' }, [
     el('div', { className: 'lv-card co-chiffres' }, [
-      chiffre('Colis remis', `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
+      chiffre(`${titreUnite(activiteDeLaFiche(fiche))} remis`, `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
       chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
       chiffre('Sur place', surPlace),
     ]),
@@ -1273,7 +1335,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
       note ? el('span', { text: note }) : null,
     ]));
   }
-  droite.append(bloc('scan_unites').fiche(null, { unites }, 'bureau'));
+  droite.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'bureau'));
 
   const corps = el('div', { className: 'win-body co-fb__corps' }, [
     entete,

@@ -10,6 +10,9 @@ import {
   iconeLv, ouvrirFeuille, tuilePhoto,
 } from './ui.js';
 import { bloc, blocConnu, chargerBlocs, styleCartes } from './blocs/index.js';
+import { unitesDuPoint, colisConcerne } from './unites.js';
+import { envoyerSignalements, signalementsAEnvoyer } from './signalements.js';
+import { zonesDe } from './zones.js';
 import './scan.js';
 
 // Cache mémoire du chargement courant + pont vers stockage/photo/envoi (Lot 9).
@@ -350,7 +353,8 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       .filter((a) => a.obligatoire)
       .every((a) => (ch.medias || []).some((m) => m.action === a.code));
     const contexte = {
-      tour: liveTour, stops, ch, arretsOuverts, etat: etatBlocs, etape, cartes,
+      tour: liveTour, stops, ch, arretsOuverts, etat: etatBlocs, etape, cartes, def,
+      unites: () => [...new Set(stops.flatMap((s) => unitesDuPoint(liveTour, s.placeId).filter((u) => colisConcerne(u, s.id))))],
       medias: {
         trouver: (code) => (ch.medias || []).find((m) => m.action === code) ?? null,
         prendre: (action) => prendreOuVoirPhoto(action),
@@ -404,6 +408,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     };
 
     for (const vue of vues) if (vue.avant) corps.append(...vue.avant());
+    for (const vue of vues) if (vue.apres) corps.append(...vue.apres());
     corps.append(...inconnus);
 
     // Sections des blocs (cagettes par point…).
@@ -437,7 +442,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       corps.append(el('p', { className: 'lv-sub', style: { fontSize: '12px', margin: '0 4px' }, text: texteRecap }));
     } else {
       // Les colis à pointer sont déjà annoncés par le bouton : seuls les autres manques restent écrits.
-      const autres = partiesRestantes.filter((p) => !p.endsWith('colis à pointer'));
+      const autres = partiesRestantes.filter((p) => !p.endsWith('à pointer'));
       if (autres.length > 0) corps.append(el('p', { className: 'lv-sub co-note', text: `Il reste : ${autres.join(' · ')}.` }));
       if (aide) corps.append(aide);
     }
@@ -466,17 +471,30 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       if (ok && !enValidation) bouton.removeAttribute('aria-disabled');
       else bouton.setAttribute('aria-disabled', 'true');
     };
+    // Températures hors plage relevées au dépôt : à envoyer avant de valider.
+    const signalements = () => (zonesDe(def).length ? signalementsAEnvoyer({
+      definition: def, etape, reponses: ch.reponses, unites: contexte.unites(),
+      base: { moment: 'chargement', tournee_id: liveTour.id, arret_id: null, livraison_id: null, chargement_id: ch.id },
+    }) : []);
+    const aSignaler = signalements().length > 0;
     for (const vue of vues) {
       const node = vue.pied?.();
       if (node) pied.append(node);
     }
     const btnValider = el('button', {
       type: 'button',
-      className: `${ok && !enValidation ? 'lv-pill k' : 'lv-pill off'}${cartes ? ' co-pill' : ''}`,
-      attrs: ok && !enValidation ? { 'data-valider': '' } : { 'data-valider': '', 'aria-disabled': 'true' },
-      text: vues.map((v) => v.libelleValider).find(Boolean) ?? 'Valider le chargement',
+      className: `${aSignaler || (ok && !enValidation) ? 'lv-pill k' : 'lv-pill off'}${cartes ? ' co-pill' : ''}`,
+      attrs: aSignaler || (ok && !enValidation) ? { 'data-valider': '' } : { 'data-valider': '', 'aria-disabled': 'true' },
+      text: aSignaler ? 'Envoyer le signalement' : vues.map((v) => v.libelleValider).find(Boolean) ?? 'Valider le chargement',
       on: {
         click: async () => {
+          const aEnvoyer = signalements();
+          if (aEnvoyer.length) {
+            await envoyerSignalements(aEnvoyer, liveTour.id);
+            await sauvegarderChargement(ch);
+            dessiner();
+            return;
+          }
           if (!ok && cartes) {
             if (vues.some((v) => v.montrerManque?.())) return;
             const photoManque = actionsPhoto.some((a) => a.obligatoire && !(ch.medias || []).some((m) => m.action === a.code));

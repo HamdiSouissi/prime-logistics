@@ -3,6 +3,7 @@
 import { el } from '../../ui/dom.js';
 import { iconeLv } from '../ui.js';
 import { totauxLivraison } from '../regles.js';
+import { titreSection } from './commun.js';
 
 export default {
   type: 'resume',
@@ -20,11 +21,17 @@ export default {
       const node = resumerBloc(type);
       if (node) frag.append(node);
     };
-    if (tableaux.includes('temperatures')) ajouter('mesure');
+    // Avec les reprises : les bacs d'abord, puis une seule carte « Températures et reprises ».
+    const groupe = tableaux.includes('reprises');
+    if (tableaux.includes('temperatures') && !groupe) ajouter('mesure');
     if (tableaux.includes('perimes')) ajouter('saisie_produits');
     if (tableaux.includes('unites')) {
       ajouter('choix');
       ajouter('scan_unites');
+    }
+    if (groupe) {
+      const lignes = contexte.lignesResume(['mesure', 'reprises']);
+      if (lignes.length) frag.append(titreSection('TEMPÉRATURES ET REPRISES'), el('div', { className: 'lv-card co-carte' }, lignes));
     }
     if (!tableaux.includes('unites') || tableaux.includes('bl')) ajouter('liste_bl_modifiable');
     if (tableaux.includes('consignes')) ajouter('compteur_liste');

@@ -24,6 +24,12 @@ export default {
     const { etape: etapeDef, liv, reponseEtape, invaliderSiModifiee, sauverLivraisonLocale, majBoutonsPied, cartes } = contexte;
     const rep = reponseEtape(etapeDef.code);
     const champ = el('input', { attrs: { type: 'text', maxlength: '120', 'aria-label': action.libelle } });
+    // Réceptionnaire du récapitulatif : propose le nom déjà saisi pour un bac surveillé.
+    if (action.emplacement === 'resume' && action.titre && !rep[action.code]) {
+      const nom = Object.values(liv.reponses ?? {}).flatMap((r) => Object.values(r ?? {}))
+        .flatMap((r) => Object.values(r?.bacs ?? {})).map((b) => b?.nom).find(Boolean);
+      if (nom) rep[action.code] = { texte: nom };
+    }
     champ.value = rep[action.code]?.texte ?? '';
     champ.addEventListener('input', () => {
       const texte = champ.value.trim().slice(0, 120);
@@ -37,7 +43,7 @@ export default {
     if (cartes) {
       champ.className = 'co-champ';
       frag.append(el('label', { className: 'co-bloc' }, [
-        titreSection(libellePrecision(contexte, etapeDef, action), action.obligatoire ? 'Obligatoire' : ''),
+        titreSection(action.titre ?? (action.emplacement === 'resume' ? action.libelle.toLocaleUpperCase('fr-FR') : libellePrecision(contexte, etapeDef, action)), action.obligatoire ? 'Obligatoire' : ''),
         champ,
       ]));
     } else {

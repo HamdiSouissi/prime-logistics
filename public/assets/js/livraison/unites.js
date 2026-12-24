@@ -147,13 +147,33 @@ export async function majUnite(tour, unite, champs) {
   await enregistrer(cle, unitesTour(tour));
 }
 
+/** Complète un colis (scellé, zone) sans toucher à son statut ni à son motif. */
+export async function completerUnite(tour, unite, champs) {
+  const cle = cleTournee(tour);
+  if (!cle) return;
+  Object.assign(unite, champs, { local: true });
+  await enregistrer(cle, unitesTour(tour));
+}
+
+/** Marque rendus au dépôt les bacs choisis, et envoie (file des livraisons). */
+export async function rendreUnites(tour, unites) {
+  const cle = cleTournee(tour);
+  if (!cle || !unites.length) return;
+  const rendu_le = new Date().toISOString();
+  for (const unite of unites) unite.rendu_le = rendu_le;
+  await enregistrer(cle, unitesTour(tour));
+  const { enregistrerOperation } = await import('./envoi.js');
+  await enregistrerOperation({ action: 'unites.rendre', payload: { tournee_id: tour.id, ids: unites.map((u) => u.id) } });
+}
+
 /** Colis inconnu scanné : ajouté à l'arrêt ; le serveur le crée à l'envoi. */
-export async function ajouterUnite(tour, { code, lieuId, statut, arretId = null }) {
+export async function ajouterUnite(tour, { code, lieuId, statut, arretId = null, zone = null, surveille = false }) {
   const cle = cleTournee(tour);
   if (!cle) return null;
   const unite = {
     id: identifiant(), code: String(code).slice(0, 64), lieu_id: lieuId, libelle: null, poids_g: null,
     statut, arret_id: arretId, motif: null, note: null, source: 'scan', local: true, statut_le: new Date().toISOString(),
+    ...(zone ? { zone, surveille } : {}),
   };
   await enregistrer(cle, [...unitesTour(tour), unite]);
   return unite;
@@ -172,5 +192,9 @@ export function unitesPourEnvoi(tour, { chargement = false, lieuId = null, arret
     .map((u) => ({
       id: u.id, code: u.code, statut: u.statut, motif: u.motif ?? null, note: u.note ?? null,
       source: u.source ?? 'scan', statut_le: u.statut_le ?? null,
+      ...(u.zone ? {
+        zone: u.zone, surveille: Boolean(u.surveille),
+        scelle_depart: u.scelle_depart ?? null, scelle_arrivee: u.scelle_arrivee ?? null,
+      } : {}),
     }));
 }

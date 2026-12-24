@@ -681,6 +681,18 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
             },
           },
         }))) : null,
+        // Bouton facultatif qui ne met pas la série en pause (ex. « Scellé rompu ou absent »).
+        resultat.secondaire ? el('button', {
+          type: 'button', className: 'lv-pill w ph-scan-sec', text: resultat.secondaire.libelle,
+          on: { click: async () => {
+            enPause = true;
+            const suite = await resultat.secondaire.onClick?.();
+            if (suite?.fermer) { fermer(); return; }
+            enPause = false;
+            derniereLecture = Date.now();
+            majCompteur();
+          } },
+        }) : null,
       ].filter(Boolean));
       enPause = actions.length > 0;
       // Un résultat avec ses propres boutons les remplace : la croix ferme toujours.
@@ -702,6 +714,8 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
       }
       if (resultat?.ton === 'ok') retourScanSucces();
       else retourScanErreur();
+      // Le résultat ouvre une autre feuille : la série se ferme d'abord.
+      if (resultat?.fermer) { fermer(); return; }
       majCompteur();
       afficher(code, resultat);
     }

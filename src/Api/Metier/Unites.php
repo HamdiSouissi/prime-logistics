@@ -152,7 +152,7 @@ $router->register('unites.save', static function (Request $request) use ($sessio
         Response::error('INVALID_DATE', 'Choisissez une date de livraison.', 400);
     }
     $lieuId = $uniteLieu($pdo, $entrepriseId, $uniteUuid($payload['lieu_id'] ?? null));
-    $code = is_string($payload['code'] ?? null) ? trim($payload['code']) : '';
+    $code = is_string($payload['code'] ?? null) ? trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $payload['code'])) : '';
     if (mb_strlen($code) > 64) {
         Response::error('INVALID_CODE', 'Le code ne doit pas dépasser 64 caractères.', 400);
     }

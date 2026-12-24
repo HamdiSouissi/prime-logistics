@@ -73,9 +73,11 @@ export function aEnseigne(definition = activiteCourante()) {
 }
 
 /** Motifs d'échec d'une livraison : [{ id, label }]. */
-export function motifsEchec() {
+export function motifsEchec(type = null) {
   const motifs = activiteCourante().motifs_echec;
-  return Array.isArray(motifs) && motifs.length ? motifs : MOTIFS_ECHEC;
+  const liste = Array.isArray(motifs) && motifs.length ? motifs : MOTIFS_ECHEC;
+  // Certains motifs se disent autrement pour le second type de point.
+  return type === 'boutique' ? liste.map((m) => (m.label_boutique ? { ...m, label: m.label_boutique } : m)) : liste;
 }
 
 /** Unité comptée par point : { nature, singulier, pluriel, colonne }. */

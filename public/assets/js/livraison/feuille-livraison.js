@@ -28,6 +28,8 @@ import { chargerCatalogueLocal } from './produits.js';
 import { chargerUnites, majUnite, unitesDuPoint, unitesDeLArret, unitesPourEnvoi, colisConcerne } from './unites.js';
 import { aideEtape } from './aides-etapes.js';
 import { libelleTypePoint, activiteCourante } from '../activite-config.js';
+import { refusAAppliquer, zonesDe } from './zones.js';
+import { envoyerSignalements, signalementsAEnvoyer } from './signalements.js';
 import { bloc, blocConnu, chargerBlocs, presentationEtape, rendreEtape, styleCartes, utiliseBloc } from './blocs/index.js';
 import {
   chargerUrlMedia, formaterCoords, genererUuid, libelleCourtPhoto, mediasUrls, modulePhoto, moduleStockage,
@@ -183,9 +185,9 @@ export async function rouvrirLivraisonSiEnCours(tour) {
 }
 
 /** Passe une livraison locale en échec lors de la confirmation dans `screens/failure.js`. */
-export async function marquerLivraisonEchec(stop, motif, note) {
+export async function marquerLivraisonEchec(stop, motif, note, { livraisonId = null, photo = null } = {}) {
   if (!stop?.id) return;
-  const liv = await lireLivraisonLocale(stop.id);
+  let liv = await lireLivraisonLocale(stop.id);
   if (liv?.statut === 'verrouillee') return;
   // V1.7.0.1 : les colis pas encore remis repartent au dépôt.
   const tour = getState().liveTour;
@@ -199,7 +201,18 @@ export async function marquerLivraisonEchec(stop, motif, note) {
   // Mémorisés pour que l'annulation rétablisse exactement ceux-là.
   const stock = await moduleStockage();
   await stock?.ecrireMeta?.(`echec-colis:${stop.id}`, anciens).catch(() => {});
+  if (!liv && photo) {
+    const proto = protocolePourArret(stop);
+    if (proto) liv = nouvelleLivraison(stop, tour, proto, livraisonId ?? genererUuid());
+  }
   if (!liv) return;
+  if (photo) {
+    const etape = liv.definition?.etapes?.[0]?.code ?? 'A';
+    liv.medias = [...(liv.medias ?? []), {
+      id: photo.id, etape, action: 'photo_echec', type: 'photo', temperature: null, pris_le: photo.pris_le, lat: photo.lat, lng: photo.lng,
+    }];
+    await stock?.ecrireMeta?.(`echec-photo:${stop.id}`, photo.id).catch(() => {});
+  }
   liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId, arretId: stop.id });
   liv.statut = 'echec';
   liv.reponses = liv.reponses || {};
@@ -211,6 +224,15 @@ export async function marquerLivraisonEchec(stop, motif, note) {
 export async function retablirColisEchec(stop) {
   const stock = await moduleStockage();
   const cle = `echec-colis:${stop?.id}`;
+  // La photo de l'échec annulé disparaît avec lui.
+  const photoId = await stock?.lireMeta?.(`echec-photo:${stop?.id}`).catch(() => null);
+  if (photoId) {
+    const livPhoto = await lireLivraisonLocale(stop.id);
+    if (livPhoto) livPhoto.medias = (livPhoto.medias ?? []).filter((m) => m.id !== photoId);
+    const modPhoto = await modulePhoto();
+    await modPhoto?.supprimerPhotoLocale?.(photoId);
+    await stock.ecrireMeta(`echec-photo:${stop.id}`, null).catch(() => {});
+  }
   const anciens = await stock?.lireMeta?.(cle).catch(() => null);
   if (!anciens) return;
   const tour = getState().liveTour;
@@ -242,6 +264,37 @@ function lignesInitialesDepuisPreparation(stop) {
     note: null,
     source: 'preparation',
   }));
+}
+
+/** Livraison vierge d'un arrêt (ouverture de la feuille, ou échec avec photo). */
+function nouvelleLivraison(arret, tour, proto, id) {
+  const premierCode = proto.definition.etapes?.[0]?.code ?? 'A';
+  return {
+    id,
+    arret_id: arret.id,
+    tournee_id: tour?.id ?? null,
+    lieu_id: arret.placeId ?? null,
+    point_snapshot: {
+      nom: nomArret(arret).nom,
+      adresse: nomArret(arret).adresse,
+      numero: arret.numero ?? null,
+      type: arret.type === 'boutique' ? 'boutique' : 'magasin',
+      prepare_par: arret.preparation?.prepare_par ?? null,
+    },
+    protocole_id: proto.id,
+    protocole_version: proto.version,
+    definition: proto.definition,
+    statut: 'en_cours',
+    etape_courante: premierCode,
+    etape_affichee: premierCode,
+    etapes_validees: [],
+    ouverte_le: arret.arrivedAt ?? new Date().toISOString(),
+    cloturee_le: null,
+    reponses: {},
+    lignes: lignesInitialesDepuisPreparation(arret),
+    responsable_nom: null,
+    medias: [],
+  };
 }
 
 async function lireNomResponsableMemo(lieuId) {
@@ -284,33 +337,7 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   let liv = await lireLivraisonLocale(arret.id);
   if (!liv) {
-    const premierCode = proto.definition.etapes?.[0]?.code ?? 'A';
-    liv = {
-      id: genererUuid(),
-      arret_id: arret.id,
-      tournee_id: tour?.id ?? null,
-      lieu_id: arret.placeId ?? null,
-      point_snapshot: {
-        nom: nomArret(arret).nom,
-        adresse: nomArret(arret).adresse,
-        numero: arret.numero ?? null,
-        type: arret.type === 'boutique' ? 'boutique' : 'magasin',
-        prepare_par: arret.preparation?.prepare_par ?? null,
-      },
-      protocole_id: proto.id,
-      protocole_version: proto.version,
-      definition: proto.definition,
-      statut: 'en_cours',
-      etape_courante: premierCode,
-      etape_affichee: premierCode,
-      etapes_validees: [],
-      ouverte_le: arret.arrivedAt ?? new Date().toISOString(),
-      cloturee_le: null,
-      reponses: {},
-      lignes: lignesInitialesDepuisPreparation(arret),
-      responsable_nom: null,
-      medias: [],
-    };
+    liv = nouvelleLivraison(arret, tour, proto, genererUuid());
     await sauverLivraisonLocale(liv, { immediateEnvoi: false });
   }
 
@@ -611,6 +638,27 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   /* ---------------- V1.7.0.1 : étapes rendues bloc par bloc (colis) ---------------- */
 
+  /** Envoi des colis après une saisie (statut ou scellé) sur cette feuille. */
+  async function sauverColis() {
+    liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
+    for (const e of def.etapes || []) invaliderSiModifiee(e.code);
+    await sauverLivraisonLocale(liv, { immediateEnvoi: true });
+  }
+
+  /** Bacs refusés (ou de nouveau remettables) d'après les décisions saisies. */
+  async function appliquerRefus() {
+    if (!zonesDe(def).length) return;
+    const maj = refusAAppliquer(def, liv.reponses, colisDuPoint());
+    if (!maj.length) return;
+    for (const { unite, champs } of maj) await majUnite(tour, unite, { ...champs, arret_id: arret.id });
+    liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
+  }
+
+  const signalementsDe = (etapeDef) => (zonesDe(def).length ? signalementsAEnvoyer({
+    definition: def, etape: etapeDef, reponses: liv.reponses?.[etapeDef.code], unites: colisDuPoint(),
+    base: { moment: 'livraison', tournee_id: tour?.id, arret_id: arret.id, livraison_id: liv.id, chargement_id: null },
+  }) : []);
+
   async function declarerEchec() {
     etat.vueSignature?.detruire?.();
     if (feuille) fermerFeuille(feuille);
@@ -627,7 +675,10 @@ export async function ouvrirFeuilleLivraison(stop) {
     get nomPreparateur() { return nomPreparateur; },
     reponseEtape, trouverMedia, mediaEnAttente, invaliderSiModifiee, sauverLivraisonLocale,
     capturerEtAssocierPhoto, supprimerPhotoEtape, ouvrirVisionneuseOuCapture, sectionPhotosLibres,
-    colisDuPoint, colisAutreCamion, photoDeLigne, retirerPhoto,
+    colisDuPoint, colisAutreCamion, photoDeLigne, retirerPhoto, sauverColis, appliquerRefus,
+    lignesResume: (types) => (def.etapes || []).flatMap((etapeAction) => (etapeAction.actions || [])
+      .filter((a) => types.includes(a.bloc))
+      .flatMap((a) => bloc(a.bloc).lignesResume?.(a, { ...contexte, etapeAction }) ?? [])),
     majBoutonsPied: () => majBoutonsPied(),
     redessiner: () => dessiner(),
     prendrePhoto: (action) => capturerEtAssocierPhoto(contexte.etape.code, action),
@@ -670,10 +721,16 @@ export async function ouvrirFeuilleLivraison(stop) {
         btnPrincipalPied.disabled = !pret;
       } else if (autresDeCloture(etapeDef).length) {
         const pret = autresDeCloture(etapeDef).every((a) => !a.obligatoire
-          || bloc(a.bloc).satisfait(a, liv.reponses?.[etapeDef.code]?.[a.code] ?? {}, { lignes: liv.lignes, reponses: liv.reponses }));
+          || bloc(a.bloc).satisfait(a, liv.reponses?.[etapeDef.code]?.[a.code] ?? {}, { lignes: liv.lignes, reponses: liv.reponses, unites: colisDuPoint() }));
         btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}${cartes ? ' co-pill' : ''}`;
         btnPrincipalPied.disabled = !pret;
       }
+      return;
+    }
+    if (signalementsDe(etapeDef).length) {
+      btnPrincipalPied.className = 'lv-pill k co-pill';
+      btnPrincipalPied.disabled = false;
+      btnPrincipalPied.textContent = 'Envoyer le signalement';
       return;
     }
     const echec = demanderAuxBlocs(etapeDef, 'echecPropose');
@@ -692,14 +749,17 @@ export async function ouvrirFeuilleLivraison(stop) {
     } else {
       btnPrincipalPied.className = `lv-pill ${satisfaite ? 'k' : 'off'}`;
       btnPrincipalPied.disabled = !satisfaite;
-      btnPrincipalPied.textContent = libelleValidation(etapeDef, satisfaite);
+      // Définitions à zones : le bouton dit ce qui manque.
+      btnPrincipalPied.textContent = (!satisfaite && zonesDe(def).length && demanderAuxBlocs(etapeDef, 'libelleManque'))
+        || libelleValidation(etapeDef, satisfaite);
     }
   }
 
   /** Actions de clôture affichées par leur bloc (le nom et la signature ont leur propre vue). */
   function autresDeCloture(etapeDef) {
     return (etapeDef.actions || []).filter((a) => blocConnu(a.bloc)
-      && !['resume', 'signature', 'texte'].includes(a.bloc) && actionApplicable(a, liv.reponses));
+      && !['resume', 'signature'].includes(a.bloc) && (a.bloc !== 'texte' || a.emplacement === 'resume')
+      && actionApplicable(a, liv.reponses));
   }
 
   function libelleValidation(etapeDef, satisfaite) {
@@ -726,7 +786,7 @@ export async function ouvrirFeuilleLivraison(stop) {
       }
 
       const maintenantIso = new Date().toISOString();
-      const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
+      const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement !== 'resume');
       const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
       const sigId = genererUuid();
 
@@ -786,7 +846,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     enValidationFinale = true;
     const rep = reponseEtape(etapeDef.code);
     for (const action of etapeDef.actions || []) {
-      if (action.bloc === 'signature' || action.bloc === 'texte') delete rep[action.code];
+      if (action.bloc === 'signature' || (action.bloc === 'texte' && action.emplacement !== 'resume')) delete rep[action.code];
     }
     liv.medias = (liv.medias ?? []).filter((m) => m.type !== 'signature');
     liv.responsable_nom = null;
@@ -871,7 +931,7 @@ export async function ouvrirFeuilleLivraison(stop) {
 
     const numeroPoint = arret.numero ?? liv.point_snapshot?.numero ?? null;
     if (cartes) barre.classList.add('co-steps');
-    const enRemise = etapeDef?.actions?.some((a) => a.bloc === 'choix');
+    const enRemise = etapeDef?.actions?.some((a) => a.bloc === 'choix' && a.emplacement !== 'resume');
     const enLignes = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.saisie === 'feuille'));
     const nbProduits = (liv.lignes || []).filter((l) => l.type === 'bl').length;
     const corps = el('div', { className: 'lv-body' }, [
@@ -968,7 +1028,14 @@ export async function ouvrirFeuilleLivraison(stop) {
         className: 'lv-pill off',
         text: 'Valider l’étape',
         on: {
-          click: () => {
+          click: async () => {
+            const aSignaler = signalementsDe(etapeDef);
+            if (aSignaler.length) {
+              await envoyerSignalements(aSignaler, tour?.id);
+              await sauverLivraisonLocale(liv);
+              dessiner();
+              return;
+            }
             if (demanderAuxBlocs(etapeDef, 'echecPropose')) {
               void declarerEchec();
               return;

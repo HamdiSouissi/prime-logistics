@@ -1,7 +1,9 @@
 // Bloc « mesure » : une température comparée à un seuil, avec photo et décision au-delà.
 
 import { el } from '../../ui/dom.js';
-import { formaterHeure, iconeLv } from '../ui.js';
+import { enteteFeuille, fermerFeuille, formaterHeure, iconeLv, ouvrirFeuille } from '../ui.js';
+import { libelleTypePoint } from '../../activite-config.js';
+import { bacsDeZone, duLieu, etiquettePlage, horsPlage, zonesDe } from '../zones.js';
 import { chargerUrlMedia, mediasUrls, titreSection, ligneRadio } from './commun.js';
 
 export const VALEUR_MIN = -60;
@@ -18,9 +20,18 @@ export function lireMesure(texte) {
 /** « 3,2 » / « −19,4 » pour l'affichage. */
 export const formaterMesure = (v) => (typeof v === 'number' ? String(v).replace('.', ',').replace('-', '−') : '');
 
-export const depasse = (action, valeur) => typeof valeur === 'number' && valeur > Number(action.seuil_max);
+export const depasse = (action, valeur) => horsPlage(action, valeur);
 
-const texteSeuil = (action) => `Seuil : ${formaterMesure(Number(action.seuil_max))} °C maximum`;
+const plage = (action) => `${formaterMesure(Number(action.seuil_min))} à ${formaterMesure(Number(action.seuil_max))} °C`;
+const texteSeuil = (action) => (action.zone ? `Plage : ${plage(action)}` : `Seuil : ${formaterMesure(Number(action.seuil_max))} °C maximum`);
+const titreZone = (action) => `Bacs ${etiquettePlage({ min: action.seuil_min, max: action.seuil_max })}`;
+const titreAction = (action) => (action.zone ? titreZone(action) : action.libelle);
+
+/** Libellés hors / dans les limites : une zone a une plage, une mesure simple un seuil. */
+const texteLimite = (action, trop) => {
+  if (action.zone) return trop ? 'Hors plage' : 'Dans la plage';
+  return trop ? 'Au-dessus du seuil' : 'Dans le seuil';
+};
 
 const LIBELLES_DECISION = { reserve: 'Accepté avec réserve', refuse: 'Refusé par le client' };
 export const libelleDecision = (action, decision) => action.choix?.[decision] ?? LIBELLES_DECISION[decision] ?? '';
@@ -56,7 +67,7 @@ function etiquette(action, valeur, absent = false) {
   const haut = depasse(action, valeur);
   const tag = el('span', {
     className: `lv-tag ${haut ? 't-r' : 't-g'}`,
-    text: haut ? 'Au-dessus du seuil' : 'Dans le seuil',
+    text: texteLimite(action, haut),
   });
   tag.hidden = typeof valeur !== 'number';
   return tag;
@@ -98,7 +109,7 @@ function carte(action, contexte) {
 
   const valeur = rep().valeur ?? null;
   // Une autre mesure de l'étape dépasse : celle qui est en règle se replie sur une ligne.
-  const autreDepasse = (etape.actions || []).some((a) => a.bloc === 'mesure' && a.code !== action.code
+  const autreDepasse = !action.zone && (etape.actions || []).some((a) => a.bloc === 'mesure' && a.code !== action.code
     && depasse(a, reponseEtape(etape.code)[a.code]?.valeur));
   if (autreDepasse && typeof valeur === 'number' && !depasse(action, valeur) && (!action.photo_obligatoire || rep().media_id)) {
     return el('div', { className: 'lv-card ch-temp ch-temp--ligne' }, [
@@ -134,15 +145,16 @@ function carte(action, contexte) {
     noeud.classList.toggle('is-haut', trop);
     tag.hidden = v === null;
     tag.className = `lv-tag ${trop ? 't-r' : 't-g'}`;
-    tag.textContent = trop ? 'Au-dessus du seuil' : 'Dans le seuil';
+    tag.textContent = texteLimite(action, trop);
     suite.hidden = !trop;
     ecrire({ valeur: v, pris_le: new Date().toISOString(), ...(trop ? {} : { decision: null, note: null }) });
+    if (action.zone) { majSignalement(); void contexte.appliquerRefus().then(majBoutonsPied); }
   });
   champ.querySelector('input').classList.toggle('is-haut', haut);
 
   boite.append(
     el('div', { className: 'ch-temp__tete' }, [
-      el('div', { className: 'lv-grow' }, [el('b', { text: action.libelle }), el('div', { className: 'lv-sub', text: texteSeuil(action) })]),
+      el('div', { className: 'lv-grow' }, [el('b', { text: titreAction(action) }), el('div', { className: 'lv-sub', text: texteSeuil(action) })]),
       tag,
     ]),
     el('div', { className: 'ch-temp__rang' }, [champ, vignette]),
@@ -160,9 +172,35 @@ function carte(action, contexte) {
     }));
   }
 
-  // Au-delà du seuil : la décision du client, puis la note.
+  // Zone hors plage : le signalement (heure, bacs, ce qui s'est passé, décision).
   const decision = rep().decision ?? null;
-  if (action.decision) {
+  const bacs = action.zone ? bacsDeZone(contexte.colisDuPoint(), action.zone) : [];
+  const heure = el('span');
+  const majSignalement = () => { heure.textContent = formaterHeure(rep().releve_le ?? rep().pris_le ?? '') || '–'; };
+  if (action.zone) {
+    majSignalement();
+    const lieu = duLieu(libelleTypePoint(contexte.arret.type));
+    suite.append(
+      titreSection('SIGNALEMENT', 'Obligatoire'),
+      el('div', { className: 'lv-card co-carte' }, [
+        el('div', { className: 'lv-row' }, [el('span', { className: 'lv-grow', text: 'Relevé à' }), heure]),
+        el('div', { className: 'lv-row' }, [el('span', { className: 'lv-grow', text: 'Bacs concernés' }), el('span', { className: 'co-code', text: bacs.map((u) => u.code).join(', ') })]),
+      ]),
+      champNote('Que s’est-il passé ?', true, rep().note, (note) => ecrire({ note: note || null })),
+    );
+    if (action.decision) {
+      suite.append(
+        titreSection(`DÉCISION ${lieu}`, 'Obligatoire'),
+        el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': `Décision ${lieu.toLocaleLowerCase('fr-FR')}` } },
+          [['refuse', 'Ils repartent au dépôt'], ['accepte', 'Le bureau est prévenu dès l’envoi.']].map(([code, detail]) =>
+            ligneRadio(libelleDecision(action, code), detail, decision === code, async () => {
+              reponseEtape(etape.code)[action.code] = { ...rep(), decision: code };
+              await contexte.appliquerRefus();
+              ecrire({ decision: code }, { redessin: true });
+            }))),
+      );
+    }
+  } else if (action.decision) {
     const question = action.question ?? 'Que décide le client ?';
     suite.append(
       titreSection(question.toLocaleUpperCase('fr-FR'), 'Obligatoire'),
@@ -171,22 +209,113 @@ function carte(action, contexte) {
           ligneRadio(libelleDecision(action, code), detail, decision === code, () => ecrire({ decision: code }, { redessin: true })))),
     );
   }
-  suite.append(champNote(
-    action.decision ? 'Note de réserve' : 'Ce que vous avez fait',
-    !action.decision || decision !== 'refuse',
-    rep().note,
-    (note) => ecrire({ note: note || null }),
-  ));
+  if (!action.zone) {
+    suite.append(champNote(
+      action.decision ? 'Note de réserve' : 'Ce que vous avez fait',
+      !action.decision || decision !== 'refuse',
+      rep().note,
+      (note) => ecrire({ note: note || null }),
+    ));
+  }
 
   const frag = document.createDocumentFragment();
   frag.append(boite, suite);
   return frag;
 }
 
+/** Chargement par zones : une ligne dans la carte « Camion », la saisie dans une feuille. */
+function vueZones(action, contexte, blocMesure) {
+  const { ch, etape, medias, sauver, redessiner } = contexte;
+  const unites = contexte.unites();
+  const mesures = (etape.actions || []).filter((a) => a.bloc === 'mesure' && a.zone && bacsDeZone(unites, a.zone).length);
+  if ((etape.actions || []).find((a) => a.bloc === 'mesure' && a.zone)?.code !== action.code || !mesures.length) {
+    return { cle: action.code, complet: true, reste: null };
+  }
+  const rep = (a) => {
+    const actuel = ch.reponses?.[a.code] ?? {};
+    const media = medias.trouver(a.code);
+    // La photo du thermomètre est liée à sa zone par le code de l'action.
+    return media ? { ...actuel, media_id: media.id } : actuel;
+  };
+  const ecrire = (a, maj) => {
+    const suite = { ...rep(a), ...maj };
+    for (const [cle, v] of Object.entries(suite)) if (v === null || v === undefined) delete suite[cle];
+    ch.reponses = { ...(ch.reponses || {}), [a.code]: suite };
+    void sauver();
+  };
+  for (const a of mesures) if (rep(a).media_id && ch.reponses?.[a.code]?.media_id !== rep(a).media_id) ecrire(a, {});
+  const relevees = mesures.filter((a) => typeof rep(a).valeur === 'number').length;
+  const complet = mesures.every((a) => !a.obligatoire || blocMesure.satisfait(a, rep(a), { unites }));
+  const trop = mesures.some((a) => depasse(a, rep(a).valeur));
+  const photos = mesures.filter((a) => medias.trouver(a.code)).length;
+
+  const ouvrirSaisie = () => {
+    const corps = el('div', { className: 'lv-body' });
+    let entree = null;
+    const rendre = () => {
+      corps.replaceChildren(...mesures.map((a) => {
+        const tag = etiquette(a, rep(a).valeur);
+        const note = champNote(`Ce que vous avez fait · ${titreZone(a)}`, true, rep(a).note, (n) => ecrire(a, { note: n || null }));
+        note.hidden = !depasse(a, rep(a).valeur);
+        const champ = saisie(a, rep(a).valeur ?? null, (v, noeud) => {
+          const haut = depasse(a, v);
+          ecrire(a, { valeur: v, pris_le: new Date().toISOString(), ...(haut ? {} : { note: null }) });
+          note.hidden = !haut;
+          noeud.classList.toggle('is-haut', haut);
+          tag.hidden = v === null;
+          tag.className = `lv-tag ${haut ? 't-r' : 't-g'}`;
+          tag.textContent = texteLimite(a, haut);
+        }, { grande: false });
+        const media = medias.trouver(a.code);
+        return el('div', { className: 'lv-card ch-temp' }, [
+          el('div', { className: 'ch-temp__tete' }, [el('div', { className: 'lv-grow' }, [el('b', { text: titreZone(a) }), el('div', { className: 'lv-sub', text: texteSeuil(a) })]), tag]),
+          champ,
+          el('button', {
+            type: 'button', className: 'co-ajout ch-camion__photo',
+            on: { click: async () => { await medias.prendre(a); const m = medias.trouver(a.code); if (m) ecrire(a, { media_id: m.id }); rendre(); redessiner(); } },
+          }, [iconeLv('camera', { taille: 18, couleur: '#1C1C1E' }), el('span', { text: media ? `Photo prise à ${formaterHeure(media.pris_le)}` : 'Photo du thermomètre' })]),
+          note,
+        ]);
+      }));
+    };
+    rendre();
+    entree = ouvrirFeuille([
+      enteteFeuille('Températures du camion', { fermer: () => fermerFeuille(entree) }),
+      corps,
+      el('div', { className: 'lv-foot' }, [el('button', { type: 'button', className: 'lv-pill k co-pill', text: 'Terminé', on: { click: () => fermerFeuille(entree) } })]),
+    ], { label: 'Températures du camion', fermable: true, surFermer: () => redessiner() });
+    entree.sheet.classList.add('co-feuille');
+  };
+
+  return {
+    cle: 'temperatures',
+    complet,
+    reste: complet ? null : 'températures du camion',
+    photos: mesures.map((a) => a.code),
+    avant: () => {
+      const carte = el('div', { className: 'lv-card co-carte' }, [
+        el('button', { type: 'button', className: 'lv-row ph-camion', on: { click: ouvrirSaisie } }, [
+          el('span', { className: `co-num${complet ? ' is-ok' : ''}`, text: `${relevees} sur ${mesures.length}` }),
+          el('span', { className: 'lv-grow' }, [
+            el('span', { className: 'co-bloc', text: 'Températures relevées' }),
+            el('span', { className: 'lv-sub co-bloc', text: `${mesures.length} zone${mesures.length > 1 ? 's' : ''}, ${photos} photo${photos > 1 ? 's' : ''}` }),
+          ]),
+          trop ? el('span', { className: 'lv-tag t-r', text: 'Hors plage' }) : null,
+          iconeLv('chevron-droit', { taille: 13, couleur: '#8A8A8E' }),
+        ]),
+      ]);
+      contexte.carteCamion = carte;
+      return [titreSection('CAMION'), carte];
+    },
+  };
+}
+
 export default {
   type: 'mesure',
 
-  satisfait(action, reponse) {
+  satisfait(action, reponse, contexte) {
+    // Zone sans bac à contrôler : rien à relever.
+    if (action.zone && contexte?.unites && !bacsDeZone(contexte.unites, action.zone).length) return true;
     if (action.peut_absent && reponse?.absent === true) return true;
     const valeur = reponse?.valeur;
     if (typeof valeur !== 'number' || valeur < VALEUR_MIN || valeur > VALEUR_MAX) return false;
@@ -194,15 +323,35 @@ export default {
     if (!depasse(action, valeur)) return true;
     const note = String(reponse.note ?? '').trim();
     if (!action.decision) return note !== '';
+    if (action.zone) return note !== '' && (reponse.decision === 'refuse' || reponse.decision === 'accepte');
     return reponse.decision === 'refuse' || (reponse.decision === 'reserve' && note !== '');
   },
 
+  libelleManque(action, contexte) {
+    const manque = (contexte.etape.actions || []).filter((a) => a.bloc === 'mesure' && a.zone && a.obligatoire
+      && !this.satisfait(a, contexte.liv.reponses?.[contexte.etape.code]?.[a.code] ?? {}, { unites: contexte.colisDuPoint() })).length;
+    return manque > 0 ? `${manque} température${manque > 1 ? 's' : ''} à relever` : null;
+  },
+
   rendre(action, contexte) {
+    if (action.zone) {
+      return bacsDeZone(contexte.colisDuPoint(), action.zone).length ? carte(action, contexte) : document.createDocumentFragment();
+    }
     const mesures = (contexte.etape.actions || []).filter((a) => a.bloc === 'mesure');
     const frag = document.createDocumentFragment();
     if (mesures[0]?.code === action.code) frag.append(titreSection('TEMPÉRATURE À LA LIVRAISON', action.obligatoire ? 'Obligatoire' : ''));
     frag.append(carte(action, contexte));
     return frag;
+  },
+
+  /** Lignes du récapitulatif « Températures et reprises ». */
+  lignesResume(action, contexte) {
+    const rep = contexte.liv.reponses?.[contexte.etapeAction.code]?.[action.code];
+    if (typeof rep?.valeur !== 'number') return [];
+    return [el('div', { className: 'lv-row' }, [
+      el('b', { className: 'lv-grow', text: action.zone ? etiquettePlage({ min: action.seuil_min, max: action.seuil_max }) : action.libelle }),
+      el('b', { className: depasse(action, rep.valeur) ? 'ch-haut' : 'ch-ok', text: `${formaterMesure(rep.valeur)} °C` }),
+    ])];
   },
 
   /** Clôture : une ligne par température relevée. */
@@ -217,7 +366,7 @@ export default {
         lignes.push(el('div', { className: 'lv-row' }, [
           el('b', { className: 'lv-grow', text: a.libelle }),
           el('b', { className: haut ? 'ch-haut' : 'ch-ok', text: `${formaterMesure(rep.valeur)} °C` }),
-          el('span', { className: `lv-tag ${haut ? 't-r' : 't-g'}`, text: haut ? libelleDecision(a, rep.decision) || 'Au-dessus du seuil' : 'Dans le seuil' }),
+          el('span', { className: `lv-tag ${haut ? 't-r' : 't-g'}`, text: haut ? libelleDecision(a, rep.decision) || texteLimite(a, true) : texteLimite(a, false) }),
         ]));
       }
     }
@@ -231,6 +380,7 @@ export default {
   /** Chargement au dépôt : toutes les températures du camion dans une carte, avec la photo du thermomètre. */
   vueChargement(action, contexte) {
     const { ch, etape, medias, sauver, redessiner, majPied } = contexte;
+    if (action.zone) return vueZones(action, contexte, this);
     const mesures = (etape.actions || []).filter((a) => a.bloc === 'mesure');
     if (mesures[0]?.code !== action.code) return null;
     const actPhoto = (etape.actions || []).find((a) => a.bloc === 'photo' && a.code === action.photo);
@@ -308,8 +458,8 @@ export default {
     const haut = depasse(action, rep.valeur);
     return {
       genre: 'temperature',
-      libelle: action.libelle,
-      seuil: `Seuil ${formaterMesure(Number(action.seuil_max))} °C`,
+      libelle: action.zone ? titreZone(action) : action.libelle,
+      seuil: action.zone ? `Plage ${plage(action)}` : `Seuil ${formaterMesure(Number(action.seuil_max))} °C`,
       valeur: rep.absent ? 'Aucun produit' : `${formaterMesure(rep.valeur)} °C`,
       haut,
       suite: haut ? [libelleDecision(action, rep.decision), rep.note].filter(Boolean).join(' · ') : '',

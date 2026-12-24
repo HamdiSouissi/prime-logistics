@@ -136,7 +136,7 @@ $router->register('places.import', static function (Request $request) use ($sess
             if ($trouve !== null && $trouve['archive']) {
                 $archives[$trouve['id']] = true;
                 foreach ($ligne['colis'] as $colis) {
-                    $code = is_array($colis) && is_string($colis['code'] ?? null) ? mb_substr(trim($colis['code']), 0, 64) : '';
+                    $code = is_array($colis) && is_string($colis['code'] ?? null) ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $colis['code'])), 0, 64) : '';
                     if ($code !== '') {
                         $colisSansPoint[] = $code;
                     }
@@ -157,7 +157,7 @@ $router->register('places.import', static function (Request $request) use ($sess
                 if (!is_array($colis)) {
                     continue;
                 }
-                $code = is_string($colis['code'] ?? null) ? mb_substr(trim($colis['code']), 0, 64) : '';
+                $code = is_string($colis['code'] ?? null) ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $colis['code'])), 0, 64) : '';
                 if ($code === '') {
                     $code = $unites->codeSuivant($dateColis);
                 } elseif ($unites->parCode($dateColis, $code) !== null) {

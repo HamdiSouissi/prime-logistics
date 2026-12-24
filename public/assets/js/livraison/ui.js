@@ -74,7 +74,8 @@ export function formaterCode(code) {
 }
 
 export function normaliserCode(code) {
-  return String(code ?? '').replace(/\s+/g, '');
+  // Espaces et caractères de contrôle retirés : les codes GS1 des DataMatrix se comparent bruts.
+  return String(code ?? '').replace(/[\s\u0000-\u001F\u007F-\u009F]+/g, '');
 }
 
 export function formaterTemp(temp) {

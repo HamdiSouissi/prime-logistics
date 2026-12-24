@@ -226,6 +226,11 @@ async function afficherRetours(zone, tour) {
   const { chargerUnites } = await import('../livraison/unites.js');
   const unites = (await chargerUnites(tour)).filter((u) => !u.autre_camion);
   const stops = tour.stops ?? [];
+  if (unites.some((u) => u.zone)) {
+    const { afficherBilanBacs } = await import('./bilan-bacs.js');
+    await afficherBilanBacs(zone, tour, unites);
+    return;
+  }
   const remis = unites.filter((u) => u.statut === 'livre').length;
   const faits = stops.filter((s) => s.status === 'done').length;
   const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
@@ -375,6 +380,12 @@ export function renderSummary(root, state) {
     void afficherRetours(retours, tour);
   } else {
     content.append(...maison);
+  }
+  // Activité à zones : ce qui a été repris en tournée, en bas de l'écran.
+  if (avecColis) {
+    const reprises = el('div', { className: 'co-bilan' });
+    content.append(reprises);
+    void import('./bilan-bacs.js').then((m) => m.afficherReprises(reprises, tour)).catch(() => {});
   }
 
   // V1.1 L8 : pied « Exporter » (flèche vers le haut) + « Fermer ».

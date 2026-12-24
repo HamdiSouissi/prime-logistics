@@ -150,7 +150,7 @@ final class Pharmacie
                     'presentation' => 'blocs',
                     'aide' => 'Saisissez le nom et la qualité du réceptionnaire, puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
                     'actions' => [
-                        ['code' => 'receptionnaire', 'bloc' => 'texte', 'libelle' => 'Nom du réceptionnaire', 'obligatoire' => true, 'emplacement' => 'resume'],
+                        ['code' => 'receptionnaire', 'bloc' => 'texte', 'libelle' => 'Nom du réceptionnaire', 'titre' => 'RÉCEPTIONNAIRE', 'obligatoire' => true, 'emplacement' => 'resume'],
                         ['code' => 'qualite', 'bloc' => 'choix', 'libelle' => 'Qualité', 'titre' => 'QUALITÉ', 'obligatoire' => true, 'emplacement' => 'resume', 'options' => $qualites],
                         ['code' => 'qualite_precision', 'bloc' => 'texte', 'libelle' => 'Précisez la qualité', 'obligatoire' => true, 'emplacement' => 'resume',
                             'si' => ['etape' => 'C', 'action' => 'qualite', 'valeurs' => ['autre']]],

@@ -237,7 +237,7 @@ final class UnitesRepository extends Repository
                 $ignorees[] = 'ligne illisible';
                 continue;
             }
-            $code = is_string($brute['code'] ?? null) ? mb_substr(trim($brute['code']), 0, 64) : '';
+            $code = is_string($brute['code'] ?? null) ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $brute['code'])), 0, 64) : '';
             $statut = is_string($brute['statut'] ?? null) ? $brute['statut'] : '';
             $id = is_string($brute['id'] ?? null) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $brute['id']) === 1
                 ? strtolower($brute['id']) : null;
