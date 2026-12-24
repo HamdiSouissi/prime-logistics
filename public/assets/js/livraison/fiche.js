@@ -130,6 +130,7 @@ async function preparerTuilesPhotos(def, reponses, medias, blobsLocaux, { modeCh
     photo_cagettes: 'Cagettes',
     photo_plaque: 'Plaque',
     photo_thermometre: 'Thermomètre',
+    photo_arrimage: 'Arrimage',
   };
 
   if (etapes.length > 0) {

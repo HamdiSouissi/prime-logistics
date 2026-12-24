@@ -411,7 +411,7 @@ async function ouvrirFeuilleAjout(unite = null) {
     },
   })));
 
-  const code = champ({ maxlength: '64', 'aria-label': `Code du ${motUnite(1)}` });
+  const code = champ({ maxlength: '64', 'aria-label': `Code ${accord('du', 'de la')} ${motUnite(1)}` });
   code.classList.add('co-champ--code');
   code.value = unite?.code ?? '';
   const contenu = champ({ maxlength: '160', 'aria-label': 'Contenu', placeholder: estOuvert('signalements') ? '' : 'Ex. : carton' });
@@ -588,7 +588,7 @@ async function ouvrirFeuilleAjout(unite = null) {
   });
 
   const corps = el('div', { className: 'lv-body co-formulaire' }, [
-    bloc(`Code du ${motUnite(1)}`, [el('div', { className: 'co-code-ligne' }, [code, scanner, generer])], { cle: 'code' }),
+    bloc(`Code ${accord('du', 'de la')} ${motUnite(1)}`, [el('div', { className: 'co-code-ligne' }, [code, scanner, generer])], { cle: 'code' }),
     unite ? null : bloc('Destinataire', [basculer([['existant', 'Point existant'], ['nouveau', 'Nouveau point']], 'existant', (cle) => {
       nouveau = cle === 'nouveau';
       zoneNouveau.hidden = !nouveau;

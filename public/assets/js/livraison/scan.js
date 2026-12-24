@@ -6,7 +6,7 @@
 //  • Lampe si le téléphone la gère ; « Photo du code » quand la caméra en direct est impossible.
 // Produit connu → résultat vert puis fermeture ; inconnu → rouge avec « Ajouter » ou « Rescanner ».
 import { el } from '../ui/dom.js';
-import { motUnite } from '../activite-config.js';
+import { accord, motUnite } from '../activite-config.js';
 import { trapFocus } from '../ui/focus-trap.js';
 import { formaterCode, normaliserCode } from './ui.js';
 import { ouvrirNouveauProduit, trouverParCode } from './produits.js';
@@ -558,7 +558,7 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
 }
 
 // Sans action : la lecture reprend aussitôt.
-const erreurColis = () => ({ ton: 'erreur', titre: `Erreur, rescannez ce ${motUnite(1)}` });
+const erreurColis = () => ({ ton: 'erreur', titre: `Erreur, rescannez ${accord('ce', 'cette')} ${motUnite(1)}` });
 
 /**
  * V1.7.0.1 — Scan en continu : même popup, la caméra reste ouverte entre deux codes.
@@ -751,7 +751,7 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
       camera.hidden = true;
       termine.hidden = false;
       const input = el('input', {
-        attrs: { type: 'text', 'aria-label': `Code du ${motUnite(1)}`, maxlength: '64', autocomplete: 'off', placeholder: `Code du ${motUnite(1)}` },
+        attrs: { type: 'text', 'aria-label': `Code ${accord('du', 'de la')} ${motUnite(1)}`, maxlength: '64', autocomplete: 'off', placeholder: `Code ${accord('du', 'de la')} ${motUnite(1)}` },
       });
       const valider = () => {
         if (!normaliserCode(input.value)) { input.focus(); return; }
