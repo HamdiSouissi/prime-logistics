@@ -11,6 +11,9 @@ import { etatStatut } from '../livraison/unites.js';
 import { accord, estOuvert, libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 import { etiquettePlage, tagZone, zonesDe } from '../livraison/zones.js';
 import { blocsSignalements, encadreNouveau, ouvrirSignalement } from './signalements.js';
+import { encadreAttente, vueReserves } from './palettes-bureau.js';
+import { vueSupports } from './consignes.js';
+import { codeCourt } from '../livraison/sscc.js';
 import { couleurTournee } from '../bureau-format.js';
 import { getMapInstance } from '../map.js';
 
@@ -20,6 +23,10 @@ const filtresSimples = () => [
   ['ramener', 'Retours'], ['manquant', accord('Manquants', 'Manquantes')],
 ];
 const A_RAMENER = ['retour', 'refuse', 'avarie'];
+/** Activité à réserves : onglets Réserves et Supports, attente à quai. */
+const avecReserves = () => estOuvert('reserves');
+let direct = null; // Dernière réponse live.today, pour l'attente.
+let minuterie = 0;
 
 let racine = null;
 /** AAAA-MM-JJ d'une date donnée (dateLocaleIso ne prend qu'un décalage en jours). */
@@ -67,9 +74,33 @@ async function charger() {
     donnees = null;
     erreur = e?.message ?? 'Impossible de charger les colis.';
   }
-  if (estOuvert('signalements')) await chargerSignalements(false);
+  if (estOuvert('signalements') || avecReserves()) await chargerSignalements(false);
+  if (avecReserves()) await chargerAttente();
   if (racine && !racine.hidden) dessiner();
 }
+
+async function chargerAttente() {
+  try {
+    direct = await apiRequest('live.today');
+  } catch {
+    // Hors ligne : la dernière réponse reçue reste affichée, l'attente continue de se compter.
+  }
+}
+
+/** Chaque minute, tant que l'écran des palettes est ouvert : l'attente avance. */
+function surveillerAttente() {
+  if (minuterie || !avecReserves()) return;
+  minuterie = window.setInterval(async () => {
+    if (getState().screen !== SCREENS.COLIS) { window.clearInterval(minuterie); minuterie = 0; return; }
+    await chargerAttente();
+    // Jamais pendant une saisie : la recherche garderait le curseur, les autres onglets n'ont pas l'encadré.
+    if (racine && !racine.hidden && onglet === 'jour' && document.activeElement?.tagName !== 'INPUT') dessiner();
+  }, 60000);
+}
+
+/** Codes des palettes réservées le jour affiché. */
+const codesReserves = () => new Set((signal.liste ?? [])
+  .filter((s) => String(s.releve_le).slice(0, 10) === jour).flatMap((s) => s.bacs));
 
 async function chargerSignalements(suivante) {
   const page = suivante ? signal.page + 1 : 1;
@@ -89,6 +120,12 @@ const rafraichirSignalements = () => void chargerSignalements(false).then(() => 
 /** Ouvre l'onglet des signalements (notification, En direct). */
 export function ouvrirSignalements() {
   onglet = 'signalements';
+  ouvrirColis();
+}
+
+/** Ouvre l'onglet des supports dus par client. */
+export function ouvrirSupports() {
+  onglet = 'supports';
   ouvrirColis();
 }
 
@@ -130,6 +167,7 @@ function correspondFiltre(unite) {
   if (filtre === 'ramener') return A_RAMENER.includes(unite.statut);
   if (filtre === 'surveille') return Boolean(unite.surveille);
   if (filtre === 'nonremis') return unite.statut !== 'livre';
+  if (filtre === 'reserve') return codesReserves().has(unite.code);
   if (filtre.startsWith('zone:')) return unite.zone === filtre.slice(5);
   return unite.statut === filtre;
 }
@@ -138,6 +176,8 @@ function correspond(unite) {
   if (!correspondFiltre(unite)) return false;
   const q = sansAccents(recherche.trim());
   if (!q) return true;
+  // Un code court se saisit avec son espace (« 0018 4529 »).
+  if (avecReserves() && /^[\d\s]+$/.test(q) && unite.code.includes(q.replace(/\s/g, ''))) return true;
   return sansAccents(`${unite.code} ${unite.point?.nom ?? ''} ${unite.point?.adresse ?? ''}`).includes(q);
 }
 
@@ -161,7 +201,27 @@ function codeEtDetail(unite, detail) {
   ]);
 }
 
+/** Ligne d'une palette : client, code court et poids, « Avec réserve » s'il y en a une. */
+function lignePalette(unite) {
+  const tournee = unite.tournee_nom;
+  const reservee = unite.statut === 'livre' && codesReserves().has(unite.code);
+  return el('button', { type: 'button', className: 'lv-row co-ligne-bureau', on: { click: () => void ouvrirColisChoisi(unite) } }, [
+    el('span', { className: 'lv-grow' }, [
+      el('span', { className: 'co-nom', text: unite.point?.nom || unite.point?.adresse || 'Point supprimé' }),
+      el('span', { className: 'co-ligne2' }, [
+        el('span', { className: 'co-code', text: codeCourt(unite.code, donnees.unites.map((u) => u.code)) }),
+        unite.poids_g ? el('span', { text: ` · ${Math.round(unite.poids_g / 1000).toLocaleString('fr-FR')} kg` }) : null,
+      ].filter(Boolean)),
+    ]),
+    el('span', { className: 'co-etat' }, [
+      reservee ? el('span', { className: 'lv-tag t-o', text: 'Avec réserve' }) : statutColis(unite),
+      el('span', { className: `co-tournee${tournee ? '' : ' is-sans'}`, text: tournee || 'Sans tournée' }),
+    ]),
+  ]);
+}
+
 function ligneColis(unite) {
+  if (avecReserves()) return lignePalette(unite);
   const point = unite.point;
   const adresse = String(point?.adresse ?? '').split(',')[0].trim();
   const tournee = unite.tournee_nom;
@@ -584,11 +644,16 @@ export function ouvrirAjoutColis() {
 
 function dessiner() {
   if (!racine) return;
-  const champFocus = document.activeElement?.id === 'lg-colis-search';
+  const champFocus = document.activeElement?.id === 'lg-colis-search' ? 'lg-colis-search'
+    : (document.activeElement?.id === 'lg-consignes-search' ? 'lg-consignes-search' : null);
   clear(racine);
   const aujourdHui = dateLocaleIso();
 
   const barre = barreTitre({ titre: titreUnite() });
+  const reserves = avecReserves();
+  let supports = null;
+  if (reserves) supports = vueSupports(() => { if (racine && !racine.hidden && getState().screen === SCREENS.COLIS) dessiner(); });
+  if (!reserves && onglet === 'supports') onglet = 'jour';
   if (donnees) barre.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-n co-compte', text: String(donnees.total ?? 0) }));
 
   const choix = (cle, texte) => el('button', {
@@ -599,17 +664,28 @@ function dessiner() {
   });
   const dateCourte = enDate(jour).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   const avecSignalements = estOuvert('signalements');
-  if (!avecSignalements && onglet === 'signalements') onglet = 'jour';
+  if (!avecSignalements && !reserves && onglet === 'signalements') onglet = 'jour';
   const bascule = el('div', { className: 'co-bascule' }, [
     choix('jour', `${jour === aujourdHui ? 'Aujourd’hui' : dateCourte}${donnees ? ` · ${donnees.total ?? 0}` : ''}`),
     ...(avecSignalements ? [choix('signalements', `Signalements${signal.compteurs ? ` · ${signal.compteurs.a_traiter}` : ''}`)] : []),
-    choix('replan', `À replanifier${donnees ? ` · ${donnees.a_replanifier?.length ?? 0}` : ''}`),
+    ...(reserves ? [
+      choix('signalements', `Réserves${signal.compteurs ? ` · ${signal.compteurs.a_traiter}` : ''}`),
+      choix('supports', `Supports${supports.total !== null ? ` · ${supports.total}` : ''}`),
+    ] : [choix('replan', `À replanifier${donnees ? ` · ${donnees.a_replanifier?.length ?? 0}` : ''}`)]),
   ]);
 
   let blocs;
   let pied = null;
   if (onglet === 'replan') {
     ({ blocs, pied } = vueReplanifier());
+  } else if (onglet === 'supports') {
+    blocs = supports.blocs.filter(Boolean);
+    pied = supports.pied;
+  } else if (onglet === 'signalements' && reserves) {
+    blocs = vueReserves(signal, {
+      surChangement: rafraichirSignalements,
+      surPlus: () => void chargerSignalements(true).then(dessiner),
+    });
   } else if (onglet === 'signalements') {
     blocs = blocsSignalements(signal, {
       surChangement: rafraichirSignalements,
@@ -620,7 +696,8 @@ function dessiner() {
   }
 
   racine.append(barre, el('div', { className: 'win-body lv-body co-corps' }, [bascule, ...blocs]), ...(pied ? [pied] : []));
-  if (champFocus) racine.querySelector('#lg-colis-search')?.focus();
+  if (champFocus) racine.querySelector(`#${champFocus}`)?.focus();
+  surveillerAttente();
   if (getState().screen === SCREENS.COLIS) dessinerCercles();
 }
 
@@ -661,7 +738,9 @@ function ligneDate() {
 function vueJour() {
   const totaux = donnees?.totaux ?? {};
   // Un filtre d'une autre activité ou d'une zone disparue revient à « Tous ».
-  const filtres = filtresDuJour();
+  const filtres = avecReserves()
+    ? [['', 'Toutes'], ['attendu', 'À charger'], ['charge', 'Chargées'], ['livre', 'Livrées'], ['reserve', 'Réserves']]
+    : filtresDuJour();
   if (donnees && !filtres.some(([cle]) => cle === filtre)) filtre = '';
   const chiffres = [
     [accord('Attendus', 'Attendues'), donnees?.total ?? 0, ''],
@@ -671,9 +750,16 @@ function vueJour() {
       : A_RAMENER.reduce((n, s) => n + (totaux[s] ?? 0), 0), 'is-brun'],
     [accord('Manquants', 'Manquantes'), totaux.manquant ?? 0, 'is-rouge'],
   ];
+  const reserves = avecReserves();
+  const invite = reserves ? 'Code SSCC, client' : 'Code, destinataire, adresse';
   const champRecherche = el('input', {
-    attrs: { id: 'lg-colis-search', type: 'search', placeholder: 'Code, destinataire, adresse', 'aria-label': 'Code, destinataire, adresse', value: recherche },
+    attrs: { id: 'lg-colis-search', type: 'search', placeholder: invite, 'aria-label': invite, value: recherche },
   });
+  if (reserves) {
+    const nb = (signal.liste ?? []).filter((s) => String(s.releve_le).slice(0, 10) === jour).length;
+    chiffres.splice(2, 2, ['Réserves', nb, 'is-brun'], ['Refusées', totaux.refuse ?? 0, 'is-rouge']);
+  }
+  const aReprendre = donnees?.a_replanifier?.length ?? 0;
   const zoneListe = el('div', { className: 'co-zone' });
   const majListe = () => {
     clear(zoneListe);
@@ -723,6 +809,11 @@ function vueJour() {
       el('small', { text: libelle }),
       el('b', { className: classe, text: String(valeur) }),
     ]))),
+    reserves && aReprendre > 0 ? el('div', { className: 'lv-card lv-row pa-replan' }, [
+      el('span', { className: 'lv-grow', text: `${aReprendre} ${motUnite(aReprendre)} à replanifier` }),
+      el('button', { type: 'button', className: 'lv-link', text: 'Voir', on: { click: () => { onglet = 'replan'; dessiner(); } } }),
+    ]) : null,
+    reserves && jour === dateLocaleIso() ? encadreAttente(direct) : null,
     estOuvert('signalements') ? encadreNouveau(signal.liste, signal.compteurs?.nouveaux, (id) => void ouvrirSignalement(id, rafraichirSignalements)) : null,
     encadre,
     el('label', { className: 'co-recherche' }, [iconeLv('loupe', { taille: 16, couleur: '#6C6C70', epaisseur: 2.2 }), champRecherche]),

@@ -129,6 +129,7 @@ const SHELL_ASSETS = [
   '/assets/js/screens/parametres-livraison.js',
   '/assets/js/screens/produits.js',
   '/assets/js/screens/colis.js',
+  '/assets/js/screens/palettes-bureau.js',
   '/assets/js/screens/signalements.js',
   '/assets/js/screens/preparation.js',
   '/assets/js/screens/envois.js',

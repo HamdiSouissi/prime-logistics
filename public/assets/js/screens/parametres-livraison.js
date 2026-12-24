@@ -156,6 +156,16 @@ function reglagesActivite() {
   if (liste) resultat.contenants = liste.articles ?? [];
   const photo = actionsPhotoThermometre()[0];
   if (photo) resultat.photo_thermometre = Boolean(photo.obligatoire);
+  const attente = actionsDuBloc('attente')[0];
+  if (attente) resultat.attente = { alerte_min: attente.alerte_min ?? 45, sur_fiche: Boolean(attente.sur_fiche) };
+  const reserves = actionsDuBloc('reserves')[0];
+  if (reserves) {
+    resultat.reserves = {
+      types: reserves.types ?? [],
+      photo_obligatoire: Boolean(reserves.photo_obligatoire),
+      description_precise: Boolean(reserves.description_precise),
+    };
+  }
   if (donnees.zones) {
     delete resultat.seuils;
     resultat.zones = donnees.zones;
@@ -215,9 +225,13 @@ function construireSeuils() {
 function construireContenants() {
   const listes = actionsDuBloc('compteur_liste');
   if (!listes.length) return [];
-  const articles = listes[0].articles ?? [];
+  // Un article sans retour (« Perdues ») n'est pas un support à suivre : il ne se règle pas ici.
+  const tous = listes[0].articles ?? [];
+  const articles = tous.filter((a) => !a.sans_retour);
+  const palettes = actionsDuBloc('reserves').length > 0;
   const appliquer = (suite) => {
-    for (const a of listes) a.articles = suite;
+    const fixes = tous.filter((a) => a.sans_retour);
+    for (const a of listes) a.articles = [...suite, ...fixes];
     planifierSauvegarde();
   };
   const rangs = articles.map((article) => el('div', { className: 'lv-row' }, [
@@ -227,7 +241,8 @@ function construireContenants() {
     }),
   ]));
   if (ajoutContenantOuvert) {
-    const input = el('input', { attrs: { type: 'text', placeholder: 'Nom du contenant', maxlength: '40', 'aria-label': 'Nom du contenant' } });
+    const nomChamp = palettes ? 'Nom du support' : 'Nom du contenant';
+    const input = el('input', { attrs: { type: 'text', placeholder: nomChamp, maxlength: '40', 'aria-label': nomChamp } });
     const valider = () => {
       const nom = input.value.trim();
       if (nom && articles.some((a) => a.libelle.toLowerCase() === nom.toLowerCase())) {
@@ -251,11 +266,156 @@ function construireContenants() {
     rangs.push(el('div', { className: 'lv-row' }, [el('button', {
       type: 'button',
       className: 'lv-link',
-      text: 'Ajouter un contenant',
+      text: palettes ? 'Ajouter un support' : 'Ajouter un contenant',
       on: { click: () => { ajoutContenantOuvert = true; if (racineCourante) dessiner(racineCourante); } },
     })]));
   }
-  return [el('p', { className: 'lv-cap', text: 'CONTENANTS CONSIGNÉS' }), el('div', { className: 'lv-card' }, rangs)];
+  return [el('p', { className: 'lv-cap', text: palettes ? 'SUPPORTS SUIVIS' : 'CONTENANTS CONSIGNÉS' }), el('div', { className: 'lv-card' }, rangs)];
+}
+
+/** V1.7.0.4 — Attente à quai : seuil d'alerte et présence sur la fiche. */
+function construireAttente() {
+  const actions = actionsDuBloc('attente');
+  if (!actions.length) return [];
+  const minutes = Number(actions[0].alerte_min ?? 45);
+  const regler = (valeur) => {
+    for (const a of actions) a.alerte_min = Math.max(15, Math.min(180, valeur));
+    planifierSauvegarde();
+  };
+  const pas = (texte, libelle, valeur, inactif) => el('button', {
+    type: 'button', className: 'lv-pill w sm', text: texte,
+    attrs: { 'aria-label': libelle, ...(inactif ? { disabled: '' } : {}) }, on: { click: () => regler(valeur) },
+  });
+  const surFiche = Boolean(actions[0].sur_fiche);
+  return [
+    el('p', { className: 'lv-cap', text: 'ATTENTE À QUAI' }),
+    el('div', { className: 'lv-card' }, [
+      el('div', { className: 'lv-row' }, [
+        el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: 'Prévenir le bureau après' })]),
+        pas('−', 'Retirer : attente', minutes - 5, minutes <= 15),
+        el('strong', { text: `${minutes} min` }),
+        pas('+', 'Ajouter : attente', minutes + 5, minutes >= 180),
+      ]),
+      el('div', { className: 'lv-row' }, [
+        el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: 'Attente sur la fiche et le PDF' })]),
+        interrupteur(surFiche, 'Attente sur la fiche et le PDF', () => {
+          for (const a of actions) a.sur_fiche = !surFiche;
+          planifierSauvegarde();
+        }),
+      ]),
+    ]),
+  ];
+}
+
+/** V1.7.0.4 — Types de réserve : 1 à 12, « Autre » toujours présent. */
+function construireTypesReserve() {
+  const actions = actionsDuBloc('reserves');
+  if (!actions.length) return [];
+  const types = (actions[0].types ?? []).filter((t) => t.actif !== false);
+  const appliquer = (suite) => {
+    for (const a of actions) a.types = suite;
+    planifierSauvegarde();
+  };
+  const carte = el('div', { className: 'lv-card lv-motifs' }, types.map((type) => el('button', {
+    type: 'button',
+    className: type.code === 'autre' ? 'lv-chip lv-chip--fixe' : 'lv-chip',
+    text: type.libelle,
+    attrs: type.code === 'autre' ? {} : { 'aria-label': `Retirer ${type.libelle}` },
+    on: type.code === 'autre' ? {} : {
+      click: () => ouvrirAlerte({
+        icone: 'trash',
+        titre: `Retirer le type « ${type.libelle} » ?`,
+        boutons: [
+          { libelle: 'Annuler', role: 'cancel' },
+          { libelle: 'Retirer', role: 'destructive', onClick: () => appliquer(types.filter((t) => t !== type)) },
+        ],
+      }),
+    },
+  })));
+  if (ajoutMotifOuvert) {
+    const input = el('input', { attrs: { type: 'text', placeholder: 'Nouveau type', maxlength: '40', 'aria-label': 'Nouveau type' } });
+    const valider = () => {
+      const nom = input.value.trim();
+      if (nom && types.some((t) => t.libelle.toLowerCase() === nom.toLowerCase())) {
+        notifierBureau('Ce type existe déjà.', { ton: 'danger' });
+        return;
+      }
+      ajoutMotifOuvert = false;
+      if (!nom) { if (racineCourante) dessiner(racineCourante); return; }
+      appliquer([...types.filter((t) => t.code !== 'autre'), { code: '', libelle: nom, actif: true }, ...types.filter((t) => t.code === 'autre')]);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); valider(); }
+      if (e.key === 'Escape') { e.preventDefault(); ajoutMotifOuvert = false; if (racineCourante) dessiner(racineCourante); }
+    });
+    carte.append(el('div', { className: 'lv-field lv-motifs__saisie' }, [input]), el('button', { type: 'button', className: 'lv-chip sel', text: 'Ajouter', on: { click: valider } }));
+    queueMicrotask(() => input.focus());
+  } else if (types.length < 12) {
+    carte.append(el('button', {
+      type: 'button', className: 'lv-chip lv-chip--ajout', text: '+ Ajouter',
+      on: { click: () => { ajoutMotifOuvert = true; if (racineCourante) dessiner(racineCourante); } },
+    }));
+  }
+  return [el('p', { className: 'lv-cap', text: 'TYPES DE RÉSERVE' }), carte];
+}
+
+/** V1.7.0.4 — Les quatre contrôles des palettes. */
+function construireControlesPalettes() {
+  const rang = (libelle, actions, champ) => (actions.length ? el('div', { className: 'lv-row' }, [
+    el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: libelle })]),
+    interrupteur(Boolean(actions[0][champ]), libelle, () => {
+      const suite = !actions[0][champ];
+      for (const a of actions) a[champ] = suite;
+      planifierSauvegarde();
+    }),
+  ]) : null);
+  const reserves = actionsDuBloc('reserves');
+  return [
+    el('p', { className: 'lv-cap', text: 'ÉTAPES OBLIGATOIRES' }),
+    el('div', { className: 'lv-card' }, [
+      rang('Photo de l’arrimage', actionsDuBloc('photo').filter((a) => a.code === 'photo_arrimage'), 'obligatoire'),
+      rang('Photo de chaque réserve', reserves, 'photo_obligatoire'),
+      rang('Description précise des réserves', reserves, 'description_precise'),
+      rang('Supports à chaque arrêt', actionsDuBloc('compteur_liste'), 'obligatoire'),
+    ].filter(Boolean)),
+  ];
+}
+
+/** Ligne « Conservation des photos ». */
+function carteConservation() {
+  return el('div', { className: 'lv-card' }, [
+    el('button', {
+      type: 'button',
+      className: 'lv-row',
+      style: { width: '100%', border: '0', background: 'transparent', textAlign: 'left', cursor: 'pointer' },
+      on: {
+        click: () => {
+          openActionSheet({
+            title: 'Conservation des photos',
+            description: 'Les photos et signatures plus anciennes sont supprimées automatiquement.',
+            build(body, close) {
+              body.append(...[30, 90, 180, 365].map((jours) => el('button', {
+                type: 'button',
+                className: 'btn btn--secondary btn--block',
+                text: `${jours} jours`,
+                on: {
+                  click: () => {
+                    close();
+                    donnees.photos_conservation_j = jours;
+                    planifierSauvegarde();
+                  },
+                },
+              })));
+            },
+          });
+        },
+      },
+    }, [
+      el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: 'Conservation des photos' })]),
+      el('span', { className: 'lv-sub', text: `${donnees.photos_conservation_j ?? 90} jours` }),
+      iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E', epaisseur: 2.6 }),
+    ]),
+  ]);
 }
 
 function construireEtapesObligatoires() {
@@ -604,6 +764,11 @@ function dessiner(root) {
     root.append(tb, corps);
     return;
   }
+  if (actionsDuBloc('reserves').length) {
+    corps.append(...construireAttente(), ...construireContenants(), ...construireTypesReserve(), ...construireControlesPalettes(), carteConservation());
+    root.append(tb, corps);
+    return;
+  }
   const reglagesControle = actionsDuBloc('mesure').length > 0 || actionsDuBloc('compteur_liste').length > 0;
   // Les motifs d'écart du BL n'existent que pour les activités avec des produits.
   const motifs = donnees.activite_def?.modules?.produits !== false
@@ -627,41 +792,7 @@ function dessiner(root) {
   }
 
   if (!reglagesControle) corps.append(...motifs);
-  corps.append(
-    el('div', { className: 'lv-card' }, [
-      el('button', {
-        type: 'button',
-        className: 'lv-row',
-        style: { width: '100%', border: '0', background: 'transparent', textAlign: 'left', cursor: 'pointer' },
-        on: {
-          click: () => {
-            openActionSheet({
-              title: 'Conservation des photos',
-              description: 'Les photos et signatures plus anciennes sont supprimées automatiquement.',
-              build(body, close) {
-                body.append(...[30, 90, 180, 365].map((jours) => el('button', {
-                  type: 'button',
-                  className: 'btn btn--secondary btn--block',
-                  text: `${jours} jours`,
-                  on: {
-                    click: () => {
-                      close();
-                      donnees.photos_conservation_j = jours;
-                      planifierSauvegarde();
-                    },
-                  },
-                })));
-              },
-            });
-          },
-        },
-      }, [
-        el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: 'Conservation des photos' })]),
-        el('span', { className: 'lv-sub', text: `${donnees.photos_conservation_j ?? 90} jours` }),
-        iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E', epaisseur: 2.6 }),
-      ]),
-    ]),
-  );
+  corps.append(carteConservation());
 
   root.append(tb, corps);
 }

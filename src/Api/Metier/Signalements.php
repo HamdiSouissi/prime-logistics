@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Livraison\AttenteBureau;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\Repository;
@@ -194,10 +195,28 @@ $router->register('signalements.ouvrir', static function (Request $request) use 
         $st->execute([(string) $session['entreprise_id'], $s['chauffeur_id']]);
         $telephone = ($st->fetch(\PDO::FETCH_ASSOC) ?: [])['telephone'] ?? null;
     }
+    // Réserve : le numéro de quai de l'arrêt et, s'il y en a une, la lettre de voiture à ouvrir.
+    $reserve = [];
+    if ($s['type'] === 'reserve' && $s['arret_id'] !== null) {
+        $etats = AttenteBureau::etats($pdo, (string) $session['entreprise_id'], [(string) $s['arret_id']]);
+        $reserve['quai'] = $etats[(string) $s['arret_id']]['quai'] ?? null;
+        if ($pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lettres_voiture'")->fetchColumn() > 0) {
+            $st = $pdo->prepare(
+                "SELECT v.type, v.tournee_id, v.affectation_id, v.lieu_id FROM lettres_voiture v
+                 JOIN tournees t ON t.entreprise_id = v.entreprise_id AND (v.tournee_id = t.id OR v.affectation_id = t.affectation_id)
+                 WHERE v.entreprise_id = ? AND v.statut = 'valide' AND t.id = ? AND (v.type = 'tournee' OR v.lieu_id = ?) LIMIT 1"
+            );
+            $st->execute([(string) $session['entreprise_id'], $s['tournee_id'], $s['lieu_id']]);
+            $v = $st->fetch(\PDO::FETCH_ASSOC);
+            if ($v !== false) {
+                $reserve['lettre'] = ['type' => $v['type'], 'tourneeId' => $v['tournee_id'], 'affectationId' => $v['affectation_id'], 'lieuId' => $v['lieu_id']];
+            }
+        }
+    }
     Response::success([
         'signalement' => SignalementsRepository::vue($s) + ['chauffeur_tel' => $telephone],
         'suivi' => $repo->suivi($id),
-    ]);
+    ] + $reserve);
 });
 
 $router->register('signalements.clore', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalRepo, $signalUuid): void {

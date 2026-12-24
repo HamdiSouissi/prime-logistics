@@ -41,7 +41,7 @@ final class AttenteBureau
      * Quai, début du déchargement et ouverture de la livraison, en une requête.
      *
      * @param list<string> $arretIds
-     * @return array<string, array{quai: ?string, debut: ?string, ouverte_le: ?string, statut: string}>
+     * @return array<string, array{quai: ?string, sans_quai: bool, debut: ?string, ouverte_le: ?string, statut: string}>
      */
     public static function etats(\PDO $pdo, string $entrepriseId, array $arretIds): array
     {
@@ -51,15 +51,18 @@ final class AttenteBureau
         $st = $pdo->prepare(
             "SELECT l.arret_id, l.ouverte_le, l.statut, r.action, r.valeur
              FROM livraisons l
-             LEFT JOIN livraison_reponses r ON r.livraison_id = l.id AND r.action IN ('attente', 'quai')
+             LEFT JOIN livraison_reponses r ON r.livraison_id = l.id AND r.action IN ('attente', 'quai', 'acces')
              WHERE l.entreprise_id = ? AND l.arret_id IN (" . implode(', ', array_fill(0, count($arretIds), '?')) . ')'
         );
         $st->execute([$entrepriseId, ...$arretIds]);
         $etats = [];
         foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $ligne) {
             $id = (string) $ligne['arret_id'];
-            $etats[$id] ??= ['quai' => null, 'debut' => null, 'ouverte_le' => $ligne['ouverte_le'], 'statut' => (string) $ligne['statut']];
+            $etats[$id] ??= ['quai' => null, 'sans_quai' => false, 'debut' => null, 'ouverte_le' => $ligne['ouverte_le'], 'statut' => (string) $ligne['statut']];
             $valeur = json_decode((string) ($ligne['valeur'] ?? ''), true) ?: [];
+            if ($ligne['action'] === 'acces') {
+                $etats[$id]['sans_quai'] = ($valeur['valeur'] ?? null) === 'sans_quai';
+            }
             if ($ligne['action'] === 'quai' && is_string($valeur['numero'] ?? null)) {
                 $etats[$id]['quai'] = mb_substr(trim($valeur['numero']), 0, 10) ?: null;
             }

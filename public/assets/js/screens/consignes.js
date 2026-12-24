@@ -2,6 +2,7 @@
 import { apiRequest, getCsrfToken } from '../api.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { SCREENS, getState, setState } from '../state.js';
+import { estOuvert } from '../activite-config.js';
 import { clear, el } from '../ui/dom.js';
 import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
 
@@ -15,6 +16,10 @@ let recherche = '';
 let aRelancerSeuls = false;
 /** Client ouvert : { id, donnees, erreur } ; null pour la liste. */
 let client = null;
+/** Écran qui affiche la liste comme onglet « Supports » (palettes), à redessiner avec elle. */
+let hote = null;
+
+const supports = () => estOuvert('reserves');
 
 const sansAccents = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const enDate = (sql) => new Date(String(sql).replace(' ', 'T'));
@@ -23,7 +28,8 @@ const signe = (n) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
 /** « Fût 30 L » → « Fûts », pour les chiffres du haut et le résumé d'un client. */
 function nomCourt(libelle) {
   const mot = String(libelle).trim().split(/\s+/)[0] ?? '';
-  return /[sx]$/i.test(mot) ? mot : `${mot}s`;
+  // « Europe 80 × 120 » reste « Europe ».
+  return /[sx]$/i.test(mot) || supports() ? mot : `${mot}s`;
 }
 
 async function charger() {
@@ -35,6 +41,14 @@ async function charger() {
     erreur = e?.message ?? 'Impossible de charger les consignes.';
   }
   if (racine && !racine.hidden && !client) dessiner();
+  hote?.();
+}
+
+/** Onglet « Supports » : la même liste, les mêmes soldes. */
+export function vueSupports(redessiner) {
+  hote = redessiner;
+  if (Date.now() - chargeLe > 15000) void charger();
+  return vueListe();
 }
 
 async function chargerClient(avant = null) {
@@ -80,14 +94,16 @@ function message(texte) {
 function dateReprise(c) {
   if (c.a_relancer) {
     const jours = Math.floor((Date.now() - enDate(c.derniere_reprise ?? c.premier_mouvement)) / 86400000);
-    return `Aucune reprise depuis ${jours} j`;
+    return supports() ? `Aucun retour depuis ${jours} j` : `Aucune reprise depuis ${jours} j`;
   }
-  if (!c.derniere_reprise) return 'Aucune reprise';
-  return `Repris le ${enDate(c.derniere_reprise).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`;
+  if (!c.derniere_reprise) return supports() ? 'Aucun retour' : 'Aucune reprise';
+  if (supports() && enDate(c.derniere_reprise).toDateString() === new Date().toDateString()) return 'Rendu aujourd’hui';
+  return `${supports() ? 'Rendu' : 'Repris'} le ${enDate(c.derniere_reprise).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}`;
 }
 
 function ligneClient(c) {
-  return el('button', { type: 'button', className: 'lv-row co-ligne-bureau', on: { click: () => ouvrirClient(c.lieu_id) } }, [
+  const ouvrir = () => (getState().screen === SCREENS.CONSIGNES ? ouvrirClient(c.lieu_id) : ouvrirConsignesClient(c.lieu_id));
+  return el('button', { type: 'button', className: 'lv-row co-ligne-bureau', on: { click: ouvrir } }, [
     el('span', { className: 'lv-grow' }, [
       el('span', { className: 'co-nom', text: c.nom }),
       el('span', { className: 'co-ligne2', text: c.articles.map((a) => `${nomCourt(a.libelle)} ${a.solde}`).join(' · ') }),
@@ -125,21 +141,21 @@ function vueListe() {
 
   const trois = donnees.totaux.slice(0, 3);
   const autres = donnees.totaux.slice(3).reduce((n, t) => n + t.solde, 0);
-  const cases = [['Total', donnees.total], ...trois.map((t) => [nomCourt(t.libelle), t.solde])];
+  const cases = [[supports() ? 'Supports dus' : 'Total', donnees.total], ...trois.map((t) => [nomCourt(t.libelle), t.solde])];
   if (donnees.totaux.length > 3) cases.push(['Autres', autres]);
 
   if (!donnees.a_relancer) aRelancerSeuls = false;
   const relance = donnees.a_relancer ? el('div', { className: 'co-sans' }, [
     el('div', { className: 'lv-grow' }, [
       el('div', { className: 'co-sans__titre', text: `${donnees.a_relancer} client${donnees.a_relancer > 1 ? 's' : ''} à relancer` }),
-      el('div', { className: 'co-sans__sous', text: 'Aucune reprise depuis plus de 30 jours' }),
+      el('div', { className: 'co-sans__sous', text: supports() ? 'Aucun support rendu depuis plus de 30 jours' : 'Aucune reprise depuis plus de 30 jours' }),
     ]),
     el('button', {
       type: 'button',
       className: 'lv-pill w',
       text: aRelancerSeuls ? 'Tout voir' : 'Voir',
       attrs: { 'aria-pressed': String(aRelancerSeuls) },
-      on: { click: () => { aRelancerSeuls = !aRelancerSeuls; dessiner(); } },
+      on: { click: () => { aRelancerSeuls = !aRelancerSeuls; if (getState().screen === SCREENS.CONSIGNES) dessiner(); else hote?.(); } },
     }),
   ]) : null;
 
@@ -241,8 +257,15 @@ function vueClient() {
   const retour = el('button', {
     type: 'button',
     className: 'ch-retour',
-    on: { click: () => { client = null; dessiner(); void charger(); } },
-  }, [iconeLv('chevron-gauche', { taille: 16, couleur: '#0A5CC2' }), el('span', { text: 'Consignes' })]);
+    on: {
+      click: async () => {
+        client = null;
+        if (supports()) { (await import('./colis.js')).ouvrirSupports(); return; }
+        dessiner();
+        void charger();
+      },
+    },
+  }, [iconeLv('chevron-gauche', { taille: 16, couleur: '#0A5CC2' }), el('span', { text: supports() ? 'Supports' : 'Consignes' })]);
   const d = client.donnees;
   if (!d) return { blocs: [retour, message(client.erreur || 'Chargement…')], pied: null };
 
@@ -282,6 +305,7 @@ function dessiner() {
 
 export function renderConsignes(root) {
   racine = root;
+  // Palettes : la liste vit dans l'onglet « Supports » ; cet écran ne sert qu'au détail d'un client.
   dessiner();
   if (!client && Date.now() - chargeLe > 15000 && getState().screen === SCREENS.CONSIGNES) void charger();
 }

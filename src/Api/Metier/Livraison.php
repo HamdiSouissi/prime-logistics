@@ -378,9 +378,53 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         }
     }
 
+    // Palettes : seuil d'attente et types de réserve.
+    $attente = null;
+    if (is_array($payload['attente'] ?? null)) {
+        $minutes = $payload['attente']['alerte_min'] ?? null;
+        if (!is_int($minutes) || $minutes < 15 || $minutes > 180 || $minutes % 5 !== 0) {
+            Response::error('INVALID_THRESHOLD', 'Le seuil d’attente va de 15 à 180 minutes, par pas de 5.', 400);
+        }
+        $attente = ['alerte_min' => $minutes, 'sur_fiche' => !empty($payload['attente']['sur_fiche'])];
+    }
+    $reserves = null;
+    if (is_array($payload['reserves'] ?? null)) {
+        $types = [];
+        $libellesTypes = [];
+        foreach (is_array($payload['reserves']['types'] ?? null) ? $payload['reserves']['types'] : [] as $brut) {
+            $libelle = is_array($brut) && is_string($brut['libelle'] ?? null)
+                ? trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $brut['libelle'])) : '';
+            if ($libelle === '' || mb_strlen($libelle) > 40 || isset($libellesTypes[mb_strtolower($libelle)])) {
+                Response::error('INVALID_TYPES', 'Chaque type de réserve porte un nom unique de 1 à 40 caractères.', 400);
+            }
+            $libellesTypes[mb_strtolower($libelle)] = true;
+            $code = is_string($brut['code'] ?? null) && preg_match('/^[a-z0-9_]{1,40}$/', $brut['code']) === 1 ? $brut['code'] : '';
+            if ($code === '') {
+                $base = trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower((string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $libelle))), '_');
+                $base = substr($base !== '' ? $base : 'type', 0, 34);
+                $code = $base;
+                for ($n = 2; in_array($code, array_column($types, 'code'), true); $n++) {
+                    $code = $base . '_' . $n;
+                }
+            }
+            $types[$code] = ['code' => $code, 'libelle' => $libelle, 'actif' => true];
+        }
+        // « Autre » reste toujours proposé, en dernier.
+        unset($types['autre']);
+        $types['autre'] = ['code' => 'autre', 'libelle' => 'Autre', 'actif' => true];
+        if (count($types) > 12) {
+            Response::error('INVALID_TYPES', 'Douze types de réserve au plus.', 400);
+        }
+        $reserves = [
+            'types' => array_values($types),
+            'photo_obligatoire' => !empty($payload['reserves']['photo_obligatoire']),
+            'description_precise' => !empty($payload['reserves']['description_precise']),
+        ];
+    }
+
     // 5. Mise à jour des protocoles modifiés (nouvelle version v + 1)
     $codesActivite = Activites::codesProtocoles((string) $entreprise['activite']);
-    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $repo, $payload, $motifs, $conservation, $seuils, $contenants, $codesActivite, $zones, $controles, $fiches): void {
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $repo, $payload, $motifs, $conservation, $seuils, $contenants, $codesActivite, $zones, $controles, $fiches, $attente, $reserves): void {
         $repo->verrouillerEntreprise();
         // Relus après le verrou : une version créée entre-temps est prise en compte.
         $actifs = $repo->protocolesActifs(true);
@@ -414,6 +458,13 @@ $router->register('protocoles.parametres.save', static function (Request $reques
                         $articles = CompteurListe::fusionner($action['articles'] ?? [], $contenants, $utilises);
                         if ($articles != ($action['articles'] ?? [])) {
                             $def['etapes'][$eIdx]['actions'][$aIdx]['articles'] = $articles;
+                            $modifie = true;
+                        }
+                    }
+                    $voulu = $courant ? ($bloc === 'attente' ? $attente : ($bloc === 'reserves' ? $reserves : null)) : null;
+                    foreach ($voulu ?? [] as $cle => $valeur) {
+                        if (($action[$cle] ?? null) != $valeur) {
+                            $def['etapes'][$eIdx]['actions'][$aIdx][$cle] = $valeur;
                             $modifie = true;
                         }
                     }

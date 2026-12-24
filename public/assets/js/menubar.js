@@ -2008,7 +2008,7 @@ function itemsMenuColis() {
 }
 
 function consignesMenuAutorise() {
-  return produitsMenuAutorise() && etatModule('consignes') !== 'absent';
+  return produitsMenuAutorise() && etatModule('consignes') !== 'absent' && etatModule('reserves') === 'absent';
 }
 
 function itemsMenuConsignes() {

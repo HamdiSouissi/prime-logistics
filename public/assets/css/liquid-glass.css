@@ -13587,3 +13587,9 @@ button.ph-signalement{display:flex;align-items:center;gap:12px;width:100%;flex:n
 .co-corps>.lv-pill{flex:none;min-height:40px}
 a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .ph-import-erreurs{display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:#FDECEB;color:#8F1D18}
+.pa-alerte { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: #FFF0D6; color: #5C3A00; }
+.pa-alerte__titre { font-weight: 700; }
+.pa-alerte__sous { font-size: 13px; }
+.pa-replan { flex: none; }
+.pa-une-ligne { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pa-fiche-photo--bureau { flex: none; height: 180px; }

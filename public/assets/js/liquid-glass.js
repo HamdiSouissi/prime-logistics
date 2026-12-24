@@ -452,7 +452,8 @@ function majVisibiliteProduitsDock() {
     for (const noeud of colis.childNodes) if (noeud.nodeType === Node.TEXT_NODE) noeud.textContent = titreUnite();
   }
   const consignes = dock.querySelector('.di[data-cle="consignes"]');
-  if (consignes) consignes.hidden = !getConfigLivraison()?.activite || etatModule('consignes') === 'absent';
+  // Avec des réserves (palettes), les soldes sont l'onglet « Supports » : pas d'icône en double.
+  if (consignes) consignes.hidden = !getConfigLivraison()?.activite || etatModule('consignes') === 'absent' || etatModule('reserves') !== 'absent';
 }
 
 function majDock(ecran) {

@@ -804,6 +804,30 @@ export default {
       frag.append(el('div', { className: 'co-titre' }, [el('span', { text: titre.toLocaleUpperCase('fr-FR') })]), carteColis);
       return frag;
     }
+    // Unités pesées : code entier, poids et statut, « Avec réserve » compris.
+    if (uniteActivite(activite).poids && support !== 'telephone') {
+      const texteStatut = (u) => (u.statut === 'livre' && donnees.reservees?.has(u.code)
+        ? 'Avec réserve' : etatStatut(u.statut, activite).texte);
+      const ton = (u) => (u.statut === 'livre' && donnees.reservees?.has(u.code) ? 't-o' : etatStatut(u.statut, activite).ton);
+      const kilos = (u) => (u.poids_g ? `${Math.round(u.poids_g / 1000).toLocaleString('fr-FR')} kg` : '—');
+      const entete = ['Palette (SSCC)', 'Poids', 'Statut', ...(support === 'pdf' ? ['Motif'] : [])];
+      const table = el('table', { className: support === 'pdf' ? 'imp-tbl' : null }, [
+        el('thead', {}, [el('tr', {}, entete.map((t) => el('th', { text: t, attrs: { scope: 'col' } })))]),
+        el('tbody', {}, unites.map((u) => el('tr', {}, [
+          el('td', { className: support === 'pdf' ? 'imp-cb' : 'co-code', text: u.code }),
+          el('td', { text: kilos(u) }),
+          support === 'pdf' ? el('td', { text: texteStatut(u) }) : el('td', {}, [
+            el('span', { className: `lv-tag ${ton(u)}`, text: texteStatut(u) }),
+            raisonColis(u) ? el('div', { className: 'co-fb__motif', text: raisonColis(u) }) : null,
+          ]),
+          support === 'pdf' ? el('td', { text: raisonColis(u) }) : null,
+        ].filter(Boolean)))),
+      ]);
+      if (support === 'bureau') return el('div', { className: 'lv-card co-fb__table' }, [table]);
+      const frag = document.createDocumentFragment();
+      frag.append(el('div', { className: 'imp-sec-head' }, [el('h2', { text: titre })]), table);
+      return frag;
+    }
     if (support === 'bureau') {
       const lignesColis = unites.map((u) => {
         const etat = etatStatut(u.statut, activite);

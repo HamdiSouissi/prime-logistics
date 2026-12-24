@@ -1186,7 +1186,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   }
   for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
     corpsImpression.append(
-      el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Consignes' })]),
+      el('div', { className: 'imp-sec-head' }, [el('h2', { text: consignes.action?.titre_resume === 'SUPPORTS' ? 'Supports' : 'Consignes' })]),
       tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null, consignes.action),
     );
   }
@@ -1194,14 +1194,45 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   // 2.5 Bon de livraison, ou colis
   const blocDetail = bloc(estColis ? 'scan_unites' : 'liste_bl_modifiable');
   corpsImpression.append(blocDetail.fiche(null, {
-    lignes: liv?.lignes || [], unites: fiche.unites ?? [], preparation: prep, remise, definition: liv?.definition, activite,
+    lignes: liv?.lignes || [], unites: fiche.unites ?? [], preparation: prep, remise, definition: liv?.definition, activite, reservees: codesReserves(liv),
   }, 'pdf'));
+
+  if (estColis && uniteActivite(activite).poids) {
+    const heuresSuivies = heuresPesees(liv, arret);
+    const attente = preuvesPesees(liv).find((p) => p.genre === 'attente');
+    if (heuresSuivies.length) {
+      corpsImpression.append(
+        el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Heures' })]),
+        el('p', { className: 'imp-charg-ligne', text: [
+          ...heuresSuivies.map(([quand, libelle]) => `${quand} ${libelle}`),
+          attente ? `Attente à quai ${formaterDuree(attente.minutes)}` : null,
+        ].filter(Boolean).join(' · ') }),
+      );
+    }
+    const reserves = reservesDe(liv?.definition, liv);
+    if (reserves.length) {
+      const medias = new Map((liv?.medias || []).map((m) => [m.id, m]));
+      const vignettes = [];
+      for (const r of reserves) {
+        const media = r.media_id ? medias.get(r.media_id) : null;
+        const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+        vignettes.push(el('div', { className: 'imp-shot' }, [
+          src ? el('div', { className: 'imp-shot-media' }, [el('img', { attrs: { src, alt: `Réserve : ${r.libelle}` } })]) : null,
+          el('div', { className: 'imp-shot-l1', text: `${r.libelle} · ${r.code}` }),
+          el('div', { className: 'imp-shot-l2', text: r.description }),
+        ].filter(Boolean)));
+      }
+      const grille = el('div', { className: 'imp-grid' });
+      for (let i = 0; i < vignettes.length; i += 3) grille.append(el('div', { className: 'imp-grid-row' }, vignettes.slice(i, i + 3)));
+      corpsImpression.append(el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Réserves' })]), grille);
+    }
+  }
 
   if (zonesDe(liv?.definition).length) {
     const { surveilles, autres } = await sectionsZones(fiche, blobsLocaux);
     corpsImpression.append(...surveilles, ...autres);
   }
-  corpsImpression.append(...encadresSignalements(fiche));
+  if (!utiliseBloc(liv?.definition, 'reserves')) corpsImpression.append(...encadresSignalements(fiche));
 
   // 2.6 Périmés retirés
   if (inclutPerimes && perimes.length > 0) corpsImpression.append(bloc('saisie_produits').fiche(null, { lignes: liv?.lignes || [] }, 'pdf'));
@@ -1322,6 +1353,21 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   window.print();
 }
 
+/** Unités pesées : les heures de la livraison ; « À quai » manque pour un arrêt sans quai. */
+function heuresPesees(liv, arret) {
+  const quai = preuvesPesees(liv).find((p) => p.genre === 'quai');
+  const debut = (liv?.definition?.etapes ?? []).flatMap((e) => (e.actions ?? []).filter((a) => a.bloc === 'attente')
+    .map((a) => liv.reponses?.[e.code]?.[a.code]?.debut_le)).find(Boolean);
+  return [
+    [liv?.ouverte_le || arret.arrivee_reelle, 'Arrivé sur le site'],
+    [quai?.le, `À quai, quai ${quai?.numero}`],
+    [debut, 'Début du déchargement'],
+    [liv?.verrouille_le, 'Signature'],
+  ].filter(([quand]) => quand).map(([quand, libelle]) => [formaterHeure(quand), libelle]);
+}
+
+const codesReserves = (liv) => new Set(reservesDe(liv?.definition, liv).map((r) => r.code));
+
 /** V1.7.0.1 : fiche d'un point livré en colis, sur le bureau. */
 async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   const point = fiche.point || {};
@@ -1395,7 +1441,17 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   }
   const cardSig = remise.sansSignature ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 110, h: 50, complet: false });
   if (cardSig) gauche.append(cardSig);
-  gauche.prepend(...encadresSignalements(fiche));
+  const unite = uniteActivite(activite);
+  const pesees = Boolean(unite.poids);
+  if (!utiliseBloc(liv?.definition, 'reserves')) gauche.prepend(...encadresSignalements(fiche));
+  if (pesees) {
+    const heuresSuivies = heuresPesees(liv, arret);
+    const chronologie = heuresSuivies.length ? el('div', { className: 'lv-card co-carte' }, heuresSuivies.map(([quand, libelle]) => el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-sub', text: quand }),
+      el('span', { className: 'lv-grow', text: libelle }),
+    ]))) : null;
+    gauche.prepend(...await cartesReserves(liv, unites, blobsLocaux), ...(chronologie ? [chronologie] : []));
+  }
   if (zones) gauche.append(...zones.surveilles, ...zones.temperatures, ...zones.autres);
   if (tuiles.length > 1) {
     gauche.append(el('div', { className: 'lv-shots c3' },
@@ -1425,13 +1481,22 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
     el('small', { text: libelle }),
     el('b', { className: classe, text: valeur }),
   ]);
-  const droite = el('div', { className: 'co-fb__col' }, [
-    el('div', { className: 'lv-card co-chiffres' }, [
-      chiffre(`${titreUnite(activiteDeLaFiche(fiche))} ${accord('remis', 'livrées', activiteDeLaFiche(fiche))}`, `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
-      chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
-      chiffre('Sur place', surPlace),
-    ]),
-  ]);
+  const preuves = pesees ? preuvesPesees(liv) : [];
+  const attente = preuves.find((p) => p.genre === 'attente');
+  const remises = unites.filter((u) => u.statut === 'livre');
+  const grammes = remises.reduce((somme, u) => somme + (Number(u.poids_g) || 0), 0);
+  const cases = pesees ? [
+    chiffre(titreUnite(activite), `${remises.length} sur ${unites.length}`, remises.length === unites.length ? 'is-vert' : 'is-rouge'),
+    grammes > 0 ? chiffre('Poids', `${Math.round(grammes / 1000).toLocaleString('fr-FR')} kg`) : null,
+    attente ? chiffre('Attente à quai', formaterDuree(attente.minutes), 'is-ambre') : null,
+  ].filter(Boolean) : [
+    chiffre(`${titreUnite(activite)} ${accord('remis', 'livrées', activite)}`, `${remises.length} sur ${unites.length}`, 'is-vert'),
+    chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
+    chiffre('Sur place', surPlace),
+  ];
+  const carteCases = el('div', { className: 'lv-card co-chiffres' }, cases);
+  carteCases.style.gridTemplateColumns = `repeat(${cases.length}, minmax(0, 1fr))`;
+  const droite = el('div', { className: 'co-fb__col' }, [carteCases]);
   const estEchec = arret.statut === 'echec' || liv?.statut === 'echec';
   if (estEchec) {
     const motif = arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec';
@@ -1441,7 +1506,11 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
       note ? el('span', { text: note }) : null,
     ]));
   }
-  droite.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'bureau'));
+  droite.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite, reservees: codesReserves(liv) }, 'bureau'));
+  for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
+    droite.append(el('div', { className: 'lv-cap' }, [el('span', { text: consignes.action?.titre_resume ?? 'CONSIGNES' })]),
+      tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null, consignes.action));
+  }
 
   const corps = el('div', { className: 'win-body co-fb__corps' }, [
     entete,

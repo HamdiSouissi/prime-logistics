@@ -333,6 +333,7 @@ $router->register('live.today', static function (Request $request) use ($session
                 }
                 $etat = $etats[$arret['id']] ?? null;
                 $arret['quai'] = $etat['quai'] ?? null;
+                $arret['sans_quai'] = $etat['sans_quai'] ?? false;
                 $arret['debut_dechargement'] = $etat['debut'] ?? null;
                 // Arrivée sur le site : celle de l'arrêt, sinon l'ouverture de la livraison.
                 $arret['arrive_le'] = $arret['arrivee_reelle'] ?? $etat['ouverte_le'] ?? null;
