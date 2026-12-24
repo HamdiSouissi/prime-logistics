@@ -24,9 +24,10 @@ import { bloc, utiliseBloc } from './blocs/index.js';
 import { tableauConsignes } from './blocs/compteur_liste.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { activiteCourante, aEnseigne, libelleTypePoint, titreUnite, uniteActivite } from '../activite-config.js';
+import { activiteCourante, aEnseigne, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
 import { mediaSignature } from './blocs/signature.js';
 import { zonesDe } from './zones.js';
+import { encadreSignalement } from './signalements.js';
 
 /** Activité de la tournée consultée ; les tournées d'avant 1.7.0.1 sans activité suivent l'actuelle. */
 const activiteDeLaFiche = (fiche) => fiche.tournee?.activite_def ?? activiteCourante();
@@ -370,6 +371,11 @@ function preuvesControle(liv) {
 }
 
 /** V1.7.0.3 — Preuves d'une activité à zones : températures, bacs surveillés, reprises. */
+/** V1.7.0.3 — Encadrés rouges des signalements de la fiche (absents hors ligne). */
+function encadresSignalements(fiche) {
+  return (fiche.signalements ?? []).map((s) => encadreSignalement(s, (n) => motUnite(n, activiteDeLaFiche(fiche))));
+}
+
 async function sectionsZones(fiche, blobsLocaux) {
   const liv = fiche.livraison;
   const preuvesDe = (porteur) => (porteur?.definition?.etapes ?? []).flatMap((etape) => (etape.actions ?? [])
@@ -637,6 +643,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
     ]));
   }
 
+  corps.append(...encadresSignalements(fiche));
   if (zones) corps.append(...zones.temperatures);
 
   // Remise : photo, mode, signature. Les autres photos suivent la photo principale.
@@ -935,7 +942,6 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   const charg = fiche.chargement || null;
   const prep = fiche.preparation || null;
   const lignes = liv?.lignes || [];
-  const bl = lignes.filter((l) => l.type === 'bl');
   const perimes = lignes.filter((l) => l.type === 'perime');
   const tot = totauxLivraison(lignes);
   const inclutPerimes = aTableauPerimes(fiche);
@@ -1097,6 +1103,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     const { surveilles, autres } = await sectionsZones(fiche, blobsLocaux);
     corpsImpression.append(...surveilles, ...autres);
   }
+  corpsImpression.append(...encadresSignalements(fiche));
 
   // 2.6 Périmés retirés
   if (inclutPerimes && perimes.length > 0) corpsImpression.append(bloc('saisie_produits').fiche(null, { lignes: liv?.lignes || [] }, 'pdf'));
@@ -1290,6 +1297,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   }
   const cardSig = remise.sansSignature ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 110, h: 50, complet: false });
   if (cardSig) gauche.append(cardSig);
+  gauche.prepend(...encadresSignalements(fiche));
   if (zones) gauche.append(...zones.surveilles, ...zones.temperatures, ...zones.autres);
   if (tuiles.length > 1) {
     gauche.append(el('div', { className: 'lv-shots c3' },

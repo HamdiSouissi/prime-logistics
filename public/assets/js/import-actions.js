@@ -175,6 +175,8 @@ export async function startImport(file) {
       tourName,
       rows,
       avecColis,
+      zonesEnErreur: avecColis ? payload.rows.filter((row) => 'zone' in row && !row.zone)
+        .map((row) => ({ code: row.code_colis || '—', nom: row.name || row.address, saisie: row.zone_saisie ?? '' })) : [],
       dateColis: avecColis ? demainIso() : null,
     },
     fitToken: getState().fitToken + 1,
@@ -195,7 +197,12 @@ function regrouperColis(rows) {
       groupe = { ...row, colis: [] };
       groupes.set(cle, groupe);
     }
-    groupe.colis.push({ code: row.code_colis ?? '', libelle: row.contenu ?? '', poids_g: row.poids_g ?? null });
+    // Zone inconnue : le bac est écarté et listé en erreur sur l'écran d'import.
+    if ('zone' in row && !row.zone) continue;
+    groupe.colis.push({
+      code: row.code_colis ?? '', libelle: row.contenu ?? '', poids_g: row.poids_g ?? null,
+      ...('zone' in row ? { zone: row.zone, surveille: Boolean(row.surveille) } : {}),
+    });
   }
   return [...groupes.values()];
 }

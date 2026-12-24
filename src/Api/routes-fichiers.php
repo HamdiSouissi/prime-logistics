@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
+use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Config;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Http\Request;
@@ -64,7 +66,7 @@ $router->register('import', static function (Request $request): void {
     }
     $service = new ScheduleFileService();
     try {
-        $parsed = $service->parse($filename, $bytes, activiteEntreprise());
+        $parsed = $service->parse($filename, $bytes, activiteEntreprise(), zonesEntreprise());
     } catch (RuntimeException $error) {
         Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
     } catch (InvalidArgumentException $error) {
@@ -122,13 +124,13 @@ $router->register('model', static function (Request $request): void {
     $service = new ScheduleFileService();
     if ($format === 'xlsx') {
         try {
-            $bytes = $service->buildXlsx(ScheduleFileService::modelRows(activiteEntreprise()));
+            $bytes = $service->buildXlsx(ScheduleFileService::modelRows(activiteEntreprise(), zonesEntreprise()));
         } catch (RuntimeException $error) {
             Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
         }
         selfSendFile($bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'modele-tournees.xlsx');
     }
-    selfSendFile($service->buildCsv(ScheduleFileService::modelRows(activiteEntreprise())), 'text/csv; charset=UTF-8', 'modele-tournees.csv');
+    selfSendFile($service->buildCsv(ScheduleFileService::modelRows(activiteEntreprise(), zonesEntreprise())), 'text/csv; charset=UTF-8', 'modele-tournees.csv');
 });
 
 // V1.1 L6 : export CSV/XLSX — les données viennent du téléphone, le serveur met en forme.
@@ -181,6 +183,18 @@ function activiteEntreprise(): ?string
     $activite = $repo->find()['activite'] ?? null;
 
     return is_string($activite) && $activite !== '' ? $activite : null;
+}
+
+/** V1.7.0.3 — Zones de température réglées par l'entreprise (vide sans activité à zones). @return list<array<string, mixed>> */
+function zonesEntreprise(): array
+{
+    global $sessionCourante;
+    $definition = ConfigurationLivraison::definition(activiteEntreprise());
+    if (empty($definition['modules']['signalements']) || !is_array($sessionCourante) || empty($sessionCourante['entreprise_id'])) {
+        return [];
+    }
+
+    return ConfigurationLivraison::zones(new LivraisonsRepository(Database::get(Config::all()), (string) $sessionCourante['entreprise_id']), $definition);
 }
 
 /** Envoie un fichier en téléchargement et arrête la requête (réponse non JSON). */

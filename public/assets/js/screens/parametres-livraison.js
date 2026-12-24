@@ -11,6 +11,7 @@ import { SCREENS, setState } from '../state.js';
 const BLOCS_MODIFIABLES = new Set(['photo', 'compteur_par_point', 'saisie_produits', 'liste_bl_modifiable', 'compteur_liste']);
 
 let donnees = null;
+const controlesModifies = {};
 
 /** Protocoles de l'activité, dans l'ordre reçu du serveur : [{ code, type, titre }]. */
 function protocolesAffiches() {
@@ -109,6 +110,7 @@ async function executerSauvegarde() {
       donnees.protocoles = res.protocoles;
     }
     if (Array.isArray(res?.motifs_bl)) donnees.motifs_bl = res.motifs_bl;
+    if (Array.isArray(res?.zones)) donnees.zones = res.zones;
     if (Number.isFinite(Number(res?.photos_conservation_j))) {
       donnees.photos_conservation_j = Number(res.photos_conservation_j);
     }
@@ -123,6 +125,7 @@ async function executerSauvegarde() {
         ])),
         motifs_bl: donnees.motifs_bl,
         photos_conservation_j: donnees.photos_conservation_j,
+        ...(donnees.zones ? { zones: donnees.zones } : {}),
       });
     }
     etatSave = 'ok';
@@ -153,6 +156,12 @@ function reglagesActivite() {
   if (liste) resultat.contenants = liste.articles ?? [];
   const photo = actionsPhotoThermometre()[0];
   if (photo) resultat.photo_thermometre = Boolean(photo.obligatoire);
+  if (donnees.zones) {
+    delete resultat.seuils;
+    resultat.zones = donnees.zones;
+    resultat.fiches_conservation_ans = donnees.fiches_conservation_ans;
+    if (Object.keys(controlesModifies).length) resultat.controles = { ...controlesModifies };
+  }
   return resultat;
 }
 
@@ -444,6 +453,123 @@ function construireCarteMotifs() {
   return carte;
 }
 
+/** V1.7.0.3 — Zones de température : nom, plage au degré près, désactivation. */
+function construireZones() {
+  const zones = donnees.zones ?? [];
+  const champNombre = (zone, cle, libelle) => {
+    const champ = el('input', { className: 'ch-seuil', attrs: { type: 'number', min: '-40', max: '40', step: '1', value: String(zone[cle]), 'aria-label': `${libelle}, zone ${zone.libelle}` } });
+    champ.addEventListener('change', () => {
+      const v = Number(champ.value);
+      const suite = { ...zone, [cle]: v };
+      if (champ.value.trim() === '' || !Number.isInteger(v) || v < -40 || v > 40 || suite.min >= suite.max) {
+        champ.value = String(zone[cle]);
+        notifierBureau('Plage invalide : des degrés entiers, le minimum sous le maximum.', { ton: 'danger' });
+        return;
+      }
+      zone[cle] = v;
+      planifierSauvegarde();
+    });
+    return champ;
+  };
+  const rangs = zones.map((zone) => {
+    const nom = el('input', { className: 'ph-zone-nom', attrs: { type: 'text', maxlength: '40', value: zone.libelle, 'aria-label': 'Nom de la zone' } });
+    nom.addEventListener('change', () => {
+      const texte = nom.value.trim();
+      if (!texte || zones.some((z) => z !== zone && z.libelle.toLowerCase() === texte.toLowerCase())) {
+        nom.value = zone.libelle;
+        notifierBureau('Donnez à cette zone un nom unique.', { ton: 'danger' });
+        return;
+      }
+      zone.libelle = texte;
+      planifierSauvegarde();
+    });
+    return el('div', { className: 'lv-row ph-zone-rang' }, [
+      nom, champNombre(zone, 'min', 'Minimum'), el('span', { text: '°C à' }), champNombre(zone, 'max', 'Maximum'), el('span', { text: '°C' }),
+      interrupteur(Boolean(zone.actif), `Zone active : ${zone.libelle}`, () => {
+        if (zone.actif && zones.filter((z) => z.actif).length === 1) {
+          notifierBureau('Gardez au moins une zone active.', { ton: 'danger' });
+          return;
+        }
+        zone.actif = !zone.actif;
+        planifierSauvegarde();
+      }),
+    ]);
+  });
+  if (zones.length < 6) {
+    rangs.push(el('div', { className: 'lv-row' }, [el('button', {
+      type: 'button', className: 'lv-link', text: 'Ajouter une zone',
+      on: {
+        click: () => {
+          let n = zones.length + 1;
+          while (zones.some((z) => z.libelle === `Zone ${n}`)) n += 1;
+          donnees.zones = [...zones, { code: '', libelle: `Zone ${n}`, min: 2, max: 8, actif: true }];
+          planifierSauvegarde();
+        },
+      },
+    })]));
+  }
+  return [el('p', { className: 'lv-cap', text: 'ZONES DE TEMPÉRATURE' }), el('div', { className: 'lv-card' }, rangs)];
+}
+
+/** V1.7.0.3 — Contrôles, bacs surveillés et conservation d'une activité à zones. */
+function construireControles() {
+  const livraisons = protocolesAffiches().filter((p) => p.type !== 'chargement')
+    .flatMap(({ code }) => donnees.protocoles[code].definition.etapes.flatMap((e) => e.actions ?? []));
+  const rang = (libelle, cle, filtre, champ) => {
+    const actions = livraisons.filter(filtre);
+    if (!actions.length) return null;
+    const actif = Boolean(actions[0][champ]);
+    return el('div', { className: 'lv-row' }, [
+      el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: libelle })]),
+      interrupteur(actif, libelle, () => {
+        for (const a of actions) a[champ] = !actif;
+        controlesModifies[cle] = !actif;
+        planifierSauvegarde();
+      }),
+    ]);
+  };
+  const zone = (a) => a.bloc === 'mesure' && a.zone;
+  const surveille = (a) => a.bloc === 'remise_surveillee';
+  const duree = (titre, valeur, choix, unite, surChoix) => el('button', {
+    type: 'button', className: 'lv-row ph-duree',
+    on: {
+      click: () => openActionSheet({
+        title: titre,
+        build(body, close) {
+          body.append(...choix.map((v) => el('button', {
+            type: 'button', className: 'btn btn--secondary btn--block', text: `${v} ${unite}`,
+            on: { click: () => { close(); surChoix(v); planifierSauvegarde(); } },
+          })));
+        },
+      }),
+    },
+  }, [
+    el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: titre })]),
+    el('span', { className: 'lv-sub', text: `${valeur} ${unite}` }),
+    iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E', epaisseur: 2.6 }),
+  ]);
+  return [
+    el('p', { className: 'lv-cap', text: 'CONTRÔLES OBLIGATOIRES' }),
+    el('div', { className: 'lv-card' }, [
+      rang('Température à chaque arrêt', 'temperature_arret', zone, 'obligatoire'),
+      rang('Photo du thermomètre', 'photo_zone', zone, 'photo_obligatoire'),
+      rang('Scellé de chaque bac', 'scelle_bac', (a) => a.bloc === 'scelles', 'obligatoire'),
+      rang('Qualité du réceptionnaire', 'qualite_receptionnaire', (a) => a.code?.startsWith('qualite'), 'obligatoire'),
+    ].filter(Boolean)),
+    el('p', { className: 'lv-cap', text: 'BACS SURVEILLÉS' }),
+    el('div', { className: 'lv-card' }, [
+      rang('Deuxième confirmation', 'surveille_confirmation', surveille, 'confirmation'),
+      rang('Signature séparée', 'surveille_signature', surveille, 'signature'),
+    ].filter(Boolean)),
+    el('p', { className: 'lv-cap', text: 'CONSERVATION DES PREUVES' }),
+    el('div', { className: 'lv-card' }, [
+      duree('Fiches et signalements', donnees.fiches_conservation_ans ?? 5, [5, 6, 8, 10], 'ans', (v) => { donnees.fiches_conservation_ans = v; }),
+      duree('Photos', donnees.photos_conservation_j ?? 90, [30, 90, 180, 365], 'jours', (v) => { donnees.photos_conservation_j = v; }),
+    ]),
+    el('p', { className: 'lv-sub', text: 'Fixez ces durées avec votre pharmacien responsable.' }),
+  ];
+}
+
 function dessiner(root) {
   clear(root);
 
@@ -473,6 +599,11 @@ function dessiner(root) {
   }
 
   const corps = el('div', { className: 'win-body lv-body' });
+  if (donnees.zones) {
+    corps.append(...construireZones(), ...construireControles());
+    root.append(tb, corps);
+    return;
+  }
   const reglagesControle = actionsDuBloc('mesure').length > 0 || actionsDuBloc('compteur_liste').length > 0;
   // Les motifs d'écart du BL n'existent que pour les activités avec des produits.
   const motifs = donnees.activite_def?.modules?.produits !== false

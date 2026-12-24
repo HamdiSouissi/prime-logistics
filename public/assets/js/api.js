@@ -21,7 +21,7 @@ const WRITE_ACTIONS = new Set([
   'repartition.disponibles', 'repartition.calculer', 'repartition.evaluer', 'repartition.affecter',
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.renommer', 'tourneelibre.supprimer',
   'migration.import_device',
-  'activite.choisir', 'protocoles.parametres.save',
+  'activite.choisir', 'protocoles.parametres.save', 'signalements.ouvrir', 'signalements.clore',
   'chargement.enregistrer', 'livraison.enregistrer', 'livraison.verrouiller', 'medias.upload',
   'produits.save', 'produits.desactiver', 'produits.import.analyser', 'produits.import.valider',
   'preparation.point.save', 'points.deplacer',

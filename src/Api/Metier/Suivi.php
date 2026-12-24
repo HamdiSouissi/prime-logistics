@@ -327,6 +327,18 @@ $router->register('live.today', static function (Request $request) use ($session
         }
         return $tournee;
     }, $liste);
-    $etag = sha1((string) json_encode($pourEtag, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
-    Response::successAvecEtag(['tours' => $liste], $etag);
+    // V1.7.0.3 — Signalements du jour et tous les « nouveaux », en une requête groupée.
+    $reponse = ['tours' => $liste];
+    $signalements = [];
+    if (\PrimeLogistics\Repositories\SignalementsRepository::tablePresente($pdo)) {
+        $signalements = array_map(
+            \PrimeLogistics\Repositories\SignalementsRepository::vue(...),
+            (new \PrimeLogistics\Repositories\SignalementsRepository($pdo, $entrepriseId))->duJour($ids)
+        );
+        if ($signalements !== []) {
+            $reponse['signalements'] = $signalements;
+        }
+    }
+    $etag = sha1((string) json_encode([$pourEtag, $signalements], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+    Response::successAvecEtag($reponse, $etag);
 });

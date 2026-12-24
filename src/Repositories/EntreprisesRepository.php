@@ -60,8 +60,12 @@ final class EntreprisesRepository extends Repository
     }
 
     /** @param list<string> $motifsBl */
-    public function saveParametresLivraison(array $motifsBl, int $photosConservationJ): void
+    public function saveParametresLivraison(array $motifsBl, int $photosConservationJ, ?int $fichesAns = null): void
     {
+        // Colonne de la migration 029 : écrite seulement quand l'activité règle cette durée.
+        if ($fichesAns !== null) {
+            $this->run('UPDATE entreprises SET fiches_conservation_ans = ? WHERE id = ?', [$fichesAns, $this->entreprise()]);
+        }
         $this->run(
             'UPDATE entreprises SET motifs_bl = ?, photos_conservation_j = ? WHERE id = ?',
             [

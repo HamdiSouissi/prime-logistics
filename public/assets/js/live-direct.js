@@ -12,6 +12,8 @@ import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
 import { estOuvert, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
+import { encadreNouveau, ouvrirSignalement } from './screens/signalements.js';
+import { momentSignalement, valeurSignalement } from './livraison/signalements.js';
 import { alertesVues } from './ui/alertes-vues.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
 import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance, vueBureauGelee, autoriserMouvement } from './map.js';
@@ -591,14 +593,26 @@ function carteTourneeColis(tour, onClick) {
 }
 
 /** Cinq arrêts finis au plus, du plus récent au plus ancien (réponse live.today déjà reçue). */
-function derniersEvenements(liste) {
-  const finis = liste.flatMap((tour) => (tour.arrets ?? [])
+function derniersEvenements(liste, signalements = []) {
+  let finis = liste.flatMap((tour) => (tour.arrets ?? [])
     .filter((a) => a.fin_sur_place && (a.statut === 'livre' || a.statut === 'echec'))
     .map((a) => ({ tour, a })))
     .sort((x, y) => String(y.a.fin_sur_place).localeCompare(String(x.a.fin_sur_place)))
     .slice(0, 5);
+  // V1.7.0.3 : les signalements du jour s'intercalent, à leur heure.
+  if (signalements.length) {
+    const releves = signalements.map((s) => ({
+      tour: { chauffeur: { nom: s.chauffeur_nom } },
+      a: { nom: s.lieu_nom || 'Dépôt', fin_sur_place: s.releve_le },
+      signalement: s,
+    }));
+    finis = [...finis, ...releves]
+      .sort((x, y) => String(y.a.fin_sur_place).replace('T', ' ').localeCompare(String(x.a.fin_sur_place).replace('T', ' ')))
+      .slice(0, 5);
+  }
   if (finis.length === 0) return [];
-  const resultat = (a) => {
+  const resultat = (a, signalement) => {
+    if (signalement) return ['t-r', signalement.type === 'temperature' ? valeurSignalement(signalement) : 'Scellé'];
     if (a.statut === 'echec') return ['t-r', 'Échec'];
     const colis = a.colis ?? [];
     const refuses = colis.filter((c) => c.statut === 'refuse' || c.statut === 'avarie').length;
@@ -608,10 +622,10 @@ function derniersEvenements(liste) {
   };
   return [
     el('div', { className: 'co-titre' }, [el('span', { text: 'DERNIERS ÉVÉNEMENTS' })]),
-    el('div', { className: 'gc co-evts' }, finis.map(({ tour, a }) => {
-      const [ton, texte] = resultat(a);
+    el('div', { className: 'gc co-evts' }, finis.map(({ tour, a, signalement }) => {
+      const [ton, texte] = resultat(a, signalement);
       return el('div', { className: 'co-evt' }, [
-        el('span', { className: 'num co-evt__heure', text: heureCourte(a.fin_sur_place) }),
+        el('span', { className: 'num co-evt__heure', text: signalement ? momentSignalement(a.fin_sur_place, '') : heureCourte(a.fin_sur_place) }),
         el('span', { className: 'co-evt__corps' }, [
           el('span', { className: 'co-evt__point ell', text: a.nom }),
           el('span', { className: 'sub ell', text: [nomCourt(tour.chauffeur?.nom), a.motif_echec].filter(Boolean).join(' · ') }),
@@ -622,7 +636,10 @@ function derniersEvenements(liste) {
   ];
 }
 
-function contenuFenetreColis(liste, { horsLigne, onClickTour }) {
+function contenuFenetreColis(liste, { horsLigne, onClickTour, signalements = [] }) {
+  const avecSignalements = estOuvert('signalements');
+  const aujourdhui = new Date().toDateString();
+  const duJour = signalements.filter((s) => new Date(String(s.releve_le).replace(' ', 'T')).toDateString() === aujourdhui);
   const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
   const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
   const colis = colisDeTournees(liste);
@@ -635,10 +652,13 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour }) {
   return [
     el('div', { className: 'gc co-chiffres co-direct__chiffres' }, [
       chiffre(`${titreUnite()} remis`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
-      chiffre('À ramener', String(colis.filter((c) => ['retour', 'refuse', 'avarie'].includes(c.statut)).length), 'is-brun'),
+      avecSignalements
+        ? chiffre('Signalements', String(duJour.length), duJour.length ? 'is-rouge' : '')
+        : chiffre('À ramener', String(colis.filter((c) => ['retour', 'refuse', 'avarie'].includes(c.statut)).length), 'is-brun'),
       chiffre('En cours', String(enCours.length)),
     ]),
     horsLigne ? bandeauHorsLigne() : null,
+    avecSignalements ? encadreNouveau(signalements, null, (id) => void ouvrirSignalement(id, apresAlerteVue)) : null,
     cartes.length > 0 ? el('div', { className: 'co-titre' }, [el('span', { text: 'TOURNÉES EN COURS' })]) : null,
     el('div', { className: 'sd-list' }, cartes.length > 0
       ? cartes
@@ -646,7 +666,7 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour }) {
         className: 'gc sd-empty',
         text: toutesTerminees ? 'Toutes les tournées du jour sont terminées.' : 'Aucune tournée prévue pour aujourd’hui.',
       })]),
-    ...derniersEvenements(liste),
+    ...derniersEvenements(liste, avecSignalements ? duJour : []),
   ].filter(Boolean);
 }
 
@@ -742,8 +762,8 @@ function apresAlerteVue() {
 }
 
 /** Corps de la fenêtre basse : chiffres + cartes des tournées. */
-function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
-  if (estOuvert('unites')) return contenuFenetreColis(liste, { horsLigne, onClickTour });
+function construireContenuFenetre(liste, { horsLigne, onClickTour, signalements }) {
+  if (estOuvert('unites')) return contenuFenetreColis(liste, { horsLigne, onClickTour, signalements });
   if (estOuvert('consignes')) return contenuFenetreControle(liste, { horsLigne, onClickTour });
   const chiffres = chiffresDirect(liste);
   const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
@@ -906,7 +926,7 @@ export async function chargerEnDirect({ fenetre = hoteFenetre, onClickTour = cli
     if (!horsLigne) {
       dernierSuccesLf = formatHeure24(new Date());
     }
-    const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour });
+    const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour, signalements: data?.signalements ?? [] });
     fenetre.replaceChildren(...contenu);
     dejaCharge = true;
     dessinerCarte(liste, gen, hasNotif, onClickTour);

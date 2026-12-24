@@ -43,7 +43,7 @@ import {
   marquerToutLu,
 } from './menubar-notifs.js';
 import { dateLocaleIso } from './ui/format.js';
-import { etatModule } from './activite-config.js';
+import { etatModule, motUnite, titreUnite, uniteActivite } from './activite-config.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
@@ -1994,11 +1994,11 @@ function colisMenuAutorise() {
 
 function itemsMenuColis() {
   if (!colisMenuAutorise()) return [];
-  if (etatModule('unites') === 'verrouille') return [entreeVerrouillee('Colis', 'preuves')];
+  if (etatModule('unites') === 'verrouille') return [entreeVerrouillee(titreUnite(), 'preuves')];
   return [
-    { libelle: 'Voir les colis', action: () => setState({ screen: SCREENS.COLIS }) },
+    { libelle: `Voir les ${uniteActivite().pluriel}`, action: () => setState({ screen: SCREENS.COLIS }) },
     {
-      libelle: 'Ajouter un colis…',
+      libelle: `Ajouter un ${uniteActivite().singulier}…`,
       action: () => {
         setState({ screen: SCREENS.COLIS });
         void import('./screens/colis.js').then((m) => m.ouvrirAjoutColis());
@@ -2031,6 +2031,8 @@ export function majBarreMenus(state = null, compteurs = null) {
       entree.wrap.hidden = !okProduits;
     } else if (entree.id === 'colis') {
       entree.wrap.hidden = !colisMenuAutorise();
+      const titre = entree.wrap.querySelector('button');
+      if (titre) titre.textContent = titreUnite();
     } else if (entree.id === 'consignes') {
       entree.wrap.hidden = !consignesMenuAutorise();
     }

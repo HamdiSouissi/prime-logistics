@@ -13569,3 +13569,17 @@ body.role-bureau [data-ecran="points"] .pt-type-btn:disabled { opacity: .4; curs
 .ch-alerte__titre{font-weight:700;color:#A4262C}
 .ch-alerte__sous{font-size:13px}
 .ch-alerte .lv-pill{flex:none;height:40px;border-radius:20px;font-size:14px;color:#1C1C1E}
+
+/* V1.7.0.3 — Pharmacie : bureau (réglages des zones, signalements, import). */
+.ph-zone-rang{gap:6px;flex-wrap:wrap}
+.ph-zone-nom{flex:1 1 110px;min-width:0;min-height:36px;padding:0 10px;border:0;border-radius:10px;background:rgba(120,120,128,.14);font:inherit;font-weight:600;color:#1C1C1E}
+button.ph-duree{width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer}
+button.ph-signalement{display:flex;align-items:center;gap:12px;width:100%;flex:none;padding:12px 14px;border:0;font:inherit;text-align:left;color:#1C1C1E;cursor:pointer}
+.ph-signalement__corps{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.ph-signalement__titre{color:#A4262C}
+.ph-signalement__valeur{text-align:right}
+.ph-signalement__photo{display:block;width:100%;max-height:220px;object-fit:cover;border-radius:14px;flex:none}
+.co-modale .ph-encadre{margin:0}
+.co-modale .co-champ.ph-signalement__suite{height:auto;min-height:84px;padding:10px 12px;resize:vertical}
+a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.ph-import-erreurs{display:flex;flex-direction:column;gap:4px;padding:12px 14px;background:#FDECEB;color:#8F1D18}

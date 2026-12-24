@@ -540,6 +540,10 @@ function renderImportColisBureau(root, review) {
       choix('trouves', `Trouvés · ${found.length}`),
       choix('verifier', `À vérifier · ${aVerifier.length}`),
     ]),
+    review.zonesEnErreur?.length ? el('div', { className: 'gc ph-import-erreurs', attrs: { role: 'alert' } }, [
+      el('b', { text: `${review.zonesEnErreur.length} ${motUnite(review.zonesEnErreur.length)} sans zone reconnue : non ajouté${review.zonesEnErreur.length > 1 ? 's' : ''}` }),
+      ...review.zonesEnErreur.map((l) => el('span', { className: 'sub', text: `${l.code} · ${l.nom} · ${l.saisie ? `« ${l.saisie} »` : 'colonne « Zone » vide'}` })),
+    ]) : null,
     nonVerifiees > 0 ? boutonRelancer(review, nonVerifiees, 'imp-model-link') : null,
     visibles.length > 0
       ? el('div', { className: 'gc co-imp__liste' }, visibles.map((r) => ligneImportColis(r, rows.indexOf(r))))

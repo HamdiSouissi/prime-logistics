@@ -133,6 +133,21 @@ final class SignalementsRepository extends Repository
         );
     }
 
+    /**
+     * Fiche d'une livraison : les signalements de l'arrêt, plus ceux du chargement de la tournée
+     * (l'appelant garde ceux qui concernent les bacs de l'arrêt).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function pourFiche(string $arretId, string $tourneeId): array
+    {
+        return $this->fetchAll(
+            "SELECT * FROM signalements WHERE entreprise_id = ? AND (arret_id = ? OR (tournee_id = ? AND moment = 'chargement'))
+             ORDER BY releve_le",
+            [$this->entreprise(), $arretId, $tourneeId]
+        );
+    }
+
     public static function tablePresente(\PDO $pdo): bool
     {
         static $presente = null;

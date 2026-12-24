@@ -2,6 +2,7 @@
 import { ecrireMeta, lireMeta } from './stockage.js';
 import { estEnLigne } from '../connectivite.js';
 import { show } from '../ui/island.js';
+import { el } from '../ui/dom.js';
 import { genererUuid } from './blocs/commun.js';
 import { bacsDeZone, horsPlage, zoneDe } from './zones.js';
 
@@ -81,4 +82,52 @@ export async function nombreSignalements(tourneeId) {
 export async function signalerUn(porteur, anomalie, champs, tourneeId) {
   const s = aEnvoyer(porteur, anomalie, champs);
   if (s) await envoyerSignalements([s], tourneeId);
+}
+
+// --- Textes et encadrés partagés avec le bureau ---
+
+const degresSignalement = (v) => String(v).replace('.', ',').replace('-', '−');
+const DECISIONS_SIGNALEMENT = { refuse: ['refusé', 'refusés'], accepte: ['accepté', 'acceptés'], laisse: ['laissé au dépôt', 'laissés au dépôt'] };
+export const STATUTS_SIGNALEMENT = { nouveau: ['Nouveau', 't-r'], en_cours: ['En cours', 't-o'], clos: ['Clos', 't-n'] };
+
+export const plageSignalement = (s) => (s.seuil_min === null || s.seuil_max === null
+  ? '' : `${degresSignalement(s.seuil_min)}–${degresSignalement(s.seuil_max)} °C`);
+export const valeurSignalement = (s) => (s.valeur === null ? '' : `${degresSignalement(s.valeur)} °C`);
+
+/** « 14:10 » aujourd'hui, sinon « 22 déc. 14:10 ». */
+export function momentSignalement(texte, aujourdhui = 'Aujourd’hui ') {
+  const d = new Date(String(texte).replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return '';
+  const heure = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? `${aujourdhui}${heure}`
+    : `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} ${heure}`;
+}
+
+/** Titre et détail courts d'un signalement. `mot(n)` : « bac » ou « bacs ». */
+export function texteSignalement(s, mot) {
+  const n = s.bacs.length;
+  const decision = DECISIONS_SIGNALEMENT[s.decision]?.[n > 1 ? 1 : 0] ?? '';
+  const lieu = s.lieu_nom || 'Dépôt';
+  if (s.type === 'temperature') {
+    return {
+      titre: [valeurSignalement(s), plageSignalement(s) ? `${mot(2)} ${plageSignalement(s)}` : s.zone_libelle].filter(Boolean).join(' · '),
+      lieu,
+      detail: [n ? `${n} ${mot(n)}` : '', decision].filter(Boolean).join(' '),
+    };
+  }
+  return { titre: 'Scellé rompu ou absent', lieu, detail: [s.bacs.join(', '), decision].filter(Boolean).join(' · ') };
+}
+
+/** Encadré rouge de la fiche : valeur, décision, note et suite donnée. */
+export function encadreSignalement(s, mot) {
+  const t = texteSignalement(s, mot);
+  return el('div', { className: 'ph-encadre' }, [
+    el('b', { text: `Signalement · ${t.titre}` }),
+    el('span', { text: [momentSignalement(s.releve_le, ''), t.detail].filter(Boolean).join(' · ') }),
+    s.note ? el('span', { text: `Note : ${s.note}` }) : null,
+    el('span', { text: s.statut === 'clos'
+      ? `Suite donnée : ${s.suite}${s.clos_par_nom ? ` (${s.clos_par_nom})` : ''}`
+      : 'Suite pas encore donnée.' }),
+  ]);
 }

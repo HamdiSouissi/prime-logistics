@@ -119,7 +119,12 @@ $router->register('unites.liste', static function (Request $request) use ($sessi
     };
     $filtrees = $statut === null && $recherche === '' ? $lignes : $repo->liste($date, $statut, $recherche);
 
-    Response::success([
+    // V1.7.0.3 — Plages des zones, pour les étiquettes et les filtres de l'écran des bacs.
+    $definition = ConfigurationLivraison::definition((new EntreprisesRepository($pdo, $entrepriseId))->find()['activite'] ?? null);
+
+    Response::success((empty($definition['modules']['signalements']) ? [] : [
+        'zones' => ConfigurationLivraison::zones(new LivraisonsRepository($pdo, $entrepriseId), $definition),
+    ]) + [
         'date' => $date,
         'unites' => array_map($vue, $filtrees),
         'totaux' => $totaux,

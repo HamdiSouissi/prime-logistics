@@ -8,7 +8,9 @@ import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
 import { ouvrirScanner } from '../livraison/scan.js';
 import { LIBELLES_STATUT } from '../livraison/unites.js';
-import { libelleTypePoint } from '../activite-config.js';
+import { estOuvert, libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
+import { etiquettePlage, tagZone, zonesDe } from '../livraison/zones.js';
+import { blocsSignalements, encadreNouveau, ouvrirSignalement } from './signalements.js';
 import { couleurTournee } from '../bureau-format.js';
 import { getMapInstance } from '../map.js';
 
@@ -32,7 +34,9 @@ let chargeLe = 0;
 let recherche = '';
 let filtre = '';
 const aReplanifier = new Set();
-let onglet = 'jour'; // 'jour' | 'replan'
+let onglet = 'jour'; // 'jour' | 'signalements' | 'replan'
+// V1.7.0.3 — Signalements (activités à zones) : liste null tant qu'elle n'est pas reçue.
+let signal = { liste: null, compteurs: null, suite: false, page: 1, erreur: '' };
 let dateReplan = '';
 let calqueSansTournee = null;
 
@@ -62,7 +66,29 @@ async function charger() {
     donnees = null;
     erreur = e?.message ?? 'Impossible de charger les colis.';
   }
+  if (estOuvert('signalements')) await chargerSignalements(false);
   if (racine && !racine.hidden) dessiner();
+}
+
+async function chargerSignalements(suivante) {
+  const page = suivante ? signal.page + 1 : 1;
+  try {
+    const r = await apiRequest('signalements.liste', { page });
+    signal = {
+      liste: page > 1 ? [...(signal.liste ?? []), ...r.signalements] : r.signalements,
+      compteurs: r.compteurs, suite: Boolean(r.suite), page, erreur: '',
+    };
+  } catch (e) {
+    signal = { ...signal, erreur: e?.message ?? 'Signalements indisponibles.' };
+  }
+}
+
+const rafraichirSignalements = () => void chargerSignalements(false).then(() => { if (racine && !racine.hidden) dessiner(); });
+
+/** Ouvre l'onglet des signalements (notification, En direct). */
+export function ouvrirSignalements() {
+  onglet = 'signalements';
+  ouvrirColis();
 }
 
 /** Ouvre l'écran Colis, à une date donnée (après un import par exemple). */
@@ -88,8 +114,27 @@ function statutColis(unite) {
   return el('span', { className: `lv-tag ${ton}`, text: etat.texte });
 }
 
+/** Retour encore à faire : un bac déjà rendu au dépôt ne compte plus. */
+const aRamener = (unite) => A_RAMENER.includes(unite.statut) && !unite.rendu_le;
+
+function filtresDuJour() {
+  const zones = zonesDe(donnees);
+  if (zones.length === 0) return FILTRES;
+  const presentes = zones.filter((z) => z.actif || donnees.unites.some((u) => u.zone === z.code));
+  return [['', 'Tous'], ...presentes.map((z) => [`zone:${z.code}`, etiquettePlage(z)]), ['surveille', 'Surveillés'], ['nonremis', 'Non remis']];
+}
+
+function correspondFiltre(unite) {
+  if (!filtre) return true;
+  if (filtre === 'ramener') return A_RAMENER.includes(unite.statut);
+  if (filtre === 'surveille') return Boolean(unite.surveille);
+  if (filtre === 'nonremis') return unite.statut !== 'livre';
+  if (filtre.startsWith('zone:')) return unite.zone === filtre.slice(5);
+  return unite.statut === filtre;
+}
+
 function correspond(unite) {
-  if (filtre === 'ramener' ? !A_RAMENER.includes(unite.statut) : (filtre && unite.statut !== filtre)) return false;
+  if (!correspondFiltre(unite)) return false;
   const q = sansAccents(recherche.trim());
   if (!q) return true;
   return sansAccents(`${unite.code} ${unite.point?.nom ?? ''} ${unite.point?.adresse ?? ''}`).includes(q);
@@ -102,7 +147,7 @@ async function ouvrirColisChoisi(unite) {
     return;
   }
   if (unite.statut !== 'attendu') {
-    notifier('Ce colis est déjà chargé : il ne peut plus être modifié.', 'danger');
+    notifier(`Ce ${motUnite(1)} est déjà chargé : il ne peut plus être modifié.`, 'danger');
     return;
   }
   void ouvrirFeuilleAjout(unite);
@@ -131,6 +176,7 @@ function ligneColis(unite) {
       el('span', { className: 'co-nom', text: point?.nom || point?.adresse || 'Point supprimé' }),
       codeEtDetail(unite, adresse),
     ]),
+    tagZone(donnees, unite),
     el('span', { className: 'co-etat' }, [
       statutColis(unite),
       el('span', { className: `co-tournee${tournee ? '' : ' is-sans'}` }, [pastille, el('span', { text: tournee || 'Sans tournée' })].filter(Boolean)),
@@ -161,7 +207,7 @@ function vueReplanifier() {
   const ids = new Set(liste.map((u) => u.id));
   for (const id of aReplanifier) if (!ids.has(id)) aReplanifier.delete(id);
   if (liste.length === 0) {
-    return { blocs: [el('p', { className: 'lv-sub co-vide-bureau', text: donnees ? 'Aucun colis à replanifier.' : (erreur || 'Chargement…') })], pied: null };
+    return { blocs: [el('p', { className: 'lv-sub co-vide-bureau', text: donnees ? `Aucun ${motUnite(1)} à replanifier.` : (erreur || 'Chargement…') })], pied: null };
   }
   if (!dateReplan || dateReplan < dateLocaleIso()) dateReplan = demain();
   const champDate = el('input', { attrs: { type: 'date', value: dateReplan, min: dateLocaleIso(), 'aria-label': 'Livrer le' } });
@@ -173,7 +219,7 @@ function vueReplanifier() {
         if (aReplanifier.size === 0) return;
         try {
           const r = await apiRequest('unites.replanifier', { ids: [...aReplanifier].slice(0, 200), date: dateReplan });
-          notifier(`${r.crees} colis replanifié${r.crees > 1 ? 's' : ''}${r.refus?.length ? ` · ${r.refus.length} refusé${r.refus.length > 1 ? 's' : ''}` : ''}`);
+          notifier(`${r.crees} ${motUnite(r.crees)} replanifié${r.crees > 1 ? 's' : ''}${r.refus?.length ? ` · ${r.refus.length} refusé${r.refus.length > 1 ? 's' : ''}` : ''}`);
           aReplanifier.clear();
           await charger();
         } catch (e) {
@@ -186,7 +232,7 @@ function vueReplanifier() {
     const n = aReplanifier.size;
     bouton.className = `lv-pill ${n ? 'k' : 'off'}`;
     bouton.disabled = n === 0;
-    bouton.textContent = n ? `Replanifier ${n} colis` : 'Replanifier';
+    bouton.textContent = n ? `Replanifier ${n} ${motUnite(n)}` : 'Replanifier';
   };
   majBouton();
 
@@ -219,14 +265,14 @@ function vueReplanifier() {
   };
 
   const dates = [...new Set(liste.map((u) => u.date))].sort().reverse();
-  const blocs = [el('p', { className: 'co-intro', text: 'Colis non remis les jours passés. Choisissez-les, puis une nouvelle date.' })];
+  const blocs = [el('p', { className: 'co-intro', text: `${titreUnite()} non remis les jours passés. Choisissez-les, puis une nouvelle date.` })];
   for (const date of dates) {
     blocs.push(el('div', { className: 'co-titre' }, [
       el('span', { text: enDate(date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).toLocaleUpperCase('fr-FR') }),
     ]));
     blocs.push(el('div', { className: 'lv-card co-carte' }, liste.filter((u) => u.date === date).map(ligne)));
   }
-  blocs.push(el('p', { className: 'lv-sub co-note', text: 'Les colis refusés ou abîmés ne sont pas proposés ici.' }));
+  blocs.push(el('p', { className: 'lv-sub co-note', text: `Les ${uniteActivite().pluriel} refusés ou abîmés ne sont pas proposés ici.` }));
   const pied = el('div', { className: 'co-win-pied' }, [
     el('label', { className: 'co-date-replan' }, [el('span', { text: 'Livrer le' }), champDate]),
     bouton,
@@ -304,10 +350,10 @@ async function ouvrirFeuilleAjout(unite = null) {
     },
   })));
 
-  const code = champ({ maxlength: '64', 'aria-label': 'Code du colis' });
+  const code = champ({ maxlength: '64', 'aria-label': `Code du ${motUnite(1)}` });
   code.classList.add('co-champ--code');
   code.value = unite?.code ?? '';
-  const contenu = champ({ maxlength: '160', 'aria-label': 'Contenu', placeholder: 'Ex. : carton' });
+  const contenu = champ({ maxlength: '160', 'aria-label': 'Contenu', placeholder: estOuvert('signalements') ? '' : 'Ex. : carton' });
   contenu.value = unite?.libelle ?? '';
   const poids = champ({ inputmode: 'decimal', 'aria-label': 'Poids en kg' });
   poids.value = unite?.poids_g != null ? String(unite.poids_g / 1000).replace('.', ',') : '';
@@ -399,6 +445,16 @@ async function ouvrirFeuilleAjout(unite = null) {
   ]);
   zoneNouveau.hidden = true;
 
+  // V1.7.0.3 — Activités à zones : zone obligatoire et bac surveillé.
+  const zonesActives = zonesDe(donnees).filter((z) => z.actif || z.code === unite?.zone);
+  let zoneChoisie = unite?.zone ?? '';
+  const surveille = el('input', { attrs: { type: 'checkbox' } });
+  surveille.checked = Boolean(unite?.surveille);
+  const blocZones = zonesActives.length === 0 ? [] : [
+    bloc('Zone', [basculer(zonesActives.map((z) => [z.code, `${z.libelle} · ${etiquettePlage(z)}`]), zoneChoisie, (c) => { zoneChoisie = c; })], { cle: 'zone' }),
+    el('label', { className: 'ph-case' }, [el('span', { text: `${titreUnite().replace(/s$/, '')} surveillé` }), surveille]),
+  ];
+
   const messageErreur = el('p', { className: 'co-erreur', attrs: { role: 'alert' } });
   const afficherErreur = (cle, texte) => {
     const cible = erreurs[cle] ?? messageErreur;
@@ -417,7 +473,9 @@ async function ouvrirFeuilleAjout(unite = null) {
       code: code.value.trim(),
       libelle: contenu.value.trim(),
       poids_g: brut ? Math.round(kg * 1000) : null,
+      ...(zonesActives.length ? { zone: zoneChoisie, surveille: surveille.checked } : {}),
     };
+    if (zonesActives.length && !zoneChoisie) { afficherErreur('zone', 'Choisissez la zone.'); return; }
     enCours = true;
     try {
       if (nouveau) {
@@ -439,7 +497,7 @@ async function ouvrirFeuilleAjout(unite = null) {
         await apiRequest('unites.save', { ...colis, id: unite?.id ?? null, date: unite?.date ?? jour, lieu_id: lieuChoisi.id });
       }
       fermerFeuille(entree);
-      notifier(unite ? 'Colis modifié' : 'Colis ajouté');
+      notifier(unite ? `${majuscule(motUnite(1))} modifié` : `${majuscule(motUnite(1))} ajouté`);
       await charger();
     } catch (e) {
       const texte = e?.message ?? 'Enregistrement impossible.';
@@ -469,7 +527,7 @@ async function ouvrirFeuilleAjout(unite = null) {
   });
 
   const corps = el('div', { className: 'lv-body co-formulaire' }, [
-    bloc('Code du colis', [el('div', { className: 'co-code-ligne' }, [code, scanner, generer])], { cle: 'code' }),
+    bloc(`Code du ${motUnite(1)}`, [el('div', { className: 'co-code-ligne' }, [code, scanner, generer])], { cle: 'code' }),
     unite ? null : bloc('Destinataire', [basculer([['existant', 'Point existant'], ['nouveau', 'Nouveau point']], 'existant', (cle) => {
       nouveau = cle === 'nouveau';
       zoneNouveau.hidden = !nouveau;
@@ -477,6 +535,7 @@ async function ouvrirFeuilleAjout(unite = null) {
     })]),
     zoneExistant,
     zoneNouveau,
+    ...blocZones,
     el('div', { className: 'co-deux' }, [
       bloc('Contenu', [contenu], { precision: 'Facultatif' }),
       bloc('Poids en kg', [poids], { cle: 'poids' }),
@@ -493,7 +552,7 @@ async function ouvrirFeuilleAjout(unite = null) {
         click: () => {
           if (!unite) { fermerFeuille(entree); return; }
           ouvrirAlerte({
-            titre: 'Supprimer ce colis ?',
+            titre: `Supprimer ce ${motUnite(1)} ?`,
             message: unite.code,
             boutons: [
               { libelle: 'Annuler', role: 'cancel' },
@@ -513,7 +572,7 @@ async function ouvrirFeuilleAjout(unite = null) {
     }),
     el('button', { type: 'button', className: 'lv-pill k', text: unite ? 'Enregistrer' : `Ajouter pour ${libelleJour}`, on: { click: () => void enregistrer() } }),
   ]);
-  const titre = unite ? 'Modifier le colis' : 'Ajouter un colis';
+  const titre = unite ? `Modifier le ${motUnite(1)}` : `Ajouter un ${motUnite(1)}`;
   entree = ouvrirFeuille([enteteFeuille(titre, { fermer: () => fermerFeuille(entree) }), corps, pied], { label: titre, fermable: true });
   entree.sheet.classList.add('co-modale');
 }
@@ -528,7 +587,7 @@ function dessiner() {
   clear(racine);
   const aujourdHui = dateLocaleIso();
 
-  const barre = barreTitre({ titre: 'Colis' });
+  const barre = barreTitre({ titre: titreUnite() });
   if (donnees) barre.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-n co-compte', text: String(donnees.total ?? 0) }));
 
   const choix = (cle, texte) => el('button', {
@@ -538,8 +597,11 @@ function dessiner() {
     on: { click: () => { onglet = cle; dessiner(); } },
   });
   const dateCourte = enDate(jour).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const avecSignalements = estOuvert('signalements');
+  if (!avecSignalements && onglet === 'signalements') onglet = 'jour';
   const bascule = el('div', { className: 'co-bascule' }, [
     choix('jour', `${jour === aujourdHui ? 'Aujourd’hui' : dateCourte}${donnees ? ` · ${donnees.total ?? 0}` : ''}`),
+    ...(avecSignalements ? [choix('signalements', `Signalements${signal.compteurs ? ` · ${signal.compteurs.a_traiter}` : ''}`)] : []),
     choix('replan', `À replanifier${donnees ? ` · ${donnees.a_replanifier?.length ?? 0}` : ''}`),
   ]);
 
@@ -547,6 +609,11 @@ function dessiner() {
   let pied = null;
   if (onglet === 'replan') {
     ({ blocs, pied } = vueReplanifier());
+  } else if (onglet === 'signalements') {
+    blocs = blocsSignalements(signal, {
+      surChangement: rafraichirSignalements,
+      surPlus: () => void chargerSignalements(true).then(dessiner),
+    });
   } else {
     blocs = vueJour();
   }
@@ -592,10 +659,15 @@ function ligneDate() {
 
 function vueJour() {
   const totaux = donnees?.totaux ?? {};
+  // Un filtre d'une autre activité ou d'une zone disparue revient à « Tous ».
+  const filtres = filtresDuJour();
+  if (donnees && !filtres.some(([cle]) => cle === filtre)) filtre = '';
   const chiffres = [
     ['Attendus', donnees?.total ?? 0, ''],
     ['Remis', totaux.livre ?? 0, 'is-vert'],
-    ['À ramener', A_RAMENER.reduce((n, s) => n + (totaux[s] ?? 0), 0), 'is-brun'],
+    ['À ramener', zonesDe(donnees).length
+      ? donnees.unites.filter(aRamener).length
+      : A_RAMENER.reduce((n, s) => n + (totaux[s] ?? 0), 0), 'is-brun'],
     ['Manquants', totaux.manquant ?? 0, 'is-rouge'],
   ];
   const champRecherche = el('input', {
@@ -617,7 +689,9 @@ function vueJour() {
       zoneListe.append(el('div', { className: 'lv-card co-carte' }, [el('div', { className: 'lv-row', style: { justifyContent: 'center' } }, [
         el('span', {
           className: 'lv-sub',
-          text: donnees.total === 0 ? 'Aucun colis ce jour-là. Importez votre fichier ou ajoutez un colis.' : 'Aucun colis trouvé.',
+          text: donnees.total === 0
+            ? `Aucun ${motUnite(1)} ce jour-là. Importez votre fichier ou ajoutez un ${motUnite(1)}.`
+            : `Aucun ${motUnite(1)} trouvé.`,
         }),
       ])]));
       return;
@@ -635,7 +709,7 @@ function vueJour() {
     encadre = el('div', { className: 'co-sans' }, [
       el('div', { className: 'lv-grow' }, [
         el('div', { className: 'co-sans__titre', text: `${n} point${n > 1 ? 's' : ''} sans tournée` }),
-        el('div', { className: 'co-sans__sous', text: `${nbColis} colis à répartir, cerclé${n > 1 ? 's' : ''} sur la carte` }),
+        el('div', { className: 'co-sans__sous', text: `${nbColis} ${motUnite(nbColis)} à répartir, cerclé${n > 1 ? 's' : ''} sur la carte` }),
       ]),
       el('button', { type: 'button', className: 'lv-pill k', text: 'Créer les tournées', on: { click: () => void creerTournees() } }),
     ]);
@@ -648,9 +722,10 @@ function vueJour() {
       el('small', { text: libelle }),
       el('b', { className: classe, text: String(valeur) }),
     ]))),
+    estOuvert('signalements') ? encadreNouveau(signal.liste, signal.compteurs?.nouveaux, (id) => void ouvrirSignalement(id, rafraichirSignalements)) : null,
     encadre,
     el('label', { className: 'co-recherche' }, [iconeLv('loupe', { taille: 16, couleur: '#6C6C70', epaisseur: 2.2 }), champRecherche]),
-    el('div', { className: 'co-filtres' }, FILTRES.map(([cle, libelle]) => el('button', {
+    el('div', { className: 'co-filtres' }, filtres.map(([cle, libelle]) => el('button', {
       type: 'button',
       className: `lv-chip${filtre === cle ? ' sel' : ''}`,
       text: libelle,

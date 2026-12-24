@@ -43,10 +43,10 @@ final class ScheduleFileService
      *
      * @return array{rows: list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string, lat: ?float, lng: ?float}>, count: int}
      */
-    public function parse(string $filename, string $bytes, ?string $activite = null): array
+    public function parse(string $filename, string $bytes, ?string $activite = null, array $zones = []): array
     {
         $table = $this->parseTable($filename, $bytes, self::MAX_BYTES);
-        $rows = $this->normalize($table, $activite);
+        $rows = $this->normalize($table, $activite, $zones);
         // Une ligne par colis : la limite suit celle des colis.
         $maximum = ConfigurationLivraison::definition($activite)['modules']['unites'] ? self::MAX_COLIS : self::MAX_ROWS;
         if (count($rows) > $maximum) {
@@ -339,7 +339,7 @@ final class ScheduleFileService
      * @param list<list<string>> $table
      * @return list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string, lat: ?float, lng: ?float}>
      */
-    private function normalize(array $table, ?string $activite = null): array
+    private function normalize(array $table, ?string $activite = null, array $zones = []): array
     {
         // Libellés de l'activité ; « Magasin » et « Boutique » restent toujours compris.
         $libelleBoutique = mb_strtolower((string) ConfigurationLivraison::definition($activite)['types']['boutique']['nom']);
@@ -404,7 +404,12 @@ final class ScheduleFileService
                 'code_colis' => mb_substr(trim($get('code_colis')), 0, 64),
                 'contenu' => mb_substr(trim($get('contenu')), 0, 160),
                 'poids_g' => self::grammes($get('poids')),
-            ];
+            ] + ($zones === [] ? [] : [
+                // Zone inconnue ou vide : la ligne sera montrée en erreur, jamais classée au hasard.
+                'zone' => self::zoneDepuisTexte($get('zone'), $zones),
+                'zone_saisie' => mb_substr(trim($get('zone')), 0, 40),
+                'surveille' => in_array(mb_strtolower(trim($get('surveille'))), ['oui', 'o', '1', 'x', 'vrai'], true),
+            ]);
         }
         if ($rows === []) {
             throw new InvalidArgumentException('Le fichier ne contient aucune ligne exploitable.');
@@ -437,6 +442,8 @@ final class ScheduleFileService
             'code_colis' => ['code colis', 'code_colis', 'colis', 'n° colis', 'numero colis', 'tracking'],
             'contenu' => ['contenu'],
             'poids' => ['poids (kg)', 'poids', 'poids kg'],
+            'zone' => ['zone'],
+            'surveille' => ['surveille', 'surveillé'],
         ];
         $map = [];
         foreach ($aliases as $key => $variants) {
@@ -449,6 +456,30 @@ final class ScheduleFileService
         }
 
         return $map;
+    }
+
+    /**
+     * « Froid », « 2-8 » ou « 2–8 °C » → code de la zone active ; null si inconnue ou vide.
+     *
+     * @param list<array<string, mixed>> $zones
+     */
+    public static function zoneDepuisTexte(string $texte, array $zones): ?string
+    {
+        $propre = mb_strtolower(trim($texte));
+        if ($propre === '') {
+            return null;
+        }
+        $plage = preg_replace('/\s|°c|°/u', '', str_replace(['–', '—', '−', ' à '], ['-', '-', '-', '-'], $propre));
+        foreach ($zones as $zone) {
+            if (empty($zone['actif'])) {
+                continue;
+            }
+            if ($propre === mb_strtolower((string) $zone['libelle']) || $plage === $zone['min'] . '-' . $zone['max']) {
+                return (string) $zone['code'];
+            }
+        }
+
+        return null;
     }
 
     /** Coordonnée écrite avec un point ou une virgule ; null si vide ou illisible. */
@@ -522,7 +553,7 @@ final class ScheduleFileService
      * Lignes d'exemple du modèle téléchargeable.
      * @return list<list<string>>
      */
-    public static function modelRows(?string $activite = null): array
+    public static function modelRows(?string $activite = null, array $zones = []): array
     {
         $lignes = [
             self::HEADERS,
@@ -534,12 +565,26 @@ final class ScheduleFileService
         }
 
         // Modèle de colis : une ligne par colis, destinataires fictifs.
-        return [
+        $modele = [
             [...self::HEADERS, 'Code colis', 'Contenu', 'Poids (kg)'],
             ['', 'Cabinet Exemple', '', '51 cours Vitton, 69006 Lyon', 'Professionnel', '', '09:00', '12:00', '04 00 00 00 00', 'accueil@exemple.fr', 'Accueil au 1er étage', '', '', 'EX-0001', 'Documents', '0,5'],
             ['', 'Camille Exemple', '', '8 place Bellecour, 69002 Lyon', 'Particulier', '', '', '', '06 00 00 00 00', '', 'Digicode 1234', '', '', 'EX-0002', 'Carton', '2,4'],
             ['', 'Camille Exemple', '', '8 place Bellecour, 69002 Lyon', 'Particulier', '', '', '', '06 00 00 00 00', '', 'Digicode 1234', '', '', 'EX-0003', 'Enveloppe', '0,2'],
         ];
+        $actives = array_values(array_filter($zones, static fn (array $z): bool => !empty($z['actif'])));
+        if ($actives === []) {
+            return $modele;
+        }
+        // Colonnes « Zone » et « Surveillé » des activités à zones.
+        foreach ($modele as $i => $ligne) {
+            if ($i > 0) {
+                $types = ConfigurationLivraison::definition($activite)['types'];
+                $ligne[4] = (string) $types[$i === 1 ? 'magasin' : 'boutique']['nom'];
+            }
+            $modele[$i] = [...$ligne, ...($i === 0 ? ['Zone', 'Surveillé'] : [(string) $actives[($i - 1) % count($actives)]['libelle'], $i === 2 ? 'oui' : ''])];
+        }
+
+        return $modele;
     }
 
     /**

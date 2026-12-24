@@ -8,6 +8,7 @@ use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Repositories\LieuxRepository;
+use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\Repository;
@@ -96,6 +97,20 @@ $router->register('places.import', static function (Request $request) use ($sess
         }
     }
     $unites = new UnitesRepository($pdo, $entrepriseId);
+    // Nature et zones des unités : celles de l'activité de l'entreprise.
+    $nature = 'colis';
+    $zonesActives = [];
+    if ($nbColis > 0) {
+        $definition = ConfigurationLivraison::definition($entreprise['activite'] ?? null);
+        $nature = in_array($definition['unite']['nature'], ['colis', 'bac', 'palette', 'contenant'], true) ? $definition['unite']['nature'] : 'colis';
+        if (!empty($definition['modules']['signalements'])) {
+            foreach (ConfigurationLivraison::zones(new LivraisonsRepository($pdo, $entrepriseId), $definition) as $zone) {
+                if (!empty($zone['actif'])) {
+                    $zonesActives[(string) $zone['code']] = true;
+                }
+            }
+        }
+    }
     $colisCrees = 0;
     $colisDoublons = [];
     $colisSansPoint = [];
@@ -158,6 +173,11 @@ $router->register('places.import', static function (Request $request) use ($sess
                     continue;
                 }
                 $code = is_string($colis['code'] ?? null) ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $colis['code'])), 0, 64) : '';
+                $zone = is_string($colis['zone'] ?? null) && isset($zonesActives[$colis['zone']]) ? $colis['zone'] : null;
+                if ($zonesActives !== [] && $zone === null) {
+                    // Sans zone reconnue, l'écran l'a montrée en erreur : rien n'est classé au hasard.
+                    continue;
+                }
                 if ($code === '') {
                     $code = $unites->codeSuivant($dateColis);
                 } elseif ($unites->parCode($dateColis, $code) !== null) {
@@ -172,6 +192,9 @@ $router->register('places.import', static function (Request $request) use ($sess
                     'libelle' => $libelle !== '' ? $libelle : null,
                     'poids_g' => is_numeric($colis['poids_g'] ?? null) ? max(0, min(100000000, (int) $colis['poids_g'])) : null,
                     'source' => 'import',
+                    'nature' => $nature,
+                    'zone' => $zone,
+                    'surveille' => $zone !== null && !empty($colis['surveille']),
                 ]);
                 $colisCrees++;
             }

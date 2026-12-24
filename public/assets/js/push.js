@@ -395,6 +395,11 @@ export async function ouvrirLienNotification(rawUrl, notifId = null) {
   if (ecran === 'calendrier') {
     const { ouvrirDateCalendrier } = await import('./screens/history.js');
     await ouvrirDateCalendrier(date || dateLocaleIso());
+  } else if (ecran === 'signalements') {
+    if (['admin', 'dispatcher'].includes(getUtilisateur()?.role)) {
+      const { ouvrirSignalements } = await import('./screens/colis.js');
+      ouvrirSignalements();
+    }
   } else if (ecran === 'endirect') {
     const user = getUtilisateur();
     if (user && ['admin', 'dispatcher'].includes(user.role)) {
@@ -484,7 +489,7 @@ export function initialiserPush() {
   try {
     const url = new URL(globalThis.window.location.href);
     const ecran = url.searchParams.get('ecran');
-    if (ecran === 'calendrier' || ecran === 'endirect') {
+    if (ecran === 'calendrier' || ecran === 'endirect' || ecran === 'signalements') {
       const cible = url.pathname + url.search;
       url.searchParams.delete('ecran');
       url.searchParams.delete('date');

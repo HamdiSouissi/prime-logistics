@@ -212,6 +212,9 @@ final class Protocoles
                 if (in_array($bloc, ['scelles', 'case'], true)) {
                     $choix[$code]['obligatoire'] = !empty($action['obligatoire']);
                 }
+                if (in_array($bloc, ['choix', 'texte'], true) && ($action['emplacement'] ?? '') === 'resume') {
+                    $choix[$code]['obligatoire'] = !empty($action['obligatoire']);
+                }
                 if ($bloc === 'remise_surveillee') {
                     $choix[$code] = array_intersect_key($action, ['confirmation' => true, 'signature' => true]);
                 }

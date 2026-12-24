@@ -12,6 +12,7 @@ use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Repositories\MediasRepository;
 use PrimeLogistics\Repositories\PreparationsRepository;
 use PrimeLogistics\Repositories\Repository;
+use PrimeLogistics\Repositories\SignalementsRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Support\Logger;
@@ -21,6 +22,7 @@ use PrimeLogistics\Services\Livraison\Blocs\Mesure;
 use PrimeLogistics\Services\Livraison\Blocs\Registre;
 use PrimeLogistics\Services\Livraison\ChangementActivite;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
+use PrimeLogistics\Services\Livraison\Definitions\Pharmacie;
 use PrimeLogistics\Services\Livraison\MoteurProtocole;
 use PrimeLogistics\Services\Livraison\Protocoles;
 
@@ -188,6 +190,61 @@ $livraisonProtocolesActivite = static function (LivraisonsRepository $repo, ?str
     return $liste;
 };
 
+/**
+ * V1.7.0.3 — Zones envoyées par l'écran des réglages : validées, jamais supprimées.
+ * Une zone connue garde son code ; une zone absente de l'envoi est seulement désactivée.
+ *
+ * @param list<array<string, mixed>> $actuelles
+ * @return list<array{code: string, libelle: string, min: int, max: int, actif: bool}>
+ */
+$livraisonZones = static function (mixed $brutes, array $actuelles): array {
+    if (!is_array($brutes)) {
+        Response::error('INVALID_ZONES', 'Zones illisibles.', 400);
+    }
+    $connues = array_column($actuelles, null, 'code');
+    $zones = [];
+    $noms = [];
+    $codes = [];
+    foreach ($brutes as $brut) {
+        $libelle = is_array($brut) && is_string($brut['libelle'] ?? null)
+            ? trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $brut['libelle'])) : '';
+        if ($libelle === '' || mb_strlen($libelle) > 40) {
+            Response::error('INVALID_ZONES', 'Chaque zone porte un nom de 1 à 40 caractères.', 400);
+        }
+        if (isset($noms[mb_strtolower($libelle)])) {
+            Response::error('INVALID_ZONES', 'Zone en double : ' . $libelle, 400);
+        }
+        $noms[mb_strtolower($libelle)] = true;
+        $min = $brut['min'] ?? null;
+        $max = $brut['max'] ?? null;
+        if (!is_numeric($min) || !is_numeric($max) || (float) $min != (int) $min || (float) $max != (int) $max
+            || $min < -40 || $max > 40 || (int) $min >= (int) $max) {
+            Response::error('INVALID_ZONES', 'Plage invalide : des degrés entiers de −40 à 40, le minimum sous le maximum.', 400);
+        }
+        $code = is_string($brut['code'] ?? null) && isset($connues[$brut['code']]) && !isset($codes[$brut['code']]) ? $brut['code'] : null;
+        if ($code === null) {
+            for ($n = 1; isset($connues['zone' . $n]) || isset($codes['zone' . $n]); $n++) {
+            }
+            $code = 'zone' . $n;
+        }
+        $codes[$code] = true;
+        $zones[] = ['code' => $code, 'libelle' => $libelle, 'min' => (int) $min, 'max' => (int) $max, 'actif' => !empty($brut['actif'])];
+    }
+    foreach ($connues as $code => $zone) {
+        if (!isset($codes[$code])) {
+            $zones[] = ['actif' => false] + $zone;
+        }
+    }
+    if (count($zones) > 6) {
+        Response::error('INVALID_ZONES', 'Six zones au plus.', 400);
+    }
+    if (!array_filter($zones, static fn (array $z): bool => !empty($z['actif']))) {
+        Response::error('INVALID_ZONES', 'Gardez au moins une zone active.', 400);
+    }
+
+    return $zones;
+};
+
 $router->register('protocoles.parametres', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonProtocolesActivite): void {
     $session = $sessionOuRefusee(['admin']);
     $pdo = $pdoDeSession($session);
@@ -197,17 +254,22 @@ $router->register('protocoles.parametres', static function (Request $request) us
         Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
     }
     $activite = $entreprise['activite'] ?? null;
+    $definition = Activites::definition($activite);
+    $repo = new LivraisonsRepository($pdo, $entrepriseId);
 
     Response::success([
         'activite' => $activite,
-        'activite_def' => Activites::definition($activite),
-        'protocoles' => $livraisonProtocolesActivite(new LivraisonsRepository($pdo, $entrepriseId), $activite),
+        'activite_def' => $definition,
+        'protocoles' => $livraisonProtocolesActivite($repo, $activite),
         'motifs_bl' => Protocoles::motifsPourEntreprise($entreprise),
         'photos_conservation_j' => (int) ($entreprise['photos_conservation_j'] ?? 90),
-    ]);
+    ] + (empty($definition['conservation_longue']) ? [] : [
+        'zones' => ConfigurationLivraison::zones($repo, $definition),
+        'fiches_conservation_ans' => (int) ($entreprise['fiches_conservation_ans'] ?? 5),
+    ]));
 });
 
-$router->register('protocoles.parametres.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonProtocolesActivite): void {
+$router->register('protocoles.parametres.save', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $livraisonProtocolesActivite, $livraisonZones): void {
     $session = $sessionOuRefusee(['admin']);
     $payload = $request->json();
     $pdo = $pdoDeSession($session);
@@ -296,10 +358,26 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         }
     }
 
-    // 4. Mise à jour des protocoles modifiés (nouvelle version v + 1)
+    // 4. Activité à zones : plages, contrôles, bacs surveillés et conservation des fiches.
+    $definitionActivite = Activites::definition($entreprise['activite']);
     $repo = new LivraisonsRepository($pdo, $entrepriseId);
+    $zones = array_key_exists('zones', $payload)
+        ? $livraisonZones($payload['zones'], ConfigurationLivraison::zones($repo, $definitionActivite)) : null;
+    $controles = [];
+    foreach (is_array($payload['controles'] ?? null) ? $payload['controles'] : [] as $cle => $valeur) {
+        $controles[(string) $cle] = (bool) $valeur;
+    }
+    $fiches = null;
+    if (!empty($definitionActivite['conservation_longue']) && array_key_exists('fiches_conservation_ans', $payload)) {
+        $fiches = (int) $payload['fiches_conservation_ans'];
+        if (!in_array($fiches, [5, 6, 8, 10], true)) {
+            Response::error('INVALID_RETENTION', 'Durée de conservation invalide.', 400);
+        }
+    }
+
+    // 5. Mise à jour des protocoles modifiés (nouvelle version v + 1)
     $codesActivite = Activites::codesProtocoles((string) $entreprise['activite']);
-    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $repo, $payload, $motifs, $conservation, $seuils, $contenants, $codesActivite): void {
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $repo, $payload, $motifs, $conservation, $seuils, $contenants, $codesActivite, $zones, $controles, $fiches): void {
         $repo->verrouillerEntreprise();
         // Relus après le verrou : une version créée entre-temps est prise en compte.
         $actifs = $repo->protocolesActifs(true);
@@ -317,6 +395,9 @@ $router->register('protocoles.parametres.save', static function (Request $reques
             }
             $def = $proto['definition'];
             $modifie = false;
+            if ($courant && $zones !== null && isset($def['zones'])) {
+                $def = Pharmacie::avecZones($def, $zones);
+            }
             foreach ($def['etapes'] as $eIdx => $etape) {
                 foreach ($etape['actions'] as $aIdx => $action) {
                     $aCode = (string) ($action['code'] ?? '');
@@ -333,6 +414,23 @@ $router->register('protocoles.parametres.save', static function (Request $reques
                             $modifie = true;
                         }
                     }
+                    // Contrôles des activités à zones : une action devient facultative, jamais masquée.
+                    if ($courant && isset($def['zones'])) {
+                        $zoneAction = $bloc === 'mesure' && isset($action['zone']);
+                        $regles = [
+                            ['temperature_arret', $zoneAction && count($def['etapes']) > 1, 'obligatoire'],
+                            ['photo_zone', $zoneAction, 'photo_obligatoire'],
+                            ['scelle_bac', $bloc === 'scelles', 'obligatoire'],
+                            ['qualite_receptionnaire', in_array($bloc, ['choix', 'texte'], true) && str_starts_with($aCode, 'qualite'), 'obligatoire'],
+                            ['surveille_confirmation', $bloc === 'remise_surveillee', 'confirmation'],
+                            ['surveille_signature', $bloc === 'remise_surveillee', 'signature'],
+                        ];
+                        foreach ($regles as [$cle, $concernee, $champ]) {
+                            if ($concernee && isset($controles[$cle])) {
+                                $def['etapes'][$eIdx]['actions'][$aIdx][$champ] = $controles[$cle];
+                            }
+                        }
+                    }
                     if (!in_array($bloc, Protocoles::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
                         continue;
                     }
@@ -346,13 +444,13 @@ $router->register('protocoles.parametres.save', static function (Request $reques
                     }
                 }
             }
-            if ($modifie) {
+            if ($modifie || (isset($def['zones']) && $def != $proto['definition'])) {
                 Protocoles::valider($def);
                 $repo->creerNouvelleVersion($code, (int) $proto['version'] + 1, $def, true);
             }
         }
 
-        (new EntreprisesRepository($pdo, $entrepriseId))->saveParametresLivraison($motifs, $conservation);
+        (new EntreprisesRepository($pdo, $entrepriseId))->saveParametresLivraison($motifs, $conservation, $fiches);
     });
 
     Response::success([
@@ -361,7 +459,10 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         'protocoles' => $livraisonProtocolesActivite($repo, $entreprise['activite']),
         'motifs_bl' => $motifs,
         'photos_conservation_j' => $conservation,
-    ]);
+    ] + (empty($definitionActivite['conservation_longue']) ? [] : [
+        'zones' => ConfigurationLivraison::zones($repo, $definitionActivite),
+        'fiches_conservation_ans' => $fiches ?? (int) ($entreprise['fiches_conservation_ans'] ?? 5),
+    ]));
 });
 
 // --------------------------------------------------------------- chargement ---
@@ -1037,6 +1138,18 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
         'note' => $u['note'],
     ], (new UnitesRepository($pdo, $entrepriseId))->deArret($arretId));
 
+    // V1.7.0.3 — Signalements montrés sur la fiche.
+    $signalements = [];
+    if (SignalementsRepository::tablePresente($pdo)) {
+        $codes = array_column($unites, 'code');
+        foreach ((new SignalementsRepository($pdo, $entrepriseId))->pourFiche($arretId, (string) $row['tournee_id']) as $s) {
+            $vue = SignalementsRepository::vue($s);
+            if ($vue['moment'] !== 'chargement' || array_intersect($vue['bacs'], $codes) !== []) {
+                $signalements[] = $vue;
+            }
+        }
+    }
+
     // Soldes du client juste après cette livraison (jamais ceux d'une livraison postérieure).
     $soldesConsignes = null;
     if ($livRow !== null && $livRow['verrouille_le'] !== null && $row['lieu_id'] !== null && ConsignesRepository::tablePresente($pdo)) {
@@ -1045,6 +1158,7 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
 
     Response::success([
         'consignes_soldes' => $soldesConsignes,
+        'signalements' => $signalements,
         'unites' => $unites,
         'photos_conservation_j' => $photosConservationJ,
         'point' => [

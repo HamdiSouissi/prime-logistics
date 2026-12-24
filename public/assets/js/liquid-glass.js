@@ -44,7 +44,7 @@ import {
   attacherGlisserNotification,
   attacherInteractionsDock,
 } from './lg-animations.js';
-import { etatModule } from './activite-config.js';
+import { etatModule, titreUnite } from './activite-config.js';
 
 /** Écrans présentés dans la fenêtre « bureau » (design LG). */
 export const ECRANS_BUREAU = new Set([
@@ -445,7 +445,11 @@ function majVisibiliteProduitsDock() {
   if (!item) return;
   item.hidden = !getConfigLivraison()?.activite || etatModule('produits') === 'absent';
   const colis = dock.querySelector('.di[data-cle="colis"]');
-  if (colis) colis.hidden = !getConfigLivraison()?.activite || etatModule('unites') === 'absent';
+  if (colis) {
+    colis.hidden = !getConfigLivraison()?.activite || etatModule('unites') === 'absent';
+    // Le nom suit l'unité de l'activité : « Colis », « Bacs ».
+    colis.setAttribute('aria-label', titreUnite());
+  }
   const consignes = dock.querySelector('.di[data-cle="consignes"]');
   if (consignes) consignes.hidden = !getConfigLivraison()?.activite || etatModule('consignes') === 'absent';
 }
