@@ -8,7 +8,7 @@ import { openActionSheet } from '../ui/action-sheet.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { SCREENS, setState } from '../state.js';
 
-const BLOCS_MODIFIABLES = new Set(['photo', 'compteur_par_point', 'saisie_produits', 'liste_bl_modifiable']);
+const BLOCS_MODIFIABLES = new Set(['photo', 'compteur_par_point', 'saisie_produits', 'liste_bl_modifiable', 'compteur_liste']);
 
 let donnees = null;
 
@@ -31,6 +31,7 @@ let timerSave = 0;
 let ajoutMotifOuvert = false;
 let chargementEnCours = false;
 let racineCourante = null;
+let ajoutContenantOuvert = false;
 
 function libelleAction(action) {
   if (action.bloc === 'resume') return 'Résumé';
@@ -102,6 +103,7 @@ async function executerSauvegarde() {
       obligatoires,
       motifs_bl: donnees.motifs_bl,
       photos_conservation_j: donnees.photos_conservation_j,
+      ...reglagesActivite(),
     });
     if (res?.protocoles) {
       donnees.protocoles = res.protocoles;
@@ -129,6 +131,144 @@ async function executerSauvegarde() {
     notifierBureau('Impossible d’enregistrer les paramètres.', { ton: 'danger' });
   }
   if (racineCourante && !racineCourante.hidden) dessiner(racineCourante);
+}
+
+/** Actions des protocoles affichés dont le bloc est `bloc`. */
+function actionsDuBloc(bloc) {
+  return protocolesAffiches().flatMap(({ code }) => (donnees.protocoles[code].definition.etapes ?? [])
+    .flatMap((etape) => (etape.actions ?? []).filter((a) => a.bloc === bloc)));
+}
+
+/** Photo du thermomètre et consignes : réglées depuis « Étapes obligatoires ». */
+function actionsPhotoThermometre() {
+  return actionsDuBloc('photo').filter((a) => a.code === 'photo_thermometre');
+}
+
+/** Seuils, contenants et photo du thermomètre à envoyer, selon ce que l'activité possède. */
+function reglagesActivite() {
+  const resultat = {};
+  const seuils = Object.fromEntries(actionsDuBloc('mesure').map((a) => [a.code, a.seuil_max]));
+  if (Object.keys(seuils).length) resultat.seuils = seuils;
+  const liste = actionsDuBloc('compteur_liste')[0];
+  if (liste) resultat.contenants = liste.articles ?? [];
+  const photo = actionsPhotoThermometre()[0];
+  if (photo) resultat.photo_thermometre = Boolean(photo.obligatoire);
+  return resultat;
+}
+
+function interrupteur(actif, libelle, surClic) {
+  return el('button', {
+    type: 'button',
+    className: `lv-sw${actif ? '' : ' off'}`,
+    attrs: { role: 'switch', 'aria-checked': String(actif), 'aria-label': libelle },
+    on: { click: surClic },
+  });
+}
+
+/** V1.7.0.2 — Seuils de température, lus dans les définitions. */
+function construireSeuils() {
+  const mesures = actionsDuBloc('mesure');
+  const codes = [...new Set(mesures.map((a) => a.code))];
+  if (!codes.length) return [];
+  const rangs = codes.map((code) => {
+    const action = mesures.find((a) => a.code === code);
+    const champ = el('input', {
+      className: 'ch-seuil',
+      attrs: { type: 'number', min: '-40', max: '25', step: '1', value: String(action.seuil_max), 'aria-label': `Maximum accepté, ${action.libelle}` },
+    });
+    champ.addEventListener('change', () => {
+      const valeur = Number(champ.value);
+      if (champ.value.trim() === '' || !Number.isFinite(valeur) || valeur < -40 || valeur > 25) {
+        champ.value = String(action.seuil_max);
+        notifierBureau('Le seuil doit être compris entre −40 et 25 °C.', { ton: 'danger' });
+        return;
+      }
+      for (const a of mesures.filter((m) => m.code === code)) a.seuil_max = valeur;
+      planifierSauvegarde();
+    });
+    return el('div', { className: 'lv-row' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'lv-ttl', text: action.libelle }),
+        el('div', { className: 'lv-sub', text: 'Maximum accepté' }),
+      ]),
+      champ,
+      el('span', { text: '°C' }),
+    ]);
+  });
+  return [
+    el('p', { className: 'lv-cap', text: 'SEUILS DE TEMPÉRATURE' }),
+    el('div', { className: 'lv-card' }, rangs),
+    el('p', { className: 'lv-sub', text: 'Réglez les seuils selon vos produits et vos contrats. Au-delà, le chauffeur choisit la décision du client et écrit une note.' }),
+  ];
+}
+
+/** V1.7.0.2 — Liste des contenants consignés ; un contenant jamais utilisé et désactivé reste disponible. */
+function construireContenants() {
+  const listes = actionsDuBloc('compteur_liste');
+  if (!listes.length) return [];
+  const articles = listes[0].articles ?? [];
+  const appliquer = (suite) => {
+    for (const a of listes) a.articles = suite;
+    planifierSauvegarde();
+  };
+  const rangs = articles.map((article) => el('div', { className: 'lv-row' }, [
+    el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: article.libelle })]),
+    interrupteur(Boolean(article.actif), `Proposer : ${article.libelle}`, () => {
+      appliquer(articles.map((a) => (a === article ? { ...a, actif: !a.actif } : a)));
+    }),
+  ]));
+  if (ajoutContenantOuvert) {
+    const input = el('input', { attrs: { type: 'text', placeholder: 'Nom du contenant', maxlength: '40', 'aria-label': 'Nom du contenant' } });
+    const valider = () => {
+      const nom = input.value.trim();
+      if (nom && articles.some((a) => a.libelle.toLowerCase() === nom.toLowerCase())) {
+        notifierBureau('Ce contenant existe déjà.', { ton: 'danger' });
+        return;
+      }
+      ajoutContenantOuvert = false;
+      if (nom) appliquer([...articles, { code: '', libelle: nom, actif: true }]);
+      else if (racineCourante) dessiner(racineCourante);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); valider(); }
+      if (e.key === 'Escape') { e.preventDefault(); ajoutContenantOuvert = false; if (racineCourante) dessiner(racineCourante); }
+    });
+    rangs.push(el('div', { className: 'lv-row' }, [
+      el('div', { className: 'lv-field lv-grow' }, [input]),
+      el('button', { type: 'button', className: 'lv-chip sel', text: 'Ajouter', on: { click: valider } }),
+    ]));
+    queueMicrotask(() => input.focus());
+  } else if (articles.length < 12) {
+    rangs.push(el('div', { className: 'lv-row' }, [el('button', {
+      type: 'button',
+      className: 'lv-link',
+      text: 'Ajouter un contenant',
+      on: { click: () => { ajoutContenantOuvert = true; if (racineCourante) dessiner(racineCourante); } },
+    })]));
+  }
+  return [el('p', { className: 'lv-cap', text: 'CONTENANTS CONSIGNÉS' }), el('div', { className: 'lv-card' }, rangs)];
+}
+
+function construireEtapesObligatoires() {
+  const reglages = [
+    ['Photo du thermomètre', 'Au chargement du camion', actionsPhotoThermometre()],
+    ['Consignes à chaque arrêt', '', actionsDuBloc('compteur_liste')],
+  ].filter(([, , actions]) => actions.length);
+  if (!actionsDuBloc('mesure').length && !actionsDuBloc('compteur_liste').length) return [];
+  return [
+    el('p', { className: 'lv-cap', text: 'ÉTAPES OBLIGATOIRES' }),
+    el('div', { className: 'lv-card' }, reglages.map(([libelle, detail, actions]) => el('div', { className: 'lv-row' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'lv-ttl', text: libelle }),
+        detail ? el('div', { className: 'lv-sub', text: detail }) : null,
+      ]),
+      interrupteur(Boolean(actions[0].obligatoire), libelle, () => {
+        const suite = !actions[0].obligatoire;
+        for (const a of actions) a.obligatoire = suite;
+        planifierSauvegarde();
+      }),
+    ]))),
+  ];
 }
 
 function construireBlocProtocole({ code, titre }) {
@@ -214,8 +354,9 @@ function construireCarteMotifs() {
     className: 'lv-card lv-motifs',
   });
 
+  const proteges = donnees?.activite_def?.motifs_proteges ?? [];
   for (const motif of motifs) {
-    const estAutre = motif === 'Autre';
+    const estAutre = motif === 'Autre' || proteges.includes(motif);
     carte.append(el('button', {
       type: 'button',
       className: estAutre ? 'lv-chip lv-chip--fixe' : 'lv-chip',
@@ -331,7 +472,14 @@ function dessiner(root) {
     return;
   }
 
-  const corps = el('div', { className: 'win-body lv-body' }, [
+  const corps = el('div', { className: 'win-body lv-body' });
+  const reglagesControle = actionsDuBloc('mesure').length > 0 || actionsDuBloc('compteur_liste').length > 0;
+  // Les motifs d'écart du BL n'existent que pour les activités avec des produits.
+  const motifs = donnees.activite_def?.modules?.produits !== false
+    ? [el('p', { className: 'lv-cap', text: 'MOTIFS D’ÉCART DU BL' }), construireCarteMotifs()] : [];
+  if (reglagesControle) corps.append(...construireSeuils(), ...construireContenants(), ...motifs, ...construireEtapesObligatoires());
+
+  corps.append(
     el('p', { className: 'lv-cap', text: 'PROTOCOLE PAR TYPE DE POINT' }),
     el('div', { className: 'lv-card' }, protocolesAffiches()
       .filter((item) => item.type !== 'chargement')
@@ -340,17 +488,14 @@ function dessiner(root) {
         el('div', { className: 'lv-grow' }, [el('div', { className: 'lv-ttl', text: item.nom })]),
         el('span', { className: 'lv-sub', text: `${item.etapes} étapes` }),
       ]))),
-  ]);
+  );
 
   for (const item of protocolesAffiches()) {
     const bloc = construireBlocProtocole(item);
     if (bloc) corps.append(...bloc);
   }
 
-  // Les motifs d'écart du BL n'existent que pour les activités avec des produits.
-  if (donnees.activite_def?.modules?.produits !== false) {
-    corps.append(el('p', { className: 'lv-cap', text: 'MOTIFS D’ÉCART DU BL' }), construireCarteMotifs());
-  }
+  if (!reglagesControle) corps.append(...motifs);
   corps.append(
     el('div', { className: 'lv-card' }, [
       el('button', {

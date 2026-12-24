@@ -13564,3 +13564,4 @@ body.role-bureau [data-ecran="points"] .pt-type-btn:disabled { opacity: .4; curs
 .ch-champ select,.ch-champ input,.ch-champ textarea{font:inherit;font-weight:400;min-height:44px;border-radius:12px;border:0;background:#fff;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14);padding:8px 12px;color:#1C1C1E}
 .ch-erreur{margin:0;color:#A4262C;font-size:13px}
 .ch-erreur:empty{display:none}
+.ch-seuil{width:76px;min-height:40px;border-radius:10px;border:0;background:#fff;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14);font:inherit;font-weight:700;text-align:right;padding:4px 8px;color:#1C1C1E}
