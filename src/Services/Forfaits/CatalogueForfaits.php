@@ -74,7 +74,6 @@ final class CatalogueForfaits
         'scan_address' => 'scan_adresse',
         'produits.catalogue' => 'produits_saisie',
         'produits.save' => 'produits_saisie',
-        'activite.choisir' => 'preuves',
         'unites.' => 'preuves',
         'preparation.' => 'preparation',
         'produits.import.' => 'produits_import',

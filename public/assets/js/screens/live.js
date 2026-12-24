@@ -24,7 +24,7 @@ import { iconeLv } from '../livraison/ui.js';
 import { fitCurrentBounds } from '../map.js';
 import { nomArret } from '../v11.js';
 import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
-import { libelleTypePoint } from '../activite-config.js';
+import { libelleTypePoint, derouleActif } from '../activite-config.js';
 
 /** Recadre la carte quand l'animation d'entrée du panneau est finie : la géométrie est alors stable. */
 function fitAfterEntryAnimation() {
@@ -339,7 +339,7 @@ let derniereCleRenduLive = null;
 let entreesSurEcranLive = 0;
 
 function cleDeRenduLive(state) {
-  return [entreesSurEcranLive, state.liveTour, state.liveEdit, Boolean(getConfigLivraison()?.activite)];
+  return [entreesSurEcranLive, state.liveTour, state.liveEdit, derouleActif()];
 }
 
 window.addEventListener('pl:livraison-config', () => {
@@ -483,7 +483,7 @@ export function renderLive(root, state) {
   const settled = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
   const forecast = recalculateLive(tour);
 
-  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  const activiteActive = derouleActif();
   let badgeSync = null;
   if (activiteActive) {
     badgeSync = el('button', {

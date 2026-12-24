@@ -2280,7 +2280,7 @@ function renderSettingsBureau(root) {
     ...(utilisateur?.role === 'admin'
       ? (() => {
         const cfgLiv = getConfigLivraison();
-        const activiteChoisie = Boolean(cfgLiv?.activite) && cfgLiv.activite !== 'depose';
+        const activiteChoisie = Boolean(cfgLiv?.activite);
         return [
           el('p', { className: 'cap', style: { margin: '10px 4px -4px' }, text: 'LIVRAISON' }),
           el('div', { className: 'gc' }, [

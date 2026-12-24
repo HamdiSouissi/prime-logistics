@@ -11,6 +11,16 @@ final class Activites
 {
     public const DEFAUT = 'produits_frais';
 
+    private const CAGETTE = ['nature' => 'cagette', 'singulier' => 'cagette', 'pluriel' => 'cagettes', 'colonne' => 'Cag.'];
+
+    private const MOTIFS_ECHEC = [
+        ['id' => 'absent', 'label' => 'Absent'],
+        ['id' => 'address', 'label' => 'Adresse introuvable'],
+        ['id' => 'access', 'label' => 'Accès impossible'],
+        ['id' => 'refused', 'label' => 'Refusé'],
+        ['id' => 'other', 'label' => 'Autre'],
+    ];
+
     /** @return list<array<string,mixed>> toutes les activités, dans l'ordre de l'écran */
     public static function toutes(): array
     {
@@ -21,6 +31,7 @@ final class Activites
             self::aVenir('pharmacie', 'Pharmacie & santé', 'Officines, chaîne du froid', 'Officine', 'Établissement de soins'),
             self::aVenir('palettes', 'Messagerie palettes', 'Palettes et quais de livraison', 'Quai', 'Sans quai (hayon)'),
             self::aVenir('collecte', 'Collecte & enlèvement', 'Ramassage chez le client', 'Professionnel', 'Particulier'),
+            self::depose(),
             self::aVenir('personnalise', 'Personnalisé', 'Votre propre déroulé', 'Magasin', 'Boutique'),
         ];
     }
@@ -79,7 +90,6 @@ final class Activites
             'nom' => 'Produits frais en magasin',
             'sous' => 'Franprix, Monoprix, G20, restauration…',
             'disponible' => true,
-            'fonction' => 'magasin',
             'types' => [
                 'magasin' => ['nom' => 'Magasin', 'duree' => 20],
                 'boutique' => ['nom' => 'Boutique', 'duree' => 5],
@@ -90,16 +100,15 @@ final class Activites
                 'magasin' => 'produits_frais_magasin',
                 'boutique' => 'depose_boutique',
             ],
-            'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
-            'motifs_echec' => [
-                ['id' => 'absent', 'label' => 'Absent'],
-                ['id' => 'address', 'label' => 'Adresse introuvable'],
-                ['id' => 'access', 'label' => 'Accès impossible'],
-                ['id' => 'refused', 'label' => 'Refusé'],
-                ['id' => 'other', 'label' => 'Autre'],
+            // Sans la fonction « magasin » : le déroulé de dépose, sans chargement.
+            'variantes' => [
+                'magasin' => ['chargement' => null, 'magasin' => 'depose_boutique', 'boutique' => 'depose_boutique'],
             ],
-            'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false],
-            'unite' => null,
+            'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
+            'motifs_echec' => self::MOTIFS_ECHEC,
+            'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false, 'consignes' => false],
+            'unite' => self::CAGETTE,
+            'type_defaut' => 'magasin',
             'inclus' => [
                 'Chargement au dépôt : cagettes par point et 3 photos',
                 'Périmés retirés, photos de la vitrine',
@@ -107,6 +116,7 @@ final class Activites
                 'Signature du responsable, livraison verrouillée',
                 'Rôle Préparateur et catalogue de produits',
             ],
+            'inclus_fonctions' => ['magasin', 'magasin', 'magasin', 'preuves', 'preparation'],
         ];
     }
 
@@ -118,7 +128,6 @@ final class Activites
             'nom' => 'Colis · dernier kilomètre',
             'sous' => 'Scan de colis, preuve de dépôt',
             'disponible' => true,
-            'fonction' => 'preuves',
             'types' => [
                 'magasin' => ['nom' => 'Professionnel', 'duree' => 4],
                 'boutique' => ['nom' => 'Particulier', 'duree' => 3],
@@ -138,8 +147,10 @@ final class Activites
                 ['id' => 'damaged', 'label' => 'Colis endommagé'],
                 ['id' => 'other', 'label' => 'Autre'],
             ],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true],
-            'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis'],
+            'variantes' => [],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false],
+            'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
+            'type_defaut' => 'boutique',
             'inclus' => [
                 'Scan de chaque colis au chargement et à la remise',
                 'Six modes de remise, dont la boîte aux lettres et le lieu sûr',
@@ -147,6 +158,33 @@ final class Activites
                 'Colis refusés, abîmés ou à ramener, avec replanification',
                 'Import d’un fichier de colis et ajout manuel',
             ],
+            'inclus_fonctions' => ['preuves', 'preuves', 'preuves', 'preuves', 'preuves'],
+        ];
+    }
+
+    /** Dépose avec bon de livraison : une activité comme les autres. @return array<string,mixed> */
+    private static function depose(): array
+    {
+        return [
+            'code' => 'depose',
+            'nom' => 'Dépose avec bon de livraison',
+            'nom_court' => 'Dépose',
+            'sous' => 'Photo, bon de livraison et signature',
+            'disponible' => true,
+            'types' => [
+                'magasin' => ['nom' => 'Magasin', 'duree' => 20],
+                'boutique' => ['nom' => 'Boutique', 'duree' => 5],
+            ],
+            'enseigne' => true,
+            'protocoles' => ['chargement' => null, 'magasin' => 'depose_boutique', 'boutique' => 'depose_boutique'],
+            'variantes' => [],
+            'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
+            'motifs_echec' => self::MOTIFS_ECHEC,
+            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false],
+            'unite' => self::CAGETTE,
+            'type_defaut' => 'magasin',
+            'inclus' => ['Photo du dépôt', 'Bon de livraison modifiable avec motif', 'Signature du client'],
+            'inclus_fonctions' => ['preuves', 'preuves', 'preuves'],
         ];
     }
 
@@ -158,7 +196,6 @@ final class Activites
             'nom' => $nom,
             'sous' => $sous,
             'disponible' => false,
-            'fonction' => 'preuves',
             'types' => [
                 'magasin' => ['nom' => $typeMagasin, 'duree' => 20],
                 'boutique' => ['nom' => $typeBoutique, 'duree' => 5],
@@ -167,9 +204,12 @@ final class Activites
             'protocoles' => ['chargement' => null, 'magasin' => null, 'boutique' => null],
             'motifs_bl' => [],
             'motifs_echec' => [],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false],
-            'unite' => null,
+            'variantes' => [],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false],
+            'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
+            'type_defaut' => 'magasin',
             'inclus' => [],
+            'inclus_fonctions' => [],
         ];
     }
 }

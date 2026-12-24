@@ -9,7 +9,7 @@ import {
   anneauJournee, barres, courbePonctualite, dateCourte, duree, ecartMin, evolution,
   grilleRetards, miniCourbe, nombre, pct, pointNoir, svg,
 } from './statistiques-graphiques.js';
-import { utilise } from '../activite-config.js';
+import { etatModule } from '../activite-config.js';
 
 const PERIODES = [['7j', '7 jours'], ['30j', '30 jours'], ['3m', '3 mois'], ['annee', 'Année']];
 const SECTIONS = [
@@ -22,7 +22,7 @@ const SECTIONS = [
 ];
 /** Sections proposées pour l'activité de l'entreprise. */
 function sectionsUtiles() {
-  return SECTIONS.filter((s) => s.cle !== 'produits' || utilise('perimes'));
+  return SECTIONS.filter((s) => s.cle !== 'produits' || etatModule('perimes') !== 'absent');
 }
 const ACTIONS_API = {
   tournees: 'stats.tournees', chauffeurs: 'stats.chauffeurs', magasins: 'stats.magasins',

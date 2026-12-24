@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Services;
 
 use InvalidArgumentException;
-use PrimeLogistics\Services\Livraison\Activites;
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use RuntimeException;
 use ZipArchive;
 
@@ -48,7 +48,7 @@ final class ScheduleFileService
         $table = $this->parseTable($filename, $bytes, self::MAX_BYTES);
         $rows = $this->normalize($table, $activite);
         // Une ligne par colis : la limite suit celle des colis.
-        $maximum = Activites::definition($activite)['modules']['unites'] ? self::MAX_COLIS : self::MAX_ROWS;
+        $maximum = ConfigurationLivraison::definition($activite)['modules']['unites'] ? self::MAX_COLIS : self::MAX_ROWS;
         if (count($rows) > $maximum) {
             throw new InvalidArgumentException('Le fichier contient plus de ' . $maximum . ' lignes.');
         }
@@ -342,7 +342,7 @@ final class ScheduleFileService
     private function normalize(array $table, ?string $activite = null): array
     {
         // Libellés de l'activité ; « Magasin » et « Boutique » restent toujours compris.
-        $libelleBoutique = mb_strtolower((string) Activites::definition($activite)['types']['boutique']['nom']);
+        $libelleBoutique = mb_strtolower((string) ConfigurationLivraison::definition($activite)['types']['boutique']['nom']);
 
         // Trouve la ligne d'en-têtes (colonne Adresse obligatoire).
         $headerIndex = -1;
@@ -529,7 +529,7 @@ final class ScheduleFileService
             ['Tournée 1', 'Carrefour City Vitton', '1042', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00', '04 78 00 00 00', 'vitton@exemple.fr', 'Code porte 1234', '', ''],
             ['Tournée 1', 'Boutique Bellecour', '', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', '', '', '', '', '', ''],
         ];
-        if (!Activites::definition($activite)['modules']['unites']) {
+        if (!ConfigurationLivraison::definition($activite)['modules']['unites']) {
             return $lignes;
         }
 

@@ -7,7 +7,7 @@ import { getPlaces, putPlace, makeId, normalizeSearchKey } from './storage.js';
 import { show } from './ui/island.js';
 import { splitLabel } from './ui/clarte.js';
 import { normalizeContact, normalizePlaceName, proposePlaceName } from './v11.js';
-import { libelleTypePoint, utilise } from './activite-config.js';
+import { libelleTypePoint, estOuvert } from './activite-config.js';
 import { dateLocaleIso } from './ui/format.js';
 
 const LOT = 10;
@@ -148,7 +148,7 @@ export async function startImport(file) {
   }
 
   // V1.7.0.1 : une ligne = un colis ; on localise une fois par destinataire.
-  const avecColis = utilise('unites') && payload.rows.some((row) => row.code_colis);
+  const avecColis = estOuvert('unites') && payload.rows.some((row) => row.code_colis);
   const lignes = avecColis ? regrouperColis(payload.rows) : payload.rows;
   if (avecColis && lignes.length > 500) {
     const message = '500 destinataires au plus par fichier. Séparez-le en deux.';

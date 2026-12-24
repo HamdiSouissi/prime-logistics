@@ -61,7 +61,7 @@ async function sauvegarderChargement(chargement, { envoyer = true } = {}) {
 function protocoleChargement(ch) {
   if (ch?.definition) return { id: ch.protocole_id, definition: ch.definition };
   const cfg = getConfigLivraison();
-  return cfg?.activite ? cfg.protocoles?.chargement ?? null : null;
+  return cfg?.protocoles?.chargement ?? null;
 }
 
 export function estChargementRequisNonValide(liveTour) {
@@ -74,7 +74,7 @@ export function estChargementRequisNonValide(liveTour) {
 
 export async function demarrerChargementSiRequis(liveTour) {
   const cfg = getConfigLivraison();
-  if (!cfg?.activite || !cfg?.protocoles?.chargement || !liveTour?.id) return null;
+  if (!cfg?.protocoles?.chargement || !liveTour?.id) return null;
 
   let ch = await obtenirChargement(liveTour.id);
   if (!ch) {

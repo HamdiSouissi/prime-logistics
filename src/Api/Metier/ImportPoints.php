@@ -1,9 +1,8 @@
 <?php
 declare(strict_types=1);
 
-use PrimeLogistics\Services\Forfaits\CatalogueForfaits;
 use PrimeLogistics\Services\Forfaits\ForfaitService;
-use PrimeLogistics\Services\Livraison\Activites;
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Services\Forfaits\Limites;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
@@ -92,7 +91,7 @@ $router->register('places.import', static function (Request $request) use ($sess
     if ($nbColis > 0) {
         $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
         $forfait = (string) ($session['forfaitLigne']['forfait'] ?? 'interne');
-        if (!Activites::definition($entreprise['activite'] ?? null)['modules']['unites'] || !CatalogueForfaits::aFonction($forfait, 'preuves')) {
+        if (ConfigurationLivraison::etatModule(ConfigurationLivraison::definition($entreprise['activite'] ?? null), 'unites', $forfait) !== 'ouvert') {
             Response::error('INVALID_IMPORT', 'Les colis ne sont pas utilisés avec cette activité.', 400);
         }
     }

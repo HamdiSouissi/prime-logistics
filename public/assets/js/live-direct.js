@@ -9,7 +9,7 @@ import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
-import { utilise } from './activite-config.js';
+import { estOuvert } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
@@ -651,7 +651,7 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour }) {
 
 /** Corps de la fenêtre basse : chiffres + cartes des tournées. */
 function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
-  if (utilise('unites')) return contenuFenetreColis(liste, { horsLigne, onClickTour });
+  if (estOuvert('unites')) return contenuFenetreColis(liste, { horsLigne, onClickTour });
   const chiffres = chiffresDirect(liste);
   const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
   const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));

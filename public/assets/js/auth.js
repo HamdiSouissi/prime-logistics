@@ -177,6 +177,10 @@ export function setConfigLivraison(cfg) {
   window.dispatchEvent(new CustomEvent('pl:livraison-config', { detail: configLivraison }));
 }
 
+/** Codes des protocoles suivis, pour repérer un déroulé différent. */
+const codesProtocoles = (cfg) => ['chargement', 'magasin', 'boutique']
+  .map((cle) => cfg?.protocoles?.[cle]?.definition?.code ?? '').join('|');
+
 export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
   try {
     let cfg = await apiRequest('livraison.config', {});
@@ -184,7 +188,7 @@ export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
     if (getState().liveTour?.status === 'in_progress') {
       const figee = configLivraison
         ?? await import('./livraison/stockage.js').then((m) => m.lireConfig()).catch(() => null);
-      if (figee && (figee.niveau ?? 'complet') !== (cfg.niveau ?? 'complet')) cfg = figee;
+      if (figee && codesProtocoles(figee) !== codesProtocoles(cfg)) cfg = figee;
     }
     setConfigLivraison(cfg);
     void import('./livraison/stockage.js').then((m) => m.sauverConfig(cfg)).catch(() => {});
@@ -193,7 +197,6 @@ export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
       && utilisateur?.role === 'admin'
       && !apercu
       && cfg?.activite === null
-      && (cfg?.niveau ?? 'complet') === 'complet'
     ) {
       let dejaPropose = false;
       try {

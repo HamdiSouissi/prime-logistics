@@ -12,7 +12,7 @@ import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { utilise } from '../activite-config.js';
+import { estOuvert } from '../activite-config.js';
 
 function stat(value, label, variant = '') {
   return el('div', { className: `stat${variant ? ` stat--${variant}` : ''}` }, [
@@ -255,7 +255,7 @@ export function renderSummary(root, state) {
   });
 
   // V1.7.0.1 : avec les colis, le bilan des colis passe en tête.
-  const avecColis = utilise('unites');
+  const avecColis = estOuvert('unites');
   const content = el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
     createStats([
       avecColis ? null : { label: 'Temps total', value: formatDuration(totals.realS) },

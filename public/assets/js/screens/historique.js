@@ -4,6 +4,7 @@
 // pauses, prévu / réel, « Rouvrir la tournée ») et export CSV pour Excel.
 // Données : historique.tournees / historique.detail / tours.reopen (serveur).
 
+import { derouleActif } from '../activite-config.js';
 import { accord } from '../ui/format.js';
 import { clear, el } from '../ui/dom.js';
 import { ajouterBoutonDeplacer } from '../ui/deplacer-points.js';
@@ -919,7 +920,7 @@ function blocDetail() {
   }
   const statutsPoint = { livre: 'Livré', echec: 'Échec', non_visite: 'Non visité', a_venir: 'À venir' };
   blocs.push(el('p', { className: 'cap', text: d.type === 'tournee' ? 'CHRONOLOGIE DES ARRÊTS' : 'POINTS PRÉVUS' }));
-  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  const activiteActive = derouleActif();
   blocs.push(el('div', { className: 'gc hi-chrono' }, (d.arrets ?? []).map((a, index) => {
     const ouvrable = Boolean(a.livraison || (activiteActive && a.id && (a.statut === 'livre' || a.statut === 'echec')));
     const ligne = el('div', { className: `hi-arret is-${a.statut}` }, [

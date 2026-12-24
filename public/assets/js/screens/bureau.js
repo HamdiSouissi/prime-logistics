@@ -3,6 +3,7 @@
 // phrase d'explication et aucune donnée (jamais de chiffres fictifs).
 // « Points » rejoint le carnet des lieux au lot suivant du design.
 
+import { derouleActif } from '../activite-config.js';
 import { boutonLettreVoiture, ouvrirLettreVoiture } from '../lettre-voiture.js';
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
@@ -224,7 +225,7 @@ function renderDetailTournee(root, tour) {
     }),
   ].filter(Boolean));
 
-  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  const activiteActive = derouleActif();
   const arrets = tour.arrets ?? [];
   const suivantIndex = arrets.findIndex((arret) => arret.statut === 'a_venir');
   let ligneSelectionnee = null;

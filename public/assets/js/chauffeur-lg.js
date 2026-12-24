@@ -18,7 +18,7 @@ import { isStandalone } from './pwa.js';
 import { nextStop } from './live-tour.js';
 import { getConfigLivraison, getUtilisateur } from './auth.js';
 import { nomArret } from './v11.js';
-import { utilise } from './activite-config.js';
+import { derouleActif, etatModule } from './activite-config.js';
 
 const STORAGE_KEY = 'pl.chauffeur.fenetres.v1';
 const EASE_APPLE = 'cubic-bezier(.32, .72, 0, 1)';
@@ -625,7 +625,7 @@ function remplirBoutonsDock(estPrep) {
   if (!dock) return;
   dockEstPreparateur = estPrep;
   const entrees = estPrep
-    ? ENTREES_DOCK_PREPARATEUR.filter(([cle]) => cle !== 'produits' || utilise('produits'))
+    ? ENTREES_DOCK_PREPARATEUR.filter(([cle]) => cle !== 'produits' || etatModule('produits') !== 'absent')
     : ENTREES_DOCK_CHAUFFEUR;
   const noeuds = [];
   for (const [cle, nom] of entrees) {
@@ -741,7 +741,7 @@ function majDock() {
     remplirBoutonsDock(estPrep);
   }
   const installee = isStandalone();
-  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  const activiteActive = derouleActif();
   const installer = dock.querySelector('.ch-di[data-cle="installer"]');
   if (installer) installer.hidden = installee;
   const envois = dock.querySelector('.ch-di[data-cle="envois"]');

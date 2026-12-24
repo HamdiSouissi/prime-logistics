@@ -1,4 +1,5 @@
 import { clear, el, icon } from '../ui/dom.js';
+import { derouleActif } from '../activite-config.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatHeure24, windowLabel } from '../ui/format.js';
 import { recomputeTotals } from '../live-tour.js';
@@ -174,7 +175,7 @@ function detail(state) {
         : (timeFin ? ` · ${clock(timeFin)}` : (timeDebut ? ` · ${clock(timeDebut)}` : ''));
       const libelleEtat = `${stateText[stop.status] ?? 'En cours'}${horaires}`;
       const peutOuvrirFiche = Boolean(stop.livraison)
-        || (Boolean(getConfigLivraison()?.activite) && (stop.status === 'done' || stop.status === 'failed'));
+        || (derouleActif() && (stop.status === 'done' || stop.status === 'failed'));
       const row = el('div', {
         className: 'pl-order',
         ...(peutOuvrirFiche ? {

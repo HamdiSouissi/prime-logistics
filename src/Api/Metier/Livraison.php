@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 use PrimeLogistics\Config;
-use PrimeLogistics\Services\Forfaits\CatalogueForfaits;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Repositories\ChargementsRepository;
@@ -16,6 +15,7 @@ use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\StatutTourneeService;
 use PrimeLogistics\Support\Logger;
 use PrimeLogistics\Services\Livraison\Activites;
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Services\Livraison\MoteurProtocole;
 use PrimeLogistics\Services\Livraison\Protocoles;
 
@@ -48,100 +48,12 @@ $livraisonUuidValide = static function (mixed $val): ?string {
 };
 
 $livraisonConstruireConfig = static function (\PDO $pdo, string $entrepriseId, string $forfait = 'interne', bool $admin = false): array {
-    $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
-    if ($entreprise === null) {
+    $config = ConfigurationLivraison::pour($pdo, $entrepriseId, $forfait, $admin);
+    if ($config === null) {
         Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
     }
 
-    $activite = $entreprise['activite'] ?? null;
-    $activite = is_string($activite) && $activite !== '' ? $activite : null;
-    $motifsBl = Protocoles::motifsPourEntreprise($entreprise);
-    $conservation = (int) ($entreprise['photos_conservation_j'] ?? 90);
-
-    // V1.7 : protocole selon le forfait. « complet » (Frais), « preuves » (Pro), « simple » (essai, Essentiel).
-    $niveau = CatalogueForfaits::aFonction($forfait, 'magasin')
-        ? 'complet'
-        : (CatalogueForfaits::aFonction($forfait, 'preuves') ? 'preuves' : 'simple');
-
-    $formater = static function (?array $p): ?array {
-        return $p === null ? null : [
-            'id' => $p['id'],
-            'version' => $p['version'],
-            'definition' => $p['definition'],
-        ];
-    };
-
-    // V1.7.0.1 : définition de l'activité et, pour l'administrateur, la liste des activités.
-    $repondre = static function (array $reponse) use ($pdo, $entrepriseId, $activite, $forfait, $admin): array {
-        $reponse['activite_def'] = Activites::definition($activite);
-        if ($admin) {
-            $actifs = (new LivraisonsRepository($pdo, $entrepriseId))->protocolesActifs();
-            $reponse['activites'] = array_map(static function (array $def) use ($forfait, $actifs): array {
-                $def['autorisee'] = CatalogueForfaits::aFonction($forfait, (string) $def['fonction']);
-                $def['forfait_requis'] = CatalogueForfaits::forfaitRequis((string) $def['fonction']);
-                $resume = [];
-                foreach (['magasin', 'boutique'] as $type) {
-                    $code = $def['protocoles'][$type] ?? null;
-                    if ($code === null) {
-                        continue;
-                    }
-                    $proto = $actifs[$code]['definition'] ?? Protocoles::defaut($code);
-                    $resume[$type] = ['nom' => (string) ($proto['nom'] ?? $code), 'etapes' => count($proto['etapes'] ?? [])];
-                }
-                $def['resume'] = $resume;
-
-                return $def;
-            }, Activites::toutes());
-            // Forfait Pro : le déroulé « Dépose avec bon de livraison » reste proposable.
-            $reponse['depose_disponible'] = CatalogueForfaits::aFonction($forfait, 'preuves') && !CatalogueForfaits::aFonction($forfait, 'magasin');
-        }
-
-        return $reponse;
-    };
-
-    if ($niveau === 'preuves' && $activite !== 'colis') {
-        $repo = new LivraisonsRepository($pdo, $entrepriseId);
-        $repo->initialiserProtocolesDefaut();
-        $depose = $formater($repo->protocolesActifs()['depose_boutique'] ?? null);
-
-        return $repondre([
-            'niveau' => $niveau,
-            'activite' => $activite ?? 'depose',
-            'protocoles' => ['chargement' => null, 'magasin' => $depose, 'boutique' => $depose],
-            'motifs_bl' => $motifsBl,
-            'photos_conservation_j' => $conservation,
-        ]);
-    }
-
-    if ($activite === null || $niveau === 'simple') {
-        return $repondre([
-            'niveau' => $niveau,
-            'activite' => null,
-            'protocoles' => null,
-            'motifs_bl' => $motifsBl,
-            'photos_conservation_j' => $conservation,
-        ]);
-    }
-
-    $repo = new LivraisonsRepository($pdo, $entrepriseId);
-    if ($niveau === 'preuves') {
-        $repo->initialiserProtocoles($activite);
-    }
-    $actifs = $repo->protocolesActifs();
-    $rattachements = $repo->rattachementsTypesPoints();
-    $codes = Activites::definition($activite)['protocoles'];
-
-    return $repondre([
-        'niveau' => $niveau,
-        'activite' => $activite,
-        'protocoles' => [
-            'chargement' => $formater($actifs[$codes['chargement']] ?? null),
-            'magasin' => $formater($actifs[$rattachements['magasin'] ?? $codes['magasin']] ?? null),
-            'boutique' => $formater($actifs[$rattachements['boutique'] ?? $codes['boutique']] ?? null),
-        ],
-        'motifs_bl' => $motifsBl,
-        'photos_conservation_j' => $conservation,
-    ]);
+    return $config;
 };
 
 $livraisonValiderMedias = static function (mixed $rawMedias) use ($livraisonDateSql, $livraisonUuidValide): array {
@@ -204,27 +116,12 @@ $router->register('activite.choisir', static function (Request $request) use ($s
     $payload = $request->json();
     $activite = is_string($payload['activite'] ?? null) ? trim((string) $payload['activite']) : '';
     $forfait = (string) ($session['forfaitLigne']['forfait'] ?? 'interne');
-    // « depose » : retour d'un forfait Pro au déroulé sans activité (activité NULL, rattachements « Produits frais »).
-    $depose = $activite === 'depose'
-        && CatalogueForfaits::aFonction($forfait, 'preuves') && !CatalogueForfaits::aFonction($forfait, 'magasin');
-    if ($depose) {
-        $activite = Activites::DEFAUT;
-    } elseif (!Activites::disponible($activite)) {
+    // Toute activité disponible se choisit, quel que soit le forfait.
+    if (!Activites::disponible($activite)) {
         Response::error('INVALID_ACTIVITY', 'Type d’activité inconnu.', 400);
     }
 
     $nouvelle = Activites::definition($activite);
-    $fonction = (string) $nouvelle['fonction'];
-    if (!$depose && !CatalogueForfaits::aFonction($forfait, $fonction)) {
-        $requis = CatalogueForfaits::forfaitRequis($fonction);
-        Response::error(
-            'FORFAIT_FONCTION',
-            'Cette fonction demande le forfait ' . CatalogueForfaits::nom($requis) . '.',
-            403,
-            ['fonction' => $fonction, 'forfait' => $requis]
-        );
-    }
-
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
     $entreprises = new EntreprisesRepository($pdo, $entrepriseId);
@@ -243,8 +140,8 @@ $router->register('activite.choisir', static function (Request $request) use ($s
         }
     }
 
-    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprises, $entreprise, $activite, $ancienne, $nouvelle, $change, $depose): void {
-        $entreprises->definirActivite($depose ? null : $activite);
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprises, $entreprise, $activite, $ancienne, $nouvelle, $change): void {
+        $entreprises->definirActivite($activite);
         $repo = new LivraisonsRepository($pdo, $entrepriseId);
         $repo->initialiserProtocoles($activite);
         $repo->rattacherTypesPoints($activite);
@@ -287,7 +184,15 @@ $livraisonProtocolesActivite = static function (LivraisonsRepository $repo, ?str
     ];
     $liste = [];
     foreach ($titres as $cle => $titre) {
-        $code = (string) $def['protocoles'][$cle];
+        $code = (string) ($def['protocoles'][$cle] ?? '');
+        if ($code === '') {
+            continue;
+        }
+        // Un même protocole pour les deux types de points : un seul bloc, au titre commun.
+        if (isset($liste[$code])) {
+            $liste[$code]['titre'] .= ' et ' . $titre;
+            continue;
+        }
         $liste[$code] = isset($actifs[$code]) ? $actifs[$code] + ['titre' => $titre, 'type' => $cle] : null;
     }
 

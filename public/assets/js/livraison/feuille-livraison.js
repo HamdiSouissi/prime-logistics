@@ -181,7 +181,7 @@ export function protocolePourArret(stop) {
     return { id: locale.protocole_id, version: locale.protocole_version, definition: locale.definition };
   }
   const cfg = getConfigLivraison();
-  if (!cfg?.activite) return null;
+  if (!cfg?.protocoles) return null;
   const cle = stop.type === 'boutique' ? 'boutique' : 'magasin';
   const proto = cfg.protocoles?.[cle];
   if (!proto?.id || !proto?.definition) return null;
@@ -200,7 +200,7 @@ export async function rouvrirLivraisonSiEnCours(tour) {
   for (const stop of tour.stops ?? []) {
     if (stop.status !== 'arrived') continue;
     const liv = await lireLivraisonLocale(stop.id);
-    if (liv?.statut === 'en_cours' && (liv.definition || getConfigLivraison()?.activite)) {
+    if (liv?.statut === 'en_cours' && (liv.definition || getConfigLivraison()?.protocoles)) {
       await ouvrirFeuilleLivraison(stop);
       return true;
     }

@@ -43,7 +43,7 @@ import {
   marquerToutLu,
 } from './menubar-notifs.js';
 import { dateLocaleIso } from './ui/format.js';
-import { utilise } from './activite-config.js';
+import { etatModule } from './activite-config.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
@@ -659,7 +659,8 @@ function itemsMenuPoints() {
 }
 
 function itemsMenuProduits() {
-  if (!produitsMenuAutorise() || !utilise('produits')) return [];
+  if (!produitsMenuAutorise() || etatModule('produits') === 'absent') return [];
+  if (etatModule('produits') === 'verrouille') return [entreeVerrouillee('Produits', 'produits_saisie')];
   const okPrepa = preparationAutorise();
   return [
     {
@@ -1980,12 +1981,18 @@ function synchroniserCycleBarre() {
   }
 }
 
+/** Module de l'activité que le forfait n'ouvre pas : la fenêtre « cadenas » à la place du menu. */
+function entreeVerrouillee(nom, fonction) {
+  return { libelle: `${nom} · dans un autre forfait…`, action: () => void import('./forfait.js').then((m) => m.ouvrirVerrou(fonction)) };
+}
+
 function colisMenuAutorise() {
-  return produitsMenuAutorise() && utilise('unites');
+  return produitsMenuAutorise() && etatModule('unites') !== 'absent';
 }
 
 function itemsMenuColis() {
   if (!colisMenuAutorise()) return [];
+  if (etatModule('unites') === 'verrouille') return [entreeVerrouillee('Colis', 'preuves')];
   return [
     { libelle: 'Voir les colis', action: () => setState({ screen: SCREENS.COLIS }) },
     {
@@ -2004,7 +2011,7 @@ export function majBarreMenus(state = null, compteurs = null) {
   if (!nav) return;
 
   const okPlan = planningAutorise();
-  const okProduits = produitsMenuAutorise() && utilise('produits');
+  const okProduits = produitsMenuAutorise() && etatModule('produits') !== 'absent';
   for (const entree of entreesMenusGauche) {
     if (entree.id === 'planning' || entree.id === 'points') {
       entree.wrap.hidden = !okPlan;

@@ -1,7 +1,7 @@
 // V1.7.0.1 — Colis d'une tournée sur le téléphone : lus une fois, puis utilisables hors ligne.
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
-import { utilise } from '../activite-config.js';
+import { etatModule } from '../activite-config.js';
 import { ecrireMeta, lireMeta, listerOperations } from './stockage.js';
 
 const memoire = new Map(); // cle -> liste des colis
@@ -110,7 +110,7 @@ async function fusionner(locales, serveur) {
  */
 export async function chargerUnites(tour, { attendre = false } = {}) {
   const cle = cleTournee(tour);
-  if (!cle || !utilise('unites')) return [];
+  if (!cle || etatModule('unites') === 'absent') return [];
   if (!memoire.has(cle)) {
     const garde = await lireMeta(cle).catch(() => null);
     if (Array.isArray(garde?.unites)) memoire.set(cle, garde.unites);
