@@ -993,7 +993,6 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   corpsImpression.append(el('section', { className: 'imp-cards' }, [cartePoint, carteTournee]));
 
   // 2.4 Bandeau de chiffres
-  const nbEcarts = bl.filter((l) => l.qte_initiale === null || l.qte_initiale === undefined || Number(l.qte_finale) !== Number(l.qte_initiale)).length;
   const kpis = [
     el('div', { className: 'imp-kpi' }, [
       el('div', { className: 'imp-kpi-lbl', text: 'PRODUITS LIVRÉS' }),
@@ -1001,7 +1000,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     ]),
     el('div', { className: 'imp-kpi' }, [
       el('div', { className: 'imp-kpi-lbl', text: 'ÉCARTS BL' }),
-      el('div', { className: `imp-kpi-val ${nbEcarts > 0 ? 'is-rouge' : 'is-vert'}`, text: String(nbEcarts) }),
+      el('div', { className: `imp-kpi-val ${tot.totalEcarts > 0 ? 'is-rouge' : 'is-vert'}`, text: String(tot.totalEcarts) }),
     ]),
   ];
   if (inclutPerimes) {

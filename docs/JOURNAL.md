@@ -1108,3 +1108,5 @@ Branche `v1.3.3` ouverte depuis `v1.3.1` (après push de `v1.3.1`). Ajout de la 
 - Constat antérieur à la version : la colonne « Écarts BL » des statistiques compte toutes les lignes du bon.
 
 - 2026-12-24 : « Écarts BL » des statistiques corrigé (mêmes écarts qu’En direct). Syntaxe contrôlée, écran non revu.
+
+- 2026-12-24 : PDF de la fiche, chiffre « Écarts BL » aligné sur totauxLivraison (produits ajoutés non comptés), assets v271. Syntaxe contrôlée, PDF non revu.

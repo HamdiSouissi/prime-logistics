@@ -2,10 +2,11 @@
 
 ## [1.7.0.2] — 2026-12-24
 
-Assets en `v270`. **Migration `028_consignes` à appliquer.** Non testée.
+Assets en `v271`. **Migration `028_consignes` à appliquer.** Non testée.
 
 ### Corrigé
 - Statistiques : « Écarts BL » (points et chauffeurs) compte les seules lignes dont la quantité livrée diffère du prévu, et non plus toutes les lignes du bon.
+- PDF de la fiche : le chiffre « Écarts BL » ne compte plus les produits ajoutés sur place (sans quantité prévue) ; ils restent affichés avec la mention « Ajouté ».
 
 ### Nouveau : activité Restauration / CHR
 - Chargement : cagettes par arrêt, températures du camion, photo du thermomètre.
