@@ -2,7 +2,7 @@
 
 ## [1.7.0.1] — 2026-12-24
 
-Assets en `v261`. **Migration `026_activites_unites` à appliquer.** Non testée.
+Assets en `v262`. **Migration `026_activites_unites` à appliquer.** Non testée.
 
 - Socle des activités : le type d'activité règle les libellés, les durées, les motifs, les modules affichés et les protocoles de livraison.
 - Nouveau type « Colis · dernier kilomètre » (forfait Pro ou plus) : points « Professionnel » et « Particulier », modes de remise, photo ou signature selon le mode.
@@ -17,6 +17,9 @@ Correctifs après relecture :
 - Colis : un colis d'un autre point ne bloque plus la preuve ; l'échec d'une tournée ne touche plus les colis d'une autre ; son annulation rétablit exactement les colis concernés ; les colis d'un autre camion ne sont ni exigés ni comptés.
 - Forfait Pro : retour possible à « Dépose avec bon de livraison ».
 - Fiche hors ligne (mode de remise), lettre de voiture (colis manquants non comptés), scanner en cas d'erreur, préchargement, limite de 500 destinataires à l'import, limite de 99 points à la création des tournées, formulaire « Ajouter un point ».
+- Colis : un colis ajouté à la main reste affiché à l'arrêt après la relecture du serveur.
+- Échec annulé : les colis « à ramener » redeviennent « chargé » ou « attendu » sur le serveur, et la livraison repasse « en cours » même sans colis.
+- Forfait Pro : l'écran « Type d'activité » ne coche que « Dépose avec bon de livraison » et affiche son contenu.
 
 ## [1.7.0 · v259] — 2026-12-23
 

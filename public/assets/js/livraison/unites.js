@@ -10,6 +10,7 @@ const lues = new Set(); // cles lues au moins une fois sur le serveur
 const DELAI_PROTECTION_MS = 60000;
 
 export const MOTIFS_AVEC_RAISON = ['refuse', 'avarie'];
+const STATUTS_FINAUX = ['livre', 'refuse', 'avarie', 'retour'];
 
 export const LIBELLES_STATUT = {
   attendu: { texte: 'À charger', ton: 't-n' },
@@ -40,6 +41,12 @@ export function unitesTour(tour) {
 
 export function unitesDuPoint(tour, lieuId) {
   return lieuId ? unitesTour(tour).filter((u) => u.lieu_id === lieuId) : [];
+}
+
+/** Colis du point de l'arrêt, plus ceux d'un autre point déjà traités à cet arrêt. */
+export function unitesDeLArret(tour, stop) {
+  return unitesTour(tour).filter((u) => (stop?.placeId && u.lieu_id === stop.placeId)
+    || (stop?.id && u.arret_id === stop.id && STATUTS_FINAUX.includes(u.statut)));
 }
 
 /**
@@ -78,7 +85,9 @@ async function fusionner(locales, serveur) {
     const distante = resultat.get(locale.id) ?? serveur.find((u) => u.code === locale.code) ?? null;
     if (distante && distante.statut === locale.statut) continue;
     const recente = Date.now() - Date.parse(locale.statut_le ?? 0) < DELAI_PROTECTION_MS;
-    if (!enAttente.has(locale.id) && !recente) continue;
+    // Colis scanné et traité à un arrêt, que le serveur ne connaît pas : on le garde.
+    const orphelin = !distante && locale.source === 'scan' && locale.arret_id && STATUTS_FINAUX.includes(locale.statut);
+    if (!orphelin && !enAttente.has(locale.id) && !recente) continue;
     if (distante) resultat.delete(distante.id);
     resultat.set(locale.id, locale);
   }
@@ -147,9 +156,11 @@ export async function ajouterUnite(tour, { code, lieuId, statut, arretId = null 
  * @param {{chargement?: boolean, lieuId?: string, arretId?: string}} filtre
  */
 export function unitesPourEnvoi(tour, { chargement = false, lieuId = null, arretId = null } = {}) {
-  return unitesTour(tour)
+  const candidats = chargement
+    ? unitesTour(tour).filter((u) => ['attendu', 'charge', 'manquant'].includes(u.statut))
+    : unitesDeLArret(tour, { placeId: lieuId, id: arretId }).filter((u) => colisConcerne(u, arretId));
+  return candidats
     .filter((u) => u.local)
-    .filter((u) => (chargement ? ['attendu', 'charge', 'manquant'].includes(u.statut) : u.lieu_id === lieuId && colisConcerne(u, arretId)))
     .map((u) => ({
       id: u.id, code: u.code, statut: u.statut, motif: u.motif ?? null, note: u.note ?? null,
       source: u.source ?? 'scan', statut_le: u.statut_le ?? null,

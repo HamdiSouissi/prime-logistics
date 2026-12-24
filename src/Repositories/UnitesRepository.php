@@ -179,6 +179,7 @@ final class UnitesRepository extends Repository
      * @param array<string, true> $lieuxAutorises lieux de la tournée (chargement) ou de l'arrêt (livraison)
      * @param list<string> $livreesIgnorees codes envoyés « livre » et non appliqués
      * @param list<string> $remisAilleurs codes remis à un autre point que le leur
+     * @param bool $echecAnnulable livraison repassée « en cours » : ses colis « retour » peuvent revenir
      * @return list<string> raisons des lignes ignorées
      */
     public function appliquerTerrain(
@@ -189,7 +190,8 @@ final class UnitesRepository extends Repository
         ?string $lieuArret,
         array $lieuxAutorises,
         array &$livreesIgnorees = [],
-        array &$remisAilleurs = []
+        array &$remisAilleurs = [],
+        bool $echecAnnulable = false
     ): array {
         $chargement = $arretId === null;
         $ignorees = [];
@@ -252,14 +254,18 @@ final class UnitesRepository extends Repository
                 $recharge = $chargement && (string) $existante['statut'] === 'retour'
                     && in_array($statut, ['charge', 'manquant'], true)
                     && $this->retourDUneAutreTournee($existante, $tourneeId);
+                // Échec annulé : seul un colis « retour » de cet arrêt revient « chargé » ou « attendu ».
+                $annulation = $echecAnnulable && (string) $existante['statut'] === 'retour'
+                    && $existante['arret_id'] !== null && (string) $existante['arret_id'] === $arretId
+                    && in_array($statut, ['charge', 'attendu'], true);
                 // Un statut final ne recule jamais (envois reçus dans le désordre).
-                if (!$recharge && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
+                if (!$recharge && !$annulation && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
                     continue;
                 }
                 $this->run(
-                    'UPDATE unites SET statut = ?, motif = ?, note = ?, statut_le = ?, tournee_id = ?, arret_id = COALESCE(?, arret_id), lieu_id = COALESCE(lieu_id, ?)
+                    'UPDATE unites SET statut = ?, motif = ?, note = ?, statut_le = ?, tournee_id = COALESCE(?, tournee_id), arret_id = COALESCE(?, arret_id), lieu_id = COALESCE(lieu_id, ?)
                      WHERE entreprise_id = ? AND id = ?',
-                    [$statut, $motif, $note, $statutLe, $tourneeId, $arretId, $lieuArret, $this->entreprise(), $existante['id']]
+                    [$statut, $motif, $note, $statutLe, $annulation && $statut === 'attendu' ? null : $tourneeId, $arretId, $lieuArret, $this->entreprise(), $existante['id']]
                 );
                 if (!$chargement && $autrePoint) {
                     $remisAilleurs[] = $code;

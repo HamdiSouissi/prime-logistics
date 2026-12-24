@@ -27,6 +27,7 @@ const SVG_COCHE_VERTE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="n
 const SVG_CHEVRON = '<svg width="9" height="14" viewBox="0 0 10 16" fill="none" stroke="#B0B0B5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l6 6-6 6"/></svg>';
 const SVG_CADENAS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const NOMS_FORFAITS = { pro: 'Pro', frais: 'Frais & Magasins' };
+const INCLUS_DEPOSE = ['Photo du dépôt', 'Bon de livraison modifiable avec motif', 'Signature du client'];
 
 function svg(markup) {
   const gabarit = document.createElement('template');
@@ -86,8 +87,8 @@ function choisir(activite, root) {
   });
 }
 
-function ligneActivite(activite, root) {
-  const choisie = getConfigLivraison()?.activite === activite.code;
+function ligneActivite(activite, root, deposeCochee) {
+  const choisie = !deposeCochee && getConfigLivraison()?.activite === activite.code;
   const attrs = { role: 'radio', 'aria-checked': String(choisie) };
 
   if (!activite.disponible) {
@@ -121,16 +122,19 @@ function ligneActivite(activite, root) {
   ]);
 }
 
+/** Forfait Pro : le déroulé « dépose » est-il celui réellement suivi ? */
+function deposeActive(cfg) {
+  return Boolean(cfg?.depose_disponible) && (cfg.activite === 'depose' || cfg.activite === 'produits_frais');
+}
+
 /** Forfait Pro : retour au déroulé « dépose », sans activité métier. */
-function ligneDepose(root) {
-  const actuelle = getConfigLivraison()?.activite;
-  const choisie = actuelle === 'depose' || actuelle === 'produits_frais';
+function ligneDepose(root, choisie) {
   const depose = { code: 'depose', nom: 'Dépose avec bon de livraison' };
   return el('button', {
     type: 'button',
     className: 'ac-row ac-row--haute',
     attrs: { role: 'radio', 'aria-checked': String(choisie) },
-    on: { click: () => choisir(depose, root) },
+    on: { click: () => { if (!choisie) choisir(depose, root); } },
   }, [
     carre('boutique', choisie ? 'vert' : 'noir'),
     texte(depose.nom, 'Photo, bon de livraison et signature'),
@@ -150,7 +154,15 @@ export function renderActivite(root) {
   }
 
   const courante = activites.find((a) => a.code === cfg?.activite) ?? activites[0] ?? activiteCourante();
-  const resume = courante.resume ?? {};
+  const deposeCochee = deposeActive(cfg);
+  // « Dépose » cochée : son contenu vient de ses protocoles, pas de ceux d’une activité métier.
+  const resume = deposeCochee
+    ? Object.fromEntries(['magasin', 'boutique'].map((type) => {
+      const definition = cfg.protocoles?.[type]?.definition;
+      return [type, definition ? { nom: definition.nom, etapes: definition.etapes?.length ?? 0 } : null];
+    }))
+    : courante.resume ?? {};
+  const inclus = deposeCochee ? INCLUS_DEPOSE : courante.inclus ?? [];
 
   const tb = barreTitre({ titre: 'Type d’activité' });
 
@@ -164,17 +176,17 @@ export function renderActivite(root) {
     el('p', { className: 'ac-intro', text: 'Choisissez comment vos chauffeurs livrent. Le déroulé de chaque livraison s’adapte à ce choix.' }),
     el('p', { className: 'ac-cap', text: 'ACTIVITÉ' }),
     el('div', { className: 'ac-gc', attrs: { role: 'radiogroup', 'aria-label': 'Type d’activité' } }, [
-      ...activites.map((a) => ligneActivite(a, root)),
-      cfg?.depose_disponible ? ligneDepose(root) : null,
+      ...activites.map((a) => ligneActivite(a, root, deposeCochee)),
+      cfg?.depose_disponible ? ligneDepose(root, deposeCochee) : null,
     ].filter(Boolean)),
     el('p', { className: 'ac-cap', text: 'INCLUS DANS CETTE ACTIVITÉ' }),
-    el('div', { className: 'ac-gc' }, (courante.inclus ?? []).map((t) => el('div', { className: 'ac-row ac-row--inclus' }, [
+    el('div', { className: 'ac-gc' }, inclus.map((t) => el('div', { className: 'ac-row ac-row--inclus' }, [
       svg(SVG_COCHE_VERTE),
       el('span', { className: 'ac-txt', text: t }),
     ]))),
     el('p', { className: 'ac-cap', text: 'PROTOCOLE PAR TYPE DE POINT' }),
     el('div', { className: 'ac-gc' }, [ligneType('magasin', 'magasin', 'noir'), ligneType('boutique', 'boutique', 'gris')]),
-    el('div', { className: 'ac-gc' }, [
+    deposeCochee ? null : el('div', { className: 'ac-gc' }, [
       el('button', {
         type: 'button',
         className: 'ac-row',
