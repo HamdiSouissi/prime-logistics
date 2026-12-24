@@ -95,23 +95,44 @@ async function enregistrer(cle, liste) {
   await ecrireMeta(cle, { unites: liste, charge_utile_kg: charges.get(cle) ?? null }).catch(() => {});
 }
 
-/** Identifiants des colis dont l'envoi n'est pas encore confirmé. */
-async function idsNonConfirmes() {
-  const ids = new Set();
-  const collecter = (liste) => (liste || []).forEach((op) => (op?.payload?.unites || []).forEach((u) => ids.add(u.id)));
+/** Colis dont l'envoi n'est pas encore confirmé, et bacs dont le retour au dépôt attend de partir. */
+async function envoisNonConfirmes() {
+  const unites = new Set();
+  const rendus = new Set(); // identifiants et codes
+  const collecter = (liste) => (liste || []).forEach((op) => {
+    (op?.payload?.unites || []).forEach((u) => unites.add(u.id));
+    if (op?.action === 'unites.rendre') [...(op.payload?.ids || []), ...(op.payload?.codes || [])].forEach((v) => rendus.add(v));
+  });
   collecter(await listerOperations().catch(() => []));
   collecter(await lireMeta('operations_rejetees').catch(() => []));
-  return ids;
+  return { unites, rendus };
 }
 
-/** La lecture du serveur ne remplace jamais un colis modifié ici et pas encore confirmé. */
-async function fusionner(locales, serveur) {
-  const enAttente = await idsNonConfirmes();
+const SCELLES = ['scelle_depart', 'scelle_arrivee'];
+const memeSaisie = (a, b) => ['statut', 'motif', 'note'].every((c) => (a[c] ?? null) === (b[c] ?? null));
+
+/** La lecture du serveur ne remplace jamais une saisie d'ici pas encore confirmée. */
+async function fusionner(cle, serveur, avant) {
+  const apres = await envoisNonConfirmes();
+  // Un envoi confirmé pendant la lecture n'est pas dans la réponse : il compte encore.
+  const enAttente = new Set([...avant.unites, ...apres.unites]);
+  const rendus = new Set([...avant.rendus, ...apres.rendus]);
+  // Liste lue après les attentes : un colis ajouté entre-temps y est.
+  const locales = memoire.get(cle) ?? [];
   const resultat = new Map(serveur.map((u) => [u.id, u]));
   for (const locale of locales) {
-    if (!locale.local) continue;
     const distante = resultat.get(locale.id) ?? serveur.find((u) => u.code === locale.code) ?? null;
-    if (distante && distante.statut === locale.statut) continue;
+    if (distante && locale.rendu_le && !distante.rendu_le && (rendus.has(locale.id) || rendus.has(locale.code))) {
+      distante.rendu_le = locale.rendu_le;
+    }
+    if (!locale.local) continue;
+    if (distante && memeSaisie(distante, locale)) {
+      // Même saisie : seul un scellé noté ici et inconnu du serveur est à garder.
+      for (const champ of SCELLES) {
+        if (locale[champ] && locale[champ] !== distante[champ]) Object.assign(distante, { [champ]: locale[champ], local: true });
+      }
+      continue;
+    }
     const recente = Date.now() - Date.parse(locale.statut_le ?? 0) < DELAI_PROTECTION_MS;
     // Colis scanné et traité à un arrêt, que le serveur ne connaît pas : on le garde.
     const orphelin = !distante && locale.source === 'scan' && locale.arret_id && STATUTS_FINAUX.includes(locale.statut);
@@ -139,13 +160,14 @@ export async function chargerUnites(tour, { attendre = false } = {}) {
   if (estEnLigne()) {
     let lecture = enVol.get(cle);
     if (!lecture) {
-      lecture = apiRequest('unites.tournee', {
-        affectation_id: tour.affectationId ?? null,
-        tournee_id: tour.id ?? null,
-      }).then(async (data) => {
+      lecture = envoisNonConfirmes().then(async (avant) => {
+        const data = await apiRequest('unites.tournee', {
+          affectation_id: tour.affectationId ?? null,
+          tournee_id: tour.id ?? null,
+        });
         if (!Array.isArray(data?.unites)) return;
         charges.set(cle, data.charge_utile_kg ?? null);
-        await enregistrer(cle, await fusionner(memoire.get(cle) ?? [], data.unites));
+        await enregistrer(cle, await fusionner(cle, data.unites, avant));
         lues.add(cle);
       }).catch(() => {}).finally(() => enVol.delete(cle));
       enVol.set(cle, lecture);
