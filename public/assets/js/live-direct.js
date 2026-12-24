@@ -544,7 +544,7 @@ function carteTourneeColis(tour, onClick) {
 
   let ligne = '';
   if (tour.statut === 'terminee') ligne = `Terminée à ${heureCourte(tour.fin_reelle)}`;
-  else if (tour.statut === 'pas_partie') ligne = tour.depart_prevu ? `Départ prévu ${heureCourte(tour.depart_prevu)}` : 'Pas encore partie';
+  else if (tour.statut === 'pas_partie') ligne = tour.depart_prevu ? `Départ prévu ${String(tour.depart_prevu).length >= 16 ? heureCourte(tour.depart_prevu) : String(tour.depart_prevu).slice(0, 5)}` : 'Pas encore partie';
   else if (courant) {
     const arrive = Boolean(courant.arrivee_reelle) && !courant.fin_sur_place;
     ligne = [`${arrive ? 'Chez' : 'Vers'} ${courant.nom}`, String(courant.adresse ?? '').split(',')[0]].filter(Boolean).join(' · ');
@@ -577,7 +577,8 @@ function carteTourneeColis(tour, onClick) {
     ligne ? el('span', { className: 'co-tour__ligne', text: ligne }) : null,
     el('span', { className: 'co-tour__barre', attrs: { 'aria-hidden': 'true' } }, [barre]),
     el('span', { className: 'co-tour__pied' }, [
-      el('span', {}, [el('b', { text: `${remis}/${colis.length}` }), document.createTextNode(' colis')]),
+      // Tournée pas encore partie : le serveur n'envoie pas ses colis, on n'affiche pas « 0/0 ».
+      colis.length ? el('span', {}, [el('b', { text: `${remis}/${colis.length}` }), document.createTextNode(' colis')]) : el('span'),
       el('span', { text: `${faits} sur ${total} arrêts` }),
     ]),
     plus ? el('span', { className: 'co-tour__plus', text: plus }) : null,
