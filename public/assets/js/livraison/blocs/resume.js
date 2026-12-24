@@ -1,9 +1,27 @@
 // Bloc « resume » : récapitulatif de clôture et commentaire.
 
 import { el } from '../../ui/dom.js';
+import { majuscule, motUnite, uniteActivite } from '../../activite-config.js';
 import { iconeLv } from '../ui.js';
+import { attenteDe, formaterDuree } from './attente.js';
 import { totauxLivraison } from '../regles.js';
 import { titreSection } from './commun.js';
+
+/** Unités pesées : « 6 sur 6 », le poids remis et l'attente en tête du résumé. */
+function tuiles(contexte, liste) {
+  const remis = liste.filter((u) => u.statut === 'livre');
+  const grammes = remis.reduce((somme, u) => somme + (Number(u.poids_g) || 0), 0);
+  const attente = attenteDe(contexte.def, contexte.liv);
+  const tuile = (titre, valeur, classe = '') => el('div', { className: 'pa-tuile' }, [
+    el('span', { className: 'lv-sub', text: titre }),
+    el('strong', { className: classe, text: valeur }),
+  ]);
+  return el('div', { className: 'lv-card pa-tuiles' }, [
+    tuile(majuscule(motUnite(2)), `${remis.length} sur ${liste.length}`, remis.length === liste.length ? 'is-ok' : 'is-ecart'),
+    grammes > 0 ? tuile('Poids', `${Math.round(grammes / 1000).toLocaleString('fr-FR')} kg`) : null,
+    attente ? tuile('Attente', formaterDuree(attente.minutes), 'is-ecart') : null,
+  ].filter(Boolean));
+}
 
 export default {
   type: 'resume',
@@ -26,9 +44,13 @@ export default {
     if (tableaux.includes('temperatures') && !groupe) ajouter('mesure');
     if (tableaux.includes('perimes')) ajouter('saisie_produits');
     if (tableaux.includes('unites')) {
+      const pesees = uniteActivite().poids ? contexte.colisDuPoint() : [];
+      if (pesees.length) frag.append(tuiles(contexte, pesees));
       ajouter('choix');
-      ajouter('scan_unites');
+      // Tout est remis : les tuiles suffisent ; sinon la liste montre ce qui ne l'est pas.
+      if (!pesees.length || pesees.some((u) => u.statut !== 'livre')) ajouter('scan_unites');
     }
+    if (tableaux.includes('reserves')) ajouter('reserves');
     if (groupe) {
       const lignes = contexte.lignesResume(['mesure', 'reprises']);
       if (lignes.length) frag.append(titreSection('TEMPÉRATURES ET REPRISES'), el('div', { className: 'lv-card co-carte' }, lignes));

@@ -22,6 +22,9 @@ import {
 import { motifCourt, totauxLivraison } from './moteur.js';
 import { bloc, utiliseBloc } from './blocs/index.js';
 import { tableauConsignes } from './blocs/compteur_liste.js';
+import { formaterDuree } from './blocs/attente.js';
+import { reservesDe } from './blocs/reserves.js';
+import { codeCourt } from './sscc.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
 import { accord, activiteCourante, aEnseigne, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
@@ -609,6 +612,53 @@ async function ouvrirFicheMobileControle(fiche, blobsLocaux, surFermer) {
   });
 }
 
+/** Unités pesées : quai, attente et supports, lus dans la définition enregistrée avec la livraison. */
+function preuvesPesees(liv) {
+  return (liv?.definition?.etapes ?? []).flatMap((etape) => (etape.actions ?? [])
+    .filter((a) => ['quai', 'attente', 'compteur_liste'].includes(a.bloc))
+    .map((a) => bloc(a.bloc).fiche?.(a, { liv, etape, reponse: liv.reponses?.[etape.code]?.[a.code] }, 'preuve'))
+    .filter(Boolean));
+}
+
+/** Une carte par réserve : sa photo, son type, le code court et la description. */
+async function cartesReserves(liv, unites, blobsLocaux) {
+  const reserves = reservesDe(liv?.definition, liv);
+  if (!reserves.length) return [];
+  const codes = unites.map((u) => u.code);
+  const medias = new Map((liv?.medias || []).map((m) => [m.id, m]));
+  const cartes = [];
+  for (const r of reserves) {
+    const media = r.media_id ? medias.get(r.media_id) : null;
+    const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+    cartes.push(el('div', { className: 'lv-card pa-fiche-reserve' }, [
+      src ? el('div', { className: 'pa-fiche-photo' }, [
+        el('img', { attrs: { src, alt: `Réserve : ${r.libelle}` } }),
+        media.pris_le ? el('span', { text: `Prise à ${formaterHeure(media.pris_le)}` }) : null,
+      ].filter(Boolean)) : null,
+      el('div', { className: 'pa-fiche-reserve__texte' }, [
+        el('div', {}, [el('b', { text: `${r.libelle} · ` }), el('span', { className: 'co-code', text: codeCourt(r.code, codes) })]),
+        el('div', { className: 'lv-sub', text: r.description }),
+      ]),
+    ].filter(Boolean)));
+  }
+  return [el('div', { className: 'co-titre' }, [el('span', { text: reserves.length > 1 ? 'RÉSERVES' : 'RÉSERVE' })]), ...cartes];
+}
+
+/** « Voir les 6 palettes · 2 955 kg » : la liste s'ouvre sur place. */
+function listeRepliee(liste, nombre, poidsG, unite) {
+  const contenu = el('div', { className: 'pa-replie', attrs: { hidden: '' } }, [liste]);
+  const libelle = `Voir les ${nombre} ${nombre > 1 ? unite.pluriel : unite.singulier}`;
+  const bouton = el('button', { type: 'button', className: 'lv-card lv-row', attrs: { 'aria-expanded': 'false' } }, [
+    el('b', { className: 'lv-grow', text: libelle }),
+    poidsG > 0 ? el('span', { className: 'lv-sub', text: `${Math.round(poidsG / 1000).toLocaleString('fr-FR')} kg` }) : null,
+  ].filter(Boolean));
+  bouton.addEventListener('click', () => {
+    contenu.hidden = !contenu.hidden;
+    bouton.setAttribute('aria-expanded', String(!contenu.hidden));
+  });
+  return [bouton, contenu];
+}
+
 /** V1.7.0.1 — Fiche sur téléphone d'une remise de colis. */
 async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   let feuille = null;
@@ -635,12 +685,30 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
     el('b', { className: classe, text: valeur }),
   ]);
 
+  const unite = uniteActivite(activite);
+  const pesees = Boolean(unite.poids);
+  const preuves = pesees ? preuvesPesees(liv) : [];
+  const quai = preuves.find((p) => p.genre === 'quai');
+  const attente = preuves.find((p) => p.genre === 'attente');
+  const remises = unites.filter((u) => u.statut === 'livre');
+  const duree = pesees ? dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place) : null;
+  const chiffres = pesees ? [
+    chiffre(titreUnite(activite), `${remises.length} sur ${unites.length}`, remises.length === unites.length ? 'is-vert' : 'is-rouge'),
+    quai ? chiffre('Quai', String(quai.numero)) : null,
+    attente ? chiffre('Attente', formaterDuree(attente.minutes), 'is-ambre') : null,
+  ].filter(Boolean) : [
+    chiffre(`${titreUnite(activite)} ${accord('remis', 'livrées', activite)}`, `${remises.length} sur ${unites.length}`, 'is-vert'),
+    chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
+  ];
+  const carteChiffres = el('div', { className: 'lv-card co-carte co-chiffres' }, chiffres);
+  carteChiffres.style.gridTemplateColumns = `repeat(${chiffres.length}, minmax(0, 1fr))`;
+
   const corps = el('div', { className: 'lv-body' }, [
-    enteteColis({ numero: numeroArret(arret), nom: point.nom || '', sous, nombre: unites.length }),
-    el('div', { className: 'lv-card co-carte co-chiffres c2' }, [
-      chiffre(`${titreUnite(activiteDeLaFiche(fiche))} ${accord('remis', 'livrées', activiteDeLaFiche(fiche))}`, `${unites.filter((u) => u.statut === 'livre').length} sur ${unites.length}`, 'is-vert'),
-      chiffre('À ramener', String(unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)).length), 'is-rouge'),
-    ]),
+    enteteColis({
+      numero: numeroArret(arret), nom: point.nom || '',
+      sous: [sous, duree !== null ? `${duree} min` : null].filter(Boolean).join(' · '), nombre: unites.length,
+    }),
+    carteChiffres,
   ]);
 
   if (arret.statut === 'echec' || liv?.statut === 'echec') {
@@ -656,8 +724,21 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
     ]));
   }
 
-  corps.append(...encadresSignalements(fiche));
+  // Avec des réserves, elles sont rendues en cartes : pas d'encadrés de signalement en plus.
+  if (!utiliseBloc(liv?.definition, 'reserves')) corps.append(...encadresSignalements(fiche));
   if (zones) corps.append(...zones.temperatures);
+  if (pesees) {
+    corps.append(...await cartesReserves(liv, unites, blobsLocaux));
+    if (unites.length) {
+      corps.append(...listeRepliee(
+        bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'telephone'),
+        unites.length, unites.reduce((somme, u) => somme + (Number(u.poids_g) || 0), 0), unite,
+      ));
+    }
+    for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
+      corps.append(titreSection(consignes.action?.titre_resume ?? 'CONSIGNES'), tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null, consignes.action));
+    }
+  }
 
   // Remise : photo, mode, signature. Les autres photos suivent la photo principale.
   const tuiles = await preparerTuilesPhotos(liv?.definition, liv?.reponses, mediasRemise, blobsLocaux, {
@@ -693,7 +774,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   if (cardSig) corps.append(cardSig);
   if (zones) corps.append(...zones.surveilles);
 
-  corps.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'telephone'));
+  if (!pesees) corps.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'telephone'));
   if (zones) corps.append(...zones.autres);
 
   const blocCom = construireBlocCommentaire(liv);

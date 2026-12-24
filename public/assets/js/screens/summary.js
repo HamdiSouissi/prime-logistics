@@ -12,7 +12,8 @@ import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { accord, estOuvert, motUnite, titreUnite } from '../activite-config.js';
+import { accord, estOuvert, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
+import { codeCourt } from '../livraison/sscc.js';
 import { etatStatut } from '../livraison/unites.js';
 
 function stat(value, label, variant = '') {
@@ -222,6 +223,91 @@ async function afficherDecharge(zone, tour) {
   zone.replaceChildren(...blocs);
 }
 
+/** Unités pesées : unités, réserves, attente, puis un seul encadré de ce qui revient au dépôt. */
+async function afficherBilanPesees(zone, tour, unites) {
+  const { lireLivraisonLocale } = await import('../livraison/feuille-livraison.js');
+  const { attenteDe } = await import('../livraison/blocs/attente.js');
+  const { reservesDe } = await import('../livraison/blocs/reserves.js');
+  const stops = tour.stops ?? [];
+  const contenants = new Map(); // libellé -> quantité rendue
+  let reserves = 0;
+  let attente = 0;
+  for (const stop of stops) {
+    const liv = await lireLivraisonLocale(stop.id);
+    if (!liv) continue;
+    reserves += reservesDe(liv.definition, liv).length;
+    attente += attenteDe(liv.definition, liv)?.minutes ?? 0;
+    if (stop.status === 'failed') continue;
+    for (const etape of liv.definition?.etapes ?? []) {
+      for (const action of (etape.actions ?? []).filter((a) => a.bloc === 'compteur_liste')) {
+        const saisies = liv.reponses?.[etape.code]?.[action.code]?.lignes ?? {};
+        for (const article of action.articles ?? []) {
+          const repris = article.sans_retour ? 0 : Number(saisies[article.code]?.repris) || 0;
+          if (repris > 0) contenants.set(article.libelle, (contenants.get(article.libelle) ?? 0) + repris);
+        }
+      }
+    }
+  }
+
+  const stopDe = (u) => stops.find((s) => s.placeId && s.placeId === u.lieu_id) ?? stops.find((s) => s.id === u.arret_id) ?? null;
+  // Refusées, à ramener, ou restées à bord après un arrêt en échec.
+  const retours = unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)
+    || (u.statut !== 'livre' && u.statut !== 'manquant' && stopDe(u)?.status === 'failed'));
+  const remis = unites.filter((u) => u.statut === 'livre').length;
+  const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
+    el('small', { text: libelle }),
+    el('b', { className: classe, text: valeur }),
+  ]);
+  const blocs = [el('div', { className: 'co-chiffres co-carte-bilan' }, [
+    chiffre(titreUnite(), `${remis} sur ${unites.length}`, remis === unites.length ? 'is-vert' : ''),
+    chiffre('Réserves', String(reserves), reserves ? 'is-ambre' : ''),
+    chiffre('Attente à quai', formatAttente(attente)),
+  ])];
+
+  if (contenants.size || retours.length) {
+    const groupes = new Map();
+    for (const u of retours) {
+      const stop = stopDe(u);
+      const cle = `${u.lieu_id ?? u.arret_id ?? u.id}|${u.statut}`;
+      if (!groupes.has(cle)) groupes.set(cle, { stop, liste: [] });
+      groupes.get(cle).liste.push(u);
+    }
+    const codes = unites.map((u) => u.code);
+    const n = retours.length;
+    const ligne = (nom, detail, quantite) => el('div', { className: 'co-ramener__ligne' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'co-ramener__nom', text: nom }),
+        detail ? el('span', { className: 'lv-sub', text: detail }) : null,
+      ]),
+      el('b', { text: String(quantite) }),
+    ]);
+    blocs.push(el('div', { className: 'co-ramener' }, [
+      el('div', { className: 'co-ramener__tete' }, [
+        el('span', { className: 'co-ramener__ico' }, [iconeLv('colis', { taille: 20, couleur: '#fff' })]),
+        el('div', {}, [
+          el('div', { className: 'co-ramener__titre', text: 'À décharger au dépôt' }),
+          el('div', {
+            className: 'co-ramener__sous',
+            text: [contenants.size ? 'Supports rendus' : null, n ? `${n} ${motUnite(n)} à ramener` : null].filter(Boolean).join(' et '),
+          }),
+        ]),
+      ]),
+      ...[...contenants].map(([nom, q]) => ligne(nom, '', q)),
+      ...[...groupes.values()].map(({ stop, liste }) => {
+        const statut = ['refuse', 'avarie'].includes(liste[0].statut)
+          ? etatStatut(liste[0].statut).texte.toLocaleLowerCase('fr-FR') : null;
+        const motifs = [...new Set(liste.map((u) => u.motif).filter(Boolean))].join(' · ').toLocaleLowerCase('fr-FR');
+        return ligne(
+          liste.map((u) => codeCourt(u.code, codes)).join(' · '),
+          [stop ? nomArret(stop).nom : 'Destinataire inconnu', [statut, motifs || (stop?.status === 'failed' ? 'échec de livraison' : '')].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+          liste.length,
+        );
+      }),
+    ]));
+  }
+  zone.replaceChildren(...blocs);
+}
+
 /** Écran « Tournée terminée » (maquette D8) : durées issues des horodatages du modèle. */
 async function afficherRetours(zone, tour) {
   const { chargerUnites } = await import('../livraison/unites.js');
@@ -230,6 +316,10 @@ async function afficherRetours(zone, tour) {
   if (unites.some((u) => u.zone)) {
     const { afficherBilanBacs } = await import('./bilan-bacs.js');
     await afficherBilanBacs(zone, tour, unites);
+    return;
+  }
+  if (uniteActivite().poids) {
+    await afficherBilanPesees(zone, tour, unites);
     return;
   }
   const remis = unites.filter((u) => u.statut === 'livre').length;
@@ -369,7 +459,8 @@ export function renderSummary(root, state) {
 
   // V1.1.1 C1 : une seule carte, « Domicile » (le retour au dépôt n'a pas de carte).
   const maison = [sectionTitle('Rentrer à la maison'), homeCard(tour)];
-  if (avecConsignes) {
+  // Unités pesées : les supports figurent déjà dans l'encadré des unités, pas de doublon.
+  if (avecConsignes && !(avecColis && uniteActivite().poids)) {
     const zone = el('div', { className: 'co-retours' });
     content.prepend(zone);
     void afficherDecharge(zone, tour).catch(() => {});

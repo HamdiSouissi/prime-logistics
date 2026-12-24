@@ -352,6 +352,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     const photosCompletes = actionsPhoto
       .filter((a) => a.obligatoire)
       .every((a) => (ch.medias || []).some((m) => m.action === a.code));
+    const photosPage = actionsPhoto.filter((a) => a.emplacement === 'page');
     const contexte = {
       tour: liveTour, stops, ch, arretsOuverts, etat: etatBlocs, etape, cartes, def,
       unites: () => [...new Set(stops.flatMap((s) => unitesDuPoint(liveTour, s.placeId).filter((u) => colisConcerne(u, s.id))))],
@@ -360,7 +361,8 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
         prendre: (action) => prendreOuVoirPhoto(action),
       },
       majPied: () => majPied(),
-      photos: { nombre: actionsPhoto.length, prises: photosPrises, completes: photosCompletes, ouvrir: () => ouvrirPhotos() },
+      // Une photo placée dans la page n'a pas de bouton sur la carte de progression.
+      photos: { nombre: actionsPhoto.length - photosPage.length, prises: photosPrises, completes: photosCompletes, ouvrir: () => ouvrirPhotos() },
       sauver: () => sauvegarderChargement(ch),
       redessiner: () => dessiner(),
       ouvrirSection: (cle) => { sectionOuverte = cle; },
@@ -409,6 +411,19 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
 
     for (const vue of vues) if (vue.avant) corps.append(...vue.avant());
     for (const vue of vues) if (vue.apres) corps.append(...vue.apres());
+    for (const action of photosPage) {
+      const media = contexte.medias.trouver(action.code);
+      corps.append(
+        el('div', { className: 'co-titre' }, [
+          el('span', { text: action.titre || action.libelle }),
+          el('span', { text: action.obligatoire ? 'Obligatoire' : 'Facultatif' }),
+        ]),
+        el('button', { type: 'button', className: 'co-ajout', on: { click: () => void prendreOuVoirPhoto(action) } }, [
+          iconeLv('camera', { taille: 19, couleur: '#1C1C1E' }),
+          el('span', { text: media ? `${action.libelle} · prise à ${formaterHeure(media.pris_le)}` : action.libelle }),
+        ]),
+      );
+    }
     corps.append(...inconnus);
 
     // Sections des blocs (cagettes par point…).
@@ -450,7 +465,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     // Photos facultatives qu'aucune vue n'affiche (style « cartes » sans feuille de photos).
     if (cartes && !vues.some((v) => v.pied)) {
       const prises = new Set(vues.flatMap((v) => v.photos ?? []));
-      for (const action of actionsPhoto.filter((a) => !prises.has(a.code))) {
+      for (const action of actionsPhoto.filter((a) => !prises.has(a.code) && a.emplacement !== 'page')) {
         const media = contexte.medias.trouver(action.code);
         corps.append(el('button', {
           type: 'button', className: 'co-ajout', on: { click: () => void prendreOuVoirPhoto(action) },
@@ -481,11 +496,15 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       const node = vue.pied?.();
       if (node) pied.append(node);
     }
+    const manqueCourt = [...vues.map((v) => v.resteCourt), manquePhotos > 0 ? `${manquePhotos} photo${manquePhotos > 1 ? 's' : ''}` : null]
+      .filter(Boolean).join(', ');
+    const libelleValider = (photosPage.length && manqueCourt ? `Valider · ${manqueCourt}` : null)
+      ?? vues.map((v) => v.libelleValider).find(Boolean) ?? 'Valider le chargement';
     const btnValider = el('button', {
       type: 'button',
       className: `${aSignaler || (ok && !enValidation) ? 'lv-pill k' : 'lv-pill off'}${cartes ? ' co-pill' : ''}`,
       attrs: aSignaler || (ok && !enValidation) ? { 'data-valider': '' } : { 'data-valider': '', 'aria-disabled': 'true' },
-      text: aSignaler ? 'Envoyer le signalement' : vues.map((v) => v.libelleValider).find(Boolean) ?? 'Valider le chargement',
+      text: aSignaler ? 'Envoyer le signalement' : libelleValider,
       on: {
         click: async () => {
           const aEnvoyer = signalements();
@@ -510,6 +529,10 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
             }
             incomplete?.defiler?.(corps);
             return;
+          }
+          if (enValidation) return;
+          for (const vue of vues) {
+            if (vue.confirmerValidation && !(await vue.confirmerValidation())) return;
           }
           if (enValidation) return;
           enValidation = true;

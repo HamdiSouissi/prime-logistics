@@ -77,14 +77,25 @@ async function carteSignature(donnees) {
   const sigMedia = mediaSignature(liv);
   const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
   const heureSig = formaterHeure(liv.verrouille_le || sigMedia?.pris_le || '');
-  const nomResp = liv.responsable_nom || '—';
+  let nomResp = liv.responsable_nom || '—';
   // Qualité saisie sur le récapitulatif, sinon « Responsable ».
   const qualite = (liv.definition?.etapes ?? []).flatMap((e) => (e.actions ?? [])
     .filter((a) => a.bloc === 'choix' && a.emplacement === 'resume')
     .map((a) => (a.options ?? []).find((o) => o.code === liv.reponses?.[e.code]?.[a.code]?.valeur)?.libelle))
     .find(Boolean) ?? 'Responsable';
+  // « M. Lacaze · Chef de quai » saisi d'un trait : le nom, puis la fonction.
+  let fonction = null;
+  if ((liv.definition?.etapes ?? []).some((e) => (e.actions ?? []).some((a) => a.avec_fonction))) {
+    const [nom, ...reste] = nomResp.split(/\s*[·,]\s*/);
+    if (nom && reste.length) {
+      nomResp = nom;
+      fonction = reste.join(', ');
+    }
+  }
 
-  const sousTxt = complet
+  const sousTxt = fonction
+    ? `${fonction}${heureSig ? ` · signé à ${heureSig}` : ''}`
+    : complet
     ? `${qualite}${heureSig ? ` · signé à ${heureSig}` : ''}`
     : `${qualite}${heureSig ? ` · ${heureSig}` : ''}`;
 

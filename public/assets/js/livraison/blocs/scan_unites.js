@@ -13,7 +13,7 @@ import { confirmerAction, enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille }
 import { ouvrirScannerSerie } from '../scan.js';
 import {
   MOTIFS_AVEC_RAISON, ajouterUnite, chargerUnites, chercherParCode, completerUnite, detailColis,
-  etatStatut, majUnite, resoudreCode, unitesDuPoint, unitesPourEnvoi, colisConcerne,
+  etatStatut, majUnite, resoudreCode, unitesDuPoint, unitesPourEnvoi, colisConcerne, chargeUtile,
 } from '../unites.js';
 import { codeCourt } from '../sscc.js';
 import { actionReserves, ouvrirReserve, reserveDe, retirerReserve } from './reserves.js';
@@ -610,6 +610,32 @@ export default {
       }));
     };
 
+    /** Poids chargé, et charge utile du camion si le chauffeur en a une. */
+    const bilanPoids = (liste) => {
+      const charges = liste.filter(colisCharge);
+      const grammes = charges.reduce((somme, u) => somme + (Number(u.poids_g) || 0), 0);
+      const maximum = chargeUtile(liveTour);
+      return {
+        kilos: Math.round(grammes / 1000),
+        maximum,
+        depasse: Boolean(maximum) && grammes > maximum * 1000,
+        sansPoids: liste.filter((u) => !Number(u.poids_g)).length,
+      };
+    };
+
+    const lignesPoids = (liste) => {
+      if (!uniteActivite().poids || liste.length === 0) return [];
+      const { kilos, maximum, depasse, sansPoids } = bilanPoids(liste);
+      return [
+        el('div', { className: `pa-poids${depasse ? ' is-depasse' : ''}`, attrs: { role: 'status' } }, [
+          el('span', { className: 'lv-sub lv-grow', text: 'Poids chargé' }),
+          el('strong', { text: `${kilos.toLocaleString('fr-FR')} kg` }),
+          maximum ? el('span', { className: 'lv-sub', text: `\u00a0sur ${maximum.toLocaleString('fr-FR')} kg` }) : null,
+        ].filter(Boolean)),
+        sansPoids > 0 ? el('p', { className: 'lv-sub pa-sanspoids', text: `${sansPoids} ${mot(sansPoids)} sans poids` }) : null,
+      ].filter(Boolean);
+    };
+
     /** Carte de progression : nombre chargé, barre, boutons « Scanner » et « Photo ». */
     const carteProgression = () => {
       const liste = tousLesColis();
@@ -621,9 +647,12 @@ export default {
       return el('div', { className: 'lv-card co-carte co-prog' }, [
         el('div', { className: 'co-prog__nb', attrs: { role: 'status' } }, [
           el('strong', { text: String(charges) }),
-          el('span', { text: `sur ${liste.length} ${mot(liste.length)} ${accord('chargés', 'chargées')}` }),
+          el('span', { text: uniteActivite().poids
+            ? `sur ${liste.length} ${mot(liste.length)}`
+            : `sur ${liste.length} ${mot(liste.length)} ${accord('chargés', 'chargées')}` }),
         ]),
         el('div', { className: 'co-barre', attrs: { 'aria-hidden': 'true' } }, [barre]),
+        ...lignesPoids(liste),
         vide ? el('p', { className: 'lv-sub co-vide', text: `${accord('Aucun', 'Aucune')} ${mot()} ${accord('annoncé', 'annoncée')}. Vous pourrez les scanner à chaque arrêt.` }) : null,
         zones.length && !vide ? tuilesZones(liste) : null,
         el('div', { className: 'co-duo' }, [
@@ -699,13 +728,13 @@ export default {
       avant: () => {
         return [
           carteProgression(),
-          el('p', { className: 'lv-sub co-note', text: 'Validez le chargement pour débloquer la navigation.' }),
-        ];
+          uniteActivite().poids ? null : el('p', { className: 'lv-sub co-note', text: 'Validez le chargement pour débloquer la navigation.' }),
+        ].filter(Boolean);
       },
       // Après les autres cartes (« Camion ») : les colis rangés par arrêt.
       apres: () => (stops.some((s) => colisAffiches(s).length > 0) ? [el('div', { className: 'co-titre' }, [
         el('span', { text: `${mot(2).toLocaleUpperCase('fr-FR')} PAR ARRÊT` }),
-        el('span', { text: 'Dernier arrêt au fond du camion' }),
+        el('span', { text: uniteActivite().poids ? 'Dernier arrêt au fond' : 'Dernier arrêt au fond du camion' }),
       ]), listeParArret()] : []),
       pied: () => {
         if (aPointer.length === 0) return null;
@@ -718,6 +747,18 @@ export default {
         });
       },
       libelleValider: aPointer.length > 0 ? `Valider · ${aPointer.length} ${mot(aPointer.length)} à pointer` : null,
+      resteCourt: aPointer.length > 0 ? `${aPointer.length} ${mot(aPointer.length)}` : null,
+      /** Au-dessus de la charge utile : on demande, sans bloquer. */
+      confirmerValidation: () => {
+        const { kilos, maximum, depasse } = bilanPoids(tousLesColis());
+        if (!uniteActivite().poids || !depasse) return Promise.resolve(true);
+        return confirmerAction({
+          titre: 'Poids au-dessus du maximum',
+          texte: `${kilos.toLocaleString('fr-FR')} kg chargés pour ${maximum.toLocaleString('fr-FR')} kg autorisés.`,
+          labelConfirmer: 'Valider quand même',
+          labelAnnuler: 'Vérifier',
+        });
+      },
       /** Ouvre le premier arrêt (le dernier à livrer) qui a encore un colis à pointer. */
       montrerManque: () => {
         const premier = [...stops].reverse().find((s) => colisDe(s).some((u) => u.statut === 'attendu'));
@@ -752,7 +793,7 @@ export default {
         const raison = raisonColis(u);
         carteColis.append(el('div', { className: 'lv-row' }, [
           el('div', { className: 'lv-grow' }, [
-            el('div', { className: 'co-code', text: u.code }),
+            el('div', { className: 'co-code', text: codeAffiche(u, unites, activite) }),
             u.libelle ? el('div', { className: 'lv-sub', text: u.libelle }) : null,
             raison ? el('div', { className: 'lv-sub', text: raison }) : null,
           ]),
