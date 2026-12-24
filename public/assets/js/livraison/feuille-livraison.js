@@ -26,7 +26,7 @@ import { actionApplicable,
   prochaineEtapeDisponible,
 } from './moteur.js';
 import { chargerCatalogueLocal } from './produits.js';
-import { chargerUnites, majUnite, unitesDuPoint, unitesDeLArret, unitesPourEnvoi, colisConcerne } from './unites.js';
+import { chargerUnites, majUnite, unitesDuPoint, unitesDeLArret, unitesPourEnvoi, unitesRetireesPourEnvoi, colisConcerne } from './unites.js';
 import { aideEtape } from './aides-etapes.js';
 import { libelleTypePoint, activiteCourante, estSensCollecte, estUniteFaite } from '../activite-config.js';
 import { noterRefusAutomatiques, refusAAppliquer, refusAutomatiques, zonesDe } from './zones.js';
@@ -124,6 +124,7 @@ function construirePayloadServeur(liv) {
     responsable_nom: liv.responsable_nom ?? null,
     reponses: liv.reponses ?? {},
     ...(liv.unites?.length ? { unites: liv.unites } : {}),
+    ...(liv.unites_retirees?.length ? { unites_retirees: liv.unites_retirees } : {}),
     lignes: (liv.lignes ?? []).map((l, idx) => ({
       id: l.id,
       type: l.type,
@@ -223,6 +224,7 @@ export async function marquerLivraisonEchec(stop, motif, note, { livraisonId = n
     await stock?.ecrireMeta?.(`echec-photo:${stop.id}`, photo.id).catch(() => {});
   }
   liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId, arretId: stop.id });
+  liv.unites_retirees = unitesRetireesPourEnvoi(tour);
   liv.statut = 'echec';
   liv.reponses = liv.reponses || {};
   liv.reponses._echec = { motif: motif || null, note: note || null };
@@ -256,6 +258,7 @@ export async function retablirColisEchec(stop) {
   if (liv?.statut !== 'echec') return;
   // L'envoi encore en attente ne doit pas renvoyer « à ramener ».
   liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId, arretId: stop.id });
+  liv.unites_retirees = unitesRetireesPourEnvoi(tour);
   liv.statut = 'en_cours';
   delete liv.reponses?._echec;
   await sauverLivraisonLocale(liv, { immediateEnvoi: true });
@@ -664,6 +667,7 @@ export async function ouvrirFeuilleLivraison(stop) {
   /** Envoi des colis après une saisie (statut ou scellé) sur cette feuille. */
   async function sauverColis() {
     liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
+    liv.unites_retirees = unitesRetireesPourEnvoi(tour);
     for (const e of def.etapes || []) invaliderSiModifiee(e.code);
     await sauverLivraisonLocale(liv, { immediateEnvoi: true });
   }
@@ -685,6 +689,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     noterRefusAutomatiques(liv, auto);
     for (const e of def.etapes || []) invaliderSiModifiee(e.code);
     liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
+    liv.unites_retirees = unitesRetireesPourEnvoi(tour);
   }
 
   const signalementsDe = (etapeDef) => (zonesDe(def).length ? signalementsAEnvoyer({

@@ -377,10 +377,42 @@ export async function ouvrirDemandeForm(existante = null) {
   let dateVal = existante?.date || jour;
   let repeter = Boolean(existante?.serie_id);
 
-  const lignesInit = existante?.unites?.length
-    ? [{ contenu: existante.unites[0]?.libelle || 'Carton', nombre: existante.unites.filter((u) => u.statut === 'attendu').length || 1, poids_kg: '' }]
-    : [{ contenu: 'Carton', nombre: 1, poids_kg: '' }];
-  let lignes = lignesInit.map((l) => ({ ...l }));
+  // Regroupe les unités attendues par contenu et poids (tolérance 1 g pour la répartition entière).
+  const grouperUnites = (liste) => {
+    const groupes = [];
+    for (const u of liste) {
+      const contenu = String(u.libelle ?? '').trim();
+      const poidsG = u.poids_g !== null && u.poids_g !== undefined ? Number(u.poids_g) : null;
+      const exist = groupes.find((g) => g.contenu === contenu
+        && ((g.poidsRef === null && poidsG === null)
+          || (g.poidsRef !== null && poidsG !== null && Math.abs(g.poidsRef - poidsG) <= 1)));
+      if (exist) {
+        exist.nombre += 1;
+        exist.ids.push(u.id);
+        if (poidsG !== null) exist.poidsTotalG += poidsG;
+      } else {
+        groupes.push({
+          contenu,
+          nombre: 1,
+          poidsRef: poidsG,
+          poidsTotalG: poidsG ?? 0,
+          aPoids: poidsG !== null,
+          ids: [u.id],
+        });
+      }
+    }
+    return groupes.map((g) => ({
+      contenu: g.contenu,
+      nombre: g.nombre,
+      poids_kg: g.aPoids ? String(Math.round((g.poidsTotalG / 1000) * 1000) / 1000).replace('.', ',') : '',
+      ids: g.ids,
+    }));
+  };
+  const attenduesExist = (existante?.unites || []).filter((u) => u.statut === 'attendu');
+  const lignesInit = attenduesExist.length
+    ? grouperUnites(attenduesExist)
+    : [{ contenu: 'Carton', nombre: 1, poids_kg: '', ids: [] }];
+  let lignes = lignesInit.map((l) => ({ ...l, ids: [...(l.ids || [])] }));
 
   const selectLieu = el('select', { className: 'en-champ-bureau' }, [
     el('option', { attrs: { value: '' }, text: 'Choisir un expéditeur…' }),
@@ -464,7 +496,7 @@ export async function ouvrirDemandeForm(existante = null) {
         inpCont,
         inpKg,
         el('div', { className: 'en-stepper en-stepper--sm' }, [
-          el('button', { type: 'button', text: '−', on: { click: () => { if (l.nombre > 1) { l.nombre -= 1; peindreLignes(); } else if (lignes.length > 1) { lignes.splice(idx, 1); peindreLignes(); } } } }),
+          el('button', { type: 'button', text: '−', on: { click: () => { if (l.nombre > 1) { l.nombre -= 1; if (l.ids?.length > l.nombre) l.ids.pop(); peindreLignes(); } else if (lignes.length > 1) { lignes.splice(idx, 1); peindreLignes(); } } } }),
           el('b', { text: String(l.nombre) }),
           el('button', { type: 'button', text: '+', on: { click: () => { if (totN < 200) { l.nombre += 1; peindreLignes(); } } } }),
         ]),
@@ -537,6 +569,7 @@ export async function ouvrirDemandeForm(existante = null) {
         contenu: l.contenu?.trim() || null,
         nombre: Number(l.nombre) || 1,
         poids_kg: l.poids_kg?.trim() || null,
+        ...(l.ids?.length ? { ids: l.ids } : {}),
       })),
       repeter,
       arreter_repetition: Boolean(existante?.serie_id && !repeter),
@@ -938,7 +971,7 @@ function ongletReprogrammer() {
     for (const g of groupes.values()) {
       const cles = [...g.unites.map((u) => `u:${u.id}`), ...g.demandes.map((dm) => `d:${dm.id}`)];
       const coche = cles.some((k) => selectionReprog.has(k));
-      const nb = g.unites.length || g.demandes.length;
+      const nb = g.unites.length + g.demandes.reduce((s, dm) => s + (Number(dm.nb_unites) || 1), 0);
       const motif = g.unites.find((u) => u.motif)?.motif || (g.demandes.length ? 'Jamais visitée' : 'Pas prête');
       rows.push(el('button', {
         type: 'button',

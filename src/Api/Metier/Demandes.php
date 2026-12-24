@@ -14,6 +14,7 @@ use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
 use PrimeLogistics\Services\Livraison\BordereauPdf;
 use PrimeLogistics\Services\Livraison\BordereauService;
+use PrimeLogistics\Services\Livraison\CodeCollecte;
 use PrimeLogistics\Services\ScheduleFileService;
 use PrimeLogistics\Security\RateLimiter;
 
@@ -82,7 +83,17 @@ $demandeValiderLignes = static function (mixed $brutes): array {
             }
         }
         $code = is_string($b['code'] ?? null) && trim($b['code']) !== '' ? mb_substr(trim($b['code']), 0, 64) : null;
-        $lignes[] = ['contenu' => $contenu, 'nombre' => $nb, 'poids_g' => $poidsG, 'code' => $code];
+        $ids = [];
+        if (is_array($b['ids'] ?? null)) {
+            foreach ($b['ids'] as $rawId) {
+                $uid = $demandeUuid($rawId);
+                if ($uid !== null) {
+                    $ids[] = $uid;
+                }
+            }
+            $ids = array_values(array_unique($ids));
+        }
+        $lignes[] = ['contenu' => $contenu, 'nombre' => $nb, 'poids_g' => $poidsG, 'code' => $code, 'ids' => $ids];
     }
     if ($total < 1 || $total > 200) {
         Response::error('INVALID_UNITS', 'Une demande compte entre 1 et 200 unités.', 400);
@@ -103,9 +114,9 @@ $router->register('demandes.liste', static function (Request $request) use ($ses
     $demandesRepo = new DemandesRepository($pdo, $entrepriseId);
     $unitesRepo = new UnitesRepository($pdo, $entrepriseId);
 
-    // Génère les demandes manquantes des 4 prochaines semaines (idempotent) et réessaie les bordereaux en attente.
+    // Génère les demandes manquantes des 4 prochaines semaines (idempotent) et réessaie 1 bordereau en attente.
     $demandesRepo->genererOccurrencesSeries($aujourdhui, 4);
-    (new BordereauService($pdo, $entrepriseId))->reessayerEnAttente();
+    (new BordereauService($pdo, $entrepriseId))->reessayerEnAttente(1);
 
     $demandes = $demandesRepo->listeJour($date);
     $unitesJour = array_values(array_filter(
@@ -297,13 +308,18 @@ $router->register('demandes.liste', static function (Request $request) use ($ses
         ];
     }
 
-    // Onglet « À reprogrammer » : échecs et unités pas prêtes du jour et des jours passés + demandes passées non visitées
+    // Onglet « À reprogrammer » : échecs et unités pas prêtes + demandes passées non visitées (sans doublon)
+    $passeesNonVisitees = $demandesRepo->passeesNonVisitees($aujourdhui);
+    $demandesPasseesIds = [];
+    foreach ($passeesNonVisitees as $dp) {
+        $demandesPasseesIds[(string) $dp['id']] = true;
+    }
     $aReprogUnites = array_values(array_filter(
         $unitesRepo->aReplanifier(date('Y-m-d', strtotime($aujourdhui . ' +1 day'))),
         static fn (array $u): bool => ($u['sens'] ?? 'livraison') === 'collecte'
             && ($u['statut'] === 'manquant' || ($u['statut'] === 'attendu' && $u['date'] < $aujourdhui))
+            && !isset($demandesPasseesIds[(string) ($u['demande_id'] ?? '')])
     ));
-    $passeesNonVisitees = $demandesRepo->passeesNonVisitees($aujourdhui);
 
     // Onglet « Écarts » : unités enlevées de tournées terminées pas encore pointées au dépôt
     $stNonPointees = $pdo->prepare(
@@ -419,22 +435,108 @@ $router->register('demandes.save', static function (Request $request) use ($sess
             ]);
         }
         $codes = [];
-        Repository::enTransaction($pdo, static function () use ($repo, $existanteMemeJour, $lieuId, $date, $creneauDebut, $creneauFin, $email, $consigne, $lignes, $choixCreneau, &$codes): void {
+        $serieIdFusion = $existanteMemeJour['serie_id'] !== null ? (string) $existanteMemeJour['serie_id'] : null;
+        Repository::enTransaction($pdo, static function () use ($repo, $existanteMemeJour, $lieuId, $date, $creneauDebut, $creneauFin, $email, $consigne, $lignes, $choixCreneau, $repeter, &$codes, &$serieIdFusion): void {
             $deb = $choixCreneau === 'nouveau' ? $creneauDebut : ($existanteMemeJour['creneau_debut'] ?? $creneauDebut);
             $fin = $choixCreneau === 'nouveau' ? $creneauFin : ($existanteMemeJour['creneau_fin'] ?? $creneauFin);
+            $emailFinal = $email ?? $existanteMemeJour['email'];
+            $consigneFinal = $consigne ?? $existanteMemeJour['consigne'];
+            if ($repeter && $serieIdFusion === null) {
+                $jourSemaine = (int) (new \DateTimeImmutable($date))->format('N');
+                $serieIdFusion = $repo->sauvegarderSerie(null, [
+                    'lieu_id' => $lieuId,
+                    'jour_semaine' => $jourSemaine,
+                    'creneau_debut' => $deb,
+                    'creneau_fin' => $fin,
+                    'email' => $emailFinal,
+                    'consigne' => $consigneFinal,
+                    'unites' => $lignes,
+                    'debut' => $date,
+                ]);
+            }
             $repo->mettreAJour((string) $existanteMemeJour['id'], [
                 'creneau_debut' => $deb,
                 'creneau_fin' => $fin,
-                'email' => $email ?? $existanteMemeJour['email'],
-                'consigne' => $consigne ?? $existanteMemeJour['consigne'],
-                'serie_id' => $existanteMemeJour['serie_id'],
+                'email' => $emailFinal,
+                'consigne' => $consigneFinal,
+                'serie_id' => $serieIdFusion,
             ]);
             $codes = $repo->creerUnitesPourDemande((string) $existanteMemeJour['id'], $lieuId, $date, $lignes);
+            if ($serieIdFusion !== null) {
+                $repo->genererOccurrencesSeries($date, 4);
+            }
         });
         Response::success([
             'id' => (string) $existanteMemeJour['id'],
+            'serie_id' => $serieIdFusion,
             'fusionnee' => true,
             'message' => 'Ajouté à la demande du même jour',
+            'codes' => $codes,
+        ]);
+    }
+
+    // Modification avec changement de date vers une date qui a déjà une demande active : fusion avec conflit de créneau.
+    $actuellePre = $id !== null ? $repo->trouver($id) : null;
+    if ($id !== null && $actuellePre === null) {
+        Response::error('DEMANDE_INTROUVABLE', 'Demande introuvable.', 404);
+    }
+    $changementDate = $actuellePre !== null && (string) $actuellePre['date'] !== $date;
+    $cibleMemeJour = $changementDate ? $repo->parLieuEtDate($lieuId, $date) : null;
+    if ($cibleMemeJour !== null && ($cibleMemeJour['statut'] ?? '') === 'active' && (string) $cibleMemeJour['id'] !== $id) {
+        $exDeb = $cibleMemeJour['creneau_debut'];
+        $exFin = $cibleMemeJour['creneau_fin'];
+        $creneauDiff = ($creneauDebut !== null || $creneauFin !== null)
+            && ($exDeb !== null || $exFin !== null)
+            && ($exDeb !== $creneauDebut || $exFin !== $creneauFin);
+        if ($creneauDiff && !in_array($choixCreneau, ['existant', 'nouveau'], true)) {
+            Response::error('CRENEAU_CONFLIT', 'Une demande existe déjà ce jour avec un autre créneau.', 409, [
+                'demande_id' => (string) $cibleMemeJour['id'],
+                'creneau_existant' => ['debut' => $exDeb ? substr($exDeb, 0, 5) : null, 'fin' => $exFin ? substr($exFin, 0, 5) : null],
+                'creneau_nouveau' => ['debut' => $creneauDebut ? substr($creneauDebut, 0, 5) : null, 'fin' => $creneauFin ? substr($creneauFin, 0, 5) : null],
+            ]);
+        }
+        $codes = [];
+        $cibleId = (string) $cibleMemeJour['id'];
+        $serieIdCible = $cibleMemeJour['serie_id'] !== null ? (string) $cibleMemeJour['serie_id'] : null;
+        Repository::enTransaction($pdo, static function () use ($repo, $actuellePre, $cibleMemeJour, $cibleId, $id, $lieuId, $date, $creneauDebut, $creneauFin, $email, $consigne, $lignes, $choixCreneau, $repeter, &$codes, &$serieIdCible): void {
+            $deb = $choixCreneau === 'nouveau' ? $creneauDebut : ($cibleMemeJour['creneau_debut'] ?? $creneauDebut);
+            $fin = $choixCreneau === 'nouveau' ? $creneauFin : ($cibleMemeJour['creneau_fin'] ?? $creneauFin);
+            $emailFinal = $email ?? $cibleMemeJour['email'];
+            $consigneFinal = $consigne ?? $cibleMemeJour['consigne'];
+            if ($repeter && $serieIdCible === null) {
+                $jourSemaine = (int) (new \DateTimeImmutable($date))->format('N');
+                $serieIdCible = $repo->sauvegarderSerie(null, [
+                    'lieu_id' => $lieuId,
+                    'jour_semaine' => $jourSemaine,
+                    'creneau_debut' => $deb,
+                    'creneau_fin' => $fin,
+                    'email' => $emailFinal,
+                    'consigne' => $consigneFinal,
+                    'unites' => $lignes,
+                    'debut' => $date,
+                ]);
+            }
+            $repo->mettreAJour($cibleId, [
+                'creneau_debut' => $deb,
+                'creneau_fin' => $fin,
+                'email' => $emailFinal,
+                'consigne' => $consigneFinal,
+                'serie_id' => $serieIdCible,
+            ]);
+            // Déplace les unités attendues de l'ancienne demande vers la cible, puis synchronise celles du formulaire.
+            $repo->deplacerUnitesAttendues($id, $cibleId, $date);
+            $codes = $repo->synchroniserUnitesPourDemande($cibleId, $lieuId, $date, $lignes, 'saisie', true);
+            // L'ancienne date devient annulée (important si elle appartenait à une série).
+            $repo->annulerDemande($id);
+            if ($serieIdCible !== null) {
+                $repo->genererOccurrencesSeries($date, 4);
+            }
+        });
+        Response::success([
+            'id' => $cibleId,
+            'serie_id' => $serieIdCible,
+            'fusionnee' => true,
+            'message' => 'Déplacé et fusionné avec la demande du ' . $date,
             'codes' => $codes,
         ]);
     }
@@ -442,7 +544,7 @@ $router->register('demandes.save', static function (Request $request) use ($sess
     $demandeId = $id;
     $serieId = null;
     $codes = [];
-    Repository::enTransaction($pdo, static function () use ($repo, &$demandeId, &$serieId, &$codes, $lieuId, $date, $creneauDebut, $creneauFin, $email, $consigne, $lignes, $repeter, $arreterRepetition, $portee): void {
+    Repository::enTransaction($pdo, static function () use ($repo, &$demandeId, &$serieId, &$codes, $lieuId, $date, $creneauDebut, $creneauFin, $email, $consigne, $lignes, $repeter, $arreterRepetition, $portee, $actuellePre, $changementDate): void {
         $donnees = [
             'lieu_id' => $lieuId,
             'date' => $date,
@@ -451,14 +553,10 @@ $router->register('demandes.save', static function (Request $request) use ($sess
             'email' => $email,
             'consigne' => $consigne,
         ];
-        if ($demandeId !== null) {
-            $actuelle = $repo->trouver($demandeId);
-            if ($actuelle === null) {
-                Response::error('DEMANDE_INTROUVABLE', 'Demande introuvable.', 404);
-            }
-            $serieId = $actuelle['serie_id'] !== null ? (string) $actuelle['serie_id'] : null;
+        if ($demandeId !== null && $actuellePre !== null) {
+            $serieId = $actuellePre['serie_id'] !== null ? (string) $actuellePre['serie_id'] : null;
             if ($arreterRepetition && $serieId !== null) {
-                $repo->arreterSerie($serieId, $date);
+                $repo->arreterSerie($serieId, (string) $actuellePre['date']);
                 $serieId = null;
             } elseif ($repeter) {
                 $jourSemaine = (int) (new \DateTimeImmutable($date))->format('N');
@@ -466,9 +564,24 @@ $router->register('demandes.save', static function (Request $request) use ($sess
                     $serieId = $repo->sauvegarderSerie($serieId, $donnees + ['jour_semaine' => $jourSemaine, 'unites' => $lignes, 'debut' => $date]);
                 }
             }
-            $repo->mettreAJour($demandeId, $donnees + ['serie_id' => $serieId]);
-            $repo->supprimerUnitesAttendues($demandeId);
-            $codes = $repo->creerUnitesPourDemande($demandeId, $lieuId, $date, $lignes);
+            if ($changementDate) {
+                $repo->supprimerAnnuleePourLieuDate($lieuId, $date);
+                if ($actuellePre['serie_id'] !== null) {
+                    // L'ancienne date d'une série devient annulée ; la nouvelle date reçoit une demande active.
+                    $nouvelleId = $repo->creerOuActiver($donnees + ['serie_id' => $portee === 'suivantes' ? $serieId : null]);
+                    $repo->deplacerUnitesAttendues($demandeId, $nouvelleId, $date);
+                    $repo->annulerDemande($demandeId);
+                    $demandeId = $nouvelleId;
+                    $codes = $repo->synchroniserUnitesPourDemande($demandeId, $lieuId, $date, $lignes);
+                } else {
+                    $repo->mettreAJour($demandeId, $donnees + ['serie_id' => $serieId]);
+                    $repo->deplacerUnitesAttendues($demandeId, $demandeId, $date);
+                    $codes = $repo->synchroniserUnitesPourDemande($demandeId, $lieuId, $date, $lignes);
+                }
+            } else {
+                $repo->mettreAJour($demandeId, $donnees + ['serie_id' => $serieId]);
+                $codes = $repo->synchroniserUnitesPourDemande($demandeId, $lieuId, $date, $lignes);
+            }
             if ($portee === 'suivantes' && $serieId !== null) {
                 $repo->mettreAJourFuturesSerie($serieId, $date, $donnees, $lignes);
             }
@@ -723,10 +836,11 @@ $router->register('demandes.importer', static function (Request $request) use ($
         Response::error('INVALID_IMPORT', 'Fournissez entre 1 et 1 000 lignes à importer.', 400);
     }
 
+    $unitesRepo = new UnitesRepository($pdo, $entrepriseId);
     $importees = 0;
     $demandesCreees = 0;
     $erreurs = [];
-    Repository::enTransaction($pdo, static function () use ($lignes, $parNom, $lieuxRepo, $demandesRepo, $date, $demandeHeure, &$importees, &$demandesCreees, &$erreurs): void {
+    Repository::enTransaction($pdo, static function () use ($lignes, $parNom, $lieuxRepo, $demandesRepo, $unitesRepo, $date, $demandeHeure, &$importees, &$demandesCreees, &$erreurs): void {
         $demandesVues = [];
         foreach ($lignes as $idx => $raw) {
             if (!is_array($raw)) {
@@ -768,6 +882,16 @@ $router->register('demandes.importer', static function (Request $request) use ($
                 $parNom[$cle] = ['id' => $lieuId];
             }
 
+            $code = is_string($raw['code'] ?? null) && trim($raw['code']) !== '' ? mb_substr(trim($raw['code']), 0, 64) : null;
+            if ($code !== null) {
+                $codeNorm = CodeCollecte::normaliser($code);
+                if ($codeNorm !== '' && $unitesRepo->parCode($date, $codeNorm) !== null) {
+                    $erreurs[] = 'Ligne ' . ($idx + 2) . ' : code d’étiquette déjà utilisé (' . $codeNorm . ').';
+                    continue;
+                }
+                $code = $codeNorm !== '' ? $codeNorm : null;
+            }
+
             $creneauDebut = $demandeHeure($raw['creneau_debut'] ?? null);
             $creneauFin = $demandeHeure($raw['creneau_fin'] ?? null);
             if ($creneauDebut !== null && $creneauFin !== null && $creneauFin <= $creneauDebut) {
@@ -796,7 +920,6 @@ $router->register('demandes.importer', static function (Request $request) use ($
                 $poidsG = min(100000000, (int) round((float) $pBrut * 1000));
             }
             $contenu = is_string($raw['contenu'] ?? null) && trim($raw['contenu']) !== '' ? mb_substr(trim($raw['contenu']), 0, 160) : null;
-            $code = is_string($raw['code'] ?? null) && trim($raw['code']) !== '' ? mb_substr(trim($raw['code']), 0, 64) : null;
             $demandesRepo->creerUnitesPourDemande($demandeId, $lieuId, $date, [
                 ['contenu' => $contenu, 'nombre' => 1, 'poids_g' => $poidsG, 'code' => $code],
             ], 'import');

@@ -844,6 +844,9 @@ $router->register('chargement.enregistrer', static function (Request $request) u
                         }
                         $code = is_string($u['code'] ?? null) ? mb_substr(trim($u['code']), 0, 64) : '';
                         $uniteDb = !empty($u['id']) ? $unitesRepo->trouver((string) $u['id']) : ($code !== '' ? $unitesRepo->parCode((string) $tournee['date'], $code) : null);
+                        if ($uniteDb !== null && !empty($uniteDb['code'])) {
+                            $code = (string) $uniteDb['code'];
+                        }
                         $lieuId = $uniteDb['lieu_id'] ?? ($livraisonUuidValide($u['lieu_id'] ?? null));
                         $arretIdU = $uniteDb['arret_id'] ?? ($livraisonUuidValide($u['arret_id'] ?? null));
                         $lieuNom = null;
@@ -1077,7 +1080,23 @@ $router->register('livraison.enregistrer', static function (Request $request) us
 
     try {
         Repository::enTransaction($pdo, static function () use ($repo, $pdo, $entrepriseId, $id, $arretId, $arret, $protocoleId, $proto, $statut, $etapeCourante, $etapesValidees, $ouverteLe, $responsable, $reponses, $lignes, $payload, $livraisonUnites): void {
-            $ignorees = $livraisonUnites($pdo, $entrepriseId, $payload['unites'] ?? null, (string) $arret['date'], (string) $arret['tournee_id'], $arretId, $statut === 'en_cours');
+            $unitesEnvoyees = is_array($payload['unites'] ?? null) ? $payload['unites'] : null;
+            if ($statut === 'en_cours' && is_array($payload['unites_retirees'] ?? null) && $payload['unites_retirees'] !== [] && UnitesRepository::tablePresente($pdo)) {
+                $retireesMap = [];
+                foreach ($payload['unites_retirees'] as $rid) {
+                    if (is_string($rid)) {
+                        $retireesMap[strtolower(trim($rid))] = true;
+                    }
+                }
+                if ($unitesEnvoyees !== null && $retireesMap !== []) {
+                    $unitesEnvoyees = array_values(array_filter(
+                        $unitesEnvoyees,
+                        static fn (mixed $u): bool => !is_array($u) || !isset($retireesMap[strtolower((string) ($u['id'] ?? ''))])
+                    ));
+                }
+                (new UnitesRepository($pdo, $entrepriseId))->supprimerImprevuesCollecte($payload['unites_retirees'], $arretId);
+            }
+            $ignorees = $livraisonUnites($pdo, $entrepriseId, $unitesEnvoyees, (string) $arret['date'], (string) $arret['tournee_id'], $arretId, $statut === 'en_cours');
             // Colis remis mais ignorés : gardés dans la réponse du bloc, pour que le verrouillage passe.
             $dejaIgnorees = [];
             foreach ($repo->reponsesDe($id) as $row) {

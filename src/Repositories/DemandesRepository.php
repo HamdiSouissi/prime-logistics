@@ -174,10 +174,14 @@ final class DemandesRepository extends Repository
     {
         return $this->fetchAll(
             "SELECT d.id, d.lieu_id, d.date, d.creneau_debut, d.creneau_fin, d.email, d.consigne, d.serie_id,
-                    l.nom AS point_nom, l.adresse AS point_adresse, l.type AS point_type
+                    l.nom AS point_nom, l.adresse AS point_adresse, l.type AS point_type,
+                    (SELECT COUNT(*) FROM unites u WHERE u.entreprise_id = d.entreprise_id AND u.demande_id = d.id AND u.statut = 'attendu') AS nb_unites
              FROM demandes_enlevement d
              LEFT JOIN lieux l ON l.id = d.lieu_id AND l.entreprise_id = d.entreprise_id
              WHERE d.entreprise_id = ? AND d.date < ? AND d.statut = 'active'
+               AND EXISTS (
+                 SELECT 1 FROM unites u WHERE u.entreprise_id = d.entreprise_id AND u.demande_id = d.id AND u.statut = 'attendu'
+               )
                AND NOT EXISTS (
                  SELECT 1 FROM unites u WHERE u.entreprise_id = d.entreprise_id AND u.demande_id = d.id AND u.statut <> 'attendu'
                )
@@ -197,6 +201,7 @@ final class DemandesRepository extends Repository
 
     /**
      * Crée ou réactive une demande d'enlèvement pour (lieu, date).
+     * Pour une demande déjà active, seuls les champs vides sont complétés.
      *
      * @param array<string, mixed> $d
      */
@@ -204,6 +209,22 @@ final class DemandesRepository extends Repository
     {
         $exist = $this->parLieuEtDate((string) $d['lieu_id'], (string) $d['date']);
         if ($exist !== null) {
+            if (($exist['statut'] ?? '') === 'active') {
+                $sansCreneau = ($exist['creneau_debut'] === null || $exist['creneau_debut'] === '')
+                    && ($exist['creneau_fin'] === null || $exist['creneau_fin'] === '');
+                $deb = $sansCreneau ? ($d['creneau_debut'] ?? null) : $exist['creneau_debut'];
+                $fin = $sansCreneau ? ($d['creneau_fin'] ?? null) : $exist['creneau_fin'];
+                $email = trim((string) ($exist['email'] ?? '')) !== '' ? $exist['email'] : ($d['email'] ?? null);
+                $consigne = trim((string) ($exist['consigne'] ?? '')) !== '' ? $exist['consigne'] : ($d['consigne'] ?? null);
+                $this->run(
+                    'UPDATE demandes_enlevement
+                     SET creneau_debut = ?, creneau_fin = ?, email = ?, consigne = ?, serie_id = COALESCE(serie_id, ?)
+                     WHERE entreprise_id = ? AND id = ?',
+                    [$deb, $fin, $email, $consigne, $d['serie_id'] ?? null, $this->entreprise(), $exist['id']]
+                );
+
+                return (string) $exist['id'];
+            }
             $this->run(
                 "UPDATE demandes_enlevement
                  SET creneau_debut = ?, creneau_fin = ?, email = ?, consigne = ?, serie_id = COALESCE(?, serie_id), statut = 'active'
@@ -244,6 +265,24 @@ final class DemandesRepository extends Repository
     /** @param array<string, mixed> $d */
     public function mettreAJour(string $id, array $d): void
     {
+        if (isset($d['date']) && is_string($d['date']) && $d['date'] !== '') {
+            $this->run(
+                'UPDATE demandes_enlevement SET date = ?, creneau_debut = ?, creneau_fin = ?, email = ?, consigne = ?, serie_id = ?
+                 WHERE entreprise_id = ? AND id = ?',
+                [
+                    $d['date'],
+                    $d['creneau_debut'] ?? null,
+                    $d['creneau_fin'] ?? null,
+                    $d['email'] ?? null,
+                    $d['consigne'] ?? null,
+                    $d['serie_id'] ?? null,
+                    $this->entreprise(),
+                    $id,
+                ]
+            );
+
+            return;
+        }
         $this->run(
             'UPDATE demandes_enlevement SET creneau_debut = ?, creneau_fin = ?, email = ?, consigne = ?, serie_id = ?
              WHERE entreprise_id = ? AND id = ?',
@@ -257,6 +296,122 @@ final class DemandesRepository extends Repository
                 $id,
             ]
         );
+    }
+
+    /** Supprime une demande annulée (et sans unité traitée) à une date donnée avant un déplacement. */
+    public function supprimerAnnuleePourLieuDate(string $lieuId, string $date): void
+    {
+        $exist = $this->parLieuEtDate($lieuId, $date);
+        if ($exist !== null && ($exist['statut'] ?? '') === 'annulee' && !$this->aDesUnitesNonAttendues((string) $exist['id'])) {
+            $this->supprimerUnitesAttendues((string) $exist['id']);
+            $this->run(
+                'DELETE FROM demandes_enlevement WHERE entreprise_id = ? AND id = ?',
+                [$this->entreprise(), $exist['id']]
+            );
+        }
+    }
+
+    /** Déplace les unités encore « attendu » d'une demande vers une autre demande et/ou date. */
+    public function deplacerUnitesAttendues(string $sourceDemandeId, string $cibleDemandeId, string $nouvelleDate): void
+    {
+        $this->run(
+            "UPDATE unites SET demande_id = ?, date = ? WHERE entreprise_id = ? AND demande_id = ? AND statut = 'attendu'",
+            [$cibleDemandeId, $nouvelleDate, $this->entreprise(), $sourceDemandeId]
+        );
+    }
+
+    /**
+     * Synchronise les unités « attendu » d'une demande lors d'une modification :
+     * garde l'identifiant et le code des unités conservées, supprime celles retirées, crée les nouvelles.
+     *
+     * @param list<array{contenu: ?string, nombre: int, poids_g: ?int, code?: ?string, ids?: list<string>}> $lignes
+     * @return list<string> codes conservés et créés
+     */
+    public function synchroniserUnitesPourDemande(
+        string $demandeId,
+        string $lieuId,
+        string $date,
+        array $lignes,
+        string $source = 'saisie',
+        bool $conserverAutres = false
+    ): array {
+        $unitesRepo = new UnitesRepository($this->pdo, $this->entreprise());
+        $actuelles = $this->fetchAll(
+            "SELECT id, code, libelle, poids_g, date FROM unites WHERE entreprise_id = ? AND demande_id = ? AND statut = 'attendu'",
+            [$this->entreprise(), $demandeId]
+        );
+        $parId = [];
+        foreach ($actuelles as $u) {
+            $parId[(string) $u['id']] = $u;
+        }
+
+        $gardees = [];
+        $codes = [];
+        foreach ($lignes as $ligne) {
+            $nb = max(1, min(200, (int) ($ligne['nombre'] ?? 1)));
+            $poidsParUnite = self::repartirPoidsG(
+                isset($ligne['poids_g']) && $ligne['poids_g'] !== null ? (int) $ligne['poids_g'] : null,
+                $nb
+            );
+            $idsDemandes = is_array($ligne['ids'] ?? null) ? $ligne['ids'] : [];
+            $reutilisees = [];
+            foreach ($idsDemandes as $uid) {
+                if (count($reutilisees) >= $nb) {
+                    break;
+                }
+                if (is_string($uid) && isset($parId[$uid]) && !isset($gardees[$uid])) {
+                    $gardees[$uid] = true;
+                    $reutilisees[] = $parId[$uid];
+                }
+            }
+            $contenu = $ligne['contenu'] ?? null;
+            foreach ($reutilisees as $idx => $u) {
+                $poidsCible = $poidsParUnite[$idx];
+                $poidsActuel = $u['poids_g'] !== null ? (int) $u['poids_g'] : null;
+                $libelleActuel = $u['libelle'] !== null ? (string) $u['libelle'] : null;
+                if ($libelleActuel !== $contenu || $poidsActuel !== $poidsCible || (string) $u['date'] !== $date) {
+                    $this->run(
+                        'UPDATE unites SET libelle = ?, poids_g = ?, date = ? WHERE entreprise_id = ? AND id = ?',
+                        [$contenu, $poidsCible, $date, $this->entreprise(), $u['id']]
+                    );
+                }
+                $codes[] = (string) $u['code'];
+            }
+            for ($i = count($reutilisees); $i < $nb; $i++) {
+                $codeFourni = $nb === 1 && is_string($ligne['code'] ?? null) && trim($ligne['code']) !== ''
+                    ? CodeCollecte::normaliser($ligne['code'])
+                    : '';
+                $code = $codeFourni !== '' && $unitesRepo->parCode($date, $codeFourni) === null
+                    ? $codeFourni
+                    : CodeCollecte::genererUnique(static fn (string $c): bool => $unitesRepo->parCode($date, $c) !== null);
+                $unitesRepo->creer([
+                    'lieu_id' => $lieuId,
+                    'demande_id' => $demandeId,
+                    'date' => $date,
+                    'sens' => 'collecte',
+                    'nature' => 'colis',
+                    'code' => $code,
+                    'libelle' => $contenu,
+                    'poids_g' => $poidsParUnite[$i],
+                    'statut' => 'attendu',
+                    'source' => $source,
+                ]);
+                $codes[] = $code;
+            }
+        }
+
+        if (!$conserverAutres) {
+            foreach ($parId as $uid => $_) {
+                if (!isset($gardees[$uid])) {
+                    $this->run(
+                        "DELETE FROM unites WHERE entreprise_id = ? AND id = ? AND statut = 'attendu'",
+                        [$this->entreprise(), $uid]
+                    );
+                }
+            }
+        }
+
+        return $codes;
     }
 
     /**
@@ -379,8 +534,13 @@ final class DemandesRepository extends Repository
             [$this->entreprise(), $serieId, $apresDate]
         );
         foreach ($futures as $f) {
-            if (!$this->aDesUnitesNonAttendues((string) $f['id'])) {
-                $this->annulerDemande((string) $f['id']);
+            $fid = (string) $f['id'];
+            if (!$this->aDesUnitesNonAttendues($fid)) {
+                $this->supprimerUnitesAttendues($fid);
+                $this->run(
+                    'DELETE FROM demandes_enlevement WHERE entreprise_id = ? AND id = ?',
+                    [$this->entreprise(), $fid]
+                );
             }
         }
     }

@@ -106,13 +106,13 @@ final class BordereauService
     }
 
     /** Réessaie les bordereaux en échec (appelé depuis `demandes.liste`). */
-    public function reessayerEnAttente(): void
+    public function reessayerEnAttente(int $limite = 1): void
     {
         if (!BordereauxRepository::tablePresente($this->pdo)) {
             return;
         }
         $repo = new BordereauxRepository($this->pdo, $this->entrepriseId);
-        foreach ($repo->aReessayer(5) as $b) {
+        foreach ($repo->aReessayer($limite) as $b) {
             try {
                 $this->tenterEnvoiSiPret((string) $b['livraison_id']);
             } catch (\Throwable $e) {

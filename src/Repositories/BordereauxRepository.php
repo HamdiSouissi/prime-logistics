@@ -119,11 +119,16 @@ final class BordereauxRepository extends Repository
     public function aReessayer(int $limite = 10): array
     {
         return $this->fetchAll(
-            "SELECT * FROM bordereaux
-             WHERE entreprise_id = ? AND envoye_le IS NULL AND email IS NOT NULL AND email <> ''
-               AND tentatives < 5
-               AND (derniere_tentative_le IS NULL OR derniere_tentative_le <= DATE_SUB(NOW(), INTERVAL 15 MINUTE))
-             ORDER BY cree_le ASC LIMIT " . max(1, min(50, $limite)),
+            "SELECT b.* FROM bordereaux b
+             WHERE b.entreprise_id = ? AND b.envoye_le IS NULL AND b.email IS NOT NULL AND b.email <> ''
+               AND b.tentatives < 5
+               AND (b.derniere_tentative_le IS NULL OR b.derniere_tentative_le <= DATE_SUB(NOW(), INTERVAL 15 MINUTE))
+               AND EXISTS (
+                 SELECT 1 FROM medias m
+                 WHERE m.entreprise_id = b.entreprise_id AND m.livraison_id = b.livraison_id
+                   AND m.type = 'signature' AND m.recu_le IS NOT NULL AND m.chemin IS NOT NULL AND m.chemin <> ''
+               )
+             ORDER BY b.cree_le ASC LIMIT " . max(1, min(50, $limite)),
             [$this->entreprise()]
         );
     }

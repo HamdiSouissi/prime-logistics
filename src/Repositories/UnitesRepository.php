@@ -295,7 +295,10 @@ final class UnitesRepository extends Repository
 
             try {
                 $existante = $id !== null ? $this->trouver($id) : null;
-                if ($existante === null || (string) $existante['code'] !== $code) {
+                if ($estCollecte && $existante !== null) {
+                    // En collecte, une unité retrouvée par son identifiant garde le code du serveur.
+                    $code = (string) $existante['code'];
+                } elseif ($existante === null || (string) $existante['code'] !== $code) {
                     $parCode = $this->parCode($date, $code);
                     if ($estCollecte && !$chargement && $parCode !== null && $id !== null && (string) $parCode['id'] !== $id
                         && (($parCode['arret_id'] !== null && (string) $parCode['arret_id'] !== $arretId)
@@ -502,6 +505,33 @@ final class UnitesRepository extends Repository
         }
 
         return $enAttente;
+    }
+
+    /**
+     * Supprime des unités imprévues retirées avant signature (collecte, source scan, cet arrêt uniquement).
+     *
+     * @param list<string> $ids
+     */
+    public function supprimerImprevuesCollecte(array $ids, string $arretId): int
+    {
+        $propres = [];
+        foreach (array_slice($ids, 0, 200) as $id) {
+            if (is_string($id) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $id) === 1) {
+                $propres[] = strtolower($id);
+            }
+        }
+        if ($propres === []) {
+            return 0;
+        }
+        $propres = array_values(array_unique($propres));
+        $marques = implode(', ', array_fill(0, count($propres), '?'));
+
+        return $this->run(
+            "DELETE FROM unites
+             WHERE entreprise_id = ? AND arret_id = ? AND sens = 'collecte' AND source = 'scan'
+               AND id IN ($marques)",
+            [$this->entreprise(), $arretId, ...$propres]
+        )->rowCount();
     }
 
     /** Fin de tournée : les colis chargés et non remis repartent au dépôt (aucun effet en collecte). */

@@ -14,7 +14,7 @@ import { confirmerAction, enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille }
 import { ouvrirScannerSerie } from '../scan.js';
 import {
   MOTIFS_AVEC_RAISON, ajouterUnite, chargerUnites, chercherParCode, completerUnite, detailColis,
-  etatStatut, majUnite, resoudreCode, unitesDuPoint, unitesPourEnvoi, colisConcerne, chargeUtile,
+  etatStatut, majUnite, resoudreCode, unitesDuPoint, unitesPourEnvoi, unitesRetireesPourEnvoi, colisConcerne, chargeUtile,
 } from '../unites.js';
 import { codeCourt } from '../sscc.js';
 import { actionReserves, ouvrirReserve, reserveDe, retirerReserve } from './reserves.js';
@@ -785,6 +785,7 @@ export default {
   avantCloture(action, contexte) {
     const { liv, tour, arret } = contexte;
     liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
+    liv.unites_retirees = unitesRetireesPourEnvoi(tour);
   },
 
 

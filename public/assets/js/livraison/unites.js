@@ -7,6 +7,7 @@ import { normaliserPalette } from './sscc.js';
 import { ecrireMeta, lireMeta, listerOperations } from './stockage.js';
 
 const memoire = new Map(); // cle -> liste des colis
+const memoireRetirees = new Map(); // cle -> Set d'UUIDs d'imprévues retirées localement
 const enVol = new Map(); // cle -> lecture serveur en cours
 const lues = new Set(); // cles lues au moins une fois sur le serveur
 const DELAI_PROTECTION_MS = 60000;
@@ -99,7 +100,8 @@ export const chargeUtile = (tour) => charges.get(cleTournee(tour)) ?? null;
 
 async function enregistrer(cle, liste) {
   memoire.set(cle, liste);
-  await ecrireMeta(cle, { unites: liste, charge_utile_kg: charges.get(cle) ?? null }).catch(() => {});
+  const retirees = [...(memoireRetirees.get(cle) ?? [])];
+  await ecrireMeta(cle, { unites: liste, retirees, charge_utile_kg: charges.get(cle) ?? null }).catch(() => {});
 }
 
 /** Colis dont l'envoi n'est pas encore confirmé, et bacs dont le retour au dépôt attend de partir. */
@@ -126,7 +128,8 @@ async function fusionner(cle, serveur, avant) {
   const rendus = new Set([...avant.rendus, ...apres.rendus]);
   // Liste lue après les attentes : un colis ajouté entre-temps y est.
   const locales = memoire.get(cle) ?? [];
-  const resultat = new Map(serveur.map((u) => [u.id, u]));
+  const retirees = memoireRetirees.get(cle) ?? new Set();
+  const resultat = new Map(serveur.filter((u) => !retirees.has(u.id)).map((u) => [u.id, u]));
   for (const locale of locales) {
     const distante = resultat.get(locale.id) ?? serveur.find((u) => u.code === locale.code) ?? null;
     if (distante && locale.rendu_le && !distante.rendu_le && (rendus.has(locale.id) || rendus.has(locale.code))) {
@@ -162,6 +165,7 @@ export async function chargerUnites(tour, { attendre = false } = {}) {
   if (!memoire.has(cle)) {
     const garde = await lireMeta(cle).catch(() => null);
     if (Array.isArray(garde?.unites)) memoire.set(cle, garde.unites);
+    if (Array.isArray(garde?.retirees)) memoireRetirees.set(cle, new Set(garde.retirees));
     if (garde?.charge_utile_kg) charges.set(cle, garde.charge_utile_kg);
   }
   if (estEnLigne()) {
@@ -253,8 +257,22 @@ export async function ajouterUnite(tour, { code, lieuId, statut, motif = null, a
 export async function retirerUniteLocale(tour, uniteId) {
   const cle = cleTournee(tour);
   if (!cle || !uniteId) return;
+  const cible = unitesTour(tour).find((u) => u.id === uniteId && u.source === 'scan');
+  if (!cible) return;
+  let set = memoireRetirees.get(cle);
+  if (!set) {
+    set = new Set();
+    memoireRetirees.set(cle, set);
+  }
+  set.add(uniteId);
   const suivante = unitesTour(tour).filter((u) => !(u.id === uniteId && u.source === 'scan'));
   await enregistrer(cle, suivante);
+}
+
+/** Identifiants des unités imprévues retirées sur le téléphone à supprimer côté serveur. */
+export function unitesRetireesPourEnvoi(tour) {
+  const cle = cleTournee(tour);
+  return cle ? [...(memoireRetirees.get(cle) ?? [])] : [];
 }
 
 /**
