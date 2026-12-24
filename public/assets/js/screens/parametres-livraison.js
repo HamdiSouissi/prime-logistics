@@ -362,13 +362,20 @@ function dessiner(root) {
             openActionSheet({
               title: 'Conservation des photos',
               description: 'Les photos et signatures plus anciennes sont supprimées automatiquement.',
-              actions: [30, 90, 180, 365].map((jours) => ({
-                label: `${jours} jours`,
-                onSelect: () => {
-                  donnees.photos_conservation_j = jours;
-                  planifierSauvegarde();
-                },
-              })),
+              build(body, close) {
+                body.append(...[30, 90, 180, 365].map((jours) => el('button', {
+                  type: 'button',
+                  className: 'btn btn--secondary btn--block',
+                  text: `${jours} jours`,
+                  on: {
+                    click: () => {
+                      close();
+                      donnees.photos_conservation_j = jours;
+                      planifierSauvegarde();
+                    },
+                  },
+                })));
+              },
             });
           },
         },
