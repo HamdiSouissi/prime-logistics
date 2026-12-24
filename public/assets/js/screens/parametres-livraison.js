@@ -3,7 +3,7 @@ import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
 import { getConfigLivraison, setConfigLivraison } from '../auth.js';
 import { notifierBureau } from '../liquid-glass.js';
-import { iconeLv } from '../livraison/ui.js';
+import { demanderTexte, iconeLv } from '../livraison/ui.js';
 import { openActionSheet } from '../ui/action-sheet.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { SCREENS, setState } from '../state.js';
@@ -791,8 +791,14 @@ function construireCollecte() {
       className: 'lv-chip co-chip en-motif-ajout',
       text: '+ Ajouter',
       on: {
-        click: () => {
-          const saisie = window.prompt('Nouveau motif d’échec (1 à 40 caractères) :', '');
+        click: async () => {
+          const saisie = await demanderTexte({
+            titre: 'Nouveau motif d’échec',
+            label: 'Libellé (1 à 40 caractères)',
+            placeholder: 'Ex. : Quai occupé',
+            maxlength: 40,
+            texteValider: 'Ajouter',
+          });
           const propre = String(saisie ?? '').trim().slice(0, 40);
           if (!propre) return;
           if (motifs.some((x) => x.label.toLowerCase() === propre.toLowerCase())) {

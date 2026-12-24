@@ -28,7 +28,7 @@ import { actionApplicable,
 import { chargerCatalogueLocal } from './produits.js';
 import { chargerUnites, majUnite, unitesDuPoint, unitesDeLArret, unitesPourEnvoi, unitesRetireesPourEnvoi, colisConcerne } from './unites.js';
 import { aideEtape } from './aides-etapes.js';
-import { libelleTypePoint, activiteCourante, estSensCollecte, estUniteFaite } from '../activite-config.js';
+import { libelleTypePoint, libelleActivite, activiteCourante, estSensCollecte, estUniteFaite } from '../activite-config.js';
 import { noterRefusAutomatiques, refusAAppliquer, refusAutomatiques, zonesDe } from './zones.js';
 import { oublierSurveille } from './blocs/remise_surveillee.js';
 import { envoyerSignalements, signalementsAEnvoyer } from './signalements.js';
@@ -1034,7 +1034,7 @@ export async function ouvrirFeuilleLivraison(stop) {
         btnPrincipalPied = el('button', {
           type: 'button',
           className: 'lv-pill off',
-          text: 'Valider et terminer la livraison',
+          text: libelleActivite('valider_terminer', 'Valider et terminer la livraison'),
           on: { click: () => void validerEtTerminer(etapeDef) },
         });
         btnPrincipalPied.disabled = true;
@@ -1058,7 +1058,7 @@ export async function ouvrirFeuilleLivraison(stop) {
           },
         }, avecSignature
           ? [document.createTextNode('Passer à la signature'), iconeLv('chevron-droit', { taille: 14, couleur: '#fff' })]
-          : [document.createTextNode('Terminer la livraison')]);
+          : [document.createTextNode(libelleActivite('terminer', 'Terminer la livraison'))]);
         pied.append(btnPrincipalPied);
       }
     } else {

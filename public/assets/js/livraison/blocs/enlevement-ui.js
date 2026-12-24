@@ -25,7 +25,7 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
 
   let nombre = 1;
   assurerCodes(1);
-  let photoId = null;
+  let photoPrise = null;
 
   const contenuInput = el('input', {
     className: 'co-champ',
@@ -45,18 +45,32 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
     on: {
       click: async () => {
         const mod = await import('../photo.js');
-        const prise = await mod.capturerPhoto?.({ label: 'Unité imprévue' });
+        const prise = await mod.capturerPhoto?.({
+          parentType: 'livraison',
+          parentId: liv.id,
+          etape: 'A',
+          action: 'photo_imprevue',
+          label: 'Unité imprévue',
+        });
         if (!prise?.id) return;
-        photoId = prise.id;
-        liv.medias = [...(liv.medias ?? []), {
-          id: prise.id, etape: 'A', action: 'photo_imprevue', type: 'photo',
-          temperature: null, pris_le: prise.pris_le ?? new Date().toISOString(),
-          lat: prise.lat ?? null, lng: prise.lng ?? null,
-        }];
+        if (photoPrise?.id) {
+          await mod.supprimerPhotoLocale?.(photoPrise.id).catch(() => {});
+        }
+        photoPrise = prise;
         btnPhoto.textContent = 'Photo prise · reprendre';
       },
     },
   });
+
+  const fermerSansAjouter = async () => {
+    if (photoPrise?.id) {
+      const idASupprimer = photoPrise.id;
+      photoPrise = null;
+      const mod = await import('../photo.js');
+      await mod.supprimerPhotoLocale?.(idASupprimer).catch(() => {});
+    }
+    overlay.remove();
+  };
 
   const majUI = () => {
     assurerCodes(nombre);
@@ -93,6 +107,14 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
         sens: 'collecte',
       });
     }
+    if (photoPrise?.id) {
+      liv.medias = [...(liv.medias ?? []), {
+        id: photoPrise.id, etape: 'A', action: 'photo_imprevue', type: 'photo',
+        temperature: null, pris_le: photoPrise.pris_le ?? new Date().toISOString(),
+        lat: photoPrise.lat ?? null, lng: photoPrise.lng ?? null,
+      }];
+      photoPrise = null;
+    }
     await sauverColis(contexte);
     overlay.remove();
     redessiner();
@@ -104,7 +126,7 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
         el('h1', { className: 'lv-title', text: 'Unité imprévue' }),
         el('button', {
           type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => overlay.remove() },
+          on: { click: () => { void fermerSansAjouter(); } },
         }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
       ]),
       el('div', { className: 'lv-body' }, [

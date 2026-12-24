@@ -19,6 +19,7 @@ import {
   ouvrirFeuille,
   tuilePhoto, enteteColis,
 } from './ui.js';
+import { libelleActivite } from '../activite-config.js';
 import { motifCourt, totauxLivraison } from './moteur.js';
 import { bloc, utiliseBloc } from './blocs/index.js';
 import { tableauConsignes } from './blocs/compteur_liste.js';
@@ -1171,7 +1172,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     const motifEchec = arret.motif_echec || liv?.reponses?._echec?.motif || '';
     pastille = el('span', {
       className: 'imp-badge imp-badge--ko',
-      text: `Échec de livraison${motifEchec ? ` · ${motifEchec}` : ''}`,
+      text: `${libelleActivite('echec', 'Échec de livraison')}${motifEchec ? ` · ${motifEchec}` : ''}`,
     });
   } else {
     pastille = el('span', { className: 'imp-badge imp-badge--neutre', text: 'Non terminée' });

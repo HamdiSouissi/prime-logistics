@@ -2,11 +2,11 @@
 
 ## [1.7.0.5] — 2026-12-24
 
-Assets en `v279`. **Migration `031_collecte` à appliquer.** Non testée.
+Assets en `v280`. **Migration `031_collecte` à appliquer.** Non testée.
 
 ### Nouveau : activité Collecte & enlèvement
 - Demandes d'enlèvement : création (contenu, nombre d'unités, poids réparti, créneau de passage effectif par demande, consigne, e-mail expéditeur), répétition hebdomadaire sur 4 semaines glissantes (respect des dates supprimées), import Excel/CSV avec modèle.
-- Chauffeur : aucun chargement au départ (départ direct) ; à l'arrêt, pointage ou scan (`EN-XXXXX`), unités pas prêtes, ajout d'unités imprévues (répartition du poids), contrôle d'emballage avec défaut par unité et photo, signature de l'expéditeur, bordereau numéroté (`EN-AAAA-0001`) et envoyé automatiquement par e-mail avec PDF joint.
+- Chauffeur : aucun chargement au départ (départ direct) ; à l'arrêt, pointage ou scan (`EN-XXXXX`), unités pas prêtes, ajout d'unités imprévues (répartition du poids), contrôle d'emballage avec défaut par unité et photo, signature de l'expéditeur, bordereau numéroté (`BE-AAMMJJ-001`) et envoyé automatiquement par e-mail avec PDF joint.
 - Échec d'enlèvement : motifs réglables (1 à 10, « Autre » toujours présent), sans mention de retour au camion.
 - Déchargement au dépôt en fin de tournée : pointage de chaque unité enlevée (déchargée, remise à un tiers, introuvable) ; création automatique des écarts et notification unique au bureau si introuvable.
 - Bureau : écran « Collectes » (Demandes, À reprogrammer, Écarts), détail et clôture d'écart, aperçu/PDF/renvoi de bordereau, alerte « Créneau en danger » sur En direct, paramètres de collecte et motifs d'échec.

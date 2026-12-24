@@ -388,6 +388,12 @@ final class Activites
                 'photo' => 'Photo facultative',
                 'sans_camion' => true,
             ],
+            'libelles' => [
+                'valider_terminer' => 'Valider et terminer la collecte',
+                'terminer' => 'Terminer la collecte',
+                'echec' => 'Enlèvement impossible',
+                'verrouillee' => 'Une fois terminée, la collecte ne peut plus être modifiée.',
+            ],
             'inclus' => [
                 'Demandes avec créneau, répétées chaque semaine',
                 'Unités scannées ou pointées à l’enlèvement',

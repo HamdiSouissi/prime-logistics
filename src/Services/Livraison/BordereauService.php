@@ -306,7 +306,9 @@ final class BordereauService
             ],
             'transporteur' => [
                 'nom' => (string) ($entreprise['nom'] ?? 'Transporteur'),
-                'adresse' => (string) ($entreprise['depot_adresse'] ?? ''),
+                'adresse' => trim((string) ($entreprise['adresse_siege'] ?? '')) !== ''
+                    ? (string) $entreprise['adresse_siege']
+                    : (string) ($entreprise['depot_label'] ?? ''),
             ],
             'chauffeur' => (string) ($liv['chauffeur_nom'] ?? ''),
             'lignes' => $lignes,

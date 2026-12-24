@@ -55,7 +55,7 @@ $demandeHeure = static function (mixed $v): ?string {
 
 $demandeAujourdhui = static fn (): string => (new \DateTimeImmutable('now', new \DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'))))->format('Y-m-d');
 
-$demandeValiderLignes = static function (mixed $brutes): array {
+$demandeValiderLignes = static function (mixed $brutes) use ($demandeUuid): array {
     if (!is_array($brutes) || $brutes === []) {
         Response::error('INVALID_UNITS', 'Ajoutez au moins une unité à enlever.', 400);
     }
@@ -988,7 +988,7 @@ $router->register('bordereaux.pdf', static function (Request $request) use ($ses
 }, ['GET']);
 
 $router->register('bordereaux.envoyer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $demandeUuid, $bordereauAutorise): void {
-    $session = $sessionOuRefusee(['admin', 'dispatcher']);
+    $session = $sessionOuRefusee(['admin', 'dispatcher', 'chauffeur']);
     $p = $request->json();
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];

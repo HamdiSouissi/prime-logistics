@@ -1,7 +1,7 @@
 // Bloc « resume » : récapitulatif de clôture et commentaire.
 
 import { el } from '../../ui/dom.js';
-import { estSensCollecte, estUniteFaite, majuscule, motUnite, uniteActivite } from '../../activite-config.js';
+import { estSensCollecte, estUniteFaite, libelleActivite, majuscule, motUnite, uniteActivite } from '../../activite-config.js';
 import { extraireDefautsParUnite } from '../code-collecte.js';
 import { iconeLv } from '../ui.js';
 import { attenteDe, formaterDuree } from './attente.js';
@@ -174,7 +174,7 @@ export default {
     if (contexte.cartes) {
       frag.append(el('div', { className: 'co-verrou' }, [
         iconeLv('cadenas', { taille: 16, couleur: '#545458' }),
-        el('span', { text: 'Une fois terminée, la livraison ne peut plus être modifiée.' }),
+        el('span', { text: libelleActivite('verrouillee', 'Une fois terminée, la livraison ne peut plus être modifiée.') }),
       ]));
     }
     return frag;

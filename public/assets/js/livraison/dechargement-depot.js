@@ -7,7 +7,7 @@ import { show } from '../ui/island.js';
 import { normaliserCodeCollecte } from './code-collecte.js';
 import { enfilerChargement } from './envoi.js';
 import { lireChargement, sauverChargement } from './stockage.js';
-import { formaterHeure, iconeLv } from './ui.js';
+import { demanderTexte, formaterHeure, iconeLv } from './ui.js';
 import { chargerUnites, completerUnite, detailColis, unitesPourEnvoi, unitesTour } from './unites.js';
 
 function uuid() {
@@ -110,7 +110,7 @@ async function afficherDechargement(tour, proto, existant, done) {
   const ouvrirManquante = (unite) => {
     document.querySelector('.en-manquante-overlay')?.remove();
     let choix = unite.depot_etat === 'remis_tiers' ? 'remis_tiers'
-      : (unite.depot_etat === 'introuvable' ? 'introuvable' : 'introuvable');
+      : (unite.depot_etat === 'introuvable' ? 'introuvable' : null);
     const noteInput = el('input', {
       className: 'co-champ',
       attrs: { type: 'text', maxlength: '200', placeholder: 'Ex. : sac non retrouvé, camion vérifié' },
@@ -120,9 +120,9 @@ async function afficherDechargement(tour, proto, existant, done) {
     const btnEnreg = el('button', { type: 'button', className: 'lv-pill', text: 'Enregistrer' });
 
     const majUI = () => {
-      const besoinNote = choix !== 'decharge';
+      const besoinNote = choix !== null && choix !== 'decharge';
       noteWrap.style.display = besoinNote ? '' : 'none';
-      btnEnreg.disabled = besoinNote && !noteInput.value.trim();
+      btnEnreg.disabled = !choix || (besoinNote && !noteInput.value.trim());
     };
 
     noteInput.addEventListener('input', majUI);
@@ -226,7 +226,14 @@ async function afficherDechargement(tour, proto, existant, done) {
   const marquerRestantes = async () => {
     const restantes = unitesTour(tour).filter((u) => u.statut === 'collecte' && !u.depot_etat);
     if (!restantes.length) return;
-    const note = window.prompt(`Note commune pour les ${restantes.length} unités restantes (obligatoire) :`, '');
+    const note = await demanderTexte({
+      titre: `Marquer les ${restantes.length} restante${restantes.length > 1 ? 's' : ''} manquante${restantes.length > 1 ? 's' : ''}`,
+      message: 'Ces unités seront signalées introuvables au dépôt.',
+      label: 'NOTE COMMUNE (OBLIGATOIRE)',
+      placeholder: 'Ex. : vérifié dans le camion, absentes',
+      maxlength: 200,
+      texteValider: 'Marquer manquantes',
+    });
     if (!note || !note.trim()) return;
     const propre = note.trim().slice(0, 200);
     const now = new Date().toISOString();

@@ -209,7 +209,7 @@ final class Roles
         'demandes.importer' => self::ENCADREMENT,
         'bordereaux.detail' => self::TOUS,
         'bordereaux.pdf' => self::TOUS,
-        'bordereaux.envoyer' => self::ENCADREMENT,
+        'bordereaux.envoyer' => self::TOUS,
         'ecarts.retrouver' => self::ENCADREMENT,
         'signalements.envoyer' => ['chauffeur'],
         'signalements.liste' => self::ENCADREMENT,

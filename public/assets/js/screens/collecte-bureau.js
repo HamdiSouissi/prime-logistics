@@ -6,7 +6,7 @@ import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { clear, el } from '../ui/dom.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { iconeLv } from '../livraison/ui.js';
+import { demanderChoix, iconeLv } from '../livraison/ui.js';
 import { couleurTournee } from '../bureau-format.js';
 
 let racine = null;
@@ -236,6 +236,11 @@ async function ouvrirEcart(signalementId) {
   const ecart = rep?.ecart ?? {};
   const suivi = Array.isArray(rep?.suivi) ? rep.suivi : [];
   if (!s) return;
+  const dansListe = (ecartsData.liste || []).find((x) => x.id === s.id);
+  if (dansListe && dansListe.statut !== s.statut) {
+    dansListe.statut = s.statut;
+    dessiner();
+  }
 
   const clos = s.statut === 'clos';
   const code = ecart.code || (s.bacs?.[0] ?? '');
@@ -263,8 +268,7 @@ async function ouvrirEcart(signalementId) {
   // Parcours lu dans les vraies données
   const etapesParcours = [];
   if (ecart.enlevee_le) {
-    const mode = ecart.source === 'scan' ? 'Scannée à l’enlèvement' : 'Pointée à l’enlèvement';
-    etapesParcours.push({ h: formaterHeure(ecart.enlevee_le), txt: mode });
+    etapesParcours.push({ h: formaterHeure(ecart.enlevee_le), txt: 'Enlevée' });
   }
   for (const item of suivi) {
     etapesParcours.push({
@@ -586,20 +590,34 @@ export async function ouvrirDemandeForm(existante = null) {
         const d = e.details || {};
         const ex = formaterCreneau(d.creneau_existant?.debut, d.creneau_existant?.fin);
         const nv = formaterCreneau(d.creneau_nouveau?.debut, d.creneau_nouveau?.fin);
-        const garderNouveau = window.confirm(
-          `Une demande existe déjà ce jour (${ex}).\nOK : remplacer par ${nv}\nAnnuler : garder ${ex}`,
-        );
-        await envoyer({ choix_creneau: garderNouveau ? 'nouveau' : 'existant' });
+        const choix = await demanderChoix({
+          titre: 'Créneau à garder',
+          message: `Une demande existe déjà ce jour (${ex}). Quel créneau voulez-vous conserver ?`,
+          boutons: [
+            { valeur: 'existant', texte: `Garder ${ex}`, ton: 'secondaire' },
+            { valeur: 'nouveau', texte: `Remplacer par ${nv}`, ton: 'principal' },
+          ],
+        });
+        if (!choix) return;
+        await envoyer({ choix_creneau: choix });
         return;
       }
       notifier(e?.message || 'Enregistrement impossible.', 'danger');
     }
   };
 
-  btnEnreg.addEventListener('click', () => {
+  btnEnreg.addEventListener('click', async () => {
     if (existante?.serie_id && repeter) {
-      const toutes = window.confirm('Modifier toutes les dates suivantes de cette répétition ?\nOK : Toutes les suivantes · Annuler : Cette date seulement');
-      void envoyer({ portee: toutes ? 'suivantes' : 'date' });
+      const choix = await demanderChoix({
+        titre: 'Appliquer la modification',
+        message: 'Cette demande se répète chaque semaine. Que voulez-vous modifier ?',
+        boutons: [
+          { valeur: 'date', texte: 'Cette date seulement', ton: 'secondaire' },
+          { valeur: 'suivantes', texte: 'Toutes les suivantes', ton: 'principal' },
+        ],
+      });
+      if (!choix) return;
+      void envoyer({ portee: choix });
       return;
     }
     void envoyer();
@@ -680,8 +698,29 @@ function ouvrirDetailDemande(d) {
           type: 'button', className: 'lv-pill lv-pill--w', text: 'Supprimer',
           on: {
             click: async () => {
-              if (!window.confirm('Supprimer les unités encore attendues de cette demande ?')) return;
-              const suivantes = d.serie_id ? window.confirm('Arrêter aussi la répétition hebdomadaire ?') : false;
+              let suivantes = false;
+              if (d.serie_id) {
+                const choix = await demanderChoix({
+                  titre: 'Supprimer la demande',
+                  message: 'Les unités encore attendues seront retirées. Voulez-vous aussi arrêter la répétition hebdomadaire ?',
+                  boutons: [
+                    { valeur: 'date', texte: 'Cette date seulement', ton: 'secondaire' },
+                    { valeur: 'suivantes', texte: 'Arrêter la répétition', ton: 'danger' },
+                  ],
+                });
+                if (!choix) return;
+                suivantes = choix === 'suivantes';
+              } else {
+                const choix = await demanderChoix({
+                  titre: 'Supprimer la demande',
+                  message: 'Supprimer les unités encore attendues de cette demande ?',
+                  boutons: [
+                    { valeur: 'annuler', texte: 'Annuler', ton: 'secondaire' },
+                    { valeur: 'supprimer', texte: 'Supprimer', ton: 'danger' },
+                  ],
+                });
+                if (choix !== 'supprimer') return;
+              }
               await apiRequest('demandes.supprimer', { id: d.id, suivantes });
               notifier('Demande supprimée.');
               overlay.remove();
@@ -876,40 +915,23 @@ function ongletJour() {
     ]));
   }
 
-  // Recherche
-  const inpRech = el('input', {
-    className: 'en-rech-input',
-    attrs: { type: 'search', placeholder: 'Expéditeur, code d’unité', 'aria-label': 'Expéditeur, code d’unité', value: recherche },
-  });
-  inpRech.value = recherche;
-  inpRech.addEventListener('input', () => { recherche = inpRech.value; dessiner(); });
-  frag.append(el('div', { className: 'en-rech' }, [inpRech]));
-
-  // Filtres
-  const filtres = [['', 'Toutes'], ['a_venir', 'À venir'], ['enlevee', 'Enlevées'], ['partielle', 'Partielles'], ['echec', 'Échecs']];
-  frag.append(el('div', { className: 'en-chips' }, filtres.map(([code, lib]) => el('button', {
-    type: 'button',
-    className: `lv-chip co-chip${filtre === code ? ' sel' : ''}`,
-    attrs: { 'aria-pressed': String(filtre === code) },
-    text: lib,
-    on: { click: () => { filtre = code; dessiner(); } },
-  }))));
-
-  // Liste des demandes
-  const q = sansAccents(recherche.trim());
-  const visibles = demandes.filter((d) => {
-    if (filtre && d.etat !== filtre) return false;
-    if (!q) return true;
-    if (sansAccents(`${d.point?.nom || ''} ${d.point?.adresse || ''}`).includes(q)) return true;
-    return (d.unites || []).some((u) => sansAccents(u.code).includes(q));
-  });
-
-  if (!visibles.length) {
-    frag.append(el('div', { className: 'lv-card co-carte' }, [
-      el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucune demande pour ce filtre.' })]),
-    ]));
-  } else {
-    frag.append(el('div', { className: 'lv-card co-carte' }, visibles.map((d) => {
+  // Recherche (ne redessine que la liste pour garder le focus et le curseur)
+  const listeConteneur = el('div', { className: 'en-liste-demandes' });
+  const peindreListe = () => {
+    const q = sansAccents(recherche.trim());
+    const visibles = demandes.filter((d) => {
+      if (filtre && d.etat !== filtre) return false;
+      if (!q) return true;
+      if (sansAccents(`${d.point?.nom || ''} ${d.point?.adresse || ''}`).includes(q)) return true;
+      return (d.unites || []).some((u) => sansAccents(u.code).includes(q));
+    });
+    if (!visibles.length) {
+      listeConteneur.replaceChildren(el('div', { className: 'lv-card co-carte' }, [
+        el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucune demande pour ce filtre.' })]),
+      ]));
+      return;
+    }
+    listeConteneur.replaceChildren(el('div', { className: 'lv-card co-carte' }, visibles.map((d) => {
       const ton = d.etat === 'enlevee' ? 't-g' : d.etat === 'echec' ? 't-r' : d.etat === 'partielle' ? 't-o' : 't-n';
       const tourTxt = d.tournee_nom || 'Sans tournée';
       return el('button', {
@@ -927,7 +949,28 @@ function ongletJour() {
         ]),
       ]);
     })));
-  }
+  };
+
+  const inpRech = el('input', {
+    className: 'en-rech-input',
+    attrs: { type: 'search', placeholder: 'Expéditeur, code d’unité', 'aria-label': 'Expéditeur, code d’unité', value: recherche },
+  });
+  inpRech.value = recherche;
+  inpRech.addEventListener('input', () => { recherche = inpRech.value; peindreListe(); });
+  frag.append(el('div', { className: 'en-rech' }, [inpRech]));
+
+  // Filtres
+  const filtres = [['', 'Toutes'], ['a_venir', 'À venir'], ['enlevee', 'Enlevées'], ['partielle', 'Partielles'], ['echec', 'Échecs']];
+  frag.append(el('div', { className: 'en-chips' }, filtres.map(([code, lib]) => el('button', {
+    type: 'button',
+    className: `lv-chip co-chip${filtre === code ? ' sel' : ''}`,
+    attrs: { 'aria-pressed': String(filtre === code) },
+    text: lib,
+    on: { click: () => { filtre = code; dessiner(); } },
+  }))));
+
+  peindreListe();
+  frag.append(listeConteneur);
   return frag;
 }
 
@@ -1032,7 +1075,10 @@ function ongletEcarts() {
         el('span', { className: 'pa-fort', text: `${code} · ${s.lieu_nom || 'Expéditeur'}` }),
         el('span', { className: 'lv-sub co-bloc', text: [s.motif === 'remis_tiers' ? 'Remise à un tiers' : 'Introuvable', s.chauffeur_nom, s.note].filter(Boolean).join(' · ') }),
       ]),
-      el('span', { className: `lv-tag ${clos ? 't-g' : 't-r'}`, text: clos ? 'Clos' : 'Nouveau' }),
+      el('span', {
+        className: `lv-tag ${clos ? 't-g' : (s.statut === 'en_cours' ? 't-o' : 't-r')}`,
+        text: clos ? 'Clos' : (s.statut === 'en_cours' ? 'En cours' : 'Nouveau'),
+      }),
     ]);
   })));
   return frag;

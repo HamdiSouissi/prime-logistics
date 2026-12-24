@@ -85,6 +85,12 @@ export function motifsEchec(type = null) {
   return type === 'boutique' ? liste.map((m) => (m.label_boutique ? { ...m, label: m.label_boutique } : m)) : liste;
 }
 
+/** Libellé propre à l'activité (ex. collecte vs livraison), repli sur le texte par défaut. */
+export function libelleActivite(cle, defaut, definition = activiteCourante()) {
+  const txt = definition?.libelles?.[cle];
+  return typeof txt === 'string' && txt.trim() !== '' ? txt : defaut;
+}
+
 /** Unité comptée par point : { nature, singulier, pluriel, colonne }. */
 export function uniteActivite(definition = activiteCourante()) {
   return definition?.unite ?? CACHE_ANCIEN.unite;

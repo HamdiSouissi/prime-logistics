@@ -5,7 +5,7 @@ import { getUtilisateur } from '../auth.js';
 import { estEnLigne } from '../connectivite.js';
 import { show } from '../ui/island.js';
 import { extraireDefautsParUnite } from './code-collecte.js';
-import { formaterHeure, iconeLv } from './ui.js';
+import { demanderTexte, formaterHeure, iconeLv } from './ui.js';
 import { lirePhotoBlob } from './stockage.js';
 
 function formaterPoids(grammes) {
@@ -103,42 +103,48 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
   }
 
   // État réel du bordereau : jamais « envoyé » avant confirmation du serveur.
-  const bServ = liv?.bordereau ?? null;
-  const emailActif = bServ?.email || emailSaisi;
-  let bandeau;
-  if (bServ?.envoye_le) {
-    bandeau = el('div', { className: 'lv-card en-bandeau en-bandeau--ok' }, [
-      el('span', { className: 'en-bandeau__ico' }, [iconeLv('check', { taille: 20, couleur: '#1E6B32' })]),
-      el('div', {}, [
-        el('div', { className: 'en-bandeau__titre', text: 'Bordereau envoyé' }),
-        el('div', { className: 'lv-sub', text: `${emailActif || ''} · ${formaterHeure(bServ.envoye_le)}` }),
-      ]),
-    ]);
-  } else if (emailActif && envoiEmailActif) {
-    bandeau = el('div', { className: 'lv-card en-bandeau en-bandeau--attente' }, [
-      el('div', {}, [
-        el('div', { className: 'en-bandeau__titre', text: 'Bordereau en attente · il partira dès qu’il y a du réseau' }),
-        el('div', { className: 'lv-sub', text: emailActif }),
-      ]),
-    ]);
-  } else {
-    bandeau = el('div', { className: 'lv-card en-bandeau en-bandeau--neutre' }, [
-      el('div', {}, [
-        el('div', { className: 'en-bandeau__titre', text: 'Sans e-mail · bordereau disponible dans la fiche' }),
-      ]),
-    ]);
-  }
+  let bServ = liv?.bordereau ?? null;
+  let emailActif = bServ?.email || emailSaisi;
+  const bandeauWrap = el('div');
+  const numeroEl = el('div', { className: 'lv-sub' });
+  const peindreEtat = () => {
+    numeroEl.textContent = bServ?.numero ? `N° ${bServ.numero}` : 'Numéro attribué à l’envoi';
+    let b;
+    if (bServ?.envoye_le) {
+      b = el('div', { className: 'lv-card en-bandeau en-bandeau--ok' }, [
+        el('span', { className: 'en-bandeau__ico' }, [iconeLv('check', { taille: 20, couleur: '#1E6B32' })]),
+        el('div', {}, [
+          el('div', { className: 'en-bandeau__titre', text: 'Bordereau envoyé' }),
+          el('div', { className: 'lv-sub', text: `${emailActif || ''} · ${formaterHeure(bServ.envoye_le)}` }),
+        ]),
+      ]);
+    } else if (emailActif && envoiEmailActif) {
+      b = el('div', { className: 'lv-card en-bandeau en-bandeau--attente' }, [
+        el('div', {}, [
+          el('div', { className: 'en-bandeau__titre', text: 'Bordereau en attente · il partira dès qu’il y a du réseau' }),
+          el('div', { className: 'lv-sub', text: emailActif }),
+        ]),
+      ]);
+    } else {
+      b = el('div', { className: 'lv-card en-bandeau en-bandeau--neutre' }, [
+        el('div', {}, [
+          el('div', { className: 'en-bandeau__titre', text: 'Sans e-mail · bordereau disponible dans la fiche' }),
+        ]),
+      ]);
+    }
+    bandeauWrap.replaceChildren(b);
+  };
+  peindreEtat();
 
   const user = getUtilisateur();
   const debutH = formaterHeure(arret?.arrivedAt || liv?.ouverte_le);
   const finH = formaterHeure(liv?.verrouille_le || new Date().toISOString());
-  const numeroTexte = bServ?.numero ? `N° ${bServ.numero}` : 'Numéro attribué à l’envoi';
 
   const papier = el('div', { className: 'en-papier' }, [
     el('div', { className: 'en-papier__tete' }, [
       el('div', { className: 'lv-grow' }, [
         el('div', { className: 'en-papier__titre', text: 'Bordereau d’enlèvement' }),
-        el('div', { className: 'lv-sub', text: numeroTexte }),
+        numeroEl,
       ]),
       el('div', { className: 'en-papier__date' }, [
         el('div', { text: formaterDateCourte(liv?.verrouille_le) }),
@@ -185,32 +191,71 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
     ]),
   ]);
 
+  let ferme = false;
+  const timers = [];
   const fermer = () => {
+    ferme = true;
+    timers.forEach((t) => window.clearTimeout(t));
     if (sigUrl) URL.revokeObjectURL(sigUrl);
     overlay.remove();
     onFermer?.();
   };
 
   // Bouton « Envoyer à une autre adresse » (actif quand le bordereau existe côté serveur et réseau présent)
-  const btnAutreAdresse = bServ?.id && estEnLigne()
-    ? el('button', {
-      type: 'button',
-      className: 'en-lien-centre',
-      text: 'Envoyer à une autre adresse',
-      on: {
-        click: async () => {
-          const saisie = window.prompt('Adresse e-mail du destinataire :', emailActif || '');
-          if (!saisie || !saisie.trim()) return;
-          try {
-            await apiRequest('bordereaux.envoyer', { id: bServ.id, email: saisie.trim() });
-            show(`Bordereau envoyé à ${saisie.trim()}`);
-          } catch (err) {
-            show(err?.message || 'Envoi impossible', 'danger');
-          }
-        },
+  const btnAutreAdresse = el('button', {
+    type: 'button',
+    className: 'en-lien-centre',
+    text: 'Envoyer à une autre adresse',
+    on: {
+      click: async () => {
+        if (!bServ?.id) return;
+        const saisie = await demanderTexte({
+          titre: 'Envoyer à une autre adresse',
+          label: 'Adresse e-mail du destinataire',
+          valeur: emailActif || '',
+          placeholder: 'expediteur@exemple.fr',
+          type: 'email',
+          maxlength: 160,
+          texteValider: 'Envoyer',
+          valider: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? null : 'Adresse e-mail invalide.'),
+        });
+        if (!saisie) return;
+        try {
+          const rep = await apiRequest('bordereaux.envoyer', { id: bServ.id, email: saisie });
+          bServ = { ...bServ, email: rep?.email || saisie, envoye_le: rep?.envoye_le || new Date().toISOString() };
+          if (liv) liv.bordereau = bServ;
+          emailActif = bServ.email;
+          peindreEtat();
+          show(`Bordereau envoyé à ${saisie}`);
+        } catch (err) {
+          show(err?.message || 'Envoi impossible', 'danger');
+        }
       },
-    })
-    : null;
+    },
+  });
+  btnAutreAdresse.hidden = !(bServ?.id && estEnLigne());
+
+  // Relit l'état du bordereau après l'envoi de la signature pour passer de « en attente » à « envoyé ».
+  const verifierStatutServeur = async () => {
+    if (ferme || !estEnLigne() || !liv?.id || bServ?.envoye_le) return;
+    try {
+      const rep = await apiRequest('bordereaux.detail', { livraison_id: liv.id });
+      const b = rep?.bordereau;
+      if (ferme || !b) return;
+      bServ = { id: b.id, numero: b.numero, email: b.email, envoye_le: b.envoye_le };
+      if (liv) liv.bordereau = bServ;
+      emailActif = b.email || emailActif;
+      btnAutreAdresse.hidden = !(bServ?.id && estEnLigne());
+      peindreEtat();
+    } catch {
+      // pas encore créé ou hors ligne : un essai suivant reprendra
+    }
+  };
+  if (estEnLigne() && liv?.id && !bServ?.envoye_le) {
+    for (const delai of [1500, 4000, 8000]) {
+      timers.push(window.setTimeout(() => { void verifierStatutServeur(); }, delai));
+    }
+  }
 
   const stops = tour?.stops ?? [];
   const idx = stops.findIndex((s) => s.id === arret?.id);
@@ -226,7 +271,7 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
           on: { click: fermer },
         }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
       ]),
-      el('div', { className: 'lv-body' }, [bandeau, papier, btnAutreAdresse]),
+      el('div', { className: 'lv-body' }, [bandeauWrap, papier, btnAutreAdresse]),
       el('div', { className: 'lv-foot' }, [
         el('button', { type: 'button', className: 'lv-pill', text: textePied, on: { click: fermer } }),
       ]),

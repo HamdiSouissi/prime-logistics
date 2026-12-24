@@ -586,3 +586,158 @@ export function fermerToutesFeuilles() {
 export function aFeuilleOuverte() {
   return pileFeuilles.length > 0;
 }
+
+/**
+ * Fenêtre de choix de l'application (remplace window.confirm).
+ * Fermer la fenêtre (croix, Échap ou clic sur le fond) résout avec null.
+ *
+ * @param {{titre: string, message?: string, boutons: Array<{valeur: string, texte: string, ton?: 'principal'|'secondaire'|'danger'}>}} opts
+ * @returns {Promise<string|null>}
+ */
+export function demanderChoix({ titre, message = '', boutons = [] }) {
+  return new Promise((resolve) => {
+    let resolu = false;
+    const finir = (val) => {
+      if (resolu) return;
+      resolu = true;
+      document.removeEventListener('keydown', surTouche);
+      overlay.remove();
+      resolve(val);
+    };
+    const surTouche = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        finir(null);
+      }
+    };
+    document.addEventListener('keydown', surTouche);
+
+    const overlay = el('div', {
+      className: 'lv-overlay en-modal-overlay en-dialogue-overlay',
+      on: { click: (e) => { if (e.target === overlay) finir(null); } },
+    }, [
+      el('section', { className: 'lv-sheet en-modal en-modal--sm', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': titre } }, [
+        el('div', { className: 'lv-tb' }, [
+          el('h1', { className: 'lv-title', text: titre }),
+          el('button', {
+            type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
+            on: { click: () => finir(null) },
+          }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
+        ]),
+        el('div', { className: 'lv-body' }, [
+          message ? el('div', { className: 'lv-sub', text: message }) : null,
+        ]),
+        el('div', { className: 'lv-foot' }, boutons.map((b) => el('button', {
+          type: 'button',
+          className: b.ton === 'secondaire' ? 'lv-pill lv-pill--w' : (b.ton === 'danger' ? 'lv-pill w red' : 'lv-pill'),
+          text: b.texte,
+          on: { click: () => finir(b.valeur) },
+        }))),
+      ]),
+    ]);
+    document.body.append(overlay);
+  });
+}
+
+/**
+ * Fenêtre de saisie texte de l'application (remplace window.prompt).
+ * Fermer ou annuler résout avec null.
+ *
+ * @param {{titre: string, message?: string, label?: string, valeur?: string, placeholder?: string, type?: string, maxlength?: number, texteValider?: string, valider?: (v: string) => string|null}} opts
+ * @returns {Promise<string|null>}
+ */
+export function demanderTexte({
+  titre,
+  message = '',
+  label = '',
+  valeur = '',
+  placeholder = '',
+  type = 'text',
+  maxlength = 200,
+  texteValider = 'Valider',
+  valider = null,
+}) {
+  return new Promise((resolve) => {
+    let resolu = false;
+    const finir = (val) => {
+      if (resolu) return;
+      resolu = true;
+      document.removeEventListener('keydown', surTouche);
+      overlay.remove();
+      resolve(val);
+    };
+    const surTouche = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        finir(null);
+      }
+    };
+    document.addEventListener('keydown', surTouche);
+
+    const input = el('input', {
+      className: 'co-champ',
+      attrs: {
+        type,
+        maxlength: String(maxlength),
+        placeholder,
+        ...(type === 'email' ? { inputmode: 'email', autocomplete: 'email' } : {}),
+      },
+    });
+    input.value = String(valeur ?? '');
+    const erreurEl = el('div', { className: 'en-erreur-champ' });
+    const btnOk = el('button', { type: 'button', className: 'lv-pill', text: texteValider });
+
+    const maj = () => {
+      const v = input.value.trim();
+      const err = valider ? valider(v) : (v === '' ? 'Champ requis.' : null);
+      erreurEl.textContent = v !== '' && err ? err : '';
+      btnOk.disabled = Boolean(err);
+    };
+    input.addEventListener('input', maj);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !btnOk.disabled) {
+        e.preventDefault();
+        finir(input.value.trim());
+      }
+    });
+    btnOk.addEventListener('click', () => {
+      const v = input.value.trim();
+      const err = valider ? valider(v) : (v === '' ? 'Champ requis.' : null);
+      if (err) {
+        erreurEl.textContent = err;
+        return;
+      }
+      finir(v);
+    });
+    maj();
+
+    const overlay = el('div', {
+      className: 'lv-overlay en-modal-overlay en-dialogue-overlay',
+      on: { click: (e) => { if (e.target === overlay) finir(null); } },
+    }, [
+      el('section', { className: 'lv-sheet en-modal en-modal--sm', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': titre } }, [
+        el('div', { className: 'lv-tb' }, [
+          el('h1', { className: 'lv-title', text: titre }),
+          el('button', {
+            type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
+            on: { click: () => finir(null) },
+          }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
+        ]),
+        el('div', { className: 'lv-body' }, [
+          message ? el('div', { className: 'lv-sub', text: message }) : null,
+          el('label', { className: 'co-bloc' }, [
+            label ? el('span', { className: 'en-lbl', text: label }) : null,
+            input,
+            erreurEl,
+          ]),
+        ]),
+        el('div', { className: 'lv-foot' }, [
+          el('button', { type: 'button', className: 'lv-pill lv-pill--w', text: 'Annuler', on: { click: () => finir(null) } }),
+          btnOk,
+        ]),
+      ]),
+    ]);
+    document.body.append(overlay);
+    window.setTimeout(() => input.focus(), 20);
+  });
+}
