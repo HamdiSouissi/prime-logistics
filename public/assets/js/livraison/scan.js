@@ -560,7 +560,7 @@ const ERREUR_COLIS = { ton: 'erreur', titre: 'Erreur, rescannez ce colis' };
 
 /**
  * V1.7.0.1 — Scan en continu : même popup, la caméra reste ouverte entre deux codes.
- * `surCode(code)` renvoie { ton: 'ok'|'alerte'|'erreur', titre, detail?, actions? } ;
+ * `surCode(code)` renvoie { ton: 'ok'|'alerte'|'erreur', titre, detail?, pastille?: 'deja'|'inconnu', actions? } ;
  * chaque action { libelle, principal?, onClick } peut renvoyer un nouveau résultat.
  * @param {{titre: string, compteur?: () => string, surCode: Function, codesLargis?: boolean}} options
  * @returns {Promise<void>} résolue à la fermeture
@@ -598,9 +598,9 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
     const termine = el('button', { type: 'button', className: 'lv-pill k', text: 'Terminé', on: { click: () => fermer() } });
     termine.style.flex = 'none';
     const carte = el('section', {
-      className: 'lv-scan lv-glass',
+      className: 'lv-scan lv-glass co-scan',
       attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lv-scan-titre' },
-    }, [el('div', { className: 'lv-scan__tete' }, [titreEl, compteurEl, btnFermer]), camera, statut, liens, termine]);
+    }, [el('div', { className: 'lv-scan__tete' }, [titreEl, compteurEl, btnFermer]), camera, statut, termine, liens]);
 
     const majCompteur = () => {
       compteurEl.textContent = compteur ? String(compteur()) : '';
@@ -633,7 +633,8 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
     }
 
     function consigne(texte = 'Visez le code dans le cadre, à environ 20 cm') {
-      camera.classList.remove('is-ok', 'is-ko');
+      camera.classList.remove('is-ok', 'is-warn', 'is-ko');
+      termine.hidden = false;
       statut.className = 'lv-scan__statut';
       statut.replaceChildren(el('p', { className: 'lv-scan__consigne', text: texte }));
     }
@@ -642,12 +643,17 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
       if (ferme || !resultat) { consigne(); enPause = false; return; }
       const ton = resultat.ton === 'ok' ? 'is-ok' : resultat.ton === 'alerte' ? 'is-warn' : 'is-ko';
       camera.classList.toggle('is-ok', ton === 'is-ok');
-      camera.classList.toggle('is-ko', ton !== 'is-ok');
+      camera.classList.toggle('is-warn', ton === 'is-warn');
+      camera.classList.toggle('is-ko', ton === 'is-ko');
       statut.className = `lv-scan__statut ${ton}`;
       const actions = resultat.actions ?? [];
       statut.replaceChildren(...[
         el('div', { className: 'lv-scan__res' }, [
-          el('span', { className: 'lv-scan__pastille' }, [svg(ton === 'is-ok' ? SVG_OK : SVG_KO)]),
+          el('span', { className: 'lv-scan__pastille', attrs: { 'aria-hidden': 'true' } }, [
+            resultat.pastille || ton === 'is-warn'
+              ? document.createTextNode(resultat.pastille === 'inconnu' ? '?' : '!')
+              : svg(ton === 'is-ok' ? SVG_OK : SVG_KO),
+          ]),
           el('span', { className: 'lv-scan__txt' }, [
             el('span', { className: 'lv-scan__etat', text: resultat.titre }),
             resultat.detail ? el('strong', { text: resultat.detail }) : null,
@@ -676,6 +682,8 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
         }))) : null,
       ].filter(Boolean));
       enPause = actions.length > 0;
+      // Un résultat avec ses propres boutons les remplace : la croix ferme toujours.
+      termine.hidden = actions.length > 0;
     }
 
     async function traiter(brut) {
@@ -725,6 +733,7 @@ export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = tru
       arreter();
       enPause = true;
       camera.hidden = true;
+      termine.hidden = false;
       const input = el('input', {
         attrs: { type: 'text', 'aria-label': 'Code du colis', maxlength: '64', autocomplete: 'off', placeholder: 'Code du colis' },
       });

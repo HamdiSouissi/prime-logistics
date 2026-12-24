@@ -1464,26 +1464,29 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   /** Lecture d'un code pendant la remise. */
   async function surCodeColis(code) {
+    const stops = tour?.stops ?? [];
+    const lieuArret = () => `Arrêt ${stops.findIndex((s) => s.id === arret.id) + 1} · ${nomDuPoint}`;
     const unite = chercherParCode(tour, code);
     if (unite && (unite.lieu_id === arret.placeId || unite.arret_id === arret.id)) {
-      if (unite.statut === 'livre') return { ton: 'alerte', titre: 'Déjà remis' };
+      if (unite.statut === 'livre') return { ton: 'alerte', titre: 'Déjà remis', detail: lieuArret(), pastille: 'deja' };
       await majUnite(tour, unite, { statut: 'livre', arret_id: arret.id });
       await sauverColis();
-      return { ton: 'ok', titre: 'Remis', detail: unite.libelle || nomDuPoint };
+      return { ton: 'ok', titre: 'Remis', detail: lieuArret() };
     }
     if (unite?.lieu_id) {
-      const index = (tour?.stops ?? []).findIndex((s) => s.placeId === unite.lieu_id);
-      const autre = tour?.stops?.[index];
+      const index = stops.findIndex((s) => s.placeId === unite.lieu_id);
+      const autre = stops[index];
       return {
         ton: 'erreur',
-        titre: autre ? `Ce colis est pour l’arrêt ${index + 1} · ${nomArret(autre).nom}` : 'Ce colis est pour un autre point',
-        actions: [{ libelle: 'Rescanner', principal: true }],
+        titre: 'Pas pour cet arrêt',
+        detail: autre ? `Arrêt ${index + 1} · ${nomArret(autre).nom}` : 'Ce colis est pour un autre point',
+        actions: [{ libelle: 'Scanner un autre colis', principal: true }],
       };
     }
-    if (!arret.placeId) return { ton: 'erreur', titre: 'Colis inconnu', actions: [{ libelle: 'Rescanner', principal: true }] };
+    const inconnu = { ton: 'alerte', titre: 'Colis inconnu', detail: 'Absent de votre liste du jour', pastille: 'inconnu' };
+    if (!arret.placeId) return { ...inconnu, actions: [{ libelle: 'Rescanner', principal: true }] };
     return {
-      ton: 'alerte',
-      titre: 'Colis inconnu',
+      ...inconnu,
       actions: [
         { libelle: 'Rescanner' },
         {
@@ -1492,7 +1495,7 @@ export async function ouvrirFeuilleLivraison(stop) {
           onClick: async () => {
             await ajouterUnite(tour, { code, lieuId: arret.placeId, statut: 'livre', arretId: arret.id });
             await sauverColis();
-            return { ton: 'ok', titre: 'Ajouté et remis' };
+            return { ton: 'ok', titre: 'Ajouté et remis', detail: lieuArret() };
           },
         },
       ],
@@ -1595,7 +1598,7 @@ export async function ouvrirFeuilleLivraison(stop) {
       on: {
         click: async () => {
           await ouvrirScannerSerie({
-            titre: 'Scanner un colis',
+            titre: 'Remettre les colis',
             compteur: () => `${colisDuPoint().filter((u) => u.statut === 'livre').length} sur ${colisDuPoint().length}`,
             surCode: surCodeColis,
           });

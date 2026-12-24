@@ -15,13 +15,21 @@ const STATUTS_FINAUX = ['livre', 'refuse', 'avarie', 'retour'];
 export const LIBELLES_STATUT = {
   attendu: { texte: 'À charger', ton: 't-n' },
   charge: { texte: 'Chargé', ton: 't-g' },
-  manquant: { texte: 'Manquant', ton: 't-o' },
+  manquant: { texte: 'Manquant', ton: 't-r' },
   livre: { texte: 'Remis', ton: 't-g' },
   refuse: { texte: 'Refusé', ton: 't-r' },
   avarie: { texte: 'Abîmé', ton: 't-r' },
   retour: { texte: 'À ramener', ton: 't-o' },
   collecte: { texte: 'Collecté', ton: 't-g' },
 };
+
+/** Contenu et poids d'un colis : « Carton · 6,2 kg » (chaîne vide si rien n'est connu). */
+export function detailColis(unite) {
+  const poids = Number(unite?.poids_g) > 0
+    ? `${(Number(unite.poids_g) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg`
+    : null;
+  return [unite?.libelle || null, poids].filter(Boolean).join(' · ');
+}
 
 function cleTournee(tour) {
   const id = tour?.affectationId ?? tour?.id ?? null;

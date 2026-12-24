@@ -393,3 +393,47 @@ body.lv-feuille-ouverte .app-header>*{pointer-events:none}
 .lv-chip--fixe{cursor:default}
 .lv-chip--ajout{color:#0A6CE0;background:rgba(10,108,224,.08);box-shadow:inset 0 0 0 .5px rgba(10,108,224,.25)}
 .lv-motifs__saisie{height:34px;flex:1 1 160px}
+/* V1.7.0.1 Design Colis — chargement et scan (classes co-). */
+.co-carte{background:rgba(255,255,255,.62)}
+.co-prog{padding:14px}
+.co-prog__nb{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.co-prog__nb strong{font-size:30px;line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.co-prog__nb span{font-size:17px;font-weight:600;color:#545458}
+.co-barre{height:8px;border-radius:4px;background:rgba(120,120,128,.2);margin:12px 0 14px;overflow:hidden}
+.co-barre i{display:block;height:8px;border-radius:4px;background:#248A3D}
+.co-vide{margin:0 0 12px}
+.co-duo{display:flex;gap:8px}
+.lv-pill.co-pill{height:48px;border-radius:24px}
+.lv-pill.co-pill--photo{flex:none}
+.co-note{margin:-4px 4px 0}
+.co-titre{display:flex;justify-content:space-between;gap:8px;margin:2px 4px -4px;font-size:12px;font-weight:600;color:#545458}
+button.lv-row.co-ligne{padding:6px 12px}
+.co-ligne--colis{padding-left:50px!important;background:rgba(255,255,255,.4)!important}
+.co-ligne--colis.is-ailleurs{opacity:.55}
+.co-num{width:28px;height:28px;border-radius:14px;background:#1C1C1E;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.co-num.is-ok{background:#248A3D}
+.co-code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;font-weight:600;color:#1C1C1E;overflow-wrap:anywhere}
+.lv-foot.co-pied{flex-direction:column;align-items:stretch;gap:4px}
+.co-pied .lv-pill{flex:none}
+.co-lien{min-height:44px;border:0;background:none;font-family:inherit;font-weight:600;font-size:14px;color:#0A5CC2;cursor:pointer}
+.lv-sheet.co-feuille{top:auto;max-height:calc(100% - 60px - env(safe-area-inset-top))}
+.co-feuille .lv-body{flex:0 1 auto}
+.co-scan .lv-scan__camera{aspect-ratio:auto;height:226px;flex:none}
+.co-scan .lv-scan__camera.is-warn{box-shadow:0 0 0 3px #FF9500}
+.co-scan .lv-scan__camera.is-warn .lv-scan__viseur{box-shadow:0 0 0 2.5px #FF9500,0 0 0 9999px rgba(0,0,0,.28)}
+.co-scan .lv-scan__camera.is-warn .lv-scan__ligne{display:none}
+.co-scan .lv-scan__viseur{top:24%;bottom:24%}
+.co-scan .lv-scan__tete .lv-tag{height:28px;border-radius:14px;padding:0 12px;font-size:13px}
+.co-scan .lv-scan__tete .lv-xbtn{width:44px;height:44px;border-radius:22px;background:radial-gradient(circle,rgba(120,120,128,.18) 0 16px,transparent 16.5px);margin-right:-6px}
+.co-scan .lv-scan__res{padding:12px}
+.co-scan .lv-scan__pastille{width:36px;height:36px;border-radius:18px;color:#fff;font-weight:700;font-size:19px}
+.co-scan .lv-scan__etat{font-size:16px;letter-spacing:0;text-transform:none}
+.co-scan .lv-scan__txt .lv-mono{font-size:13px}
+.co-scan .lv-scan__statut.is-warn .lv-scan__pastille{background:#B25E00}
+.co-scan .lv-pill{height:48px;border-radius:24px;flex:1}
+.co-scan>.lv-pill{flex:none}
+.co-scan>.lv-pill[hidden]{display:none}
+.co-scan .lv-scan__actions .lv-pill{padding:0 10px}
+.co-scan .lv-scan__actions .lv-pill.w+.lv-pill.k{flex:1.5}
+.co-scan .lv-scan__liens{gap:12px;margin:-4px 0}
+.co-scan .lv-scan__lien{min-height:44px;color:#0A5CC2}

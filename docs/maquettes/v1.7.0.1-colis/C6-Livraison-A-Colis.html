@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Livraison, étape A</title>
+</head>
+<body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}*{box-sizing:border-box}button{font-family:inherit;color:inherit}
+a{color:#0A6CE0}a:hover{color:#0A4FA6}
+.sheet{position:absolute;left:10px;right:10px;top:48px;bottom:12px;border-radius:26px;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(160deg,rgba(248,248,250,.84),rgba(240,240,245,.74));-webkit-backdrop-filter:blur(30px) saturate(200%);backdrop-filter:blur(30px) saturate(200%);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 24px 60px rgba(0,0,0,.2)}
+.tb{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;border-bottom:.5px solid rgba(0,0,0,.08)}
+.body{flex:1;min-height:0;padding:12px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.foot{flex:none;padding:8px 12px 12px;display:flex;gap:8px;border-top:.5px solid rgba(0,0,0,.06)}
+.card{background:rgba(255,255,255,.62);border-radius:14px;flex:none}
+.row{display:flex;align-items:center;gap:10px;width:100%;padding:6px 12px;min-height:48px;border:0;background:none;text-align:left;font-size:15px}
+.row+.row{border-top:.5px solid rgba(0,0,0,.1)}
+.num{width:28px;height:28px;border-radius:14px;background:#1C1C1E;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap;flex:none}
+.g{background:#E6F4EA;color:#1E6B32}.o{background:#FFF0D6;color:#7A4A00}.n{background:rgba(120,120,128,.16);color:#3A3A3C}.r{background:#FFE4E4;color:#A4262C}
+.pill{height:48px;border-radius:24px;border:0;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;flex:1;background:rgba(10,10,10,.9);color:#fff}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;color:#1C1C1E}
+.cap{display:flex;justify-content:space-between;margin:2px 4px -4px;font-size:12px;font-weight:600;color:#545458}
+.sub{font-size:13px;color:#545458}
+.st{height:50px;border-radius:14px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:rgba(255,255,255,.4);color:#545458}
+.st b{font-size:15px}.st.on{background:rgba(10,10,10,.9);color:#fff}.st.ok{background:#E6F4EA;color:#1E6B32}
+.w{background:rgba(255,255,255,.75);color:#1C1C1E;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.chip{height:44px;border-radius:22px;padding:0 14px;border:0;font-size:14px;font-weight:600;background:rgba(255,255,255,.75);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.sel{background:#1C1C1E;color:#fff}
+</style>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #ECE8DF; font-family: Geist, -apple-system, system-ui, sans-serif; color: #1C1C1E; font-size: 15px; line-height: 1.3">
+<svg width="390" height="844" aria-hidden="true" style="position: absolute; left: 0; top: 0"><path d="M250 -10C220 200 330 330 280 470C240 590 300 700 260 860" fill="none" stroke="#B9D7EE" stroke-width="34"></path><g stroke="#fff" stroke-width="9" fill="none"><path d="M-10 150L400 210"></path><path d="M-10 470Q190 420 400 500"></path><path d="M110 -10L170 860"></path><path d="M330 -10L300 860"></path></g></svg>
+<div style="position: absolute; inset: 0; background: rgba(0,0,0,.18)"></div>
+<section class="sheet" aria-label="Livraison · arrêt 7 sur 14" style="">
+<div class="tb"><h1 style="margin: 0; font-size: 17px; font-weight: 700; flex: 1; white-space: nowrap">Livraison · arrêt 7 sur 14</h1><span class="tag n">Arrivé 08:12</span></div>
+<div class="body">
+<div style="flex: none; display: flex; gap: 12px; align-items: center; padding: 0 4px"><span class="num" style="width: 40px; height: 40px; border-radius: 20px; font-size: 17px">7</span><div style="flex: 1; min-width: 0"><div style="font-size: 20px; font-weight: 700; line-height: 1.15">Camille Roche</div><div class="sub" style="margin-top: 3px">18 rue des Tilleuls, 94000 Créteil · Particulier</div></div><span class="tag" style="height: 30px; border-radius: 15px; padding: 0 12px; background: #DCEBFF; color: #0A4A9E; font-size: 13px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"></path></svg>3 colis</span></div>
+<div style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px"><button type="button" class="st on"><b style="display: flex; align-items: center; gap: 3px">A</b>Colis</button><button type="button" class="st lock" disabled><b style="display: flex; align-items: center; gap: 3px">B</b>Remise</button><button type="button" class="st lock" disabled><b style="display: flex; align-items: center; gap: 3px">C</b>Fin</button></div>
+<button type="button" class="pill" style="flex: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M12 8v8M16 8v8"></path></svg>Scanner un colis</button>
+<div class="cap"><span>COLIS DE L’ARRÊT</span><span>1 remis sur 3</span></div>
+<div class="card"><button type="button" class="row" style="min-height: 56px"><span style="flex: 1; min-width: 0"><span class="mono" style="font-size: 14px; font-weight: 600; ">CL-240821</span><br><span class="sub">Carton · 2,4 kg</span></span><span class="tag g">Remis</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A8A8E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button><button type="button" class="row" style="min-height: 56px"><span style="flex: 1; min-width: 0"><span class="mono" style="font-size: 14px; font-weight: 600; ">CL-240822</span><br><span class="sub">Enveloppe · 0,2 kg</span></span><span class="tag n">À remettre</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A8A8E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button><button type="button" class="row" style="min-height: 56px"><span style="flex: 1; min-width: 0"><span class="mono" style="font-size: 14px; font-weight: 600; ">CL-240823</span><br><span class="sub">Carton · 5,0 kg</span></span><span class="tag n">À remettre</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A8A8E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button></div>
+<div class="card" style="padding: 12px 14px; display: flex; gap: 10px; background: #FFF6E5"><span style="flex: none; color: #7A4A00"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v5M12 16.5v.01M12 3l10 18H2z"></path></svg></span><div><div style="font-weight: 600">Digicode 1234, 3e étage gauche</div><div class="sub">Consigne du destinataire</div></div></div>
+</div>
+<div class="foot">
+<button type="button" class="pill w" style="flex: none; padding: 0 20px; color: #A4262C">Échec</button><button type="button" class="pill" disabled style="background: rgba(120,120,128,.22); color: #545458">2 colis à traiter</button>
+</div>
+</section>
+</div>
+</body>
+</html>

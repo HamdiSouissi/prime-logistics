@@ -9,7 +9,9 @@ import {
   badgeNumero, compteur, enteteFeuille, fermerFeuille, formaterHeure,
   iconeLv, ouvrirFeuille, tuilePhoto, confirmerAction,
 } from './ui.js';
-import { LIBELLES_STATUT, chargerUnites, majUnite, unitesDuPoint, unitesPourEnvoi, colisConcerne } from './unites.js';
+import {
+  LIBELLES_STATUT, chargerUnites, detailColis, majUnite, unitesDuPoint, unitesPourEnvoi, colisConcerne,
+} from './unites.js';
 import { ouvrirScannerSerie } from './scan.js';
 
 // Cache mémoire du chargement courant + pont vers stockage/photo/envoi (Lot 9).
@@ -158,7 +160,8 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
   let enValidation = false;
 
   const corps = el('div', { className: 'lv-body' });
-  const pied = el('div', { className: 'lv-foot' });
+  const pied = el('div', { className: avecColis ? 'lv-foot co-pied' : 'lv-foot' });
+  let feuillePhotos = null; // Colis : les photos s'ouvrent dans une feuille à part.
 
   const mediaUrl = new Map(); // media_id -> objectURL / src
   const chargerApercus = async () => {
@@ -204,12 +207,12 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       surCode: async (code) => {
         const stop = stops.find((s) => unitesDuPoint(liveTour, s.placeId).some((u) => u.code === code));
         if (!stop) {
-          return { ton: 'erreur', titre: 'Ce colis n’est pas dans votre tournée', actions: [{ libelle: 'Rescanner', principal: true }] };
+          return { ton: 'erreur', titre: 'Pas dans votre tournée', actions: [{ libelle: 'Scanner un autre colis', principal: true }] };
         }
         const unite = unitesDuPoint(liveTour, stop.placeId).find((u) => u.code === code);
-        const lieu = `arrêt ${stops.indexOf(stop) + 1} · ${stop.nom || stop.label || ''}`;
+        const lieu = `Arrêt ${stops.indexOf(stop) + 1} · ${stop.nom || stop.label || ''}`;
         if (!unite.autre_camion && unite.statut !== 'attendu' && unite.statut !== 'manquant') {
-          return { ton: 'alerte', titre: 'Déjà chargé', detail: lieu };
+          return { ton: 'alerte', titre: 'Déjà chargé', detail: lieu, pastille: 'deja' };
         }
         await majUnite(liveTour, unite, { statut: 'charge' });
         await sauverColis();
@@ -219,26 +222,55 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     dessiner();
   };
 
-  /** Section « Colis à charger » : liste par arrêt, du dernier au premier (ordre de rangement). */
-  const contenuColis = () => {
+  const colisCharge = (u) => u.statut !== 'attendu' && u.statut !== 'manquant';
+
+  const marquerRestantsManquants = async (restants, texte) => {
+    const oui = await confirmerAction({ titre: `${texte} ?`, texte: 'Vous pourrez encore les pointer chargés.', labelConfirmer: 'Marquer manquants' });
+    if (!oui) return;
+    for (const unite of restants) await majUnite(liveTour, unite, { statut: 'manquant' });
+    await sauverColis();
+    dessiner();
+  };
+
+  /** Carte de progression : nombre chargé, barre, boutons « Scanner » et « Photo ». */
+  const carteProgression = (photosPrises) => {
     const liste = tousLesColis();
-    if (liste.length === 0 && stops.every((s) => colisAffiches(s).length === 0)) {
-      return [el('p', { className: 'lv-sub', text: 'Aucun colis annoncé. Vous pourrez les scanner à chaque arrêt.' })];
-    }
-    const bouton = el('button', {
-      type: 'button', className: 'lv-pill k', on: { click: () => void scannerColis() },
-    }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode('Scanner les colis')]);
-    bouton.style.flex = 'none';
-    const carte = el('div', { className: 'lv-card' });
+    const charges = liste.filter(colisCharge).length;
+    const part = liste.length > 0 ? Math.round((charges / liste.length) * 100) : 0;
+    const barre = el('i');
+    barre.style.width = `${part}%`;
+    const vide = liste.length === 0 && stops.every((s) => colisAffiches(s).length === 0);
+    return el('div', { className: 'lv-card co-carte co-prog' }, [
+      el('div', { className: 'co-prog__nb', attrs: { role: 'status' } }, [
+        el('strong', { text: String(charges) }),
+        el('span', { text: `sur ${liste.length} colis chargés` }),
+      ]),
+      el('div', { className: 'co-barre', attrs: { 'aria-hidden': 'true' } }, [barre]),
+      vide ? el('p', { className: 'lv-sub co-vide', text: 'Aucun colis annoncé. Vous pourrez les scanner à chaque arrêt.' }) : null,
+      el('div', { className: 'co-duo' }, [
+        vide ? null : el('button', {
+          type: 'button', className: 'lv-pill k co-pill', on: { click: () => void scannerColis() },
+        }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode('Scanner les colis')]),
+        actionsPhoto.length > 0 ? el('button', {
+          type: 'button', className: `lv-pill w co-pill${vide ? '' : ' co-pill--photo'}`, on: { click: () => ouvrirPhotos() },
+        }, [iconeLv('camera', { taille: 19, couleur: '#1C1C1E', epaisseur: 2 }), document.createTextNode(photosPrises > 0 ? `Photo · ${photosPrises}` : 'Photo')]) : null,
+      ].filter(Boolean)),
+    ].filter(Boolean));
+  };
+
+  /** Colis par arrêt, du dernier au premier (ordre de rangement). */
+  const listeParArret = () => {
+    const carte = el('div', { className: 'lv-card co-carte' });
     [...stops].reverse().forEach((stop) => {
       const colis = colisDe(stop);
       const affiches = colisAffiches(stop);
       if (affiches.length === 0) return;
-      const faits = colis.filter((u) => u.statut !== 'attendu' && u.statut !== 'manquant').length;
+      const faits = colis.filter(colisCharge).length;
+      const complet = faits === colis.length;
       const ouvert = arretsOuverts.has(stop.id);
       carte.append(el('button', {
         type: 'button',
-        className: 'lv-row',
+        className: 'lv-row co-ligne',
         attrs: { 'aria-expanded': String(ouvert) },
         on: {
           click: () => {
@@ -247,56 +279,110 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
           },
         },
       }, [
-        el('span', { className: 'lv-num', text: String(stops.indexOf(stop) + 1) }),
+        el('span', { className: `co-num${complet ? ' is-ok' : ''}`, text: String(stops.indexOf(stop) + 1) }),
         el('span', { className: 'lv-grow lv-ttl', text: stop.nom || stop.label || '' }),
-        el('span', { className: `lv-tag ${faits === colis.length ? 't-g' : 't-n'}`, text: `${faits} sur ${colis.length}` }),
+        el('span', { className: `lv-tag ${complet ? 't-g' : (faits > 0 ? 't-o' : 't-n')}`, text: `${faits} sur ${colis.length}` }),
       ]));
       if (!ouvert) return;
       for (const unite of affiches) {
         const etat = LIBELLES_STATUT[unite.statut] ?? LIBELLES_STATUT.attendu;
-        const ligne = el('button', {
+        const detail = detailColis(unite);
+        carte.append(el('button', {
           type: 'button',
-          className: 'lv-row',
+          className: `lv-row co-ligne co-ligne--colis${unite.autre_camion ? ' is-ailleurs' : ''}`,
           attrs: { 'aria-label': `Colis ${unite.code} : ${unite.autre_camion ? 'Autre camion' : etat.texte}. Changer le statut` },
           on: { click: () => void pointerColis(unite, unite.statut === 'charge' && !unite.autre_camion ? 'manquant' : 'charge') },
         }, [
           el('div', { className: 'lv-grow' }, [
-            el('div', { className: 'lv-mono', text: unite.code }),
-            unite.libelle ? el('div', { className: 'lv-sub', text: unite.libelle }) : null,
+            el('div', { className: 'co-code', text: unite.code }),
+            detail ? el('div', { className: 'lv-sub', text: detail }) : null,
           ]),
           unite.autre_camion
             ? el('span', { className: 'lv-tag t-n', text: 'Autre camion' })
             : el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte }),
-        ]);
-        if (unite.autre_camion) ligne.style.opacity = '.55';
-        carte.append(ligne);
+        ]));
       }
     });
-    const blocs = [
-      el('div', { className: 'lv-ttl', style: { textAlign: 'center' }, text: compteurColis() }),
-      bouton,
-      carte,
-    ];
-    const restants = liste.filter((u) => u.statut === 'attendu');
-    if (restants.length > 0) {
-      const n = restants.length;
-      const texte = n > 1 ? `Marquer les ${n} restants manquants` : 'Marquer le colis restant manquant';
-      blocs.push(el('button', {
-        type: 'button',
-        className: 'lv-scan__lien',
-        text: texte,
-        on: {
-          click: async () => {
-            const oui = await confirmerAction({ titre: `${texte} ?`, texte: 'Vous pourrez encore les pointer chargés.', labelConfirmer: 'Marquer manquants' });
-            if (!oui) return;
-            for (const unite of restants) await majUnite(liveTour, unite, { statut: 'manquant' });
-            await sauverColis();
-            dessiner();
-          },
-        },
+    return carte;
+  };
+
+  /** Tuiles des photos du chargement, avec la température lue. */
+  const contenuPhotos = () => {
+    const blocs = [];
+    const grillePhotos = el('div', { className: 'lv-shots c3' });
+    for (const action of actionsPhoto) {
+      const media = (ch.medias || []).find((m) => m.action === action.code) || null;
+      const libelleVide = action.code === 'photo_plaque'
+        ? 'Plaque<br>d’immatriculation'
+        : (action.libelle_court || action.libelle);
+      grillePhotos.append(tuilePhoto({
+        libelle: media ? (action.libelle_court || action.libelle) : libelleVide,
+        media,
+        src: media ? (mediaUrl.get(media.id) || `api/?action=medias.get&id=${encodeURIComponent(media.id)}`) : null,
+        temperature: media?.temperature ?? null,
+        heure: media ? formaterHeure(media.pris_le) : '',
+        enAttente: Boolean(media && !media.envoye),
+        tailleIcone: 22,
+        surClic: () => void prendreOuVoirPhoto(action),
+        surSupprimer: media ? () => void supprimerPhoto(action) : null,
       }));
     }
+    blocs.push(grillePhotos);
+
+    // Champ température si photo température camion prise
+    const actionTemp = actionsPhoto.find((a) => a.temperature);
+    const mediaTemp = actionTemp ? (ch.medias || []).find((m) => m.action === actionTemp.code) : null;
+    if (mediaTemp) {
+      const inputTemp = el('input', {
+        attrs: {
+          type: 'text',
+          inputmode: 'decimal',
+          placeholder: 'facultatif',
+          'aria-label': 'Température lue en degrés',
+          value: mediaTemp.temperature !== null && mediaTemp.temperature !== undefined
+            ? String(mediaTemp.temperature).replace('.', ',')
+            : '',
+        },
+      });
+      inputTemp.addEventListener('change', () => {
+        const brut = inputTemp.value.trim().replace(',', '.');
+        if (brut === '') {
+          mediaTemp.temperature = null;
+        } else {
+          const n = Number(brut);
+          if (Number.isFinite(n) && n >= -30 && n <= 30) {
+            mediaTemp.temperature = Math.round(n * 10) / 10;
+          }
+        }
+        void sauvegarderChargement(ch);
+        dessiner();
+      });
+      blocs.push(el('div', { className: 'lv-field', style: { flex: 'none' } }, [
+        el('span', { className: 'lv-sub', style: { flex: 'none' }, text: 'Température lue' }),
+        inputTemp,
+        el('span', { className: 'lv-sub', text: '°C' }),
+      ]));
+    }
     return blocs;
+  };
+
+  const dessinerPhotos = () => {
+    feuillePhotos?.corps.replaceChildren(
+      ...contenuPhotos(),
+      el('p', { className: 'lv-sub co-note', text: 'Les photos gardent l’heure et la position.' }),
+    );
+  };
+
+  const ouvrirPhotos = () => {
+    if (feuillePhotos) return;
+    const corpsPhotos = el('div', { className: 'lv-body' });
+    const entree = ouvrirFeuille([
+      enteteFeuille('Photos du chargement', { fermer: () => fermerFeuille(entree) }),
+      corpsPhotos,
+    ], { label: 'Photos du chargement', fermable: true, surFermer: () => { feuillePhotos = null; } });
+    entree.sheet.classList.add('co-feuille');
+    feuillePhotos = { corps: corpsPhotos };
+    dessinerPhotos();
   };
 
   const prendreOuVoirPhoto = async (action) => {
@@ -368,15 +454,14 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     const heureDebut = formaterHeure(ch.debut);
 
     const texteAideCharg = aideEtape(def?.code ?? 'chargement_depot', etape);
-    if (texteAideCharg) {
-      corps.append(el('div', { className: 'lv-aide' }, [
-        el('i', { className: 'lv-aide__i', text: 'i', attrs: { 'aria-hidden': 'true' } }),
-        el('span', { text: texteAideCharg }),
-      ]));
-    }
+    const aide = texteAideCharg ? el('div', { className: 'lv-aide' }, [
+      el('i', { className: 'lv-aide__i', text: 'i', attrs: { 'aria-hidden': 'true' } }),
+      el('span', { text: texteAideCharg }),
+    ]) : null;
+    if (aide && !avecColis) corps.append(aide);
 
     // 1. Bandeau cadenas rouge
-    corps.append(el('div', {
+    if (!avecColis) corps.append(el('div', {
       className: 'lv-card',
       style: { padding: '9px 12px', display: 'flex', gap: '10px', alignItems: 'center' },
     }, [
@@ -432,14 +517,15 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     };
 
     if (avecColis) {
-      corps.append(section({
-        cle: 'colis',
-        numero: ++numeroSection,
-        titre: 'Colis à charger',
-        compte: `${colisPointes} / ${colis.length}`,
-        complet: colisComplets,
-        contenu: contenuColis,
-      }));
+      corps.append(carteProgression(photosPrises));
+      corps.append(el('p', { className: 'lv-sub co-note', text: 'Validez le chargement pour débloquer la navigation.' }));
+      if (stops.some((s) => colisAffiches(s).length > 0)) {
+        corps.append(el('div', { className: 'co-titre' }, [
+          el('span', { text: 'COLIS PAR ARRÊT' }),
+          el('span', { text: 'Dernier arrêt au fond du camion' }),
+        ]));
+        corps.append(listeParArret());
+      }
     }
 
     // Étape 1 : cagettes par point (liste qui défile).
@@ -506,70 +592,13 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
     }
 
     // Étape 2 : photos du chargement (+ température lue).
-    corps.append(section({
+    if (!avecColis) corps.append(section({
       cle: 'photos',
       numero: ++numeroSection,
       titre: 'Photos du chargement',
       compte: `${photosPrises} / ${actionsPhoto.length}`,
       complet: photosCompletes,
-      contenu: () => {
-        const blocs = [];
-        const grillePhotos = el('div', { className: 'lv-shots c3' });
-        for (const action of actionsPhoto) {
-          const media = (ch.medias || []).find((m) => m.action === action.code) || null;
-          const libelleVide = action.code === 'photo_plaque'
-            ? 'Plaque<br>d’immatriculation'
-            : (action.libelle_court || action.libelle);
-          grillePhotos.append(tuilePhoto({
-            libelle: media ? (action.libelle_court || action.libelle) : libelleVide,
-            media,
-            src: media ? (mediaUrl.get(media.id) || `api/?action=medias.get&id=${encodeURIComponent(media.id)}`) : null,
-            temperature: media?.temperature ?? null,
-            heure: media ? formaterHeure(media.pris_le) : '',
-            enAttente: Boolean(media && !media.envoye),
-            tailleIcone: 22,
-            surClic: () => void prendreOuVoirPhoto(action),
-            surSupprimer: media ? () => void supprimerPhoto(action) : null,
-          }));
-        }
-        blocs.push(grillePhotos);
-
-        // Champ température si photo température camion prise
-        const actionTemp = actionsPhoto.find((a) => a.temperature);
-        const mediaTemp = actionTemp ? (ch.medias || []).find((m) => m.action === actionTemp.code) : null;
-        if (mediaTemp) {
-          const inputTemp = el('input', {
-            attrs: {
-              type: 'text',
-              inputmode: 'decimal',
-              placeholder: 'facultatif',
-              'aria-label': 'Température lue en degrés',
-              value: mediaTemp.temperature !== null && mediaTemp.temperature !== undefined
-                ? String(mediaTemp.temperature).replace('.', ',')
-                : '',
-            },
-          });
-          inputTemp.addEventListener('change', () => {
-            const brut = inputTemp.value.trim().replace(',', '.');
-            if (brut === '') {
-              mediaTemp.temperature = null;
-            } else {
-              const n = Number(brut);
-              if (Number.isFinite(n) && n >= -30 && n <= 30) {
-                mediaTemp.temperature = Math.round(n * 10) / 10;
-              }
-            }
-            void sauvegarderChargement(ch);
-            dessiner();
-          });
-          blocs.push(el('div', { className: 'lv-field', style: { flex: 'none' } }, [
-            el('span', { className: 'lv-sub', style: { flex: 'none' }, text: 'Température lue' }),
-            inputTemp,
-            el('span', { className: 'lv-sub', text: '°C' }),
-          ]));
-        }
-        return blocs;
-      },
+      contenu: contenuPhotos,
     }));
 
     // 4. Récapitulatif restant
@@ -586,17 +615,39 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       ? `Il reste : ${partiesRestantes.join(' · ')}. Les photos gardent l’heure et la position.`
       : 'Tout est prêt. Les photos gardent l’heure et la position.';
 
-    corps.append(el('p', { className: 'lv-sub', style: { fontSize: '12px', margin: '0 4px' }, text: texteRecap }));
+    if (!avecColis) {
+      corps.append(el('p', { className: 'lv-sub', style: { fontSize: '12px', margin: '0 4px' }, text: texteRecap }));
+    } else {
+      // Les colis à pointer sont déjà annoncés par le bouton : seuls les autres manques restent écrits.
+      const autres = partiesRestantes.filter((p) => !p.endsWith('colis à pointer'));
+      if (autres.length > 0) corps.append(el('p', { className: 'lv-sub co-note', text: `Il reste : ${autres.join(' · ')}.` }));
+      if (aide) corps.append(aide);
+    }
 
     // Pied
     const ok = obligationsEtapeSatisfaite(def, etape.code, reponsesPourMoteur(), [], stopIds, tousLesColis());
+    const aPointer = avecColis ? colis.filter((u) => u.statut === 'attendu') : [];
+    if (aPointer.length > 0) {
+      const n = aPointer.length;
+      const texte = n > 1 ? `Marquer les ${n} restants manquants` : 'Marquer le colis restant manquant';
+      pied.append(el('button', {
+        type: 'button', className: 'co-lien', text: texte,
+        on: { click: () => void marquerRestantsManquants(aPointer, texte) },
+      }));
+    }
     const btnValider = el('button', {
       type: 'button',
-      className: ok && !enValidation ? 'lv-pill k' : 'lv-pill off',
+      className: `${ok && !enValidation ? 'lv-pill k' : 'lv-pill off'}${avecColis ? ' co-pill' : ''}`,
       attrs: ok && !enValidation ? {} : { 'aria-disabled': 'true' },
-      text: 'Valider le chargement',
+      text: aPointer.length > 0 ? `Valider · ${aPointer.length} colis à pointer` : 'Valider le chargement',
       on: {
         click: async () => {
+          if (!ok && avecColis) {
+            const premier = [...stops].reverse().find((s) => colisDe(s).some((u) => u.statut === 'attendu'));
+            if (premier) { arretsOuverts.add(premier.id); dessiner(); return; }
+            const photoManque = actionsPhoto.some((a) => a.obligatoire && !(ch.medias || []).some((m) => m.action === a.code));
+            if (photoManque) { ouvrirPhotos(); return; }
+          }
           if (!ok) {
             // Ouvre l'étape incomplète et amène le premier point pas encore compté.
             const manqueCagettes = avecCagettes && stopIds.some((id) => ch.cagettes?.[id] === undefined || ch.cagettes?.[id] === null);
@@ -644,6 +695,7 @@ export async function ouvrirFeuilleChargement(liveTourArg = null) {
       },
     });
     pied.append(btnValider);
+    dessinerPhotos();
   };
 
   await chargerApercus();
