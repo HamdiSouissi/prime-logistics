@@ -352,25 +352,101 @@ final class LettreVoiturePdf extends \FPDF
 
         $y = $this->tableauMarchandise($y, $largeur, $d, $dest, $point) + 3;
 
-        // 7 Réserves
+        // 7 Réserves : chaque réserve signée, entière ; la suite va sur une page à part.
+        $textes = $this->textesReserves($dest, $point);
+        $this->SetFont('Helvetica', '', 9);
+        $blocs = array_map(fn (string $texte): array => $this->lignes($texte, $largeur - 6), $textes);
+        // Place restante au-dessus des signatures (34 mm) et de leur marge.
+        $hMax = max(24.0, self::BAS - $y - 3 - 34);
+        $ici = [];
+        $hauteur = 8.0;
+        foreach ($blocs as $i => $lignes) {
+            $reserveSuite = $i < count($blocs) - 1 ? 4.4 : 0.0;
+            if ($hauteur + count($lignes) * 4.4 + $reserveSuite > $hMax) {
+                break;
+            }
+            $ici[] = $lignes;
+            $hauteur += count($lignes) * 4.4;
+        }
+        $suite = array_slice($blocs, count($ici));
+        if ($suite !== []) {
+            $ici[] = [self::t('Suite : page « Réserves (suite) »')];
+            $hauteur += 4.4;
+        }
+        $h7 = $blocs === [] ? 24.0 : max(24.0, $hauteur + 1.5);
         $this->trait(self::TRAIT);
         $this->SetLineWidth(0.3);
-        $this->Rect(self::MARGE, $y, $largeur, 24);
+        $this->Rect(self::MARGE, $y, $largeur, $h7);
         $this->remplir(self::PALE);
         $this->Rect(self::MARGE, $y, $largeur, 6.5, 'DF');
         $this->bandeau(self::MARGE, $y, '7', 'Réserves à la livraison');
-        $this->SetLineWidth(0.15);
-        $this->trait([150, 175, 210]);
-        $this->Line(self::MARGE + 3, $y + 14, self::MARGE + $largeur - 3, $y + 14);
-        $this->Line(self::MARGE + 3, $y + 20.5, self::MARGE + $largeur - 3, $y + 20.5);
-        $y += 27;
+        if ($blocs === []) {
+            $this->SetLineWidth(0.15);
+            $this->trait([150, 175, 210]);
+            $this->Line(self::MARGE + 3, $y + 14, self::MARGE + $largeur - 3, $y + 14);
+            $this->Line(self::MARGE + 3, $y + 20.5, self::MARGE + $largeur - 3, $y + 20.5);
+        } else {
+            $this->SetFont('Helvetica', '', 9);
+            $cy = $y + 8;
+            foreach ($ici as $lignes) {
+                foreach ($lignes as $ligne) {
+                    $this->Text(self::MARGE + 3, $cy + 3.4, $ligne);
+                    $cy += 4.4;
+                }
+            }
+        }
+        $y += $h7 + 3;
 
         $this->signatures($y, $largeur, $dest, $point);
+
+        if ($suite !== []) {
+            $this->pageReserves($suite, $largeur);
+        }
 
         if (!$point) {
             $this->recap = true;
             $this->AddPage();
             $this->recapitulatif($dest, $d);
+        }
+    }
+
+    /** @param list<array<string, mixed>> $dest @return list<string> « Mouillée · code : description » */
+    private function textesReserves(array $dest, bool $point): array
+    {
+        $textes = [];
+        foreach ($dest as $p) {
+            $liv = ($this->lettre['livraisons'] ?? [])[(string) ($p['lieu_id'] ?? '')] ?? null;
+            foreach ($liv['reserves'] ?? [] as $r) {
+                $textes[] = ($point ? '' : self::valeur($p['nom'] ?? null) . ' - ') . $r['libelle'] . ' · ' . $r['code'] . ' : ' . $r['description'];
+            }
+        }
+
+        return $textes;
+    }
+
+    /** @param list<list<string>> $blocs lignes déjà converties, une liste par réserve */
+    private function pageReserves(array $blocs, float $largeur): void
+    {
+        $entete = function (): float {
+            $this->AddPage();
+            $this->remplir(self::PALE);
+            $this->Rect(self::MARGE, self::MARGE, 210 - 2 * self::MARGE, 6.5, 'F');
+            $this->bandeau(self::MARGE, self::MARGE, '7', 'Réserves (suite)');
+            $this->SetFont('Helvetica', '', 9);
+
+            return self::MARGE + 9.0;
+        };
+        $y = $entete();
+        foreach ($blocs as $lignes) {
+            // Une réserve n'est jamais coupée entre deux pages.
+            if ($y + count($lignes) * 4.4 > self::BAS) {
+                $y = $entete();
+            }
+            foreach ($lignes as $ligne) {
+                $this->Text(self::MARGE + 3, $y + 3.4, $ligne);
+                $y += 4.4;
+            }
+            $y += 1.5;
         }
     }
 
@@ -502,7 +578,7 @@ final class LettreVoiturePdf extends \FPDF
                 isset($p['cagettes']) ? (string) $p['cagettes'] : '-',
                 isset($p['poids_kg']) ? number_format((float) $p['poids_kg'], 1, ',', ' ') : '-',
                 is_array($liv) && !empty($liv['livree']) ? self::heure($liv['heure'] ?? null) : '-',
-                '',
+                !empty($liv['reserves']) ? (string) count($liv['reserves']) : '',
             ];
             $lignesParCellule = [];
             $max = 1;
@@ -576,7 +652,11 @@ final class LettreVoiturePdf extends \FPDF
     {
         $n = (int) ($d['total_cagettes'] ?? 0);
 
-        return $n . (($d['unite'] ?? '') === 'colis' ? ' colis' : ($n > 1 ? ' cagettes' : ' cagette'));
+        return $n . match ($d['unite'] ?? '') {
+            'colis' => ' colis',
+            'palettes' => $n > 1 ? ' palettes' : ' palette',
+            default => $n > 1 ? ' cagettes' : ' cagette',
+        };
     }
 
     private function colonnesRecap(): array
@@ -605,7 +685,7 @@ final class LettreVoiturePdf extends \FPDF
         $this->trait(self::TRAIT);
         $this->SetLineWidth(0.2);
         $this->Rect(self::MARGE, $y, $total, 6.5);
-        $libelles = ['N°', 'Destinataire', 'Adresse', 'Nature', ($this->lettre['donnees']['unite'] ?? '') === 'colis' ? 'Colis' : 'Cag.', 'Poids', 'Livré', 'Rés.'];
+        $libelles = ['N°', 'Destinataire', 'Adresse', 'Nature', ['colis' => 'Colis', 'palettes' => 'Pal.'][$this->lettre['donnees']['unite'] ?? ''] ?? 'Cag.', 'Poids', 'Livré', 'Rés.'];
         $x = self::MARGE;
         $this->SetFont('Helvetica', 'B', 9);
         $this->encre(self::BLEU);

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Repositories\SignalementsRepository;
 use PrimeLogistics\Repositories\PointsAffectationRepository;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Repositories\Repository;
@@ -533,6 +534,13 @@ final class LettreVoitureService
         if (empty($definition['enseigne'])) {
             $donnees['numero_libelle'] = 'Point';
         }
+        if ($definition['unite']['nature'] === 'palette') {
+            $donnees['unite'] = 'palettes';
+            if ($avecColis) {
+                $donnees['nature'] = trim((string) ($donnees['nature'] ?? '')) !== '' ? $donnees['nature'] : 'Palettes';
+            }
+            $avecColis = false;
+        }
         if (!$avecColis && $definition['unite']['nature'] === 'colis') {
             $donnees['unite'] = 'colis';
         }
@@ -628,7 +636,44 @@ final class LettreVoitureService
             throw $e;
         }
 
+        $this->noterReserves($tournee['id'] ?? null, $lieuId);
+
         return $this->publique($this->ligne('SELECT * FROM lettres_voiture WHERE entreprise_id = ? AND id = ?', [$this->entrepriseId, $id]) ?? []);
+    }
+
+    /** V1.7.0.4 — Les réserves déjà signées figurent sur la lettre qui vient d'être créée. */
+    private function noterReserves(?string $tourneeId, ?string $lieuId): void
+    {
+        if ($tourneeId === null || !SignalementsRepository::reservesPretes($this->pdo)) {
+            return;
+        }
+        $depot = SignalementsRepository::pourTournee($this->pdo, $this->entrepriseId, true);
+        foreach ($this->reservesSignees($tourneeId) as $r) {
+            if ($lieuId === null || $r['lieu_id'] === $lieuId) {
+                $depot->noterLettre($r['id']);
+            }
+        }
+    }
+
+    /** @return list<array{id: string, lieu_id: string, libelle: string, code: string, description: string}> */
+    private function reservesSignees(string $tourneeId): array
+    {
+        if (!SignalementsRepository::reservesPretes($this->pdo)) {
+            return [];
+        }
+
+        return array_map(static fn (array $s): array => [
+            'id' => (string) $s['id'],
+            'lieu_id' => (string) $s['lieu_id'],
+            'libelle' => (string) $s['motif'],
+            'code' => implode(', ', json_decode((string) ($s['bacs'] ?? '[]'), true) ?: []),
+            'description' => (string) $s['note'],
+        ], $this->lignes(
+            "SELECT s.id, a.lieu_id, s.motif, s.bacs, s.note FROM signalements s
+             JOIN arrets a ON a.id = s.arret_id AND a.entreprise_id = s.entreprise_id
+             WHERE s.entreprise_id = ? AND s.type = 'reserve' AND a.tournee_id = ? ORDER BY s.releve_le, s.id",
+            [$this->entrepriseId, $tourneeId]
+        ));
     }
 
     private function arretDuPoint(?array $tournee, string $lieuId): ?string
@@ -762,6 +807,11 @@ final class LettreVoitureService
         } catch (\PDOException) {
             return $resultat;
         }
+        // Réserves lues au moment du PDF, comme la signature : ni dans `donnees`, ni dans l'empreinte.
+        $reserves = [];
+        foreach ($this->reservesSignees($tourneeId) as $reserve) {
+            $reserves[$reserve['lieu_id']][] = $reserve;
+        }
         foreach ($rows as $r) {
             $lieu = (string) $r['lieu_id'];
             $heure = $r['verrouille_le'] ?? $r['fin_sur_place'];
@@ -784,6 +834,7 @@ final class LettreVoitureService
                 'livree' => ($r['statut'] ?? null) === 'verrouillee' || $r['fin_sur_place'] !== null,
                 'signature_fichier' => $signature,
                 'signature_media_id' => $signatureMediaId,
+                'reserves' => $reserves[$lieu] ?? [],
             ];
         }
 

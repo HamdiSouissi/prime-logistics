@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Livraison\AlerteBureau;
+use PrimeLogistics\Services\Livraison\ReservesLivraison;
+use PrimeLogistics\Services\Livraison\AttenteBureau;
 use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
@@ -820,6 +823,7 @@ $router->register('livraison.enregistrer', static function (Request $request) us
     }
     $mediasRepo->retirerNonRecusAbsents($id, null, array_map(static fn (array $m): string => (string) $m['id'], $medias));
 
+    AttenteBureau::verifier($pdo, $entrepriseId, $userId);
     Response::success(['id' => $id, 'statut' => $statut]);
 });
 
@@ -905,8 +909,14 @@ $router->register('livraison.verrouiller', static function (Request $request) us
     }
 
     $auteur = (string) ($session['utilisateur']['nom'] ?? '');
-    Repository::enTransaction($pdo, static function () use ($repo, $pdo, $entrepriseId, $id, $verrouilleLe, $etapesValidees, $proto, $reponses, $lien, $auteur): void {
+    $reserves = [];
+    $signataire = $livraison['responsable_nom'] !== null ? (string) $livraison['responsable_nom'] : null;
+    Repository::enTransaction($pdo, static function () use ($repo, $pdo, $entrepriseId, $id, $verrouilleLe, $etapesValidees, $proto, $reponses, $lien, $auteur, $livraison, $userId, $signataire, &$reserves): void {
         $repo->verrouiller($id, $verrouilleLe, $etapesValidees);
+        // Avant le retour des consignes : les réserves ne dépendent pas de leur table.
+        $reserves = ReservesLivraison::creer(
+            $pdo, $entrepriseId, $id, (string) $livraison['arret_id'], $userId, $auteur, $signataire, $verrouilleLe, $proto['definition'], $reponses
+        );
         if (!ConsignesRepository::tablePresente($pdo)) {
             return;
         }
@@ -930,6 +940,27 @@ $router->register('livraison.verrouiller', static function (Request $request) us
             }
         }
     });
+    if ($reserves !== []) {
+        // Une seule notification par livraison, avec le nombre s'il y en a plusieurs.
+        $premiere = $reserves[0];
+        $nombre = count($reserves);
+        AlerteBureau::envoyer(
+            $pdo,
+            $entrepriseId,
+            $userId,
+            (string) $premiere['id'],
+            $nombre > 1 ? $nombre . ' réserves' : 'Réserve · ' . mb_strtolower((string) $premiere['motif']),
+            implode(' · ', array_filter([$premiere['lieu_nom'], $premiere['chauffeur_nom']])),
+            '/?ecran=signalements',
+            'reserve-' . substr(str_replace('-', '', $id), 0, 12),
+            static function () use ($pdo, $entrepriseId, $reserves): void {
+                $depot = new SignalementsRepository($pdo, $entrepriseId);
+                foreach ($reserves as $r) {
+                    $depot->ajouterSuivi((string) $r['id'], 'prevenu', null, 'Bureau prévenu');
+                }
+            }
+        );
+    }
     Response::success(['id' => $id, 'statut' => 'verrouillee', 'verrouille_le' => $verrouilleLe]);
 });
 

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Livraison\AttenteBureau;
 use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
@@ -74,6 +75,7 @@ $router->register('tours.position', static function (Request $request) use ($ses
     }
     $tournees->setStatut($tourId, ['derniere_lat' => $lat, 'derniere_lng' => $lng, 'derniere_position_le' => $at]
         + ($finPrevue !== null ? ['fin_prevue' => $finPrevue] : []));
+    AttenteBureau::verifier($pdo, $entrepriseId, '');
     Response::success(['kept' => true, 'at' => $at]);
 });
 
@@ -319,6 +321,26 @@ $router->register('live.today', static function (Request $request) use ($session
             'arrets' => $pointsAVenir,
         ];
     }
+    // V1.7.0.4 — Attente à quai : quai, début du déchargement et seuil (palettes seulement).
+    AttenteBureau::verifier($pdo, $entrepriseId, '');
+    $seuilAttente = AttenteBureau::seuil($pdo, $entrepriseId);
+    if ($seuilAttente !== null) {
+        $etats = AttenteBureau::etats($pdo, $entrepriseId, $tousArretIds);
+        foreach ($liste as &$tournee) {
+            foreach ($tournee['arrets'] as &$arret) {
+                if ($arret['id'] === null) {
+                    continue;
+                }
+                $etat = $etats[$arret['id']] ?? null;
+                $arret['quai'] = $etat['quai'] ?? null;
+                $arret['debut_dechargement'] = $etat['debut'] ?? null;
+                // Arrivée sur le site : celle de l'arrêt, sinon l'ouverture de la livraison.
+                $arret['arrive_le'] = $arret['arrivee_reelle'] ?? $etat['ouverte_le'] ?? null;
+            }
+            unset($arret);
+        }
+        unset($tournee);
+    }
     // Perf : ETag sur le contenu (sans l'âge de la position, qui change à chaque seconde et n'est pas affiché) ;
     // le client renvoie If-None-Match et reçoit 304 sans corps tant que rien n'a bougé.
     $pourEtag = array_map(static function (array $tournee): array {
@@ -328,7 +350,7 @@ $router->register('live.today', static function (Request $request) use ($session
         return $tournee;
     }, $liste);
     // V1.7.0.3 — Signalements du jour et tous les « nouveaux », en une requête groupée.
-    $reponse = ['tours' => $liste];
+    $reponse = ['tours' => $liste] + ($seuilAttente !== null ? ['attente_alerte_min' => $seuilAttente] : []);
     $signalements = [];
     if (\PrimeLogistics\Repositories\SignalementsRepository::tablePresente($pdo)) {
         $signalements = array_map(

@@ -37,6 +37,11 @@ final class SignalementsRepository extends Repository
         return $repo;
     }
 
+    public function estReserves(): bool
+    {
+        return $this->reserves;
+    }
+
     /** La ligne appartient-elle à la famille de ce dépôt ? */
     public function deLaFamille(array $s): bool
     {
@@ -86,6 +91,38 @@ final class SignalementsRepository extends Repository
             [self::uuid(), $signalementId, $this->entreprise(), $genre, $auteur === null ? null : mb_substr($auteur, 0, 120),
                 $detail === null ? null : mb_substr($detail, 0, 200), $faitLe ?? date('Y-m-d H:i:s')]
         );
+    }
+
+    /** « Ajoutée à la lettre de voiture » : une seule fois par réserve. */
+    public function noterLettre(string $signalementId): void
+    {
+        foreach ($this->suivi($signalementId) as $ligne) {
+            if ($ligne['genre'] === 'lettre') {
+                return;
+            }
+        }
+        $this->ajouterSuivi($signalementId, 'lettre', null, 'Ajoutée à la lettre de voiture');
+    }
+
+    /** @return array<string, ?string> signataire de chaque réserve, par identifiant */
+    public function signataires(): array
+    {
+        return array_column($this->fetchAll(
+            "SELECT signalement_id, auteur_nom FROM signalements_suivi WHERE entreprise_id = ? AND genre = 'signe'",
+            [$this->entreprise()]
+        ), 'auteur_nom', 'signalement_id');
+    }
+
+    /** Migration 030 passée ? Sans elle, aucune réserve n'est écrite (et rien n'échoue). */
+    public static function reservesPretes(\PDO $pdo): bool
+    {
+        static $pretes = null;
+        if ($pretes === null) {
+            $st = $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'signalements' AND COLUMN_NAME = 'motif'");
+            $pretes = (int) $st->fetchColumn() === 1;
+        }
+
+        return $pretes;
     }
 
     /** @return list<array<string, mixed>> */

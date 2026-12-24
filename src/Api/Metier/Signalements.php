@@ -1,15 +1,13 @@
 <?php
 declare(strict_types=1);
 
-use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
-use PrimeLogistics\Repositories\PushAbonnementsRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SignalementsRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Services\Livraison\AlerteBureau;
 use PrimeLogistics\Services\ScheduleFileService;
-use PrimeLogistics\Services\WebPushService;
 use PrimeLogistics\Support\Logger;
 
 /** V1.7.0.3 — API métier : signalements de terrain et bacs rendus au dépôt. */
@@ -23,36 +21,19 @@ $signalRepo = static function (\PDO $pdo, array $session): SignalementsRepositor
 
 /** Notification aux admins et dispatchers ; « prevenu » n'est noté que si un envoi a réussi. */
 $signalPrevenir = static function (\PDO $pdo, string $entrepriseId, string $auteurId, array $s): void {
-    $pushConfig = (array) Config::get('push', []);
-    if (empty($pushConfig['enabled'])) {
-        return;
-    }
     $titre = $s['type'] === 'temperature' ? 'Température hors plage' : 'Scellé rompu ou absent';
     $corps = implode(' · ', array_filter([
         $s['chauffeur_nom'],
         $s['lieu_nom'] ?? 'Chargement au dépôt',
         $s['valeur'] !== null ? str_replace('.', ',', (string) (float) $s['valeur']) . ' °C' : null,
     ]));
-    WebPushService::planifier(static function () use ($pdo, $entrepriseId, $pushConfig, $auteurId, $s, $titre, $corps): void {
-        $st = $pdo->prepare(
-            "SELECT p.id, p.user_id, p.endpoint, p.p256dh, p.auth, p.appareil, p.echecs, p.erreurs
-             FROM push_abonnements p JOIN utilisateurs u ON u.id = p.user_id AND u.entreprise_id = p.entreprise_id
-             WHERE p.entreprise_id = ? AND p.user_id <> ? AND u.actif = 1 AND u.role IN ('admin', 'dispatcher')"
-        );
-        $st->execute([$entrepriseId, $auteurId]);
-        $sujet = 'signal-' . substr(str_replace('-', '', (string) $s['id']), 0, 12);
-        $service = new WebPushService(new PushAbonnementsRepository($pdo, $entrepriseId), $pushConfig, null, new Logger(__DIR__ . '/../../../storage/logs'));
-        $resultats = $service->envoyerAbonnements($st->fetchAll(\PDO::FETCH_ASSOC), [
-            'id' => (string) $s['id'], 'title' => $titre, 'body' => $corps,
-            'url' => '/?ecran=signalements', 'tag' => $sujet, 'topic' => $sujet,
-        ]);
-        foreach ($resultats as $r) {
-            if (($r['status'] ?? 0) >= 200 && ($r['status'] ?? 0) < 300) {
-                (new SignalementsRepository($pdo, $entrepriseId))->ajouterSuivi((string) $s['id'], 'prevenu', null, 'Bureau prévenu');
-                break;
-            }
+    AlerteBureau::envoyer(
+        $pdo, $entrepriseId, $auteurId, (string) $s['id'], $titre, $corps, '/?ecran=signalements',
+        'signal-' . substr(str_replace('-', '', (string) $s['id']), 0, 12),
+        static function () use ($pdo, $entrepriseId, $s): void {
+            (new SignalementsRepository($pdo, $entrepriseId))->ajouterSuivi((string) $s['id'], 'prevenu', null, 'Bureau prévenu');
         }
-    });
+    );
 };
 
 $router->register('signalements.envoyer', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalUuid, $signalRepo, $signalPrevenir): void {
@@ -244,6 +225,33 @@ $router->register('signalements.export', static function (Request $request) use 
     $virgule = static fn (mixed $v): string => $v === null ? '' : str_replace('.', ',', (string) (float) $v);
     $heure = static fn (?string $d): string => $d === null ? '' : (new \DateTimeImmutable($d))->format('d/m/Y H:i');
     $propre = static fn (mixed $v): string => ScheduleFileService::neutraliserFormule((string) $v);
+    $envoyer = static function (array $table, string $nom): never {
+        try {
+            $octets = (new ScheduleFileService())->buildXlsx($table);
+        } catch (\RuntimeException $erreur) {
+            Response::error('EXCEL_UNAVAILABLE', $erreur->getMessage(), 422);
+        }
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Length: ' . strlen($octets));
+        header('Content-Disposition: attachment; filename="' . $nom . '-' . date('Y-m-d') . '.xlsx"');
+        header('Cache-Control: private, no-store');
+        echo $octets;
+        exit;
+    };
+    if ($repo->estReserves()) {
+        $signataires = $repo->signataires();
+        $table = [['Date', 'Type', 'Palette', 'Client', 'Tournée', 'Chauffeur', 'Description', 'Signée par', 'Statut', 'Suite donnée', 'Clos le', 'Clos par']];
+        foreach ($repo->tous() as $s) {
+            $table[] = [
+                $heure($s['releve_le']), $propre($s['motif']), $propre(implode(', ', json_decode((string) ($s['bacs'] ?? '[]'), true) ?: [])),
+                $propre($s['lieu_nom']), $propre($s['tournee_nom']), $propre($s['chauffeur_nom']), $propre($s['note']),
+                $propre($signataires[$s['id']] ?? ''),
+                ['nouveau' => 'Nouvelle', 'en_cours' => 'En cours', 'clos' => 'Close'][$s['statut']] ?? '',
+                $propre($s['suite']), $heure($s['clos_le']), $propre($s['clos_par_nom']),
+            ];
+        }
+        $envoyer($table, 'reserves');
+    }
     $table = [['Relevé le', 'Type', 'Moment', 'Point', 'Tournée', 'Chauffeur', 'Zone', 'Valeur (°C)', 'Plage (°C)', 'Bacs', 'Décision', 'Note', 'Statut', 'Suite donnée', 'Clos le', 'Clos par']];
     foreach ($repo->tous() as $s) {
         $table[] = [
@@ -260,17 +268,7 @@ $router->register('signalements.export', static function (Request $request) use 
             $propre($s['suite']), $heure($s['clos_le']), $propre($s['clos_par_nom']),
         ];
     }
-    try {
-        $octets = (new ScheduleFileService())->buildXlsx($table);
-    } catch (\RuntimeException $erreur) {
-        Response::error('EXCEL_UNAVAILABLE', $erreur->getMessage(), 422);
-    }
-    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    header('Content-Length: ' . strlen($octets));
-    header('Content-Disposition: attachment; filename="signalements-' . date('Y-m-d') . '.xlsx"');
-    header('Cache-Control: private, no-store');
-    echo $octets;
-    exit;
+    $envoyer($table, 'signalements');
 });
 
 $router->register('unites.rendre', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $signalUuid): void {
