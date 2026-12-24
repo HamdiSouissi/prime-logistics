@@ -2,7 +2,19 @@
 
 ## [1.7.0.1] — 2026-12-24
 
-Assets en `v264`. **Migration `026_activites_unites` à appliquer.** Non testée.
+Assets en `v265`. **Migrations `026_activites_unites` puis `027_socle_activites` à appliquer.** Non testée.
+
+### Architecture commune à tous les types de livraison
+- Activité et forfait séparés : toute activité se choisit avec tout forfait ; un module non ouvert est cadenassé.
+- « Dépose avec bon de livraison » devient une activité à part entière.
+- Migration 027 : activité écrite sur chaque tournée, réglages et types de points gardés par activité,
+  protocoles non modifiés mis à niveau automatiquement.
+- Écran Points : « Changer le type » sur plusieurs points.
+- Un fichier par bloc de livraison (téléphone et serveur) ; voir `docs/AJOUTER-UNE-ACTIVITE.md`.
+- Libellés, unité, lettre de voiture et statistiques suivent l'activité (« Magasins » devient « Points » dans les statistiques).
+- Corrigé : les motifs des paramètres Colis n'écrasent plus ceux de Produits frais.
+
+### Colis
 
 - Socle des activités : le type d'activité règle les libellés, les durées, les motifs, les modules affichés et les protocoles de livraison.
 - Nouveau type « Colis · dernier kilomètre » (forfait Pro ou plus) : points « Professionnel » et « Particulier », modes de remise, photo ou signature selon le mode.

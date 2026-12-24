@@ -5,7 +5,7 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const ASSET_VERSION = 'v264';
+const ASSET_VERSION = 'v265';
 // Calculée : le nom des caches suit toujours la version des ressources.
 const VERSION = `prime-${ASSET_VERSION}`;
 const SHELL_CACHE = VERSION + '-shell';
@@ -66,6 +66,19 @@ const SHELL_ASSETS = [
   // Perf : qrcode.js et ZXing (wasm 940 Ko) ne sont plus précachés ; ils entrent dans le cache du shell
   // au premier usage (cacheFirst) ou par le préchargement au repos réservé au chauffeur/préparateur.
   '/assets/js/livraison/moteur.js',
+  '/assets/js/livraison/regles.js',
+  '/assets/js/livraison/blocs/choix.js',
+  '/assets/js/livraison/blocs/commun.js',
+  '/assets/js/livraison/blocs/compteur_par_point.js',
+  '/assets/js/livraison/blocs/index.js',
+  '/assets/js/livraison/blocs/liste_bl_modifiable.js',
+  '/assets/js/livraison/blocs/pdf.js',
+  '/assets/js/livraison/blocs/photo.js',
+  '/assets/js/livraison/blocs/resume.js',
+  '/assets/js/livraison/blocs/saisie_produits.js',
+  '/assets/js/livraison/blocs/scan_unites.js',
+  '/assets/js/livraison/blocs/signature.js',
+  '/assets/js/livraison/blocs/texte.js',
   '/assets/js/livraison/aides-etapes.js',
   '/assets/js/livraison/ui.js',
   '/assets/js/livraison/scan.js',
