@@ -51,7 +51,7 @@ final class Magasins extends Base
             "SELECT a.lieu_id AS id, COUNT(*) AS n
              FROM livraison_lignes ll JOIN livraisons li ON li.id = ll.livraison_id
              JOIN arrets a ON a.id = li.arret_id JOIN tournees t ON t.id = a.tournee_id
-             WHERE $produitsW AND ll.type = 'bl' AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id",
+             WHERE $produitsW AND ll.type = 'bl' AND ll.qte_initiale IS NOT NULL AND ll.qte_finale <> ll.qte_initiale AND a.lieu_id IS NOT NULL GROUP BY a.lieu_id",
             $p
         );
         [$sousRequete, $paramsPrepares] = $this->preparationsParTournee('pr.lieu_id AS id, pl.quantite AS q', $preparationW, $p);

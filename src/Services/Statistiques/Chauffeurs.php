@@ -41,7 +41,7 @@ final class Chauffeurs extends Base
             "SELECT t.chauffeur_id AS id, COUNT(*) AS n
              FROM livraison_lignes ll JOIN livraisons l ON l.id = ll.livraison_id
              JOIN arrets a ON a.id = l.arret_id JOIN tournees t ON t.id = a.tournee_id
-             WHERE $w AND ll.type = 'bl' AND t.chauffeur_id IS NOT NULL GROUP BY t.chauffeur_id",
+             WHERE $w AND ll.type = 'bl' AND ll.qte_initiale IS NOT NULL AND ll.qte_finale <> ll.qte_initiale AND t.chauffeur_id IS NOT NULL GROUP BY t.chauffeur_id",
             $p
         ) as $r) {
             $ecartsBl[(string) $r['id']] = (int) $r['n'];

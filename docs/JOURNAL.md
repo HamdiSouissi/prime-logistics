@@ -1106,3 +1106,5 @@ Branche `v1.3.3` ouverte depuis `v1.3.1` (après push de `v1.3.1`). Ajout de la 
 - Vérifié au navigateur sur la base de test : livraisons CHR (réserve, refus, dépose sans présence), consignes, fiche, PDF (contenu), En direct, statistiques, une livraison Produits frais. Aucun test écrit ni lancé.
 - Non vérifié : livraison Colis, hors ligne, lien « Voir ses consignes » de la fiche point, mise en page imprimée du PDF.
 - Constat antérieur à la version : la colonne « Écarts BL » des statistiques compte toutes les lignes du bon.
+
+- 2026-12-24 : « Écarts BL » des statistiques corrigé (mêmes écarts qu’En direct). Syntaxe contrôlée, écran non revu.

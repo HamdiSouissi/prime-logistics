@@ -4,6 +4,9 @@
 
 Assets en `v270`. **Migration `028_consignes` à appliquer.** Non testée.
 
+### Corrigé
+- Statistiques : « Écarts BL » (points et chauffeurs) compte les seules lignes dont la quantité livrée diffère du prévu, et non plus toutes les lignes du bon.
+
 ### Nouveau : activité Restauration / CHR
 - Chargement : cagettes par arrêt, températures du camion, photo du thermomètre.
 - Livraison d'un établissement ouvert : contrôle des températures (seuils réglables, décision et note au-delà), dépose avec quantités modifiables et refus, consignes livrées et reprises, résumé, nom, fonction et signature.
