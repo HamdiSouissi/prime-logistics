@@ -365,6 +365,77 @@ function preuvesControle(liv) {
   return preuves;
 }
 
+/** Cartes des températures, avec la photo, le seuil appliqué et, au-delà, la décision et la note. */
+async function cartesTemperatures(temperatures, liv, fiche, blobsLocaux) {
+  const medias = new Map((liv?.medias || []).map((m) => [m.id, m]));
+  const cartes = [];
+  for (const t of temperatures) {
+    const media = t.mediaId ? medias.get(t.mediaId) : null;
+    const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+    const purgee = !media && t.mediaId && estAuDelaConservation(liv.verrouille_le, fiche.photos_conservation_j ?? 90);
+    cartes.push(el('button', {
+      type: 'button',
+      className: `ch-fiche-temp${t.haut ? ' is-haut' : ''}`,
+      on: { click: () => void ouvrirVisionneuseFiche(src, `${t.libelle} · ${t.valeur}`) },
+    }, [
+      src ? el('img', { attrs: { src, alt: `Photo du thermomètre : ${t.valeur}` } }) : null,
+      !src && t.mediaId ? el('span', { className: 'lv-sub', text: purgee ? 'Photo supprimée' : 'Photo en attente d’envoi' }) : null,
+      el('span', { className: 'lv-sub', text: `${t.libelle} · ${t.seuil}` }),
+      el('b', { text: t.valeur }),
+      t.suite ? el('span', { className: 'ch-fiche-temp__suite', text: t.suite }) : null,
+    ]));
+  }
+  return el('div', { className: 'ch-fiche-temps' }, cartes);
+}
+
+/** Tableau Produit / Prévu / Livré / Motif (bureau et PDF). */
+function tableProduits(bl) {
+  const rang = (cellules, classe = '') => el('div', { className: `ch-tab__rang${classe}` }, cellules.map((c) => el('span', { text: c })));
+  return el('div', { className: 'lv-card ch-tab ch-tab--produits', attrs: { role: 'table' } }, [
+    rang(['Produit', 'Prévu', 'Livré', 'Motif'], ' is-tete'),
+    ...bl.map((l) => {
+      const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
+      const ecart = ajoutee || Number(l.qte_finale) !== Number(l.qte_initiale);
+      return rang([l.libelle, ajoutee ? '—' : String(l.qte_initiale), String(l.qte_finale), ajoutee ? 'Ajouté' : (ecart ? l.motif || '' : '')], ecart ? ' is-ecart' : '');
+    }),
+  ]);
+}
+
+/** V1.7.0.2 — Colonnes de la fiche bureau d'une livraison à mesures ou à consignes. */
+async function colonnesControle(fiche, blobsLocaux, colG, colD) {
+  const liv = fiche.livraison;
+  const arret = fiche.arret || {};
+  const titreSection = (texte, droite = '') => el('div', { className: 'lv-cap' }, [el('span', { text: texte }), el('span', { text: droite })]);
+  const charg = fiche.chargement;
+  if (charg?.definition) {
+    const duChargement = preuvesControle(charg).filter((p) => p.genre === 'temperature');
+    if (duChargement.length) {
+      colG.append(titreSection('TEMPÉRATURES DU CAMION'), await cartesTemperatures(duChargement, charg, fiche, blobsLocaux));
+    }
+  }
+  const preuves = preuvesControle(liv);
+  const temperatures = preuves.filter((p) => p.genre === 'temperature');
+  if (temperatures.length) {
+    colG.append(titreSection('TEMPÉRATURES À LA LIVRAISON'), await cartesTemperatures(temperatures, liv, fiche, blobsLocaux));
+  }
+
+  const bl = (liv?.lignes ?? []).filter((l) => l.type === 'bl');
+  const prevu = bl.reduce((n, l) => n + (Number(l.qte_initiale) || 0), 0);
+  const livre = bl.reduce((n, l) => n + (Number(l.qte_finale) || 0), 0);
+  const aRamener = bl.reduce((n, l) => n + Math.max(0, (Number(l.qte_initiale) || 0) - (Number(l.qte_finale) || 0)), 0);
+  const duree = dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place);
+  const chiffre = (libelle, valeur) => el('div', {}, [el('small', { text: libelle }), el('b', { text: valeur })]);
+  colD.append(el('div', { className: 'lv-card co-carte co-chiffres' }, [
+    chiffre('Produits livrés', `${livre} sur ${prevu}`),
+    chiffre('À ramener', String(aRamener)),
+    chiffre('Sur place', duree !== null ? `${duree} min` : '—'),
+  ]));
+  if (bl.length) colD.append(tableProduits(bl));
+  for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
+    colD.append(titreSection('CONSIGNES'), tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null));
+  }
+}
+
 /** V1.7.0.2 — Fiche sur téléphone : températures, marchandise, consignes, signature ou photos. */
 async function ouvrirFicheMobileControle(fiche, blobsLocaux, surFermer) {
   let feuille = null;
@@ -399,25 +470,7 @@ async function ouvrirFicheMobileControle(fiche, blobsLocaux, surFermer) {
   const preuves = preuvesControle(liv);
   const temperatures = preuves.filter((p) => p.genre === 'temperature');
   if (temperatures.length) {
-    const medias = new Map((liv.medias || []).map((m) => [m.id, m]));
-    const cartes = [];
-    for (const t of temperatures) {
-      const media = t.mediaId ? medias.get(t.mediaId) : null;
-      const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
-      const purgee = !media && t.mediaId && estAuDelaConservation(liv.verrouille_le, fiche.photos_conservation_j ?? 90);
-      cartes.push(el('button', {
-        type: 'button',
-        className: `ch-fiche-temp${t.haut ? ' is-haut' : ''}`,
-        on: { click: () => void ouvrirVisionneuseFiche(src, `${t.libelle} · ${t.valeur}`) },
-      }, [
-        src ? el('img', { attrs: { src, alt: `Photo du thermomètre : ${t.valeur}` } }) : null,
-        !src && t.mediaId ? el('span', { className: 'lv-sub', text: purgee ? 'Photo supprimée' : 'Photo en attente d’envoi' }) : null,
-        el('span', { className: 'lv-sub', text: t.libelle }),
-        el('b', { text: t.valeur }),
-        t.suite ? el('span', { className: 'ch-fiche-temp__suite', text: t.suite }) : null,
-      ]));
-    }
-    corps.append(titreSection('TEMPÉRATURES'), el('div', { className: 'ch-fiche-temps' }, cartes));
+    corps.append(titreSection('TEMPÉRATURES'), await cartesTemperatures(temperatures, liv, fiche, blobsLocaux));
   }
 
   const bl = lignes.filter((l) => l.type === 'bl');
@@ -858,6 +911,18 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     separerLibres: true,
   });
   const toutesPhotos = [...photosCharg, ...photosLiv];
+  const controle = estFicheControle(fiche);
+  const preuves = controle ? preuvesControle(liv) : [];
+  const temperatures = [
+    ...(controle && charg?.definition ? preuvesControle(charg).map((t) => ({ ...t, libelle: `Camion · ${t.libelle}`, medias: charg.medias })) : []),
+    ...preuves.map((t) => ({ ...t, medias: liv?.medias })),
+  ].filter((t) => t.genre === 'temperature');
+  for (const t of temperatures) {
+    const media = (t.medias || []).find((m) => m.id === t.mediaId);
+    if (!media) continue;
+    const src = await resoudreSrcMedia(media, blobsLocaux);
+    toutesPhotos.push({ src, libelle: `${t.libelle} · ${t.valeur}`, heure: media.pris_le ? formaterHeure(media.pris_le) : '' });
+  }
 
   const wrap = el('div', { attrs: { id: 'lv-impression' } });
   const corpsImpression = el('div', { className: 'imp-corps' });
@@ -951,6 +1016,23 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   const remise = remiseColis(liv);
   if (!estColis) corpsImpression.append(el('section', { className: `imp-kpis ${inclutPerimes ? 'c4' : 'c3'}` }, kpis));
 
+  if (temperatures.length) {
+    const rang = (cellules, classe = '') => el('div', { className: `ch-tab__rang${classe}` }, cellules.map((c) => el('span', { text: c })));
+    corpsImpression.append(
+      el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Températures' })]),
+      el('div', { className: 'ch-tab ch-tab--temp' }, [
+        rang(['Relevé', 'Seuil', 'Valeur', 'Décision et note'], ' is-tete'),
+        ...temperatures.map((t) => rang([t.libelle, t.seuil.replace('Seuil ', ''), t.valeur, t.suite], t.haut ? ' is-haut' : '')),
+      ]),
+    );
+  }
+  for (const consignes of preuves.filter((p) => p.genre === 'consignes')) {
+    corpsImpression.append(
+      el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Consignes' })]),
+      tableauConsignes(consignes.lignes, fiche.consignes_soldes ?? null),
+    );
+  }
+
   // 2.5 Bon de livraison, ou colis
   const blocDetail = bloc(estColis ? 'scan_unites' : 'liste_bl_modifiable');
   corpsImpression.append(blocDetail.fiche(null, {
@@ -1019,8 +1101,11 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
   const dateSig = liv?.verrouille_le || sigMedia?.pris_le || '';
 
+  const sansSignataire = controle && !utiliseBloc(liv?.definition, 'signature');
   let sigBoxContenu;
-  if (remise.sansSignature) {
+  if (sansSignataire) {
+    sigBoxContenu = el('span', { className: 'imp-sec', text: 'Dépose sans présence' });
+  } else if (remise.sansSignature) {
     sigBoxContenu = el('span', { className: 'imp-sec', text: texteSansSignature(remise.mode) });
   } else if (srcSig) {
     sigBoxContenu = el('img', { className: 'imp-sig-img', attrs: { src: srcSig, alt: 'Signature du responsable' } });
@@ -1365,13 +1450,18 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
   }
   const blocComBureau = construireBlocCommentaire(liv);
   if (blocComBureau) colG.append(blocComBureau);
-  const cardSig = await construireBlocSignature(fiche, blobsLocaux, { w: 110, h: 50, complet: false });
+  const sansSignataire = estFicheControle(fiche) && !utiliseBloc(liv?.definition, 'signature');
+  const cardSig = sansSignataire ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 110, h: 50, complet: false });
   if (cardSig) colG.append(cardSig);
 
-  colD.append(construireCarteStats(lignes, inclutPerimes));
+  if (estFicheControle(fiche)) {
+    await colonnesControle(fiche, blobsLocaux, colG, colD);
+  } else {
+    colD.append(construireCarteStats(lignes, inclutPerimes));
+  }
 
   const donneesBloc = { lignes, preparation: fiche.preparation };
-  colD.append(bloc('liste_bl_modifiable').fiche(null, donneesBloc, 'bureau'));
+  if (!estFicheControle(fiche)) colD.append(bloc('liste_bl_modifiable').fiche(null, donneesBloc, 'bureau'));
   if (inclutPerimes) colD.append(bloc('saisie_produits').fiche(null, donneesBloc, 'bureau'));
 
   const corps = el('div', { className: 'win-body lg-fiche__cols' }, [colG, colD]);
